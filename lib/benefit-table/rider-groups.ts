@@ -30,9 +30,11 @@ export function ridersLabel(names: string[], count: number = names.length, shown
   return `${head}: ${first.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 }
 
-/** A card behind the control must have nothing to ask: one that has no benefits yet, or only its schedule's own line, asks the
+/** A card behind the control must have nothing to ask or warn of: one that has no benefits yet, or only its schedule's own line, asks the
  * household for its wording and stays a card in view (Test engineer, #658). `rows` are the rows the card shows. */
-export function askless(rows: { coverLine?: unknown }[], listedWith: unknown): boolean {
+export function askless(rows: { coverLine?: unknown }[], listedWith: unknown, notice: boolean = false): boolean {
+  // A notice the household should see (a waiting period on a young cover, a figure not checked against the page) keeps the card in view.
+  if (notice) return false;
   if (listedWith) return true;
   return rows.length > 0 && !rows.every((r) => !!r.coverLine);
 }
