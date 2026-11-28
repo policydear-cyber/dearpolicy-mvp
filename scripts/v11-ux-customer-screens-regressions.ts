@@ -37,7 +37,7 @@ import { printedDay } from "@/lib/simple-chat/verify";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { documentName } from "@/lib/policies/document-name";
 import path from "node:path";
-import { groupRiders, ridersLabel } from "../lib/benefit-table/rider-groups";
+import { askless, groupRiders, ridersLabel } from "../lib/benefit-table/rider-groups";
 import { canFold } from "../lib/policies/fold-documents";
 import { customerAnswerText, customerError, customerMessage, ANSWER_UNAVAILABLE } from "../components/customer-text";
 
@@ -694,7 +694,7 @@ test("Coverage: a run of three or more riders sits behind one control; fewer sta
   const xs = ["a", "r1", "r2", "r3", "b", "r4", "r5", "r6", "r7", "c"], all = segs(xs).flatMap((s) => s.indexes);
   assert.deepEqual(all, xs.map((_, i) => i), "every cover is in exactly one segment, in order");
   const src = read("components/benefit-table-coverage.tsx");
-  assert.match(src, /groupRiders\(person\.covers,c=>!!c\.riderOf\)/);
+  assert.match(src, /groupRiders\(person\.covers,c=>\{if\(!c\.riderOf\)return false;const shown=rowsForCover\(c,person\.covers,person\.rows\);return askless\(shown\.rows,shown\.listedWith\);\}\)/, "a rider that asks for its wording is never behind the control");
   assert.match(src, /<details className="cov-riders" data-testid="table-riders"[^>]*><summary>\{ridersLabel\(seg\.indexes\.map\(i=>coverName\(person\.covers\[i\]\)\),seg\.indexes\.length\)\}<\/summary>\{seg\.indexes\.map\(card\)\}<\/details>/);
   assert.match(read("app/globals.css"), /\.cov-riders summary,\n\.documents-more summary,/, "the summary is a 44px target");
 });
@@ -705,6 +705,15 @@ test("ridersLabel names the first few riders so the control says what is inside"
   assert.equal(ridersLabel(["", "  "], 2), "2 riders", "no name, no list");
   assert.equal(ridersLabel(["Waiver", "waiver", "TPD"], 3), "3 riders: Waiver, TPD", "a repeated name is said once");
   assert.equal(ridersLabel(["Only"], 1), "1 rider: Only");
+});
+
+test("askless: a rider that asks the household for its wording stays a card", () => {
+  assert.equal(askless([], null), false, "no benefits yet asks");
+  assert.equal(askless([], { cover: "Base" }), true, "its rows are listed with another cover: nothing to ask");
+  assert.equal(askless([{ coverLine: true }, { coverLine: true }], null), false, "only its schedule line asks for the wording");
+  assert.equal(askless([{ coverLine: true }, {}], null), true, "a real benefit row");
+  assert.equal(askless([{}], null), true);
+  assert.equal(askless([{ coverLine: true }], { cover: "Base" }), true);
 });
 
 console.log(`V1.1 customer-screen regressions: ${passed} passed${process.exitCode ? ", some FAILED" : ""}.`);

@@ -29,3 +29,10 @@ export function ridersLabel(names: string[], count: number = names.length, shown
   const first = list.slice(0, shown), more = list.length - first.length;
   return `${head}: ${first.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 }
+
+/** A card behind the control must have nothing to ask: one that has no benefits yet, or only its schedule's own line, asks the
+ * household for its wording and stays a card in view (Test engineer, #658). `rows` are the rows the card shows. */
+export function askless(rows: { coverLine?: unknown }[], listedWith: unknown): boolean {
+  if (listedWith) return true;
+  return rows.length > 0 && !rows.every((r) => !!r.coverLine);
+}

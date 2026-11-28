@@ -1,6 +1,6 @@
 "use client";
 
-import {groupRiders,ridersLabel} from "@/lib/benefit-table/rider-groups";
+import {askless,groupRiders,ridersLabel} from "@/lib/benefit-table/rider-groups";
 import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { useState } from "react";
@@ -254,7 +254,7 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
       <div className="cov-person-head"><h2>{person.name}</h2><span>{plural(person.covers.length,"cover")} · {plural(person.rows.length,"benefit")}</span></div>
       {person.covers.some(c=>c.fromSettings||rowsForCover(c,person.covers,person.rows).rows.some(r=>r.fromSettings))?<p className="muted cov-reading" data-testid="table-currency-note">{CURRENCY_NOTE_ONCE}</p>:null}
       {(()=>{const card=(ci:number)=>{const c=person.covers[ci];const shown=rowsForCover(c,person.covers,person.rows);return <CoverCard key={c.coverKey+c.source.documentId+c.source.page} cover={c} rows={shown.rows} listedWith={shown.listedWith} reading={waiting.length>0} shared={sharedCoverText(data.people,person,c,shown.rows)} sameAs={repeats.get(`${person.id}:${ci}`)}/>;};
-        return groupRiders(person.covers,c=>!!c.riderOf).map(seg=>seg.riders?<details className="cov-riders" data-testid="table-riders" key={"riders"+seg.indexes[0]}><summary>{ridersLabel(seg.indexes.map(i=>coverName(person.covers[i])),seg.indexes.length)}</summary>{seg.indexes.map(card)}</details>:card(seg.indexes[0]));})()}
+        return groupRiders(person.covers,c=>{if(!c.riderOf)return false;const shown=rowsForCover(c,person.covers,person.rows);return askless(shown.rows,shown.listedWith);}).map(seg=>seg.riders?<details className="cov-riders" data-testid="table-riders" key={"riders"+seg.indexes[0]}><summary>{ridersLabel(seg.indexes.map(i=>coverName(person.covers[i])),seg.indexes.length)}</summary>{seg.indexes.map(card)}</details>:card(seg.indexes[0]));})()}
       <TellUs person={person}/>
     </section>);})()}
     {data.unmatchedCovers.length||data.illustrationCovers.length||data.unlinkedSections.length||data.ambiguousCovers?.length?<section className="cov-person" data-testid="table-also-found">
