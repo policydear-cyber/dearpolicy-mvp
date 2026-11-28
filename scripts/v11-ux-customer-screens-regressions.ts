@@ -37,6 +37,7 @@ import { printedDay } from "@/lib/simple-chat/verify";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { documentName } from "@/lib/policies/document-name";
 import path from "node:path";
+import { noSumText } from "../lib/benefit-table/headline";
 import { askless, groupRiders, ridersLabel } from "../lib/benefit-table/rider-groups";
 import { canFold } from "../lib/policies/fold-documents";
 import { customerAnswerText, customerError, customerMessage, ANSWER_UNAVAILABLE } from "../components/customer-text";
@@ -717,6 +718,11 @@ test("askless: a rider that asks the household for its wording stays a card", ()
   assert.equal(askless([{}], null, true), false, "a notice (waiting period, figure not checked) keeps it in view");
   assert.equal(askless([], { cover: "Base" }, true), false);
   assert.equal(askless([{ coverLine: true }], { cover: "Base" }), true);
+});
+
+test("Coverage riders: the unchecked-sum marker still reads as \"not checked\", which keeps a rider in view", () => {
+  assert.ok(noSumText({ cover: "Rider", source: { excerpt: "Sum [amount not checked]" } }).includes("not checked"), "if this copy is reworded, update the notice test in benefit-table-coverage.tsx");
+  assert.ok(!noSumText({ cover: "Rider", source: { excerpt: "Sum Assured" } }).includes("not checked"));
 });
 
 console.log(`V1.1 customer-screen regressions: ${passed} passed${process.exitCode ? ", some FAILED" : ""}.`);
