@@ -13,7 +13,7 @@ import { MAX_UPLOAD_LABEL, UploadError, uploadPolicyDocument } from "@/component
 import { OwnerOnlyNote, useCanManageHousehold } from "@/components/household-role";
 import { UpgradeLink, UpgradePrompt, usePlanStatus } from "@/components/plan-status";
 import { POLL_LIMIT_MS, pollDelay } from "@/lib/documents/poll-schedule";
-import { splitAfter } from "@/lib/policies/held-rows";
+import { leftTheFold, splitAfter } from "@/lib/policies/held-rows";
 import { canFold } from "@/lib/policies/fold-documents";
 import { CONFIRM_READ_AGAIN, LONG_WAIT_MINUTES, documentReadLabel, isReadingNotice, pressReadAgain, readingFinishedSummary, readingNotice, readingWaitCopy } from "@/lib/documents/upload-problems";
 import type { ReadingDocument } from "@/components/reading-status";
@@ -700,7 +700,7 @@ export default function PoliciesPage() {
       const { first, rest } = splitAfter(shown, DOCUMENTS_SHOWN_FIRST, (p) => !foldable(p, family, notFamily, planChoice, !!benefitReading[p.id]), (p) => cardPlace.current.get(p.id));
       foldedNow.current = new Set(rest.map((p) => p.id));
       // A card the household acted on inside the fold that now asks something (Read again, a plan to choose) moves out of it: say where it went.
-      for (const p of first) if (cardPlace.current.get(p.id) === "rest") { cardPlace.current.set(p.id, "first"); movedCard.current = p.id; }
+      for (const id of leftTheFold(first, (p) => p.id, (id) => cardPlace.current.get(id))) { cardPlace.current.set(id, "first"); movedCard.current = id; }
       return <>{first.map(card)}{rest.length > 0 && <details className="documents-more" data-testid="documents-more"><summary>{rest.length === 1 ? "1 more document" : `${rest.length} more documents`}</summary><div className="document-list rows">{rest.map(card)}</div></details>}</>; })()}{!shown.length && <div className="empty-card">{!loaded ? "Loading your documents…" : policies.length ? "No documents in this view." : familyKnown && !family.length ? "No documents yet. First add the people your policies cover, then upload a policy schedule, certificate, renewal notice or benefits booklet. DearPolicy reads it for you." : "No documents yet. Upload a policy schedule, certificate, renewal notice or benefits booklet above, and DearPolicy reads it for you."}</div>}</div>
       {/* After the list: the folders load a few seconds after the page and grow, so above the list they pushed the pills and every row down (Live tester, 26 Nov: layout shift 0.89 on Documents). */}
       {loaded && familyKnown && family.length > 0 && <PolicyFolders documents={policies} family={family} name={documentName} onLibraryChanged={async () => { await refresh(); }} onFolders={onFolders}/>}
@@ -798,6 +798,8 @@ function LockedPdf({ policy, wrong, rereading = false, onUnlock }: { policy: Pol
  * a tier (only where the household's answers read it: lib/policies/plan-choice.ts).
  * Every change is saved at once and confirmed. People the booklet
  * names are pointed out. */
+/** Documents whose Covers picker is open, so it survives the card moving between lists (TE #657). */
+const pickersOpen = new Set<string>();
 function CoversPicker({ policy, family, planChoice, onSave, referenceLinks, readOnly = false }: { policy: Policy; family: Member[]; planChoice: boolean; onSave: (assignments: { familyMemberId: string; planTier: string | null }[]) => Promise<void>; referenceLinks: string[]; readOnly?: boolean }) {
   const tiers = policy.tier_options ?? [];
   const named = policy.named_tiers ?? [];
@@ -825,7 +827,9 @@ function CoversPicker({ policy, family, planChoice, onSave, referenceLinks, read
   function setTier(memberId: string, tier: string) {
     void save(current().map((a) => a.familyMemberId === memberId ? { ...a, planTier: tier || null } : a));
   }
-  const [open, setOpen] = useState(false);
+  // Kept outside the card: answering can move the card between the fold and the open list, which remounts it, and the picker must stay open for the next tap.
+  const [open, setOpenState] = useState(() => pickersOpen.has(policy.id));
+  const setOpen = (value: boolean) => { if (value) pickersOpen.add(policy.id); else pickersOpen.delete(policy.id); setOpenState(value); };
   useEffect(() => { if (!saved) return; const t = setTimeout(() => setSaved(false), 2500); return () => clearTimeout(t); }, [saved]);
   const summary = covered.map((p) => p.planTier ? `${p.name} (${p.planTier})` : p.name).join(", ");
   // A household whose answers never read the plan is not asked for it (lib/policies/plan-choice.ts); stored plans stay.

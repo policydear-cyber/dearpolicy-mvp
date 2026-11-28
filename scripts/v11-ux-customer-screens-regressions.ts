@@ -30,7 +30,7 @@ import { sameName } from "@/lib/policies/document-name";
 import { readInPartAdvice } from "@/lib/documents/failure-advice";
 import { uncheckedPagesNote } from "@/lib/documents/layout-check";
 import { firstYearNote, premiumFigure } from "@/lib/benefit-table/first-year-note";
-import { splitAfter, splitHeld } from "@/lib/policies/held-rows";
+import { leftTheFold, splitAfter, splitHeld } from "@/lib/policies/held-rows";
 import { isoDateWords } from "@/lib/format/detail-date";
 import { waitingNote } from "@/lib/benefit-table/waiting-note";
 import { printedDay } from "@/lib/simple-chat/verify";
@@ -635,7 +635,7 @@ test("Documents: a long library folds the documents after the first eight, and o
   // A card the household has acted on keeps its place, so answering on it never moves it mid-edit.
   assert.match(page, /onClickCapture=\{\(\) => pinCard\(policy\.id\)\} onChangeCapture=\{\(\) => pinCard\(policy\.id\)\}/);
   assert.match(page, /if \(!cardPlace\.current\.has\(id\)\) cardPlace\.current\.set\(id, foldedNow\.current\.has\(id\) \? "rest" : "first"\);/);
-  assert.match(page, /cardPlace\.current\.set\(p\.id, "first"\); movedCard\.current = p\.id;/, "a card that must now be seen leaves the fold and is scrolled to");
+  assert.match(page, /for \(const id of leftTheFold\(first, \(p\) => p\.id, \(id\) => cardPlace\.current\.get\(id\)\)\) \{ cardPlace\.current\.set\(id, "first"\); movedCard\.current = id; \}/, "a card that must now be seen leaves the fold and is scrolled to");
   assert.match(page, /foldedNow\.current = new Set\(rest\.map\(\(p\) => p\.id\)\);/);
   assert.match(page, /splitAfter\(shown, DOCUMENTS_SHOWN_FIRST, \(p\) => !foldable\(p, family, notFamily, planChoice, !!benefitReading\[p\.id\]\), \(p\) => cardPlace\.current\.get\(p\.id\)\)/, "a card that asks anything stays; opening details or deleting never moves a card");
   assert.doesNotMatch(page, /detailsId === p\.id \|\| deletingId === p\.id/);
@@ -668,6 +668,19 @@ test("splitAfter: a first pin always holds; a rest pin yields to keep", () => {
   assert.deepEqual(splitAfter(rows, 2, () => false, () => undefined), splitAfter(rows, 2), "no pins is the plain split");
   const all = splitAfter(rows, 2, () => false, (n) => (n % 2 ? "first" : "rest"));
   assert.deepEqual([...all.first, ...all.rest].sort(), rows, "every row is in exactly one list");
+});
+
+test("leftTheFold: only open-list rows pinned to the fold move, in order", () => {
+  const pins: Record<string, "first" | "rest"> = { a: "rest", b: "first", c: "rest" };
+  assert.deepEqual(leftTheFold([{ id: "a" }, { id: "b" }, { id: "d" }], (r) => r.id, (id) => pins[id]), ["a"]);
+  assert.deepEqual(leftTheFold([], (r: { id: string }) => r.id, (id) => pins[id]), []);
+  assert.deepEqual(leftTheFold([{ id: "c" }, { id: "a" }], (r) => r.id, (id) => pins[id]), ["c", "a"]);
+});
+test("Documents: the Covers picker stays open when its card moves between lists", () => {
+  const page = read("app/policies/page.tsx");
+  assert.match(page, /const pickersOpen = new Set<string>\(\);/);
+  assert.match(page, /useState\(\(\) => pickersOpen\.has\(policy\.id\)\)/);
+  assert.match(page, /if \(value\) pickersOpen\.add\(policy\.id\); else pickersOpen\.delete\(policy\.id\);/);
 });
 
 console.log(`V1.1 customer-screen regressions: ${passed} passed${process.exitCode ? ", some FAILED" : ""}.`);

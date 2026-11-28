@@ -20,3 +20,9 @@ export function splitAfter<T>(rows: T[], n: number, keep: (row: T) => boolean = 
   });
   return { first, rest };
 }
+
+/** The ids of rows now in the open list that were pinned to the fold: they were acted on inside it and now ask something, so
+ * they move out and the page scrolls to the last of them. Pure, so a test can run it. */
+export function leftTheFold<T>(first: T[], idOf: (row: T) => string, pinOf: (id: string) => "first" | "rest" | undefined): string[] {
+  return first.map(idOf).filter((id) => pinOf(id) === "rest");
+}
