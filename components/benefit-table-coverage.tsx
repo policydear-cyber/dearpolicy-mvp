@@ -43,6 +43,8 @@ const coverName=(c:{product:string;cover:string;plan:string|null;riderOf?:string
   [c.product,c.plan&&!c.product.toLowerCase().includes(c.plan.toLowerCase())?`Plan ${c.plan}`:null].filter(Boolean).join(" · ");
 const coverLine=(c:Cover)=>[c.cover!==c.product?c.cover:null,c.riderOf?`rider of ${c.riderOf}`:null,c.policyNumber?`policy ${c.policyNumber}`:null,
   c.startDate&&c.endDate?`${c.startDate} to ${c.endDate}`:c.startDate?`from ${c.startDate}`:c.endDate?`to ${c.endDate}`:null].filter(Boolean).join(" · ");
+/** A rider's own name for the group control: the cover line, since the card title is the product it belongs to (every rider of one plan shares it). */
+const riderName=(c:{product:string;cover:string;plan:string|null;riderOf?:string|null})=>c.cover&&c.cover!==c.product?c.cover:coverName(c);
 const plural=(n:number,one:string,many=one+"s")=>`${n} ${n===1?one:many}`;
 
 /** The page a figure is printed on, opened in the stored document (the Documents page's Preview). */
@@ -254,7 +256,7 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
       <div className="cov-person-head"><h2>{person.name}</h2><span>{plural(person.covers.length,"cover")} · {plural(person.rows.length,"benefit")}</span></div>
       {person.covers.some(c=>c.fromSettings||rowsForCover(c,person.covers,person.rows).rows.some(r=>r.fromSettings))?<p className="muted cov-reading" data-testid="table-currency-note">{CURRENCY_NOTE_ONCE}</p>:null}
       {(()=>{const card=(ci:number)=>{const c=person.covers[ci];const shown=rowsForCover(c,person.covers,person.rows);return <CoverCard key={c.coverKey+c.source.documentId+c.source.page} cover={c} rows={shown.rows} listedWith={shown.listedWith} reading={waiting.length>0} shared={sharedCoverText(data.people,person,c,shown.rows)} sameAs={repeats.get(`${person.id}:${ci}`)}/>;};
-        return groupRiders(person.covers,c=>{if(!c.riderOf)return false;const shown=rowsForCover(c,person.covers,person.rows);return askless(shown.rows,shown.listedWith,!!waitingNote(c,shown.rows)||(c.sumInsured==null&&noSumText(c).includes("not checked")));}).map(seg=>seg.riders?<details className="cov-riders" data-testid="table-riders" key={"riders"+seg.indexes[0]}><summary>{ridersLabel(seg.indexes.map(i=>coverName(person.covers[i])),seg.indexes.length)}</summary>{seg.indexes.map(card)}</details>:card(seg.indexes[0]));})()}
+        return groupRiders(person.covers,c=>{if(!c.riderOf)return false;const shown=rowsForCover(c,person.covers,person.rows);return askless(shown.rows,shown.listedWith,!!waitingNote(c,shown.rows)||(c.sumInsured==null&&noSumText(c).includes("not checked")));}).map(seg=>seg.riders?<details className="cov-riders" data-testid="table-riders" key={"riders"+seg.indexes[0]}><summary>{ridersLabel(seg.indexes.map(i=>riderName(person.covers[i])),seg.indexes.length)}</summary>{seg.indexes.map(card)}</details>:card(seg.indexes[0]));})()}
       <TellUs person={person}/>
     </section>);})()}
     {data.unmatchedCovers.length||data.illustrationCovers.length||data.unlinkedSections.length||data.ambiguousCovers?.length?<section className="cov-person" data-testid="table-also-found">
