@@ -696,8 +696,9 @@ test("Coverage: a run of three or more riders sits behind one control; fewer sta
   assert.deepEqual(all, xs.map((_, i) => i), "every cover is in exactly one segment, in order");
   const src = read("components/benefit-table-coverage.tsx");
   assert.match(src, /groupRiders\(person\.covers,c=>\{if\(!c\.riderOf\)return false;const shown=rowsForCover\(c,person\.covers,person\.rows\);return askless\(shown\.rows,shown\.listedWith,!!waitingNote\(c,shown\.rows\)\|\|\(c\.sumInsured==null&&noSumText\(c\)\.includes\("not checked"\)\)\);\}\)/, "a rider that asks for its wording is never behind the control");
+  assert.match(src, /const riderName=\(c:\{product:string;cover:string;plan:string\|null;riderOf\?:string\|null\}\)=>c\.cover&&c\.cover!==c\.product\?c\.cover:coverName\(c\);/, "the control names each rider by its own cover, not the shared product title (live, 28 Nov)");
   assert.match(src, /key=\{"riders"\+seg\.indexes\[0\]\}/, "the group key is its first cover");
-  assert.match(src, /<details className="cov-riders" data-testid="table-riders"[^>]*><summary>\{ridersLabel\(seg\.indexes\.map\(i=>coverName\(person\.covers\[i\]\)\),seg\.indexes\.length\)\}<\/summary>\{seg\.indexes\.map\(card\)\}<\/details>/);
+  assert.match(src, /<details className="cov-riders" data-testid="table-riders"[^>]*><summary>\{ridersLabel\(seg\.indexes\.map\(i=>riderName\(person\.covers\[i\]\)\),seg\.indexes\.length\)\}<\/summary>\{seg\.indexes\.map\(card\)\}<\/details>/);
   assert.match(read("app/globals.css"), /\.cov-riders summary,\n\.documents-more summary,/, "the summary is a 44px target");
 });
 
