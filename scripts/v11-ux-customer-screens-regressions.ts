@@ -37,6 +37,8 @@ import { printedDay } from "@/lib/simple-chat/verify";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { documentName } from "@/lib/policies/document-name";
 import path from "node:path";
+import { noSumText } from "../lib/benefit-table/headline";
+import { askless, groupRiders, ridersLabel } from "../lib/benefit-table/rider-groups";
 import { canFold } from "../lib/policies/fold-documents";
 import { customerAnswerText, customerError, customerMessage, ANSWER_UNAVAILABLE } from "../components/customer-text";
 
@@ -605,7 +607,7 @@ test("Coverage: the same group card under a second person folds only its benefit
   const src = read("components/benefit-table-coverage.tsx");
   assert.match(src, /sameAs\?<details className="cov-repeat" data-testid="table-repeat">/);
   assert.match(src, /repeatedCards\(listed,\(p,c\)=>rowsForCover\(c as Cover,\(listed\.find\(x=>x\.id===p\.id\) as Person\)\.covers,\(listed\.find\(x=>x\.id===p\.id\) as Person\)\.rows\)\.rows\)/, "the rows compared are the rows each card shows");
-  assert.match(src, /person\.covers\.map\(\(c,ci\)=>/);
+  assert.match(src, /const card=\(ci:number\)=>\{const c=person\.covers\[ci\];/, "each card is looked up by its own index, so its repeat key is unchanged");
   assert.match(src, /sameAs=\{repeats\.get\(`\$\{person\.id\}:\$\{ci\}`\)\}/, "each card looks up its own person and place");
   assert.match(src, /\{sameAs\?<details className="cov-repeat" data-testid="table-repeat"><summary>Same \{plural\(rows\.length,"benefit"\)\} as in \{sameAs\}&rsquo;s card above<\/summary>\{list\}<\/details>:list\}/);
   assert.match(read("app/globals.css"), /\.cov-repeat summary,\n\.schedule-more summary,\n\.schedule-held summary \{[^}]*min-height: 44px/, "the summary is a 44px target");
@@ -681,6 +683,46 @@ test("Documents: the Covers picker stays open when its card moves between lists"
   assert.match(page, /const pickersOpen = new Set<string>\(\);/);
   assert.match(page, /useState\(\(\) => pickersOpen\.has\(policy\.id\)\)/);
   assert.match(page, /if \(value\) pickersOpen\.add\(policy\.id\); else pickersOpen\.delete\(policy\.id\);/);
+});
+
+test("Coverage: a run of three or more riders sits behind one control; fewer stay as cards (Live tester 28 Nov)", () => {
+  const rider = (n: string) => n.startsWith("r");
+  const segs = (xs: string[]) => groupRiders(xs, rider);
+  assert.deepEqual(segs(["base", "r1", "r2", "r3", "r4"]), [{ riders: false, indexes: [0] }, { riders: true, indexes: [1, 2, 3, 4] }]);
+  assert.deepEqual(segs(["base", "r1", "r2", "b2", "r3"]), [0, 1, 2, 3, 4].map((i) => ({ riders: false, indexes: [i] })), "short runs stay cards");
+  assert.deepEqual(segs(["r1", "r2", "r3"]), [{ riders: true, indexes: [0, 1, 2] }], "a run at the start groups");
+  assert.deepEqual(segs([]), []);
+  const xs = ["a", "r1", "r2", "r3", "b", "r4", "r5", "r6", "r7", "c"], all = segs(xs).flatMap((s) => s.indexes);
+  assert.deepEqual(all, xs.map((_, i) => i), "every cover is in exactly one segment, in order");
+  const src = read("components/benefit-table-coverage.tsx");
+  assert.match(src, /groupRiders\(person\.covers,c=>\{if\(!c\.riderOf\)return false;const shown=rowsForCover\(c,person\.covers,person\.rows\);return askless\(shown\.rows,shown\.listedWith,!!waitingNote\(c,shown\.rows\)\|\|\(c\.sumInsured==null&&noSumText\(c\)\.includes\("not checked"\)\)\);\}\)/, "a rider that asks for its wording is never behind the control");
+  assert.match(src, /key=\{"riders"\+seg\.indexes\[0\]\}/, "the group key is its first cover");
+  assert.match(src, /<details className="cov-riders" data-testid="table-riders"[^>]*><summary>\{ridersLabel\(seg\.indexes\.map\(i=>coverName\(person\.covers\[i\]\)\),seg\.indexes\.length\)\}<\/summary>\{seg\.indexes\.map\(card\)\}<\/details>/);
+  assert.match(read("app/globals.css"), /\.cov-riders summary,\n\.documents-more summary,/, "the summary is a 44px target");
+});
+
+test("ridersLabel names the first few riders so the control says what is inside", () => {
+  assert.equal(ridersLabel(["Early CI", "Waiver", "Hospital cash", "TPD"], 4), "4 riders: Early CI, Waiver, Hospital cash and 1 more");
+  assert.equal(ridersLabel(["A", "B", "C"], 3), "3 riders: A, B, C");
+  assert.equal(ridersLabel(["", "  "], 2), "2 riders", "no name, no list");
+  assert.equal(ridersLabel(["Waiver", "waiver", "TPD"], 3), "3 riders: Waiver, TPD", "a repeated name is said once");
+  assert.equal(ridersLabel(["Only"], 1), "1 rider: Only");
+});
+
+test("askless: a rider that asks the household for its wording stays a card", () => {
+  assert.equal(askless([], null), false, "no benefits yet asks");
+  assert.equal(askless([], { cover: "Base" }), true, "its rows are listed with another cover: nothing to ask");
+  assert.equal(askless([{ coverLine: true }, { coverLine: true }], null), false, "only its schedule line asks for the wording");
+  assert.equal(askless([{ coverLine: true }, {}], null), true, "a real benefit row");
+  assert.equal(askless([{}], null), true);
+  assert.equal(askless([{}], null, true), false, "a notice (waiting period, figure not checked) keeps it in view");
+  assert.equal(askless([], { cover: "Base" }, true), false);
+  assert.equal(askless([{ coverLine: true }], { cover: "Base" }), true);
+});
+
+test("Coverage riders: the unchecked-sum marker still reads as \"not checked\", which keeps a rider in view", () => {
+  assert.ok(noSumText({ cover: "Rider", source: { excerpt: "Sum [amount not checked]" } }).includes("not checked"), "if this copy is reworded, update the notice test in benefit-table-coverage.tsx");
+  assert.ok(!noSumText({ cover: "Rider", source: { excerpt: "Sum Assured" } }).includes("not checked"));
 });
 
 console.log(`V1.1 customer-screen regressions: ${passed} passed${process.exitCode ? ", some FAILED" : ""}.`);
