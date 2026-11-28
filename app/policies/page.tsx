@@ -155,6 +155,9 @@ export default function PoliciesPage() {
   const [atDocumentLimit, setAtDocumentLimit] = useState(false);
   const plan = usePlanStatus();
   const [busy, setBusy] = useState(false);
+  // A card the household has acted on keeps its place (open list or fold) for the page session, so answering on it never moves it away mid-edit.
+  const cardPlace = useRef(new Map<string, "first" | "rest">());
+  const foldedNow = useRef(new Set<string>());
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   /** Family's "N documents linked" opens this page as /policies?person=<id>: only that person's documents. */
@@ -573,7 +576,7 @@ export default function PoliciesPage() {
 
       {libraryNotice && <div className="upload-status library-notice" role="status" data-testid="library-notice">{libraryNotice}{undoNotFamily?.notice === libraryNotice && <button type="button" className="mini-button" onClick={undoMarkNotFamily}>Undo</button>}<button type="button" className="mini-button" onClick={() => { setLibraryNotice(""); setUndoNotFamily(null); }} aria-label="Dismiss">✕</button></div>}
       {/* The sentence "Everything else in it is used…" opens the next step once, on the first card that says it; the others carry the rest (Live tester 28 Nov: said three times). */}
-      <div className="document-list rows">{(() => { const card = (policy: Policy) => {
+      <div className="document-list rows">{(() => { const pinCard = (id: string) => { if (!cardPlace.current.has(id)) cardPlace.current.set(id, foldedNow.current.has(id) ? "rest" : "first"); }; const card = (policy: Policy) => {
         const quarantineHeld = isQuarantineHeld(policy);
         const scanRejected = isScanRejected(policy);
         // A document held in quarantine (or rejected outright) still sits at
@@ -589,7 +592,7 @@ export default function PoliciesPage() {
         const personalLinks = policy.linked_people.filter((p) => p.source !== "scheme_reference_match");
         const pct = Math.max(0, Math.min(100, Number(policy.processing_progress ?? 0)));
         const numbers = [policy.policy_number && `Policy ${policy.policy_number}`, policy.group_policy_number && `Group ${policy.group_policy_number}`].filter((n): n is string => !!n);
-        return <div className={`document-card ${policy.needs_review ? "needs-review" : ""} ${processing ? "processing" : ""}`} key={policy.id} id={`doc-${policy.id}`} data-policy-id={policy.id}>
+        return <div className={`document-card ${policy.needs_review ? "needs-review" : ""} ${processing ? "processing" : ""}`} key={policy.id} id={`doc-${policy.id}`} data-policy-id={policy.id} onClickCapture={() => pinCard(policy.id)} onChangeCapture={() => pinCard(policy.id)}>
           {/* One document per row: what it is, whose it is and what was found on the left; its actions on the right (phone: underneath). */}
           <div className="document-main">
           <div className="document-head">
@@ -692,7 +695,8 @@ export default function PoliciesPage() {
         </div>;
       };
       // A long library shows its first documents and the rest behind one tap; a document that needs the household's attention is never behind it.
-      const { first, rest } = splitAfter(shown, DOCUMENTS_SHOWN_FIRST, (p) => !foldable(p, family, notFamily, planChoice, !!benefitReading[p.id]));
+      const { first, rest } = splitAfter(shown, DOCUMENTS_SHOWN_FIRST, (p) => !foldable(p, family, notFamily, planChoice, !!benefitReading[p.id]), (p) => cardPlace.current.get(p.id));
+      foldedNow.current = new Set(rest.map((p) => p.id));
       return <>{first.map(card)}{rest.length > 0 && <details className="documents-more" data-testid="documents-more"><summary>{rest.length === 1 ? "1 more document" : `${rest.length} more documents`}</summary><div className="document-list rows">{rest.map(card)}</div></details>}</>; })()}{!shown.length && <div className="empty-card">{!loaded ? "Loading your documents…" : policies.length ? "No documents in this view." : familyKnown && !family.length ? "No documents yet. First add the people your policies cover, then upload a policy schedule, certificate, renewal notice or benefits booklet. DearPolicy reads it for you." : "No documents yet. Upload a policy schedule, certificate, renewal notice or benefits booklet above, and DearPolicy reads it for you."}</div>}</div>
       {/* After the list: the folders load a few seconds after the page and grow, so above the list they pushed the pills and every row down (Live tester, 26 Nov: layout shift 0.89 on Documents). */}
       {loaded && familyKnown && family.length > 0 && <PolicyFolders documents={policies} family={family} name={documentName} onLibraryChanged={async () => { await refresh(); }} onFolders={onFolders}/>}

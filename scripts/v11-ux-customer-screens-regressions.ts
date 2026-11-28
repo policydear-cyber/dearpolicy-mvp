@@ -617,7 +617,26 @@ test("Documents: a long library folds the documents after the first eight, and o
   assert.match(page, /const DOCUMENTS_SHOWN_FIRST = 8;/);
   assert.match(page, /function foldable\(policy: Policy, family: Member\[\], notFamily: string\[\], planChoice: boolean, benefitState: boolean\) \{/);
   assert.doesNotMatch(page, /needsAttention/);
-  assert.match(page, /splitAfter\(shown, DOCUMENTS_SHOWN_FIRST, \(p\) => !foldable\(p, family, notFamily, planChoice, !!benefitReading\[p\.id\]\)\)/, "a card that asks anything stays; opening details or deleting never moves a card");
+  // The glue from a card to canFold: every fact is wired, none dropped (TE #657 MED 3).
+  const glue = page.slice(page.indexOf("function foldable("), page.indexOf("const isQuarantineHeld"));
+  for (const wired of [
+    "busy: isProcessing(policy) || isQuarantineHeld(policy) || isScanRejected(policy),",
+    'notReadyLabel: documentReadLabel(policy).tone !== "ready",',
+    "needsReview: !!policy.needs_review,",
+    'ready: policy.processing_status === "ready",',
+    "hasProcessingError: !!policy.processing_error,",
+    "asksWho: asksTheOwner(policy, family, notFamily),",
+    'const covered = policy.linked_people.filter((p) => p.source !== "scheme_reference_match");',
+    "coveredCount: covered.length,",
+    "const referenceLinkCount = policy.linked_people.length - covered.length;",
+    "planMissing: coversPlanPrompt({ tierOptions: policy.tier_options ?? [], covered, planChoice }).planMissing,",
+    "    benefitState,\n",
+  ]) assert.ok(glue.includes(wired), `foldable() must wire: ${wired}`);
+  // A card the household has acted on keeps its place, so answering on it never moves it mid-edit.
+  assert.match(page, /onClickCapture=\{\(\) => pinCard\(policy\.id\)\} onChangeCapture=\{\(\) => pinCard\(policy\.id\)\}/);
+  assert.match(page, /if \(!cardPlace\.current\.has\(id\)\) cardPlace\.current\.set\(id, foldedNow\.current\.has\(id\) \? "rest" : "first"\);/);
+  assert.match(page, /foldedNow\.current = new Set\(rest\.map\(\(p\) => p\.id\)\);/);
+  assert.match(page, /splitAfter\(shown, DOCUMENTS_SHOWN_FIRST, \(p\) => !foldable\(p, family, notFamily, planChoice, !!benefitReading\[p\.id\]\), \(p\) => cardPlace\.current\.get\(p\.id\)\)/, "a card that asks anything stays; opening details or deleting never moves a card");
   assert.doesNotMatch(page, /detailsId === p\.id \|\| deletingId === p\.id/);
   assert.match(page, /function asksTheOwner\(policy: Policy, family: Member\[\], notFamily: string\[\]\) \{\n  if \(policy\.detected_people\.some\(\(p\) => !p\.matchedFamilyMemberId && !notFamily\.includes\(`\$\{policy\.id\}:\$\{p\.name\}`\)\)\) return true;/);
   assert.match(page, /matchedByPart\(m\.display_name, p\.name\); \}\)\) return true;\n  return !!uploadOverrideLine\(/);
@@ -640,6 +659,14 @@ test("Documents fold: only a card with nothing to answer folds (canFold)", () =>
   assert.equal(canFold({ ...ok, asksWho: true }), false, "unmatched, by-part or overridden names ask");
   for (const k of ["busy", "notReadyLabel", "needsReview", "hasProcessingError"] as const) assert.equal(canFold({ ...ok, [k]: true }), false, k);
   assert.equal(canFold({ ...ok, ready: false }), false, "not ready never folds");
+});
+
+test("splitAfter: a pinned row stays in its own list whatever its state says", () => {
+  const rows = [1, 2, 3, 4, 5, 6];
+  assert.deepEqual(splitAfter(rows, 2, (n) => n === 5, (n) => (n === 5 ? "rest" : n === 4 ? "first" : undefined)), { first: [1, 2, 4], rest: [3, 5, 6] });
+  assert.deepEqual(splitAfter(rows, 2, () => false, () => undefined), splitAfter(rows, 2), "no pins is the plain split");
+  const all = splitAfter(rows, 2, () => false, (n) => (n % 2 ? "first" : "rest"));
+  assert.deepEqual([...all.first, ...all.rest].sort(), rows, "every row is in exactly one list");
 });
 
 console.log(`V1.1 customer-screen regressions: ${passed} passed${process.exitCode ? ", some FAILED" : ""}.`);
