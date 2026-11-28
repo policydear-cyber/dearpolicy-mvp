@@ -37,7 +37,7 @@ import { printedDay } from "@/lib/simple-chat/verify";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { documentName } from "@/lib/policies/document-name";
 import path from "node:path";
-import { groupRiders } from "../lib/benefit-table/rider-groups";
+import { groupRiders, ridersLabel } from "../lib/benefit-table/rider-groups";
 import { canFold } from "../lib/policies/fold-documents";
 import { customerAnswerText, customerError, customerMessage, ANSWER_UNAVAILABLE } from "../components/customer-text";
 
@@ -695,8 +695,16 @@ test("Coverage: a run of three or more riders sits behind one control; fewer sta
   assert.deepEqual(all, xs.map((_, i) => i), "every cover is in exactly one segment, in order");
   const src = read("components/benefit-table-coverage.tsx");
   assert.match(src, /groupRiders\(person\.covers,c=>!!c\.riderOf\)/);
-  assert.match(src, /<details className="cov-riders" data-testid="table-riders"[^>]*><summary>\{plural\(seg\.indexes\.length,"rider"\)\}<\/summary>\{seg\.indexes\.map\(card\)\}<\/details>/);
+  assert.match(src, /<details className="cov-riders" data-testid="table-riders"[^>]*><summary>\{ridersLabel\(seg\.indexes\.map\(i=>coverName\(person\.covers\[i\]\)\),seg\.indexes\.length\)\}<\/summary>\{seg\.indexes\.map\(card\)\}<\/details>/);
   assert.match(read("app/globals.css"), /\.cov-riders summary,\n\.documents-more summary,/, "the summary is a 44px target");
+});
+
+test("ridersLabel names the first few riders so the control says what is inside", () => {
+  assert.equal(ridersLabel(["Early CI", "Waiver", "Hospital cash", "TPD"], 4), "4 riders: Early CI, Waiver, Hospital cash and 1 more");
+  assert.equal(ridersLabel(["A", "B", "C"], 3), "3 riders: A, B, C");
+  assert.equal(ridersLabel(["", "  "], 2), "2 riders", "no name, no list");
+  assert.equal(ridersLabel(["Waiver", "waiver", "TPD"], 3), "3 riders: Waiver, TPD", "a repeated name is said once");
+  assert.equal(ridersLabel(["Only"], 1), "1 rider: Only");
 });
 
 console.log(`V1.1 customer-screen regressions: ${passed} passed${process.exitCode ? ", some FAILED" : ""}.`);

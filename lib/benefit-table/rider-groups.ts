@@ -18,3 +18,14 @@ export function groupRiders<T>(items: T[], isRider: (item: T) => boolean, min: n
   }
   return out;
 }
+
+/** What the one control says: how many riders and the first few by name, so a household sees what is inside without a tap
+ * ("4 riders: Health Extra, Early CI, Waiver and 1 more"). Names are as the cards print them; blank and repeated names are skipped. */
+export function ridersLabel(names: string[], count: number = names.length, shown: number = 3): string {
+  const head = count === 1 ? "1 rider" : `${count} riders`;
+  const seen = new Set<string>(), list: string[] = [];
+  for (const n of names) { const t = n.trim(), k = t.toLowerCase(); if (t && !seen.has(k)) { seen.add(k); list.push(t); } }
+  if (!list.length) return head;
+  const first = list.slice(0, shown), more = list.length - first.length;
+  return `${head}: ${first.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
