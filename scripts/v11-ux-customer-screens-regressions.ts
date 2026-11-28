@@ -635,6 +635,7 @@ test("Documents: a long library folds the documents after the first eight, and o
   // A card the household has acted on keeps its place, so answering on it never moves it mid-edit.
   assert.match(page, /onClickCapture=\{\(\) => pinCard\(policy\.id\)\} onChangeCapture=\{\(\) => pinCard\(policy\.id\)\}/);
   assert.match(page, /if \(!cardPlace\.current\.has\(id\)\) cardPlace\.current\.set\(id, foldedNow\.current\.has\(id\) \? "rest" : "first"\);/);
+  assert.match(page, /cardPlace\.current\.set\(p\.id, "first"\); movedCard\.current = p\.id;/, "a card that must now be seen leaves the fold and is scrolled to");
   assert.match(page, /foldedNow\.current = new Set\(rest\.map\(\(p\) => p\.id\)\);/);
   assert.match(page, /splitAfter\(shown, DOCUMENTS_SHOWN_FIRST, \(p\) => !foldable\(p, family, notFamily, planChoice, !!benefitReading\[p\.id\]\), \(p\) => cardPlace\.current\.get\(p\.id\)\)/, "a card that asks anything stays; opening details or deleting never moves a card");
   assert.doesNotMatch(page, /detailsId === p\.id \|\| deletingId === p\.id/);
@@ -661,9 +662,9 @@ test("Documents fold: only a card with nothing to answer folds (canFold)", () =>
   assert.equal(canFold({ ...ok, ready: false }), false, "not ready never folds");
 });
 
-test("splitAfter: a pinned row stays in its own list whatever its state says", () => {
+test("splitAfter: a first pin always holds; a rest pin yields to keep", () => {
   const rows = [1, 2, 3, 4, 5, 6];
-  assert.deepEqual(splitAfter(rows, 2, (n) => n === 5, (n) => (n === 5 ? "rest" : n === 4 ? "first" : undefined)), { first: [1, 2, 4], rest: [3, 5, 6] });
+  assert.deepEqual(splitAfter(rows, 2, (n) => n === 5, (n) => (n === 5 ? "rest" : n === 4 ? "first" : undefined)), { first: [1, 2, 4, 5], rest: [3, 6] });
   assert.deepEqual(splitAfter(rows, 2, () => false, () => undefined), splitAfter(rows, 2), "no pins is the plain split");
   const all = splitAfter(rows, 2, () => false, (n) => (n % 2 ? "first" : "rest"));
   assert.deepEqual([...all.first, ...all.rest].sort(), rows, "every row is in exactly one list");

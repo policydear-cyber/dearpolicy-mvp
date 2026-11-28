@@ -158,6 +158,8 @@ export default function PoliciesPage() {
   // A card the household has acted on keeps its place (open list or fold) for the page session, so answering on it never moves it away mid-edit.
   const cardPlace = useRef(new Map<string, "first" | "rest">());
   const foldedNow = useRef(new Set<string>());
+  const movedCard = useRef<string | null>(null);
+  useEffect(() => { const id = movedCard.current; if (!id) return; movedCard.current = null; document.getElementById(`doc-${id}`)?.scrollIntoView({ block: "center" }); });
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   /** Family's "N documents linked" opens this page as /policies?person=<id>: only that person's documents. */
@@ -697,6 +699,8 @@ export default function PoliciesPage() {
       // A long library shows its first documents and the rest behind one tap; a document that needs the household's attention is never behind it.
       const { first, rest } = splitAfter(shown, DOCUMENTS_SHOWN_FIRST, (p) => !foldable(p, family, notFamily, planChoice, !!benefitReading[p.id]), (p) => cardPlace.current.get(p.id));
       foldedNow.current = new Set(rest.map((p) => p.id));
+      // A card the household acted on inside the fold that now asks something (Read again, a plan to choose) moves out of it: say where it went.
+      for (const p of first) if (cardPlace.current.get(p.id) === "rest") { cardPlace.current.set(p.id, "first"); movedCard.current = p.id; }
       return <>{first.map(card)}{rest.length > 0 && <details className="documents-more" data-testid="documents-more"><summary>{rest.length === 1 ? "1 more document" : `${rest.length} more documents`}</summary><div className="document-list rows">{rest.map(card)}</div></details>}</>; })()}{!shown.length && <div className="empty-card">{!loaded ? "Loading your documents…" : policies.length ? "No documents in this view." : familyKnown && !family.length ? "No documents yet. First add the people your policies cover, then upload a policy schedule, certificate, renewal notice or benefits booklet. DearPolicy reads it for you." : "No documents yet. Upload a policy schedule, certificate, renewal notice or benefits booklet above, and DearPolicy reads it for you."}</div>}</div>
       {/* After the list: the folders load a few seconds after the page and grow, so above the list they pushed the pills and every row down (Live tester, 26 Nov: layout shift 0.89 on Documents). */}
       {loaded && familyKnown && family.length > 0 && <PolicyFolders documents={policies} family={family} name={documentName} onLibraryChanged={async () => { await refresh(); }} onFolders={onFolders}/>}
