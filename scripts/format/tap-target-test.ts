@@ -26,7 +26,7 @@ test("T3 the 'parts not in this summary' row is 44px and keeps its disclosure ar
 test("T6 the Coverage person tabs are one scrolling row at every width, so the sticky bar stays 60px and the scroll margin clears it", () => {
   const bar = rule(globals, ".cov-people");
   assert.match(bar, /flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none/);
-  assert.match(bar, /padding: 8px 4px; scroll-padding-inline: 4px/);
+  assert.match(bar, /padding: var\(--sp-2\) var\(--sp-1\); scroll-padding-inline: 4px/);
   assert.match(globals, /\n\.cov-people a \{ flex: none; white-space: nowrap; \}/);
   assert.doesNotMatch(rule(globals, ".cov-people"), /flex-wrap: wrap/);
   assert.match(rule(globals, ".cov-person"), /scroll-margin-top: 64px/);
@@ -51,7 +51,7 @@ test("T8 the Sign in and Sign up text links (Forgot your password, Create an acc
 test("T9 the footer links (Learn the basics, Sign in, Create an account) are 44px: the Live tester measured Sign in and Create an account at 41px", () => {
   const css = readFileSync("components/public/public-site.css", "utf8");
   assert.match(rule(css, ".public-footer-links a"), /display: inline-flex; align-items: center; min-height: 44px/);
-  assert.match(rule(css, ".public-footer-links"), /display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px/);
+  assert.match(rule(css, ".public-footer-links"), /display: flex; flex-wrap: wrap; align-items: center; gap: 0 var\(--sp-2\)/);
 });
 test("T10 the skip link (when focused) and 'Key terms A to Z' under the next guide are 44px: the Live tester measured them at 39px and 41px", () => {
   const pub = readFileSync("components/public/public-site.css", "utf8");
