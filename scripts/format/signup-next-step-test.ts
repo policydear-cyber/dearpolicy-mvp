@@ -18,6 +18,9 @@ test("N2 the missing-email and missing-currency hints still come first", () => {
   assert.ok(form.indexOf("Enter your email to continue.") < form.indexOf("Choose your policy currency to continue."));
   assert.ok(form.indexOf("Choose your policy currency to continue.") < form.indexOf('data-testid="signup-next-step"'));
 });
+test("N2b before anyone has touched the email field the hint is neutral guidance, not an error; the error wording and style come only after the field was left empty", () => {
+  assert.match(form, /className=\{`field-hint\$\{emailTouched \? " invalid" : ""\}`\}>\{emailTouched \? "Enter your email to continue\." : "Add your email and a password to create your account\."\}/);
+});
 test("N3 someone joining by invitation is not told to upload their own first policy", () => {
   assert.match(form, /!inviteNext && emailOk && password\.length >= 8 \? <p id="su-ready-hint"/);
 });
