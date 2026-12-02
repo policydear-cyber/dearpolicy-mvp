@@ -303,6 +303,14 @@ test("Plan usage page: a meter at its limit says what stopped and what to do, fr
   if (!member.allowed) assert.match(member.message, /The household’s owner can upgrade to Plus/);
 });
 
+test("Payments summary counts each person at once, in the family's order, sharing one memo of promises", () => {
+  const route = read("app/api/premiums/summary/route.ts");
+  assert.match(route, /await Promise\.all\(family\.rows\.map\(async \(m\) =>/);
+  assert.ok(!/for \(const m of family\.rows\)/.test(route), "no one-after-another loop");
+  assert.match(route, /countedPremiums\(accountId, \{ id: m\.id[^\n]*covers \? covers\.get\(m\.id\) \?\? \[\] : null, memo\)/);
+  assert.match(read("lib/policies/premium-summary.ts"), /memo\.filed \?\?= filedPremiums\(accountId\)/, "the shared read is a promise stored before any await");
+});
+
 test("sign-in: form values read at submit, button disabled only while busy, one navigation", () => {
   const login = read("app/login/page.tsx").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
   assert.match(login, /new FormData\(e\.currentTarget\)/);
