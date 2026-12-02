@@ -281,7 +281,13 @@ test("Plan usage page: over the allowance is said in words, and the payment line
 test("Plan usage page: a meter at its limit says what stopped and what to do, from the same sentence the refusal uses, and only where limits are enforced", () => {
   const usage = read("app/usage/page.tsx");
   assert.match(usage, /if\(!sub\|\|!sub\.limitsEnforced\|\|c\.allowed\)return undefined;/);
-  assert.match(usage, /sub\.isOwner\?c:limitForMember\(c\)/);
+  assert.match(usage, /const m=sub\.isOwner\?c:limitForMember\(c\);/);
+  // A Family household is refused at its fair-use ceiling too, so its documents meter speaks as well.
+  assert.match(usage, /const documentsLimit=sub&&plan&&Number\.isFinite\(sub\.documentsKept\)\?refusal\(/);
+  assert.match(usage, /const questionsLimit=sub&&plan&&Number\.isFinite\(sub\.questionsThisMonth\)\?refusal\(/);
+  const family = checkDocumentLimit("family", 100, false);
+  assert.equal(family.allowed, false);
+  assert.equal(checkDocumentLimit("family", 99, false).allowed, true);
   assert.match(usage, /checkDocumentLimit\(plan\.id,sub\.documentsKept,sub\.billingEnabled\)/);
   assert.match(usage, /checkQuestionLimit\(plan\.id,sub\.questionsThisMonth,new Date\(\),sub\.billingEnabled\)/);
   assert.match(usage, /testId="plan-documents" limit=\{documentsLimit\}/);

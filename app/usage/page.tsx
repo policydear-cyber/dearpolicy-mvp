@@ -57,8 +57,8 @@ export default function PlanUsagePage(){
   const paid=!!plan&&plan.id!=="free";
   // The refusal sentence for a meter that has reached its limit, only where limits are enforced for this household.
   const refusal=(c:LimitCheck)=>{if(!sub||!sub.limitsEnforced||c.allowed)return undefined;const m=sub.isOwner?c:limitForMember(c);return m.allowed?undefined:m.message;};
-  const documentsLimit=sub&&plan&&!plan.unlimitedDocuments?refusal(checkDocumentLimit(plan.id,sub.documentsKept,sub.billingEnabled)):undefined;
-  const questionsLimit=sub&&plan?refusal(checkQuestionLimit(plan.id,sub.questionsThisMonth,new Date(),sub.billingEnabled)):undefined;
+  const documentsLimit=sub&&plan&&Number.isFinite(sub.documentsKept)?refusal(checkDocumentLimit(plan.id,sub.documentsKept,sub.billingEnabled)):undefined;
+  const questionsLimit=sub&&plan&&Number.isFinite(sub.questionsThisMonth)?refusal(checkQuestionLimit(plan.id,sub.questionsThisMonth,new Date(),sub.billingEnabled)):undefined;
   const renews=dateLabel(sub?.currentPeriodEnd??null);
   const action=(card:Plan,interval:BillingInterval)=>{
     if(!sub)return null;
