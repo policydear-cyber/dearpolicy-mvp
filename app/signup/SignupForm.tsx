@@ -120,7 +120,7 @@ export default function SignupForm({ inviteOnly = false, footer = null }: { invi
         <button className="button primary" type="submit" disabled={busy || !email.trim() || password.length < 8 || !currency} style={{ marginTop: 10 }} aria-describedby="su-ready-hint">
           {busy ? "Creating…" : "Create account"}
         </button>
-        {!busy && !email.trim() ? <p id="su-ready-hint" className="field-hint">Enter your email to continue.</p>
+        {!busy && !email.trim() ? <p id="su-ready-hint" className={`field-hint${emailTouched ? " invalid" : ""}`}>{emailTouched ? "Enter your email to continue." : "Add your email and a password to create your account."}</p>
           : !busy && !currency ? <p id="su-ready-hint" className="field-hint">Choose your policy currency to continue.</p>
           : !busy && !notice && !inviteNext && emailOk && password.length >= 8 ? <p id="su-ready-hint" className="field-hint" data-testid="signup-next-step">Next: you may need to open a link we email you. Then add your family and upload your first policy.</p> : null}
       </form>
