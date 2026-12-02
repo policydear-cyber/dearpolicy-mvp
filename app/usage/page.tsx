@@ -3,7 +3,7 @@ import { AccountTabs } from "@/components/account-tabs";
 import { customerError } from "@/components/customer-text";
 import { Icon } from "@/components/icons";
 import { PlanCards } from "@/components/plan-cards";
-import { PLANS, documentsLabel, formatSgd, questionsResetLabel, type BillingInterval, type Plan, type PlanId } from "@/lib/plans/catalogue";
+import { PLANS, checkDocumentLimit, checkQuestionLimit, documentsLabel, formatSgd, limitForMember, questionsResetLabel, type LimitCheck, type BillingInterval, type Plan, type PlanId } from "@/lib/plans/catalogue";
 import { checkoutAddress,subscriptionAddress } from "@/components/plan-actions";
 import { useEffect,useState } from "react";
 
@@ -16,7 +16,7 @@ import { useEffect,useState } from "react";
 type Subscription={plan:Plan;status:string|null;interval:BillingInterval|null;currentPeriodEnd:string|null;hasBillingAccount:boolean;
   documentsKept:number;questionsThisMonth:number;limitsEnforced:boolean;billingEnabled:boolean;isOwner:boolean};
 
-function Meter({label,used,included,detail,over,testId}:{label:string;used:number;included:number|null;detail?:string;over?:string;testId:string}){
+function Meter({label,used,included,detail,over,limit,testId}:{label:string;used:number;included:number|null;detail?:string;over?:string;limit?:string;testId:string}){
   const pct=included&&included>0?Math.min(100,Math.round(used/included*100)):0;
   // More than the plan includes (a plan that was changed, or limits not enforced for this household): "15 of 5" reads
   // like a mistake, so say it in words and say what is still true.
@@ -24,7 +24,8 @@ function Meter({label,used,included,detail,over,testId}:{label:string;used:numbe
   return <div className="plan-meter" data-testid={testId}>
     <div className="plan-meter-head"><strong>{label}</strong><span>{included==null?`${used} kept`:beyond?`${used} used, ${included} included`:`${used} of ${included}`}</span></div>
     {included!=null?<div className="progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={included} aria-valuenow={Math.min(used,included)} aria-valuetext={beyond?`${used} used, ${included} included`:undefined} aria-label={label}><div className="progress-fill" style={{width:Math.max(used?2:0,pct)+"%"}}/></div>:null}
-    {beyond&&over?<small data-testid={testId+"-over"}>{over}</small>:null}
+    {/* At or over the plan's limit where limits are enforced: the same sentence the household is told when it is refused (lib/plans/catalogue.ts), so the page says what stopped and what to do. Otherwise, over a limit that is not enforced: what is still true. */}
+    {limit?<small data-testid={testId+"-limit"}>{limit}</small>:beyond&&over?<small data-testid={testId+"-over"}>{over}</small>:null}
     {detail?<small>{detail}</small>:null}
   </div>;
 }
@@ -54,6 +55,10 @@ export default function PlanUsagePage(){
   const plan=sub?.plan;
   const current:PlanId|null=plan?.id??null;
   const paid=!!plan&&plan.id!=="free";
+  // The refusal sentence for a meter that has reached its limit, only where limits are enforced for this household.
+  const refusal=(c:LimitCheck)=>{if(!sub||!sub.limitsEnforced||c.allowed)return undefined;const m=sub.isOwner?c:limitForMember(c);return m.allowed?undefined:m.message;};
+  const documentsLimit=sub&&plan&&!plan.unlimitedDocuments?refusal(checkDocumentLimit(plan.id,sub.documentsKept,sub.billingEnabled)):undefined;
+  const questionsLimit=sub&&plan?refusal(checkQuestionLimit(plan.id,sub.questionsThisMonth,new Date(),sub.billingEnabled)):undefined;
   const renews=dateLabel(sub?.currentPeriodEnd??null);
   const action=(card:Plan,interval:BillingInterval)=>{
     if(!sub)return null;
@@ -81,10 +86,10 @@ export default function PlanUsagePage(){
       </div>
       {sub.isOwner&&sub.billingEnabled&&sub.hasBillingAccount?<button type="button" className="button" disabled={busy!==null} onClick={()=>void open(subscriptionAddress,"portal")} data-testid="manage-subscription">{busy==="portal"?"Opening…":"Manage subscription"}</button>:null}
       </div>
-      <Meter label="Documents" used={sub.documentsKept} included={plan.unlimitedDocuments?null:plan.documents} testId="plan-documents"
+      <Meter label="Documents" used={sub.documentsKept} included={plan.unlimitedDocuments?null:plan.documents} testId="plan-documents" limit={documentsLimit}
         over={`That is more than the ${plan.name} plan includes. Your documents and earlier answers are still here.`}
         detail={plan.unlimitedDocuments?`${documentsLabel(plan)}, within fair use of ${plan.documents}.`:"Documents DearPolicy couldn’t read, and older copies you replaced, don’t count."}/>
-      <Meter label="Questions this month" used={sub.questionsThisMonth} included={plan.questionsPerMonth} testId="plan-questions"
+      <Meter label="Questions this month" used={sub.questionsThisMonth} included={plan.questionsPerMonth} testId="plan-questions" limit={questionsLimit}
         over={`That is more than the ${plan.name} plan includes. Your earlier answers are still here.`}
         detail={`Questions start again on ${questionsResetLabel()}.`}/>
       <p>Everyone in your family is included on every plan.</p>
