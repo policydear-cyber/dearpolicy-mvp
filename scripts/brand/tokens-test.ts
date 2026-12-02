@@ -174,3 +174,20 @@ test("5. each meaning keeps its role", () => {
   });
   assert.deepEqual(wrong, []);
 });
+
+// 6. Spacing: padding, margin and gap sit on the 4 / 8 / 16 / 24 / 32 / 48 scale (docs/brand.md).
+test("6. spacing uses the scale tokens", () => {
+  const files = ["app/globals.css", "components/plan-cards.css", "components/public/public-site.css", "components/learn/learn.css"];
+  const off: string[] = [];
+  for (const f of files) {
+    const src = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of src.matchAll(/(?:^|[;{\s])((?:padding|margin|gap|row-gap|column-gap)(?:-[a-z]+)?)\s*:\s*([^;}]*)/g)) {
+      const value = m[2].replace(/\([^()]*(?:\([^()]*\)[^()]*)*\)/g, "");
+      for (const n of value.matchAll(/(-?[\d.]+)(px|rem)\b/g)) {
+        const px = Math.abs(parseFloat(n[1])) * (n[2] === "rem" ? 16 : 1);
+        if (px > 3 && px <= 48) off.push(`${f}: ${m[1]}: ${m[2].trim()}`);
+      }
+    }
+  }
+  assert.deepEqual(off, [], "use var(--sp-1..6) from the top of app/globals.css");
+});

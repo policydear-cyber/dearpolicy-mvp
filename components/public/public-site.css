@@ -1,55 +1,55 @@
 /* Public pages (landing page and signed-out Learn). Uses the brand tokens defined in app/globals.css only: no colour
    values of its own, so the brand pass's palette applies here unchanged. Kept out of globals.css on purpose. */
 .public-shell { min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); }
-.public-skip { position: absolute; left: -9999px; top: 8px; z-index: 100; display: inline-flex; align-items: center; min-height: 44px; background: var(--surface); color: var(--ink); padding: 0 12px; border-radius: var(--r-sm); }
+.public-skip { position: absolute; left: -9999px; top: 8px; z-index: 100; display: inline-flex; align-items: center; min-height: 44px; background: var(--surface); color: var(--ink); padding: 0 var(--sp-3); border-radius: var(--r-sm); }
 .public-skip:focus { left: 16px; box-shadow: var(--focus); }
-.public-header { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+.public-header { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
   /* Lines up with the page column below it (.landing: 1120px wide, centred), so the logo sits over the headline. */
-  padding: 12px max(clamp(16px, 4vw, 40px), calc((100% - 1120px) / 2 + clamp(16px, 4vw, 40px))); background: var(--bg); }
+  padding: var(--sp-3) max(clamp(16px, 4vw, 40px), calc((100% - 1120px) / 2 + clamp(16px, 4vw, 40px))); background: var(--bg); }
 .public-brand { display: inline-flex; align-items: center; min-height: 44px; }
 .public-brand .brand-logo { height: 30px; width: auto; display: block; }
-.public-nav { display: flex; align-items: center; gap: 4px; }
-.public-nav-link { white-space: nowrap; display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: var(--r-sm); color: var(--ink-2); font-weight: 600; text-decoration: none; }
+.public-nav { display: flex; align-items: center; gap: var(--sp-1); }
+.public-nav-link { white-space: nowrap; display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--sp-3); border-radius: var(--r-sm); color: var(--ink-2); font-weight: 600; text-decoration: none; }
 .public-nav-link:hover, .public-nav-link.active { color: var(--brand-ink); }
 .public-nav-link:focus-visible, .public-brand:focus-visible { outline: none; box-shadow: var(--focus); }
 .public-main { flex: 1; min-width: 0; }
-.public-footer { background: var(--bg-2); padding: 24px max(clamp(16px, 4vw, 40px), calc((100% - 1120px) / 2 + clamp(16px, 4vw, 40px))) calc(24px + env(safe-area-inset-bottom, 0px)); color: var(--ink-2); font-size: var(--fs-sm); line-height: 1.6; }
-.public-footer p { max-width: 72ch; margin: 0 0 8px; }
-.public-footer-links { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.public-footer { background: var(--bg-2); padding: var(--sp-4) max(clamp(16px, 4vw, 40px), calc((100% - 1120px) / 2 + clamp(16px, 4vw, 40px))) calc(24px + env(safe-area-inset-bottom, 0px)); color: var(--ink-2); font-size: var(--fs-sm); line-height: 1.6; }
+.public-footer p { max-width: 72ch; margin: 0 0 var(--sp-2); }
+.public-footer-links { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); }
 .public-footer-links a { display: inline-flex; align-items: center; min-height: 44px; }
 
 .landing { max-width: 1120px; margin: 0 auto; padding: clamp(28px, 5vw, 64px) clamp(16px, 4vw, 40px) 64px; }
-.landing h1 { font-size: clamp(36px, 5.6vw, 64px); line-height: 1.02; letter-spacing: -0.035em; color: var(--ink); margin: 0 0 16px; max-width: 18ch; }
-.landing h2 { font-size: clamp(26px, 3vw, 34px); line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 16px; color: var(--ink); }
-.landing h3 { font-size: var(--fs-lg); margin: 0 0 6px; color: var(--ink); }
+.landing h1 { font-size: clamp(36px, 5.6vw, 64px); line-height: 1.02; letter-spacing: -0.035em; color: var(--ink); margin: 0 0 var(--sp-3); max-width: 18ch; }
+.landing h2 { font-size: clamp(26px, 3vw, 34px); line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 var(--sp-3); color: var(--ink); }
+.landing h3 { font-size: var(--fs-lg); margin: 0 0 var(--sp-2); color: var(--ink); }
 .landing p { line-height: 1.6; }
-.landing-lead { color: var(--ink-2); font-size: var(--fs-lg); max-width: 60ch; margin: 0 0 20px; }
-.landing-actions { display: flex; flex-wrap: wrap; gap: 12px; }
-.landing-hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); align-items: center; padding-bottom: 32px; }
-.landing-example { margin: 0; background: var(--surface); border-radius: var(--r-lg); padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.landing-lead { color: var(--ink-2); font-size: var(--fs-lg); max-width: 60ch; margin: 0 0 var(--sp-4); }
+.landing-actions { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.landing-hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); align-items: center; padding-bottom: var(--sp-5); }
+.landing-example { margin: 0; background: var(--surface); border-radius: var(--r-lg); padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); }
 .landing-example figcaption { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
-.landing-bubble { border-radius: var(--r-md); padding: 12px 14px; margin: 0; font-size: var(--fs-md); }
-.landing-bubble p { margin: 0 0 8px; }
+.landing-bubble { border-radius: var(--r-md); padding: var(--sp-3) var(--sp-3); margin: 0; font-size: var(--fs-md); }
+.landing-bubble p { margin: 0 0 var(--sp-2); }
 .landing-bubble p:last-child { margin-bottom: 0; }
 .landing-bubble-you { align-self: flex-end; max-width: 85%; background: var(--brand); color: var(--on-brand); }
 .landing-bubble-dp { background: var(--surface-2); color: var(--ink); }
-.landing-cite { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--brand-ink); }
+.landing-cite { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--brand-ink); }
 .landing-cite .icon { width: 16px; height: 16px; flex: none; }
 .landing-section { padding: clamp(40px, 6vw, 72px) 0 0; }
 .landing-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; border-radius: var(--r-md); background: var(--brand-tint); color: var(--brand-ink); }
 .landing-icon .icon { width: 20px; height: 20px; }
-.landing-steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
-.landing-steps li { display: flex; gap: 14px; align-items: flex-start; }
+.landing-steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-4); }
+.landing-steps li { display: flex; gap: var(--sp-3); align-items: flex-start; }
 .landing-steps p, .landing-grid p { margin: 0; color: var(--ink-2); }
 .landing-step-no { display: inline-grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--brand-tint); color: var(--brand-ink); font-size: var(--fs-sm); font-weight: 700; font-variant-numeric: tabular-nums; }
-.landing-steps h3 { margin-top: 4px; }
-.landing-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.landing-grid li { display: flex; flex-direction: column; gap: 12px; background: var(--surface); border-radius: var(--r-lg); padding: 20px; }
-.landing-learn { margin: 24px 0 0; color: var(--ink-2); }
+.landing-steps h3 { margin-top: var(--sp-1); }
+.landing-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); }
+.landing-grid li { display: flex; flex-direction: column; gap: var(--sp-3); background: var(--surface); border-radius: var(--r-lg); padding: var(--sp-4); }
+.landing-learn { margin: var(--sp-4) 0 0; color: var(--ink-2); }
 .landing-section .text-link .icon { width: 16px; height: 16px; vertical-align: -3px; }
 /* The closing call to action sits on its own panel, so the page has a clear end. */
 .landing-cta { margin-top: clamp(40px, 6vw, 72px); padding: clamp(24px, 4vw, 40px); background: var(--surface); border-radius: var(--r-lg); }
-.landing-cta h2 { margin-bottom: 20px; }
+.landing-cta h2 { margin-bottom: var(--sp-4); }
 .landing-cta .landing-actions { align-items: center; }
 .landing-signin { color: var(--muted); font-size: var(--fs-sm); }
 
@@ -59,9 +59,9 @@
 }
 @media (max-width: 640px) {
   .landing-grid { grid-template-columns: 1fr; }
-  .public-header { padding: 8px 16px; gap: 8px; }
+  .public-header { padding: var(--sp-2) var(--sp-3); gap: var(--sp-2); }
   .public-brand .brand-logo { height: 24px; }
-  .public-nav-link { padding: 0 8px; }
+  .public-nav-link { padding: 0 var(--sp-2); }
   .landing-actions .button { flex: 1 1 auto; }
 }
 /* On a narrow phone the header keeps the logo, Sign in and the light/dark switch. Learn and "Create an account" are in the
@@ -72,14 +72,14 @@
 .public-main:focus { outline: none; }
 
 /* Sign-in, sign-up and password pages inside the public top bar: the form sits centred, its links look like links. */
-.auth-frame { padding: 0 16px; }
+.auth-frame { padding: 0 var(--sp-3); }
 @media (max-width: 760px) { .auth-frame { padding: 0; } }
 .auth-frame .page { margin-inline: auto; padding-top: clamp(32px, 8vh, 88px) !important; }
 .auth-frame .page a:not(.button) { color: var(--brand-ink); font-weight: 600; }
 .auth-frame .page a:not(.button):hover { text-decoration: underline; }
 
 /* Wallet of cover: the hero holds a fan of policy sheets above the example answer. */
-.landing-wallet { display: grid; gap: 8px; min-width: 0; }
+.landing-wallet { display: grid; gap: var(--sp-2); min-width: 0; }
 /* The sheets cascade like papers fanned out of a folder: each later sheet sits lower and to the right, so every sheet's
    coloured head and title stays readable above the next one, and the front sheet is the whole page. */
 .landing-fan { position: relative; height: 290px; }
@@ -93,18 +93,18 @@
 .landing-fan .policy-sheet:nth-child(2) { left: 20%; top: 56px; transform: rotate(-.5deg); z-index: 2; }
 .landing-fan .policy-sheet:nth-child(3) { left: 36%; top: 106px; transform: rotate(2deg); z-index: 3; }
 @media (max-width: 640px) {
-  .landing-fan { height: 260px; overflow: hidden; margin: 0 -16px; }
+  .landing-fan { height: 260px; overflow: hidden; margin: 0 calc(var(--sp-3) * -1); }
   .landing-fan .policy-sheet { width: 200px; }
-  .landing-fan .policy-sheet-head { font-size: 13px; padding: 12px; }
+  .landing-fan .policy-sheet-head { font-size: 13px; padding: var(--sp-3); }
   .landing-fan .policy-sheet:nth-child(1) { left: 6%; top: 8px; }
   .landing-fan .policy-sheet:nth-child(2) { left: 22%; top: 54px; }
   .landing-fan .policy-sheet:nth-child(3) { left: 38%; top: 100px; }
 }
 
 /* Landing polish. The first button is the page's one action: larger, so it matches the headline. */
-.landing-hero .landing-actions .button { min-height: 52px; padding-inline: 24px; font-size: var(--fs-lg); }
+.landing-hero .landing-actions .button { min-height: 52px; padding-inline: var(--sp-4); font-size: var(--fs-lg); }
 /* "Made-up family and insurer" is the honesty cue for the example: readable, and drawn as a dashed pill. */
-.landing-example figcaption { align-self: flex-start; padding: 3px 10px; border: 1px dashed var(--unresolved-line); border-radius: 999px; font-size: var(--fs-sm); color: var(--ink-2); }
+.landing-example figcaption { align-self: flex-start; padding: 3px var(--sp-2); border: 1px dashed var(--unresolved-line); border-radius: 999px; font-size: var(--fs-sm); color: var(--ink-2); }
 /* Step numbers: a ring in ink so the circle is visible on the light page. */
 .landing-step-no { box-shadow: inset 0 0 0 1.5px var(--ink-2); }
 /* The sheets fade out under the example, so the overlap reads as deliberate. */

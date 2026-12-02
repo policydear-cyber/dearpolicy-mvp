@@ -107,6 +107,15 @@ Contrast is checked by the test, not by eye: text 4.5:1; dots, the
 unresolved dashed edge and input borders 3:1; in both themes. Decorative
 card borders between siblings are not status cues and are not held to 3:1.
 
+## Spacing
+
+One scale: `--sp-1` 4, `--sp-2` 8, `--sp-3` 16, `--sp-4` 24, `--sp-5` 32, `--sp-6` 48 px (tokens at the top of `app/globals.css`). Padding, margin and gap use these, never a raw value between 4 and 48 px. Hairline nudges (1-3 px) and fluid page gutters (`clamp()`) stay as they are.
+
+- Group with space: 8 inside a group, 16 between related groups, 32 between sections.
+- About three values per screen.
+- Padding follows type: larger text gets the next step up the scale.
+- `npm run brand:tokens-test` checks this.
+
 ## Type
 
 One family, Sora, served from the site by `next/font` and set as
