@@ -26,6 +26,7 @@
 import { repeatedCards, cardSignature } from "@/lib/benefit-table/repeat-card";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
+import { checkDocumentLimit, checkQuestionLimit, limitForMember } from "@/lib/plans/catalogue";
 import { sameName } from "@/lib/policies/document-name";
 import { readInPartAdvice } from "@/lib/documents/failure-advice";
 import { uncheckedPagesNote } from "@/lib/documents/layout-check";
@@ -269,12 +270,37 @@ test("Plan usage page: over the allowance is said in words, and the payment line
   const usage = read("app/usage/page.tsx");
   assert.match(usage, /const beyond=included!=null&&used>included;/);
   assert.match(usage, /beyond\?`\$\{used\} used, \$\{included\} included`:`\$\{used\} of \$\{included\}`/);
-  assert.match(usage, /\{beyond&&over\?<small data-testid=\{testId\+"-over"\}>\{over\}<\/small>:null\}/);
+  assert.match(usage, /\{limit\?<small data-testid=\{testId\+"-limit"\}>\{limit\}<\/small>:beyond&&over\?<small data-testid=\{testId\+"-over"\}>\{over\}<\/small>:null\}/);
   assert.equal((usage.match(/That is more than the \$\{plan\.name\} plan includes\. Your documents and earlier answers are still here\./g) ?? []).length, 1, "documents");
   assert.equal((usage.match(/That is more than the \$\{plan\.name\} plan includes\. Your earlier answers are still here\./g) ?? []).length, 1, "questions");
   assert.match(usage, /aria-valuetext=\{beyond\?`\$\{used\} used, \$\{included\} included`:undefined\}/);
   assert.match(usage, /\{sub\.billingEnabled\?<p>\{PLANS\.plus\.name\} and \{PLANS\.family\.name\} are paid through Stripe&rsquo;s secure page\./);
   assert.match(usage, /are not open for purchase yet\./);
+});
+
+test("Plan usage page: a meter at its limit says what stopped and what to do, from the same sentence the refusal uses, and only where limits are enforced", () => {
+  const usage = read("app/usage/page.tsx");
+  assert.match(usage, /if\(!sub\|\|!sub\.limitsEnforced\|\|c\.allowed\)return undefined;/);
+  assert.match(usage, /const m=sub\.isOwner\?c:limitForMember\(c\);/);
+  // A Family household is refused at its fair-use ceiling too, so its documents meter speaks as well.
+  assert.match(usage, /const documentsLimit=sub&&plan&&Number\.isFinite\(sub\.documentsKept\)\?refusal\(/);
+  assert.match(usage, /const questionsLimit=sub&&plan&&Number\.isFinite\(sub\.questionsThisMonth\)\?refusal\(/);
+  const family = checkDocumentLimit("family", 100, false);
+  assert.equal(family.allowed, false);
+  assert.equal(checkDocumentLimit("family", 99, false).allowed, true);
+  assert.match(usage, /checkDocumentLimit\(plan\.id,sub\.documentsKept,sub\.billingEnabled\)/);
+  assert.match(usage, /checkQuestionLimit\(plan\.id,sub\.questionsThisMonth,new Date\(\),sub\.billingEnabled\)/);
+  assert.match(usage, /testId="plan-documents" limit=\{documentsLimit\}/);
+  assert.match(usage, /testId="plan-questions" limit=\{questionsLimit\}/);
+  const free = checkDocumentLimit("free", 5, false);
+  assert.equal(free.allowed, false);
+  if (!free.allowed) assert.match(free.message, /Plus is coming soon\. For now, delete a document/);
+  assert.equal(checkDocumentLimit("free", 4, false).allowed, true);
+  const q = checkQuestionLimit("free", 10, new Date("2026-12-02T00:00:00Z"), false);
+  assert.equal(q.allowed, false);
+  if (!q.allowed) assert.match(q.message, /Plus is coming soon\./);
+  const member = limitForMember(checkQuestionLimit("free", 10, new Date(), true));
+  if (!member.allowed) assert.match(member.message, /The household’s owner can upgrade to Plus/);
 });
 
 test("sign-in: form values read at submit, button disabled only while busy, one navigation", () => {
