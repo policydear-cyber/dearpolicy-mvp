@@ -161,6 +161,12 @@ async function main() {
     assert.equal(kindOfName("Hospitalisation due to illness").id, "hospital");
     assert.equal(kindOfName("Illness benefit").id, "other");
     assert.equal(kindOfName("Death").id, "death");
+    // The new words count only where they name the benefit itself (Critic, #709): cover for something else that
+    // mentions a serious illness keeps its own kind, and an exclusion or a waiver names no critical illness cover.
+    for (const [name, kind] of [["Hospitalisation for serious illness", "hospital"], ["Medical expenses for major illness", "hospital"], ["Serious illness hospital cash", "hospital"],
+      ["Death due to major illness", "death"], ["Home nursing after serious illness", "property"], ["Waiver of premium on major illness", "other"],
+      ["Exclusion: pre-existing serious illness", "other"], ["Severe stage serious illness", "ci"], ["Intermediate-stage major illness", "ci"], ["Advanced major illness", "ci"],
+      ["Major Medical", "hospital"], ["Terminal illness benefit", "death"], ["Mental illness treatment", "other"]] as const) assert.equal(kindOfName(name).id, kind, name);
   });
 
   console.log(`documents found-line-table: ${passed} passed, ${failures.length} failed`);
