@@ -74,6 +74,14 @@ await check("documents carry name, person links, type, role and dates", () => {
   assert.match(lib, /name="health-schedule\.pdf"[^>]*uploaded_for="Daniel Lim" linked_people="Daniel Lim"/);
   assert.match(lib, /<page n="1">\nOutpatient GP/);
 });
+await check("a 'Not sure' upload is not said to be uploaded for its placeholder owner; a chosen one still is", async () => {
+  const unsure: ReadOnlyQuery = async (sql, params) => (await fakeDb()(sql, params)).map((r) => (/FROM policies\b/.test(sql) && (r as { id?: string }).id === P2 ? { ...r, owner_unsure: true } : r));
+  const h = await readHousehold(A, unsure);
+  assert.equal(h.documents.find((d) => d.policyId === P2)!.uploadedFor, null);
+  assert.equal(h.documents.find((d) => d.policyId === P1)!.uploadedFor, "Grace Lim");
+  assert.ok(!/name="health-schedule\.pdf"[^>]*uploaded_for=/.test(renderLibrary(h)));
+  assert.equal(household.documents.find((d) => d.policyId === P2)!.uploadedFor, "Daniel Lim");
+});
 await check("request: library is one cached system block, history passed in order", () => {
   const req = buildRequest(household, [{ role: "user", text: "first" }, { role: "assistant", text: "reply" }], "second");
   assert.equal(req.model, "claude-opus-5-5");

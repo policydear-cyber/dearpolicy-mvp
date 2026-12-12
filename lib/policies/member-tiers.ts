@@ -43,7 +43,10 @@ export function personClause(text: string, name: string, others: string[] = []):
     // before their name, which is kept without any plan words before it (Test engineer #666, F3).
     if (b >= 0) {
       const rest = before.slice(b + other.length), label = /([A-Za-z][A-Za-z ]{1,40}:\s*)$/.exec(rest)?.[1] ?? "";
-      before = label.replace(/^.*\bplan\s+[a-z0-9+]{1,3}\s+/i, "");
+      // A plan printed there with no bracket may be the previous person's or this one's ("Benefit plan: Plan 2 Employee:
+      // Ann Lee"): it is not read for either, and the field label is not used to pick a column without it, so the document
+      // asks rather than give the plain "Employee" column to someone on Plan 2 (Test engineer #666, note 1).
+      before = /\bplan\s+[a-z0-9+]{1,3}\b/i.test(rest.replace(/\([^()]*\)/g, " ")) ? "" : label;
     }
     const a = after.toLowerCase().indexOf(other.toLowerCase(), name.length);
     if (a >= 0) { const head = after.slice(0, a), label = /(?:^|[\s,;)])([A-Za-z][A-Za-z ]{1,40}:\s*)$/.exec(head.slice(name.length)); after = label ? head.slice(0, head.length - label[1].length) : head; }

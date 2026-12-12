@@ -108,6 +108,7 @@ export async function readHousehold(accountId: string, run: ReadOnlyQuery, notEx
   const docs = await run(
     `SELECT p.account_id, p.id, p.original_filename, p.insurer, p.product_name, p.policy_number, p.policy_type, p.document_role,
             p.effective_date, p.renewal_or_expiry_date, p.created_at, p.superseded_at, p.processing_status, p.processing_error, p.page_count, p.quarantine_status, to_jsonb(p)->>'needs_review' AS needs_review, f.display_name AS uploaded_for,
+            jsonb_exists(coalesce(to_jsonb(p)->'reading_cache','{}'::jsonb), 'upload_owner_unsure') AS owner_unsure,
             ${policyJobLive("p")} AS reading_live, ${scanJobLive("p")} AS scan_live, p.scan_result_detail
        FROM policies p LEFT JOIN family_members f ON f.id=p.family_member_id AND f.account_id=p.account_id
       WHERE p.account_id=$1 AND p.lifecycle_state='active' ORDER BY p.created_at`,
@@ -173,7 +174,10 @@ export async function readHousehold(accountId: string, run: ReadOnlyQuery, notEx
       insurer: text(d.insurer), productName: isCodeName(String(d.product_name ?? "")) ? null : text(d.product_name), policyNumber: text(d.policy_number),
       documentType: text(d.policy_type), documentRole: text(d.document_role),
       effectiveDate: text(d.effective_date), expiryDate: text(d.renewal_or_expiry_date),
-      uploadedAt: text(d.created_at), uploadedFor: text(d.uploaded_for), supersededAt: text(d.superseded_at), processingStatus: text(d.processing_status), quarantineStatus: text(d.quarantine_status), readingLive: d.reading_live === true,
+      uploadedAt: text(d.created_at), // "Not sure" at upload files the document under the household's first person only because a row needs an owner
+      // (lib/policies/upload-owner.ts): nobody was chosen, so the chat is never told it was uploaded for that person (fresh
+      // review 12 Dec: "It was uploaded for Priya Fernando" on files uploaded as Not sure).
+      uploadedFor: d.owner_unsure === true || d.owner_unsure === "true" ? null : text(d.uploaded_for), supersededAt: text(d.superseded_at), processingStatus: text(d.processing_status), quarantineStatus: text(d.quarantine_status), readingLive: d.reading_live === true,
       scanLive: d.scan_live === true,
       needsReview: d.needs_review === true || d.needs_review === "true",
       // Only the advice is kept: the stored reason is mapped onto fixed words here and goes no further.
