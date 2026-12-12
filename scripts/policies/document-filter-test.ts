@@ -92,6 +92,8 @@ test("'Needs a look' lists the documents the fold never hides, less ones still b
   // The filter falls back to everything when nothing is left in it: never an empty list under an active pill.
   assert.match(page, /const view: Filter = filter === "attention" && attentionCount === 0 \? "all" : filter;/);
   assert.match(page, /view === "attention" && needsALook\(p\)/);
+  // The stored choice is reset too: the filter never comes back by itself when a document needs a look later.
+  assert.match(page, /useEffect\(\(\) => \{ if \(filter === "attention" && attentionCount === 0\) setFilter\("all"\); \}, \[filter, attentionCount\]\);/);
   assert.match(page, /\{counts\.attention > 0 && <button className=\{view === "attention" \? "active" : ""\} data-testid="filter-needs-a-look" onClick=\{\(\) => setFilter\("attention"\)\}>Needs a look <b>\{counts\.attention\}<\/b><\/button>\}/);
   assert.doesNotMatch(page, /className=\{filter === "/);
 });
