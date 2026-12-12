@@ -1826,6 +1826,15 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .insurer-contact-label { color: var(--muted); }
 .insurer-contact a { font-weight: 600; }
 .insurer-contact small { color: var(--muted); font-size: var(--fs-xs); }
+/* A phone number, email or website is a link to tap: a full-height target, the label on the line above it on a phone. */
+.insurer-contact li { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-2); margin: 0; }
+.insurer-contact a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: 2px; }
+/* The page's exact words under a source, opened on request (components/answer-cards.tsx WhereFrom). */
+.answer-where-words > summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--brand-ink); font-weight: 600; list-style: none; }
+.answer-where-words > summary::-webkit-details-marker { display: none; }
+.answer-where-words > summary::before { content: "▸"; margin-right: var(--sp-2); font-size: .8em; color: var(--muted); }
+.answer-where-words[open] > summary::before { content: "▾"; }
+.answer-where-words blockquote { overflow-wrap: anywhere; }
 
 /* A printed figures table in an answer (components/answer-cards.tsx TableOf): cells as printed, figures right-aligned. */
 .answer-table-wrap { margin: var(--sp-2) 0 0; }
