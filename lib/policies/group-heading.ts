@@ -1,5 +1,7 @@
 /** A benefit group's heading on the Benefits pages. Two documents can print the same readable name ("Insurer policy
  * wording"): those are told apart as "1 of 2". Runs in the browser: no database code here. */
+import { isCodeName } from "@/lib/policies/document-name";
+
 export type Named = { productName: string | null; documentName: string; insurer?: string | null };
 
 /** Which group a benefit is shown in: one per plan of one insurer, and one per document with no plan name. A plan name is
@@ -13,7 +15,9 @@ export function benefitGroupKey(b: { productName: string | null; insurer?: strin
 }
 
 export function groupHeading(groups: [string, Named[]][], key: string): string {
-  const name = (rows: Named[]) => rows[0].productName ?? rows[0].documentName;
+  // A filing or system code stored as the plan ("1105 CD-594 COI_SAF", "SGGRP_COI_APP") is not a name a household reads:
+  // the group is headed by its document's name instead (Live tester 12 Dec).
+  const name = (rows: Named[]) => { const product = rows[0].productName?.trim(); return product && !isCodeName(product) ? rows[0].productName! : rows[0].documentName; };
   const own = groups.find(([k]) => k === key)?.[1];
   if (!own) return key;
   // Numbered only among groups the page cannot tell apart: same name and same insurer (the insurer heads each group).

@@ -252,6 +252,12 @@ jobs:
       - name: Coverage page premium
         run: npm run benefit-table:coverage-premium-test
 
+      - name: Benefit group headings and document names
+        run: npm run policies:benefits-document-name-test
+
+      - name: Documents card titles and matched names
+        run: npm run policies:doc-card-title-test
+
       - name: Benefit rows - figures, detail lines and long clauses behind a control (offline)
         run: npm run benefit-table:headline-test
 
