@@ -166,7 +166,7 @@ async function main() {
     for (const [name, kind] of [["Hospitalisation for serious illness", "hospital"], ["Medical expenses for major illness", "hospital"], ["Serious illness hospital cash", "hospital"],
       ["Death due to major illness", "death"], ["Home nursing after serious illness", "property"], ["Waiver of premium on major illness", "other"],
       ["Exclusion: pre-existing serious illness", "other"], ["Severe stage serious illness", "ci"], ["Intermediate-stage major illness", "ci"], ["Advanced major illness", "ci"],
-      ["Major Medical", "hospital"], ["Terminal illness benefit", "death"], ["Mental illness treatment", "other"]] as const) assert.equal(kindOfName(name).id, kind, name);
+      ["Waiver of premium on critical disease", "other"], ["Premium waiver with crisis cover", "other"], ["Major Medical", "hospital"], ["Terminal illness benefit", "death"], ["Mental illness treatment", "other"]] as const) assert.equal(kindOfName(name).id, kind, name);
   });
 
   console.log(`documents found-line-table: ${passed} passed, ${failures.length} failed`);
