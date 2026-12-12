@@ -35,7 +35,9 @@ export const coverKindOf = (eventType: string) => COVER_KINDS.find((k) => k.even
 const NAME_KINDS: [RegExp, string][] = [
   // Other languages' accident words too, before death: "Manfaat Kematian Akibat Kemalangan" is accidental death.
   [/accident|fractur|dismember|injur|burns?\b|kemalangan|\bunfall|意外/i, "accident"],
-  [/critical illness|cancer|dread disease|heart attack|stroke/i, "ci"],
+  // A staged plan names its benefits "Early stage major illness", "Severe stage serious illness": critical illness cover
+  // under the words other insurers use (fresh review, 12 Dec: its card said only "Found Death").
+  [/critical illness|major illness|serious illness|critical disease|cancer|dread disease|crisis cover|heart attack|stroke/i, "ci"],
   [/hospital|surg|\bward|\bicu\b|intensive care|in-?patient|out-?patient|medical|ambulance|clinic|daily cash/i, "hospital"],
   [/disab|\btpd\b|long[- ]term care|careshield|eldershield/i, "disability"],
   [/death|funeral|terminal|\blife\b|\bkematian\b|\bmeninggal\s+dunia\b|d[ée]c[èe]s|todesfall|身故|死亡/i, "death"],
