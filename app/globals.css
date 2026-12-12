@@ -2284,3 +2284,12 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .folder-face h1:last-child { margin-bottom: 0; }
 /* A folder card outside the signed-out frame keeps the same side gutters on phones. */
 @media (max-width: 760px) { :not(.auth-frame) > .page:has(> .folder-face) { width: calc(100% - var(--sp-5)); } }
+
+/* Detail pass, round 4 (12 Dec 2026): motion on the signed-in pages. */
+/* Every page's "Loading..." line gets the quiet placeholder sheet Home already had, so a page that is still loading never
+   looks like an empty one. The words stay for screen readers and for anyone who asks for reduced motion. */
+.empty-card[role="status"]:not(.home-loading), .page > p[role="status"]:only-child { display: grid; gap: var(--sp-3); align-content: start; }
+.empty-card[role="status"]:not(.home-loading)::after, .page > p[role="status"]:only-child::after { content: ""; height: 96px; border-radius: var(--r-md); background: linear-gradient(90deg, var(--surface-2) 0%, var(--bg-2) 50%, var(--surface-2) 100%); background-size: 200% 100%; animation: dp-shimmer 1.4s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .empty-card[role="status"]:not(.home-loading)::after, .page > p[role="status"]:only-child::after { animation: none; background: var(--surface-2); } }
+/* A document's details open with the same short arrival as a notice, instead of snapping in. */
+@media (prefers-reduced-motion: no-preference) { .detail-panel { animation: dp-arrive var(--t-state) var(--ease) backwards; } }
