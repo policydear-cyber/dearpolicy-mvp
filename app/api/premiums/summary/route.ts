@@ -9,23 +9,37 @@ export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 export const maxDuration = 60;
 
+// How many answers this server instance has given: the first one pays for loading the code and the household's table.
+let served = 0;
+
 // What each person's cover costs, counted exactly as Home counts it (the same computation), so Payments and Home agree.
 // Read only: no document is read and nothing is written here, unlike the dashboard's background work.
 export async function GET(request: NextRequest) {
   try {
+    const started = Date.now();
     const ctx = await requireHouseholdContext(request); const accountId = ctx.householdId;
+    // Counted after sign-in, so a request that is refused never uses up the instance's "cold" answer.
+    const first = served++ === 0;
+    const afterAuth = Date.now();
     const family = await query<{ id: string; display_name: string; relationship: string }>(
       `SELECT f.id,f.display_name,f.relationship FROM family_members f WHERE f.account_id=$1 AND ${activePredicate("f")}
         ORDER BY CASE WHEN f.relationship='self' THEN 0 ELSE 1 END,f.created_at`, [accountId]);
+    const afterFamily = Date.now();
     let covers: Awaited<ReturnType<typeof tableCoversByMember>> = null;
     try { covers = await tableCoversByMember(accountId); }
     catch (error) { console.warn("Benefit table unavailable for premiums:", error instanceof Error ? error.message : error); }
+    const afterTable = Date.now();
     // Each person is counted at once (Promise.all keeps the family's order); the shared memo holds promises, so what they
     // share is still read once.
     const memo = {};
     const people = await Promise.all(family.rows.map(async (m) => ({ id: m.id, display_name: m.display_name, relationship: m.relationship,
       premiums: await countedPremiums(accountId, { id: m.id, display_name: m.display_name, preferred_name: null, relationship: m.relationship }, covers ? covers.get(m.id) ?? [] : null, memo) })));
-    return NextResponse.json(maskShownText({ people }));
+    const done = Date.now();
+    // Where the time goes, for whoever measures the page (read from the response's Server-Timing header). Numbers only:
+    // no name, figure or household id is written here.
+    const timing = `auth;dur=${afterAuth - started}, family;dur=${afterFamily - afterAuth}, table;dur=${afterTable - afterFamily}, people;dur=${done - afterTable}, total;dur=${done - started}, ${first ? "cold" : "warm"};dur=0`;
+    console.info(`premiums/summary ${timing} people=${people.length}`);
+    return NextResponse.json(maskShownText({ people }), { headers: { "Server-Timing": timing } });
   } catch (error) {
     return routeErrorResponse(error);
   }
