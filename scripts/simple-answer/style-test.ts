@@ -128,6 +128,10 @@ t("premium cards never bring the 'Depends on your case' note: a premium is paid,
   const three = view([...Array.from({ length: 4 }, (_, i) => st(i, true)), st(7, false), st(8, false), st(9, false)]);
   assert.match(three, /answer-printed-note/);
   assert.equal((three.match(/Depends on your case/g) ?? []).length, 1);
+  // A premium whose currency the document does not state says so, and still carries no "Depends on your case" (TE, #716).
+  const bare = view([{ ...st(0, true), amount: { text: "$150", currencyResolved: false, illustration: false } }]);
+  assert.match(bare, /Currency not stated/);
+  assert.doesNotMatch(bare, /Depends on your case/);
 });
 t("the prompt tells the model to name a stated, unmet or open condition first, and never to invent one", () => {
   assert.match(SIMPLE_SYSTEM_PROMPT, /documents state that the main cover applies only if a condition holds/);

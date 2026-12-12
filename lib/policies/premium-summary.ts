@@ -278,7 +278,36 @@ function samePolicy(a: PolicyHint, b: PolicyHint): "same" | "maybe" | "different
 }
 /** Why a table premium was left out, for the note: its document may not show what is paid now, it may be a policy whose
  * premium is already counted, two documents give it a premium, or how often or in what currency it is paid is not plain. */
+/** What a left-out premium's document does not say, when it is exactly one thing. */
+export type Unsaid = "frequency" | "currency";
 export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" | "two_documents" | "unclear" | "unread" | "unread_old" };
+
+/** The Payments note for premiums the household's documents print but the total leaves out, each with its reason. `also`:
+ * the note follows another "leaves out" sentence. Pure. */
+export function tableLeftOutNote(tableLeftOut: TableLeftOut[], unsaid: Map<string, Unsaid>, also: boolean): string | null {
+  const WHY: Record<TableLeftOut["why"], [string, string]> = {
+    not_current: ["the premium its document prints may not be what is paid now", "the premiums their documents print may not be what is paid now"],
+    maybe_counted: ["it may be the policy of a premium already counted, so it is not added again", "they may be policies whose premiums are already counted, so they are not added again"],
+    unclear: ["its document does not say plainly how often, or in what currency, the premium is paid", "their documents do not say plainly how often, or in what currency, the premiums are paid"],
+    two_documents: ["two of its documents print a premium, and which is current is not known", "two of their documents print a premium, and which is current is not known"],
+    unread: ["no premium could be read from its documents", "no premium could be read from their documents"],
+    unread_old: ["no premium could be read from its documents, which may not show the policy as it is now", "no premium could be read from their documents, which may not show the policies as they are now"],
+  };
+  // A premium left out for one plain reason says that reason: "does not say how often", never "how often, or in what
+  // currency" beside a chat answer that shows the currency (live check, 12 Dec).
+  const UNSAID: Record<Unsaid, [string, string]> = {
+    frequency: ["its document does not say how often the premium is paid", "their documents do not say how often the premiums are paid"],
+    currency: ["its document does not say in what currency the premium is paid", "their documents do not say in what currency the premiums are paid"],
+  };
+  const namesOf = (xs: TableLeftOut[]) => [...new Set(xs.map((x) => x.name))];
+  const part = (names: string[], words: [string, string]) => names.length ? names.slice(0, 4).join(", ") + ": " + words[names.length === 1 ? 0 : 1] : null;
+  return (Object.keys(WHY) as TableLeftOut["why"][]).flatMap((why) => {
+    const of = tableLeftOut.filter((x) => x.why === why);
+    if (why !== "unclear") return [part(namesOf(of), WHY[why])];
+    return [part(namesOf(of.filter((x) => !unsaid.has(x.name))), WHY.unclear), ...(Object.keys(UNSAID) as Unsaid[]).map((u) => part(namesOf(of.filter((x) => unsaid.get(x.name) === u)), UNSAID[u]))];
+  }).filter(Boolean).map((part, i) => (i === 0 ? "The total " + (also ? "also " : "") + "leaves out " : "It also leaves out ") + part + ".").join(" ") || null;
+}
+
 
 /** Premiums the household's own policy documents print, for policies no premium record covers (28 Oct: a schedule printing
  * its instalment premium and "Payment Frequency : Monthly" had no premium record, so Home said "Not known yet"). Only a
@@ -298,8 +327,11 @@ export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" 
  * `today` is a day count in Singapore (lib/benefit-table/dates.ts singaporeDay). `leftOut` names every premium left out for
  * being unsure, with why, for the note: an unsure drop is never silent, so the total never looks complete without it. */
 export function tablePremiumItems(covers: TablePremiumCover[], records: RecordKey[], member: { id: string }, today: number,
-  documents: Map<string, TablePremiumDocument> = new Map()): { items: PremiumItem[]; leftOut: TableLeftOut[] } {
+  documents: Map<string, TablePremiumDocument> = new Map()): { items: PremiumItem[]; leftOut: TableLeftOut[]; unsaid: Map<string, Unsaid> } {
   const seen = new Set<string>(), leftOut: TableLeftOut[] = [];
+  // The one thing a left-out premium's document does not say, when it is only one: the note then names it exactly.
+  const unsaid = new Map<string, Unsaid | null>();
+  const unclear = (name: string, what: Unsaid | null) => { leftOut.push({ name, why: "unclear" }); unsaid.set(name, unsaid.has(name) && unsaid.get(name) !== what ? null : what); };
   const found: { cover: TablePremiumCover; name: string; item: PremiumItem }[] = [];
   // The one first-year line a page prints is the policy's whole first-year premium, whichever of its plans' rows carries it
   // (check.ts gives it to every cover with a premium on that page): it is counted once, never once per plan (3 Nov: a
@@ -329,7 +361,10 @@ export function tablePremiumItems(covers: TablePremiumCover[], records: RecordKe
     seen.add(key);
     const currency = statedCurrencyCode(c.premiumCurrency === undefined ? c.currency : c.premiumCurrency);
     const perYear = premiumsPerYear(c.premiumFrequency);
-    if (!currency || !perYear || !c.premiumFrequency) { leftOut.push({ name, why: "unclear" }); continue; }
+    // No frequency printed at all, with the currency known: "does not say how often". A frequency that is printed and
+    // counted, with no currency: "does not say in what currency". Anything else (a printed frequency that names no
+    // period, or both missing) keeps the wider wording.
+    if (!currency || !perYear || !c.premiumFrequency) { unclear(name, currency && !c.premiumFrequency?.trim() ? "frequency" : !currency && perYear && c.premiumFrequency ? "currency" : null); continue; }
     // A printed period that has ended, or an old start, never drops a premium: every policy on file is in force (DC, 31 Oct).
     // Only a personal schedule or certificate shows what is paid now: never a letter, a wording or a bill (Critic R293 H1).
     const page = (c.premiumSource ?? c.source).page;
@@ -370,7 +405,7 @@ export function tablePremiumItems(covers: TablePremiumCover[], records: RecordKe
     const numbers = new Set(group.map((g) => g.number).filter((n): n is string => !!n));
     const one = numbers.size <= 1 && rest.every((g) => g.perYear === head.perYear && g.frequency.toLowerCase() === head.frequency.toLowerCase() && g.anniversary === head.anniversary);
     if (!one) {
-      for (const g of group) { dropped.add(g.item); leftOut.push({ name: g.name, why: "unclear" }); }
+      for (const g of group) { dropped.add(g.item); unclear(g.name, null); }
       continue;
     }
     for (const g of rest) dropped.add(g.item);
@@ -396,7 +431,7 @@ export function tablePremiumItems(covers: TablePremiumCover[], records: RecordKe
       leftOut.push({ name: n.name, why: "not_current" }); continue;
     }
     // As for rows with a start: one policy number and one frequency, or whose and how often is not known (Critic #563 MED-1).
-    if ((n.number && counted.number && n.number !== counted.number) || n.frequency.toLowerCase() !== counted.frequency.toLowerCase()) { leftOut.push({ name: n.name, why: "unclear" }); continue; }
+    if ((n.number && counted.number && n.number !== counted.number) || n.frequency.toLowerCase() !== counted.frequency.toLowerCase()) { unclear(n.name, null); continue; }
     counted.item.detail = "first policy year";
   }
   if (dropped.size) found.splice(0, found.length, ...found.filter((f) => !dropped.has(f.item)));
@@ -421,7 +456,8 @@ export function tablePremiumItems(covers: TablePremiumCover[], records: RecordKe
     else if (sure && mine != null && theirs.some((t) => t != null && t > mine) && theirs.every((t) => t != null)) continue;
     else leftOut.push({ name, why: "two_documents" });
   }
-  return { items, leftOut: leftOut.filter((x, i) => leftOut.findIndex((y) => y.name === x.name && y.why === x.why) === i) };
+  return { items, leftOut: leftOut.filter((x, i) => leftOut.findIndex((y) => y.name === x.name && y.why === x.why) === i),
+    unsaid: new Map([...unsaid].filter((e): e is [string, Unsaid] => e[1] != null)) };
 }
 
 /** This person's policies the benefit table shows from a current personal schedule or certificate, but for which no premium
@@ -539,7 +575,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
        LEFT JOIN policies pd ON pd.id=coalesce(pr.source_document_id,pr.policy_id) AND pd.account_id=pr.account_id AND ${activePredicate("pd")}
       WHERE pr.account_id=$1 AND (pr.family_member_id=$2 OR (pr.family_member_id IS NULL AND pr.policy_id IS NOT NULL AND EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=pr.policy_id AND pm.account_id=pr.account_id AND pm.family_member_id=$2)))
       ORDER BY COALESCE(pr.payment_date,pr.period_start,pr.created_at::date) DESC,pr.created_at DESC`, [accountId, member.id]);
-  let fromTable: PremiumItem[] = [], tableLeftOut: TableLeftOut[] = [];
+  let fromTable: PremiumItem[] = [], tableLeftOut: TableLeftOut[] = [], unsaid = new Map<string, Unsaid>();
   let documents = new Map<string, TablePremiumDocument>();
   if (table?.covers.length) {
     const ids = [...new Set(table.covers.map((c) => c.source.documentId))];
@@ -550,7 +586,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     documents = new Map(docs.rows.map((d) => [d.id, { insurer: d.insurer, policyNumber: d.policy_number,
       endedPages: pages.rows.filter((p) => p.policy_id === d.id && ENDED_WORDS.test(p.text)).map((p) => p.page_number),
       lapsedOrEnded: ["lapsed"].includes(printedStatus(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text })), d.expiry, todayIso).state) }]));
-    ({ items: fromTable, leftOut: tableLeftOut } = tablePremiumItems(table.covers.filter((c) => documents.has(c.source.documentId)), r.rows, member, table.today, documents));
+    ({ items: fromTable, leftOut: tableLeftOut, unsaid } = tablePremiumItems(table.covers.filter((c) => documents.has(c.source.documentId)), r.rows, member, table.today, documents));
   }
   // A shared premium counted under another member is named as counted there, never added again here.
   // Only a premium the payer's total really counts (a stated currency and a recurring frequency) is said to be counted
@@ -629,18 +665,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     ? "The total " + (missingNote || shortNote ? "also " : "") + "leaves out " + unclear.slice(0, 4).map((i) => (i.product_name ?? i.insurer ?? "a policy") + " (" + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + ", \u201c" + (i.frequency ?? "").trim() + "\u201d)").join(", ") +
       ": how often " + (unclear.length === 1 ? "it is" : "they are") + " paid is not plain, so " + (unclear.length === 1 ? "it is" : "they are") + " not counted as a recurring cost."
     : null;
-  const WHY: Record<TableLeftOut["why"], [string, string]> = {
-    not_current: ["the premium its document prints may not be what is paid now", "the premiums their documents print may not be what is paid now"],
-    maybe_counted: ["it may be the policy of a premium already counted, so it is not added again", "they may be policies whose premiums are already counted, so they are not added again"],
-    unclear: ["its document does not say plainly how often, or in what currency, the premium is paid", "their documents do not say plainly how often, or in what currency, the premiums are paid"],
-    two_documents: ["two of its documents print a premium, and which is current is not known", "two of their documents print a premium, and which is current is not known"],
-    unread: ["no premium could be read from its documents", "no premium could be read from their documents"],
-    unread_old: ["no premium could be read from its documents, which may not show the policy as it is now", "no premium could be read from their documents, which may not show the policies as they are now"],
-  };
-  const tableNote = (Object.keys(WHY) as TableLeftOut["why"][]).map((why) => {
-    const names = [...new Set(tableLeftOut.filter((x) => x.why === why).map((x) => x.name))];
-    return names.length ? names.slice(0, 4).join(", ") + ": " + WHY[why][names.length === 1 ? 0 : 1] : null;
-  }).filter(Boolean).map((part, i) => (i === 0 ? "The total " + (missingNote || shortNote || unclearNote ? "also " : "") + "leaves out " : "It also leaves out ") + part + ".").join(" ") || null;
+  const tableNote = tableLeftOutNote(tableLeftOut, unsaid, !!(missingNote || shortNote || unclearNote));
   const note = [missingNote, shortNote, unclearNote, tableNote, elsewhereNote].filter(Boolean).join(" ") || null;
   return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.length === 0 && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut) };
 }

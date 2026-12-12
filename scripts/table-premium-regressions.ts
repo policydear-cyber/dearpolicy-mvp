@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { premiumsPerYear, tablePremiumItems, unreadPremiumCovers, type TablePremiumCover, type TablePremiumDocument } from "@/lib/policies/premium-summary";
+import { premiumsPerYear, tableLeftOutNote, tablePremiumItems, unreadPremiumCovers, type TablePremiumCover, type TablePremiumDocument } from "@/lib/policies/premium-summary";
 import { checkReading, stackedPremiumLines } from "@/lib/benefit-table/check";
 import { printedDay } from "@/lib/benefit-table/dates";
 
@@ -227,6 +227,39 @@ test("a record with another number but the same amount and insurer may be this p
   assert.equal(run([cover({ premium: 470.85 })], TODAY, [rec({ policy_number: "C98765", amount: "120.00", insurer: "Harbour Life" })], harbour).items.length, 1);
   assert.deepEqual(run([cover({ premiumFrequency: "6-monthly" })]).leftOut, [{ name: "Harbour Critical Illness", why: "unclear" }]);
   assert.deepEqual(run([cover({ premiumCurrency: null, currency: null })]).leftOut, [{ name: "Harbour Critical Illness", why: "unclear" }]);
+});
+
+test("a premium left out for one plain reason says that reason; anything less plain keeps the wider wording (live check, 12 Dec)", () => {
+  const NAME = "Harbour Critical Illness";
+  // No frequency printed, the currency known: the document does not say how often.
+  const noFrequency = run([cover({ premiumFrequency: null })]);
+  assert.deepEqual(noFrequency.leftOut, [{ name: NAME, why: "unclear" }]);
+  assert.deepEqual([...noFrequency.unsaid], [[NAME, "frequency"]]);
+  assert.equal(tableLeftOutNote(noFrequency.leftOut, noFrequency.unsaid, false), "The total leaves out " + NAME + ": its document does not say how often the premium is paid.");
+  assert.deepEqual([...run([cover({ premiumFrequency: "  " })]).unsaid], [[NAME, "frequency"]], "a blank frequency is none");
+  // A counted frequency, no currency: the document does not say in what currency.
+  const noCurrency = run([cover({ premiumCurrency: null, currency: null })]);
+  assert.deepEqual([...noCurrency.unsaid], [[NAME, "currency"]]);
+  assert.equal(tableLeftOutNote(noCurrency.leftOut, noCurrency.unsaid, true), "The total also leaves out " + NAME + ": its document does not say in what currency the premium is paid.");
+  // A printed frequency that names no period, and both missing: the wider wording, as before.
+  const WIDE = "The total leaves out " + NAME + ": its document does not say plainly how often, or in what currency, the premium is paid.";
+  for (const odd of [run([cover({ premiumFrequency: "6-monthly" })]), run([cover({ premiumFrequency: null, premiumCurrency: null, currency: null })]), run([cover({ premiumFrequency: "6-monthly", premiumCurrency: null, currency: null })])]) {
+    assert.equal(odd.unsaid.size, 0);
+    assert.equal(tableLeftOutNote(odd.leftOut, odd.unsaid, false), WIDE);
+  }
+  // Two policies, two reasons: each is named with its own; two with the same reason share one plural sentence.
+  const two = run([cover({ premiumFrequency: null }), cover({ doc: "doc-b", product: "Gull Term Life", premiumCurrency: null, currency: null })]);
+  assert.equal(tableLeftOutNote(two.leftOut, two.unsaid, false),
+    "The total leaves out " + NAME + ": its document does not say how often the premium is paid. It also leaves out Gull Term Life: its document does not say in what currency the premium is paid.");
+  const both = run([cover({ premiumFrequency: null }), cover({ doc: "doc-b", product: "Gull Term Life", premiumFrequency: null })]);
+  assert.equal(tableLeftOutNote(both.leftOut, both.unsaid, false), "The total leaves out " + NAME + ", Gull Term Life: their documents do not say how often the premiums are paid.");
+  // One name left out for two different reasons (two of its documents): no single reason, so the wider wording.
+  const mixed = run([cover({ premiumFrequency: null }), cover({ doc: "doc-b", premium: 55, premiumCurrency: null, currency: null })]);
+  assert.equal(mixed.unsaid.size, 0);
+  assert.equal(tableLeftOutNote(mixed.leftOut, mixed.unsaid, false), WIDE);
+  // Other reasons are worded as before.
+  assert.equal(tableLeftOutNote([{ name: NAME, why: "not_current" }], new Map(), false), "The total leaves out " + NAME + ": the premium its document prints may not be what is paid now.");
+  assert.equal(tableLeftOutNote([], new Map(), false), null);
 });
 
 // ---------------------------------------------------------------- the premium check reads a value set over its label
