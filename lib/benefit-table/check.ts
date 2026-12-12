@@ -125,7 +125,7 @@ export type CheckedCover = ReadCover & { source: Source; currency: string | null
  * TE #97). */
 /** A premium line's figure, in any currency, and everything after it. */
 const PREMIUM_FIGURE_ON = new RegExp(String.raw`${MONEY_SIGN}?\s*\d[\d,]*(?:\.\d+)?.*$`);
-const PLAIN_PREMIUM = /^(?:(?:total|annual|yearly|monthly|quarterly|half[\s-]yearly|modal|instalment|installment)\s+)?(?:premium|instalment|installment)(?:\s+(?:paid|payable|amount))?$/i;
+const PLAIN_PREMIUM = /^(?:total\s+)?(?:(?:total|annual|yearly|monthly|quarterly|half[\s-]yearly|modal|instalment|installment)\s+)?(?:premium|instalment|installment)(?:\s+(?:paid|payable|amount))?$/i;
 const premiumLineLabel = (line: string, value: number) => {
   const at = [...line.matchAll(/\d[\d,]*(?:\.\d+)?/g)].find((m) => Math.abs(Number(m[0].replace(/,/g, "")) - value) < 0.005);
   return at ? line.slice(0, at.index).replace(new RegExp(String.raw`${MONEY_SIGN}\s*$`, "i"), "").replace(/[\t:]+/g, " ").replace(/\s+/g, " ").trim() : null;
@@ -206,10 +206,31 @@ export function stackedPremiumLines(text: string): { figureLine: string; label: 
     return { figureLine: lines[figure], label: labelOf(lines[label]), amount: Number(m[1].replace(/,/g, "")), frequency: m[2] ?? null };
   });
 }
+/** A line printed as fields side by side, each "Label: value" in its own tab cell ("Sum assured: S$200,000 <tab> Annual
+ * premium: S$2,480.00 <tab> Cover ends: 31 May 2059"): its cells, or null for any other line. */
+const FIELD = /^\s*[\p{L}][\p{L} .'’/&()$£€-]{1,48}:\s*\S/u;
+const fieldsOf = (l: string) => { const cells = l.split("\t").map((c) => c.trim()).filter(Boolean); return cells.length >= 2 && cells.every((c) => FIELD.test(c)) ? cells : null; };
+/** The plain premium fields on the page's field lines: a cell whose label is a plain premium's and whose value prints a
+ * figure ("Annual premium: S$2,480.00"). Each counts as one of the page's plain premium lines (fresh review round 2). */
+/** A premium field's value starts with its figure, with or without a money sign, and the figure is money: never a count of
+ * months or years or a percentage ("Annual premium: 12 months", "Annual premium: 5% discount applied"; Critic on #679),
+ * never the first group of a number grouped with spaces ("S$ 2 480" is not 2; SPACE_GROUPED), and never a bare count before
+ * a frequency word ("12 monthly": no money sign and no cents; Test engineer on #679). */
+const SPACE_GROUPED = /^[ \u00a0\u202f\u2009]\d{3}(?!\d)/;
+const PREMIUM_FIELD_FIGURE = new RegExp(String.raw`^\s*(${MONEY_SIGN})?\s*(\d[\d,]*(?:\.\d+)?)(?![\d,.])`, "i");
+const premiumFieldValue = (value: string) => {
+  const m = PREMIUM_FIELD_FIGURE.exec(value);
+  if (!m) return false;
+  const after = value.slice(m[0].length);
+  if (SPACE_GROUPED.test(after) || /^\s*(?:%|per\s*cent|(?:months?|years?|yrs?|days?|weeks?|instal(?:l)?ments?)\b)/i.test(after)) return false;
+  return !!m[1] || m[2].includes(".") || !/^\s*(?:monthly|weekly|fortnightly|quarterly|yearly|annual(?:ly)?|half[\s-]yearly)\b/i.test(after);
+};
+const premiumFieldCells = (text: string) => text.split("\n").flatMap((l) => fieldsOf(l) ?? []).filter((c) => premiumFieldValue(c.slice(c.indexOf(":") + 1)) && PLAIN_PREMIUM.test(labelOf(c.slice(0, c.indexOf(":")))));
 /** The page's plain premium lines: a label and its figure on one line ("Instalment Premium : 470.85"), and a figure set over
  * or under its label (stackedPremiumLines). */
 const plainPremiumLineCount = (text: string) =>
-  text.split("\n").filter((l) => /\d/.test(l) && PLAIN_PREMIUM.test(labelOf(l.replace(/[\t:]+/g, " ").replace(PREMIUM_FIGURE_ON, "")))).length + stackedPremiumLines(text).length;
+  text.split("\n").filter((l) => !fieldsOf(l) && /\d/.test(l) && PLAIN_PREMIUM.test(labelOf(l.replace(/[\t:]+/g, " ").replace(PREMIUM_FIGURE_ON, "")))).length + stackedPremiumLines(text).length
+  + premiumFieldCells(text).length;
 
 /** capSource: where the percentage's printed cap is, next to the row. capUnread: the row's words say it is capped ("up to",
  * "whichever is lesser") but no cap was read and checked, so no amount is worked out for it. */
@@ -2144,8 +2165,6 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     if (sameLife.length !== 1 || otherLife(text, person, doc.people ?? [])) return null;
     // A line labelled as a sum insured, with no word before the label but the policy's own ("Sum Insured", "Basic Sum
     // Assured (RM)"): never a total, a rider's or a benefit's (Critic #454 H1).
-    const FIELD = /^\s*[\p{L}][\p{L} .'’/&()$£€-]{1,48}:\s*\S/u;
-    const fieldsOf = (l: string) => { const cells = l.split("\t").map((c) => c.trim()).filter(Boolean); return cells.length >= 2 && cells.every((c) => FIELD.test(c)) ? cells : null; };
     const lines = text.split("\n").filter((l) => {
       if (fieldsOf(l)) return false;
       const label = l.trim().split(/\t|:/)[0].trim();
@@ -2269,11 +2288,14 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     seen.add(key);
     if (out.covers.some((o) => o.page === c.page && normalizePersonName(o.person) === normalizePersonName(c.person) && o.premium != null)) continue;
     const text = pageText(c.page);
-    const lines = text.split("\n").filter((l) => /\d/.test(l) && PLAIN_PREMIUM.test(labelOf(l.replace(/[\t:]+/g, " ").replace(PREMIUM_FIGURE_ON, ""))));
+    // A plain premium field on a line of fields is its own cell, never the whole line (premiumFieldCells).
+    const lines = [...text.split("\n").filter((l) => !fieldsOf(l) && /\d/.test(l) && PLAIN_PREMIUM.test(labelOf(l.replace(/[\t:]+/g, " ").replace(PREMIUM_FIGURE_ON, "")))), ...premiumFieldCells(text)];
     const stacked = stackedPremiumLines(text);
     if (lines.length + stacked.length !== 1 || otherLife(text, c.person, doc.people ?? [])) continue;
     const line = lines[0] ?? stacked[0].figureLine;
     const amount = new RegExp(String.raw`^[^\d]*?${MONEY_SIGN}?\s*(\d[\d,]*(?:\.\d+)?)`).exec(line);
+    // The first group of a number grouped with spaces ("Premium : S$ 2 480") is not the premium: none then (TE on #679).
+    if (amount && SPACE_GROUPED.test(line.slice(amount.index + amount[0].length))) continue;
     const premium = amount ? Number(amount[1].replace(/,/g, "")) : NaN;
     // A stacked figure equal to the cover's sum insured may be the sum insured set over the wrong label: never the premium.
     if (!Number.isFinite(premium) || premium <= 0 || (stacked.length && (c.sumInsured ?? c.notionalSum) != null && Math.abs(premium - (c.sumInsured ?? c.notionalSum)!) < 0.005)) continue;

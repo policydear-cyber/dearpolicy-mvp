@@ -18,7 +18,8 @@ const failed: string[] = [];
 const t = (name: string, fn: () => void) => { try { fn(); passed++; console.log("  ok  " + name); } catch (e) { failed.push(name); console.error("  FAIL " + name + ": " + (e instanceof Error ? e.message.split("\n")[0] : String(e))); } };
 
 async function main() {
-  const { notABenefitSum, lineLabel, benefitSumKind, asBenefitLine } = await import("@/lib/coverage/benefit-sum-line");
+  const { notABenefitSum, lineLabel, benefitSumKind, asBenefitLine, perUnitLimitLine } = await import("@/lib/coverage/benefit-sum-line");
+  const { coverageForBenefit } = await import("@/lib/policies/benefit-catalog");
   const kind = (evidenceText: string, amount: number) => benefitSumKind({ evidenceText, amount });
   const held = (evidenceText: string, amount: number) => assert.equal(kind(evidenceText, amount), "withhold", `«${evidenceText}» ${amount}: the cover stays, its figure is withheld`);
   const whole = (evidenceText: string, amount: number) => assert.equal(kind(evidenceText, amount), "sum", `«${evidenceText}» ${amount} is the cover's sum`);
@@ -135,6 +136,31 @@ async function main() {
     // With a figure, the rules for a figure decide, as before ("Payor Benefit S$5,000" keeps its line, figure withheld).
     assert.deepEqual(asBenefitLine({ amount: 5000 }, "Payor Benefit\tS$5,000"), { amount: null });
     assert.deepEqual(asBenefitLine({ amount: 3000 }, "Death Benefit (Premium Waiver) S$3,000"), { amount: null });
+  });
+  // Fresh review round 2 (12 Dec): a critical illness schedule's "25% of the sum assured" was shown against its special
+  // conditions line, "S$20,000 per condition, up to 5 claims", the only critical illness line stored with a figure.
+  t("a figure limited per unit or by a number of claims is one benefit's limit, never the base of a share of the sum insured", () => {
+    for (const [e, a] of [["Special conditions (diabetic complications)\tS$20,000 per condition, up to 5 claims", 20000], ["Hospital cash RM 200 a day", 200], ["Outpatient HK$500 per visit", 500],
+      ["Fracture benefit £1,000 for each fracture", 1000], ["Juvenile illness US$5,000, up to 3 claims", 5000], ["Daily cash S$150 per hospital day", 150], ["Dental €400 per tooth", 400]] as [string, number][])
+      assert.equal(perUnitLimitLine(e, a), true, e);
+    // A sum per life, person, policy year or insured event may be the sum; a limit on another cell or line is not this figure's.
+    for (const [e, a] of [["Sum assured: S$200,000", 200000], ["Death\tS$10,000", 10000], ["Accidental death S$100,000 per life", 100000], ["Critical illness RM 150,000 per insured person", 150000],
+      ["Personal accident S$100,000 per accident", 100000], ["Sum insured S$100,000 per trip", 100000], ["Medical expenses overseas RM 300,000 for each trip", 300000], ["Life cover S$500,000\tPremium S$1,200 per month", 500000], ["Death benefit S$50,000\nHospital cash S$100 per day", 50000],
+      ["Sum insured S$100,000 per policy year", 100000], ["Death S$10,000", 99], ["", 5], [null, 5]] as [string | null, number][])
+      assert.equal(perUnitLimitLine(e, a), false, String(e));
+  });
+  t("coverageForBenefit gives no base for a share when the only matching line is such a limit, and keeps a real sum", () => {
+    const cover = (id: string, category: string, amount: number, evidenceText: string) => ({ id, policyId: "p", familyMemberId: "m", category, amount, currency: "SGD", productName: "CritiCare Multi", sourcePage: 1,
+      evidenceText, insurer: null, policyName: "CritiCare Multi", policyNumber: null, groupPolicyNumber: null, documentRole: null, effectiveDate: null, renewalOrExpiryDate: null });
+    const contract = (coverages: ReturnType<typeof cover>[]) => ({ ownerId: "m", ownerName: "Ann Lee", name: "CritiCare Multi", insurer: null, documents: [{ id: "p" }], references: [], coverages }) as never;
+    const row = (formulaKind: "sum_insured" | "fixed") => ({ id: "b", policyId: "p", productName: "CritiCare Multi", benefitName: "Early stage critical illness", traits: [], requires: [], formulaKind, formulaValue: 0.25,
+      currency: "SGD", factKey: null, offsetDays: null, maximumDays: null, sourcePage: 1, quote: "Early stage critical illness\t25% of the sum assured", conditions: [], requirements: [], needsReview: false }) as never;
+    const limit = cover("limit", "Critical Illness", 20000, "Special conditions (diabetic complications)\tS$20,000 per condition, up to 5 claims"), death = cover("death", "Death", 10000, "Death\tS$10,000");
+    assert.equal(coverageForBenefit(contract([limit, death]), row("sum_insured")), null, "no base, and not the death line instead");
+    assert.equal(coverageForBenefit(contract([limit]), row("sum_insured")), null);
+    assert.equal(coverageForBenefit(contract([limit]), row("fixed"))?.id, "limit", "only a share's base is withheld");
+    const sum = cover("sum", "Critical Illness", 200000, "Sum assured: S$200,000");
+    assert.equal(coverageForBenefit(contract([sum]), row("sum_insured"))?.id, "sum");
   });
   t("every reader of stored schedule lines leaves such a line out", () => {
     for (const f of ["lib/coverage/facts.ts", "app/api/dashboard/route.ts", "app/api/coverage/route.ts", "lib/rag/chat.ts"])

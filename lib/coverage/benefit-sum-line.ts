@@ -73,6 +73,27 @@ export function lineLabel(evidenceText: string | null | undefined, amount: numbe
   return before.slice(start + 1).trim();
 }
 
+/** A unit a benefit's limit is counted by. A person, a life, a policy or the insured event itself is not one: "S$100,000 per life", "per accident" and "per trip" may be the sum. */
+const LIMIT_UNIT = String.raw`(?:condition|claim|day|night|visit|session|treatment|consultation|week|month|item|tooth|fracture|admission|hospitali[sz]ation|confinement|procedure|surgery)`;
+const PER_UNIT_AFTER = new RegExp(String.raw`^[\s,;(]*(?:(?:per|each|every|for\s+each|for\s+every|a|an)\s+(?:\p{L}+\s+)?${LIMIT_UNIT}\b|(?:up\s+to|max(?:imum)?(?:\s+of)?|limited\s+to)\s+\d+\s+(?:claims?|times|payments?|conditions?|days|nights|visits|weeks|months)\b)`, "iu");
+/**
+ * Does the line print, right after the stored amount's own figure and on its own row, a limit counted per unit or a number
+ * of claims ("S$20,000 per condition, up to 5 claims", "S$200 per day", "RM 500 a visit")? Such a figure is one benefit's
+ * limit, never the policy's sum insured, so no share "of the sum insured" is worked out against it (benefit-catalog.ts
+ * coverageForBenefit; fresh review round 2, 12 Dec: a critical illness schedule's "25% of the sum assured" was shown against
+ * its special-conditions line's S$20,000 per condition). False when the figure is not printed or nothing follows it.
+ */
+export function perUnitLimitLine(evidenceText: string | null | undefined, amount: number | null | undefined): boolean {
+  const text = String(evidenceText ?? "");
+  if (!text.trim() || amount == null) return false;
+  const lakh = groupsInLakhs(text);
+  const at = [...text.matchAll(new RegExp("(?<![\\d.,'’])" + PRINTED_FIGURE + FIGURE_END, "g"))]
+    .find((m) => (printedNumber(m[0], null, { lakh }) ?? spaceGrouped(m[0], text.slice(0, m.index), text.slice(m.index! + m[0].length))) === amount);
+  if (!at) return false;
+  const after = text.slice(at.index! + at[0].length).split(/[\n\t|]/)[0];
+  return PER_UNIT_AFTER.test(after);
+}
+
 /** The words of a line stored with no figure: its first cell, up to a tab or a placeholder dash ("WAIVER OF PREMIUM ON TPD
  * BENEFIT\t-", "Premium Waiver -"), when that cell prints no figure. The same head rules then decide: a waiver or premium
  * line stored under a cover's category ("Waiver of Premium on TPD" under TPD) is no cover there. "" when the first cell
