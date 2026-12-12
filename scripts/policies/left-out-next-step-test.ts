@@ -49,16 +49,21 @@ test("a role is nothing until the server confirms it: both role hooks start unkn
   assert.match(hooks, /export function useHouseholdRole\(\): "owner" \| "member" \| null \{[\s\S]*?return role;\n\}/);
 });
 test("Payments' empty states tell only a confirmed owner to upload, and a confirmed member that the owner can", () => {
-  // No premium on file for a person.
-  assert.ok(page.includes('data-testid="no-premium-on-file">{role==="owner"?<>Upload a policy schedule, renewal notice or receipt for {person.display_name} on <Link href="/policies" className="text-link">Documents</Link>.</>:<>No premium on file for {person.display_name} yet.{role==="member"?" The household owner can upload a policy schedule, renewal notice or receipt.":null}</>}'));
+  // A person with no premium on file, where someone else has one: "No premium found yet." is already said above the row,
+  // so the row only adds the step, and adds nothing while the role is unknown.
+  assert.ok(page.includes('{noPremium(p)&&step&&<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt for {person.display_name} on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt for {person.display_name}.</>}</div>}'));
+  // Nobody has a premium yet (a new household): the step is said once for the page, not under each person.
+  assert.ok(page.includes("const allEmpty = !!people?.length && people.every((person) => noPremium(person.premiums));"));
+  assert.ok(page.includes("<PersonPremiums person={person} step={allEmpty?null:role} key={person.id}/>"));
+  assert.ok(page.includes('{allEmpty&&role&&<p className="note" data-testid="no-premiums-next-step">{role==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}'));
+  assert.equal(page.split('data-testid="no-premiums-next-step"').length - 1, 1);
   // No people in the household.
   assert.ok(page.includes('data-testid="no-people">{role==="owner"?<>Add the people your policies cover in <Link href="/family" className="text-link">Account settings</Link>, then upload their documents. Their premiums are listed here.</>:<>No one has been added to this household yet.{role==="member"?" The household owner adds people and uploads their documents.":null}</>}'));
   // No payment records.
   assert.ok(page.includes('<div className="empty-card">No payment records yet.{role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}'));
-  assert.ok(page.includes("<PersonPremiums person={person} role={role} key={person.id}/>"));
   // Every "upload" instruction on the page sits behind a confirmed owner.
   for (const line of page.split("\n").filter((l) => /[Uu]pload (a|the|their)/.test(l) && !l.trim().startsWith("//") && !l.includes("{/*")))
-    assert.match(line, /role==="owner"\?|isOwner&&/, line.slice(0, 80));
+    assert.match(line, /(role|step)==="owner"\?|isOwner&&/, line.slice(0, 80));
 });
 
 console.log(`left-out-next-step: ${passed} passed, ${failures.length} failed`);

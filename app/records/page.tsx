@@ -39,7 +39,10 @@ function PersonTotal({ p }: { p: CountedPremiums }) {
   </div>;
 }
 
-function PersonPremiums({ person, role }: { person: Person; role: "owner" | "member" | null }) {
+/** A person with no premium on file (nothing counted, nothing paid once, not paid under another person's policy). */
+const noPremium=(p:CountedPremiums)=>!p.items.length&&!p.oneOff.length&&!(p.countedElsewhere?.length&&!p.missing.length);
+
+function PersonPremiums({ person, step }: { person: Person; step: "owner" | "member" | null }) {
   const p=person.premiums;
   return <section className="section premium-breakdown-panel">
     <div className="section-heading"><div><h2>{person.display_name}</h2>
@@ -48,7 +51,7 @@ function PersonPremiums({ person, role }: { person: Person; role: "owner" | "mem
     <div className="premium-breakdown-list">
       {p.items.map(i=><PremiumRow item={i} key={i.id}/>)}
       {p.oneOff.map(i=><PremiumRow item={i} once key={i.id}/>)}
-      {!p.items.length&&!p.oneOff.length&&!(p.countedElsewhere?.length&&!p.missing.length)&&<div className="empty-row" data-testid="no-premium-on-file">{role==="owner"?<>Upload a policy schedule, renewal notice or receipt for {person.display_name} on <Link href="/policies" className="text-link">Documents</Link>.</>:<>No premium on file for {person.display_name} yet.{role==="member"?" The household owner can upload a policy schedule, renewal notice or receipt.":null}</>}</div>}
+      {noPremium(p)&&step&&<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt for {person.display_name} on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt for {person.display_name}.</>}</div>}
     </div>
     {p.oneOff.length>0&&<p className="note">A premium paid once, such as a single trip, is listed but not counted in the monthly or yearly cost.</p>}
     {p.note&&<p className="note">{p.note}</p>}
@@ -61,6 +64,7 @@ export default function RecordsPage() {
   // Only the household owner can add a document, so only a confirmed owner is told to upload one: a confirmed member is
   // told the owner can, and until the role is known the page says neither.
   const role = useHouseholdRole(), isOwner = role === "owner";
+  const allEmpty = !!people?.length && people.every((person) => noPremium(person.premiums));
   // The premiums are added up on the server, which takes longer for a household with many documents: after a few seconds the
   // page says it is still working, so a long wait never looks frozen (Live tester 28 Nov: a blank wait of 14 seconds).
   const [slow,setSlow] = useState(false);
@@ -77,7 +81,9 @@ export default function RecordsPage() {
       <header className="page-header compact"><div><h1><span className="title-icon"><Icon name="payments"/></span>Premiums</h1><p className="lead">What each person&apos;s cover costs, from policy schedules, renewal notices, receipts and statements.</p></div></header>
       {peopleFailed && <div className="alert error" role="alert">What your cover costs could not be loaded. Please refresh the page in a moment.</div>}
       {!people && !peopleFailed && <div className="empty-card" role="status">Loading what your cover costs…{slow?" Still working. This is taking longer than usual.":""}</div>}
-      {people?.map((person)=><PersonPremiums person={person} role={role} key={person.id}/>)}
+      {people?.map((person)=><PersonPremiums person={person} step={allEmpty?null:role} key={person.id}/>)}
+      {/* Nobody has a premium on file yet (a new household): the next step is said once, not under each person. */}
+      {allEmpty&&role&&<p className="note" data-testid="no-premiums-next-step">{role==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}
       {/* Said once for the page, not under each person: what the household can do about a premium a total leaves out (Live tester 12 Dec: the notes gave no next step). */}
       {isOwner&&people?.some((person)=>person.premiums?.uploadCanHelp===true)&&<p className="note" data-testid="left-out-next-step">To have a premium that is left out counted, upload a document that prints its amount and how often it is paid, such as the latest renewal notice or receipt, on <Link href="/policies" className="text-link">Documents</Link>.</p>}
       {people && !people.length && <div className="empty-card" data-testid="no-people">{role==="owner"?<>Add the people your policies cover in <Link href="/family" className="text-link">Account settings</Link>, then upload their documents. Their premiums are listed here.</>:<>No one has been added to this household yet.{role==="member"?" The household owner adds people and uploads their documents.":null}</>}</div>}
