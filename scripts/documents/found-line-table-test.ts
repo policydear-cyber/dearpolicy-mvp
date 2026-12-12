@@ -149,6 +149,26 @@ async function main() {
     assert.equal((page.match(/setFound\(/g) ?? []).length, 2, "Found is filled elsewhere too");
   });
 
+  await test("a staged plan whose benefits are named 'major illness' or 'serious illness' is critical illness cover, not only Death (fresh review, 12 Dec)", async () => {
+    const { documentTableKinds, kindOfName } = await import("@/components/cover-kinds");
+    const STAGED = "00000000-0000-0000-0000-00000000f0a1";
+    const staged = [{ id: "p9", rows: [row(STAGED, "Example Stage Cover", "Example Stage Cover", "Early stage major illness", "percent"), row(STAGED, "Example Stage Cover", "Example Stage Cover", "Severe stage major illness", "percent"),
+      row(STAGED, "Example Stage Cover", "Example Stage Cover", "Death", "amount")], covers: [{ product: "Example Stage Cover", cover: "Example Stage Cover", source: src(STAGED) }] }];
+    assert.deepEqual(documentTableKinds(staged)[STAGED], ["Death", "Critical illness"]);
+    for (const name of ["Early stage major illness", "Serious illness benefit", "Critical disease cover", "Crisis cover", "Dread disease", "Major cancer"]) assert.equal(kindOfName(name).id, "ci", name);
+    // Controls: an accident stays an accident, an illness in hospital stays hospital cover, and plain "illness" names no kind.
+    assert.equal(kindOfName("Major illness caused by accident").id, "accident");
+    assert.equal(kindOfName("Hospitalisation due to illness").id, "hospital");
+    assert.equal(kindOfName("Illness benefit").id, "other");
+    assert.equal(kindOfName("Death").id, "death");
+    // The new words count only where they name the benefit itself (Critic, #709): cover for something else that
+    // mentions a serious illness keeps its own kind, and an exclusion or a waiver names no critical illness cover.
+    for (const [name, kind] of [["Hospitalisation for serious illness", "hospital"], ["Medical expenses for major illness", "hospital"], ["Serious illness hospital cash", "hospital"],
+      ["Death due to major illness", "death"], ["Home nursing after serious illness", "property"], ["Waiver of premium on major illness", "other"],
+      ["Exclusion: pre-existing serious illness", "other"], ["Severe stage serious illness", "ci"], ["Intermediate-stage major illness", "ci"], ["Advanced major illness", "ci"],
+      ["Major Medical", "hospital"], ["Terminal illness benefit", "death"], ["Mental illness treatment", "other"]] as const) assert.equal(kindOfName(name).id, kind, name);
+  });
+
   console.log(`documents found-line-table: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.log("  FAIL " + f);
   process.exit(failures.length ? 1 : 0);

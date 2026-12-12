@@ -37,6 +37,12 @@ const NAME_KINDS: [RegExp, string][] = [
   [/accident|fractur|dismember|injur|burns?\b|kemalangan|\bunfall|意外/i, "accident"],
   [/critical illness|cancer|dread disease|heart attack|stroke/i, "ci"],
   [/hospital|surg|\bward|\bicu\b|intensive care|in-?patient|out-?patient|medical|ambulance|clinic|daily cash/i, "hospital"],
+  // A staged plan names its benefits "Early stage major illness", "Severe stage serious illness": critical illness cover
+  // under the words other insurers use (fresh review, 12 Dec: its card said only "Found Death"). Those words count only
+  // where they name the benefit itself, at the start or right after a stage word, and after hospital cover:
+  // "Hospitalisation for serious illness" and "Serious illness hospital cash" are hospital cover, "Death due to major
+  // illness" is death cover, and a waiver or an exclusion that mentions one is no critical illness cover (Critic, #709).
+  [/(?:^\s*|\b(?:early|intermediate|late|advanced|severe|minor)(?:[- ]stage)?\s+)(?:major|serious)\s+illness|^\s*(?:critical\s+disease|crisis\s+cover)/i, "ci"],
   [/disab|\btpd\b|long[- ]term care|careshield|eldershield/i, "disability"],
   [/death|funeral|terminal|\blife\b|\bkematian\b|\bmeninggal\s+dunia\b|d[ée]c[èe]s|todesfall|身故|死亡/i, "death"],
   [/travel|trip|baggage|flight/i, "travel"],
