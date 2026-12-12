@@ -250,7 +250,11 @@ async function main() {
       assert.deepEqual(summary.byType[a], { succeeded: 2, failed: 0 });
       assert.deepEqual(summary.byType[b], { succeeded: 0, failed: 1 });
       assert.equal(summary.stoppedBy, "empty");
-      assert.ok(!JSON.stringify(summary).includes("4111"), "the batch summary must never carry an error message");
+      // The summary's keys are job types holding random UUIDs, which can contain "4111" by chance (about 1 run in 1,000
+      // failed on that), so the check looks for the message's words and for its digits outside the job-type names.
+      const summaryText = JSON.stringify(summary);
+      assert.ok(!/secret-bearing|failure detail/.test(summaryText), "the batch summary must never carry an error message");
+      assert.ok(!summaryText.split(a).join("").split(b).join("").includes("4111"), "the batch summary must never carry an error message's digits");
       assert.equal((await jobRow(b, "1"))?.status, "dead_letter", "a failed job goes through failJob()'s normal classification (an unclassified error is non-retryable)");
     });
 
