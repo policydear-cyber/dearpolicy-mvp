@@ -1682,7 +1682,7 @@ const nameParts = (benefit: string) => {
 /** Whether a benefit name the model copied is the row's: the same name, letters and digits only, with any list letter
  * ("D.", "J,") dropped and its section kept; or the same once words that name no benefit are taken out ("Child
  * Education Fund" of "Child Education Fund Benefit"). */
-function copiedName(copied: string, row: ChatRow, rows: ChatRow[] = []): boolean {
+export function copiedName(copied: string, row: ChatRow, rows: ChatRow[] = []): boolean {
   const plain = (t: string) => benefitName(t.trim()).toLowerCase().replace(/^\s*[a-z]\s*[.,]\s+/, "").replace(/[^a-z0-9]+/g, " ").trim();
   const a = plain(copied), b = plain(row.benefit);
   if (!a) return false;
@@ -1700,7 +1700,10 @@ function copiedName(copied: string, row: ChatRow, rows: ChatRow[] = []): boolean
   const short = (t: string, notes: RegExp) => core(plain(t.replace(notes, "").replace(LIST_MARKS, " ")));
   // A frequency may be left out, never changed: "Premium, Annual" is not the monthly row (TE #111 C5).
   const freq = (t: string) => FREQUENCY.exec(t.replace(/(?:\s*\([^()]*\))+\s*$/, ""))?.[0].toLowerCase().replace(/[^a-z]/g, "").replace(/ly$/, "") ?? null;
-  if (freq(copied) && freq(copied) !== freq(row.benefit)) return false;
+  // A copy may still add the frequency the row's own name already says ("Annual premium, annual" for the row "Annual
+  // premium", as the row was named before it said it once): the same row (Critic on #706).
+  const copiedFrequency = FREQUENCY.exec(copied.replace(/(?:\s*\([^()]*\))+\s*$/, ""))?.[0].replace(/^[,\s]+/, "").trim() ?? "";
+  if (freq(copied) && freq(copied) !== freq(row.benefit) && !(freq(row.benefit) == null && saysHowOften(row.benefit, copiedFrequency))) return false;
   // Rows that could be the one meant: the person's other rows, not the same benefit in another document.
   // Only a same-name twin from another document is no rival; "Accidental Death (Public Transport)" still is.
   const others = rows.filter((o) => o.id !== row.id && o.personId === row.personId && !(samePolicy(o, row) && o.qualifier === row.qualifier

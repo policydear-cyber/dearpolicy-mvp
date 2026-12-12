@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { assembleTable, coverKeyOf, sectionKeyOf, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, type SourceDoc } from "@/lib/benefit-table/check";
-import { amountsFromRows, chatRows, keepLabelledAmounts, saysHowOften } from "@/lib/benefit-table/chat";
+import { amountsFromRows, chatRows, copiedName, keepLabelledAmounts, saysHowOften } from "@/lib/benefit-table/chat";
 import { readFileSync } from "node:fs";
 import { pageCurrenciesOf } from "@/lib/benefit-table/service";
 import { withHouseholdCurrency } from "@/lib/benefit-table/household-currency";
@@ -119,6 +119,15 @@ test("a premium row is named once for how often it is paid, and its card is mark
     ["Premium", "annual", false], ["Instalment Premium", "monthly", false], ["Annual premium", "monthly", false], ["Half-yearly premium", "annual", false], ["Half-yearly premium", "semi-annual", true],
     ["Quarterly premium", "quarterly", true], ["Premium", "", false], ["Modal premium", "modal", true], ["Premium", "single", false]] as [string, string, boolean][])
     assert.equal(saysHowOften(label, frequency), want, `${label} / ${frequency}`);
+  // A copy of the row's name: the old name (", annual" added) is still this row; another frequency never is (Critic on #706).
+  const premiumRow = h.rows.find((r) => r.benefit === "Annual premium")!;
+  for (const [copy, want] of [["Annual premium", true], ["Annual premium, annual", true], ["Annual premium, Annually", true], ["Annual premium, yearly", true], ["Annual premium, monthly", false],
+    ["Annual premium, quarterly", false], ["Annual premium, half-yearly", false], ["Annual premium, single", false]] as [string, boolean][])
+    assert.equal(copiedName(copy, premiumRow, h.rows), want, copy);
+  // A row that carries its own differing frequency is never matched by the label's word.
+  const monthly = { ...premiumRow, id: "x", benefit: "Annual premium, monthly" };
+  assert.equal(copiedName("Annual premium, annual", monthly, [monthly]), false);
+  assert.equal(copiedName("Annual premium, monthly", monthly, [monthly]), true);
   const hook = readFileSync("lib/simple-chat/hook.ts", "utf8"), card = readFileSync("components/answer-cards.tsx", "utf8");
   assert.match(hook, /if \(s\.amount && chargedLabels\.has\(s\.text\)\) \(s as \{ charged\?: true \}\)\.charged = true;/, "only a card the server ties to a premium row");
   assert.match(card, /printed && !quiet && !s\.charged \? TERMS_LABEL : null/);
