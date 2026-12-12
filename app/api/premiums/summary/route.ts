@@ -26,7 +26,9 @@ export async function GET(request: NextRequest) {
         ORDER BY CASE WHEN f.relationship='self' THEN 0 ELSE 1 END,f.created_at`, [accountId]);
     const afterFamily = Date.now();
     let covers: Awaited<ReturnType<typeof tableCoversByMember>> = null;
-    try { covers = await tableCoversByMember(accountId); }
+    // The table step broken down (import, live check, and each part of the load), to find what a cold answer still waits for.
+    const marks: Record<string, number> = {};
+    try { covers = await tableCoversByMember(accountId, marks); }
     catch (error) { console.warn("Benefit table unavailable for premiums:", error instanceof Error ? error.message : error); }
     const afterTable = Date.now();
     // Each person is counted at once (Promise.all keeps the family's order); the shared memo holds promises, so what they
@@ -37,7 +39,7 @@ export async function GET(request: NextRequest) {
     const done = Date.now();
     // Where the time goes, for whoever measures the page (read from the response's Server-Timing header). Numbers only:
     // no name, figure or household id is written here.
-    const timing = `auth;dur=${afterAuth - started}, family;dur=${afterFamily - afterAuth}, table;dur=${afterTable - afterFamily}, people;dur=${done - afterTable}, total;dur=${done - started}, ${first ? "cold" : "warm"};dur=0`;
+    const timing = `auth;dur=${afterAuth - started}, family;dur=${afterFamily - afterAuth}, table;dur=${afterTable - afterFamily}, people;dur=${done - afterTable}, total;dur=${done - started}, ${first ? "cold" : "warm"};dur=0${Object.entries(marks).map(([step, ms]) => `, t_${step};dur=${Number(ms) || 0}`).join("")}`;
     console.info(`premiums/summary ${timing} people=${people.length}`);
     return NextResponse.json(maskShownText({ people }), { headers: { "Server-Timing": timing } });
   } catch (error) {

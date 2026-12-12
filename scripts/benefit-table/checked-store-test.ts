@@ -180,6 +180,15 @@ async function main() {
       const fromStore = await coldLoad(), afresh = (store.clear(), await coldLoad());
       assert.equal(afresh.fetched, true);
       assert.deepEqual(JSON.parse(JSON.stringify(fromStore.t.table)), JSON.parse(JSON.stringify(afresh.t.table)));
+      // A caller that measures gets each step's milliseconds (numbers only) and the same table.
+      await new Promise((r) => setTimeout(r, 20));
+      forgetCheckedMemory();
+      const marks: Record<string, number> = {};
+      const timed = await tableFor(db, A, marks);
+      assert.deepEqual(Object.keys(marks).sort(), ["assemble", "check", "checkedHere", "list", "pages", "people", "prints", "rest", "store"]);
+      for (const v of Object.values(marks)) assert.ok(Number.isFinite(v) && v >= 0);
+      assert.equal(marks.checkedHere, 0, "taken from the store: nothing checked here");
+      assert.deepEqual(JSON.parse(JSON.stringify(timed.table)), JSON.parse(JSON.stringify(afresh.t.table)));
       // Another build never uses the row.
       process.env.VERCEL_DEPLOYMENT_ID = "dpl_other";
       assert.equal((await coldLoad()).fetched, true, "another deploy checks afresh");
