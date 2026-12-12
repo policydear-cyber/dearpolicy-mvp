@@ -16,8 +16,10 @@ let served = 0;
 // Read only: no document is read and nothing is written here, unlike the dashboard's background work.
 export async function GET(request: NextRequest) {
   try {
-    const started = Date.now(), first = served++ === 0;
+    const started = Date.now();
     const ctx = await requireHouseholdContext(request); const accountId = ctx.householdId;
+    // Counted after sign-in, so a request that is refused never uses up the instance's "cold" answer.
+    const first = served++ === 0;
     const afterAuth = Date.now();
     const family = await query<{ id: string; display_name: string; relationship: string }>(
       `SELECT f.id,f.display_name,f.relationship FROM family_members f WHERE f.account_id=$1 AND ${activePredicate("f")}
