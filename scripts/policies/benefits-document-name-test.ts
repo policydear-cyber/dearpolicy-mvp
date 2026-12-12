@@ -71,3 +71,22 @@ test("two insurers' rows under one plan name keep their own groups, each unnumbe
   assert.deepEqual(g3.map(([, g]) => g.map((r) => r.policyId)), [["x"], ["y", "y"]]);
   assert.deepEqual(g3.map(([k]) => groupHeading(g3, k)), ["Hospitalisation (1 of 2)", "Hospitalisation (2 of 2)"]);
 });
+
+// Live tester 12 Dec: Schedule headed a group "1105 CD-594 COI_SAF", a filing code stored as the plan name.
+test("a group whose plan name is a filing or system code is headed by its document's name", async () => {
+  const { groupHeading } = await import("@/lib/policies/group-heading");
+  type Named = { productName: string | null; documentName: string; insurer?: string | null };
+  const row = (productName: string | null, documentName: string, insurer = "Example Life"): Named => ({ productName, documentName, insurer });
+  const groups: [string, Named[]][] = [
+    ["a", [row("1105 CD-594 COI_SAF", "Example Life certificate")]],
+    ["b", [row("SGGRP_COI_APP", "Example Life policy schedule")]],
+    ["c", [row("Example Shield Plan 3", "Example Life policy wording")]],
+    ["d", [row("TX3 Protector 2025", "Example Life policy wording")]],
+    ["e", [row("  ", "Example Life welcome letter")]],
+  ];
+  assert.deepEqual(groups.map(([k]) => groupHeading(groups, k)),
+    ["Example Life certificate", "Example Life policy schedule", "Example Shield Plan 3", "TX3 Protector 2025", "Example Life welcome letter"]);
+  // Two code-named groups whose documents share a name are still told apart.
+  const twins: [string, Named[]][] = [["a", [row("1105 CD-594 COI_SAF", "Example Life certificate")]], ["b", [row("2207 CD-611 COI_SAF", "Example Life certificate")]]];
+  assert.deepEqual(twins.map(([k]) => groupHeading(twins, k)), ["Example Life certificate (1 of 2)", "Example Life certificate (2 of 2)"]);
+});
