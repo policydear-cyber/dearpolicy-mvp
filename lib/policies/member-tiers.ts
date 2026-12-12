@@ -55,14 +55,6 @@ export function pickMemberTier(args: { tiers: string[]; clause: string | null; r
   if (!tiers.length) return null;
   const clause = (args.clause ?? "").toLowerCase();
   const hint = (args.relationshipHint ?? "").toLowerCase();
-  // The person's own field label, printed right before their name, is a column's own heading ("Employee: Ann Lee" under
-  // "Employee | Dependants"): that column, before anything else is read.
-  if (args.name) {
-    const at = clause.indexOf(flat(args.name).toLowerCase()), label = at >= 0 ? /([a-z][a-z ]{1,30}?)\s*:\s*$/.exec(clause.slice(0, at))?.[1].trim() : null;
-    const singular = (t: string) => t.toLowerCase().replace(/s$/, "");
-    const own = label ? tiers.filter((t) => singular(baseLabel(t)) === singular(label)) : [];
-    if (own.length === 1) return baseLabel(own[0]);
-  }
   const isChild = /\b(?:child|son|daughter)\b/.test(clause) || /^(?:child|son|daughter)$/.test(hint);
   const isSpouse = !isChild && (/\b(?:spouse|wife|husband)\b/.test(clause) || /^(?:spouse|wife|husband)$/.test(hint));
   const matching = (pattern: RegExp) => tiers.filter((t) => pattern.test(t));
@@ -78,6 +70,15 @@ export function pickMemberTier(args: { tiers: string[]; clause: string | null; r
   if (isSpouse) return asClass(matching(/\bspouse\b/i)) ?? asClass(matching(/\bdependants?\b/i)) ?? asClass(matching(/\badults?\b/i));
   const planned = byPlan();
   if (planned) return planned;
+  // The person's own field label, printed right before their name, is a column's own heading ("Employee: Ann Lee" under
+  // "Employee | Dependants"): that column, once the clause names no child, spouse or plan
+  // (a plan printed for the person, "Employee: Ann Lee ... Benefit plan: Plan 2", is the finer column and wins).
+  if (args.name) {
+    const at = clause.indexOf(flat(args.name).toLowerCase()), label = at >= 0 ? /([a-z][a-z ]{1,30}?)\s*:\s*$/.exec(clause.slice(0, at))?.[1].trim() : null;
+    const singular = (t: string) => t.toLowerCase().replace(/s$/, "");
+    const own = label ? tiers.filter((t) => singular(baseLabel(t)) === singular(label)) : [];
+    if (own.length === 1) return baseLabel(own[0]);
+  }
   // A plan particulars line that prints a column's own heading
   // ("Plan  ShieldCare Premier (Private hospital) with ...").
   for (const line of args.particulars ?? []) {

@@ -226,6 +226,9 @@ test("member tier: the person's own field label picks the column; another person
   assert.equal(tier(ANN), "Employee");
   assert.equal(tier(BEN), "Dependants");
   assert.equal(tier(CY), "Dependants");
+  // A plan printed for the person is the finer column and still wins over their field label (r7 H1 booklet shape).
+  const booklet = "Employee: TAN WEI MING               Staff no.: KF-02291         Grade: M2    Benefit plan: Plan 2 (Managers)";
+  assert.equal(pickMemberTier({ tiers: ["Plan 1", "Plan 2", "Employee", "Spouse"], clause: personClause(booklet, "Tan Wei Ming", ["Tan Wei Ming"]), name: "Tan Wei Ming" }), "Plan 2");
   // The clause is the person's alone.
   assert.ok(!/spouse|child/i.test(personClause(text, ANN, people)!), personClause(text, ANN, people)!);
   assert.match(personClause(text, CY, people)!, /\(child\)/);
