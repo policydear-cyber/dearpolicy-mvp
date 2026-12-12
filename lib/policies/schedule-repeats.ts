@@ -22,3 +22,28 @@ export function sharedBasis(rows: readonly (readonly BasisLine[] | null)[]): Bas
   const key = lineKey(share[0]);
   return share.every((lines) => lineKey(lines) === key) ? [...share[0]] : null;
 }
+
+export type PlanBasis = { plan: string; lines: BasisLine[] };
+
+/** When a policy's share rows are worked out on more than one sum (one per printed plan, as a group policy with a life
+ * plan and an accident plan), each plan's sum is said once above the rows and a row names only its plan. Only when it is
+ * exact: every share row shows lines, all of one named plan; rows of the same plan show exactly the same lines; no two
+ * plans share a name; and saying it once is shorter (more share rows than plans). Otherwise null, and rows keep their lines. */
+export function basesByPlan(rows: readonly (readonly BasisLine[] | null)[]): PlanBasis[] | null {
+  const share = rows.filter((lines): lines is readonly BasisLine[] => lines !== null);
+  const byPlan = new Map<string, { key: string; lines: BasisLine[] }>();
+  for (const lines of share) {
+    const plan = lines[0]?.plan?.trim();
+    if (!plan || lines.some((l) => l.plan?.trim() !== plan)) return null;
+    const key = lineKey(lines), seen = byPlan.get(plan);
+    if (seen && seen.key !== key) return null;
+    if (!seen) byPlan.set(plan, { key, lines: [...lines] });
+  }
+  if (byPlan.size < 2 || share.length <= byPlan.size) return null;
+  return [...byPlan].map(([plan, { lines }]) => ({ plan, lines }));
+}
+
+/** The plan a row's sum is said under, when basesByPlan said the sums once. */
+export function planOf(lines: readonly BasisLine[]): string | null {
+  return lines[0]?.plan?.trim() || null;
+}
