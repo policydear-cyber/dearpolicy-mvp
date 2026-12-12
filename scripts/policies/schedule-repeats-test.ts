@@ -60,7 +60,6 @@ test("per-plan sums are not said once unless it is exact and shorter", () => {
   const life = [{ ...a, plan: "LIFE PLAN" }], acc = [{ ...a, amount: "S$600,000", plan: "ACCIDENT PLAN" }];
   assert.equal(basesByPlan([life, acc]), null, "one row per plan: nothing saved");
   assert.equal(basesByPlan([life, life]), null, "one plan only is sharedBasis's case");
-  assert.equal(basesByPlan([life, acc, acc, []]), null, "a share row with no sum");
   assert.equal(basesByPlan([life, acc, [{ ...a, amount: "S$700,000", plan: "ACCIDENT PLAN" }]]), null, "same plan name, different sum");
   assert.equal(basesByPlan([life, acc, [{ ...acc[0] }, { ...b, plan: "ACCIDENT PLAN" }]]), null, "same plan, another person");
   assert.equal(basesByPlan([life, acc, [{ ...a, amount: "S$600,000", plan: null }]]), null, "a row with no plan name");
@@ -69,6 +68,20 @@ test("per-plan sums are not said once unless it is exact and shorter", () => {
   assert.equal(basesByPlan([life, acc, [acc[0], life[0]]]), null, "a row that mixes two plans");
   assert.equal(basesByPlan([null, null]), null);
   assert.equal(basesByPlan([]), null);
+});
+test("a share row that shows no sum does not stop the others being said once: it just carries no mark", () => {
+  const acc = [{ ...a, plan: "ACCIDENT PLAN" }, { ...b, plan: "ACCIDENT PLAN" }], life = [{ ...a, plan: "LIFE PLAN" }];
+  // One plan on 80 rows and a row whose base is not known: said once, and only rows with a sum are marked (planOf).
+  assert.deepEqual(basesByPlan([acc, acc, [], acc, null]), [{ plan: "ACCIDENT PLAN", lines: acc }]);
+  assert.equal(planOf([]), null);
+  assert.deepEqual(basesByPlan([life, life, [], acc, []]), [{ plan: "LIFE PLAN", lines: life }, { plan: "ACCIDENT PLAN", lines: acc }]);
+  // Still nothing when it saves nothing or is not exact.
+  assert.equal(basesByPlan([acc, []]), null, "one row with a sum");
+  assert.equal(basesByPlan([[], []]), null);
+  assert.equal(basesByPlan([acc, acc]), null, "every share row shows the one sum: sharedBasis's case");
+  assert.deepEqual(sharedBasis([acc, acc]), acc);
+  assert.equal(basesByPlan([acc, [{ ...a, amount: "S$1", plan: "ACCIDENT PLAN" }, { ...b, plan: "ACCIDENT PLAN" }], []]), null, "same plan, different sum");
+  assert.equal(basesByPlan([acc, acc.map((l) => ({ ...l, plan: null })), []]), null, "a row with no plan name");
 });
 test("the Schedule page uses both, and the helper has no imports", () => {
   const page = readFileSync("app/schedule/page.tsx", "utf8");
@@ -81,6 +94,8 @@ test("the Schedule page uses both, and the helper has no imports", () => {
   assert.match(page, /const plans=basis\?null:basesByPlan\(rows\.map\(b=>b\.formulaKind==="sum_insured"\?basisOf\(b\):null\)\);/);
   assert.match(page, /\{plans&&planOf\(basisOf\(benefit\)\)&&<small className="pays-basis" data-testid="schedule-row-plan">Sum insured used: \{planOf\(basisOf\(benefit\)\)\}<\/small>\}/);
   assert.match(page, /p\.lines\.map\(c=>`\$\{c\.owner\}: \$\{c\.amount\}`\)\.join\("; "\)/);
+  // The line above the rows speaks only for the rows that carry the mark.
+  assert.match(page, /Where a benefit here says &ldquo;Sum insured used&rdquo;, it is worked out on:\{plans\.map\(/);
   assert.match(page, /\{basis&&<p className="muted" data-testid="schedule-basis">/);
   // What a row's lines are is unchanged: an amount in use, a share of the sum insured, no alternative amounts.
   assert.match(page, /l\.established&&!hasAlternatives\(b\.alternatives\)&&b\.formulaKind==="sum_insured"\?\(b\.calculatedAgainst\?\?\[\]\)\.filter\(c=>c\.amount\)/);
