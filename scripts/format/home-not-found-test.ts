@@ -34,6 +34,15 @@ test("wording or a booklet alone (on file): listed apart, never said to be missi
   assert.doesNotMatch(t.split("Found only")[0], /Hospitalisation/, "the on-file kind is not under 'No cover ... was found'");
   assert.equal(text(html([], null, "Ama", ["Travel"])).includes("No cover of these kinds"), false, "no 'not found' line when nothing is missing");
 });
+test("a kind found only in wording says what that means and what would show it as cover, never to buy anything", () => {
+  const one = text(html([], null, "Ama", ["Travel"]));
+  assert.match(one, /A booklet or policy wording on file describes this cover, but no schedule or certificate on file shows Ama has it\. A schedule or certificate that names it would show it as cover here\./);
+  const two = text(html([], null, null, ["Travel", "Hospitalisation"]));
+  assert.match(two, /describes these covers, but no schedule or certificate on file shows you have them\. A schedule or certificate that names them would show them as cover here\./);
+  assert.doesNotMatch(one + two, /not covered|uncovered|you need|buy|recommend/i);
+  // Only where a kind is on file in wording alone.
+  assert.equal(text(html(["Travel"])).includes("booklet or policy wording on file"), false);
+});
 test("a child or other dependant has no Disability Income gap; an adult does", () => {
   for (const r of ["Child", "Son", "daughter", "Dependent child", "Grandson", "Stepson", "step-daughter"]) assert.ok(!homeGaps([], r).missing.includes("Disability Income"), r);
   for (const r of ["Self", "Spouse", "Parent", "Son-in-law", "Daughter-in-law", "Mason", null]) assert.ok(homeGaps([], r).missing.includes("Disability Income"), String(r));
