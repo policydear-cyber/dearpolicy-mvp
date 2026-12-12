@@ -197,7 +197,7 @@ export default function BenefitsPage(){
             const basisOf=(b:Benefit):BasisLine[]=>{const l=paysLine(b);return l.established&&!hasAlternatives(b.alternatives)&&b.formulaKind==="sum_insured"?(b.calculatedAgainst??[]).filter(c=>c.amount).map(c=>({owner:c.owner,amount:c.amount as string,plan:c.plan})):[];};
             // Every row that is a share of the sum insured counts, also one that shows no sum: it must not sit under one.
             const basis=sharedBasis(rows.map(b=>b.formulaKind==="sum_insured"?basisOf(b):null));
-            // Or, when the rows use more than one sum (one per printed plan), each plan's sum is said once and a row names its plan.
+            // Or, when the rows use more than one sum (one per printed plan) or some share row shows none, each plan's sum is said once and a row worked out on it names its plan.
             const plans=basis?null:basesByPlan(rows.map(b=>b.formulaKind==="sum_insured"?basisOf(b):null));
             const item=(benefit:Benefit)=>{const line=paysLine(benefit);return <li key={benefit.id} className="benefit-item" data-testid="benefit-item" data-established={line.established?"yes":"no"}>
               <div className="benefit-head"><strong>{benefit.benefitName}{benefit.nameSuffix}</strong>{!shared(rows)&&rowNamesOwners(benefit.owners,rows[0].documentOwners??rows[0].owners)&&<small>{benefit.owners.join(", ")}</small>}</div>
@@ -206,6 +206,7 @@ export default function BenefitsPage(){
                 {pointsToScheduleSum(benefit,line.text)&&<small className="pays-basis" data-testid="schedule-sum-pointer">{SCHEDULE_SUM_POINTER} <Link className="text-link" href="/ledger">See Coverage →</Link></small>}
                 {!basis&&!plans&&basisOf(benefit).map((c,i)=><small key={i} className="pays-basis">{c.owner}: {c.amount}{c.plan?` (${c.plan})`:""}</small>)}
                 {plans&&planOf(basisOf(benefit))&&<small className="pays-basis" data-testid="schedule-row-plan">Sum insured used: {planOf(basisOf(benefit))}</small>}
+                {plans&&benefit.formulaKind==="sum_insured"&&!planOf(basisOf(benefit))&&<small className="pays-basis" data-testid="schedule-row-no-sum">Not worked out on the sums above.</small>}
                 {line.established&&benefit.attention==="unreadable"&&benefit.wholeSum?.map((c,i)=><small key={i} className="pays-basis" data-testid="whole-sum">{c.owner}: {c.amount} ({c.plan}, from {c.source})</small>)}
               </>}
               {benefit.attention==="unreadable"&&CLARIFIABLE.has(benefit.formulaKind)&&<UnreadableAmount benefit={benefit} onSaved={async(message)=>{setStatus(message);await load();}} />}
@@ -223,7 +224,7 @@ export default function BenefitsPage(){
             const {first,rest}=splitAfter(open,SHOWN_FIRST,b=>b.attention==="unreadable"&&CLARIFIABLE.has(b.formulaKind));
             return <>
               {basis&&<p className="muted" data-testid="schedule-basis">Where a benefit here is a share of the sum insured, the sum insured is: {basis.map(c=>`${c.owner}: ${c.amount}${c.plan?` (${c.plan})`:""}`).join("; ")}.</p>}
-              {plans&&<p className="muted" data-testid="schedule-plan-bases">Where a benefit here is a share of a sum insured, the sums insured are:{plans.map(p=><span key={p.plan} className="pays-basis">{p.plan} · {p.lines.map(c=>`${c.owner}: ${c.amount}`).join("; ")}</span>)}</p>}
+              {plans&&<p className="muted" data-testid="schedule-plan-bases">Where a benefit here says &ldquo;Sum insured used&rdquo;, it is worked out on:{plans.map(p=><span key={p.plan} className="pays-basis">{p.plan} · {p.lines.map(c=>`${c.owner}: ${c.amount}`).join("; ")}</span>)}</p>}
               {first.length>0&&<ul className="benefit-list">{first.map(item)}</ul>}
               {rest.length>0&&<details className="schedule-more" data-testid="schedule-more" open={search.trim()!==""}><summary>{rest.length===1?"1 more benefit":`${rest.length} more benefits`}</summary><ul className="benefit-list">{rest.map(item)}</ul></details>}
               {folded.length>0&&<details className="schedule-held" data-testid="schedule-held" open={search.trim()!==""}><summary>{folded.length===1?"1 benefit":`${folded.length} benefits`} with no amount we can use yet</summary><ul className="benefit-list">{folded.map(item)}</ul></details>}
