@@ -38,7 +38,13 @@ export function personClause(text: string, name: string, others: string[] = []):
   // read as everyone's on the line (fresh review 12 Dec: the employee was given the Dependants column).
   for (const other of others.map(flat).filter((o) => o && o.toLowerCase() !== flat(name).toLowerCase())) {
     const b = before.toLowerCase().lastIndexOf(other.toLowerCase());
-    if (b >= 0) before = before.slice(b + other.length).replace(/^\s*\([^()]*\)/, "").replace(/^[\s,;&]+(?:and\s+)?/i, "");
+    // What stands between the previous person and this one is that person's (their bracket, or a plan printed after their
+    // name with no bracket: "Spouse: Ben Lee Plan B   Employee: Ann Lee Plan A"), except this person's own field label right
+    // before their name, which is kept without any plan words before it (Test engineer #666, F3).
+    if (b >= 0) {
+      const rest = before.slice(b + other.length), label = /([A-Za-z][A-Za-z ]{1,40}:\s*)$/.exec(rest)?.[1] ?? "";
+      before = label.replace(/^.*\bplan\s+[a-z0-9+]{1,3}\s+/i, "");
+    }
     const a = after.toLowerCase().indexOf(other.toLowerCase(), name.length);
     if (a >= 0) { const head = after.slice(0, a), label = /(?:^|[\s,;)])([A-Za-z][A-Za-z ]{1,40}:\s*)$/.exec(head.slice(name.length)); after = label ? head.slice(0, head.length - label[1].length) : head; }
   }

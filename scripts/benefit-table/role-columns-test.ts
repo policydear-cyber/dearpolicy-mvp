@@ -240,6 +240,12 @@ test("member tier: the person's own field label picks the column; another person
   // A plan printed for the person is the finer column and still wins over their field label (r7 H1 booklet shape).
   const booklet = "Employee: TAN WEI MING               Staff no.: KF-02291         Grade: M2    Benefit plan: Plan 2 (Managers)";
   assert.equal(pickMemberTier({ tiers: ["Plan 1", "Plan 2", "Employee", "Spouse"], clause: personClause(booklet, "Tan Wei Ming", ["Tan Wei Ming"]), name: "Tan Wei Ming" }), "Plan 2");
+  // A plan printed with no bracket after the previous person is that person's, never the next one's (Test engineer F3).
+  const two = "Spouse: LIM MEI LING Plan B   Employee: TAN WEI MING Plan A", names = ["Lim Mei Ling", "Tan Wei Ming"], plans = ["Plan A", "Plan B", "Plan C"];
+  assert.equal(pickMemberTier({ tiers: plans, clause: personClause(two, "Tan Wei Ming", names), name: "Tan Wei Ming" }), "Plan A");
+  assert.notEqual(pickMemberTier({ tiers: plans, clause: personClause(two, "Lim Mei Ling", names), name: "Lim Mei Ling" }), "Plan A", "never the other person's plan");
+  assert.equal(pickMemberTier({ tiers: plans, clause: personClause("LIM MEI LING Plan B, TAN WEI MING Plan A", "Tan Wei Ming", names), name: "Tan Wei Ming" }), "Plan A");
+  assert.equal(pickMemberTier({ tiers: ["Employee", "Plan 1", "Plan 2"], clause: personClause("Dependants: LIM MEI LING Plan 1   Employee: TAN WEI MING  Plan 2", "Tan Wei Ming", names), name: "Tan Wei Ming" }), "Plan 2");
   // The clause is the person's alone.
   assert.ok(!/spouse|child/i.test(personClause(text, ANN, people)!), personClause(text, ANN, people)!);
   assert.match(personClause(text, CY, people)!, /\(child\)/);
