@@ -218,7 +218,8 @@ export async function queueStoredImageChecks(accountId: string, db: Db = appDb, 
  * household's table shows as still being checked) whose reading already has its image check and has nothing queued or
  * running (enqueueUnfinishedFigureCheck: a figure a later version recognises, or a check whose continuation died). A
  * reading with no image check yet is left to queueStoredImageChecks; one being read or checked now is left alone; at most
- * one such check a day for a reading, and at most IMAGE_CHECK_QUEUE_MAX readings. The document is never read again: only
+ * one such check a day for a reading, at most IMAGE_CHECK_QUEUE_MAX readings, and none once MAX_START_TRIES such runs of
+ * that check did not finish (a run that finishes settles every figure, so only failing runs count: Critic on #697). The document is never read again: only
  * its OCR pages that hold an unchecked figure are paid for. Returns how many were queued. Off, or with no document given,
  * it makes no database call. */
 export async function queueUnfinishedFigureChecks(accountId: string, policyIds: string[], db: Db = appDb, env: NodeJS.ProcessEnv = process.env,
@@ -235,6 +236,8 @@ export async function queueUnfinishedFigureChecks(accountId: string, policyIds: 
       AND fc.status IN ('queued','processing','failed_retryable'))
     AND NOT EXISTS (SELECT 1 FROM background_jobs fu WHERE fu.job_type='${FIGURE_CHECK_JOB_TYPE}'
       AND fu.idempotency_key = policies.id::text || ':figure-check:' || (br.reading->'guards'->>'at') || ':unfinished:' || $4)
+    AND (SELECT count(*) FROM background_jobs ff WHERE ff.job_type='${FIGURE_CHECK_JOB_TYPE}' AND ff.status <> 'succeeded'
+      AND ff.idempotency_key LIKE policies.id::text || ':figure-check:' || (br.reading->'guards'->>'at') || ':unfinished:%') < ${MAX_START_TRIES}
     ORDER BY br.policy_id LIMIT ${IMAGE_CHECK_QUEUE_MAX}`, [accountId, ids, IMAGE_CHECK_VERSION, day]);
   for (const r of rows) await enqueue(String(r.policy_id), String(r.at), day);
   return rows.length;

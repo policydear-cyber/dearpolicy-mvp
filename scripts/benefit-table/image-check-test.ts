@@ -568,6 +568,7 @@ async function main() {
     assert.ok(/COALESCE\(br\.reading->'guards'->>'version',''\) = \$3/.test(sql), "only a reading that has its image check (one with none is queueStoredImageChecks')");
     assert.ok(/fc\.idempotency_key LIKE policies\.id::text \|\| ':figure-check%' AND fc\.status IN \('queued','processing','failed_retryable'\)/.test(sql), "never beside a check that is queued or running");
     assert.ok(/':unfinished:' \|\| \$4/.test(sql), "at most one a day for a reading");
+    assert.ok(/ff\.status <> 'succeeded' AND ff\.idempotency_key LIKE policies\.id::text \|\| ':figure-check:' \|\| \(br\.reading->'guards'->>'at'\) \|\| ':unfinished:%'\) < 3/.test(sql), "no more once three such runs did not finish (Critic on #697)");
     seen.length = 0; queued.length = 0;
     assert.equal(await queueUnfinishedFigureChecks(A, [], db, on, enqueue, day), 0);
     assert.equal(await queueUnfinishedFigureChecks(A, ["d1"], db, { NODE_ENV: "test" } as NodeJS.ProcessEnv, enqueue, day), 0);
