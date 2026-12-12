@@ -36,6 +36,18 @@ export function useCanManageHousehold(): boolean {
   return role !== "member";
 }
 
+/** true only once the server has confirmed the signed-in person is the owner: for advice that is new to the page and
+ * only the owner can act on, so a member never sees it, even for a moment while the role loads or if it can't be read. */
+export function useIsHouseholdOwner(): boolean {
+  const [role, setRole] = useState<"owner" | "member" | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void loadRole().then((r) => { if (!cancelled) setRole(r); });
+    return () => { cancelled = true; };
+  }, []);
+  return role === "owner";
+}
+
 /** The short reason shown where a member would otherwise see a control they can't use. */
 export function OwnerOnlyNote({ children }: { children: React.ReactNode }) {
   return <p className="muted owner-only-note" data-testid="owner-only-note">{children}</p>;
