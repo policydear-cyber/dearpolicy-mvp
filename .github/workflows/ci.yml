@@ -333,6 +333,10 @@ jobs:
         run: npm run documents:worked-out-share-test
       - name: Coverage page notice for parts not in the summary (says what may be missing from answers and what to do, for one part and many)
         run: npm run benefit-table:unplaced-note-test
+      - name: Coverage lists every person and tells a member who can upload
+        run: npm run benefit-table:coverage-people-test
+      - name: A long Coverage page points to the Benefits page search
+        run: npm run benefit-table:find-benefit-link-test
       - name: Answer verification (a reversal, an exclusion heading, a dropped condition, a swapped unit or period, a neighbouring row's amount, a swapped or missing currency, a missing hash, a superseded document or the wrong person never passes; true statements in many phrasings still do; totals add only verified figures in one currency; every answer path's figures checked at save)
         run: npm run verify:assertions-test
       - name: Save-time answer gate (a household's own number never grounds cover, a limit or a total and is echoed only as theirs; every figure is grounded only by its own sentence's binding -- policy, person, benefit row, version, page range, column; totals, monthly restatements and multiples only with an explicit computation record the gate recomputes)
