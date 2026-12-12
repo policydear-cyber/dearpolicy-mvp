@@ -317,6 +317,11 @@ test("Payments summary reports where its time goes as numbers only, in a Server-
   assert.match(route, /auth;dur=\$\{afterAuth - started\}, family;dur=[^`]*table;dur=[^`]*people;dur=[^`]*total;dur=/);
   assert.match(route, /\$\{first \? "cold" : "warm"\};dur=0/);
   assert.ok(!/console\.info\([^)]*(display_name|accountId|household)/.test(route), "the log line carries no name or id");
+  // A refused request must not use up the instance's "cold" answer: the count comes after sign-in.
+  assert.ok(route.indexOf("await requireHouseholdContext(request)") > -1 && route.indexOf("served++") > route.indexOf("await requireHouseholdContext(request)"), "served++ follows sign-in");
+  assert.equal((route.match(/served\+\+/g) ?? []).length, 1, "counted once");
+  assert.match(route, /const first = served\+\+ === 0;/);
+  assert.match(route, /total;dur=\$\{done - started\}/, "total is milliseconds from the start of the request");
 });
 
 test("sign-in: form values read at submit, button disabled only while busy, one navigation", () => {
