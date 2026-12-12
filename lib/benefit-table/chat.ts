@@ -591,7 +591,16 @@ export function coverLabels(rows: Pick<TableRow, "product" | "cover" | "plan">[]
 
 /** A premium row's name: the premium line's own words ("Instalment Premium"), how often it is paid when printed, and that
  * the first policy year's premium is different when its page says so. */
-const premiumName = (c: PersonCover) => `${c.premiumLabel || "Premium"}${c.premiumFrequency ? `, ${c.premiumFrequency}` : ""}${c.premiumNote ? ` (${c.premiumNote})` : ""}`;
+const premiumName = (c: PersonCover) => `${c.premiumLabel || "Premium"}${c.premiumFrequency && !saysHowOften(c.premiumLabel ?? "", c.premiumFrequency) ? `, ${c.premiumFrequency}` : ""}${c.premiumNote ? ` (${c.premiumNote})` : ""}`;
+/** The premium's own label already says how often it is paid ("Annual premium" with "annual", "Yearly premium" with
+ * "annually", "Monthly instalment" with "per month"): the name does not say it twice ("Annual premium, annual"). */
+const HOW_OFTEN: [RegExp, string][] = [[/\b(?:annual(?:ly)?|yearly|per\s+(?:year|annum)|a\s+year|every\s+year)\b/i, "year"], [/\b(?:half[\s-]?yearly|semi[\s-]?annual(?:ly)?|every\s+(?:six|6)\s+months)\b/i, "half"],
+  [/\b(?:quarterly|per\s+quarter|every\s+(?:three|3)\s+months)\b/i, "quarter"], [/\b(?:monthly|per\s+month|a\s+month|every\s+month)\b/i, "month"]];
+const howOften = (text: string) => (/\bhalf[\s-]?yearly|semi[\s-]?annual/i.test(text) ? "half" : HOW_OFTEN.find(([re]) => re.test(text))?.[1]) ?? null;
+export function saysHowOften(label: string, frequency: string): boolean {
+  const said = howOften(frequency);
+  return said != null ? howOften(label) === said : !!frequency.trim() && label.toLowerCase().includes(frequency.trim().toLowerCase());
+}
 
 /** The premium rows coverRows made (the premium, its parts, the first year's premium), by identity. */
 const PREMIUM_LINES = new WeakSet<TableRow>();

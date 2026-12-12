@@ -19,6 +19,9 @@ export type AnswerStatement = {
   amount?: { text: string; currencyResolved: boolean; illustration: boolean } | null;
   basis?: string | null;
   conditions: string[];
+  /** The amount is a premium the household pays (set by the server for a premium row's own card): never labelled as a
+   * benefit that depends on the case. */
+  charged?: boolean;
   /** ISO date the amount was printed. */
   asOf?: string | null;
   source?: { policyName: string; page: number | null; rowLabel?: string | null; footnote?: { marker: string; text: string } | null; note?: string | null; citationIds: string[] } | null;
@@ -122,7 +125,7 @@ function AmountCard({ s, openSource, quiet = false }: { s: AnswerStatement; open
       {/* Only what changes how to read this figure is labelled: a policy's terms (Critic R121-3) and a currency the
           document does not state (TE #101). "Illustration" and "printed amount" are not drawn under every figure; the
           footer says what every amount is. */}
-      {(printed && !quiet) || !a.currencyResolved ? <small>{[printed && !quiet ? TERMS_LABEL : null, a.currencyResolved ? null : "Currency not stated"].filter(Boolean).join(" · ")}</small> : null}
+      {(printed && !quiet && !s.charged) || !a.currencyResolved ? <small>{[printed && !quiet && !s.charged ? TERMS_LABEL : null, a.currencyResolved ? null : "Currency not stated"].filter(Boolean).join(" · ")}</small> : null}
     </div>
     {/* With no conditions[] from the server, the whole checked sentence stays on the card; it is never cut client-side. */}
     {!s.conditions?.length && s.fullText && norm(s.fullText) !== norm(s.text) ? <p className="answer-card-condition" data-testid="answer-card-condition">{markless(s, s.fullText)}</p> : null}

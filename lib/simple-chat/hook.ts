@@ -469,6 +469,10 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
       context.family.find((f) => f.id === context.conversation.family_member_id)?.display_name ?? null));
     // Amounts shown while some of that person's documents gave nothing: never read as the person's whole cover.
     noteCoverNotCounted(answer, household, live?.states ?? null, new Set(fromRows.report?.premiumLabels ?? []), new Set(report.filesListed ?? []));
+    // A premium row's own card is what the household pays, not a benefit whose payment "depends on your case": the card
+    // says so nowhere (components/answer-cards.tsx). Only a card the server ties to a premium row is marked.
+    const chargedLabels = new Set(fromRows.report?.premiumLabels ?? []);
+    for (const s of answer.statements ?? []) if (s.amount && chargedLabels.has(s.text)) (s as { charged?: true }).charged = true;
     // Points were given, none survived the checks, and the bottom line introduces them: the answer says so, never a bare
     // introduction to nothing. A bottom line that answers on its own stands alone (live run 23 Oct, E2).
     if (parsed?.statements.length && !(answer.statements ?? []).length && INTRODUCES.test(answer.bottomLine ?? answer.summary ?? "")) answer.statements = [{ id: "nothing-shown", kind: "uncertainty", text: NOTHING_SHOWN, fullText: NOTHING_SHOWN, conditions: [] }];
