@@ -2268,8 +2268,5 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 /* The first-run steps are plain rounded panels. The square top corner was a sheet's fold with no fold drawn, so it read
    as a clipped card on a phone. */
 .getting-started li { border-radius: var(--r-md); }
-/* Moving between pages: the new page's content eases in instead of snapping. Opacity only, so nothing shifts. */
-@keyframes dp-fade { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: no-preference) { .page { animation: dp-fade var(--t-state) var(--ease) backwards; } }
 /* On the narrowest phones the three Account tabs fit the screen, so none sits half off the edge. */
-@media (max-width: 360px) { .account-tabs { gap: 0; } .account-tabs a { padding: 0 var(--sp-2); } }
+@media (max-width: 374px) { .account-tabs { gap: 0; } .account-tabs a { padding: 0 var(--sp-2); } }
