@@ -1072,7 +1072,7 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
     // And never beside a total: a premium the page calls a total already holds the others, and side by side they would
     // be added up twice.
     const otherPremiums = new Set(policyPremiums.map((o) => o.holding ?? o.coverKey)).size === policyPremiums.length
-      && !policyPremiums.some((o) => /\btotal\b/i.test(`${o.benefit} ${o.source.excerpt ?? ""}`))
+      && !policyPremiums.some((o) => /\btotal\b/i.test(`${o.benefit} ${o.source.excerpt ?? ""}`.replace(NOT_A_TOTAL, " ")))
       ? policyPremiums.filter((o) => o.id !== row.id && !given.has(o.id) && !ruledOut.has(o.id) && !modelRows.some((x) => x.id === o.id)) : [];
     // The named row's own conditions that the row given in its place does not print go with it, each as a point quoting
     // the named row's document (Critic R131-2).
@@ -1509,6 +1509,8 @@ function namesRow(text: string, row: ChatRow, rows: ChatRow[]): boolean {
 /** A row for one policy year's premium, or for the premium after it ("(first policy year only)", "(the page prints a
  * different premium for the first policy year)"). */
 const PERIOD_ROW = /first policy year(?: only)?\)$/;
+/** "Total" that names a disability or a loss, never a total premium ("Total and Permanent Disability Rider", "Total loss"). */
+const NOT_A_TOTAL = /\btotal\s+(?:(?:and|&|or)\s+)?(?:permanent|partial|temporary|disab\w+|loss\b)/gi;
 /** A row for one part of a premium ("Health Extra (premium), Annual (part of the Annual Premium)": coverRows). */
 const PART_ROW = /\(part of the [^()]*\)$/;
 /** A row for a premium the household pays: never a benefit paid on an event that names premiums ("Waiver of Premium",

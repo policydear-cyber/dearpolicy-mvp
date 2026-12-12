@@ -121,6 +121,20 @@ test("a benefit row never brings premiums with it", () => {
     assert.deepEqual(names(give([R3.find((r) => r.premium && /Accident/.test(r.cover))!], R3, H3)), [`${A}|Accident Assist rider|15.98`]);
   });
 }
+// A rider named for a total disability is not a total premium: its premium still goes with the others (Critic LOW, #712).
+{
+  const TPD = PAGE.split("\n").slice(0, 6).join("\n").replace("Crisis Waiver rider", "Total and Permanent Disability rider");
+  const H4: Household = { ...HOUSE, documents: [doc(SCHED, "Lantern Flexi Protect.pdf", TPD, [A])] };
+  const T4 = assembleTable([checkReading(src(H4.documents[0], [A]), reading("Lantern Flexi Protect", [
+    cover(A, "Lantern Flexi Protect", "Flexi Protect basic plan", 100000, 150, "Flexi Protect basic plan\tS$100,000\tS$150.00"),
+    cover(A, "Lantern Flexi Protect", "Accident Assist rider", 50000, 15.98, "Accident Assist rider\tS$50,000\tS$15.98"),
+    cover(A, "Lantern Flexi Protect", "Total and Permanent Disability rider", null, 10.08, "Total and Permanent Disability rider\tS$0\tS$10.08")]) as never)], family, [], []);
+  const R4 = chatRows(T4, H4);
+  test("a 'Total and Permanent Disability' rider is not a total premium: all three premiums are given", () => {
+    assert.deepEqual(names(give([R4.find((r) => r.premium && /basic/.test(r.cover))!], R4, H4)),
+      [`${A}|Accident Assist rider|15.98`, `${A}|Flexi Protect basic plan|150`, `${A}|Total and Permanent Disability rider|10.08`]);
+  });
+}
 console.log(`benefit-table policy premiums: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);
 process.exit(failures.length ? 1 : 0);
