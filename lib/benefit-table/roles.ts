@@ -52,6 +52,7 @@ function roleOfLabel(text: string): Role | null {
   return named.size === 1 ? [...named][0] : null;
 }
 
+const OTHER_PARTY = /\b(?:nominees?|beneficiar(?:y|ies)|trustees?|payees?|assignees?|guardians?|next\s+of\s+kin|emergency\s+contact)\b/i;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const nameRe = (name: string) => new RegExp(String.raw`(?<![\p{L}\p{N}])${name.trim().split(/\s+/).map(escape).join(String.raw`[ \t\n]+`)}(?![\p{L}\p{N}])`, "giu");
 
@@ -76,6 +77,9 @@ export function printedRoles(pages: { text: string }[], names: string[]): Map<st
         const at = m.index!, end = at + m[0].length;
         // A longer name of the document that holds this one ("Ann Lee" inside "Mary Ann Lee") is that person's printing.
         if (people.some((o) => o !== name && o.toLowerCase().includes(name.toLowerCase()) && [...text.matchAll(nameRe(o))].some((x) => x.index! <= at && x.index! + x[0].length >= end))) continue;
+        // A printing on a line that names someone to be paid or to act ("Nominee: Ann Lee (spouse)") says who that person is
+        // to the insured, not their class on the certificate: not read (Critic #666).
+        if (OTHER_PARTY.test(text.slice(text.lastIndexOf("\n", at - 1) + 1, at))) continue;
         const bracket = /^[ \t]*\n?[ \t]*\(([^()\n]{2,30})\)/.exec(text.slice(end));
         const fromBracket = bracket ? roleOfLabel(bracket[1]) : null;
         if (fromBracket) { add(name, fromBracket); continue; }

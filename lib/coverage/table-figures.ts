@@ -28,6 +28,15 @@ const NAMES: [string, RegExp][] = [
  * "Group Term Life" row left Death under Home's gaps). The whole name, brackets aside, must be the life cover's name: any
  * other word ("Whole Life maturity benefit", "Term Life premium", "Life Assured") leaves the row where its name puts it. */
 const LIFE_COVER_NAME = /^(?:group\s+)?(?:(?:term|whole)\s+life|life\s+(?:insurance|assurance)|(?<=group\s)life)(?:\s+(?:insurance|assurance|cover|benefit|plan))?$/i;
+/** A bracket beside a life cover's name is set aside only when it prints a figure or names the death payout itself
+ * ("Term Life (24 times salary)", "Whole Life (death and terminal illness)"). Any other bracket ("Whole Life (Cash Value)",
+ * "(Surrender Value)", "(Maturity)") may name another payment, so the row is left where its name puts it (Critic #666). */
+const LIFE_BRACKET_OK = /\d|\bdeath\b|\bterminal\s+illness\b|\bsum\s+(?:assured|insured)\b|\bsalary\b/i;
+const isLifeCoverName = (benefit: string) => {
+  const brackets = benefit.match(/\([^)]*\)/g) ?? [];
+  return brackets.every((b) => LIFE_BRACKET_OK.test(b) && !/\b(?:value|maturity|surrender|premium|bonus|cash)\b/i.test(b))
+    && LIFE_COVER_NAME.test(benefit.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim());
+};
 const ACC = String.raw`(?:accident\w*|injur(?:y|ies|ed))`;
 /** Accident words the benefit names above do not know: "AD&D" or "ADD" (capitals, never "ADD-ON"), "misadventure", "unintentional", and
  * the Malay "kemalangan" (TE P152). A name with one pays on an accident, whatever else it says. */
@@ -150,7 +159,7 @@ export function categoryOfBenefit(benefit: string, section?: string | null): str
   // Cover for what the person owes others ("Personal Liability", "If you are liable for accidental death, injury or damage
   // to other people") pays a third party, never the person's own death, injury or hospital bill.
   if (isLiability(benefit) || (section && (isLiability(section) || LIABILITY_SECTION.test(section.trim())))) return null;
-  const category = NAMES.find(([name, re]) => re.test(benefit) && !(name === "Personal Accident" && causeOf(benefit) !== "accident"))?.[0] ?? (LIFE_COVER_NAME.test(benefit.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim()) ? "Death" : null);
+  const category = NAMES.find(([name, re]) => re.test(benefit) && !(name === "Personal Accident" && causeOf(benefit) !== "accident"))?.[0] ?? (isLifeCoverName(benefit) ? "Death" : null);
   if ((category === "Death" || category === "Personal Accident" || category === "Total Permanent Disability")
     && (OTHER_FAMILY_MEMBER.test(benefit.replace(PAID_TO, "")) || GERMAN_KIND.test(benefit.replace(PAID_TO, "")))) return null;
   // A name that says it pays on any cause keeps its own category under any section (Critic R238).

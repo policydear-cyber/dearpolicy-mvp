@@ -1901,8 +1901,9 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       // A row in a role column ("Employee" beside "Dependants") is only for people of that role: where the document that
       // prints this person's cover names their role and the column is for another, the row is not theirs (roles.ts). It is
       // left off their table, with the reason kept (notForPerson), on their own certificate too: a shared certificate's
-      // column for another class of life was never printed for them.
-      const roleWhy = roleColumnProblem(b.column, r.benefits.filter((x) => norm(x.section) === norm(b.section)).map((x) => x.column), printedRoleOf(readings, c));
+      // column for another class of life was never printed for them. Only for a table of the document that prints the
+      // person's cover: a role printed on one document says nothing about another document's columns (Critic #666).
+      const roleWhy = r.documentId !== c.source.documentId ? null : roleColumnProblem(b.column, r.benefits.filter((x) => norm(x.section) === norm(b.section)).map((x) => x.column), printedRoleOf(readings, c));
       if (roleWhy) { notForPerson.push({ personId: p.id, benefit: b.benefit, section: b.section, column: b.column, why: roleWhy, source: b.source }); continue; }
       const sibling = r.documentId === c.source.documentId ? shareBaseCover(b, c, p.covers) : null;
       const named = sibling ? { b: { ...b, percentOf: "sum_insured" as const }, cover: sibling } : null;

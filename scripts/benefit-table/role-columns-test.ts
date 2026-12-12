@@ -75,6 +75,8 @@ test("a person's printed role: a bracket after the name, a field label before it
   assert.deepEqual(roles(`${ANN} (Plan B), ${BEN} (Adult)`), {});
   assert.deepEqual(roles(`Employee: see the member list. ${ANN} is covered.`), {});
   assert.deepEqual(roles(`Employee benefits are explained to ${ANN} below`), {});
+  // A line that names someone to be paid or to act is not the person's class on the certificate (Critic #666).
+  assert.deepEqual(roles(`Nominee: ${ANN} (spouse)\nBeneficiary\t${BEN}\tSon\nEmployee: ${CY}`), { [CY]: "member" });
   // Printed two ways: none. A dependant with a finer word elsewhere: the finer word.
   assert.deepEqual(roles(`Employee: ${ANN}\nSpouse: ${ANN}`), {});
   assert.deepEqual(roles(`Dependants: ${BEN}\n${BEN} (spouse)`), { [BEN]: "spouse" });
@@ -157,6 +159,17 @@ test("a 'Not covered' cell in the dependants column never shows on the employee,
   assert.ok(kinds("p2").every((k) => k.startsWith("Dependants:")), kinds("p2").join());
 });
 
+test("a role printed on one document never withholds a column of another document's table", () => {
+  const people = `Employee: ${ANN}\tDependants covered: ${BEN} (spouse), ${CY} (child)`;
+  const one = certificate(60, "S$", people, ["Employee", "Dependants"], [[300, 200], [120, 80]]);
+  // The same rows, as read from a second document; the roles are on the first document only.
+  const two = { ...certificate(61, "S$", `Insured persons: ${ANN}, ${BEN}, ${CY}`, ["Employee", "Dependants"], [[300, 200], [120, 80]]) };
+  const moved = { ...two, roles: one.roles };
+  assert.deepEqual(assembleTable([moved], family, linkAll(moved)).people.map((p) => p.rows.length), assembleTable([one], family, linkAll(one)).people.map((p) => p.rows.length), "roles on the rows' own document withhold");
+  const t = assembleTable([one, two], family, [...linkAll(one), ...linkAll(two)]);
+  assert.ok(!(t.notForPerson ?? []).some((x) => x.source.documentId === two.documentId && /this document names the person/.test(x.why)));
+});
+
 // ---- 2. A money cap on the figure's own row ---------------------------------------------------------------------------
 
 function capRow(n: number, words: string, value: number, cap: number | null, capQuote: string | null, pays = "per_day") {
@@ -197,6 +210,10 @@ test("life cover names are Death; a name with any other word is left where it wa
     assert.equal(categoryOfBenefit(name), "Death", name);
   for (const name of ["Whole Life maturity benefit", "Term Life premium", "Life Assured", "Life", "Lifestyle benefit", "Whole Life cash value", "Group Life premium waiver", "Term Life conversion option"])
     assert.notEqual(categoryOfBenefit(name), "Death", name);
+  // A bracket that may name another payment leaves the row alone (Critic #666).
+  for (const name of ["Whole Life (Cash Value)", "Whole Life (Surrender Value)", "Term Life (Maturity)", "Whole Life (Paid-up)", "Life Insurance (Premium)", "Whole Life (Bonus)", "Group Term Life (Spouse)", "Whole Life (cash value 5,000)"])
+    assert.notEqual(categoryOfBenefit(name), "Death", name);
+  assert.equal(categoryOfBenefit("Whole Life (death and terminal illness)"), "Death");
   assert.equal(categoryOfBenefit("Death Benefit"), "Death", "unchanged");
 });
 
