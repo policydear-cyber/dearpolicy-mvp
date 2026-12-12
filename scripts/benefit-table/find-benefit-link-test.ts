@@ -15,7 +15,7 @@ const cover = (pid: string, key: string) => ({ personId: pid, coverKey: key, pro
 const row = (key: string, i: number) => ({ coverKey: key, source: src("d" + key), benefit: `Benefit number ${i}`, section: "Benefits", pays: "covered", figure: { kind: "amount", amount: 1000 + i, currency: "SGD" } as never, qualifier: null, fromDay: null, maxDays: null, conditions: [] });
 const person = (id: string, name: string, n: number) => ({ id, name, covers: n >= 0 ? [cover(id, "k" + id)] : [], rows: Array.from({ length: Math.max(n, 0) }, (_, i) => row("k" + id, i)) });
 const html = (people: ReturnType<typeof person>[]) => renderToStaticMarkup(createElement(BenefitTableCoverage, { data: { enabled: true, people, documents: [], unmatchedCovers: [], illustrationCovers: [], unlinkedSections: [] } as never }));
-const LINK = /<p class="muted" data-testid="table-find-benefit">Looking for one benefit\? <a class="text-link" href="\/schedule">Find it by name on the Benefits page<\/a>\.<\/p>/;
+const LINK = /<p class="muted" data-testid="table-find-benefit">Looking for one benefit\? <a class="text-link" href="\/schedule">The Benefits page can search by name<\/a>\.<\/p>/;
 const count = (h: string) => (h.match(/data-testid="table-find-benefit"/g) ?? []).length;
 
 let passed = 0;
