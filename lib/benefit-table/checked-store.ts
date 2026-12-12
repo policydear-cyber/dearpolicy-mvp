@@ -41,7 +41,7 @@ export async function readChecked(db: Db, accountId: string, build: string, want
     for (const r of rows) {
       const id = String(r.policy_id);
       if (wanted.get(id) !== String(r.check_key)) continue;
-      const checked = (typeof r.checked === "string" ? JSON.parse(r.checked) : r.checked) as CheckedReading | null;
+      const checked = unwrapped(typeof r.checked === "string" ? JSON.parse(r.checked) : r.checked) as CheckedReading | null;
       if (!checked || typeof checked !== "object" || checked.documentId !== id) continue;
       found.set(id, checked);
     }
@@ -49,14 +49,52 @@ export async function readChecked(db: Db, accountId: string, build: string, want
   return found;
 }
 
+/** jsonb cannot hold a NUL character, and a check can carry one (measured on the live site, 12 Dec: one document's check
+ * did, so it was worked out again on every load; check.ts marks a long list of table headings as cut short with one).
+ * Such a check is kept with every NUL written as a stand-in character, in a
+ * wrapper that says so ({ nulAs, checked }), and is given back with the NULs restored: what is read back is exactly what was
+ * worked out. A check that already holds the stand-in character is not kept, as before. */
+const NUL = "\u0000", STAND_IN = "\uE000";
+/** Every string in a JSON value (keys too) with `from` written as `to`; a new value, the input untouched. */
+function swapped(v: unknown, from: string, to: string): unknown {
+  if (typeof v === "string") return v.includes(from) ? v.split(from).join(to) : v;
+  if (Array.isArray(v)) return v.map((x) => swapped(x, from, to));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v as Row).map(([k, x]) => [swapped(k, from, to) as string, swapped(x, from, to)]));
+  return v;
+}
+/** Whether any string in a JSON value (keys too) holds `ch`. */
+function holds(v: unknown, ch: string): boolean {
+  if (typeof v === "string") return v.includes(ch);
+  if (Array.isArray(v)) return v.some((x) => holds(x, ch));
+  if (v && typeof v === "object") return Object.entries(v as Row).some(([k, x]) => k.includes(ch) || holds(x, ch));
+  return false;
+}
+/** What is stored for a check, or null when it cannot be kept and read back exactly. */
+function storedForm(checked: unknown): unknown | null {
+  try {
+    const copy = JSON.parse(JSON.stringify(checked));
+    if (!isDeepStrictEqual(copy, checked)) return null;
+    if (!holds(copy, NUL)) return copy;
+    if (holds(copy, STAND_IN)) return null;
+    const wrapped = { nulAs: STAND_IN, checked: swapped(copy, NUL, STAND_IN) };
+    return isDeepStrictEqual(unwrapped(JSON.parse(JSON.stringify(wrapped))), checked) ? wrapped : null;
+  } catch { return null; }
+}
+/** A stored value as the check it holds: the wrapper's check with its NULs restored, or the value itself. */
+function unwrapped(stored: unknown): unknown {
+  if (!stored || typeof stored !== "object" || Array.isArray(stored)) return stored;
+  const o = stored as Row;
+  if (typeof o.nulAs !== "string" || o.nulAs.length !== 1 || !("checked" in o) || "documentId" in o) return stored;
+  return swapped(o.checked, o.nulAs, NUL);
+}
+
 /** Why a check would not be kept (writeChecked keeps only what JSON gives back unchanged), as a word and never its content:
- * "nul" (a NUL character jsonb cannot hold), "undefined" (a value JSON drops), "number" (NaN, an infinity or minus zero),
+ * "nul" (a NUL character together with the stand-in character it would be written as), "undefined" (a value JSON drops), "number" (NaN, an infinity or minus zero),
  * "other" (anything else JSON changes), or "ok". For measuring only (service.ts load marks). */
 export function storableKind(checked: unknown): "ok" | "nul" | "undefined" | "number" | "other" {
   try {
-    const json = JSON.stringify(checked);
-    if (json.includes("\\u0000")) return "nul";
-    if (isDeepStrictEqual(JSON.parse(json), checked)) return "ok";
+    if (storedForm(checked) !== null) return "ok";
+    if (holds(JSON.parse(JSON.stringify(checked)), NUL)) return "nul";
   } catch { return "other"; }
   let undef = false, number = false;
   const walk = (v: unknown): void => {
@@ -69,17 +107,14 @@ export function storableKind(checked: unknown): "ok" | "nul" | "undefined" | "nu
   return undef ? "undefined" : number ? "number" : "other";
 }
 
-/** Keeps these checks, only for a document that is still on file in this household (a document deleted and scrubbed since the load keeps nothing; the document's row is locked for the statement, so a delete in progress is waited for and then seen). Only a check that survives JSON unchanged is kept (nothing lost to undefined, NaN or a date), so what
- * is read back is exactly what was worked out. One statement; a failure pauses the store and is otherwise ignored. */
+/** Keeps these checks, only for a document that is still on file in this household (a document deleted and scrubbed since the
+ * load keeps nothing; the document's row is locked for the statement, so a delete in progress is waited for and then seen).
+ * Only a check that can be read back exactly as it was worked out is kept (storedForm: nothing lost to undefined or NaN, a
+ * NUL written as a stand-in). One statement; a failure pauses the store and is otherwise ignored. */
 export async function writeChecked(db: Db, accountId: string, build: string, items: { policyId: string; key: string; checked: CheckedReading }[]): Promise<void> {
   const rows = items.flatMap((i) => {
-    try {
-      const copy = JSON.parse(JSON.stringify(i.checked));
-      const json = JSON.stringify(i.checked);
-      // jsonb cannot hold a NUL character: that one check is left out, so the rest of the load's checks are still stored.
-      if (json.includes("\\u0000")) return [];
-      return isDeepStrictEqual(copy, i.checked) ? [{ policy_id: i.policyId, check_key: i.key, checked: copy }] : [];
-    } catch { return []; }
+    const stored = storedForm(i.checked);
+    return stored === null ? [] : [{ policy_id: i.policyId, check_key: i.key, checked: stored }];
   });
   if (rows.length === 0) return;
   try {

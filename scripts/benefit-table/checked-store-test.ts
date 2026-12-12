@@ -84,15 +84,43 @@ async function main() {
     assert.equal(storeAvailable(), true);
   });
 
-  await test("a check holding a NUL character is left out and the others in the load are stored", async () => {
+  // Measured on the live site (12 Dec): one document's check held a NUL, was never kept, and was worked out on every load.
+  await test("a check holding a NUL character is kept and read back exactly, with the others in the load", async () => {
     resumeStore();
     const { run } = await pg();
-    await run("INSERT INTO policies VALUES ($1, $2)", ["00000000-0000-4000-8000-0000000000d3", A]);
-    await writeChecked(run, A, "dpl_1", [
-      { policyId: D1, key: "k1", checked: reading(D1, { document: "bad\u0000name" }) },
-      { policyId: "00000000-0000-4000-8000-0000000000d3", key: "k3", checked: reading("00000000-0000-4000-8000-0000000000d3") }]);
+    const D3 = "00000000-0000-4000-8000-0000000000d3";
+    await run("INSERT INTO policies VALUES ($1, $2)", [D3, A]);
+    const withNul = reading(D1, { document: "odd\u0000name", nested: [{ ["key\u0000part"]: ["a\u0000b", 1, null, true] }], plain: "no nul here" });
+    const before = JSON.stringify(withNul);
+    await writeChecked(run, A, "dpl_1", [{ policyId: D1, key: "k1", checked: withNul }, { policyId: D3, key: "k3", checked: reading(D3) }]);
     assert.equal(storeAvailable(), true, "the batch did not fail");
-    assert.deepEqual((await run("SELECT policy_id FROM benefit_checked_readings", [])).map((r) => r.policy_id), ["00000000-0000-4000-8000-0000000000d3"]);
+    assert.equal(JSON.stringify(withNul), before, "the check handed in is untouched");
+    assert.deepEqual((await run("SELECT policy_id FROM benefit_checked_readings ORDER BY policy_id", [])).map((r) => r.policy_id), [D1, D3]);
+    const back = await readChecked(run, A, "dpl_1", new Map([[D1, "k1"], [D3, "k3"]]));
+    assert.deepEqual(back.get(D1), withNul, "read back exactly, NULs and all");
+    assert.deepEqual(back.get(D3), reading(D3));
+    // What sits in the database holds no NUL and says how it was written.
+    const raw = (await run("SELECT checked FROM benefit_checked_readings WHERE policy_id=$1", [D1]))[0].checked as Record<string, unknown>;
+    const stored = typeof raw === "string" ? JSON.parse(raw) : raw;
+    assert.equal(JSON.stringify(stored).includes("\\u0000"), false);
+    assert.equal(stored.nulAs, "\uE000");
+  });
+
+  await test("a check holding both a NUL and the stand-in character is not kept; a wrapper naming another document is ignored", async () => {
+    resumeStore();
+    const { run } = await pg();
+    await writeChecked(run, A, "dpl_1", [{ policyId: D1, key: "k1", checked: reading(D1, { document: "a\u0000b\uE000c" }) }]);
+    assert.equal((await run("SELECT 1 FROM benefit_checked_readings", [])).length, 0);
+    // The stand-in character alone needs no wrapper and is kept as it is.
+    const only = reading(D1, { document: "b\uE000c" });
+    await writeChecked(run, A, "dpl_1", [{ policyId: D1, key: "k1", checked: only }]);
+    assert.deepEqual((await readChecked(run, A, "dpl_1", new Map([[D1, "k1"]]))).get(D1), only);
+    await run("UPDATE benefit_checked_readings SET checked=$1::jsonb WHERE policy_id=$2", [JSON.stringify({ nulAs: "\uE000", checked: reading(D2) }), D1]);
+    assert.equal((await readChecked(run, A, "dpl_1", new Map([[D1, "k1"]]))).size, 0, "a wrapped row that names another document is ignored");
+    for (const odd of [{ nulAs: "\uE000" }, { nulAs: "ab", checked: reading(D1) }, { nulAs: 1, checked: reading(D1) }, { nulAs: "\uE000", checked: null }, { nulAs: "\uE000", checked: "x" }]) {
+      await run("UPDATE benefit_checked_readings SET checked=$1::jsonb WHERE policy_id=$2", [JSON.stringify(odd), D1]);
+      assert.equal((await readChecked(run, A, "dpl_1", new Map([[D1, "k1"]]))).size, 0, JSON.stringify(odd));
+    }
   });
 
   await test("the write locks the document's row, so a delete in progress is waited for, in id order like the other multi-row lockers (statement pin; two sessions need a real server)", async () => {
@@ -232,7 +260,9 @@ async function main() {
     assert.equal(storableKind({ a: NaN }), "number");
     assert.equal(storableKind({ a: [Infinity] }), "number");
     assert.equal(storableKind({ a: -0 }), "number");
-    assert.equal(storableKind({ a: "x\u0000y" }), "nul");
+    assert.equal(storableKind({ a: "x\u0000y" }), "ok", "a NUL alone is kept with a stand-in");
+    assert.equal(storableKind({ a: "x\u0000y\uE000" }), "nul");
+    assert.equal(storableKind({ ["k\u0000"]: "\uE000" }), "nul");
     assert.equal(storableKind({ a: new Date(0) }), "other");
     const loop: Record<string, unknown> = {}; loop.self = loop;
     assert.equal(storableKind(loop), "other");
