@@ -135,6 +135,60 @@ test("a benefit row never brings premiums with it", () => {
       [`${A}|Accident Assist rider|15.98`, `${A}|Flexi Protect basic plan|150`, `${A}|Total and Permanent Disability rider|10.08`]);
   });
 }
+// Test engineer, #712: one dimension at a time. Another product on the SAME document, and the same product on ANOTHER
+// document, each with a premium for the same person: neither is ever put beside this policy's premiums.
+{
+  const SAME_DOC = [PAGE.split("\n").slice(0, 6).join("\n"), "LANTERN SAVER", "Saver plan\tS$20,000\tS$45.00"].join("\n");
+  const SECOND = ["LANTERN FLEXI PROTECT - ENDORSEMENT", `Life assured: ${A}`, "Benefit\tSum assured\tPremium", "Hospital Cash rider\tS$100\tS$33.00"].join("\n");
+  const H5: Household = { ...HOUSE, documents: [doc(SCHED, "Lantern Flexi Protect.pdf", SAME_DOC, [A]), doc(OTHER, "Lantern Flexi Protect endorsement.pdf", SECOND, [A])] };
+  const T5 = assembleTable([
+    checkReading(src(H5.documents[0], [A]), reading("Lantern Flexi Protect", [
+      cover(A, "Lantern Flexi Protect", "Flexi Protect basic plan", 100000, 150, "Flexi Protect basic plan\tS$100,000\tS$150.00"),
+      cover(A, "Lantern Flexi Protect", "Accident Assist rider", 50000, 15.98, "Accident Assist rider\tS$50,000\tS$15.98"),
+      cover(A, "Lantern Flexi Protect", "Crisis Waiver rider", null, 10.08, "Crisis Waiver rider\tS$0\tS$10.08"),
+      cover(A, "Lantern Saver", "Saver plan", 20000, 45, "Saver plan\tS$20,000\tS$45.00")]) as never),
+    checkReading(src(H5.documents[1], [A]), reading("Lantern Flexi Protect", [cover(A, "Lantern Flexi Protect", "Hospital Cash rider", 100, 33, "Hospital Cash rider\tS$100\tS$33.00")]) as never),
+  ], family, [], []);
+  const R5 = chatRows(T5, H5), prem5 = R5.filter((r) => r.premium);
+  test("another product on the same document, and the same product on another document, are never added", () => {
+    assert.ok(prem5.some((r) => r.product === "Lantern Saver" && r.source.documentId === SCHED), "fixture: another product's premium on the same document");
+    assert.ok(prem5.some((r) => r.product === "Lantern Flexi Protect" && r.source.documentId === OTHER), "fixture: the same product's premium on another document");
+    assert.deepEqual(names(give([prem5.find((r) => /basic/.test(r.cover))!], R5, H5)), ALL_A);
+    assert.deepEqual(names(give([prem5.find((r) => /Saver/.test(r.cover))!], R5, H5)), [`${A}|Saver plan|45`]);
+    assert.deepEqual(names(give([prem5.find((r) => /Hospital Cash/.test(r.cover))!], R5, H5)), [`${A}|Hospital Cash rider|33`]);
+  });
+}
+// A rider named for a total loss is not a total premium either.
+{
+  const LOSS = PAGE.split("\n").slice(0, 6).join("\n").replace("Crisis Waiver rider", "Total Loss of Limbs rider");
+  const H6: Household = { ...HOUSE, documents: [doc(SCHED, "Lantern Flexi Protect.pdf", LOSS, [A])] };
+  const T6 = assembleTable([checkReading(src(H6.documents[0], [A]), reading("Lantern Flexi Protect", [
+    cover(A, "Lantern Flexi Protect", "Flexi Protect basic plan", 100000, 150, "Flexi Protect basic plan\tS$100,000\tS$150.00"),
+    cover(A, "Lantern Flexi Protect", "Accident Assist rider", 50000, 15.98, "Accident Assist rider\tS$50,000\tS$15.98"),
+    cover(A, "Lantern Flexi Protect", "Total Loss of Limbs rider", null, 10.08, "Total Loss of Limbs rider\tS$0\tS$10.08")]) as never)], family, [], []);
+  const R6 = chatRows(T6, H6);
+  test("a 'Total Loss' rider is not a total premium: all three premiums are given", () => {
+    assert.equal(names(give([R6.find((r) => r.premium && /basic/.test(r.cover))!], R6, H6)).length, 3);
+  });
+}
+// Live check, 12 Dec: riders printed with a premium of nil were added as six S$0 cards. A nil premium is given only when
+// the model names it.
+{
+  const NIL = [PAGE.split("\n").slice(0, 6).join("\n"), "Terminal Illness rider\tS$100,000\tS$0.00"].join("\n");
+  const H7: Household = { ...HOUSE, documents: [doc(SCHED, "Lantern Flexi Protect.pdf", NIL, [A])] };
+  const T7 = assembleTable([checkReading(src(H7.documents[0], [A]), reading("Lantern Flexi Protect", [
+    cover(A, "Lantern Flexi Protect", "Flexi Protect basic plan", 100000, 150, "Flexi Protect basic plan\tS$100,000\tS$150.00"),
+    cover(A, "Lantern Flexi Protect", "Accident Assist rider", 50000, 15.98, "Accident Assist rider\tS$50,000\tS$15.98"),
+    cover(A, "Lantern Flexi Protect", "Crisis Waiver rider", null, 10.08, "Crisis Waiver rider\tS$0\tS$10.08"),
+    cover(A, "Lantern Flexi Protect", "Terminal Illness rider", 100000, 0, "Terminal Illness rider\tS$100,000\tS$0.00")]) as never)], family, [], []);
+  const R7 = chatRows(T7, H7), nil = R7.find((r) => r.premium && /Terminal/.test(r.cover));
+  test("a rider printed with a nil premium is not added beside the others; named by the model, it is given", () => {
+    if (!nil) { assert.deepEqual(names(give([R7.find((r) => r.premium && /basic/.test(r.cover))!], R7, H7)), ALL_A); return; }
+    assert.deepEqual(names(give([R7.find((r) => r.premium && /basic/.test(r.cover))!], R7, H7)), ALL_A);
+    assert.deepEqual(names(give([nil], R7, H7)), [...ALL_A, `${A}|Terminal Illness rider|0`].sort());
+  });
+  console.log("  nil premium row in fixture: " + (nil ? "yes" : "NO"));
+}
 console.log(`benefit-table policy premiums: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);
 process.exit(failures.length ? 1 : 0);

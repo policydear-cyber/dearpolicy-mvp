@@ -113,6 +113,22 @@ t("many printed amounts say 'Depends on your case' once above them, not on every
       { id: "q9", kind: "calculation", text: "For a 4-day stay.", fullText: "For a 4-day stay.", conditions: [], amount: { text: "S$400", currencyResolved: true, illustration: true } }] } as unknown as StructuredAnswer, render: (x: string) => x, prose: [] }));
   assert.doesNotMatch(noPerson, /answer-printed-note/, "no note beside a worked-out figure that has no person");
 });
+t("premium cards never bring the 'Depends on your case' note: a premium is paid, not claimed (live check, 12 Dec)", () => {
+  const st = (i: number, charged: boolean) => ({ id: (charged ? "c" : "b") + i, kind: "benefit_terms", personName: "Lim Ah Kow", text: (charged ? "Premium " : "Benefit ") + i + ".", fullText: "x", conditions: [], charged,
+    amount: { text: "S$" + (i + 1) + "0", currencyResolved: true, illustration: false } });
+  const view = (statements: unknown[]) => renderToStaticMarkup(createElement(AnswerCards, { answer: { summary: "", bottomLine: "x", nextSteps: [], questions: [], citations: [], statements } as unknown as StructuredAnswer, render: (x: string) => x, prose: [] }));
+  const premiums = view(Array.from({ length: 10 }, (_, i) => st(i, true)));
+  assert.doesNotMatch(premiums, /Depends on your case|answer-printed-note/);
+  assert.equal((premiums.match(/data-testid="answer-card"/g) ?? []).length, 10, "every premium stays");
+  // Two benefits beside many premiums keep their own labels: the note needs three printed benefit amounts.
+  const two = view([...Array.from({ length: 4 }, (_, i) => st(i, true)), st(7, false), st(8, false)]);
+  assert.doesNotMatch(two, /answer-printed-note/);
+  assert.equal((two.match(/Depends on your case/g) ?? []).length, 2);
+  // Three benefits beside premiums: the note once, as before.
+  const three = view([...Array.from({ length: 4 }, (_, i) => st(i, true)), st(7, false), st(8, false), st(9, false)]);
+  assert.match(three, /answer-printed-note/);
+  assert.equal((three.match(/Depends on your case/g) ?? []).length, 1);
+});
 t("the prompt tells the model to name a stated, unmet or open condition first, and never to invent one", () => {
   assert.match(SIMPLE_SYSTEM_PROMPT, /documents state that the main cover applies only if a condition holds/);
   assert.match(SIMPLE_SYSTEM_PROMPT, /names that condition first, not a bare "Yes, covered"/);
