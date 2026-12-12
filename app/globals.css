@@ -2293,3 +2293,10 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 @media (prefers-reduced-motion: reduce) { .empty-card[role="status"]:not(.home-loading)::after, .page > p[role="status"]:only-child::after { animation: none; background: var(--surface-2); } }
 /* A document's details open with the same short arrival as a notice, instead of snapping in. */
 @media (prefers-reduced-motion: no-preference) { .detail-panel { animation: dp-arrive var(--t-state) var(--ease) backwards; } }
+
+/* Detail pass, round 5 (12 Dec 2026): Ask. */
+/* Closed, the previous-chats control was a page-wide white band holding three words. It is now a pill the size of its
+   label with a full finger-sized target; open, the list keeps a readable width instead of running the page. */
+.chat-history:not([open]) { width: fit-content; padding: 0 var(--sp-3); border-radius: 999px; }
+.chat-history:not([open]) summary { line-height: 44px; min-height: 44px; }
+.chat-history[open] { max-width: 640px; }
