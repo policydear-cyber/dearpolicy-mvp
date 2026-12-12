@@ -113,7 +113,7 @@ export default function HouseholdPage() {
     }
   }
 
-  if (!loaded) return <div className="page"><p className="lead">Loading your household…</p></div>;
+  if (!loaded) return <div className="page"><p className="lead" role="status">Loading your household…</p></div>;
 
   return (
     <div className="page">

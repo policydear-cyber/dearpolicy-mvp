@@ -178,7 +178,7 @@ export default function BenefitsPage(){
 
     {status&&<div className="schedule-status" role="status">{status}</div>}
 
-    {loading?<div className="empty-card">Loading your benefits…</div>
+    {loading?<div className="empty-card" role="status">Loading your benefits…</div>
       :!benefits.length?<div className="empty-card">{stillReading?((readStalled||stuck.length)&&!retrying?"No benefits to show yet, because those documents couldn’t be read. Try again above, or ask about them in Ask DearPolicy.":"Your documents are still being read. You can already ask a question in Ask DearPolicy."):readyDocs>0?<>No benefit details have been listed from your documents yet. <Link className="text-link" href="/coverage">Coverage</Link> shows the cover found in them, and you can ask about any policy in Ask DearPolicy.</>:<>No benefits yet. Upload a policy document or benefit summary and DearPolicy reads it for you. <Link className="text-link" href="/policies">Upload documents →</Link></>}</div>
       :!visible.length?<div className="empty-card">No benefit matches that search. Try another word.</div>
       :groups.map(([product,rows])=>
