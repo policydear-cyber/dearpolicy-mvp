@@ -2,11 +2,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { PolicyDate } from "@/lib/policies/policy-dates";
+import { undatedNames } from "@/lib/policies/undated-names";
 
 /** Home's "Policy dates": when each of the person's policies ends, as its documents print it (lib/policies/policy-dates.ts).
  * A date that has passed asks for proof of renewal, never says the policy ended (DC 19 Nov: a renewal often comes with only
  * a receipt). The household's owner may answer "I didn't renew it" instead (DC 19 Nov), shown as their own statement with
- * Undo. A policy printing no end date says so. Loads on its own, so the cards above never wait for it; shows nothing while
+ * Undo. A policy printing no end date says so; several share one line. Loads on its own, so the cards above never wait for it; shows nothing while
  * loading or if the list cannot be loaded. `onChanged`: an answer moves the policy out of current cover, so Home reloads. */
 export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | null; onChanged?: () => void }) {
   const [list, setList] = useState<PolicyDate[] | null>(null);
@@ -38,10 +39,19 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
     finally { setBusy(""); }
   }
   if (!list?.length) return null;
+  const undated = undatedNames(list), undatedCount = list.filter((p) => p.state === "no_date").length;
   return <section className="home-dates" data-testid="home-policy-dates" aria-labelledby="home-dates-title">
     <div className="home-dates-head"><h2 id="home-dates-title">Policy dates</h2><Link href={`/life-stages?member=${encodeURIComponent(memberId ?? "")}`} className="text-link">Life stages →</Link></div>
     {error && <p className="home-dates-error" role="alert">{error}</p>}
-    <ul>{list.map((p) => <li key={p.key} className={`home-date ${p.state}`} data-state={p.state}>
+    <ul>{list.map((p, i) => p.state === "no_date"
+      // Policies printing no end date share one line, where the first of them stood: the same chip is not repeated per policy.
+      ? (list.findIndex((x) => x.state === "no_date") === i && undatedCount > 1
+        ? <li key="undated" className="home-date no_date" data-state="no_date" data-testid="home-dates-undated">
+          <div className="home-date-head"><strong>{undatedCount} policies</strong><DateChip p={p} /></div>
+          <p>{undated.join("; ")}</p>
+        </li>
+        : undatedCount > 1 ? null : <li key={p.key} className="home-date no_date" data-state="no_date"><div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div></li>)
+      : <li key={p.key} className={`home-date ${p.state}`} data-state={p.state}>
       <div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div>
       <DateLine p={p} owner={canAnswer} />
       {!!p.sooner.length && p.state !== "renewal_due" && p.state !== "not_renewed" && <small>{p.sooner.length === 1 ? "One cover ends sooner" : "Some covers end sooner"}: {p.sooner.map((s) => `${s.name} ${s.ended ? "was until" : "until"} ${s.endsText}${s.ended ? ", as printed" : ""}`).join("; ")}.</small>}
