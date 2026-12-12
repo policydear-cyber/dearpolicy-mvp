@@ -38,6 +38,9 @@ function PersonTotal({ p }: { p: CountedPremiums }) {
   </div>;
 }
 
+/** The words every "the total leaves out ..." note carries (lib/policies/premium-summary.ts, counted-premiums.ts). */
+const LEFT_OUT="leaves out";
+
 function PersonPremiums({ person }: { person: Person }) {
   const p=person.premiums;
   return <section className="section premium-breakdown-panel">
@@ -74,6 +77,8 @@ export default function RecordsPage() {
       {peopleFailed && <div className="alert error" role="alert">What your cover costs could not be loaded. Please refresh the page in a moment.</div>}
       {!people && !peopleFailed && <div className="empty-card" role="status">Loading what your cover costs…{slow?" Still working. This is taking longer than usual.":""}</div>}
       {people?.map((person)=><PersonPremiums person={person} key={person.id}/>)}
+      {/* Said once for the page, not under each person: what the household can do about a premium a total leaves out (Live tester 12 Dec: the notes gave no next step). */}
+      {people?.some((person)=>person.premiums?.note?.includes(LEFT_OUT))&&<p className="note" data-testid="left-out-next-step">To have a premium that is left out counted, upload a document that prints its amount and how often it is paid, such as the latest renewal notice or receipt, on <Link href="/policies" className="text-link">Documents</Link>.</p>}
       {people && !people.length && <div className="empty-card">Add the people your policies cover in <Link href="/family" className="text-link">Account settings</Link>, then upload their documents. Their premiums are listed here.</div>}
       {/* Payment records wait until the premiums above have loaded (or failed): they arrive after the page does and would push this section down (Live tester, 26 Nov: layout shift 0.48 on Records). */}
       {(people||peopleFailed)&&<section className="section">
