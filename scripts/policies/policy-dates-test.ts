@@ -168,6 +168,8 @@ test("only the household owner is offered the upload: a member is told the owner
   assert.ok(ui.includes('{canUpload && <Link href="/policies" className="button secondary" data-testid="home-dates-upload">Upload proof of renewal</Link>}'));
   assert.equal(ui.split("Upload proof of renewal").length - 1, 1);
   assert.ok(ui.includes('{role === "owner" ? " If you renewed it, upload the receipt, renewal notice or new schedule." : role === "member" ? " If it was renewed, the household owner can upload the receipt, renewal notice or new schedule." : null}'));
+  // "I didn't renew it" is offered only where the server says this person may answer.
+  assert.ok(ui.includes('{canAnswer && !p.severalPolicies && <button type="button" className="home-date-link"'));
   // No empty action row for a member: the row shows only when it holds the upload or the owner's answer.
   assert.ok(ui.includes('{p.state === "renewal_due" && (canUpload || (canAnswer && !p.severalPolicies)) && <div className="home-date-actions">'));
 });

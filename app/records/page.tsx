@@ -3,7 +3,7 @@
 import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useIsHouseholdOwner } from "@/components/household-role";
+import { useHouseholdRole } from "@/components/household-role";
 import { formatMoney } from "@/lib/format/currency";
 import { premiumRowDetail, premiumSourceCaption } from "@/lib/format/premium-source";
 import type { CountedPremium, CountedPremiums } from "@/lib/policies/counted-premiums";
@@ -39,7 +39,7 @@ function PersonTotal({ p }: { p: CountedPremiums }) {
   </div>;
 }
 
-function PersonPremiums({ person }: { person: Person }) {
+function PersonPremiums({ person, role }: { person: Person; role: "owner" | "member" | null }) {
   const p=person.premiums;
   return <section className="section premium-breakdown-panel">
     <div className="section-heading"><div><h2>{person.display_name}</h2>
@@ -48,7 +48,7 @@ function PersonPremiums({ person }: { person: Person }) {
     <div className="premium-breakdown-list">
       {p.items.map(i=><PremiumRow item={i} key={i.id}/>)}
       {p.oneOff.map(i=><PremiumRow item={i} once key={i.id}/>)}
-      {!p.items.length&&!p.oneOff.length&&!(p.countedElsewhere?.length&&!p.missing.length)&&<div className="empty-row">Upload a policy schedule, renewal notice or receipt for {person.display_name} on <Link href="/policies" className="text-link">Documents</Link>.</div>}
+      {!p.items.length&&!p.oneOff.length&&!(p.countedElsewhere?.length&&!p.missing.length)&&<div className="empty-row" data-testid="no-premium-on-file">{role==="owner"?<>Upload a policy schedule, renewal notice or receipt for {person.display_name} on <Link href="/policies" className="text-link">Documents</Link>.</>:<>No premium on file for {person.display_name} yet.{role==="member"?" The household owner can upload a policy schedule, renewal notice or receipt.":null}</>}</div>}
     </div>
     {p.oneOff.length>0&&<p className="note">A premium paid once, such as a single trip, is listed but not counted in the monthly or yearly cost.</p>}
     {p.note&&<p className="note">{p.note}</p>}
@@ -58,9 +58,9 @@ function PersonPremiums({ person }: { person: Person }) {
 export default function RecordsPage() {
   const [records,setRecords] = useState<RecordRow[]|null>(null); const [failed,setFailed] = useState(false);
   const [people,setPeople] = useState<Person[]|null>(null); const [peopleFailed,setPeopleFailed] = useState(false);
-  // Only the household owner can add a document, so only a confirmed owner is told to upload one: a member never
-  // sees the line, even while the role is still loading.
-  const isOwner = useIsHouseholdOwner();
+  // Only the household owner can add a document, so only a confirmed owner is told to upload one: a confirmed member is
+  // told the owner can, and until the role is known the page says neither.
+  const role = useHouseholdRole(), isOwner = role === "owner";
   // The premiums are added up on the server, which takes longer for a household with many documents: after a few seconds the
   // page says it is still working, so a long wait never looks frozen (Live tester 28 Nov: a blank wait of 14 seconds).
   const [slow,setSlow] = useState(false);
@@ -77,10 +77,10 @@ export default function RecordsPage() {
       <header className="page-header compact"><div><h1><span className="title-icon"><Icon name="payments"/></span>Premiums</h1><p className="lead">What each person&apos;s cover costs, from policy schedules, renewal notices, receipts and statements.</p></div></header>
       {peopleFailed && <div className="alert error" role="alert">What your cover costs could not be loaded. Please refresh the page in a moment.</div>}
       {!people && !peopleFailed && <div className="empty-card" role="status">Loading what your cover costs…{slow?" Still working. This is taking longer than usual.":""}</div>}
-      {people?.map((person)=><PersonPremiums person={person} key={person.id}/>)}
+      {people?.map((person)=><PersonPremiums person={person} role={role} key={person.id}/>)}
       {/* Said once for the page, not under each person: what the household can do about a premium a total leaves out (Live tester 12 Dec: the notes gave no next step). */}
       {isOwner&&people?.some((person)=>person.premiums?.uploadCanHelp===true)&&<p className="note" data-testid="left-out-next-step">To have a premium that is left out counted, upload a document that prints its amount and how often it is paid, such as the latest renewal notice or receipt, on <Link href="/policies" className="text-link">Documents</Link>.</p>}
-      {people && !people.length && <div className="empty-card">Add the people your policies cover in <Link href="/family" className="text-link">Account settings</Link>, then upload their documents. Their premiums are listed here.</div>}
+      {people && !people.length && <div className="empty-card" data-testid="no-people">{role==="owner"?<>Add the people your policies cover in <Link href="/family" className="text-link">Account settings</Link>, then upload their documents. Their premiums are listed here.</>:<>No one has been added to this household yet.{role==="member"?" The household owner adds people and uploads their documents.":null}</>}</div>}
       {/* Payment records wait until the premiums above have loaded (or failed): they arrive after the page does and would push this section down (Live tester, 26 Nov: layout shift 0.48 on Records). */}
       {(people||peopleFailed)&&<section className="section">
         <div className="section-heading"><div><div className="icon-heading"><span className="title-icon"><Icon name="receipt"/></span><h2>Payment records</h2></div></div></div>
@@ -88,7 +88,7 @@ export default function RecordsPage() {
           {failed && <div className="alert error" role="alert">Your payments could not be loaded. Please refresh the page in a moment.</div>}
           {!records && !failed && <div className="empty-card" role="status">Loading your payments…</div>}
           {records?.map((r)=><div className="payment-row" key={r.id}><div className="payment-brand">{(shownInsurer(r.insurer)??"IN").slice(0,2).toUpperCase()}</div><div className="payment-main"><strong>{r.product_name??shownInsurer(r.insurer)??"Insurance payment"}</strong><span>{r.family_member_name??"Shared family payment"}{r.policy_number?` · ${r.policy_number}`:""}</span></div><div className="payment-amount"><strong>{money(r.amount,r.currency)}</strong><span>{r.frequency??r.payment_date??r.period_start??"payment record"}</span></div></div>)}
-          {records && !records.length && <div className="empty-card">No payment records yet. Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</div>}
+          {records && !records.length && <div className="empty-card">No payment records yet.{role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}</div>}
         </div>
       </section>}
     </div>

@@ -390,6 +390,7 @@ test("the empty Ask screen shows how to say what happened, and counts only docum
   assert.match(page, /import \{ documentReadLabel \} from "@\/lib\/documents\/upload-problems"/);
   assert.match(page, /partly:policies\.filter\(p=>p\.processing_status==="ready"&&READABLE_SCANS\.has\(p\.quarantine_status\?\?""\)&&!documentReadLabel\(/);
   // Says what a partly read document means for answers (docs/copy.md), then where to fix it.
+  assert.ok(page.includes('{partly>0?<> {partly===1?"One is":`${partly} are`} only partly read, so'), "singular and plural, only when some document is partly read");
   assert.match(page, /only partly read, so an answer may miss what is printed on the parts not read\. <Link className="text-link" href="\/policies">See Documents<\/Link>/);
   const welcome = page.slice(page.indexOf("function ChatWelcome"), page.indexOf("function ChatContent"));
   assert.ok(!/S\$|\$\d|covered|not covered/i.test(welcome.replace(/Answers use|say who and what/g, "")), "the welcome promises no amount or verdict");

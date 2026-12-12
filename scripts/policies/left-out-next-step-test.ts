@@ -31,7 +31,7 @@ test("the server sets the flag from what it left out; a short period and a recor
   assert.match(counted, /uploadCanHelp: summary\.uploadCanHelp === true \};/);
 });
 test("the next step is said once for the page, to the owner only, on the server's flag, and links to Documents", () => {
-  assert.match(page, /const isOwner = useIsHouseholdOwner\(\);/);
+  assert.ok(page.includes('const role = useHouseholdRole(), isOwner = role === "owner";'));
   // Confirmed owner only: never while the role is loading or unknown.
   assert.match(readFileSync("components/household-role.tsx", "utf8"), /export function useIsHouseholdOwner\(\): boolean \{[\s\S]*?return role === "owner";\n\}/);
   assert.ok(page.includes('{isOwner&&people?.some((person)=>person.premiums?.uploadCanHelp===true)&&<p className="note" data-testid="left-out-next-step">To have a premium that is left out counted, upload a document that prints its amount and how often it is paid, such as the latest renewal notice or receipt, on <Link href="/policies" className="text-link">Documents</Link>.</p>}'));
@@ -41,6 +41,24 @@ test("the next step is said once for the page, to the owner only, on the server'
   // Outside the per-person section, so it is not repeated under each person.
   const personSection = page.slice(page.indexOf("function PersonPremiums"), page.indexOf("export default"));
   assert.doesNotMatch(personSection, /left-out-next-step/);
+});
+test("a role is nothing until the server confirms it: both role hooks start unknown", () => {
+  const hooks = readFileSync("components/household-role.tsx", "utf8");
+  assert.equal(hooks.split('useState<"owner" | "member" | null>(null)').length - 1, 3);
+  assert.doesNotMatch(hooks, /useState<"owner" \| "member" \| null>\("(owner|member)"\)/);
+  assert.match(hooks, /export function useHouseholdRole\(\): "owner" \| "member" \| null \{[\s\S]*?return role;\n\}/);
+});
+test("Payments' empty states tell only a confirmed owner to upload, and a confirmed member that the owner can", () => {
+  // No premium on file for a person.
+  assert.ok(page.includes('data-testid="no-premium-on-file">{role==="owner"?<>Upload a policy schedule, renewal notice or receipt for {person.display_name} on <Link href="/policies" className="text-link">Documents</Link>.</>:<>No premium on file for {person.display_name} yet.{role==="member"?" The household owner can upload a policy schedule, renewal notice or receipt.":null}</>}'));
+  // No people in the household.
+  assert.ok(page.includes('data-testid="no-people">{role==="owner"?<>Add the people your policies cover in <Link href="/family" className="text-link">Account settings</Link>, then upload their documents. Their premiums are listed here.</>:<>No one has been added to this household yet.{role==="member"?" The household owner adds people and uploads their documents.":null}</>}'));
+  // No payment records.
+  assert.ok(page.includes('<div className="empty-card">No payment records yet.{role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}'));
+  assert.ok(page.includes("<PersonPremiums person={person} role={role} key={person.id}/>"));
+  // Every "upload" instruction on the page sits behind a confirmed owner.
+  for (const line of page.split("\n").filter((l) => /[Uu]pload (a|the|their)/.test(l) && !l.trim().startsWith("//") && !l.includes("{/*")))
+    assert.match(line, /role==="owner"\?|isOwner&&/, line.slice(0, 80));
 });
 
 console.log(`left-out-next-step: ${passed} passed, ${failures.length} failed`);
