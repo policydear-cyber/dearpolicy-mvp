@@ -304,6 +304,10 @@ jobs:
         run: npm run format:signup-show-password-test
       - name: Role columns on a shared certificate (the employee never shown the dependants' column or the reverse), a cap printed on a figure's own row, a held-back policy number, life cover counted as Death
         run: npm run benefit-table:role-columns-test
+      - name: A sum insured printed as one field on a line of fields is the cover's sum, and its shares are worked out (never a table row, a total, a rider's, two sums or another life)
+        run: npm run benefit-table:field-line-sum-test
+      - name: On a schedule with one column per person, no person is shown a row from another named person's column
+        run: npm run benefit-table:life-column-test
       - name: Coverage page notice for parts not in the summary (says what may be missing from answers and what to do, for one part and many)
         run: npm run benefit-table:unplaced-note-test
       - name: Answer verification (a reversal, an exclusion heading, a dropped condition, a swapped unit or period, a neighbouring row's amount, a swapped or missing currency, a missing hash, a superseded document or the wrong person never passes; true statements in many phrasings still do; totals add only verified figures in one currency; every answer path's figures checked at save)

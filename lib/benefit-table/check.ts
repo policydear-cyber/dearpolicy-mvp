@@ -2144,14 +2144,35 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     if (sameLife.length !== 1 || otherLife(text, person, doc.people ?? [])) return null;
     // A line labelled as a sum insured, with no word before the label but the policy's own ("Sum Insured", "Basic Sum
     // Assured (RM)"): never a total, a rider's or a benefit's (Critic #454 H1).
+    const FIELD = /^\s*[\p{L}][\p{L} .'’/&()$£€-]{1,48}:\s*\S/u;
+    const fieldsOf = (l: string) => { const cells = l.split("\t").map((c) => c.trim()).filter(Boolean); return cells.length >= 2 && cells.every((c) => FIELD.test(c)) ? cells : null; };
     const lines = text.split("\n").filter((l) => {
+      if (fieldsOf(l)) return false;
       const label = l.trim().split(/\t|:/)[0].trim();
       const m = SUM_INSURED_WORDS.exec(label);
       return !!m && !/\b(?:total|aggregate|combined|overall|rider|benefit|plan)\b/i.test(m[0].replace(/\b(?:sum|insured|assured|amount|coverage)\b/gi, ""))
         && /^\s*(?:\([^)\n]*\))?\s*$/.test(label.slice(m[0].length)) && numbersIn(cellsApart(l)).length > 0;
     });
-    // One line, printing one figure: a line with a figure for each column is the table's, not this cover's (Critic H2).
-    if (lines.length !== 1 || numbersIn(cellsApart(lines[0])).length !== 1 || !printsNumber(cellsApart(lines[0]), value)) return null;
+    // The same label as one field among several on a line of fields, each cell its own "Label: value" ("Sum assured:
+    // S$200,000 <tab> Annual premium: S$2,480.00 <tab> Cover ends: 31 May 2059"): the sum's own cell stands for the line.
+    // Every cell of the line must be such a field (a table row's cells carry no label of their own), and the sum's cell
+    // prints one figure (second review round, 12 Dec: a schedule laid out this way showed "Sum insured not printed" and
+    // none of its "25% of the sum assured" amounts).
+    const fieldCells = text.split("\n").flatMap((l) => {
+      return (fieldsOf(l) ?? []).filter((c) => {
+        const label = c.slice(0, c.indexOf(":")).trim(), m = SUM_INSURED_WORDS.exec(label);
+        return !!m && m.index === 0 && !/\b(?:total|aggregate|combined|overall|rider|benefit|plan)\b/i.test(m[0].replace(/\b(?:sum|insured|assured|amount|coverage)\b/gi, ""))
+          && /^\s*(?:\([^)\n]*\))?\s*$/.test(label.slice(m[0].length)) && numbersIn(c.slice(c.indexOf(":") + 1)).length > 0;
+      });
+    });
+    // One line (or one field), printing one figure: a line with a figure for each column is the table's, not this cover's (Critic H2).
+    if (lines.length === 0 && fieldCells.length === 1) {
+      const cell = fieldCells[0], own = cell.slice(cell.indexOf(":") + 1);
+      if (numbersIn(own).length !== 1 || !printsNumber(own, value)) return null;
+      const at = find(cell, page);
+      return at && at.page === page && !at.excerpt.includes("\n") && printsNumber(at.excerpt, value) ? at : null;
+    }
+    if (fieldCells.length || lines.length !== 1 || numbersIn(cellsApart(lines[0])).length !== 1 || !printsNumber(cellsApart(lines[0]), value)) return null;
     const at = find(lines[0].trim(), page);
     return at && at.page === page && !at.excerpt.includes("\n") ? at : null;
   };

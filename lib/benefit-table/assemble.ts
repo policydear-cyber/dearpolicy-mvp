@@ -1589,6 +1589,14 @@ function whoseRows(documentId: string, b: CheckedBenefit, coverKey: string, cove
   // the #447 merge: "per insured person" rows in an "aged 65 and over" section, or with a child's rate beside them).
   return bySum;
 }
+/** Why a row in a column headed with a person's life is not this person's, or null: the heading is one of the document's
+ * named lives (headingIsLife: the full name, or a life label before it), it is not this person's own name, and this
+ * person's name is a full name too (a given name alone tells no two people apart, so nothing is withheld on it). */
+export function otherLifeColumn(column: string | null, person: string, names: string[]): string | null {
+  if (!column || !headingIsLife(column, names)) return null;
+  if (norm(person).split(" ").length < 2 || headingIsLife(column, [person])) return null;
+  return `printed in the column headed "${column.trim()}", another person on this document`;
+}
 /** The role the document that prints this person's cover gives them (check.ts roles), by their name as printed there. */
 function printedRoleOf(readings: CheckedReading[], c: PersonCover): Role | null {
   const roles = readings.find((x) => x.documentId === c.source.documentId)?.roles;
@@ -1903,6 +1911,11 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       // left off their table, with the reason kept (notForPerson), on their own certificate too: a shared certificate's
       // column for another class of life was never printed for them. Only for a table of the document that prints the
       // person's cover: a role printed on one document says nothing about another document's columns (Critic #666).
+      // A row in a column headed with another named life of the same document ("Benefit | Ann Lee | Cy Lee") is that
+      // life's: never shown under this person, whatever placed the row (a cover's own line is printed once for every
+      // column; second review round, 12 Dec: one person's accidental death sum showed under the other person too).
+      const lifeWhy = r.documentId !== c.source.documentId ? null : otherLifeColumn(b.column, c.person, [...r.namedPeople, ...(r.coverPeople ?? [])]);
+      if (lifeWhy) { notForPerson.push({ personId: p.id, benefit: b.benefit, section: b.section, column: b.column, why: lifeWhy, source: b.source }); continue; }
       const roleWhy = r.documentId !== c.source.documentId ? null : roleColumnProblem(b.column, r.benefits.filter((x) => norm(x.section) === norm(b.section)).map((x) => x.column), printedRoleOf(readings, c));
       if (roleWhy) { notForPerson.push({ personId: p.id, benefit: b.benefit, section: b.section, column: b.column, why: roleWhy, source: b.source }); continue; }
       const sibling = r.documentId === c.source.documentId ? shareBaseCover(b, c, p.covers) : null;
