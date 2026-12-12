@@ -84,6 +84,22 @@ async function main() {
     assert.equal(storeAvailable(), true);
   });
 
+  await test("a check holding a NUL character is left out and the others in the load are stored", async () => {
+    resumeStore();
+    const { run } = await pg();
+    await run("INSERT INTO policies VALUES ($1, $2)", ["00000000-0000-4000-8000-0000000000d3", A]);
+    await writeChecked(run, A, "dpl_1", [
+      { policyId: D1, key: "k1", checked: reading(D1, { document: "bad\u0000name" }) },
+      { policyId: "00000000-0000-4000-8000-0000000000d3", key: "k3", checked: reading("00000000-0000-4000-8000-0000000000d3") }]);
+    assert.equal(storeAvailable(), true, "the batch did not fail");
+    assert.deepEqual((await run("SELECT policy_id FROM benefit_checked_readings", [])).map((r) => r.policy_id), ["00000000-0000-4000-8000-0000000000d3"]);
+  });
+
+  await test("the write locks the document's row, so a delete in progress is waited for (statement pin; two sessions need a real server)", async () => {
+    const src = readFileSync("lib/benefit-table/checked-store.ts", "utf8").replace(/\s+/g, " ");
+    assert.match(src, /JOIN policies p ON p\.id=\(r->>'policy_id'\)::uuid AND p\.account_id=\$2::uuid AND \$\{activePredicate\("p"\)\} FOR SHARE OF p ON CONFLICT/);
+  });
+
   await test("deleting the document deletes its stored check", async () => {
     resumeStore();
     const { run } = await pg();
@@ -108,19 +124,19 @@ async function main() {
     resumeStore();
     process.env.VERCEL_DEPLOYMENT_ID = "dpl_test";
     try {
-      const text = "Death 100%\nArm 20%\nAisha Rahman S$100,000";
+      let text = "Death 100%\nArm 20%\nAisha Rahman S$100,000", filename = "Plan.pdf", family: { id: string; display_name: string; preferred_name: null }[] = [];
       const doc = { document: { kind: "policy_wording", product: "Plan", insurer: null, namedPeople: [], plan: null, periodFrom: null, periodTo: null },
         covers: [], benefits: [{ section: null, column: null, benefit: "Arm", pays: "percent", value: 20, percentOf: "sum_insured", baseAmount: null, baseQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote: "Arm 20%" }] };
-      const stored = JSON.stringify({ document: doc, pages: [{ page: 1, json: doc }] });
+      let stored = JSON.stringify({ document: doc, pages: [{ page: 1, json: doc }] });
       const store = new Map<string, { account_id: string; check_key: string; build: string; checked: unknown }>();
       const log: string[] = [];
       const db: Db = async (sql, p) => {
         const q = sql.replace(/\s+/g, " ").trim();
         log.push(q.slice(0, 40));
         if (q.startsWith("SELECT to_regclass")) return [{ ok: true }];
-        if (q.startsWith("SELECT id, display_name, preferred_name FROM family_members")) return [];
+        if (q.startsWith("SELECT id, display_name, preferred_name FROM family_members")) return family;
         if (q.startsWith("SELECT id, original_filename, processing_status"))
-          return [{ reading_live: true, id: D1, account_id: A, original_filename: "Plan.pdf", processing_status: "ready", lifecycle_state: "active", superseded_at: null }];
+          return [{ reading_live: true, id: D1, account_id: A, original_filename: filename, processing_status: "ready", lifecycle_state: "active", superseded_at: null }];
         if (q.startsWith("SELECT policy_id, count(*)")) return [{ policy_id: D1, pages: 1, print: pagesPrint([{ page: 1, text }]) }];
         if (q.startsWith("SELECT policy_id, page_number, text FROM policy_pages")) { log.push("PAGES"); return [{ policy_id: D1, account_id: A, page_number: 1, text }]; }
         if (q.startsWith("SELECT policy_id, reading FROM benefit_readings")) return [{ policy_id: D1, reading: stored }];
@@ -143,12 +159,30 @@ async function main() {
       const second = await tableFor(db, A);
       assert.ok(!log.includes("PAGES"), "a new instance did not fetch the pages' text");
       assert.deepEqual(JSON.parse(JSON.stringify(second.table)), JSON.parse(JSON.stringify(first.table)), "the same table either way");
+      // Anything the check came from changes: the stored row is not used and the document is checked afresh, then stored again.
+      const coldLoad = async () => { await new Promise((r) => setTimeout(r, 20)); log.length = 0; forgetCheckedMemory(); const t = await tableFor(db, A); return { t, fetched: log.includes("PAGES") }; };
+      assert.equal((await coldLoad()).fetched, false, "unchanged: taken from the store");
+      text = text.replace("Arm 20%", "Arm 25%");
+      const edited = await coldLoad();
+      assert.equal(edited.fetched, true, "an edited page checks afresh");
+      assert.equal((await coldLoad()).fetched, false);
+      const doc2 = { ...doc, benefits: [{ ...doc.benefits[0], value: 25, quote: "Arm 25%" }] };
+      stored = JSON.stringify({ document: doc2, pages: [{ page: 1, json: doc2 }] });
+      assert.equal((await coldLoad()).fetched, true, "a changed stored reading checks afresh");
+      assert.equal((await coldLoad()).fetched, false);
+      filename = "Renamed.pdf";
+      assert.equal((await coldLoad()).fetched, true, "a renamed document checks afresh");
+      assert.equal((await coldLoad()).fetched, false);
+      family = [{ id: "p1", display_name: "Aisha Rahman", preferred_name: null }];
+      assert.equal((await coldLoad()).fetched, true, "a changed household member checks afresh");
+      assert.equal((await coldLoad()).fetched, false);
+      // What is stored is the check before the shown title is put on it, so what a new instance takes is what was worked out.
+      const fromStore = await coldLoad(), afresh = (store.clear(), await coldLoad());
+      assert.equal(afresh.fetched, true);
+      assert.deepEqual(JSON.parse(JSON.stringify(fromStore.t.table)), JSON.parse(JSON.stringify(afresh.t.table)));
       // Another build never uses the row.
       process.env.VERCEL_DEPLOYMENT_ID = "dpl_other";
-      log.length = 0;
-      forgetCheckedMemory();
-      await tableFor(db, A);
-      assert.ok(log.includes("PAGES"), "another deploy checks afresh");
+      assert.equal((await coldLoad()).fetched, true, "another deploy checks afresh");
     } finally { delete process.env.VERCEL_DEPLOYMENT_ID; forgetCheckedMemory(); resumeStore(); }
   });
 
@@ -158,10 +192,20 @@ async function main() {
     const db: Db = async (sql) => {
       const q = sql.replace(/\s+/g, " ").trim(); asked.push(q);
       if (q.startsWith("SELECT to_regclass")) return [{ ok: true }];
-      if (q.startsWith("SELECT policy_id, reading FROM benefit_readings") || q.startsWith("SELECT id,") || q.startsWith("SELECT section_key") || q.startsWith("SELECT family_member_id") || q.startsWith("SELECT to_jsonb(a)")) return [];
+      // One readable document with a stored reading, so there is a check that would be stored if the store were on.
+      const d = { document: { kind: "policy_wording", product: "Plan", insurer: null, namedPeople: [], plan: null, periodFrom: null, periodTo: null }, covers: [], benefits: [] };
+      if (q.startsWith("SELECT id, original_filename, processing_status"))
+        return [{ reading_live: true, id: D1, account_id: A, original_filename: "Plan.pdf", processing_status: "ready", lifecycle_state: "active", superseded_at: null }];
+      if (q.startsWith("SELECT policy_id, count(*)")) return [{ policy_id: D1, pages: 1, print: pagesPrint([{ page: 1, text: "Plan" }]) }];
+      if (q.startsWith("SELECT policy_id, page_number, text FROM policy_pages")) return [{ policy_id: D1, account_id: A, page_number: 1, text: "Plan" }];
+      if (q.startsWith("SELECT policy_id, reading FROM benefit_readings")) return [{ policy_id: D1, reading: JSON.stringify({ document: d, pages: [{ page: 1, json: d }] }) }];
+      if (q.startsWith("SELECT id,") || q.startsWith("SELECT section_key") || q.startsWith("SELECT family_member_id") || q.startsWith("SELECT to_jsonb(a)")) return [];
       throw new Error("unexpected " + q.slice(0, 60));
     };
+    forgetCheckedMemory();
     await tableFor(db, A);
+    await new Promise((r) => setTimeout(r, 20)); // the write would come after the response
+    assert.ok(asked.some((q) => q.startsWith("SELECT policy_id, page_number, text")), "the document was checked here");
     assert.ok(!asked.some((q) => q.includes("benefit_checked_readings")));
   });
 

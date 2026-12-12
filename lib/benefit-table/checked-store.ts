@@ -49,12 +49,15 @@ export async function readChecked(db: Db, accountId: string, build: string, want
   return found;
 }
 
-/** Keeps these checks, only for a document that is still on file in this household (a document deleted and scrubbed since the load keeps nothing). Only a check that survives JSON unchanged is kept (nothing lost to undefined, NaN or a date), so what
+/** Keeps these checks, only for a document that is still on file in this household (a document deleted and scrubbed since the load keeps nothing; the document's row is locked for the statement, so a delete in progress is waited for and then seen). Only a check that survives JSON unchanged is kept (nothing lost to undefined, NaN or a date), so what
  * is read back is exactly what was worked out. One statement; a failure pauses the store and is otherwise ignored. */
 export async function writeChecked(db: Db, accountId: string, build: string, items: { policyId: string; key: string; checked: CheckedReading }[]): Promise<void> {
   const rows = items.flatMap((i) => {
     try {
       const copy = JSON.parse(JSON.stringify(i.checked));
+      const json = JSON.stringify(i.checked);
+      // jsonb cannot hold a NUL character: that one check is left out, so the rest of the load's checks are still stored.
+      if (json.includes("\\u0000")) return [];
       return isDeepStrictEqual(copy, i.checked) ? [{ policy_id: i.policyId, check_key: i.key, checked: copy }] : [];
     } catch { return []; }
   });
@@ -64,6 +67,7 @@ export async function writeChecked(db: Db, accountId: string, build: string, ite
       `INSERT INTO benefit_checked_readings (policy_id, account_id, check_key, build, checked, stored_at)
        SELECT p.id, p.account_id, r->>'check_key', $3, r->'checked', now() FROM jsonb_array_elements($1::jsonb) r
          JOIN policies p ON p.id=(r->>'policy_id')::uuid AND p.account_id=$2::uuid AND ${activePredicate("p")}
+         FOR SHARE OF p
        ON CONFLICT (policy_id) DO UPDATE SET check_key=EXCLUDED.check_key, build=EXCLUDED.build, checked=EXCLUDED.checked, stored_at=now()
        WHERE benefit_checked_readings.account_id=EXCLUDED.account_id`,
       [JSON.stringify(rows), accountId, build]);
