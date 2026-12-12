@@ -55,6 +55,9 @@ test("two premium fields, a rider's or first-year premium field, or a field that
   assert.equal(read([HOLDER, "Policy date: 1 June 2024\tRider premium: S$2,480.00", sumLine], sumLine, 200000, 2480, "Rider premium: S$2,480.00").premium, null, "a rider's premium");
   assert.equal(read([HOLDER, "Policy date: 1 June 2024\tFirst year premium: S$2,480.00", sumLine], sumLine, 200000, 2480, "First year premium: S$2,480.00").premium, null, "a first-year premium");
   assert.equal(read([HOLDER, "Policy date: 1 June 2024\tSurrender value: S$2,480.00", sumLine], sumLine, 200000, 2480, "Surrender value: S$2,480.00").premium, null, "not a premium");
+  // How often it is paid, after the figure, does not stop it ("S$210.00 monthly"; Critic on #679).
+  for (const [field, p] of [["Monthly premium: S$210.00 monthly", 210], ["Annual premium: S$2,480.00 yearly", 2480]] as [string, number][])
+    assert.equal(read([HOLDER, `Policy date: 1 June 2024\t${field}`, sumLine], sumLine, 200000, null, null).premium, p, field);
   // A premium field whose value is not money gives none, given or filled in (Critic on #679).
   for (const field of ["Annual premium: 12 months", "Annual premium: 5% discount applied", "Annual premium: 20 years"])
     assert.equal(read([HOLDER, `Policy date: 1 June 2024\t${field}`, sumLine], sumLine, 200000, null, null).premium, null, field);
