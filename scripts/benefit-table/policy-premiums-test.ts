@@ -39,11 +39,11 @@ const TABLE = assembleTable([
     cover(B, "Lantern Flexi Protect", "Flexi Protect basic plan", 80000, 120, "Flexi Protect basic plan\tS$80,000\tS$120.00")]) as never),
   checkReading(src(HOUSE.documents[1], [A]), reading("Lantern Home Guard", [cover(A, "Lantern Home Guard", "Home contents", 40000, 88, "Home contents\tS$40,000\tS$88.00")]) as never),
 ], family, [], []);
-const ROWS = chatRows(TABLE, HOUSE);
+const ROWS = chatRows(TABLE, HOUSE), ROWS_1 = ROWS, HOUSE_1 = HOUSE;
 const premiums = ROWS.filter((r) => r.premium);
 const premiumOf = (person: string, coverName: RegExp) => { const r = premiums.find((x) => x.person === person && coverName.test(x.cover)); if (!r) throw new Error(`no premium row for ${person} ${coverName}: ${premiums.map((x) => `${x.person}/${x.cover}`).join(", ")}`); return r; };
 /** The amounts an answer gives when the model names these rows. */
-function give(rows: { id: string; person: string }[]) {
+function give(rows: { id: string; person: string }[], ROWS = ROWS_1, HOUSE = HOUSE_1) {
   const raw = { bottomLine: "The premiums are below.", nextSteps: [], question: null, statements: rows.map((r) => ({ kind: "amount", text: "x", person: r.person, document: null, quote: null, amount: null, percentOf: null,
     conditions: [], alternativeGroup: null, perDay: null, ofBill: null, row: r.id, eventFit: "no_event", waiting: null, period: { from: "", to: "", eventOn: "" } })) };
   const out = amountsFromRows(raw, ROWS, HOUSE, new Date("2026-12-12T04:00:00Z"), "How much is the premium for Farah's Flexi Protect?", []);
@@ -83,6 +83,44 @@ test("a benefit row never brings premiums with it", () => {
   const sum = ROWS.find((r) => r.person === A && /^Sum insured/.test(r.benefit) && /basic/.test(r.cover))!;
   assert.deepEqual(names(give([sum])), [`${A}|Flexi Protect basic plan|100000`]);
 });
+// Critic, #712: one statement that lists two policies of the same product for one person. The two basic-plan premiums
+// are the same cover, so nothing tells a second policy from a rider: only the premium the model names is given.
+{
+  const TWO = [PAGE.split("\n").slice(0, 6).join("\n"), "Policy no. 777", "Flexi Protect basic plan\tS$200,000\tS$300.00"].join("\n");
+  const H2: Household = { ...HOUSE, documents: [doc(SCHED, "Lantern Flexi Protect.pdf", TWO, [A])] };
+  const T2 = assembleTable([checkReading(src(H2.documents[0], [A]), reading("Lantern Flexi Protect", [
+    cover(A, "Lantern Flexi Protect", "Flexi Protect basic plan", 100000, 150, "Flexi Protect basic plan\tS$100,000\tS$150.00"),
+    cover(A, "Lantern Flexi Protect", "Accident Assist rider", 50000, 15.98, "Accident Assist rider\tS$50,000\tS$15.98"),
+    cover(A, "Lantern Flexi Protect", "Crisis Waiver rider", null, 10.08, "Crisis Waiver rider\tS$0\tS$10.08"),
+    { ...cover(A, "Lantern Flexi Protect", "Flexi Protect basic plan", 200000, 300, "Flexi Protect basic plan\tS$200,000\tS$300.00"), policyNumber: "777" }]) as never)], family, [], []);
+  const R2 = chatRows(T2, H2), prem2 = R2.filter((r) => r.premium);
+  test("two premiums printed for one cover (two policies of one product): only the premium the model names is given", () => {
+    const basic150 = prem2.find((r) => /basic/.test(r.cover) && r.figure.kind === "printed" && r.figure.amount === 150);
+    assert.ok(basic150, "the fixture has the first policy's basic premium");
+    assert.deepEqual(names(give([basic150!], R2, H2)), [`${A}|Flexi Protect basic plan|150`]);
+    const rider = prem2.find((r) => /Accident/.test(r.cover))!;
+    assert.deepEqual(names(give([rider], R2, H2)), [`${A}|Accident Assist rider|15.98`]);
+  });
+}
+// A schedule whose basic plan row prints no premium of its own, only a total for the policy: the total is read as that
+// cover's premium. A total already holds the riders' premiums, so nothing is put beside it and nothing beside a rider's
+// premium either: side by side they would be added up twice. Only the premium the model names is given.
+{
+  const TOT = ["LANTERN FLEXI PROTECT - POLICY SCHEDULE", `Life assured: ${A}`, "Benefit\tSum assured\tPremium", "Flexi Protect basic plan\tS$100,000", "Accident Assist rider\tS$50,000\tS$15.98",
+    "Crisis Waiver rider\tS$0\tS$10.08", "Total annual premium: S$176.06"].join("\n");
+  const H3: Household = { ...HOUSE, documents: [doc(SCHED, "Lantern Flexi Protect.pdf", TOT, [A])] };
+  const T3 = assembleTable([checkReading(src(H3.documents[0], [A]), reading("Lantern Flexi Protect", [
+    cover(A, "Lantern Flexi Protect", "Flexi Protect basic plan", 100000, 176.06, "Total annual premium: S$176.06"),
+    cover(A, "Lantern Flexi Protect", "Accident Assist rider", 50000, 15.98, "Accident Assist rider\tS$50,000\tS$15.98"),
+    cover(A, "Lantern Flexi Protect", "Crisis Waiver rider", null, 10.08, "Crisis Waiver rider\tS$0\tS$10.08")]) as never)], family, [], []);
+  const R3 = chatRows(T3, H3);
+  test("a premium the page calls a total: no other premium is put beside it, or it beside them", () => {
+    const total = R3.find((r) => r.premium && /basic/.test(r.cover));
+    assert.ok(total && /total/i.test(total.source.excerpt ?? ""), "the fixture's basic premium is the printed total");
+    assert.deepEqual(names(give([total!], R3, H3)), [`${A}|Flexi Protect basic plan|176.06`]);
+    assert.deepEqual(names(give([R3.find((r) => r.premium && /Accident/.test(r.cover))!], R3, H3)), [`${A}|Accident Assist rider|15.98`]);
+  });
+}
 console.log(`benefit-table policy premiums: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);
 process.exit(failures.length ? 1 : 0);

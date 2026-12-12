@@ -1064,10 +1064,16 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
     // asked what a policy costs, the model named only the riders' premiums one time and only the basic premium another
     // (live check, 12 Dec). A premium's parts and a first-year premium have their own rules and are not added here; a row
     // the model names itself is given in its own turn.
-    const otherPremiums = row.premium && !PERIOD_ROW.test(row.benefit) && !PART_ROW.test(row.benefit) && row.figure.kind === "printed"
-      ? rows.filter((o) => !!o.premium && o.id !== row.id && !given.has(o.id) && !ruledOut.has(o.id) && o.personId === row.personId && o.product === row.product
-        && o.source.documentId === row.source.documentId && !PERIOD_ROW.test(o.benefit) && !PART_ROW.test(o.benefit) && o.figure.kind === "printed"
-        && !modelRows.some((x) => x.id === o.id)) : [];
+    // Only where each of those premiums is for a cover of its own: two premiums printed for one cover are two policies of
+    // the same product, which nothing here tells apart, so none is added and no card shows another policy's figure
+    // (Critic, #712).
+    const plainPremium = (o: ChatRow) => !!o.premium && !PERIOD_ROW.test(o.benefit) && !PART_ROW.test(o.benefit) && o.figure.kind === "printed";
+    const policyPremiums = plainPremium(row) ? rows.filter((o) => plainPremium(o) && o.personId === row.personId && o.product === row.product && o.source.documentId === row.source.documentId) : [];
+    // And never beside a total: a premium the page calls a total already holds the others, and side by side they would
+    // be added up twice.
+    const otherPremiums = new Set(policyPremiums.map((o) => o.holding ?? o.coverKey)).size === policyPremiums.length
+      && !policyPremiums.some((o) => /\btotal\b/i.test(`${o.benefit} ${o.source.excerpt ?? ""}`))
+      ? policyPremiums.filter((o) => o.id !== row.id && !given.has(o.id) && !ruledOut.has(o.id) && !modelRows.some((x) => x.id === o.id)) : [];
     // The named row's own conditions that the row given in its place does not print go with it, each as a point quoting
     // the named row's document (Critic R131-2).
     // Said after the card they belong to, never before it (live run 23 Oct, S087: a condition line with no card above it).
