@@ -2360,3 +2360,16 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
   .filter-pills::-webkit-scrollbar { display: none; }
   .filter-pills button { flex: none; white-space: nowrap; }
 }
+
+/* Detail pass, round 11 (12 Dec 2026): Coverage and Premiums. */
+/* On a phone a long name wrapped beside its count ("8 covers · 246 benefits"), each squeezing the other onto two
+   lines. The count now sits under the name. */
+@media (max-width: 720px) {
+  .cov-person-head { flex-direction: column; align-items: flex-start; gap: var(--sp-1); }
+}
+/* Explaining notes ran the full width of a wide screen, some 190 characters to a line. They keep a readable measure. */
+.premium-breakdown-panel > .note, .cov [data-testid="table-not-shown"] { max-width: 80ch; }
+/* Opening "All benefits", a longer condition or a repeated list: the content settles in instead of snapping. */
+@media (prefers-reduced-motion: no-preference) {
+  .cov-all[open] > :not(summary), .cov-long[open] > :not(summary), .cov-repeat[open] > :not(summary), .cov-riders[open] > :not(summary) { animation: dp-arrive var(--t-state) var(--ease) backwards; }
+}
