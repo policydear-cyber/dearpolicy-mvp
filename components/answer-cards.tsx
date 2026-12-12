@@ -153,7 +153,10 @@ function WhereFrom({ statements, citations, sources, idFor, detailsRef }: { stat
         {s.amount && !s.amount.currencyResolved
           ? <p>{/^\$/.test(s.amount.text.trim()) ? "The document prints a bare “$” and does not say which currency." : "The document does not say which currency."}</p>
           : null}
-        {quotes.map((q, i) => <blockquote key={i}>“{q}”</blockquote>)}
+        {/* The page's own words are the proof, kept whole; a table row read off a page ("PLAN - MAX --- $100,000.00 21 Sep
+            2020 ...") is hard to read, so it opens on request and the line above stays the plain answer. */}
+        {quotes.length ? <details className="answer-where-words" data-testid="answer-where-words"><summary>Exact words on the page</summary>
+          {quotes.map((q, i) => <blockquote key={i}>“{q}”</blockquote>)}</details> : null}
       </div>;
     })}
     {citations.length && sources ? <div className="answer-where-all"><b>All documents used</b>{sources}</div> : null}
