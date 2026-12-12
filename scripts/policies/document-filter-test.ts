@@ -83,14 +83,17 @@ test("a pack filed as a letter whose reading found a cover is never called Corre
   // Only a letter can be a pack's cover letter: a claim decision, bill, screenshot or notes is never renamed, nor any other role.
   for (const role of ["claim_decision", "medical_bill", "app_screenshot", "personal_notes", "policy_wording", null]) assert.ok(!readAsPolicyDocument({ document_role: role, reading_policy: true }), String(role));
 });
-test("'Needs a look' lists exactly the documents the fold never hides, and is offered only when there are some", () => {
+test("'Needs a look' lists the documents the fold never hides, less ones still being read, and is offered only when there are some", () => {
   const page = readFileSync("app/policies/page.tsx", "utf8");
-  // One rule for both: a card that cannot fold is a card that needs a look.
-  assert.match(page, /const needsALook = \(p: Policy\) => !foldable\(p, family, notFamily, planChoice, !!benefitReading\[p\.id\]\);/);
+  // One rule for both: a card that cannot fold needs a look, unless it is only still being read.
+  assert.match(page, /const needsALook = \(p: Policy\) => !isProcessing\(p\) && !foldable\(p, family, notFamily, planChoice, !!benefitReading\[p\.id\]\);/);
   assert.match(page, /splitAfter\(shown, DOCUMENTS_SHOWN_FIRST, \(p\) => !foldable\(p, family, notFamily, planChoice, !!benefitReading\[p\.id\]\)/);
-  assert.match(page, /filter === "attention" && needsALook\(p\)/);
-  assert.match(page, /attention: forPerson\.filter\(needsALook\)\.length/);
-  assert.match(page, /\{\(counts\.attention > 0 \|\| filter === "attention"\) && <button className=\{filter === "attention" \? "active" : ""\} data-testid="filter-needs-a-look" onClick=\{\(\) => setFilter\("attention"\)\}>Needs a look <b>\{counts\.attention\}<\/b><\/button>\}/);
+  assert.match(page, /const attentionCount = forPerson\.filter\(needsALook\)\.length;/);
+  // The filter falls back to everything when nothing is left in it: never an empty list under an active pill.
+  assert.match(page, /const view: Filter = filter === "attention" && attentionCount === 0 \? "all" : filter;/);
+  assert.match(page, /view === "attention" && needsALook\(p\)/);
+  assert.match(page, /\{counts\.attention > 0 && <button className=\{view === "attention" \? "active" : ""\} data-testid="filter-needs-a-look" onClick=\{\(\) => setFilter\("attention"\)\}>Needs a look <b>\{counts\.attention\}<\/b><\/button>\}/);
+  assert.doesNotMatch(page, /className=\{filter === "/);
 });
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`document-filter: ${passed} passed, fetches 0`);
