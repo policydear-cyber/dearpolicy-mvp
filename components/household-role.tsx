@@ -12,18 +12,27 @@ import { useEffect, useState } from "react";
  */
 type HouseholdRoleState = { activeHouseholdId?: string | null; memberships?: Array<{ householdId: string; role: string }> };
 
+/** How long a confirmed role is shared by the hooks on a page before the server is asked again. */
+export const ROLE_SHARED_MS = 5000;
 let pending: Promise<"owner" | "member" | null> | null = null;
-function loadRole(): Promise<"owner" | "member" | null> {
-  pending ??= fetch("/api/household", { cache: "no-store" })
+/** Exported for its scripted test (scripts/policies/household-role-request-test.ts); pages use the hooks below. */
+export function loadHouseholdRole(): Promise<"owner" | "member" | null> {
+  if (pending) return pending;
+  const mine = fetch("/api/household", { cache: "no-store" })
     .then((r) => (r.ok ? (r.json() as Promise<HouseholdRoleState>) : null))
     .then((data) => {
       const role = data?.memberships?.find((m) => m.householdId === data.activeHouseholdId)?.role;
       return role === "owner" || role === "member" ? role : null;
     })
-    .catch(() => null)
-    .finally(() => { setTimeout(() => { pending = null; }, 0); });
-  return pending;
+    .catch(() => null);
+  pending = mine;
+  // One page asks from several places, some of which mount only after their own data loads (Coverage's cards come after
+  // the table): a role the server confirmed is shared for a few seconds, so one page load is one request (Test engineer
+  // #710: 3 requests on Coverage). A role that could not be read is never kept: the next caller asks again.
+  void mine.then((role) => { setTimeout(() => { if (pending === mine) pending = null; }, role ? ROLE_SHARED_MS : 0); });
+  return mine;
 }
+const loadRole = loadHouseholdRole;
 
 /** false only when the signed-in person is a member (not the owner) of the active household. */
 export function useCanManageHousehold(): boolean {
