@@ -68,6 +68,7 @@
     "benefit-table:multi-cover-table-test": "node --import tsx scripts/benefit-table/multi-cover-table-test.ts",
     "benefit-table:per-person-certificate-test": "node --import tsx scripts/benefit-table/per-person-certificate-test.ts",
     "benefit-table:joint-schedule-test": "node --import tsx scripts/benefit-table/joint-schedule-test.ts",
+    "benefit-table:role-columns-test": "node --import tsx scripts/benefit-table/role-columns-test.ts",
     "benefit-table:cover-owner-test": "node --import tsx scripts/benefit-table/cover-owner-test.ts",
     "ai:reading-spend-cap-test": "node --import tsx scripts/ai/reading-spend-cap-test.ts",
     "benefit-table:reupload-names-test": "node --import tsx scripts/benefit-table/reupload-names-test.ts",

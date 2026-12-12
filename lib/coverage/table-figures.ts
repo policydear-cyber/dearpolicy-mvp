@@ -23,6 +23,11 @@ const NAMES: [string, RegExp][] = [
   ["Hospitalisation", /\bward\b|\broom\s+(?:and|&)\s+board\b|\bin-?\s?patient\b|\bhospital\s+(?:charges|expenses|stay)\b/i],
 ];
 
+/** A benefit named only as life cover, with no word for what it pays on ("Group Term Life", "Term Life Insurance", "Whole
+ * Life", "Group Life Assurance"): life cover pays on death, so the row is death cover (fresh review 12 Dec: an employee's
+ * "Group Term Life" row left Death under Home's gaps). The whole name, brackets aside, must be the life cover's name: any
+ * other word ("Whole Life maturity benefit", "Term Life premium", "Life Assured") leaves the row where its name puts it. */
+const LIFE_COVER_NAME = /^(?:group\s+)?(?:(?:term|whole)\s+life|life\s+(?:insurance|assurance)|(?<=group\s)life)(?:\s+(?:insurance|assurance|cover|benefit|plan))?$/i;
 const ACC = String.raw`(?:accident\w*|injur(?:y|ies|ed))`;
 /** Accident words the benefit names above do not know: "AD&D" or "ADD" (capitals, never "ADD-ON"), "misadventure", "unintentional", and
  * the Malay "kemalangan" (TE P152). A name with one pays on an accident, whatever else it says. */
@@ -145,7 +150,7 @@ export function categoryOfBenefit(benefit: string, section?: string | null): str
   // Cover for what the person owes others ("Personal Liability", "If you are liable for accidental death, injury or damage
   // to other people") pays a third party, never the person's own death, injury or hospital bill.
   if (isLiability(benefit) || (section && (isLiability(section) || LIABILITY_SECTION.test(section.trim())))) return null;
-  const category = NAMES.find(([name, re]) => re.test(benefit) && !(name === "Personal Accident" && causeOf(benefit) !== "accident"))?.[0] ?? null;
+  const category = NAMES.find(([name, re]) => re.test(benefit) && !(name === "Personal Accident" && causeOf(benefit) !== "accident"))?.[0] ?? (LIFE_COVER_NAME.test(benefit.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim()) ? "Death" : null);
   if ((category === "Death" || category === "Personal Accident" || category === "Total Permanent Disability")
     && (OTHER_FAMILY_MEMBER.test(benefit.replace(PAID_TO, "")) || GERMAN_KIND.test(benefit.replace(PAID_TO, "")))) return null;
   // A name that says it pays on any cause keeps its own category under any section (Critic R238).

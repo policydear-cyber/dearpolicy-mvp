@@ -20,6 +20,7 @@ import { childColumn, childLimitIn, printedLife, withoutChildLimit, type ChildLi
 import { RIDER_NAME, printsNotionalSum } from "@/lib/documents/notional-sum";
 import { namesWaiverRider } from "@/lib/documents/waiver-rider";
 import { NOT_CHECKED as NOT_CHECKED_MARK } from "@/lib/documents/layout-check";
+import { printedRoles, type Role } from "./roles";
 import { NO_SCALE_AFTER, printedNumber } from "@/lib/format/printed-number";
 import { CAPPED, ORDINAL_DAY, locateQuote, pageCurrency, scheduleFigure, type Found } from "@/lib/simple-chat/verify";
 import type { Household, HouseholdDocument } from "@/lib/simple-chat/library";
@@ -309,7 +310,11 @@ export type CheckedReading = { documentId: string; document: string; pageCurrenc
   premiumFigures?: number[];
   /** The lines printed over and inside the benefit table (its title, column headings and any sub-heading among its rows;
    * lifeNotesOf): an unmarked row is each named person's only when every one of them is plain (assemble.ts plainHeads). */
-  tableHeads?: string[] };
+  tableHeads?: string[];
+  /** The role the document prints beside each named person ("Employee: Ann Lee", "Ben Lee (spouse)"), by the name as
+   * printed (lib/benefit-table/roles.ts printedRoles). Read by assemble.ts: a row in a role column ("Employee" beside
+   * "Dependants") is kept from a person whose printed role the column is not for. */
+  roles?: Record<string, Role> };
 
 // The same lists as evidence.ts's printedFigures (#260): a currency printed right beside a figure, and words before a
 // figure that make it a number other than money.
@@ -2152,6 +2157,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   };
   const allText = doc.pages.map((p) => p.text).join("\n");
   out.coverPeople = [...new Set(readCovers.map((c) => str(c?.person)).filter((n): n is string => !!n && nameOnPage(n, allText)))];
+  out.roles = Object.fromEntries(printedRoles(doc.pages, [...out.namedPeople, ...out.coverPeople]));
   // The lines premium-waiver riders were read from (page and words, spacing aside), with the figure each waives: a row on
   // one of them that prints that same figure is the waived premium. Another figure on the line (a cover a glued line joins
   // to the waiver's, Critic #460) keeps its own amount.
@@ -2216,7 +2222,8 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     const currency = sumInsured == null && premium == null ? null
       : statedCurrencyCode(source.excerpt) ?? (premiumSource ? statedCurrencyCode(premiumSource.excerpt) : null) ?? declaredCurrency(pageText(source.page));
     const page = pageText(source.page);
-    const policyNumber = str(c.policyNumber) && squashed(page).includes(squashed(str(c.policyNumber)!)) ? str(c.policyNumber) : null;
+    // A number whose digits the page check held back ("NTP-[amount not checked]-[amount not checked]") is no number to show.
+    const policyNumber = str(c.policyNumber) && !str(c.policyNumber)!.includes(NOT_CHECKED_MARK) && squashed(page).includes(squashed(str(c.policyNumber)!)) ? str(c.policyNumber) : null;
     // A page that says its sum insured is not what is paid (a bonus base): the figure is kept for matching only.
     // The note governs the basic plan: a rider listed on the same page keeps its own fixed sum (TE O1, Critic L4).
     const notional = sumInsured != null && printsNotionalSum(page) && !str(c.riderOf) && !RIDER_NAME.test(`${cover ?? ""} ${product ?? ""} ${quote}`);
@@ -2594,6 +2601,19 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     if (percentOf === "sum_insured" && value != null && percentBaseUnsettled(pays === "percent" ? segmentOf(source).text : source.excerpt, value)) {
       out.dropped.push({ what: label, why: `${value}% is not printed as a share of the sum insured; no amount is worked out for it` });
       percentOf = null;
+    }
+    // A figure that is not a share, with a money cap its own row prints beside it ("$150 per day, up to $4,500"; "S$200 per
+    // visit, maximum S$2,000 per policy year"): no amount is worked out from the cap, but its printed words stay with the
+    // row as a condition, so the figure is never shown without its limit (fresh review 12 Dec: Coverage showed "S$150 a
+    // day" and dropped "up to $4,500"). Only when the reading's cap words are printed in the row's own words with the
+    // cap's figure as money, after a cap word, and no condition already says them.
+    if (pays !== "percent" && FIGURED.includes(pays) && value != null) {
+      const claimed = num(b.cap), capWords = str(b.capQuote);
+      const rowWords = flat(ownRow.text ?? source.excerpt);
+      if (claimed != null && claimed > 0 && Math.abs(claimed - value) >= 0.005 && capWords && CAP_WORDS.test(capWords) && rowWords.includes(flat(capWords))
+        && moneyCapPrinted(capWords, claimed, curOf(source.page).declared, curOf(source.page).mixed) && printedOnOwnRow(ownRow, claimed)
+        && !conditions.some((c) => flat(c).includes(flat(capWords)) || printsNumber(c, claimed)))
+        conditions.push(capWords.trim());
     }
     const capCurrency = cap != null && capSource ? capFigureCurrency(capSource.excerpt, cap, bareOf(capSource.page)) : null;
     // Day counts are figures too: one the quote does not print is not kept.

@@ -1,0 +1,221 @@
+/** Fresh-household review, 12 Dec 2026. A made-up family uploaded a group certificate that prints one table with an
+ * "Employee" column beside a "Dependants" column. Every person on it was shown both columns' rows: the employee's card
+ * carried the dependants' "Not covered" and lower daily amount, and each dependant's card led with the employee's amount.
+ * Four general rules are tested here, on made-up documents in several currencies and wordings, with no model, database or
+ * network:
+ * 1. a row in a role column is kept from a person whose printed role the column is not for (roles.ts), and only then;
+ * 2. a money cap printed on a figure's own row stays with the row as a condition ("$150 per day, up to $4,500");
+ * 3. a policy number whose digits the page check held back is not shown;
+ * 4. a row named only as life cover ("Group Term Life") is cover for death (Home listed Death as a gap beside it);
+ * and the member-tier label read for the older pages ("Applies to ... (tier)") follows the person's own field label.
+ *   npm run benefit-table:role-columns-test */
+import assert from "node:assert/strict";
+import { assembleTable, coverKeyOf, sectionKeyOf, type FamilyMember } from "@/lib/benefit-table/assemble";
+import { checkReading, type CheckedReading, type SourceDoc } from "@/lib/benefit-table/check";
+import { printedRoles, roleColumnProblem, rolesNamed } from "@/lib/benefit-table/roles";
+import { categoryOfBenefit } from "@/lib/coverage/table-figures";
+import { NOT_CHECKED } from "@/lib/documents/layout-check";
+import { personClause, pickMemberTier } from "@/lib/policies/member-tiers";
+
+for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|GEMINI|_API_KEY/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network in this test"); }) as typeof fetch;
+
+let passed = 0;
+const failures: string[] = [];
+function test(name: string, fn: () => void) {
+  try { fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
+}
+
+const ANN = "Ann Lee", BEN = "Ben Lee", CY = "Cy Lee";
+const family: FamilyMember[] = [{ id: "p1", display_name: ANN }, { id: "p2", display_name: BEN }, { id: "p3", display_name: CY }];
+const PRODUCT = "Group Benefits Plan", COVER = "Hospital Room and Board";
+const KEY = coverKeyOf({ product: PRODUCT, cover: COVER, plan: null, riderOf: null });
+const cover = (person: string, quote: string, policyNumber: string | null = null) => ({ person, product: PRODUCT, cover: COVER, plan: null, riderOf: null, policyNumber, premium: null,
+  premiumFrequency: null, asOf: null, startDate: null, endDate: null, page: 1, sumInsured: null, quote });
+const row = (benefit: string, column: string | null, pays: string, value: number | null, quote: string, more: Record<string, unknown> = {}) => ({ section: null, column, benefit, pays, value,
+  period: null, basis: null, asOf: null, percentOf: null, baseAmount: null, baseQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote, ...more });
+function read(n: number, page: string, covers: unknown[], benefits: unknown[], named = [ANN, BEN, CY]): CheckedReading {
+  const id = `dddddddd-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`;
+  const doc: SourceDoc = { id, name: `${n}.pdf`, readable: true, pages: [{ page: 1, text: page }] };
+  const r = checkReading(doc, { document: { kind: "personal_proof", product: PRODUCT, insurer: null, namedPeople: named, plan: null, periodFrom: null, periodTo: null }, covers, benefits });
+  assert.equal(r.covers.length, covers.length, `${n}: every cover checks against its page`);
+  assert.equal(r.benefits.length, benefits.length, `${n}: every row checks against its page`);
+  return r;
+}
+const linkAll = (r: CheckedReading) => [...new Set(r.benefits.map((b) => sectionKeyOf(r.documentId, b)))].map((section) => ({ section, cover: KEY, why: "the plan's benefits" }));
+const own = (t: ReturnType<typeof assembleTable>, id: string) => rowsFor(t, id).filter((x) => x.startsWith(COVER));
+const rowsFor = (t: ReturnType<typeof assembleTable>, id: string) => t.people.find((p) => p.id === id)!.rows
+  .map((x) => `${x.benefit} [${x.column ?? "-"}] ${x.figure.kind === "printed" ? x.figure.amount : x.figure.kind}`).sort();
+
+/** One certificate for three lives: a people line, then a benefit table with one column per class of life. */
+function certificate(n: number, sign: string, people: string, columns: string[], amounts: number[][], named = [ANN, BEN, CY]) {
+  const line = (name: string, cells: string[]) => `${name}\t${cells.join("\t")}`;
+  const room = columns.map((_, i) => `${sign}${amounts[0][i]} per day`), visit = columns.map((_, i) => `${sign}${amounts[1][i]} per visit`);
+  const page = `GROUP CERTIFICATE\n${people}\n${line("Benefit", columns)}\n${line(COVER, room)}\n${line("Specialist visit", visit)}`;
+  return read(n, page, named.map((p) => cover(p, line(COVER, room))),
+    columns.flatMap((c, i) => [row(COVER, c, "per_day", amounts[0][i], line(COVER, room)), row("Specialist visit", c, "amount", amounts[1][i], line("Specialist visit", visit))]));
+}
+
+// ---- 1. Role columns -------------------------------------------------------------------------------------------------
+
+test("role headings: only role and neutral words make a role column", () => {
+  assert.deepEqual([...rolesNamed("Employee")!], ["member"]);
+  assert.deepEqual([...rolesNamed("Insured Member")!], ["member"]);
+  assert.deepEqual([...rolesNamed("Dependants covered")!].sort(), ["child", "dependant", "spouse"]);
+  assert.deepEqual([...rolesNamed("Spouse and Children")!].sort(), ["child", "spouse"]);
+  for (const other of ["Plan A", "Employee Plus", "Amount", "Member contribution", "Child Plan", "Premier", "", null, "Family"]) assert.equal(rolesNamed(other), null, String(other));
+});
+test("a person's printed role: a bracket after the name, a field label before it, or a relationship cell on their line", () => {
+  const roles = (text: string, names = [ANN, BEN, CY]) => Object.fromEntries(printedRoles([{ text }], names));
+  assert.deepEqual(roles(`Employee: ${ANN}\tDependants covered: ${BEN} (spouse), ${CY}\n(child)`), { [ANN]: "member", [BEN]: "spouse", [CY]: "child" });
+  assert.deepEqual(roles(`Member: ${ANN}. Dependents: ${BEN} and ${CY}`), { [ANN]: "member", [BEN]: "dependant", [CY]: "dependant" });
+  assert.deepEqual(roles(`Name\tRelationship\tDate of birth\n${ANN}\tPrincipal\t01/02/1980\n${BEN}\tHusband\t03/04/1979\n${CY}\tSon\t05/06/2015`), { [ANN]: "member", [BEN]: "spouse", [CY]: "child" });
+  // Not a role: a label with any other word, a bracket that is not a role, words between the label and the name.
+  assert.deepEqual(roles(`Insured persons: ${ANN}, ${BEN}, ${CY}`), {});
+  assert.deepEqual(roles(`${ANN} (Plan B), ${BEN} (Adult)`), {});
+  assert.deepEqual(roles(`Employee: see the member list. ${ANN} is covered.`), {});
+  assert.deepEqual(roles(`Employee benefits are explained to ${ANN} below`), {});
+  // Printed two ways: none. A dependant with a finer word elsewhere: the finer word.
+  assert.deepEqual(roles(`Employee: ${ANN}\nSpouse: ${ANN}`), {});
+  assert.deepEqual(roles(`Dependants: ${BEN}\n${BEN} (spouse)`), { [BEN]: "spouse" });
+  // A longer name that holds a shorter one is its own person.
+  assert.deepEqual(roles(`Employee: Mary ${ANN}\nSpouse: ${ANN}`, [ANN, `Mary ${ANN}`]), { [`Mary ${ANN}`]: "member", [ANN]: "spouse" });
+});
+test("a role column is not a person's only with a different role column beside it, a known role, and a role it is not for", () => {
+  assert.match(roleColumnProblem("Dependants", ["Employee", "Dependants"], "member")!, /"Dependants" column/);
+  assert.match(roleColumnProblem("Employee", ["Employee", "Dependants"], "child")!, /a child/);
+  assert.equal(roleColumnProblem("Employee", ["Employee", "Dependants"], "member"), null);
+  assert.equal(roleColumnProblem("Dependants", ["Employee", "Dependants"], "spouse"), null);
+  assert.equal(roleColumnProblem("Dependants", ["Employee", "Dependants"], "dependant"), null);
+  assert.equal(roleColumnProblem("Spouse", ["Member", "Spouse", "Child"], "dependant"), null, "a dependant of no stated kind fits a spouse column: not withheld");
+  assert.match(roleColumnProblem("Child", ["Member", "Spouse", "Child"], "spouse")!, /a spouse/);
+  assert.equal(roleColumnProblem("Dependants", ["Employee", "Dependants"], null), null, "role not printed");
+  assert.equal(roleColumnProblem("Dependants", ["Dependants", "Amount"], "member"), null, "no other role column");
+  assert.equal(roleColumnProblem("Member", ["Member", "Members"], "child"), null, "the same roles twice is no contrast");
+  assert.equal(roleColumnProblem("Plan A", ["Plan A", "Employee"], "child"), null, "not a role column");
+});
+
+for (const [sign, people, columns] of [
+  ["S$", `Employee: ${ANN}\tDependants covered: ${BEN} (spouse), ${CY}\n(child)`, ["Employee", "Dependants"]],
+  ["RM", `Member: ${ANN}\nDependents: ${BEN}, ${CY}`, ["Member", "Dependents"]],
+  ["£", `Name\tRelationship\n${ANN}\tEmployee\n${BEN}\tSpouse\n${CY}\tChild`, ["Insured Employee", "Spouse and Children"]],
+] as const) {
+  test(`end to end (${sign}, "${columns.join(" | ")}"): the employee sees only the employee column, each dependant only the dependants column`, () => {
+    const r = certificate(1, sign, people, [...columns], [[300, 200], [120, 80]]);
+    const t = assembleTable([r], family, linkAll(r));
+    // Without the rule (the reading as it was before 12 Dec) every person is shown both columns' rows of the cover's own line.
+    const bare = assembleTable([{ ...r, roles: {} }], family, linkAll(r));
+    for (const id of ["p1", "p2", "p3"]) assert.deepEqual(own(bare, id), [`${COVER} [${columns[0]}] 300`, `${COVER} [${columns[1]}] 200`].sort(), `${id} before`);
+    assert.deepEqual(own(t, "p1"), [`${COVER} [${columns[0]}] 300`]);
+    for (const id of ["p2", "p3"]) assert.deepEqual(own(t, id), [`${COVER} [${columns[1]}] 200`], id);
+    // No row of another role's column is shown for anyone, and nothing is shown that was not shown before.
+    for (const [id, i] of [["p1", 1], ["p2", 0], ["p3", 0]] as const) assert.ok(!rowsFor(t, id).some((x) => x.includes(`[${columns[i]}]`)), id);
+    for (const id of ["p1", "p2", "p3"]) assert.ok(rowsFor(t, id).every((x) => rowsFor(bare, id).includes(x)), `${id}: only withholds`);
+    // The rows left off are kept with their reason, never dropped silently.
+    const left = (t.notForPerson ?? []).filter((x) => /column; this document names the person/.test(x.why) && x.benefit === COVER);
+    assert.deepEqual(left.map((x) => `${x.personId}:${x.column}`).sort(), [`p1:${columns[1]}`, `p2:${columns[0]}`, `p3:${columns[0]}`]);
+  });
+}
+test("three role columns (A$): member, spouse and child each see their own column", () => {
+  const r = certificate(2, "A$", `${ANN} (member), ${BEN} (husband), ${CY} (son)`, ["Member", "Spouse", "Child"], [[400, 300, 150], [90, 70, 50]]);
+  const t = assembleTable([r], family, linkAll(r));
+  assert.deepEqual(own(t, "p1"), [`${COVER} [Member] 400`]);
+  assert.deepEqual(own(t, "p2"), [`${COVER} [Spouse] 300`]);
+  assert.deepEqual(own(t, "p3"), [`${COVER} [Child] 150`]);
+  assert.equal(own(assembleTable([{ ...r, roles: {} }], family, linkAll(r)), "p3").length, 3, "before: all three columns on the child");
+});
+test("the rule only withholds: with no role printed, a role printed two ways, or plan columns, the table is exactly as without the rule", () => {
+  const cases: [string, string[]][] = [
+    [`Insured persons: ${ANN}, ${BEN}, ${CY}`, ["Employee", "Dependants"]],
+    [`Employee: ${ANN}\nSpouse: ${ANN}\nInsured: ${BEN}, ${CY}`, ["Employee", "Dependants"]],
+    [`Employee: ${ANN}\tDependants covered: ${BEN} (spouse), ${CY} (child)`, ["Plan A", "Plan B"]],
+    [`Employee: ${ANN}\tDependants covered: ${BEN} (spouse), ${CY} (child)`, ["Employee Plus", "Dependants Plus"]],
+  ];
+  cases.forEach(([people, columns], i) => {
+    const r = certificate(10 + i, "S$", people, columns, [[300, 200], [120, 80]]);
+    const without = { ...r, roles: {} };
+    assert.deepEqual(assembleTable([r], family, linkAll(r)), assembleTable([without], family, linkAll(without)), people);
+    assert.ok(!(assembleTable([r], family, linkAll(r)).notForPerson ?? []).some((x) => /this document names the person/.test(x.why)), people);
+  });
+});
+test("a person whose role is not printed keeps every row while the others are told apart", () => {
+  const r = certificate(20, "S$", `Employee: ${ANN}\nAlso insured: ${BEN}\n${CY} (child)`, ["Employee", "Dependants"], [[300, 200], [120, 80]]);
+  const t = assembleTable([r], family, linkAll(r)), bare = assembleTable([{ ...r, roles: {} }], family, linkAll(r));
+  assert.deepEqual(own(t, "p1"), [`${COVER} [Employee] 300`]);
+  assert.deepEqual(own(t, "p3"), [`${COVER} [Dependants] 200`]);
+  assert.equal(own(t, "p2").length, 2);
+  assert.deepEqual(rowsFor(t, "p2"), rowsFor(bare, "p2"), "Ben's role is not printed: his rows are as without the rule");
+});
+test("a 'Not covered' cell in the dependants column never shows on the employee, and the employee's words never on a dependant", () => {
+  const page = `GROUP CERTIFICATE\nEmployee: ${ANN}\tDependants covered: ${BEN} (spouse)\nBenefit\tEmployee\tDependants\n${COVER}\tUS$300 per day\tUS$200 per day\nGroup Term Life\t24 times basic monthly salary\tNot covered`;
+  const room = `${COVER}\tUS$300 per day\tUS$200 per day`, life = "Group Term Life\t24 times basic monthly salary\tNot covered";
+  const r = read(30, page, [cover(ANN, room), cover(BEN, room)], [row(COVER, "Employee", "per_day", 300, room), row(COVER, "Dependants", "per_day", 200, room),
+    row("Group Term Life", "Employee", "words", null, life), row("Group Term Life", "Dependants", "not_covered", null, life)], [ANN, BEN]);
+  const t = assembleTable([r], family.slice(0, 2), linkAll(r));
+  const kinds = (id: string) => t.people.find((p) => p.id === id)!.rows.filter((x) => x.benefit === "Group Term Life").map((x) => `${x.column}:${x.figure.kind}`);
+  assert.ok(kinds("p1").every((k) => k.startsWith("Employee:")) && !kinds("p1").some((k) => /not_covered/.test(k)), kinds("p1").join());
+  assert.ok(kinds("p2").every((k) => k.startsWith("Dependants:")), kinds("p2").join());
+});
+
+// ---- 2. A money cap on the figure's own row ---------------------------------------------------------------------------
+
+function capRow(n: number, words: string, value: number, cap: number | null, capQuote: string | null, pays = "per_day") {
+  const quote = `Alternative accommodation\t${words}`;
+  const r = read(n, `POLICY SCHEDULE\nInsured: ${ANN}\nSection\tSum insured\n${COVER}\t$1,000\n${quote}\nExcess: the first $500 of each claim is not covered.`,
+    [{ ...cover(ANN, `${COVER}\t$1,000`), sumInsured: 1000 }], [row("Alternative accommodation", null, pays, value, quote, { cap, capQuote })], [ANN]);
+  return r.benefits[0];
+}
+test("'$150 per day, up to $4,500': the cap's printed words stay with the row", () => {
+  assert.deepEqual(capRow(40, "$150 per day, up to $4,500", 150, 4500, "up to $4,500").conditions, ["up to $4,500"]);
+  assert.deepEqual(capRow(41, "S$200 per visit, maximum S$2,000 per policy year", 200, 2000, "maximum S$2,000 per policy year", "amount").conditions, ["maximum S$2,000 per policy year"]);
+});
+test("no cap is added that the row does not print, that is the figure itself, or that a condition already says", () => {
+  assert.deepEqual(capRow(42, "$150 per day", 150, 500, "the first $500 of each claim").conditions, [], "another line's figure");
+  assert.deepEqual(capRow(43, "$150 per day", 150, 4500, "up to $4,500").conditions, [], "not printed anywhere");
+  assert.deepEqual(capRow(44, "up to $150 per day", 150, 150, "up to $150").conditions, [], "the cap is the figure");
+  const quote = "Alternative accommodation\t$150 per day, up to $4,500 in total";
+  const r = read(45, `POLICY SCHEDULE\nInsured: ${ANN}\n${COVER}\t$1,000\n${quote}`, [{ ...cover(ANN, `${COVER}\t$1,000`), sumInsured: 1000 }],
+    [row("Alternative accommodation", null, "per_day", 150, quote, { cap: 4500, capQuote: "up to $4,500", conditions: ["up to $4,500 in total"] })], [ANN]);
+  assert.deepEqual(r.benefits[0].conditions, ["up to $4,500 in total"]);
+});
+
+// ---- 3. A policy number the page check held back ----------------------------------------------------------------------
+
+test("a policy number with held-back digits is not shown; a whole one still is", () => {
+  const line = `${COVER}\tS$300 per day`;
+  const masked = `NTP-${NOT_CHECKED}-${NOT_CHECKED}`;
+  const held = read(50, `CERTIFICATE\nCertificate number: ${masked}\nInsured: ${ANN}\n${line}`, [cover(ANN, line, masked)], [row(COVER, null, "per_day", 300, line)], [ANN]);
+  assert.equal(held.covers[0].policyNumber, null);
+  const whole = read(51, `CERTIFICATE\nCertificate number: NTP-2026-55120\nInsured: ${ANN}\n${line}`, [cover(ANN, line, "NTP-2026-55120")], [row(COVER, null, "per_day", 300, line)], [ANN]);
+  assert.equal(whole.covers[0].policyNumber, "NTP-2026-55120");
+});
+
+// ---- 4. A row named only as life cover is cover for death -------------------------------------------------------------
+
+test("life cover names are Death; a name with any other word is left where it was", () => {
+  for (const name of ["Group Term Life", "Term Life", "Group Term Life Insurance", "Whole Life", "Life Insurance", "Life Assurance", "Group Life", "Group Life Cover", "Term Life (24 times salary)", "Whole Life Plan"])
+    assert.equal(categoryOfBenefit(name), "Death", name);
+  for (const name of ["Whole Life maturity benefit", "Term Life premium", "Life Assured", "Life", "Lifestyle benefit", "Whole Life cash value", "Group Life premium waiver", "Term Life conversion option"])
+    assert.notEqual(categoryOfBenefit(name), "Death", name);
+  assert.equal(categoryOfBenefit("Death Benefit"), "Death", "unchanged");
+});
+
+// ---- The member-tier label on the older pages -------------------------------------------------------------------------
+
+test("member tier: the person's own field label picks the column; another person's bracket on the line is not theirs", () => {
+  const text = `Master policy number: GEB-000417\tPolicyholder: Orbit Logistics Pte Ltd\nEmployee: ${ANN}\tDependants covered: ${BEN} (spouse), ${CY}\n(child)\nPeriod of insurance: 1 January 2026`;
+  const people = [ANN, BEN, CY], tiers = ["Employee", "Dependants"];
+  const tier = (name: string) => pickMemberTier({ tiers, clause: personClause(text, name, people), name });
+  assert.equal(tier(ANN), "Employee");
+  assert.equal(tier(BEN), "Dependants");
+  assert.equal(tier(CY), "Dependants");
+  // The clause is the person's alone.
+  assert.ok(!/spouse|child/i.test(personClause(text, ANN, people)!), personClause(text, ANN, people)!);
+  assert.match(personClause(text, CY, people)!, /\(child\)/);
+  // Without the other names the clause is as it was (older callers).
+  assert.equal(personClause("Insured: Tan Mei Ling (Plan B); Lim Xin Yi (child)", "Tan Mei Ling"), "Insured: Tan Mei Ling (Plan B)");
+});
+
+console.log(`benefit-table role columns: ${passed} passed, ${failures.length} failed`);
+for (const f of failures) console.log("  FAIL " + f);
+process.exit(failures.length ? 1 : 0);
