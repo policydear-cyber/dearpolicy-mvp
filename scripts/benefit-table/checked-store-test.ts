@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { buildId, readChecked, resumeStore, storeAvailable, writeChecked } from "@/lib/benefit-table/checked-store";
+import { buildId, readChecked, resumeStore, storeAvailable, writeChecked, storableKind } from "@/lib/benefit-table/checked-store";
 import { forgetCheckedMemory, pagesPrint, tableFor, type Db } from "@/lib/benefit-table/service";
 import type { CheckedReading } from "@/lib/benefit-table/check";
 
@@ -185,9 +185,16 @@ async function main() {
       forgetCheckedMemory();
       const marks: Record<string, number> = {};
       const timed = await tableFor(db, A, marks);
-      assert.deepEqual(Object.keys(marks).sort(), ["assemble", "check", "checkedHere", "list", "pages", "people", "prints", "rest", "store"]);
+      assert.deepEqual(Object.keys(marks).sort(), ["assemble", "check", "checkedHere", "keep_nul", "keep_number", "keep_other", "keep_undefined", "list", "pages", "people", "prints", "printDiffers", "rest", "store"].sort());
       for (const v of Object.values(marks)) assert.ok(Number.isFinite(v) && v >= 0);
       assert.equal(marks.checkedHere, 0, "taken from the store: nothing checked here");
+      for (const k of ["printDiffers", "keep_nul", "keep_number", "keep_other", "keep_undefined"]) assert.equal(marks[k], 0, k);
+      // Checked here (nothing stored yet): the fingerprints agree and the check can be kept, so every cause counts 0.
+      store.clear(); forgetCheckedMemory();
+      const here: Record<string, number> = {};
+      await tableFor(db, A, here);
+      assert.equal(here.checkedHere, 1);
+      for (const k of ["printDiffers", "keep_nul", "keep_number", "keep_other", "keep_undefined"]) assert.equal(here[k], 0, k);
       assert.deepEqual(JSON.parse(JSON.stringify(timed.table)), JSON.parse(JSON.stringify(afresh.t.table)));
       // Another build never uses the row.
       process.env.VERCEL_DEPLOYMENT_ID = "dpl_other";
@@ -216,6 +223,19 @@ async function main() {
     await new Promise((r) => setTimeout(r, 20)); // the write would come after the response
     assert.ok(asked.some((q) => q.startsWith("SELECT policy_id, page_number, text")), "the document was checked here");
     assert.ok(!asked.some((q) => q.includes("benefit_checked_readings")));
+  });
+
+  await test("why a check would not be kept is a word, never its content", async () => {
+    assert.equal(storableKind({ a: 1, b: ["x", null], c: { d: 0 } }), "ok");
+    assert.equal(storableKind({ a: undefined }), "undefined");
+    assert.equal(storableKind({ a: [1, undefined] }), "undefined");
+    assert.equal(storableKind({ a: NaN }), "number");
+    assert.equal(storableKind({ a: [Infinity] }), "number");
+    assert.equal(storableKind({ a: -0 }), "number");
+    assert.equal(storableKind({ a: "x\u0000y" }), "nul");
+    assert.equal(storableKind({ a: new Date(0) }), "other");
+    const loop: Record<string, unknown> = {}; loop.self = loop;
+    assert.equal(storableKind(loop), "other");
   });
 
   if (failures.length) { console.error(failures.join("\n")); process.exit(1); }

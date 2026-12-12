@@ -323,7 +323,8 @@ test("Payments summary reports where its time goes as numbers only, in a Server-
   assert.match(route, /const first = served\+\+ === 0;/);
   assert.match(route, /total;dur=\$\{done - started\}/, "total is milliseconds from the start of the request");
   // The table step's parts are numbers only too: each mark is passed through Number().
-  assert.match(route, /t_\$\{step\};dur=\$\{Number\(ms\) \|\| 0\}/);
+  assert.match(route, /\$\{COUNT_MARK\.test\(step\) \? "n" : "t"\}_\$\{step\};dur=\$\{Number\(ms\) \|\| 0\}/);
+  assert.match(route, /const COUNT_MARK = \/\^\(\?:checkedHere\|printDiffers\|keep_\[a-z\]\+\)\$\/;/);
 });
 
 test("sign-in: form values read at submit, button disabled only while busy, one navigation", () => {

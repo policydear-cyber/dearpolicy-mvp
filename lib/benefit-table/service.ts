@@ -7,7 +7,7 @@
  * checks, a re-read, a removed document or a removed person shows at once, and no stored row can go stale. */
 import { assembleTable, coverKeyOf, coversOf, sectionsOf, type BenefitTable, type Confirmation, type FamilyMember } from "./assemble";
 import { createHash } from "node:crypto";
-import { buildId, readChecked, storeAvailable, writeChecked } from "./checked-store";
+import { buildId, readChecked, storeAvailable, writeChecked, storableKind } from "./checked-store";
 import { runAfterResponse } from "@/lib/http/background";
 import { checkReading, foldChildColumns, type CheckedReading, type PageCurrencies, type SourceDoc } from "./check";
 import { activePredicate } from "@/lib/lifecycle/scopes";
@@ -739,6 +739,8 @@ async function load(db: Db, accountId: string, marks?: LoadMarks): Promise<Loade
   // (checkedOnce) is not sent its pages' text again, which was most of a warm load's time on a large library. Pages are
   // fetched for every other document that reads them: a stored reading to check, or a letter that may enclose a schedule.
   const counts = new Map<string, number>(), remembered = new Map<string, CheckedReading>(), fetched = new Set<string>();
+  /** For measuring only: each document's pages fingerprint as the database gave it. */
+  const dbPrints = new Map<string, string>();
   const [members, docs] = await Promise.all([family(db, accountId), documents(db, accountId, undefined, async (all) => {
     // A database that cannot give the fingerprints (an older engine, a test double) is sent every document's pages, as before.
     mark("list");
@@ -747,6 +749,7 @@ async function load(db: Db, accountId: string, marks?: LoadMarks): Promise<Loade
     if (!prints) { for (const d of all) fetched.add(d.id); return all; }
     const printOf = new Map(prints.map((p) => [String(p.policy_id), String(p.print)]));
     for (const p of prints) counts.set(String(p.policy_id), Number(p.pages));
+    if (marks) for (const d of all) dbPrints.set(d.id, printOf.get(d.id) ?? pagesPrint([]));
     // A check another server instance stored for this exact reading, pages, names and deploy is taken from the database, so a
     // cold instance does not work it out again (checked-store.ts); anything missing or odd is checked here as before.
     const keyOf = (d: (typeof all)[number]) => checkKey(d, printOf.get(d.id) ?? pagesPrint([]), stored.get(d.id)!);
@@ -782,7 +785,14 @@ async function load(db: Db, accountId: string, marks?: LoadMarks): Promise<Loade
     return [titled(r, documentCardTitle(d.file))];
   });
   mark("check");
-  if (marks) marks.checkedHere = fresh.length;
+  if (marks) {
+    marks.checkedHere = fresh.length;
+    // Why a document is checked again on a later load (counts only, never a name or content): its pages' fingerprint differs
+    // between the database and this server, so the remembered check is never found; or its check cannot be kept in the store.
+    const again = docs.filter((d) => fresh.some((f) => f.policyId === d.id));
+    marks.printDiffers = again.filter((d) => dbPrints.has(d.id) && dbPrints.get(d.id) !== pagesPrint(d.pages)).length;
+    for (const kind of ["nul", "undefined", "number", "other"] as const) marks[`keep_${kind}`] = fresh.filter((f) => storableKind(f.checked) === kind).length;
+  }
   // What was worked out here is stored for the next cold instance, after the response; a failure is ignored.
   const build = buildId();
   if (build && fresh.length) runAfterResponse(() => writeChecked(db, accountId, build, fresh));
