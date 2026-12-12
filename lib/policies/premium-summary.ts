@@ -300,7 +300,8 @@ export function tableLeftOutNote(tableLeftOut: TableLeftOut[], unsaid: Map<strin
     currency: ["its document does not say in what currency the premium is paid", "their documents do not say in what currency the premiums are paid"],
   };
   const namesOf = (xs: TableLeftOut[]) => [...new Set(xs.map((x) => x.name))];
-  const part = (names: string[], words: [string, string]) => names.length ? names.slice(0, 4).join(", ") + ": " + words[names.length === 1 ? 0 : 1] : null;
+  // Four are named; any more are counted ("and 2 more"), never dropped: every left-out premium is accounted for (TE, #719).
+  const part = (names: string[], words: [string, string]) => names.length ? names.slice(0, 4).join(", ") + (names.length > 4 ? " and " + (names.length - 4) + " more" : "") + ": " + words[names.length === 1 ? 0 : 1] : null;
   return (Object.keys(WHY) as TableLeftOut["why"][]).flatMap((why) => {
     const of = tableLeftOut.filter((x) => x.why === why);
     if (why !== "unclear") return [part(namesOf(of), WHY[why])];

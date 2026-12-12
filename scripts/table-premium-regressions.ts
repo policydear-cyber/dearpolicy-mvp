@@ -161,6 +161,12 @@ test("a plan row that shares the page's first-year line but prints no start is p
   assert.deepEqual(run([numbered, cover({ ...rider, policyNumber: "EX-2002" })]).leftOut, [{ name: "Example Total CI Plan", why: "unclear" }]);
   assert.deepEqual(run([numbered, cover({ ...rider, policyNumber: "EX 1001" })]).leftOut, [], "control: the same number, spaced differently");
   assert.deepEqual(run([plan, cover({ ...rider, premiumFrequency: "Annual" })]).leftOut, [{ name: "Example Total CI Plan", why: "unclear" }]);
+  // These documents print a frequency and a currency: neither narrower sentence would be true, so no single reason is
+  // recorded and the note keeps the wider wording (TE, #719).
+  for (const r of [run([numbered, cover({ ...rider, policyNumber: "EX-2002" })]), run([plan, cover({ ...rider, premiumFrequency: "Annual" })])]) {
+    assert.equal(r.unsaid.size, 0);
+    assert.equal(tableLeftOutNote(r.leftOut, r.unsaid, false), "The total leaves out Example Total CI Plan: its document does not say plainly how often, or in what currency, the premium is paid.");
+  }
   assert.deepEqual(run([rider]).items, []);
   assert.deepEqual(run([rider]).leftOut, [{ name: "Example Total CI Plan", why: "not_current" }]);
   // Control: the plan alone keeps its later figure from the anniversary.
@@ -257,6 +263,12 @@ test("a premium left out for one plain reason says that reason; anything less pl
   const mixed = run([cover({ premiumFrequency: null }), cover({ doc: "doc-b", premium: 55, premiumCurrency: null, currency: null })]);
   assert.equal(mixed.unsaid.size, 0);
   assert.equal(tableLeftOutNote(mixed.leftOut, mixed.unsaid, false), WIDE);
+  // More than four policies left out for one reason: four are named and the rest are counted, never dropped silently.
+  const five = run(["Alder", "Birch", "Cedar", "Dogwood", "Elm"].map((product, i) => cover({ doc: "doc-" + i, product: product + " Life", premium: 100 + i, premiumFrequency: null })));
+  assert.equal(five.leftOut.length, 5);
+  assert.equal(tableLeftOutNote(five.leftOut, five.unsaid, false), "The total leaves out Alder Life, Birch Life, Cedar Life, Dogwood Life and 1 more: their documents do not say how often the premiums are paid.");
+  const six = run(["Alder", "Birch", "Cedar", "Dogwood", "Elm", "Fir"].map((product, i) => cover({ doc: "doc-" + i, product: product + " Life", premium: 100 + i, premiumFrequency: null })));
+  assert.match(tableLeftOutNote(six.leftOut, six.unsaid, false)!, /Dogwood Life and 2 more: their documents/);
   // Other reasons are worded as before.
   assert.equal(tableLeftOutNote([{ name: NAME, why: "not_current" }], new Map(), false), "The total leaves out " + NAME + ": the premium its document prints may not be what is paid now.");
   assert.equal(tableLeftOutNote([], new Map(), false), null);
@@ -522,6 +534,9 @@ test("a page's one first-year premium is counted once, however many plans on it 
   const mixed = run([gbp("Thames Protect", 40, "Monthly"), gbp("Thames Income Rider", 300, "Yearly")], day("03/11/2026"));
   assert.deepEqual(mixed.items, []);
   assert.deepEqual(mixed.leftOut, [{ name: "Thames Protect", why: "unclear" }, { name: "Thames Income Rider", why: "unclear" }]);
+  // Each prints a frequency ("Monthly", "Yearly"): "does not say how often" would be untrue, so the wider wording stays (TE, #719).
+  assert.equal(mixed.unsaid.size, 0);
+  assert.equal(tableLeftOutNote(mixed.leftOut, mixed.unsaid, false), "The total leaves out Thames Protect, Thames Income Rider: their documents do not say plainly how often, or in what currency, the premiums are paid.");
   assert.deepEqual(run([gbp("Thames Protect", 40, "Monthly"), gbp("Thames Income Rider", 300, "Yearly")], day("03/11/2027")).items.map((i) => i.annual), [480, 300],
     "after the first year each plan's own premium counts");
   // Two policy numbers on one page carrying one first-year line: whose it is is not known (Critic R299 M2).
