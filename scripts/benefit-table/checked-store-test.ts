@@ -22,7 +22,7 @@ const reading = (documentId: string, extra: Record<string, unknown> = {}) => ({ 
 
 async function pg() {
   const db = new PGlite();
-  await db.exec(`CREATE TABLE accounts (id uuid PRIMARY KEY); CREATE TABLE policies (id uuid PRIMARY KEY, account_id uuid);
+  await db.exec(`CREATE TABLE accounts (id uuid PRIMARY KEY); CREATE TABLE policies (id uuid PRIMARY KEY, account_id uuid, lifecycle_state text NOT NULL DEFAULT 'active');
     INSERT INTO accounts VALUES ('${A}'), ('${B}'); INSERT INTO policies VALUES ('${D1}', '${A}'), ('${D2}', '${B}');`);
   await db.exec(readFileSync("sql/benefit-checked-readings.sql", "utf8"));
   await db.exec(readFileSync("sql/benefit-checked-readings.sql", "utf8")); // idempotent
@@ -71,6 +71,17 @@ async function main() {
     await writeChecked(run, A, "dpl_1", [{ policyId: D1, key: "k1", checked: reading(D1) }]);
     await run("UPDATE benefit_checked_readings SET checked=$1::jsonb WHERE policy_id=$2", [JSON.stringify(reading(D2)), D1]);
     assert.equal((await readChecked(run, A, "dpl_1", new Map([[D1, "k1"]]))).size, 0, "a row that names another document is ignored");
+  });
+
+  await test("a document deleted or scrubbed before the write, or not this household's, keeps nothing", async () => {
+    resumeStore();
+    const { run } = await pg();
+    await run("UPDATE policies SET lifecycle_state='deleted' WHERE id=$1", [D1]);
+    await writeChecked(run, A, "dpl_1", [{ policyId: D1, key: "k1", checked: reading(D1) }]);
+    assert.equal((await run("SELECT 1 FROM benefit_checked_readings", [])).length, 0, "a deleted document's check is not written");
+    await writeChecked(run, A, "dpl_1", [{ policyId: D2, key: "k2", checked: reading(D2) }]);
+    assert.equal((await run("SELECT 1 FROM benefit_checked_readings", [])).length, 0, "another household's document is not written for");
+    assert.equal(storeAvailable(), true);
   });
 
   await test("deleting the document deletes its stored check", async () => {
