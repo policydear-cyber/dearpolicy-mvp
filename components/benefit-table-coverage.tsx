@@ -170,9 +170,11 @@ function FigureChecks({checks,reload}:{checks:FigureCheck[];reload?:()=>Promise<
  * rule as the page's empty state). */
 function NoCoverShown({person,pending}:{person:Person;pending:boolean}){
   const askUpload=!pending&&!person.scheduleLines?.length;
+  // Uploading is the household owner's (components/household-role): a confirmed member is told who can, never to do it.
+  const canManage=useCanManageHousehold();
   return <section className="cov-person" id={`person-${person.id}`} data-testid="table-person">
     <div className="cov-person-head"><h2>{person.name}</h2></div>
-    <p className="muted cov-reading" data-testid="table-person-none">No cover is shown for {person.name} from your documents yet.{askUpload?<> If a policy covers {person.name}, upload its schedule or certificate on the <Link className="text-link" href="/policies">Documents page</Link>.</>:null}</p>
+    <p className="muted cov-reading" data-testid="table-person-none">No cover is shown for {person.name} from your documents yet.{askUpload?canManage?<> If a policy covers {person.name}, upload its schedule or certificate on the <Link className="text-link" href="/policies">Documents page</Link>.</>:<span data-testid="table-person-none-member"> If a policy covers {person.name}, the household owner can upload its schedule or certificate.</span>:null}</p>
     <TellUs person={person}/>
   </section>;
 }
@@ -211,6 +213,7 @@ export function unplacedByDocument(parts:{section:{key:string;section?:string|nu
 }
 
 export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload?:()=>Promise<void>}){
+  const canUpload=useCanManageHousehold();
   // "waiting" is only a document DearPolicy is reading now; it needs nothing from the household. A document the table
   // never reads, or whose table reading was not stored, is "no_table": said not to be shown here, which claims nothing
   // about what it holds (it may well have benefits), never as unread or sent to Read again. The chat reads every ready
@@ -252,7 +255,7 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
     {noTable.length?<p className="muted" data-testid="table-not-shown">{noTable.map(d=>d.name).join(", ")} {noTable.length===1?"isn’t shown on this page. You can still ask about it in chat.":"aren’t shown on this page. You can still ask about them in chat."}</p>:null}
     {/* "Upload one" only when nothing that could hold cover is on file: a household whose schedule is uploaded but not yet
         in this table is never told to upload a schedule. */}
-    {!people.length?<div className="empty-card">{data.documents.some(d=>["waiting","stalled","held","table_unread"].includes(d.state))?"No covers are shown from your documents yet.":"No covers yet. Upload a certificate, schedule or policy wording on the Documents page and DearPolicy reads it for you."}</div>:null}
+    {!people.length?<div className="empty-card">{data.documents.some(d=>["waiting","stalled","held","table_unread"].includes(d.state))?"No covers are shown from your documents yet.":canUpload?<>No covers yet. Upload a certificate, schedule or policy wording on the <Link className="text-link" href="/policies">Documents page</Link> and DearPolicy reads it for you.</>:<span data-testid="table-empty-member">No covers yet. The household owner can upload a certificate, schedule or policy wording, and DearPolicy reads it.</span>}</div>:null}
     {listed.length>1?<nav className="cov-people" aria-label="People">{listed.map(p=><a key={p.id} href={`#person-${p.id}`} onFocus={e=>e.currentTarget.scrollIntoView({inline:"nearest",block:"nearest"})}>{p.name} <span>{p.covers.length}</span></a>)}</nav>:null}
     {(()=>{const repeats=repeatedCards(listed,(p,c)=>rowsForCover(c as Cover,(listed.find(x=>x.id===p.id) as Person).covers,(listed.find(x=>x.id===p.id) as Person).rows).rows);return listed.map(person=>!person.covers.length?<NoCoverShown key={person.id} person={person} pending={data.documents.some(d=>["waiting","stalled","held","table_unread"].includes(d.state))}/>:<section className="cov-person" id={`person-${person.id}`} key={person.id} data-testid="table-person">
       <div className="cov-person-head"><h2>{person.name}</h2><span>{plural(person.covers.length,"cover")} · {plural(person.rows.length,"benefit")}</span></div>

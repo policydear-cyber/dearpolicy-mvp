@@ -6,6 +6,7 @@
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$|PROXY/i.test(k)) delete process.env[k];
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BenefitTableCoverage, type BenefitTableData } from "@/components/benefit-table-coverage";
@@ -51,6 +52,18 @@ test("nobody with cover: the page's empty state, never a section per person", ()
 });
 test("one person, with cover: no person links, as before", () => {
   assert.doesNotMatch(render([person("a", "Ana Silva", true)]), /cov-people/);
+});
+test("uploading is the owner's: a confirmed member is told who can upload, never to do it (overnight loop, 12 Dec)", () => {
+  const src = readFileSync("components/benefit-table-coverage.tsx", "utf8");
+  // Per person: the upload sentence and its link sit behind canManage; the member sentence carries no link and no "upload it".
+  assert.match(src, /askUpload\?canManage\?<> If a policy covers \{person\.name\}, upload its schedule or certificate on the <Link[^>]*href="\/policies">Documents page<\/Link>\.<\/>:<span data-testid="table-person-none-member"> If a policy covers \{person\.name\}, the household owner can upload its schedule or certificate\.<\/span>:null/);
+  // Whole page empty: the same split.
+  assert.match(src, /canUpload\?<>No covers yet\. Upload a certificate, schedule or policy wording on the <Link[^>]*href="\/policies">Documents page<\/Link> and DearPolicy reads it for you\.<\/>:<span data-testid="table-empty-member">No covers yet\. The household owner can upload a certificate, schedule or policy wording, and DearPolicy reads it\.<\/span>/);
+  assert.match(src, /const canUpload=useCanManageHousehold\(\);/);
+  // Rendered with the role not yet known (as for an owner): the upload step links to Documents, and no member wording shows.
+  const h = render([person("a", "Ana Silva", false)]);
+  assert.match(h, /No covers yet\. Upload a certificate, schedule or policy wording on the <a class="text-link" href="\/policies">Documents page<\/a>/);
+  assert.doesNotMatch(h, /table-empty-member|table-person-none-member/);
 });
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`coverage-people: ${passed} passed, fetches 0`);
