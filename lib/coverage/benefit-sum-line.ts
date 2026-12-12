@@ -73,8 +73,8 @@ export function lineLabel(evidenceText: string | null | undefined, amount: numbe
   return before.slice(start + 1).trim();
 }
 
-/** A unit a benefit's limit is counted by. A person, a life, a policy or the insured event itself is not one: "S$100,000 per life" and "S$100,000 per accident" may be the sum. */
-const LIMIT_UNIT = String.raw`(?:condition|claim|day|night|visit|session|treatment|consultation|week|month|item|tooth|fracture|trip|admission|hospitali[sz]ation|confinement|procedure|surgery)`;
+/** A unit a benefit's limit is counted by. A person, a life, a policy or the insured event itself is not one: "S$100,000 per life", "per accident" and "per trip" may be the sum. */
+const LIMIT_UNIT = String.raw`(?:condition|claim|day|night|visit|session|treatment|consultation|week|month|item|tooth|fracture|admission|hospitali[sz]ation|confinement|procedure|surgery)`;
 const PER_UNIT_AFTER = new RegExp(String.raw`^[\s,;(]*(?:(?:per|each|every|for\s+each|for\s+every|a|an)\s+(?:\p{L}+\s+)?${LIMIT_UNIT}\b|(?:up\s+to|max(?:imum)?(?:\s+of)?|limited\s+to)\s+\d+\s+(?:claims?|times|payments?|conditions?|days|nights|visits|weeks|months)\b)`, "iu");
 /**
  * Does the line print, right after the stored amount's own figure and on its own row, a limit counted per unit or a number

@@ -14,8 +14,8 @@ export function nameOnPage(person: string, pageText: string) {
  * another insured person (spouse, child, dependant, covered members), a second or joint life, or a life line naming someone
  * else. Fail-safe: a premium on such a page may be the other life's, so it is not used, even when it is in fact this
  * person's (TE #97). A line naming a thing that is insured ("Insured home: Blk 123 Example Road", "Insured vehicle: …") names
- * no life (fresh review round 2: a home schedule's premium was withheld for its address line). */
-const LIFE_LINE = /\b(?:(?:joint\s+)?life\s+(?:assured|insured)|assured|insured(?:\s+person)?|policy\s*holder|proposer|owner)\b(?!\s+(?:home|house|property|premises|address|location|building|contents|vehicle|car|motorcycle|items?|articles?|risk|trip|journey|destination|sum|amount|value|period)\b)[^:\t\n/]{0,20}[:\t][ \t]*:?[ \t]*([^\t\n]+)/gi;
+ * no life, only when the thing is the label's last word ("Insured vehicle driver: Bo Tan" still names one; Critic on #679) (fresh review round 2: a home schedule's premium was withheld for its address line). */
+const LIFE_LINE = /\b(?:(?:joint\s+)?life\s+(?:assured|insured)|assured|insured(?:\s+person)?|policy\s*holder|proposer|owner)\b(?!\s+(?:home|house|property|premises|address|location|building|contents|vehicle|car|motorcycle|items?|articles?|risk|trip|journey|destination|sum|amount|value|period)[ \t]*[:\t])[^:\t\n/]{0,20}[:\t][ \t]*:?[ \t]*([^\t\n]+)/gi;
 const HEADER_WORD = /^(?:premiums?|sum|benefits?|cessation|commencement|date|term|plan|amount|policy|basic|rider|insured|assured)$/;
 const OTHER_INSURED = /\b(?:spouses?|wife|husband|child(?:ren)?|sons?|daughters?|dependa?ents?|covered\s+(?:members?|persons?)|insured\s+members?|family\s+members?)\b|\b(?:life\s+(?:assured|insured)|insured(?:\s+person)?|assured)\s*(?:\(?\s*(?:2|3|ii|iii|two)\s*\)?)(?![\d.])|\bsecond\s+(?:life|insured)\b|\bjoint\s+life\b/i;
 const FIGURE_AFTER_LABEL = new RegExp(String.raw`${MONEY_SIGN}\s?\d[\d,]*(?:\.\d+)?`, "gi");

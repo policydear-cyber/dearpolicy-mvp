@@ -145,7 +145,7 @@ async function main() {
       assert.equal(perUnitLimitLine(e, a), true, e);
     // A sum per life, person, policy year or insured event may be the sum; a limit on another cell or line is not this figure's.
     for (const [e, a] of [["Sum assured: S$200,000", 200000], ["Death\tS$10,000", 10000], ["Accidental death S$100,000 per life", 100000], ["Critical illness RM 150,000 per insured person", 150000],
-      ["Personal accident S$100,000 per accident", 100000], ["Life cover S$500,000\tPremium S$1,200 per month", 500000], ["Death benefit S$50,000\nHospital cash S$100 per day", 50000],
+      ["Personal accident S$100,000 per accident", 100000], ["Sum insured S$100,000 per trip", 100000], ["Medical expenses overseas RM 300,000 for each trip", 300000], ["Life cover S$500,000\tPremium S$1,200 per month", 500000], ["Death benefit S$50,000\nHospital cash S$100 per day", 50000],
       ["Sum insured S$100,000 per policy year", 100000], ["Death S$10,000", 99], ["", 5], [null, 5]] as [string | null, number][])
       assert.equal(perUnitLimitLine(e, a), false, String(e));
   });

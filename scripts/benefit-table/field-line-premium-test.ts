@@ -55,6 +55,9 @@ test("two premium fields, a rider's or first-year premium field, or a field that
   assert.equal(read([HOLDER, "Policy date: 1 June 2024\tRider premium: S$2,480.00", sumLine], sumLine, 200000, 2480, "Rider premium: S$2,480.00").premium, null, "a rider's premium");
   assert.equal(read([HOLDER, "Policy date: 1 June 2024\tFirst year premium: S$2,480.00", sumLine], sumLine, 200000, 2480, "First year premium: S$2,480.00").premium, null, "a first-year premium");
   assert.equal(read([HOLDER, "Policy date: 1 June 2024\tSurrender value: S$2,480.00", sumLine], sumLine, 200000, 2480, "Surrender value: S$2,480.00").premium, null, "not a premium");
+  // A premium field whose value is not money gives none, given or filled in (Critic on #679).
+  for (const field of ["Annual premium: 12 months", "Annual premium: 5% discount applied", "Annual premium: 20 years"])
+    assert.equal(read([HOLDER, `Policy date: 1 June 2024\t${field}`, sumLine], sumLine, 200000, null, null).premium, null, field);
 });
 test("a premium field on a page that names another life is still withheld", () => {
   const sumLine = "Death benefit\tS$200,000", field = "Annual premium: S$2,480.00";
@@ -71,7 +74,8 @@ test('"Total annual premium" on its own line is a plain premium line, also when 
 test("a line naming a thing that is insured names no life; a line naming another person still does", () => {
   for (const line of ["Insured home: Blk 123 Example Road", "Insured property: 4 Sample Lane, Leeds", "Insured vehicle: Toyota Vios SLK 1234 A", "Insured address\t12 Jalan Contoh", "Insured premises: Unit 5 Example Park"])
     assert.equal(otherLife(`Insured: ${ANN}\n${line}\nAnnual premium: $228.00`, ANN, [ANN]), false, line);
-  for (const line of ["Insured: Bo Tan", "Insured person: Bo Tan", "Life assured\tBo Tan", "Policyholder: Bo Tan", "Insured vehicle owner: Bo Tan", "Insured home owner: Bo Tan", "Owner: Bo Tan"])
+  for (const line of ["Insured: Bo Tan", "Insured person: Bo Tan", "Life assured\tBo Tan", "Policyholder: Bo Tan", "Insured vehicle owner: Bo Tan", "Insured home owner: Bo Tan", "Owner: Bo Tan",
+    "Insured vehicle driver: Bo Tan", "Insured car driver\tBo Tan", "Insured trip traveller: Bo Tan", "Insured home occupant: Bo Tan"])
     assert.equal(otherLife(`Life assured: ${ANN}\n${line}\nAnnual premium: $228.00`, ANN, [ANN]), true, line);
   const sumLine = "A\tHousehold contents\t$70,000", field = "Annual premium: $228.00";
   const c = read([`Policy number: KH-1\tInsured: ${ANN}\tInsured home: Blk 123 Example Road`, `Period of insurance: 1 March 2027 to 29 February 2028\t${field}`, "Section\tWhat is covered\tSum insured", sumLine], sumLine, 70000, 228, field);

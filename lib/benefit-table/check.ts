@@ -212,7 +212,10 @@ const FIELD = /^\s*[\p{L}][\p{L} .'’/&()$£€-]{1,48}:\s*\S/u;
 const fieldsOf = (l: string) => { const cells = l.split("\t").map((c) => c.trim()).filter(Boolean); return cells.length >= 2 && cells.every((c) => FIELD.test(c)) ? cells : null; };
 /** The plain premium fields on the page's field lines: a cell whose label is a plain premium's and whose value prints a
  * figure ("Annual premium: S$2,480.00"). Each counts as one of the page's plain premium lines (fresh review round 2). */
-const premiumFieldCells = (text: string) => text.split("\n").flatMap((l) => fieldsOf(l) ?? []).filter((c) => /\d/.test(c.slice(c.indexOf(":") + 1)) && PLAIN_PREMIUM.test(labelOf(c.slice(0, c.indexOf(":")))));
+/** A premium field's value starts with its figure, with or without a money sign, and the figure is money: never a count of
+ * months or years or a percentage ("Annual premium: 12 months", "Annual premium: 5% discount applied"; Critic on #679). */
+const PREMIUM_FIELD_VALUE = new RegExp(String.raw`^\s*${MONEY_SIGN}?\s*\d[\d,]*(?:\.\d+)?(?![\d,.]|\s*(?:%|per\s*cent|months?|years?|yrs?|days?|weeks?|instal))`, "i");
+const premiumFieldCells = (text: string) => text.split("\n").flatMap((l) => fieldsOf(l) ?? []).filter((c) => PREMIUM_FIELD_VALUE.test(c.slice(c.indexOf(":") + 1)) && PLAIN_PREMIUM.test(labelOf(c.slice(0, c.indexOf(":")))));
 /** The page's plain premium lines: a label and its figure on one line ("Instalment Premium : 470.85"), and a figure set over
  * or under its label (stackedPremiumLines). */
 const plainPremiumLineCount = (text: string) =>
