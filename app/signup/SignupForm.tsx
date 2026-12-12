@@ -73,8 +73,11 @@ export default function SignupForm({ inviteOnly = false, footer = null }: { invi
 
   return (
     <div className="page" style={{ maxWidth: 420, paddingTop: 96 }}>
-      <h1>Create your account</h1>
-      <p className="lead">Keep your family&apos;s insurance documents in one place. See who is covered for what, and ask questions in plain English. Each answer shows the page it comes from.</p>
+      {/* Same policy folder as sign in, so the signed-out pages read as one set. */}
+      <div className="folder-face"><span className="folder-tab" aria-hidden="true">Your family&rsquo;s policies</span>
+        <h1>Create your account</h1>
+        <p className="lead">Keep your family&apos;s insurance documents in one place. See who is covered for what, and ask questions in plain English. Each answer shows the page it comes from.</p>
+      </div>
       {/* Said before the form, so an invited person uses the right address and anyone else knows before typing a password. */}
       {inviteOnly ? <p className="alert" role="note" data-testid="signup-invite-only">{INVITE_ONLY_NOTE}</p> : null}
       <form onSubmit={submit} className="field">
