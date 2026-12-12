@@ -2609,8 +2609,11 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     // cap's figure as money, after a cap word, and no condition already says them.
     if (pays !== "percent" && FIGURED.includes(pays) && value != null) {
       const claimed = num(b.cap), capWords = str(b.capQuote);
-      const rowWords = flat(ownRow.text ?? source.excerpt);
-      if (claimed != null && claimed > 0 && Math.abs(claimed - value) >= 0.005 && capWords && CAP_WORDS.test(capWords) && rowWords.includes(flat(capWords))
+      // On a row of several columns the cap must stand in the figure's own cell ("$150 per day <tab> $100 per day, up to
+      // $2,000": the cap is the second column's only; Test engineer #666).
+      const cells = (ownRow.text ?? source.excerpt).split("\t");
+      const inOwnCell = cells.some((cell) => flat(cell).includes(flat(capWords ?? "\u0000")) && printsNumber(cell, value));
+      if (claimed != null && claimed > 0 && Math.abs(claimed - value) >= 0.005 && capWords && CAP_WORDS.test(capWords) && inOwnCell
         && moneyCapPrinted(capWords, claimed, curOf(source.page).declared, curOf(source.page).mixed) && printedOnOwnRow(ownRow, claimed)
         && !conditions.some((c) => flat(c).includes(flat(capWords)) || printsNumber(c, claimed)))
         conditions.push(capWords.trim());

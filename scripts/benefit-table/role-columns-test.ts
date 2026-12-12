@@ -192,6 +192,13 @@ test("no cap is added that the row does not print, that is the figure itself, or
   assert.deepEqual(r.benefits[0].conditions, ["up to $4,500 in total"]);
 });
 
+test("a cap printed in another column's cell is not this column's", () => {
+  const quote = "Alternative accommodation\tS$150 per day\tS$100 per day, up to S$2,000";
+  const r = read(46, `GROUP CERTIFICATE\nInsured: ${ANN}\n${COVER}\tS$1,000\nBenefit\tEmployee\tDependants\n${quote}`, [{ ...cover(ANN, `${COVER}\tS$1,000`), sumInsured: 1000 }],
+    [row("Alternative accommodation", "Employee", "per_day", 150, quote, { cap: 2000, capQuote: "up to S$2,000" }), row("Alternative accommodation", "Dependants", "per_day", 100, quote, { cap: 2000, capQuote: "up to S$2,000" })], [ANN]);
+  assert.deepEqual(r.benefits.map((b) => b.conditions), [[], ["up to S$2,000"]]);
+});
+
 // ---- 3. A policy number the page check held back ----------------------------------------------------------------------
 
 test("a policy number with held-back digits is not shown; a whole one still is", () => {
@@ -213,7 +220,11 @@ test("life cover names are Death; a name with any other word is left where it wa
   // A bracket that may name another payment leaves the row alone (Critic #666).
   for (const name of ["Whole Life (Cash Value)", "Whole Life (Surrender Value)", "Term Life (Maturity)", "Whole Life (Paid-up)", "Life Insurance (Premium)", "Whole Life (Bonus)", "Group Term Life (Spouse)", "Whole Life (cash value 5,000)"])
     assert.notEqual(categoryOfBenefit(name), "Death", name);
-  assert.equal(categoryOfBenefit("Whole Life (death and terminal illness)"), "Death");
+  for (const name of ["Term Life (Disability 50%)", "Term Life (Permanent disability 100%)", "Term Life (Accelerated 50%)", "Whole Life (Advance payment 50%)", "Term Life (Living benefit 25%)",
+    "Group Life (Accelerated 50%)", "Term Life (Funeral expenses 5000)", "Term Life (Terminal Illness)", "Whole Life (Terminal Illness)", "Term Life (TPD)", "Term Life (Rider)", "Term Life (Option 1)", "Term Life (Plan A)"])
+    assert.notEqual(categoryOfBenefit(name), "Death", name);
+  for (const name of ["Group Term Life (Death)", "Term Life (Basic, 24x)", "Term Life (Coverage until age 65)", "Term Life (Level Term 20 years)", "Whole Life (sum assured)", "Group Life (basic salary multiple)"])
+    assert.equal(categoryOfBenefit(name), "Death", name);
   assert.equal(categoryOfBenefit("Death Benefit"), "Death", "unchanged");
 });
 

@@ -28,13 +28,16 @@ const NAMES: [string, RegExp][] = [
  * "Group Term Life" row left Death under Home's gaps). The whole name, brackets aside, must be the life cover's name: any
  * other word ("Whole Life maturity benefit", "Term Life premium", "Life Assured") leaves the row where its name puts it. */
 const LIFE_COVER_NAME = /^(?:group\s+)?(?:(?:term|whole)\s+life|life\s+(?:insurance|assurance)|(?<=group\s)life)(?:\s+(?:insurance|assurance|cover|benefit|plan))?$/i;
-/** A bracket beside a life cover's name is set aside only when it prints a figure or names the death payout itself
- * ("Term Life (24 times salary)", "Whole Life (death and terminal illness)"). Any other bracket ("Whole Life (Cash Value)",
- * "(Surrender Value)", "(Maturity)") may name another payment, so the row is left where its name puts it (Critic #666). */
-const LIFE_BRACKET_OK = /\d|\bdeath\b|\bterminal\s+illness\b|\bsum\s+(?:assured|insured)\b|\bsalary\b/i;
+/** A bracket beside a life cover's name is set aside only when it names the death payout itself, a multiple of salary, or
+ * a term or age ("Term Life (24 times salary)", "Group Term Life (Death)", "(Level Term 20 years)"). A bracket that may name
+ * another payment or event ("Whole Life (Cash Value)", "(Surrender Value)", "(Maturity)", "Term Life (Disability 50%)",
+ * "(Accelerated 50%)", "(Terminal Illness)", "(Funeral expenses 5000)") leaves the row where its name puts it: a figure
+ * that is not the death sum must never count as death cover (Critic and Test engineer, #666). */
+const LIFE_BRACKET_OK = /\d|\bdeath\b|\bsum\s+(?:assured|insured)\b|\bsalary\b/i;
+const LIFE_BRACKET_OTHER = /%|\b(?:value|maturity|matured|surrender|premiums?|bonus(?:es)?|cash|disab\w*|accelerat\w*|advance\w*|living|critical|illness(?:es)?|disease|funeral|tpd|permanent|expenses?|waiver|rider|option|accident\w*|income|loan|dividend|paid)\b/i;
 const isLifeCoverName = (benefit: string) => {
   const brackets = benefit.match(/\([^)]*\)/g) ?? [];
-  return brackets.every((b) => LIFE_BRACKET_OK.test(b) && !/\b(?:value|maturity|surrender|premium|bonus|cash)\b/i.test(b))
+  return brackets.every((b) => LIFE_BRACKET_OK.test(b) && !LIFE_BRACKET_OTHER.test(b))
     && LIFE_COVER_NAME.test(benefit.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim());
 };
 const ACC = String.raw`(?:accident\w*|injur(?:y|ies|ed))`;
