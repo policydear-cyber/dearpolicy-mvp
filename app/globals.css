@@ -2311,3 +2311,21 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 @media (max-width: 480px) { .chat-window { padding-inline: 0; border-color: transparent; } }
 /* A long document name in a source chip wraps from the left like the text above it, not centred. */
 .answer-chip-button, .answer-chip-button .answer-chip { text-align: left; }
+
+/* Detail pass, round 9 (12 Dec 2026). */
+/* Home on a wide screen, when a person has documents but no cover card: the short note sat beside the tall Ask panel and
+   left an empty block under it. The note tells them to ask, so the Ask panel now sits right under it across the page,
+   the question on the left and the example questions beside it. A phone already stacks them in this order. */
+@media (min-width: 1001px) {
+  .home-top:has(> .home-cards > [data-testid="home-no-cards"]) { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
+  .home-top:has(> .home-cards > [data-testid="home-no-cards"]) .home-ask-panel { position: static; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--sp-5); }
+  .home-top:has(> .home-cards > [data-testid="home-no-cards"]) .home-ask-panel > :not(.home-ask-examples) { grid-column: 1; }
+  .home-top:has(> .home-cards > [data-testid="home-no-cards"]) .home-ask-panel > .home-ask-examples { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+}
+/* The first-time currency box on a phone: same words and choices in less of the first screen. */
+@media (max-width: 420px) {
+  .alert.currency-prompt { padding: var(--sp-2) var(--sp-3) var(--sp-3); gap: var(--sp-2); }
+  .currency-prompt-text p:not(:first-child) { font-size: var(--fs-sm); line-height: 1.45; }
+}
+/* On the narrowest phones the dark logo's plate ran 6px under the plan pill; the logo is a little smaller there. */
+@media (max-width: 340px) { :root[data-theme="dark"] .mobile-bar .brand-logo { height: 18px; } }
