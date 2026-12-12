@@ -1791,6 +1791,11 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
   // The sign is the one the quoted words print with the figure ("$10,000" stays "$10,000" whatever the model wrote, R-H1).
   const printed = moneyFiguresIn(found.excerpt).find((f) => sameValue(f.value, value))!;
   const cur = currencyOf(printed.raw ?? raw, found.excerpt, doc, found.page);
+  // A bare "$" names no currency: where the stored reading or the benefit table already shows this very figure, for this
+  // person, in the household's set currency (settingCurrencyFigures) and the page still allows it, the chat shows it the
+  // same way with the same note, as Coverage does (fresh review 12 Dec: "$120, Currency not stated" beside Coverage's S$120).
+  const own = !cur.resolved && printed.currency === "$" && !moneyFiguresIn(found.excerpt).some((f) => f.currency !== "$") ? householdCurrencyFor(household, doc, found.page, value, st.person ?? null) : null;
+  if (own) return { ok: true, amount: { value, text: upTo(found.excerpt, printed.raw ? found.excerpt.indexOf(printed.raw) : -1) + formatMoney(SIGN[own] ?? own + " ", value), currencyResolved: true, illustration: false, fromSettings: true } };
   return { ok: true, amount: { value, text: upTo(found.excerpt, printed.raw ? found.excerpt.indexOf(printed.raw) : -1) + formatMoney(cur.sign, value), currencyResolved: cur.resolved, illustration: false } };
 }
 /** "Up to " when the quoted words print the figure as a limit ("Up to S$500 per incident", "up to maximum of $500",

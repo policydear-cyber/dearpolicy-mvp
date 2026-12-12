@@ -24,6 +24,7 @@ import { loadHousehold, renderLibrary, spouseMeant, type Household } from "./lib
 import { OTHER_EXCLUSIONS_ID, membersMentioned, otherExclusionsNote, samePerson } from "./other-exclusions";
 import { LIBRARY_CACHE_WRITE_RATE, ledgerUsage, modelFromChoice, type SimpleModel, type Turn } from "./model";
 import { aboutLibrary, answerAsText, NO_ANSWER, NOTHING_SHOWN, noteCoverNotCounted, readModelAnswer, sentences as sentencesOf, verifyAnswer, type VerifyReport } from "./verify";
+import { settingFiguresFromRows } from "./set-currency";
 import type { BenefitTable } from "@/lib/benefit-table/assemble";
 import { randomUUID } from "node:crypto";
 import { SUPERSEDED_NOTICE, supersededAnswerIds } from "@/lib/chat/stale-answers";
@@ -401,6 +402,8 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
   const table = live?.table ?? null;
   if (household.accountId !== request.accountId) throw new Error("The library read is for another household; refusing to answer");
   const rows = table ? chatRows(table, household) : null;
+  // A row the table shows in the household's set currency is shown the same way in the chat (set-currency.ts).
+  if (rows) settingFiguresFromRows(household, rows);
   const now = (deps.today ?? (() => new Date()))();
   const started = Date.now();
   const loadMs = started - loadStarted;
