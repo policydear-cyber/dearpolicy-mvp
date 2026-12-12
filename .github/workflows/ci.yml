@@ -156,6 +156,8 @@ jobs:
         run: npm run benefit-table:household-currency-display-test
       - name: Chat shows a bare "$" row in the household's set currency exactly where Coverage does (same figure, page and person; held documents and other currencies untouched)
         run: npm run benefit-table:chat-set-currency-test
+      - name: A premium card brings the other premiums the same policy charges that person (basic plan and riders together; parts, other people, other products and other documents never)
+        run: npm run benefit-table:policy-premiums-test
       - name: Chat library read (own household only; a "Not sure" upload is never said to be uploaded for its placeholder owner)
         run: npm run simple:offline-test
 
