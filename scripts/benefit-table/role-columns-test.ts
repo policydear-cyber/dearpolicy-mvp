@@ -246,6 +246,9 @@ test("member tier: the person's own field label picks the column; another person
   assert.notEqual(pickMemberTier({ tiers: plans, clause: personClause(two, "Lim Mei Ling", names), name: "Lim Mei Ling" }), "Plan A", "never the other person's plan");
   assert.equal(pickMemberTier({ tiers: plans, clause: personClause("LIM MEI LING Plan B, TAN WEI MING Plan A", "Tan Wei Ming", names), name: "Tan Wei Ming" }), "Plan A");
   assert.equal(pickMemberTier({ tiers: ["Employee", "Plan 1", "Plan 2"], clause: personClause("Dependants: LIM MEI LING Plan 1   Employee: TAN WEI MING  Plan 2", "Tan Wei Ming", names), name: "Tan Wei Ming" }), "Plan 2");
+  // A plan with no bracket between the previous person and this person's label is not read for either: asks, never the plain label column.
+  assert.equal(pickMemberTier({ tiers: ["Employee", "Plan 1", "Plan 2"], clause: personClause("Dependants: LIM MEI LING (spouse)   Benefit plan: Plan 2 Employee: TAN WEI MING", "Tan Wei Ming", names), name: "Tan Wei Ming" }), null);
+  assert.equal(pickMemberTier({ tiers: ["Employee", "Dependants"], clause: personClause("Dependants: LIM MEI LING (Plan B)   Employee: TAN WEI MING", "Tan Wei Ming", names), name: "Tan Wei Ming" }), "Employee");
   // The clause is the person's alone.
   assert.ok(!/spouse|child/i.test(personClause(text, ANN, people)!), personClause(text, ANN, people)!);
   assert.match(personClause(text, CY, people)!, /\(child\)/);
