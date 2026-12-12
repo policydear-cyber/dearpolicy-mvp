@@ -3,7 +3,7 @@
 import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useCanManageHousehold } from "@/components/household-role";
+import { useIsHouseholdOwner } from "@/components/household-role";
 import { formatMoney } from "@/lib/format/currency";
 import { premiumRowDetail, premiumSourceCaption } from "@/lib/format/premium-source";
 import type { CountedPremium, CountedPremiums } from "@/lib/policies/counted-premiums";
@@ -58,8 +58,9 @@ function PersonPremiums({ person }: { person: Person }) {
 export default function RecordsPage() {
   const [records,setRecords] = useState<RecordRow[]|null>(null); const [failed,setFailed] = useState(false);
   const [people,setPeople] = useState<Person[]|null>(null); const [peopleFailed,setPeopleFailed] = useState(false);
-  // Only the household owner can add a document, so only the owner is told to upload one.
-  const canManage = useCanManageHousehold();
+  // Only the household owner can add a document, so only a confirmed owner is told to upload one: a member never
+  // sees the line, even while the role is still loading.
+  const isOwner = useIsHouseholdOwner();
   // The premiums are added up on the server, which takes longer for a household with many documents: after a few seconds the
   // page says it is still working, so a long wait never looks frozen (Live tester 28 Nov: a blank wait of 14 seconds).
   const [slow,setSlow] = useState(false);
@@ -78,7 +79,7 @@ export default function RecordsPage() {
       {!people && !peopleFailed && <div className="empty-card" role="status">Loading what your cover costs…{slow?" Still working. This is taking longer than usual.":""}</div>}
       {people?.map((person)=><PersonPremiums person={person} key={person.id}/>)}
       {/* Said once for the page, not under each person: what the household can do about a premium a total leaves out (Live tester 12 Dec: the notes gave no next step). */}
-      {canManage&&people?.some((person)=>person.premiums?.uploadCanHelp===true)&&<p className="note" data-testid="left-out-next-step">To have a premium that is left out counted, upload a document that prints its amount and how often it is paid, such as the latest renewal notice or receipt, on <Link href="/policies" className="text-link">Documents</Link>.</p>}
+      {isOwner&&people?.some((person)=>person.premiums?.uploadCanHelp===true)&&<p className="note" data-testid="left-out-next-step">To have a premium that is left out counted, upload a document that prints its amount and how often it is paid, such as the latest renewal notice or receipt, on <Link href="/policies" className="text-link">Documents</Link>.</p>}
       {people && !people.length && <div className="empty-card">Add the people your policies cover in <Link href="/family" className="text-link">Account settings</Link>, then upload their documents. Their premiums are listed here.</div>}
       {/* Payment records wait until the premiums above have loaded (or failed): they arrive after the page does and would push this section down (Live tester, 26 Nov: layout shift 0.48 on Records). */}
       {(people||peopleFailed)&&<section className="section">
