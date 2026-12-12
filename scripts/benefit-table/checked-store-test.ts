@@ -117,7 +117,7 @@ async function main() {
     assert.deepEqual((await readChecked(run, A, "dpl_1", new Map([[D1, "k1"]]))).get(D1), only);
     await run("UPDATE benefit_checked_readings SET checked=$1::jsonb WHERE policy_id=$2", [JSON.stringify({ nulAs: "\uE000", checked: reading(D2) }), D1]);
     assert.equal((await readChecked(run, A, "dpl_1", new Map([[D1, "k1"]]))).size, 0, "a wrapped row that names another document is ignored");
-    for (const odd of [{ nulAs: "\uE000" }, { nulAs: "ab", checked: reading(D1) }, { nulAs: 1, checked: reading(D1) }, { nulAs: "\uE000", checked: null }, { nulAs: "\uE000", checked: "x" }]) {
+    for (const odd of [{ nulAs: "\uE000" }, { nulAs: "ab", checked: reading(D1) }, { nulAs: "a", checked: reading(D1) }, { nulAs: 1, checked: reading(D1) }, { nulAs: "\uE000", checked: null }, { nulAs: "\uE000", checked: "x" }]) {
       await run("UPDATE benefit_checked_readings SET checked=$1::jsonb WHERE policy_id=$2", [JSON.stringify(odd), D1]);
       assert.equal((await readChecked(run, A, "dpl_1", new Map([[D1, "k1"]]))).size, 0, JSON.stringify(odd));
     }

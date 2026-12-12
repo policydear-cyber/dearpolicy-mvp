@@ -84,8 +84,9 @@ function storedForm(checked: unknown): unknown | null {
 function unwrapped(stored: unknown): unknown {
   if (!stored || typeof stored !== "object" || Array.isArray(stored)) return stored;
   const o = stored as Row;
-  if (typeof o.nulAs !== "string" || o.nulAs.length !== 1 || !("checked" in o) || "documentId" in o) return stored;
-  return swapped(o.checked, o.nulAs, NUL);
+  // Only the one stand-in this code writes is undone: a row saying any other character is not a wrapper.
+  if (o.nulAs !== STAND_IN || !("checked" in o) || "documentId" in o) return stored;
+  return swapped(o.checked, STAND_IN, NUL);
 }
 
 /** Why a check would not be kept (writeChecked keeps only what JSON gives back unchanged), as a word and never its content:
