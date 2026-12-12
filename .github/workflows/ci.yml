@@ -255,6 +255,9 @@ jobs:
       - name: Benefit group headings and document names
         run: npm run policies:benefits-document-name-test
 
+      - name: Schedule says once what every row repeats
+        run: npm run policies:schedule-repeats-test
+
       - name: Documents card titles and matched names
         run: npm run policies:doc-card-title-test
 
