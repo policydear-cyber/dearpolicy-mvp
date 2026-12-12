@@ -4,6 +4,7 @@
  * Made-up rows only. Pure: no database, no network, no model.
  *   node --import tsx scripts/policies/document-filter-test.ts */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { authorityLabel, cardKindLabel, isOwnDocument, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
 
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$|PROXY/i.test(k)) delete process.env[k];
@@ -81,6 +82,15 @@ test("a pack filed as a letter whose reading found a cover is never called Corre
   for (const reading_policy of [false, null, undefined]) assert.equal(authorityLabel(card({ document_role: "insurer_letter", document_authority_label: "Correspondence", reading_policy, linked_people: chosen })), "Correspondence");
   // Only a letter can be a pack's cover letter: a claim decision, bill, screenshot or notes is never renamed, nor any other role.
   for (const role of ["claim_decision", "medical_bill", "app_screenshot", "personal_notes", "policy_wording", null]) assert.ok(!readAsPolicyDocument({ document_role: role, reading_policy: true }), String(role));
+});
+test("'Needs a look' lists exactly the documents the fold never hides, and is offered only when there are some", () => {
+  const page = readFileSync("app/policies/page.tsx", "utf8");
+  // One rule for both: a card that cannot fold is a card that needs a look.
+  assert.match(page, /const needsALook = \(p: Policy\) => !foldable\(p, family, notFamily, planChoice, !!benefitReading\[p\.id\]\);/);
+  assert.match(page, /splitAfter\(shown, DOCUMENTS_SHOWN_FIRST, \(p\) => !foldable\(p, family, notFamily, planChoice, !!benefitReading\[p\.id\]\)/);
+  assert.match(page, /filter === "attention" && needsALook\(p\)/);
+  assert.match(page, /attention: forPerson\.filter\(needsALook\)\.length/);
+  assert.match(page, /\{\(counts\.attention > 0 \|\| filter === "attention"\) && <button className=\{filter === "attention" \? "active" : ""\} data-testid="filter-needs-a-look" onClick=\{\(\) => setFilter\("attention"\)\}>Needs a look <b>\{counts\.attention\}<\/b><\/button>\}/);
 });
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`document-filter: ${passed} passed, fetches 0`);
