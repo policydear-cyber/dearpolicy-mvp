@@ -525,6 +525,8 @@ export default function PoliciesPage() {
   const attentionCount = forPerson.filter(needsALook).length;
   // When the last such document is settled while this filter is on, the page shows everything again, not an empty list.
   const view: Filter = filter === "attention" && attentionCount === 0 ? "all" : filter;
+  // And the choice itself goes back to All, so a document that needs a look later never narrows the list on its own (Critic, TE #682).
+  useEffect(() => { if (filter === "attention" && attentionCount === 0) setFilter("all"); }, [filter, attentionCount]);
   const shown = forPerson.filter((p) => view === "all" || view === "personal" && isOwnDocument(p) || view === "reference" && !isOwnDocument(p) || view === "attention" && needsALook(p) || false);
   // The first card shown that says "Read in part": it carries the whole next step; later ones carry the part that differs.
   const firstReadInPartId = shown.find((p) => p.processing_status === "ready" && !isProcessing(p) && readInPartAdvice(p.processing_message))?.id ?? null;
