@@ -1589,6 +1589,35 @@ function whoseRows(documentId: string, b: CheckedBenefit, coverKey: string, cove
   // the #447 merge: "per insured person" rows in an "aged 65 and over" section, or with a child's rate beside them).
   return bySum;
 }
+/** A column heading's name words for otherLifeColumn: brackets ("Ann Lee (Policyholder)"), a title before the name ("Mr",
+ * "Ms", "Dr") and an id after it (a word with a digit: "S1234567A") are not part of the name. */
+const headingName = (column: string) => norm(column.replace(/\([^()]*\)|\[[^\[\]]*\]/g, " ")).split(" ").filter((w, i, all) => w && !(/\d/.test(w) && i > 0)
+  && !(/^(?:mr|mrs|ms|miss|mdm|madam|mdme|dr|master|encik|puan|cik)$/.test(w) && all.length > 2));
+const lifeWords = (name: string) => norm(name).split(" ").filter(Boolean);
+const sameWords = (a: string[], b: string[]) => a.length === b.length && a.every((w) => b.includes(w));
+/** Two spellings that may be one person: every word of the shorter is a word of the longer, an initial standing for a word
+ * that starts with it ("Ann Lee" / "Ann Mei Lee", "A. Lee" / "Ann Lee"). */
+const alikeNames = (a: string[], b: string[]) => { const [few, many] = a.length <= b.length ? [a, b] : [b, a];
+  return few.length > 0 && few.every((w) => many.some((m) => m === w || (w.length === 1 && m.startsWith(w)) || (m.length === 1 && w.startsWith(m)))); };
+/** Why a row in a column headed with a person's life is not this person's, or null. The heading is one of the document's
+ * named lives: the full name or a life label before it (headingIsLife), also with a title, a bracket or an id around the
+ * name or its words in another order ("Mr Ann Lee", "Ann Lee (Policyholder)", "LEE, ANN"; Test engineer on #674). It is not
+ * this person's own name, and this person's name is a full name too (a given name alone tells no two people apart, so
+ * nothing is withheld on it). A heading that may be this person's own name spelt another way ("Ann Mei Lee" for Ann Lee,
+ * "A. Lee") withholds nothing, unless the document also names this person exactly: then the other spelling is someone
+ * else's (Critic on #674: a person's own column must never be left off for its spelling). */
+export function otherLifeColumn(column: string | null, person: string, names: string[]): string | null {
+  if (!column) return null;
+  const own = lifeWords(person);
+  if (own.length < 2) return null;
+  const head = headingName(column), cleaned = head.join(" ");
+  const isHead = (name: string) => { const w = lifeWords(name); return w.length >= 2 && (headingIsLife(column, [name]) || headingIsLife(cleaned, [name]) || sameWords(head, w)); };
+  const headed = names.filter(isHead);
+  if (!headed.length || isHead(person)) return null;
+  const namedExactly = names.some((n) => sameWords(lifeWords(n), own));
+  if (!namedExactly && headed.some((n) => alikeNames(lifeWords(n), own))) return null;
+  return `printed in the column headed "${column.trim()}", another person on this document`;
+}
 /** The role the document that prints this person's cover gives them (check.ts roles), by their name as printed there. */
 function printedRoleOf(readings: CheckedReading[], c: PersonCover): Role | null {
   const roles = readings.find((x) => x.documentId === c.source.documentId)?.roles;
@@ -1903,6 +1932,11 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       // left off their table, with the reason kept (notForPerson), on their own certificate too: a shared certificate's
       // column for another class of life was never printed for them. Only for a table of the document that prints the
       // person's cover: a role printed on one document says nothing about another document's columns (Critic #666).
+      // A row in a column headed with another named life of the same document ("Benefit | Ann Lee | Cy Lee") is that
+      // life's: never shown under this person, whatever placed the row (a cover's own line is printed once for every
+      // column; second review round, 12 Dec: one person's accidental death sum showed under the other person too).
+      const lifeWhy = r.documentId !== c.source.documentId ? null : otherLifeColumn(b.column, c.person, [...r.namedPeople, ...(r.coverPeople ?? [])]);
+      if (lifeWhy) { notForPerson.push({ personId: p.id, benefit: b.benefit, section: b.section, column: b.column, why: lifeWhy, source: b.source }); continue; }
       const roleWhy = r.documentId !== c.source.documentId ? null : roleColumnProblem(b.column, r.benefits.filter((x) => norm(x.section) === norm(b.section)).map((x) => x.column), printedRoleOf(readings, c));
       if (roleWhy) { notForPerson.push({ personId: p.id, benefit: b.benefit, section: b.section, column: b.column, why: roleWhy, source: b.source }); continue; }
       const sibling = r.documentId === c.source.documentId ? shareBaseCover(b, c, p.covers) : null;
