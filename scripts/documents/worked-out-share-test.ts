@@ -26,6 +26,16 @@ test("a line that prints its amount, prints no percentage, or has no amount is c
     ["Early stage major illness\t20% of the sum assured", null]] as [string | null, number | null][])
     assert.equal(isWorkedOutShare({ evidenceText, amount }), false, String(evidenceText));
 });
+test("a line that prints another number the amount does not follow from may be a mis-read figure: counted as before (Critic on #686)", () => {
+  for (const [evidenceText, amount] of [["Co-insurance 10% up to S$25,500", 25000], ["Co-insurance 10% up to S$25,500", 2550.5], ["Accidental death 100% of S$200,000", 20000],
+    ["Hospital cash S$100 per day (80% reimbursement)", 1000], ["Outpatient 80% reimbursed, max S$1,200 per year", 12000], ["Dental 70% of bill up to RM500", 5000],
+    ["Early stage 20% of the sum assured S$120,000", 12400]] as [string, number][])
+    assert.equal(isWorkedOutShare({ evidenceText, amount }), false, `${evidenceText} / ${amount}`);
+  // The amount is a printed percentage of a printed figure: worked out.
+  for (const [evidenceText, amount] of [["Early stage 20% of the sum assured S$120,000", 24000], ["Loss of one eye 50% of HK$300,000", 150000],
+    ["Minor burns 12.5% of £80,000", 10000]] as [string, number][])
+    assert.equal(isWorkedOutShare({ evidenceText, amount }), true, `${evidenceText} / ${amount}`);
+});
 test("the reader leaves worked-out shares out of the household's message, the review flag and its reason", () => {
   const src = readFileSync("lib/rag/ingest.ts", "utf8");
   assert.match(src, /const unverifiedPrinted = [^\n]*!c\.evidenceVerified && !isWorkedOutShare\(c\)/);

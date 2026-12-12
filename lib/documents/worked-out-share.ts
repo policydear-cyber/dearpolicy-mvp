@@ -6,12 +6,18 @@
  * table works the same share out from the printed sum (fresh review, 12 Dec: a clean digital schedule with three
  * percentage rows was badged "Some amounts not used" while Coverage showed every amount).
  *
- * True only when the line prints a percentage and does not print the stored amount. A line that prints the amount, or
- * prints no percentage, is counted as before. Pure.
+ * True only when the line prints a percentage, does not print the stored amount, and either prints no other number
+ * ("20% of the sum assured") or the stored amount is one of its printed percentages of one of its other printed numbers
+ * ("20% of the sum assured S$120,000" stored as 24,000). A line that prints another number the amount does not follow from
+ * ("Co-insurance 10% up to S$25,500" stored as 25,000) may be a mis-read figure, so it is counted as before (Critic on
+ * #686). So is a line that prints its amount or prints no percentage. Pure.
  */
 export function isWorkedOutShare(c: { amount?: number | null; evidenceText?: string | null }): boolean {
   const text = String(c.evidenceText ?? "");
-  if (c.amount == null || !/\d\s*%|\d\s*per\s*cent\b/i.test(text)) return false;
-  const printed = (text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => Number(n.replace(/,/g, "")));
-  return !printed.some((n) => Math.abs(n - c.amount!) < 0.005);
+  if (c.amount == null) return false;
+  const percents = [...text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(?:%|per\s*cent\b)/gi)].map((m) => Number(m[1].replace(/,/g, "")));
+  if (!percents.length) return false;
+  const others = (text.replace(/\d[\d,]*(?:\.\d+)?\s*(?:%|per\s*cent\b)/gi, " ").match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => Number(n.replace(/,/g, "")));
+  if (others.some((n) => Math.abs(n - c.amount!) < 0.005)) return false;
+  return others.length === 0 || percents.some((p) => others.some((n) => Math.abs((p / 100) * n - c.amount!) < 0.01));
 }
