@@ -58,6 +58,13 @@ test("two premium fields, a rider's or first-year premium field, or a field that
   // How often it is paid, after the figure, does not stop it ("S$210.00 monthly"; Critic on #679).
   for (const [field, p] of [["Monthly premium: S$210.00 monthly", 210], ["Annual premium: S$2,480.00 yearly", 2480]] as [string, number][])
     assert.equal(read([HOLDER, `Policy date: 1 June 2024\t${field}`, sumLine], sumLine, 200000, null, null).premium, p, field);
+  // A number grouped with spaces is never read as its first group, as a field or on a plain line; a bare count before a
+  // frequency word is no premium (Test engineer on #679).
+  for (const field of ["Annual premium: S$ 2 480", "Annual premium: S$12\u202f480.00", "Annual premium: 2\u00a0480", "Annual premium: 12 monthly", "Premium: 6 weekly"])
+    assert.equal(read([HOLDER, `Policy date: 1 June 2024\t${field}`, sumLine], sumLine, 200000, null, null).premium, null, field);
+  for (const line of ["Annual premium : S$ 2 480", "Instalment Premium : 12\u202f480.00"]) assert.equal(read([HOLDER, line, sumLine], sumLine, 200000, null, null).premium, null, line);
+  assert.equal(read([HOLDER, "Policy date: 1 June 2024\tAnnual premium: 2480 monthly", sumLine], sumLine, 200000, null, null).premium, null);
+  assert.equal(read([HOLDER, "Policy date: 1 June 2024\tAnnual premium: 210.50 monthly", sumLine], sumLine, 200000, null, null).premium, 210.5);
   // A premium field whose value is not money gives none, given or filled in (Critic on #679).
   for (const field of ["Annual premium: 12 months", "Annual premium: 5% discount applied", "Annual premium: 20 years"])
     assert.equal(read([HOLDER, `Policy date: 1 June 2024\t${field}`, sumLine], sumLine, 200000, null, null).premium, null, field);
