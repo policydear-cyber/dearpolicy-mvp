@@ -14,6 +14,9 @@ let served = 0;
 
 // What each person's cover costs, counted exactly as Home counts it (the same computation), so Payments and Home agree.
 // Read only: no document is read and nothing is written here, unlike the dashboard's background work.
+/** Marks that are a count of documents, not milliseconds: written as n_<name>, where a time is t_<name>. */
+const COUNT_MARK = /^(?:checkedHere|printDiffers|keep_[a-z]+)$/;
+
 export async function GET(request: NextRequest) {
   try {
     const started = Date.now();
@@ -39,7 +42,7 @@ export async function GET(request: NextRequest) {
     const done = Date.now();
     // Where the time goes, for whoever measures the page (read from the response's Server-Timing header). Numbers only:
     // no name, figure or household id is written here.
-    const timing = `auth;dur=${afterAuth - started}, family;dur=${afterFamily - afterAuth}, table;dur=${afterTable - afterFamily}, people;dur=${done - afterTable}, total;dur=${done - started}, ${first ? "cold" : "warm"};dur=0${Object.entries(marks).map(([step, ms]) => `, t_${step};dur=${Number(ms) || 0}`).join("")}`;
+    const timing = `auth;dur=${afterAuth - started}, family;dur=${afterFamily - afterAuth}, table;dur=${afterTable - afterFamily}, people;dur=${done - afterTable}, total;dur=${done - started}, ${first ? "cold" : "warm"};dur=0${Object.entries(marks).map(([step, ms]) => `, ${COUNT_MARK.test(step) ? "n" : "t"}_${step};dur=${Number(ms) || 0}`).join("")}`;
     console.info(`premiums/summary ${timing} people=${people.length}`);
     return NextResponse.json(maskShownText({ people }), { headers: { "Server-Timing": timing } });
   } catch (error) {

@@ -49,6 +49,26 @@ export async function readChecked(db: Db, accountId: string, build: string, want
   return found;
 }
 
+/** Why a check would not be kept (writeChecked keeps only what JSON gives back unchanged), as a word and never its content:
+ * "nul" (a NUL character jsonb cannot hold), "undefined" (a value JSON drops), "number" (NaN, an infinity or minus zero),
+ * "other" (anything else JSON changes), or "ok". For measuring only (service.ts load marks). */
+export function storableKind(checked: unknown): "ok" | "nul" | "undefined" | "number" | "other" {
+  try {
+    const json = JSON.stringify(checked);
+    if (json.includes("\\u0000")) return "nul";
+    if (isDeepStrictEqual(JSON.parse(json), checked)) return "ok";
+  } catch { return "other"; }
+  let undef = false, number = false;
+  const walk = (v: unknown): void => {
+    if (v === undefined) { undef = true; return; }
+    if (typeof v === "number") { if (!Number.isFinite(v) || Object.is(v, -0)) number = true; return; }
+    if (Array.isArray(v)) { for (const x of v) walk(x); return; }
+    if (v && typeof v === "object") for (const x of Object.values(v as Record<string, unknown>)) walk(x);
+  };
+  walk(checked);
+  return undef ? "undefined" : number ? "number" : "other";
+}
+
 /** Keeps these checks, only for a document that is still on file in this household (a document deleted and scrubbed since the load keeps nothing; the document's row is locked for the statement, so a delete in progress is waited for and then seen). Only a check that survives JSON unchanged is kept (nothing lost to undefined, NaN or a date), so what
  * is read back is exactly what was worked out. One statement; a failure pauses the store and is otherwise ignored. */
 export async function writeChecked(db: Db, accountId: string, build: string, items: { policyId: string; key: string; checked: CheckedReading }[]): Promise<void> {
