@@ -49,6 +49,7 @@ const MIGRATIONS = [
   "sql/household-plans.sql",
   "sql/policy-folders.sql",
   "sql/policy-folders-auto.sql",
+  "sql/benefit-checked-readings.sql",
 ];
 
 async function main() {

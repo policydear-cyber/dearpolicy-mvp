@@ -46,7 +46,7 @@ DECLARE
     'model_executions', 'model_usage',
     'scan_provider_events', 'processing_failure_diagnostics',
     'claim_reviewers', 'claim_review_assignments', 'claim_reviewer_audit_log',
-    'household_plans', 'household_question_counts'
+    'household_plans', 'household_question_counts', 'benefit_checked_readings'
   ];
 BEGIN
   FOREACH t IN ARRAY infra LOOP

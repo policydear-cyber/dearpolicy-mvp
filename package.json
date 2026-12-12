@@ -29,6 +29,7 @@
     "benefit-table:image-check-test": "node --import tsx scripts/benefit-table/image-check-test.ts",
     "benefit-table:long-document-test": "node --import tsx scripts/benefit-table/long-document-test.ts",
     "benefit-table:speed-test": "node --import tsx scripts/benefit-table/speed-test.ts",
+    "benefit-table:checked-store-test": "node --import tsx scripts/benefit-table/checked-store-test.ts",
     "benefits:load-speed-test": "node --import tsx --test scripts/benefits/load-speed-test.ts",
     "benefits:warm-ping-test": "node --import tsx --test scripts/benefits/warm-ping-test.ts",
     "benefit-table:unread-notice-test": "node --import tsx scripts/benefit-table/unread-notice-test.ts",
