@@ -78,7 +78,7 @@ export default function PlanUsagePage(){
     <div className="section-heading"><div><h2>Your plan</h2><p>What your household&rsquo;s plan includes and how much of it is used. Answers you already have stay here on every plan.</p></div></div>
     {error&&<div className="alert error" role="alert"><strong>Your plan couldn&rsquo;t be loaded.</strong><span> Refresh the page in a moment.</span></div>}
     {upgraded&&<div className="alert" role="status" data-testid="plan-upgraded"><strong>Thank you.</strong><span> Your new plan shows here within a minute. Refresh the page if it hasn&rsquo;t changed yet.</span></div>}
-    {sub&&plan&&<section className="section" data-testid="plan-current">
+    {sub&&plan&&<section className="section plan-current" data-testid="plan-current">
       <div className="section-heading"><div>
         <div className="eyebrow">{plan.id==="free"?formatSgd(0):sub.interval==="year"?`${formatSgd(plan.priceYearlySgd)} a year`:`${formatSgd(plan.priceMonthlySgd)} a month`}</div>
         <h3>{plan.name} plan</h3>
