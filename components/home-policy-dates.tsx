@@ -48,7 +48,7 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
       ? (list.findIndex((x) => x.state === "no_date") === i && undatedCount > 1
         ? <li key="undated" className="home-date no_date" data-state="no_date" data-testid="home-dates-undated">
           <div className="home-date-head"><strong>{undatedCount} policies</strong><DateChip p={p} /></div>
-          <p>{undated.join(", ")}</p>
+          <p>{undated.join("; ")}</p>
         </li>
         : undatedCount > 1 ? null : <li key={p.key} className="home-date no_date" data-state="no_date"><div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div></li>)
       : <li key={p.key} className={`home-date ${p.state}`} data-state={p.state}>

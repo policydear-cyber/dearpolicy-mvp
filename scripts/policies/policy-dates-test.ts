@@ -162,12 +162,13 @@ test("Home shows the list and never the words 'Ended' or 'expired' for a passed 
 
 test("policies printing no end date fold into one line on Home: each name once, a shared name counted", () => {
   const row = (name: string, state: "no_date" | "until") => ({ name, state });
-  assert.deepEqual(undatedNames([row("Dated", "until"), row("Policy wording", "no_date"), row("Scheme", "no_date"), row("Policy wording", "no_date")]), ["Policy wording (2)", "Scheme"]);
+  assert.deepEqual(undatedNames([row("Dated", "until"), row("Policy wording", "no_date"), row("Scheme", "no_date"), row("Policy wording", "no_date")]), ["Policy wording (2 documents)", "Scheme"]);
   assert.deepEqual(undatedNames([row("Dated", "until")]), []);
   const ui = readFileSync("components/home-policy-dates.tsx", "utf8");
   assert.match(ui, /data-testid="home-dates-undated"/);
   assert.match(ui, /undatedCount > 1 \? null :/, "a single undated policy keeps its own row");
   assert.match(ui, /\{undatedCount\} policies/);
+  assert.match(ui, /undated\.join\("; "\)/, "names are parted by a semicolon: a name may hold a comma");
   // The browser component takes only types from policy-dates.ts (it reaches server-only code); the helper imports nothing.
   assert.match(ui, /import type \{ PolicyDate \} from "@\/lib\/policies\/policy-dates"/);
   assert.doesNotMatch(readFileSync("lib/policies/undated-names.ts", "utf8"), /^import /m);
