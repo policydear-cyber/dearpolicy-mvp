@@ -95,7 +95,8 @@ test("the Schedule page uses both, and the helper has no imports", () => {
   assert.match(page, /\{plans&&planOf\(basisOf\(benefit\)\)&&<small className="pays-basis" data-testid="schedule-row-plan">Sum insured used: \{planOf\(basisOf\(benefit\)\)\}<\/small>\}/);
   assert.match(page, /p\.lines\.map\(c=>`\$\{c\.owner\}: \$\{c\.amount\}`\)\.join\("; "\)/);
   // A share row with no sum says so, so it is never read as using its neighbours' sum (Critic #684).
-  assert.match(page, /\{plans&&benefit\.formulaKind==="sum_insured"&&!planOf\(basisOf\(benefit\)\)&&<small className="pays-basis" data-testid="schedule-row-no-sum">Not worked out on the sums above\.<\/small>\}/);
+  // Only a row that states a share: a row with no amount in use already says so, and the mark there was noise (Live tester 12 Dec, 22 rows).
+  assert.match(page, /\{plans&&line\.established&&benefit\.formulaKind==="sum_insured"&&!planOf\(basisOf\(benefit\)\)&&<small className="pays-basis" data-testid="schedule-row-no-sum">Not worked out on the sums above\.<\/small>\}/);
   // The line above the rows speaks only for the rows that carry the mark.
   assert.match(page, /Where a benefit here says &ldquo;Sum insured used&rdquo;, it is worked out on:\{plans\.map\(/);
   assert.match(page, /\{basis&&<p className="muted" data-testid="schedule-basis">/);
