@@ -1372,7 +1372,7 @@ div.answer-point { display: grid; gap: var(--sp-1); }
 .home-date:first-child { padding-top: 0; border-top: 0; }
 .home-date-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-2); }
 .home-date-head strong { font-size: var(--fs-sm); min-width: 0; overflow-wrap: anywhere; }
-.home-date p { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.5; font-variant-numeric: tabular-nums; }
+.home-date p { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.5; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .home-date p b { color: var(--ink); font-weight: 600; }
 .home-date small { color: var(--muted); font-size: var(--fs-xs); line-height: 1.5; }
 .home-date-chip { font-size: var(--fs-xs); font-weight: 650; padding: 3px var(--sp-2); border-radius: 999px; white-space: nowrap; }

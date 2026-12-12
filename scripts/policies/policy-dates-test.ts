@@ -164,6 +164,11 @@ test("policies printing no end date fold into one line on Home: each name once, 
   const row = (name: string, state: "no_date" | "until") => ({ name, state });
   assert.deepEqual(undatedNames([row("Dated", "until"), row("Policy wording", "no_date"), row("Scheme", "no_date"), row("Policy wording", "no_date")]), ["Policy wording (2 documents)", "Scheme"]);
   assert.deepEqual(undatedNames([row("Dated", "until")]), []);
+  // Only "no_date" folds, whatever else is in the list, and names keep the order they first appear in (not sorted).
+  const any = (name: string, state: string) => ({ name, state });
+  assert.deepEqual(undatedNames([any("Zeta", "no_date"), any("Due", "renewal_due"), any("Alpha", "no_date"), any("Gone", "not_renewed"), any("Soon", "ends_soon"), any("Renewed", "renewed"), any("Zeta", "no_date")]), ["Zeta (2 documents)", "Alpha"]);
+  // A long unbroken name wraps inside the folded line instead of scrolling the page sideways.
+  assert.match(readFileSync("app/globals.css", "utf8"), /\.home-date p \{[^}]*overflow-wrap: anywhere;/);
   const ui = readFileSync("components/home-policy-dates.tsx", "utf8");
   assert.match(ui, /data-testid="home-dates-undated"/);
   assert.match(ui, /undatedCount > 1 \? null :/, "a single undated policy keeps its own row");
