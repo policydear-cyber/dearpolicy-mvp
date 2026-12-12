@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BenefitTableCoverage, type BenefitTableData } from "@/components/benefit-table-coverage";
+import { paymentOnlyRow } from "@/lib/benefit-table/payment-row";
+import { readFileSync } from "node:fs";
 
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_API_KEY/i.test(k)) delete process.env[k];
 globalThis.fetch = (async () => { throw new Error("no network in this test"); }) as typeof fetch;
@@ -30,4 +32,33 @@ assert.doesNotMatch(page(null, "SGD"), /Premium \$/);
 assert.match(page(undefined, null), /Premium 73\.17 \(currency not stated\)/);
 // One fixed format whatever the viewer's locale.
 assert.match(page(null, null, 1234.5), /Premium 1,234\.50 \(currency not stated\)/);
-console.log("coverage-premium-test: 7 checks passed");
+
+// Live tester 12 Dec: premium and cost lines were listed on Coverage as if the policy paid them. A row whose label is only
+// what the policy costs is left off Coverage; a benefit that names a premium stays.
+let checks = 7;
+for (const label of ["Premium (monthly)", "Total Premium Payable", "Total Distribution Cost", "Annual Premium", "Premium", "PREMIUM PAYABLE:", "Modal premium (per month)", "Total  Annualised Premium", "Instalment Premium", "Single Premium", "First Year Premium", "Premium Due"]) {
+  assert.equal(paymentOnlyRow(label), true, label); checks++;
+}
+for (const label of ["Waiver of Premium", "Premium Refund", "Refund of Premiums", "Premium Waiver Benefit", "ReadyBuilder - Regular Premium: Sum Insured / Monthly Benefit", "Basic Sum Insured", "Death", "Total and Permanent Disability", "Total Permanent Disability", "Monthly Benefit", "Premium Holiday Benefit", "Return of Premium", "Payer Premium Waiver", "Regular Income", "Cost of repairs", "Distribution", "Total", "", null, undefined]) {
+  assert.equal(paymentOnlyRow(label), false, String(label)); checks++;
+}
+const rowOf = (benefit: string, amount: number) => ({ coverKey: "life|basic|", benefit, section: null, pays: "amount", figure: { kind: "printed", amount, currency: "SGD", unit: "lump_sum" },
+  qualifier: null, fromDay: null, maxDays: null, conditions: [], source: { ...source, page: 3 } });
+const withRows = (rows: unknown[]) => {
+  const cover = { personId: "p1", coverKey: "life|basic|", product: "Example Life Plan", cover: "Basic", plan: null, riderOf: null, policyNumber: null, sumInsured: null,
+    premium: null, premiumFrequency: null, startDate: null, endDate: null, currency: "SGD", source };
+  const data = { enabled: true, people: [{ id: "p1", name: "Ada Example", covers: [cover], rows }], documents: [], unmatchedCovers: [], illustrationCovers: [], unlinkedSections: [] } as unknown as BenefitTableData;
+  return renderToStaticMarkup(createElement(BenefitTableCoverage, { data }));
+};
+const mixed = withRows([rowOf("Death", 100000), rowOf("Total Premium Payable", 399.24), rowOf("Total Distribution Cost", 3030), rowOf("Waiver of Premium", 5000)]);
+assert.match(mixed, /Death/); assert.match(mixed, /Waiver of Premium/);
+assert.doesNotMatch(mixed, /Total Premium Payable|Total Distribution Cost|399\.24|3,030/);
+assert.match(mixed, /2 benefits/);
+// A cover whose only rows were cost lines says no benefits are listed yet, never an empty list.
+const onlyCost = withRows([rowOf("Premium (monthly)", 399.24)]);
+assert.doesNotMatch(onlyCost, /Premium \(monthly\)|399\.24/);
+assert.match(onlyCost, /No benefits are listed for it yet/);
+checks += 7;
+// The helper has no imports, so the page component can use it.
+assert.doesNotMatch(readFileSync("lib/benefit-table/payment-row.ts", "utf8"), /^\s*import\s/m); checks++;
+console.log(`coverage-premium-test: ${checks} checks passed`);
