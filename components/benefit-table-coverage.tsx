@@ -11,6 +11,7 @@ import { rowsForCover } from "@/lib/benefit-table/cover-rows";
 import { waitingNote } from "@/lib/benefit-table/waiting-note";
 import { sharedCoverText } from "@/lib/benefit-table/shared-cover";
 import { repeatedCards } from "@/lib/benefit-table/repeat-card";
+import { paymentOnlyRow } from "@/lib/benefit-table/payment-row";
 
 /** Coverage from the benefit table (lib/benefit-table), as a summary to read, with nothing to confirm: for each person,
  * one card per cover with its sum insured, premium and a few key benefits, and every other benefit in a collapsed list
@@ -229,7 +230,8 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
   const people=data.people.filter(p=>p.covers.length);
   // Once anyone has cover here, everyone in the family is listed, so a person with none (a child with only a premium
   // record, say) is said to have none shown instead of silently missing from the page.
-  const listed=people.length?data.people:[];
+  // A row that is only what the policy costs ("Total Premium Payable") is not something it pays: left off this page.
+  const listed=people.length?data.people.map(p=>({...p,rows:p.rows.filter(r=>!paymentOnlyRow(r.benefit))})):[];
   return <div className="page cov">
     <header className="page-header"><div>
       <h1><span className="title-icon"><Icon name="ledger"/></span>Who is covered for what</h1>
