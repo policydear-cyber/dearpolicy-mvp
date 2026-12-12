@@ -255,6 +255,8 @@ jobs:
       - name: Benefit group headings and document names
         run: npm run policies:benefits-document-name-test
 
+      - name: Household role is asked for once per page load
+        run: npm run policies:household-role-request-test
       - name: Schedule says once what every row repeats
         run: npm run policies:schedule-repeats-test
       - name: Payments says once what to do about a premium a total leaves out

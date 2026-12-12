@@ -192,6 +192,7 @@
     "lifecycle:claim-snapshot-scrub-test": "node --import tsx scripts/lifecycle/claim-snapshot-scrub-test.ts",
     "claims:ci-test": "node --import tsx scripts/claim-ci-regressions.ts",
     "policies:benefits-document-name-test": "node --import tsx scripts/policies/benefits-document-name-test.ts",
+    "policies:household-role-request-test": "node --import tsx scripts/policies/household-role-request-test.ts",
     "policies:schedule-repeats-test": "node --import tsx scripts/policies/schedule-repeats-test.ts",
     "policies:left-out-next-step-test": "node --import tsx scripts/policies/left-out-next-step-test.ts",
     "policies:benefit-people-test": "node --import tsx scripts/policies/benefit-people-test.ts",
