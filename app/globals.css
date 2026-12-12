@@ -2300,3 +2300,7 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .chat-history:not([open]) { width: fit-content; padding: 0 var(--sp-3); border-radius: 999px; }
 .chat-history:not([open]) summary { line-height: 44px; min-height: 44px; }
 .chat-history[open] { max-width: 640px; }
+/* The focus ring follows the pill, and the label keeps the same height open or closed so nothing jumps when it opens. */
+.chat-history:not([open]) summary { border-radius: 999px; }
+.chat-history[open] { padding-top: 0; }
+.chat-history[open] summary { line-height: 44px; min-height: 44px; }
