@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
-import { appDb, benefitTableLive, queueStoredImageChecks, requeueStuckTableReadings } from "@/lib/benefit-table/app";
+import { appDb, benefitTableLive, queueStoredImageChecks, queueUnfinishedFigureChecks, requeueStuckTableReadings } from "@/lib/benefit-table/app";
 import { figureText } from "@/lib/benefit-table/assemble";
 import { holdReason, tableFor } from "@/lib/benefit-table/service";
 import { scheduleRequestDrain } from "@/lib/jobs/request-drain";
@@ -27,7 +27,10 @@ export async function GET(request:NextRequest){
     const {table,documents,links,figureChecks}=await tableFor(appDb,accountId);
     // A document still being read (a long reading's next run, or the run that links its sections) goes on now, after this
     // response, rather than waiting for another page or the daily run (lib/jobs/request-drain.ts: bounded, throttled).
-    if(imageChecks>0||documents.some(d=>d.state==="waiting"))
+    // A figure still being checked in a reading whose check has already run (a figure a later version recognises, or a
+    // check that died) gets its check now, without the document being read again; never left "still being checked".
+    const unfinished=await queueUnfinishedFigureChecks(accountId,(figureChecks??[]).filter(f=>f.status==="checking").map(f=>f.documentId)).catch(()=>0);
+    if(imageChecks>0||unfinished>0||documents.some(d=>d.state==="waiting"))
       scheduleRequestDrain();
     const chosenBy=new Map(links.map(l=>[l.section,l.chosenBy]));
     // Each person's schedule lines, the ones Home's tiles count, so Family lists the same kinds of cover (kindsOfTable). Optional.

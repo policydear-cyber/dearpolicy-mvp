@@ -28,6 +28,17 @@ export async function enqueueStoredImageCheck(db: { query: typeof pool.query }, 
   return enqueueJob(db, { jobType: FIGURE_CHECK_JOB_TYPE, idempotencyKey: `${policyId}:figure-check-start:${version}:${readAt}:${day}`, payload, accountId, maxAttempts: 1 });
 }
 
+/** Queues the check of figures left unchecked in a reading whose image check has already run and has nothing queued: a
+ * figure a later version of the app recognises in a stored reading (a premium printed as a field) has no verdict, and a
+ * check whose continuation died leaves figures "checking"; either stayed "still being checked" for ever, shown nowhere and
+ * never asked (fresh review, 12 Dec). The job is the check's last run (MAX_FIGURE_CHECK_RUNS): it checks only what is
+ * unfinished, keeps what is settled, and sends whatever it cannot check to the household. `day` (YYYY-MM-DD) is in the
+ * key: at most one a day for a reading. The document is not read again. */
+export async function enqueueUnfinishedFigureCheck(db: { query: typeof pool.query }, accountId: string, policyId: string, at: string, day: string) {
+  const payload: FigureCheckPayload = { policyId, at, run: MAX_FIGURE_CHECK_RUNS };
+  return enqueueJob(db, { jobType: FIGURE_CHECK_JOB_TYPE, idempotencyKey: `${policyId}:figure-check:${at}:unfinished:${day}`, payload, accountId, maxAttempts: 1 });
+}
+
 export function figureCheckPayload(raw: unknown): FigureCheckPayload {
   const p = (raw ?? {}) as Record<string, unknown>;
   if (typeof p.policyId !== "string" || !p.policyId || typeof p.at !== "string" || !p.at || !Number.isInteger(p.run)) throw new Error("figure check job payload is malformed");

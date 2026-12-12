@@ -45,7 +45,7 @@ test("a share of what was claimed, charged, payable or lost, or of a limit, is n
   for (const [evidenceText, amount] of [["Co-payment 10% of the amount claimed", 500], ["Death benefit 20% of the amount payable", 4000], ["Property damage 50% of the amount of loss", 2500],
     ["Outpatient 75% of the amount incurred", 750], ["Maternity 80% of the benefit limit", 8000], ["Specialist 25% of any amount charged", 250], ["Dental 25% of the claim amount", 125],
     ["Outpatient 10% of the amount claimed under this benefit", 100], ["Surgery 60% of the amount billed", 600], ["Lost baggage 50% of the amount of the loss", 500], ["Top-up 30% of the cover limit", 3000],
-    ["Hospital 90% of the amount paid", 900], ["Late fee 2% of the amount owed", 20], ["Late fee 2% of the amount due", 20]] as [string, number][])
+    ["Hospital 90% of the amount paid", 900], ["Late fee 2% of the amount owed", 20], ["Late fee 2% of the amount due", 20], ["Fire 80% of the amount of losses", 800], ["Outpatient 50% of the amount of claims", 50]] as [string, number][])
     assert.equal(isWorkedOutShare({ evidenceText, amount }), false, `${evidenceText} / ${amount}`);
 });
 test("each word a percentage is charged or returned on keeps a line counted, even beside a real share; so does printing the stored amount", () => {

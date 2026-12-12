@@ -11,7 +11,7 @@ import { anthropicTableModel, type TableModel } from "./model";
 import { policyJobLive, tableReadingJobLive, tableReadingJobPending } from "@/lib/rag/live-job";
 import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
 import { MIN_CALL_MS, OPERATOR_FLAG_AFTER, SAVE_MARGIN_MS, linkRetryDelayMs, readingRetryDelayMs, giveUpImageCheck, guardStoredReading, noteUnreadTable, readDocument, relink, tableReady, type Db, type GuardSetup, type OnUsage, type ReadTime, type ReadingProgress } from "./service";
-import { FIGURE_CHECK_JOB_TYPE, MAX_FIGURE_CHECK_RUNS, enqueueFigureCheck, enqueueStoredImageCheck, figureCheckPayload } from "./figure-check-job";
+import { FIGURE_CHECK_JOB_TYPE, MAX_FIGURE_CHECK_RUNS, enqueueFigureCheck, enqueueStoredImageCheck, enqueueUnfinishedFigureCheck, figureCheckPayload } from "./figure-check-job";
 import { MAX_TABLE_READING_RUNS, enqueueTableLink, enqueueTableReading, tableReadingPayload } from "./table-reading-job";
 import { checkingCount } from "./guards";
 import { figureCheckMode, guardCapUsd, guardRoster, imageCheckModels, supportsEffort } from "./guard-flag";
@@ -213,6 +213,34 @@ export async function queueStoredImageChecks(accountId: string, db: Db = appDb, 
     handled++;
   }
   return handled;
+}
+/** With the page-image check on: queues the check of the figures still "checking" in the given documents (the ones the
+ * household's table shows as still being checked) whose reading already has its image check and has nothing queued or
+ * running (enqueueUnfinishedFigureCheck: a figure a later version recognises, or a check whose continuation died). A
+ * reading with no image check yet is left to queueStoredImageChecks; one being read or checked now is left alone; at most
+ * one such check a day for a reading, at most IMAGE_CHECK_QUEUE_MAX readings, and none once MAX_START_TRIES such runs of
+ * that check did not finish (a run that finishes settles every figure, so only failing runs count: Critic on #697). The document is never read again: only
+ * its OCR pages that hold an unchecked figure are paid for. Returns how many were queued. Off, or with no document given,
+ * it makes no database call. */
+export async function queueUnfinishedFigureChecks(accountId: string, policyIds: string[], db: Db = appDb, env: NodeJS.ProcessEnv = process.env,
+  enqueue: (policyId: string, at: string, day: string) => Promise<unknown> = (policyId, at, day) => enqueueUnfinishedFigureCheck(pool, accountId, policyId, at, day),
+  now: () => Date = () => new Date()): Promise<number> {
+  const ids = [...new Set(policyIds)];
+  if (!ids.length || figureCheckMode(env, accountId) !== "image") return 0;
+  const day = now().toISOString().slice(0, 10);
+  const rows = await db(`SELECT br.policy_id, br.reading->'guards'->>'at' AS at FROM benefit_readings br JOIN policies ON policies.id=br.policy_id AND policies.account_id=br.account_id
+    WHERE br.account_id=$1 AND br.policy_id::text = ANY($2::text[]) AND ${activePredicate("policies")} AND policies.superseded_at IS NULL
+    AND COALESCE(br.reading->'guards'->>'version','') = $3 AND COALESCE(br.reading->'guards'->>'at','') <> ''
+    AND NOT (COALESCE(policies.extracted_json,'{}'::jsonb) ? '${TABLE_PROGRESS_KEY}') AND NOT (${policyJobLive("policies")}) AND NOT (${tableReadingJobLive("policies")})
+    AND NOT EXISTS (SELECT 1 FROM background_jobs fc WHERE fc.job_type='${FIGURE_CHECK_JOB_TYPE}' AND fc.idempotency_key LIKE policies.id::text || ':figure-check%'
+      AND fc.status IN ('queued','processing','failed_retryable'))
+    AND NOT EXISTS (SELECT 1 FROM background_jobs fu WHERE fu.job_type='${FIGURE_CHECK_JOB_TYPE}'
+      AND fu.idempotency_key = policies.id::text || ':figure-check:' || (br.reading->'guards'->>'at') || ':unfinished:' || $4)
+    AND (SELECT count(*) FROM background_jobs ff WHERE ff.job_type='${FIGURE_CHECK_JOB_TYPE}' AND ff.status <> 'succeeded'
+      AND ff.idempotency_key LIKE policies.id::text || ':figure-check:' || (br.reading->'guards'->>'at') || ':unfinished:%') < ${MAX_START_TRIES}
+    ORDER BY br.policy_id LIMIT ${IMAGE_CHECK_QUEUE_MAX}`, [accountId, ids, IMAGE_CHECK_VERSION, day]);
+  for (const r of rows) await enqueue(String(r.policy_id), String(r.at), day);
+  return rows.length;
 }
 /** queueStoredImageChecks for every household with a reading awaiting its first image check (the same rules), at most
  * IMAGE_CHECK_QUEUE_MAX households that had one to queue in a sweep. Never throws. With the image check off everywhere
