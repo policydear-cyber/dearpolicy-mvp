@@ -11,6 +11,7 @@
  * and MediSave split shown; and a policy with no premium evidence is named
  * as missing rather than silently counted as zero.
  */
+import { uploadCanHelp } from "./left-out-upload";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { SHORT_TERM_DAYS, samePolicyNumber, type PersonCover } from "@/lib/benefit-table/assemble";
@@ -58,7 +59,9 @@ export type PremiumSummary = { monthly: number; annual: number; cashAnnual: numb
    * out of the totals, and named in the note. */
   unclear: PremiumItem[];
   /** Policies on file with no premium evidence: the total leaves them out. */
-  missing: string[]; complete: boolean; note: string | null };
+  missing: string[]; complete: boolean; note: string | null;
+  /** True when uploading a document could get a left-out premium counted (lib/policies/left-out-upload.ts). */
+  uploadCanHelp?: boolean };
 
 // "S$1,050.00 is payable from MediSave" (amount first) or "MediSave
 // deduction S$1,050" (amount after). The amount-first form is tried first so
@@ -639,5 +642,5 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     return names.length ? names.slice(0, 4).join(", ") + ": " + WHY[why][names.length === 1 ? 0 : 1] : null;
   }).filter(Boolean).map((part, i) => (i === 0 ? "The total " + (missingNote || shortNote || unclearNote ? "also " : "") + "leaves out " : "It also leaves out ") + part + ".").join(" ") || null;
   const note = [missingNote, shortNote, unclearNote, tableNote, elsewhereNote].filter(Boolean).join(" ") || null;
-  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.length === 0 && items.length > 0, note };
+  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.length === 0 && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut) };
 }
