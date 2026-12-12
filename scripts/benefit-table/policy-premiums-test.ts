@@ -189,6 +189,21 @@ test("a benefit row never brings premiums with it", () => {
   });
   console.log("  nil premium row in fixture: " + (nil ? "yes" : "NO"));
 }
+// Test engineer, #716: only a premium of nil is left out. A tiny real premium is money the household pays and is added.
+{
+  const TINY = [PAGE.split("\n").slice(0, 6).join("\n"), "Terminal Illness rider\tS$100,000\tS$0.01"].join("\n");
+  const H8: Household = { ...HOUSE, documents: [doc(SCHED, "Lantern Flexi Protect.pdf", TINY, [A])] };
+  const T8 = assembleTable([checkReading(src(H8.documents[0], [A]), reading("Lantern Flexi Protect", [
+    cover(A, "Lantern Flexi Protect", "Flexi Protect basic plan", 100000, 150, "Flexi Protect basic plan\tS$100,000\tS$150.00"),
+    cover(A, "Lantern Flexi Protect", "Accident Assist rider", 50000, 15.98, "Accident Assist rider\tS$50,000\tS$15.98"),
+    cover(A, "Lantern Flexi Protect", "Crisis Waiver rider", null, 10.08, "Crisis Waiver rider\tS$0\tS$10.08"),
+    cover(A, "Lantern Flexi Protect", "Terminal Illness rider", 100000, 0.01, "Terminal Illness rider\tS$100,000\tS$0.01")]) as never)], family, [], []);
+  const R8 = chatRows(T8, H8);
+  test("a premium of one cent is a real premium: it is added beside the others", () => {
+    assert.ok(R8.some((r) => r.premium && /Terminal/.test(r.cover)), "fixture: the one-cent premium row exists");
+    assert.deepEqual(names(give([R8.find((r) => r.premium && /basic/.test(r.cover))!], R8, H8)), [...ALL_A, `${A}|Terminal Illness rider|0.01`].sort());
+  });
+}
 console.log(`benefit-table policy premiums: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);
 process.exit(failures.length ? 1 : 0);

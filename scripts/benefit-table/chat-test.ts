@@ -278,6 +278,9 @@ test("a plan or product printed with the cover's own name is not repeated on the
     assert.equal((label.match(/Lantern Enhanced Protector/g) ?? []).length <= 2, true, label);
     assert.match(label, /LP9/, "the plan code stays");
   }
+  // The product is checked against the cover and plan TOGETHER, not the plan alone (TE, #716): here neither shows every
+  // word of the product by itself.
+  assert.equal([...coverLabels([{ product: "Lantern Orbit Nova", cover: "Lantern Orbit", plan: "Nova Plus" }, { product: "Lantern Orbit Nova", cover: "Accident Assist", plan: "Nova Plus" }]).values()][0], "Lantern Orbit, plan Nova Plus");
 });
 test("labels picked by different rules never land on the same words (TE #99)", () => {
   const labels = coverLabels([{ product: "Alpha", cover: "Life, Beta", plan: null }, { product: "Beta", cover: "Life", plan: null }, { product: "Gamma", cover: "Life", plan: null }]);
