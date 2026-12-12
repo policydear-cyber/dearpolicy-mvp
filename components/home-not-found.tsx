@@ -26,19 +26,22 @@ export function homeGaps(coverages: { category: string; status: string }[], rela
  * the person's documents were not fully read (lib/policies/not-fully-read.ts). `pending`: some of them may hold a kind of
  * cover nothing shows yet (an unread travel schedule), so no kind is named as a gap until they are read; one line says
  * when gaps show instead (design review 2, Critic finding 2). Each gap links to its own Coverage answer, which names
- * anything on file for it. No product or insurer is suggested; the Learn guide explains what each kind is for. */
+ * anything on file for it. A kind found only in wording says what that means in plain words (Live tester 12 Dec: a new
+ * household could not tell whether it was a real gap) and what would show it as cover, without telling anyone to buy.
+ * No product or insurer is suggested; the Learn guide explains what each kind is for. */
 export function HomeNotFound({missing,onFile=[],memberId,name,note,pending=false}:{missing:string[];onFile?:string[];memberId:string;name?:string|null;note?:string|null;pending?:boolean}){
   // Uploading is the household owner's (components/household-role): a member is told who can add it.
   const canManage=useCanManageHousehold();
   if(!missing.length&&!onFile.length)return null;
   const whose=name?`${name}\u2019s documents`:"your documents";
   const own=name?`${name}\u2019s own policy`:"your own policy";
+  const who=name?`${name} has`:"you have";
   const chips=(list:string[])=><ul className="home-gap-list">{list.map(c=><li key={c}><Link className="home-gap" href={`/coverage?member=${encodeURIComponent(memberId)}&category=${encodeURIComponent(c)}`}><Icon name={coverIcon(c)}/>{c}</Link></li>)}</ul>;
   return <section className="home-gaps" data-testid="home-gaps" aria-labelledby="home-gaps-title">
     <h2 id="home-gaps-title">Gaps to consider</h2>
     {pending?<p data-testid="home-gaps-pending">{`Gaps show once DearPolicy has read all of ${whose}.`}</p>:<>
       {!!missing.length&&<><p>{note?`No cover of these kinds was found in what DearPolicy could read of ${whose}.`:`No cover of these kinds was found in ${whose}.`}</p>{chips(missing)}</>}
-      {!!onFile.length&&<><p>{`Found only in a booklet or wording, not yet shown on ${own}:`}</p>{chips(onFile)}</>}
+      {!!onFile.length&&<><p>{`Found only in a booklet or wording, not yet shown on ${own}:`}</p>{chips(onFile)}<small data-testid="home-gaps-on-file-meaning">{`${onFile.length===1?"A booklet or policy wording on file describes this cover":"A booklet or policy wording on file describes these covers"}, but no schedule or certificate on file shows ${who} ${onFile.length===1?"it":"them"}. A schedule or certificate that names ${onFile.length===1?"it":"them"} would show ${onFile.length===1?"it":"them"} as cover here.`}</small></>}
       {!!missing.length&&<small>A policy that is not uploaded may still cover these.</small>}
     </>}
     {note&&<small className="home-gaps-note">{note}</small>}
