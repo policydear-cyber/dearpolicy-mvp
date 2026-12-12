@@ -65,7 +65,8 @@ async function turn(benefits: RegExp[]) {
   return { amounts: st.filter((s) => s.amount).length, notes: report.sentencesLeftOut.filter((x) => x === NARROWED_PAGES_NOTE).length };
 }
 
-const PREMIUM = /^Annual Premium, Annual$|^Premium, Annual$/;
+// The row is named once for how often it is paid ("Annual Premium", not "Annual Premium, Annual"): the same row.
+const PREMIUM = /^Annual Premium$|^Premium, Annual$/;
 const PART = /\(part of the/;
 async function main() {
   await test("the fixture has premium rows (the premium and its two parts), a sum insured, a benefit and a benefit named for premiums", () => {

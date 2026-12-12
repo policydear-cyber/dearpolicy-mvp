@@ -8,7 +8,8 @@
 import assert from "node:assert/strict";
 import { assembleTable, coverKeyOf, sectionKeyOf, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, type SourceDoc } from "@/lib/benefit-table/check";
-import { amountsFromRows, chatRows, keepLabelledAmounts } from "@/lib/benefit-table/chat";
+import { amountsFromRows, chatRows, copiedName, keepLabelledAmounts, saysHowOften } from "@/lib/benefit-table/chat";
+import { readFileSync } from "node:fs";
 import { pageCurrenciesOf } from "@/lib/benefit-table/service";
 import { withHouseholdCurrency } from "@/lib/benefit-table/household-currency";
 import { settingFiguresFromRows } from "@/lib/simple-chat/set-currency";
@@ -110,6 +111,26 @@ test("a cover's own sum insured and premium follow the cover: the set currency w
   assert.deepEqual(ask(build("$", "SGD", { cover: { premiumSign: "$" }, fill: false }), /premium/i), [["$228", false, null]]);
   assert.deepEqual(ask(build("US$", "SGD", { cover: { premiumSign: "US$" } }), /premium/i), [["US$228", true, null]]);
   assert.deepEqual(ask(build("US$", "SGD", { cover: { premiumSign: "US$" } }), /^Sum insured/), [["US$50,000", true, null]]);
+});
+test("a premium row is named once for how often it is paid, and its card is marked as charged, never 'depends on your case' (fresh review, 12 Dec)", () => {
+  const h = build("$", "SGD", { cover: { premiumSign: "$" } });
+  assert.deepEqual(h.rows.filter((r) => /premium/i.test(r.benefit)).map((r) => r.benefit), ["Annual premium"], "not 'Annual premium, annual'");
+  for (const [label, frequency, want] of [["Annual premium", "annual", true], ["Yearly premium", "annually", true], ["Premium per annum", "Yearly", true], ["Monthly instalment", "per month", true],
+    ["Premium", "annual", false], ["Instalment Premium", "monthly", false], ["Annual premium", "monthly", false], ["Half-yearly premium", "annual", false], ["Half-yearly premium", "semi-annual", true],
+    ["Quarterly premium", "quarterly", true], ["Premium", "", false], ["Modal premium", "modal", true], ["Premium", "single", false]] as [string, string, boolean][])
+    assert.equal(saysHowOften(label, frequency), want, `${label} / ${frequency}`);
+  // A copy of the row's name: the old name (", annual" added) is still this row; another frequency never is (Critic on #706).
+  const premiumRow = h.rows.find((r) => r.benefit === "Annual premium")!;
+  for (const [copy, want] of [["Annual premium", true], ["Annual premium, annual", true], ["Annual premium, Annually", true], ["Annual premium, yearly", true], ["Annual premium, monthly", false],
+    ["Annual premium, quarterly", false], ["Annual premium, half-yearly", false], ["Annual premium, single", false]] as [string, boolean][])
+    assert.equal(copiedName(copy, premiumRow, h.rows), want, copy);
+  // A row that carries its own differing frequency is never matched by the label's word.
+  const monthly = { ...premiumRow, id: "x", benefit: "Annual premium, monthly" };
+  assert.equal(copiedName("Annual premium, annual", monthly, [monthly]), false);
+  assert.equal(copiedName("Annual premium, monthly", monthly, [monthly]), true);
+  const hook = readFileSync("lib/simple-chat/hook.ts", "utf8"), card = readFileSync("components/answer-cards.tsx", "utf8");
+  assert.match(hook, /if \(s\.amount && chargedLabels\.has\(s\.text\)\) \(s as \{ charged\?: true \}\)\.charged = true;/, "only a card the server ties to a premium row");
+  assert.match(card, /printed && !quiet && !s\.charged \? TERMS_LABEL : null/);
 });
 test("settingFiguresFromRows adds each filled row once, to its own document only", () => {
   const h = build("$", "SGD");
