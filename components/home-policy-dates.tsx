@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { undatedNames, type PolicyDate } from "@/lib/policies/policy-dates";
+import type { PolicyDate } from "@/lib/policies/policy-dates";
+import { undatedNames } from "@/lib/policies/undated-names";
 
 /** Home's "Policy dates": when each of the person's policies ends, as its documents print it (lib/policies/policy-dates.ts).
  * A date that has passed asks for proof of renewal, never says the policy ended (DC 19 Nov: a renewal often comes with only
