@@ -1059,6 +1059,15 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
     // one after the other, never alternatives and never a total.
     const firstYear = /first policy year\)$/.test(row.benefit) ? rows.filter((o) => !given.has(o.id) && o.personId === row.personId && samePolicy(o, row)
       && o.source.documentId === row.source.documentId && /\(first policy year only\)$/.test(o.benefit)) : [];
+    // A premium is given with the other premiums the same document charges that person for the same product (its basic
+    // plan and each rider that prints a premium of its own), one after the other, never alternatives and never a total:
+    // asked what a policy costs, the model named only the riders' premiums one time and only the basic premium another
+    // (live check, 12 Dec). A premium's parts and a first-year premium have their own rules and are not added here; a row
+    // the model names itself is given in its own turn.
+    const otherPremiums = row.premium && !PERIOD_ROW.test(row.benefit) && !PART_ROW.test(row.benefit) && row.figure.kind === "printed"
+      ? rows.filter((o) => !!o.premium && o.id !== row.id && !given.has(o.id) && !ruledOut.has(o.id) && o.personId === row.personId && o.product === row.product
+        && o.source.documentId === row.source.documentId && !PERIOD_ROW.test(o.benefit) && !PART_ROW.test(o.benefit) && o.figure.kind === "printed"
+        && !modelRows.some((x) => x.id === o.id)) : [];
     // The named row's own conditions that the row given in its place does not print go with it, each as a point quoting
     // the named row's document (Critic R131-2).
     // Said after the card they belong to, never before it (live run 23 Oct, S087: a condition line with no card above it).
@@ -1090,7 +1099,7 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
       && !modelRows.some((x) => x.personId === o.personId && x.docIndex === o.docIndex && sameBenefit(x.benefit, o.benefit))) : [];
     // The row condition the model names as paying a multiple in the case asked about ("" or missing: none; old answers parse).
     const noteSaid = typeof raw.multiplierNote === "string" ? raw.multiplierNote.trim() : "";
-    for (const r of [row, ...companions, ...firstYear, ...others]) {
+    for (const r of [row, ...companions, ...firstYear, ...otherPremiums, ...others]) {
       given.add(r.id);
       // A companion carries its own row's conditions, never the model's for the row it named (Critic R126-2).
       // Premiums for different policy years are paid one after the other, never alternatives (live run 23 Oct, A6).
@@ -1100,7 +1109,7 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
       // A spread card (others) keeps only its own row's printed conditions: a model condition may be about the person it was
       // given for ("she has been insured over 10 months") and is never copied to another person's card (TE #345).
       const conditions = r !== named ? own : r.scopeOnCard ? [...own, ...(Array.isArray(raw.conditions) ? raw.conditions : [])] : undefined;
-      const st = statementFromRow(r, { ...raw, alternativeGroup: firstYear.includes(r) || others.includes(r) || PERIOD_ROW.test(r.benefit) ? null : group, ...(conditions ? { conditions } : {}) }, labels, names);
+      const st = statementFromRow(r, { ...raw, alternativeGroup: firstYear.includes(r) || otherPremiums.includes(r) || others.includes(r) || PERIOD_ROW.test(r.benefit) ? null : group, ...(conditions ? { conditions } : {}) }, labels, names);
       // A printed cover period never changes what a card says: every policy on file is treated as in force (DC, 31 Oct).
       // The row's own printed conditions ride with it, so a total is never worked out past a cap the model left out
       // (Critic R275 M1).
@@ -1494,6 +1503,8 @@ function namesRow(text: string, row: ChatRow, rows: ChatRow[]): boolean {
 /** A row for one policy year's premium, or for the premium after it ("(first policy year only)", "(the page prints a
  * different premium for the first policy year)"). */
 const PERIOD_ROW = /first policy year(?: only)?\)$/;
+/** A row for one part of a premium ("Health Extra (premium), Annual (part of the Annual Premium)": coverRows). */
+const PART_ROW = /\(part of the [^()]*\)$/;
 /** A row for a premium the household pays: never a benefit paid on an event that names premiums ("Waiver of Premium",
  * "Return of Premium", Critic R162-1). */
 const PREMIUM_ROW = PREMIUM;
