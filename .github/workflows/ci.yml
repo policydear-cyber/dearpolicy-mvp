@@ -156,6 +156,8 @@ jobs:
         run: npm run benefit-table:household-currency-display-test
       - name: Chat shows a bare "$" row in the household's set currency exactly where Coverage does (same figure, page and person; held documents and other currencies untouched)
         run: npm run benefit-table:chat-set-currency-test
+      - name: Chat library read (own household only; a "Not sure" upload is never said to be uploaded for its placeholder owner)
+        run: npm run simple:offline-test
 
       - name: Household currency (amounts with no printed currency)
         run: npm run documents:household-currency-test
