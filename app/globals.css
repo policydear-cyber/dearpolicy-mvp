@@ -2257,3 +2257,16 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
   .plan-interval button { transition: background var(--t-hover) var(--ease), color var(--t-hover) var(--ease), box-shadow var(--t-hover) var(--ease); }
   .text-link, .nav-more-sheet a { transition: color var(--t-hover) var(--ease), background var(--t-hover) var(--ease); }
 }
+
+/* Detail pass, round 2 (12 Dec 2026). */
+/* A list of documents that couldn't be read is one list, not four separate lines: each name keeps its finger-sized row
+   on a touch screen, with no extra gap between rows, and sits closer together where a mouse is used. */
+.stuck-docs { gap: 0; }
+@media (hover: hover) and (pointer: fine) { .stuck-docs { gap: var(--sp-2); } .stuck-docs a { min-height: 0; } }
+/* A person picker that stands alone above a page is as wide as a name, not as wide as the page. */
+.person-filter { max-width: 360px; }
+/* The first-run steps are plain rounded panels. The square top corner was a sheet's fold with no fold drawn, so it read
+   as a clipped card on a phone. */
+.getting-started li { border-radius: var(--r-md); }
+/* On the narrowest phones the three Account tabs fit the screen, so none sits half off the edge. */
+@media (max-width: 374px) { .account-tabs { gap: 0; } .account-tabs a { padding: 0 var(--sp-2); } }

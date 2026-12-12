@@ -168,7 +168,7 @@ function LedgerCoveragePage(){
       :readStalled&&!retrying?<div className="unread-documents stalled" role="status"><div><strong>{reading.pending===1?"One document":"Some documents"} couldn&rsquo;t be read for this page yet.</strong><span>Cover from {reading.pending===1?"it":"them"} is missing below. You can still ask about {reading.pending===1?"it":"them"} in Ask DearPolicy.</span></div><button type="button" className="button secondary compact" onClick={()=>void retry()}>Try again</button></div>
       :(reading.pending>0||reading.inProgress||retrying)?<div className="unread-documents" role="status"><div><strong>Some of your documents are still being read.</strong><span>This page updates on its own when they are ready.</span></div></div>:null}
     <div className="schedule-controls">
-      <div className="field"><label htmlFor="coverage-person">Person</label>
+      <div className="field person-filter"><label htmlFor="coverage-person">Person</label>
         <select id="coverage-person" value={member} onChange={e=>{setMember(e.target.value);void load(e.target.value);}}>
           <option value="">Everyone</option>
           {family.map(m=><option key={m.id} value={m.id}>{m.display_name}</option>)}
