@@ -661,7 +661,7 @@ test("Coverage: the same group card under a second person folds only its benefit
   assert.match(src, /repeatedCards\(listed,\(p,c\)=>rowsForCover\(c as Cover,\(listed\.find\(x=>x\.id===p\.id\) as Person\)\.covers,\(listed\.find\(x=>x\.id===p\.id\) as Person\)\.rows\)\.rows\)/, "the rows compared are the rows each card shows");
   assert.match(src, /const card=\(ci:number\)=>\{const c=person\.covers\[ci\];/, "each card is looked up by its own index, so its repeat key is unchanged");
   assert.match(src, /sameAs=\{repeats\.get\(`\$\{person\.id\}:\$\{ci\}`\)\}/, "each card looks up its own person and place");
-  assert.match(src, /\{sameAs\?<details className="cov-repeat" data-testid="table-repeat"><summary>Same \{plural\(rows\.length,"benefit"\)\} as in \{sameAs\}&rsquo;s card above\. Open to see them here\.<\/summary>\{list\}<\/details>:list\}/);
+  assert.match(src, /\{sameAs\?<details className="cov-repeat" data-testid="table-repeat"><summary>Same \{plural\(rows\.length,"benefit"\)\} as in \{sameAs\}&rsquo;s card above\. Open to see \{rows\.length===1\?"it":"them"\} here\.<\/summary>\{list\}<\/details>:list\}/);
   assert.match(read("app/globals.css"), /\.cov-repeat summary,\n\.schedule-more summary,\n\.schedule-held summary \{[^}]*min-height: 44px/, "the summary is a 44px target");
   assert.match(src, /<header className="cov-cover-head">[\s\S]*?<\/header>[\s\S]*?\{sameAs\?/, "the header stays outside the fold");
 });

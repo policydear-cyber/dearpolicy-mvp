@@ -99,7 +99,7 @@ function CoverCard({cover,rows,reading,listedWith,shared,sameAs}:{cover:Cover;ro
     {!rows.length?<p className="muted cov-reading">{listedWith?`What it pays is set out with ${coverName(listedWith)}${listedWith.cover!==listedWith.product?` (${listedWith.cover})`:""}, in the same policy wording.`:reading?"Its benefits are still being read.":NO_BENEFITS_YET}</p>:<>
       {/* Only its schedule's own cover line is on file: shown as printed, with the same ask for its wording. */}
       {rows.every(r=>r.coverLine)&&!listedWith?<p className="muted cov-reading" data-testid="table-cover-line">As printed on the schedule. {reading?"Its benefits are still being read.":NO_BENEFITS_YET}</p>:null}
-      {sameAs?<details className="cov-repeat" data-testid="table-repeat"><summary>Same {plural(rows.length,"benefit")} as in {sameAs}&rsquo;s card above. Open to see them here.</summary>{list}</details>:list}
+      {sameAs?<details className="cov-repeat" data-testid="table-repeat"><summary>Same {plural(rows.length,"benefit")} as in {sameAs}&rsquo;s card above. Open to see {rows.length===1?"it":"them"} here.</summary>{list}</details>:list}
     </>}
   </article>;
 }
