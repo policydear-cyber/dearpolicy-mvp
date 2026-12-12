@@ -103,6 +103,10 @@ export function PolicyFolders({ documents, family, name, onLibraryChanged, onFol
 
   const suggestions = useMemo(() => folderSuggestions(documents, folders), [documents, folders]);
   if (!ready) return null;
+  // A household with no document on file has nothing to put in a folder: the section, its "Create a policy" button and
+  // "No policies yet" wait until the first document is there (or a folder already exists), so a new household meets
+  // one thing to do on this page, uploading.
+  if (!documents.length && !folders.length && !creating && !notice) return null;
 
   const changed = async (text: string, error = false) => { setNotice({ text, error }); await load(); };
   const startFrom = (s?: FolderSuggestion) => { setNotice(null); setCreating({ people: s?.personIds ?? (family.length === 1 ? [family[0].id] : []), existing: s?.policyIds ?? [] }); };

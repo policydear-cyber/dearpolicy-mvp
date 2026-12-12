@@ -139,5 +139,12 @@ test("F1 a folder never shows a document's file name (DC: no file names in what 
   const uses = src.split("\n").filter((l) => l.includes("original_filename") && !/^\s*original_filename: string;/.test(l));
   assert.deepEqual(uses, []);
 });
+test("F2 a household with no document and no folder is not shown the section: it appears with the first document", () => {
+  const src = readFileSync("components/policy-folders.tsx", "utf8");
+  assert.ok(src.includes("if (!documents.length && !folders.length && !creating && !notice) return null;"));
+  // After every hook and after the loading guard, so the list still loads and an existing folder still shows.
+  assert.ok(src.indexOf("if (!ready) return null;") < src.indexOf("if (!documents.length && !folders.length"));
+  assert.ok(src.indexOf("if (!documents.length && !folders.length") < src.indexOf('data-testid="policy-folders"'));
+});
 if (failures.length) { console.error(failures.join("\n")); console.error(`${passed} passed, ${failures.length} failed`); process.exit(1); }
 console.log(`folder-view: ${passed} passed, 0 failed`);
