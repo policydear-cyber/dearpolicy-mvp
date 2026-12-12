@@ -516,6 +516,76 @@ async function main() {
     assert.equal(g.verdicts[businessKey(r)].status, "confirm");
   });
 
+  await test("a figure with no verdict in a reading whose check already ran (a figure a later version recognises) is checked without a re-read, never left 'checking' (fresh review, 12 Dec)", async () => {
+    envOn();
+    try {
+      const f = fakeDb(), r1 = readerModel(), a = checker("first"), b = checker("second");
+      await readDocument(f.db, r1.model, A, DOC.id, undefined, {}, setup(a, b));
+      // The stored check has no verdict for one figure: what a reading checked by an earlier version of the app looks like
+      // once the app recognises one more figure in it.
+      const row = f.s.readings.get(DOC.id)!, stored = JSON.parse(row.reading) as { guards: GuardRecord };
+      const before = structuredClone(stored.guards);
+      const hospitalKey = Object.entries(before.verdicts).find(([, v]) => v.page === 2 && v.status === "agreed")![0];
+      delete stored.guards.verdicts[hospitalKey];
+      row.reading = JSON.stringify(stored);
+      const t = await tableFor(f.db, A);
+      const waiting = t.figureChecks!.filter((c) => c.status === "checking");
+      assert.deepEqual(waiting.map((c) => [c.claimKey, c.documentId]), [[hospitalKey, DOC.id]], "shown as still being checked, and named for the queue");
+      // The queued job is the check's last run on that same check (figure-check-job.ts): only the unfinished figure is asked.
+      const again = checker("first");
+      const done = await guardStoredReading(f.db, A, DOC.id, setup(again, checker("second")), {}, before.at, true);
+      assert.equal(done.checked, true);
+      assert.equal(r1.calls.length, 1, "the document is not read again");
+      assert.equal(again.calls.length, 1);
+      assert.equal((again.calls[0].user.match(/<q id=/g) ?? []).length, 1, "only the unfinished figure is asked; a settled one is not asked again");
+      const after = JSON.parse(f.s.readings.get(DOC.id)!.reading).guards as GuardRecord;
+      assert.equal(after.at, before.at);
+      assert.equal(after.verdicts[hospitalKey].status, "agreed");
+      for (const [k, v] of Object.entries(before.verdicts)) if (k !== hospitalKey) assert.deepEqual(after.verdicts[k], v, "what was settled stays");
+      assert.deepEqual((await tableFor(f.db, A)).figureChecks!.filter((c) => c.status === "checking"), []);
+      // The check cannot run (its call fails): the figure goes to the household, never left "checking" for ever.
+      delete stored.guards.verdicts[hospitalKey];
+      row.reading = JSON.stringify(stored);
+      await guardStoredReading(f.db, A, DOC.id, setup(checker("first", undefined, { throws: true }), checker("second")), {}, before.at, true);
+      assert.equal((JSON.parse(f.s.readings.get(DOC.id)!.reading).guards as GuardRecord).verdicts[hospitalKey].status, "confirm");
+    } finally { envOff(); }
+  });
+
+  await test("queueing unfinished checks: only with the image check on, only readings that have their check and nothing queued, once a day, as the check's last run", async () => {
+    const { queueUnfinishedFigureChecks } = await import("@/lib/benefit-table/app");
+    const { enqueueUnfinishedFigureCheck, figureCheckPayload, MAX_FIGURE_CHECK_RUNS } = await import("@/lib/benefit-table/figure-check-job");
+    const on = { NODE_ENV: "test", DEARPOLICY_IMAGE_FIGURE_CHECK: "1", DEARPOLICY_ALPHA_ACCOUNTS: A } as NodeJS.ProcessEnv;
+    const seen: { sql: string; p: unknown[] }[] = [];
+    const db: Db = async (sql, p) => { seen.push({ sql, p }); return [{ policy_id: "d1", at: "2026-11-01T00:00:00.000Z" }]; };
+    const queued: string[] = [];
+    const enqueue = async (id: string, at: string, day: string) => { queued.push(`${id}@${at}@${day}`); };
+    const day = () => new Date("2026-12-12T05:00:00Z");
+    assert.equal(await queueUnfinishedFigureChecks(A, ["d1", "d1", "d2"], db, on, enqueue, day), 1);
+    assert.deepEqual(queued, ["d1@2026-11-01T00:00:00.000Z@2026-12-12"]);
+    assert.deepEqual(seen[0].p, [A, ["d1", "d2"], IMAGE_CHECK_VERSION, "2026-12-12"]);
+    const sql = seen[0].sql.replace(/\s+/g, " ");
+    assert.ok(/br\.account_id=\$1/.test(sql) && /lifecycle_state='active'/.test(sql) && /superseded_at IS NULL/.test(sql), "the household's own current documents only");
+    assert.ok(/COALESCE\(br\.reading->'guards'->>'version',''\) = \$3/.test(sql), "only a reading that has its image check (one with none is queueStoredImageChecks')");
+    assert.ok(/fc\.idempotency_key LIKE policies\.id::text \|\| ':figure-check%' AND fc\.status IN \('queued','processing','failed_retryable'\)/.test(sql), "never beside a check that is queued or running");
+    assert.ok(/':unfinished:' \|\| \$4/.test(sql), "at most one a day for a reading");
+    seen.length = 0; queued.length = 0;
+    assert.equal(await queueUnfinishedFigureChecks(A, [], db, on, enqueue, day), 0);
+    assert.equal(await queueUnfinishedFigureChecks(A, ["d1"], db, { NODE_ENV: "test" } as NodeJS.ProcessEnv, enqueue, day), 0);
+    assert.equal(await queueUnfinishedFigureChecks(A, ["d1"], db, { ...on, DEARPOLICY_ALPHA_ACCOUNTS: "someone-else" }, enqueue, day), 0);
+    assert.equal(await queueUnfinishedFigureChecks(A, ["d1"], db, { NODE_ENV: "test", DEARPOLICY_FIGURE_GUARDS: "1", DEARPOLICY_ALPHA_ACCOUNTS: A } as NodeJS.ProcessEnv, enqueue, day), 0, "the text guards alone queue nothing");
+    assert.deepEqual([seen.length, queued.length], [0, 0], "off, or with no document, no database call");
+    // The job: the same check's last run, one attempt, a key of its own for the day.
+    const inserts: unknown[][] = [];
+    const jobs = { query: async (_sql: string, p: unknown[]) => { inserts.push(p); return { rows: [{ id: "j1" }], rowCount: 1 }; } } as unknown as Parameters<typeof enqueueUnfinishedFigureCheck>[0];
+    await enqueueUnfinishedFigureCheck(jobs, A, "d1", "2026-11-01T00:00:00.000Z", "2026-12-12");
+    assert.equal(inserts[0][2], "d1:figure-check:2026-11-01T00:00:00.000Z:unfinished:2026-12-12");
+    const payload = figureCheckPayload(JSON.parse(inserts[0][4] as string));
+    assert.deepEqual(payload, { policyId: "d1", at: "2026-11-01T00:00:00.000Z", run: MAX_FIGURE_CHECK_RUNS });
+    assert.equal(inserts[0][5], 1, "one attempt: a failed paid run is never retried by the queue");
+    const route = (await import("node:fs")).readFileSync("app/api/benefit-table/route.ts", "utf8");
+    assert.match(route, /queueUnfinishedFigureChecks\(accountId,\(figureChecks\?\?\[\]\)\.filter\(f=>f\.status==="checking"\)\.map\(f=>f\.documentId\)\)/);
+  });
+
   await test("queueing: with the image check on, each stored reading with no current check is queued once a day; off, no database call", async () => {
     const { queueStoredImageChecks, queueStoredImageChecksEverywhere } = await import("@/lib/benefit-table/app");
     const seen: { sql: string; p: unknown[] }[] = [];

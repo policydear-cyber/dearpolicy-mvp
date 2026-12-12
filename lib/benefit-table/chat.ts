@@ -600,7 +600,11 @@ const PREMIUM_LINES = new WeakSet<TableRow>();
 function coverRows(c: PersonCover, person: string): TableRow[] {
   const row = (benefit: string, figure: Figure, source: Source): TableRow => ({ personId: c.personId, person, coverKey: c.coverKey, product: c.product, cover: c.cover,
     plan: c.plan, benefit, section: null, column: null, pays: "amount", figure, fromDay: null, maxDays: null, conditions: [], source, baseSource: null,
-    linkWhy: "the person's own cover line", qualifier: null, percent: null, base: null, baseCorrected: false, percentOf: null, capSource: null });
+    linkWhy: "the person's own cover line", qualifier: null, percent: null, base: null, baseCorrected: false, percentOf: null, capSource: null,
+    // The cover's currency is the household's own setting (household-currency.ts): its sum insured and its premium say so
+    // in the chat as they do on Coverage and Payments, never "Currency not stated" beside the same figure shown with the
+    // set currency there (fresh review, 12 Dec). A premium that prints a currency of its own is not marked.
+    ...(c.fromSettings && figure.kind === "printed" && figure.currency === c.currency ? { fromSettings: true as const } : {}) });
   const out: TableRow[] = [];
   if (c.sumInsured != null) {
     const corrected = c.confirmation?.status === "corrected";

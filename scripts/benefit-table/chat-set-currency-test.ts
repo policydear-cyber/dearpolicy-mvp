@@ -31,17 +31,18 @@ const PERSON = "Anita Fernando";
 const PRODUCT = "Silver Hospital Cash";
 
 /** A one-page certificate whose amounts print `sign` ("$", "", "US$"). `household`: the set currency, or null. */
-function build(sign: string, household: string | null, o: { fill?: boolean; extra?: string; step?: boolean } = {}) {
+function build(sign: string, household: string | null, o: { fill?: boolean; extra?: string; step?: boolean; cover?: { premiumSign: string } } = {}) {
   const lines: [string, string, string, number][] = [["Daily hospital cash", `${sign}120 per day, up to 90 days per stay`, "per_day", 120], ["Get-well benefit", `${sign}300 per stay`, "amount", 300],
     ["Accidental death", `${sign}20,000`, "amount", 20000]];
-  const page = [`${PRODUCT.toUpperCase()} - CERTIFICATE`, "Certificate number: SHC-40771", `Insured person: ${PERSON}`, "Benefit\tAmount", ...lines.map(([n, w]) => `${n}\t${w}`), o.extra ?? ""].join("\n");
+  const page = [`${PRODUCT.toUpperCase()} - CERTIFICATE`, "Certificate number: SHC-40771", `Insured person: ${PERSON}`, "Benefit\tAmount", ...lines.map(([n, w]) => `${n}\t${w}`),
+    ...(o.cover ? [`Sum insured: ${sign}50,000`, `Annual premium: ${o.cover.premiumSign}228.00`] : []), o.extra ?? ""].join("\n");
   const doc: Household["documents"][number] = { policyId: ID, name: "Silver Hospital Cash.pdf", insurer: "Juniper Mutual", productName: PRODUCT, policyNumber: "SHC-40771",
     documentType: null, documentRole: "personal_schedule", effectiveDate: null, expiryDate: null, uploadedAt: "2026-10-01", uploadedFor: null, linkedPeople: [PERSON], supersededAt: null,
     processingStatus: "ready", pages: [{ page: 1, text: page }] };
   const house: Household = { accountId: ACC, members: [{ name: PERSON, relationship: "parent" }], documents: [doc], currency: household };
   const src: SourceDoc = { id: ID, name: doc.name, readable: true, pages: doc.pages };
-  const covers = [{ person: PERSON, product: PRODUCT, cover: PRODUCT, plan: null, riderOf: null, policyNumber: "SHC-40771", premium: null, premiumFrequency: null, asOf: null, startDate: null, endDate: null,
-    page: 1, sumInsured: null, quote: `Insured person: ${PERSON}` }];
+  const covers = [{ person: PERSON, product: PRODUCT, cover: PRODUCT, plan: null, riderOf: null, policyNumber: "SHC-40771", premium: o.cover ? 228 : null, premiumFrequency: o.cover ? "annual" : null, asOf: null, startDate: null, endDate: null,
+    page: 1, sumInsured: o.cover ? 50000 : null, quote: o.cover ? `Sum insured: ${sign}50,000` : `Insured person: ${PERSON}` }];
   const benefits = lines.map(([n, w, pays, value]) => ({ section: null, column: null, benefit: n, pays, value, period: null, basis: null, asOf: null, percentOf: null, baseAmount: null, baseQuote: null,
     cap: null, capQuote: null, fromDay: null, maxDays: pays === "per_day" ? 90 : null, conditions: [], page: 1, quote: `${n}\t${w}` }));
   const reading = checkReading(src, { document: { kind: "personal_proof", product: PRODUCT, insurer: "Juniper Mutual", namedPeople: [PERSON], plan: null, periodFrom: null, periodTo: null }, covers, benefits });
@@ -99,6 +100,16 @@ test("only the very figure, page and person the table filled: another person's o
   const h = build("$", "SGD", { step: false });
   h.house.documents[0].settingCurrencyFigures = [{ page: 1, amount: 300, person: "Someone Else" }, { page: 1, amount: 301, person: PERSON }, { page: 2, amount: 300, person: PERSON }];
   assert.deepEqual(ask(h, /^Get-well/), [["$300", false, null]]);
+});
+test("a cover's own sum insured and premium follow the cover: the set currency with its note, as Coverage and Payments show them (fresh review, 12 Dec)", () => {
+  const h = build("$", "SGD", { cover: { premiumSign: "$" } });
+  assert.deepEqual(ask(h, /^Sum insured/), [["S$50,000", true, HOUSEHOLD_CURRENCY_NOTE]]);
+  assert.deepEqual(ask(h, /premium/i), [["S$228", true, HOUSEHOLD_CURRENCY_NOTE]]);
+  // Controls: no currency set; a table that filled nothing; a document that prints its own currency.
+  assert.deepEqual(ask(build("$", null, { cover: { premiumSign: "$" } }), /premium/i), [["$228", false, null]]);
+  assert.deepEqual(ask(build("$", "SGD", { cover: { premiumSign: "$" }, fill: false }), /premium/i), [["$228", false, null]]);
+  assert.deepEqual(ask(build("US$", "SGD", { cover: { premiumSign: "US$" } }), /premium/i), [["US$228", true, null]]);
+  assert.deepEqual(ask(build("US$", "SGD", { cover: { premiumSign: "US$" } }), /^Sum insured/), [["US$50,000", true, null]]);
 });
 test("settingFiguresFromRows adds each filled row once, to its own document only", () => {
   const h = build("$", "SGD");
