@@ -2373,3 +2373,14 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 @media (prefers-reduced-motion: no-preference) {
   .cov-all[open] > :not(summary), .cov-long[open] > :not(summary), .cov-repeat[open] > :not(summary), .cov-riders[open] > :not(summary) { animation: dp-arrive var(--t-state) var(--ease) backwards; }
 }
+
+/* Detail pass, round 12 (12 Dec 2026): Account settings, Household tab. */
+/* The People tab sits on cards; this tab's sections sat bare on the page, and each Save button dropped under its box.
+   The sections take the same card, and on a wide screen the button sits beside the box it saves. */
+.page:has(> [data-testid="household-currency"]) > .section:not(.danger-zone) { background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-lg); padding: var(--sp-4); margin-top: var(--sp-3); }
+.page:has(> [data-testid="household-currency"]) > .section.danger-zone { margin-top: var(--sp-5); }
+.page:has(> [data-testid="household-currency"]) > .section .lead { max-width: 68ch; }
+@media (min-width: 601px) {
+  .page:has(> [data-testid="household-currency"]) > .section > .profile-add-grid { grid-template-columns: minmax(0, 340px) auto; justify-content: start; align-items: end; }
+  .page:has(> [data-testid="household-currency"]) > .section > .profile-add-grid .button { grid-column: auto; }
+}
