@@ -577,7 +577,9 @@ export function coverLabels(rows: Pick<TableRow, "product" | "cover" | "plan">[]
     return extra.length === 0 || (extra.length === 1 && extra[0] === words(c.product ?? "")[0]);
   };
   const short = (c: C) => [noNumbers(c.cover !== c.product ? c.cover : c.product) || c.cover, c.plan && !repeats(c.plan, c.cover !== c.product ? c.cover : c.product, c) ? `plan ${c.plan}` : null].filter(Boolean).join(", ");
-  const withProduct = (c: C) => c.cover !== c.product && !repeats(c.product, c.cover, c) ? `${short(c)}, ${noNumbers(c.product) || c.product}` : short(c);
+  // Nor when the cover's name and plan together already show every word of the product (live check, 12 Dec: "PruLink
+  // Enhanced Protector, plan PruLink Enhanced Protector (PW9), PruLink Enhanced Protector (PW9)").
+  const withProduct = (c: C) => c.cover !== c.product && !repeats(c.product, c.cover, c) && !repeats(c.product, short(c), c) ? `${short(c)}, ${noNumbers(c.product) || c.product}` : short(c);
   const shortUnique = unique(short), productUnique = unique(withProduct);
   // A cover name that says no kind of cover ("Single Trip") keeps its product, so the card still says what it is (Critic R117-1).
   const saysKind = (c: C) => COVER_KIND.test(short(c));
@@ -1073,7 +1075,9 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
     // be added up twice.
     const otherPremiums = new Set(policyPremiums.map((o) => o.holding ?? o.coverKey)).size === policyPremiums.length
       && !policyPremiums.some((o) => /\btotal\b/i.test(`${o.benefit} ${o.source.excerpt ?? ""}`.replace(NOT_A_TOTAL, " ")))
-      ? policyPremiums.filter((o) => o.id !== row.id && !given.has(o.id) && !ruledOut.has(o.id) && !modelRows.some((x) => x.id === o.id)) : [];
+      // A cover printed with a premium of nil is not something the household pays: it is given only when the model names it
+      // (live check, 12 Dec: six S$0 cards beside the four real premiums).
+      ? policyPremiums.filter((o) => o.id !== row.id && !given.has(o.id) && !ruledOut.has(o.id) && !modelRows.some((x) => x.id === o.id) && o.figure.kind === "printed" && o.figure.amount > 0) : [];
     // The named row's own conditions that the row given in its place does not print go with it, each as a point quoting
     // the named row's document (Critic R131-2).
     // Said after the card they belong to, never before it (live run 23 Oct, S087: a condition line with no card above it).

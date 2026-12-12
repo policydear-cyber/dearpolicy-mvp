@@ -271,6 +271,13 @@ test("a plan or product printed with the cover's own name is not repeated on the
   // A plan with words of its own still names it (Critic R173-1).
   assert.deepEqual([...coverLabels([{ product: "Travel Insurance", cover: "Travel Insurance", plan: "Travel Insurance Premier" }]).values()], ["Travel Insurance, plan Travel Insurance Premier"]);
   assert.match([...coverLabels([{ product: "Hospital & Surgical", cover: "Hospital & Surgical", plan: "Hospital & Surgical (Plan 2)" }]).values()][0], /plan Hospital & Surgical \(Plan 2\)/);
+  // Live check, 12 Dec: a product whose every word the cover and its plan already show is not said a third time, also
+  // when the cover name says no kind of cover ("Protector").
+  for (const [product, cover, plan] of [["Lantern Enhanced Protector (LP9)", "Lantern Enhanced Protector", "Lantern Enhanced Protector (LP9)"], ["Lantern Enhanced Protector", "Lantern Enhanced Protector (LP9)", "Lantern Enhanced Protector (LP9)"]]) {
+    const label = [...coverLabels([{ product, cover, plan }, { product, cover: "Accident Assist", plan }]).values()][0];
+    assert.equal((label.match(/Lantern Enhanced Protector/g) ?? []).length <= 2, true, label);
+    assert.match(label, /LP9/, "the plan code stays");
+  }
 });
 test("labels picked by different rules never land on the same words (TE #99)", () => {
   const labels = coverLabels([{ product: "Alpha", cover: "Life, Beta", plan: null }, { product: "Beta", cover: "Life", plan: null }, { product: "Gamma", cover: "Life", plan: null }]);

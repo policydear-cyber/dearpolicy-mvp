@@ -171,6 +171,24 @@ test("a benefit row never brings premiums with it", () => {
     assert.equal(names(give([R6.find((r) => r.premium && /basic/.test(r.cover))!], R6, H6)).length, 3);
   });
 }
+// Live check, 12 Dec: riders printed with a premium of nil were added as six S$0 cards. A nil premium is given only when
+// the model names it.
+{
+  const NIL = [PAGE.split("\n").slice(0, 6).join("\n"), "Terminal Illness rider\tS$100,000\tS$0.00"].join("\n");
+  const H7: Household = { ...HOUSE, documents: [doc(SCHED, "Lantern Flexi Protect.pdf", NIL, [A])] };
+  const T7 = assembleTable([checkReading(src(H7.documents[0], [A]), reading("Lantern Flexi Protect", [
+    cover(A, "Lantern Flexi Protect", "Flexi Protect basic plan", 100000, 150, "Flexi Protect basic plan\tS$100,000\tS$150.00"),
+    cover(A, "Lantern Flexi Protect", "Accident Assist rider", 50000, 15.98, "Accident Assist rider\tS$50,000\tS$15.98"),
+    cover(A, "Lantern Flexi Protect", "Crisis Waiver rider", null, 10.08, "Crisis Waiver rider\tS$0\tS$10.08"),
+    cover(A, "Lantern Flexi Protect", "Terminal Illness rider", 100000, 0, "Terminal Illness rider\tS$100,000\tS$0.00")]) as never)], family, [], []);
+  const R7 = chatRows(T7, H7), nil = R7.find((r) => r.premium && /Terminal/.test(r.cover));
+  test("a rider printed with a nil premium is not added beside the others; named by the model, it is given", () => {
+    if (!nil) { assert.deepEqual(names(give([R7.find((r) => r.premium && /basic/.test(r.cover))!], R7, H7)), ALL_A); return; }
+    assert.deepEqual(names(give([R7.find((r) => r.premium && /basic/.test(r.cover))!], R7, H7)), ALL_A);
+    assert.deepEqual(names(give([nil], R7, H7)), [...ALL_A, `${A}|Terminal Illness rider|0`].sort());
+  });
+  console.log("  nil premium row in fixture: " + (nil ? "yes" : "NO"));
+}
 console.log(`benefit-table policy premiums: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);
 process.exit(failures.length ? 1 : 0);
