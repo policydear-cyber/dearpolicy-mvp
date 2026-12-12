@@ -39,8 +39,6 @@ function PersonTotal({ p }: { p: CountedPremiums }) {
   </div>;
 }
 
-/** The words every "the total leaves out ..." note carries (lib/policies/premium-summary.ts, counted-premiums.ts). */
-
 function PersonPremiums({ person }: { person: Person }) {
   const p=person.premiums;
   return <section className="section premium-breakdown-panel">
