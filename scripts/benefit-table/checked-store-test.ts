@@ -95,9 +95,9 @@ async function main() {
     assert.deepEqual((await run("SELECT policy_id FROM benefit_checked_readings", [])).map((r) => r.policy_id), ["00000000-0000-4000-8000-0000000000d3"]);
   });
 
-  await test("the write locks the document's row, so a delete in progress is waited for (statement pin; two sessions need a real server)", async () => {
+  await test("the write locks the document's row, so a delete in progress is waited for, in id order like the other multi-row lockers (statement pin; two sessions need a real server)", async () => {
     const src = readFileSync("lib/benefit-table/checked-store.ts", "utf8").replace(/\s+/g, " ");
-    assert.match(src, /JOIN policies p ON p\.id=\(r->>'policy_id'\)::uuid AND p\.account_id=\$2::uuid AND \$\{activePredicate\("p"\)\} FOR SHARE OF p ON CONFLICT/);
+    assert.match(src, /JOIN policies p ON p\.id=\(r->>'policy_id'\)::uuid AND p\.account_id=\$2::uuid AND \$\{activePredicate\("p"\)\} ORDER BY p\.id FOR SHARE OF p ON CONFLICT/);
   });
 
   await test("deleting the document deletes its stored check", async () => {
