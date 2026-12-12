@@ -1,4 +1,4 @@
-import { isWorkedOutShare } from "@/lib/documents/worked-out-share";
+import { unverifiedPrinted as unverifiedPrintedOf } from "@/lib/documents/worked-out-share";
 import { POLICY_PROCESSING_FAILED_MESSAGE, recordProcessingFailure } from "@/lib/diagnostics/processing-failures";
 import { NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, bundleSegments, mendOcrRows, printedOrder, printsPolicyNumber, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
 import { DOCUMENT_READ_IN_PART_MESSAGE, DOCUMENT_READ_IN_PART_FINAL_MESSAGE, DOCUMENT_READING_FAILED_MESSAGE, INCOMPLETE_PDF_MESSAGE, UNREADABLE_PHOTO_MESSAGE, DOCUMENT_READING_RETRY_MESSAGE, DOCUMENT_READING_SERVICE_MESSAGE, TemporaryProcessingError, isQuotaOrSpendStop, noPagesProblem, quotaStopReason, UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_DOCUMENT_MESSAGE, USER_ACTIONABLE_PROCESSING_ERRORS, UserActionableProcessingError, unreadablePagesNote, notReadPagesNote, withPageNotes } from "@/lib/documents/processing-errors";
@@ -942,7 +942,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // An amount worked out from a printed share is not one that "could not be checked word for word", and is no reason to
     // flag the document "Some details not used yet" (lib/documents/worked-out-share.ts): the message, the review flag and
     // its reason count only amounts a page should print. The line itself stays unconfirmed, as before.
-    const unverifiedPrinted = extraction.insuredPeople.flatMap((p) => p.coverages).filter((c) => !c.evidenceVerified && !isWorkedOutShare(c)).length;
+    const unverifiedPrinted = unverifiedPrintedOf(extraction.insuredPeople.flatMap((p) => p.coverages));
     const unmatched = detected.filter((d) => !d.matchedMemberId && !dismissed.has(nameKey(d.name))).length;
     const unchecked = pages.filter((p) => p.unchecked).map((p) => p.pageNumber), partChecked = pages.filter((p) => p.partChecked).map((p) => p.pageNumber);
     const needsReview = Boolean((extraction.personalCoverageConfirmed && (unmatched > 0 || unverifiedPrinted > 0 || uploadProfileLinks.length > 0)) || namedNobodyPrinted || unchecked.length || partChecked.length);

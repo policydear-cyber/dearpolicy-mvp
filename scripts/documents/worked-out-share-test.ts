@@ -5,7 +5,7 @@
  *   npm run documents:worked-out-share-test */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { isWorkedOutShare } from "@/lib/documents/worked-out-share";
+import { isWorkedOutShare, unverifiedPrinted } from "@/lib/documents/worked-out-share";
 import { readInPartAdvice } from "@/lib/documents/failure-advice";
 
 let passed = 0;
@@ -27,7 +27,7 @@ test("a line that prints its amount, prints no percentage, or has no amount is c
     assert.equal(isWorkedOutShare({ evidenceText, amount }), false, String(evidenceText));
 });
 test("a line that prints another number the amount does not follow from may be a mis-read figure: counted as before (Critic on #686)", () => {
-  for (const [evidenceText, amount] of [["Co-insurance 10% up to S$25,500", 25000], ["Co-insurance 10% up to S$25,500", 2550.5], ["Accidental death 100% of S$200,000", 20000],
+  for (const [evidenceText, amount] of [["Co-insurance 10% up to S$25,500", 25000], ["Co-insurance 10% up to S$25,500", 2550.5], ["Co-insurance 10% up to S$25,500", 2550], ["Hospital cash S$100 per day (80% reimbursement)", 80], ["Annual premium S$1,200 incl. 8% GST", 96], ["Accidental death 100% of S$200,000", 20000],
     ["Hospital cash S$100 per day (80% reimbursement)", 1000], ["Outpatient 80% reimbursed, max S$1,200 per year", 12000], ["Dental 70% of bill up to RM500", 5000],
     ["Early stage 20% of the sum assured S$120,000", 12400]] as [string, number][])
     assert.equal(isWorkedOutShare({ evidenceText, amount }), false, `${evidenceText} / ${amount}`);
@@ -36,13 +36,25 @@ test("a line that prints another number the amount does not follow from may be a
     ["Minor burns 12.5% of £80,000", 10000]] as [string, number][])
     assert.equal(isWorkedOutShare({ evidenceText, amount }), true, `${evidenceText} / ${amount}`);
 });
-test("the reader leaves worked-out shares out of the household's message, the review flag and its reason", () => {
-  const src = readFileSync("lib/rag/ingest.ts", "utf8");
-  assert.match(src, /const unverifiedPrinted = [^\n]*!c\.evidenceVerified && !isWorkedOutShare\(c\)/);
-  assert.match(src, /personalCoverageConfirmed && unverifiedPrinted\s*\n?\s*\? `Read in part\. \$\{unverifiedPrinted\} cover amount/);
-  assert.match(src, /unmatched > 0 \|\| unverifiedPrinted > 0 \|\| uploadProfileLinks\.length > 0/);
-  assert.match(src, /unverifiedPrinted \? `\$\{unverifiedPrinted\} extracted coverage item/);
-  assert.doesNotMatch(src, /unverified > 0|\$\{unverified\} (?:cover amount|extracted coverage)/, "no household-facing or review use of the raw count");
+test("a percentage that is not a share of a sum is never a worked-out share (Test engineer on #686)", () => {
+  for (const [evidenceText, amount] of [["5% GST", 50], ["100% refund", 5000], ["premium loading 25%", 3000], ["co-insurance 10%", 5000], ["Waiting period 90 days, 30% loading", 27],
+    ["No-claim discount 10% of the premium", 120], ["Interest 3% of the amount owed", 90], ["Dental 70% of bill", 350], ["Critical illness 50%", 60000], ["Refund of 80% of the premiums paid", 4000]] as [string, number][])
+    assert.equal(isWorkedOutShare({ evidenceText, amount }), false, `${evidenceText} / ${amount}`);
+});
+test("one count for the reader and for the recount after a name is linked or dismissed", () => {
+  const rows = [{ amount: 24000, evidenceText: "Early stage major illness\t20% of the sum assured", evidenceVerified: false }, { amount: 8000, evidenceText: "Death\tS$8,000", evidenceVerified: true },
+    { amount: 80000, evidenceText: "Death\tS$8,000", evidenceVerified: false }, { amount: "60000", evidence_text: "Intermediate stage\t50% of the sum assured", evidence_verified: false },
+    { amount: "50", evidence_text: "5% GST", evidence_verified: false }];
+  assert.equal(unverifiedPrinted(rows), 2, "the mis-read death figure and the GST line count; the two shares do not");
+  assert.equal(unverifiedPrinted([]), 0);
+  const reader = readFileSync("lib/rag/ingest.ts", "utf8"), link = readFileSync("app/api/policies/link-person/route.ts", "utf8");
+  assert.match(reader, /const unverifiedPrinted = unverifiedPrintedOf\(extraction\.insuredPeople\.flatMap\(\(p\) => p\.coverages\)\);/);
+  assert.match(reader, /personalCoverageConfirmed && unverifiedPrinted\s*\n?\s*\? `Read in part\. \$\{unverifiedPrinted\} cover amount\$\{unverifiedPrinted === 1 \? "" : "s"\}/);
+  assert.match(reader, /unmatched > 0 \|\| unverifiedPrinted > 0 \|\| uploadProfileLinks\.length > 0/);
+  assert.match(reader, /unverifiedPrinted \? `\$\{unverifiedPrinted\} extracted coverage item/);
+  assert.doesNotMatch(reader, /unverified > 0|\$\{unverified\} (?:cover amount|extracted coverage)/);
+  assert.match(link, /count: unverifiedPrinted\(unverifiedRows\.rows\)/);
+  assert.doesNotMatch(link, /SELECT count\(\*\)::int AS count FROM policy_coverages[^`]*evidence_verified=false/);
 });
 test("the message for amounts that really could not be checked is unchanged and still gets its advice", () => {
   assert.ok(readInPartAdvice("Read in part. 2 cover amounts could not be checked word for word against the document's pages, so they are not shown as confirmed."));
