@@ -111,3 +111,11 @@ export function sameName(a:string,b:string):boolean {
   const x=key(a);
   return x!==""&&x===key(b);
 }
+
+/** How a name printed in a document is shown once it is matched to someone in the household: when it is that person's own
+ * name in another spelling ("ONG PEI LIN CHARMAINE", "Tan yi chuen desmond"), the name the household saved, so one person
+ * reads the same on every document; any other printed name (a fuller name, a different one, no match) stays as printed. */
+export function shownMatchedName(printed:string,memberName:string|null|undefined):string {
+  const saved=memberName?.trim();
+  return saved&&sameName(saved,printed)?saved:printed;
+}
