@@ -67,6 +67,8 @@ function benefitParts(row:Row,name:(r:Row)=>string){
 /** listedWith: no row is this cover's own or this very benefit, but another cover of the same product lists its rows
  * (lib/benefit-table/cover-rows.ts): the card points there, never asks for a wording that is already on file. */
 /** shared: the cover is on a document that also covers others in the household (lib/benefit-table/shared-cover.ts). */
+/** From this many benefits on the page, Coverage points to the Benefits page, which can find one by name. */
+export const FIND_LINK_FROM=20;
 const NO_BENEFITS_YET="No benefits are listed for it yet. If you have its policy wording or benefit summary, upload it on the Documents page and DearPolicy adds what it pays.";
 /** The same line for a confirmed member, who cannot upload (components/household-role): says who can. */
 const NO_BENEFITS_YET_MEMBER="No benefits are listed for it yet. If the household owner uploads its policy wording or benefit summary, DearPolicy adds what it pays.";
@@ -259,6 +261,8 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
     {/* "Upload one" only when nothing that could hold cover is on file: a household whose schedule is uploaded but not yet
         in this table is never told to upload a schedule. */}
     {!people.length?<div className="empty-card">{data.documents.some(d=>["waiting","stalled","held","table_unread"].includes(d.state))?"No covers are shown from your documents yet.":canUpload?<>No covers yet. Upload a certificate, schedule or policy wording on the <Link className="text-link" href="/policies">Documents page</Link> and DearPolicy reads it for you.</>:<span data-testid="table-empty-member">No covers yet. The household owner can upload a certificate, schedule or policy wording, and DearPolicy reads it.</span>}</div>:null}
+    {/* A long page has no search of its own: the Benefits page finds a benefit by name (Live tester 12 Dec: 577 benefits, nothing to find one with). */}
+    {listed.reduce((n,p)=>n+p.rows.length,0)>=FIND_LINK_FROM?<p className="muted" data-testid="table-find-benefit">Looking for one benefit? <Link className="text-link" href="/schedule">Find it by name on the Benefits page</Link>.</p>:null}
     {listed.length>1?<nav className="cov-people" aria-label="People">{listed.map(p=><a key={p.id} href={`#person-${p.id}`} onFocus={e=>e.currentTarget.scrollIntoView({inline:"nearest",block:"nearest"})}>{p.name} <span>{p.covers.length}</span></a>)}</nav>:null}
     {(()=>{const repeats=repeatedCards(listed,(p,c)=>rowsForCover(c as Cover,(listed.find(x=>x.id===p.id) as Person).covers,(listed.find(x=>x.id===p.id) as Person).rows).rows);return listed.map(person=>!person.covers.length?<NoCoverShown key={person.id} person={person} pending={data.documents.some(d=>["waiting","stalled","held","table_unread"].includes(d.state))}/>:<section className="cov-person" id={`person-${person.id}`} key={person.id} data-testid="table-person">
       <div className="cov-person-head"><h2>{person.name}</h2><span>{plural(person.covers.length,"cover")} · {plural(person.rows.length,"benefit")}</span></div>
