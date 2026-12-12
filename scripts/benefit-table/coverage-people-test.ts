@@ -65,5 +65,16 @@ test("uploading is the owner's: a confirmed member is told who can upload, never
   assert.match(h, /No covers yet\. Upload a certificate, schedule or policy wording on the <a class="text-link" href="\/policies">Documents page<\/a>/);
   assert.doesNotMatch(h, /table-empty-member|table-person-none-member/);
 });
+test("a cover with no benefits listed: a confirmed member is told the owner uploads, never 'upload it' (Critic #707 LOW)", () => {
+  const src = readFileSync("components/benefit-table-coverage.tsx", "utf8");
+  assert.match(src, /const NO_BENEFITS_YET_MEMBER="No benefits are listed for it yet\. If the household owner uploads its policy wording or benefit summary, DearPolicy adds what it pays\.";/);
+  assert.match(src, /const noBenefitsYet=useCanManageHousehold\(\)\?NO_BENEFITS_YET:NO_BENEFITS_YET_MEMBER;/);
+  assert.equal((src.match(/:noBenefitsYet\}/g) ?? []).length, 2, "both places a card says it");
+  assert.doesNotMatch(src, /:NO_BENEFITS_YET\}/, "the owner line is never printed without the role check");
+  // Rendered with the role not known (as for an owner): the owner line, unchanged.
+  const h = text(render([person("a", "Ana Silva", true)]));
+  assert.match(h, /No benefits are listed for it yet\. If you have its policy wording or benefit summary, upload it on the Documents page and DearPolicy adds what it pays\./);
+  assert.doesNotMatch(h, /household owner uploads/);
+});
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`coverage-people: ${passed} passed, fetches 0`);
