@@ -67,7 +67,7 @@ export async function writeChecked(db: Db, accountId: string, build: string, ite
       `INSERT INTO benefit_checked_readings (policy_id, account_id, check_key, build, checked, stored_at)
        SELECT p.id, p.account_id, r->>'check_key', $3, r->'checked', now() FROM jsonb_array_elements($1::jsonb) r
          JOIN policies p ON p.id=(r->>'policy_id')::uuid AND p.account_id=$2::uuid AND ${activePredicate("p")}
-         FOR SHARE OF p
+         ORDER BY p.id FOR SHARE OF p
        ON CONFLICT (policy_id) DO UPDATE SET check_key=EXCLUDED.check_key, build=EXCLUDED.build, checked=EXCLUDED.checked, stored_at=now()
        WHERE benefit_checked_readings.account_id=EXCLUDED.account_id`,
       [JSON.stringify(rows), accountId, build]);
