@@ -20,11 +20,17 @@ export type CountedPremiums = { monthly: number | null; annual: number | null; c
   countedElsewhere: { name: string; owner: string }[]; complete: boolean; note: string | null };
 
 /** Each person's covers in the household's benefit table (by family member id), or null when the table is not live here. */
-export async function tableCoversByMember(accountId: string): Promise<Map<string, TablePremiumCover[]> | null> {
+/** `marks`, when given, is filled with where the time went in milliseconds by step (numbers only). */
+export async function tableCoversByMember(accountId: string, marks?: Record<string, number>): Promise<Map<string, TablePremiumCover[]> | null> {
+  let lap = Date.now();
+  const mark = (step: string) => { if (marks) { const now = Date.now(); marks[step] = now - lap; lap = now; } };
   const { benefitTableLive, appDb } = await import("@/lib/benefit-table/app");
+  mark("importApp");
   if (!(await benefitTableLive(accountId))) return null;
+  mark("live");
   const { tableFor } = await import("@/lib/benefit-table/service");
-  const loaded = await tableFor(appDb, accountId);
+  mark("importService");
+  const loaded = await tableFor(appDb, accountId, marks);
   return new Map(loaded.table.people.map((p) => [p.id, p.covers]));
 }
 

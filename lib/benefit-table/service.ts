@@ -727,7 +727,11 @@ async function householdCurrencyFromDb(db: Db, accountId: string): Promise<strin
     return effectiveHouseholdCurrency(rows[0]?.currency);
   } catch (e) { console.warn(`household currency: the setting could not be read, nothing filled: ${e instanceof Error ? e.message.slice(0, 120) : "error"}`); return null; }
 }
-async function load(db: Db, accountId: string): Promise<Loaded> {
+/** Where a load's time went, in milliseconds by step, for a caller that measures (numbers only; nothing about the household). */
+export type LoadMarks = Record<string, number>;
+async function load(db: Db, accountId: string, marks?: LoadMarks): Promise<Loaded> {
+  let lap = Date.now();
+  const mark = (step: string) => { if (marks) { const now = Date.now(); marks[step] = (marks[step] ?? 0) + (now - lap); lap = now; } };
   const storedOnce = db("SELECT policy_id, reading FROM benefit_readings WHERE account_id=$1", [accountId])
     .then((rows) => new Map(rows.map((r) => [String(r.policy_id), (typeof r.reading === "string" ? JSON.parse(r.reading) : r.reading) as StoredReading])));
   storedOnce.catch(() => undefined);
@@ -737,7 +741,9 @@ async function load(db: Db, accountId: string): Promise<Loaded> {
   const counts = new Map<string, number>(), remembered = new Map<string, CheckedReading>(), fetched = new Set<string>();
   const [members, docs] = await Promise.all([family(db, accountId), documents(db, accountId, undefined, async (all) => {
     // A database that cannot give the fingerprints (an older engine, a test double) is sent every document's pages, as before.
+    mark("list");
     const [stored, prints] = await Promise.all([storedOnce, db(PAGES_PRINT_SQL, [accountId, all.map((d) => d.id)]).catch(() => null)]);
+    mark("prints");
     if (!prints) { for (const d of all) fetched.add(d.id); return all; }
     const printOf = new Map(prints.map((p) => [String(p.policy_id), String(p.print)]));
     for (const p of prints) counts.set(String(p.policy_id), Number(p.pages));
@@ -750,6 +756,7 @@ async function load(db: Db, accountId: string): Promise<Loaded> {
       for (const d of all) if (stored.has(d.id) && d.readable && !checkedCache.has(keyOf(d))) wanted.set(d.id, keyOf(d));
       for (const [id, reading] of await readChecked(db, accountId, build, wanted)) rememberChecked(wanted.get(id)!, reading);
     }
+    mark("store");
     const want = all.filter((d) => {
       if (!stored.has(d.id)) return NON_COVER_ROLES.has(d.file.document_role ?? "");
       if (!d.readable) return false;
@@ -760,8 +767,10 @@ async function load(db: Db, accountId: string): Promise<Loaded> {
     for (const d of want) fetched.add(d.id);
     return want;
   })]);
+  mark("pages");
   const people = await withDocumentLinks(db, accountId, members);
   const stored = await storedOnce;
+  mark("people");
   const fresh: { policyId: string; key: string; checked: CheckedReading }[] = [];
   const checked = docs.flatMap((d) => {
     if (!stored.has(d.id) || !d.readable) return [];
@@ -772,6 +781,8 @@ async function load(db: Db, accountId: string): Promise<Loaded> {
     }
     return [titled(r, documentCardTitle(d.file))];
   });
+  mark("check");
+  if (marks) marks.checkedHere = fresh.length;
   // What was worked out here is stored for the next cold instance, after the response; a failure is ignored.
   const build = buildId();
   if (build && fresh.length) runAfterResponse(() => writeChecked(db, accountId, build, fresh));
@@ -792,6 +803,7 @@ async function load(db: Db, accountId: string): Promise<Loaded> {
     .filter((r) => ids.has(String(r.family_member_id)))
     .map((r) => ({ personId: String(r.family_member_id), coverKey: String(r.cover_key), status: r.status === "corrected" ? "corrected" as const : "confirmed" as const,
       sumInsured: r.sum_insured == null ? null : Number(r.sum_insured), updatedAt: r.updated_at == null ? null : String(r.updated_at) }));
+  mark("rest");
   return { family: people, readings, links, confirmations, ...(guarded ? { checked, figureChecks: figureChecksOf(readings) } : {}),
     documents: docs.map((d) => {
       // A document with no stored reading whose reading is carried over runs is still being read, however long its next run
@@ -805,8 +817,9 @@ async function load(db: Db, accountId: string): Promise<Loaded> {
 }
 
 /** Each person's table, with the documents still waiting to be read. */
-export async function tableFor(db: Db, accountId: string): Promise<{ table: BenefitTable; documents: Loaded["documents"]; links: Loaded["links"]; figureChecks?: FigureCheck[] }> {
-  const l = await load(db, accountId);
+export async function tableFor(db: Db, accountId: string, marks?: LoadMarks): Promise<{ table: BenefitTable; documents: Loaded["documents"]; links: Loaded["links"]; figureChecks?: FigureCheck[] }> {
+  const l = await load(db, accountId, marks);
+  const loadedAt = Date.now();
   // No confirmations: people never confirm or correct amounts (DC, 22 Oct 2026), so the table always uses the printed
   // figures, even where an older build stored a correction (TE #99). The one exception is a figure the guards could not
   // settle, which the household confirms (DC, 6 Nov 2026); that is applied in load().
@@ -814,7 +827,9 @@ export async function tableFor(db: Db, accountId: string): Promise<{ table: Bene
   // yet (its link run is still to come) would show only one unlinked section and no rows (TE #404).
   const waiting = new Set(l.documents.filter((d) => d.state === "waiting" || d.unlinked).map((d) => d.id));
   const readings = l.readings.filter((r) => !waiting.has(r.documentId));
-  return { table: assembleTable(readings, l.family, l.links), documents: l.documents, links: l.links, ...(l.figureChecks ? { figureChecks: l.figureChecks.filter((f) => !waiting.has(f.documentId)) } : {}) };
+  const table = assembleTable(readings, l.family, l.links);
+  if (marks) marks.assemble = Date.now() - loadedAt;
+  return { table, documents: l.documents, links: l.links, ...(l.figureChecks ? { figureChecks: l.figureChecks.filter((f) => !waiting.has(f.documentId)) } : {}) };
 }
 
 /** The household gives the figure for one check the guards did not settle, or takes it back (value null). Final: no
