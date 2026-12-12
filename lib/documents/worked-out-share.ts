@@ -7,7 +7,8 @@
  * percentage rows was badged "Some amounts not used" while Coverage showed every amount).
  *
  * True only when the line prints a share OF A SUM ("20% of the sum assured", "50% of the accidental death sum", "200%
- * daripada jumlah perlindungan"), names nothing a percentage is charged or returned on (GST, a refund, a loading,
+ * daripada jumlah perlindungan") and not of an amount claimed, payable, incurred, charged or lost or of a limit ("10% of
+ * the amount claimed", "80% of the benefit limit": Test engineer on #686), names nothing a percentage is charged or returned on (GST, a refund, a loading,
  * co-insurance, an excess, a deductible, a discount, interest, a rebate, a premium, a bill), does not print the stored
  * amount, and either prints no other number or the stored amount is that printed percentage of one of its other printed
  * numbers ("20% of the sum assured S$120,000" stored as 24,000). Any other line with a percentage ("5% GST", "Co-insurance
@@ -17,7 +18,7 @@
 const PERCENT = String.raw`\d[\d,]*(?:\.\d+)?\s*(?:%|per\s*cent\b)`;
 /** A percentage of a sum: "of" (Malay "daripada") and, within a few words, the sum, amount, benefit or cover it is a share
  * of, or a money figure straight after it ("50% of HK$300,000"). */
-const SHARE_OF_SUM = new RegExp(String.raw`(\d[\d,]*(?:\.\d+)?)\s*(?:%|per\s*cent\b)\s*(?:of|daripada)\s+(?:(?!premium|bill|charges?|expenses?|costs?|fees?)[\p{L}'’]+\s+){0,4}?(?:sum|amount|benefit|cover(?:age)?|jumlah)\b|(\d[\d,]*(?:\.\d+)?)\s*(?:%|per\s*cent\b)\s*(?:of|daripada)\s+(?:[A-Z]{0,3}\$|RM|£|€|[A-Z]{3})\s?\d`, "giu");
+const SHARE_OF_SUM = new RegExp(String.raw`(\d[\d,]*(?:\.\d+)?)\s*(?:%|per\s*cent\b)\s*(?:of|daripada)\s+(?:(?!(?:premiums?|bill(?:ed)?|charges?|charged|expenses?|costs?|fees?|claim(?:s|ed)?|payable|incurred|paid|owed|due|loss(?:es)?|limits?)\b)[\p{L}'’]+\s+){0,4}?(?:sum|amount|benefit|cover(?:age)?|jumlah)\b(?!\s+(?:claimed|payable|incurred|charged|billed|paid|owed|due|limits?|of\s+(?:the\s+|any\s+)?(?:loss|claim|bill|charges?|expenses?))\b)|(\d[\d,]*(?:\.\d+)?)\s*(?:%|per\s*cent\b)\s*(?:of|daripada)\s+(?:[A-Z]{0,3}\$|RM|£|€|[A-Z]{3})\s?\d`, "giu");
 const NOT_A_SHARE = /\b(?:gst|vat|sst|tax(?:es)?|refund(?:ed|s)?|loading|co-?insurance|co-?pay(?:ment)?|excess|deductible|discount|interest|rebate|premiums?|reimburse[sd]?|reimbursement|bill)\b/i;
 /** The count of cover lines a household is told could not be checked: unverified lines that are not worked-out shares. */
 export function unverifiedPrinted(rows: { amount?: number | string | null; evidenceText?: string | null; evidence_text?: string | null; evidenceVerified?: boolean | null; evidence_verified?: boolean | null }[]): number {

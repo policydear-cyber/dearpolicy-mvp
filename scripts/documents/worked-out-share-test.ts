@@ -41,6 +41,23 @@ test("a percentage that is not a share of a sum is never a worked-out share (Tes
     ["No-claim discount 10% of the premium", 120], ["Interest 3% of the amount owed", 90], ["Dental 70% of bill", 350], ["Critical illness 50%", 60000], ["Refund of 80% of the premiums paid", 4000]] as [string, number][])
     assert.equal(isWorkedOutShare({ evidenceText, amount }), false, `${evidenceText} / ${amount}`);
 });
+test("a share of what was claimed, charged, payable or lost, or of a limit, is not a share of a sum (Test engineer on #686)", () => {
+  for (const [evidenceText, amount] of [["Co-payment 10% of the amount claimed", 500], ["Death benefit 20% of the amount payable", 4000], ["Property damage 50% of the amount of loss", 2500],
+    ["Outpatient 75% of the amount incurred", 750], ["Maternity 80% of the benefit limit", 8000], ["Specialist 25% of any amount charged", 250], ["Dental 25% of the claim amount", 125],
+    ["Outpatient 10% of the amount claimed under this benefit", 100], ["Surgery 60% of the amount billed", 600], ["Lost baggage 50% of the amount of the loss", 500], ["Top-up 30% of the cover limit", 3000],
+    ["Hospital 90% of the amount paid", 900], ["Late fee 2% of the amount owed", 20], ["Late fee 2% of the amount due", 20]] as [string, number][])
+    assert.equal(isWorkedOutShare({ evidenceText, amount }), false, `${evidenceText} / ${amount}`);
+});
+test("each word a percentage is charged or returned on keeps a line counted, even beside a real share; so does printing the stored amount", () => {
+  for (const word of ["GST", "VAT", "SST", "tax", "taxes", "refund", "refunded", "loading", "co-insurance", "coinsurance", "co-pay", "copayment", "excess", "deductible", "discount", "interest", "rebate", "premium", "premiums",
+    "reimbursed", "reimbursement", "bill"]) {
+    assert.equal(isWorkedOutShare({ evidenceText: `Early stage 25% of the sum assured incl. 8% ${word}`, amount: 25000 }), false, word);
+    assert.equal(isWorkedOutShare({ evidenceText: `Early stage 25% of the sum assured, ${word} applies`, amount: 25000 }), false, word);
+  }
+  assert.equal(isWorkedOutShare({ evidenceText: "Early stage 25% of the sum assured incl. all stages", amount: 25000 }), true);
+  assert.equal(isWorkedOutShare({ evidenceText: "Early stage 20% of the sum assured S$24,000", amount: 24000 }), false, "the stored amount is printed: checked the usual way");
+  assert.equal(isWorkedOutShare({ evidenceText: "Early stage 20% of the sum assured S$120,000 = S$24,000.00", amount: 24000 }), false);
+});
 test("one count for the reader and for the recount after a name is linked or dismissed", () => {
   const rows = [{ amount: 24000, evidenceText: "Early stage major illness\t20% of the sum assured", evidenceVerified: false }, { amount: 8000, evidenceText: "Death\tS$8,000", evidenceVerified: true },
     { amount: 80000, evidenceText: "Death\tS$8,000", evidenceVerified: false }, { amount: "60000", evidence_text: "Intermediate stage\t50% of the sum assured", evidence_verified: false },
