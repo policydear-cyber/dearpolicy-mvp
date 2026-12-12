@@ -195,7 +195,8 @@ export default function BenefitsPage(){
             // The sum a percentage row is worked out on, per person. When every such row of the policy shows the same lines,
             // they are said once above the rows (schedule-repeats.ts), not under each row.
             const basisOf=(b:Benefit):BasisLine[]=>{const l=paysLine(b);return l.established&&!hasAlternatives(b.alternatives)&&b.formulaKind==="sum_insured"?(b.calculatedAgainst??[]).filter(c=>c.amount).map(c=>({owner:c.owner,amount:c.amount as string,plan:c.plan})):[];};
-            const basis=sharedBasis(rows.map(basisOf));
+            // Every row that is a share of the sum insured counts, also one that shows no sum: it must not sit under one.
+            const basis=sharedBasis(rows.map(b=>b.formulaKind==="sum_insured"?basisOf(b):null));
             const item=(benefit:Benefit)=>{const line=paysLine(benefit);return <li key={benefit.id} className="benefit-item" data-testid="benefit-item" data-established={line.established?"yes":"no"}>
               <div className="benefit-head"><strong>{benefit.benefitName}{benefit.nameSuffix}</strong>{!shared(rows)&&rowNamesOwners(benefit.owners,rows[0].documentOwners??rows[0].owners)&&<small>{benefit.owners.join(", ")}</small>}</div>
               {line.established&&hasAlternatives(benefit.alternatives)?<AlternativeAmountsBlock alternatives={benefit.alternatives} rowId={benefit.id}/>:<>

@@ -12,12 +12,13 @@ export function rowNamesOwners(rowOwners: readonly string[], headingOwners: read
 export type BasisLine = { owner: string; amount: string; plan?: string | null };
 const lineKey = (lines: readonly BasisLine[]) => JSON.stringify(lines.map((l) => [l.owner, l.amount, l.plan ?? null]));
 
-/** The sum each person's percentage rows are worked out on, when two or more rows of the policy show such lines and every
- * one of them shows exactly the same lines in the same order: then it is said once for the policy. Otherwise null, and
- * each row keeps its own lines. `rows`: each row's lines ([] for a row that shows none). */
-export function sharedBasis(rows: readonly (readonly BasisLine[])[]): BasisLine[] | null {
-  const shown = rows.filter((lines) => lines.length > 0);
-  if (shown.length < 2) return null;
-  const key = lineKey(shown[0]);
-  return shown.every((lines) => lineKey(lines) === key) ? [...shown[0]] : null;
+/** The sum each person's share rows are worked out on, when it can be said once for the policy: two or more share rows,
+ * and every share row of the policy shows exactly the same lines in the same order. A share row that shows no lines (its
+ * sum is not known, or two documents give different amounts) keeps every row's own lines, so no row ever sits under a sum
+ * it was not worked out on. `rows`: null for a row that is not a share of the sum insured, else its lines ([] for none). */
+export function sharedBasis(rows: readonly (readonly BasisLine[] | null)[]): BasisLine[] | null {
+  const share = rows.filter((lines): lines is readonly BasisLine[] => lines !== null);
+  if (share.length < 2 || share.some((lines) => lines.length === 0)) return null;
+  const key = lineKey(share[0]);
+  return share.every((lines) => lineKey(lines) === key) ? [...share[0]] : null;
 }
