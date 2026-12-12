@@ -13,9 +13,10 @@ import { useHouseholdRole } from "@/components/household-role";
  * only once the server confirms the owner; a confirmed member is told the owner can upload the proof; until the role is
  * known neither is shown. `onChanged`: an answer moves the policy out of current cover, so Home reloads. */
 /** What "End date not printed" means and what would change it (Live tester 12 Dec: the list had no meaning or next step).
- * It says only what the documents print: never that a policy has no end, is still in force, or runs for life. */
-const UNDATED_MEANING_ONE = "Its documents print no end date, so DearPolicy can’t say when it ends. A schedule or renewal notice that prints the date would show it here.";
-const UNDATED_MEANING_MANY = "Their documents print no end date, so DearPolicy can’t say when they end. A schedule or renewal notice that prints the date would show it here.";
+ * It says only that no calendar date was found, which is also true of a policy printing "to age 99" or "lifetime" (Test
+ * engineer #718): never that nothing is printed, that a policy has no end, is still in force, or runs for life. */
+const UNDATED_MEANING_ONE = "No calendar end date was found in its documents, so DearPolicy can’t say when it ends. A schedule or renewal notice that prints the date would show it here.";
+const UNDATED_MEANING_MANY = "No calendar end date was found in their documents, so DearPolicy can’t say when they end. A schedule or renewal notice that prints the date would show it here.";
 
 export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | null; onChanged?: () => void }) {
   const [list, setList] = useState<PolicyDate[] | null>(null);
