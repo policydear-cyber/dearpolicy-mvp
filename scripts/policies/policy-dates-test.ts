@@ -162,10 +162,12 @@ test("Home shows the list and never the words 'Ended' or 'expired' for a passed 
 
 test("only the household owner is offered the upload: a member is told the owner can upload the proof", () => {
   const ui = readFileSync("components/home-policy-dates.tsx", "utf8");
-  assert.match(ui, /const canUpload = useCanManageHousehold\(\);/);
+  // Confirmed roles only: nothing is offered or said about uploading while the role loads or if it can't be read.
+  assert.ok(ui.includes('const role = useHouseholdRole(), canUpload = role === "owner";'));
+  assert.match(readFileSync("components/household-role.tsx", "utf8"), /export function useHouseholdRole\(\): "owner" \| "member" \| null \{[\s\S]*?return role;\n\}/);
   assert.ok(ui.includes('{canUpload && <Link href="/policies" className="button secondary" data-testid="home-dates-upload">Upload proof of renewal</Link>}'));
   assert.equal(ui.split("Upload proof of renewal").length - 1, 1);
-  assert.ok(ui.includes('{canUpload ? "If you renewed it, upload the receipt, renewal notice or new schedule." : "If it was renewed, the household owner can upload the receipt, renewal notice or new schedule."}'));
+  assert.ok(ui.includes('{role === "owner" ? " If you renewed it, upload the receipt, renewal notice or new schedule." : role === "member" ? " If it was renewed, the household owner can upload the receipt, renewal notice or new schedule." : null}'));
   // No empty action row for a member: the row shows only when it holds the upload or the owner's answer.
   assert.ok(ui.includes('{p.state === "renewal_due" && (canUpload || (canAnswer && !p.severalPolicies)) && <div className="home-date-actions">'));
 });

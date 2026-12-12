@@ -3,18 +3,19 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { PolicyDate } from "@/lib/policies/policy-dates";
 import { undatedNames } from "@/lib/policies/undated-names";
-import { useCanManageHousehold } from "@/components/household-role";
+import { useHouseholdRole } from "@/components/household-role";
 
 /** Home's "Policy dates": when each of the person's policies ends, as its documents print it (lib/policies/policy-dates.ts).
  * A date that has passed asks for proof of renewal, never says the policy ended (DC 19 Nov: a renewal often comes with only
  * a receipt). The household's owner may answer "I didn't renew it" instead (DC 19 Nov), shown as their own statement with
  * Undo. A policy printing no end date says so; several share one line. Loads on its own, so the cards above never wait for it; shows nothing while
- * loading or if the list cannot be loaded. Only the household owner can add a document, so a member is not offered the
- * upload button and is told the owner can upload the proof. `onChanged`: an answer moves the policy out of current cover, so Home reloads. */
+ * loading or if the list cannot be loaded. Only the household owner can add a document, so the upload button is offered
+ * only once the server confirms the owner; a confirmed member is told the owner can upload the proof; until the role is
+ * known neither is shown. `onChanged`: an answer moves the policy out of current cover, so Home reloads. */
 export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | null; onChanged?: () => void }) {
   const [list, setList] = useState<PolicyDate[] | null>(null);
   const [canAnswer, setCanAnswer] = useState(false);
-  const canUpload = useCanManageHousehold();
+  const role = useHouseholdRole(), canUpload = role === "owner";
   const [busy, setBusy] = useState(""), [error, setError] = useState("");
   const load = useCallback(async (live: () => boolean = () => true) => {
     if (!memberId) return;
@@ -56,7 +57,7 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
         : undatedCount > 1 ? null : <li key={p.key} className="home-date no_date" data-state="no_date"><div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div></li>)
       : <li key={p.key} className={`home-date ${p.state}`} data-state={p.state}>
       <div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div>
-      <DateLine p={p} owner={canAnswer} canUpload={canUpload} />
+      <DateLine p={p} owner={canAnswer} role={role} />
       {!!p.sooner.length && p.state !== "renewal_due" && p.state !== "not_renewed" && <small>{p.sooner.length === 1 ? "One cover ends sooner" : "Some covers end sooner"}: {p.sooner.map((s) => `${s.name} ${s.ended ? "was until" : "until"} ${s.endsText}${s.ended ? ", as printed" : ""}`).join("; ")}.</small>}
       {p.state === "renewal_due" && (canUpload || (canAnswer && !p.severalPolicies)) && <div className="home-date-actions">
         {canUpload && <Link href="/policies" className="button secondary" data-testid="home-dates-upload">Upload proof of renewal</Link>}
@@ -75,9 +76,9 @@ function DateChip({ p }: { p: PolicyDate }) {
   return null;
 }
 
-function DateLine({ p, owner, canUpload }: { p: PolicyDate; owner: boolean; canUpload: boolean }) {
+function DateLine({ p, owner, role }: { p: PolicyDate; owner: boolean; role: "owner" | "member" | null }) {
   if (p.state === "no_date") return null;
-  if (p.state === "renewal_due") return <p>Cover was until <b>{p.endsText}</b>, as printed. {canUpload ? "If you renewed it, upload the receipt, renewal notice or new schedule." : "If it was renewed, the household owner can upload the receipt, renewal notice or new schedule."}</p>;
+  if (p.state === "renewal_due") return <p>Cover was until <b>{p.endsText}</b>, as printed.{role === "owner" ? " If you renewed it, upload the receipt, renewal notice or new schedule." : role === "member" ? " If it was renewed, the household owner can upload the receipt, renewal notice or new schedule." : null}</p>;
   if (p.state === "not_renewed") return <p>{owner ? <>You said you didn&rsquo;t renew it.</> : <>The household said it wasn&rsquo;t renewed.</>} Cover was until <b>{p.endsText}</b>, as printed, so it isn&rsquo;t shown as current cover.</p>;
   if (p.state === "renewed") return <p>Cover was until {p.endsText}. Renewed{p.renewal?.paidText ? <>: premium paid <b>{p.renewal.paidText}</b></> : null}{p.renewal?.untilText ? <> · cover until <b>{p.renewal.untilText}</b>, from the receipt</> : null}.</p>;
   const days = p.daysLeft ?? 0;

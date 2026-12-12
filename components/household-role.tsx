@@ -40,3 +40,15 @@ export function useCanManageHousehold(): boolean {
 export function OwnerOnlyNote({ children }: { children: React.ReactNode }) {
   return <p className="muted owner-only-note" data-testid="owner-only-note">{children}</p>;
 }
+
+/** The role the server confirmed, or null while it loads or if it can't be read: for a page that says something
+ * different to the owner and to a member, and nothing to either until it knows which. */
+export function useHouseholdRole(): "owner" | "member" | null {
+  const [role, setRole] = useState<"owner" | "member" | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void loadRole().then((r) => { if (!cancelled) setRole(r); });
+    return () => { cancelled = true; };
+  }, []);
+  return role;
+}
