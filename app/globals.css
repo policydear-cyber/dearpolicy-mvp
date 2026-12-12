@@ -2304,3 +2304,10 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .chat-history:not([open]) summary { border-radius: 999px; }
 .chat-history[open] { padding-top: 0; }
 .chat-history[open] summary { line-height: 44px; min-height: 44px; }
+
+/* Detail pass, round 7 (12 Dec 2026): the answer on a phone. */
+/* The answer card lines up with the message box and the page gutters, so its text gets the full width (it sat a further
+   16px in on each side, which made a long first sentence run to six lines). */
+@media (max-width: 480px) { .chat-window { padding-inline: 0; border-color: transparent; } }
+/* A long document name in a source chip wraps from the left like the text above it, not centred. */
+.answer-chip-button, .answer-chip-button .answer-chip { text-align: left; }
