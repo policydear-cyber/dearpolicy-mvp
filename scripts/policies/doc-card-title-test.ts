@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { documentCardTitle } from "@/lib/policies/document-name";
+import { documentCardTitle, shownMatchedName } from "@/lib/policies/document-name";
 import { documentName } from "@/lib/policies/inventory";
 
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$|PROXY/i.test(k)) delete process.env[k];
@@ -84,6 +84,24 @@ test("shared naming module is pure (imports only modules with no imports)", () =
   assert.doesNotMatch(shared.replace(/^\s*import\s[^;]*?from\s+"@\/lib\/[^"]+";?/gm, ""), /^\s*import\s/m);
 });
 test("GET /api/policies selects insurer, document_role, policy_number", () => { for (const c of ["p.insurer", "p.document_role", "p.policy_number"]) assert.ok(route.includes(c), c); });
+
+// Live tester 12 Dec: one person read in three printed styles on one Documents page. A printed name that is a household
+// member's own name in another spelling is shown as the household saved it; anything else stays as the document prints it.
+test("matched name in another spelling shows the saved name", () => {
+  for (const printed of ["LEE MEI HUA RACHEL", "Lee mei hua rachel", "Lee Mei Hua, Rachel", "lee  mei-hua rachel"]) assert.equal(shownMatchedName(printed, "Lee Mei Hua Rachel"), "Lee Mei Hua Rachel", printed);
+  assert.equal(shownMatchedName("LEE MEI HUA RACHEL", "  Lee Mei Hua Rachel "), "Lee Mei Hua Rachel");
+});
+test("a fuller, shorter, reordered or different printed name stays as printed", () => {
+  for (const printed of ["Lee Mei Hua Rachel Anne", "Rachel Lee", "Rachel Lee Mei Hua", "Goh Wei Jie"]) assert.equal(shownMatchedName(printed, "Lee Mei Hua Rachel"), printed);
+});
+test("no matched person, or a blank saved name, stays as printed", () => {
+  for (const saved of [null, undefined, "", "   "]) assert.equal(shownMatchedName("LEE MEI HUA RACHEL", saved), "LEE MEI HUA RACHEL");
+});
+test("Documents page shows the saved name in 'Named in it', and still quotes the printed name when changing it", () => {
+  const page = readFileSync(join(process.cwd(), "app/policies/page.tsx"), "utf8");
+  assert.match(page, /Named in it: \{shown\.map\(\(p, i\) => <span key=\{p\.name\}>\{i \? ", " : ""\}\{shownMatchedName\(p\.name, p\.member\?\.display_name\)\}/);
+  assert.match(page, /&ldquo;\{p\.name\}&rdquo; is/);
+});
 
 console.log(`doc-card-title: ${passed} passed, ${failures.length} failed`);
 if (failures.length) { for (const f of failures) console.error("  FAIL " + f); process.exit(1); }
