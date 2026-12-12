@@ -13,6 +13,7 @@ import { canonicalProduct } from "@/lib/coverage/facts";
 import { PLAN_COLUMNS_NOTE,figuresDifferByPlan,namesOnlyAPlanCell,resolveStoredRules } from "@/lib/insurance/scale-limit";
 import { shareCapInPassage } from "@/lib/insurance/cover-conditions";
 import type { OwnedCoverage } from "@/lib/coverage/facts";
+import { perUnitLimitLine } from "@/lib/coverage/benefit-sum-line";
 import type { ClaimItem } from "@/types";
 
 /** A policy is a contract with fixed rules, so reading it is a one-time job.
@@ -1562,6 +1563,13 @@ function onPage(page:number|null|undefined){return page!=null?" on page "+page:"
 /** Picks the insured amount this benefit is calculated from. A benefit is only
  * calculated against a coverage the person is actually proved to own. */
 export function coverageForBenefit(contract:PolicyContract,benefit:CatalogBenefit){
+  const coverage=coverPickedFor(contract,benefit);
+  // A share "of the sum insured" is never worked out against a line that is itself one benefit's limit, counted per unit or
+  // by a number of claims ("S$20,000 per condition, up to 5 claims"): that figure is not the policy's sum (benefit-sum-line.ts
+  // perUnitLimitLine). The pick is not passed on to the next cover: no base is better than another benefit's.
+  return coverage&&benefit.formulaKind==="sum_insured"&&perUnitLimitLine(coverage.evidenceText,coverage.amount)?null:coverage;
+}
+function coverPickedFor(contract:PolicyContract,benefit:CatalogBenefit){
   const wanted=productIdentity(benefit.productName);
   const identity=(coverage:OwnedCoverage)=>productIdentity(coverage.productName??coverage.policyName);
   const byProduct=contract.coverages.filter(coverage=>identity(coverage)===wanted);

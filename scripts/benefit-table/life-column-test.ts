@@ -75,6 +75,8 @@ test("a heading that may be this person's own name spelt another way withholds n
 test("a title, a bracket, an id or another word order around the name is still that person's heading (Test engineer on #674)", () => {
   const names = [ANN, CY];
   for (const h of ["Ms Cy Lee", "Mr. Cy Lee", "Cy Lee (Policyholder)", "Cy Lee S1234567A", "Lee Cy", "LEE, CY", "Dr Cy Lee (Insured 2)"]) assert.match(otherLifeColumn(h, ANN, names)!, /another person/, h);
+  // A title before a single word is not a full name, and a given name alone names no one (Test engineer's mutants on #674).
+  for (const h of ["Dr Lee", "Ms Lee", "Ann", "Cy", "Mr Cy"]) assert.equal(otherLifeColumn(h, ANN, names), null, h);
   for (const h of ["Mr Ann Lee", "Ann Lee (Policyholder)", "Ann Lee S1234567A", "Lee Ann", "LEE, ANN"]) assert.equal(otherLifeColumn(h, ANN, names), null, h);
   for (const [sign, heads] of [["S$", ["Mr Ann Lee", "Ms Cy Lee"]], ["RM", ["LEE, ANN", "LEE, CY"]], ["HK$", ["Ann Lee (Policyholder)", "Cy Lee (Child)"]]] as [string, [string, string]][]) {
     const { t } = schedule(sign, heads);
