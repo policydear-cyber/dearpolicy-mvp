@@ -7,6 +7,8 @@
  * checks, a re-read, a removed document or a removed person shows at once, and no stored row can go stale. */
 import { assembleTable, coverKeyOf, coversOf, sectionsOf, type BenefitTable, type Confirmation, type FamilyMember } from "./assemble";
 import { createHash } from "node:crypto";
+import { buildId, readChecked, storeAvailable, writeChecked } from "./checked-store";
+import { runAfterResponse } from "@/lib/http/background";
 import { checkReading, foldChildColumns, type CheckedReading, type PageCurrencies, type SourceDoc } from "./check";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { currenciesNamed } from "@/lib/documents/currency-names";
@@ -392,6 +394,13 @@ export function titled(r: CheckedReading, title: string): CheckedReading {
   walk(r);
   return r;
 }
+/** Puts a check taken from the shared store into this instance's memory (same bound as checkedOnce). */
+function rememberChecked(key: string, reading: CheckedReading): void {
+  if (checkedCache.size >= 200) checkedCache.clear();
+  checkedCache.set(key, structuredClone(reading));
+}
+/** Forgets what this instance remembers, as a new server instance would (tests only). */
+export function forgetCheckedMemory(): void { checkedCache.clear(); }
 export function checkedOnce(doc: SourceDoc, stored: StoredReading): CheckedReading {
   const hash = checkKey(doc, pagesPrint(doc.pages), stored);
   let hit = checkedCache.get(hash);
@@ -732,10 +741,19 @@ async function load(db: Db, accountId: string): Promise<Loaded> {
     if (!prints) { for (const d of all) fetched.add(d.id); return all; }
     const printOf = new Map(prints.map((p) => [String(p.policy_id), String(p.print)]));
     for (const p of prints) counts.set(String(p.policy_id), Number(p.pages));
+    // A check another server instance stored for this exact reading, pages, names and deploy is taken from the database, so a
+    // cold instance does not work it out again (checked-store.ts); anything missing or odd is checked here as before.
+    const keyOf = (d: (typeof all)[number]) => checkKey(d, printOf.get(d.id) ?? pagesPrint([]), stored.get(d.id)!);
+    const build = buildId();
+    if (build && storeAvailable()) {
+      const wanted = new Map<string, string>();
+      for (const d of all) if (stored.has(d.id) && d.readable && !checkedCache.has(keyOf(d))) wanted.set(d.id, keyOf(d));
+      for (const [id, reading] of await readChecked(db, accountId, build, wanted)) rememberChecked(wanted.get(id)!, reading);
+    }
     const want = all.filter((d) => {
       if (!stored.has(d.id)) return NON_COVER_ROLES.has(d.file.document_role ?? "");
       if (!d.readable) return false;
-      const hit = checkedCache.get(checkKey(d, printOf.get(d.id) ?? pagesPrint([]), stored.get(d.id)!));
+      const hit = checkedCache.get(keyOf(d));
       if (hit) remembered.set(d.id, structuredClone(hit));
       return !hit;
     });
@@ -744,7 +762,19 @@ async function load(db: Db, accountId: string): Promise<Loaded> {
   })]);
   const people = await withDocumentLinks(db, accountId, members);
   const stored = await storedOnce;
-  const checked = docs.flatMap((d) => (stored.has(d.id) && d.readable ? [titled(remembered.get(d.id) ?? checkedOnce(d, stored.get(d.id)!), documentCardTitle(d.file))] : []));
+  const fresh: { policyId: string; key: string; checked: CheckedReading }[] = [];
+  const checked = docs.flatMap((d) => {
+    if (!stored.has(d.id) || !d.readable) return [];
+    let r = remembered.get(d.id);
+    if (!r) {
+      r = checkedOnce(d, stored.get(d.id)!);
+      if (buildId() && storeAvailable()) fresh.push({ policyId: d.id, key: checkKey(d, pagesPrint(d.pages), stored.get(d.id)!), checked: structuredClone(r) });
+    }
+    return [titled(r, documentCardTitle(d.file))];
+  });
+  // What was worked out here is stored for the next cold instance, after the response; a failure is ignored.
+  const build = buildId();
+  if (build && fresh.length) runAfterResponse(() => writeChecked(db, accountId, build, fresh));
   // The figure guards (switch on only): a figure is used only when five readers agreed on it or the household confirmed it.
   // The page-image check: a reading with no image check of this version (read before the switch was turned on, or checked
   // by an earlier version) uses none of its figures until its check has run (queueStoredImageChecks queues it).

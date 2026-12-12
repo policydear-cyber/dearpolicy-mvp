@@ -186,6 +186,8 @@ jobs:
         run: npm run policies:not-renewed-test
       - name: Premium end dates, maturity dates and illustrated values kept only where printed
         run: npm run benefit-table:term-dates-test
+      - name: A document's checked reading is kept in the database, used only for the same reading, pages, names and deploy, and the load works without it
+        run: npm run benefit-table:checked-store-test
       - name: A table printed again or a flat running total is one row (negative controls)
         run: npm run benefit-table:repeated-rows-test
       - name: A cover's age for waiting periods comes from a printed start date, never an as-of date; a recent start on any copy still holds it
