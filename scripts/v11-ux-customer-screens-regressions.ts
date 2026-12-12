@@ -311,6 +311,14 @@ test("Payments summary counts each person at once, in the family's order, sharin
   assert.match(read("lib/policies/premium-summary.ts"), /memo\.filed \?\?= filedPremiums\(accountId\)/, "the shared read is a promise stored before any await");
 });
 
+test("Payments summary reports where its time goes as numbers only, in a Server-Timing header", () => {
+  const route = read("app/api/premiums/summary/route.ts");
+  assert.match(route, /"Server-Timing": timing/);
+  assert.match(route, /auth;dur=\$\{afterAuth - started\}, family;dur=[^`]*table;dur=[^`]*people;dur=[^`]*total;dur=/);
+  assert.match(route, /\$\{first \? "cold" : "warm"\};dur=0/);
+  assert.ok(!/console\.info\([^)]*(display_name|accountId|household)/.test(route), "the log line carries no name or id");
+});
+
 test("sign-in: form values read at submit, button disabled only while busy, one navigation", () => {
   const login = read("app/login/page.tsx").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
   assert.match(login, /new FormData\(e\.currentTarget\)/);
