@@ -99,5 +99,13 @@ test("Home: cards only for Covered; gaps only once the person has a card and not
   assert.match(page, /\(active\?\.policy_count\?\?0\)>0\?<>No cover card for/);
   assert.doesNotMatch(page, /No cover for \{name/);
 });
+test("the note that points to Documents carries a link there; no note, no link (Live tester 12 Dec)", () => {
+  const withNote = renderToStaticMarkup(createElement(HomeNotFound, { missing: ["Travel"], memberId: "m", name: "Ama",
+    note: "Some amounts in 2 of Ama’s documents couldn’t be confirmed against the page itself, so they are left out of answers. Documents shows which." }));
+  assert.match(withNote, /Documents shows which\. <a class="text-link" data-testid="home-gaps-note-link" href="\/policies">Open Documents<\/a><\/small>/);
+  const pendingNote = renderToStaticMarkup(createElement(HomeNotFound, { missing: ["Travel"], memberId: "m", name: "Ama", note: "One document was not fully read.", pending: true }));
+  assert.equal((pendingNote.match(/home-gaps-note-link/g) ?? []).length, 1);
+  assert.doesNotMatch(renderToStaticMarkup(createElement(HomeNotFound, { missing: ["Travel"], memberId: "m", name: "Ama" })), /home-gaps-note/);
+});
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`home-not-found: ${passed} passed, fetches 0`);

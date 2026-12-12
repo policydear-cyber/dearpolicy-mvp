@@ -44,7 +44,7 @@ export function HomeNotFound({missing,onFile=[],memberId,name,note,pending=false
       {!!onFile.length&&<><p>{`Found only in a booklet or wording, not yet shown on ${own}:`}</p>{chips(onFile)}<small data-testid="home-gaps-on-file-meaning">{`${onFile.length===1?"A booklet or policy wording on file describes this cover":"A booklet or policy wording on file describes these covers"}, but no schedule or certificate on file shows ${who} ${onFile.length===1?"it":"them"}. A schedule or certificate that names ${onFile.length===1?"it":"them"} would show ${onFile.length===1?"it":"them"} as cover here.`}</small></>}
       {!!missing.length&&<small>A policy that is not uploaded may still cover these.</small>}
     </>}
-    {note&&<small className="home-gaps-note">{note}</small>}
+    {note&&<small className="home-gaps-note">{note} <Link className="text-link" href="/policies" data-testid="home-gaps-note-link">Open Documents</Link></small>}
     <p className="home-gaps-foot"><Link className="text-link" href="/learn/types-of-cover">What each type of cover is for</Link>{!pending&&<><span aria-hidden="true"> · </span>{canManage?<Link className="text-link" href="/policies">Have one of these? Upload it</Link>:<span>Have one of these? The household owner can upload it.</span>}</>}</p>
   </section>;
 }
