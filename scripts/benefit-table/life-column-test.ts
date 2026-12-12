@@ -58,6 +58,30 @@ test("the rule: only a heading that is another named life's, and only for a pers
   for (const heading of [null, "", "Amount", "Plan A", "Child", `Payee: ${CY}`, `Beneficiary ${CY}`, "Cy", `${ANN} and ${CY}`, "Someone Else"]) assert.equal(otherLifeColumn(heading, ANN, names), null, String(heading));
   assert.equal(otherLifeColumn(CY, "Ann", names), null, "a given name alone withholds nothing");
 });
+test("a heading that may be this person's own name spelt another way withholds nothing (Critic on #674)", () => {
+  assert.equal(otherLifeColumn("Ann Mei Lee", ANN, ["Ann Mei Lee", CY]), null);
+  assert.equal(otherLifeColumn("ANN MEI LEE", ANN, ["Ann Mei Lee", CY]), null);
+  assert.equal(otherLifeColumn("Lee Ann", ANN, ["Lee Ann", CY]), null);
+  assert.equal(otherLifeColumn("Lee, Ann", ANN, ["Lee, Ann", CY]), null);
+  assert.equal(otherLifeColumn("A. Lee", ANN, ["A. Lee", "Cy Tan"]), null);
+  assert.equal(otherLifeColumn(ANN, "Ann Mei Lee", [ANN, CY]), null);
+  // The other person's column is still left off in each of those documents.
+  assert.match(otherLifeColumn(CY, ANN, ["Ann Mei Lee", CY])!, /another person/);
+  assert.match(otherLifeColumn("Cy Tan", ANN, ["A. Lee", "Cy Tan"])!, /another person/);
+  // Two people whose names share words, both named exactly: each other's column is another person's.
+  assert.match(otherLifeColumn("Ann Lee Mei", ANN, [ANN, "Ann Lee Mei"])!, /another person/);
+  assert.match(otherLifeColumn(ANN, "Ann Lee Mei", [ANN, "Ann Lee Mei"])!, /another person/);
+});
+test("a title, a bracket, an id or another word order around the name is still that person's heading (Test engineer on #674)", () => {
+  const names = [ANN, CY];
+  for (const h of ["Ms Cy Lee", "Mr. Cy Lee", "Cy Lee (Policyholder)", "Cy Lee S1234567A", "Lee Cy", "LEE, CY", "Dr Cy Lee (Insured 2)"]) assert.match(otherLifeColumn(h, ANN, names)!, /another person/, h);
+  for (const h of ["Mr Ann Lee", "Ann Lee (Policyholder)", "Ann Lee S1234567A", "Lee Ann", "LEE, ANN"]) assert.equal(otherLifeColumn(h, ANN, names), null, h);
+  for (const [sign, heads] of [["S$", ["Mr Ann Lee", "Ms Cy Lee"]], ["RM", ["LEE, ANN", "LEE, CY"]], ["HK$", ["Ann Lee (Policyholder)", "Cy Lee (Child)"]]] as [string, [string, string]][]) {
+    const { t } = schedule(sign, heads);
+    assert.ok(rows(t, "p1").every((x) => x.includes(`[${heads[0]}]`)) && rows(t, "p2").every((x) => x.includes(`[${heads[1]}]`)), `${heads[0]}: ${rows(t, "p1").join(" | ")} / ${rows(t, "p2").join(" | ")}`);
+    assert.ok(rows(t, "p1").length > 0 && rows(t, "p2").length > 0);
+  }
+});
 test("columns that name no life are untouched: the table is the same with plan or plain headings as before", () => {
   const { t } = schedule("S$", ["Adult", "Child"]);
   assert.ok(!(t.notForPerson ?? []).some((x) => /another person on this document/.test(x.why)));

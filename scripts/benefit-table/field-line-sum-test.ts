@@ -59,6 +59,11 @@ test("without the rule's conditions the cover is kept with no sum, as before", (
   none("Sum assured: S$200,000 (was S$150,000)\tAnnual premium: S$2,480.00", 200000);
   // Two sum fields on the page.
   none("Sum assured: S$200,000\tAnnual premium: S$2,480.00", 200000, { extra: "Sum assured: S$90,000\tCover ends: 31 May 2030" });
+  // Another field labelled as a sum, with a word before it: which sum a share is of is not known (Test engineer on #674).
+  none("Sum assured: S$200,000\tAdditional sum assured: S$50,000", 200000);
+  none("Sum assured: HK$200,000\tAccident sum assured: HK$100,000", 200000);
+  none("Sum assured: RM200,000\tAnnual premium: RM2,480.00", 200000, { extra: "Policy term: 20 years\tTotal sum assured: RM260,000" });
+  none("Sum assured: £200,000\tDeath benefit insured amount: £260,000", 200000);
   // A table row, not a line of fields: a cell with no label of its own.
   none("Sum assured: S$200,000\tS$300,000\tS$400,000", 200000);
   none("Sum assured\tS$200,000\tAnnual premium: S$2,480.00", 400000);

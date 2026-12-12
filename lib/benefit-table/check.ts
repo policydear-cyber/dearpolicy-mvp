@@ -2166,7 +2166,11 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
       });
     });
     // One line (or one field), printing one figure: a line with a figure for each column is the table's, not this cover's (Critic H2).
+    // Any other field labelled as a sum ("Additional sum assured: S$50,000", "Accident sum assured", "Total sum assured")
+    // leaves it unknown which sum a share is of: no sum then (Test engineer on #674).
+    const sumLabelled = text.split("\n").flatMap((l) => fieldsOf(l) ?? []).filter((c) => /\bsum\s+(?:insured|assured|covered|at\s+risk)\b|\b(?:insured|assured)\s+(?:amount|sum)\b|\bamount\s+(?:insured|assured|of\s+(?:cover|insurance))\b|\bcover(?:age)?\s+amount\b/i.test(c.slice(0, c.indexOf(":"))));
     if (lines.length === 0 && fieldCells.length === 1) {
+      if (sumLabelled.length !== 1) return null;
       const cell = fieldCells[0], own = cell.slice(cell.indexOf(":") + 1);
       if (numbersIn(own).length !== 1 || !printsNumber(own, value)) return null;
       const at = find(cell, page);
