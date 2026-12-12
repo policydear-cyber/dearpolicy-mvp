@@ -71,7 +71,7 @@ type Policy = {
   /** Who the document names, and as which tier. */
   named_tiers?: { name: string; tier: string | null }[];
 };
-type Filter = "all" | "personal" | "reference";
+type Filter = "all" | "personal" | "reference" | "attention";
 
 const ACTIVE_STATUSES = new Set(["queued", "uploaded", "extracting", "indexing"]);
 function isProcessing(policy: Policy) { return ACTIVE_STATUSES.has(policy.processing_status); }
@@ -519,15 +519,19 @@ export default function PoliciesPage() {
   }
 
   const forPerson = useMemo(() => policies.filter((p) => !personId || p.linked_people.some((l) => l.id === personId)), [policies, personId]);
-  const shown = useMemo(
-    () => forPerson.filter((p) => filter === "all" || filter === "personal" && isOwnDocument(p) || filter === "reference" && !isOwnDocument(p) || false),
-    [forPerson, filter],
-  );
+  // A document that still asks the household something or was not read in full: the same rule that keeps a card out of the
+  // fold, less a document still being read (it needs nothing from them and settles on its own).
+  const needsALook = (p: Policy) => !isProcessing(p) && !foldable(p, family, notFamily, planChoice, !!benefitReading[p.id]);
+  const attentionCount = forPerson.filter(needsALook).length;
+  // When the last such document is settled while this filter is on, the page shows everything again, not an empty list.
+  const view: Filter = filter === "attention" && attentionCount === 0 ? "all" : filter;
+  const shown = forPerson.filter((p) => view === "all" || view === "personal" && isOwnDocument(p) || view === "reference" && !isOwnDocument(p) || view === "attention" && needsALook(p) || false);
   // The first card shown that says "Read in part": it carries the whole next step; later ones carry the part that differs.
   const firstReadInPartId = shown.find((p) => p.processing_status === "ready" && !isProcessing(p) && readInPartAdvice(p.processing_message))?.id ?? null;
   const counts = {
     personal: forPerson.filter(isOwnDocument).length,
     reference: forPerson.filter((p) => !isOwnDocument(p)).length,
+    attention: attentionCount,
   };
 
 
@@ -573,7 +577,7 @@ export default function PoliciesPage() {
 
     <section className="section">
       <div className="section-heading"><div className="icon-heading"><span className="title-icon"><Icon name="documents"/></span><h2>Documents on file</h2></div></div>
-      {forPerson.length > 0 && <div className="filter-pills"><button className={filter === "all" ? "active" : ""} onClick={() => setFilter("all")}>All <b>{forPerson.length}</b></button><button className={filter === "personal" ? "active" : ""} onClick={() => setFilter("personal")}>Your policies <b>{counts.personal}</b></button><button className={filter === "reference" ? "active" : ""} onClick={() => setFilter("reference")}>General wording <b>{counts.reference}</b></button></div>}
+      {forPerson.length > 0 && <div className="filter-pills"><button className={view === "all" ? "active" : ""} onClick={() => setFilter("all")}>All <b>{forPerson.length}</b></button><button className={view === "personal" ? "active" : ""} onClick={() => setFilter("personal")}>Your policies <b>{counts.personal}</b></button><button className={view === "reference" ? "active" : ""} onClick={() => setFilter("reference")}>General wording <b>{counts.reference}</b></button>{counts.attention > 0 && <button className={view === "attention" ? "active" : ""} data-testid="filter-needs-a-look" onClick={() => setFilter("attention")}>Needs a look <b>{counts.attention}</b></button>}</div>}
       {personId && <p className="document-person-filter" data-testid="person-filter">Showing documents linked to <b>{family.find((m) => m.id === personId)?.display_name ?? "one person"}</b>. <button type="button" className="text-link" onClick={() => { setPersonId(null); window.history.replaceState(null, "", "/policies"); }}>Show all documents</button></p>}
 
       {libraryNotice && <div className="upload-status library-notice" role="status" data-testid="library-notice">{libraryNotice}{undoNotFamily?.notice === libraryNotice && <button type="button" className="mini-button" onClick={undoMarkNotFamily}>Undo</button>}<button type="button" className="mini-button" onClick={() => { setLibraryNotice(""); setUndoNotFamily(null); }} aria-label="Dismiss">✕</button></div>}
