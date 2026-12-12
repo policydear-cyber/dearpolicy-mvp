@@ -17,7 +17,9 @@ export type CountedPremiums = { monthly: number | null; annual: number | null; c
   oneOff: CountedPremium[];
   cashAnnual: number | null; medisaveAnnual: number | null; missing: string[];
   /** This person's policies whose premium is on file under another family member (counted in that person's total). */
-  countedElsewhere: { name: string; owner: string }[]; complete: boolean; note: string | null };
+  countedElsewhere: { name: string; owner: string }[]; complete: boolean; note: string | null;
+  /** True when uploading a document could get a left-out premium counted. A record with no currency is not such a case. */
+  uploadCanHelp: boolean };
 
 /** Each person's covers in the household's benefit table (by family member id), or null when the table is not live here. */
 /** `marks`, when given, is filled with where the time went in milliseconds by step (numbers only). */
@@ -56,5 +58,5 @@ export async function countedPremiums(accountId: string, member: ClaimPerson, ta
   const unstatedNote = unstated.length ? `The total ${summary.note ? "also " : ""}leaves out ${[...new Set(unstated)].slice(0, 4).join(", ")}: ${unstated.length === 1 ? "its record does not say" : "their records do not say"} which currency the premium is in.` : null;
   return { monthly: one?.monthly ?? (none ? 0 : null), annual: one?.annual ?? (none ? 0 : null), currency: one?.currency ?? null, totals: list, items, oneOff: summary.oneOff.map((i) => ({ ...i, source: premiumSourceKind(i) })),
     cashAnnual: summary.cashAnnual, medisaveAnnual: summary.medisaveAnnual, missing: summary.missing, countedElsewhere: summary.countedElsewhere ?? [], complete: summary.complete && !unstated.length,
-    note: [summary.note, unstatedNote].filter(Boolean).join(" ") || null };
+    note: [summary.note, unstatedNote].filter(Boolean).join(" ") || null, uploadCanHelp: summary.uploadCanHelp === true };
 }

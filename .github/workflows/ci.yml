@@ -257,6 +257,8 @@ jobs:
 
       - name: Schedule says once what every row repeats
         run: npm run policies:schedule-repeats-test
+      - name: Payments says once what to do about a premium a total leaves out
+        run: npm run policies:left-out-next-step-test
 
       - name: Documents card titles and matched names
         run: npm run policies:doc-card-title-test
