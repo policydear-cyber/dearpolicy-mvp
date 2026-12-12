@@ -188,6 +188,14 @@ test("policies printing no end date fold into one line on Home: each name once, 
   assert.match(ui, /undatedCount > 1 \? null :/, "a single undated policy keeps its own row");
   assert.match(ui, /\{undatedCount\} policies/);
   assert.match(ui, /undated\.join\("; "\)/, "names are parted by a semicolon: a name may hold a comma");
+  // "End date not printed" says what it means and what would change it, for one policy and for several (Live tester 12 Dec);
+  // it never says a policy has no end, is in force, or is for life.
+  assert.match(ui, /const UNDATED_MEANING_ONE = "Its documents print no end date, so DearPolicy can’t say when it ends\. A schedule or renewal notice that prints the date would show it here\.";/);
+  assert.match(ui, /const UNDATED_MEANING_MANY = "Their documents print no end date, so DearPolicy can’t say when they end\. A schedule or renewal notice that prints the date would show it here\.";/);
+  assert.match(ui, /<p>\{undated\.join\("; "\)\}<\/p>\s*<p data-testid="home-dates-undated-meaning">\{UNDATED_MEANING_MANY\}<\/p>/, "the folded line of several");
+  assert.match(ui, /<DateChip p=\{p\} \/><\/div><p data-testid="home-dates-undated-meaning">\{UNDATED_MEANING_ONE\}<\/p><\/li>\)/, "a single undated policy's own row");
+  assert.equal((ui.match(/data-testid="home-dates-undated-meaning"/g) ?? []).length, 2);
+  assert.doesNotMatch(ui.match(/const UNDATED_MEANING_[\s\S]*?\n\n/)?.[0] ?? "", /for life|whole of life|in force|never ends|no end\b(?! date)/i);
   // The browser component takes only types from policy-dates.ts (it reaches server-only code); the helper imports nothing.
   assert.match(ui, /import type \{ PolicyDate \} from "@\/lib\/policies\/policy-dates"/);
   assert.doesNotMatch(readFileSync("lib/policies/undated-names.ts", "utf8"), /^import /m);

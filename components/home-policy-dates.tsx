@@ -12,6 +12,11 @@ import { useHouseholdRole } from "@/components/household-role";
  * loading or if the list cannot be loaded. Only the household owner can add a document, so the upload button is offered
  * only once the server confirms the owner; a confirmed member is told the owner can upload the proof; until the role is
  * known neither is shown. `onChanged`: an answer moves the policy out of current cover, so Home reloads. */
+/** What "End date not printed" means and what would change it (Live tester 12 Dec: the list had no meaning or next step).
+ * It says only what the documents print: never that a policy has no end, is still in force, or runs for life. */
+const UNDATED_MEANING_ONE = "Its documents print no end date, so DearPolicy can’t say when it ends. A schedule or renewal notice that prints the date would show it here.";
+const UNDATED_MEANING_MANY = "Their documents print no end date, so DearPolicy can’t say when they end. A schedule or renewal notice that prints the date would show it here.";
+
 export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | null; onChanged?: () => void }) {
   const [list, setList] = useState<PolicyDate[] | null>(null);
   const [canAnswer, setCanAnswer] = useState(false);
@@ -53,8 +58,9 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
         ? <li key="undated" className="home-date no_date" data-state="no_date" data-testid="home-dates-undated">
           <div className="home-date-head"><strong>{undatedCount} policies</strong><DateChip p={p} /></div>
           <p>{undated.join("; ")}</p>
+          <p data-testid="home-dates-undated-meaning">{UNDATED_MEANING_MANY}</p>
         </li>
-        : undatedCount > 1 ? null : <li key={p.key} className="home-date no_date" data-state="no_date"><div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div></li>)
+        : undatedCount > 1 ? null : <li key={p.key} className="home-date no_date" data-state="no_date"><div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div><p data-testid="home-dates-undated-meaning">{UNDATED_MEANING_ONE}</p></li>)
       : <li key={p.key} className={`home-date ${p.state}`} data-state={p.state}>
       <div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div>
       <DateLine p={p} owner={canAnswer} role={role} />
