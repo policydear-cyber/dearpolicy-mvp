@@ -44,7 +44,8 @@ test("Benefits uses it in the person view, and drops the repeated owner names th
   const page = readFileSync("app/schedule/page.tsx", "utf8");
   assert.match(page, /sharedPolicyNote\(rows\[0\]\?\.owners\?\?\[\],selectedPerson,rows\.map\(r=>r\.calculatedAgainst\)\)/);
   assert.match(page, /data-testid="shared-policy">\{sharedPolicyText\(note,selectedPerson!\.name\)\}/);
-  assert.match(page, /benefit\.owners\.length>0&&!shared\(rows\)&&<small>/);
+  // Still never in the shared view; elsewhere only when the row names other people than its policy's heading (schedule-repeats.ts).
+  assert.match(page, /\{!shared\(rows\)&&rowNamesOwners\(benefit\.owners,rows\[0\]\.documentOwners\?\?rows\[0\]\.owners\)&&<small>\{benefit\.owners\.join\(", "\)\}<\/small>\}/);
 });
 test("a cover's page says it under a shared policy's figure, unless the figure is the person's own sum", () => {
   assert.equal(sharedPolicyText({ others: ["Ng Siew Lan"], ownSum: "S$150,000" }, "Rahul Menon", "this figure"),

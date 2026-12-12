@@ -14,6 +14,7 @@ import { pointsToScheduleSum,SCHEDULE_SUM_POINTER } from "@/lib/policies/no-amou
 import { AlternativeAmountsBlock,hasAlternatives,type AlternativeAmounts } from "@/components/alternative-amounts";
 import { CurrencyPicker } from "@/components/currency-picker";
 import { shownInsurer } from "@/lib/policies/insurer-name";
+import { rowNamesOwners,sharedBasis,type BasisLine } from "@/lib/policies/schedule-repeats";
 
 /** Benefits of one policy shown before "N more benefits" (Live tester 28 Nov: 33,330px at 390px). */
 const SHOWN_FIRST=12;
@@ -191,12 +192,17 @@ export default function BenefitsPage(){
             return <>
               {plan?.note?<p className="muted" data-testid="group-plan">{plan.note}</p>:null}</>;})()}
           {(()=>{
+            // The sum a percentage row is worked out on, per person. When every such row of the policy shows the same lines,
+            // they are said once above the rows (schedule-repeats.ts), not under each row.
+            const basisOf=(b:Benefit):BasisLine[]=>{const l=paysLine(b);return l.established&&!hasAlternatives(b.alternatives)&&b.formulaKind==="sum_insured"?(b.calculatedAgainst??[]).filter(c=>c.amount).map(c=>({owner:c.owner,amount:c.amount as string,plan:c.plan})):[];};
+            // Every row that is a share of the sum insured counts, also one that shows no sum: it must not sit under one.
+            const basis=sharedBasis(rows.map(b=>b.formulaKind==="sum_insured"?basisOf(b):null));
             const item=(benefit:Benefit)=>{const line=paysLine(benefit);return <li key={benefit.id} className="benefit-item" data-testid="benefit-item" data-established={line.established?"yes":"no"}>
-              <div className="benefit-head"><strong>{benefit.benefitName}{benefit.nameSuffix}</strong>{benefit.owners.length>0&&!shared(rows)&&<small>{benefit.owners.join(", ")}</small>}</div>
+              <div className="benefit-head"><strong>{benefit.benefitName}{benefit.nameSuffix}</strong>{!shared(rows)&&rowNamesOwners(benefit.owners,rows[0].documentOwners??rows[0].owners)&&<small>{benefit.owners.join(", ")}</small>}</div>
               {line.established&&hasAlternatives(benefit.alternatives)?<AlternativeAmountsBlock alternatives={benefit.alternatives} rowId={benefit.id}/>:<>
                 <p className={line.established?"pays-cell":"muted-cell"}>{line.text}</p>
                 {pointsToScheduleSum(benefit,line.text)&&<small className="pays-basis" data-testid="schedule-sum-pointer">{SCHEDULE_SUM_POINTER} <Link className="text-link" href="/ledger">See Coverage →</Link></small>}
-                {line.established&&benefit.formulaKind==="sum_insured"&&benefit.calculatedAgainst?.filter(c=>c.amount).map((c,i)=><small key={i} className="pays-basis">{c.owner}: {c.amount}{c.plan?` (${c.plan})`:""}</small>)}
+                {!basis&&basisOf(benefit).map((c,i)=><small key={i} className="pays-basis">{c.owner}: {c.amount}{c.plan?` (${c.plan})`:""}</small>)}
                 {line.established&&benefit.attention==="unreadable"&&benefit.wholeSum?.map((c,i)=><small key={i} className="pays-basis" data-testid="whole-sum">{c.owner}: {c.amount} ({c.plan}, from {c.source})</small>)}
               </>}
               {benefit.attention==="unreadable"&&CLARIFIABLE.has(benefit.formulaKind)&&<UnreadableAmount benefit={benefit} onSaved={async(message)=>{setStatus(message);await load();}} />}
@@ -213,6 +219,7 @@ export default function BenefitsPage(){
             // A long policy shows its first benefits and keeps the rest, whole and in order, behind one control that opens while searching; a row that asks the household a question is never in it.
             const {first,rest}=splitAfter(open,SHOWN_FIRST,b=>b.attention==="unreadable"&&CLARIFIABLE.has(b.formulaKind));
             return <>
+              {basis&&<p className="muted" data-testid="schedule-basis">Where a benefit here is a share of the sum insured, the sum insured is: {basis.map(c=>`${c.owner}: ${c.amount}${c.plan?` (${c.plan})`:""}`).join("; ")}.</p>}
               {first.length>0&&<ul className="benefit-list">{first.map(item)}</ul>}
               {rest.length>0&&<details className="schedule-more" data-testid="schedule-more" open={search.trim()!==""}><summary>{rest.length===1?"1 more benefit":`${rest.length} more benefits`}</summary><ul className="benefit-list">{rest.map(item)}</ul></details>}
               {folded.length>0&&<details className="schedule-held" data-testid="schedule-held" open={search.trim()!==""}><summary>{folded.length===1?"1 benefit":`${folded.length} benefits`} with no amount we can use yet</summary><ul className="benefit-list">{folded.map(item)}</ul></details>}
