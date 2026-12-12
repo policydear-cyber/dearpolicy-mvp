@@ -6,7 +6,7 @@ for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$|PROXY/i.te
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { dayOf, dayText, householdPolicyDates, printedProductName, sharingDocuments, policyDates, renewalAfter, type DatedContract, type DatedCover, type PaymentRecord } from "@/lib/policies/policy-dates";
+import { dayOf, dayText, householdPolicyDates, printedProductName, sharingDocuments, policyDates, undatedNames, renewalAfter, type DatedContract, type DatedCover, type PaymentRecord } from "@/lib/policies/policy-dates";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -157,6 +157,16 @@ test("Home shows the list and never the words 'Ended' or 'expired' for a passed 
   assert.match(ui, /Upload proof of renewal/);
   assert.doesNotMatch(ui, />\s*Ended\s*</); assert.doesNotMatch(ui, /expired/i);
   assert.match(readFileSync("app/page.tsx", "utf8"), /<HomePolicyDates memberId=/);
+});
+
+test("policies printing no end date fold into one line on Home: each name once, a shared name counted", () => {
+  const row = (name: string, state: "no_date" | "until") => ({ name, state });
+  assert.deepEqual(undatedNames([row("Dated", "until"), row("Policy wording", "no_date"), row("Scheme", "no_date"), row("Policy wording", "no_date")]), ["Policy wording (2)", "Scheme"]);
+  assert.deepEqual(undatedNames([row("Dated", "until")]), []);
+  const ui = readFileSync("components/home-policy-dates.tsx", "utf8");
+  assert.match(ui, /data-testid="home-dates-undated"/);
+  assert.match(ui, /undatedCount > 1 \? null :/, "a single undated policy keeps its own row");
+  assert.match(ui, /\{undatedCount\} policies/);
 });
 
 if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
