@@ -2230,7 +2230,7 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 :root[data-theme="dark"] .brand-logo, :root[data-theme="dark"] .big-mark { box-sizing: content-box; padding: var(--sp-1) var(--sp-2); }
 
 /* A section's opening lines read as supporting text everywhere: quieter than the heading, a comfortable measure. */
-.section-heading > div > p { margin: var(--sp-1) 0 0; color: var(--ink-2); line-height: 1.55; max-width: 72ch; }
+.section-heading > div > p:not([class]) { margin: var(--sp-1) 0 0; color: var(--ink-2); line-height: 1.55; max-width: 72ch; }
 
 /* The header's privacy note stays on one line; where there is no room for it, it steps aside for the menu. */
 .sidebar .privacy-pill { white-space: nowrap; }
