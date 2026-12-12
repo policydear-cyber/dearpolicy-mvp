@@ -35,7 +35,7 @@ export function HouseholdCurrencyPrompt() {
   }, []);
 
   // Documents already uploaded were read before the choice (Test engineer #534 L1): said once, in place of the box.
-  if (saved) return <p className="alert" role="status" data-testid="household-currency-saved">Saved. For documents you uploaded before, choose Read again on each one to use this currency.</p>;
+  if (saved) return <p className="alert currency-prompt saved" role="status" data-testid="household-currency-saved">Saved. For documents you uploaded before, choose Read again on each one to use this currency.</p>;
   if (!needed) return null;
 
   const save = async (event: FormEvent) => {
@@ -59,17 +59,19 @@ export function HouseholdCurrencyPrompt() {
   };
 
   return (
-    <section className="alert" aria-labelledby="currency-prompt-title" data-testid="household-currency-prompt">
-      <p style={{ margin: 0 }}><strong id="currency-prompt-title">Choose your policy currency</strong></p>
-      <p style={{ margin: 0 }}>DearPolicy uses it only for amounts a document prints without a currency. A currency the document prints always comes first. You can change it later in Account settings.</p>
-      <form onSubmit={save} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginTop: 4 }}>
+    <section className="alert currency-prompt" aria-labelledby="currency-prompt-title" data-testid="household-currency-prompt">
+      <div className="currency-prompt-text">
+        <p><strong id="currency-prompt-title">Choose your policy currency</strong></p>
+        <p>DearPolicy uses it only for amounts a document prints without a currency. A currency the document prints always comes first. You can change it later in Account settings.</p>
+      </div>
+      <form onSubmit={save} className="currency-prompt-form">
         <select aria-label="Policy currency" value={choice} onChange={(e) => setChoice(e.target.value)} required>
           <option value="" disabled>Choose a currency…</option>
           {[...HOUSEHOLD_CURRENCIES, NO_HOUSEHOLD_CURRENCY].map((code) => <option value={code} key={code}>{HOUSEHOLD_CURRENCY_LABELS[code]}</option>)}
         </select>
         <button className="button primary" type="submit" disabled={!choice || busy}>{busy ? "Saving…" : "Use this currency"}</button>
       </form>
-      {error ? <p role="alert" style={{ margin: 0 }}>{error}</p> : null}
+      {error ? <p role="alert" className="currency-prompt-error">{error}</p> : null}
     </section>
   );
 }

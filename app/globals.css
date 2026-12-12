@@ -2201,3 +2201,59 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 @media (max-width: 1000px) { .home-top[data-loading] .home-ask-panel { visibility: hidden; } }
 /* The phone tab bar scrolls sideways, which clips an outer focus ring to its left and right edges; draw the ring inside. */
 @media (max-width: 900px) { :root .nav .nav-item:focus-visible, :root .nav .nav-item.active:focus-visible { box-shadow: inset 0 0 0 3px var(--focus-ring); } }
+
+/* ==========================================================================
+   Detail pass (12 Dec 2026). General rules only; tokens and the spacing scale throughout.
+   ========================================================================== */
+/* The policy currency question is the first thing a household without one sees, on every page. It sits in the page's
+   own gutters as one quiet panel: the words on the left, a finger-sized picker and its button on the right (stacked on
+   a phone). The picker takes the same line, radius and focus ring as every other field. */
+.alert.currency-prompt { max-width: 1760px; margin: var(--sp-3) auto 0; width: calc(100% - 2 * clamp(24px, 3vw, 56px)); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-lg); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3) var(--sp-4); }
+.currency-prompt-text { flex: 1 1 420px; min-width: 0; display: grid; gap: var(--sp-1); }
+.currency-prompt-text p { margin: 0; max-width: 72ch; }
+.currency-prompt-text strong { color: var(--ink); font-size: var(--fs-md); }
+.currency-prompt-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.currency-prompt-form select { min-height: 44px; min-width: 220px; max-width: 100%; padding: var(--sp-2) var(--sp-3); background: var(--surface); color: var(--ink); border: 1px solid var(--input-line); border-radius: var(--r-sm); outline: none; transition: border-color var(--t-hover) var(--ease), box-shadow var(--t-hover) var(--ease); }
+.currency-prompt-form select:focus { border-color: var(--brand); box-shadow: var(--focus); }
+.currency-prompt-error { flex-basis: 100%; margin: 0; color: var(--critical); }
+.alert.currency-prompt.saved { display: block; }
+@media (max-width: 900px) {
+  .alert.currency-prompt { width: calc(100% - 2 * var(--sp-3)); padding: var(--sp-3); }
+  .currency-prompt-text { flex-basis: 100%; }
+  .currency-prompt-form { width: 100%; }
+  .currency-prompt-form select { flex: 1 1 180px; min-width: 0; }
+}
+@media (max-width: 420px) { .currency-prompt-form select, .currency-prompt-form .button { flex: 1 1 100%; justify-content: center; } }
+
+/* In dark the wordmark keeps its cream plate. The plate is drawn around the mark, not taken out of its height, so the
+   mark stays the size the brand sets (at least 22px high) instead of shrinking to a few pixels. */
+:root[data-theme="dark"] .brand-logo, :root[data-theme="dark"] .big-mark { box-sizing: content-box; padding: var(--sp-1) var(--sp-2); }
+
+/* A section's opening lines read as supporting text everywhere: quieter than the heading, a comfortable measure. */
+.section-heading > div > p { margin: var(--sp-1) 0 0; color: var(--ink-2); line-height: 1.55; max-width: 72ch; }
+
+/* The header's privacy note stays on one line; where there is no room for it, it steps aside for the menu. */
+.sidebar .privacy-pill { white-space: nowrap; }
+@media (min-width: 1241px) and (max-width: 1360px) { .sidebar .privacy-pill { display: none; } }
+/* Wherever the header has no room for the note, the same line closes the page instead, so it is never lost. */
+@media (min-width: 901px) and (max-width: 1360px) { .mobile-privacy { display: flex; justify-content: center; padding: var(--sp-2) var(--sp-3) var(--sp-4); font-size: var(--fs-xs); } }
+
+/* Plan usage: the household's own plan and its meters sit on one sheet at a readable width, not loose on the page. */
+.plan-current { background: var(--surface); border-radius: var(--r-lg); padding: var(--sp-4); max-width: 760px; }
+.plan-current .plan-meter:last-of-type { margin-bottom: var(--sp-2); }
+.plan-current .eyebrow { font-variant-numeric: tabular-nums; }
+/* The small label on a plan card ("Your plan") is a label, not the header's plan button, and every card's title sits on
+   the same line whether or not it carries one. */
+.plan-card .plan-badge { min-height: 0; padding: 2px var(--sp-2); border: 0; background: var(--brand-tint-2); color: var(--brand-ink); }
+.plan-card-head { min-height: var(--sp-5); }
+
+/* Motion with a job. A message that arrives (saved, failed, a notice) eases in so the eye finds it; tabs and the plan
+   switch change state smoothly. Opacity and transform only, and none of it for anyone
+   who asks for reduced motion. */
+@keyframes dp-arrive { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .alert:not(.message-inline-error) { animation: dp-arrive var(--t-state) var(--ease) backwards; }
+  .account-tabs a { transition: color var(--t-hover) var(--ease), border-color var(--t-state) var(--ease); }
+  .plan-interval button { transition: background var(--t-hover) var(--ease), color var(--t-hover) var(--ease), box-shadow var(--t-hover) var(--ease); }
+  .text-link, .nav-more-sheet a { transition: color var(--t-hover) var(--ease), background var(--t-hover) var(--ease); }
+}
