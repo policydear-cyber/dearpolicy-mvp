@@ -2338,3 +2338,25 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 }
 /* On the narrowest phones the dark logo's plate ran 6px under the plan pill; the logo is a little smaller there. */
 @media (max-width: 340px) { :root[data-theme="dark"] .mobile-bar .brand-logo { height: 18px; } }
+
+/* Detail pass, round 10 (12 Dec 2026): Documents. */
+/* The upload row on a wide screen: the "who is this for" choice was squeezed to 238px and cut off its own words while
+   the note beside it took the spare width. Each control now takes the width its words need and the note fills the rest. */
+@media (min-width: 807px) {
+  form.upload-form:has(> .upload-pick) { display: flex; flex-wrap: wrap; align-items: flex-start; }
+  form.upload-form:has(> .upload-pick) > .upload-pick, form.upload-form:has(> .upload-pick) > .upload-status { flex: 0 0 100%; }
+  form.upload-form:has(> .upload-pick) > .field:not(.upload-pick) { flex: 4 1 260px; min-width: 260px; max-width: 340px; }
+  /* That offset (28px) is a field's label row, so the button and the note line up with the boxes, not with a hint under one. */
+  form.upload-form:has(> .upload-pick) > .button { flex: 0 0 auto; margin-top: calc(var(--sp-4) + var(--sp-1)); }
+  /* With a PDF chosen there are two boxes; they share the row so the button stays beside them on a narrower screen. */
+  form.upload-form:has(> .upload-pick) > .field:not(.upload-pick):has(~ .field), form.upload-form:has(> .upload-pick) > .field:not(.upload-pick) ~ .field { flex: 1 1 220px; min-width: 200px; max-width: 340px; }
+  form.upload-form:has(> .upload-pick) > .field-note { flex: 1 1 220px; min-width: 0; min-height: 44px; display: flex; align-items: center; margin-top: calc(var(--sp-4) + var(--sp-1)); }
+}
+/* The four document filters on a phone sit on one row that scrolls sideways to the screen edge, instead of wrapping
+   onto a second line. */
+@media (max-width: 640px) {
+  /* The block padding leaves room for the focus ring, which a scrolling row would otherwise cut off. */
+  .filter-pills { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: calc(var(--sp-1) * -1) calc(var(--sp-4) * -1) calc(var(--sp-3) - var(--sp-1)); padding: var(--sp-1) var(--sp-4); }
+  .filter-pills::-webkit-scrollbar { display: none; }
+  .filter-pills button { flex: none; white-space: nowrap; }
+}
