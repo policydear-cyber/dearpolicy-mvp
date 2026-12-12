@@ -34,7 +34,7 @@ test("the next step is said once for the page, to the owner only, on the server'
   assert.ok(page.includes('const role = useHouseholdRole(), isOwner = role === "owner";'));
   // Confirmed owner only: never while the role is loading or unknown.
   assert.match(readFileSync("components/household-role.tsx", "utf8"), /export function useIsHouseholdOwner\(\): boolean \{[\s\S]*?return role === "owner";\n\}/);
-  assert.ok(page.includes('{isOwner&&people?.some((person)=>person.premiums?.uploadCanHelp===true)&&<p className="note" data-testid="left-out-next-step">To have a premium that is left out counted, upload a document that prints its amount and how often it is paid, such as the latest renewal notice or receipt, on <Link href="/policies" className="text-link">Documents</Link>.</p>}'));
+  assert.ok(page.includes('{isOwner&&!allEmpty&&people?.some((person)=>person.premiums?.uploadCanHelp===true)&&<p className="note" data-testid="left-out-next-step">To have a premium that is left out counted, upload a document that prints its amount and how often it is paid, such as the latest renewal notice or receipt, on <Link href="/policies" className="text-link">Documents</Link>.</p>}'));
   assert.equal(page.split('data-testid="left-out-next-step"').length - 1, 1);
   // Never keyed on the words of a note, which also appear in notes an upload cannot fix.
   assert.doesNotMatch(page, /note\?\.includes\(/);
