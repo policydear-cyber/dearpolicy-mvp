@@ -26,6 +26,7 @@ import { headingIsLife } from "./life-heading";
 import { benefitWords, rowHead } from "./cover-rows";
 import { rowSectionCode, rowSectionNumber } from "./section-id";
 import { childCase, personStatus, personStatusWhy, provenAdult, statusDays, withoutChildLimit, type ChildLimit, householdLife } from "./child-limit";
+import { roleColumnProblem, type Role } from "./roles";
 
 export type FamilyMember = { id: string; display_name: string; preferred_name?: string | null;
   /** Who the household says this person is on the Family page ("self", "spouse", "child", ...): "self" or "spouse" settles
@@ -1588,6 +1589,13 @@ function whoseRows(documentId: string, b: CheckedBenefit, coverKey: string, cove
   // the #447 merge: "per insured person" rows in an "aged 65 and over" section, or with a child's rate beside them).
   return bySum;
 }
+/** The role the document that prints this person's cover gives them (check.ts roles), by their name as printed there. */
+function printedRoleOf(readings: CheckedReading[], c: PersonCover): Role | null {
+  const roles = readings.find((x) => x.documentId === c.source.documentId)?.roles;
+  if (!roles) return null;
+  const key = Object.keys(roles).find((n) => norm(n) === norm(c.person));
+  return key ? roles[key] : null;
+}
 /** `now` decides which short-term covers have ended (coverEnded), in Singapore time like the chat's date checks. */
 /** Why a row is under the cover whose own printed line it is (ownLineCovers). */
 export const OWN_LINE_WHY = "printed on this cover's own line";
@@ -1890,6 +1898,13 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       // A row on the person's own schedule or certificate is theirs as printed ("Total Permanent Disability (below 65 years
       // of age)" is a condition of their own cover, not another tier's row): the rule is for wordings, summaries and terms.
       // A share of another of the person's covers' sum, named in the row's own words (shareBaseCover): worked out on that sum.
+      // A row in a role column ("Employee" beside "Dependants") is only for people of that role: where the document that
+      // prints this person's cover names their role and the column is for another, the row is not theirs (roles.ts). It is
+      // left off their table, with the reason kept (notForPerson), on their own certificate too: a shared certificate's
+      // column for another class of life was never printed for them. Only for a table of the document that prints the
+      // person's cover: a role printed on one document says nothing about another document's columns (Critic #666).
+      const roleWhy = r.documentId !== c.source.documentId ? null : roleColumnProblem(b.column, r.benefits.filter((x) => norm(x.section) === norm(b.section)).map((x) => x.column), printedRoleOf(readings, c));
+      if (roleWhy) { notForPerson.push({ personId: p.id, benefit: b.benefit, section: b.section, column: b.column, why: roleWhy, source: b.source }); continue; }
       const sibling = r.documentId === c.source.documentId ? shareBaseCover(b, c, p.covers) : null;
       const named = sibling ? { b: { ...b, percentOf: "sum_insured" as const }, cover: sibling } : null;
       // A per-person limit given to every named insured (perPersonRow) is checked against each one's kind of life even on

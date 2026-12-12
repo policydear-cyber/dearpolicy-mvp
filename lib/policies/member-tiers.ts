@@ -25,12 +25,29 @@ const shortestOf = (tiers: string[]) => [...tiers].sort((a, b) => baseLabel(a).l
 
 /** The clause of the document that names this person: bounded by ; . or a
  * line break, at most ~60 characters before and ~160 after the name. */
-export function personClause(text: string, name: string): string | null {
-  const hay = text.replace(/[ \t]+/g, " ");
+export function personClause(text: string, name: string, others: string[] = []): string | null {
+  // A short bracket wrapped onto the next line ("Cy Lee" / "(child)") is read with the line it ends.
+  const hay = text.replace(/[ \t]+/g, " ").replace(/ ?\n ?(?=\([^()\n]{2,30}\))/g, " ");
   const index = hay.toLowerCase().indexOf(flat(name).toLowerCase());
   if (index < 0) return null;
-  const before = hay.slice(Math.max(0, index - 60), index);
-  const after = hay.slice(index, index + name.length + 160);
+  let before = hay.slice(Math.max(0, index - 60), index);
+  let after = hay.slice(index, index + name.length + 160);
+  // The clause is this person's alone: it starts after any other named person before them (and that person's own bracket,
+  // "Ben Lee (spouse), Cy Lee"), and stops at the field label that starts the next named person's list ("Employee: Ann Lee
+  // Dependants covered: Ben Lee (spouse)"), or at that person's name. Otherwise one person's "(child)" or "(spouse)" was
+  // read as everyone's on the line (fresh review 12 Dec: the employee was given the Dependants column).
+  for (const other of others.map(flat).filter((o) => o && o.toLowerCase() !== flat(name).toLowerCase())) {
+    const b = before.toLowerCase().lastIndexOf(other.toLowerCase());
+    // What stands between the previous person and this one is that person's (their bracket, or a plan printed after their
+    // name with no bracket: "Spouse: Ben Lee Plan B   Employee: Ann Lee Plan A"), except this person's own field label right
+    // before their name, which is kept without any plan words before it (Test engineer #666, F3).
+    if (b >= 0) {
+      const rest = before.slice(b + other.length), label = /([A-Za-z][A-Za-z ]{1,40}:\s*)$/.exec(rest)?.[1] ?? "";
+      before = label.replace(/^.*\bplan\s+[a-z0-9+]{1,3}\s+/i, "");
+    }
+    const a = after.toLowerCase().indexOf(other.toLowerCase(), name.length);
+    if (a >= 0) { const head = after.slice(0, a), label = /(?:^|[\s,;)])([A-Za-z][A-Za-z ]{1,40}:\s*)$/.exec(head.slice(name.length)); after = label ? head.slice(0, head.length - label[1].length) : head; }
+  }
   const sentence = [...before.matchAll(/\.\s/g)].pop();
   const start = Math.max(before.lastIndexOf(";"), before.lastIndexOf("\n"), sentence ? sentence.index! + 1 : -1);
   const endMatch = after.slice(name.length).search(/;|\n|\.(?:\s|$)/);
@@ -39,7 +56,7 @@ export function personClause(text: string, name: string): string | null {
 
 /** Picks the column label for one person, or null when the document does not
  * say. Pure. */
-export function pickMemberTier(args: { tiers: string[]; clause: string | null; relationshipHint?: string | null; particulars?: string[] }): string | null {
+export function pickMemberTier(args: { tiers: string[]; clause: string | null; relationshipHint?: string | null; particulars?: string[]; name?: string }): string | null {
   const tiers = [...new Set(args.tiers.filter(Boolean))];
   if (!tiers.length) return null;
   const clause = (args.clause ?? "").toLowerCase();
@@ -59,6 +76,15 @@ export function pickMemberTier(args: { tiers: string[]; clause: string | null; r
   if (isSpouse) return asClass(matching(/\bspouse\b/i)) ?? asClass(matching(/\bdependants?\b/i)) ?? asClass(matching(/\badults?\b/i));
   const planned = byPlan();
   if (planned) return planned;
+  // The person's own field label, printed right before their name, is a column's own heading ("Employee: Ann Lee" under
+  // "Employee | Dependants"): that column, once the clause names no child, spouse or plan
+  // (a plan printed for the person, "Employee: Ann Lee ... Benefit plan: Plan 2", is the finer column and wins).
+  if (args.name) {
+    const at = clause.indexOf(flat(args.name).toLowerCase()), label = at >= 0 ? /([a-z][a-z ]{1,30}?)\s*:\s*$/.exec(clause.slice(0, at))?.[1].trim() : null;
+    const singular = (t: string) => t.toLowerCase().replace(/s$/, "");
+    const own = label ? tiers.filter((t) => singular(baseLabel(t)) === singular(label)) : [];
+    if (own.length === 1) return baseLabel(own[0]);
+  }
   // A plan particulars line that prints a column's own heading
   // ("Plan  ShieldCare Premier (Private hospital) with ...").
   for (const line of args.particulars ?? []) {
@@ -92,7 +118,7 @@ export async function applyMemberTiers(args: {
   const chosen = new Map<string, string | null>();
   let assigned = 0;
   for (const person of args.people) {
-    const tier = pickMemberTier({ tiers, clause: personClause(args.text, person.name), relationshipHint: person.relationshipHint, particulars });
+    const tier = pickMemberTier({ tiers, clause: personClause(args.text, person.name, args.people.map((p) => p.name)), relationshipHint: person.relationshipHint, particulars, name: person.name });
     chosen.set(person.memberId, tier);
     // A tier the household chose on the Policies screen (user_declared) is
     // authoritative; a re-read of the document never overwrites it.
