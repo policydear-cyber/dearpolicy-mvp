@@ -33,5 +33,12 @@ test("the page links each entry to the group that carries its anchor", () => {
   assert.equal(scheduleGroupId(0), "policy-group-1");
 });
 
+test("a jump clears the sticky top bar on a computer", () => {
+  const css = readFileSync("app/globals.css", "utf8");
+  assert.match(css, /\n\.schedule-group \{ scroll-margin-top: var\(--sp-4\); \}/);
+  const wide = css.slice(css.indexOf("  .sidebar { position: sticky; top: 0; z-index: 40;"));
+  assert.match(wide.slice(0, 600), /\n  \.schedule-group \{ scroll-margin-top: 96px; \}/);
+});
+
 console.log(`schedule-jump: ${passed} passed${failures.length ? `, ${failures.length} failed\n${failures.join("\n")}` : ""}`);
 if (failures.length) process.exit(1);
