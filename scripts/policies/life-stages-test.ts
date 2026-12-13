@@ -133,7 +133,7 @@ test("the page's stage table never reads as contradicting itself, and the timeli
   const page = readFileSync("app/life-stages/page.tsx", "utf8");
   // A stage where a policy's premiums stop said "No premium end printed after this point" beside "premiums stop".
   assert.doesNotMatch(page, /No premium end printed after this point/);
-  assert.match(page, /s\.paying\.length \? `Premiums printed until after this point: \$\{s\.paying\.join\(", "\)\}` : "None printed as running past this point"/);
+  assert.match(page, /s\.paying\.length \? `Premiums printed until after this point: \$\{s\.paying\.join\(", "\)\}` : "None with an end date printed after this point"/);
   // No bare dash for a stage where nothing changes.
   assert.match(page, /<\/li>\)\}<\/ul> : "No change printed"\}<\/td>/);
   assert.doesNotMatch(page, /: "—"\}<\/td>/);
