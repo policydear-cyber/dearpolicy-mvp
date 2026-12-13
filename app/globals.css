@@ -2445,3 +2445,11 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
   .learn-shelf { animation: dp-rise .28s var(--ease) 60ms backwards; }
   .learn-shelf ~ .learn-shelf { animation-delay: 120ms; }
 }
+
+/* Detail pass, round 16 (13 Dec 2026): two small guards. */
+/* A long plan name can no longer push the top bar sideways now that the logo keeps its size. */
+.sidebar .plan-badge, .mobile-bar .plan-badge { display: inline-block; max-width: 160px; padding-block: 0; overflow: hidden; line-height: 34px; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) { .mobile-bar .plan-badge { line-height: 42px; } }
+@media (min-width: 901px) and (max-width: 1240px) { .sidebar .plan-badge { max-width: 96px; } }
+/* A source label that wraps onto two lines sat tight under the line above it; it gets a little more room. */
+.answer-chips { margin-top: calc(var(--sp-2) + var(--sp-1)); }
