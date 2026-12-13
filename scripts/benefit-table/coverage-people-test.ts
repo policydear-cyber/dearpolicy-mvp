@@ -27,6 +27,8 @@ const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 test("a person with no cover is listed, linked and told none is shown yet", () => {
   const h = render([person("a", "Wanjiru Kamau", true), person("b", "Baraka Kamau", false)]);
   assert.match(h, /<a href="#person-b">Baraka Kamau <span>0<\/span><\/a>/);
+  // The tab count says what it counts ("1 cover"), and a person with none never reads "0 covers".
+  assert.match(h, /<a href="#person-a">Wanjiru Kamau <span>1 cover<\/span><\/a>/);
   assert.match(text(h), /Baraka Kamau No cover is shown for Baraka Kamau from your documents yet\. If a policy covers Baraka Kamau, upload its schedule or certificate on the Documents page ?\./);
   assert.doesNotMatch(text(h), /0 covers/);
   assert.equal((h.match(/data-testid="table-person-none"/g) ?? []).length, 1);
