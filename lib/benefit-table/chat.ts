@@ -2062,7 +2062,7 @@ export function noteLeftOutAmounts<T extends { id: string; kind: string; text: s
  * the event is on its list, and the insurer confirms that. Missing wording is never an exclusion, and never a promise
  * (live check 13 Dec: an early-stage cancer question left out a S$50,000 early crisis cover and a S$100,000 critical
  * illness cover because the pages shown did not list the illnesses). */
-export const listNotShownNote = (label: string) => `${label.replace(/[.\s]+$/, "")}: paid only for the conditions on this cover's own list, which the pages shown do not print, so the insurer confirms whether this is one of them.`;
+export const listNotShownNote = (label: string) => `${label.replace(/[.\s]+$/, "")}: paid only for the conditions on this cover's own list, which the pages shown do not print. If this is one of them, it pays the amount above; the insurer confirms whether it is.`;
 export function noteListNotShown<T extends { id: string; kind: string; text: string; amount?: unknown; personName?: string | null }>(statements: T[], report: RowReport, make: (id: string, text: string) => T): T[] {
   // One note for each such card, found by its label and its person: two people's cards share a label, and only the one
   // given as "list_not_shown" gets the note (Critic #741 MED 2).

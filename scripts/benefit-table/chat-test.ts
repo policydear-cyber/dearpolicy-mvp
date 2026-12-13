@@ -1193,7 +1193,7 @@ test("a list cover whose list the pages shown do not print is shown with a note,
   assert.deepEqual(r.cards, [LC, LCP]);
   assert.deepEqual(r.order, [`card:${LC}`, `card:${LCP}`, "list-not-shown-1"]);
   assert.equal(r.notes.length, 1);
-  assert.match(r.notes[0], /^Coverage against 10 early critical illnesses \(GROUP LIVING CARE PLUS\): paid only for the conditions on this cover's own list, which the pages shown do not print, so the insurer confirms whether this is one of them\.$/);
+  assert.match(r.notes[0], /^Coverage against 10 early critical illnesses \(GROUP LIVING CARE PLUS\): paid only for the conditions on this cover's own list, which the pages shown do not print\. If this is one of them, it pays the amount above; the insurer confirms whether it is\.$/);
   r = run([[lc.id, "list_not_shown"], [lcp.id, "list_not_shown"]]);
   assert.deepEqual(r.order, [`card:${LC}`, "list-not-shown-1", `card:${LCP}`, "list-not-shown-2"]);
   // A waiting period that still runs hides it, as it hides an on-list card; one that has ended does not.
@@ -1225,7 +1225,7 @@ test("a list cover whose list the pages shown do not print is shown with a note,
   assert.deepEqual(two([[lcp.id, "Lim Ah Kow", "list_not_shown"], [lcpTan.id, "Tan Mei Ling", "list_not_shown"]]), ["card:Lim Ah Kow", "list-not-shown-1", "card:Tan Mei Ling", "list-not-shown-2"]);
   assert.match(readFileSync("lib/benefit-table/chat.ts", "utf8"), /For a statement about an event \("on_list", "list_not_shown" or "any_event"\), set "waiting"/);
   // The note says it for the card's own label, without a trailing full stop doubled.
-  assert.equal(listNotShownNote("Early crisis cover."), "Early crisis cover: paid only for the conditions on this cover's own list, which the pages shown do not print, so the insurer confirms whether this is one of them.");
+  assert.equal(listNotShownNote("Early crisis cover."), "Early crisis cover: paid only for the conditions on this cover's own list, which the pages shown do not print. If this is one of them, it pays the amount above; the insurer confirms whether it is.");
   // The model is told of the value, and the schema allows it.
   assert.match(JSON.stringify(TABLE_ANSWER_SCHEMA), /"list_not_shown"/);
   assert.match(readFileSync("lib/benefit-table/chat.ts", "utf8"), /"list_not_shown" when it pays only for a list and the pages shown do not print that list/);
