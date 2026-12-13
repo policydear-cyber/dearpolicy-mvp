@@ -197,7 +197,9 @@ test.describe.serial("synthetic household journey", () => {
       let text = ""; for (const b of buf) text += String.fromCharCode(b);
       return { status: res.status, type: res.headers.get("content-type"), text };
     }, exportId);
-    expect(download.status).toBe(200);
+    // When this is not 200, say what came back: the route's own JSON 404 and a dev-server "page not found" look the
+    // same by status alone, and this step has failed that way now and then (13 Dec).
+    expect(download.status, `export download returned ${download.status}, content-type ${download.type}, body starts: ${download.text.slice(0, 160)}`).toBe(200);
     expect(download.text).toContain(parent);
     expect(download.text).not.toContain(`${PREFIX}-Household-B`);
     // No storage keys, local paths, signed URLs or tokens in what the household downloads.
