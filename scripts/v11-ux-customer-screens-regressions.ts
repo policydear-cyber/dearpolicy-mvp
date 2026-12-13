@@ -550,7 +550,7 @@ test("Documents: a long reading never promises a minute, keeps checking for an h
   // A first-timer is told what types work, that it is one file at a time, and what happens after upload (no time promise).
   assert.match(page, /A PDF, Word \(\.docx\), scan or photo, up to \{MAX_UPLOAD_LABEL\}\. One file at a time\./);
   // The note shows only before a file is chosen, never while uploading or after a result (it would sit beside "Uploaded").
-  assert.match(page, /\{!file && !busy && !status \? <small className="field-note" data-testid="upload-next-note">Then DearPolicy reads it\. A long document can take many minutes, and you can leave this page\./);
+  assert.match(page, /\{!file && !busy && !status \? <small className="field-note" data-testid="upload-next-note">Choose a file first\. Then DearPolicy reads it\. A long document can take many minutes, and you can leave this page\./);
   // The Details panel uses plain words, not the internal ones (Live tester, 27 Nov).
   assert.match(page, /plainAuthority\(d\.authorityLabel\)/);
   assert.match(page, /<b>Cover this document shows<\/b>/);
