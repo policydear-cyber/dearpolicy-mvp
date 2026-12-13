@@ -1,0 +1,109 @@
+/**
+ * A status the schedule prints on a cover's own row.
+ *
+ * Fresh review, 13 Dec 2026 (live, read-only): a schedule listed a plan and its riders with a status column. Two riders
+ * were printed "Manual Lapse", the plan "In Force". Nothing read that column, so the two riders showed as ordinary cover
+ * (S$10,000 and S$1,000) with premiums, and the word "lapse" appeared nowhere in the app.
+ *
+ * Only a status the document prints for THIS cover counts: one whole cell of the cover's own row (cells are split by tabs
+ * or by runs of two or more spaces) that says the cover is not in force; or, where the page shows it prints a status for
+ * each row, the plainest of those words straight before the row's figure. A word inside a sentence, a benefit's name or a
+ * policy feature ("No Lapse Privilege", "Trip Cancellation", "Surrender value", "Premium waived on termination") is never
+ * a status. A printed end date, period or expiry is a date, never a status: every policy on file is treated as in force
+ * whatever dates it prints (DC, 31 Oct), and that rule is untouched here.
+ *
+ * Pure: no imports.
+ */
+
+/** A line with every run of whitespace removed, lower-cased: how a located excerpt is matched to the page's own line. */
+const squash = (t: string) => t.replace(/\s+/g, "").toLowerCase();
+
+/** The words insurers print in a status column for a cover that is not in force. */
+const STATUS_WORDS = [
+  String.raw`(?:(?:fully|manual|auto(?:matic)?|policy|rider|premium)\s+)?laps(?:e|ed)`,
+  String.raw`(?:fully\s+|policy\s+|rider\s+)?(?:terminated|cancell?ed|surrendered|rescinded|ceased|void(?:ed)?|forfeited|discontinued)`,
+  String.raw`not\s+in\s*-?\s*force|no\s+longer\s+in\s+force|out\s+of\s+force`,
+].join("|");
+/** A whole cell that says so. After the status only a date, a bracket or a dash and its reason may follow ("Lapsed
+ * 01/03/2025", "Terminated (death)", "Lapsed - non payment"): never more words ("Cancelled flights", "Lapse benefit"). */
+const NOT_IN_FORCE_CELL = new RegExp("^(" + STATUS_WORDS + ")(?:\\s*(?:[-–—/(].*|\\d[\\d/.\\-]*))?$", "i");
+/** The same status in a row whose cells are one space apart (how many PDFs give a table row as text): only the plainest
+ * words, after the cover's name and straight before a figure ("Accident Rider Manual Lapse 10,000.00 1.53"). */
+const SPACED_STATUS = /\S\s+((?:(?:manual|auto(?:matic)?)\s+)?laps(?:e|ed)|terminated|surrendered|not\s+in\s+force|no\s+longer\s+in\s+force)\s+(?=\S)/i;
+/** A printed money figure at the start of what follows a status: a known currency code or sign and a number, or a number
+ * with thousands commas or cents; never followed by a unit ("1,000 days"). A bare whole number is not one ("Lapsed 12
+ * months of premiums", "Terminated at 65": Critic, PR 725), and neither are capital letters that are not a currency
+ * ("TERMINATED AT 65", "FY 2025", "Q3 2025": TE pr725 F4). */
+const CURRENCY_BEFORE = String.raw`(?:(?:SGD|MYR|USD|HKD|AUD|NZD|CAD|GBP|EUR|IDR|THB|PHP|CNY|RMB|JPY|INR|CHF|RM|S\$|US\$|HK\$|A\$|NZ\$|C\$|\$|£|€)\s?)`;
+/** After a currency: three or more digits, thousands commas, or cents ("S$10000", "SGD 10,000", "$50.00"; never "CAD 5"). */
+const AMOUNT = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{3,}(?:\.\d+)?|\d+\.\d{2})`;
+const FIGURE_NEXT = new RegExp(`^(?:${CURRENCY_BEFORE}${AMOUNT}|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+\\.\\d{2})(?!\\S)`);
+/** A unit after the number makes it a count, not money, in any case ("5,000 DAYS", "S$ 500 years" is not a row's figure). */
+const UNIT_NEXT = /^\s*(?:days?|weeks?|months?|years?|yrs?|times|units?|%|per\s?cent)\b/i;
+/** What shows that such a page prints a status for each row: another row says "In Force" (or "Inforce", "Active") straight
+ * before a figure, or a heading names a "Status" column. Without it a lone word before a figure is not read as a status. */
+const SPACED_IN_FORCE = /\S\s+(?:in\s?-?\s?force|active)\s+(?=\S)/i;
+/** Whether the line prints such a word straight before a money figure. */
+const beforeFigure = (line: string, word: RegExp) => {
+  const m = word.exec(line);
+  if (!m) return null;
+  const rest = line.slice(m.index + m[0].length), figure = FIGURE_NEXT.exec(rest);
+  return figure && !UNIT_NEXT.test(rest.slice(figure[0].length)) ? m : null;
+};
+const STATUS_HEADING = /^\D*\bstatus\b\D*$/i;
+/** Whether the page prints a status column whose cells are one space apart. */
+export const hasStatusColumn = (pageText: string | null | undefined) => (pageText ?? "").split("\n").some((l) => !!beforeFigure(l.trim(), SPACED_IN_FORCE) || STATUS_HEADING.test(l));
+
+/** The cells of one printed row: split by tabs, or by runs of two or more spaces when the row has no tab. Letters of
+ * another script printed beside the English status ("失效 Lapsed") are set aside: documents are read in English. */
+const cellsOf = (line: string) => (line.includes("\t") ? line.split("\t") : line.split(/\s{2,}/)).map((c) => c.replace(/[^\x00-\x7F]+/g, " ").trim()).filter(Boolean);
+
+/**
+ * The words a cover's own row prints to say it is not in force ("Manual Lapse", "Terminated"), or null.
+ * `row` is the cover's line(s) from the document. A row with at least three cells is read as a table row (a name, a
+ * status and a figure): a lone word on a line of its own is not a status column. A row with its cells one space apart is
+ * read only when `statusColumn` says the page prints a status for each row (hasStatusColumn) and the status comes straight
+ * after one of the cover's own `names`.
+ */
+export function notInForceStatus(row: string | null | undefined, statusColumn = false, names: string[] = []): string | null {
+  for (const line of (row ?? "").split("\n")) {
+    const cells = cellsOf(line);
+    if (cells.length >= 3) {
+      // Never the first cell: that is the cover's own name ("Lapsed Premium Protector" is a product, not a status).
+      const status = cells.slice(1).find((c) => NOT_IN_FORCE_CELL.test(c));
+      if (status) return status.replace(/\s+/g, " ").replace(/[\s/\-–—]+$/, "");
+      continue;
+    }
+    if (!statusColumn || !names.length) continue;
+    const spaced = beforeFigure(line.trim(), SPACED_STATUS);
+    if (!spaced) continue;
+    // The status must come straight after the cover's own name: a word of a sentence or of a benefit's name before a figure
+    // ("Reinstated after lapse 10,000", "Benefit if terminated 5,000") is not a status.
+    const before = squash(line.trim().slice(0, spaced.index + 1));
+    if (names.some((n) => squash(n).length >= 4 && before.endsWith(squash(n)))) return spaced[1].replace(/\s+/g, " ");
+  }
+  return null;
+}
+
+
+/**
+ * The same, read from the page itself. A located excerpt has its tabs and spacing collapsed, so it no longer shows where
+ * one cell ends; and the cells must be the page's, never the reader's quote's (a quote could put a word of a sentence in
+ * a cell of its own). The page lines that hold the excerpt's first line are found by their letters and digits alone, and
+ * the status is the one those lines print. When two such lines disagree (the same row printed twice, once in force),
+ * which one is this cover's is not known: no status.
+ */
+export function notInForceOnPage(pageText: string | null | undefined, excerpt: string | null | undefined, names: (string | null | undefined)[] = []): string | null {
+  const want = squash((excerpt ?? "").split("\n")[0] ?? "");
+  // Too short to place on one row with confidence ("Rider", "10,000"): no status.
+  if (want.length < 8) return null;
+  const lines = (pageText ?? "").split("\n").filter((l) => squash(l).includes(want));
+  if (!lines.length) return null;
+  const column = hasStatusColumn(pageText);
+  const own = names.filter((n): n is string => !!n?.trim());
+  const found = lines.map((l) => notInForceStatus(l, column, own));
+  return found.every((f) => f != null && f.toLowerCase() === found[0]!.toLowerCase()) ? found[0] : null;
+}
+
+/** What Coverage and the chat say of a cover whose own schedule row prints such a status, in the schedule's words. */
+export const notInForceNote = (status: string) => `The schedule shows this cover as \u201c${status}\u201d, so it may no longer be in force.`;

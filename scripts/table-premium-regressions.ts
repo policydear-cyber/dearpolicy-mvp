@@ -570,3 +570,14 @@ test("after the first policy year, a plan row with no start of its own counts it
   assert.deepEqual(run([plan, cover({ ...rider, firstYearPremium: 90 })], after).leftOut, [{ name: "Example Total CI Plan", why: "not_current" }]);
   assert.deepEqual(run([rider], after).items, [], "a rider alone is still not counted");
 });
+
+test("the currency-not-stated note names each policy once and counts those beyond the fourth (TE pr721 MED)", async () => {
+  const { unstatedCurrencyNote } = await import("@/lib/policies/counted-premiums");
+  assert.equal(unstatedCurrencyNote([], false), null);
+  assert.equal(unstatedCurrencyNote(["A"], false), "The total leaves out A: its record does not say which currency the premium is in.");
+  // The same policy twice is one policy: "its record", named once.
+  assert.equal(unstatedCurrencyNote(["A", "A"], true), "The total also leaves out A: its record does not say which currency the premium is in.");
+  assert.equal(unstatedCurrencyNote(["A", "B", "C", "D"], false), "The total leaves out A, B, C, D: their records do not say which currency the premium is in.");
+  assert.equal(unstatedCurrencyNote(["A", "B", "C", "D", "E"], false), "The total leaves out A, B, C, D and 1 more: their records do not say which currency the premium is in.");
+  assert.equal(unstatedCurrencyNote(["A", "B", "C", "D", "E", "F", "A", "G"], false), "The total leaves out A, B, C, D and 3 more: their records do not say which currency the premium is in.");
+});

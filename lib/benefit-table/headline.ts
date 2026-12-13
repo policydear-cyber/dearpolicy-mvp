@@ -17,7 +17,7 @@ export function periodWords(period: string | null | undefined): string {
 }
 
 export type SummaryRow = Pick<TableRow, "benefit" | "section" | "pays" | "figure" | "qualifier" | "fromDay" | "maxDays" | "conditions"> & Partial<Pick<TableRow, "valueAt">> &
-  Partial<Pick<TableRow, "percent" | "base" | "combinedLimit" | "coverEnded">>;
+  Partial<Pick<TableRow, "percent" | "base" | "combinedLimit" | "coverEnded" | "notInForce">>;
 
 export const MAX_KEY = 8;
 /** A cover most of whose rows pay "as charged" (a hospital plan) shows fewer: they all look alike. */

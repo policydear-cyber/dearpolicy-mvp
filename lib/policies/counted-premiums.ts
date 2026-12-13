@@ -5,7 +5,7 @@
  * Totals are per stated currency (a ringgit premium is not Singapore dollars; RM + £ is no total), and a premium whose
  * record does not state its currency is listed but left out of every total, with a note naming it. No model call.
  */
-import { summarisePremiums, type PremiumItem, type PremiumSummaryMemo, type TablePremiumCover } from "@/lib/policies/premium-summary";
+import { firstFourAndMore, summarisePremiums, type PremiumItem, type PremiumSummaryMemo, type TablePremiumCover } from "@/lib/policies/premium-summary";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { premiumSourceKind, type PremiumSourceKind } from "@/lib/format/premium-source";
 import type { ClaimPerson } from "@/lib/claims/person";
@@ -55,8 +55,16 @@ export async function countedPremiums(accountId: string, member: ClaimPerson, ta
   const one = list.length === 1 ? list[0] : null;
   // Nothing on file is 0; premiums in two currencies, or none with a stated currency, have no one figure (null).
   const none = !items.length;
-  const unstatedNote = unstated.length ? `The total ${summary.note ? "also " : ""}leaves out ${[...new Set(unstated)].slice(0, 4).join(", ")}: ${unstated.length === 1 ? "its record does not say" : "their records do not say"} which currency the premium is in.` : null;
+  const unstatedNote = unstatedCurrencyNote(unstated, !!summary.note);
   return { monthly: one?.monthly ?? (none ? 0 : null), annual: one?.annual ?? (none ? 0 : null), currency: one?.currency ?? null, totals: list, items, oneOff: summary.oneOff.map((i) => ({ ...i, source: premiumSourceKind(i) })),
     cashAnnual: summary.cashAnnual, medisaveAnnual: summary.medisaveAnnual, missing: summary.missing, countedElsewhere: summary.countedElsewhere ?? [], complete: summary.complete && !unstated.length,
     note: [summary.note, unstatedNote].filter(Boolean).join(" ") || null, uploadCanHelp: summary.uploadCanHelp === true };
+}
+
+/** The note for premiums whose record names no currency: each name once, the first four and a count of the rest (never a
+ * silent cut, TE pr721), "its record" only when it is one policy. Pure. */
+export function unstatedCurrencyNote(unstated: string[], also: boolean): string | null {
+  const names = [...new Set(unstated)];
+  if (!names.length) return null;
+  return `The total ${also ? "also " : ""}leaves out ${firstFourAndMore(names)}: ${names.length === 1 ? "its record does not say" : "their records do not say"} which currency the premium is in.`;
 }

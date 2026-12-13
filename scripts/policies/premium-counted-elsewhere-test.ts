@@ -173,6 +173,28 @@ async function main() {
       assert.match(a.summary, /Tobi Okafor has no separate premium\. Family Health Plan is paid under Amara Okafor’s policy/);
       assert.doesNotMatch(a.summary, /No premium amount is printed/);
     });
+    // TE pr721: every note that lists left-out premiums counts those beyond the fourth, at its own call site.
+    const big = await household("Test household many left-out premiums");
+    const lin = await big.person("Linh Nguyen", "self"), mai = await big.person("Mai Walsh", "child");
+    const nth = (i: number) => String.fromCharCode(65 + i);
+    const record = (policyId: string, member: string, amount: number, frequency: string | null, from: string | null, to: string | null) =>
+      query("INSERT INTO premium_records(account_id,policy_id,family_member_id,amount,currency,frequency,period_start,period_end,source_document_id,source_page,product_name) VALUES($1,$2,$3,$4,'SGD',$5,$6,$7,$2,1,(SELECT product_name FROM policies WHERE id=$2))", [big.id, policyId, member, amount, frequency, from, to]);
+    for (let i = 0; i < 5; i++) await big.policy(mai.id, [mai.id], `Miss Plan ${nth(i)}`, null, "Health", `Miss Plan ${nth(i)}\nPolicy schedule`);
+    for (let i = 0; i < 5; i++) await record(await big.policy(mai.id, [mai.id], `Short Plan ${nth(i)}`, null, "Health", `Short Plan ${nth(i)}\nPolicy schedule`), mai.id, 70 + i, null, "2026-10-01", "2026-10-06");
+    for (let i = 0; i < 6; i++) await record(await big.policy(mai.id, [mai.id], `Unclear Plan ${nth(i)}`, null, "Health", `Unclear Plan ${nth(i)}\nPolicy schedule`), mai.id, 100 + i, "Regular", null, null);
+    for (let i = 0; i < 5; i++) await record(await big.policy(lin.id, [lin.id, mai.id], `Shared Plan ${nth(i)}`, null, "Health", `Shared Plan ${nth(i)}\nPolicy schedule`), lin.id, 50 + i, "monthly", null, null);
+    await test("five or more left-out premiums of each kind: four are named and the rest are counted, in every note (TE pr721)", async () => {
+      const s = await summarisePremiums(big.id, mai);
+      const note = s.note ?? "";
+      // What each list holds is the control: all five (or six) are there, so the note must account for all of them.
+      assert.equal(s.missing.length, 5, JSON.stringify(s.missing)); assert.equal(s.shortPeriod.length, 5); assert.equal(s.unclear.length, 6); assert.equal((s.countedElsewhere ?? []).length, 5);
+      for (const [kind, more] of [["Miss", 1], ["Short", 1], ["Unclear", 2], ["Shared", 1]] as const) {
+        const sentence = note.split(/(?<=\.)\s+/).filter((x) => x.includes(`${kind} Plan`));
+        assert.equal(sentence.length, 1, `${kind}: one sentence names them: ${note}`);
+        assert.equal((sentence[0].match(new RegExp(`${kind} Plan [A-F]`, "g")) ?? []).length, 4, `${kind}: four names: ${sentence[0]}`);
+        assert.match(sentence[0], new RegExp(` and ${more} more\\b`), `${kind}: ${sentence[0]}`);
+      }
+    });
   } finally {
     for (const a of accounts) await query("DELETE FROM accounts WHERE id=$1", [a]).catch(() => undefined);
   }
