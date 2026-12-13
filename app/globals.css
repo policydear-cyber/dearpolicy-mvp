@@ -746,6 +746,8 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .schedule-jump summary { cursor: pointer; font-size: var(--fs-sm); font-weight: 650; color: var(--brand-ink); min-height: 44px; display: flex; align-items: center; }
 .schedule-jump ul { list-style: none; margin: 0; padding: 0; }
 .schedule-jump li { display: flex; align-items: center; min-height: 44px; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+/* The whole row is the link, so the target is 44px at every width, not only its text. */
+.schedule-jump li a { flex: 1; display: flex; align-items: center; min-height: 44px; }
 .schedule-group { scroll-margin-top: var(--sp-4); }
 .schedule-table th { font-size: var(--fs-xs); color: var(--muted); font-weight: 650; }
 .schedule-table td strong { font-size: var(--fs-sm); }
