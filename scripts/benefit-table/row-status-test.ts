@@ -105,6 +105,12 @@ test("a row with its cells one space apart: read only on a page that prints a st
   // In force, and the looser words, are never read this way.
   assert.equal(on([HEAD, PLAN, "Accident Rider In Force 10,000.00"], "Accident Rider In Force 10,000.00", ["Accident Rider"]), null);
   assert.equal(on([HEAD, PLAN, "Accident Rider Cancelled 10,000.00"], "Accident Rider Cancelled 10,000.00", ["Accident Rider"]), null);
+  // What follows must be a money figure, never a word or a bare whole number (Critic, PR 725).
+  for (const [row, name] of [["Critical Illness Rider Terminated at 65 100,000", "Critical Illness Rider"], ["Premium Waiver Lapsed 12 months of premiums", "Premium Waiver"], ["Accident Rider Lapse 30 days grace period applies", "Accident Rider"]])
+    assert.equal(on([HEAD, PLAN, row], row, [name]), null, row);
+  assert.equal(on([HEAD, PLAN, "Accident Rider Lapsed SGD 10,000"], "Accident Rider Lapsed SGD 10,000", ["Accident Rider"]), "Lapsed");
+  assert.equal(on([HEAD, PLAN, "Accident Rider Lapsed 1,000"], "Accident Rider Lapsed 1,000", ["Accident Rider"]), "Lapsed");
+  assert.equal(on([HEAD, PLAN, "Accident Rider Lapsed 250.00 1.53"], "Accident Rider Lapsed 250.00 1.53", ["Accident Rider"]), "Lapsed");
   // No figure after it: not a row of the table.
   assert.equal(on([HEAD, PLAN, "Accident Rider Manual Lapse"], "Accident Rider Manual Lapse", ["Accident Rider"]), null);
 });

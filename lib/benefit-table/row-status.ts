@@ -29,13 +29,19 @@ const STATUS_WORDS = [
 const NOT_IN_FORCE_CELL = new RegExp("^(" + STATUS_WORDS + ")(?:\\s*(?:[-–—/(].*|\\d[\\d/.\\-]*))?$", "i");
 /** The same status in a row whose cells are one space apart (how many PDFs give a table row as text): only the plainest
  * words, after the cover's name and straight before a figure ("Accident Rider Manual Lapse 10,000.00 1.53"). */
-const SPACED_STATUS = /\S\s+((?:(?:manual|auto(?:matic)?)\s+)?laps(?:e|ed)|terminated|surrendered|not\s+in\s+force|no\s+longer\s+in\s+force)\s+(?=(?:[A-Z]{1,3}\$?|\$)?\s?\d)/i;
+const SPACED_STATUS = /\S\s+((?:(?:manual|auto(?:matic)?)\s+)?laps(?:e|ed)|terminated|surrendered|not\s+in\s+force|no\s+longer\s+in\s+force)\s+(?=\S)/i;
+/** A printed money figure at the start of what follows a status: a currency code or sign and a number, or a number with
+ * thousands commas or cents. Case matters ("SGD", "S$", never the word "at"), and a bare whole number is not one
+ * ("Lapsed 12 months of premiums", "Terminated at 65": Critic, PR 725). */
+const FIGURE_NEXT = /^(?:(?:[A-Z]{1,3}\$?|\$)\s?\d|\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\S)|\d+\.\d{2}(?!\S))/;
 /** What shows that such a page prints a status for each row: another row says "In Force" (or "Inforce", "Active") straight
  * before a figure, or a heading names a "Status" column. Without it a lone word before a figure is not read as a status. */
-const SPACED_IN_FORCE = /\S\s+(?:in\s?-?\s?force|active)\s+(?=(?:[A-Z]{1,3}\$?|\$)?\s?\d)/i;
+const SPACED_IN_FORCE = /\S\s+(?:in\s?-?\s?force|active)\s+(?=\S)/i;
+/** Whether the line prints such a word straight before a money figure. */
+const beforeFigure = (line: string, word: RegExp) => { const m = word.exec(line); return m && FIGURE_NEXT.test(line.slice(m.index + m[0].length)) ? m : null; };
 const STATUS_HEADING = /^\D*\bstatus\b\D*$/i;
 /** Whether the page prints a status column whose cells are one space apart. */
-export const hasStatusColumn = (pageText: string | null | undefined) => (pageText ?? "").split("\n").some((l) => SPACED_IN_FORCE.test(l) || STATUS_HEADING.test(l));
+export const hasStatusColumn = (pageText: string | null | undefined) => (pageText ?? "").split("\n").some((l) => !!beforeFigure(l.trim(), SPACED_IN_FORCE) || STATUS_HEADING.test(l));
 
 /** The cells of one printed row: split by tabs, or by runs of two or more spaces when the row has no tab. Letters of
  * another script printed beside the English status ("失效 Lapsed") are set aside: documents are read in English. */
@@ -58,7 +64,7 @@ export function notInForceStatus(row: string | null | undefined, statusColumn = 
       continue;
     }
     if (!statusColumn || !names.length) continue;
-    const spaced = SPACED_STATUS.exec(line.trim());
+    const spaced = beforeFigure(line.trim(), SPACED_STATUS);
     if (!spaced) continue;
     // The status must come straight after the cover's own name: a word of a sentence or of a benefit's name before a figure
     // ("Reinstated after lapse 10,000", "Benefit if terminated 5,000") is not a status.
