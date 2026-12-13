@@ -39,7 +39,7 @@ const CURRENCY_BEFORE = String.raw`(?:(?:SGD|MYR|USD|HKD|AUD|NZD|CAD|GBP|EUR|IDR
 const AMOUNT = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{3,}(?:\.\d+)?|\d+\.\d{2})`;
 const FIGURE_NEXT = new RegExp(`^(?:${CURRENCY_BEFORE}${AMOUNT}|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+\\.\\d{2})(?!\\S)`);
 /** A unit after the number makes it a count, not money, in any case ("5,000 DAYS", "S$ 500 years" is not a row's figure). */
-const UNIT_NEXT = /^\s*(?:days?|weeks?|months?|years?|yrs?|times|units?|%|per\s?cent)\b/i;
+const UNIT_NEXT = /^\s*(?:%|(?:days?|weeks?|months?|years?|yrs?|times|units?|per\s?cent)\b)/i;
 /** What shows that such a page prints a status for each row: another row says "In Force" (or "Inforce", "Active") straight
  * before a figure, or a heading names a "Status" column. Without it a lone word before a figure is not read as a status. */
 const SPACED_IN_FORCE = /\S\s+(?:in\s?-?\s?force|active)\s+(?=\S)/i;

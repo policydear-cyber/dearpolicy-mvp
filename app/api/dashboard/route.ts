@@ -15,7 +15,7 @@ import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
 import type { TablePremiumCover } from "@/lib/policies/premium-summary";
 import { countedPremiums } from "@/lib/policies/counted-premiums";
 import { notDismissedClause } from "@/lib/policies/name-dismissals";
-import { categoryRows, lineNotInForce, confirmedTotalComplete, coverWords, LUMP_SUM_CATEGORIES, lumpSumParts, partName, referenceCover, REFERENCE_DOCUMENT_ROLES, personKinds, tableDisplay, tileRows, wordingDescribes, type KnownSum, type TilePart } from "@/lib/coverage/table-figures";
+import { categoryRows, lineNotInForce, partsStillHeld, confirmedTotalComplete, coverWords, LUMP_SUM_CATEGORIES, lumpSumParts, partName, referenceCover, REFERENCE_DOCUMENT_ROLES, personKinds, tableDisplay, tileRows, wordingDescribes, type KnownSum, type TilePart } from "@/lib/coverage/table-figures";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { asBenefitLine } from "@/lib/coverage/benefit-sum-line";
 import { OWNED_BY_MEMBER, notFullyRead, notFullyReadNote, unownedNotFullyRead } from "@/lib/policies/not-fully-read";
@@ -154,6 +154,8 @@ export async function GET(request:NextRequest){
         // the tile built from those lines above is taken back (TE pr725 F3: the person's only cover of a kind, lapsed, still
         // showed as covered with its sum). A whole-policy kind held by another cover in force is still added below (Critic).
         if(printedLines.length&&!lines.length&&!rows.length){coverageMap.delete(category);sources.delete(category);}
+        // Some lines of a kind that is not a lump sum were left out: the tile built from all of them above no longer names those.
+        else if(lines.length<printedLines.length&&!LUMP_SUM_CATEGORIES.has(category)){const cur=coverageMap.get(category);if(cur){if(cur.parts)cur.parts=partsStillHeld(cur.parts,printedLines,lines);cur.policyNames=partsStillHeld(cur.policyNames.map(name=>({name})),printedLines,lines).map(p=>p.name);cur.count=lines.length;}}
         // A lump-sum category gives each policy's sum and adds them up: a schedule line, and any cover only the table knows
         // (a scheme's sum only its summary prints). A policy whose sum is not read is named with no amount, and there is
         // then no total, never a part sum (DC 27 Oct).

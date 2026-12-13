@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { assembleTable, coverKeyOf, sectionKeyOf, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, type CheckedBenefit, type CheckedCover, type CheckedReading, type SourceDoc } from "@/lib/benefit-table/check";
-import { categoryRows, lineNotInForce, personKinds } from "@/lib/coverage/table-figures";
+import { categoryRows, lineNotInForce, partsStillHeld, personKinds } from "@/lib/coverage/table-figures";
 import { kindsOfTable } from "@/components/cover-kinds";
 import { tablePremiumItems, tableLeftOutNote, type TablePremiumCover } from "@/lib/policies/premium-summary";
 import { amountsFromRows, chatRows, notInForceNote, type ChatRow } from "@/lib/benefit-table/chat";
@@ -144,6 +144,17 @@ test("a schedule with every row in force is unchanged: no status, no note, all p
     assert.match(src, /const lines=printedLines\.filter\(l=>!lineNotInForce\(category,l\.documentIds,person\?\.rows\?\?\[\]\)\);/);
     assert.match(src, /if\(printedLines\.length&&!lines\.length&&!rows\.length\)\{coverageMap\.delete\(category\);sources\.delete\(category\);\}/);
     assert.match(src, /const held=\(person\?\.covers\?\?\[\]\)\.filter\(c=>!c\.notInForce\)\.map\(/);
+  });
+  test("Home: a tile's parts no longer name a document whose line was left out; a name a kept line carries stays (TE pr725 LOW2)", () => {
+    const parts = [{ name: "Cash Plan Doc", amount: 100 }, { name: "Cash Rider Doc", amount: null }];
+    assert.deepEqual(partsStillHeld(parts, [{ name: "Cash Plan Doc" }, { name: "Cash Rider Doc" }], [{ name: "Cash Plan Doc" }]), [parts[0]]);
+    assert.deepEqual(partsStillHeld(parts, [{ name: "Cash Plan Doc" }, { name: "Cash Rider Doc" }], [{ name: "Cash Plan Doc" }, { name: "Cash Rider Doc" }]), parts, "nothing left out");
+    // Two lines share a name and one is kept: the name stays.
+    assert.deepEqual(partsStillHeld([{ name: "Policy" }], [{ name: "Policy" }, { name: "Policy" }], [{ name: "Policy" }]), [{ name: "Policy" }]);
+    // A part no line names (from the table) is never removed here.
+    assert.deepEqual(partsStillHeld([{ name: "Scheme cover" }], [{ name: "Cash Rider Doc" }], []), [{ name: "Scheme cover" }]);
+    const src = readFileSync("app/api/dashboard/route.ts", "utf8");
+    assert.match(src, /else if\(lines\.length<printedLines\.length&&!LUMP_SUM_CATEGORIES\.has\(category\)\)\{const cur=coverageMap\.get\(category\);if\(cur\)\{if\(cur\.parts\)cur\.parts=partsStillHeld\(cur\.parts,printedLines,lines\);/);
   });
   test("Payments: its premium is left out of the total and named; with no status both are counted", () => {
     const run = (status: string | null) => tablePremiumItems(person(status).covers as unknown as TablePremiumCover[], [], { id: "p1" }, Date.UTC(2026, 11, 13));

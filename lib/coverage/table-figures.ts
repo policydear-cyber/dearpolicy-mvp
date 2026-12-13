@@ -382,6 +382,12 @@ function categoryRowsPrinted<T extends SummaryRow & CoverNames>(category: string
 export function categoryRows<T extends SummaryRow & CoverNames>(category: string, rows: T[]): T[] {
   return categoryRowsPrinted(category, rows).filter((r) => !r.notInForce);
 }
+/** A tile's named parts once some of its schedule lines were left out as not in force: a part named only by a line that was
+ * left out is no longer listed among what pays; a name a kept line also carries stays (TE pr725 LOW2). Pure. */
+export function partsStillHeld<P extends { name: string }>(parts: P[], printed: { name: string }[], kept: { name: string }[]): P[] {
+  const stay = new Set(kept.map((l) => l.name)), gone = new Set(printed.map((l) => l.name).filter((n) => !stay.has(n)));
+  return parts.filter((p) => !gone.has(p.name));
+}
 /** Whether a schedule line of this category is for cover the person's table marks not in force: its documents hold table
  * rows of the category, and every one of them is of a cover whose own schedule row prints such a status. A line whose
  * document also holds a cover of the category in force, or no table row of it at all, still counts (TE pr725 F1a). */
