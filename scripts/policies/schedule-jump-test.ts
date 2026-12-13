@@ -40,5 +40,11 @@ test("a jump clears the sticky top bar on a computer", () => {
   assert.match(wide.slice(0, 600), /\n  \.schedule-group \{ scroll-margin-top: 96px; \}/);
 });
 
+test("each jump row is a 44px target", () => {
+  const css = readFileSync("app/globals.css", "utf8");
+  assert.match(css, /\n\.schedule-jump li \{[^}]*min-height: 44px/);
+  assert.match(css, /\n\.schedule-jump li a \{ flex: 1; display: flex; align-items: center; min-height: 44px; \}/);
+});
+
 console.log(`schedule-jump: ${passed} passed${failures.length ? `, ${failures.length} failed\n${failures.join("\n")}` : ""}`);
 if (failures.length) process.exit(1);
