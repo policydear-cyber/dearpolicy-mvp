@@ -127,10 +127,12 @@ export type CheckedCover = ReadCover & { source: Source; currency: string | null
 /** A premium line the table may use on its own: a plain premium for the whole policy ("Premium", "Instalment Premium",
  * "Premium paid", "Total Premium"). A line that qualifies it ("First Year Instalment Premium *", "Rider Premium",
  * "Instalment Premium (Life Assured 2)") is about part of the premium or another life, so it is never used (Critic R108-2,
- * TE #97). */
+ * TE #97). A takaful certificate calls its premium a contribution ("Annual Contribution", "Contribution
+ * payable"): the same plain line. One with any other word before it ("Employer contribution", "CPF contribution",
+ * "Tabarru contribution") is not (fresh review, 13 Dec). */
 /** A premium line's figure, in any currency, and everything after it. */
 const PREMIUM_FIGURE_ON = new RegExp(String.raw`${MONEY_SIGN}?\s*\d[\d,]*(?:\.\d+)?.*$`);
-const PLAIN_PREMIUM = /^(?:total\s+)?(?:(?:total|annual|yearly|monthly|quarterly|half[\s-]yearly|modal|instalment|installment)\s+)?(?:premium|instalment|installment)(?:\s+(?:paid|payable|amount))?$/i;
+const PLAIN_PREMIUM = /^(?:total\s+)?(?:(?:total|annual|yearly|monthly|quarterly|half[\s-]yearly|modal|instalment|installment)\s+)?(?:premium|contribution|instalment|installment)(?:\s+(?:paid|payable|amount))?$/i;
 const premiumLineLabel = (line: string, value: number) => {
   const at = [...line.matchAll(/\d[\d,]*(?:\.\d+)?/g)].find((m) => Math.abs(Number(m[0].replace(/,/g, "")) - value) < 0.005);
   return at ? line.slice(0, at.index).replace(new RegExp(String.raw`${MONEY_SIGN}\s*$`, "i"), "").replace(/[\t:]+/g, " ").replace(/\s+/g, " ").trim() : null;
@@ -2311,7 +2313,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     if (!at || !said || !PLAIN_PREMIUM.test(said)) continue;
     const currency = statedCurrencyCode(at.excerpt) ?? declaredCurrency(text);
     if (c.currency && currency && c.currency !== currency) continue;
-    const frequencies = [...text.matchAll(/\b(?:payment|premium)\s+(?:frequency|mode)\s*[\t:]+\s*(monthly|quarterly|half[\s-]yearly|yearly|annual(?:ly)?|single)\b/gi)].map((m) => m[1]);
+    const frequencies = [...text.matchAll(/\b(?:payment|premium|contribution)\s+(?:frequency|mode)\s*[\t:]+\s*(monthly|quarterly|half[\s-]yearly|yearly|annual(?:ly)?|single)\b/gi)].map((m) => m[1]);
     c.premium = premium; c.premiumSource = at; c.premiumLabel = said; c.premiumCurrency = currency;
     // A stacked premium's own line may say how often it is paid ("S$399.24 (MONTHLY)").
     if (stacked[0]?.frequency) frequencies.push(stacked[0].frequency);

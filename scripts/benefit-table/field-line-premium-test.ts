@@ -92,6 +92,32 @@ test("a line naming a thing that is insured names no life; a line naming another
   assert.equal(c.premium, 228);
 });
 
+test("a takaful certificate's contribution is its premium: on a plain line, as a field, given or filled in", () => {
+  const sumLine = "Death benefit\tRM200,000";
+  for (const [line, label, p] of [["Contribution : RM 1,200.00", "Contribution", 1200], ["Annual Contribution : RM 1,200.00", "Annual Contribution", 1200], ["Monthly contribution: RM105.50", "Monthly contribution", 105.5],
+    ["Total contribution payable: RM 640.00", "Total contribution payable", 640], ["Contribution amount: 88.20", "Contribution amount", 88.2]] as [string, string, number][]) {
+    const given = read([HOLDER, line, sumLine], sumLine, 200000, p, line);
+    assert.equal(given.premium, p, line); assert.equal(given.premiumLabel, label);
+    assert.equal(read([HOLDER, line, sumLine], sumLine, 200000, null, null).premium, p, `${line} (filled in)`);
+  }
+  const field = "Annual contribution: RM 1,200.00";
+  const c = read([HOLDER, `Certificate date: 1 June 2024\t${field}\tCover ends: 31 May 2059`, sumLine], sumLine, 200000, 1200, field);
+  assert.equal(c.premium, 1200); assert.equal(c.premiumLabel, "Annual contribution");
+  const m = read([HOLDER, "Contribution : RM 100.00", "Contribution mode : Monthly", sumLine], sumLine, 200000, null, null);
+  assert.equal(m.premium, 100); assert.equal(m.premiumFrequency, "Monthly");
+});
+test("a contribution that is someone's share, a fund's, a rate or one of two is never the premium", () => {
+  const sumLine = "Death benefit\tRM200,000";
+  for (const line of ["Employer contribution : RM 1,200.00", "CPF contribution : S$1,200.00", "Member contribution : RM 1,200.00", "Tabarru contribution : RM 1,200.00", "Rider contribution : RM 1,200.00",
+    "First year contribution : RM 1,200.00", "Contribution rate : 1,200.00", "Contribution to the fund : RM 1,200.00", "Contributions to date : RM 1,200.00"]) {
+    assert.equal(read([HOLDER, line, sumLine], sumLine, 200000, 1200, line).premium, null, line);
+    assert.equal(read([HOLDER, line, sumLine], sumLine, 200000, null, null).premium, null, `${line} (filled in)`);
+  }
+  assert.equal(read([HOLDER, "Annual contribution : RM 1,200.00", "Monthly contribution : RM 105.00", sumLine], sumLine, 200000, 1200, "Annual contribution : RM 1,200.00").premium, null, "two contribution lines");
+  assert.equal(read([HOLDER, "Annual contribution : RM 1,200.00", "Annual premium : RM 1,200.00", sumLine], sumLine, 200000, null, null).premium, null, "a contribution and a premium line");
+  assert.equal(read([HOLDER, "Certificate date: 1 June 2024\tAnnual contribution: 5% of salary", sumLine], sumLine, 200000, null, null).premium, null, "a rate as a field");
+  assert.equal(read([HOLDER, "Annual contribution : RM 1,200.00", "Spouse: Cy Lee", sumLine], sumLine, 200000, 1200, "Annual contribution : RM 1,200.00").premium, null, "another life on the page");
+});
 console.log(`benefit-table field line premium: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);
 process.exit(failures.length ? 1 : 0);
