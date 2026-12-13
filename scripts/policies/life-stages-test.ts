@@ -129,5 +129,17 @@ test("a running total printed again at later years is passed through to the page
   assert.deepEqual(lifeStages({ dates: [DATES[1]!], covers: COVERS, values: [value("save", { policyYear: 10 })], dateOfBirth: null, today: TODAY }).policies[0]!.values[0]!.repeatedAt, []);
 });
 
+test("the page's stage table never reads as contradicting itself, and the timeline says what it shows (Live tester 13 Dec)", () => {
+  const page = readFileSync("app/life-stages/page.tsx", "utf8");
+  // A stage where a policy's premiums stop said "No premium end printed after this point" beside "premiums stop".
+  assert.doesNotMatch(page, /No premium end printed after this point/);
+  assert.match(page, /s\.paying\.length \? `Premiums printed until after this point: \$\{s\.paying\.join\(", "\)\}` : "None printed as running past this point"/);
+  // No bare dash for a stage where nothing changes.
+  assert.match(page, /<\/li>\)\}<\/ul> : "No change printed"\}<\/td>/);
+  assert.doesNotMatch(page, /: "—"\}<\/td>/);
+  // The bars and the numbers under them are explained; ages are named only when the person's age is known.
+  assert.match(page, /<p className="muted" data-testid="life-timeline-how">Each bar runs from today to the end its policy prints\.\{age != null \? " The numbers along the bottom are ages\." : ""\}<\/p>/);
+});
+
 console.log(`life-stages: ${passed} passed${failures.length ? `, ${failures.length} failed\n${failures.join("\n")}` : ""}`);
 if (failures.length) process.exit(1);

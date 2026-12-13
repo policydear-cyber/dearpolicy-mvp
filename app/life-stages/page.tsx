@@ -64,8 +64,8 @@ function Body({ data }: { data: Payload }) {
           <tbody>{stages.map((s, i) => <tr key={s.from.on}>
             <th scope="row">{stageLabel(s, i)}</th>
             <td data-label="Printed end is after this point">{s.inPlace.length ? s.inPlace.join(", ") : "None"}{s.renewedNoEnd.length ? <small>Renewed; new end date not printed: {s.renewedNoEnd.join(", ")}</small> : null}</td>
-            <td data-label="Premiums">{s.paying.length ? `Premiums printed until after this point: ${s.paying.join(", ")}` : "No premium end printed after this point"}</td>
-            <td data-label="What changes">{s.events.length ? <ul>{s.events.map((e, j) => <li key={j}>{e.policy}: {e.kind === "premiums_end" ? "premiums stop" : e.kind === "matures" ? "matures" : "cover ends, as printed"}</li>)}</ul> : "—"}</td>
+            <td data-label="Premiums">{s.paying.length ? `Premiums printed until after this point: ${s.paying.join(", ")}` : "None printed as running past this point"}</td>
+            <td data-label="What changes">{s.events.length ? <ul>{s.events.map((e, j) => <li key={j}>{e.policy}: {e.kind === "premiums_end" ? "premiums stop" : e.kind === "matures" ? "matures" : "cover ends, as printed"}</li>)}</ul> : "No change printed"}</td>
           </tr>)}</tbody>
         </table></div>
         {!!stages[0]?.endNotPrinted.length && <p className="muted">End date not printed: {listOf(stages[0].endNotPrinted)}. {stages[0].endNotPrinted.length === 1 ? "It isn’t" : "They aren’t"} counted as ending in any stage.</p>}
@@ -88,6 +88,7 @@ function Timeline({ policies, age }: { policies: LifePolicy[]; age: number | nul
   const years = (last - now) / (365.25 * DAY), step = years > 40 ? 10 : 5;
   const ticks = Array.from({ length: Math.floor(years / step) + 1 }, (_, i) => i * step);
   return <div className="life-timeline">
+    <p className="muted" data-testid="life-timeline-how">Each bar runs from today to the end its policy prints.{age != null ? " The numbers along the bottom are ages." : ""}</p>
     <ul>{policies.map((p) => {
       const end = p.endsOn ? dayMs(p.endsOn) : null, premium = p.premiumsEnd ? dayMs(p.premiumsEnd.on) : null, matures = p.matures ? dayMs(p.matures.on) : null;
       return <li key={p.key}>
