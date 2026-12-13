@@ -1675,7 +1675,7 @@ const PAYS_WORD = /^(?:premiums?|contributions?|instal(?:l)?ments?|costs?)$/i;
 /** How many words a period may stand from the premium word and still say how often that premium is paid: "the premium is
  * printed per month" is; "the benefit pays up to S$5,000 per year and your premium is S$30" is not (Critic #740 a). */
 const NEAR = 6;
-const BENEFIT_WORD = /^(?:pays?|limits?|limited|benefits?|covers?|covered|claims?|reimburs\w*|up|max(?:imum)?)$/i;
+const BENEFIT_WORD = /^(?:pays?|limits?|limited|benefits?|claims?|reimburs\w*|up|max(?:imum)?)$/i;
 /** A clause about what the household pays: its premium, contribution or instalment, or what the policy costs. */
 const PAYS_CLAUSE = /\b(?:premiums?|contributions?|instal(?:l)?ments?)\b|\b(?:policy|plan|cover|it|this|that)\s+costs?\b|\bcosts?\s+(?:of\s+)?(?:the|this|that|your|her|his|their)\s+(?:policy|plan|cover)\b/i;
 /** A clause that says how often is not known ("does not say how often", "the frequency is not printed"): never a claim. */
