@@ -138,7 +138,7 @@ test("the page's stage table never reads as contradicting itself, and the timeli
   assert.match(page, /<\/li>\)\}<\/ul> : "No change printed"\}<\/td>/);
   assert.doesNotMatch(page, /: "—"\}<\/td>/);
   // The bars and the numbers under them are explained; ages are named only when the person's age is known.
-  assert.match(page, /<p className="muted" data-testid="life-timeline-how">Each bar runs from today to the end its policy prints\.\{age != null \? " The numbers along the bottom are ages\." : ""\}<\/p>/);
+  assert.match(page, /<p className="muted" data-testid="life-timeline-how">Each bar runs from today to the end its policy prints\. A dashed bar has no end printed\.\{age != null \? " The numbers along the bottom are ages\." : ""\}<\/p>/);
 });
 
 console.log(`life-stages: ${passed} passed${failures.length ? `, ${failures.length} failed\n${failures.join("\n")}` : ""}`);

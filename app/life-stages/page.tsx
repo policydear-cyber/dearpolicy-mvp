@@ -88,7 +88,7 @@ function Timeline({ policies, age }: { policies: LifePolicy[]; age: number | nul
   const years = (last - now) / (365.25 * DAY), step = years > 40 ? 10 : 5;
   const ticks = Array.from({ length: Math.floor(years / step) + 1 }, (_, i) => i * step);
   return <div className="life-timeline">
-    <p className="muted" data-testid="life-timeline-how">Each bar runs from today to the end its policy prints.{age != null ? " The numbers along the bottom are ages." : ""}</p>
+    <p className="muted" data-testid="life-timeline-how">Each bar runs from today to the end its policy prints. A dashed bar has no end printed.{age != null ? " The numbers along the bottom are ages." : ""}</p>
     <ul>{policies.map((p) => {
       const end = p.endsOn ? dayMs(p.endsOn) : null, premium = p.premiumsEnd ? dayMs(p.premiumsEnd.on) : null, matures = p.matures ? dayMs(p.matures.on) : null;
       return <li key={p.key}>
