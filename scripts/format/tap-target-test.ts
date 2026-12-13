@@ -41,6 +41,12 @@ test("T8 on a computer the Coverage person tabs stick below the sticky top bar a
   assert.match(wide.slice(0, 900), /\n  \.cov-people \{ top: 78px; \}\n  \.cov-person \{ scroll-margin-top: 150px; \}/);
 });
 test("T4 Learn shelf chips are 44px", () => { assert.match(rule(learn, ".learn-shelf-nav a"), /min-height: 44px/); });
+test("T4b a Learn shelf chip says what its number counts, and stays on one line in the phone's scrolling row", () => {
+  const page = readFileSync("app/learn/page.tsx", "utf8");
+  assert.match(page, /\{group\.title\} <span>\{shelf\.length === 1 \? "1 guide" : `\$\{shelf\.length\} guides`\}<\/span><\/a>/);
+  assert.ok(!/<span>\{shelf\.length\}<\/span>/.test(page), "never a bare number");
+  assert.match(learn, /\.learn-shelf-nav \{ flex-wrap: nowrap; overflow-x: auto;[^}]*\}\n\s*\.learn-shelf-nav a \{ white-space: nowrap; \}/);
+});
 test("T5 the Yearly/Monthly toggle is 44px", () => { assert.match(rule(plans, ".plan-interval button"), /min-height: 44px/); });
 
 test("T7 a person tab that takes keyboard focus is scrolled fully into view", () => {
