@@ -161,9 +161,19 @@ async function main() {
   });
   await test("Family page says why date of birth and sex are asked, and that Prefer not to say is fine", () => {
     const page = read("app/family/page.tsx");
-    assert.match(page, /Date of birth tells DearPolicy which age limits apply\./);
-    // The sex sentence shows only where the Sex field does (sexField), so it never explains a field that is not on screen.
-    assert.match(page, /\{sexField \? <> Sex helps DearPolicy read &ldquo;she&rdquo; or &ldquo;he&rdquo; in your questions, and &ldquo;Prefer not to say&rdquo; is fine\.<\/> : null\}/);
+    // The reasons sit under the fields they explain, in the add form and the edit form, not in a long paragraph above the people.
+    assert.equal((page.match(/<small id=[^>]*dob-note[^>]*className="field-note">Used to work out which age limits apply\.<\/small>/g) ?? []).length, 2, "date of birth note on both forms");
+    const sexNote = /className="field-note">Helps DearPolicy read &ldquo;she&rdquo; or &ldquo;he&rdquo; in your questions\. &ldquo;Prefer not to say&rdquo; is fine\.<\/small>/g;
+    assert.equal((page.match(sexNote) ?? []).length, 2, "sex note on both forms");
+    // The sex note shows only where the Sex field does (sexField), so it never explains a field that is not on screen.
+    for (const line of page.split("\n").filter((l) => l.includes("Helps DearPolicy read"))) assert.match(line, /^\s*\{sexField \? <div className="field">.*<\/div> : null\}$/);
+    // Each note is tied to its field for screen readers.
+    assert.match(page, /aria-describedby=\{newShows\("sex"\) \? "fm-new-sex-error fm-new-sex-note" : "fm-new-sex-note"\}/);
+    assert.match(page, /fm-\$\{member\.id\}-sex-error fm-\$\{member\.id\}-sex-note/);
+    // The line above the people stays short: one reason for the full name, nothing about the other fields.
+    const intro = page.match(/<p data-testid="family-intro">([^<]*)<\/p>/)?.[1] ?? "";
+    assert.match(intro, /full name as their documents print it, so DearPolicy can match each document to them\.$/);
+    assert.ok(intro.split(/\s+/).length <= 30, "intro is at most 30 words");
     assert.match(page, /const SEXES[^\n]*"Prefer not to say"/);
   });
   await test("locked PDFs: password entered on the card; a wrong password is named as such", () => {
