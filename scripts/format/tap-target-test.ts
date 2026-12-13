@@ -31,6 +31,15 @@ test("T6 the Coverage person tabs are one scrolling row at every width, so the s
   assert.doesNotMatch(rule(globals, ".cov-people"), /flex-wrap: wrap/);
   assert.match(rule(globals, ".cov-person"), /scroll-margin-top: 64px/);
 });
+test("T7 a Coverage person tab is never wider than the bar: the name is cut, the count stays", () => {
+  assert.match(globals, /\n\.cov-people a \{ max-width: calc\(100% - 8px\); \}/);
+  assert.match(globals, /\n\.cov-people a \.cov-people-name \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: inherit; color: inherit; \}/);
+  assert.match(globals, /\n\.cov-people a span:last-child \{ flex: none; \}/);
+});
+test("T8 on a computer the Coverage person tabs stick below the sticky top bar and a person lands below both", () => {
+  const wide = globals.slice(globals.indexOf("  .sidebar { position: sticky; top: 0; z-index: 40;"));
+  assert.match(wide.slice(0, 900), /\n  \.cov-people \{ top: 78px; \}\n  \.cov-person \{ scroll-margin-top: 150px; \}/);
+});
 test("T4 Learn shelf chips are 44px", () => { assert.match(rule(learn, ".learn-shelf-nav a"), /min-height: 44px/); });
 test("T5 the Yearly/Monthly toggle is 44px", () => { assert.match(rule(plans, ".plan-interval button"), /min-height: 44px/); });
 

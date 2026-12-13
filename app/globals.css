@@ -1451,6 +1451,10 @@ div.answer-point { display: grid; gap: var(--sp-1); }
 .cov-people a span { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
 .cov-people a:hover, .cov-people a:focus-visible { border-color: var(--brand); color: var(--brand-ink); }
 .cov-people a { flex: none; white-space: nowrap; }
+/* A tab is never wider than the bar: a long name is cut with "…" and its count stays, so the focused tab and its ring fit on a phone. */
+.cov-people a { max-width: calc(100% - 8px); }
+.cov-people a .cov-people-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: inherit; color: inherit; }
+.cov-people a span:last-child { flex: none; }
 .cov-person { margin-top: var(--sp-5); scroll-margin-top: 64px; }
 .cov-person-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-2); }
 .cov-person-head h2 { margin: 0; }
@@ -1675,6 +1679,9 @@ h1 .title-icon .icon { width: 24px; height: 24px; }
   .sidebar { position: sticky; top: 0; z-index: 40; height: auto; overflow: visible; flex-direction: row; align-items: center; gap: var(--sp-4); padding: var(--sp-3) clamp(24px, 3vw, 48px); background: var(--bg); }
   /* A jump on Benefits lands below the sticky top bar, not under it. */
   .schedule-group { scroll-margin-top: 96px; }
+  /* Coverage: the person tabs stick below the top bar, and a tapped person lands below both. */
+  .cov-people { top: 78px; }
+  .cov-person { scroll-margin-top: 150px; }
   .brand { padding: 0; }
   .nav { display: flex; gap: 2px; }
   .nav .eyebrow { display: none; }
