@@ -224,7 +224,10 @@ export function summariseRecords(rows: PremiumRecordRow[]): PremiumItem[] {
 }
 /** The parts of a benefit-table cover its printed premium needs (lib/benefit-table/check.ts). */
 export type TablePremiumCover = Pick<PersonCover, "product" | "cover" | "plan" | "policyNumber" | "premium" | "premiumFrequency" | "currency" | "premiumCurrency" |
-  "premiumNote" | "firstYearPremium" | "firstYearFrom" | "startDate" | "endDate" | "documentPeriodFrom" | "documentPeriodTo" | "documentKind" | "source" | "premiumSource" | "ended">;
+  "premiumNote" | "firstYearPremium" | "firstYearFrom" | "startDate" | "endDate" | "documentPeriodFrom" | "documentPeriodTo" | "documentKind" | "source" | "premiumSource" | "ended"> & { notInForce?: string | null };
+/** A cover that is no longer counted: its one short term is over (`ended`), or the schedule prints a status on its own row
+ * that says it is not in force ("Manual Lapse", lib/benefit-table/row-status.ts). */
+const gone = (c: TablePremiumCover) => !!c.ended || !!c.notInForce;
 /** What the summary knows of a premium's document beyond the table: the insurer and policy number it was filed under (a
  * cover the reading gave no number still has its document's), and whether its pages
  * say the policy lapsed or ended (lib/chat/policy-status.ts printedStatus). */
@@ -361,6 +364,8 @@ export function tablePremiumItems(covers: TablePremiumCover[], records: RecordKe
     const overlap = records.map((r) => r.policy_id === documentId ? "same" : samePolicy(hint, { number: r.policy_number, product: r.product_name, amounts: [Number(r.amount)], insurer: r.insurer }));
     if (overlap.includes("same")) continue;
     if (overlap.includes("maybe")) { leftOut.push({ name, why: "maybe_counted" }); continue; }
+    // A rider the schedule marks as lapsed on its own row: its premium is not added, and the note names the rider.
+    if (c.notInForce) { leftOut.push({ name: c.cover?.trim() && c.cover.trim() !== name ? c.cover.trim() + " (" + name + ")" : name, why: "not_current" }); continue; }
     const key = documentId + "|" + c.premium;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -482,7 +487,7 @@ export function unreadPremiumCovers(covers: TablePremiumCover[], counted: Pick<P
     return (c.source?.documentId ?? "") + "|" + (number ? numberKey(number) : "");
   };
   const oneProduct = (a: string | null | undefined, b: string | null | undefined) => (!!productKey(a) && productKey(a) === productKey(b)) || maySameProduct(a, b);
-  const read = covers.filter((c) => c.premium != null && c.premium > 0 && !c.ended);
+  const read = covers.filter((c) => c.premium != null && c.premium > 0 && !gone(c));
   // A read premium is its policy's when both covers print the same number; a document's filed number says nothing about which of
   // its plans a premium is for (Critic R303 H1). Otherwise only the cover whose product it is (TE pr163 R3).
   const premiumRead = (c: TablePremiumCover) => read.some((r) => r === c || (r.source.documentId === c.source.documentId
@@ -493,7 +498,7 @@ export function unreadPremiumCovers(covers: TablePremiumCover[], counted: Pick<P
   const groups = new Map<string, Entry[]>();
   for (const c of covers) {
     const documentId = c.source?.documentId, doc = documentId ? documents.get(documentId) : undefined;
-    if (!documentId || !doc || c.ended || c.documentKind !== "personal_proof" || doc.lapsedOrEnded) continue;
+    if (!documentId || !doc || gone(c) || c.documentKind !== "personal_proof" || doc.lapsedOrEnded) continue;
     if (premiumRead(c) || namedDocumentIds.has(documentId)) continue;
     // Only a proven end (c.ended, doc.lapsedOrEnded, above) drops a policy. A page with an ending word ("will be terminated
     // if ...") may still be a held policy: named, with its document perhaps out of date (TE pr163 N6-N8, Critic R301 H3). A
@@ -506,7 +511,7 @@ export function unreadPremiumCovers(covers: TablePremiumCover[], counted: Pick<P
   // product, is that plan's (Critic R304 H2, R305 H1).
   const productsOn = (documentId: string) => {
     const seen: (string | null)[] = [];
-    for (const c of covers) if (c.source.documentId === documentId && !c.ended && !seen.some((p) => oneProduct(p, c.product))) seen.push(c.product);
+    for (const c of covers) if (c.source.documentId === documentId && !gone(c) && !seen.some((p) => oneProduct(p, c.product))) seen.push(c.product);
     return seen.length;
   };
   const out: TableLeftOut[] = [];
@@ -614,7 +619,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     // A premium the benefit table read from a document but could not count (no printed currency or frequency, maybe
     // counted already, or not current) is printed: the note on what was left out says why, never "no premium is printed"
     // (live test 10 Nov: two schedules printing their premium with no currency were said to print none).
-    const premiumRead = new Set((table?.covers ?? []).filter((c) => c.premium != null && c.premium > 0 && !c.ended && !!c.source?.documentId && documents.has(c.source.documentId)).map((c) => c.source.documentId));
+    const premiumRead = new Set((table?.covers ?? []).filter((c) => c.premium != null && c.premium > 0 && !c.ended && !c.notInForce && !!c.source?.documentId && documents.has(c.source.documentId)).map((c) => c.source.documentId));
     const unpaid = inventory.contracts.filter((c) => {
       const ids = new Set([...c.documents, ...c.references].map((d) => d.id));
       if ([...ids].some((id) => premiumRead.has(id))) return false;

@@ -369,12 +369,13 @@ export function isPremiumSection(section: string | null | undefined): boolean {
 /** The person's rows for the category: rows that pay something the person holds, never a projection, a fund or
  * surrender value ("Death benefit fund value"), a premium, or a row the document marks not covered (Critic R225). Nor a
  * limit on what several benefits pay together, which is no cover of its own, or a row of a short-term cover whose term
- * has ended (a single trip that is over): both are marked when the table is put together (lib/benefit-table/assemble.ts). */
+ * has ended (a single trip that is over), or of a cover whose own schedule row prints a status that says it is not in force
+ * ("Manual Lapse"): all are marked when the table is put together (lib/benefit-table/assemble.ts). */
 export function categoryRows<T extends SummaryRow & CoverNames>(category: string, rows: T[]): T[] {
   // A row under a heading that holds only what the person pays is a premium, whatever its own name says (TE R276 F1).
   rows = rows.filter((r) => !isPremiumSection(r.section));
   return rows.filter((r) => r.figure.kind !== "projected" && r.figure.kind !== "value" && r.pays !== "value" && r.pays !== "not_covered"
-    && !r.combinedLimit && !r.coverEnded && !PREMIUM.test(r.benefit) && (category === "Travel" ? travelName(r) : categoryOfRow(r) === category));
+    && !r.combinedLimit && !r.coverEnded && !r.notInForce && !PREMIUM.test(r.benefit) && (category === "Travel" ? travelName(r) : categoryOfRow(r) === category));
 }
 
 /** The names a row carries of the cover it belongs to. Travel cover is a whole policy, not a benefit name: trip

@@ -158,6 +158,10 @@ jobs:
         run: npm run benefit-table:chat-set-currency-test
       - name: A premium card brings the other premiums the same policy charges that person (basic plan and riders together; parts, other people, other products and other documents never)
         run: npm run benefit-table:policy-premiums-test
+      - name: A status printed on a cover's own schedule row ("Manual Lapse", "Terminated") is read as printed; "In Force", dates and "Expired" never are
+        run: npm run benefit-table:row-status-test
+      - name: A cover its schedule marks not in force says so on Coverage and in chat, and is not counted on Home or in the Payments total
+        run: npm run benefit-table:not-in-force-test
       - name: Chat library read (own household only; a "Not sure" upload is never said to be uploaded for its placeholder owner)
         run: npm run simple:offline-test
 

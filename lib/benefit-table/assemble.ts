@@ -85,6 +85,9 @@ export type TableRow = {
   /** The last day of the row's cover, as printed, when that cover was for one short term that is over (a single trip):
    * the row is no longer current cover, but it still answers for an event inside that term. */
   coverEnded?: string | null;
+  /** The words the row's cover prints on its own schedule row to say it is not in force ("Manual Lapse"; CheckedCover
+   * .notInForce). The row stays in view and says so; it is never counted as cover. Unset for a cover in force. */
+  notInForce?: string;
   /** A child's share printed in the row's own cell (CheckedBenefit.childLimit), and whether the cover's own line proves the
    * person is that child ("child": `percent` is the child's share), is not ("not_child"), or neither (null: no amount). */
   childLimit?: ChildLimit & { own: number; status: "child" | "not_child" | null; days: number[]; why?: string | null };
@@ -1972,7 +1975,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
           days: statusDays(singaporeDay(now), (named ? named.cover : c).documentPeriodFrom, (named ? named.cover : c).documentPeriodTo) } } : {}), percentOf: named ? "sum_insured" : b.pays === "percent" ? b.percentOf : null,
         base: named ? named.cover.sumInsured : b.pays !== "percent" ? null : b.percentOf === "sum_insured" ? c.sumInsured : b.percentOf === "fixed_amount" ? b.baseAmount : null,
         baseCorrected: named ? named.cover.confirmation?.status === "corrected" : b.pays === "percent" && b.percentOf === "sum_insured" && c.confirmation?.status === "corrected", capSource: b.capSource ?? null,
-        combinedLimit: (b.combinedLimit ?? false) || (!!b.limitsHeading && limitUnderHeading(figure, c)), ...(c.holding ? { holding: c.holding } : {}), coverEnded: c.ended ?? null, ...(b.coverLine ? { coverLine: true } : {}) });
+        combinedLimit: (b.combinedLimit ?? false) || (!!b.limitsHeading && limitUnderHeading(figure, c)), ...(c.holding ? { holding: c.holding } : {}), coverEnded: c.ended ?? null, ...(c.notInForce ? { notInForce: c.notInForce } : {}), ...(b.coverLine ? { coverLine: true } : {}) });
     }
   }
   // A cover's own schedule line is its row only while nothing else says what that very cover pays for the person: a wording

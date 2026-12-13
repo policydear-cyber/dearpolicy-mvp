@@ -26,6 +26,7 @@ import { CAPPED, ORDINAL_DAY, locateQuote, pageCurrency, scheduleFigure, type Fo
 import type { Household, HouseholdDocument } from "@/lib/simple-chat/library";
 import { moneyCapPrinted, ownRowText, printedOnlyAsCount } from "./own-row";
 import { BASES, DOCUMENT_KINDS, PAYS, PERCENT_OF, PERIODS, type ReadBenefit, type ReadCover, type Reading } from "./reading";
+import { notInForceOnPage } from "./row-status";
 import { rowSectionCode, rowSectionNumber } from "./section-id";
 
 /** A money figure with its sign; a sign is never the end of a word ("FORM 2", "ARM 2"). */
@@ -95,7 +96,11 @@ export type SourceDoc = { id: string; name: string; readable: boolean; pages: { 
 export type Source = { documentId: string; document: string; page: number; excerpt: string };
 /** premiumSource: where the premium is printed, when not on the cover's own line (a schedule's "Instalment Premium : 470.85"),
  * and premiumLabel the words that line prints before it ("Instalment Premium"). */
-export type CheckedCover = ReadCover & { source: Source; currency: string | null; /** The currency is the household's own setting, applied when shown (household-currency.ts), not one the document prints. */ fromSettings?: boolean; premiumSource?: Source | null; premiumLabel?: string | null;
+export type CheckedCover = ReadCover & { source: Source; currency: string | null;
+  /** The words this cover's own row prints to say it is not in force ("Manual Lapse", "Terminated"; row-status.ts), or
+   * null. Such a cover stays in view with those words and is never counted as cover or as a premium paid. A printed end
+   * date or period is not a status and sets nothing here (every policy on file is treated as in force: DC, 31 Oct). */
+  notInForce?: string | null; /** The currency is the household's own setting, applied when shown (household-currency.ts), not one the document prints. */ fromSettings?: boolean; premiumSource?: Source | null; premiumLabel?: string | null;
   /** Said with the premium when its page also prints a first-year premium ('First Year Instalment Premium * : 376.68'). */
   premiumNote?: string | null;
   /** A premium taken from its page's premium line has the currency that line or its page settles, never the cover's
@@ -2274,6 +2279,8 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     out.covers.push({ person, product, cover, plan: str(c.plan), riderOf: str(c.riderOf), policyNumber, sumInsured: notional ? null : sumInsured, ...(notional ? { notionalSum: sumInsured } : {}), premium,
       premiumFrequency: premium == null || !str(c.premiumFrequency) || !squashed(page).includes(squashed(str(c.premiumFrequency)!)) ? null : str(c.premiumFrequency), asOf: dateOnPage(str(c.asOf), page),
       startDate: dateOnPage(str(c.startDate), page), endDate: dateOnPage(str(c.endDate), page), page: source.page, quote, source, currency, premiumSource, premiumLabel,
+      // A status the page prints on this cover's own row ("Manual Lapse"): read from the page's words, never the model's.
+      notInForce: notInForceOnPage(page, source.excerpt),
       // Premium end and maturity dates count only in the cover's own line (a table row prints its dates side by side), or on
       // a page line that names a premium or maturity and prints the date; a premium term only in those words on the page.
       ...termDates(c, source.excerpt, page) });

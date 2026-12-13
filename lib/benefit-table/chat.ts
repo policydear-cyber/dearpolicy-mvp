@@ -5,6 +5,7 @@
  * the simple chat's own checks (lib/simple-chat/verify.ts, unchanged) re-check it against the stored pages. An amount
  * statement without a row, with a row that does not exist, or with another person's row is dropped. So every amount the
  * household sees in the chat is an amount on their Coverage page, checked twice. */
+import { notInForceNote } from "./row-status";
 import type { BenefitTable, Figure, PersonCover, TableRow } from "./assemble";
 import type { Source } from "./check";
 import { benefitNamesRead, figureText, periodWords } from "./assemble";
@@ -117,7 +118,10 @@ export function chatRows(table: BenefitTable, household: Household): ChatRow[] {
   const add = (r: TableRow) => {
     const docIndex = index.get(r.source.documentId);
     if (docIndex == null) return;
-    const row: ChatRow = { ...r, id: `R${rows.length + 1}`, docIndex, baseDocIndex: r.baseSource ? index.get(r.baseSource.documentId) ?? null : null };
+    const row: ChatRow = { ...r, id: `R${rows.length + 1}`, docIndex, baseDocIndex: r.baseSource ? index.get(r.baseSource.documentId) ?? null : null,
+      // A cover its schedule prints as not in force says so on every row, in the schedule's own words: the model reads it
+      // and every card for the row carries it (fresh review, 13 Dec: two riders printed "Manual Lapse" read as plain cover).
+      ...(r.notInForce ? { conditions: [...r.conditions, notInForceNote(r.notInForce)] } : {}) };
     // Only a premium line coverRows made is a premium; a row copied from one (a rate, an intensive-care row) is not.
     if (PREMIUM_LINES.has(r)) row.premium = true; else delete row.premium;
     READ_NAMES.set(row, benefitNamesRead(table, r.source.documentId));
@@ -591,6 +595,9 @@ export function coverLabels(rows: Pick<TableRow, "product" | "cover" | "plan">[]
   return new Map(picked.map(([c, l]) => [fullCover(c), used.get(l)! > 1 ? fullCover(c) : l]));
 }
 
+/** What a row says when its cover's own schedule row prints that it is not in force. */
+export { notInForceNote };
+
 /** A premium row's name: the premium line's own words ("Instalment Premium"), how often it is paid when printed, and that
  * the first policy year's premium is different when its page says so. */
 const premiumName = (c: PersonCover) => `${c.premiumLabel || "Premium"}${c.premiumFrequency && !saysHowOften(c.premiumLabel ?? "", c.premiumFrequency) ? `, ${c.premiumFrequency}` : ""}${c.premiumNote ? ` (${c.premiumNote})` : ""}`;
@@ -615,7 +622,8 @@ function coverRows(c: PersonCover, person: string): TableRow[] {
     // The cover's currency is the household's own setting (household-currency.ts): its sum insured and its premium say so
     // in the chat as they do on Coverage and Payments, never "Currency not stated" beside the same figure shown with the
     // set currency there (fresh review, 12 Dec). A premium that prints a currency of its own is not marked.
-    ...(c.fromSettings && figure.kind === "printed" && figure.currency === c.currency ? { fromSettings: true as const } : {}) });
+    ...(c.fromSettings && figure.kind === "printed" && figure.currency === c.currency ? { fromSettings: true as const } : {}),
+    ...(c.notInForce ? { notInForce: c.notInForce } : {}) });
   const out: TableRow[] = [];
   if (c.sumInsured != null) {
     const corrected = c.confirmation?.status === "corrected";
@@ -1077,7 +1085,9 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
       && !policyPremiums.some((o) => /\btotal\b/i.test(`${o.benefit} ${o.source.excerpt ?? ""}`.replace(NOT_A_TOTAL, " ")))
       // A cover printed with a premium of nil is not something the household pays: it is given only when the model names it
       // (live check, 12 Dec: six S$0 cards beside the four real premiums).
-      ? policyPremiums.filter((o) => o.id !== row.id && !given.has(o.id) && !ruledOut.has(o.id) && !modelRows.some((x) => x.id === o.id) && o.figure.kind === "printed" && o.figure.amount > 0) : [];
+      ? policyPremiums.filter((o) => o.id !== row.id && !given.has(o.id) && !ruledOut.has(o.id) && !modelRows.some((x) => x.id === o.id) && o.figure.kind === "printed" && o.figure.amount > 0
+        // Nor the premium of a cover its schedule prints as not in force ("Manual Lapse"): given only when the model names it.
+        && !o.notInForce) : [];
     // The named row's own conditions that the row given in its place does not print go with it, each as a point quoting
     // the named row's document (Critic R131-2).
     // Said after the card they belong to, never before it (live run 23 Oct, S087: a condition line with no card above it).
