@@ -128,6 +128,22 @@ t("what every amount card would repeat is said once for the answer: whose the am
   // An amount with no person is never a card, so it does not count towards "every amount".
   const nameless = view([{ person: A, note: N }, { person: A, note: N }], [{ id: "x", kind: "fact", text: "The plan also pays S$50.", fullText: "The plan also pays S$50.", conditions: [], amount: { text: "S$50", currencyResolved: true, illustration: false } }]);
   assert.ok(nameless.includes("The plan also pays S$50."));
+  // A figure written in the prose, a sentence point or a next step is an amount under the line too (TE pr731 F1).
+  const withText = (o: { prose?: string[]; steps?: string[]; point?: string }) => renderToStaticMarkup(createElement(AnswerCards, { answer: { summary: "", bottomLine: "x", nextSteps: o.steps ?? [], questions: [], citations: [],
+    statements: [...[0, 1].map((i) => ({ id: "w" + i, kind: "benefit_terms", personName: A, text: "Benefit " + i + ".", fullText: "Benefit " + i + ".", conditions: [], charged: true,
+      amount: { text: "S$" + (i + 1) + "00", currencyResolved: true, illustration: false }, source: { policyName: "Harbour Plan", page: 1, note: N } })), ...(o.point ? [{ id: "pt", kind: "fact", text: o.point, fullText: o.point, conditions: [] }] : [])] } as unknown as StructuredAnswer,
+    render: (x: string) => x, prose: o.prose ?? [] }));
+  for (const o of [{ prose: ["Tan Mei Ling\u2019s other plan pays S$900 for the same event."] }, { prose: ["Another plan pays 12,000 for the same event."] }, { steps: ["Ask Tan Mei Ling to claim S$500 from her plan."] }, { point: "Her plan pays USD 900 instead." }, { point: "Her plan pays RM900 instead." }]) {
+    const html = withText(o);
+    assert.ok(!html.includes(onePersonLine(A)) && !html.includes(SETTINGS_CURRENCY_ONCE), JSON.stringify(o));
+    assert.equal(count(html, /data-testid="answer-card-person"/g), 2, JSON.stringify(o)); assert.equal(count(html, /data-testid="answer-card-note"/g), 2, JSON.stringify(o));
+  }
+  // Text with no figure changes nothing: the lines are said once.
+  const plain = withText({ prose: ["The claim must be made within 30 days."], steps: ["Call the insurer."], point: "The plan is in force." });
+  assert.ok(plain.includes(onePersonLine(A)) && plain.includes(SETTINGS_CURRENCY_ONCE));
+  // Every card is compared, not only the first two; and a name that differs by a mark is another person (TE F2, F4).
+  assert.equal(count(view([{ person: A, note: N }, { person: A, note: N }, { person: B, note: N }]), /data-testid="answer-card-person"/g), 3);
+  assert.equal(count(view([{ person: "Ana O\u2019Brien", note: N }, { person: "Ana OBrien", note: N }]), /data-testid="answer-card-person"/g), 2);
   // With it in the answer nothing is said for "every amount": each card keeps its own name and its own note.
   assert.equal(count(nameless, /data-testid="answer-card-person"/g), 2); assert.equal(count(nameless, /data-testid="answer-card-note"/g), 2);
   assert.ok(!nameless.includes(onePersonLine(A)) && !nameless.includes(SETTINGS_CURRENCY_ONCE));

@@ -120,6 +120,8 @@ export const SETTINGS_CURRENCY_NOTE = "Currency from your account settings.";
 export const SETTINGS_CURRENCY_ONCE = "These amounts use the currency from your account settings, where the documents print none.";
 /** Said once above the cards when every amount card of an answer is for the same person, in place of "For <name>" on each. */
 export const onePersonLine = (name: string) => `Every amount below is for ${name}.`;
+/** A money figure written in a sentence: a currency sign or code before a number, or a number with thousands commas. */
+const MONEY_IN_TEXT = /(?:[$\u00a3\u20ac\u00a5]|\b(?:RM|Rp|Rs)\.?|\b[A-Z]{3})\s?\d|\b\d{1,3}(?:,\d{3})+\b/;
 /** From how many amount cards a line every card would repeat is said once for the answer. A lone card keeps its own. */
 const SAY_ONCE_FROM = 2;
 
@@ -236,9 +238,14 @@ export function AnswerCards({ answer, render, sources, prose = [], after, stepsF
   // household's setting (only when every card carries that note; otherwise each card that does keeps it on its figure).
   // An amount with no person is drawn as a sentence, not a card: a line worded for "every amount" would then claim it for
   // this person and this currency too (Critic, PR 731). With one in the answer, every card keeps its own lines.
-  const looseAmount = statements.some((s) => !!s.amount && !asCard(s));
+  // The same holds for a figure written in any other text drawn under the line: a sentence point, the prose kept under
+  // "Also in this answer", or a next step ("Tan Mei Ling's other plan pays S$900": TE pr731 F1). Whose that figure is, and
+  // in what currency, is not known here, so nothing is said for "every amount".
+  const looseAmount = statements.some((s) => !!s.amount && !asCard(s))
+    || [...statements.filter((s) => !asCard(s)).flatMap((s) => [s.text, s.fullText ?? ""]), ...remaining, ...(answer.nextSteps ?? [])].some((t) => MONEY_IN_TEXT.test(render(t)));
   const several = cardStatements.length >= SAY_ONCE_FROM && !looseAmount;
-  const onePerson = several && cardStatements.every((s) => norm(s.personName ?? "") === norm(cardStatements[0].personName ?? "")) ? cardStatements[0].personName! : null;
+  // The same person by the name exactly as the server wrote it: two members whose names differ by a mark are two people.
+  const onePerson = several && cardStatements.every((s) => (s.personName ?? "").trim() === (cardStatements[0].personName ?? "").trim()) ? cardStatements[0].personName! : null;
   const allSettingsCurrency = several && cardStatements.every((s) => norm(s.source?.note ?? "") === norm(SETTINGS_CURRENCY_NOTE));
   const one = (s: AnswerStatement) => {
     if (asCard(s)) return <AmountCard key={s.id} openSource={openSource} quiet={manyPrinted} noPerson={!!onePerson} noNote={allSettingsCurrency} s={{ ...s, text: render(s.text), fullText: render(s.fullText ?? ""), basis: s.basis ? render(s.basis) : s.basis }} />;
