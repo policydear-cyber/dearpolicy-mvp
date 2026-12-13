@@ -67,7 +67,7 @@ test("with no premium row at all, a stated period is the model's own and goes", 
   assert.equal(a.bottomLine, "Ann's plan covers accidental death.");
 });
 test("a period far from the premium word, or a renewal named by its period, is not the premium's (Critic #740 a, b)", () => {
-  for (const said of ["The hospital benefit pays up to S$5,000 per year for each insured person under this plan and your premium is S$30.", "The annual renewal premium may change.",
+  for (const said of ["The hospital benefit pays up to S$5,000 per year for each insured person under this plan and your premium is S$30.", "The hospital benefit pays up to S$5,000 per year and your premium is S$30.", "The annual renewal premium may change.",
     "Premium waiver applies for up to 12 months."]) {
     const a = answer(said);
     assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []), [], said);
@@ -76,7 +76,7 @@ test("a period far from the premium word, or a renewal named by its period, is n
 });
 test("other ways of saying how often are read (Critic #740)", () => {
   for (const said of ["The premium is S$100 each year.", "Premium: S$100 p.a.", "The premium is paid every 12 months.", "The premium is paid weekly.", "The contribution is paid fortnightly.",
-    "The premium is paid every month.", "The premium is due every 3 months."]) {
+    "The premium is paid every month.", "The premium is due every 3 months.", "The cover costs S$100 per year.", "The premium for this cover is paid monthly."]) {
     const a = answer(`Ann is covered. ${said}`);
     assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []), [said], said);
     assert.equal(a.bottomLine, "Ann is covered.", said);

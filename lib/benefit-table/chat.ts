@@ -1675,6 +1675,7 @@ const PAYS_WORD = /^(?:premiums?|contributions?|instal(?:l)?ments?|costs?)$/i;
 /** How many words a period may stand from the premium word and still say how often that premium is paid: "the premium is
  * printed per month" is; "the benefit pays up to S$5,000 per year and your premium is S$30" is not (Critic #740 a). */
 const NEAR = 6;
+const BENEFIT_WORD = /^(?:pays?|limits?|limited|benefits?|covers?|covered|claims?|reimburs\w*|up|max(?:imum)?)$/i;
 /** A clause about what the household pays: its premium, contribution or instalment, or what the policy costs. */
 const PAYS_CLAUSE = /\b(?:premiums?|contributions?|instal(?:l)?ments?)\b|\b(?:policy|plan|cover|it|this|that)\s+costs?\b|\bcosts?\s+(?:of\s+)?(?:the|this|that|your|her|his|their)\s+(?:policy|plan|cover)\b/i;
 /** A clause that says how often is not known ("does not say how often", "the frequency is not printed"): never a claim. */
@@ -1690,7 +1691,12 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
     if (!PAYS_CLAUSE.test(c) || NOT_KNOWN_CLAUSE.test(c)) return false;
     const words = markPeriods(c).split(/\s+/).map((w) => w.replace(/^[^\p{L}\d§]+|[^\p{L}\d]+$/gu, "")).filter(Boolean);
     const pays = words.flatMap((w, i) => (PAYS_WORD.test(w) ? [i] : []));
-    return words.some((w, i) => w.startsWith("§") && !printed.has(w.slice(1)) && pays.some((j) => Math.abs(i - j) <= NEAR));
+    // A word that a benefit pays or limits between them ("pays up to S$5,000 per year and your premium is S$30") ties the
+    // period to that benefit, not to the premium (Critic #740 a).
+    // So does one just before the period when the premium word comes after it ("pays up to S$5,000 per year and ...").
+    const between = (i: number, j: number) => words.slice(Math.min(i, j) + 1, Math.max(i, j)).some((x) => BENEFIT_WORD.test(x))
+      || (j > i && words.slice(Math.max(0, i - 4), i).some((x) => BENEFIT_WORD.test(x)));
+    return words.some((w, i) => w.startsWith("§") && !printed.has(w.slice(1)) && pays.some((j) => Math.abs(i - j) <= NEAR && !between(i, j)));
   };
   const left: string[] = [];
   const cutSentence = (sentence: string) => {
