@@ -789,4 +789,17 @@ test("People: a person's name link says where it goes (\"See cover\"), not a bar
   assert.match(read("app/globals.css"), /\n\.profile-summary a\.profile-name \{ flex-wrap: wrap; row-gap: 0; max-width: 100%; overflow-wrap: anywhere; \}/);
 });
 
+test("Household download: the page says how long the copy can be downloaded, as the server keeps it, never \"once\"", () => {
+  const panel = read("app/household/export-panel.tsx");
+  // The download route serves a ready copy until it expires; it is not single-use, so the page must not say "once".
+  assert.ok(!/can be downloaded once/.test(panel));
+  const hours = panel.match(/Once it is ready, you can download it for (\d+) hours\.<\/p>/)?.[1];
+  assert.ok(hours, "the page says how many hours");
+  const ttl = read("lib/household/export-store.ts").match(/export const HOUSEHOLD_EXPORT_TTL_MS = (\d+) \* 60 \* 60 \* 1000;/)?.[1];
+  assert.equal(hours, ttl, "the hours on the page are the hours the server keeps the copy");
+  // A failed copy says what to press next.
+  assert.match(panel, /failed: "The download could not be prepared\. Nothing was changed\. Press Prepare my download to try again\.",/);
+  assert.match(panel, />\{busy \? "Preparing…" : "Prepare my download"\}<\/button>/);
+});
+
 console.log(`V1.1 customer-screen regressions: ${passed} passed${process.exitCode ? ", some FAILED" : ""}.`);

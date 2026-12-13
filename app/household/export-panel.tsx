@@ -8,7 +8,7 @@ const statusCopy: Record<ExportState["status"], string> = {
   pending: "Preparing your download…",
   running: "Preparing your download…",
   ready: "Your download is ready.",
-  failed: "The download could not be prepared. Please try again.",
+  failed: "The download could not be prepared. Nothing was changed. Press Prepare my download to try again.",
   expired: "This download has expired. Prepare a new one.",
 };
 
@@ -54,7 +54,7 @@ export function HouseholdExportPanel() {
   return (
     <section className="section" data-testid="household-export">
       <div className="section-heading"><div><h2>Download your household&apos;s data</h2></div></div>
-      <p className="lead">A copy of everything this household has stored in DearPolicy: family members, policy details and claims. It is prepared in the background and can be downloaded once.</p>
+      <p className="lead">A copy of everything this household has stored in DearPolicy: family members, policy details and claims. Preparing it can take a few minutes. Once it is ready, you can download it for 24 hours.</p>
       <button className="button secondary" type="button" onClick={() => void start()} disabled={busy}>{busy ? "Preparing…" : "Prepare my download"}</button>
       {state && <p className="lead" data-testid="household-export-status">{statusCopy[state.status]}</p>}
       {state?.status === "ready" && <p><a className="button primary" data-testid="household-export-download" href={`/api/household/export/${state.id}/download`} download>Download{size}</a>{state.expiresAt ? <small> Available until {new Date(state.expiresAt).toLocaleString()}.</small> : null}</p>}
