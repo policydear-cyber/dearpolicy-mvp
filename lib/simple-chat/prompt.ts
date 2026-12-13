@@ -169,7 +169,7 @@ export const TABLE_ANSWER_SCHEMA = (() => {
       // The row's benefit name, copied: a name that is not the row's means the id slipped (lib/benefit-table/chat.ts).
       rowBenefit: { type: "string" },
       // Whether the event asked about is one the row pays for: decided for each card, enforced by lib/benefit-table/chat.ts.
-      eventFit: { anyOf: [{ type: "null" }, { type: "string", enum: ["on_list", "not_on_list", "any_event", "not_described", "no_event"] }] },
+      eventFit: { anyOf: [{ type: "null" }, { type: "string", enum: ["on_list", "not_on_list", "list_not_shown", "any_event", "not_described", "no_event"] }] },
       // The waiting period that could apply to the event, as printed: the server compares its dates with today.
       waiting: { anyOf: [{ type: "null" }, { type: "object", additionalProperties: false, required: ["applies", "days", "from"],
         properties: { applies: { type: "string", enum: ["yes", "unsure", "no"] }, days: nullable("integer"), from: nullable("string") } }] },

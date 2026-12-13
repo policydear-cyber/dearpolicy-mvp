@@ -35,7 +35,7 @@ import { dropQuoteFragments, tablesFromPrintedRows } from "./printed-table";
 import { listFromBottomLine } from "./lead-list";
 import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
 import { contactsHelp, insurerContactsFor } from "./insurer-contacts";
-import { amountsFromRows, withheldRows, asksForNobody, namesSomeone, printedDay, chatRows, dropAgreeingDayRules, dropConditionsOnCards, dropAmountPointers, dropPeopleShutOut, dropQuotePointers, keepLabelledAmounts, noteLeftOutAmounts, noteNarrowedPages, pagesToSend, renderTable, type RowReport } from "@/lib/benefit-table/chat";
+import { amountsFromRows, withheldRows, asksForNobody, namesSomeone, printedDay, chatRows, dropAgreeingDayRules, dropConditionsOnCards, dropAmountPointers, dropPeopleShutOut, dropQuotePointers, keepLabelledAmounts, noteLeftOutAmounts, noteListNotShown, noteNarrowedPages, pagesToSend, renderTable, type RowReport } from "@/lib/benefit-table/chat";
 
 /** Each turn's `answerId` is its saved answer's (ChatAnswer.answerId), `people` the members its amounts were shown for, and
  * `subjects` the members it was allowed to show figures for (lib/simple-chat/subjects.ts; null: not settled). `superseded`:
@@ -461,6 +461,7 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
       report.sentencesLeftOut.push(...dropQuotePointers(answer, fromRows.report.labels, [...household.members.map((m) => m.name), ...household.documents.flatMap((d) => [d.productName ?? "", d.insurer ?? ""])], rows!.map((r) => r.benefit)));
       answer.statements = noteLeftOutAmounts(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
       answer.statements = noteNarrowedPages(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
+      answer.statements = noteListNotShown(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
     }
     // And what the checks built (an owner's label, a card) for anyone the turn is not about goes too.
     report.sentencesLeftOut.push(...keepAnswerToSubjects(answer, subjects, household));
