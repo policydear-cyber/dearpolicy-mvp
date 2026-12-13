@@ -54,8 +54,8 @@ export const kindOfName = (name: string) => {
 };
 
 /** The parts of a benefit-table row and cover (GET /api/benefit-table) kindsOfTable reads. */
-export type TableKindRow = { benefit: string; pays: string; product: string; cover: string; plan?: string | null; coverEnded?: string | null; source?: { documentId?: string | null } | null };
-export type TableKindCover = { product: string; cover: string; plan?: string | null; riderOf?: string | null; ended?: string | null; planType?: PlanType | null;
+export type TableKindRow = { benefit: string; pays: string; product: string; cover: string; plan?: string | null; coverEnded?: string | null; notInForce?: string | null; source?: { documentId?: string | null } | null };
+export type TableKindCover = { product: string; cover: string; plan?: string | null; riderOf?: string | null; ended?: string | null; notInForce?: string | null; planType?: PlanType | null;
   endDate?: string | null; documentPeriodTo?: string | null; source?: { documentId?: string | null } | null };
 /** A cover's own name, sorted into a kind when it names one. Travel first: every row of a travel policy is travel cover
  * ("Rental Vehicle Excess" is not motor insurance); "Home and vehicle" only for a cover that is itself motor or home
@@ -81,7 +81,7 @@ const PREMIUM_ONLY = /^(?:(?:annual|monthly|quarterly|half[- ]yearly|yearly|sing
  * disability cover too), never "Home and vehicle" ("Home Nursing", "Home Modification" are not home insurance). A row
  * printed as not covered, a value and a premium are no cover. A cover with no row counted (its pages not linked yet) is
  * still cover: never "Nothing found" for a person who has one (Critic R199-2). Every policy on file is treated as in force:
- * a printed end date never takes a kind away (DC, 31 Oct). */
+ * a printed end date never takes a kind away (DC, 31 Oct); a status printed on the cover's own row does (13 Dec). */
 export function kindsOfTable(rows: TableKindRow[], covers: TableKindCover[] = [], lines: { policyId: string; category: string }[] = []): string[] {
   const found = new Set<string>(), counted = new Set<string>();
   // The person's schedule lines (GET /api/benefit-table scheduleLines, the lines Home's tiles count) are cover of their
@@ -96,14 +96,16 @@ export function kindsOfTable(rows: TableKindRow[], covers: TableKindCover[] = []
     // rows are all printed as not covered is no cover (TE P124-2).
     if (r.pays === "value" || PREMIUM_ONLY.test(r.benefit.trim())) continue;
     counted.add(`${r.product}\u0000${r.cover}`);
-    if (r.pays === "not_covered") continue;
+    // A cover whose own schedule row prints that it is not in force ("Manual Lapse") is not cover held, as on Home's tiles
+    // (lib/coverage/table-figures.ts categoryRows): its kind shows only when another cover or row in force supplies it.
+    if (r.pays === "not_covered" || r.notInForce) continue;
     const cover = ofCover(r.product, r.cover), benefit = kindOfName(r.benefit).id;
     if (cover) found.add(cover);
     if (cover === "travel") continue;
     if (benefit !== "other" && benefit !== "property") found.add(benefit);
     else if (!cover) other(r.source?.documentId);
   }
-  for (const c of covers) if (!counted.has(`${c.product}\u0000${c.cover}`)) { const k = ofCover(c.product, c.cover); if (k) found.add(k); else other(c.source?.documentId); }
+  for (const c of covers) if (!c.notInForce && !counted.has(`${c.product}\u0000${c.cover}`)) { const k = ofCover(c.product, c.cover); if (k) found.add(k); else other(c.source?.documentId); }
   // Whole-policy kinds by the rule Home's tiles use (personKinds): savings or investment from the plan type, travel from a
   // travel cover.
   const whole = personKinds(covers, rows);

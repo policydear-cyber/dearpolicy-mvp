@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { assembleTable, coverKeyOf, sectionKeyOf, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, type CheckedBenefit, type CheckedCover, type CheckedReading, type SourceDoc } from "@/lib/benefit-table/check";
 import { categoryRows } from "@/lib/coverage/table-figures";
+import { kindsOfTable } from "@/components/cover-kinds";
 import { tablePremiumItems, tableLeftOutNote, type TablePremiumCover } from "@/lib/policies/premium-summary";
 import { amountsFromRows, chatRows, notInForceNote, type ChatRow } from "@/lib/benefit-table/chat";
 import type { Household } from "@/lib/simple-chat/library";
@@ -105,6 +106,19 @@ test("a schedule with every row in force is unchanged: no status, no note, all p
     assert.deepEqual(categoryRows("Death", person(null).rows).map((r) => r.product).sort(), ["Juniper Term Life", "Marlow Term Life"]);
     // Still on Coverage: the row is there, marked.
     assert.deepEqual(person("Lapsed").rows.map((r) => [r.product, r.notInForce ?? null]).sort(), [["Juniper Term Life", null], ["Marlow Term Life", "Lapsed"]]);
+  });
+  test("Family and Documents: its kind is not listed as cover held, unless a cover in force supplies it (Critic, PR 725)", () => {
+    const kinds = (p: ReturnType<typeof person>, only?: string) => kindsOfTable(p.rows.filter((r) => !only || r.product === only) as never, p.covers.filter((c) => !only || c.product === only) as never);
+    // Both policies pay on death: the one in force still supplies the kind.
+    assert.deepEqual(kinds(person("Lapsed")), kinds(person(null)));
+    assert.ok(kinds(person(null)).length > 0);
+    // The marked policy alone: nothing is listed for it; with no status it is.
+    assert.deepEqual(kinds(person("Lapsed"), "Marlow Term Life"), []);
+    assert.deepEqual(kinds(person(null), "Marlow Term Life"), kinds(person(null), "Juniper Term Life"));
+    // A marked cover with no row of its own (its pages not linked) is not listed either.
+    const bare = person("Lapsed").covers.filter((c) => c.product === "Marlow Term Life");
+    assert.deepEqual(kindsOfTable([], bare as never), []);
+    assert.ok(kindsOfTable([], person(null).covers.filter((c) => c.product === "Marlow Term Life") as never).length > 0);
   });
   test("Payments: its premium is left out of the total and named; with no status both are counted", () => {
     const run = (status: string | null) => tablePremiumItems(person(status).covers as unknown as TablePremiumCover[], [], { id: "p1" }, Date.UTC(2026, 11, 13));

@@ -17,8 +17,8 @@
 /** A whole cell that says the cover is not in force, in the words insurers print in a status column. */
 const NOT_IN_FORCE_CELL = new RegExp("^(?:" + [
   String.raw`(?:(?:manual|auto(?:matic)?|policy|rider|premium)\s+)?laps(?:e|ed)`,
-  String.raw`(?:policy\s+|rider\s+)?(?:terminated|cancell?ed|surrendered|rescinded|ceased|void(?:ed)?|forfeited|withdrawn|discontinued)`,
-  String.raw`not\s+in\s*-?\s*force|no\s+longer\s+in\s+force|out\s+of\s+force|inactive`,
+  String.raw`(?:policy\s+|rider\s+)?(?:terminated|cancell?ed|surrendered|rescinded|ceased|void(?:ed)?|forfeited|discontinued)`,
+  String.raw`not\s+in\s*-?\s*force|no\s+longer\s+in\s+force|out\s+of\s+force`,
 ].join("|") + ")$", "i");
 
 /** The cells of one printed row: split by tabs, or by runs of two or more spaces when the row has no tab. */

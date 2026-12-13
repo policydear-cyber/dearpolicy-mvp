@@ -28,7 +28,7 @@ test("a status cell on the cover's own row is read in the document's own words",
 });
 
 test("a cover that is in force, or whose row prints no status, has none", () => {
-  for (const row of ["Lantern Cash Plus\tIn Force\t13,500.00\t101.95\t0.00", "Lantern Cash Plus\tInforce\t13,500.00\t101.95", "Lantern Cash Plus\tActive\t13,500.00\t101.95", "Lantern Cash Plus\tPaid Up\t13,500.00\t0.00",
+  for (const row of ["Cashless Rider\tInactive\t13,500.00\t101.95", "Bonus Rider\tWithdrawn\t13,500.00\t101.95", "Lantern Cash Plus\tIn Force\t13,500.00\t101.95\t0.00", "Lantern Cash Plus\tInforce\t13,500.00\t101.95", "Lantern Cash Plus\tActive\t13,500.00\t101.95", "Lantern Cash Plus\tPaid Up\t13,500.00\t0.00",
     "Lantern Cash Plus\tPremium Holiday\t13,500.00\t0.00", "Flexi Protect basic plan\tS$100,000\tS$150.00", "", null, undefined])
     assert.equal(notInForceStatus(row), null, String(row));
 });
