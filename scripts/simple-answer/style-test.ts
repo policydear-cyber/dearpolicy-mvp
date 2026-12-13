@@ -9,7 +9,8 @@ import { SIMPLE_SYSTEM_PROMPT } from "@/lib/simple-chat/prompt";
 import { benefitName, benefitNames } from "@/lib/benefit-table/headline";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AnswerCards, type StructuredAnswer } from "@/components/answer-cards";
+import { AnswerCards, SETTINGS_CURRENCY_NOTE, SETTINGS_CURRENCY_ONCE, onePersonLine, type StructuredAnswer } from "@/components/answer-cards";
+import { HOUSEHOLD_CURRENCY_NOTE } from "@/lib/documents/household-currency";
 import { documentCurrency, personalFileName, verifyAnswer } from "@/lib/simple-chat/verify";
 import { RULE_PAGE } from "@/lib/benefit-table/chat";
 import type { Household, HouseholdDocument } from "@/lib/simple-chat/library";
@@ -89,6 +90,44 @@ t("a figure whose currency the document does not state says so on its card; othe
   assert.match(card(false), /Currency not stated/);
   assert.doesNotMatch(card(true), /Currency not stated|illustration|printed amount/);
   assert.match(card(true, "benefit_terms"), /Depends on your case/);
+});
+t("what every amount card would repeat is said once for the answer: whose the amounts are, and the settings currency (Live tester, 13 Dec)", () => {
+  assert.equal(SETTINGS_CURRENCY_NOTE, HOUSEHOLD_CURRENCY_NOTE, "the card note compared is the note the server writes");
+  type C = { person: string; note?: string | null };
+  const view = (cards: C[], extra: unknown[] = []) => renderToStaticMarkup(createElement(AnswerCards, { answer: { summary: "", bottomLine: "x", nextSteps: [], questions: [], citations: [],
+    statements: [...cards.map((c, i) => ({ id: "c" + i, kind: "benefit_terms", personName: c.person, text: "Benefit " + i + ".", fullText: "Benefit " + i + ".", conditions: [], charged: true,
+      amount: { text: "S$" + (i + 1) + "00", currencyResolved: true, illustration: false }, source: { policyName: "Harbour Plan", page: 1, note: c.note ?? null } })), ...extra] } as unknown as StructuredAnswer, render: (x: string) => x, prose: [] }));
+  // Counted in the answer itself: the collapsed "Where this comes from" keeps each source's own note beside its source.
+  const count = (html: string, re: RegExp) => (html.split('class="answer-more"')[0].match(re) ?? []).length;
+  const A = "Lim Ah Kow", B = "Tan Mei Ling", N = HOUSEHOLD_CURRENCY_NOTE;
+  // Ten cards, one person, every figure in the settings currency: each line once, every card and figure kept.
+  const ten = view(Array.from({ length: 10 }, () => ({ person: A, note: N })));
+  assert.equal(count(ten, /data-testid="answer-card"/g), 10);
+  assert.equal(count(ten, /<strong>S\$\d+00<\/strong>/g), 10, "every figure stays");
+  assert.equal(count(ten, /Lim Ah Kow/g), 1); assert.ok(ten.includes(onePersonLine(A)));
+  assert.equal(count(ten, /data-testid="answer-card-person"/g), 0);
+  assert.equal(count(ten, /account settings/g), 1); assert.ok(ten.includes(SETTINGS_CURRENCY_ONCE));
+  assert.equal(count(ten, /data-testid="answer-card-note"/g), 0);
+  assert.equal((ten.split('class="answer-more"')[1].match(/account settings/g) ?? []).length, 10, "each source keeps its note in the detail");
+  // The line about whose they are comes before the first card; the currency line after the last.
+  assert.ok(ten.indexOf(onePersonLine(A)) < ten.indexOf('data-testid="answer-card"') && ten.lastIndexOf('data-testid="answer-card"') < ten.indexOf(SETTINGS_CURRENCY_ONCE));
+  // One card keeps its own lines.
+  const lone = view([{ person: A, note: N }]);
+  assert.equal(count(lone, /data-testid="answer-card-person"/g), 1); assert.equal(count(lone, /data-testid="answer-card-note"/g), 1);
+  assert.ok(!lone.includes(onePersonLine(A)) && !lone.includes(SETTINGS_CURRENCY_ONCE));
+  // Two people: every card says whose it is; no line for the whole answer.
+  const two = view([{ person: A, note: N }, { person: B, note: N }, { person: A, note: N }]);
+  assert.equal(count(two, /data-testid="answer-card-person"/g), 3); assert.equal(count(two, /data-testid="answer-cards-person"/g), 0);
+  assert.equal(count(two, /account settings/g), 1, "the currency is still said once");
+  // Only some figures use the settings currency: each of those keeps the note on its own figure; nothing is said for all.
+  const some = view([{ person: A, note: N }, { person: A }, { person: A, note: N }]);
+  assert.equal(count(some, /data-testid="answer-card-note"/g), 2); assert.ok(!some.includes(SETTINGS_CURRENCY_ONCE));
+  // Another note on a card is that card's own and stays on it.
+  const other = view([{ person: A, note: N }, { person: A, note: "See footnote 2." }]);
+  assert.equal(count(other, /data-testid="answer-card-note"/g), 2); assert.ok(other.includes("See footnote 2."));
+  // An amount with no person is never a card, so it does not count towards "every amount".
+  const nameless = view([{ person: A, note: N }, { person: A, note: N }], [{ id: "x", kind: "fact", text: "The plan also pays S$50.", fullText: "The plan also pays S$50.", conditions: [], amount: { text: "S$50", currencyResolved: true, illustration: false } }]);
+  assert.ok(nameless.includes("The plan also pays S$50."));
 });
 const printedCards = (n: number) => renderToStaticMarkup(createElement(AnswerCards, { answer: { summary: "", bottomLine: "x", nextSteps: [], questions: [], citations: [],
   statements: Array.from({ length: n }, (_, i) => ({ id: "p" + i, kind: "benefit_terms", personName: "Lim Ah Kow", text: "Benefit " + i + ".", fullText: "Benefit " + i + ".", conditions: [], amount: { text: "S$" + (i + 1) + ",000", currencyResolved: true, illustration: false } })) } as unknown as StructuredAnswer, render: (x: string) => x, prose: [] }));
