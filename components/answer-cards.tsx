@@ -234,7 +234,10 @@ export function AnswerCards({ answer, render, sources, prose = [], after, stepsF
   // What every amount card of the answer would say in the same words is said once for the answer: whose the amounts are
   // (only when they are all one person's; with two people each card keeps its own name), and that the currency is the
   // household's setting (only when every card carries that note; otherwise each card that does keeps it on its figure).
-  const several = cardStatements.length >= SAY_ONCE_FROM;
+  // An amount with no person is drawn as a sentence, not a card: a line worded for "every amount" would then claim it for
+  // this person and this currency too (Critic, PR 731). With one in the answer, every card keeps its own lines.
+  const looseAmount = statements.some((s) => !!s.amount && !asCard(s));
+  const several = cardStatements.length >= SAY_ONCE_FROM && !looseAmount;
   const onePerson = several && cardStatements.every((s) => norm(s.personName ?? "") === norm(cardStatements[0].personName ?? "")) ? cardStatements[0].personName! : null;
   const allSettingsCurrency = several && cardStatements.every((s) => norm(s.source?.note ?? "") === norm(SETTINGS_CURRENCY_NOTE));
   const one = (s: AnswerStatement) => {

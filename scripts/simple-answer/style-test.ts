@@ -128,6 +128,9 @@ t("what every amount card would repeat is said once for the answer: whose the am
   // An amount with no person is never a card, so it does not count towards "every amount".
   const nameless = view([{ person: A, note: N }, { person: A, note: N }], [{ id: "x", kind: "fact", text: "The plan also pays S$50.", fullText: "The plan also pays S$50.", conditions: [], amount: { text: "S$50", currencyResolved: true, illustration: false } }]);
   assert.ok(nameless.includes("The plan also pays S$50."));
+  // With it in the answer nothing is said for "every amount": each card keeps its own name and its own note.
+  assert.equal(count(nameless, /data-testid="answer-card-person"/g), 2); assert.equal(count(nameless, /data-testid="answer-card-note"/g), 2);
+  assert.ok(!nameless.includes(onePersonLine(A)) && !nameless.includes(SETTINGS_CURRENCY_ONCE));
 });
 const printedCards = (n: number) => renderToStaticMarkup(createElement(AnswerCards, { answer: { summary: "", bottomLine: "x", nextSteps: [], questions: [], citations: [],
   statements: Array.from({ length: n }, (_, i) => ({ id: "p" + i, kind: "benefit_terms", personName: "Lim Ah Kow", text: "Benefit " + i + ".", fullText: "Benefit " + i + ".", conditions: [], amount: { text: "S$" + (i + 1) + ",000", currencyResolved: true, illustration: false } })) } as unknown as StructuredAnswer, render: (x: string) => x, prose: [] }));
