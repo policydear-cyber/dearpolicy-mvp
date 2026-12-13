@@ -9,6 +9,7 @@ import { HomeNotFound, homeGaps } from "@/components/home-not-found";
 import { HomePolicyDates } from "@/components/home-policy-dates";
 import { homeView } from "@/lib/format/home-view";
 import { Icon, coverCard, coverIcon, type IconName } from "@/components/icons";
+import { PolicySheet } from "@/components/policy-sheet";
 import { homeCardSource, homeGridColumns } from "@/lib/coverage/home-card";
 import { UpgradePrompt } from "@/components/plan-status";
 import { shownInsurer } from "@/lib/policies/insurer-name";
@@ -91,7 +92,9 @@ export default function DashboardPage(){
   {emptyPortfolio?<>
    {/* A new household gets one thing to do at a time: the steps below carry the only button, so nothing on the page sends
        them to Ask before there is a document to ask about. */}
-   <header className="page-header portfolio-hero"><div><h1>Let&rsquo;s read your first policy.</h1><p className="lead">Upload your family&rsquo;s insurance documents. DearPolicy shows who is covered for what, and answers your questions with the page each answer comes from.</p></div></header>
+   <header className="page-header portfolio-hero"><div><h1>Let&rsquo;s read your first policy.</h1><p className="lead">Upload your family&rsquo;s insurance documents. DearPolicy shows who is covered for what, and answers your questions with the page each answer comes from.</p></div>
+    {/* Drawn sheets (docs/brand.md): decoration only, no household figure; shown beside the title on wide screens. */}
+    <div className="chat-fan hero-fan" aria-hidden="true"><PolicySheet card="hospital" icon="documents" title="Policy"/><PolicySheet card="ci" icon="documents" title="Schedule"/><PolicySheet card="accident" icon="documents" title="Wording"/></div></header>
    {!!data?.family?.length&&people}
    <EmptyPortfolio hasFamily={!!data?.family?.length}/>
   </>:<>
