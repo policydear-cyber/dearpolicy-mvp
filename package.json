@@ -216,6 +216,7 @@
     "benefit-table:field-line-sum-test": "node --import tsx scripts/benefit-table/field-line-sum-test.ts",
     "benefit-table:life-column-test": "node --import tsx scripts/benefit-table/life-column-test.ts",
     "benefit-table:field-line-premium-test": "node --import tsx scripts/benefit-table/field-line-premium-test.ts",
+    "benefit-table:premium-period-prose-test": "node --import tsx scripts/benefit-table/premium-period-prose-test.ts",
     "documents:worked-out-share-test": "node --import tsx scripts/documents/worked-out-share-test.ts",
     "benefit-table:no-currency-amounts-test": "node --import tsx scripts/benefit-table/no-currency-amounts-test.ts",
     "benefit-table:cover-start-test": "node --import tsx scripts/benefit-table/cover-start-test.ts",
