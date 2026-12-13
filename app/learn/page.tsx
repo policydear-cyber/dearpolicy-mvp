@@ -33,7 +33,7 @@ export default function LearnPage() {
       <LearnSearch entries={learnSearchIndex()} />
       <nav className="learn-shelf-nav" aria-label="Shelves">
         {shelves.map(({ group, shelf }) => (
-          <a key={group.id} href={`#shelf-${group.id}`}>{group.title} <span>{shelf.length}</span></a>
+          <a key={group.id} href={`#shelf-${group.id}`}>{group.title} <span>{shelf.length === 1 ? "1 guide" : `${shelf.length} guides`}</span></a>
         ))}
       </nav>
       {shelves.map(({ group, shelf }) => (
