@@ -152,8 +152,8 @@ export async function GET(request:NextRequest){
         const lines=printedLines.filter(l=>!lineNotInForce(category,l.documentIds,person?.rows??[]));
         // Every schedule line of this kind is for cover the schedule marks not in force, and no row in force is of this kind:
         // the tile built from those lines above is taken back (TE pr725 F3: the person's only cover of a kind, lapsed, still
-        // showed as covered with its sum).
-        if(printedLines.length&&!lines.length&&!rows.length){coverageMap.delete(category);sources.delete(category);continue;}
+        // showed as covered with its sum). A whole-policy kind held by another cover in force is still added below (Critic).
+        if(printedLines.length&&!lines.length&&!rows.length){coverageMap.delete(category);sources.delete(category);}
         // A lump-sum category gives each policy's sum and adds them up: a schedule line, and any cover only the table knows
         // (a scheme's sum only its summary prints). A policy whose sum is not read is named with no amount, and there is
         // then no total, never a part sum (DC 27 Oct).

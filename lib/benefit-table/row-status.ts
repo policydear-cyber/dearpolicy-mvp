@@ -35,14 +35,21 @@ const SPACED_STATUS = /\S\s+((?:(?:manual|auto(?:matic)?)\s+)?laps(?:e|ed)|termi
  * months of premiums", "Terminated at 65": Critic, PR 725), and neither are capital letters that are not a currency
  * ("TERMINATED AT 65", "FY 2025", "Q3 2025": TE pr725 F4). */
 const CURRENCY_BEFORE = String.raw`(?:(?:SGD|MYR|USD|HKD|AUD|NZD|CAD|GBP|EUR|IDR|THB|PHP|CNY|RMB|JPY|INR|CHF|RM|S\$|US\$|HK\$|A\$|NZ\$|C\$|\$|£|€)\s?)`;
-const NUMBER = String.raw`\d{1,3}(?:,\d{3})*(?:\.\d+)?`;
-const NOT_A_UNIT = String.raw`(?!\S)(?!\s*(?:days?|weeks?|months?|years?|yrs?|times|units?|%|per\s?cent)\b)`;
-const FIGURE_NEXT = new RegExp(`^(?:${CURRENCY_BEFORE}${NUMBER}|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+\\.\\d{2})${NOT_A_UNIT}`);
+/** After a currency: three or more digits, thousands commas, or cents ("S$10000", "SGD 10,000", "$50.00"; never "CAD 5"). */
+const AMOUNT = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{3,}(?:\.\d+)?|\d+\.\d{2})`;
+const FIGURE_NEXT = new RegExp(`^(?:${CURRENCY_BEFORE}${AMOUNT}|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+\\.\\d{2})(?!\\S)`);
+/** A unit after the number makes it a count, not money, in any case ("5,000 DAYS", "S$ 500 years" is not a row's figure). */
+const UNIT_NEXT = /^\s*(?:days?|weeks?|months?|years?|yrs?|times|units?|%|per\s?cent)\b/i;
 /** What shows that such a page prints a status for each row: another row says "In Force" (or "Inforce", "Active") straight
  * before a figure, or a heading names a "Status" column. Without it a lone word before a figure is not read as a status. */
 const SPACED_IN_FORCE = /\S\s+(?:in\s?-?\s?force|active)\s+(?=\S)/i;
 /** Whether the line prints such a word straight before a money figure. */
-const beforeFigure = (line: string, word: RegExp) => { const m = word.exec(line); return m && FIGURE_NEXT.test(line.slice(m.index + m[0].length)) ? m : null; };
+const beforeFigure = (line: string, word: RegExp) => {
+  const m = word.exec(line);
+  if (!m) return null;
+  const rest = line.slice(m.index + m[0].length), figure = FIGURE_NEXT.exec(rest);
+  return figure && !UNIT_NEXT.test(rest.slice(figure[0].length)) ? m : null;
+};
 const STATUS_HEADING = /^\D*\bstatus\b\D*$/i;
 /** Whether the page prints a status column whose cells are one space apart. */
 export const hasStatusColumn = (pageText: string | null | undefined) => (pageText ?? "").split("\n").some((l) => !!beforeFigure(l.trim(), SPACED_IN_FORCE) || STATUS_HEADING.test(l));

@@ -121,6 +121,12 @@ test("a row with its cells one space apart: read only on a page that prints a st
   // A schedule in capitals is read like any other; known currency codes and signs count.
   assert.equal(on([...CAPS, "CRITICAL ILLNESS RIDER MANUAL LAPSE 10,000.00 1.53"], "CRITICAL ILLNESS RIDER MANUAL LAPSE 10,000.00 1.53", ["Critical Illness Rider"]), "MANUAL LAPSE");
   for (const fig of ["SGD 10,000", "RM 5,000", "S$1,000", "US$ 2,500.00", "HK$80,000", "$500"]) assert.equal(on([HEAD, PLAN, `Accident Rider Surrendered ${fig}`], `Accident Rider Surrendered ${fig}`, ["Accident Rider"]), "Surrendered", fig);
+  // A unit in any case, and a currency with a lone digit, are not money (TE pr725 retest A).
+  for (const row of ["Accident Rider LAPSED 5,000 DAYS", "Accident Rider LAPSED S$ 5 YEARS", "Accident Rider LAPSED SGD 5 YEARS", "Accident Rider TERMINATED CAD 5", "Accident Rider Lapsed S$ 500 Years", "Accident Rider Lapsed 10000", "Accident Rider Lapsed 1,000km radius"])
+    assert.equal(on([HEAD, PLAN, row], row, ["Accident Rider"]), null, row);
+  // A currency before digits with no commas is still a figure, for the row and for the sign of a status column (retest B).
+  for (const fig of ["S$10000", "SGD 10000", "$10000.00", "RM10000", "S$50.00", "$500"]) assert.equal(on([HEAD, PLAN, `Accident Rider Lapsed ${fig}`], `Accident Rider Lapsed ${fig}`, ["Accident Rider"]), "Lapsed", fig);
+  assert.equal(on(["Lantern Cash Plus In Force SGD 13500", ROW], ROW, ["Accident Rider"]), "Manual Lapse");
   // The sign of a status column needs a figure too, and a name of a letter or two places nothing.
   assert.equal(on(["This policy is In Force at age 65", ROW], ROW, ["Accident Rider"]), null);
   assert.equal(on([HEAD, PLAN, "AD Lapsed 1,000.00"], "AD Lapsed 1,000.00", ["AD"]), null);
