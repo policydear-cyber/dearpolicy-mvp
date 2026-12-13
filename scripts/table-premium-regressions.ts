@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { premiumsPerYear, tableLeftOutNote, tablePremiumItems, unreadPremiumCovers, type TablePremiumCover, type TablePremiumDocument } from "@/lib/policies/premium-summary";
+import { firstFourAndMore, premiumsPerYear, tableLeftOutNote, tablePremiumItems, unreadPremiumCovers, type TablePremiumCover, type TablePremiumDocument } from "@/lib/policies/premium-summary";
 import { checkReading, stackedPremiumLines } from "@/lib/benefit-table/check";
 import { printedDay } from "@/lib/benefit-table/dates";
 
@@ -269,6 +269,12 @@ test("a premium left out for one plain reason says that reason; anything less pl
   assert.equal(tableLeftOutNote(five.leftOut, five.unsaid, false), "The total leaves out Alder Life, Birch Life, Cedar Life, Dogwood Life and 1 more: their documents do not say how often the premiums are paid.");
   const six = run(["Alder", "Birch", "Cedar", "Dogwood", "Elm", "Fir"].map((product, i) => cover({ doc: "doc-" + i, product: product + " Life", premium: 100 + i, premiumFrequency: null })));
   assert.match(tableLeftOutNote(six.leftOut, six.unsaid, false)!, /Dogwood Life and 2 more: their documents/);
+  // The one list rule every Payments note uses: up to four as they are, beyond that the rest are counted.
+  assert.equal(firstFourAndMore([]), "");
+  assert.equal(firstFourAndMore(["A"]), "A");
+  assert.equal(firstFourAndMore(["A", "B", "C", "D"]), "A, B, C, D");
+  assert.equal(firstFourAndMore(["A", "B", "C", "D", "E"]), "A, B, C, D and 1 more");
+  assert.equal(firstFourAndMore(["A", "B", "C", "D", "E", "F", "G"]), "A, B, C, D and 3 more");
   // Other reasons are worded as before.
   assert.equal(tableLeftOutNote([{ name: NAME, why: "not_current" }], new Map(), false), "The total leaves out " + NAME + ": the premium its document prints may not be what is paid now.");
   assert.equal(tableLeftOutNote([], new Map(), false), null);
