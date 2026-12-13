@@ -9,7 +9,7 @@ import { SIMPLE_SYSTEM_PROMPT } from "@/lib/simple-chat/prompt";
 import { benefitName, benefitNames } from "@/lib/benefit-table/headline";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AnswerCards, SETTINGS_CURRENCY_NOTE, SETTINGS_CURRENCY_ONCE, onePersonLine, type StructuredAnswer } from "@/components/answer-cards";
+import { AnswerCards, SETTINGS_CURRENCY_NOTE, SETTINGS_CURRENCY_ONCE, mayStateAmount, onePersonLine, type StructuredAnswer } from "@/components/answer-cards";
 import { HOUSEHOLD_CURRENCY_NOTE } from "@/lib/documents/household-currency";
 import { documentCurrency, personalFileName, verifyAnswer } from "@/lib/simple-chat/verify";
 import { RULE_PAGE } from "@/lib/benefit-table/chat";
@@ -138,12 +138,21 @@ t("what every amount card would repeat is said once for the answer: whose the am
     assert.ok(!html.includes(onePersonLine(A)) && !html.includes(SETTINGS_CURRENCY_ONCE), JSON.stringify(o));
     assert.equal(count(html, /data-testid="answer-card-person"/g), 2, JSON.stringify(o)); assert.equal(count(html, /data-testid="answer-card-note"/g), 2, JSON.stringify(o));
   }
+  // Any way a sentence may state an amount counts (TE pr731 retest); an identifier or a plain sentence does not.
+  for (const t of ["pays 900 dollars", "nine hundred dollars", "900 SGD", "2,5k", "1.2 million", "10 000", "900/month", "900 a month", "\u4e5d\u767e\u5143", "S$\uff19\uff10\uff10", "pays 900", "sgd 900", "S$900", "within 30 days", "policy 123456"])
+    assert.equal(mayStateAmount(t), true, t);
+  for (const t of ["Call the insurer.", "Quote policy number 54079519.", "Call 18005550100 to claim.", "The plan is in force."]) assert.equal(mayStateAmount(t), false, t);
+  assert.ok(!withText({ steps: ["Ask Tan Mei Ling to claim nine hundred dollars from her plan."] }).includes(onePersonLine(A)));
+  assert.ok(withText({ steps: ["Ask the insurer to confirm, quoting policy number 54079519."] }).includes(onePersonLine(A)), "an identifier is not an amount");
   // Text with no figure changes nothing: the lines are said once.
-  const plain = withText({ prose: ["The claim must be made within 30 days."], steps: ["Call the insurer."], point: "The plan is in force." });
+  const plain = withText({ prose: ["The claim must be made promptly."], steps: ["Call the insurer."], point: "The plan is in force." });
   assert.ok(plain.includes(onePersonLine(A)) && plain.includes(SETTINGS_CURRENCY_ONCE));
   // Every card is compared, not only the first two; and a name that differs by a mark is another person (TE F2, F4).
   assert.equal(count(view([{ person: A, note: N }, { person: A, note: N }, { person: B, note: N }]), /data-testid="answer-card-person"/g), 3);
   assert.equal(count(view([{ person: "Ana O\u2019Brien", note: N }, { person: "Ana OBrien", note: N }]), /data-testid="answer-card-person"/g), 2);
+  // An amount with no person whose sentence writes no figure still counts: its figure is drawn from the statement.
+  const silent = view([{ person: A, note: N }, { person: A, note: N }], [{ id: "y", kind: "fact", text: "The plan also pays a lump sum.", fullText: "The plan also pays a lump sum.", conditions: [], amount: { text: "S$50", currencyResolved: true, illustration: false } }]);
+  assert.ok(!silent.includes(onePersonLine(A)) && !silent.includes(SETTINGS_CURRENCY_ONCE));
   // With it in the answer nothing is said for "every amount": each card keeps its own name and its own note.
   assert.equal(count(nameless, /data-testid="answer-card-person"/g), 2); assert.equal(count(nameless, /data-testid="answer-card-note"/g), 2);
   assert.ok(!nameless.includes(onePersonLine(A)) && !nameless.includes(SETTINGS_CURRENCY_ONCE));

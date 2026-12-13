@@ -120,8 +120,11 @@ export const SETTINGS_CURRENCY_NOTE = "Currency from your account settings.";
 export const SETTINGS_CURRENCY_ONCE = "These amounts use the currency from your account settings, where the documents print none.";
 /** Said once above the cards when every amount card of an answer is for the same person, in place of "For <name>" on each. */
 export const onePersonLine = (name: string) => `Every amount below is for ${name}.`;
-/** A money figure written in a sentence: a currency sign or code before a number, or a number with thousands commas. */
-const MONEY_IN_TEXT = /(?:[$\u00a3\u20ac\u00a5]|\b(?:RM|Rp|Rs)\.?|\b[A-Z]{3})\s?\d|\b\d{1,3}(?:,\d{3})+\b/;
+/** Whether a sentence may state an amount: any number in it (in any script's digits), or an amount in words ("nine
+ * hundred dollars", "九百元"). A long unbroken run of digits is an identifier (a policy or phone number), not an amount.
+ * It errs towards yes: the only cost of a yes is that every card keeps its own name and note (TE pr731 F1). */
+const AMOUNT_WORDS = /\b(?:hundred|thousand|million|billion|lakh|crore|dollars?|cents?|ringgit|sen|rupiah|rupees?|baht|pesos?|pounds?|euros?|yen|yuan)\b|[\u5143\u5186\u4e07\u5343\u767e]/i;
+export const mayStateAmount = (text: string) => /\p{Nd}/u.test(text.replace(/(?<![\p{Nd},.])\p{Nd}{7,}(?![\p{Nd},.]*\p{Nd})/gu, " ")) || AMOUNT_WORDS.test(text);
 /** From how many amount cards a line every card would repeat is said once for the answer. A lone card keeps its own. */
 const SAY_ONCE_FROM = 2;
 
@@ -242,7 +245,7 @@ export function AnswerCards({ answer, render, sources, prose = [], after, stepsF
   // "Also in this answer", or a next step ("Tan Mei Ling's other plan pays S$900": TE pr731 F1). Whose that figure is, and
   // in what currency, is not known here, so nothing is said for "every amount".
   const looseAmount = statements.some((s) => !!s.amount && !asCard(s))
-    || [...statements.filter((s) => !asCard(s)).flatMap((s) => [s.text, s.fullText ?? ""]), ...remaining, ...(answer.nextSteps ?? [])].some((t) => MONEY_IN_TEXT.test(render(t)));
+    || [...statements.filter((s) => !asCard(s)).flatMap((s) => [s.text, s.fullText ?? ""]), ...remaining, ...(answer.nextSteps ?? [])].some((t) => mayStateAmount(render(t)));
   const several = cardStatements.length >= SAY_ONCE_FROM && !looseAmount;
   // The same person by the name exactly as the server wrote it: two members whose names differ by a mark are two people.
   const onePerson = several && cardStatements.every((s) => (s.personName ?? "").trim() === (cardStatements[0].personName ?? "").trim()) ? cardStatements[0].personName! : null;
