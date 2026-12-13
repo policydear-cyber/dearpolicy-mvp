@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { assembleTable, coverKeyOf, sectionKeyOf, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, type CheckedBenefit, type CheckedCover, type CheckedReading, type SourceDoc } from "@/lib/benefit-table/check";
-import { categoryRows, lineNotInForce, partsStillHeld, personKinds } from "@/lib/coverage/table-figures";
+import { categoryRows, lineNotInForce, partsStillHeld, personKinds, tileWithoutLeftOut } from "@/lib/coverage/table-figures";
 import { kindsOfTable } from "@/components/cover-kinds";
 import { tablePremiumItems, tableLeftOutNote, type TablePremiumCover } from "@/lib/policies/premium-summary";
 import { amountsFromRows, chatRows, notInForceNote, type ChatRow } from "@/lib/benefit-table/chat";
@@ -153,8 +153,19 @@ test("a schedule with every row in force is unchanged: no status, no note, all p
     assert.deepEqual(partsStillHeld([{ name: "Policy" }], [{ name: "Policy" }, { name: "Policy" }], [{ name: "Policy" }]), [{ name: "Policy" }]);
     // A part no line names (from the table) is never removed here.
     assert.deepEqual(partsStillHeld([{ name: "Scheme cover" }], [{ name: "Cash Rider Doc" }], []), [{ name: "Scheme cover" }]);
+    // The tile showed its one line's figure and that line was left out: the figure goes, so the rows in force fill it (Critic on #734).
+    const one = { policyNames: ["Income Rider Doc"], count: 1, displayAmount: "S$2,400 a month" as string | null };
+    tileWithoutLeftOut(one, [{ name: "Income Rider Doc" }], [], true);
+    assert.deepEqual(one, { policyNames: [], count: 1, displayAmount: null });
+    const none = { policyNames: ["Income Rider Doc"], count: 1, displayAmount: "S$2,400 a month" as string | null };
+    tileWithoutLeftOut(none, [{ name: "Income Rider Doc" }], [], false);
+    assert.equal(none.count, 0); assert.equal(none.displayAmount, null);
+    // Two lines, one kept: its part and name stay, the count follows the kept line.
+    const two = { parts: [...parts], policyNames: ["Cash Plan Doc", "Cash Rider Doc"], count: 2, displayAmount: null as string | null };
+    tileWithoutLeftOut(two, [{ name: "Cash Plan Doc" }, { name: "Cash Rider Doc" }], [{ name: "Cash Plan Doc" }], true);
+    assert.deepEqual(two, { parts: [parts[0]], policyNames: ["Cash Plan Doc"], count: 1, displayAmount: null });
     const src = readFileSync("app/api/dashboard/route.ts", "utf8");
-    assert.match(src, /else if\(lines\.length<printedLines\.length&&!LUMP_SUM_CATEGORIES\.has\(category\)\)\{const cur=coverageMap\.get\(category\);if\(cur\)\{if\(cur\.parts\)cur\.parts=partsStillHeld\(cur\.parts,printedLines,lines\);/);
+    assert.match(src, /else if\(lines\.length<printedLines\.length&&!LUMP_SUM_CATEGORIES\.has\(category\)\)\{const cur=coverageMap\.get\(category\);if\(cur\)tileWithoutLeftOut\(cur,printedLines,lines,rows\.length>0\);\}/);
   });
   test("Payments: its premium is left out of the total and named; with no status both are counted", () => {
     const run = (status: string | null) => tablePremiumItems(person(status).covers as unknown as TablePremiumCover[], [], { id: "p1" }, Date.UTC(2026, 11, 13));
