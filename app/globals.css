@@ -2418,17 +2418,17 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
   .getting-started li:nth-child(2) { animation-delay: 60ms; }
   .getting-started li:nth-child(3) { animation-delay: 120ms; }
 }
-/* The top bar between 901 and 1120px: the menu squeezed the logo down to a sliver (33px wide at 1001px). The logo
+/* The top bar between 901 and 1140px: the menu squeezed the logo down to a sliver (33px wide at 1001px). The logo
    keeps its size and the bar tightens its own spacing instead. */
 @media (min-width: 901px) {
   .sidebar > .brand { flex-shrink: 0; }
 }
-@media (min-width: 901px) and (max-width: 1120px) {
+@media (min-width: 901px) and (max-width: 1140px) {
   .sidebar { gap: var(--sp-2); padding-inline: var(--sp-3); }
   .sidebar .nav-item { font-size: var(--fs-sm); }
   .sidebar-footer { gap: var(--sp-2); }
 }
-@media (min-width: 901px) and (max-width: 980px) {
+@media (min-width: 901px) and (max-width: 1020px) {
   .sidebar .nav-item { padding-inline: var(--sp-2); }
 }
 
@@ -2453,3 +2453,12 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 @media (min-width: 901px) and (max-width: 1240px) { .sidebar .plan-badge { max-width: 96px; } }
 /* A source label that wraps onto two lines sat tight under the line above it; it gets a little more room. */
 .answer-chips { margin-top: calc(var(--sp-2) + var(--sp-1)); }
+/* On desktop the pill gives way before the bar does: a long plan name shrinks further instead of scrolling the page sideways. */
+@media (min-width: 901px) {
+  .sidebar-footer, .sidebar-controls { min-width: 0; }
+  .sidebar .plan-badge { flex: 0 1 auto; min-width: var(--sp-6); }
+}
+/* The dark logo is a little wider than the light one, so three narrow bands were a few pixels short for the
+   longest real plan name. Each band tightens one gap so the name shows in full. */
+@media (min-width: 901px) and (max-width: 920px) { .sidebar { padding-inline: var(--sp-2); } }
+@media (min-width: 1361px) and (max-width: 1370px) { .sidebar-footer { gap: var(--sp-2); } }
