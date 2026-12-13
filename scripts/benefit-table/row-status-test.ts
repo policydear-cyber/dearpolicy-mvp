@@ -77,6 +77,38 @@ test("the same row printed twice with different statuses names no status; printe
   assert.equal(notInForceOnPage(["Accident Death rider\tManual Lapse\t10,000.00\t1.53", "Accident Death rider\tTerminated\t10,000.00\t1.53"].join("\n"), "Accident Death rider"), null, "two different statuses");
 });
 
+test("a status with a date, a bracket or a reason after it, or beside another script, is still the status (TE pr725 F2)", () => {
+  for (const [cell, want] of [["Lapsed 01/03/2025", "Lapsed 01/03/2025"], ["Lapsed - non payment", "Lapsed - non payment"], ["Terminated (death)", "Terminated (death)"], ["Fully Surrendered", "Fully Surrendered"],
+    ["失效 Lapsed", "Lapsed"], ["Lapsed 失效", "Lapsed"], ["Lapsed / 失效", "Lapsed"], ["终止 Terminated", "Terminated"]] as const)
+    assert.equal(notInForceStatus(`Accident Rider\t${cell}\t10,000.00`), want, cell);
+  // More words after the status are a name or a sentence, never a status; "Suspended" and "Reinstated" are not read.
+  for (const cell of ["Cancelled flights", "Lapse benefit", "Lapse notice", "Reinstated after lapse", "Terminated employment cover", "Suspended", "Reinstated", "Revived", "Non-cancellable", "失效"])
+    assert.equal(notInForceStatus(`Accident Rider\t${cell}\t10,000.00`), null, cell);
+});
+
+test("a row with its cells one space apart: read only on a page that prints a status for each row, straight after the cover's own name (TE pr725 F2)", () => {
+  const HEAD = "Benefit Status Sum assured Premium", PLAN = "Lantern Cash Plus In Force 13,500.00 101.95", ROW = "Accident Rider Manual Lapse 10,000.00 1.53";
+  const on = (lines: string[], row: string, names: string[]) => notInForceOnPage(lines.join("\n"), row, names);
+  assert.equal(on([HEAD, PLAN, ROW], ROW, ["Accident Rider"]), "Manual Lapse");
+  // Either sign of a status column is enough: the heading, or another row in force.
+  assert.equal(on([HEAD, ROW], ROW, ["Accident Rider"]), "Manual Lapse");
+  assert.equal(on([PLAN, ROW], ROW, ["Accident Rider"]), "Manual Lapse");
+  // A name the page prints with no spaces is the same name; a currency before the figure is still a figure.
+  assert.equal(on([PLAN, "AccidentDeath&DismembermentIII Manual Lapse 10,000.00 1.53"], "AccidentDeath&DismembermentIII Manual Lapse 10,000.00 1.53", ["Accident Death & Dismemberment III"]), "Manual Lapse");
+  assert.equal(on([PLAN, "Accident Rider Lapsed S$10,000.00"], "Accident Rider Lapsed S$10,000.00", ["Accident Rider"]), "Lapsed");
+  // No sign of a status column on the page: a word before a figure is not read.
+  assert.equal(on(["LANTERN CASH PLUS", ROW], ROW, ["Accident Rider"]), null);
+  // Not straight after the cover's own name, or no name known: a word of a sentence or of a benefit's name.
+  assert.equal(on([HEAD, PLAN, "Accident Rider Reinstated after lapse 10,000.00"], "Accident Rider Reinstated after lapse 10,000.00", ["Accident Rider"]), null);
+  assert.equal(on([HEAD, PLAN, "Trip Terminated 5,000.00"], "Trip Terminated 5,000.00", ["Voyager Travel Plan"]), null);
+  assert.equal(on([HEAD, PLAN, ROW], ROW, []), null);
+  // In force, and the looser words, are never read this way.
+  assert.equal(on([HEAD, PLAN, "Accident Rider In Force 10,000.00"], "Accident Rider In Force 10,000.00", ["Accident Rider"]), null);
+  assert.equal(on([HEAD, PLAN, "Accident Rider Cancelled 10,000.00"], "Accident Rider Cancelled 10,000.00", ["Accident Rider"]), null);
+  // No figure after it: not a row of the table.
+  assert.equal(on([HEAD, PLAN, "Accident Rider Manual Lapse"], "Accident Rider Manual Lapse", ["Accident Rider"]), null);
+});
+
 console.log(`benefit-table row status: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);
 process.exit(failures.length ? 1 : 0);

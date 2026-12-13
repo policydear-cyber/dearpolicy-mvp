@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { assembleTable, coverKeyOf, sectionKeyOf, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, type CheckedBenefit, type CheckedCover, type CheckedReading, type SourceDoc } from "@/lib/benefit-table/check";
-import { categoryRows } from "@/lib/coverage/table-figures";
+import { categoryRows, lineNotInForce, personKinds } from "@/lib/coverage/table-figures";
 import { kindsOfTable } from "@/components/cover-kinds";
 import { tablePremiumItems, tableLeftOutNote, type TablePremiumCover } from "@/lib/policies/premium-summary";
 import { amountsFromRows, chatRows, notInForceNote, type ChatRow } from "@/lib/benefit-table/chat";
@@ -80,6 +80,12 @@ test("the status is read from the page, never from the reader's quote", () => {
   const dropped = read([PLAN, LAPSED, LIVE], [PLAN, "Accident Death rider\tManual Lapse\t10,000.00\t1.53", LIVE]);
   assert.equal(dropped.covers.find((c) => c.cover === "Accident Death rider")?.notInForce, "Manual Lapse");
 });
+test("the same schedule with its cells one space apart (how many PDFs give a row): the rider is still marked, the others are not", () => {
+  const sp = (r: string) => r.replace(/\t/g, " ");
+  const spaced = read([sp(PLAN), sp(LAPSED), sp(LIVE)]);
+  // HEAD keeps its tabs here; the rows alone show the status column ("In Force" before a figure).
+  assert.deepEqual(spaced.covers.map((c) => [c.cover, c.notInForce ?? null]), [["Lantern Cash Plus", null], ["Accident Death rider", "Manual Lapse"], ["Medical Refund rider", null]]);
+});
 test("a schedule with every row in force is unchanged: no status, no note, all premiums together", () => {
   const all = read([PLAN, "Accident Death rider\tIn Force\t10,000.00\t1.53\t0.00", LIVE]);
   assert.ok(all.covers.every((c) => !c.notInForce));
@@ -119,6 +125,18 @@ test("a schedule with every row in force is unchanged: no status, no note, all p
     const bare = person("Lapsed").covers.filter((c) => c.product === "Marlow Term Life");
     assert.deepEqual(kindsOfTable([], bare as never), []);
     assert.ok(kindsOfTable([], person(null).covers.filter((c) => c.product === "Marlow Term Life") as never).length > 0);
+  });
+  test("Home: a schedule line whose cover of that kind is all marked not in force is left out; a marked savings plan is no plan held (TE pr725 F1)", () => {
+    const marked = person("Lapsed"), plain = person(null);
+    assert.equal(lineNotInForce("Death", ["gone"], marked.rows), true);
+    assert.equal(lineNotInForce("Death", ["gone"], plain.rows), false, "control: no status");
+    assert.equal(lineNotInForce("Death", ["kept"], marked.rows), false, "the policy in force");
+    assert.equal(lineNotInForce("Death", ["kept", "gone"], marked.rows), false, "a line over both documents still has cover in force");
+    assert.equal(lineNotInForce("Death", ["elsewhere"], marked.rows), false, "a document with no table row of the kind says nothing");
+    assert.equal(lineNotInForce("Critical illness", ["gone"], marked.rows), false, "another kind says nothing");
+    const savings = (status: string | null) => personKinds([{ product: "Harbour Saver", cover: "Harbour Saver", plan: null, coverKey: "k", planType: { kind: "savings", page: null, quote: "" } as never, ...(status ? { notInForce: status } : {}) }], []);
+    assert.deepEqual(savings("Surrendered").get("Savings")?.current ?? [], []);
+    assert.deepEqual(savings(null).get("Savings")?.current, ["Harbour Saver"]);
   });
   test("Payments: its premium is left out of the total and named; with no status both are counted", () => {
     const run = (status: string | null) => tablePremiumItems(person(status).covers as unknown as TablePremiumCover[], [], { id: "p1" }, Date.UTC(2026, 11, 13));

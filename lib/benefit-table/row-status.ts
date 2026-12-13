@@ -6,7 +6,8 @@
  * (S$10,000 and S$1,000) with premiums, and the word "lapse" appeared nowhere in the app.
  *
  * Only a status the document prints for THIS cover counts: one whole cell of the cover's own row (cells are split by tabs
- * or by runs of two or more spaces) that says the cover is not in force. A word inside a sentence, a benefit's name or a
+ * or by runs of two or more spaces) that says the cover is not in force; or, where the page shows it prints a status for
+ * each row, the plainest of those words straight before the row's figure. A word inside a sentence, a benefit's name or a
  * policy feature ("No Lapse Privilege", "Trip Cancellation", "Surrender value", "Premium waived on termination") is never
  * a status. A printed end date, period or expiry is a date, never a status: every policy on file is treated as in force
  * whatever dates it prints (DC, 31 Oct), and that rule is untouched here.
@@ -14,34 +15,59 @@
  * Pure: no imports.
  */
 
-/** A whole cell that says the cover is not in force, in the words insurers print in a status column. */
-const NOT_IN_FORCE_CELL = new RegExp("^(?:" + [
-  String.raw`(?:(?:manual|auto(?:matic)?|policy|rider|premium)\s+)?laps(?:e|ed)`,
-  String.raw`(?:policy\s+|rider\s+)?(?:terminated|cancell?ed|surrendered|rescinded|ceased|void(?:ed)?|forfeited|discontinued)`,
-  String.raw`not\s+in\s*-?\s*force|no\s+longer\s+in\s+force|out\s+of\s+force`,
-].join("|") + ")$", "i");
+/** A line with every run of whitespace removed, lower-cased: how a located excerpt is matched to the page's own line. */
+const squash = (t: string) => t.replace(/\s+/g, "").toLowerCase();
 
-/** The cells of one printed row: split by tabs, or by runs of two or more spaces when the row has no tab. */
-const cellsOf = (line: string) => (line.includes("\t") ? line.split("\t") : line.split(/\s{2,}/)).map((c) => c.trim()).filter(Boolean);
+/** The words insurers print in a status column for a cover that is not in force. */
+const STATUS_WORDS = [
+  String.raw`(?:(?:fully|manual|auto(?:matic)?|policy|rider|premium)\s+)?laps(?:e|ed)`,
+  String.raw`(?:fully\s+|policy\s+|rider\s+)?(?:terminated|cancell?ed|surrendered|rescinded|ceased|void(?:ed)?|forfeited|discontinued)`,
+  String.raw`not\s+in\s*-?\s*force|no\s+longer\s+in\s+force|out\s+of\s+force`,
+].join("|");
+/** A whole cell that says so. After the status only a date, a bracket or a dash and its reason may follow ("Lapsed
+ * 01/03/2025", "Terminated (death)", "Lapsed - non payment"): never more words ("Cancelled flights", "Lapse benefit"). */
+const NOT_IN_FORCE_CELL = new RegExp("^(" + STATUS_WORDS + ")(?:\\s*(?:[-–—/(].*|\\d[\\d/.\\-]*))?$", "i");
+/** The same status in a row whose cells are one space apart (how many PDFs give a table row as text): only the plainest
+ * words, after the cover's name and straight before a figure ("Accident Rider Manual Lapse 10,000.00 1.53"). */
+const SPACED_STATUS = /\S\s+((?:(?:manual|auto(?:matic)?)\s+)?laps(?:e|ed)|terminated|surrendered|not\s+in\s+force|no\s+longer\s+in\s+force)\s+(?=(?:[A-Z]{1,3}\$?|\$)?\s?\d)/i;
+/** What shows that such a page prints a status for each row: another row says "In Force" (or "Inforce", "Active") straight
+ * before a figure, or a heading names a "Status" column. Without it a lone word before a figure is not read as a status. */
+const SPACED_IN_FORCE = /\S\s+(?:in\s?-?\s?force|active)\s+(?=(?:[A-Z]{1,3}\$?|\$)?\s?\d)/i;
+const STATUS_HEADING = /^\D*\bstatus\b\D*$/i;
+/** Whether the page prints a status column whose cells are one space apart. */
+export const hasStatusColumn = (pageText: string | null | undefined) => (pageText ?? "").split("\n").some((l) => SPACED_IN_FORCE.test(l) || STATUS_HEADING.test(l));
+
+/** The cells of one printed row: split by tabs, or by runs of two or more spaces when the row has no tab. Letters of
+ * another script printed beside the English status ("失效 Lapsed") are set aside: documents are read in English. */
+const cellsOf = (line: string) => (line.includes("\t") ? line.split("\t") : line.split(/\s{2,}/)).map((c) => c.replace(/[^\x00-\x7F]+/g, " ").trim()).filter(Boolean);
 
 /**
  * The words a cover's own row prints to say it is not in force ("Manual Lapse", "Terminated"), or null.
- * `row` is the cover's quoted line(s) from the document. Only a row with at least three cells is read as a table row
- * (a name, a status and a figure): a lone word on a line of its own is not a status column.
+ * `row` is the cover's line(s) from the document. A row with at least three cells is read as a table row (a name, a
+ * status and a figure): a lone word on a line of its own is not a status column. A row with its cells one space apart is
+ * read only when `statusColumn` says the page prints a status for each row (hasStatusColumn) and the status comes straight
+ * after one of the cover's own `names`.
  */
-export function notInForceStatus(row: string | null | undefined): string | null {
+export function notInForceStatus(row: string | null | undefined, statusColumn = false, names: string[] = []): string | null {
   for (const line of (row ?? "").split("\n")) {
     const cells = cellsOf(line);
-    if (cells.length < 3) continue;
-    // Never the first cell: that is the cover's own name ("Lapsed Premium Protector" is a product, not a status).
-    const status = cells.slice(1).find((c) => NOT_IN_FORCE_CELL.test(c));
-    if (status) return status.replace(/\s+/g, " ");
+    if (cells.length >= 3) {
+      // Never the first cell: that is the cover's own name ("Lapsed Premium Protector" is a product, not a status).
+      const status = cells.slice(1).find((c) => NOT_IN_FORCE_CELL.test(c));
+      if (status) return status.replace(/\s+/g, " ").replace(/[\s/\-–—]+$/, "");
+      continue;
+    }
+    if (!statusColumn || !names.length) continue;
+    const spaced = SPACED_STATUS.exec(line.trim());
+    if (!spaced) continue;
+    // The status must come straight after the cover's own name: a word of a sentence or of a benefit's name before a figure
+    // ("Reinstated after lapse 10,000", "Benefit if terminated 5,000") is not a status.
+    const before = squash(line.trim().slice(0, spaced.index + 1));
+    if (names.some((n) => squash(n).length >= 4 && before.endsWith(squash(n)))) return spaced[1].replace(/\s+/g, " ");
   }
   return null;
 }
 
-/** A line with every run of whitespace removed, lower-cased: how a located excerpt is matched to the page's own line. */
-const squash = (t: string) => t.replace(/\s+/g, "").toLowerCase();
 
 /**
  * The same, read from the page itself. A located excerpt has its tabs and spacing collapsed, so it no longer shows where
@@ -50,13 +76,15 @@ const squash = (t: string) => t.replace(/\s+/g, "").toLowerCase();
  * the status is the one those lines print. When two such lines disagree (the same row printed twice, once in force),
  * which one is this cover's is not known: no status.
  */
-export function notInForceOnPage(pageText: string | null | undefined, excerpt: string | null | undefined): string | null {
+export function notInForceOnPage(pageText: string | null | undefined, excerpt: string | null | undefined, names: (string | null | undefined)[] = []): string | null {
   const want = squash((excerpt ?? "").split("\n")[0] ?? "");
   // Too short to place on one row with confidence ("Rider", "10,000"): no status.
   if (want.length < 8) return null;
   const lines = (pageText ?? "").split("\n").filter((l) => squash(l).includes(want));
   if (!lines.length) return null;
-  const found = lines.map((l) => notInForceStatus(l));
+  const column = hasStatusColumn(pageText);
+  const own = names.filter((n): n is string => !!n?.trim());
+  const found = lines.map((l) => notInForceStatus(l, column, own));
   return found.every((f) => f != null && f.toLowerCase() === found[0]!.toLowerCase()) ? found[0] : null;
 }
 

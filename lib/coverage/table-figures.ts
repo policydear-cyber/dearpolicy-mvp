@@ -251,8 +251,8 @@ export function categoryOfRow(r: { benefit: string; section?: string | null } & 
  * each policy once. Every policy on file is treated as in force: a printed end date, period or expiry never changes
  * whether it counts (DC, 31 Oct). A held cover counts even before any row is linked to it. */
 export type KindEntry = { current: string[]; note: string | null };
-type KindCover = CoverNames & { coverKey?: string; riderOf?: string | null; planType?: PlanType | null };
-type KindRow = CoverNames & { coverKey?: string; pays: string };
+type KindCover = CoverNames & { coverKey?: string; riderOf?: string | null; planType?: PlanType | null; notInForce?: string | null };
+type KindRow = CoverNames & { coverKey?: string; pays: string; notInForce?: string | null };
 export function personKinds(covers: KindCover[], rows: KindRow[]): Map<string, KindEntry> {
   const out = new Map<string, KindEntry>();
   const add = (category: string, name: string, note: string | null = null) => {
@@ -261,6 +261,8 @@ export function personKinds(covers: KindCover[], rows: KindRow[]): Map<string, K
   };
   const travelLabel = (c: CoverNames) => [c.cover || c.product, c.plan && c.plan !== c.cover ? `${c.plan} plan` : null].filter(Boolean).join(" · ") || "Travel policy";
   for (const c of covers) {
+    // A cover whose own schedule row prints that it is not in force is not a policy held (TE pr725 F1b).
+    if (c.notInForce) continue;
     if (!c.riderOf && travelName(c)) add("Travel", travelLabel(c));
     const kind = c.planType?.kind;
     if (kind) add(kind === "savings" ? "Savings" : "Investment", c.product || c.cover || "Policy",
@@ -270,7 +272,7 @@ export function personKinds(covers: KindCover[], rows: KindRow[]): Map<string, K
   // A travel cover only rows name (its schedule line not matched to the person). A row of a held cover is counted above.
   const held = new Set(covers.map((c) => c.coverKey).filter(Boolean));
   for (const r of rows) {
-    if (!travelName(r) || r.pays === "not_covered" || r.pays === "value" || (r.coverKey && held.has(r.coverKey))) continue;
+    if (!travelName(r) || r.notInForce || r.pays === "not_covered" || r.pays === "value" || (r.coverKey && held.has(r.coverKey))) continue;
     add("Travel", travelLabel(r));
   }
   return out;
@@ -371,11 +373,22 @@ export function isPremiumSection(section: string | null | undefined): boolean {
  * limit on what several benefits pay together, which is no cover of its own, or a row of a short-term cover whose term
  * has ended (a single trip that is over), or of a cover whose own schedule row prints a status that says it is not in force
  * ("Manual Lapse"): all are marked when the table is put together (lib/benefit-table/assemble.ts). */
-export function categoryRows<T extends SummaryRow & CoverNames>(category: string, rows: T[]): T[] {
+function categoryRowsPrinted<T extends SummaryRow & CoverNames>(category: string, rows: T[]): T[] {
   // A row under a heading that holds only what the person pays is a premium, whatever its own name says (TE R276 F1).
   rows = rows.filter((r) => !isPremiumSection(r.section));
   return rows.filter((r) => r.figure.kind !== "projected" && r.figure.kind !== "value" && r.pays !== "value" && r.pays !== "not_covered"
-    && !r.combinedLimit && !r.coverEnded && !r.notInForce && !PREMIUM.test(r.benefit) && (category === "Travel" ? travelName(r) : categoryOfRow(r) === category));
+    && !r.combinedLimit && !r.coverEnded && !PREMIUM.test(r.benefit) && (category === "Travel" ? travelName(r) : categoryOfRow(r) === category));
+}
+export function categoryRows<T extends SummaryRow & CoverNames>(category: string, rows: T[]): T[] {
+  return categoryRowsPrinted(category, rows).filter((r) => !r.notInForce);
+}
+/** Whether a schedule line of this category is for cover the person's table marks not in force: its documents hold table
+ * rows of the category, and every one of them is of a cover whose own schedule row prints such a status. A line whose
+ * document also holds a cover of the category in force, or no table row of it at all, still counts (TE pr725 F1a). */
+export function lineNotInForce<T extends SummaryRow & CoverNames & { source?: { documentId?: string | null } | null }>(category: string, documentIds: (string | null)[], rows: T[]): boolean {
+  const docs = new Set(documentIds.filter(Boolean));
+  const own = categoryRowsPrinted(category, rows).filter((r) => !!r.source?.documentId && docs.has(r.source.documentId));
+  return own.length > 0 && own.every((r) => !!r.notInForce);
 }
 
 /** The names a row carries of the cover it belongs to. Travel cover is a whole policy, not a benefit name: trip
