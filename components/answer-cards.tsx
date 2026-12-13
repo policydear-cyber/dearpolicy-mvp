@@ -95,11 +95,11 @@ const withoutFooterClause = (c: string) => c.replace(/;\s*[^;]*\bnot a payment o
 /** A point's conditions are said as its conditions: under a sentence, a bare line ("Pays for at most 30 days of continuous
  * hospitalisation") reads as a claim of its own, with nothing saying what it limits (live 637c547). A card's conditions
  * sit under its figure and need no heading. */
-function Qualifiers({ s, point = false }: { s: AnswerStatement; point?: boolean }) {
+function Qualifiers({ s, point = false, noNote = false }: { s: AnswerStatement; point?: boolean; noNote?: boolean }) {
   const said = norm(s.text);
   const conditions = (s.conditions ?? []).map(norm);
   const basis = s.basis && !said.includes(norm(s.basis)) && !restates(s.basis, s.text, 0.75) ? s.basis : null;
-  const note = s.amount && s.source?.note && !conditions.some((c) => c === norm(s.source!.note!) || c.includes(norm(s.source!.note!))) ? s.source.note : null;
+  const note = !noNote && s.amount && s.source?.note && !conditions.some((c) => c === norm(s.source!.note!) || c.includes(norm(s.source!.note!))) ? s.source.note : null;
   return <>
     {basis ? <p className="answer-card-basis">{plainWords(markless(s, basis))}</p> : null}
     {point && s.conditions?.length ? <p className="answer-point-conditions-label" data-testid="answer-point-conditions-label">{s.conditions.length === 1 ? "Condition" : "Conditions"} from the document:</p> : null}
@@ -112,14 +112,31 @@ function Qualifiers({ s, point = false }: { s: AnswerStatement; point?: boolean 
 const PRINTED_NOTE_FROM = 3;
 const PRINTED_NOTE = `${TERMS_LABEL}: these are the amounts your documents print. What is paid depends on what happened and each policy\u2019s terms.`;
 
+/** The note a card carries when its currency is the household's own setting (lib/documents/household-currency.ts
+ * HOUSEHOLD_CURRENCY_NOTE; simple:style-test pins that the two are the same words). */
+export const SETTINGS_CURRENCY_NOTE = "Currency from your account settings.";
+/** Said once under the cards when every amount card of an answer carries that note, in place of the same sentence under
+ * each (Live tester, 13 Dec: a ten-card answer said it ten times). */
+export const SETTINGS_CURRENCY_ONCE = "These amounts use the currency from your account settings, where the documents print none.";
+/** Said once above the cards when every amount card of an answer is for the same person, in place of "For <name>" on each. */
+export const onePersonLine = (name: string) => `Every amount below is for ${name}.`;
+/** Whether a sentence may state an amount: any number in it (in any script's digits), or an amount in words ("nine
+ * hundred dollars", "九百元"). A long unbroken run of digits is an identifier (a policy or phone number), not an amount,
+ * unless a currency sign or code stands before it ("S$1000000": Critic).
+ * It errs towards yes: the only cost of a yes is that every card keeps its own name and note (TE pr731 F1). */
+const AMOUNT_WORDS = /\b(?:hundred|thousand|million|billion|lakh|crore|dollars?|cents?|ringgit|sen|rupiah|rupees?|baht|pesos?|pounds?|euros?|yen|yuan)\b|[\u5143\u5186\u4e07\u5343\u767e]/i;
+export const mayStateAmount = (text: string) => /(?:[$\u00a3\u20ac\u00a5]|\b(?:[A-Z]{3}|RM|Rp|Rs)\$?)\s?\p{Nd}/u.test(text) || /\p{Nd}/u.test(text.replace(/(?<![\p{Nd},.])\p{Nd}{7,}(?![\p{Nd},.]*\p{Nd})/gu, " ")) || AMOUNT_WORDS.test(text);
+/** From how many amount cards a line every card would repeat is said once for the answer. A lone card keeps its own. */
+const SAY_ONCE_FROM = 2;
+
 /** An amount card: whose it is, the figure, the condition it depends on, its own basis and conditions, and where it
  * comes from as a chip. Nothing that limits the amount moves off its card. */
-function AmountCard({ s, openSource, quiet = false }: { s: AnswerStatement; openSource: (id: string) => void; quiet?: boolean }) {
+function AmountCard({ s, openSource, quiet = false, noPerson = false, noNote = false }: { s: AnswerStatement; openSource: (id: string) => void; quiet?: boolean; noPerson?: boolean; noNote?: boolean }) {
   const a = s.amount!;
   // A benefit's printed terms are not worked out for this event: drawn quieter, never as a figure for the case.
   const printed = s.kind === "benefit_terms";
   return <div className={`answer-card${printed ? " printed" : ""}`} data-testid="answer-card">
-    {s.personName ? <p className="answer-card-person" data-testid="answer-card-person">For {s.personName}</p> : null}
+    {s.personName && !noPerson ? <p className="answer-card-person" data-testid="answer-card-person">For {s.personName}</p> : null}
     <div className="answer-card-amount">
       <strong>{a.text}</strong>
       {/* Only what changes how to read this figure is labelled: a policy's terms (Critic R121-3) and a currency the
@@ -130,7 +147,7 @@ function AmountCard({ s, openSource, quiet = false }: { s: AnswerStatement; open
     {/* With no conditions[] from the server, the whole checked sentence stays on the card; it is never cut client-side. */}
     {!s.conditions?.length && s.fullText && norm(s.fullText) !== norm(s.text) ? <p className="answer-card-condition" data-testid="answer-card-condition">{markless(s, s.fullText)}</p> : null}
     <p className="answer-card-text">{markless(s, s.text)}</p>
-    <Qualifiers s={s} />
+    <Qualifiers s={s} noNote={noNote} />
     <div className="answer-chips">
       {s.source ? <button type="button" className="answer-chip-button" onClick={() => openSource(s.id)} aria-label={`Where this comes from: ${s.source.policyName}${s.source.page != null ? `, page ${s.source.page}` : ""}`}><span className="answer-chip">{s.source.policyName}{pageRef(s.source.page)}</span></button> : null}
       {s.asOf ? <span className="answer-chip muted">As printed {isoDate(s.asOf)}</span> : null}
@@ -220,8 +237,22 @@ export function AnswerCards({ answer, render, sources, prose = [], after, stepsF
   // A premium is what the household pays, never an amount that depends on a claim: premium cards do not count towards
   // the note (live check, 12 Dec: a premium-only answer of ten cards opened with "Depends on your case").
   const manyPrinted = cardStatements.filter((s) => !s.charged).length >= PRINTED_NOTE_FROM && !statements.some((s) => s.amount && (s.kind !== "benefit_terms" || s.amount.illustration));
+  // What every amount card of the answer would say in the same words is said once for the answer: whose the amounts are
+  // (only when they are all one person's; with two people each card keeps its own name), and that the currency is the
+  // household's setting (only when every card carries that note; otherwise each card that does keeps it on its figure).
+  // An amount with no person is drawn as a sentence, not a card: a line worded for "every amount" would then claim it for
+  // this person and this currency too (Critic, PR 731). With one in the answer, every card keeps its own lines.
+  // The same holds for a figure written in any other text drawn under the line: a sentence point, the prose kept under
+  // "Also in this answer", or a next step ("Tan Mei Ling's other plan pays S$900": TE pr731 F1). Whose that figure is, and
+  // in what currency, is not known here, so nothing is said for "every amount".
+  const looseAmount = statements.some((s) => !!s.amount && !asCard(s))
+    || [...statements.filter((s) => !asCard(s)).flatMap((s) => [s.text, s.fullText ?? ""]), ...remaining, ...(answer.nextSteps ?? [])].some((t) => mayStateAmount(render(t)));
+  const several = cardStatements.length >= SAY_ONCE_FROM && !looseAmount;
+  // The same person by the name exactly as the server wrote it: two members whose names differ by a mark are two people.
+  const onePerson = several && cardStatements.every((s) => (s.personName ?? "").trim() === (cardStatements[0].personName ?? "").trim()) ? cardStatements[0].personName! : null;
+  const allSettingsCurrency = several && cardStatements.every((s) => norm(s.source?.note ?? "") === norm(SETTINGS_CURRENCY_NOTE));
   const one = (s: AnswerStatement) => {
-    if (asCard(s)) return <AmountCard key={s.id} openSource={openSource} quiet={manyPrinted} s={{ ...s, text: render(s.text), fullText: render(s.fullText ?? ""), basis: s.basis ? render(s.basis) : s.basis }} />;
+    if (asCard(s)) return <AmountCard key={s.id} openSource={openSource} quiet={manyPrinted} noPerson={!!onePerson} noNote={allSettingsCurrency} s={{ ...s, text: render(s.text), fullText: render(s.fullText ?? ""), basis: s.basis ? render(s.basis) : s.basis }} />;
     const text = markless(s, pointText(s));
     if (!text && !s.basis && !s.conditions?.length) return null;
     return <div key={s.id} className={`answer-point${s.kind === "uncertainty" ? " caution" : ""}`}>
@@ -268,9 +299,11 @@ export function AnswerCards({ answer, render, sources, prose = [], after, stepsF
     {bottomLine ? <p className="answer-bottom-line" data-testid="answer-bottom-line">{render(bottomLine)}</p> : null}
     {showSummary ? <p className="answer-point">{summary}</p> : null}
     {manyPrinted ? <p className="answer-cards-foot" data-testid="answer-printed-note">{PRINTED_NOTE}</p> : null}
+    {onePerson ? <p className="answer-card-person" data-testid="answer-cards-person">{onePersonLine(onePerson)}</p> : null}
     {/* A question about what to do: the steps come before the amounts. */}
     {stepsFirst ? after : null}
     {blocks}
+    {allSettingsCurrency ? <p className="answer-cards-foot" data-testid="answer-cards-currency">{SETTINGS_CURRENCY_ONCE}</p> : null}
     {/* What the prose says that no statement covers stays in view, in its own words. */}
     {remaining.length ? <div className="answer-remaining" data-testid="answer-remaining"><b>Also in this answer</b>{remaining.map((s, i) => <p key={i}>{s}</p>)}</div> : null}
     {/* What to do next sits with the answer, above the collapsed detail. */}
