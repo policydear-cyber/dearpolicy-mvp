@@ -94,8 +94,9 @@ function CoverCard({cover,rows,reading,listedWith,shared,sameAs}:{cover:Cover;ro
         </tbody></table></details>:null}
   </>;
   // Drawn as a policy sheet in its kind's colour, as on Home (navy is hospital everywhere). Decoration only, never a status.
+  // A cover its schedule marks as not in force ("Manual Lapse") is never drawn in a vivid kind colour: colour is never a status.
   const sheet=coverSheet(cover.product,cover.cover);
-  return <article className="cov-cover" data-testid="table-cover" data-card={sheet.card}>
+  return <article className="cov-cover" data-testid="table-cover" data-card={cover.notInForce?"other":sheet.card}>
     <header className="cov-cover-head">
       <span className="cov-cover-icon"><Icon name={sheet.icon}/></span>
       <div className="cov-cover-name"><strong>{coverName(cover)}</strong>{coverLine(cover)?<small>{coverLine(cover)}</small>:null}</div>

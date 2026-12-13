@@ -75,11 +75,14 @@ const COVER_NAME_KINDS: [RegExp, string][] = [
 const coverKindOfName = (name: string) => COVER_NAME_KINDS.find(([re]) => re.test(name))?.[1] ?? null;
 /** The drawn sheet a Coverage cover card takes (wallet of cover, docs/brand.md): the colour and icon of its kind, by the
  * cover's own name with the rules above, the same colours Home's sheets use. Hospital cash is its own colour, as on Home.
- * Display only: it never says the cover is held or pays, and a name that places it nowhere is the plain "other" sheet. */
+ * Display only: it never says the cover is held or pays, and a name that places it nowhere is the plain "other" sheet.
+ * A cover whose own schedule row prints that it is not in force is the plain sheet too (benefit-table-coverage.tsx). */
 export function coverSheet(product: string, cover: string): { card: string; icon: "hospital" | "cash" | "heart" | "pulse" | "wheelchair" | "bandage" | "plane" | "home" | "shield" } {
-  const name = `${product} ${cover}`;
-  if (/\bhospital\s+(?:cash|income)\b|\bdaily\s+cash\b/i.test(name)) return { card: "cash", icon: "cash" };
-  const kind = coverKindOfName(name);
+  // The cover's own name first ("Hospital Plan" with "Death Benefit" is death cover), then with its product.
+  const cash = /\bhospital\s+(?:cash|income)\b|\bdaily\s+cash\b/i;
+  if (cash.test(cover) || (!coverKindOfName(cover) && cash.test(product))) return { card: "cash", icon: "cash" };
+  const own = kindOfName(cover).id;
+  const kind = coverKindOfName(cover) ?? (own !== "other" ? own : null) ?? coverKindOfName(`${product} ${cover}`);
   switch (kind) {
     case "hospital": return { card: "hospital", icon: "hospital" };
     case "death": return { card: "death", icon: "heart" };

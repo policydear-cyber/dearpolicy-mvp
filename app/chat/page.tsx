@@ -115,9 +115,9 @@ function ChatWelcome({library}:{library:Library|null}){
   return <div className="chat-empty" data-testid="chat-welcome">
     {/* Drawn sheets (docs/brand.md wallet of cover): decoration only, no household figure, hidden from screen readers. */}
     <div className="chat-fan" aria-hidden="true">
-      <PolicySheet card="hospital" icon="hospital" title="Hospital"/>
-      <PolicySheet card="ci" icon="pulse" title="Illness"/>
-      <PolicySheet card="accident" icon="bandage" title="Accident"/>
+      <PolicySheet card="hospital" icon="documents" title="Policy"/>
+      <PolicySheet card="ci" icon="documents" title="Schedule"/>
+      <PolicySheet card="accident" icon="documents" title="Wording"/>
     </div>
     {library&&library.total===0?<>
       <p><strong>Upload a policy first.</strong> DearPolicy answers only from the documents you upload, so there is nothing to answer from yet.</p>
