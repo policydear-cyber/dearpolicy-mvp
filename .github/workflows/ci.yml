@@ -178,6 +178,8 @@ jobs:
         run: npm run policies:dates-test
       - name: Life stages
         run: npm run policies:life-stages-test
+      - name: Benefits jump list test
+        run: npm run policies:schedule-jump-test
       - name: Locked PDFs (read with their password; Read again without it is refused before anything changes)
         run: npm run documents:locked-pdf-test
       - name: A scan made of several pictures, or inside a form, is put together and read (negative controls)

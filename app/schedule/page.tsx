@@ -5,6 +5,7 @@ import { Icon } from "@/components/icons";
 import { useCanManageHousehold } from "@/components/household-role";
 import Link from "next/link";
 import { benefitGroupKey,groupHeading } from "@/lib/policies/group-heading";
+import { scheduleGroupId,scheduleJumpEntries } from "@/lib/policies/schedule-jump";
 import { useEffect,useMemo,useState } from "react";
 import { StuckDocuments,stuckDocuments,stuckTitle,type ReadingDocument } from "@/components/reading-status";
 import { customerError } from "@/components/customer-text";
@@ -178,11 +179,15 @@ export default function BenefitsPage(){
 
     {status&&<div className="schedule-status" role="status">{status}</div>}
 
+    {(()=>{const jump=loading?[]:scheduleJumpEntries(groups.map(([product,rows])=>({insurer:shownInsurer(rows[0].insurer)??null,heading:groupHeading(groups,product)})),search.trim()!=="");
+      return jump.length?<details className="schedule-jump" data-testid="schedule-jump"><summary>Jump to a policy ({jump.length})</summary>
+        <ul>{jump.map(j=><li key={j.id}><a className="text-link" href={`#${j.id}`}>{j.insurer?`${j.insurer}: `:""}{j.heading}</a></li>)}</ul></details>:null;})()}
+
     {loading?<div className="empty-card" role="status">Loading your benefits…</div>
       :!benefits.length?<div className="empty-card">{stillReading?((readStalled||stuck.length)&&!retrying?"No benefits to show yet, because those documents couldn’t be read. Try again above, or ask about them in Ask DearPolicy.":"Your documents are still being read. You can already ask a question in Ask DearPolicy."):readyDocs>0?<>No benefit details have been listed from your documents yet. <Link className="text-link" href="/coverage">Coverage</Link> shows the cover found in them, and you can ask about any policy in Ask DearPolicy.</>:<>No benefits yet. Upload a policy document or benefit summary and DearPolicy reads it for you. <Link className="text-link" href="/policies">Upload documents →</Link></>}</div>
       :!visible.length?<div className="empty-card">No benefit matches that search. Try another word.</div>
-      :groups.map(([product,rows])=>
-        <section className="section schedule-group" key={product}>
+      :groups.map(([product,rows],groupIndex)=>
+        <section className="section schedule-group" key={product} id={scheduleGroupId(groupIndex)}>
           <div className="section-heading"><div><div className="eyebrow">{shownInsurer(rows[0].insurer)??"POLICY"}</div><h2>{groupHeading(groups,product)}</h2></div>
             <small>{shared(rows)?`${selectedPerson!.name} · shared policy`:(rows[0].documentOwners??rows[0].owners).length?(rows[0].documentOwners??rows[0].owners).join(" · "):<Link className="text-link" href="/">Whose policy is this? →</Link>}</small></div>
           {(()=>{const note=shared(rows);return note?<p className="muted" data-testid="shared-policy">{sharedPolicyText(note,selectedPerson!.name)}</p>:null;})()}
