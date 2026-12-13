@@ -121,10 +121,11 @@ export const SETTINGS_CURRENCY_ONCE = "These amounts use the currency from your 
 /** Said once above the cards when every amount card of an answer is for the same person, in place of "For <name>" on each. */
 export const onePersonLine = (name: string) => `Every amount below is for ${name}.`;
 /** Whether a sentence may state an amount: any number in it (in any script's digits), or an amount in words ("nine
- * hundred dollars", "九百元"). A long unbroken run of digits is an identifier (a policy or phone number), not an amount.
+ * hundred dollars", "九百元"). A long unbroken run of digits is an identifier (a policy or phone number), not an amount,
+ * unless a currency sign or code stands before it ("S$1000000": Critic).
  * It errs towards yes: the only cost of a yes is that every card keeps its own name and note (TE pr731 F1). */
 const AMOUNT_WORDS = /\b(?:hundred|thousand|million|billion|lakh|crore|dollars?|cents?|ringgit|sen|rupiah|rupees?|baht|pesos?|pounds?|euros?|yen|yuan)\b|[\u5143\u5186\u4e07\u5343\u767e]/i;
-export const mayStateAmount = (text: string) => /\p{Nd}/u.test(text.replace(/(?<![\p{Nd},.])\p{Nd}{7,}(?![\p{Nd},.]*\p{Nd})/gu, " ")) || AMOUNT_WORDS.test(text);
+export const mayStateAmount = (text: string) => /(?:[$\u00a3\u20ac\u00a5]|\b(?:[A-Z]{3}|RM|Rp|Rs)\$?)\s?\p{Nd}/u.test(text) || /\p{Nd}/u.test(text.replace(/(?<![\p{Nd},.])\p{Nd}{7,}(?![\p{Nd},.]*\p{Nd})/gu, " ")) || AMOUNT_WORDS.test(text);
 /** From how many amount cards a line every card would repeat is said once for the answer. A lone card keeps its own. */
 const SAY_ONCE_FROM = 2;
 

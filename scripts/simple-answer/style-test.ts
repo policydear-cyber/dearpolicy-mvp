@@ -139,7 +139,7 @@ t("what every amount card would repeat is said once for the answer: whose the am
     assert.equal(count(html, /data-testid="answer-card-person"/g), 2, JSON.stringify(o)); assert.equal(count(html, /data-testid="answer-card-note"/g), 2, JSON.stringify(o));
   }
   // Any way a sentence may state an amount counts (TE pr731 retest); an identifier or a plain sentence does not.
-  for (const t of ["pays 900 dollars", "nine hundred dollars", "900 SGD", "2,5k", "1.2 million", "10 000", "900/month", "900 a month", "\u4e5d\u767e\u5143", "S$\uff19\uff10\uff10", "pays 900", "sgd 900", "S$900", "within 30 days", "policy 123456"])
+  for (const t of ["pays 900 dollars", "nine hundred dollars", "900 SGD", "2,5k", "1.2 million", "10 000", "900/month", "900 a month", "\u4e5d\u767e\u5143", "S$\uff19\uff10\uff10", "pays 900", "sgd 900", "S$900", "within 30 days", "policy 123456", "Sam\u2019s other plan pays S$1000000.", "cover of $2000000", "SGD 12345678"])
     assert.equal(mayStateAmount(t), true, t);
   for (const t of ["Call the insurer.", "Quote policy number 54079519.", "Call 18005550100 to claim.", "The plan is in force."]) assert.equal(mayStateAmount(t), false, t);
   assert.ok(!withText({ steps: ["Ask Tan Mei Ling to claim nine hundred dollars from her plan."] }).includes(onePersonLine(A)));
