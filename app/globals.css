@@ -2525,3 +2525,9 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 @media (max-width: 620px) { .chat-fan .policy-sheet { width: 112px; } }
 /* A short phone screen keeps the opening words and the box in view: the drawing goes. */
 @media (max-width: 620px) and (max-height: 760px) { .chat-fan { display: none; } }
+/* At 320px the outer sheets of the Ask drawing reach 2px past the screen (TE #739 F1). */
+@media (max-width: 620px) { .chat-fan { overflow-x: clip; } }
+/* A long person name on a "Whose document" button wraps inside the panel instead of pushing it wider. */
+.unclaimed-row .declare-owner { display: flex; flex-wrap: wrap; gap: var(--sp-2); min-width: 0; max-width: 100%; }
+.unclaimed-row .declare-owner .button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
+.unclaimed-row > div:first-child { min-width: 0; overflow-wrap: anywhere; }

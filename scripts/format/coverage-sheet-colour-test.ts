@@ -22,6 +22,11 @@ test("kind colours by name, the cover's own name first", () => {
   assert.equal(coverSheet("Daily Cash Plan", "Daily Cash Plan").card, "cash");
   assert.equal(coverSheet("Lifetime Protector", "Critical Illness Rider").card, "ci");
   assert.equal(coverSheet("Single Trip", "Travel").card, "travel");
+  assert.equal(coverSheet("Home Contents Insurance", "Home Contents Insurance").card, "property");
+  assert.deepEqual(coverSheet("Group Term Life", "Group Term Life"), { card: "death", icon: "heart" });
+  assert.deepEqual(coverSheet("Family Protector", "Hospital Cash Rider"), { card: "cash", icon: "cash" });
+  // The product's "hospital cash" names the sheet only when the cover's own name places nowhere.
+  assert.equal(coverSheet("Hospital Cash Plan", "Accidental Death").card, "accident");
 });
 test("a name that places nowhere is the plain sheet", () => {
   assert.deepEqual(coverSheet("Pro Lifetime Protector - Max", "Pro Lifetime Protector - Max"), { card: "other", icon: "shield" });
@@ -37,7 +42,9 @@ const data = (covers: ReturnType<typeof cover>[]) => ({ enabled: true, people: [
 const html = (covers: ReturnType<typeof cover>[]) => renderToStaticMarkup(createElement(BenefitTableCoverage, { data: data(covers) }));
 
 test("a live cover takes its kind's colour on Coverage", () => {
-  assert.match(html([cover("h", "Shield Plan", "Hospital and surgical", null)]), /data-testid="table-cover" data-card="hospital"/);
+  const out = html([cover("h", "Shield Plan", "Hospital and surgical", null)]);
+  assert.match(out, /data-testid="table-cover" data-card="hospital"/);
+  assert.match(out, /<span class="cov-cover-icon"><svg/);
 });
 test("a cover its schedule marks as not in force is the plain sheet, with its status in words", () => {
   const out = html([cover("c", "Lifetime Protector", "Critical Illness Rider", "Manual Lapse")]);
