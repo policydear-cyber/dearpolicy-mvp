@@ -282,6 +282,10 @@ function samePolicy(a: PolicyHint, b: PolicyHint): "same" | "maybe" | "different
 export type Unsaid = "frequency" | "currency";
 export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" | "two_documents" | "unclear" | "unread" | "unread_old" };
 
+/** A list in a Payments note: the first four, and how many more there are ("A, B, C, D and 2 more"). Nothing a total
+ * leaves out is dropped from its note without being counted (TE, #719). */
+export const firstFourAndMore = (parts: string[]) => parts.slice(0, 4).join(", ") + (parts.length > 4 ? " and " + (parts.length - 4) + " more" : "");
+
 /** The Payments note for premiums the household's documents print but the total leaves out, each with its reason. `also`:
  * the note follows another "leaves out" sentence. Pure. */
 export function tableLeftOutNote(tableLeftOut: TableLeftOut[], unsaid: Map<string, Unsaid>, also: boolean): string | null {
@@ -300,7 +304,8 @@ export function tableLeftOutNote(tableLeftOut: TableLeftOut[], unsaid: Map<strin
     currency: ["its document does not say in what currency the premium is paid", "their documents do not say in what currency the premiums are paid"],
   };
   const namesOf = (xs: TableLeftOut[]) => [...new Set(xs.map((x) => x.name))];
-  const part = (names: string[], words: [string, string]) => names.length ? names.slice(0, 4).join(", ") + ": " + words[names.length === 1 ? 0 : 1] : null;
+  // Four are named; any more are counted ("and 2 more"), never dropped: every left-out premium is accounted for (TE, #719).
+  const part = (names: string[], words: [string, string]) => names.length ? firstFourAndMore(names) + ": " + words[names.length === 1 ? 0 : 1] : null;
   return (Object.keys(WHY) as TableLeftOut["why"][]).flatMap((why) => {
     const of = tableLeftOut.filter((x) => x.why === why);
     if (why !== "unclear") return [part(namesOf(of), WHY[why])];
@@ -651,18 +656,18 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const andList = (xs: string[]) => xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs.at(-1);
   const elsewhereNames = [...new Set(countedElsewhere.map((c) => c.name))];
   const elsewhereNote = countedElsewhere.length
-    ? (elsewhereNames.length === 1 ? "The premium for " + elsewhereNames[0] + " is" : "The premiums for " + andList(elsewhereNames.slice(0, 4)) + " are") +
+    ? (elsewhereNames.length === 1 ? "The premium for " + elsewhereNames[0] + " is" : "The premiums for " + (elsewhereNames.length > 4 ? firstFourAndMore(elsewhereNames) : andList(elsewhereNames)) + " are") +
       " on file under " + andList(owners) + ", so " + (elsewhereNames.length === 1 ? "it is" : "they are") + " counted in " + (owners.length === 1 ? owners[0] + "’s total" : andList(owners.map((o) => o + "’s")) + " totals") + ", not again here."
     : null;
   const missingNote = missing.length
-    ? "The total leaves out " + missing.slice(0, 4).join(", ") + (missing.length > 4 ? " and " + (missing.length - 4) + " more" : "") + ": no premium is printed in the documents on file for " + (missing.length === 1 ? "it" : "them") + "."
+    ? "The total leaves out " + firstFourAndMore(missing) + ": no premium is printed in the documents on file for " + (missing.length === 1 ? "it" : "them") + "."
     : null;
   const shortNote = shortPeriod.length
-    ? "The total " + (missingNote ? "also " : "") + "leaves out " + shortPeriod.slice(0, 4).map((i) => { const [start, end] = coverPeriod(i); return (i.product_name ?? i.insurer ?? "a policy") + " (" + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + " for " + longDate(start!) + " to " + longDate(end!) + ")"; }).join(", ") +
+    ? "The total " + (missingNote ? "also " : "") + "leaves out " + firstFourAndMore(shortPeriod.map((i) => { const [start, end] = coverPeriod(i); return (i.product_name ?? i.insurer ?? "a policy") + " (" + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + " for " + longDate(start!) + " to " + longDate(end!) + ")"; })) +
       ": the record prints no payment frequency, so it may be a one-off premium and is not counted as a yearly one."
     : null;
   const unclearNote = unclear.length
-    ? "The total " + (missingNote || shortNote ? "also " : "") + "leaves out " + unclear.slice(0, 4).map((i) => (i.product_name ?? i.insurer ?? "a policy") + " (" + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + ", \u201c" + (i.frequency ?? "").trim() + "\u201d)").join(", ") +
+    ? "The total " + (missingNote || shortNote ? "also " : "") + "leaves out " + firstFourAndMore(unclear.map((i) => (i.product_name ?? i.insurer ?? "a policy") + " (" + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + ", \u201c" + (i.frequency ?? "").trim() + "\u201d)")) +
       ": how often " + (unclear.length === 1 ? "it is" : "they are") + " paid is not plain, so " + (unclear.length === 1 ? "it is" : "they are") + " not counted as a recurring cost."
     : null;
   const tableNote = tableLeftOutNote(tableLeftOut, unsaid, !!(missingNote || shortNote || unclearNote));
