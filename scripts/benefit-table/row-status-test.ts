@@ -111,6 +111,20 @@ test("a row with its cells one space apart: read only on a page that prints a st
   assert.equal(on([HEAD, PLAN, "Accident Rider Lapsed SGD 10,000"], "Accident Rider Lapsed SGD 10,000", ["Accident Rider"]), "Lapsed");
   assert.equal(on([HEAD, PLAN, "Accident Rider Lapsed 1,000"], "Accident Rider Lapsed 1,000", ["Accident Rider"]), "Lapsed");
   assert.equal(on([HEAD, PLAN, "Accident Rider Lapsed 250.00 1.53"], "Accident Rider Lapsed 250.00 1.53", ["Accident Rider"]), "Lapsed");
+  // Capital letters that are not a currency, and a number with a unit, are not a money figure (TE pr725 F4).
+  const CAPS = ["BENEFIT STATUS SUM ASSURED PREMIUM", "BASIC PLAN IN FORCE 100,000.00 50.00"];
+  for (const row of ["CRITICAL ILLNESS RIDER TERMINATED AT 65 100,000", "CRITICAL ILLNESS RIDER LAPSED IN 2025 10,000", "CRITICAL ILLNESS RIDER TERMINATED AT 65", "CRITICAL ILLNESS RIDER TERMINATED BY 12 MONTHS NOTICE",
+    "CRITICAL ILLNESS RIDER TERMINATED IN 5 YEARS", "CRITICAL ILLNESS RIDER NOT IN FORCE TO 65", "CRITICAL ILLNESS RIDER SURRENDERED TO 5,000", "CRITICAL ILLNESS RIDER LAPSED NO 5,000", "CRITICAL ILLNESS RIDER TERMINATED PA 5,000"])
+    assert.equal(on([...CAPS, row], row, ["CRITICAL ILLNESS RIDER"]), null, row);
+  for (const row of ["Accident Rider Terminated FY 2025", "Accident Rider Terminated Q3 2025", "Accident Rider Lapse 1,000 days", "Accident Rider Lapsed B2B 10,000", "Accident Rider Lapsed 3,000.00 months", "Accident Rider Expired 1,000.00"])
+    assert.equal(on([HEAD, PLAN, row], row, ["Accident Rider"]), null, row);
+  // A schedule in capitals is read like any other; known currency codes and signs count.
+  assert.equal(on([...CAPS, "CRITICAL ILLNESS RIDER MANUAL LAPSE 10,000.00 1.53"], "CRITICAL ILLNESS RIDER MANUAL LAPSE 10,000.00 1.53", ["Critical Illness Rider"]), "MANUAL LAPSE");
+  for (const fig of ["SGD 10,000", "RM 5,000", "S$1,000", "US$ 2,500.00", "HK$80,000", "$500"]) assert.equal(on([HEAD, PLAN, `Accident Rider Surrendered ${fig}`], `Accident Rider Surrendered ${fig}`, ["Accident Rider"]), "Surrendered", fig);
+  // The sign of a status column needs a figure too, and a name of a letter or two places nothing.
+  assert.equal(on(["This policy is In Force at age 65", ROW], ROW, ["Accident Rider"]), null);
+  assert.equal(on([HEAD, PLAN, "AD Lapsed 1,000.00"], "AD Lapsed 1,000.00", ["AD"]), null);
+  assert.equal(on([HEAD, PLAN, "ADDR Lapsed 1,000.00"], "ADDR Lapsed 1,000.00", ["ADDR"]), "Lapsed");
   // No figure after it: not a row of the table.
   assert.equal(on([HEAD, PLAN, "Accident Rider Manual Lapse"], "Accident Rider Manual Lapse", ["Accident Rider"]), null);
 });

@@ -30,10 +30,14 @@ const NOT_IN_FORCE_CELL = new RegExp("^(" + STATUS_WORDS + ")(?:\\s*(?:[-–—/
 /** The same status in a row whose cells are one space apart (how many PDFs give a table row as text): only the plainest
  * words, after the cover's name and straight before a figure ("Accident Rider Manual Lapse 10,000.00 1.53"). */
 const SPACED_STATUS = /\S\s+((?:(?:manual|auto(?:matic)?)\s+)?laps(?:e|ed)|terminated|surrendered|not\s+in\s+force|no\s+longer\s+in\s+force)\s+(?=\S)/i;
-/** A printed money figure at the start of what follows a status: a currency code or sign and a number, or a number with
- * thousands commas or cents. Case matters ("SGD", "S$", never the word "at"), and a bare whole number is not one
- * ("Lapsed 12 months of premiums", "Terminated at 65": Critic, PR 725). */
-const FIGURE_NEXT = /^(?:(?:[A-Z]{1,3}\$?|\$)\s?\d|\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\S)|\d+\.\d{2}(?!\S))/;
+/** A printed money figure at the start of what follows a status: a known currency code or sign and a number, or a number
+ * with thousands commas or cents; never followed by a unit ("1,000 days"). A bare whole number is not one ("Lapsed 12
+ * months of premiums", "Terminated at 65": Critic, PR 725), and neither are capital letters that are not a currency
+ * ("TERMINATED AT 65", "FY 2025", "Q3 2025": TE pr725 F4). */
+const CURRENCY_BEFORE = String.raw`(?:(?:SGD|MYR|USD|HKD|AUD|NZD|CAD|GBP|EUR|IDR|THB|PHP|CNY|RMB|JPY|INR|CHF|RM|S\$|US\$|HK\$|A\$|NZ\$|C\$|\$|£|€)\s?)`;
+const NUMBER = String.raw`\d{1,3}(?:,\d{3})*(?:\.\d+)?`;
+const NOT_A_UNIT = String.raw`(?!\S)(?!\s*(?:days?|weeks?|months?|years?|yrs?|times|units?|%|per\s?cent)\b)`;
+const FIGURE_NEXT = new RegExp(`^(?:${CURRENCY_BEFORE}${NUMBER}|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+\\.\\d{2})${NOT_A_UNIT}`);
 /** What shows that such a page prints a status for each row: another row says "In Force" (or "Inforce", "Active") straight
  * before a figure, or a heading names a "Status" column. Without it a lone word before a figure is not read as a status. */
 const SPACED_IN_FORCE = /\S\s+(?:in\s?-?\s?force|active)\s+(?=\S)/i;
