@@ -122,6 +122,23 @@ t("what every amount card would repeat is said once for the answer: whose the am
   // Only some figures use the settings currency: each of those keeps the note on its own figure; nothing is said for all.
   const some = view([{ person: A, note: N }, { person: A }, { person: A, note: N }]);
   assert.equal(count(some, /data-testid="answer-card-note"/g), 2); assert.ok(!some.includes(SETTINGS_CURRENCY_ONCE));
+  // The note carried as each card's basis, as the chat's own check stores it, is the same note (live check of #731: four
+  // premium cards each kept it and nothing was said once). A basis that says anything else stays on its card.
+  const asBasis = (list: { basis: string | null }[]) => view([], list.map((c, i) => ({ id: "b" + i, kind: "benefit_terms", personName: A, text: "Premium " + i + ".", fullText: "Premium " + i + ".", conditions: [], charged: true,
+    basis: c.basis, amount: { text: "S$" + (i + 1) + "50", currencyResolved: true, illustration: false }, source: { policyName: "Harbour Plan", page: 3, note: null } })));
+  const based = asBasis([{ basis: N }, { basis: N }, { basis: N }, { basis: N }]);
+  assert.equal(count(based, /data-testid="answer-card"/g), 4); assert.equal(count(based, /<strong>S\$\d50<\/strong>/g), 4, "every figure stays");
+  assert.equal(count(based, /account settings/g), 1, "said once, not on each card"); assert.ok(based.includes(SETTINGS_CURRENCY_ONCE));
+  const basedSome = asBasis([{ basis: N }, { basis: null }, { basis: N }]);
+  assert.equal(count(basedSome, /Currency from your account settings/g), 2, "only some: each keeps its own"); assert.ok(!basedSome.includes(SETTINGS_CURRENCY_ONCE));
+  const basedOther = asBasis([{ basis: N }, { basis: "20% of the sum assured of S$100,000." }]);
+  assert.ok(basedOther.includes("20% of the sum assured") && !basedOther.includes(SETTINGS_CURRENCY_ONCE));
+  assert.equal(count(asBasis([{ basis: N }]), /Currency from your account settings/g), 1, "a lone card keeps it");
+  // A card with the settings basis and another note of its own: nothing is said once, and its own note stays on it (Critic on #734).
+  const mixed = view([], [0, 1].map((i) => ({ id: "m" + i, kind: "benefit_terms", personName: A, text: "Premium " + i + ".", fullText: "Premium " + i + ".", conditions: [], charged: true,
+    basis: N, amount: { text: "S$" + (i + 1) + "50", currencyResolved: true, illustration: false }, source: { policyName: "Harbour Plan", page: 3, note: i ? null : "Amount is per year only." } })));
+  assert.equal(count(mixed, /Amount is per year only/g), 1); assert.ok(!mixed.includes(SETTINGS_CURRENCY_ONCE));
+  assert.equal(count(mixed, /Currency from your account settings/g), 2);
   // Another note on a card is that card's own and stays on it.
   const other = view([{ person: A, note: N }, { person: A, note: "See footnote 2." }]);
   assert.equal(count(other, /data-testid="answer-card-note"/g), 2); assert.ok(other.includes("See footnote 2."));

@@ -98,8 +98,10 @@ const withoutFooterClause = (c: string) => c.replace(/;\s*[^;]*\bnot a payment o
 function Qualifiers({ s, point = false, noNote = false }: { s: AnswerStatement; point?: boolean; noNote?: boolean }) {
   const said = norm(s.text);
   const conditions = (s.conditions ?? []).map(norm);
-  const basis = s.basis && !said.includes(norm(s.basis)) && !restates(s.basis, s.text, 0.75) ? s.basis : null;
-  const note = !noNote && s.amount && s.source?.note && !conditions.some((c) => c === norm(s.source!.note!) || c.includes(norm(s.source!.note!))) ? s.source.note : null;
+  // The settings-currency note reaches a card as its source's note or as its basis (lib/simple-chat/verify.ts): said once
+  // under the cards, it is drawn on neither (live check of #731: the basis kept it on every card).
+  const basis = s.basis && !said.includes(norm(s.basis)) && !restates(s.basis, s.text, 0.75) && !(noNote && norm(s.basis) === norm(SETTINGS_CURRENCY_NOTE)) ? s.basis : null;
+  const note = !(noNote && norm(s.source?.note ?? "") === norm(SETTINGS_CURRENCY_NOTE)) && s.amount && s.source?.note && !conditions.some((c) => c === norm(s.source!.note!) || c.includes(norm(s.source!.note!))) ? s.source.note : null;
   return <>
     {basis ? <p className="answer-card-basis">{plainWords(markless(s, basis))}</p> : null}
     {point && s.conditions?.length ? <p className="answer-point-conditions-label" data-testid="answer-point-conditions-label">{s.conditions.length === 1 ? "Condition" : "Conditions"} from the document:</p> : null}
@@ -250,7 +252,11 @@ export function AnswerCards({ answer, render, sources, prose = [], after, stepsF
   const several = cardStatements.length >= SAY_ONCE_FROM && !looseAmount;
   // The same person by the name exactly as the server wrote it: two members whose names differ by a mark are two people.
   const onePerson = several && cardStatements.every((s) => (s.personName ?? "").trim() === (cardStatements[0].personName ?? "").trim()) ? cardStatements[0].personName! : null;
-  const allSettingsCurrency = several && cardStatements.every((s) => norm(s.source?.note ?? "") === norm(SETTINGS_CURRENCY_NOTE));
+  const allSettingsCurrency = several && cardStatements.every((s) => {
+    // A card's other note is its own and is never folded into the one line (Critic on #734).
+    const own = norm(s.source?.note ?? ""), settings = norm(SETTINGS_CURRENCY_NOTE);
+    return (own === "" || own === settings) && (own === settings || norm(s.basis ?? "") === settings);
+  });
   const one = (s: AnswerStatement) => {
     if (asCard(s)) return <AmountCard key={s.id} openSource={openSource} quiet={manyPrinted} noPerson={!!onePerson} noNote={allSettingsCurrency} s={{ ...s, text: render(s.text), fullText: render(s.fullText ?? ""), basis: s.basis ? render(s.basis) : s.basis }} />;
     const text = markless(s, pointText(s));
