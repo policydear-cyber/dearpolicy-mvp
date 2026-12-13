@@ -2410,3 +2410,17 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 @media (min-width: 901px) and (max-width: 980px) {
   .sidebar .nav-item { padding-inline: var(--sp-2); }
 }
+
+/* Detail pass, round 14 (12 Dec 2026): motion on the quiet pages. Each is one short entrance, never a loop, and none
+   runs under reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  /* Sign in, sign up, reset and new password: the folder settles into place. */
+  .folder-face { animation: dp-rise .28s var(--ease) backwards; }
+  /* Ask, before the first question: the opening note settles in; opening "Previous chats" does the same. */
+  .chat-empty { animation: dp-rise .28s var(--ease) backwards; }
+  .chat-history[open] > :not(summary) { animation: dp-arrive var(--t-state) var(--ease) backwards; }
+  /* Learn: the heading, then each shelf of articles. */
+  .learn-index-head { animation: dp-rise .28s var(--ease) backwards; }
+  .learn-shelf { animation: dp-rise .28s var(--ease) 60ms backwards; }
+  .learn-shelf ~ .learn-shelf { animation-delay: 120ms; }
+}
