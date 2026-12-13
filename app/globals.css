@@ -411,7 +411,11 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .profile-glance { display: grid; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--ink-2); }
 .profile-glance:empty { display: none; }
 .profile-summary a.profile-name { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 44px; }
-.profile-summary .profile-name-go { color: var(--muted); font-weight: 400; }
+/* The name links to that person's cover; the words say so, a bare arrow did not. */
+.profile-summary .profile-name-go { color: var(--muted); font-weight: 400; font-size: var(--fs-sm); white-space: nowrap; flex: none; }
+/* A very long name wraps, and "See cover →" drops below it instead of leaving the card on a small phone. */
+.profile-summary a.profile-name { flex-wrap: wrap; row-gap: 0; max-width: 100%; overflow-wrap: anywhere; }
+.profile-summary > div { min-width: 0; }
 .profile-summary a.profile-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .profile-glance p { margin: 0; }
 .profile-glance b { color: var(--ink); }

@@ -780,4 +780,13 @@ test("Coverage riders: the unchecked-sum marker still reads as \"not checked\", 
   assert.ok(!noSumText({ cover: "Rider", source: { excerpt: "Sum Assured" } }).includes("not checked"));
 });
 
+test("People: a person's name link says where it goes (\"See cover\"), not a bare arrow", () => {
+  const family = read("app/family/page.tsx");
+  assert.match(family, /data-testid="family-see-cover" aria-label=\{`See cover for \$\{[^`]+\}`\}>/);
+  assert.match(family, /<span className="profile-name-go" aria-hidden="true">See cover →<\/span><\/a>/);
+  assert.match(read("app/globals.css"), /\n\.profile-summary \.profile-name-go \{[^}]*white-space: nowrap; flex: none; \}/);
+  assert.match(read("app/globals.css"), /\n\.profile-summary \.profile-name-go \{ color: var\(--muted\);/);
+  assert.match(read("app/globals.css"), /\n\.profile-summary a\.profile-name \{ flex-wrap: wrap; row-gap: 0; max-width: 100%; overflow-wrap: anywhere; \}/);
+});
+
 console.log(`V1.1 customer-screen regressions: ${passed} passed${process.exitCode ? ", some FAILED" : ""}.`);
