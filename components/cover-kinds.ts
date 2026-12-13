@@ -73,6 +73,24 @@ const COVER_NAME_KINDS: [RegExp, string][] = [
   [/\b(?:term|whole)\s+life\b|\blife\s+(?:insurance|assurance|cover|protection)\b|\bgroup\s+term\b/i, "death"],
 ];
 const coverKindOfName = (name: string) => COVER_NAME_KINDS.find(([re]) => re.test(name))?.[1] ?? null;
+/** The drawn sheet a Coverage cover card takes (wallet of cover, docs/brand.md): the colour and icon of its kind, by the
+ * cover's own name with the rules above, the same colours Home's sheets use. Hospital cash is its own colour, as on Home.
+ * Display only: it never says the cover is held or pays, and a name that places it nowhere is the plain "other" sheet. */
+export function coverSheet(product: string, cover: string): { card: string; icon: "hospital" | "cash" | "heart" | "pulse" | "wheelchair" | "bandage" | "plane" | "home" | "shield" } {
+  const name = `${product} ${cover}`;
+  if (/\bhospital\s+(?:cash|income)\b|\bdaily\s+cash\b/i.test(name)) return { card: "cash", icon: "cash" };
+  const kind = coverKindOfName(name);
+  switch (kind) {
+    case "hospital": return { card: "hospital", icon: "hospital" };
+    case "death": return { card: "death", icon: "heart" };
+    case "ci": return { card: "ci", icon: "pulse" };
+    case "disability": return { card: "disability", icon: "wheelchair" };
+    case "accident": return { card: "accident", icon: "bandage" };
+    case "travel": return { card: "travel", icon: "plane" };
+    case "property": return { card: "property", icon: "home" };
+    default: return { card: "other", icon: "shield" };
+  }
+}
 /** A row that is only the premium ("Annual premium", "Premium payable"), never a premium waiver, which is cover (Critic R199-1). */
 const PREMIUM_ONLY = /^(?:(?:annual|monthly|quarterly|half[- ]yearly|yearly|single|modal|total|basic|regular|instalment)\s+)?premiums?(?:\s+(?:payable|amount|paid|due|term))?$/i;
 /** The kinds of cover a person's benefit table shows, for a household whose documents are read into the benefit table

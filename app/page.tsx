@@ -135,7 +135,7 @@ export default function DashboardPage(){
 /** One person with no document on file in a household that has some: what to upload for them, never "not covered". */
 function PersonNothingYet({name,paidFor}:{name:string;paidFor:string[]}){
  const list=paidFor.length>1?`${paidFor.slice(0,-1).join(", ")} and ${paidFor[paidFor.length-1]}`:paidFor[0];
- return <div className="empty-card" data-testid="person-nothing-yet"><strong>No policy document for {name} is on file yet.</strong>
+ return <div className="empty-card" data-testid="person-nothing-yet"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>No policy document for {name} is on file yet.</strong>
   <p>{paidFor.length?<>DearPolicy found a premium for {list}, so {name} may hold cover it has not read. Upload {paidFor.length>1?"their":"its"} policy schedule or certificate to see what {paidFor.length>1?"they cover":"it covers"}.</>:<>Upload a policy schedule or certificate that names {name} to see what it covers.</>}</p>
   <Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link></div>;
 }

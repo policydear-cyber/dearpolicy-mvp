@@ -2445,3 +2445,83 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
   .learn-shelf { animation: dp-rise .28s var(--ease) 60ms backwards; }
   .learn-shelf ~ .learn-shelf { animation-delay: 120ms; }
 }
+
+/* Visible pass (13 Dec 2026): Coverage, Ask, Documents and Home's empty state take the wallet look Home's sheets set.
+   Kind colours are the --cover-* tokens (display only, never a status); every figure keeps its own words and page link. */
+/* Coverage: each cover is a policy sheet in its kind's colour, with a folded corner, as on Home. */
+.cov-cover { --cover: var(--cover-other); position: relative; overflow: hidden; padding: 0 0 var(--sp-2); border-radius: var(--r-sheet) 6px var(--r-sheet) var(--r-sheet); box-shadow: var(--lift); }
+.cov-cover[data-card="hospital"] { --cover: var(--cover-hospital); }
+.cov-cover[data-card="cash"] { --cover: var(--cover-cash); }
+.cov-cover[data-card="death"] { --cover: var(--cover-death); }
+.cov-cover[data-card="ci"] { --cover: var(--cover-ci); }
+.cov-cover[data-card="disability"] { --cover: var(--cover-disability); }
+.cov-cover[data-card="accident"] { --cover: var(--cover-accident); }
+.cov-cover[data-card="travel"] { --cover: var(--cover-travel); }
+.cov-cover[data-card="property"] { --cover: var(--cover-property); }
+.cov-cover > :not(.cov-cover-head) { margin-inline: var(--sp-4); }
+.cov-cover-head { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5) var(--sp-4) var(--sp-4); border-bottom: 0;
+  background: radial-gradient(120% 80% at 100% 0, var(--cover-sheen), transparent 60%), repeating-linear-gradient(0deg, var(--cover-grain) 0 1px, transparent 1px 4px), var(--cover);
+  color: var(--on-cover); box-shadow: inset 0 1px 0 var(--cover-top); }
+.cov-cover-head::after { content: ""; position: absolute; top: 0; right: 0; width: 22px; height: 22px; border-radius: 0 0 0 5px;
+  background: linear-gradient(225deg, var(--bg) 50%, color-mix(in srgb, var(--cover) 55%, var(--on-cover)) 50%); }
+.cov-cover-icon { width: 40px; height: 40px; border-radius: 12px; border: 1.5px solid var(--cover-ring); display: grid; place-items: center; flex: none; }
+.cov-cover-icon svg { width: 20px; height: 20px; }
+.cov-cover-head .cov-cover-name strong { color: var(--on-cover); }
+.cov-cover-head small { color: var(--on-cover-2); }
+.cov-cover-head .cov-si b { color: var(--on-cover); font-size: var(--fs-xl); line-height: 1.2; }
+.cov-cover-head .pg { color: var(--on-cover); text-decoration: underline; text-underline-offset: 2px; }
+.cov-cover .cov-key { padding-top: var(--sp-2); }
+.cov-person-head { padding-bottom: var(--sp-2); border-bottom: 2px solid var(--line-strong); margin-bottom: var(--sp-3); }
+@media (max-width: 720px) {
+  .cov-cover { padding: 0 0 var(--sp-2); }
+  .cov-cover > :not(.cov-cover-head) { margin-inline: var(--sp-3); }
+  .cov-cover-head { grid-template-columns: auto minmax(0, 1fr); padding: var(--sp-3) var(--sp-4) var(--sp-3) var(--sp-3); row-gap: var(--sp-2); }
+  .cov-cover-head .cov-si { grid-column: 1 / -1; }
+  .cov-cover-icon { width: 36px; height: 36px; }
+}
+
+/* Ask, before the first question: a small fan of drawn policy sheets above the opening note, which reads as a title. */
+.chat-fan { display: flex; justify-content: center; align-items: flex-end; height: 132px; margin-bottom: var(--sp-2); }
+.chat-fan .policy-sheet { width: 104px; flex: none; }
+.chat-fan .policy-sheet + .policy-sheet { margin-left: calc(var(--sp-5) * -1); }
+.chat-fan .policy-sheet:nth-child(1) { transform: rotate(-9deg) translateY(10px); }
+.chat-fan .policy-sheet:nth-child(2) { transform: translateY(-4px); z-index: 1; }
+.chat-fan .policy-sheet:nth-child(3) { transform: rotate(9deg) translateY(10px); }
+.chat-fan .policy-sheet-head { padding: var(--sp-2); font-size: var(--fs-xs); gap: var(--sp-1); }
+.chat-fan .policy-sheet-head svg { width: 14px; height: 14px; }
+.chat-fan .policy-sheet-body { padding: var(--sp-2); gap: var(--sp-1); }
+.chat-fan .policy-sheet-body i { height: 4px; }
+.chat-fan .policy-sheet-body b { height: 6px; }
+.chat-empty > p:first-of-type strong { display: block; font-size: var(--fs-xl); line-height: 1.3; margin-bottom: var(--sp-2); }
+@media (max-width: 620px) { .chat-fan { height: 104px; } .chat-fan .policy-sheet { width: 84px; } .chat-fan .policy-sheet + .policy-sheet { margin-left: calc(var(--sp-4) * -1); } }
+@media (prefers-reduced-motion: no-preference) {
+  .chat-fan .policy-sheet { animation: dp-rise .34s var(--ease) backwards; }
+  .chat-fan .policy-sheet:nth-child(2) { animation-delay: 60ms; }
+  .chat-fan .policy-sheet:nth-child(3) { animation-delay: 120ms; }
+}
+
+/* Documents: the upload box is a clear drop zone, centred, with a large mark. */
+.upload-drop { justify-items: center; text-align: center; min-height: 176px; gap: var(--sp-1); padding: var(--sp-4) var(--sp-3); transition: border-color var(--t-hover) var(--ease), background var(--t-hover) var(--ease); }
+.upload-drop:hover { border-color: var(--brand); background: var(--surface); }
+.upload-drop-mark { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--brand-ink); box-shadow: var(--lift); margin-bottom: var(--sp-2); }
+.upload-drop-mark svg { width: 24px; height: 24px; }
+.upload-drop:hover .upload-drop-mark { background: var(--brand); color: var(--on-brand); }
+.upload-drop .upload-drop-cta, .upload-drop .upload-drop-file { font-size: var(--fs-lg); }
+
+/* Home, a person with nothing on file yet: an empty dashed slot where their first sheet will go. */
+[data-testid="person-nothing-yet"] { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-4); row-gap: var(--sp-2); align-items: start; }
+[data-testid="person-nothing-yet"] > :not(.nothing-yet-slot) { grid-column: 2; margin: 0; }
+[data-testid="person-nothing-yet"] > .button { justify-self: start; }
+.nothing-yet-slot { grid-row: 1 / span 3; width: 96px; aspect-ratio: .78; border: 2px dashed var(--slot-line); border-radius: 6px 0 14px 14px; display: grid; place-items: center; color: var(--muted); }
+.nothing-yet-slot svg { width: 28px; height: 28px; }
+@media (max-width: 480px) { [data-testid="person-nothing-yet"] { grid-template-columns: minmax(0, 1fr); } [data-testid="person-nothing-yet"] > :not(.nothing-yet-slot) { grid-column: 1; } .nothing-yet-slot { grid-row: auto; width: 72px; } }
+
+/* Home, documents nobody is chosen for yet: a panel with room around it, not a bare tinted band. */
+.unclaimed-panel { border: 1px solid var(--warn-line); border-radius: var(--r-lg); padding: var(--sp-4); }
+@media (max-width: 480px) { .unclaimed-panel { padding: var(--sp-3); } }
+/* The large mark replaces the small icon beside "Insurance document". */
+.upload-drop:has(.upload-drop-mark) .upload-drop-title svg { display: none; }
+.chat-fan .policy-sheet { width: 120px; }
+@media (max-width: 620px) { .chat-fan .policy-sheet { width: 112px; } }
+/* A short phone screen keeps the opening words and the box in view: the drawing goes. */
+@media (max-width: 620px) and (max-height: 760px) { .chat-fan { display: none; } }
