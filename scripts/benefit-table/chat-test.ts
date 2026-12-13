@@ -1205,6 +1205,25 @@ test("a list cover whose list the pages shown do not print is shown with a note,
   // "not_on_list" is still never shown, and other values get no note.
   assert.deepEqual(run([[lc.id, "not_on_list"], [lcp.id, "list_not_shown"]]).cards, [LCP]);
   for (const fit of ["on_list", "any_event", "no_event", null]) assert.deepEqual(run([[lc.id, fit]]).notes, [], String(fit));
+  // Only a list cover may be given as "list_not_shown": an accident row so marked for an illness gives no card (Critic #741 MED 1).
+  assert.deepEqual(run([[amb.id, "list_not_shown"]]).cards, []);
+  assert.deepEqual(run([[amb.id, "list_not_shown"]]).notes, []);
+  // Two people's cards share a label: the note goes under the one given as "list_not_shown" only, one note for each such
+  // card (Critic #741 MED 2).
+  const tan = rows.find((r) => r.person === "Tan Mei Ling")!;
+  const lcpTan: ChatRow = { ...lcp, id: "R904", personId: tan.personId, person: tan.person };
+  const two = (fits: [string, string, unknown][]) => {
+    const st = (x: Record<string, unknown>) => ({ kind: "amount", text: "Cover.", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, waiting: null, ...x });
+    const fromRows = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: fits.map(([row, person, eventFit]) => st({ row, person, eventFit })) }, [...all, lcpTan], HOUSE);
+    const { answer: a } = verifyAnswer(HOUSE, readModelAnswer(fromRows.json)!, ["q"], new Set(fromRows.report.labels));
+    type S = { id: string; kind: string; text: string; amount?: unknown; personName?: string | null };
+    return noteListNotShown(keepLabelledAmounts(a.statements ?? [], fromRows.report).kept as S[], fromRows.report, (id, text): S => ({ id, kind: "uncertainty", text }))
+      .map((x) => (x.amount ? `card:${x.personName}` : x.id));
+  };
+  assert.deepEqual(two([[lcp.id, "Lim Ah Kow", "on_list"], [lcpTan.id, "Tan Mei Ling", "list_not_shown"]]), ["card:Lim Ah Kow", "card:Tan Mei Ling", "list-not-shown-1"]);
+  assert.deepEqual(two([[lcp.id, "Lim Ah Kow", "list_not_shown"], [lcpTan.id, "Tan Mei Ling", "on_list"]]), ["card:Lim Ah Kow", "list-not-shown-1", "card:Tan Mei Ling"]);
+  assert.deepEqual(two([[lcp.id, "Lim Ah Kow", "list_not_shown"], [lcpTan.id, "Tan Mei Ling", "list_not_shown"]]), ["card:Lim Ah Kow", "list-not-shown-1", "card:Tan Mei Ling", "list-not-shown-2"]);
+  assert.match(readFileSync("lib/benefit-table/chat.ts", "utf8"), /For a statement about an event \("on_list", "list_not_shown" or "any_event"\), set "waiting"/);
   // The note says it for the card's own label, without a trailing full stop doubled.
   assert.equal(listNotShownNote("Early crisis cover."), "Early crisis cover: paid only for the conditions on this cover's own list, which the pages shown do not print, so the insurer confirms whether this is one of them.");
   // The model is told of the value, and the schema allows it.
