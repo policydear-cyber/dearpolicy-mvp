@@ -93,7 +93,7 @@ export default function FamilyPage() {
   useEffect(() => { void refresh(); }, []);
 
   async function add(event: FormEvent) {
-    event.preventDefault(); setStatus(""); setStatusFor(null); setStatusIsError(false);
+    event.preventDefault(); setStatus(""); setStatusFor(null); setStatusIsError(false); setFirstAdded(false);
     const empty = newEmpty.find(([, isEmpty]) => isEmpty);
     if (empty) { setNewTried(true); focusAfterRender(`fm-new-${empty[0]}`); return; }
     if (dob > todayIso()) return setStatus("A date of birth can't be in the future.");
@@ -228,7 +228,8 @@ export default function FamilyPage() {
           <button className="button primary" type="submit" disabled={!loaded}>+ Add person</button>
         </form>
         {status && <div className="upload-status" role="status">{status}</div>}
-        {firstAdded && <p className="family-next-step" data-testid="family-next-step">Next, upload a policy document. A schedule, certificate or renewal notice is a good start. <Link href="/policies" className="button primary">Upload a document</Link></p>}
+        {/* Only beside its own "added" line: a later save, removal or failed add replaces that line and hides the step. */}
+        {firstAdded && !statusFor && status === "Family member added." && <p className="family-next-step" data-testid="family-next-step">Next, upload a policy document. A schedule, certificate or renewal notice is a good start. <Link href="/policies" className="button primary">Upload a document</Link></p>}
       </section>}
 
       <HouseholdAccess />
