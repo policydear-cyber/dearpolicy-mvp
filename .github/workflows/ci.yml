@@ -55,6 +55,9 @@ jobs:
       - name: Claim-evidence document picker suite (shared catalogue, grouping, upload request, fail-closed status, no promise language)
         run: npm run claims:evidence-picker-test
 
+      - name: Page check suite (rows wrapped or split by either reading are confirmed only word for word)
+        run: npm run documents:layout-wrapped-labels-test
+
       - name: Claim-evidence review workflow suite (bill fact review vs policy-definition decisions; real routes, PGlite)
         run: npm run claims:evidence-review-workflow-test
 

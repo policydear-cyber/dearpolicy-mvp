@@ -135,6 +135,20 @@ async function main() {
   await test("N7 same words under a different shared heading: refused", () => refused(
     "Life Assured A\nComprehensive Critical\t300,000.00\nIllness Benefit\nLife Assured B\nHospital Cash\t100",
     "Life Assured A\nHospital Cash\t100\nLife Assured B\nComprehensive Critical Illness Benefit\t300,000.00", "Comprehensive Critical"));
+  // The image reader splits one row over two lines the text layer keeps whole (live 14 Dec: four amount rows of a schedule
+  // page held back). The two image lines are one row only when together they are the row, word for word, figure for figure.
+  await test("J1 image wraps a long cover name over two lines", () => confirmed(
+    "Schedule\nComprehensive Critical Illness Benefit\t300,000.00\t25\t2045\nDeath Benefit\t5,000.00\t25\t2045",
+    "Schedule\nComprehensive Critical Illness\nBenefit 300,000.00 25 2045\nDeath Benefit 5,000.00 25 2045"));
+  await test("J2 image sets a row's last cells on a line of their own", () => confirmed(
+    "Schedule\nComprehensive Critical Illness Benefit\t300,000.00\t25\t2045\nDeath Benefit\t5,000.00\t25\t2045",
+    "Schedule\nComprehensive Critical Illness Benefit 300,000.00\n25 2045\nDeath Benefit 5,000.00\n25 2045"));
+  await test("JN1 split rows whose figures belong to the other row: refused", () => refused(
+    "Schedule\nCritical Illness Benefit\t300,000.00\t25\nDeath Benefit\t5,000.00\t30",
+    "Schedule\nCritical Illness Benefit 5,000.00\n25\nDeath Benefit 300,000.00\n30", "Critical Illness Benefit"));
+  await test("JN2 the row's cells above its name are not joined", () => refused(
+    "Schedule\nDeath Benefit\t5,000.00\t25\t2045\nPremium\t120.00",
+    "Schedule\n25 2045\nDeath Benefit 5,000.00\nPremium 120.00", "Death Benefit"));
   // Control: rows that already match line for line are unchanged.
   await test("C1 one-line rows still agree", () => confirmed(
     "Schedule\nDeath Benefit\t200,000.00\nPremium\t120.00", "Schedule\nDeath Benefit\t200,000.00\nPremium\t120.00"));
