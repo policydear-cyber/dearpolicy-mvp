@@ -48,9 +48,12 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
     }
     finally { setBusy(""); }
   }
+  // Life stages sends a passed end date here to be answered ("#policy-dates"): once the list is on screen, go to it.
+  const shown = !!list?.length;
+  useEffect(() => { if (shown && window.location.hash === "#policy-dates") document.getElementById("policy-dates")?.scrollIntoView({ block: "start" }); }, [shown]);
   if (!list?.length) return null;
   const undated = undatedNames(list), undatedCount = list.filter((p) => p.state === "no_date").length;
-  return <section className="home-dates" data-testid="home-policy-dates" aria-labelledby="home-dates-title">
+  return <section className="home-dates" id="policy-dates" data-testid="home-policy-dates" aria-labelledby="home-dates-title">
     <div className="home-dates-head"><h2 id="home-dates-title">Policy dates</h2><Link href={`/life-stages?member=${encodeURIComponent(memberId ?? "")}`} className="text-link">Life stages →</Link></div>
     {error && <p className="home-dates-error" role="alert">{error}</p>}
     <ul>{list.map((p, i) => p.state === "no_date"
