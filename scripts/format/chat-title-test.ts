@@ -29,11 +29,32 @@ test("a longer question is cut within the limit and ends with one ellipsis, with
   assert.equal(shownChatTitle(stored), stored, "a marked title is shown as stored");
 });
 
+test("a cut landing on a comma, space or full stop drops it before the ellipsis", () => {
+  for (const sep of [", ", " ", ". ", " - "]) {
+    const head = "a".repeat(CHAT_TITLE_MAX - 1 - sep.length);
+    const stored = storedChatTitle(head + sep + "b".repeat(50));
+    assert.equal(stored, head + "…", JSON.stringify(sep));
+  }
+});
+
+test("without a letter splitter the cut still keeps whole code points", () => {
+  const Segmenter = Intl.Segmenter;
+  try {
+    (Intl as { Segmenter?: unknown }).Segmenter = undefined;
+    for (let pad = 90; pad <= 100; pad++) {
+      const stored = storedChatTitle("x".repeat(pad) + "😀".repeat(10));
+      assert.ok(stored.length <= CHAT_TITLE_MAX && stored.endsWith("…") && !lone(stored), `pad ${pad}: ${JSON.stringify(stored.slice(-4))}`);
+    }
+  } finally {
+    (Intl as { Segmenter?: unknown }).Segmenter = Segmenter;
+  }
+});
+
 test("the cut never splits an emoji, a flag, a family emoji or an accented letter", () => {
   for (const tail of ["😀", "🇸🇬", "👨‍👩‍👧", "é"]) {
     for (let pad = 90; pad <= 100; pad++) {
       const stored = storedChatTitle("x".repeat(pad) + tail.repeat(6));
-      assert.ok(stored.length <= CHAT_TITLE_MAX, `length ${stored.length}`);
+      assert.ok(stored.length <= CHAT_TITLE_MAX && stored.length >= CHAT_TITLE_MAX - 9, `length ${stored.length}: the cut keeps as much as fits`);
       assert.ok(!lone(stored), `lone surrogate at pad ${pad} for ${tail}`);
       const body = stored.slice(0, -1).replace(/^x+/, "");
       assert.equal(body.length % tail.length, 0, `partial ${JSON.stringify(tail)} at pad ${pad}: ${JSON.stringify(body)}`);
@@ -51,6 +72,9 @@ test("an older title cut at the limit is shown with an ellipsis, minus a broken 
 test("a blank title reads Untitled chat", () => {
   assert.equal(shownChatTitle(""), "Untitled chat");
   assert.equal(shownChatTitle("   "), "Untitled chat");
+  assert.equal(storedChatTitle(" ".repeat(150)), "", "a long blank question is stored empty, not as a lone ellipsis");
+  assert.equal(shownChatTitle("…"), "Untitled chat", "an older lone-ellipsis title reads Untitled chat");
+  assert.equal(shownChatTitle(" ".repeat(CHAT_TITLE_MAX)), "Untitled chat");
 });
 
 test("the store saves the marked title for a new chat", () => {

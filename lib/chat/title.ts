@@ -7,12 +7,18 @@ const TRAILING = /[\s,;:.\-–—�]+$/u;
  * letters (never inside an emoji, flag or accented letter) and ended with "…", within the limit. */
 export function storedChatTitle(question: string): string {
   if (question.length <= CHAT_TITLE_MAX) return question;
+  // Whole letters where the runtime can tell them; whole code points (never half an emoji) where it cannot.
+  const pieces: Iterable<string> = typeof Intl.Segmenter === "function"
+    ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(question), (s) => s.segment)
+    : Array.from(question);
   let kept = "";
-  for (const { segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(question)) {
-    if (kept.length + segment.length > CHAT_TITLE_MAX - 1) break;
-    kept += segment;
+  for (const piece of pieces) {
+    if (kept.length + piece.length > CHAT_TITLE_MAX - 1) break;
+    kept += piece;
   }
-  return kept.replace(TRAILING, "") + "…";
+  kept = kept.replace(TRAILING, "");
+  // Nothing left to show (only spaces, or one letter longer than the limit): stored empty, shown as "Untitled chat".
+  return kept ? kept + "…" : "";
 }
 
 /** The title as Previous chats shows it. A stored title that ends with "…" was cut and is shown
@@ -20,7 +26,7 @@ export function storedChatTitle(question: string): string {
  * without a broken last letter; an empty one reads "Untitled chat". */
 export function shownChatTitle(title: string): string {
   const t = title.trim();
-  if (!t) return "Untitled chat";
+  if (!t.replace(/…$/, "").replace(TRAILING, "")) return "Untitled chat";
   if (t.endsWith("…")) return t;
   return title.length >= CHAT_TITLE_MAX ? t.replace(/[\uD800-\uDBFF]$/, "").replace(TRAILING, "") + "…" : t;
 }
