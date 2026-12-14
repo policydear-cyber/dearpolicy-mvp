@@ -2593,3 +2593,13 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 :root[data-theme="dark"] .answer-card.printed .answer-card-amount { background: color-mix(in srgb, var(--cover) 30%, var(--surface-2)); }
 /* Dark: the glyph sits dark on the lifted circle (TE, PR 765: the cover colour on the tint fell under 3:1 for travel). */
 :root[data-theme="dark"] .answer-card.printed .answer-card-icon { color: var(--surface); }
+
+/* Ask: a printed figure whose kind of cover is not named (the plain "other" sheet) draws its edge as the dashed
+   unresolved line and keeps a plain header, so it never passes for an accident card, whose slate is close to the plain
+   grey (Live tester, 14 Dec, dark mode). The kind is not known, and the card now looks it. */
+.answer-card.printed[data-card="other"] { border-left-style: dashed; border-left-color: var(--unresolved-line); }
+.answer-card.printed[data-card="other"] .answer-card-amount { background: var(--surface-2); }
+.answer-card.printed[data-card="other"] .answer-card-icon { background: transparent; border: 1.5px dashed var(--unresolved-line); color: var(--ink-2); }
+:root[data-theme="dark"] .answer-card.printed[data-card="other"] { border-left-color: var(--unresolved-line); }
+:root[data-theme="dark"] .answer-card.printed[data-card="other"] .answer-card-amount { background: var(--surface-2); }
+:root[data-theme="dark"] .answer-card.printed[data-card="other"] .answer-card-icon { background: transparent; border: 1.5px dashed var(--unresolved-line); color: var(--ink-2); }

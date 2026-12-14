@@ -50,6 +50,16 @@ test("dark mode lifts the printed card's edge and icon circle off the dark surfa
   assert.match(css, /\.answer-card\.printed \.answer-card-amount \{ background: color-mix\(in srgb, var\(--cover\) 12%, var\(--surface\)\); \}/);
 });
 
+test("a printed card of no named kind is drawn unresolved (dashed edge, plain header), never like an accident card", () => {
+  const css = readFileSync("app/globals.css", "utf8");
+  assert.match(css, /\.answer-card\.printed\[data-card="other"\] \{ border-left-style: dashed; border-left-color: var\(--unresolved-line\); \}/);
+  assert.match(css, /:root\[data-theme="dark"\] \.answer-card\.printed\[data-card="other"\] \{ border-left-color: var\(--unresolved-line\); \}/);
+  assert.match(css, /:root\[data-theme="dark"\] \.answer-card\.printed\[data-card="other"\] \.answer-card-amount \{ background: var\(--surface-2\); \}/);
+  assert.match(css, /:root\[data-theme="dark"\] \.answer-card\.printed\[data-card="other"\] \.answer-card-icon \{ background: transparent; border: 1\.5px dashed var\(--unresolved-line\); color: var\(--ink-2\); \}/);
+  assert.equal(kindOf(card("Sum Assured.", "Lantern Protector")), "other");
+  assert.equal(kindOf(card("Accident Assist Sum Assured.", "Lantern Protector")), "accident");
+});
+
 test("every amount card carries the kind's icon beside the figure", () => {
   assert.match(card("Death Benefit.", "Harbour Plan"), /class="answer-card-amount"><span class="answer-card-icon" aria-hidden="true"><svg/);
 });
