@@ -204,7 +204,7 @@ for (const size of SIZES) {
       await list.locator("summary").click();
       const find = list.getByLabel("Find a chat");
       await expect(find).toBeVisible();
-      await expect(list.locator("#history-find-note")).toHaveText("Looks in the chats loaded below. Load more chats to look further back.");
+      await expect(list.locator("#history-find-note")).toHaveText("Looks in the chats loaded so far. Load more chats to look further back.");
       await expect(list.locator(".history-open")).toHaveCount(6);
       // Delete all comes after the list.
       const y = async (sel: string) => (await list.locator(sel).first().boundingBox())!.y;
@@ -222,6 +222,15 @@ for (const size of SIZES) {
       await find.fill("");
       await expect(list.locator(".history-open")).toHaveCount(6);
       await expect(list.getByRole("button", { name: "Delete all chats" })).toBeVisible();
+      // A delete armed before finding is disarmed by finding: one later tap never deletes.
+      await list.getByRole("button", { name: "Delete all chats" }).click();
+      await expect(list.getByRole("button", { name: "Confirm delete all" })).toBeVisible();
+      await list.getByRole("button", { name: /^Delete chat: Xin Yi/ }).click();
+      await find.fill("arm");
+      await find.fill("");
+      await expect(list.getByRole("button", { name: "Delete all chats" })).toBeVisible();
+      await expect(list.getByRole("button", { name: "Confirm delete all" })).toHaveCount(0);
+      await expect(list.getByRole("button", { name: /^Delete chat: Xin Yi/ })).toHaveText("Delete");
       expect(await issues(page, size.minTarget, [])).toEqual([]);
       expect(errors).toEqual([]);
     });
