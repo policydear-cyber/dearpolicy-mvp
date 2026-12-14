@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { assembleTable, coverKeyOf, sectionKeyOf, type Confirmation, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, declaredCurrency, type SourceDoc } from "@/lib/benefit-table/check";
-import { type ChatRow, amountsFromRows, asksForNobody, namesSomeone, intensiveCareRateOf, chatRows, planTableRows, printedDay, coverStart, coverLabels, citedPages, dropAgreeingDayRules, dropAmountPointers, dropPeopleShutOut, rowLabel, NARROWED_PAGES_NOTE, pagesToSend, keepLabelledAmounts, nameStatesMoney, noteLeftOutAmounts, noteListNotShown, noteWaitingUndated, eventUndated, noteBareSums, listNotShownNote, NO_ROWS_YET, renderTable } from "@/lib/benefit-table/chat";
+import { type ChatRow, amountsFromRows, asksForNobody, namesSomeone, intensiveCareRateOf, chatRows, planTableRows, printedDay, coverStart, coverLabels, citedPages, dropAgreeingDayRules, dropAmountPointers, dropPeopleShutOut, rowLabel, NARROWED_PAGES_NOTE, pagesToSend, keepLabelledAmounts, nameStatesMoney, noteLeftOutAmounts, noteListNotShown, noteWaitingUndated, eventUndated, noteAlsoInDocuments, alsoInNote, noteBareSums, listNotShownNote, NO_ROWS_YET, renderTable } from "@/lib/benefit-table/chat";
 import { escapeText, PAGES_LEFT_OUT, PAGES_NOTE, spouseMeant, type Household } from "@/lib/simple-chat/library";
 import { LEFT_OUT_AMOUNT, NOTHING_SHOWN, libraryGroups, readModelAnswer, stayBlock, stayDaysSaid, verifyAnswer } from "@/lib/simple-chat/verify";
 import { CONFIRM_AMOUNT_STEP } from "@/lib/simple-chat/declutter";
@@ -1723,6 +1723,36 @@ test("asked what would be paid, with no date for the event, a card inside a date
   assert.equal(eventUndated("If I have a stroke, what would I get?"), true);
   assert.equal(eventUndated("I have a stroke now, what would I get?"), false);
   assert.equal(eventUndated("I had a stroke in 2025, what would I get?"), false);
+});
+test("in an answer about an event, a cover of the same kind the answer never mentions is named in one note, never with an amount (live 14 Dec)", () => {
+  const amb = rows.find((r) => r.person === "Lim Ah Kow" && r.benefit === "Ambulance Cost")!;
+  const mk = (id: string, cover: string, benefit: string, over: Partial<ChatRow> = {}): ChatRow => ({ ...amb, id, cover, benefit, coverKey: coverKeyOf({ product: amb.product, cover, plan: null }), ...over });
+  const ci = mk("R980", "CRITICAL ILLNESS PLAN", "Critical Illness Benefit");
+  const early = mk("R981", "EARLY CRISIS COVER", "Sum Assured");
+  const earlyTwin = mk("R982", "EARLY CRISIS COVER", "Coverage against 10 early critical illnesses");
+  const herEarly = mk("R983", "EARLY CRISIS COVER", "Sum Assured", { person: "Tan Mei Ling" });
+  const all = [...rows, ci, early, earlyTwin, herEarly];
+  const st = (row: string, over: Record<string, unknown> = {}) => ({ kind: "amount", text: "x", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [],
+    alternativeGroup: null, perDay: null, ofBill: null, row, eventFit: "on_list", waiting: null, ...over });
+  const run = (statements: unknown[], now = new Date("2026-12-14T08:00:00Z")) => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements }, all, HOUSE, now, "What do I get if diagnosed with a critical illness?").report;
+  const got = run([st("R980")]);
+  assert.deepEqual(got.alsoIn, [{ cover: "EARLY CRISIS COVER", people: ["Lim Ah Kow"] }], "one entry for the cover's two rows; Tan Mei Ling has no card");
+  assert.equal(alsoInNote(got.alsoIn!), "Also in your documents, not part of this answer: EARLY CRISIS COVER (Lim Ah Kow). Ask about it by name to see what it pays and whether it applies.");
+  assert.doesNotMatch(alsoInNote(got.alsoIn!), /\d/, "no amount");
+  const noted = noteAlsoInDocuments([{ id: "a", kind: "amount", text: "x" }], got, (id, text) => ({ id, kind: "uncertainty", text }));
+  assert.equal(noted.length, 2);
+  assert.equal(noteAlsoInDocuments(noted, got, (id, text) => ({ id, kind: "uncertainty", text })).length, 2, "once");
+  // Any row of that cover named by the answer, in any statement (a fact, a ruled-out amount): the answer considered it.
+  assert.equal(run([st("R980"), { ...st("R982"), kind: "fact", amount: null }]).alsoIn, undefined);
+  assert.equal(run([st("R980"), st("R981", { eventFit: "not_on_list" })]).alsoIn, undefined);
+  // Not about an event, or no card of that kind: no note.
+  assert.equal(run([st("R980", { eventFit: "no_event" })]).alsoIn, undefined);
+  assert.ok(!run([st(amb.id)]).alsoIn?.some((x) => x.cover === "EARLY CRISIS COVER"), "an accident card brings no critical illness cover");
+  // A premium row, a cover not in force or ended, and a row with no figure are never named.
+  for (const over of [{ premium: true as const }, { notInForce: "Manual Lapse" }, { coverEnded: "01/01/2026" }, { figure: { kind: "words", text: "as per schedule" } as never }]) {
+    const odd = [...rows, ci, mk("R981", "EARLY CRISIS COVER", "Sum Assured", over)];
+    assert.equal(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, odd, HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn, undefined, JSON.stringify(over));
+  }
 });
 test("a benefit the question asks about by name is never hidden as not described (live run 23 Oct, H7)", () => {
   const amb = rows.find((r) => r.person === "Lim Ah Kow" && r.benefit === "Ambulance Cost")!;

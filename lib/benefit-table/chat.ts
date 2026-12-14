@@ -10,7 +10,7 @@ import type { BenefitTable, Figure, PersonCover, TableRow } from "./assemble";
 import type { Source } from "./check";
 import { benefitNamesRead, figureText, periodWords } from "./assemble";
 import { benefitName, benefitNames, qualifierText } from "./headline";
-import { kindOfName } from "@/components/cover-kinds";
+import { coverSheet, kindOfName } from "@/components/cover-kinds";
 import type { Household } from "@/lib/simple-chat/library";
 import { documentId, escapeText, unreadable } from "@/lib/simple-chat/library";
 import { type ServerFigure, LEFT_OUT_AMOUNT, LEFT_OUT_FACT, docLabel, childrenSaid, conditionApplies, locateQuote, matchMember, membersNamedIn, readModelAnswer, rowWithContinuation, sentences, statesMoney, readStayRule, documentOwnWords, verifyAnswer, type StayRule } from "@/lib/simple-chat/verify";
@@ -73,6 +73,10 @@ export type RowReport = {
   /** Cards shown although a dated waiting period has not ended, because the household gave no date for the event: each
    * gets a note with the day the waiting period ends (noteWaitingUndated). */
   waitingUndated?: { label: string; name: string; person: string; ends: string; from: string; days: number }[];
+  /** Covers of the same kind as a card's (critical illness, death ...), held by a person who has a card, with a figure in
+   * the table, that the answer never mentions: named in one note so a documented benefit is never silently left out
+   * (noteAlsoInDocuments). */
+  alsoIn?: { cover: string; people: string[] }[];
   /** A card for a cover's own sum insured whose cover names no event it is paid on, given in an answer about an event
    * (noteBareSums). */
   bareSums?: { label: string; name: string; person: string; event: boolean; listed?: boolean }[];
@@ -1310,6 +1314,8 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
   if (!rows.length && report.dropped.length)
     statements.push({ kind: "uncertainty", text: NO_ROWS_YET, person: null, document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null });
   const asked = (json as { question?: unknown }).question;
+  const alsoIn = alsoInDocuments(rows, (json as { statements: Record<string, unknown>[] }).statements, new Set(Object.keys(report.cards!)), new Set(ruledOut.keys()));
+  if (alsoIn.length) report.alsoIn = alsoIn;
   return { json: { ...(json as object), statements, ...(ask && !(typeof asked === "string" && asked.trim()) ? { question: ask } : {}) }, report };
 }
 /** A row's section and benefit together: "Simple Fracture or Other Fracture: Arm, Elbow, Wrist or Ribs (Other Fracture)". */
@@ -2293,6 +2299,57 @@ export function noteLeftOutAmounts<T extends { id: string; kind: string; text: s
   if (!notes.length && !missing) return statements;
   return [...statements.filter((s) => !(s.id === "left-out-fact" && s.text === LEFT_OUT_FACT)), ...notes.map((n, i) => make(`withheld-amount-${i + 1}`, n)),
     ...(missing ? [make("left-out-amount", LEFT_OUT_AMOUNT)] : [])];
+}
+
+/** A row's kind of cover: its benefit's own name first ("Coverage against 10 early critical illnesses"), else its cover's
+ * and product's ("Early Crisis Cover Provider" under a critical illness plan). "other" when neither says. */
+function rowKind(r: ChatRow): string {
+  const own = kindOfName(r.benefit).id;
+  return own !== "other" ? own : coverSheet(r.product ?? "", r.cover ?? "").card;
+}
+/** In an answer about an event: for each person with a card, the covers of the same kind as one of that person's cards that
+ * hold a figure in the table but that the answer never mentions (no statement names any of the cover's rows, none is ruled
+ * out, and none is carded). Not premiums, not covers marked not in force or ended. Live 14 Dec: the same two-person
+ * critical illness question showed a S$300,000 early critical illness cover in one answer and left it out of the next two. */
+export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unknown>[] | undefined, carded: Set<string>, ruled: Set<string>): { cover: string; people: string[] }[] {
+  const list = (statements ?? []).filter((x) => x && typeof x === "object");
+  if (!list.some((x) => x.kind === "amount" && typeof x.eventFit === "string" && x.eventFit !== "no_event")) return [];
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const named = new Set(list.flatMap((x) => (typeof x.row === "string" ? [x.row.trim().toUpperCase()] : [])));
+  // A cover is "mentioned" when any of its rows for that person is named, ruled out or carded.
+  const coverOf = (r: ChatRow) => `${baseName(r.person)}|${r.coverKey}`;
+  const mentioned = new Set([...named, ...ruled, ...carded].flatMap((id) => { const r = byId.get(id); return r ? [coverOf(r)] : []; }));
+  const kinds = new Map<string, Set<string>>();
+  for (const id of carded) {
+    const r = byId.get(id);
+    if (!r || r.premium) continue;
+    const k = rowKind(r);
+    if (k === "other") continue;
+    const who = baseName(r.person);
+    if (!kinds.has(who)) kinds.set(who, new Set());
+    kinds.get(who)!.add(k);
+  }
+  const out = new Map<string, string[]>();
+  for (const r of rows) {
+    const who = baseName(r.person);
+    if (r.premium || r.notInForce || r.coverEnded || mentioned.has(coverOf(r)) || !kinds.get(who)?.has(rowKind(r))) continue;
+    if (r.figure.kind !== "printed" && r.figure.kind !== "worked_out") continue;
+    const name = (r.cover || r.product || "").trim();
+    if (!name) continue;
+    const people = out.get(name) ?? [];
+    if (!people.includes(who)) people.push(who);
+    out.set(name, people);
+  }
+  return [...out.entries()].map(([cover, people]) => ({ cover, people }));
+}
+const andList = (items: string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+export const alsoInNote = (items: { cover: string; people: string[] }[]) =>
+  `Also in your documents, not part of this answer: ${items.map((x) => `${x.cover} (${andList(x.people)})`).join("; ")}. Ask about it by name to see what it pays and whether it applies.`;
+/** One note at the end naming the covers the answer left out (alsoInDocuments). */
+export function noteAlsoInDocuments<T extends { id: string; kind: string; text: string }>(statements: T[], report: RowReport, make: (id: string, text: string) => T): T[] {
+  if (!report.alsoIn?.length) return statements;
+  const text = alsoInNote(report.alsoIn);
+  return statements.some((s) => s.text === text) ? statements : [...statements, make("also-in-documents", text)];
 }
 
 /** The note under a card for a list cover whose list the pages shown do not print: the amount is what the cover pays if
