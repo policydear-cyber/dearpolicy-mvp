@@ -313,6 +313,8 @@ jobs:
         run: npm run format:home-load-error-test
       - name: Late-loading sections (Documents folders and Records payments are placed so they do not push content already on screen)
         run: npm run format:late-section-shift-test
+      - name: Saved chat titles (a long first question is cut between whole letters and ends with "…"; a blank one reads Untitled chat)
+        run: npm run format:chat-title-test
       - name: Phone tap targets (Coverage tabs and rows, Learn chips, Yearly/Monthly toggle are 44px)
         run: npm run format:tap-target-test
       - name: Landing currency line (plain words about a bare dollar sign)
