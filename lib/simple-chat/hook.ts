@@ -563,6 +563,9 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
   const shownFor = [...new Set((answer.statements ?? []).flatMap((st) => st.amount && st.personName ? [st.personName] : []))];
   // Where the time went (kept with the turn, no household text): reading the library and table, the model, the checks.
   const timing = { loadMs, modelMs, checkMs: Date.now() - started - modelMs };
+  // The same, in the server log, so a slow answer's cause can be read without the database (roadmap: answer speed, a
+  // two-person answer took 46 s on 14 Dec). Numbers and the model's id only: no household, person or document text.
+  console.info(`simple chat timing load=${loadMs}ms model=${modelMs}ms check=${timing.checkMs}ms output=${reply.usage.output}tok input=${reply.usage.input + reply.usage.cacheRead + reply.usage.cacheWrite}tok second=${eachPerson ? (eachPerson.skipped ?? "yes") : "no"} amounts=${(answer.statements ?? []).filter((st) => st.amount).length} model_id=${reply.model}`);
   const turns = [...(prior.simpleChat?.turns ?? []), { model: reply.model, usage: ledgerUsage(reply.usage, LIBRARY_CACHE_WRITE_RATE), ms: Date.now() - started, timing, ...(eachPerson ? { eachPerson } : {}), answerId: answer.answerId, people: shownFor, subjects: subjects.people, report: fromRows.report ? { ...report, dropped: [...fromRows.report.dropped.map((d) => ({ kind: "amount", ...d })), ...report.dropped] } : report }].slice(-12);
   // A replacement ("actually it's Daniel, not Grace") makes the earlier answers with the replaced person's figures out of
   // date: reopening the chat shows them as replaced by this one (lib/chat/stale-answers.ts).
