@@ -447,7 +447,7 @@ function ChatContent(){
   const findWords=history.length>=HISTORY_FIND_FROM?historyFind.toLowerCase().split(/\s+/).filter(Boolean):[];
   // Two saved chats with the same question, person and day would read alike; those two also show the time.
   // Titles that differ only in capitals or spaces read alike, so they count as the same question.
-  const sameTitle=(a:string,b:string)=>a.trim().replace(/\s+/g," ").toLowerCase()===b.trim().replace(/\s+/g," ").toLowerCase();
+  const sameTitle=(a:string,b:string)=>a.normalize("NFC").trim().replace(/\s+/g," ").toLowerCase()===b.normalize("NFC").trim().replace(/\s+/g," ").toLowerCase();
   const chatPerson=(chat:SavedChat)=>family.find(p=>p.id===chat.family_member_id)?.display_name??"Whole family";
   const chatWhen=(chat:SavedChat)=>{const day=sgDate(chat.updated_at);const twin=history.some(o=>o.id!==chat.id&&sameTitle(o.title,chat.title)&&o.family_member_id===chat.family_member_id&&sgDate(o.updated_at)===day);return twin?day+", "+new Date(chat.updated_at).toLocaleTimeString("en-SG",{hour:"numeric",minute:"2-digit"}):day;};
   const foundChats=findWords.length?history.filter(chat=>{const hay=(chat.title+" "+(family.find(p=>p.id===chat.family_member_id)?.display_name??"Whole family")).toLowerCase();return findWords.every(w=>hay.includes(w));}):history;

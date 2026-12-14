@@ -385,6 +385,9 @@ for (const size of SIZES) {
         { id: "l-1", family_member_id: null, title: cut, updated_at: "2026-11-13T08:00:00Z", revision: "1" },
         { id: "l-2", family_member_id: null, title: whole, updated_at: "2026-11-12T08:00:00Z", revision: "1" },
         { id: "l-3", family_member_id: null, title: "   ", updated_at: "2026-11-11T08:00:00Z", revision: "1" },
+        // The same words in two Unicode forms look identical, so they are look-alikes too.
+        { id: "l-4", family_member_id: null, title: "Caf\u00e9 bill claim", updated_at: "2026-11-10T09:00:00Z", revision: "1" },
+        { id: "l-5", family_member_id: null, title: "Cafe\u0301 bill claim", updated_at: "2026-11-10T08:00:00Z", revision: "1" },
       ];
       await mockHousehold(page, {});
       await page.route("**/api/chat/history?*", (route) => route.request().method() === "GET" ? json(route, { conversations: chats, nextCursor: null }) : route.fallback());
@@ -396,6 +399,8 @@ for (const size of SIZES) {
       await expect(rows.nth(1)).toContainText(`${whole}Whole family`);
       await expect(rows.nth(1)).not.toContainText("…");
       await expect(rows.nth(2)).toContainText("Untitled chatWhole family");
+      await expect(rows.nth(3).locator("small")).toHaveText(/^Whole family · 10 Nov 2026, \d/);
+      await expect(rows.nth(4).locator("small")).toHaveText(/^Whole family · 10 Nov 2026, \d/);
       await expect(list.getByRole("button", { name: "Delete chat: Untitled chat, Whole family, 11 Nov 2026", exact: true })).toHaveCount(1);
       await expect(list.getByRole("button", { name: `Delete chat: ${cut.trimEnd()}…, Whole family, 13 Nov 2026`, exact: true })).toHaveCount(1);
     });
