@@ -94,9 +94,10 @@ function CoverCard({cover,rows,reading,listedWith,shared,sameAs}:{cover:Cover;ro
         </tbody></table></details>:null}
   </>;
   // Drawn as a policy sheet in its kind's colour, as on Home (navy is hospital everywhere). Decoration only, never a status.
-  // A cover its schedule marks as not in force ("Manual Lapse") is never drawn in a vivid kind colour: colour is never a status.
+  // A cover its schedule marks as not in force ("Manual Lapse") is not a sheet in the wallet: a plain dashed page, never a
+  // kind colour and never the grey of a cover whose kind is unknown (Live tester, 14 Dec). Its status stays in words.
   const sheet=coverSheet(cover.product,cover.cover);
-  return <article className="cov-cover" data-testid="table-cover" data-card={cover.notInForce?"other":sheet.card}>
+  return <article className="cov-cover" data-testid="table-cover" data-card={cover.notInForce?"lapsed":sheet.card}>
     <header className="cov-cover-head">
       <span className="cov-cover-icon"><Icon name={sheet.icon}/></span>
       <div className="cov-cover-name"><strong>{coverName(cover)}</strong>{coverLine(cover)?<small>{coverLine(cover)}</small>:null}</div>
