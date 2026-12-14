@@ -57,7 +57,8 @@ const plainInsurer = (insurer: string | null | undefined) => {
  * first ("Singapore Life MINDEF & MHA Group Insurance", never "SGGRP_COI_APP"); else who it is for. Never a code, a file
  * name, or a guess from another folder. */
 export function folderTitle(folder: FolderView, docs: Map<string, FolderDoc>): string {
-  if (folder.name) return folder.name;
+  // A name of only spaces is no name: the folder is titled from its documents, never shown blank.
+  if (folder.name?.trim()) return folder.name.trim();
   const inIt = folder.documents.map((d) => ({ slot: d.slot, doc: docs.get(d.policyId) })).filter((d): d is { slot: FolderSlot | null; doc: FolderDoc } => !!d.doc);
   const named = [...inIt.filter((d) => d.slot === "schedule"), ...inIt].find((d) => plainName(d.doc.product_name));
   if (named) {
@@ -150,7 +151,7 @@ export function policyStarters(docs: FolderDoc[], folders: FolderView[], handled
 export function cardFolderNames(folders: FolderView[], title: (f: FolderView) => string): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const f of folders) {
-    if (!f.name && f.documents.length === 1) continue;
+    if (!f.name?.trim() && f.documents.length === 1) continue;
     for (const d of f.documents) (out[d.policyId] ??= []).push(title(f));
   }
   return out;

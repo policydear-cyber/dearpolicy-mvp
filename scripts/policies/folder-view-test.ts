@@ -156,6 +156,14 @@ test("C1 a card names its folders, but not an unnamed folder of that document al
   // A document in two folders: the unnamed folder of it alone is dropped, the other kept.
   assert.deepEqual(cardFolderNames([f({ id: "x", documents: [{ policyId: "w", slot: "wording" }] }), f({ id: "y", documents: [{ policyId: "w", slot: "wording" }, { policyId: "s", slot: "schedule" }] })], t), { w: ["auto-y"], s: ["auto-y"] });
 });
+test("C3 a folder name of only spaces is no name: titled from its documents, and left off a lone document's card", () => {
+  const t = (x: FolderView) => x.name?.trim() || `auto-${x.id}`;
+  assert.deepEqual(cardFolderNames([f({ id: "a", name: "   ", documents: [{ policyId: "s1", slot: "schedule" }] })], t), {});
+  assert.deepEqual(cardFolderNames([f({ id: "b", name: " Mum's plan ", documents: [{ policyId: "s2", slot: "schedule" }] })], t), { s2: ["Mum's plan"] });
+  const docs = new Map<string, FolderDoc>([["s3", { id: "s3", product_name: "Shield Plan", insurer: "Osprey Life" } as FolderDoc]]);
+  assert.equal(folderTitle(f({ name: "  ", documents: [{ policyId: "s3", slot: "schedule" }] }), docs), folderTitle(f({ name: null, documents: [{ policyId: "s3", slot: "schedule" }] }), docs));
+  assert.equal(folderTitle(f({ name: "  Mum's plan ", documents: [] }), docs), "Mum's plan");
+});
 test("C2 the Documents page takes its card folder line from cardFolderNames", () => {
   const src = readFileSync("app/policies/page.tsx", "utf8");
   assert.ok(src.includes("setFolderNames(cardFolderNames(folders, title));"));
