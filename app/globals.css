@@ -466,7 +466,7 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .accuracy-warning { display: grid; grid-template-columns: 1fr; gap: var(--sp-1); align-items: start; }
 .accuracy-warning.partial { background: var(--unresolved-tint); color: var(--unresolved-text); border: 1px dashed var(--unresolved-line); }
 .accuracy-warning.danger { background: var(--critical-tint); color: var(--critical); border-color: var(--critical-line); }
-.accuracy-warning .warning-next summary { cursor: pointer; font-weight: 650; padding: var(--sp-3) 0; line-height: 18px; }
+.accuracy-warning .warning-next summary { cursor: pointer; font-weight: 650; padding: var(--sp-3) 0; line-height: 18px; min-height: 44px; box-sizing: border-box; }
 .accuracy-warning .warning-next small { display: block; margin-top: var(--sp-1); }
 .accuracy-warning b { font-size: var(--fs-xs); }
 .accuracy-warning span { font-size: var(--fs-xs); line-height: 1.45; }
