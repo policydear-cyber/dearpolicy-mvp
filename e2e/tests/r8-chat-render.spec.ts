@@ -274,6 +274,39 @@ for (const size of SIZES) {
       await expect(list.getByLabel("Find a chat")).toHaveCount(0);
     });
 
+    test("Previous chats: the same question asked twice in a day shows the time, so the two can be told apart", async ({ page }) => {
+      const q = "What does early cancer pay?";
+      const chats = [
+        { id: "t-1", family_member_id: null, title: q, updated_at: "2026-11-13T07:00:00Z", revision: "1" },
+        { id: "t-2", family_member_id: null, title: q, updated_at: "2026-11-13T03:00:00Z", revision: "1" },
+        { id: "t-3", family_member_id: null, title: q, updated_at: "2026-11-11T03:00:00Z", revision: "1" },
+        ...Array.from({ length: 4 }, (_, i) => ({ id: `o-${i}`, family_member_id: null, title: `Question number ${i}`, updated_at: `2026-11-0${i + 1}T08:00:00Z`, revision: "1" })),
+      ];
+      await mockHousehold(page, {});
+      await page.route("**/api/chat/history?*", (route) => route.request().method() === "GET" ? json(route, { conversations: chats, nextCursor: null }) : route.fallback());
+      await openChat(page);
+      const list = page.locator("details.chat-history");
+      await list.locator("summary").click();
+      const when = list.locator(".history-open small");
+      await expect(when).toHaveCount(7);
+      // The two asked on 13 Nov carry a time, and different ones; the one from 11 Nov and the rest show the day only.
+      const first = await when.nth(0).textContent(), second = await when.nth(1).textContent();
+      expect(first).toMatch(/^Whole family · 13 Nov 2026, \d/);
+      expect(second).toMatch(/^Whole family · 13 Nov 2026, \d/);
+      expect(first).not.toBe(second);
+      await expect(when.nth(2)).toHaveText("Whole family · 11 Nov 2026");
+      await expect(when.nth(3)).toHaveText("Whole family · 1 Nov 2026");
+      // Each Delete names its own chat, so a screen reader can tell the two apart too.
+      await expect(list.getByRole("button", { name: `Delete chat: ${q}, ${first!.replace("Whole family · ", "")}` })).toHaveCount(1);
+      // While finding, the heading says how many of the saved chats are shown.
+      await expect(list.locator("summary")).toHaveText("Previous chats · 7");
+      await list.getByLabel("Find a chat").fill("early cancer");
+      await expect(list.locator(".history-open")).toHaveCount(3);
+      await expect(list.locator("summary")).toHaveText("Previous chats · 3 of 7");
+      await list.getByLabel("Find a chat").fill("");
+      await expect(list.locator("summary")).toHaveText("Previous chats · 7");
+    });
+
     test("Previous chats: a short list has no find box", async ({ page }) => {
       await mockHousehold(page, {});
       await openChat(page);
