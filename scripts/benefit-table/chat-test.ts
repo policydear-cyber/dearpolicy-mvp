@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { assembleTable, coverKeyOf, sectionKeyOf, type Confirmation, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, declaredCurrency, type SourceDoc } from "@/lib/benefit-table/check";
-import { type ChatRow, amountsFromRows, asksForNobody, namesSomeone, intensiveCareRateOf, chatRows, planTableRows, printedDay, coverStart, coverLabels, citedPages, dropAgreeingDayRules, dropAmountPointers, dropPeopleShutOut, rowLabel, NARROWED_PAGES_NOTE, pagesToSend, keepLabelledAmounts, nameStatesMoney, noteLeftOutAmounts, noteListNotShown, noteBareSums, listNotShownNote, NO_ROWS_YET, renderTable } from "@/lib/benefit-table/chat";
+import { type ChatRow, amountsFromRows, asksForNobody, namesSomeone, intensiveCareRateOf, chatRows, planTableRows, printedDay, coverStart, coverLabels, citedPages, dropAgreeingDayRules, dropAmountPointers, dropPeopleShutOut, rowLabel, NARROWED_PAGES_NOTE, pagesToSend, keepLabelledAmounts, nameStatesMoney, noteLeftOutAmounts, noteListNotShown, noteWaitingUndated, eventUndated, noteBareSums, listNotShownNote, NO_ROWS_YET, renderTable } from "@/lib/benefit-table/chat";
 import { escapeText, PAGES_LEFT_OUT, PAGES_NOTE, spouseMeant, type Household } from "@/lib/simple-chat/library";
 import { LEFT_OUT_AMOUNT, NOTHING_SHOWN, libraryGroups, readModelAnswer, stayBlock, stayDaysSaid, verifyAnswer } from "@/lib/simple-chat/verify";
 import { CONFIRM_AMOUNT_STEP } from "@/lib/simple-chat/declutter";
@@ -1661,6 +1661,46 @@ test("a card inside a waiting period is never shown: the model gives the period 
   assert.equal(both.report.labels.length, 0);
 });
 
+test("asked what would be paid, with no date for the event, a card inside a dated waiting period is shown with the day it ends (live 14 Dec)", () => {
+  const amb = rows.find((r) => r.person === "Lim Ah Kow" && r.benefit === "Ambulance Cost")!;
+  const row: ChatRow = { ...amb, id: "R970", cover: "CRITICAL ILLNESS PLAN", benefit: "Critical Illness Benefit", coverKey: coverKeyOf({ product: amb.product, cover: "CRITICAL ILLNESS PLAN", plan: null }), coverSince: "19/10/2026" };
+  const run = (question: string, waiting: unknown, earlier: string[] = [], now = new Date("2026-12-14T08:00:00Z")) => {
+    const fromRows = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", text: "x", person: "Lim Ah Kow", document: null, quote: null, amount: null,
+      percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, row: row.id, eventFit: "on_list", waiting }] }, [...rows, row], HOUSE, now, question, earlier);
+    return fromRows;
+  };
+  const W = { applies: "unsure", days: 90, from: "19/10/2026" };
+  const asked = "What do we each get if diagnosed with a critical illness?";
+  const kept = run(asked, W);
+  assert.equal(kept.report.labels.length, 1, "shown");
+  assert.deepEqual(kept.report.waitingUndated, [{ label: kept.report.labels[0], name: kept.report.waitingUndated![0].name, person: "Lim Ah Kow", days: 90, from: "19/10/2026", ends: "17/01/2027" }]);
+  // The note sits under the card, once.
+  const { answer: a } = verifyAnswer(HOUSE, readModelAnswer(kept.json)!, [asked], new Set(kept.report.labels));
+  const noted = noteWaitingUndated(a.statements ?? [], kept.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }) as never);
+  const at = noted.findIndex((x) => x.amount);
+  assert.match(noted[at + 1].text, /: a 90-day waiting period printed for this cover runs from 19\/10\/2026 to 17\/01\/2027\. If the event is one it covers and happens before 17\/01\/2027, this amount is not paid; the insurer confirms\.$/);
+  assert.equal(noted.length, (a.statements ?? []).length + 1);
+  // "yes" too, when nothing says when.
+  assert.equal(run(asked, { ...W, applies: "yes" }).report.labels.length, 1);
+  // The household says when, or that it has happened: the card stays hidden, as before.
+  for (const q of ["I was just diagnosed with cancer, what do I get?", "What do I get if diagnosed last week?", "If I am diagnosed today what do I get?", "What would I get if diagnosed on 01/12/2026?",
+    "What would I get if diagnosed on 1 Dec?", "My wife has been diagnosed with cancer. What would we get if we claim?", "I have cancer. What would I get?"])
+    assert.equal(run(q, W).report.labels.length, 0, q);
+  assert.equal(run(asked, W, ["She was diagnosed yesterday."]).report.labels.length, 0, "an earlier message said when");
+  // Not a question of what would be paid: today is the event's date, as before.
+  assert.equal(run("Diagnosed with cancer, what do I get?", W).report.labels.length, 0);
+  // A waiting period that cannot be dated is still never taken as over.
+  assert.equal(run(asked, { applies: "unsure", days: 90, from: null }).report.labels.length, 0);
+  // Past the period, or one that does not apply: shown with no note.
+  assert.equal(run(asked, W, [], new Date("2027-01-18T02:00:00Z")).report.waitingUndated, undefined);
+  assert.equal(run(asked, { ...W, applies: "no" }).report.waitingUndated, undefined);
+  assert.equal(run(asked, { ...W, applies: "no" }).report.labels.length, 1);
+  assert.equal(eventUndated("How much would I get if I had a stroke?"), true);
+  assert.equal(eventUndated("What happens when I get diagnosed?"), true);
+  assert.equal(eventUndated("If I have a stroke, what would I get?"), true);
+  assert.equal(eventUndated("I have a stroke now, what would I get?"), false);
+  assert.equal(eventUndated("I had a stroke in 2025, what would I get?"), false);
+});
 test("a benefit the question asks about by name is never hidden as not described (live run 23 Oct, H7)", () => {
   const amb = rows.find((r) => r.person === "Lim Ah Kow" && r.benefit === "Ambulance Cost")!;
   const aid: ChatRow = { ...amb, id: "R960", benefit: "Mobility aid upon Accidental Total & Permanent Disablement" };
