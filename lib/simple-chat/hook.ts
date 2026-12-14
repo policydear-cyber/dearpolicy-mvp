@@ -437,17 +437,25 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
   }
   let modelMs = Date.now() - started;
   // The checks every model reply goes through, in order; a reply asked again (asksWhoseOnly) goes through them all too.
+  // Where the server checks' time goes, step by step, for the timing line (numbers only).
+  const laps: Record<string, number> = {};
+  let lapAt = Date.now();
+  const mark = (step: string) => { const at = Date.now(); laps[step] = (laps[step] ?? 0) + at - lapAt; lapAt = at; };
   const checkReply = (json: unknown, fixed: boolean) => {
+    lapAt = Date.now();
     // The model's statements for anyone the turn is not about are left out before anything is built from them.
     json = keepToSubjects(json, subjects, household);
+    mark("subjects");
     // With the benefit table, every amount is rewritten from the row it names (or dropped) before the usual checks.
     const fromRows: { json: unknown; report: RowReport | null } = rows && !fixed ? amountsFromRows(json, rows, household, now, message, history.filter((t) => t.role === "user").map((t) => t.text).reverse(),
       !context.conversation.family_member_id && asksForNobody([message, ...history.filter((t) => t.role === "user").map((t) => t.text)], household, rows), table ? withheldRows(table, household) : []) : { json: json, report: null };
+    mark("rows");
     const parsed = readModelAnswer(fromRows.json);
     const asked = [message, ...history.filter((t) => t.role === "user").map((t) => t.text).reverse()];
     // Each document's benefit-table state, so a point about whether a file was read says what other answers say of it.
     if (live?.states) for (const d of household.documents) d.tableState = live.states.get(d.policyId) ?? null;
     const { answer, report } = parsed ? verifyAnswer(household, parsed, asked, new Set(fromRows.report?.labels ?? []), fromRows.report?.figures ?? []) : verifyAnswer(household, { bottomLine: NO_ANSWER, statements: [], nextSteps: [], question: null });
+    mark("verify");
     if (fromRows.report && answer.statements) {
       const { kept, refused } = keepLabelledAmounts(answer.statements, fromRows.report);
       // A condition point whose words its card already shows is said once, on the card.
@@ -467,6 +475,7 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
       // A plan's own sum insured given in an answer about an event says what it is (live check 14 Dec).
       answer.statements = noteBareSums(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
     }
+    mark("row_notes");
     // And what the checks built (an owner's label, a card) for anyone the turn is not about goes too.
     report.sentencesLeftOut.push(...keepAnswerToSubjects(answer, subjects, household));
     // An amount from a policy the household said it did not renew for that person never stands as their cover.
@@ -478,6 +487,7 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
     // says so nowhere (components/answer-cards.tsx). Only a card the server ties to a premium row is marked.
     const chargedLabels = new Set(fromRows.report?.premiumLabels ?? []);
     for (const s of answer.statements ?? []) if (s.amount && chargedLabels.has(s.text)) (s as { charged?: true }).charged = true;
+    mark("person_notes");
     // Points were given, none survived the checks, and the bottom line introduces them: the answer says so, never a bare
     // introduction to nothing. A bottom line that answers on its own stands alone (live run 23 Oct, E2).
     if (parsed?.statements.length && !(answer.statements ?? []).length && INTRODUCES.test(answer.bottomLine ?? answer.summary ?? "")) answer.statements = [{ id: "nothing-shown", kind: "uncertainty", text: NOTHING_SHOWN, fullText: NOTHING_SHOWN, conditions: [] }];
@@ -521,7 +531,10 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
       }
     }
   }
+  // Deciding whether to ask again (asksWhoseOnly); with a second call, that call's time is not a check.
+  if (!secondMs) mark("whose");
   const { fromRows, answer, report } = checked;
+  lapAt = Date.now();
   // The answer, not the checks behind it: notes that only narrate a check are taken out (the checks still ran, and what
   // they left out stays in the turn's report).
   // Rows of a printed figures table are shown as a table, not as quoted strings.
@@ -532,9 +545,11 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
   // introduction to nothing (Critic #546 LOW-3; the same rule as after the checks).
   if (fragments.length && !(answer.statements ?? []).length && INTRODUCES.test(answer.bottomLine ?? answer.summary ?? "")) answer.statements = [{ id: "nothing-shown", kind: "uncertainty", text: NOTHING_SHOWN, fullText: NOTHING_SHOWN, conditions: [] }];
   report.sentencesLeftOut.push(...declutterAnswer(answer));
+  mark("tidy");
   // An overview's bottom line that names three or more things becomes its subject and a list (DC, 18 Nov 2026).
   report.sentencesLeftOut.push(...listFromBottomLine(answer, { names: household.members.map((m) => m.name), aboutDocuments: aboutLibrary(message),
     products: household.documents.filter((d) => !d.supersededAt && !NO_COVER_READING_ROLES.includes(d.documentRole ?? "")).map((d) => d.productName ?? "") }));
+  mark("list");
   // A question about what is not covered, answered for one policy among several: the others that print exclusions are named.
   if (reply.model !== "no-documents" && reply.model !== "unknown-person") {
     const text = [answer.bottomLine, answer.summary, ...(answer.statements ?? []).flatMap((st) => [st.text, st.fullText])].filter((x): x is string => typeof x === "string").join(" ");
@@ -548,12 +563,14 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
     const others = says && !narrowed ? otherExclusionsNote(household, message, text, (d) => docLabel(household, d), scoped ? [scoped] : null) : null;
     if (others) answer.statements = [...(answer.statements ?? []), { id: OTHER_EXCLUSIONS_ID, kind: "uncertainty", text: others, fullText: others, conditions: [] }];
   }
+  mark("exclusions");
   // How to reach the insurer, as the household's own documents print it, when the answer gives next steps or is about
   // claiming. Read by the server from the stored pages; never the model's words.
   if (reply.model !== "no-documents" && reply.model !== "unknown-person" && contactsHelp(answer, message)) {
     const contacts = insurerContactsFor(household, answer, (d) => docLabel(household, d), message);
     if (contacts.length) answer.insurerContacts = contacts;
   }
+  mark("contacts");
   answer.conversationId = conversation.id;
   answer.conversationRevision = conversation.revision + 1;
   enforceLiveChatMonetaryBoundary(answer, { claimContext: false });
@@ -562,13 +579,14 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
   // What the server left out is kept with the turn: an identity number in it is masked too.
   maskIdentityNumbers(report);
   if (fromRows.report) maskIdentityNumbers(fromRows.report);
+  mark("mask");
   answer.answerId = randomUUID();
   const shownFor = [...new Set((answer.statements ?? []).flatMap((st) => st.amount && st.personName ? [st.personName] : []))];
   // Where the time went (kept with the turn, no household text): reading the library and table, the model, the checks.
   const timing = { loadMs, modelMs, checkMs: Date.now() - started - modelMs };
   // The same, in the server log, so a slow answer's cause can be read without the database (roadmap: answer speed, a
   // two-person answer took 46 s on 14 Dec). Numbers and the model's id only: no household, person or document text.
-  console.info(`simple chat timing load=${loadMs}ms model=${modelMs}ms check=${timing.checkMs}ms output=${reply.usage.output}tok input=${reply.usage.input + reply.usage.cacheRead + reply.usage.cacheWrite}tok second=${eachPerson ? (eachPerson.skipped ?? "yes") : secondMs ? "failed" : "no"} second_ms=${secondMs} second_output=${eachPerson?.usage.output ?? 0}tok amounts=${(answer.statements ?? []).filter((st) => st.amount).length} model_id=${reply.model}`);
+  console.info(`simple chat timing load=${loadMs}ms model=${modelMs}ms check=${timing.checkMs}ms output=${reply.usage.output}tok input=${reply.usage.input + reply.usage.cacheRead + reply.usage.cacheWrite}tok second=${eachPerson ? (eachPerson.skipped ?? "yes") : secondMs ? "failed" : "no"} second_ms=${secondMs} second_output=${eachPerson?.usage.output ?? 0}tok amounts=${(answer.statements ?? []).filter((st) => st.amount).length} model_id=${reply.model} steps=${Object.entries(laps).map(([k, v]) => `${k}:${v}`).join(",")}`);
   const turns = [...(prior.simpleChat?.turns ?? []), { model: reply.model, usage: ledgerUsage(reply.usage, LIBRARY_CACHE_WRITE_RATE), ms: Date.now() - started, timing, ...(eachPerson ? { eachPerson } : {}), answerId: answer.answerId, people: shownFor, subjects: subjects.people, report: fromRows.report ? { ...report, dropped: [...fromRows.report.dropped.map((d) => ({ kind: "amount", ...d })), ...report.dropped] } : report }].slice(-12);
   // A replacement ("actually it's Daniel, not Grace") makes the earlier answers with the replaced person's figures out of
   // date: reopening the chat shows them as replaced by this one (lib/chat/stale-answers.ts).
