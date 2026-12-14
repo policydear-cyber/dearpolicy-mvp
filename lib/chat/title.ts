@@ -1,11 +1,14 @@
 /** A saved chat's title is its first question, stored at most this many characters long. */
 export const CHAT_TITLE_MAX = 100;
 
-const TRAILING = /[\s,;:.\-–—�]+$/u;
+const TRAILING = /[\s,;:.\-–—…�]+$/u;
 
 /** The title to store for a first question: whole when it fits; otherwise cut between whole
  * letters (never inside an emoji, flag or accented letter) and ended with "…", within the limit. */
 export function storedChatTitle(question: string): string {
+  if (question.length <= CHAT_TITLE_MAX) return question;
+  // Leading blanks would use up the limit and leave nothing to show.
+  question = question.trimStart();
   if (question.length <= CHAT_TITLE_MAX) return question;
   // Whole letters where the runtime can tell them; whole code points (never half an emoji) where it cannot.
   const pieces: Iterable<string> = typeof Intl.Segmenter === "function"
