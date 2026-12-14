@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 /** Live check, 13 Dec 2026: asked what a policy costs a year, the answer's card said the schedule does not say how often
  * the premium is charged, while the model's opening line said "the premium is printed per month, not per year". How often
  * a premium is paid may be said in prose only where a premium row prints it (its label or its frequency); otherwise that
@@ -151,6 +152,13 @@ test("a named payer counts only when the household holds that person; roles, cha
     const a = answer(said);
     assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], [], MEMBERS), [], said);
   }
+});
+test("the chat passes the household's member names, and a member called Will is a payer, not a modal (TE, Critic #744)", () => {
+  assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /dropUnprintedPremiumPeriods\(answer, rows!, fromRows\.report\.labels, household\.members\.map\(\(m\) => m\.name\)\)/);
+  const a = answer("Will pays S$30 per month for this policy.");
+  assert.ok(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], [], ["Will Ong"]).length > 0);
+  const b = answer("Will pays S$30 per month for this policy.");
+  assert.deepEqual(dropUnprintedPremiumPeriods(b, [premiumRow("Premium")], [], ["Ann Lim"]), []);
 });
 console.log(`benefit-table premium period prose: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);

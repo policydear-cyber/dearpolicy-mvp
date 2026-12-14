@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { assembleTable, coverKeyOf, sectionKeyOf, type Confirmation, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, declaredCurrency, type SourceDoc } from "@/lib/benefit-table/check";
-import { type ChatRow, amountsFromRows, asksForNobody, namesSomeone, intensiveCareRateOf, chatRows, planTableRows, printedDay, coverStart, coverLabels, citedPages, dropAgreeingDayRules, dropAmountPointers, dropPeopleShutOut, rowLabel, NARROWED_PAGES_NOTE, pagesToSend, keepLabelledAmounts, nameStatesMoney, noteLeftOutAmounts, noteListNotShown, listNotShownNote, NO_ROWS_YET, renderTable } from "@/lib/benefit-table/chat";
+import { type ChatRow, amountsFromRows, asksForNobody, namesSomeone, intensiveCareRateOf, chatRows, planTableRows, printedDay, coverStart, coverLabels, citedPages, dropAgreeingDayRules, dropAmountPointers, dropPeopleShutOut, rowLabel, NARROWED_PAGES_NOTE, pagesToSend, keepLabelledAmounts, nameStatesMoney, noteLeftOutAmounts, noteListNotShown, noteBareSums, listNotShownNote, NO_ROWS_YET, renderTable } from "@/lib/benefit-table/chat";
 import { escapeText, PAGES_LEFT_OUT, PAGES_NOTE, spouseMeant, type Household } from "@/lib/simple-chat/library";
 import { LEFT_OUT_AMOUNT, NOTHING_SHOWN, libraryGroups, readModelAnswer, stayBlock, stayDaysSaid, verifyAnswer } from "@/lib/simple-chat/verify";
 import { CONFIRM_AMOUNT_STEP } from "@/lib/simple-chat/declutter";
@@ -1235,6 +1235,72 @@ test("a list cover whose list the pages shown do not print is shown with a note,
   assert.match(JSON.stringify(TABLE_ANSWER_SCHEMA), /"list_not_shown"/);
   assert.match(readFileSync("lib/benefit-table/chat.ts", "utf8"), /"list_not_shown" when it pays only for a list and the pages shown do not print that list/);
   assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /noteListNotShown\(answer\.statements, fromRows\.report/);
+});
+test("a plan's own sum insured, whose name says nothing of what it pays on, says what it is in an answer about an event (live check 14 Dec: death question, bare S$13,500 card)", () => {
+  const amb = rows.find((r) => r.person === "Lim Ah Kow" && r.benefit === "Ambulance Cost")!;
+  const sumRow = (id: string, cover: string, extra: Partial<ChatRow> = {}): ChatRow => ({ ...amb, id, cover, product: cover, plan: null, benefit: "Sum insured", section: null, conditions: [],
+    linkWhy: "the person's own cover line", coverKey: coverKeyOf({ product: cover, cover, plan: null }), ...extra });
+  const flexi = sumRow("R951", "FlexiSaver Protection Plus"), life = sumRow("R952", "Term Life Plus"), ci = sumRow("R953", "Critical Illness Cover");
+  const all = [...rows, flexi, life, ci];
+  const run = (cards: [string, unknown][], also: Record<string, unknown>[] = []) => {
+    const st = (x: Record<string, unknown>) => ({ kind: "fact", text: "x", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, row: null, eventFit: null, waiting: null, ...x });
+    const fromRows = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [...also.map(st), ...cards.map(([row, eventFit]) => st({ kind: "amount", row, text: "Cover.", eventFit }))] }, all, HOUSE);
+    const { answer: a } = verifyAnswer(HOUSE, readModelAnswer(fromRows.json)!, ["q"], new Set(fromRows.report.labels));
+    const kept = keepLabelledAmounts(a.statements ?? [], fromRows.report).kept;
+    type S = { id: string; kind: string; text: string; amount?: unknown; personName?: string | null };
+    const out = noteBareSums(kept as S[], fromRows.report, (id, text): S => ({ id, kind: "uncertainty", text }));
+    return { order: out.map((x) => (x.amount ? "card" : x.id)), notes: out.filter((x) => x.id.startsWith("bare-sum")).map((x) => x.text), cards: out.filter((x) => x.amount).length };
+  };
+  const notFound = { kind: "not_found", text: "The schedule does not print a death benefit figure.", person: "Lim Ah Kow" };
+  // Given for an event, or beside the model's own "not printed" for that person: the card stays, with a note straight under it.
+  let r = run([[flexi.id, "any_event"]]);
+  assert.equal(r.cards, 1);
+  assert.deepEqual(r.order, ["card", "bare-sum-1"]);
+  assert.match(r.notes[0], /^Sum insured \(FlexiSaver Protection Plus\): this is the sum insured the schedule prints for the plan\. The pages shown do not say what it is paid for, so it may not be the amount you asked about\.$/);
+  r = run([[flexi.id, "no_event"]], [notFound]);
+  assert.equal(r.cards, 1);
+  assert.equal(r.notes.length, 1);
+  // Asked about no event, with nothing said missing: no note.
+  assert.deepEqual(run([[flexi.id, "no_event"]]).notes, []);
+  assert.deepEqual(run([[flexi.id, null]]).notes, []);
+  // A cover named for what it pays on ("Life", "Critical illness") is not bare.
+  assert.deepEqual(run([[life.id, "any_event"]], [notFound]).notes, []);
+  assert.deepEqual(run([[ci.id, "any_event"]], [notFound]).notes, []);
+  // Another person's "not printed" does not touch this person's card.
+  assert.deepEqual(run([[flexi.id, "no_event"]], [{ ...notFound, person: "Tan Mei Ling" }]).notes, []);
+  // A benefit row (not the cover's own sum insured line) is never bare.
+  assert.deepEqual(run([[amb.id, "any_event"]], [notFound]).notes, []);
+  // on_list counts as an event too; a statement that is not a not_found does not.
+  assert.equal(run([[flexi.id, "on_list"]]).notes.length, 1);
+  {
+    type S3 = { id: string; kind: string; text: string; amount?: unknown; personName?: string | null };
+    const rep = { bareSums: [{ label: "Sum insured (Plan X).", name: "Sum insured (Plan X)", person: "Lim Ah Kow", event: false }] } as unknown as Parameters<typeof noteBareSums>[1];
+    const card: S3 = { id: "s1", kind: "benefit_terms", text: "Sum insured (Plan X).", amount: { text: "S$1" }, personName: "Lim Ah Kow" };
+    const said = (kind: string): S3 => ({ id: "s0", kind, text: "No death benefit is printed.", personName: "Lim Ah Kow" });
+    assert.equal(noteBareSums([said("not_found"), card], rep, (id, text): S3 => ({ id, kind: "uncertainty", text })).length, 3);
+    for (const kind of ["fact", "uncertainty", "benefit_terms"]) assert.equal(noteBareSums([said(kind), card], rep, (id, text): S3 => ({ id, kind: "uncertainty", text })).length, 2, kind);
+  }
+  // Only a cover's own sum insured line: not its premium, not another of its rows, not a sum insured read from elsewhere.
+  for (const extra of [{ premium: true }, { benefit: "Cash value" }, { linkWhy: "the benefit table" }] as Partial<ChatRow>[]) {
+    const other = sumRow("R954", "FlexiSaver Protection Plus", extra);
+    const fromRows = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", row: other.id, text: "Cover.", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null }] }, [...rows, other], HOUSE);
+    assert.deepEqual(fromRows.report.bareSums ?? [], [], JSON.stringify(extra));
+  }
+  // The product's own name counts: a "Hospital Income" plan's sum insured is named for what it pays on.
+  const hosp = sumRow("R955", "Protection Plus", { product: "Hospital Income Plan" });
+  const fromHosp = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", row: hosp.id, text: "Cover.", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null }] }, [...rows, hosp], HOUSE);
+  assert.deepEqual(fromHosp.report.bareSums ?? [], []);
+  // Two people on the same plan, both given: each card gets its own note, naming its person (TE #752 HIGH).
+  const tan = rows.find((r) => r.person === "Tan Mei Ling")!;
+  const flexiTan: ChatRow = { ...flexi, id: "R956", personId: tan.personId, person: tan.person };
+  const both = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [["Lim Ah Kow", flexi.id], ["Tan Mei Ling", flexiTan.id]].map(([person, row]) => ({ kind: "amount", row, text: "Cover.", person, document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null })) }, [...all, flexiTan], HOUSE);
+  const { answer: ab } = verifyAnswer(HOUSE, readModelAnswer(both.json)!, ["q"], new Set(both.report.labels));
+  type S2 = { id: string; kind: string; text: string; amount?: unknown; personName?: string | null };
+  const twoOut = noteBareSums(keepLabelledAmounts(ab.statements ?? [], both.report).kept as S2[], both.report, (id, text): S2 => ({ id, kind: "uncertainty", text }));
+  assert.deepEqual(twoOut.map((x) => (x.amount ? `card:${x.personName}` : x.id)), ["card:Lim Ah Kow", "bare-sum-1", "card:Tan Mei Ling", "bare-sum-2"]);
+  assert.match(twoOut[1].text, /^Sum insured \(FlexiSaver Protection Plus\) for Lim Ah Kow: /);
+  assert.match(twoOut[3].text, /^Sum insured \(FlexiSaver Protection Plus\) for Tan Mei Ling: /);
+  assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /noteBareSums\(answer\.statements, fromRows\.report/);
 });
 test("a sentence that leans on one left out goes with it; with no amount shown, no sentence says the figures differ (unseen U3, U16)", () => {
   const run = (text: string) => verifyAnswer(HOUSE, readModelAnswer({ bottomLine: "b", nextSteps: [], question: null, statements: [{ kind: "uncertainty", text, person: null, document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null }] })!, ["q"]);

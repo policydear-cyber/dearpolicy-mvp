@@ -10,6 +10,7 @@ import type { BenefitTable, Figure, PersonCover, TableRow } from "./assemble";
 import type { Source } from "./check";
 import { benefitNamesRead, figureText, periodWords } from "./assemble";
 import { benefitName, benefitNames, qualifierText } from "./headline";
+import { kindOfName } from "@/components/cover-kinds";
 import type { Household } from "@/lib/simple-chat/library";
 import { documentId, escapeText, unreadable } from "@/lib/simple-chat/library";
 import { type ServerFigure, LEFT_OUT_AMOUNT, LEFT_OUT_FACT, docLabel, childrenSaid, conditionApplies, locateQuote, matchMember, membersNamedIn, readModelAnswer, rowWithContinuation, sentences, statesMoney, readStayRule, documentOwnWords, verifyAnswer, type StayRule } from "@/lib/simple-chat/verify";
@@ -69,6 +70,9 @@ export type RowReport = {
   /** The labels of cards for a list cover (critical illnesses, listed injuries) whose list the pages shown do not print
    * (eventFit "list_not_shown"): each gets a note that the insurer confirms whether the event is on the list. */
   listNotShown?: { label: string; name: string; person: string }[];
+  /** A card for a cover's own sum insured whose cover names no event it is paid on, given in an answer about an event
+   * (noteBareSums). */
+  bareSums?: { label: string; name: string; person: string; event: boolean }[];
   /** The percentage rows worked out on a person's own sum insured, as pointers the chat's checks verify and work out again
    * (verifyAnswer's serverFigures). */
   figures?: ServerFigure[] };
@@ -1167,6 +1171,11 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
         // exclusion), and the answer says the insurer confirms whether the event is on the list (noteListNotShown).
         if (r === row && raw.eventFit === "list_not_shown" && !r.premium) { const label = String(st.text), name = names(r), cut = label.startsWith(name) ? label.indexOf(": ", name.length) : -1;
           (report.listNotShown ??= []).push({ label, name: cut > 0 ? label.slice(0, cut) : name, person: baseName(r.person) }); }
+        // A cover's own sum insured, where the cover's name says nothing of what it is paid on ("PruFlexiCash Protection
+        // Plus"): the figure is what the plan is written for, and nothing shown says it is what this event pays (live check
+        // 14 Dec: a death question got a bare "S$13,500 Sum insured" card under a line saying no death benefit is printed).
+        if (r === row && bareSum(r)) (report.bareSums ??= []).push({ label: String(st.text), name: String(st.text).split(": ")[0], person: baseName(r.person),
+          event: raw.eventFit === "any_event" || onList(raw.eventFit) || raw.eventFit === "list_not_shown" });
         (r.premium ? charges : benefits).add(String(st.text));
         if (r.figure.kind === "printed" && r.figure.unit === "per_day")
           { const rule = dailyRateRule(r, household); (report.days![String(st.text)] ??= []).push({ fromDay: r.fromDay, maxDays: r.maxDays, alone: rule != null, ...(rule?.mostBelow ? { mostBelow: true } : {}) }); }
@@ -1718,15 +1727,17 @@ const CLAIM_SHARE = /\b(?:excess|deductibles?|co-?pay\w*|co-?insurance|before\s+
 function payerAt(words: readonly string[], i: number, clause: string, members: readonly string[]): boolean {
   if (!/^(?:pay|pays|paying|charged|charge|charges)$/i.test(words[i]) || CLAIM_SHARE.test(clause)) return false;
   if (i === 0 && /^pay$/i.test(words[i]) && /\d/.test(words[1] ?? "")) return true;
+  const tokens = members.map((m) => m.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean));
+  // A capitalised word that is a member's name is that member, not a modal ("Will pays S$30 monthly", Critic #744 LOW).
+  const member = (w: string) => /^[A-Z]/.test(w) && tokens.some((t) => t.includes(w.toLowerCase()));
   let k = i - 1;
-  while (k >= 0 && i - k <= 3 && MODAL.test(words[k])) k--;
+  while (k >= 0 && i - k <= 3 && MODAL.test(words[k]) && !member(words[k])) k--;
   if (PERSON.test(words[k] ?? "")) return true;
   // A named payer is one of the household's own members ("Ann", "Tan Wei", "Mr Tan", "Ann's"), never an insurer or a plan
   // ("Prudential pays S$500 per month", "It pays ..."), whatever follows.
   const run: string[] = [];
   while (k >= 0 && /^[A-Z][a-z]+(?:['’]s)?$/.test(words[k])) run.unshift(words[k--].replace(/['’]s$/, "").toLowerCase());
   const named = run.filter((w) => !/^(?:mr|mrs|ms|mdm|miss|dr)$/.test(w));
-  const tokens = members.map((m) => m.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean));
   return named.length > 0 && tokens.some((t) => named.every((w) => t.includes(w)));
 }
 /** The clause names what the household pays: a premium, contribution or instalment word, or a payer paying for the cover. */
@@ -2237,6 +2248,39 @@ export function noteListNotShown<T extends { id: string; kind: string; text: str
     const text = listNotShownNote(left[at].name);
     left.splice(at, 1);
     if (!had.has(text)) out.push(make(`list-not-shown-${++n}`, text));
+  }
+  return out;
+}
+
+/** A cover's own "Sum insured" line (coverRows) whose cover, product and plan name no kind of event: it says what the plan is
+ * written for, never what it pays on. A cover named for its event ("Life", "Critical illness") is not one. */
+function bareSum(r: ChatRow): boolean {
+  if (r.premium || r.linkWhy !== "the person's own cover line" || !/^Sum insured\b/.test(r.benefit)) return false;
+  const kind = kindOfName([r.cover, r.product ?? "", r.plan ?? ""].join(" ")).id;
+  return kind === "other";
+}
+export const bareSumNote = (name: string, person?: string) => `${name.replace(/[.\s]+$/, "")}${person ? ` for ${person}` : ""}: this is the sum insured the schedule prints for the plan. The pages shown do not say what it is paid for, so it may not be the amount you asked about.`;
+/** Each bare sum insured card (bareSum) gets a note saying what the figure is, when the answer is about an event: the model
+ * gave the card for one, or one of its own statements says the person's documents do not print what was asked. A figure
+ * the plan is written for is never shown as if it were an event's payout, and never left out (it is printed). */
+export function noteBareSums<T extends { id: string; kind: string; text: string; amount?: unknown; personName?: string | null }>(statements: T[], report: RowReport, make: (id: string, text: string) => T): T[] {
+  const left = [...(report.bareSums ?? [])];
+  if (!left.length) return statements;
+  const notFound = (person: string) => statements.some((s) => s.kind === "not_found" && !s.amount && (!s.personName || baseName(s.personName) === person));
+  // Two people's cards can share a label ("Sum insured (Guard Plan)"): each gets its own note, naming its person (TE #752).
+  const people = new Set(left.map((x) => x.person)).size > 1;
+  const had = new Set(statements.map((s) => s.text));
+  const out: T[] = [];
+  let n = 0;
+  for (const s of statements) {
+    out.push(s);
+    if (!s.amount) continue;
+    const at = left.findIndex((x) => x.label === s.text && x.person === baseName(s.personName ?? ""));
+    if (at < 0) continue;
+    const x = left.splice(at, 1)[0];
+    if (!x.event && !notFound(x.person)) continue;
+    const text = bareSumNote(x.name, people ? s.personName ?? x.person : undefined);
+    if (!had.has(text)) { out.push(make(`bare-sum-${++n}`, text)); had.add(text); }
   }
   return out;
 }
