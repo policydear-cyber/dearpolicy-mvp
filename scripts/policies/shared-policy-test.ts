@@ -32,7 +32,14 @@ test("a person with two different sums on the policy (a base plan and a rider) g
   assert.equal(sharedPolicyNote(["Ana", "Ben"], { id: "a", name: "Ana" }, [[{ owner: "Ana", amount: "S$100,000" }], [{ owner: "Ana", amount: "RM 100,000" }]])?.ownSum, null);
 });
 test("two members with the same name: one is this person, the other is still named", () => {
-  assert.deepEqual(sharedPolicyNote(["Rahul Menon", "Rahul Menon"], rahul, [])?.others, ["Rahul Menon"]);
+  const note = sharedPolicyNote(["Rahul Menon", "Rahul Menon"], rahul, []);
+  assert.deepEqual(note?.others, ["another household member named Rahul Menon"]);
+  assert.equal(sharedPolicyText(note!, "Rahul Menon"),
+    "Another household member named Rahul Menon is also on this policy. An amount printed below may be for Rahul Menon or for another household member named Rahul Menon.");
+});
+test("a name that starts like our own words keeps its case (TE #782 LOW 2)", () => {
+  for (const name of ["an Lee", "this Tan", "another Ong"])
+    assert.ok(sharedPolicyText({ others: [name], ownSum: null }, "Rahul Menon").startsWith(`${name} is also on this policy. An amount printed below`), name);
 });
 test("the sentence never gives another person's sum as this person's", () => {
   assert.equal(sharedPolicyText({ others: ["Ng Siew Lan"], ownSum: "S$150,000" }, "Rahul Menon"),
