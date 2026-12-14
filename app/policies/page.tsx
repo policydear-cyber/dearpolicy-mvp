@@ -562,6 +562,7 @@ export default function PoliciesPage() {
         <div className="field upload-pick">
           <input id="up-file" ref={fileInput} type="file" className="upload-file-input" accept="application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png,image/webp,.webp,image/tiff,.tif,.tiff,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx" onChange={(e) => { const next = e.target.files?.[0] ?? null; setFile(next); if (!next || !isPdf(next)) setPdfPassword(""); }}/>
           <label htmlFor="up-file" className={`upload-drop${file ? " chosen" : ""}`} data-testid="upload-drop">
+            <span className="upload-drop-mark" aria-hidden="true"><Icon name={file ? "documents" : "upload"}/></span>
             <span className="upload-drop-title"><Icon name="upload"/> Insurance document</span>
             {file
               ? <><span className="upload-drop-file">{file.name}</span><span className="upload-drop-hint">{fileSize(file.size)} · choose another</span></>
