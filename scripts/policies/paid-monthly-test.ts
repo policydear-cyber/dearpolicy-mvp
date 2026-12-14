@@ -78,9 +78,18 @@ for (const [name, quote] of MONTHLY) check(`monthly: ${quote}`, () => assert.equ
 for (const [name, quote] of NOT_MONTHLY) check(`no period: ${quote}`, () => assert.equal(paidMonthly(name, quote), false));
 
 check("a share paid every month says so", () =>
-  assert.equal(share("Disability Income", "Disability Income one twelfth of the Sum Insured each month"), "8.3% of the sum insured on your schedule, paid each month"));
+  assert.equal(share("Disability Income", "Disability Income one twelfth of the Sum Insured each month"), "one twelfth (about 8.3%) of the sum insured on your schedule, paid each month"));
 check("a share whose row names no period stays as it was", () =>
-  assert.equal(share("Disability Benefit", "Disability Benefit One twelfth of Sum Insured"), "8.3% of the sum insured on your schedule"));
+  assert.equal(share("Disability Benefit", "Disability Benefit One twelfth of Sum Insured"), "one twelfth (about 8.3%) of the sum insured on your schedule"));
+check("a printed percentage is never turned into a fraction", () => {
+  assert.equal(share("Disability Benefit", "Disability Benefit 8.33% of Sum Insured", 0.0833), "8.3% of the sum insured on your schedule");
+  assert.equal(share("Partial Disability", "Partial Disability 50% of Sum Insured", 0.5), "50% of the sum insured on your schedule");
+  assert.equal(share("Partial Disability", "Partial Disability one half of Sum Insured", 0.5), "50% of the sum insured on your schedule");
+});
+check("one third and one sixth are said as printed, with the percent beside", () => {
+  assert.equal(share("Partial Disability", "Partial Disability one third of Sum Insured", 1 / 3), "one third (about 33.3%) of the sum insured on your schedule");
+  assert.equal(share("Partial Disability", "Partial Disability one sixth of Sum Insured", 1 / 6), "one sixth (about 16.7%) of the sum insured on your schedule");
+});
 check("a fixed amount paid every month says a month", () =>
   assert.equal(fixed("Income Benefit", "Income Benefit S$2,000 per month", 2000), "S$2,000 a month"));
 check("a fixed amount with no period stays one amount", () =>

@@ -25,7 +25,7 @@ const people = [siew, rahul];
 
 test("a line printed for another person on the shared certificate gets the note, with this person's own sum", () => {
   assert.equal(sharedCoverText(people, rahul, rahul.covers[0], [row("Death benefit", 250000)]),
-    "This policy also covers Ng Siew Lan. Rahul Menon's own sum insured on it is S$150,000; an amount listed below may be for another person on it.");
+    "Ng Siew Lan is also on this policy. Rahul Menon's own sum insured on it is S$150,000. An amount listed below may be for Ng Siew Lan rather than Rahul Menon.");
 });
 test("nothing extra when every amount listed is this person's own sum", () => {
   assert.equal(sharedCoverText(people, siew, siew.covers[0], [row("Death benefit", 250000)]), null);
@@ -38,7 +38,7 @@ test("an own sum with no currency is never said with a bare $ (Critic M1)", () =
   const a = { id: "a", name: "Alex Tan", covers: [cover("group life", "dX", 100000, null)] };
   const b = { id: "b", name: "Bea Tan", covers: [cover("group life", "dX", 200000, null)] };
   const t = sharedCoverText([a, b], a, a.covers[0], [row("Death benefit", 200000, null)]) ?? "";
-  assert.equal(t, "This policy also covers Bea Tan. Alex Tan's own sum insured on it is 100,000 (currency not stated); an amount listed below may be for another person on it.");
+  assert.equal(t, "Bea Tan is also on this policy. Alex Tan's own sum insured on it is 100,000 (currency not stated). An amount listed below may be for Bea Tan rather than Alex Tan.");
   assert.doesNotMatch(t, /\$/);
   assert.equal(sharedCoverText([a, b], a, a.covers[0], [row("Death benefit", 100000, null)]), null, "a line equal to the own sum still hides the note");
 });
@@ -46,7 +46,7 @@ test("another person's cover read under a different name on the same document st
   const emp = { id: "e", name: "Priya Nair", covers: [cover("group term life", "dG", 300000)] };
   const sp = { id: "s", name: "Arjun Nair", covers: [cover("spouse group term life", "dG", 100000)] };
   assert.equal(sharedCoverText([emp, sp], sp, sp.covers[0], [row("Death benefit", 300000)]),
-    "This policy also covers Priya Nair. Arjun Nair's own sum insured on it is S$100,000; an amount listed below may be for another person on it.");
+    "Priya Nair is also on this policy. Arjun Nair's own sum insured on it is S$100,000. An amount listed below may be for Priya Nair rather than Arjun Nair.");
 });
 test("the same product on two different documents is not shared", () => {
   const a = { id: "a", name: "Ama Owusu", covers: [cover("family health", "dA", 9000, "GHS")] };
@@ -58,14 +58,14 @@ test("no sum of its own: the note still names the others, without a sum", () => 
   const chidi = { id: "y", name: "Chidi Okafor", covers: [cover("family plan", "dF", null, "NGN")] };
   const ruth = { id: "z", name: "Ruth Okafor", covers: [cover("family plan", "dF", null, "NGN")] };
   assert.equal(sharedCoverText([ada, chidi, ruth], ada, ada.covers[0], [asCharged("Outpatient care")]),
-    "This policy also covers Chidi Okafor and Ruth Okafor. An amount listed below may be for another person on it.");
+    "Chidi Okafor and Ruth Okafor are also on this policy. An amount listed below may be for Ada Okafor or for Chidi Okafor and Ruth Okafor.");
 });
 test("a row paid as charged under a shared cover still gets the note (it is not the person's own sum)", () => {
-  assert.match(sharedCoverText(people, siew, siew.covers[0], [row("Death benefit", 250000), asCharged("Funeral costs")]) ?? "", /also covers Rahul Menon/);
+  assert.match(sharedCoverText(people, siew, siew.covers[0], [row("Death benefit", 250000), asCharged("Funeral costs")]) ?? "", /^Rahul Menon is also on this policy\./);
 });
 test("two people with the same name: the other one is still named", () => {
   const r2 = { id: "p9", name: "Rahul Menon", covers: [cover("group life", "d3", 80000)] };
-  assert.match(sharedCoverText([rahul, r2], rahul, rahul.covers[0], [row("Death benefit", 250000)]) ?? "", /^This policy also covers another household member named Rahul Menon\. Rahul Menon's own sum insured on it is S\$150,000;/);
+  assert.match(sharedCoverText([rahul, r2], rahul, rahul.covers[0], [row("Death benefit", 250000)]) ?? "", /^Another household member named Rahul Menon is also on this policy\. Rahul Menon's own sum insured on it is S\$150,000\./);
 });
 test("the Coverage page shows it on each cover card", () => {
   const page = readFileSync("components/benefit-table-coverage.tsx", "utf8");

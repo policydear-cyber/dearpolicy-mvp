@@ -2610,6 +2610,17 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 @media (min-width: 901px) and (max-width: 920px) { .sidebar { padding-inline: var(--sp-2); } }
 @media (min-width: 1361px) and (max-width: 1370px) { .sidebar-footer { gap: var(--sp-2); } }
 
+/* Coverage on a phone: a benefit's name and its conditions take the full width of the row, and the amount and its page
+   link sit on their own line under it (before, the name and conditions were squeezed into a narrow column beside the
+   amount, a few words a line). */
+@media (max-width: 720px) {
+  .cov-key li { grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "b b" "v pg"; row-gap: var(--sp-1); align-items: center; }
+  .cov-key li .v { max-width: none; text-align: left; font-size: var(--fs-md); }
+  .cov-table tr:not(.sec) { grid-template-columns: minmax(0,1fr) auto; row-gap: var(--sp-1); align-items: center; }
+  .cov-table td.b { grid-column: 1 / -1; grid-row: 1; }
+  .cov-table td.v { grid-column: 1; grid-row: 2; max-width: none; text-align: left; font-size: var(--fs-md); }
+  .cov-table td.p { grid-column: 2; grid-row: 2; }
+}
 /* Premiums: each person's total is the dark sheet at the top of their section, so what their cover costs is the first
    thing read; what the total leaves out is a dashed panel (the unresolved line Coverage uses), one item per policy group,
    with the left-out names in bold (Live tester, 14 Dec: the note was one dense grey block). */
@@ -2622,3 +2633,9 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .premium-left-out ul { margin: 0; padding-left: var(--sp-4); display: grid; gap: var(--sp-2); }
 .premium-left-out li { font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
 .premium-left-out li strong { color: var(--ink); font-weight: 650; }
+
+/* Home "Policy dates": several policies with no printed end date list one name per line instead of one run-on line
+   joined by semicolons (seen on the live phone Home, 14 Dec). Dashed markers match the dashed "End date not printed" chip. */
+.home-dates .home-dates-names { list-style: none; margin: var(--sp-1) 0 var(--sp-1); padding: 0; display: grid; gap: var(--sp-1); }
+.home-dates .home-dates-names li { position: relative; padding-left: var(--sp-4); font-size: var(--fs-sm); font-weight: 600; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere; }
+.home-dates .home-dates-names li::before { content: ""; position: absolute; left: 2px; top: .5em; width: 8px; height: 8px; border-radius: 50%; border: 1.5px dashed var(--unresolved-line); }
