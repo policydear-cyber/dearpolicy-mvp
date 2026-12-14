@@ -162,3 +162,19 @@ test("a waiver never takes another payout as itself, and 'or (b)' lists another 
     assert.doesNotMatch(unreadAmountLine(7, q), /waives future premiums/, q);
   assert.doesNotMatch(unreadAmountLine(7, "We pay the death benefit in advance, or (b) the ADB Benefit."), /in advance from the death benefit/);
 });
+
+test("a yearly rate with nothing else is said as a rate, not as an amount that could not be read (live 14 Dec)", async () => {
+  const { unreadAmountLine } = await import("@/lib/policies/unread-amount-line");
+  for (const [q, r] of [["Escalation benefits 3% per annum", "3%"], ["Escalation benefit: 2.5 % p.a. compounded", "2.5%"], ["Increases by 4% a year", "4%"], ["Bonus 3% yearly", "3%"]])
+    assert.equal(unreadAmountLine(14, q), `The passage on page 14 prints this as a yearly rate (${r} a year), not an amount, so no amount is worked out from it.`, q);
+  // Any other figure beside the rate (a base, a cap, a term) keeps the old line: the rate alone does not say the whole benefit.
+  for (const q of ["S$100 a day, increasing 3% per annum", "3% per annum up to S$50,000", "3% per annum for 5 years", "3% per annum of 10% of the sum insured", "Sum insured increases 3% per annum", "Management fee 1.5% p.a.", "Interest 4% per annum on premiums"])
+    assert.equal(unreadAmountLine(14, q), "The amount on page 14 could not be read.", q);
+  // TE #779 MED-LOW: an amount written in words or a blank amount beside the rate is still an amount (keeps the old line).
+  for (const q of ["One hundred thousand dollars and 3% per annum", "Escalation 3% per annum S$ ____", "Guaranteed cash value 3% per annum", "Surrender value 2% p.a.", "Dividend 3% per annum", "Coupon 4% per annum"])
+    assert.equal(unreadAmountLine(14, q), "The amount on page 14 could not be read.", q);
+  // A passage cut at the stored limit may have lost its figure, so no rate line.
+  const cut = "Escalation benefits 3% per annum " + "applies to this benefit while the policy is in force ".repeat(5);
+  assert.ok(cut.trim().length >= 255);
+  assert.doesNotMatch(unreadAmountLine(14, cut), /yearly rate/);
+});

@@ -187,6 +187,12 @@ jobs:
         run: npm run policies:life-stages-test
       - name: Benefits jump list test
         run: npm run policies:schedule-jump-test
+
+      - name: Benefit share wording suite (a share paid monthly says so; a printed fraction is said as printed)
+        run: npm run policies:paid-monthly-test
+
+      - name: No-amount reason suite (why a benefit shows no amount, including a yearly rate)
+        run: npm run policies:unread-amount-line-test
       - name: Locked PDFs (read with their password; Read again without it is refused before anything changes)
         run: npm run documents:locked-pdf-test
       - name: A scan made of several pictures, or inside a form, is put together and read (negative controls)
