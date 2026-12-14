@@ -10,7 +10,7 @@ import { isPolicyQuarantineHeld, isPolicyScanRejected, policyQuarantineLabel } f
 import { customerError } from "@/components/customer-text";
 import { coverReadingPending, failedDocumentAdvice, notReadPagesAdvice, readInPartAdvice, unreadablePagesAdvice } from "@/lib/documents/failure-advice";
 import { UPLOAD_ACCEPT, acceptedUpload } from "@/lib/documents/upload-accept";
-import { MAX_UPLOAD_LABEL, UploadError, uploadPolicyDocument } from "@/components/upload-document";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, UploadError, uploadPolicyDocument } from "@/components/upload-document";
 import { OwnerOnlyNote, useCanManageHousehold } from "@/components/household-role";
 import { UpgradeLink, UpgradePrompt, usePlanStatus } from "@/components/plan-status";
 import { POLL_LIMIT_MS, pollDelay } from "@/lib/documents/poll-schedule";
@@ -128,6 +128,19 @@ function foundLine(labels: string[]) {
 
 /** What a member is told where the owner would see a next step (one owner per household). */
 const OWNER_NEXT = "The household owner can read it again or upload a clearer copy. You can still ask about it.";
+
+const FILE_REFUSED = new Set(["UNSUPPORTED_EXTENSION", "EMPTY_FILE", "FILE_TOO_LARGE", "CORRUPTED_FILE"]);
+/** An upload refused for the file itself, not for how or when it was sent. */
+function fileRefused(err: UploadError): boolean {
+  return !!err.reasonCode && FILE_REFUSED.has(err.reasonCode);
+}
+const WRONG_KIND = "That file type can't be read. Use a PDF, Word (.docx), scan or photo.";
+/** The same limits the upload itself enforces (components/upload-document.ts), said before the file is shown as chosen. */
+function sizeRefusal(f: File): string | null {
+  if (f.size <= 0) return "That file is empty. Choose another.";
+  if (f.size > MAX_UPLOAD_BYTES) return `Files must be ${MAX_UPLOAD_LABEL} or smaller. Split the document or export it at a lower resolution, then upload it again.`;
+  return null;
+}
 
 export default function PoliciesPage() {
   // Only the household owner uploads, reads again, deletes or links documents; a member sees them (components/household-role).
@@ -379,6 +392,22 @@ export default function PoliciesPage() {
     fileInput.current?.click();
   }
 
+  /** A file DearPolicy won't take: said in red, and any file chosen earlier is let go too, so the box never shows a
+   * different file beside the error and Upload never sends it by surprise (launch roadmap, Uploads). */
+  function refuseFile(message: string) {
+    setFile(null); setPdfPassword("");
+    if (fileInput.current) fileInput.current.value = "";
+    setStatusIsError(true); setStatus(message);
+  }
+  /** A file chosen in the picker: phones offer any file, so the same rules as a drop apply before it is shown as chosen. */
+  function pickFile(next: File | null) {
+    if (next && !acceptedUpload(next)) { refuseFile(WRONG_KIND); return; }
+    const tooBig = next && sizeRefusal(next);
+    if (tooBig) { refuseFile(tooBig); return; }
+    setFile(next); if (!next || !isPdf(next)) setPdfPassword("");
+    if (next && statusIsError) { setStatusIsError(false); setStatus(""); }
+  }
+
   /** A file let go on the upload box: held to the picker's own rules, one file at a time. */
   function dropFiles(list: FileList | null) {
     const dropped = list ? Array.from(list) : [];
@@ -386,11 +415,9 @@ export default function PoliciesPage() {
     // A file dropped while one is uploading would vanish when that upload finishes and clears the box.
     if (busy) { setStatusIsError(false); setStatus("Wait for this upload to finish, then add the next file."); return; }
     const next = dropped.find(acceptedUpload);
-    if (!next) {
-      setStatusIsError(true);
-      setStatus("That file type can't be read. Use a PDF, Word (.docx), scan or photo.");
-      return;
-    }
+    if (!next) { refuseFile(WRONG_KIND); return; }
+    const tooBig = sizeRefusal(next);
+    if (tooBig) { refuseFile(tooBig); return; }
     setFile(next); if (!isPdf(next)) setPdfPassword("");
     // The picker shows the same file, so Upload and "choose another" behave as if it had been chosen there.
     try { const held = new DataTransfer(); held.items.add(next); if (fileInput.current) fileInput.current.files = held.files; } catch { /* older browsers: the held file still uploads */ }
@@ -423,6 +450,9 @@ export default function PoliciesPage() {
       setStatusIsError(true);
       setAtDocumentLimit(err instanceof UploadError && err.reasonCode === "PLAN_DOCUMENT_LIMIT");
       setStatus(customerError(err, "The upload did not go through. Please try again.").replace(/\s--\s/g, " — "));
+      // The file itself was refused (wrong kind, empty, too large or damaged): sending it again can't
+      // help, so it is let go and the box asks for another. A failed send, a safety check or the plan limit keeps it.
+      if (err instanceof UploadError && fileRefused(err)) { setFile(null); setPdfPassword(""); if (fileInput.current) fileInput.current.value = ""; }
     } finally {
       setBusy(false);
     }
@@ -586,7 +616,7 @@ export default function PoliciesPage() {
         <Link className="button primary" href="/family"><Icon name="family"/> Add family members</Link>
       </div> : <form onSubmit={upload} className="upload-form">
         <div className="field upload-pick">
-          <input id="up-file" ref={fileInput} type="file" className="upload-file-input" accept={UPLOAD_ACCEPT} onChange={(e) => { const next = e.target.files?.[0] ?? null; setFile(next); if (!next || !isPdf(next)) setPdfPassword(""); }}/>
+          <input id="up-file" ref={fileInput} type="file" className="upload-file-input" accept={UPLOAD_ACCEPT} onChange={(e) => pickFile(e.target.files?.[0] ?? null)}/>
           {/* A file dragged from the computer can be let go on this box; one that misses it never opens in place of the page (see the effect above). */}
           <label htmlFor="up-file" className={`upload-drop${file ? " chosen" : ""}${dragging ? " dragging" : ""}`} data-testid="upload-drop"
             onDragEnter={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
