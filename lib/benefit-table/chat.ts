@@ -1670,6 +1670,84 @@ export function dropAmountPointers<T extends { text: string; fullText?: string; 
   return left;
 }
 
+/** How often a premium is paid, as a sentence says it ("per month", "annual", "every 12 months", "p.a."), each period in
+ * turn: a wider list than HOW_OFTEN, which names premium rows (Critic #740). */
+const PERIOD_WORDS: [RegExp, string][] = [
+  [/\b(?:half[\s-]?yearly|semi[\s-]?annual(?:ly)?|(?:every|each)\s+(?:six|6)\s+months)\b/gi, "half"],
+  [/\b(?:annual(?:ly)?|yearly|per\s+(?:year|annum)|a\s+year|(?:every|each)\s+year|(?:every|each)\s+(?:twelve|12)\s+months)\b|\bp\.\s?a\.?(?=\s|$|[,;)])/gi, "year"],
+  [/\b(?:quarterly|per\s+quarter|(?:every|each)\s+quarter|(?:every|each)\s+(?:three|3)\s+months)\b/gi, "quarter"],
+  [/\b(?:monthly|per\s+month|a\s+month|(?:every|each)\s+month)\b/gi, "month"],
+  [/\b(?:weekly|per\s+week|a\s+week|(?:every|each)\s+week)\b/gi, "week"],
+  [/\b(?:fortnightly|(?:every|each)\s+(?:two|2)\s+weeks)\b/gi, "fortnight"],
+];
+/** A renewal named by its period ("the annual renewal premium may change") says when the premium is reviewed, not how
+ * often it is paid (Critic #740). */
+const RENEWAL = /\b(?:annual|yearly)\s+(?:policy\s+)?renewals?\b/gi;
+/** The text with each period phrase as one marker word ("§year"), for telling how far it stands from the premium word. */
+const markPeriods = (text: string) => PERIOD_WORDS.reduce((t, [re, p]) => t.replace(re, ` §${p} `), text.replace(RENEWAL, " renewal "));
+const periodsIn = (text: string) => new Set([...markPeriods(text).matchAll(/§(\w+)/g)].map((m) => m[1]));
+/** A word about what the household pays: its premium, contribution or instalment, or what the policy costs. */
+const PAYS_WORD = /^(?:premiums?|contributions?|instal(?:l)?ments?|costs?)$/i;
+/** How many words a period may stand from the premium word and still say how often that premium is paid: "the premium is
+ * printed per month" is; "the benefit pays up to S$5,000 per year and your premium is S$30" is not (Critic #740 a). */
+const NEAR = 6;
+const BENEFIT_WORD = /^(?:pays?|limits?|limited|benefits?|claims?|reimburs\w*|up|max(?:imum)?)$/i;
+/** A clause about what the household pays: its premium, contribution or instalment, or what the policy costs. */
+const PAYS_CLAUSE = /\b(?:premiums?|contributions?|instal(?:l)?ments?)\b|\b(?:policy|plan|cover|it|this|that)\s+costs?\b|\bcosts?\s+(?:of\s+)?(?:the|this|that|your|her|his|their)\s+(?:policy|plan|cover)\b/i;
+/** A clause that says how often is not known ("does not say how often", "the frequency is not printed"): never a claim. */
+const NOT_KNOWN_CLAUSE = /\bhow\s+often\b|\bfrequency\b|\bnot\s+(?:stated|printed|shown|given|said|known)\b|\b(?:do(?:es)?|did)\s+not\s+(?:say|state|print|show|give)\b|\bnor?\s+(?:does|do)\b/i;
+/** Words in the model's own prose that say how often a premium is paid ("the premium is printed per month, not per year")
+ * where no premium row the household's table holds says it (its label, "Annual Premium", or its printed frequency): the
+ * model chose the period, and a yearly cost worked out from it would be wrong by twelve (live check 13 Dec: the schedule
+ * prints no frequency, the card said so, and the opening line said "per month"). The clause goes; the rest of the sentence
+ * stays. Cards and the server's own lines are never touched. Returns the sentences changed. */
+export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?: string; amount?: unknown }>(answer: { summary: string; bottomLine?: string | null; statements?: T[] }, rows: readonly ChatRow[], labels: readonly string[]): string[] {
+  const printed = new Set(rows.filter((r) => r.premium).flatMap((r) => [...periodsIn(r.benefit)]));
+  const claims = (c: string) => {
+    if (!PAYS_CLAUSE.test(c) || NOT_KNOWN_CLAUSE.test(c)) return false;
+    const words = markPeriods(c).split(/\s+/).map((w) => w.replace(/^[^\p{L}\d§]+|[^\p{L}\d]+$/gu, "")).filter(Boolean);
+    const pays = words.flatMap((w, i) => (PAYS_WORD.test(w) ? [i] : []));
+    // A word that a benefit pays or limits between them ("pays up to S$5,000 per year and your premium is S$30") ties the
+    // period to that benefit, not to the premium (Critic #740 a).
+    // So does one just before the period when the premium word comes after it ("pays up to S$5,000 per year and ...").
+    const between = (i: number, j: number) => words.slice(Math.min(i, j) + 1, Math.max(i, j)).some((x) => BENEFIT_WORD.test(x))
+      || (j > i && words.slice(Math.max(0, i - 4), i).some((x) => BENEFIT_WORD.test(x)));
+    return words.some((w, i) => w.startsWith("§") && !printed.has(w.slice(1)) && pays.some((j) => Math.abs(i - j) <= NEAR && !between(i, j)));
+  };
+  const left: string[] = [];
+  const cutSentence = (sentence: string) => {
+    const parts = sentence.split(/((?:,|;)\s+(?=(?:and|but|so|while|although|though)\b)|;\s+)/);
+    const kept: string[] = [];
+    for (let i = 0; i < parts.length; i += 2) {
+      if (claims(parts[i])) continue;
+      kept.push(kept.length ? `${parts[i - 1]}${parts[i]}` : parts[i]);
+    }
+    if (kept.length === (parts.length + 1) / 2) return sentence;
+    left.push(sentence);
+    if (!kept.length) return "";
+    const out = kept.join("").trim().replace(/^(?:and|but|so|while|although|though)\s+/i, "").replace(/[,;:\s]+$/, "");
+    return `${out.charAt(0).toUpperCase()}${out.slice(1)}${/[.!?]$/.test(out) ? "" : "."}`;
+  };
+  const cut = (text: string) => sentences(text).map(cutSentence).filter(Boolean).join(" ").trim();
+  const bottom = answer.bottomLine ?? answer.summary;
+  if (bottom) {
+    const b = cut(bottom);
+    if (b !== bottom.trim()) {
+      answer.summary = b || "Here is what your documents say.";
+      if (answer.bottomLine != null) answer.bottomLine = answer.summary;
+    }
+  }
+  const statements = answer.statements ?? [];
+  for (const s of [...statements]) {
+    if (s.amount || labels.includes(s.text)) continue;
+    const text = cut(s.text);
+    if (text === s.text.trim()) continue;
+    if (!text) statements.splice(statements.indexOf(s), 1);
+    else { s.text = text; s.fullText = text; }
+  }
+  return left;
+}
+
 /** The model's conditions for a row that its own page does not print but a sibling row's page does, where they apply to
  * that sibling row. */
 function awayConditions(row: ChatRow, conditions: unknown, rows: ChatRow[], household: Household): { text: string; quote: string; at: ChatRow }[] {

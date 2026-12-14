@@ -802,4 +802,23 @@ test("Household download: the page says how long the copy can be downloaded, as 
   assert.match(panel, />\{busy \? "Preparing…" : "Prepare my download"\}<\/button>/);
 });
 
+test("Document details: each label sits above its value (a definition list the styles match), never run together", () => {
+  // The grid's styles are written for dt and dd. Built from label and span they matched nothing, and the page read
+  // "InsurerSingapore Life Ltd" (live check, 13 Dec).
+  const css = read("app/globals.css");
+  assert.match(css, /\n\.detail-grid dt \{[^}]*color: var\(--muted\);[^}]*\}/);
+  assert.match(css, /\n\.detail-grid dd \{[^}]*overflow-wrap: anywhere;[^}]*\}/);
+  for (const file of ["app/policies/page.tsx", "app/operator/documents/page.tsx"]) {
+    const page = read(file);
+    const grids = page.match(/<(\w+) className="detail-grid">/g) ?? [];
+    assert.equal(grids.length, 1, file);
+    assert.equal(grids[0], '<dl className="detail-grid">', file);
+    const body = page.slice(page.indexOf('<dl className="detail-grid">'), page.indexOf("</dl>"));
+    const rows = body.split("\n").slice(1).map((l) => l.trim()).filter(Boolean);
+    assert.ok(rows.length >= 6, file);
+    for (const row of rows) assert.match(row, /^<div><dt>[^<]+<\/dt><dd[^>]*>.*<\/dd><\/div>$/, `${file}: ${row.slice(0, 60)}`);
+    assert.ok(!/<label>/.test(body), `${file}: a label with no field`);
+  }
+});
+
 console.log(`V1.1 customer-screen regressions: ${passed} passed${process.exitCode ? ", some FAILED" : ""}.`);

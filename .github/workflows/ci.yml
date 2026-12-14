@@ -333,6 +333,8 @@ jobs:
         run: npm run benefit-table:life-column-test
       - name: A premium printed as a field on a line of fields, or as a total annual premium, is kept; a line naming a thing that is insured names no life
         run: npm run benefit-table:field-line-premium-test
+      - name: How often a premium is paid is said in an answer's prose only where a premium row prints it
+        run: npm run benefit-table:premium-period-prose-test
       - name: A schedule line that is a premium, a value or one benefit's per-unit limit is never a cover's sum or the base of a share
         run: npm run coverage:benefit-sum-line-test
       - name: An amount worked out from a printed share is not reported to the household as an amount that could not be checked
@@ -341,6 +343,8 @@ jobs:
         run: npm run benefit-table:unplaced-note-test
       - name: Coverage lists every person and tells a member who can upload
         run: npm run benefit-table:coverage-people-test
+      - name: Coverage sheets take their kind's colour, never a status (a lapsed cover is the plain sheet)
+        run: npm run format:coverage-sheet-colour-test
       - name: A long Coverage page points to the Benefits page search
         run: npm run benefit-table:find-benefit-link-test
       - name: Answer verification (a reversal, an exclusion heading, a dropped condition, a swapped unit or period, a neighbouring row's amount, a swapped or missing currency, a missing hash, a superseded document or the wrong person never passes; true statements in many phrasings still do; totals add only verified figures in one currency; every answer path's figures checked at save)

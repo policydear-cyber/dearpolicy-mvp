@@ -1,6 +1,7 @@
 "use client";
 
 import { Icon } from "@/components/icons";
+import { PolicySheet } from "@/components/policy-sheet";
 import { useCanManageHousehold } from "@/components/household-role";
 import Link from "next/link";
 import { FormEvent,Suspense,useCallback,useEffect,useRef,useState } from "react";
@@ -112,6 +113,12 @@ function libraryOf(policies:LibraryPolicy[]):Library{
 function ChatWelcome({library}:{library:Library|null}){
   const ready=library?.ready??0, partly=library?.partly??0; // documents DearPolicy has finished reading, from the server's document list
   return <div className="chat-empty" data-testid="chat-welcome">
+    {/* Drawn sheets (docs/brand.md wallet of cover): decoration only, no household figure, hidden from screen readers. */}
+    <div className="chat-fan" aria-hidden="true">
+      <PolicySheet card="hospital" icon="documents" title="Policy"/>
+      <PolicySheet card="ci" icon="documents" title="Schedule"/>
+      <PolicySheet card="accident" icon="documents" title="Wording"/>
+    </div>
     {library&&library.total===0?<>
       <p><strong>Upload a policy first.</strong> DearPolicy answers only from the documents you upload, so there is nothing to answer from yet.</p>
       <Link className="button primary" href="/policies"><Icon name="upload"/>Upload a document</Link>

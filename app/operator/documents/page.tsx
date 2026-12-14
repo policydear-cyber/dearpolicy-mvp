@@ -395,16 +395,16 @@ function PolicyDetailsPanel({ policyId, onCorrected }: { policyId: string; onCor
   }
   return (
     <div className="detail-panel" data-testid="policy-details">
-      <div className="detail-grid">
-        <div><label>Detected type</label><span>{showValue(d.documentRole)}{d.policyType ? ` · ${d.policyType}` : ""}</span></div>
-        <div><label>Insurer</label><span data-testid="detail-insurer">{showValue(d.insurer)}</span></div>
-        <div><label>Product</label><span data-testid="detail-product">{showValue(d.productName)}</span></div>
-        <div><label>Policy number</label><span data-testid="detail-policy-number">{showValue(d.policyNumber)}</span></div>
-        <div><label>Effective date</label><span>{showValue(d.effectiveDate)}</span></div>
-        <div><label>Expiry / renewal</label><span data-testid="detail-expiry">{showValue(d.renewalOrExpiryDate)}</span></div>
-        <div><label>Authority</label><span>{showValue(d.authorityLabel)}</span></div>
-        <div><label>Pages stored</label><span>{showValue(d.pageCount)}</span></div>
-      </div>
+      <dl className="detail-grid">
+        <div><dt>Detected type</dt><dd>{showValue(d.documentRole)}{d.policyType ? ` · ${d.policyType}` : ""}</dd></div>
+        <div><dt>Insurer</dt><dd data-testid="detail-insurer">{showValue(d.insurer)}</dd></div>
+        <div><dt>Product</dt><dd data-testid="detail-product">{showValue(d.productName)}</dd></div>
+        <div><dt>Policy number</dt><dd data-testid="detail-policy-number">{showValue(d.policyNumber)}</dd></div>
+        <div><dt>Effective date</dt><dd>{showValue(d.effectiveDate)}</dd></div>
+        <div><dt>Expiry / renewal</dt><dd data-testid="detail-expiry">{showValue(d.renewalOrExpiryDate)}</dd></div>
+        <div><dt>Authority</dt><dd>{showValue(d.authorityLabel)}</dd></div>
+        <div><dt>Pages stored</dt><dd>{showValue(d.pageCount)}</dd></div>
+      </dl>
       {Boolean(d.needsReview) && <p className="row-error">Needs review: {showValue(d.reviewReason)}</p>}
       {!!data.linkedMembers.length && <div className="detail-section"><b>Linked family members</b>{data.linkedMembers.map((m) => <div key={m.id + m.source}>{m.display_name} <small>({m.source.replace(/_/g, " ")}{m.confidence != null ? ` · confidence ${Number(m.confidence).toFixed(2)}` : ""})</small></div>)}</div>}
       {!!data.detectedPeople.length && <div className="detail-section"><b>People named in this document</b>{data.detectedPeople.map((p) => <div key={p.detected_name}>{p.detected_name} <small>{p.matched_family_member_id ? `matched · confidence ${Number(p.confidence ?? 0).toFixed(2)}` : "not matched to a profile yet"}</small></div>)}</div>}

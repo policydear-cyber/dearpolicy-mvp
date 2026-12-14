@@ -13,6 +13,7 @@ import { sharedCoverText } from "@/lib/benefit-table/shared-cover";
 import { repeatedCards } from "@/lib/benefit-table/repeat-card";
 import { paymentOnlyRow } from "@/lib/benefit-table/payment-row";
 import { notInForceNote } from "@/lib/benefit-table/row-status";
+import { coverSheet } from "@/components/cover-kinds";
 
 /** Coverage from the benefit table (lib/benefit-table), as a summary to read, with nothing to confirm: for each person,
  * one card per cover with its sum insured, premium and a few key benefits, and every other benefit in a collapsed list
@@ -92,8 +93,12 @@ function CoverCard({cover,rows,reading,listedWith,shared,sameAs}:{cover:Cover;ro
             return <tr key={g.section+i}><td className="b">{b.name}</td><td className="v">{b.pays}</td><td className="p"><PageLink source={r.source}/></td></tr>;})])}
         </tbody></table></details>:null}
   </>;
-  return <article className="cov-cover" data-testid="table-cover">
+  // Drawn as a policy sheet in its kind's colour, as on Home (navy is hospital everywhere). Decoration only, never a status.
+  // A cover its schedule marks as not in force ("Manual Lapse") is never drawn in a vivid kind colour: colour is never a status.
+  const sheet=coverSheet(cover.product,cover.cover);
+  return <article className="cov-cover" data-testid="table-cover" data-card={cover.notInForce?"other":sheet.card}>
     <header className="cov-cover-head">
+      <span className="cov-cover-icon"><Icon name={sheet.icon}/></span>
       <div className="cov-cover-name"><strong>{coverName(cover)}</strong>{coverLine(cover)?<small>{coverLine(cover)}</small>:null}</div>
       <div className="cov-si">
         <b>{cover.sumInsured!=null?money(cover.sumInsured,cover.currency):noSumText(cover)}</b>

@@ -127,10 +127,24 @@ export type CheckedCover = ReadCover & { source: Source; currency: string | null
 /** A premium line the table may use on its own: a plain premium for the whole policy ("Premium", "Instalment Premium",
  * "Premium paid", "Total Premium"). A line that qualifies it ("First Year Instalment Premium *", "Rider Premium",
  * "Instalment Premium (Life Assured 2)") is about part of the premium or another life, so it is never used (Critic R108-2,
- * TE #97). */
+ * TE #97). A takaful certificate calls its premium a contribution ("Annual Contribution", "Contribution
+ * payable"): the same plain line, but only on a document that says it is takaful (TAKAFUL_CUE), as a retirement, annuity,
+ * investment-linked or CPF statement's "Contribution amount" is money put in, not a premium. Never "Total contribution" or
+ * "Contribution paid" (money paid to date), and never one with any other word before it ("Employer contribution", "CPF
+ * contribution", "Tabarru contribution") (fresh review, 13 Dec; Critic and TE on #738). */
 /** A premium line's figure, in any currency, and everything after it. */
 const PREMIUM_FIGURE_ON = new RegExp(String.raw`${MONEY_SIGN}?\s*\d[\d,]*(?:\.\d+)?.*$`);
 const PLAIN_PREMIUM = /^(?:total\s+)?(?:(?:total|annual|yearly|monthly|quarterly|half[\s-]yearly|modal|instalment|installment)\s+)?(?:premium|instalment|installment)(?:\s+(?:paid|payable|amount))?$/i;
+const TAKAFUL_CONTRIBUTION = /^(?:(?:annual|yearly|monthly|quarterly|half[\s-]yearly|modal)\s+)?contribution(?:\s+(?:payable|amount))?$/i;
+/** A document that says it is takaful: its own word, or the tabarru' fund only takaful has. */
+export const TAKAFUL_CUE = /\btakaful\b|\btabarru(?:['’`]|\b)/i;
+const isPlainPremium = (label: string, takaful: boolean) => PLAIN_PREMIUM.test(label) || (takaful && TAKAFUL_CONTRIBUTION.test(label));
+/** How often the premium is paid, from the page's "Premium mode/frequency" rows; on a takaful document also a row that
+ * starts with "Contribution mode/frequency" (never "CPF contribution frequency" or "Tabarru contribution mode": TE F1 #738). */
+const premiumFrequencies = (text: string, takaful: boolean) => [
+  ...[...text.matchAll(/\b(?:payment|premium)\s+(?:frequency|mode)\s*[\t:]+\s*(monthly|quarterly|half[\s-]yearly|yearly|annual(?:ly)?|single)\b/gi)].map((m) => m[1]),
+  ...(takaful ? [...text.matchAll(/(?:^|[\n\t])[ \t]*contribution\s+(?:frequency|mode)\s*[\t:]+\s*(monthly|quarterly|half[\s-]yearly|yearly|annual(?:ly)?|single)\b/gi)].map((m) => m[1]) : []),
+];
 const premiumLineLabel = (line: string, value: number) => {
   const at = [...line.matchAll(/\d[\d,]*(?:\.\d+)?/g)].find((m) => Math.abs(Number(m[0].replace(/,/g, "")) - value) < 0.005);
   return at ? line.slice(0, at.index).replace(new RegExp(String.raw`${MONEY_SIGN}\s*$`, "i"), "").replace(/[\t:]+/g, " ").replace(/\s+/g, " ").trim() : null;
@@ -183,10 +197,10 @@ const labelOf = (l: string) => l.replace(/[\t:]+/g, " ").replace(/\s+/g, " ").tr
 const STACKED_FIGURE = new RegExp(String.raw`^[ \t]*${MONEY_SIGN}?[ \t]*(\d[\d,]*\.\d{2})[ \t]*(?:\(?[ \t]*(monthly|quarterly|half[\s-]yearly|yearly|annual(?:ly)?|single)[ \t]*\)?)?[ \t]*$`, "i");
 /** A schedule's currency row ("CURRENCY\tSINGAPORE DOLLARS", "MATA WANG\tRM"): a key and a currency, nothing else. */
 const CURRENCY_ROW = /^[ \t]*(?:currency|mata[ \t]+wang)[ \t]*[\t:][ \t:]*(?:singapore[ \t]+dollars?|(?:us|united[ \t]+states)[ \t]+dollars?|hong[ \t]+kong[ \t]+dollars?|australian[ \t]+dollars?|ringgit(?:[ \t]+malaysia)?|pounds?[ \t]+sterling|euros?|SGD|USD|HKD|AUD|MYR|RM|GBP|EUR)[ \t]*$/i;
-export function stackedPremiumLines(text: string): { figureLine: string; label: string; amount: number; frequency: string | null }[] {
+export function stackedPremiumLines(text: string, takaful = false): { figureLine: string; label: string; amount: number; frequency: string | null }[] {
   // Blank lines are not read: PDF text puts them between rows, and a figure two lines from its label is still beside it.
   const lines = text.split("\n").filter((l) => l.trim());
-  const isLabel = (i: number) => lines[i] != null && !/\d/.test(lines[i]) && PLAIN_PREMIUM.test(labelOf(lines[i]));
+  const isLabel = (i: number) => lines[i] != null && !/\d/.test(lines[i]) && isPlainPremium(labelOf(lines[i]), takaful);
   const isFigure = (i: number) => lines[i] != null && STACKED_FIGURE.test(lines[i]);
   // The figure's other side could be the figure's own label (a schedule that prints each label above its value, or a header
   // row of field names over it), so only the page's currency row is harmless there. The label's other side could be the
@@ -230,12 +244,12 @@ const premiumFieldValue = (value: string) => {
   if (SPACE_GROUPED.test(after) || /^\s*(?:%|per\s*cent|(?:months?|years?|yrs?|days?|weeks?|instal(?:l)?ments?)\b)/i.test(after)) return false;
   return !!m[1] || m[2].includes(".") || !/^\s*(?:monthly|weekly|fortnightly|quarterly|yearly|annual(?:ly)?|half[\s-]yearly)\b/i.test(after);
 };
-const premiumFieldCells = (text: string) => text.split("\n").flatMap((l) => fieldsOf(l) ?? []).filter((c) => premiumFieldValue(c.slice(c.indexOf(":") + 1)) && PLAIN_PREMIUM.test(labelOf(c.slice(0, c.indexOf(":")))));
+const premiumFieldCells = (text: string, takaful: boolean) => text.split("\n").flatMap((l) => fieldsOf(l) ?? []).filter((c) => premiumFieldValue(c.slice(c.indexOf(":") + 1)) && isPlainPremium(labelOf(c.slice(0, c.indexOf(":"))), takaful));
 /** The page's plain premium lines: a label and its figure on one line ("Instalment Premium : 470.85"), and a figure set over
  * or under its label (stackedPremiumLines). */
-const plainPremiumLineCount = (text: string) =>
-  text.split("\n").filter((l) => !fieldsOf(l) && /\d/.test(l) && PLAIN_PREMIUM.test(labelOf(l.replace(/[\t:]+/g, " ").replace(PREMIUM_FIGURE_ON, "")))).length + stackedPremiumLines(text).length
-  + premiumFieldCells(text).length;
+const plainPremiumLineCount = (text: string, takaful: boolean) =>
+  text.split("\n").filter((l) => !fieldsOf(l) && /\d/.test(l) && isPlainPremium(labelOf(l.replace(/[\t:]+/g, " ").replace(PREMIUM_FIGURE_ON, "")), takaful)).length + stackedPremiumLines(text, takaful).length
+  + premiumFieldCells(text, takaful).length;
 
 /** capSource: where the percentage's printed cap is, next to the row. capUnread: the row's words say it is capped ("up to",
  * "whichever is lesser") but no cap was read and checked, so no amount is worked out for it. */
@@ -2015,6 +2029,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   out.tierLines = tierLinesOf(doc.pages);
   const household = asHousehold(doc);
   const pageText = (n: number) => doc.pages.find((p) => p.page === n)?.text ?? "";
+  const takaful = doc.pages.some((p) => TAKAFUL_CUE.test(p.text));
   // Where on its page each located quote is printed, for reading the row around it.
   const placed = new Map<Source, { start: number; end: number }>();
   const lineEndAt = (text: string, i: number) => { const e = text.indexOf("\n", i); return e < 0 ? text.length : e; };
@@ -2262,10 +2277,10 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     // premium line (TE pr161 R1), and a stacked figure equal to the sum insured is not one (TE pr162 S1).
     if (premium != null && (!(printedIn(source, premium) || printedIn(quoted, premium)) || (sumInsured != null && Math.abs(premium - sumInsured) < 0.005))) {
       const at = find(str(c.premiumQuote), source.page);
-      const stacked = at && at.page === source.page ? stackedPremiumLines(pageText(source.page)).find((x) => x.figureLine.trim() === at.excerpt.trim() && Math.abs(x.amount - premium!) < 0.005 && (sumInsured == null || Math.abs(x.amount - sumInsured) >= 0.005)) : undefined;
+      const stacked = at && at.page === source.page ? stackedPremiumLines(pageText(source.page), takaful).find((x) => x.figureLine.trim() === at.excerpt.trim() && Math.abs(x.amount - premium!) < 0.005 && (sumInsured == null || Math.abs(x.amount - sumInsured) >= 0.005)) : undefined;
       const said = stacked ? stacked.label : at && !at.excerpt.includes("\n") ? premiumLineLabel(at.excerpt, premium) : null;
       // One plain premium line on the page: two (one per life, or per policy on a combined schedule) cannot be told apart.
-      if (at && at.page === source.page && said && PLAIN_PREMIUM.test(said) && plainPremiumLineCount(pageText(source.page)) === 1 && !otherLife(pageText(source.page), person, doc.people ?? [])) { premiumSource = at; premiumLabel = said; }
+      if (at && at.page === source.page && said && isPlainPremium(said, takaful) && plainPremiumLineCount(pageText(source.page), takaful) === 1 && !otherLife(pageText(source.page), person, doc.people ?? [])) { premiumSource = at; premiumLabel = said; }
       else { out.dropped.push({ what: label, why: `premium ${premium} not printed in the quote or on the page's one plain premium line for this life only; kept the cover without it` }); premium = null; }
     }
     const currency = sumInsured == null && premium == null ? null
@@ -2296,8 +2311,8 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     if (out.covers.some((o) => o.page === c.page && normalizePersonName(o.person) === normalizePersonName(c.person) && o.premium != null)) continue;
     const text = pageText(c.page);
     // A plain premium field on a line of fields is its own cell, never the whole line (premiumFieldCells).
-    const lines = [...text.split("\n").filter((l) => !fieldsOf(l) && /\d/.test(l) && PLAIN_PREMIUM.test(labelOf(l.replace(/[\t:]+/g, " ").replace(PREMIUM_FIGURE_ON, "")))), ...premiumFieldCells(text)];
-    const stacked = stackedPremiumLines(text);
+    const lines = [...text.split("\n").filter((l) => !fieldsOf(l) && /\d/.test(l) && isPlainPremium(labelOf(l.replace(/[\t:]+/g, " ").replace(PREMIUM_FIGURE_ON, "")), takaful)), ...premiumFieldCells(text, takaful)];
+    const stacked = stackedPremiumLines(text, takaful);
     if (lines.length + stacked.length !== 1 || otherLife(text, c.person, doc.people ?? [])) continue;
     const line = lines[0] ?? stacked[0].figureLine;
     const amount = new RegExp(String.raw`^[^\d]*?${MONEY_SIGN}?\s*(\d[\d,]*(?:\.\d+)?)`).exec(line);
@@ -2308,10 +2323,10 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     if (!Number.isFinite(premium) || premium <= 0 || (stacked.length && (c.sumInsured ?? c.notionalSum) != null && Math.abs(premium - (c.sumInsured ?? c.notionalSum)!) < 0.005)) continue;
     const at = find(line.trim(), c.page);
     const said = !at || at.page !== c.page || at.excerpt.includes("\n") ? null : stacked.length ? stacked[0].label : premiumLineLabel(at.excerpt, premium);
-    if (!at || !said || !PLAIN_PREMIUM.test(said)) continue;
+    if (!at || !said || !isPlainPremium(said, takaful)) continue;
     const currency = statedCurrencyCode(at.excerpt) ?? declaredCurrency(text);
     if (c.currency && currency && c.currency !== currency) continue;
-    const frequencies = [...text.matchAll(/\b(?:payment|premium)\s+(?:frequency|mode)\s*[\t:]+\s*(monthly|quarterly|half[\s-]yearly|yearly|annual(?:ly)?|single)\b/gi)].map((m) => m[1]);
+    const frequencies = premiumFrequencies(text, takaful);
     c.premium = premium; c.premiumSource = at; c.premiumLabel = said; c.premiumCurrency = currency;
     // A stacked premium's own line may say how often it is paid ("S$399.24 (MONTHLY)").
     if (stacked[0]?.frequency) frequencies.push(stacked[0].frequency);
