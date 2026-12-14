@@ -1,6 +1,7 @@
 "use client";
 
 import { Icon } from "@/components/icons";
+import { useCanManageHousehold, useIsHouseholdOwner } from "@/components/household-role";
 import Link from "next/link";
 import { useEffect,useMemo,useState } from "react";
 import { StuckDocuments,canRetryNow,stuckDocuments,stuckTitle,type ReadingDocument } from "@/components/reading-status";
@@ -60,6 +61,14 @@ function sourceLabel(row:Row){
 
 /** With DEARPOLICY_BENEFIT_TABLE on, Coverage is the benefit table; switched off (the server answers enabled:false),
  * the ledger view below, unchanged. */
+/** Coverage with no documents yet: the owner gets the way to upload; an invited member, who cannot upload, is told who can;
+ * while the role is still loading, neither (Premiums does the same, app/records/page.tsx). */
+function NothingYet({isOwner,isMember}:{isOwner:boolean;isMember:boolean}){
+  if(isOwner)return <>Nothing here yet. Upload a certificate, schedule or policy wording and DearPolicy reads it for you. <Link className="button primary" href="/policies" data-testid="coverage-upload-first">Upload a document</Link></>;
+  if(isMember)return <>Nothing here yet. The household owner can upload a certificate, schedule or policy wording, and it shows here once DearPolicy has read it.</>;
+  return <>Nothing here yet.</>;
+}
+
 export default function CoveragePage(){
   // undefined while loading; null (switched off, or the server could not answer) shows the ledger view. That view cannot
   // start a second paid read: with the switch on, the ledger's reads stop on the server (lib/ledger/extract.ts).
@@ -77,6 +86,7 @@ export default function CoveragePage(){
 }
 
 function LedgerCoveragePage(){
+  const isOwner=useIsHouseholdOwner(),canManage=useCanManageHousehold();
   const [rows,setRows]=useState<Row[]>([]);
   const [lines,setLines]=useState<Line[]>([]);
   const [family,setFamily]=useState<Member[]>([]);
@@ -175,7 +185,7 @@ function LedgerCoveragePage(){
         </select>
       </div>
     </div>
-    {loaded&&!rows.length&&!lines.length&&!error?<div className="empty-card">{(readStalled||stuck.length)&&!retrying?`Nothing to show yet, because those documents couldn’t be read. ${(stuck.length?canRetryNow(stuck):readStalled)?"Try again above, or ask":"You can still ask"} about them in Ask DearPolicy.`:reading.pending>0||reading.inProgress?"Nothing to show yet. Rows appear here once your documents have been read.":"Nothing here yet. Upload a certificate, schedule or policy wording on the Documents page and DearPolicy reads it for you."}</div>:null}
+    {loaded&&!rows.length&&!lines.length&&!error?<div className="empty-card">{(readStalled||stuck.length)&&!retrying?`Nothing to show yet, because those documents couldn’t be read. ${(stuck.length?canRetryNow(stuck):readStalled)?"Try again above, or ask":"You can still ask"} about them in Ask DearPolicy.`:reading.pending>0||reading.inProgress?"Nothing to show yet. Rows appear here once your documents have been read.":<NothingYet isOwner={isOwner} isMember={!canManage}/>}</div>:null}
     {loaded&&(rows.length||lines.length)?people.map(person=><section className="section coverage-person" key={person.name} data-testid="coverage-person">
       <div className="section-heading"><h2>{person.name}</h2></div>
       {/* At a glance: the kinds of cover found, then the main kinds that are not in the documents. */}
