@@ -1312,6 +1312,18 @@ test("a plan's own sum insured, whose name says nothing of what it pays on, says
     const fromNamed = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", row: named.id, text: "Cover.", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null }] }, [...rows, named], HOUSE);
     assert.equal((fromNamed.report.bareSums ?? []).length, 1, benefit);
   }
+  // TE #775 LOW pins: the whole plan name taken out wherever it stands, and a product or a plan name on its own.
+  {
+    const bareFor = (row: ChatRow) => (amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", row: row.id, text: "Cover.", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null }] }, [...rows, row], HOUSE).report.bareSums ?? []).length;
+    for (const benefit of ["Sum Assured Assured Saver", "Basic Assured Saver Sum Assured", "Sum Assured (Assured Saver)"])
+      assert.equal(bareFor(sumRow("R963", "Assured Saver", { benefit, linkWhy: "the benefit table" })), 1, benefit);
+    // The name in another order is another name: "Assured" stays a word of the row, so it is not bare.
+    assert.equal(bareFor(sumRow("R964", "Assured Saver", { benefit: "Saver Assured Sum Assured", linkWhy: "the benefit table" })), 0);
+    for (const benefit of ["Shield Prime Sum Assured", "Gold Tier Sum Assured"])
+      assert.equal(bareFor(sumRow("R965", "Prime Protector", { product: "Shield Prime", plan: "Gold Tier", coverKey: coverKeyOf({ product: "Shield Prime", cover: "Prime Protector", plan: "Gold Tier" }), benefit, linkWhy: "the benefit table" })), 1, benefit);
+    // A name the row does not carry is never taken out.
+    assert.equal(bareFor(sumRow("R966", "Prime Protector", { product: "Shield Prime", plan: null, benefit: "Gold Tier Sum Assured", linkWhy: "the benefit table" })), 0);
+  }
   // A figure word left over is not the plan's name: "Guard 3" is another plan than "Guard 2".
   {
     const named = sumRow("R962", "Guard 2", { benefit: "Guard 3 Sum Assured", linkWhy: "the benefit table" });
