@@ -1,0 +1,89 @@
+/** Live check, 13 Dec 2026: asked what a policy costs a year, the answer's card said the schedule does not say how often
+ * the premium is charged, while the model's opening line said "the premium is printed per month, not per year". How often
+ * a premium is paid may be said in prose only where a premium row prints it (its label or its frequency); otherwise that
+ * clause goes and the rest of the sentence stays. Made-up rows; no model, database or network.
+ *   npm run benefit-table:premium-period-prose-test */
+import assert from "node:assert/strict";
+import { type ChatRow, dropUnprintedPremiumPeriods } from "@/lib/benefit-table/chat";
+
+for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|GEMINI|_API_KEY/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network in this test"); }) as typeof fetch;
+
+let passed = 0;
+const failures: string[] = [];
+function test(name: string, fn: () => void) {
+  try { fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
+}
+const premiumRow = (benefit: string) => ({ benefit, premium: true }) as unknown as ChatRow;
+const otherRow = (benefit: string) => ({ benefit }) as unknown as ChatRow;
+type St = { id: string; kind: string; text: string; fullText?: string; amount?: unknown };
+const answer = (bottom: string, statements: St[] = []) => ({ summary: bottom, bottomLine: bottom, statements });
+const SAID = "The schedule for Ann does not print a separate death benefit amount; it lists an accident death cover with a sum assured, and the premium is printed per month, not per year.";
+
+test("a period no premium row prints is cut from the opening line; the rest stays", () => {
+  const a = answer(SAID);
+  const left = dropUnprintedPremiumPeriods(a, [premiumRow("Premium"), otherRow("Sum insured")], []);
+  assert.equal(a.bottomLine, "The schedule for Ann does not print a separate death benefit amount; it lists an accident death cover with a sum assured.");
+  assert.equal(a.summary, a.bottomLine);
+  assert.deepEqual(left, [SAID]);
+});
+test("a period the premium row prints, by its label or its frequency, stays", () => {
+  for (const [row, said] of [["Annual Premium", "The annual premium is shown below."], ["Premium, Monthly", "The premium is paid monthly."],
+    ["Instalment Premium, Yearly", "The premium is paid every year."], ["Modal premium, Half-yearly", "The premium is paid half-yearly."],
+    ["Contribution, Quarterly", "The contribution is paid quarterly."]]) {
+    const a = answer(said);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow(row)], []), [], row);
+    assert.equal(a.bottomLine, said, row);
+  }
+});
+test("a period another than the printed one is cut", () => {
+  const a = answer("The plan covers Ann for accidental death. The premium is paid yearly.");
+  dropUnprintedPremiumPeriods(a, [premiumRow("Premium, Monthly")], []);
+  assert.equal(a.bottomLine, "The plan covers Ann for accidental death.");
+  const b = answer("The policy costs the amount below a year.");
+  dropUnprintedPremiumPeriods(b, [premiumRow("Premium")], []);
+  assert.equal(b.bottomLine, "Here is what your documents say.");
+});
+test("a sentence that says how often is not known stays", () => {
+  for (const said of ["The pages shown do not say how often this premium is charged, so a yearly cost is not stated.", "The premium frequency (monthly or yearly) is not printed.",
+    "The schedule does not say whether the premium is paid monthly or yearly."]) {
+    const a = answer("Here is the policy.", [{ id: "n", kind: "uncertainty", text: said, fullText: said }]);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []), [], said);
+    assert.equal(a.statements[0].text, said);
+  }
+});
+test("a point that only claims a period goes; a card and a point about a benefit's own period stay", () => {
+  const claim = "Ann pays this premium every month.";
+  const benefit = "The plan pays up to the amount below a year for outpatient care.";
+  const a = answer("Here is the policy.", [{ id: "c", kind: "benefit_terms", text: "Premium, paid monthly.", amount: { text: "S$100" } }, { id: "p", kind: "fact", text: claim, fullText: claim },
+    { id: "b", kind: "fact", text: benefit, fullText: benefit }, { id: "l", kind: "fact", text: "Premium per month." }]);
+  dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], ["Premium per month."]);
+  assert.deepEqual(a.statements.map((s) => s.id), ["c", "b", "l"]);
+  assert.equal(a.bottomLine, "Here is the policy.");
+});
+test("with no premium row at all, a stated period is the model's own and goes", () => {
+  const a = answer("Ann's plan covers accidental death, and its premium is paid annually.");
+  dropUnprintedPremiumPeriods(a, [otherRow("Sum insured")], []);
+  assert.equal(a.bottomLine, "Ann's plan covers accidental death.");
+});
+test("a period far from the premium word, or a renewal named by its period, is not the premium's (Critic #740 a, b)", () => {
+  for (const said of ["The hospital benefit pays up to S$5,000 per year for each insured person under this plan and your premium is S$30.", "The hospital benefit pays up to S$5,000 per year and your premium is S$30.", "The annual renewal premium may change.",
+    "Premium waiver applies for up to 12 months."]) {
+    const a = answer(said);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []), [], said);
+    assert.equal(a.bottomLine, said);
+  }
+});
+test("other ways of saying how often are read (Critic #740)", () => {
+  for (const said of ["The premium is S$100 each year.", "Premium: S$100 p.a.", "The premium is paid every 12 months.", "The premium is paid weekly.", "The contribution is paid fortnightly.",
+    "The premium is paid every month.", "The premium is due every 3 months.", "The cover costs S$100 per year.", "The premium for this cover is paid monthly."]) {
+    const a = answer(`Ann is covered. ${said}`);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []), [said], said);
+    assert.equal(a.bottomLine, "Ann is covered.", said);
+  }
+  const a = answer("The premium is S$100 each year.");
+  assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Annual Premium")], []), []);
+});
+console.log(`benefit-table premium period prose: ${passed} passed, ${failures.length} failed`);
+for (const f of failures) console.log("  FAIL " + f);
+process.exit(failures.length ? 1 : 0);

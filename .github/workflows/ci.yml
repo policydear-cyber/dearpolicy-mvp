@@ -333,6 +333,8 @@ jobs:
         run: npm run benefit-table:life-column-test
       - name: A premium printed as a field on a line of fields, or as a total annual premium, is kept; a line naming a thing that is insured names no life
         run: npm run benefit-table:field-line-premium-test
+      - name: How often a premium is paid is said in an answer's prose only where a premium row prints it
+        run: npm run benefit-table:premium-period-prose-test
       - name: A schedule line that is a premium, a value or one benefit's per-unit limit is never a cover's sum or the base of a share
         run: npm run coverage:benefit-sum-line-test
       - name: An amount worked out from a printed share is not reported to the household as an amount that could not be checked
