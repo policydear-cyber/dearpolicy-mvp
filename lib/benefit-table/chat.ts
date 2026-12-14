@@ -2255,10 +2255,19 @@ export function noteListNotShown<T extends { id: string; kind: string; text: str
   return out;
 }
 
-/** A cover's own "Sum insured" line (coverRows) whose cover, product and plan name no kind of event: it says what the plan is
+/** A row that names only a sum insured or assured, once the cover's, product's and plan's own names are taken out: the
+ * cover line's "Sum insured", or a schedule row "PruFlexiCash Protection Plus Sum Assured" (live 14 Dec: after a re-read
+ * the same figure came back under that name and lost its note). */
+function sumOnly(r: ChatRow): boolean {
+  let b = ` ${benefitName(r.benefit)} `;
+  for (const n of [r.cover, r.product ?? "", r.plan ?? ""].filter((x) => x.trim().length > 2).sort((x, y) => y.length - x.length))
+    b = b.split(n).join(" ").replace(new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")}\\b`, "gi"), " ");
+  return /^(?:basic\s+|plan\s+)?(?:sum|amount)\s+(?:insured|assured)(?:\s*\(\s*\))?(?:,\s*dated\b.*)?$/i.test(b.replace(/\s+/g, " ").trim());
+}
+/** A sum insured row (sumOnly) whose cover, product and plan name no kind of event: it says what the plan is
  * written for, never what it pays on. A cover named for its event ("Life", "Critical illness") is not one. */
 function bareSum(r: ChatRow): boolean {
-  if (r.premium || r.linkWhy !== "the person's own cover line" || !/^Sum insured\b/.test(r.benefit)) return false;
+  if (r.premium || !sumOnly(r)) return false;
   const kind = kindOfName([r.cover, r.product ?? "", r.plan ?? ""].join(" ")).id;
   return kind === "other";
 }
