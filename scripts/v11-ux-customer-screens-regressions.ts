@@ -832,8 +832,9 @@ test("Ask: an answer that waits on a fact says so at its top and jumps to the qu
   assert.ok(chat.indexOf("<FactQuestionPointer target=") < chat.indexOf('<div className="fact-question" key='), "the line comes first");
   assert.ok(chat.indexOf("dj-live-3") < chat.indexOf('<div className="fact-question" key='), "steps still come before the card");
   // The jump respects reduced motion and moves focus to the first answer control without a second scroll.
-  assert.match(chat, /prefers-reduced-motion: reduce/);
-  assert.match(chat, /\?\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(chat, /const still = window\.matchMedia\?\.\("\(prefers-reduced-motion: reduce\)"\)\.matches;\n\s*card\.scrollIntoView\(\{ block: "center", behavior: still \? "auto" : "smooth" \}\);/);
+  // A typed fact's field wins over the "Not sure" button that comes before it.
+  assert.match(chat, /\(card\.querySelector<HTMLElement>\("input:not\(:disabled\), textarea:not\(:disabled\)"\) \?\? card\.querySelector<HTMLElement>\("button:not\(:disabled\)"\)\)\?\.focus\(\{ preventScroll: true \}\);/);
   assert.match(read("app/globals.css"), /\n\.fact-question-pointer \{ margin: 0 0 var\(--sp-2\); font-size: var\(--fs-sm\); color: var\(--ink-2\); \}/);
 });
 

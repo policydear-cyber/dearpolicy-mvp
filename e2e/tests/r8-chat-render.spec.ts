@@ -176,6 +176,19 @@ for (const size of SIZES) {
       expect(errors).toEqual([]);
     });
 
+    for (const id of ["40-fact-question-date", "42-fact-question-text"]) test(`${id}: the jump puts focus in the field, not on "Not sure"`, async ({ page }) => {
+      const base = ALL.find((c) => c.id === id)!;
+      const answer: ChatAnswer = { ...base.answer, nextSteps: ["Keep every bill and receipt together.", "Write down what happened and when."] };
+      await mockHousehold(page, { answer });
+      await openChat(page);
+      await ask(page, base.question);
+      const body = page.locator(".message.assistant .message-body:not(.thinking)");
+      await body.getByTestId("fact-question-pointer").getByRole("link").click({ timeout: 20_000 });
+      const field = body.locator(".fact-question").locator("input, textarea").first();
+      await expect(field).toBeFocused();
+      await expect(body.locator(".fact-question")).toBeInViewport();
+    });
+
     test("an answer marked out of date has no jump line, even with steps between it and its question", async ({ page }) => {
       const base = ALL.find((c) => c.id === "38-fact-question-choice")!;
       const answer: ChatAnswer = { ...base.answer, nextSteps: ["Keep every hospital bill together."], invalidated: { reason: "documents_added" } as ChatAnswer["invalidated"] };

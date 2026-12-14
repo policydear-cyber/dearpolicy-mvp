@@ -58,7 +58,8 @@ function FactQuestionPointer({ target }: { target: string }) {
     event.preventDefault();
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     card.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
-    card.querySelector<HTMLElement>("button:not(:disabled), input:not(:disabled), textarea:not(:disabled)")?.focus({ preventScroll: true });
+    // A date or written fact is typed in its field, which comes after a "Not sure" button: focus the field, not the button.
+    (card.querySelector<HTMLElement>("input:not(:disabled), textarea:not(:disabled)") ?? card.querySelector<HTMLElement>("button:not(:disabled)"))?.focus({ preventScroll: true });
   };
   return <p className="fact-question-pointer" data-testid="fact-question-pointer">One more fact can change this answer. <a className="text-link" href={`#${target}`} onClick={go}>Answer the question below <span aria-hidden="true">↓</span></a></p>;
 }
