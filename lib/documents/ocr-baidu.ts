@@ -1053,6 +1053,6 @@ async function completeWithBaidu(args: {
   // a scanned first page). Counts only, never text.
   const weakUnread = unread.filter((n) => weak.has(n));
   if (weakUnread.length && args.resourceId) await recordProcessingFailure({ accountId: args.accountId, resourceType: "policy_document", resourceId: args.resourceId,
-    failureCode: "BAIDU_OCR_WEAK_PAGE", error: `pages ${weakUnread.map((n) => `${n} (${weak.get(n)} usable characters)`).join(", ")}: too little text to use; ${aiPageReaderOn() ? "read by the AI reader instead" : "not read again: the AI reader is switched off (OCR_AI_READER=off)"}` }).catch(() => undefined);
+    failureCode: "BAIDU_OCR_WEAK_PAGE", error: `pages ${weakUnread.map((n) => `${n} (${weak.get(n)} usable characters)`).join(", ")}: too little text to use; ${aiPageReaderOn() ? "sent to the AI reader (its own result is recorded separately)" : "not read again: the AI reader is switched off (OCR_AI_READER=off)"}` }).catch(() => undefined);
   return { pages: merged, unread, probe: failures.length ? probeFor() : undefined, weak: weakUnread };
 }

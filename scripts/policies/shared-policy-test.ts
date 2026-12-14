@@ -37,6 +37,13 @@ test("two members with the same name: one is this person, the other is still nam
   assert.equal(sharedPolicyText(note!, "Rahul Menon"),
     "Another household member named Rahul Menon is also on this policy. An amount printed below may be for Rahul Menon or for another household member named Rahul Menon.");
 });
+test("the same name in other capitals or spacing is still the same name (TE #793 LOW 1)", () => {
+  for (const twin of ["RAHUL MENON", "rahul  menon", " Rahul Menon "])
+    assert.deepEqual(sharedPolicyNote(["Rahul Menon", twin], rahul, [])?.others, [`another household member named ${twin}`], twin);
+  assert.deepEqual(sharedPolicyNote(["Rahul Menon", "Rahul Menen"], rahul, [])?.others, ["Rahul Menen"]);
+  const route = readFileSync("app/api/coverage/route.ts", "utf8");
+  assert.match(route, /\.map\(p=>person&&sameName\(p\.name,person\.name\)\?`another household member named \$\{p\.name\}`:p\.name\)/);
+});
 test("a name that starts like our own words keeps its case (TE #782 LOW 2)", () => {
   for (const name of ["an Lee", "this Tan", "another Ong"])
     assert.ok(sharedPolicyText({ others: [name], ownSum: null }, "Rahul Menon").startsWith(`${name} is also on this policy. An amount printed below`), name);
