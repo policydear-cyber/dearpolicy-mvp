@@ -7,7 +7,7 @@
  * come from the household's own table. Pure: safe for client components.
  */
 import { money, shortFigure, type SummaryRow } from "@/lib/benefit-table/headline";
-import { sharedPolicyNote, sharedPolicyText } from "@/lib/policies/shared-policy";
+import { sameName, sharedPolicyNote, sharedPolicyText } from "@/lib/policies/shared-policy";
 
 type CoverLike = { coverKey: string; sumInsured: number | null; currency: string | null; source: { documentId: string } };
 type PersonLike = { id: string; name: string; covers: CoverLike[] };
@@ -21,7 +21,7 @@ type PersonLike = { id: string; name: string; covers: CoverLike[] };
 export function sharedCoverText(people: PersonLike[], person: { id: string; name: string }, cover: CoverLike, rows: SummaryRow[]): string | null {
   if (!rows.length) return null;
   const others = people.filter((p) => p.id !== person.id && p.covers.some((c) => c.source.documentId === cover.source.documentId))
-    .map((p) => p.name === person.name ? `another household member named ${p.name}` : p.name);
+    .map((p) => sameName(p.name, person.name) ? `another household member named ${p.name}` : p.name);
   if (!others.length) return null;
   const sum = cover.sumInsured;
   const ownSum = sum == null ? null : cover.currency ? money(sum, cover.currency)

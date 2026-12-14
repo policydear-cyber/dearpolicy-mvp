@@ -16,13 +16,19 @@ export function sharedPolicyNote(owners: string[], selected: { id: string; name:
   const at = owners.indexOf(selected.name);
   if (at < 0) return null;
   // Another member with this person's own name is told apart from them, as on Coverage (shared-cover.ts; TE #782 LOW 1).
-  const others = owners.filter((_, i) => i !== at).map((o) => (o === selected.name ? `another household member named ${o}` : o));
+  const others = owners.filter((_, i) => i !== at).map((o) => (sameName(o, selected.name) ? `another household member named ${o}` : o));
   if (!others.length) return null;
   // One sum only when every sum this person has on the policy is the same: a person with two covers on it (a base plan and
   // a rider) has no one "own sum", and the safe sentence is shown instead (Critic M1).
   const sums = new Set(against.flatMap((a) => a ?? []).filter((c) => (c.ownerId ? c.ownerId === selected.id : c.owner === selected.name) && c.amount).map((c) => c.amount!));
   const ownSum = sums.size === 1 ? [...sums][0] : null;
   return { others, ownSum };
+}
+
+/** Two names that read the same to a person: case, spacing and width aside ("RAHUL  MENON" is "Rahul Menon"; TE #793 LOW 1). */
+export function sameName(a: string, b: string) {
+  const key = (n: string) => n.normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase();
+  return key(a) === key(b);
 }
 
 /** "Ng Siew Lan", "A and B", "A, B and C". */
