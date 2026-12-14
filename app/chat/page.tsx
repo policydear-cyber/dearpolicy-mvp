@@ -188,6 +188,8 @@ function ChatContent(){
   // Text typed into the box before the page finished loading is kept: React would otherwise hold "" while the box shows
   // the text, and Send would stay greyed out (browser-e2e, 13 Nov).
   useEffect(()=>{const typed=composer.current?.value??"";if(typed)setQuestion(typed.slice(0,MAX_QUESTION_LENGTH));},[]);
+  // When the find box leaves (fewer than six chats), its words go too, so a box that comes back starts empty.
+  useEffect(()=>{if(history.length<HISTORY_FIND_FROM)setHistoryFind("");},[history.length]);
   /** Document id -> file name, so each source row says which file it is. */
   const [library,setLibrary]=useState<Library|null>(null);
   const loadLibrary=useCallback(async()=>{
@@ -456,7 +458,7 @@ function ChatContent(){
     {history.length||historyCursor?<details className="chat-history"><summary>Previous chats · {history.length}{historyCursor?"+":""}</summary>
       {/* Many saved chats ask nearly the same thing (live check, 14 Dec): a find box over the loaded titles and names. */}
       {history.length>=HISTORY_FIND_FROM?<div className="field history-find"><label htmlFor="history-find">Find a chat</label><input id="history-find" type="search" value={historyFind} onChange={e=>{setHistoryFind(e.target.value);setConfirmClearHistory(false);setConfirmDeleteChatId(null);}} placeholder="A word from the question, or a name" autoComplete="off" aria-describedby={historyCursor?"history-find-note":undefined}/>{historyCursor?<small id="history-find-note" className="field-note">Looks in the chats loaded so far. Load more chats to look further back.</small>:null}</div>:null}
-      {!history.length?<p>No previous chats yet.</p>:!foundChats.length?<p data-testid="history-find-none" role="status">No saved chat matches &ldquo;{historyFind.trim()}&rdquo;.</p>:<ul>{foundChats.map(chat=><li key={chat.id}>
+      {!history.length?<p>No previous chats yet.</p>:!foundChats.length?<p data-testid="history-find-none" role="status">No saved chat matches these words.</p>:<ul>{foundChats.map(chat=><li key={chat.id}>
         <button className="history-open" disabled={busy} onClick={()=>void restore(chat.id)} aria-current={conversationId===chat.id?"true":undefined}>{chat.title}<small>{family.find(p=>p.id===chat.family_member_id)?.display_name??"Whole family"} · {sgDate(chat.updated_at)}</small></button>
         {canManage&&<button className={`mini-button${confirmDeleteChatId===chat.id?" danger armed":""}`} onClick={()=>void removeChat(chat.id)} aria-label={"Delete chat: "+chat.title}>{confirmDeleteChatId===chat.id?"Confirm delete":"Delete"}</button>}
         {confirmDeleteChatId===chat.id&&<button className="mini-button" onClick={()=>setConfirmDeleteChatId(null)}>Cancel</button>}
