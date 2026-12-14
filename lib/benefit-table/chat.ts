@@ -1752,8 +1752,11 @@ const NOT_KNOWN_CLAUSE = /\bhow\s+often\b|\bfrequency\b|\bnot\s+(?:stated|printe
  * model chose the period, and a yearly cost worked out from it would be wrong by twelve (live check 13 Dec: the schedule
  * prints no frequency, the card said so, and the opening line said "per month"). The clause goes; the rest of the sentence
  * stays. Cards and the server's own lines are never touched. Returns the sentences changed. */
-export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?: string; amount?: unknown }>(answer: { summary: string; bottomLine?: string | null; statements?: T[] }, rows: readonly ChatRow[], labels: readonly string[], members: readonly string[] = []): string[] {
-  const printed = new Set(rows.filter((r) => r.premium).flatMap((r) => [...periodsIn(r.benefit)]));
+export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?: string; amount?: unknown }>(answer: { summary: string; bottomLine?: string | null; statements?: T[] }, rows: readonly ChatRow[], labels: readonly string[], members: readonly string[] = [], shown?: Readonly<Record<string, unknown>>): string[] {
+  // Only the premium rows the answer shows a card for say which periods are printed: another policy's "Monthly Premium"
+  // never lets the model call this policy's premium monthly (live check 14 Dec: "a monthly-style premium figure" about a
+  // schedule that prints no frequency, while another document of the household prints one).
+  const printed = new Set(rows.filter((r) => r.premium && (!shown || r.id in shown)).flatMap((r) => [...periodsIn(r.benefit)]));
   // A clause whose subject stands for the premium the clause or sentence before named ("There is no total premium shown,
   // but it is paid monthly", "The premium is S$30. It is paid monthly.", "Payments are due monthly", "Payable monthly")
   // says how often that premium is paid (TE #744 F1).
