@@ -55,6 +55,9 @@ jobs:
       - name: Claim-evidence document picker suite (shared catalogue, grouping, upload request, fail-closed status, no promise language)
         run: npm run claims:evidence-picker-test
 
+      - name: Shared policy note suites (who else is on a policy, whose a figure may be)
+        run: npm run policies:shared-policy-test && npm run benefit-table:shared-cover-test
+
       - name: Claim-evidence review workflow suite (bill fact review vs policy-definition decisions; real routes, PGlite)
         run: npm run claims:evidence-review-workflow-test
 
