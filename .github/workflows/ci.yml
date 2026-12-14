@@ -355,6 +355,8 @@ jobs:
         run: npm run format:coverage-phone-rows-test
       - name: Ask answer cards take their kind's colour and icon; a printed figure keeps a plain header
         run: npm run format:answer-sheet-colour-test
+      - name: Premiums lists what a total leaves out one item per sentence, every word kept
+        run: npm run format:premium-note-test
       - name: A long Coverage page points to the Benefits page search
         run: npm run benefit-table:find-benefit-link-test
       - name: Answer verification (a reversal, an exclusion heading, a dropped condition, a swapped unit or period, a neighbouring row's amount, a swapped or missing currency, a missing hash, a superseded document or the wrong person never passes; true statements in many phrasings still do; totals add only verified figures in one currency; every answer path's figures checked at save)
