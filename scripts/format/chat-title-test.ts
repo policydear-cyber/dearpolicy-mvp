@@ -37,6 +37,16 @@ test("a cut landing on a comma, space or full stop drops it before the ellipsis"
   }
 });
 
+test("leading blanks never use up the limit; a cut on ellipses ends with only one", () => {
+  const words = "What does my hospital plan pay for a ward stay and does it cover my son as well as my daughter now please";
+  assert.equal(storedChatTitle(" ".repeat(120) + "Is my son covered?"), "Is my son covered?");
+  const stored = storedChatTitle("\n".repeat(99) + words);
+  assert.ok(stored.startsWith("What does my hospital plan") && stored.endsWith("…") && stored.length <= CHAT_TITLE_MAX, stored);
+  const head = "a".repeat(CHAT_TITLE_MAX - 3);
+  assert.equal(storedChatTitle(head + "……" + "b".repeat(50)), head + "…");
+  assert.equal(storedChatTitle("…".repeat(150)), "");
+});
+
 test("without a letter splitter the cut still keeps whole code points", () => {
   const Segmenter = Intl.Segmenter;
   try {
