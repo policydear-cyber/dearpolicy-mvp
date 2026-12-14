@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect,useMemo,useRef,useState } from "react";
 import { customerError } from "@/components/customer-text";
-import { useCanManageHousehold } from "@/components/household-role";
+import { useCanManageHousehold, useHouseholdRole } from "@/components/household-role";
 import { documentCardTitle } from "@/lib/policies/document-name";
 import { HomeAsk, HomeAttention } from "@/components/home-attention";
 import { HomeNotFound, homeGaps } from "@/components/home-not-found";
@@ -58,6 +58,9 @@ export default function DashboardPage(){
  const [claiming,setClaiming]=useState("");
  // Only the household owner says whose a document is (components/household-role); a member is told who can.
  const canManage=useCanManageHousehold();
+ // The empty-household welcome waits for the role: the owner gets the steps, a member gets who adds documents, and
+ // while the role is unknown (loading, or its request failed) neither, so a member never sees owner-only buttons.
+ const role=useHouseholdRole();
  const [claimError,setClaimError]=useState("");
  async function claim(policyId:string,familyMemberId:string){
   setClaiming(policyId);setClaimError("");
@@ -92,11 +95,11 @@ export default function DashboardPage(){
   {emptyPortfolio?<>
    {/* A new household gets one thing to do at a time: the steps below carry the only button, so nothing on the page sends
        them to Ask before there is a document to ask about. */}
-   <header className="page-header portfolio-hero"><div><h1>Let&rsquo;s read your first policy.</h1><p className="lead">Upload your family&rsquo;s insurance documents. DearPolicy shows who is covered for what, and answers your questions with the page each answer comes from.</p></div>
+   <header className="page-header portfolio-hero">{role==="owner"?<div><h1>Let&rsquo;s read your first policy.</h1><p className="lead">Upload your family&rsquo;s insurance documents. DearPolicy shows who is covered for what, and answers your questions with the page each answer comes from.</p></div>:role==="member"?<MemberNothingYet/>:<div><h1>Nothing has been read yet.</h1></div>}
     {/* Drawn sheets (docs/brand.md): decoration only, no household figure; shown beside the title on wide screens. */}
     <div className="chat-fan hero-fan" aria-hidden="true"><PolicySheet card="hospital" icon="documents" title="Policy"/><PolicySheet card="ci" icon="documents" title="Schedule"/><PolicySheet card="accident" icon="documents" title="Wording"/></div></header>
    {!!data?.family?.length&&people}
-   <EmptyPortfolio hasFamily={!!data?.family?.length}/>
+   {role==="owner"&&<EmptyPortfolio hasFamily={!!data?.family?.length}/>}
   </>:<>
   {/* The person's protection cards come first, with the ask box beside them (DC 16 Nov): what each person has, and the
       main feature, before anything else. Each card is covered, with its amount only when the amount is confirmed, and
@@ -107,7 +110,7 @@ export default function DashboardPage(){
     <div className="home-cards-head"><h1 id="home-cards-title">{name?`${name}\u2019s protection`:"Your family\u2019s protection"}</h1>{canManage&&<Link href="/policies" className="text-link"><Icon name="upload"/>Upload</Link>}</div>
     {people}
     {!loading&&!!data?.reading&&<p className="summary-sub">{data.reading===1?"A document is":`${data.reading} documents are`} still being read. This page updates on its own when reading is done.</p>}
-    {loading&&!data?<div className="empty-card home-loading" role="status">Loading…</div>:data?.error?null:personEmpty?<PersonNothingYet name={name??"This person"} paidFor={view.paidFor}/>:covered.length?<div className="coverage-grid" data-testid="home-cards" data-cols={homeGridColumns(covered.length)}>{covered.map(c=>{const source=homeCardSource(c);return <Link href={`/coverage?member=${encodeURIComponent(active?.id??"")}&category=${encodeURIComponent(c.category)}`} className="coverage-card covered" data-card={coverCard(c.category)} key={c.category}><div className="coverage-top"><span className="coverage-icon"><Icon name={coverIcon(c.category)}/></span><div className="coverage-name">{c.category}</div></div>{source&&<span className="coverage-source" title={source}>{source}</span>}<strong className="coverage-status"><Icon name="checkCircle"/>Covered</strong></Link>;})}</div>
+    {loading&&!data?<HomeLoading/>:data?.error?null:personEmpty?<PersonNothingYet name={name??"This person"} paidFor={view.paidFor}/>:covered.length?<div className="coverage-grid" data-testid="home-cards" data-cols={homeGridColumns(covered.length)}>{covered.map(c=>{const source=homeCardSource(c);return <Link href={`/coverage?member=${encodeURIComponent(active?.id??"")}&category=${encodeURIComponent(c.category)}`} className="coverage-card covered" data-card={coverCard(c.category)} key={c.category}><div className="coverage-top"><span className="coverage-icon"><Icon name={coverIcon(c.category)}/></span><div className="coverage-name">{c.category}</div></div>{source&&<span className="coverage-source" title={source}>{source}</span>}<strong className="coverage-status"><Icon name="checkCircle"/>Covered</strong></Link>;})}</div>
      :<div className="empty-card" data-testid="home-no-cards">{(active?.policy_count??0)>0?<>No cover card for {name??"this person"} yet. {active!.policy_count===1?"Their document is":`Their ${active!.policy_count} documents are`} on file: <Link href={`/chat?member=${encodeURIComponent(active!.id)}`} className="text-link">ask DearPolicy what {active!.policy_count===1?"it covers":"they cover"}</Link> or <Link href="/policies" className="text-link">open Documents</Link>.</>:<>No document for {name??"this person"} is on file yet. <Link href="/policies" className="text-link">Upload a policy</Link></>}</div>}
     {/* Gaps (DC 17 Nov): the main kinds of cover with no card, once the person has a card and nothing is still being read,
         so a gap is never shown for a document DearPolicy has not finished. Never "not covered". */}
@@ -141,6 +144,18 @@ function PersonNothingYet({name,paidFor}:{name:string;paidFor:string[]}){
  return <div className="empty-card" data-testid="person-nothing-yet"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>No policy document for {name} is on file yet.</strong>
   <p>{paidFor.length?<>DearPolicy found a premium for {list}, so {name} may hold cover it has not read. Upload {paidFor.length>1?"their":"its"} policy schedule or certificate to see what {paidFor.length>1?"they cover":"it covers"}.</>:<>Upload a policy schedule or certificate that names {name} to see what it covers.</>}</p>
   <Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link></div>;
+}
+
+/** The first load: says what is loading, and after a few seconds that it is still going, so a slow load never reads as stuck. */
+function HomeLoading(){
+ const [slow,setSlow]=useState(false);
+ useEffect(()=>{const t=window.setTimeout(()=>setSlow(true),5000);return()=>window.clearTimeout(t);},[]);
+ return <div className="empty-card home-loading" role="status" data-testid="home-loading">{slow?"Still loading your family\u2019s cover. On a slow connection this can take a few more seconds.":"Loading your family\u2019s cover…"}</div>;
+}
+
+/** An invited member cannot add people or upload, so before anything is read they get what will happen, not the owner's steps. */
+function MemberNothingYet(){
+ return <div data-testid="member-nothing-yet"><h1>Nothing has been uploaded yet.</h1><p className="lead">The household owner adds the insurance documents. Once DearPolicy has read them, this page shows who is covered for what, and you can ask about them.</p></div>;
 }
 
 /** The portfolio before anything is uploaded: what to do first, in order. */

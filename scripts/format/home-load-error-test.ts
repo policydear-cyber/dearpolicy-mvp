@@ -17,7 +17,7 @@ test("E1 the error alert is shown, and says the documents are safe", () => {
   assert.match(page, /data\?\.error&&<div className="alert error" role="alert"><strong>DearPolicy couldn&rsquo;t load your family&rsquo;s cover just now\.<\/strong><small>Your documents are safe\. Please try again in a moment\.<\/small><button type="button" className="button secondary alert-retry" data-testid="home-try-again" disabled=\{loading\} onClick=\{\(\)=>void load\(want\.current\)\}>\{loading\?"Trying…":"Try again"\}<\/button>/);
 });
 test("E2 on a failed load the cards area shows nothing (no 'no cover card' or 'no policy document on file' card)", () => {
-  assert.match(page, /Loading…<\/div>:data\?\.error\?null:personEmpty\?/);
+  assert.match(page, /loading&&!data\?<HomeLoading\/>:data\?\.error\?null:personEmpty\?/);
 });
 test("E3 on a failed load the ask box and the Ask button are not offered", () => {
   assert.match(page, /\{!data\?\.error&&<HomeAsk memberId=/);
