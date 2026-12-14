@@ -2587,3 +2587,9 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
    surfaces (TE pr765: the dark cover colours fell under 3:1 there; hospital navy all but vanished). */
 :root[data-theme="dark"] .answer-card.printed { border-left-color: color-mix(in srgb, var(--cover) 55%, var(--on-cover)); }
 :root[data-theme="dark"] .answer-card.printed .answer-card-icon { background: color-mix(in srgb, var(--cover) 55%, var(--on-cover)); border-color: transparent; color: var(--cover); }
+/* A printed figure's header carries a light tint of its kind's colour, so the kind reads at a glance on a phone (Live
+   tester, PR 765: the colour was only a thin edge and the icon) while staying plainly unlike a worked-out header. */
+.answer-card.printed .answer-card-amount { background: color-mix(in srgb, var(--cover) 12%, var(--surface)); }
+:root[data-theme="dark"] .answer-card.printed .answer-card-amount { background: color-mix(in srgb, var(--cover) 30%, var(--surface-2)); }
+/* Dark: the glyph sits dark on the lifted circle (TE, PR 765: the cover colour on the tint fell under 3:1 for travel). */
+:root[data-theme="dark"] .answer-card.printed .answer-card-icon { color: var(--surface); }
