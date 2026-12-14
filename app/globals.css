@@ -2543,7 +2543,7 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 
 /* Coverage: a cover its schedule marks as not in force is not a sheet in the wallet. It is drawn as a plain page with a
    dashed edge (like a slot on Home), with ink text, so it never looks like live cover or like a cover of unknown kind. */
-.cov-cover[data-card="lapsed"] { box-shadow: none; border: 2px dashed var(--slot-line); }
+.cov-cover[data-card="lapsed"] { box-shadow: none; border: 2px dashed var(--unresolved-line); }
 .cov-cover[data-card="lapsed"] .cov-cover-head { background: var(--surface-2); color: var(--ink); box-shadow: none; }
 .cov-cover[data-card="lapsed"] .cov-cover-head::after { display: none; }
 .cov-cover[data-card="lapsed"] .cov-cover-icon { border-color: var(--slot-line); color: var(--muted); }

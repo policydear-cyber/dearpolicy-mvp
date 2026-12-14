@@ -81,10 +81,11 @@ export function coverSheet(product: string, cover: string): { card: string; icon
   // The cover's own name first ("Hospital Plan" with "Death Benefit" is death cover), then with its product.
   const cash = /\bhospital\s+(?:cash|income)\b|\bdaily\s+cash\b/i;
   if (cash.test(cover) || (!coverKindOfName(cover) && cash.test(product))) return { card: "cash", icon: "cash" };
-  // "Double Critical Cover", "Critical Protection": critical illness cover under another insurer's words.
-  if (/\bcritical\s+(?:cover|protection|protector)\b/i.test(cover)) return { card: "ci", icon: "pulse" };
   const own = kindOfName(cover).id;
-  const kind = coverKindOfName(cover) ?? (own !== "other" ? own : null) ?? coverKindOfName(`${product} ${cover}`);
+  // "Double Critical Cover", "Critical Protection": critical illness cover under another insurer's words, only when nothing
+  // else in the cover's name places it ("Accident Critical Cover" stays accident) and never "Non-critical".
+  const criticalWords = /(?<![-\u2010])\bcritical\s+(?:cover|protection|protector)\b/i.test(cover) ? "ci" : null;
+  const kind = coverKindOfName(cover) ?? (own !== "other" ? own : null) ?? criticalWords ?? coverKindOfName(`${product} ${cover}`);
   switch (kind) {
     case "hospital": return { card: "hospital", icon: "hospital" };
     case "death": return { card: "death", icon: "heart" };

@@ -23,6 +23,11 @@ test("kind colours by name, the cover's own name first", () => {
   assert.equal(coverSheet("Lifetime Protector", "Critical Illness Rider").card, "ci");
   assert.equal(coverSheet("Single Trip", "Travel").card, "travel");
   assert.equal(coverSheet("Pro Lifetime Protector - Max", "DOUBLE CRITICAL COVER").card, "ci");
+  // Another kind in the cover's own name wins over the "critical cover" words; "non-critical" is not critical illness.
+  assert.equal(coverSheet("Family Plan", "Accident Critical Cover").card, "accident");
+  assert.equal(coverSheet("Family Plan", "Total and Permanent Disability Critical Cover").card, "disability");
+  assert.equal(coverSheet("Family Plan", "Hospital Critical Cover").card, "hospital");
+  assert.equal(coverSheet("Family Plan", "Non-Critical Cover").card, "other");
   assert.equal(coverSheet("Home Contents Insurance", "Home Contents Insurance").card, "property");
   assert.deepEqual(coverSheet("Group Term Life", "Group Term Life"), { card: "death", icon: "heart" });
   assert.deepEqual(coverSheet("Family Protector", "Hospital Cash Rider"), { card: "cash", icon: "cash" });
