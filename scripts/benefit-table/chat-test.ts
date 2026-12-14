@@ -1792,7 +1792,7 @@ test("in an answer about an event, a cover of the same kind the answer never men
   assert.deepEqual(coverNamed("EARLY CRISIS COVER", fact("Her early-crisis cover is separate.", null)), undefined);
   assert.deepEqual(coverNamed("EARLY CRISIS COVER", fact("An earlyish crisis covers nothing.")), ["EARLY CRISIS COVER"]);
   // No number of any kind from a cover's name (TE #810 LOW).
-  for (const [cover, want] of [["CRITICAL 300K PLAN", "CRITICAL PLAN"], ["CRITICAL 300,000 PLAN", "CRITICAL PLAN"], ["CRITICAL $300k PLAN", "CRITICAL PLAN"], ["CRITICAL US$1M PLAN", "CRITICAL PLAN"]])
+  for (const [cover, want] of [["CRITICAL 300K PLAN", "CRITICAL PLAN"], ["CRITICAL 300,000 PLAN", "CRITICAL PLAN"], ["CRITICAL $300k PLAN", "CRITICAL PLAN"], ["CRITICAL US$1M PLAN", "CRITICAL PLAN"], ["CRITICAL SHIELD (PW9)", "CRITICAL SHIELD (PW9)"], ["EJ7 CRITICAL RIDER", "EJ7 CRITICAL RIDER"]])
     assert.deepEqual(coverNamed(cover, fact("Nothing else.")), [want], cover);
   // Named in the answer's words with no row: considered, not named again (TE #808 LOW).
   assert.equal(run([st("R980"), { ...st("R980"), kind: "fact", row: null, amount: null, text: "Your Early Crisis Cover pays on early stages." }]).alsoIn, undefined);

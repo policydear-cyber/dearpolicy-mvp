@@ -2359,8 +2359,9 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
     // A waiver rider pays the premiums, never the event's benefit (Critic #808 LOW 3).
     if (/\bwaiv/i.test(`${r.cover} ${r.benefit}`)) continue;
     if (r.figure.kind !== "printed" && r.figure.kind !== "worked_out") continue;
-    // Never a figure in the note: any number in a cover's own name is taken out, with its sign and a k/m (TE #808, #810 LOW).
-    const name = (r.cover || r.product || "").replace(new RegExp(`(?:${MONEY_SIGN}\\s?)?\\d[\\d,.]*(?:\\s?(?:k|m|mil|million|thousand)\\b)?`, "gi"), " ").replace(/\s+/g, " ").trim();
+    // Never a figure in the note: any number in a cover's own name is taken out, with its sign and a k/m (TE #808, #810 LOW);
+    // a code glued to letters ("PW9", "EJ7") stays, so the cover can still be asked for by name (Critic #810 LOW).
+    const name = (r.cover || r.product || "").replace(new RegExp(`(?:${MONEY_SIGN}\\s?\\d[\\d,.]*|(?<![\\p{L}\\d])\\d[\\d,.]*)(?:\\s?(?:k|m|mil|million|thousand)(?![\\p{L}\\d]))?`, "giu"), " ").replace(/\s+/g, " ").trim();
     if (!name || namedIn(name, saidFor(who))) continue;
     const people = out.get(name) ?? [];
     if (!people.includes(who)) people.push(who);
