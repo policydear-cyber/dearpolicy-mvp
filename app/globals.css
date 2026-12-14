@@ -2423,17 +2423,17 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
   .getting-started li:nth-child(2) { animation-delay: 60ms; }
   .getting-started li:nth-child(3) { animation-delay: 120ms; }
 }
-/* The top bar between 901 and 1120px: the menu squeezed the logo down to a sliver (33px wide at 1001px). The logo
+/* The top bar between 901 and 1140px: the menu squeezed the logo down to a sliver (33px wide at 1001px). The logo
    keeps its size and the bar tightens its own spacing instead. */
 @media (min-width: 901px) {
   .sidebar > .brand { flex-shrink: 0; }
 }
-@media (min-width: 901px) and (max-width: 1120px) {
+@media (min-width: 901px) and (max-width: 1140px) {
   .sidebar { gap: var(--sp-2); padding-inline: var(--sp-3); }
   .sidebar .nav-item { font-size: var(--fs-sm); }
   .sidebar-footer { gap: var(--sp-2); }
 }
-@media (min-width: 901px) and (max-width: 980px) {
+@media (min-width: 901px) and (max-width: 1020px) {
   .sidebar .nav-item { padding-inline: var(--sp-2); }
 }
 
@@ -2593,6 +2593,22 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 :root[data-theme="dark"] .answer-card.printed .answer-card-amount { background: color-mix(in srgb, var(--cover) 30%, var(--surface-2)); }
 /* Dark: the glyph sits dark on the lifted circle (TE, PR 765: the cover colour on the tint fell under 3:1 for travel). */
 :root[data-theme="dark"] .answer-card.printed .answer-card-icon { color: var(--surface); }
+/* Detail pass, round 16 (13 Dec 2026): two small guards. */
+/* A long plan name can no longer push the top bar sideways now that the logo keeps its size. */
+.sidebar .plan-badge, .mobile-bar .plan-badge { display: inline-block; max-width: 160px; padding-block: 0; overflow: hidden; line-height: 34px; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) { .mobile-bar .plan-badge { line-height: 42px; } }
+@media (min-width: 901px) and (max-width: 1240px) { .sidebar .plan-badge { max-width: 96px; } }
+/* A source label that wraps onto two lines sat tight under the line above it; it gets a little more room. */
+.answer-chips { margin-top: calc(var(--sp-2) + var(--sp-1)); }
+/* On desktop the pill gives way before the bar does: a long plan name shrinks further instead of scrolling the page sideways. */
+@media (min-width: 901px) {
+  .sidebar-footer, .sidebar-controls { min-width: 0; }
+  .sidebar .plan-badge { flex: 0 1 auto; min-width: var(--sp-6); }
+}
+/* The dark logo is a little wider than the light one, so three narrow bands were a few pixels short for the
+   longest real plan name. Each band tightens one gap so the name shows in full. */
+@media (min-width: 901px) and (max-width: 920px) { .sidebar { padding-inline: var(--sp-2); } }
+@media (min-width: 1361px) and (max-width: 1370px) { .sidebar-footer { gap: var(--sp-2); } }
 
 /* Coverage on a phone: a benefit's name and its conditions take the full width of the row, and the amount and its page
    link sit on their own line under it (before, the name and conditions were squeezed into a narrow column beside the
