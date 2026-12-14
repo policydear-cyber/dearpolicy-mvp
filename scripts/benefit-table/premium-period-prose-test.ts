@@ -96,6 +96,20 @@ test("review, rise, someone else's contribution, a premium something is in, and 
     assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []), [said], said);
   }
 });
+test("a period the premium is paid at is never shielded by a change word, an included-in clause, no total or CPF nearby (TE #744 F1)", () => {
+  for (const said of ["The premium is paid monthly, reviewed annually.", "The premium is paid yearly, may increase at renewal.", "The premium is paid annually, revised on renewal.",
+    "Premium is paid yearly, with changes at renewal.", "The premium is paid monthly (reviewed yearly).", "Screening is included in the premium, which is paid monthly.",
+    "Hospital stays are covered by the premium, which is paid yearly.", "The premium is S$100 monthly, with no yearly total.", "Your premium is paid from your CPF contributions monthly.",
+    "The premium changes with age and is paid yearly.", "There is no total premium shown, but it is paid monthly."]) {
+    const a = answer(`Ann is covered. ${said}`);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []), [said], said);
+  }
+  for (const said of ["The premium goes up yearly.", "The premium may rise yearly.", "The premium is adjusted annually at renewal.",
+    "Your benefit has no yearly limit, but it is paid monthly as a cash benefit.", "The premium is S$80, and it is paid out per year as a bonus."]) {
+    const a = answer(said);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []), [], said);
+  }
+});
 console.log(`benefit-table premium period prose: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);
 process.exit(failures.length ? 1 : 0);
