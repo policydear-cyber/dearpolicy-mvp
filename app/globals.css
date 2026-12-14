@@ -2606,3 +2606,9 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .premium-left-out ul { margin: 0; padding-left: var(--sp-4); display: grid; gap: var(--sp-2); }
 .premium-left-out li { font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
 .premium-left-out li strong { color: var(--ink); font-weight: 650; }
+
+/* Home "Policy dates": several policies with no printed end date list one name per line instead of one run-on line
+   joined by semicolons (seen on the live phone Home, 14 Dec). Dashed markers match the dashed "End date not printed" chip. */
+.home-dates .home-dates-names { list-style: none; margin: var(--sp-1) 0 var(--sp-1); padding: 0; display: grid; gap: var(--sp-1); }
+.home-dates .home-dates-names li { position: relative; padding-left: var(--sp-4); font-size: var(--fs-sm); font-weight: 600; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere; }
+.home-dates .home-dates-names li::before { content: ""; position: absolute; left: 2px; top: .5em; width: 8px; height: 8px; border-radius: 50%; border: 1.5px dashed var(--unresolved-line); }
