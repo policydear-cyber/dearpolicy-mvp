@@ -762,7 +762,6 @@ function datedWaiting(raw: Record<string, unknown>, today: number): { days: numb
  * a dated waiting period is shown with the day that period ends, never hidden (live 14 Dec: a S$300,000 critical illness
  * cover started 19/10/2026 was left out of "what do we each get if diagnosed", though most illnesses on its list have
  * no waiting period and nobody said when). */
-const ASKS_IF = /\b(?:if|in\s+case|suppose|supposing|should\s+\w+\s+(?:be|get|need)|were\s+\w+\s+to)\b/i;
 /** Anything that says when, or that the event has happened or is happening: kept hidden as before (Critic #804 MED: "Dad was
  * diagnosed with cancer, what would we get?" is not a "what if"). When unsure, it counts as said. */
 const WEEKDAY = "(?:mon|tues|wednes|thurs|fri|satur|sun)day";
@@ -772,22 +771,34 @@ const SAYS_WHEN = new RegExp([
   String.raw`\b(?:last|this|past|on)\s+(?:night|morning|afternoon|evening|week|weekend|month|year|few|${WEEKDAY})\b`,
   String.raw`\b${WEEKDAY}\b`,
   // Was, were, had, got + an event word, with up to two words between ("was just told", "got into a car accident"): always said.
-  String.raw`\b(?:was|were|had|got|gotten)\s+(?:\w+\s+){0,2}?${EVENT_WORD}\b`,
-  // Has, have, is, are, am + an event word: said, unless straight after an explicit conditional ("If I have a stroke").
-  String.raw`(?<!\b(?:if|in\s+case|suppose|supposing)\s+\w+\s+)\b(?:has|have|is|are|am|'s|'re|'m)\s+(?:\w+\s+){0,2}?${EVENT_WORD}\b`,
+  // ("If I were to be diagnosed" is a conditional, not a past event.) Present wording ("has cancer", "is in hospital") is a
+  // fact only outside a conditional clause, which EVENT_NAMED below checks.
+  String.raw`\b(?:was|were(?!\s+to\b)|had|got|gotten)\s+(?:\w+\s+){0,2}?${EVENT_WORD}\b`,
   String.raw`\b(?:passed\s+away|died|broke|broken|fractured|crashed|fell|slipped|collapsed|suffered|sustained|underwent|developed|contracted|happened|occurred)\b`,
-  String.raw`(?<!\b(?:if|when|in\s+case)\s+\w+\s+)\b(?:has|have)\s+(?:cancer|a\s+(?:heart\s+attack|stroke)|been)\b`,
+  String.raw`\b(?:has|have)\s+been\b`,
   String.raw`\b\d{1,2}\s*[/.-]\s*\d{1,2}(?:\s*[/.-]\s*\d{2,4})?\b`,
   String.raw`\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)`,
   String.raw`\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b`,
   String.raw`\b(?:in|on|since)\s+(?:19|20)\d{2}\b`,
 ].join("|"), "i");
+/** Any word for an illness, an injury, a treatment or a stay: the event. Broad on purpose (TE #804 MED-HIGH: "has stage 2
+ * breast cancer", "the scan showed cancer", "is on dialysis", "kena cancer" were read as "what if"). */
+const EVENT_NAMED = /\b(?:cancer\w*|tumou?r\w*|malignan\w*|carcinoma\w*|leuk\w*|lymphoma\w*|aneurysm\w*|stroke\w*|heart|cardiac|bypass|attack\w*|parkinson\w*|dementia|alzheimer\w*|diagnos\w*|biops\w*|scans?|x-?rays?|results?|doctors?|specialists?|chemo\w*|radio\w*|dialysis|transplant\w*|surger\w*|operat\w*|procedures?|treat\w*|therap\w*|hospital\w*|ward\w*|icu|intensive|a&e|emergency|coma\w*|unconscious\w*|consciousness|ill|illness\w*|sick\w*|unwell|disease\w*|conditions?|patients?|remission|terminal\w*|dying|die[ds]?|death|dead|deceased|passed|disab\w*|blind\w*|deaf\w*|paraly\w*|amputat\w*|injur\w*|hurt|fractur\w*|broke\w*|accident\w*|crash\w*|fell|fall\w*|kidney\w*|liver|lungs?|brain|organ\w*|critical\w*|pregnan\w*|miscarr\w*|disorders?|syndrome\w*|infect\w*|dengue|covid\w*)\b/i;
+/** A conditional clause: from its marker to the next stop or question word ("if I have a stroke" in "If I have a stroke,
+ * what would I get?"). */
+const IF_CLAUSE = /\b(?:if|in\s+case|suppose|supposing|should\s+(?:\w+\s+){1,2}(?:be|get|need)|were\s+\w+\s+to)\b[^,.;:?!\n]*?(?=[,.;:?!\n]|\b(?:what|how|which|would|will|can|could|shall|then)\b|$)/gi;
+/** Undated only when every word naming the event sits inside a conditional clause of this question, no earlier message
+ * names one outside such a clause, and nothing says when or that it happened. Anything else keeps the card hidden as before
+ * (safe side: a card shown inside its waiting period for an event that has happened is a wrong amount). */
 export function eventUndated(question: string, earlier: readonly string[] = []): boolean {
-  return ASKS_IF.test(question) && ![question, ...earlier].some((t) => SAYS_WHEN.test(t));
+  const clauses = question.match(IF_CLAUSE) ?? [];
+  if (!clauses.some((c) => EVENT_NAMED.test(c))) return false;
+  const outside = (t: string) => t.replace(IF_CLAUSE, " ");
+  return ![question, ...earlier].some((t) => SAYS_WHEN.test(t) || EVENT_NAMED.test(outside(t)));
 }
 /** The note under a card shown inside a dated waiting period that the household gave no date for. */
 export function waitingUndatedNote(name: string, days: number, from: string, ends: string): string {
-  return `${name}: a ${days}-day waiting period printed for this cover runs from ${from} to ${ends}. If the event is one it covers and happens before ${ends}, this amount is not paid; the insurer confirms.`;
+  return `${name}: a ${days}-day waiting period printed for this cover runs from ${from} to ${ends}. If the event falls within this period, this amount is not paid; the insurer confirms whether it does.`;
 }
 function insideWaiting(raw: Record<string, unknown>, row: ChatRow, today: number, household: Household): string | null {
   // Only for an event: a cover listed with no event asked about ("what is Alex covered for") is not a payment.

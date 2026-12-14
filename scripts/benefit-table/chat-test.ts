@@ -1678,7 +1678,7 @@ test("asked what would be paid, with no date for the event, a card inside a date
   const { answer: a } = verifyAnswer(HOUSE, readModelAnswer(kept.json)!, [asked], new Set(kept.report.labels));
   const noted = noteWaitingUndated(a.statements ?? [], kept.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }) as never);
   const at = noted.findIndex((x) => x.amount);
-  assert.match(noted[at + 1].text, /: a 90-day waiting period printed for this cover runs from 19\/10\/2026 to 17\/01\/2027\. If the event is one it covers and happens before 17\/01\/2027, this amount is not paid; the insurer confirms\.$/);
+  assert.match(noted[at + 1].text, /: a 90-day waiting period printed for this cover runs from 19\/10\/2026 to 17\/01\/2027\. If the event falls within this period, this amount is not paid; the insurer confirms whether it does\.$/);
   assert.equal(noted.length, (a.statements ?? []).length + 1);
   // "yes" too, when nothing says when.
   assert.equal(run(asked, { ...W, applies: "yes" }).report.labels.length, 1);
@@ -1701,10 +1701,22 @@ test("asked what would be paid, with no date for the event, a card inside a date
   assert.equal(eventUndated("Would I get anything for cancer?"), false);
   assert.equal(eventUndated("In case I get cancer, what is paid?"), true);
   assert.equal(eventUndated("Suppose my husband gets a heart attack, what would we get?"), true);
+  assert.equal(eventUndated("What would we get if my wife is diagnosed with cancer?"), true);
+  assert.equal(eventUndated("If I were to be diagnosed with cancer, what would I get?"), true);
+  assert.equal(eventUndated("Should my wife get cancer, what do we receive?"), true);
+  for (const earlier of ["My wife has cancer.", "The scan showed cancer.", "Doctors found a tumour in her.", "She is undergoing chemotherapy."])
+    assert.equal(eventUndated("What if we claim?", [earlier]), false, earlier);
+  assert.equal(eventUndated("And for my wife, if she gets a critical illness?", ["If I get a critical illness, what do I get?"]), true, "an earlier what-if is not a fact");
   for (const q of ["Dad was diagnosed with cancer, what would we get?", "Dad had a stroke, would the policy pay?", "My wife is in hospital after the accident, what would she get?",
     "He broke his leg playing football, what would we claim?", "Mum was admitted to hospital, would it pay for the stay?", "Alex got into a car accident, would the accident cover pay?",
     "I was diagnosed with cancer last Tuesday, would I get anything?", "My husband passed away, what would we get?", "We were told the tumour is malignant. What would we receive?",
-    "Dad was diagnosed with cancer. If we claim, what would we get?", "Mum had a heart attack; if it is covered, what would she get?"]) {
+    "Dad was diagnosed with cancer. If we claim, what would we get?", "Mum had a heart attack; if it is covered, what would she get?",
+    // TE #804 MED-HIGH: an event told as a fact in any words outside the "if" clause, or in an earlier message, keeps it hidden.
+    "My wife has stage 2 breast cancer. What would we get if we claim?", "Her scan showed cancer. If so, what do we get?", "The biopsy result is cancer. What if we claim?",
+    "My husband is on dialysis. What would we get if it is covered?", "Dad kena cancer. If we claim, how much?", "Cancer detected in my wife. What if we claim?",
+    "She is in the ward. If we claim, what would we get?", "He is terminally ill. What would we get if we claim?", "I lost consciousness. If it is covered, what do I get?",
+    "She has cancer; what if it spreads?", "We think she may have cancer. If so, what do we get?", "Once she is diagnosed, what would we get?",
+    "What would we get if we claim?", "If we claim, what would we get?"]) {
     assert.equal(eventUndated(q), false, q);
     assert.equal(run(q, W).report.labels.length, 0, q);
   }
