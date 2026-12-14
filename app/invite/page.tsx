@@ -4,6 +4,13 @@ import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { customerMessage } from "@/components/customer-text";
 import { clearHouseholdDeviceMemory } from "@/components/device-memory";
+import { inviteReturnPath } from "@/lib/auth/invite-return";
+
+/** Sign-in that comes back to this invitation; a malformed code gets plain sign-in rather than a mangled return. */
+function loginBackTo(token: string): string {
+  const back = inviteReturnPath(token);
+  return back ? `/login?next=${encodeURIComponent(back)}` : "/login";
+}
 
 function InviteForm() {
   const router = useRouter();
@@ -17,7 +24,7 @@ function InviteForm() {
     setBusy(true);
     clearHouseholdDeviceMemory();
     try { await fetch("/api/auth/signout", { method: "POST" }); } catch { /* go to sign-in anyway */ }
-    router.push(`/login?next=${encodeURIComponent(`/invite?token=${token.trim()}`)}`);
+    router.push(loginBackTo(token));
     router.refresh();
   }
 
@@ -33,7 +40,7 @@ function InviteForm() {
       });
       const payload = await response.json().catch(() => ({}));
       if (response.status === 401) {
-        router.push(`/login?next=${encodeURIComponent(`/invite?token=${token.trim()}`)}`);
+        router.push(loginBackTo(token));
         return;
       }
       if (!response.ok) {
