@@ -110,6 +110,20 @@ test("a period the premium is paid at is never shielded by a change word, an inc
     assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []), [], said);
   }
 });
+test("a period stated for the premium is cut across sentences, on an amount, and after a pay verb; a change phrase and a benefit's period stay (TE #744 F1 retest, Critic #744 LOW)", () => {
+  for (const said of ["The premium is S$30 per month, reviewed annually.", "The premium is reviewed annually. It is paid monthly.", "The premium is reviewed annually; payments are monthly.",
+    "The premium is reviewed annually. Payments are due monthly.", "Premium is S$100, paid in the first week of each month, reviewed annually.", "The premium is S$30. It is paid monthly.",
+    "Ann pays a premium of S$30. This is charged monthly.", "Premium: S$30. Payable monthly.", "Her premium is S$30 paid on the first of every month.", "You pay S$30 every month for this plan.",
+    "The premium reviewed annually and you pay it yearly."]) {
+    const a = answer(said);
+    assert.ok(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []).length > 0, said);
+  }
+  for (const said of ["The premium is S$30. It pays S$500 per month if you cannot work.", "The premium is S$30. The plan pays S$200 per day in hospital.", "The premium is S$30. Claims are paid within a month.",
+    "The plan pays out S$500 per month, and your premium is S$30.", "Premium rates are reviewed annually."]) {
+    const a = answer(said);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []), [], said);
+  }
+});
 console.log(`benefit-table premium period prose: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);
 process.exit(failures.length ? 1 : 0);
