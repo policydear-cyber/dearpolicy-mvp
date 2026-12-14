@@ -43,6 +43,11 @@ test("dark mode lifts the printed card's edge and icon circle off the dark surfa
   const css = readFileSync("app/globals.css", "utf8");
   assert.match(css, /:root\[data-theme="dark"\] \.answer-card\.printed \{ border-left-color: color-mix\(in srgb, var\(--cover\) 55%, var\(--on-cover\)\); \}/);
   assert.match(css, /\.answer-card\.printed \.answer-card-icon \{ border-color: var\(--cover\); background: var\(--cover\); color: var\(--on-cover\); \}/);
+  assert.match(css, /:root\[data-theme="dark"\] \.answer-card\.printed \.answer-card-icon \{ background: color-mix\(in srgb, var\(--cover\) 55%, var\(--on-cover\)\); border-color: transparent;/);
+  // The glyph on the lifted circle is the dark surface colour, never white or the cover colour (both fall under 3:1).
+  assert.match(css, /:root\[data-theme="dark"\] \.answer-card\.printed \.answer-card-icon \{ color: var\(--surface\); \}/);
+  // A printed figure's header is a light tint of its kind, not the full colour of a worked-out header.
+  assert.match(css, /\.answer-card\.printed \.answer-card-amount \{ background: color-mix\(in srgb, var\(--cover\) 12%, var\(--surface\)\); \}/);
 });
 
 test("every amount card carries the kind's icon beside the figure", () => {
