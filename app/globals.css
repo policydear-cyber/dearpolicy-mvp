@@ -2603,3 +2603,15 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 :root[data-theme="dark"] .answer-card.printed[data-card="other"] { border-left-color: var(--unresolved-line); }
 :root[data-theme="dark"] .answer-card.printed[data-card="other"] .answer-card-amount { background: var(--surface-2); }
 :root[data-theme="dark"] .answer-card.printed[data-card="other"] .answer-card-icon { background: transparent; border: 1.5px dashed var(--unresolved-line); color: var(--ink-2); }
+/* Premiums: each person's total is the dark sheet at the top of their section, so what their cover costs is the first
+   thing read; what the total leaves out is a dashed panel (the unresolved line Coverage uses), one item per policy group,
+   with the left-out names in bold (Live tester, 14 Dec: the note was one dense grey block). */
+.premium-person-total { background: var(--brand); color: var(--on-brand); border: 0; border-radius: var(--r-sheet); box-shadow: var(--sheet-shadow); padding: var(--sp-4) var(--sp-4); }
+.premium-person-figures small, .premium-person-total p { color: var(--on-brand); opacity: .82; }
+.premium-person-figures strong { color: var(--on-brand); }
+.premium-left-out { margin-top: var(--sp-3); padding: var(--sp-3) var(--sp-3); border: 2px dashed var(--unresolved-line); border-radius: var(--r-md); background: var(--surface); }
+.premium-left-out-title { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-2); font-size: var(--fs-sm); font-weight: 700; color: var(--ink); }
+.premium-left-out-title svg { width: 18px; height: 18px; color: var(--ink-2); }
+.premium-left-out ul { margin: 0; padding-left: var(--sp-4); display: grid; gap: var(--sp-2); }
+.premium-left-out li { font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
+.premium-left-out li strong { color: var(--ink); font-weight: 650; }
