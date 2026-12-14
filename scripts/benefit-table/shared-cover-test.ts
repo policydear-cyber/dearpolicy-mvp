@@ -58,7 +58,7 @@ test("no sum of its own: the note still names the others, without a sum", () => 
   const chidi = { id: "y", name: "Chidi Okafor", covers: [cover("family plan", "dF", null, "NGN")] };
   const ruth = { id: "z", name: "Ruth Okafor", covers: [cover("family plan", "dF", null, "NGN")] };
   assert.equal(sharedCoverText([ada, chidi, ruth], ada, ada.covers[0], [asCharged("Outpatient care")]),
-    "Chidi Okafor and Ruth Okafor are also on this policy. An amount listed below may be for Chidi Okafor and Ruth Okafor rather than Ada Okafor.");
+    "Chidi Okafor and Ruth Okafor are also on this policy. An amount listed below may be for Ada Okafor or for Chidi Okafor and Ruth Okafor.");
 });
 test("a row paid as charged under a shared cover still gets the note (it is not the person's own sum)", () => {
   assert.match(sharedCoverText(people, siew, siew.covers[0], [row("Death benefit", 250000), asCharged("Funeral costs")]) ?? "", /^Rahul Menon is also on this policy\./);

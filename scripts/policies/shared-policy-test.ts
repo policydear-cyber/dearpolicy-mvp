@@ -37,7 +37,9 @@ test("two members with the same name: one is this person, the other is still nam
 test("the sentence never gives another person's sum as this person's", () => {
   assert.equal(sharedPolicyText({ others: ["Ng Siew Lan"], ownSum: "S$150,000" }, "Rahul Menon"),
     "Ng Siew Lan is also on this policy. Rahul Menon's own sum insured on it is S$150,000. An amount printed below may be for Ng Siew Lan rather than Rahul Menon.");
-  assert.equal(sharedPolicyText({ others: ["Chidi Okafor", "Ruth Okafor"], ownSum: null }, "Ada Okafor"), "Chidi Okafor and Ruth Okafor are also on this policy. An amount printed below may be for Chidi Okafor and Ruth Okafor rather than Ada Okafor.");
+  assert.equal(sharedPolicyText({ others: ["Chidi Okafor", "Ruth Okafor"], ownSum: null }, "Ada Okafor"), "Chidi Okafor and Ruth Okafor are also on this policy. An amount printed below may be for Ada Okafor or for Chidi Okafor and Ruth Okafor.");
+  // A name keeps its own case at the start of the sentence (Critic #782 LOW 1).
+  assert.equal(sharedPolicyText({ others: ["de Souza Ana"], ownSum: "S$1" }, "Ben Lim"), "de Souza Ana is also on this policy. Ben Lim's own sum insured on it is S$1. An amount printed below may be for de Souza Ana rather than Ben Lim.");
   assert.equal(namesList(["A", "B", "C"]), "A, B and C");
 });
 test("Benefits uses it in the person view, and drops the repeated owner names there", () => {
@@ -50,7 +52,7 @@ test("Benefits uses it in the person view, and drops the repeated owner names th
 test("a cover's page says it under a shared policy's figure, unless the figure is the person's own sum", () => {
   assert.equal(sharedPolicyText({ others: ["Ng Siew Lan"], ownSum: "S$150,000" }, "Rahul Menon", "this figure"),
     "Ng Siew Lan is also on this policy. Rahul Menon's own sum insured on it is S$150,000. This figure may be for Ng Siew Lan rather than Rahul Menon.");
-  assert.equal(sharedPolicyText({ others: ["Ng Siew Lan"], ownSum: null }, "Rahul Menon", "this figure"), "Ng Siew Lan is also on this policy. This figure may be for Ng Siew Lan rather than Rahul Menon.");
+  assert.equal(sharedPolicyText({ others: ["Ng Siew Lan"], ownSum: null }, "Rahul Menon", "this figure"), "Ng Siew Lan is also on this policy. This figure may be for Rahul Menon or for Ng Siew Lan.");
   const page = readFileSync("app/coverage/page.tsx", "utf8"), route = readFileSync("app/api/coverage/route.ts", "utf8");
   assert.match(page, /\{x\.shared&&x\.shared\.ownSum!==x\.figure&&<p className="muted" data-testid="shared-policy">\{sharedPolicyText\(x\.shared,data\.member\.name,"this figure"\)\}/);
   assert.match(route, /shared:others\.length\?\{others,ownSum:ownSum\(r\.source\.documentId\)\}:null/);
