@@ -19,6 +19,12 @@ t("a repeated title is named once with its count, in first-seen order", () => {
 t("names differing only in case stay separate (titles are shown as printed)", () => {
   assert.equal(listOfNames(["Policy Wording", "Policy wording"]), "Policy Wording and Policy wording");
 });
+t("titles that look the same merge; a blank title never leaves a gap", () => {
+  assert.equal(listOfNames(["Policy wording", "Policy wording ", " Policy  wording"]), "Policy wording (3 documents)");
+  assert.equal(listOfNames(["Caf\u00e9 plan", "Cafe\u0301 plan"]), "Caf\u00e9 plan (2 documents)");
+  assert.equal(listOfNames(["", "A"]), "a document with no title and A");
+  assert.equal(listOfNames(["A", " ", ""]), "A and 2 documents with no title");
+});
 t("Life stages names its document lists with listOfNames", () => {
   const page = readFileSync("app/life-stages/page.tsx", "utf8");
   assert.match(page, /printed in \{listOfNames\(noDates\)\}/);
