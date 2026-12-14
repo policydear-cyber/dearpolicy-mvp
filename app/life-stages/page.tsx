@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { formatMoney } from "@/lib/format/currency";
 import type { LifeStages, LifePolicy, LifeStage, LifeValue } from "@/lib/policies/life-stages";
 import { shownInsurer } from "@/lib/policies/insurer-name";
+import { listOfNames } from "@/lib/format/name-list";
 
 /** Life stages: one person's policies from now on, as their documents print them (lib/policies/life-stages.ts). A timeline
  * shows each policy to its printed end, when premiums stop and when it matures; a table shows what stays in place at each
@@ -47,11 +48,11 @@ function Body({ data }: { data: Payload }) {
   const anyDate = policies.some((p) => p.endsOn || p.premiumsEnd || p.matures);
   return <>
     {!!renewalDue.length && <div className="life-note warn" role="status">
-      <strong>Renewed?</strong> The printed end date of {listOf(renewalDue)} has passed, so {renewalDue.length === 1 ? "it isn't" : "they aren't"} shown here. <Link href={home}>Answer on Home</Link>
+      <strong>Renewed?</strong> The printed end date of {listOfNames(renewalDue)} has passed, so {renewalDue.length === 1 ? "it isn't" : "they aren't"} shown here. <Link href={home}>Answer on Home</Link>
     </div>}
-    {!!notRenewed.length && <p className="muted">Not shown: {listOf(notRenewed)}, which the household said wasn&rsquo;t renewed.</p>}
+    {!!notRenewed.length && <p className="muted">Not shown: {listOfNames(notRenewed)}, which the household said wasn&rsquo;t renewed.</p>}
     {data.age == null && !!policies.length && <p className="muted">Add {data.member!.name ? `${data.member!.name}’s` : "a"} date of birth in <Link href="/family">Family</Link> to see ages here.</p>}
-    {!!noDates.length && <p className="muted">No end, premium or maturity date is printed in {listOf(noDates)}, so {noDates.length === 1 ? "it isn’t" : "they aren’t"} shown below.</p>}
+    {!!noDates.length && <p className="muted">No end, premium or maturity date is printed in {listOfNames(noDates)}, so {noDates.length === 1 ? "it isn’t" : "they aren’t"} shown below.</p>}
     {!policies.length ? <section className="section"><div className="empty-card">{noDates.length ? <>None of {data.member!.name ? `${data.member!.name}’s` : "these"} policies print a date or value yet.</> : renewalDue.length || notRenewed.length ? <>No other policies to show for {data.member!.name ?? "this person"}.</> : <>No policies on file for {data.member!.name ?? "this person"} yet. <Link href="/policies">Upload a policy schedule</Link> to see its dates here.</>}</div></section> : <>
       <section className="section life-section" aria-labelledby="life-timeline-title">
         <h2 id="life-timeline-title">Timeline</h2>
@@ -68,7 +69,7 @@ function Body({ data }: { data: Payload }) {
             <td data-label="What changes">{s.events.length ? <ul>{s.events.map((e, j) => <li key={j}>{e.policy}: {e.kind === "premiums_end" ? "premiums stop" : e.kind === "matures" ? "matures" : "cover ends, as printed"}</li>)}</ul> : "No change printed"}</td>
           </tr>)}</tbody>
         </table></div>
-        {!!stages[0]?.endNotPrinted.length && <p className="muted">End date not printed: {listOf(stages[0].endNotPrinted)}. {stages[0].endNotPrinted.length === 1 ? "It isn’t" : "They aren’t"} counted as ending in any stage.</p>}
+        {!!stages[0]?.endNotPrinted.length && <p className="muted">End date not printed: {listOfNames(stages[0].endNotPrinted)}. {stages[0].endNotPrinted.length === 1 ? "It isn’t" : "They aren’t"} counted as ending in any stage.</p>}
       </section>
       <section className="section life-section" aria-labelledby="life-policies-title">
         <h2 id="life-policies-title">Each policy</h2>
