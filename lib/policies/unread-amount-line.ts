@@ -86,7 +86,7 @@ const STOPS_AT_ITS_CAP = /(?:\b(?:up\s+to(?:\s+(?:a|the))?(?:\s+(?:maximum|max\.
 const YEARLY_RATE = /\b(\d{1,2}(?:\.\d+)?\s?%)\s*(?:per\s+annum|p\.\s?a\.?|pa\b|a\s+year|per\s+year|each\s+year|yearly|annually)(?:\s+compound(?:ed)?)?/iu;
 /** Words that make the rate about another figure (a sum that decreases, a fund's charge, interest on premiums): those keep
  * "could not be read", as the rate alone does not say the benefit. */
-const RATE_OF_SOMETHING_ELSE = /\b(?:pay|pays|paid|payable|sum|insured|assured|amount|decreas\w*|reduc\w*|fund|fees?|charges?|interest|premiums?)\b/iu;
+const RATE_OF_SOMETHING_ELSE = /\b(?:pay|pays|paid|payable|sum|insured|assured|amount|decreas\w*|reduc\w*|fund|fees?|charges?|interest|premiums?|values?|surrender|cash|dividends?|coupons?)\b/iu;
 
 /** Whether a passage read for a benefit pays the whole sum insured in words and nothing else that may change it ("Get one
  * lump sum payment of the coverage amount upon diagnosis"): the same test the line below uses for its whole-sum reason. */
@@ -131,6 +131,6 @@ export function unreadAmountLine(sourcePage: number | null, quote: string | null
   // amount (live 14 Dec: "could not be read" said of a printed 3%).
   const rate = whole ? YEARLY_RATE.exec(passage) : null;
   const rateRest = rate ? passage.replace(rate[0], " ") : "";
-  if (rate && !/\d/.test(rateRest) && !RATE_OF_SOMETHING_ELSE.test(rateRest)) return `The passage on ${where} prints this as a yearly rate (${rate[1].replace(/\s+/g, "")} a year), not an amount, so no amount is worked out from it.`;
+  if (rate && !/\d/.test(rateRest) && !RATE_OF_SOMETHING_ELSE.test(rateRest) && !MAY_STATE_AMOUNT.test(rateRest)) return `The passage on ${where} prints this as a yearly rate (${rate[1].replace(/\s+/g, "")} a year), not an amount, so no amount is worked out from it.`;
   return `The amount on ${where} could not be read.`;
 }

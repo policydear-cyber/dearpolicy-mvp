@@ -86,6 +86,10 @@ check("a printed percentage is never turned into a fraction", () => {
   assert.equal(share("Partial Disability", "Partial Disability 50% of Sum Insured", 0.5), "50% of the sum insured on your schedule");
   assert.equal(share("Partial Disability", "Partial Disability one half of Sum Insured", 0.5), "50% of the sum insured on your schedule");
 });
+check("one third and one sixth are said as printed, with the percent beside", () => {
+  assert.equal(share("Partial Disability", "Partial Disability one third of Sum Insured", 1 / 3), "one third (about 33.3%) of the sum insured on your schedule");
+  assert.equal(share("Partial Disability", "Partial Disability one sixth of Sum Insured", 1 / 6), "one sixth (about 16.7%) of the sum insured on your schedule");
+});
 check("a fixed amount paid every month says a month", () =>
   assert.equal(fixed("Income Benefit", "Income Benefit S$2,000 per month", 2000), "S$2,000 a month"));
 check("a fixed amount with no period stays one amount", () =>
