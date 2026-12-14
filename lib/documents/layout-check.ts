@@ -527,13 +527,45 @@ export type LineCheck = { agree: boolean; kind: DisagreeKind | null; why: string
   furnitureOnly?: boolean };
 /** `ys`: where each text line stands down the page (lib/documents/layout.ts PageLine.y), when known. */
 export function checkLines(textReading: string, imageReading: string, pageNumber?: number, geometry?: (number[] | undefined)[], ys?: (number | undefined)[]): LineCheck {
-  const first = checkLinesOnce(textReading, imageReading, pageNumber, undefined, geometry, ys);
+  const once = checkLinesOnce(textReading, imageReading, pageNumber, undefined, geometry, ys);
+  // A row the image reader split over two lines is tried again with those two lines read as one (joinSplitImageLines).
+  const rejoined = once.agree || !once.heldLines.size ? null : joinSplitImageLines(textReading, imageReading, once.heldLines);
+  const retried = rejoined ? checkLinesOnce(textReading, rejoined, pageNumber, undefined, geometry, ys) : null;
+  const first = retried && (retried.agree || retried.held < once.held) ? retried : once;
+  imageReading = first === retried ? rejoined! : imageReading;
   if (first.agree || !geometry || !first.heldLines.size) return first;
   // Lines held back on a page whose text layer gives each table column as one run: confirmed column by column (columnRows).
   const zipped = columnRows(textReading, imageReading, geometry, first.heldLines);
   if (!zipped) return first;
   const second = checkLinesOnce(zipped.text, imageReading, pageNumber, zipped);
   return second.agree || second.held < first.held ? second : first;
+}
+/** The image reader may break one printed row over two lines where the text layer keeps it whole: a long cover name
+ * wrapped in its cell ("Comprehensive Critical Illness" over "Benefit 300,000.00"), or a row's last cells set on a line
+ * of their own ("Death Benefit 5,000.00" over "25 2045"). Two image lines next to each other are read as one only when,
+ * together, they are word for word and figure for figure a held text line, in the same order: nothing is paired
+ * differently, and a line that matches nothing stays as the reader gave it (live 14 Dec: a schedule page held back four
+ * amount rows its image reading printed, on lines the image had split). */
+function joinSplitImageLines(textReading: string, imageReading: string, held: Set<number>): string | null {
+  const text = textReading.split("\n"), heldTokens = [...held].map((i) => lineTokens(text[i] ?? "")).filter((t) => t.length && figureLine(t));
+  if (!heldTokens.length) return null;
+  const image = imageReading.split("\n"), out: string[] = [];
+  let joined = false;
+  for (let i = 0; i < image.length; i++) {
+    const a = image[i], b = image[i + 1];
+    if (b !== undefined && a.trim() && b.trim()) {
+      const ta = lineTokens(a), tb = lineTokens(b);
+      // Neither half is a whole held line on its own: then it is two rows, not one row split.
+      const whole = (t: ReturnType<typeof lineTokens>) => heldTokens.some((h) => sameLine(h, t));
+      const both = lineTokens(`${a.trim()} ${b.trim()}`);
+      // One half is words only (a wrapped name) or figures only (a row's last cells): two halves that each carry a label
+      // and a figure are two rows, even when the text layer fused them into one line (TE #785 MED).
+      const plainHalf = (t: ReturnType<typeof lineTokens>) => t.every((x) => typeof x === "string") || t.every((x) => typeof x === "number");
+      if (!whole(ta) && !whole(tb) && (plainHalf(ta) || plainHalf(tb)) && figureLine(both) && heldTokens.some((h) => sameLine(h, both))) { out.push(`${a.trim()} ${b.trim()}`); i++; joined = true; continue; }
+    }
+    out.push(a);
+  }
+  return joined ? out.join("\n") : null;
 }
 function checkLinesOnce(textReading: string, imageReading: string, pageNumber?: number, pre?: { confirmed: Set<number>; image: Set<number> },
   geometry?: (number[] | undefined)[], ys?: (number | undefined)[]): LineCheck & { heldLines: Set<number> } {

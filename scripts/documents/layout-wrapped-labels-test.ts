@@ -135,6 +135,36 @@ async function main() {
   await test("N7 same words under a different shared heading: refused", () => refused(
     "Life Assured A\nComprehensive Critical\t300,000.00\nIllness Benefit\nLife Assured B\nHospital Cash\t100",
     "Life Assured A\nHospital Cash\t100\nLife Assured B\nComprehensive Critical Illness Benefit\t300,000.00", "Comprehensive Critical"));
+  // The image reader splits one row over two lines the text layer keeps whole (live 14 Dec: four amount rows of a schedule
+  // page held back). The two image lines are one row only when together they are the row, word for word, figure for figure.
+  await test("J1 image wraps a long cover name over two lines", () => confirmed(
+    "Schedule\nComprehensive Critical Illness Benefit\t300,000.00\t25\t2045\nDeath Benefit\t5,000.00\t25\t2045",
+    "Schedule\nComprehensive Critical Illness\nBenefit 300,000.00 25 2045\nDeath Benefit 5,000.00 25 2045"));
+  await test("J2 image sets a row's last cells on a line of their own", () => confirmed(
+    "Schedule\nComprehensive Critical Illness Benefit\t300,000.00\t25\t2045\nDeath Benefit\t5,000.00\t25\t2045",
+    "Schedule\nComprehensive Critical Illness Benefit 300,000.00\n25 2045\nDeath Benefit 5,000.00\n25 2045"));
+  await test("JN1 split rows whose figures belong to the other row: refused", () => refused(
+    "Schedule\nCritical Illness Benefit\t300,000.00\t25\nDeath Benefit\t5,000.00\t30",
+    "Schedule\nCritical Illness Benefit 5,000.00\n25\nDeath Benefit 300,000.00\n30", "Critical Illness Benefit"));
+  await test("JN2 the row's cells above its name are not joined", () => refused(
+    "Schedule\nDeath Benefit\t5,000.00\t25\t2045\nPremium\t120.00",
+    "Schedule\n25 2045\nDeath Benefit 5,000.00\nPremium 120.00", "Death Benefit"));
+  // TE #785: a join must not vouch for what the image never read as one row, nor pair anything differently.
+  const H = "Schedule\n", CI = "Comprehensive Critical Illness Benefit\t300,000.00\t25\t2045";
+  await test("JN3 two rows the text layer fused into one line stay refused (TE MED W4)", () => refused(
+    H + "Death Benefit\t5,000.00\tPremium\t120.00", H + "Death Benefit 5,000.00\nPremium 120.00", "Death Benefit"));
+  await test("JN4 figures in another order are not joined (W2)", () => refused(
+    H + "Death Benefit\t5,000.00\t300,000.00", H + "Death Benefit 300,000.00\n5,000.00", "Death Benefit"));
+  await test("JN5 a word that only starts the same is not the same word (W8)", () => refused(
+    H + "Sum Insured\t5,000.00\t25", H + "Summary Insured 5,000.00\n25", "Sum Insured"));
+  await test("JN6 only two lines next to each other are joined (W13 three lines, W15 empty line between)", () => {
+    refused(H + CI, H + "Comprehensive Critical\nIllness Benefit 300,000.00\n25 2045", "Comprehensive");
+    refused(H + CI, H + "Comprehensive Critical Illness\n\nBenefit 300,000.00 25 2045", "Comprehensive");
+  });
+  await test("JN7 halves out of reading order are not joined (W16)", () => refused(
+    H + CI, H + "Benefit 300,000.00 25 2045\nComprehensive Critical Illness", "Comprehensive"));
+  await test("JN8 another row's figures on the second half are not taken in (W19)", () => refused(
+    H + "Death Benefit\t5,000.00\t25", H + "Death Benefit 5,000.00\n25 Cancer Benefit 7,000.00", "Death Benefit"));
   // Control: rows that already match line for line are unchanged.
   await test("C1 one-line rows still agree", () => confirmed(
     "Schedule\nDeath Benefit\t200,000.00\nPremium\t120.00", "Schedule\nDeath Benefit\t200,000.00\nPremium\t120.00"));
