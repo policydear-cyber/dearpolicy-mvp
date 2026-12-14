@@ -189,6 +189,100 @@ for (const size of SIZES) {
       await expect(body.locator(".fact-question")).toBeInViewport();
     });
 
+    test("Previous chats: a find box narrows many saved chats; Delete all sits after the list and hides while finding", async ({ page }) => {
+      const errors = watchConsole(page);
+      const many = [
+        ...Array.from({ length: 3 }, (_, i) => ({ id: `c-prem-${i}`, family_member_id: "m-self", title: "How much is the premium for Mei Ling's term plan and how often is it paid?", updated_at: `2026-11-0${i + 1}T08:00:00Z`, revision: "1" })),
+        { id: "c-arm", family_member_id: "m-child", title: "Xin Yi broke her arm at school, what can we claim?", updated_at: "2026-10-01T08:00:00Z", revision: "1" },
+        { id: "c-cancer", family_member_id: "m-spouse", title: "Is Wei Jie covered for early cancer?", updated_at: "2026-09-01T08:00:00Z", revision: "1" },
+        { id: "c-renew", family_member_id: null, title: "Which of our policies renew soon?", updated_at: "2026-08-01T08:00:00Z", revision: "1" },
+      ];
+      await mockHousehold(page, {});
+      await page.route("**/api/chat/history?*", (route) => route.request().method() === "GET" ? json(route, { conversations: many, nextCursor: "more" }) : route.fallback());
+      await openChat(page);
+      const list = page.locator("details.chat-history");
+      await list.locator("summary").click();
+      const find = list.getByLabel("Find a chat");
+      await expect(find).toBeVisible();
+      await expect(list.locator("#history-find-note")).toHaveText("Looks in the chats loaded so far. Load more chats to look further back.");
+      await expect(list.locator(".history-open")).toHaveCount(6);
+      // Delete all comes after the list.
+      const y = async (sel: string) => (await list.locator(sel).first().boundingBox())!.y;
+      expect(await y(".history-actions")).toBeGreaterThan(await y(".history-open"));
+      await find.fill("arm");
+      await expect(list.locator(".history-open")).toHaveCount(1);
+      await expect(list.locator(".history-open")).toContainText("broke her arm");
+      await expect(list.getByRole("button", { name: "Delete all chats" })).toHaveCount(0);
+      await find.fill("wei cancer");
+      await expect(list.locator(".history-open")).toHaveCount(1);
+      await find.fill("whole family");
+      await expect(list.locator(".history-open")).toHaveCount(1);
+      // Every word must match, in any letter case: "mei arm" is in no single chat.
+      await find.fill("mei arm");
+      await expect(list.getByTestId("history-find-none")).toBeVisible();
+      await find.fill("ARM  ");
+      await expect(list.locator(".history-open")).toHaveCount(1);
+      await find.fill("parachute");
+      await expect(list.getByTestId("history-find-none")).toHaveText("No saved chat matches “parachute”.");
+      await find.fill("");
+      await expect(list.locator(".history-open")).toHaveCount(6);
+      await expect(list.getByRole("button", { name: "Delete all chats" })).toBeVisible();
+      // A delete armed before finding is disarmed by finding: one later tap never deletes.
+      await list.getByRole("button", { name: "Delete all chats" }).click();
+      await expect(list.getByRole("button", { name: "Confirm delete all" })).toBeVisible();
+      await list.getByRole("button", { name: /^Delete chat: Xin Yi/ }).click();
+      await find.fill("arm");
+      await find.fill("");
+      await expect(list.getByRole("button", { name: "Delete all chats" })).toBeVisible();
+      await expect(list.getByRole("button", { name: "Confirm delete all" })).toHaveCount(0);
+      await expect(list.getByRole("button", { name: /^Delete chat: Xin Yi/ })).toHaveText("Delete");
+      expect(await issues(page, size.minTarget, [])).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+
+    test("Previous chats: deleting a found chat below six leaves the whole list, not an invisible filter", async ({ page }) => {
+      let chats = Array.from({ length: 6 }, (_, i) => ({ id: `c-${i}`, family_member_id: null, title: i === 0 ? "Xin Yi broke her arm, what can we claim?" : `Question number ${i} about our policies`, updated_at: `2026-11-1${i}T08:00:00Z`, revision: "1" }));
+      await mockHousehold(page, {});
+      await page.route("**/api/chat/history**", async (route) => {
+        const req = route.request();
+        if (new URL(req.url()).pathname !== "/api/chat/history") return route.fallback();
+        if (req.method() === "DELETE") { const { conversationId } = req.postDataJSON() as { conversationId: string }; chats = chats.filter((c) => c.id !== conversationId); return json(route, { ok: true }); }
+        return json(route, { conversations: chats, nextCursor: null });
+      });
+      await openChat(page);
+      const list = page.locator("details.chat-history");
+      await list.locator("summary").click();
+      await list.getByLabel("Find a chat").fill("arm");
+      await expect(list.locator(".history-open")).toHaveCount(1);
+      const del = list.getByRole("button", { name: /^Delete chat: Xin Yi/ });
+      await del.click();
+      await expect(del).toHaveText("Confirm delete");
+      await del.click();
+      await expect(list.getByLabel("Find a chat")).toHaveCount(0);
+      await expect(list.locator(".history-open")).toHaveCount(5);
+      await expect(list.getByRole("button", { name: "Delete all chats" })).toBeVisible();
+    });
+
+    test("Previous chats: five chats have no find box", async ({ page }) => {
+      const five = Array.from({ length: 5 }, (_, i) => ({ id: `f-${i}`, family_member_id: null, title: `Question number ${i}`, updated_at: `2026-11-1${i}T08:00:00Z`, revision: "1" }));
+      await mockHousehold(page, {});
+      await page.route("**/api/chat/history?*", (route) => route.request().method() === "GET" ? json(route, { conversations: five, nextCursor: null }) : route.fallback());
+      await openChat(page);
+      const list = page.locator("details.chat-history");
+      await list.locator("summary").click();
+      await expect(list.locator(".history-open")).toHaveCount(5);
+      await expect(list.getByLabel("Find a chat")).toHaveCount(0);
+    });
+
+    test("Previous chats: a short list has no find box", async ({ page }) => {
+      await mockHousehold(page, {});
+      await openChat(page);
+      const list = page.locator("details.chat-history");
+      await list.locator("summary").click();
+      await expect(list.locator(".history-open")).toHaveCount(2);
+      await expect(list.getByLabel("Find a chat")).toHaveCount(0);
+    });
+
     test("an answer marked out of date has no jump line, even with steps between it and its question", async ({ page }) => {
       const base = ALL.find((c) => c.id === "38-fact-question-choice")!;
       const answer: ChatAnswer = { ...base.answer, nextSteps: ["Keep every hospital bill together."], invalidated: { reason: "documents_added" } as ChatAnswer["invalidated"] };

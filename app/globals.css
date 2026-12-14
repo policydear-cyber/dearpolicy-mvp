@@ -681,6 +681,8 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .history-open small { color: var(--muted); font-size: var(--fs-xs); }
 .history-open[aria-current=true] { color: var(--brand-ink); font-weight: 650; }
 .history-actions { display: flex; justify-content: flex-end; margin-top: var(--sp-2); }
+.history-find { margin: var(--sp-2) 0 0; }
+.history-find input[type=search] { min-height: 44px; }
 .chat-history button:disabled { opacity: .55; cursor: default; }
 .policy-table-scroll, .schedule-table-scroll { max-width: 100%; overflow-x: auto; margin: var(--sp-3) 0; }
 .chat-policy-table, .schedule-table { width: 100%; border-collapse: collapse; text-align: left; font-size: var(--fs-sm); }
