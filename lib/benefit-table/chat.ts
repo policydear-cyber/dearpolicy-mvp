@@ -2261,16 +2261,19 @@ export function noteListNotShown<T extends { id: string; kind: string; text: str
  * cover line's "Sum insured", or a schedule row "PruFlexiCash Protection Plus Sum Assured" (live 14 Dec: after a re-read
  * the same figure came back under that name and lost its note). */
 function sumOnly(r: ChatRow): boolean {
-  let b = ` ${benefitName(r.benefit)} `;
-  for (const n of [r.cover, r.product ?? "", r.plan ?? ""].filter((x) => x.trim().length > 2).sort((x, y) => y.length - x.length))
-    b = b.split(n).join(" ").replace(new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")}\\b`, "gi"), " ");
-  return /^(?:basic\s+|plan\s+)?(?:sum|amount)\s+(?:insured|assured)(?:\s*\(\s*\))?(?:,\s*dated\b.*)?$/i.test(b.replace(/\s+/g, " ").trim());
+  // Every word of the cover's, product's and plan's names is taken out, so a row naming only part of the plan ("Protection
+  // Plus Sum Assured" under "PruFlexiCash Protection Plus", TE #758) is the same bare sum. A word naming an event stays
+  // unless the plan's own name holds it, and then the plan's kind decides (bareSum).
+  const own = new Set([r.cover, r.product ?? "", r.plan ?? ""].join(" ").toLowerCase().split(/[^\p{L}\d]+/u).filter((w) => w.length > 1 && !/^(?:sum|amount|insured|assured|basic|plan)$/.test(w)));
+  const left = benefitName(r.benefit).split(/\s+/).filter((w) => !own.has(w.toLowerCase().replace(/[^\p{L}\d]+/gu, ""))).join(" ");
+  return /^(?:basic\s+|plan\s+)?(?:sum|amount)\s+(?:insured|assured)(?:\s*\(\s*\))?(?:,\s*dated\b.*)?$/i.test(left.replace(/\s+/g, " ").trim());
 }
 /** A sum insured row (sumOnly) whose cover, product and plan name no kind of event: it says what the plan is
  * written for, never what it pays on. A cover named for its event ("Life", "Critical illness") is not one. */
 function bareSum(r: ChatRow): boolean {
   if (r.premium || !sumOnly(r)) return false;
-  const kind = kindOfName([r.cover, r.product ?? "", r.plan ?? ""].join(" ")).id;
+  // The section and qualifier count too: a "Sum Assured" row under the section "Death Benefit" is named for death (Critic #758).
+  const kind = kindOfName([r.cover, r.product ?? "", r.plan ?? "", r.section ?? "", r.qualifier ?? ""].join(" ")).id;
   return kind === "other";
 }
 export const bareSumNote = (name: string, person?: string) => `${name.replace(/[.\s]+$/, "")}${person ? ` for ${person}` : ""}: this is the sum insured the schedule prints for the plan. The pages shown do not say what it is paid for, so it may not be the amount you asked about.`;
