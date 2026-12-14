@@ -2604,4 +2604,6 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
   .cov-table td.b { grid-column: 1 / -1; grid-row: 1; }
   .cov-table td.v { grid-column: 1; grid-row: 2; max-width: none; text-align: left; font-size: var(--fs-md); }
   .cov-table td.p { grid-column: 2; grid-row: 2; }
+  /* The page link beside the amount is a full finger-sized target now that it has its own line (Critic, PR 784). */
+  .cov-table td.p .pg, .cov-key li .pg { min-height: 44px; min-width: 44px; font-size: var(--fs-sm); text-decoration: underline; text-underline-offset: 2px; }
 }
