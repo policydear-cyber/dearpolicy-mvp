@@ -1297,6 +1297,14 @@ test("a plan's own sum insured, whose name says nothing of what it pays on, says
     const fromNamed = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", row: named.id, text: "Cover.", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null }] }, [...rows, named], HOUSE);
     assert.equal((fromNamed.report.bareSums ?? []).length, 1, benefit);
   }
+  // A list cover given as "list_not_shown" keeps its card and its list note only, also beside a "not printed" (TE #762 gap).
+  {
+    const ecc = sumRow("R959", "Early Crisis Cover Provider", { benefit: "Coverage against 10 early critical illnesses" });
+    const st = (x: Record<string, unknown>) => ({ kind: "fact", text: "x", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, row: null, eventFit: null, waiting: null, ...x });
+    const fr = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st(notFound), st({ kind: "amount", row: ecc.id, text: "Cover.", eventFit: "list_not_shown" })] }, [...rows, ecc], HOUSE);
+    assert.equal(fr.report.labels.length, 1);
+    assert.deepEqual((fr.report.bareSums ?? []).filter((x) => !x.listed), []);
+  }
   // A section or qualifier naming the event counts as the cover naming it (Critic #758).
   for (const extra of [{ section: "Death Benefit" }, { qualifier: "on critical illness" }] as Partial<ChatRow>[]) {
     const sect = sumRow("R958", "FlexiSaver Protection Plus", extra);
