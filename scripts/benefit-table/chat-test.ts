@@ -1722,7 +1722,7 @@ test("asked what would be paid, with no date for the event, a card inside a date
     "If it's ever cancer, what would I get?", "My knee hurts. If it is arthritis that's fine, but if I get cancer, what would I get?", "If they're diagnosed with cancer, what would they get?",
     "If they were to get cancer, what would they get?", "If they are hospitalised with a stroke, what would they get?", "If it is diagnosed as cancer next year, what would I get?",
     "If it was me who got cancer, what would I get?", "If that were to happen and I got cancer, what would I get?", "If this means I get cancer later, what would I get?",
-    "If the test shows cancer next month, what would I get?", "If it's cancer, what would I get?", "What would I get if it's a heart attack?", "If it's Mum with cancer, what would she get?",
+    "If the test shows cancer next month, what would I get?", "If it's cancer, what would I get?", "What would I get if it's a heart attack?", "If it's Mum with cancer, what would she get?", "We have a family plan. If it's Mum with cancer, what would she get?",
     "If it is a critical illness claim, what would I get?", "If it is cancer one day, what is paid?", "If that is a tumour, what would we get?", "My parents are old. If they are in hospital, what would they get?",
     "We have two kids. If they are in hospital with dengue, what is paid?"])
     assert.equal(eventUndated(q), true, q);
