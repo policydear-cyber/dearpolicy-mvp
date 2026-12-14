@@ -29,6 +29,22 @@ test("with no kind in the benefit's name, its document's name decides; nothing p
   assert.equal(kindOf(card("Benefit 1.", "Harbour Plan")), "other");
 });
 
+test("each kind gets its own colour token and icon (never another kind's)", () => {
+  const css = readFileSync("app/globals.css", "utf8");
+  for (const k of ["hospital", "cash", "death", "ci", "disability", "accident", "travel", "property"]) assert.match(css, new RegExp(`\\.answer-card\\[data-card="${k}"\\] \\{ --cover: var\\(--cover-${k}\\); \\}`), k);
+  const icon = (html: string) => /class="answer-card-icon" aria-hidden="true">(<svg[\s\S]*?<\/svg>)/.exec(html)?.[1];
+  assert.notEqual(icon(card("Death Benefit.", "Harbour Plan")), icon(card("Benefit 1.", "Harbour Plan")));
+  assert.notEqual(icon(card("Travel Benefit.", "Harbour Plan")), icon(card("Hospital Cash Benefit.", "Harbour Plan")));
+  // Only the benefit's name before a bracket or colon is read: a bracketed plan name never decides the kind.
+  assert.equal(kindOf(card("Benefit 1 (Harbour Travel Plan).", "Harbour Plan")), "other");
+});
+
+test("dark mode lifts the printed card's edge and icon circle off the dark surfaces", () => {
+  const css = readFileSync("app/globals.css", "utf8");
+  assert.match(css, /:root\[data-theme="dark"\] \.answer-card\.printed \{ border-left-color: color-mix\(in srgb, var\(--cover\) 55%, var\(--on-cover\)\); \}/);
+  assert.match(css, /\.answer-card\.printed \.answer-card-icon \{ border-color: var\(--cover\); background: var\(--cover\); color: var\(--on-cover\); \}/);
+});
+
 test("every amount card carries the kind's icon beside the figure", () => {
   assert.match(card("Death Benefit.", "Harbour Plan"), /class="answer-card-amount"><span class="answer-card-icon" aria-hidden="true"><svg/);
 });

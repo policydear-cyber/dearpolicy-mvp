@@ -2583,3 +2583,7 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .answer-card.printed .answer-card-amount { padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
 .answer-card.printed .answer-card-icon { border-color: var(--cover); background: var(--cover); color: var(--on-cover); }
 .answer-card.printed .answer-card-amount strong { font-size: 1.25rem; }
+/* Dark: the printed card's coloured edge and icon circle are lifted towards white so they stand out from the dark
+   surfaces (TE pr765: the dark cover colours fell under 3:1 there; hospital navy all but vanished). */
+:root[data-theme="dark"] .answer-card.printed { border-left-color: color-mix(in srgb, var(--cover) 55%, var(--on-cover)); }
+:root[data-theme="dark"] .answer-card.printed .answer-card-icon { background: color-mix(in srgb, var(--cover) 55%, var(--on-cover)); border-color: transparent; color: var(--cover); }
