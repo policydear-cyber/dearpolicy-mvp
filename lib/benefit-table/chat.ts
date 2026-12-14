@@ -1695,9 +1695,11 @@ const NEAR = 6;
 const BENEFIT_WORD = /^(?:pays?|limits?|limited|benefits?|claims?|reimburs\w*|up|max(?:imum)?)$/i;
 /** A period next to a word of change says how often the premium is reviewed or rises ("reviewed annually", "may increase
  * yearly"), not how often it is paid (TE #740 FP1). */
-const CHANGE_WORD = /^(?:review\w*|increas\w*|decreas\w*|chang\w*|rises?|rising|rose|adjust\w*|revis\w*|grows?|growing|goes|go)$/i;
-/** Someone else's contribution ("CPF contributions", "employer contribution") is not the household's premium (TE #740). */
-const OTHERS_PAY = /^(?:cpf|employer'?s?|employers'?|employee'?s?|medisave|medishield|government|state)$/i;
+const CHANGE_WORD = /^(?:review\w*|increas\w*|decreas\w*|chang\w*|rises?|rising|rose|adjust\w*|revis\w*)$/i;
+/** Someone else's contribution ("CPF contributions", "employer contribution") is not the household's premium (TE #740). A
+ * premium paid from Medisave is still the household's premium, so only a contribution word is read this way (Critic #744). */
+const OTHERS_PAY = /^(?:cpf|employer'?s?|employers'?|employee'?s?|government)$/i;
+const CONTRIBUTION_WORD = /^contributions?$/i;
 /** A clause about what the household pays: its premium, contribution or instalment, or what the policy costs. */
 const PAYS_CLAUSE = /\b(?:premiums?|contributions?|instal(?:l)?ments?)\b|\b(?:policy|plan|cover|it|this|that)\s+costs?\b|\bcosts?\s+(?:of\s+)?(?:the|this|that|your|her|his|their)\s+(?:policy|plan|cover)\b/i;
 /** A clause that says how often is not known ("does not say how often", "the frequency is not printed"): never a claim. */
@@ -1714,7 +1716,7 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
     const words = markPeriods(c).split(/\s+/).map((w) => w.replace(/^[^\p{L}\d§]+|[^\p{L}\d]+$/gu, "")).filter(Boolean);
     // Not a premium word: one that is someone else's contribution, or a premium something is included in ("included in the
     // premium", "covered by the premium").
-    const pays = words.flatMap((w, i) => (PAYS_WORD.test(w) && !OTHERS_PAY.test(words[i - 1] ?? "")
+    const pays = words.flatMap((w, i) => (PAYS_WORD.test(w) && !(CONTRIBUTION_WORD.test(w) && OTHERS_PAY.test(words[i - 1] ?? ""))
       && !(/^the$/i.test(words[i - 1] ?? "") && /^(?:in|within|by|into)$/i.test(words[i - 2] ?? "")) ? [i] : []));
     const changed = (i: number) => words.slice(Math.max(0, i - 2), i + 3).some((x) => CHANGE_WORD.test(x));
     // A word that a benefit pays or limits between them ("pays up to S$5,000 per year and your premium is S$30") ties the
