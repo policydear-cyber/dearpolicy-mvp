@@ -50,7 +50,12 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
   }
   // Life stages sends a passed end date here to be answered ("#policy-dates"): once the list is on screen, go to it.
   const shown = !!list?.length;
-  useEffect(() => { if (shown && window.location.hash === "#policy-dates") document.getElementById("policy-dates")?.scrollIntoView({ block: "start" }); }, [shown]);
+  // Once: the hash is taken off the address after the jump, so switching person on Home does not jump here again.
+  useEffect(() => {
+    if (!shown || window.location.hash !== "#policy-dates") return;
+    document.getElementById("policy-dates")?.scrollIntoView({ block: "start" });
+    history.replaceState(history.state, "", window.location.pathname + window.location.search);
+  }, [shown]);
   if (!list?.length) return null;
   const undated = undatedNames(list), undatedCount = list.filter((p) => p.state === "no_date").length;
   return <section className="home-dates" id="policy-dates" data-testid="home-policy-dates" aria-labelledby="home-dates-title">
