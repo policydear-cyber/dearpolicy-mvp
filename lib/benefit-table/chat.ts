@@ -2373,6 +2373,9 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
     if (!kinds.has(who)) kinds.set(who, new Set());
     kinds.get(who)!.add(k);
   }
+  // For each cover name, the household's longer cover names that hold it as whole words ("living care plus" for "living care").
+  const allNames = [...new Set(rows.map((r) => (r.cover || r.product || "").trim().toLowerCase()).filter(Boolean))];
+  const longerNames = new Map(allNames.map((n) => [n, allNames.filter((m) => m !== n && m.length > n.length && namedIn(n, m, true))]));
   const out = new Map<string, string[]>();
   for (const r of rows) {
     const who = baseName(r.person);
@@ -2382,8 +2385,15 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
     if (r.figure.kind !== "printed" && r.figure.kind !== "worked_out") continue;
     // Never a figure in the note: any number in a cover's own name is taken out, with its sign and a k/m (TE #808, #810 LOW);
     // a code glued to letters ("PW9", "EJ7") stays, so the cover can still be asked for by name (Critic #810 LOW).
-    const name = (r.cover || r.product || "").replace(new RegExp(`(?:${MONEY_SIGN}\\s?\\d[\\d,.]*|(?<![\\p{L}\\d])\\d[\\d,.]*)(?:\\s?(?:k|m|mil|million|thousand)(?![\\p{L}\\d]))?`, "giu"), " ").replace(/\s+/g, " ").trim();
-    if (!name || namedIn(name, saidFor(who))) continue;
+    // Matched on the name as printed ("Gold 65" said is not "Gold 70"), with any longer cover name of the household's that
+    // holds it taken out first ("LIVING CARE PLUS" said is not "LIVING CARE"; TE #810 MED-LOW).
+    const raw = (r.cover || r.product || "").trim();
+    const name = raw.replace(new RegExp(`(?:${MONEY_SIGN}\\s?\\d[\\d,.]*|(?<![\\p{L}\\d])\\d[\\d,.]*(?:st|nd|rd|th)?)(?:\\s?(?:k|m|mil|million|thousand)(?![\\p{L}\\d]))?`, "giu"), " ")
+      .replace(/[-_/]+(?=\s|$)/g, " ").replace(/(?:^|\s)[-_/]+/g, " ").replace(/\s+/g, " ").trim();
+    if (!name || !/\p{L}/u.test(name)) continue;
+    let text = saidFor(who);
+    for (const longer of longerNames.get(raw.toLowerCase()) ?? []) text = text.split(longer).join(" ");
+    if (namedIn(raw, text)) continue;
     const people = out.get(name) ?? [];
     if (!people.includes(who)) people.push(who);
     out.set(name, people);
@@ -2394,9 +2404,9 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
 const GENERIC_COVER_WORDS = new Set(("critical illness illnesses care cover coverage plan plus benefit benefits life health insurance protection sum assured insured "
   + "basic rider group term accident accidental hospital medical early major the of and for with").split(" "));
 /** A cover's whole name, as words on word boundaries, in the answer's words; a name of generic words only never counts. */
-function namedIn(name: string, text: string): boolean {
+function namedIn(name: string, text: string, anyWords = false): boolean {
   const words = name.toLowerCase().split(/[^\p{L}\d]+/u).filter(Boolean);
-  if (!words.length || words.every((w) => GENERIC_COVER_WORDS.has(w))) return false;
+  if (!words.length || (!anyWords && words.every((w) => GENERIC_COVER_WORDS.has(w)))) return false;
   return new RegExp(`(?<![\\p{L}\\d])${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^\\p{L}\\d]+")}(?![\\p{L}\\d])`, "u").test(text);
 }
 const andList = (items: string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;

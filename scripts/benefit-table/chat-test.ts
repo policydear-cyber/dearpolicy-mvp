@@ -1801,6 +1801,15 @@ test("in an answer about an event, a cover of the same kind the answer never men
   // No number of any kind from a cover's name (TE #810 LOW).
   for (const [cover, want] of [["CRITICAL 300K PLAN", "CRITICAL PLAN"], ["CRITICAL 300,000 PLAN", "CRITICAL PLAN"], ["CRITICAL $300k PLAN", "CRITICAL PLAN"], ["CRITICAL US$1M PLAN", "CRITICAL PLAN"], ["CRITICAL SHIELD (PW9)", "CRITICAL SHIELD (PW9)"], ["EJ7 CRITICAL RIDER", "EJ7 CRITICAL RIDER"]])
     assert.deepEqual(coverNamed(cover, fact("Nothing else.")), [want], cover);
+  // A longer cover name said ("Living Care Plus") is not the shorter one ("LIVING CARE"); "Gold 65" said is not "Gold 70" (TE #810 MED-LOW).
+  const two = (a: string, b: string, said: string) => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980"), fact(said)] },
+    [...rows, ci, mk("R988", a, "Critical illness lump sum"), mk("R989", b, "Critical illness lump sum")], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn?.map((x) => x.cover);
+  assert.deepEqual(two("LIVING CARE", "LIVING CARE PLUS", "Your Living Care Plus pays early stages."), ["LIVING CARE"]);
+  assert.deepEqual(two("LIVING CARE", "LIVING CARE PLUS", "Your Living Care pays."), ["LIVING CARE PLUS"]);
+  assert.deepEqual(two("GOLD CRITICAL 65", "GOLD CRITICAL 70", "Gold Critical 65 is in force."), ["GOLD CRITICAL"]);
+  // Stripped names are tidy (TE #810 LOW).
+  for (const [cover, want] of [["CRITICAL CI-2000", "CRITICAL CI"], ["3rd Gen CRITICAL", "Gen CRITICAL"], ["CRITICAL_2000 PLAN", "CRITICAL PLAN"]])
+    assert.deepEqual(coverNamed(cover, fact("Nothing else.")), [want], cover);
   // Named in the answer's words with no row: considered, not named again (TE #808 LOW).
   assert.equal(run([st("R980"), { ...st("R980"), kind: "fact", row: null, amount: null, text: "Your Early Crisis Cover pays on early stages." }]).alsoIn, undefined);
   // A money figure in a cover's own name never reaches the note (TE #808 LOW).
