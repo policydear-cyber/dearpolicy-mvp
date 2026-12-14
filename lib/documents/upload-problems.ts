@@ -90,7 +90,12 @@ export function readingFinishedSummary<T extends { processing_status: string; pr
       : `${name(partly[0])} wasn't fully read yet.`);
   } else if (partly.length > 1) parts.push(`${partly.length} documents weren't fully read yet.`);
   if (!parts.length) return { text: "Your documents are ready. Home has been updated.", problem: false };
-  return { text: `${parts.join(" ")} See below for what to do.`, problem: true };
+  return { text: `${parts.join(" ")}${READING_FINISHED_TAIL}`, problem: true };
+}
+const READING_FINISHED_TAIL = " See below for what to do.";
+/** Whether an upload-box line is that end-of-reading summary, not a refused upload: it never gets "Not uploaded." */
+export function isReadingFinishedLine(text: string): boolean {
+  return text.endsWith(READING_FINISHED_TAIL);
 }
 
 /** The line shown while a document is read again, and how it is told apart from the notices that stay (delete, link). It

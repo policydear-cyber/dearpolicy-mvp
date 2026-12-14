@@ -19,7 +19,7 @@ import * as errors from "@/lib/documents/processing-errors";
 import { ACCEPTED_FORMATS_MESSAGE, NOT_A_REAL_PDF_MESSAGE, validateDocumentUpload } from "@/lib/documents/formats";
 import { failedDocumentAdvice, unreadablePagesAdvice, notReadPagesAdvice } from "@/lib/documents/failure-advice";
 import { POLL_LIMIT_MS, pollDelay } from "@/lib/documents/poll-schedule";
-import { LONG_WAIT_MINUTES, UPLOAD_COPY, documentReadLabel, isReadingNotice, pageList, readingNotice, readingFinishedSummary, readingWaitCopy, unreadPageNumbers, uploadFailureMessage } from "@/lib/documents/upload-problems";
+import { LONG_WAIT_MINUTES, UPLOAD_COPY, documentReadLabel, isReadingFinishedLine, isReadingNotice, pageList, readingNotice, readingFinishedSummary, readingWaitCopy, unreadPageNumbers, uploadFailureMessage } from "@/lib/documents/upload-problems";
 import { customerError, customerMessage } from "@/components/customer-text";
 import { UploadError, uploadPolicyDocument } from "@/components/upload-document";
 
@@ -370,6 +370,13 @@ test("OCR timeout or retries exhausted: our side, nothing wrong with the file, a
   // A failed document is never summed up as ready.
   const failed = readingFinishedSummary([{ processing_status: "failed", processing_message: "Analysis stopped" }], name);
   assert.equal(failed.text, "One document could not be read. See below for what to do.");
+  // Without the old "Finished." opening, the page still tells this line from a refused upload, so it never gets
+  // "Not uploaded." in front (Test engineer walk-through, 14 Dec).
+  assert.ok(isReadingFinishedLine(failed.text));
+  for (const refused of Object.values(UPLOAD_COPY)) if (typeof refused === "string") assert.ok(!isReadingFinishedLine(refused), refused);
+  const page = readFileSync("app/policies/page.tsx", "utf8");
+  assert.match(page, /\{statusIsError && !isReadingFinishedLine\(status\) && <strong>Not uploaded\. <\/strong>\}/);
+  assert.ok(!/\^Finished/.test(page), "no test for the dropped opening");
 });
 
 test("partial pages failed: the card and the finished line name pages 4 and 7, and offer Read again", () => {
