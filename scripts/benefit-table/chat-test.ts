@@ -1748,6 +1748,12 @@ test("in an answer about an event, a cover of the same kind the answer never men
   // Not about an event, or no card of that kind: no note.
   assert.equal(run([st("R980", { eventFit: "no_event" })]).alsoIn, undefined);
   assert.ok(!run([st(amb.id)]).alsoIn?.some((x) => x.cover === "EARLY CRISIS COVER"), "an accident card brings no critical illness cover");
+  // At most four covers by name (Critic #808 LOW 1).
+  const many = Array.from({ length: 6 }, (_, i) => ({ cover: `COVER ${String.fromCharCode(65 + i)}`, people: ["Lim Ah Kow"] }));
+  assert.match(alsoInNote(many), /COVER D \(Lim Ah Kow\); and 2 more\. Ask/);
+  assert.doesNotMatch(alsoInNote(many), /COVER E/);
+  // A waiver rider pays premiums, not the event's benefit: never named.
+  assert.equal(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...rows, ci, mk("R981", "WAIVER OF PREMIUM UPON CRITICAL ILLNESS", "Critical illness waiver")], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn, undefined);
   // A premium row, a cover not in force or ended, and a row with no figure are never named.
   for (const over of [{ premium: true as const }, { notInForce: "Manual Lapse" }, { coverEnded: "01/01/2026" }, { figure: { kind: "words", text: "as per schedule" } as never }]) {
     const odd = [...rows, ci, mk("R981", "EARLY CRISIS COVER", "Sum Assured", over)];

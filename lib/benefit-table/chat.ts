@@ -2333,6 +2333,8 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
   for (const r of rows) {
     const who = baseName(r.person);
     if (r.premium || r.notInForce || r.coverEnded || mentioned.has(coverOf(r)) || !kinds.get(who)?.has(rowKind(r))) continue;
+    // A waiver rider pays the premiums, never the event's benefit (Critic #808 LOW 3).
+    if (/\bwaiv/i.test(`${r.cover} ${r.benefit}`)) continue;
     if (r.figure.kind !== "printed" && r.figure.kind !== "worked_out") continue;
     const name = (r.cover || r.product || "").trim();
     if (!name) continue;
@@ -2344,7 +2346,7 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
 }
 const andList = (items: string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 export const alsoInNote = (items: { cover: string; people: string[] }[]) =>
-  `Also in your documents, not part of this answer: ${items.map((x) => `${x.cover} (${andList(x.people)})`).join("; ")}. Ask about it by name to see what it pays and whether it applies.`;
+  `Also in your documents, not part of this answer: ${items.slice(0, 4).map((x) => `${x.cover} (${andList(x.people)})`).join("; ")}${items.length > 4 ? `; and ${items.length - 4} more` : ""}. Ask about it by name to see what it pays and whether it applies.`;
 /** One note at the end naming the covers the answer left out (alsoInDocuments). */
 export function noteAlsoInDocuments<T extends { id: string; kind: string; text: string }>(statements: T[], report: RowReport, make: (id: string, text: string) => T): T[] {
   if (!report.alsoIn?.length) return statements;
