@@ -2593,3 +2593,15 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 :root[data-theme="dark"] .answer-card.printed .answer-card-amount { background: color-mix(in srgb, var(--cover) 30%, var(--surface-2)); }
 /* Dark: the glyph sits dark on the lifted circle (TE, PR 765: the cover colour on the tint fell under 3:1 for travel). */
 :root[data-theme="dark"] .answer-card.printed .answer-card-icon { color: var(--surface); }
+
+/* Coverage on a phone: a benefit's name and its conditions take the full width of the row, and the amount and its page
+   link sit on their own line under it (before, the name and conditions were squeezed into a narrow column beside the
+   amount, a few words a line). */
+@media (max-width: 720px) {
+  .cov-key li { grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "b b" "v pg"; row-gap: var(--sp-1); align-items: center; }
+  .cov-key li .v { max-width: none; text-align: left; font-size: var(--fs-md); }
+  .cov-table tr:not(.sec) { grid-template-columns: minmax(0,1fr) auto; row-gap: var(--sp-1); align-items: center; }
+  .cov-table td.b { grid-column: 1 / -1; grid-row: 1; }
+  .cov-table td.v { grid-column: 1; grid-row: 2; max-width: none; text-align: left; font-size: var(--fs-md); }
+  .cov-table td.p { grid-column: 2; grid-row: 2; }
+}
