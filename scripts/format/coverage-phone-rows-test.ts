@@ -44,6 +44,14 @@ test("on a phone the cover header's premium wraps as one line under the sum, nev
   assert.match(css, /\.cov-cover-head \.cov-si small \{ display: inline-flex; flex-wrap: wrap;/);
 });
 
+test("on a phone the unplaced-page links are 44px targets too, inside the phone block", () => {
+  const rule = ".cov-unplaced-pages .pg { min-height: 44px; min-width: 44px;";
+  const i = css.lastIndexOf(rule);
+  assert.ok(i > 0, "rule present");
+  const media = css.lastIndexOf("@media (max-width: 720px)", i);
+  assert.ok(media > 0 && !css.slice(media, i).includes("}\n}"), "inside a phone media block");
+});
+
 test("the new rules sit inside the phone media query, after the old ones", () => {
   const i = css.lastIndexOf("grid-template-areas: \"b b\" \"v pg\"");
   const media = css.lastIndexOf("@media (max-width: 720px)", i);
