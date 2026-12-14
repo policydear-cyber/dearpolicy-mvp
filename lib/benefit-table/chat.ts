@@ -2332,11 +2332,18 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
   // A cover is "mentioned" when any of its rows for that person is named, ruled out or carded.
   const coverOf = (r: ChatRow) => `${baseName(r.person)}|${r.coverKey}`;
   const mentioned = new Set([...named, ...ruled, ...carded].flatMap((id) => { const r = byId.get(id); return r ? [coverOf(r)] : []; }));
+  // A cover's kind: its row's own, else the first any of its rows for that person gives ("LIVING CARE PLUS" with a
+  // "Sum Assured" row beside "Coverage against 10 early critical illnesses"; TE #808 MED).
+  const coverKinds = new Map<string, string>();
+  for (const r of rows) { const k = rowKind(r); if (k !== "other" && !coverKinds.has(coverOf(r))) coverKinds.set(coverOf(r), k); }
+  const kindOf = (r: ChatRow) => { const k = rowKind(r); return k !== "other" ? k : coverKinds.get(coverOf(r)) ?? "other"; };
+  // A cover the answer names in its words, with no row, was considered too (TE #808 LOW).
+  const said = list.map((x) => [x.text, x.fullText].filter((t) => typeof t === "string").join(" ")).join(" ").toLowerCase();
   const kinds = new Map<string, Set<string>>();
   for (const id of carded) {
     const r = byId.get(id);
     if (!r || r.premium) continue;
-    const k = rowKind(r);
+    const k = kindOf(r);
     if (k === "other") continue;
     const who = baseName(r.person);
     if (!kinds.has(who)) kinds.set(who, new Set());
@@ -2345,12 +2352,13 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
   const out = new Map<string, string[]>();
   for (const r of rows) {
     const who = baseName(r.person);
-    if (r.premium || r.notInForce || r.coverEnded || mentioned.has(coverOf(r)) || !kinds.get(who)?.has(rowKind(r))) continue;
+    if (r.premium || r.notInForce || r.coverEnded || mentioned.has(coverOf(r)) || !kinds.get(who)?.has(kindOf(r))) continue;
     // A waiver rider pays the premiums, never the event's benefit (Critic #808 LOW 3).
     if (/\bwaiv/i.test(`${r.cover} ${r.benefit}`)) continue;
     if (r.figure.kind !== "printed" && r.figure.kind !== "worked_out") continue;
-    const name = (r.cover || r.product || "").trim();
-    if (!name) continue;
+    // Never a figure in the note: a money figure in a cover's own name is taken out (TE #808 LOW).
+    const name = (r.cover || r.product || "").replace(new RegExp(`${MONEY_SIGN}\\s?\\d[\\d,]*(?:\\.\\d+)?`, "g"), " ").replace(/\s+/g, " ").trim();
+    if (!name || (name.length >= 4 && said.includes(name.toLowerCase()))) continue;
     const people = out.get(name) ?? [];
     if (!people.includes(who)) people.push(who);
     out.set(name, people);
@@ -2359,7 +2367,7 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
 }
 const andList = (items: string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 export const alsoInNote = (items: { cover: string; people: string[] }[]) =>
-  `Also in your documents, not part of this answer: ${items.slice(0, 4).map((x) => `${x.cover} (${andList(x.people)})`).join("; ")}${items.length > 4 ? `; and ${items.length - 4} more` : ""}. Ask about it by name to see what it pays and whether it applies.`;
+  `Also in your documents, not part of this answer: ${items.slice(0, items.length > 5 ? 4 : 5).map((x) => `${x.cover} (${andList(x.people)})`).join("; ")}${items.length > 5 ? `; and ${items.length - 4} more` : ""}. Ask about it by name to see what it pays and whether it applies.`;
 /** One note at the end naming the covers the answer left out (alsoInDocuments). */
 export function noteAlsoInDocuments<T extends { id: string; kind: string; text: string }>(statements: T[], report: RowReport, make: (id: string, text: string) => T): T[] {
   if (!report.alsoIn?.length) return statements;

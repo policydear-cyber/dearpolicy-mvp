@@ -1771,10 +1771,21 @@ test("in an answer about an event, a cover of the same kind the answer never men
   // Not about an event, or no card of that kind: no note.
   assert.equal(run([st("R980", { eventFit: "no_event" })]).alsoIn, undefined);
   assert.ok(!run([st(amb.id)]).alsoIn?.some((x) => x.cover === "EARLY CRISIS COVER"), "an accident card brings no critical illness cover");
-  // At most four covers by name (Critic #808 LOW 1).
+  // At most four covers by name past five; five are all named (Critic #808 LOW 1, TE LOW).
   const many = Array.from({ length: 6 }, (_, i) => ({ cover: `COVER ${String.fromCharCode(65 + i)}`, people: ["Lim Ah Kow"] }));
   assert.match(alsoInNote(many), /COVER D \(Lim Ah Kow\); and 2 more\. Ask/);
   assert.doesNotMatch(alsoInNote(many), /COVER E/);
+  assert.match(alsoInNote(many.slice(0, 5)), /COVER E \(Lim Ah Kow\)\. Ask/);
+  // The cover's kind from its other rows when this row's name says none (TE #808 MED): "LIVING CARE PLUS | Sum Assured".
+  const plus = (benefit: string, id: string) => mk(id, "LIVING CARE PLUS", benefit);
+  const withPlus = [...rows, ci, plus("Sum Assured", "R984"), plus("Coverage against 10 early critical illnesses", "R985")];
+  assert.deepEqual(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, withPlus, HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn, [{ cover: "LIVING CARE PLUS", people: ["Lim Ah Kow"] }]);
+  assert.equal(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...rows, ci, plus("Sum Assured", "R984")], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn, undefined, "no row says what kind: not named");
+  // Named in the answer's words with no row: considered, not named again (TE #808 LOW).
+  assert.equal(run([st("R980"), { ...st("R980"), kind: "fact", row: null, amount: null, text: "Your Early Crisis Cover pays on early stages." }]).alsoIn, undefined);
+  // A money figure in a cover's own name never reaches the note (TE #808 LOW).
+  const figured = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...rows, ci, mk("R986", "CRITICAL CASH S$300,000 PLAN", "Critical illness lump sum")], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn;
+  assert.deepEqual(figured, [{ cover: "CRITICAL CASH PLAN", people: ["Lim Ah Kow"] }]);
   // A waiver rider pays premiums, not the event's benefit: never named.
   assert.equal(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...rows, ci, mk("R981", "WAIVER OF PREMIUM UPON CRITICAL ILLNESS", "Critical illness waiver")], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn, undefined);
   // A premium row, a cover not in force or ended, and a row with no figure are never named.
