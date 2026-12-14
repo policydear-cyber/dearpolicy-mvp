@@ -84,7 +84,11 @@ export function PolicyFolders({ documents, family, name, onLibraryChanged, onFol
     setAuto({ on: r?.auto === true, handled: new Set(r?.handled ?? []) });
     setFolders(r?.folders ?? []);
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  // Folders are read again whenever a document joins or leaves the library (an upload, a delete), so a card's "In …"
+  // line and the folder list never describe a document that is gone (Test engineer #772). Polling that only changes a
+  // document's reading status leaves the ids, and so this, unchanged.
+  const docIds = useMemo(() => documents.map((d) => d.id).sort().join(","), [documents]);
+  useEffect(() => { void load(); }, [load, docIds]);
   useEffect(() => { onFolders?.(folders, title); }, [folders, title, onFolders]);
 
   // Each schedule or certificate in no folder, not made into one before: its folder is made once, for the owner's page.

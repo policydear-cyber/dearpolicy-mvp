@@ -168,5 +168,10 @@ test("C2 the Documents page takes its card folder line from cardFolderNames", ()
   const src = readFileSync("app/policies/page.tsx", "utf8");
   assert.ok(src.includes("setFolderNames(cardFolderNames(folders, title));"));
 });
+test("F3 folders are read again when a document joins or leaves the library, not on every status poll", () => {
+  const src = readFileSync("components/policy-folders.tsx", "utf8");
+  assert.match(src, /const docIds = useMemo\(\(\) => documents\.map\(\(d\) => d\.id\)\.sort\(\)\.join\(","\), \[documents\]\);/);
+  assert.match(src, /useEffect\(\(\) => \{ void load\(\); \}, \[load, docIds\]\);/);
+});
 if (failures.length) { console.error(failures.join("\n")); console.error(`${passed} passed, ${failures.length} failed`); process.exit(1); }
 console.log(`folder-view: ${passed} passed, 0 failed`);
