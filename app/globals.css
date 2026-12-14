@@ -2556,3 +2556,9 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .cov-cover[data-card="lapsed"] .cov-cover-head small { color: var(--muted); }
 /* The page link on a sheet's header is a bigger target beside the large amount. */
 .cov-cover-head .pg { font-size: var(--fs-sm); min-height: 32px; min-width: 32px; }
+
+/* Documents: a file can be dragged onto the upload box on a computer. The hint shows only where a mouse can drag. */
+.upload-drop .upload-drop-drag { display: none; font-size: var(--fs-sm); color: var(--ink-2); }
+@media (hover: hover) and (pointer: fine) { .upload-drop .upload-drop-drag { display: block; } }
+.upload-drop.dragging { border-color: var(--brand); border-style: solid; background: var(--surface); }
+.upload-drop.dragging .upload-drop-mark { background: var(--brand); color: var(--on-brand); }
