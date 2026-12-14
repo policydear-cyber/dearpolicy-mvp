@@ -1270,8 +1270,12 @@ test("a plan's own sum insured, whose name says nothing of what it pays on, says
   assert.deepEqual(run([[flexi.id, "no_event"]], [{ ...notFound, person: "Tan Mei Ling" }]).notes, []);
   // A benefit row (not the cover's own sum insured line) is never bare.
   assert.deepEqual(run([[amb.id, "any_event"]], [notFound]).notes, []);
-  // on_list counts as an event too; a statement that is not a not_found does not.
-  assert.equal(run([[flexi.id, "on_list"]]).notes.length, 1);
+  // A card the model placed on a list for the event is paid for what the list names: no note, even beside a "not printed"
+  // for that person (live 14 Dec: early cancer on Living Care Plus and Early Crisis Cover got the note).
+  for (const fit of ["on_list", "list_not_shown"]) {
+    assert.deepEqual(run([[flexi.id, fit]]).notes, [], fit);
+    assert.deepEqual(run([[flexi.id, fit]], [notFound]).notes, [], fit);
+  }
   {
     type S3 = { id: string; kind: string; text: string; amount?: unknown; personName?: string | null };
     const rep = { bareSums: [{ label: "Sum insured (Plan X).", name: "Sum insured (Plan X)", person: "Lim Ah Kow", event: false }] } as unknown as Parameters<typeof noteBareSums>[1];

@@ -63,8 +63,8 @@ export async function POST(request: Request) {
       // Deliberately the same generic message/status for "no such token",
       // "expired", "already used", and "wrong email" -- distinguishing
       // them would let an attacker probe which reason applies to a given
-      // guessed token.
-      return NextResponse.json({ error: "This invitation link is invalid or has expired. Ask the person who invited you for a new link." }, { status: 400 });
+      // guessed token. The text names the commonest cause (signed in with another address) without confirming it.
+      return NextResponse.json({ error: "This invitation link is invalid or has expired, or this account uses a different email address. Sign in with the address the invitation was sent to, or ask the person who invited you for a new link." }, { status: 400 });
     }
     return NextResponse.json({ error: "Database error" }, { status: 500 });
   }

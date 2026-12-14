@@ -3,6 +3,7 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { customerMessage } from "@/components/customer-text";
+import { clearHouseholdDeviceMemory } from "@/components/device-memory";
 
 function InviteForm() {
   const router = useRouter();
@@ -10,6 +11,15 @@ function InviteForm() {
   const [token, setToken] = useState(params.get("token") ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // The invitation only works for the address it was sent to: let them switch account and come back to this link.
+  async function signInAsSomeoneElse() {
+    setBusy(true);
+    clearHouseholdDeviceMemory();
+    try { await fetch("/api/auth/signout", { method: "POST" }); } catch { /* go to sign-in anyway */ }
+    router.push(`/login?next=${encodeURIComponent(`/invite?token=${token.trim()}`)}`);
+    router.refresh();
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -27,10 +37,11 @@ function InviteForm() {
         return;
       }
       if (!response.ok) {
-        setError(customerMessage(payload.error, "We couldn't accept this invitation. It may have expired or already been used. Ask the person who invited you for a new link."));
+        setError(customerMessage(payload.error, "We couldn't accept this invitation. Sign in with the email address it was sent to. If you did, it may have expired or been used: ask the person who invited you for a new link."));
         return;
       }
-      router.push("/household");
+      // A member lands on Home, their view of the household's cover, not the owner's settings.
+      router.push("/");
       router.refresh();
     } catch {
       setError("We couldn't accept this invitation. Check your connection and try again.");
@@ -54,6 +65,7 @@ function InviteForm() {
           <button className="button primary" type="submit" disabled={!token.trim() || busy}>{busy ? "Joining…" : "Join household"}</button>
         </form>
         {error && <div className="alert error" role="alert" style={{ marginTop: 12 }}>{error}</div>}
+        {error && <p style={{ marginTop: 12 }}><button type="button" className="button secondary" onClick={() => void signInAsSomeoneElse()} disabled={busy}>Sign in with another email</button></p>}
       </section>
     </div>
   );

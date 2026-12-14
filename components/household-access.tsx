@@ -22,6 +22,9 @@ export function HouseholdAccess() {
   const [transferError, setTransferError] = useState<{ userId: string; message: string; signIn: boolean } | null>(null);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteLink, setInviteLink] = useState<string | null>(null);
+  // Who the new link is for and when it stops working, said beside it (the list row only shows the date).
+  const [inviteFor, setInviteFor] = useState<{ email: string; expiresAt: string | null } | null>(null);
+  const [copied, setCopied] = useState<"" | "copied" | "failed">("");
   const [inviteError, setInviteError] = useState("");
 
   async function refresh() {
@@ -88,7 +91,7 @@ export function HouseholdAccess() {
   async function createInvitation(event: FormEvent) {
     event.preventDefault();
     setInviteError("");
-    setInviteLink(null);
+    setInviteLink(null); setInviteFor(null); setCopied("");
     const response = await fetch("/api/household/invitations", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -103,8 +106,14 @@ export function HouseholdAccess() {
     // automated delivery yet).
     const origin = typeof window !== "undefined" ? window.location.origin : "";
     setInviteLink(`${origin}/invite?token=${encodeURIComponent(payload.token)}`);
+    setInviteFor({ email: inviteEmail.trim(), expiresAt: typeof payload.expiresAt === "string" ? payload.expiresAt : null });
     setInviteEmail("");
     await refresh();
+  }
+
+  async function copyInviteLink() {
+    if (!inviteLink) return;
+    try { await navigator.clipboard.writeText(inviteLink); setCopied("copied"); } catch { setCopied("failed"); }
   }
 
   async function revokeInvitation(invitation: Invitation) {
@@ -180,7 +189,10 @@ export function HouseholdAccess() {
           {inviteLink && (
             <div className="upload-status" style={{ marginTop: 12 }}>
               DearPolicy doesn&apos;t email this link. Copy it now and send it to them yourself, because it won&apos;t be shown again: <br />
-              <code style={{ wordBreak: "break-all" }}>{inviteLink}</code>
+              <code style={{ wordBreak: "break-all" }} data-testid="invite-link">{inviteLink}</code>
+              {inviteFor && <p data-testid="invite-link-terms">They must sign in with {inviteFor.email} to join.{inviteFor.expiresAt ? ` The link stops working on ${sgDate(inviteFor.expiresAt)}.` : ""}</p>}
+              <p><button type="button" className="button secondary" onClick={() => void copyInviteLink()}>Copy link</button>{" "}
+                <span role="status">{copied === "copied" ? "Link copied." : copied === "failed" ? "This browser didn't allow copying. Select the link above and copy it." : ""}</span></p>
             </div>
           )}
 

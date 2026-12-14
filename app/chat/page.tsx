@@ -3,7 +3,7 @@
 import { Icon } from "@/components/icons";
 import { PolicySheet } from "@/components/policy-sheet";
 import { shownChatTitle } from "@/lib/chat/title";
-import { useCanManageHousehold } from "@/components/household-role";
+import { useCanManageHousehold, useHouseholdRole } from "@/components/household-role";
 import Link from "next/link";
 import { FormEvent,Suspense,useCallback,useEffect,useRef,useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -130,6 +130,8 @@ function libraryOf(policies:LibraryPolicy[]):Library{
 /** The empty chat: an open invitation to ask anything in your own words (no fixed list of questions), plus what the
  * answer can draw on today. */
 function ChatWelcome({library}:{library:Library|null}){
+  // Only the owner uploads: a member is told who does, and nobody gets the button until the role is known.
+  const role=useHouseholdRole();
   const ready=library?.ready??0, partly=library?.partly??0; // documents DearPolicy has finished reading, from the server's document list
   return <div className="chat-empty" data-testid="chat-welcome">
     {/* Drawn sheets (docs/brand.md wallet of cover): decoration only, no household figure, hidden from screen readers. */}
@@ -139,8 +141,9 @@ function ChatWelcome({library}:{library:Library|null}){
       <PolicySheet card="accident" icon="documents" title="Wording"/>
     </div>
     {library&&library.total===0?<>
-      <p><strong>Upload a policy first.</strong> DearPolicy answers only from the documents you upload, so there is nothing to answer from yet.</p>
-      <Link className="button primary" href="/policies"><Icon name="upload"/>Upload a document</Link>
+      {role==="member"?<p data-testid="chat-member-nothing-yet"><strong>Nothing has been uploaded yet.</strong> DearPolicy answers only from the household&rsquo;s documents. The household owner adds them, and you can ask here once DearPolicy has read them.</p>
+      :<p><strong>Upload a policy first.</strong> DearPolicy answers only from the documents you upload, so there is nothing to answer from yet.</p>}
+      {role==="owner"&&<Link className="button primary" href="/policies"><Icon name="upload"/>Upload a document</Link>}
     </>:<>
       <p><strong>Ask anything about your policies, in your own words.</strong> If something happened, say who and what, for example &ldquo;my daughter was admitted to hospital last night&rdquo;.</p>
       {ready>0?<p className="chat-library-note" data-testid="chat-ready-note">Answers use the {ready===1?"one document":`${ready} documents`} DearPolicy has read so far.{partly>0?<> {partly===1?"One is":`${partly} are`} only partly read, so an answer may miss what is printed on the parts not read. <Link className="text-link" href="/policies">See Documents</Link></>:null}</p>:null}

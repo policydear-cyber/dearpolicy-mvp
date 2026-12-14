@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect,useMemo,useRef,useState } from "react";
 import { customerError } from "@/components/customer-text";
-import { useCanManageHousehold } from "@/components/household-role";
+import { useCanManageHousehold, useHouseholdRole } from "@/components/household-role";
 import { documentCardTitle } from "@/lib/policies/document-name";
 import { HomeAsk, HomeAttention } from "@/components/home-attention";
 import { HomeNotFound, homeGaps } from "@/components/home-not-found";
@@ -58,6 +58,9 @@ export default function DashboardPage(){
  const [claiming,setClaiming]=useState("");
  // Only the household owner says whose a document is (components/household-role); a member is told who can.
  const canManage=useCanManageHousehold();
+ // The empty-household welcome waits for the role: the owner gets the steps, a member gets who adds documents, and
+ // while the role is unknown (loading, or its request failed) neither, so a member never sees owner-only buttons.
+ const role=useHouseholdRole();
  const [claimError,setClaimError]=useState("");
  async function claim(policyId:string,familyMemberId:string){
   setClaiming(policyId);setClaimError("");
@@ -92,11 +95,11 @@ export default function DashboardPage(){
   {emptyPortfolio?<>
    {/* A new household gets one thing to do at a time: the steps below carry the only button, so nothing on the page sends
        them to Ask before there is a document to ask about. */}
-   <header className="page-header portfolio-hero"><div><h1>Let&rsquo;s read your first policy.</h1><p className="lead">Upload your family&rsquo;s insurance documents. DearPolicy shows who is covered for what, and answers your questions with the page each answer comes from.</p></div>
+   <header className="page-header portfolio-hero">{role==="owner"?<div><h1>Let&rsquo;s read your first policy.</h1><p className="lead">Upload your family&rsquo;s insurance documents. DearPolicy shows who is covered for what, and answers your questions with the page each answer comes from.</p></div>:role==="member"?<MemberNothingYet/>:<div><h1>Nothing has been read yet.</h1></div>}
     {/* Drawn sheets (docs/brand.md): decoration only, no household figure; shown beside the title on wide screens. */}
     <div className="chat-fan hero-fan" aria-hidden="true"><PolicySheet card="hospital" icon="documents" title="Policy"/><PolicySheet card="ci" icon="documents" title="Schedule"/><PolicySheet card="accident" icon="documents" title="Wording"/></div></header>
    {!!data?.family?.length&&people}
-   <EmptyPortfolio hasFamily={!!data?.family?.length}/>
+   {role==="owner"&&<EmptyPortfolio hasFamily={!!data?.family?.length}/>}
   </>:<>
   {/* The person's protection cards come first, with the ask box beside them (DC 16 Nov): what each person has, and the
       main feature, before anything else. Each card is covered, with its amount only when the amount is confirmed, and
@@ -148,6 +151,11 @@ function HomeLoading(){
  const [slow,setSlow]=useState(false);
  useEffect(()=>{const t=window.setTimeout(()=>setSlow(true),5000);return()=>window.clearTimeout(t);},[]);
  return <div className="empty-card home-loading" role="status" data-testid="home-loading">{slow?"Still loading your family\u2019s cover. On a slow connection this can take a few more seconds.":"Loading your family\u2019s cover…"}</div>;
+}
+
+/** An invited member cannot add people or upload, so before anything is read they get what will happen, not the owner's steps. */
+function MemberNothingYet(){
+ return <div data-testid="member-nothing-yet"><h1>Nothing has been uploaded yet.</h1><p className="lead">The household owner adds the insurance documents. Once DearPolicy has read them, this page shows who is covered for what, and you can ask about them.</p></div>;
 }
 
 /** The portfolio before anything is uploaded: what to do first, in order. */
