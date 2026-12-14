@@ -229,7 +229,7 @@ export default function FamilyPage() {
         </form>
         {status && <div className="upload-status" role="status">{status}</div>}
         {/* Only beside its own "added" line: a later save, removal or failed add replaces that line and hides the step. */}
-        {firstAdded && !statusFor && status === "Family member added." && <p className="family-next-step" data-testid="family-next-step" role="status">Next, upload a policy document. A schedule, certificate or renewal notice is a good start. <Link href="/policies" className="button primary">Upload a document</Link></p>}
+        {firstAdded && !statusFor && status === "Family member added." && <p className="family-next-step" data-testid="family-next-step">Next, upload a policy document. A schedule, certificate or renewal notice is a good start. <Link href="/policies" className="button primary">Upload a document</Link></p>}
       </section>}
 
       <HouseholdAccess />
