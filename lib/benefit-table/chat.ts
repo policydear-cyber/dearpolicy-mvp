@@ -787,6 +787,8 @@ const EVENT_NAMED = /\b(?:cancer\w*|tumou?r\w*|malignan\w*|carcinoma\w*|leuk\w*|
 /** A conditional clause: from its marker to the next stop or question word ("if I have a stroke" in "If I have a stroke,
  * what would I get?"). */
 const IF_CLAUSE = /\b(?:if|in\s+case|suppose|supposing|should\s+(?:\w+\s+){1,2}(?:be|get|need)|were\s+\w+\s+to)\b[^,.;:?!\n]*?(?=[,.;:?!\n]|\b(?:what|how|which|would|will|can|could|shall|then)\b|$)/gi;
+const CAUSE_CLAUSE = new RegExp(String.raw`^(?:if|in\s+case|suppose|supposing)\s+(?:it|this|that|these|those|they|the\s+(?:[\p{L}']+\s+){0,3}?(?:cause|reason|result|results|problem|illness|condition|diagnosis|scan|biopsy|test|lump|lumps|growth|pain|symptoms?))`
+  + String.raw`(?:'s|'re|\s+(?:is|are|was|were|turns?\s+out\s+to\s+be|turned\s+out\s+to\s+be|(?:is|was)\s+due\s+to|could\s+be|might\s+be|may\s+be|proves?\s+to\s+be|means?|shows?|showed))(?!\s+ever\b)\b`, "iu");
 /** Undated only when every word naming the event sits inside a conditional clause of this question, no earlier message
  * names one outside such a clause, and nothing says when or that it happened. Anything else keeps the card hidden as before
  * (safe side: a card shown inside its waiting period for an event that has happened is a wrong amount). */
@@ -795,7 +797,9 @@ export function eventUndated(question: string, earlier: readonly string[] = []):
   if (!clauses.some((c) => EVENT_NAMED.test(c))) return false;
   // "If it is a stroke", "if this turns out to be cancer", "if that's due to cancer": the clause names the cause of something
   // that is already there (TE #804: "She can no longer walk. If it is a stroke..."), so it is not a "what if".
-  if (clauses.some((c) => /^(?:if|in\s+case|suppose|supposing)\s+(?:it|this|that|these|those|they|the\s+(?:cause|reason|result|problem|illness|condition))\b/i.test(c))) return false;
+  // Only "<it/this/the result ...> is/was/turns out to be <...>": the subject is something already there and the verb says
+  // what it is; "If they diagnose me", "If it happens to me", "If it's ever cancer" stay what-ifs (TE #807 HIGH).
+  if (clauses.some((c) => CAUSE_CLAUSE.test(c))) return false;
   const outside = (t: string) => t.replace(IF_CLAUSE, " ");
   return ![question, ...earlier].some((t) => SAYS_WHEN.test(t) || EVENT_NAMED.test(outside(t)));
 }

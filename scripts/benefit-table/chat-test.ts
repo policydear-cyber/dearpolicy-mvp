@@ -1716,6 +1716,13 @@ test("asked what would be paid, with no date for the event, a card inside a date
   assert.equal(eventUndated("Should my wife get cancer, what do we receive?"), true);
   for (const q of ["My wife can no longer walk. If it is a stroke, what would we get?", "She lost her sight. If this is due to cancer, what is paid?", "She is bedridden. If that turns out to be cancer, how much?", "He feels unwell. If the cause is cancer, what would we get?"])
     assert.equal(eventUndated(q), false, q);
+  // A what-if whose clause opens with "they", "it", "these" but says no identity is still a what-if (TE #807 HIGH).
+  for (const q of ["If they diagnose me with cancer, what would I get?", "If they find a tumour in me, what is paid?", "If it happens to me and I get cancer, what would I get?",
+    "If that kind of thing happens and I have a stroke, what do we get?", "If these lumps turn into cancer, what would I get?", "If the result of my biopsy comes back as cancer next month, what would I get?",
+    "If it's ever cancer, what would I get?"])
+    assert.equal(eventUndated(q), true, q);
+  for (const q of ["If the diagnosis turns out to be a stroke, what would we get?", "She has pain. If it's cancer, what would we get?", "If that is a tumour, what would we get?"])
+    assert.equal(eventUndated(q), false, q);
   for (const earlier of ["My wife has cancer.", "The scan showed cancer.", "Doctors found a tumour in her.", "She is undergoing chemotherapy."])
     assert.equal(eventUndated("What if we claim?", [earlier]), false, earlier);
   assert.equal(eventUndated("And for my wife, if she gets a critical illness?", ["If I get a critical illness, what do I get?"]), true, "an earlier what-if is not a fact");
