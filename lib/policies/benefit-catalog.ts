@@ -1293,6 +1293,14 @@ const SPECIFIC_BENEFITS:[RegExp,RegExp][]=[
 export function benefitIsForAnotherKindOfEvent(benefitName:string,eventText:string){
   return SPECIFIC_BENEFITS.some(([row,event])=>row.test(benefitName)&&!event.test(eventText));
 }
+/** A share as the policy prints it when it is a plain fraction ("One twelfth of Sum Insured" is 1/12 exactly): "8.3%" alone
+ * rounds it and reads as a printed percentage (live 14 Dec, Benefits). Any other share stays a percentage. */
+const FRACTION_WORDS:[number,string][]=[[2,"one half"],[3,"one third"],[4,"one quarter"],[6,"one sixth"],[12,"one twelfth"]];
+function shareWords(value:number){
+  const percent=Math.round(value*1000)/10+"%";
+  const fraction=FRACTION_WORDS.find(([n])=>Math.abs(value*n-1)<1e-9);
+  return fraction&&!Number.isInteger(value*100)?fraction[1]+" (about "+percent+")":percent;
+}
 export function describeBenefitFormula(benefit:Pick<CatalogBenefit,"formulaKind"|"formulaValue"|"currency"|"factKey"|"offsetDays"|"maximumDays">
   &Partial<Pick<CatalogBenefit,"quote"|"benefitName"|"reviewedAt">>){
   const currency=benefit.currency?statedCurrency(benefit.currency):null;
@@ -1305,7 +1313,7 @@ export function describeBenefitFormula(benefit:Pick<CatalogBenefit,"formulaKind"
     // A share paid every month says so ("One twelfth of Sum Insured" under "Monthly Disability Income"): read as one
     // payment it understated a monthly income. Only when the row's own words say monthly (paidMonthly fails closed).
     const monthly=paidMonthly(benefit.benefitName,benefit.quote);
-    return (Math.round(value*1000)/10)+"% of the sum insured on your schedule"+(monthly?", paid each month":"")+(bound.kind==="cap"?", up to "+formatMoney(bound.amount,bound.currency):"")+(bound.kind==="cap"&&monthly?" a month":"");
+    return shareWords(value)+" of the sum insured on your schedule"+(monthly?", paid each month":"")+(bound.kind==="cap"?", up to "+formatMoney(bound.amount,bound.currency):"")+(bound.kind==="cap"&&monthly?" a month":"");
   }
   if(benefit.formulaKind==="fixed"&&value!=null)
     return money(value,currency)+(paidMonthly(benefit.benefitName,benefit.quote)?" a month":"");
