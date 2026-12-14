@@ -399,7 +399,7 @@ async function integration() {
       const told = await said(q);
       assert.ok(!told.some((x) => x.startsWith("[card]")), q);
       // The cover left out is named with its waiting period, once (live 14 Dec: a S$300,000 cover went unexplained).
-      const notes = told.filter((x) => / \(Lim Ah Kow\): left out of this answer because its 90-day waiting period runs from 19\/10\/2026 to 17\/01\/2027, and an event within that period is not paid\. If the event is after 17\/01\/2027, say when and ask again; the insurer confirms\.$/.test(x));
+      const notes = told.filter((x) => / \(Lim Ah Kow\): left out of this answer because its 90-day waiting period runs from 19\/10\/2026 to 17\/01\/2027, and an event within that period may not be paid\. If the event's date is after 17\/01\/2027, give the date and ask again; the insurer confirms\.$/.test(x));
       assert.equal(notes.length, 1, told.join(" | "));
       assert.ok(!told.some((x) => /S\$|\d{1,3},\d{3}/.test(x.replace(/\d{2}\/\d{2}\/\d{4}/g, "")) && x.includes("left out of this answer")), "no amount in the note");
     }
@@ -1657,6 +1657,16 @@ test("a card inside a waiting period is never shown: the model gives the period 
   assert.equal(noted.length, 1);
   assert.match(noted[0].text, /^.+ \(Lim Ah Kow\): left out of this answer because its 90-day waiting period runs from 20\/10\/2026 to 18\/01\/2027/);
   assert.equal(noteWaitingHidden(noted, inside, (id, text) => ({ id, kind: "uncertainty", text })).length, 1, "never twice");
+  assert.match(noted[0].text, /^CRITICAL ILLNESS PLAN, Critical Illness Benefit \(Lim Ah Kow\): .* within that period is not paid\. If the event's date is after 18\/01\/2027, give the date and ask again/);
+  assert.match(noteWaitingHidden([] as { id: string; kind: string; text: string }[], hidden(old, { applies: "unsure", days: 90, from: "20/10/2026" }), (id, text) => ({ id, kind: "uncertainty", text }))[0].text, /within that period may not be paid\./, "unsure: may");
+  // Two covers with a benefit of the same name, each inside its own period: one note each, by cover (TE #812 MED).
+  const early: ChatRow = { ...old, id: "R953", cover: "EARLY CRISIS COVER S$50,000", coverKey: coverKeyOf({ product: amb.product, cover: "EARLY CRISIS COVER", plan: null }) };
+  const two = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: ([[old.id, 90], [early.id, 60]] as const).map(([row, days]) => ({ kind: "amount", text: "x", person: "Lim Ah Kow", document: null, quote: null, amount: null,
+    percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, row, eventFit: "on_list", waiting: { applies: "yes", days, from: "20/10/2026" } })) }, [...rows, old, early], PRINTS, new Date("2026-10-23T02:00:00Z")).report;
+  const twoNotes = noteWaitingHidden([] as { id: string; kind: string; text: string }[], two, (id, text) => ({ id, kind: "uncertainty", text })).map((x) => x.text);
+  assert.equal(twoNotes.length, 2, twoNotes.join(" | "));
+  assert.ok(twoNotes.some((t) => t.startsWith("CRITICAL ILLNESS PLAN, ") && t.includes("90-day")) && twoNotes.some((t) => t.startsWith("EARLY CRISIS COVER, ") && t.includes("60-day")), twoNotes.join(" | "));
+  assert.ok(!twoNotes.some((t) => /50,000|S\$/.test(t)), "no figure from a cover's name");
   for (const [w, fit] of [[{ applies: "yes", days: 90, from: null }, "on_list"], [null, "on_list"], [{ applies: "yes", days: 90, from: "20/10/2026" }, "not_on_list"]] as const)
     assert.equal(hidden(w === null ? fresh : old, w, fit).waitingHidden, undefined, JSON.stringify([w, fit]));
   assert.equal(shown(old, { applies: "unsure", days: 90, from: "20/10/2026" }).labels, 0);
