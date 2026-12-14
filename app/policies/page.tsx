@@ -9,6 +9,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { isPolicyQuarantineHeld, isPolicyScanRejected, policyQuarantineLabel } from "@/lib/policies/quarantine/ui";
 import { customerError } from "@/components/customer-text";
 import { coverReadingPending, failedDocumentAdvice, notReadPagesAdvice, readInPartAdvice, unreadablePagesAdvice } from "@/lib/documents/failure-advice";
+import { UPLOAD_ACCEPT, acceptedUpload } from "@/lib/documents/upload-accept";
 import { MAX_UPLOAD_LABEL, UploadError, uploadPolicyDocument } from "@/components/upload-document";
 import { OwnerOnlyNote, useCanManageHousehold } from "@/components/household-role";
 import { UpgradeLink, UpgradePrompt, usePlanStatus } from "@/components/plan-status";
@@ -144,6 +145,8 @@ export default function PoliciesPage() {
   const [documentSafetyMode, setDocumentSafetyMode] = useState<"malware_scan" | "not_scanned_prototype">("malware_scan");
   const [memberId, setMemberId] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  /** A file is being dragged over the upload box (desktop): the box says where to let go. */
+  const [dragging, setDragging] = useState(false);
   const [pdfPassword, setPdfPassword] = useState("");
   /** A ready, locked PDF whose Read again asked for its password (the reading stays until it is given). */
   const [passwordFor, setPasswordFor] = useState<string | null>(null);
@@ -181,6 +184,12 @@ export default function PoliciesPage() {
   const fileInput = useRef<HTMLInputElement | null>(null);
   const statusBox = useRef<HTMLDivElement | null>(null);
   // A refused upload is said where the person can see it, not below the fold.
+  // A file let go anywhere off the upload box would otherwise open in the browser in place of this page, losing it.
+  useEffect(() => {
+    const keep = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files") && !(e.target as Element | null)?.closest?.(".upload-drop, input[type=file]")) { e.preventDefault(); e.dataTransfer.dropEffect = "none"; } };
+    window.addEventListener("dragover", keep); window.addEventListener("drop", keep);
+    return () => { window.removeEventListener("dragover", keep); window.removeEventListener("drop", keep); };
+  }, []);
   useEffect(() => { if (statusIsError && status) statusBox.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [status, statusIsError]);
   // Confirmations of actions taken on the library itself (delete, who a
   // document covers, unlocking), shown where the person is looking.
@@ -372,6 +381,25 @@ export default function PoliciesPage() {
     fileInput.current?.click();
   }
 
+  /** A file let go on the upload box: held to the picker's own rules, one file at a time. */
+  function dropFiles(list: FileList | null) {
+    const dropped = list ? Array.from(list) : [];
+    if (!dropped.length) return;
+    // A file dropped while one is uploading would vanish when that upload finishes and clears the box.
+    if (busy) { setStatusIsError(false); setStatus("Wait for this upload to finish, then add the next file."); return; }
+    const next = dropped.find(acceptedUpload);
+    if (!next) {
+      setStatusIsError(true);
+      setStatus("That file type can't be read. Use a PDF, Word (.docx), scan or photo.");
+      return;
+    }
+    setFile(next); if (!isPdf(next)) setPdfPassword("");
+    // The picker shows the same file, so Upload and "choose another" behave as if it had been chosen there.
+    try { const held = new DataTransfer(); held.items.add(next); if (fileInput.current) fileInput.current.files = held.files; } catch { /* older browsers: the held file still uploads */ }
+    setStatusIsError(false);
+    setStatus(dropped.length > 1 ? `One file at a time: ${next.name} is ready. Upload the others after it.` : "");
+  }
+
   async function upload(e: FormEvent) {
     e.preventDefault();
     if (!file) return;
@@ -560,13 +588,18 @@ export default function PoliciesPage() {
         <Link className="button primary" href="/family"><Icon name="family"/> Add family members</Link>
       </div> : <form onSubmit={upload} className="upload-form">
         <div className="field upload-pick">
-          <input id="up-file" ref={fileInput} type="file" className="upload-file-input" accept="application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png,image/webp,.webp,image/tiff,.tif,.tiff,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx" onChange={(e) => { const next = e.target.files?.[0] ?? null; setFile(next); if (!next || !isPdf(next)) setPdfPassword(""); }}/>
-          <label htmlFor="up-file" className={`upload-drop${file ? " chosen" : ""}`} data-testid="upload-drop">
+          <input id="up-file" ref={fileInput} type="file" className="upload-file-input" accept={UPLOAD_ACCEPT} onChange={(e) => { const next = e.target.files?.[0] ?? null; setFile(next); if (!next || !isPdf(next)) setPdfPassword(""); }}/>
+          {/* A file dragged from the computer can be let go on this box; one that misses it never opens in place of the page (see the effect above). */}
+          <label htmlFor="up-file" className={`upload-drop${file ? " chosen" : ""}${dragging ? " dragging" : ""}`} data-testid="upload-drop"
+            onDragEnter={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
+            onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }}
+            onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
+            onDrop={(e) => { e.preventDefault(); setDragging(false); dropFiles(e.dataTransfer.files); }}>
             <span className="upload-drop-mark" aria-hidden="true"><Icon name={file ? "documents" : "upload"}/></span>
             <span className="upload-drop-title"><Icon name="upload"/> Insurance document</span>
             {file
               ? <><span className="upload-drop-file">{file.name}</span><span className="upload-drop-hint">{fileSize(file.size)} · choose another</span></>
-              : <><span className="upload-drop-cta"><Icon name="camera"/> Choose a file or take a photo</span><span className="upload-drop-hint">A PDF, Word (.docx), scan or photo, up to {MAX_UPLOAD_LABEL}. One file at a time.</span></>}
+              : <><span className="upload-drop-cta"><Icon name="camera"/> Choose a file or take a photo</span><span className="upload-drop-drag" aria-hidden="true">or drag it here</span><span className="upload-drop-hint">A PDF, Word (.docx), scan or photo, up to {MAX_UPLOAD_LABEL}. One file at a time.</span></>}
           </label>
         </div>
         <div className="field"><label htmlFor="up-profile">Who is this for? <span>(optional)</span></label><select id="up-profile" value={memberId} onChange={(e) => setMemberId(e.target.value)}><option value="">Not sure: match by name</option>{family.map((m) => <option value={m.id} key={m.id}>{m.display_name} · {m.relationship}</option>)}</select></div>
