@@ -147,6 +147,44 @@ for (const size of SIZES) {
       });
     }
 
+    test("a question that changes the answer, below long steps and contacts: the answer opens with a line that jumps to it", async ({ page }) => {
+      const errors = watchConsole(page);
+      const base = ALL.find((c) => c.id === "38-fact-question-choice")!;
+      const step = "Keep every hospital bill, discharge summary and receipt together, and ask the hospital for an itemised bill before you leave.";
+      const contact = (insurer: string) => ({ insurer, items: [{ kind: "phone" as const, label: "Claims hotline", value: "+65 6000 0000", source: { policyName: "Example Plan", page: 4 } }, { kind: "website" as const, label: "Claims", value: "example.com/claims", source: { policyName: "Example Plan", page: 4 } }] });
+      const answer: ChatAnswer = { ...base.answer, nextSteps: [step, step.replace("Keep", "Photograph"), step.replace("Keep", "Scan")], insurerContacts: [contact("Example Life"), contact("Example General")] };
+      await mockHousehold(page, { answer });
+      await openChat(page);
+      await ask(page, base.question);
+      const body = page.locator(".message.assistant .message-body:not(.thinking)");
+      await expect(body).toHaveCount(1, { timeout: 20_000 });
+      const pointer = body.getByTestId("fact-question-pointer");
+      await expect(pointer).toHaveText("One more fact can change this answer. Answer the question below ↓");
+      await shot(page, size.name, "x7-question-pointer");
+      expect(await issues(page, size.minTarget, [])).toEqual([]);
+      const card = body.locator(".fact-question");
+      await expect(card).toHaveCount(1);
+      // The line comes before the steps and the contacts; the question card stays after them.
+      const y = async (sel: string) => (await body.locator(sel).first().boundingBox())!.y;
+      expect(await y("[data-testid=fact-question-pointer]")).toBeLessThan(await y("[data-testid=next-step]"));
+      expect(await y("[data-testid=insurer-contacts]")).toBeLessThan(await y(".fact-question"));
+      await pointer.getByRole("link").click();
+      await expect(card).toBeInViewport();
+      await expect(card.locator("button").first()).toBeFocused();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+      expect(errors).toEqual([]);
+    });
+
+    test("an answer whose question comes straight after it has no jump line", async ({ page }) => {
+      const base = ALL.find((c) => c.id === "38-fact-question-choice")!;
+      await mockHousehold(page, { answer: base.answer });
+      await openChat(page);
+      await ask(page, base.question);
+      const body = page.locator(".message.assistant .message-body:not(.thinking)");
+      await expect(body.locator(".fact-question")).toHaveCount(1, { timeout: 20_000 });
+      await expect(body.getByTestId("fact-question-pointer")).toHaveCount(0);
+    });
+
     test("states: pending answer, failed answer, two-tab conflict, deleted document, restored pending job", async ({ page }) => {
       const errors = watchConsole(page);
       const answer = CASES[0].answer;
