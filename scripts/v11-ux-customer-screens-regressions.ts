@@ -221,7 +221,7 @@ test("Benefits and Coverage pages: what documents establish, source collapsed, n
     const policies = read("app/policies/page.tsx");
     assert.match(policies, /const firstReadInPartId = shown\.find\(\(p\) => p\.processing_status === "ready" && !isProcessing\(p\) && readInPartAdvice\(p\.processing_message\)\)\?\.id \?\? null;/);
     assert.match(policies, /\{canManage \? \(policy\.id === firstReadInPartId \? part\.next : part\.again\) : OWNER_NEXT\}/);
-    assert.match(policies, /<details className="warning-next" open><summary>What can I do\?/, "the next step stays open on every card");
+    assert.match(policies, /<details className="warning-next" open=\{policy\.id === firstReadInPartId\}><summary>What can I do\?/, "the first card shows the next step open; later cards keep it one tap away");
   }
   assert.match(read("app/globals.css"), /\.schedule-more summary,\n\.schedule-held summary \{[^}]*min-height: 44px/);
   assert.match(read("app/globals.css"), /\.schedule-held summary \{[^}]*var\(--brand-ink\)[^}]*min-height: 44px/);
