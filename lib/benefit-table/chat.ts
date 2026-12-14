@@ -788,17 +788,32 @@ const SAYS_WHEN = new RegExp([
 /** Any word for an illness, an injury, a treatment or a stay: the event. Broad on purpose (TE #804 MED-HIGH: "has stage 2
  * breast cancer", "the scan showed cancer", "is on dialysis", "kena cancer" were read as "what if"). */
 const EVENT_NAMED = /\b(?:cancer\w*|tumou?r\w*|malignan\w*|carcinoma\w*|leuk\w*|lymphoma\w*|aneurysm\w*|stroke\w*|heart|cardiac|bypass|attack\w*|parkinson\w*|dementia|alzheimer\w*|diagnos\w*|biops\w*|scans?|x-?rays?|results?|doctors?|specialists?|chemo\w*|radio\w*|dialysis|transplant\w*|surger\w*|operat\w*|procedures?|treat\w*|therap\w*|hospital\w*|ward\w*|icu|intensive|a&e|emergency|coma\w*|unconscious\w*|consciousness|ill|illness\w*|sick\w*|unwell|disease\w*|conditions?|patients?|remission|terminal\w*|dying|die[ds]?|death|dead|deceased|passed|disab\w*|blind\w*|deaf\w*|paraly\w*|amputat\w*|injur\w*|hurt|fractur\w*|broke\w*|accident\w*|crash\w*|fell|fall\w*|kidney\w*|liver|lungs?|brain|organ\w*|critical\w*|pregnan\w*|miscarr\w*|disorders?|syndrome\w*|infect\w*|dengue|covid\w*)\b/i;
+/** A symptom: something already felt. Only ever context that keeps a card hidden, never the "what if" a clause asks about
+ * ("If my chest pain continues" is about pain the person has; TE #809 HIGH). */
+const SYMPTOM_NAMED = /\b(?:pain\w*|lumps?|cough\w*|slurr\w*|bleed\w*|faint\w*|collaps\w*|seizures?|numb\w*|swell\w*|fevers?|vomit\w*)\b/i;
 /** A conditional clause: from its marker to the next stop or question word ("if I have a stroke" in "If I have a stroke,
  * what would I get?"). */
 const IF_CLAUSE = /\b(?:if|in\s+case|suppose|supposing|should\s+(?:\w+\s+){1,2}(?:be|get|need)|were\s+\w+\s+to)\b[^,.;:?!\n]*?(?=[,.;:?!\n]|\b(?:what|how|which|would|will|can|could|shall|then)\b|$)/gi;
-const CAUSE_CLAUSE = new RegExp(String.raw`^(?:if|in\s+case|suppose|supposing)\s+(?:it|this|that|these|those|the\s+(?:[\p{L}']+\s+){0,3}?(?:cause|reason|result|results|problem|illness|condition|diagnosis|scan|biopsy|test|lump|lumps|growth|pain|symptoms?))`
-  + String.raw`(?:'s|'re|\s+(?:is|are|was|turns?\s+out\s+to\s+be|turned\s+out\s+to\s+be|(?:is|was)\s+due\s+to|could\s+be|might\s+be|may\s+be|proves?\s+to\s+be))`
-  // ... straight followed by the illness or injury it is: "If it is a stroke", never "If it is diagnosed as", "If it was me".
-  + String.raw`\s+(?:a\s+|an\s+|the\s+|due\s+to\s+(?:a\s+|an\s+)?)?(?!diagnos|ever\b|later\b|one\s+day\b|someday\b)(?:(?!ever\b)[\p{L}'-]+\s+){0,2}?${EVENT_NAMED.source.replace(/^\\b/, "")}`, "iu");
+/** Something already there that a clause may say the cause of: a symptom, a finding or a test. */
+const THING = String.raw`(?:cause|reason|results?|problem|illness|condition|diagnosis|scans?|biops(?:y|ies)|tests?|lumps?|growths?|pain|aches?|headaches?|cough|symptoms?|mole|rash|bleeding|swelling|tumou?rs?|spots?|shadow|mass|cyst|fever|tiredness|weakness|numbness|fits?|seizures?|blackouts?|fainting|bruising|discharge)`;
+// "If they find it is cancer", "if the doctor says it is a stroke": the same as "if it is".
+const COND = String.raw`^(?:if|in\s+case|suppose|supposing)\s+(?:(?:they|the\s+doctors?|doctors?|the\s+tests?)\s+(?:find|finds|found|say|says|confirm|confirms|show|shows)\s+(?:that\s+)?)?`;
+// it/this/that/these/those, or my/his/her/our/their/your/the + a thing ("If my lump is cancer", "Supposing the cough is ...").
+// The thing may carry where it is ("the lump in her breast").
+const CAUSE_SUBJECT = String.raw`(?:it|this|that|these|those|(?:my|his|her|our|their|your|the|[\p{L}]+'s)\s+(?:[\p{L}'-]+\s+){0,2}?${THING}(?:\s+(?:in|on|of|at)\s+(?:[\p{L}'-]+\s+){0,1}[\p{L}'-]+)?)`;
+const IDENTITY = String.raw`(?:'s\s+caused\s+by|'re\s+caused\s+by|'s|'re|\s+(?:is|are|was|turns?\s+out\s+to\s+be|turned\s+out\s+to\s+be|(?:is|was|are)\s+due\s+to|(?:(?:is|was|are)\s+)?caused\s+by|could\s+be|might\s+be|may\s+be|proves?\s+to\s+be))`;
+// Up to four words before the illness, digits too ("stage 3 lung cancer", "some kind of cancer"), never a participle first.
+// A person or "with" in the gap makes it a what-if about someone ("If it's Mum with cancer"); after the illness it is not
+// ("If it's cancer in her breast" is a cause; TE #809 HIGH).
+const GAP = String.raw`\s+(?!\w+ed\b)(?:(?!(?:with|me|him|her|them|us|mum|mom|dad|mother|father)\b)[\p{L}\d'-]+\s+){0,5}?`;
+const EVENT_WORD_ONLY = EVENT_NAMED.source.replace(/^\\b/, "");
+// "they" only with the illness straight after ("If they are cancer"; "If they are in hospital" is a what-if, TE #809 MED).
+const CAUSE_CLAUSE = new RegExp(`${COND}(?:${CAUSE_SUBJECT}${IDENTITY}${GAP}|they${IDENTITY}\\s+(?:a\\s+|an\\s+)?(?!\\w+ed\\b))${EVENT_WORD_ONLY}`, "iu");
 /** "If the growth means cancer": "means" only with the illness straight after it ("If this means I get cancer later" is a
  * what-if). */
-const CAUSE_MEANS = new RegExp(String.raw`^(?:if|in\s+case|suppose|supposing)\s+(?:it|this|that|these|those|the\s+(?:[\p{L}']+\s+){0,3}?(?:cause|reason|result|results|problem|illness|condition|diagnosis|scan|biopsy|test|lump|lumps|growth|pain|symptoms?))`
-  + String.raw`\s+means?\s+(?:a\s+|an\s+)?${EVENT_NAMED.source.replace(/^\\b/, "")}`, "iu");
+const CAUSE_MEANS = new RegExp(`${COND}${CAUSE_SUBJECT}\\s+means?\\s+(?:a\\s+|an\\s+)?${EVENT_WORD_ONLY}`, "iu");
+/** Words in a clause that make it a what-if even after "it is": a time to come, a person ("If it's Mum with cancer"), a claim. */
+const STILL_WHAT_IF = /\b(?:ever|later|one\s+day|someday|some\s+day|in\s+future|in\s+the\s+future|claim\w*)\b/i;
 /** Undated only when every word naming the event sits inside a conditional clause of this question, no earlier message
  * names one outside such a clause, and nothing says when or that it happened. Anything else keeps the card hidden as before
  * (safe side: a card shown inside its waiting period for an event that has happened is a wrong amount). */
@@ -809,9 +824,15 @@ export function eventUndated(question: string, earlier: readonly string[] = []):
   // that is already there (TE #804: "She can no longer walk. If it is a stroke..."), so it is not a "what if".
   // Only "<it/this/the result ...> is/was/turns out to be <...>": the subject is something already there and the verb says
   // what it is; "If they diagnose me", "If it happens to me", "If it's ever cancer" stay what-ifs (TE #807 HIGH).
-  if (clauses.some((c) => CAUSE_CLAUSE.test(c) || CAUSE_MEANS.test(c))) return false;
+  // A bare "it", "this" or "they" points at something only when something came before: a sentence before the clause, or an
+  // earlier message ("If it's cancer, what would I get?" asked cold is a what-if; TE #807).
+  const before = question.slice(0, Math.max(0, question.search(IF_CLAUSE)));
+  // Any word before the conditional counts ("My dad has a lump, if it's cancer..."; Critic #809 MED).
+  const somethingThere = /\S/.test(before) || earlier.some((t) => /\S/.test(t));
+  const pronoun = (c: string) => /^\S+(?:\s+case)?\s+(?:it|this|that|these|those|they)\b/i.test(c);
+  if (clauses.some((c) => (CAUSE_CLAUSE.test(c) || CAUSE_MEANS.test(c)) && !STILL_WHAT_IF.test(c) && (somethingThere || !pronoun(c)))) return false;
   const outside = (t: string) => t.replace(IF_CLAUSE, " ");
-  return ![question, ...earlier].some((t) => SAYS_WHEN.test(t) || EVENT_NAMED.test(outside(t)));
+  return ![question, ...earlier].some((t) => SAYS_WHEN.test(t) || EVENT_NAMED.test(outside(t)) || SYMPTOM_NAMED.test(outside(t)));
 }
 /** The note under a card shown inside a dated waiting period that the household gave no date for. */
 export function waitingUndatedNote(name: string, days: number, from: string, ends: string): string {
