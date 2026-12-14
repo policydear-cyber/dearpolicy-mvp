@@ -79,11 +79,21 @@ export function mergeSamePerson(statements: AnswerStatement[]): AnswerStatement[
   const first = new Map<string, AnswerStatement>();
   const names = new Map<string, string[]>();
   const out: AnswerStatement[] = [];
+  // A note the server put straight under a card that merged into an earlier one ("paid only for the conditions on this
+  // cover's own list ...") goes with it when the same words are already shown: one "each" card, one note (live 14 Dec:
+  // GROUP LIVING CARE for two people showed its note twice). A note with other words stays.
+  let underMerged = false;
+  const shown = new Set<string>();
   for (const s of statements) {
-    if (!s.amount || !s.personName) { out.push(s); continue; }
+    if (!s.amount || !s.personName) {
+      if (underMerged && !s.amount && !s.personName && shown.has(s.text)) continue;
+      underMerged = underMerged && !s.amount && !s.personName;
+      shown.add(s.text); out.push(s); continue;
+    }
     const k = key(s);
     const head = first.get(k);
-    if (!head) { first.set(k, s); names.set(k, [s.personName]); out.push(s); continue; }
+    underMerged = !!head;
+    if (!head) { first.set(k, s); names.set(k, [s.personName]); shown.add(s.text); out.push(s); continue; }
     const list = names.get(k)!;
     if (!list.includes(s.personName)) list.push(s.personName);
   }
