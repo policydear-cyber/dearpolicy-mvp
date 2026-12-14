@@ -72,6 +72,8 @@ export default function FamilyPage() {
   /** The list really came back (an error answer leaves the people unknown, so nothing may be said about who is on file). */
   const [listKnown, setListKnown] = useState(false);
   const [status, setStatus] = useState("");
+  // The household's first person was just added: the page says what to do next, so the first-day path never stops here.
+  const [firstAdded, setFirstAdded] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   /** The person the last save or removal was about, so its outcome is also shown on their card (not only at the top). */
   const [statusFor, setStatusFor] = useState<string | null>(null);
@@ -99,7 +101,8 @@ export default function FamilyPage() {
     const response = await fetch("/api/family", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ displayName: name, relationship, dateOfBirth: dob, preferredName: preferred.trim(), ...(sexField ? { sex } : {}) }) });
     const payload = await response.json();
     if (!response.ok) return setStatus(customerMessage(payload.error, "This family member couldn't be added. Try again in a moment."));
-    setName(""); setDob(""); setPreferred(""); setSex(""); setRelationship(""); setNewTried(false); setStatus("Family member added."); await refresh();
+    const wasFirst = listKnown && family.length === 0;
+    setName(""); setDob(""); setPreferred(""); setSex(""); setRelationship(""); setNewTried(false); setStatus("Family member added."); setFirstAdded(wasFirst); await refresh();
   }
 
   async function save(member: Member) {
@@ -225,6 +228,7 @@ export default function FamilyPage() {
           <button className="button primary" type="submit" disabled={!loaded}>+ Add person</button>
         </form>
         {status && <div className="upload-status" role="status">{status}</div>}
+        {firstAdded && <p className="family-next-step" data-testid="family-next-step">Next, upload a policy document. A schedule, certificate or renewal notice is a good start. <Link href="/policies" className="button primary">Upload a document</Link></p>}
       </section>}
 
       <HouseholdAccess />
