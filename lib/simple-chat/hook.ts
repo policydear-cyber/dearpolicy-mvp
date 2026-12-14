@@ -491,6 +491,8 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
   // Like the first call, the second is made only while the job is still wanted (a cancel or a deleted chat ends the turn
   // before it is paid for: gate #503 ASK-M1) and the household is under its spend cap (checked again, since the first
   // call may have crossed it; an unreadable ledger skips the call: ASK-H1).
+  // The second call's own time, for the timing line (0 when it was not made).
+  let secondMs = 0;
   let eachPerson: { model: string; usage: ReturnType<typeof ledgerUsage>; kept: boolean; skipped?: "spend cap" } | null = null;
   // Not for a fixed answer (no documents, someone the household does not have), and not when the turn's people are settled.
   if (reply.model !== "no-documents" && reply.model !== "unknown-person" && !help && asksWhoseOnly(checked.answer, message, household, !!context.conversation.family_member_id || subjects.people !== null || spouseNote(household, said) !== "")) {
@@ -506,7 +508,8 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
         second = null;
       } finally {
         if (ledger) await recordUsage({ accountId: request.accountId, role: "chat", choice: model.choice, ...(second ? ledgerUsage(second.usage, LIBRARY_CACHE_WRITE_RATE) : { input: 0, output: 0, cached: 0 }), durationMs: Date.now() - again, ok: !!second });
-        modelMs += Date.now() - again;
+        secondMs = Date.now() - again;
+        modelMs += secondMs;
       }
       if (second) {
         const checkedAgain = checkReply(second.json, false);
@@ -565,7 +568,7 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
   const timing = { loadMs, modelMs, checkMs: Date.now() - started - modelMs };
   // The same, in the server log, so a slow answer's cause can be read without the database (roadmap: answer speed, a
   // two-person answer took 46 s on 14 Dec). Numbers and the model's id only: no household, person or document text.
-  console.info(`simple chat timing load=${loadMs}ms model=${modelMs}ms check=${timing.checkMs}ms output=${reply.usage.output}tok input=${reply.usage.input + reply.usage.cacheRead + reply.usage.cacheWrite}tok second=${eachPerson ? (eachPerson.skipped ?? "yes") : "no"} amounts=${(answer.statements ?? []).filter((st) => st.amount).length} model_id=${reply.model}`);
+  console.info(`simple chat timing load=${loadMs}ms model=${modelMs}ms check=${timing.checkMs}ms output=${reply.usage.output}tok input=${reply.usage.input + reply.usage.cacheRead + reply.usage.cacheWrite}tok second=${eachPerson ? (eachPerson.skipped ?? "yes") : secondMs ? "failed" : "no"} second_ms=${secondMs} second_output=${eachPerson?.usage.output ?? 0}tok amounts=${(answer.statements ?? []).filter((st) => st.amount).length} model_id=${reply.model}`);
   const turns = [...(prior.simpleChat?.turns ?? []), { model: reply.model, usage: ledgerUsage(reply.usage, LIBRARY_CACHE_WRITE_RATE), ms: Date.now() - started, timing, ...(eachPerson ? { eachPerson } : {}), answerId: answer.answerId, people: shownFor, subjects: subjects.people, report: fromRows.report ? { ...report, dropped: [...fromRows.report.dropped.map((d) => ({ kind: "amount", ...d })), ...report.dropped] } : report }].slice(-12);
   // A replacement ("actually it's Daniel, not Grace") makes the earlier answers with the replaced person's figures out of
   // date: reopening the chat shows them as replaced by this one (lib/chat/stale-answers.ts).
