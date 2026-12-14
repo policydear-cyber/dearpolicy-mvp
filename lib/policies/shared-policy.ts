@@ -32,7 +32,13 @@ export function namesList(names: string[]) {
 /** The sentence a person view shows with a shared policy: under its heading on Benefits ("an amount printed below"),
  * under one of its figures on a cover's page ("this figure"). */
 export function sharedPolicyText(note: SharedPolicyNote, person: string, what = "an amount printed below") {
-  return `This policy also covers ${namesList(note.others)}. ` + (note.ownSum
-    ? `${person}'s own sum insured on it is ${note.ownSum}; ${what} may be for another person on it.`
-    : `${what.charAt(0).toUpperCase()}${what.slice(1)} may be for another person on it.`);
+  // Plain words, the others named where the figure may be theirs (live 14 Dec: "may be for another person on it" read as
+  // confusing beside a sum given for this person).
+  // Only words of our own are capitalised: a name keeps its own case ("de Souza", Critic #782 LOW 1).
+  const cap = (t: string) => /^(?:another|an|this)\b/.test(t) ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+  const who = namesList(note.others);
+  // With no own sum known, the figure may as well be this person's: both are named, neither ruled out (Critic #782 LOW 2).
+  return `${cap(who)} ${note.others.length > 1 ? "are" : "is"} also on this policy. `
+    + (note.ownSum ? `${person}'s own sum insured on it is ${note.ownSum}. ${cap(what)} may be for ${who} rather than ${person}.`
+      : `${cap(what)} may be for ${person} or for ${who}.`);
 }
