@@ -112,6 +112,7 @@
     "simple:payment-schedule-test": "node --import tsx scripts/simple-answer/payment-schedule-test.ts",
     "format:home-load-error-test": "node --import tsx scripts/format/home-load-error-test.ts",
     "format:late-section-shift-test": "node --import tsx scripts/format/late-section-shift-test.ts",
+    "format:chat-title-test": "node --import tsx scripts/format/chat-title-test.ts",
     "format:tap-target-test": "node --import tsx scripts/format/tap-target-test.ts",
     "format:landing-copy-test": "node --import tsx scripts/format/landing-copy-test.ts",
     "format:signup-next-step-test": "node --import tsx scripts/format/signup-next-step-test.ts",

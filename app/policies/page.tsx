@@ -672,7 +672,9 @@ export default function PoliciesPage() {
           </div>}
 
           {/* Read in part: which pages, and the next step that can work (lib/documents/failure-advice.ts). It already says
-              that those amounts are not used, so "Some details not used yet" is not shown under it as well. */}
+              that those amounts are not used, so "Some details not used yet" is not shown under it as well.
+              The first such card shows its next step open; later ones keep it one tap away, so a list of them is not a wall of the
+              same steps (Live tester 14 Dec). */}
           {(() => {
             const part = !processing && policy.processing_status === "ready" ? readInPartAdvice(policy.processing_message) : null;
             // Cover reading not finished: its own reason and next step, never "could not be matched to the page" (audit 3 Nov).
@@ -687,7 +689,7 @@ export default function PoliciesPage() {
             return <>
               {missing && <div className="accuracy-warning" data-testid="pages-not-read"><b>{missing.title}</b><span>{missing.what}</span><small>{canManage ? missing.next : OWNER_NEXT}</small>{readAgainButton}</div>}
               {unread && <div className="accuracy-warning" data-testid="pages-not-read-yet"><b>{unread.title}</b><span>{unread.what}</span><small>{canManage ? unread.next : OWNER_NEXT}</small>{!missing && readAgainButton}</div>}
-              {part && <div className="accuracy-warning compact partial" data-testid="read-in-part"><span>{part.what}</span><details className="warning-next" open><summary>What can I do?</summary><small>{canManage ? (policy.id === firstReadInPartId ? part.next : part.again) : OWNER_NEXT}</small></details></div>}
+              {part && <div className="accuracy-warning compact partial" data-testid="read-in-part"><span>{part.what}</span><details className="warning-next" open={policy.id === firstReadInPartId}><summary>What can I do?</summary><small>{canManage ? (policy.id === firstReadInPartId ? part.next : part.again) : OWNER_NEXT}</small></details></div>}
               {pending && <div className="accuracy-warning" data-testid="cover-reading-pending"><b>Not fully read yet</b><span>{pending.what}</span><small>{canManage ? pending.next : OWNER_NEXT}</small>{!missing && !unread && /Read again/.test(pending.next) && readAgainButton}</div>}
               {!part && !pending && !processing && policy.needs_review && !policy.processing_error && <div className="accuracy-warning"><b>Some details not used yet</b><span>DearPolicy couldn&rsquo;t find the page some details in this document came from, so it doesn&rsquo;t use those details in answers yet.</span></div>}
             </>;

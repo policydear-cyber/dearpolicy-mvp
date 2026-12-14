@@ -77,5 +77,7 @@ test("T10 the skip link (when focused) and 'Key terms A to Z' under the next gui
   assert.match(rule(learn, ".learn-next .note a.text-link"), /display: inline-flex; align-items: center; min-height: 44px; padding-block: 0;/);
 });
 
+test("T11 Documents 'What can I do?' on a partly read card is 44px and keeps its arrow (most cards now start folded)", () => { const r = rule(globals, ".accuracy-warning .warning-next summary"); assert.match(r, /min-height: 44px/); assert.doesNotMatch(r, /display: *(flex|grid)/, "a flex summary loses its arrow"); assert.doesNotMatch(r, /list-style/); });
+
 console.log(`tap targets: ${passed} passed, ${failures.length} failed`);
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }

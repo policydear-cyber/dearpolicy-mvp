@@ -400,7 +400,7 @@ test("partial pages failed: the card and the finished line name pages 4 and 7, a
   assert.ok(isReadingNotice(readingNotice("Made-up Plan", "again")) && isReadingNotice(readingNotice("Made-up Plan", "with the password you entered")));
   assert.ok(!isReadingNotice("Deleted Made-up Plan. It is no longer used in answers, and Home has been updated."));
   assert.match(page0(), /setLibraryNotice\(\(notice\) => \(isReadingNotice\(notice\) \? "" : notice\)\)/, "cleared when reading finishes");
-  assert.match(page0(), /<details className="warning-next" open><summary>What can I do\?/, "the next step is open, not folded away");
+  assert.match(page0(), /<details className="warning-next" open=\{policy\.id === firstReadInPartId\}><summary>What can I do\?/, "the next step is open on the first card, not folded away");
   assert.equal(pageList([2, 5, 7]), "pages 2, 5 and 7");
   // The page offers Read again inside the page note itself, with the same confirming click as the actions row.
   const page = readFileSync("app/policies/page.tsx", "utf8");
