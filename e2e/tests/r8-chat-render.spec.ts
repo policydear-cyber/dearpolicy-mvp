@@ -223,7 +223,9 @@ for (const size of SIZES) {
       await find.fill("ARM  ");
       await expect(list.locator(".history-open")).toHaveCount(1);
       await find.fill("parachute");
-      await expect(list.getByTestId("history-find-none")).toHaveText("No saved chat matches “parachute”.");
+      // One steady line, so a screen reader is not read a new sentence on every key.
+      await expect(list.getByTestId("history-find-none")).toHaveText("No saved chat matches these words.");
+      await expect(list.getByTestId("history-find-none")).toHaveAttribute("role", "status");
       await find.fill("");
       await expect(list.locator(".history-open")).toHaveCount(6);
       await expect(list.getByRole("button", { name: "Delete all chats" })).toBeVisible();
@@ -246,7 +248,13 @@ for (const size of SIZES) {
       await page.route("**/api/chat/history**", async (route) => {
         const req = route.request();
         if (new URL(req.url()).pathname !== "/api/chat/history") return route.fallback();
-        if (req.method() === "DELETE") { const { conversationId } = req.postDataJSON() as { conversationId: string }; chats = chats.filter((c) => c.id !== conversationId); return json(route, { ok: true }); }
+        if (req.method() === "DELETE") {
+          const { conversationId } = req.postDataJSON() as { conversationId: string };
+          chats = chats.filter((c) => c.id !== conversationId);
+          // A second delete arrives while two new chats were saved elsewhere: the list is back at six.
+          if (conversationId === "c-1") chats = [...chats, { ...chats[0], id: "n-1", title: "New question one" }, { ...chats[0], id: "n-2", title: "New question two" }];
+          return json(route, { ok: true });
+        }
         return json(route, { conversations: chats, nextCursor: null });
       });
       await openChat(page);
@@ -261,6 +269,35 @@ for (const size of SIZES) {
       await expect(list.getByLabel("Find a chat")).toHaveCount(0);
       await expect(list.locator(".history-open")).toHaveCount(5);
       await expect(list.getByRole("button", { name: "Delete all chats" })).toBeVisible();
+      // Back to six chats: the box returns empty and the whole list shows, not the old words.
+      const del1 = list.getByRole("button", { name: /^Delete chat: Question number 1 / });
+      await del1.click();
+      await del1.click();
+      await expect(list.getByLabel("Find a chat")).toHaveValue("");
+      await expect(list.locator(".history-open")).toHaveCount(6);
+    });
+
+    test("Previous chats: deleting a found chat while six or more remain keeps the words", async ({ page }) => {
+      let chats = Array.from({ length: 7 }, (_, i) => ({ id: `k-${i}`, family_member_id: null, title: i < 2 ? `Ben hospital question ${i}` : `Question number ${i} about our policies`, updated_at: `2026-11-1${i}T08:00:00Z`, revision: "1" }));
+      await mockHousehold(page, {});
+      await page.route("**/api/chat/history**", async (route) => {
+        const req = route.request();
+        if (new URL(req.url()).pathname !== "/api/chat/history") return route.fallback();
+        if (req.method() === "DELETE") { const { conversationId } = req.postDataJSON() as { conversationId: string }; chats = chats.filter((c) => c.id !== conversationId); return json(route, { ok: true }); }
+        return json(route, { conversations: chats, nextCursor: null });
+      });
+      await openChat(page);
+      const list = page.locator("details.chat-history");
+      await list.locator("summary").click();
+      await list.getByLabel("Find a chat").fill("ben");
+      await expect(list.locator(".history-open")).toHaveCount(2);
+      const del = list.getByRole("button", { name: /^Delete chat: Ben hospital question 0/ });
+      await del.click();
+      await del.click();
+      // Six chats are left, so the box stays and still holds the words, now finding the one left.
+      await expect(list.getByLabel("Find a chat")).toHaveValue("ben");
+      await expect(list.locator(".history-open")).toHaveCount(1);
+      await expect(list.locator("summary")).toHaveText("Previous chats · 1 of 6");
     });
 
     test("Previous chats: five chats have no find box", async ({ page }) => {
