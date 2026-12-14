@@ -360,6 +360,8 @@ jobs:
         run: npm run format:coverage-sheet-colour-test
       - name: Documents takes a file dragged onto the upload box (same kinds as the picker; a miss never leaves the page)
         run: npm run format:upload-drop-test
+      - name: Coverage on a phone gives a benefit's name the full row, amount and page under it
+        run: npm run format:coverage-phone-rows-test
       - name: Ask answer cards take their kind's colour and icon; a printed figure keeps a plain header
         run: npm run format:answer-sheet-colour-test
       - name: Premiums lists what a total leaves out one item per sentence, every word kept
