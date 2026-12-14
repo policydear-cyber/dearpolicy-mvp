@@ -783,7 +783,10 @@ const SAYS_WHEN = new RegExp([
 ].join("|"), "i");
 /** Any word for an illness, an injury, a treatment or a stay: the event. Broad on purpose (TE #804 MED-HIGH: "has stage 2
  * breast cancer", "the scan showed cancer", "is on dialysis", "kena cancer" were read as "what if"). */
-const EVENT_NAMED = /\b(?:cancer\w*|tumou?r\w*|malignan\w*|carcinoma\w*|leuk\w*|lymphoma\w*|aneurysm\w*|stroke\w*|heart|cardiac|bypass|attack\w*|parkinson\w*|dementia|alzheimer\w*|diagnos\w*|biops\w*|scans?|x-?rays?|results?|doctors?|specialists?|chemo\w*|radio\w*|dialysis|transplant\w*|surger\w*|operat\w*|procedures?|treat\w*|therap\w*|hospital\w*|ward\w*|icu|intensive|a&e|emergency|coma\w*|unconscious\w*|consciousness|ill|illness\w*|sick\w*|unwell|disease\w*|conditions?|patients?|remission|terminal\w*|dying|die[ds]?|death|dead|deceased|passed|disab\w*|blind\w*|deaf\w*|paraly\w*|amputat\w*|injur\w*|hurt|fractur\w*|broke\w*|accident\w*|crash\w*|fell|fall\w*|kidney\w*|liver|lungs?|brain|organ\w*|critical\w*|pregnan\w*|miscarr\w*|disorders?|syndrome\w*|infect\w*|dengue|covid\w*|pain\w*|lumps?|cough\w*|slurr\w*|bleed\w*|faint\w*|collaps\w*|seizures?|numb\w*|swell\w*|fevers?|vomit\w*)\b/i;
+const EVENT_NAMED = /\b(?:cancer\w*|tumou?r\w*|malignan\w*|carcinoma\w*|leuk\w*|lymphoma\w*|aneurysm\w*|stroke\w*|heart|cardiac|bypass|attack\w*|parkinson\w*|dementia|alzheimer\w*|diagnos\w*|biops\w*|scans?|x-?rays?|results?|doctors?|specialists?|chemo\w*|radio\w*|dialysis|transplant\w*|surger\w*|operat\w*|procedures?|treat\w*|therap\w*|hospital\w*|ward\w*|icu|intensive|a&e|emergency|coma\w*|unconscious\w*|consciousness|ill|illness\w*|sick\w*|unwell|disease\w*|conditions?|patients?|remission|terminal\w*|dying|die[ds]?|death|dead|deceased|passed|disab\w*|blind\w*|deaf\w*|paraly\w*|amputat\w*|injur\w*|hurt|fractur\w*|broke\w*|accident\w*|crash\w*|fell|fall\w*|kidney\w*|liver|lungs?|brain|organ\w*|critical\w*|pregnan\w*|miscarr\w*|disorders?|syndrome\w*|infect\w*|dengue|covid\w*)\b/i;
+/** A symptom: something already felt. Only ever context that keeps a card hidden, never the "what if" a clause asks about
+ * ("If my chest pain continues" is about pain the person has; TE #809 HIGH). */
+const SYMPTOM_NAMED = /\b(?:pain\w*|lumps?|cough\w*|slurr\w*|bleed\w*|faint\w*|collaps\w*|seizures?|numb\w*|swell\w*|fevers?|vomit\w*)\b/i;
 /** A conditional clause: from its marker to the next stop or question word ("if I have a stroke" in "If I have a stroke,
  * what would I get?"). */
 const IF_CLAUSE = /\b(?:if|in\s+case|suppose|supposing|should\s+(?:\w+\s+){1,2}(?:be|get|need)|were\s+\w+\s+to)\b[^,.;:?!\n]*?(?=[,.;:?!\n]|\b(?:what|how|which|would|will|can|could|shall|then)\b|$)/gi;
@@ -825,7 +828,7 @@ export function eventUndated(question: string, earlier: readonly string[] = []):
   const pronoun = (c: string) => /^\S+(?:\s+case)?\s+(?:it|this|that|these|those|they)\b/i.test(c);
   if (clauses.some((c) => (CAUSE_CLAUSE.test(c) || CAUSE_MEANS.test(c)) && !STILL_WHAT_IF.test(c) && (somethingThere || !pronoun(c)))) return false;
   const outside = (t: string) => t.replace(IF_CLAUSE, " ");
-  return ![question, ...earlier].some((t) => SAYS_WHEN.test(t) || EVENT_NAMED.test(outside(t)));
+  return ![question, ...earlier].some((t) => SAYS_WHEN.test(t) || EVENT_NAMED.test(outside(t)) || SYMPTOM_NAMED.test(outside(t)));
 }
 /** The note under a card shown inside a dated waiting period that the household gave no date for. */
 export function waitingUndatedNote(name: string, days: number, from: string, ends: string): string {
