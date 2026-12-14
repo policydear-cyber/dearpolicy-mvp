@@ -129,7 +129,10 @@ function foundLine(labels: string[]) {
 /** What a member is told where the owner would see a next step (one owner per household). */
 const OWNER_NEXT = "The household owner can read it again or upload a clearer copy. You can still ask about it.";
 
-const FILE_REFUSED = new Set(["UNSUPPORTED_EXTENSION", "EMPTY_FILE", "FILE_TOO_LARGE", "CORRUPTED_FILE"]);
+/** Every refusal of the file's own content (app/api/policies/upload/accept.ts, lib/documents/formats.ts), e.g. an
+ * iPhone HEIC photo named .jpg: choosing again can't help, so the file is let go. */
+const FILE_REFUSED = new Set(["UNSUPPORTED_EXTENSION", "UNSUPPORTED_FORMAT", "UNSUPPORTED_MIME_TYPE", "MIME_EXTENSION_MISMATCH",
+  "SIGNATURE_MISMATCH", "ARCHIVE_FILE", "EXECUTABLE_FILE", "EMPTY_FILE", "FILE_TOO_LARGE", "CORRUPTED_FILE", "MALWARE_DETECTED"]);
 /** An upload refused for the file itself, not for how or when it was sent. */
 function fileRefused(err: UploadError): boolean {
   return !!err.reasonCode && FILE_REFUSED.has(err.reasonCode);

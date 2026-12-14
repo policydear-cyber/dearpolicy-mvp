@@ -85,3 +85,16 @@ test("the server refusing the file itself lets it go; a failed send keeps it for
   await expect(drop).toContainText("travel-schedule.pdf");
   await expect(page.getByRole("button", { name: /Upload and read/ })).toBeEnabled();
 });
+
+test("a photo the server can't read (a HEIC saved as .jpg) is let go too", async ({ page }) => {
+  for (const reasonCode of ["UNSUPPORTED_FORMAT", "SIGNATURE_MISMATCH"]) {
+    await page.unroute("**/api/**");
+    await mock(page, { status: 400, body: { error: "HEIC/HEIF photos are not supported yet. Share or export the photo as JPEG or PDF and upload that instead.", reasonCode } });
+    await page.goto("/policies");
+    await page.setInputFiles("#up-file", { name: "IMG_0412.jpg", mimeType: "image/jpeg", buffer: Buffer.from("....ftypheic synthetic") });
+    await page.getByRole("button", { name: /Upload and read/ }).click();
+    await expect(page.locator(".upload-status.error")).toContainText("HEIC");
+    await expect(page.getByTestId("upload-drop")).not.toContainText("IMG_0412.jpg");
+    await expect(page.getByRole("button", { name: /Upload and read/ })).toBeDisabled();
+  }
+});
