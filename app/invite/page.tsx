@@ -30,7 +30,8 @@ function InviteForm() {
         setError(customerMessage(payload.error, "We couldn't accept this invitation. It may have expired or already been used. Ask the person who invited you for a new link."));
         return;
       }
-      router.push("/household");
+      // A member lands on Home, their view of the household's cover, not the owner's settings.
+      router.push("/");
       router.refresh();
     } catch {
       setError("We couldn't accept this invitation. Check your connection and try again.");

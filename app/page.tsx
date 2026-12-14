@@ -92,11 +92,11 @@ export default function DashboardPage(){
   {emptyPortfolio?<>
    {/* A new household gets one thing to do at a time: the steps below carry the only button, so nothing on the page sends
        them to Ask before there is a document to ask about. */}
-   <header className="page-header portfolio-hero"><div><h1>Let&rsquo;s read your first policy.</h1><p className="lead">Upload your family&rsquo;s insurance documents. DearPolicy shows who is covered for what, and answers your questions with the page each answer comes from.</p></div>
+   <header className="page-header portfolio-hero">{canManage?<div><h1>Let&rsquo;s read your first policy.</h1><p className="lead">Upload your family&rsquo;s insurance documents. DearPolicy shows who is covered for what, and answers your questions with the page each answer comes from.</p></div>:<MemberNothingYet/>}
     {/* Drawn sheets (docs/brand.md): decoration only, no household figure; shown beside the title on wide screens. */}
     <div className="chat-fan hero-fan" aria-hidden="true"><PolicySheet card="hospital" icon="documents" title="Policy"/><PolicySheet card="ci" icon="documents" title="Schedule"/><PolicySheet card="accident" icon="documents" title="Wording"/></div></header>
    {!!data?.family?.length&&people}
-   <EmptyPortfolio hasFamily={!!data?.family?.length}/>
+   {canManage&&<EmptyPortfolio hasFamily={!!data?.family?.length}/>}
   </>:<>
   {/* The person's protection cards come first, with the ask box beside them (DC 16 Nov): what each person has, and the
       main feature, before anything else. Each card is covered, with its amount only when the amount is confirmed, and
@@ -141,6 +141,11 @@ function PersonNothingYet({name,paidFor}:{name:string;paidFor:string[]}){
  return <div className="empty-card" data-testid="person-nothing-yet"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>No policy document for {name} is on file yet.</strong>
   <p>{paidFor.length?<>DearPolicy found a premium for {list}, so {name} may hold cover it has not read. Upload {paidFor.length>1?"their":"its"} policy schedule or certificate to see what {paidFor.length>1?"they cover":"it covers"}.</>:<>Upload a policy schedule or certificate that names {name} to see what it covers.</>}</p>
   <Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link></div>;
+}
+
+/** An invited member cannot add people or upload, so before anything is read they get what will happen, not the owner's steps. */
+function MemberNothingYet(){
+ return <div data-testid="member-nothing-yet"><h1>Nothing has been uploaded yet.</h1><p className="lead">The household owner adds the insurance documents. Once DearPolicy has read them, this page shows who is covered for what, and you can ask about them.</p></div>;
 }
 
 /** The portfolio before anything is uploaded: what to do first, in order. */
