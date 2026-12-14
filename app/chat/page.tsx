@@ -2,6 +2,7 @@
 
 import { Icon } from "@/components/icons";
 import { PolicySheet } from "@/components/policy-sheet";
+import { shownChatTitle } from "@/lib/chat/title";
 import { useCanManageHousehold } from "@/components/household-role";
 import Link from "next/link";
 import { FormEvent,Suspense,useCallback,useEffect,useRef,useState } from "react";
@@ -446,7 +447,7 @@ function ChatContent(){
   const findWords=history.length>=HISTORY_FIND_FROM?historyFind.toLowerCase().split(/\s+/).filter(Boolean):[];
   // Two saved chats with the same question, person and day would read alike; those two also show the time.
   // Titles that differ only in capitals or spaces read alike, so they count as the same question.
-  const sameTitle=(a:string,b:string)=>a.trim().replace(/\s+/g," ").toLowerCase()===b.trim().replace(/\s+/g," ").toLowerCase();
+  const sameTitle=(a:string,b:string)=>a.normalize("NFC").trim().replace(/\s+/g," ").toLowerCase()===b.normalize("NFC").trim().replace(/\s+/g," ").toLowerCase();
   const chatPerson=(chat:SavedChat)=>family.find(p=>p.id===chat.family_member_id)?.display_name??"Whole family";
   const chatWhen=(chat:SavedChat)=>{const day=sgDate(chat.updated_at);const twin=history.some(o=>o.id!==chat.id&&sameTitle(o.title,chat.title)&&o.family_member_id===chat.family_member_id&&sgDate(o.updated_at)===day);return twin?day+", "+new Date(chat.updated_at).toLocaleTimeString("en-SG",{hour:"numeric",minute:"2-digit"}):day;};
   const foundChats=findWords.length?history.filter(chat=>{const hay=(chat.title+" "+(family.find(p=>p.id===chat.family_member_id)?.display_name??"Whole family")).toLowerCase();return findWords.every(w=>hay.includes(w));}):history;
@@ -464,8 +465,8 @@ function ChatContent(){
       {/* Many saved chats ask nearly the same thing (live check, 14 Dec): a find box over the loaded titles and names. */}
       {history.length>=HISTORY_FIND_FROM?<div className="field history-find"><label htmlFor="history-find">Find a chat</label><input id="history-find" type="search" value={historyFind} onChange={e=>{setHistoryFind(e.target.value);setConfirmClearHistory(false);setConfirmDeleteChatId(null);}} placeholder="A word from the question, or a name" autoComplete="off" aria-describedby={historyCursor?"history-find-note":undefined}/>{historyCursor?<small id="history-find-note" className="field-note">Looks in the chats loaded so far. Load more chats to look further back.</small>:null}</div>:null}
       {!history.length?<p>No previous chats yet.</p>:!foundChats.length?<p data-testid="history-find-none" role="status">No saved chat matches these words.</p>:<ul>{foundChats.map(chat=><li key={chat.id}>
-        <button className="history-open" disabled={busy} onClick={()=>void restore(chat.id)} aria-current={conversationId===chat.id?"true":undefined}>{chat.title}<small>{chatPerson(chat)} · {chatWhen(chat)}</small></button>
-        {canManage&&<button className={`mini-button${confirmDeleteChatId===chat.id?" danger armed":""}`} onClick={()=>void removeChat(chat.id)} aria-label={"Delete chat: "+(chat.title.trim()||"Untitled")+", "+chatPerson(chat)+", "+chatWhen(chat)}>{confirmDeleteChatId===chat.id?"Confirm delete":"Delete"}</button>}
+        <button className="history-open" disabled={busy} onClick={()=>void restore(chat.id)} aria-current={conversationId===chat.id?"true":undefined}>{shownChatTitle(chat.title)}<small>{chatPerson(chat)} · {chatWhen(chat)}</small></button>
+        {canManage&&<button className={`mini-button${confirmDeleteChatId===chat.id?" danger armed":""}`} onClick={()=>void removeChat(chat.id)} aria-label={"Delete chat: "+shownChatTitle(chat.title)+", "+chatPerson(chat)+", "+chatWhen(chat)}>{confirmDeleteChatId===chat.id?"Confirm delete":"Delete"}</button>}
         {confirmDeleteChatId===chat.id&&<button className="mini-button" onClick={()=>setConfirmDeleteChatId(null)}>Cancel</button>}
       </li>)}</ul>}
       {historyCursor?<button className="mini-button" onClick={()=>void refreshHistory(historyCursor).catch(()=>setHistoryError("Could not load more chats."))}>Load more chats</button>:null}
