@@ -783,16 +783,17 @@ const SAYS_WHEN = new RegExp([
 ].join("|"), "i");
 /** Any word for an illness, an injury, a treatment or a stay: the event. Broad on purpose (TE #804 MED-HIGH: "has stage 2
  * breast cancer", "the scan showed cancer", "is on dialysis", "kena cancer" were read as "what if"). */
-const EVENT_NAMED = /\b(?:cancer\w*|tumou?r\w*|malignan\w*|carcinoma\w*|leuk\w*|lymphoma\w*|aneurysm\w*|stroke\w*|heart|cardiac|bypass|attack\w*|parkinson\w*|dementia|alzheimer\w*|diagnos\w*|biops\w*|scans?|x-?rays?|results?|doctors?|specialists?|chemo\w*|radio\w*|dialysis|transplant\w*|surger\w*|operat\w*|procedures?|treat\w*|therap\w*|hospital\w*|ward\w*|icu|intensive|a&e|emergency|coma\w*|unconscious\w*|consciousness|ill|illness\w*|sick\w*|unwell|disease\w*|conditions?|patients?|remission|terminal\w*|dying|die[ds]?|death|dead|deceased|passed|disab\w*|blind\w*|deaf\w*|paraly\w*|amputat\w*|injur\w*|hurt|fractur\w*|broke\w*|accident\w*|crash\w*|fell|fall\w*|kidney\w*|liver|lungs?|brain|organ\w*|critical\w*|pregnan\w*|miscarr\w*|disorders?|syndrome\w*|infect\w*|dengue|covid\w*)\b/i;
+const EVENT_NAMED = /\b(?:cancer\w*|tumou?r\w*|malignan\w*|carcinoma\w*|leuk\w*|lymphoma\w*|aneurysm\w*|stroke\w*|heart|cardiac|bypass|attack\w*|parkinson\w*|dementia|alzheimer\w*|diagnos\w*|biops\w*|scans?|x-?rays?|results?|doctors?|specialists?|chemo\w*|radio\w*|dialysis|transplant\w*|surger\w*|operat\w*|procedures?|treat\w*|therap\w*|hospital\w*|ward\w*|icu|intensive|a&e|emergency|coma\w*|unconscious\w*|consciousness|ill|illness\w*|sick\w*|unwell|disease\w*|conditions?|patients?|remission|terminal\w*|dying|die[ds]?|death|dead|deceased|passed|disab\w*|blind\w*|deaf\w*|paraly\w*|amputat\w*|injur\w*|hurt|fractur\w*|broke\w*|accident\w*|crash\w*|fell|fall\w*|kidney\w*|liver|lungs?|brain|organ\w*|critical\w*|pregnan\w*|miscarr\w*|disorders?|syndrome\w*|infect\w*|dengue|covid\w*|pain\w*|lumps?|cough\w*|slurr\w*|bleed\w*|faint\w*|collaps\w*|seizures?|numb\w*|swell\w*|fevers?|vomit\w*)\b/i;
 /** A conditional clause: from its marker to the next stop or question word ("if I have a stroke" in "If I have a stroke,
  * what would I get?"). */
 const IF_CLAUSE = /\b(?:if|in\s+case|suppose|supposing|should\s+(?:\w+\s+){1,2}(?:be|get|need)|were\s+\w+\s+to)\b[^,.;:?!\n]*?(?=[,.;:?!\n]|\b(?:what|how|which|would|will|can|could|shall|then)\b|$)/gi;
 /** Something already there that a clause may say the cause of: a symptom, a finding or a test. */
 const THING = String.raw`(?:cause|reason|results?|problem|illness|condition|diagnosis|scans?|biops(?:y|ies)|tests?|lumps?|growths?|pain|aches?|headaches?|cough|symptoms?|mole|rash|bleeding|swelling|tumou?rs?|spots?|shadow|mass|cyst|fever|tiredness|weakness|numbness|fits?|seizures?|blackouts?|fainting|bruising|discharge)`;
-const COND = String.raw`^(?:if|in\s+case|suppose|supposing)\s+`;
+// "If they find it is cancer", "if the doctor says it is a stroke": the same as "if it is".
+const COND = String.raw`^(?:if|in\s+case|suppose|supposing)\s+(?:(?:they|the\s+doctors?|doctors?|the\s+tests?)\s+(?:find|finds|found|say|says|confirm|confirms|show|shows)\s+(?:that\s+)?)?`;
 // it/this/that/these/those, or my/his/her/our/their/your/the + a thing ("If my lump is cancer", "Supposing the cough is ...").
 // The thing may carry where it is ("the lump in her breast").
-const CAUSE_SUBJECT = String.raw`(?:it|this|that|these|those|(?:my|his|her|our|their|your|the)\s+(?:[\p{L}'-]+\s+){0,2}?${THING}(?:\s+(?:in|on|of|at)\s+(?:[\p{L}'-]+\s+){0,1}[\p{L}'-]+)?)`;
+const CAUSE_SUBJECT = String.raw`(?:it|this|that|these|those|(?:my|his|her|our|their|your|the|[\p{L}]+'s)\s+(?:[\p{L}'-]+\s+){0,2}?${THING}(?:\s+(?:in|on|of|at)\s+(?:[\p{L}'-]+\s+){0,1}[\p{L}'-]+)?)`;
 const IDENTITY = String.raw`(?:'s\s+caused\s+by|'re\s+caused\s+by|'s|'re|\s+(?:is|are|was|turns?\s+out\s+to\s+be|turned\s+out\s+to\s+be|(?:is|was|are)\s+due\s+to|(?:(?:is|was|are)\s+)?caused\s+by|could\s+be|might\s+be|may\s+be|proves?\s+to\s+be))`;
 // Up to four words before the illness, digits too ("stage 3 lung cancer", "some kind of cancer"), never a participle first.
 // A person or "with" in the gap makes it a what-if about someone ("If it's Mum with cancer"); after the illness it is not
@@ -819,7 +820,8 @@ export function eventUndated(question: string, earlier: readonly string[] = []):
   // A bare "it", "this" or "they" points at something only when something came before: a sentence before the clause, or an
   // earlier message ("If it's cancer, what would I get?" asked cold is a what-if; TE #807).
   const before = question.slice(0, Math.max(0, question.search(IF_CLAUSE)));
-  const somethingThere = /[.!?;:]/.test(before) || earlier.some((t) => /\S/.test(t));
+  // Any word before the conditional counts ("My dad has a lump, if it's cancer..."; Critic #809 MED).
+  const somethingThere = /\S/.test(before) || earlier.some((t) => /\S/.test(t));
   const pronoun = (c: string) => /^\S+(?:\s+case)?\s+(?:it|this|that|these|those|they)\b/i.test(c);
   if (clauses.some((c) => (CAUSE_CLAUSE.test(c) || CAUSE_MEANS.test(c)) && !STILL_WHAT_IF.test(c) && (somethingThere || !pronoun(c)))) return false;
   const outside = (t: string) => t.replace(IF_CLAUSE, " ");
