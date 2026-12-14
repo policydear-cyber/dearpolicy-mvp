@@ -1695,8 +1695,19 @@ test("asked what would be paid, with no date for the event, a card inside a date
   assert.equal(run(asked, W, [], new Date("2027-01-18T02:00:00Z")).report.waitingUndated, undefined);
   assert.equal(run(asked, { ...W, applies: "no" }).report.waitingUndated, undefined);
   assert.equal(run(asked, { ...W, applies: "no" }).report.labels.length, 1);
-  assert.equal(eventUndated("How much would I get if I had a stroke?"), true);
-  assert.equal(eventUndated("What happens when I get diagnosed?"), true);
+  // Conservative (Critic, 14 Dec): only an explicit conditional counts as asking, and any past or present wording of the event counts as said.
+  assert.equal(eventUndated("How much would I get if I had a stroke?"), false);
+  assert.equal(eventUndated("What happens when I get diagnosed?"), false);
+  assert.equal(eventUndated("Would I get anything for cancer?"), false);
+  assert.equal(eventUndated("In case I get cancer, what is paid?"), true);
+  assert.equal(eventUndated("Suppose my husband gets a heart attack, what would we get?"), true);
+  for (const q of ["Dad was diagnosed with cancer, what would we get?", "Dad had a stroke, would the policy pay?", "My wife is in hospital after the accident, what would she get?",
+    "He broke his leg playing football, what would we claim?", "Mum was admitted to hospital, would it pay for the stay?", "Alex got into a car accident, would the accident cover pay?",
+    "I was diagnosed with cancer last Tuesday, would I get anything?", "My husband passed away, what would we get?", "We were told the tumour is malignant. What would we receive?",
+    "Dad was diagnosed with cancer. If we claim, what would we get?", "Mum had a heart attack; if it is covered, what would she get?"]) {
+    assert.equal(eventUndated(q), false, q);
+    assert.equal(run(q, W).report.labels.length, 0, q);
+  }
   assert.equal(eventUndated("If I have a stroke, what would I get?"), true);
   assert.equal(eventUndated("I have a stroke now, what would I get?"), false);
   assert.equal(eventUndated("I had a stroke in 2025, what would I get?"), false);

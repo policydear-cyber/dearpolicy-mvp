@@ -762,11 +762,20 @@ function datedWaiting(raw: Record<string, unknown>, today: number): { days: numb
  * a dated waiting period is shown with the day that period ends, never hidden (live 14 Dec: a S$300,000 critical illness
  * cover started 19/10/2026 was left out of "what do we each get if diagnosed", though most illnesses on its list have
  * no waiting period and nobody said when). */
-const ASKS_IF = /\b(?:if|in\s+case|should\s+\w+\s+(?:be|get|need)|were\s+to|would|suppose|supposing|what\s+happens\s+when)\b/i;
+const ASKS_IF = /\b(?:if|in\s+case|suppose|supposing|should\s+\w+\s+(?:be|get|need)|were\s+\w+\s+to)\b/i;
+/** Anything that says when, or that the event has happened or is happening: kept hidden as before (Critic #804 MED: "Dad was
+ * diagnosed with cancer, what would we get?" is not a "what if"). When unsure, it counts as said. */
+const WEEKDAY = "(?:mon|tues|wednes|thurs|fri|satur|sun)day";
+const EVENT_WORD = String.raw`(?:diagnosed|admitted|hospitali[sz]ed|warded|injured|hurt|operated|told|found|confirmed|discharged|treated|bitten|involved|knocked|hit|struck|in\s+(?:the\s+)?(?:hospital|icu|intensive|a\s+coma)|(?:a|an)\s+(?:\w+\s+)?(?:heart\s+attack|stroke|fall|fracture|seizure|surgery|operation|accident))`;
 const SAYS_WHEN = new RegExp([
-  String.raw`\b(?:today|tonight|yesterday|ago|just|already|currently|now|recently)\b`,
-  String.raw`\b(?:last|this|past)\s+(?:night|morning|week|weekend|month|year|few)\b`,
-  String.raw`\b(?:got|has\s+been|have\s+been|had\s+been|is\s+being|am\s+being|being)\s+(?:diagnosed|admitted|hospitali[sz]ed|warded|injured|hurt|operated|found)\b`,
+  String.raw`\b(?:today|tonight|yesterday|ago|just|already|currently|now|recently|earlier|lately|since)\b`,
+  String.raw`\b(?:last|this|past|on)\s+(?:night|morning|afternoon|evening|week|weekend|month|year|few|${WEEKDAY})\b`,
+  String.raw`\b${WEEKDAY}\b`,
+  // Was, were, had, got + an event word, with up to two words between ("was just told", "got into a car accident"): always said.
+  String.raw`\b(?:was|were|had|got|gotten)\s+(?:\w+\s+){0,2}?${EVENT_WORD}\b`,
+  // Has, have, is, are, am + an event word: said, unless straight after an explicit conditional ("If I have a stroke").
+  String.raw`(?<!\b(?:if|in\s+case|suppose|supposing)\s+\w+\s+)\b(?:has|have|is|are|am|'s|'re|'m)\s+(?:\w+\s+){0,2}?${EVENT_WORD}\b`,
+  String.raw`\b(?:passed\s+away|died|broke|broken|fractured|crashed|fell|slipped|collapsed|suffered|sustained|underwent|developed|contracted|happened|occurred)\b`,
   String.raw`(?<!\b(?:if|when|in\s+case)\s+\w+\s+)\b(?:has|have)\s+(?:cancer|a\s+(?:heart\s+attack|stroke)|been)\b`,
   String.raw`\b\d{1,2}\s*[/.-]\s*\d{1,2}(?:\s*[/.-]\s*\d{2,4})?\b`,
   String.raw`\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)`,
