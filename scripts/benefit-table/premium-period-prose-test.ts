@@ -11,6 +11,7 @@ globalThis.fetch = (async () => { throw new Error("no network in this test"); })
 
 let passed = 0;
 const failures: string[] = [];
+const MEMBERS = ["Ann Lim", "Ben Lim", "Tan Wei"];
 function test(name: string, fn: () => void) {
   try { fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
 }
@@ -41,14 +42,14 @@ test("a period another than the printed one is cut", () => {
   dropUnprintedPremiumPeriods(a, [premiumRow("Premium, Monthly")], []);
   assert.equal(a.bottomLine, "The plan covers Ann for accidental death.");
   const b = answer("The policy costs the amount below a year.");
-  dropUnprintedPremiumPeriods(b, [premiumRow("Premium")], []);
+  dropUnprintedPremiumPeriods(b, [premiumRow("Premium")], [], MEMBERS);
   assert.equal(b.bottomLine, "Here is what your documents say.");
 });
 test("a sentence that says how often is not known stays", () => {
   for (const said of ["The pages shown do not say how often this premium is charged, so a yearly cost is not stated.", "The premium frequency (monthly or yearly) is not printed.",
     "The schedule does not say whether the premium is paid monthly or yearly."]) {
     const a = answer("Here is the policy.", [{ id: "n", kind: "uncertainty", text: said, fullText: said }]);
-    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []), [], said);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], [], MEMBERS), [], said);
     assert.equal(a.statements[0].text, said);
   }
 });
@@ -70,7 +71,7 @@ test("a period far from the premium word, or a renewal named by its period, is n
   for (const said of ["The hospital benefit pays up to S$5,000 per year for each insured person under this plan and your premium is S$30.", "The hospital benefit pays up to S$5,000 per year and your premium is S$30.", "The annual renewal premium may change.",
     "Premium waiver applies for up to 12 months."]) {
     const a = answer(said);
-    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []), [], said);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], [], MEMBERS), [], said);
     assert.equal(a.bottomLine, said);
   }
 });
@@ -78,11 +79,78 @@ test("other ways of saying how often are read (Critic #740)", () => {
   for (const said of ["The premium is S$100 each year.", "Premium: S$100 p.a.", "The premium is paid every 12 months.", "The premium is paid weekly.", "The contribution is paid fortnightly.",
     "The premium is paid every month.", "The premium is due every 3 months.", "The cover costs S$100 per year.", "The premium for this cover is paid monthly."]) {
     const a = answer(`Ann is covered. ${said}`);
-    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []), [said], said);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], [], MEMBERS), [said], said);
     assert.equal(a.bottomLine, "Ann is covered.", said);
   }
   const a = answer("The premium is S$100 each year.");
   assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Annual Premium")], []), []);
+});
+test("review, rise, someone else's contribution, a premium something is in, and no total are not how often it is paid (TE #740)", () => {
+  for (const said of ["The premium rates are reviewed annually by the insurer.", "Your premium may increase yearly as you age.", "CPF contributions are made monthly by your employer.", "Employer contributions are paid monthly.",
+    "The plan covers one health screening per year, which is included in the premium.", "The pages show a premium but no yearly total.", "The premium may change every year at renewal."]) {
+    const a = answer(said);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], [], MEMBERS), [], said);
+    assert.equal(a.bottomLine, said);
+  }
+  for (const said of ["The premium is S$100/month.", "The premium is S$100 per mth.", "The premium is S$1,200/year.", "The premium is paid monthly and may increase with age later on.", "Your Medisave premium is S$300 per year.", "The premiums go to the insurer monthly.", "The employer premium is paid monthly."]) {
+    const a = answer(`Ann is covered. ${said}`);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], [], MEMBERS), [said], said);
+  }
+});
+test("a period the premium is paid at is never shielded by a change word, an included-in clause, no total or CPF nearby (TE #744 F1)", () => {
+  for (const said of ["The premium is paid monthly, reviewed annually.", "The premium is paid yearly, may increase at renewal.", "The premium is paid annually, revised on renewal.",
+    "Premium is paid yearly, with changes at renewal.", "The premium is paid monthly (reviewed yearly).", "Screening is included in the premium, which is paid monthly.",
+    "Hospital stays are covered by the premium, which is paid yearly.", "The premium is S$100 monthly, with no yearly total.", "Your premium is paid from your CPF contributions monthly.",
+    "The premium changes with age and is paid yearly.", "There is no total premium shown, but it is paid monthly."]) {
+    const a = answer(`Ann is covered. ${said}`);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], [], MEMBERS), [said], said);
+  }
+  for (const said of ["The premium goes up yearly.", "The premium may rise yearly.", "The premium is adjusted annually at renewal.",
+    "Your benefit has no yearly limit, but it is paid monthly as a cash benefit.", "The premium is S$80, and it is paid out per year as a bonus."]) {
+    const a = answer(said);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], [], MEMBERS), [], said);
+  }
+});
+test("a period stated for the premium is cut across sentences, on an amount, and after a pay verb; a change phrase and a benefit's period stay (TE #744 F1 retest, Critic #744 LOW)", () => {
+  for (const said of ["The premium is S$30 per month, reviewed annually.", "The premium is reviewed annually. It is paid monthly.", "The premium is reviewed annually; payments are monthly.",
+    "The premium is reviewed annually. Payments are due monthly.", "Premium is S$100, paid in the first week of each month, reviewed annually.", "The premium is S$30. It is paid monthly.",
+    "Ann pays a premium of S$30. This is charged monthly.", "Premium: S$30. Payable monthly.", "Her premium is S$30 paid on the first of every month.", "You pay S$30 every month for this plan.",
+    "The premium reviewed annually and you pay it yearly."]) {
+    const a = answer(said);
+    assert.ok(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], [], MEMBERS).length > 0, said);
+  }
+  for (const said of ["The premium is S$30. It pays S$500 per month if you cannot work.", "The premium is S$30. The plan pays S$200 per day in hospital.", "The premium is S$30. Claims are paid within a month.",
+    "The plan pays out S$500 per month, and your premium is S$30.", "Premium rates are reviewed annually."]) {
+    const a = answer(said);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], [], MEMBERS), [], said);
+  }
+});
+test("the household paying (\"she pays it monthly\", \"you are charged S$30 monthly\", \"Ann pays yearly\") states a period like a premium word; a claim-time share or an insurer paying does not (TE #744 round 3)", () => {
+  for (const said of ["Ann's premium is reviewed annually, and she pays it monthly.", "Premium rates rise yearly, so you pay more each month.", "Ann pays yearly and the premium is reviewed annually.",
+    "You will pay S$30 each month.", "Ann pays S$100 every year for this policy.", "The premium amount is S$1,200 for the year.", "You are charged S$30 monthly.", "Pay S$30 monthly to keep the cover.",
+    "The premium is S$1,200. You pay it yearly.", "The premium is S$30; you pay it monthly.", "The premium is S$30. Payments are due monthly, reviewed annually.", "The premium is S$30. Payments are monthly, reviewed annually.", "You pay S$30. It is paid monthly.",
+    "Premium is S$30, paid on the first of each month, reviewed yearly."]) {
+    const a = answer(said);
+    assert.ok(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], [], MEMBERS).length > 0, said);
+  }
+  for (const said of ["You pay a S$500 excess per year.", "Annual deductible: you pay S$3,500 before the plan pays.", "Prudential pays S$500 per month if you cannot work.", "You pay for 20 years.",
+    "Premiums are payable for 15 years (limited pay).", "The insurer pays S$1,000 per year.", "The premium is S$30. AIA pays S$500 per month if you cannot work."]) {
+    const a = answer(said);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], [], MEMBERS), [], said);
+  }
+});
+test("a named payer counts only when the household holds that person; roles, charge and billing are paying words (TE #744 round 4, Critic LOW)", () => {
+  for (const said of ["Ben will pay S$30 monthly.", "Ann also pays S$30 monthly.", "Ann also will pay it monthly.", "Ben pays this each month.", "The premium is S$50 for the month.",
+    "The owner pays S$100 each month.", "The policyholder pays yearly.", "The insured pays monthly.", "We charge S$30 monthly.", "Billing is monthly.", "Tan Wei pays S$30 per month for this policy.",
+    "Ben pays on a monthly basis for this cover.", "Mr Tan pays it quarterly.", "The premium is S$30. Ann pays it monthly."]) {
+    const a = answer(said);
+    assert.ok(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], [], MEMBERS).length > 0, said);
+  }
+  for (const said of ["Manulife pays yearly dividends.", "Prudential pays yearly bonuses.", "The premium is S$30. Prudential pays S$500 per month if you cannot work.", "Great Eastern pays S$1,000 per year.",
+    "The premium is S$30. Carol pays S$500 per month.", "Ben pays S$50 per visit.", "Ann pays for 10 years only."]) {
+    const a = answer(said);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], [], MEMBERS), [], said);
+  }
 });
 console.log(`benefit-table premium period prose: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);

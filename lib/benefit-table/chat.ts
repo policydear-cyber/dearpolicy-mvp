@@ -738,8 +738,9 @@ const onList = (fit: unknown) => fit === "on_list" || fit === "list_not_shown";
  * major or early-stage illness, a crisis cover, a list, a scale or specified conditions. Only such a row may be given as
  * "list_not_shown"; any other row's note would call it a list cover, and its card would show an amount for an event the
  * cover may not pay (Critic #741 MED 1). */
-const LIST_COVER = /\b(?:critical|dread|crisis|cancer|heart\s+attack|stroke|ci|(?:major|serious)\s+(?:illness|disease)|early[\s-]+(?:stage|critical)|specified|listed|lists?|scale|schedule\s+of\s+(?:injuries|conditions)|fractures?|dismemberment)\b/i;
-const listCover = (r: ChatRow) => LIST_COVER.test(`${r.cover} ${r.benefit} ${r.section ?? ""}`);
+const LIST_COVER = /\b(?:critical|dread|crisis|cancer|heart\s+attack|stroke|ci|(?:major|serious)\s+(?:illness|disease)|early[\s-]+(?:stage|critical)|specified|listed|scale|schedule\s+of\s+(?:injuries|conditions)|fractures?|dismemberment)\b/i;
+// A screening or check-up benefit is paid for a test, not a listed condition, whatever illness it names (TE #741 LOW 1).
+const listCover = (r: ChatRow) => { const t = `${r.cover} ${r.benefit} ${r.section ?? ""}`; return LIST_COVER.test(t) && !/\b(?:screening|check[\s-]?ups?|tests?|vaccinations?)\b/i.test(t); };
 function insideWaiting(raw: Record<string, unknown>, row: ChatRow, today: number, household: Household): string | null {
   // Only for an event: a cover listed with no event asked about ("what is Alex covered for") is not a payment.
   if (!onList(raw.eventFit) && raw.eventFit !== "any_event") return null;
@@ -1674,9 +1675,9 @@ export function dropAmountPointers<T extends { text: string; fullText?: string; 
  * turn: a wider list than HOW_OFTEN, which names premium rows (Critic #740). */
 const PERIOD_WORDS: [RegExp, string][] = [
   [/\b(?:half[\s-]?yearly|semi[\s-]?annual(?:ly)?|(?:every|each)\s+(?:six|6)\s+months)\b/gi, "half"],
-  [/\b(?:annual(?:ly)?|yearly|per\s+(?:year|annum)|a\s+year|(?:every|each)\s+year|(?:every|each)\s+(?:twelve|12)\s+months)\b|\bp\.\s?a\.?(?=\s|$|[,;)])/gi, "year"],
+  [/\b(?:annual(?:ly)?|yearly|per\s+(?:year|annum)|a\s+year|(?:every|each)\s+year|(?:every|each)\s+(?:twelve|12)\s+months|for\s+(?:the|a|each|every)\s+year)\b|\bp\.\s?a\.?(?=\s|$|[,;)])|\/\s?(?:year|yr|annum)\b/gi, "year"],
   [/\b(?:quarterly|per\s+quarter|(?:every|each)\s+quarter|(?:every|each)\s+(?:three|3)\s+months)\b/gi, "quarter"],
-  [/\b(?:monthly|per\s+month|a\s+month|(?:every|each)\s+month)\b/gi, "month"],
+  [/\b(?:monthly|per\s+(?:month|mth)|a\s+month|(?:every|each)\s+month|for\s+(?:the|a|each|every)\s+month|on\s+a\s+monthly\s+basis)\b|\/\s?(?:month|mth|mo)\b/gi, "month"],
   [/\b(?:weekly|per\s+week|a\s+week|(?:every|each)\s+week)\b/gi, "week"],
   [/\b(?:fortnightly|(?:every|each)\s+(?:two|2)\s+weeks)\b/gi, "fortnight"],
 ];
@@ -1684,16 +1685,55 @@ const PERIOD_WORDS: [RegExp, string][] = [
  * often it is paid (Critic #740). */
 const RENEWAL = /\b(?:annual|yearly)\s+(?:policy\s+)?renewals?\b/gi;
 /** The text with each period phrase as one marker word ("§year"), for telling how far it stands from the premium word. */
-const markPeriods = (text: string) => PERIOD_WORDS.reduce((t, [re, p]) => t.replace(re, ` §${p} `), text.replace(RENEWAL, " renewal "));
+// "No yearly total" names no period: only those words are shielded, never the rest of the clause (TE #744 F1). "Goes up"
+// is a word of change; "paid out" is a payout to the household, not a premium paid.
+const markPeriods = (text: string) => PERIOD_WORDS.reduce((t, [re, p]) => t.replace(re, ` §${p} `),
+  text.replace(RENEWAL, " renewal ").replace(/\bno\s+(?:[a-z-]+\s+)?totals?\b/gi, " no total ").replace(/\b(?:go|goes|going|went|gone)\s+up\b/gi, " rises ")
+    .replace(/\b(?:paid|pays?|paying)\s+out\b/gi, " payout "));
 const periodsIn = (text: string) => new Set([...markPeriods(text).matchAll(/§(\w+)/g)].map((m) => m[1]));
 /** A word about what the household pays: its premium, contribution or instalment, or what the policy costs. */
-const PAYS_WORD = /^(?:premiums?|contributions?|instal(?:l)?ments?|costs?)$/i;
+const PAYS_WORD = /^(?:premiums?|contributions?|instal(?:l)?ments?|costs?|billing)$/i;
 /** How many words a period may stand from the premium word and still say how often that premium is paid: "the premium is
  * printed per month" is; "the benefit pays up to S$5,000 per year and your premium is S$30" is not (Critic #740 a). */
 const NEAR = 6;
 const BENEFIT_WORD = /^(?:pays?|limits?|limited|benefits?|claims?|reimburs\w*|up|max(?:imum)?)$/i;
+/** A period next to a word of change says how often the premium is reviewed or rises ("reviewed annually", "may increase
+ * yearly"), not how often it is paid (TE #740 FP1). */
+const CHANGE_WORD = /^(?:review\w*|increas\w*|decreas\w*|chang\w*|rises?|rising|rose|adjust\w*|revis\w*)$/i;
+/** Someone else's contribution ("CPF contributions", "employer contribution") is not the household's premium (TE #740). A
+ * premium paid from Medisave is still the household's premium, so only a contribution word is read this way (Critic #744). */
+const OTHERS_PAY = /^(?:cpf|employer'?s?|employers'?|employee'?s?|government)$/i;
+const CONTRIBUTION_WORD = /^contributions?$/i;
+/** What a clause's words are, for telling how far a period stands from what is paid ("§year" for each period phrase). */
+const clauseWords = (c: string) => markPeriods(c).split(/\s+/).map((w) => w.replace(/^[^\p{L}\d§$]+|[^\p{L}\d]+$/gu, "")).filter(Boolean);
+const PERSON = /^(?:you|we|they|he|she|i|owner|policyholder|policy-holder|holder|insured|household|customer|subscriber|member)$/i;
+const MODAL = /^(?:will|would|must|to|have|has|had|need|needs|are|is|am|be|get|gets|also|still|then|only|now)$/i;
+/** A cost the household pays at claim time ("you pay a S$500 excess", "you pay S$3,500 before the plan pays"), not its
+ * premium (TE #744). */
+const CLAIM_SHARE = /\b(?:excess|deductibles?|co-?pay\w*|co-?insurance|before\s+the\s+(?:plan|policy|insurer)\s+pays)\b/i;
+/** A word where the household pays for its cover: "you (will) pay S$30", "she pays it monthly", "you are charged S$30", "Ann
+ * pays yearly", "Ann pays S$100 every year for this policy", a sentence that opens "Pay S$30 monthly" (TE #744). A named
+ * payer counts only when what follows is the premium itself (it, this, more, a period) or the policy, so "Insurer X pays
+ * S$500 per month" stays a benefit. */
+function payerAt(words: readonly string[], i: number, clause: string, members: readonly string[]): boolean {
+  if (!/^(?:pay|pays|paying|charged|charge|charges)$/i.test(words[i]) || CLAIM_SHARE.test(clause)) return false;
+  if (i === 0 && /^pay$/i.test(words[i]) && /\d/.test(words[1] ?? "")) return true;
+  let k = i - 1;
+  while (k >= 0 && i - k <= 3 && MODAL.test(words[k])) k--;
+  if (PERSON.test(words[k] ?? "")) return true;
+  // A named payer is one of the household's own members ("Ann", "Tan Wei", "Mr Tan", "Ann's"), never an insurer or a plan
+  // ("Prudential pays S$500 per month", "It pays ..."), whatever follows.
+  const run: string[] = [];
+  while (k >= 0 && /^[A-Z][a-z]+(?:['’]s)?$/.test(words[k])) run.unshift(words[k--].replace(/['’]s$/, "").toLowerCase());
+  const named = run.filter((w) => !/^(?:mr|mrs|ms|mdm|miss|dr)$/.test(w));
+  const tokens = members.map((m) => m.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean));
+  return named.length > 0 && tokens.some((t) => named.every((w) => t.includes(w)));
+}
+/** The clause names what the household pays: a premium, contribution or instalment word, or a payer paying for the cover. */
+const namesPremium = (c: string, members: readonly string[]) => !NOT_KNOWN_CLAUSE.test(c) && (/\b(?:premiums?|contributions?|instal(?:l)?ments?|billing)\b/i.test(c)
+  || clauseWords(c).some((_w, i, words) => payerAt(words, i, c, members)));
 /** A clause about what the household pays: its premium, contribution or instalment, or what the policy costs. */
-const PAYS_CLAUSE = /\b(?:premiums?|contributions?|instal(?:l)?ments?)\b|\b(?:policy|plan|cover|it|this|that)\s+costs?\b|\bcosts?\s+(?:of\s+)?(?:the|this|that|your|her|his|their)\s+(?:policy|plan|cover)\b/i;
+const PAYS_CLAUSE = /\b(?:premiums?|contributions?|instal(?:l)?ments?|billing)\b|\b(?:pay|pays|paying|charged|charges?)\b|\b(?:policy|plan|cover|it|this|that)\s+costs?\b|\bcosts?\s+(?:of\s+)?(?:the|this|that|your|her|his|their)\s+(?:policy|plan|cover)\b/i;
 /** A clause that says how often is not known ("does not say how often", "the frequency is not printed"): never a claim. */
 const NOT_KNOWN_CLAUSE = /\bhow\s+often\b|\bfrequency\b|\bnot\s+(?:stated|printed|shown|given|said|known)\b|\b(?:do(?:es)?|did)\s+not\s+(?:say|state|print|show|give)\b|\bnor?\s+(?:does|do)\b/i;
 /** Words in the model's own prose that say how often a premium is paid ("the premium is printed per month, not per year")
@@ -1701,25 +1741,64 @@ const NOT_KNOWN_CLAUSE = /\bhow\s+often\b|\bfrequency\b|\bnot\s+(?:stated|printe
  * model chose the period, and a yearly cost worked out from it would be wrong by twelve (live check 13 Dec: the schedule
  * prints no frequency, the card said so, and the opening line said "per month"). The clause goes; the rest of the sentence
  * stays. Cards and the server's own lines are never touched. Returns the sentences changed. */
-export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?: string; amount?: unknown }>(answer: { summary: string; bottomLine?: string | null; statements?: T[] }, rows: readonly ChatRow[], labels: readonly string[]): string[] {
+export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?: string; amount?: unknown }>(answer: { summary: string; bottomLine?: string | null; statements?: T[] }, rows: readonly ChatRow[], labels: readonly string[], members: readonly string[] = []): string[] {
   const printed = new Set(rows.filter((r) => r.premium).flatMap((r) => [...periodsIn(r.benefit)]));
-  const claims = (c: string) => {
-    if (!PAYS_CLAUSE.test(c) || NOT_KNOWN_CLAUSE.test(c)) return false;
-    const words = markPeriods(c).split(/\s+/).map((w) => w.replace(/^[^\p{L}\d§]+|[^\p{L}\d]+$/gu, "")).filter(Boolean);
-    const pays = words.flatMap((w, i) => (PAYS_WORD.test(w) ? [i] : []));
+  // A clause whose subject stands for the premium the clause or sentence before named ("There is no total premium shown,
+  // but it is paid monthly", "The premium is S$30. It is paid monthly.", "Payments are due monthly", "Payable monthly")
+  // says how often that premium is paid (TE #744 F1).
+  const CARRIED_SUBJECT = /^(?:(?:and|but|so|while|although|though)\s+)?(?:(?:it|they|this|that|which)\s+(?:is|are|was|were|gets?|(?:will|must|should|can|may)\s+be)\s+(?:\w+\s+)?(?:paid(?!\s+out\b)|payable|due|charged|deducted|billed)\b|(?:payments?|instal(?:l)?ments?)\s+(?:are|is|will\s+be|fall|come)\b|(?:paid(?!\s+out\b)|payable|charged|billed|due)\b)/i;
+  const claims = (c: string, carried = false) => {
+    if (NOT_KNOWN_CLAUSE.test(c)) return false;
+    const carriedHere = carried && CARRIED_SUBJECT.test(c.trim());
+    if (!PAYS_CLAUSE.test(c) && !carriedHere) return false;
+    const words = clauseWords(c);
+    // "You pay S$30 every month", "she pays it monthly": the household paying for its cover is paying the premium.
+    const personPays = (i: number) => payerAt(words, i, c, members);
+    // Not a premium word: one that is someone else's contribution (unless the clause also names the household's own premium:
+    // "your premium is paid from your CPF contributions monthly"), or a premium something is included in, when nothing
+    // after it says how it is paid ("included in the premium", but not "included in the premium, which is paid monthly").
+    const isPays = words.map((w, i) => PAYS_WORD.test(w) || personPays(i));
+    const someoneElses = (i: number) => CONTRIBUTION_WORD.test(words[i]) && OTHERS_PAY.test(words[i - 1] ?? "");
+    const includedIn = (i: number) => /^the$/i.test(words[i - 1] ?? "") && /^(?:in|within|by|into)$/i.test(words[i - 2] ?? "")
+      && !words.slice(i + 1, i + 4).some((x) => /^(?:which|that|is|are|was|paid|pay|payable|charged|due|deducted)$/i.test(x));
+    const pays = words.flatMap((_w, i) => (isPays[i] && !(someoneElses(i) && !words.some((_x, k) => isPays[k] && !someoneElses(k) && !includedIn(k))) && !includedIn(i) ? [i] : []));
+    if (!pays.length && !carriedHere) return false;
+    // Words of paying anywhere in the clause ("paid on the first of every month", "payments are monthly").
+    const PAY_VERB = /^(?:paid|pay|pays|paying|payable|due|charged|deducted|billed|payments?)$/i;
+    const payAt = words.flatMap((x, i) => (PAY_VERB.test(x) ? [i] : []));
+    // A period on an amount ("S$30 per month", "S$30 every month") says what is paid each period.
+    const onAmount = (i: number) => /\d/.test(words[i - 1] ?? "");
+    // The one shield, kept narrow: a period that a word of change governs ("reviewed annually", "may increase yearly", "goes
+    // up yearly") says how often the premium is reviewed or rises, not how often it is paid (TE #740 FP1). Never when the
+    // period sits on an amount ("S$30 per month, reviewed annually"), and never when a word of paying comes before the period
+    // with the change word after it ("paid in the first week of each month, reviewed annually"): that period is paid
+    // (TE #744 F1).
+    const changed = (i: number) => {
+      if (onAmount(i)) return false;
+      const c = [i - 1, i + 1].find((k) => CHANGE_WORD.test(words[k] ?? ""));
+      if (c === undefined) return false;
+      return !payAt.some((p) => Math.abs(p - i) <= 2 || (p < i && c > i));
+    };
     // A word that a benefit pays or limits between them ("pays up to S$5,000 per year and your premium is S$30") ties the
-    // period to that benefit, not to the premium (Critic #740 a).
-    // So does one just before the period when the premium word comes after it ("pays up to S$5,000 per year and ...").
+    // period to that benefit, not to the premium (Critic #740 a). "You pay" is itself a premium word, so a period beside it
+    // is still cut.
     const between = (i: number, j: number) => words.slice(Math.min(i, j) + 1, Math.max(i, j)).some((x) => BENEFIT_WORD.test(x))
       || (j > i && words.slice(Math.max(0, i - 4), i).some((x) => BENEFIT_WORD.test(x)));
-    return words.some((w, i) => w.startsWith("§") && !printed.has(w.slice(1)) && pays.some((j) => Math.abs(i - j) <= NEAR && !between(i, j)));
+    return words.some((w, i) => {
+      if (!w.startsWith("§") || printed.has(w.slice(1)) || changed(i)) return false;
+      if (carriedHere && !pays.some((j) => between(i, j))) return true;
+      return pays.some((j) => (Math.abs(i - j) <= NEAR || payAt.length > 0) && !between(i, j));
+    });
   };
   const left: string[] = [];
-  const cutSentence = (sentence: string) => {
+  const cutSentence = (sentence: string, carriedIn = false) => {
     const parts = sentence.split(/((?:,|;)\s+(?=(?:and|but|so|while|although|though)\b)|;\s+)/);
     const kept: string[] = [];
+    let carried = carriedIn;
     for (let i = 0; i < parts.length; i += 2) {
-      if (claims(parts[i])) continue;
+      const said = claims(parts[i], carried);
+      carried ||= namesPremium(parts[i], members);
+      if (said) continue;
       kept.push(kept.length ? `${parts[i - 1]}${parts[i]}` : parts[i]);
     }
     if (kept.length === (parts.length + 1) / 2) return sentence;
@@ -1728,7 +1807,8 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
     const out = kept.join("").trim().replace(/^(?:and|but|so|while|although|though)\s+/i, "").replace(/[,;:\s]+$/, "");
     return `${out.charAt(0).toUpperCase()}${out.slice(1)}${/[.!?]$/.test(out) ? "" : "."}`;
   };
-  const cut = (text: string) => sentences(text).map(cutSentence).filter(Boolean).join(" ").trim();
+  // The premium a sentence names carries to the next sentence only ("The premium is S$30. It is paid monthly.").
+  const cut = (text: string) => sentences(text).map((t, n, all) => cutSentence(t, n > 0 && namesPremium(all[n - 1], members))).filter(Boolean).join(" ").trim();
   const bottom = answer.bottomLine ?? answer.summary;
   if (bottom) {
     const b = cut(bottom);
