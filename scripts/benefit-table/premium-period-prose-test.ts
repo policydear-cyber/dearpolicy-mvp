@@ -154,11 +154,24 @@ test("a named payer counts only when the household holds that person; roles, cha
   }
 });
 test("the chat passes the household's member names, and a member called Will is a payer, not a modal (TE, Critic #744)", () => {
-  assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /dropUnprintedPremiumPeriods\(answer, rows!, fromRows\.report\.labels, household\.members\.map\(\(m\) => m\.name\)\)/);
+  assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /dropUnprintedPremiumPeriods\(answer, rows!, fromRows\.report\.labels, household\.members\.map\(\(m\) => m\.name\), fromRows\.report\.cards \?\? \{\}\)/);
   const a = answer("Will pays S$30 per month for this policy.");
   assert.ok(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], [], ["Will Ong"]).length > 0);
   const b = answer("Will pays S$30 per month for this policy.");
   assert.deepEqual(dropUnprintedPremiumPeriods(b, [premiumRow("Premium")], [], ["Ann Lim"]), []);
+});
+test("only the premium rows shown as cards say which periods are printed; another policy's \"Monthly Premium\" does not (live check 14 Dec)", () => {
+  const ej7 = { ...premiumRow("Premium"), id: "R1" } as ChatRow, other = { ...premiumRow("Monthly Premium"), id: "R2" } as ChatRow;
+  const said = "No yearly cost is printed; they show a monthly-style premium figure only.";
+  const a = answer(said);
+  assert.equal(dropUnprintedPremiumPeriods(a, [ej7, other], [], [], { R1: {} }).length, 1);
+  assert.doesNotMatch(a.summary, /monthly/);
+  // With the monthly row's card shown, "monthly" is printed and stays.
+  const b = answer("The premium is paid monthly.");
+  assert.deepEqual(dropUnprintedPremiumPeriods(b, [ej7, other], [], [], { R1: {}, R2: {} }), []);
+  // No cards at all: nothing is printed for this answer, so a stated period goes.
+  const c = answer("The premium is paid monthly.");
+  assert.equal(dropUnprintedPremiumPeriods(c, [ej7, other], [], [], {}).length, 1);
 });
 console.log(`benefit-table premium period prose: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);
