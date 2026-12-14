@@ -85,3 +85,12 @@ test("Ask with nothing uploaded: the owner keeps the upload button", async ({ pa
   await expect(welcome).toContainText("Upload a policy first");
   await expect(welcome.getByRole("link", { name: "Upload a document" })).toHaveAttribute("href", "/policies");
 });
+
+test("Ask with nothing uploaded, role not known yet or not readable: no instruction to upload", async ({ page }) => {
+  await mock(page, "fail", [alex]);
+  await page.goto("/chat");
+  const welcome = page.getByTestId("chat-welcome");
+  await expect(welcome.getByTestId("chat-nothing-yet")).toContainText("Nothing has been uploaded yet.");
+  await expect(welcome).not.toContainText("Upload a policy first");
+  await expect(welcome.getByRole("link", { name: "Upload a document" })).toHaveCount(0);
+});

@@ -142,7 +142,8 @@ function ChatWelcome({library}:{library:Library|null}){
     </div>
     {library&&library.total===0?<>
       {role==="member"?<p data-testid="chat-member-nothing-yet"><strong>Nothing has been uploaded yet.</strong> DearPolicy answers only from the household&rsquo;s documents. The household owner adds them, and you can ask here once DearPolicy has read them.</p>
-      :<p><strong>Upload a policy first.</strong> DearPolicy answers only from the documents you upload, so there is nothing to answer from yet.</p>}
+      :role==="owner"?<p><strong>Upload a policy first.</strong> DearPolicy answers only from the documents you upload, so there is nothing to answer from yet.</p>
+      :<p data-testid="chat-nothing-yet"><strong>Nothing has been uploaded yet.</strong> DearPolicy answers only from the household&rsquo;s documents, so there is nothing to answer from yet.</p>}
       {role==="owner"&&<Link className="button primary" href="/policies"><Icon name="upload"/>Upload a document</Link>}
     </>:<>
       <p><strong>Ask anything about your policies, in your own words.</strong> If something happened, say who and what, for example &ldquo;my daughter was admitted to hospital last night&rdquo;.</p>
