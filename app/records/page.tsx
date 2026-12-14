@@ -9,6 +9,7 @@ import { premiumRowDetail, premiumSourceCaption } from "@/lib/format/premium-sou
 import type { CountedPremium, CountedPremiums } from "@/lib/policies/counted-premiums";
 import { shownFrequency } from "@/lib/policies/shown-frequency";
 import { shownInsurer } from "@/lib/policies/insurer-name";
+import { noteParts } from "@/lib/format/premium-note";
 
 type RecordRow = { id: string; family_member_name: string | null; insurer: string | null; product_name: string | null; policy_number: string | null; amount: string; currency: string; frequency: string | null; payment_date: string | null; period_start: string | null; notes: string | null };
 type Person = { id: string; display_name: string; relationship: string; premiums: CountedPremiums };
@@ -40,6 +41,13 @@ function PersonTotal({ p }: { p: CountedPremiums }) {
   </div>;
 }
 
+function LeftOutNote({ note }: { note: string }) {
+  return <div className="premium-left-out" data-testid="premium-left-out">
+    <p className="premium-left-out-title"><Icon name="receipt"/>Not counted in the total</p>
+    <ul>{noteParts(note).map((x, i) => <li key={i}>{x.lead}{x.names ? <strong>{x.names}</strong> : null}{x.rest}</li>)}</ul>
+  </div>;
+}
+
 /** A person with no premium on file (nothing counted, nothing paid once, not paid under another person's policy). */
 const noPremium=(p:CountedPremiums)=>!p.items.length&&!p.oneOff.length&&!(p.countedElsewhere?.length&&!p.missing.length);
 
@@ -55,7 +63,7 @@ function PersonPremiums({ person, step }: { person: Person; step: "owner" | "mem
       {noPremium(p)&&step&&<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt for {person.display_name} on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt for {person.display_name}.</>}</div>}
     </div>
     {p.oneOff.length>0&&<p className="note">A premium paid once, such as a single trip, is listed but not counted in the monthly or yearly cost.</p>}
-    {p.note&&<p className="note">{p.note}</p>}
+    {p.note&&<LeftOutNote note={p.note}/>}
   </section>;
 }
 
