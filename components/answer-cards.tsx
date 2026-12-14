@@ -1,6 +1,8 @@
 import { Fragment, useId, useRef } from "react";
 import type { ChatAnswer, ChatCitation } from "@/types";
 import { COVER_NOTE_ID } from "@/lib/chat/cover-note";
+import { Icon } from "@/components/icons";
+import { coverSheet } from "@/components/cover-kinds";
 import { TERMS_LABEL, markless, mergeSamePerson, plainWords } from "@/lib/simple-chat/plain";
 
 /** One checked statement of an answer, as the server sends it alongside the
@@ -137,9 +139,13 @@ function AmountCard({ s, openSource, quiet = false, noPerson = false, noNote = f
   const a = s.amount!;
   // A benefit's printed terms are not worked out for this event: drawn quieter, never as a figure for the case.
   const printed = s.kind === "benefit_terms";
-  return <div className={`answer-card${printed ? " printed" : ""}`} data-testid="answer-card">
+  // The sheet takes the colour of its kind of cover, as on Coverage and Home: read from the benefit's own name (the
+  // sentence before any bracket or colon) and then its document's name. A colour is the kind only, never a verdict.
+  const sheet = coverSheet(s.source?.policyName ?? "", s.text.split(/[(:]/)[0]);
+  return <div className={`answer-card${printed ? " printed" : ""}`} data-testid="answer-card" data-card={sheet.card}>
     {s.personName && !noPerson ? <p className="answer-card-person" data-testid="answer-card-person">For {s.personName}</p> : null}
     <div className="answer-card-amount">
+      <span className="answer-card-icon" aria-hidden="true"><Icon name={sheet.icon}/></span>
       <strong>{a.text}</strong>
       {/* Only what changes how to read this figure is labelled: a policy's terms (Critic R121-3) and a currency the
           document does not state (TE #101). "Illustration" and "printed amount" are not drawn under every figure; the
