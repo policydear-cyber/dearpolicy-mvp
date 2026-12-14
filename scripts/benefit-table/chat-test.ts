@@ -2505,6 +2505,18 @@ test("a total limit in ringgit or pounds is read the same way (parity)", () => {
     assert.equal(row?.figure.kind === "printed" && row.figure.currency, code, fig);
   }
 });
+test("the shut-out check works each row's label out once, never rebuilding the name tables per row and card (live 14 Dec: 4.1 s)", () => {
+  const src = readFileSync("lib/benefit-table/chat.ts", "utf8");
+  const fn = src.slice(src.indexOf("export function dropPeopleShutOut"), src.indexOf("const rowText = (r: ChatRow)", src.indexOf("export function dropPeopleShutOut")));
+  assert.match(fn, /const coverNames = coverLabels\(rows\), benefitNamesOf = benefitNames\(rows\);/);
+  assert.doesNotMatch(fn, /rowLabel\([^)]*coverLabels\(/);
+  // Many rows and several cards stay quick (the old way took seconds here).
+  const many: ChatRow[] = Array.from({ length: 400 }, (_, i) => ({ ...rows[0], id: `RX${i}`, product: `Product ${i % 20}`, cover: `Cover ${i % 40}`, benefit: `Benefit number ${i}` }));
+  const a = { summary: "Only Lim Ah Kow has it.", bottomLine: "Only Lim Ah Kow has it.", statements: [0, 1, 2, 3].map((i) => ({ kind: "amount", text: rowLabel(many[i], coverLabels(many)), amount: {}, personName: "Lim Ah Kow" })) };
+  const t0 = Date.now();
+  dropPeopleShutOut(a, many, HOUSE, a.statements.map((s) => s.text));
+  assert.ok(Date.now() - t0 < 1500, `took ${Date.now() - t0} ms`);
+});
 test("no total limit row unless the clause plainly prints one total in a stated currency for the row's own benefit", () => {
   const none = (wording: string, why: string, row: Record<string, unknown> = ciRow) =>
     assert.equal(partsAnswer(partsHouse(PARTS_SCHED(), wording), [], [b(row)]).rows.filter((x) => /^Limit in total/.test(x.benefit)).length, 0, why);

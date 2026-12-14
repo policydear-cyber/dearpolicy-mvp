@@ -2426,7 +2426,11 @@ export function dropPeopleShutOut<T extends { kind: string; text: string; fullTe
   const cards = statements.filter((s) => s.amount);
   // The rows behind the cards: the row whose server label a card reads.
   const labelled = new Set(labels);
-  const carded = rows.filter((r) => cards.some((c) => c.text === rowLabel(r, coverLabels(rows), benefitNames(rows)) && labelled.has(c.text)));
+  // Each row's label is worked out once: before, both name tables were rebuilt for every row and card, which took
+  // seconds on a household with hundreds of rows (live 14 Dec: 4.1 s of a 4-amount answer's checks).
+  const coverNames = coverLabels(rows), benefitNamesOf = benefitNames(rows);
+  const cardTexts = new Set(cards.map((c) => c.text).filter((t) => labelled.has(t)));
+  const carded = cardTexts.size ? rows.filter((r) => cardTexts.has(rowLabel(r, coverNames, benefitNamesOf))) : [];
   const rowText = (r: ChatRow) => [r.product, r.cover, r.plan, r.benefit].join(" ").toLowerCase();
   // Y is shut out of a cover the answer itself shows is Y's: a card of Y's, or Y's own row for a carded benefit, of the
   // kind the sentence names. A card of Y's for another cover says nothing about it ("Only Alex has the Term Life
