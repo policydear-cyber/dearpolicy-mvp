@@ -1,0 +1,33 @@
+/** Coverage on a phone (<= 720px): a benefit's name and conditions take the full row width, and its amount and page link
+ * sit on a line under it, never in a column beside it that squeezed the name to a few words a line (launch roadmap,
+ * 14 Dec). Source checks on app/globals.css; the last phone rule for each cell decides.
+ *   node --import tsx scripts/format/coverage-phone-rows-test.ts */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+let passed = 0; const failures: string[] = [];
+function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
+const css = readFileSync("app/globals.css", "utf8");
+const last = (re: RegExp) => { const all = [...css.matchAll(new RegExp(re.source, "g"))]; return all.at(-1)?.[0] ?? ""; };
+
+test("table rows: the name spans the row; amount and page share the line under it", () => {
+  assert.match(last(/\.cov-table td\.b \{[^}]*\}/), /grid-column: 1 \/ -1; grid-row: 1;/);
+  assert.match(last(/\.cov-table td\.v \{[^}]*\}/), /grid-column: 1; grid-row: 2; max-width: none;/);
+  assert.match(last(/\.cov-table td\.p \{[^}]*\}/), /grid-column: 2; grid-row: 2;/);
+});
+
+test("key rows: the same layout by grid areas", () => {
+  assert.match(last(/\.cov-key li \{ grid-template-columns[^}]*\}/), /grid-template-areas: "b b" "v pg";/);
+  assert.match(last(/\.cov-key li \.v \{[^}]*\}/), /max-width: none;/);
+});
+
+test("the new rules sit inside the phone media query, after the old ones", () => {
+  const i = css.lastIndexOf("grid-template-areas: \"b b\" \"v pg\"");
+  const media = css.lastIndexOf("@media (max-width: 720px)", i);
+  assert.ok(media > css.indexOf("grid-template-areas: \"b v\" \"b pg\""), "after the old phone rule");
+  assert.ok(!css.slice(media, i).includes("}\n}"), "inside the same media block");
+});
+
+console.log(`${passed} passed, ${failures.length} failed`);
+for (const f of failures) console.log("FAIL " + f);
+if (failures.length) process.exit(1);

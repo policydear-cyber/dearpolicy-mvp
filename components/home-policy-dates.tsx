@@ -54,11 +54,12 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
     <div className="home-dates-head"><h2 id="home-dates-title">Policy dates</h2><Link href={`/life-stages?member=${encodeURIComponent(memberId ?? "")}`} className="text-link">Life stages →</Link></div>
     {error && <p className="home-dates-error" role="alert">{error}</p>}
     <ul>{list.map((p, i) => p.state === "no_date"
-      // Policies printing no end date share one line, where the first of them stood: the same chip is not repeated per policy.
+      // Policies printing no end date share one row, where the first of them stood: the same chip is not repeated per policy;
+      // each name on its own line (a name may hold a comma or semicolon, so names are never joined into one sentence).
       ? (list.findIndex((x) => x.state === "no_date") === i && undatedCount > 1
         ? <li key="undated" className="home-date no_date" data-state="no_date" data-testid="home-dates-undated">
           <div className="home-date-head"><strong>{undatedCount} policies</strong><DateChip p={p} /></div>
-          <p>{undated.join("; ")}</p>
+          <ul className="home-dates-names">{undated.map((n) => <li key={n}>{n}</li>)}</ul>
           <p data-testid="home-dates-undated-meaning">{UNDATED_MEANING_MANY}</p>
         </li>
         : undatedCount > 1 ? null : <li key={p.key} className="home-date no_date" data-state="no_date"><div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div><p data-testid="home-dates-undated-meaning">{UNDATED_MEANING_ONE}</p></li>)
