@@ -933,14 +933,14 @@ function PolicyDetailsPanel({ policyId }: { policyId: string; onCorrected?: () =
   const conditions = [...data.extracted.waitingPeriods, ...data.extracted.keyExclusions, ...data.extracted.deductiblesAndCoinsurance];
   return (
     <div className="detail-panel" data-testid="policy-details">
-      <div className="detail-grid">
-        <div><label>Insurer</label><span data-testid="detail-insurer">{showValue(shownInsurer(d.insurer))}</span></div>
-        <div><label>Product</label><span data-testid="detail-product">{showValue(d.productName)}</span></div>
-        <div><label>Policy number</label><span data-testid="detail-policy-number">{showValue(d.policyNumber)}</span></div>
-        <div><label>Effective date</label><span data-testid="detail-effective">{detailDate(d.effectiveDate)}</span></div>
-        <div><label>Expiry / renewal</label><span data-testid="detail-expiry">{detailDate(d.renewalOrExpiryDate)}</span></div>
-        <div><label>What it is</label><span>{showValue(plainAuthority(d.authorityLabel) ?? d.documentRole)}</span></div>
-      </div>
+      <dl className="detail-grid">
+        <div><dt>Insurer</dt><dd data-testid="detail-insurer">{showValue(shownInsurer(d.insurer))}</dd></div>
+        <div><dt>Product</dt><dd data-testid="detail-product">{showValue(d.productName)}</dd></div>
+        <div><dt>Policy number</dt><dd data-testid="detail-policy-number">{showValue(d.policyNumber)}</dd></div>
+        <div><dt>Effective date</dt><dd data-testid="detail-effective">{detailDate(d.effectiveDate)}</dd></div>
+        <div><dt>Expiry / renewal</dt><dd data-testid="detail-expiry">{detailDate(d.renewalOrExpiryDate)}</dd></div>
+        <div><dt>What it is</dt><dd>{showValue(plainAuthority(d.authorityLabel) ?? d.documentRole)}</dd></div>
+      </dl>
       {!!data.linkedMembers.length && <div className="detail-section"><b>Whose cover</b>{[...new Map(data.linkedMembers.map((m) => [m.id, m] as const)).values()].map((m) => <div key={m.id}>{m.display_name}</div>)}</div>}
       {!!data.coverages.length && <div className="detail-section"><b>Cover this document shows</b>{data.coverages.map((c, i) => <div key={i} data-testid="detail-coverage">{c.member_name}: {c.category} · {coverFigure(c)}{c.source_page ? <small> · page {c.source_page}</small> : null}{c.evidence_verified ? <small className="matched"> · confirmed against the page</small> : <small className="muted"> · amount not yet confirmed against the page</small>}</div>)}</div>}
       {!!data.referenceCoverages.length && <div className="detail-section"><b>Benefits it describes</b>{data.referenceCoverages.map((c, i) => <div key={i}>{c.category}{c.product_name && c.product_name.trim().toLowerCase() !== c.category.trim().toLowerCase() ? ` · ${c.product_name}` : ""}{c.source_page ? <small> · page {c.source_page}</small> : null}</div>)}</div>}
