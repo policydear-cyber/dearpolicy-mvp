@@ -1,0 +1,29 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { listOfNames } from "../../lib/format/name-list";
+
+let passed = 0;
+const t = (name: string, fn: () => void) => { fn(); passed++; console.log(`  ok  ${name}`); };
+
+t("one, two and three names", () => {
+  assert.equal(listOfNames([]), "");
+  assert.equal(listOfNames(["A"]), "A");
+  assert.equal(listOfNames(["A", "B"]), "A and B");
+  assert.equal(listOfNames(["A", "B", "C"]), "A, B and C");
+});
+t("a repeated title is named once with its count, in first-seen order", () => {
+  assert.equal(listOfNames(["CareShield Life", "Policy wording", "Home Protection Scheme", "Policy wording"]), "CareShield Life, Policy wording (2 documents) and Home Protection Scheme");
+  assert.equal(listOfNames(["Policy wording", "Policy wording"]), "Policy wording (2 documents)");
+  assert.equal(listOfNames(["X", "X", "X", "Y"]), "X (3 documents) and Y");
+});
+t("names differing only in case stay separate (titles are shown as printed)", () => {
+  assert.equal(listOfNames(["Policy Wording", "Policy wording"]), "Policy Wording and Policy wording");
+});
+t("Life stages names its document lists with listOfNames", () => {
+  const page = readFileSync("app/life-stages/page.tsx", "utf8");
+  assert.match(page, /printed in \{listOfNames\(noDates\)\}/);
+  assert.match(page, /end date of \{listOfNames\(renewalDue\)\}/);
+  assert.match(page, /Not shown: \{listOfNames\(notRenewed\)\}/);
+  assert.match(page, /End date not printed: \{listOfNames\(stages\[0\]\.endNotPrinted\)\}/);
+});
+console.log(`name list: ${passed} passed`);
