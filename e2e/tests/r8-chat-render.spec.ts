@@ -334,7 +334,7 @@ for (const size of SIZES) {
       await expect(when.nth(2)).toHaveText("Whole family · 11 Nov 2026");
       await expect(when.nth(3)).toHaveText("Whole family · 1 Nov 2026");
       // Each Delete names its own chat, so a screen reader can tell the two apart too.
-      await expect(list.getByRole("button", { name: `Delete chat: ${q}, ${first!.replace("Whole family · ", "")}` })).toHaveCount(1);
+      await expect(list.getByRole("button", { name: `Delete chat: ${q}, Whole family, ${first!.replace("Whole family · ", "")}` })).toHaveCount(1);
       // While finding, the heading says how many of the saved chats are shown.
       await expect(list.locator("summary")).toHaveText("Previous chats · 7");
       await list.getByLabel("Find a chat").fill("early cancer");
@@ -342,6 +342,37 @@ for (const size of SIZES) {
       await expect(list.locator("summary")).toHaveText("Previous chats · 3 of 7");
       await list.getByLabel("Find a chat").fill("");
       await expect(list.locator("summary")).toHaveText("Previous chats · 7");
+    });
+
+    test.describe("in Los Angeles time", () => {
+      test.use({ timezoneId: "America/Los_Angeles" });
+      test("Previous chats: look-alikes are the same question for the same person on the same day, and the time is the viewer's own", async ({ page }) => {
+        const q = "What does early cancer pay?";
+        const chats = [
+          // 13 Nov 2026 in Los Angeles: 3:05 pm and 9:00 am; capitals and spaces differ but the question reads the same.
+          { id: "a", family_member_id: "m-self", title: q, updated_at: "2026-11-13T23:05:00Z", revision: "1" },
+          { id: "b", family_member_id: "m-self", title: " what does early  cancer pay? ", updated_at: "2026-11-13T17:00:00Z", revision: "1" },
+          // Same question and day, another person: no time.
+          { id: "c", family_member_id: "m-spouse", title: q, updated_at: "2026-11-13T18:00:00Z", revision: "1" },
+          // Same person and day, another question: no time.
+          { id: "d", family_member_id: "m-self", title: "Is dengue covered?", updated_at: "2026-11-13T19:00:00Z", revision: "1" },
+          ...Array.from({ length: 2 }, (_, i) => ({ id: `o-${i}`, family_member_id: null, title: `Question number ${i}`, updated_at: `2026-11-0${i + 1}T20:00:00Z`, revision: "1" })),
+        ];
+        await mockHousehold(page, {});
+        await page.route("**/api/chat/history?*", (route) => route.request().method() === "GET" ? json(route, { conversations: chats, nextCursor: null }) : route.fallback());
+        await openChat(page);
+        const list = page.locator("details.chat-history");
+        await list.locator("summary").click();
+        const when = list.locator(".history-open small");
+        await expect(when).toHaveCount(6);
+        await expect(when.nth(0)).toHaveText("Tan Mei Ling · 13 Nov 2026, 3:05 pm");
+        await expect(when.nth(1)).toHaveText("Tan Mei Ling · 13 Nov 2026, 9:00 am");
+        await expect(when.nth(2)).toHaveText("Lim Wei Jie · 13 Nov 2026");
+        await expect(when.nth(3)).toHaveText("Tan Mei Ling · 13 Nov 2026");
+        // Each Delete names the person too, so two people's same question on one day are told apart.
+        await expect(list.getByRole("button", { name: `Delete chat: ${q}, Lim Wei Jie, 13 Nov 2026`, exact: true })).toHaveCount(1);
+        await expect(list.getByRole("button", { name: `Delete chat: ${q}, Tan Mei Ling, 13 Nov 2026, 3:05 pm`, exact: true })).toHaveCount(1);
+      });
     });
 
     test("Previous chats: a short list has no find box", async ({ page }) => {
