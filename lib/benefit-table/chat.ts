@@ -2264,8 +2264,11 @@ function sumOnly(r: ChatRow): boolean {
   // Every word of the cover's, product's and plan's names is taken out, so a row naming only part of the plan ("Protection
   // Plus Sum Assured" under "PruFlexiCash Protection Plus", TE #758) is the same bare sum. A word naming an event stays
   // unless the plan's own name holds it, and then the plan's kind decides (bareSum).
-  const own = new Set([r.cover, r.product ?? "", r.plan ?? ""].join(" ").toLowerCase().split(/[^\p{L}\d]+/u).filter((w) => w.length > 1 && !/^(?:sum|amount|insured|assured|basic|plan)$/.test(w)));
-  const left = benefitName(r.benefit).split(/\s+/).filter((w) => !own.has(w.toLowerCase().replace(/[^\p{L}\d]+/gu, ""))).join(" ");
+  // Both sides are cut into pieces the same way (letters and digits), so "Max-Plus", "O'Brien" or "Smart & Safe" in the row
+  // matches the same name (TE #766 HIGH); a word goes only when every piece of it is one of the names' pieces.
+  const pieces = (w: string) => w.toLowerCase().split(/[^\p{L}\d]+/u).filter(Boolean);
+  const own = new Set(pieces([r.cover, r.product ?? "", r.plan ?? ""].join(" ")).filter((w) => !/^(?:sum|amount|insured|assured)$/.test(w)));
+  const left = benefitName(r.benefit).split(/\s+/).filter((w) => !pieces(w).every((x) => own.has(x))).join(" ");
   return /^(?:basic\s+|plan\s+)?(?:sum|amount)\s+(?:insured|assured)(?:\s*\(\s*\))?(?:,\s*dated\b.*)?$/i.test(left.replace(/\s+/g, " ").trim());
 }
 /** A sum insured row (sumOnly) whose cover, product and plan name no kind of event: it says what the plan is
