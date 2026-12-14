@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { assembleTable, coverKeyOf, sectionKeyOf, type Confirmation, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, declaredCurrency, type SourceDoc } from "@/lib/benefit-table/check";
-import { type ChatRow, amountsFromRows, asksForNobody, namesSomeone, intensiveCareRateOf, chatRows, planTableRows, printedDay, coverStart, coverLabels, citedPages, dropAgreeingDayRules, dropAmountPointers, dropPeopleShutOut, rowLabel, NARROWED_PAGES_NOTE, pagesToSend, keepLabelledAmounts, nameStatesMoney, noteLeftOutAmounts, NO_ROWS_YET, renderTable } from "@/lib/benefit-table/chat";
+import { type ChatRow, amountsFromRows, asksForNobody, namesSomeone, intensiveCareRateOf, chatRows, planTableRows, printedDay, coverStart, coverLabels, citedPages, dropAgreeingDayRules, dropAmountPointers, dropPeopleShutOut, rowLabel, NARROWED_PAGES_NOTE, pagesToSend, keepLabelledAmounts, nameStatesMoney, noteLeftOutAmounts, noteListNotShown, listNotShownNote, NO_ROWS_YET, renderTable } from "@/lib/benefit-table/chat";
 import { escapeText, PAGES_LEFT_OUT, PAGES_NOTE, spouseMeant, type Household } from "@/lib/simple-chat/library";
 import { LEFT_OUT_AMOUNT, NOTHING_SHOWN, libraryGroups, readModelAnswer, stayBlock, stayDaysSaid, verifyAnswer } from "@/lib/simple-chat/verify";
 import { CONFIRM_AMOUNT_STEP } from "@/lib/simple-chat/declutter";
@@ -1171,6 +1171,65 @@ test("a card whose event is not on its cover's list is never shown, decided per 
   // The schema asks for the decision on every statement.
   const items = (TABLE_ANSWER_SCHEMA.properties.statements as { items: { required: string[] } }).items;
   assert.ok(items.required.includes("eventFit"));
+});
+
+test("a list cover whose list the pages shown do not print is shown with a note, never left out (live check 13 Dec: early-stage cancer)", () => {
+  const amb = rows.find((r) => r.person === "Lim Ah Kow" && r.benefit === "Ambulance Cost")!;
+  const listCover = (id: string, cover: string, benefit: string, since = "01/01/2020"): ChatRow => ({ ...amb, id, cover, benefit, coverKey: coverKeyOf({ product: amb.product, cover, plan: null }), coverSince: since });
+  const lc = listCover("R901", "GROUP LIVING CARE(POLICY NO. 1)", "Coverage against 37 critical illnesses"), lcp = listCover("R902", "GROUP LIVING CARE PLUS(POLICY NO. 1)", "Coverage against 10 early critical illnesses");
+  const all = [...rows, lc, lcp];
+  const run = (cards: [string, unknown, unknown?][], rowsUsed = all) => {
+    const st = (x: Record<string, unknown>) => ({ kind: "fact", text: "x", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, row: null, eventFit: null, waiting: null, ...x });
+    const fromRows = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: cards.map(([row, eventFit, waiting]) => st({ kind: "amount", row, text: "Cover.", eventFit, waiting: waiting ?? null })) }, rowsUsed, HOUSE);
+    const { answer: a } = verifyAnswer(HOUSE, readModelAnswer(fromRows.json)!, ["q"], new Set(fromRows.report.labels));
+    const kept = keepLabelledAmounts(a.statements ?? [], fromRows.report).kept;
+    type S = { id: string; kind: string; text: string; amount?: unknown };
+    const out = noteListNotShown(kept as S[], fromRows.report, (id, text): S => ({ id, kind: "uncertainty", text }));
+    return { cards: out.filter((x) => x.amount).map((x) => x.text.replace(/:.*$/, "")), order: out.map((x) => (x.amount ? `card:${x.text.replace(/:.*$/, "")}` : x.id)), notes: out.filter((x) => x.id.startsWith("list-not-shown")).map((x) => x.text) };
+  };
+  const LC = "Coverage against 37 critical illnesses (GROUP LIVING CARE)", LCP = "Coverage against 10 early critical illnesses (GROUP LIVING CARE PLUS)";
+  // Shown, with its note straight under it; an on-list card beside it gets no note.
+  let r = run([[lc.id, "on_list"], [lcp.id, "list_not_shown"]]);
+  assert.deepEqual(r.cards, [LC, LCP]);
+  assert.deepEqual(r.order, [`card:${LC}`, `card:${LCP}`, "list-not-shown-1"]);
+  assert.equal(r.notes.length, 1);
+  assert.match(r.notes[0], /^Coverage against 10 early critical illnesses \(GROUP LIVING CARE PLUS\): paid only for the conditions on this cover's own list, which the pages shown do not print\. If this is one of them, it pays the amount above; the insurer confirms whether it is\.$/);
+  r = run([[lc.id, "list_not_shown"], [lcp.id, "list_not_shown"]]);
+  assert.deepEqual(r.order, [`card:${LC}`, "list-not-shown-1", `card:${LCP}`, "list-not-shown-2"]);
+  // A waiting period that still runs hides it, as it hides an on-list card; one that has ended does not.
+  assert.deepEqual(run([[lc.id, "on_list"], [lcp.id, "list_not_shown", { applies: "yes", days: 90, from: "01/01/2099" }]]).cards, [LC]);
+  assert.deepEqual(run([[lcp.id, "list_not_shown", { applies: "yes", days: 90, from: "01/01/2020" }]]).cards, [LCP]);
+  // A cover that started within a year, with no waiting period said, is hidden as an on-list one is (when its document prints one).
+  const fresh = listCover("R903", "GROUP LIVING CARE PLUS(POLICY NO. 1)", "Coverage against 10 early critical illnesses", "01/01/2099");
+  assert.deepEqual(run([[fresh.id, "list_not_shown"]], [...rows, fresh]).cards, run([[fresh.id, "on_list"]], [...rows, fresh]).cards);
+  // "not_on_list" is still never shown, and other values get no note.
+  assert.deepEqual(run([[lc.id, "not_on_list"], [lcp.id, "list_not_shown"]]).cards, [LCP]);
+  for (const fit of ["on_list", "any_event", "no_event", null]) assert.deepEqual(run([[lc.id, fit]]).notes, [], String(fit));
+  // Only a list cover may be given as "list_not_shown": an accident row so marked for an illness gives no card (Critic #741 MED 1).
+  assert.deepEqual(run([[amb.id, "list_not_shown"]]).cards, []);
+  assert.deepEqual(run([[amb.id, "list_not_shown"]]).notes, []);
+  // Two people's cards share a label: the note goes under the one given as "list_not_shown" only, one note for each such
+  // card (Critic #741 MED 2).
+  const tan = rows.find((r) => r.person === "Tan Mei Ling")!;
+  const lcpTan: ChatRow = { ...lcp, id: "R904", personId: tan.personId, person: tan.person };
+  const two = (fits: [string, string, unknown][]) => {
+    const st = (x: Record<string, unknown>) => ({ kind: "amount", text: "Cover.", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, waiting: null, ...x });
+    const fromRows = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: fits.map(([row, person, eventFit]) => st({ row, person, eventFit })) }, [...all, lcpTan], HOUSE);
+    const { answer: a } = verifyAnswer(HOUSE, readModelAnswer(fromRows.json)!, ["q"], new Set(fromRows.report.labels));
+    type S = { id: string; kind: string; text: string; amount?: unknown; personName?: string | null };
+    return noteListNotShown(keepLabelledAmounts(a.statements ?? [], fromRows.report).kept as S[], fromRows.report, (id, text): S => ({ id, kind: "uncertainty", text }))
+      .map((x) => (x.amount ? `card:${x.personName}` : x.id));
+  };
+  assert.deepEqual(two([[lcp.id, "Lim Ah Kow", "on_list"], [lcpTan.id, "Tan Mei Ling", "list_not_shown"]]), ["card:Lim Ah Kow", "card:Tan Mei Ling", "list-not-shown-1"]);
+  assert.deepEqual(two([[lcp.id, "Lim Ah Kow", "list_not_shown"], [lcpTan.id, "Tan Mei Ling", "on_list"]]), ["card:Lim Ah Kow", "list-not-shown-1", "card:Tan Mei Ling"]);
+  assert.deepEqual(two([[lcp.id, "Lim Ah Kow", "list_not_shown"], [lcpTan.id, "Tan Mei Ling", "list_not_shown"]]), ["card:Lim Ah Kow", "list-not-shown-1", "card:Tan Mei Ling", "list-not-shown-2"]);
+  assert.match(readFileSync("lib/benefit-table/chat.ts", "utf8"), /For a statement about an event \("on_list", "list_not_shown" or "any_event"\), set "waiting"/);
+  // The note says it for the card's own label, without a trailing full stop doubled.
+  assert.equal(listNotShownNote("Early crisis cover."), "Early crisis cover: paid only for the conditions on this cover's own list, which the pages shown do not print. If this is one of them, it pays the amount above; the insurer confirms whether it is.");
+  // The model is told of the value, and the schema allows it.
+  assert.match(JSON.stringify(TABLE_ANSWER_SCHEMA), /"list_not_shown"/);
+  assert.match(readFileSync("lib/benefit-table/chat.ts", "utf8"), /"list_not_shown" when it pays only for a list and the pages shown do not print that list/);
+  assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /noteListNotShown\(answer\.statements, fromRows\.report/);
 });
 test("a sentence that leans on one left out goes with it; with no amount shown, no sentence says the figures differ (unseen U3, U16)", () => {
   const run = (text: string) => verifyAnswer(HOUSE, readModelAnswer({ bottomLine: "b", nextSteps: [], question: null, statements: [{ kind: "uncertainty", text, person: null, document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null }] })!, ["q"]);
