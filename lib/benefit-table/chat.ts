@@ -787,8 +787,14 @@ const EVENT_NAMED = /\b(?:cancer\w*|tumou?r\w*|malignan\w*|carcinoma\w*|leuk\w*|
 /** A conditional clause: from its marker to the next stop or question word ("if I have a stroke" in "If I have a stroke,
  * what would I get?"). */
 const IF_CLAUSE = /\b(?:if|in\s+case|suppose|supposing|should\s+(?:\w+\s+){1,2}(?:be|get|need)|were\s+\w+\s+to)\b[^,.;:?!\n]*?(?=[,.;:?!\n]|\b(?:what|how|which|would|will|can|could|shall|then)\b|$)/gi;
-const CAUSE_CLAUSE = new RegExp(String.raw`^(?:if|in\s+case|suppose|supposing)\s+(?:it|this|that|these|those|they|the\s+(?:[\p{L}']+\s+){0,3}?(?:cause|reason|result|results|problem|illness|condition|diagnosis|scan|biopsy|test|lump|lumps|growth|pain|symptoms?))`
-  + String.raw`(?:'s|'re|\s+(?:is|are|was|were|turns?\s+out\s+to\s+be|turned\s+out\s+to\s+be|(?:is|was)\s+due\s+to|could\s+be|might\s+be|may\s+be|proves?\s+to\s+be|means?|shows?|showed))(?!\s+ever\b)\b`, "iu");
+const CAUSE_CLAUSE = new RegExp(String.raw`^(?:if|in\s+case|suppose|supposing)\s+(?:it|this|that|these|those|the\s+(?:[\p{L}']+\s+){0,3}?(?:cause|reason|result|results|problem|illness|condition|diagnosis|scan|biopsy|test|lump|lumps|growth|pain|symptoms?))`
+  + String.raw`(?:'s|'re|\s+(?:is|are|was|turns?\s+out\s+to\s+be|turned\s+out\s+to\s+be|(?:is|was)\s+due\s+to|could\s+be|might\s+be|may\s+be|proves?\s+to\s+be))`
+  // ... straight followed by the illness or injury it is: "If it is a stroke", never "If it is diagnosed as", "If it was me".
+  + String.raw`\s+(?:a\s+|an\s+|the\s+|due\s+to\s+(?:a\s+|an\s+)?)?(?!diagnos|ever\b|later\b|one\s+day\b|someday\b)(?:(?!ever\b)[\p{L}'-]+\s+){0,2}?${EVENT_NAMED.source.replace(/^\\b/, "")}`, "iu");
+/** "If the growth means cancer": "means" only with the illness straight after it ("If this means I get cancer later" is a
+ * what-if). */
+const CAUSE_MEANS = new RegExp(String.raw`^(?:if|in\s+case|suppose|supposing)\s+(?:it|this|that|these|those|the\s+(?:[\p{L}']+\s+){0,3}?(?:cause|reason|result|results|problem|illness|condition|diagnosis|scan|biopsy|test|lump|lumps|growth|pain|symptoms?))`
+  + String.raw`\s+means?\s+(?:a\s+|an\s+)?${EVENT_NAMED.source.replace(/^\\b/, "")}`, "iu");
 /** Undated only when every word naming the event sits inside a conditional clause of this question, no earlier message
  * names one outside such a clause, and nothing says when or that it happened. Anything else keeps the card hidden as before
  * (safe side: a card shown inside its waiting period for an event that has happened is a wrong amount). */
@@ -799,7 +805,7 @@ export function eventUndated(question: string, earlier: readonly string[] = []):
   // that is already there (TE #804: "She can no longer walk. If it is a stroke..."), so it is not a "what if".
   // Only "<it/this/the result ...> is/was/turns out to be <...>": the subject is something already there and the verb says
   // what it is; "If they diagnose me", "If it happens to me", "If it's ever cancer" stay what-ifs (TE #807 HIGH).
-  if (clauses.some((c) => CAUSE_CLAUSE.test(c))) return false;
+  if (clauses.some((c) => CAUSE_CLAUSE.test(c) || CAUSE_MEANS.test(c))) return false;
   const outside = (t: string) => t.replace(IF_CLAUSE, " ");
   return ![question, ...earlier].some((t) => SAYS_WHEN.test(t) || EVENT_NAMED.test(outside(t)));
 }

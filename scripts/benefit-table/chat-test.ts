@@ -1719,9 +1719,13 @@ test("asked what would be paid, with no date for the event, a card inside a date
   // A what-if whose clause opens with "they", "it", "these" but says no identity is still a what-if (TE #807 HIGH).
   for (const q of ["If they diagnose me with cancer, what would I get?", "If they find a tumour in me, what is paid?", "If it happens to me and I get cancer, what would I get?",
     "If that kind of thing happens and I have a stroke, what do we get?", "If these lumps turn into cancer, what would I get?", "If the result of my biopsy comes back as cancer next month, what would I get?",
-    "If it's ever cancer, what would I get?"])
+    "If it's ever cancer, what would I get?", "My knee hurts. If it is arthritis that's fine, but if I get cancer, what would I get?", "If they're diagnosed with cancer, what would they get?",
+    "If they were to get cancer, what would they get?", "If they are hospitalised with a stroke, what would they get?", "If it is diagnosed as cancer next year, what would I get?",
+    "If it was me who got cancer, what would I get?", "If that were to happen and I got cancer, what would I get?", "If this means I get cancer later, what would I get?",
+    "If the test shows cancer next month, what would I get?"])
     assert.equal(eventUndated(q), true, q);
-  for (const q of ["If the diagnosis turns out to be a stroke, what would we get?", "She has pain. If it's cancer, what would we get?", "If that is a tumour, what would we get?"])
+  for (const q of ["If the diagnosis turns out to be a stroke, what would we get?", "She has pain. If it's cancer, what would we get?", "If that is a tumour, what would we get?", "He has a growth. If the growth means cancer, how much?",
+    "She has a lump. If the lump is cancer, what is paid?", "She has pain. If the pain is due to cancer, what is paid?"])
     assert.equal(eventUndated(q), false, q);
   for (const earlier of ["My wife has cancer.", "The scan showed cancer.", "Doctors found a tumour in her.", "She is undergoing chemotherapy."])
     assert.equal(eventUndated("What if we claim?", [earlier]), false, earlier);
