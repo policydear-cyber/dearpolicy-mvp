@@ -150,7 +150,7 @@ function PersonNothingYet({name,paidFor}:{name:string;paidFor:string[]}){
 function HomeLoading(){
  const [slow,setSlow]=useState(false);
  useEffect(()=>{const t=window.setTimeout(()=>setSlow(true),5000);return()=>window.clearTimeout(t);},[]);
- return <div className="empty-card home-loading" role="status" data-testid="home-loading">{slow?"Still loading your family\u2019s cover. On a slow connection this can take a few more seconds.":"Loading your family\u2019s cover…"}</div>;
+ return <div className="empty-card home-loading" role="status" data-testid="home-loading">{slow?"Still loading your cover. On a slow connection this can take a few more seconds.":"Loading your cover…"}</div>;
 }
 
 /** An invited member cannot add people or upload, so before anything is read they get what will happen, not the owner's steps. */

@@ -17,8 +17,53 @@ test("A slow first load says what is loading, then that it is still loading", as
   });
   await page.goto("/");
   const loading = page.getByTestId("home-loading");
-  await expect(loading).toHaveText("Loading your family’s cover…");
-  await expect(loading).toHaveText("Still loading your family’s cover. On a slow connection this can take a few more seconds.", { timeout: 7000 });
+  await expect(loading).toHaveText("Loading your cover…");
+  await expect(loading).toHaveText("Still loading your cover. On a slow connection this can take a few more seconds.", { timeout: 7000 });
   await expect(page.getByTestId("empty-portfolio")).toBeVisible({ timeout: 10_000 });
   await expect(loading).toHaveCount(0);
+});
+
+test("The still-loading words come only after five seconds, stay one status, and go when the data arrives (clock)", async ({ page }) => {
+  let release!: () => void;
+  const ready = new Promise<void>((r) => { release = r; });
+  await page.clock.install();
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
+    if (p === "/api/dashboard") { await ready; return json(route, { family: [], activeMember: null, coverages: [], premiums: { monthly: null, annual: null, items: [] }, reminders: [], unclaimed: [], quality: { needsReview: 0, referenceDocs: 0, personalDocs: 0 } }); }
+    return json(route, {});
+  });
+  await page.goto("/");
+  const loading = page.getByTestId("home-loading");
+  await expect(loading).toHaveText("Loading your cover…");
+  await expect(loading).toHaveAttribute("role", "status");
+  await page.clock.runFor(2000);
+  await expect(loading).toHaveText("Loading your cover…");
+  await page.clock.runFor(2500);
+  await expect(loading).toHaveText("Loading your cover…");
+  await page.clock.runFor(600);
+  await expect(loading).toHaveText("Still loading your cover. On a slow connection this can take a few more seconds.");
+  await expect(loading).toHaveAttribute("role", "status");
+  release();
+  await expect(page.getByTestId("empty-portfolio")).toBeVisible({ timeout: 10_000 });
+  await expect(loading).toHaveCount(0);
+});
+
+test("A load that finishes before five seconds never shows the still-loading words (clock)", async ({ page }) => {
+  let release!: () => void;
+  const ready = new Promise<void>((r) => { release = r; });
+  await page.clock.install();
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
+    if (p === "/api/dashboard") { await ready; return json(route, { family: [], activeMember: null, coverages: [], premiums: { monthly: null, annual: null, items: [] }, reminders: [], unclaimed: [], quality: { needsReview: 0, referenceDocs: 0, personalDocs: 0 } }); }
+    return json(route, {});
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("home-loading")).toHaveText("Loading your cover…");
+  await page.clock.runFor(3000);
+  release();
+  await expect(page.getByTestId("empty-portfolio")).toBeVisible({ timeout: 10_000 });
+  await page.clock.runFor(5000);
+  await expect(page.getByText("Still loading your cover", { exact: false })).toHaveCount(0);
 });
