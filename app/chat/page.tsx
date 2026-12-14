@@ -44,6 +44,8 @@ const CHAT_GONE_TEXT="This chat no longer exists.";
 const ALREADY_SENT_TEXT="This message is already in the chat above, so it was not sent again.";
 const CONFLICT_TEXT="This chat was updated in another tab or window, or by an answer that finished late, so this message was not sent. Send it again, or reload the chat to see the latest messages.";
 const shown=answerText,words=codeWords;
+/** From this many saved chats, Previous chats offers a find box. */
+const HISTORY_FIND_FROM=6;
 /** An answer's next steps, each once and in order, once nothing is waiting on a question (then they sit with the question). */
 /** The next steps, then how to reach the insurer as the household's documents print it. While a question is open, the
  * steps and contacts are drawn above it instead (below). */
@@ -159,6 +161,7 @@ function ChatContent(){
   const [conversationId,setConversationId]=useState<string|null>(null);
   const [revision,setRevision]=useState(0);
   const [history,setHistory]=useState<SavedChat[]>([]);
+  const [historyFind,setHistoryFind]=useState("");
   const [historyCursor,setHistoryCursor]=useState<string|null>(null);
   const [messageCursor,setMessageCursor]=useState<string|null>(null);
   const [busy,setBusy]=useState(false);
@@ -436,6 +439,9 @@ function ChatContent(){
   useEffect(()=>{const box=composer.current;if(!box)return;box.style.height="auto";box.style.height=Math.min(box.scrollHeight,240)+"px";},[question]);
   const active=family.find(m=>m.id===memberId);
 
+  // Matches every word typed, in any order, against the chat's title and whose chat it is.
+  const findWords=historyFind.toLowerCase().split(/\s+/).filter(Boolean);
+  const foundChats=findWords.length?history.filter(chat=>{const hay=(chat.title+" "+(family.find(p=>p.id===chat.family_member_id)?.display_name??"Whole family")).toLowerCase();return findWords.every(w=>hay.includes(w));}):history;
   return <div className="page chat-page">
     <header className="chat-header">
       <div><h1><span className="title-icon"><Icon name="ask"/></span>Ask DearPolicy</h1></div>
@@ -447,14 +453,17 @@ function ChatContent(){
     <UpgradePrompt place="ask"/>
     {/* A first-time user has no previous chats: the empty panel is left out rather than shown as "Previous chats · 0". */}
     {history.length||historyCursor?<details className="chat-history"><summary>Previous chats · {history.length}{historyCursor?"+":""}</summary>
-      {canManage?<div className="history-actions"><button className={`mini-button${confirmClearHistory?" danger armed":""}`} disabled={!history.length} onClick={clearHistory}>{confirmClearHistory?"Confirm delete all":"Delete all chats"}</button>{confirmClearHistory&&<button className="mini-button" onClick={()=>setConfirmClearHistory(false)}>Cancel</button>}</div>:<p className="muted owner-only-note" data-testid="owner-only-note">Only the household owner can delete saved chats.</p>}
-      {!history.length?<p>No previous chats yet.</p>:<ul>{history.map(chat=><li key={chat.id}>
+      {/* Many saved chats ask nearly the same thing (live check, 14 Dec): a find box over the loaded titles and names. */}
+      {history.length>=HISTORY_FIND_FROM?<div className="field history-find"><label htmlFor="history-find">Find a chat</label><input id="history-find" type="search" value={historyFind} onChange={e=>setHistoryFind(e.target.value)} placeholder="A word from the question, or a name" autoComplete="off" aria-describedby={historyCursor?"history-find-note":undefined}/>{historyCursor?<small id="history-find-note" className="field-note">Looks in the chats loaded below. Load more chats to look further back.</small>:null}</div>:null}
+      {!history.length?<p>No previous chats yet.</p>:!foundChats.length?<p data-testid="history-find-none">No saved chat matches &ldquo;{historyFind.trim()}&rdquo;.</p>:<ul>{foundChats.map(chat=><li key={chat.id}>
         <button className="history-open" disabled={busy} onClick={()=>void restore(chat.id)} aria-current={conversationId===chat.id?"true":undefined}>{chat.title}<small>{family.find(p=>p.id===chat.family_member_id)?.display_name??"Whole family"} · {sgDate(chat.updated_at)}</small></button>
         {canManage&&<button className={`mini-button${confirmDeleteChatId===chat.id?" danger armed":""}`} onClick={()=>void removeChat(chat.id)} aria-label={"Delete chat: "+chat.title}>{confirmDeleteChatId===chat.id?"Confirm delete":"Delete"}</button>}
         {confirmDeleteChatId===chat.id&&<button className="mini-button" onClick={()=>setConfirmDeleteChatId(null)}>Cancel</button>}
       </li>)}</ul>}
       {historyCursor?<button className="mini-button" onClick={()=>void refreshHistory(historyCursor).catch(()=>setHistoryError("Could not load more chats."))}>Load more chats</button>:null}
       {historyError?<p role="alert">{historyError}</p>:null}
+      {/* Deleting every chat sits after the list, away from the heading, and not while a find narrows the list. */}
+      {canManage?(historyFind.trim()?null:<div className="history-actions"><button className={`mini-button${confirmClearHistory?" danger armed":""}`} disabled={!history.length} onClick={clearHistory}>{confirmClearHistory?"Confirm delete all":"Delete all chats"}</button>{confirmClearHistory&&<button className="mini-button" onClick={()=>setConfirmClearHistory(false)}>Cancel</button>}</div>):<p className="muted owner-only-note" data-testid="owner-only-note">Only the household owner can delete saved chats.</p>}
     </details>:null}
     <div className="chat-window" aria-live="polite">
       {!messages.length&&!busy?<ChatWelcome library={library}/>:null}
