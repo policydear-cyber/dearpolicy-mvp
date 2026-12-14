@@ -160,6 +160,7 @@ for (const size of SIZES) {
       await expect(body).toHaveCount(1, { timeout: 20_000 });
       const pointer = body.getByTestId("fact-question-pointer");
       await expect(pointer).toHaveText("One more fact can change this answer. Answer the question below ↓");
+      await expect(pointer.getByRole("link")).toHaveAccessibleName("Answer the question below");
       await shot(page, size.name, "x7-question-pointer");
       expect(await issues(page, size.minTarget, [])).toEqual([]);
       const card = body.locator(".fact-question");
@@ -173,6 +174,17 @@ for (const size of SIZES) {
       await expect(card.locator("button").first()).toBeFocused();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
       expect(errors).toEqual([]);
+    });
+
+    test("an answer marked out of date has no jump line, even with steps between it and its question", async ({ page }) => {
+      const base = ALL.find((c) => c.id === "38-fact-question-choice")!;
+      const answer: ChatAnswer = { ...base.answer, nextSteps: ["Keep every hospital bill together."], invalidated: { reason: "documents_added" } as ChatAnswer["invalidated"] };
+      await mockHousehold(page, { restore: { messages: [{ id: "u1", role: "user", content: base.question }, { id: "a1", role: "assistant", content: answer.summary, answer_json: answer }] } });
+      await openChat(page, "/chat?conversation=c-restore");
+      const body = page.locator(".message.assistant .message-body");
+      await expect(body.getByTestId("answer-invalidated")).toHaveCount(1, { timeout: 20_000 });
+      await expect(body.locator(".fact-question")).toHaveCount(1);
+      await expect(body.getByTestId("fact-question-pointer")).toHaveCount(0);
     });
 
     test("an answer whose question comes straight after it has no jump line", async ({ page }) => {

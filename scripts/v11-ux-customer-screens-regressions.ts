@@ -824,8 +824,8 @@ test("Document details: each label sits above its value (a definition list the s
 test("Ask: an answer that waits on a fact says so at its top and jumps to the question, which stays below, once", () => {
   const chat = read("app/chat/page.tsx");
   // The line: only on the answer the household can still answer, only when something sits between it and the question.
-  assert.match(chat, /\{message\.role==="assistant"&&message\.answer\?\.questions\.length&&index===messages\.length-1&&\(showsCards\(message\.answer\)\|\|uniqueSteps\(message\.answer\.nextSteps\)\.length\|\|message\.answer\.insurerContacts\?\.some\(c=>c\.items\?\.length\)\)\?<FactQuestionPointer target=\{factQuestionId\(message\.id\?\?String\(index\),message\.answer\.questions\[0\]\.id\)\}\/>:null\}/);
-  assert.match(chat, />One more fact can change this answer\. <a className="text-link" href=\{`#\$\{target\}`\} onClick=\{go\}>Answer the question below ↓<\/a><\/p>/);
+  assert.match(chat, /\{message\.role==="assistant"&&message\.answer\?\.questions\.length&&!message\.answer\.invalidated&&index===messages\.length-1&&\(showsCards\(message\.answer\)\|\|uniqueSteps\(message\.answer\.nextSteps\)\.length\|\|message\.answer\.insurerContacts\?\.some\(c=>c\.items\?\.length\)\)\?<FactQuestionPointer target=\{factQuestionId\(message\.id\?\?String\(index\),message\.answer\.questions\[0\]\.id\)\}\/>:null\}/);
+  assert.match(chat, />One more fact can change this answer\. <a className="text-link" href=\{`#\$\{target\}`\} onClick=\{go\}>Answer the question below <span aria-hidden="true">↓<\/span><\/a><\/p>/);
   // It points at the real card: the same id function on both ends, and the card keeps its place after the steps.
   assert.match(chat, /<div className="fact-question" key=\{q\.id\} id=\{factQuestionId\(message\.id\?\?String\(index\),q\.id\)\}>/);
   assert.equal((chat.match(/questions\.map\(q=><div className="fact-question"/g) ?? []).length, 1, "a turn's question card is drawn once");

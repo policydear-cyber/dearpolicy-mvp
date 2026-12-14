@@ -51,7 +51,7 @@ const nextStepsAfter=(answer?:ChatAnswer)=>{if(answer?.questions.length)return n
 /** When an answer waits on a fact, its question card comes after the cards, the next steps and the insurer's contacts
  * (dj-live-3: steps are never collapsed behind a question). A long answer then hid the one thing that would make it right
  * thousands of pixels down (live check, 14 Dec), so the answer opens with one line that says so and jumps to it. The
- * question itself stays where it is, once. */
+ * question itself stays where it is, once. Never on an answer marked out of date. */
 function FactQuestionPointer({ target }: { target: string }) {
   const go = (event: React.MouseEvent<HTMLAnchorElement>) => {
     const card = document.getElementById(target); if (!card) return;
@@ -60,7 +60,7 @@ function FactQuestionPointer({ target }: { target: string }) {
     card.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
     card.querySelector<HTMLElement>("button:not(:disabled), input:not(:disabled), textarea:not(:disabled)")?.focus({ preventScroll: true });
   };
-  return <p className="fact-question-pointer" data-testid="fact-question-pointer">One more fact can change this answer. <a className="text-link" href={`#${target}`} onClick={go}>Answer the question below ↓</a></p>;
+  return <p className="fact-question-pointer" data-testid="fact-question-pointer">One more fact can change this answer. <a className="text-link" href={`#${target}`} onClick={go}>Answer the question below <span aria-hidden="true">↓</span></a></p>;
 }
 const factQuestionId=(messageId:string,questionId:string)=>`q-${messageId}-${questionId}`.replace(/[^A-Za-z0-9_-]/g,"-");
 /** Keeps the open conversation in the address bar, so a reload (or a
@@ -462,7 +462,7 @@ function ChatContent(){
         <div className="message-label">{message.role==="user"?"You":"DearPolicy"}</div><div className="message-body">{/* Round 6: a question is presented once, by its card below; the body never repeats it. */}
           {/* An answer that arrives with checked statements is shown as cards (bottom line, one card per amount, sources one tap
               away); the same text otherwise, as before. A claim assessment keeps its own layout. */}
-          {message.role==="assistant"&&message.answer?.questions.length&&index===messages.length-1&&(showsCards(message.answer)||uniqueSteps(message.answer.nextSteps).length||message.answer.insurerContacts?.some(c=>c.items?.length))?<FactQuestionPointer target={factQuestionId(message.id??String(index),message.answer.questions[0].id)}/>:null}
+          {message.role==="assistant"&&message.answer?.questions.length&&!message.answer.invalidated&&index===messages.length-1&&(showsCards(message.answer)||uniqueSteps(message.answer.nextSteps).length||message.answer.insurerContacts?.some(c=>c.items?.length))?<FactQuestionPointer target={factQuestionId(message.id??String(index),message.answer.questions[0].id)}/>:null}
           {(()=>{const cards=message.role==="assistant"&&showsCards(message.answer);return <>
           {cards?<AnswerCards answer={message.answer as Parameters<typeof AnswerCards>[0]["answer"]} render={text=>readableDates(customerAnswerText(shown(text)))} prose={[message.content??"",...(message.answer!.details??[])]} sources={<SourceList citations={message.answer!.citations}/>} after={nextStepsAfter(message.answer)} stepsFirst={asksWhatToDo(all.slice(0,index).reverse().find(m=>m.role==="user")?.content)}/>:null}
           {/* A turn that stopped before answering is drawn as a stop, with one tap to a narrower question. */}
