@@ -1299,8 +1299,8 @@ test("a plan's own sum insured, whose name says nothing of what it pays on, says
   }
   // Plan names with punctuation are cut the same way on both sides (TE #766 HIGH); "Sum"/"Assured" in a plan name never
   // take the row's own words away.
-  for (const plan of ["Pro Lifetime Protector - Max", "Max-Plus Saver", "O'Brien Plan", "Guard.Plan v2", "Plan (A+)", "Smart & Safe", "Care/Shield", "Guard \u2013 Plus", "L'Avenir Plan", "Assured Saver"]) {
-    for (const benefit of plan === "Assured Saver" ? ["Sum Assured"] : [`${plan} Sum Assured`, "Sum Assured"]) {
+  for (const plan of ["Pro Lifetime Protector - Max", "Max-Plus Saver", "O'Brien Plan", "Guard.Plan v2", "Plan (A+)", "Smart & Safe", "Care/Shield", "Guard \u2013 Plus", "L'Avenir Plan", "Assured Saver", "Sum Care", "Sum Assured Plan", "Max Assured"]) {
+    for (const benefit of [`${plan} Sum Assured`, "Sum Assured"]) {
       const named = sumRow("R960", plan, { benefit, linkWhy: "the benefit table" });
       const fromNamed = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", row: named.id, text: "Cover.", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null }] }, [...rows, named], HOUSE);
       assert.equal((fromNamed.report.bareSums ?? []).length, 1, benefit);
@@ -1311,6 +1311,12 @@ test("a plan's own sum insured, whose name says nothing of what it pays on, says
     const named = sumRow("R961", plan, { benefit, linkWhy: "the benefit table" });
     const fromNamed = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", row: named.id, text: "Cover.", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null }] }, [...rows, named], HOUSE);
     assert.equal((fromNamed.report.bareSums ?? []).length, 1, benefit);
+  }
+  // A figure word left over is not the plan's name: "Guard 3" is another plan than "Guard 2".
+  {
+    const named = sumRow("R962", "Guard 2", { benefit: "Guard 3 Sum Assured", linkWhy: "the benefit table" });
+    const fromNamed = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", row: named.id, text: "Cover.", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null }] }, [...rows, named], HOUSE);
+    assert.deepEqual(fromNamed.report.bareSums ?? [], []);
   }
   // A list cover given as "list_not_shown" keeps its card and its list note only, also beside a "not printed" (TE #762 gap).
   {
