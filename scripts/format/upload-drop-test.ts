@@ -31,6 +31,10 @@ test("the box takes a drop and says where to let go; a miss never opens the file
   assert.match(page, /window\.addEventListener\("dragover", keep\)/);
   assert.match(page, /One file at a time: \$\{next\.name\} is ready/);
   assert.match(page, /dropped\.find\(acceptedUpload\)/);
+  // Other file pickers on the page (folder slots) still take a dropped file.
+  assert.match(page, /closest\?\.\("\.upload-drop, input\[type=file\]"\)/);
+  // A drop during an upload never replaces the file being sent.
+  assert.match(page, /if \(busy\) \{ setStatusIsError\(false\); setStatus\("Wait for this upload to finish/);
 });
 
 console.log(`${passed} passed, ${failures.length} failed`);

@@ -186,7 +186,7 @@ export default function PoliciesPage() {
   // A refused upload is said where the person can see it, not below the fold.
   // A file let go anywhere off the upload box would otherwise open in the browser in place of this page, losing it.
   useEffect(() => {
-    const keep = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files") && !(e.target as Element | null)?.closest?.(".upload-drop")) { e.preventDefault(); e.dataTransfer.dropEffect = "none"; } };
+    const keep = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files") && !(e.target as Element | null)?.closest?.(".upload-drop, input[type=file]")) { e.preventDefault(); e.dataTransfer.dropEffect = "none"; } };
     window.addEventListener("dragover", keep); window.addEventListener("drop", keep);
     return () => { window.removeEventListener("dragover", keep); window.removeEventListener("drop", keep); };
   }, []);
@@ -385,6 +385,8 @@ export default function PoliciesPage() {
   function dropFiles(list: FileList | null) {
     const dropped = list ? Array.from(list) : [];
     if (!dropped.length) return;
+    // A file dropped while one is uploading would vanish when that upload finishes and clears the box.
+    if (busy) { setStatusIsError(false); setStatus("Wait for this upload to finish, then add the next file."); return; }
     const next = dropped.find(acceptedUpload);
     if (!next) {
       setStatusIsError(true);
