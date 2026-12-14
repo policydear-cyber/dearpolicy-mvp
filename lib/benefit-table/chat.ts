@@ -793,6 +793,9 @@ const IF_CLAUSE = /\b(?:if|in\s+case|suppose|supposing|should\s+(?:\w+\s+){1,2}(
 export function eventUndated(question: string, earlier: readonly string[] = []): boolean {
   const clauses = question.match(IF_CLAUSE) ?? [];
   if (!clauses.some((c) => EVENT_NAMED.test(c))) return false;
+  // "If it is a stroke", "if this turns out to be cancer", "if that's due to cancer": the clause names the cause of something
+  // that is already there (TE #804: "She can no longer walk. If it is a stroke..."), so it is not a "what if".
+  if (clauses.some((c) => /^(?:if|in\s+case|suppose|supposing)\s+(?:it|this|that|these|those|they|the\s+(?:cause|reason|result|problem|illness|condition))\b/i.test(c))) return false;
   const outside = (t: string) => t.replace(IF_CLAUSE, " ");
   return ![question, ...earlier].some((t) => SAYS_WHEN.test(t) || EVENT_NAMED.test(outside(t)));
 }
