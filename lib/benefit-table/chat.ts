@@ -72,7 +72,7 @@ export type RowReport = {
   listNotShown?: { label: string; name: string; person: string }[];
   /** A card for a cover's own sum insured whose cover names no event it is paid on, given in an answer about an event
    * (noteBareSums). */
-  bareSums?: { label: string; name: string; person: string; event: boolean }[];
+  bareSums?: { label: string; name: string; person: string; event: boolean; listed?: boolean }[];
   /** The percentage rows worked out on a person's own sum insured, as pointers the chat's checks verify and work out again
    * (verifyAnswer's serverFigures). */
   figures?: ServerFigure[] };
@@ -1175,7 +1175,9 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
         // Plus"): the figure is what the plan is written for, and nothing shown says it is what this event pays (live check
         // 14 Dec: a death question got a bare "S$13,500 Sum insured" card under a line saying no death benefit is printed).
         if (r === row && bareSum(r)) (report.bareSums ??= []).push({ label: String(st.text), name: String(st.text).split(": ")[0], person: baseName(r.person),
-          event: raw.eventFit === "any_event" || onList(raw.eventFit) || raw.eventFit === "list_not_shown" });
+          // A cover the model placed on a list for the event ("on_list", "list_not_shown") is paid for what its list names: the
+          // event is on it, or the list note says so (live 14 Dec: early cancer on "Living Care Plus" and "Early Crisis Cover").
+          event: raw.eventFit === "any_event", listed: onList(raw.eventFit) || raw.eventFit === "list_not_shown" });
         (r.premium ? charges : benefits).add(String(st.text));
         if (r.figure.kind === "printed" && r.figure.unit === "per_day")
           { const rule = dailyRateRule(r, household); (report.days![String(st.text)] ??= []).push({ fromDay: r.fromDay, maxDays: r.maxDays, alone: rule != null, ...(rule?.mostBelow ? { mostBelow: true } : {}) }); }
@@ -2290,7 +2292,7 @@ export function noteBareSums<T extends { id: string; kind: string; text: string;
     const at = left.findIndex((x) => x.label === s.text && x.person === baseName(s.personName ?? ""));
     if (at < 0) continue;
     const x = left.splice(at, 1)[0];
-    if (!x.event && !notFound(x.person)) continue;
+    if (x.listed || (!x.event && !notFound(x.person))) continue;
     const text = bareSumNote(x.name, people ? s.personName ?? x.person : undefined);
     if (!had.has(text)) { out.push(make(`bare-sum-${++n}`, text)); had.add(text); }
   }
