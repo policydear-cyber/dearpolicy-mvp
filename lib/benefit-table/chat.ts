@@ -791,17 +791,21 @@ const IF_CLAUSE = /\b(?:if|in\s+case|suppose|supposing|should\s+(?:\w+\s+){1,2}(
 const THING = String.raw`(?:cause|reason|results?|problem|illness|condition|diagnosis|scans?|biops(?:y|ies)|tests?|lumps?|growths?|pain|aches?|headaches?|cough|symptoms?|mole|rash|bleeding|swelling|tumou?rs?|spots?|shadow|mass|cyst|fever|tiredness|weakness|numbness|fits?|seizures?|blackouts?|fainting|bruising|discharge)`;
 const COND = String.raw`^(?:if|in\s+case|suppose|supposing)\s+`;
 // it/this/that/these/those, or my/his/her/our/their/your/the + a thing ("If my lump is cancer", "Supposing the cough is ...").
-const CAUSE_SUBJECT = String.raw`(?:it|this|that|these|those|(?:my|his|her|our|their|your|the)\s+(?:[\p{L}'-]+\s+){0,2}?${THING})`;
-const IDENTITY = String.raw`(?:'s|'re|\s+(?:is|are|was|turns?\s+out\s+to\s+be|turned\s+out\s+to\s+be|(?:is|was|are)\s+due\s+to|could\s+be|might\s+be|may\s+be|proves?\s+to\s+be))`;
+// The thing may carry where it is ("the lump in her breast").
+const CAUSE_SUBJECT = String.raw`(?:it|this|that|these|those|(?:my|his|her|our|their|your|the)\s+(?:[\p{L}'-]+\s+){0,2}?${THING}(?:\s+(?:in|on|of|at)\s+(?:[\p{L}'-]+\s+){0,1}[\p{L}'-]+)?)`;
+const IDENTITY = String.raw`(?:'s\s+caused\s+by|'re\s+caused\s+by|'s|'re|\s+(?:is|are|was|turns?\s+out\s+to\s+be|turned\s+out\s+to\s+be|(?:is|was|are)\s+due\s+to|(?:(?:is|was|are)\s+)?caused\s+by|could\s+be|might\s+be|may\s+be|proves?\s+to\s+be))`;
 // Up to four words before the illness, digits too ("stage 3 lung cancer", "some kind of cancer"), never a participle first.
-const GAP = String.raw`\s+(?!\w+ed\b)(?:[\p{L}\d'-]+\s+){0,5}?`;
+// A person or "with" in the gap makes it a what-if about someone ("If it's Mum with cancer"); after the illness it is not
+// ("If it's cancer in her breast" is a cause; TE #809 HIGH).
+const GAP = String.raw`\s+(?!\w+ed\b)(?:(?!(?:with|me|him|her|them|us|mum|mom|dad|mother|father)\b)[\p{L}\d'-]+\s+){0,5}?`;
 const EVENT_WORD_ONLY = EVENT_NAMED.source.replace(/^\\b/, "");
-const CAUSE_CLAUSE = new RegExp(`${COND}(?:${CAUSE_SUBJECT}${IDENTITY}|they${IDENTITY})${GAP}${EVENT_WORD_ONLY}`, "iu");
+// "they" only with the illness straight after ("If they are cancer"; "If they are in hospital" is a what-if, TE #809 MED).
+const CAUSE_CLAUSE = new RegExp(`${COND}(?:${CAUSE_SUBJECT}${IDENTITY}${GAP}|they${IDENTITY}\\s+(?:a\\s+|an\\s+)?(?!\\w+ed\\b))${EVENT_WORD_ONLY}`, "iu");
 /** "If the growth means cancer": "means" only with the illness straight after it ("If this means I get cancer later" is a
  * what-if). */
 const CAUSE_MEANS = new RegExp(`${COND}${CAUSE_SUBJECT}\\s+means?\\s+(?:a\\s+|an\\s+)?${EVENT_WORD_ONLY}`, "iu");
 /** Words in a clause that make it a what-if even after "it is": a time to come, a person ("If it's Mum with cancer"), a claim. */
-const STILL_WHAT_IF = /\b(?:ever|later|one\s+day|someday|some\s+day|in\s+future|in\s+the\s+future|with|claim\w*|me|him|her|them|us)\b/i;
+const STILL_WHAT_IF = /\b(?:ever|later|one\s+day|someday|some\s+day|in\s+future|in\s+the\s+future|claim\w*)\b/i;
 /** Undated only when every word naming the event sits inside a conditional clause of this question, no earlier message
  * names one outside such a clause, and nothing says when or that it happened. Anything else keeps the card hidden as before
  * (safe side: a card shown inside its waiting period for an event that has happened is a wrong amount). */
@@ -817,7 +821,7 @@ export function eventUndated(question: string, earlier: readonly string[] = []):
   const before = question.slice(0, Math.max(0, question.search(IF_CLAUSE)));
   const somethingThere = /[.!?;:]/.test(before) || earlier.some((t) => /\S/.test(t));
   const pronoun = (c: string) => /^\S+(?:\s+case)?\s+(?:it|this|that|these|those|they)\b/i.test(c);
-  if (clauses.some((c) => (CAUSE_CLAUSE.test(c) || CAUSE_MEANS.test(c)) && !STILL_WHAT_IF.test(c.replace(/^\S+\s+\S+/, "")) && (somethingThere || !pronoun(c)))) return false;
+  if (clauses.some((c) => (CAUSE_CLAUSE.test(c) || CAUSE_MEANS.test(c)) && !STILL_WHAT_IF.test(c) && (somethingThere || !pronoun(c)))) return false;
   const outside = (t: string) => t.replace(IF_CLAUSE, " ");
   return ![question, ...earlier].some((t) => SAYS_WHEN.test(t) || EVENT_NAMED.test(outside(t)));
 }

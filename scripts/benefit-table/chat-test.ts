@@ -1723,10 +1723,13 @@ test("asked what would be paid, with no date for the event, a card inside a date
     "If they were to get cancer, what would they get?", "If they are hospitalised with a stroke, what would they get?", "If it is diagnosed as cancer next year, what would I get?",
     "If it was me who got cancer, what would I get?", "If that were to happen and I got cancer, what would I get?", "If this means I get cancer later, what would I get?",
     "If the test shows cancer next month, what would I get?", "If it's cancer, what would I get?", "What would I get if it's a heart attack?", "If it's Mum with cancer, what would she get?",
-    "If it is a critical illness claim, what would I get?", "If it is cancer one day, what is paid?", "If that is a tumour, what would we get?"])
+    "If it is a critical illness claim, what would I get?", "If it is cancer one day, what is paid?", "If that is a tumour, what would we get?", "My parents are old. If they are in hospital, what would they get?",
+    "We have two kids. If they are in hospital with dengue, what is paid?"])
     assert.equal(eventUndated(q), true, q);
   for (const q of ["If the diagnosis turns out to be a stroke, what would we get?", "She has pain. If it's cancer, what would we get?", "She has a lump. If that is a tumour, what would we get?", "If my lump is cancer, what would I get?", "I have two lumps. If they are cancer, what is paid?",
-    "If her cough is stage 3 lung cancer, what would she get?", "My dad can't speak properly. If it is a really serious kind of cancer, how much?", "He has a growth. If the growth means cancer, how much?",
+    "If her cough is stage 3 lung cancer, what would she get?", "My dad can't speak properly. If it is a really serious kind of cancer, how much?", "She has a lump. If it's cancer in her breast, what is paid?",
+    "Mum can't walk. If it's a stroke with lasting damage, what would she get?", "Dad can't speak. If it is a stroke for him, what is paid?", "She has a lump. In case her lump is cancer, what is paid?", "She has a lump. If the lump in her breast is cancer, what is paid?",
+    "She can't walk. If it's caused by a stroke, how much?", "He has a growth. If the growth means cancer, how much?",
     "She has a lump. If the lump is cancer, what is paid?", "She has pain. If the pain is due to cancer, what is paid?"])
     assert.equal(eventUndated(q), false, q);
   for (const earlier of ["My wife has cancer.", "The scan showed cancer.", "Doctors found a tumour in her.", "She is undergoing chemotherapy."])
