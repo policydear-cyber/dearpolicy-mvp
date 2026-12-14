@@ -364,10 +364,10 @@ test("statements that are not amounts pass through unchanged", () => {
 });
 
 /** One chat turn through runSimpleChat with a scripted model, this household and (or without) its table. */
-async function turn(reply: (call: SimpleModelCall) => unknown, table: boolean | ReturnType<typeof tableWith>) {
+async function turn(reply: (call: SimpleModelCall) => unknown, table: boolean | ReturnType<typeof tableWith>, question = "I broke my hip, how much?") {
   const calls: SimpleModelCall[] = [];
   const model: SimpleModel = { choice: { provider: "anthropic", model: "test" }, async call(c) { calls.push(c); return { json: reply(c), stopReason: "end_turn", model: "test", usage: { input: 1, cacheWrite: 0, cacheRead: 0, output: 1 } }; } };
-  const context = { request: { accountId: HOUSE.accountId, familyMemberId: null, question: "I broke my hip, how much?", submittedQuestion: "I broke my hip, how much?" },
+  const context = { request: { accountId: HOUSE.accountId, familyMemberId: null, question, submittedQuestion: question },
     family: [{ id: "p1", display_name: "Lim Ah Kow", preferred_name: null, relationship: "self" }], people: [],
     conversation: { id: "c1", account_id: HOUSE.accountId, family_member_id: null, title: "t", revision: 1, state: { subjects: {} } }, token: {}, holdings: [] } as unknown as ChatContext;
   const saved: { answer: { nextSteps: string[]; statements?: { amount: { text: string } | null; text: string; basis?: string | null }[] }; state: { simpleChat: { turns: { report: { sentencesLeftOut: string[]; dropped: { why: string; kind?: string }[] } }[] } } }[] = [];
@@ -387,6 +387,16 @@ async function integration() {
     for (const b of ["Here is each adult's list.", "The documents are listed below.", "Each person's documents:", "Here's what each of you has.", "Your documents are as follows.", "These are the benefits."]) assert.deepEqual(await texts(b), [NOTHING_SHOWN], b);
     // "Following" and "below" in their plain sense introduce nothing (TE N4).
     for (const b of ["Nothing is paid following a stroke in the first year.", "An injury below the knee is covered.", "These are not covered by his plan.", "Your claim is below the limit."]) assert.ok(!(await texts(b)).includes(NOTHING_SHOWN), b);
+  });
+  await atest("in the app's chat turn, a what-if question shows a card inside its dated waiting period with the note under it; a told event keeps it hidden (TE #804: the hook's wiring)", async () => {
+    const waiting = (call: SimpleModelCall) => ({ ...hip(call), statements: hip(call).statements.map((x) => ({ ...x, eventFit: "on_list", waiting: { applies: "unsure", days: 90, from: "19/10/2026" } })) });
+    const said = async (q: string) => ((await turn(waiting, true, q)).saved.answer.statements ?? []).map((x) => (x.amount ? "[card] " : "") + x.text);
+    const asked = await said("If I break my hip in an accident, how much would I get?");
+    const at = asked.findIndex((x) => x.startsWith("[card]"));
+    assert.ok(at >= 0, asked.join(" | "));
+    assert.match(asked[at + 1], /a 90-day waiting period printed for this cover runs from 19\/10\/2026 to 17\/01\/2027\. If the event falls within this period, this amount is not paid/);
+    for (const q of ["I broke my hip, how much would I get if I claim?", "My hip is fractured. If it is covered, how much?", "I can no longer walk. If it is a hip fracture, how much?"])
+      assert.ok(!(await said(q)).some((x) => x.startsWith("[card]")), q);
   });
   await atest("in the app's chat turn, the table rides with the documents and the row's amount is what is saved", async () => {
     const t = await turn(hip, true);
@@ -1704,6 +1714,19 @@ test("asked what would be paid, with no date for the event, a card inside a date
   assert.equal(eventUndated("What would we get if my wife is diagnosed with cancer?"), true);
   assert.equal(eventUndated("If I were to be diagnosed with cancer, what would I get?"), true);
   assert.equal(eventUndated("Should my wife get cancer, what do we receive?"), true);
+  for (const q of ["My wife can no longer walk. If it is a stroke, what would we get?", "She lost her sight. If this is due to cancer, what is paid?", "She is bedridden. If that turns out to be cancer, how much?", "He feels unwell. If the cause is cancer, what would we get?"])
+    assert.equal(eventUndated(q), false, q);
+  // A what-if whose clause opens with "they", "it", "these" but says no identity is still a what-if (TE #807 HIGH).
+  for (const q of ["If they diagnose me with cancer, what would I get?", "If they find a tumour in me, what is paid?", "If it happens to me and I get cancer, what would I get?",
+    "If that kind of thing happens and I have a stroke, what do we get?", "If these lumps turn into cancer, what would I get?", "If the result of my biopsy comes back as cancer next month, what would I get?",
+    "If it's ever cancer, what would I get?", "My knee hurts. If it is arthritis that's fine, but if I get cancer, what would I get?", "If they're diagnosed with cancer, what would they get?",
+    "If they were to get cancer, what would they get?", "If they are hospitalised with a stroke, what would they get?", "If it is diagnosed as cancer next year, what would I get?",
+    "If it was me who got cancer, what would I get?", "If that were to happen and I got cancer, what would I get?", "If this means I get cancer later, what would I get?",
+    "If the test shows cancer next month, what would I get?"])
+    assert.equal(eventUndated(q), true, q);
+  for (const q of ["If the diagnosis turns out to be a stroke, what would we get?", "She has pain. If it's cancer, what would we get?", "If that is a tumour, what would we get?", "He has a growth. If the growth means cancer, how much?",
+    "She has a lump. If the lump is cancer, what is paid?", "She has pain. If the pain is due to cancer, what is paid?"])
+    assert.equal(eventUndated(q), false, q);
   for (const earlier of ["My wife has cancer.", "The scan showed cancer.", "Doctors found a tumour in her.", "She is undergoing chemotherapy."])
     assert.equal(eventUndated("What if we claim?", [earlier]), false, earlier);
   assert.equal(eventUndated("And for my wife, if she gets a critical illness?", ["If I get a critical illness, what do I get?"]), true, "an earlier what-if is not a fact");
