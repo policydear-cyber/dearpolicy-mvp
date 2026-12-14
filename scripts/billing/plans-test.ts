@@ -477,6 +477,8 @@ test("plan route and pages: the badge on household pages, prompts only through c
   assert.ok(route.indexOf("mayPromptUpgrade(input)") < route.indexOf("keptDocumentCount("), "counts read only when a prompt may show");
   assert.match(route, /\.catch\(\(\) => null\)/, "a count that fails hides prompts, not the badge (TE F3)");
   assert.match(readFileSync("components/plan-status.tsx", "utf8"), /if \(status && !status\.owner\) return null;/, "refusal link for the owner on any plan");
+  // A long plan name is cut off with an ellipsis in the top bar (PR 781): its full name shows on hover (Test engineer LOW).
+  assert.match(readFileSync("components/plan-status.tsx", "utf8"), /className="plan-badge"[^>]*title=\{`\$\{status\.name\} plan`\}/, "full plan name on hover");
   const shell = readFileSync("components/AppShell.tsx", "utf8");
   assert.equal((shell.match(/<PlanBadge \/>/g) ?? []).length, 2, "beside the switch on computers and phones");
   assert.match(shell, /<PlanProvider enabled=\{householdPage\}>/);
