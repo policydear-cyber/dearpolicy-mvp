@@ -124,6 +124,20 @@ test("a period stated for the premium is cut across sentences, on an amount, and
     assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []), [], said);
   }
 });
+test("the household paying (\"she pays it monthly\", \"you are charged S$30 monthly\", \"Ann pays yearly\") states a period like a premium word; a claim-time share or an insurer paying does not (TE #744 round 3)", () => {
+  for (const said of ["Ann's premium is reviewed annually, and she pays it monthly.", "Premium rates rise yearly, so you pay more each month.", "Ann pays yearly and the premium is reviewed annually.",
+    "You will pay S$30 each month.", "Ann pays S$100 every year for this policy.", "The premium amount is S$1,200 for the year.", "You are charged S$30 monthly.", "Pay S$30 monthly to keep the cover.",
+    "The premium is S$1,200. You pay it yearly.", "The premium is S$30; you pay it monthly.", "The premium is S$30. Payments are due monthly, reviewed annually.", "The premium is S$30. Payments are monthly, reviewed annually.", "You pay S$30. It is paid monthly.",
+    "Premium is S$30, paid on the first of each month, reviewed yearly."]) {
+    const a = answer(said);
+    assert.ok(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []).length > 0, said);
+  }
+  for (const said of ["You pay a S$500 excess per year.", "Annual deductible: you pay S$3,500 before the plan pays.", "Prudential pays S$500 per month if you cannot work.", "You pay for 20 years.",
+    "Premiums are payable for 15 years (limited pay).", "The insurer pays S$1,000 per year.", "The premium is S$30. AIA pays S$500 per month if you cannot work."]) {
+    const a = answer(said);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []), [], said);
+  }
+});
 console.log(`benefit-table premium period prose: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);
 process.exit(failures.length ? 1 : 0);
