@@ -2257,9 +2257,9 @@ export function noteListNotShown<T extends { id: string; kind: string; text: str
 function bareSum(r: ChatRow): boolean {
   if (r.premium || r.linkWhy !== "the person's own cover line" || !/^Sum insured\b/.test(r.benefit)) return false;
   const kind = kindOfName([r.cover, r.product ?? "", r.plan ?? ""].join(" ")).id;
-  return kind === "other" || kind === "savings";
+  return kind === "other";
 }
-export const bareSumNote = (name: string) => `${name.replace(/[.\s]+$/, "")}: this is the sum insured the schedule prints for the plan. The pages shown do not say what it is paid for, so it may not be the amount you asked about.`;
+export const bareSumNote = (name: string, person?: string) => `${name.replace(/[.\s]+$/, "")}${person ? ` for ${person}` : ""}: this is the sum insured the schedule prints for the plan. The pages shown do not say what it is paid for, so it may not be the amount you asked about.`;
 /** Each bare sum insured card (bareSum) gets a note saying what the figure is, when the answer is about an event: the model
  * gave the card for one, or one of its own statements says the person's documents do not print what was asked. A figure
  * the plan is written for is never shown as if it were an event's payout, and never left out (it is printed). */
@@ -2267,6 +2267,8 @@ export function noteBareSums<T extends { id: string; kind: string; text: string;
   const left = [...(report.bareSums ?? [])];
   if (!left.length) return statements;
   const notFound = (person: string) => statements.some((s) => s.kind === "not_found" && !s.amount && (!s.personName || baseName(s.personName) === person));
+  // Two people's cards can share a label ("Sum insured (Guard Plan)"): each gets its own note, naming its person (TE #752).
+  const people = new Set(left.map((x) => x.person)).size > 1;
   const had = new Set(statements.map((s) => s.text));
   const out: T[] = [];
   let n = 0;
@@ -2277,7 +2279,7 @@ export function noteBareSums<T extends { id: string; kind: string; text: string;
     if (at < 0) continue;
     const x = left.splice(at, 1)[0];
     if (!x.event && !notFound(x.person)) continue;
-    const text = bareSumNote(x.name);
+    const text = bareSumNote(x.name, people ? s.personName ?? x.person : undefined);
     if (!had.has(text)) { out.push(make(`bare-sum-${++n}`, text)); had.add(text); }
   }
   return out;

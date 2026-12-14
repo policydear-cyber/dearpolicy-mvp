@@ -1270,6 +1270,36 @@ test("a plan's own sum insured, whose name says nothing of what it pays on, says
   assert.deepEqual(run([[flexi.id, "no_event"]], [{ ...notFound, person: "Tan Mei Ling" }]).notes, []);
   // A benefit row (not the cover's own sum insured line) is never bare.
   assert.deepEqual(run([[amb.id, "any_event"]], [notFound]).notes, []);
+  // on_list counts as an event too; a statement that is not a not_found does not.
+  assert.equal(run([[flexi.id, "on_list"]]).notes.length, 1);
+  {
+    type S3 = { id: string; kind: string; text: string; amount?: unknown; personName?: string | null };
+    const rep = { bareSums: [{ label: "Sum insured (Plan X).", name: "Sum insured (Plan X)", person: "Lim Ah Kow", event: false }] } as unknown as Parameters<typeof noteBareSums>[1];
+    const card: S3 = { id: "s1", kind: "benefit_terms", text: "Sum insured (Plan X).", amount: { text: "S$1" }, personName: "Lim Ah Kow" };
+    const said = (kind: string): S3 => ({ id: "s0", kind, text: "No death benefit is printed.", personName: "Lim Ah Kow" });
+    assert.equal(noteBareSums([said("not_found"), card], rep, (id, text): S3 => ({ id, kind: "uncertainty", text })).length, 3);
+    for (const kind of ["fact", "uncertainty", "benefit_terms"]) assert.equal(noteBareSums([said(kind), card], rep, (id, text): S3 => ({ id, kind: "uncertainty", text })).length, 2, kind);
+  }
+  // Only a cover's own sum insured line: not its premium, not another of its rows, not a sum insured read from elsewhere.
+  for (const extra of [{ premium: true }, { benefit: "Cash value" }, { linkWhy: "the benefit table" }] as Partial<ChatRow>[]) {
+    const other = sumRow("R954", "FlexiSaver Protection Plus", extra);
+    const fromRows = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", row: other.id, text: "Cover.", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null }] }, [...rows, other], HOUSE);
+    assert.deepEqual(fromRows.report.bareSums ?? [], [], JSON.stringify(extra));
+  }
+  // The product's own name counts: a "Hospital Income" plan's sum insured is named for what it pays on.
+  const hosp = sumRow("R955", "Protection Plus", { product: "Hospital Income Plan" });
+  const fromHosp = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", row: hosp.id, text: "Cover.", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null }] }, [...rows, hosp], HOUSE);
+  assert.deepEqual(fromHosp.report.bareSums ?? [], []);
+  // Two people on the same plan, both given: each card gets its own note, naming its person (TE #752 HIGH).
+  const tan = rows.find((r) => r.person === "Tan Mei Ling")!;
+  const flexiTan: ChatRow = { ...flexi, id: "R956", personId: tan.personId, person: tan.person };
+  const both = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [["Lim Ah Kow", flexi.id], ["Tan Mei Ling", flexiTan.id]].map(([person, row]) => ({ kind: "amount", row, text: "Cover.", person, document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null })) }, [...all, flexiTan], HOUSE);
+  const { answer: ab } = verifyAnswer(HOUSE, readModelAnswer(both.json)!, ["q"], new Set(both.report.labels));
+  type S2 = { id: string; kind: string; text: string; amount?: unknown; personName?: string | null };
+  const twoOut = noteBareSums(keepLabelledAmounts(ab.statements ?? [], both.report).kept as S2[], both.report, (id, text): S2 => ({ id, kind: "uncertainty", text }));
+  assert.deepEqual(twoOut.map((x) => (x.amount ? `card:${x.personName}` : x.id)), ["card:Lim Ah Kow", "bare-sum-1", "card:Tan Mei Ling", "bare-sum-2"]);
+  assert.match(twoOut[1].text, /^Sum insured \(FlexiSaver Protection Plus\) for Lim Ah Kow: /);
+  assert.match(twoOut[3].text, /^Sum insured \(FlexiSaver Protection Plus\) for Tan Mei Ling: /);
   assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /noteBareSums\(answer\.statements, fromRows\.report/);
 });
 test("a sentence that leans on one left out goes with it; with no amount shown, no sentence says the figures differ (unseen U3, U16)", () => {
