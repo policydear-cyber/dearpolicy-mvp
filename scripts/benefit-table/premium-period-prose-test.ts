@@ -84,6 +84,18 @@ test("other ways of saying how often are read (Critic #740)", () => {
   const a = answer("The premium is S$100 each year.");
   assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Annual Premium")], []), []);
 });
+test("review, rise, someone else's contribution, a premium something is in, and no total are not how often it is paid (TE #740)", () => {
+  for (const said of ["The premium rates are reviewed annually by the insurer.", "Your premium may increase yearly as you age.", "CPF contributions are made monthly by your employer.",
+    "The plan covers one health screening per year, which is included in the premium.", "The pages show a premium but no yearly total.", "The premium may change every year at renewal."]) {
+    const a = answer(said);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []), [], said);
+    assert.equal(a.bottomLine, said);
+  }
+  for (const said of ["The premium is S$100/month.", "The premium is S$100 per mth.", "The premium is S$1,200/year.", "The premium is paid monthly and may increase with age later on."]) {
+    const a = answer(`Ann is covered. ${said}`);
+    assert.deepEqual(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], []), [said], said);
+  }
+});
 console.log(`benefit-table premium period prose: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);
 process.exit(failures.length ? 1 : 0);

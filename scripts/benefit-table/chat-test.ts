@@ -1208,6 +1208,11 @@ test("a list cover whose list the pages shown do not print is shown with a note,
   // Only a list cover may be given as "list_not_shown": an accident row so marked for an illness gives no card (Critic #741 MED 1).
   assert.deepEqual(run([[amb.id, "list_not_shown"]]).cards, []);
   assert.deepEqual(run([[amb.id, "list_not_shown"]]).notes, []);
+  // Nor a screening benefit, however it names an illness, nor a row under a section merely called a list (TE, Critic #741 LOWs).
+  const screen = listCover("R905", "GROUP LIVING CARE(POLICY NO. 1)", "Cancer screening benefit");
+  assert.deepEqual(run([[screen.id, "list_not_shown"]], [...rows, screen]).cards, []);
+  const listed = { ...listCover("R906", "GROUP HOSPITAL(POLICY NO. 1)", "Daily hospital cash"), section: "Benefit list" };
+  assert.deepEqual(run([[listed.id, "list_not_shown"]], [...rows, listed]).cards, []);
   // Two people's cards share a label: the note goes under the one given as "list_not_shown" only, one note for each such
   // card (Critic #741 MED 2).
   const tan = rows.find((r) => r.person === "Tan Mei Ling")!;
