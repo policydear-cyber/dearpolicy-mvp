@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { assembleTable, coverKeyOf, sectionKeyOf, type Confirmation, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, declaredCurrency, type SourceDoc } from "@/lib/benefit-table/check";
-import { type ChatRow, amountsFromRows, asksForNobody, namesSomeone, intensiveCareRateOf, chatRows, planTableRows, printedDay, coverStart, coverLabels, citedPages, dropAgreeingDayRules, dropAmountPointers, dropPeopleShutOut, rowLabel, NARROWED_PAGES_NOTE, pagesToSend, keepLabelledAmounts, nameStatesMoney, noteLeftOutAmounts, noteListNotShown, noteWaitingUndated, eventUndated, noteAlsoInDocuments, alsoInNote, noteBareSums, listNotShownNote, NO_ROWS_YET, renderTable } from "@/lib/benefit-table/chat";
+import { type ChatRow, amountsFromRows, asksForNobody, namesSomeone, intensiveCareRateOf, chatRows, planTableRows, printedDay, coverStart, coverLabels, citedPages, dropAgreeingDayRules, dropAmountPointers, dropPeopleShutOut, rowLabel, NARROWED_PAGES_NOTE, pagesToSend, keepLabelledAmounts, nameStatesMoney, noteLeftOutAmounts, noteListNotShown, noteWaitingUndated, noteWaitingHidden, eventUndated, noteAlsoInDocuments, alsoInNote, noteBareSums, listNotShownNote, NO_ROWS_YET, renderTable } from "@/lib/benefit-table/chat";
 import { escapeText, PAGES_LEFT_OUT, PAGES_NOTE, spouseMeant, type Household } from "@/lib/simple-chat/library";
 import { LEFT_OUT_AMOUNT, NOTHING_SHOWN, libraryGroups, readModelAnswer, stayBlock, stayDaysSaid, verifyAnswer } from "@/lib/simple-chat/verify";
 import { CONFIRM_AMOUNT_STEP } from "@/lib/simple-chat/declutter";
@@ -395,8 +395,16 @@ async function integration() {
     const at = asked.findIndex((x) => x.startsWith("[card]"));
     assert.ok(at >= 0, asked.join(" | "));
     assert.match(asked[at + 1], /a 90-day waiting period printed for this cover runs from 19\/10\/2026 to 17\/01\/2027\. If the event falls within this period, this amount is not paid/);
-    for (const q of ["I broke my hip, how much would I get if I claim?", "My hip is fractured. If it is covered, how much?", "I can no longer walk. If it is a hip fracture, how much?"])
-      assert.ok(!(await said(q)).some((x) => x.startsWith("[card]")), q);
+    for (const q of ["I broke my hip, how much would I get if I claim?", "My hip is fractured. If it is covered, how much?", "I can no longer walk. If it is a hip fracture, how much?"]) {
+      const told = await said(q);
+      assert.ok(!told.some((x) => x.startsWith("[card]")), q);
+      // The cover left out is named with its waiting period, once (live 14 Dec: a S$300,000 cover went unexplained).
+      const notes = told.filter((x) => / \(Lim Ah Kow\): left out of this answer because its 90-day waiting period runs from 19\/10\/2026 to 17\/01\/2027, and an event within that period is not paid\. If the event is after 17\/01\/2027, say when and ask again; the insurer confirms\.$/.test(x));
+      assert.equal(notes.length, 1, told.join(" | "));
+      assert.ok(!told.some((x) => /S\$|\d{1,3},\d{3}/.test(x.replace(/\d{2}\/\d{2}\/\d{4}/g, "")) && x.includes("left out of this answer")), "no amount in the note");
+    }
+    // The what-if answer, whose card is shown, gets no such note.
+    assert.ok(!asked.some((x) => x.includes("left out of this answer")), asked.join(" | "));
   });
   await atest("in the app's chat turn, the table rides with the documents and the row's amount is what is saved", async () => {
     const t = await turn(hip, true);
@@ -1639,6 +1647,18 @@ test("a card inside a waiting period is never shown: the model gives the period 
   const old = ci("R950", "01/01/2020"), fresh = ci("R951", "20/10/2026");
   // Inside a period that applies, or may apply: hidden. Past it, or one that does not apply: shown.
   assert.deepEqual(shown(old, { applies: "yes", days: 90, from: "20/10/2026" }), { labels: 0, why: ["the event falls inside its 90-day waiting period"] });
+  // It is named with the period, and no other "left out" note is needed for it; a cover hidden for any other reason is not.
+  const hidden = (row: ChatRow, waiting: unknown, eventFit: unknown = "on_list") => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", text: "x", person: "Lim Ah Kow", document: null, quote: null, amount: null,
+    percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, row: row.id, eventFit, waiting }] }, [...rows, row], PRINTS, new Date("2026-10-23T02:00:00Z")).report;
+  const inside = hidden(old, { applies: "yes", days: 90, from: "20/10/2026" });
+  assert.deepEqual(inside.waitingHidden?.map((w) => [w.person, w.days, w.from, w.ends]), [["Lim Ah Kow", 90, "20/10/2026", "18/01/2027"]]);
+  assert.equal(inside.dropped[0].notFit, true);
+  const noted = noteWaitingHidden([] as { id: string; kind: string; text: string }[], inside, (id, text) => ({ id, kind: "uncertainty", text }));
+  assert.equal(noted.length, 1);
+  assert.match(noted[0].text, /^.+ \(Lim Ah Kow\): left out of this answer because its 90-day waiting period runs from 20\/10\/2026 to 18\/01\/2027/);
+  assert.equal(noteWaitingHidden(noted, inside, (id, text) => ({ id, kind: "uncertainty", text })).length, 1, "never twice");
+  for (const [w, fit] of [[{ applies: "yes", days: 90, from: null }, "on_list"], [null, "on_list"], [{ applies: "yes", days: 90, from: "20/10/2026" }, "not_on_list"]] as const)
+    assert.equal(hidden(w === null ? fresh : old, w, fit).waitingHidden, undefined, JSON.stringify([w, fit]));
   assert.equal(shown(old, { applies: "unsure", days: 90, from: "20/10/2026" }).labels, 0);
   assert.equal(shown(old, { applies: "yes", days: 90, from: "20/10/2026" }, "on_list", new Date("2027-01-18T02:00:00Z")).labels, 1);
   assert.equal(shown(old, { applies: "yes", days: 90, from: "20/10/2026" }, "on_list", new Date("2027-01-17T02:00:00Z")).labels, 0);

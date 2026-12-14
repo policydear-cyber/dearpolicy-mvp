@@ -73,6 +73,9 @@ export type RowReport = {
   /** Cards shown although a dated waiting period has not ended, because the household gave no date for the event: each
    * gets a note with the day the waiting period ends (noteWaitingUndated). */
   waitingUndated?: { label: string; name: string; person: string; ends: string; from: string; days: number }[];
+  /** Cards left out because the event falls inside a dated waiting period: each gets a note naming the cover, its person
+   * and the period, even when the answer's own words name the cover (noteWaitingHidden). */
+  waitingHidden?: { name: string; person: string; ends: string; from: string; days: number }[];
   /** Covers of the same kind as a card's (critical illness, death ...), held by a person who has a card, with a figure in
    * the table, that the answer never mentions: named in one note so a documented benefit is never silently left out
    * (noteAlsoInDocuments). */
@@ -1027,6 +1030,8 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
   // Rows kept although a dated waiting period has not ended, because no date was given for the event (eventUndated).
   const undated = eventUndated(question, earlier);
   const waitingKept = new Map<string, { days: number; from: number }>();
+  // Rows ruled out because the event falls inside a dated waiting period: the household hears which cover and until when.
+  const waitingHid = new Map<string, { days: number; from: number }>();
   for (const x of pointed) {
     const r = x && x.kind === "amount" && typeof x.row === "string" ? byId.get(x.row.trim().toUpperCase()) : undefined;
     // A cover still inside a waiting period for the event is ruled out with its twins, like one the event is not listed for.
@@ -1049,7 +1054,11 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
       : PREMIUM_ROW.test(r.benefit) ? null
       : undated && datedWaiting(x, today) ? (waitingKept.set(r.id, datedWaiting(x, today)!), null)
       : insideWaiting(x, r, today, household);
-    if (r && why) for (const o of rows) if (!ruledOut.has(o.id) && (o.id === r.id || (o.personId === r.personId && samePolicy(o, r) && o.qualifier === r.qualifier && sameBenefit(o.benefit, r.benefit)))) ruledOut.set(o.id, why);
+    if (r && why) for (const o of rows) if (!ruledOut.has(o.id) && (o.id === r.id || (o.personId === r.personId && samePolicy(o, r) && o.qualifier === r.qualifier && sameBenefit(o.benefit, r.benefit)))) {
+      ruledOut.set(o.id, why);
+      const dated = why.startsWith("the event falls inside its ") ? datedWaiting(x, today) : null;
+      if (dated) waitingHid.set(o.id, dated);
+    }
   }
   // Every row the model itself gives a card for: a person's own card from the model (with its own conditions) is never
   // replaced by a spread one made from another person's card (forNobody).
@@ -1071,7 +1080,15 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
     // the event not on that list, is never shown (live run 23 Oct, H2). Decided per card, never read from the prose.
     // The answer says why only when its own words name the cover or benefit; otherwise the household hears an amount was
     // left out (Critic R143-2).
-    if (raw.eventFit === "not_on_list" || ruledOut.has(row.id) || ruledOut.has(named.id)) { report.dropped.push({ why: ruledOut.get(named.id) ?? ruledOut.get(row.id) ?? `the event is not on ${names(row)}'s list`, text, notFit: namesRow(said, row, rows) }); continue; }
+    if (raw.eventFit === "not_on_list" || ruledOut.has(row.id) || ruledOut.has(named.id)) {
+      // Inside a dated waiting period: the note names the cover and the period (noteWaitingHidden), so no other note is needed.
+      const hid = raw.eventFit === "not_on_list" ? undefined : waitingHid.get(named.id) ?? waitingHid.get(row.id);
+      if (hid && !row.premium) {
+        const w = { name: names(row), person: baseName(row.person), days: hid.days, from: dayText(hid.from), ends: dayText(hid.from + hid.days) };
+        if (!(report.waitingHidden ??= []).some((o) => o.name === w.name && o.person === w.person)) report.waitingHidden.push(w);
+      }
+      report.dropped.push({ why: ruledOut.get(named.id) ?? ruledOut.get(row.id) ?? `the event is not on ${names(row)}'s list`, text, notFit: hid ? true : namesRow(said, row, rows) }); continue;
+    }
     const person = matchMember(household, typeof raw.person === "string" ? raw.person : null);
     if (!person || person !== baseName(row.person)) { report.dropped.push({ why: `the row is ${row.person}'s, not ${raw.person ?? "nobody's"}`, text }); continue; }
     // A row that pays for one kind of fracture ("(Other Fracture)", "Simple Fracture due to Accident: Arm"), when the
@@ -2424,6 +2441,17 @@ export function noteAlsoInDocuments<T extends { id: string; kind: string; text: 
  * (live check 13 Dec: an early-stage cancer question left out a S$50,000 early crisis cover and a S$100,000 critical
  * illness cover because the pages shown did not list the illnesses). */
 export const listNotShownNote = (label: string) => `${label.replace(/[.\s]+$/, "")}: paid only for the conditions on this cover's own list, which the pages shown do not print. If this is one of them, it pays the amount above; the insurer confirms whether it is.`;
+/** The note for a cover left out because the event falls inside its dated waiting period. */
+export function waitingHiddenNote(name: string, person: string, days: number, from: string, ends: string): string {
+  return `${name} (${person}): left out of this answer because its ${days}-day waiting period runs from ${from} to ${ends}, and an event within that period is not paid. If the event is after ${ends}, say when and ask again; the insurer confirms.`;
+}
+/** One note for each cover left out because the event falls inside its dated waiting period (live 14 Dec: a S$300,000
+ * critical illness cover was left out of a told-event answer whose own words named the plan but never said why). */
+export function noteWaitingHidden<T extends { id: string; kind: string; text: string }>(statements: T[], report: RowReport, make: (id: string, text: string) => T): T[] {
+  const had = new Set(statements.map((s) => s.text));
+  const add = (report.waitingHidden ?? []).map((w) => waitingHiddenNote(w.name, w.person, w.days, w.from, w.ends)).filter((t) => !had.has(t));
+  return add.length ? [...statements, ...[...new Set(add)].map((t, i) => make(`waiting-hidden-${i + 1}`, t))] : statements;
+}
 /** Under each card kept inside a dated waiting period (no date given for the event), the day that period ends. */
 export function noteWaitingUndated<T extends { id: string; kind: string; text: string; amount?: unknown; personName?: string | null }>(statements: T[], report: RowReport, make: (id: string, text: string) => T): T[] {
   const left = [...(report.waitingUndated ?? [])];
