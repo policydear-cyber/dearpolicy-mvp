@@ -1281,10 +1281,17 @@ test("a plan's own sum insured, whose name says nothing of what it pays on, says
     for (const kind of ["fact", "uncertainty", "benefit_terms"]) assert.equal(noteBareSums([said(kind), card], rep, (id, text): S3 => ({ id, kind: "uncertainty", text })).length, 2, kind);
   }
   // Only a cover's own sum insured line: not its premium, not another of its rows, not a sum insured read from elsewhere.
-  for (const extra of [{ premium: true }, { benefit: "Cash value" }, { linkWhy: "the benefit table" }] as Partial<ChatRow>[]) {
+  for (const extra of [{ premium: true }, { benefit: "Cash value" }, { benefit: "Critical Illness Sum Assured" }, { benefit: "FlexiSaver Protection Plus Sum Assured for accidental death" }] as Partial<ChatRow>[]) {
     const other = sumRow("R954", "FlexiSaver Protection Plus", extra);
     const fromRows = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", row: other.id, text: "Cover.", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null }] }, [...rows, other], HOUSE);
     assert.deepEqual(fromRows.report.bareSums ?? [], [], JSON.stringify(extra));
+  }
+  // The same figure read back as a schedule row named for the plan ("PruFlexiCash Protection Plus Sum Assured", live 14 Dec
+  // after a re-read) is the same bare sum, whatever row it came from.
+  for (const benefit of ["FlexiSaver Protection Plus Sum Assured", "Basic Sum Assured", "Sum Assured", "Sum insured, dated 01/01/2020"]) {
+    const named = sumRow("R957", "FlexiSaver Protection Plus", { benefit, linkWhy: "the benefit table" });
+    const fromNamed = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", row: named.id, text: "Cover.", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null }] }, [...rows, named], HOUSE);
+    assert.equal((fromNamed.report.bareSums ?? []).length, 1, benefit);
   }
   // The product's own name counts: a "Hospital Income" plan's sum insured is named for what it pays on.
   const hosp = sumRow("R955", "Protection Plus", { product: "Hospital Income Plan" });
