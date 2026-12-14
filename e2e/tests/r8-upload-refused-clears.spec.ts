@@ -98,3 +98,14 @@ test("a photo the server can't read (a HEIC saved as .jpg) is let go too", async
     await expect(page.getByRole("button", { name: /Upload and read/ })).toBeDisabled();
   }
 });
+
+test("an iPhone HEIC photo is told how to get a photo that can be read", async ({ page }) => {
+  await mock(page);
+  await page.goto("/policies");
+  await page.setInputFiles("#up-file", pdf);
+  await page.setInputFiles("#up-file", { name: "IMG_0413.HEIC", mimeType: "image/heic", buffer: Buffer.from("....ftypheic synthetic") });
+  await expect(page.locator(".upload-status.error")).toContainText("Share or export the photo as a JPEG");
+  await expect(page.getByTestId("upload-drop")).not.toContainText("travel-schedule.pdf");
+  await page.setInputFiles("#up-file", sheet);
+  await expect(page.locator(".upload-status.error")).toContainText("That file type can't be read.");
+});

@@ -138,6 +138,11 @@ function fileRefused(err: UploadError): boolean {
   return !!err.reasonCode && FILE_REFUSED.has(err.reasonCode);
 }
 const WRONG_KIND = "That file type can't be read. Use a PDF, Word (.docx), scan or photo.";
+/** An iPhone photo (HEIC/HEIF) is a photo, so "use a photo" would read oddly: say how to get one that can be read. */
+const HEIC_PHOTO = "iPhone photos in HEIC format can't be read yet. Share or export the photo as a JPEG, or take a screenshot of it, and upload that.";
+function kindRefusal(files: { name: string; type: string }[]): string {
+  return files.some((f) => /\.hei[cf]$/i.test(f.name) || /^image\/hei[cf]/i.test(f.type)) ? HEIC_PHOTO : WRONG_KIND;
+}
 /** The same limits the upload itself enforces (components/upload-document.ts), said before the file is shown as chosen. */
 function sizeRefusal(f: File): string | null {
   if (f.size <= 0) return "That file is empty. Choose another.";
@@ -404,7 +409,7 @@ export default function PoliciesPage() {
   }
   /** A file chosen in the picker: phones offer any file, so the same rules as a drop apply before it is shown as chosen. */
   function pickFile(next: File | null) {
-    if (next && !acceptedUpload(next)) { refuseFile(WRONG_KIND); return; }
+    if (next && !acceptedUpload(next)) { refuseFile(kindRefusal([next])); return; }
     const tooBig = next && sizeRefusal(next);
     if (tooBig) { refuseFile(tooBig); return; }
     setFile(next); if (!next || !isPdf(next)) setPdfPassword("");
@@ -418,7 +423,7 @@ export default function PoliciesPage() {
     // A file dropped while one is uploading would vanish when that upload finishes and clears the box.
     if (busy) { setStatusIsError(false); setStatus("Wait for this upload to finish, then add the next file."); return; }
     const next = dropped.find(acceptedUpload);
-    if (!next) { refuseFile(WRONG_KIND); return; }
+    if (!next) { refuseFile(kindRefusal(dropped)); return; }
     const tooBig = sizeRefusal(next);
     if (tooBig) { refuseFile(tooBig); return; }
     setFile(next); if (!isPdf(next)) setPdfPassword("");
