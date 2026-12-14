@@ -578,6 +578,8 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .question-label { font-size: var(--fs-xs); color: var(--brand-ink); font-weight: 650; }
 .fact-question > strong { font-size: var(--fs-lg); line-height: 1.35; }
 .fact-question > small { font-size: var(--fs-xs); line-height: 1.45; color: var(--ink-2); }
+.fact-question-pointer { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--ink-2); }
+.fact-question { scroll-margin-block: var(--sp-6); }
 .quick-replies { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
 .quick-replies button { border: 1px solid var(--brand); background: var(--surface); color: var(--brand-ink); border-radius: 999px; padding: var(--sp-2) var(--sp-3); min-height: 40px; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; transition: background var(--t-hover) var(--ease), color var(--t-hover) var(--ease); }
 .quick-replies button:hover:not(:disabled) { background: var(--brand); color: var(--on-brand); }

@@ -821,4 +821,21 @@ test("Document details: each label sits above its value (a definition list the s
   }
 });
 
+test("Ask: an answer that waits on a fact says so at its top and jumps to the question, which stays below, once", () => {
+  const chat = read("app/chat/page.tsx");
+  // The line: only on the answer the household can still answer, only when something sits between it and the question.
+  assert.match(chat, /\{message\.role==="assistant"&&message\.answer\?\.questions\.length&&!message\.answer\.invalidated&&index===messages\.length-1&&\(showsCards\(message\.answer\)\|\|uniqueSteps\(message\.answer\.nextSteps\)\.length\|\|message\.answer\.insurerContacts\?\.some\(c=>c\.items\?\.length\)\)\?<FactQuestionPointer target=\{factQuestionId\(message\.id\?\?String\(index\),message\.answer\.questions\[0\]\.id\)\}\/>:null\}/);
+  assert.match(chat, />One more fact can change this answer\. <a className="text-link" href=\{`#\$\{target\}`\} onClick=\{go\}>Answer the question below <span aria-hidden="true">↓<\/span><\/a><\/p>/);
+  // It points at the real card: the same id function on both ends, and the card keeps its place after the steps.
+  assert.match(chat, /<div className="fact-question" key=\{q\.id\} id=\{factQuestionId\(message\.id\?\?String\(index\),q\.id\)\}>/);
+  assert.equal((chat.match(/questions\.map\(q=><div className="fact-question"/g) ?? []).length, 1, "a turn's question card is drawn once");
+  assert.ok(chat.indexOf("<FactQuestionPointer target=") < chat.indexOf('<div className="fact-question" key='), "the line comes first");
+  assert.ok(chat.indexOf("dj-live-3") < chat.indexOf('<div className="fact-question" key='), "steps still come before the card");
+  // The jump respects reduced motion and moves focus to the first answer control without a second scroll.
+  assert.match(chat, /const still = window\.matchMedia\?\.\("\(prefers-reduced-motion: reduce\)"\)\.matches;\n\s*card\.scrollIntoView\(\{ block: "center", behavior: still \? "auto" : "smooth" \}\);/);
+  // A typed fact's field wins over the "Not sure" button that comes before it.
+  assert.match(chat, /\(card\.querySelector<HTMLElement>\("input:not\(:disabled\), textarea:not\(:disabled\)"\) \?\? card\.querySelector<HTMLElement>\("button:not\(:disabled\)"\)\)\?\.focus\(\{ preventScroll: true \}\);/);
+  assert.match(read("app/globals.css"), /\n\.fact-question-pointer \{ margin: 0 0 var\(--sp-2\); font-size: var\(--fs-sm\); color: var\(--ink-2\); \}/);
+});
+
 console.log(`V1.1 customer-screen regressions: ${passed} passed${process.exitCode ? ", some FAILED" : ""}.`);

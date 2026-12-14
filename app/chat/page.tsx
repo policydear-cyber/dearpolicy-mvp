@@ -48,6 +48,22 @@ const shown=answerText,words=codeWords;
 /** The next steps, then how to reach the insurer as the household's documents print it. While a question is open, the
  * steps and contacts are drawn above it instead (below). */
 const nextStepsAfter=(answer?:ChatAnswer)=>{if(answer?.questions.length)return null;const steps=uniqueSteps(answer?.nextSteps);return steps.length||answer?.insurerContacts?.length?<>{steps.length?<div className="next-steps" data-testid="next-step"><strong>{steps.length>1?"Next steps":"Next step"}</strong>{steps.length>1?<ol>{steps.map((step,i)=><li key={i} data-testid="next-step-item">{shown(step)}</li>)}</ol>:<p data-testid="next-step-item">{shown(steps[0])}</p>}</div>:null}<InsurerContacts contacts={answer?.insurerContacts}/></>:null;};
+/** When an answer waits on a fact, its question card comes after the cards, the next steps and the insurer's contacts
+ * (dj-live-3: steps are never collapsed behind a question). A long answer then hid the one thing that would make it right
+ * thousands of pixels down (live check, 14 Dec), so the answer opens with one line that says so and jumps to it. The
+ * question itself stays where it is, once. Never on an answer marked out of date. */
+function FactQuestionPointer({ target }: { target: string }) {
+  const go = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    const card = document.getElementById(target); if (!card) return;
+    event.preventDefault();
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    card.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
+    // A date or written fact is typed in its field, which comes after a "Not sure" button: focus the field, not the button.
+    (card.querySelector<HTMLElement>("input:not(:disabled), textarea:not(:disabled)") ?? card.querySelector<HTMLElement>("button:not(:disabled)"))?.focus({ preventScroll: true });
+  };
+  return <p className="fact-question-pointer" data-testid="fact-question-pointer">One more fact can change this answer. <a className="text-link" href={`#${target}`} onClick={go}>Answer the question below <span aria-hidden="true">↓</span></a></p>;
+}
+const factQuestionId=(messageId:string,questionId:string)=>`q-${messageId}-${questionId}`.replace(/[^A-Za-z0-9_-]/g,"-");
 /** Keeps the open conversation in the address bar, so a reload (or a
  * closed tab reopened from history) returns to it -- and to its pending
  * answer -- instead of starting a new chat. */
@@ -447,6 +463,7 @@ function ChatContent(){
         <div className="message-label">{message.role==="user"?"You":"DearPolicy"}</div><div className="message-body">{/* Round 6: a question is presented once, by its card below; the body never repeats it. */}
           {/* An answer that arrives with checked statements is shown as cards (bottom line, one card per amount, sources one tap
               away); the same text otherwise, as before. A claim assessment keeps its own layout. */}
+          {message.role==="assistant"&&message.answer?.questions.length&&!message.answer.invalidated&&index===messages.length-1&&(showsCards(message.answer)||uniqueSteps(message.answer.nextSteps).length||message.answer.insurerContacts?.some(c=>c.items?.length))?<FactQuestionPointer target={factQuestionId(message.id??String(index),message.answer.questions[0].id)}/>:null}
           {(()=>{const cards=message.role==="assistant"&&showsCards(message.answer);return <>
           {cards?<AnswerCards answer={message.answer as Parameters<typeof AnswerCards>[0]["answer"]} render={text=>readableDates(customerAnswerText(shown(text)))} prose={[message.content??"",...(message.answer!.details??[])]} sources={<SourceList citations={message.answer!.citations}/>} after={nextStepsAfter(message.answer)} stepsFirst={asksWhatToDo(all.slice(0,index).reverse().find(m=>m.role==="user")?.content)}/>:null}
           {/* A turn that stopped before answering is drawn as a stop, with one tap to a narrower question. */}
@@ -457,7 +474,7 @@ function ChatContent(){
           {message.answer?.invalidated?<div className="alert" role="note" data-testid="answer-invalidated" data-reason={message.answer.invalidated.reason}><strong>{message.answer.invalidated.reason==="superseded"?"Replaced.":"Out of date."}</strong> {({policy_deleted:"A policy document this answer relied on has been deleted, so it no longer describes your cover.",documents_added:"Documents have been added since this answer, so it may no longer be right.",person_unlinked:"Someone this answer was about has since been removed from the document it relied on.",superseded:"This answer was replaced by the corrected answer below."} as Record<string,string>)[message.answer.invalidated.reason]??"This answer no longer describes your cover."}</div>:null}
           {/* dj-live-3: while a question is open, the supported practical steps are shown ahead of it (never collapsed behind it). */}
           {(()=>{const steps=uniqueSteps(message.answer?.nextSteps);return message.answer?.questions.length?<>{steps.length?<div className="next-steps" data-testid="next-step"><strong>{steps.length>1?"Next steps":"Next step"}</strong>{steps.length>1?<ol>{steps.map((step,i)=><li key={i} data-testid="next-step-item">{shown(step)}</li>)}</ol>:<p data-testid="next-step-item">{shown(steps[0])}</p>}</div>:null}<InsurerContacts contacts={message.answer.insurerContacts}/></>:null;})()}
-          {message.answer?.questions.map(q=><div className="fact-question" key={q.id}><div className="question-label">A fact that changes this answer</div><strong>{shown(q.text)}</strong><small>{shown(q.why)}</small>
+          {message.answer?.questions.map(q=><div className="fact-question" key={q.id} id={factQuestionId(message.id??String(index),q.id)}><div className="question-label">A fact that changes this answer</div><strong>{shown(q.text)}</strong><small>{shown(q.why)}</small>
             <div className="quick-replies">{(q.id==="claim_person"||q.id==="rag_person")&&message.answer?.personCandidates?.length?message.answer.personCandidates.map(p=><button key={p.id} disabled={busy||index!==messages.length-1} onClick={()=>void sendText(p.label,p.id)}>{p.label}</button>):q.options?.map(option=><button key={option} disabled={busy||index!==messages.length-1} onClick={()=>void sendText(option)}>{option}</button>)}</div>
             {/* A date or a free-text fact is answered in place: the reply
                 restates the question so the fact it answers is unambiguous. */}
