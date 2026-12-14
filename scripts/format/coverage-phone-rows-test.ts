@@ -26,12 +26,22 @@ test("on a phone the page link is a 44px target", () => {
 });
 
 test("on a phone the cover header's page link is a 44px target too, inside the phone block, after its 32px rule", () => {
-  const rule = ".cov-cover-head .pg { min-height: 44px; min-width: 44px; }";
+  const rule = ".cov-cover-head .pg { min-height: 44px; min-width: 44px; justify-content: flex-start; }";
   const i = css.lastIndexOf(rule);
   assert.ok(i > 0, "rule present");
   const media = css.lastIndexOf("@media (max-width: 720px)", i);
   assert.ok(media > 0 && !css.slice(media, i).includes("}\n}"), "inside a phone media block");
   assert.ok(i > css.lastIndexOf(".cov-cover-head .pg { font-size: var(--fs-sm); min-height: 32px;"), "after the 32px rule, so it wins");
+});
+
+test("on a phone the cover header's premium wraps as one line under the sum, never a narrow column beside it", () => {
+  const rule = ".cov-cover-head .cov-si { display: flex; flex-wrap: wrap; align-items: center;";
+  const i = css.lastIndexOf(rule);
+  assert.ok(i > 0, "rule present");
+  const media = css.lastIndexOf("@media (max-width: 720px)", i);
+  assert.ok(media > 0 && !css.slice(media, i).includes("}\n}"), "inside a phone media block");
+  assert.ok(i > css.lastIndexOf(".cov-si { text-align: left; grid-template-columns: auto auto;"), "after the old two-column phone rule");
+  assert.match(css, /\.cov-cover-head \.cov-si small \{ display: inline-flex; flex-wrap: wrap;/);
 });
 
 test("the new rules sit inside the phone media query, after the old ones", () => {
