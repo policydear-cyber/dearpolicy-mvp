@@ -2631,6 +2631,8 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
   .cov-table td.p { grid-column: 2; grid-row: 2; }
   /* The page link beside the amount is a full finger-sized target now that it has its own line (Critic, PR 784). */
   .cov-table td.p .pg, .cov-key li .pg { min-height: 44px; min-width: 44px; font-size: var(--fs-sm); text-decoration: underline; text-underline-offset: 2px; }
+  /* The cover header's own page link too (Live tester, 14 Dec: it measured 32px on a phone). */
+  .cov-cover-head .pg { min-height: 44px; min-width: 44px; }
 }
 /* Premiums: each person's total is the dark sheet at the top of their section, so what their cover costs is the first
    thing read; what the total leaves out is a dashed panel (the unresolved line Coverage uses), one item per policy group,

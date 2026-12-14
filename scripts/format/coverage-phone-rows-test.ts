@@ -25,6 +25,15 @@ test("on a phone the page link is a 44px target", () => {
   assert.match(css, /\.cov-table td\.p \.pg, \.cov-key li \.pg \{ min-height: 44px; min-width: 44px;/);
 });
 
+test("on a phone the cover header's page link is a 44px target too, inside the phone block, after its 32px rule", () => {
+  const rule = ".cov-cover-head .pg { min-height: 44px; min-width: 44px; }";
+  const i = css.lastIndexOf(rule);
+  assert.ok(i > 0, "rule present");
+  const media = css.lastIndexOf("@media (max-width: 720px)", i);
+  assert.ok(media > 0 && !css.slice(media, i).includes("}\n}"), "inside a phone media block");
+  assert.ok(i > css.lastIndexOf(".cov-cover-head .pg { font-size: var(--fs-sm); min-height: 32px;"), "after the 32px rule, so it wins");
+});
+
 test("the new rules sit inside the phone media query, after the old ones", () => {
   const i = css.lastIndexOf("grid-template-areas: \"b b\" \"v pg\"");
   const media = css.lastIndexOf("@media (max-width: 720px)", i);
