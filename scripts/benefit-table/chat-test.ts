@@ -1292,10 +1292,39 @@ test("a plan's own sum insured, whose name says nothing of what it pays on, says
   }
   // The same figure read back as a schedule row named for the plan ("PruFlexiCash Protection Plus Sum Assured", live 14 Dec
   // after a re-read) is the same bare sum, whatever row it came from.
-  for (const benefit of ["FlexiSaver Protection Plus Sum Assured", "Basic Sum Assured", "Sum Assured", "Sum insured, dated 01/01/2020"]) {
+  for (const benefit of ["FlexiSaver Protection Plus Sum Assured", "Protection Plus Sum Assured", "Basic Sum Assured", "Sum Assured", "Sum insured, dated 01/01/2020"]) {
     const named = sumRow("R957", "FlexiSaver Protection Plus", { benefit, linkWhy: "the benefit table" });
     const fromNamed = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", row: named.id, text: "Cover.", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null }] }, [...rows, named], HOUSE);
     assert.equal((fromNamed.report.bareSums ?? []).length, 1, benefit);
+  }
+  // Plan names with punctuation are cut the same way on both sides (TE #766 HIGH); "Sum"/"Assured" in a plan name never
+  // take the row's own words away.
+  for (const plan of ["Pro Lifetime Protector - Max", "Max-Plus Saver", "O'Brien Plan", "Guard.Plan v2", "Plan (A+)", "Smart & Safe", "Care/Shield", "Guard \u2013 Plus", "L'Avenir Plan", "Assured Saver"]) {
+    for (const benefit of plan === "Assured Saver" ? ["Sum Assured"] : [`${plan} Sum Assured`, "Sum Assured"]) {
+      const named = sumRow("R960", plan, { benefit, linkWhy: "the benefit table" });
+      const fromNamed = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", row: named.id, text: "Cover.", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null }] }, [...rows, named], HOUSE);
+      assert.equal((fromNamed.report.bareSums ?? []).length, 1, benefit);
+    }
+  }
+  // The row may write the name with other punctuation than the plan does.
+  for (const [plan, benefit] of [["Max-Plus Saver", "Max Plus Saver Sum Assured"], ["Guard Plus", "Guard-Plus Sum Assured"]]) {
+    const named = sumRow("R961", plan, { benefit, linkWhy: "the benefit table" });
+    const fromNamed = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", row: named.id, text: "Cover.", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null }] }, [...rows, named], HOUSE);
+    assert.equal((fromNamed.report.bareSums ?? []).length, 1, benefit);
+  }
+  // A list cover given as "list_not_shown" keeps its card and its list note only, also beside a "not printed" (TE #762 gap).
+  {
+    const ecc = sumRow("R959", "Early Crisis Cover Provider", { benefit: "Coverage against 10 early critical illnesses" });
+    const st = (x: Record<string, unknown>) => ({ kind: "fact", text: "x", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, row: null, eventFit: null, waiting: null, ...x });
+    const fr = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st(notFound), st({ kind: "amount", row: ecc.id, text: "Cover.", eventFit: "list_not_shown" })] }, [...rows, ecc], HOUSE);
+    assert.equal(fr.report.labels.length, 1);
+    assert.deepEqual((fr.report.bareSums ?? []).filter((x) => !x.listed), []);
+  }
+  // A section or qualifier naming the event counts as the cover naming it (Critic #758).
+  for (const extra of [{ section: "Death Benefit" }, { qualifier: "on critical illness" }] as Partial<ChatRow>[]) {
+    const sect = sumRow("R958", "FlexiSaver Protection Plus", extra);
+    const fromSect = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", row: sect.id, text: "Cover.", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null }] }, [...rows, sect], HOUSE);
+    assert.deepEqual(fromSect.report.bareSums ?? [], [], JSON.stringify(extra));
   }
   // The product's own name counts: a "Hospital Income" plan's sum insured is named for what it pays on.
   const hosp = sumRow("R955", "Protection Plus", { product: "Hospital Income Plan" });
