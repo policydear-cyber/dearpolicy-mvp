@@ -18,7 +18,7 @@ import { CAP_WORDS, POLICY_START } from "./check";
 import { noteMultiple, sameNote, type Multiplier, type RowFacts } from "./multiplier";
 import { withoutChildLimit } from "./child-limit";
 import { kindSettled, kindsForInjury, namedKinds, rowFractureKind } from "./fracture-kind";
-import { printedDay, singaporeDay } from "./dates";
+import { dayText, printedDay, singaporeDay } from "./dates";
 import { moneyFiguresIn } from "@/lib/chat/answer-verification";
 import { MONEY_SIGN, anyMoneyFigures, statedCurrencyCode } from "@/lib/format/currency";
 import { PREMIUM } from "@/lib/coverage/table-figures";
@@ -70,6 +70,9 @@ export type RowReport = {
   /** The labels of cards for a list cover (critical illnesses, listed injuries) whose list the pages shown do not print
    * (eventFit "list_not_shown"): each gets a note that the insurer confirms whether the event is on the list. */
   listNotShown?: { label: string; name: string; person: string }[];
+  /** Cards shown although a dated waiting period has not ended, because the household gave no date for the event: each
+   * gets a note with the day the waiting period ends (noteWaitingUndated). */
+  waitingUndated?: { label: string; name: string; person: string; ends: string; from: string; days: number }[];
   /** A card for a cover's own sum insured whose cover names no event it is paid on, given in an answer about an event
    * (noteBareSums). */
   bareSums?: { label: string; name: string; person: string; event: boolean; listed?: boolean }[];
@@ -722,7 +725,7 @@ export function renderTable(rows: ChatRow[]): string {
     `${documentId(r.docIndex)} page ${r.source.page}`].filter(Boolean).join(" | ");
   return `\n<benefit_table>
 Each person's benefit table, as their Coverage page shows it. One row per line: id | person | cover | benefit | qualifier | figure | conditions | where printed.
-For every statement that gives a row's amount, or points at one ("this amount"), set "eventFit": "on_list" when the row pays only for what a list names (critical illnesses, early critical illnesses, listed injuries) and the event asked about is on that list; "not_on_list" when it pays only for a list and the event is not on it (that card is never shown, so say in a fact that it is not on the list); "list_not_shown" when it pays only for a list and the pages shown do not print that list, or do not say whether the event is on it (the card is shown with a note that the insurer confirms it; never leave such a row out or call it not covered); "any_event" when the row is not limited to a list and pays on the event itself; "not_described" when the row pays only if a further thing happened that the household has not said happened, even one that often follows such an event (an ambulance was used, a hospital or intensive care stay, equipment bought, a death: that card is never shown either, so say in a fact what it needs); "no_event" when the question names no event (asking what a benefit is, or what a person has, is no event). For an event, give every row that pays on it, also one paid for a family member (per child, for a spouse), saying its condition. For a statement about an event ("on_list", "list_not_shown" or "any_event"), set "waiting" when a waiting period printed for the row's cover could apply to it: {"applies": "yes", "unsure" or "no" (whether it covers this event), "days": its length in days as printed (3 months is 90), "from": the date it runs from as printed for this person (the policy's issue, start or cover date, as DD/MM/YYYY)}; null when the cover prints no waiting period. The app compares those dates with today and never shows a card inside a waiting period that applies or may apply, so say why in a fact. Set "period" for every statement; for an amount whose cover prints its own period of cover (a trip's dates, a policy's start and end): {"from": its first day, "to": its last day, as printed (DD/MM/YYYY, "" when not printed), "eventOn": the date the event happened as the household said it (DD/MM/YYYY; today's date when they say it is happening now; "" when they did not say when)}; all three "" when no period is printed for the cover. Every policy on file is treated as in force: never say a cover has ended, expired, lapsed or not started because of a printed date or period, and never leave an amount out for that reason. Set "row" to the id of the row it gives and "rowBenefit" to that row's benefit name, copied exactly from the table ("" for a statement with no row; the app leaves out a card whose name is not its row's), and leave "amount" and "percentOf" null: the app fills in the row's figure. Give only amounts that are a row here, always with its id, also when you read the figure in another document (a premium on a tax invoice is the premium row); an amount no row shows is not given (say in a "fact" what the documents print instead). The person must be that row's person. A row "for child" or "per family" is only that; say so in the text. A projected figure is not guaranteed; say so.
+For every statement that gives a row's amount, or points at one ("this amount"), set "eventFit": "on_list" when the row pays only for what a list names (critical illnesses, early critical illnesses, listed injuries) and the event asked about is on that list; "not_on_list" when it pays only for a list and the event is not on it (that card is never shown, so say in a fact that it is not on the list); "list_not_shown" when it pays only for a list and the pages shown do not print that list, or do not say whether the event is on it (the card is shown with a note that the insurer confirms it; never leave such a row out or call it not covered); "any_event" when the row is not limited to a list and pays on the event itself; "not_described" when the row pays only if a further thing happened that the household has not said happened, even one that often follows such an event (an ambulance was used, a hospital or intensive care stay, equipment bought, a death: that card is never shown either, so say in a fact what it needs); "no_event" when the question names no event (asking what a benefit is, or what a person has, is no event). For an event, give every row that pays on it, also one paid for a family member (per child, for a spouse), saying its condition. For a statement about an event ("on_list", "list_not_shown" or "any_event"), set "waiting" when a waiting period printed for the row's cover could apply to it: {"applies": "yes", "unsure" or "no" (whether it covers this event), "days": its length in days as printed (3 months is 90), "from": the date it runs from as printed for this person (the policy's issue, start or cover date, as DD/MM/YYYY)}; null when the cover prints no waiting period. The app compares those dates with today and hides a card inside a waiting period that applies or may apply, unless the household gave no date for the event (then the card says when the period ends), so say in a fact what the waiting period covers and when it ends, never whether an amount is shown. Set "period" for every statement; for an amount whose cover prints its own period of cover (a trip's dates, a policy's start and end): {"from": its first day, "to": its last day, as printed (DD/MM/YYYY, "" when not printed), "eventOn": the date the event happened as the household said it (DD/MM/YYYY; today's date when they say it is happening now; "" when they did not say when)}; all three "" when no period is printed for the cover. Every policy on file is treated as in force: never say a cover has ended, expired, lapsed or not started because of a printed date or period, and never leave an amount out for that reason. Set "row" to the id of the row it gives and "rowBenefit" to that row's benefit name, copied exactly from the table ("" for a statement with no row; the app leaves out a card whose name is not its row's), and leave "amount" and "percentOf" null: the app fills in the row's figure. Give only amounts that are a row here, always with its id, also when you read the figure in another document (a premium on a tax invoice is the premium row); an amount no row shows is not given (say in a "fact" what the documents print instead). The person must be that row's person. A row "for child" or "per family" is only that; say so in the text. A projected figure is not guaranteed; say so.
 On an amount statement, set "multiplierNote" to "" unless one of the row's own conditions pays a multiple of its amount in one case (paid at double, doubled, twice, treble, N times, 150% of the amount) and the household's words about the event asked about now speak of that case (said it happened, or asked whether it pays more); then copy that one condition exactly as the row's conditions print it. The app keeps the row's single amount on the card and adds beside it, in the condition's own printed words, what is paid if that case applies, worked out within the row's maximum; never write that multiplied amount yourself, and never say whose case it is or that it applies. Example: a row's conditions print "Note: loss of sight in both eyes is paid at twice the amount" and the household writes "Tomas lost the sight in both eyes in the accident": set it to that note on Tomas's card. Leave it "" on every other statement.
 ${rows.map((r) => escapeText(line(r))).join("\n")}
 </benefit_table>`;
@@ -745,6 +748,58 @@ const onList = (fit: unknown) => fit === "on_list" || fit === "list_not_shown";
 const LIST_COVER = /\b(?:critical|dread|crisis|cancer|heart\s+attack|stroke|ci|(?:major|serious)\s+(?:illness|disease)|early[\s-]+(?:stage|critical)|specified|listed|scale|schedule\s+of\s+(?:injuries|conditions)|fractures?|dismemberment)\b/i;
 // A screening or check-up benefit is paid for a test, not a listed condition, whatever illness it names (TE #741 LOW 1).
 const listCover = (r: ChatRow) => { const t = `${r.cover} ${r.benefit} ${r.section ?? ""}`; return LIST_COVER.test(t) && !/\b(?:screening|check[\s-]?ups?|tests?|vaccinations?)\b/i.test(t); };
+/** A waiting period the model read as applying or maybe applying, with its length and start printed, that has not ended
+ * today: its days and first day. */
+function datedWaiting(raw: Record<string, unknown>, today: number): { days: number; from: number } | null {
+  const w = raw.waiting as { applies?: unknown; days?: unknown; from?: unknown } | null | undefined;
+  if (!w || typeof w !== "object" || w.applies === "no") return null;
+  const days = typeof w.days === "number" && Number.isInteger(w.days) && w.days > 0 ? w.days : null;
+  const from = printedDay(w.from);
+  return days != null && from != null && today < from + days ? { days, from } : null;
+}
+/** The household asks what would be paid if something happened ("what do we get if diagnosed with a critical illness"),
+ * and nothing they wrote says when, or that it has already happened. Then "today" is not the event's date: a card inside
+ * a dated waiting period is shown with the day that period ends, never hidden (live 14 Dec: a S$300,000 critical illness
+ * cover started 19/10/2026 was left out of "what do we each get if diagnosed", though most illnesses on its list have
+ * no waiting period and nobody said when). */
+/** Anything that says when, or that the event has happened or is happening: kept hidden as before (Critic #804 MED: "Dad was
+ * diagnosed with cancer, what would we get?" is not a "what if"). When unsure, it counts as said. */
+const WEEKDAY = "(?:mon|tues|wednes|thurs|fri|satur|sun)day";
+const EVENT_WORD = String.raw`(?:diagnosed|admitted|hospitali[sz]ed|warded|injured|hurt|operated|told|found|confirmed|discharged|treated|bitten|involved|knocked|hit|struck|in\s+(?:the\s+)?(?:hospital|icu|intensive|a\s+coma)|(?:a|an)\s+(?:\w+\s+)?(?:heart\s+attack|stroke|fall|fracture|seizure|surgery|operation|accident))`;
+const SAYS_WHEN = new RegExp([
+  String.raw`\b(?:today|tonight|yesterday|ago|just|already|currently|now|recently|earlier|lately|since)\b`,
+  String.raw`\b(?:last|this|past|on)\s+(?:night|morning|afternoon|evening|week|weekend|month|year|few|${WEEKDAY})\b`,
+  String.raw`\b${WEEKDAY}\b`,
+  // Was, were, had, got + an event word, with up to two words between ("was just told", "got into a car accident"): always said.
+  // ("If I were to be diagnosed" is a conditional, not a past event.) Present wording ("has cancer", "is in hospital") is a
+  // fact only outside a conditional clause, which EVENT_NAMED below checks.
+  String.raw`\b(?:was|were(?!\s+to\b)|had|got|gotten)\s+(?:\w+\s+){0,2}?${EVENT_WORD}\b`,
+  String.raw`\b(?:passed\s+away|died|broke|broken|fractured|crashed|fell|slipped|collapsed|suffered|sustained|underwent|developed|contracted|happened|occurred)\b`,
+  String.raw`\b(?:has|have)\s+been\b`,
+  String.raw`\b\d{1,2}\s*[/.-]\s*\d{1,2}(?:\s*[/.-]\s*\d{2,4})?\b`,
+  String.raw`\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)`,
+  String.raw`\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b`,
+  String.raw`\b(?:in|on|since)\s+(?:19|20)\d{2}\b`,
+].join("|"), "i");
+/** Any word for an illness, an injury, a treatment or a stay: the event. Broad on purpose (TE #804 MED-HIGH: "has stage 2
+ * breast cancer", "the scan showed cancer", "is on dialysis", "kena cancer" were read as "what if"). */
+const EVENT_NAMED = /\b(?:cancer\w*|tumou?r\w*|malignan\w*|carcinoma\w*|leuk\w*|lymphoma\w*|aneurysm\w*|stroke\w*|heart|cardiac|bypass|attack\w*|parkinson\w*|dementia|alzheimer\w*|diagnos\w*|biops\w*|scans?|x-?rays?|results?|doctors?|specialists?|chemo\w*|radio\w*|dialysis|transplant\w*|surger\w*|operat\w*|procedures?|treat\w*|therap\w*|hospital\w*|ward\w*|icu|intensive|a&e|emergency|coma\w*|unconscious\w*|consciousness|ill|illness\w*|sick\w*|unwell|disease\w*|conditions?|patients?|remission|terminal\w*|dying|die[ds]?|death|dead|deceased|passed|disab\w*|blind\w*|deaf\w*|paraly\w*|amputat\w*|injur\w*|hurt|fractur\w*|broke\w*|accident\w*|crash\w*|fell|fall\w*|kidney\w*|liver|lungs?|brain|organ\w*|critical\w*|pregnan\w*|miscarr\w*|disorders?|syndrome\w*|infect\w*|dengue|covid\w*)\b/i;
+/** A conditional clause: from its marker to the next stop or question word ("if I have a stroke" in "If I have a stroke,
+ * what would I get?"). */
+const IF_CLAUSE = /\b(?:if|in\s+case|suppose|supposing|should\s+(?:\w+\s+){1,2}(?:be|get|need)|were\s+\w+\s+to)\b[^,.;:?!\n]*?(?=[,.;:?!\n]|\b(?:what|how|which|would|will|can|could|shall|then)\b|$)/gi;
+/** Undated only when every word naming the event sits inside a conditional clause of this question, no earlier message
+ * names one outside such a clause, and nothing says when or that it happened. Anything else keeps the card hidden as before
+ * (safe side: a card shown inside its waiting period for an event that has happened is a wrong amount). */
+export function eventUndated(question: string, earlier: readonly string[] = []): boolean {
+  const clauses = question.match(IF_CLAUSE) ?? [];
+  if (!clauses.some((c) => EVENT_NAMED.test(c))) return false;
+  const outside = (t: string) => t.replace(IF_CLAUSE, " ");
+  return ![question, ...earlier].some((t) => SAYS_WHEN.test(t) || EVENT_NAMED.test(outside(t)));
+}
+/** The note under a card shown inside a dated waiting period that the household gave no date for. */
+export function waitingUndatedNote(name: string, days: number, from: string, ends: string): string {
+  return `${name}: a ${days}-day waiting period printed for this cover runs from ${from} to ${ends}. If the event falls within this period, this amount is not paid; the insurer confirms whether it does.`;
+}
 function insideWaiting(raw: Record<string, unknown>, row: ChatRow, today: number, household: Household): string | null {
   // Only for an event: a cover listed with no event asked about ("what is Alex covered for") is not a payment.
   if (!onList(raw.eventFit) && raw.eventFit !== "any_event") return null;
@@ -931,6 +986,9 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
   const pointed = pointedRows((json as { statements: Record<string, unknown>[] }).statements, rows, household);
   const ruledOut = new Map<string, string>();
   const today = singaporeDay(now);
+  // Rows kept although a dated waiting period has not ended, because no date was given for the event (eventUndated).
+  const undated = eventUndated(question, earlier);
+  const waitingKept = new Map<string, { days: number; from: number }>();
   for (const x of pointed) {
     const r = x && x.kind === "amount" && typeof x.row === "string" ? byId.get(x.row.trim().toUpperCase()) : undefined;
     // A cover still inside a waiting period for the event is ruled out with its twins, like one the event is not listed for.
@@ -950,7 +1008,9 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
       // card always says it is a limit and what it is printed for (scopeOnCard).
       : r.combinedLimit && (onList(x.eventFit) || x.eventFit === "any_event") && !(asksOverallMost(question) && readsAsLimit(r)) ? `${names(r)} is the most paid for several benefits together, not what this event pays`
       // A premium is charged, never paid on an event: no waiting period or cover dates hide it (live run 23 Oct, A6).
-      : PREMIUM_ROW.test(r.benefit) ? null : insideWaiting(x, r, today, household);
+      : PREMIUM_ROW.test(r.benefit) ? null
+      : undated && datedWaiting(x, today) ? (waitingKept.set(r.id, datedWaiting(x, today)!), null)
+      : insideWaiting(x, r, today, household);
     if (r && why) for (const o of rows) if (!ruledOut.has(o.id) && (o.id === r.id || (o.personId === r.personId && samePolicy(o, r) && o.qualifier === r.qualifier && sameBenefit(o.benefit, r.benefit)))) ruledOut.set(o.id, why);
   }
   // Every row the model itself gives a card for: a person's own card from the model (with its own conditions) is never
@@ -1169,6 +1229,9 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
         if (r.combinedLimit && (onList(raw.eventFit) || raw.eventFit === "any_event")) limitsOnEvent.push({ row: r, st });
         // A list cover whose list the pages shown do not print: its card is shown, never left out (missing wording is no
         // exclusion), and the answer says the insurer confirms whether the event is on the list (noteListNotShown).
+        const kept = r === row ? waitingKept.get(named.id) ?? waitingKept.get(row.id) : undefined;
+        if (kept && !r.premium) { const label = String(st.text), name = names(r), cut = label.startsWith(name) ? label.indexOf(": ", name.length) : -1;
+          (report.waitingUndated ??= []).push({ label, name: cut > 0 ? label.slice(0, cut) : name, person: baseName(r.person), days: kept.days, from: dayText(kept.from), ends: dayText(kept.from + kept.days) }); }
         if (r === row && raw.eventFit === "list_not_shown" && !r.premium) { const label = String(st.text), name = names(r), cut = label.startsWith(name) ? label.indexOf(": ", name.length) : -1;
           (report.listNotShown ??= []).push({ label, name: cut > 0 ? label.slice(0, cut) : name, person: baseName(r.person) }); }
         // A cover's own sum insured, where the cover's name says nothing of what it is paid on ("PruFlexiCash Protection
@@ -2237,6 +2300,24 @@ export function noteLeftOutAmounts<T extends { id: string; kind: string; text: s
  * (live check 13 Dec: an early-stage cancer question left out a S$50,000 early crisis cover and a S$100,000 critical
  * illness cover because the pages shown did not list the illnesses). */
 export const listNotShownNote = (label: string) => `${label.replace(/[.\s]+$/, "")}: paid only for the conditions on this cover's own list, which the pages shown do not print. If this is one of them, it pays the amount above; the insurer confirms whether it is.`;
+/** Under each card kept inside a dated waiting period (no date given for the event), the day that period ends. */
+export function noteWaitingUndated<T extends { id: string; kind: string; text: string; amount?: unknown; personName?: string | null }>(statements: T[], report: RowReport, make: (id: string, text: string) => T): T[] {
+  const left = [...(report.waitingUndated ?? [])];
+  if (!left.length) return statements;
+  const had = new Set(statements.map((s) => s.text));
+  const out: T[] = [];
+  let n = 0;
+  for (const s of statements) {
+    out.push(s);
+    if (!s.amount) continue;
+    const at = left.findIndex((x) => x.label === s.text && x.person === baseName(s.personName ?? ""));
+    if (at < 0) continue;
+    const w = left.splice(at, 1)[0], text = waitingUndatedNote(w.name, w.days, w.from, w.ends);
+    if (!had.has(text)) { out.push(make(`waiting-undated-${++n}`, text)); had.add(text); }
+  }
+  return out;
+}
+
 export function noteListNotShown<T extends { id: string; kind: string; text: string; amount?: unknown; personName?: string | null }>(statements: T[], report: RowReport, make: (id: string, text: string) => T): T[] {
   // One note for each such card, found by its label and its person: two people's cards share a label, and only the one
   // given as "list_not_shown" gets the note (Critic #741 MED 2).
