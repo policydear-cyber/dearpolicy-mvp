@@ -2,6 +2,7 @@
 
 import { Icon } from "@/components/icons";
 import { PolicySheet } from "@/components/policy-sheet";
+import { shownChatTitle } from "@/lib/chat/title";
 import { useCanManageHousehold } from "@/components/household-role";
 import Link from "next/link";
 import { FormEvent,Suspense,useCallback,useEffect,useRef,useState } from "react";
@@ -464,8 +465,8 @@ function ChatContent(){
       {/* Many saved chats ask nearly the same thing (live check, 14 Dec): a find box over the loaded titles and names. */}
       {history.length>=HISTORY_FIND_FROM?<div className="field history-find"><label htmlFor="history-find">Find a chat</label><input id="history-find" type="search" value={historyFind} onChange={e=>{setHistoryFind(e.target.value);setConfirmClearHistory(false);setConfirmDeleteChatId(null);}} placeholder="A word from the question, or a name" autoComplete="off" aria-describedby={historyCursor?"history-find-note":undefined}/>{historyCursor?<small id="history-find-note" className="field-note">Looks in the chats loaded so far. Load more chats to look further back.</small>:null}</div>:null}
       {!history.length?<p>No previous chats yet.</p>:!foundChats.length?<p data-testid="history-find-none" role="status">No saved chat matches these words.</p>:<ul>{foundChats.map(chat=><li key={chat.id}>
-        <button className="history-open" disabled={busy} onClick={()=>void restore(chat.id)} aria-current={conversationId===chat.id?"true":undefined}>{chat.title}<small>{chatPerson(chat)} · {chatWhen(chat)}</small></button>
-        {canManage&&<button className={`mini-button${confirmDeleteChatId===chat.id?" danger armed":""}`} onClick={()=>void removeChat(chat.id)} aria-label={"Delete chat: "+(chat.title.trim()||"Untitled")+", "+chatPerson(chat)+", "+chatWhen(chat)}>{confirmDeleteChatId===chat.id?"Confirm delete":"Delete"}</button>}
+        <button className="history-open" disabled={busy} onClick={()=>void restore(chat.id)} aria-current={conversationId===chat.id?"true":undefined}>{shownChatTitle(chat.title)}<small>{chatPerson(chat)} · {chatWhen(chat)}</small></button>
+        {canManage&&<button className={`mini-button${confirmDeleteChatId===chat.id?" danger armed":""}`} onClick={()=>void removeChat(chat.id)} aria-label={"Delete chat: "+shownChatTitle(chat.title)+", "+chatPerson(chat)+", "+chatWhen(chat)}>{confirmDeleteChatId===chat.id?"Confirm delete":"Delete"}</button>}
         {confirmDeleteChatId===chat.id&&<button className="mini-button" onClick={()=>setConfirmDeleteChatId(null)}>Cancel</button>}
       </li>)}</ul>}
       {historyCursor?<button className="mini-button" onClick={()=>void refreshHistory(historyCursor).catch(()=>setHistoryError("Could not load more chats."))}>Load more chats</button>:null}

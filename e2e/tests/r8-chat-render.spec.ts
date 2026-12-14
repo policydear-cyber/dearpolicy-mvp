@@ -375,6 +375,31 @@ for (const size of SIZES) {
       });
     });
 
+    test("Previous chats: a title cut at the saved limit ends with an ellipsis, a shorter one does not, an empty one reads Untitled chat", async ({ page }) => {
+      // Saved titles are the first question cut to 100 characters.
+      const cut = "Is the Accident Death and Dismemberment III rider on Charmaine's PruFlexiCash Protection Plus still ".slice(0, 100);
+      const whole = "Is the Accident Death and Dismemberment rider on Charmaine's PruFlexiCash Protection Plus in force?";
+      expect(cut.length).toBe(100);
+      expect(whole.length).toBeLessThan(100);
+      const chats = [
+        { id: "l-1", family_member_id: null, title: cut, updated_at: "2026-11-13T08:00:00Z", revision: "1" },
+        { id: "l-2", family_member_id: null, title: whole, updated_at: "2026-11-12T08:00:00Z", revision: "1" },
+        { id: "l-3", family_member_id: null, title: "   ", updated_at: "2026-11-11T08:00:00Z", revision: "1" },
+      ];
+      await mockHousehold(page, {});
+      await page.route("**/api/chat/history?*", (route) => route.request().method() === "GET" ? json(route, { conversations: chats, nextCursor: null }) : route.fallback());
+      await openChat(page);
+      const list = page.locator("details.chat-history");
+      await list.locator("summary").click();
+      const rows = list.locator(".history-open");
+      await expect(rows.nth(0)).toContainText(`${cut.trimEnd()}…Whole family`);
+      await expect(rows.nth(1)).toContainText(`${whole}Whole family`);
+      await expect(rows.nth(1)).not.toContainText("…");
+      await expect(rows.nth(2)).toContainText("Untitled chatWhole family");
+      await expect(list.getByRole("button", { name: "Delete chat: Untitled chat, Whole family, 11 Nov 2026", exact: true })).toHaveCount(1);
+      await expect(list.getByRole("button", { name: `Delete chat: ${cut.trimEnd()}…, Whole family, 13 Nov 2026`, exact: true })).toHaveCount(1);
+    });
+
     test("Previous chats: a short list has no find box", async ({ page }) => {
       await mockHousehold(page, {});
       await openChat(page);

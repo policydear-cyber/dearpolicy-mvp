@@ -7,6 +7,7 @@ import { legacyState } from "./facts";
 import { guardChatAnswer } from "./output-guard";
 import { maskIdentityNumbers } from "./identity-numbers";
 import type { Conversation, ConversationState, HistoryToken } from "./types";
+import { CHAT_TITLE_MAX } from "./title";
 
 export class ChatConflict extends Error {}
 /** Round 9: the household's message as typed, when the chat read it in plainer words; it is what the history shows. */
@@ -54,7 +55,7 @@ export async function openConversation(args: { accountId:string; memberId:string
   }
   const result = await query<Conversation>(
     "INSERT INTO chat_conversations(account_id,family_member_id,title) VALUES($1,$2,$3) RETURNING id,account_id,family_member_id,title,revision,state",
-    [args.accountId,args.memberId,args.title.slice(0,100)]);
+    [args.accountId,args.memberId,args.title.slice(0,CHAT_TITLE_MAX)]);
   return normalize(result.rows[0]);
 }
 export async function assignConversationMember(conversation:Conversation,memberId:string){
