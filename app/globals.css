@@ -2650,3 +2650,12 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .home-dates .home-dates-names { list-style: none; margin: var(--sp-1) 0 var(--sp-1); padding: 0; display: grid; gap: var(--sp-1); }
 .home-dates .home-dates-names li { position: relative; padding-left: var(--sp-4); font-size: var(--fs-sm); font-weight: 600; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere; }
 .home-dates .home-dates-names li::before { content: ""; position: absolute; left: 2px; top: .5em; width: 8px; height: 8px; border-radius: 50%; border: 1.5px dashed var(--unresolved-line); }
+
+/* Ask: a worked-out amount (a calculation, a claim estimate, a conditional amount) whose kind of cover is not named gets
+   the same plain, dashed look as a printed one (PR 783), instead of a grey header that reads like accident's slate
+   (Test engineer, PR 783). Only the look changes: the amount, its words and its sources are as before. */
+.answer-card:not(.printed)[data-card="other"] { border: 1.5px dashed var(--unresolved-line); }
+.answer-card:not(.printed)[data-card="other"] .answer-card-amount { background: var(--surface-2); color: var(--ink); border-bottom: 1.5px dashed var(--unresolved-line); }
+.answer-card:not(.printed)[data-card="other"] .answer-card-amount strong { color: var(--ink); }
+.answer-card:not(.printed)[data-card="other"] .answer-card-amount small { color: var(--muted); }
+.answer-card:not(.printed)[data-card="other"] .answer-card-icon { background: transparent; border: 1.5px dashed var(--unresolved-line); color: var(--ink-2); }
