@@ -2338,7 +2338,10 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
   for (const r of rows) { const k = rowKind(r); if (k !== "other" && !coverKinds.has(coverOf(r))) coverKinds.set(coverOf(r), k); }
   const kindOf = (r: ChatRow) => { const k = rowKind(r); return k !== "other" ? k : coverKinds.get(coverOf(r)) ?? "other"; };
   // A cover the answer names in its words, with no row, was considered too (TE #808 LOW).
-  const said = list.map((x) => [x.text, x.fullText].filter((t) => typeof t === "string").join(" ")).join(" ").toLowerCase();
+  // Each person's words: the statements about that person and those about no one (TE #810 MED: one person's Early Crisis
+  // Cover named in the answer is not the other person's).
+  const saidFor = (who: string) => list.filter((x) => typeof x.person !== "string" || !x.person.trim() || baseName(x.person) === who)
+    .map((x) => [x.text, x.fullText].filter((t) => typeof t === "string").join(" ")).join(" ").toLowerCase();
   const kinds = new Map<string, Set<string>>();
   for (const id of carded) {
     const r = byId.get(id);
@@ -2356,14 +2359,23 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
     // A waiver rider pays the premiums, never the event's benefit (Critic #808 LOW 3).
     if (/\bwaiv/i.test(`${r.cover} ${r.benefit}`)) continue;
     if (r.figure.kind !== "printed" && r.figure.kind !== "worked_out") continue;
-    // Never a figure in the note: a money figure in a cover's own name is taken out (TE #808 LOW).
-    const name = (r.cover || r.product || "").replace(new RegExp(`${MONEY_SIGN}\\s?\\d[\\d,]*(?:\\.\\d+)?`, "g"), " ").replace(/\s+/g, " ").trim();
-    if (!name || (name.length >= 4 && said.includes(name.toLowerCase()))) continue;
+    // Never a figure in the note: any number in a cover's own name is taken out, with its sign and a k/m (TE #808, #810 LOW).
+    const name = (r.cover || r.product || "").replace(new RegExp(`(?:${MONEY_SIGN}\\s?)?\\d[\\d,.]*(?:\\s?(?:k|m|mil|million|thousand)\\b)?`, "gi"), " ").replace(/\s+/g, " ").trim();
+    if (!name || namedIn(name, saidFor(who))) continue;
     const people = out.get(name) ?? [];
     if (!people.includes(who)) people.push(who);
     out.set(name, people);
   }
   return [...out.entries()].map(([cover, people]) => ({ cover, people }));
+}
+/** Words any cover may be called by: a name of only these is never taken as said ("Take care", "a critical illness"). */
+const GENERIC_COVER_WORDS = new Set(("critical illness illnesses care cover coverage plan plus benefit benefits life health insurance protection sum assured insured "
+  + "basic rider group term accident accidental hospital medical early major the of and for with").split(" "));
+/** A cover's whole name, as words on word boundaries, in the answer's words; a name of generic words only never counts. */
+function namedIn(name: string, text: string): boolean {
+  const words = name.toLowerCase().split(/[^\p{L}\d]+/u).filter(Boolean);
+  if (!words.length || words.every((w) => GENERIC_COVER_WORDS.has(w))) return false;
+  return new RegExp(`(?<![\\p{L}\\d])${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^\\p{L}\\d]+")}(?![\\p{L}\\d])`, "u").test(text);
 }
 const andList = (items: string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 export const alsoInNote = (items: { cover: string; people: string[] }[]) =>

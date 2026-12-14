@@ -1781,6 +1781,19 @@ test("in an answer about an event, a cover of the same kind the answer never men
   const withPlus = [...rows, ci, plus("Sum Assured", "R984"), plus("Coverage against 10 early critical illnesses", "R985")];
   assert.deepEqual(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, withPlus, HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn, [{ cover: "LIVING CARE PLUS", people: ["Lim Ah Kow"] }]);
   assert.equal(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...rows, ci, plus("Sum Assured", "R984")], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn, undefined, "no row says what kind: not named");
+  // The kind from a twin row that holds no figure (so only the kind fallback can name it; TE #810 LOW).
+  assert.deepEqual(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...rows, ci, plus("Sum Assured", "R984"), { ...plus("Coverage against 10 early critical illnesses", "R985"), figure: { kind: "none" } as never }], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn, [{ cover: "LIVING CARE PLUS", people: ["Lim Ah Kow"] }]);
+  // Said only counts as the whole name, for that person or no one, and never for a name of generic words (TE #810 MED).
+  const fact = (text: string, person: string | null = "Lim Ah Kow") => ({ ...st("R980"), kind: "fact", row: null, amount: null, person, text });
+  const coverNamed = (cover: string, said: ReturnType<typeof fact>) => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980"), said] }, [...rows, ci, mk("R987", cover, "Critical illness lump sum")], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn?.map((x) => x.cover);
+  assert.deepEqual(coverNamed("CRITICAL ILLNESS", fact("The plan pays on a critical illness.")), ["CRITICAL ILLNESS"]);
+  assert.deepEqual(coverNamed("CARE", fact("Take care.")), ["CARE"]);
+  assert.deepEqual(coverNamed("EARLY CRISIS COVER", fact("Tan Mei Ling's Early Crisis Cover pays on early stages.", "Tan Mei Ling")), ["EARLY CRISIS COVER"]);
+  assert.deepEqual(coverNamed("EARLY CRISIS COVER", fact("Her early-crisis cover is separate.", null)), undefined);
+  assert.deepEqual(coverNamed("EARLY CRISIS COVER", fact("An earlyish crisis covers nothing.")), ["EARLY CRISIS COVER"]);
+  // No number of any kind from a cover's name (TE #810 LOW).
+  for (const [cover, want] of [["CRITICAL 300K PLAN", "CRITICAL PLAN"], ["CRITICAL 300,000 PLAN", "CRITICAL PLAN"], ["CRITICAL $300k PLAN", "CRITICAL PLAN"], ["CRITICAL US$1M PLAN", "CRITICAL PLAN"]])
+    assert.deepEqual(coverNamed(cover, fact("Nothing else.")), [want], cover);
   // Named in the answer's words with no row: considered, not named again (TE #808 LOW).
   assert.equal(run([st("R980"), { ...st("R980"), kind: "fact", row: null, amount: null, text: "Your Early Crisis Cover pays on early stages." }]).alsoIn, undefined);
   // A money figure in a cover's own name never reaches the note (TE #808 LOW).
