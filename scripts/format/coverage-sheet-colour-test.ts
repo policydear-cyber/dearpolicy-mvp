@@ -22,6 +22,12 @@ test("kind colours by name, the cover's own name first", () => {
   assert.equal(coverSheet("Daily Cash Plan", "Daily Cash Plan").card, "cash");
   assert.equal(coverSheet("Lifetime Protector", "Critical Illness Rider").card, "ci");
   assert.equal(coverSheet("Single Trip", "Travel").card, "travel");
+  assert.equal(coverSheet("Pro Lifetime Protector - Max", "DOUBLE CRITICAL COVER").card, "ci");
+  // Another kind in the cover's own name wins over the "critical cover" words; "non-critical" is not critical illness.
+  assert.equal(coverSheet("Family Plan", "Accident Critical Cover").card, "accident");
+  assert.equal(coverSheet("Family Plan", "Total and Permanent Disability Critical Cover").card, "disability");
+  assert.equal(coverSheet("Family Plan", "Hospital Critical Cover").card, "hospital");
+  assert.equal(coverSheet("Family Plan", "Non-Critical Cover").card, "other");
   assert.equal(coverSheet("Home Contents Insurance", "Home Contents Insurance").card, "property");
   assert.deepEqual(coverSheet("Group Term Life", "Group Term Life"), { card: "death", icon: "heart" });
   assert.deepEqual(coverSheet("Family Protector", "Hospital Cash Rider"), { card: "cash", icon: "cash" });
@@ -46,10 +52,11 @@ test("a live cover takes its kind's colour on Coverage", () => {
   assert.match(out, /data-testid="table-cover" data-card="hospital"/);
   assert.match(out, /<span class="cov-cover-icon"><svg/);
 });
-test("a cover its schedule marks as not in force is the plain sheet, with its status in words", () => {
+test("a cover its schedule marks as not in force is a plain dashed page, not the unknown-kind sheet, with its status in words", () => {
   const out = html([cover("c", "Lifetime Protector", "Critical Illness Rider", "Manual Lapse")]);
-  assert.match(out, /data-testid="table-cover" data-card="other"/);
+  assert.match(out, /data-testid="table-cover" data-card="lapsed"/);
   assert.doesNotMatch(out, /data-card="ci"/);
+  assert.doesNotMatch(out, /data-card="other"/);
   assert.match(out, /data-testid="table-not-in-force"/);
 });
 
