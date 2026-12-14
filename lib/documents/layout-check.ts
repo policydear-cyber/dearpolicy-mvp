@@ -558,7 +558,10 @@ function joinSplitImageLines(textReading: string, imageReading: string, held: Se
       // Neither half is a whole held line on its own: then it is two rows, not one row split.
       const whole = (t: ReturnType<typeof lineTokens>) => heldTokens.some((h) => sameLine(h, t));
       const both = lineTokens(`${a.trim()} ${b.trim()}`);
-      if (!whole(ta) && !whole(tb) && figureLine(both) && heldTokens.some((h) => sameLine(h, both))) { out.push(`${a.trim()} ${b.trim()}`); i++; joined = true; continue; }
+      // One half is words only (a wrapped name) or figures only (a row's last cells): two halves that each carry a label
+      // and a figure are two rows, even when the text layer fused them into one line (TE #785 MED).
+      const plainHalf = (t: ReturnType<typeof lineTokens>) => t.every((x) => typeof x === "string") || t.every((x) => typeof x === "number");
+      if (!whole(ta) && !whole(tb) && (plainHalf(ta) || plainHalf(tb)) && figureLine(both) && heldTokens.some((h) => sameLine(h, both))) { out.push(`${a.trim()} ${b.trim()}`); i++; joined = true; continue; }
     }
     out.push(a);
   }
