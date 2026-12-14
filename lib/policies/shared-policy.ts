@@ -15,7 +15,8 @@ export function sharedPolicyNote(owners: string[], selected: { id: string; name:
   if (!selected) return null;
   const at = owners.indexOf(selected.name);
   if (at < 0) return null;
-  const others = owners.filter((_, i) => i !== at);
+  // Another member with this person's own name is told apart from them, as on Coverage (shared-cover.ts; TE #782 LOW 1).
+  const others = owners.filter((_, i) => i !== at).map((o) => (o === selected.name ? `another household member named ${o}` : o));
   if (!others.length) return null;
   // One sum only when every sum this person has on the policy is the same: a person with two covers on it (a base plan and
   // a rider) has no one "own sum", and the safe sentence is shown instead (Critic M1).
@@ -35,7 +36,8 @@ export function sharedPolicyText(note: SharedPolicyNote, person: string, what = 
   // Plain words, the others named where the figure may be theirs (live 14 Dec: "may be for another person on it" read as
   // confusing beside a sum given for this person).
   // Only words of our own are capitalised: a name keeps its own case ("de Souza", Critic #782 LOW 1).
-  const cap = (t: string) => /^(?:another|an|this)\b/.test(t) ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+  // Only these openings are ours: a name that starts "an" or "this" keeps its case (TE #782 LOW 2).
+  const cap = (t: string) => /^(?:another household member named|an amount|this figure)\b/.test(t) ? t.charAt(0).toUpperCase() + t.slice(1) : t;
   const who = namesList(note.others);
   // With no own sum known, the figure may as well be this person's: both are named, neither ruled out (Critic #782 LOW 2).
   return `${cap(who)} ${note.others.length > 1 ? "are" : "is"} also on this policy. `
