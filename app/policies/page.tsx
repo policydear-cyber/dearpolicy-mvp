@@ -25,7 +25,7 @@ import { documentCardTitle, sameName, shownMatchedName } from "@/lib/policies/do
 import { authorityLabel, cardKindLabel, isOwnDocument, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
 import { uploadOverrideLine } from "@/lib/policies/upload-override";
 import { PolicyFolders } from "@/components/policy-folders";
-import type { FolderView } from "@/lib/policies/folder-view";
+import { cardFolderNames, type FolderView } from "@/lib/policies/folder-view";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 
 /* V1.1: the household library shows what each document is, whose it is and
@@ -176,9 +176,7 @@ export default function PoliciesPage() {
   /** The policy folders each document is in, by name, for the "In" line on its card (components/policy-folders.tsx). */
   const [folderNames, setFolderNames] = useState<Record<string, string[]>>({});
   const onFolders = useCallback((folders: FolderView[], title: (f: FolderView) => string) => {
-    const next: Record<string, string[]> = {};
-    for (const f of folders) for (const d of f.documents) (next[d.policyId] ??= []).push(title(f));
-    setFolderNames(next);
+    setFolderNames(cardFolderNames(folders, title));
   }, []);
   const previousActiveCount = useRef(0);
   const fileInput = useRef<HTMLInputElement | null>(null);

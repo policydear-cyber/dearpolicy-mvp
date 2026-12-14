@@ -141,3 +141,17 @@ export function policyStarters(docs: FolderDoc[], folders: FolderView[], handled
   }
   return out;
 }
+
+/**
+ * The policy folders named on each document's card ("In …"). A folder the household did not name and that holds only
+ * that one document is left out: its title is made from that same document, so the line would only repeat the card's
+ * insurer and title (Live tester, 14 Dec). A named folder, or one holding other documents, is always named.
+ */
+export function cardFolderNames(folders: FolderView[], title: (f: FolderView) => string): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const f of folders) {
+    if (!f.name && f.documents.length === 1) continue;
+    for (const d of f.documents) (out[d.policyId] ??= []).push(title(f));
+  }
+  return out;
+}

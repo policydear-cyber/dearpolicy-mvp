@@ -5,7 +5,7 @@
  *   npm run -s policies:folder-view-test */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { folderSuggestions, folderTitle, policyStarters, slotForRole, type FolderDoc, type FolderView } from "@/lib/policies/folder-view";
+import { cardFolderNames, folderSuggestions, folderTitle, policyStarters, slotForRole, type FolderDoc, type FolderView } from "@/lib/policies/folder-view";
 
 let passed = 0;
 const failures: string[] = [];
@@ -145,6 +145,20 @@ test("F2 a household with no document and no folder is not shown the section: it
   // After every hook and after the loading guard, so the list still loads and an existing folder still shows.
   assert.ok(src.indexOf("if (!ready) return null;") < src.indexOf("if (!documents.length && !folders.length"));
   assert.ok(src.indexOf("if (!documents.length && !folders.length") < src.indexOf('data-testid="policy-folders"'));
+});
+test("C1 a card names its folders, but not an unnamed folder of that document alone (it would repeat the card's title)", () => {
+  const t = (x: FolderView) => x.name ?? `auto-${x.id}`;
+  const alone = f({ id: "a", documents: [{ policyId: "s1", slot: "schedule" }] });
+  const pair = f({ id: "b", documents: [{ policyId: "s2", slot: "schedule" }, { policyId: "w2", slot: "wording" }] });
+  const namedAlone = f({ id: "c", name: "Mum's hospital plan", documents: [{ policyId: "s3", slot: "schedule" }] });
+  const empty = f({ id: "d", documents: [] });
+  assert.deepEqual(cardFolderNames([alone, pair, namedAlone, empty], t), { s2: ["auto-b"], w2: ["auto-b"], s3: ["Mum's hospital plan"] });
+  // A document in two folders: the unnamed folder of it alone is dropped, the other kept.
+  assert.deepEqual(cardFolderNames([f({ id: "x", documents: [{ policyId: "w", slot: "wording" }] }), f({ id: "y", documents: [{ policyId: "w", slot: "wording" }, { policyId: "s", slot: "schedule" }] })], t), { w: ["auto-y"], s: ["auto-y"] });
+});
+test("C2 the Documents page takes its card folder line from cardFolderNames", () => {
+  const src = readFileSync("app/policies/page.tsx", "utf8");
+  assert.ok(src.includes("setFolderNames(cardFolderNames(folders, title));"));
 });
 if (failures.length) { console.error(failures.join("\n")); console.error(`${passed} passed, ${failures.length} failed`); process.exit(1); }
 console.log(`folder-view: ${passed} passed, 0 failed`);
