@@ -2268,8 +2268,21 @@ function sumOnly(r: ChatRow): boolean {
   // matches the same name (TE #766 HIGH); a word goes only when every piece of it is one of the names' pieces.
   const pieces = (w: string) => w.toLowerCase().split(/[^\p{L}\d]+/u).filter(Boolean);
   const own = new Set(pieces([r.cover, r.product ?? "", r.plan ?? ""].join(" ")).filter((w) => !/^(?:sum|amount|insured|assured)$/.test(w)));
-  const left = benefitName(r.benefit).split(/\s+/).filter((w) => !pieces(w).every((x) => own.has(x))).join(" ");
-  return /^(?:basic\s+|plan\s+)?(?:sum|amount)\s+(?:insured|assured)(?:\s*\(\s*\))?(?:,\s*dated\b.*)?$/i.test(left.replace(/\s+/g, " ").trim());
+  const bare = (words: string[]) => /^(?:basic\s+|plan\s+)?(?:sum|amount)\s+(?:insured|assured)(?:\s*\(\s*\))?(?:,\s*dated\b.*)?$/i
+    .test(words.filter((w) => !pieces(w).every((x) => own.has(x))).join(" ").replace(/\s+/g, " ").trim());
+  const words = benefitName(r.benefit).split(/\s+/).filter(Boolean);
+  // A name holding "Sum" or "Assured" ("Assured Saver") never gives those words to `own`, so the row repeating the whole
+  // name ("Assured Saver Sum Assured") is also tried with that whole run of words taken out first (TE #766 LOW).
+  const named = [r.cover, r.product ?? "", r.plan ?? ""].map(pieces).filter((n) => n.length).map((n) => {
+    for (let i = 0; i < words.length; i++) {
+      const got: string[] = [];
+      let j = i;
+      while (j < words.length && got.length < n.length) got.push(...pieces(words[j++]));
+      if (got.length === n.length && got.every((x, k) => x === n[k])) return [...words.slice(0, i), ...words.slice(j)];
+    }
+    return null;
+  }).filter((w): w is string[] => !!w);
+  return bare(words) || named.some(bare);
 }
 /** A sum insured row (sumOnly) whose cover, product and plan name no kind of event: it says what the plan is
  * written for, never what it pays on. A cover named for its event ("Life", "Critical illness") is not one. */
