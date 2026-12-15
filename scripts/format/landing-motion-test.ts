@@ -71,10 +71,18 @@ test("M6 every animation and entrance sits inside prefers-reduced-motion: no-pre
 test("M7 the demo pile keeps one height per screen size (no jump when another question is picked) and its front document sits in the flow, clear of the answer", () => {
   assert.match(css, /\.landing-pile \{ grid-area: pile; position: relative; padding-bottom: 72px; \}/);
   assert.match(css, /\.landing-doc\[data-place="front"\] \{ position: relative;/);
-  assert.match(css, /\n\.landing-pile \{ min-height: 440px; \}/);
+  assert.match(css, /\n\.landing-pile \{ min-height: 452px; \}/);
   assert.match(css, /@media \(max-width: 720px\) \{ \.landing-pile \{ padding-bottom: 104px; min-height: 410px; \} \}/);
-  assert.match(css, /@media \(max-width: 360px\) \{ \.landing-pile \{ min-height: 470px; \} \}/);
+  assert.match(css, /@media \(max-width: 371px\) \{ \.landing-pile \{ min-height: 470px; \} \}/);
   assert.doesNotMatch(css, /\.landing-fan \.policy-sheet-head \{ white-space: nowrap/, "the closing fan's titles may wrap: one line cuts \"Hospital stay\" on a 320px phone");
+});
+
+test("M8 the outcomes stay careful and the fine print stays on the page, both announced as lists", () => {
+  assert.match(page, /<ul className="landing-steps" role="list">/);
+  assert.match(page, /<ul className="landing-fineprint" role="list" aria-label="Good to know">[\s\S]*FINE_PRINT\.map/);
+  assert.match(page, /title: "Clear on whose policy is whose"/, "no promise about who is covered: the product shows what each document lists");
+  assert.doesNotMatch(page, /who is covered for what/);
+  assert.match(page, /title: "All your family\\u2019s policies in one place"/, "the policies they upload, not every policy automatically");
 });
 
 console.log(`landing motion: ${passed} passed, ${failures.length} failed`);
