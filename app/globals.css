@@ -2729,6 +2729,9 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .premiums-nothing-yet > .button { justify-self: start; }
 @media (max-width: 480px) { .premiums-nothing-yet { grid-template-columns: minmax(0, 1fr); } .premiums-nothing-yet > :not(.nothing-yet-slot) { grid-column: 1; } .premiums-nothing-yet .nothing-yet-slot { grid-row: auto; width: 72px; } }
 
+/* Declutter (DC 15 Dec): small "open on a tap" toggles on Life stages and Who can sign in. */
+.life-nodates summary, .access-what summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 44px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); }
+.life-nodates p, .access-what p { margin: 0 0 var(--sp-2); }
 /* Premiums declutter (DC 15 Dec): "Not counted in the total" and "Payment records" fold; their heading is the toggle. */
 .premium-left-out { padding: 0; border: 0; background: none; }
 .premium-left-out > summary { cursor: pointer; min-height: 44px; margin: 0; list-style: none; }

@@ -132,7 +132,9 @@ export function HouseholdAccess() {
   return (
     <>
       <section className="section">
-        <div className="section-heading"><div><h2>Who can sign in</h2><p>People who sign in to this household with their own email. Everyone here sees the same family, documents and answers, and can use Ask DearPolicy. The household has one owner. Only the owner can upload or change documents, add or change family members, change settings, invite or remove people, download the household&rsquo;s data and delete it.</p></div></div>
+        <div className="section-heading"><div><h2>Who can sign in</h2><p>Everyone here sees the same family, documents and answers. The household has one owner.</p>
+          {/* What only the owner can do opens on a tap (DC 15 Dec: "UI still looks very cluttered"). */}
+          <details className="access-what"><summary>What only the owner can do</summary><p>Only the owner can upload or change documents, add or change family members, change settings, invite or remove people, download the household&rsquo;s data and delete it. Everyone can use Ask DearPolicy.</p></details></div></div>
         <div className="profile-list" data-testid="household-access">
           {members.map((member) => {
             const isSelf = member.userId === callerUserId;
