@@ -8,7 +8,9 @@
  * notes, from processing_message). Benefit rules not read get a note the page drops where the "Benefits not read yet"
  * status shows. A part this file does not know, or a flag with no reason, keeps the old sentence, so nothing flagged ever
  * goes unsaid. Pure. */
-export type ReviewNote = { key: string; title: string; what: string };
+/** `step` is the owner's next step ("Reading it again…"); the page shows it only to the owner, and a member reads who
+ * can act instead (new-household score round 8). */
+export type ReviewNote = { key: string; title: string; what: string; step?: string };
 
 const PAGE_NOT_FOUND: ReviewNote = {
   key: "source",
@@ -35,13 +37,13 @@ const PARTS: { whole: RegExp; note: ReviewNote | null }[] = [
   } },
   { whole: /Semantic search could not be built for this document[^;]*/gi, note: {
     key: "search", title: "Search for this document is limited",
-    what: "Answers about it match its exact words for now. Reading it again can fix this.",
+    what: "Answers about it match its exact words for now.", step: "Reading it again can fix this.",
   } },
   // Benefit rules not read: the card's status says "Benefits not read yet" only on some paths, so this note is given and
   // the page leaves it out where that status shows (`BENEFITS_NOTE_KEY`).
   { whole: /DearPolicy could not finish reading this document's benefit rules[^;]*/gi, note: {
     key: "benefits", title: "Benefits not read yet",
-    what: "DearPolicy couldn’t finish reading this document’s benefit rules, so its amounts aren’t on the Benefits page yet. Reading it again can try once more.",
+    what: "DearPolicy couldn’t finish reading this document’s benefit rules, so its amounts aren’t on the Benefits page yet.", step: "Reading it again can try once more.",
   } },
   // Said elsewhere on the card: nothing more here.
   { whole: /\d+ named insured (?:person is|people are) not linked(?: to a family profile)?/gi, note: null },
