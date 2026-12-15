@@ -73,7 +73,9 @@ export default function RecordsPage() {
   // Only the household owner can add a document, so only a confirmed owner is told to upload one: a confirmed member is
   // told the owner can, and until the role is known the page says neither.
   const role = useHouseholdRole(), isOwner = role === "owner";
-  const allEmpty = !!people?.length && people.every((person) => noPremium(person.premiums));
+  // A person whose documents print a premium that isn't counted (a note says why) or a policy still missing one is not
+  // "nothing found": they keep their own section and its note (Test engineer, PR 836).
+  const allEmpty = !!people?.length && people.every((person) => noPremium(person.premiums) && !person.premiums.note && !person.premiums.missing.length);
   // The premiums are added up on the server, which takes longer for a household with many documents: after a few seconds the
   // page says it is still working, so a long wait never looks frozen (Live tester 28 Nov: a blank wait of 14 seconds).
   const [slow,setSlow] = useState(false);
