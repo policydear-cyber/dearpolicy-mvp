@@ -911,6 +911,21 @@ test("a first-year premium printed once on the premium's page is its own row, gi
   assert.deepEqual((b2.statements ?? []).filter((x) => x.amount).map((x) => [x.amount!.text, x.group]), [["S$470.85", null], ["S$376.68", null]]);
   assert.deepEqual((b2.statements ?? []).filter((x) => /insurer decides/.test(x.text)), []);
 });
+test("a cover's own line says the cover's name once on its card (live 15 Dec: \"DOUBLE CRITICAL COVER (DOUBLE CRITICAL COVER, plan ...)\")", () => {
+  const amb = rows.find((r) => r.benefit === "Ambulance Cost")!;
+  const dcc = { ...amb, product: "AIA PRO LIFETIME PROTECTOR - MAX", cover: "DOUBLE CRITICAL COVER", plan: "AIA PRO LIFETIME PROTECTOR - MAX", benefit: "DOUBLE CRITICAL COVER",
+    figure: { kind: "printed", amount: 100000, currency: "SGD", unit: "lump_sum" } as typeof amb.figure, source: { ...amb.source, excerpt: "DOUBLE CRITICAL COVER 100,000.00" } };
+  const labels = coverLabels([dcc]);
+  assert.equal([...labels.values()][0], "DOUBLE CRITICAL COVER, plan AIA PRO LIFETIME PROTECTOR - MAX");
+  assert.equal(rowLabel(dcc, labels), "DOUBLE CRITICAL COVER (plan AIA PRO LIFETIME PROTECTOR - MAX).");
+  // Case differs: still once. The cover alone: no bracket.
+  assert.equal(rowLabel({ ...dcc, benefit: "Double Critical Cover" }, labels), "Double Critical Cover (plan AIA PRO LIFETIME PROTECTOR - MAX).");
+  assert.equal(rowLabel({ ...dcc, plan: null }, coverLabels([{ ...dcc, plan: null }])), "DOUBLE CRITICAL COVER.");
+  // Another benefit of the cover keeps the whole bracket.
+  assert.equal(rowLabel({ ...dcc, benefit: "Early stage critical illness" }, labels), "Early stage critical illness (DOUBLE CRITICAL COVER, plan AIA PRO LIFETIME PROTECTOR - MAX).");
+  // A name that only begins like the cover is not the cover.
+  assert.equal(rowLabel({ ...dcc, benefit: "DOUBLE CRITICAL COVER Booster" }, labels), "DOUBLE CRITICAL COVER Booster (DOUBLE CRITICAL COVER, plan AIA PRO LIFETIME PROTECTOR - MAX).");
+});
 test("a figure printed per child (or per incident) says so on its card, never as a family total (release-set H10)", () => {
   const amb = rows.find((r) => r.benefit === "Ambulance Cost")!;
   const fund = { ...amb, benefit: "Child Education Fund Benefit", figure: { kind: "printed", amount: 5000, currency: "SGD", unit: "lump_sum" } as typeof amb.figure, source: { ...amb.source, excerpt: "Child Education Fund Benefit* S$5,000 per child (up to 2 children)" } };
