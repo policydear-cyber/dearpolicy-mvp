@@ -1743,6 +1743,21 @@ function dayRulesIn(sentence: string): { starts: number[]; maxes: number[] } {
   for (const m of sentence.matchAll(/\b(?:up\s+to|at\s+most|max(?:imum)?(?:\s+of)?:?|for)\s+(?:(?:a\s+)?(?:maximum|total)\s+of\s+)?(?:[a-z]+\s+)?\(?(\d+)\)?\s+(?:continuous\s+|consecutive\s+)?days?\b/gi)) maxes.push(Number(m[1]));
   return { starts, maxes };
 }
+/** Applied to the checked answer: a daily card whose table row is paid only from a day after the whole stay the household
+ * describes ("from day 11", a 5-day stay) pays nothing for that stay. It is said so, with no amount, as the page check says
+ * it when it reads the rule itself (verify stayPays); the table's own first paid day decides when the page check reads none
+ * (live 15 Dec: a 5-day stay got a S$30-a-day card that starts on day 11, and nothing said it pays nothing). Only when every
+ * row behind the card's label starts after the stay. */
+export function noteStayBeforeDailyStart<T extends { kind: string; text: string; fullText?: string; amount?: unknown }>(statements: T[], report: RowReport, stay: number | null): T[] {
+  if (!stay || !Number.isInteger(stay) || stay < 1) return statements;
+  const a = `${stay === 11 || stay === 18 || String(stay).startsWith("8") ? "An" : "A"} ${stay}`;
+  return statements.map((s) => {
+    const rules = s.amount ? report.days?.[s.text] : undefined;
+    if (!rules?.length || !rules.every((r) => r.fromDay != null && r.fromDay > stay)) return s;
+    const text = `${s.text.replace(/[.\s]+$/, "")}. ${a}-day stay ends before this daily benefit starts, so it pays nothing for that stay.`;
+    return { ...s, kind: "fact", text, fullText: text, amount: null };
+  });
+}
 /** Applied to the checked answer: a sentence that states the daily cards' day rule twice over, both the same rule ("one
  * says after the 10th day for up to 30 days, the other says from the 11th to the 40th day"), sets one rule against itself.
  * It is left out, with its whole point when it opens that point (live run 23 Oct, H4; the B3 type). Only when every daily
