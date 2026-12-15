@@ -18,7 +18,7 @@ test("the reason strings tested here are still the ones ingest stores", () => {
   assert.ok(ingest.includes(BENEFIT.replace("document's", "document''s")), "benefit rules");
   assert.ok(ingest.includes(SEARCH), "search");
   for (const s of ["could not be source-verified", "linked to the profile it was uploaded to", "kept with the profile it was uploaded to",
-    "linked to the one family member whose name it prints", "not linked to a family profile", "could not be checked against the page image",
+    "linked to the one family member whose name it prints", "does not match a family profile, so it was linked to the profile it was uploaded to", "not named in it, so it was kept with the profile it was uploaded to", "not linked to a family profile", "could not be checked against the page image",
     "could not finish reading who this document covers", "has not finished reading who this document covers"]) assert.ok(ingest.includes(s), s);
 });
 test("benefit rules not read (the local-stack case, and a live model error): no 'couldn't find the page' line", () => {
@@ -33,7 +33,11 @@ test("amounts not source-verified keep the page-not-found sentence", () => {
 });
 test("kept with the uploaded-for person: asks to check the person, even with names joined by '; '", () => {
   assert.deepEqual(keys("The name on this document does not match a family profile, so it was linked to the profile it was uploaded to: Tan Wei Ming; Lee Mei Ling. Check this is the right person"), ["uploaded-for"]);
-  assert.deepEqual(keys("The people this document was read as covering are not named in it, so it was kept with the profile it was uploaded to. Check this is the right person"), ["uploaded-for"]);
+  // Not named at all (Critic, PR 842): never "the name doesn't match anyone in Family".
+  const unnamed = reviewNotes("The people this document was read as covering are not named in it, so it was kept with the profile it was uploaded to. Check this is the right person");
+  assert.deepEqual(unnamed.map((n) => n.key), ["uploaded-for-unnamed"]);
+  assert.match(unnamed[0].what, /doesn’t say who it covers/);
+  assert.doesNotMatch(unnamed[0].what, /doesn’t match anyone/);
   assert.deepEqual(keys("The people this document was read as covering are not named in it; it was linked to the one family member whose name it prints. Check this is the right person"), ["printed-name"]);
 });
 test("parts said elsewhere on the card add nothing; several parts each say theirs once", () => {

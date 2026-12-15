@@ -17,9 +17,13 @@ const PAGE_NOT_FOUND: ReviewNote = {
 
 const PARTS: { test: RegExp; note: ReviewNote | null }[] = [
   { test: /could not be source-verified/i, note: PAGE_NOT_FOUND },
-  { test: /linked to the profile it was uploaded to|kept with the profile it was uploaded to/i, note: {
+  { test: /does not match a family profile, so it was linked to the profile it was uploaded to/i, note: {
     key: "uploaded-for", title: "Check who this is for",
     what: "The name in this document doesn’t match anyone in Family, so it was kept with the person it was uploaded for. Check that’s the right person.",
+  } },
+  { test: /not named in it, so it was kept with the profile it was uploaded to/i, note: {
+    key: "uploaded-for-unnamed", title: "Check who this is for",
+    what: "This document doesn’t say who it covers, so it was kept with the person it was uploaded for. Check that’s the right person.",
   } },
   { test: /linked to the one family member whose name it prints/i, note: {
     key: "printed-name", title: "Check who this is for",
