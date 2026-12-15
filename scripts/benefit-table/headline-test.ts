@@ -21,7 +21,8 @@ const names = (rows: SummaryRow[]) => keyBenefits(rows).map((i) => rows[i].benef
 test("Coverage folds the rest under 'All N benefits': shown only when rows exceed the key rows, N counts every row, the table lists every row, and print opens it", () => {
   const card = readFileSync("components/benefit-table-coverage.tsx", "utf8");
   assert.match(card, /const key=keyBenefits\(rows\)\.map\(i=>rows\[i\]\)/);
-  assert.match(card, /\{rows\.length>key\.length\?<details className="cov-all"><summary>All \{plural\(rows\.length,"benefit"\)\}<\/summary>/);
+  // A cover whose only row restates its sum insured shows no list at all (#885), so the fold is guarded by that too.
+  assert.match(card, /\{!restated&&rows\.length>key\.length\?<details className="cov-all"><summary>All \{plural\(rows\.length,"benefit"\)\}<\/summary>/);
   assert.match(card, /<tbody>\{bySection\(rows\)\.map\(g=>\[/, "the All table is built from every row, key rows included");
   const css = readFileSync("app/globals.css", "utf8");
   // Only where the browser can open a closed details for print; elsewhere print shows what the screen shows (Critic, PR 877).
