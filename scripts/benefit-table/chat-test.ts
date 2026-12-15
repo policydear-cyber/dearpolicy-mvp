@@ -1980,6 +1980,9 @@ test("in an answer about an event, a cover of the same kind the answer never men
   assert.equal(statusWords("Surrendered - S$1,200 paid"), "");
   assert.equal(statusWords("Paid up 5000"), "");
   assert.equal(statusWords("Terminated - SGD 12.30.10"), "", "a currency in the status: never said (TE #872 LOW)");
+  assert.equal(statusWords("Terminated - sgd 12.30.10"), "", "a currency in any case (Critic #880 LOW)");
+  assert.equal(statusWords("TERMINATED"), "TERMINATED");
+  assert.equal(statusWords("Manual Lapse (arm)"), "Manual Lapse (arm)");
   assert.equal(statusWords("Lapsed - S$ 01/03/2024"), "");
   assert.equal(statusWords("Lapsed 2024-03-01"), "Lapsed 2024-03-01");
   assert.equal(statusWords("Lapsed 3 DEC 2024"), "Lapsed 3 DEC 2024", "a month in capitals is not a currency");
