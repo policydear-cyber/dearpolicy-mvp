@@ -291,10 +291,21 @@ async function main() {
       await upload(doc("Parent Person", "Elm Life Plan"), ids["Parent Person"]);
       await upload(doc("Spouse Person", "Oak Life Plan"), ids["Spouse Person"]);
       assert.equal((await tiles(OPEN)).activeMember?.id, ids["Spouse Person"], "the first person, in Family's order, with a document");
+      // Life stages opens on the same person (new-household score round 16: a member's Life stages opened on nobody's cover).
+      const { GET: lifeStagesGET } = await import("@/app/api/policies/life-stages/route");
+      const lifeStagesFor = async (member?: string) => {
+        process.env.DEV_ACCOUNT_ID = USERS[OPEN];
+        const res = await lifeStagesGET(new NextRequest(`http://localhost/api/policies/life-stages${member ? `?member=${member}` : ""}`));
+        assert.equal(res.status, 200);
+        return ((await res.json()) as { member: { id: string } | null }).member?.id;
+      };
+      assert.equal(await lifeStagesFor(), ids["Spouse Person"], "Life stages opens where Home opens");
+      assert.equal(await lifeStagesFor(ids["Owner Person"]), ids["Owner Person"], "a person asked for on Life stages still wins");
       assert.equal((await tiles(OPEN, ids["Owner Person"])).activeMember?.id, ids["Owner Person"], "asking for the owner still opens on the owner");
       assert.equal((await tiles(OPEN, ids["Child Person"])).activeMember?.id, ids["Child Person"], "asking for a person with nothing still opens on them");
       await upload(doc("Owner Person", "Ash Life Plan"), ids["Owner Person"]);
       assert.equal((await tiles(OPEN)).activeMember?.id, ids["Owner Person"], "the owner has a document: the owner");
+      assert.equal(await lifeStagesFor(), ids["Owner Person"], "Life stages: the owner has a document, the owner");
     });
   } finally {
     for (const a of [SG, MY, PLAIN, EMPTY, EMPTY2, OPEN]) {
