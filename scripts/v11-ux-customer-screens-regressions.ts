@@ -387,13 +387,28 @@ test("the empty Ask screen shows how to say what happened, and counts only docum
   assert.match(page, /\?\?"scan_clean"\)!=="scan_rejected"/);
   assert.ok(!/!=="rejected"/.test(page), "no comparison against a status no document has");
   assert.match(page, /ready>0\?<p className="chat-library-note" data-testid="chat-ready-note">Answers use the \{ready===1\?"one document":`\$\{ready\} documents`\} DearPolicy has read so far\./);
-  assert.match(page, /import \{ documentReadLabel \} from "@\/lib\/documents\/upload-problems"/);
+  assert.match(page, /import \{ documentReadLabel, waitsForPassword \} from "@\/lib\/documents\/upload-problems"/);
   assert.match(page, /partly:policies\.filter\(p=>p\.processing_status==="ready"&&READABLE_SCANS\.has\(p\.quarantine_status\?\?""\)&&!documentReadLabel\(/);
   // Says what a partly read document means for answers (docs/copy.md), then where to fix it.
   assert.ok(page.includes('{partly>0?<> {partly===1?"One is":`${partly} are`} only partly read, so'), "singular and plural, only when some document is partly read");
   assert.match(page, /only partly read, so an answer may miss what is printed on the parts not read\. <Link className="text-link" href="\/policies">See Documents<\/Link>/);
   const welcome = page.slice(page.indexOf("function ChatWelcome"), page.indexOf("function ChatContent"));
   assert.ok(!/S\$|\$\d|covered|not covered/i.test(welcome.replace(/Answers use|say who and what/g, "")), "the welcome promises no amount or verdict");
+});
+
+test("the empty Ask screen never invites a question when nothing was read or is being read, and says a locked PDF needs its password (new-household score, 15 Dec)", () => {
+  const page = read("app/chat/page.tsx");
+  assert.match(page, /function nothingToAnswer\(library:Pick<Library,"total"\|"ready"\|"reading">\):boolean\{\n  return library\.total>0&&library\.ready===0&&library\.reading===0;\n\}/);
+  assert.match(page, /\{library&&nothingToAnswer\(library\)\?<p data-testid="chat-nothing-readable"><strong>Nothing can be answered yet\.<\/strong>/);
+  // True whether the uploads failed or only wait for a password (TE LOW, PR 824).
+  assert.match(page, /DearPolicy answers only from documents it has read, and none of yours has been read yet\./);
+  // The locked count is the Documents page's own rule, from the stored reason.
+  assert.match(page, /locked:waitsForPassword\(\{processing_status:"failed",processing_error:p\.processing_error\?\?null\}\)/);
+  assert.match(page, /const locked=library\?\.failed\.filter\(f=>f\.locked\)\?\?\[\], unreadable=library\?\.failed\.filter\(f=>!f\.locked\)\?\?\[\];/);
+  assert.match(page, /its password before answers can use it\./);
+  assert.match(page, /PDFs need their passwords before answers can use them\./);
+  // A locked PDF is never in the "couldn't be read" count.
+  assert.match(page, /\{library&&unreadable\.length\?<p className="chat-library-note">\{unreadable\.length===1/);
 });
 
 test("the appearance toggle keeps one name; its pressed state says which appearance is on", () => {
