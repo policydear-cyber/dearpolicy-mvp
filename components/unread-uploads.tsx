@@ -4,23 +4,26 @@ import { useEffect, useState } from "react";
 import { waitsForPassword } from "@/lib/documents/upload-problems";
 
 /** How many of the household's uploads finished without being read (a blank scan, a locked PDF waiting for its
- * password): processing_status "failed" in the document list, the same rule Ask's empty screen uses. null while
- * loading or when the list can't be read, so a page then says what it said before. */
-export function useUnreadUploads(enabled: boolean, opts?: { noneRead?: boolean }): number | null {
+ * password): processing_status "failed" in the document list, the same rule Ask's empty screen uses. undefined while
+ * it is not known yet (not asked, or still loading), null when the list can't be read; either way a page then says
+ * what it said before. A page that would swap a button for this line can wait for undefined to pass (PR 836). */
+export function useUnreadUploads(enabled: boolean, opts?: { noneRead?: boolean }): number | null | undefined {
   // noneRead: count only while none of the household's uploads has been read. A page about one person (Life stages)
   // can't tell whose an unread upload is, so once anything was read it keeps its own wording (Test engineer, PR 835).
   const noneRead = opts?.noneRead ?? false;
-  const [count, setCount] = useState<number | null>(null);
+  const [count, setCount] = useState<number | null | undefined>(undefined);
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    fetch("/api/policies", { cache: "no-store" })
+    // A list that never arrives counts as unreadable after 10 seconds, so a page waiting on it shows what it said before.
+    fetch("/api/policies", { cache: "no-store", ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(10000) } : {}) })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { policies?: { processing_status?: string }[] } | null) => {
-        if (!live || !d?.policies) return;
+        if (!live) return;
+        if (!d?.policies) { setCount(null); return; }
         setCount(noneRead && d.policies.some((p) => p.processing_status === "ready") ? 0 : d.policies.filter((p) => p.processing_status === "failed").length);
       })
-      .catch(() => undefined);
+      .catch(() => { if (live) setCount(null); });
     return () => { live = false; };
   }, [enabled, noneRead]);
   return count;

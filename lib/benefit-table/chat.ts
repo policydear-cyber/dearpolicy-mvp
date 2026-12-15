@@ -2377,7 +2377,10 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
   const list = (statements ?? []).filter((x) => x && typeof x === "object");
   if (!list.some((x) => x.kind === "amount" && typeof x.eventFit === "string" && x.eventFit !== "no_event")) return [];
   const byId = new Map(rows.map((r) => [r.id, r]));
-  const named = new Set(list.flatMap((x) => (typeof x.row === "string" ? [x.row.trim().toUpperCase()] : [])));
+  // A statement's row field may hold one id, several ("R981, R982") or a list (TE #814 LOW 1).
+  const rowIds = (x: Record<string, unknown>) => (Array.isArray(x.row) ? x.row : [x.row]).flatMap((v) => typeof v === "string" ? v.split(/[\s,;]+/) : [])
+    .map((v) => v.trim().toUpperCase()).filter(Boolean);
+  const named = new Set(list.flatMap(rowIds));
   // A cover is "mentioned" when any of its rows for that person is named, ruled out or carded.
   const coverOf = (r: ChatRow) => `${baseName(r.person)}|${r.coverKey}`;
   const mentioned = new Set([...named, ...ruled, ...carded].flatMap((id) => { const r = byId.get(id); return r ? [coverOf(r)] : []; }));
@@ -2392,8 +2395,9 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
   // A statement that points at a row is that row's person's, whatever person the model gave it (live 14 Dec: one spouse's
   // "GROUP LIVING CARE" card, given with no person, counted as said for the other spouse too, whose own cover then went
   // unnamed).
-  const personOf = (x: Record<string, unknown>) => { const r = typeof x.row === "string" ? byId.get(x.row.trim().toUpperCase()) : undefined; return r ? baseName(r.person) : x.person; };
-  const saidFor = (who: string) => list.filter((x) => { const p = personOf(x); return typeof p !== "string" || !p.trim() || baseName(p) === who; })
+  // Several rows: the statement is each of those rows' people's.
+  const peopleOf = (x: Record<string, unknown>): string[] | null => { const own = rowIds(x).flatMap((id) => { const r = byId.get(id); return r ? [baseName(r.person)] : []; }); return own.length ? own : null; };
+  const saidFor = (who: string) => list.filter((x) => { const own = peopleOf(x); if (own) return own.includes(who); const p = x.person; return typeof p !== "string" || !p.trim() || baseName(p) === who; })
     .map((x) => [x.text, x.fullText].filter((t) => typeof t === "string").join(" ")).join(" ").toLowerCase();
   const kinds = new Map<string, Set<string>>();
   for (const id of carded) {
