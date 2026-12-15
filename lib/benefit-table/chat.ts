@@ -1048,7 +1048,7 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
   // A row ruled out anywhere in the answer, with its twins in the person's other documents, is never shown: not when
   // named again with another flag, pointed at, or brought back as a companion (TE #107 E7, E8b, E8c).
   // Built after pointers become cards, so a ruled-out pointer counts too (TE #107 E8d).
-  const pointed = pointedRows((json as { statements: Record<string, unknown>[] }).statements, rows, household);
+  const pointed = pointedRows(oneRowEach((json as { statements: Record<string, unknown>[] }).statements, byId, household), rows, household);
   const ruledOut = new Map<string, string>();
   const today = singaporeDay(now);
   // Rows kept although a dated waiting period has not ended, because no date was given for the event (eventUndated).
@@ -1722,6 +1722,46 @@ const PREMIUM_ROW = PREMIUM;
 /** The same benefit of the same cover, printed in another of the person's documents. */
 const twinOf = (o: ChatRow, row: ChatRow) => o.id !== row.id && o.personId === row.personId && samePolicy(o, row)
   && o.source.documentId !== row.source.documentId && o.qualifier === row.qualifier && sameBenefit(o.benefit, row.benefit);
+/** An amount statement that gives several rows at once ("R990, R989", "R990 and R989", a list of ids) becomes one
+ * statement per row, so each row is checked and shown on its own. Before, the whole string was looked up as one id and
+ * matched nothing, so neither cover was shown or named (TE2 #886). Each copy keeps the copied name that is its own: names
+ * listed in the same count as the ids are paired with their own row, otherwise the whole name is checked against every row, so a
+ * slipped id is still caught. Rows of different people are never either/or of each other. A person field naming several
+ * members ("Desmond and Charmaine") is each row's own person when it names that row's; any other person field is kept as
+ * given, so a row of someone it does not name is still left out as another person's. */
+function oneRowEach(raws: Record<string, unknown>[], byId: Map<string, ChatRow>, household: Household): Record<string, unknown>[] {
+  if (!Array.isArray(raws)) return raws;
+  // Rows the model gives on their own: a list never adds a second statement for one of them, with the list's event fit
+  // or conditions (a list said "list_not_shown" would rule out a row its own statement gives as "any_event").
+  const idsOf = (raw: Record<string, unknown>) => {
+    const listed = Array.isArray(raw.row) ? raw.row : typeof raw.row === "string" ? [raw.row] : [];
+    return [...new Set(listed.flatMap((v) => typeof v === "string" ? v.split(/\s*(?:[,;&/]|\band\b)\s*/i) : [])
+      .map((v) => v.trim().toUpperCase()).filter(Boolean))];
+  };
+  const own = new Set(raws.flatMap((raw) => { if (!raw || typeof raw !== "object" || raw.kind !== "amount") return [];
+    const ids = idsOf(raw); return ids.length === 1 ? ids : []; }));
+  return raws.flatMap((raw) => {
+    if (!raw || typeof raw !== "object" || raw.kind !== "amount") return [raw];
+    const ids = idsOf(raw);
+    if (!ids.length) return [raw];
+    if (ids.length === 1) return [{ ...raw, row: ids[0] }];
+    const names = typeof raw.rowBenefit === "string" ? raw.rowBenefit.split(/\s*[,;]\s*/).map((n) => n.trim()).filter(Boolean) : [];
+    const people = new Set(ids.flatMap((id) => { const r = byId.get(id); return r ? [r.personId] : []; }));
+    const several = typeof raw.person === "string" ? membersNamedIn(household, raw.person) : [];
+    // The name in the same place, or else any listed name that is that row's own (names given in another order, TE2 #887
+    // M1), also when fewer or more names than ids are listed (M2); with none, the whole list, which fails the copied-name
+    // check as a slipped id should.
+    const all = [...byId.values()];
+    const ownName = (id: string, i: number) => { const r = byId.get(id); if (!r) return names[i];
+      return names[i] && copiedName(names[i], r, all) ? names[i] : names.find((n) => copiedName(n, r, all)) ?? raw.rowBenefit; };
+    const kept = ids.map((id, i) => [id, i] as const).filter(([id]) => !own.has(id));
+    return kept.map(([id, i]) => ({ ...raw, row: id,
+      ...(several.length > 1 && byId.get(id) && several.includes(baseName(byId.get(id)!.person)) ? { person: baseName(byId.get(id)!.person) } : {}),
+      ...(names.length > 1 ? { rowBenefit: ownName(id, i) } : {}),
+      ...(people.size > 1 ? { alternativeGroup: null } : {}) }));
+  });
+}
+
 function pointedRows(raws: Record<string, unknown>[], rows: ChatRow[], household: Household): Record<string, unknown>[] {
   const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
   const out: Record<string, unknown>[] = [];
@@ -2504,13 +2544,28 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
     if (!kinds.has(who)) kinds.set(who, new Set());
     kinds.get(who)!.add(k);
   }
+  // A row ruled out unweighed was pointed at for this very event: its kind is the event's kind for its person, as a card's
+  // is, so that person's other covers of the kind are named too, never only the one pointed at (TE2 #890).
+  for (const id of unweighed) {
+    const r = byId.get(id);
+    if (!r || r.premium) continue;
+    const k = kindOf(r);
+    if (k === "other") continue;
+    const who = baseName(r.person);
+    if (!kinds.has(who)) kinds.set(who, new Set());
+    kinds.get(who)!.add(k);
+  }
   // For each cover name, the household's longer cover names that hold it as whole words ("living care plus" for "living care").
   const allNames = [...new Set(rows.map((r) => (r.cover || r.product || "").trim().toLowerCase()).filter(Boolean))];
   const longerNames = new Map(allNames.map((n) => [n, allNames.filter((m) => m !== n && m.length > n.length && namedIn(n, m, true))]));
   const out = new Map<string, string[]>();
+  const spelling = new Map<string, string>();
   for (const r of rows) {
     const who = baseName(r.person);
-    if (r.premium || (lapsed ? !r.notInForce : r.notInForce) || r.coverEnded || mentioned.has(coverOf(r)) || !kinds.get(who)?.has(kindOf(r))) continue;
+    if (r.premium || (lapsed ? !r.notInForce : r.notInForce) || r.coverEnded || mentioned.has(coverOf(r))
+      // A row ruled out unweighed was pointed at for this very event, so it needs no card of its kind beside it (TE2 #887:
+      // a person's only accident cover, said to be on a list it does not have, went unnamed).
+      || !(unweighed.has(r.id) || kinds.get(who)?.has(kindOf(r)))) continue;
     // A waiver rider pays the premiums, never the event's benefit (Critic #808 LOW 3).
     if (/\bwaiv/i.test(`${r.cover} ${r.benefit}`)) continue;
     if (r.figure.kind !== "printed" && r.figure.kind !== "worked_out") continue;
@@ -2538,7 +2593,10 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
     if (lapsed && saysStatus(text, statusWords(r.notInForce!), ownWords(r).filter((w) => !shared.has(w.toLowerCase())))) continue;
     // Lapsed: one entry per cover and status as printed, so one person's status is never said for another (TE #872 D1).
     const status = lapsed ? statusWords(r.notInForce!) : "";
-    const key = lapsed ? `${name}\u0000${status}` : name;
+    // One cover printed in two documents in other capitals ("Group Personal Accident", "GROUP PERSONAL ACCIDENT") is one
+    // entry, with the first spelling met (TE2 #890 LOW).
+    const spelt = lapsed ? `${name}\u0000${status}` : name;
+    const key = spelling.get(spelt.toLowerCase()) ?? (spelling.set(spelt.toLowerCase(), spelt), spelt);
     const people = out.get(key) ?? [];
     if (!people.includes(who)) people.push(who);
     out.set(key, people);
