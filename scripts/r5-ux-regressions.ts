@@ -128,6 +128,11 @@ async function main() {
   // ---- 2 and 4: flows and small defects ----------------------------------------
   await test("deleting a household lands on a confirmation with real next steps", () => {
     assert.match(read("app/household/page.tsx"), /window\.location\.href = "\/household\/deleted"/);
+    // The delete confirmation names what to type and its field says what it is for; it is never a second "Household
+    // name" field under the one at the top (Live tester everyday score, 15 Dec).
+    const settings = read("app/household/page.tsx");
+    assert.match(settings, /<label htmlFor="hh-delete-confirm">Type the household name to confirm<\/label>/);
+    assert.match(settings, /type your household&apos;s name below exactly as it is saved: <strong>\{householdName\}<\/strong>/);
     const deleted = read("app/household/deleted/page.tsx");
     assert.match(deleted, /Start a new household/);
     assert.match(deleted, /Sign out/);

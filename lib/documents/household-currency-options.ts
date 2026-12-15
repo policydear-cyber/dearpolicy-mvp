@@ -8,7 +8,7 @@ export type HouseholdCurrencySetting = HouseholdCurrency | typeof NO_HOUSEHOLD_C
 export const HOUSEHOLD_CURRENCY_LABELS: Record<HouseholdCurrencySetting, string> = {
   SGD: "Singapore dollar (S$)", USD: "US dollar (US$)", HKD: "Hong Kong dollar (HK$)", AUD: "Australian dollar (A$)",
   MYR: "Malaysian ringgit (RM)", GBP: "British pound (£)", EUR: "Euro (€)", PHP: "Philippine peso (₱)",
-  NONE: "Don't assume a currency",
+  NONE: "None of these: leave “$” amounts without a currency",
 };
 
 
