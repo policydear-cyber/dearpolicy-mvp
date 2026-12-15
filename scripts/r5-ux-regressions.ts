@@ -201,7 +201,8 @@ async function main() {
     // Offered on ready documents, beside Details; the first click only arms it; the second calls the same
     // in-place re-read as "Try reading it again" (/api/policies/reprocess), so nothing is deleted or re-uploaded.
     // Since DC 15 Dec ("cluttered"), it shows once the document's Details are open (or while it waits for its confirming press).
-    assert.match(page, /policy\.processing_status === "ready" && manageOpen\(policy\) && <button type="button" className="mini-button"[^>]*onClick=\{\(\) => pressRead\(policy\)\}>/);
+    // And beside Details without opening them when the card's own words ask for a re-read (round 17, lib/documents/asks-reread.ts).
+    assert.match(page, /policy\.processing_status === "ready" && \(manageOpen\(policy\) \|\| cardAsksReread\(policy\)\) && <button type="button" className="mini-button"[^>]*onClick=\{\(\) => pressRead\(policy\)\}>/);
     assert.match(page, /const manageOpen = \(p: \{ id: string \}\) => detailsId === p\.id \|\| confirmRereadId === p\.id;/);
     assert.match(page, /\{canManage && <button className=\{`mini-button danger/, "Delete stays in every row");
     assert.match(page, /pressReadAgain\(confirmRereadId, policy\.id, \{ arm: setConfirmRereadId, send: \(\) => void retryReading\(policy\) \}\)/);
