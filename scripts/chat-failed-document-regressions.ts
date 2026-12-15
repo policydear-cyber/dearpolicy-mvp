@@ -90,7 +90,7 @@ async function main() {
     for (const pageCount of [null, 4]) {
       const { lines, none, docs } = await said([{ status: "failed", error: errors.READING_LIMIT_REACHED_MESSAGE, pageCount }]);
       assert.equal(docs[0].reason, "limit");
-      assert.equal(lines, "“example-1.pdf” couldn’t be read because reading was paused when the monthly reading limit was reached — nothing is wrong with the file. Press “Try reading it again” on the Documents page after the limit resets at the start of next month.");
+      assert.equal(lines, "“Example 1” couldn’t be read because reading was paused when the monthly reading limit was reached — nothing is wrong with the file. Press “Try reading it again” on the Documents page after the limit resets at the start of next month.");
       for (const text of [lines, none]) assert.doesNotMatch(text, /clearer|original|readable text|couldn’t finish|in a little while|\$\s?\d|\b1 Nov/i, text);
     }
   });
@@ -118,14 +118,14 @@ async function main() {
 
   await test("negative controls: the failures chat already explained right say exactly what they said before", async () => {
     const before: [string, string, string][] = [
-      [UNREADABLE_DOCUMENT_MESSAGE, "“example-1.pdf” couldn’t be read. The original PDF or a clearer scan would let DearPolicy read it.",
-        "The only document on file for you, “example-1.pdf”, couldn’t be read yet because DearPolicy couldn’t find readable text in it. Upload the original PDF or a clearer scan and ask again."],
-      [UNREADABLE_PHOTO_MESSAGE, "“example-1.pdf” is a photo too blurred, dark or faint to read. Take it again — page flat, good light, no shadow, phone steady and straight above it, the whole page in the frame — or upload the insurer’s PDF.",
-        "The only document on file for you, “example-1.pdf”, couldn’t be read yet because the photo is too blurred or dark to read. Take the photo again — flat, in good light, the whole page in the frame — or upload the insurer’s PDF."],
-      [INCOMPLETE_PDF_MESSAGE, "“example-1.pdf” is incomplete — the file stops part-way, as when a download is cut off — so it couldn’t be opened. Download it again from the insurer’s email or website and upload the new copy.",
-        "The only document on file for you, “example-1.pdf”, couldn’t be read yet because the file is incomplete (cut off part-way). Download it again from the insurer and upload the new copy."],
-      [UNOPENABLE_DOCUMENT_MESSAGE, "“example-1.pdf” couldn’t be opened — the file may be damaged. Upload the original file again, or ask the insurer for a fresh copy.",
-        "The only document on file for you, “example-1.pdf”, couldn’t be read yet because the file couldn’t be opened. Upload the original PDF or a clearer scan and ask again."],
+      [UNREADABLE_DOCUMENT_MESSAGE, "“Example 1” couldn’t be read. The original PDF or a clearer scan would let DearPolicy read it.",
+        "The only document on file for you, “Example 1”, couldn’t be read yet because DearPolicy couldn’t find readable text in it. Upload the original PDF or a clearer scan and ask again."],
+      [UNREADABLE_PHOTO_MESSAGE, "“Example 1” is a photo too blurred, dark or faint to read. Take it again — page flat, good light, no shadow, phone steady and straight above it, the whole page in the frame — or upload the insurer’s PDF.",
+        "The only document on file for you, “Example 1”, couldn’t be read yet because the photo is too blurred or dark to read. Take the photo again — flat, in good light, the whole page in the frame — or upload the insurer’s PDF."],
+      [INCOMPLETE_PDF_MESSAGE, "“Example 1” is incomplete — the file stops part-way, as when a download is cut off — so it couldn’t be opened. Download it again from the insurer’s email or website and upload the new copy.",
+        "The only document on file for you, “Example 1”, couldn’t be read yet because the file is incomplete (cut off part-way). Download it again from the insurer and upload the new copy."],
+      [UNOPENABLE_DOCUMENT_MESSAGE, "“Example 1” couldn’t be opened — the file may be damaged. Upload the original file again, or ask the insurer for a fresh copy.",
+        "The only document on file for you, “Example 1”, couldn’t be read yet because the file couldn’t be opened. Upload the original PDF or a clearer scan and ask again."],
     ];
     for (const [error, line, none] of before) {
       const got = await said([{ status: "failed", error }]);
@@ -133,7 +133,7 @@ async function main() {
       assert.equal(got.none, none);
     }
     const reading = await said([{ status: "processing", error: null }]);
-    assert.equal(reading.lines, "“example-1.pdf” is still being read. Ask again in a few minutes.");
+    assert.equal(reading.lines, "“Example 1” is still being read. Ask again in a few minutes.");
     const ready = await said([{ status: "ready", error: null, pageCount: 2 }]);
     assert.equal(ready.lines, "", "a read document is not called unusable");
     assert.equal(ready.docs[0].status, "ready");

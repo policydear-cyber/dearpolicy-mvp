@@ -88,15 +88,15 @@ export function unusableDocumentLines(p: ClaimPerson, docs: PersonDocument[], sa
   };
   for (const d of docs) {
     // A locked PDF is unlocked where it is: re-uploading the same file is refused as already in DearPolicy.
-    if (d.status === "password") lines.push(whose("“" + d.filename + "” couldn’t be read because " + passwordWhy(d) + ".") + once(UNLOCK_FIX + " and DearPolicy will read it automatically."));
+    if (d.status === "password") lines.push(whose("“" + d.name + "” couldn’t be read because " + passwordWhy(d) + ".") + once(UNLOCK_FIX + " and DearPolicy will read it automatically."));
     // Round 10: the advice that fits why it could not be read.
-    else if (d.status === "unreadable" && d.reason === "photo") lines.push(whose("“" + d.filename + "” is a photo too blurred, dark or faint to read.") + once("Take it again — page flat, good light, no shadow, phone steady and straight above it, the whole page in the frame — or upload the insurer’s PDF."));
-    else if (d.status === "unreadable" && d.reason === "incomplete") lines.push(whose("“" + d.filename + "” is incomplete — the file stops part-way, as when a download is cut off — so it couldn’t be opened.") + once("Download it again from the insurer’s email or website and upload the new copy."));
-    else if (d.status === "unreadable" && d.reason === "unopenable") lines.push(whose("“" + d.filename + "” couldn’t be opened — the file may be damaged.") + once("Upload the original file again, or ask the insurer for a fresh copy."));
-    else if (d.status === "unreadable" && d.reason && d.reason !== "no_text") lines.push(whose("“" + d.filename + "” couldn’t be read because " + finishWhy(d) + ".") + once(finishFix(d) + "."));
-    else if (d.status === "unreadable") lines.push(whose("“" + d.filename + "” couldn’t be read.") + once("The original PDF or a clearer scan would let DearPolicy read it."));
-    else if (d.status === "ready" && d.role === "app_screenshot") lines.push(whose("“" + d.filename + "” is a screenshot of the insurer’s app" + (d.name && d.name !== d.filename && !/\bapp screenshot(?: \(ending \w+\))?$/.test(d.name) ? " showing " + d.name : "") + " — a summary from the app, not a policy document, so its figures are not treated as confirmed cover."));
-    else if (d.status === "processing") lines.push(whose("“" + d.filename + "” is still being read.") + once("Ask again in a few minutes."));
+    else if (d.status === "unreadable" && d.reason === "photo") lines.push(whose("“" + d.name + "” is a photo too blurred, dark or faint to read.") + once("Take it again — page flat, good light, no shadow, phone steady and straight above it, the whole page in the frame — or upload the insurer’s PDF."));
+    else if (d.status === "unreadable" && d.reason === "incomplete") lines.push(whose("“" + d.name + "” is incomplete — the file stops part-way, as when a download is cut off — so it couldn’t be opened.") + once("Download it again from the insurer’s email or website and upload the new copy."));
+    else if (d.status === "unreadable" && d.reason === "unopenable") lines.push(whose("“" + d.name + "” couldn’t be opened — the file may be damaged.") + once("Upload the original file again, or ask the insurer for a fresh copy."));
+    else if (d.status === "unreadable" && d.reason && d.reason !== "no_text") lines.push(whose("“" + d.name + "” couldn’t be read because " + finishWhy(d) + ".") + once(finishFix(d) + "."));
+    else if (d.status === "unreadable") lines.push(whose("“" + d.name + "” couldn’t be read.") + once("The original PDF or a clearer scan would let DearPolicy read it."));
+    else if (d.status === "ready" && d.role === "app_screenshot") lines.push(whose("“" + d.name + "” is a screenshot of the insurer’s app — a summary from the app, not a policy document, so its figures are not treated as confirmed cover."));
+    else if (d.status === "processing") lines.push(whose("“" + d.name + "” is still being read.") + once("Ask again in a few minutes."));
   }
   return lines;
 }
@@ -116,8 +116,8 @@ export function noPoliciesSentence(p: ClaimPerson, docs: PersonDocument[]): stri
     const fix = first.status === "password" ? " " + UNLOCK_FIX + " and ask again." : first.status === "processing" ? " Ask again in a few minutes." : first.reason === "photo" ? " Take the photo again — flat, in good light, the whole page in the frame — or upload the insurer’s PDF."
       : first.reason === "incomplete" ? " Download it again from the insurer and upload the new copy." : first.reason === "no_text" || first.reason === "unopenable" ? " Upload the original PDF or a clearer scan and ask again." : " " + finishFix(first) + ", then ask again.";
     const whose = isSelf(p) ? "you" : who;
-    return (unusable.length === 1 ? "The only document on file for " + whose + ", “" + first.filename + "”, couldn’t be read yet because " + why + "."
-      : "None of the " + unusable.length + " documents on file for " + whose + " could be read yet — for example “" + first.filename + "”, because " + why + ".") + fix
+    return (unusable.length === 1 ? "The only document on file for " + whose + ", “" + first.name + "”, couldn’t be read yet because " + why + "."
+      : "None of the " + unusable.length + " documents on file for " + whose + " could be read yet — for example “" + first.name + "”, because " + why + ".") + fix
       + (shots.length ? " " + unusableDocumentLines(p, shots).join(" ") : "");
   }
   return "There are no policies on file for " + who + " yet. Upload a policy schedule or certificate for " + (isSelf(p) ? "yourself" : who) + " on the Documents page and ask again.";
