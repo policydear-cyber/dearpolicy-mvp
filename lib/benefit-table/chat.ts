@@ -1761,7 +1761,7 @@ const DAY_OF_STAY = new RegExp(String.raw`\b${ORDINAL}\s+(?:(?:consecutive|conti
 // A first day counted from anything but the stay ("payable from the 4th day of illness", "the 3rd day after discharge")
 // leaves it in doubt which days are paid, so the card stays (TE #850 LOW). Only a counted day ("<ordinal> day of/after X")
 // whose X is the stay itself passes.
-const OTHER_DAY_COUNT = new RegExp(String.raw`\b${ORDINAL}\s+(?:(?:consecutive|continuous)\s+)?day\s+(?:of|in|after|from|following|since)\s+(?!${STAY_NOUN}\b)`, "i");
+const OTHER_DAY_COUNT = new RegExp(String.raw`(?:\b${ORDINAL}\s+(?:(?:consecutive|continuous)\s+)?day|\bday\s+\d{1,3})\s+(?:of|in|after|from|following|since)\s+(?!${STAY_NOUN}\b)`, "i");
 // A backstop only: any of these words beside it still keeps the card.
 const NOT_STAY_WORDS = /\b(?:disab(?:led|lement|ility)|incapacit\w*|medical\s+leave|sick\s+leave|recuperat\w*|convalesc\w*|home\s+(?:care|nursing)|unable\s+to\s+work|off\s+work|outpatient|out-patient|discharg\w*|post[-\s]?hospital\w*|rehabilit\w*|recover\w*)\b/i;
 export function stayRow(r: Pick<TableRow, "cover" | "benefit" | "section" | "conditions" | "source">): boolean {

@@ -148,7 +148,10 @@ async function main() {
     assert.equal(noteCoverNotCounted(verdict(JANE), HOUSE([READ, JOHNS])), null);
     assert.equal(noteCoverNotCounted(verdict(JANE), HOUSE([READ])), null);
     // The model already says a document is not read in full: its words stay, no second line.
-    for (const said of ["Osprey Critical Care could not be read, so it may hold this cover.", "One of her documents is not fully read.", "Plover Accident Plan was read in part."]) {
+    for (const said of ["Osprey Critical Care could not be read, so it may hold this cover.", "One of her documents is not fully read.", "Plover Accident Plan was read in part.",
+      // TE #857 LOW: other ways an answer says it.
+      "Osprey Critical Care isn't fully read yet.", "Osprey Critical Care hasn't been read.", "Plover Accident Plan was only partly read.", "Plover Accident Plan was partially read.",
+      "DearPolicy is still reading Osprey Critical Care.", "Osprey Critical Care could not be read.", "Osprey Critical Care failed to read."]) {
       const b = verdict(JANE, `No cover in Jane's documents pays hospital bills. ${said}`);
       assert.equal(noteCoverNotCounted(b, HOUSE([READ, FAILED])), null, said);
       assert.equal(b.bottomLine, `No cover in Jane's documents pays hospital bills. ${said}`);
@@ -157,6 +160,12 @@ async function main() {
     const fact = answer([], "Jane's Harbour Term Life started in 2020.");
     fact.statements = [{ id: "s1", kind: "fact", text: "Started 2020.", fullText: "Started 2020.", personName: JANE, amount: null, conditions: [] } as never];
     assert.equal(noteCoverNotCounted(fact, HOUSE([READ, FAILED])), null);
+    // Ordinary words about reading never stop the line (TE #859 MED): a missed line is the worse error.
+    for (const said of ["The schedule was read and lists none.", "Don't read this as a refusal: your insurer decides.", "If you haven't read the policy wording, the Documents page has it.",
+      "Can't read the future, but the cover is not shown.", "The wording does not read as an exclusion.", "It cannot be read as a promise of payment.", "This should not be read as advice."]) {
+      const other = verdict(JANE, `No cover in Jane's documents pays hospital bills. ${said}`);
+      assert.equal(noteCoverNotCounted(other, HOUSE([READ, FAILED])), "Osprey Critical Care is not fully read, so some details may be missing.", said);
+    }
   });
   await check("every document read in full: no note", () => {
     const a = answer([{ person: JANE }]);
