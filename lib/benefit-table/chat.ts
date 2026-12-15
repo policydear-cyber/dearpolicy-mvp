@@ -2510,9 +2510,12 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
     let text = saidFor(who);
     for (const longer of longerNames.get(raw.toLowerCase()) ?? []) text = text.split(longer).join(" ");
     if (namedIn(raw, text)) continue;
-    // A lapsed cover the answer already says is lapsed, by any of its own names' words, is not said again (live 15 Dec:
-    // "Charmaine's PruFlexiCash accident cover is marked Manual Lapse" above the note naming the same rider).
-    if (lapsed && LAPSE_WORDS.test(text) && ownWords(r).some((w) => namedIn(w, text, true))) continue;
+    // A lapsed cover the answer already says has the status its schedule prints, in a plain statement that names it by a
+    // word of its own names, is not said again (live 15 Dec: "Charmaine's PruFlexiCash accident cover is marked Manual
+    // Lapse" above the note naming the same rider). The printed status itself, never any lapse word: "the policy is
+    // terminated once the benefit is paid" or "if premiums are not paid, the plan lapses" says nothing about this cover's
+    // schedule (TE #881 D1).
+    if (lapsed && saysStatus(text, statusWords(r.notInForce!), ownWords(r))) continue;
     // Lapsed: one entry per cover and status as printed, so one person's status is never said for another (TE #872 D1).
     const status = lapsed ? statusWords(r.notInForce!) : "";
     const key = lapsed ? `${name}\u0000${status}` : name;
@@ -2536,8 +2539,20 @@ function coverDisplayName(raw: string): string {
     .replace(/[-_/]+(?=\s|$)/g, " ").replace(/(?:^|\s)[-_/]+/g, " ").replace(/\s+/g, " ").trim();
   return /\p{L}/u.test(name) ? name : "";
 }
-/** Words that say a cover is no longer in force. */
-const LAPSE_WORDS = /\b(?:laps(?:e|ed|es|ing)|no\s+longer\s+in\s+force|not\s+in\s+force|terminated|surrendered|cancell?ed|discontinued)\b/i;
+/** Whether one sentence of `text` says the printed `status` plainly, for a cover named by one of `words`: the status's
+ * own words, a name word in the same sentence, no "if", "once", "after", "would"... anywhere in that sentence and no
+ * negation before the status ("nothing has lapsed"). */
+const STATUS_IF = /\b(?:if|once|after|would|could|unless|when|whenever|until|whether|should|may|might)\b/i;
+const NEGATION = /\b(?:not|no|nothing|never|none|neither|nor)\b|n['\u2019]t\b/i;
+export function saysStatus(text: string, status: string, words: string[]): boolean {
+  if (!status || !words.length) return false;
+  const want = status.toLowerCase().replace(/[^\p{L}\d]+/gu, " ").trim();
+  return text.split(/(?<=[.!?;])\s+/).some((sentence) => {
+    const flat = sentence.toLowerCase().replace(/[^\p{L}\d]+/gu, " ");
+    const at = ` ${flat} `.indexOf(` ${want} `);
+    return at >= 0 && !STATUS_IF.test(flat) && !NEGATION.test(flat.slice(0, at)) && words.some((w) => namedIn(w, sentence, true));
+  });
+}
 /** Words for a product's edition, shared by many products ("7th Series"). */
 const EDITION_WORDS = /^(?:series|edition|version|issue|revised|enhanced|premier|max|plus|cover|policy)$/i;
 /** The words of a row's own cover, product and plan names that name it and nothing else: no figure, no generic word, at
