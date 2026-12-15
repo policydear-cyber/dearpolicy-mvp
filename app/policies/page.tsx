@@ -589,6 +589,9 @@ export default function PoliciesPage() {
   // The card's status reads "Benefits not read yet" (its pages read, its benefits not): the review note for benefit
   // rules not read is then left out, as the status already says it.
   const benefitsNotReadShown = (p: Policy) => { const b = benefitReading[p.id]; return documentReadLabel(p).tone === "ready" && !!b && (b.state === "failed" || b.state === "backed_off"); };
+  // While its benefits are being read again the card says "Reading its benefits for Coverage…": an earlier "couldn't
+  // finish" note would say the opposite on the same card, so it waits for this reading to end (new-household score round 11).
+  const benefitsBeingRead = (p: Policy) => { const b = benefitReading[p.id]; return !!b && b.state !== "failed" && b.state !== "backed_off"; };
   const needsALook = (p: Policy) => !isProcessing(p) && !foldable(p, family, notFamily, planChoice, !!benefitReading[p.id]);
   const attentionCount = forPerson.filter(needsALook).length;
   // When the last such document is settled while this filter is on, the page shows everything again, not an empty list.
@@ -731,7 +734,7 @@ export default function PoliciesPage() {
               {part && <div className="accuracy-warning compact partial" data-testid="read-in-part"><span>{part.what}</span><details className="warning-next" open={policy.id === firstReadInPartId}><summary>What can I do?</summary><small>{canManage ? (policy.id === firstReadInPartId ? part.next : part.again) : OWNER_NEXT}</small></details></div>}
               {pending && <div className="accuracy-warning" data-testid="cover-reading-pending"><b>Not fully read yet</b><span>{pending.what}</span><small>{canManage ? pending.next : OWNER_NEXT}</small>{!missing && !unread && /Read again/.test(pending.next) && readAgainButton}</div>}
               {/* Worded from what was flagged (lib/documents/review-note.ts), never one fixed sentence for every reason. */}
-              {!part && !pending && !processing && policy.needs_review && !policy.processing_error && reviewNotes(policy.review_reason).filter((note) => note.key !== BENEFITS_NOTE_KEY || !benefitsNotReadShown(policy)).map((note) => <div className="accuracy-warning" data-testid={`review-note-${note.key}`} key={note.key}><b>{note.title}</b><span>{note.what}{note.step ? ` ${canManage ? note.step : "Only the household owner can read it again."}` : ""}</span></div>)}
+              {!part && !pending && !processing && policy.needs_review && !policy.processing_error && reviewNotes(policy.review_reason).filter((note) => note.key !== BENEFITS_NOTE_KEY || !benefitsNotReadShown(policy) && !benefitsBeingRead(policy)).map((note) => <div className="accuracy-warning" data-testid={`review-note-${note.key}`} key={note.key}><b>{note.title}</b><span>{note.what}{note.step ? ` ${canManage ? note.step : "Only the household owner can read it again."}` : ""}</span></div>)}
             </>;
           })()}
 

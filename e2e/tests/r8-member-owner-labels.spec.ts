@@ -86,3 +86,16 @@ test("Family: an owner whose email is hidden from a member reads 'Household owne
   await expect(access.locator(".profile-card").first()).toContainText("Household owner");
   await expect(access.locator(".profile-card").first()).not.toContainText("Household member");
 });
+
+test("Documents: while its benefits are being read again, an earlier 'couldn't finish' note is not shown beside 'Reading its benefits…' (round 11)", async ({ page }) => {
+  await mock(page, "owner");
+  await page.route("**/api/benefit-table", (route) => json(route, { enabled: true, people: [], documents: [{ id: "d1", name: "Shield Plan", state: "waiting" }] }));
+  await page.goto("/policies");
+  await expect(page.getByTestId("document-found")).toHaveText("Reading its benefits for Coverage…");
+  await expect(page.getByTestId("review-note-benefits")).toHaveCount(0);
+  // Not being read: the note stays, as before.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await mock(page, "owner");
+  await page.goto("/policies");
+  await expect(page.getByTestId("review-note-benefits")).toBeVisible();
+});
