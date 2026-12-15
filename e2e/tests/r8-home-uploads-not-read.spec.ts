@@ -25,14 +25,19 @@ test.use({ viewport: { width: 390, height: 844 } });
 test("two unread uploads are named on the empty Home, with the way to Documents", async ({ page }) => {
   await home(page, 2);
   const note = page.getByTestId("home-uploads-not-read");
-  await expect(note).toContainText("2 of your uploads couldn’t be read yet.");
+  await expect(note).toContainText("2 of your uploads haven’t been read yet.");
   await expect(note).toContainText("entering a PDF’s password");
   await expect(note.getByRole("link", { name: "Open Documents" })).toHaveAttribute("href", "/policies");
+  // Step 2 says what will read, and its button uploads another document.
+  const steps = page.getByTestId("empty-portfolio").locator("ol.getting-started");
+  await expect(steps).toContainText("Upload a document DearPolicy can read");
+  await expect(steps).not.toContainText("Upload a policy document");
+  await expect(steps.getByRole("link", { name: "Upload another document" })).toHaveAttribute("href", "/policies");
 });
 
 test("one unread upload reads in the singular", async ({ page }) => {
   await home(page, 1);
-  await expect(page.getByTestId("home-uploads-not-read")).toContainText("Your upload couldn’t be read yet. Documents shows what to do for it,");
+  await expect(page.getByTestId("home-uploads-not-read")).toContainText("Your upload hasn’t been read yet. Documents shows what to do for it,");
 });
 
 test("nothing uploaded, or an older server without the count: no note", async ({ page }) => {
@@ -40,5 +45,7 @@ test("nothing uploaded, or an older server without the count: no note", async ({
     await page.unroute("**/api/**");
     await home(page, n);
     await expect(page.getByTestId("home-uploads-not-read")).toHaveCount(0);
+    await expect(page.locator("ol.getting-started")).toContainText("Upload a policy document");
+    await expect(page.getByRole("link", { name: "Upload a document" })).toHaveAttribute("href", "/policies");
   }
 });
