@@ -2510,7 +2510,10 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
   const out = new Map<string, string[]>();
   for (const r of rows) {
     const who = baseName(r.person);
-    if (r.premium || (lapsed ? !r.notInForce : r.notInForce) || r.coverEnded || mentioned.has(coverOf(r)) || !kinds.get(who)?.has(kindOf(r))) continue;
+    if (r.premium || (lapsed ? !r.notInForce : r.notInForce) || r.coverEnded || mentioned.has(coverOf(r))
+      // A row ruled out unweighed was pointed at for this very event, so it needs no card of its kind beside it (TE2 #887:
+      // a person's only accident cover, said to be on a list it does not have, went unnamed).
+      || !(unweighed.has(r.id) || kinds.get(who)?.has(kindOf(r)))) continue;
     // A waiver rider pays the premiums, never the event's benefit (Critic #808 LOW 3).
     if (/\bwaiv/i.test(`${r.cover} ${r.benefit}`)) continue;
     if (r.figure.kind !== "printed" && r.figure.kind !== "worked_out") continue;
