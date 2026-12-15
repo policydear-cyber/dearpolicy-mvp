@@ -362,6 +362,8 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 /* Unclaimed documents — one question, answered with one click. */
 .unclaimed-panel { border-color: var(--warn-line); background: var(--warn-tint); }
 .unclaimed-lead { font-size: var(--fs-sm); line-height: 1.55; color: var(--ink-2); margin: 0 0 var(--sp-3); }
+/* The group-booklet hint under it is the same size as the lead, a step quieter, never larger (Live sweep, 15 Dec). */
+.unclaimed-more { font-size: var(--fs-sm); line-height: 1.55; color: var(--muted); margin: calc(-1 * var(--sp-2)) 0 var(--sp-3); }
 .unclaimed-list { display: grid; gap: var(--sp-2); }
 .unclaimed-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: space-between; align-items: center; padding: var(--sp-3) var(--sp-3); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-md); }
 .unclaimed-row > div:first-child { display: grid; gap: 2px; }
