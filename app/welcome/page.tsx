@@ -4,6 +4,8 @@ import { Icon, type IconName } from "@/components/icons";
 import { PolicySheet } from "@/components/policy-sheet";
 import { SITE_DESCRIPTION } from "@/lib/public-site/site";
 import { PricingSection } from "@/components/public/pricing-section";
+import { LandingDemo } from "@/components/public/landing-demo";
+import { LandingReveal } from "@/components/public/landing-reveal";
 
 /**
  * The public landing page: what a signed-out visitor sees at "/" (middleware.ts serves this page there; the address
@@ -36,9 +38,10 @@ const LIMITS: Array<{ icon: IconName; text: string }> = [
 export default function WelcomePage() {
   return (
     <div className="landing" data-testid="landing">
+      <LandingReveal />
       <section className="landing-hero" aria-labelledby="landing-title">
+        <h1 id="landing-title">Know what your insurance actually covers.</h1>
         <div className="landing-hero-text">
-          <h1 id="landing-title">Know what your insurance actually covers.</h1>
           <p className="landing-lead">
             Ask plain questions about your family&rsquo;s policies. DearPolicy answers from your own documents and shows
             the page it used.
@@ -46,62 +49,81 @@ export default function WelcomePage() {
           <div className="landing-actions">
             <Link className="button primary" href="/signup" data-testid="landing-sign-up">Create an account</Link>
           </div>
+          <p className="landing-start-note">Every account starts on Free, with no card needed.</p>
         </div>
-        <div className="landing-wallet">
+        {/* The live thing: questions about a made-up family and insurer, answered from the drawn document they come from. */}
+        <figure className="landing-example" aria-label="Example questions and answers, using a made-up family and insurer">
+          <figcaption>Made-up family and insurer</figcaption>
+          <LandingDemo />
+        </figure>
+      </section>
+
+      <section className="landing-section landing-how" aria-labelledby="landing-how">
+        <h2 id="landing-how" data-reveal="">How it works</h2>
+        <ol className="landing-steps">
+          {STEPS.map((step, i) => (
+            <li key={step.title} data-reveal="">
+              <StepPicture step={i} />
+              <h3>{step.title}</h3>
+              <p>{step.text}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="landing-section landing-limits" aria-labelledby="landing-limits">
+        <div className="landing-limits-head" data-reveal="">
+          <h2 id="landing-limits">Honest about limits</h2>
+          <p className="landing-learn">New to insurance? <Link className="text-link" href="/learn">Read the free guides <Icon name="arrowRight" /></Link></p>
+        </div>
+        <ul className="landing-grid">
+          {LIMITS.map((item) => (
+            <li key={item.text} data-reveal="">
+              <span className="landing-icon" aria-hidden="true"><Icon name={item.icon} /></span>
+              <p>{item.text}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <PricingSection />
+
+      <section className="landing-section landing-cta" aria-labelledby="landing-start" data-reveal="">
+        <div className="landing-cta-text">
+          <h2 id="landing-start">See what your own policies say</h2>
+          <div className="landing-actions">
+            <Link className="button landing-cta-button" href="/signup">Create an account</Link>
+            <span className="landing-signin">Already have one? <Link className="text-link" href="/login">Sign in</Link></span>
+          </div>
+        </div>
         {/* A fan of policy sheets, drawn: one sheet per kind of cover is how Home shows a person's cover. */}
         <div className="landing-fan">
           <PolicySheet card="ci" icon="pulse" title="Critical illness" />
           <PolicySheet card="death" icon="heart" title="Death" />
           <PolicySheet card="hospital" icon="hospital" title="Hospital stay" />
         </div>
-        <figure className="landing-example" aria-label="Example question and answer, using a made-up family and insurer">
-          <figcaption>Made-up family and insurer</figcaption>
-          <p className="landing-bubble landing-bubble-you">Mei broke her wrist at school. Is she covered?</p>
-          <div className="landing-bubble landing-bubble-dp">
-            <p>
-              Mei&rsquo;s <strong>Harbourline Family PA</strong> schedule lists a <strong>Fractures</strong> benefit of up
-              to <strong>S$2,000</strong> per accident, for an injury caused by an accident.
-            </p>
-            <p className="landing-cite"><Icon name="documents" /> Harbourline Family PA Schedule 2026 · Table of benefits · page 2</p>
-          </div>
-        </figure>
-        </div>
-      </section>
-
-      <section className="landing-section" aria-labelledby="landing-how">
-        <h2 id="landing-how">How it works</h2>
-        <ol className="landing-steps">
-          {STEPS.map((step, i) => (
-            <li key={step.title}>
-              <span className="landing-step-no" aria-hidden="true">{i + 1}</span>
-              <div><h3>{step.title}</h3><p>{step.text}</p></div>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section className="landing-section" aria-labelledby="landing-limits">
-        <h2 id="landing-limits">Honest about limits</h2>
-        <ul className="landing-grid">
-          {LIMITS.map((item) => (
-            <li key={item.text}>
-              <span className="landing-icon" aria-hidden="true"><Icon name={item.icon} /></span>
-              <p>{item.text}</p>
-            </li>
-          ))}
-        </ul>
-        <p className="landing-learn">New to insurance? <Link className="text-link" href="/learn">Read the free guides <Icon name="arrowRight" /></Link></p>
-      </section>
-
-      <PricingSection />
-
-      <section className="landing-section landing-cta" aria-labelledby="landing-start">
-        <h2 id="landing-start">See what your own policies say</h2>
-        <div className="landing-actions">
-          <Link className="button primary" href="/signup">Create an account</Link>
-          <span className="landing-signin">Already have one? <Link className="text-link" href="/login">Sign in</Link></span>
-        </div>
       </section>
     </div>
   );
+}
+
+/** Drawn pictures for the three steps, made of the same policy sheets as the rest of the product. Decoration only. */
+function StepPicture({ step }: { step: number }) {
+  if (step === 0) return <div className="landing-step-pic landing-pic-upload" aria-hidden="true">
+    <span className="landing-pic-tray"><Icon name="upload" /></span>
+    <PolicySheet card="hospital" icon="hospital" title="Schedule" />
+    <PolicySheet card="accident" icon="bandage" title="Renewal" />
+  </div>;
+  if (step === 1) return <div className="landing-step-pic landing-pic-people" aria-hidden="true">
+    {[["Wei", "ci", "pulse"], ["Lin", "hospital", "hospital"], ["Mei", "accident", "bandage"]].map(([name, card, icon], i) => (
+      <span key={name} className="landing-pic-person" data-person={i + 1}>
+        <b>{name}</b>
+        <PolicySheet card={card} icon={icon as IconName} title="" />
+      </span>
+    ))}
+  </div>;
+  return <div className="landing-step-pic landing-pic-ask" aria-hidden="true">
+    <span className="landing-pic-q">Is Mei covered?</span>
+    <span className="landing-pic-a"><i /><i /><span className="landing-pic-cite"><Icon name="documents" />page 2</span></span>
+  </div>;
 }
