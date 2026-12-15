@@ -599,7 +599,12 @@ export function coverLabels(rows: Pick<TableRow, "product" | "cover" | "plan">[]
     const shown = new Set(words(b)), extra = words(a).filter((w) => !shown.has(w));
     return extra.length === 0 || (extra.length === 1 && extra[0] === words(c.product ?? "")[0]);
   };
-  const short = (c: C) => [noNumbers(c.cover !== c.product ? c.cover : c.product) || c.cover, c.plan && !repeats(c.plan, c.cover !== c.product ? c.cover : c.product, c) ? `plan ${c.plan}` : null].filter(Boolean).join(", ");
+  // A plan that holds every word of the cover's name and more ("PruFlexiCash Protection Plus (7th Series) (EJ7)" for cover
+  // "PruFlexiCash Protection Plus") is the fuller name of the same thing: it is said once, alone (live 15 Dec: "Premium
+  // (PruFlexiCash Protection Plus, plan PruFlexiCash Protection Plus (7th Series) (EJ7))").
+  const own = (c: C) => (c.cover !== c.product ? c.cover : c.product);
+  const short = (c: C) => c.plan && !repeats(c.plan, own(c), c) && repeats(own(c), c.plan, c) && words(own(c)).length > 0 ? c.plan
+    : [noNumbers(own(c)) || c.cover, c.plan && !repeats(c.plan, own(c), c) ? `plan ${c.plan}` : null].filter(Boolean).join(", ");
   // Nor when the cover's name and plan together already show every word of the product (live check, 12 Dec: "PruLink
   // Enhanced Protector, plan PruLink Enhanced Protector (PW9), PruLink Enhanced Protector (PW9)").
   const withProduct = (c: C) => c.cover !== c.product && !repeats(c.product, c.cover, c) && !repeats(c.product, short(c), c) ? `${short(c)}, ${noNumbers(c.product) || c.product}` : short(c);
@@ -2285,7 +2290,10 @@ export function rowLabel(row: ChatRow, labels?: Map<string, string>, names?: (ro
   // CRITICAL COVER, plan ...)"; live 15 Dec).
   const name = names ? names(row) : row.benefit;
   const first = cover.split(", ")[0];
-  const rest = name.trim().toLowerCase() === first.trim().toLowerCase() ? cover.slice(first.length).replace(/^,\s*/, "") : cover;
+  // Also when the row's name holds the cover's name as whole words ("Accident Assist Sum Assured" under "Accident Assist",
+  // "Instalment Premium - Comprehensive Critical Illness Benefit"; live 15 Dec).
+  const holds = (n: string, c: string) => { const a = n.trim().toLowerCase(), b = c.trim().toLowerCase(); return !!b && (a === b || new RegExp(`(?:^|[^\\p{L}\\p{N}])${b.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[^\\p{L}\\p{N}])`, "u").test(a)); };
+  const rest = holds(name, first) ? cover.slice(first.length).replace(/^,\s*/, "") : cover;
   return `${name}${rest ? ` (${rest})` : ""}${row.qualifier ? `, ${qualifierText(row.qualifier)} only` : ""}${said ? `: ${said}` : ""}${per && !shared ? `${said ? "," : ":"} ${per}` : ""}.`;
 }
 
