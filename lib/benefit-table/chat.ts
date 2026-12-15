@@ -1733,13 +1733,16 @@ function oneRowEach(raws: Record<string, unknown>[], byId: Map<string, ChatRow>,
   if (!Array.isArray(raws)) return raws;
   // Rows the model gives on their own: a list never adds a second statement for one of them, with the list's event fit
   // or conditions (a list said "list_not_shown" would rule out a row its own statement gives as "any_event").
-  const own = new Set(raws.flatMap((raw) => raw && typeof raw === "object" && raw.kind === "amount" && typeof raw.row === "string"
-    && !/[,;&/]|\band\b/i.test(raw.row) ? [raw.row.trim().toUpperCase()] : []));
+  const idsOf = (raw: Record<string, unknown>) => {
+    const listed = Array.isArray(raw.row) ? raw.row : typeof raw.row === "string" ? [raw.row] : [];
+    return [...new Set(listed.flatMap((v) => typeof v === "string" ? v.split(/\s*(?:[,;&/]|\band\b)\s*/i) : [])
+      .map((v) => v.trim().toUpperCase()).filter(Boolean))];
+  };
+  const own = new Set(raws.flatMap((raw) => { if (!raw || typeof raw !== "object" || raw.kind !== "amount") return [];
+    const ids = idsOf(raw); return ids.length === 1 ? ids : []; }));
   return raws.flatMap((raw) => {
     if (!raw || typeof raw !== "object" || raw.kind !== "amount") return [raw];
-    const listed = Array.isArray(raw.row) ? raw.row : typeof raw.row === "string" ? [raw.row] : [];
-    const ids = [...new Set(listed.flatMap((v) => typeof v === "string" ? v.split(/\s*(?:[,;&/]|\band\b)\s*/i) : [])
-      .map((v) => v.trim().toUpperCase()).filter(Boolean))];
+    const ids = idsOf(raw);
     if (!ids.length) return [raw];
     if (ids.length === 1) return [{ ...raw, row: ids[0] }];
     const names = typeof raw.rowBenefit === "string" ? raw.rowBenefit.split(/\s*[,;]\s*/).map((n) => n.trim()).filter(Boolean) : [];
