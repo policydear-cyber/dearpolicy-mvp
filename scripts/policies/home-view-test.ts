@@ -77,5 +77,11 @@ test("A person with nothing on file, while uploaded documents wait for an owner,
   assert.match(css, /@media \(min-width: 901px\) \{ \.unclaimed-panel \{ scroll-margin-top: 96px; \} \}/, "clears the sticky top bar on computers (Critic, PR 823)");
 });
 
+test("The group-booklet hint in the waiting panel is no larger than the lead above it", () => {
+  const home = readFileSync("app/page.tsx", "utf8"); const css = readFileSync("app/globals.css", "utf8");
+  assert.match(home, /<p className="unclaimed-more">Covers more than one person/);
+  assert.match(css, /\.unclaimed-more \{ font-size: var\(--fs-sm\);/);
+});
+
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`home view: ${passed} passed`);
