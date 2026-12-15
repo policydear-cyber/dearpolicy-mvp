@@ -1068,7 +1068,7 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
       // name ("what's the child education fund" then "how much in total if we have two kids", overnight run 23 Oct, N023).
       // Nor is one when the question asks for a most and describes nothing at all ("what's the most my hospital plan pays in
       // total?"): there is no event for anything to be missing from (live 637c547, hospital cash lost its daily figure).
-      : x.eventFit === "list_not_shown" && !listCover(r) ? `${names(r)} does not pay from a list of conditions`
+      : x.eventFit === "list_not_shown" && !listCover(r) ? `${names(r)}${NOT_A_LIST}`
       : x.eventFit === "not_described" ? (asksFor(question, r) || asksMostOfNothing(question, rows) || (childrenSaid(question) != null && perChild(r) && asksFor(earlier[0] ?? "", r)) ? null : `${names(r)} pays only on something not described`)
       // A limit on what several benefits pay together is never what an event pays (check.ts combinedLimit; live 27f35c1),
       // unless the question asks for exactly that: the most paid for everything together (chat-speed run 3 Nov, S4). Its
@@ -1400,7 +1400,11 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
   if (!rows.length && report.dropped.length)
     statements.push({ kind: "uncertainty", text: NO_ROWS_YET, person: null, document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null });
   const asked = (json as { question?: unknown }).question;
-  const alsoIn = alsoInDocuments(rows, (json as { statements: Record<string, unknown>[] }).statements, new Set(Object.keys(report.cards!)), new Set(ruledOut.keys()));
+  // A row ruled out only because the model placed it on a list it does not have was never weighed for this event: it is
+  // not "considered", so it can still be named (live 15 Dec: a S$100,000 accident cover left out of an accidental-death
+  // answer without a word, because the model said its list was not shown).
+  const unweighed = new Set([...ruledOut].filter(([, why]) => why.endsWith(NOT_A_LIST)).map(([id]) => id));
+  const alsoIn = alsoInDocuments(rows, (json as { statements: Record<string, unknown>[] }).statements, new Set(Object.keys(report.cards!)), new Set([...ruledOut.keys()].filter((id) => !unweighed.has(id))), false, unweighed);
   if (alsoIn.length) report.alsoIn = alsoIn;
   const lapsedOfKind = alsoInDocuments(rows, (json as { statements: Record<string, unknown>[] }).statements, new Set(Object.keys(report.cards!)), new Set(ruledOut.keys()), true);
   if (lapsedOfKind.length) report.lapsedOfKind = lapsedOfKind.map((x) => ({ ...x, status: x.status ?? "" }));
@@ -2450,14 +2454,16 @@ function rowKind(r: ChatRow): string {
 /** `lapsed`: instead, the covers of that kind whose own schedule row marks them not in force, with the status as printed:
  * left out of the answer on purpose, they are named so a lapsed cover is never silently missing (live re-score 15 Dec: an
  * accidental death question left out a "Manual Lapse" accident rider without a word). */
-export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unknown>[] | undefined, carded: Set<string>, ruled: Set<string>, lapsed = false): { cover: string; people: string[]; status?: string }[] {
+/** `unweighed`: rows the answer pointed at but that were ruled out without being weighed for the event; pointing at them
+ * does not count as mentioning their cover. */
+export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unknown>[] | undefined, carded: Set<string>, ruled: Set<string>, lapsed = false, unweighed: Set<string> = new Set()): { cover: string; people: string[]; status?: string }[] {
   const list = (statements ?? []).filter((x) => x && typeof x === "object");
   if (!list.some((x) => x.kind === "amount" && typeof x.eventFit === "string" && x.eventFit !== "no_event")) return [];
   const byId = new Map(rows.map((r) => [r.id, r]));
   // A statement's row field may hold one id, several ("R981, R982") or a list (TE #814 LOW 1).
   const rowIds = (x: Record<string, unknown>) => (Array.isArray(x.row) ? x.row : [x.row]).flatMap((v) => typeof v === "string" ? v.split(/[\s,;]+/) : [])
     .map((v) => v.trim().toUpperCase()).filter(Boolean);
-  const named = new Set(list.flatMap(rowIds));
+  const named = new Set(list.flatMap(rowIds).filter((id) => !unweighed.has(id)));
   // A cover is "mentioned" when any of its rows for that person is named, ruled out or carded.
   const coverOf = (r: ChatRow) => `${baseName(r.person)}|${r.coverKey}`;
   // A premium row says what the cover costs, not what it pays, so naming it does not count (TE #846 LOW).
@@ -2478,7 +2484,9 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
   // A statement about a premium row only (its ids all premium rows) says what a cover costs, not what it pays: its words do
   // not count the cover as considered either (TE #851 LOW: "Your EARLY CRISIS COVER annual premium is S$300.").
   const premiumOnly = (x: Record<string, unknown>) => { const ids = rowIds(x).map((id) => byId.get(id)).filter((r): r is ChatRow => !!r); return ids.length > 0 && ids.every((r) => r.premium); };
-  const saidFor = (who: string) => list.filter((x) => !premiumOnly(x)).filter((x) => { const own = peopleOf(x); if (own) return own.includes(who); const p = x.person; return typeof p !== "string" || !p.trim() || baseName(p) === who; })
+  // Nor do the words of a statement whose rows were all ruled out unweighed.
+  const unweighedOnly = (x: Record<string, unknown>) => { const ids = rowIds(x); return ids.length > 0 && ids.every((id) => unweighed.has(id)); };
+  const saidFor = (who: string) => list.filter((x) => !premiumOnly(x) && !unweighedOnly(x)).filter((x) => { const own = peopleOf(x); if (own) return own.includes(who); const p = x.person; return typeof p !== "string" || !p.trim() || baseName(p) === who; })
     .map((x) => [x.text, x.fullText].filter((t) => typeof t === "string").join(" ")).join(" ").toLowerCase();
   const kinds = new Map<string, Set<string>>();
   for (const id of carded) {
@@ -2533,6 +2541,8 @@ export function statusWords(status: string): string {
   // Nor a status with a currency in it, whatever its digits look like ("Terminated - SGD 12.30.10"; TE #872 LOW).
   return /\d/.test(noDates) || new RegExp(MONEY_SIGN).test(s) ? "" : s;
 }
+/** The end of the reason a row is ruled out when the model placed it on a list it does not have. */
+const NOT_A_LIST = " does not pay from a list of conditions";
 /** A cover's name as shown in a note: any number taken out, with its sign and a k/m, so no figure is ever shown (TE #808,
  * #810 LOW); a code glued to letters ("PW9", "EJ7") stays (Critic #810 LOW). Empty when no letter is left. */
 function coverDisplayName(raw: string): string {
