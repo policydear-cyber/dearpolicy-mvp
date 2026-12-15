@@ -45,12 +45,23 @@ export function LandingDemo() {
   // the page, so moving one to the front is a transition, not a new element.
   const behind = SHEETS.filter((s) => s.id !== q.sheet).map((s) => s.id);
   const place = (id: string) => id === q.sheet ? "front" : behind[0] === id ? "back" : "middle";
+  // The tab pattern: one stop in the tab order, arrows (and Home/End) move between the questions and pick them.
+  const onKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    const i = QUESTIONS.findIndex((x) => x.id === q.id);
+    const next = e.key === "ArrowRight" || e.key === "ArrowDown" ? (i + 1) % QUESTIONS.length
+      : e.key === "ArrowLeft" || e.key === "ArrowUp" ? (i - 1 + QUESTIONS.length) % QUESTIONS.length
+      : e.key === "Home" ? 0 : e.key === "End" ? QUESTIONS.length - 1 : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    setPick(QUESTIONS[next].id);
+    document.getElementById(`landing-q-${QUESTIONS[next].id}`)?.focus();
+  };
   return (
     <div className="landing-demo" data-testid="landing-demo">
       <div className="landing-demo-picks" role="tablist" aria-label="Try a question">
         {QUESTIONS.map((x) => (
           <button key={x.id} type="button" role="tab" id={`landing-q-${x.id}`} aria-selected={x.id === q.id} aria-controls="landing-demo-answer"
-            className="landing-pick" onClick={() => setPick(x.id)}>{x.chip}</button>
+            tabIndex={x.id === q.id ? 0 : -1} className="landing-pick" onClick={() => setPick(x.id)} onKeyDown={onKey}>{x.chip}</button>
         ))}
       </div>
       <div className="landing-pile" aria-hidden="true" data-silent={q.silent ? "" : undefined}>

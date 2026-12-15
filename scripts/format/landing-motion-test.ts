@@ -40,6 +40,8 @@ test("M4 the picks are real tabs that a keyboard can reach, and the answer is an
   assert.match(demo, /role="tablist" aria-label="Try a question"/);
   assert.match(demo, /role="tab"[^>]*aria-selected=\{x\.id === q\.id\}/);
   assert.match(demo, /role="tabpanel"[^>]*aria-live="polite"/);
+  assert.match(demo, /tabIndex=\{x\.id === q\.id \? 0 : -1\}/, "one tab stop for the questions");
+  assert.match(demo, /e\.key === "ArrowRight"[\s\S]*e\.key === "ArrowLeft"[\s\S]*e\.key === "Home"[\s\S]*e\.key === "End"/, "arrows, Home and End move between them");
   assert.match(css, /\.landing-pick:focus-visible \{ outline: none; box-shadow: var\(--focus\); \}/);
   assert.match(demo, /<div className="landing-pile" aria-hidden="true"/, "the drawn pile is decoration; the answer says it in words");
 });
