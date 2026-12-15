@@ -86,7 +86,9 @@ test("a pack filed as a letter whose reading found a cover is never called Corre
 test("'Needs a look' lists the documents the fold never hides, less ones still being read, and is offered only when there are some", () => {
   const page = readFileSync("app/policies/page.tsx", "utf8");
   // One rule for both: a card that cannot fold needs a look, unless it is only still being read.
-  assert.match(page, /const needsALook = \(p: Policy\) => !isProcessing\(p\) && !foldable\(p, family, notFamily, planChoice, !!benefitReading\[p\.id\]\);/);
+  assert.match(page, /const needsALook = \(p: Policy\) => !isProcessing\(p\) && !foldable\(p, family, notFamily, planChoice, !!benefitReading\[p\.id\]\) && !onlyBenefitsReading\(p\);/);
+  // Its benefits being read is the card's only open item: not counted (round 12). Anything else open still counts.
+  assert.match(page, /const onlyBenefitsReading = \(p: Policy\) => benefitsBeingRead\(p\) && foldable\(\{ \.\.\.p, needs_review: !!p\.needs_review && reviewNotes\(p\.review_reason\)\.some\(\(note\) => note\.key !== BENEFITS_NOTE_KEY\) \}, family, notFamily, planChoice, false\);/);
   assert.match(page, /splitAfter\(shown, DOCUMENTS_SHOWN_FIRST, \(p\) => !foldable\(p, family, notFamily, planChoice, !!benefitReading\[p\.id\]\)/);
   assert.match(page, /const attentionCount = forPerson\.filter\(needsALook\)\.length;/);
   // The filter falls back to everything when nothing is left in it: never an empty list under an active pill.

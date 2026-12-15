@@ -273,6 +273,8 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .member-pill span:last-child { display: grid; text-align: left; }
 .member-pill b { font-size: var(--fs-sm); }
 .member-pill small { font-size: var(--fs-xs); color: var(--muted); text-transform: capitalize; }
+/* Words DearPolicy writes keep their sentence case (docs/copy.md); only the household's own relationship labels are capitalised. */
+.member-pill small.as-written { text-transform: none; }
 .summary-row { display: grid; grid-template-columns: 1.4fr .8fr .8fr; gap: var(--sp-3); margin-top: var(--sp-3); }
 .summary-card { background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-lg); padding: var(--sp-3); min-height: 140px; display: flex; flex-direction: column; gap: var(--sp-2); }
 .summary-card.premium-feature { background: var(--accent-tint); border-color: var(--line-strong); }
