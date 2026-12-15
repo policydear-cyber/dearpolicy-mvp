@@ -9,8 +9,8 @@ type CoverLike = { product: string; cover: string; plan: string | null; sumInsur
 type RowLike = SummaryRow & { source: Source };
 
 /** Whether a cover's only benefit row restates the sum insured its card already shows: the same amount in the same
- * currency, printed on the same page of the same document, paid as a plain amount with no condition, period, share or
- * detail, under a name that, beside the person's name and "sum insured" words, names exactly the cover ("Critical Illness -
+ * currency, printed on the same page of the same document, paid as a plain amount with no period, share, qualifier or
+ * day limit, under a name that, beside the person's name and "sum insured" words, names exactly the cover ("Critical Illness -
  * Sum Insured for <person>" under a Critical Illness card), or nothing else. Coverage then shows the figure once, on the card (new-household
  * score round 14: a new household read the two as two amounts). Any other word in the name ("Death Benefit" under a plan
  * named for something else), a name of one part of the cover ("Death" under "Death and TPD"), any difference in figure, page or document, or a second row keeps the row. No figure is
@@ -22,8 +22,9 @@ export function restatesSum(cover: CoverLike, rows: RowLike[], person: string): 
   if (r.figure.amount !== cover.sumInsured || (r.figure.currency ?? null) !== (cover.currency ?? null)) return false;
   if (r.source.documentId !== cover.source.documentId || r.source.page !== cover.source.page) return false;
   if (r.qualifier || r.fromDay != null || r.maxDays != null || r.valueAt || r.percent != null || r.base || r.combinedLimit || r.coverEnded || r.notInForce) return false;
-  const split = splitRowDetail(r);
-  if (split.line || split.long.length || shortFigure(r).note) return false;
+  // Its conditions ("A waiting period of 90 days applies") are the sum's own: Coverage shows them under the card's figure
+  // instead (sumConditions), so a row that differs only by them is still the same figure said twice (round 15).
+  if (shortFigure(r).note) return false;
   // What the row names beyond "sum insured" words and the person's name must be exactly what the cover names: a row that
   // names one part of a cover of several ("Death" under "Death and TPD") says the figure pays for that part only, so it
   // stays (Test engineer on #885). Nothing but sum words ("Sum Insured") names the whole cover.
@@ -32,4 +33,10 @@ export function restatesSum(cover: CoverLike, rows: RowLike[], person: string): 
   const name = words(r.benefit), named = content(r.benefit), own = content(cover.cover);
   const same = named.size === own.size && [...named].every((w) => own.has(w));
   return name.length > 0 && (named.size === 0 || same);
+}
+
+/** The conditions of a row that restatesSum folds into its card, short ones as one line and long ones whole, so the card
+ * says every word the row said (round 15: "A waiting period of 90 days applies" stays, under the card's figure). */
+export function sumConditions(row: SummaryRow): { line: string; long: string[] } {
+  return splitRowDetail(row);
 }
