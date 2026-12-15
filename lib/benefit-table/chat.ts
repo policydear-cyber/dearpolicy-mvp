@@ -1048,7 +1048,7 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
   // A row ruled out anywhere in the answer, with its twins in the person's other documents, is never shown: not when
   // named again with another flag, pointed at, or brought back as a companion (TE #107 E7, E8b, E8c).
   // Built after pointers become cards, so a ruled-out pointer counts too (TE #107 E8d).
-  const pointed = pointedRows((json as { statements: Record<string, unknown>[] }).statements, rows, household);
+  const pointed = pointedRows(oneRowEach((json as { statements: Record<string, unknown>[] }).statements, byId, household), rows, household);
   const ruledOut = new Map<string, string>();
   const today = singaporeDay(now);
   // Rows kept although a dated waiting period has not ended, because no date was given for the event (eventUndated).
@@ -1718,6 +1718,31 @@ const PREMIUM_ROW = PREMIUM;
 /** The same benefit of the same cover, printed in another of the person's documents. */
 const twinOf = (o: ChatRow, row: ChatRow) => o.id !== row.id && o.personId === row.personId && samePolicy(o, row)
   && o.source.documentId !== row.source.documentId && o.qualifier === row.qualifier && sameBenefit(o.benefit, row.benefit);
+/** An amount statement that gives several rows at once ("R990, R989", "R990 and R989", a list of ids) becomes one
+ * statement per row, so each row is checked and shown on its own. Before, the whole string was looked up as one id and
+ * matched nothing, so neither cover was shown or named (TE2 #886). Each copy keeps the copied name that is its own: names
+ * listed in the same count as the ids are paired in order, otherwise the whole name is checked against every row, so a
+ * slipped id is still caught. Rows of different people are never either/or of each other. A person field naming several
+ * members ("Desmond and Charmaine") is each row's own person when it names that row's; any other person field is kept as
+ * given, so a row of someone it does not name is still left out as another person's. */
+function oneRowEach(raws: Record<string, unknown>[], byId: Map<string, ChatRow>, household: Household): Record<string, unknown>[] {
+  if (!Array.isArray(raws)) return raws;
+  return raws.flatMap((raw) => {
+    if (!raw || typeof raw !== "object" || raw.kind !== "amount") return [raw];
+    const listed = Array.isArray(raw.row) ? raw.row : typeof raw.row === "string" ? [raw.row] : [];
+    const ids = [...new Set(listed.flatMap((v) => typeof v === "string" ? v.split(/\s*(?:[,;&/]|\band\b)\s*/i) : [])
+      .map((v) => v.trim().toUpperCase()).filter(Boolean))];
+    if (ids.length < 2 && !Array.isArray(raw.row)) return [raw];
+    const names = typeof raw.rowBenefit === "string" ? raw.rowBenefit.split(/\s*[,;]\s*/).map((n) => n.trim()).filter(Boolean) : [];
+    const people = new Set(ids.flatMap((id) => { const r = byId.get(id); return r ? [r.personId] : []; }));
+    const several = typeof raw.person === "string" ? membersNamedIn(household, raw.person) : [];
+    return ids.map((id, i) => ({ ...raw, row: id,
+      ...(several.length > 1 && byId.get(id) && several.includes(baseName(byId.get(id)!.person)) ? { person: baseName(byId.get(id)!.person) } : {}),
+      ...(typeof raw.rowBenefit === "string" && ids.length > 1 && names.length === ids.length ? { rowBenefit: names[i] } : {}),
+      ...(people.size > 1 ? { alternativeGroup: null } : {}) }));
+  });
+}
+
 function pointedRows(raws: Record<string, unknown>[], rows: ChatRow[], household: Household): Record<string, unknown>[] {
   const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
   const out: Record<string, unknown>[] = [];
