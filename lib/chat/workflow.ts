@@ -212,7 +212,7 @@ const NAMED_PLAN=/\b(?:travel|motor|car|home|hospital|shield|critical illness|pe
 /** Words that report something happening, as opposed to asking about cover. */
 const REPORTS_AN_EVENT=/\b(?:caught|contracted|came down with|admitted|hospitali[sz]ed|warded|died|passed away|diagnosed|accident|injured|injury|broke|broken|fractured|delayed|lost|stolen|fell|fall|sick|surgery|operation|disabled|cannot work|can['’]?t work|unable to work|hurt|killed|sprain(?:ed|s)?|twisted|dislocated|bruised|needed stitches|knocked down|hit by a (?:car|bus|lorry|motorcycle|van)|run over|collapsed|unconscious|murdered|stabbed|shot dead|drowned|homicide)\b|\b(?:is|was) (?:now )?in (?:\w+ )?hospital\b/i;
 /** "What is X covered for?", "What am I covered for?", "Tell me about X's policies", "list all our policies". */
-/** "Is my wife covered?", "Am I insured?", "Is Ah Kow covered at all?": whether a person is covered, with no benefit or
+/** "Is my wife covered?", "Am I insured?", "Is <a member's name> covered at all?": whether a person is covered, with no benefit or
  * event named. That asks for the policies on file for that person, the overview, not one term of one policy (TE2 round 19:
  * the owner's "Is my wife covered?" got "I'm not sure what to look up... tell me the benefit" although the spouse's CI
  * certificate was on file). The subject must be a person: I/we, a family word after my/our/the, or a household member's
