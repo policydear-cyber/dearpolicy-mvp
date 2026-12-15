@@ -162,7 +162,9 @@ async function main() {
     assert.equal(noteCoverNotCounted(fact, HOUSE([READ, FAILED])), null);
     // Ordinary words about reading never stop the line (TE #859 MED): a missed line is the worse error.
     for (const said of ["The schedule was read and lists none.", "Don't read this as a refusal: your insurer decides.", "If you haven't read the policy wording, the Documents page has it.",
-      "Can't read the future, but the cover is not shown.", "The wording does not read as an exclusion.", "It cannot be read as a promise of payment.", "This should not be read as advice."]) {
+      "Can't read the future, but the cover is not shown.", "The wording does not read as an exclusion.", "It cannot be read as a promise of payment.", "This should not be read as advice.",
+      // TE #859 LOW: bare "not read" and "still reading" about people, not documents.
+      "If you are still reading through the policy, start with page 3.", "Your insurer may not read it that way.", "Some people do not read the exclusions.", "Claims are not read by DearPolicy, the insurer decides."]) {
       const other = verdict(JANE, `No cover in Jane's documents pays hospital bills. ${said}`);
       assert.equal(noteCoverNotCounted(other, HOUSE([READ, FAILED])), "Osprey Critical Care is not fully read, so some details may be missing.", said);
     }
