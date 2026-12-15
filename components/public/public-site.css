@@ -204,7 +204,7 @@
   .landing-actions .button { flex: 1 1 auto; }
   .landing-example { padding: var(--sp-3); margin-inline: calc(-1 * var(--sp-2)); }
   /* The questions scroll sideways under a thumb rather than stacking four rows high. */
-  .landing-demo-picks { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: calc(-1 * var(--sp-3)); padding-inline: var(--sp-3); }
+  .landing-demo-picks { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--sp-3); scrollbar-width: none; margin-inline: calc(-1 * var(--sp-3)); padding: var(--sp-1) var(--sp-3); }
   .landing-demo-picks::-webkit-scrollbar { display: none; }
   .landing-pick { flex: none; scroll-snap-align: start; min-height: 44px; }
   .landing-steps li { grid-template-columns: minmax(0, 1fr); }

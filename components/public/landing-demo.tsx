@@ -54,7 +54,10 @@ export function LandingDemo() {
     if (next < 0) return;
     e.preventDefault();
     setPick(QUESTIONS[next].id);
-    document.getElementById(`landing-q-${QUESTIONS[next].id}`)?.focus();
+    // Focus the new question and bring it fully into view: on a phone the row scrolls sideways.
+    const tab = document.getElementById(`landing-q-${QUESTIONS[next].id}`);
+    tab?.focus();
+    tab?.scrollIntoView({ inline: "nearest", block: "nearest" });
   };
   return (
     <div className="landing-demo" data-testid="landing-demo">
