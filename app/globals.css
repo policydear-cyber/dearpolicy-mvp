@@ -424,6 +424,10 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .profile-status { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); }
 .profile-status.error { color: var(--critical); font-weight: 600; }
 .profile-fields[hidden] { display: none; }
+/* A long sign-in email (or any unbroken value) wraps inside its cell instead of widening the grid past a phone's width
+   (new-household score, 15 Dec: Family overflowed to 422px at 390px). */
+.profile-fields > .field { min-width: 0; }
+.profile-fields > .field > span { overflow-wrap: anywhere; }
 .button.danger, .button.danger:hover { border-color: var(--critical); color: var(--critical); }
 .document-list { display: grid; gap: var(--sp-3); }
 .document-card, .folder-card { background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-lg); padding: var(--sp-3); display: grid; gap: var(--sp-3); }
