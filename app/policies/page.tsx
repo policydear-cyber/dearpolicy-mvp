@@ -1,5 +1,6 @@
 "use client";
 
+import { BENEFITS_NOTE_KEY, reviewNotes } from "@/lib/documents/review-note";
 import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { lineFigure, linePeriodWords } from "@/lib/coverage/line-period";
@@ -585,6 +586,9 @@ export default function PoliciesPage() {
   const forPerson = useMemo(() => policies.filter((p) => !personId || p.linked_people.some((l) => l.id === personId)), [policies, personId]);
   // A document that still asks the household something or was not read in full: the same rule that keeps a card out of the
   // fold, less a document still being read (it needs nothing from them and settles on its own).
+  // The card's status reads "Benefits not read yet" (its pages read, its benefits not): the review note for benefit
+  // rules not read is then left out, as the status already says it.
+  const benefitsNotReadShown = (p: Policy) => { const b = benefitReading[p.id]; return documentReadLabel(p).tone === "ready" && !!b && (b.state === "failed" || b.state === "backed_off"); };
   const needsALook = (p: Policy) => !isProcessing(p) && !foldable(p, family, notFamily, planChoice, !!benefitReading[p.id]);
   const attentionCount = forPerson.filter(needsALook).length;
   // When the last such document is settled while this filter is on, the page shows everything again, not an empty list.
@@ -682,8 +686,7 @@ export default function PoliciesPage() {
                 // A document with a page not read, or its cover reading unfinished, is never labelled plain "Ready".
                 const read = documentReadLabel(policy);
                 // Its pages were read but its benefits could not be yet: never a green "Ready" beside that note.
-                const benefits = benefitReading[policy.id];
-                if (read.tone === "ready" && benefits && (benefits.state === "failed" || benefits.state === "backed_off")) return <em className={`status ${policy.processing_status} partial`} data-testid="document-status"><Icon name="alert"/> Benefits not read yet</em>;
+                if (benefitsNotReadShown(policy)) return <em className={`status ${policy.processing_status} partial`} data-testid="document-status"><Icon name="alert"/> Benefits not read yet</em>;
                 return <em className={`status ${policy.processing_status}${read.tone === "partial" ? " partial" : ""}`} data-testid="document-status">{read.tone === "ready" ? <><Icon name="check"/> Ready</> : read.tone === "partial" ? <><Icon name="alert"/> {read.label}</> : read.tone === "failed" ? <><Icon name="fileOff"/> {read.label}</> : read.label}</em>;
               })()}
           </div>
@@ -727,7 +730,8 @@ export default function PoliciesPage() {
               {unread && <div className="accuracy-warning" data-testid="pages-not-read-yet"><b>{unread.title}</b><span>{unread.what}</span><small>{canManage ? unread.next : OWNER_NEXT}</small>{!missing && readAgainButton}</div>}
               {part && <div className="accuracy-warning compact partial" data-testid="read-in-part"><span>{part.what}</span><details className="warning-next" open={policy.id === firstReadInPartId}><summary>What can I do?</summary><small>{canManage ? (policy.id === firstReadInPartId ? part.next : part.again) : OWNER_NEXT}</small></details></div>}
               {pending && <div className="accuracy-warning" data-testid="cover-reading-pending"><b>Not fully read yet</b><span>{pending.what}</span><small>{canManage ? pending.next : OWNER_NEXT}</small>{!missing && !unread && /Read again/.test(pending.next) && readAgainButton}</div>}
-              {!part && !pending && !processing && policy.needs_review && !policy.processing_error && <div className="accuracy-warning"><b>Some details not used yet</b><span>DearPolicy couldn&rsquo;t find the page some details in this document came from, so it doesn&rsquo;t use those details in answers yet.</span></div>}
+              {/* Worded from what was flagged (lib/documents/review-note.ts), never one fixed sentence for every reason. */}
+              {!part && !pending && !processing && policy.needs_review && !policy.processing_error && reviewNotes(policy.review_reason).filter((note) => note.key !== BENEFITS_NOTE_KEY || !benefitsNotReadShown(policy)).map((note) => <div className="accuracy-warning" data-testid={`review-note-${note.key}`} key={note.key}><b>{note.title}</b><span>{note.what}</span></div>)}
             </>;
           })()}
 

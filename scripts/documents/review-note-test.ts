@@ -1,0 +1,72 @@
+/** The Documents card for a document flagged for review says what was flagged (lib/documents/review-note.ts): the reason
+ * strings are the ones lib/rag/ingest.ts stores, quoted from it. A reason another line on the card already says adds
+ * nothing; an unknown reason or none keeps the old sentence (new-household score round 4, 15 Dec). Pure, no network.
+ *   node --import tsx scripts/documents/review-note-test.ts */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { reviewNotes } from "@/lib/documents/review-note";
+
+let passed = 0; const failures: string[] = [];
+function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
+const keys = (r: string | null) => reviewNotes(r).map((n) => n.key);
+
+const ingest = readFileSync("lib/rag/ingest.ts", "utf8");
+const BENEFIT = "DearPolicy could not finish reading this document's benefit rules, so its amounts are not on the Benefits page yet";
+const SEARCH = "Semantic search could not be built for this document, so questions about it rely on keyword matching until it is re-analysed";
+
+test("the reason strings tested here are still the ones ingest stores", () => {
+  assert.ok(ingest.includes(BENEFIT.replace("document's", "document''s")), "benefit rules");
+  assert.ok(ingest.includes(SEARCH), "search");
+  for (const s of ["could not be source-verified", "linked to the profile it was uploaded to", "kept with the profile it was uploaded to",
+    "linked to the one family member whose name it prints", "does not match a family profile, so it was linked to the profile it was uploaded to", "not named in it, so it was kept with the profile it was uploaded to", "not linked to a family profile", "could not be checked against the page image",
+    "could not finish reading who this document covers", "has not finished reading who this document covers"]) assert.ok(ingest.includes(s), s);
+});
+test("benefit rules not read (the local-stack case, and a live model error): its own note, never 'couldn't find the page'", () => {
+  assert.deepEqual(keys(BENEFIT), ["benefits"]);
+  assert.match(reviewNotes(BENEFIT)[0].what, /benefit rules/);
+});
+test("an unknown part beside a known one still keeps the old sentence (Test engineer, PR 842)", () => {
+  assert.deepEqual(keys(`${BENEFIT}; Something new went wrong`), ["benefits", "source"]);
+  assert.deepEqual(keys(`${SEARCH}; Something new went wrong`), ["search", "source"]);
+  // Read-in-part parts hold "; " themselves and leave nothing over.
+  assert.deepEqual(keys("DearPolicy could not finish reading who this document covers and its cover amounts; use Read again to try once more"), []);
+  assert.deepEqual(keys("DearPolicy has not finished reading who this document covers and its cover amounts; it will try again automatically"), []);
+  assert.deepEqual(keys("Some amounts on pages 2, 3 could not be checked against the page image; Page 4 could not be checked against the page image"), []);
+});
+test("a search index that failed says so, never that a page wasn't found", () => {
+  assert.deepEqual(keys(SEARCH), ["search"]);
+  assert.match(reviewNotes(SEARCH)[0].what, /exact words/);
+});
+test("amounts not source-verified keep the page-not-found sentence", () => {
+  assert.deepEqual(keys("2 extracted coverage items could not be source-verified"), ["source"]);
+});
+test("kept with the uploaded-for person: asks to check the person, even with names joined by '; '", () => {
+  assert.deepEqual(keys("The name on this document does not match a family profile, so it was linked to the profile it was uploaded to: Tan Wei Ming; Lee Mei Ling. Check this is the right person"), ["uploaded-for"]);
+  // Not named at all (Critic, PR 842): never "the name doesn't match anyone in Family".
+  const unnamed = reviewNotes("The people this document was read as covering are not named in it, so it was kept with the profile it was uploaded to. Check this is the right person");
+  assert.deepEqual(unnamed.map((n) => n.key), ["uploaded-for-unnamed"]);
+  assert.match(unnamed[0].what, /doesn’t say who it covers/);
+  assert.doesNotMatch(unnamed[0].what, /doesn’t match anyone/);
+  assert.deepEqual(keys("The people this document was read as covering are not named in it; it was linked to the one family member whose name it prints. Check this is the right person"), ["printed-name"]);
+});
+test("parts said elsewhere on the card add nothing; several parts each say theirs once", () => {
+  assert.deepEqual(keys("1 named insured person is not linked to a family profile"), []);
+  assert.deepEqual(keys("Pages 2, 3 could not be checked against the page image"), []);
+  assert.deepEqual(keys(`1 extracted coverage item could not be source-verified; ${SEARCH}; ${BENEFIT}`), ["source", "search", "benefits"]);
+  assert.deepEqual(keys("2 named insured people are not linked to a family profile"), []);
+});
+test("an unknown reason or none keeps the old sentence: nothing flagged goes unsaid", () => {
+  assert.deepEqual(keys(null), ["source"]);
+  assert.deepEqual(keys(""), ["source"]);
+  assert.deepEqual(keys("Something new went wrong"), ["source"]);
+});
+test("the Documents card renders these notes, not one fixed sentence", () => {
+  const page = readFileSync("app/policies/page.tsx", "utf8");
+  assert.ok(page.includes("reviewNotes(policy.review_reason).filter((note) => note.key !== BENEFITS_NOTE_KEY || !benefitsNotReadShown(policy)).map((note) =>"));
+  // The status and the note use one test, so benefit rules not read are said exactly once.
+  assert.ok(page.includes("if (benefitsNotReadShown(policy)) return"));
+  assert.ok(!page.includes("<b>Some details not used yet</b>"));
+});
+
+if (failures.length) { console.error(failures.join("\n")); console.error(`review-note: ${passed} passed, ${failures.length} failed`); process.exit(1); }
+console.log(`review-note: ${passed} passed`);
