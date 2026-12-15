@@ -1951,6 +1951,21 @@ test("in an answer about an event, a cover of the same kind the answer never men
   // Not about an event, or no card of that kind: no note.
   assert.equal(run([st("R980", { eventFit: "no_event" })]).alsoIn, undefined);
   assert.ok(!run([st(amb.id)]).alsoIn?.some((x) => x.cover === "EARLY CRISIS COVER"), "an accident card brings no critical illness cover");
+  // A row the model placed on a list it does not have is ruled out unweighed: its cover is still named (live 15 Dec: a
+  // S$100,000 accident cover dropped from an accidental-death answer with no word, the model having said "list not shown").
+  const acc = mk("R989", "ACCIDENT GUARD", "Accidental Death Benefit");
+  const pa = mk("R990", "GROUP PERSONAL ACCIDENT", "Death due to Accident");
+  const withAcc = [...all, acc, pa];
+  const runAcc = (statements: unknown[]) => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements }, withAcc, HOUSE, new Date("2026-12-14T08:00:00Z"), "What do we get if he dies in an accident?").report;
+  const mis = runAcc([st("R990", { eventFit: "any_event" }), st("R989", { eventFit: "list_not_shown", text: "Lim: Accident Guard on his plan." })]);
+  assert.ok(mis.alsoIn?.some((x) => x.cover === "ACCIDENT GUARD" && x.people.includes("Lim Ah Kow")), JSON.stringify(mis.alsoIn));
+  // One statement pointing at the unweighed row and a carded one: its words do not count the cover as said (TE #886 D1).
+  const mixed2 = runAcc([st("R990", { eventFit: "any_event" }), st("R989, R990", { eventFit: "list_not_shown", text: "Lim: Accident Guard and Group Personal Accident." })]);
+  assert.ok(mixed2.alsoIn?.some((x) => x.cover === "ACCIDENT GUARD"), JSON.stringify(mixed2.alsoIn));
+  // Ruled out after being weighed (the event is not on its list): considered, not named again.
+  assert.ok(!runAcc([st("R990", { eventFit: "any_event" }), st("R989", { eventFit: "not_on_list" })]).alsoIn?.some((x) => x.cover === "ACCIDENT GUARD"));
+  // Carded: not named.
+  assert.ok(!runAcc([st("R990", { eventFit: "any_event" }), st("R989", { eventFit: "any_event" })]).alsoIn?.some((x) => x.cover === "ACCIDENT GUARD"));
   // A cover of that kind its own schedule marks not in force is named in a note of its own, with the status as printed,
   // never in the also-in note and never with an amount (live re-score 15 Dec: a "Manual Lapse" accident rider left out
   // without a word).
@@ -1980,6 +1995,9 @@ test("in an answer about an event, a cover of the same kind the answer never men
   assert.equal(statusWords("Surrendered - S$1,200 paid"), "");
   assert.equal(statusWords("Paid up 5000"), "");
   assert.equal(statusWords("Terminated - SGD 12.30.10"), "", "a currency in the status: never said (TE #872 LOW)");
+  assert.equal(statusWords("Terminated - sgd 12.30.10"), "", "a currency in any case (Critic #880 LOW)");
+  assert.equal(statusWords("TERMINATED"), "TERMINATED");
+  assert.equal(statusWords("Manual Lapse (arm)"), "Manual Lapse (arm)");
   assert.equal(statusWords("Lapsed - S$ 01/03/2024"), "");
   assert.equal(statusWords("Lapsed 2024-03-01"), "Lapsed 2024-03-01");
   assert.equal(statusWords("Lapsed 3 DEC 2024"), "Lapsed 3 DEC 2024", "a month in capitals is not a currency");
@@ -2012,6 +2030,26 @@ test("in an answer about an event, a cover of the same kind the answer never men
     ["ZenSure Critical Plan: S$980 (in force)\n- the policy is terminated upon payout", "Terminated"], ["The ZenSure cover is Terminated.", "Terminated"]] as const)
     assert.ok(said(text, "Lim Ah Kow", status), text);
   assert.ok(said("Tan's ZenSure plan is marked Manual Lapse.", "Tan Mei Ling"), "another person's words");
+  // The status describing a word after it is not this cover's status (TE #881 LOW).
+  for (const [text, status] of [["The ZenSure contract reads cancelled policies get a pro-rated refund.", "Cancelled"], ["ZenSure shows terminated benefits in grey.", "Terminated"],
+    ["The ZenSure benefit shows lapsed premiums are recovered from the payout.", "Lapsed"], ["ZenSure lists the status of surrendered policies in Section 9.", "Surrendered"]] as const)
+    assert.ok(said(text, "Lim Ah Kow", status), text);
+  assert.equal(said("The ZenSure cover is listed as Terminated since 3 March 2024.", "Lim Ah Kow", "Terminated"), undefined, "a date may follow");
+  // Two lapsed covers of one product that this note could name: a product word names neither; the cover's own word names
+  // that one only (Critic #881 LOW).
+  const twinRows = [...rows, ci, { ...early, product: "ZenSure Critical Plan", notInForce: "Manual Lapse" },
+    { ...mk("R987", "HEARTGUARD CRISIS COVER", "Coverage against 30 critical illnesses"), product: "ZenSure Critical Plan", notInForce: "Manual Lapse" }];
+  const twinSaid = (text: string) => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980"), { ...st("R980"), kind: "fact", row: null, amount: null, text }] }, twinRows, HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.lapsedOfKind?.map((x) => x.cover);
+  assert.deepEqual(twinSaid("The ZenSure cover is marked Manual Lapse."), ["EARLY CRISIS COVER", "HEARTGUARD CRISIS COVER"]);
+  assert.deepEqual(twinSaid("The Crisis Cover rider is marked Manual Lapse."), ["EARLY CRISIS COVER", "HEARTGUARD CRISIS COVER"], "a word both share names neither");
+  assert.deepEqual(twinSaid("The HeartGuard rider is marked Manual Lapse."), ["EARLY CRISIS COVER"]);
+  // A lapsed twin of another kind counts too: the product word names neither (TE #884 D1).
+  const offKind = [...rows, ci, { ...early, product: "ZenSure Critical Plan", notInForce: "Manual Lapse" }, { ...amb, id: "R988", cover: "PERSONAL ACCIDENT COVER", benefit: "Accidental Death", coverKey: coverKeyOf({ product: "ZenSure Critical Plan", cover: "PERSONAL ACCIDENT COVER", plan: null }), product: "ZenSure Critical Plan", notInForce: "Manual Lapse" }];
+  assert.deepEqual(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980"), { ...st("R980"), kind: "fact", row: null, amount: null, text: "The ZenSure accident cover is marked Manual Lapse." }] }, offKind, HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.lapsedOfKind?.map((x) => x.cover), ["EARLY CRISIS COVER"]);
+  // "and", "as", "in", "by", "for" after the status may continue it as an adjective: not a plain report (TE #884 LOW).
+  for (const [text, status] of [["The ZenSure contract reads cancelled by the insurer for fraud.", "Cancelled"], ["ZenSure shows terminated and lapsed benefits.", "Terminated"],
+    ["ZenSure shows lapsed in red.", "Lapsed"], ["ZenSure shows terminated as a status.", "Terminated"]] as const)
+    assert.ok(said(text, "Lim Ah Kow", status), text);
   // The chat says it: the hook adds the note to the answer.
   assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /answer\.statements = noteLapsedOfKind\(answer\.statements, fromRows\.report, /);
   // Not about an event: none.
