@@ -2725,3 +2725,15 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .premiums-nothing-yet > :not(.nothing-yet-slot) { grid-column: 2; margin: 0; }
 .premiums-nothing-yet > .button { justify-self: start; }
 @media (max-width: 480px) { .premiums-nothing-yet { grid-template-columns: minmax(0, 1fr); } .premiums-nothing-yet > :not(.nothing-yet-slot) { grid-column: 1; } .premiums-nothing-yet .nothing-yet-slot { grid-row: auto; width: 72px; } }
+
+/* Home declutter (DC 15 Dec "UI still looks very cluttered"): explanations fold behind a small "What this means" /
+   "Why no date?" toggle; the fact itself (chip, count, gap names) stays in view. Summary hit area 44px tall. */
+.home-gaps-why summary, .home-date-why summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 44px; font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); }
+.home-gaps-why[open] summary, .home-date-why[open] summary { min-height: 32px; }
+.home-gaps-why small, .home-date-why p { display: block; margin: 0; }
+.home-dates-fold > summary { cursor: pointer; min-height: 44px; list-style: none; }
+.home-dates-fold > summary::-webkit-details-marker { display: none; }
+.home-dates-fold > summary strong::after { content: " \25B8"; color: var(--muted); font-weight: 400; }
+.home-dates-fold[open] > summary strong::after { content: " \25BE"; }
+/* The not-fully-read note reads as one plain line in the gaps box, not a second inset box inside it. */
+.home-gaps .home-gaps-note { padding: 0; border-left: 0; }

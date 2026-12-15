@@ -66,11 +66,12 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
       // each name on its own line (a name may hold a comma or semicolon, so names are never joined into one sentence).
       ? (list.findIndex((x) => x.state === "no_date") === i && undatedCount > 1
         ? <li key="undated" className="home-date no_date" data-state="no_date" data-testid="home-dates-undated">
-          <div className="home-date-head"><strong>{undatedCount} policies</strong><DateChip p={p} /></div>
+          {/* Folded (DC 15 Dec: Home looked cluttered): the count and chip stay in view; the names and what the chip means open on a tap. */}
+          <details className="home-dates-fold"><summary className="home-date-head"><strong>{undatedCount} policies</strong><DateChip p={p} /></summary>
           <ul className="home-dates-names">{undated.map((n) => <li key={n}>{n}</li>)}</ul>
-          <p data-testid="home-dates-undated-meaning">{UNDATED_MEANING_MANY}</p>
+          <p data-testid="home-dates-undated-meaning">{UNDATED_MEANING_MANY}</p></details>
         </li>
-        : undatedCount > 1 ? null : <li key={p.key} className="home-date no_date" data-state="no_date"><div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div><p data-testid="home-dates-undated-meaning">{UNDATED_MEANING_ONE}</p></li>)
+        : undatedCount > 1 ? null : <li key={p.key} className="home-date no_date" data-state="no_date"><div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div><details className="home-date-why"><summary>Why no date?</summary><p data-testid="home-dates-undated-meaning">{UNDATED_MEANING_ONE}</p></details></li>)
       : <li key={p.key} className={`home-date ${p.state}`} data-state={p.state}>
       <div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div>
       <DateLine p={p} owner={canAnswer} role={role} />
