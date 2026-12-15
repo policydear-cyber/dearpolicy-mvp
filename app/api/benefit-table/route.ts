@@ -10,6 +10,8 @@ import { documentName } from "@/lib/policies/inventory";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { scheduleLinesFor } from "@/lib/ledger/schedule-lines";
 import { readingFor, STILL_READING } from "@/lib/benefit-table/person-reading";
+import { readingLinksSql } from "@/lib/benefit-table/person-reading-sql";
+import { readingCacheReady } from "@/lib/policies/read-failures";
 
 export const runtime="nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -36,11 +38,11 @@ export async function GET(request:NextRequest){
     const chosenBy=new Map(links.map(l=>[l.section,l.chosenBy]));
     // Each person's schedule lines, the ones Home's tiles count, so Family lists the same kinds of cover (kindsOfTable). Optional.
     const lines=await scheduleLinesFor(accountId).catch(()=>[]);
-    // Who each document still being read is for (linked to them, or uploaded to their profile), so a person with no cover
+    // Who each document still being read is for (linked to them, or uploaded for them and linked to no one; never a
+    // "Not sure" upload), so a person with no cover
     // yet is told their document is still being read rather than that nothing is shown (TE2 round 22). Optional.
     const readingIds=documents.filter(d=>STILL_READING.has(d.state)).map(d=>d.id);
-    const readingLinks=readingIds.length?await appDb(`SELECT policy_id::text AS doc,family_member_id::text AS member FROM policy_members WHERE account_id=$1 AND policy_id::text=ANY($2::text[])
-      UNION SELECT id::text AS doc,family_member_id::text AS member FROM policies WHERE account_id=$1 AND family_member_id IS NOT NULL AND id::text=ANY($2::text[])`,[accountId,readingIds])
+    const readingLinks=readingIds.length?await appDb(readingLinksSql(await readingCacheReady().catch(()=>false)),[accountId,readingIds])
       .then(r=>r.map(x=>({doc:String(x.doc),member:String(x.member)}))).catch(()=>[]):[];
     // Each document by the name the household knows it by (the Documents page and chat use the same), never a made-up file name.
     // ID numbers in quotes and excerpts are masked as chat masks them; row and link keys are left exactly as stored.

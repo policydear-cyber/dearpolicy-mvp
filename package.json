@@ -231,6 +231,7 @@
     "family:opening-person-test": "node --import tsx scripts/family/opening-person-test.ts",
     "benefit-table:not-in-force-test": "node --import tsx scripts/benefit-table/not-in-force-test.ts",
     "benefit-table:person-reading-test": "node --import tsx scripts/benefit-table/person-reading-test.ts",
+    "benefit-table:person-reading-db-test": "node --import tsx scripts/benefit-table/person-reading-db-test.ts",
     "benefit-table:field-line-sum-test": "node --import tsx scripts/benefit-table/field-line-sum-test.ts",
     "benefit-table:life-column-test": "node --import tsx scripts/benefit-table/life-column-test.ts",
     "benefit-table:field-line-premium-test": "node --import tsx scripts/benefit-table/field-line-premium-test.ts",
