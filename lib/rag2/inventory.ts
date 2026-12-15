@@ -37,7 +37,9 @@ export async function householdDocuments(accountId: string): Promise<Inventory> 
        FROM policies p
       WHERE p.account_id=$1 AND ${activePredicate("p")} AND p.superseded_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id)
-      ORDER BY p.created_at, p.id`, [accountId])).rows;
+      ORDER BY p.created_at, p.id`, [accountId])).rows
+    // An upload not read yet is listed under the person it was uploaded for (documentsByPerson), never again as unlinked.
+    .filter((r) => ![...byPerson.values()].some((docs) => docs.some((d) => d.id === r.id)));
   const all = [...[...byPerson.values()].flat().filter((d) => d.status === "ready").map((d) => d.id), ...unlinkedRows.filter((r) => r.processing_status === "ready").map((r) => r.id)];
   const pages = all.length ? await loadPages(accountId, [...new Set(all)], [1]) : [];
   const hashes = new Map((await loadDocs(accountId)).map((d) => [d.id, d.fileHash]));
