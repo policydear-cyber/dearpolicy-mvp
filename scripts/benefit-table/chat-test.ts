@@ -573,6 +573,8 @@ test("a daily card that starts after the whole stay described pays nothing for i
   assert.ok(!at("Hospital Cash", "S$100 per day of hospitalisation, payable from the 4th day of illness"), "day of illness");
   assert.ok(!at("Hospital Cash", "S$100 per day of hospitalisation from the 2nd day after the accident"), "day after the accident");
   assert.ok(!at("Hospital Cash", "S$100 per day in hospital from the 8th day of disability"), "day of disability");
+  assert.ok(!at("Hospital Cash", "S$30 per day of hospitalisation from day 4 of illness"), "day N of illness (TE #856 LOW)");
+  assert.ok(at("Hospital Cash", "S$30 per day in hospital from day 4 of the hospital stay"), "day N of the stay");
   assert.ok(at("Hospital Cash", "S$100 per day of hospitalisation from the 4th day of hospitalisation"), "both of the stay");
   assert.ok(at("Hospital Cash", "S$100 per day of confinement, payable from the 3rd day following admission"), "following admission");
   assert.ok(!at("Temporary Total Disablement Benefit", "S$50 per day from the 8th day of disablement, after hospitalisation"), "disablement");

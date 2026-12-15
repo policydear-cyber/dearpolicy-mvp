@@ -3798,7 +3798,7 @@ function withoutFileCounts(text: string, dropped: string[]): string {
 const andList = (xs: string[]) => xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
 
 /** Words that say a document was not read in full, in any of the ways an answer puts it. */
-const READING_SAID = /\b(?:not (?:been )?(?:fully |completely )?read|read (?:only )?in part|still being read|(?:could not|couldn't|cannot|can't) be read|unreadable|not yet read)\b/i;
+const READING_SAID = /(?:(?:\bnot|n't) (?:been |yet )?(?:fully |completely |properly )?(?:been )?read|\b(?:only )?(?:partly|partially) read|\bread (?:only )?in part|\bstill (?:being read|reading)|\b(?:could not|couldn't|cannot|can't) (?:be )?read|\bunreadable|\bfailed to (?:be )?read)\b/i;
 /** An answer that shows amounts for a person while some of that person's documents gave it nothing (not read, read only
  * in part, still being read, or whose benefits the table could not read) never reads as the person's whole cover (fresh-
  * start run 10 Nov: a death answer showed one policy's figure while another policy's benefits were unread). It says so in

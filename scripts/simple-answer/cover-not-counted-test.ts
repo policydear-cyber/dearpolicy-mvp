@@ -148,7 +148,10 @@ async function main() {
     assert.equal(noteCoverNotCounted(verdict(JANE), HOUSE([READ, JOHNS])), null);
     assert.equal(noteCoverNotCounted(verdict(JANE), HOUSE([READ])), null);
     // The model already says a document is not read in full: its words stay, no second line.
-    for (const said of ["Osprey Critical Care could not be read, so it may hold this cover.", "One of her documents is not fully read.", "Plover Accident Plan was read in part."]) {
+    for (const said of ["Osprey Critical Care could not be read, so it may hold this cover.", "One of her documents is not fully read.", "Plover Accident Plan was read in part.",
+      // TE #857 LOW: other ways an answer says it.
+      "Osprey Critical Care isn't fully read yet.", "Osprey Critical Care hasn't been read.", "Plover Accident Plan was only partly read.", "Plover Accident Plan was partially read.",
+      "DearPolicy is still reading Osprey Critical Care.", "DearPolicy couldn't read Osprey Critical Care.", "Osprey Critical Care failed to read."]) {
       const b = verdict(JANE, `No cover in Jane's documents pays hospital bills. ${said}`);
       assert.equal(noteCoverNotCounted(b, HOUSE([READ, FAILED])), null, said);
       assert.equal(b.bottomLine, `No cover in Jane's documents pays hospital bills. ${said}`);
@@ -157,6 +160,9 @@ async function main() {
     const fact = answer([], "Jane's Harbour Term Life started in 2020.");
     fact.statements = [{ id: "s1", kind: "fact", text: "Started 2020.", fullText: "Started 2020.", personName: JANE, amount: null, conditions: [] } as never];
     assert.equal(noteCoverNotCounted(fact, HOUSE([READ, FAILED])), null);
+    // Words about something else that was read stay out of it: the line is still added.
+    const other = verdict(JANE, "No cover in Jane's documents pays hospital bills; the schedule was read and lists none.");
+    assert.equal(noteCoverNotCounted(other, HOUSE([READ, FAILED])), "Osprey Critical Care is not fully read, so some details may be missing.");
   });
   await check("every document read in full: no note", () => {
     const a = answer([{ person: JANE }]);
