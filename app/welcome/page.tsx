@@ -62,7 +62,7 @@ export default function WelcomePage() {
 
       <section className="landing-section landing-how" aria-labelledby="landing-how">
         <h2 id="landing-how" data-reveal="">What changes for your family</h2>
-        <ol className="landing-steps">
+        <ul className="landing-steps">
           {OUTCOMES.map((item, i) => (
             <li key={item.title} data-reveal="">
               <StepPicture step={i} />
@@ -70,7 +70,7 @@ export default function WelcomePage() {
               <p>{item.text}</p>
             </li>
           ))}
-        </ol>
+        </ul>
         <p className="landing-how-line" data-reveal="">
           How it works: upload your policies, link each one to a person, then ask. New to insurance?{" "}
           <Link className="text-link" href="/learn">Read the free guides <Icon name="arrowRight" /></Link>
