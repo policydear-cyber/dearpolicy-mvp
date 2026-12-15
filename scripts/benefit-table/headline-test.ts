@@ -18,6 +18,14 @@ const amount = (benefit: string, n: number, o: Partial<SummaryRow> = {}) => row(
 const charged = (benefit: string) => row(benefit, { pays: "as_charged", figure: { kind: "none", why: "paid as charged, no limit printed on this row" } });
 const names = (rows: SummaryRow[]) => keyBenefits(rows).map((i) => rows[i].benefit);
 
+test("Coverage folds the rest under 'All N benefits': shown only when rows exceed the key rows, N counts every row, the table lists every row, and print opens it", () => {
+  const card = readFileSync("components/benefit-table-coverage.tsx", "utf8");
+  assert.match(card, /const key=keyBenefits\(rows\)\.map\(i=>rows\[i\]\)/);
+  assert.match(card, /\{rows\.length>key\.length\?<details className="cov-all"><summary>All \{plural\(rows\.length,"benefit"\)\}<\/summary>/);
+  assert.match(card, /<tbody>\{bySection\(rows\)\.map\(g=>\[/, "the All table is built from every row, key rows included");
+  const css = readFileSync("app/globals.css", "utf8");
+  assert.match(css, /@media print \{\n  \.cov-all::details-content \{ content-visibility: visible; display: block; \}\n  \.cov-all > summary \{ display: none; \}\n  \.cov-key:has\(~ \.cov-all\) \{ display: none; \}\n\}/);
+});
 test("death, disability and critical illness lead, then ward and surgery, then the deductible, then the largest amounts", () => {
   const rows = [amount("Funeral expenses", 5000), amount("Skull", 5000), amount("Wrist", 1000), row("Deductible", { figure: { kind: "printed", amount: 3500, currency: "SGD", unit: "per_period", period: "year" } }),
     charged("Surgical fees"), amount("Accidental death", 250000), amount("Hip or thigh bone", 3000)];

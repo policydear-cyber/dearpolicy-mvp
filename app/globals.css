@@ -2725,3 +2725,10 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .premiums-nothing-yet > :not(.nothing-yet-slot) { grid-column: 2; margin: 0; }
 .premiums-nothing-yet > .button { justify-self: start; }
 @media (max-width: 480px) { .premiums-nothing-yet { grid-template-columns: minmax(0, 1fr); } .premiums-nothing-yet > :not(.nothing-yet-slot) { grid-column: 1; } .premiums-nothing-yet .nothing-yet-slot { grid-row: auto; width: 72px; } }
+
+/* Coverage prints every benefit (Test engineer, PR 877): a closed "All N benefits" prints open, in place of the key rows it repeats. */
+@media print {
+  .cov-all::details-content { content-visibility: visible; display: block; }
+  .cov-all > summary { display: none; }
+  .cov-key:has(~ .cov-all) { display: none; }
+}
