@@ -25,6 +25,7 @@ import { coversPlanPrompt } from "@/lib/policies/plan-choice";
 import { documentCardTitle, sameName, shownMatchedName } from "@/lib/policies/document-name";
 import { PRODUCT_INFO, authorityLabel, cardKindLabel, documentFilter, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
 import { uploadOverrideLine } from "@/lib/policies/upload-override";
+import { namedAsFor } from "@/lib/policies/named-as-for";
 import { PolicyFolders } from "@/components/policy-folders";
 import { cardFolderNames, type FolderView } from "@/lib/policies/folder-view";
 import { shownInsurer } from "@/lib/policies/insurer-name";
@@ -699,7 +700,9 @@ export default function PoliciesPage() {
           </div>
 
           {/* Whose it is, then what was found in it: the two things a person checks first. */}
-          {!processing && policy.personal_coverage_confirmed && !!personalLinks.length && <p className="document-for"><b>For</b> {personalLinks.map((p) => p.name).join(", ")}</p>}
+          {/* When the names printed in it are exactly the people it is for, the "Named in it" line below says "For" with its
+              Change, so the same name is not shown twice (declutter, DC 15 Dec). */}
+          {!processing && policy.personal_coverage_confirmed && !!personalLinks.length && !namedAsFor(policy, family, personalLinks.map((p) => p.name)) && <p className="document-for"><b>For</b> {personalLinks.map((p) => p.name).join(", ")}</p>}
           {!!folderNames[policy.id]?.length && <p className="document-for" data-testid="document-in-policy"><b>In</b> {folderNames[policy.id].join(", ")}</p>}
 
 
@@ -744,7 +747,7 @@ export default function PoliciesPage() {
 
           {/* Names printed in it and matched to someone: one quiet line with a way to change each, on every kind of document
               (a wording or summary that prints a name is linked by it too, live check 3 Nov). */}
-          {!processing && policy.detected_people.some((p) => p.matchedFamilyMemberId) && <MatchedNames policy={policy} family={family} readOnly={!canManage} onMove={(name, to) => to === "__not_family" ? markNotFamily(policy.id, name) : linkPerson(policy.id, name, to)} />}
+          {!processing && policy.detected_people.some((p) => p.matchedFamilyMemberId) && <MatchedNames policy={policy} family={family} readOnly={!canManage} forNames={policy.personal_coverage_confirmed ? personalLinks.map((p) => p.name) : []} onMove={(name, to) => to === "__not_family" ? markNotFamily(policy.id, name) : linkPerson(policy.id, name, to)} />}
           {!processing && policy.personal_coverage_confirmed ? <>
             {/* Each unmatched printed name asks who it is. */}
             {!!unmatched.length && !canManage && <p className="document-names">Named in it: {unmatched.map((p) => p.name).join(", ")}. The household owner can choose who {unmatched.length === 1 ? "this is" : "these are"}.</p>}
@@ -826,7 +829,7 @@ function matchedByPart(memberName: string, printed: string): boolean {
 /** Names printed in a personal document that DearPolicy matched to someone, each with a way to say it is someone
  * else or no one in the family. A match made from part of a name says so, because that is where a wrong match
  * hides (a cousin who shares a given name). The household's answer is used on every page. */
-function MatchedNames({ policy, family, onMove, readOnly = false }: { policy: Policy; family: Member[]; onMove: (name: string, to: string) => Promise<boolean>; readOnly?: boolean }) {
+function MatchedNames({ policy, family, onMove, readOnly = false, forNames = [] }: { policy: Policy; family: Member[]; onMove: (name: string, to: string) => Promise<boolean>; readOnly?: boolean; forNames?: string[] }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
   const matched = policy.detected_people.filter((p) => p.matchedFamilyMemberId);
@@ -842,8 +845,10 @@ function MatchedNames({ policy, family, onMove, readOnly = false }: { policy: Po
     named: policy.detected_people.map((p) => ({ name: p.name, memberId: p.matchedFamilyMemberId })) }, family);
   return <div className="matched-names">
     {override && <p className="document-override" data-testid="upload-override">{override}</p>}
-    <p className="document-names">Named in it: {shown.map((p, i) => <span key={p.name}>{i ? ", " : ""}{shownMatchedName(p.name, p.member?.display_name)}{(() => { const who = p.member?.display_name ?? "matched", same = sameName(who, p.name); return same && !p.byPart ? "" : ` (${same ? "matched" : who}${p.byPart ? ", matched by part of the name" : ""})`; })()}</span>)}{" "}
-      {!readOnly && <button type="button" className="text-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Done" : anyByPart ? "Not them? Change" : "Change"}</button>}</p>
+    {namedAsFor(policy, family, forNames) ? <p className="document-for" data-testid="document-for-named"><b>For</b> {forNames.join(", ")}{" "}
+      {!readOnly && <button type="button" className="text-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Done" : "Change"}</button>}</p>
+    : <p className="document-names">Named in it: {shown.map((p, i) => <span key={p.name}>{i ? ", " : ""}{shownMatchedName(p.name, p.member?.display_name)}{(() => { const who = p.member?.display_name ?? "matched", same = sameName(who, p.name); return same && !p.byPart ? "" : ` (${same ? "matched" : who}${p.byPart ? ", matched by part of the name" : ""})`; })()}</span>)}{" "}
+      {!readOnly && <button type="button" className="text-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Done" : anyByPart ? "Not them? Change" : "Change"}</button>}</p>}
     {open && !readOnly && <div className="detected-block">{shown.map((p) => <div className="detected-row" key={p.name}>
       <label htmlFor={`is-${policy.id}-${p.name}`}>&ldquo;{p.name}&rdquo; is</label>
       <select id={`is-${policy.id}-${p.name}`} value={p.matchedFamilyMemberId ?? ""} disabled={saving === p.name} onChange={(e) => {
