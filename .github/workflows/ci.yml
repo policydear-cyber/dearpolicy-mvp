@@ -243,6 +243,8 @@ jobs:
         run: npm run policies:document-filter-test
       - name: Documents card says what was flagged
         run: npm run documents:review-note-test
+      - name: Documents Read again shows when the card asks for it
+        run: npm run documents:asks-reread-test
 
       - name: A scanned page read as only placeholders or noise ("[illegible]") is named as not read; real, short and numbers-only pages are read (mocked OCR, offline)
         run: npm run documents:illegible-page-test
@@ -337,6 +339,8 @@ jobs:
         run: npm run format:chat-title-test
       - name: Document names in a sentence (a repeated title is named once with its count, never "Policy wording and Policy wording")
         run: npm run format:name-list-test
+      - name: A Documents card says whose it is once (one For line when the printed names are exactly the people it is for)
+        run: npm run policies:named-as-for-test
       - name: Phone tap targets (Coverage tabs and rows, Learn chips, Yearly/Monthly toggle are 44px)
         run: npm run format:tap-target-test
       - name: Landing currency line (plain words about a bare dollar sign)

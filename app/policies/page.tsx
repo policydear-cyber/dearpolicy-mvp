@@ -1,6 +1,7 @@
 "use client";
 
 import { BENEFITS_NOTE_KEY, reviewNotes } from "@/lib/documents/review-note";
+import { asksReread } from "@/lib/documents/asks-reread";
 import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { lineFigure, linePeriodWords } from "@/lib/coverage/line-period";
@@ -25,6 +26,7 @@ import { coversPlanPrompt } from "@/lib/policies/plan-choice";
 import { documentCardTitle, sameName, shownMatchedName } from "@/lib/policies/document-name";
 import { PRODUCT_INFO, authorityLabel, cardKindLabel, documentFilter, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
 import { uploadOverrideLine } from "@/lib/policies/upload-override";
+import { namedAsFor } from "@/lib/policies/named-as-for";
 import { PolicyFolders } from "@/components/policy-folders";
 import { cardFolderNames, type FolderView } from "@/lib/policies/folder-view";
 import { shownInsurer } from "@/lib/policies/insurer-name";
@@ -596,6 +598,8 @@ export default function PoliciesPage() {
   // While its benefits are being read again the card says "Reading its benefits for Coverage…": an earlier "couldn't
   // finish" note would say the opposite on the same card, so it waits for this reading to end (new-household score round 11).
   const benefitsBeingRead = (p: Policy) => { const b = benefitReading[p.id]; return !!b && b.state !== "failed" && b.state !== "backed_off"; };
+  /** Read again shows in the row when the card's own words ask for it (lib/documents/asks-reread.ts). */
+  const cardAsksReread = (p: Policy) => !isProcessing(p) && asksReread({ ...p, benefits: benefitReading[p.id] ?? null, benefitsNotReadShown: benefitsNotReadShown(p) });
   // A card whose only open item is its benefits being read needs nothing from the household (it settles on its own), so
   // "Needs a look" leaves it out, as it leaves out a document still being read; its earlier benefits note doesn't count
   // while it is hidden (new-household score round 12).
@@ -656,7 +660,7 @@ export default function PoliciesPage() {
         <div className="field"><label htmlFor="up-profile">Who is this for? <span>(optional)</span></label><select id="up-profile" value={memberId} onChange={(e) => setMemberId(e.target.value)}><option value="">Not sure: match by name</option>{family.map((m) => <option value={m.id} key={m.id}>{m.display_name} · {m.relationship}</option>)}</select></div>
         {file && isPdf(file) ? <div className="field"><label htmlFor="up-password">PDF password <span>(only if it asks for one)</span></label><input id="up-password" type="password" autoComplete="off" value={pdfPassword} onChange={(e) => setPdfPassword(e.target.value)} placeholder="Leave blank if not required" aria-describedby="up-password-note"/><small id="up-password-note" className="field-note">Used only to read this file, and not stored.</small></div> : null}
         <button disabled={busy || !file} className="button primary" type="submit">{busy ? "Uploading…" : <><Icon name="upload"/>Upload and read</>}</button>
-        {!file && !busy && !status ? <small className="field-note" data-testid="upload-next-note">Choose a file first. Then DearPolicy reads it. A long document can take many minutes, and you can leave this page.</small> : null}
+        {!file && !busy && !status ? <small className="field-note" data-testid="upload-next-note">Reading a long document can take many minutes. You can leave this page.</small> : null}
         {status && <div ref={statusBox} className={`upload-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : "status"}>{statusIsError && !isReadingFinishedLine(status) && <strong>Not uploaded. </strong>}{status}{/^Your documents are ready/.test(status) && <> <Link className="text-link" href="/chat">Ask anything about them →</Link></>}{statusIsError && atDocumentLimit && <> <UpgradeLink/></>}</div>}
       </form>}
     </section>
@@ -703,7 +707,9 @@ export default function PoliciesPage() {
           </div>
 
           {/* Whose it is, then what was found in it: the two things a person checks first. */}
-          {!processing && policy.personal_coverage_confirmed && !!personalLinks.length && <p className="document-for"><b>For</b> {personalLinks.map((p) => p.name).join(", ")}</p>}
+          {/* When the names printed in it are exactly the people it is for, the "Named in it" line below says "For" with its
+              Change, so the same name is not shown twice (declutter, DC 15 Dec). */}
+          {!processing && policy.personal_coverage_confirmed && !!personalLinks.length && !namedAsFor(policy, family, personalLinks.map((p) => p.name)) && <p className="document-for"><b>For</b> {personalLinks.map((p) => p.name).join(", ")}</p>}
           {!!folderNames[policy.id]?.length && <p className="document-for" data-testid="document-in-policy"><b>In</b> {folderNames[policy.id].join(", ")}</p>}
 
 
@@ -748,7 +754,7 @@ export default function PoliciesPage() {
 
           {/* Names printed in it and matched to someone: one quiet line with a way to change each, on every kind of document
               (a wording or summary that prints a name is linked by it too, live check 3 Nov). */}
-          {!processing && policy.detected_people.some((p) => p.matchedFamilyMemberId) && <MatchedNames policy={policy} family={family} readOnly={!canManage} onMove={(name, to) => to === "__not_family" ? markNotFamily(policy.id, name) : linkPerson(policy.id, name, to)} />}
+          {!processing && policy.detected_people.some((p) => p.matchedFamilyMemberId) && <MatchedNames policy={policy} family={family} readOnly={!canManage} forNames={policy.personal_coverage_confirmed ? personalLinks.map((p) => p.name) : []} onMove={(name, to) => to === "__not_family" ? markNotFamily(policy.id, name) : linkPerson(policy.id, name, to)} />}
           {!processing && policy.personal_coverage_confirmed ? <>
             {/* Each unmatched printed name asks who it is. */}
             {!!unmatched.length && !canManage && <p className="document-names">Named in it: {unmatched.map((p) => p.name).join(", ")}. The household owner can choose who {unmatched.length === 1 ? "this is" : "these are"}.</p>}
@@ -787,7 +793,7 @@ export default function PoliciesPage() {
           </div>
 
           {/* The actions on it come last. */}
-          <div className="document-meta">{(policy.quarantine_status === "scan_clean" || policy.quarantine_status === "not_scanned_prototype") && <PreviewLink policy={policy} />}{!processing && policy.processing_status === "ready" && <button className="mini-button" onClick={() => setDetailsId(detailsId === policy.id ? null : policy.id)}><Icon name="list"/>{detailsId === policy.id ? "Hide details" : "Details"}</button>}{canManage && !processing && policy.processing_status === "ready" && manageOpen(policy) && <button type="button" className="mini-button" title="Read this document again from the file DearPolicy kept. People you chose for it stay chosen." disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}><Icon name="refresh"/>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : "Read again"}</button>}{confirmRereadId === policy.id && <><button type="button" className="mini-button" onClick={() => setConfirmRereadId(null)}>Cancel</button><small className="reread-note" data-testid="reread-note">{policy.processing_status === "ready" ? <>Coverage for this document is unavailable for a minute while it&rsquo;s read again.</> : "This reads the whole document again."}</small></>}{canManage && <button className={`mini-button danger${confirmDeleteId === policy.id ? " armed" : ""}`} disabled={(processing && !policy.processing_stalled) || busy || !!deletingId} onClick={() => deleteDocument(policy)}><Icon name="trash"/>{deletingId === policy.id ? "Deleting…" : confirmDeleteId === policy.id ? "Confirm delete" : "Delete"}</button>}{confirmDeleteId === policy.id && <button className="mini-button" onClick={() => setConfirmDeleteId(null)}>Cancel</button>}</div>
+          <div className="document-meta">{(policy.quarantine_status === "scan_clean" || policy.quarantine_status === "not_scanned_prototype") && <PreviewLink policy={policy} />}{!processing && policy.processing_status === "ready" && <button className="mini-button" onClick={() => setDetailsId(detailsId === policy.id ? null : policy.id)}><Icon name="list"/>{detailsId === policy.id ? "Hide details" : "Details"}</button>}{canManage && !processing && policy.processing_status === "ready" && (manageOpen(policy) || cardAsksReread(policy)) && <button type="button" className="mini-button" data-testid="read-again-row" title="Read this document again from the file DearPolicy kept. People you chose for it stay chosen." disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}><Icon name="refresh"/>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : "Read again"}</button>}{confirmRereadId === policy.id && <><button type="button" className="mini-button" onClick={() => setConfirmRereadId(null)}>Cancel</button><small className="reread-note" data-testid="reread-note">{policy.processing_status === "ready" ? <>Coverage for this document is unavailable for a minute while it&rsquo;s read again.</> : "This reads the whole document again."}</small></>}{canManage && <button className={`mini-button danger${confirmDeleteId === policy.id ? " armed" : ""}`} disabled={(processing && !policy.processing_stalled) || busy || !!deletingId} onClick={() => deleteDocument(policy)}><Icon name="trash"/>{deletingId === policy.id ? "Deleting…" : confirmDeleteId === policy.id ? "Confirm delete" : "Delete"}</button>}{confirmDeleteId === policy.id && <button className="mini-button" onClick={() => setConfirmDeleteId(null)}>Cancel</button>}</div>
 
           {detailsId === policy.id && <PolicyDetailsPanel policyId={policy.id} />}
         </div>;
@@ -830,7 +836,7 @@ function matchedByPart(memberName: string, printed: string): boolean {
 /** Names printed in a personal document that DearPolicy matched to someone, each with a way to say it is someone
  * else or no one in the family. A match made from part of a name says so, because that is where a wrong match
  * hides (a cousin who shares a given name). The household's answer is used on every page. */
-function MatchedNames({ policy, family, onMove, readOnly = false }: { policy: Policy; family: Member[]; onMove: (name: string, to: string) => Promise<boolean>; readOnly?: boolean }) {
+function MatchedNames({ policy, family, onMove, readOnly = false, forNames = [] }: { policy: Policy; family: Member[]; onMove: (name: string, to: string) => Promise<boolean>; readOnly?: boolean; forNames?: string[] }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
   const matched = policy.detected_people.filter((p) => p.matchedFamilyMemberId);
@@ -846,8 +852,10 @@ function MatchedNames({ policy, family, onMove, readOnly = false }: { policy: Po
     named: policy.detected_people.map((p) => ({ name: p.name, memberId: p.matchedFamilyMemberId })) }, family);
   return <div className="matched-names">
     {override && <p className="document-override" data-testid="upload-override">{override}</p>}
-    <p className="document-names">Named in it: {shown.map((p, i) => <span key={p.name}>{i ? ", " : ""}{shownMatchedName(p.name, p.member?.display_name)}{(() => { const who = p.member?.display_name ?? "matched", same = sameName(who, p.name); return same && !p.byPart ? "" : ` (${same ? "matched" : who}${p.byPart ? ", matched by part of the name" : ""})`; })()}</span>)}{" "}
-      {!readOnly && <button type="button" className="text-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Done" : anyByPart ? "Not them? Change" : "Change"}</button>}</p>
+    {namedAsFor(policy, family, forNames) ? <p className="document-for" data-testid="document-for-named"><b>For</b> {forNames.join(", ")}{" "}
+      {!readOnly && <button type="button" className="text-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Done" : "Change"}</button>}</p>
+    : <p className="document-names">Named in it: {shown.map((p, i) => <span key={p.name}>{i ? ", " : ""}{shownMatchedName(p.name, p.member?.display_name)}{(() => { const who = p.member?.display_name ?? "matched", same = sameName(who, p.name); return same && !p.byPart ? "" : ` (${same ? "matched" : who}${p.byPart ? ", matched by part of the name" : ""})`; })()}</span>)}{" "}
+      {!readOnly && <button type="button" className="text-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Done" : anyByPart ? "Not them? Change" : "Change"}</button>}</p>}
     {open && !readOnly && <div className="detected-block">{shown.map((p) => <div className="detected-row" key={p.name}>
       <label htmlFor={`is-${policy.id}-${p.name}`}>&ldquo;{p.name}&rdquo; is</label>
       <select id={`is-${policy.id}-${p.name}`} value={p.matchedFamilyMemberId ?? ""} disabled={saving === p.name} onChange={(e) => {
