@@ -132,6 +132,8 @@ async function main() {
     assert.doesNotMatch(route, /askerIsMember:z\./, "never taken from the request body");
     const workflow = readFileSync("lib/chat/workflow.ts", "utf8");
     assert.match(workflow, /const family=familyAsSeenBy\(\(await query<ClaimPerson>[^\n]*,request\.askerIsMember\);/);
+    // A person chip never ends in a bare separator when the relationship is blank (TE2 #894 D1).
+    assert.match(workflow, /label:p\.relationship\?p\.display_name\+" · "\+p\.relationship:p\.display_name/);
     const hook = readFileSync("lib/simple-chat/hook.ts", "utf8");
     assert.match(workflow, /const saveTurn=async\(args:Parameters<typeof storeTurn>\[0\]\)=>\{\n  if\(ASKER\.getStore\(\)\?\.member\)answerForMember\(args\.answer\);/);
     assert.match(workflow, /return ASKER\.run\(\{member:!!context\.request\.askerIsMember\},\(\)=>runChatWorkflowTurn\(context,options\)\);/);

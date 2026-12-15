@@ -1946,7 +1946,7 @@ async function runChatWorkflowInternal(context:ChatContext,options?:{report?:(pr
       :resolution.status==="ambiguous"?"I’m not sure which family member you mean — more than one person in your household fits."
       :"I’m not sure which family member this is about.";
     answer.questions=[{id:"claim_person",text:"Who is this about?",type:"choice",why:"Each person’s own policies are the ones that apply."}];
-    answer.personCandidates=candidates.map(p=>({id:p.id,label:p.display_name+" · "+p.relationship}));
+    answer.personCandidates=candidates.map(p=>({id:p.id,label:p.relationship?p.display_name+" · "+p.relationship:p.display_name}));
     const heldMessage=request.personContextMessage??request.question;
     const heldAt=request.personContextRecordedAt??new Date().toISOString();
     answer.personContextMessage=heldMessage;answer.personContextRecordedAt=heldAt;
