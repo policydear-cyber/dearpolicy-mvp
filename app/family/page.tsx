@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { customerMessage } from "@/components/customer-text";
 import { AccountTabs } from "@/components/account-tabs";
@@ -80,6 +80,11 @@ export default function FamilyPage() {
   /** The person the last save or removal was about, so its outcome is also shown on their card (not only at the top). */
   const [statusFor, setStatusFor] = useState<string | null>(null);
   const [statusIsError, setStatusIsError] = useState(false);
+  // The first person's next step sits above the add form (the form is for someone else) and is brought into view once,
+  // since Add was pressed below it (new-household score round 11).
+  const nextStep = useRef<HTMLParagraphElement>(null);
+  const showNextStep = firstAdded && !statusFor && status === "Family member added.";
+  useEffect(() => { if (showNextStep) nextStep.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); }, [showNextStep]);
   /** Whose details are open for editing: the card shows who they are first, and the form only when asked for. */
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -219,6 +224,10 @@ export default function FamilyPage() {
       {/* The people come first: a returning household opens this page to see or change them, and adds someone rarely. */}
       {!canManage ? <OwnerOnlyNote>Only the household owner can add, change or remove family members.</OwnerOnlyNote> :
       <section className="profile-add-panel" aria-label="Add a family member">
+        {/* The first person's next step comes before the form for the next person, in reading order, with its own "added"
+            line; a later save, removal or failed add replaces that line and hides the step (new-household score round 11). */}
+        {showNextStep && <div className="upload-status" role="status">{status}</div>}
+        {showNextStep && <p ref={nextStep} className="family-next-step" data-testid="family-next-step">Next, upload a policy document. A schedule, certificate or renewal notice is a good start. <Link href="/policies" className="button primary">Upload a document</Link></p>}
         {family.length ? <h3>Add a family member</h3> : loaded && listKnown ? <p className="field-note" data-testid="family-start-note">Start with yourself. One person is enough to upload your first document, and you can add the rest of your family any time.</p> : null}
         <form onSubmit={add} noValidate className="profile-add-grid" onChange={() => { if (status) { setStatus(""); setStatusFor(null); } }}>
           <div className="field wide"><label htmlFor="fm-new-name">Full name, as on their policies <Req /></label><input id="fm-new-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="For example, Alex Chen" autoComplete="off" required {...invalid("fm-new-name", newShows("name"))} /><Missing id="fm-new-name" show={newShows("name")} /></div>
@@ -229,9 +238,7 @@ export default function FamilyPage() {
           {/* Never disabled once loaded: pressing Add with a field empty marks each empty field "Required". */}
           <button className="button primary" type="submit" disabled={!loaded}>+ Add person</button>
         </form>
-        {status && <div className="upload-status" role="status">{status}</div>}
-        {/* Only beside its own "added" line: a later save, removal or failed add replaces that line and hides the step. */}
-        {firstAdded && !statusFor && status === "Family member added." && <p className="family-next-step" data-testid="family-next-step">Next, upload a policy document. A schedule, certificate or renewal notice is a good start. <Link href="/policies" className="button primary">Upload a document</Link></p>}
+        {status && !showNextStep && <div className="upload-status" role="status">{status}</div>}
       </section>}
 
       <HouseholdAccess />

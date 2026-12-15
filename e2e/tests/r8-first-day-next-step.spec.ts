@@ -111,3 +111,15 @@ test("Coverage with nothing uploaded: an invited member is told who can upload, 
   await expect(empty).toContainText("The household owner can upload a certificate, schedule or policy wording");
   await expect(empty.getByRole("link")).toHaveCount(0);
 });
+
+test("Family on a phone: the first person's next step sits above the next blank form and is brought into view (round 11)", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 640 });
+  await mock(page, { family: [], role: "owner" });
+  await page.goto("/family");
+  await expect(page.getByTestId("family-start-note")).toBeVisible();
+  await addAlex(page);
+  await expect(page.getByTestId("family-next-step").getByRole("link", { name: "Upload a document" })).toBeInViewport();
+  // It comes before the blank form for the next person, not after it.
+  const step = await page.getByTestId("family-next-step").boundingBox(), form = await page.locator(".profile-add-grid").boundingBox();
+  expect(step!.y).toBeLessThan(form!.y);
+});
