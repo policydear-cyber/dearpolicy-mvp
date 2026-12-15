@@ -98,6 +98,13 @@ function Timeline({ policies, age }: { policies: LifePolicy[]; age: number | nul
   const pos = (ms: number) => `${Math.min(100, Math.max(0, ((ms - now) / (last - now)) * 100)).toFixed(2)}%`;
   const years = (last - now) / (365.25 * DAY), step = years > 40 ? 10 : 5;
   const ticks = Array.from({ length: Math.floor(years / step) + 1 }, (_, i) => i * step);
+  // The same tests as the bars below, so the legend names exactly what is drawn.
+  const drawn = {
+    paying: policies.some((p) => p.premiumsEnd != null && dayMs(p.premiumsEnd.on) > now),
+    cover: policies.some((p) => p.endsOn != null),
+    open: policies.some((p) => p.endsOn == null),
+    mark: policies.some((p) => p.matures != null && dayMs(p.matures.on) > now),
+  };
   return <div className="life-timeline">
     <p className="muted" data-testid="life-timeline-how">Each bar runs from today to the end its policy prints. A dashed bar has no end printed.{age != null ? " The numbers along the bottom are ages." : ""}</p>
     <ul>{policies.map((p) => {
@@ -112,7 +119,14 @@ function Timeline({ policies, age }: { policies: LifePolicy[]; age: number | nul
       </li>;
     })}</ul>
     <div className="life-axis" aria-hidden="true">{ticks.map((t) => <span key={t} style={{ left: pos(now + t * 365.25 * DAY) }}>{age != null ? age + t : t === 0 ? "Now" : `+${t} yrs`}</span>)}</div>
-    <p className="life-legend"><span className="life-key paying" />Premiums, as printed<span className="life-key" />Cover period, as printed<span className="life-key open" />End not printed<span className="life-key mark" />Matures</p>
+    {/* Only the keys for what is drawn above: a legend naming premiums or maturity beside a lone cover bar reads as if
+        they were missing from the chart (new-household score round 4, 15 Dec). */}
+    <p className="life-legend" data-testid="life-legend">
+      {drawn.paying && <><span className="life-key paying" />Premiums, as printed</>}
+      {drawn.cover && <><span className="life-key" />Cover period, as printed</>}
+      {drawn.open && <><span className="life-key open" />End not printed</>}
+      {drawn.mark && <><span className="life-key mark" />Matures</>}
+    </p>
   </div>;
 }
 
