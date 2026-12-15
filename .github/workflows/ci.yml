@@ -365,6 +365,8 @@ jobs:
         run: npm run format:upload-drop-test
       - name: Coverage on a phone gives a benefit's name the full row, amount and page under it
         run: npm run format:coverage-phone-rows-test
+      - name: Documents and policy folders colour each document's sheet by its kind; a folder's status pill fits on a phone
+        run: npm run format:document-sheet-test
       - name: Ask answer cards take their kind's colour and icon; a printed figure keeps a plain header
         run: npm run format:answer-sheet-colour-test
       - name: Premiums lists what a total leaves out one item per sentence, every word kept

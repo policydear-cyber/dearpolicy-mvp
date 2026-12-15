@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
+import { coverSheet } from "@/components/cover-kinds";
 import { customerError } from "@/components/customer-text";
 import { uploadPolicyDocument } from "@/components/upload-document";
 import { documentReadLabel } from "@/lib/documents/upload-problems";
@@ -142,7 +143,7 @@ export function PolicyFolders({ documents, family, name, onLibraryChanged, onFol
 function DocLine({ doc, name }: { doc: FolderPageDoc | undefined; name: (d: FolderPageDoc) => string }) {
   if (!doc) return <span className="muted">A document no longer on file</span>;
   const read = documentReadLabel(doc);
-  return <><a className="text-link" href={`#doc-${doc.id}`}>{name(doc)}</a>{read.tone !== "ready" && <small className={`folder-doc-state ${read.tone}`}> · {read.tone === "reading" ? "Reading…" : read.label}</small>}</>;
+  return <><a className="text-link" href={`#doc-${doc.id}`}>{name(doc)}</a>{read.tone !== "ready" && <small className={`folder-doc-state ${read.tone}`}><span className="folder-doc-sep" aria-hidden="true"> · </span>{read.tone === "reading" ? "Reading…" : read.label}</small>}</>;
 }
 
 function Folder({ folder, title, allFolders, titleOf, docs, documents, family, name, canManage, onChanged, onLibraryChanged }: {
@@ -168,7 +169,7 @@ function Folder({ folder, title, allFolders, titleOf, docs, documents, family, n
   const docName = (id: string) => { const d = docs.get(id); return d ? name(d) : "this document"; };
   return <div className={`folder-card policy-folder${folder.complete ? "" : " unfinished"}`} data-testid="policy-folder" data-folder-id={folder.id}>
     <div className="document-head">
-      <div className="policy-logo"><Icon name="folder"/></div>
+      <div className="policy-logo" data-card={coverSheet(title, title).card}><Icon name="folder"/></div>
       <div className="document-title"><strong>{title}</strong><span>{forWhom ? `For ${forWhom}` : "Not linked to anyone yet"}</span></div>
       <em className={`status ${folder.complete ? "ready" : "partial"}`} data-testid="folder-status">{folder.complete ? <><Icon name="check"/> All documents added</> : "Not finished"}</em>
     </div>
