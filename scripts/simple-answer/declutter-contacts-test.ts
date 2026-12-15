@@ -45,6 +45,26 @@ async function main() {
     assert.deepEqual(a.nextSteps, ["Tell the insurer within 30 days."]);
     assert.deepEqual(a.statements.map((s) => s.text), ["Claims must be made within 90 days."]);
   });
+  await t("with a question shown, a step asking the household to tell DearPolicy the same thing goes; other steps stay (live 15 Dec)", () => {
+    const q = [{ text: "What kind of injury was it?" }];
+    const live = "Tell me the injury, such as a fracture, burn or disability, and I can show the amount that applies to each of you.";
+    const a = { summary: "x", questions: q, nextSteps: [live, "Call the insurer within 30 days of the accident.", `Keep the hospital bill. Let me know which plan you claimed under.`, "Share the discharge summary with me."] };
+    const removed = declutterAnswer(a);
+    assert.deepEqual(a.nextSteps, ["Call the insurer within 30 days of the accident.", "Keep the hospital bill."]);
+    assert.ok(removed.includes(live));
+    // No question shown: the step is the only ask, so it stays.
+    const b = { summary: "x", questions: [], nextSteps: [live] };
+    declutterAnswer(b);
+    assert.deepEqual(b.nextSteps, [live]);
+    // Steps that never ask DearPolicy for anything stay, question or not.
+    for (const step of ["Ask the insurer to send me a claim form.", "Call the hotline and say: “Please send me the claim form for my accident.”",
+      "Ask the hospital to give me an itemised bill, then submit it with the claim.", "Ask your agent to show me the endorsement page.", "Email the claims team and ask them to tell me the status.",
+      "Tell the insurer about the accident within 30 days.", "Give the claim form to your employer's HR.", "Send the medical report to Singlife.", "Show the hospital your policy card.", "Let your agent know about the claim.", "Share the bill with the insurer."]) {
+      const c = { summary: "x", questions: q, nextSteps: [step] };
+      declutterAnswer(c);
+      assert.deepEqual(c.nextSteps, [step], step);
+    }
+  });
   await t("a sentence that says something of its own is never taken out (negative controls)", () => {
     for (const s of ["These are separate covers under the same policy, so both are counted.", "The Life policy and the PA policy can both pay; the PA benefit is paid only once.",
       "They are not added up because the PA benefit replaces the life benefit.", "The insurer decides whether the accident is covered.", "S$1,250 and S$1,500 come from different parts of your documents. They are not a total; the insurer decides which applies.",
