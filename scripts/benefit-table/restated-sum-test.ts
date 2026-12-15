@@ -63,6 +63,7 @@ test("Coverage's card leaves out only that row: the card's own figure stays, and
   assert.match(page, /\{!restated&&rows\.length>key\.length\?<details className="cov-all">/);
   assert.match(page, /<b>\{cover\.sumInsured!=null\?money\(cover\.sumInsured,cover\.currency\):noSumText\(cover\)\}<\/b>/, "the card's figure is unchanged");
   assert.match(page, /person=\{person\.name\}\/>/);
+  assert.match(page, /\{restated&&premium&&cover\.premiumSource&&\(cover\.premiumSource\.documentId!==cover\.source\.documentId\|\|cover\.premiumSource\.page!==cover\.source\.page\)\?<small data-testid="table-sum-page">Sum insured <PageLink source=\{cover\.source\}\/><\/small>:null\}/, "the sum keeps its own page link when the card's link goes to the premium's page");
 });
 
 console.log(`benefit-table restated sum: ${passed} passed, ${failures.length} failed`);

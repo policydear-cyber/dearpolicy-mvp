@@ -112,6 +112,8 @@ function CoverCard({cover,rows,reading,listedWith,shared,sameAs,person}:{cover:C
       <div className="cov-si">
         <b>{cover.sumInsured!=null?money(cover.sumInsured,cover.currency):noSumText(cover)}</b>
         <small>{premium?<>Premium {premium} </>:null}<PageLink source={premium&&cover.premiumSource?cover.premiumSource:cover.source}/></small>
+        {/* With the row that restated it left out, the sum keeps its own page link where the one above goes to the premium's page (Critic #885). */}
+        {restated&&premium&&cover.premiumSource&&(cover.premiumSource.documentId!==cover.source.documentId||cover.premiumSource.page!==cover.source.page)?<small data-testid="table-sum-page">Sum insured <PageLink source={cover.source}/></small>:null}
       </div>
     </header>
     {firstYearNote(cover)?<p className="muted cov-reading" data-testid="table-first-year">{firstYearNote(cover)}</p>:null}
