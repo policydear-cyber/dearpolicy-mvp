@@ -690,6 +690,8 @@ jobs:
         run: npm run simple:declutter-contacts-test
       - name: "A household member's I, me and my are never read as the owner's (TE round 16)"
         run: npm run chat:asker-test
+      - name: "\"my wife\" in a question is who is asked about, never a benefit to look for (TE #901)"
+        run: npm run chat:kin-not-benefit-test
       - name: "No 'could not check every part' note when nothing is on file for the people asked about (TE round 16)"
         run: npm run chat:no-docs-hedge-test
       - name: "What does my policy not cover? names the other policies that print exclusions and the answer left out (no figure, any insurer)"
