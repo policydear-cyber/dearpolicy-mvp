@@ -2389,7 +2389,11 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
   // A cover the answer names in its words, with no row, was considered too (TE #808 LOW).
   // Each person's words: the statements about that person and those about no one (TE #810 MED: one person's Early Crisis
   // Cover named in the answer is not the other person's).
-  const saidFor = (who: string) => list.filter((x) => typeof x.person !== "string" || !x.person.trim() || baseName(x.person) === who)
+  // A statement that points at a row is that row's person's, whatever person the model gave it (live 14 Dec: one spouse's
+  // "GROUP LIVING CARE" card, given with no person, counted as said for the other spouse too, whose own cover then went
+  // unnamed).
+  const personOf = (x: Record<string, unknown>) => { const r = typeof x.row === "string" ? byId.get(x.row.trim().toUpperCase()) : undefined; return r ? baseName(r.person) : x.person; };
+  const saidFor = (who: string) => list.filter((x) => { const p = personOf(x); return typeof p !== "string" || !p.trim() || baseName(p) === who; })
     .map((x) => [x.text, x.fullText].filter((t) => typeof t === "string").join(" ")).join(" ").toLowerCase();
   const kinds = new Map<string, Set<string>>();
   for (const id of carded) {

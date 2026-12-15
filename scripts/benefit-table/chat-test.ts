@@ -1840,6 +1840,16 @@ test("in an answer about an event, a cover of the same kind the answer never men
   assert.deepEqual(coverNamed("EARLY CRISIS COVER", fact("Tan Mei Ling's Early Crisis Cover pays on early stages.", "Tan Mei Ling")), ["EARLY CRISIS COVER"]);
   assert.deepEqual(coverNamed("EARLY CRISIS COVER", fact("Her early-crisis cover is separate.", null)), undefined);
   assert.deepEqual(coverNamed("EARLY CRISIS COVER", fact("An earlyish crisis covers nothing.")), ["EARLY CRISIS COVER"]);
+  // A card's own words belong to its row's person, even when the model gave the statement no person or another one (live
+  // 14 Dec: Desmond's GROUP LIVING CARE card hid Charmaine's own GROUP LIVING CARE from the note).
+  const hisGroup = mk("R988", "GROUP LIVING CARE", "Coverage against 37 critical illnesses"), herGroup = { ...hisGroup, id: "R989", person: "Tan Mei Ling" };
+  const herCi = { ...ci, id: "R990", person: "Tan Mei Ling" };
+  const groupNote = (person: string | null) => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R988", { person, text: "Coverage against 37 critical illnesses (GROUP LIVING CARE): up to this limit." }), st("R990", { person: "Tan Mei Ling" })] },
+    [...rows, hisGroup, herGroup, herCi], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn;
+  for (const person of [null, "Tan Mei Ling", "Lim Ah Kow"]) assert.deepEqual(groupNote(person), [{ cover: "GROUP LIVING CARE", people: ["Tan Mei Ling"] }], String(person));
+  // A fact with no row and no person still counts for everyone.
+  assert.equal(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R988"), st("R990", { person: "Tan Mei Ling" }), fact("Both of you have GROUP LIVING CARE.", null)] },
+    [...rows, hisGroup, herGroup, herCi], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn, undefined);
   // No number of any kind from a cover's name (TE #810 LOW).
   for (const [cover, want] of [["CRITICAL 300K PLAN", "CRITICAL PLAN"], ["CRITICAL 300,000 PLAN", "CRITICAL PLAN"], ["CRITICAL $300k PLAN", "CRITICAL PLAN"], ["CRITICAL US$1M PLAN", "CRITICAL PLAN"], ["CRITICAL SHIELD (PW9)", "CRITICAL SHIELD (PW9)"], ["EJ7 CRITICAL RIDER", "EJ7 CRITICAL RIDER"]])
     assert.deepEqual(coverNamed(cover, fact("Nothing else.")), [want], cover);
