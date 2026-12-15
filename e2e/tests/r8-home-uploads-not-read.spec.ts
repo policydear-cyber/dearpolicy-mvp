@@ -33,6 +33,8 @@ test("two unread uploads are named on the empty Home, with the way to Documents"
   await expect(steps).toContainText("Upload a document DearPolicy can read");
   await expect(steps).not.toContainText("Upload a policy document");
   await expect(steps.getByRole("link", { name: "Upload another document" })).toHaveAttribute("href", "/policies");
+  // The hero doesn't ask for a third upload (new-household score round 6).
+  await expect(page.getByTestId("home-hero-lead")).not.toContainText("Upload");
 });
 
 test("one unread upload reads in the singular", async ({ page }) => {
@@ -47,5 +49,6 @@ test("nothing uploaded, or an older server without the count: no note", async ({
     await expect(page.getByTestId("home-uploads-not-read")).toHaveCount(0);
     await expect(page.locator("ol.getting-started")).toContainText("Upload a policy document");
     await expect(page.getByRole("link", { name: "Upload a document" })).toHaveAttribute("href", "/policies");
+    await expect(page.getByTestId("home-hero-lead")).toContainText("Upload your family’s insurance documents.");
   }
 });
