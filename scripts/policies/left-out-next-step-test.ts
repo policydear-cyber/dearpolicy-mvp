@@ -55,8 +55,10 @@ test("Payments' empty states tell only a confirmed owner to upload, and a confir
   // Nobody has a premium yet (a new household): the step is said once for the page, not under each person.
   assert.ok(page.includes("const allEmpty = !!people?.length && people.every((person) => noPremium(person.premiums));"));
   assert.ok(page.includes("<PersonPremiums person={person} step={allEmpty?null:role} key={person.id}/>"));
-  assert.ok(page.includes('{allEmpty&&role&&<p className="note" data-testid="no-premiums-next-step">{role==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}'));
+  assert.ok(page.includes('{allEmpty&&role&&<p className="note" data-testid="no-premiums-next-step">{role==="owner"&&unread?<UnreadUploadsLine count={unread}/>:role==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}'));
   assert.equal(page.split('data-testid="no-premiums-next-step"').length - 1, 1);
+  // An owner whose uploads were not read is told so instead (asked only for a confirmed owner on an empty page).
+  assert.ok(page.includes("const unread = useUnreadUploads(isOwner && allEmpty);"));
   // No people in the household.
   assert.ok(page.includes('data-testid="no-people">{role==="owner"?<>Add the people your policies cover in <Link href="/family" className="text-link">Account settings</Link>, then upload their documents. Their premiums are listed here.</>:<>No one has been added to this household yet.{role==="member"?" The household owner adds people and uploads their documents.":null}</>}'));
   // No payment records.

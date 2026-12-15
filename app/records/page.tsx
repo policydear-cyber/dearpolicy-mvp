@@ -4,6 +4,7 @@ import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useHouseholdRole } from "@/components/household-role";
+import { UnreadUploadsLine, useUnreadUploads } from "@/components/unread-uploads";
 import { formatMoney } from "@/lib/format/currency";
 import { premiumRowDetail, premiumSourceCaption } from "@/lib/format/premium-source";
 import type { CountedPremium, CountedPremiums } from "@/lib/policies/counted-premiums";
@@ -74,6 +75,8 @@ export default function RecordsPage() {
   // told the owner can, and until the role is known the page says neither.
   const role = useHouseholdRole(), isOwner = role === "owner";
   const allEmpty = !!people?.length && people.every((person) => noPremium(person.premiums));
+  // An owner whose uploads were not read is told so, with the way to Documents, not asked to upload as if nothing was (new-household score round 3).
+  const unread = useUnreadUploads(isOwner && allEmpty);
   // The premiums are added up on the server, which takes longer for a household with many documents: after a few seconds the
   // page says it is still working, so a long wait never looks frozen (Live tester 28 Nov: a blank wait of 14 seconds).
   const [slow,setSlow] = useState(false);
@@ -92,7 +95,7 @@ export default function RecordsPage() {
       {!people && !peopleFailed && <div className="empty-card" role="status">Loading what your cover costs…{slow?" Still working. This is taking longer than usual.":""}</div>}
       {people?.map((person)=><PersonPremiums person={person} step={allEmpty?null:role} key={person.id}/>)}
       {/* Nobody has a premium on file yet (a new household): the next step is said once, not under each person. */}
-      {allEmpty&&role&&<p className="note" data-testid="no-premiums-next-step">{role==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}
+      {allEmpty&&role&&<p className="note" data-testid="no-premiums-next-step">{role==="owner"&&unread?<UnreadUploadsLine count={unread}/>:role==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}
       {/* Said once for the page, not under each person: what the household can do about a premium a total leaves out (Live tester 12 Dec: the notes gave no next step). */}
       {isOwner&&!allEmpty&&people?.some((person)=>person.premiums?.uploadCanHelp===true)&&<p className="note" data-testid="left-out-next-step">To have a premium that is left out counted, upload a document that prints its amount and how often it is paid, such as the latest renewal notice or receipt, on <Link href="/policies" className="text-link">Documents</Link>.</p>}
       {people && !people.length && <div className="empty-card" data-testid="no-people">{role==="owner"?<>Add the people your policies cover in <Link href="/family" className="text-link">Account settings</Link>, then upload their documents. Their premiums are listed here.</>:<>No one has been added to this household yet.{role==="member"?" The household owner adds people and uploads their documents.":null}</>}</div>}
