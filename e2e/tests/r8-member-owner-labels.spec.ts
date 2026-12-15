@@ -62,7 +62,7 @@ test("Documents: a member's note says what happened and who can read it again; t
   await expect(page.getByTestId("review-note-benefits")).toContainText("aren’t on the Benefits page yet. Reading it again can try once more.");
 });
 
-test("Documents: a card says 'Personal policy', for a member and the owner alike, never 'Your own policy'; the filter pill keeps who reads it (rounds 9, 13)", async ({ page }) => {
+test("Documents: a card says 'Personal policy', for a member and the owner alike, never 'Your own policy'; the filter pill says 'Personal policies' for both (rounds 9, 13)", async ({ page }) => {
   await mock(page, "member");
   await page.goto("/policies");
   const card = page.locator(".document-title").first();
@@ -75,7 +75,8 @@ test("Documents: a card says 'Personal policy', for a member and the owner alike
   await page.goto("/policies");
   await expect(page.locator(".document-title").first()).toContainText("Personal policy");
   await expect(page.locator(".document-title").first()).not.toContainText("Your own policy");
-  await expect(page.locator(".filter-pills")).toContainText("Your policies");
+  await expect(page.locator(".filter-pills")).toContainText("Personal policies");
+  await expect(page.locator(".filter-pills")).not.toContainText("Your policies");
 });
 
 test("Family: an owner whose email is hidden from a member reads 'Household owner', never 'Household member' (round 9)", async ({ page }) => {

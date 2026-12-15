@@ -1,4 +1,4 @@
-/** Documents page filters (app/policies/page.tsx): "Your policies" holds every document about the household's own cover
+/** Documents page filters (app/policies/page.tsx): "Personal policies" holds every document about the household's own cover
  * or account, "Product info" only general product documents nobody in the household is linked to. Any insurer, any
  * market: the rule reads the stored role, the reading's personal-cover flag and the people linked, never names.
  * Made-up rows only. Pure: no database, no network, no model.
@@ -106,7 +106,7 @@ test("the filter, the badge and Coverage say Product info, never the old jargon 
   for (const src of [page, coverage]) assert.ok(!/General wording/.test(src));
   assert.equal(authorityLabel({ document_role: "brochure", personal_coverage_confirmed: false, document_authority_label: null, linked_people: [] }), "Product info");
 });
-test("an upload that could not be read is counted under All and Needs a look only, never as one of Your policies or Product info (new-household score, 15 Dec)", () => {
+test("an upload that could not be read is counted under All and Needs a look only, never as one of Personal policies or Product info (new-household score, 15 Dec)", () => {
   const row = (status: string, role: string | null) => ({ processing_status: status, document_role: role, personal_coverage_confirmed: false });
   assert.equal(documentFilter(row("failed", null)), null);
   assert.equal(documentFilter(row("failed", "brochure")), null);
@@ -136,7 +136,7 @@ test("a household member never reads 'your' on a card that is mostly the owner's
   for (const label of ["A change to your policy", "A statement or receipt from your insurer", "Linked to your cover", "Your document"]) assert.doesNotMatch(forMember(label), /\byour\b/i, label);
   const page = readFileSync("app/policies/page.tsx", "utf8");
   assert.doesNotMatch(page, /authorityLabel\(policy\)/, "every card badge passes whether the reader is a member");
-  assert.match(page, /setFilter\("personal"\)\}>\{canManage \? "Your policies" : "Personal policies"\} <b>/, "a member's filter pill matches the member's card badge");
+  assert.match(page, /setFilter\("personal"\)\}>Personal policies <b>/, "the filter pill matches the card badge, for the owner and a member alike (round 13)");
   assert.match(page, /function PolicyDetailsPanel[\s\S]{0,400}const canManage = useCanManageHousehold\(\);/);
   const access = readFileSync("components/household-access.tsx", "utf8");
   assert.match(access, /member\.role === "owner" \? "Household owner" : "Household member"/, "an owner with a hidden email is never called a household member");

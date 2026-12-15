@@ -23,7 +23,7 @@ export const READING_POLICY_SQL = `EXISTS(SELECT 1 FROM benefit_readings br WHER
  * product (wording, summary, benefit guide, brochure, illustration, a blank claim form) is "Product info" even when
  * linked to someone (its card's "Applies to" line says who), unless its reading confirmed the household's own cover;
  * anything about their own cover or account (a schedule, a certificate, a receipt, a renewal, a letter, a file whose kind
- * is not known) is one of "Your policies". */
+ * is not known) is one of "Personal policies". */
 export function isOwnDocument(p: { personal_coverage_confirmed: boolean; document_role: string | null }) {
   if (p.personal_coverage_confirmed) return true;
   // A welcome letter is a reference role for reading, but it is sent about the household's own policy.
@@ -32,7 +32,7 @@ export function isOwnDocument(p: { personal_coverage_confirmed: boolean; documen
 
 /** Which filter chip a document is counted under on Documents. An upload that could not be read (failed, or locked and
  * waiting for its password) is nobody's policy yet: what it is was never read, so it is counted only under All and
- * "Needs a look" until it is read, never as one of "Your policies" (Test engineer new-household score, 15 Dec). */
+ * "Needs a look" until it is read, never as one of "Personal policies" (Test engineer new-household score, 15 Dec). */
 export function documentFilter(p: Parameters<typeof isOwnDocument>[0] & { processing_status: string }): "personal" | "reference" | null {
   if (p.processing_status === "failed") return null;
   return isOwnDocument(p) ? "personal" : "reference";
