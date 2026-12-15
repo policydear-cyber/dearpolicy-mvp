@@ -14,7 +14,7 @@ import { sharedCoverText } from "@/lib/benefit-table/shared-cover";
 import { repeatedCards } from "@/lib/benefit-table/repeat-card";
 import { paymentOnlyRow } from "@/lib/benefit-table/payment-row";
 import { notInForceNote } from "@/lib/benefit-table/row-status";
-import { restatesSum } from "@/lib/benefit-table/restated-sum";
+import { restatesSum, sumConditions } from "@/lib/benefit-table/restated-sum";
 import { coverSheet } from "@/components/cover-kinds";
 import { isoDateWords } from "@/lib/format/detail-date";
 
@@ -90,6 +90,8 @@ function CoverCard({cover,rows,reading,listedWith,shared,sameAs,person}:{cover:C
   // A cover's only row that restates the card's own sum insured (same figure, page and document, a name of the cover's
   // and the person's own words) is not shown a second time under it (lib/benefit-table/restated-sum.ts).
   const restated=restatesSum(cover,rows,person);
+  // Its conditions are never dropped with it: they show straight under the card's figure, every word (round 15).
+  const sumIf=restated?sumConditions(rows[0]):null;
   const list=<>
       {restated?null:<ul className="cov-key" data-testid="table-key">{key.map((r,i)=>{const b=benefitParts(r,name);
         return <li key={i} data-testid="table-row"><div className="b">{b.name}</div><span className="v">{b.pays}</span><PageLink source={r.source}/></li>;})}</ul>}
@@ -116,6 +118,7 @@ function CoverCard({cover,rows,reading,listedWith,shared,sameAs,person}:{cover:C
         {restated&&premium&&cover.premiumSource&&(cover.premiumSource.documentId!==cover.source.documentId||cover.premiumSource.page!==cover.source.page)?<small data-testid="table-sum-page">Sum insured <PageLink source={cover.source}/></small>:null}
       </div>
     </header>
+    {sumIf&&(sumIf.line||sumIf.long.length)?<div className="cov-reading" data-testid="table-sum-conditions">{sumIf.line?<p>{sumIf.line}</p>:null}{sumIf.long.length?<details className="cov-long" data-testid="table-long-conditions"><summary>{plural(sumIf.long.length,"longer condition")}</summary>{sumIf.long.map((c,i)=><p key={i}>{c}</p>)}</details>:null}</div>:null}
     {firstYearNote(cover)?<p className="muted cov-reading" data-testid="table-first-year">{firstYearNote(cover)}</p>:null}
     {/* A status the schedule prints on this cover's own row ("Manual Lapse"): said in the schedule's words, never hidden. */}
     {cover.notInForce?<p className="muted cov-reading" data-testid="table-not-in-force">{notInForceNote(cover.notInForce)} Your insurer can confirm.</p>:null}

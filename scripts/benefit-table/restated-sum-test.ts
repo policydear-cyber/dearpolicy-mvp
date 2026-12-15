@@ -5,7 +5,7 @@
  *   npm run -s benefit-table:restated-sum-test */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { restatesSum } from "@/lib/benefit-table/restated-sum";
+import { restatesSum, sumConditions } from "@/lib/benefit-table/restated-sum";
 
 let passed = 0;
 const failures: string[] = [];
@@ -56,11 +56,20 @@ test("any difference in the figure keeps the row", () => {
 test("another page or document, a condition, or a second row keeps the row", () => {
   assert.equal(restatesSum(cover, [row({ source: { ...src, page: 2 } })], PERSON), false);
   assert.equal(restatesSum(cover, [row({ source: { ...src, documentId: "doc-2" } })], PERSON), false);
-  assert.equal(restatesSum(cover, [row({ conditions: ["after 90 days"] })], PERSON), false);
   assert.equal(restatesSum(cover, [row({ qualifier: "per life" } as Partial<R>)], PERSON), false);
   assert.equal(restatesSum(cover, [row({ fromDay: 1 })], PERSON), false);
   assert.equal(restatesSum(cover, [row(), row({ benefit: "Death" })], PERSON), false);
   assert.equal(restatesSum(cover, [], PERSON), false);
+});
+
+test("a row that differs only by its conditions is the card's figure too; its conditions are kept, every word (round 15)", () => {
+  const wait = "A waiting period of 90 days applies from the start of cover";
+  const long = "The Company will pay the sum insured only if the diagnosis is made by a specialist registered in Singapore and confirmed by tests";
+  assert.equal(restatesSum(cover, [row({ conditions: [wait] })], PERSON), true);
+  assert.deepEqual(sumConditions(row({ conditions: [wait, long] })), { line: wait, long: [long] });
+  assert.deepEqual(sumConditions(row()), { line: "", long: [] });
+  // A day limit or a qualifier is not a condition of the sum: the row stays.
+  assert.equal(restatesSum(cover, [row({ conditions: [wait], maxDays: 30 })], PERSON), false);
 });
 
 test("Coverage's card leaves out only that row: the card's own figure stays, and the notes stay", () => {
@@ -70,6 +79,8 @@ test("Coverage's card leaves out only that row: the card's own figure stays, and
   assert.match(page, /\{!restated&&rows\.length>key\.length\?<details className="cov-all">/);
   assert.match(page, /<b>\{cover\.sumInsured!=null\?money\(cover\.sumInsured,cover\.currency\):noSumText\(cover\)\}<\/b>/, "the card's figure is unchanged");
   assert.match(page, /person=\{person\.name\}\/>/);
+  assert.match(page, /const sumIf=restated\?sumConditions\(rows\[0\]\):null;/);
+  assert.match(page, /\{sumIf&&\(sumIf\.line\|\|sumIf\.long\.length\)\?<div className="cov-reading" data-testid="table-sum-conditions">\{sumIf\.line\?<p>\{sumIf\.line\}<\/p>:null\}\{sumIf\.long\.length\?<details className="cov-long"/, "the folded row's conditions show under the card's figure");
   assert.match(page, /\{restated&&premium&&cover\.premiumSource&&\(cover\.premiumSource\.documentId!==cover\.source\.documentId\|\|cover\.premiumSource\.page!==cover\.source\.page\)\?<small data-testid="table-sum-page">Sum insured <PageLink source=\{cover\.source\}\/><\/small>:null\}/, "the sum keeps its own page link when the card's link goes to the premium's page");
 });
 
