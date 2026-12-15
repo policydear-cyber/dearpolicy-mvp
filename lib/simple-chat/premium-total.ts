@@ -9,16 +9,33 @@ import type { CountedPremiums } from "@/lib/policies/counted-premiums";
 import type { ClaimPerson } from "@/lib/claims/person";
 
 /** The question asks for a figure over a year, or a total. */
-export const ASKS_YEARLY = /\b(?:per|a|each|every)\s+(?:year|annum)\b|\byearly\b|\bannual(?:ly)?\b|\bp\.a\.|\btotal\b|\baltogether\b|\bin\s+all\b|\badd(?:ed)?\s+(?:it\s+|them\s+|these\s+)?up\b/i;
+export const ASKS_YEARLY = /\b(?<!\bwithin\s)(?:per|a|each|every)\s+(?:year|annum)\b|\byearly\b|\bannual(?:ly)?\b|\bp\.a\.|\btotal\b(?!\s+(?:and\s+)?permanent)|\baltogether\b|\bin\s+all\b|\badd(?:ed)?\s+(?:it\s+|them\s+|these\s+)?up\b/i;
+
+/** A sentence of the model's that says the figures are not added up ("they are not added into a yearly total"): once the
+ * server's total is shown, that clause goes (TE #865 G1). From the clause's own start (after ";" or ",") to the sentence's
+ * end; the whole sentence when the clause starts it. */
+const NOT_ADDED = /\b(?:not|never)\s+(?:been\s+)?(?:added|totall?ed|summed|combined)\b|\bno\s+(?:yearly|annual|overall)?\s*total\b/i;
+export function withoutNotAdded(text: string): string {
+  const sentences = text.match(/[^.!?]+[.!?]*\s*/g) ?? [text];
+  return sentences.map((sentence) => {
+    const at = sentence.search(NOT_ADDED);
+    if (at < 0) return sentence;
+    const cut = Math.max(sentence.lastIndexOf(";", at), sentence.lastIndexOf(",", at));
+    if (cut <= 0) return "";
+    return sentence.slice(0, cut).trimEnd() + "." + (/\s$/.test(sentence) ? " " : "");
+  }).join("").trim();
+}
 
 export const YEARLY_TOTAL_ID = "premium-yearly-total";
 
 /** The yearly-total cards for the people whose premium cards the answer shows, in the order they first appear. `count`
  * gives a person's premiums as Payments counts them (null when it cannot be read: then no card for that person). A total
  * is given only in one stated currency and above zero; whatever the total leaves out is said under it, in Payments' words. */
+/** `onePlan`: the question names one policy, cover or rider ("my Shield premium per year"): then the person's whole total
+ * would read as that plan's, so no total is given (TE #865 D1). */
 export async function yearlyPremiumStatements(statements: readonly AnswerStatement[], message: string, family: readonly ClaimPerson[],
-  sameName: (a: string, b: string) => boolean, count: (member: ClaimPerson) => Promise<CountedPremiums | null>): Promise<AnswerStatement[]> {
-  if (!ASKS_YEARLY.test(message)) return [];
+  sameName: (a: string, b: string) => boolean, count: (member: ClaimPerson) => Promise<CountedPremiums | null>, onePlan = false): Promise<AnswerStatement[]> {
+  if (!ASKS_YEARLY.test(message) || onePlan) return [];
   const charged = statements.filter((s) => s.amount && (s as { charged?: true }).charged && s.personName);
   const people = [...new Set(charged.map((s) => s.personName!))];
   const out: AnswerStatement[] = [];
@@ -27,6 +44,11 @@ export async function yearlyPremiumStatements(statements: readonly AnswerStateme
     if (!member) continue;
     const counted = await count(member).catch(() => null);
     if (!counted || counted.annual == null || !counted.currency || !(counted.annual > 0)) continue;
+    // Only when the answer's cards for this person come from at least as many documents as the policies Payments counts:
+    // a total over policies the answer never shows would read as the shown ones' (TE #865 D1).
+    const shown = new Set(charged.filter((s) => s.personName === name).map((s) => s.source?.policyName ?? s.text));
+    const policies = new Set(counted.items.map((i) => i.policy_id ?? i.policy_number ?? i.product_name ?? i.insurer ?? ""));
+    if (shown.size < policies.size) continue;
     const text = "Total premiums a year, as counted on the Payments page.";
     const notes = [counted.note, counted.oneOff.length ? `One-off premiums (${[...new Set(counted.oneOff.map((i) => i.product_name ?? i.insurer ?? "one policy"))].join(", ")}) are not in it.` : null].filter((x): x is string => !!x);
     out.push({
@@ -36,4 +58,14 @@ export async function yearlyPremiumStatements(statements: readonly AnswerStateme
     } as AnswerStatement);
   }
   return out;
+}
+
+/** The question names a policy of the household's by its product name ("PruLink Enhanced Protector premium a year"): then
+ * it is about that policy, not the person's whole cost (TE #865 D1). Whole product names only, as printed. */
+export function namesOneProduct(message: string, household: { documents: { productName?: string | null; supersededAt?: string | null }[] }): boolean {
+  const said = message.toLowerCase().replace(/\s+/g, " ");
+  return household.documents.some((d) => {
+    const name = (d.productName ?? "").toLowerCase().replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
+    return !d.supersededAt && name.length >= 4 && said.includes(name);
+  });
 }
