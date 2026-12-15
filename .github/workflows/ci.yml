@@ -337,6 +337,8 @@ jobs:
         run: npm run format:tap-target-test
       - name: Landing currency line (plain words about a bare dollar sign)
         run: npm run format:landing-copy-test
+      - name: Landing demo and motion (answers keep copy rules; nothing hidden without script or with reduced motion)
+        run: npm run format:landing-motion-test
       - name: Sign-up says what happens next (email link, then add family and upload)
         run: npm run format:signup-next-step-test
       - name: "A broken page shows DearPolicy's own message (nothing lost, retry, way back, no raw error)"

@@ -1,0 +1,72 @@
+/** Scripted test: the landing page's live demo and motion (components/public/landing-demo.tsx, landing-reveal.tsx and
+ * public-site.css). Source checks: the demo's answers keep the copy rules (they say what a document lists, never what
+ * will be paid), the "documents are silent" answer is drawn as unresolved and never as an error, and no motion runs or
+ * hides content for a visitor who asks for reduced motion or whose browser runs no script.
+ *   npm run -s format:landing-motion-test */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+let passed = 0;
+const failures: string[] = [];
+function test(name: string, fn: () => void) {
+  try { fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
+}
+const demo = readFileSync("components/public/landing-demo.tsx", "utf8");
+const reveal = readFileSync("components/public/landing-reveal.tsx", "utf8");
+const page = readFileSync("app/welcome/page.tsx", "utf8");
+const css = readFileSync("components/public/public-site.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const answers = [...demo.matchAll(/answer: <>([\s\S]*?)<\/>,/g)].map((m) => m[1]);
+
+test("M1 four made-up questions, each with an answer and the page it came from", () => {
+  assert.equal(answers.length, 4);
+  assert.equal((demo.match(/cite: "/g) ?? []).length, 4);
+  assert.match(page, /made-up family and insurer/);
+  assert.match(page, /<LandingDemo \/>/);
+});
+test("M2 the answers say what a document lists and keep their conditions; none promises payment or calls itself advice", () => {
+  for (const a of answers.slice(0, 3)) assert.match(a, /\blists\b/, a);
+  for (const a of answers) assert.doesNotMatch(a, /\bwill (?:be )?pa(?:y|id)\b|you(?:&rsquo;|')ll get|guarantee|advice|\bcovered\.|\bnot covered\b(?! *:)/i, a);
+  assert.match(answers[0], /per accident, for an injury caused by an accident/);
+  assert.match(answers[1], /from the second day in hospital, for up to 30 days a year/);
+  assert.match(answers[2], /Your insurer decides whether a claim is paid/);
+});
+test("M3 when the documents are silent, the answer says that is not the same as not covered, drawn as unresolved (dashed slate), never red", () => {
+  assert.match(answers[3], /None of Mei&rsquo;s documents mention dental treatment\. That isn&rsquo;t the same as not covered/);
+  assert.match(css, /\.landing-bubble-dp\[data-silent\] \{ background: var\(--unresolved-tint\); border: 1px dashed var\(--unresolved-line\);/);
+  assert.match(css, /\.landing-pile\[data-silent\] \.landing-doc\[data-place="front"\] \{ outline: 2px dashed var\(--unresolved-line\);/);
+  assert.doesNotMatch(css.slice(css.indexOf(".landing {")), /--critical/);
+});
+test("M4 the picks are real tabs that a keyboard can reach, and the answer is announced", () => {
+  assert.match(demo, /role="tablist" aria-label="Try a question"/);
+  assert.match(demo, /role="tab"[^>]*aria-selected=\{x\.id === q\.id\}/);
+  assert.match(demo, /role="tabpanel"[^>]*aria-live="polite">/);
+  assert.doesNotMatch(demo.slice(demo.indexOf('role="tabpanel"') - 200, demo.indexOf('role="tabpanel"') + 200), /aria-live="polite" key=/, "the live region itself stays mounted; only its contents are keyed, so each answer is announced");
+  assert.match(demo, /tabIndex=\{x\.id === q\.id \? 0 : -1\}/, "one tab stop for the questions");
+  assert.match(demo, /e\.key === "ArrowRight"[\s\S]*e\.key === "ArrowLeft"[\s\S]*e\.key === "Home"[\s\S]*e\.key === "End"/, "arrows, Home and End move between them");
+  assert.match(demo, /tab\?\.focus\(\);\n\s*tab\?\.scrollIntoView\(INTO_VIEW\);/, "focus follows the selection and the chip is scrolled fully into view on a phone (Test engineer, PR 841)");
+  assert.match(demo, /onClick=\{\(e\) => \{ setPick\(x\.id\); e\.currentTarget\.scrollIntoView\(INTO_VIEW\); \}\}/, "a tapped chip that was partly hidden scrolls in too");
+  assert.match(demo, /const INTO_VIEW: ScrollIntoViewOptions = \{ inline: "start", block: "nearest" \};/, "\"start\" lands on a snap point; \"nearest\" is pulled back by mandatory snapping");
+  assert.match(css, /\.landing-demo-picks \{ flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var\(--sp-3\); scrollbar-width: none; margin-inline: calc\(-1 \* var\(--sp-3\)\); padding: var\(--sp-1\) var\(--sp-3\); \}/, "inline and vertical padding keep the focus ring inside the row");
+  assert.match(css, /\.landing-pick:focus-visible \{ outline: none; box-shadow: var\(--focus\); \}/);
+  assert.match(demo, /<div className="landing-pile" aria-hidden="true"/, "the drawn pile is decoration; the answer says it in words");
+});
+test("M5 nothing is hidden without script or with reduced motion: hiding needs data-motion, which only the script sets, after checking the visitor's setting", () => {
+  assert.match(reveal, /if \(window\.matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches\) return;\n[\s\S]*root\.dataset\.motion = "on";/);
+  const hides = [...css.matchAll(/^[^\n{]*opacity: 0[^\n]*$/gm)].map((m) => m[0]);
+  for (const h of hides) assert.match(h, /\.landing\[data-motion="on"\]|@keyframes|^\s*from \{/, h);
+});
+test("M6 every animation and entrance sits inside prefers-reduced-motion: no-preference, and moves only transform, translate, rotate or opacity", () => {
+  const start = css.indexOf("@media (prefers-reduced-motion: no-preference) {");
+  assert.ok(start > 0);
+  const before = css.slice(0, start);
+  assert.doesNotMatch(before, /\banimation:/, "no animation outside the no-preference block");
+  for (const m of css.matchAll(/transition: ([^;}]*)/g)) for (const part of m[1].split(/,(?![^(]*\))/)) {
+    const prop = part.trim().split(/\s+/)[0];
+    assert.ok(["transform", "translate", "rotate", "opacity", "z-index", "filter", "background-color", "color", "box-shadow", "none", "transition-duration"].includes(prop), part);
+  }
+  assert.match(css, /@media print \{ \.landing\[data-motion="on"\] \[data-reveal\]:not\(\[data-in\]\) \{ opacity: 1; translate: none; \} \}/, "printed before scrolling, nothing is blank");
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.landing-doc, \.landing-doc-row::before, [^{]*\{ transition: none; \}/);
+});
+
+console.log(`landing motion: ${passed} passed, ${failures.length} failed`);
+if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
