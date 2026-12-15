@@ -14,6 +14,7 @@ import { sharedCoverText } from "@/lib/benefit-table/shared-cover";
 import { repeatedCards } from "@/lib/benefit-table/repeat-card";
 import { paymentOnlyRow } from "@/lib/benefit-table/payment-row";
 import { notInForceNote } from "@/lib/benefit-table/row-status";
+import { restatesSum } from "@/lib/benefit-table/restated-sum";
 import { coverSheet } from "@/components/cover-kinds";
 import { isoDateWords } from "@/lib/format/detail-date";
 
@@ -80,17 +81,20 @@ const NO_BENEFITS_YET="No benefits are listed for it yet. If you have its policy
 const NO_BENEFITS_YET_MEMBER="No benefits are listed for it yet. If the household owner uploads its policy wording or benefit summary, DearPolicy adds what it pays.";
 /** Said once for each person, not on every cover card: some figures here carry the currency set for the household. */
 const CURRENCY_NOTE_ONCE="Some amounts here use the currency from your account settings, where the document prints none.";
-function CoverCard({cover,rows,reading,listedWith,shared,sameAs}:{cover:Cover;rows:Row[];reading:boolean;listedWith?:Cover|null;shared?:string|null;sameAs?:string|null}){
+function CoverCard({cover,rows,reading,listedWith,shared,sameAs,person}:{cover:Cover;rows:Row[];reading:boolean;listedWith?:Cover|null;shared?:string|null;sameAs?:string|null;person:string}){
   const noBenefitsYet=useCanManageHousehold()?NO_BENEFITS_YET:NO_BENEFITS_YET_MEMBER;
   const key=keyBenefits(rows).map(i=>rows[i]),name=benefitNames(rows);
   // A premium whose line and page state no currency claims none, never a bare "$" (Critic R374 L1).
   const premiumCode=cover.premiumCurrency===undefined?cover.currency:cover.premiumCurrency;
   const premium=cover.premium!=null?`${premiumFigure(cover.premium,premiumCode)}${cover.premiumFrequency?` ${cover.premiumFrequency}`:""}`:null;
+  // A cover's only row that restates the card's own sum insured (same figure, page and document, a name of the cover's
+  // and the person's own words) is not shown a second time under it (lib/benefit-table/restated-sum.ts).
+  const restated=restatesSum(cover,rows,person);
   const list=<>
-      <ul className="cov-key" data-testid="table-key">{key.map((r,i)=>{const b=benefitParts(r,name);
-        return <li key={i} data-testid="table-row"><div className="b">{b.name}</div><span className="v">{b.pays}</span><PageLink source={r.source}/></li>;})}</ul>
+      {restated?null:<ul className="cov-key" data-testid="table-key">{key.map((r,i)=>{const b=benefitParts(r,name);
+        return <li key={i} data-testid="table-row"><div className="b">{b.name}</div><span className="v">{b.pays}</span><PageLink source={r.source}/></li>;})}</ul>}
       {waitingNote(cover,rows)?<p className="muted cov-reading" data-testid="table-waiting">{waitingNote(cover,rows)} <Link className="text-link" href="/chat">Ask a question</Link></p>:null}
-      {rows.length>key.length?<details className="cov-all"><summary>All {plural(rows.length,"benefit")}</summary>
+      {!restated&&rows.length>key.length?<details className="cov-all"><summary>All {plural(rows.length,"benefit")}</summary>
         <table className="cov-table"><tbody>{bySection(rows).map(g=>[
           <tr className="sec" key={"s"+g.section}><th colSpan={3} scope="colgroup">{g.section}</th></tr>,
           ...g.rows.map((r,i)=>{const b=benefitParts(r,name);
@@ -117,7 +121,7 @@ function CoverCard({cover,rows,reading,listedWith,shared,sameAs}:{cover:Cover;ro
     {!rows.length?<p className="muted cov-reading">{listedWith?`What it pays is set out with ${coverName(listedWith)}${listedWith.cover!==listedWith.product?` (${listedWith.cover})`:""}, in the same policy wording.`:reading?"Its benefits are still being read.":noBenefitsYet}</p>:<>
       {/* Only its schedule's own cover line is on file: shown as printed, with the same ask for its wording. */}
       {rows.every(r=>r.coverLine)&&!listedWith?<p className="muted cov-reading" data-testid="table-cover-line">As printed on the schedule. {reading?"Its benefits are still being read.":noBenefitsYet}</p>:null}
-      {sameAs?<details className="cov-repeat" data-testid="table-repeat"><summary>Same {plural(rows.length,"benefit")} as in {sameAs}&rsquo;s card above. Open to see {rows.length===1?"it":"them"} here.</summary>{list}</details>:list}
+      {sameAs&&!restated?<details className="cov-repeat" data-testid="table-repeat"><summary>Same {plural(rows.length,"benefit")} as in {sameAs}&rsquo;s card above. Open to see {rows.length===1?"it":"them"} here.</summary>{list}</details>:list}
     </>}
   </article>;
 }
@@ -291,7 +295,7 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
     {(()=>{const repeats=repeatedCards(listed,(p,c)=>rowsForCover(c as Cover,(listed.find(x=>x.id===p.id) as Person).covers,(listed.find(x=>x.id===p.id) as Person).rows).rows);return listed.map(person=>!person.covers.length?<NoCoverShown key={person.id} person={person} pending={data.documents.some(d=>["waiting","stalled","held","table_unread"].includes(d.state))}/>:<section className="cov-person" id={`person-${person.id}`} key={person.id} data-testid="table-person">
       <div className="cov-person-head"><h2>{person.name}</h2><span>{plural(person.covers.length,"cover")} · {plural(person.rows.length,"benefit")}</span></div>
       {person.covers.some(c=>c.fromSettings||rowsForCover(c,person.covers,person.rows).rows.some(r=>r.fromSettings))?<p className="muted cov-reading" data-testid="table-currency-note">{CURRENCY_NOTE_ONCE}</p>:null}
-      {(()=>{const card=(ci:number)=>{const c=person.covers[ci];const shown=rowsForCover(c,person.covers,person.rows);return <CoverCard key={c.coverKey+c.source.documentId+c.source.page} cover={c} rows={shown.rows} listedWith={shown.listedWith} reading={waiting.length>0} shared={sharedCoverText(data.people,person,c,shown.rows)} sameAs={repeats.get(`${person.id}:${ci}`)}/>;};
+      {(()=>{const card=(ci:number)=>{const c=person.covers[ci];const shown=rowsForCover(c,person.covers,person.rows);return <CoverCard key={c.coverKey+c.source.documentId+c.source.page} cover={c} rows={shown.rows} listedWith={shown.listedWith} reading={waiting.length>0} shared={sharedCoverText(data.people,person,c,shown.rows)} sameAs={repeats.get(`${person.id}:${ci}`)} person={person.name}/>;};
         return groupRiders(person.covers,c=>{if(!c.riderOf||c.notInForce)return false;const shown=rowsForCover(c,person.covers,person.rows);return askless(shown.rows,shown.listedWith,!!waitingNote(c,shown.rows)||(c.sumInsured==null&&noSumText(c).includes("not checked")));}).map(seg=>seg.riders?<details className="cov-riders" data-testid="table-riders" key={"riders"+seg.indexes[0]}><summary>{ridersLabel(seg.indexes.map(i=>riderName(person.covers[i])),seg.indexes.length)}</summary>{seg.indexes.map(card)}</details>:card(seg.indexes[0]));})()}
       <TellUs person={person}/>
     </section>);})()}

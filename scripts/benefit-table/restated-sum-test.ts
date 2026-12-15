@@ -1,0 +1,70 @@
+/** New-household score round 14, 15 Dec 2026: a cover's card showed its sum insured, and straight under it its only row
+ * showed the same figure on the same page ("Critical Illness - Sum Insured for <person>"), so a new household read two
+ * amounts. This suite pins when that row is the card's own figure said again, and, as carefully, every case it is not.
+ * Made-up rows; no model key, database or network.
+ *   npm run -s benefit-table:restated-sum-test */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { restatesSum } from "@/lib/benefit-table/restated-sum";
+
+let passed = 0;
+const failures: string[] = [];
+function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
+
+const src = { documentId: "doc-1", document: "Certificate", page: 1, excerpt: "" };
+const cover = { product: "Critical Illness", cover: "Critical Illness", plan: null, sumInsured: 70000, currency: "SGD", source: src };
+type R = Parameters<typeof restatesSum>[1][number];
+const row = (o: Partial<R> = {}): R => ({ benefit: "Critical Illness - Sum Insured for Ann Example", section: null, pays: "amount",
+  figure: { kind: "printed", amount: 70000, currency: "SGD", unit: "lump_sum" }, qualifier: null, fromDay: null, maxDays: null, conditions: [],
+  source: src, ...o } as R);
+const PERSON = "Ann Example";
+
+test("the only row, same figure, page and document, named with the cover's and person's words: said once", () => {
+  assert.equal(restatesSum(cover, [row()], PERSON), true);
+  assert.equal(restatesSum(cover, [row({ benefit: "Critical Illness" })], PERSON), true);
+  assert.equal(restatesSum(cover, [row({ benefit: "Sum Insured" })], PERSON), true);
+  assert.equal(restatesSum(cover, [row({ benefit: "CRITICAL ILLNESS BENEFIT" })], PERSON), true);
+  assert.equal(restatesSum({ ...cover, product: "Harbour Shield", cover: "Critical Illness" }, [row({ benefit: "Harbour Shield Sum Assured" })], PERSON), true);
+});
+
+test("a name that says what it pays beyond the cover's name keeps the row", () => {
+  assert.equal(restatesSum({ ...cover, product: "Harbour Life", cover: "Harbour Life" }, [row({ benefit: "Death Benefit" })], PERSON), false);
+  assert.equal(restatesSum(cover, [row({ benefit: "Early Critical Illness" })], PERSON), false);
+  assert.equal(restatesSum(cover, [row({ benefit: "Critical Illness Sum Insured for Bob Other" })], PERSON), false, "another person's name");
+  assert.equal(restatesSum(cover, [row({ benefit: "" })], PERSON), false);
+});
+
+test("any difference in the figure keeps the row", () => {
+  assert.equal(restatesSum(cover, [row({ figure: { kind: "printed", amount: 70001, currency: "SGD", unit: "lump_sum" } })], PERSON), false);
+  assert.equal(restatesSum(cover, [row({ figure: { kind: "printed", amount: 70000, currency: "MYR", unit: "lump_sum" } })], PERSON), false);
+  assert.equal(restatesSum(cover, [row({ figure: { kind: "printed", amount: 70000, currency: null, unit: "lump_sum" } })], PERSON), false);
+  assert.equal(restatesSum(cover, [row({ figure: { kind: "printed", amount: 70000, currency: "SGD", unit: "up_to" } })], PERSON), false);
+  assert.equal(restatesSum(cover, [row({ figure: { kind: "printed", amount: 70000, currency: "SGD", unit: "per_period", period: "month" } })], PERSON), false);
+  assert.equal(restatesSum(cover, [row({ figure: { kind: "worked_out", amount: 70000, currency: "SGD", how: "50% of" } })], PERSON), false);
+  assert.equal(restatesSum(cover, [row({ figure: { kind: "value", amount: 70000, currency: "SGD", asOf: null } })], PERSON), false);
+  assert.equal(restatesSum({ ...cover, sumInsured: null }, [row()], PERSON), false);
+  assert.equal(restatesSum(cover, [row({ pays: "up_to" })], PERSON), false);
+});
+
+test("another page or document, a condition, or a second row keeps the row", () => {
+  assert.equal(restatesSum(cover, [row({ source: { ...src, page: 2 } })], PERSON), false);
+  assert.equal(restatesSum(cover, [row({ source: { ...src, documentId: "doc-2" } })], PERSON), false);
+  assert.equal(restatesSum(cover, [row({ conditions: ["after 90 days"] })], PERSON), false);
+  assert.equal(restatesSum(cover, [row({ qualifier: "per life" } as Partial<R>)], PERSON), false);
+  assert.equal(restatesSum(cover, [row({ fromDay: 1 })], PERSON), false);
+  assert.equal(restatesSum(cover, [row(), row({ benefit: "Death" })], PERSON), false);
+  assert.equal(restatesSum(cover, [], PERSON), false);
+});
+
+test("Coverage's card leaves out only that row: the card's own figure stays, and the notes stay", () => {
+  const page = readFileSync("components/benefit-table-coverage.tsx", "utf8");
+  assert.match(page, /const restated=restatesSum\(cover,rows,person\);/);
+  assert.match(page, /\{restated\?null:<ul className="cov-key" data-testid="table-key">/);
+  assert.match(page, /\{!restated&&rows\.length>key\.length\?<details className="cov-all">/);
+  assert.match(page, /<b>\{cover\.sumInsured!=null\?money\(cover\.sumInsured,cover\.currency\):noSumText\(cover\)\}<\/b>/, "the card's figure is unchanged");
+  assert.match(page, /person=\{person\.name\}\/>/);
+});
+
+console.log(`benefit-table restated sum: ${passed} passed, ${failures.length} failed`);
+for (const f of failures) console.log("  FAIL " + f);
+process.exit(failures.length ? 1 : 0);
