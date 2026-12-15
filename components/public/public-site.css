@@ -61,7 +61,7 @@
 .landing-pile { grid-area: pile; position: relative; padding-bottom: 72px; }
 /* The pile keeps one height whichever question is picked, so nothing below it moves: tall enough for the longest
    document (measured by the Test engineer on PR 847). The padding keeps any taller one clear of the answer. */
-.landing-pile { min-height: 440px; }
+.landing-pile { min-height: 452px; }
 .landing-doc { --cover: var(--cover-other); position: absolute; left: 0; top: 0; width: 84%; background: var(--paper); color: var(--ink); border-radius: 6px 0 14px 14px; overflow: hidden;
   box-shadow: var(--sheet-shadow), 0 0 0 1px var(--paper-line); transform-origin: 30% 100%;
   transition: translate var(--t-move) var(--ease), rotate var(--t-move) var(--ease), z-index 0s linear calc(var(--t-move) / 3), filter var(--t-move) var(--ease); }
@@ -213,7 +213,7 @@
 @media (max-width: 400px) { .landing h1 { font-size: 34px; } }
 /* On a phone the rows wrap, so a longer document behind a short one hangs lower: leave it room above the question. */
 @media (max-width: 720px) { .landing-pile { padding-bottom: 104px; min-height: 410px; } }
-@media (max-width: 360px) { .landing-pile { min-height: 470px; } }
+@media (max-width: 371px) { .landing-pile { min-height: 470px; } }
 
 /* ---- Motion ----
    The signature move: on arrival the documents are dealt onto the table one after another, then the question and its
