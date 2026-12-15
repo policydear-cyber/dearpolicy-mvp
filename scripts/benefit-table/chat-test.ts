@@ -1965,7 +1965,9 @@ test("in an answer about an event, a cover of the same kind the answer never men
   assert.ok(alone.alsoIn?.some((x) => x.cover === "ACCIDENT GUARD" && x.people.includes("Lim Ah Kow")), JSON.stringify(alone.alsoIn));
   // The pointed-at row's kind is the event's kind for that person: their other cover of the kind is named too (TE2 #890),
   // and a cover of another kind is not.
-  assert.ok(alone.alsoIn?.some((x) => x.cover === "GROUP PERSONAL ACCIDENT" && x.people.includes("Lim Ah Kow")), JSON.stringify(alone.alsoIn));
+  assert.ok(alone.alsoIn?.some((x) => x.cover.toLowerCase() === "group personal accident" && x.people.includes("Lim Ah Kow")), JSON.stringify(alone.alsoIn));
+  // One cover printed in other capitals in two documents is named once (TE2 #890 LOW).
+  assert.equal(alone.alsoIn?.filter((x) => x.cover.toLowerCase() === "group personal accident").length, 1, JSON.stringify(alone.alsoIn));
   const hosp = mk("R988", "HOSPITAL CASH PLAN", "Daily Hospital Cash");
   const withHosp = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R989", { eventFit: "list_not_shown", text: "Lim: Accident Guard on his plan." })] }, [...withAcc, hosp], HOUSE, new Date("2026-12-14T08:00:00Z"), "What do we get if he dies in an accident?").report;
   assert.ok(withHosp.alsoIn?.some((x) => x.cover === "ACCIDENT GUARD"), JSON.stringify(withHosp.alsoIn));

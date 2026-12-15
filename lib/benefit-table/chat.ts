@@ -2519,6 +2519,7 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
   const allNames = [...new Set(rows.map((r) => (r.cover || r.product || "").trim().toLowerCase()).filter(Boolean))];
   const longerNames = new Map(allNames.map((n) => [n, allNames.filter((m) => m !== n && m.length > n.length && namedIn(n, m, true))]));
   const out = new Map<string, string[]>();
+  const spelling = new Map<string, string>();
   for (const r of rows) {
     const who = baseName(r.person);
     if (r.premium || (lapsed ? !r.notInForce : r.notInForce) || r.coverEnded || mentioned.has(coverOf(r))
@@ -2552,7 +2553,10 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
     if (lapsed && saysStatus(text, statusWords(r.notInForce!), ownWords(r).filter((w) => !shared.has(w.toLowerCase())))) continue;
     // Lapsed: one entry per cover and status as printed, so one person's status is never said for another (TE #872 D1).
     const status = lapsed ? statusWords(r.notInForce!) : "";
-    const key = lapsed ? `${name}\u0000${status}` : name;
+    // One cover printed in two documents in other capitals ("Group Personal Accident", "GROUP PERSONAL ACCIDENT") is one
+    // entry, with the first spelling met (TE2 #890 LOW).
+    const spelt = lapsed ? `${name}\u0000${status}` : name;
+    const key = spelling.get(spelt.toLowerCase()) ?? (spelling.set(spelt.toLowerCase(), spelt), spelt);
     const people = out.get(key) ?? [];
     if (!people.includes(who)) people.push(who);
     out.set(key, people);
