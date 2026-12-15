@@ -24,7 +24,8 @@ test("the only row, same figure, page and document, named with the cover's and p
   assert.equal(restatesSum(cover, [row({ benefit: "Critical Illness" })], PERSON), true);
   assert.equal(restatesSum(cover, [row({ benefit: "Sum Insured" })], PERSON), true);
   assert.equal(restatesSum(cover, [row({ benefit: "CRITICAL ILLNESS BENEFIT" })], PERSON), true);
-  assert.equal(restatesSum({ ...cover, product: "Harbour Shield", cover: "Critical Illness" }, [row({ benefit: "Harbour Shield Sum Assured" })], PERSON), true);
+  assert.equal(restatesSum({ ...cover, product: "Harbour Shield", cover: "Critical Illness" }, [row({ benefit: "Critical Illness Sum Assured" })], PERSON), true);
+  assert.equal(restatesSum({ ...cover, cover: "Death and TPD" }, [row({ benefit: "TPD and Death Sum Insured" })], PERSON), true, "the same words in any order");
 });
 
 test("a name that says what it pays beyond the cover's name keeps the row", () => {
@@ -32,6 +33,12 @@ test("a name that says what it pays beyond the cover's name keeps the row", () =
   assert.equal(restatesSum(cover, [row({ benefit: "Early Critical Illness" })], PERSON), false);
   assert.equal(restatesSum(cover, [row({ benefit: "Critical Illness Sum Insured for Bob Other" })], PERSON), false, "another person's name");
   assert.equal(restatesSum(cover, [row({ benefit: "" })], PERSON), false);
+  // A row that names one part of a cover of several pays for that part only (Test engineer on #885).
+  assert.equal(restatesSum({ ...cover, product: "Life", cover: "Death and TPD" }, [row({ benefit: "Death" })], PERSON), false);
+  assert.equal(restatesSum({ ...cover, product: "Shield", cover: "Death, Disability and Hospital Plan" }, [row({ benefit: "Death Benefit" })], PERSON), false);
+  assert.equal(restatesSum({ ...cover, product: "Accident Death Plan", cover: "Personal Accident" }, [row({ benefit: "Accident Death" })], PERSON), false);
+  // The product's or plan's name is not the cover's: a row named for it alone is kept.
+  assert.equal(restatesSum({ ...cover, product: "Harbour Shield", cover: "Critical Illness" }, [row({ benefit: "Harbour Shield Sum Assured" })], PERSON), false);
 });
 
 test("any difference in the figure keeps the row", () => {
