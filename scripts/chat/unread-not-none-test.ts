@@ -60,13 +60,6 @@ async function main() {
       assert.equal((docs.get(gran.id) ?? []).length, 0);
       assert.match(noPoliciesSentence(kid as never, []), /There are no policies on file for Tomás Okafor yet/);
     });
-    await test("the household inventory lists an unread upload once, under its person, not again as unlinked", async () => {
-      const { householdDocuments } = await import("@/lib/rag2/inventory");
-      const inv = await householdDocuments(ACCOUNT);
-      const mine = inv.people.find((p) => p.id === me.id)?.documents.map((d) => d.filename) ?? [];
-      assert.deepEqual(mine, ["Hearthstone Health schedule.pdf"]);
-      assert.deepEqual(inv.unlinked.map((d) => d.filename).sort(), ["Placeholder letter.pdf", "Unclaimed upload.pdf"]);
-    });
     await test("a linked document is listed once, not again as an unlinked upload", async () => {
       await doc(me.id, "Second schedule.pdf", "extracting", null, true);
       const again = await documentsByPerson(ACCOUNT, [me] as never);

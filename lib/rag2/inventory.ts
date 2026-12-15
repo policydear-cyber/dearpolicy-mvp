@@ -31,15 +31,17 @@ const UNREADABLE_WHY: Record<string, string> = {
 export async function householdDocuments(accountId: string): Promise<Inventory> {
   const members = await loadMembers(accountId);
   const people = members.map((m) => ({ id: m.id, display_name: m.displayName, preferred_name: m.preferredName, relationship: m.relationship }));
-  const byPerson = await documentsByPerson(accountId, people);
+  const linkedOrUnread = await documentsByPerson(accountId, people);
   const unlinkedRows = (await query<{ id: string; product_name: string | null; insurer: string | null; original_filename: string; document_role: string | null; processing_status: string; policy_number: string | null }>(
     `SELECT p.id::text AS id, p.product_name, p.insurer, p.original_filename, p.document_role, p.processing_status, p.policy_number
        FROM policies p
       WHERE p.account_id=$1 AND ${activePredicate("p")} AND p.superseded_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id)
-      ORDER BY p.created_at, p.id`, [accountId])).rows
-    // An upload not read yet is listed under the person it was uploaded for (documentsByPerson), never again as unlinked.
-    .filter((r) => ![...byPerson.values()].some((docs) => docs.some((d) => d.id === r.id)));
+      ORDER BY p.created_at, p.id`, [accountId])).rows;
+  // This inventory lists an upload nobody is linked to yet as unlinked (with the person it was uploaded for), so the
+  // unread uploads documentsByPerson also counts as that person's are left out of the person's own list: never twice.
+  const unlinkedIds = new Set(unlinkedRows.map((r) => r.id));
+  const byPerson = new Map([...linkedOrUnread].map(([id, docs]) => [id, docs.filter((d) => !unlinkedIds.has(d.id))]));
   const all = [...[...byPerson.values()].flat().filter((d) => d.status === "ready").map((d) => d.id), ...unlinkedRows.filter((r) => r.processing_status === "ready").map((r) => r.id)];
   const pages = all.length ? await loadPages(accountId, [...new Set(all)], [1]) : [];
   const hashes = new Map((await loadDocs(accountId)).map((d) => [d.id, d.fileHash]));
