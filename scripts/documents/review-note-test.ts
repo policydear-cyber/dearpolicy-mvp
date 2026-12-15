@@ -55,6 +55,13 @@ test("parts said elsewhere on the card add nothing; several parts each say their
   assert.deepEqual(keys(`1 extracted coverage item could not be source-verified; ${SEARCH}; ${BENEFIT}`), ["source", "search", "benefits"]);
   assert.deepEqual(keys("2 named insured people are not linked to a family profile"), []);
 });
+test("the recount's shorter forms after a name is linked (lib/policies/name-dismissals.ts) match too (Test engineer, PR 842)", () => {
+  const dismissals = readFileSync("lib/policies/name-dismissals.ts", "utf8");
+  assert.ok(dismissals.includes("named insured ${unmatched === 1 ? \"person is\" : \"people are\"} not linked`"));
+  assert.ok(dismissals.includes("coverage item${unverified === 1 ? \"\" : \"s\"} could not be source-verified`"));
+  assert.deepEqual(keys("1 named insured person is not linked"), []);
+  assert.deepEqual(keys("1 named insured person is not linked; 2 coverage items could not be source-verified"), ["source"]);
+});
 test("an unknown reason or none keeps the old sentence: nothing flagged goes unsaid", () => {
   assert.deepEqual(keys(null), ["source"]);
   assert.deepEqual(keys(""), ["source"]);

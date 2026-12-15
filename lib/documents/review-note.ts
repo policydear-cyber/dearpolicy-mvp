@@ -19,7 +19,8 @@ const PAGE_NOT_FOUND: ReviewNote = {
 // Each part as ingest writes it, whole (`whole`), so what is left once every known part is taken out is a part this file
 // does not know: that keeps the old sentence too (Test engineer, PR 842).
 const PARTS: { whole: RegExp; note: ReviewNote | null }[] = [
-  { whole: /\d+ extracted coverage items? could not be source-verified/gi, note: PAGE_NOT_FOUND },
+  // "extracted " and "to a family profile" are left out by the recount after a name is linked (lib/policies/name-dismissals.ts).
+  { whole: /\d+ (?:extracted )?coverage items? could not be source-verified/gi, note: PAGE_NOT_FOUND },
   { whole: /The name on this document does not match a family profile, so it was linked to the profile it was uploaded to:.*?Check this is the right person/gis, note: {
     key: "uploaded-for", title: "Check who this is for",
     what: "The name in this document doesn’t match anyone in Family, so it was kept with the person it was uploaded for. Check that’s the right person.",
@@ -43,7 +44,7 @@ const PARTS: { whole: RegExp; note: ReviewNote | null }[] = [
     what: "DearPolicy couldn’t finish reading this document’s benefit rules, so its amounts aren’t on the Benefits page yet. Reading it again can try once more.",
   } },
   // Said elsewhere on the card: nothing more here.
-  { whole: /\d+ named insured (?:person is|people are) not linked to a family profile/gi, note: null },
+  { whole: /\d+ named insured (?:person is|people are) not linked(?: to a family profile)?/gi, note: null },
   { whole: /(?:Some amounts on )?(?:Pages?|pages?) [\d, ]+ could not be checked against the page image/gi, note: null },
   { whole: /DearPolicy has not finished reading who this document covers and its cover amounts; it will try again automatically/gi, note: null },
   { whole: /DearPolicy could not finish reading who this document covers and its cover amounts; use Read again to try once more/gi, note: null },
