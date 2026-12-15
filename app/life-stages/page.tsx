@@ -60,7 +60,9 @@ function Body({ data }: { data: Payload }) {
         <h2 id="life-timeline-title">Timeline</h2>
         {anyDate ? <Timeline policies={policies} age={data.age} /> : <p className="muted">None of these policies prints an end, premium end or maturity date yet.</p>}
       </section>
-      <section className="section life-section" aria-labelledby="life-stages-title">
+      {/* One policy: its card below says when its cover ends, when premiums stop and when it matures; a table of stages
+          would only repeat that as "None" and "No change printed" (new-household score round 3, 15 Dec). */}
+      {policies.length > 1 && <section className="section life-section" aria-labelledby="life-stages-title">
         <h2 id="life-stages-title">At each stage</h2>
         <div className="life-table-wrap"><table className="life-table">
           <thead><tr><th scope="col">Stage</th><th scope="col">Printed end is after this point</th><th scope="col">Premiums</th><th scope="col">What changes</th></tr></thead>
@@ -72,9 +74,9 @@ function Body({ data }: { data: Payload }) {
           </tr>)}</tbody>
         </table></div>
         {!!stages[0]?.endNotPrinted.length && <p className="muted">End date not printed: {listOfNames(stages[0].endNotPrinted)}. {stages[0].endNotPrinted.length === 1 ? "It isn’t" : "They aren’t"} counted as ending in any stage.</p>}
-      </section>
+      </section>}
       <section className="section life-section" aria-labelledby="life-policies-title">
-        <h2 id="life-policies-title">Each policy</h2>
+        <h2 id="life-policies-title">{policies.length > 1 ? "Each policy" : "Policy dates"}</h2>
         <ul className="life-policies">{policies.map((p) => <PolicyCard key={p.key} p={p} />)}</ul>
       </section>
     </>}
@@ -113,7 +115,7 @@ function PolicyCard({ p }: { p: LifePolicy }) {
     <div className="life-policy-head"><strong>{p.name}</strong>{shownInsurer(p.insurer) ? <span className="muted">{shownInsurer(p.insurer)}</span> : null}</div>
     <dl>
       <div><dt>Cover</dt><dd>{endWords(p)}</dd></div>
-      <div><dt>Premiums</dt><dd>{p.premiumsEnd ? `Stop ${p.premiumsEnd.onText}${p.premiumsEnd.age != null ? ` (age ${p.premiumsEnd.age})` : ""}` : p.premiumTerm ? termWords(p.premiumTerm) : "End not printed"}</dd></div>
+      <div><dt>Premiums</dt><dd>{p.premiumsEnd ? `Stop ${p.premiumsEnd.onText}${p.premiumsEnd.age != null ? ` (age ${p.premiumsEnd.age})` : ""}` : p.premiumTerm ? termWords(p.premiumTerm) : "When premiums stop isn’t printed"}</dd></div>
       {p.matures && <div><dt>Matures</dt><dd>{p.matures.onText}{p.matures.age != null ? ` (age ${p.matures.age})` : ""}</dd></div>}
     </dl>
     {!!p.values.length && <details className="life-values"><summary>Values the documents print ({p.values.length})</summary><div className="life-table-wrap"><table className="life-table values">
