@@ -100,7 +100,7 @@ export default function DashboardPage(){
   {emptyPortfolio?<>
    {/* A new household gets one thing to do at a time: the steps below carry the only button, so nothing on the page sends
        them to Ask before there is a document to ask about. */}
-   <header className="page-header portfolio-hero">{role==="owner"?<div><h1>Let&rsquo;s read your first policy.</h1><p className="lead" data-testid="home-hero-lead">{heroLead}</p></div>:role==="member"?<MemberNothingYet/>:<div><h1>Nothing has been read yet.</h1></div>}
+   <header className="page-header portfolio-hero">{role==="owner"?<div><h1>Let&rsquo;s read your first policy.</h1><p className="lead" data-testid="home-hero-lead">{heroLead}</p></div>:role==="member"?<MemberNothingYet notRead={data?.uploadsNotRead??0}/>:<div><h1>Nothing has been read yet.</h1></div>}
     {/* Drawn sheets (docs/brand.md): decoration only, no household figure; shown beside the title on wide screens. */}
     <div className="chat-fan hero-fan" aria-hidden="true"><PolicySheet card="hospital" icon="documents" title="Policy"/><PolicySheet card="ci" icon="documents" title="Schedule"/><PolicySheet card="accident" icon="documents" title="Wording"/></div></header>
    {!!data?.family?.length&&people}
@@ -168,7 +168,10 @@ function HomeLoading(){
 }
 
 /** An invited member cannot add people or upload, so before anything is read they get what will happen, not the owner's steps. */
-function MemberNothingYet(){
+function MemberNothingYet({notRead=0}:{notRead?:number}){
+ // Uploads made but none read: the member is told so, and who acts on them, never "Nothing has been uploaded yet"
+ // (new-household score round 7).
+ if(notRead>0)return <div data-testid="member-nothing-yet"><h1>Nothing has been read yet.</h1><p className="lead" data-testid="member-uploads-not-read">{notRead===1?"The household\u2019s upload hasn\u2019t":`${notRead} of the household\u2019s uploads haven\u2019t`} been read yet. The household owner can see what to do for {notRead===1?"it":"each one"} on Documents. Once DearPolicy has read a document, this page shows who is covered for what, and you can ask about it. <Link href="/policies" className="text-link">Open Documents</Link></p></div>;
  return <div data-testid="member-nothing-yet"><h1>Nothing has been uploaded yet.</h1><p className="lead">The household owner adds the insurance documents. Once DearPolicy has read them, this page shows who is covered for what, and you can ask about them.</p></div>;
 }
 

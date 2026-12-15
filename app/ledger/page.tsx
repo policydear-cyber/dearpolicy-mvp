@@ -65,8 +65,8 @@ function sourceLabel(row:Row){
 /** Coverage with no documents yet: the owner gets the way to upload; an invited member, who cannot upload, is told who can;
  * while the role is still loading, neither (Premiums does the same, app/records/page.tsx). */
 function NothingYet({isOwner,isMember}:{isOwner:boolean;isMember:boolean}){
-  const unread=useUnreadUploads(isOwner);
-  if(isOwner&&unread)return <UnreadUploadsLine count={unread}/>;
+  const unread=useUnreadUploads(isOwner||isMember);
+  if(unread)return <UnreadUploadsLine count={unread} member={isMember}/>;
   if(isOwner)return <>Nothing here yet. Upload a certificate, schedule or policy wording and DearPolicy reads it for you. <Link className="button primary" href="/policies" data-testid="coverage-upload-first">Upload a document</Link></>;
   if(isMember)return <>Nothing here yet. The household owner can upload a certificate, schedule or policy wording, and it shows here once DearPolicy has read it.</>;
   return <>Nothing here yet.</>;

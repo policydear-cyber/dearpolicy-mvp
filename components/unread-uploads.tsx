@@ -29,7 +29,10 @@ export function useUnreadUploads(enabled: boolean, opts?: { noneRead?: boolean }
 /** The empty Coverage, benefits, Premiums and Life stages pages, for an owner whose uploads were not read: said there too, with the way to
  * Documents, instead of "Nothing here yet. Upload…" as if nothing had been uploaded (new-household score round 3,
  * 15 Dec). Home and Ask say the same. */
-export function UnreadUploadsLine({ count }: { count: number }) {
+// A member can't upload or unlock anything, so their line says whose uploads they are and who acts on them
+// (new-household score round 7: members were told nothing had been uploaded).
+export function UnreadUploadsLine({ count, member = false }: { count: number; member?: boolean }) {
+  if (member) return <span className="unread-uploads-line" data-testid="unread-uploads-line">{count === 1 ? "The household’s upload hasn’t been read yet" : `${count} of the household’s uploads haven’t been read yet`}, so nothing shows here. The household owner can see what to do for {count === 1 ? "it" : "each one"} on Documents. <Link className="text-link" href="/policies">Open Documents</Link></span>;
   return <span className="unread-uploads-line" data-testid="unread-uploads-line">{count === 1 ? "Your upload hasn’t been read yet" : `${count} of your uploads haven’t been read yet`}, so nothing shows here. Documents shows what to do for {count === 1 ? "it" : "each one"}. <Link className="text-link" href="/policies">Open Documents</Link></span>;
 }
 

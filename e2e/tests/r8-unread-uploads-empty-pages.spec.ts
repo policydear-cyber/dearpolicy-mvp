@@ -86,7 +86,7 @@ test("Premiums: unread uploads are said once, with the way to Documents; with no
   await expect(page.getByTestId("unread-uploads-line")).toHaveCount(0);
 });
 
-test("Life stages: a person with nothing on file and an unread upload is told so; a member is not", async ({ page }) => {
+test("Life stages: a person with nothing on file and an unread upload is told so; a member gets the household's form", async ({ page }) => {
   await mock(page, { table: false, policies: [failed("a")] });
   await page.goto("/life-stages");
   const line = page.getByTestId("unread-uploads-line");
@@ -94,10 +94,11 @@ test("Life stages: a person with nothing on file and an unread upload is told so
   await expect(line.getByRole("link", { name: "Open Documents" })).toHaveAttribute("href", "/policies");
   await expect(page.locator("main")).not.toContainText("No policies on file for Wei Ming yet.");
   await page.unroute("**/api/**");
+  // A member is told too, in the household's words with the owner acting (new-household score round 7).
   await mock(page, { table: false, policies: [failed("a")], role: "member" });
   await page.goto("/life-stages");
-  await expect(page.locator("main")).toContainText("No policies on file for Wei Ming yet.");
-  await expect(page.getByTestId("unread-uploads-line")).toHaveCount(0);
+  await expect(page.getByTestId("unread-uploads-line")).toContainText("The household’s upload hasn’t been read yet, so nothing shows here. The household owner can see what to do for it on Documents.");
+  await expect(page.locator("main")).not.toContainText("Upload a policy schedule");
 });
 
 test("on a phone, the Premiums line's Open Documents link stays inside its sentence", async ({ page }) => {

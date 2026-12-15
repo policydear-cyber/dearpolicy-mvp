@@ -78,7 +78,7 @@ export default function RecordsPage() {
   // "nothing found": they keep their own section and its note (Test engineer, PR 836).
   const allEmpty = !!people?.length && people.every((person) => noPremium(person.premiums) && !person.premiums.note && !person.premiums.missing.length);
   // An owner whose uploads were not read is told so, with the way to Documents, not asked to upload as if nothing was (new-household score round 3).
-  const unread = useUnreadUploads(isOwner && allEmpty);
+  const unread = useUnreadUploads(role !== null && allEmpty);
   // The premiums are added up on the server, which takes longer for a household with many documents: after a few seconds the
   // page says it is still working, so a long wait never looks frozen (Live tester 28 Nov: a blank wait of 14 seconds).
   const [slow,setSlow] = useState(false);
@@ -100,7 +100,7 @@ export default function RecordsPage() {
       {/* Nobody has a premium on file yet (a new household): one card says so and gives the next step once, instead of a
           heading per person each saying "No premium found yet." (Live sweep, 15 Dec). Never says anyone has no cover. */}
       {allEmpty&&<div className="empty-card premiums-nothing-yet" data-testid="no-premiums-yet"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="payments"/></span><strong>No premium found yet{people!.length>1?" for anyone in your household":` for ${people![0].display_name}`}.</strong>
-        {role&&<p data-testid="no-premiums-next-step">{role==="owner"&&unread?<UnreadUploadsLine count={unread}/>:role==="owner"?<>Upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}
+        {role&&<p data-testid="no-premiums-next-step">{unread?<UnreadUploadsLine count={unread} member={!isOwner}/>:role==="owner"?<>Upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}
         {isOwner&&!unread&&<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>}</div>}
       {/* Said once for the page, not under each person: what the household can do about a premium a total leaves out (Live tester 12 Dec: the notes gave no next step). */}
       {isOwner&&!allEmpty&&people?.some((person)=>person.premiums?.uploadCanHelp===true)&&<p className="note" data-testid="left-out-next-step">To have a premium that is left out counted, upload a document that prints its amount and how often it is paid, such as the latest renewal notice or receipt, on <Link href="/policies" className="text-link">Documents</Link>.</p>}
@@ -112,7 +112,7 @@ export default function RecordsPage() {
           {failed && <div className="alert error" role="alert">Your payments could not be loaded. Please refresh the page in a moment.</div>}
           {!records && !failed && <div className="empty-card" role="status">Loading your payments…</div>}
           {records?.map((r)=><div className="payment-row" key={r.id}><div className="payment-brand">{(shownInsurer(r.insurer)??"IN").slice(0,2).toUpperCase()}</div><div className="payment-main"><strong>{r.product_name??shownInsurer(r.insurer)??"Insurance payment"}</strong><span>{r.family_member_name??"Shared family payment"}{r.policy_number?` · ${r.policy_number}`:""}</span></div><div className="payment-amount"><strong>{money(r.amount,r.currency)}</strong><span data-testid="payment-frequency">{shownFrequency(r.frequency)??r.payment_date??r.period_start??"payment record"}</span></div></div>)}
-          {records && !records.length && <div className="empty-card">No payment records yet.{role==="owner"&&unread?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}</div>}
+          {records && !records.length && <div className="empty-card">No payment records yet.{unread?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}</div>}
         </div>
       </section>}
     </div>
