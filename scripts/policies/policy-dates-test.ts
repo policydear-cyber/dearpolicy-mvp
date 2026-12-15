@@ -165,7 +165,7 @@ test("only the household owner is offered the upload: a member is told the owner
   // Confirmed roles only: nothing is offered or said about uploading while the role loads or if it can't be read.
   assert.ok(ui.includes('const role = useHouseholdRole(), canUpload = role === "owner";'));
   assert.match(readFileSync("components/household-role.tsx", "utf8"), /export function useHouseholdRole\(\): "owner" \| "member" \| null \{[\s\S]*?return role;\n\}/);
-  assert.ok(ui.includes('{canUpload && <Link href="/policies" className="button secondary" data-testid="home-dates-upload">Upload proof of renewal</Link>}'));
+  assert.ok(ui.includes('{canUpload && <Link href="/policies" className="button secondary compact" data-testid="home-dates-upload">Upload proof of renewal</Link>}'));
   assert.equal(ui.split("Upload proof of renewal").length - 1, 1);
   assert.ok(ui.includes('{role === "owner" ? " If you renewed it, upload the receipt, renewal notice or new schedule." : role === "member" ? " If it was renewed, the household owner can upload the receipt, renewal notice or new schedule." : null}'));
   // "I didn't renew it" is offered only where the server says this person may answer.

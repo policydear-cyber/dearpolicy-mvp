@@ -76,7 +76,7 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
       <DateLine p={p} owner={canAnswer} role={role} />
       {!!p.sooner.length && p.state !== "renewal_due" && p.state !== "not_renewed" && <small>{p.sooner.length === 1 ? "One cover ends sooner" : "Some covers end sooner"}: {p.sooner.map((s) => `${s.name} ${s.ended ? "was until" : "until"} ${s.endsText}${s.ended ? ", as printed" : ""}`).join("; ")}.</small>}
       {p.state === "renewal_due" && (canUpload || (canAnswer && !p.severalPolicies)) && <div className="home-date-actions">
-        {canUpload && <Link href="/policies" className="button secondary" data-testid="home-dates-upload">Upload proof of renewal</Link>}
+        {canUpload && <Link href="/policies" className="button secondary compact" data-testid="home-dates-upload">Upload proof of renewal</Link>}
         {canAnswer && !p.severalPolicies && <button type="button" className="home-date-link" disabled={busy === p.key} onClick={() => void answer(p, true)}>I didn&rsquo;t renew it</button>}
       </div>}
       {p.state === "not_renewed" && canAnswer && <div className="home-date-actions"><button type="button" className="home-date-link" disabled={busy === p.key} onClick={() => void answer(p, false)}>Undo</button></div>}

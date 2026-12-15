@@ -2696,3 +2696,11 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
   .folder-doc-state { display: block; }
   .folder-doc-sep { display: none; }
 }
+/* Home, Policy dates: a passed end date is one quiet row, not a filled yellow box. The "Renewed?" chip carries the warning
+   and a thin warm edge marks the row; the words are in the page's own ink and the two answers sit on one line, a small
+   upload button and the "I didn't renew it" link (everyday loop score, 15 Dec: the block felt heavy to a new household). */
+.home-date.renewal_due { padding: var(--sp-1) 0 var(--sp-1) var(--sp-3); border: 0; border-left: 3px solid var(--warn-line); border-radius: 0; background: none; }
+.home-date.renewal_due:not(:first-child) { margin-top: var(--sp-1); }
+.home-date.renewal_due p { color: var(--ink-2); }
+.home-date.renewal_due .home-date-actions { margin-top: 0; column-gap: var(--sp-4); }
+.home-date.renewal_due .home-date-actions .button { font-size: var(--fs-sm); padding: var(--sp-2) var(--sp-3); min-height: 44px; }
