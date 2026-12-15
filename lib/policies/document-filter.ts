@@ -30,6 +30,14 @@ export function isOwnDocument(p: { personal_coverage_confirmed: boolean; documen
   return !(p.document_role && p.document_role !== "welcome_letter" && REFERENCE_ROLES.has(p.document_role));
 }
 
+/** Which filter chip a document is counted under on Documents. An upload that could not be read (failed, or locked and
+ * waiting for its password) is nobody's policy yet: what it is was never read, so it is counted only under All and
+ * "Needs a look" until it is read, never as one of "Your policies" (Test engineer new-household score, 15 Dec). */
+export function documentFilter(p: Parameters<typeof isOwnDocument>[0] & { processing_status: string }): "personal" | "reference" | null {
+  if (p.processing_status === "failed") return null;
+  return isOwnDocument(p) ? "personal" : "reference";
+}
+
 /** The card's badge, in the household's words and always agreeing with the filter the card sits under (isOwnDocument):
  * a general document says "Product info"; one of their own never does, whatever the reading's stored label. The words
  * say what the document is about (the insurer's product, not the household's own policy): "General wording" read as
