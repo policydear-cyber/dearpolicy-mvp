@@ -21,17 +21,20 @@ const names = (rows: SummaryRow[]) => keyBenefits(rows).map((i) => rows[i].benef
 test("death, disability and critical illness lead, then ward and surgery, then the deductible, then the largest amounts", () => {
   const rows = [amount("Funeral expenses", 5000), amount("Skull", 5000), amount("Wrist", 1000), row("Deductible", { figure: { kind: "printed", amount: 3500, currency: "SGD", unit: "per_period", period: "year" } }),
     charged("Surgical fees"), amount("Accidental death", 250000), amount("Hip or thigh bone", 3000)];
-  assert.deepEqual(names(rows), ["Accidental death", "Surgical fees", "Deductible", "Funeral expenses", "Skull", "Hip or thigh bone", "Wrist"]);
+  // Four lead since DC 15 Dec (Coverage cluttered); the rest open under "All N benefits".
+  assert.deepEqual(names(rows), ["Accidental death", "Surgical fees", "Deductible", "Funeral expenses"]);
 });
-test("at most 8 key rows", () => {
+test("at most 4 key rows", () => {
   const rows = Array.from({ length: 20 }, (_, i) => amount(`Benefit ${i}`, 1000 + i));
   assert.equal(keyBenefits(rows).length, MAX_KEY);
+  assert.equal(MAX_KEY, 4);
   assert.equal(names(rows)[0], "Benefit 19");
 });
-test("a cover that is mostly 'as charged' shows at most 5", () => {
+test("a cover that is mostly 'as charged' shows at most 3", () => {
   const rows = [charged("Ward and treatment"), charged("Intensive care unit"), charged("Surgical fees"), charged("Day surgery"), charged("Room and board"),
     charged("In-patient specialist"), charged("Surgeon's fees, second"), amount("Stroke rehabilitation", 2000)];
   assert.equal(keyBenefits(rows).length, MAX_KEY_AS_CHARGED);
+  assert.equal(MAX_KEY_AS_CHARGED, 3);
 });
 test("a projection, a 'not covered' row, a row with no amount and a repeated name never lead", () => {
   const rows = [row("Death", { figure: { kind: "projected", amount: 900000, currency: "SGD", basis: "non_guaranteed", asOf: null } }),
