@@ -5,7 +5,7 @@
  *   node --import tsx scripts/policies/document-filter-test.ts */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { authorityLabel, cardKindLabel, documentFilter, isOwnDocument, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
+import { authorityLabel, cardKindLabel, documentFilter, forMember, isOwnDocument, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
 
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$|PROXY/i.test(k)) delete process.env[k];
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
@@ -117,6 +117,26 @@ test("an upload that could not be read is counted under All and Needs a look onl
   assert.match(page, /personal: forPerson\.filter\(\(p\) => documentFilter\(p\) === "personal"\)\.length,/);
   assert.match(page, /reference: forPerson\.filter\(\(p\) => documentFilter\(p\) === "reference"\)\.length,/);
   assert.doesNotMatch(page, /filter\(isOwnDocument\)/);
+});
+test("a household member never reads 'your' on a card that is mostly the owner's; the owner's words are unchanged (Test engineer round 9, 15 Dec)", () => {
+  const card = (o: Partial<Row> & { document_authority_label?: string | null }) => ({ document_authority_label: null, ...doc(o), ...o });
+  const own = card({ document_role: "personal_schedule", personal_coverage_confirmed: true, document_authority_label: "Personal proof" });
+  assert.equal(authorityLabel(own), "Your own policy");
+  assert.equal(authorityLabel(own, true), "Personal policy");
+  assert.equal(authorityLabel(card({ document_role: "endorsement", personal_coverage_confirmed: true, document_authority_label: "Personal amendment" }), true), "A change to a personal policy");
+  assert.equal(authorityLabel(card({ document_role: "premium_receipt", document_authority_label: "Current account record" }), true), "A statement or receipt from the insurer");
+  assert.equal(authorityLabel(card({ document_role: "personal_schedule", document_authority_label: "Supporting document", linked_people: chosen }), true), "Linked to the household's cover");
+  assert.equal(authorityLabel(card({ document_role: null }), true), "Household document");
+  assert.equal(authorityLabel(card({ document_role: "brochure", document_authority_label: "Reference information" }), true), "Product info");
+  assert.equal(plainAuthority("Personal proof", true), "Personal policy");
+  assert.equal(plainAuthority("Contract wording", true), "Policy wording");
+  assert.equal(plainAuthority(null, true), null);
+  for (const label of ["Your own policy", "A change to your policy", "A statement or receipt from your insurer", "Linked to your cover", "Your document"]) assert.doesNotMatch(forMember(label), /\byour\b/i, label);
+  const page = readFileSync("app/policies/page.tsx", "utf8");
+  assert.doesNotMatch(page, /authorityLabel\(policy\)/, "every card badge passes whether the reader is a member");
+  assert.match(page, /function PolicyDetailsPanel[\s\S]{0,400}const canManage = useCanManageHousehold\(\);/);
+  const access = readFileSync("components/household-access.tsx", "utf8");
+  assert.match(access, /member\.role === "owner" \? "Household owner" : "Household member"/, "an owner with a hidden email is never called a household member");
 });
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`document-filter: ${passed} passed, fetches 0`);

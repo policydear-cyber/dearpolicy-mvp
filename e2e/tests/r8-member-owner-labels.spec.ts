@@ -59,3 +59,27 @@ test("Documents: a member's note says what happened and who can read it again; t
   await page.goto("/policies");
   await expect(page.getByTestId("review-note-benefits")).toContainText("aren’t on the Benefits page yet. Reading it again can try once more.");
 });
+
+test("Documents: a member's card says 'Personal policy', not 'Your own policy'; the owner keeps 'Your own policy' (round 9)", async ({ page }) => {
+  await mock(page, "member");
+  await page.goto("/policies");
+  const card = page.locator(".document-title").first();
+  await expect(card).toContainText("Personal policy");
+  await expect(card).not.toContainText("Your own policy");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await mock(page, "owner");
+  await page.goto("/policies");
+  await expect(page.locator(".document-title").first()).toContainText("Your own policy");
+});
+
+test("Family: an owner whose email is hidden from a member reads 'Household owner', never 'Household member' (round 9)", async ({ page }) => {
+  await mock(page, "member");
+  await page.route("**/api/household/members", (route) => json(route, { members: [
+    { userId: "u0", email: null, role: "owner", createdAt: "2026-10-01T00:00:00Z" },
+    { userId: "u1", email: "me@example.test", role: "member", createdAt: "2026-10-02T00:00:00Z" },
+  ] }));
+  await page.goto("/family");
+  const access = page.getByTestId("household-access");
+  await expect(access.locator(".profile-card").first()).toContainText("Household owner");
+  await expect(access.locator(".profile-card").first()).not.toContainText("Household member");
+});

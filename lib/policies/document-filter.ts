@@ -44,7 +44,11 @@ export function documentFilter(p: Parameters<typeof isOwnDocument>[0] & { proces
  * jargon to a new household (Live tester everyday score, 15 Dec). */
 export const PRODUCT_INFO = "Product info";
 const GENERAL_LABELS = new Set(["Reference", "Contract wording", "Reference information", "Supporting document"]);
-export function authorityLabel(policy: Parameters<typeof isOwnDocument>[0] & { document_authority_label: string | null; reading_policy?: boolean | null; linked_people: { source: string }[] }) {
+export function authorityLabel(policy: Parameters<typeof isOwnDocument>[0] & { document_authority_label: string | null; reading_policy?: boolean | null; linked_people: { source: string }[] }, member = false): string {
+  const label = ownerAuthorityLabel(policy);
+  return member ? forMember(label) : label;
+}
+function ownerAuthorityLabel(policy: Parameters<typeof authorityLabel>[0]): string {
   if (!isOwnDocument(policy)) return PRODUCT_INFO;
   const label = readAsPolicyDocument(policy) ? null : policy.document_authority_label ?? (policy.personal_coverage_confirmed ? "Personal proof" : null);
   if (label === "Personal proof") return "Your own policy";
@@ -60,9 +64,24 @@ const PLAIN_AUTHORITY: Record<string, string> = {
   "Contract wording": "Policy wording",
   "Reference information": "General information",
 };
-export function plainAuthority(label: unknown): string | null {
+export function plainAuthority(label: unknown, member = false): string | null {
   if (typeof label !== "string" || !label) return null;
-  return PLAIN_AUTHORITY[label] ?? label;
+  const plain = PLAIN_AUTHORITY[label] ?? label;
+  return member ? forMember(plain) : plain;
+}
+
+/** A household member reads the same cards, but the policies are mostly the owner's: "Your own policy" beside a policy
+ * for the person Family calls "Household owner" says the member holds it (Test engineer round 9, 15 Dec). A
+ * member sees the household's words instead; the owner's own words do not change. */
+const MEMBER_WORDS: Record<string, string> = {
+  "Your own policy": "Personal policy",
+  "A change to your policy": "A change to a personal policy",
+  "A statement or receipt from your insurer": "A statement or receipt from the insurer",
+  "Linked to your cover": "Linked to the household's cover",
+  "Your document": "Household document",
+};
+export function forMember(label: string): string {
+  return MEMBER_WORDS[label] ?? label;
 }
 
 /** The kind a card names beside its badge, never the same words twice (Live tester, 27 Nov): "Policy wording · Product
