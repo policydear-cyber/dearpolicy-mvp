@@ -1,0 +1,56 @@
+/**
+ * Coverage and the benefits page for an owner whose only uploads were not read: they say so and point to Documents,
+ * never "Nothing here yet. Upload…" / "No covers yet. Upload…" as if nothing was uploaded. With no uploads at all, the
+ * upload invitation stays (new-household score round 3, 15 Dec). APIs mocked.
+ *
+ *   E2E_R8_BASE_URL=http://localhost:3200 npx playwright test -c e2e/playwright.r8.config.ts r8-unread-uploads-empty-pages
+ */
+import { test, expect, type Page, type Route } from "@playwright/test";
+
+const json = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+const failed = (id: string) => ({ id, original_filename: `${id}.pdf`, processing_status: "failed", processing_message: "Analysis stopped", quarantine_status: "scan_clean" });
+
+async function mock(page: Page, opts: { table: boolean; policies: unknown[] }) {
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
+    if (p === "/api/policies") return json(route, { policies: opts.policies });
+    if (p === "/api/benefit-table") return opts.table
+      ? json(route, { enabled: true, people: [], documents: opts.policies.map((d) => ({ id: (d as { id: string }).id, name: "Uploaded document", state: "not_readable" })), unmatchedCovers: [], illustrationCovers: [], unlinkedSections: [] })
+      : json(route, { enabled: false });
+    if (p === "/api/ledger") return json(route, { rows: [], lines: [], family: [], reading: { pending: 0, inProgress: false } });
+    if (p === "/api/benefits") return json(route, { benefits: [], conditions: [], documentKinds: {} });
+    if (p === "/api/benefits/index") return json(route, { all: [], unread: [], documents: [] });
+    if (p === "/api/family") return json(route, { family: [] });
+    return json(route, {});
+  });
+}
+
+test("Coverage (benefit table): two unread uploads, no invitation to upload as if none were made", async ({ page }) => {
+  await mock(page, { table: true, policies: [failed("a"), failed("b")] });
+  await page.goto("/coverage");
+  const line = page.getByTestId("table-empty-unread");
+  await expect(line).toContainText("No covers are shown yet, because your uploads haven’t been read.");
+  await expect(line.getByRole("link", { name: "Documents" })).toHaveAttribute("href", "/policies");
+  await expect(page.locator("main")).not.toContainText("No covers yet. Upload");
+});
+
+test("Coverage (ledger view): one unread upload is said, with the way to Documents", async ({ page }) => {
+  await mock(page, { table: false, policies: [failed("a")] });
+  await page.goto("/coverage");
+  const line = page.getByTestId("unread-uploads-line");
+  await expect(line).toContainText("Your upload hasn’t been read yet, so nothing shows here.");
+  await expect(line.getByRole("link", { name: "Open Documents" })).toHaveAttribute("href", "/policies");
+  await expect(page.getByTestId("coverage-upload-first")).toHaveCount(0);
+});
+
+test("Benefits page: two unread uploads are said; with no uploads the invitation stays", async ({ page }) => {
+  await mock(page, { table: false, policies: [failed("a"), failed("b")] });
+  await page.goto("/schedule");
+  await expect(page.getByTestId("unread-uploads-line")).toContainText("2 of your uploads haven’t been read yet, so nothing shows here.");
+  await page.unroute("**/api/**");
+  await mock(page, { table: false, policies: [] });
+  await page.goto("/schedule");
+  await expect(page.locator("main")).toContainText("No benefits yet. Upload a policy document");
+  await expect(page.getByTestId("unread-uploads-line")).toHaveCount(0);
+});
