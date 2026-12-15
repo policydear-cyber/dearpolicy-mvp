@@ -3367,7 +3367,9 @@ async function runChatWorkflowInternal(context:ChatContext,options?:{report?:(pr
           contracts.length?"I couldn’t find a benefit in your documents that matches what you described. "+
             (negativeConclusionPermitted(answer.reviewCoverage)?"Every page on file was read; if you have the policy wording, uploading it lets DearPolicy check the rules in it.":"This is an incomplete review: not every part of your documents could be checked for this, so it may still be there — the insurer can confirm."):
           noPolicies);
-        if(otherPapers.length&&/\bno [\w -]+ policy on file\b/.test(answer.summary))answer.summary+=" "+otherPapers.join(" ");
+        // A locked or unread document is on file: its own step (enter the password, wait) replaces "upload it and ask again",
+        // which would ask for a document the household already uploaded.
+        if(otherPapers.length&&/\bno [\w -]+ policy on file\b/.test(answer.summary))answer.summary=answer.summary.replace(/\s*If there is an? [\w -]+ policy, upload it and ask again\.\s*$/,"")+" "+otherPapers.join(" ");
         // The review banner and the Active status column already carry the
         // completeness and currentness wording. Repeating them here duplicated
         // the same sentence in the answer body, so details stay observations
