@@ -68,9 +68,10 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
         ? <li key="undated" className="home-date no_date" data-state="no_date" data-testid="home-dates-undated">
           <div className="home-date-head"><strong>{undatedCount} policies</strong><DateChip p={p} /></div>
           <ul className="home-dates-names">{undated.map((n) => <li key={n}>{n}</li>)}</ul>
-          <p data-testid="home-dates-undated-meaning">{UNDATED_MEANING_MANY}</p>
+          {/* What the chip means opens on a tap (DC 15 Dec: Home looked cluttered); which policies lack a date stays in view (Critic, PR 874). */}
+          <details className="home-date-why"><summary>Why no date?</summary><p data-testid="home-dates-undated-meaning">{UNDATED_MEANING_MANY}</p></details>
         </li>
-        : undatedCount > 1 ? null : <li key={p.key} className="home-date no_date" data-state="no_date"><div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div><p data-testid="home-dates-undated-meaning">{UNDATED_MEANING_ONE}</p></li>)
+        : undatedCount > 1 ? null : <li key={p.key} className="home-date no_date" data-state="no_date"><div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div><details className="home-date-why"><summary>Why no date?</summary><p data-testid="home-dates-undated-meaning">{UNDATED_MEANING_ONE}</p></details></li>)
       : <li key={p.key} className={`home-date ${p.state}`} data-state={p.state}>
       <div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div>
       <DateLine p={p} owner={canAnswer} role={role} />

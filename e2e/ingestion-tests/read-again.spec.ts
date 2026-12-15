@@ -94,6 +94,8 @@ test.describe.serial("Read again on a ready document", () => {
   test("Read again arms only; Cancel leaves the document alone", async () => {
     const before = (await sql<{ u: string }>("SELECT updated_at::text u FROM policies WHERE id=$1", [doc.id]))[0].u;
     await page.goto("/policies");
+    // Read again shows once the document's Details are open (Documents declutter, DC 15 Dec).
+    await card().getByRole("button", { name: "Details", exact: true }).click();
     await card().getByRole("button", { name: "Read again", exact: true }).click();
     await expect(card().getByRole("button", { name: "Confirm read again" })).toBeVisible();
     await card().getByRole("button", { name: "Cancel", exact: true }).click();
@@ -108,6 +110,8 @@ test.describe.serial("Read again on a ready document", () => {
     await sql("UPDATE policies SET document_role='product_summary' WHERE id=$1", [doc.id]);
     const linksBefore = await sql<{ family_member_id: string; source: string }>("SELECT family_member_id::text,source FROM policy_members WHERE policy_id=$1 ORDER BY family_member_id", [doc.id]);
     await page.goto("/policies");
+    // Read again shows once the document's Details are open (Documents declutter, DC 15 Dec).
+    await card().getByRole("button", { name: "Details", exact: true }).click();
     await card().getByRole("button", { name: "Read again", exact: true }).click();
     await card().getByRole("button", { name: "Confirm read again" }).click();
     await expect.poll(async () => (await sql<{ r: string; s: string }>("SELECT document_role r,processing_status s FROM policies WHERE id=$1", [doc.id]))[0], { timeout: 240_000, intervals: [1500] })
@@ -141,6 +145,8 @@ test.describe.serial("Read again on a ready document", () => {
     expect(refused.body.error).toMatch(/Too many documents read again/);
     // The button shows the refusal and the document stays as it was.
     await page.goto("/policies");
+    // Read again shows once the document's Details are open (Documents declutter, DC 15 Dec).
+    await card().getByRole("button", { name: "Details", exact: true }).click();
     await card().getByRole("button", { name: "Read again", exact: true }).click();
     await card().getByRole("button", { name: "Confirm read again" }).click();
     await expect(page.getByTestId("library-notice")).toContainText("Too many documents read again", { timeout: 30_000 });
@@ -205,6 +211,8 @@ test.describe.serial("Read again after a correction: the name moved from one per
   test("TE-EXTRA: Read again keeps B, does not bring A back, and does not ask about the name", async () => {
     await sql("UPDATE policies SET document_role='product_summary' WHERE id=$1", [doc.id]);
     await page.goto("/policies");
+    // Read again shows once the document's Details are open (Documents declutter, DC 15 Dec).
+    await card().getByRole("button", { name: "Details", exact: true }).click();
     await card().getByRole("button", { name: "Read again", exact: true }).click();
     await card().getByRole("button", { name: "Confirm read again" }).click();
     await expect.poll(async () => (await sql<{ r: string; s: string }>("SELECT document_role r,processing_status s FROM policies WHERE id=$1", [doc.id]))[0], { timeout: 240_000, intervals: [1500] })

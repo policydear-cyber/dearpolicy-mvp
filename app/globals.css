@@ -2729,8 +2729,14 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .premiums-nothing-yet > .button { justify-self: start; }
 @media (max-width: 480px) { .premiums-nothing-yet { grid-template-columns: minmax(0, 1fr); } .premiums-nothing-yet > :not(.nothing-yet-slot) { grid-column: 1; } .premiums-nothing-yet .nothing-yet-slot { grid-row: auto; width: 72px; } }
 
+/* Home declutter (DC 15 Dec "UI still looks very cluttered"): explanations fold behind a small "What this means" /
+   "Why no date?" toggle; the fact itself (chip, count, gap names) stays in view. Summary hit area 44px tall. */
+.home-gaps-why summary, .home-date-why summary { cursor: pointer; box-sizing: border-box; min-height: 44px; padding-block: var(--sp-3); font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); }
+.home-gaps-why small, .home-date-why p { display: block; margin: 0; }
+/* The not-fully-read note reads as one plain line in the gaps box, not a second inset box inside it. */
+.home-gaps .home-gaps-note { padding: 0; border-left: 0; }
 /* Declutter (DC 15 Dec): small "open on a tap" toggles on Life stages and Who can sign in. */
-.life-nodates summary, .access-what summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 44px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); }
+.life-nodates summary, .access-what summary { cursor: pointer; box-sizing: border-box; min-height: 44px; padding-block: var(--sp-3); font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); }
 .life-nodates p, .access-what p { margin: 0 0 var(--sp-2); }
 /* Premiums declutter (DC 15 Dec): "Not counted in the total" and "Payment records" fold; their heading is the toggle. */
 .premium-left-out { padding: 0; border: 0; background: none; }
@@ -2747,5 +2753,11 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
     .cov-all::details-content { content-visibility: visible; display: block; }
     .cov-all > summary { display: none; }
     .cov-key:has(~ .cov-all) { display: none; }
+  }
+}
+/* The declutter folds print open (Test engineer, PR 874): paper has no toggle, so an explanation folded on screen prints in full. */
+@supports selector(::details-content) {
+  @media print {
+    :is(.home-gaps-why, .home-date-why, .life-nodates, .access-what, .premium-left-out, .payment-records)::details-content { content-visibility: visible; display: block; }
   }
 }

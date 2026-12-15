@@ -75,7 +75,14 @@ export const CONFIRM_AMOUNT_STEP = "Ask the insurer to confirm the amount.";
 /** Said as a step when an amount was left out and others are shown. */
 export const CONFIRM_OTHER_AMOUNT_STEP = "Ask the insurer to confirm whether any other amount applies.";
 
-type Declutterable = { summary?: string; bottomLine?: string | null; details?: string[]; nextSteps?: string[]; statements?: AnswerStatement[] };
+type Declutterable = { summary?: string; bottomLine?: string | null; details?: string[]; nextSteps?: string[]; statements?: AnswerStatement[]; questions?: { text: string }[] };
+
+/** A step that asks the household to tell DearPolicy something ("Tell me the injury…", "Let me know which plan…", "Share the
+ * bill with me"): with a question shown, it is the same ask a second time, so the answer asks one thing once (live 15 Dec:
+ * "What kind of injury was it?" asked in the question box and again as the next step). Steps about the insurer, a form or a
+ * page never say "me", so they are never matched. Only a sentence that opens by asking DearPolicy counts: "Ask the insurer to send me
+ * a claim form" or a quoted line to say on the phone is the household's own step (TE2 #891 D1). */
+export const ASKS_DEARPOLICY = /^\s*(?:please\s+)?(?:(?:tell|let|give|show|send)\s+me\b|share\b[^.!?“”\"]*\bwith\s+me\b)/i;
 
 /** Takes the narration out of an answer in place. Returns the sentences taken out (for the turn's report). */
 export function declutterAnswer(answer: Declutterable): string[] {
@@ -103,6 +110,11 @@ export function declutterAnswer(answer: Declutterable): string[] {
   if (typeof answer.summary === "string") answer.summary = clean(answer.summary);
   if (answer.details) answer.details = answer.details.map(clean).filter((d) => d.trim());
   if (answer.nextSteps) answer.nextSteps = answer.nextSteps.map(clean).filter((d) => d.trim());
+  if (answer.nextSteps && answer.questions?.some((q) => q.text.trim()))
+    answer.nextSteps = answer.nextSteps.map((n) => {
+      const kept = sentencesOf(n).filter((x) => { const ask = ASKS_DEARPOLICY.test(x); if (ask) removed.push(x); return !ask; });
+      return kept.join(" ");
+    }).filter((d) => d.trim());
   // When an amount was left out, the one thing the household can do about it is said as a step, not as a note about the
   // check. With other amounts still shown, the step says another may apply, so the cards never read as all there is
   // (Critic #505 M2).
