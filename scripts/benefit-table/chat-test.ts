@@ -1962,6 +1962,11 @@ test("in an answer about an event, a cover of the same kind the answer never men
   // One statement pointing at the unweighed row and a carded one: its words do not count the cover as said (TE #886 D1).
   const mixed2 = runAcc([st("R990", { eventFit: "any_event" }), st("R989, R990", { eventFit: "list_not_shown", text: "Lim: Accident Guard and Group Personal Accident." })]);
   assert.ok(mixed2.alsoIn?.some((x) => x.cover === "ACCIDENT GUARD"), JSON.stringify(mixed2.alsoIn));
+  // A row given alone in any form (a one-id list, lower case) is never also taken from a list (TE2 #887 D1).
+  for (const alone of [["R990"], "r990", " R990 "]) {
+    const both = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R989, R990", { eventFit: "list_not_shown", text: "Lim: Accident Guard and Group Personal Accident." }), { ...st("R990", { eventFit: "any_event" }), row: alone }] }, withAcc, HOUSE, new Date("2026-12-14T08:00:00Z"), "What do we get if he dies in an accident?");
+    assert.ok((both.json as { statements: { kind: string; row?: string }[] }).statements.some((x) => x.kind === "amount" && x.row === "R990"), JSON.stringify(alone));
+  }
   // Ruled out after being weighed (the event is not on its list): considered, not named again.
   assert.ok(!runAcc([st("R990", { eventFit: "any_event" }), st("R989", { eventFit: "not_on_list" })]).alsoIn?.some((x) => x.cover === "ACCIDENT GUARD"));
   // Carded: not named.
@@ -2568,6 +2573,43 @@ test("the same benefit with the same figure from another document is shown once,
   const out = (amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [card(bs), { ...card(ps), conditions: [cond] }] }, [...rows, bs, ps], HOUSE, new Date("2026-10-23T02:00:00Z")).json as { statements: { kind: string; text: string; quote?: string }[] }).statements;
   assert.equal(out.filter((x) => x.kind === "amount").length, 1);
   assert.ok(out.some((x) => x.kind === "fact" && /also depends on this: Death must occur within 365 days/.test(x.text) && x.quote === cond.quote), JSON.stringify(out));
+});
+
+test("one amount statement naming two rows (\"R990, R989\") gives each row its own card, never none (TE2 #886)", () => {
+  const lim = rows.find((r) => r.person === "Lim Ah Kow" && r.benefit === "Ambulance Cost")!;
+  const tan = rows.find((r) => r.person === "Tan Mei Ling")!;
+  const fig = { kind: "printed", amount: 100000, currency: "SGD", unit: "lump_sum", period: null } as ChatRow["figure"];
+  const a: ChatRow = { ...lim, id: "R989", benefit: "Accidental Death", figure: fig };
+  const b: ChatRow = { ...tan, id: "R990", benefit: "Accidental Death", figure: fig, personId: tan.personId, person: tan.person };
+  const st = (row: unknown, rowBenefit: unknown, extra: Record<string, unknown> = {}) => ({ kind: "amount", text: "S$100,000 each", person: "Lim Ah Kow and Tan Mei Ling", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null,
+    row, rowBenefit, eventFit: "any_event", waiting: null, period: { from: "", to: "", eventOn: "" }, ...extra });
+  const cards = (s: Record<string, unknown>) => (amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [s] }, [...rows, a, b], HOUSE, new Date("2026-10-23T02:00:00Z")).json as { statements: { kind: string; row?: string; person?: string; alternativeGroup?: unknown }[] }).statements.filter((x) => x.kind === "amount");
+  for (const row of ["R990, R989", "R990 and R989", "R990;R989", ["R990", "R989"]]) {
+    const out = cards(st(row, "Accidental Death"));
+    assert.deepEqual(out.map((x) => x.row).sort(), ["R989", "R990"], `${JSON.stringify(row)}: ${JSON.stringify(out)}`);
+    assert.deepEqual(out.map((x) => x.person).sort(), [lim.person, tan.person].map((p) => p.split(" (")[0]).sort());
+  }
+  // A person field naming one member keeps only that member's row: the other is still another person's.
+  assert.deepEqual(cards(st("R990, R989", "Accidental Death", { person: "Lim Ah Kow" })).map((x) => x.row), ["R989"]);
+  // Two people's rows in one statement are never made either/or of each other.
+  assert.ok(cards(st("R990, R989", "Accidental Death", { alternativeGroup: "g1" })).every((x) => x.alternativeGroup == null));
+  // Each row's own name, in the order given, is checked against that row; a list of names in another count is checked whole.
+  const c: ChatRow = { ...b, id: "R991", benefit: "Medical Expenses", figure: { ...fig, amount: 5000 } as ChatRow["figure"] };
+  const two = (amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R989, R991", "Accidental Death, Medical Expenses")] }, [...rows, a, b, c], HOUSE, new Date("2026-10-23T02:00:00Z")).json as { statements: { kind: string; row?: string }[] }).statements.filter((x) => x.kind === "amount");
+  assert.deepEqual(two.map((x) => x.row).sort(), ["R989", "R991"]);
+  // Names in the other order still find their own rows (TE2 #887 M1).
+  const swapped = (amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R989, R991", "Medical Expenses, Accidental Death")] }, [...rows, a, b, c], HOUSE, new Date("2026-10-23T02:00:00Z")).json as { statements: { kind: string; row?: string }[] }).statements.filter((x) => x.kind === "amount");
+  assert.deepEqual(swapped.map((x) => x.row).sort(), ["R989", "R991"]);
+  // Three ids with two names: each row whose own name is listed keeps its card (TE2 #887 M2).
+  const three = (amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R989, R991, R990", "Accidental Death, Medical Expenses", { person: "Lim Ah Kow and Tan Mei Ling" })] }, [...rows, a, b, c], HOUSE, new Date("2026-10-23T02:00:00Z")).json as { statements: { kind: string; row?: string }[] }).statements.filter((x) => x.kind === "amount");
+  assert.deepEqual(three.map((x) => x.row).sort(), ["R989", "R990", "R991"]);
+  // The same id twice is one card (TE2 #887 LOW).
+  assert.deepEqual(cards(st("R989, r989", "Accidental Death", { person: "Lim Ah Kow" })).map((x) => x.row), ["R989"]);
+  // A slipped id is still caught: the second id's row is not what the copied names say.
+  const slip = (amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R989, R991", "Accidental Death, Accidental Death")] }, [...rows, a, b, c], HOUSE, new Date("2026-10-23T02:00:00Z")).json as { statements: { kind: string; row?: string }[] }).statements.filter((x) => x.kind === "amount");
+  assert.deepEqual(slip.map((x) => x.row), ["R989"]);
+  // An unknown id in the list gives no card of its own; the known one still does.
+  assert.deepEqual(cards(st("R990, R999", "Accidental Death")).map((x) => x.row), ["R990"]);
 });
 
 test("with an amount left out, words pointing at the amounts shown go; the rest stays (live run 23 Oct after #111, A6)", () => {
