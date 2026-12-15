@@ -22,7 +22,7 @@ import { coverSheet, documentFoundLabels, documentTableKinds, OTHER_LABEL, type 
 import { NOT_FAMILY_KEY } from "@/components/device-memory";
 import { coversPlanPrompt } from "@/lib/policies/plan-choice";
 import { documentCardTitle, sameName, shownMatchedName } from "@/lib/policies/document-name";
-import { PRODUCT_INFO, authorityLabel, cardKindLabel, isOwnDocument, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
+import { PRODUCT_INFO, authorityLabel, cardKindLabel, documentFilter, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
 import { uploadOverrideLine } from "@/lib/policies/upload-override";
 import { PolicyFolders } from "@/components/policy-folders";
 import { cardFolderNames, type FolderView } from "@/lib/policies/folder-view";
@@ -591,12 +591,12 @@ export default function PoliciesPage() {
   const view: Filter = filter === "attention" && attentionCount === 0 ? "all" : filter;
   // And the choice itself goes back to All, so a document that needs a look later never narrows the list on its own (Critic, TE #682).
   useEffect(() => { if (filter === "attention" && attentionCount === 0) setFilter("all"); }, [filter, attentionCount]);
-  const shown = forPerson.filter((p) => view === "all" || view === "personal" && isOwnDocument(p) || view === "reference" && !isOwnDocument(p) || view === "attention" && needsALook(p) || false);
+  const shown = forPerson.filter((p) => view === "all" || view === "personal" && documentFilter(p) === "personal" || view === "reference" && documentFilter(p) === "reference" || view === "attention" && needsALook(p) || false);
   // The first card shown that says "Read in part": it carries the whole next step; later ones carry the part that differs.
   const firstReadInPartId = shown.find((p) => p.processing_status === "ready" && !isProcessing(p) && readInPartAdvice(p.processing_message))?.id ?? null;
   const counts = {
-    personal: forPerson.filter(isOwnDocument).length,
-    reference: forPerson.filter((p) => !isOwnDocument(p)).length,
+    personal: forPerson.filter((p) => documentFilter(p) === "personal").length,
+    reference: forPerson.filter((p) => documentFilter(p) === "reference").length,
     attention: attentionCount,
   };
 

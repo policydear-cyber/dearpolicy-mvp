@@ -5,7 +5,7 @@
  *   node --import tsx scripts/policies/document-filter-test.ts */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { authorityLabel, cardKindLabel, isOwnDocument, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
+import { authorityLabel, cardKindLabel, documentFilter, isOwnDocument, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
 
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$|PROXY/i.test(k)) delete process.env[k];
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
@@ -103,6 +103,20 @@ test("the filter, the badge and Coverage say Product info, never the old jargon 
   assert.match(page, /onClick=\{\(\) => setFilter\("reference"\)\}>\{PRODUCT_INFO\} <b>/);
   for (const src of [page, coverage]) assert.ok(!/General wording/.test(src));
   assert.equal(authorityLabel({ document_role: "brochure", personal_coverage_confirmed: false, document_authority_label: null, linked_people: [] }), "Product info");
+});
+test("an upload that could not be read is counted under All and Needs a look only, never as one of Your policies or Product info (new-household score, 15 Dec)", () => {
+  const row = (status: string, role: string | null) => ({ processing_status: status, document_role: role, personal_coverage_confirmed: false });
+  assert.equal(documentFilter(row("failed", null)), null);
+  assert.equal(documentFilter(row("failed", "brochure")), null);
+  assert.equal(documentFilter(row("ready", null)), "personal");
+  assert.equal(documentFilter(row("ready", "brochure")), "reference");
+  // Still being read: counted where its stored role puts it, as before (the reading banner says it is being read).
+  assert.equal(documentFilter(row("extracting", null)), "personal");
+  const page = readFileSync("app/policies/page.tsx", "utf8");
+  assert.match(page, /view === "personal" && documentFilter\(p\) === "personal" \|\| view === "reference" && documentFilter\(p\) === "reference"/);
+  assert.match(page, /personal: forPerson\.filter\(\(p\) => documentFilter\(p\) === "personal"\)\.length,/);
+  assert.match(page, /reference: forPerson\.filter\(\(p\) => documentFilter\(p\) === "reference"\)\.length,/);
+  assert.doesNotMatch(page, /filter\(isOwnDocument\)/);
 });
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`document-filter: ${passed} passed, fetches 0`);
