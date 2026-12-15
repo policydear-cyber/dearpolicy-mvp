@@ -692,6 +692,9 @@ jobs:
         run: npm run chat:asker-test
       - name: "No 'could not check every part' note when nothing is on file for the people asked about (TE round 16)"
         run: npm run chat:no-docs-hedge-test
+
+      - name: Claim sentence and preliminary notice once
+        run: npm run chat:claim-sentence-once-test
       - name: "What does my policy not cover? names the other policies that print exclusions and the answer left out (no figure, any insurer)"
         run: npm run simple:other-exclusions-test
 
