@@ -915,6 +915,21 @@ test("a first-year premium printed once on the premium's page is its own row, gi
   assert.deepEqual((b2.statements ?? []).filter((x) => x.amount).map((x) => [x.amount!.text, x.group]), [["S$470.85", null], ["S$376.68", null]]);
   assert.deepEqual((b2.statements ?? []).filter((x) => /insurer decides/.test(x.text)), []);
 });
+test("one first-year premium line under two covers on its page is one row per person (live 15 Dec, recheck-15dec-865)", () => {
+  const H: Household = { ...HOUSE2, documents: [{ ...HOUSE2.documents[0], pages: [{ page: 3, text: HOUSE2.documents[0].pages[0].text.replace("Instalment Premium\t: 470.85", "First Year Instalment Premium * : 376.68\nInstalment Premium\t: 470.85") }] }, ...HOUSE2.documents.slice(1)] };
+  const checked = checkReading(src(H.documents[0]), reading("personal_proof", "CI Plan", [schedCover({ premium: 470.85, premiumQuote: "Instalment Premium\t: 470.85" })], []));
+  const base = checked.covers[0];
+  assert.equal(base.firstYearPremium, 376.68);
+  // A second cover on the same page with a premium of its own (the schedule's "Health Extra" line): it carries the same
+  // first-year line, as the reading gives it to every cover on the page.
+  const second = { ...base, cover: "Health Extra", premium: 201.8, premiumSource: { ...(base.premiumSource ?? base.source), excerpt: "- Health Extra --- 201.80" } };
+  const table = assembleTable([{ ...checked, covers: [base, second] }], family, []);
+  const rs = chatRows(table, H);
+  const firstYears = rs.filter((r) => /\(first policy year only\)$/.test(r.benefit));
+  assert.equal(firstYears.length, 1, firstYears.map((r) => r.benefit).join(" / "));
+  // Both covers' own premiums stay.
+  assert.equal(rs.filter((r) => r.premium && /different premium for the first policy year/.test(r.benefit)).length, 2);
+});
 test("a cover's own line says the cover's name once on its card (live 15 Dec: \"DOUBLE CRITICAL COVER (DOUBLE CRITICAL COVER, plan ...)\")", () => {
   const amb = rows.find((r) => r.benefit === "Ambulance Cost")!;
   const dcc = { ...amb, product: "AIA PRO LIFETIME PROTECTOR - MAX", cover: "DOUBLE CRITICAL COVER", plan: "AIA PRO LIFETIME PROTECTOR - MAX", benefit: "DOUBLE CRITICAL COVER",
