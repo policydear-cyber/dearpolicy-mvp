@@ -79,5 +79,11 @@ test("T10 the skip link (when focused) and 'Key terms A to Z' under the next gui
 
 test("T11 Documents 'What can I do?' on a partly read card is 44px and keeps its arrow (most cards now start folded)", () => { const r = rule(globals, ".accuracy-warning .warning-next summary"); assert.match(r, /min-height: 44px/); assert.doesNotMatch(r, /display: *(flex|grid)/, "a flex summary loses its arrow"); assert.doesNotMatch(r, /list-style/); });
 
+test("T12 a button link inside a sentence keeps a 44px tap area without pushing its line taller (Family 'Add now')", () => {
+  const r = globals.split("\n").map((l) => l.trim()).find((l) => l.startsWith(":is(p, li, small, .empty-row, .empty-card, .note, .lead) > button.text-link {")) ?? "";
+  assert.ok(r, "rule exists (inside the phone tap-size block)");
+  assert.match(r, /padding-block: var\(--sp-3\)/); assert.match(r, /margin-block: calc\(-1 \* var\(--sp-3\)\)/); assert.match(r, /min-height: 0/);
+});
+
 console.log(`tap targets: ${passed} passed, ${failures.length} failed`);
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }

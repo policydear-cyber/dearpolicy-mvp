@@ -396,7 +396,7 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .profile-add-why { grid-column: 1 / -1; margin: 0; font-size: var(--fs-sm); color: var(--muted); }
 .profile-add-grid .button { grid-column: 1 / -1; justify-self: start; }
 .profile-missing { color: var(--ink-2); }
-.profile-missing button.text-link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-weight: 600; color: var(--brand-ink); }
+.profile-missing button.text-link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-weight: 600; color: var(--brand-ink); text-decoration: underline; text-underline-offset: 3px; }
 .profile-list { display: grid; gap: var(--sp-3); }
 .profile-card { background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-lg); padding: var(--sp-3); display: grid; grid-template-columns: 46px 1fr auto; gap: var(--sp-3); align-items: center; }
 .profile-avatar { width: 44px; height: 44px; }
@@ -1264,6 +1264,9 @@ div.answer-point { display: grid; gap: var(--sp-1); }
   .filter-pills button, .schedule-filters button { min-height: 44px; }
   /* A link inside a sentence stays in the sentence: padding grows its tap area without breaking the line. */
   :is(p, li, small, .empty-row, .empty-card, .note, .lead) > a.text-link { display: inline; min-height: 0; padding-block: var(--sp-3); }
+  /* A button link in a sentence ("Add now" on Family) can't be inline, so its 44px tap area hangs above and below the
+     line instead of pushing that line 44px tall (Live sweep, 15 Dec). */
+  :is(p, li, small, .empty-row, .empty-card, .note, .lead) > button.text-link { min-height: 0; padding-block: var(--sp-3); margin-block: calc(-1 * var(--sp-3)); vertical-align: baseline; }
 }
 /* A card's document chip opens its source detail: the chip stays small, its tap area is 44px. */
 .answer-chip-button { display: inline-flex; align-items: center; min-height: 44px; padding: 0; margin: calc(var(--sp-2) * -1) 0; border: 0; background: none; font: inherit; cursor: pointer; }
