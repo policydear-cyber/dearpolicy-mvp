@@ -134,6 +134,7 @@ test("a household member never reads 'your' on a card that is mostly the owner's
   for (const label of ["Your own policy", "A change to your policy", "A statement or receipt from your insurer", "Linked to your cover", "Your document"]) assert.doesNotMatch(forMember(label), /\byour\b/i, label);
   const page = readFileSync("app/policies/page.tsx", "utf8");
   assert.doesNotMatch(page, /authorityLabel\(policy\)/, "every card badge passes whether the reader is a member");
+  assert.match(page, /setFilter\("personal"\)\}>\{canManage \? "Your policies" : "Personal policies"\} <b>/, "a member's filter pill matches the member's card badge");
   assert.match(page, /function PolicyDetailsPanel[\s\S]{0,400}const canManage = useCanManageHousehold\(\);/);
   const access = readFileSync("components/household-access.tsx", "utf8");
   assert.match(access, /member\.role === "owner" \? "Household owner" : "Household member"/, "an owner with a hidden email is never called a household member");
