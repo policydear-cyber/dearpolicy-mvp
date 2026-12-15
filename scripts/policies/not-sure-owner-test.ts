@@ -63,6 +63,11 @@ test("a 'Not sure' upload is nobody's until someone is linked; a chosen upload a
   const people = [...alex.ids, ...bella.ids, ...household.ids];
   assert.equal(new Set(people).size, people.length);
   assert.equal(people.length, n - 1);
+  // Home's empty state counts every one of them, whoever it was uploaded for (Test engineer, PR 820): the same ids as
+  // Alex's, Bella's and the "Not sure" ones together, never the one still being read.
+  const { householdNotFullyRead } = await import("@/lib/policies/not-fully-read");
+  const all = await householdNotFullyRead(A);
+  assert.deepEqual(new Set(all.ids), new Set(people), JSON.stringify(all));
 
   // Without the reading_cache column the rule is the old one (no column to read the note from).
   assert.doesNotMatch(OWNED_BY_MEMBER("$2"), /reading_cache/);

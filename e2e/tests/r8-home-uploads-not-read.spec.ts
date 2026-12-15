@@ -1,0 +1,44 @@
+/**
+ * A new household whose only uploads could not be read (a blank scan, a locked PDF, both "Not sure" whose) is still an
+ * empty household, but Home says so and sends the owner to Documents instead of looking untouched (new-household score,
+ * 15 Dec: Home scored 4/10 for staying silent). APIs mocked; DEV_AUTH_ENABLED=true.
+ *
+ *   E2E_R8_BASE_URL=http://localhost:3200 npx playwright test -c e2e/playwright.r8.config.ts r8-home-uploads-not-read
+ */
+import { test, expect, type Page, type Route } from "@playwright/test";
+
+const json = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+const me = { id: "m1", display_name: "Wei Ming", relationship: "self", policy_count: 0 };
+async function home(page: Page, uploadsNotRead: number | undefined) {
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
+    if (p === "/api/dashboard") return json(route, { family: [me], activeMember: me, coverages: [], premiums: { monthly: null, annual: null, items: [] }, reminders: [], unclaimed: [], quality: { needsReview: 0, referenceDocs: 0, personalDocs: 0 }, ...(uploadsNotRead === undefined ? {} : { uploadsNotRead }) });
+    return json(route, {});
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("empty-portfolio")).toBeVisible({ timeout: 15_000 });
+}
+
+test.use({ viewport: { width: 390, height: 844 } });
+
+test("two unread uploads are named on the empty Home, with the way to Documents", async ({ page }) => {
+  await home(page, 2);
+  const note = page.getByTestId("home-uploads-not-read");
+  await expect(note).toContainText("2 of your uploads couldn’t be read yet.");
+  await expect(note).toContainText("entering a PDF’s password");
+  await expect(note.getByRole("link", { name: "Open Documents" })).toHaveAttribute("href", "/policies");
+});
+
+test("one unread upload reads in the singular", async ({ page }) => {
+  await home(page, 1);
+  await expect(page.getByTestId("home-uploads-not-read")).toContainText("Your upload couldn’t be read yet. Documents shows what to do for it,");
+});
+
+test("nothing uploaded, or an older server without the count: no note", async ({ page }) => {
+  for (const n of [0, undefined]) {
+    await page.unroute("**/api/**");
+    await home(page, n);
+    await expect(page.getByTestId("home-uploads-not-read")).toHaveCount(0);
+  }
+});
