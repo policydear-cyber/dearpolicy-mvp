@@ -23,6 +23,9 @@ ok("unknown owner: never a made-up name, never 'another family member's policy'"
 ok("two shared policies: premiums, they are", () => {
   assert.equal(sharedElsewhereHeadline("Bea", [{ name: "CI plan", owner: "Al" }, { name: "Life plan", owner: "Al" }]), "No separate premium: Bea’s cover shares premiums with Al. They are counted once, in Al’s total (see “Not counted in the total” below).");
 });
+ok("a named owner and an unknown one: both said (Critic LOW 2)", () => {
+  assert.equal(sharedElsewhereHeadline("Bea", [{ name: "CI plan", owner: "Al" }, { name: "Life plan", owner: "another family member" }]), "No separate premium: Bea’s cover shares premiums with Al and another family member. They are counted once, in Al’s and another family member’s totals (see “Not counted in the total” below).");
+});
 ok("the payer's total names who else it covers, once each", () => {
   const al = person("1", "Al"), bea = person("2", "Bea", ["Al", "Al"]), cy = person("3", "Cy", ["Al"]), di = person("4", "Di", ["Ed"]);
   assert.deepEqual(sharedWith(al, [al, bea, cy, di]), ["Bea", "Cy"]);

@@ -6,17 +6,20 @@ const FALLBACK = "another family member";
 
 const andList = (xs: string[]) => xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs.at(-1);
 
-/** The headline for a person whose only premium is counted under someone else. */
+/** The headline for a person whose only premium is counted under someone else. Both ways the summary finds that are one
+ * premium for a policy this person is on: a premium filed under another member for the same document or policy, or one
+ * filed under no one on a policy they share, counted under its holder or first-linked member (never a printed payer, so
+ * never "paid by"). An unknown owner is "another family member", never a made-up name, and is said beside named ones. */
 export function sharedElsewhereHeadline(name: string, elsewhere: { name: string; owner: string }[]): string {
-  const known = [...new Set(elsewhere.map((c) => c.owner).filter((o) => o && o !== FALLBACK && o !== name))];
+  const owners = [...new Set(elsewhere.map((c) => c.owner).filter((o) => o && o !== name))];
+  const known = owners.filter((o) => o !== FALLBACK), unknown = owners.length > known.length || !owners.length;
   const one = new Set(elsewhere.map((c) => c.name)).size <= 1;
-  const shares = name + "’s cover shares " + (one ? "a premium" : "premiums") + " with ", counted = ". " + (one ? "It is" : "They are") + " counted once, in ";
-  if (!known.length) return "No separate premium: " + shares + "another family member" + counted + "their total (see “Not counted in the total” below).";
-  const where = known.length === 1 ? known[0] + "’s total" : andList(known.map((o) => o + "’s")) + " totals";
-  return "No separate premium: " + shares + andList(known) + counted + where + " (see “Not counted in the total” below).";
+  const who = andList(unknown ? [...known, FALLBACK] : known);
+  const where = !known.length ? "their total" : andList([...known.map((o) => o + "’s"), ...(unknown ? [FALLBACK + "’s"] : [])]) + (known.length + (unknown ? 1 : 0) === 1 ? " total" : " totals");
+  return "No separate premium: " + name + "’s cover shares " + (one ? "a premium" : "premiums") + " with " + who + ". " + (one ? "It is" : "They are") + " counted once, in " + where + " (see “Not counted in the total” below).";
 }
 
-type PersonLike = { id: string; display_name: string; premiums: { countedElsewhere?: { name: string; owner: string }[] } };
+type PersonLike = { id: string; display_name: string; premiums: { countedElsewhere?: { name: string; owner: string; paid?: true }[] } };
 
 /** The other people whose premium is counted in this person's total. */
 export function sharedWith(person: PersonLike, people: PersonLike[]): string[] {
