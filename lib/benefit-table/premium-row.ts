@@ -4,10 +4,10 @@ import type { SummaryRow } from "@/lib/benefit-table/headline";
 const PREMIUM = /\bpremiums?\b/i;
 /** ...as the premium charged: premium is the last word ("Annual Premium", "Rider premium"), or the name says it is
  * payable, paid, due or by mode ("Critical Illness premium payable each month"). "Premium" as a plan tier or ward class
- * ("Premium Ward", "Hospital Cash (Premium plan)") is never this (Test engineer D2 on #900). */
-const CHARGED = /\bpremiums?\s*[.:)]*\s*$|\b(?:payable|paid|due|annual(?:ly)?|monthly|yearly|quarterly|half[\s-]?yearly|modal|instal+ments?|per\s+(?:month|year|annum|quarter)|each\s+(?:month|year|quarter)|a\s+(?:month|year))\b/i;
-/** A tier, ward, limit or sum named "premium" is a benefit. */
-const TIER = /\b(?:ward|class|room|plan|tier|package|limit|sum|cash|accommodation|hospital\w*|outpatient|treatment|board|bed)\b/i;
+ * ("Premium Ward", "Hospital Cash (Premium plan)", "Maternity (Premium)") is never this (Test engineer D2 and LOW on #900). */
+const CHARGED = /(?<!\(\s*)\bpremiums?\s*[.:]*\s*$|\b(?:payable|paid|due|annual(?:ly)?|monthly|yearly|quarterly|half[\s-]?yearly|modal|instal+ments?|per\s+(?:month|year|annum|quarter)|each\s+(?:month|year|quarter)|a\s+(?:month|year))\b/i;
+/** A tier, ward, limit, sum, term or cap named "premium" is a benefit or a rule, not the premium charged (Critic LOW on #900). */
+const TIER = /\b(?:ward|class|room|plan|tier|package|limit|sum|cash|accommodation|hospital\w*|outpatient|treatment|board|bed|term|period|cap|maximum|max|\d+\s*(?:years?|months?))\b/i;
 /** ...and so is a row that pays a premium back or waives it ("Waiver of Premium", "Return of Premium", "Premium Refund",
  * "premiums paid back", "premium holiday", "Premium Payor Benefit", "Premium Reimbursement"; Critic LOW on #900: any
  * row named a benefit stays one). */

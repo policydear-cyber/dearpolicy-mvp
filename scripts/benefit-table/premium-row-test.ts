@@ -18,7 +18,7 @@ test("the round-18 row exactly as /api/benefit-table serves it: pays per_period 
 test("Premium as a plan tier, ward class, limit or sum stays a benefit (Test engineer D2 on #900)", () => {
   for (const name of ["Daily Room and Board (Premium Ward)", "Room & Board - Premium Class", "Premium Class Ward Hospital Cash", "Premium Plan: Hospital Room and Board",
     "Hospital Cash (Premium plan)", "Premium Ward Accommodation", "Premium Room daily limit", "Outpatient cancer treatment (Premium tier)",
-    "Premium hospitalisation limit per year", "Premium rider sum assured", "Premium Package", "Premium cover"])
+    "Premium hospitalisation limit per year", "Premium rider sum assured", "Premium Package", "Premium cover", "Maternity (Premium)", "Dental ( premium )", "Premium payable term 20 years", "Annual premium cap", "Maximum premium per year", "Premium payment period"])
     assert.equal(isPremiumRow(r(name, printed(500))), false, name);
 });
 
