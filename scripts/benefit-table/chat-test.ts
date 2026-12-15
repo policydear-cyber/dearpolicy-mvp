@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { assembleTable, coverKeyOf, sectionKeyOf, type Confirmation, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, declaredCurrency, type SourceDoc } from "@/lib/benefit-table/check";
-import { type ChatRow, type RowReport, amountsFromRows, asksForNobody, namesSomeone, intensiveCareRateOf, chatRows, planTableRows, printedDay, coverStart, coverLabels, citedPages, dropAgreeingDayRules, noteStayBeforeDailyStart, dropAmountPointers, dropPeopleShutOut, rowLabel, NARROWED_PAGES_NOTE, pagesToSend, keepLabelledAmounts, nameStatesMoney, noteLeftOutAmounts, noteListNotShown, noteWaitingUndated, noteWaitingHidden, eventUndated, noteAlsoInDocuments, alsoInNote, noteBareSums, listNotShownNote, NO_ROWS_YET, renderTable } from "@/lib/benefit-table/chat";
+import { type ChatRow, type RowReport, amountsFromRows, asksForNobody, namesSomeone, intensiveCareRateOf, chatRows, planTableRows, printedDay, coverStart, coverLabels, citedPages, dropAgreeingDayRules, noteStayBeforeDailyStart, stayRow, dropAmountPointers, dropPeopleShutOut, rowLabel, NARROWED_PAGES_NOTE, pagesToSend, keepLabelledAmounts, nameStatesMoney, noteLeftOutAmounts, noteListNotShown, noteWaitingUndated, noteWaitingHidden, eventUndated, noteAlsoInDocuments, alsoInNote, noteBareSums, listNotShownNote, NO_ROWS_YET, renderTable } from "@/lib/benefit-table/chat";
 import { escapeText, PAGES_LEFT_OUT, PAGES_NOTE, spouseMeant, type Household } from "@/lib/simple-chat/library";
 import { LEFT_OUT_AMOUNT, NOTHING_SHOWN, libraryGroups, readModelAnswer, stayBlock, stayDaysSaid, verifyAnswer } from "@/lib/simple-chat/verify";
 import { CONFIRM_AMOUNT_STEP } from "@/lib/simple-chat/declutter";
@@ -535,7 +535,7 @@ test("a daily card that starts after the whole stay described pays nothing for i
   // Where it reads none (live: a real schedule's layout), the card is the daily rate alone; the table's own first paid day
   // still shows the stay gets nothing from it.
   const label = "Daily Hospital Cash Benefit (GROUP TERM LIFE): paid per day, from day 11 of the stay, for at most 30 days.";
-  const report = { dropped: [], labels: [label], days: { [label]: [{ fromDay: 11, maxDays: 30, alone: false }] }, conditionPoints: [], cards: {} } as RowReport;
+  const report = { dropped: [], labels: [label], days: { [label]: [{ fromDay: 11, maxDays: 30, alone: false, stay: true }] }, conditionPoints: [], cards: {} } as RowReport;
   const card = { id: "s2", kind: "benefit_terms", text: label, fullText: label, amount: { text: "S$30", currencyResolved: true, illustration: false } };
   const other = { id: "s3", kind: "fact", text: "No cover pays hospital bills.", fullText: "No cover pays hospital bills.", amount: null };
   const noted = noteStayBeforeDailyStart([card, other], report, 5);
@@ -552,6 +552,22 @@ test("a daily card that starts after the whole stay described pays nothing for i
   assert.deepEqual(noteStayBeforeDailyStart([card], { ...report, days: { [label]: [{ fromDay: null, maxDays: 30, alone: false }] } }, 5)[0], card);
   assert.deepEqual(noteStayBeforeDailyStart([card], { ...report, days: { [label]: [{ fromDay: 11, maxDays: 30, alone: false }, { fromDay: 1, maxDays: 30, alone: false }] } }, 5)[0], card);
   assert.deepEqual(noteStayBeforeDailyStart([card], { ...report, days: {} }, 5)[0], card);
+  // Only days in hospital: a daily row counting days of disablement or leave keeps its card, as does a mix (TE #850 MED:
+  // "S$50 per day from the 8th day of disablement" with "hospitalised 5 days, then on medical leave for 6 weeks").
+  assert.deepEqual(noteStayBeforeDailyStart([card], { ...report, days: { [label]: [{ fromDay: 11, maxDays: 30, alone: false }] } }, 5)[0], card, "not a stay row");
+  assert.deepEqual(noteStayBeforeDailyStart([card], { ...report, days: { [label]: [{ fromDay: 11, maxDays: 30, alone: false, stay: true }, { fromDay: 11, maxDays: 30, alone: false }] } }, 5)[0], card, "mixed");
+  const at = (benefit: string, excerpt = "", cover = "PLAN") => stayRow({ cover, benefit, section: null, conditions: [], source: { excerpt } as never });
+  assert.ok(at("Daily Hospital Cash Benefit"));
+  assert.ok(at("Daily Benefit", "S$100 per day of confinement in hospital"));
+  assert.ok(at("ICU Daily Benefit"));
+  assert.ok(!at("Temporary Total Disablement Benefit", "S$50 per day from the 8th day of disablement, after hospitalisation"), "disablement");
+  assert.ok(!at("Daily Benefit", "S$50 per day of medical leave"), "no hospital word");
+  assert.ok(!at("Hospital Recuperation Benefit", "S$40 per day of recuperation after discharge"), "recuperation");
+  assert.ok(!at("Hospital Income", "per day while unable to work after hospitalisation"), "off work");
+  // The pipeline marks a hospital cash row as a stay row.
+  assert.ok(Object.values(checked.report.days ?? {}).flat().length === 0 || Object.values(checked.report.days ?? {}).flat().every((r) => r.stay));
+  const twelve = answer2(CASH_ROW, [{ row: rowNamed(/Hospital Cash/), perDay: { stayDays: 12 }, text: "Hospital cash." }], ["he was in hospital 12 days"]);
+  assert.ok(Object.values(twelve.report.days ?? {}).flat().length > 0 && Object.values(twelve.report.days ?? {}).flat().every((r) => r.stay));
   // Wired in the chat turn, for the stay the latest message describes.
   assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /answer\.statements = noteStayBeforeDailyStart\(answer\.statements, fromRows\.report, stayDaysSaid\(\[message\]\)\);/);
 });

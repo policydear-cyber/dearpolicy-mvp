@@ -59,7 +59,9 @@ export type RowReport = {
    * household hears where it is printed (noteLeftOutAmounts), never that it could not be found. */
   withheld?: { note: string } }[]; labels: string[];
   /** For each label of a daily row: the first paid day and the most days the table read for it (one entry per row). */
-  days?: Record<string, { fromDay: number | null; maxDays: number | null; alone: boolean; mostBelow?: boolean }[]>;
+  days?: Record<string, { fromDay: number | null; maxDays: number | null; alone: boolean; mostBelow?: boolean;
+    /** The row's days are days in hospital (stayRow), not days of disablement or leave. */
+    stay?: boolean }[]>;
   /** Each "<benefit> also depends on this: <condition>" point, with the condition's own words and the rows whose cards it
    * is said for; and each row's card as given (its label and person). Read by dropConditionsOnCards. */
   conditionPoints?: { text: string; condition: string; rows: string[] }[];
@@ -1309,7 +1311,7 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
           event: raw.eventFit === "any_event", listed: onList(raw.eventFit) || raw.eventFit === "list_not_shown" });
         (r.premium ? charges : benefits).add(String(st.text));
         if (r.figure.kind === "printed" && r.figure.unit === "per_day")
-          { const rule = dailyRateRule(r, household); (report.days![String(st.text)] ??= []).push({ fromDay: r.fromDay, maxDays: r.maxDays, alone: rule != null, ...(rule?.mostBelow ? { mostBelow: true } : {}) }); }
+          { const rule = dailyRateRule(r, household); (report.days![String(st.text)] ??= []).push({ fromDay: r.fromDay, maxDays: r.maxDays, alone: rule != null, ...(rule?.mostBelow ? { mostBelow: true } : {}), ...(stayRow(r) ? { stay: true } : {}) }); }
       }
       else if (r === row) {
         report.dropped.push({ why: `row ${row.id} has no amount (${figureText(row.figure)})`, text });
@@ -1748,12 +1750,21 @@ function dayRulesIn(sentence: string): { starts: number[]; maxes: number[] } {
  * it when it reads the rule itself (verify stayPays); the table's own first paid day decides when the page check reads none
  * (live 15 Dec: a 5-day stay got a S$30-a-day card that starts on day 11, and nothing said it pays nothing). Only when every
  * row behind the card's label starts after the stay. */
+/** A daily row whose days are days in hospital: its own words speak of a hospital stay, and none of days off work,
+ * disablement or recovery at home ("Temporary Total Disablement S$50 per day from the 8th day of disablement" counts days
+ * of disablement, which a short stay does not end; TE #850 MED). */
+const STAY_WORDS = /\b(?:hospital|hospitali[sz](?:ation|ed)|confine(?:d|ment)|in-?patient|admi(?:tted|ssion)|warded|intensive\s+care|icu)\b/i;
+const NOT_STAY_WORDS = /\b(?:disab(?:led|lement|ility)|incapacit\w*|medical\s+leave|sick\s+leave|recuperat\w*|convalesc\w*|home\s+(?:care|nursing)|unable\s+to\s+work|off\s+work|outpatient|out-patient)\b/i;
+export function stayRow(r: Pick<TableRow, "cover" | "benefit" | "section" | "conditions" | "source">): boolean {
+  const text = [r.cover, r.benefit, r.section ?? "", ...r.conditions, r.source?.excerpt ?? ""].join(" ");
+  return STAY_WORDS.test(text) && !NOT_STAY_WORDS.test(text);
+}
 export function noteStayBeforeDailyStart<T extends { kind: string; text: string; fullText?: string; amount?: unknown }>(statements: T[], report: RowReport, stay: number | null): T[] {
   if (!stay || !Number.isInteger(stay) || stay < 1) return statements;
   const a = `${stay === 11 || stay === 18 || String(stay).startsWith("8") ? "An" : "A"} ${stay}`;
   return statements.map((s) => {
     const rules = s.amount ? report.days?.[s.text] : undefined;
-    if (!rules?.length || !rules.every((r) => r.fromDay != null && r.fromDay > stay)) return s;
+    if (!rules?.length || !rules.every((r) => r.stay && r.fromDay != null && r.fromDay > stay)) return s;
     const text = `${s.text.replace(/[.\s]+$/, "")}. ${a}-day stay ends before this daily benefit starts, so it pays nothing for that stay.`;
     return { ...s, kind: "fact", text, fullText: text, amount: null };
   });
