@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { reviewNotes } from "@/lib/documents/review-note";
+import { stepForMember } from "@/lib/policies/member-step";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -73,6 +74,22 @@ test("the Documents card renders these notes, not one fixed sentence", () => {
   // The status and the note use one test, so benefit rules not read are said exactly once.
   assert.ok(page.includes("if (benefitsNotReadShown(policy)) return"));
   assert.ok(!page.includes("<b>Some details not used yet</b>"));
+});
+
+test("a note's read-again step is the owner's: a member reads who can act; the not-fully-read step names the owner too (round 8)", () => {
+  for (const key of ["search", "benefits"]) {
+    const n = reviewNotes(key === "search" ? SEARCH : BENEFIT).find((x) => x.key === key)!;
+    assert.ok(n.step && /^Reading it again/.test(n.step), `${key}: the step is kept apart`);
+    assert.doesNotMatch(n.what, /Reading it again/, `${key}: no step in what`);
+  }
+  const page = readFileSync("app/policies/page.tsx", "utf8");
+  assert.ok(page.includes('<span>{note.what}{note.step ? ` ${canManage ? note.step : "Only the household owner can read it again."}` : ""}</span>'));
+  assert.equal(stepForMember("One of Ann’s documents was not fully read, so cover in it may be missing here. Documents shows which and what to do."), "One of Ann’s documents was not fully read, so cover in it may be missing here. The household owner can see which and what to do on Documents.");
+  assert.equal(stepForMember("Some amounts in one of Ann’s documents couldn’t be confirmed against the page itself, so they are left out of answers. Documents shows which."), "Some amounts in one of Ann’s documents couldn’t be confirmed against the page itself, so they are left out of answers. The household owner can see which on Documents.");
+  const notFully = readFileSync("lib/policies/not-fully-read.ts", "utf8");
+  assert.ok(notFully.includes("Documents shows which and what to do.") && notFully.includes("Documents shows which.`"), "the server's sentences stepForMember rewrites are still the ones it writes");
+  assert.ok(readFileSync("components/home-not-found.tsx", "utf8").includes("{canManage?note:stepForMember(note)}"));
+  assert.ok(readFileSync("app/coverage/page.tsx", "utf8").includes("{canManage?data.notFullyRead:stepForMember(data.notFullyRead)}"));
 });
 
 if (failures.length) { console.error(failures.join("\n")); console.error(`review-note: ${passed} passed, ${failures.length} failed`); process.exit(1); }
