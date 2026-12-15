@@ -23,7 +23,7 @@
    drawn document it comes from (components/public/landing-demo.tsx); the rest of the page is drawn from the same sheets.
    Tokens only. Motion is transform and opacity only, and none of it runs for anyone who asks for reduced motion. */
 .public-main { overflow-x: clip; }
-.landing { max-width: 1200px; margin: 0 auto; padding: clamp(24px, 4vw, 56px) clamp(16px, 4vw, 40px) clamp(48px, 6vw, 96px); }
+.landing { max-width: 1120px; margin: 0 auto; padding: clamp(24px, 4vw, 56px) clamp(16px, 4vw, 40px) clamp(48px, 6vw, 96px); }
 .landing h1 { font-size: clamp(40px, 6.4vw, 80px); line-height: .98; letter-spacing: -0.04em; color: var(--ink); margin: 0; max-width: 15ch; text-wrap: balance; }
 .landing h2 { font-size: clamp(30px, 4vw, 48px); line-height: 1.04; letter-spacing: -0.03em; margin: 0 0 var(--sp-4); color: var(--ink); text-wrap: balance; }
 .landing h3 { font-size: var(--fs-xl); line-height: 1.2; letter-spacing: -0.01em; margin: var(--sp-4) 0 var(--sp-2); color: var(--ink); }
@@ -34,7 +34,7 @@
 .landing-section .text-link .icon { width: 16px; height: 16px; vertical-align: -3px; }
 
 /* Hero: the headline across the top, then the words and the one action beside the live demo. */
-.landing-hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: clamp(24px, 4vw, 64px); row-gap: var(--sp-5); align-items: start; }
+.landing-hero { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); column-gap: clamp(24px, 4vw, 64px); row-gap: var(--sp-5); align-items: start; }
 .landing-hero h1 { grid-column: 1 / -1; max-width: 22ch; }
 .landing-hero-text { align-self: center; }
 .landing-start-note { margin: var(--sp-3) 0 0; color: var(--muted); font-size: var(--fs-sm); }
@@ -46,7 +46,7 @@
 :root[data-theme="dark"] .landing-example { background: var(--surface-2); box-shadow: var(--shadow-float); }
 /* "Made-up family and insurer" is the honesty cue for the example: readable, drawn as a dashed pill. */
 .landing-example figcaption { justify-self: start; padding: 3px var(--sp-2); border: 1px dashed var(--unresolved-line); border-radius: 999px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); }
-.landing-demo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "picks picks" "pile chat"; gap: var(--sp-4) var(--sp-4); }
+.landing-demo { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); grid-template-areas: "picks picks" "pile chat"; gap: var(--sp-4) var(--sp-4); }
 .landing-demo-picks { grid-area: picks; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .landing-pick { min-height: 40px; padding: 0 var(--sp-3); border: 0; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); font: inherit; font-size: var(--fs-sm); font-weight: 650; cursor: pointer;
   transition: background-color var(--t-hover) var(--ease), color var(--t-hover) var(--ease), transform var(--t-hover) var(--ease); }
@@ -57,7 +57,7 @@
 .landing-pick[aria-selected="true"], :root[data-theme="dark"] .landing-pick[aria-selected="true"] { background: var(--brand); color: var(--on-brand); }
 
 /* The pile: three drawn documents. The asked-about one comes to the front; the others keep their places behind it. */
-.landing-pile { grid-area: pile; position: relative; min-height: 380px; }
+.landing-pile { grid-area: pile; position: relative; min-height: 370px; }
 .landing-doc { --cover: var(--cover-other); position: absolute; left: 0; top: 0; width: 84%; background: var(--paper); color: var(--ink); border-radius: 6px 0 14px 14px; overflow: hidden;
   box-shadow: var(--sheet-shadow), 0 0 0 1px var(--paper-line); transform-origin: 30% 100%;
   transition: translate var(--t-move) var(--ease), rotate var(--t-move) var(--ease), z-index 0s linear calc(var(--t-move) / 3), filter var(--t-move) var(--ease); }
@@ -147,7 +147,7 @@
 
 /* Honest about limits: a white band across the page, the heading on the left and the three limits beside it. */
 .landing-limits { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: var(--sp-5) clamp(24px, 5vw, 72px); align-items: start;
-  margin-top: clamp(72px, 10vw, 144px); margin-inline: calc(50% - 50vw); padding: clamp(56px, 8vw, 112px) max(clamp(16px, 4vw, 40px), calc(50vw - 600px + clamp(16px, 4vw, 40px))); background: var(--surface); }
+  margin-top: clamp(72px, 10vw, 144px); margin-inline: calc(50% - 50vw); padding: clamp(56px, 8vw, 112px) max(clamp(16px, 4vw, 40px), calc(50vw - 560px + clamp(16px, 4vw, 40px))); background: var(--surface); }
 :root[data-theme="dark"] .landing-limits { background: var(--bg-2); }
 .landing-learn { margin: 0; color: var(--ink-2); font-size: var(--fs-lg); }
 .landing-grid { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--sp-5); }
