@@ -87,5 +87,18 @@ test("T12 a button link inside a sentence keeps a 44px tap area without pushing 
   for (const sel of [".profile-missing button.text-link", ".document-person-filter button.text-link", ".matched-names button.text-link"]) assert.match(rule(globals, sel), /text-decoration: underline/, `${sel} reads as a link`);
 });
 
+test("T13 the declutter toggles (Home 'What this means' / 'Why no date?', Life stages, Who can sign in) are 44px open or closed, keep their arrow, and print open", () => {
+  for (const sel of [".home-gaps-why summary, .home-date-why summary", ".life-nodates summary, .access-what summary"]) {
+    const r = rule(globals, sel);
+    assert.match(r, /min-height: 44px/);
+    assert.doesNotMatch(r, /display: *(inline-)?(flex|grid)/, "a flex summary loses its arrow");
+    assert.doesNotMatch(r, /list-style/, "list-style removes the arrow");
+  }
+  assert.doesNotMatch(globals, /\[open\] summary[^{]*\{[^}]*min-height: (?!44px)\d+px/, "an open toggle is never shorter than 44px");
+  const print = globals.slice(globals.indexOf("/* The declutter folds print open"));
+  for (const c of ["home-gaps-why", "home-date-why", "life-nodates", "access-what", "premium-left-out", "payment-records"]) assert.match(print.slice(0, 600), new RegExp(`\\.${c}[,)]`), `${c} prints open`);
+  assert.match(print.slice(0, 600), /::details-content \{ content-visibility: visible; display: block; \}/);
+});
+
 console.log(`tap targets: ${passed} passed, ${failures.length} failed`);
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }

@@ -4,6 +4,7 @@ import type { NextRequest } from "next/server";
 import { runAfterResponse } from "@/lib/http/background";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
+import { FAMILY_WITH_COUNTS_SQL, openingPerson } from "@/lib/family/opening-person";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { COVERAGE_CATEGORIES,normalizeCoverageCategory } from "@/lib/insurance";
 import { formatMoney, statedCurrencyCode } from "@/lib/format/currency";
@@ -57,12 +58,12 @@ export async function GET(request:NextRequest){
       await seedLedger(accountId);
     }catch(error){console.warn("Background coverage-ledger read failed:",error instanceof Error?error.message:error);}
   });
-  const familyResult=await query<{id:string;display_name:string;relationship:string;policy_count:number}>(`SELECT f.id,f.display_name,f.relationship,count(DISTINCT p.id)::int AS policy_count FROM family_members f LEFT JOIN policy_members pm ON pm.family_member_id=f.id AND pm.account_id=f.account_id LEFT JOIN policies p ON p.id=pm.policy_id AND p.account_id=f.account_id AND p.superseded_at IS NULL AND ${activePredicate("p")} WHERE f.account_id=$1 AND ${activePredicate("f")} GROUP BY f.id ORDER BY CASE WHEN f.relationship='self' THEN 0 ELSE 1 END,f.created_at`,[accountId]);
+  const familyResult=await query<{id:string;display_name:string;relationship:string;policy_count:number}>(FAMILY_WITH_COUNTS_SQL(),[accountId]);
   const requested=url.searchParams.get("familyMemberId");
   // With no person asked for, Home opens on the owner, unless the owner has no document on file and someone else does:
   // then on the first person with one, so a household whose papers cover only a spouse or parent does not open on
   // "No policy document … on file yet" (new-household score round 13). Every person stays one tap away.
-  const opening=familyResult.rows[0]&&familyResult.rows[0].policy_count===0?familyResult.rows.find((m)=>m.policy_count>0)??familyResult.rows[0]:familyResult.rows[0];
+  const opening=openingPerson(familyResult.rows);
   const active=familyResult.rows.find((m)=>m.id===requested)??opening??null;
   // An empty household is not "everything current": it has nothing on file yet.
   if(!active)return NextResponse.json({family:[],activeMember:null,coverages:[],premiums:{monthly:0,annual:0,currency:null,totals:[],items:[],missing:[],complete:false,note:null},

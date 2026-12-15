@@ -168,6 +168,8 @@ jobs:
         run: npm run benefit-table:row-status-test
       - name: A cover's only row that restates its card's sum insured (same figure, page and document; only the cover's and person's words) is shown once; any other row stays
         run: npm run benefit-table:restated-sum-test
+      - name: Home and Life stages open on the owner, or on the first person with a document when the owner has none
+        run: npm run family:opening-person-test
       - name: A cover its schedule marks not in force says so on Coverage and in chat, and is not counted on Home or in the Payments total
         run: npm run benefit-table:not-in-force-test
       - name: Chat library read (own household only; a "Not sure" upload is never said to be uploaded for its placeholder owner)
@@ -684,6 +686,8 @@ jobs:
         run: npm run simple:declutter-contacts-test
       - name: "A household member's I, me and my are never read as the owner's (TE round 16)"
         run: npm run chat:asker-test
+      - name: "No 'could not check every part' note when nothing is on file for the people asked about (TE round 16)"
+        run: npm run chat:no-docs-hedge-test
       - name: "What does my policy not cover? names the other policies that print exclusions and the answer left out (no figure, any insurer)"
         run: npm run simple:other-exclusions-test
 

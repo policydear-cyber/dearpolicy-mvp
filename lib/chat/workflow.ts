@@ -3318,7 +3318,11 @@ async function runChatWorkflowInternal(context:ChatContext,options?:{report?:(pr
         if(!contracts.length){
           noReadablePolicies=true;
           try{const docs=await documentsByPerson(request.accountId,context.people);
-            noPolicies=context.people.length?context.people.map(p=>noPoliciesSentence(p,docs.get(p.id)??[])).join(" "):noPolicies;}catch{/* the plain sentence stands */}
+            noPolicies=context.people.length?context.people.map(p=>noPoliciesSentence(p,docs.get(p.id)??[])).join(" "):noPolicies;
+            // Nothing at all on file for anyone asked about: there was nothing to check, so no "could not check every part of
+            // your documents" note under "There are no policies on file for X yet" (TE round 16, item 2).
+            if(context.people.length&&context.people.every(p=>!(docs.get(p.id)??[]).length))delete answer.reviewCoverage;
+          }catch{/* the plain sentence stands */}
         }
         // Round 10: nothing matched as a benefit, but a line of the person's own documents (a small
         // table of a statement, a column of the schedule) answers the question: that line, cited.

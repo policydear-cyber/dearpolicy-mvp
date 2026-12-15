@@ -107,5 +107,10 @@ test("the note that points to Documents carries a link there; no note, no link (
   assert.equal((pendingNote.match(/home-gaps-note-link/g) ?? []).length, 1);
   assert.doesNotMatch(renderToStaticMarkup(createElement(HomeNotFound, { missing: ["Travel"], memberId: "m", name: "Ama" })), /home-gaps-note/);
 });
+test("the explanation of a kind found only in wording folds behind 'What this means'; the kind itself stays in view (DC 15 Dec: Home cluttered)", () => {
+  const h = html([], null, "Ama", ["Hospitalisation"]);
+  assert.match(h, /Hospitalisation<\/a><\/li><\/ul><details class="home-gaps-why"><summary>What this means<\/summary><small data-testid="home-gaps-on-file-meaning">A booklet or policy wording on file describes this cover, but no schedule or certificate on file shows Ama has it\./);
+  assert.match(html(["Travel"]), /<small>A policy that is not uploaded may still cover these\.<\/small>/, "the missing-cover caveat stays in view");
+});
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`home-not-found: ${passed} passed, fetches 0`);
