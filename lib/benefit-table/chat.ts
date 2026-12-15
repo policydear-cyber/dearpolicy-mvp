@@ -2398,7 +2398,10 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
   // unnamed).
   // Several rows: the statement is each of those rows' people's.
   const peopleOf = (x: Record<string, unknown>): string[] | null => { const own = rowIds(x).flatMap((id) => { const r = byId.get(id); return r ? [baseName(r.person)] : []; }); return own.length ? own : null; };
-  const saidFor = (who: string) => list.filter((x) => { const own = peopleOf(x); if (own) return own.includes(who); const p = x.person; return typeof p !== "string" || !p.trim() || baseName(p) === who; })
+  // A statement about a premium row only (its ids all premium rows) says what a cover costs, not what it pays: its words do
+  // not count the cover as considered either (TE #851 LOW: "Your EARLY CRISIS COVER annual premium is S$300.").
+  const premiumOnly = (x: Record<string, unknown>) => { const ids = rowIds(x).map((id) => byId.get(id)).filter((r): r is ChatRow => !!r); return ids.length > 0 && ids.every((r) => r.premium); };
+  const saidFor = (who: string) => list.filter((x) => !premiumOnly(x)).filter((x) => { const own = peopleOf(x); if (own) return own.includes(who); const p = x.person; return typeof p !== "string" || !p.trim() || baseName(p) === who; })
     .map((x) => [x.text, x.fullText].filter((t) => typeof t === "string").join(" ")).join(" ").toLowerCase();
   const kinds = new Map<string, Set<string>>();
   for (const id of carded) {
