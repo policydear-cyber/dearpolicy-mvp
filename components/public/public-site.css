@@ -57,7 +57,10 @@
 .landing-pick[aria-selected="true"], :root[data-theme="dark"] .landing-pick[aria-selected="true"] { background: var(--brand); color: var(--on-brand); }
 
 /* The pile: three drawn documents. The asked-about one comes to the front; the others keep their places behind it. */
-.landing-pile { grid-area: pile; position: relative; min-height: 370px; }
+/* The front document sits in the flow, so the pile is as tall as it (plus its drop); the others are laid behind it. */
+.landing-pile { grid-area: pile; position: relative; padding-bottom: 72px; }
+/* Beside the answer there is room, so the pile keeps one height whichever document is in front (a back one can be taller). */
+@media (min-width: 721px) { .landing-pile { min-height: 390px; } }
 .landing-doc { --cover: var(--cover-other); position: absolute; left: 0; top: 0; width: 84%; background: var(--paper); color: var(--ink); border-radius: 6px 0 14px 14px; overflow: hidden;
   box-shadow: var(--sheet-shadow), 0 0 0 1px var(--paper-line); transform-origin: 30% 100%;
   transition: translate var(--t-move) var(--ease), rotate var(--t-move) var(--ease), z-index 0s linear calc(var(--t-move) / 3), filter var(--t-move) var(--ease); }
@@ -68,7 +71,7 @@
 :root[data-theme="dark"] .landing-doc::after { background: linear-gradient(225deg, var(--surface-2) 50%, var(--paper-line) 50%); }
 .landing-doc[data-place="back"] { translate: 0 0; rotate: -6deg; z-index: 1; }
 .landing-doc[data-place="middle"] { translate: 6% 30px; rotate: -2deg; z-index: 2; }
-.landing-doc[data-place="front"] { translate: 12% 62px; rotate: 1.5deg; z-index: 3; }
+.landing-doc[data-place="front"] { position: relative; translate: 12% 62px; rotate: 1.5deg; z-index: 3; }
 .landing-doc:not([data-place="front"]) .landing-doc-rows { opacity: .5; }
 .landing-doc-head { background: var(--cover); color: var(--on-cover); padding: var(--sp-3) var(--sp-5) var(--sp-3) var(--sp-3); display: flex; gap: var(--sp-2); align-items: flex-start; }
 .landing-doc-head svg { width: 18px; height: 18px; flex: none; margin-top: 2px; }
@@ -171,6 +174,7 @@
 .landing-signin .text-link:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--on-brand); border-radius: 4px; }
 .landing-fan { position: relative; height: 300px; }
 .landing-fan .policy-sheet { position: absolute; width: min(210px, 52%); transform-origin: 50% 100%; transition: translate var(--t-move) var(--ease), rotate var(--t-move) var(--ease); }
+.landing-fan .policy-sheet-head { white-space: nowrap; }
 .landing-fan .policy-sheet::after { background: linear-gradient(225deg, var(--brand) 50%, var(--paper-line) 50%); }
 .landing-fan .policy-sheet:nth-child(1) { left: 6%; top: 40px; rotate: -10deg; }
 .landing-fan .policy-sheet:nth-child(2) { left: 26%; top: 14px; rotate: -1deg; z-index: 2; }
@@ -192,7 +196,6 @@
 }
 @media (max-width: 720px) {
   .landing-demo { grid-template-columns: minmax(0, 1fr); grid-template-areas: "picks" "pile" "chat"; }
-  .landing-pile { min-height: 360px; }
   .landing-doc { width: min(84%, 320px); }
   .landing-cta { grid-template-columns: minmax(0, 1fr); }
   .landing-fan { height: 200px; margin-bottom: calc(-1 * clamp(32px, 5vw, 72px)); }
@@ -213,8 +216,10 @@
   .landing-fan .policy-sheet { width: 150px; }
 }
 @media (pointer: coarse) { .landing-pick { min-height: 44px; } }
-/* A narrow phone: the headline keeps to three lines, and the pile leaves room for its longest document. */
-@media (max-width: 400px) { .landing h1 { font-size: 34px; } .landing-pile { min-height: 440px; } }
+/* A narrow phone: the headline keeps to three lines. */
+@media (max-width: 400px) { .landing h1 { font-size: 34px; } }
+/* On a phone the rows wrap, so a longer document behind a short one hangs lower: leave it room above the question. */
+@media (max-width: 720px) { .landing-pile { padding-bottom: 104px; } }
 
 /* ---- Motion ----
    The signature move: on arrival the documents are dealt onto the table one after another, then the question and its
