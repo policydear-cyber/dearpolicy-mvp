@@ -927,6 +927,13 @@ test("one first-year premium line under two covers on its page is one row per pe
   const rs = chatRows(table, H);
   const firstYears = rs.filter((r) => /\(first policy year only\)$/.test(r.benefit));
   assert.equal(firstYears.length, 1, firstYears.map((r) => r.benefit).join(" / "));
+  // It is the policy's figure, so its card names the policy, never one of the covers (TE #869 M1).
+  assert.equal(firstYears[0].cover, firstYears[0].product);
+  assert.doesNotMatch(rowLabel(firstYears[0], coverLabels(rs)), /Health Extra/);
+  assert.doesNotMatch(rowLabel(firstYears[0], coverLabels(rs)), new RegExp(`\\(${base.cover}`));
+  // One cover alone keeps its own name.
+  const alone = chatRows(assembleTable([checked], family, []), H).find((r) => /\(first policy year only\)$/.test(r.benefit))!;
+  assert.equal(alone.cover, base.cover);
   // Both covers' own premiums stay.
   assert.equal(rs.filter((r) => r.premium && /different premium for the first policy year/.test(r.benefit)).length, 2);
 });

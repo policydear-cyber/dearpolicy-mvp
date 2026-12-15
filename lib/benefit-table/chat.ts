@@ -153,6 +153,7 @@ export function chatRows(table: BenefitTable, household: Household): ChatRow[] {
   const premiums = new Set<string>();
   // First-year premiums come last, so the other rows keep their numbers.
   const firstYears: TableRow[] = [];
+  const firstYearByKey = new Map<string, TableRow>();
   // A premium's parts come after every other row (below), so recorded answers keep their row numbers.
   const parts: TableRow[] = [];
   for (const p of table.people) for (const c of p.covers) for (const r of coverRows(c, p.name)) {
@@ -164,8 +165,14 @@ export function chatRows(table: BenefitTable, household: Household): ChatRow[] {
       // shown under two covers read as twice the cost; Payments counts it once).
       const key = firstYear ? [p.id, "first year", r.source.documentId, r.source.page, r.source.excerpt, c.firstYearPremium].join("|")
         : [p.id, part ? `part ${r.benefit}` : "premium", c.product, c.premium, (c.premiumSource ?? c.source).documentId, (c.premiumSource ?? c.source).excerpt].join("|");
-      if (premiums.has(key)) continue;
+      if (premiums.has(key)) {
+        // The kept first-year row is the policy's, not its first cover's: its card names the policy (TE #869 M1).
+        const kept = firstYear ? firstYearByKey.get(key) : undefined;
+        if (kept && kept.cover !== c.cover && kept.product) kept.cover = kept.product;
+        continue;
+      }
       premiums.add(key);
+      if (firstYear) firstYearByKey.set(key, r);
     }
     if (firstYear) firstYears.push(r); else if (part) parts.push(r); else add(r);
   }
