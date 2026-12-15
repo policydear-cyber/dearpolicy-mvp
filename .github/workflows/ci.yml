@@ -237,6 +237,8 @@ jobs:
 
       - name: A document card and the Details panel say whose document it is in plain words, and a general document never reads as the household's own (offline)
         run: npm run policies:document-filter-test
+      - name: Documents card says what was flagged
+        run: npm run documents:review-note-test
 
       - name: A scanned page read as only placeholders or noise ("[illegible]") is named as not read; real, short and numbers-only pages are read (mocked OCR, offline)
         run: npm run documents:illegible-page-test

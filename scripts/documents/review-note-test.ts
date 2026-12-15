@@ -1,0 +1,56 @@
+/** The Documents card for a document flagged for review says what was flagged (lib/documents/review-note.ts): the reason
+ * strings are the ones lib/rag/ingest.ts stores, quoted from it. A reason another line on the card already says adds
+ * nothing; an unknown reason or none keeps the old sentence (new-household score round 4, 15 Dec). Pure, no network.
+ *   node --import tsx scripts/documents/review-note-test.ts */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { reviewNotes } from "@/lib/documents/review-note";
+
+let passed = 0; const failures: string[] = [];
+function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
+const keys = (r: string | null) => reviewNotes(r).map((n) => n.key);
+
+const ingest = readFileSync("lib/rag/ingest.ts", "utf8");
+const BENEFIT = "DearPolicy could not finish reading this document's benefit rules, so its amounts are not on the Benefits page yet";
+const SEARCH = "Semantic search could not be built for this document, so questions about it rely on keyword matching until it is re-analysed";
+
+test("the reason strings tested here are still the ones ingest stores", () => {
+  assert.ok(ingest.includes(BENEFIT.replace("document's", "document''s")), "benefit rules");
+  assert.ok(ingest.includes(SEARCH), "search");
+  for (const s of ["could not be source-verified", "linked to the profile it was uploaded to", "kept with the profile it was uploaded to",
+    "linked to the one family member whose name it prints", "not linked to a family profile", "could not be checked against the page image",
+    "could not finish reading who this document covers", "has not finished reading who this document covers"]) assert.ok(ingest.includes(s), s);
+});
+test("benefit rules not read (the local-stack case, and a live model error): no 'couldn't find the page' line", () => {
+  assert.deepEqual(keys(BENEFIT), []);
+});
+test("a search index that failed says so, never that a page wasn't found", () => {
+  assert.deepEqual(keys(SEARCH), ["search"]);
+  assert.match(reviewNotes(SEARCH)[0].what, /exact words/);
+});
+test("amounts not source-verified keep the page-not-found sentence", () => {
+  assert.deepEqual(keys("2 extracted coverage items could not be source-verified"), ["source"]);
+});
+test("kept with the uploaded-for person: asks to check the person, even with names joined by '; '", () => {
+  assert.deepEqual(keys("The name on this document does not match a family profile, so it was linked to the profile it was uploaded to: Tan Wei Ming; Lee Mei Ling. Check this is the right person"), ["uploaded-for"]);
+  assert.deepEqual(keys("The people this document was read as covering are not named in it, so it was kept with the profile it was uploaded to. Check this is the right person"), ["uploaded-for"]);
+  assert.deepEqual(keys("The people this document was read as covering are not named in it; it was linked to the one family member whose name it prints. Check this is the right person"), ["printed-name"]);
+});
+test("parts said elsewhere on the card add nothing; several parts each say theirs once", () => {
+  assert.deepEqual(keys("1 named insured person is not linked to a family profile"), []);
+  assert.deepEqual(keys("Pages 2, 3 could not be checked against the page image"), []);
+  assert.deepEqual(keys(`1 extracted coverage item could not be source-verified; ${SEARCH}; ${BENEFIT}`), ["source", "search"]);
+});
+test("an unknown reason or none keeps the old sentence: nothing flagged goes unsaid", () => {
+  assert.deepEqual(keys(null), ["source"]);
+  assert.deepEqual(keys(""), ["source"]);
+  assert.deepEqual(keys("Something new went wrong"), ["source"]);
+});
+test("the Documents card renders these notes, not one fixed sentence", () => {
+  const page = readFileSync("app/policies/page.tsx", "utf8");
+  assert.ok(page.includes("reviewNotes(policy.review_reason).map((note) =>"));
+  assert.ok(!page.includes("<b>Some details not used yet</b>"));
+});
+
+if (failures.length) { console.error(failures.join("\n")); console.error(`review-note: ${passed} passed, ${failures.length} failed`); process.exit(1); }
+console.log(`review-note: ${passed} passed`);
