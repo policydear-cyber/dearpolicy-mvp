@@ -13,7 +13,7 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 const src = (documentId: string, page = 1) => ({ documentId, document: "Certificate", page, excerpt: "printed line" });
 const cover = (key: string, product: string, sum: number, documentId: string) => ({ personId: "p1", coverKey: key, product, cover: product, plan: null, riderOf: null,
   policyNumber: "SYN-1", sumInsured: sum, premium: null as number | null, premiumFrequency: null as string | null, startDate: null, endDate: null, currency: "SGD", source: src(documentId) });
-const row = (key: string, benefit: string, amount: number, documentId: string, unit = "lump_sum", period: string | null = null) => ({ coverKey: key, benefit, section: null, pays: "amount",
+const row = (key: string, benefit: string, amount: number, documentId: string, unit = "lump_sum", period: string | null = null) => ({ coverKey: key, benefit, section: null, pays: unit === "per_period" ? "per_period" : "amount",
   figure: { kind: "printed", amount, currency: "SGD", unit, period }, qualifier: null, fromDay: null, maxDays: null, conditions: [], source: src(documentId) });
 
 const table = {

@@ -10,8 +10,20 @@ import { isPremiumRow, premiumOnCard } from "@/lib/benefit-table/premium-row";
 const printed = (amount: number, period: string | null = null) => ({ kind: "printed" as const, amount, currency: "SGD", unit: period ? "per_period" as const : "lump_sum" as const, period });
 const r = (benefit: string, figure: ReturnType<typeof printed> | { kind: "none"; why: string } = printed(55, "month"), pays = "amount") => ({ benefit, pays: pays as "amount", figure });
 
+test("the round-18 row exactly as /api/benefit-table serves it: pays per_period (Test engineer D1 on #900)", () => {
+  const served = { benefit: "Critical Illness premium payable each month", pays: "per_period" as "amount", figure: { kind: "printed" as const, amount: 55, currency: "SGD", unit: "per_period" as const, period: "month" } };
+  assert.equal(isPremiumRow(served), true);
+});
+
+test("Premium as a plan tier, ward class, limit or sum stays a benefit (Test engineer D2 on #900)", () => {
+  for (const name of ["Daily Room and Board (Premium Ward)", "Room & Board - Premium Class", "Premium Class Ward Hospital Cash", "Premium Plan: Hospital Room and Board",
+    "Hospital Cash (Premium plan)", "Premium Ward Accommodation", "Premium Room daily limit", "Outpatient cancer treatment (Premium tier)",
+    "Premium hospitalisation limit per year", "Premium rider sum assured", "Premium Package", "Premium cover"])
+    assert.equal(isPremiumRow(r(name, printed(500))), false, name);
+});
+
 test("a premium charged is a premium row", () => {
-  for (const name of ["Critical Illness premium payable each month", "Annual Premium", "Premium", "Monthly premiums", "Total Premium Payable"])
+  for (const name of ["Critical Illness premium payable each month", "Annual Premium", "Premium", "Monthly premiums", "Total Premium Payable", "Rider premium", "Premium due each year", "Modal premium (quarterly)", "Premium:"])
     assert.equal(isPremiumRow(r(name)), true, name);
 });
 

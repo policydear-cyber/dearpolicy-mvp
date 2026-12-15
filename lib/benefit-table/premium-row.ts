@@ -1,10 +1,16 @@
 import type { SummaryRow } from "@/lib/benefit-table/headline";
 
-/** A name that says it is the premium charged ("Critical Illness premium payable each month", "Annual Premium"). */
+/** A name that says premium... */
 const PREMIUM = /\bpremiums?\b/i;
-/** ...unless the row pays something back or waives it: those are benefits ("Waiver of Premium", "Return of Premium",
- * "Premium Refund", "premium rebate", "premiums paid back", "premium holiday", "Premium Payor Benefit", "Premium Reimbursement"; Critic LOW on #900:
- * any row named a benefit stays one). */
+/** ...as the premium charged: premium is the last word ("Annual Premium", "Rider premium"), or the name says it is
+ * payable, paid, due or by mode ("Critical Illness premium payable each month"). "Premium" as a plan tier or ward class
+ * ("Premium Ward", "Hospital Cash (Premium plan)") is never this (Test engineer D2 on #900). */
+const CHARGED = /\bpremiums?\s*[.:)]*\s*$|\b(?:payable|paid|due|annual(?:ly)?|monthly|yearly|quarterly|half[\s-]?yearly|modal|instal+ments?|per\s+(?:month|year|annum|quarter)|each\s+(?:month|year|quarter)|a\s+(?:month|year))\b/i;
+/** A tier, ward, limit or sum named "premium" is a benefit. */
+const TIER = /\b(?:ward|class|room|plan|tier|package|limit|sum|cash|accommodation|hospital\w*|outpatient|treatment|board|bed)\b/i;
+/** ...and so is a row that pays a premium back or waives it ("Waiver of Premium", "Return of Premium", "Premium Refund",
+ * "premiums paid back", "premium holiday", "Premium Payor Benefit", "Premium Reimbursement"; Critic LOW on #900: any
+ * row named a benefit stays one). */
 const PAYS_BACK = /\b(?:waiv\w*|refund\w*|return\w*|rebate\w*|back|bonus\w*|reinstat\w*|holiday|paid[\s-]+up|surrender\w*|cash\s+value|death|tpd|benefits?|payor|payer|reimburs\w*|relief|credit\w*|guarantee\w*|protect\w*)\b/i;
 
 type Source = { documentId: string; page: number };
@@ -15,7 +21,9 @@ type Source = { documentId: string; page: number };
  * premium payable each month S$55 a month", which also kept the card's sum insured showing twice). The figure itself is
  * never hidden unless the card already shows that same premium from the same page. */
 export function isPremiumRow(r: Pick<SummaryRow, "benefit" | "pays" | "figure">): boolean {
-  return PREMIUM.test(r.benefit) && !PAYS_BACK.test(r.benefit) && r.pays === "amount" && r.figure.kind === "printed";
+  // Read with any pays a printed premium can carry: "amount", or "per_period" for "S$55 a month" (Test engineer D1 on #900).
+  return PREMIUM.test(r.benefit) && CHARGED.test(r.benefit) && !TIER.test(r.benefit) && !PAYS_BACK.test(r.benefit)
+    && r.pays !== "as_charged" && r.pays !== "not_covered" && r.figure.kind === "printed";
 }
 
 /** The card already says this premium: same amount, currency and page as its own premium line. */
