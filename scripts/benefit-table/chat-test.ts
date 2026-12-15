@@ -2557,6 +2557,9 @@ test("one amount statement naming two rows (\"R990, R989\") gives each row its o
   // Names in the other order still find their own rows (TE2 #887 M1).
   const swapped = (amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R989, R991", "Medical Expenses, Accidental Death")] }, [...rows, a, b, c], HOUSE, new Date("2026-10-23T02:00:00Z")).json as { statements: { kind: string; row?: string }[] }).statements.filter((x) => x.kind === "amount");
   assert.deepEqual(swapped.map((x) => x.row).sort(), ["R989", "R991"]);
+  // Three ids with two names: each row whose own name is listed keeps its card (TE2 #887 M2).
+  const three = (amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R989, R991, R990", "Accidental Death, Medical Expenses", { person: "Lim Ah Kow and Tan Mei Ling" })] }, [...rows, a, b, c], HOUSE, new Date("2026-10-23T02:00:00Z")).json as { statements: { kind: string; row?: string }[] }).statements.filter((x) => x.kind === "amount");
+  assert.deepEqual(three.map((x) => x.row).sort(), ["R989", "R990", "R991"]);
   // The same id twice is one card (TE2 #887 LOW).
   assert.deepEqual(cards(st("R989, r989", "Accidental Death", { person: "Lim Ah Kow" })).map((x) => x.row), ["R989"]);
   // A slipped id is still caught: the second id's row is not what the copied names say.

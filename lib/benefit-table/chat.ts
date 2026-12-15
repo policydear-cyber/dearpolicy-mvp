@@ -1738,13 +1738,14 @@ function oneRowEach(raws: Record<string, unknown>[], byId: Map<string, ChatRow>,
     const people = new Set(ids.flatMap((id) => { const r = byId.get(id); return r ? [r.personId] : []; }));
     const several = typeof raw.person === "string" ? membersNamedIn(household, raw.person) : [];
     // The name in the same place, or else any listed name that is that row's own (names given in another order, TE2 #887
-    // M1); with none, the whole list, which fails the copied-name check as a slipped id should.
+    // M1), also when fewer or more names than ids are listed (M2); with none, the whole list, which fails the copied-name
+    // check as a slipped id should.
     const all = [...byId.values()];
     const ownName = (id: string, i: number) => { const r = byId.get(id); if (!r) return names[i];
-      return copiedName(names[i], r, all) ? names[i] : names.find((n) => copiedName(n, r, all)) ?? raw.rowBenefit; };
+      return names[i] && copiedName(names[i], r, all) ? names[i] : names.find((n) => copiedName(n, r, all)) ?? raw.rowBenefit; };
     return ids.map((id, i) => ({ ...raw, row: id,
       ...(several.length > 1 && byId.get(id) && several.includes(baseName(byId.get(id)!.person)) ? { person: baseName(byId.get(id)!.person) } : {}),
-      ...(names.length === ids.length ? { rowBenefit: ownName(id, i) } : {}),
+      ...(names.length > 1 ? { rowBenefit: ownName(id, i) } : {}),
       ...(people.size > 1 ? { alternativeGroup: null } : {}) }));
   });
 }
