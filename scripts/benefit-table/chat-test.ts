@@ -1989,6 +1989,29 @@ test("in an answer about an event, a cover of the same kind the answer never men
   const money = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...rows, ci, { ...early, notInForce: "Surrendered - S$1,200 paid" }], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report;
   assert.deepEqual(money.lapsedOfKind, [{ cover: "EARLY CRISIS COVER", people: ["Lim Ah Kow"], status: "" }]);
   assert.doesNotMatch(lapsedOfKindNote(money.lapsedOfKind!), /\d/);
+  // Already said in the answer, with the status its schedule prints and a word of its own names, in a plain sentence: not
+  // said again (live 15 Dec: "Charmaine's PruFlexiCash accident cover is marked Manual Lapse, so it is not counted here.").
+  const zenRows = (status: string) => [...rows, ci, { ...early, product: "ZenSure Critical Plan (5th Series)", notInForce: status }];
+  const said = (text: string, person: string | null = "Lim Ah Kow", status = "Manual Lapse") => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null,
+    statements: [st("R980"), { ...st("R980"), kind: "fact", row: null, amount: null, person, text }] }, zenRows(status), HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.lapsedOfKind;
+  assert.equal(said("Lim's ZenSure accident cover is marked Manual Lapse, so it is not counted here."), undefined);
+  assert.equal(said("The ZenSure plan shows MANUAL LAPSE on its schedule.", null), undefined, "words about no one count for everyone");
+  assert.equal(said("The ZenSure cover's status is Terminated.", "Lim Ah Kow", "Terminated"), undefined);
+  assert.equal(said("The ZenSure cover is listed as Terminated on its schedule.", "Lim Ah Kow", "Terminated"), undefined);
+  // Kept: any other lapse word, a condition, a negation, another plan, generic or edition words, another person (TE #881 D1).
+  for (const [text, status] of [["The ZenSure policy is terminated once the CI benefit is paid.", "Terminated"], ["The ZenSure policy is cancelled after a claim.", "Cancelled"],
+    ["Nothing in the ZenSure plan has lapsed.", "Lapsed"], ["If premiums are not paid, the ZenSure plan lapses.", "Lapsed"], ["The ZenSure cover would be terminated after the payout.", "Terminated"],
+    ["The ZenSure policy is terminated after this benefit is paid.", "Terminated"], ["The ZenSure plan has lapsed.", "Manual Lapse"], ["The ZenSure plan is not Manual Lapse.", "Manual Lapse"],
+    ["The OtherCo plan is marked Manual Lapse.", "Manual Lapse"], ["The critical plan is marked Manual Lapse.", "Manual Lapse"], ["The 5th Series plan is marked Manual Lapse.", "Manual Lapse"],
+    // The status's word used as a verb or in any condition, with no marking reported (TE #881 D2).
+    ["The ZenSure policy will be terminated upon payment of the CI benefit.", "Terminated"], ["The ZenSure policy is terminated on payment of the benefit.", "Terminated"],
+    ["The ZenSure policy is terminated following a claim.", "Terminated"], ["The ZenSure policy is terminated on death of the life assured.", "Terminated"],
+    ["ZenSure cover is terminated at age 75.", "Terminated"], ["ZenSure cover is cancelled in the event of fraud.", "Cancelled"],
+    ["ZenSure can be cancelled by the insurer for non-disclosure.", "Cancelled"], ["Any ZenSure cover surrendered for cash value ends all benefits.", "Surrendered"],
+    ["Manual Lapse does not apply to the ZenSure CI benefit.", "Manual Lapse"], ["The ZenSure plan is marked Manual Lapse which does not apply.", "Manual Lapse"], ["The ZenSure plan is not marked Manual Lapse.", "Manual Lapse"], ["If premiums stop, the ZenSure plan shows Manual Lapse.", "Manual Lapse"], ["The ZenSure plan would be marked Manual Lapse after 60 days.", "Manual Lapse"],
+    ["ZenSure Critical Plan: S$980 (in force)\n- the policy is terminated upon payout", "Terminated"], ["The ZenSure cover is Terminated.", "Terminated"]] as const)
+    assert.ok(said(text, "Lim Ah Kow", status), text);
+  assert.ok(said("Tan's ZenSure plan is marked Manual Lapse.", "Tan Mei Ling"), "another person's words");
   // The chat says it: the hook adds the note to the answer.
   assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /answer\.statements = noteLapsedOfKind\(answer\.statements, fromRows\.report, /);
   // Not about an event: none.
