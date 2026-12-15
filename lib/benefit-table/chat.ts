@@ -2487,7 +2487,6 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
   const allNames = [...new Set(rows.map((r) => (r.cover || r.product || "").trim().toLowerCase()).filter(Boolean))];
   const longerNames = new Map(allNames.map((n) => [n, allNames.filter((m) => m !== n && m.length > n.length && namedIn(n, m, true))]));
   const out = new Map<string, string[]>();
-  const statusOf = new Map<string, string>();
   for (const r of rows) {
     const who = baseName(r.person);
     if (r.premium || (lapsed ? !r.notInForce : r.notInForce) || r.coverEnded || mentioned.has(coverOf(r)) || !kinds.get(who)?.has(kindOf(r))) continue;
@@ -2504,12 +2503,21 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
     let text = saidFor(who);
     for (const longer of longerNames.get(raw.toLowerCase()) ?? []) text = text.split(longer).join(" ");
     if (namedIn(raw, text)) continue;
-    const people = out.get(name) ?? [];
+    // Lapsed: one entry per cover and status as printed, so one person's status is never said for another (TE #872 D1).
+    const status = lapsed ? statusWords(r.notInForce!) : "";
+    const key = lapsed ? `${name}\u0000${status}` : name;
+    const people = out.get(key) ?? [];
     if (!people.includes(who)) people.push(who);
-    out.set(name, people);
-    if (lapsed && !statusOf.has(name)) statusOf.set(name, r.notInForce!);
+    out.set(key, people);
   }
-  return [...out.entries()].map(([cover, people]) => ({ cover, people, ...(lapsed ? { status: statusOf.get(cover) ?? "" } : {}) }));
+  return [...out.entries()].map(([key, people]) => { const [cover, status] = key.split("\u0000"); return { cover, people, ...(lapsed ? { status: status ?? "" } : {}) }; });
+}
+/** A printed status as said in a note: its dates kept ("Lapsed 01/03/2024"), any other figure never ("Surrendered -
+ * S$1,200 paid" is said as no status at all; TE #872 D2). */
+export function statusWords(status: string): string {
+  const s = status.replace(/\s+/g, " ").trim();
+  const noDates = s.replace(/\b\d{1,4}[./-]\d{1,2}[./-]\d{1,4}\b|\b\d{1,2}[ -](?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?[ -,]*\d{2,4}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4}\b/gi, " ");
+  return /\d/.test(noDates) ? "" : s;
 }
 /** A cover's name as shown in a note: any number taken out, with its sign and a k/m, so no figure is ever shown (TE #808,
  * #810 LOW); a code glued to letters ("PW9", "EJ7") stays (Critic #810 LOW). Empty when no letter is left. */
