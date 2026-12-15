@@ -41,7 +41,7 @@ import { requireCurrentUser, UnauthenticatedError, StaleAuthenticationError, typ
 import { recordErrorEvent } from "@/lib/telemetry";
 import { resolveCorrelationId } from "@/lib/telemetry/correlation";
 import { classifyError } from "@/lib/telemetry/errors";
-import { resolveActiveHouseholdId, requireHouseholdOwner, ForbiddenError, NotFoundError, ConflictError, NotHouseholdOwnerError } from "@/lib/household/repo";
+import { resolveActiveMembership, requireHouseholdOwner, ForbiddenError, NotFoundError, ConflictError, NotHouseholdOwnerError } from "@/lib/household/repo";
 
 /** The active-household cookie set by POST /api/household/switch. Plain
  * (non-httpOnly) is fine -- it names which household the UI is currently
@@ -53,7 +53,9 @@ export const ACTIVE_HOUSEHOLD_COOKIE = "dp_household";
 
 export class NoHouseholdError extends Error {}
 
-export type HouseholdContext = { userId: string; householdId: string; user: SessionUser };
+export type HouseholdContext = { userId: string; householdId: string; user: SessionUser;
+  /** The caller's role in this household, from the same membership read (an owner-only action still calls requireHouseholdOwner). */
+  role?: "owner" | "member" };
 
 /** Resolves the signed-in user and their active household for this
  * request, in one call, every protected route can rely on:
@@ -70,11 +72,12 @@ export type HouseholdContext = { userId: string; householdId: string; user: Sess
 export async function requireHouseholdContext(request: NextRequest): Promise<HouseholdContext> {
   const user = await requireCurrentUser();
   const requested = request.cookies.get(ACTIVE_HOUSEHOLD_COOKIE)?.value ?? null;
-  const householdId = await resolveActiveHouseholdId(user.id, requested);
+  const membership = await resolveActiveMembership(user.id, requested);
+  const householdId = membership?.householdId ?? null;
   if (!householdId) {
     throw new NoHouseholdError("This account has no household yet.");
   }
-  return { userId: user.id, householdId, user };
+  return { userId: user.id, householdId, user, role: membership!.role };
 }
 
 /** requireHouseholdContext() plus "the caller is this household's owner".
