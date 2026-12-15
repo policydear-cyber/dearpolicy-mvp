@@ -204,5 +204,15 @@ test("policies printing no end date fold into one line on Home: each name once, 
   assert.doesNotMatch(readFileSync("lib/policies/undated-names.ts", "utf8"), /^import /m);
 });
 
+test("Life stages' Renewed? link lands on Home's Policy dates, which scrolls into view once loaded (Live tester 14 Dec)", () => {
+  assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /<Link href=\{`\$\{home\}#policy-dates`\}>Answer under Policy dates on Home<\/Link>/);
+  const ui = readFileSync("components/home-policy-dates.tsx", "utf8");
+  assert.match(ui, /<section className="home-dates" id="policy-dates"/);
+  assert.match(ui, /if \(!shown \|\| window\.location\.hash !== "#policy-dates"\) return;\n\s*document\.getElementById\("policy-dates"\)\?\.scrollIntoView\(\{ block: "start" \}\);\n\s*history\.replaceState\(history\.state, "", window\.location\.pathname \+ window\.location\.search\);\n\s*\}, \[shown\]\);/);
+  // The scroll waits for the list: hooks run before the early return, so the section exists when it fires.
+  assert.ok(ui.indexOf("if (!shown || window.location.hash") < ui.indexOf("if (!list?.length) return null;"));
+  // The sticky desktop header never covers the heading it scrolled to.
+  assert.match(readFileSync("app/globals.css", "utf8"), /\.home-dates \{ scroll-margin-top: 96px;/);
+});
 if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
 console.log(`policy-dates: ${passed} passed`);

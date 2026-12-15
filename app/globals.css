@@ -1381,7 +1381,7 @@ div.answer-point { display: grid; gap: var(--sp-1); }
 .home-gaps small { color: var(--muted); font-size: var(--fs-xs); }
 /* Home's policy dates (components/home-policy-dates.tsx): one row per policy. A passed date asks for proof of renewal in
    the warning role (the household can act); a date not printed is unresolved, with a dashed edge and its words. */
-.home-dates { display: grid; gap: var(--sp-2); margin-top: var(--sp-2); padding: var(--sp-3) var(--sp-3); border-radius: var(--r-md); background: var(--surface); }
+.home-dates { scroll-margin-top: 96px; display: grid; gap: var(--sp-2); margin-top: var(--sp-2); padding: var(--sp-3) var(--sp-3); border-radius: var(--r-md); background: var(--surface); }
 .home-dates h2 { margin: 0; font-size: var(--fs-md); }
 .home-dates ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
 .home-date { display: grid; gap: var(--sp-1); padding-top: var(--sp-2); border-top: 1px solid var(--line); }
