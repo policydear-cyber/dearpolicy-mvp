@@ -23,6 +23,8 @@ function CoverageContent(){const params=useSearchParams();const member=params.ge
  // What pays for this cover, from the same figures Home resolves (app/api/dashboard): each policy's amount, and a total
  // only where it rests on one confirmed figure (lib/coverage/cover-summary.ts). Home's card says only Covered (DC 18 Nov).
  const [summary,setSummary]=useState<CoverSummary|null>(null);
+ // With the other hooks, above the early return below (Critic, PR 855): a member reads who acts on Documents.
+ const canManage=useCanManageHousehold();
  // Opened without a person and a category (e.g. a bookmark), this page has
  // nothing to answer: send the person to the Coverage overview instead of
  // a "Loading…" that ends in "Not found".
@@ -30,7 +32,6 @@ function CoverageContent(){const params=useSearchParams();const member=params.ge
 useEffect(()=>{setSummary(null);if(!member||!category)return;let live=true;fetch(`/api/dashboard?familyMemberId=${encodeURIComponent(member)}&poll=1`).then(r=>r.ok?r.json():null).then((d:{activeMember?:{id:string}|null;coverages?:(SummaryCover&{category:string})[]}|null)=>{if(!live)return;if(!d||d.activeMember?.id!==member){setSummary(null);return;}const c=d.coverages?.find(x=>x.category===category);setSummary(c?coverSummary(c):null);}).catch(()=>{if(live)setSummary(null);});return()=>{live=false;};},[member,category]);
 useEffect(()=>{if(member&&category)fetch(`/api/coverage?familyMemberId=${encodeURIComponent(member)}&category=${encodeURIComponent(category)}`).then(r=>r.ok?r.json():{error:true}).then(setData).catch(()=>setData({error:true} as never));},[member,category]);if(!member||!category)return <div className="page"><p className="lead">Opening your coverage…</p></div>;// No verdict before the answer is in: while loading, or when it failed, the page shows neither "Covered" nor
  // "Not found" (Live tester, 31 Oct: "Not found in your documents" flashed before "Covered").
- const canManage=useCanManageHousehold();
  const ready=Boolean(data&&!data.error);// The verdict Home's tile gives too (lib/coverage/cover-verdict.ts).
  const covered=ready&&data!.verdict==="covered",onFile=ready&&data!.verdict==="on_file";return <div className="page"><header className="page-header compact"><div><div className="eyebrow">Where this comes from</div><h1>{category||"Coverage"}</h1><p className="lead">{!data?"Loading…":!ready?"This cover could not be loaded.":covered?`Covered for ${data.member?.name??"this family member"}, from the documents below.`:onFile?`A document on file mentions this cover, but none shows yet that it is ${data.member?.name??"this family member"}\u2019s.`:`Not found in the personal policies uploaded for ${data.member?.name??"this family member"}.`}</p></div><div className="hero-actions"><Link href={`/?familyMemberId=${member}`} className="button secondary">← Home</Link><Link href={`/ledger?member=${encodeURIComponent(member)}`} className="text-link">All of {data?.member?.name??"their"}{data?.member?.name?"\u2019s":""} cover →</Link></div></header>{data?.error&&<div className="alert error">DearPolicy couldn&rsquo;t load this cover just now. Your documents are safe. Please refresh the page in a moment.</div>}
  {ready?<>
