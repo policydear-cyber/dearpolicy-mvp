@@ -29,13 +29,13 @@ import type { BenefitTable } from "@/lib/benefit-table/assemble";
 import { randomUUID } from "node:crypto";
 import { SUPERSEDED_NOTICE, supersededAnswerIds } from "@/lib/chat/stale-answers";
 import { resolveSubjects, subjectsNote, supersededBy, unknownPersonAnswer, type Subjects } from "./subjects";
-import { docLabel, matchMember, membersNamedIn } from "./verify";
+import { docLabel, matchMember, membersNamedIn, stayDaysSaid } from "./verify";
 import { declutterAnswer } from "./declutter";
 import { dropQuoteFragments, tablesFromPrintedRows } from "./printed-table";
 import { listFromBottomLine } from "./lead-list";
 import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
 import { contactsHelp, insurerContactsFor } from "./insurer-contacts";
-import { amountsFromRows, withheldRows, asksForNobody, namesSomeone, printedDay, chatRows, dropAgreeingDayRules, dropConditionsOnCards, dropAmountPointers, dropPeopleShutOut, dropUnprintedPremiumPeriods, dropQuotePointers, keepLabelledAmounts, noteLeftOutAmounts, noteBareSums, noteListNotShown, noteWaitingUndated, noteWaitingHidden, noteAlsoInDocuments, noteNarrowedPages, pagesToSend, renderTable, type RowReport } from "@/lib/benefit-table/chat";
+import { amountsFromRows, withheldRows, asksForNobody, namesSomeone, printedDay, chatRows, dropAgreeingDayRules, noteStayBeforeDailyStart, dropConditionsOnCards, dropAmountPointers, dropPeopleShutOut, dropUnprintedPremiumPeriods, dropQuotePointers, keepLabelledAmounts, noteLeftOutAmounts, noteBareSums, noteListNotShown, noteWaitingUndated, noteWaitingHidden, noteAlsoInDocuments, noteNarrowedPages, pagesToSend, renderTable, type RowReport } from "@/lib/benefit-table/chat";
 
 /** Each turn's `answerId` is its saved answer's (ChatAnswer.answerId), `people` the members its amounts were shown for, and
  * `subjects` the members it was allowed to show figures for (lib/simple-chat/subjects.ts; null: not settled). `superseded`:
@@ -465,6 +465,8 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
       report.sentencesLeftOut.push(...dropPeopleShutOut(answer, rows!, household, fromRows.report.labels));
       report.sentencesLeftOut.push(...dropAmountPointers(answer, fromRows.report.labels, fromRows.report.dropped.some((d) => !d.notFit)));
       report.sentencesLeftOut.push(...dropAgreeingDayRules(answer, fromRows.report));
+      // A daily card that starts after the whole stay described pays nothing for it, and says so (live 15 Dec).
+      answer.statements = noteStayBeforeDailyStart(answer.statements, fromRows.report, stayDaysSaid([message]));
       // How often a premium is paid, said by the model where no premium row prints it, goes (live check 13 Dec).
       report.sentencesLeftOut.push(...dropUnprintedPremiumPeriods(answer, rows!, fromRows.report.labels, household.members.map((m) => m.name), fromRows.report.cards ?? {}));
       // A promise of the policy's words "quoted below" with no quote of that benefit in the answer goes (TE R3 H2-A t2).

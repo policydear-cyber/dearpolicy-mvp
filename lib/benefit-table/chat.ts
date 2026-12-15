@@ -59,7 +59,9 @@ export type RowReport = {
    * household hears where it is printed (noteLeftOutAmounts), never that it could not be found. */
   withheld?: { note: string } }[]; labels: string[];
   /** For each label of a daily row: the first paid day and the most days the table read for it (one entry per row). */
-  days?: Record<string, { fromDay: number | null; maxDays: number | null; alone: boolean; mostBelow?: boolean }[]>;
+  days?: Record<string, { fromDay: number | null; maxDays: number | null; alone: boolean; mostBelow?: boolean;
+    /** The row's days are days in hospital (stayRow), not days of disablement or leave. */
+    stay?: boolean }[]>;
   /** Each "<benefit> also depends on this: <condition>" point, with the condition's own words and the rows whose cards it
    * is said for; and each row's card as given (its label and person). Read by dropConditionsOnCards. */
   conditionPoints?: { text: string; condition: string; rows: string[] }[];
@@ -1309,7 +1311,7 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
           event: raw.eventFit === "any_event", listed: onList(raw.eventFit) || raw.eventFit === "list_not_shown" });
         (r.premium ? charges : benefits).add(String(st.text));
         if (r.figure.kind === "printed" && r.figure.unit === "per_day")
-          { const rule = dailyRateRule(r, household); (report.days![String(st.text)] ??= []).push({ fromDay: r.fromDay, maxDays: r.maxDays, alone: rule != null, ...(rule?.mostBelow ? { mostBelow: true } : {}) }); }
+          { const rule = dailyRateRule(r, household); (report.days![String(st.text)] ??= []).push({ fromDay: r.fromDay, maxDays: r.maxDays, alone: rule != null, ...(rule?.mostBelow ? { mostBelow: true } : {}), ...(stayRow(r) ? { stay: true } : {}) }); }
       }
       else if (r === row) {
         report.dropped.push({ why: `row ${row.id} has no amount (${figureText(row.figure)})`, text });
@@ -1742,6 +1744,35 @@ function dayRulesIn(sentence: string): { starts: number[]; maxes: number[] } {
   }
   for (const m of sentence.matchAll(/\b(?:up\s+to|at\s+most|max(?:imum)?(?:\s+of)?:?|for)\s+(?:(?:a\s+)?(?:maximum|total)\s+of\s+)?(?:[a-z]+\s+)?\(?(\d+)\)?\s+(?:continuous\s+|consecutive\s+)?days?\b/gi)) maxes.push(Number(m[1]));
   return { starts, maxes };
+}
+/** Applied to the checked answer: a daily card whose table row is paid only from a day after the whole stay the household
+ * describes ("from day 11", a 5-day stay) pays nothing for that stay. It is said so, with no amount, as the page check says
+ * it when it reads the rule itself (verify stayPays); the table's own first paid day decides when the page check reads none
+ * (live 15 Dec: a 5-day stay got a S$30-a-day card that starts on day 11, and nothing said it pays nothing). Only when every
+ * row behind the card's label starts after the stay. */
+/** A daily row whose days are days in hospital: only when its own words count the paid days as days OF the stay ("after the
+ * 10th day of Hospital stay", "from the 4th day of hospitalisation", "per day of confinement", "per day in hospital").
+ * Anything else keeps its card and its first-day condition: a wrong "pays nothing" hides a documented benefit (TE #850:
+ * days of disablement, days after discharge, "per day once out of hospital, from the 3rd day" all name a hospital and are
+ * not days of the stay). */
+const ORDINAL = String.raw`(?:\d{1,3}(?:st|nd|rd|th)?|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|fifteenth|twentieth|thirtieth)`;
+const STAY_NOUN = String.raw`(?:(?:continuous|consecutive|any|each|the|a|one)\s+)*(?:hospital(?:i[sz]ation)?(?:\s+stay)?|confinement|in-?patient\s+stay|stay\s+in\s+hospital|admission|intensive\s+care|icu)`;
+const DAY_OF_STAY = new RegExp(String.raw`\b${ORDINAL}\s+(?:(?:consecutive|continuous)\s+)?day\s+(?:of|in)\s+${STAY_NOUN}\b|\bday\s+\d{1,3}\s+of\s+${STAY_NOUN}\b|\bper\s+day\s+(?:of|in)\s+${STAY_NOUN}\b|\b(?:for\s+)?each\s+day\s+(?:of|in)\s+${STAY_NOUN}\b`, "i");
+// A backstop only: any of these words beside it still keeps the card.
+const NOT_STAY_WORDS = /\b(?:disab(?:led|lement|ility)|incapacit\w*|medical\s+leave|sick\s+leave|recuperat\w*|convalesc\w*|home\s+(?:care|nursing)|unable\s+to\s+work|off\s+work|outpatient|out-patient|discharg\w*|post[-\s]?hospital\w*|rehabilit\w*|recover\w*)\b/i;
+export function stayRow(r: Pick<TableRow, "cover" | "benefit" | "section" | "conditions" | "source">): boolean {
+  const text = [r.cover, r.benefit, r.section ?? "", ...r.conditions, r.source?.excerpt ?? ""].join(" ").replace(/\s+/g, " ");
+  return DAY_OF_STAY.test(text) && !NOT_STAY_WORDS.test(text);
+}
+export function noteStayBeforeDailyStart<T extends { kind: string; text: string; fullText?: string; amount?: unknown }>(statements: T[], report: RowReport, stay: number | null): T[] {
+  if (!stay || !Number.isInteger(stay) || stay < 1) return statements;
+  const a = `${stay === 11 || stay === 18 || String(stay).startsWith("8") ? "An" : "A"} ${stay}`;
+  return statements.map((s) => {
+    const rules = s.amount ? report.days?.[s.text] : undefined;
+    if (!rules?.length || !rules.every((r) => r.stay && r.fromDay != null && r.fromDay > stay)) return s;
+    const text = `${s.text.replace(/[.\s]+$/, "")}. ${a}-day stay ends before this daily benefit starts, so it pays nothing for that stay.`;
+    return { ...s, kind: "fact", text, fullText: text, amount: null };
+  });
 }
 /** Applied to the checked answer: a sentence that states the daily cards' day rule twice over, both the same rule ("one
  * says after the 10th day for up to 30 days, the other says from the 11th to the 40th day"), sets one rule against itself.
