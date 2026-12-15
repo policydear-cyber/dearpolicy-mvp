@@ -4,23 +4,26 @@ import { useEffect, useState } from "react";
 import { waitsForPassword } from "@/lib/documents/upload-problems";
 
 /** How many of the household's uploads finished without being read (a blank scan, a locked PDF waiting for its
- * password): processing_status "failed" in the document list, the same rule Ask's empty screen uses. null while
- * loading or when the list can't be read, so a page then says what it said before. */
-export function useUnreadUploads(enabled: boolean, opts?: { noneRead?: boolean }): number | null {
+ * password): processing_status "failed" in the document list, the same rule Ask's empty screen uses. undefined while
+ * it is not known yet (not asked, or still loading), null when the list can't be read; either way a page then says
+ * what it said before. A page that would swap a button for this line can wait for undefined to pass (PR 836). */
+export function useUnreadUploads(enabled: boolean, opts?: { noneRead?: boolean }): number | null | undefined {
   // noneRead: count only while none of the household's uploads has been read. A page about one person (Life stages)
   // can't tell whose an unread upload is, so once anything was read it keeps its own wording (Test engineer, PR 835).
   const noneRead = opts?.noneRead ?? false;
-  const [count, setCount] = useState<number | null>(null);
+  const [count, setCount] = useState<number | null | undefined>(undefined);
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    fetch("/api/policies", { cache: "no-store" })
+    // A list that never arrives counts as unreadable after 10 seconds, so a page waiting on it shows what it said before.
+    fetch("/api/policies", { cache: "no-store", ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(10000) } : {}) })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { policies?: { processing_status?: string }[] } | null) => {
-        if (!live || !d?.policies) return;
+        if (!live) return;
+        if (!d?.policies) { setCount(null); return; }
         setCount(noneRead && d.policies.some((p) => p.processing_status === "ready") ? 0 : d.policies.filter((p) => p.processing_status === "failed").length);
       })
-      .catch(() => undefined);
+      .catch(() => { if (live) setCount(null); });
     return () => { live = false; };
   }, [enabled, noneRead]);
   return count;
@@ -29,7 +32,10 @@ export function useUnreadUploads(enabled: boolean, opts?: { noneRead?: boolean }
 /** The empty Coverage, benefits, Premiums and Life stages pages, for an owner whose uploads were not read: said there too, with the way to
  * Documents, instead of "Nothing here yet. Upload…" as if nothing had been uploaded (new-household score round 3,
  * 15 Dec). Home and Ask say the same. */
-export function UnreadUploadsLine({ count }: { count: number }) {
+// A member can't upload or unlock anything, so their line says whose uploads they are and who acts on them
+// (new-household score round 7: members were told nothing had been uploaded).
+export function UnreadUploadsLine({ count, member = false }: { count: number; member?: boolean }) {
+  if (member) return <span className="unread-uploads-line" data-testid="unread-uploads-line">{count === 1 ? "The household’s upload hasn’t been read yet" : `${count} of the household’s uploads haven’t been read yet`}, so nothing shows here. The household owner can see what to do for {count === 1 ? "it" : "each one"} on Documents. <Link className="text-link" href="/policies">Open Documents</Link></span>;
   return <span className="unread-uploads-line" data-testid="unread-uploads-line">{count === 1 ? "Your upload hasn’t been read yet" : `${count} of your uploads haven’t been read yet`}, so nothing shows here. Documents shows what to do for {count === 1 ? "it" : "each one"}. <Link className="text-link" href="/policies">Open Documents</Link></span>;
 }
 

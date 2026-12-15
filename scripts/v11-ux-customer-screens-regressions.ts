@@ -401,7 +401,9 @@ test("the empty Ask screen never invites a question when nothing was read or is 
   assert.match(page, /function nothingToAnswer\(library:Pick<Library,"total"\|"ready"\|"reading">\):boolean\{\n  return library\.total>0&&library\.ready===0&&library\.reading===0;\n\}/);
   assert.match(page, /\{library&&nothingToAnswer\(library\)\?<p data-testid="chat-nothing-readable"><strong>Nothing can be answered yet\.<\/strong>/);
   // True whether the uploads failed or only wait for a password (TE LOW, PR 824).
-  assert.match(page, /DearPolicy answers only from documents it has read, and none of yours has been read yet\./);
+  // A member is told the uploads are the household's and that the owner acts on them (new-household score round 7).
+  assert.match(page, /DearPolicy answers only from documents it has read, and none of \{role==="member"\?"the household\\u2019s":"yours"\} has been read yet\. \{role==="member"\?"The household owner can see what to do for each one on Documents\.":"Documents shows what to do for each one\."\}/);
+  assert.match(page, /\{role==="member"\?<>The household owner can enter \{locked\.length===1\?"it":"them"\} on <Link/, "a member is never told to enter a password they can't");
   // The locked count is the Documents page's own rule, from the stored reason.
   assert.match(page, /locked:waitsForPassword\(\{processing_status:"failed",processing_error:p\.processing_error\?\?null\}\)/);
   assert.match(page, /const locked=library\?\.failed\.filter\(f=>f\.locked\)\?\?\[\], unreadable=library\?\.failed\.filter\(f=>!f\.locked\)\?\?\[\];/);
