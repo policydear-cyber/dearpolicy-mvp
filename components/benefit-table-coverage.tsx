@@ -5,6 +5,7 @@ import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { useState } from "react";
 import { useCanManageHousehold } from "@/components/household-role";
+import { useLockedUploads } from "@/components/unread-uploads";
 import { firstYearNote, plainFigure, premiumFigure } from "@/lib/benefit-table/first-year-note";
 import { benefitNames, bySection, keyBenefits, money, noSumText, shortFigure, splitRowDetail, type SummaryRow } from "@/lib/benefit-table/headline";
 import { rowsForCover } from "@/lib/benefit-table/cover-rows";
@@ -232,7 +233,11 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
   // never reads, or whose table reading was not stored, is "no_table": said not to be shown here, which claims nothing
   // about what it holds (it may well have benefits), never as unread or sent to Read again. The chat reads every ready
   // document's pages (lib/simple-chat/library.ts), so it can still be asked about.
+  // A PDF waiting for its password is said to need it (as Documents and Ask say), never called unreadable.
+  const lockedIds=useLockedUploads(data.documents.some(d=>d.state==="not_readable"));
+  const locked=data.documents.filter(d=>d.state==="not_readable"&&lockedIds.has(d.id));
   const waiting=data.documents.filter(d=>d.state==="waiting"),unreadable=data.documents.filter(d=>d.state==="not_readable"),
+    cantRead=unreadable.filter(d=>!lockedIds.has(d.id)),
     noTable=data.documents.filter(d=>d.state==="no_table"),
     // In intake, but no job is reading it: the Documents page calls it stalled and offers Try again. Never "still being read".
     stalled=data.documents.filter(d=>d.state==="stalled"),
@@ -264,7 +269,9 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
       <span>{tableUnread.map(d=>d.name).join(", ")}. You can use Read again on the <Link className="text-link" href="/policies">Documents page</Link>.</span></div></div>:null}
     {readInPart.length?<div className="unread-documents partial" role="status" data-testid="table-read-in-part"><div><strong>{readInPart.length===1?"One document was":`${readInPart.length} documents were`} read only in part.</strong>
       <span>{readInPart.map(d=>`${d.name} (${pagesWord(d.unreadPages??[])} not read)`).join(", ")}. Benefits on {readInPart.length===1&&(readInPart[0].unreadPages??[]).length===1?"that page aren’t":"those pages aren’t"} shown here. You can use Read again on the <Link className="text-link" href="/policies">Documents page</Link>.</span></div></div>:null}
-    {unreadable.length?<div className="unread-documents stalled" role="status"><div><strong>{unreadable.length===1?"One document":"Some documents"} could not be read.</strong><span>{unreadable.map(d=>d.name).join(", ")}</span></div></div>:null}
+    {cantRead.length?<div className="unread-documents stalled" role="status" data-testid="table-not-readable"><div><strong>{cantRead.length===1?"One document":"Some documents"} could not be read.</strong><span>{cantRead.map(d=>d.name).join(", ")}</span></div></div>:null}
+    {locked.length?<div className="unread-documents stalled" role="status" data-testid="table-locked"><div><strong>{locked.length===1?"One PDF needs its password":`${locked.length} PDFs need their passwords`} before {locked.length===1?"it":"they"} can be read.</strong>
+      <span>{locked.map(d=>d.name).join(", ")}. You can add {locked.length===1?"it":"them"} on the <Link className="text-link" href="/policies">Documents page</Link>.</span></div></div>:null}
     {data.figureChecks?.length?<FigureChecks checks={data.figureChecks} reload={reload}/>:null}
     {noTable.length?<p className="muted" data-testid="table-not-shown">{noTable.map(d=>d.name).join(", ")} {noTable.length===1?"isn’t shown on this page. You can still ask about it in chat.":"aren’t shown on this page. You can still ask about them in chat."}</p>:null}
     {/* "Upload one" only when nothing that could hold cover is on file: a household whose schedule is uploaded but not yet

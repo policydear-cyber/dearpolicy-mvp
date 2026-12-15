@@ -133,4 +133,17 @@ test("on a phone, a Coverage notice's Documents page link stays inside its sente
   const link = page.getByTestId("table-unread").getByRole("link", { name: "Documents page" });
   await expect(link).toBeVisible();
   expect(await link.evaluate((a) => getComputedStyle(a).display)).toBe("inline");
+test("Coverage (benefit table): a PDF waiting for its password is said to need it, never called unreadable", async ({ page }) => {
+  const locked = { ...failed("l"), processing_error: "This PDF is password protected and was uploaded without its password." };
+  await mock(page, { table: true, policies: [failed("a"), locked] });
+  await page.goto("/coverage");
+  const lockedNote = page.getByTestId("table-locked");
+  await expect(lockedNote).toContainText("One PDF needs its password before it can be read.");
+  await expect(lockedNote.getByRole("link", { name: "Documents page" })).toHaveAttribute("href", "/policies");
+  await expect(page.getByTestId("table-not-readable")).toContainText("One document could not be read.");
+  await page.unroute("**/api/**");
+  await mock(page, { table: true, policies: [locked] });
+  await page.goto("/coverage");
+  await expect(page.getByTestId("table-locked")).toBeVisible();
+  await expect(page.getByTestId("table-not-readable")).toHaveCount(0);
 });
