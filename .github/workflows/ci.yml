@@ -684,6 +684,8 @@ jobs:
 
       - name: Chat answers without check narration; insurer contacts only from the household's own pages
         run: npm run simple:declutter-contacts-test
+      - name: "No 'could not check every part' note when nothing is on file for the people asked about (TE round 16)"
+        run: npm run chat:no-docs-hedge-test
       - name: "What does my policy not cover? names the other policies that print exclusions and the answer left out (no figure, any insurer)"
         run: npm run simple:other-exclusions-test
 
