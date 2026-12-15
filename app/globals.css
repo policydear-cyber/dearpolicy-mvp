@@ -2676,3 +2676,30 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 [data-testid="person-nothing-yet"] > .text-link { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; }
 .unclaimed-panel { scroll-margin-top: 88px; }
 @media (max-width: 480px) { [data-testid="person-nothing-yet"][data-waiting] .nothing-yet-slot { grid-row: auto; } }
+
+/* Documents and policy folders: each document's small policy sheet takes the colour of the kind of cover its own name
+   says (the same colours as Home and Coverage; coverSheet in components/cover-kinds.ts). A name that places no kind keeps
+   the plain grey band. Decoration only: the words beside it say what the document is. */
+.policy-logo[data-card="hospital"] { --cover: var(--cover-hospital); }
+.policy-logo[data-card="cash"] { --cover: var(--cover-cash); }
+.policy-logo[data-card="death"] { --cover: var(--cover-death); }
+.policy-logo[data-card="ci"] { --cover: var(--cover-ci); }
+.policy-logo[data-card="disability"] { --cover: var(--cover-disability); }
+.policy-logo[data-card="accident"] { --cover: var(--cover-accident); }
+.policy-logo[data-card="travel"] { --cover: var(--cover-travel); }
+.policy-logo[data-card="property"] { --cover: var(--cover-property); }
+.document-card .policy-logo[data-card]:not(:empty), .folder-card .policy-logo[data-card]:not(:empty) {
+  background: linear-gradient(var(--cover, var(--cover-other)), var(--cover, var(--cover-other))) 0 0 / 100% 16px no-repeat,
+    var(--rule) 6px 24px / 24px 2px no-repeat, var(--rule) 6px 30px / 28px 2px no-repeat, var(--rule) 6px 36px / 20px 2px no-repeat, var(--rule) 6px 42px / 26px 2px no-repeat, var(--paper); }
+.document-card .policy-logo[data-card]:not(:empty)::after, .folder-card .policy-logo[data-card]:not(:empty)::after {
+  background: linear-gradient(225deg, var(--surface) 50%, color-mix(in srgb, var(--cover, var(--cover-other)) 62%, var(--on-cover)) 50%); }
+/* Policy folders on a phone: the "All documents added" / "Not finished" pill sat in the 36px icon column, so its tint
+   covered only the tick; it now sits under the folder's name, upright like the documents' own status. On its own line, a
+   document's state ("Some amounts not used") drops the dot that joins it to the name. */
+.policy-folder .document-head > .status { font-style: normal; display: inline-flex; align-items: center; gap: var(--sp-1); }
+.policy-folder .document-head > .status svg { width: 14px; height: 14px; }
+@media (max-width: 760px) {
+  .policy-folder .document-head > .status { grid-column: 2; justify-self: start; }
+  .folder-doc-state { display: block; }
+  .folder-doc-sep { display: none; }
+}
