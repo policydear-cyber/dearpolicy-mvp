@@ -1,7 +1,7 @@
 /**
  * New-household score round 19: the Benefits page's "Try again" flashed "Reading your documents again…" and then showed
  * the very same "couldn't be read" message, so a person could not tell anything had happened. It now says so: "Tried
- * again just now, and it still couldn't be read." when the read ran, or that trying again didn't start when every
+ * again, and it still couldn't be read." when the read ran, or that trying again didn't start when every
  * request was refused. Synthetic data, APIs mocked.
  *
  *   E2E_R8_BASE_URL=http://localhost:3200 npx playwright test -c e2e/playwright.r8.config.ts r8-benefits-try-again-result
@@ -29,7 +29,7 @@ test("Try again that runs but leaves it unread says it tried (round 19)", async 
   await page.goto("/schedule");
   await expect(page.getByTestId("retry-result")).toHaveCount(0);
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByTestId("retry-result")).toHaveText("Tried again just now, and it still couldn’t be read.");
+  await expect(page.getByTestId("retry-result")).toHaveText("Tried again, and it still couldn’t be read.");
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 

@@ -121,7 +121,8 @@ export default function BenefitsPage(){
       const p=await fetch("/api/benefits/index?all=1",{cache:"no-store"}).then(r=>r.json());
       setReadyDocs(Array.isArray(p.all)?p.all.length:0);
       const unread=Array.isArray(p.unread)&&p.unread.length>0;
-      setStillReading(unread);setReadingDocs(Array.isArray(p.documents)?p.documents:[]);if(!unread)setReadStalled(false);
+      // Once nothing is unread, an earlier Try again's note is over: never shown again for a later stall (Critic LOW on #902).
+      setStillReading(unread);setReadingDocs(Array.isArray(p.documents)?p.documents:[]);if(!unread){setReadStalled(false);setRetried(null);}
       return unread;
     }catch{setStillReading(false);return false;}
   }

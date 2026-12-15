@@ -10,6 +10,6 @@ export function retryOutcome(started: boolean, unread: boolean): RetryOutcome {
 }
 
 export const RETRY_OUTCOME_TEXT: Record<Exclude<RetryOutcome, null>, string> = {
-  still_unread: "Tried again just now, and it still couldn’t be read.",
+  still_unread: "Tried again, and it still couldn’t be read.",
   not_started: "Trying again didn’t start this time. Wait a few minutes, then try again.",
 };
