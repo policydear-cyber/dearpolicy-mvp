@@ -55,6 +55,12 @@ jobs:
       - name: Claim-evidence document picker suite (shared catalogue, grouping, upload request, fail-closed status, no promise language)
         run: npm run claims:evidence-picker-test
 
+      - name: Page check suite (rows wrapped or split by either reading are confirmed only word for word)
+        run: npm run documents:layout-wrapped-labels-test
+
+      - name: Shared policy note suites (who else is on a policy, whose a figure may be)
+        run: npm run policies:shared-policy-test && npm run benefit-table:shared-cover-test
+
       - name: Claim-evidence review workflow suite (bill fact review vs policy-definition decisions; real routes, PGlite)
         run: npm run claims:evidence-review-workflow-test
 
@@ -184,6 +190,12 @@ jobs:
         run: npm run policies:life-stages-test
       - name: Benefits jump list test
         run: npm run policies:schedule-jump-test
+
+      - name: Benefit share wording suite (a share paid monthly says so; a printed fraction is said as printed)
+        run: npm run policies:paid-monthly-test
+
+      - name: No-amount reason suite (why a benefit shows no amount, including a yearly rate)
+        run: npm run policies:unread-amount-line-test
       - name: Locked PDFs (read with their password; Read again without it is refused before anything changes)
         run: npm run documents:locked-pdf-test
       - name: A scan made of several pictures, or inside a form, is put together and read (negative controls)
@@ -351,8 +363,12 @@ jobs:
         run: npm run format:coverage-sheet-colour-test
       - name: Documents takes a file dragged onto the upload box (same kinds as the picker; a miss never leaves the page)
         run: npm run format:upload-drop-test
+      - name: Coverage on a phone gives a benefit's name the full row, amount and page under it
+        run: npm run format:coverage-phone-rows-test
       - name: Ask answer cards take their kind's colour and icon; a printed figure keeps a plain header
         run: npm run format:answer-sheet-colour-test
+      - name: Premiums lists what a total leaves out one item per sentence, every word kept
+        run: npm run format:premium-note-test
       - name: A long Coverage page points to the Benefits page search
         run: npm run benefit-table:find-benefit-link-test
       - name: Answer verification (a reversal, an exclusion heading, a dropped condition, a swapped unit or period, a neighbouring row's amount, a swapped or missing currency, a missing hash, a superseded document or the wrong person never passes; true statements in many phrasings still do; totals add only verified figures in one currency; every answer path's figures checked at save)

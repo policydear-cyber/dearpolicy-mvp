@@ -38,7 +38,7 @@ export function PlanProvider({ enabled, children }: { enabled: boolean; children
 export function PlanBadge() {
   const { status } = usePlanStatus();
   if (!status) return null;
-  return <Link href="/usage" className="plan-badge" data-plan={status.plan} data-testid="plan-badge" aria-label={`${status.name} plan. Open Plan usage`}>{status.name}</Link>;
+  return <Link href="/usage" className="plan-badge" data-plan={status.plan} data-testid="plan-badge" title={`${status.name} plan`} aria-label={`${status.name} plan. Open Plan usage`}>{status.name}</Link>;
 }
 
 /** One short upgrade line with one link, or nothing. */

@@ -59,6 +59,21 @@ function notRead(pages: PdfPage[], numbers: number[]): PdfPage[] {
   return pages.map((page) => (unread.has(page.pageNumber) ? { ...page, unreadable: true, notRead: true } : page));
 }
 
+/** With no reader left to try: the pages no reader looked at are "not read yet"; a page Baidu read and found too little
+ * text on (weak) is a page that could not be read, but only beside pages that were read: a document with almost no text
+ * anywhere stays a reading the service may still finish (ingest's "no reader looked" path, retried), never "upload a
+ * clearer copy" on Baidu's one empty answer. Pure. */
+export function leftUnread(pages: PdfPage[], remaining: number[], weak: number[]): PdfPage[] {
+  const left = new Set(remaining), readElsewhere = pages.reduce((sum, p) => sum + (left.has(p.pageNumber) ? 0 : p.text.trim().length), 0) >= 100;
+  const looked = new Set(readElsewhere ? weak.filter((n) => left.has(n)) : []);
+  return couldNotRead(notRead(pages, remaining.filter((n) => !looked.has(n))), [...looked]);
+}
+/** Pages a reader looked at and found too little text on: unreadable, but not "not read yet". */
+function couldNotRead(pages: PdfPage[], numbers: number[]): PdfPage[] {
+  const looked = new Set(numbers);
+  return looked.size ? pages.map((page) => (looked.has(page.pageNumber) ? { ...page, unreadable: true, notRead: false } : page)) : pages;
+}
+
 export async function completePdfPagesWithOcr(args: {
   accountId: string;
   /** The document being read: provenance and the reading cache. */
@@ -81,20 +96,22 @@ export async function completePdfPagesWithOcr(args: {
   // Baidu's hosted PaddleOCR reads first (BAIDU_AISTUDIO_TOKEN set); every page it gives no text for -- it is down,
   // slow, over quota, or the page came back empty -- is read by the hosted AI reader, exactly as before.
   let pages = args.pages, remaining = pageNumbers, probe: (() => Promise<void>) | undefined;
-  let wait: BaiduWaitState | undefined, waitingPages: number[] | undefined;
-  if (baidu) ({ pages, unread: remaining, probe, wait, waitingPages } = await completePdfPagesWithBaidu({ accountId: args.accountId, resourceId: args.resourceId, bytes: args.bytes, password: args.password, pages, pageNumbers, wait: args.baiduWait }));
+  let wait: BaiduWaitState | undefined, waitingPages: number[] | undefined, weak: number[] | undefined;
+  if (baidu) ({ pages, unread: remaining, probe, wait, waitingPages, weak } = await completePdfPagesWithBaidu({ accountId: args.accountId, resourceId: args.resourceId, bytes: args.bytes, password: args.password, pages, pageNumbers, wait: args.baiduWait }));
   // After Baidu could not be reached, the path probe runs once the AI reader is done, whatever it read.
   try {
     // Baidu is still reading: nothing is handed to the AI reader in this run.
     if (wait) throw new BaiduReadingPending(wait, waitingPages ?? []);
-    return await readRemaining(args, pages, remaining);
+    return await readRemaining(args, pages, remaining, weak ?? []);
   } finally { if (probe) await probe().catch(() => undefined); }
 }
 
-async function readRemaining(args: Parameters<typeof completePdfPagesWithOcr>[0], pages: PdfPage[], remaining: number[]): Promise<PdfPage[]> {
+async function readRemaining(args: Parameters<typeof completePdfPagesWithOcr>[0], pages: PdfPage[], remaining: number[], weak: number[] = []): Promise<PdfPage[]> {
   if (!remaining.length) return pages;
-  // The AI reader switched off (OCR_AI_READER=off): what Baidu did not read stays not read, and is named.
-  if (!documentReaderFor() || !aiPageReaderOn()) return notRead(pages, remaining);
+  // The AI reader switched off (OCR_AI_READER=off): what Baidu did not read stays not read, and is named. A page Baidu did
+  // read but found too little text on is not "not read yet" (that advice, Read again later, cannot help it): it is a page
+  // that could not be read, whose advice is to try once more and then a clearer copy (live 14 Dec).
+  if (!documentReaderFor() || !aiPageReaderOn()) return leftUnread(pages, remaining, weak);
   // A page that cannot be copied out of the file for the reader (a locked file pdf-lib cannot open, and the page is not
   // one image PDF.js can rebuild) is marked not read and named, and the other pages are still read (TE #410).
   const uncopied = new Set<number>();

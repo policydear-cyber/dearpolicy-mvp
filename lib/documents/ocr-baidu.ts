@@ -849,7 +849,9 @@ async function completeWithBaidu(args: {
   accountId: string; resourceId?: string; bytes: Uint8Array; password?: string; pages: PdfPage[]; pageNumbers: number[];
   /** Background reading: "start" on a reading's first run, then the state the previous run returned. */
   wait?: BaiduWaitState | "start";
-}): Promise<{ pages: PdfPage[]; unread: number[]; probe?: () => Promise<void>; wait?: BaiduWaitState; waitingPages?: number[] }> {
+}): Promise<{ pages: PdfPage[]; unread: number[]; probe?: () => Promise<void>; wait?: BaiduWaitState; waitingPages?: number[];
+  /** Pages Baidu did read but gave too little text for (weakPage): looked at, not "not read yet". */
+  weak?: number[] }> {
   const correlationId = resolveCorrelationId(undefined);
   const householdRef = pseudonymizeId(args.accountId);
   await overSpendCap(args.accountId);
@@ -861,8 +863,14 @@ async function completeWithBaidu(args: {
   const failures: string[] = [];
   const bytesHash = createHash("sha256").update(args.bytes).digest("hex");
   const choice = { provider: "baidu" as const, model: s.model };
+  // How much Baidu read of each page it gave too little text for (usable characters only, never the text).
+  const weak = new Map<number, number>();
   const accept = (got: { pageNumber: number; text: string }[]) => {
-    for (const p of got) if (typeof p?.text === "string" && !weakPage(p.text)) texts.set(p.pageNumber, p.text.trim());
+    for (const p of got) {
+      if (typeof p?.text !== "string") continue;
+      if (!weakPage(p.text)) { texts.set(p.pageNumber, p.text.trim()); weak.delete(p.pageNumber); }
+      else if (!texts.has(p.pageNumber)) weak.set(p.pageNumber, usableCharacters(p.text));
+    }
   };
   // Background reading: the state carried between runs (a copy: the caller's is never changed).
   const state: BaiduWaitState | null = args.wait === undefined || !s.background ? null
@@ -1041,5 +1049,10 @@ async function completeWithBaidu(args: {
     void recordEvent({ name: "documents.ocr_baidu.completed", correlationId, status: "success", householdRef,
       extra: { pagesRequested: args.pageNumbers.length, pagesRead: texts.size, pagesToFallback: unread.length, durationMs: Date.now() - started } });
   }
-  return { pages: merged, unread, probe: failures.length ? probeFor() : undefined };
+  // A page Baidu read and gave too little text for was a silent success: no history said why it stayed unread (live 14 Dec,
+  // a scanned first page). Counts only, never text.
+  const weakUnread = unread.filter((n) => weak.has(n));
+  if (weakUnread.length && args.resourceId) await recordProcessingFailure({ accountId: args.accountId, resourceType: "policy_document", resourceId: args.resourceId,
+    failureCode: "BAIDU_OCR_WEAK_PAGE", error: `pages ${weakUnread.map((n) => `${n} (${weak.get(n)} usable characters)`).join(", ")}: too little text to use; ${aiPageReaderOn() ? "sent to the AI reader (its own result is recorded separately)" : "not read again: the AI reader is switched off (OCR_AI_READER=off)"}` }).catch(() => undefined);
+  return { pages: merged, unread, probe: failures.length ? probeFor() : undefined, weak: weakUnread };
 }

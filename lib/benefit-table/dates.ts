@@ -20,3 +20,8 @@ export function printedDay(text: unknown): number | null {
 }
 /** Today in Singapore (UTC+8), as a day count. */
 export const singaporeDay = (now: Date) => Math.floor((now.getTime() + 8 * 3_600_000) / 86_400_000);
+/** A day count as Singapore prints a date: "17/01/2027". */
+export function dayText(day: number): string {
+  const d = new Date(day * 86_400_000), pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
+}

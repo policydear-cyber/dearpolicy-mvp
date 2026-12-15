@@ -105,3 +105,30 @@ test("the writer splits the two kinds, and the card shows the not-read one", () 
   assert.match(page, /\{unread && <div className="accuracy-warning" data-testid="pages-not-read-yet"><b>\{unread\.title\}<\/b>/);
   assert.match(page, /\{missing && <div className="accuracy-warning" data-testid="pages-not-read"><b>\{missing\.title\}<\/b>/);
 });
+
+// Live 14 Dec: a scanned first page Baidu read and gave almost no text for was called "not read yet" with "Use Read again
+// later", which cannot help it, and no history said why. A page a reader looked at is a page that could not be read.
+test("a page Baidu read with too little text is 'could not be read', beside pages that were read", async () => {
+  const { leftUnread } = await import("@/lib/documents/ocr");
+  const body = "Policy schedule. ".repeat(10);
+  const pages = [{ pageNumber: 1, text: "" }, { pageNumber: 2, text: body }, { pageNumber: 3, text: "" }] as Parameters<typeof leftUnread>[0];
+  const out = leftUnread(pages, [1, 3], [1]);
+  assert.deepEqual(out.map((p) => [p.pageNumber, !!p.unreadable, !!p.notRead]), [[1, true, false], [2, false, false], [3, true, true]]);
+  const note = [errors.unreadablePagesNote(out.filter((p) => p.unreadable && !p.notRead).map((p) => p.pageNumber)),
+    errors.notReadPagesNote(out.filter((p) => p.notRead).map((p) => p.pageNumber))].filter(Boolean).join(" ");
+  assert.equal(unreadablePagesAdvice(note)?.what, "Page 1 could not be read, so anything printed only there is not available.");
+  assert.equal(notReadPagesAdvice(note)?.what, "Page 3 is a scanned page that has not been read yet, so anything printed only there is not available.");
+  // No page read anywhere: every page stays "not read yet" (the service path, retried), never "a clearer copy".
+  const bare = leftUnread([{ pageNumber: 1, text: "" }, { pageNumber: 2, text: "x" }] as Parameters<typeof leftUnread>[0], [1], [1]);
+  assert.equal(bare[0].notRead, true);
+  // A weak page not among the remaining ones is left alone.
+  assert.deepEqual(leftUnread(pages, [3], [1]).map((p) => !!p.unreadable), [false, false, true]);
+});
+test("a page check keeps a page Baidu found too little text on as it was (Critic #435 H1)", async () => {
+  const { crossCheckKeepingUnread } = await import("@/lib/documents/ai-reader-switch");
+  const body = "Sum Assured\t100,000.00\n".repeat(3);
+  const pages = [{ pageNumber: 1, text: body }] as Parameters<typeof crossCheckKeepingUnread>[0];
+  const kept = await crossCheckKeepingUnread(pages, [1], [{ pageNumber: 1, text: "", unreadable: true, notRead: false }] as never);
+  assert.deepEqual(kept.unread, [1]);
+  assert.equal(kept.pages[0].text, body);
+});

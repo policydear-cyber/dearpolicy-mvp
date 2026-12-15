@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { assembleTable, coverKeyOf, sectionKeyOf, type Confirmation, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, declaredCurrency, type SourceDoc } from "@/lib/benefit-table/check";
-import { type ChatRow, amountsFromRows, asksForNobody, namesSomeone, intensiveCareRateOf, chatRows, planTableRows, printedDay, coverStart, coverLabels, citedPages, dropAgreeingDayRules, dropAmountPointers, dropPeopleShutOut, rowLabel, NARROWED_PAGES_NOTE, pagesToSend, keepLabelledAmounts, nameStatesMoney, noteLeftOutAmounts, noteListNotShown, noteBareSums, listNotShownNote, NO_ROWS_YET, renderTable } from "@/lib/benefit-table/chat";
+import { type ChatRow, amountsFromRows, asksForNobody, namesSomeone, intensiveCareRateOf, chatRows, planTableRows, printedDay, coverStart, coverLabels, citedPages, dropAgreeingDayRules, dropAmountPointers, dropPeopleShutOut, rowLabel, NARROWED_PAGES_NOTE, pagesToSend, keepLabelledAmounts, nameStatesMoney, noteLeftOutAmounts, noteListNotShown, noteWaitingUndated, noteWaitingHidden, eventUndated, noteAlsoInDocuments, alsoInNote, noteBareSums, listNotShownNote, NO_ROWS_YET, renderTable } from "@/lib/benefit-table/chat";
 import { escapeText, PAGES_LEFT_OUT, PAGES_NOTE, spouseMeant, type Household } from "@/lib/simple-chat/library";
 import { LEFT_OUT_AMOUNT, NOTHING_SHOWN, libraryGroups, readModelAnswer, stayBlock, stayDaysSaid, verifyAnswer } from "@/lib/simple-chat/verify";
 import { CONFIRM_AMOUNT_STEP } from "@/lib/simple-chat/declutter";
@@ -364,10 +364,10 @@ test("statements that are not amounts pass through unchanged", () => {
 });
 
 /** One chat turn through runSimpleChat with a scripted model, this household and (or without) its table. */
-async function turn(reply: (call: SimpleModelCall) => unknown, table: boolean | ReturnType<typeof tableWith>) {
+async function turn(reply: (call: SimpleModelCall) => unknown, table: boolean | ReturnType<typeof tableWith>, question = "I broke my hip, how much?") {
   const calls: SimpleModelCall[] = [];
   const model: SimpleModel = { choice: { provider: "anthropic", model: "test" }, async call(c) { calls.push(c); return { json: reply(c), stopReason: "end_turn", model: "test", usage: { input: 1, cacheWrite: 0, cacheRead: 0, output: 1 } }; } };
-  const context = { request: { accountId: HOUSE.accountId, familyMemberId: null, question: "I broke my hip, how much?", submittedQuestion: "I broke my hip, how much?" },
+  const context = { request: { accountId: HOUSE.accountId, familyMemberId: null, question, submittedQuestion: question },
     family: [{ id: "p1", display_name: "Lim Ah Kow", preferred_name: null, relationship: "self" }], people: [],
     conversation: { id: "c1", account_id: HOUSE.accountId, family_member_id: null, title: "t", revision: 1, state: { subjects: {} } }, token: {}, holdings: [] } as unknown as ChatContext;
   const saved: { answer: { nextSteps: string[]; statements?: { amount: { text: string } | null; text: string; basis?: string | null }[] }; state: { simpleChat: { turns: { report: { sentencesLeftOut: string[]; dropped: { why: string; kind?: string }[] } }[] } } }[] = [];
@@ -387,6 +387,24 @@ async function integration() {
     for (const b of ["Here is each adult's list.", "The documents are listed below.", "Each person's documents:", "Here's what each of you has.", "Your documents are as follows.", "These are the benefits."]) assert.deepEqual(await texts(b), [NOTHING_SHOWN], b);
     // "Following" and "below" in their plain sense introduce nothing (TE N4).
     for (const b of ["Nothing is paid following a stroke in the first year.", "An injury below the knee is covered.", "These are not covered by his plan.", "Your claim is below the limit."]) assert.ok(!(await texts(b)).includes(NOTHING_SHOWN), b);
+  });
+  await atest("in the app's chat turn, a what-if question shows a card inside its dated waiting period with the note under it; a told event keeps it hidden (TE #804: the hook's wiring)", async () => {
+    const waiting = (call: SimpleModelCall) => ({ ...hip(call), statements: hip(call).statements.map((x) => ({ ...x, eventFit: "on_list", waiting: { applies: "unsure", days: 90, from: "19/10/2026" } })) });
+    const said = async (q: string) => ((await turn(waiting, true, q)).saved.answer.statements ?? []).map((x) => (x.amount ? "[card] " : "") + x.text);
+    const asked = await said("If I break my hip in an accident, how much would I get?");
+    const at = asked.findIndex((x) => x.startsWith("[card]"));
+    assert.ok(at >= 0, asked.join(" | "));
+    assert.match(asked[at + 1], /a 90-day waiting period printed for this cover runs from 19\/10\/2026 to 17\/01\/2027\. If the event falls within this period, this amount is not paid/);
+    for (const q of ["I broke my hip, how much would I get if I claim?", "My hip is fractured. If it is covered, how much?", "I can no longer walk. If it is a hip fracture, how much?"]) {
+      const told = await said(q);
+      assert.ok(!told.some((x) => x.startsWith("[card]")), q);
+      // The cover left out is named with its waiting period, once (live 14 Dec: a S$300,000 cover went unexplained).
+      const notes = told.filter((x) => / \(Lim Ah Kow\): left out of this answer because its 90-day waiting period runs from 19\/10\/2026 to 17\/01\/2027, and an event within that period may not be paid\. If the event's date is after 17\/01\/2027, give the date and ask again; the insurer confirms\.$/.test(x));
+      assert.equal(notes.length, 1, told.join(" | "));
+      assert.ok(!told.some((x) => /S\$|\d{1,3},\d{3}/.test(x.replace(/\d{2}\/\d{2}\/\d{4}/g, "")) && x.includes("left out of this answer")), "no amount in the note");
+    }
+    // The what-if answer, whose card is shown, gets no such note.
+    assert.ok(!asked.some((x) => x.includes("left out of this answer")), asked.join(" | "));
   });
   await atest("in the app's chat turn, the table rides with the documents and the row's amount is what is saved", async () => {
     const t = await turn(hip, true);
@@ -1312,6 +1330,18 @@ test("a plan's own sum insured, whose name says nothing of what it pays on, says
     const fromNamed = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", row: named.id, text: "Cover.", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null }] }, [...rows, named], HOUSE);
     assert.equal((fromNamed.report.bareSums ?? []).length, 1, benefit);
   }
+  // TE #775 LOW pins: the whole plan name taken out wherever it stands, and a product or a plan name on its own.
+  {
+    const bareFor = (row: ChatRow) => (amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", row: row.id, text: "Cover.", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "any_event", waiting: null }] }, [...rows, row], HOUSE).report.bareSums ?? []).length;
+    for (const benefit of ["Sum Assured Assured Saver", "Basic Assured Saver Sum Assured", "Sum Assured (Assured Saver)"])
+      assert.equal(bareFor(sumRow("R963", "Assured Saver", { benefit, linkWhy: "the benefit table" })), 1, benefit);
+    // The name in another order is another name: "Assured" stays a word of the row, so it is not bare.
+    assert.equal(bareFor(sumRow("R964", "Assured Saver", { benefit: "Saver Assured Sum Assured", linkWhy: "the benefit table" })), 0);
+    for (const benefit of ["Shield Prime Sum Assured", "Gold Tier Sum Assured"])
+      assert.equal(bareFor(sumRow("R965", "Prime Protector", { product: "Shield Prime", plan: "Gold Tier", coverKey: coverKeyOf({ product: "Shield Prime", cover: "Prime Protector", plan: "Gold Tier" }), benefit, linkWhy: "the benefit table" })), 1, benefit);
+    // A name the row does not carry is never taken out.
+    assert.equal(bareFor(sumRow("R966", "Prime Protector", { product: "Shield Prime", plan: null, benefit: "Gold Tier Sum Assured", linkWhy: "the benefit table" })), 0);
+  }
   // A figure word left over is not the plan's name: "Guard 3" is another plan than "Guard 2".
   {
     const named = sumRow("R962", "Guard 2", { benefit: "Guard 3 Sum Assured", linkWhy: "the benefit table" });
@@ -1617,6 +1647,28 @@ test("a card inside a waiting period is never shown: the model gives the period 
   const old = ci("R950", "01/01/2020"), fresh = ci("R951", "20/10/2026");
   // Inside a period that applies, or may apply: hidden. Past it, or one that does not apply: shown.
   assert.deepEqual(shown(old, { applies: "yes", days: 90, from: "20/10/2026" }), { labels: 0, why: ["the event falls inside its 90-day waiting period"] });
+  // It is named with the period, and no other "left out" note is needed for it; a cover hidden for any other reason is not.
+  const hidden = (row: ChatRow, waiting: unknown, eventFit: unknown = "on_list") => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", text: "x", person: "Lim Ah Kow", document: null, quote: null, amount: null,
+    percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, row: row.id, eventFit, waiting }] }, [...rows, row], PRINTS, new Date("2026-10-23T02:00:00Z")).report;
+  const inside = hidden(old, { applies: "yes", days: 90, from: "20/10/2026" });
+  assert.deepEqual(inside.waitingHidden?.map((w) => [w.person, w.days, w.from, w.ends]), [["Lim Ah Kow", 90, "20/10/2026", "18/01/2027"]]);
+  assert.equal(inside.dropped[0].notFit, true);
+  const noted = noteWaitingHidden([] as { id: string; kind: string; text: string }[], inside, (id, text) => ({ id, kind: "uncertainty", text }));
+  assert.equal(noted.length, 1);
+  assert.match(noted[0].text, /^.+ \(Lim Ah Kow\): left out of this answer because its 90-day waiting period runs from 20\/10\/2026 to 18\/01\/2027/);
+  assert.equal(noteWaitingHidden(noted, inside, (id, text) => ({ id, kind: "uncertainty", text })).length, 1, "never twice");
+  assert.match(noted[0].text, /^CRITICAL ILLNESS PLAN, Critical Illness Benefit \(Lim Ah Kow\): .* within that period is not paid\. If the event's date is after 18\/01\/2027, give the date and ask again/);
+  assert.match(noteWaitingHidden([] as { id: string; kind: string; text: string }[], hidden(old, { applies: "unsure", days: 90, from: "20/10/2026" }), (id, text) => ({ id, kind: "uncertainty", text }))[0].text, /within that period may not be paid\./, "unsure: may");
+  // Two covers with a benefit of the same name, each inside its own period: one note each, by cover (TE #812 MED).
+  const early: ChatRow = { ...old, id: "R953", cover: "EARLY CRISIS COVER S$50,000", coverKey: coverKeyOf({ product: amb.product, cover: "EARLY CRISIS COVER", plan: null }) };
+  const two = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: ([[old.id, 90], [early.id, 60]] as const).map(([row, days]) => ({ kind: "amount", text: "x", person: "Lim Ah Kow", document: null, quote: null, amount: null,
+    percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, row, eventFit: "on_list", waiting: { applies: "yes", days, from: "20/10/2026" } })) }, [...rows, old, early], PRINTS, new Date("2026-10-23T02:00:00Z")).report;
+  const twoNotes = noteWaitingHidden([] as { id: string; kind: string; text: string }[], two, (id, text) => ({ id, kind: "uncertainty", text })).map((x) => x.text);
+  assert.equal(twoNotes.length, 2, twoNotes.join(" | "));
+  assert.ok(twoNotes.some((t) => t.startsWith("CRITICAL ILLNESS PLAN, ") && t.includes("90-day")) && twoNotes.some((t) => t.startsWith("EARLY CRISIS COVER, ") && t.includes("60-day")), twoNotes.join(" | "));
+  assert.ok(!twoNotes.some((t) => /50,000|S\$/.test(t)), "no figure from a cover's name");
+  for (const [w, fit] of [[{ applies: "yes", days: 90, from: null }, "on_list"], [null, "on_list"], [{ applies: "yes", days: 90, from: "20/10/2026" }, "not_on_list"]] as const)
+    assert.equal(hidden(w === null ? fresh : old, w, fit).waitingHidden, undefined, JSON.stringify([w, fit]));
   assert.equal(shown(old, { applies: "unsure", days: 90, from: "20/10/2026" }).labels, 0);
   assert.equal(shown(old, { applies: "yes", days: 90, from: "20/10/2026" }, "on_list", new Date("2027-01-18T02:00:00Z")).labels, 1);
   assert.equal(shown(old, { applies: "yes", days: 90, from: "20/10/2026" }, "on_list", new Date("2027-01-17T02:00:00Z")).labels, 0);
@@ -1649,6 +1701,158 @@ test("a card inside a waiting period is never shown: the model gives the period 
   assert.equal(both.report.labels.length, 0);
 });
 
+test("asked what would be paid, with no date for the event, a card inside a dated waiting period is shown with the day it ends (live 14 Dec)", () => {
+  const amb = rows.find((r) => r.person === "Lim Ah Kow" && r.benefit === "Ambulance Cost")!;
+  const row: ChatRow = { ...amb, id: "R970", cover: "CRITICAL ILLNESS PLAN", benefit: "Critical Illness Benefit", coverKey: coverKeyOf({ product: amb.product, cover: "CRITICAL ILLNESS PLAN", plan: null }), coverSince: "19/10/2026" };
+  const run = (question: string, waiting: unknown, earlier: string[] = [], now = new Date("2026-12-14T08:00:00Z")) => {
+    const fromRows = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ kind: "amount", text: "x", person: "Lim Ah Kow", document: null, quote: null, amount: null,
+      percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, row: row.id, eventFit: "on_list", waiting }] }, [...rows, row], HOUSE, now, question, earlier);
+    return fromRows;
+  };
+  const W = { applies: "unsure", days: 90, from: "19/10/2026" };
+  const asked = "What do we each get if diagnosed with a critical illness?";
+  const kept = run(asked, W);
+  assert.equal(kept.report.labels.length, 1, "shown");
+  assert.deepEqual(kept.report.waitingUndated, [{ label: kept.report.labels[0], name: kept.report.waitingUndated![0].name, person: "Lim Ah Kow", days: 90, from: "19/10/2026", ends: "17/01/2027" }]);
+  // The note sits under the card, once.
+  const { answer: a } = verifyAnswer(HOUSE, readModelAnswer(kept.json)!, [asked], new Set(kept.report.labels));
+  const noted = noteWaitingUndated(a.statements ?? [], kept.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }) as never);
+  const at = noted.findIndex((x) => x.amount);
+  assert.match(noted[at + 1].text, /: a 90-day waiting period printed for this cover runs from 19\/10\/2026 to 17\/01\/2027\. If the event falls within this period, this amount is not paid; the insurer confirms whether it does\.$/);
+  assert.equal(noted.length, (a.statements ?? []).length + 1);
+  // "yes" too, when nothing says when.
+  assert.equal(run(asked, { ...W, applies: "yes" }).report.labels.length, 1);
+  // The household says when, or that it has happened: the card stays hidden, as before.
+  for (const q of ["I was just diagnosed with cancer, what do I get?", "What do I get if diagnosed last week?", "If I am diagnosed today what do I get?", "What would I get if diagnosed on 01/12/2026?",
+    "What would I get if diagnosed on 1 Dec?", "My wife has been diagnosed with cancer. What would we get if we claim?", "I have cancer. What would I get?"])
+    assert.equal(run(q, W).report.labels.length, 0, q);
+  assert.equal(run(asked, W, ["She was diagnosed yesterday."]).report.labels.length, 0, "an earlier message said when");
+  // Not a question of what would be paid: today is the event's date, as before.
+  assert.equal(run("Diagnosed with cancer, what do I get?", W).report.labels.length, 0);
+  // A waiting period that cannot be dated is still never taken as over.
+  assert.equal(run(asked, { applies: "unsure", days: 90, from: null }).report.labels.length, 0);
+  // Past the period, or one that does not apply: shown with no note.
+  assert.equal(run(asked, W, [], new Date("2027-01-18T02:00:00Z")).report.waitingUndated, undefined);
+  assert.equal(run(asked, { ...W, applies: "no" }).report.waitingUndated, undefined);
+  assert.equal(run(asked, { ...W, applies: "no" }).report.labels.length, 1);
+  // Conservative (Critic, 14 Dec): only an explicit conditional counts as asking, and any past or present wording of the event counts as said.
+  assert.equal(eventUndated("How much would I get if I had a stroke?"), false);
+  assert.equal(eventUndated("What happens when I get diagnosed?"), false);
+  assert.equal(eventUndated("Would I get anything for cancer?"), false);
+  assert.equal(eventUndated("In case I get cancer, what is paid?"), true);
+  assert.equal(eventUndated("Suppose my husband gets a heart attack, what would we get?"), true);
+  assert.equal(eventUndated("What would we get if my wife is diagnosed with cancer?"), true);
+  assert.equal(eventUndated("If I were to be diagnosed with cancer, what would I get?"), true);
+  assert.equal(eventUndated("Should my wife get cancer, what do we receive?"), true);
+  for (const q of ["My wife can no longer walk. If it is a stroke, what would we get?", "She lost her sight. If this is due to cancer, what is paid?", "She is bedridden. If that turns out to be cancer, how much?", "He feels unwell. If the cause is cancer, what would we get?"])
+    assert.equal(eventUndated(q), false, q);
+  // A what-if whose clause opens with "they", "it", "these" but says no identity is still a what-if (TE #807 HIGH).
+  for (const q of ["If they diagnose me with cancer, what would I get?", "If they find a tumour in me, what is paid?", "If it happens to me and I get cancer, what would I get?",
+    "If that kind of thing happens and I have a stroke, what do we get?", "If these lumps turn into cancer, what would I get?", "If the result of my biopsy comes back as cancer next month, what would I get?",
+    "If it's ever cancer, what would I get?", "My knee hurts. If it is arthritis that's fine, but if I get cancer, what would I get?", "If they're diagnosed with cancer, what would they get?",
+    "If they were to get cancer, what would they get?", "If they are hospitalised with a stroke, what would they get?", "If it is diagnosed as cancer next year, what would I get?",
+    "If it was me who got cancer, what would I get?", "If that were to happen and I got cancer, what would I get?", "If this means I get cancer later, what would I get?",
+    "If the test shows cancer next month, what would I get?", "If it's cancer, what would I get?", "If it's Mum with cancer, what would she get?", "We have a family plan. If it's Mum with cancer, what would she get?",
+    "If it is a critical illness claim, what would I get?", "If it is cancer one day, what is paid?", "If that is a tumour, what would we get?", "My parents are old. If they are in hospital, what would they get?",
+    "We have two kids. If they are in hospital with dengue, what is paid?"])
+    assert.equal(eventUndated(q), true, q);
+  for (const q of ["If the diagnosis turns out to be a stroke, what would we get?", "She has pain. If it's cancer, what would we get?", "She has a lump. If that is a tumour, what would we get?", "If my lump is cancer, what would I get?", "I have two lumps. If they are cancer, what is paid?",
+    "If her cough is stage 3 lung cancer, what would she get?", "My dad can't speak properly. If it is a really serious kind of cancer, how much?", "She has a lump. If it's cancer in her breast, what is paid?",
+    "Mum can't walk. If it's a stroke with lasting damage, what would she get?", "Dad can't speak. If it is a stroke for him, what is paid?", "She has a lump. In case her lump is cancer, what is paid?", "She has a lump. If the lump in her breast is cancer, what is paid?",
+    "She can't walk. If it's caused by a stroke, how much?", "My dad has a lump, if it's cancer what would we get?",
+    "Dad can't walk and is slurring, if it's a stroke what do we get", "If Dad's cough is stage 3 lung cancer, what do we get?", "Dad is in pain, if they find it is cancer what do we get", "If my chest pain continues, what would I get?", "I have chest pain. If I have a heart attack, what would I get?", "If the bleeding doesn't stop, what is paid?",
+    "If this pain gets worse, what would I get?", "If I still have a fever tomorrow, what would I get?", "If my lump grows, what would I get?", "If the numbness spreads, what is paid?", "He has a growth. If the growth means cancer, how much?",
+    "She has a lump. If the lump is cancer, what is paid?", "She has pain. If the pain is due to cancer, what is paid?"])
+    assert.equal(eventUndated(q), false, q);
+  for (const earlier of ["My wife has cancer.", "The scan showed cancer.", "Doctors found a tumour in her.", "She is undergoing chemotherapy."])
+    assert.equal(eventUndated("What if we claim?", [earlier]), false, earlier);
+  assert.equal(eventUndated("And for my wife, if she gets a critical illness?", ["If I get a critical illness, what do I get?"]), true, "an earlier what-if is not a fact");
+  for (const q of ["Dad was diagnosed with cancer, what would we get?", "Dad had a stroke, would the policy pay?", "My wife is in hospital after the accident, what would she get?",
+    "He broke his leg playing football, what would we claim?", "Mum was admitted to hospital, would it pay for the stay?", "Alex got into a car accident, would the accident cover pay?",
+    "I was diagnosed with cancer last Tuesday, would I get anything?", "My husband passed away, what would we get?", "We were told the tumour is malignant. What would we receive?",
+    "Dad was diagnosed with cancer. If we claim, what would we get?", "Mum had a heart attack; if it is covered, what would she get?",
+    // TE #804 MED-HIGH: an event told as a fact in any words outside the "if" clause, or in an earlier message, keeps it hidden.
+    "My wife has stage 2 breast cancer. What would we get if we claim?", "Her scan showed cancer. If so, what do we get?", "The biopsy result is cancer. What if we claim?",
+    "My husband is on dialysis. What would we get if it is covered?", "Dad kena cancer. If we claim, how much?", "Cancer detected in my wife. What if we claim?",
+    "She is in the ward. If we claim, what would we get?", "He is terminally ill. What would we get if we claim?", "I lost consciousness. If it is covered, what do I get?",
+    "She has cancer; what if it spreads?", "We think she may have cancer. If so, what do we get?", "Once she is diagnosed, what would we get?",
+    "What would we get if we claim?", "If we claim, what would we get?"]) {
+    assert.equal(eventUndated(q), false, q);
+    assert.equal(run(q, W).report.labels.length, 0, q);
+  }
+  assert.equal(eventUndated("If I have a stroke, what would I get?"), true);
+  assert.equal(eventUndated("I have a stroke now, what would I get?"), false);
+  assert.equal(eventUndated("I had a stroke in 2025, what would I get?"), false);
+});
+test("in an answer about an event, a cover of the same kind the answer never mentions is named in one note, never with an amount (live 14 Dec)", () => {
+  const amb = rows.find((r) => r.person === "Lim Ah Kow" && r.benefit === "Ambulance Cost")!;
+  const mk = (id: string, cover: string, benefit: string, over: Partial<ChatRow> = {}): ChatRow => ({ ...amb, id, cover, benefit, coverKey: coverKeyOf({ product: amb.product, cover, plan: null }), ...over });
+  const ci = mk("R980", "CRITICAL ILLNESS PLAN", "Critical Illness Benefit");
+  const early = mk("R981", "EARLY CRISIS COVER", "Sum Assured");
+  const earlyTwin = mk("R982", "EARLY CRISIS COVER", "Coverage against 10 early critical illnesses");
+  const herEarly = mk("R983", "EARLY CRISIS COVER", "Sum Assured", { person: "Tan Mei Ling" });
+  const all = [...rows, ci, early, earlyTwin, herEarly];
+  const st = (row: string, over: Record<string, unknown> = {}) => ({ kind: "amount", text: "x", person: "Lim Ah Kow", document: null, quote: null, amount: null, percentOf: null, conditions: [],
+    alternativeGroup: null, perDay: null, ofBill: null, row, eventFit: "on_list", waiting: null, ...over });
+  const run = (statements: unknown[], now = new Date("2026-12-14T08:00:00Z")) => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements }, all, HOUSE, now, "What do I get if diagnosed with a critical illness?").report;
+  const got = run([st("R980")]);
+  assert.deepEqual(got.alsoIn, [{ cover: "EARLY CRISIS COVER", people: ["Lim Ah Kow"] }], "one entry for the cover's two rows; Tan Mei Ling has no card");
+  assert.equal(alsoInNote(got.alsoIn!), "Also in your documents, not part of this answer: EARLY CRISIS COVER (Lim Ah Kow). Ask about it by name to see what it pays and whether it applies.");
+  assert.doesNotMatch(alsoInNote(got.alsoIn!), /\d/, "no amount");
+  const noted = noteAlsoInDocuments([{ id: "a", kind: "amount", text: "x" }], got, (id, text) => ({ id, kind: "uncertainty", text }));
+  assert.equal(noted.length, 2);
+  assert.equal(noteAlsoInDocuments(noted, got, (id, text) => ({ id, kind: "uncertainty", text })).length, 2, "once");
+  // Any row of that cover named by the answer, in any statement (a fact, a ruled-out amount): the answer considered it.
+  assert.equal(run([st("R980"), { ...st("R982"), kind: "fact", amount: null }]).alsoIn, undefined);
+  assert.equal(run([st("R980"), st("R981", { eventFit: "not_on_list" })]).alsoIn, undefined);
+  // Not about an event, or no card of that kind: no note.
+  assert.equal(run([st("R980", { eventFit: "no_event" })]).alsoIn, undefined);
+  assert.ok(!run([st(amb.id)]).alsoIn?.some((x) => x.cover === "EARLY CRISIS COVER"), "an accident card brings no critical illness cover");
+  // At most four covers by name past five; five are all named (Critic #808 LOW 1, TE LOW).
+  const many = Array.from({ length: 6 }, (_, i) => ({ cover: `COVER ${String.fromCharCode(65 + i)}`, people: ["Lim Ah Kow"] }));
+  assert.match(alsoInNote(many), /COVER D \(Lim Ah Kow\); and 2 more\. Ask/);
+  assert.doesNotMatch(alsoInNote(many), /COVER E/);
+  assert.match(alsoInNote(many.slice(0, 5)), /COVER E \(Lim Ah Kow\)\. Ask/);
+  // The cover's kind from its other rows when this row's name says none (TE #808 MED): "LIVING CARE PLUS | Sum Assured".
+  const plus = (benefit: string, id: string) => mk(id, "LIVING CARE PLUS", benefit);
+  const withPlus = [...rows, ci, plus("Sum Assured", "R984"), plus("Coverage against 10 early critical illnesses", "R985")];
+  assert.deepEqual(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, withPlus, HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn, [{ cover: "LIVING CARE PLUS", people: ["Lim Ah Kow"] }]);
+  assert.equal(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...rows, ci, plus("Sum Assured", "R984")], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn, undefined, "no row says what kind: not named");
+  // The kind from a twin row that holds no figure (so only the kind fallback can name it; TE #810 LOW).
+  assert.deepEqual(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...rows, ci, plus("Sum Assured", "R984"), { ...plus("Coverage against 10 early critical illnesses", "R985"), figure: { kind: "none" } as never }], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn, [{ cover: "LIVING CARE PLUS", people: ["Lim Ah Kow"] }]);
+  // Said only counts as the whole name, for that person or no one, and never for a name of generic words (TE #810 MED).
+  const fact = (text: string, person: string | null = "Lim Ah Kow") => ({ ...st("R980"), kind: "fact", row: null, amount: null, person, text });
+  const coverNamed = (cover: string, said: ReturnType<typeof fact>) => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980"), said] }, [...rows, ci, mk("R987", cover, "Critical illness lump sum")], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn?.map((x) => x.cover);
+  assert.deepEqual(coverNamed("CRITICAL ILLNESS", fact("The plan pays on a critical illness.")), ["CRITICAL ILLNESS"]);
+  assert.deepEqual(coverNamed("CARE", fact("Take care.")), ["CARE"]);
+  assert.deepEqual(coverNamed("EARLY CRISIS COVER", fact("Tan Mei Ling's Early Crisis Cover pays on early stages.", "Tan Mei Ling")), ["EARLY CRISIS COVER"]);
+  assert.deepEqual(coverNamed("EARLY CRISIS COVER", fact("Her early-crisis cover is separate.", null)), undefined);
+  assert.deepEqual(coverNamed("EARLY CRISIS COVER", fact("An earlyish crisis covers nothing.")), ["EARLY CRISIS COVER"]);
+  // No number of any kind from a cover's name (TE #810 LOW).
+  for (const [cover, want] of [["CRITICAL 300K PLAN", "CRITICAL PLAN"], ["CRITICAL 300,000 PLAN", "CRITICAL PLAN"], ["CRITICAL $300k PLAN", "CRITICAL PLAN"], ["CRITICAL US$1M PLAN", "CRITICAL PLAN"], ["CRITICAL SHIELD (PW9)", "CRITICAL SHIELD (PW9)"], ["EJ7 CRITICAL RIDER", "EJ7 CRITICAL RIDER"]])
+    assert.deepEqual(coverNamed(cover, fact("Nothing else.")), [want], cover);
+  // A longer cover name said ("Living Care Plus") is not the shorter one ("LIVING CARE"); "Gold 65" said is not "Gold 70" (TE #810 MED-LOW).
+  const two = (a: string, b: string, said: string) => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980"), fact(said)] },
+    [...rows, ci, mk("R988", a, "Critical illness lump sum"), mk("R989", b, "Critical illness lump sum")], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn?.map((x) => x.cover);
+  assert.deepEqual(two("LIVING CARE", "LIVING CARE PLUS", "Your Living Care Plus pays early stages."), ["LIVING CARE"]);
+  assert.deepEqual(two("LIVING CARE", "LIVING CARE PLUS", "Your Living Care pays."), ["LIVING CARE PLUS"]);
+  assert.deepEqual(two("GOLD CRITICAL 65", "GOLD CRITICAL 70", "Gold Critical 65 is in force."), ["GOLD CRITICAL"]);
+  // Stripped names are tidy (TE #810 LOW).
+  for (const [cover, want] of [["CRITICAL CI-2000", "CRITICAL CI"], ["3rd Gen CRITICAL", "Gen CRITICAL"], ["CRITICAL_2000 PLAN", "CRITICAL PLAN"]])
+    assert.deepEqual(coverNamed(cover, fact("Nothing else.")), [want], cover);
+  // Named in the answer's words with no row: considered, not named again (TE #808 LOW).
+  assert.equal(run([st("R980"), { ...st("R980"), kind: "fact", row: null, amount: null, text: "Your Early Crisis Cover pays on early stages." }]).alsoIn, undefined);
+  // A money figure in a cover's own name never reaches the note (TE #808 LOW).
+  const figured = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...rows, ci, mk("R986", "CRITICAL CASH S$300,000 PLAN", "Critical illness lump sum")], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn;
+  assert.deepEqual(figured, [{ cover: "CRITICAL CASH PLAN", people: ["Lim Ah Kow"] }]);
+  // A waiver rider pays premiums, not the event's benefit: never named.
+  assert.equal(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...rows, ci, mk("R981", "WAIVER OF PREMIUM UPON CRITICAL ILLNESS", "Critical illness waiver")], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn, undefined);
+  // A premium row, a cover not in force or ended, and a row with no figure are never named.
+  for (const over of [{ premium: true as const }, { notInForce: "Manual Lapse" }, { coverEnded: "01/01/2026" }, { figure: { kind: "words", text: "as per schedule" } as never }]) {
+    const odd = [...rows, ci, mk("R981", "EARLY CRISIS COVER", "Sum Assured", over)];
+    assert.equal(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, odd, HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn, undefined, JSON.stringify(over));
+  }
+});
 test("a benefit the question asks about by name is never hidden as not described (live run 23 Oct, H7)", () => {
   const amb = rows.find((r) => r.person === "Lim Ah Kow" && r.benefit === "Ambulance Cost")!;
   const aid: ChatRow = { ...amb, id: "R960", benefit: "Mobility aid upon Accidental Total & Permanent Disablement" };
@@ -2492,6 +2696,18 @@ test("a total limit in ringgit or pounds is read the same way (parity)", () => {
     const row = r.rows.find((x) => /^Limit in total/.test(x.benefit));
     assert.equal(row?.figure.kind === "printed" && row.figure.currency, code, fig);
   }
+});
+test("the shut-out check works each row's label out once, never rebuilding the name tables per row and card (live 14 Dec: 4.1 s)", () => {
+  const src = readFileSync("lib/benefit-table/chat.ts", "utf8");
+  const fn = src.slice(src.indexOf("export function dropPeopleShutOut"), src.indexOf("const rowText = (r: ChatRow)", src.indexOf("export function dropPeopleShutOut")));
+  assert.match(fn, /const coverNames = coverLabels\(rows\), benefitNamesOf = benefitNames\(rows\);/);
+  assert.doesNotMatch(fn, /rowLabel\([^)]*coverLabels\(/);
+  // Many rows and several cards stay quick (the old way took seconds here).
+  const many: ChatRow[] = Array.from({ length: 400 }, (_, i) => ({ ...rows[0], id: `RX${i}`, product: `Product ${i % 20}`, cover: `Cover ${i % 40}`, benefit: `Benefit number ${i}` }));
+  const a = { summary: "Only Lim Ah Kow has it.", bottomLine: "Only Lim Ah Kow has it.", statements: [0, 1, 2, 3].map((i) => ({ kind: "amount", text: rowLabel(many[i], coverLabels(many)), amount: {}, personName: "Lim Ah Kow" })) };
+  const t0 = Date.now();
+  dropPeopleShutOut(a, many, HOUSE, a.statements.map((s) => s.text));
+  assert.ok(Date.now() - t0 < 1500, `took ${Date.now() - t0} ms`);
 });
 test("no total limit row unless the clause plainly prints one total in a stated currency for the row's own benefit", () => {
   const none = (wording: string, why: string, row: Record<string, unknown> = ciRow) =>

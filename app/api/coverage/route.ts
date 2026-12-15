@@ -10,6 +10,7 @@ import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { categoryRows, personKinds, wordingDescribes, type KindEntry } from "@/lib/coverage/table-figures";
 import { rowDetail, shortFigure } from "@/lib/benefit-table/headline";
 import { maskShownText } from "@/lib/chat/identity-numbers";
+import { sameName } from "@/lib/policies/shared-policy";
 import { documentCardTitle } from "@/lib/policies/document-name";
 import { notFullyRead, notFullyReadNote } from "@/lib/policies/not-fully-read";
 import { formatMoney } from "@/lib/format/currency";
@@ -37,7 +38,7 @@ async function tableRows(accountId:string,member:string,category:string,seen:{do
     // and a rider on one certificate give no one "own sum" (Critic M1).
     const ownSum=(documentId:string)=>{const sums=new Set((person?.covers??[]).filter(x=>x.source?.documentId===documentId).map(x=>{const sum=x.confirmation?.status==="corrected"?x.confirmation.sumInsured:x.sumInsured;return sum!=null?formatMoney(sum,x.currency):null;}).filter((x):x is string=>!!x));
       return sums.size===1?[...sums][0]:null;};
-    return categoryRows(category,person?.rows??[]).map(r=>{const f=shortFigure(r);const others=holders(r.source.documentId).filter(p=>p.id!==member).map(p=>p.name);
+    return categoryRows(category,person?.rows??[]).map(r=>{const f=shortFigure(r);const others=holders(r.source.documentId).filter(p=>p.id!==member).map(p=>person&&sameName(p.name,person.name)?`another household member named ${p.name}`:p.name);
       return{benefit:r.benefit,product:r.product,cover:r.cover,plan:r.plan,figure:f.text,note:f.note,detail:rowDetail(r)||null,document:name(r.source.documentId,r.source.document),page:r.source.page,excerpt:r.source.excerpt,
         shared:others.length?{others,ownSum:ownSum(r.source.documentId)}:null};});
   }catch(error){console.warn("Benefit table unavailable for Coverage:",error instanceof Error?error.message:error);return [];}

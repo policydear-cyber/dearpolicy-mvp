@@ -187,12 +187,13 @@ test("policies printing no end date fold into one line on Home: each name once, 
   assert.match(ui, /data-testid="home-dates-undated"/);
   assert.match(ui, /undatedCount > 1 \? null :/, "a single undated policy keeps its own row");
   assert.match(ui, /\{undatedCount\} policies/);
-  assert.match(ui, /undated\.join\("; "\)/, "names are parted by a semicolon: a name may hold a comma");
+  assert.match(ui, /<ul className="home-dates-names">\{undated\.map\(\(n\) => <li key=\{n\}>\{n\}<\/li>\)\}<\/ul>/, "one name per line: a name may hold a comma or semicolon");
+  assert.doesNotMatch(ui, /undated\.join\(/, "names are never joined into one run-on line");
   // "End date not printed" says what it means and what would change it, for one policy and for several (Live tester 12 Dec);
   // it never says a policy has no end, is in force, or is for life.
   assert.match(ui, /const UNDATED_MEANING_ONE = "No calendar end date was found in its documents, so DearPolicy can’t say when it ends\. A schedule or renewal notice that prints the date would show it here\.";/);
   assert.match(ui, /const UNDATED_MEANING_MANY = "No calendar end date was found in their documents, so DearPolicy can’t say when they end\. A schedule or renewal notice that prints the date would show it here\.";/);
-  assert.match(ui, /<p>\{undated\.join\("; "\)\}<\/p>\s*<p data-testid="home-dates-undated-meaning">\{UNDATED_MEANING_MANY\}<\/p>/, "the folded line of several");
+  assert.match(ui, /<ul className="home-dates-names">\{undated\.map[^\n]*<\/ul>\s*<p data-testid="home-dates-undated-meaning">\{UNDATED_MEANING_MANY\}<\/p>/, "the folded line of several");
   assert.match(ui, /<DateChip p=\{p\} \/><\/div><p data-testid="home-dates-undated-meaning">\{UNDATED_MEANING_ONE\}<\/p><\/li>\)/, "a single undated policy's own row");
   assert.equal((ui.match(/data-testid="home-dates-undated-meaning"/g) ?? []).length, 2);
   // "No end date" here also covers a printed "to age 99" or "lifetime" (no calendar date): the line never says nothing is printed (Test engineer #718).
@@ -203,5 +204,15 @@ test("policies printing no end date fold into one line on Home: each name once, 
   assert.doesNotMatch(readFileSync("lib/policies/undated-names.ts", "utf8"), /^import /m);
 });
 
+test("Life stages' Renewed? link lands on Home's Policy dates, which scrolls into view once loaded (Live tester 14 Dec)", () => {
+  assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /<Link href=\{`\$\{home\}#policy-dates`\}>Answer under Policy dates on Home<\/Link>/);
+  const ui = readFileSync("components/home-policy-dates.tsx", "utf8");
+  assert.match(ui, /<section className="home-dates" id="policy-dates"/);
+  assert.match(ui, /if \(!shown \|\| window\.location\.hash !== "#policy-dates"\) return;\n\s*document\.getElementById\("policy-dates"\)\?\.scrollIntoView\(\{ block: "start" \}\);\n\s*history\.replaceState\(history\.state, "", window\.location\.pathname \+ window\.location\.search\);\n\s*\}, \[shown\]\);/);
+  // The scroll waits for the list: hooks run before the early return, so the section exists when it fires.
+  assert.ok(ui.indexOf("if (!shown || window.location.hash") < ui.indexOf("if (!list?.length) return null;"));
+  // The sticky desktop header never covers the heading it scrolled to.
+  assert.match(readFileSync("app/globals.css", "utf8"), /\.home-dates \{ scroll-margin-top: 96px;/);
+});
 if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
 console.log(`policy-dates: ${passed} passed`);

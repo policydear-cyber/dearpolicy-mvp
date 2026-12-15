@@ -75,7 +75,8 @@ export function documentReadLabel(doc: { processing_status: string; processing_m
 
 /** The line the upload box shows once every document being read has finished. Names each partly read document's
  * unread pages (or says how many documents when there are several), so "ready" is never said of a document with a page
- * missing. `name` gives a document's household name. */
+ * missing. `name` gives a document's household name. A problem is said straight away: an opening "Finished." read as
+ * success (Test engineer walk-through, 14 Dec). */
 export function readingFinishedSummary<T extends { processing_status: string; processing_message: string | null }>(docs: T[], name: (doc: T) => string): { text: string; problem: boolean } {
   const failed = docs.filter((d) => d.processing_status === "failed").length;
   const partly = docs.filter((d) => d.processing_status === "ready" && !documentReadLabel(d).fullyRead);
@@ -89,7 +90,12 @@ export function readingFinishedSummary<T extends { processing_status: string; pr
       : `${name(partly[0])} wasn't fully read yet.`);
   } else if (partly.length > 1) parts.push(`${partly.length} documents weren't fully read yet.`);
   if (!parts.length) return { text: "Your documents are ready. Home has been updated.", problem: false };
-  return { text: `Finished. ${parts.join(" ")} See below for what to do.`, problem: true };
+  return { text: `${parts.join(" ")}${READING_FINISHED_TAIL}`, problem: true };
+}
+const READING_FINISHED_TAIL = " See below for what to do.";
+/** Whether an upload-box line is that end-of-reading summary, not a refused upload: it never gets "Not uploaded." */
+export function isReadingFinishedLine(text: string): boolean {
+  return text.endsWith(READING_FINISHED_TAIL);
 }
 
 /** The line shown while a document is read again, and how it is told apart from the notices that stay (delete, link). It

@@ -83,6 +83,10 @@ async function main() {
     const accept = read("app/api/policies/upload/accept.ts");
     for (const check of ["validateDocumentUpload(", "probeImageDecodes(", "DuplicateDocument", "createUserSupabaseClient(", "enqueuePolicyProcessing(", "activePredicate()"]) assert.ok(accept.includes(check), `accept.ts keeps ${check}`);
     assert.match(accept, /MULTIPART_MAX_BYTES = 4 \* 1024 \* 1024/, "under Vercel's ~4.5 MB request body limit");
+    // A repeated upload names the document by its card title, never its file name (TE walk-through 14 Dec).
+    assert.match(accept, /throw new DuplicateDocument\(documentCardTitle\(duplicate\.rows\[0\]\)\)/);
+    assert.match(accept, /SELECT id,original_filename,product_name,insurer,document_role,policy_number FROM policies WHERE account_id=\$1 AND file_hash=\$2/);
+    assert.ok(!/DuplicateDocument\([^)]*original_filename/.test(accept), "the duplicate message never carries the file name");
     const finalize = read("app/api/policies/upload/finalize/route.ts");
     assert.match(finalize, /readPolicyFile\(intent\.storageKey\)/, "finalize validates the STORED bytes");
     assert.match(finalize, /intent\.householdId !== ctx\.householdId \|\| intent\.userId !== ctx\.userId/);
@@ -235,7 +239,9 @@ async function main() {
     assert.match(source, /policy_schedule: "From the policy schedule", payment_record: "From a payment record"/, "the words for each source");
     assert.match(source, /: "From your documents";/, "an unknown source says the neutral words");
     assert.match(payments, /p\.oneOff\.map/, "a premium paid once is listed, not hidden");
-    assert.match(payments, /p\.note&&<p className="note">\{p\.note\}/, "what the total leaves out is said, as on Home");
+    // Said in full, one item per sentence (lib/format/premium-note.ts noteParts keeps every word: format:premium-note-test).
+    assert.match(payments, /p\.note&&<LeftOutNote note=\{p\.note\}\/>/, "what the total leaves out is said, as on Home");
+    assert.match(payments, /\{noteParts\(note\)\.map\(\(x, i\) => <li key=\{i\}>\{x\.lead\}\{x\.names \? <strong>\{x\.names\}<\/strong> : null\}\{x\.rest\}<\/li>\)\}/, "every part of the note is drawn");
     // Tester feedback 19 Nov: each person's total stands out under their name, per month and per year, one line per
     // stated currency; "so far" while a premium is missing; no "Home shows the same cost" (Home lists none) or "Newest first".
     assert.match(payments, /\{p\.totals\.length>0&&<PersonTotal p=\{p\}\/>\}/, "the total sits under the person's name");

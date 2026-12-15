@@ -48,17 +48,26 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
     }
     finally { setBusy(""); }
   }
+  // Life stages sends a passed end date here to be answered ("#policy-dates"): once the list is on screen, go to it.
+  const shown = !!list?.length;
+  // Once: the hash is taken off the address after the jump, so switching person on Home does not jump here again.
+  useEffect(() => {
+    if (!shown || window.location.hash !== "#policy-dates") return;
+    document.getElementById("policy-dates")?.scrollIntoView({ block: "start" });
+    history.replaceState(history.state, "", window.location.pathname + window.location.search);
+  }, [shown]);
   if (!list?.length) return null;
   const undated = undatedNames(list), undatedCount = list.filter((p) => p.state === "no_date").length;
-  return <section className="home-dates" data-testid="home-policy-dates" aria-labelledby="home-dates-title">
+  return <section className="home-dates" id="policy-dates" data-testid="home-policy-dates" aria-labelledby="home-dates-title">
     <div className="home-dates-head"><h2 id="home-dates-title">Policy dates</h2><Link href={`/life-stages?member=${encodeURIComponent(memberId ?? "")}`} className="text-link">Life stages →</Link></div>
     {error && <p className="home-dates-error" role="alert">{error}</p>}
     <ul>{list.map((p, i) => p.state === "no_date"
-      // Policies printing no end date share one line, where the first of them stood: the same chip is not repeated per policy.
+      // Policies printing no end date share one row, where the first of them stood: the same chip is not repeated per policy;
+      // each name on its own line (a name may hold a comma or semicolon, so names are never joined into one sentence).
       ? (list.findIndex((x) => x.state === "no_date") === i && undatedCount > 1
         ? <li key="undated" className="home-date no_date" data-state="no_date" data-testid="home-dates-undated">
           <div className="home-date-head"><strong>{undatedCount} policies</strong><DateChip p={p} /></div>
-          <p>{undated.join("; ")}</p>
+          <ul className="home-dates-names">{undated.map((n) => <li key={n}>{n}</li>)}</ul>
           <p data-testid="home-dates-undated-meaning">{UNDATED_MEANING_MANY}</p>
         </li>
         : undatedCount > 1 ? null : <li key={p.key} className="home-date no_date" data-state="no_date"><div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div><p data-testid="home-dates-undated-meaning">{UNDATED_MEANING_ONE}</p></li>)

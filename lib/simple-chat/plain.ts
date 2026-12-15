@@ -79,11 +79,28 @@ export function mergeSamePerson(statements: AnswerStatement[]): AnswerStatement[
   const first = new Map<string, AnswerStatement>();
   const names = new Map<string, string[]>();
   const out: AnswerStatement[] = [];
+  // A note the server put straight under a card that merged into an earlier one ("paid only for the conditions on this
+  // cover's own list ...") goes with it when the same words are already shown: one "each" card, one note (live 14 Dec:
+  // GROUP LIVING CARE for two people showed its note twice). A note with other words stays.
+  // The whole note is compared (kind, words, full words, conditions, source), and only with the notes under the card it
+  // merged into, so a note that says more, or a card's own note, always stays (TE #805 MED and LOW).
+  const noteKey = (s: AnswerStatement) => JSON.stringify([s.kind, s.text, s.fullText ?? null, s.conditions ?? [], s.basis ?? null, s.source ?? null, s.group ?? null, s.asOf ?? null, s.table ?? null]);
+  const notesUnder = new Map<string, Set<string>>();
+  // The merged card whose head's notes the next notes are compared with; the head whose notes are being collected.
+  let mergedInto: string | null = null, collecting: string | null = null;
   for (const s of statements) {
-    if (!s.amount || !s.personName) { out.push(s); continue; }
+    if (!s.amount || !s.personName) {
+      const note = !s.amount && !s.personName;
+      if (note && mergedInto !== null && notesUnder.get(mergedInto)?.has(noteKey(s))) continue;
+      if (note && collecting !== null) notesUnder.get(collecting)!.add(noteKey(s));
+      if (!note) mergedInto = collecting = null;
+      out.push(s); continue;
+    }
     const k = key(s);
     const head = first.get(k);
-    if (!head) { first.set(k, s); names.set(k, [s.personName]); out.push(s); continue; }
+    mergedInto = head ? k : null;
+    collecting = head ? null : k;
+    if (!head) { first.set(k, s); names.set(k, [s.personName]); notesUnder.set(k, new Set()); out.push(s); continue; }
     const list = names.get(k)!;
     if (!list.includes(s.personName)) list.push(s.personName);
   }

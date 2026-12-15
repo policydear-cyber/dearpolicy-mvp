@@ -22,6 +22,7 @@ import { pool } from "@/lib/db/client";
 import { malwareScanningIntentionallyDisabled } from "@/lib/scanning/adapter";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { maskIdentityText } from "@/lib/chat/identity-numbers";
+import { documentCardTitle } from "@/lib/policies/document-name";
 import { UPLOAD_COPY } from "@/lib/documents/upload-problems";
 import { noteOwnerChosen, noteOwnerUnsure } from "@/lib/policies/upload-owner";
 import { insertWithinDocumentLimit, mayAddDocument, PlanCheckUnavailable } from "@/lib/billing/household-plan";
@@ -39,7 +40,8 @@ export const TOO_LARGE_MESSAGE = "Files must be 50 MB or smaller. Split the docu
 export class NoFamilyMember extends Error {}
 export class FamilyMemberNotFound extends Error {}
 class DuplicateDocument extends Error {
-  constructor(public filename: string) {
+  /** The title the document's card shows, never its file name (no file names in user text). */
+  constructor(public title: string) {
     super();
   }
 }
@@ -69,7 +71,7 @@ export function uploadErrorResponse(error: unknown, request: NextRequest): NextR
   const reject = () => void recordEvent({ name: "upload.policy.rejected", correlationId, route: "/api/policies/upload", status: "failure", errorCategory: "validation" });
   if (error instanceof NoFamilyMember) { reject(); return NextResponse.json({ error: "Add the people your policies cover on the Family page first, then upload this document again." }, { status: 400 }); }
   if (error instanceof FamilyMemberNotFound) { reject(); return NextResponse.json({ error: UPLOAD_COPY.memberGone }, { status: 404 }); }
-  if (error instanceof DuplicateDocument) { reject(); return NextResponse.json({ error: `This exact document is already in DearPolicy as ${maskIdentityText(error.filename)}.` }, { status: 409 }); }
+  if (error instanceof DuplicateDocument) { reject(); return NextResponse.json({ error: `This exact document is already in DearPolicy as ${maskIdentityText(error.title)}.` }, { status: 409 }); }
   return null;
 }
 
@@ -116,11 +118,11 @@ export async function acceptPolicyUpload(args: {
     outcome = await createUserSupabaseClient(ctx.userId, async (client) => {
       const owner = await client.query<{ id: string }>(`SELECT id FROM family_members WHERE id=$1 AND account_id=$2 AND ${activePredicate()}`, [args.familyMemberId, ctx.householdId]);
       if (!owner.rows[0]) throw new FamilyMemberNotFound();
-      const duplicate = await client.query<{ id: string; original_filename: string }>(
-        `SELECT id,original_filename FROM policies WHERE account_id=$1 AND file_hash=$2 AND superseded_at IS NULL AND ${activePredicate()} LIMIT 1`,
+      const duplicate = await client.query<{ id: string; original_filename: string; product_name: string | null; insurer: string | null; document_role: string | null; policy_number: string | null }>(
+        `SELECT id,original_filename,product_name,insurer,document_role,policy_number FROM policies WHERE account_id=$1 AND file_hash=$2 AND superseded_at IS NULL AND ${activePredicate()} LIMIT 1`,
         [ctx.householdId, fileHash],
       );
-      if (duplicate.rows[0]) throw new DuplicateDocument(duplicate.rows[0].original_filename);
+      if (duplicate.rows[0]) throw new DuplicateDocument(documentCardTitle(duplicate.rows[0]));
       // A supersedesPolicyId must genuinely belong to this household.
       let verifiedSupersedesId: string | null = null;
       if (args.supersedesPolicyId) {

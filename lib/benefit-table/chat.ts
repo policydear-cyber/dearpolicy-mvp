@@ -10,7 +10,7 @@ import type { BenefitTable, Figure, PersonCover, TableRow } from "./assemble";
 import type { Source } from "./check";
 import { benefitNamesRead, figureText, periodWords } from "./assemble";
 import { benefitName, benefitNames, qualifierText } from "./headline";
-import { kindOfName } from "@/components/cover-kinds";
+import { coverSheet, kindOfName } from "@/components/cover-kinds";
 import type { Household } from "@/lib/simple-chat/library";
 import { documentId, escapeText, unreadable } from "@/lib/simple-chat/library";
 import { type ServerFigure, LEFT_OUT_AMOUNT, LEFT_OUT_FACT, docLabel, childrenSaid, conditionApplies, locateQuote, matchMember, membersNamedIn, readModelAnswer, rowWithContinuation, sentences, statesMoney, readStayRule, documentOwnWords, verifyAnswer, type StayRule } from "@/lib/simple-chat/verify";
@@ -18,7 +18,7 @@ import { CAP_WORDS, POLICY_START } from "./check";
 import { noteMultiple, sameNote, type Multiplier, type RowFacts } from "./multiplier";
 import { withoutChildLimit } from "./child-limit";
 import { kindSettled, kindsForInjury, namedKinds, rowFractureKind } from "./fracture-kind";
-import { printedDay, singaporeDay } from "./dates";
+import { dayText, printedDay, singaporeDay } from "./dates";
 import { moneyFiguresIn } from "@/lib/chat/answer-verification";
 import { MONEY_SIGN, anyMoneyFigures, statedCurrencyCode } from "@/lib/format/currency";
 import { PREMIUM } from "@/lib/coverage/table-figures";
@@ -70,6 +70,16 @@ export type RowReport = {
   /** The labels of cards for a list cover (critical illnesses, listed injuries) whose list the pages shown do not print
    * (eventFit "list_not_shown"): each gets a note that the insurer confirms whether the event is on the list. */
   listNotShown?: { label: string; name: string; person: string }[];
+  /** Cards shown although a dated waiting period has not ended, because the household gave no date for the event: each
+   * gets a note with the day the waiting period ends (noteWaitingUndated). */
+  waitingUndated?: { label: string; name: string; person: string; ends: string; from: string; days: number }[];
+  /** Cards left out because the event falls inside a dated waiting period: each gets a note naming the cover, its person
+   * and the period, even when the answer's own words name the cover (noteWaitingHidden). */
+  waitingHidden?: { name: string; person: string; ends: string; from: string; days: number; may: boolean; key: string }[];
+  /** Covers of the same kind as a card's (critical illness, death ...), held by a person who has a card, with a figure in
+   * the table, that the answer never mentions: named in one note so a documented benefit is never silently left out
+   * (noteAlsoInDocuments). */
+  alsoIn?: { cover: string; people: string[] }[];
   /** A card for a cover's own sum insured whose cover names no event it is paid on, given in an answer about an event
    * (noteBareSums). */
   bareSums?: { label: string; name: string; person: string; event: boolean; listed?: boolean }[];
@@ -722,7 +732,7 @@ export function renderTable(rows: ChatRow[]): string {
     `${documentId(r.docIndex)} page ${r.source.page}`].filter(Boolean).join(" | ");
   return `\n<benefit_table>
 Each person's benefit table, as their Coverage page shows it. One row per line: id | person | cover | benefit | qualifier | figure | conditions | where printed.
-For every statement that gives a row's amount, or points at one ("this amount"), set "eventFit": "on_list" when the row pays only for what a list names (critical illnesses, early critical illnesses, listed injuries) and the event asked about is on that list; "not_on_list" when it pays only for a list and the event is not on it (that card is never shown, so say in a fact that it is not on the list); "list_not_shown" when it pays only for a list and the pages shown do not print that list, or do not say whether the event is on it (the card is shown with a note that the insurer confirms it; never leave such a row out or call it not covered); "any_event" when the row is not limited to a list and pays on the event itself; "not_described" when the row pays only if a further thing happened that the household has not said happened, even one that often follows such an event (an ambulance was used, a hospital or intensive care stay, equipment bought, a death: that card is never shown either, so say in a fact what it needs); "no_event" when the question names no event (asking what a benefit is, or what a person has, is no event). For an event, give every row that pays on it, also one paid for a family member (per child, for a spouse), saying its condition. For a statement about an event ("on_list", "list_not_shown" or "any_event"), set "waiting" when a waiting period printed for the row's cover could apply to it: {"applies": "yes", "unsure" or "no" (whether it covers this event), "days": its length in days as printed (3 months is 90), "from": the date it runs from as printed for this person (the policy's issue, start or cover date, as DD/MM/YYYY)}; null when the cover prints no waiting period. The app compares those dates with today and never shows a card inside a waiting period that applies or may apply, so say why in a fact. Set "period" for every statement; for an amount whose cover prints its own period of cover (a trip's dates, a policy's start and end): {"from": its first day, "to": its last day, as printed (DD/MM/YYYY, "" when not printed), "eventOn": the date the event happened as the household said it (DD/MM/YYYY; today's date when they say it is happening now; "" when they did not say when)}; all three "" when no period is printed for the cover. Every policy on file is treated as in force: never say a cover has ended, expired, lapsed or not started because of a printed date or period, and never leave an amount out for that reason. Set "row" to the id of the row it gives and "rowBenefit" to that row's benefit name, copied exactly from the table ("" for a statement with no row; the app leaves out a card whose name is not its row's), and leave "amount" and "percentOf" null: the app fills in the row's figure. Give only amounts that are a row here, always with its id, also when you read the figure in another document (a premium on a tax invoice is the premium row); an amount no row shows is not given (say in a "fact" what the documents print instead). The person must be that row's person. A row "for child" or "per family" is only that; say so in the text. A projected figure is not guaranteed; say so.
+For every statement that gives a row's amount, or points at one ("this amount"), set "eventFit": "on_list" when the row pays only for what a list names (critical illnesses, early critical illnesses, listed injuries) and the event asked about is on that list; "not_on_list" when it pays only for a list and the event is not on it (that card is never shown, so say in a fact that it is not on the list); "list_not_shown" when it pays only for a list and the pages shown do not print that list, or do not say whether the event is on it (the card is shown with a note that the insurer confirms it; never leave such a row out or call it not covered); "any_event" when the row is not limited to a list and pays on the event itself; "not_described" when the row pays only if a further thing happened that the household has not said happened, even one that often follows such an event (an ambulance was used, a hospital or intensive care stay, equipment bought, a death: that card is never shown either, so say in a fact what it needs); "no_event" when the question names no event (asking what a benefit is, or what a person has, is no event). For an event, give every row that pays on it, also one paid for a family member (per child, for a spouse), saying its condition. For a statement about an event ("on_list", "list_not_shown" or "any_event"), set "waiting" when a waiting period printed for the row's cover could apply to it: {"applies": "yes", "unsure" or "no" (whether it covers this event), "days": its length in days as printed (3 months is 90), "from": the date it runs from as printed for this person (the policy's issue, start or cover date, as DD/MM/YYYY)}; null when the cover prints no waiting period. The app compares those dates with today and hides a card inside a waiting period that applies or may apply, unless the household gave no date for the event (then the card says when the period ends), so say in a fact what the waiting period covers and when it ends, never whether an amount is shown. Set "period" for every statement; for an amount whose cover prints its own period of cover (a trip's dates, a policy's start and end): {"from": its first day, "to": its last day, as printed (DD/MM/YYYY, "" when not printed), "eventOn": the date the event happened as the household said it (DD/MM/YYYY; today's date when they say it is happening now; "" when they did not say when)}; all three "" when no period is printed for the cover. Every policy on file is treated as in force: never say a cover has ended, expired, lapsed or not started because of a printed date or period, and never leave an amount out for that reason. Set "row" to the id of the row it gives and "rowBenefit" to that row's benefit name, copied exactly from the table ("" for a statement with no row; the app leaves out a card whose name is not its row's), and leave "amount" and "percentOf" null: the app fills in the row's figure. Give only amounts that are a row here, always with its id, also when you read the figure in another document (a premium on a tax invoice is the premium row); an amount no row shows is not given (say in a "fact" what the documents print instead). The person must be that row's person. A row "for child" or "per family" is only that; say so in the text. A projected figure is not guaranteed; say so.
 On an amount statement, set "multiplierNote" to "" unless one of the row's own conditions pays a multiple of its amount in one case (paid at double, doubled, twice, treble, N times, 150% of the amount) and the household's words about the event asked about now speak of that case (said it happened, or asked whether it pays more); then copy that one condition exactly as the row's conditions print it. The app keeps the row's single amount on the card and adds beside it, in the condition's own printed words, what is paid if that case applies, worked out within the row's maximum; never write that multiplied amount yourself, and never say whose case it is or that it applies. Example: a row's conditions print "Note: loss of sight in both eyes is paid at twice the amount" and the household writes "Tomas lost the sight in both eyes in the accident": set it to that note on Tomas's card. Leave it "" on every other statement.
 ${rows.map((r) => escapeText(line(r))).join("\n")}
 </benefit_table>`;
@@ -745,6 +755,92 @@ const onList = (fit: unknown) => fit === "on_list" || fit === "list_not_shown";
 const LIST_COVER = /\b(?:critical|dread|crisis|cancer|heart\s+attack|stroke|ci|(?:major|serious)\s+(?:illness|disease)|early[\s-]+(?:stage|critical)|specified|listed|scale|schedule\s+of\s+(?:injuries|conditions)|fractures?|dismemberment)\b/i;
 // A screening or check-up benefit is paid for a test, not a listed condition, whatever illness it names (TE #741 LOW 1).
 const listCover = (r: ChatRow) => { const t = `${r.cover} ${r.benefit} ${r.section ?? ""}`; return LIST_COVER.test(t) && !/\b(?:screening|check[\s-]?ups?|tests?|vaccinations?)\b/i.test(t); };
+/** A waiting period the model read as applying or maybe applying, with its length and start printed, that has not ended
+ * today: its days and first day. */
+function datedWaiting(raw: Record<string, unknown>, today: number): { days: number; from: number } | null {
+  const w = raw.waiting as { applies?: unknown; days?: unknown; from?: unknown } | null | undefined;
+  if (!w || typeof w !== "object" || w.applies === "no") return null;
+  const days = typeof w.days === "number" && Number.isInteger(w.days) && w.days > 0 ? w.days : null;
+  const from = printedDay(w.from);
+  return days != null && from != null && today < from + days ? { days, from } : null;
+}
+/** The household asks what would be paid if something happened ("what do we get if diagnosed with a critical illness"),
+ * and nothing they wrote says when, or that it has already happened. Then "today" is not the event's date: a card inside
+ * a dated waiting period is shown with the day that period ends, never hidden (live 14 Dec: a S$300,000 critical illness
+ * cover started 19/10/2026 was left out of "what do we each get if diagnosed", though most illnesses on its list have
+ * no waiting period and nobody said when). */
+/** Anything that says when, or that the event has happened or is happening: kept hidden as before (Critic #804 MED: "Dad was
+ * diagnosed with cancer, what would we get?" is not a "what if"). When unsure, it counts as said. */
+const WEEKDAY = "(?:mon|tues|wednes|thurs|fri|satur|sun)day";
+const EVENT_WORD = String.raw`(?:diagnosed|admitted|hospitali[sz]ed|warded|injured|hurt|operated|told|found|confirmed|discharged|treated|bitten|involved|knocked|hit|struck|in\s+(?:the\s+)?(?:hospital|icu|intensive|a\s+coma)|(?:a|an)\s+(?:\w+\s+)?(?:heart\s+attack|stroke|fall|fracture|seizure|surgery|operation|accident))`;
+const SAYS_WHEN = new RegExp([
+  String.raw`\b(?:today|tonight|yesterday|ago|just|already|currently|now|recently|earlier|lately|since)\b`,
+  String.raw`\b(?:last|this|past|on)\s+(?:night|morning|afternoon|evening|week|weekend|month|year|few|${WEEKDAY})\b`,
+  String.raw`\b${WEEKDAY}\b`,
+  // Was, were, had, got + an event word, with up to two words between ("was just told", "got into a car accident"): always said.
+  // ("If I were to be diagnosed" is a conditional, not a past event.) Present wording ("has cancer", "is in hospital") is a
+  // fact only outside a conditional clause, which EVENT_NAMED below checks.
+  String.raw`\b(?:was|were(?!\s+to\b)|had|got|gotten)\s+(?:\w+\s+){0,2}?${EVENT_WORD}\b`,
+  String.raw`\b(?:passed\s+away|died|broke|broken|fractured|crashed|fell|slipped|collapsed|suffered|sustained|underwent|developed|contracted|happened|occurred)\b`,
+  String.raw`\b(?:has|have)\s+been\b`,
+  String.raw`\b\d{1,2}\s*[/.-]\s*\d{1,2}(?:\s*[/.-]\s*\d{2,4})?\b`,
+  String.raw`\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)`,
+  String.raw`\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b`,
+  String.raw`\b(?:in|on|since)\s+(?:19|20)\d{2}\b`,
+].join("|"), "i");
+/** Any word for an illness, an injury, a treatment or a stay: the event. Broad on purpose (TE #804 MED-HIGH: "has stage 2
+ * breast cancer", "the scan showed cancer", "is on dialysis", "kena cancer" were read as "what if"). */
+const EVENT_NAMED = /\b(?:cancer\w*|tumou?r\w*|malignan\w*|carcinoma\w*|leuk\w*|lymphoma\w*|aneurysm\w*|stroke\w*|heart|cardiac|bypass|attack\w*|parkinson\w*|dementia|alzheimer\w*|diagnos\w*|biops\w*|scans?|x-?rays?|results?|doctors?|specialists?|chemo\w*|radio\w*|dialysis|transplant\w*|surger\w*|operat\w*|procedures?|treat\w*|therap\w*|hospital\w*|ward\w*|icu|intensive|a&e|emergency|coma\w*|unconscious\w*|consciousness|ill|illness\w*|sick\w*|unwell|disease\w*|conditions?|patients?|remission|terminal\w*|dying|die[ds]?|death|dead|deceased|passed|disab\w*|blind\w*|deaf\w*|paraly\w*|amputat\w*|injur\w*|hurt|fractur\w*|broke\w*|accident\w*|crash\w*|fell|fall\w*|kidney\w*|liver|lungs?|brain|organ\w*|critical\w*|pregnan\w*|miscarr\w*|disorders?|syndrome\w*|infect\w*|dengue|covid\w*)\b/i;
+/** A symptom: something already felt. Only ever context that keeps a card hidden, never the "what if" a clause asks about
+ * ("If my chest pain continues" is about pain the person has; TE #809 HIGH). */
+const SYMPTOM_NAMED = /\b(?:pain\w*|lumps?|cough\w*|slurr\w*|bleed\w*|faint\w*|collaps\w*|seizures?|numb\w*|swell\w*|fevers?|vomit\w*)\b/i;
+/** A conditional clause: from its marker to the next stop or question word ("if I have a stroke" in "If I have a stroke,
+ * what would I get?"). */
+const IF_CLAUSE = /\b(?:if|in\s+case|suppose|supposing|should\s+(?:\w+\s+){1,2}(?:be|get|need)|were\s+\w+\s+to)\b[^,.;:?!\n]*?(?=[,.;:?!\n]|\b(?:what|how|which|would|will|can|could|shall|then)\b|$)/gi;
+/** Something already there that a clause may say the cause of: a symptom, a finding or a test. */
+const THING = String.raw`(?:cause|reason|results?|problem|illness|condition|diagnosis|scans?|biops(?:y|ies)|tests?|lumps?|growths?|pain|aches?|headaches?|cough|symptoms?|mole|rash|bleeding|swelling|tumou?rs?|spots?|shadow|mass|cyst|fever|tiredness|weakness|numbness|fits?|seizures?|blackouts?|fainting|bruising|discharge)`;
+// "If they find it is cancer", "if the doctor says it is a stroke": the same as "if it is".
+const COND = String.raw`^(?:if|in\s+case|suppose|supposing)\s+(?:(?:they|the\s+doctors?|doctors?|the\s+tests?)\s+(?:find|finds|found|say|says|confirm|confirms|show|shows)\s+(?:that\s+)?)?`;
+// it/this/that/these/those, or my/his/her/our/their/your/the + a thing ("If my lump is cancer", "Supposing the cough is ...").
+// The thing may carry where it is ("the lump in her breast").
+const CAUSE_SUBJECT = String.raw`(?:it|this|that|these|those|(?:my|his|her|our|their|your|the|[\p{L}]+'s)\s+(?:[\p{L}'-]+\s+){0,2}?${THING}(?:\s+(?:in|on|of|at)\s+(?:[\p{L}'-]+\s+){0,1}[\p{L}'-]+)?)`;
+const IDENTITY = String.raw`(?:'s\s+caused\s+by|'re\s+caused\s+by|'s|'re|\s+(?:is|are|was|turns?\s+out\s+to\s+be|turned\s+out\s+to\s+be|(?:is|was|are)\s+due\s+to|(?:(?:is|was|are)\s+)?caused\s+by|could\s+be|might\s+be|may\s+be|proves?\s+to\s+be))`;
+// Up to four words before the illness, digits too ("stage 3 lung cancer", "some kind of cancer"), never a participle first.
+// A person or "with" in the gap makes it a what-if about someone ("If it's Mum with cancer"); after the illness it is not
+// ("If it's cancer in her breast" is a cause; TE #809 HIGH).
+const GAP = String.raw`\s+(?!\w+ed\b)(?:(?!(?:with|me|him|her|them|us|mum|mom|dad|mother|father)\b)[\p{L}\d'-]+\s+){0,5}?`;
+const EVENT_WORD_ONLY = EVENT_NAMED.source.replace(/^\\b/, "");
+// "they" only with the illness straight after ("If they are cancer"; "If they are in hospital" is a what-if, TE #809 MED).
+const CAUSE_CLAUSE = new RegExp(`${COND}(?:${CAUSE_SUBJECT}${IDENTITY}${GAP}|they${IDENTITY}\\s+(?:a\\s+|an\\s+)?(?!\\w+ed\\b))${EVENT_WORD_ONLY}`, "iu");
+/** "If the growth means cancer": "means" only with the illness straight after it ("If this means I get cancer later" is a
+ * what-if). */
+const CAUSE_MEANS = new RegExp(`${COND}${CAUSE_SUBJECT}\\s+means?\\s+(?:a\\s+|an\\s+)?${EVENT_WORD_ONLY}`, "iu");
+/** Words in a clause that make it a what-if even after "it is": a time to come, a person ("If it's Mum with cancer"), a claim. */
+const STILL_WHAT_IF = /\b(?:ever|later|one\s+day|someday|some\s+day|in\s+future|in\s+the\s+future|claim\w*)\b/i;
+/** Undated only when every word naming the event sits inside a conditional clause of this question, no earlier message
+ * names one outside such a clause, and nothing says when or that it happened. Anything else keeps the card hidden as before
+ * (safe side: a card shown inside its waiting period for an event that has happened is a wrong amount). */
+export function eventUndated(question: string, earlier: readonly string[] = []): boolean {
+  const clauses = question.match(IF_CLAUSE) ?? [];
+  if (!clauses.some((c) => EVENT_NAMED.test(c))) return false;
+  // "If it is a stroke", "if this turns out to be cancer", "if that's due to cancer": the clause names the cause of something
+  // that is already there (TE #804: "She can no longer walk. If it is a stroke..."), so it is not a "what if".
+  // Only "<it/this/the result ...> is/was/turns out to be <...>": the subject is something already there and the verb says
+  // what it is; "If they diagnose me", "If it happens to me", "If it's ever cancer" stay what-ifs (TE #807 HIGH).
+  // A bare "it", "this" or "they" points at something only when something came before: a sentence before the clause, or an
+  // earlier message ("If it's cancer, what would I get?" asked cold is a what-if; TE #807).
+  const before = question.slice(0, Math.max(0, question.search(IF_CLAUSE)));
+  // Any word before the conditional counts ("My dad has a lump, if it's cancer..."; Critic #809 MED).
+  const somethingThere = /\S/.test(before) || earlier.some((t) => /\S/.test(t));
+  const pronoun = (c: string) => /^\S+(?:\s+case)?\s+(?:it|this|that|these|those|they)\b/i.test(c);
+  if (clauses.some((c) => (CAUSE_CLAUSE.test(c) || CAUSE_MEANS.test(c)) && !STILL_WHAT_IF.test(c) && (somethingThere || !pronoun(c)))) return false;
+  const outside = (t: string) => t.replace(IF_CLAUSE, " ");
+  return ![question, ...earlier].some((t) => SAYS_WHEN.test(t) || EVENT_NAMED.test(outside(t)) || SYMPTOM_NAMED.test(outside(t)));
+}
+/** The note under a card shown inside a dated waiting period that the household gave no date for. */
+export function waitingUndatedNote(name: string, days: number, from: string, ends: string): string {
+  return `${name}: a ${days}-day waiting period printed for this cover runs from ${from} to ${ends}. If the event falls within this period, this amount is not paid; the insurer confirms whether it does.`;
+}
 function insideWaiting(raw: Record<string, unknown>, row: ChatRow, today: number, household: Household): string | null {
   // Only for an event: a cover listed with no event asked about ("what is Alex covered for") is not a payment.
   if (!onList(raw.eventFit) && raw.eventFit !== "any_event") return null;
@@ -931,6 +1027,11 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
   const pointed = pointedRows((json as { statements: Record<string, unknown>[] }).statements, rows, household);
   const ruledOut = new Map<string, string>();
   const today = singaporeDay(now);
+  // Rows kept although a dated waiting period has not ended, because no date was given for the event (eventUndated).
+  const undated = eventUndated(question, earlier);
+  const waitingKept = new Map<string, { days: number; from: number }>();
+  // Rows ruled out because the event falls inside a dated waiting period: the household hears which cover and until when.
+  const waitingHid = new Map<string, { days: number; from: number; may: boolean }>();
   for (const x of pointed) {
     const r = x && x.kind === "amount" && typeof x.row === "string" ? byId.get(x.row.trim().toUpperCase()) : undefined;
     // A cover still inside a waiting period for the event is ruled out with its twins, like one the event is not listed for.
@@ -950,8 +1051,14 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
       // card always says it is a limit and what it is printed for (scopeOnCard).
       : r.combinedLimit && (onList(x.eventFit) || x.eventFit === "any_event") && !(asksOverallMost(question) && readsAsLimit(r)) ? `${names(r)} is the most paid for several benefits together, not what this event pays`
       // A premium is charged, never paid on an event: no waiting period or cover dates hide it (live run 23 Oct, A6).
-      : PREMIUM_ROW.test(r.benefit) ? null : insideWaiting(x, r, today, household);
-    if (r && why) for (const o of rows) if (!ruledOut.has(o.id) && (o.id === r.id || (o.personId === r.personId && samePolicy(o, r) && o.qualifier === r.qualifier && sameBenefit(o.benefit, r.benefit)))) ruledOut.set(o.id, why);
+      : PREMIUM_ROW.test(r.benefit) ? null
+      : undated && datedWaiting(x, today) ? (waitingKept.set(r.id, datedWaiting(x, today)!), null)
+      : insideWaiting(x, r, today, household);
+    if (r && why) for (const o of rows) if (!ruledOut.has(o.id) && (o.id === r.id || (o.personId === r.personId && samePolicy(o, r) && o.qualifier === r.qualifier && sameBenefit(o.benefit, r.benefit)))) {
+      ruledOut.set(o.id, why);
+      const dated = why.startsWith("the event falls inside its ") ? datedWaiting(x, today) : null;
+      if (dated) waitingHid.set(o.id, { ...dated, may: (x.waiting as { applies?: unknown }).applies !== "yes" });
+    }
   }
   // Every row the model itself gives a card for: a person's own card from the model (with its own conditions) is never
   // replaced by a spread one made from another person's card (forNobody).
@@ -973,7 +1080,20 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
     // the event not on that list, is never shown (live run 23 Oct, H2). Decided per card, never read from the prose.
     // The answer says why only when its own words name the cover or benefit; otherwise the household hears an amount was
     // left out (Critic R143-2).
-    if (raw.eventFit === "not_on_list" || ruledOut.has(row.id) || ruledOut.has(named.id)) { report.dropped.push({ why: ruledOut.get(named.id) ?? ruledOut.get(row.id) ?? `the event is not on ${names(row)}'s list`, text, notFit: namesRow(said, row, rows) }); continue; }
+    if (raw.eventFit === "not_on_list" || ruledOut.has(row.id) || ruledOut.has(named.id)) {
+      // Inside a dated waiting period: the note names the cover and the period (noteWaitingHidden), so no other note is needed.
+      const hid = raw.eventFit === "not_on_list" ? undefined : waitingHid.get(named.id) ?? waitingHid.get(row.id);
+      if (hid && !row.premium) {
+        // Named by its cover and its benefit, so two covers with a benefit of the same name are told apart; one note per cover,
+        // person and period (TE #812 MED).
+        const cover = coverDisplayName(row.cover || row.product || ""), benefit = coverDisplayName(benefitName(row.benefit));
+        const name = !cover ? names(row) : !benefit || plainWords(benefit) === plainWords(cover) ? cover : `${cover}, ${benefit}`;
+        const w = { name, person: baseName(row.person), days: hid.days, from: dayText(hid.from), ends: dayText(hid.from + hid.days), may: hid.may,
+          key: `${baseName(row.person)}|${row.coverKey}|${hid.days}|${hid.from}` };
+        if (!(report.waitingHidden ??= []).some((o) => o.key === w.key)) report.waitingHidden.push(w);
+      }
+      report.dropped.push({ why: ruledOut.get(named.id) ?? ruledOut.get(row.id) ?? `the event is not on ${names(row)}'s list`, text, notFit: hid ? true : namesRow(said, row, rows) }); continue;
+    }
     const person = matchMember(household, typeof raw.person === "string" ? raw.person : null);
     if (!person || person !== baseName(row.person)) { report.dropped.push({ why: `the row is ${row.person}'s, not ${raw.person ?? "nobody's"}`, text }); continue; }
     // A row that pays for one kind of fracture ("(Other Fracture)", "Simple Fracture due to Accident: Arm"), when the
@@ -1169,6 +1289,9 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
         if (r.combinedLimit && (onList(raw.eventFit) || raw.eventFit === "any_event")) limitsOnEvent.push({ row: r, st });
         // A list cover whose list the pages shown do not print: its card is shown, never left out (missing wording is no
         // exclusion), and the answer says the insurer confirms whether the event is on the list (noteListNotShown).
+        const kept = r === row ? waitingKept.get(named.id) ?? waitingKept.get(row.id) : undefined;
+        if (kept && !r.premium) { const label = String(st.text), name = names(r), cut = label.startsWith(name) ? label.indexOf(": ", name.length) : -1;
+          (report.waitingUndated ??= []).push({ label, name: cut > 0 ? label.slice(0, cut) : name, person: baseName(r.person), days: kept.days, from: dayText(kept.from), ends: dayText(kept.from + kept.days) }); }
         if (r === row && raw.eventFit === "list_not_shown" && !r.premium) { const label = String(st.text), name = names(r), cut = label.startsWith(name) ? label.indexOf(": ", name.length) : -1;
           (report.listNotShown ??= []).push({ label, name: cut > 0 ? label.slice(0, cut) : name, person: baseName(r.person) }); }
         // A cover's own sum insured, where the cover's name says nothing of what it is paid on ("PruFlexiCash Protection
@@ -1247,6 +1370,8 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
   if (!rows.length && report.dropped.length)
     statements.push({ kind: "uncertainty", text: NO_ROWS_YET, person: null, document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null });
   const asked = (json as { question?: unknown }).question;
+  const alsoIn = alsoInDocuments(rows, (json as { statements: Record<string, unknown>[] }).statements, new Set(Object.keys(report.cards!)), new Set(ruledOut.keys()));
+  if (alsoIn.length) report.alsoIn = alsoIn;
   return { json: { ...(json as object), statements, ...(ask && !(typeof asked === "string" && asked.trim()) ? { question: ask } : {}) }, report };
 }
 /** A row's section and benefit together: "Simple Fracture or Other Fracture: Arm, Elbow, Wrist or Ribs (Other Fracture)". */
@@ -2232,11 +2357,130 @@ export function noteLeftOutAmounts<T extends { id: string; kind: string; text: s
     ...(missing ? [make("left-out-amount", LEFT_OUT_AMOUNT)] : [])];
 }
 
+/** A row's kind of cover: its benefit's own name first ("Coverage against 10 early critical illnesses"), else its cover's
+ * and product's ("Early Crisis Cover Provider" under a critical illness plan). "other" when neither says. */
+function rowKind(r: ChatRow): string {
+  const own = kindOfName(r.benefit).id;
+  return own !== "other" ? own : coverSheet(r.product ?? "", r.cover ?? "").card;
+}
+/** In an answer about an event: for each person with a card, the covers of the same kind as one of that person's cards that
+ * hold a figure in the table but that the answer never mentions (no statement names any of the cover's rows, none is ruled
+ * out, and none is carded). Not premiums, not covers marked not in force or ended. Live 14 Dec: the same two-person
+ * critical illness question showed a S$300,000 early critical illness cover in one answer and left it out of the next two. */
+export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unknown>[] | undefined, carded: Set<string>, ruled: Set<string>): { cover: string; people: string[] }[] {
+  const list = (statements ?? []).filter((x) => x && typeof x === "object");
+  if (!list.some((x) => x.kind === "amount" && typeof x.eventFit === "string" && x.eventFit !== "no_event")) return [];
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const named = new Set(list.flatMap((x) => (typeof x.row === "string" ? [x.row.trim().toUpperCase()] : [])));
+  // A cover is "mentioned" when any of its rows for that person is named, ruled out or carded.
+  const coverOf = (r: ChatRow) => `${baseName(r.person)}|${r.coverKey}`;
+  const mentioned = new Set([...named, ...ruled, ...carded].flatMap((id) => { const r = byId.get(id); return r ? [coverOf(r)] : []; }));
+  // A cover's kind: its row's own, else the first any of its rows for that person gives ("LIVING CARE PLUS" with a
+  // "Sum Assured" row beside "Coverage against 10 early critical illnesses"; TE #808 MED).
+  const coverKinds = new Map<string, string>();
+  for (const r of rows) { const k = rowKind(r); if (k !== "other" && !coverKinds.has(coverOf(r))) coverKinds.set(coverOf(r), k); }
+  const kindOf = (r: ChatRow) => { const k = rowKind(r); return k !== "other" ? k : coverKinds.get(coverOf(r)) ?? "other"; };
+  // A cover the answer names in its words, with no row, was considered too (TE #808 LOW).
+  // Each person's words: the statements about that person and those about no one (TE #810 MED: one person's Early Crisis
+  // Cover named in the answer is not the other person's).
+  const saidFor = (who: string) => list.filter((x) => typeof x.person !== "string" || !x.person.trim() || baseName(x.person) === who)
+    .map((x) => [x.text, x.fullText].filter((t) => typeof t === "string").join(" ")).join(" ").toLowerCase();
+  const kinds = new Map<string, Set<string>>();
+  for (const id of carded) {
+    const r = byId.get(id);
+    if (!r || r.premium) continue;
+    const k = kindOf(r);
+    if (k === "other") continue;
+    const who = baseName(r.person);
+    if (!kinds.has(who)) kinds.set(who, new Set());
+    kinds.get(who)!.add(k);
+  }
+  // For each cover name, the household's longer cover names that hold it as whole words ("living care plus" for "living care").
+  const allNames = [...new Set(rows.map((r) => (r.cover || r.product || "").trim().toLowerCase()).filter(Boolean))];
+  const longerNames = new Map(allNames.map((n) => [n, allNames.filter((m) => m !== n && m.length > n.length && namedIn(n, m, true))]));
+  const out = new Map<string, string[]>();
+  for (const r of rows) {
+    const who = baseName(r.person);
+    if (r.premium || r.notInForce || r.coverEnded || mentioned.has(coverOf(r)) || !kinds.get(who)?.has(kindOf(r))) continue;
+    // A waiver rider pays the premiums, never the event's benefit (Critic #808 LOW 3).
+    if (/\bwaiv/i.test(`${r.cover} ${r.benefit}`)) continue;
+    if (r.figure.kind !== "printed" && r.figure.kind !== "worked_out") continue;
+    // Never a figure in the note: any number in a cover's own name is taken out, with its sign and a k/m (TE #808, #810 LOW);
+    // a code glued to letters ("PW9", "EJ7") stays, so the cover can still be asked for by name (Critic #810 LOW).
+    // Matched on the name as printed ("Gold 65" said is not "Gold 70"), with any longer cover name of the household's that
+    // holds it taken out first ("LIVING CARE PLUS" said is not "LIVING CARE"; TE #810 MED-LOW).
+    const raw = (r.cover || r.product || "").trim();
+    const name = coverDisplayName(raw);
+    if (!name) continue;
+    let text = saidFor(who);
+    for (const longer of longerNames.get(raw.toLowerCase()) ?? []) text = text.split(longer).join(" ");
+    if (namedIn(raw, text)) continue;
+    const people = out.get(name) ?? [];
+    if (!people.includes(who)) people.push(who);
+    out.set(name, people);
+  }
+  return [...out.entries()].map(([cover, people]) => ({ cover, people }));
+}
+/** A cover's name as shown in a note: any number taken out, with its sign and a k/m, so no figure is ever shown (TE #808,
+ * #810 LOW); a code glued to letters ("PW9", "EJ7") stays (Critic #810 LOW). Empty when no letter is left. */
+function coverDisplayName(raw: string): string {
+  const name = raw.trim().replace(new RegExp(`(?:${MONEY_SIGN}\\s?\\d[\\d,.]*|(?<![\\p{L}\\d])\\d[\\d,.]*(?:st|nd|rd|th)?)(?:\\s?(?:k|m|mil|million|thousand)(?![\\p{L}\\d]))?`, "giu"), " ")
+    .replace(/[-_/]+(?=\s|$)/g, " ").replace(/(?:^|\s)[-_/]+/g, " ").replace(/\s+/g, " ").trim();
+  return /\p{L}/u.test(name) ? name : "";
+}
+/** Words any cover may be called by: a name of only these is never taken as said ("Take care", "a critical illness"). */
+const GENERIC_COVER_WORDS = new Set(("critical illness illnesses care cover coverage plan plus benefit benefits life health insurance protection sum assured insured "
+  + "basic rider group term accident accidental hospital medical early major the of and for with").split(" "));
+/** A cover's whole name, as words on word boundaries, in the answer's words; a name of generic words only never counts. */
+function namedIn(name: string, text: string, anyWords = false): boolean {
+  const words = name.toLowerCase().split(/[^\p{L}\d]+/u).filter(Boolean);
+  if (!words.length || (!anyWords && words.every((w) => GENERIC_COVER_WORDS.has(w)))) return false;
+  return new RegExp(`(?<![\\p{L}\\d])${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^\\p{L}\\d]+")}(?![\\p{L}\\d])`, "u").test(text);
+}
+const andList = (items: string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+export const alsoInNote = (items: { cover: string; people: string[] }[]) =>
+  `Also in your documents, not part of this answer: ${items.slice(0, items.length > 5 ? 4 : 5).map((x) => `${x.cover} (${andList(x.people)})`).join("; ")}${items.length > 5 ? `; and ${items.length - 4} more` : ""}. Ask about it by name to see what it pays and whether it applies.`;
+/** One note at the end naming the covers the answer left out (alsoInDocuments). */
+export function noteAlsoInDocuments<T extends { id: string; kind: string; text: string }>(statements: T[], report: RowReport, make: (id: string, text: string) => T): T[] {
+  if (!report.alsoIn?.length) return statements;
+  const text = alsoInNote(report.alsoIn);
+  return statements.some((s) => s.text === text) ? statements : [...statements, make("also-in-documents", text)];
+}
+
 /** The note under a card for a list cover whose list the pages shown do not print: the amount is what the cover pays if
  * the event is on its list, and the insurer confirms that. Missing wording is never an exclusion, and never a promise
  * (live check 13 Dec: an early-stage cancer question left out a S$50,000 early crisis cover and a S$100,000 critical
  * illness cover because the pages shown did not list the illnesses). */
 export const listNotShownNote = (label: string) => `${label.replace(/[.\s]+$/, "")}: paid only for the conditions on this cover's own list, which the pages shown do not print. If this is one of them, it pays the amount above; the insurer confirms whether it is.`;
+/** The note for a cover left out because the event falls inside its dated waiting period. */
+export function waitingHiddenNote(name: string, person: string, days: number, from: string, ends: string, may = false): string {
+  return `${name} (${person}): left out of this answer because its ${days}-day waiting period runs from ${from} to ${ends}, and an event within that period ${may ? "may not be" : "is not"} paid. If the event's date is after ${ends}, give the date and ask again; the insurer confirms.`;
+}
+/** One note for each cover left out because the event falls inside its dated waiting period (live 14 Dec: a S$300,000
+ * critical illness cover was left out of a told-event answer whose own words named the plan but never said why). */
+export function noteWaitingHidden<T extends { id: string; kind: string; text: string }>(statements: T[], report: RowReport, make: (id: string, text: string) => T): T[] {
+  const had = new Set(statements.map((s) => s.text));
+  const add = (report.waitingHidden ?? []).map((w) => waitingHiddenNote(w.name, w.person, w.days, w.from, w.ends, w.may)).filter((t) => !had.has(t));
+  return add.length ? [...statements, ...[...new Set(add)].map((t, i) => make(`waiting-hidden-${i + 1}`, t))] : statements;
+}
+/** Under each card kept inside a dated waiting period (no date given for the event), the day that period ends. */
+export function noteWaitingUndated<T extends { id: string; kind: string; text: string; amount?: unknown; personName?: string | null }>(statements: T[], report: RowReport, make: (id: string, text: string) => T): T[] {
+  const left = [...(report.waitingUndated ?? [])];
+  if (!left.length) return statements;
+  const had = new Set(statements.map((s) => s.text));
+  const out: T[] = [];
+  let n = 0;
+  for (const s of statements) {
+    out.push(s);
+    if (!s.amount) continue;
+    const at = left.findIndex((x) => x.label === s.text && x.person === baseName(s.personName ?? ""));
+    if (at < 0) continue;
+    const w = left.splice(at, 1)[0], text = waitingUndatedNote(w.name, w.days, w.from, w.ends);
+    if (!had.has(text)) { out.push(make(`waiting-undated-${++n}`, text)); had.add(text); }
+  }
+  return out;
+}
+
 export function noteListNotShown<T extends { id: string; kind: string; text: string; amount?: unknown; personName?: string | null }>(statements: T[], report: RowReport, make: (id: string, text: string) => T): T[] {
   // One note for each such card, found by its label and its person: two people's cards share a label, and only the one
   // given as "list_not_shown" gets the note (Critic #741 MED 2).
@@ -2426,7 +2670,11 @@ export function dropPeopleShutOut<T extends { kind: string; text: string; fullTe
   const cards = statements.filter((s) => s.amount);
   // The rows behind the cards: the row whose server label a card reads.
   const labelled = new Set(labels);
-  const carded = rows.filter((r) => cards.some((c) => c.text === rowLabel(r, coverLabels(rows), benefitNames(rows)) && labelled.has(c.text)));
+  // Each row's label is worked out once: before, both name tables were rebuilt for every row and card, which took
+  // seconds on a household with hundreds of rows (live 14 Dec: 4.1 s of a 4-amount answer's checks).
+  const coverNames = coverLabels(rows), benefitNamesOf = benefitNames(rows);
+  const cardTexts = new Set(cards.map((c) => c.text).filter((t) => labelled.has(t)));
+  const carded = cardTexts.size ? rows.filter((r) => cardTexts.has(rowLabel(r, coverNames, benefitNamesOf))) : [];
   const rowText = (r: ChatRow) => [r.product, r.cover, r.plan, r.benefit].join(" ").toLowerCase();
   // Y is shut out of a cover the answer itself shows is Y's: a card of Y's, or Y's own row for a carded benefit, of the
   // kind the sentence names. A card of Y's for another cover says nothing about it ("Only Alex has the Term Life

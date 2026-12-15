@@ -29,6 +29,26 @@ t("identical cards for two people become one card naming both, and the first per
   assert.doesNotMatch(JSON.stringify(merged), /Desmond's/);
   assert.match(merged[0].basis!, /each person's Personal Accident sum insured of S\$600,000/);
 });
+t("a note under a card that merges into an earlier one is shown once when its words are the same (live 14 Dec, GROUP LIVING CARE)", () => {
+  const note = (id: string, text: string) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }) as unknown as AnswerStatement;
+  const list = "Living Care: paid only for the conditions on this cover's own list, which the pages shown do not print.";
+  const merged = mergeSamePerson([card("a", "Tan Desmond"), note("list-not-shown-1", list), card("b", "Ong Charmaine"), note("list-not-shown-2", list), note("s9", "Another point.")]);
+  assert.deepEqual(merged.map((s) => s.id), ["a", "list-not-shown-1", "s9"]);
+  // Different words stay; a repeated note under a card that did not merge stays; a model point with no person stays.
+  assert.deepEqual(mergeSamePerson([card("a", "Tan Desmond"), note("n1", list), card("b", "Ong Charmaine"), note("n2", "Other words.")]).map((s) => s.id), ["a", "n1", "n2"]);
+  assert.deepEqual(mergeSamePerson([card("a", "Tan Desmond"), note("n1", list), card("b", "Ong Charmaine", { amount: { text: "S$60,000", currencyResolved: true, illustration: false } }), note("n2", list)]).map((s) => s.id), ["a", "n1", "b", "n2"]);
+  assert.deepEqual(mergeSamePerson([card("a", "Tan Desmond"), note("n1", list), card("b", "Ong Charmaine"), { ...note("n2", list), personName: "Ong Charmaine" }]).map((s) => s.id), ["a", "n1", "n2"]);
+  // The whole note must match: a condition, longer full words or another source page keep it (TE #805 MED).
+  const ids = (b: Partial<AnswerStatement>) => mergeSamePerson([card("a", "Tan Desmond"), note("n1", list), card("b", "Ong Charmaine"), { ...note("n2", list), ...b }]).map((s) => s.id);
+  assert.deepEqual(ids({ conditions: ["Only if the claim is made within 90 days."] }), ["a", "n1", "n2"]);
+  assert.deepEqual(ids({ fullText: list + " Only within 90 days." }), ["a", "n1", "n2"]);
+  assert.deepEqual(ids({ source: { policyName: "Group Certificate", page: 3, citationIds: [] } }), ["a", "n1", "n2"]);
+  assert.deepEqual(ids({}), ["a", "n1"], "control");
+  // Compared only with the notes under the card it merged into: the same words under another card earlier do not count (TE #805 LOW).
+  assert.deepEqual(mergeSamePerson([card("x", "Tan Desmond", { text: "Other." }), note("n0", list), card("a", "Tan Desmond"), card("b", "Ong Charmaine"), note("n2", list)]).map((s) => s.id), ["x", "n0", "a", "n2"]);
+  // Only straight under the merged card: after another card, the same words stay.
+  assert.deepEqual(mergeSamePerson([card("a", "Tan Desmond"), note("n1", list), card("b", "Ong Charmaine"), card("c", "Ong Charmaine", { text: "Other." }), note("n2", list)]).map((s) => s.id), ["a", "n1", "c", "n2"]);
+});
 t("cards that differ in a figure, a condition, a page or a basis amount are never merged", () => {
   assert.equal(mergeSamePerson([card("a", "Tan Desmond"), card("b", "Ong Charmaine", { amount: { text: "S$60,000", currencyResolved: true, illustration: false } })]).length, 2);
   assert.equal(mergeSamePerson([card("a", "Tan Desmond"), card("b", "Ong Charmaine", { conditions: [] })]).length, 2);
