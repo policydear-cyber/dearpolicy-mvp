@@ -120,3 +120,18 @@ test("Life stages: once any upload was read, a person with nothing on file keeps
   await expect(page.locator("main")).toContainText("No policies on file for Wei Ming yet.");
   await expect(page.getByTestId("unread-uploads-line")).toHaveCount(0);
 });
+
+test("Coverage (benefit table): a PDF waiting for its password is said to need it, never called unreadable", async ({ page }) => {
+  const locked = { ...failed("l"), processing_error: "This PDF is password protected and was uploaded without its password." };
+  await mock(page, { table: true, policies: [failed("a"), locked] });
+  await page.goto("/coverage");
+  const lockedNote = page.getByTestId("table-locked");
+  await expect(lockedNote).toContainText("One PDF needs its password before it can be read.");
+  await expect(lockedNote.getByRole("link", { name: "Documents page" })).toHaveAttribute("href", "/policies");
+  await expect(page.getByTestId("table-not-readable")).toContainText("One document could not be read.");
+  await page.unroute("**/api/**");
+  await mock(page, { table: true, policies: [locked] });
+  await page.goto("/coverage");
+  await expect(page.getByTestId("table-locked")).toBeVisible();
+  await expect(page.getByTestId("table-not-readable")).toHaveCount(0);
+});
