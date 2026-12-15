@@ -557,9 +557,18 @@ test("a daily card that starts after the whole stay described pays nothing for i
   assert.deepEqual(noteStayBeforeDailyStart([card], { ...report, days: { [label]: [{ fromDay: 11, maxDays: 30, alone: false }] } }, 5)[0], card, "not a stay row");
   assert.deepEqual(noteStayBeforeDailyStart([card], { ...report, days: { [label]: [{ fromDay: 11, maxDays: 30, alone: false, stay: true }, { fromDay: 11, maxDays: 30, alone: false }] } }, 5)[0], card, "mixed");
   const at = (benefit: string, excerpt = "", cover = "PLAN") => stayRow({ cover, benefit, section: null, conditions: [], source: { excerpt } as never });
-  assert.ok(at("Daily Hospital Cash Benefit"));
+  // Only a row that counts its days as days of the stay; a name alone is not enough.
+  assert.ok(!at("Daily Hospital Cash Benefit"), "name only");
+  assert.ok(!at("ICU Daily Benefit"), "name only");
   assert.ok(at("Daily Benefit", "S$100 per day of confinement in hospital"));
-  assert.ok(at("ICU Daily Benefit"));
+  assert.ok(at("Daily Benefit", "S$100 per day in hospital from day 4"));
+  assert.ok(at("ICU Daily Benefit", "S$200 for each day in intensive care from the 2nd day of ICU"));
+  assert.ok(at("Hospital Cash", "from the 4th day of hospitalisation"));
+  assert.ok(at("Hospital Cash", "from day 4 of the hospital stay"));
+  assert.ok(!at("Convalescence Allowance", "S$40 per day once out of hospital, from the 3rd day"), "out of hospital");
+  assert.ok(!at("Daily Allowance", "S$40 per day after leaving the hospital, from the 3rd day"), "after leaving");
+  assert.ok(!at("Post-confinement Allowance", "S$40 per day from the 3rd day"), "post-confinement");
+  assert.ok(!at("Hospital Cash", "S$30 per day from the 11th day onwards"), "first day not said to be of the stay");
   assert.ok(!at("Temporary Total Disablement Benefit", "S$50 per day from the 8th day of disablement, after hospitalisation"), "disablement");
   assert.ok(!at("Daily Benefit", "S$50 per day of medical leave"), "no hospital word");
   assert.ok(!at("Hospital Recuperation Benefit", "S$40 per day of recuperation after discharge"), "recuperation");
@@ -571,11 +580,11 @@ test("a daily card that starts after the whole stay described pays nothing for i
   assert.ok(at("D. Daily Hospital Cash Benefit", "A Benefit of $30 per day shall be payable after the 10th day of Hospital stay, up to a maximum of thirty (30) days continuously."), "after the 10th day of the stay");
   assert.ok(at("Hospital Cash", "payable following the 3rd day of confinement"), "following the 3rd day");
   assert.ok(!at("Hospital Income", "S$40 per day for 30 days following hospitalisation"), "following hospitalisation");
-  assert.ok(!at("Hospital Daily Benefit", "per day after the hospital stay ends"), "after the stay");
-  // The pipeline marks a hospital cash row as a stay row.
-  assert.ok(Object.values(checked.report.days ?? {}).flat().length === 0 || Object.values(checked.report.days ?? {}).flat().every((r) => r.stay));
-  const twelve = answer2(CASH_ROW, [{ row: rowNamed(/Hospital Cash/), perDay: { stayDays: 12 }, text: "Hospital cash." }], ["he was in hospital 12 days"]);
-  assert.ok(Object.values(twelve.report.days ?? {}).flat().length > 0 && Object.values(twelve.report.days ?? {}).flat().every((r) => r.stay));
+  assert.ok(!at("Hospital Daily Benefit", "S$40 a day after the hospital stay ends, from the 2nd day"), "after the stay");
+  // The pipeline marks a row as a stay row from its own words.
+  const days = (quote: string) => Object.values(answer2({ ...CASH_ROW, quote }, [{ row: rowNamed(/Hospital Cash/), perDay: { stayDays: 12 }, text: "Hospital cash." }], ["he was in hospital 12 days"]).report.days ?? {}).flat();
+  assert.match(readFileSync("lib/benefit-table/chat.ts", "utf8"), /\.\.\.\(stayRow\(r\) \? \{ stay: true \} : \{\}\)/, "each daily row is marked from its own words");
+  assert.ok(days(CASH_ROW.quote).every((r) => !r.stay), "\"from the 11th day onwards\": not said to be of the stay");
   // Wired in the chat turn, for the stay the latest message describes.
   assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /answer\.statements = noteStayBeforeDailyStart\(answer\.statements, fromRows\.report, stayDaysSaid\(\[message\]\)\);/);
 });

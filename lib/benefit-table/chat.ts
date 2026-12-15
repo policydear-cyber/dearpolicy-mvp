@@ -1750,17 +1750,19 @@ function dayRulesIn(sentence: string): { starts: number[]; maxes: number[] } {
  * it when it reads the rule itself (verify stayPays); the table's own first paid day decides when the page check reads none
  * (live 15 Dec: a 5-day stay got a S$30-a-day card that starts on day 11, and nothing said it pays nothing). Only when every
  * row behind the card's label starts after the stay. */
-/** A daily row whose days are days in hospital: its own words speak of a hospital stay, and none of days off work,
- * disablement or recovery at home ("Temporary Total Disablement S$50 per day from the 8th day of disablement" counts days
- * of disablement, which a short stay does not end; TE #850 MED). */
-const STAY_WORDS = /\b(?:hospital|hospitali[sz](?:ation|ed)|confine(?:d|ment)|in-?patient|admi(?:tted|ssion)|warded|intensive\s+care|icu)\b/i;
-// Any word for days outside the stay rules the row out, so a doubt keeps the card (TE #850: "from the 4th day after
-// discharge from hospital", "per day of rehabilitation following hospitalisation"). "After" alone does not: a real
-// schedule prints "payable after the 10th day of Hospital stay" (Critic #850 LOW, checked on the live row).
-const NOT_STAY_WORDS = /\b(?:disab(?:led|lement|ility)|incapacit\w*|medical\s+leave|sick\s+leave|recuperat\w*|convalesc\w*|home\s+(?:care|nursing)|unable\s+to\s+work|off\s+work|outpatient|out-patient|discharg\w*|post[-\s]?hospital\w*|(?:after|following)\s+(?:(?:a|the|each|his|her|their)\s+)?(?:hospital\w*|stay|confinement|admission|release)|rehabilit\w*|recover\w*)\b/i;
+/** A daily row whose days are days in hospital: only when its own words count the paid days as days OF the stay ("after the
+ * 10th day of Hospital stay", "from the 4th day of hospitalisation", "per day of confinement", "per day in hospital").
+ * Anything else keeps its card and its first-day condition: a wrong "pays nothing" hides a documented benefit (TE #850:
+ * days of disablement, days after discharge, "per day once out of hospital, from the 3rd day" all name a hospital and are
+ * not days of the stay). */
+const ORDINAL = String.raw`(?:\d{1,3}(?:st|nd|rd|th)?|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|fifteenth|twentieth|thirtieth)`;
+const STAY_NOUN = String.raw`(?:(?:continuous|consecutive|any|each|the|a|one)\s+)*(?:hospital(?:i[sz]ation)?(?:\s+stay)?|confinement|in-?patient\s+stay|stay\s+in\s+hospital|admission|intensive\s+care|icu)`;
+const DAY_OF_STAY = new RegExp(String.raw`\b${ORDINAL}\s+(?:(?:consecutive|continuous)\s+)?day\s+(?:of|in)\s+${STAY_NOUN}\b|\bday\s+\d{1,3}\s+of\s+${STAY_NOUN}\b|\bper\s+day\s+(?:of|in)\s+${STAY_NOUN}\b|\b(?:for\s+)?each\s+day\s+(?:of|in)\s+${STAY_NOUN}\b`, "i");
+// A backstop only: any of these words beside it still keeps the card.
+const NOT_STAY_WORDS = /\b(?:disab(?:led|lement|ility)|incapacit\w*|medical\s+leave|sick\s+leave|recuperat\w*|convalesc\w*|home\s+(?:care|nursing)|unable\s+to\s+work|off\s+work|outpatient|out-patient|discharg\w*|post[-\s]?hospital\w*|rehabilit\w*|recover\w*)\b/i;
 export function stayRow(r: Pick<TableRow, "cover" | "benefit" | "section" | "conditions" | "source">): boolean {
-  const text = [r.cover, r.benefit, r.section ?? "", ...r.conditions, r.source?.excerpt ?? ""].join(" ");
-  return STAY_WORDS.test(text) && !NOT_STAY_WORDS.test(text);
+  const text = [r.cover, r.benefit, r.section ?? "", ...r.conditions, r.source?.excerpt ?? ""].join(" ").replace(/\s+/g, " ");
+  return DAY_OF_STAY.test(text) && !NOT_STAY_WORDS.test(text);
 }
 export function noteStayBeforeDailyStart<T extends { kind: string; text: string; fullText?: string; amount?: unknown }>(statements: T[], report: RowReport, stay: number | null): T[] {
   if (!stay || !Number.isInteger(stay) || stay < 1) return statements;
