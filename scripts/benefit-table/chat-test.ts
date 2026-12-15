@@ -2012,6 +2012,19 @@ test("in an answer about an event, a cover of the same kind the answer never men
     ["ZenSure Critical Plan: S$980 (in force)\n- the policy is terminated upon payout", "Terminated"], ["The ZenSure cover is Terminated.", "Terminated"]] as const)
     assert.ok(said(text, "Lim Ah Kow", status), text);
   assert.ok(said("Tan's ZenSure plan is marked Manual Lapse.", "Tan Mei Ling"), "another person's words");
+  // The status describing a word after it is not this cover's status (TE #881 LOW).
+  for (const [text, status] of [["The ZenSure contract reads cancelled policies get a pro-rated refund.", "Cancelled"], ["ZenSure shows terminated benefits in grey.", "Terminated"],
+    ["The ZenSure benefit shows lapsed premiums are recovered from the payout.", "Lapsed"], ["ZenSure lists the status of surrendered policies in Section 9.", "Surrendered"]] as const)
+    assert.ok(said(text, "Lim Ah Kow", status), text);
+  assert.equal(said("The ZenSure cover is listed as Terminated since 3 March 2024.", "Lim Ah Kow", "Terminated"), undefined, "a date may follow");
+  // Two lapsed covers of one product that this note could name: a product word names neither; the cover's own word names
+  // that one only (Critic #881 LOW).
+  const twinRows = [...rows, ci, { ...early, product: "ZenSure Critical Plan", notInForce: "Manual Lapse" },
+    { ...mk("R987", "HEARTGUARD CRISIS COVER", "Coverage against 30 critical illnesses"), product: "ZenSure Critical Plan", notInForce: "Manual Lapse" }];
+  const twinSaid = (text: string) => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980"), { ...st("R980"), kind: "fact", row: null, amount: null, text }] }, twinRows, HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.lapsedOfKind?.map((x) => x.cover);
+  assert.deepEqual(twinSaid("The ZenSure cover is marked Manual Lapse."), ["EARLY CRISIS COVER", "HEARTGUARD CRISIS COVER"]);
+  assert.deepEqual(twinSaid("The Crisis Cover rider is marked Manual Lapse."), ["EARLY CRISIS COVER", "HEARTGUARD CRISIS COVER"], "a word both share names neither");
+  assert.deepEqual(twinSaid("The HeartGuard rider is marked Manual Lapse."), ["EARLY CRISIS COVER"]);
   // The chat says it: the hook adds the note to the answer.
   assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /answer\.statements = noteLapsedOfKind\(answer\.statements, fromRows\.report, /);
   // Not about an event: none.

@@ -2515,7 +2515,12 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
     // Lapse" above the note naming the same rider). The printed status itself, never any lapse word: "the policy is
     // terminated once the benefit is paid" or "if premiums are not paid, the plan lapses" says nothing about this cover's
     // schedule (TE #881 D1).
-    if (lapsed && saysStatus(text, statusWords(r.notInForce!), ownWords(r))) continue;
+    // When another lapsed cover of the same product could be named in this note for this person, the product's words name
+    // neither, so only the cover's and plan's own words count (Critic #881 LOW: two "Manual Lapse" riders of one plan).
+    // Nor any word the other cover's names share with this one's.
+    const twins = lapsed ? rows.filter((o) => o !== r && o.notInForce && baseName(o.person) === who && o.product === r.product && o.coverKey !== r.coverKey && kinds.get(who)?.has(kindOf(o))) : [];
+    const shared = new Set(twins.length ? [{ cover: null, product: r.product, plan: null }, ...twins].flatMap((o) => ownWords(o as never)).map((w) => w.toLowerCase()) : []);
+    if (lapsed && saysStatus(text, statusWords(r.notInForce!), ownWords(r).filter((w) => !shared.has(w.toLowerCase())))) continue;
     // Lapsed: one entry per cover and status as printed, so one person's status is never said for another (TE #872 D1).
     const status = lapsed ? statusWords(r.notInForce!) : "";
     const key = lapsed ? `${name}\u0000${status}` : name;
@@ -2546,6 +2551,8 @@ function coverDisplayName(raw: string): string {
  * sentence that only uses the status's word as a verb ("is terminated upon payment of the benefit") says nothing about
  * this cover's schedule (TE #881 D1, D2). */
 const STATUS_IF = /\b(?:if|once|after|would|could|unless|when|whenever|until|whether|should|may|might)\b/i;
+/** What may follow a reported status: a preposition, a joining word, or a figure of a date. */
+const STATUS_AFTER = "on|in|at|since|from|by|as|under|per|with|according|so|and|which|because|for|\\d+|jan\\w*|feb\\w*|mar\\w*|apr\\w*|may|jun\\w*|jul\\w*|aug\\w*|sep\\w*|oct\\w*|nov\\w*|dec\\w*";
 /** Words that report a status as marked on a schedule, right before it ("is marked Manual Lapse"). */
 const MARKED_AS = ["marked", "marked as", "shown as", "shows", "showing", "listed as", "status", "status is", "status of", "says", "reads"];
 const NEGATION = /\b(?:not|no|nothing|never|none|neither|nor)\b|n['\u2019]t\b/i;
@@ -2554,7 +2561,10 @@ export function saysStatus(text: string, status: string, words: string[]): boole
   const want = status.toLowerCase().replace(/[^\p{L}\d]+/gu, " ").trim();
   return text.split(/(?<=[.!?;:])\s+|\n+/).some((sentence) => {
     const flat = ` ${sentence.toLowerCase().replace(/[^\p{L}\d]+/gu, " ").trim()} `;
-    const frame = MARKED_AS.find((f) => flat.includes(` ${f} ${want} `));
+    // The status ends its phrase: after it, the sentence ends, a clause breaks, or a preposition or a date follows ("is
+    // marked Manual Lapse, so", "listed as Terminated on its schedule"); never a word it describes ("shows terminated
+    // benefits in grey", "reads cancelled policies get a refund"; TE #881 LOW).
+    const frame = MARKED_AS.find((f) => new RegExp(` ${f} ${want} (?:$|(?:${STATUS_AFTER}) )`).test(flat));
     if (!frame || STATUS_IF.test(flat) || !words.some((w) => namedIn(w, sentence, true))) return false;
     // No negation before the status, nor in its own clause after it ("is marked Manual Lapse, which does not apply");
     // a later clause may ("…, so it is not counted here").
