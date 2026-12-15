@@ -61,7 +61,8 @@ test("A person with nothing on file, while uploaded documents wait for an owner,
   assert.doesNotMatch(note.slice(note.indexOf("if(waiting>0)"), note.indexOf("return <div", note.indexOf("if(waiting>0)") + 20)), /is \{name\}'s|belongs? to \{name\}/, "never says the waiting documents are this person's");
   const css = readFileSync("app/globals.css", "utf8");
   assert.match(css, /\[data-testid="person-nothing-yet"\] > \.text-link \{[^}]*min-height: 44px/, "the upload link is finger-sized");
-  assert.match(css, /\.unclaimed-panel \{ scroll-margin-top: var\(--sp-4\); \}/, "no fixed top bar to clear (Test engineer, PR 817)");
+  assert.match(css, /\.unclaimed-panel \{ scroll-margin-top: var\(--sp-4\); \}/, "a phone has no top bar (Test engineer, PR 817)");
+  assert.match(css, /@media \(min-width: 901px\) \{ \.unclaimed-panel \{ scroll-margin-top: 96px; \} \}/, "clears the sticky top bar on computers (Critic, PR 823)");
 });
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
