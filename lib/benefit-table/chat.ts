@@ -2524,7 +2524,8 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
 export function statusWords(status: string): string {
   const s = status.replace(/\s+/g, " ").trim();
   const noDates = s.replace(/\b\d{1,4}[./-]\d{1,2}[./-]\d{1,4}\b|\b\d{1,2}[ -](?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?[ -,]*\d{2,4}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4}\b/gi, " ");
-  return /\d/.test(noDates) ? "" : s;
+  // Nor a status with a currency in it, whatever its digits look like ("Terminated - SGD 12.30.10"; TE #872 LOW).
+  return /\d/.test(noDates) || new RegExp(MONEY_SIGN).test(s) ? "" : s;
 }
 /** A cover's name as shown in a note: any number taken out, with its sign and a k/m, so no figure is ever shown (TE #808,
  * #810 LOW); a code glued to letters ("PW9", "EJ7") stays (Critic #810 LOW). Empty when no letter is left. */

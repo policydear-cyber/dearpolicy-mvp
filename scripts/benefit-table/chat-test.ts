@@ -1979,6 +1979,10 @@ test("in an answer about an event, a cover of the same kind the answer never men
   // A figure in the status is never said; dates are (TE #872 D2).
   assert.equal(statusWords("Surrendered - S$1,200 paid"), "");
   assert.equal(statusWords("Paid up 5000"), "");
+  assert.equal(statusWords("Terminated - SGD 12.30.10"), "", "a currency in the status: never said (TE #872 LOW)");
+  assert.equal(statusWords("Lapsed - S$ 01/03/2024"), "");
+  assert.equal(statusWords("Lapsed 2024-03-01"), "Lapsed 2024-03-01");
+  assert.equal(statusWords("Lapsed 3 DEC 2024"), "Lapsed 3 DEC 2024", "a month in capitals is not a currency");
   assert.equal(statusWords("Lapsed 01/03/2024"), "Lapsed 01/03/2024");
   assert.equal(statusWords("Manual Lapse (12.03.2024)"), "Manual Lapse (12.03.2024)");
   assert.equal(statusWords("Terminated 3 Mar 2024"), "Terminated 3 Mar 2024");
