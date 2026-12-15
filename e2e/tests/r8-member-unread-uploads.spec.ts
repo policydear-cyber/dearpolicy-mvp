@@ -105,3 +105,23 @@ test("Ask: the owner keeps 'Enter it in Documents'", async ({ page }) => {
   await expect(welcome.getByTestId("chat-locked-note")).toContainText("Enter it in Documents");
   await expect(welcome.getByTestId("chat-nothing-readable")).toContainText("none of yours has been read yet. Documents shows what to do for each one.");
 });
+
+// While the unread count loads, no page offers an upload step it then swaps for the unread line (Test engineer, PR 848).
+for (const role of ["owner", "member"] as const) {
+  test(`${role}: while the upload list loads, Premiums, Coverage, benefits and Life stages say no upload step first`, async ({ page }) => {
+    for (const [path, ready] of [["/records", "no-premiums-yet"], ["/coverage", null], ["/schedule", null], ["/life-stages", null]] as const) {
+      await mock(page, { role, policies: [failed("a"), failed("b")] });
+      let release!: () => void;
+      const held = new Promise<void>((r) => { release = r; });
+      await page.route("**/api/policies", async (route) => { await held; await route.fallback(); });
+      await page.goto(path);
+      if (ready) await expect(page.getByTestId(ready), path).toBeVisible();
+      else await expect(page.locator("main"), path).toContainText(/Nothing here yet\.|No benefits yet\.|No policies on file for Wei Ming yet\./);
+      await expect(page.locator("main"), path).not.toContainText(/Upload a|can upload/);
+      await expect(page.getByTestId("coverage-upload-first"), path).toHaveCount(0);
+      release();
+      await expect(page.getByTestId("unread-uploads-line"), path).toBeVisible();
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    }
+  });
+}
