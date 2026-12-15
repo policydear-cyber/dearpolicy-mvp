@@ -679,7 +679,7 @@ export default function PoliciesPage() {
           <div className="document-main">
           <div className="document-head">
             <div className="policy-logo" data-card={coverSheet(documentName(policy), documentName(policy)).card}>{(shownInsurer(policy.insurer) ?? documentName(policy)).slice(0, 2).toUpperCase()}</div>
-            <div className="document-title"><strong>{documentName(policy)}</strong>{(policy.processing_status === "failed" && !processing) || (processing && policy.processing_stalled) ? null : <span>{processing ? readingWaitCopy(policy.processing_stage, waitedMinutes).eta : [shownInsurer(policy.insurer) ?? "Insurer not known yet", cardKindLabel(readAsPolicyDocument(policy) ? "Policy document" : roleLabel(policy.document_role), authorityLabel(policy)), authorityLabel(policy), ...numbers].filter(Boolean).join(" · ")}</span>}
+            <div className="document-title"><strong>{documentName(policy)}</strong>{(policy.processing_status === "failed" && !processing) || (processing && policy.processing_stalled) ? null : <span>{processing ? readingWaitCopy(policy.processing_stage, waitedMinutes).eta : [shownInsurer(policy.insurer) ?? "Insurer not known yet", cardKindLabel(readAsPolicyDocument(policy) ? "Policy document" : roleLabel(policy.document_role), authorityLabel(policy, !canManage)), authorityLabel(policy, !canManage), ...numbers].filter(Boolean).join(" · ")}</span>}
               {/* Its numbers sit with what it is, so the actions stand alone. */}
               {!!numbers.length && (processing || policy.processing_status === "failed") && <small className="document-numbers">{numbers.join(" · ")}</small>}</div>
               {!processing && !quarantineHeld && !scanRejected && (() => {
@@ -997,6 +997,7 @@ const showValue = (value: unknown) => (value == null || value === "" ? "Not stat
 function PolicyDetailsPanel({ policyId }: { policyId: string; onCorrected?: () => void }) {
   const [data, setData] = useState<PolicyDetailsPayload | null>(null);
   const [error, setError] = useState("");
+  const canManage = useCanManageHousehold();
   const load = useCallback(async () => {
     try {
       const response = await fetch(`/api/policies/${policyId}`, { cache: "no-store" });
@@ -1018,7 +1019,7 @@ function PolicyDetailsPanel({ policyId }: { policyId: string; onCorrected?: () =
         <div><dt>Policy number</dt><dd data-testid="detail-policy-number">{showValue(d.policyNumber)}</dd></div>
         <div><dt>Effective date</dt><dd data-testid="detail-effective">{detailDate(d.effectiveDate)}</dd></div>
         <div><dt>Expiry / renewal</dt><dd data-testid="detail-expiry">{detailDate(d.renewalOrExpiryDate)}</dd></div>
-        <div><dt>What it is</dt><dd>{showValue(plainAuthority(d.authorityLabel) ?? d.documentRole)}</dd></div>
+        <div><dt>What it is</dt><dd>{showValue(plainAuthority(d.authorityLabel, !canManage) ?? d.documentRole)}</dd></div>
       </dl>
       {!!data.linkedMembers.length && <div className="detail-section"><b>Whose cover</b>{[...new Map(data.linkedMembers.map((m) => [m.id, m] as const)).values()].map((m) => <div key={m.id}>{m.display_name}</div>)}</div>}
       {!!data.coverages.length && <div className="detail-section"><b>Cover this document shows</b>{data.coverages.map((c, i) => <div key={i} data-testid="detail-coverage">{c.member_name}: {c.category} · {coverFigure(c)}{c.source_page ? <small> · page {c.source_page}</small> : null}{c.evidence_verified ? <small className="matched"> · confirmed against the page</small> : <small className="muted"> · amount not yet confirmed against the page</small>}</div>)}</div>}

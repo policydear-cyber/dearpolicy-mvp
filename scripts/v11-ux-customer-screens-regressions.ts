@@ -521,7 +521,7 @@ test("Documents: a slogan or sentence stored as the insurer is never shown as th
   assert.match(page, /\[shownInsurer\(policy\.insurer\) \?\? "Insurer not known yet",/);
   assert.match(page, /\(shownInsurer\(policy\.insurer\) \?\? documentName\(policy\)\)/);
   assert.match(page, /showValue\(shownInsurer\(d\.insurer\)\)/);
-  assert.match(page, /cardKindLabel\(readAsPolicyDocument\(policy\) \? "Policy document" : roleLabel\(policy\.document_role\), authorityLabel\(policy\)\)[^\n]*\.filter\(Boolean\)\.join\(" · "\)/, "a card never says 'Policy wording · General wording'");
+  assert.match(page, /cardKindLabel\(readAsPolicyDocument\(policy\) \? "Policy document" : roleLabel\(policy\.document_role\), authorityLabel\(policy, !canManage\)\)[^\n]*\.filter\(Boolean\)\.join\(" · "\)/, "a card never says 'Policy wording · General wording'");
 });
 
 test("Coverage: a benefit's long clauses sit behind a control, never in the row's line (Live tester 27 Nov)", () => {
@@ -571,7 +571,7 @@ test("Documents: a long reading never promises a minute, keeps checking for an h
   // The note shows only before a file is chosen, never while uploading or after a result (it would sit beside "Uploaded").
   assert.match(page, /\{!file && !busy && !status \? <small className="field-note" data-testid="upload-next-note">Choose a file first\. Then DearPolicy reads it\. A long document can take many minutes, and you can leave this page\./);
   // The Details panel uses plain words, not the internal ones (Live tester, 27 Nov).
-  assert.match(page, /plainAuthority\(d\.authorityLabel\)/);
+  assert.match(page, /plainAuthority\(d\.authorityLabel, !canManage\)/);
   assert.match(page, /<b>Cover this document shows<\/b>/);
   assert.match(page, / · confirmed against the page<\/small>/);
   assert.match(page, / · amount not yet confirmed against the page<\/small>/);

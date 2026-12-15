@@ -146,7 +146,7 @@ export function HouseholdAccess() {
             const soleOwner = isSelf && member.role === "owner";
             const canTransfer = isOwner && !isSelf && member.role === "member";
             const canAct = (isSelf || isOwner) && !soleOwner;
-            const who = member.email ?? (isSelf ? "You" : "Household member");
+            const who = member.email ?? (isSelf ? "You" : member.role === "owner" ? "Household owner" : "Household member");
             return (
               <div className="profile-card" key={member.userId}>
                 <div className="avatar profile-avatar" aria-hidden="true">{(member.email ?? "?").slice(0, 1).toUpperCase()}</div>
