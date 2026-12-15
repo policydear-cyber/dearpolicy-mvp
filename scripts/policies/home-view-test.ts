@@ -52,13 +52,16 @@ test("Home uses the helper, and the nothing-yet note never says not covered", ()
 test("A person with nothing on file, while uploaded documents wait for an owner, is sent to choose whose they are", () => {
   const home = readFileSync("app/page.tsx", "utf8");
   const note = home.slice(home.indexOf("function PersonNothingYet"), home.indexOf("function EmptyPortfolio"));
-  assert.match(home, /waiting=\{canManage\?data\?\.unclaimed\?\.length\?\?0:0\}/, "only an owner who can choose is sent there");
+  assert.match(home, /waiting=\{isOwner\?data\?\.unclaimed\?\.length\?\?0:0\}/, "only a confirmed owner is sent there, never a member while the role loads");
+  assert.match(home, /const isOwner=useIsHouseholdOwner\(\);/);
+  assert.match(note, /waiting for you to say whose \{waiting===1\?"it is":"they are"\}/, "singular and plural");
   assert.match(home, /className="section unclaimed-panel" id="whose-documents"/);
   assert.match(note, /if\(waiting>0\)/); assert.match(note, /href="#whose-documents"/);
   assert.match(note, /Choose whose/); assert.match(note, /Or upload another document/);
   assert.doesNotMatch(note.slice(note.indexOf("if(waiting>0)"), note.indexOf("return <div", note.indexOf("if(waiting>0)") + 20)), /is \{name\}'s|belongs? to \{name\}/, "never says the waiting documents are this person's");
   const css = readFileSync("app/globals.css", "utf8");
-  assert.match(css, /\.unclaimed-panel \{ scroll-margin-top: \d+px; \}/);
+  assert.match(css, /\[data-testid="person-nothing-yet"\] > \.text-link \{[^}]*min-height: 44px/, "the upload link is finger-sized");
+  assert.match(css, /\.unclaimed-panel \{ scroll-margin-top: var\(--sp-4\); \}/, "no fixed top bar to clear (Test engineer, PR 817)");
 });
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
