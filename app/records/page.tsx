@@ -78,7 +78,9 @@ export default function RecordsPage() {
   // "nothing found": they keep their own section and its note (Test engineer, PR 836).
   const allEmpty = !!people?.length && people.every((person) => noPremium(person.premiums) && !person.premiums.note && !person.premiums.missing.length);
   // An owner whose uploads were not read is told so, with the way to Documents, not asked to upload as if nothing was (new-household score round 3).
-  const unread = useUnreadUploads(role !== null && allEmpty);
+  // Asked once the premiums have loaded, empty or not: a total shown while an upload is unread may leave out a premium in it,
+  // and the page says so (new-household score round 10, 15 Dec).
+  const unread = useUnreadUploads(role !== null && (!!people || peopleFailed));
   // The premiums are added up on the server, which takes longer for a household with many documents: after a few seconds the
   // page says it is still working, so a long wait never looks frozen (Live tester 28 Nov: a blank wait of 14 seconds).
   const [slow,setSlow] = useState(false);
@@ -104,6 +106,7 @@ export default function RecordsPage() {
         {role&&unread!==undefined&&<p data-testid="no-premiums-next-step">{unread?<UnreadUploadsLine count={unread} member={!isOwner}/>:role==="owner"?<>Upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}
         {isOwner&&unread!==undefined&&!unread&&<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>}</div>}
       {/* Said once for the page, not under each person: what the household can do about a premium a total leaves out (Live tester 12 Dec: the notes gave no next step). */}
+      {!allEmpty&&!!people?.length&&!!unread&&<p className="note" data-testid="premiums-unread-note">{unread===1?`One of ${isOwner?"your":"the household’s"} uploads hasn’t`:`${unread} of ${isOwner?"your":"the household’s"} uploads haven’t`} been read yet, so a premium in {unread===1?"it":"them"} isn’t counted here. {isOwner?<>Documents shows what to do for {unread===1?"it":"each one"}. <Link href="/policies" className="text-link">Open Documents</Link></>:<>The household owner can see what to do on Documents.</>}</p>}
       {isOwner&&!allEmpty&&people?.some((person)=>person.premiums?.uploadCanHelp===true)&&<p className="note" data-testid="left-out-next-step">To have a premium that is left out counted, upload a document that prints its amount and how often it is paid, such as the latest renewal notice or receipt, on <Link href="/policies" className="text-link">Documents</Link>.</p>}
       {people && !people.length && <div className="empty-card" data-testid="no-people">{role==="owner"?<>Add the people your policies cover in <Link href="/family" className="text-link">Account settings</Link>, then upload their documents. Their premiums are listed here.</>:<>No one has been added to this household yet.{role==="member"?" The household owner adds people and uploads their documents.":null}</>}</div>}
       {/* Payment records wait until the premiums above have loaded (or failed): they arrive after the page does and would push this section down (Live tester, 26 Nov: layout shift 0.48 on Records). */}
@@ -113,7 +116,7 @@ export default function RecordsPage() {
           {failed && <div className="alert error" role="alert">Your payments could not be loaded. Please refresh the page in a moment.</div>}
           {!records && !failed && <div className="empty-card" role="status">Loading your payments…</div>}
           {records?.map((r)=><div className="payment-row" key={r.id}><div className="payment-brand">{(shownInsurer(r.insurer)??"IN").slice(0,2).toUpperCase()}</div><div className="payment-main"><strong>{r.product_name??shownInsurer(r.insurer)??"Insurance payment"}</strong><span>{r.family_member_name??"Shared family payment"}{r.policy_number?` · ${r.policy_number}`:""}</span></div><div className="payment-amount"><strong>{money(r.amount,r.currency)}</strong><span data-testid="payment-frequency">{shownFrequency(r.frequency)??r.payment_date??r.period_start??"payment record"}</span></div></div>)}
-          {records && !records.length && <div className="empty-card">No payment records yet.{unread||(allEmpty&&unread===undefined)?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}</div>}
+          {records && !records.length && <div className="empty-card">No payment records yet.{unread||unread===undefined?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}</div>}
         </div>
       </section>}
     </div>

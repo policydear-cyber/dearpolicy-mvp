@@ -68,11 +68,14 @@ test("Payments' empty states tell only a confirmed owner to upload, and a confir
   assert.match(page, /\{allEmpty&&<div className="empty-card premiums-nothing-yet" data-testid="no-premiums-yet">/);
   assert.equal(page.split('data-testid="no-premiums-next-step"').length - 1, 1);
   // Uploads that were not read are said instead, to a confirmed owner or member (asked only once the role is known, on an empty page).
-  assert.ok(page.includes("const unread = useUnreadUploads(role !== null && allEmpty);"));
+  assert.ok(page.includes("const unread = useUnreadUploads(role !== null && (!!people || peopleFailed));"));
+  // A total shown while an upload is unread says once that a premium in it isn't counted (new-household score round 10).
+  assert.ok(page.includes('{!allEmpty&&!!people?.length&&!!unread&&<p className="note" data-testid="premiums-unread-note">'));
+  assert.ok(page.includes("been read yet, so a premium in {unread===1?\"it\":\"them\"} isn’t counted here."));
   // No people in the household.
   assert.ok(page.includes('data-testid="no-people">{role==="owner"?<>Add the people your policies cover in <Link href="/family" className="text-link">Account settings</Link>, then upload their documents. Their premiums are listed here.</>:<>No one has been added to this household yet.{role==="member"?" The household owner adds people and uploads their documents.":null}</>}'));
   // No payment records.
-  assert.ok(page.includes('<div className="empty-card">No payment records yet.{unread||(allEmpty&&unread===undefined)?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}'));
+  assert.ok(page.includes('<div className="empty-card">No payment records yet.{unread||unread===undefined?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}'));
   // Every "upload" instruction on the page sits behind a confirmed owner.
   for (const line of page.split("\n").filter((l) => /[Uu]pload (a|the|their)/.test(l) && !l.trim().startsWith("//") && !l.includes("{/*")))
     assert.match(line, /(role|step)==="owner"\?|isOwner&&/, line.slice(0, 80));
