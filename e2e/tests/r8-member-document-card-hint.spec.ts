@@ -10,6 +10,7 @@ import { test, expect, type Page, type Route } from "@playwright/test";
 const json = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 const family = [{ id: "m1", display_name: "Alex Tan", relationship: "self", policy_count: 0 }];
 const NO_TEXT = "DearPolicy could not find readable text in this document, so the insured people, benefits and amounts in it are not available. The original PDF or a clearer scan may work.";
+const LIMIT = "Reading paused: the monthly reading limit was reached, so the insured people, benefits and amounts in this document are not available yet. Nothing is wrong with the file.";
 const doc = (id: string, error: string) => ({ id, product_name: null, original_filename: `${id}.pdf`, insurer: null, policy_number: null, group_policy_number: null,
   policy_type: null, document_role: null, personal_coverage_confirmed: false, document_authority: 1, document_authority_label: null, needs_review: false, review_reason: null,
   processing_status: "failed", processing_stage: "failed", processing_progress: 0, processing_message: "Analysis stopped", quarantine_status: "scan_clean", scan_result_detail: null,
@@ -20,7 +21,7 @@ async function mock(page: Page, role: "owner" | "member") {
     const p = new URL(route.request().url()).pathname;
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role }] });
     if (p === "/api/family") return json(route, { family });
-    if (p === "/api/policies") return json(route, { documentSafetyMode: "malware_scan", policies: [doc("blank", NO_TEXT), doc("locked", "This PDF is password protected and was uploaded without its password.")] });
+    if (p === "/api/policies") return json(route, { documentSafetyMode: "malware_scan", policies: [doc("blank", NO_TEXT), doc("locked", "This PDF is password protected and was uploaded without its password."), doc("paused", LIMIT)] });
     if (p === "/api/policies/folders") return json(route, { ready: true, canManage: role === "owner", auto: false, handled: [], folders: [] });
     return json(route, {});
   });
@@ -36,6 +37,10 @@ test("member: a failed card gives the reason and who can act, not the owner's ne
   const lockedCard = page.locator('[data-policy-id="locked"]').getByTestId("document-unreadable");
   await expect(lockedCard).toContainText("Only the household owner can read it again or upload another copy.");
   await expect(lockedCard.locator("small")).toHaveCount(0);
+  // When a paused reading resumes is information, not a step: a member keeps it, without "press Try reading it again".
+  const paused = page.locator('[data-policy-id="paused"]').getByTestId("document-unreadable");
+  await expect(paused.locator("small")).toHaveText("The limit resets at the start of next month.");
+  await expect(paused).not.toContainText("press Try reading it again");
 });
 
 test("owner: the failed card keeps its next step and button", async ({ page }) => {

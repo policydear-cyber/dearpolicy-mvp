@@ -141,7 +141,7 @@ async function main() {
     const page = readFileSync(path.resolve("app/policies/page.tsx"), "utf8");
     assert.match(page, /failedDocumentAdvice\(policy\.processing_error, \{ hasPages: !!policy\.page_count \}\)/);
     assert.match(page, /advice\.nextStep === "unlock"[^\n]*<LockedPdf[^\n]*wrong=\{advice\.kind === "password_wrong"\}/);
-    assert.match(page, /<span>\{advice\.reason\}<\/span>\{canManage && <small>\{advice\.hint\}<\/small>\}/);
+    assert.match(page, /<span>\{advice\.reason\}<\/span>\{canManage \? <small>\{advice\.hint\}<\/small> : advice\.kind === "limit" \? <small>The limit resets \{READING_LIMIT_RESETS\}\.<\/small> : null\}/);
     assert.doesNotMatch(page, /\/password\/i\.test\(policy\.processing_error\)/, "no free-text password guess");
     assert.doesNotMatch(page, /unreadableReason\(/, "the stored text is never passed through as the reason");
   });
