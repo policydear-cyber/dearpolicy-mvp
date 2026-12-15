@@ -43,6 +43,8 @@ test("no ask, or the card already carries its own button: not doubled in the row
   // Not ready, or a processing error: the failed card has its own "Try reading it again".
   assert.equal(asksReread(card({ processing_status: "failed", needs_review: true, review_reason: BENEFITS })), false);
   assert.equal(asksReread(card({ needs_review: true, review_reason: BENEFITS, processing_error: "x" })), false);
+  assert.equal(asksReread(card({ processing_error: "x", processing_message: "Read in part. Some amounts in it could not be checked against the page they came from, so they are not used." })), false);
+  assert.equal(asksReread(card({ processing_error: "x", benefits: { state: "failed", reason: "Use Read again to try once more." }, benefitsNotReadShown: true })), false);
 });
 
 test("the Documents row uses it beside Details", () => {
