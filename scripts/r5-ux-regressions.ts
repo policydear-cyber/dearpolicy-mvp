@@ -133,6 +133,10 @@ async function main() {
     const settings = read("app/household/page.tsx");
     assert.match(settings, /<label htmlFor="hh-delete-confirm">Type the household name to confirm<\/label>/);
     assert.match(settings, /type your household&apos;s name below exactly as it is saved: <strong>\{householdName\}<\/strong>/);
+    // The no-currency choice says what it does and stays short enough to read in a closed select on a phone.
+    const none = read("lib/documents/household-currency-options.ts").match(/NONE: "([^"]+)"/)?.[1] ?? "";
+    assert.equal(none, "None (leave “$” as is)");
+    assert.ok(none.length <= 24, "fits a closed select at 390px");
     const deleted = read("app/household/deleted/page.tsx");
     assert.match(deleted, /Start a new household/);
     assert.match(deleted, /Sign out/);
