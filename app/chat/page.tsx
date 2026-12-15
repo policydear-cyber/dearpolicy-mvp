@@ -155,7 +155,7 @@ function ChatWelcome({library}:{library:Library|null}){
       {role==="owner"&&<Link className="button primary" href="/policies"><Icon name="upload"/>Upload a document</Link>}
     </>:<>
       {/* Nothing read and nothing being read: no invitation to ask, which could only be answered from nothing (new-household score, 15 Dec). */}
-      {library&&nothingToAnswer(library)?<p data-testid="chat-nothing-readable"><strong>Nothing can be answered yet.</strong> DearPolicy answers only from documents it has read, and none of yours could be read yet. Documents shows what to do for each one.</p>
+      {library&&nothingToAnswer(library)?<p data-testid="chat-nothing-readable"><strong>Nothing can be answered yet.</strong> DearPolicy answers only from documents it has read, and none of yours has been read yet. Documents shows what to do for each one.</p>
       :<p><strong>Ask anything about your policies, in your own words.</strong> If something happened, say who and what, for example &ldquo;my daughter was admitted to hospital last night&rdquo;.</p>}
       {ready>0?<p className="chat-library-note" data-testid="chat-ready-note">Answers use the {ready===1?"one document":`${ready} documents`} DearPolicy has read so far.{partly>0?<> {partly===1?"One is":`${partly} are`} only partly read, so an answer may miss what is printed on the parts not read. <Link className="text-link" href="/policies">See Documents</Link></>:null}</p>:null}
       {library&&library.reading>0?<p className="chat-library-note" role="status">{library.reading===1?"One document is":`${library.reading} documents are`} still being read. You can ask now; answers use {library.reading===1?"it":"them"} once {library.reading===1?"it is":"they are"} ready.</p>:null}

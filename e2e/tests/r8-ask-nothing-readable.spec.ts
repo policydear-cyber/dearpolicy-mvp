@@ -42,6 +42,7 @@ test("two locked PDFs: one plural line, and no \"couldn't be read\"", async ({ p
   await page.goto("/chat");
   const welcome = page.getByTestId("chat-welcome");
   await expect(welcome.getByTestId("chat-locked-note")).toContainText("2 PDFs need their passwords before answers can use them.");
+  await expect(welcome.getByTestId("chat-nothing-readable")).toContainText("none of yours has been read yet");
   await expect(welcome).not.toContainText("couldn’t be read");
 });
 
