@@ -20,6 +20,7 @@
     "format:coverage-sheet-colour-test": "node --import tsx scripts/format/coverage-sheet-colour-test.ts",
     "format:upload-drop-test": "node --import tsx scripts/format/upload-drop-test.ts",
     "format:coverage-phone-rows-test": "node --import tsx scripts/format/coverage-phone-rows-test.ts",
+    "format:document-sheet-test": "node --import tsx scripts/format/document-sheet-test.ts",
     "format:answer-sheet-colour-test": "node --import tsx scripts/format/answer-sheet-colour-test.ts",
     "format:premium-note-test": "node --import tsx scripts/format/premium-note-test.ts",
     "benefit-table:find-benefit-link-test": "node --import tsx scripts/benefit-table/find-benefit-link-test.ts",
