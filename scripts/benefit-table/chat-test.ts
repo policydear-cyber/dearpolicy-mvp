@@ -569,6 +569,12 @@ test("a daily card that starts after the whole stay described pays nothing for i
   assert.ok(!at("Daily Allowance", "S$40 per day after leaving the hospital, from the 3rd day"), "after leaving");
   assert.ok(!at("Post-confinement Allowance", "S$40 per day from the 3rd day"), "post-confinement");
   assert.ok(!at("Hospital Cash", "S$30 per day from the 11th day onwards"), "first day not said to be of the stay");
+  // A first day counted from something else, beside a "per day of hospitalisation" rate (TE #850 LOW): not a stay row.
+  assert.ok(!at("Hospital Cash", "S$100 per day of hospitalisation, payable from the 4th day of illness"), "day of illness");
+  assert.ok(!at("Hospital Cash", "S$100 per day of hospitalisation from the 2nd day after the accident"), "day after the accident");
+  assert.ok(!at("Hospital Cash", "S$100 per day in hospital from the 8th day of disability"), "day of disability");
+  assert.ok(at("Hospital Cash", "S$100 per day of hospitalisation from the 4th day of hospitalisation"), "both of the stay");
+  assert.ok(at("Hospital Cash", "S$100 per day of confinement, payable from the 3rd day following admission"), "following admission");
   assert.ok(!at("Temporary Total Disablement Benefit", "S$50 per day from the 8th day of disablement, after hospitalisation"), "disablement");
   assert.ok(!at("Daily Benefit", "S$50 per day of medical leave"), "no hospital word");
   assert.ok(!at("Hospital Recuperation Benefit", "S$40 per day of recuperation after discharge"), "recuperation");
