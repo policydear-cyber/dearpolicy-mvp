@@ -119,6 +119,7 @@
     "format:late-section-shift-test": "node --import tsx scripts/format/late-section-shift-test.ts",
     "format:chat-title-test": "node --import tsx scripts/format/chat-title-test.ts",
     "format:name-list-test": "node --import tsx scripts/format/name-list-test.ts",
+    "policies:named-as-for-test": "node --import tsx scripts/policies/named-as-for-test.ts",
     "format:tap-target-test": "node --import tsx scripts/format/tap-target-test.ts",
     "format:landing-copy-test": "node --import tsx scripts/format/landing-copy-test.ts",
     "format:landing-motion-test": "node --import tsx scripts/format/landing-motion-test.ts",
