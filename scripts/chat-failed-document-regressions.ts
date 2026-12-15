@@ -64,6 +64,9 @@ async function main() {
       for (const text of [lines, none]) {
         assert.match(text, /password-protected/, text);
         assert.match(text, /Enter its password on the Documents page/, text);
+        // Named by its title, as its Documents card is, never by its file name (#906).
+        assert.match(text, /“Example 1”/, text);
+        assert.doesNotMatch(text, /example-1\.pdf/, text);
         assert.doesNotMatch(text, /upload(?:ed)? it again|Upload it again|re-?upload/i, text);
       }
     }
