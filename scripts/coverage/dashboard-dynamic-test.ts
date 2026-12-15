@@ -23,8 +23,8 @@ if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[
   process.exit(0);
 }
 
-const SG = randomUUID(), MY = randomUUID(), PLAIN = randomUUID(), EMPTY = randomUUID(), EMPTY2 = randomUUID();
-const USERS: Record<string, string> = { [SG]: randomUUID(), [MY]: randomUUID(), [PLAIN]: randomUUID(), [EMPTY]: randomUUID(), [EMPTY2]: randomUUID() };
+const SG = randomUUID(), MY = randomUUID(), PLAIN = randomUUID(), EMPTY = randomUUID(), EMPTY2 = randomUUID(), OPEN = randomUUID();
+const USERS: Record<string, string> = { [SG]: randomUUID(), [MY]: randomUUID(), [PLAIN]: randomUUID(), [EMPTY]: randomUUID(), [EMPTY2]: randomUUID(), [OPEN]: randomUUID() };
 Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: [SG, MY, EMPTY, EMPTY2].join(",") });
 // Never a paid call: no model key, and every request off this machine is refused and counted.
 for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC_KEY|OPENAI_KEY/i.test(k)) delete process.env[k];
@@ -281,8 +281,23 @@ async function main() {
       assert.equal(b.empty, true);
       assert.equal(b.activeMember, null);
     });
+
+    // New-household score round 13: papers only for a spouse and a parent; Home opened on the owner's "nothing on file".
+    await test("with no person asked for, Home opens on the owner unless only others have a document on file", async () => {
+      const ids = await household(OPEN, "Test household opening", [["Owner Person", "self"], ["Child Person", "child"], ["Spouse Person", "spouse"], ["Parent Person", "parent"]]);
+      const doc = (person: string, product: string): Upload => ({ account: OPEN, person, product, currency: "SGD", symbol: "S$", sum: 50000, category: "Death",
+        benefit: "Death Benefit", read: false });
+      assert.equal((await tiles(OPEN)).activeMember?.id, ids["Owner Person"], "nobody has a document: the owner");
+      await upload(doc("Parent Person", "Elm Life Plan"), ids["Parent Person"]);
+      await upload(doc("Spouse Person", "Oak Life Plan"), ids["Spouse Person"]);
+      assert.equal((await tiles(OPEN)).activeMember?.id, ids["Spouse Person"], "the first person, in Family's order, with a document");
+      assert.equal((await tiles(OPEN, ids["Owner Person"])).activeMember?.id, ids["Owner Person"], "asking for the owner still opens on the owner");
+      assert.equal((await tiles(OPEN, ids["Child Person"])).activeMember?.id, ids["Child Person"], "asking for a person with nothing still opens on them");
+      await upload(doc("Owner Person", "Ash Life Plan"), ids["Owner Person"]);
+      assert.equal((await tiles(OPEN)).activeMember?.id, ids["Owner Person"], "the owner has a document: the owner");
+    });
   } finally {
-    for (const a of [SG, MY, PLAIN, EMPTY, EMPTY2]) {
+    for (const a of [SG, MY, PLAIN, EMPTY, EMPTY2, OPEN]) {
       await query("DELETE FROM household_members WHERE household_id=$1", [a]).catch(() => undefined);
       await query("DELETE FROM accounts WHERE id=$1", [a]).catch(() => undefined);
     }
