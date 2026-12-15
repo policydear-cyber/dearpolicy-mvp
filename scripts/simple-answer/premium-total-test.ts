@@ -87,6 +87,8 @@ async function main() {
     assert.match(hook, /const line = kept \|\| TOTAL_SHOWN_LINE;/);
     assert.match(hook, /if \(kept !== bottom\.trim\(\) && bottom\.trim\(\)\) \{[^}]*answer\.bottomLine = line;/);
     assert.equal(withoutNotAdded("They are not added into a yearly total."), "");
+    // Live 15 Dec (recheck-15dec-865): the whole bottom line was this sentence; it empties, so the hook puts TOTAL_SHOWN_LINE.
+    assert.equal(withoutNotAdded("I have not added anything into a yearly total, because the premiums are charged at different frequencies and some pages do not say how often."), "");
   });
 
   console.log(`\n${passed} passed, ${failed.length} failed`);
