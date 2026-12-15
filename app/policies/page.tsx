@@ -9,7 +9,7 @@ import { isoDateWords } from "@/lib/format/detail-date";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isPolicyQuarantineHeld, isPolicyScanRejected, policyQuarantineLabel } from "@/lib/policies/quarantine/ui";
 import { customerError } from "@/components/customer-text";
-import { coverReadingPending, failedDocumentAdvice, notReadPagesAdvice, readInPartAdvice, unreadablePagesAdvice } from "@/lib/documents/failure-advice";
+import { READING_LIMIT_RESETS, coverReadingPending, failedDocumentAdvice, notReadPagesAdvice, readInPartAdvice, unreadablePagesAdvice } from "@/lib/documents/failure-advice";
 import { UPLOAD_ACCEPT, acceptedUpload } from "@/lib/documents/upload-accept";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, UploadError, uploadPolicyDocument } from "@/components/upload-document";
 import { OwnerOnlyNote, useCanManageHousehold } from "@/components/household-role";
@@ -763,8 +763,11 @@ export default function PoliciesPage() {
           {/* Why, and the one next step that can work for this kind of failure (lib/documents/failure-advice.ts). */}
           {!processing && policy.processing_error && (() => {
             const advice = failedDocumentAdvice(policy.processing_error, { hasPages: !!policy.page_count });
+            // The hint is the owner's next step ("Try reading it again…", "Enter its password…"): a member, who can do
+            // neither, gets the reason and who can act (new-household score round 7). When a paused reading resumes is
+            // information, not a step, so a member keeps it (Critic, PR 849).
             if (advice.nextStep === "unlock" && canManage) return <LockedPdf policy={policy} wrong={advice.kind === "password_wrong"} onUnlock={(password) => unlock(policy, password)} />;
-            return <div className="row-error processing-error" data-testid="document-unreadable" data-failure={advice.kind}><strong>This document could not be read</strong><span>{advice.reason}</span><small>{advice.hint}</small>
+            return <div className="row-error processing-error" data-testid="document-unreadable" data-failure={advice.kind}><strong>This document could not be read</strong><span>{advice.reason}</span>{canManage ? <small>{advice.hint}</small> : advice.kind === "limit" ? <small>The limit resets {READING_LIMIT_RESETS}.</small> : null}
               {!canManage ? <OwnerOnlyNote>Only the household owner can read it again or upload another copy.</OwnerOnlyNote> : <div className="row-error-actions">{advice.nextStep === "upload_another"
                 ? <button type="button" className="mini-button" onClick={chooseAnother}>{advice.action}</button>
                 : <><button type="button" className="mini-button" data-testid="read-again-failed" disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : advice.action}</button>{advice.uploadAction && <button type="button" className="mini-button" onClick={chooseAnother}>{advice.uploadAction}</button>}</>}</div>}</div>;
