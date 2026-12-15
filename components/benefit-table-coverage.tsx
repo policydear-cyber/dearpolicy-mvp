@@ -125,7 +125,7 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person}:
       </div>
     </header>
     {sumIf&&(sumIf.line||sumIf.long.length)?<div className="cov-reading" data-testid="table-sum-conditions">{sumIf.line?<p>{sumIf.line}</p>:null}{sumIf.long.length?<details className="cov-long" data-testid="table-long-conditions"><summary>{plural(sumIf.long.length,"longer condition")}</summary>{sumIf.long.map((c,i)=><p key={i}>{c}</p>)}</details>:null}</div>:null}
-    {charged.map((r,i)=><p className="muted cov-reading" data-testid="table-premium-row" key={"pr"+i}>{r.benefit}: {shortFigure(r).text} <PageLink source={r.source}/></p>)}
+    {charged.map((r,i)=>{const d=splitRowDetail(r),f=shortFigure(r);return <div className="muted cov-reading" data-testid="table-premium-row" key={"pr"+i}><p>{r.benefit}: {f.text} <PageLink source={r.source}/></p>{[d.line,f.note].filter(Boolean).length?<small>{[d.line,f.note].filter(Boolean).join(" · ")}</small>:null}{d.long.length?<details className="cov-long" data-testid="table-long-conditions"><summary>{plural(d.long.length,"longer condition")}</summary>{d.long.map((c,j)=><p key={j}>{c}</p>)}</details>:null}</div>;})}
     {firstYearNote(cover)?<p className="muted cov-reading" data-testid="table-first-year">{firstYearNote(cover)}</p>:null}
     {/* A status the schedule prints on this cover's own row ("Manual Lapse"): said in the schedule's words, never hidden. */}
     {cover.notInForce?<p className="muted cov-reading" data-testid="table-not-in-force">{notInForceNote(cover.notInForce)} Your insurer can confirm.</p>:null}

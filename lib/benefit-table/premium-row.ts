@@ -3,8 +3,9 @@ import type { SummaryRow } from "@/lib/benefit-table/headline";
 /** A name that says it is the premium charged ("Critical Illness premium payable each month", "Annual Premium"). */
 const PREMIUM = /\bpremiums?\b/i;
 /** ...unless the row pays something back or waives it: those are benefits ("Waiver of Premium", "Return of Premium",
- * "Premium Refund", "premium rebate", "premiums paid back", "premium holiday"). */
-const PAYS_BACK = /\b(?:waiv\w*|refund\w*|return\w*|rebate\w*|back|bonus\w*|reinstat\w*|holiday|paid[\s-]+up|surrender\w*|cash\s+value|death|tpd|illness\s+benefit)\b/i;
+ * "Premium Refund", "premium rebate", "premiums paid back", "premium holiday", "Premium Payor Benefit", "Premium Reimbursement"; Critic LOW on #900:
+ * any row named a benefit stays one). */
+const PAYS_BACK = /\b(?:waiv\w*|refund\w*|return\w*|rebate\w*|back|bonus\w*|reinstat\w*|holiday|paid[\s-]+up|surrender\w*|cash\s+value|death|tpd|benefits?|payor|payer|reimburs\w*|relief|credit\w*|guarantee\w*|protect\w*)\b/i;
 
 type Source = { documentId: string; page: number };
 

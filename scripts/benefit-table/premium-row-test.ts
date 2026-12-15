@@ -16,7 +16,7 @@ test("a premium charged is a premium row", () => {
 });
 
 test("rows that pay a premium back, or are not a printed amount, stay benefits", () => {
-  for (const name of ["Waiver of Premium", "Premium Waiver Benefit", "Return of Premium", "Premium Refund", "Premiums paid back on maturity", "Premium rebate", "Premium holiday", "Death benefit (105% of premiums paid)", "Paid-up premium value", "Critical Illness Sum Insured", "Surrender value of premiums", "Payer premium waiver"])
+  for (const name of ["Waiver of Premium", "Premium Waiver Benefit", "Return of Premium", "Premium Refund", "Premiums paid back on maturity", "Premium rebate", "Premium holiday", "Death benefit (105% of premiums paid)", "Paid-up premium value", "Critical Illness Sum Insured", "Surrender value of premiums", "Payer premium waiver", "Premium Payor Benefit", "Premium Reimbursement", "Premium relief", "Premium credit", "Premium guarantee", "Premium Protector", "Premium benefit"])
     assert.equal(isPremiumRow(r(name)), false, name);
   assert.equal(isPremiumRow(r("Annual Premium", { kind: "none", why: "not stated" })), false);
   assert.equal(isPremiumRow({ ...r("Annual Premium"), pays: "as_charged" as "amount" }), false);
@@ -40,5 +40,7 @@ test("Coverage uses it: benefits are the other rows, premiums are a quiet line, 
   assert.match(c, /const rows=allRows\.filter\(r=>!isPremiumRow\(r\)\);/);
   assert.match(c, /const charged=allRows\.filter\(r=>isPremiumRow\(r\)&&!premiumOnCard\(r,cover,premiumCode\)\);/);
   assert.match(c, /data-testid="table-premium-row"/);
+  // Its conditions stay beside its amount (Critic LOW on #900).
+  assert.match(c, /charged\.map\(\(r,i\)=>\{const d=splitRowDetail\(r\),f=shortFigure\(r\);/);
   assert.match(c, /plural\(person\.rows\.filter\(r=>!isPremiumRow\(r\)\)\.length,"benefit"\)/);
 });

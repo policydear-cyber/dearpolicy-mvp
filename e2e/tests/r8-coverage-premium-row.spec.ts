@@ -20,7 +20,7 @@ const table = {
   enabled: true,
   people: [{ id: "p1", name: "Ann Example", scheduleLines: [],
     covers: [cover("ci", "Critical Illness", 150000, "d1"), { ...cover("life", "Harbour Life", 100000, "d2"), premium: 30, premiumFrequency: "a year" }],
-    rows: [row("ci", "Critical Illness Sum Insured", 150000, "d1"), row("ci", "Critical Illness premium payable each month", 55, "d1", "per_period", "month"),
+    rows: [row("ci", "Critical Illness Sum Insured", 150000, "d1"), { ...row("ci", "Critical Illness premium payable each month", 55, "d1", "per_period", "month"), conditions: ["Premium rates are not guaranteed"] },
       row("life", "Annual Premium", 30, "d2", "per_period", "year"), row("life", "Waiver of Premium", 5000, "d2")] }],
   documents: [{ id: "d1", name: "Certificate", state: "read" }, { id: "d2", name: "Schedule", state: "read" }],
   unmatchedCovers: [], illustrationCovers: [], unlinkedSections: [],
@@ -50,6 +50,7 @@ for (const width of [390, 1280]) test(`Coverage shows a premium row as a premium
   await expect(ci.getByTestId("table-key")).toHaveCount(0);
   await expect(ci.getByTestId("table-premium-row")).toContainText("Critical Illness premium payable each month: S$55");
   await expect(ci.getByTestId("table-premium-row").getByRole("link", { name: "Page 1 of Certificate" })).toBeVisible();
+  await expect(ci.getByTestId("table-premium-row")).toContainText("Premium rates are not guaranteed");
   // The card's own premium line already says S$30 a year from the same page: not again; the waiver stays a benefit.
   const life = cards.filter({ hasText: "Harbour Life" });
   await expect(life.getByTestId("table-premium-row")).toHaveCount(0);
