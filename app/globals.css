@@ -1265,7 +1265,7 @@ div.answer-point { display: grid; gap: var(--sp-1); }
   .text-link { min-height: 44px; }
   .filter-pills button, .schedule-filters button { min-height: 44px; }
   /* A link inside a sentence stays in the sentence: padding grows its tap area without breaking the line. */
-  :is(p, li, small, .empty-row, .empty-card, .empty-card > span, .note, .lead) > a.text-link { display: inline; min-height: 0; padding-block: var(--sp-3); }
+  :is(p, li, small, .empty-row, .empty-card, .unread-uploads-line, .note, .lead) > a.text-link { display: inline; min-height: 0; padding-block: var(--sp-3); }
   /* A button link in a sentence ("Add now" on Family) can't be inline, so its 44px tap area hangs above and below the
      line instead of pushing that line 44px tall (Live sweep, 15 Dec); positioned, so a block drawn after it (the matched-names
      panel) never covers the lower part of that area (Test engineer, PR 826). */

@@ -6,6 +6,8 @@ import { formatMoney } from "@/lib/format/currency";
 import type { LifeStages, LifePolicy, LifeStage, LifeValue } from "@/lib/policies/life-stages";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { listOfNames } from "@/lib/format/name-list";
+import { useIsHouseholdOwner } from "@/components/household-role";
+import { UnreadUploadsLine, useUnreadUploads } from "@/components/unread-uploads";
 
 /** Life stages: one person's policies from now on, as their documents print them (lib/policies/life-stages.ts). A timeline
  * shows each policy to its printed end, when premiums stop and when it matures; a table shows what stays in place at each
@@ -48,6 +50,10 @@ function Body({ data }: { data: Payload }) {
   const { policies, stages, renewalDue, notRenewed, noDates } = data;
   const home = `/?familyMemberId=${encodeURIComponent(data.member!.id)}`;
   const anyDate = policies.some((p) => p.endsOn || p.premiumsEnd || p.matures);
+  // Nothing on file for this person: an owner whose uploads were not read is told so, with the way to Documents,
+  // not asked to upload as if nothing was (new-household score round 3, 15 Dec).
+  const nothingOnFile = !policies.length && !noDates.length && !renewalDue.length && !notRenewed.length;
+  const unread = useUnreadUploads(useIsHouseholdOwner() && nothingOnFile);
   return <>
     {!!renewalDue.length && <div className="life-note warn" role="status">
       <strong>Renewed?</strong> The printed end date of {listOfNames(renewalDue)} has passed, so {renewalDue.length === 1 ? "it isn't" : "they aren't"} shown here. <Link href={`${home}#policy-dates`}>Answer under Policy dates on Home</Link>
@@ -55,7 +61,7 @@ function Body({ data }: { data: Payload }) {
     {!!notRenewed.length && <p className="muted">Not shown: {listOfNames(notRenewed)}, which the household said wasn&rsquo;t renewed.</p>}
     {data.age == null && !!policies.length && <p className="muted">Add {data.member!.name ? `${data.member!.name}’s` : "a"} date of birth in <Link href="/family">Family</Link> to see ages here.</p>}
     {!!noDates.length && <p className="muted">No end, premium or maturity date is printed in {listOfNames(noDates)}, so {noDates.length === 1 ? "it isn’t" : "they aren’t"} shown below.</p>}
-    {!policies.length ? <section className="section"><div className="empty-card">{noDates.length ? <>None of {data.member!.name ? `${data.member!.name}’s` : "these"} policies print a date or value yet.</> : renewalDue.length || notRenewed.length ? <>No other policies to show for {data.member!.name ?? "this person"}.</> : <>No policies on file for {data.member!.name ?? "this person"} yet. <Link href="/policies">Upload a policy schedule</Link> to see its dates here.</>}</div></section> : <>
+    {!policies.length ? <section className="section"><div className="empty-card">{noDates.length ? <>None of {data.member!.name ? `${data.member!.name}’s` : "these"} policies print a date or value yet.</> : renewalDue.length || notRenewed.length ? <>No other policies to show for {data.member!.name ?? "this person"}.</> : unread ? <UnreadUploadsLine count={unread}/> : <>No policies on file for {data.member!.name ?? "this person"} yet. <Link href="/policies">Upload a policy schedule</Link> to see its dates here.</>}</div></section> : <>
       <section className="section life-section" aria-labelledby="life-timeline-title">
         <h2 id="life-timeline-title">Timeline</h2>
         {anyDate ? <Timeline policies={policies} age={data.age} /> : <p className="muted">None of these policies prints an end, premium end or maturity date yet.</p>}

@@ -1,5 +1,5 @@
 /**
- * Coverage and the benefits page for an owner whose only uploads were not read: they say so and point to Documents,
+ * Coverage, the benefits page, Premiums and Life stages for an owner whose only uploads were not read: they say so and point to Documents,
  * never "Nothing here yet. Upload…" / "No covers yet. Upload…" as if nothing was uploaded. With no uploads at all, the
  * upload invitation stays (new-household score round 3, 15 Dec). APIs mocked.
  *
@@ -10,10 +10,15 @@ import { test, expect, type Page, type Route } from "@playwright/test";
 const json = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 const failed = (id: string) => ({ id, original_filename: `${id}.pdf`, processing_status: "failed", processing_message: "Analysis stopped", quarantine_status: "scan_clean" });
 
-async function mock(page: Page, opts: { table: boolean; policies: unknown[] }) {
+const NO_PREMIUM = { items: [], oneOff: [], missing: [], countedElsewhere: [], totals: [] };
+
+async function mock(page: Page, opts: { table: boolean; policies: unknown[]; role?: "owner" | "member" }) {
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
-    if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
+    if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: opts.role ?? "owner" }] });
+    if (p === "/api/premiums/summary") return json(route, { people: [{ id: "m1", display_name: "Wei Ming", premiums: NO_PREMIUM }] });
+    if (p === "/api/premiums") return json(route, { records: [] });
+    if (p === "/api/policies/life-stages") return json(route, { member: { id: "m1", name: "Wei Ming" }, policies: [], stages: [], renewalDue: [], notRenewed: [], noDates: [], age: 41 });
     if (p === "/api/policies") return json(route, { policies: opts.policies });
     if (p === "/api/benefit-table") return opts.table
       ? json(route, { enabled: true, people: [], documents: opts.policies.map((d) => ({ id: (d as { id: string }).id, name: "Uploaded document", state: "not_readable" })), unmatchedCovers: [], illustrationCovers: [], unlinkedSections: [] })
@@ -59,6 +64,42 @@ test("on a phone, the Open Documents link stays inside its sentence (inline, lik
   await page.setViewportSize({ width: 390, height: 844 });
   await mock(page, { table: false, policies: [failed("a"), failed("b")] });
   await page.goto("/coverage");
+  const link = page.getByTestId("unread-uploads-line").getByRole("link", { name: "Open Documents" });
+  await expect(link).toBeVisible();
+  expect(await link.evaluate((a) => getComputedStyle(a).display)).toBe("inline");
+});
+
+test("Premiums: unread uploads are said once, with the way to Documents; with no uploads the invitation stays", async ({ page }) => {
+  await mock(page, { table: false, policies: [failed("a"), failed("b")] });
+  await page.goto("/records");
+  const note = page.getByTestId("no-premiums-next-step");
+  await expect(note.getByTestId("unread-uploads-line")).toContainText("2 of your uploads haven’t been read yet, so nothing shows here.");
+  await expect(note).not.toContainText("Upload a policy schedule");
+  await page.unroute("**/api/**");
+  await mock(page, { table: false, policies: [] });
+  await page.goto("/records");
+  await expect(page.getByTestId("no-premiums-next-step")).toContainText("Upload a policy schedule, renewal notice or receipt");
+  await expect(page.getByTestId("unread-uploads-line")).toHaveCount(0);
+});
+
+test("Life stages: a person with nothing on file and an unread upload is told so; a member is not", async ({ page }) => {
+  await mock(page, { table: false, policies: [failed("a")] });
+  await page.goto("/life-stages");
+  const line = page.getByTestId("unread-uploads-line");
+  await expect(line).toContainText("Your upload hasn’t been read yet, so nothing shows here.");
+  await expect(line.getByRole("link", { name: "Open Documents" })).toHaveAttribute("href", "/policies");
+  await expect(page.locator("main")).not.toContainText("No policies on file for Wei Ming yet.");
+  await page.unroute("**/api/**");
+  await mock(page, { table: false, policies: [failed("a")], role: "member" });
+  await page.goto("/life-stages");
+  await expect(page.locator("main")).toContainText("No policies on file for Wei Ming yet.");
+  await expect(page.getByTestId("unread-uploads-line")).toHaveCount(0);
+});
+
+test("on a phone, the Premiums line's Open Documents link stays inside its sentence", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mock(page, { table: false, policies: [failed("a")] });
+  await page.goto("/records");
   const link = page.getByTestId("unread-uploads-line").getByRole("link", { name: "Open Documents" });
   await expect(link).toBeVisible();
   expect(await link.evaluate((a) => getComputedStyle(a).display)).toBe("inline");
