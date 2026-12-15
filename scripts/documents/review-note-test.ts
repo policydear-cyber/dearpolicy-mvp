@@ -21,8 +21,17 @@ test("the reason strings tested here are still the ones ingest stores", () => {
     "linked to the one family member whose name it prints", "does not match a family profile, so it was linked to the profile it was uploaded to", "not named in it, so it was kept with the profile it was uploaded to", "not linked to a family profile", "could not be checked against the page image",
     "could not finish reading who this document covers", "has not finished reading who this document covers"]) assert.ok(ingest.includes(s), s);
 });
-test("benefit rules not read (the local-stack case, and a live model error): no 'couldn't find the page' line", () => {
-  assert.deepEqual(keys(BENEFIT), []);
+test("benefit rules not read (the local-stack case, and a live model error): its own note, never 'couldn't find the page'", () => {
+  assert.deepEqual(keys(BENEFIT), ["benefits"]);
+  assert.match(reviewNotes(BENEFIT)[0].what, /benefit rules/);
+});
+test("an unknown part beside a known one still keeps the old sentence (Test engineer, PR 842)", () => {
+  assert.deepEqual(keys(`${BENEFIT}; Something new went wrong`), ["benefits", "source"]);
+  assert.deepEqual(keys(`${SEARCH}; Something new went wrong`), ["search", "source"]);
+  // Read-in-part parts hold "; " themselves and leave nothing over.
+  assert.deepEqual(keys("DearPolicy could not finish reading who this document covers and its cover amounts; use Read again to try once more"), []);
+  assert.deepEqual(keys("DearPolicy has not finished reading who this document covers and its cover amounts; it will try again automatically"), []);
+  assert.deepEqual(keys("Some amounts on pages 2, 3 could not be checked against the page image; Page 4 could not be checked against the page image"), []);
 });
 test("a search index that failed says so, never that a page wasn't found", () => {
   assert.deepEqual(keys(SEARCH), ["search"]);
@@ -43,7 +52,8 @@ test("kept with the uploaded-for person: asks to check the person, even with nam
 test("parts said elsewhere on the card add nothing; several parts each say theirs once", () => {
   assert.deepEqual(keys("1 named insured person is not linked to a family profile"), []);
   assert.deepEqual(keys("Pages 2, 3 could not be checked against the page image"), []);
-  assert.deepEqual(keys(`1 extracted coverage item could not be source-verified; ${SEARCH}; ${BENEFIT}`), ["source", "search"]);
+  assert.deepEqual(keys(`1 extracted coverage item could not be source-verified; ${SEARCH}; ${BENEFIT}`), ["source", "search", "benefits"]);
+  assert.deepEqual(keys("2 named insured people are not linked to a family profile"), []);
 });
 test("an unknown reason or none keeps the old sentence: nothing flagged goes unsaid", () => {
   assert.deepEqual(keys(null), ["source"]);
@@ -52,7 +62,9 @@ test("an unknown reason or none keeps the old sentence: nothing flagged goes uns
 });
 test("the Documents card renders these notes, not one fixed sentence", () => {
   const page = readFileSync("app/policies/page.tsx", "utf8");
-  assert.ok(page.includes("reviewNotes(policy.review_reason).map((note) =>"));
+  assert.ok(page.includes("reviewNotes(policy.review_reason).filter((note) => note.key !== BENEFITS_NOTE_KEY || !benefitsNotReadShown(policy)).map((note) =>"));
+  // The status and the note use one test, so benefit rules not read are said exactly once.
+  assert.ok(page.includes("if (benefitsNotReadShown(policy)) return"));
   assert.ok(!page.includes("<b>Some details not used yet</b>"));
 });
 
