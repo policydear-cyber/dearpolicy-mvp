@@ -1755,8 +1755,9 @@ function dayRulesIn(sentence: string): { starts: number[]; maxes: number[] } {
  * of disablement, which a short stay does not end; TE #850 MED). */
 const STAY_WORDS = /\b(?:hospital|hospitali[sz](?:ation|ed)|confine(?:d|ment)|in-?patient|admi(?:tted|ssion)|warded|intensive\s+care|icu)\b/i;
 // Any word for days outside the stay rules the row out, so a doubt keeps the card (TE #850: "from the 4th day after
-// discharge from hospital", "per day of rehabilitation following hospitalisation").
-const NOT_STAY_WORDS = /\b(?:disab(?:led|lement|ility)|incapacit\w*|medical\s+leave|sick\s+leave|recuperat\w*|convalesc\w*|home\s+(?:care|nursing)|unable\s+to\s+work|off\s+work|outpatient|out-patient|discharg\w*|after|following|post|rehabilit\w*|recover\w*)\b/i;
+// discharge from hospital", "per day of rehabilitation following hospitalisation"). "After" alone does not: a real
+// schedule prints "payable after the 10th day of Hospital stay" (Critic #850 LOW, checked on the live row).
+const NOT_STAY_WORDS = /\b(?:disab(?:led|lement|ility)|incapacit\w*|medical\s+leave|sick\s+leave|recuperat\w*|convalesc\w*|home\s+(?:care|nursing)|unable\s+to\s+work|off\s+work|outpatient|out-patient|discharg\w*|post[-\s]?hospital\w*|(?:after|following)\s+(?:(?:a|the|each|his|her|their)\s+)?(?:hospital\w*|stay|confinement|admission|release)|rehabilit\w*|recover\w*)\b/i;
 export function stayRow(r: Pick<TableRow, "cover" | "benefit" | "section" | "conditions" | "source">): boolean {
   const text = [r.cover, r.benefit, r.section ?? "", ...r.conditions, r.source?.excerpt ?? ""].join(" ");
   return STAY_WORDS.test(text) && !NOT_STAY_WORDS.test(text);

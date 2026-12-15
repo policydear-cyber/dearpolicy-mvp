@@ -568,6 +568,10 @@ test("a daily card that starts after the whole stay described pays nothing for i
   assert.ok(!at("Rehabilitation Allowance", "S$40 per day of rehabilitation following hospitalisation, from the 3rd day"), "rehabilitation");
   assert.ok(!at("Daily Income after Hospital Discharge"), "income after discharge");
   assert.ok(!at("Post Hospital Daily Benefit"), "post hospital");
+  assert.ok(at("D. Daily Hospital Cash Benefit", "A Benefit of $30 per day shall be payable after the 10th day of Hospital stay, up to a maximum of thirty (30) days continuously."), "after the 10th day of the stay");
+  assert.ok(at("Hospital Cash", "payable following the 3rd day of confinement"), "following the 3rd day");
+  assert.ok(!at("Hospital Income", "S$40 per day for 30 days following hospitalisation"), "following hospitalisation");
+  assert.ok(!at("Hospital Daily Benefit", "per day after the hospital stay ends"), "after the stay");
   // The pipeline marks a hospital cash row as a stay row.
   assert.ok(Object.values(checked.report.days ?? {}).flat().length === 0 || Object.values(checked.report.days ?? {}).flat().every((r) => r.stay));
   const twelve = answer2(CASH_ROW, [{ row: rowNamed(/Hospital Cash/), perDay: { stayDays: 12 }, text: "Hospital cash." }], ["he was in hospital 12 days"]);
