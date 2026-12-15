@@ -1721,7 +1721,7 @@ const twinOf = (o: ChatRow, row: ChatRow) => o.id !== row.id && o.personId === r
 /** An amount statement that gives several rows at once ("R990, R989", "R990 and R989", a list of ids) becomes one
  * statement per row, so each row is checked and shown on its own. Before, the whole string was looked up as one id and
  * matched nothing, so neither cover was shown or named (TE2 #886). Each copy keeps the copied name that is its own: names
- * listed in the same count as the ids are paired in order, otherwise the whole name is checked against every row, so a
+ * listed in the same count as the ids are paired with their own row, otherwise the whole name is checked against every row, so a
  * slipped id is still caught. Rows of different people are never either/or of each other. A person field naming several
  * members ("Desmond and Charmaine") is each row's own person when it names that row's; any other person field is kept as
  * given, so a row of someone it does not name is still left out as another person's. */
@@ -1732,13 +1732,19 @@ function oneRowEach(raws: Record<string, unknown>[], byId: Map<string, ChatRow>,
     const listed = Array.isArray(raw.row) ? raw.row : typeof raw.row === "string" ? [raw.row] : [];
     const ids = [...new Set(listed.flatMap((v) => typeof v === "string" ? v.split(/\s*(?:[,;&/]|\band\b)\s*/i) : [])
       .map((v) => v.trim().toUpperCase()).filter(Boolean))];
-    if (ids.length < 2 && !Array.isArray(raw.row)) return [raw];
+    if (!ids.length) return [raw];
+    if (ids.length === 1) return [{ ...raw, row: ids[0] }];
     const names = typeof raw.rowBenefit === "string" ? raw.rowBenefit.split(/\s*[,;]\s*/).map((n) => n.trim()).filter(Boolean) : [];
     const people = new Set(ids.flatMap((id) => { const r = byId.get(id); return r ? [r.personId] : []; }));
     const several = typeof raw.person === "string" ? membersNamedIn(household, raw.person) : [];
+    // The name in the same place, or else any listed name that is that row's own (names given in another order, TE2 #887
+    // M1); with none, the whole list, which fails the copied-name check as a slipped id should.
+    const all = [...byId.values()];
+    const ownName = (id: string, i: number) => { const r = byId.get(id); if (!r) return names[i];
+      return copiedName(names[i], r, all) ? names[i] : names.find((n) => copiedName(n, r, all)) ?? raw.rowBenefit; };
     return ids.map((id, i) => ({ ...raw, row: id,
       ...(several.length > 1 && byId.get(id) && several.includes(baseName(byId.get(id)!.person)) ? { person: baseName(byId.get(id)!.person) } : {}),
-      ...(typeof raw.rowBenefit === "string" && ids.length > 1 && names.length === ids.length ? { rowBenefit: names[i] } : {}),
+      ...(names.length === ids.length ? { rowBenefit: ownName(id, i) } : {}),
       ...(people.size > 1 ? { alternativeGroup: null } : {}) }));
   });
 }
