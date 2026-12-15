@@ -159,7 +159,11 @@ export function chatRows(table: BenefitTable, household: Household): ChatRow[] {
     const firstYear = r.source === c.firstYearSource;
     const part = c.premiumParts?.some((x) => x.source === r.source) ?? false;
     if (r.benefit === premiumName(c) || firstYear || part) {
-      const key = [p.id, firstYear ? "first year" : part ? `part ${r.benefit}` : "premium", c.product, c.premium, (c.premiumSource ?? c.source).documentId, (c.premiumSource ?? c.source).excerpt].join("|");
+      // A first-year premium is one printed line for the policy as a whole (first-year-note.ts): each cover on its page
+      // carries it, so it is one row per person and line, never one per cover (live 15 Dec, recheck-15dec-865: S$376.68
+      // shown under two covers read as twice the cost; Payments counts it once).
+      const key = firstYear ? [p.id, "first year", r.source.documentId, r.source.page, r.source.excerpt, c.firstYearPremium].join("|")
+        : [p.id, part ? `part ${r.benefit}` : "premium", c.product, c.premium, (c.premiumSource ?? c.source).documentId, (c.premiumSource ?? c.source).excerpt].join("|");
       if (premiums.has(key)) continue;
       premiums.add(key);
     }
