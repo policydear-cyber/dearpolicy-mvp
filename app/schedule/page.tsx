@@ -15,6 +15,7 @@ import { pointsToScheduleSum,SCHEDULE_SUM_POINTER } from "@/lib/policies/no-amou
 import { AlternativeAmountsBlock,hasAlternatives,type AlternativeAmounts } from "@/components/alternative-amounts";
 import { CurrencyPicker } from "@/components/currency-picker";
 import { shownInsurer } from "@/lib/policies/insurer-name";
+import { UnreadUploadsLine, useUnreadUploads } from "@/components/unread-uploads";
 import { basesByPlan,planOf,rowNamesOwners,sharedBasis,type BasisLine } from "@/lib/policies/schedule-repeats";
 
 /** Benefits of one policy shown before "N more benefits" (Live tester 28 Nov: 33,330px at 390px). */
@@ -81,6 +82,8 @@ export default function BenefitsPage(){
   const [stillReading,setStillReading]=useState(false);
   /** How many read documents the household has: an empty page with documents on file never asks for an upload. */
   const [readyDocs,setReadyDocs]=useState(0);
+  // Uploads that finished without being read, for the owner's empty page (components/unread-uploads.tsx).
+  const unreadUploads=useUnreadUploads(isOwner&&!loading&&!benefits.length&&!stillReading&&readyDocs===0);
   /** Unread documents that did not get read after a while of waiting: shown
    * with a "Try again" that reads them now, instead of "still being read"
    * forever. */
@@ -185,7 +188,7 @@ export default function BenefitsPage(){
         <ul>{jump.map(j=><li key={j.id}><a className="text-link" href={`#${j.id}`}>{j.insurer?`${j.insurer}: `:""}{j.heading}</a></li>)}</ul></details>:null;})()}
 
     {loading?<div className="empty-card" role="status">Loading your benefits…</div>
-      :!benefits.length?<div className="empty-card">{stillReading?((readStalled||stuck.length)&&!retrying?"No benefits to show yet, because those documents couldn’t be read. Try again above, or ask about them in Ask DearPolicy.":"Your documents are still being read. You can already ask a question in Ask DearPolicy."):readyDocs>0?<>No benefit details have been listed from your documents yet. <Link className="text-link" href="/coverage">Coverage</Link> shows the cover found in them, and you can ask about any policy in Ask DearPolicy.</>:isOwner?<>No benefits yet. Upload a policy document or benefit summary and DearPolicy reads it for you. <Link className="text-link" href="/policies">Upload documents →</Link></>:!canManageList?<>No benefits yet. The household owner can upload a policy document or benefit summary, and its benefits show here once DearPolicy has read it.</>:<>No benefits yet.</>}</div>
+      :!benefits.length?<div className="empty-card">{stillReading?((readStalled||stuck.length)&&!retrying?"No benefits to show yet, because those documents couldn’t be read. Try again above, or ask about them in Ask DearPolicy.":"Your documents are still being read. You can already ask a question in Ask DearPolicy."):readyDocs>0?<>No benefit details have been listed from your documents yet. <Link className="text-link" href="/coverage">Coverage</Link> shows the cover found in them, and you can ask about any policy in Ask DearPolicy.</>:isOwner&&unreadUploads?<UnreadUploadsLine count={unreadUploads}/>:isOwner?<>No benefits yet. Upload a policy document or benefit summary and DearPolicy reads it for you. <Link className="text-link" href="/policies">Upload documents →</Link></>:!canManageList?<>No benefits yet. The household owner can upload a policy document or benefit summary, and its benefits show here once DearPolicy has read it.</>:<>No benefits yet.</>}</div>
       :!visible.length?<div className="empty-card">No benefit matches that search. Try another word.</div>
       :groups.map(([product,rows],groupIndex)=>
         <section className="section schedule-group" key={product} id={scheduleGroupId(groupIndex)}>
