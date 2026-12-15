@@ -3797,6 +3797,8 @@ function withoutFileCounts(text: string, dropped: string[]): string {
 /** "A", "A and B", "A, B and C". */
 const andList = (xs: string[]) => xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
 
+/** Words that say a document was not read in full, in any of the ways an answer puts it. */
+const READING_SAID = /\b(?:not (?:been )?(?:fully |completely )?read|read (?:only )?in part|still being read|(?:could not|couldn't|cannot|can't) be read|unreadable|not yet read)\b/i;
 /** An answer that shows amounts for a person while some of that person's documents gave it nothing (not read, read only
  * in part, still being read, or whose benefits the table could not read) never reads as the person's whole cover (fresh-
  * start run 10 Nov: a death answer showed one policy's figure while another policy's benefits were unread). It says so in
@@ -3821,8 +3823,16 @@ export function noteCoverNotCounted(answer: StructuredAnswer, household: Househo
   const cleaned = repeated.replace(pattern, "").trim();
   if (cleaned !== repeated.trim()) { answer.bottomLine = cleaned; answer.summary = cleaned; }
   if (answer.statements) answer.statements = answer.statements.filter((s) => s.id !== COVER_NOTE_ID && (!!s.amount || !(products ? isCoverNote(s.text, products) : isOldCoverNote(s.text))));
-  if (!amounts.length) return null;
-  const people = [...new Set(amounts.map((s) => s.personName ?? null))];
+  // An answer that says no cover in the documents pays ("not_found") speaks for the documents too: a document not read in
+  // full may hold the very cover it says is missing, so it gets the same line (live 15 Dec: "No cover in Charmaine's
+  // documents pays hospital bills" with three documents not fully read, and no line saying so). Missing information is not
+  // an exclusion. The model's own words are left as they are (above), and where they already say a document is not fully
+  // read, no line is added.
+  const verdicts = amounts.length ? [] : (answer.statements ?? []).filter((s) => s.kind === "not_found");
+  if (verdicts.length && [answer.bottomLine ?? answer.summary ?? "", ...(answer.statements ?? []).map((s) => s.text)].some((t) => READING_SAID.test(t))) return null;
+  const speaking = amounts.length ? amounts : verdicts;
+  if (!speaking.length) return null;
+  const people = [...new Set(speaking.map((s) => s.personName ?? null))];
   // A receipt or letter holds no cover, unless the table says it is a misfiled pack waiting for Read again or being read
   // (lib/benefit-table/service.ts documentState): then its state decides, as everywhere else (Critic #402).
   const coverHolding = (d: HouseholdDocument) => !NO_COVER_READING_ROLES.includes(d.documentRole ?? "") || MISFILED_STATES.has(tableStates?.get(d.policyId) ?? "");

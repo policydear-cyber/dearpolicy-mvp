@@ -135,6 +135,29 @@ async function main() {
     const premium = answer([{ person: JANE, text: "Annual premium (Harbour Term Life)." }]);
     assert.equal(noteCoverNotCounted(premium, HOUSE([READ, FAILED]), null, new Set(["Annual premium (Harbour Term Life)."])), null);
   });
+  await check("an answer that says no cover pays gets the line too: an unread document may hold that cover (live 15 Dec)", () => {
+    const verdict = (person: string | null, bottom = "No cover in Jane's documents pays hospital bills.", text = "No cover in Jane's documents pays hospital bills.") => {
+      const a = answer([], bottom);
+      a.statements = [{ id: "s1", kind: "not_found", text, fullText: text, personName: person, amount: null, basis: null, conditions: [], asOf: null, source: null, group: null } as never];
+      return a;
+    };
+    const a = verdict(JANE);
+    assert.equal(noteCoverNotCounted(a, HOUSE([READ, FAILED, JOHNS])), "Osprey Critical Care is not fully read, so some details may be missing.");
+    assert.equal(oneNote(a, "No cover in Jane's documents pays hospital bills."), "Osprey Critical Care is not fully read, so some details may be missing.");
+    // Every document read in full, or only another person's not: no line.
+    assert.equal(noteCoverNotCounted(verdict(JANE), HOUSE([READ, JOHNS])), null);
+    assert.equal(noteCoverNotCounted(verdict(JANE), HOUSE([READ])), null);
+    // The model already says a document is not read in full: its words stay, no second line.
+    for (const said of ["Osprey Critical Care could not be read, so it may hold this cover.", "One of her documents is not fully read.", "Plover Accident Plan was read in part."]) {
+      const b = verdict(JANE, `No cover in Jane's documents pays hospital bills. ${said}`);
+      assert.equal(noteCoverNotCounted(b, HOUSE([READ, FAILED])), null, said);
+      assert.equal(b.bottomLine, `No cover in Jane's documents pays hospital bills. ${said}`);
+    }
+    // A plain fact or an uncertainty with no amount is not a verdict on cover: no line, as before.
+    const fact = answer([], "Jane's Harbour Term Life started in 2020.");
+    fact.statements = [{ id: "s1", kind: "fact", text: "Started 2020.", fullText: "Started 2020.", personName: JANE, amount: null, conditions: [] } as never];
+    assert.equal(noteCoverNotCounted(fact, HOUSE([READ, FAILED])), null);
+  });
   await check("every document read in full: no note", () => {
     const a = answer([{ person: JANE }]);
     assert.equal(noteCoverNotCounted(a, HOUSE([READ]), new Map([[READ.policyId, "read"]])), null);
