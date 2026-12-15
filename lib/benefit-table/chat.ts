@@ -2544,13 +2544,28 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
     if (!kinds.has(who)) kinds.set(who, new Set());
     kinds.get(who)!.add(k);
   }
+  // A row ruled out unweighed was pointed at for this very event: its kind is the event's kind for its person, as a card's
+  // is, so that person's other covers of the kind are named too, never only the one pointed at (TE2 #890).
+  for (const id of unweighed) {
+    const r = byId.get(id);
+    if (!r || r.premium) continue;
+    const k = kindOf(r);
+    if (k === "other") continue;
+    const who = baseName(r.person);
+    if (!kinds.has(who)) kinds.set(who, new Set());
+    kinds.get(who)!.add(k);
+  }
   // For each cover name, the household's longer cover names that hold it as whole words ("living care plus" for "living care").
   const allNames = [...new Set(rows.map((r) => (r.cover || r.product || "").trim().toLowerCase()).filter(Boolean))];
   const longerNames = new Map(allNames.map((n) => [n, allNames.filter((m) => m !== n && m.length > n.length && namedIn(n, m, true))]));
   const out = new Map<string, string[]>();
+  const spelling = new Map<string, string>();
   for (const r of rows) {
     const who = baseName(r.person);
-    if (r.premium || (lapsed ? !r.notInForce : r.notInForce) || r.coverEnded || mentioned.has(coverOf(r)) || !kinds.get(who)?.has(kindOf(r))) continue;
+    if (r.premium || (lapsed ? !r.notInForce : r.notInForce) || r.coverEnded || mentioned.has(coverOf(r))
+      // A row ruled out unweighed was pointed at for this very event, so it needs no card of its kind beside it (TE2 #887:
+      // a person's only accident cover, said to be on a list it does not have, went unnamed).
+      || !(unweighed.has(r.id) || kinds.get(who)?.has(kindOf(r)))) continue;
     // A waiver rider pays the premiums, never the event's benefit (Critic #808 LOW 3).
     if (/\bwaiv/i.test(`${r.cover} ${r.benefit}`)) continue;
     if (r.figure.kind !== "printed" && r.figure.kind !== "worked_out") continue;
@@ -2578,7 +2593,10 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
     if (lapsed && saysStatus(text, statusWords(r.notInForce!), ownWords(r).filter((w) => !shared.has(w.toLowerCase())))) continue;
     // Lapsed: one entry per cover and status as printed, so one person's status is never said for another (TE #872 D1).
     const status = lapsed ? statusWords(r.notInForce!) : "";
-    const key = lapsed ? `${name}\u0000${status}` : name;
+    // One cover printed in two documents in other capitals ("Group Personal Accident", "GROUP PERSONAL ACCIDENT") is one
+    // entry, with the first spelling met (TE2 #890 LOW).
+    const spelt = lapsed ? `${name}\u0000${status}` : name;
+    const key = spelling.get(spelt.toLowerCase()) ?? (spelling.set(spelt.toLowerCase(), spelt), spelt);
     const people = out.get(key) ?? [];
     if (!people.includes(who)) people.push(who);
     out.set(key, people);
