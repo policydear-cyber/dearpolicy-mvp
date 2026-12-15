@@ -509,3 +509,18 @@ test("checking on a long reading: fast, then slower, backs off after a failed ch
   assert.equal(pollDelay(20 * 60_000, 9), 120_000);
   assert.equal(POLL_LIMIT_MS, 3_600_000);
 });
+
+test("a locked PDF is said to need its password, never \"could not be read\" (new-household score, 15 Dec)", () => {
+  const name = () => "Made-up Schedule";
+  for (const message of [errors.PDF_PASSWORD_REQUIRED_MESSAGE, errors.PDF_PASSWORD_INCORRECT_MESSAGE]) {
+    assert.deepEqual(documentReadLabel({ processing_status: "failed", processing_message: message }), { label: "Needs its password", fullyRead: false, tone: "failed" });
+    assert.equal(readingFinishedSummary([{ processing_status: "failed", processing_message: message }], name).text, "One PDF needs its password before DearPolicy can read it. See below for what to do.");
+  }
+  // A blank scan and a locked PDF: each said as what it is.
+  const both = readingFinishedSummary([{ processing_status: "failed", processing_message: errors.UNREADABLE_DOCUMENT_MESSAGE }, { processing_status: "failed", processing_message: errors.PDF_PASSWORD_REQUIRED_MESSAGE }, { processing_status: "failed", processing_message: errors.PDF_PASSWORD_INCORRECT_MESSAGE }], name);
+  assert.equal(both.text, "One document could not be read. 2 PDFs need their passwords before DearPolicy can read them. See below for what to do.");
+  assert.ok(both.problem && isReadingFinishedLine(both.text));
+  // Any other failure keeps its words; a ready document with the same text is not "failed".
+  assert.equal(documentReadLabel({ processing_status: "failed", processing_message: errors.UNREADABLE_DOCUMENT_MESSAGE }).label, "Could not be read");
+  assert.equal(documentReadLabel({ processing_status: "ready", processing_message: errors.PDF_PASSWORD_REQUIRED_MESSAGE }).label, "Ready");
+});
