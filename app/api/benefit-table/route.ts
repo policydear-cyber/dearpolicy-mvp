@@ -9,6 +9,7 @@ import { malwareScanningIntentionallyDisabled } from "@/lib/scanning/adapter";
 import { documentName } from "@/lib/policies/inventory";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { scheduleLinesFor } from "@/lib/ledger/schedule-lines";
+import { readingFor, STILL_READING } from "@/lib/benefit-table/person-reading";
 
 export const runtime="nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -35,6 +36,12 @@ export async function GET(request:NextRequest){
     const chosenBy=new Map(links.map(l=>[l.section,l.chosenBy]));
     // Each person's schedule lines, the ones Home's tiles count, so Family lists the same kinds of cover (kindsOfTable). Optional.
     const lines=await scheduleLinesFor(accountId).catch(()=>[]);
+    // Who each document still being read is for (linked to them, or uploaded to their profile), so a person with no cover
+    // yet is told their document is still being read rather than that nothing is shown (TE2 round 22). Optional.
+    const readingIds=documents.filter(d=>STILL_READING.has(d.state)).map(d=>d.id);
+    const readingLinks=readingIds.length?await appDb(`SELECT policy_id::text AS doc,family_member_id::text AS member FROM policy_members WHERE account_id=$1 AND policy_id::text=ANY($2::text[])
+      UNION SELECT id::text AS doc,family_member_id::text AS member FROM policies WHERE account_id=$1 AND family_member_id IS NOT NULL AND id::text=ANY($2::text[])`,[accountId,readingIds])
+      .then(r=>r.map(x=>({doc:String(x.doc),member:String(x.member)}))).catch(()=>[]):[];
     // Each document by the name the household knows it by (the Documents page and chat use the same), never a made-up file name.
     // ID numbers in quotes and excerpts are masked as chat masks them; row and link keys are left exactly as stored.
     return NextResponse.json(maskShownText({enabled:true,documents:documents.map(d=>({id:d.id,name:documentName(d.file),state:d.state,
@@ -42,7 +49,8 @@ export async function GET(request:NextRequest){
       hold:d.state==="held"?holdReason(d.file,malwareScanningIntentionallyDisabled()):null,
       // Read with pages it could not read: those pages, which the page names (Critic and TE #404).
       ...(d.unreadPages?.length?{unreadPages:d.unreadPages}:{})})),
-      people:table.people.map(p=>({...p,rows:p.rows.map(r=>({...r,figureText:figureText(r.figure)})),scheduleLines:lines.filter(l=>l.familyMemberId===p.id).map(l=>({policyId:l.policyId,category:l.category}))})),
+      people:table.people.map(p=>({...p,rows:p.rows.map(r=>({...r,figureText:figureText(r.figure)})),scheduleLines:lines.filter(l=>l.familyMemberId===p.id).map(l=>({policyId:l.policyId,category:l.category})),
+        reading:readingFor(p.id,documents.map(d=>({id:d.id,name:documentName(d.file),state:d.state})),readingLinks)})),
       covers:[...new Map(table.people.flatMap(p=>p.covers).map(c=>[c.coverKey,{key:c.coverKey,product:c.product,cover:c.cover,plan:c.plan,riderOf:c.riderOf??null}])).values()],
       unmatchedCovers:table.unmatchedCovers,ambiguousCovers:table.ambiguousCovers,illustrationCovers:table.illustrationCovers,
       unlinkedSections:table.unlinkedSections.map(u=>({...u,chosenBy:chosenBy.get(u.section.key)??null})),

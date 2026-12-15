@@ -172,6 +172,8 @@ jobs:
         run: npm run family:opening-person-test
       - name: A cover its schedule marks not in force says so on Coverage and in chat, and is not counted on Home or in the Payments total
         run: npm run benefit-table:not-in-force-test
+      - name: Coverage says a person's document is still being read, not that no cover is shown
+        run: npm run benefit-table:person-reading-test
       - name: Chat library read (own household only; a "Not sure" upload is never said to be uploaded for its placeholder owner)
         run: npm run simple:offline-test
 
