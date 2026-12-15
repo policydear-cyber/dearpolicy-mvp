@@ -199,6 +199,8 @@ jobs:
 
       - name: Benefit share wording suite (a share paid monthly says so; a printed fraction is said as printed)
         run: npm run policies:paid-monthly-test
+      - name: Premiums wording for a premium shared by two insured people
+        run: npm run policies:shared-premium-lines-test
 
       - name: No-amount reason suite (why a benefit shows no amount, including a yearly rate)
         run: npm run policies:unread-amount-line-test

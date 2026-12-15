@@ -11,6 +11,7 @@ import type { CountedPremium, CountedPremiums } from "@/lib/policies/counted-pre
 import { shownFrequency } from "@/lib/policies/shown-frequency";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { noteParts } from "@/lib/format/premium-note";
+import { sharedElsewhereHeadline, sharedWith, sharedWithLine } from "@/lib/policies/shared-premium-lines";
 
 type RecordRow = { id: string; family_member_name: string | null; insurer: string | null; product_name: string | null; policy_number: string | null; amount: string; currency: string; frequency: string | null; payment_date: string | null; period_start: string | null; notes: string | null };
 type Person = { id: string; display_name: string; relationship: string; premiums: CountedPremiums };
@@ -53,12 +54,15 @@ function LeftOutNote({ note }: { note: string }) {
 /** A person with no premium on file (nothing counted, nothing paid once, not paid under another person's policy). */
 const noPremium=(p:CountedPremiums)=>!p.items.length&&!p.oneOff.length&&!(p.countedElsewhere?.length&&!p.missing.length);
 
-function PersonPremiums({ person, step }: { person: Person; step: "owner" | "member" | null }) {
+function PersonPremiums({ person, step, people }: { person: Person; step: "owner" | "member" | null; people: Person[] }) {
   const p=person.premiums;
+  // A premium that also covers other people (a shared certificate) is counted once, here: the line says so (TE2 round 21).
+  const shared=p.totals.length?sharedWithLine(sharedWith(person,people)):null;
   return <section className="section premium-breakdown-panel">
     <div className="section-heading"><div><h2>{person.display_name}</h2>
-      {!p.totals.length&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":p.countedElsewhere?.length&&!p.missing.length?"No separate premium: "+person.display_name+"’s cover is paid under another family member’s policy (see \u201cNot counted in the total\u201d below).":p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.note?"No monthly or yearly total yet. \u201cNot counted in the total\u201d below says why.":"No premium found yet."}</p>}</div></div>
+      {!p.totals.length&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":p.countedElsewhere?.length&&!p.missing.length?sharedElsewhereHeadline(person.display_name,p.countedElsewhere):p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.note?"No monthly or yearly total yet. \u201cNot counted in the total\u201d below says why.":"No premium found yet."}</p>}</div></div>
     {p.totals.length>0&&<PersonTotal p={p}/>}
+    {shared&&<p className="note" data-testid="premium-shared-with">{shared}</p>}
     <div className="premium-breakdown-list">
       {p.items.map(i=><PremiumRow item={i} key={i.id}/>)}
       {p.oneOff.map(i=><PremiumRow item={i} once key={i.id}/>)}
@@ -98,7 +102,7 @@ export default function RecordsPage() {
       <header className="page-header compact"><div><h1><span className="title-icon"><Icon name="payments"/></span>Premiums</h1><p className="lead">What each person&apos;s cover costs, from policy schedules, renewal notices, receipts and statements.</p></div></header>
       {peopleFailed && <div className="alert error" role="alert">What your cover costs could not be loaded. Please refresh the page in a moment.</div>}
       {!people && !peopleFailed && <div className="empty-card" role="status">Loading what your cover costs…{slow?" Still working. This is taking longer than usual.":""}</div>}
-      {!allEmpty&&people?.map((person)=><PersonPremiums person={person} step={role} key={person.id}/>)}
+      {!allEmpty&&people?.map((person)=><PersonPremiums person={person} step={role} people={people} key={person.id}/>)}
       {/* Nobody has a premium on file yet (a new household): the next step is said once, not under each person. */}
       {/* Nobody has a premium on file yet (a new household): one card says so and gives the next step once, instead of a
           heading per person each saying "No premium found yet." (Live sweep, 15 Dec). Never says anyone has no cover. */}
