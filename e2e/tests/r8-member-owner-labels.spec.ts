@@ -37,6 +37,8 @@ test("member: the owner's person reads 'Household owner' on Family and Home, nev
   await expect(page.locator("main")).not.toContainText(/\bMe ·/);
   await page.goto("/");
   await expect(page.locator(".member-pill").first()).toContainText("Household owner");
+  // As written, in sentence case: the chip's capitalising of relationship labels never makes it "Household Owner" (round 12).
+  expect(await page.locator(".member-pill small").first().evaluate((el) => (el as HTMLElement).innerText)).toBe("Household owner");
 });
 
 test("owner: Family keeps 'Me' and Home's chip keeps its relationship", async ({ page }) => {
@@ -93,9 +95,12 @@ test("Documents: while its benefits are being read again, an earlier 'couldn't f
   await page.goto("/policies");
   await expect(page.getByTestId("document-found")).toHaveText("Reading its benefits for Coverage…");
   await expect(page.getByTestId("review-note-benefits")).toHaveCount(0);
+  // Nothing on it needs the household while it is read: no "Needs a look" (round 12).
+  await expect(page.getByTestId("filter-needs-a-look")).toHaveCount(0);
   // Not being read: the note stays, as before.
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await mock(page, "owner");
   await page.goto("/policies");
   await expect(page.getByTestId("review-note-benefits")).toBeVisible();
+  await expect(page.getByTestId("filter-needs-a-look")).toContainText("Needs a look 1");
 });

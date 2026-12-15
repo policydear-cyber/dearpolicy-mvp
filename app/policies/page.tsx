@@ -592,7 +592,11 @@ export default function PoliciesPage() {
   // While its benefits are being read again the card says "Reading its benefits for Coverage…": an earlier "couldn't
   // finish" note would say the opposite on the same card, so it waits for this reading to end (new-household score round 11).
   const benefitsBeingRead = (p: Policy) => { const b = benefitReading[p.id]; return !!b && b.state !== "failed" && b.state !== "backed_off"; };
-  const needsALook = (p: Policy) => !isProcessing(p) && !foldable(p, family, notFamily, planChoice, !!benefitReading[p.id]);
+  // A card whose only open item is its benefits being read needs nothing from the household (it settles on its own), so
+  // "Needs a look" leaves it out, as it leaves out a document still being read; its earlier benefits note doesn't count
+  // while it is hidden (new-household score round 12).
+  const onlyBenefitsReading = (p: Policy) => benefitsBeingRead(p) && foldable({ ...p, needs_review: !!p.needs_review && reviewNotes(p.review_reason).some((note) => note.key !== BENEFITS_NOTE_KEY) }, family, notFamily, planChoice, false);
+  const needsALook = (p: Policy) => !isProcessing(p) && !foldable(p, family, notFamily, planChoice, !!benefitReading[p.id]) && !onlyBenefitsReading(p);
   const attentionCount = forPerson.filter(needsALook).length;
   // When the last such document is settled while this filter is on, the page shows everything again, not an empty list.
   const view: Filter = filter === "attention" && attentionCount === 0 ? "all" : filter;
