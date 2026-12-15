@@ -54,3 +54,12 @@ test("Benefits page: two unread uploads are said; with no uploads the invitation
   await expect(page.locator("main")).toContainText("No benefits yet. Upload a policy document");
   await expect(page.getByTestId("unread-uploads-line")).toHaveCount(0);
 });
+
+test("on a phone, the Open Documents link stays inside its sentence (inline, like the other in-sentence links)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mock(page, { table: false, policies: [failed("a"), failed("b")] });
+  await page.goto("/coverage");
+  const link = page.getByTestId("unread-uploads-line").getByRole("link", { name: "Open Documents" });
+  await expect(link).toBeVisible();
+  expect(await link.evaluate((a) => getComputedStyle(a).display)).toBe("inline");
+});
