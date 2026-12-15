@@ -1092,7 +1092,8 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
         const parts: string[] = [];
         for (const part of [row.product ?? "", row.cover ?? "", benefitName(row.benefit)].map(coverDisplayName))
           if (part && !parts.some((p) => namedIn(part, p.toLowerCase(), true))) parts.push(part);
-        const name = parts.length ? parts.join(", ") : names(row);
+        // Never an unstripped name: one of figures only would put an amount in the note (TE #813).
+        const name = parts.length ? parts.join(", ") : coverDisplayName(names(row)) || "A cover";
         const w = { name, person: baseName(row.person), days: hid.days, from: dayText(hid.from), ends: dayText(hid.from + hid.days), may: hid.may,
           key: `${baseName(row.person)}|${row.coverKey}|${hid.days}|${hid.from}` };
         if (!(report.waitingHidden ??= []).some((o) => o.key === w.key)) report.waitingHidden.push(w);

@@ -1665,6 +1665,12 @@ test("a card inside a waiting period is never shown: the model gives the period 
     coverKey: coverKeyOf({ product: "Singlife Comprehensive Critical Illness II", cover: "Comprehensive Critical Illness Benefit", plan: null }) };
   assert.match(noteWaitingHidden([] as { id: string; kind: string; text: string }[], hidden(singlife, { applies: "yes", days: 90, from: "20/10/2026" }), (id, text) => ({ id, kind: "uncertainty", text }))[0]?.text ?? "",
     /^Singlife Comprehensive Critical Illness II, Comprehensive Critical Illness Benefit \(Lim Ah Kow\): left out/);
+  // A row whose names are all figures: never a figure in the note (TE #813).
+  const figures: ChatRow = { ...old, id: "R955", product: "2000", cover: "S$50,000", benefit: "S$100,000", coverKey: coverKeyOf({ product: "2000", cover: "S$50,000", plan: null }) };
+  const figNote = noteWaitingHidden([] as { id: string; kind: string; text: string }[], hidden(figures, { applies: "yes", days: 90, from: "20/10/2026" }), (id, text) => ({ id, kind: "uncertainty", text }));
+  assert.equal(figNote.length, 1);
+  assert.match(figNote[0].text, /^A cover \(Lim Ah Kow\): left out/);
+  assert.doesNotMatch(figNote[0].text.replace(/\d{1,3}-day|\d{2}\/\d{2}\/\d{4}/g, ""), /\d/);
   // Two covers with a benefit of the same name, each inside its own period: one note each, by cover (TE #812 MED).
   const early: ChatRow = { ...old, id: "R953", cover: "EARLY CRISIS COVER S$50,000", coverKey: coverKeyOf({ product: amb.product, cover: "EARLY CRISIS COVER", plan: null }) };
   const two = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: ([[old.id, 90], [early.id, 60]] as const).map(([row, days]) => ({ kind: "amount", text: "x", person: "Lim Ah Kow", document: null, quote: null, amount: null,
