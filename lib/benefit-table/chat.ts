@@ -2280,7 +2280,13 @@ export function rowLabel(row: ChatRow, labels?: Map<string, string>, names?: (ro
   // so, in place of "up to this limit" (launch checklist C2, release-candidate run 17 Nov).
   const shared = f.kind === "printed" && f.unit !== "per_day" && f.unit !== "per_period" && acrossPolicies(row);
   const said = shared ? SHARED_POLICIES_WORDS : how;
-  return `${names ? names(row) : row.benefit} (${cover})${row.qualifier ? `, ${qualifierText(row.qualifier)} only` : ""}${said ? `: ${said}` : ""}${per && !shared ? `${said ? "," : ":"} ${per}` : ""}.`;
+  // A cover's own line is named by the cover ("DOUBLE CRITICAL COVER"): the bracket does not say that name again, only what
+  // else it holds ("DOUBLE CRITICAL COVER (plan AIA PRO LIFETIME PROTECTOR - MAX)", not "DOUBLE CRITICAL COVER (DOUBLE
+  // CRITICAL COVER, plan ...)"; live 15 Dec).
+  const name = names ? names(row) : row.benefit;
+  const first = cover.split(", ")[0];
+  const rest = name.trim().toLowerCase() === first.trim().toLowerCase() ? cover.slice(first.length).replace(/^,\s*/, "") : cover;
+  return `${name}${rest ? ` (${rest})` : ""}${row.qualifier ? `, ${qualifierText(row.qualifier)} only` : ""}${said ? `: ${said}` : ""}${per && !shared ? `${said ? "," : ":"} ${per}` : ""}.`;
 }
 
 /** A row whose printed figure is paid per child ("S$5,000 per child (up to 2 children)"). */
