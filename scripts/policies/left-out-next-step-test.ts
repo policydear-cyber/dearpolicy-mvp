@@ -57,7 +57,7 @@ test("Payments' empty states tell only a confirmed owner to upload, and a confir
   assert.ok(page.includes("{!allEmpty&&people?.map((person)=><PersonPremiums person={person} step={role} key={person.id}/>)}"), "a new household gets one card, not a heading per person");
   assert.match(page, /for anyone in your household":` for \$\{people!\[0\]\.display_name\}`/);
   assert.match(page, /people!\.length>1\?" for anyone in your household"/, "several people: no one is named; one person: named");
-  assert.ok(page.includes('{role&&<p data-testid="no-premiums-next-step">{role==="owner"&&unread?<UnreadUploadsLine count={unread}/>:role==="owner"?<>Upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}'));
+  assert.ok(page.includes('{role&&<p data-testid="no-premiums-next-step">{unread?<UnreadUploadsLine count={unread} member={!isOwner}/>:role==="owner"?<>Upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}'));
   assert.ok(page.includes('{isOwner&&unread!==undefined&&!unread&&<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>}'), "the upload button only for a confirmed owner with nothing unread (unread uploads get the way to Documents instead), and not before the count is known, so it never flashes and is then swapped out (Test engineer, PR 836)");
   const hook = readFileSync("components/unread-uploads.tsx", "utf8");
   const unreadHook = hook.slice(hook.indexOf("export function useUnreadUploads"), hook.indexOf("export function", hook.indexOf("export function useUnreadUploads") + 10));
@@ -67,12 +67,12 @@ test("Payments' empty states tell only a confirmed owner to upload, and a confir
   assert.match(unreadHook, /AbortSignal\.timeout\(10000\)/, "a list that never arrives settles too");
   assert.match(page, /\{allEmpty&&<div className="empty-card premiums-nothing-yet" data-testid="no-premiums-yet">/);
   assert.equal(page.split('data-testid="no-premiums-next-step"').length - 1, 1);
-  // An owner whose uploads were not read is told so instead (asked only for a confirmed owner on an empty page).
-  assert.ok(page.includes("const unread = useUnreadUploads(isOwner && allEmpty);"));
+  // Uploads that were not read are said instead, to a confirmed owner or member (asked only once the role is known, on an empty page).
+  assert.ok(page.includes("const unread = useUnreadUploads(role !== null && allEmpty);"));
   // No people in the household.
   assert.ok(page.includes('data-testid="no-people">{role==="owner"?<>Add the people your policies cover in <Link href="/family" className="text-link">Account settings</Link>, then upload their documents. Their premiums are listed here.</>:<>No one has been added to this household yet.{role==="member"?" The household owner adds people and uploads their documents.":null}</>}'));
   // No payment records.
-  assert.ok(page.includes('<div className="empty-card">No payment records yet.{role==="owner"&&unread?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}'));
+  assert.ok(page.includes('<div className="empty-card">No payment records yet.{unread?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}'));
   // Every "upload" instruction on the page sits behind a confirmed owner.
   for (const line of page.split("\n").filter((l) => /[Uu]pload (a|the|their)/.test(l) && !l.trim().startsWith("//") && !l.includes("{/*")))
     assert.match(line, /(role|step)==="owner"\?|isOwner&&/, line.slice(0, 80));
