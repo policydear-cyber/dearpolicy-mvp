@@ -71,7 +71,7 @@ export function plainAuthority(label: unknown, member = false): string | null {
 }
 
 /** A household member reads the same cards, but the policies are mostly the owner's: "Your own policy" beside a policy
- * "For Lee Wei Ming", whom Family calls "Household owner", says the member holds it (Test engineer round 9, 15 Dec). A
+ * for the person Family calls "Household owner" says the member holds it (Test engineer round 9, 15 Dec). A
  * member sees the household's words instead; the owner's own words do not change. */
 const MEMBER_WORDS: Record<string, string> = {
   "Your own policy": "Personal policy",
