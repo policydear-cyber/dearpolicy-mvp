@@ -2725,3 +2725,13 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .premiums-nothing-yet > :not(.nothing-yet-slot) { grid-column: 2; margin: 0; }
 .premiums-nothing-yet > .button { justify-self: start; }
 @media (max-width: 480px) { .premiums-nothing-yet { grid-template-columns: minmax(0, 1fr); } .premiums-nothing-yet > :not(.nothing-yet-slot) { grid-column: 1; } .premiums-nothing-yet .nothing-yet-slot { grid-row: auto; width: 72px; } }
+
+/* Premiums declutter (DC 15 Dec): "Not counted in the total" and "Payment records" fold; their heading is the toggle. */
+.premium-left-out { padding: 0; border: 0; background: none; }
+.premium-left-out > summary { cursor: pointer; min-height: 44px; margin: 0; list-style: none; }
+.premium-left-out > summary::-webkit-details-marker, .payment-records > summary::-webkit-details-marker { display: none; }
+.premium-left-out > summary::after, .payment-records > summary .icon-heading::after { content: "\25B8"; color: var(--muted); font-weight: 400; }
+.premium-left-out[open] > summary::after, .payment-records[open] > summary .icon-heading::after { content: "\25BE"; }
+.premium-left-out[open] ul { margin-bottom: var(--sp-2); }
+.payment-records > summary { cursor: pointer; list-style: none; min-height: 44px; }
+.payment-records-count { font-size: var(--fs-sm); color: var(--muted); font-weight: 600; }

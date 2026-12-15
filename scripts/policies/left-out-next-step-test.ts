@@ -81,5 +81,12 @@ test("Payments' empty states tell only a confirmed owner to upload, and a confir
     assert.match(line, /(role|step)==="owner"\?|isOwner&&/, line.slice(0, 80));
 });
 
+test("left-out reasons and payment records fold behind their headings; loading, failure and 'none yet' stay in view (DC 15 Dec: cluttered)", () => {
+  assert.match(page, /<details className="premium-left-out" data-testid="premium-left-out">\s*<summary className="premium-left-out-title"><Icon name="receipt"\/>Not counted in the total<\/summary>/);
+  assert.match(page, /\{records&&records\.length>0\?<details className="payment-records"/);
+  const after = page.slice(page.indexOf("</details>:<div className=\"section-heading\">"));
+  assert.ok(after.length > 0 && /Your payments could not be loaded/.test(after) && /Loading your payments/.test(after) && /No payment records yet\./.test(after), "status lines sit outside the fold");
+});
+
 console.log(`left-out-next-step: ${passed} passed, ${failures.length} failed`);
 if (failures.length) { for (const f of failures) console.error("  FAIL " + f); process.exit(1); }
