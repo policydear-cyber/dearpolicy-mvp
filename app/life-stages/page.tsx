@@ -37,7 +37,9 @@ function LifeStagesContent() {
     </div><div className="hero-actions"><Link href={home} className="button secondary">← Home</Link></div></header>
     {failed ? <div className="alert error" role="alert">DearPolicy couldn&rsquo;t load this page just now. Your documents are safe. Please refresh in a moment.</div>
       : !data ? <section className="section"><div className="empty-card" role="status">Loading life stages…</div></section>
-      : !data.member ? <section className="section"><div className="empty-card">This person isn&rsquo;t in your household.</div></section>
+      : !data.member ? <section className="section"><div className="empty-card" data-testid="life-stages-no-person">{member ? <>This person isn&rsquo;t in your household. <Link href="/family">See who is in Family</Link></>
+        // No person asked for and none found: the household has nobody in it yet (new-household score, 15 Dec).
+        : <>Add the people your policies cover in Family first. Each person&rsquo;s policy dates then show here. <Link href="/family">Open Family</Link></>}</div></section>
       : <Body data={data} />}
   </div>;
 }
