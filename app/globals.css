@@ -2669,3 +2669,10 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .answer-card:not(.printed)[data-card="other"] .answer-card-amount strong { color: var(--ink); }
 .answer-card:not(.printed)[data-card="other"] .answer-card-amount small { color: var(--muted); }
 .answer-card:not(.printed)[data-card="other"] .answer-card-icon { background: transparent; border: 1.5px dashed var(--unresolved-line); color: var(--ink-2); }
+/* Home, a person with nothing on file while uploaded documents wait to be given to someone: the slot is drawn in the
+   waiting panel's colours so the two read as one step, the button jumps to that panel, and the panel's heading clears the
+   fixed top bar when it lands (Live sweep, 15 Dec). */
+[data-testid="person-nothing-yet"][data-waiting] .nothing-yet-slot { grid-row: 1 / span 4; border-color: var(--warn-line); background: var(--warn-tint); }
+[data-testid="person-nothing-yet"] > .text-link { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; }
+.unclaimed-panel { scroll-margin-top: 88px; }
+@media (max-width: 480px) { [data-testid="person-nothing-yet"][data-waiting] .nothing-yet-slot { grid-row: auto; } }
