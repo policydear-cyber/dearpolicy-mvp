@@ -41,7 +41,14 @@ async function main() {
         const a = failedDocumentAdvice(error, state);
         assert.equal(a.kind, kind, error);
         assert.equal(a.nextStep, "upload_another", `${kind} (hasPages=${state.hasPages}) asks for another copy`);
-        assert.equal(a.reason, error, "its own stored sentence is the reason");
+        // The stored reason is said in full: an unopenable file as stored; an incomplete PDF and a blurred photo split it,
+        // the cause as the reason and the owner's step as the hint, so a member (reason only) gets no owner step (TE, PR 849).
+        if (kind === "unopenable") assert.equal(a.reason, error, "its own stored sentence is the reason");
+        else {
+          assert.ok(error.startsWith(a.reason) && a.reason.length < error.length, `${kind}: the reason is the stored cause`);
+          assert.ok(a.hint.startsWith(error.slice(a.reason.length).trim().split(/[.(]/)[0].trim()), `${kind}: the stored step leads the hint`);
+          assert.doesNotMatch(a.reason, /\b(Download it again|Take it again|upload)\b/i, `${kind}: no step in the reason`);
+        }
         assert.ok(a.hint && a.action, "a hint and a button label");
         assert.doesNotMatch(a.action + " " + a.hint, /try reading it again/i);
       }

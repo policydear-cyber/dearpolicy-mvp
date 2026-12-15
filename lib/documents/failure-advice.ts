@@ -48,10 +48,14 @@ const KNOWN = new Map<string, Omit<FailedDocumentAdvice, "reason"> & { reason?: 
     hint: "Try reading it again. If it still can’t be read, upload the original PDF or a clearer scan, then delete this one." },
   [UNOPENABLE_DOCUMENT_MESSAGE]: { kind: "unopenable", nextStep: "upload_another", action: "Upload another copy",
     hint: SAME_FILE + " Upload the original file (or ask the insurer for a fresh copy), then delete this one." },
+  // These two stored reasons end in the owner's step; the card says the reason, then the step as the hint, so a member
+  // (who sees only the reason) is never told to download or photograph again (Test engineer, PR 849).
   [INCOMPLETE_PDF_MESSAGE]: { kind: "incomplete", nextStep: "upload_another", action: "Upload the new copy",
-    hint: "Upload the new download, then delete this one." },
+    reason: "This PDF is incomplete — the file stops part-way, as happens when a download or copy is cut off, so none of its contents could be opened.",
+    hint: "Download it again from the insurer’s email or website (or ask the insurer for a fresh copy), upload the new download, then delete this one." },
   [UNREADABLE_PHOTO_MESSAGE]: { kind: "photo", nextStep: "upload_another", action: "Upload a new photo",
-    hint: "Upload the new photo, then delete this one." },
+    reason: "DearPolicy couldn’t read this photo — it is too blurred, dark or faint to make out the words, so nothing in it is available.",
+    hint: "Take it again: lay the page flat in good light with no shadow across it, hold the phone steady and straight above the page, and keep the whole page in the frame. A PDF from the insurer is even better. Upload the new photo, then delete this one." },
   // Stored only once the job's attempts AND its one later re-read have failed: nothing else is scheduled, so the
   // stored "it will try again automatically" would never come true here.
   [DOCUMENT_READING_SERVICE_MESSAGE]: { kind: "service", nextStep: "read_again", action: READ_AGAIN, reason: READING_SERVICE_STOPPED_REASON,
