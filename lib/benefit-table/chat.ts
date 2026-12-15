@@ -1086,8 +1086,14 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
       if (hid && !row.premium) {
         // Named by its cover and its benefit, so two covers with a benefit of the same name are told apart; one note per cover,
         // person and period (TE #812 MED).
-        const cover = coverDisplayName(row.cover || row.product || ""), benefit = coverDisplayName(benefitName(row.benefit));
-        const name = !cover ? names(row) : !benefit || plainWords(benefit) === plainWords(cover) ? cover : `${cover}, ${benefit}`;
+        // The plan first, so the household can find it ("Singlife Comprehensive Critical Illness II"), then the cover and the
+        // benefit, each only when its words are not already said ("Comprehensive Critical Illness Benefit, Critical Illness
+        // Benefit" read twice; live 14 Dec).
+        const parts: string[] = [];
+        for (const part of [row.product ?? "", row.cover ?? "", benefitName(row.benefit)].map(coverDisplayName))
+          if (part && !parts.some((p) => namedIn(part, p.toLowerCase(), true))) parts.push(part);
+        // Never an unstripped name: one of figures only would put an amount in the note (TE #813).
+        const name = parts.length ? parts.join(", ") : coverDisplayName(names(row)) || "A cover";
         const w = { name, person: baseName(row.person), days: hid.days, from: dayText(hid.from), ends: dayText(hid.from + hid.days), may: hid.may,
           key: `${baseName(row.person)}|${row.coverKey}|${hid.days}|${hid.from}` };
         if (!(report.waitingHidden ??= []).some((o) => o.key === w.key)) report.waitingHidden.push(w);
