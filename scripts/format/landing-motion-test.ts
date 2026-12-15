@@ -77,5 +77,13 @@ test("M7 the demo pile keeps one height per screen size (no jump when another qu
   assert.doesNotMatch(css, /\.landing-fan \.policy-sheet-head \{ white-space: nowrap/, "the closing fan's titles may wrap: one line cuts \"Hospital stay\" on a 320px phone");
 });
 
+test("M8 the outcomes stay careful and the fine print stays on the page, both announced as lists", () => {
+  assert.match(page, /<ul className="landing-steps" role="list">/);
+  assert.match(page, /<ul className="landing-fineprint" role="list" aria-label="Good to know">[\s\S]*FINE_PRINT\.map/);
+  assert.match(page, /title: "Clear on whose policy is whose"/, "no promise about who is covered: the product shows what each document lists");
+  assert.doesNotMatch(page, /who is covered for what/);
+  assert.match(page, /title: "All your family\\u2019s policies in one place"/, "the policies they upload, not every policy automatically");
+});
+
 console.log(`landing motion: ${passed} passed, ${failures.length} failed`);
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }

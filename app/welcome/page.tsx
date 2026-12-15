@@ -25,8 +25,8 @@ export const metadata: Metadata = {
 // The page sells what changes for a family, not features (DC, 15 Dec: "sells the outcomes and feelings, rather than
 // features"). Kept short (DC, 18 Nov: "too many words"): one line per outcome. The hero's demo is the proof.
 const OUTCOMES: Array<{ title: string; text: string }> = [
-  { title: "Every policy in one place", text: "No more digging through drawers and emails for the right paper. Any insurer, in English: PDFs, scans or photos." },
-  { title: "Clear on who is covered for what", text: "Each policy sits with the person it covers, so Mei\u2019s cover stays Mei\u2019s." },
+  { title: "All your family\u2019s policies in one place", text: "No more digging through drawers and emails for the right paper. Any insurer, in English: PDFs, scans or photos." },
+  { title: "Clear on whose policy is whose", text: "Each policy sits with the person it covers, so Mei\u2019s cover stays Mei\u2019s." },
   { title: "Calm when something happens", text: "Ask in plain words when it matters, and see what the policy lists, with the page it came from." },
 ];
 
@@ -62,7 +62,7 @@ export default function WelcomePage() {
 
       <section className="landing-section landing-how" aria-labelledby="landing-how">
         <h2 id="landing-how" data-reveal="">What changes for your family</h2>
-        <ul className="landing-steps">
+        <ul className="landing-steps" role="list">
           {OUTCOMES.map((item, i) => (
             <li key={item.title} data-reveal="">
               <StepPicture step={i} />
@@ -72,7 +72,7 @@ export default function WelcomePage() {
           ))}
         </ul>
         <p className="landing-how-line" data-reveal="">
-          How it works: upload your policies, link each one to a person, then ask. New to insurance?{" "}
+          How it works: upload your documents, link each one to a person, then ask. New to insurance?{" "}
           <Link className="text-link" href="/learn">Read the free guides <Icon name="arrowRight" /></Link>
         </p>
       </section>
@@ -95,7 +95,7 @@ export default function WelcomePage() {
         </div>
       </section>
 
-      <ul className="landing-fineprint" aria-label="Good to know">
+      <ul className="landing-fineprint" role="list" aria-label="Good to know">
         {FINE_PRINT.map((item) => <li key={item.text}>{item.text}</li>)}
       </ul>
     </div>
