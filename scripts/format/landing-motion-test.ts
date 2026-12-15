@@ -43,8 +43,10 @@ test("M4 the picks are real tabs that a keyboard can reach, and the answer is an
   assert.doesNotMatch(demo.slice(demo.indexOf('role="tabpanel"') - 200, demo.indexOf('role="tabpanel"') + 200), /aria-live="polite" key=/, "the live region itself stays mounted; only its contents are keyed, so each answer is announced");
   assert.match(demo, /tabIndex=\{x\.id === q\.id \? 0 : -1\}/, "one tab stop for the questions");
   assert.match(demo, /e\.key === "ArrowRight"[\s\S]*e\.key === "ArrowLeft"[\s\S]*e\.key === "Home"[\s\S]*e\.key === "End"/, "arrows, Home and End move between them");
-  assert.match(demo, /tab\?\.focus\(\);\n\s*tab\?\.scrollIntoView\(\{ inline: "nearest", block: "nearest" \}\);/, "focus follows the selection and the chip is scrolled fully into view on a phone (Test engineer, PR 841)");
-  assert.match(css, /\.landing-demo-picks \{ flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var\(--sp-3\);/);
+  assert.match(demo, /tab\?\.focus\(\);\n\s*tab\?\.scrollIntoView\(INTO_VIEW\);/, "focus follows the selection and the chip is scrolled fully into view on a phone (Test engineer, PR 841)");
+  assert.match(demo, /onClick=\{\(e\) => \{ setPick\(x\.id\); e\.currentTarget\.scrollIntoView\(INTO_VIEW\); \}\}/, "a tapped chip that was partly hidden scrolls in too");
+  assert.match(demo, /const INTO_VIEW: ScrollIntoViewOptions = \{ inline: "start", block: "nearest" \};/, "\"start\" lands on a snap point; \"nearest\" is pulled back by mandatory snapping");
+  assert.match(css, /\.landing-demo-picks \{ flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var\(--sp-3\); scrollbar-width: none; margin-inline: calc\(-1 \* var\(--sp-3\)\); padding: var\(--sp-1\) var\(--sp-3\); \}/, "inline and vertical padding keep the focus ring inside the row");
   assert.match(css, /\.landing-pick:focus-visible \{ outline: none; box-shadow: var\(--focus\); \}/);
   assert.match(demo, /<div className="landing-pile" aria-hidden="true"/, "the drawn pile is decoration; the answer says it in words");
 });
