@@ -15,6 +15,7 @@ import { repeatedCards } from "@/lib/benefit-table/repeat-card";
 import { paymentOnlyRow } from "@/lib/benefit-table/payment-row";
 import { notInForceNote } from "@/lib/benefit-table/row-status";
 import { coverSheet } from "@/components/cover-kinds";
+import { isoDateWords } from "@/lib/format/detail-date";
 
 /** Coverage from the benefit table (lib/benefit-table), as a summary to read, with nothing to confirm: for each person,
  * one card per cover with its sum insured, premium and a few key benefits, and every other benefit in a collapsed list
@@ -45,8 +46,10 @@ type FigureCheck={status:"confirm"|"checking";field:string;claimKey:string;page:
 
 const coverName=(c:{product:string;cover:string;plan:string|null;riderOf?:string|null})=>
   [c.product,c.plan&&!c.product.toLowerCase().includes(c.plan.toLowerCase())?`Plan ${c.plan}`:null].filter(Boolean).join(" · ");
+// Dates as the rest of the site writes them ("1 January 2027", never "2027-01-01"); anything not an ISO date as printed.
+const day=(d:string)=>isoDateWords(d)??d;
 const coverLine=(c:Cover)=>[c.cover!==c.product?c.cover:null,c.riderOf?`rider of ${c.riderOf}`:null,c.policyNumber?`policy ${c.policyNumber}`:null,
-  c.startDate&&c.endDate?`${c.startDate} to ${c.endDate}`:c.startDate?`from ${c.startDate}`:c.endDate?`to ${c.endDate}`:null].filter(Boolean).join(" · ");
+  c.startDate&&c.endDate?`${day(c.startDate)} to ${day(c.endDate)}`:c.startDate?`from ${day(c.startDate)}`:c.endDate?`to ${day(c.endDate)}`:null].filter(Boolean).join(" · ");
 /** A rider's own name for the group control: the cover line, since the card title is the product it belongs to (every rider of one plan shares it). */
 const riderName=(c:{product:string;cover:string;plan:string|null;riderOf?:string|null})=>c.cover&&c.cover!==c.product?c.cover:coverName(c);
 const plural=(n:number,one:string,many=one+"s")=>`${n} ${n===1?one:many}`;

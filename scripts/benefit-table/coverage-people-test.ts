@@ -44,6 +44,13 @@ test("never told to upload what may already be on its way (Critic M1, TE)", () =
   assert.doesNotMatch(text(render([person("a", "Wanjiru Kamau", true), lines])), /If a policy covers Baraka Kamau/, "Home counts a schedule line of theirs");
   assert.match(text(render([person("a", "Wanjiru Kamau", true), person("b", "Baraka Kamau", false)], [{ id: "d1", name: "Read", state: "read" }])), /If a policy covers Baraka Kamau/, "a read document does not hold the line back");
 });
+test("a cover's period reads as words, never as ISO dates; a printed date stays as printed (new-household score round 4)", () => {
+  const dated = (start: string, end: string) => ({ ...person("a", "Ana Silva", true), covers: [{ ...cover("a"), cover: "Group Term", startDate: start, endDate: end }] }) as unknown as P;
+  const t = text(render([dated("2025-01-01", "2027-01-01")]));
+  assert.match(t, /1 January 2025 to 1 January 2027/);
+  assert.doesNotMatch(t, /2025-01-01|2027-01-01/);
+  assert.match(text(render([dated("1 March 2026", "28/02/2027")])), /1 March 2026 to 28\/02\/2027/);
+});
 test("a household with cover for everyone shows no such line", () => {
   assert.doesNotMatch(render([person("a", "Ana Silva", true), person("b", "Ben Silva", true)]), /table-person-none/);
 });
