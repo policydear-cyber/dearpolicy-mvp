@@ -61,6 +61,7 @@ const HYPOTHETICAL=new WeakMap<ChatAnswer,string>();
 const SIDE_TURNS=new WeakSet<object>();
 const SIDE_SAVED=new WeakMap<object,Parameters<typeof storeTurn>[0]>();
 const saveTurn=async(args:Parameters<typeof storeTurn>[0])=>{
+  if(ASKER.getStore()?.member)answerForMember(args.answer);
   if(SIDE_TURNS.has(args.conversation)){SIDE_SAVED.set(args.conversation,args);return;}
   // Round 9: a car or home damage event the claim interview found nothing for (or offered hospital cover
   // for) is answered from the car or home policy instead.
@@ -120,7 +121,8 @@ import { amendmentAnswer } from "./amendment-answers";
 import { correctTypos } from "./typos";
 import { documentQuestionAnswer, printedLinesAnswer, printedRepair, provenanceAnswer } from "./document-questions";
 import { catalogueRequest } from "./intent-catalogue";
-import { familyAsSeenBy } from "./asker";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { answerForMember, familyAsSeenBy } from "./asker";
 import { WHO_IS_COVERED,whoIsCovered,whoIsCoveredCitations,documentsByPerson,hasPhrase,isGroupGuide,noPoliciesSentence,personName as householdName,unusableDocumentLines,type PersonDocument } from "./household-status";
 import { planKind as planKindOf } from "./plan-kinds";
 import { questionTopics,COMMON_PRODUCT_WORD,GENERAL as GENERAL_POLICY_QUESTION,PLAN_KINDS,TOPICS as POLICY_TOPICS } from "./policy-answer";
@@ -3423,7 +3425,12 @@ async function runChatWorkflowInternal(context:ChatContext,options?:{report?:(pr
 // call site uses. The heavy turn logic itself is left untouched in
 // runChatWorkflowInternal(); this wrapper only adds the telemetry
 // boundary around it.
+/** Who asked this turn, for every save on its way (lib/chat/asker.ts): a member's upload steps are the owner's. */
+const ASKER=new AsyncLocalStorage<{member:boolean}>();
 export async function runChatWorkflow(context:ChatContext,options?:{report?:(progress:Progress)=>Promise<void>;check?:()=>Promise<void>;jobId?:string}):Promise<ChatResult>{
+  return ASKER.run({member:!!context.request.askerIsMember},()=>runChatWorkflowTurn(context,options));
+}
+async function runChatWorkflowTurn(context:ChatContext,options?:{report?:(progress:Progress)=>Promise<void>;check?:()=>Promise<void>;jobId?:string}):Promise<ChatResult>{
   const correlationId = resolveCorrelationId(undefined);
   try {
     // Every model call in this turn is booked to this household (usage,

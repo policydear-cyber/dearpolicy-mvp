@@ -8,7 +8,7 @@
  * gate is not used: it checks figures against figure bindings this path does not produce (it would leave out every
  * amount); verify.ts checks each amount against the stored page it is quoted from instead.
  */
-import { familyAsSeenBy } from "@/lib/chat/asker";
+import { answerForMember, familyAsSeenBy } from "@/lib/chat/asker";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { assertUnderSpendCap, overSpendCap, recordUsage } from "@/lib/ai/ledger";
@@ -627,6 +627,8 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
   const next: SimpleChatState = { ...prior, intent: "policy_question", simpleChat: { turns, ...(superseded.length ? { superseded } : {}) } };
   delete next.pending;
   await opts.check?.();
+  // A member can't upload: every upload step in the answer is the household owner's (lib/chat/asker.ts).
+  if (request.askerIsMember) answerForMember(answer);
   await (deps.save ?? saveTurn)({ conversation, token: context.token, state: next, message, answer, jobId: opts.jobId });
   return { answer, retrieved: [] };
 }
