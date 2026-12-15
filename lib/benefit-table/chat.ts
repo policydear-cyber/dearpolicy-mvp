@@ -82,6 +82,9 @@ export type RowReport = {
    * the table, that the answer never mentions: named in one note so a documented benefit is never silently left out
    * (noteAlsoInDocuments). */
   alsoIn?: { cover: string; people: string[] }[];
+  /** In an answer about an event: covers of the same kind as a person's card whose own schedule row marks them not in force
+   * ("Manual Lapse"), never mentioned by the answer (noteLapsedOfKind). */
+  lapsedOfKind?: { cover: string; people: string[]; status: string }[];
   /** A card for a cover's own sum insured whose cover names no event it is paid on, given in an answer about an event
    * (noteBareSums). */
   bareSums?: { label: string; name: string; person: string; event: boolean; listed?: boolean }[];
@@ -1399,6 +1402,8 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
   const asked = (json as { question?: unknown }).question;
   const alsoIn = alsoInDocuments(rows, (json as { statements: Record<string, unknown>[] }).statements, new Set(Object.keys(report.cards!)), new Set(ruledOut.keys()));
   if (alsoIn.length) report.alsoIn = alsoIn;
+  const lapsedOfKind = alsoInDocuments(rows, (json as { statements: Record<string, unknown>[] }).statements, new Set(Object.keys(report.cards!)), new Set(ruledOut.keys()), true);
+  if (lapsedOfKind.length) report.lapsedOfKind = lapsedOfKind.map((x) => ({ ...x, status: x.status ?? "" }));
   return { json: { ...(json as object), statements, ...(ask && !(typeof asked === "string" && asked.trim()) ? { question: ask } : {}) }, report };
 }
 /** A row's section and benefit together: "Simple Fracture or Other Fracture: Arm, Elbow, Wrist or Ribs (Other Fracture)". */
@@ -2442,7 +2447,10 @@ function rowKind(r: ChatRow): string {
  * hold a figure in the table but that the answer never mentions (no statement names any of the cover's rows, none is ruled
  * out, and none is carded). Not premiums, not covers marked not in force or ended. Live 14 Dec: the same two-person
  * critical illness question showed a S$300,000 early critical illness cover in one answer and left it out of the next two. */
-export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unknown>[] | undefined, carded: Set<string>, ruled: Set<string>): { cover: string; people: string[] }[] {
+/** `lapsed`: instead, the covers of that kind whose own schedule row marks them not in force, with the status as printed:
+ * left out of the answer on purpose, they are named so a lapsed cover is never silently missing (live re-score 15 Dec: an
+ * accidental death question left out a "Manual Lapse" accident rider without a word). */
+export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unknown>[] | undefined, carded: Set<string>, ruled: Set<string>, lapsed = false): { cover: string; people: string[]; status?: string }[] {
   const list = (statements ?? []).filter((x) => x && typeof x === "object");
   if (!list.some((x) => x.kind === "amount" && typeof x.eventFit === "string" && x.eventFit !== "no_event")) return [];
   const byId = new Map(rows.map((r) => [r.id, r]));
@@ -2488,7 +2496,7 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
   const out = new Map<string, string[]>();
   for (const r of rows) {
     const who = baseName(r.person);
-    if (r.premium || r.notInForce || r.coverEnded || mentioned.has(coverOf(r)) || !kinds.get(who)?.has(kindOf(r))) continue;
+    if (r.premium || (lapsed ? !r.notInForce : r.notInForce) || r.coverEnded || mentioned.has(coverOf(r)) || !kinds.get(who)?.has(kindOf(r))) continue;
     // A waiver rider pays the premiums, never the event's benefit (Critic #808 LOW 3).
     if (/\bwaiv/i.test(`${r.cover} ${r.benefit}`)) continue;
     if (r.figure.kind !== "printed" && r.figure.kind !== "worked_out") continue;
@@ -2502,11 +2510,21 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
     let text = saidFor(who);
     for (const longer of longerNames.get(raw.toLowerCase()) ?? []) text = text.split(longer).join(" ");
     if (namedIn(raw, text)) continue;
-    const people = out.get(name) ?? [];
+    // Lapsed: one entry per cover and status as printed, so one person's status is never said for another (TE #872 D1).
+    const status = lapsed ? statusWords(r.notInForce!) : "";
+    const key = lapsed ? `${name}\u0000${status}` : name;
+    const people = out.get(key) ?? [];
     if (!people.includes(who)) people.push(who);
-    out.set(name, people);
+    out.set(key, people);
   }
-  return [...out.entries()].map(([cover, people]) => ({ cover, people }));
+  return [...out.entries()].map(([key, people]) => { const [cover, status] = key.split("\u0000"); return { cover, people, ...(lapsed ? { status: status ?? "" } : {}) }; });
+}
+/** A printed status as said in a note: its dates kept ("Lapsed 01/03/2024"), any other figure never ("Surrendered -
+ * S$1,200 paid" is said as no status at all; TE #872 D2). */
+export function statusWords(status: string): string {
+  const s = status.replace(/\s+/g, " ").trim();
+  const noDates = s.replace(/\b\d{1,4}[./-]\d{1,2}[./-]\d{1,4}\b|\b\d{1,2}[ -](?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?[ -,]*\d{2,4}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4}\b/gi, " ");
+  return /\d/.test(noDates) ? "" : s;
 }
 /** A cover's name as shown in a note: any number taken out, with its sign and a k/m, so no figure is ever shown (TE #808,
  * #810 LOW); a code glued to letters ("PW9", "EJ7") stays (Critic #810 LOW). Empty when no letter is left. */
@@ -2527,6 +2545,14 @@ function namedIn(name: string, text: string, anyWords = false): boolean {
 const andList = (items: string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 export const alsoInNote = (items: { cover: string; people: string[] }[]) =>
   `Also in your documents, not part of this answer: ${items.slice(0, items.length > 5 ? 4 : 5).map((x) => `${x.cover} (${andList(x.people)})`).join("; ")}${items.length > 5 ? `; and ${items.length - 4} more` : ""}. Ask about it by name to see what it pays and whether it applies.`;
+/** The note naming covers of the event's kind that their own schedule marks not in force (alsoInDocuments, lapsed). */
+export const lapsedOfKindNote = (items: { cover: string; people: string[]; status: string }[]) =>
+  `Not counted in this answer, because its own schedule shows it as no longer in force: ${items.slice(0, items.length > 5 ? 4 : 5).map((x) => `${x.cover} (${andList(x.people)}${x.status ? `; the schedule says \u201c${x.status}\u201d` : ""})`).join("; ")}${items.length > 5 ? `; and ${items.length - 4} more` : ""}. The insurer confirms whether it is still in force.`;
+export function noteLapsedOfKind<T extends { id: string; kind: string; text: string }>(statements: T[], report: RowReport, make: (id: string, text: string) => T): T[] {
+  if (!report.lapsedOfKind?.length) return statements;
+  const text = lapsedOfKindNote(report.lapsedOfKind);
+  return statements.some((s) => s.text === text) ? statements : [...statements, make("lapsed-of-kind", text)];
+}
 /** One note at the end naming the covers the answer left out (alsoInDocuments). */
 export function noteAlsoInDocuments<T extends { id: string; kind: string; text: string }>(statements: T[], report: RowReport, make: (id: string, text: string) => T): T[] {
   if (!report.alsoIn?.length) return statements;
