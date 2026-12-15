@@ -20,7 +20,7 @@ export const READING_POLICY_SQL = `EXISTS(SELECT 1 FROM benefit_readings br WHER
   AND jsonb_path_exists(br.reading,'strict $.document.covers[*] ? (@.sumInsured.type() == "number" && @.sumInsured > 0)','{}',true))`;
 
 /** Which filter a document sits under, in a household's terms, decided by what the document is. A general document about a
- * product (wording, summary, benefit guide, brochure, illustration, a blank claim form) is "General wording" even when
+ * product (wording, summary, benefit guide, brochure, illustration, a blank claim form) is "Product info" even when
  * linked to someone (its card's "Applies to" line says who), unless its reading confirmed the household's own cover;
  * anything about their own cover or account (a schedule, a certificate, a receipt, a renewal, a letter, a file whose kind
  * is not known) is one of "Your policies". */
@@ -31,10 +31,13 @@ export function isOwnDocument(p: { personal_coverage_confirmed: boolean; documen
 }
 
 /** The card's badge, in the household's words and always agreeing with the filter the card sits under (isOwnDocument):
- * a general document says "General wording"; one of their own never does, whatever the reading's stored label. */
+ * a general document says "Product info"; one of their own never does, whatever the reading's stored label. The words
+ * say what the document is about (the insurer's product, not the household's own policy): "General wording" read as
+ * jargon to a new household (Live tester everyday score, 15 Dec). */
+export const PRODUCT_INFO = "Product info";
 const GENERAL_LABELS = new Set(["Reference", "Contract wording", "Reference information", "Supporting document"]);
 export function authorityLabel(policy: Parameters<typeof isOwnDocument>[0] & { document_authority_label: string | null; reading_policy?: boolean | null; linked_people: { source: string }[] }) {
-  if (!isOwnDocument(policy)) return "General wording";
+  if (!isOwnDocument(policy)) return PRODUCT_INFO;
   const label = readAsPolicyDocument(policy) ? null : policy.document_authority_label ?? (policy.personal_coverage_confirmed ? "Personal proof" : null);
   if (label === "Personal proof") return "Your own policy";
   if (label && !GENERAL_LABELS.has(label)) return plainAuthority(label) ?? label;
@@ -54,8 +57,8 @@ export function plainAuthority(label: unknown): string | null {
   return PLAIN_AUTHORITY[label] ?? label;
 }
 
-/** The kind a card names beside its badge, without saying the same thing twice: a policy wording that is general reads
- * "General wording", not "Policy wording · General wording" (Live tester, 27 Nov). Any other kind keeps its own word. */
+/** The kind a card names beside its badge, never the same words twice (Live tester, 27 Nov): "Policy wording · Product
+ * info" says two things, so both stay; a kind equal to its badge is named once. */
 export function cardKindLabel(kind: string, badge: string): string | null {
-  return kind === "Policy wording" && badge === "General wording" ? null : kind;
+  return kind === badge ? null : kind;
 }
