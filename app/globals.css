@@ -2737,7 +2737,7 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .premium-left-out[open] > summary::after, .payment-records[open] > summary .icon-heading::after { content: "\25BE"; }
 .premium-left-out[open] ul { margin-bottom: var(--sp-2); }
 .payment-records > summary { cursor: pointer; list-style: none; min-height: 44px; }
-.payment-records-count { font-size: var(--fs-sm); color: var(--muted); font-weight: 600; }
+.payment-records-count { margin-left: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); font-weight: 600; }
 /* Coverage prints every benefit (Test engineer, PR 877): a closed "All N benefits" prints open, in place of the key rows it repeats. */
 @supports selector(::details-content) {
   @media print {
