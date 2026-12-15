@@ -110,7 +110,7 @@ export default function DashboardPage(){
     <div className="home-cards-head"><h1 id="home-cards-title">{name?`${name}\u2019s protection`:"Your family\u2019s protection"}</h1>{canManage&&<Link href="/policies" className="text-link"><Icon name="upload"/>Upload</Link>}</div>
     {people}
     {!loading&&!!data?.reading&&<p className="summary-sub">{data.reading===1?"A document is":`${data.reading} documents are`} still being read. This page updates on its own when reading is done.</p>}
-    {loading&&!data?<HomeLoading/>:data?.error?null:personEmpty?<PersonNothingYet name={name??"This person"} paidFor={view.paidFor}/>:covered.length?<div className="coverage-grid" data-testid="home-cards" data-cols={homeGridColumns(covered.length)}>{covered.map(c=>{const source=homeCardSource(c);return <Link href={`/coverage?member=${encodeURIComponent(active?.id??"")}&category=${encodeURIComponent(c.category)}`} className="coverage-card covered" data-card={coverCard(c.category)} key={c.category}><div className="coverage-top"><span className="coverage-icon"><Icon name={coverIcon(c.category)}/></span><div className="coverage-name">{c.category}</div></div>{source&&<span className="coverage-source" title={source}>{source}</span>}<strong className="coverage-status"><Icon name="checkCircle"/>Covered</strong></Link>;})}</div>
+    {loading&&!data?<HomeLoading/>:data?.error?null:personEmpty?<PersonNothingYet name={name??"This person"} paidFor={view.paidFor} waiting={canManage?data?.unclaimed?.length??0:0}/>:covered.length?<div className="coverage-grid" data-testid="home-cards" data-cols={homeGridColumns(covered.length)}>{covered.map(c=>{const source=homeCardSource(c);return <Link href={`/coverage?member=${encodeURIComponent(active?.id??"")}&category=${encodeURIComponent(c.category)}`} className="coverage-card covered" data-card={coverCard(c.category)} key={c.category}><div className="coverage-top"><span className="coverage-icon"><Icon name={coverIcon(c.category)}/></span><div className="coverage-name">{c.category}</div></div>{source&&<span className="coverage-source" title={source}>{source}</span>}<strong className="coverage-status"><Icon name="checkCircle"/>Covered</strong></Link>;})}</div>
      :<div className="empty-card" data-testid="home-no-cards">{(active?.policy_count??0)>0?<>No cover card for {name??"this person"} yet. {active!.policy_count===1?"Their document is":`Their ${active!.policy_count} documents are`} on file: <Link href={`/chat?member=${encodeURIComponent(active!.id)}`} className="text-link">ask DearPolicy what {active!.policy_count===1?"it covers":"they cover"}</Link> or <Link href="/policies" className="text-link">open Documents</Link>.</>:<>No document for {name??"this person"} is on file yet. <Link href="/policies" className="text-link">Upload a policy</Link></>}</div>}
     {/* Gaps (DC 17 Nov): the main kinds of cover with no card, once the person has a card and nothing is still being read,
         so a gap is never shown for a document DearPolicy has not finished. Never "not covered". */}
@@ -120,7 +120,7 @@ export default function DashboardPage(){
    </section>
    {!data?.error&&<HomeAsk memberId={active?.id} name={name}/>}
   </div>
-  {!!data?.unclaimed?.length&&<section className="section unclaimed-panel"><div className="section-heading"><div><Titled icon="person"><h2>Whose {data.unclaimed.length===1?"document is this":"documents are these"}?</h2></Titled></div></div>
+  {!!data?.unclaimed?.length&&<section className="section unclaimed-panel" id="whose-documents"><div className="section-heading"><div><Titled icon="person"><h2>Whose {data.unclaimed.length===1?"document is this":"documents are these"}?</h2></Titled></div></div>
    <p className="unclaimed-lead">{canManage?<>Choose who {data.unclaimed.length===1?"this document belongs":"these documents belong"} to. Until you do</>:<>The household owner can choose who {data.unclaimed.length===1?"this document belongs":"these documents belong"} to. Until they do</>}, DearPolicy doesn&rsquo;t use {data.unclaimed.length===1?"it":"them"}.</p>
    {canManage&&<p className="muted">Covers more than one person, like a group booklet? <Link href="/policies" className="text-link">Choose everyone it covers on the Documents page →</Link></p>}
    {claimError&&<div className="alert error" role="alert">{claimError}</div>}
@@ -139,8 +139,15 @@ export default function DashboardPage(){
 }
 
 /** One person with no document on file in a household that has some: what to upload for them, never "not covered". */
-function PersonNothingYet({name,paidFor}:{name:string;paidFor:string[]}){
+function PersonNothingYet({name,paidFor,waiting}:{name:string;paidFor:string[];waiting:number}){
  const list=paidFor.length>1?`${paidFor.slice(0,-1).join(", ")} and ${paidFor[paidFor.length-1]}`:paidFor[0];
+ /* Documents already uploaded but not yet given to anyone (the "Whose documents" panel further down) may be this
+    person's: the next step is to choose whose they are, not to upload them again, so that is the button. On a phone the
+    panel sits below the ask box, out of sight (Live sweep, 15 Dec). Never says they are this person's. */
+ if(waiting>0)return <div className="empty-card" data-testid="person-nothing-yet" data-waiting="true"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>No policy document for {name} is on file yet.</strong>
+  <p>{waiting===1?"A document you uploaded is":`${waiting} documents you uploaded are`} waiting for you to say whose {waiting===1?"it is":"they are"}. If {waiting===1?"it names":"one names"} {name}, choose {name} under it.</p>
+  <a href="#whose-documents" className="button primary"><Icon name="person"/>Choose whose {waiting===1?"it is":"they are"}</a>
+  <Link href="/policies" className="text-link">Or upload another document</Link></div>;
  return <div className="empty-card" data-testid="person-nothing-yet"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>No policy document for {name} is on file yet.</strong>
   <p>{paidFor.length?<>DearPolicy found a premium for {list}, so {name} may hold cover it has not read. Upload {paidFor.length>1?"their":"its"} policy schedule or certificate to see what {paidFor.length>1?"they cover":"it covers"}.</>:<>Upload a policy schedule or certificate that names {name} to see what it covers.</>}</p>
   <Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link></div>;

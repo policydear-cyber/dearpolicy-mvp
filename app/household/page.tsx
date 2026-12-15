@@ -161,10 +161,10 @@ export default function HouseholdPage() {
               <div className="section-heading"><div><h2>Delete this household</h2></div></div>
               <p className="lead">
                 This deletes every family member, document, claim and chat in this household. It can&apos;t be undone. You can download a copy first, above.
-                To confirm, type the household&apos;s exact name (<strong>{householdName}</strong>) below.
+                To confirm, type your household&apos;s name below exactly as it is saved: <strong>{householdName}</strong>
               </p>
               <div className="profile-add-grid">
-                <div className="field"><label htmlFor="hh-delete-confirm">Household name</label><input id="hh-delete-confirm" value={confirmName} onChange={(e) => setConfirmName(e.target.value)} placeholder={householdName ?? ""} /></div>
+                <div className="field"><label htmlFor="hh-delete-confirm">Type the household name to confirm</label><input id="hh-delete-confirm" value={confirmName} onChange={(e) => setConfirmName(e.target.value)} placeholder={householdName ?? ""} /></div>
                 <button className="button secondary danger" disabled={confirmName.trim() !== householdName || deleting} onClick={deleteHousehold}>
                   {deleting ? "Deleting…" : "Permanently delete household"}
                 </button>
