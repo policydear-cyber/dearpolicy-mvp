@@ -243,6 +243,8 @@ jobs:
         run: npm run policies:document-filter-test
       - name: Documents card says what was flagged
         run: npm run documents:review-note-test
+      - name: Documents Read again shows when the card asks for it
+        run: npm run documents:asks-reread-test
 
       - name: A scanned page read as only placeholders or noise ("[illegible]") is named as not read; real, short and numbers-only pages are read (mocked OCR, offline)
         run: npm run documents:illegible-page-test

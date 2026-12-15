@@ -170,6 +170,7 @@
     "documents:printed-shapes-test": "node --import tsx scripts/documents/printed-shapes-test.ts",
     "documents:amount-whole-test": "node --import tsx scripts/documents/amount-whole-test.ts",
     "documents:review-note-test": "node --import tsx scripts/documents/review-note-test.ts",
+    "documents:asks-reread-test": "node --import tsx scripts/documents/asks-reread-test.ts",
     "documents:ocr-not-read-test": "node --import tsx --test scripts/documents/ocr-not-read-test.ts",
     "ocr:openai-test": "node --import tsx scripts/ocr-openai-regressions.ts",
     "ocr:baidu-test": "node --import tsx scripts/documents/ocr-baidu-test.ts",
