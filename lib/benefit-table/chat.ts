@@ -2539,18 +2539,27 @@ function coverDisplayName(raw: string): string {
     .replace(/[-_/]+(?=\s|$)/g, " ").replace(/(?:^|\s)[-_/]+/g, " ").replace(/\s+/g, " ").trim();
   return /\p{L}/u.test(name) ? name : "";
 }
-/** Whether one sentence of `text` says the printed `status` plainly, for a cover named by one of `words`: the status's
- * own words, a name word in the same sentence, no "if", "once", "after", "would"... anywhere in that sentence and no
- * negation before the status ("nothing has lapsed"). */
+/** Whether one sentence of `text` says the cover is MARKED with its printed `status`, for a cover named by one of
+ * `words`: the status's own words right after a word that reports a marking ("is marked Manual Lapse", "shows",
+ * "listed as", "status"), a name word in the same sentence, and no condition or negation anywhere in that sentence. A
+ * sentence that only uses the status's word as a verb ("is terminated upon payment of the benefit") says nothing about
+ * this cover's schedule (TE #881 D1, D2). */
 const STATUS_IF = /\b(?:if|once|after|would|could|unless|when|whenever|until|whether|should|may|might)\b/i;
+/** Words that report a status as marked on a schedule, right before it ("is marked Manual Lapse"). */
+const MARKED_AS = ["marked", "marked as", "shown as", "shows", "showing", "listed as", "status", "status is", "status of", "says", "reads"];
 const NEGATION = /\b(?:not|no|nothing|never|none|neither|nor)\b|n['\u2019]t\b/i;
 export function saysStatus(text: string, status: string, words: string[]): boolean {
   if (!status || !words.length) return false;
   const want = status.toLowerCase().replace(/[^\p{L}\d]+/gu, " ").trim();
-  return text.split(/(?<=[.!?;])\s+/).some((sentence) => {
-    const flat = sentence.toLowerCase().replace(/[^\p{L}\d]+/gu, " ");
-    const at = ` ${flat} `.indexOf(` ${want} `);
-    return at >= 0 && !STATUS_IF.test(flat) && !NEGATION.test(flat.slice(0, at)) && words.some((w) => namedIn(w, sentence, true));
+  return text.split(/(?<=[.!?;:])\s+|\n+/).some((sentence) => {
+    const flat = ` ${sentence.toLowerCase().replace(/[^\p{L}\d]+/gu, " ").trim()} `;
+    const frame = MARKED_AS.find((f) => flat.includes(` ${f} ${want} `));
+    if (!frame || STATUS_IF.test(flat) || !words.some((w) => namedIn(w, sentence, true))) return false;
+    // No negation before the status, nor in its own clause after it ("is marked Manual Lapse, which does not apply");
+    // a later clause may ("…, so it is not counted here").
+    const at = flat.indexOf(` ${frame} ${want} `), status = sentence.toLowerCase().search(new RegExp(want.split(" ").map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^\\p{L}\\d]+"), "u"));
+    const clause = status >= 0 ? sentence.slice(status).split(/[,;:(\u2013\u2014]|\s-\s/)[0] : "";
+    return !NEGATION.test(flat.slice(0, at)) && !NEGATION.test(clause);
   });
 }
 /** Words for a product's edition, shared by many products ("7th Series"). */
