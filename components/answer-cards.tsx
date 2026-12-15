@@ -263,8 +263,26 @@ export function AnswerCards({ answer, render, sources, prose = [], after, stepsF
     const own = norm(s.source?.note ?? ""), settings = norm(SETTINGS_CURRENCY_NOTE);
     return (own === "" || own === settings) && (own === settings || norm(s.basis ?? "") === settings);
   });
+  // Two or more people: cards that follow one another for the same person are said to be that person's once, above them,
+  // in place of "For <name>" on each (DC, 15 Dec: "UI still looks very cluttered"; live, a premium answer said "For Ong Pei
+  // Lin Charmaine" on seven cards in a row). Only under the same guard as the lines above (no amount outside a card), and
+  // only for cards with nothing between them: a point between two cards ends the run, so no heading ever reaches a line
+  // that is not a card. An either/or block keeps its own lines.
+  const runHead = new Map<string, string>(), inRun = new Set<string>();
+  if (several && !onePerson) {
+    const flat = (s: AnswerStatement) => asCard(s) && !(s.group?.kind === "either_or" && statements.filter((m) => m.group?.kind === "either_or" && m.group.id === s.group!.id).length >= 2);
+    let run: AnswerStatement[] = [];
+    const close = () => { if (run.length >= SAY_ONCE_FROM) { runHead.set(run[0].id, run[0].personName!.trim()); run.forEach((m) => inRun.add(m.id)); } run = []; };
+    for (const s of statements) {
+      const who = (s.personName ?? "").trim();
+      if (!flat(s) || !who) { close(); continue; }
+      if (run.length && (run[0].personName ?? "").trim() !== who) close();
+      run.push(s);
+    }
+    close();
+  }
   const one = (s: AnswerStatement) => {
-    if (asCard(s)) return <AmountCard key={s.id} openSource={openSource} quiet={manyPrinted} noPerson={!!onePerson} noNote={allSettingsCurrency} s={{ ...s, text: render(s.text), fullText: render(s.fullText ?? ""), basis: s.basis ? render(s.basis) : s.basis }} />;
+    if (asCard(s)) return <Fragment key={s.id}>{runHead.has(s.id) ? <p className="answer-card-person answer-person-run" data-testid="answer-person-run">For {runHead.get(s.id)}</p> : null}<AmountCard openSource={openSource} quiet={manyPrinted} noPerson={!!onePerson || inRun.has(s.id)} noNote={allSettingsCurrency} s={{ ...s, text: render(s.text), fullText: render(s.fullText ?? ""), basis: s.basis ? render(s.basis) : s.basis }} /></Fragment>;
     const text = markless(s, pointText(s));
     if (!text && !s.basis && !s.conditions?.length) return null;
     return <div key={s.id} className={`answer-point${s.kind === "uncertainty" ? " caution" : ""}`}>

@@ -18,20 +18,32 @@ const amount = (benefit: string, n: number, o: Partial<SummaryRow> = {}) => row(
 const charged = (benefit: string) => row(benefit, { pays: "as_charged", figure: { kind: "none", why: "paid as charged, no limit printed on this row" } });
 const names = (rows: SummaryRow[]) => keyBenefits(rows).map((i) => rows[i].benefit);
 
+test("Coverage folds the rest under 'All N benefits': shown only when rows exceed the key rows, N counts every row, the table lists every row, and print opens it", () => {
+  const card = readFileSync("components/benefit-table-coverage.tsx", "utf8");
+  assert.match(card, /const key=keyBenefits\(rows\)\.map\(i=>rows\[i\]\)/);
+  assert.match(card, /\{rows\.length>key\.length\?<details className="cov-all"><summary>All \{plural\(rows\.length,"benefit"\)\}<\/summary>/);
+  assert.match(card, /<tbody>\{bySection\(rows\)\.map\(g=>\[/, "the All table is built from every row, key rows included");
+  const css = readFileSync("app/globals.css", "utf8");
+  // Only where the browser can open a closed details for print; elsewhere print shows what the screen shows (Critic, PR 877).
+  assert.match(css, /@supports selector\(::details-content\) \{\n  @media print \{\n    \.cov-all::details-content \{ content-visibility: visible; display: block; \}\n    \.cov-all > summary \{ display: none; \}\n    \.cov-key:has\(~ \.cov-all\) \{ display: none; \}\n  \}\n\}/);
+});
 test("death, disability and critical illness lead, then ward and surgery, then the deductible, then the largest amounts", () => {
   const rows = [amount("Funeral expenses", 5000), amount("Skull", 5000), amount("Wrist", 1000), row("Deductible", { figure: { kind: "printed", amount: 3500, currency: "SGD", unit: "per_period", period: "year" } }),
     charged("Surgical fees"), amount("Accidental death", 250000), amount("Hip or thigh bone", 3000)];
-  assert.deepEqual(names(rows), ["Accidental death", "Surgical fees", "Deductible", "Funeral expenses", "Skull", "Hip or thigh bone", "Wrist"]);
+  // Four lead since DC 15 Dec (Coverage cluttered); the rest open under "All N benefits".
+  assert.deepEqual(names(rows), ["Accidental death", "Surgical fees", "Deductible", "Funeral expenses"]);
 });
-test("at most 8 key rows", () => {
+test("at most 4 key rows", () => {
   const rows = Array.from({ length: 20 }, (_, i) => amount(`Benefit ${i}`, 1000 + i));
   assert.equal(keyBenefits(rows).length, MAX_KEY);
+  assert.equal(MAX_KEY, 4);
   assert.equal(names(rows)[0], "Benefit 19");
 });
-test("a cover that is mostly 'as charged' shows at most 5", () => {
+test("a cover that is mostly 'as charged' shows at most 3", () => {
   const rows = [charged("Ward and treatment"), charged("Intensive care unit"), charged("Surgical fees"), charged("Day surgery"), charged("Room and board"),
     charged("In-patient specialist"), charged("Surgeon's fees, second"), amount("Stroke rehabilitation", 2000)];
   assert.equal(keyBenefits(rows).length, MAX_KEY_AS_CHARGED);
+  assert.equal(MAX_KEY_AS_CHARGED, 3);
 });
 test("a projection, a 'not covered' row, a row with no amount and a repeated name never lead", () => {
   const rows = [row("Death", { figure: { kind: "projected", amount: 900000, currency: "SGD", basis: "non_guaranteed", asOf: null } }),

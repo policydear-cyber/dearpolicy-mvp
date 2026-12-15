@@ -23,7 +23,7 @@ export const READING_POLICY_SQL = `EXISTS(SELECT 1 FROM benefit_readings br WHER
  * product (wording, summary, benefit guide, brochure, illustration, a blank claim form) is "Product info" even when
  * linked to someone (its card's "Applies to" line says who), unless its reading confirmed the household's own cover;
  * anything about their own cover or account (a schedule, a certificate, a receipt, a renewal, a letter, a file whose kind
- * is not known) is one of "Your policies". */
+ * is not known) is one of "Personal policies". */
 export function isOwnDocument(p: { personal_coverage_confirmed: boolean; document_role: string | null }) {
   if (p.personal_coverage_confirmed) return true;
   // A welcome letter is a reference role for reading, but it is sent about the household's own policy.
@@ -32,7 +32,7 @@ export function isOwnDocument(p: { personal_coverage_confirmed: boolean; documen
 
 /** Which filter chip a document is counted under on Documents. An upload that could not be read (failed, or locked and
  * waiting for its password) is nobody's policy yet: what it is was never read, so it is counted only under All and
- * "Needs a look" until it is read, never as one of "Your policies" (Test engineer new-household score, 15 Dec). */
+ * "Needs a look" until it is read, never as one of "Personal policies" (Test engineer new-household score, 15 Dec). */
 export function documentFilter(p: Parameters<typeof isOwnDocument>[0] & { processing_status: string }): "personal" | "reference" | null {
   if (p.processing_status === "failed") return null;
   return isOwnDocument(p) ? "personal" : "reference";
@@ -51,14 +51,17 @@ export function authorityLabel(policy: Parameters<typeof isOwnDocument>[0] & { d
 function ownerAuthorityLabel(policy: Parameters<typeof authorityLabel>[0]): string {
   if (!isOwnDocument(policy)) return PRODUCT_INFO;
   const label = readAsPolicyDocument(policy) ? null : policy.document_authority_label ?? (policy.personal_coverage_confirmed ? "Personal proof" : null);
-  if (label === "Personal proof") return "Your own policy";
+  if (label === "Personal proof") return PERSONAL_POLICY;
   if (label && !GENERAL_LABELS.has(label)) return plainAuthority(label) ?? label;
   return policy.linked_people.some((l) => l.source !== "scheme_reference_match") ? "Linked to your cover" : "Your document";
 }
 
+/** A household's own policy, as against product info. Not "Your own policy": the owner's card for a spouse's or a
+ * parent's certificate read as the owner's own (new-household score round 13), and a member read it as theirs (round 9). */
+export const PERSONAL_POLICY = "Personal policy";
 /** The Details panel shows the stored reading label; the household sees these words, not the internal ones (Live tester, 27 Nov). */
 const PLAIN_AUTHORITY: Record<string, string> = {
-  "Personal proof": "Your own policy",
+  "Personal proof": PERSONAL_POLICY,
   "Personal amendment": "A change to your policy",
   "Current account record": "A statement or receipt from your insurer",
   "Contract wording": "Policy wording",
@@ -70,11 +73,10 @@ export function plainAuthority(label: unknown, member = false): string | null {
   return member ? forMember(plain) : plain;
 }
 
-/** A household member reads the same cards, but the policies are mostly the owner's: "Your own policy" beside a policy
+/** A household member reads the same cards, but the policies are mostly the owner's: "your" beside a policy
  * for the person Family calls "Household owner" says the member holds it (Test engineer round 9, 15 Dec). A
  * member sees the household's words instead; the owner's own words do not change. */
 const MEMBER_WORDS: Record<string, string> = {
-  "Your own policy": "Personal policy",
   "A change to your policy": "A change to a personal policy",
   "A statement or receipt from your insurer": "A statement or receipt from the insurer",
   "Linked to your cover": "Linked to the household's cover",

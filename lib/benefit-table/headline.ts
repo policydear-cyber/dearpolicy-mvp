@@ -19,9 +19,10 @@ export function periodWords(period: string | null | undefined): string {
 export type SummaryRow = Pick<TableRow, "benefit" | "section" | "pays" | "figure" | "qualifier" | "fromDay" | "maxDays" | "conditions"> & Partial<Pick<TableRow, "valueAt">> &
   Partial<Pick<TableRow, "percent" | "base" | "combinedLimit" | "coverEnded" | "notInForce">>;
 
-export const MAX_KEY = 8;
+/** Coverage shows this many benefits per cover before "All N benefits" (DC 15 Dec: the page was cluttered; it was 8). */
+export const MAX_KEY = 4;
 /** A cover most of whose rows pay "as charged" (a hospital plan) shows fewer: they all look alike. */
-export const MAX_KEY_AS_CHARGED = 5;
+export const MAX_KEY_AS_CHARGED = 3;
 
 const LIFE = /\b(?:death|dies|tpd|total\s+(?:and|&)\s+permanent|permanent\s+total|terminal(?:ly)?\s+ill|critical\s+illness|dread\s+disease|(?:late|early|intermediate)[\s-]stage)\b/i;
 const HOSPITAL = /\b(?:ward|room\s+(?:and|&)\s+board|hospital\s+(?:stay|charges|expenses|benefit)|in-?\s?patient|intensive\s+care|icu|surg(?:ery|ical|eon))\b/i;
