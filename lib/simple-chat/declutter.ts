@@ -80,8 +80,9 @@ type Declutterable = { summary?: string; bottomLine?: string | null; details?: s
 /** A step that asks the household to tell DearPolicy something ("Tell me the injury…", "Let me know which plan…", "Share the
  * bill with me"): with a question shown, it is the same ask a second time, so the answer asks one thing once (live 15 Dec:
  * "What kind of injury was it?" asked in the question box and again as the next step). Steps about the insurer, a form or a
- * page never say "me", so they are never matched. */
-export const ASKS_DEARPOLICY = /\b(?:tell|let|give|show|send)\s+me\b|\bshare\b[^.!?]*\bwith\s+me\b/i;
+ * page never say "me", so they are never matched. Only a sentence that opens by asking DearPolicy counts: "Ask the insurer to send me
+ * a claim form" or a quoted line to say on the phone is the household's own step (TE2 #891 D1). */
+export const ASKS_DEARPOLICY = /^\s*(?:please\s+)?(?:(?:tell|let|give|show|send)\s+me\b|share\b[^.!?“”\"]*\bwith\s+me\b)/i;
 
 /** Takes the narration out of an answer in place. Returns the sentences taken out (for the turn's report). */
 export function declutterAnswer(answer: Declutterable): string[] {

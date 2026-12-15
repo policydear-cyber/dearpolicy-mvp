@@ -57,7 +57,9 @@ async function main() {
     declutterAnswer(b);
     assert.deepEqual(b.nextSteps, [live]);
     // Steps that never ask DearPolicy for anything stay, question or not.
-    for (const step of ["Tell the insurer about the accident within 30 days.", "Give the claim form to your employer's HR.", "Send the medical report to Singlife.", "Show the hospital your policy card.", "Let your agent know about the claim.", "Share the bill with the insurer."]) {
+    for (const step of ["Ask the insurer to send me a claim form.", "Call the hotline and say: “Please send me the claim form for my accident.”",
+      "Ask the hospital to give me an itemised bill, then submit it with the claim.", "Ask your agent to show me the endorsement page.", "Email the claims team and ask them to tell me the status.",
+      "Tell the insurer about the accident within 30 days.", "Give the claim form to your employer's HR.", "Send the medical report to Singlife.", "Show the hospital your policy card.", "Let your agent know about the claim.", "Share the bill with the insurer."]) {
       const c = { summary: "x", questions: q, nextSteps: [step] };
       declutterAnswer(c);
       assert.deepEqual(c.nextSteps, [step], step);
