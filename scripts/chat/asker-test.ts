@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { familyAsSeenBy, HOUSEHOLD_OWNER } from "@/lib/chat/asker";
+import { answerForMember, familyAsSeenBy, HOUSEHOLD_OWNER, uploadStepForMember } from "@/lib/chat/asker";
 import { householdPersonFromWords } from "@/lib/chat/person-words";
 import { noPoliciesSentence } from "@/lib/chat/household-status";
 import type { ClaimPerson } from "@/lib/claims/person";
@@ -84,6 +84,46 @@ async function main() {
     assert.equal(H.members[0].relationship, "self", "the loaded household is not changed");
   });
 
+  await t("for a member, every upload step is the household owner's; other mentions of uploads, and amount cards, are left alone (TE round 16, item 3)", () => {
+    const cases: [string, string][] = [
+      ["There are no policies on file for Jun Hao yet. Upload a policy schedule or certificate for Jun Hao on the Documents page and ask again.",
+        "There are no policies on file for Jun Hao yet. Ask the household owner to upload a policy schedule or certificate for Jun Hao and ask again."],
+      ["A renewal notice or premium receipt shows the premium; upload one and ask again.", "A renewal notice or premium receipt shows the premium; ask the household owner to upload one and ask again."],
+      ["When you can, upload an unlocked copy of “x.pdf” on the Documents page.", "When you can, ask the household owner to upload an unlocked copy of “x.pdf”."],
+      ["If you have the policy wording, uploading it lets DearPolicy check the rules in it.", "If you have the policy wording, the household owner uploading it lets DearPolicy check the rules in it."],
+      ["Upload a policy, schedule or certificate on the Documents page, then ask again.", "Ask the household owner to upload a policy, schedule or certificate, then ask again."],
+    ];
+    for (const [given, want] of cases) { assert.equal(uploadStepForMember(given), want); assert.equal(uploadStepForMember(want), want, "said once, however often it runs"); }
+    for (const keep of ["Answers come from the documents you uploaded.", "That is based on the documents uploaded; the insurer decides any claim.", "The newer upload replaces the older one.", "Open the Documents page to see what was read.", "Call the insurer's re-upload hotline."])
+      assert.equal(uploadStepForMember(keep), keep, keep);
+    const a = { summary: "Upload a schedule and ask again.", nextSteps: ["Upload a schedule on the Documents page."], statements: [{ text: "Upload it to see more.", amount: { text: "S$1" } }, { text: "Or upload a receipt." }], questions: [{ text: "Can you upload the wording?" }] };
+    answerForMember(a);
+    assert.equal(a.summary, "Ask the household owner to upload a schedule and ask again.");
+    assert.deepEqual(a.nextSteps, ["Ask the household owner to upload a schedule."]);
+    assert.equal(a.statements[0].text, "Upload it to see more.", "an amount card keeps every word");
+    assert.equal(a.statements[1].text, "Or ask the household owner to upload a receipt.");
+    assert.equal(a.questions[0].text, "Can you ask the household owner to upload the wording?");
+  });
+
+  await t("in the simple chat, a member's saved answer tells them the owner uploads; the owner's is unchanged", async () => {
+    const H = { accountId: "66666666-6666-6666-6666-666666666666", members: [{ name: "Lee Wei Ming", relationship: "self" }], documents: [] } as unknown as Household;
+    const model: SimpleModel = { choice: { provider: "anthropic", model: "test" }, async call() { throw new Error("no model call with no documents"); } };
+    const run = async (askerIsMember: boolean) => {
+      const saved: { answer: { nextSteps: string[]; summary: string } }[] = [];
+      const context = { request: { accountId: H.accountId, familyMemberId: null, question: "Am I covered?", submittedQuestion: "Am I covered?", askerIsMember },
+        family: [], people: [], conversation: { id: "c2", account_id: H.accountId, family_member_id: null, title: "t", revision: 1, state: {} }, token: {}, holdings: [] } as unknown as ChatContext;
+      const out = await runSimpleChat(context, {}, { model, household: async () => H, history: async () => [], save: (async (x: unknown) => { saved.push(x as never); }) as never, ledger: false, table: async () => null, today: () => new Date("2026-12-15T04:00:00Z") });
+      return { saved: JSON.stringify(saved[0].answer), shown: JSON.stringify(out.answer) };
+    };
+    const member = await run(true);
+    assert.match(member.saved, /household owner to upload/);
+    assert.doesNotMatch(member.saved, /(?<!to )\bUpload\b|on the Documents page/);
+    assert.equal(member.saved, member.shown, "saved and shown are the same");
+    const owner = await run(false);
+    assert.match(owner.saved, /Upload a policy/);
+    assert.doesNotMatch(owner.saved, /household owner/);
+  });
+
   await t("wiring (source-pinned): the route sets the asker's role from the household membership, both chat paths read the family through it", () => {
     const route = readFileSync("app/api/chat/route.ts", "utf8");
     assert.match(route, /askerIsMember:ctx\.role!=="owner"/);
@@ -93,6 +133,8 @@ async function main() {
     const workflow = readFileSync("lib/chat/workflow.ts", "utf8");
     assert.match(workflow, /const family=familyAsSeenBy\(\(await query<ClaimPerson>[^\n]*,request\.askerIsMember\);/);
     const hook = readFileSync("lib/simple-chat/hook.ts", "utf8");
+    assert.match(workflow, /const saveTurn=async\(args:Parameters<typeof storeTurn>\[0\]\)=>\{\n  if\(ASKER\.getStore\(\)\?\.member\)answerForMember\(args\.answer\);/);
+    assert.match(workflow, /return ASKER\.run\(\{member:!!context\.request\.askerIsMember\},\(\)=>runChatWorkflowTurn\(context,options\)\);/);
     assert.match(hook, /const family = familyAsSeenBy\(\(await query<ClaimPerson>[^\n]*, request\.askerIsMember\);/);
   });
 
