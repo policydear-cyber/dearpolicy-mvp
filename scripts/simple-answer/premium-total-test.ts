@@ -83,6 +83,10 @@ async function main() {
     assert.match(hook, /yearlyPremiumStatements\(answer\.statements, message, context\.family, samePerson,\s*\(m\) => countedPremiums\(request\.accountId,/);
     assert.match(hook, /premiumAboutOnePlan\(message\) \|\| namesOneProduct\(message, household\)\);/);
     assert.match(hook, /const kept = withoutNotAdded\(bottom\);/);
+    // A bottom line that only said "not added" is replaced, never kept beside the total (TE #865 L4).
+    assert.match(hook, /const line = kept \|\| TOTAL_SHOWN_LINE;/);
+    assert.match(hook, /if \(kept !== bottom\.trim\(\) && bottom\.trim\(\)\) \{[^}]*answer\.bottomLine = line;/);
+    assert.equal(withoutNotAdded("They are not added into a yearly total."), "");
   });
 
   console.log(`\n${passed} passed, ${failed.length} failed`);

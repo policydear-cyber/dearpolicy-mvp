@@ -28,6 +28,9 @@ export function withoutNotAdded(text: string): string {
 
 export const YEARLY_TOTAL_ID = "premium-yearly-total";
 
+/** The bottom line when the model's only line said the figures are not added up: the total is shown now. */
+export const TOTAL_SHOWN_LINE = "Each person's yearly total, as the Payments page counts it, is shown below their premiums.";
+
 /** The yearly-total cards for the people whose premium cards the answer shows, in the order they first appear. `count`
  * gives a person's premiums as Payments counts them (null when it cannot be read: then no card for that person). A total
  * is given only in one stated currency and above zero; whatever the total leaves out is said under it, in Payments' words. */
