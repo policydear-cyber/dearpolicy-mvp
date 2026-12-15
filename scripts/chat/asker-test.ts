@@ -94,14 +94,19 @@ async function main() {
       ["Upload a policy, schedule or certificate on the Documents page, then ask again.", "Ask the household owner to upload a policy, schedule or certificate, then ask again."],
     ];
     for (const [given, want] of cases) { assert.equal(uploadStepForMember(given), want); assert.equal(uploadStepForMember(want), want, "said once, however often it runs"); }
-    for (const keep of ["Answers come from the documents you uploaded.", "That is based on the documents uploaded; the insurer decides any claim.", "The newer upload replaces the older one.", "Open the Documents page to see what was read.", "Call the insurer's re-upload hotline."])
+    assert.equal(uploadStepForMember("Uploading it lets DearPolicy check the rules in it."), "The household owner uploading it lets DearPolicy check the rules in it.");
+    // Uploads to the insurer, a portal, an app or a claims page are the household's own claim steps (TE2 #897 D1), and a
+    // sentence that already gives the owner the upload is left alone (D2).
+    for (const keep of ["Log in to the insurer's portal and upload your hospital bills.", "Please upload your receipts to the insurer's app.", "To claim, upload the documents on the insurer's claims page.",
+      "Upload the discharge summary to the claims portal, then ask again.", "The household owner can upload documents on the Documents page.", "Upload your bills.",
+      "Answers come from the documents you uploaded.", "That is based on the documents uploaded; the insurer decides any claim.", "The newer upload replaces the older one.", "Open the Documents page to see what was read.", "Call the insurer's re-upload hotline."])
       assert.equal(uploadStepForMember(keep), keep, keep);
-    const a = { summary: "Upload a schedule and ask again.", nextSteps: ["Upload a schedule on the Documents page."], statements: [{ text: "Upload it to see more.", amount: { text: "S$1" } }, { text: "Or upload a receipt." }], questions: [{ text: "Can you upload the wording?" }] };
+    const a = { summary: "Upload a schedule and ask again.", nextSteps: ["Upload a schedule on the Documents page."], statements: [{ text: "Upload the schedule to see more.", amount: { text: "S$1" } }, { text: "Or upload a premium receipt." }], questions: [{ text: "Can you upload the wording?" }] };
     answerForMember(a);
     assert.equal(a.summary, "Ask the household owner to upload a schedule and ask again.");
     assert.deepEqual(a.nextSteps, ["Ask the household owner to upload a schedule."]);
-    assert.equal(a.statements[0].text, "Upload it to see more.", "an amount card keeps every word");
-    assert.equal(a.statements[1].text, "Or ask the household owner to upload a receipt.");
+    assert.equal(a.statements[0].text, "Upload the schedule to see more.", "an amount card keeps every word");
+    assert.equal(a.statements[1].text, "Or ask the household owner to upload a premium receipt.");
     assert.equal(a.questions[0].text, "Can you ask the household owner to upload the wording?");
   });
 
