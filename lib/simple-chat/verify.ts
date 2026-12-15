@@ -3797,8 +3797,10 @@ function withoutFileCounts(text: string, dropped: string[]): string {
 /** "A", "A and B", "A, B and C". */
 const andList = (xs: string[]) => xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
 
-/** Words that say a document was not read in full, in any of the ways an answer puts it. */
-const READING_SAID = /(?:(?:\bnot|n't) (?:been |yet )?(?:fully |completely |properly )?(?:been )?read|\b(?:only )?(?:partly|partially) read|\bread (?:only )?in part|\bstill (?:being read|reading)|\b(?:could not|couldn't|cannot|can't) (?:be )?read|\bunreadable|\bfailed to (?:be )?read)\b/i;
+/** Words that say a document was not read in full. Narrow on purpose: they only stop a second line, and a missed line is
+ * the worse error, so "read as" ("does not read as an exclusion"), "don't read", "can't read the future" never count
+ * (TE #859 MED). */
+const READING_SAID = /(?:\bnot (?:been |yet )?(?:fully |completely |properly )?read|\b(?:is|was)n't (?:yet )?(?:fully |completely |properly )?read|\b(?:has|have|had)n't (?:yet )?been (?:fully |completely |properly )?read|\b(?:only )?(?:partly|partially) read|\bread (?:only )?in part|\bstill (?:being read|reading)|\b(?:could not|cannot) be read|\bunreadable|\bfailed to (?:be )?read)\b(?!\s+(?:as|into)\b)/i;
 /** An answer that shows amounts for a person while some of that person's documents gave it nothing (not read, read only
  * in part, still being read, or whose benefits the table could not read) never reads as the person's whole cover (fresh-
  * start run 10 Nov: a death answer showed one policy's figure while another policy's benefits were unread). It says so in
