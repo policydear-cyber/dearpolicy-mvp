@@ -18,7 +18,7 @@ import { notDismissedClause } from "@/lib/policies/name-dismissals";
 import { categoryRows, lineNotInForce, tileWithoutLeftOut, confirmedTotalComplete, coverWords, LUMP_SUM_CATEGORIES, lumpSumParts, partName, referenceCover, REFERENCE_DOCUMENT_ROLES, personKinds, tableDisplay, tileRows, wordingDescribes, type KnownSum, type TilePart } from "@/lib/coverage/table-figures";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { asBenefitLine } from "@/lib/coverage/benefit-sum-line";
-import { OWNED_BY_MEMBER, notFullyRead, notFullyReadNote, unownedNotFullyRead } from "@/lib/policies/not-fully-read";
+import { OWNED_BY_MEMBER, householdNotFullyRead, notFullyRead, notFullyReadNote, unownedNotFullyRead } from "@/lib/policies/not-fully-read";
 import { readingCacheReady } from "@/lib/policies/read-failures";
 import { coverVerdict } from "@/lib/coverage/cover-verdict";
 import { heldLines } from "@/lib/coverage/held-line";
@@ -287,8 +287,13 @@ export async function GET(request:NextRequest){
   }
   if(!selected.length)reminders.push({kind:"coverage",title:"Upload personal proof",detail:"DearPolicy needs at least one certificate or policy schedule before it can say what is covered or not covered.",href:"/policies"});
 
+  // Nothing usable yet: Home's empty state names every upload of the household that could not be read, whoever it was
+  // uploaded for (an upload for a person is in no "Not sure" count; Test engineer, PR 820).
+  const empty=Number(q.personal_docs)===0&&!premiumItems.length;
+  const uploadsNotRead=empty?(await householdNotFullyRead(accountId,tableDocuments)).ids.filter((id)=>!claimable.has(id)).length:unowned;
+
   // ID numbers in document names and notes are masked as chat masks them; ids are left as stored.
-  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,uploadsNotRead:unowned,gapsPending:notRead.coverUnknown>0,unclaimed:unclaimed.rows,empty:Number(q.personal_docs)===0&&!premiumItems.length,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
+  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,uploadsNotRead,gapsPending:notRead.coverUnknown>0,unclaimed:unclaimed.rows,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
  }catch(error){
   const authResponse=routeErrorResponse(error);
   if(authResponse.status===500)return NextResponse.json({error:"Dashboard error"},{status:500});

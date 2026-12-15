@@ -49,12 +49,15 @@ test("Home uses the helper, and the nothing-yet note never says not covered", ()
   assert.ok(note.length > 0); assert.doesNotMatch(note, /not covered|no cover\b|uninsured/i);
 });
 
-test("an empty household whose uploads could not be read is told so, from the household's unread \"Not sure\" uploads", () => {
+test("an empty household whose uploads could not be read is told so, whoever each upload was for", () => {
   const route = readFileSync("app/api/dashboard/route.ts", "utf8");
   const home = readFileSync("app/page.tsx", "utf8");
   // The same count Home's attention list uses for unread "Not sure" uploads (claimable ones excluded).
   assert.match(route, /const unowned=\(await unownedNotFullyRead\(accountId,tableDocuments\)\)\.ids\.filter\(\(id\)=>!claimable\.has\(id\)\)\.length;/);
-  assert.match(route, /uploadsNotRead:unowned,/);
+  // Empty: every upload of the household not fully read (one made for a person too; Test engineer, PR 820).
+  assert.match(route, /const uploadsNotRead=empty\?\(await householdNotFullyRead\(accountId,tableDocuments\)\)\.ids\.filter\(\(id\)=>!claimable\.has\(id\)\)\.length:unowned;/);
+  assert.match(route, /uploadsNotRead,gapsPending/);
+  assert.match(route, /const empty=Number\(q\.personal_docs\)===0&&!premiumItems\.length;/);
   assert.match(home, /<EmptyPortfolio hasFamily=\{!!data\?\.family\?\.length\} notRead=\{data\?\.uploadsNotRead\?\?0\}\/>/);
 });
 

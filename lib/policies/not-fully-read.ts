@@ -86,6 +86,13 @@ export async function unownedNotFullyRead(accountId: string, tableDocuments: { i
           AND NOT EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id)` : null, null, tableDocuments);
 }
 
+/** Every document of the household, whoever it is for, whose reading did not finish (failed, locked, stalled; one still
+ * being read is not counted). Home's empty state names them, so an upload made for a person that could not be read
+ * never reads as "nothing uploaded" (Test engineer, PR 820). */
+export async function householdNotFullyRead(accountId: string, tableDocuments: { id: string; state: string }[] = []): Promise<NotFullyRead> {
+  return unread(accountId, () => "$2::uuid IS NULL", null, tableDocuments);
+}
+
 /** The line a "Not found" tile (short) or Coverage answer adds when some of the person's documents were not fully read.
  * Only a document whose cover may be missing says "cover may be missing"; one read in part, where only some amounts could
  * not be checked, has its cover shown, so it says only that those amounts show as not checked (`coverUnknown` below
