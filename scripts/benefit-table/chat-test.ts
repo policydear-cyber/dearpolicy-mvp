@@ -1847,6 +1847,13 @@ test("in an answer about an event, a cover of the same kind the answer never men
   const groupNote = (person: string | null) => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R988", { person, text: "Coverage against 37 critical illnesses (GROUP LIVING CARE): up to this limit." }), st("R990", { person: "Tan Mei Ling" })] },
     [...rows, hisGroup, herGroup, herCi], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn;
   for (const person of [null, "Tan Mei Ling", "Lim Ah Kow"]) assert.deepEqual(groupNote(person), [{ cover: "GROUP LIVING CARE", people: ["Tan Mei Ling"] }], String(person));
+  // A row field with several ids, as text or a list: each id counts, for its own row's person (TE #814 LOW 1).
+  for (const row of ["R988, R999", ["R988", "R999"], "r988 ; r999"])
+    assert.deepEqual(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R988", { person: null }), { ...fact("GROUP LIVING CARE and the critical illness plan.", null), row }, st("R990", { person: "Tan Mei Ling" })] },
+      [...rows, hisGroup, herGroup, herCi], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn, [{ cover: "GROUP LIVING CARE", people: ["Tan Mei Ling"] }], JSON.stringify(row));
+  // One of the ids is hers: then it is hers too.
+  assert.equal(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R988", { person: null }), { ...fact("GROUP LIVING CARE and the critical illness plan.", null), row: "R988, R990" }, st("R990", { person: "Tan Mei Ling" })] },
+    [...rows, hisGroup, herGroup, herCi], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn, undefined);
   // A fact with no row and no person still counts for everyone.
   assert.equal(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R988"), st("R990", { person: "Tan Mei Ling" }), fact("Both of you have GROUP LIVING CARE.", null)] },
     [...rows, hisGroup, herGroup, herCi], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.alsoIn, undefined);
