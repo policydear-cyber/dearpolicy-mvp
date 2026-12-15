@@ -19,4 +19,6 @@ const after = workflow.slice(workflow.indexOf("delete answer.reviewCoverage;"));
 assert.doesNotMatch(after, /answer\.reviewCoverage=/);
 // The page shows the hedge only for a carried, incomplete review.
 assert.match(page, /\{message\.answer\?\.reviewCoverage&&!message\.answer\.reviewCoverage\.complete\?<div className="review-coverage partial"/);
-console.log("no-docs hedge: 3 passed, 0 failed");
+// A locked or unread document's own step replaces "upload it and ask again"; with only app screenshots it stays (#904).
+assert.match(workflow, /answer\.summary=\(otherPapers\.some\(line=>!\/a summary from the app, not a policy document\/\.test\(line\)\)\?answer\.summary\.replace\(/);
+console.log("no-docs hedge: 4 passed, 0 failed");

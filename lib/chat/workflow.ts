@@ -3368,8 +3368,9 @@ async function runChatWorkflowInternal(context:ChatContext,options?:{report?:(pr
             (negativeConclusionPermitted(answer.reviewCoverage)?"Every page on file was read; if you have the policy wording, uploading it lets DearPolicy check the rules in it.":"This is an incomplete review: not every part of your documents could be checked for this, so it may still be there — the insurer can confirm."):
           noPolicies);
         // A locked or unread document is on file: its own step (enter the password, wait) replaces "upload it and ask again",
-        // which would ask for a document the household already uploaded.
-        if(otherPapers.length&&/\bno [\w -]+ policy on file\b/.test(answer.summary))answer.summary=answer.summary.replace(/\s*If there is an? [\w -]+ policy, upload it and ask again\.\s*$/,"")+" "+otherPapers.join(" ");
+        // which would ask for a document the household already uploaded. An app screenshot gives no step of its own, so with
+        // only screenshots the upload sentence stays (Critic #904 LOW).
+        if(otherPapers.length&&/\bno [\w -]+ policy on file\b/.test(answer.summary))answer.summary=(otherPapers.some(line=>!/a summary from the app, not a policy document/.test(line))?answer.summary.replace(/\s*If there is an? [\w -]+ policy, upload it and ask again\.\s*$/,""):answer.summary)+" "+otherPapers.join(" ");
         // The review banner and the Active status column already carry the
         // completeness and currentness wording. Repeating them here duplicated
         // the same sentence in the answer body, so details stay observations
