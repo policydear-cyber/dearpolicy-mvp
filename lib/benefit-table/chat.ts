@@ -2383,7 +2383,8 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
   const named = new Set(list.flatMap(rowIds));
   // A cover is "mentioned" when any of its rows for that person is named, ruled out or carded.
   const coverOf = (r: ChatRow) => `${baseName(r.person)}|${r.coverKey}`;
-  const mentioned = new Set([...named, ...ruled, ...carded].flatMap((id) => { const r = byId.get(id); return r ? [coverOf(r)] : []; }));
+  // A premium row says what the cover costs, not what it pays, so naming it does not count (TE #846 LOW).
+  const mentioned = new Set([...named, ...ruled, ...carded].flatMap((id) => { const r = byId.get(id); return r && !r.premium ? [coverOf(r)] : []; }));
   // A cover's kind: its row's own, else the first any of its rows for that person gives ("LIVING CARE PLUS" with a
   // "Sum Assured" row beside "Coverage against 10 early critical illnesses"; TE #808 MED).
   const coverKinds = new Map<string, string>();
