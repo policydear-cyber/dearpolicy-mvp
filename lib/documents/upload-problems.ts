@@ -8,6 +8,14 @@
  *
  * Pure and dependency-free apart from the fixed advice readers, so the client page and offline tests import it. */
 import { coverReadingPending, notReadPagesAdvice, readInPartAdvice, unreadablePagesAdvice } from "@/lib/documents/failure-advice";
+import { PDF_PASSWORD_INCORRECT_MESSAGE, PDF_PASSWORD_REQUIRED_MESSAGE } from "@/lib/documents/processing-errors";
+
+/** A failed document that only waits for its PDF password (none given, or a wrong one): nothing is wrong with the file,
+ * so it is never called "could not be read" (new-household score, 15 Dec). The reason is in processing_error: the worker
+ * stores processing_message "Analysis stopped" for every failure (lib/rag/ingest.ts; Test engineer, PR 822). */
+export function waitsForPassword(doc: { processing_status: string; processing_error?: string | null }): boolean {
+  return doc.processing_status === "failed" && (doc.processing_error === PDF_PASSWORD_REQUIRED_MESSAGE || doc.processing_error === PDF_PASSWORD_INCORRECT_MESSAGE);
+}
 
 /** Which step of an upload went wrong (components/upload-document.ts). */
 export type UploadStep = "start" | "send" | "finalize";
@@ -63,7 +71,8 @@ export function pageList(pages: number[]): string {
 /** How a document's status label reads. A document with any page not read, or whose cover reading has not finished, is
  * never labelled plain "Ready": the label says what is missing. */
 export type DocumentReadLabel = { label: string; fullyRead: boolean; tone: "ready" | "partial" | "failed" | "reading" };
-export function documentReadLabel(doc: { processing_status: string; processing_message: string | null }): DocumentReadLabel {
+export function documentReadLabel(doc: { processing_status: string; processing_message: string | null; processing_error?: string | null }): DocumentReadLabel {
+  if (waitsForPassword(doc)) return { label: "Needs its password", fullyRead: false, tone: "failed" };
   if (doc.processing_status === "failed") return { label: "Could not be read", fullyRead: false, tone: "failed" };
   if (doc.processing_status !== "ready") return { label: "Reading", fullyRead: false, tone: "reading" };
   const message = doc.processing_message;
@@ -77,11 +86,13 @@ export function documentReadLabel(doc: { processing_status: string; processing_m
  * unread pages (or says how many documents when there are several), so "ready" is never said of a document with a page
  * missing. `name` gives a document's household name. A problem is said straight away: an opening "Finished." read as
  * success (Test engineer walk-through, 14 Dec). */
-export function readingFinishedSummary<T extends { processing_status: string; processing_message: string | null }>(docs: T[], name: (doc: T) => string): { text: string; problem: boolean } {
-  const failed = docs.filter((d) => d.processing_status === "failed").length;
+export function readingFinishedSummary<T extends { processing_status: string; processing_message: string | null; processing_error?: string | null }>(docs: T[], name: (doc: T) => string): { text: string; problem: boolean } {
+  const locked = docs.filter(waitsForPassword).length;
+  const failed = docs.filter((d) => d.processing_status === "failed").length - locked;
   const partly = docs.filter((d) => d.processing_status === "ready" && !documentReadLabel(d).fullyRead);
   const parts: string[] = [];
   if (failed) parts.push(`${failed === 1 ? "One document" : `${failed} documents`} could not be read.`);
+  if (locked) parts.push(`${locked === 1 ? "One PDF needs its password" : `${locked} PDFs need their passwords`} before DearPolicy can read ${locked === 1 ? "it" : "them"}.`);
   if (partly.length === 1) {
     const pages = unreadPageNumbers(partly[0].processing_message);
     parts.push(pages.length
