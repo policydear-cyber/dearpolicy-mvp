@@ -83,5 +83,15 @@ test("The group-booklet hint in the waiting panel is no larger than the lead abo
   assert.match(css, /\.unclaimed-more \{ font-size: var\(--fs-sm\);/);
 });
 
+test("The waiting panel speaks to an owner or a member only once the server confirms which (Test engineer, PR 830)", () => {
+  const home = readFileSync("app/page.tsx", "utf8");
+  const lead = home.slice(home.indexOf('<p className="unclaimed-lead">'), home.indexOf("</p>", home.indexOf('<p className="unclaimed-lead">')));
+  assert.match(lead, /^<p className="unclaimed-lead">\{role==="owner"\?<>Choose who/, "owner wording only for a confirmed owner");
+  assert.match(lead, /:role==="member"\?<>The household owner can choose who/, "member wording only for a confirmed member");
+  assert.match(lead, /linked to anyone yet, so DearPolicy doesn&rsquo;t use/, "while the role loads or can't be read: words true for everyone");
+  assert.doesNotMatch(lead, /canManage/);
+  assert.match(home, /\{isOwner&&<p className="unclaimed-more">/, "the Documents hint only for a confirmed owner");
+});
+
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`home view: ${passed} passed`);
