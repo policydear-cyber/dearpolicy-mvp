@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { waitsForPassword } from "@/lib/documents/upload-problems";
 
 /** How many of the household's uploads finished without being read (a blank scan, a locked PDF waiting for its
  * password): processing_status "failed" in the document list, the same rule Ask's empty screen uses. null while
@@ -30,4 +31,24 @@ export function useUnreadUploads(enabled: boolean, opts?: { noneRead?: boolean }
  * 15 Dec). Home and Ask say the same. */
 export function UnreadUploadsLine({ count }: { count: number }) {
   return <span className="unread-uploads-line" data-testid="unread-uploads-line">{count === 1 ? "Your upload hasn’t been read yet" : `${count} of your uploads haven’t been read yet`}, so nothing shows here. Documents shows what to do for {count === 1 ? "it" : "each one"}. <Link className="text-link" href="/policies">Open Documents</Link></span>;
+}
+
+/** The ids of the household's uploads that wait for their PDF password (lib/documents/upload-problems.ts waitsForPassword,
+ * the rule Documents and Ask use), so a page that lists unread documents can say these need a password instead of
+ * calling them unreadable (new-household score round 4, 15 Dec). Empty while loading or when the list can't be read:
+ * the page then says what it said before. */
+export function useLockedUploads(enabled: boolean): ReadonlySet<string> {
+  const [ids, setIds] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    fetch("/api/policies", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { policies?: { id?: string; processing_status: string; processing_error?: string | null }[] } | null) => {
+        if (live && d?.policies) setIds(new Set(d.policies.filter((p) => p.id && waitsForPassword(p)).map((p) => String(p.id))));
+      })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [enabled]);
+  return ids;
 }
