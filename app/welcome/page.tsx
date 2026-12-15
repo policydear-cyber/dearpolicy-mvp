@@ -22,17 +22,19 @@ export const metadata: Metadata = {
   openGraph: { title: "DearPolicy · Know what your insurance actually covers", description: SITE_DESCRIPTION, url: "/", siteName: "DearPolicy", type: "website" },
 };
 
-// Kept short on purpose (DC, 18 Nov: "too many words"): one line per step, one line per limit. The hero example is the proof.
-const STEPS: Array<{ title: string; text: string }> = [
-  { title: "Upload your documents", text: "Any insurer, in English. PDFs, scans or photos." },
-  { title: "Link each one to a person", text: "Mei\u2019s policy stays Mei\u2019s." },
-  { title: "Ask in plain words", text: "Answers show the page they came from." },
+// The page sells what changes for a family, not features (DC, 15 Dec: "sells the outcomes and feelings, rather than
+// features"). Kept short (DC, 18 Nov: "too many words"): one line per outcome. The hero's demo is the proof.
+const OUTCOMES: Array<{ title: string; text: string }> = [
+  { title: "Every policy in one place", text: "No more digging through drawers and emails for the right paper. Any insurer, in English: PDFs, scans or photos." },
+  { title: "Clear on who is covered for what", text: "Each policy sits with the person it covers, so Mei\u2019s cover stays Mei\u2019s." },
+  { title: "Calm when something happens", text: "Ask in plain words when it matters, and see what the policy lists, with the page it came from." },
 ];
 
-const LIMITS: Array<{ icon: IconName; text: string }> = [
-  { icon: "documents", text: "Amounts keep the currency your document prints. If it shows only \u201c$\u201d, DearPolicy reads it in the currency you choose when you sign up." },
-  { icon: "fileOff", text: "Pages it couldn\u2019t read are named, so you know where to look." },
-  { icon: "info", text: "It isn\u2019t financial advice and doesn\u2019t sell insurance. Your insurer decides what is paid." },
+// What a household should know before signing up, said once in small print rather than as a section of its own (the
+// footer also says it is not financial advice and that the insurer decides what is paid).
+const FINE_PRINT: Array<{ text: string }> = [
+  { text: "Amounts keep the currency your document prints. If it shows only \u201c$\u201d, DearPolicy reads it in the currency you choose when you sign up." },
+  { text: "Pages it couldn\u2019t read are named, so you know where to look." },
 ];
 
 export default function WelcomePage() {
@@ -43,8 +45,8 @@ export default function WelcomePage() {
         <h1 id="landing-title">Know what your insurance actually covers.</h1>
         <div className="landing-hero-text">
           <p className="landing-lead">
-            Ask plain questions about your family&rsquo;s policies. DearPolicy answers from your own documents and shows
-            the page it used.
+            Peace of mind about your family&rsquo;s insurance. Ask in plain words and get answers from your own policies,
+            with the page each answer came from.
           </p>
           <div className="landing-actions">
             <Link className="button primary" href="/signup" data-testid="landing-sign-up">Create an account</Link>
@@ -59,38 +61,27 @@ export default function WelcomePage() {
       </section>
 
       <section className="landing-section landing-how" aria-labelledby="landing-how">
-        <h2 id="landing-how" data-reveal="">How it works</h2>
+        <h2 id="landing-how" data-reveal="">What changes for your family</h2>
         <ol className="landing-steps">
-          {STEPS.map((step, i) => (
-            <li key={step.title} data-reveal="">
+          {OUTCOMES.map((item, i) => (
+            <li key={item.title} data-reveal="">
               <StepPicture step={i} />
-              <h3>{step.title}</h3>
-              <p>{step.text}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section className="landing-section landing-limits" aria-labelledby="landing-limits">
-        <div className="landing-limits-head" data-reveal="">
-          <h2 id="landing-limits">Honest about limits</h2>
-          <p className="landing-learn">New to insurance? <Link className="text-link" href="/learn">Read the free guides <Icon name="arrowRight" /></Link></p>
-        </div>
-        <ul className="landing-grid">
-          {LIMITS.map((item) => (
-            <li key={item.text} data-reveal="">
-              <span className="landing-icon" aria-hidden="true"><Icon name={item.icon} /></span>
+              <h3>{item.title}</h3>
               <p>{item.text}</p>
             </li>
           ))}
-        </ul>
+        </ol>
+        <p className="landing-how-line" data-reveal="">
+          How it works: upload your policies, link each one to a person, then ask. New to insurance?{" "}
+          <Link className="text-link" href="/learn">Read the free guides <Icon name="arrowRight" /></Link>
+        </p>
       </section>
 
       <PricingSection />
 
       <section className="landing-section landing-cta" aria-labelledby="landing-start" data-reveal="">
         <div className="landing-cta-text">
-          <h2 id="landing-start">See what your own policies say</h2>
+          <h2 id="landing-start">Get clear on your family&rsquo;s cover</h2>
           <div className="landing-actions">
             <Link className="button landing-cta-button" href="/signup">Create an account</Link>
             <span className="landing-signin">Already have one? <Link className="text-link" href="/login">Sign in</Link></span>
@@ -103,6 +94,10 @@ export default function WelcomePage() {
           <PolicySheet card="hospital" icon="hospital" title="Hospital stay" />
         </div>
       </section>
+
+      <ul className="landing-fineprint" aria-label="Good to know">
+        {FINE_PRINT.map((item) => <li key={item.text}>{item.text}</li>)}
+      </ul>
     </div>
   );
 }
