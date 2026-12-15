@@ -186,6 +186,8 @@ jobs:
         run: npm run policies:folder-view-test
       - name: Policy dates (end dates, proof of renewal)
         run: npm run policies:dates-test
+      - name: Home view (nothing on file, waiting documents, never not covered)
+        run: npm run policies:home-view-test
       - name: Life stages
         run: npm run policies:life-stages-test
       - name: Benefits jump list test

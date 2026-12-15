@@ -22,6 +22,7 @@ export type FolderPageDoc = FolderDoc & {
   document_role: string | null;
   processing_status: string;
   processing_message: string | null;
+  processing_error?: string | null;
 };
 type Member = { id: string; display_name: string; relationship: string };
 type Props = {
