@@ -120,6 +120,7 @@ import { amendmentAnswer } from "./amendment-answers";
 import { correctTypos } from "./typos";
 import { documentQuestionAnswer, printedLinesAnswer, printedRepair, provenanceAnswer } from "./document-questions";
 import { catalogueRequest } from "./intent-catalogue";
+import { familyAsSeenBy } from "./asker";
 import { WHO_IS_COVERED,whoIsCovered,whoIsCoveredCitations,documentsByPerson,hasPhrase,isGroupGuide,noPoliciesSentence,personName as householdName,unusableDocumentLines,type PersonDocument } from "./household-status";
 import { planKind as planKindOf } from "./plan-kinds";
 import { questionTopics,COMMON_PRODUCT_WORD,GENERAL as GENERAL_POLICY_QUESTION,PLAN_KINDS,TOPICS as POLICY_TOPICS } from "./policy-answer";
@@ -147,6 +148,8 @@ export type ChatRequest={
   submittedQuestion?:string;
   /** Round 9: the household's message as typed, when the chat reads it in plainer words (lib/chat/plain-questions.ts). */
   displayQuestion?:string;
+  /** Set by the chat route: the signed-in caller is a member of the household, not its owner (lib/chat/asker.ts). */
+  askerIsMember?:boolean;
 };
 export type ChatContext={
   request:ChatRequest;family:ClaimPerson[];people:ClaimPerson[];
@@ -356,7 +359,8 @@ function settleOverlaps(answer:{claimItems:ClaimItem[];details:string[];payoutQu
 export async function prepareChat(request:ChatRequest):Promise<ChatContext>{
   if(await simpleChatFor(request.accountId))return (await import("@/lib/simple-chat/hook")).prepareSimpleChat(request);
   if(ragLoopEnabled())return (await import("@/lib/rag2/loop/hook")).prepareLoopChat(request);
-  const family=(await query<ClaimPerson>(`SELECT id,display_name,preferred_name,relationship FROM family_members WHERE account_id=$1 AND ${activePredicate()} ORDER BY created_at`,[request.accountId])).rows;
+  // A member's "I", "me" and "my wife" are never read through the owner's family details (lib/chat/asker.ts).
+  const family=familyAsSeenBy((await query<ClaimPerson>(`SELECT id,display_name,preferred_name,relationship FROM family_members WHERE account_id=$1 AND ${activePredicate()} ORDER BY created_at`,[request.accountId])).rows,request.askerIsMember);
   if(!family.length)throw new ChatConflict("Add a family member first. Under Account settings > People, add yourself (and anyone else your policies cover), then ask again.");
   if(request.familyMemberId&&!family.some(p=>p.id===request.familyMemberId))throw new Error("Family profile not found.");
   // Round 9: the household's own words (Malay, Tamil, Hokkien, numbers as words, a policy number)
@@ -1940,7 +1944,7 @@ async function runChatWorkflowInternal(context:ChatContext,options?:{report?:(pr
       :resolution.status==="ambiguous"?"I’m not sure which family member you mean — more than one person in your household fits."
       :"I’m not sure which family member this is about.";
     answer.questions=[{id:"claim_person",text:"Who is this about?",type:"choice",why:"Each person’s own policies are the ones that apply."}];
-    answer.personCandidates=candidates.map(p=>({id:p.id,label:p.display_name+" · "+p.relationship}));
+    answer.personCandidates=candidates.map(p=>({id:p.id,label:p.relationship?p.display_name+" · "+p.relationship:p.display_name}));
     const heldMessage=request.personContextMessage??request.question;
     const heldAt=request.personContextRecordedAt??new Date().toISOString();
     answer.personContextMessage=heldMessage;answer.personContextRecordedAt=heldAt;

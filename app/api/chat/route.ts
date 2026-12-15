@@ -59,7 +59,9 @@ export async function POST(request:NextRequest){
     try{plan=await takeQuestion(accountId);}
     catch(error){if(error instanceof PlanCheckUnavailable)return NextResponse.json({error:error.message,code:"plan_check_unavailable"},{status:503});throw error;}
     if(!plan.allowed){plan=await limitForCaller(plan,ctx);if(!plan.allowed)return NextResponse.json({error:plan.message,code:plan.code,upgradePath:"/usage"},{status:429});}
-    const args={...body,accountId};
+    // Who is asking: a member's "I" and "my" are never read as the owner's (lib/chat/asker.ts). Unknown counts as a member,
+    // the safe side: nobody is then taken for the owner.
+    const args={...body,accountId,askerIsMember:ctx.role!=="owner"};
     if(body.asynchronous)return NextResponse.json(await enqueueChat(args),{status:202});
     return NextResponse.json(await askDearPolicy(args));
   }catch(error){

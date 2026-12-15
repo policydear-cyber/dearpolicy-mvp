@@ -347,7 +347,7 @@ export function renderDocument(doc: HouseholdDocument, index: number, pagesSent?
  * `${policyId}#${page}`, pagesToSend in lib/benefit-table/chat.ts), about half the whole library; every document's details
  * are still sent. */
 export function renderLibrary(household: Household, pagesSent?: Set<string>): string {
-  const people = household.members.map((m) => `${m.name} (${m.relationship})`).join(", ") || "none recorded";
+  const people = household.members.map((m) => m.relationship ? `${m.name} (${m.relationship})` : m.name).join(", ") || "none recorded";
   const note = pagesSent ? `\n<pages_note>${PAGES_NOTE}</pages_note>` : "";
   return `<household_members>${escapeText(people)}</household_members>${note}\n${renderFolders(household)}<documents>\n${household.documents.map((d, i) => renderDocument(d, i, pagesSent, household.folders)).join("\n")}\n</documents>`;
 }

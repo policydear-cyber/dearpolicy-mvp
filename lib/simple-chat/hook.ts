@@ -8,6 +8,7 @@
  * gate is not used: it checks figures against figure bindings this path does not produce (it would leave out every
  * amount); verify.ts checks each amount against the stored page it is quoted from instead.
  */
+import { familyAsSeenBy } from "@/lib/chat/asker";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { assertUnderSpendCap, overSpendCap, recordUsage } from "@/lib/ai/ledger";
@@ -65,7 +66,7 @@ async function liveTable(accountId: string): Promise<{ table: BenefitTable; stat
 
 /** Opens or continues the conversation; who the question is about is left to the model and the checks. */
 export async function prepareSimpleChat(request: ChatRequest): Promise<ChatContext> {
-  const family = (await query<ClaimPerson>(`SELECT id,display_name,preferred_name,relationship FROM family_members WHERE account_id=$1 AND ${activePredicate()} ORDER BY created_at`, [request.accountId])).rows;
+  const family = familyAsSeenBy((await query<ClaimPerson>(`SELECT id,display_name,preferred_name,relationship FROM family_members WHERE account_id=$1 AND ${activePredicate()} ORDER BY created_at`, [request.accountId])).rows, request.askerIsMember);
   if (!family.length) throw new ChatConflict("Add a family member first. Under Account settings > People, add yourself (and anyone else your policies cover), then ask again.");
   if (request.familyMemberId && !family.some((p) => p.id === request.familyMemberId)) throw new Error("Family profile not found.");
   const previousId = request.conversationId ?? request.claimSessionId;
@@ -396,12 +397,14 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
   const ledger = deps.ledger ?? !deps.model;
   const loadStarted = Date.now();
   // The spend check, the library, the conversation and the benefit table are read side by side: a person is waiting.
-  const [, household, heard, live] = await Promise.all([
+  const [, loaded, heard, live] = await Promise.all([
     ledger ? assertUnderSpendCap(request.accountId) : null,
     (deps.household ?? loadHousehold)(request.accountId),
     deps.history ? deps.history(request.accountId, conversation.id) : conversationTurns(request.accountId, conversation.id, supersededAnswerIds(conversation.state)),
     deps.table ? Promise.all([deps.table(request.accountId), deps.tableStates?.(request.accountId) ?? null]).then(([table, states]) => table ? { table, states: states ?? new Map<string, string>() } : null) : liveTable(request.accountId),
   ]);
+  // A member's "I", "me" and "my wife" are never read through the owner's family details (lib/chat/asker.ts).
+  const household = request.askerIsMember ? { ...loaded, members: familyAsSeenBy(loaded.members, true) } : loaded;
   const table = live?.table ?? null;
   if (household.accountId !== request.accountId) throw new Error("The library read is for another household; refusing to answer");
   const rows = table ? chatRows(table, household) : null;

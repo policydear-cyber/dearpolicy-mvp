@@ -47,12 +47,14 @@ export async function listMemberships(userId: string, poolOverride?: Pick<Pool, 
  * oldest/first membership, otherwise null (no household yet). Never trusts
  * a client-supplied household id without this membership check. */
 export async function resolveActiveHouseholdId(userId: string, requestedHouseholdId: string | null, poolOverride?: Pick<Pool, "connect">): Promise<string | null> {
+  return (await resolveActiveMembership(userId, requestedHouseholdId, poolOverride))?.householdId ?? null;
+}
+
+/** resolveActiveHouseholdId() with the caller's role there, from the same one read (no extra query). */
+export async function resolveActiveMembership(userId: string, requestedHouseholdId: string | null, poolOverride?: Pick<Pool, "connect">): Promise<Membership | null> {
   const memberships = await listMemberships(userId, poolOverride);
   if (memberships.length === 0) return null;
-  if (requestedHouseholdId && memberships.some((m) => m.householdId === requestedHouseholdId)) {
-    return requestedHouseholdId;
-  }
-  return memberships[0].householdId;
+  return (requestedHouseholdId ? memberships.find((m) => m.householdId === requestedHouseholdId) : undefined) ?? memberships[0];
 }
 
 /** Guards an owner-only action (household export, invitations, rename/
