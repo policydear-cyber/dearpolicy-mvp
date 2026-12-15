@@ -53,7 +53,7 @@ function Body({ data }: { data: Payload }) {
   // Nothing on file for this person: an owner whose uploads were not read is told so, with the way to Documents,
   // not asked to upload as if nothing was (new-household score round 3, 15 Dec).
   const nothingOnFile = !policies.length && !noDates.length && !renewalDue.length && !notRenewed.length;
-  const unread = useUnreadUploads(useIsHouseholdOwner() && nothingOnFile);
+  const unread = useUnreadUploads(useIsHouseholdOwner() && nothingOnFile, { noneRead: true });
   return <>
     {!!renewalDue.length && <div className="life-note warn" role="status">
       <strong>Renewed?</strong> The printed end date of {listOfNames(renewalDue)} has passed, so {renewalDue.length === 1 ? "it isn't" : "they aren't"} shown here. <Link href={`${home}#policy-dates`}>Answer under Policy dates on Home</Link>

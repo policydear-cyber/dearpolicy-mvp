@@ -113,3 +113,10 @@ test("on a phone, the benefit-table Coverage line's Documents link stays inside 
   await expect(link).toBeVisible();
   expect(await link.evaluate((a) => getComputedStyle(a).display)).toBe("inline");
 });
+
+test("Life stages: once any upload was read, a person with nothing on file keeps the usual line (the unread upload may be someone else's)", async ({ page }) => {
+  await mock(page, { table: false, policies: [{ id: "r", original_filename: "r.pdf", processing_status: "ready", quarantine_status: "scan_clean" }, failed("a")] });
+  await page.goto("/life-stages");
+  await expect(page.locator("main")).toContainText("No policies on file for Wei Ming yet.");
+  await expect(page.getByTestId("unread-uploads-line")).toHaveCount(0);
+});

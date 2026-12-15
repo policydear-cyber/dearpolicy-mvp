@@ -5,7 +5,10 @@ import { useEffect, useState } from "react";
 /** How many of the household's uploads finished without being read (a blank scan, a locked PDF waiting for its
  * password): processing_status "failed" in the document list, the same rule Ask's empty screen uses. null while
  * loading or when the list can't be read, so a page then says what it said before. */
-export function useUnreadUploads(enabled: boolean): number | null {
+export function useUnreadUploads(enabled: boolean, opts?: { noneRead?: boolean }): number | null {
+  // noneRead: count only while none of the household's uploads has been read. A page about one person (Life stages)
+  // can't tell whose an unread upload is, so once anything was read it keeps its own wording (Test engineer, PR 835).
+  const noneRead = opts?.noneRead ?? false;
   const [count, setCount] = useState<number | null>(null);
   useEffect(() => {
     if (!enabled) return;
@@ -13,11 +16,12 @@ export function useUnreadUploads(enabled: boolean): number | null {
     fetch("/api/policies", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { policies?: { processing_status?: string }[] } | null) => {
-        if (live && d?.policies) setCount(d.policies.filter((p) => p.processing_status === "failed").length);
+        if (!live || !d?.policies) return;
+        setCount(noneRead && d.policies.some((p) => p.processing_status === "ready") ? 0 : d.policies.filter((p) => p.processing_status === "failed").length);
       })
       .catch(() => undefined);
     return () => { live = false; };
-  }, [enabled]);
+  }, [enabled, noneRead]);
   return count;
 }
 
