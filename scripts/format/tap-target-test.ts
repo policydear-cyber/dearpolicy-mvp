@@ -83,6 +83,8 @@ test("T12 a button link inside a sentence keeps a 44px tap area without pushing 
   const r = globals.split("\n").map((l) => l.trim()).find((l) => l.startsWith(":is(p, li, small, .empty-row, .empty-card, .note, .lead) > button.text-link {")) ?? "";
   assert.ok(r, "rule exists (inside the phone tap-size block)");
   assert.match(r, /padding-block: var\(--sp-3\)/); assert.match(r, /margin-block: calc\(-1 \* var\(--sp-3\)\)/); assert.match(r, /min-height: 0/);
+  assert.match(r, /position: relative/, "a later block can't paint over the lower half of the tap area");
+  for (const sel of [".profile-missing button.text-link", ".document-person-filter button.text-link", ".matched-names button.text-link"]) assert.match(rule(globals, sel), /text-decoration: underline/, `${sel} reads as a link`);
 });
 
 console.log(`tap targets: ${passed} passed, ${failures.length} failed`);

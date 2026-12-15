@@ -451,8 +451,8 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .document-authority.processing { background: var(--brand-tint); color: var(--brand-ink); min-width: 48px; text-align: center; }
 .document-person-filter { margin: var(--sp-1) 0 var(--sp-3); font-size: var(--fs-sm); color: var(--muted); }
 .document-person-filter b { color: var(--ink); }
-.document-person-filter button.text-link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-weight: 600; color: var(--brand-ink); }
-.matched-names button.text-link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-weight: 600; color: var(--brand-ink); }
+.document-person-filter button.text-link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-weight: 600; color: var(--brand-ink); text-decoration: underline; text-underline-offset: 3px; }
+.matched-names button.text-link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-weight: 600; color: var(--brand-ink); text-decoration: underline; text-underline-offset: 3px; }
 .matched-names { display: grid; gap: var(--sp-2); }
 .document-meta { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; color: var(--muted); font-size: var(--fs-xs); }
 @media (max-width: 620px) { .document-meta > span { flex-basis: 100%; } }
@@ -1265,8 +1265,9 @@ div.answer-point { display: grid; gap: var(--sp-1); }
   /* A link inside a sentence stays in the sentence: padding grows its tap area without breaking the line. */
   :is(p, li, small, .empty-row, .empty-card, .note, .lead) > a.text-link { display: inline; min-height: 0; padding-block: var(--sp-3); }
   /* A button link in a sentence ("Add now" on Family) can't be inline, so its 44px tap area hangs above and below the
-     line instead of pushing that line 44px tall (Live sweep, 15 Dec). */
-  :is(p, li, small, .empty-row, .empty-card, .note, .lead) > button.text-link { min-height: 0; padding-block: var(--sp-3); margin-block: calc(-1 * var(--sp-3)); vertical-align: baseline; }
+     line instead of pushing that line 44px tall (Live sweep, 15 Dec); positioned, so a block drawn after it (the matched-names
+     panel) never covers the lower part of that area (Test engineer, PR 826). */
+  :is(p, li, small, .empty-row, .empty-card, .note, .lead) > button.text-link { min-height: 0; padding-block: var(--sp-3); margin-block: calc(-1 * var(--sp-3)); vertical-align: baseline; position: relative; }
 }
 /* A card's document chip opens its source detail: the chip stays small, its tap area is 44px. */
 .answer-chip-button { display: inline-flex; align-items: center; min-height: 44px; padding: 0; margin: calc(var(--sp-2) * -1) 0; border: 0; background: none; font: inherit; cursor: pointer; }
