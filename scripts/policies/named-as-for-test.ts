@@ -28,6 +28,12 @@ test("N8 nothing matched, nothing it is for, or a member no longer in the family
   assert.equal(namedAsFor(doc([["Mei Lin Tan", "a"]], []), family, []), false);
   assert.equal(namedAsFor(doc([["Mei Lin Tan", "z"]], ["z"]), family, ["Mei Lin Tan"]), false);
 });
+test("N10 two members with the same name, only one printed: both lines; one person printed twice still merges", () => {
+  const twins = [...family, { id: "d", display_name: "Ana" }];
+  assert.equal(namedAsFor(doc([["Ana", "c"]], ["c", "d"]), twins, ["Ana", "Ana"]), false);
+  assert.equal(namedAsFor(doc([["Ana", "c"], ["Ana", "d"]], ["c", "d"]), twins, ["Ana", "Ana"]), true);
+  assert.equal(namedAsFor(doc([["Mei Lin Tan", "a"], ["MEI LIN TAN", "a"]], ["a"]), family, ["Mei Lin Tan"]), true);
+});
 test("N9 the Documents card hides its separate For line only then, and the names line says For with Change", () => {
   const page = readFileSync("app/policies/page.tsx", "utf8");
   assert.match(page, /policy\.personal_coverage_confirmed && !!personalLinks\.length && !namedAsFor\(policy, family, personalLinks\.map\(\(p\) => p\.name\)\) && <p className="document-for">/);

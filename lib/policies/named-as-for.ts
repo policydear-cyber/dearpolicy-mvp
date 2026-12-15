@@ -22,5 +22,8 @@ export function namedAsFor(doc: Doc, family: Member[], forNames: string[]): bool
     names.push(member.display_name);
   }
   const key = (list: string[]) => [...new Set(list.map((n) => n.normalize("NFC").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean).join(" ")))].sort().join("|");
+  // Two members can share a display name: the people matched must also be as many as the people it is for, so one printed
+  // "Ana" never stands for two different Anas (TE2 #895 LOW).
+  if (new Set(matched.map((p) => p.matchedFamilyMemberId)).size !== forNames.length) return false;
   return key(names) === key(forNames);
 }
