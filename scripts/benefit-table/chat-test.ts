@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { assembleTable, coverKeyOf, sectionKeyOf, type Confirmation, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, declaredCurrency, type SourceDoc } from "@/lib/benefit-table/check";
-import { type ChatRow, type RowReport, amountsFromRows, asksForNobody, namesSomeone, intensiveCareRateOf, chatRows, planTableRows, printedDay, coverStart, coverLabels, citedPages, dropAgreeingDayRules, noteStayBeforeDailyStart, stayRow, dropAmountPointers, dropPeopleShutOut, rowLabel, NARROWED_PAGES_NOTE, pagesToSend, keepLabelledAmounts, nameStatesMoney, noteLeftOutAmounts, noteListNotShown, noteWaitingUndated, noteWaitingHidden, eventUndated, noteAlsoInDocuments, alsoInNote, noteBareSums, listNotShownNote, NO_ROWS_YET, renderTable } from "@/lib/benefit-table/chat";
+import { type ChatRow, type RowReport, amountsFromRows, asksForNobody, namesSomeone, intensiveCareRateOf, chatRows, planTableRows, printedDay, coverStart, coverLabels, citedPages, dropAgreeingDayRules, noteStayBeforeDailyStart, stayRow, dropAmountPointers, dropPeopleShutOut, rowLabel, NARROWED_PAGES_NOTE, pagesToSend, keepLabelledAmounts, nameStatesMoney, noteLeftOutAmounts, noteListNotShown, noteWaitingUndated, noteWaitingHidden, eventUndated, noteAlsoInDocuments, alsoInNote, noteLapsedOfKind, lapsedOfKindNote, statusWords, noteBareSums, listNotShownNote, NO_ROWS_YET, renderTable } from "@/lib/benefit-table/chat";
 import { escapeText, PAGES_LEFT_OUT, PAGES_NOTE, spouseMeant, type Household } from "@/lib/simple-chat/library";
 import { LEFT_OUT_AMOUNT, NOTHING_SHOWN, libraryGroups, readModelAnswer, stayBlock, stayDaysSaid, verifyAnswer } from "@/lib/simple-chat/verify";
 import { CONFIRM_AMOUNT_STEP } from "@/lib/simple-chat/declutter";
@@ -1951,6 +1951,71 @@ test("in an answer about an event, a cover of the same kind the answer never men
   // Not about an event, or no card of that kind: no note.
   assert.equal(run([st("R980", { eventFit: "no_event" })]).alsoIn, undefined);
   assert.ok(!run([st(amb.id)]).alsoIn?.some((x) => x.cover === "EARLY CRISIS COVER"), "an accident card brings no critical illness cover");
+  // A cover of that kind its own schedule marks not in force is named in a note of its own, with the status as printed,
+  // never in the also-in note and never with an amount (live re-score 15 Dec: a "Manual Lapse" accident rider left out
+  // without a word).
+  const lapsedEarly = [...rows, ci, { ...early, notInForce: "Manual Lapse" }, { ...earlyTwin, notInForce: "Manual Lapse" }, herEarly];
+  const lap = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, lapsedEarly, HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report;
+  assert.equal(lap.alsoIn, undefined, "a lapsed cover is not offered as also in your documents");
+  assert.deepEqual(lap.lapsedOfKind, [{ cover: "EARLY CRISIS COVER", people: ["Lim Ah Kow"], status: "Manual Lapse" }]);
+  assert.equal(lapsedOfKindNote(lap.lapsedOfKind!), "Not counted in this answer, because its own schedule shows it as no longer in force: EARLY CRISIS COVER (Lim Ah Kow; the schedule says \u201cManual Lapse\u201d). The insurer confirms whether it is still in force.");
+  assert.doesNotMatch(lapsedOfKindNote(lap.lapsedOfKind!), /\d/, "no amount");
+  const lapNoted = noteLapsedOfKind([{ id: "a", kind: "amount", text: "x" }], lap, (id, text) => ({ id, kind: "uncertainty", text }));
+  assert.equal(lapNoted.length, 2);
+  assert.equal(noteLapsedOfKind(lapNoted, lap, (id, text) => ({ id, kind: "uncertainty", text })).length, 2, "once");
+  // The in-force cover keeps no lapsed note; a lapsed cover the answer names, or of another kind, gets none.
+  assert.equal(got.lapsedOfKind, undefined);
+  assert.equal(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980"), { ...st("R982"), kind: "fact", amount: null }] }, lapsedEarly, HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.lapsedOfKind, undefined);
+  assert.equal(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st(amb.id)] }, lapsedEarly, HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.lapsedOfKind?.some((x) => x.cover === "EARLY CRISIS COVER") ?? false, false);
+  // Two people's same cover with different statuses: each status for its own person (TE #872 D1).
+  const herCiL = mk("R986", "CRITICAL ILLNESS PLAN", "Critical Illness Benefit", { person: "Tan Mei Ling" });
+  const twoLapsed = [...rows, ci, herCiL, { ...early, notInForce: "Manual Lapse" }, { ...herEarly, notInForce: "Surrendered" }];
+  const twoL = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980"), st("R986", { person: "Tan Mei Ling" })] }, twoLapsed, HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report;
+  assert.deepEqual(twoL.lapsedOfKind, [{ cover: "EARLY CRISIS COVER", people: ["Lim Ah Kow"], status: "Manual Lapse" }, { cover: "EARLY CRISIS COVER", people: ["Tan Mei Ling"], status: "Surrendered" }]);
+  // The same status for both: one entry naming both.
+  const sameLapsed = [...rows, ci, herCiL, { ...early, notInForce: "Manual Lapse" }, { ...herEarly, notInForce: "Manual Lapse" }];
+  assert.deepEqual(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980"), st("R986", { person: "Tan Mei Ling" })] }, sameLapsed, HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.lapsedOfKind,
+    [{ cover: "EARLY CRISIS COVER", people: ["Lim Ah Kow", "Tan Mei Ling"], status: "Manual Lapse" }]);
+  // A figure in the status is never said; dates are (TE #872 D2).
+  assert.equal(statusWords("Surrendered - S$1,200 paid"), "");
+  assert.equal(statusWords("Paid up 5000"), "");
+  assert.equal(statusWords("Terminated - SGD 12.30.10"), "", "a currency in the status: never said (TE #872 LOW)");
+  assert.equal(statusWords("Lapsed - S$ 01/03/2024"), "");
+  assert.equal(statusWords("Lapsed 2024-03-01"), "Lapsed 2024-03-01");
+  assert.equal(statusWords("Lapsed 3 DEC 2024"), "Lapsed 3 DEC 2024", "a month in capitals is not a currency");
+  assert.equal(statusWords("Lapsed 01/03/2024"), "Lapsed 01/03/2024");
+  assert.equal(statusWords("Manual Lapse (12.03.2024)"), "Manual Lapse (12.03.2024)");
+  assert.equal(statusWords("Terminated 3 Mar 2024"), "Terminated 3 Mar 2024");
+  const money = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...rows, ci, { ...early, notInForce: "Surrendered - S$1,200 paid" }], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report;
+  assert.deepEqual(money.lapsedOfKind, [{ cover: "EARLY CRISIS COVER", people: ["Lim Ah Kow"], status: "" }]);
+  assert.doesNotMatch(lapsedOfKindNote(money.lapsedOfKind!), /\d/);
+  // Already said in the answer, with the status its schedule prints and a word of its own names, in a plain sentence: not
+  // said again (live 15 Dec: "Charmaine's PruFlexiCash accident cover is marked Manual Lapse, so it is not counted here.").
+  const zenRows = (status: string) => [...rows, ci, { ...early, product: "ZenSure Critical Plan (5th Series)", notInForce: status }];
+  const said = (text: string, person: string | null = "Lim Ah Kow", status = "Manual Lapse") => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null,
+    statements: [st("R980"), { ...st("R980"), kind: "fact", row: null, amount: null, person, text }] }, zenRows(status), HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.lapsedOfKind;
+  assert.equal(said("Lim's ZenSure accident cover is marked Manual Lapse, so it is not counted here."), undefined);
+  assert.equal(said("The ZenSure plan shows MANUAL LAPSE on its schedule.", null), undefined, "words about no one count for everyone");
+  assert.equal(said("The ZenSure cover's status is Terminated.", "Lim Ah Kow", "Terminated"), undefined);
+  assert.equal(said("The ZenSure cover is listed as Terminated on its schedule.", "Lim Ah Kow", "Terminated"), undefined);
+  // Kept: any other lapse word, a condition, a negation, another plan, generic or edition words, another person (TE #881 D1).
+  for (const [text, status] of [["The ZenSure policy is terminated once the CI benefit is paid.", "Terminated"], ["The ZenSure policy is cancelled after a claim.", "Cancelled"],
+    ["Nothing in the ZenSure plan has lapsed.", "Lapsed"], ["If premiums are not paid, the ZenSure plan lapses.", "Lapsed"], ["The ZenSure cover would be terminated after the payout.", "Terminated"],
+    ["The ZenSure policy is terminated after this benefit is paid.", "Terminated"], ["The ZenSure plan has lapsed.", "Manual Lapse"], ["The ZenSure plan is not Manual Lapse.", "Manual Lapse"],
+    ["The OtherCo plan is marked Manual Lapse.", "Manual Lapse"], ["The critical plan is marked Manual Lapse.", "Manual Lapse"], ["The 5th Series plan is marked Manual Lapse.", "Manual Lapse"],
+    // The status's word used as a verb or in any condition, with no marking reported (TE #881 D2).
+    ["The ZenSure policy will be terminated upon payment of the CI benefit.", "Terminated"], ["The ZenSure policy is terminated on payment of the benefit.", "Terminated"],
+    ["The ZenSure policy is terminated following a claim.", "Terminated"], ["The ZenSure policy is terminated on death of the life assured.", "Terminated"],
+    ["ZenSure cover is terminated at age 75.", "Terminated"], ["ZenSure cover is cancelled in the event of fraud.", "Cancelled"],
+    ["ZenSure can be cancelled by the insurer for non-disclosure.", "Cancelled"], ["Any ZenSure cover surrendered for cash value ends all benefits.", "Surrendered"],
+    ["Manual Lapse does not apply to the ZenSure CI benefit.", "Manual Lapse"], ["The ZenSure plan is marked Manual Lapse which does not apply.", "Manual Lapse"], ["The ZenSure plan is not marked Manual Lapse.", "Manual Lapse"], ["If premiums stop, the ZenSure plan shows Manual Lapse.", "Manual Lapse"], ["The ZenSure plan would be marked Manual Lapse after 60 days.", "Manual Lapse"],
+    ["ZenSure Critical Plan: S$980 (in force)\n- the policy is terminated upon payout", "Terminated"], ["The ZenSure cover is Terminated.", "Terminated"]] as const)
+    assert.ok(said(text, "Lim Ah Kow", status), text);
+  assert.ok(said("Tan's ZenSure plan is marked Manual Lapse.", "Tan Mei Ling"), "another person's words");
+  // The chat says it: the hook adds the note to the answer.
+  assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /answer\.statements = noteLapsedOfKind\(answer\.statements, fromRows\.report, /);
+  // Not about an event: none.
+  assert.equal(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980", { eventFit: "no_event" })] }, lapsedEarly, HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.lapsedOfKind, undefined);
   // At most four covers by name past five; five are all named (Critic #808 LOW 1, TE LOW).
   const many = Array.from({ length: 6 }, (_, i) => ({ cover: `COVER ${String.fromCharCode(65 + i)}`, people: ["Lim Ah Kow"] }));
   assert.match(alsoInNote(many), /COVER D \(Lim Ah Kow\); and 2 more\. Ask/);

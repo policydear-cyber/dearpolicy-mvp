@@ -1247,6 +1247,9 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .answer-where-all { margin-top: var(--sp-3); font-size: var(--fs-sm); }
 /* Round 15: whose amount, the condition it depends on and any limit stay on the card. */
 .answer-card-person { font-size: var(--fs-xs); font-weight: 700; color: var(--ink-2); }
+/* One person's cards in a row, two people in the answer: whose they are, once, as a small heading above the run. */
+.answer-person-run { margin: var(--sp-2) 0 calc(-1 * var(--sp-1)) !important; padding-top: var(--sp-2); border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+.answer-cards > .answer-person-run:first-child { border-top: 0; padding-top: 0; margin-top: 0 !important; }
 .answer-card-condition { font-size: var(--fs-sm); color: var(--ink-2); font-style: italic; }
 .answer-card-note { font-size: var(--fs-sm); background: var(--warn-tint); border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-2); color: var(--ink); margin-top: 2px !important; }
 div.answer-point { display: grid; gap: var(--sp-1); }
@@ -2729,3 +2732,11 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 /* Declutter (DC 15 Dec): small "open on a tap" toggles on Life stages and Who can sign in. */
 .life-nodates summary, .access-what summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 44px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); }
 .life-nodates p, .access-what p { margin: 0 0 var(--sp-2); }
+/* Coverage prints every benefit (Test engineer, PR 877): a closed "All N benefits" prints open, in place of the key rows it repeats. */
+@supports selector(::details-content) {
+  @media print {
+    .cov-all::details-content { content-visibility: visible; display: block; }
+    .cov-all > summary { display: none; }
+    .cov-key:has(~ .cov-all) { display: none; }
+  }
+}
