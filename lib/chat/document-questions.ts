@@ -22,6 +22,7 @@
  * quoted line carries its page.
  */
 import { query } from "@/lib/db/client";
+import { documentName } from "@/lib/policies/document-name";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import type { ClaimPerson } from "@/lib/claims/person";
 import type { ChatAnswer, ChatCitation } from "@/types";
@@ -40,7 +41,9 @@ type Doc = { id: string; file: string; role: string | null; status: string; mess
   type?: string | null;
   /** For a failed document: why and what to do, from the Documents page's allow-list (never the stored text itself). */
   failure: FailedDocumentChatAdvice | null;
-  superseded: boolean; notes: string[]; uploadedTo: string; owners: string[]; created: string };
+  superseded: boolean; notes: string[]; uploadedTo: string; owners: string[]; created: string;
+  /** The document's title, as its Documents card and the chat's own lines name it (documentName). */
+  title: string };
 
 const personName = (p: ClaimPerson) => p.preferred_name?.trim() || p.display_name;
 const isSelf = (p: ClaimPerson) => /^self$/i.test(p.relationship ?? "");
@@ -49,15 +52,16 @@ const cleanInsurer = (name: string | null) => name ? name.replace(/\s*\((?:ficti
 const q = (file: string) => "“" + file + "”";
 
 async function loadDocuments(accountId: string): Promise<Doc[]> {
-  const rows = (await query<{ id: string; file: string | null; role: string | null; status: string; error: string | null; pages: number | null; message: string | null; product: string | null; insurer: string | null; type: string | null;
+  const rows = (await query<{ id: string; file: string | null; role: string | null; status: string; error: string | null; pages: number | null; message: string | null; product: string | null; insurer: string | null; type: string | null; policy_number: string | null;
     superseded: boolean; notes: unknown; uploaded_to: string; owners: string[] | null; created: string }>(
-    `SELECT p.id::text,p.original_filename AS file,p.document_role AS role,p.processing_status AS status,p.processing_error AS error,p.page_count AS pages,p.processing_message AS message,p.product_name AS product,p.insurer,p.policy_type AS type,
+    `SELECT p.id::text,p.original_filename AS file,p.document_role AS role,p.processing_status AS status,p.processing_error AS error,p.page_count AS pages,p.processing_message AS message,p.product_name AS product,p.insurer,p.policy_type AS type,p.policy_number,
             p.superseded_at IS NOT NULL AS superseded,p.extracted_json->'documentNotes' AS notes,p.family_member_id::text AS uploaded_to,
             ARRAY(SELECT pm.family_member_id::text FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id) AS owners,p.created_at::text AS created
        FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} ORDER BY p.created_at,p.id`, [accountId]).catch(() => ({ rows: [] }))).rows;
   return rows.map((r) => ({ id: r.id, file: r.file ?? "Document", role: r.role, status: r.status, message: r.message,
     failure: r.status === "failed" ? failedDocumentChatAdvice(r.error, { hasPages: !!r.pages }) : null, product: r.product, insurer: r.insurer, type: r.type, superseded: !!r.superseded,
-    notes: Array.isArray(r.notes) ? (r.notes as unknown[]).map(String) : [], uploadedTo: r.uploaded_to, owners: r.owners?.length ? r.owners : [r.uploaded_to], created: r.created }));
+    notes: Array.isArray(r.notes) ? (r.notes as unknown[]).map(String) : [], uploadedTo: r.uploaded_to, owners: r.owners?.length ? r.owners : [r.uploaded_to], created: r.created,
+    title: documentName({ product_name: r.product, original_filename: r.file ?? "Document", insurer: r.insurer, document_role: r.role, policy_number: r.policy_number }) }));
 }
 async function pagesOf(accountId: string, ids: string[]): Promise<Map<string, { page: number; text: string }[]>> {
   const out = new Map<string, { page: number; text: string }[]>();
@@ -722,7 +726,8 @@ export async function provenanceAnswer(args: { accountId: string; conversationId
   }
   // No page was cited: the uploads the answer named, for what they are.
   const said = [last.summary, ...(last.details ?? [])].join("\n");
-  const named = docs.filter((d) => said.includes(q(d.file)));
+  // Chat names a document by its title (household-status lines) or, in older answers, by its file name.
+  const named = docs.filter((d) => said.includes(q(d.file)) || said.includes(q(d.title)));
   const details: string[] = [], citations: ChatCitation[] = [];
   for (const d of named) {
     if (unusableKind(d)) { details.push(q(d.file) + " couldn’t be read, so nothing in that answer comes from it."); continue; }
