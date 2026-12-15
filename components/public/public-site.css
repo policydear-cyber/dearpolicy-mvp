@@ -213,6 +213,8 @@
   .landing-fan .policy-sheet { width: 150px; }
 }
 @media (pointer: coarse) { .landing-pick { min-height: 44px; } }
+/* A narrow phone: the headline keeps to three lines, and the pile leaves room for its longest document. */
+@media (max-width: 400px) { .landing h1 { font-size: 34px; } .landing-pile { min-height: 440px; } }
 
 /* ---- Motion ----
    The signature move: on arrival the documents are dealt onto the table one after another, then the question and its
