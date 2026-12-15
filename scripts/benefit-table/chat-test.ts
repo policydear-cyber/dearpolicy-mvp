@@ -935,6 +935,21 @@ test("a cover's own line says the cover's name once on its card (live 15 Dec: \"
   const ci = { ...dcc, cover: "Comprehensive Critical Illness Benefit", product: "Singlife CI II", plan: null, benefit: "Instalment Premium - Comprehensive Critical Illness Benefit" };
   assert.equal(rowLabel(ci, new Map([[[...coverLabels([ci]).keys()][0], "Comprehensive Critical Illness Benefit, Singlife CI II"]])), "Instalment Premium - Comprehensive Critical Illness Benefit (Singlife CI II).");
   assert.equal(rowLabel({ ...dcc, benefit: "DOUBLE CRITICAL COVERAGE extra" }, labels), "DOUBLE CRITICAL COVERAGE extra (DOUBLE CRITICAL COVER, plan AIA PRO LIFETIME PROTECTOR - MAX).", "part of a word");
+  // Never two covers' rows with the same card words (TE #864 D1): a name that holds another cover's name too keeps the
+  // whole bracket.
+  for (const [a, b, row] of [["Hospital", "Hospital Cash", "Hospital Cash Benefit"], ["Critical Illness", "Early Critical Illness", "Early Critical Illness Benefit"], ["DOUBLE CRITICAL COVER", "DOUBLE CRITICAL COVER Booster", "DOUBLE CRITICAL COVER Booster"]]) {
+    const ra = { ...dcc, cover: a, benefit: row, plan: "H Plan Gold" }, rb = { ...dcc, cover: b, benefit: row, plan: "H Plan Gold" };
+    const both = coverLabels([ra, rb]);
+    const la = rowLabel(ra, both), lb = rowLabel(rb, both);
+    assert.notEqual(la, lb, `${a} / ${b}`);
+  }
+  // Without the household's labels, only an equal name drops it.
+  assert.match(rowLabel(aa), /, Accident Assist, plan /, "no labels: only an equal name drops it");
+  // A hyphen joins words (TE #864 LOW).
+  const nr = { ...dcc, cover: "Rider", benefit: "Non-Rider benefit", plan: "P" };
+  assert.match(rowLabel(nr, coverLabels([nr])), /\(Rider, plan P\)/);
+  // A plan is the cover's fuller name only when it begins with it (TE #864 LOW).
+  assert.deepEqual([...coverLabels([{ product: "X", cover: "Critical Illness", plan: "Early Critical Illness Plus" }]).values()], ["Critical Illness, plan Early Critical Illness Plus"]);
 });
 test("a figure printed per child (or per incident) says so on its card, never as a family total (release-set H10)", () => {
   const amb = rows.find((r) => r.benefit === "Ambulance Cost")!;
