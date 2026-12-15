@@ -512,15 +512,21 @@ test("checking on a long reading: fast, then slower, backs off after a failed ch
 
 test("a locked PDF is said to need its password, never \"could not be read\" (new-household score, 15 Dec)", () => {
   const name = () => "Made-up Schedule";
-  for (const message of [errors.PDF_PASSWORD_REQUIRED_MESSAGE, errors.PDF_PASSWORD_INCORRECT_MESSAGE]) {
-    assert.deepEqual(documentReadLabel({ processing_status: "failed", processing_message: message }), { label: "Needs its password", fullyRead: false, tone: "failed" });
-    assert.equal(readingFinishedSummary([{ processing_status: "failed", processing_message: message }], name).text, "One PDF needs its password before DearPolicy can read it. See below for what to do.");
+  // The stored shape (lib/rag/ingest.ts): every failure has processing_message "Analysis stopped"; the reason is in
+  // processing_error, which /api/policies passes through for user-actionable reasons.
+  const stopped = (error: string) => ({ processing_status: "failed", processing_message: "Analysis stopped", processing_error: error });
+  for (const error of [errors.PDF_PASSWORD_REQUIRED_MESSAGE, errors.PDF_PASSWORD_INCORRECT_MESSAGE]) {
+    assert.deepEqual(documentReadLabel(stopped(error)), { label: "Needs its password", fullyRead: false, tone: "failed" });
+    assert.equal(readingFinishedSummary([stopped(error)], name).text, "One PDF needs its password before DearPolicy can read it. See below for what to do.");
   }
   // A blank scan and a locked PDF: each said as what it is.
-  const both = readingFinishedSummary([{ processing_status: "failed", processing_message: errors.UNREADABLE_DOCUMENT_MESSAGE }, { processing_status: "failed", processing_message: errors.PDF_PASSWORD_REQUIRED_MESSAGE }, { processing_status: "failed", processing_message: errors.PDF_PASSWORD_INCORRECT_MESSAGE }], name);
+  const both = readingFinishedSummary([stopped(errors.UNREADABLE_DOCUMENT_MESSAGE), stopped(errors.PDF_PASSWORD_REQUIRED_MESSAGE), stopped(errors.PDF_PASSWORD_INCORRECT_MESSAGE)], name);
   assert.equal(both.text, "One document could not be read. 2 PDFs need their passwords before DearPolicy can read them. See below for what to do.");
   assert.ok(both.problem && isReadingFinishedLine(both.text));
-  // Any other failure keeps its words; a ready document with the same text is not "failed".
-  assert.equal(documentReadLabel({ processing_status: "failed", processing_message: errors.UNREADABLE_DOCUMENT_MESSAGE }).label, "Could not be read");
-  assert.equal(documentReadLabel({ processing_status: "ready", processing_message: errors.PDF_PASSWORD_REQUIRED_MESSAGE }).label, "Ready");
+  // Any other failure keeps its words; a ready document is never "failed"; the password text in processing_message alone
+  // (not the stored shape) does not count.
+  assert.equal(documentReadLabel(stopped(errors.UNREADABLE_DOCUMENT_MESSAGE)).label, "Could not be read");
+  assert.equal(documentReadLabel({ processing_status: "failed", processing_message: "Analysis stopped", processing_error: null }).label, "Could not be read");
+  assert.equal(documentReadLabel({ processing_status: "ready", processing_message: null, processing_error: errors.PDF_PASSWORD_REQUIRED_MESSAGE }).label, "Ready");
+  assert.equal(documentReadLabel({ processing_status: "failed", processing_message: errors.PDF_PASSWORD_REQUIRED_MESSAGE }).label, "Could not be read");
 });
