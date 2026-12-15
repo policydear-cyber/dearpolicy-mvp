@@ -2722,3 +2722,9 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .home-date.renewal_due p { color: var(--ink-2); }
 .home-date.renewal_due .home-date-actions { margin-top: 0; column-gap: var(--sp-4); }
 .home-date.renewal_due .home-date-actions .button { font-size: var(--fs-sm); padding: var(--sp-2) var(--sp-3); min-height: 44px; }
+/* Premiums, a household with no premium on file yet: the same empty sheet slot as Home's nothing-yet card, with the one
+   next step beside it (Live sweep, 15 Dec). */
+.premiums-nothing-yet { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-4); row-gap: var(--sp-2); align-items: start; margin-top: var(--sp-4); }
+.premiums-nothing-yet > :not(.nothing-yet-slot) { grid-column: 2; margin: 0; }
+.premiums-nothing-yet > .button { justify-self: start; }
+@media (max-width: 480px) { .premiums-nothing-yet { grid-template-columns: minmax(0, 1fr); } .premiums-nothing-yet > :not(.nothing-yet-slot) { grid-column: 1; } .premiums-nothing-yet .nothing-yet-slot { grid-row: auto; width: 72px; } }
