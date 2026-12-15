@@ -140,6 +140,7 @@
     "simple:all-accounts-test": "node --import tsx --test scripts/simple-answer/all-accounts-test.ts",
     "simple:still-reading-test": "node --import tsx scripts/simple-answer/still-reading-test.ts",
     "simple:cover-not-counted-test": "node --import tsx scripts/simple-answer/cover-not-counted-test.ts",
+    "simple:premium-total-test": "node --import tsx scripts/simple-answer/premium-total-test.ts",
     "simple:plain-test": "node --import tsx scripts/simple-answer/plain-test.ts",
     "simple:style-test": "node --import tsx scripts/simple-answer/style-test.ts",
     "simple:other-exclusions-test": "node --import tsx scripts/simple-answer/other-exclusions-test.ts",
