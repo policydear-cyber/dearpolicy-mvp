@@ -1959,6 +1959,9 @@ test("in an answer about an event, a cover of the same kind the answer never men
   const runAcc = (statements: unknown[]) => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements }, withAcc, HOUSE, new Date("2026-12-14T08:00:00Z"), "What do we get if he dies in an accident?").report;
   const mis = runAcc([st("R990", { eventFit: "any_event" }), st("R989", { eventFit: "list_not_shown", text: "Lim: Accident Guard on his plan." })]);
   assert.ok(mis.alsoIn?.some((x) => x.cover === "ACCIDENT GUARD" && x.people.includes("Lim Ah Kow")), JSON.stringify(mis.alsoIn));
+  // One statement pointing at the unweighed row and a carded one: its words do not count the cover as said (TE #886 D1).
+  const mixed2 = runAcc([st("R990", { eventFit: "any_event" }), st("R989, R990", { eventFit: "list_not_shown", text: "Lim: Accident Guard and Group Personal Accident." })]);
+  assert.ok(mixed2.alsoIn?.some((x) => x.cover === "ACCIDENT GUARD"), JSON.stringify(mixed2.alsoIn));
   // Ruled out after being weighed (the event is not on its list): considered, not named again.
   assert.ok(!runAcc([st("R990", { eventFit: "any_event" }), st("R989", { eventFit: "not_on_list" })]).alsoIn?.some((x) => x.cover === "ACCIDENT GUARD"));
   // Carded: not named.

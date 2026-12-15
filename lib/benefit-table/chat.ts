@@ -2463,7 +2463,12 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
   // A statement's row field may hold one id, several ("R981, R982") or a list (TE #814 LOW 1).
   const rowIds = (x: Record<string, unknown>) => (Array.isArray(x.row) ? x.row : [x.row]).flatMap((v) => typeof v === "string" ? v.split(/[\s,;]+/) : [])
     .map((v) => v.trim().toUpperCase()).filter(Boolean);
-  const named = new Set(list.flatMap(rowIds).filter((id) => !unweighed.has(id)));
+  // An amount statement pointing at several rows is shown only as the cards it gives (carded) or the rows it rules out
+  // (ruled): those rows count through them, never by its pointing or words (TE #886 D1: one statement for "Accident Guard
+  // and Group Personal Accident" carded one cover and hid the other). One pointing at one row is that row's card, ruling
+  // or fact, as before.
+  const shown = (x: Record<string, unknown>) => x.kind !== "amount" || rowIds(x).length <= 1;
+  const named = new Set(list.filter(shown).flatMap(rowIds).filter((id) => !unweighed.has(id)));
   // A cover is "mentioned" when any of its rows for that person is named, ruled out or carded.
   const coverOf = (r: ChatRow) => `${baseName(r.person)}|${r.coverKey}`;
   // A premium row says what the cover costs, not what it pays, so naming it does not count (TE #846 LOW).
@@ -2484,8 +2489,9 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
   // A statement about a premium row only (its ids all premium rows) says what a cover costs, not what it pays: its words do
   // not count the cover as considered either (TE #851 LOW: "Your EARLY CRISIS COVER annual premium is S$300.").
   const premiumOnly = (x: Record<string, unknown>) => { const ids = rowIds(x).map((id) => byId.get(id)).filter((r): r is ChatRow => !!r); return ids.length > 0 && ids.every((r) => r.premium); };
-  // Nor do the words of a statement whose rows were all ruled out unweighed.
-  const unweighedOnly = (x: Record<string, unknown>) => { const ids = rowIds(x); return ids.length > 0 && ids.every((id) => unweighed.has(id)); };
+  // Nor do the words of a statement pointing at any row ruled out unweighed: that statement is not shown as written (TE #886
+  // D1: one statement for "Accident Guard and Group Personal Accident").
+  const unweighedOnly = (x: Record<string, unknown>) => !shown(x) || rowIds(x).some((id) => unweighed.has(id));
   const saidFor = (who: string) => list.filter((x) => !premiumOnly(x) && !unweighedOnly(x)).filter((x) => { const own = peopleOf(x); if (own) return own.includes(who); const p = x.person; return typeof p !== "string" || !p.trim() || baseName(p) === who; })
     .map((x) => [x.text, x.fullText].filter((t) => typeof t === "string").join(" ")).join(" ").toLowerCase();
   const kinds = new Map<string, Set<string>>();
