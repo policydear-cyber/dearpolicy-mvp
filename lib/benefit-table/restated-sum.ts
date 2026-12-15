@@ -1,0 +1,35 @@
+import { shortFigure, splitRowDetail, type SummaryRow } from "@/lib/benefit-table/headline";
+
+/** Words that only say "this is the sum insured": a row named with nothing else adds no benefit to the cover's card. */
+const SUM_WORDS = new Set(["sum", "insured", "assured", "amount", "benefit", "for", "the", "of", "on", "and", "basic", "plan", "cover", "coverage"]);
+const words = (text: string | null | undefined) => (text ?? "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+
+type Source = { documentId: string; page: number };
+type CoverLike = { product: string; cover: string; plan: string | null; sumInsured: number | null; currency: string | null; source: Source };
+type RowLike = SummaryRow & { source: Source };
+
+/** Whether a cover's only benefit row restates the sum insured its card already shows: the same amount in the same
+ * currency, printed on the same page of the same document, paid as a plain amount with no condition, period, share or
+ * detail, under a name that, beside the person's name and "sum insured" words, names exactly the cover ("Critical Illness -
+ * Sum Insured for <person>" under a Critical Illness card), or nothing else. Coverage then shows the figure once, on the card (new-household
+ * score round 14: a new household read the two as two amounts). Any other word in the name ("Death Benefit" under a plan
+ * named for something else), a name of one part of the cover ("Death" under "Death and TPD"), any difference in figure, page or document, or a second row keeps the row. No figure is
+ * ever hidden: the one this drops is the card's own. */
+export function restatesSum(cover: CoverLike, rows: RowLike[], person: string): boolean {
+  if (rows.length !== 1 || cover.sumInsured == null) return false;
+  const r = rows[0];
+  if (r.pays !== "amount" || r.figure.kind !== "printed" || r.figure.unit !== "lump_sum" || r.figure.period) return false;
+  if (r.figure.amount !== cover.sumInsured || (r.figure.currency ?? null) !== (cover.currency ?? null)) return false;
+  if (r.source.documentId !== cover.source.documentId || r.source.page !== cover.source.page) return false;
+  if (r.qualifier || r.fromDay != null || r.maxDays != null || r.valueAt || r.percent != null || r.base || r.combinedLimit || r.coverEnded || r.notInForce) return false;
+  const split = splitRowDetail(r);
+  if (split.line || split.long.length || shortFigure(r).note) return false;
+  // What the row names beyond "sum insured" words and the person's name must be exactly what the cover names: a row that
+  // names one part of a cover of several ("Death" under "Death and TPD") says the figure pays for that part only, so it
+  // stays (Test engineer on #885). Nothing but sum words ("Sum Insured") names the whole cover.
+  const person_ = new Set(words(person));
+  const content = (text: string) => new Set(words(text).filter((w) => !SUM_WORDS.has(w) && !person_.has(w)));
+  const name = words(r.benefit), named = content(r.benefit), own = content(cover.cover);
+  const same = named.size === own.size && [...named].every((w) => own.has(w));
+  return name.length > 0 && (named.size === 0 || same);
+}

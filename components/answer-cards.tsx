@@ -123,6 +123,11 @@ export const SETTINGS_CURRENCY_NOTE = "Currency from your account settings.";
  * each (Live tester, 13 Dec: a ten-card answer said it ten times). */
 export const SETTINGS_CURRENCY_ONCE = "These amounts use the currency from your account settings, where the documents print none.";
 /** Said once above the cards when every amount card of an answer is for the same person, in place of "For <name>" on each. */
+/** Said once under the cards when only some cards carry the settings-currency note: which documents' amounts use it
+ * (DC, 15 Dec: cluttered; a live premium answer said "Currency from your account settings." on five of eleven cards). The
+ * card's chip names its document, so each card still says, by its document, whether the line covers it. */
+export const settingsCurrencyFor = (documents: string[]) =>
+  `Amounts from ${documents.length < 2 ? documents.join("") : `${documents.slice(0, -1).join(", ")} and ${documents[documents.length - 1]}`} use the currency from your account settings, where the documents print none.`;
 export const onePersonLine = (name: string) => `Every amount below is for ${name}.`;
 /** Whether a sentence may state an amount: any number in it (in any script's digits), or an amount in words ("nine
  * hundred dollars", "九百元"). A long unbroken run of digits is an identifier (a policy or phone number), not an amount,
@@ -281,8 +286,18 @@ export function AnswerCards({ answer, render, sources, prose = [], after, stepsF
     }
     close();
   }
+  // Only some cards carry the settings note, all of each such document's cards carry it, and nothing else differs: said
+  // once, naming those documents, under the same guard (no amount outside a card). A document with a card that does not
+  // carry it keeps the note on its own cards, so the line never claims a figure printed in a stated currency.
+  const settingsOnly = (s: AnswerStatement) => {
+    const own = norm(s.source?.note ?? ""), settings = norm(SETTINGS_CURRENCY_NOTE);
+    return (own === "" || own === settings) && (own === settings || norm(s.basis ?? "") === settings);
+  };
+  const settingsDocs = several && !allSettingsCurrency ? [...new Set(cardStatements.filter(settingsOnly).map((s) => s.source?.policyName ?? ""))]
+    .filter((d) => d && cardStatements.filter((s) => s.source?.policyName === d).every(settingsOnly)) : [];
+  const docsNote = cardStatements.filter((s) => settingsDocs.includes(s.source?.policyName ?? "")).length >= SAY_ONCE_FROM ? settingsDocs : [];
   const one = (s: AnswerStatement) => {
-    if (asCard(s)) return <Fragment key={s.id}>{runHead.has(s.id) ? <p className="answer-card-person answer-person-run" data-testid="answer-person-run">For {runHead.get(s.id)}</p> : null}<AmountCard openSource={openSource} quiet={manyPrinted} noPerson={!!onePerson || inRun.has(s.id)} noNote={allSettingsCurrency} s={{ ...s, text: render(s.text), fullText: render(s.fullText ?? ""), basis: s.basis ? render(s.basis) : s.basis }} /></Fragment>;
+    if (asCard(s)) return <Fragment key={s.id}>{runHead.has(s.id) ? <p className="answer-card-person answer-person-run" data-testid="answer-person-run">For {runHead.get(s.id)}</p> : null}<AmountCard openSource={openSource} quiet={manyPrinted} noPerson={!!onePerson || inRun.has(s.id)} noNote={allSettingsCurrency || docsNote.includes(s.source?.policyName ?? "")} s={{ ...s, text: render(s.text), fullText: render(s.fullText ?? ""), basis: s.basis ? render(s.basis) : s.basis }} /></Fragment>;
     const text = markless(s, pointText(s));
     if (!text && !s.basis && !s.conditions?.length) return null;
     return <div key={s.id} className={`answer-point${s.kind === "uncertainty" ? " caution" : ""}`}>
@@ -334,6 +349,7 @@ export function AnswerCards({ answer, render, sources, prose = [], after, stepsF
     {stepsFirst ? after : null}
     {blocks}
     {allSettingsCurrency ? <p className="answer-cards-foot" data-testid="answer-cards-currency">{SETTINGS_CURRENCY_ONCE}</p> : null}
+    {docsNote.length ? <p className="answer-cards-foot" data-testid="answer-cards-currency-some">{settingsCurrencyFor(docsNote)}</p> : null}
     {/* What the prose says that no statement covers stays in view, in its own words. */}
     {remaining.length ? <div className="answer-remaining" data-testid="answer-remaining"><b>Also in this answer</b>{remaining.map((s, i) => <p key={i}>{s}</p>)}</div> : null}
     {/* What to do next sits with the answer, above the collapsed detail. */}

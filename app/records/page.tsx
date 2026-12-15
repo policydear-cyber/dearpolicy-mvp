@@ -43,10 +43,11 @@ function PersonTotal({ p }: { p: CountedPremiums }) {
 }
 
 function LeftOutNote({ note }: { note: string }) {
-  return <div className="premium-left-out" data-testid="premium-left-out">
-    <p className="premium-left-out-title"><Icon name="receipt"/>Not counted in the total</p>
+  // Folded (DC 15 Dec: "UI still looks very cluttered"): the heading says a total leaves something out; which and why open on a tap.
+  return <details className="premium-left-out" data-testid="premium-left-out">
+    <summary className="premium-left-out-title"><Icon name="receipt"/>Not counted in the total</summary>
     <ul>{noteParts(note).map((x, i) => <li key={i}>{x.lead}{x.names ? <strong>{x.names}</strong> : null}{x.rest}</li>)}</ul>
-  </div>;
+  </details>;
 }
 
 /** A person with no premium on file (nothing counted, nothing paid once, not paid under another person's policy). */
@@ -56,7 +57,7 @@ function PersonPremiums({ person, step }: { person: Person; step: "owner" | "mem
   const p=person.premiums;
   return <section className="section premium-breakdown-panel">
     <div className="section-heading"><div><h2>{person.display_name}</h2>
-      {!p.totals.length&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":p.countedElsewhere?.length&&!p.missing.length?"No separate premium: "+person.display_name+"’s cover is paid under another family member’s policy (see the note below).":p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.note?"No monthly or yearly total yet. The note below says why.":"No premium found yet."}</p>}</div></div>
+      {!p.totals.length&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":p.countedElsewhere?.length&&!p.missing.length?"No separate premium: "+person.display_name+"’s cover is paid under another family member’s policy (see \u201cNot counted in the total\u201d below).":p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.note?"No monthly or yearly total yet. \u201cNot counted in the total\u201d below says why.":"No premium found yet."}</p>}</div></div>
     {p.totals.length>0&&<PersonTotal p={p}/>}
     <div className="premium-breakdown-list">
       {p.items.map(i=><PremiumRow item={i} key={i.id}/>)}
@@ -111,11 +112,17 @@ export default function RecordsPage() {
       {people && !people.length && <div className="empty-card" data-testid="no-people">{role==="owner"?<>Add the people your policies cover in <Link href="/family" className="text-link">Account settings</Link>, then upload their documents. Their premiums are listed here.</>:<>No one has been added to this household yet.{role==="member"?" The household owner adds people and uploads their documents.":null}</>}</div>}
       {/* Payment records wait until the premiums above have loaded (or failed): they arrive after the page does and would push this section down (Live tester, 26 Nov: layout shift 0.48 on Records). */}
       {(people||peopleFailed)&&<section className="section">
-        <div className="section-heading"><div><div className="icon-heading"><span className="title-icon"><Icon name="receipt"/></span><h2>Payment records</h2></div></div></div>
+        {/* Folded when there are records (DC 15 Dec: cluttered): each premium is already listed above under its person; the
+            records open on a tap. Loading, failure and "none yet" stay in view. */}
+        {records&&records.length>0?<details className="payment-records" data-testid="payment-records">
+        <summary className="section-heading"><div className="icon-heading"><span className="title-icon"><Icon name="receipt"/></span><h2>Payment records</h2><span className="payment-records-count">{records.length}</span></div></summary>
+        <div className="payment-list">
+          {records.map((r)=><div className="payment-row" key={r.id}><div className="payment-brand">{(shownInsurer(r.insurer)??"IN").slice(0,2).toUpperCase()}</div><div className="payment-main"><strong>{r.product_name??shownInsurer(r.insurer)??"Insurance payment"}</strong><span>{r.family_member_name??"Shared family payment"}{r.policy_number?` · ${r.policy_number}`:""}</span></div><div className="payment-amount"><strong>{money(r.amount,r.currency)}</strong><span data-testid="payment-frequency">{shownFrequency(r.frequency)??r.payment_date??r.period_start??"payment record"}</span></div></div>)}
+        </div>
+        </details>:<div className="section-heading"><div><div className="icon-heading"><span className="title-icon"><Icon name="receipt"/></span><h2>Payment records</h2></div></div></div>}
         <div className="payment-list">
           {failed && <div className="alert error" role="alert">Your payments could not be loaded. Please refresh the page in a moment.</div>}
           {!records && !failed && <div className="empty-card" role="status">Loading your payments…</div>}
-          {records?.map((r)=><div className="payment-row" key={r.id}><div className="payment-brand">{(shownInsurer(r.insurer)??"IN").slice(0,2).toUpperCase()}</div><div className="payment-main"><strong>{r.product_name??shownInsurer(r.insurer)??"Insurance payment"}</strong><span>{r.family_member_name??"Shared family payment"}{r.policy_number?` · ${r.policy_number}`:""}</span></div><div className="payment-amount"><strong>{money(r.amount,r.currency)}</strong><span data-testid="payment-frequency">{shownFrequency(r.frequency)??r.payment_date??r.period_start??"payment record"}</span></div></div>)}
           {records && !records.length && <div className="empty-card">No payment records yet.{unread||unread===undefined?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}</div>}
         </div>
       </section>}
