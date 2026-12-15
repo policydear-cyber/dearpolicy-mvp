@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { readingFor, stillReadingLine, STILL_READING } from "../../lib/benefit-table/person-reading";
 import { documentsOnFile } from "../../lib/home/documents-on-file";
+import { readingLinksSql } from "../../lib/benefit-table/person-reading-sql";
+import { UNSURE_KEY } from "../../lib/policies/upload-owner";
 
 const ok = (name: string, fn: () => void) => { fn(); console.log("ok -", name); };
 const docs = [
@@ -47,4 +49,11 @@ ok("wired: the API sends each person's reading list; the card shows it with no T
   assert.doesNotMatch(early, /TellUs/);
   const home = readFileSync("app/page.tsx", "utf8");
   assert.match(home, /documentsOnFile\(active!\.policy_count\?\?0,role==="owner"&&active\?\.relationship==="self"\)/);
+});
+ok("the query: a Not sure upload or one linked to someone is not its upload owner's; no cache column, no upload owners (Critic, PR 909; the disposable-DB case is benefit-table:person-reading-db-test)", () => {
+  const withCache = readingLinksSql(true);
+  assert.ok(withCache.includes(`AND NOT coalesce(p.reading_cache ? '${UNSURE_KEY}',false)`));
+  assert.match(withCache, /AND NOT EXISTS\(SELECT 1 FROM policy_members pm WHERE pm\.policy_id=p\.id AND pm\.account_id=p\.account_id\)/);
+  assert.doesNotMatch(readingLinksSql(false), /FROM policies/);
+  assert.match(readFileSync("app/api/benefit-table/route.ts", "utf8"), /readingLinksSql\(await readingCacheReady\(\)\.catch\(\(\)=>false\)\)/);
 });
