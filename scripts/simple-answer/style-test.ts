@@ -9,7 +9,7 @@ import { SIMPLE_SYSTEM_PROMPT } from "@/lib/simple-chat/prompt";
 import { benefitName, benefitNames } from "@/lib/benefit-table/headline";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AnswerCards, SETTINGS_CURRENCY_NOTE, SETTINGS_CURRENCY_ONCE, mayStateAmount, onePersonLine, type StructuredAnswer } from "@/components/answer-cards";
+import { AnswerCards, SETTINGS_CURRENCY_NOTE, SETTINGS_CURRENCY_ONCE, mayStateAmount, onePersonLine, settingsCurrencyFor, type StructuredAnswer } from "@/components/answer-cards";
 import { HOUSEHOLD_CURRENCY_NOTE } from "@/lib/documents/household-currency";
 import { documentCurrency, personalFileName, verifyAnswer } from "@/lib/simple-chat/verify";
 import { RULE_PAGE } from "@/lib/benefit-table/chat";
@@ -119,6 +119,46 @@ t("what every amount card would repeat is said once for the answer: whose the am
   const two = view([{ person: A, note: N }, { person: B, note: N }, { person: A, note: N }]);
   assert.equal(count(two, /data-testid="answer-card-person"/g), 3); assert.equal(count(two, /data-testid="answer-cards-person"/g), 0);
   assert.equal(count(two, /account settings/g), 1, "the currency is still said once");
+  // Runs of one person's cards, with two people (DC 15 Dec: cluttered; live premium answer said "For <name>" on seven cards
+  // in a row): each run says whose once, above its first card, and every card sits under a heading or keeps its own line.
+  const runs = view([{ person: A, note: N }, { person: A, note: N }, { person: A, note: N }, { person: B, note: N }, { person: B, note: N }]);
+  assert.equal(count(runs, /data-testid="answer-card"/g), 5); assert.equal(count(runs, /<strong>S\$\d+00<\/strong>/g), 5, "every figure stays");
+  assert.equal(count(runs, /data-testid="answer-person-run"/g), 2); assert.equal(count(runs, /data-testid="answer-card-person"/g), 0);
+  assert.ok(runs.indexOf("For " + A) < runs.indexOf('data-testid="answer-card"') && runs.indexOf("For " + B) > runs.indexOf("S$300") && runs.indexOf("For " + B) < runs.indexOf("S$400"), "each heading sits right above its run");
+  // A point between two cards of one person ends the run: no heading ever stands over a line that is not a card.
+  const broken = view([{ person: A, note: N }, { person: B, note: N }], [{ id: "p", kind: "fact", text: "The plan is in force.", fullText: "The plan is in force.", conditions: [] }]);
+  assert.equal(count(broken, /data-testid="answer-person-run"/g), 0);
+  const split = renderToStaticMarkup(createElement(AnswerCards, { answer: { summary: "", bottomLine: "x", nextSteps: [], questions: [], citations: [], statements: [
+    ...["a1", "pt", "a2", "b1"].map((id) => id === "pt" ? { id, kind: "fact", text: "Claims need a form.", fullText: "Claims need a form.", conditions: [] }
+      : { id, kind: "benefit_terms", personName: id[0] === "a" ? A : B, text: "Benefit " + id + ".", fullText: "Benefit " + id + ".", conditions: [], charged: true, amount: { text: "S$100", currencyResolved: true, illustration: false }, source: { policyName: "Harbour Plan", page: 1, note: null } })] } as unknown as StructuredAnswer, render: (x: string) => x, prose: [] }));
+  assert.equal(count(split, /data-testid="answer-person-run"/g), 0); assert.equal(count(split, /data-testid="answer-card-person"/g), 3);
+  // An amount outside a card: every card keeps its own line, as for the lines above (TE pr731 F1).
+  const looseRun = view([{ person: A, note: N }, { person: A, note: N }, { person: B, note: N }], [{ id: "x", kind: "fact", text: "Another plan pays S$50.", fullText: "Another plan pays S$50.", conditions: [] }]);
+  assert.equal(count(looseRun, /data-testid="answer-person-run"/g), 0); assert.equal(count(looseRun, /data-testid="answer-card-person"/g), 3);
+  // A point that names the same person, or an either/or member, between one person's cards also ends the run (TE #882 L1).
+  const mk = (id: string, person: string, extra: Record<string, unknown> = {}) => ({ id, kind: "benefit_terms", personName: person, text: "Benefit " + id + ".", fullText: "Benefit " + id + ".", conditions: [], charged: true,
+    amount: { text: "S$100", currencyResolved: true, illustration: false }, source: { policyName: "Harbour Plan", page: 1, note: null }, ...extra });
+  const cardsOf = (list: unknown[]) => renderToStaticMarkup(createElement(AnswerCards, { answer: { summary: "", bottomLine: "x", nextSteps: [], questions: [], citations: [], statements: list } as unknown as StructuredAnswer, render: (x: string) => x, prose: [] }));
+  const personPoint = cardsOf([mk("a1", A), { id: "pp", kind: "fact", personName: A, text: "Claims need a form.", fullText: "Claims need a form.", conditions: [] }, mk("a2", A), mk("b1", B)]);
+  assert.equal(count(personPoint, /data-testid="answer-person-run"/g), 0); assert.equal(count(personPoint, /data-testid="answer-card-person"/g), 3);
+  const eitherBetween = cardsOf([mk("a1", A), mk("e1", A, { group: { kind: "either_or", id: "g", note: "One or the other." } }), mk("e2", A, { group: { kind: "either_or", id: "g", note: "One or the other." } }), mk("a2", A), mk("b1", B)]);
+  assert.equal(count(eitherBetween, /data-testid="answer-person-run"/g), 0);
+  // Only some cards use the settings currency, all of their documents' cards do: said once, naming those documents, and
+  // no card repeats it (DC 15 Dec: cluttered; live, five of eleven premium cards said it).
+  const doc = (id: string, person: string, policyName: string, basis: string | null) => mk(id, person, { basis, source: { policyName, page: 1, note: null } });
+  const someDocs = cardsOf([doc("d1", A, "Harbour Plan", null), doc("d2", B, "Pier Plan", N), doc("d3", B, "Pier Plan", N), doc("d4", B, "Quay Plan", N)]);
+  assert.equal(count(someDocs, /Currency from your account settings/g), 0, "no card repeats it");
+  assert.ok(someDocs.includes(settingsCurrencyFor(["Pier Plan", "Quay Plan"])));
+  assert.equal(settingsCurrencyFor(["Pier Plan", "Quay Plan"]), "Amounts from Pier Plan and Quay Plan use the currency from your account settings, where the documents print none.");
+  // A document with one card in a stated currency: its cards keep their own note, and it is not named in the line.
+  const mixedDoc = cardsOf([doc("d1", A, "Harbour Plan", null), doc("d2", B, "Pier Plan", N), doc("d3", B, "Pier Plan", null), doc("d4", B, "Quay Plan", N), doc("d5", B, "Quay Plan", N)]);
+  assert.equal(count(mixedDoc, /Currency from your account settings/g), 1); assert.ok(mixedDoc.includes(settingsCurrencyFor(["Quay Plan"])));
+  // Only one card carries it: it keeps its own note, no line.
+  const oneDoc = cardsOf([doc("d1", A, "Harbour Plan", null), doc("d2", B, "Pier Plan", N)]);
+  assert.equal(count(oneDoc, /Currency from your account settings/g), 1); assert.equal(count(oneDoc, /data-testid="answer-cards-currency-some"/g), 0);
+  // An amount outside a card: every card keeps its own note (the #731 guard).
+  const looseDocs = cardsOf([doc("d1", A, "Harbour Plan", null), doc("d2", B, "Pier Plan", N), doc("d3", B, "Pier Plan", N), { id: "x", kind: "fact", text: "Another plan pays S$50.", fullText: "Another plan pays S$50.", conditions: [] }]);
+  assert.equal(count(looseDocs, /Currency from your account settings/g), 2); assert.equal(count(looseDocs, /data-testid="answer-cards-currency-some"/g), 0);
   // Only some figures use the settings currency: each of those keeps the note on its own figure; nothing is said for all.
   const some = view([{ person: A, note: N }, { person: A }, { person: A, note: N }]);
   assert.equal(count(some, /data-testid="answer-card-note"/g), 2); assert.ok(!some.includes(SETTINGS_CURRENCY_ONCE));
@@ -165,7 +205,12 @@ t("what every amount card would repeat is said once for the answer: whose the am
   const plain = withText({ prose: ["The claim must be made promptly."], steps: ["Call the insurer."], point: "The plan is in force." });
   assert.ok(plain.includes(onePersonLine(A)) && plain.includes(SETTINGS_CURRENCY_ONCE));
   // Every card is compared, not only the first two; and a name that differs by a mark is another person (TE F2, F4).
-  assert.equal(count(view([{ person: A, note: N }, { person: A, note: N }, { person: B, note: N }]), /data-testid="answer-card-person"/g), 3);
+  // (Two A cards in a row then one B: the A cards are grouped under one "For A", and B keeps its own line; never the
+  // one-person line.)
+  const aab = view([{ person: A, note: N }, { person: A, note: N }, { person: B, note: N }]);
+  assert.ok(!aab.includes(onePersonLine(A)));
+  assert.equal(count(aab, /data-testid="answer-person-run"/g), 1); assert.equal(count(aab, /data-testid="answer-card-person"/g), 1);
+  assert.equal(count(aab, /Lim Ah Kow/g), 1); assert.equal(count(aab, /Tan Mei Ling/g), 1);
   assert.equal(count(view([{ person: "Ana O\u2019Brien", note: N }, { person: "Ana OBrien", note: N }]), /data-testid="answer-card-person"/g), 2);
   // An amount with no person whose sentence writes no figure still counts: its figure is drawn from the statement.
   const silent = view([{ person: A, note: N }, { person: A, note: N }], [{ id: "y", kind: "fact", text: "The plan also pays a lump sum.", fullText: "The plan also pays a lump sum.", conditions: [], amount: { text: "S$50", currencyResolved: true, illustration: false } }]);

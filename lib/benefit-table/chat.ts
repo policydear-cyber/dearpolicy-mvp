@@ -82,6 +82,9 @@ export type RowReport = {
    * the table, that the answer never mentions: named in one note so a documented benefit is never silently left out
    * (noteAlsoInDocuments). */
   alsoIn?: { cover: string; people: string[] }[];
+  /** In an answer about an event: covers of the same kind as a person's card whose own schedule row marks them not in force
+   * ("Manual Lapse"), never mentioned by the answer (noteLapsedOfKind). */
+  lapsedOfKind?: { cover: string; people: string[]; status: string }[];
   /** A card for a cover's own sum insured whose cover names no event it is paid on, given in an answer about an event
    * (noteBareSums). */
   bareSums?: { label: string; name: string; person: string; event: boolean; listed?: boolean }[];
@@ -1065,7 +1068,7 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
       // name ("what's the child education fund" then "how much in total if we have two kids", overnight run 23 Oct, N023).
       // Nor is one when the question asks for a most and describes nothing at all ("what's the most my hospital plan pays in
       // total?"): there is no event for anything to be missing from (live 637c547, hospital cash lost its daily figure).
-      : x.eventFit === "list_not_shown" && !listCover(r) ? `${names(r)} does not pay from a list of conditions`
+      : x.eventFit === "list_not_shown" && !listCover(r) ? `${names(r)}${NOT_A_LIST}`
       : x.eventFit === "not_described" ? (asksFor(question, r) || asksMostOfNothing(question, rows) || (childrenSaid(question) != null && perChild(r) && asksFor(earlier[0] ?? "", r)) ? null : `${names(r)} pays only on something not described`)
       // A limit on what several benefits pay together is never what an event pays (check.ts combinedLimit; live 27f35c1),
       // unless the question asks for exactly that: the most paid for everything together (chat-speed run 3 Nov, S4). Its
@@ -1397,8 +1400,14 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
   if (!rows.length && report.dropped.length)
     statements.push({ kind: "uncertainty", text: NO_ROWS_YET, person: null, document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null });
   const asked = (json as { question?: unknown }).question;
-  const alsoIn = alsoInDocuments(rows, (json as { statements: Record<string, unknown>[] }).statements, new Set(Object.keys(report.cards!)), new Set(ruledOut.keys()));
+  // A row ruled out only because the model placed it on a list it does not have was never weighed for this event: it is
+  // not "considered", so it can still be named (live 15 Dec: a S$100,000 accident cover left out of an accidental-death
+  // answer without a word, because the model said its list was not shown).
+  const unweighed = new Set([...ruledOut].filter(([, why]) => why.endsWith(NOT_A_LIST)).map(([id]) => id));
+  const alsoIn = alsoInDocuments(rows, (json as { statements: Record<string, unknown>[] }).statements, new Set(Object.keys(report.cards!)), new Set([...ruledOut.keys()].filter((id) => !unweighed.has(id))), false, unweighed);
   if (alsoIn.length) report.alsoIn = alsoIn;
+  const lapsedOfKind = alsoInDocuments(rows, (json as { statements: Record<string, unknown>[] }).statements, new Set(Object.keys(report.cards!)), new Set(ruledOut.keys()), true);
+  if (lapsedOfKind.length) report.lapsedOfKind = lapsedOfKind.map((x) => ({ ...x, status: x.status ?? "" }));
   return { json: { ...(json as object), statements, ...(ask && !(typeof asked === "string" && asked.trim()) ? { question: ask } : {}) }, report };
 }
 /** A row's section and benefit together: "Simple Fracture or Other Fracture: Arm, Elbow, Wrist or Ribs (Other Fracture)". */
@@ -2442,14 +2451,24 @@ function rowKind(r: ChatRow): string {
  * hold a figure in the table but that the answer never mentions (no statement names any of the cover's rows, none is ruled
  * out, and none is carded). Not premiums, not covers marked not in force or ended. Live 14 Dec: the same two-person
  * critical illness question showed a S$300,000 early critical illness cover in one answer and left it out of the next two. */
-export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unknown>[] | undefined, carded: Set<string>, ruled: Set<string>): { cover: string; people: string[] }[] {
+/** `lapsed`: instead, the covers of that kind whose own schedule row marks them not in force, with the status as printed:
+ * left out of the answer on purpose, they are named so a lapsed cover is never silently missing (live re-score 15 Dec: an
+ * accidental death question left out a "Manual Lapse" accident rider without a word). */
+/** `unweighed`: rows the answer pointed at but that were ruled out without being weighed for the event; pointing at them
+ * does not count as mentioning their cover. */
+export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unknown>[] | undefined, carded: Set<string>, ruled: Set<string>, lapsed = false, unweighed: Set<string> = new Set()): { cover: string; people: string[]; status?: string }[] {
   const list = (statements ?? []).filter((x) => x && typeof x === "object");
   if (!list.some((x) => x.kind === "amount" && typeof x.eventFit === "string" && x.eventFit !== "no_event")) return [];
   const byId = new Map(rows.map((r) => [r.id, r]));
   // A statement's row field may hold one id, several ("R981, R982") or a list (TE #814 LOW 1).
   const rowIds = (x: Record<string, unknown>) => (Array.isArray(x.row) ? x.row : [x.row]).flatMap((v) => typeof v === "string" ? v.split(/[\s,;]+/) : [])
     .map((v) => v.trim().toUpperCase()).filter(Boolean);
-  const named = new Set(list.flatMap(rowIds));
+  // An amount statement pointing at several rows is shown only as the cards it gives (carded) or the rows it rules out
+  // (ruled): those rows count through them, never by its pointing or words (TE #886 D1: one statement for "Accident Guard
+  // and Group Personal Accident" carded one cover and hid the other). One pointing at one row is that row's card, ruling
+  // or fact, as before.
+  const shown = (x: Record<string, unknown>) => x.kind !== "amount" || rowIds(x).length <= 1;
+  const named = new Set(list.filter(shown).flatMap(rowIds).filter((id) => !unweighed.has(id)));
   // A cover is "mentioned" when any of its rows for that person is named, ruled out or carded.
   const coverOf = (r: ChatRow) => `${baseName(r.person)}|${r.coverKey}`;
   // A premium row says what the cover costs, not what it pays, so naming it does not count (TE #846 LOW).
@@ -2470,7 +2489,10 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
   // A statement about a premium row only (its ids all premium rows) says what a cover costs, not what it pays: its words do
   // not count the cover as considered either (TE #851 LOW: "Your EARLY CRISIS COVER annual premium is S$300.").
   const premiumOnly = (x: Record<string, unknown>) => { const ids = rowIds(x).map((id) => byId.get(id)).filter((r): r is ChatRow => !!r); return ids.length > 0 && ids.every((r) => r.premium); };
-  const saidFor = (who: string) => list.filter((x) => !premiumOnly(x)).filter((x) => { const own = peopleOf(x); if (own) return own.includes(who); const p = x.person; return typeof p !== "string" || !p.trim() || baseName(p) === who; })
+  // Nor do the words of a statement pointing at any row ruled out unweighed: that statement is not shown as written (TE #886
+  // D1: one statement for "Accident Guard and Group Personal Accident").
+  const unweighedOnly = (x: Record<string, unknown>) => !shown(x) || rowIds(x).some((id) => unweighed.has(id));
+  const saidFor = (who: string) => list.filter((x) => !premiumOnly(x) && !unweighedOnly(x)).filter((x) => { const own = peopleOf(x); if (own) return own.includes(who); const p = x.person; return typeof p !== "string" || !p.trim() || baseName(p) === who; })
     .map((x) => [x.text, x.fullText].filter((t) => typeof t === "string").join(" ")).join(" ").toLowerCase();
   const kinds = new Map<string, Set<string>>();
   for (const id of carded) {
@@ -2488,7 +2510,7 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
   const out = new Map<string, string[]>();
   for (const r of rows) {
     const who = baseName(r.person);
-    if (r.premium || r.notInForce || r.coverEnded || mentioned.has(coverOf(r)) || !kinds.get(who)?.has(kindOf(r))) continue;
+    if (r.premium || (lapsed ? !r.notInForce : r.notInForce) || r.coverEnded || mentioned.has(coverOf(r)) || !kinds.get(who)?.has(kindOf(r))) continue;
     // A waiver rider pays the premiums, never the event's benefit (Critic #808 LOW 3).
     if (/\bwaiv/i.test(`${r.cover} ${r.benefit}`)) continue;
     if (r.figure.kind !== "printed" && r.figure.kind !== "worked_out") continue;
@@ -2502,18 +2524,79 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
     let text = saidFor(who);
     for (const longer of longerNames.get(raw.toLowerCase()) ?? []) text = text.split(longer).join(" ");
     if (namedIn(raw, text)) continue;
-    const people = out.get(name) ?? [];
+    // A lapsed cover the answer already says has the status its schedule prints, in a plain statement that names it by a
+    // word of its own names, is not said again (live 15 Dec: "Charmaine's PruFlexiCash accident cover is marked Manual
+    // Lapse" above the note naming the same rider). The printed status itself, never any lapse word: "the policy is
+    // terminated once the benefit is paid" or "if premiums are not paid, the plan lapses" says nothing about this cover's
+    // schedule (TE #881 D1).
+    // When another lapsed cover of the same product could be named in this note for this person, the product's words name
+    // neither, so only the cover's and plan's own words count (Critic #881 LOW: two "Manual Lapse" riders of one plan).
+    // Nor any word the other cover's names share with this one's. Any other lapsed cover of the product counts, whatever its
+    // kind: "the ZenSure accident cover is marked Manual Lapse" never clears the critical illness rider (TE #884 D1).
+    const twins = lapsed ? rows.filter((o) => o !== r && o.notInForce && baseName(o.person) === who && o.product === r.product && o.coverKey !== r.coverKey) : [];
+    const shared = new Set(twins.length ? [{ cover: null, product: r.product, plan: null }, ...twins].flatMap((o) => ownWords(o as never)).map((w) => w.toLowerCase()) : []);
+    if (lapsed && saysStatus(text, statusWords(r.notInForce!), ownWords(r).filter((w) => !shared.has(w.toLowerCase())))) continue;
+    // Lapsed: one entry per cover and status as printed, so one person's status is never said for another (TE #872 D1).
+    const status = lapsed ? statusWords(r.notInForce!) : "";
+    const key = lapsed ? `${name}\u0000${status}` : name;
+    const people = out.get(key) ?? [];
     if (!people.includes(who)) people.push(who);
-    out.set(name, people);
+    out.set(key, people);
   }
-  return [...out.entries()].map(([cover, people]) => ({ cover, people }));
+  return [...out.entries()].map(([key, people]) => { const [cover, status] = key.split("\u0000"); return { cover, people, ...(lapsed ? { status: status ?? "" } : {}) }; });
 }
+/** A printed status as said in a note: its dates kept ("Lapsed 01/03/2024"), any other figure never ("Surrendered -
+ * S$1,200 paid" is said as no status at all; TE #872 D2). */
+export function statusWords(status: string): string {
+  const s = status.replace(/\s+/g, " ").trim();
+  const noDates = s.replace(/\b\d{1,4}[./-]\d{1,2}[./-]\d{1,4}\b|\b\d{1,2}[ -](?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?[ -,]*\d{2,4}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4}\b/gi, " ");
+  // Nor a status with a currency in it, whatever its digits look like ("Terminated - SGD 12.30.10"; TE #872 LOW).
+  return /\d/.test(noDates) || new RegExp(MONEY_SIGN, "i").test(s) ? "" : s;
+}
+/** The end of the reason a row is ruled out when the model placed it on a list it does not have. */
+const NOT_A_LIST = " does not pay from a list of conditions";
 /** A cover's name as shown in a note: any number taken out, with its sign and a k/m, so no figure is ever shown (TE #808,
  * #810 LOW); a code glued to letters ("PW9", "EJ7") stays (Critic #810 LOW). Empty when no letter is left. */
 function coverDisplayName(raw: string): string {
   const name = raw.trim().replace(new RegExp(`(?:${MONEY_SIGN}\\s?\\d[\\d,.]*|(?<![\\p{L}\\d])\\d[\\d,.]*(?:st|nd|rd|th)?)(?:\\s?(?:k|m|mil|million|thousand)(?![\\p{L}\\d]))?`, "giu"), " ")
     .replace(/[-_/]+(?=\s|$)/g, " ").replace(/(?:^|\s)[-_/]+/g, " ").replace(/\s+/g, " ").trim();
   return /\p{L}/u.test(name) ? name : "";
+}
+/** Whether one sentence of `text` says the cover is MARKED with its printed `status`, for a cover named by one of
+ * `words`: the status's own words right after a word that reports a marking ("is marked Manual Lapse", "shows",
+ * "listed as", "status"), a name word in the same sentence, and no condition or negation anywhere in that sentence. A
+ * sentence that only uses the status's word as a verb ("is terminated upon payment of the benefit") says nothing about
+ * this cover's schedule (TE #881 D1, D2). */
+const STATUS_IF = /\b(?:if|once|after|would|could|unless|when|whenever|until|whether|should|may|might)\b/i;
+/** What may follow a reported status: a preposition, a joining word, or a figure of a date. */
+const STATUS_AFTER = "on|at|since|from|under|per|according|so|which|because|\\d+|jan\\w*|feb\\w*|mar\\w*|apr\\w*|may|jun\\w*|jul\\w*|aug\\w*|sep\\w*|oct\\w*|nov\\w*|dec\\w*";
+/** Words that report a status as marked on a schedule, right before it ("is marked Manual Lapse"). */
+const MARKED_AS = ["marked", "marked as", "shown as", "shows", "showing", "listed as", "status", "status is", "status of", "says", "reads"];
+const NEGATION = /\b(?:not|no|nothing|never|none|neither|nor)\b|n['\u2019]t\b/i;
+export function saysStatus(text: string, status: string, words: string[]): boolean {
+  if (!status || !words.length) return false;
+  const want = status.toLowerCase().replace(/[^\p{L}\d]+/gu, " ").trim();
+  return text.split(/(?<=[.!?;:])\s+|\n+/).some((sentence) => {
+    const flat = ` ${sentence.toLowerCase().replace(/[^\p{L}\d]+/gu, " ").trim()} `;
+    // The status ends its phrase: after it, the sentence ends, a clause breaks, or a preposition or a date follows ("is
+    // marked Manual Lapse, so", "listed as Terminated on its schedule"); never a word it describes ("shows terminated
+    // benefits in grey", "reads cancelled policies get a refund"; TE #881 LOW).
+    const frame = MARKED_AS.find((f) => new RegExp(` ${f} ${want} (?:$|(?:${STATUS_AFTER}) )`).test(flat));
+    if (!frame || STATUS_IF.test(flat) || !words.some((w) => namedIn(w, sentence, true))) return false;
+    // No negation before the status, nor in its own clause after it ("is marked Manual Lapse, which does not apply");
+    // a later clause may ("…, so it is not counted here").
+    const at = flat.indexOf(` ${frame} ${want} `), status = sentence.toLowerCase().search(new RegExp(want.split(" ").map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^\\p{L}\\d]+"), "u"));
+    const clause = status >= 0 ? sentence.slice(status).split(/[,;:(\u2013\u2014]|\s-\s/)[0] : "";
+    return !NEGATION.test(flat.slice(0, at)) && !NEGATION.test(clause);
+  });
+}
+/** Words for a product's edition, shared by many products ("7th Series"). */
+const EDITION_WORDS = /^(?:series|edition|version|issue|revised|enhanced|premier|max|plus|cover|policy)$/i;
+/** The words of a row's own cover, product and plan names that name it and nothing else: no figure, no generic word, at
+ * least four letters ("PruFlexiCash" of "PruFlexiCash Protection Plus (7th Series) (EJ7)"). */
+function ownWords(r: Pick<ChatRow, "cover" | "product" | "plan">): string[] {
+  return [...new Set([r.cover, r.product, r.plan].filter((x): x is string => !!x).flatMap((n) => n.split(/[^\p{L}\d]+/u))
+    .filter((w) => w.length >= 4 && !/\d/.test(w) && !GENERIC_COVER_WORDS.has(w.toLowerCase()) && !EDITION_WORDS.test(w)))];
 }
 /** Words any cover may be called by: a name of only these is never taken as said ("Take care", "a critical illness"). */
 const GENERIC_COVER_WORDS = new Set(("critical illness illnesses care cover coverage plan plus benefit benefits life health insurance protection sum assured insured "
@@ -2527,6 +2610,14 @@ function namedIn(name: string, text: string, anyWords = false): boolean {
 const andList = (items: string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 export const alsoInNote = (items: { cover: string; people: string[] }[]) =>
   `Also in your documents, not part of this answer: ${items.slice(0, items.length > 5 ? 4 : 5).map((x) => `${x.cover} (${andList(x.people)})`).join("; ")}${items.length > 5 ? `; and ${items.length - 4} more` : ""}. Ask about it by name to see what it pays and whether it applies.`;
+/** The note naming covers of the event's kind that their own schedule marks not in force (alsoInDocuments, lapsed). */
+export const lapsedOfKindNote = (items: { cover: string; people: string[]; status: string }[]) =>
+  `Not counted in this answer, because its own schedule shows it as no longer in force: ${items.slice(0, items.length > 5 ? 4 : 5).map((x) => `${x.cover} (${andList(x.people)}${x.status ? `; the schedule says \u201c${x.status}\u201d` : ""})`).join("; ")}${items.length > 5 ? `; and ${items.length - 4} more` : ""}. The insurer confirms whether it is still in force.`;
+export function noteLapsedOfKind<T extends { id: string; kind: string; text: string }>(statements: T[], report: RowReport, make: (id: string, text: string) => T): T[] {
+  if (!report.lapsedOfKind?.length) return statements;
+  const text = lapsedOfKindNote(report.lapsedOfKind);
+  return statements.some((s) => s.text === text) ? statements : [...statements, make("lapsed-of-kind", text)];
+}
 /** One note at the end naming the covers the answer left out (alsoInDocuments). */
 export function noteAlsoInDocuments<T extends { id: string; kind: string; text: string }>(statements: T[], report: RowReport, make: (id: string, text: string) => T): T[] {
   if (!report.alsoIn?.length) return statements;
