@@ -1963,8 +1963,13 @@ test("in an answer about an event, a cover of the same kind the answer never men
   // pointed at it for this event (TE2 #887: Lim's only accident cover went unnamed).
   const alone = runAcc([st("R989", { eventFit: "list_not_shown", text: "Lim: Accident Guard on his plan." })]);
   assert.ok(alone.alsoIn?.some((x) => x.cover === "ACCIDENT GUARD" && x.people.includes("Lim Ah Kow")), JSON.stringify(alone.alsoIn));
-  // A cover of that kind the answer never pointed at still needs a card of its kind for that person.
-  assert.ok(!alone.alsoIn?.some((x) => x.cover === "GROUP PERSONAL ACCIDENT"), JSON.stringify(alone.alsoIn));
+  // The pointed-at row's kind is the event's kind for that person: their other cover of the kind is named too (TE2 #890),
+  // and a cover of another kind is not.
+  assert.ok(alone.alsoIn?.some((x) => x.cover === "GROUP PERSONAL ACCIDENT" && x.people.includes("Lim Ah Kow")), JSON.stringify(alone.alsoIn));
+  const hosp = mk("R988", "HOSPITAL CASH PLAN", "Daily Hospital Cash");
+  const withHosp = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R989", { eventFit: "list_not_shown", text: "Lim: Accident Guard on his plan." })] }, [...withAcc, hosp], HOUSE, new Date("2026-12-14T08:00:00Z"), "What do we get if he dies in an accident?").report;
+  assert.ok(withHosp.alsoIn?.some((x) => x.cover === "ACCIDENT GUARD"), JSON.stringify(withHosp.alsoIn));
+  assert.ok(!withHosp.alsoIn?.some((x) => x.cover === "HOSPITAL CASH PLAN"), JSON.stringify(withHosp.alsoIn));
   // One statement pointing at the unweighed row and a carded one: its words do not count the cover as said (TE #886 D1).
   const mixed2 = runAcc([st("R990", { eventFit: "any_event" }), st("R989, R990", { eventFit: "list_not_shown", text: "Lim: Accident Guard and Group Personal Accident." })]);
   assert.ok(mixed2.alsoIn?.some((x) => x.cover === "ACCIDENT GUARD"), JSON.stringify(mixed2.alsoIn));

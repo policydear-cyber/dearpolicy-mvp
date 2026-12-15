@@ -2504,6 +2504,17 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
     if (!kinds.has(who)) kinds.set(who, new Set());
     kinds.get(who)!.add(k);
   }
+  // A row ruled out unweighed was pointed at for this very event: its kind is the event's kind for its person, as a card's
+  // is, so that person's other covers of the kind are named too, never only the one pointed at (TE2 #890).
+  for (const id of unweighed) {
+    const r = byId.get(id);
+    if (!r || r.premium) continue;
+    const k = kindOf(r);
+    if (k === "other") continue;
+    const who = baseName(r.person);
+    if (!kinds.has(who)) kinds.set(who, new Set());
+    kinds.get(who)!.add(k);
+  }
   // For each cover name, the household's longer cover names that hold it as whole words ("living care plus" for "living care").
   const allNames = [...new Set(rows.map((r) => (r.cover || r.product || "").trim().toLowerCase()).filter(Boolean))];
   const longerNames = new Map(allNames.map((n) => [n, allNames.filter((m) => m !== n && m.length > n.length && namedIn(n, m, true))]));
