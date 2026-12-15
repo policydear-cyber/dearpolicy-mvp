@@ -1731,6 +1731,10 @@ const twinOf = (o: ChatRow, row: ChatRow) => o.id !== row.id && o.personId === r
  * given, so a row of someone it does not name is still left out as another person's. */
 function oneRowEach(raws: Record<string, unknown>[], byId: Map<string, ChatRow>, household: Household): Record<string, unknown>[] {
   if (!Array.isArray(raws)) return raws;
+  // Rows the model gives on their own: a list never adds a second statement for one of them, with the list's event fit
+  // or conditions (a list said "list_not_shown" would rule out a row its own statement gives as "any_event").
+  const own = new Set(raws.flatMap((raw) => raw && typeof raw === "object" && raw.kind === "amount" && typeof raw.row === "string"
+    && !/[,;&/]|\band\b/i.test(raw.row) ? [raw.row.trim().toUpperCase()] : []));
   return raws.flatMap((raw) => {
     if (!raw || typeof raw !== "object" || raw.kind !== "amount") return [raw];
     const listed = Array.isArray(raw.row) ? raw.row : typeof raw.row === "string" ? [raw.row] : [];
@@ -1747,7 +1751,8 @@ function oneRowEach(raws: Record<string, unknown>[], byId: Map<string, ChatRow>,
     const all = [...byId.values()];
     const ownName = (id: string, i: number) => { const r = byId.get(id); if (!r) return names[i];
       return names[i] && copiedName(names[i], r, all) ? names[i] : names.find((n) => copiedName(n, r, all)) ?? raw.rowBenefit; };
-    return ids.map((id, i) => ({ ...raw, row: id,
+    const kept = ids.map((id, i) => [id, i] as const).filter(([id]) => !own.has(id));
+    return kept.map(([id, i]) => ({ ...raw, row: id,
       ...(several.length > 1 && byId.get(id) && several.includes(baseName(byId.get(id)!.person)) ? { person: baseName(byId.get(id)!.person) } : {}),
       ...(names.length > 1 ? { rowBenefit: ownName(id, i) } : {}),
       ...(people.size > 1 ? { alternativeGroup: null } : {}) }));
