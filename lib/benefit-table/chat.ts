@@ -599,7 +599,15 @@ export function coverLabels(rows: Pick<TableRow, "product" | "cover" | "plan">[]
     const shown = new Set(words(b)), extra = words(a).filter((w) => !shown.has(w));
     return extra.length === 0 || (extra.length === 1 && extra[0] === words(c.product ?? "")[0]);
   };
-  const short = (c: C) => [noNumbers(c.cover !== c.product ? c.cover : c.product) || c.cover, c.plan && !repeats(c.plan, c.cover !== c.product ? c.cover : c.product, c) ? `plan ${c.plan}` : null].filter(Boolean).join(", ");
+  // A plan that holds every word of the cover's name and more ("PruFlexiCash Protection Plus (7th Series) (EJ7)" for cover
+  // "PruFlexiCash Protection Plus") is the fuller name of the same thing: it is said once, alone (live 15 Dec: "Premium
+  // (PruFlexiCash Protection Plus, plan PruFlexiCash Protection Plus (7th Series) (EJ7))").
+  const own = (c: C) => (c.cover !== c.product ? c.cover : c.product);
+  // Only a plan that begins with the cover's name ("Early Critical Illness Plus" is not cover "Critical Illness"'s fuller
+  // name; TE #864 LOW).
+  const fuller = (c: C) => !!c.plan && words(own(c)).length > 0 && words(c.plan).slice(0, words(own(c)).length).join(" ") === words(own(c)).join(" ");
+  const short = (c: C) => c.plan && !repeats(c.plan, own(c), c) && fuller(c) ? c.plan
+    : [noNumbers(own(c)) || c.cover, c.plan && !repeats(c.plan, own(c), c) ? `plan ${c.plan}` : null].filter(Boolean).join(", ");
   // Nor when the cover's name and plan together already show every word of the product (live check, 12 Dec: "PruLink
   // Enhanced Protector, plan PruLink Enhanced Protector (PW9), PruLink Enhanced Protector (PW9)").
   const withProduct = (c: C) => c.cover !== c.product && !repeats(c.product, c.cover, c) && !repeats(c.product, short(c), c) ? `${short(c)}, ${noNumbers(c.product) || c.product}` : short(c);
@@ -2285,7 +2293,16 @@ export function rowLabel(row: ChatRow, labels?: Map<string, string>, names?: (ro
   // CRITICAL COVER, plan ...)"; live 15 Dec).
   const name = names ? names(row) : row.benefit;
   const first = cover.split(", ")[0];
-  const rest = name.trim().toLowerCase() === first.trim().toLowerCase() ? cover.slice(first.length).replace(/^,\s*/, "") : cover;
+  // Also when the row's name holds the cover's name as whole words ("Accident Assist Sum Assured" under "Accident Assist",
+  // "Instalment Premium - Comprehensive Critical Illness Benefit"; live 15 Dec).
+  // A hyphen joins words ("Non-Rider benefit" does not hold "Rider"; TE #864 LOW).
+  const holds = (n: string, c: string) => { const a = n.trim().toLowerCase(), b = c.trim().toLowerCase(); return !!b && (a === b || new RegExp(`(?:^|[^\\p{L}\\p{N}-])${b.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[^\\p{L}\\p{N}-])`, "u").test(a)); };
+  // Held but not equal: only when the name holds no other cover's name of the household, so two different covers' rows
+  // never share a card's words ("Hospital Cash Benefit" under "Hospital" and under "Hospital Cash"; TE #864 D1). Without
+  // the household's labels, only an equal name.
+  const exact = name.trim().toLowerCase() === first.trim().toLowerCase();
+  const others = labels ? [...new Set([...labels.values()].map((l) => l.split(", ")[0]))].filter((o) => o.trim().toLowerCase() !== first.trim().toLowerCase()) : null;
+  const rest = exact || (others && holds(name, first) && !others.some((o) => holds(name, o))) ? cover.slice(first.length).replace(/^,\s*/, "") : cover;
   return `${name}${rest ? ` (${rest})` : ""}${row.qualifier ? `, ${qualifierText(row.qualifier)} only` : ""}${said ? `: ${said}` : ""}${per && !shared ? `${said ? "," : ":"} ${per}` : ""}.`;
 }
 

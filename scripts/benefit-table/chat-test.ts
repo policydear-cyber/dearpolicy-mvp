@@ -268,9 +268,13 @@ test("an answer card names the cover shortly; the product is added only when two
 test("a plan or product printed with the cover's own name is not repeated on the card (Josephine's new documents, AIA)", () => {
   const labels = coverLabels([{ product: "AIA PRO LIFETIME PROTECTOR - MAX", cover: "PRO LIFETIME PROTECTOR - MAX", plan: "AIA PRO LIFETIME PROTECTOR - MAX" }]);
   assert.deepEqual([...labels.values()], ["PRO LIFETIME PROTECTOR - MAX"]);
-  // A plan with words of its own still names it (Critic R173-1).
-  assert.deepEqual([...coverLabels([{ product: "Travel Insurance", cover: "Travel Insurance", plan: "Travel Insurance Premier" }]).values()], ["Travel Insurance, plan Travel Insurance Premier"]);
-  assert.match([...coverLabels([{ product: "Hospital & Surgical", cover: "Hospital & Surgical", plan: "Hospital & Surgical (Plan 2)" }]).values()][0], /plan Hospital & Surgical \(Plan 2\)/);
+  // A plan with words of its own still names it (Critic R173-1), once: a plan that holds the cover's whole name is its fuller
+  // name, said alone (live 15 Dec).
+  assert.deepEqual([...coverLabels([{ product: "Travel Insurance", cover: "Travel Insurance", plan: "Travel Insurance Premier" }]).values()], ["Travel Insurance Premier"]);
+  assert.deepEqual([...coverLabels([{ product: "Hospital & Surgical", cover: "Hospital & Surgical", plan: "Hospital & Surgical (Plan 2)" }]).values()], ["Hospital & Surgical (Plan 2)"]);
+  assert.deepEqual([...coverLabels([{ product: "PruFlexiCash Protection Plus", cover: "PruFlexiCash Protection Plus", plan: "PruFlexiCash Protection Plus (7th Series) (EJ7)" }]).values()], ["PruFlexiCash Protection Plus (7th Series) (EJ7)"]);
+  // A plan with other words keeps both.
+  assert.deepEqual([...coverLabels([{ product: "Shield", cover: "Ward Cover", plan: "Plan B" }]).values()], ["Ward Cover, plan Plan B"]);
   // Live check, 12 Dec: a product whose every word the cover and its plan already show is not said a third time, also
   // when the cover name says no kind of cover ("Protector").
   for (const [product, cover, plan] of [["Lantern Enhanced Protector (LP9)", "Lantern Enhanced Protector", "Lantern Enhanced Protector (LP9)"], ["Lantern Enhanced Protector", "Lantern Enhanced Protector (LP9)", "Lantern Enhanced Protector (LP9)"]]) {
@@ -923,8 +927,29 @@ test("a cover's own line says the cover's name once on its card (live 15 Dec: \"
   assert.equal(rowLabel({ ...dcc, plan: null }, coverLabels([{ ...dcc, plan: null }])), "DOUBLE CRITICAL COVER.");
   // Another benefit of the cover keeps the whole bracket.
   assert.equal(rowLabel({ ...dcc, benefit: "Early stage critical illness" }, labels), "Early stage critical illness (DOUBLE CRITICAL COVER, plan AIA PRO LIFETIME PROTECTOR - MAX).");
-  // A name that only begins like the cover is not the cover.
-  assert.equal(rowLabel({ ...dcc, benefit: "DOUBLE CRITICAL COVER Booster" }, labels), "DOUBLE CRITICAL COVER Booster (DOUBLE CRITICAL COVER, plan AIA PRO LIFETIME PROTECTOR - MAX).");
+  // A name that holds the cover's whole name says it already ("Accident Assist Sum Assured" under "Accident Assist",
+  // "Instalment Premium - Comprehensive Critical Illness Benefit"; live 15 Dec); part of a word is not it.
+  assert.equal(rowLabel({ ...dcc, benefit: "DOUBLE CRITICAL COVER Booster" }, labels), "DOUBLE CRITICAL COVER Booster (plan AIA PRO LIFETIME PROTECTOR - MAX).");
+  const aa = { ...dcc, cover: "Accident Assist", product: "PruLink Enhanced Protector", plan: "PruLink Enhanced Protector (PW9)", benefit: "Accident Assist Sum Assured" };
+  assert.equal(rowLabel(aa, coverLabels([aa])), "Accident Assist Sum Assured (plan PruLink Enhanced Protector (PW9)).");
+  const ci = { ...dcc, cover: "Comprehensive Critical Illness Benefit", product: "Singlife CI II", plan: null, benefit: "Instalment Premium - Comprehensive Critical Illness Benefit" };
+  assert.equal(rowLabel(ci, new Map([[[...coverLabels([ci]).keys()][0], "Comprehensive Critical Illness Benefit, Singlife CI II"]])), "Instalment Premium - Comprehensive Critical Illness Benefit (Singlife CI II).");
+  assert.equal(rowLabel({ ...dcc, benefit: "DOUBLE CRITICAL COVERAGE extra" }, labels), "DOUBLE CRITICAL COVERAGE extra (DOUBLE CRITICAL COVER, plan AIA PRO LIFETIME PROTECTOR - MAX).", "part of a word");
+  // Never two covers' rows with the same card words (TE #864 D1): a name that holds another cover's name too keeps the
+  // whole bracket.
+  for (const [a, b, row] of [["Hospital", "Hospital Cash", "Hospital Cash Benefit"], ["Critical Illness", "Early Critical Illness", "Early Critical Illness Benefit"], ["DOUBLE CRITICAL COVER", "DOUBLE CRITICAL COVER Booster", "DOUBLE CRITICAL COVER Booster"]]) {
+    const ra = { ...dcc, cover: a, benefit: row, plan: "H Plan Gold" }, rb = { ...dcc, cover: b, benefit: row, plan: "H Plan Gold" };
+    const both = coverLabels([ra, rb]);
+    const la = rowLabel(ra, both), lb = rowLabel(rb, both);
+    assert.notEqual(la, lb, `${a} / ${b}`);
+  }
+  // Without the household's labels, only an equal name drops it.
+  assert.match(rowLabel(aa), /, Accident Assist, plan /, "no labels: only an equal name drops it");
+  // A hyphen joins words (TE #864 LOW).
+  const nr = { ...dcc, cover: "Rider", benefit: "Non-Rider benefit", plan: "P" };
+  assert.match(rowLabel(nr, coverLabels([nr])), /\(Rider, plan P\)/);
+  // A plan is the cover's fuller name only when it begins with it (TE #864 LOW).
+  assert.deepEqual([...coverLabels([{ product: "X", cover: "Critical Illness", plan: "Early Critical Illness Plus" }]).values()], ["Critical Illness, plan Early Critical Illness Plus"]);
 });
 test("a figure printed per child (or per incident) says so on its card, never as a family total (release-set H10)", () => {
   const amb = rows.find((r) => r.benefit === "Ambulance Cost")!;
