@@ -83,6 +83,12 @@ async function main() {
     assert.match(hook, /yearlyPremiumStatements\(answer\.statements, message, context\.family, samePerson,\s*\(m\) => countedPremiums\(request\.accountId,/);
     assert.match(hook, /premiumAboutOnePlan\(message\) \|\| namesOneProduct\(message, household\)\);/);
     assert.match(hook, /const kept = withoutNotAdded\(bottom\);/);
+    // A bottom line that only said "not added" is replaced, never kept beside the total (TE #865 L4).
+    assert.match(hook, /const line = kept \|\| TOTAL_SHOWN_LINE;/);
+    assert.match(hook, /if \(kept !== bottom\.trim\(\) && bottom\.trim\(\)\) \{[^}]*answer\.bottomLine = line;/);
+    assert.equal(withoutNotAdded("They are not added into a yearly total."), "");
+    // Live 15 Dec (recheck-15dec-865): the whole bottom line was this sentence; it empties, so the hook puts TOTAL_SHOWN_LINE.
+    assert.equal(withoutNotAdded("I have not added anything into a yearly total, because the premiums are charged at different frequencies and some pages do not say how often."), "");
   });
 
   console.log(`\n${passed} passed, ${failed.length} failed`);

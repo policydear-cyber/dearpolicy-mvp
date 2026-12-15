@@ -22,7 +22,7 @@ import { simpleChatModel } from "./flag";
 import { appHelp } from "./app-help";
 import { loadHousehold, renderLibrary, spouseMeant, type Household } from "./library";
 import { OTHER_EXCLUSIONS_ID, membersMentioned, otherExclusionsNote, samePerson } from "./other-exclusions";
-import { ASKS_YEARLY, namesOneProduct, withoutNotAdded, yearlyPremiumStatements } from "./premium-total";
+import { ASKS_YEARLY, TOTAL_SHOWN_LINE, namesOneProduct, withoutNotAdded, yearlyPremiumStatements } from "./premium-total";
 import { premiumAboutOnePlan } from "@/lib/chat/premium-answer";
 import { countedPremiums, tableCoversByMember } from "@/lib/policies/counted-premiums";
 import { LIBRARY_CACHE_WRITE_RATE, ledgerUsage, modelFromChoice, type SimpleModel, type Turn } from "./model";
@@ -594,7 +594,9 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
       // The model's "not added into a yearly total" no longer holds once the total is shown (TE #865 G1).
       const bottom = answer.bottomLine ?? answer.summary ?? "";
       const kept = withoutNotAdded(bottom);
-      if (kept !== bottom.trim() && kept) { report.sentencesLeftOut.push(bottom); answer.bottomLine = kept; answer.summary = kept; }
+      // When that was the whole line, the line says where the total is instead of keeping a claim the cards contradict (TE #865 L4).
+      const line = kept || TOTAL_SHOWN_LINE;
+      if (kept !== bottom.trim() && bottom.trim()) { report.sentencesLeftOut.push(bottom); answer.bottomLine = line; answer.summary = line; }
     }
   }
   mark("premium_total");
