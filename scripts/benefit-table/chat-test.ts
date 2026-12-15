@@ -1985,6 +1985,20 @@ test("in an answer about an event, a cover of the same kind the answer never men
   const money = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...rows, ci, { ...early, notInForce: "Surrendered - S$1,200 paid" }], HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report;
   assert.deepEqual(money.lapsedOfKind, [{ cover: "EARLY CRISIS COVER", people: ["Lim Ah Kow"], status: "" }]);
   assert.doesNotMatch(lapsedOfKindNote(money.lapsedOfKind!), /\d/);
+  // Already said lapsed in the answer by a word of its own names: not said again (live 15 Dec: "Charmaine's PruFlexiCash
+  // accident cover is marked Manual Lapse" above the note naming that rider).
+  const zen = [...rows, ci, { ...early, product: "ZenSure Critical Plan (5th Series)", notInForce: "Manual Lapse" }];
+  const said = (text: string, person: string | null = "Lim Ah Kow") => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null,
+    statements: [st("R980"), { ...st("R980"), kind: "fact", row: null, amount: null, person, text }] }, zen, HOUSE, new Date("2026-12-14T08:00:00Z"), "q").report.lapsedOfKind;
+  assert.equal(said("Lim's ZenSure cover is marked Manual Lapse, so it is not counted here."), undefined);
+  assert.equal(said("The ZenSure plan has lapsed."), undefined);
+  assert.equal(said("The ZenSure plan is no longer in force.", null), undefined, "words about no one count for everyone");
+  // Not said: no lapse word, another plan's word, only generic or numbered words, or about another person.
+  assert.ok(said("The ZenSure plan pays on a critical illness."));
+  assert.ok(said("The OtherCo plan has lapsed."));
+  assert.ok(said("The critical plan has lapsed."), "generic words never count");
+  assert.ok(said("The 5th Series plan has lapsed."), "an edition is not a name");
+  assert.ok(said("Tan's ZenSure plan has lapsed.", "Tan Mei Ling"), "another person's words");
   // The chat says it: the hook adds the note to the answer.
   assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /answer\.statements = noteLapsedOfKind\(answer\.statements, fromRows\.report, /);
   // Not about an event: none.

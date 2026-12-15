@@ -2510,6 +2510,9 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
     let text = saidFor(who);
     for (const longer of longerNames.get(raw.toLowerCase()) ?? []) text = text.split(longer).join(" ");
     if (namedIn(raw, text)) continue;
+    // A lapsed cover the answer already says is lapsed, by any of its own names' words, is not said again (live 15 Dec:
+    // "Charmaine's PruFlexiCash accident cover is marked Manual Lapse" above the note naming the same rider).
+    if (lapsed && LAPSE_WORDS.test(text) && ownWords(r).some((w) => namedIn(w, text, true))) continue;
     // Lapsed: one entry per cover and status as printed, so one person's status is never said for another (TE #872 D1).
     const status = lapsed ? statusWords(r.notInForce!) : "";
     const key = lapsed ? `${name}\u0000${status}` : name;
@@ -2532,6 +2535,16 @@ function coverDisplayName(raw: string): string {
   const name = raw.trim().replace(new RegExp(`(?:${MONEY_SIGN}\\s?\\d[\\d,.]*|(?<![\\p{L}\\d])\\d[\\d,.]*(?:st|nd|rd|th)?)(?:\\s?(?:k|m|mil|million|thousand)(?![\\p{L}\\d]))?`, "giu"), " ")
     .replace(/[-_/]+(?=\s|$)/g, " ").replace(/(?:^|\s)[-_/]+/g, " ").replace(/\s+/g, " ").trim();
   return /\p{L}/u.test(name) ? name : "";
+}
+/** Words that say a cover is no longer in force. */
+const LAPSE_WORDS = /\b(?:laps(?:e|ed|es|ing)|no\s+longer\s+in\s+force|not\s+in\s+force|terminated|surrendered|cancell?ed|discontinued)\b/i;
+/** Words for a product's edition, shared by many products ("7th Series"). */
+const EDITION_WORDS = /^(?:series|edition|version|issue|revised|enhanced|premier|max|plus|cover|policy)$/i;
+/** The words of a row's own cover, product and plan names that name it and nothing else: no figure, no generic word, at
+ * least four letters ("PruFlexiCash" of "PruFlexiCash Protection Plus (7th Series) (EJ7)"). */
+function ownWords(r: Pick<ChatRow, "cover" | "product" | "plan">): string[] {
+  return [...new Set([r.cover, r.product, r.plan].filter((x): x is string => !!x).flatMap((n) => n.split(/[^\p{L}\d]+/u))
+    .filter((w) => w.length >= 4 && !/\d/.test(w) && !GENERIC_COVER_WORDS.has(w.toLowerCase()) && !EDITION_WORDS.test(w)))];
 }
 /** Words any cover may be called by: a name of only these is never taken as said ("Take care", "a critical illness"). */
 const GENERIC_COVER_WORDS = new Set(("critical illness illnesses care cover coverage plan plus benefit benefits life health insurance protection sum assured insured "
