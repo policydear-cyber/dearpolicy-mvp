@@ -104,3 +104,12 @@ test("on a phone, the Premiums line's Open Documents link stays inside its sente
   await expect(link).toBeVisible();
   expect(await link.evaluate((a) => getComputedStyle(a).display)).toBe("inline");
 });
+
+test("on a phone, the benefit-table Coverage line's Documents link stays inside its sentence", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mock(page, { table: true, policies: [failed("a"), failed("b")] });
+  await page.goto("/coverage");
+  const link = page.getByTestId("table-empty-unread").getByRole("link", { name: "Documents" });
+  await expect(link).toBeVisible();
+  expect(await link.evaluate((a) => getComputedStyle(a).display)).toBe("inline");
+});
