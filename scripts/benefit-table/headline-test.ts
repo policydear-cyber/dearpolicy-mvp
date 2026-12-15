@@ -24,7 +24,8 @@ test("Coverage folds the rest under 'All N benefits': shown only when rows excee
   assert.match(card, /\{rows\.length>key\.length\?<details className="cov-all"><summary>All \{plural\(rows\.length,"benefit"\)\}<\/summary>/);
   assert.match(card, /<tbody>\{bySection\(rows\)\.map\(g=>\[/, "the All table is built from every row, key rows included");
   const css = readFileSync("app/globals.css", "utf8");
-  assert.match(css, /@media print \{\n  \.cov-all::details-content \{ content-visibility: visible; display: block; \}\n  \.cov-all > summary \{ display: none; \}\n  \.cov-key:has\(~ \.cov-all\) \{ display: none; \}\n\}/);
+  // Only where the browser can open a closed details for print; elsewhere print shows what the screen shows (Critic, PR 877).
+  assert.match(css, /@supports selector\(::details-content\) \{\n  @media print \{\n    \.cov-all::details-content \{ content-visibility: visible; display: block; \}\n    \.cov-all > summary \{ display: none; \}\n    \.cov-key:has\(~ \.cov-all\) \{ display: none; \}\n  \}\n\}/);
 });
 test("death, disability and critical illness lead, then ward and surgery, then the deductible, then the largest amounts", () => {
   const rows = [amount("Funeral expenses", 5000), amount("Skull", 5000), amount("Wrist", 1000), row("Deductible", { figure: { kind: "printed", amount: 3500, currency: "SGD", unit: "per_period", period: "year" } }),
