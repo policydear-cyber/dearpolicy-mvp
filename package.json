@@ -9,6 +9,7 @@
     "chat:kin-words-test": "node --import tsx scripts/chat/kin-words-test.ts",
     "chat:asker-test": "node --import tsx scripts/chat/asker-test.ts",
     "chat:no-docs-hedge-test": "node --import tsx scripts/chat/no-docs-hedge-test.ts",
+    "chat:unread-not-none-test": "node --import tsx scripts/chat/unread-not-none-test.ts",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",

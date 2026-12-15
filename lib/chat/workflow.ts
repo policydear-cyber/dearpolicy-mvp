@@ -3321,7 +3321,9 @@ async function runChatWorkflowInternal(context:ChatContext,options?:{report?:(pr
             noPolicies=context.people.length?context.people.map(p=>noPoliciesSentence(p,docs.get(p.id)??[])).join(" "):noPolicies;
             // Nothing at all on file for anyone asked about: there was nothing to check, so no "could not check every part of
             // your documents" note under "There are no policies on file for X yet" (TE round 16, item 2).
-            if(context.people.length&&context.people.every(p=>!(docs.get(p.id)??[]).length))delete answer.reviewCoverage;
+            // Nor when nothing on file for them has been read yet: the sentence above already says each is still being read,
+            // locked or couldn't be read, and the note would add "could not check" to it (TE2 round 19, item 7).
+            if(context.people.length&&context.people.every(p=>!(docs.get(p.id)??[]).some(d=>d.status==="ready")))delete answer.reviewCoverage;
           }catch{/* the plain sentence stands */}
         }
         // Round 10: nothing matched as a benefit, but a line of the person's own documents (a small
