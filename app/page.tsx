@@ -21,7 +21,7 @@ type KnownSum={amount:number;currency:string;without:string[];otherTile?:string[
 type PremiumItem={id:string;insurer:string|null;product_name:string|null;amount:number;currency:string;currencyStated?:boolean;frequency:string|null;annual:number;monthly:number;shared:boolean;fromTable?:boolean;detail?:string|null;source?:string|null};
 type Reminder={kind:string;title:string;detail:string;href:string};
 type Unclaimed={id:string;original_filename:string;product_name:string|null;insurer:string|null;document_role:string|null};
-type Dashboard={family:Member[];activeMember:Member|null;coverages:Coverage[];reading?:number;premiums:{monthly:number|null;annual:number|null;currency?:string|null;note?:string|null;totals?:{currency:string;monthly:number;annual:number}[];items:PremiumItem[]};reminders:Reminder[];unclaimed:Unclaimed[];quality:{needsReview:number;referenceDocs:number;personalDocs:number};notFullyRead?:string|null;gapsPending?:boolean;error?:string};
+type Dashboard={family:Member[];activeMember:Member|null;coverages:Coverage[];reading?:number;premiums:{monthly:number|null;annual:number|null;currency?:string|null;note?:string|null;totals?:{currency:string;monthly:number;annual:number}[];items:PremiumItem[]};reminders:Reminder[];unclaimed:Unclaimed[];quality:{needsReview:number;referenceDocs:number;personalDocs:number};notFullyRead?:string|null;uploadsNotRead?:number;gapsPending?:boolean;error?:string};
 // A card shows a figure only in the currency its document states, never a default (RM180 is not S$180).
 // A heading with its icon in front, in place of the uppercase label that used to sit above it.
 const Titled=({icon,children}:{icon:IconName;children:React.ReactNode})=><div className="icon-heading"><span className="title-icon"><Icon name={icon}/></span>{children}</div>;
@@ -99,7 +99,7 @@ export default function DashboardPage(){
     {/* Drawn sheets (docs/brand.md): decoration only, no household figure; shown beside the title on wide screens. */}
     <div className="chat-fan hero-fan" aria-hidden="true"><PolicySheet card="hospital" icon="documents" title="Policy"/><PolicySheet card="ci" icon="documents" title="Schedule"/><PolicySheet card="accident" icon="documents" title="Wording"/></div></header>
    {!!data?.family?.length&&people}
-   {role==="owner"&&<EmptyPortfolio hasFamily={!!data?.family?.length}/>}
+   {role==="owner"&&<EmptyPortfolio hasFamily={!!data?.family?.length} notRead={data?.uploadsNotRead??0}/>}
   </>:<>
   {/* The person's protection cards come first, with the ask box beside them (DC 16 Nov): what each person has, and the
       main feature, before anything else. Each card is covered, with its amount only when the amount is confirmed, and
@@ -159,13 +159,16 @@ function MemberNothingYet(){
 }
 
 /** The portfolio before anything is uploaded: what to do first, in order. */
-function EmptyPortfolio({hasFamily}:{hasFamily:boolean}){
+function EmptyPortfolio({hasFamily,notRead=0}:{hasFamily:boolean;notRead?:number}){
  // The step to do now is a white sheet with the page's one button; a step done is ticked; a step still to come is an
  // empty dashed slot, like a sheet not yet in the wallet.
  const state=(n:number)=>n<(hasFamily?2:1)?"done":n===(hasFamily?2:1)?"current":"later";
  return <section className="section empty-portfolio" data-testid="empty-portfolio">
   <h2 className="sr-only">Getting started</h2>
   <p className="lead">Three steps to get started. Once DearPolicy has read your documents, this page shows what each person is covered for, what you pay, and anything that needs you.</p>
+  {/* Uploads that could not be read (a blank scan, a locked PDF) leave the household "empty", but they are never left
+      unsaid: the owner is told and sent to Documents, where each one's next step is (new-household score, 15 Dec). */}
+  {notRead>0&&<div className="empty-card" data-testid="home-uploads-not-read"><strong>{notRead===1?"Your upload couldn\u2019t be read yet.":`${notRead} of your uploads couldn\u2019t be read yet.`}</strong> Documents shows what to do for {notRead===1?"it":"each one"}, for example entering a PDF&rsquo;s password or uploading a clearer copy. <Link href="/policies" className="text-link">Open Documents</Link></div>}
   <ol className="getting-started">
    <li className={state(1)}><span className="step-mark" aria-hidden="true">{hasFamily?<Icon name="check"/>:"1"}</span><div><strong><Icon name={hasFamily?"checkCircle":"family"}/>{hasFamily?"Family added":"Add the people in your family"}</strong><span>So DearPolicy knows whose cover is whose.</span>{!hasFamily&&<Link href="/family" className="button primary">Add family members</Link>}</div></li>
    <li className={state(2)}><span className="step-mark" aria-hidden="true">2</span><div><strong><Icon name="upload"/>Upload a policy document</strong><span>A policy schedule, certificate, renewal notice or benefits booklet. A PDF, a scan or a photo is fine.</span>{hasFamily&&<Link href="/policies" className="button primary">Upload a document</Link>}</div></li>
