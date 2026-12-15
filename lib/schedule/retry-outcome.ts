@@ -9,7 +9,8 @@ export function retryOutcome(started: boolean, unread: boolean): RetryOutcome {
   return started ? "still_unread" : "not_started";
 }
 
-export const RETRY_OUTCOME_TEXT: Record<Exclude<RetryOutcome, null>, string> = {
-  still_unread: "Tried again, and it still couldn’t be read.",
-  not_started: "Trying again didn’t start this time. Wait a few minutes, then try again.",
-};
+/** The words, for one unread document ("it") or several ("they"; Test engineer LOW on #902). */
+export function retryOutcomeText(outcome: Exclude<RetryOutcome, null>, unreadCount: number): string {
+  if (outcome === "not_started") return "Trying again didn’t start this time. Wait a few minutes, then try again.";
+  return unreadCount === 1 ? "Tried again, and it still couldn’t be read." : "Tried again, and they still couldn’t be read.";
+}
