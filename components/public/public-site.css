@@ -251,6 +251,8 @@
   .landing[data-motion="on"] .landing-cta .landing-fan .policy-sheet:nth-child(2) { transition-delay: 120ms; }
   .landing[data-motion="on"] .landing-cta .landing-fan .policy-sheet:nth-child(3) { transition-delay: 240ms; }
 }
+/* Printed before scrolling, every part still shows. */
+@media print { .landing[data-motion="on"] [data-reveal]:not([data-in]) { opacity: 1; translate: none; } }
 @media (prefers-reduced-motion: reduce) {
   .landing-doc, .landing-doc-row::before, .landing-doc-rows, .landing-pick, .landing-step-pic .policy-sheet, .landing-fan .policy-sheet, .landing-cta-button { transition: none; }
 }

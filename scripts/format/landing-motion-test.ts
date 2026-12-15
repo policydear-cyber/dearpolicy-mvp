@@ -39,7 +39,8 @@ test("M3 when the documents are silent, the answer says that is not the same as 
 test("M4 the picks are real tabs that a keyboard can reach, and the answer is announced", () => {
   assert.match(demo, /role="tablist" aria-label="Try a question"/);
   assert.match(demo, /role="tab"[^>]*aria-selected=\{x\.id === q\.id\}/);
-  assert.match(demo, /role="tabpanel"[^>]*aria-live="polite"/);
+  assert.match(demo, /role="tabpanel"[^>]*aria-live="polite">/);
+  assert.doesNotMatch(demo.slice(demo.indexOf('role="tabpanel"') - 200, demo.indexOf('role="tabpanel"') + 200), /aria-live="polite" key=/, "the live region itself stays mounted; only its contents are keyed, so each answer is announced");
   assert.match(demo, /tabIndex=\{x\.id === q\.id \? 0 : -1\}/, "one tab stop for the questions");
   assert.match(demo, /e\.key === "ArrowRight"[\s\S]*e\.key === "ArrowLeft"[\s\S]*e\.key === "Home"[\s\S]*e\.key === "End"/, "arrows, Home and End move between them");
   assert.match(css, /\.landing-pick:focus-visible \{ outline: none; box-shadow: var\(--focus\); \}/);
@@ -59,6 +60,7 @@ test("M6 every animation and entrance sits inside prefers-reduced-motion: no-pre
     const prop = part.trim().split(/\s+/)[0];
     assert.ok(["transform", "translate", "rotate", "opacity", "z-index", "filter", "background-color", "color", "box-shadow", "none", "transition-duration"].includes(prop), part);
   }
+  assert.match(css, /@media print \{ \.landing\[data-motion="on"\] \[data-reveal\]:not\(\[data-in\]\) \{ opacity: 1; translate: none; \} \}/, "printed before scrolling, nothing is blank");
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.landing-doc, \.landing-doc-row::before, [^{]*\{ transition: none; \}/);
 });
 

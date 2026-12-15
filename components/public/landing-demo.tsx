@@ -20,7 +20,7 @@ const SHEETS: Sheet[] = [
   { id: "ci", card: "ci", icon: "pulse", insurer: "Harbourline", title: "CI Protect", whose: "Wei", page: "Policy schedule · page 1",
     rows: [["Critical illness", "S$150,000"], ["Early stage", "S$37,500"], ["Premium", "S$1,284 a year"]] },
   { id: "hosp", card: "hospital", icon: "hospital", insurer: "Harbourline", title: "HospitalCare", whose: "Lin", page: "Benefit table · page 3",
-    rows: [["Hospital cash", "S$100 a day"], ["Intensive care", "S$200 a day"], ["Surgery", "up to S$10,000"]] },
+    rows: [["Hospital cash, from day 2", "S$100 a day"], ["Hospital cash days", "up to 30 a year"], ["Intensive care", "S$200 a day"], ["Surgery", "up to S$10,000"]] },
 ];
 
 const QUESTIONS: Question[] = [
@@ -77,9 +77,11 @@ export function LandingDemo() {
           </div>
         ))}
       </div>
-      <div className="landing-chat" id="landing-demo-answer" role="tabpanel" aria-labelledby={`landing-q-${q.id}`} aria-live="polite" key={q.id}>
-        <p className="landing-bubble landing-bubble-you">{q.ask}</p>
-        <div className="landing-bubble landing-bubble-dp" data-silent={q.silent ? "" : undefined}>
+      {/* One lasting live region: only what is inside it changes (keyed, so the entrance replays), so a screen reader
+          announces each new answer. */}
+      <div className="landing-chat" id="landing-demo-answer" role="tabpanel" aria-labelledby={`landing-q-${q.id}`} aria-live="polite">
+        <p className="landing-bubble landing-bubble-you" key={`ask-${q.id}`}>{q.ask}</p>
+        <div className="landing-bubble landing-bubble-dp" data-silent={q.silent ? "" : undefined} key={`answer-${q.id}`}>
           <p>{q.answer}</p>
           <p className="landing-cite"><Icon name="documents" /> {q.cite}</p>
         </div>
