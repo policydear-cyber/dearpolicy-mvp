@@ -22,6 +22,9 @@ import { simpleChatModel } from "./flag";
 import { appHelp } from "./app-help";
 import { loadHousehold, renderLibrary, spouseMeant, type Household } from "./library";
 import { OTHER_EXCLUSIONS_ID, membersMentioned, otherExclusionsNote, samePerson } from "./other-exclusions";
+import { ASKS_YEARLY, namesOneProduct, withoutNotAdded, yearlyPremiumStatements } from "./premium-total";
+import { premiumAboutOnePlan } from "@/lib/chat/premium-answer";
+import { countedPremiums, tableCoversByMember } from "@/lib/policies/counted-premiums";
 import { LIBRARY_CACHE_WRITE_RATE, ledgerUsage, modelFromChoice, type SimpleModel, type Turn } from "./model";
 import { aboutLibrary, answerAsText, NO_ANSWER, NOTHING_SHOWN, noteCoverNotCounted, readModelAnswer, sentences as sentencesOf, verifyAnswer, type VerifyReport } from "./verify";
 import { settingFiguresFromRows } from "./set-currency";
@@ -579,6 +582,22 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
     if (contacts.length) answer.insurerContacts = contacts;
   }
   mark("contacts");
+  // A premium answer to "how much a year / in total" gets each person's yearly total as Payments counts it (live 15 Dec).
+  if (reply.model !== "no-documents" && reply.model !== "unknown-person" && answer.statements?.length && ASKS_YEARLY.test(message)) {
+    const covers = await tableCoversByMember(request.accountId).catch(() => null);
+    const memo = {};
+    const totals = await yearlyPremiumStatements(answer.statements, message, context.family, samePerson,
+      (m) => countedPremiums(request.accountId, { id: m.id, display_name: m.display_name, preferred_name: m.preferred_name, relationship: m.relationship }, covers ? covers.get(m.id) ?? [] : null, memo),
+      premiumAboutOnePlan(message) || namesOneProduct(message, household));
+    if (totals.length) {
+      answer.statements = [...answer.statements, ...totals];
+      // The model's "not added into a yearly total" no longer holds once the total is shown (TE #865 G1).
+      const bottom = answer.bottomLine ?? answer.summary ?? "";
+      const kept = withoutNotAdded(bottom);
+      if (kept !== bottom.trim() && kept) { report.sentencesLeftOut.push(bottom); answer.bottomLine = kept; answer.summary = kept; }
+    }
+  }
+  mark("premium_total");
   answer.conversationId = conversation.id;
   answer.conversationRevision = conversation.revision + 1;
   enforceLiveChatMonetaryBoundary(answer, { claimContext: false });
