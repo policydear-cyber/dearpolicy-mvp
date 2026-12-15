@@ -120,3 +120,17 @@ test("Life stages: once any upload was read, a person with nothing on file keeps
   await expect(page.locator("main")).toContainText("No policies on file for Wei Ming yet.");
   await expect(page.getByTestId("unread-uploads-line")).toHaveCount(0);
 });
+
+test("on a phone, a Coverage notice's Documents page link stays inside its sentence (every notice, not only the unread line)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
+    if (p === "/api/benefit-table") return json(route, { enabled: true, people: [], documents: [{ id: "s", name: "Example Schedule", state: "table_unread" }], unmatchedCovers: [], illustrationCovers: [], unlinkedSections: [] });
+    return json(route, {});
+  });
+  await page.goto("/coverage");
+  const link = page.getByTestId("table-unread").getByRole("link", { name: "Documents page" });
+  await expect(link).toBeVisible();
+  expect(await link.evaluate((a) => getComputedStyle(a).display)).toBe("inline");
+});
