@@ -99,6 +99,7 @@ test("only a person's failed, partly read or cover-stopped documents count, and 
   const ben = await notFullyRead(ACCOUNT, BEN, tableDocs);
   assert.equal(ben.count, 6, JSON.stringify(ben));
   assert.ok(ben.ids.includes(pack) && !ben.ids.includes(receipt));
+  assert.equal(ben.neverRead, 1, "only his failed upload: queued, held, scan-rejected and no-page uploads are not ones whose reading stopped, so Home still counts them (TE2 PR 946)");
   assert.equal((await notFullyRead(OTHER, ADA)).count, 0, "never another household's documents");
   assert.equal((await notFullyRead(ACCOUNT, ZOE)).count, 0);
 
