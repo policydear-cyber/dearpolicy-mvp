@@ -436,7 +436,7 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   }
 
   // Premiums: printed as money on a line about paying, with printed dates.
-  const premiumLine = (text: string, amount: number) => text.split("\n").some((line) => /premium|payable|payment|paid|total|amount\s+due|giro|instal/i.test(line) && moneyPrinted(line, amount));
+  const premiumLine = (text: string, amount: number) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && (PAYING_LINE.test(line) || underPremiumHeading(lines, i))); };
   let premium = raw.premium;
   if (premium.amount != null && !pages.some((p) => premiumLine(p.text, premium.amount!))) { premium = { amount: null, currency: null, frequency: null }; dropped.push("a premium that is not printed in this document"); }
   if (premium.frequency && frequencyContradicted(fullText, premium.frequency)) premium = { ...premium, frequency: null };
@@ -493,6 +493,35 @@ const FREQUENCIES: [string, RegExp][] = [
   ["half", /\b(?:half[-\s]?yearly|semi[-\s]?annual(?:ly)?|every\s+6\s+months)\b/i],
   ["single", /\b(?:single\s+premium|one[-\s]?time|lump\s+sum\s+premium)\b/i],
 ];
+const PAYING_LINE = /premium|payable|payment|paid|total|amount\s+due|giro|instal/i;
+/** A line of a premium table whose heading alone says "premium" ("Premium table (annual):" then "Basic plan BasicCare: SGD
+ * 310"; TE2 #954). The heading is within the three lines above, prints no figure, ends with a colon or is short (eight words
+ * at most), and is not about a waiver, a rate or a benefit ("Premium Waiver Benefit", "Premium rates"); every line between
+ * it and this one prints money (rows of the same table). Pure. */
+export function underPremiumHeading(lines: readonly string[], at: number): boolean {
+  const money = /\d[\d,]*(?:\.\d+)?/;
+  // The row itself, and every row between it and the heading, reads as a plan with its cost: a row naming a sum, a benefit
+  // or a cover is what the policy pays, never the premium (Critic #964: "Sum Assured SGD 100,000" under "Premium Summary").
+  // A rider's row in a premium table is named after what it covers ("Critical Illness Rider", "Ward Rider", "Co-pay Rider"):
+  // a cover word in that name is allowed, but a sum, limit, value, benefit or death is never a premium.
+  const AMOUNT_WORD = /\b(?:sums?|insured|assured|limits?|maximum|cash|surrender|value|payouts?|claims?|deductible|excess|benefits?|death)\b/i;
+  const COVER_WORD = /\b(?:cover(?:age|ed)?|tpd|disabilit\w*|critical|illness|hospital\w*|co-?\s?(?:pay\w*|insurance)|room|board|ward|surg\w*|outpatient|inpatient|treatment|expenses?|accident\w*)\b/i;
+  // The cover word is part of the rider's name only when it comes before "rider" ("Critical Illness Rider", Critic #964).
+  const RIDER_NAMED = /\b(?:cover(?:age|ed)?|tpd|disabilit\w*|critical|illness|hospital\w*|co-?\s?(?:pay\w*|insurance)|room|board|ward|surg\w*|outpatient|inpatient|treatment|accident\w*)\b[^:\d]*?\b(?:riders?|supplement(?:ary)?|add-?on)\b/i;
+  const pays = (line: string) => AMOUNT_WORD.test(line) || (COVER_WORD.test(line) && !(RIDER_NAMED.test(line) && !COVER_WORD.test(line.replace(RIDER_NAMED, ""))));
+  if (pays(lines[at] ?? "")) return false;
+  for (let j = at - 1; j >= Math.max(0, at - 3); j--) {
+    const line = lines[j].trim();
+    if (!line) return false;
+    if (money.test(line.replace(/\([^)]*\)/g, ""))) { if (pays(line)) return false; continue; }
+    // A heading of a premium table: "premium" and a table or period word ("Premium table (annual):", "Annual Premiums").
+    return /\bpremiums?\b/i.test(line) && /\b(?:table|annual(?:ly)?|monthly|yearly|quarterly|half[\s-]?yearly|schedule|payable)\b|\(\s*(?:annual|monthly|yearly|p\.?\s?a\.?)\s*\)/i.test(line)
+      && !/\b(?:waiv\w*|rates?|benefits?|refund\w*|return\w*|holiday|loan|summary)\b/i.test(line)
+      && (/:\s*$/.test(line) || line.split(/\s+/).length <= 8);
+  }
+  return false;
+}
+
 /** A payment frequency the document contradicts: its premium lines print a frequency, and never this one. */
 export function frequencyContradicted(fullText: string, frequency: string) {
   const f = frequency.toLowerCase();

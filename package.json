@@ -417,6 +417,7 @@
     "documents:ai-reader-switch-test": "node --import tsx scripts/documents/ai-reader-switch-test.ts",
     "documents:notional-sum-test": "node --import tsx scripts/documents/notional-sum-test.ts",
     "documents:waiver-rider-test": "node --import tsx scripts/documents/waiver-rider-test.ts",
+    "documents:premium-heading-test": "node --import tsx scripts/documents/premium-heading-test.ts",
     "chat:failed-document-test": "node --import tsx scripts/chat-failed-document-regressions.ts",
     "chat:doc-label-test": "node --import tsx scripts/chat/doc-label-test.ts",
     "lifecycle:derived-content-scrub-test": "node --import tsx scripts/lifecycle/derived-content-scrub-test.ts",
