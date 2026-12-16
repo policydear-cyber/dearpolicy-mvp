@@ -7,6 +7,7 @@ import { householdPolicyDates, printedProductName, sharingDocuments, type DatedC
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
 import type { PersonCover, TableRow } from "@/lib/benefit-table/assemble";
 import { notRenewedKey, notRenewedReady, notRenewedRows } from "@/lib/policies/not-renewed";
+import { withoutEarlierSchedules } from "@/lib/policies/renewed-earlier";
 
 /** One person's policy dates from stored documents, readings, premium records and the household's "I didn't renew it"
  * answers (lib/policies/policy-dates.ts). No model call. `member` null: the household's first person. */
@@ -60,7 +61,8 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
     const first = c.documents[0] as unknown as Parameters<typeof documentName>[0] | undefined;
     c.name = printed ?? (first ? documentName({ ...first, original_filename: "" }) : c.name);
   }
-  const policies = householdPolicyDates(contracts, covers, payments, singaporeDay(new Date()), answers).map((p) => ({ ...p, key: pageKey(p.key),
+  // A renewal's earlier schedule is the same policy as its latest one: listed once (value audit, 16 Dec).
+  const policies = withoutEarlierSchedules(householdPolicyDates(contracts, covers, payments, singaporeDay(new Date()), answers), table?.covers).map((p) => ({ ...p, key: pageKey(p.key),
     ...(shared.has(p.key) || p.documentIds.some((id) => (numbersOn.get(id)?.size ?? 0) > 1) ? { severalPolicies: true } : {}) }));
   return { memberId: member.id, policies, answersReady: await notRenewedReady(), contractKeys, table,
     name: member.preferred_name?.trim() || member.display_name, displayName: member.display_name, dateOfBirth: member.date_of_birth ?? null };

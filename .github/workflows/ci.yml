@@ -209,6 +209,8 @@ jobs:
         run: npm run policies:paid-monthly-test
       - name: Premiums wording for a premium shared by two insured people
         run: npm run policies:shared-premium-lines-test
+      - name: A renewal's earlier schedule is not listed as a second policy
+        run: npm run policies:renewed-earlier-test
 
       - name: No-amount reason suite (why a benefit shows no amount, including a yearly rate)
         run: npm run policies:unread-amount-line-test
@@ -739,6 +741,9 @@ jobs:
 
       - name: "A next step that only asks for the answer's own question again is left out"
         run: npm run simple:steps-not-question-test
+
+      - name: "Reading-status lines: every file not read in full; whom it is linked to only when that is news"
+        run: npm run simple:read-status-test
 
       - name: "\"Alex is linked to 12 of them\" is held to the library's count of Alex's documents"
         run: npm run simple:linked-count-person-first-test

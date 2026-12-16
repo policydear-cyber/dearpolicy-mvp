@@ -1788,6 +1788,23 @@ test("a card inside a waiting period is never shown: the model gives the period 
   assert.equal(noted.length, 1);
   assert.match(noted[0].text, /^.+ \(Lim Ah Kow\): left out of this answer because its 90-day waiting period runs from 20\/10\/2026 to 18\/01\/2027/);
   assert.equal(noteWaitingHidden(noted, inside, (id, text) => ({ id, kind: "uncertainty", text })).length, 1, "never twice");
+  // A point of the model's that only restates the note is said once, by the note (DC, 16 Dec; live "Is Desmond covered
+  // for cancer?"). A point with any word of its own (TE2 #930: accidents, another person, an exclusion, a scope, a start)
+  // or another number or an amount stays.
+  type P = { id: string; kind: string; text: string; amount?: unknown };
+  const mk = (id: string, text: string, amount: unknown = null): P => ({ id, kind: "fact", text, amount });
+  const pts = [mk("a", "The plan's 90-day waiting period for cancer is counted from the policy start of 20/10/2026, so it runs to 18/01/2027. A cancer diagnosed before then is not paid."),
+    mk("t", "No claim can be made until 18/01/2027 because of the waiting period."),
+    mk("b", "Its 90-day waiting period runs to 18/01/2027, and it pays S$300,000 after that."), mk("c", "The waiting period ends 18/01/2027.", { text: "S$1" }),
+    mk("d", "There is a 30-day survival period and the waiting period ends 18/01/2027."), mk("e", "The plan has a 90-day waiting period."),
+    mk("k1", "The waiting period does not apply to accidents; it runs to 18/01/2027."), mk("k2", "Mei Lim's 90-day waiting period on her own plan also runs to 18/01/2027."),
+    mk("k3", "Pre-existing conditions are excluded; the waiting period runs to 18/01/2027."), mk("k4", "The 90-day waiting period, for heart attack only, runs to 18/01/2027."),
+    mk("k5", "The 90-day waiting period is counted from reinstatement and runs to 18/01/2027.")];
+  const once = noteWaitingHidden(pts, inside, (id, text) => ({ id, kind: "uncertainty", text }), "Is Lim Ah Kow covered for cancer?").map((x) => x.id);
+  assert.deepEqual(once, ["b", "c", "d", "e", "k1", "k2", "k3", "k4", "k5", "waiting-hidden-1"], "only the bare restatements go");
+  // "cancer" is the question's own word: asked about something else, the point naming cancer stays.
+  assert.ok(noteWaitingHidden(pts, inside, (id, text) => ({ id, kind: "uncertainty", text }), "What if I have a stroke?").some((x) => x.id === "a"));
+  assert.deepEqual(noteWaitingHidden(pts, { ...inside, waitingHidden: [] }, (id, text) => ({ id, kind: "uncertainty", text })).map((x) => x.id), pts.map((x) => x.id), "no note: every point stays");
   assert.match(noted[0].text, new RegExp(`^${amb.product!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, CRITICAL ILLNESS PLAN, Critical Illness Benefit \\(Lim Ah Kow\\)`));
   assert.match(noted[0].text, /\(Lim Ah Kow\): .* within that period is not paid\. If the event's date is after 18\/01\/2027, give the date and ask again/);
   assert.match(noteWaitingHidden([] as { id: string; kind: string; text: string }[], hidden(old, { applies: "unsure", days: 90, from: "20/10/2026" }), (id, text) => ({ id, kind: "uncertainty", text }))[0].text, /within that period may not be paid\./, "unsure: may");

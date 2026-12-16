@@ -3074,7 +3074,12 @@ export function fileTitle(household: Household, d: HouseholdDocument): string {
   const nth = sameDay.indexOf(d);
   return sameDay.length > 1 && nth >= 0 ? `${title} (upload ${nth + 1} of ${sameDay.length} on ${day})` : `${title} (uploaded ${day})`;
 }
-export function libraryFact(household: Household, d: HouseholdDocument): string {
+/** A point or question about linking, or whose a file is: "linked", "unlinked", "whose", "who is it for", "for whom",
+ * "uploaded for". A point or question naming a household member ("Is Plan U Mei's?") counts too (TE2 #929 M1). */
+const ASKS_LINKS = /link|\bwhose\b|\bwho\b[^.?]*\bfor\b|\bfor\s+whom\b|\bbelongs?\b|\bupload\w*\s+for\b/i;
+/** `withLinks`: whom the file is linked to is said even when it is not news, for a point or question about linking or
+ * whose the file is (Critic #929 MED: "Is Plan E linked to Mei?" must still be told). */
+export function libraryFact(household: Household, d: HouseholdDocument, withLinks = false): string {
   // A point about the file itself names the file as its Documents page card does, so the household can find it there.
   const named = fileTitle(household, d);
   const read = stillReading(d) ? `${named} is still being read, so nothing in it is used yet; ask again in a minute.`
@@ -3104,7 +3109,11 @@ export function libraryFact(household: Household, d: HouseholdDocument): string 
   // A linked file uploaded for someone else says it as one contrast, as libraryGroups does ("It is linked to Mei, but it
   // was uploaded for Rowan"), never as two flat sentences that read as a contradiction (launch checklist C10).
   const apart = uploadedApart(d);
-  const linked = d.linkedPeople.length ? ` It is linked to ${d.linkedPeople.map(baseName).join(" and ")} in DearPolicy${apart ? `, but it was uploaded for ${baseName(d.uploadedFor!)}` : ""}.`
+  // Who a file is linked to is said only when it is news: linked to nobody, or uploaded for someone it is not linked to.
+  // Said of every file, "It is linked to Alex and Jamie in DearPolicy." repeated under each reading line and told the
+  // household nothing it asked (DC, 16 Dec: every line shown must be of high value; live "which couldn't be read?").
+  // A file uploaded for no one ("Not sure") that DearPolicy linked to someone: whom it chose is news (TE2 #929 L1).
+  const linked = d.linkedPeople.length ? (apart || withLinks || !d.uploadedFor ? ` It is linked to ${d.linkedPeople.map(baseName).join(" and ")} in DearPolicy${apart ? `, but it was uploaded for ${baseName(d.uploadedFor!)}` : ""}.` : "")
     : ` It is not linked to anyone in DearPolicy; it can be linked on the Documents page.${apart ? ` It was uploaded for ${baseName(d.uploadedFor!)}.` : ""}`;
   return `${read}${benefits}${review}${linked}`;
 }
@@ -3132,7 +3141,7 @@ const readInFull = (d: HouseholdDocument) => !unreadable(d) && !d.uncheckedPages
  * file used to come back as a line per file repeating "was read. It is linked to ..." (live 7e6d50e, E1, E4, H12), and
  * one point per person as a clean list (6809808). Files already in a person's list are not listed again. A file uploaded
  * for someone it is not linked to is said on its own, once. */
-export function libraryGroups(household: Household, docs: HouseholdDocument[], listed: ReadonlySet<string> = new Set()): string[] {
+export function libraryGroups(household: Household, docs: HouseholdDocument[], listed: ReadonlySet<string> = new Set(), withLinks = false): string[] {
   const named = (d: HouseholdDocument) => fileTitle(household, d);
   const groups = new Map<string, HouseholdDocument[]>(), out: string[] = [];
   for (const d of docs) {
@@ -3147,7 +3156,7 @@ export function libraryGroups(household: Household, docs: HouseholdDocument[], l
   }
   for (const [people, ds] of groups) out.push(`Linked to ${people}${ds.length > 1 ? `, ${ds.length} documents, all read` : ", read"}: ${ds.map(named).join("; ")}.`);
   for (const d of docs) {
-    if (!readInFull(d) || !d.linkedPeople.length) out.push(libraryFact(household, d));
+    if (!readInFull(d) || !d.linkedPeople.length) out.push(libraryFact(household, d, withLinks));
     else if (uploadedApart(d)) out.push(`${named(d)} was read. It is linked to ${d.linkedPeople.map(baseName).join(" and ")}, but it was uploaded for ${baseName(d.uploadedFor!)}.`);
   }
   return out;
@@ -3549,7 +3558,7 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
         // When the question is about the documents themselves ("show me Jamie's documents"), any unquoted point about one
         // file is said the same way (release-set E4).
         if (di >= 0 && di < household.documents.length && (ABOUT_FILE.test(st.text) || aboutLibrary(written[0] ?? ""))) {
-          if (!aboutFiles.has(di)) { aboutFiles.add(di); checked.push({ s: { ...st, text: libraryFact(household, household.documents[di]), person: null, conditions: [], alternativeGroup: null }, found: null, amount: null, person: null, note: null, libraryDoc: di }); }
+          if (!aboutFiles.has(di)) { aboutFiles.add(di); checked.push({ s: { ...st, text: libraryFact(household, household.documents[di], [st.text, written[0] ?? ""].some((t) => ASKS_LINKS.test(t) || membersNamedIn(household, t).length > 0)), person: null, conditions: [], alternativeGroup: null }, found: null, amount: null, person: null, note: null, libraryDoc: di }); }
           continue;
         }
         // For a question about the documents, a point about one person's files is that person's list, as the library records it.
@@ -3596,7 +3605,7 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
   const recordListsAll = aboutLibrary(written[0] ?? "") && READ_STATUS.test(written[0] ?? "") && filePoints.length > 0;
   if (aboutLibrary(written[0] ?? "") && filePoints.length) {
     const listed = new Set(checked.flatMap((c) => (c.libraryPerson ? [c.libraryPerson] : [])));
-    const texts = libraryGroups(household, filePoints.map((c) => household.documents[c.libraryDoc!]), listed);
+    const texts = libraryGroups(household, filePoints.map((c) => household.documents[c.libraryDoc!]), listed, ASKS_LINKS.test(written[0] ?? "") || membersNamedIn(household, written[0] ?? "").length > 0);
     for (const t of texts) fromRecord.add(t);
     const at = checked.indexOf(filePoints[0]);
     const after = checked.slice(at).filter((c) => c.libraryDoc == null);

@@ -130,7 +130,7 @@ export default function DashboardPage(){
    {/* Owner and member wording waits for the server to confirm the role; until then (or if it can't be read) the lead
        says only what is true for everyone, so a member never reads "Choose..." (Test engineer, PR 830). */}
    <p className="unclaimed-lead">{role==="owner"?<>Choose who {data.unclaimed.length===1?"this document belongs":"these documents belong"} to. Until you do, DearPolicy doesn&rsquo;t use {data.unclaimed.length===1?"it":"them"}.</>:role==="member"?<>The household owner can choose who {data.unclaimed.length===1?"this document belongs":"these documents belong"} to. Until they do, DearPolicy doesn&rsquo;t use {data.unclaimed.length===1?"it":"them"}.</>:<>{data.unclaimed.length===1?"This document isn\u2019t":"These documents aren\u2019t"} linked to anyone yet, so DearPolicy doesn&rsquo;t use {data.unclaimed.length===1?"it":"them"}.</>}</p>
-   {isOwner&&<p className="unclaimed-more">Covers more than one person, like a group booklet? <Link href="/policies" className="text-link">Choose everyone it covers on the Documents page →</Link></p>}
+   {isOwner&&<p className="unclaimed-more">Covers several people? <Link href="/policies" className="text-link">Choose them on Documents →</Link></p>}
    {claimError&&<div className="alert error" role="alert">{claimError}</div>}
    <div className="unclaimed-list">{data.unclaimed.map(doc=><div className="unclaimed-row" key={doc.id}>
     <div><strong>{documentCardTitle(doc)}</strong><span>{[shownInsurer(doc.insurer),(doc.document_role??"").replaceAll("_"," ")].filter(Boolean).join(" · ")}</span></div>
