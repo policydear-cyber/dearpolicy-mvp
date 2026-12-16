@@ -628,6 +628,8 @@ function filedPremiums(accountId: string): Promise<FiledPremium[]> {
           OR (sp.family_member_id=pr.family_member_id AND NOT EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=sp.id AND pm.account_id=sp.account_id)))`,
     [accountId]).then((r) => r.rows);
 }
+const PART_OF_POLICY = /\b(?:riders?|benefits?|supplementary|add-?on)\b/i;
+const CONDITIONAL = /\b(?:if|when|whenever|once|should|unless|in\s+the\s+event|may|might|will|would|can|could)\b/i;
 const POLICY_LAPSED = /\b(?:this|the|your)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:has\s+)?lapsed\b/i;
 const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
 /** The documents among these records' own that print the policy lapsed (printedStatus "lapsed") with no later
@@ -637,12 +639,17 @@ function pagesPrintLapse(own: { page: number; text: string }[]): boolean {
   const status = printedStatus(own, null, "9999-12-31");
   if (status.state !== "lapsed") return false;
   // Only the policy itself lapsing counts: "Rider lapsed on 1 May 2026. The basic plan remains in force." keeps the
-  // schedule's premium (TE2 #965). The sentence must name this/the/your policy, plan or cover as what lapsed, never a
-  // rider or benefit, and no page may say the policy or plan remains in force.
-  // The sentence that says what lapsed, cut at line breaks as well as sentence ends: the words of a heading or benefit row
-  // on the lines above ("Inpatient Hospital Benefit") are not part of it.
-  const sentences = own.flatMap((p) => p.text.split(/\n|(?<=[.!?])\s+/)).filter((x) => /\blapsed\b/i.test(x));
-  if (!sentences.some((x) => POLICY_LAPSED.test(x) && !/\b(?:riders?|benefits?|supplementary|add-?on)\b/i.test(x))) return false;
+  // schedule's premium (TE2 #965), and no page may say the policy or plan remains in force.
+  // The sentence that says the policy itself lapsed on the date printedStatus found ("This policy lapsed on 1 March
+  // 2026"): its subject is this/the/your policy, plan, contract or cover, never a rider, benefit, supplementary or add-on,
+  // and it is no condition of the terms ("If the policy lapsed on ... you must reapply"; Critic #965/#969). Lines are cut
+  // apart, except a line wrapped mid-sentence (the next line starts in lower case), so a heading or benefit row above it
+  // ("Inpatient Hospital Benefit") is never part of it.
+  if (!status.printed) return false;
+  const said = new RegExp(POLICY_LAPSED.source + String.raw`\s+on\s+` + status.printed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, String.raw`\s+`), "i");
+  const sentences = own.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/));
+  const stated = sentences.find((x) => said.test(x));
+  if (!stated || PART_OF_POLICY.test(stated) || CONDITIONAL.test(stated.slice(0, stated.search(said)))) return false;
   if (own.some((p) => STILL_IN_FORCE.test(p.text))) return false;
   const back = printedReinstatement(own);
   if (back && status.date && back.iso >= status.date) return false;
