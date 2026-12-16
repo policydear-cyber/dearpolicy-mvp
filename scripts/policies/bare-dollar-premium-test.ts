@@ -29,17 +29,18 @@ async function test(name: string, fn: () => Promise<void>) {
 async function main() {
   const { query } = await import("@/lib/db/client");
   const { summarisePremiums } = await import("@/lib/policies/premium-summary");
+  const { premiumAnswer } = await import("@/lib/chat/premium-answer");
   const accounts: string[] = [];
-  async function household(name: string, currency: string | null, page: string) {
+  async function household(name: string, currency: string | null, page: string | string[], premiumPage = 1, recordCurrency = "$") {
     const id = randomUUID(); accounts.push(id);
     await query("INSERT INTO accounts(id,name,currency) VALUES($1,$2,$3)", [id, name, currency]);
     const member = { id: (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,'self') RETURNING id", [id, "Sam Reed"])).rows[0].id, display_name: "Sam Reed", preferred_name: null, relationship: "self" };
     const pid = randomUUID();
-    await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
-      VALUES($1,$2,$3,'Example Term Life','Example Life Co','EL-5005','Life',$4,$4,'ready','scan_clean',true,'personal_schedule',95)`, [pid, id, member.id, `${pid}.pdf`]);
+    await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority,file_hash)
+      VALUES($1,$2,$3,'Example Term Life','Example Life Co','EL-5005','Life',$4,$4,'ready','scan_clean',true,'personal_schedule',95,$5)`, [pid, id, member.id, `${pid}.pdf`, `hash-${pid}`]);
     await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, member.id, id]);
-    await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, page]);
-    await query("INSERT INTO premium_records(account_id,policy_id,family_member_id,amount,currency,frequency,source_document_id,source_page,policy_number,product_name) VALUES($1,$2,$3,85,'$','monthly',$2,1,'EL-5005','Example Term Life')", [id, pid, member.id]);
+    for (const [i, text] of (Array.isArray(page) ? page : [page]).entries()) await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,$3,$4)", [id, pid, i + 1, text]);
+    await query("INSERT INTO premium_records(account_id,policy_id,family_member_id,amount,currency,frequency,source_document_id,source_page,policy_number,product_name) VALUES($1,$2,$3,85,$5,'monthly',$2,$4,'EL-5005','Example Term Life')", [id, pid, member.id, premiumPage, recordCurrency]);
     return { id, member };
   }
   try {
@@ -56,6 +57,11 @@ async function main() {
     }
     const mixed = await household("Test household bare dollar, two currencies printed", "USD", "Example Term Life\nPolicy no. EL-5005\nSum insured S$200,000\nDeath benefit US$100,000\nMonthly premium: $85.00");
     const unset = await household("Test household bare dollar, no setting", null, plain);
+    const sgPlain = await household("Test household bare dollar S$", "SGD", plain);
+    // The sum insured is lettered on another page than the bare premium (only the document-wide rule settles it).
+    // A premium recorded in SGD while its page prints it bare and the document letters only US$: nothing settles the "$".
+    const statedSgd = await household("Test household bare dollar, recorded SGD beside US$", "SGD", "Example Term Life\nPolicy no. EL-5005\nMonthly premium: $85.00\nOverseas emergency treatment: covered up to US$50,000.", 1, "SGD");
+    const splitPages = await household("Test household bare dollar, currency on another page", "USD", ["Example Term Life\nPolicy no. EL-5005\nSum insured S$200,000", "Payment schedule\nMonthly premium: $85.00"], 2);
 
     await test("a bare '$' premium in a US$ household is counted in USD, and says the currency is from the settings", async () => {
       const s = await summarisePremiums(us.id, us.member);
@@ -91,6 +97,52 @@ async function main() {
       const s = await summarisePremiums(unset.id, unset.member);
       assert.equal(s.items[0]?.currencyStated, false);
       assert.doesNotMatch(s.note ?? "", /account settings/);
+    });
+    // The chat counts the same premium the page shows, never drops it (TE2 #966 re-check: Premiums showed it in the
+    // household's currency while chat said only that it left out an amount).
+    for (const [h, figure] of [[us, /US\$85(?:\.00)?/], [other, /S\$85(?:\.00)?/]] as const) await test(`the premium chat counts the bare premium in the currency its page shows (${figure.source})`, async () => {
+      const a = await premiumAnswer({ accountId: h.id, people: [h.member], question: "How much is my premium?" });
+      const text = [a.summary, ...a.details].join(" ");
+      assert.match(text, figure, text);
+      assert.doesNotMatch(text, /prints no currency|never assumes one/, text);
+    });
+    // ... and the answer gate keeps it, with the household total (TE2 #978: the gate cut the whole total sentence because it
+    // did not know the household-currency rule).
+    const { verifyAnswerFigures, withProvenanceScope, attachProvenance } = await import("@/lib/chat/answer-verification");
+    for (const [h, figure] of [[us, /US\$85(?:\.00)?/], [sgPlain, /S\$85(?:\.00)?/], [splitPages, /S\$85(?:\.00)?/]] as const) await test(`the answer gate keeps the bare premium the chat counts (${figure.source}, ${h === splitPages ? "currency on another page" : "household setting"})`, async () => {
+      const answer = await withProvenanceScope(async () => {
+        const a = await premiumAnswer({ accountId: h.id, people: [h.member], question: "How much is my premium?" });
+        const out = { mode: "answer", summary: a.summary, details: [...a.details], citations: a.citations, nextSteps: [], claimItems: [] } as unknown as Parameters<typeof verifyAnswerFigures>[0];
+        await attachProvenance(out, h.id);
+        return out;
+      });
+      const problems = await verifyAnswerFigures(answer, { accountId: h.id, userText: "How much is my premium?", report: true });
+      assert.deepEqual(problems.map((p) => p.reason), [], JSON.stringify(problems));
+      assert.match([answer.summary, ...answer.details].join(" "), figure);
+    });
+    // A household set to S$ whose document (or another document of the same policy) letters only US$ never has its bare
+    // premium counted in S$ by the chat.
+    for (const [h, label] of [[sgHome, "US$ limit on the page"], [twoDocs, "US$ on the endorsement"], [statedSgd, "premium recorded in SGD, page letters only US$"]] as const) await test(`the premium chat never counts the bare premium in the household's S$ when the document letters another currency (${label})`, async () => {
+      const a = await premiumAnswer({ accountId: h.id, people: [h.member], question: "How much is my premium?" });
+      const text = [a.summary, ...a.details].join(" ");
+      assert.doesNotMatch(text, /S\$1,020|premium: S\$85|pay S\$85/, text);
+    });
+    await test("the gate's settled currency: another lettered currency, an unchosen household or a different one settles nothing", async () => {
+      const { settledCurrency } = await import("@/lib/chat/answer-verification");
+      const doc = (texts: string[], related: string[] = []) => ({ pages: new Map(texts.map((t, i) => [i + 1, t] as [number, string])), related });
+      assert.equal(settledCurrency(doc(["Premium: $85"]), 1, 1, "SGD", "SGD"), true);
+      assert.equal(settledCurrency(doc(["Premium: $85"]), 1, 1, "SGD", null), false);
+      assert.equal(settledCurrency(doc(["Premium: $85"]), 1, 1, "SGD", "USD"), false);
+      assert.equal(settledCurrency(doc(["Premium: $85", "Limit US$50,000"]), 1, 1, "SGD", "SGD"), false);
+      assert.equal(settledCurrency(doc(["Premium: $85"], ["Endorsement limit US$100,000"]), 1, 1, "SGD", "SGD"), false);
+      assert.equal(settledCurrency(doc(["Sum insured S$200,000", "Premium: $85"]), 2, 2, "SGD", null), true);
+      assert.equal(settledCurrency(doc(["Sum insured S$200,000", "Limit US$1,000", "Premium: $85"]), 3, 3, "SGD", "SGD"), false);
+      assert.equal(settledCurrency(doc(["Premium: $85", ""]), 1, 2, "SGD", "SGD"), false, "a page with no words is not known");
+    });
+    await test("the premium chat still leaves out a bare premium whose currency is not settled", async () => {
+      const a = await premiumAnswer({ accountId: unset.id, people: [unset.member], question: "How much is my premium?" });
+      const text = [a.summary, ...a.details].join(" ");
+      assert.match(text, /no currency/, text);
     });
   } finally {
     for (const id of accounts) {

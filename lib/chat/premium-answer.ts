@@ -7,6 +7,7 @@
  * rather than silently counted as zero. Only premiums printed in a current
  * (not deleted) document of this household are used.
  */
+import { HOUSEHOLD_CURRENCY_NOTE } from "@/lib/documents/household-currency";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { formatMoney } from "@/lib/format/currency";
@@ -244,7 +245,11 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
         const pages = (await pagesOf(args.accountId, src.doc_id, memo)).map((x) => ({ page_number: x.page, text: x.text }));
         // (Round 16: "86.40" prints the amount 86.4 -- a trailing zero is the same figure.)
         const printedOn = (p: { text: string }) => amountAppears(item.amount, p.text);
-        const how = (p: { text: string }) => { const h = amountPrintedWith(item.amount, item.currency, p.text); return h === "bare" && currenciesStatedIn(p.text).includes(item.currency) ? "match" : h; };
+        // A bare amount ("Yearly premium: $1,200") whose currency the premium summary settled is the same verified
+        // figure: from the household's currency setting (the row says so), or the one currency the document letters on its
+        // premium and sum lines, when it letters no other (TE2 #966 re-check: Coverage and Premiums showed S$1,200 while chat dropped it).
+        const settled = !!item.detail?.includes(HOUSEHOLD_CURRENCY_NOTE.replace(/\.$/, "")) || (() => { const named = new Set(pages.flatMap((p) => currenciesStatedIn(p.text))); return named.size === 1 && named.has(item.currency); })();
+        const how = (p: { text: string }) => { const h = amountPrintedWith(item.amount, item.currency, p.text); return h === "bare" && (settled || currenciesStatedIn(p.text).includes(item.currency)) ? "match" : h; };
         printedHow = pages.some((p) => how(p) === "match") ? "match" : pages.some((p) => how(p) === "other") ? "other" : pages.some((p) => how(p) === "bare") ? "bare" : "absent";
         if (!page || !pages.some((p) => p.page_number === page && printedOn(p))) page = pages.find(printedOn)?.page_number ?? page;
         pageText = pages.find((p) => p.page_number === page)?.text ?? null;
