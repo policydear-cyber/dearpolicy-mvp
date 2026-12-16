@@ -4,6 +4,7 @@ import { requireHouseholdContext, requireHouseholdOwnerContext, routeErrorRespon
 import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { hasSexColumn, parseSex } from "@/lib/household/member-profile";
+import { documentName } from "@/lib/policies/document-name";
 
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -13,7 +14,7 @@ type FamilyRow = { id: string; display_name: string; relationship: string; date_
 export async function GET(request: NextRequest) {
   try {
     const ctx = await requireHouseholdContext(request);
-    const { result, sexField } = await createUserSupabaseClient(ctx.userId, async (client) => ({ sexField: await hasSexColumn(client), result: await
+    const { result, sexField, linked } = await createUserSupabaseClient(ctx.userId, async (client) => ({ sexField: await hasSexColumn(client), result: await
       client.query<FamilyRow>(
         // sex through to_jsonb: the column exists only once sql/member-profile.sql is applied (null before).
         `SELECT f.id, f.display_name, f.relationship, f.date_of_birth::text, f.preferred_name, f.notes, to_jsonb(f)->>'sex' AS sex,
@@ -26,10 +27,21 @@ export async function GET(request: NextRequest) {
           GROUP BY f.id
           ORDER BY CASE WHEN f.relationship='self' THEN 0 ELSE 1 END, f.created_at`,
         [ctx.householdId],
-      ) }),
+      ),
+      // The documents each person is still on (the same ones policy_count counts), by the name Documents shows, so removing
+      // someone names them and links to the first one (TE2 round 23).
+      linked: await client.query<{ member: string; id: string; product_name: string | null; original_filename: string; insurer: string | null; document_role: string | null; policy_number: string | null }>(
+        `SELECT pm.family_member_id::text AS member, p.id::text AS id, p.product_name, p.original_filename, p.insurer, p.document_role, p.policy_number
+           FROM policy_members pm
+           JOIN policies p ON p.id=pm.policy_id AND p.account_id=pm.account_id AND p.superseded_at IS NULL AND ${activePredicate("p")}
+          WHERE pm.account_id=$1
+          ORDER BY p.created_at`,
+        [ctx.householdId],
+      ).then((r) => r.rows) }),
     );
+    const documentsOf = (id: string) => [...new Map(linked.filter((d) => d.member === id).map((d) => [d.id, { id: d.id, name: documentName(d) }])).values()];
     // sexField: whether a sex can be saved yet, so the Family page asks for it only then.
-    return NextResponse.json({ family: result.rows, profile: { sexField } });
+    return NextResponse.json({ family: result.rows.map((m) => ({ ...m, documents: documentsOf(m.id) })), profile: { sexField } });
   } catch (error) {
     return routeErrorResponse(error);
   }
