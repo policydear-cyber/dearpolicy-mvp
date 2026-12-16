@@ -245,6 +245,8 @@ jobs:
         run: npm run policies:document-filter-test
       - name: Documents card says what was flagged
         run: npm run documents:review-note-test
+      - name: Benefits page Try again says what it did
+        run: npm run schedule:retry-outcome-test
       - name: Documents Read again shows when the card asks for it
         run: npm run documents:asks-reread-test
 
