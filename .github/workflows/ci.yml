@@ -55,6 +55,9 @@ jobs:
       - name: Claim-evidence document picker suite (shared catalogue, grouping, upload request, fail-closed status, no promise language)
         run: npm run claims:evidence-picker-test
 
+      - name: Payment records currency suite (a record shows the currency its premium was counted in)
+        run: npm run policies:records-shown-currency-test
+
       - name: Lapsed document suite (a document printing the policy lapsed marks its covers Lapsed)
         run: npm run benefit-table:document-lapse-test
 

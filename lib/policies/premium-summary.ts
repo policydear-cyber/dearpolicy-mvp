@@ -22,21 +22,25 @@ import { lapseIsFor, printedPolicyLapse, type PrintedLapse } from "@/lib/policie
 import { canonicalDeathInsurer } from "@/lib/claims/death-evidence";
 import { formatMoney, normalizeCurrencyCode, statedCurrencyCode } from "@/lib/format/currency";
 import { loadPolicyInventory, normalizedIdentifier } from "@/lib/policies/inventory";
+import { householdCurrencyOf } from "@/lib/household/currency";
+import { HOUSEHOLD_CURRENCY_NOTE, currenciesNamed, householdCurrencyPages } from "@/lib/documents/household-currency";
 import type { ClaimPerson } from "@/lib/claims/person";
 
 export type PremiumRecordRow = { id: string; policy_id: string | null; family_member_id: string | null; insurer: string | null; product_name: string | null; policy_number: string | null;
   amount: string; currency: string | null; frequency: string | null; payment_date: string | null; period_start: string | null; period_end?: string | null; created_at: string; notes?: string | null;
   /** The document_role of the current document the record was read from (null: unknown, or that document is no longer current). */
   source_role?: string | null;
-  /** The page of its document the premium was read from. */
-  source_page?: number | null;
+  /** A line shown on the premium's own row (a currency taken from account settings). */
+  detail?: string | null;
   /** For a premium filed under no one on a shared policy: the one member it is counted under (TE #560 N1). */
   payer_id?: string | null; payer_name?: string | null;
   /** The cover period its own document prints (policies.effective_date and renewal_or_expiry_date), for a record that
    * prints no period of its own: a trip's premium read from its schedule (5 Nov). */
   document_start?: string | null; document_end?: string | null;
   /** The document the record was read from (its source document, else its policy), for the lapse check below. */
-  record_doc_id?: string | null };
+  record_doc_id?: string | null;
+  /** The page of that document the premium was read from. */
+  source_page?: number | null };
 export type PremiumItem = Omit<PremiumRecordRow, "amount" | "currency"> & { amount: number; currency: string; shared: boolean;
   /** Round 16: the record states its currency (false: `currency` is only this summary's display default, never a fact to total or show). */
   currencyStated: boolean;
@@ -634,6 +638,50 @@ function filedPremiums(accountId: string): Promise<FiledPremium[]> {
           OR (sp.family_member_id=pr.family_member_id AND NOT EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=sp.id AND pm.account_id=sp.account_id)))`,
     [accountId]).then((r) => r.rows);
 }
+/** A line that prints a premium or the sum insured: the amounts whose lettered currency a bare premium shares. */
+const KEY_AMOUNT_LINE = /\b(?:premiums?|contributions?|sum\s+(?:insured|assured))\b/i;
+/** Records with no currency of their own (none, or a bare "$") take the household's currency when the household chose one
+ * and householdCurrencyPages allows it for the page the premium was read from: no page of the document, and no other
+ * document of the same policy number, names another currency. Fills `currency` in place; returns the ids it filled. */
+async function fillHouseholdCurrency(accountId: string, rows: PremiumRecordRow[]): Promise<Set<string>> {
+  const filled = new Set<string>();
+  const bare = rows.filter((row) => !statedCurrencyCode(row.currency) && !!row.record_doc_id);
+  if (!bare.length) return filled;
+  const household = await householdCurrencyOf(accountId);
+  const docs = await query<{ id: string; policy_number: string | null }>(`SELECT p.id::text AS id,p.policy_number FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")}`, [accountId]);
+  const numberOf = new Map(docs.rows.map((d) => [d.id, normalizedIdentifier(d.policy_number)]));
+  const wanted = new Set<string>();
+  for (const row of bare) {
+    wanted.add(row.record_doc_id!);
+    const n = numberOf.get(row.record_doc_id!);
+    if (n) for (const d of docs.rows) if (normalizedIdentifier(d.policy_number) === n) wanted.add(d.id);
+  }
+  const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) ORDER BY page_number`, [accountId, [...wanted]]);
+  for (const row of bare) {
+    const id = row.record_doc_id!, n = numberOf.get(id);
+    const own = pages.rows.filter((p) => p.policy_id === id).map((p) => ({ pageNumber: p.page_number, text: p.text }));
+    if (!own.length) continue;
+    const related = pages.rows.filter((p) => p.policy_id !== id && !!n && numberOf.get(p.policy_id) === n).map((p) => p.text);
+    const page = row.source_page ?? null;
+    // A document whose premium and sum insured lines letter exactly one currency ("Sum insured S$200,000" beside "Annual
+    // premium: $240.00") gives its bare premium that currency, as Coverage shows it on the cover's card: a lettered
+    // currency wins over the household's (DC 22 Nov). A limit in another currency ("covered up to USD 50,000" on a travel
+    // plan) never gives the premium its currency (TE2 #966).
+    const lettered = new Set(own.flatMap((p) => p.text.split("\n").filter((l) => KEY_AMOUNT_LINE.test(l)).flatMap((l) => currenciesNamed(l))).filter((c) => c !== "$"));
+    // Any other currency lettered anywhere in the document or another document of the same policy (a benefit or limit in
+    // US$) holds it: which one is the premium's is then not known.
+    const anywhere = new Set([...own.map((p) => p.text), ...related].flatMap((t) => currenciesNamed(t)).filter((c) => c !== "$"));
+    if (lettered.size === 1 && anywhere.size === 1) { row.currency = [...lettered][0]; continue; }
+    if (lettered.size || anywhere.size > 1) continue;
+    if (!household) continue;
+    const allowed = householdCurrencyPages(own, household, related);
+    if (page != null ? !allowed.has(page) : !own.every((p) => allowed.has(p.pageNumber))) continue;
+    row.currency = household;
+    row.detail = HOUSEHOLD_CURRENCY_NOTE.replace(/\.$/, "");
+    filled.add(row.id);
+  }
+  return filled;
+}
 /** The documents among these records' own that print the policy lapsed (printedStatus "lapsed") with no later
  * reinstatement printed. */
 /** The same, once for the whole household: every document a premium record of the account was read from. A household
@@ -685,6 +733,10 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
        LEFT JOIN policies pd ON pd.id=coalesce(pr.source_document_id,pr.policy_id) AND pd.account_id=pr.account_id AND ${activePredicate("pd")}
       WHERE pr.account_id=$1 AND (pr.family_member_id=$2 OR (pr.family_member_id IS NULL AND pr.policy_id IS NOT NULL AND EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=pr.policy_id AND pm.account_id=pr.account_id AND pm.family_member_id=$2)))
       ORDER BY COALESCE(pr.payment_date,pr.period_start,pr.created_at::date) DESC,pr.created_at DESC`, [accountId, member.id]);
+  // A premium printed with a bare "$" or no currency is read in the household's own currency, by the same page rule
+  // Coverage uses (DC 22 Nov; TE2 round 37 #2: Coverage showed "Premium USD 85 monthly" while Premiums said "currency
+  // unknown" and added nothing up).
+  await fillHouseholdCurrency(accountId, r.rows);
   let fromTable: PremiumItem[] = [], tableLeftOut: TableLeftOut[] = [], unsaid = new Map<string, Unsaid>();
   let documents = new Map<string, TablePremiumDocument>();
   if (table?.covers.length) {
