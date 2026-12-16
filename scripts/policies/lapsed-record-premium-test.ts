@@ -1,0 +1,62 @@
+/** A premium read from a document that prints the policy lapsed is not a current cost (TE2 round 37 #1: a lapsed
+ * hospital plan's US$120 a month was counted beside its replacement's, so the household was told it pays US$1,440 a year
+ * more than it does). Runs the real summarisePremiums against a real, disposable PostgreSQL for a made-up household:
+ *   - the lapsed plan is left out of the total and named in the note, never "missing";
+ *   - its replacement is still counted;
+ *   - a lapsed policy the document prints as reinstated afterwards is counted.
+ * No real household or insurer; no model call; no paid call.
+ *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run -s policies:lapsed-record-premium-test */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+
+const url = process.env.DATABASE_URL ?? "";
+if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
+  console.log("lapsed record premium: skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL to run)");
+  process.exit(0);
+}
+delete process.env.DEARPOLICY_BENEFIT_TABLE;
+for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
+
+let passed = 0; const failures: string[] = [];
+async function test(name: string, fn: () => Promise<void>) {
+  try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); }
+}
+
+async function main() {
+  const { query } = await import("@/lib/db/client");
+  const { summarisePremiums } = await import("@/lib/policies/premium-summary");
+  const id = randomUUID();
+  try {
+    await query("INSERT INTO accounts(id,name) VALUES($1,$2)", [id, "Test household lapsed premium US$"]);
+    const member = { id: (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,'self') RETURNING id", [id, "Robin Vale"])).rows[0].id, display_name: "Robin Vale", preferred_name: null, relationship: "self" };
+    async function policy(product: string, number: string, page: string, amount: number) {
+      const pid = randomUUID();
+      await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
+        VALUES($1,$2,$3,$4,'Example Health Co',$5,'Health',$6,$6,'ready','scan_clean',true,'personal_schedule',95)`, [pid, id, member.id, product, number, `${pid}.pdf`]);
+      await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, member.id, id]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, page]);
+      await query("INSERT INTO premium_records(account_id,policy_id,family_member_id,amount,currency,frequency,source_document_id,source_page,policy_number,product_name) VALUES($1,$2,$3,$4,'USD','monthly',$2,1,$5,$6)", [id, pid, member.id, amount, number, product]);
+      return pid;
+    }
+    await policy("Example CarePlan", "EX-1001", "Example CarePlan\nPolicy no. EX-1001\nMonthly premium: USD 120.00\nThis policy lapsed on 1 March 2026 due to non-payment of premium.", 120);
+    await policy("Example CarePlus", "EX-2002", "Example CarePlus\nPolicy no. EX-2002\nThis policy replaces policy no. EX-1001 from 1 April 2026.\nMonthly premium: USD 140.00", 140);
+    await policy("Example Term Cover", "EX-3003", "Example Term Cover\nPolicy no. EX-3003\nMonthly premium: USD 30.00\nThis policy lapsed on 1 January 2026.\nYour policy has been reinstated with effect from 15 February 2026.", 30);
+
+    await test("the lapsed plan is left out and said to be; its replacement and a reinstated policy are counted", async () => {
+      const s = await summarisePremiums(id, member);
+      assert.equal(Math.round(s.annual), (140 + 30) * 12, JSON.stringify(s.items.map((i) => [i.product_name, i.annual])));
+      assert.ok(!s.items.some((i) => i.product_name === "Example CarePlan"), "the lapsed plan is not in the items");
+      assert.ok(!s.missing.includes("Example CarePlan"), "it is never called missing: " + JSON.stringify(s.missing));
+      assert.match(s.note ?? "", /Example CarePlan/, "the note names what was left out: " + s.note);
+      assert.equal(s.complete, false, "a left-out premium means the total is not complete");
+    });
+  } finally {
+    for (const t of ["premium_records", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);
+    await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined);
+  }
+  console.log(`lapsed record premium: ${passed} passed, ${failures.length} failed`);
+  if (failures.length) { for (const f of failures) console.error(" - " + f); process.exit(1); }
+  process.exit(0);
+}
+void main();

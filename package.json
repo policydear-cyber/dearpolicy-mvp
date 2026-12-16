@@ -401,6 +401,7 @@
     "chat:older-document-in-force-test": "node --import tsx scripts/chat/older-document-in-force-test.ts",
     "claims:home-country-test": "node --import tsx scripts/claims/home-country-test.ts",
     "policies:premium-elsewhere-test": "node --import tsx scripts/policies/premium-counted-elsewhere-test.ts",
+    "policies:lapsed-record-premium-test": "node --import tsx scripts/policies/lapsed-record-premium-test.ts",
     "documents:no-guessed-cover-test": "node --import tsx scripts/documents/no-guessed-cover-test.ts",
     "documents:found-line-table-test": "node --import tsx scripts/documents/found-line-table-test.ts",
     "chat:deferred-period-test": "node --import tsx scripts/chat/deferred-period-test.ts",
