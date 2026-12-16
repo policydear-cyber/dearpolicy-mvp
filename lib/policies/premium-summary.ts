@@ -263,6 +263,10 @@ const RECURRING_AMOUNT = new RegExp(String.raw`${MONEY}[\d,.]*\s*(?:(?:per|a|an|
 const OTHER_PAYER = /\b(?:paid|payable|borne|funded|deducted|recovered|collected|charged)\s+(?:in\s+full\s+|fully\s+)?(?:by|from)\s+(?!(?:the\s+|your\s+)?(?:employer|insurer|company|insurance\s+company)\b|us\b|we\b)\S/i;
 /** Extra cover the household can add or buy: "Additional cover", "Dependant cover can be added", "optional top-up plan". */
 const EXTRA_COVER = /\b(?:additional|dependa?ants?|spouse|child(?:ren)?|top-?up|optional|voluntary)\b[^.;]{0,40}\b(?:cover|coverage|plan|benefits?)\b[^.;]{0,80}\b(?:pay\w*|paid|cost\w*|rates?|premiums?|charges?|added|buy|purchase\w*)\b/i;
+/** Any other line about a premium or what the household might pay or buy. The employer-paid reason is given only when the
+ * employer line is the document's only word on premiums: wordings name other payers too many ways to list ("charged to
+ * you", "billed to employee", "Optional dependant cover available"), so anything more keeps the upload ask (TE2 #956). */
+const OTHER_PREMIUM_TALK = /\b(?:premiums?|contributions?|charge[sd]?|billed|billing|costs?|rates?|buy|purchase\w*|optional|extra|additional|top-?up|voluntary|giro|deduct\w*|instal(?:l)?ments?)\b/i;
 export function employerPaysPremium(text: string): boolean {
   // Veto checks read the document as one run of text, so a label and its figure on separate lines are seen together.
   const joined = text.replace(/\s+/g, " ");
@@ -271,7 +275,9 @@ export function employerPaysPremium(text: string): boolean {
   if (runs.some((s) => PREMIUM_WORD.test(s) && !EMPLOYER_PAYS.test(s) && /\b(?:paid|payable|borne|funded|deducted)\b/i.test(s) && SELF_PAYS_PARTY.test(s))) return false;
   // Any premium said to be paid by or from someone who is not the employer ("payable by the member", "borne by Mr Tan").
   if (runs.some((s) => OTHER_PAYER.test(s) || EXTRA_COVER.test(s))) return false;
-  return text.split(/(?<=[.;])\s+|\n+/).some((s) => EMPLOYER_PAYS.test(s) && !EMPLOYER_HEDGE.test(s));
+  const lines = text.split(/(?<=[.;])\s+|\n+/);
+  if (lines.some((s) => !EMPLOYER_PAYS.test(s) && OTHER_PREMIUM_TALK.test(s))) return false;
+  return lines.some((s) => EMPLOYER_PAYS.test(s) && !EMPLOYER_HEDGE.test(s));
 }
 /** Words that say a policy has ended, said of it rather than of what may happen: "terminated with effect from", "cancelled
  * your policy", "surrendered on", "void from inception", "no longer in force", an undated "has lapsed" (Critic R293 H1). */
