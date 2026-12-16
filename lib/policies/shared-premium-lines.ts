@@ -30,5 +30,5 @@ export function sharedWith(person: PersonLike, people: PersonLike[]): string[] {
 /** The line under a total that includes a premium shared with other people. */
 export function sharedWithLine(names: string[]): string | null {
   if (!names.length) return null;
-  return "Includes cover for " + andList(names) + ".";
+  return "Includes a premium that also covers " + andList(names) + ".";
 }

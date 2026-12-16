@@ -480,7 +480,12 @@ test("a recent cover whose benefit is 'subject to the waiting period' says so on
   const note = waitingNote({ startDate: "19/10/2026" }, [row], now);
   assert.equal(note, "This cover began less than a year ago, so a waiting period may still apply.");
   // A printed waiting period with its length is already on the card: no second line (value audit, 16 Dec).
-  assert.equal(waitingNote({ startDate: "19/10/2026" }, [row, { benefit: "x", conditions: ["A waiting period of 90 days applies to the Critical Illness Benefit."] }], now), null);
+  const printedRow = { benefit: "x", conditions: ["A waiting period of 90 days applies to the Critical Illness Benefit."] };
+  assert.equal(waitingNote({ startDate: "19/10/2026" }, [printedRow], now), null);
+  assert.equal(waitingNote({ startDate: "19/10/2026" }, [row, printedRow], now), note, "one row printing its length doesn't cover another row that prints none (Critic LOW, 928)");
+  assert.equal(waitingNote({ startDate: "19/10/2026" }, [{ benefit: "y", conditions: ["A waiting period applies to claims within 30 days of discharge."] }], now), note, "a number not beside the waiting period isn't its length (Critic LOW, 928)");
+  for (const printed of ["A 30-day waiting period applies.", "Waiting period: 120 days. It applies to illness.", "Subject to a waiting period of 2 years."])
+    assert.equal(waitingNote({ startDate: "19/10/2026" }, [{ benefit: "CI", conditions: [printed] }], now), null, printed);
   assert.ok(!/\d|S\$/.test(note!), "no length, date or amount: the card cannot know them");
   assert.equal(waitingNote({ startDate: "19 October 2026" }, [row], now), note, "any printed date format");
   assert.equal(waitingNote({ startDate: "2026-10-19" }, [row], now), note);

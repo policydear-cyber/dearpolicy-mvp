@@ -9,8 +9,10 @@ export function sayingWaitingApplies(text: string): boolean {
   return text.split(/(?<=[.;])\s+/).some((sentence) => /\bwaiting\s+period/i.test(sentence) && !NEGATION.test(sentence) && APPLIES.test(sentence));
 }
 
-/** A waiting period's own length, printed in the same sentence ("A waiting period of 90 days applies"). */
-const PRINTED_LENGTH = /\b\d+\s*(?:-\s*)?(?:days?|weeks?|months?|years?)\b/i;
+/** A waiting period's own length, printed beside it ("A waiting period of 90 days applies", "a 30-day waiting period",
+ * "Waiting period: 120 days"). A number elsewhere in the sentence ("claims within 30 days of discharge") is not its length. */
+const N = String.raw`\d+\s*(?:-\s*)?(?:days?|weeks?|months?|years?)`;
+const PRINTED_LENGTH = new RegExp(String.raw`\bwaiting\s+period\s*(?:of|is|:|-|–|=)?\s*${N}\b|\b${N}\s+(?:of\s+)?waiting\s+period`, "i");
 /** A waiting period runs this long at most: a cover that started earlier is past every one (same bound as lib/benefit-table/chat.ts). */
 const LONGEST_WAIT_DAYS = 365;
 
@@ -26,7 +28,9 @@ export function waitingNote(cover: { startDate: string | null }, rows: { conditi
   const age = singaporeDay(now) - since;
   if (age < 0 || age >= LONGEST_WAIT_DAYS) return null;
   const conditions = rows.flatMap((r) => r.conditions ?? []);
-  // A printed waiting period with its length is already on the card: this line would only repeat it (value audit, 16 Dec).
-  if (conditions.some((c) => c.split(/(?<=[.;])\s+/).some((sentence) => sayingWaitingApplies(sentence) && PRINTED_LENGTH.test(sentence)))) return null;
-  return conditions.some(sayingWaitingApplies) ? "This cover began less than a year ago, so a waiting period may still apply." : null;
+  const waiting = conditions.flatMap((c) => c.split(/(?<=[.;])\s+/)).filter(sayingWaitingApplies);
+  if (!waiting.length) return null;
+  // Every waiting period printed with its length is already on its card: this line would only repeat it (value audit, 16 Dec).
+  if (waiting.every((sentence) => PRINTED_LENGTH.test(sentence))) return null;
+  return "This cover began less than a year ago, so a waiting period may still apply.";
 }

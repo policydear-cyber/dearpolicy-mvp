@@ -38,6 +38,6 @@ ok("a person is never said to share with themself", () => {
 });
 ok("line under the total", () => {
   assert.equal(sharedWithLine([]), null);
-  assert.equal(sharedWithLine(["Bea"]), "Includes cover for Bea.");
-  assert.equal(sharedWithLine(["Bea", "Cy"]), "Includes cover for Bea and Cy.");
+  assert.equal(sharedWithLine(["Bea"]), "Includes a premium that also covers Bea.");
+  assert.equal(sharedWithLine(["Bea", "Cy"]), "Includes a premium that also covers Bea and Cy.");
 });

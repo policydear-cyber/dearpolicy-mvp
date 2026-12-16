@@ -33,7 +33,7 @@ test("shared certificate: the other person shares the premium, and the total say
   await expect(page.getByText("another family member’s policy")).toHaveCount(0);
   const ahKow = page.locator("section.premium-breakdown-panel", { has: page.getByRole("heading", { name: "Tan Ah Kow" }) });
   await expect(ahKow.getByText("S$55.00").first()).toBeVisible();
-  await expect(ahKow.getByTestId("premium-shared-with")).toHaveText("Includes cover for Ong Bee Lian.");
+  await expect(ahKow.getByTestId("premium-shared-with")).toHaveText("Includes a premium that also covers Ong Bee Lian.");
   await expect(page.getByTestId("premium-shared-with")).toHaveCount(1);
 });
 
