@@ -242,9 +242,17 @@ export type TablePremiumDocument = { insurer: string | null; policyNumber?: stri
  * "Premiums are fully borne by your employer"). Never one that hedges, shares or denies it ("not paid by", "unless", "if",
  * "part of", "employee contribution"): when unsure, nothing is said and the usual line stays (TE2 round 36 #2). */
 const EMPLOYER_PAYS = /\bpremiums?\b[^.;\n]{0,40}?\b(?:is|are)\s+(?:(?:fully|entirely|wholly)\s+)?(?:paid|borne|funded)\s+(?:in\s+full\s+|fully\s+|entirely\s+|wholly\s+)?by\s+(?:the\s+|your\s+)?(?:employer|company)\b/i;
-const EMPLOYER_HEDGE = /\b(?:not|no|unless|if|except|partly|partially|part|portion|share|shared|contribut\w*|co-?pay\w*|until|when|whether|may|might)\b/i;
+const EMPLOYER_HEDGE = /\b(?:not|no|unless|if|except|partly|partially|part|portion|share|shared|contribut\w*|co-?pay\w*|until|when|whether|may|might|only|first|years?|staff|grades?|employees?|dependa?ents?|spouse|child(?:ren)?|family|eligible|category|class|level|above|below)\b/i;
+/** Any sentence that puts a premium or its cost on someone other than the employer ("premium for dependants is paid by the
+ * employee", "deducted from your salary", "optional at your own cost") means the document does not say the employer pays
+ * for everyone on it: no employer-paid reason at all (TE2 #956). */
+const SELF_PAYS_PARTY = /\b(?:employees?|dependa?ents?|spouses?|child(?:ren)?|family|salary|payroll|insured\s+person|policyholder|you|your)\b/i;
+const PREMIUM_WORD = /\b(?:premiums?|costs?|contributions?|charges?)\b/i;
+const SELF_PAYS_ANY = /\b(?:own\s+(?:cost|expense|account)|your\s+(?:cost|expense)|deducted\s+from|payroll\s+deduction|salary\s+deduction|self-?funded|employee-?paid|voluntary)\b/i;
 export function employerPaysPremium(text: string): boolean {
-  return text.split(/(?<=[.;])\s+|\n+/).some((s) => EMPLOYER_PAYS.test(s) && !EMPLOYER_HEDGE.test(s));
+  const sentences = text.split(/(?<=[.;])\s+|\n+/);
+  if (sentences.some((s) => SELF_PAYS_ANY.test(s) || (PREMIUM_WORD.test(s) && !EMPLOYER_PAYS.test(s) && /\b(?:paid|payable|borne|funded|deducted)\b/i.test(s) && SELF_PAYS_PARTY.test(s)))) return false;
+  return sentences.some((s) => EMPLOYER_PAYS.test(s) && !EMPLOYER_HEDGE.test(s));
 }
 /** Words that say a policy has ended, said of it rather than of what may happen: "terminated with effect from", "cancelled
  * your policy", "surrendered on", "void from inception", "no longer in force", an undated "has lapsed" (Critic R293 H1). */

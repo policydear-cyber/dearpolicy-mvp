@@ -586,7 +586,13 @@ test("a certificate that plainly prints the employer pays the premium: said so, 
   for (const yes of ["Premium is paid by the employer.", "Premiums are fully borne by your employer.", "The premium for this plan is paid in full by the Company.", "Note: premiums are funded by the employer"])
     assert.equal(employerPaysPremium("Group Hospital and Surgical\n" + yes), true, yes);
   for (const no of ["Premium is not paid by the employer.", "If the premium is paid by the employer, no receipt is issued.", "Part of the premium is paid by the employer.",
-    "Premium is paid by the employer and the employee contribution is S$20.", "The employer may pay the premium.", "Premium is paid by the employee.", "Paid by employer"])
+    "Premium is paid by the employer and the employee contribution is S$20.", "The employer may pay the premium.", "Premium is paid by the employee.", "Paid by employer",
+    // TE2 #956: the employer pays for some people only; a dependant must never be told the employer pays.
+    "Premium for the employee is paid by the employer; premium for dependants is paid by the employee.",
+    "Employee premium is paid by the company. Dependant premiums are deducted from your salary.",
+    "Premium is paid by the employer. Spouse and children cover is optional at your own cost.",
+    "Premium is paid by the employer for the first year only.", "Premium is paid by the employer for staff in Grade A and above.",
+    "Premium is paid by the employer.\nPremiums for dependants are payable by the insured person."])
     assert.equal(employerPaysPremium(no), false, no);
   const none = { premium: null, premiumFrequency: null, premiumCurrency: null };
   const docs = new Map<string, TablePremiumDocument>([["grp", { insurer: "Meridian General", lapsedOrEnded: false, employerPaid: true }], ["own", { insurer: "Coral", lapsedOrEnded: false }]]);
