@@ -23,7 +23,7 @@ import { loadCoverConditions,readWhateverIsStillUnread } from "@/lib/policies/co
 import { applyCoverConditions } from "@/lib/insurance/cover-conditions";
 import { claimFactsFromSubject,ensureClaimRecordSchema,recordClaim,recordClaimProgress } from "@/lib/claims/record";
 import { computeIndicativeEstimate } from "@/lib/claims/indicative-assessment";
-import { enforceLiveChatMonetaryBoundary, isValidPolicyStatedLimit, liveClaimContext, POLICY_STATED_LIMIT_LABEL, POLICY_STATED_LIMIT_NOTICE } from "./monetary-boundary";
+import { enforceLiveChatMonetaryBoundary, isValidPolicyStatedLimit, liveClaimContext, POLICY_STATED_LIMIT_LABEL, POLICY_STATED_LIMIT_NOTICE, WITHHELD_FOUND_LEAD, WITHHELD_SENTENCE_NOTE } from "./monetary-boundary";
 import { explicitCurrency } from "./policy-analysis";
 import { formatMoney } from "@/lib/format/currency";
 import { benefitFitsEvent,collapseSharedConditions,applyClaimInterviewTurn,applyFactFinding,applyIndicativeEstimateAnswer,isClaimMoneyQuestion,applyInjuryFactFindingTurn,benefitCategories,claimEventName,finalizeClaimAnswer,joinOr,nextClaimInterviewQuestion,PERMANENT_LOSS,primaryClaimCategory,questionOptions } from "./fact-finding-chat";
@@ -1011,6 +1011,8 @@ export function askedTopic(question:string,people:ClaimPerson[]=[]){
 /** Said when a policy question finds nothing. "Not stated in your documents"
  * only when nothing on the topic is stored AND every processed page was read;
  * otherwise it is "not found in what was read so far", never an absence. */
+/** notInDocuments' answer when no policy of the kind asked about is on file ("Bee Lian has no hospital policy on file"). */
+const NO_KIND_ON_FILE=/\bno [\w -]+ policy on file\b/;
 export function notInDocuments(args:{question:string;people:ClaimPerson[];contracts:PolicyContract[];complete:boolean;
   pagesRead?:number|null;pagesTotal?:number|null}){
   const whose=possessiveOf(args.people);
@@ -3374,20 +3376,30 @@ async function runChatWorkflowInternal(context:ChatContext,options?:{report?:(pr
           await saveTurn({conversation,token:context.token,state,message:request.submittedQuestion??request.question,answer:enforceLiveChatMonetaryBoundary(answer,{claimContext:liveClaimContext(state.intent,answer,request.question)}),jobId:options?.jobId});
           return {answer,retrieved:[]};
         }
+        // The boundary above put its "I left out a sentence that stated an amount" note in the summary when the summary was
+        // still empty; the summary is written now, so the note moves to the lines and is not lost.
+        if(answer.summary===WITHHELD_SENTENCE_NOTE&&!answer.details.includes(WITHHELD_SENTENCE_NOTE))answer.details.push(WITHHELD_SENTENCE_NOTE);
+        const notIn=contracts.length&&state.intent!=="claim"?notInDocuments({question:carriedQuestion??request.submittedQuestion??request.question,people:context.people,contracts,
+          complete:negativeConclusionPermitted(answer.reviewCoverage),pagesRead:answer.reviewCoverage?.pagesRead,pagesTotal:answer.reviewCoverage?.pagesTotal}):null;
         answer.summary=printedLines?printedLines.summary:(eventLead?eventLead+" ":"")+(
           answer.claimItems.length?(liveClaimContext(state.intent,answer,request.question)
             ?"I found "+answer.claimItems.length+" potentially relevant benefit"+(answer.claimItems.length===1?"":"s")+". This is a preliminary claim assessment: DearPolicy does not estimate what the insurer will pay until the claim evidence has been reviewed. Any amount shown is a policy-stated coverage limit, not an estimate for this event."
             :"These are the relevant parts of your policy documents, cited below. This is policy information, not a claim assessment."):
-          observations.length?"Here is what your documents say that relates to this. Each line names the policy it comes from.":
-          contracts.length&&state.intent!=="claim"?notInDocuments({question:carriedQuestion??request.submittedQuestion??request.question,people:context.people,contracts,
-            complete:negativeConclusionPermitted(answer.reviewCoverage),pagesRead:answer.reviewCoverage?.pagesRead,pagesTotal:answer.reviewCoverage?.pagesTotal}):
+          // Only lines still in the answer count: the amount boundary above may have left a line out whole (TE2 round 19:
+          // a lead with no line under it), and then the answer says what was not found, with the boundary's note.
+          answer.details.some(d=>observations.includes(d))?"Here is what your documents say that relates to this. Each line names the policy it comes from.":
+          // A related line was found but left out whole for its amount: never "couldn't find" or "doesn't say" (Critic #914
+          // MED). Unless no policy of the kind asked about is on file at all: then the line left out was another kind's (a
+          // CI sum on a hospital question), and that true answer stands, with the note below it (TE2 #914 case A).
+          observations.length&&answer.details.includes(WITHHELD_SENTENCE_NOTE)&&!(notIn&&NO_KIND_ON_FILE.test(notIn))?WITHHELD_FOUND_LEAD:
+          notIn?notIn:
           contracts.length?"I couldn’t find a benefit in your documents that matches what you described. "+
             (negativeConclusionPermitted(answer.reviewCoverage)?"Every page on file was read; if you have the policy wording, uploading it lets DearPolicy check the rules in it.":"This is an incomplete review: not every part of your documents could be checked for this, so it may still be there — the insurer can confirm."):
           noPolicies);
         // A locked or unread document is on file: its own step (enter the password, wait) replaces "upload it and ask again",
         // which would ask for a document the household already uploaded. An app screenshot gives no step of its own, so with
         // only screenshots the upload sentence stays (Critic #904 LOW).
-        if(otherPapers.length&&/\bno [\w -]+ policy on file\b/.test(answer.summary))answer.summary=(otherPapers.some(line=>!/a summary from the app, not a policy document/.test(line))?answer.summary.replace(/\s*If there is an? [\w -]+ policy, upload it and ask again\.\s*$/,""):answer.summary)+" "+otherPapers.join(" ");
+        if(otherPapers.length&&NO_KIND_ON_FILE.test(answer.summary))answer.summary=(otherPapers.some(line=>!/a summary from the app, not a policy document/.test(line))?answer.summary.replace(/\s*If there is an? [\w -]+ policy, upload it and ask again\.\s*$/,""):answer.summary)+" "+otherPapers.join(" ");
         // The review banner and the Active status column already carry the
         // completeness and currentness wording. Repeating them here duplicated
         // the same sentence in the answer body, so details stay observations
