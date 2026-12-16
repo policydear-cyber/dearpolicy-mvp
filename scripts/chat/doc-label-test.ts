@@ -31,6 +31,14 @@ t("same title: the policy's start date, then photo or PDF, then the upload day",
   assert.equal(docLabel(d2, [d2, d3]), "“Plan A” (upload 1 of 2)");
   for (const d of [...all, d1, d2, d3]) noFile(docLabel(d, [...all, d1, d2, d3]));
 });
+t("two certificates of one plan, same day and format: their policy numbers' endings tell them apart", () => {
+  const a = doc("a", { number: "SYN-CI-91301" }), b = doc("b", { number: "SYN-CI-91302" });
+  assert.equal(docLabel(a, [a, b]), "“Plan A” (ending 1301)");
+  assert.equal(docLabel(b, [a, b]), "“Plan A” (ending 1302)");
+  const c = doc("c", { number: "SYN-CI-91301", file: "IMG_3.jpg" });
+  assert.equal(docLabel(c, [a, b, c]), "the photo of “Plan A”");
+  assert.equal(docLabel(a, [a, b, c]), "the PDF of “Plan A” (ending 1301)");
+});
 t("a letter, claim decision or statement titled with its plan's name says what it is", () => {
   const pol = doc("pol", {}), letter = doc("let", { role: "insurer_letter" }), stmt = doc("st", { role: "annual_statement" });
   const all = [pol, letter, stmt];
