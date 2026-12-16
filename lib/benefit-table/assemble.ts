@@ -1621,6 +1621,20 @@ export function otherLifeColumn(column: string | null, person: string, names: st
   if (!namedExactly && headed.some((n) => alikeNames(lifeWords(n), own))) return null;
   return `printed in the column headed "${column.trim()}", another person on this document`;
 }
+/** Why a row whose own label names another insured person of its document is not this person's, or null (new-household
+ * score round 25: after the household said a certificate's "Ong Bee Lian" is not its family, her row "Critical Illness
+ * (Ong Bee Lian) S$70,000" was shown under the one person left on that certificate). Only a full name (two or more words)
+ * the document prints a cover for, every word of it in the row's label or section, and never when the label also names this
+ * person, or the other name may be this person's own spelt another way (alikeNames). Withhold-only: the row is left off
+ * this person's table with the reason (notForPerson); the other person's line stays under "Also in your documents". */
+export function otherLifeLabel(b: { benefit: string; section: string | null }, person: string, ownName: string, lives: string[]): string | null {
+  const label = lifeWords(`${b.benefit} ${b.section ?? ""}`);
+  const names = (w: string[]) => w.length >= 2 && w.every((x) => label.includes(x));
+  const own = [lifeWords(person), lifeWords(ownName)].filter((w) => w.length);
+  if (own.some(names)) return null;
+  const other = lives.find((n) => { const w = lifeWords(n); return names(w) && !own.some((o) => alikeNames(w, o)); });
+  return other ? `its label names ${other.trim()}, another person on this document` : null;
+}
 /** The role the document that prints this person's cover gives them (check.ts roles), by their name as printed there. */
 function printedRoleOf(readings: CheckedReading[], c: PersonCover): Role | null {
   const roles = readings.find((x) => x.documentId === c.source.documentId)?.roles;
@@ -1940,6 +1954,10 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       // column; second review round, 12 Dec: one person's accidental death sum showed under the other person too).
       const lifeWhy = r.documentId !== c.source.documentId ? null : otherLifeColumn(b.column, c.person, [...r.namedPeople, ...(r.coverPeople ?? [])]);
       if (lifeWhy) { notForPerson.push({ personId: p.id, benefit: b.benefit, section: b.section, column: b.column, why: lifeWhy, source: b.source }); continue; }
+      // A row whose own label names another insured person of its document is that person's, whoever the household matched
+      // (or did not match) them to: never shown under someone else (round 25).
+      const labelWhy = otherLifeLabel(b, c.person, p.name, [...r.covers.map((x) => x.person), ...(r.coverPeople ?? [])]);
+      if (labelWhy) { notForPerson.push({ personId: p.id, benefit: b.benefit, section: b.section, column: b.column, why: labelWhy, source: b.source }); continue; }
       const roleWhy = r.documentId !== c.source.documentId ? null : roleColumnProblem(b.column, r.benefits.filter((x) => norm(x.section) === norm(b.section)).map((x) => x.column), printedRoleOf(readings, c));
       if (roleWhy) { notForPerson.push({ personId: p.id, benefit: b.benefit, section: b.section, column: b.column, why: roleWhy, source: b.source }); continue; }
       const sibling = r.documentId === c.source.documentId ? shareBaseCover(b, c, p.covers) : null;
