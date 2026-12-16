@@ -1,0 +1,86 @@
+/**
+ * Whether a document prints that the policy itself lapsed, with no later reinstatement and no word that it is still in
+ * force (TE2 round 37 #1 and #3). One rule for Premiums (the premium is left out of the total) and Coverage (the cover's
+ * card says it may no longer be in force):
+ * - printedStatus finds a lapse the document states ("This policy lapsed on 1 March 2026 due to non-payment");
+ * - the sentence must say this/the/your policy lapsed on the date found, as a fact, not a condition ("If the policy
+ *   lapsed…"), and its subject is the policy, plan, contract or cover, never a rider, benefit, supplementary or add-on ("Rider lapsed on 1 May 2026. The basic plan remains in force." is not the policy lapsing);
+ * - no page may say the policy remains in force, and a reinstatement printed on or after the lapse date overrides it;
+ * - in a file of several policies, the lapse is only the one lapseIsFor can tell it is, and no other.
+ * Pure; no I/O.
+ */
+import { printedReinstatement, printedStatus } from "@/lib/chat/policy-status";
+import { normalizedIdentifier } from "@/lib/policies/document-name";
+
+const POLICY_LAPSED = /\b(?:this|the|your)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:has\s+)?lapsed\b/i;
+const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
+const PART_OF_POLICY = /\b(?:riders?|benefits?|supplementary|add-?on)\b/i;
+const PART_AFTER = /\b(?:in\s+respect\s+of|for|as\s+(?:regards|to)|only|in\s+relation\s+to)\s+(?:(?:the|its|your|this|any|each)\s+)?(?:(?!and\b)[\w'-]+\s+){0,3}?(?:riders?|benefits?|supplementary|add-?on)\b/i;
+const CONDITIONAL = /\b(?:if|when|whenever|once|should|unless|in\s+the\s+event)\b/i;
+
+/** The status a cover of such a document carries (TableRow.notInForce), as a schedule's status column would print it. */
+export const LAPSED_STATUS = "Lapsed";
+
+/** `page` and `pageText`: the page that prints the lapse sentence, for telling whose it is in a file of several policies
+ * (lapseIsFor). */
+export type PrintedLapse = { date: string | null; printed: string | null; page: number | null; pageText: string };
+
+/** A premium record or cover of the document: its policy number, the page it was read from and its product name. */
+export type LapseItem = { number?: string | null; page?: number | null; product?: string | null };
+
+/** Whether a number or name is printed on the page as a whole run, not inside a longer one ("EX-1" is not in "EX-10"). */
+const printedOn = (text: string, value: string) => {
+  const chars = normalizedIdentifier(value).split("");
+  if (chars.length < 3) return false;
+  return new RegExp(`(?<![A-Za-z0-9])${chars.map((c) => c.replace(/[^A-Z0-9]/gi, "")).join("[^A-Za-z0-9]*")}(?![A-Za-z0-9])`, "i").test(text);
+};
+const squash = (v: string | null | undefined) => (v ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Whether a lapse found by printedPolicyLapse is this record's or cover's, among `all` of the document's own (TE2 #965,
+ * whatever label a file prints its numbers under):
+ * - one policy (every record or cover carries the same number, or one product with no number): it is;
+ * - several numbers: only the one whose number, and no other of them, is printed on the lapse's page;
+ * - several products and the numbers can't tell them apart: only the one read from the lapse's page (or whose product is
+ *   printed there) when no other product is;
+ * - otherwise whose it is is not known: nothing is said to have lapsed. */
+export function lapseIsFor(lapse: PrintedLapse | null, item: LapseItem, all: LapseItem[] = []): boolean {
+  if (!lapse) return false;
+  const items = [item, ...all];
+  const numbers = [...new Set(items.map((i) => normalizedIdentifier(i.number ?? "")).filter((n) => n.length >= 3))];
+  const own = normalizedIdentifier(item.number ?? "");
+  if (numbers.length >= 2) {
+    const printed = numbers.filter((n) => printedOn(lapse.pageText, n));
+    return !!own && printed.length === 1 && printed[0] === own;
+  }
+  if (numbers.length === 1 && items.every((i) => normalizedIdentifier(i.number ?? "") === numbers[0])) return true;
+  const products = [...new Set(items.map((i) => squash(i.product)).filter(Boolean))];
+  if (products.length <= 1) return true;
+  const here = (i: LapseItem) => (lapse.page != null && i.page === lapse.page) || (!!i.product && squash(lapse.pageText).includes(squash(i.product)));
+  const ownProduct = squash(item.product);
+  return !!ownProduct && here(item) && !items.some((i) => squash(i.product) !== ownProduct && !!squash(i.product) && here(i));
+}
+
+export function printedPolicyLapse(pages: { page: number; text: string }[]): PrintedLapse | null {
+  if (!pages.length) return null;
+  const status = printedStatus(pages, null, "9999-12-31");
+  if (status.state !== "lapsed") return null;
+  // The sentence that says the policy itself lapsed on the date printedStatus found ("This policy lapsed on 1 March
+  // 2026"): its subject is this/the/your policy, plan, contract or cover, never a rider, benefit, supplementary or add-on,
+  // and it is no condition of the terms ("If the policy lapsed on ... you must reapply"; Critic #965/#969). Lines are cut
+  // apart, except a line wrapped mid-sentence (the next line starts in lower case), so a heading or benefit row above it
+  // ("Inpatient Hospital Benefit") is never part of it.
+  if (!status.printed) return null;
+  const said = new RegExp(POLICY_LAPSED.source + String.raw`\s+on\s+` + status.printed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, String.raw`\s+`), "i");
+  const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/));
+  const stated = sentences.find((x) => said.test(x));
+  // What lapsed is said before "lapsed", or after it as "in respect of / for / only" a rider or benefit; "...and all
+  // benefits ceased" after it is the lapse's effect, not what lapsed (TE2 #965).
+  if (!stated) return null;
+  const at = stated.search(said), before = stated.slice(0, at), after = stated.slice(at + stated.match(said)![0].length);
+  if (PART_OF_POLICY.test(before) || PART_AFTER.test(after) || CONDITIONAL.test(before)) return null;
+  if (pages.some((p) => STILL_IN_FORCE.test(p.text))) return null;
+  const back = printedReinstatement(pages);
+  if (back && status.date && back.iso >= status.date) return null;
+  const home = pages.find((p) => said.test(p.text.replace(/\n(?=[ \t]*[a-z])/g, " ")));
+  return { date: status.date, printed: status.printed, page: home?.page ?? status.page, pageText: home?.text ?? "" };
+}

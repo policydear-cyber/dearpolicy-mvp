@@ -18,6 +18,7 @@ import { SHORT_TERM_DAYS, samePolicyNumber, type PersonCover } from "@/lib/benef
 import { isRiderOwnPremium, sameRiderName } from "@/lib/policies/rider-premium";
 import { printedDay } from "@/lib/benefit-table/dates";
 import { longDate, printedStatus } from "@/lib/chat/policy-status";
+import { lapseIsFor, printedPolicyLapse, type PrintedLapse } from "@/lib/policies/printed-lapse";
 import { canonicalDeathInsurer } from "@/lib/claims/death-evidence";
 import { formatMoney, normalizeCurrencyCode, statedCurrencyCode } from "@/lib/format/currency";
 import { loadPolicyInventory, normalizedIdentifier } from "@/lib/policies/inventory";
@@ -27,11 +28,15 @@ export type PremiumRecordRow = { id: string; policy_id: string | null; family_me
   amount: string; currency: string | null; frequency: string | null; payment_date: string | null; period_start: string | null; period_end?: string | null; created_at: string; notes?: string | null;
   /** The document_role of the current document the record was read from (null: unknown, or that document is no longer current). */
   source_role?: string | null;
+  /** The page of its document the premium was read from. */
+  source_page?: number | null;
   /** For a premium filed under no one on a shared policy: the one member it is counted under (TE #560 N1). */
   payer_id?: string | null; payer_name?: string | null;
   /** The cover period its own document prints (policies.effective_date and renewal_or_expiry_date), for a record that
    * prints no period of its own: a trip's premium read from its schedule (5 Nov). */
-  document_start?: string | null; document_end?: string | null };
+  document_start?: string | null; document_end?: string | null;
+  /** The document the record was read from (its source document, else its policy), for the lapse check below. */
+  record_doc_id?: string | null };
 export type PremiumItem = Omit<PremiumRecordRow, "amount" | "currency"> & { amount: number; currency: string; shared: boolean;
   /** Round 16: the record states its currency (false: `currency` is only this summary's display default, never a fact to total or show). */
   currencyStated: boolean;
@@ -333,7 +338,7 @@ function samePolicy(a: PolicyHint, b: PolicyHint): "same" | "maybe" | "different
  * premium is already counted, two documents give it a premium, or how often or in what currency it is paid is not plain. */
 /** What a left-out premium's document does not say, when it is exactly one thing. */
 export type Unsaid = "frequency" | "currency";
-export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" | "two_documents" | "unclear" | "unread" | "unread_old" | "employer_paid" };
+export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" | "two_documents" | "unclear" | "unread" | "unread_old" | "employer_paid" | "lapsed" };
 
 /** A list in a Payments note: the first four, and how many more there are ("A, B, C, D and 2 more"). Nothing a total
  * leaves out is dropped from its note without being counted (TE, #719). */
@@ -349,6 +354,7 @@ export function tableLeftOutNote(tableLeftOut: TableLeftOut[], unsaid: Map<strin
     two_documents: ["two of its documents print a premium, and which is current is not known", "two of their documents print a premium, and which is current is not known"],
     unread: ["no premium could be read from its documents", "no premium could be read from their documents"],
     employer_paid: ["its document prints that the employer pays the premium", "their documents print that the employer pays the premiums"],
+    lapsed: ["its document prints that the policy lapsed", "their documents print that the policies lapsed"],
     unread_old: ["no premium could be read from its documents, which may not show the policy as it is now", "no premium could be read from their documents, which may not show the policies as they are now"],
   };
   // A premium left out for one plain reason says that reason: "does not say how often", never "how often, or in what
@@ -611,7 +617,10 @@ const WORDING_ROLES = new Set(["policy_wording", "product_summary", "benefit_gui
 const insurerKey = (name: string | null | undefined) => String(name ?? "").toLowerCase().replace(/\b(?:ltd|limited|plc|pte|bhd|berhad|inc|co|company|insurance|assurance|the)\b/g, "").replace(/[^a-z0-9]+/g, "");
 type FiledPremium = { member_id: string; doc_id: string | null; policy_id_text: string | null; source_id: string | null; policy_number: string | null; owner: string; insurer: string | null };
 /** Shared across one household's summaries, so a household question reads the filed premiums once. */
-export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]> };
+/** A document's printed lapse, with every premium record of the account read from that document (all people's, so a
+ * family statement's lapse is matched against the whole file, not one person's share of it: TE2 #965). */
+type DocumentLapse = { lapse: PrintedLapse; records: { id: string; number: string | null; page: number | null; product: string | null }[] };
+export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]>; lapsed?: Promise<Map<string, DocumentLapse>> };
 /** Every premium on file under an active family member who still holds its active document (linked to it, or it is
  * theirs and linked to no one): a member removed from the policy is not who pays for it now. */
 function filedPremiums(accountId: string): Promise<FiledPremium[]> {
@@ -625,10 +634,45 @@ function filedPremiums(accountId: string): Promise<FiledPremium[]> {
           OR (sp.family_member_id=pr.family_member_id AND NOT EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=sp.id AND pm.account_id=sp.account_id)))`,
     [accountId]).then((r) => r.rows);
 }
+/** The documents among these records' own that print the policy lapsed (printedStatus "lapsed") with no later
+ * reinstatement printed. */
+/** The same, once for the whole household: every document a premium record of the account was read from. A household
+ * question reads each person's premiums in turn, and this keeps it one query, not one per person (r10 scale budget). */
+async function householdLapsedDocuments(accountId: string): Promise<Map<string, DocumentLapse>> {
+  const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT pp.policy_id::text AS policy_id,pp.page_number,pp.text FROM policy_pages pp
+     WHERE pp.account_id=$1 AND pp.policy_id IN (SELECT coalesce(pr.source_document_id,pr.policy_id) FROM premium_records pr WHERE pr.account_id=$1) ORDER BY pp.policy_id,pp.page_number`, [accountId]);
+  return withRecords(accountId, lapsesOf(pages.rows));
+}
+async function lapsedRecordDocuments(accountId: string, rows: PremiumRecordRow[]): Promise<Map<string, DocumentLapse>> {
+  const ids = [...new Set(rows.map((row) => row.record_doc_id).filter((x): x is string => !!x))];
+  if (!ids.length) return new Map();
+  const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) ORDER BY page_number`, [accountId, ids]);
+  return withRecords(accountId, lapsesOf(pages.rows));
+}
+/** Every premium record of the account read from a lapsed document, whoever it is filed under. One query, and only when
+ * a document prints a lapse. */
+async function withRecords(accountId: string, lapses: Map<string, PrintedLapse>): Promise<Map<string, DocumentLapse>> {
+  const out = new Map<string, DocumentLapse>();
+  if (!lapses.size) return out;
+  const recs = await query<{ id: string; doc_id: string; policy_number: string | null; source_page: number | null; product_name: string | null }>(
+    `SELECT pr.id::text AS id,coalesce(pr.source_document_id,pr.policy_id)::text AS doc_id,pr.policy_number,pr.source_page,pr.product_name
+       FROM premium_records pr WHERE pr.account_id=$1 AND coalesce(pr.source_document_id,pr.policy_id)::text=ANY($2::text[])`, [accountId, [...lapses.keys()]]);
+  for (const [id, lapse] of lapses) out.set(id, { lapse, records: recs.rows.filter((x) => x.doc_id === id).map((x) => ({ id: x.id, number: x.policy_number, page: x.source_page ?? null, product: x.product_name })) });
+  return out;
+}
+/** Each document's printed lapse (printedPolicyLapse), by document id. */
+function lapsesOf(rows: { policy_id: string; page_number: number; text: string }[]): Map<string, PrintedLapse> {
+  const out = new Map<string, PrintedLapse>();
+  for (const id of new Set(rows.map((p) => p.policy_id))) {
+    const lapse = printedPolicyLapse(rows.filter((p) => p.policy_id === id).map((p) => ({ page: p.page_number, text: p.text })));
+    if (lapse) out.set(id, lapse);
+  }
+  return out;
+}
 export async function summarisePremiums(accountId: string, member: ClaimPerson, table?: { covers: TablePremiumCover[]; today: number }, memo?: PremiumSummaryMemo): Promise<PremiumSummary> {
   const r = await query<PremiumRecordRow>(
     `SELECT pr.id,pr.policy_id,pr.family_member_id,pr.insurer,pr.product_name,pr.policy_number,pr.amount::text,pr.currency,pr.frequency,pr.payment_date::text,pr.period_start::text,pr.period_end::text,pr.created_at::text,pr.notes,sd.document_role AS source_role,
-            pd.effective_date::text AS document_start,pd.renewal_or_expiry_date::text AS document_end,
+            pd.effective_date::text AS document_start,pd.renewal_or_expiry_date::text AS document_end,coalesce(pr.source_document_id,pr.policy_id)::text AS record_doc_id,pr.source_page,
             payer.id::text AS payer_id,payer.display_name AS payer_name
        FROM premium_records pr
        -- A premium filed under no one but a policy several people share is one payment: it is counted once, under the
@@ -659,8 +703,21 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   // Only a premium the payer's total really counts (a stated currency and a recurring frequency) is said to be counted
   // there; any other stays listed here, with its own note, and is in no one's total (TE #560 L1).
   const countable = (row: PremiumRecordRow) => { const i = summariseRecords([row])[0]; return !!i && i.currencyStated && !i.oneOff && !i.shortPeriod && !i.unclearFrequency; };
-  const sharedElsewhere = r.rows.filter((row) => !row.family_member_id && row.payer_id && row.payer_id !== member.id && countable(row));
-  const own = r.rows.filter((row) => !sharedElsewhere.includes(row));
+  // A premium read from a document that prints the policy lapsed ("This policy lapsed on 1 March 2026") is not a current
+  // cost: it is left out and said to be, the same as the table path (TE2 round 37 #1: a lapsed plan's US$120 a month was
+  // counted beside its replacement's). A later reinstatement the document prints keeps it.
+  const lapsedDocs = !r.rows.some((row) => !!row.record_doc_id) ? new Map<string, DocumentLapse>() : memo ? await (memo.lapsed ??= householdLapsedDocuments(accountId)) : await lapsedRecordDocuments(accountId, r.rows);
+  // In a file of several policies only the one whose number the lapse's page prints (TE2 #965). The other policies of the
+  // file are every person's records from it, not only this person's (a family statement: TE2 #965 re-check).
+  const item = (row: PremiumRecordRow) => ({ number: row.policy_number, page: row.source_page ?? null, product: row.product_name });
+  const lapsedRows = r.rows.filter((row) => {
+    const doc = row.record_doc_id ? lapsedDocs.get(row.record_doc_id) : undefined;
+    return !!doc && lapseIsFor(doc.lapse, item(row), doc.records.filter((o) => o.id !== String(row.id)));
+  });
+  for (const name of new Set(lapsedRows.map((row) => row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy")))) if (!tableLeftOut.some((x) => x.name === name)) tableLeftOut.push({ name, why: "lapsed" });
+  const current = r.rows.filter((row) => !lapsedRows.includes(row));
+  const sharedElsewhere = current.filter((row) => !row.family_member_id && row.payer_id && row.payer_id !== member.id && countable(row));
+  const own = current.filter((row) => !sharedElsewhere.includes(row));
   const all = [...summariseRecords(own), ...fromTable], items = all.filter((i) => !i.oneOff && !i.shortPeriod && !i.unclearFrequency);
   const oneOff = all.filter((i) => i.oneOff), shortPeriod = all.filter((i) => i.shortPeriod), unclear = all.filter((i) => i.unclearFrequency);
   const annual = items.reduce((sum, item) => sum + item.annual, 0);
@@ -680,6 +737,8 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     const unpaid = inventory.contracts.filter((c) => {
       const ids = new Set([...c.documents, ...c.references].map((d) => d.id));
       if ([...ids].some((id) => premiumRead.has(id))) return false;
+      // Its premium was read and left out as lapsed (said in the left-out note): not also "missing".
+      if (lapsedRows.some((row) => (row.record_doc_id && ids.has(row.record_doc_id)) || (row.policy_id && ids.has(row.policy_id)))) return false;
       // A policy known only from general wording (a wording, product summary, benefit guide or brochure filed for someone)
       // has no premium of its own to print: it is never said to be missing one.
       if (c.documents.length && c.documents.every((d) => WORDING_ROLES.has(d.document_role ?? ""))) return false;
@@ -734,6 +793,6 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     : null;
   const tableNote = tableLeftOutNote(tableLeftOut, unsaid, !!(missingNote || shortNote || unclearNote));
   const note = [missingNote, shortNote, unclearNote, tableNote, elsewhereNote].filter(Boolean).join(" ") || null;
-  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.length === 0 && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut),
+  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => x.why === "lapsed") && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut),
     ...(tableLeftOut.length && tableLeftOut.every((x) => x.why === "employer_paid") && !missing.length && !unclear.length && !items.length && !oneOff.length ? { employerPaidOnly: true } : {}) };
 }
