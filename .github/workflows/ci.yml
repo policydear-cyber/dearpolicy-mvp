@@ -185,6 +185,8 @@ jobs:
 
       - name: Household currency (amounts with no printed currency)
         run: npm run documents:household-currency-test
+      - name: A premium printed under a table heading that says "premium" is kept by the fact check
+        run: npm run documents:premium-heading-test
       - name: Plans (Free, Plus, Family) limits, Stripe webhook and pricing section (PGlite, fake Stripe)
         run: npm run billing:plans-test
       - name: Admin console (allow-list only, every household read-only, no contents, file names or raw errors; PGlite)

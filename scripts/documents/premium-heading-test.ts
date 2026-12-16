@@ -1,0 +1,44 @@
+/** A premium printed in a table whose heading alone says "premium" ("Premium table (annual):" then "Basic plan BasicCare:
+ * SGD 310") is printed in the document: the fact check keeps it (TE2 #954: the plan's premium was dropped and Premiums left
+ * it out with no note). A figure under a waiver, rate or benefit heading, a heading far above, or one separated by a line of
+ * words, still is not a premium line. Made-up documents; no database, network or model.
+ *   npm run -s documents:premium-heading-test */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { factCheckExtraction, underPremiumHeading } from "@/lib/documents/fact-check";
+import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
+
+for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
+
+const PERSON = "Grace Lim Hui Min";
+const extraction = (amount: number) => PolicyExtractionSchema.parse({
+  documentType: "Policy schedule", documentRole: "personal_schedule", documentNotes: [], insurer: "Coral Assurance (fictitious)", productName: "BasicCare", productsMentioned: ["BasicCare"],
+  policyNumber: "CRL-99100", groupPolicyNumber: null, policyType: "Health", policyholder: null, personalCoverageConfirmed: true, startDate: null, renewalOrExpiryDate: null,
+  insuredPeople: [{ name: PERSON, relationshipHint: "self", coverages: [] }],
+  referenceCoverages: [], premium: { amount, currency: "SGD", frequency: "yearly" }, paymentRecords: [], keyExclusions: [], waitingPeriods: [], deductiblesAndCoinsurance: [], riders: [],
+});
+const kept = (text: string, amount = 310) => factCheckExtraction(extraction(amount), [{ pageNumber: 1, text }]).extraction.premium.amount;
+const head = (lines: string[]) => `POLICY SCHEDULE (fictitious)\nLife Assured: ${PERSON}\nPolicy number CRL-99100\n` + lines.join("\n");
+
+test("a premium under a 'premium' heading is kept", () => {
+  assert.equal(kept(head(["Premium table (annual):", "Basic plan BasicCare: SGD 310"])), 310);
+  assert.equal(kept(head(["Annual Premiums", "Basic plan BasicCare\tSGD 1,240.00", "Ward Rider\tSGD 310.00"])), 310, "a later row of the same table");
+  assert.equal(kept(head(["Your premium", "BasicCare  S$310 a year"])), 310);
+});
+test("control: the plain premium line is kept as before", () => {
+  assert.equal(kept(head(["Annual premium for the basic plan BasicCare: SGD 310"])), 310);
+});
+test("anything else still does not count as printing the premium", () => {
+  assert.equal(kept(head(["Premium Waiver Benefit:", "Sum assured SGD 310"])), null, "waiver heading");
+  assert.equal(kept(head(["Premium rates:", "Age 40: SGD 310"])), null, "a rate table");
+  assert.equal(kept(head(["Premium table (annual):", "See the benefits below.", "Room and board: SGD 310"])), null, "a line of words between");
+  assert.equal(kept(head(["Premium table (annual):", "Row 1 SGD 100", "Row 2 SGD 200", "Row 3 SGD 250", "Room and board: SGD 310"])), null, "heading more than three lines above");
+  assert.equal(kept(head(["Benefits", "Room and board: SGD 310"])), null, "no premium word");
+  assert.equal(kept(head(["The premium shown in your renewal notice applies to this plan and to every rider attached to it at renewal", "Room and board: SGD 310"])), null, "a long sentence is not a heading");
+});
+test("underPremiumHeading reads only the lines above", () => {
+  assert.equal(underPremiumHeading(["Premium table:", "Plan SGD 310"], 1), true);
+  assert.equal(underPremiumHeading(["Plan SGD 310", "Premium table:"], 0), false);
+  assert.equal(underPremiumHeading(["Premium table:", "", "Plan SGD 310"], 2), false, "a blank line ends the table");
+});

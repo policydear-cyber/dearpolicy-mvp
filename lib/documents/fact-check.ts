@@ -436,7 +436,7 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   }
 
   // Premiums: printed as money on a line about paying, with printed dates.
-  const premiumLine = (text: string, amount: number) => text.split("\n").some((line) => /premium|payable|payment|paid|total|amount\s+due|giro|instal/i.test(line) && moneyPrinted(line, amount));
+  const premiumLine = (text: string, amount: number) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && (PAYING_LINE.test(line) || underPremiumHeading(lines, i))); };
   let premium = raw.premium;
   if (premium.amount != null && !pages.some((p) => premiumLine(p.text, premium.amount!))) { premium = { amount: null, currency: null, frequency: null }; dropped.push("a premium that is not printed in this document"); }
   if (premium.frequency && frequencyContradicted(fullText, premium.frequency)) premium = { ...premium, frequency: null };
@@ -493,6 +493,23 @@ const FREQUENCIES: [string, RegExp][] = [
   ["half", /\b(?:half[-\s]?yearly|semi[-\s]?annual(?:ly)?|every\s+6\s+months)\b/i],
   ["single", /\b(?:single\s+premium|one[-\s]?time|lump\s+sum\s+premium)\b/i],
 ];
+const PAYING_LINE = /premium|payable|payment|paid|total|amount\s+due|giro|instal/i;
+/** A line of a premium table whose heading alone says "premium" ("Premium table (annual):" then "Basic plan BasicCare: SGD
+ * 310"; TE2 #954). The heading is within the three lines above, prints no figure, ends with a colon or is short (eight words
+ * at most), and is not about a waiver, a rate or a benefit ("Premium Waiver Benefit", "Premium rates"); every line between
+ * it and this one prints money (rows of the same table). Pure. */
+export function underPremiumHeading(lines: readonly string[], at: number): boolean {
+  const money = /\d[\d,]*(?:\.\d+)?/;
+  for (let j = at - 1; j >= Math.max(0, at - 3); j--) {
+    const line = lines[j].trim();
+    if (!line) return false;
+    if (money.test(line.replace(/\([^)]*\)/g, ""))) continue;
+    return /\bpremiums?\b/i.test(line) && !/\b(?:waiv\w*|rates?|benefits?|refund\w*|return\w*|holiday|loan)\b/i.test(line)
+      && (/:\s*$/.test(line) || line.split(/\s+/).length <= 8);
+  }
+  return false;
+}
+
 /** A payment frequency the document contradicts: its premium lines print a frequency, and never this one. */
 export function frequencyContradicted(fullText: string, frequency: string) {
   const f = frequency.toLowerCase();
