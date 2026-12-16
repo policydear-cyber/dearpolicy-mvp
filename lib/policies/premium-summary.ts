@@ -23,6 +23,7 @@ import { canonicalDeathInsurer } from "@/lib/claims/death-evidence";
 import { formatMoney, normalizeCurrencyCode, statedCurrencyCode } from "@/lib/format/currency";
 import { loadPolicyInventory, normalizedIdentifier } from "@/lib/policies/inventory";
 import type { ClaimPerson } from "@/lib/claims/person";
+import { isPaymentRecord, receiptsOfSchedulePremiums, type ReceiptRecord } from "@/lib/policies/receipt-premium";
 
 export type PremiumRecordRow = { id: string; policy_id: string | null; family_member_id: string | null; insurer: string | null; product_name: string | null; policy_number: string | null;
   amount: string; currency: string | null; frequency: string | null; payment_date: string | null; period_start: string | null; period_end?: string | null; created_at: string; notes?: string | null;
@@ -715,10 +716,29 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     return !!doc && lapseIsFor(doc.lapse, item(row), doc.records.filter((o) => o.id !== String(row.id)));
   });
   for (const name of new Set(lapsedRows.map((row) => row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy")))) if (!tableLeftOut.some((x) => x.name === name)) tableLeftOut.push({ name, why: "lapsed" });
-  const current = r.rows.filter((row) => !lapsedRows.includes(row));
+  const inForce = r.rows.filter((row) => !lapsedRows.includes(row));
+  // A receipt or statement for a premium the policy's schedule already prints is that premium paid, counted once under the
+  // schedule's person, whoever the receipt is filed under (TE2 round 38 #1: S$2,140 counted from schedule and receipt).
+  const receipts = inForce.filter((row) => isPaymentRecord(row) && !!row.policy_number);
+  const paidAs = receipts.length ? receiptsOfSchedulePremiums(receipts, (await query<ReceiptRecord & { frequency: string | null }>(
+    `SELECT pr.id::text AS id,pr.policy_number,pr.insurer,pr.amount::text AS amount,pr.currency,pr.frequency,sd.document_role AS source_role
+       FROM premium_records pr JOIN policies sd ON sd.id=coalesce(pr.source_document_id,pr.policy_id) AND sd.account_id=pr.account_id AND ${activePredicate("sd")} AND sd.superseded_at IS NULL
+      WHERE pr.account_id=$1 AND pr.policy_number IS NOT NULL AND pr.amount>0`, [accountId])).rows
+    .filter((s) => !!statedCurrencyCode(s.currency) && paymentsPerYear(s.frequency) != null && !isOneOffPremium(s) && !isUnclearFrequency(s))) : new Map<string, ReceiptRecord>();
+  const current = inForce.filter((row) => !paidAs.has(String(row.id)));
   const sharedElsewhere = current.filter((row) => !row.family_member_id && row.payer_id && row.payer_id !== member.id && countable(row));
   const own = current.filter((row) => !sharedElsewhere.includes(row));
   const all = [...summariseRecords(own), ...fromTable], items = all.filter((i) => !i.oneOff && !i.shortPeriod && !i.unclearFrequency);
+  // The schedule's row says when the receipt shows it was paid.
+  const dated = new Set<string>();
+  for (const [receiptId, schedule] of paidAs) {
+    // Receipts arrive newest first: only the latest payment is said.
+    if (dated.has(String(schedule.id))) continue;
+    const paid = receipts.find((row) => String(row.id) === receiptId)?.payment_date, it = items.find((i) => String(i.id) === String(schedule.id));
+    if (!paid || !it || it.fromTable) continue;
+    dated.add(String(schedule.id));
+    it.detail = [it.detail, (it.detail ? "paid " : "Paid ") + longDate(paid)].filter(Boolean).join("; ");
+  }
   const oneOff = all.filter((i) => i.oneOff), shortPeriod = all.filter((i) => i.shortPeriod), unclear = all.filter((i) => i.unclearFrequency);
   const annual = items.reduce((sum, item) => sum + item.annual, 0);
   const cashAnnual = items.some((i) => i.cashAnnual != null) ? items.reduce((sum, i) => sum + (i.cashAnnual ?? i.annual), 0) : null;

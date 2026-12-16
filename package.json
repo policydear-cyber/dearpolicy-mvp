@@ -63,6 +63,7 @@
     "simple:documents-list-complete-test": "tsx scripts/simple-answer/documents-list-complete-test.ts",
     "simple:question-talk-test": "tsx scripts/simple-answer/question-talk-test.ts",
     "premiums:rider-own-premium-test": "tsx scripts/premiums/rider-own-premium-test.ts",
+    "premiums:receipt-counted-once-test": "tsx scripts/premiums/receipt-counted-once-test.ts",
     "simple:read-status-test": "node --import tsx scripts/simple-answer/read-status-test.ts",
     "benefit-table:coverage-premium-test": "node --import tsx scripts/benefit-table/coverage-premium-test.ts",
     "benefit-table:conditions-twice-test": "node --import tsx scripts/benefit-table/conditions-twice-test.ts",
