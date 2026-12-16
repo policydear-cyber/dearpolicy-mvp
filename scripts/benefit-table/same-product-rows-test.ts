@@ -41,9 +41,10 @@ function certificate(n: number, sign: string, number: string, sum: number, perio
     covers: [{ person: PERSON, product: PRODUCT, cover: PRODUCT, plan: null, riderOf: null, policyNumber: number, premium: null, premiumFrequency: null, asOf: null, startDate: asStart ? period[0] : null, endDate: asStart ? period[1] : null, page: 1, sumInsured: sum, quote: sumLine }, ...extraCover],
     benefits: [row("Sum Insured", sum, sumLine), row("Early Stage Critical Illness", sum / 4, earlyLine), ...extraRows] });
 }
-function cards(readings: CheckedReading[], person = "p1") {
+function cards(readings: CheckedReading[], person = "p1", linkTo?: CheckedReading) {
+  const keyOf = (r: CheckedReading) => coverKeyOf({ product: r.covers[0]!.product!, cover: r.covers[0]!.cover!, plan: null, riderOf: null });
   const links = readings.flatMap((r) => [...new Set(r.benefits.map((b) => sectionKeyOf(r.documentId, b)))].map((section) => ({ section,
-    cover: coverKeyOf({ product: r.covers[0]!.product!, cover: r.covers[0]!.cover!, plan: null, riderOf: null }), why: "the plan's benefits" })));
+    cover: keyOf(linkTo ?? r), why: "the plan's benefits" })));
   const t = assembleTable(readings, family, links);
   const p = t.people.find((x) => x.id === person)!;
   return p.covers.map((c) => ({ sum: c.sumInsured, doc: c.source.documentId, number: c.policyNumber, earlier: c.earlierSchedules ?? [],
@@ -132,6 +133,15 @@ test("TE2 #921 D1: one policy's schedules named with and without the paper's nam
     assert.equal(shown.length, 1, `${paper}: ${JSON.stringify(shown.map((c) => c.sum))}`);
     assert.equal(shown[0].sum, 90000);
     assert.ok(shown[0].rows.length > 0 && shown[0].rows.every((r) => r.amount !== 80000 && r.amount !== 20000), JSON.stringify(shown[0].rows));
+  }
+  // The replaced schedule's rows linked to the later schedule's cover type (TE2 #921 D2: its RM 40 premium and RM 80,000 sum
+  // showed on the RM 90,000 card with links to the 2025 paper): still withheld, the card shows only the later schedule's rows.
+  const old = certificate(1, "RM", "MY-1001", 80000, Y("01/01/2025", "31/12/2025"));
+  const renewed = certificate(2, "RM", "MY-1001", 90000, Y("01/01/2026", "31/12/2026"), { product: `${BASE_PRODUCT} Certificate of Insurance` });
+  for (const linkTo of [renewed, old]) {
+    const shown = cards([old, renewed], "p1", linkTo);
+    assert.equal(shown.length, 1);
+    assert.ok(shown[0].rows.length > 0 && shown[0].rows.every((r) => r.doc === renewed.documentId), `linked to ${linkTo === old ? "old" : "new"}: ${JSON.stringify(shown[0].rows)}`);
   }
   // Another product name (not only the paper's words) under the same number stays its own cover.
   assert.equal(cards([certificate(1, "RM", "MY-1001", 80000, Y("01/01/2025", "31/12/2025")),
