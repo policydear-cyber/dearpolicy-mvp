@@ -28,6 +28,8 @@ export type PremiumRecordRow = { id: string; policy_id: string | null; family_me
   amount: string; currency: string | null; frequency: string | null; payment_date: string | null; period_start: string | null; period_end?: string | null; created_at: string; notes?: string | null;
   /** The document_role of the current document the record was read from (null: unknown, or that document is no longer current). */
   source_role?: string | null;
+  /** The page of its document the premium was read from. */
+  source_page?: number | null;
   /** For a premium filed under no one on a shared policy: the one member it is counted under (TE #560 N1). */
   payer_id?: string | null; payer_name?: string | null;
   /** The cover period its own document prints (policies.effective_date and renewal_or_expiry_date), for a record that
@@ -656,7 +658,7 @@ function lapsesOf(rows: { policy_id: string; page_number: number; text: string }
 export async function summarisePremiums(accountId: string, member: ClaimPerson, table?: { covers: TablePremiumCover[]; today: number }, memo?: PremiumSummaryMemo): Promise<PremiumSummary> {
   const r = await query<PremiumRecordRow>(
     `SELECT pr.id,pr.policy_id,pr.family_member_id,pr.insurer,pr.product_name,pr.policy_number,pr.amount::text,pr.currency,pr.frequency,pr.payment_date::text,pr.period_start::text,pr.period_end::text,pr.created_at::text,pr.notes,sd.document_role AS source_role,
-            pd.effective_date::text AS document_start,pd.renewal_or_expiry_date::text AS document_end,coalesce(pr.source_document_id,pr.policy_id)::text AS record_doc_id,
+            pd.effective_date::text AS document_start,pd.renewal_or_expiry_date::text AS document_end,coalesce(pr.source_document_id,pr.policy_id)::text AS record_doc_id,pr.source_page,
             payer.id::text AS payer_id,payer.display_name AS payer_name
        FROM premium_records pr
        -- A premium filed under no one but a policy several people share is one payment: it is counted once, under the
@@ -692,8 +694,8 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   // counted beside its replacement's). A later reinstatement the document prints keeps it.
   const lapsedDocs = !r.rows.some((row) => !!row.record_doc_id) ? new Map<string, PrintedLapse>() : memo ? await (memo.lapsed ??= householdLapsedDocuments(accountId)) : await lapsedRecordDocuments(accountId, r.rows);
   // In a file of several policies only the one whose number the lapse's page prints (TE2 #965).
-  const docNumbers = (docId: string) => r.rows.filter((row) => row.record_doc_id === docId).map((row) => row.policy_number);
-  const lapsedRows = r.rows.filter((row) => !!row.record_doc_id && lapseIsFor(lapsedDocs.get(row.record_doc_id) ?? null, row.policy_number, docNumbers(row.record_doc_id)));
+  const item = (row: PremiumRecordRow) => ({ number: row.policy_number, page: row.source_page ?? null, product: row.product_name });
+  const lapsedRows = r.rows.filter((row) => !!row.record_doc_id && lapseIsFor(lapsedDocs.get(row.record_doc_id) ?? null, item(row), r.rows.filter((o) => o !== row && o.record_doc_id === row.record_doc_id).map(item)));
   for (const name of new Set(lapsedRows.map((row) => row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy")))) if (!tableLeftOut.some((x) => x.name === name)) tableLeftOut.push({ name, why: "lapsed" });
   const current = r.rows.filter((row) => !lapsedRows.includes(row));
   const sharedElsewhere = current.filter((row) => !row.family_member_id && row.payer_id && row.payer_id !== member.id && countable(row));

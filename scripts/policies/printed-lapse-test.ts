@@ -21,22 +21,31 @@ test("not the policy lapsing", () => {
     "This policy lapsed on 1 January 2026.\nYour policy has been reinstated with effect from 15 February 2026.", ""]) assert.equal(one(t), null, t);
 });
 
-test("a file of several policies: the lapse is only the policy its page names", () => {
-  const lapse = printedPolicyLapse([{ page: 1, text: "Duo Care\nPolicy no. EX-1301\nThis policy lapsed on 1 March 2026." }, { page: 2, text: "Duo Term\nPolicy no. EX-1302\nIn force." }]);
-  assert.ok(lapse);
-  assert.equal(lapseIsFor(lapse, "EX-1301"), true);
-  assert.equal(lapseIsFor(lapse, "EX-1302"), false);
-  assert.equal(lapseIsFor(lapse, null), false);
-  // Whose it is can't be told when its page prints two numbers: no lapse at all.
-  assert.equal(printedPolicyLapse([{ page: 1, text: "Policy no. EX-1301\nPolicy no. EX-1302\nThis policy lapsed on 1 March 2026." }]), null);
-  // Any label ("Contract no.", "Certificate No.", or none): the document's own numbers decide (TE2 #965).
-  for (const label of ["Contract no.", "Certificate No.", "Ref"]) {
-    const l = printedPolicyLapse([{ page: 1, text: `Duo Care\n${label} EX-1301\nThis policy lapsed on 1 March 2026.` }, { page: 2, text: `Duo Term\n${label} EX-1302\nIn force.` }]);
+test("a file of several policies: the lapse is only the one its page shows, whatever the label (TE2 #965)", () => {
+  const two = (label: string) => printedPolicyLapse([{ page: 1, text: `Duo Care\n${label} EX-1301\nThis policy lapsed on 1 March 2026.` }, { page: 2, text: `Duo Term\n${label} EX-1302\nIn force.` }]);
+  for (const label of ["Policy no.", "Contract no.", "Certificate No.", "Ref"]) {
+    const l = two(label), care = { number: "EX-1301", page: 1, product: "Duo Care" }, term = { number: "EX-1302", page: 2, product: "Duo Term" };
     assert.ok(l, label);
-    assert.equal(lapseIsFor(l, "EX-1301", ["EX-1301", "EX-1302"]), true, label);
-    assert.equal(lapseIsFor(l, "EX-1302", ["EX-1301", "EX-1302"]), false, label);
-    assert.equal(lapseIsFor(l, null, ["EX-1301", "EX-1302"]), false, label);
+    assert.equal(lapseIsFor(l, care, [term]), true, label);
+    assert.equal(lapseIsFor(l, term, [care]), false, label);
+    // No numbers on the records: the page each was read from, or its product printed beside the lapse, decides.
+    assert.equal(lapseIsFor(l, { product: "Duo Care", page: 1 }, [{ product: "Duo Term", page: 2 }]), true, label);
+    assert.equal(lapseIsFor(l, { product: "Duo Term", page: 2 }, [{ product: "Duo Care", page: 1 }]), false, label);
+    assert.equal(lapseIsFor(l, { product: "Duo Term" }, [{ product: "Duo Care" }]), false, label + ": no page, name not beside the lapse");
+    assert.equal(lapseIsFor(l, { product: "Duo Care" }, [{ product: "Duo Term" }]), true, label + ": its name is beside the lapse");
   }
-  // One policy: every record of it.
-  assert.equal(lapseIsFor(one("Policy no. EX-1001\nThis policy lapsed on 1 March 2026."), null), true);
+  // Both numbers on the lapse's page: whose it is is not known.
+  const both = printedPolicyLapse([{ page: 1, text: "Policy no. EX-1301\nPolicy no. EX-1302\nThis policy lapsed on 1 March 2026." }]);
+  assert.equal(lapseIsFor(both, { number: "EX-1301" }, [{ number: "EX-1302" }]), false);
+  // "EX-1" is not printed inside "EX-10".
+  const ten = printedPolicyLapse([{ page: 1, text: "Policy no. EX-10\nThis policy lapsed on 1 March 2026." }]);
+  assert.equal(lapseIsFor(ten, { number: "EX-10" }, [{ number: "EX-1" }]), true);
+  assert.equal(lapseIsFor(ten, { number: "EX-1" }, [{ number: "EX-10" }]), false);
+});
+
+test("one policy: every record of it, even with a second labelled number on the page (TE2 #965 MED)", () => {
+  const l = printedPolicyLapse([{ page: 1, text: "Policy no. EX-1001\nMember no. M-88231\nThis policy lapsed on 1 March 2026." }]);
+  assert.ok(l);
+  assert.equal(lapseIsFor(l, { number: "EX-1001", product: "CarePlan" }, [{ number: "EX-1001", product: "CarePlan Rider" }]), true);
+  assert.equal(lapseIsFor(l, { product: "CarePlan" }), true, "a record with no number of a one-product document");
 });

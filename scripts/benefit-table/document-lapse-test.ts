@@ -58,6 +58,12 @@ test("a file of two policies whose label is unknown (Ref): only the lapsed one's
   const by = new Map(table.people.flatMap((p) => p.covers).map((c) => [c.cover, c.notInForce ?? null]));
   assert.equal(by.get("Duo Care Hospital Benefit"), "lapsed on 1 March 2026");
   assert.equal(by.get("Duo Term Death Benefit"), null);
+  // The same file with no numbers on the covers: the page each cover was read from decides (TE2 #969).
+  const bare = { ...reading, covers: reading.covers.map((c) => ({ ...c, policyNumber: null })) };
+  const t2 = assembleTable([checkReading({ id: DOC, name: "Duo.pdf", readable: true, pages: [{ page: 1, text: p1.replace("Certificate No. EX-1301", "") }, { page: 2, text: p2.replace("Certificate No. EX-1302", "") }], people: [A] } as SourceDoc, bare as never)], family, [], []);
+  const by2 = new Map(t2.people.flatMap((p) => p.covers).map((c) => [c.cover, c.notInForce ?? null]));
+  assert.equal(by2.get("Duo Care Hospital Benefit"), "lapsed on 1 March 2026");
+  assert.equal(by2.get("Duo Term Death Benefit"), null);
 });
 test("a document with no lapse keeps its cover in force", () => {
   assert.equal(covers([])[0].notInForce ?? null, null);

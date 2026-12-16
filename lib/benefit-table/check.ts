@@ -2299,7 +2299,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
       // A status the page prints on this cover's own row ("Manual Lapse"): read from the page's words, never the model's.
       // A document that prints the policy itself lapsed ("This policy lapsed on 1 March 2026 due to non-payment"): every
       // cover in it says so on its card, the same rule Premiums uses to leave its premium out (TE2 round 37 #3).
-      notInForce: notInForceOnPage(page, source.excerpt, [cover, str(c.plan), product]) ?? (documentLapse && lapseIsFor(documentLapse, policyNumber ?? str(c.policyNumber), readCovers.map((o) => str(o.policyNumber))) ? lapsedStatus(documentLapse) : null),
+      notInForce: notInForceOnPage(page, source.excerpt, [cover, str(c.plan), product]) ?? (documentLapse && lapseIsFor(documentLapse, { number: policyNumber ?? str(c.policyNumber), page: source.page, product }, readCovers.filter((o) => o !== c).map((o) => ({ number: str(o.policyNumber), page: num(o.page), product: str(o.product) }))) ? lapsedStatus(documentLapse) : null),
       // Premium end and maturity dates count only in the cover's own line (a table row prints its dates side by side), or on
       // a page line that names a premium or maturity and prints the date; a premium term only in those words on the page.
       ...termDates(c, source.excerpt, page) });
