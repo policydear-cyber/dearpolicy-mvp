@@ -86,7 +86,13 @@ test("Coverage (benefit table): the owner keeps 'You can add it'", async ({ page
   await mock(page, { role: "owner", policies: [locked("a")], table: true });
   await page.goto("/coverage");
   await expect(page.getByTestId("table-locked")).toContainText("Locked Schedule. You can enter it on the Documents page.");
-  await expect(page.getByTestId("table-empty-unread")).toContainText("because your upload hasn’t been read.");
+  await expect(page.getByTestId("table-empty-unread")).toHaveText("No covers are shown yet, because your upload hasn’t been read.");
+});
+
+test("Coverage (benefit table): a locked PDF and a file that couldn't be read: one pointer, for the one that couldn't be read (TE2, PR 942)", async ({ page }) => {
+  await mock(page, { role: "owner", policies: [locked("a"), failed("b")], table: true });
+  await page.goto("/coverage");
+  await expect(page.getByTestId("table-empty-unread")).toHaveText("No covers are shown yet, because your uploads haven’t been read. Documents shows what to do for the one that couldn’t be read.");
 });
 
 test("Ask: a member is told the owner enters a locked PDF's password, not to enter it", async ({ page }) => {
