@@ -59,6 +59,8 @@ test("a sum, benefit or cover row under a premium heading is never the premium (
   // A rider's row is named after its cover: kept, unless it prints a sum, limit or value.
   for (const row of ["Critical Illness Rider: SGD 310", "Ward Rider SGD 310", "Co-pay Rider: SGD 310"]) assert.equal(underPremiumHeading(["Annual premium:", row], 1), true, row);
   assert.equal(underPremiumHeading(["Annual premium:", "Critical Illness Rider sum assured: SGD 50,000"], 1), false);
+  for (const row of ["Death Rider benefit: SGD 100,000", "Rider: death benefit SGD 100,000", "Rider: critical illness SGD 100,000", "Critical Illness Rider: hospital SGD 300", "Benefit Rider: SGD 310"])
+    assert.equal(underPremiumHeading(["Annual premium:", row], 1), false, row);
 });
 test("underPremiumHeading reads only the lines above", () => {
   assert.equal(underPremiumHeading(["Premium table:", "Plan SGD 310"], 1), true);

@@ -503,11 +503,12 @@ export function underPremiumHeading(lines: readonly string[], at: number): boole
   // The row itself, and every row between it and the heading, reads as a plan with its cost: a row naming a sum, a benefit
   // or a cover is what the policy pays, never the premium (Critic #964: "Sum Assured SGD 100,000" under "Premium Summary").
   // A rider's row in a premium table is named after what it covers ("Critical Illness Rider", "Ward Rider", "Co-pay Rider"):
-  // a cover word there is the rider's name, but a sum, limit or value is never a premium.
-  const AMOUNT_WORD = /\b(?:sums?|insured|assured|limits?|maximum|cash|surrender|value|payout|claims?|deductible|excess)\b/i;
-  const COVER_WORD = /\b(?:death|benefits?|cover(?:age|ed)?|tpd|disabilit\w*|critical|illness|hospital\w*|co-?\s?(?:pay\w*|insurance)|room|board|ward|surg\w*|outpatient|inpatient|treatment|expenses?|accident\w*)\b/i;
-  const RIDER = /\b(?:riders?|supplement(?:ary)?|add-?on)\b/i;
-  const pays = (line: string) => AMOUNT_WORD.test(line) || (COVER_WORD.test(line) && !RIDER.test(line));
+  // a cover word in that name is allowed, but a sum, limit, value, benefit or death is never a premium.
+  const AMOUNT_WORD = /\b(?:sums?|insured|assured|limits?|maximum|cash|surrender|value|payouts?|claims?|deductible|excess|benefits?|death)\b/i;
+  const COVER_WORD = /\b(?:cover(?:age|ed)?|tpd|disabilit\w*|critical|illness|hospital\w*|co-?\s?(?:pay\w*|insurance)|room|board|ward|surg\w*|outpatient|inpatient|treatment|expenses?|accident\w*)\b/i;
+  // The cover word is part of the rider's name only when it comes before "rider" ("Critical Illness Rider", Critic #964).
+  const RIDER_NAMED = /\b(?:cover(?:age|ed)?|tpd|disabilit\w*|critical|illness|hospital\w*|co-?\s?(?:pay\w*|insurance)|room|board|ward|surg\w*|outpatient|inpatient|treatment|accident\w*)\b[^:\d]*?\b(?:riders?|supplement(?:ary)?|add-?on)\b/i;
+  const pays = (line: string) => AMOUNT_WORD.test(line) || (COVER_WORD.test(line) && !(RIDER_NAMED.test(line) && !COVER_WORD.test(line.replace(RIDER_NAMED, ""))));
   if (pays(lines[at] ?? "")) return false;
   for (let j = at - 1; j >= Math.max(0, at - 3); j--) {
     const line = lines[j].trim();
