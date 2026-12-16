@@ -69,12 +69,38 @@ test("C6 control (Critic #936 MED): a cover question mentioning the documents ke
     assert.deepEqual(t, [wait.text], q);
   }
 });
-test("C7 control: in a list question, a one-person point that is not about files stays as written", () => {
+test("C7 a list question's one-person point that is not about files stays as written, and every list follows it (TE2 #944 M1)", () => {
   const wait = st("Rowan's plan has a 30-day waiting period.", "D1", "Example Shield policy schedule");
-  assert.deepEqual(lines([wait], "What documents do we have?"), [wait.text]);
+  const t = lines([wait], "What documents do we have?");
+  assert.equal(t[0], wait.text);
+  assert.match(t.join("\n"), /^Rowan Hartley has 3 documents/m);
+  assert.match(t.join("\n"), /^Mei Hartley has 2 documents/m);
+  assert.match(t.join("\n"), /Example Loose[^\n]*not linked to anyone/);
 });
 test("P7 other list wordings: \"Show me everything we've uploaded\", \"Which files are on file for us?\"", () => {
   for (const q of ["Show me everything we've uploaded.", "Which files do we have?", "List our documents."]) assert.match(lines(QUOTED, q).join("\n"), /^Mei Hartley has 2 documents/m, q);
+});
+test("C8 (Critic #936 LOW, TE2 #944 M1/M2): a file point that says more than whose files they are keeps its words, and the lists follow", () => {
+  for (const text of ["Rowan has hospital cover under the Example Shield policy, with a 30-day waiting period.",
+    "Rowan has the Example Shield policy schedule, valid only in Singapore.", "Rowan has the Example Shield policy schedule; it ends on 31 March 2027.",
+    "Rowan has the Example Shield policy schedule for his hospital stays.", "Rowan has the Example Shield policy schedule, renewed every year.",
+    "Rowan has the Example Shield policy schedule, which excludes pre-existing conditions."]) {
+    const t = lines([st(text, "D1", "Example Shield policy schedule")], "What documents do we have?");
+    assert.ok(t.includes(text), text);
+    const all = t.join("\n");
+    assert.match(all, /^Rowan Hartley has 3 documents/m, text);
+    assert.match(all, /^Mei Hartley has 2 documents/m, text);
+    assert.match(all, /Example Loose[^\n]*not linked to anyone/, text);
+    // The list carries no quote and no condition of the point it follows.
+    assert.equal(t.indexOf(text) < t.findIndex((x) => /^Rowan Hartley has/.test(x)), true, text);
+  }
+});
+test("P8 a plain file point in other words is folded into the lists (TE2 #944 LOW)", () => {
+  for (const text of ["Rowan's file is the Example Shield policy schedule.", "Rowan has the Example Shield policy schedule and the Example Travel certificate."]) {
+    const t = lines([st(text, "D1", "Example Shield policy schedule")], "What documents do we have?");
+    assert.ok(!t.includes(text), text);
+    assert.equal(t[0], "Rowan Hartley has 3 documents linked in DearPolicy: Example Shield; Example Care; Example Travel.", text);
+  }
 });
 test("C1 control: a question naming a person gets only that person's list", () => {
   const t = lines(QUOTED, "What documents does Rowan have?").join("\n");
@@ -88,9 +114,12 @@ test("C3 control: with no point about one person's files, the model's points sta
   const said = st("The Example Shield policy schedule is on file.", "D1", "Example Shield policy schedule");
   assert.deepEqual(lines([said], "What documents do we have?"), [said.text]);
 });
-test("C4 control: a quoted point naming two people stays as written", () => {
+test("C4 a quoted point naming two people that says only whose files they are becomes both lists", () => {
   const both = st("Rowan and Mei are both linked to the Example Care schedule.", "D2", "Example Shield policy schedule");
-  assert.deepEqual(lines([both], "What documents do we have?"), [both.text]);
+  const t = lines([both], "What documents do we have?");
+  assert.ok(!t.includes(both.text));
+  assert.match(t.join("\n"), /^Rowan Hartley has 3 documents/m);
+  assert.match(t.join("\n"), /^Mei Hartley has 2 documents/m);
 });
 console.log(`documents list complete: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log(`  FAIL ${f}`);

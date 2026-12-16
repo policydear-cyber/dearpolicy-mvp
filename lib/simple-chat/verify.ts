@@ -3407,8 +3407,22 @@ function basisOf(household: Household, c: Checked): string {
 const INVENTORY_ASK = /^\s*(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?(?:what(?:[\u2019']s|\s+is|\s+are)?|which|list|show(?:\s+me)?|tell\s+me)\b[^?.!]*\b(?:documents?|files|uploads?|uploaded|paperwork|library|on\s+file)\b/i;
 /** Words that make it a question about what the documents say, not which documents there are. */
 const INVENTORY_NOT = /\b(?:cover(?:s|ed|age)?|pay(?:s|out)?|paid|claim\w*|benefits?|waiting|exclu\w+|conditions?|say|says|mention\w*|amount|limit|premium\w*|sum|deductible|excess|enough)\b/i;
-/** A point about whose files are whose ("Desmond has the … schedule"), not about cover. */
-const FILE_POINT = /\b(?:has|have|holds?|owns?|linked|uploaded|on\s+file)\b[^.;]*\b(?:documents?|files?|schedules?|certificates?|wordings?|booklets?|summar(?:y|ies)|leaflets?|policies|policy|uploads?|invoices?|receipts?|statements?)\b/i;
+/** Words a point may hold and still say only "<person> has <documents>" (TE2 #944): kinds of document, and stock words. */
+const FILE_ONLY_WORDS = new Set(("has have holds hold owns own the a an and also both with its his her their our your linked uploaded upload uploads on to of is are was "
+  + "were file files document documents schedule schedules certificate certificates wording wordings booklet booklets summary summaries leaflet leaflets "
+  + "brochure brochures policy policies invoice invoices receipt receipts statement statements letter letters form forms copy copies plan plans pdf pdfs "
+  + "photo photos scan scans tax dearpolicy one two three four five six seven eight nine ten eleven twelve").split(" "));
+
+/** A point that says only that a member has some documents: once the member's names, the live documents' own titles,
+ * product and insurer words, kinds of document and stock words are taken out, nothing is left. Anything else (a territory,
+ * an end date, a scope, a renewal, a condition) keeps the point in its own words (TE2 #944 M2). */
+function onlyFilePoint(household: Household, text: string): boolean {
+  const known = new Set(FILE_ONLY_WORDS);
+  for (const m of household.members) for (const w of tokens(m.name)) known.add(w);
+  for (const d of household.documents) if (!d.supersededAt) for (const w of tokens(`${fileTitle(household, d)} ${d.productName ?? ""} ${d.insurer ?? ""}`)) known.add(w);
+  return tokens(text).every((w) => known.has(w));
+}
+
 /** One relative, named by relationship rather than by name. */
 const RELATIVE_WORDS = /\b(?:husband|wife|spouse|partner|son|daughter|child|kids?|baby|mother|mum|mom|father|dad|brother|sister|grand(?:mother|father|ma|pa|son|daughter|child)|(?:mother|father|son|daughter|brother|sister)-in-law)(?:[\u2019']s)?\b/i;
 /** Words that point at people without naming them: relationships and groups, in any household. */
@@ -3424,6 +3438,8 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
   const read = proseRead(household);
   const library = libraryClaimsRead(household, report.sentencesLeftOut);
   const aboutFiles = new Set<number>();
+  /** Inventory points about a member's files kept in their own words: every person's list still follows them. */
+  const keptFilePoints = new Set<ModelStatement>();
   /** A question for the household's documents as a whole ("What documents do we have?"), naming no one. */
   // "What's in our library?" counts too (TE2 #936 M1). A question about one relative ("my son's documents") does not: it
   // names someone, even without a name (TE2 #936 L1). A question about policies is about cover, not the list of files.
@@ -3603,12 +3619,17 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
       }
       checked.push({ s: st, found: at, amount: r.amount, person, note: null, base: r.base ?? null, whole, stay: !r.amount.illustration && (st.perDay || !model.statements.some((x) => x.perDay)) ? stayPays(st, at, household, r.amount, written) : null, count: st.perDay || st.ofBill ? null : countPays(at, household, r.amount, written, st.conditions, st.rowConditions), bill: st.ofBill && !r.amount.illustration ? billAgainst(st, at, household, r.amount, written) : null });
     } else if (st.kind === "fact") {
+      // A point that also says something about cover, pay, claims or terms ("… under the Shield policy, with a 30-day
+      // waiting period") keeps its own words (Critic #936 LOW): a condition is never folded into a list.
       // "What documents do we have?" naming no one: a point about one person's files is that person's list as the library
       // records it, even when it quotes a page; the model's own pick of files left some out (live 16 Dec: "Desmond has the
       // ... schedule" named 2 of his 11 documents).
-      if (found && inventory && !st.amount && FILE_POINT.test(st.text)) {
+      // Folded only when nothing beyond "<person> has <documents>" is left (TE2 #944 M2); a kept point about a member's files
+      // still gets every person's list after it (TE2 #944 M1).
+      if (found && inventory) {
         const named = membersNamedIn(household, st.text);
-        if (named.length === 1 && listPerson(st, named[0])) continue;
+        if (named.length && !st.amount && !st.conditions?.length && onlyFilePoint(household, st.text)) { for (const who of named) listPerson(st, who); continue; }
+        if (named.length) keptFilePoints.add(st);
       }
       if (!found) {
         // A point about a file itself (whether it could be read, whom it is linked to) has no words on any page to quote: it
@@ -3657,9 +3678,12 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
   // Once one person's list is given for "What documents do we have?", every person with documents gets theirs, after it,
   // and a document linked to no one is said too: an inventory answer never leaves a document out (live 16 Dec: CareShield
   // Life, the information booklet and others went unnamed).
-  if (inventory && checked.some((c) => c.libraryPerson)) {
-    const at = checked.length - [...checked].reverse().findIndex((c) => c.libraryPerson);
-    const template = checked[at - 1];
+  const listAnchor = checked.length - 1 - [...checked].reverse().findIndex((c) => c.libraryPerson || keptFilePoints.has(c.s));
+  if (inventory && listAnchor < checked.length) {
+    const at = listAnchor + 1;
+    const t = checked[listAnchor];
+    // A list is the library's record: it carries no quote, person or condition of the point it follows.
+    const template: Checked = { s: { ...t.s, person: null, conditions: [], alternativeGroup: null }, found: null, amount: null, person: null, note: null };
     const live = household.documents.filter((d) => !d.supersededAt);
     const more: Checked[] = [];
     for (const m of household.members) {
