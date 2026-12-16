@@ -23,6 +23,8 @@ export type FolderPageDoc = FolderDoc & {
   processing_status: string;
   processing_message: string | null;
   processing_error?: string | null;
+  /** Only an earlier schedule of a renewal on file (GET /api/policies). */
+  replaced_by_later?: boolean;
 };
 type Member = { id: string; display_name: string; relationship: string };
 type Props = {
@@ -144,7 +146,9 @@ export function PolicyFolders({ documents, family, name, onLibraryChanged, onFol
 function DocLine({ doc, name }: { doc: FolderPageDoc | undefined; name: (d: FolderPageDoc) => string }) {
   if (!doc) return <span className="muted">A document no longer on file</span>;
   const read = documentReadLabel(doc);
-  return <><a className="text-link" href={`#doc-${doc.id}`}>{name(doc)}</a>{read.tone !== "ready" && <small className={`folder-doc-state ${read.tone}`}><span className="folder-doc-sep" aria-hidden="true"> · </span>{read.tone === "reading" ? "Reading…" : read.label}</small>}</>;
+  return <><a className="text-link" href={`#doc-${doc.id}`}>{name(doc)}</a>{read.tone !== "ready" && <small className={`folder-doc-state ${read.tone}`}><span className="folder-doc-sep" aria-hidden="true"> · </span>{read.tone === "reading" ? "Reading…" : read.label}</small>}
+    {/* Two schedules of one policy share a title: the earlier one says so, as its card does (TE2 round 35). */}
+    {read.tone === "ready" && doc.replaced_by_later && <small className="folder-doc-state" data-testid="folder-doc-replaced"><span className="folder-doc-sep" aria-hidden="true"> · </span>Replaced by a later schedule</small>}</>;
 }
 
 function Folder({ folder, title, allFolders, handled, titleOf, docs, documents, family, name, canManage, onChanged, onLibraryChanged }: {
@@ -183,7 +187,7 @@ function Folder({ folder, title, allFolders, handled, titleOf, docs, documents, 
     </li>)}</ul> : <p className="muted" data-testid="folder-empty">No documents in it yet.</p>}
 
     {canManage && sameNumberSchedules(folder, documents, allFolders, handled).map((d) => <div className="folder-suggestion" key={d.id} data-testid="folder-same-number">
-      <span>{name(d)} prints this policy&rsquo;s number. Add it here?</span>
+      <span>{!d.replaced_by_later && folder.documents.some((x) => docs.get(x.policyId)?.replaced_by_later) ? <>A later schedule of this policy, {name(d)}, is on file. Add it here?</> : <>{name(d)} prints this policy&rsquo;s number. Add it here?</>}</span>
       <button type="button" className="mini-button" disabled={busy} aria-label={`Add ${name(d)} to this policy`} onClick={() => void patch({ add: [{ policyId: d.id, slot: "schedule" }] }, `Added ${name(d)} to ${title}.`)}>Add it</button>
     </div>)}
     {canManage && (folder.replacements ?? []).map((r) => { const copy = docs.get(r.by); return copy ? <div className="folder-suggestion" key={r.by} data-testid="folder-replacement">

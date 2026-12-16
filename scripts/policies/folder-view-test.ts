@@ -210,5 +210,13 @@ test("R4 the folder card offers it with Add it, into the schedule slot; the sugg
   assert.ok(src.includes('patch({ add: [{ policyId: d.id, slot: "schedule" }] }'));
   assert.ok(src.includes("folderSuggestions(documents, folders, auto.handled)"));
 });
+test("R5 the earlier schedule in a folder says it was replaced, and the offer names the later one as later (TE2 round 35)", () => {
+  const src = readFileSync("components/policy-folders.tsx", "utf8");
+  assert.ok(src.includes('{read.tone === "ready" && doc.replaced_by_later && <small className="folder-doc-state" data-testid="folder-doc-replaced">'));
+  assert.ok(src.includes("Replaced by a later schedule</small>"));
+  assert.ok(src.includes("!d.replaced_by_later && folder.documents.some((x) => docs.get(x.policyId)?.replaced_by_later) ? <>A later schedule of this policy, {name(d)}, is on file. Add it here?</>"));
+  // The page's documents carry the flag the server sets (lib/policies/replaced-schedules.ts).
+  assert.ok(readFileSync("app/api/policies/route.ts", "utf8").includes("replaced_by_later: true"));
+});
 if (failures.length) { console.error(failures.join("\n")); console.error(`${passed} passed, ${failures.length} failed`); process.exit(1); }
 console.log(`folder-view: ${passed} passed, 0 failed`);
