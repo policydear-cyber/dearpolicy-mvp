@@ -13,16 +13,24 @@ export const ASKS_YEARLY = /\b(?<!\bwithin\s)(?:per|a|each|every)\s+(?:year|annu
 
 /** A sentence of the model's that says the figures are not added up ("they are not added into a yearly total"): once the
  * server's total is shown, that clause goes (TE #865 G1). From the clause's own start (after ";" or ",") to the sentence's
- * end; the whole sentence when the clause starts it. */
+ * end; the whole sentence when the clause starts it, unless what would go holds an amount or a condition (then it stays). */
 /** Also "but not a yearly total" and "a yearly figure would have to be worked out" (live 16 Dec, PR 965 recheck: the
- * answer opened with both above the yearly-total cards). */
-const NOT_ADDED = /\b(?:not|never)\s+(?:been\s+)?(?:added|totall?ed|summed|combined)\b|\b(?:no|not\s+(?:a|any|one))\s+(?:yearly|annual|overall|combined)?\s*(?:total|sum)\b|\b(?:would|will|must|has|have|needs?)\s+(?:(?:have|need)\s+)?to\s+be\s+(?:worked\s+out|calculated|computed|added(?:\s+up)?|totall?ed|summed)\b|\bisn['’]t\s+(?:a\s+)?(?:yearly|annual|overall)?\s*total\b/i;
+ * answer opened with both above the yearly-total cards). Only about a yearly or overall total: "not a total loss cover",
+ * "no total cap on claims" or "the deductible would have to be calculated by the insurer" are other things (Critic #972). */
+const TOTAL_WORD = String.raw`(?:yearly|annual|overall|combined|grand)\s+(?:total|figure|amount|sum|cost)`;
+const NOT_ADDED = new RegExp(String.raw`\b(?:not|never)\s+(?:been\s+)?(?:added|totall?ed|summed|combined)\b(?!\s+(?:to|into)\s+(?:your|the)\s+(?:account|policy|claim))`
+  + String.raw`|\b(?:no|not\s+(?:a|any|one)|isn['’]t\s+(?:a|any))\s+${TOTAL_WORD}\b|\bno\s+total\b(?!\s+(?:cap|limit|loss|amount|payout|benefit|sum|claim|deductible|excess))`
+  + String.raw`|\b${TOTAL_WORD}\b[^.;:!?]*?\b(?:would|will|must|has|have|needs?)\s+(?:(?:have|need)\s+)?to\s+be\s+(?:worked\s+out|calculated|computed|added(?:\s+up)?|totall?ed|summed)\b`, "i");
+/** What a whole sentence must never lose with it: an amount or a condition (Critic #972: a cut never takes a condition from its amount). */
+const KEEPS = /(?:S\$|US\$|A\$|£|€|\$|\b[A-Z]{3}\s?)\d|\d\s?%|\b(?:if|unless|only|except|provided|per|limit|cap|excluded?|insurer\s+decides)\b/i;
 export function withoutNotAdded(text: string): string {
   const sentences = text.match(/[^.!?]+[.!?]*\s*/g) ?? [text];
   return sentences.map((sentence) => {
     const at = sentence.search(NOT_ADDED);
     if (at < 0) return sentence;
     const cut = Math.max(sentence.lastIndexOf(";", at), sentence.lastIndexOf(",", at));
+    const dropped = cut <= 0 ? sentence : sentence.slice(cut);
+    if (KEEPS.test(dropped)) return sentence;
     if (cut <= 0) return "";
     return sentence.slice(0, cut).trimEnd() + "." + (/\s$/.test(sentence) ? " " : "");
   }).join("").trim();

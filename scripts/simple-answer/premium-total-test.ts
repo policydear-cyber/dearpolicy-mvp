@@ -75,8 +75,14 @@ async function main() {
     assert.equal(withoutNotAdded("The documents print premiums for Desmond's critical illness plan and trip, and for Charmaine's four plans, but not a yearly total. Most are monthly, so a yearly figure would have to be worked out from them. Charmaine's Prudential PruLink premium has no frequency printed."),
       "The documents print premiums for Desmond's critical illness plan and trip, and for Charmaine's four plans. Most are monthly. Charmaine's Prudential PruLink premium has no frequency printed.");
     assert.equal(withoutNotAdded("A yearly figure needs to be calculated from them."), "");
-    assert.equal(withoutNotAdded("The total isn't a yearly total."), "");
+    assert.equal(withoutNotAdded("This isn't a yearly total."), "");
     // Controls: other words about totals or working out stay.
+    // Critic #972: other totals, sums and calculations, and anything carrying an amount or a condition, stay as written.
+    for (const keep of ["This is not a total loss cover; it pays S$10,000 if you are admitted.", "There is no total cap on claims, but a S$50,000 limit per condition applies.",
+      "The deductible would have to be calculated by the insurer, so the claim may be less.", "Each premium has to be added up to your account at renewal.",
+      "Not a sum you can rely on; the insurer decides.", "The sum insured is S$100,000, not a sum that covers cancer.",
+      "They are not added up, except the rider premium of S$10.08.", "There is no yearly total, but only if both are paid monthly."])
+      assert.equal(withoutNotAdded(keep), keep, keep);
     for (const keep of ["Your claim would have to be submitted within 30 days.", "The total permanent disability premium is S$20 a month.", "The payout is worked out from the sum insured.", "Not a single premium is missing."])
       assert.equal(withoutNotAdded(keep), keep, keep);
   });
