@@ -652,7 +652,7 @@ export default function PoliciesPage() {
       {/* A household with no one in it yet cannot upload (the server needs a person to file the document under): it is
           asked to add the people first, before choosing a file, never after (Live tester, new-household walk 11 Nov). */}
       {!canManage ? <div className="upload-form" data-testid="upload-owner-only">
-        <p><strong>Only the household owner can upload documents.</strong> You can see every document here and ask about them. To add one of yours, send it to the owner.</p>
+        <p><strong>Only the household owner can upload.</strong> Send yours to them.</p>
       </div> : loaded && familyKnown && !family.length ? <div className="upload-form" data-testid="upload-needs-family">
         <p><strong>First, add the people your policies cover.</strong> DearPolicy files each document under a person and uses their names to tell whose cover is whose. You can add yourself first and the rest of your family later.</p>
         <Link className="button primary" href="/family"><Icon name="family"/> Add family members</Link>
@@ -675,7 +675,7 @@ export default function PoliciesPage() {
         <div className="field"><label htmlFor="up-profile">Who is this for? <span>(optional)</span></label><select id="up-profile" value={memberId} onChange={(e) => setMemberId(e.target.value)}><option value="">Not sure: match by name</option>{family.map((m) => <option value={m.id} key={m.id}>{m.display_name} · {m.relationship}</option>)}</select></div>
         {file && isPdf(file) ? <div className="field"><label htmlFor="up-password">PDF password <span>(only if it asks for one)</span></label><input id="up-password" type="password" autoComplete="off" value={pdfPassword} onChange={(e) => setPdfPassword(e.target.value)} placeholder="Leave blank if not required" aria-describedby="up-password-note"/><small id="up-password-note" className="field-note">Used only to read this file, and not stored.</small></div> : null}
         <button disabled={busy || !file} className="button primary" type="submit">{busy ? "Uploading…" : <><Icon name="upload"/>Upload and read</>}</button>
-        {!file && !busy && !status ? <small className="field-note" data-testid="upload-next-note">Reading a long document can take many minutes. You can leave this page.</small> : null}
+        {!file && !busy && !status ? <small className="field-note" data-testid="upload-next-note">Long documents can take many minutes. You can leave this page.</small> : null}
         {status && <div ref={statusBox} className={`upload-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : "status"}>{statusIsError && !isReadingFinishedLine(status) && <strong>Not uploaded. </strong>}{status}{/^Your documents are ready/.test(status) && <> <Link className="text-link" href="/chat">Ask anything about them →</Link></>}{statusIsError && atDocumentLimit && <> <UpgradeLink/></>}</div>}
       </form>}
     </section>

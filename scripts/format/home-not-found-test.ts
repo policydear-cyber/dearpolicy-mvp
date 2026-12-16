@@ -66,16 +66,16 @@ test("with documents not fully read, it says so", () => {
   const t = text(html(["Travel"], "One of Ama's documents could not be read in full."));
   assert.match(t, /found in what DearPolicy could read of Ama’s documents\./); assert.match(t, /could not be read in full/);
 });
-test("a document whose kinds of cover are not known yet: no kind is named a gap, one line says when (design review 2)", () => {
+test("a document whose kinds of cover are not known yet: no kind is named a gap; only the not-fully-read note shows, no heading or placeholder (value audit, 16 Dec)", () => {
   // Ama's travel schedule is on file but not read: "no Travel cover found" would be wrong.
   const page = renderToStaticMarkup(createElement(HomeNotFound, { missing: ["Travel", "Death"], onFile: ["Hospitalisation"], memberId: "m", name: "Ama",
     note: "4 of Ama’s documents were not fully read, so cover in them may be missing here. Documents shows which and what to do.", pending: true }));
   const t = text(page);
-  assert.match(t, /Gaps show once DearPolicy has read all of Ama’s documents\./);
+  assert.doesNotMatch(t, /Gaps to consider|Gaps show once/);
   assert.match(t, /4 of Ama’s documents were not fully read, so cover in them may be missing here/);
   assert.doesNotMatch(page, /category=Travel|category=Death|category=Hospitalisation/, "no gap chip while pending");
   assert.doesNotMatch(t, /No cover of these kinds|Upload it/);
-  assert.match(page, /types-of-cover/);
+  assert.equal(renderToStaticMarkup(createElement(HomeNotFound, { missing: ["Travel"], memberId: "m", name: "Ama", pending: true })), "", "pending with no note: nothing");
 });
 test("gaps always say a policy not uploaded may still cover them", () => {
   assert.match(text(html(["Travel"])), /A policy that is not uploaded may still cover these\./);

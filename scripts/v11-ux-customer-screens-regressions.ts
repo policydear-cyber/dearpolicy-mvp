@@ -569,7 +569,7 @@ test("Documents: a long reading never promises a minute, keeps checking for an h
   // The default "Who is this for?" choice posts no person and says so in words short enough for a phone.
   assert.match(page, /<option value="">Not sure: match by name<\/option>/);
   // The note shows only before a file is chosen, never while uploading or after a result (it would sit beside "Uploaded").
-  assert.match(page, /\{!file && !busy && !status \? <small className="field-note" data-testid="upload-next-note">Reading a long document can take many minutes\. You can leave this page\.<\/small>/);
+  assert.match(page, /\{!file && !busy && !status \? <small className="field-note" data-testid="upload-next-note">Long documents can take many minutes\. You can leave this page\.<\/small>/);
   // The Details panel uses plain words, not the internal ones (Live tester, 27 Nov).
   assert.match(page, /plainAuthority\(d\.authorityLabel, !canManage\)/);
   assert.match(page, /<b>Cover this document shows<\/b>/);
