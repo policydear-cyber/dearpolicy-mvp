@@ -71,6 +71,14 @@ async function main() {
     assert.equal(withoutNotAdded("Here are your premiums. They are not added up. Ask about any one."), "Here are your premiums. Ask about any one.");
     assert.equal(withoutNotAdded("There is no yearly total here."), "");
     assert.equal(withoutNotAdded("Here are your premiums, paid monthly."), "Here are your premiums, paid monthly.");
+    // Live 16 Dec (PR 965 recheck): the opening said there was no yearly total above the yearly-total cards.
+    assert.equal(withoutNotAdded("The documents print premiums for Desmond's critical illness plan and trip, and for Charmaine's four plans, but not a yearly total. Most are monthly, so a yearly figure would have to be worked out from them. Charmaine's Prudential PruLink premium has no frequency printed."),
+      "The documents print premiums for Desmond's critical illness plan and trip, and for Charmaine's four plans. Most are monthly. Charmaine's Prudential PruLink premium has no frequency printed.");
+    assert.equal(withoutNotAdded("A yearly figure needs to be calculated from them."), "");
+    assert.equal(withoutNotAdded("The total isn't a yearly total."), "");
+    // Controls: other words about totals or working out stay.
+    for (const keep of ["Your claim would have to be submitted within 30 days.", "The total permanent disability premium is S$20 a month.", "The payout is worked out from the sum insured.", "Not a single premium is missing."])
+      assert.equal(withoutNotAdded(keep), keep, keep);
   });
   await check("the yearly wording: 'each year', 'per year', 'a year', 'annual', 'yearly', 'p.a.', 'in total', 'altogether', 'add them up'; not 'this year' or 'monthly'", () => {
     for (const q of ["each year", "per year", "a year", "every year", "annual premium", "annually", "yearly", "S$ p.a.", "in total", "the total", "altogether", "in all", "add them up", "added up"])

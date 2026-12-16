@@ -14,7 +14,9 @@ export const ASKS_YEARLY = /\b(?<!\bwithin\s)(?:per|a|each|every)\s+(?:year|annu
 /** A sentence of the model's that says the figures are not added up ("they are not added into a yearly total"): once the
  * server's total is shown, that clause goes (TE #865 G1). From the clause's own start (after ";" or ",") to the sentence's
  * end; the whole sentence when the clause starts it. */
-const NOT_ADDED = /\b(?:not|never)\s+(?:been\s+)?(?:added|totall?ed|summed|combined)\b|\bno\s+(?:yearly|annual|overall)?\s*total\b/i;
+/** Also "but not a yearly total" and "a yearly figure would have to be worked out" (live 16 Dec, PR 965 recheck: the
+ * answer opened with both above the yearly-total cards). */
+const NOT_ADDED = /\b(?:not|never)\s+(?:been\s+)?(?:added|totall?ed|summed|combined)\b|\b(?:no|not\s+(?:a|any|one))\s+(?:yearly|annual|overall|combined)?\s*(?:total|sum)\b|\b(?:would|will|must|has|have|needs?)\s+(?:(?:have|need)\s+)?to\s+be\s+(?:worked\s+out|calculated|computed|added(?:\s+up)?|totall?ed|summed)\b|\bisn['’]t\s+(?:a\s+)?(?:yearly|annual|overall)?\s*total\b/i;
 export function withoutNotAdded(text: string): string {
   const sentences = text.match(/[^.!?]+[.!?]*\s*/g) ?? [text];
   return sentences.map((sentence) => {
