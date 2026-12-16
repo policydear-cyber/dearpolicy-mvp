@@ -609,9 +609,13 @@ export function productFromDocumentTitle(title: string | null | undefined): stri
  * thousands figure or a percentage ("General dental  $900", "Life Cover  AUD 850,000") is a row of the document, never its
  * letterhead; a registration number ("Reg. No. 199002477Z") is not a figure (new-user
  * walkthrough, 31 Oct: a health fund's membership certificate was filed under the insurer "General dental $900"). */
+const PERSON_LABEL = /^\s*(?:(?:name\s+of\s+(?:the\s+)?)?(?:life|lives)\s+(?:assured|insured|covered)|insured(?:\s+(?:person|life|member|child|spouse))?|assured|policy\s*(?:holder|owner)|proposer|payer|owner|member|employee|dependants?|spouse|child(?:ren)?|beneficiar(?:y|ies)|nominee)\b\s*(?:\(\w+\))?\s*(?:[:\-\u2013]|$)/i;
 export function letterheadInsurer(pages: Page[]): string | null {
   for (const line of contentLines(pages).slice(0, 12)) {
     if (line.length > 70 || /\bpage\s+\d|synthetic|policy|dear\b/i.test(line)) continue;
+    // A person's label ("Life Assured: Grace Lee", "Life Insured", "Insured Person") is never the letterhead: "Life" there
+    // names the person's role, not an insurer (TE2 #954: a rider with no "Issued by" line was filed under "Life Assured: ...").
+    if (PERSON_LABEL.test(line)) continue;
     if (/[$€£¥₹₱]\s?\d|\d\s?[$€£]|\b(?:[A-Z]{3}|RM)\s?\d[\d,.]*\b|\d{1,3}(?:[,.]\d{3})+|\b\d+(?:\.\d+)?\s?%/.test(line)) continue;
     if (/\b(?:insurance|assurance|life|general|mutual|takaful|insurer|insurers|health\s+fund|friendly\s+society|underwriters?)\b/i.test(line)) return line;
   }
