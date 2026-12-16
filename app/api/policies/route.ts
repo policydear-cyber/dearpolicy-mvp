@@ -154,11 +154,12 @@ export async function GET(request: NextRequest) {
     const planChoice = planChoiceAsked({ benefitTable, simpleChat: simpleChatEnabled(process.env, ctx.householdId) });
     // An earlier schedule replaced by a renewal on file (lib/policies/replaced-schedules.ts). Nothing when unknown.
     let replaced = new Set<string>();
-    if (benefitTable && policies.length > 1) {
+    // Not while a document is being read: a polling page would repeat the table read (Critic #938); the flag waits for the list to settle.
+    if (benefitTable && policies.length > 1 && !inFlightIds.length) {
       try {
         const { tableFor } = await import("@/lib/benefit-table/service");
         const { appDb } = await import("@/lib/benefit-table/app");
-        replaced = replacedSchedules((await tableFor(appDb, ctx.householdId)).table.people);
+        replaced = replacedSchedules((await tableFor(appDb, ctx.householdId)).table);
       } catch (error) { console.warn("Replaced schedules unavailable:", error instanceof Error ? error.message : error); }
     }
     return NextResponse.json({
