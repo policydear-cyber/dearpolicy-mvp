@@ -733,6 +733,9 @@ jobs:
       - name: An overview answer reads as a list of its policies; no 'also linked to' document lists
         run: npm run simple:lead-list-test
 
+      - name: "\"Alex is linked to 12 of them\" is held to the library's count of Alex's documents"
+        run: npm run simple:linked-count-person-first-test
+
       - name: Chat answers built from the household's documents - cards, bases and their printed dates (offline)
         run: npm run simple:chat-test
 

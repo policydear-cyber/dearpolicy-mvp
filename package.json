@@ -137,6 +137,7 @@
     "chat:stale-revision-resend-test": "node --import tsx scripts/chat/stale-revision-resend-test.ts",
     "chat:no-family-send-test": "node --import tsx scripts/chat/no-family-send-test.ts",
     "simple:other-person-document-test": "node --import tsx scripts/simple-answer/other-person-document-test.ts",
+    "simple:linked-count-person-first-test": "tsx scripts/simple-answer/linked-count-person-first-test.ts",
     "simple:person-corrections-test": "node --import tsx scripts/simple-answer/person-corrections-test.ts",
     "simple:no-documents-test": "node --import tsx scripts/simple-answer/no-documents-test.ts",
     "simple:each-person-test": "node --import tsx scripts/simple-answer/each-person-test.ts",
