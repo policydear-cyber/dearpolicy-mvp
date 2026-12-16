@@ -54,8 +54,8 @@ async function main() {
     await policy("Example Ceased Plan", "EX-1202", "Example Ceased Plan\nPolicy no. EX-1202\nMonthly premium: USD 31.00\nThis policy lapsed on 1 March 2026 for non-payment and all benefits ceased.", 31);
     // One file of two policies (an annual statement, TE2 #965): only the policy whose number the lapse's page prints lapsed.
     {
-      const pid = await policy("Example Duo Care", "EX-1301", "Example Duo Care\nPolicy no. EX-1301\nMonthly premium: USD 41.00\nThis policy lapsed on 1 March 2026 due to non-payment of premium.", 41);
-      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,2,$3)", [id, pid, "Example Duo Term\nPolicy no. EX-1302\nMonthly premium: USD 43.00\nIn force."]);
+      const pid = await policy("Example Duo Care", "EX-1301", "Example Duo Care\nRef EX-1301\nMonthly premium: USD 41.00\nThis policy lapsed on 1 March 2026 due to non-payment of premium.", 41);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,2,$3)", [id, pid, "Example Duo Term\nRef EX-1302\nMonthly premium: USD 43.00\nIn force."]);
       await query("INSERT INTO premium_records(account_id,policy_id,family_member_id,amount,currency,frequency,source_document_id,source_page,policy_number,product_name) VALUES($1,$2,$3,43,'USD','monthly',$2,2,'EX-1302','Example Duo Term')", [id, pid, member.id]);
     }
     await policy("Example Term Cover", "EX-3003", "Example Term Cover\nPolicy no. EX-3003\nMonthly premium: USD 30.00\nThis policy lapsed on 1 January 2026.\nYour policy has been reinstated with effect from 15 February 2026.", 30);
