@@ -740,6 +740,9 @@ jobs:
       - name: "Reading-status lines: every file not read in full; whom it is linked to only when that is news"
         run: npm run simple:read-status-test
 
+      - name: "\"Alex is linked to 12 of them\" is held to the library's count of Alex's documents"
+        run: npm run simple:linked-count-person-first-test
+
       - name: "\"Every document was read\" names the documents read only in part or not read"
         run: npm run simple:every-read-in-part-test
 
