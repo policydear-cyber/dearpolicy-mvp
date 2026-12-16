@@ -592,8 +592,14 @@ test("a certificate that plainly prints the employer pays the premium: said so, 
     "Employee premium is paid by the company. Dependant premiums are deducted from your salary.",
     "Premium is paid by the employer. Spouse and children cover is optional at your own cost.",
     "Premium is paid by the employer for the first year only.", "Premium is paid by the employer for staff in Grade A and above.",
-    "Premium is paid by the employer.\nPremiums for dependants are payable by the insured person."])
+    "Premium is paid by the employer.\nPremiums for dependants are payable by the insured person.",
+    // A premium amount elsewhere, even split across table lines or with no paid-by words (TE2 #956 round 2).
+    "Premium is paid by the employer.\nPremium for dependants:\nS$420 a year, payable by the insured person.",
+    "Premium is paid by the employer.\nDependant cover: S$35 per month.", "Premium is paid by the employer.\nTop-up plan premium S$200 a year is deducted via GIRO.",
+    "Premium is paid by the employer.\nMonthly premium\nS$12.50"])
     assert.equal(employerPaysPremium(no), false, no);
+  // Sums insured and daily benefits printed with no premium word or period keep the employer-paid reason.
+  assert.equal(employerPaysPremium("Group Term Life\nSum insured S$200,000\nRoom and board S$100 per day\nPremium is paid by the employer."), true);
   const none = { premium: null, premiumFrequency: null, premiumCurrency: null };
   const docs = new Map<string, TablePremiumDocument>([["grp", { insurer: "Meridian General", lapsedOrEnded: false, employerPaid: true }], ["own", { insurer: "Coral", lapsedOrEnded: false }]]);
   assert.deepEqual(unreadPremiumCovers([cover({ ...none, doc: "grp", product: "Group Hospital and Surgical" })], [], docs, new Set(), TODAY), [{ name: "Group Hospital and Surgical", why: "employer_paid" }]);

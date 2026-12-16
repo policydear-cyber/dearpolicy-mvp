@@ -249,10 +249,21 @@ const EMPLOYER_HEDGE = /\b(?:not|no|unless|if|except|partly|partially|part|porti
 const SELF_PAYS_PARTY = /\b(?:employees?|dependa?ents?|spouses?|child(?:ren)?|family|salary|payroll|insured\s+person|policyholder|you|your)\b/i;
 const PREMIUM_WORD = /\b(?:premiums?|costs?|contributions?|charges?)\b/i;
 const SELF_PAYS_ANY = /\b(?:own\s+(?:cost|expense|account)|your\s+(?:cost|expense)|deducted\s+from|payroll\s+deduction|salary\s+deduction|self-?funded|employee-?paid|voluntary)\b/i;
+/** A premium amount anywhere else in the document (PDF tables split label and figure across lines): "Premium for dependants:
+ * S$420 a year", "Dependant cover: S$35 per month", "Top-up premium S$200 is deducted via GIRO" (TE2 #956). */
+const MONEY = String.raw`(?:S\$|US\$|RM|MYR|SGD|USD|\$)\s?\d`;
+const PREMIUM_AMOUNT = new RegExp(String.raw`\b(?:premiums?|contributions?|giro|deducted|payable|instal(?:l)?ments?)\b[^.;]{0,60}?${MONEY}`, "i");
+/** A figure followed by a premium word on its own line ("S$200 premium deducted"): never across lines, where the next
+ * line's heading is a different thing. */
+const AMOUNT_THEN_PREMIUM = new RegExp(String.raw`${MONEY}[\d,.]*[^.;\n]{0,40}?\b(?:premiums?|contributions?|giro|deducted|payable)\b`, "i");
+const RECURRING_AMOUNT = new RegExp(String.raw`${MONEY}[\d,.]*\s*(?:(?:per|a|an|each|\/)\s*(?:month|year|annum|quarter|mth|yr)\b|(?:monthly|annually|yearly|quarterly|p\.?\s?a\.?)(?![a-z]))`, "i");
 export function employerPaysPremium(text: string): boolean {
-  const sentences = text.split(/(?<=[.;])\s+|\n+/);
-  if (sentences.some((s) => SELF_PAYS_ANY.test(s) || (PREMIUM_WORD.test(s) && !EMPLOYER_PAYS.test(s) && /\b(?:paid|payable|borne|funded|deducted)\b/i.test(s) && SELF_PAYS_PARTY.test(s)))) return false;
-  return sentences.some((s) => EMPLOYER_PAYS.test(s) && !EMPLOYER_HEDGE.test(s));
+  // Veto checks read the document as one run of text, so a label and its figure on separate lines are seen together.
+  const joined = text.replace(/\s+/g, " ");
+  const runs = joined.split(/(?<=[.;])\s+/);
+  if (SELF_PAYS_ANY.test(joined) || PREMIUM_AMOUNT.test(joined) || AMOUNT_THEN_PREMIUM.test(text) || RECURRING_AMOUNT.test(joined)) return false;
+  if (runs.some((s) => PREMIUM_WORD.test(s) && !EMPLOYER_PAYS.test(s) && /\b(?:paid|payable|borne|funded|deducted)\b/i.test(s) && SELF_PAYS_PARTY.test(s))) return false;
+  return text.split(/(?<=[.;])\s+|\n+/).some((s) => EMPLOYER_PAYS.test(s) && !EMPLOYER_HEDGE.test(s));
 }
 /** Words that say a policy has ended, said of it rather than of what may happen: "terminated with effect from", "cancelled
  * your policy", "surrendered on", "void from inception", "no longer in force", an undated "has lapsed" (Critic R293 H1). */
