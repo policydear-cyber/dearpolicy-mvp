@@ -3378,6 +3378,14 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
   const read = proseRead(household);
   const library = libraryClaimsRead(household, report.sentencesLeftOut);
   const aboutFiles = new Set<number>();
+  /** A question for the household's documents as a whole ("What documents do we have?"), naming no one. */
+  const inventory = aboutLibrary(written[0] ?? "") && !READ_STATUS.test(written[0] ?? "") && membersNamedIn(household, written[0] ?? "").length === 0;
+  /** A point about one person's files becomes that person's list, as the library records it (once per person). */
+  const listPerson = (st: ModelStatement, whose: string): true => {
+    const key = -2 - household.members.findIndex((m) => baseName(m.name) === whose);
+    if (!aboutFiles.has(key)) { aboutFiles.add(key); checked.push({ s: { ...st, text: libraryList(household, whose), person: null, conditions: [], alternativeGroup: null }, found: null, amount: null, person: null, note: null, libraryPerson: whose }); }
+    return true;
+  };
   /** Texts written here from the library's own record: never held to that record again. */
   const fromRecord = new Set<string>();
   /** A statement with no person whose quote is one member's own document: the cards it adds (those not in `had`) that have
@@ -3544,6 +3552,13 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
       }
       checked.push({ s: st, found: at, amount: r.amount, person, note: null, base: r.base ?? null, whole, stay: !r.amount.illustration && (st.perDay || !model.statements.some((x) => x.perDay)) ? stayPays(st, at, household, r.amount, written) : null, count: st.perDay || st.ofBill ? null : countPays(at, household, r.amount, written, st.conditions, st.rowConditions), bill: st.ofBill && !r.amount.illustration ? billAgainst(st, at, household, r.amount, written) : null });
     } else if (st.kind === "fact") {
+      // "What documents do we have?" naming no one: a point about one person's files is that person's list as the library
+      // records it, even when it quotes a page; the model's own pick of files left some out (live 16 Dec: "Desmond has the
+      // ... schedule" named 2 of his 11 documents).
+      if (found && inventory && !st.amount) {
+        const named = membersNamedIn(household, st.text);
+        if (named.length === 1 && listPerson(st, named[0])) continue;
+      }
       if (!found) {
         // A point about a file itself (whether it could be read, whom it is linked to) has no words on any page to quote: it
         // is stated from the library's own record of that file instead, in the server's words (release-set E2, E3).
@@ -3557,11 +3572,7 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
         // For a question about the documents, a point about one person's files is that person's list, as the library records it.
         const named = membersNamedIn(household, st.text);
         const whose = person ?? (named.length === 1 ? named[0] : null);
-        if (di < 0 && aboutLibrary(written[0] ?? "") && whose) {
-          const key = -2 - household.members.findIndex((m) => baseName(m.name) === whose);
-          if (!aboutFiles.has(key)) { aboutFiles.add(key); checked.push({ s: { ...st, text: libraryList(household, whose), person: null, conditions: [], alternativeGroup: null }, found: null, amount: null, person: null, note: null, libraryPerson: whose }); }
-          continue;
-        }
+        if (di < 0 && aboutLibrary(written[0] ?? "") && whose && listPerson(st, whose)) continue;
         // A point about several files at once ("The other documents (D1, D2, ...) were read") is stated as the library's count.
         if (di < 0 && /\bD\d+\b/.test(st.text) && ABOUT_FILE.test(st.text)) {
           if (!aboutFiles.has(-1)) { aboutFiles.add(-1); checked.push({ s: { ...st, text: libraryCount(household), person: null, conditions: [], alternativeGroup: null }, found: null, amount: null, person: null, note: null, libraryCount: true }); }
@@ -3591,6 +3602,28 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
       const point = { s: { ...base, kind: "fact", text: libraryFact(household, d), person: null, conditions: [], alternativeGroup: null }, found: null, amount: null, person: null, note: null, libraryDoc: di } as Checked;
       checked.push(point); filePoints.push(point); aboutFiles.add(di);
     });
+  }
+  // Once one person's list is given for "What documents do we have?", every person with documents gets theirs, after it,
+  // and a document linked to no one is said too: an inventory answer never leaves a document out (live 16 Dec: CareShield
+  // Life, the information booklet and others went unnamed).
+  if (inventory && checked.some((c) => c.libraryPerson)) {
+    const at = checked.length - [...checked].reverse().findIndex((c) => c.libraryPerson);
+    const template = checked[at - 1];
+    const live = household.documents.filter((d) => !d.supersededAt);
+    const more: Checked[] = [];
+    for (const m of household.members) {
+      const whose = baseName(m.name), key = -2 - household.members.indexOf(m);
+      if (aboutFiles.has(key) || !live.some((d) => d.linkedPeople.some((p) => baseName(p) === whose))) continue;
+      aboutFiles.add(key);
+      more.push({ ...template, s: { ...template.s, text: libraryList(household, whose) }, libraryPerson: whose });
+    }
+    household.documents.forEach((d, di) => {
+      if (d.supersededAt || d.linkedPeople.length || aboutFiles.has(di)) return;
+      aboutFiles.add(di);
+      const point = { ...template, s: { ...template.s, text: libraryFact(household, d) }, libraryPerson: undefined, libraryDoc: di } as Checked;
+      more.push(point); filePoints.push(point);
+    });
+    checked.splice(at, 0, ...more);
   }
   report.filesListed = [...new Set(filePoints.map((c) => household.documents[c.libraryDoc!].policyId))];
   // With every file not read in full listed from the record, the model's own count of them goes from the bottom line: one
