@@ -666,9 +666,10 @@ async function fillHouseholdCurrency(accountId: string, rows: PremiumRecordRow[]
     // currency wins over the household's (DC 22 Nov). A limit in another currency ("covered up to USD 50,000" on a travel
     // plan) never gives the premium its currency (TE2 #966).
     const lettered = new Set(own.flatMap((p) => p.text.split("\n").filter((l) => KEY_AMOUNT_LINE.test(l)).flatMap((l) => currenciesNamed(l))).filter((c) => c !== "$"));
-    // Any other currency lettered anywhere in the document (a benefit or limit in US$) holds it: which one is the
+    // Any other currency lettered anywhere in the document or another document of the same policy (a benefit or limit in
+    // US$) holds it: which one is the
     // premium's is then not known.
-    const anywhere = new Set(own.flatMap((p) => currenciesNamed(p.text)).filter((c) => c !== "$"));
+    const anywhere = new Set([...own.map((p) => p.text), ...related].flatMap((t) => currenciesNamed(t)).filter((c) => c !== "$"));
     if (lettered.size === 1 && anywhere.size === 1) { row.currency = [...lettered][0]; continue; }
     if (lettered.size || anywhere.size > 1) continue;
     if (!household) continue;
