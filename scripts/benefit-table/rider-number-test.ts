@@ -12,6 +12,8 @@ test("a rider printed 'of policy no. X' names its number once (TE2 round 36 #7)"
   assert.equal(riderNamesNumber("policy no. CRL-771201", "CRL-77120"), false);
   assert.equal(riderNamesNumber("policy no. 9CRL-77120", "CRL-77120"), false);
   assert.equal(riderNamesNumber("plan 12", "12"), false);
+  assert.equal(riderNamesNumber("policy no. CRL-77120-01", "CRL-77120"), false);
+  assert.equal(riderNamesNumber("policy no. CRL-77120 dated 1 May 2026", "CRL-77120"), true);
   assert.equal(riderNamesNumber(null, "CRL-77120"), false);
   assert.equal(riderNamesNumber("policy no. CRL-77120", null), false);
 });

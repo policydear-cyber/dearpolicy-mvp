@@ -11,7 +11,8 @@ export function riderNamesNumber(riderOf: string | null | undefined, policyNumbe
     let joined = "";
     for (let j = i; j < words.length && joined.length < n.length; j++) {
       joined += words[j];
-      if (joined === n) return true;
+      // "CRL-77120-01" is a different number: the run must not go on into more digits (TE2 #958).
+      if (joined === n) return !/^\d/.test(words[j + 1] ?? "");
     }
   }
   return false;
