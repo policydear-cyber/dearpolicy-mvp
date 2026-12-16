@@ -241,12 +241,12 @@ export type TablePremiumDocument = { insurer: string | null; policyNumber?: stri
 /** A sentence that says, plainly and of the premium itself, that the employer pays it ("Premium is paid by the employer",
  * "Premiums are fully borne by your employer"). Never one that hedges, shares or denies it ("not paid by", "unless", "if",
  * "part of", "employee contribution"): when unsure, nothing is said and the usual line stays (TE2 round 36 #2). */
-const EMPLOYER_PAYS = /\bpremiums?\b[^.;\n]{0,40}?\b(?:is|are)\s+(?:(?:fully|entirely|wholly)\s+)?(?:paid|borne|funded)\s+(?:in\s+full\s+|fully\s+|entirely\s+|wholly\s+)?by\s+(?:the\s+|your\s+)?(?:employer|company)\b/i;
+const EMPLOYER_PAYS = /\bpremiums?\b[^.;\n]{0,40}?\b(?:is|are)\s+(?:(?:fully|entirely|wholly)\s+)?(?:paid|borne|funded)\s+(?:in\s+full\s+|fully\s+|entirely\s+|wholly\s+)?by\s+(?:the\s+|your\s+)?employer\b/i;
 const EMPLOYER_HEDGE = /\b(?:not|no|unless|if|except|partly|partially|part|portion|share|shared|contribut\w*|co-?pay\w*|until|when|whether|may|might|only|first|years?|staff|grades?|employees?|dependa?ents?|spouse|child(?:ren)?|family|eligible|category|class|level|above|below)\b/i;
 /** Any sentence that puts a premium or its cost on someone other than the employer ("premium for dependants is paid by the
  * employee", "deducted from your salary", "optional at your own cost") means the document does not say the employer pays
  * for everyone on it: no employer-paid reason at all (TE2 #956). */
-const SELF_PAYS_PARTY = /\b(?:employees?|dependa?ents?|spouses?|child(?:ren)?|family|salary|payroll|insured\s+person|policyholder|you|your)\b/i;
+const SELF_PAYS_PARTY = /\b(?:members?|member's|insured|life\s+assured|participants?|employees?|dependa?ents?|spouses?|child(?:ren)?|family|salary|payroll|insured\s+person|policyholder|you|your)\b/i;
 const PREMIUM_WORD = /\b(?:premiums?|costs?|contributions?|charges?)\b/i;
 const SELF_PAYS_ANY = /\b(?:own\s+(?:cost|expense|account)|your\s+(?:cost|expense)|deducted\s+from|payroll\s+deduction|salary\s+deduction|self-?funded|employee-?paid|voluntary)\b/i;
 /** A premium amount anywhere else in the document (PDF tables split label and figure across lines): "Premium for dependants:
@@ -257,12 +257,15 @@ const PREMIUM_AMOUNT = new RegExp(String.raw`\b(?:premiums?|contributions?|giro|
  * line's heading is a different thing. */
 const AMOUNT_THEN_PREMIUM = new RegExp(String.raw`${MONEY}[\d,.]*[^.;\n]{0,40}?\b(?:premiums?|contributions?|giro|deducted|payable)\b`, "i");
 const RECURRING_AMOUNT = new RegExp(String.raw`${MONEY}[\d,.]*\s*(?:(?:per|a|an|each|\/)\s*(?:month|year|annum|quarter|mth|yr)\b|(?:monthly|annually|yearly|quarterly|p\.?\s?a\.?)(?![a-z]))`, "i");
+const OTHER_PAYER = /\b(?:premiums?|contributions?)\b[^.;]{0,80}?\b(?:paid|payable|borne|funded|deducted|recovered|collected)\s+(?:in\s+full\s+|fully\s+)?(?:by|from)\s+\S/i;
 export function employerPaysPremium(text: string): boolean {
   // Veto checks read the document as one run of text, so a label and its figure on separate lines are seen together.
   const joined = text.replace(/\s+/g, " ");
   const runs = joined.split(/(?<=[.;])\s+/);
   if (SELF_PAYS_ANY.test(joined) || PREMIUM_AMOUNT.test(joined) || AMOUNT_THEN_PREMIUM.test(text) || RECURRING_AMOUNT.test(joined)) return false;
   if (runs.some((s) => PREMIUM_WORD.test(s) && !EMPLOYER_PAYS.test(s) && /\b(?:paid|payable|borne|funded|deducted)\b/i.test(s) && SELF_PAYS_PARTY.test(s))) return false;
+  // Any premium said to be paid by or from someone who is not the employer ("payable by the member", "borne by Mr Tan").
+  if (runs.some((s) => OTHER_PAYER.test(s.replace(/\bby\s+(?:the\s+|your\s+)?employer\b/gi, "")))) return false;
   return text.split(/(?<=[.;])\s+|\n+/).some((s) => EMPLOYER_PAYS.test(s) && !EMPLOYER_HEDGE.test(s));
 }
 /** Words that say a policy has ended, said of it rather than of what may happen: "terminated with effect from", "cancelled

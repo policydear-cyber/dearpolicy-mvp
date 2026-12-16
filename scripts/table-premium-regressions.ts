@@ -583,7 +583,7 @@ test("the currency-not-stated note names each policy once and counts those beyon
 });
 
 test("a certificate that plainly prints the employer pays the premium: said so, no upload asked (TE2 round 36 #2)", () => {
-  for (const yes of ["Premium is paid by the employer.", "Premiums are fully borne by your employer.", "The premium for this plan is paid in full by the Company.", "Note: premiums are funded by the employer"])
+  for (const yes of ["Premium is paid by the employer.", "Premiums are fully borne by your employer.", "Note: premiums are funded by the employer"])
     assert.equal(employerPaysPremium("Group Hospital and Surgical\n" + yes), true, yes);
   for (const no of ["Premium is not paid by the employer.", "If the premium is paid by the employer, no receipt is issued.", "Part of the premium is paid by the employer.",
     "Premium is paid by the employer and the employee contribution is S$20.", "The employer may pay the premium.", "Premium is paid by the employee.", "Paid by employer",
@@ -596,7 +596,11 @@ test("a certificate that plainly prints the employer pays the premium: said so, 
     // A premium amount elsewhere, even split across table lines or with no paid-by words (TE2 #956 round 2).
     "Premium is paid by the employer.\nPremium for dependants:\nS$420 a year, payable by the insured person.",
     "Premium is paid by the employer.\nDependant cover: S$35 per month.", "Premium is paid by the employer.\nTop-up plan premium S$200 a year is deducted via GIRO.",
-    "Premium is paid by the employer.\nMonthly premium\nS$12.50"])
+    "Premium is paid by the employer.\nMonthly premium\nS$12.50",
+    // Any other payer, named in any words (Critic #956), and "the Company", which a wording uses for the insurer.
+    "Premium is paid by the employer. Additional premium for riders is payable by the member.", "Premium is paid by the employer\nPremium for additional cover is borne by Mr Tan.",
+    "Basic premium is paid by the employer and the extra premium is deducted from your salary.", "Premium is paid by the Company.",
+    "Premium is paid by the employer for employees only; dependants pay their own."])
     assert.equal(employerPaysPremium(no), false, no);
   // Sums insured and daily benefits printed with no premium word or period keep the employer-paid reason.
   assert.equal(employerPaysPremium("Group Term Life\nSum insured S$200,000\nRoom and board S$100 per day\nPremium is paid by the employer."), true);
