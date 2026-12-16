@@ -21,6 +21,7 @@ import { ensureLedgerSchema } from "@/lib/ledger/store";
 import { normalizeCurrencyCode } from "@/lib/format/currency";
 import { statedCurrencyCode } from "@/lib/policies/benefit-rows";
 import { trustedPolicyStatePredicate } from "@/lib/policies/trusted";
+import { documentName } from "@/lib/policies/document-name";
 import { LEDGER_READ_FAILURE_KEY,READ_FAILURE_REASON,latestReadFailureNotes,readFailureCode,readFailureState,type ReadFailureCode } from "@/lib/policies/read-failures";
 import { UNTRUSTED_DOCUMENT_NOTICE,cachedReading,ensureEvidenceSchema,readingModelIdentity } from "@/lib/documents/evidence";
 import { annotateLedgerEvidence,markConflicts } from "@/lib/documents/evidence-store";
@@ -421,8 +422,10 @@ export async function ledgerReadDocuments(accountId:string):Promise<LedgerReadDo
   // for one: listing them said "Reading its benefits for Coverage…" on Documents forever.
   if(await benefitTableOwnsReading(accountId))return [];
   await ensureLedgerSchema();
-  const docs=(await query<{id:string;name:string}>(
-    `SELECT p.id::text AS id,coalesce(p.product_name,p.original_filename) AS name FROM policies p WHERE p.account_id=$1 AND p.processing_status='ready' AND p.ledger_read_at IS NULL AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")}
+  // Named as every other page names a document (documentName): a failed or unreadable document is the one most likely to
+  // have no product name, and its raw file name is never shown (new-household score round 28: "ab-scan.pdf" on Schedule).
+  const docs=(await query<{id:string;product_name:string|null;original_filename:string;insurer:string|null;document_role:string|null;policy_number:string|null}>(
+    `SELECT p.id::text AS id,p.product_name,p.original_filename,p.insurer,p.document_role,p.policy_number FROM policies p WHERE p.account_id=$1 AND p.processing_status='ready' AND p.ledger_read_at IS NULL AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")}
        AND EXISTS(SELECT 1 FROM policy_pages pg WHERE pg.account_id=p.account_id AND pg.policy_id=p.id)
        AND EXISTS(SELECT 1 FROM policy_members pm WHERE pm.account_id=p.account_id AND pm.policy_id=p.id) ORDER BY p.created_at`,[accountId])).rows;
   // The latest failure of either read (lib/policies/read-failures.ts), so Benefits says the same about this document.
@@ -431,7 +434,7 @@ export async function ledgerReadDocuments(accountId:string):Promise<LedgerReadDo
   return docs.map(d=>{
     const note=notes.get(d.id),retryAfter=note?.retryAfter??null;
     const state:LedgerReadState=current===d.id?"reading":!note?"waiting":readFailureState(note,now);
-    return {policyId:d.id,name:d.name,state,reasonCode:note?.reasonCode??null,reason:note?READ_FAILURE_REASON[note.reasonCode]:null,
+    return {policyId:d.id,name:documentName(d),state,reasonCode:note?.reasonCode??null,reason:note?READ_FAILURE_REASON[note.reasonCode]:null,
       attempts:note?.attempts??0,lastFailedAt:note?.lastFailedAt??null,retryAfter};
   });
 }

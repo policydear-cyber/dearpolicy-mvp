@@ -8,6 +8,7 @@ import path from "node:path";
 import { pool,query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
+import { documentName } from "@/lib/policies/document-name";
 import { structuredCompletion } from "@/lib/ai/llm";
 import { readCatalogCheckpoint,writeCatalogCheckpoint } from "@/lib/policies/catalog-checkpoint";
 import { hasQuote } from "@/lib/chat/facts";
@@ -364,9 +365,9 @@ export async function readWhateverIsStillUnread(args:{accountId:string;policyIds
   deadline:number;documentsPerTurn?:number;report?:(stage:string)=>void}){
   if(!args.policyIds.length)return {benefits:0,conditions:0,unread:0};
   await ensureConditionSchema().catch(()=>{});
-  type Pending={id:string;name:string;product_name:string|null;needs_benefits:boolean;needs_conditions:boolean};
+  type Pending={id:string;product_name:string|null;original_filename:string;insurer:string|null;document_role:string|null;policy_number:string|null;needs_benefits:boolean;needs_conditions:boolean};
   const pending=await query<Pending>(
-    `SELECT p.id,coalesce(p.product_name,p.original_filename) AS name,p.product_name,
+    `SELECT p.id,p.product_name,p.original_filename,p.insurer,p.document_role,p.policy_number,
             (p.benefits_indexed_at IS NULL) AS needs_benefits,
             (p.conditions_indexed_at IS NULL) AS needs_conditions
        FROM policies p
@@ -385,12 +386,12 @@ export async function readWhateverIsStillUnread(args:{accountId:string;policyIds
     if(!pages.length){unread++;continue;}
     try{
       if(document.needs_benefits){
-        args.report?.("Reading the benefit rules in "+document.name);
+        args.report?.("Reading the benefit rules in "+documentName(document));
         benefits+=await catalogueDocument({accountId:args.accountId,policyId:document.id,
           productName:document.product_name,pages});
       }
       if(document.needs_conditions){
-        args.report?.("Reading the exclusions and waiting periods in "+document.name);
+        args.report?.("Reading the exclusions and waiting periods in "+documentName(document));
         conditions+=await catalogueConditions({accountId:args.accountId,policyId:document.id,
           productName:document.product_name,pages});
       }
