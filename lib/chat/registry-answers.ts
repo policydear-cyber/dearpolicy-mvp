@@ -104,7 +104,13 @@ const policyKey = (d: Doc) => (d.number ?? d.groupNumber ?? d.product ?? d.file)
 const isPaper = (d: Doc) => PAPER_ROLES.test(d.role ?? "");
 /** The date a document carries: its own printed date, the payment it records, or the date its cover starts. */
 const dateOf = (d: Doc) => d.dated ?? d.paid ?? d.start;
-const describe = (d: Doc) => d.title + (d.role && ROLE_NAME[d.role] ? " " + ROLE_NAME[d.role] : "");
+/** The title and what kind of paper it is, the kind left out when the title already ends with it: a title made from the
+ * insurer and kind ("Orchid Life letter") never reads "Orchid Life letter letter from the insurer" (Critic #922 LOW). */
+const describe = (d: Doc) => {
+  const role = d.role && ROLE_NAME[d.role] ? ROLE_NAME[d.role] : "";
+  const kindWord = role.split(" ")[0];
+  return d.title + (role && !new RegExp("\\b(?:" + esc(role) + "|" + esc(kindWord) + ")(?:\\s*\\(ending [^)]*\\))?$", "i").test(d.title) ? " " + role : "");
+};
 /** A letter's or notice's own printed heading ("Confirmation of reinstatement"), which its file name used to carry: the
  * answer says which paper it is without ever showing a file name. */
 async function headingsOf(accountId: string, ds: Doc[]): Promise<Map<string, string>> {

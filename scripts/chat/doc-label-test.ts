@@ -68,6 +68,7 @@ t("policy-set answers (newest document, page counts, documents on file) never pr
   const src = readFileSync("lib/chat/registry-answers.ts", "utf8");
   // .file is read once to load it and once as an internal grouping key, never into answer text.
   const uses = [...src.matchAll(/\b\w+(?:\(ds\))?\.file\b/g)].map((m) => src.slice(src.lastIndexOf("\n", m.index!) + 1, src.indexOf("\n", m.index!)).trim());
+  assert.match(src, /const describe = \(d: Doc\) => \{\n  const role = /, "describe leaves out a kind the title already ends with");
   assert.ok(uses.every((l) => /^const policyKey = |r\.file \?\? "Document"/.test(l)), uses.join("\n"));
 });
 console.log(`doc labels: ${passed} passed, 0 failed`);
