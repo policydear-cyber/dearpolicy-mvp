@@ -47,6 +47,13 @@ async function main() {
     const us = await household("Test household bare dollar US$", "USD", plain);
     const other = await household("Test household bare dollar, other currency printed", "USD", "Example Term Life\nPolicy no. EL-5005\nSum insured S$200,000\nMonthly premium: $85.00");
     const sgHome = await household("Test household bare dollar, foreign limit", "SGD", "Example Term Life\nPolicy no. EL-5005\nMonthly premium: $85.00\nOverseas emergency treatment: covered up to USD 50,000.");
+    const twoDocs = await household("Test household bare dollar, endorsement in another currency", "SGD", "Example Term Life\nPolicy no. EL-5005\nSum insured S$200,000\nMonthly premium: $85.00");
+    {
+      const b = randomUUID();
+      await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
+        VALUES($1,$2,$3,'Example Term Life','Example Life Co','EL-5005','Life',$4,$4,'ready','scan_clean',true,'endorsement',80)`, [b, twoDocs.id, twoDocs.member.id, `${b}.pdf`]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [twoDocs.id, b, "Endorsement\nPolicy no. EL-5005\nOverseas treatment limit US$100,000"]);
+    }
     const mixed = await household("Test household bare dollar, two currencies printed", "USD", "Example Term Life\nPolicy no. EL-5005\nSum insured S$200,000\nDeath benefit US$100,000\nMonthly premium: $85.00");
     const unset = await household("Test household bare dollar, no setting", null, plain);
 
@@ -70,6 +77,10 @@ async function main() {
       const s = await summarisePremiums(sgHome.id, sgHome.member);
       assert.equal(s.items[0]?.currencyStated, false, JSON.stringify(s.items[0]));
       assert.notEqual(s.items[0]?.currency, "USD");
+    });
+    await test("another document of the same policy lettering another currency holds the premium", async () => {
+      const s = await summarisePremiums(twoDocs.id, twoDocs.member);
+      assert.equal(s.items[0]?.currencyStated, false, JSON.stringify(s.items[0]));
     });
     await test("a page that letters two currencies keeps the premium unstated", async () => {
       const s = await summarisePremiums(mixed.id, mixed.member);

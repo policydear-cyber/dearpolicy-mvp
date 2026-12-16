@@ -17,7 +17,8 @@ import { activePredicate } from "@/lib/lifecycle/scopes";
 import { SHORT_TERM_DAYS, samePolicyNumber, type PersonCover } from "@/lib/benefit-table/assemble";
 import { isRiderOwnPremium, sameRiderName } from "@/lib/policies/rider-premium";
 import { printedDay } from "@/lib/benefit-table/dates";
-import { longDate, printedReinstatement, printedStatus } from "@/lib/chat/policy-status";
+import { longDate, printedStatus } from "@/lib/chat/policy-status";
+import { lapseIsFor, printedPolicyLapse, type PrintedLapse } from "@/lib/policies/printed-lapse";
 import { canonicalDeathInsurer } from "@/lib/claims/death-evidence";
 import { formatMoney, normalizeCurrencyCode, statedCurrencyCode } from "@/lib/format/currency";
 import { loadPolicyInventory, normalizedIdentifier } from "@/lib/policies/inventory";
@@ -620,7 +621,7 @@ const WORDING_ROLES = new Set(["policy_wording", "product_summary", "benefit_gui
 const insurerKey = (name: string | null | undefined) => String(name ?? "").toLowerCase().replace(/\b(?:ltd|limited|plc|pte|bhd|berhad|inc|co|company|insurance|assurance|the)\b/g, "").replace(/[^a-z0-9]+/g, "");
 type FiledPremium = { member_id: string; doc_id: string | null; policy_id_text: string | null; source_id: string | null; policy_number: string | null; owner: string; insurer: string | null };
 /** Shared across one household's summaries, so a household question reads the filed premiums once. */
-export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]>; lapsed?: Promise<Set<string>> };
+export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]>; lapsed?: Promise<Map<string, PrintedLapse>> };
 /** Every premium on file under an active family member who still holds its active document (linked to it, or it is
  * theirs and linked to no one): a member removed from the policy is not who pays for it now. */
 function filedPremiums(accountId: string): Promise<FiledPremium[]> {
@@ -634,13 +635,11 @@ function filedPremiums(accountId: string): Promise<FiledPremium[]> {
           OR (sp.family_member_id=pr.family_member_id AND NOT EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=sp.id AND pm.account_id=sp.account_id)))`,
     [accountId]).then((r) => r.rows);
 }
-const POLICY_LAPSED = /\b(?:this|the|your)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:has\s+)?lapsed\b/i;
-const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
+/** A line that prints a premium or the sum insured: the amounts whose lettered currency a bare premium shares. */
+const KEY_AMOUNT_LINE = /\b(?:premiums?|contributions?|sum\s+(?:insured|assured))\b/i;
 /** Records with no currency of their own (none, or a bare "$") take the household's currency when the household chose one
  * and householdCurrencyPages allows it for the page the premium was read from: no page of the document, and no other
  * document of the same policy number, names another currency. Fills `currency` in place; returns the ids it filled. */
-/** A line that prints a premium or the sum insured: the amounts whose lettered currency a bare premium shares. */
-const KEY_AMOUNT_LINE = /\b(?:premiums?|contributions?|sum\s+(?:insured|assured))\b/i;
 async function fillHouseholdCurrency(accountId: string, rows: PremiumRecordRow[]): Promise<Set<string>> {
   const filled = new Set<string>();
   const bare = rows.filter((row) => !statedCurrencyCode(row.currency) && !!row.record_doc_id);
@@ -667,8 +666,7 @@ async function fillHouseholdCurrency(accountId: string, rows: PremiumRecordRow[]
     // plan) never gives the premium its currency (TE2 #966).
     const lettered = new Set(own.flatMap((p) => p.text.split("\n").filter((l) => KEY_AMOUNT_LINE.test(l)).flatMap((l) => currenciesNamed(l))).filter((c) => c !== "$"));
     // Any other currency lettered anywhere in the document or another document of the same policy (a benefit or limit in
-    // US$) holds it: which one is the
-    // premium's is then not known.
+    // US$) holds it: which one is the premium's is then not known.
     const anywhere = new Set([...own.map((p) => p.text), ...related].flatMap((t) => currenciesNamed(t)).filter((c) => c !== "$"));
     if (lettered.size === 1 && anywhere.size === 1) { row.currency = [...lettered][0]; continue; }
     if (lettered.size || anywhere.size > 1) continue;
@@ -683,40 +681,25 @@ async function fillHouseholdCurrency(accountId: string, rows: PremiumRecordRow[]
 }
 /** The documents among these records' own that print the policy lapsed (printedStatus "lapsed") with no later
  * reinstatement printed. */
-/** Whether these pages print the policy itself lapsed, with no later reinstatement. */
-function pagesPrintLapse(own: { page: number; text: string }[]): boolean {
-  const status = printedStatus(own, null, "9999-12-31");
-  if (status.state !== "lapsed") return false;
-  // Only the policy itself lapsing counts: "Rider lapsed on 1 May 2026. The basic plan remains in force." keeps the
-  // schedule's premium (TE2 #965). The sentence must name this/the/your policy, plan or cover as what lapsed, never a
-  // rider or benefit, and no page may say the policy or plan remains in force.
-  // The sentence that says what lapsed, cut at line breaks as well as sentence ends: the words of a heading or benefit row
-  // on the lines above ("Inpatient Hospital Benefit") are not part of it.
-  const sentences = own.flatMap((p) => p.text.split(/\n|(?<=[.!?])\s+/)).filter((x) => /\blapsed\b/i.test(x));
-  if (!sentences.some((x) => POLICY_LAPSED.test(x) && !/\b(?:riders?|benefits?|supplementary|add-?on)\b/i.test(x))) return false;
-  if (own.some((p) => STILL_IN_FORCE.test(p.text))) return false;
-  const back = printedReinstatement(own);
-  if (back && status.date && back.iso >= status.date) return false;
-  return true;
-}
 /** The same, once for the whole household: every document a premium record of the account was read from. A household
  * question reads each person's premiums in turn, and this keeps it one query, not one per person (r10 scale budget). */
-async function householdLapsedDocuments(accountId: string): Promise<Set<string>> {
+async function householdLapsedDocuments(accountId: string): Promise<Map<string, PrintedLapse>> {
   const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT pp.policy_id::text AS policy_id,pp.page_number,pp.text FROM policy_pages pp
      WHERE pp.account_id=$1 AND pp.policy_id IN (SELECT coalesce(pr.source_document_id,pr.policy_id) FROM premium_records pr WHERE pr.account_id=$1) ORDER BY pp.policy_id,pp.page_number`, [accountId]);
-  const ids = [...new Set(pages.rows.map((p) => p.policy_id))];
-  return new Set(ids.filter((id) => pagesPrintLapse(pages.rows.filter((p) => p.policy_id === id).map((p) => ({ page: p.page_number, text: p.text })))));
+  return lapsesOf(pages.rows);
 }
-async function lapsedRecordDocuments(accountId: string, rows: PremiumRecordRow[]): Promise<Set<string>> {
+async function lapsedRecordDocuments(accountId: string, rows: PremiumRecordRow[]): Promise<Map<string, PrintedLapse>> {
   const ids = [...new Set(rows.map((row) => row.record_doc_id).filter((x): x is string => !!x))];
-  if (!ids.length) return new Set();
+  if (!ids.length) return new Map();
   const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) ORDER BY page_number`, [accountId, ids]);
-  const out = new Set<string>();
-  for (const id of ids) {
-    const own = pages.rows.filter((p) => p.policy_id === id).map((p) => ({ page: p.page_number, text: p.text }));
-    if (!own.length) continue;
-    if (!pagesPrintLapse(own)) continue;
-    out.add(id);
+  return lapsesOf(pages.rows);
+}
+/** Each document's printed lapse (printedPolicyLapse), by document id. */
+function lapsesOf(rows: { policy_id: string; page_number: number; text: string }[]): Map<string, PrintedLapse> {
+  const out = new Map<string, PrintedLapse>();
+  for (const id of new Set(rows.map((p) => p.policy_id))) {
+    const lapse = printedPolicyLapse(rows.filter((p) => p.policy_id === id).map((p) => ({ page: p.page_number, text: p.text })));
+    if (lapse) out.set(id, lapse);
   }
   return out;
 }
@@ -761,8 +744,9 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   // A premium read from a document that prints the policy lapsed ("This policy lapsed on 1 March 2026") is not a current
   // cost: it is left out and said to be, the same as the table path (TE2 round 37 #1: a lapsed plan's US$120 a month was
   // counted beside its replacement's). A later reinstatement the document prints keeps it.
-  const lapsedDocs = !r.rows.some((row) => !!row.record_doc_id) ? new Set<string>() : memo ? await (memo.lapsed ??= householdLapsedDocuments(accountId)) : await lapsedRecordDocuments(accountId, r.rows);
-  const lapsedRows = r.rows.filter((row) => !!row.record_doc_id && lapsedDocs.has(row.record_doc_id));
+  const lapsedDocs = !r.rows.some((row) => !!row.record_doc_id) ? new Map<string, PrintedLapse>() : memo ? await (memo.lapsed ??= householdLapsedDocuments(accountId)) : await lapsedRecordDocuments(accountId, r.rows);
+  // In a file of several policies only the one whose number the lapse's page prints (TE2 #965).
+  const lapsedRows = r.rows.filter((row) => !!row.record_doc_id && lapseIsFor(lapsedDocs.get(row.record_doc_id) ?? null, row.policy_number));
   for (const name of new Set(lapsedRows.map((row) => row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy")))) if (!tableLeftOut.some((x) => x.name === name)) tableLeftOut.push({ name, why: "lapsed" });
   const current = r.rows.filter((row) => !lapsedRows.includes(row));
   const sharedElsewhere = current.filter((row) => !row.family_member_id && row.payer_id && row.payer_id !== member.id && countable(row));
