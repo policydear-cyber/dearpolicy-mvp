@@ -5,7 +5,7 @@
  *   npm run -s premiums:rider-own-premium-test */
 import assert from "node:assert/strict";
 import { RIDER_OWN_PREMIUM_NOTE, currentPremiumBasis, riderPremiumCountedIn, settleRiderPremiums } from "../../lib/rag/ingest";
-import { tablePremiumItems, type TablePremiumCover } from "../../lib/policies/premium-summary";
+import { summariseRecords, tablePremiumItems, type PremiumRecordRow, type TablePremiumCover } from "../../lib/policies/premium-summary";
 import { printedDay } from "../../lib/benefit-table/dates";
 
 let passed = 0; const failures: string[] = [];
@@ -64,6 +64,18 @@ const tcover = (product: string, premium: number, doc: string, cover = "Hospital
   documentPeriodFrom: "01/03/2026", documentPeriodTo: "01/03/2027", documentKind: "personal_proof", source: { documentId: doc, document: doc + ".pdf", page: 1, excerpt: "Annual premium" } as never,
   premiumSource: null, ended: null });
 const riderRecord = { policy_id: "rider-doc", policy_number: "HS-100200", product_name: "Harbour Shield Co-pay Rider", amount: "310", insurer: "Harbour", notes: RIDER_OWN_PREMIUM_NOTE };
+test("S1 a plan's record and its rider's own record of the same amount, number and person are two premiums (TE2 #954 BasicCare)", () => {
+  const rec = (id: string, policy: string, product: string, notes: string | null): PremiumRecordRow => ({ id, policy_id: policy, family_member_id: "grace", insurer: "Coral Assurance", product_name: product,
+    policy_number: "CRL-99100", amount: "310", currency: "SGD", frequency: "yearly", payment_date: null, period_start: null, created_at: "2026-12-16", notes });
+  const plan = rec("a", "doc-plan", "BasicCare", "Extracted current premium from personalised policy document");
+  const rider = rec("b", "doc-rider", "BasicCare Ward Rider", RIDER_OWN_PREMIUM_NOTE);
+  assert.deepEqual(summariseRecords([rider, plan]).map((i) => i.product_name).sort(), ["BasicCare", "BasicCare Ward Rider"]);
+  assert.deepEqual(summariseRecords([plan, rider]).map((i) => i.product_name).sort(), ["BasicCare", "BasicCare Ward Rider"]);
+  // Control: one policy filed twice under two plan names (no rider record) is still one premium, as before (#628).
+  assert.equal(summariseRecords([plan, rec("c", "doc-plan2", "Basic Care Plan", "Extracted current premium from personalised policy document")]).length, 1);
+  // Control: the rider's own record and the schedule's row for the same rider are one premium.
+  assert.equal(summariseRecords([rider, rec("d", "doc-plan", "BasicCare Ward Rider", "Rider premium printed on the schedule of BasicCare")]).length, 1);
+});
 test("T1 the base plan's table premium still counts beside a rider's own record on the same number", () => {
   const r = tablePremiumItems([tcover("Harbour Shield", 900, "sched")], [riderRecord], { id: "m1" }, TODAY);
   assert.deepEqual(r.items.map((i) => Number(i.amount)), [900]);

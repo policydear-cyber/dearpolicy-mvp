@@ -211,6 +211,10 @@ export function summariseRecords(rows: PremiumRecordRow[]): PremiumItem[] {
     const documents = new Set(group.map((r) => r.policy_id));
     const sameOwner = group.every((r) => r.family_member_id != null && r.family_member_id === group[0].family_member_id && (r.payer_id ?? null) === (group[0].payer_id ?? null));
     if (documents.size !== group.length || !sameOwner) continue;
+    // A rider's own record (RIDER_OWN_PREMIUM_NOTE) is one premium with another row only when both name that rider: a basic
+    // plan and its rider that cost the same are two premiums (TE2 #954: BasicCare S$310 + BasicCare Ward Rider S$310).
+    const riders = group.filter((r) => isRiderOwnPremium(r.notes));
+    if (riders.length && group.some((r) => riders.some((x) => x !== r && !sameRiderName(x.product_name, r.product_name)))) continue;
     for (const row of group.slice(1)) dropped.add(row);
   }
   const once = [...latest.values()].filter((row) => !dropped.has(row));
