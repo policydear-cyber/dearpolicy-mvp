@@ -84,11 +84,19 @@ for (const said of ["Every document you have uploaded was read.", "Every documen
     assert.match(out, /Heron Shield was not read in full/);
     assert.doesNotMatch(out, /Here is what your documents say/);
   });
-for (const said of ["Every document linked to Grace was read.", "Every page of the Heron Care Plus schedule was read.", "Every document you upload is read.",
+for (const said of ["Every document linked to Daniel was read.", "Every page of the Heron Care Plus schedule was read.", "Every document you upload is read.",
   "Not every document in DearPolicy was read.", "Every document in DearPolicy will be read.", "Every file was partly read."])
   test(`C10 control: about some documents, or not a claim that all were read: "${said}" stays`, () => assert.equal(bottom(house([FULL, PART]), said), said));
 for (const said of ["Every document you have uploaded was read.", "Every one of your documents was read."])
   test(`C11 control: all read in full: "${said}" stays`, () => assert.equal(bottom(house([FULL]), said), said));
+const DANS = doc("c", "Heron Travel", { uploadedFor: "Daniel Tern", linkedPeople: ["Daniel Tern"] } as Partial<Doc>);
+for (const said of ["Grace's documents were all read.", "Every document for Grace was read.", "Every document linked to Grace has been read.", "All of Grace's files were read."])
+  test(`P11 one person's documents (TE2 #935 MED): "${said}" is held to Grace's documents`, () => {
+    const out = bottom(house([FULL, PART, DANS]), said);
+    assert.match(out, /^Every document linked to Grace Tern was read, but Heron Shield was not read in full\./, out);
+  });
+for (const said of ["Daniel's documents were all read.", "Every document for Daniel was read.", "Grace's documents were not all read.", "Grace's documents were read in part."])
+  test(`C12 control: "${said}" stays (true of that person, or not a claim that all were read)`, () => assert.equal(bottom(house([FULL, PART, DANS]), said), said));
 console.log(`every read in part: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log(`  FAIL ${f}`);
 if (failures.length) process.exit(1);

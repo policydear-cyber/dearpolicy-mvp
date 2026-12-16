@@ -3224,9 +3224,18 @@ const EVERY_READ_OTHER = /\b(?:(?:your|the)\s+(?:documents|files|uploads)\s+(?:w
  * your library was read."). Never one about some of them: one naming a household member or "linked", one about the pages
  * of one document ("every page of …"), one in the present or future ("is read", "will be read"). */
 const EVERY_READ_ANY = /\b(?:every(?:\s+one)?|each|all|everything)\b(?:(?!\b(?:not|never|linked|of\s+(?:the|this|that|its|their|her|his)\b)|n't)[^.;!?])*?\b(?:documents?|files?|uploads?|pages?)\b(?:(?!\b(?:not|never|linked|of)\b|n't)[^.;!?])*?\b(?:was|were|has\s+been|have\s+been|had\s+been|got)\s+(?:all\s+)?(?:fully\s+|successfully\s+|properly\s+|completely\s+)?read\b(?!\s+(?:only\s+)?in\s+part)/i;
-function everyReadClaim(household: Household, live: HouseholdDocument[], x: string): string | null {
-  const any = EVERY_READ_ANY.test(x) && !/\bin\s+part\b|\bpartly\b|\bpartially\b/i.test(x) && membersNamedIn(household, x).length === 0;
-  if (!(EVERY_READ.test(x.trim()) || EVERY_READ_OTHER.test(x) || any) || /\b(?:not|never|n't)\b/i.test(x.split(/\b(?:every|each|all|everything|were|have)\b/i)[0])) return null;
+/** One person's documents all read, in any words ("Grace's documents were all read.", "Every document for Grace was
+ * read.", "Every document linked to Grace has been read."; TE2 #935 MED). Checked against that person's documents only. */
+const PERSON_EVERY_READ = /\b(?:every(?:\s+one)?|each|all)\b(?:(?!\b(?:not|never)\b|n't)[^.;!?])*?\b(?:was|were|has\s+been|have\s+been|had\s+been|got)\s+(?:all\s+|each\s+)?(?:fully\s+|successfully\s+|properly\s+|completely\s+)?read\b(?!\s+(?:only\s+)?in\s+part)|\b(?:documents|files|uploads)\b(?:(?!\b(?:not|never)\b|n't)[^.;!?])*?\b(?:were|have\s+been|had\s+been)\s+(?:all|each)\s+(?:fully\s+|successfully\s+|properly\s+|completely\s+)?read\b(?!\s+(?:only\s+)?in\s+part)/i;
+function everyReadClaim(household: Household, everyone: HouseholdDocument[], x: string): string | null {
+  const partWords = /\bin\s+part\b|\bpartly\b|\bpartially\b/i.test(x);
+  const people = membersNamedIn(household, x);
+  // A sentence about one person's documents is held to that person's documents, and says so.
+  const whose = people.length === 1 && !partWords && /\b(?:documents?|files?|uploads?)\b/i.test(x) && PERSON_EVERY_READ.test(x)
+    && !/\b(?:not|never|n't)\b/i.test(x.split(/\b(?:every|each|all|were|have)\b/i)[0]) ? people[0] : null;
+  const live = whose ? everyone.filter((d) => d.linkedPeople.some((p) => baseName(p) === baseName(whose))) : everyone;
+  const any = EVERY_READ_ANY.test(x) && !partWords && people.length === 0;
+  if (!whose && (!(EVERY_READ.test(x.trim()) || EVERY_READ_OTHER.test(x) || any) || /\b(?:not|never|n't)\b/i.test(x.split(/\b(?:every|each|all|everything|were|have)\b/i)[0]))) return null;
   const listOf = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
   const titles = (ds: HouseholdDocument[]) => ds.map((d) => fileTitle(household, d));
   const one = (n: number, a: string, b: string) => n === 1 ? a : b;
@@ -3240,6 +3249,7 @@ function everyReadClaim(household: Household, live: HouseholdDocument[], x: stri
     partly.length ? `${listOf(titles(partly))} ${one(partly.length, "was", "were")} not read in full` : ""].filter(Boolean);
   if (!parts.length) return null;
   const said = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+  if (whose) return reading.length || held.length || failed.length ? `Not every document linked to ${baseName(whose)} has been read: ${said}.` : `Every document linked to ${baseName(whose)} was read, but ${said}.`;
   return reading.length || held.length || failed.length ? `Not every document has been read: ${said}.` : `Every document was read, but ${said}.`;
 }
 /** "Two are linked to both Alex and Jamie", "3 of them are linked to Alex only": a count of the documents linked
