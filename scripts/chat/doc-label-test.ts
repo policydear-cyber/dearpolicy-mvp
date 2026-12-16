@@ -6,6 +6,7 @@
  *   node --import tsx scripts/chat/doc-label-test.ts
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { docLabel, letterHeading } from "@/lib/chat/document-questions";
 import { citeAnswerLines, type Provenance } from "@/lib/chat/answer-verification";
 
@@ -62,5 +63,11 @@ t("a letter says what it is by its own printed heading, never its insurer's name
   assert.equal(letterHeading("ORCHID LIFE\nCustomer Service\nNOTICE OF LAPSE", { insurer: null, product: null }), "Notice of lapse");
   assert.equal(letterHeading("RE: CLAIM DECISION FOR HOSPITALISATION\nDear Sir", d), "Claim decision for hospitalisation");
   assert.equal(letterHeading("MR LIM NOTICE\nJURONG WEST\nhello", d), null, "an honorific line never counts, whatever word it holds");
+});
+t("policy-set answers (newest document, page counts, documents on file) never print a file name", () => {
+  const src = readFileSync("lib/chat/registry-answers.ts", "utf8");
+  // .file is read once to load it and once as an internal grouping key, never into answer text.
+  const uses = [...src.matchAll(/\b\w+(?:\(ds\))?\.file\b/g)].map((m) => src.slice(src.lastIndexOf("\n", m.index!) + 1, src.indexOf("\n", m.index!)).trim());
+  assert.ok(uses.every((l) => /^const policyKey = |r\.file \?\? "Document"/.test(l)), uses.join("\n"));
 });
 console.log(`doc labels: ${passed} passed, 0 failed`);
