@@ -88,5 +88,19 @@ test("every row names the one person it is for: no doubt added; a row naming no 
   // A part of a name is not the name: "Dan" or "Tan" alone names no one.
   assert.match(sharedCoverText(both, daniel, daniel.covers[0], [q("Room and board", "for employee Tan")]) ?? "", /Maya Tan is also on this policy/);
 });
+test("a row with no figure (See the page) does not keep the doubt beside rows printed for this person (TE2 round 38 #5)", () => {
+  const wei = { id: "w", name: "Wei Lim", covers: [cover("family shield", "f1", null)] };
+  const kofi = { id: "k", name: "Kofi Lim", covers: [cover("family shield", "f1", null)] };
+  const fam = [wei, kofi];
+  const q = (benefit: string, qualifier: string | null) => ({ ...row(benefit, 1000000), qualifier } as SummaryRow);
+  const seePage = { benefit: "Annual premium for all insured persons", section: null, pays: "amount", figure: { kind: "none", why: "no figure printed" }, qualifier: null, fromDay: null, maxDays: null, conditions: [] } as unknown as SummaryRow;
+  assert.equal(sharedCoverText(fam, wei, wei.covers[0], [q("Hospital and Surgical: policy year limit", "for Wei Lim"), seePage]), null);
+  assert.equal(sharedCoverText(fam, kofi, kofi.covers[0], [q("Hospital and Surgical: policy year limit", "for Kofi Lim"), seePage]), null);
+  // A figure printed for the other person, or naming no one, still keeps it.
+  assert.match(sharedCoverText(fam, wei, wei.covers[0], [q("Hospital and Surgical: policy year limit", "for Kofi Lim"), seePage]) ?? "", /Kofi Lim is also on this policy/);
+  assert.match(sharedCoverText(fam, wei, wei.covers[0], [q("Hospital and Surgical: policy year limit", null), seePage]) ?? "", /Kofi Lim is also on this policy/);
+  // "As charged" or "Not covered" with no name still decides: it says what is paid.
+  assert.match(sharedCoverText(fam, wei, wei.covers[0], [q("Hospital and Surgical: policy year limit", "for Wei Lim"), asCharged("Outpatient care")]) ?? "", /Kofi Lim is also on this policy/);
+});
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`shared-cover: ${passed} passed, fetches 0`);

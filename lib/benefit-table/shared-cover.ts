@@ -39,6 +39,11 @@ export function sharedCoverText(people: PersonLike[], person: { id: string; name
   // sentence: a figure printed for someone else under this card is the case it exists for (Critic #955 MED 1).
   const own = nameKey(person.name), otherNames = people.filter((p) => p.id !== person.id).map((p) => nameKey(p.name)).filter(Boolean);
   const ownRow = (r: SummaryRow) => { const q = ` ${nameKey(`${r.benefit} ${r.qualifier ?? ""}`)} `; return !!own && q.includes(` ${own} `) && !otherNames.some((n) => n !== own && q.includes(` ${n} `)); };
-  if (rows.every(ownRow)) return null;
+  // A row that shows only "See the page" (no amount, no share, no "As charged" or "Not covered" verdict) cannot be read
+  // as someone else's figure, so it does not decide (TE2 round 38 #5: a family plan's "Annual premium for all insured
+  // persons, no figure printed" kept the doubt beside a limit printed "for Wei Lim"). An "As charged" or "Not covered" row
+  // still does: it says what is paid, and may say it for someone else.
+  const amountRow = (r: SummaryRow) => r.figure.kind !== "none" || !!r.figure.share || r.pays === "as_charged" || r.pays === "not_covered";
+  if (rows.filter(amountRow).every(ownRow)) return null;
   return sharedPolicyText(note, person.name, "an amount listed below");
 }
