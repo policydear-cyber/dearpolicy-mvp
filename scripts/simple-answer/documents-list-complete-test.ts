@@ -62,6 +62,20 @@ test("P6 a document still being read or that could not be read says so in the li
 test("C5 control: a question about one relative (\"my wife\") is not the household's list (TE2 #936 L1)", () => {
   assert.doesNotMatch(lines(QUOTED, "Which documents does my wife have?").join("\n"), /Mei Hartley has/);
 });
+test("C6 control (Critic #936 MED): a cover question mentioning the documents keeps a one-person condition and gets no lists", () => {
+  const wait = st("Rowan's plan has a 30-day waiting period.", "D1", "Example Shield policy schedule");
+  for (const q of ["What am I covered for in our documents?", "Do my documents say anything about waiting periods?", "Are the documents we uploaded enough to claim for a broken arm?"]) {
+    const t = lines([wait], q);
+    assert.deepEqual(t, [wait.text], q);
+  }
+});
+test("C7 control: in a list question, a one-person point that is not about files stays as written", () => {
+  const wait = st("Rowan's plan has a 30-day waiting period.", "D1", "Example Shield policy schedule");
+  assert.deepEqual(lines([wait], "What documents do we have?"), [wait.text]);
+});
+test("P7 other list wordings: \"Show me everything we've uploaded\", \"Which files are on file for us?\"", () => {
+  for (const q of ["Show me everything we've uploaded.", "Which files do we have?", "List our documents."]) assert.match(lines(QUOTED, q).join("\n"), /^Mei Hartley has 2 documents/m, q);
+});
 test("C1 control: a question naming a person gets only that person's list", () => {
   const t = lines(QUOTED, "What documents does Rowan have?").join("\n");
   assert.doesNotMatch(t, /Mei Hartley has/);

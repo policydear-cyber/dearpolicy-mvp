@@ -3368,6 +3368,13 @@ function basisOf(household: Household, c: Checked): string {
   return `${po.percent}% of ${c.person}'s ${cover ? cover + " " : ""}sum insured of ${formatMoney(currencyOf(po.baseAmount, c.base.found.excerpt, bdoc, c.base.found.page).sign, moneyFiguresIn(po.baseAmount)[0].value)} (${docLabel(household, bdoc)}, page ${c.base.found.page}${asOf})`;
 }
 
+/** A question for the household's list of documents: what/which/list/show … documents, files, uploads, the library or
+ * what is on file. */
+const INVENTORY_ASK = /^\s*(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?(?:what(?:[\u2019']s|\s+is|\s+are)?|which|list|show(?:\s+me)?|tell\s+me)\b[^?.!]*\b(?:documents?|files|uploads?|uploaded|paperwork|library|on\s+file)\b/i;
+/** Words that make it a question about what the documents say, not which documents there are. */
+const INVENTORY_NOT = /\b(?:cover(?:s|ed|age)?|pay(?:s|out)?|paid|claim\w*|benefits?|waiting|exclu\w+|conditions?|say|says|mention\w*|amount|limit|premium\w*|sum|deductible|excess|enough)\b/i;
+/** A point about whose files are whose ("Desmond has the … schedule"), not about cover. */
+const FILE_POINT = /\b(?:has|have|holds?|owns?|linked|uploaded|on\s+file)\b[^.;]*\b(?:documents?|files?|schedules?|certificates?|wordings?|booklets?|summar(?:y|ies)|leaflets?|policies|policy|uploads?|invoices?|receipts?|statements?)\b/i;
 /** One relative, named by relationship rather than by name. */
 const RELATIVE_WORDS = /\b(?:husband|wife|spouse|partner|son|daughter|child|kids?|baby|mother|mum|mom|father|dad|brother|sister|grand(?:mother|father|ma|pa|son|daughter|child)|(?:mother|father|son|daughter|brother|sister)-in-law)(?:[\u2019']s)?\b/i;
 /** Words that point at people without naming them: relationships and groups, in any household. */
@@ -3386,7 +3393,9 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
   /** A question for the household's documents as a whole ("What documents do we have?"), naming no one. */
   // "What's in our library?" counts too (TE2 #936 M1). A question about one relative ("my son's documents") does not: it
   // names someone, even without a name (TE2 #936 L1). A question about policies is about cover, not the list of files.
-  const inventory = (aboutLibrary(written[0] ?? "") || /\b(?:library|on\s+file)\b/i.test(written[0] ?? "")) && !READ_STATUS.test(written[0] ?? "")
+  // Only a question for the list itself ("What documents do we have?", "Show me everything we've uploaded"): never one that
+  // asks what the documents say about cover, pay, claims or terms (Critic #936 MED: "What am I covered for in our documents?").
+  const inventory = INVENTORY_ASK.test(written[0] ?? "") && !INVENTORY_NOT.test(written[0] ?? "") && !READ_STATUS.test(written[0] ?? "")
     && membersNamedIn(household, written[0] ?? "").length === 0 && !RELATIVE_WORDS.test(written[0] ?? "");
   /** A point about one person's files becomes that person's list, as the library records it (once per person). */
   const listPerson = (st: ModelStatement, whose: string): true => {
@@ -3563,7 +3572,7 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
       // "What documents do we have?" naming no one: a point about one person's files is that person's list as the library
       // records it, even when it quotes a page; the model's own pick of files left some out (live 16 Dec: "Desmond has the
       // ... schedule" named 2 of his 11 documents).
-      if (found && inventory && !st.amount) {
+      if (found && inventory && !st.amount && FILE_POINT.test(st.text)) {
         const named = membersNamedIn(household, st.text);
         if (named.length === 1 && listPerson(st, named[0])) continue;
       }
