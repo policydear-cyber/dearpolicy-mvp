@@ -76,12 +76,17 @@ async function main() {
       "The documents print premiums for Desmond's critical illness plan and trip, and for Charmaine's four plans. Most are monthly. Charmaine's Prudential PruLink premium has no frequency printed.");
     assert.equal(withoutNotAdded("A yearly figure needs to be calculated from them."), "");
     assert.equal(withoutNotAdded("This isn't a yearly total."), "");
+    assert.equal(withoutNotAdded("The annual premium total would have to be worked out from them."), "");
     // Controls: other words about totals or working out stay.
     // Critic #972: other totals, sums and calculations, and anything carrying an amount or a condition, stay as written.
     for (const keep of ["This is not a total loss cover; it pays S$10,000 if you are admitted.", "There is no total cap on claims, but a S$50,000 limit per condition applies.",
       "The deductible would have to be calculated by the insurer, so the claim may be less.", "Each premium has to be added up to your account at renewal.",
       "Not a sum you can rely on; the insurer decides.", "The sum insured is S$100,000, not a sum that covers cancer.",
-      "They are not added up, except the rider premium of S$10.08.", "There is no yearly total, but only if both are paid monthly.", "The yearly figure would have to be worked out, and the waiting period is 30 days."])
+      "They are not added up, except the rider premium of S$10.08.", "There is no yearly total, but only if both are paid monthly.", "The yearly figure would have to be worked out, and the waiting period is 30 days.",
+      // TE2 #972: each guard on its own, with no number or other condition word to save the sentence.
+      "There is no total cap on claims.", "This is no total loss cover.", "The premium is not added to your account.", "The rider premium is not added to the policy.", "There is no yearly total if both are paid monthly.",
+      "The overall cost would have to be worked out once the insurer confirms the rider.", "The overall premium figure would have to be worked out once the rider starts.", "The annual amount would have to be calculated by the insurer from your hospital bills.", "The annual amount would have to be calculated from your hospital bills.",
+      "The Shield premium is not added, as it is paid from MediSave.", "The group premium is not added, as it is paid by the employer.", "One premium is not added because its currency is not printed."])
       assert.equal(withoutNotAdded(keep), keep, keep);
     for (const keep of ["Your claim would have to be submitted within 30 days.", "The total permanent disability premium is S$20 a month.", "The payout is worked out from the sum insured.", "Not a single premium is missing."])
       assert.equal(withoutNotAdded(keep), keep, keep);
