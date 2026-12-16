@@ -67,7 +67,7 @@ function PersonPremiums({ person, step, people }: { person: Person; step: "owner
     <div className="premium-breakdown-list">
       {p.items.map(i=><PremiumRow item={i} key={i.id}/>)}
       {p.oneOff.map(i=><PremiumRow item={i} once key={i.id}/>)}
-      {noPremium(p)&&step&&<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>}
+      {noPremium(p)&&step&&!p.paidByEmployer&&<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>}
     </div>
     {p.oneOff.length>0&&<p className="note">A premium paid once, such as a single trip, is listed but not counted in the monthly or yearly cost.</p>}
     {p.note&&<LeftOutNote note={p.note}/>}

@@ -195,6 +195,21 @@ async function main() {
         assert.match(sentence[0], new RegExp(` and ${more} more\\b`), `${kind}: ${sentence[0]}`);
       }
     });
+    // A group certificate that says the employer pays: named as paid by the employer, no upload asked (TE2 round 36, item 2).
+    const grp = await household("Test household employer-paid group cover");
+    const dan = await grp.person("Dan Lee", "self"), maya = await grp.person("Maya Lee", "child");
+    await grp.policy(dan.id, [dan.id, maya.id], "Group Hospital and Surgical", "GHS-501", "Health", "Certificate of insurance\nInsured: Dan Lee; dependant child Maya Lee\nPremium is paid by the employer.", "Example Mutual Ltd", "certificate");
+    await grp.policy(maya.id, [maya.id], "Group Dental", "GD-77", "Health", "Certificate of insurance\nPremium is paid by the employer. Premium for dependants is paid by the employee.", "Example Mutual Ltd", "certificate");
+    await test("an employer-paid certificate is named as paid by the employer, never as missing a premium to upload", async () => {
+      const s = await summarisePremiums(grp.id, dan);
+      assert.deepEqual(s.missing, [], JSON.stringify(s.missing));
+      assert.equal(s.note, "The total leaves out Group Hospital and Surgical: its document says the employer pays the premium.");
+      assert.equal(s.uploadCanHelp, false); assert.equal(s.paidByEmployer, true);
+      // A certificate that leaves the dependants' premium to the employee is not plain: still missing, upload still helps.
+      const m = await summarisePremiums(grp.id, maya);
+      assert.deepEqual(m.missing, ["Group Dental"], JSON.stringify(m));
+      assert.equal(m.paidByEmployer, false); assert.equal(m.uploadCanHelp, true);
+    });
   } finally {
     for (const a of accounts) await query("DELETE FROM accounts WHERE id=$1", [a]).catch(() => undefined);
   }

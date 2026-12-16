@@ -312,6 +312,8 @@ jobs:
         run: npm run policies:schedule-repeats-test
       - name: Payments says once what to do about a premium a total leaves out
         run: npm run policies:left-out-next-step-test
+      - name: A premium the employer pays, as its certificate says, is named so and no upload is asked for
+        run: npm run premiums:employer-paid-test
       - name: Payments frequency shown in one case
         run: npm run policies:shown-frequency-test
 

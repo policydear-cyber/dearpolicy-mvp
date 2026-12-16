@@ -12,6 +12,7 @@
  * as missing rather than silently counted as zero.
  */
 import { uploadCanHelp } from "./left-out-upload";
+import { employerPaysPremium } from "./employer-paid";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { SHORT_TERM_DAYS, samePolicyNumber, type PersonCover } from "@/lib/benefit-table/assemble";
@@ -61,7 +62,9 @@ export type PremiumSummary = { monthly: number; annual: number; cashAnnual: numb
   /** Policies on file with no premium evidence: the total leaves them out. */
   missing: string[]; complete: boolean; note: string | null;
   /** True when uploading a document could get a left-out premium counted (lib/policies/left-out-upload.ts). */
-  uploadCanHelp?: boolean };
+  uploadCanHelp?: boolean;
+  /** Every left-out premium is one the employer pays, as its documents say (paidByEmployerOnly). */
+  paidByEmployer?: boolean };
 
 // "S$1,050.00 is payable from MediSave" (amount first) or "MediSave
 // deduction S$1,050" (amount after). The amount-first form is tried first so
@@ -232,6 +235,8 @@ const gone = (c: TablePremiumCover) => !!c.ended || !!c.notInForce;
  * cover the reading gave no number still has its document's), and whether its pages
  * say the policy lapsed or ended (lib/chat/policy-status.ts printedStatus). */
 export type TablePremiumDocument = { insurer: string | null; policyNumber?: string | null; lapsedOrEnded: boolean;
+  /** Its pages say plainly that the employer pays the premium (lib/policies/employer-paid.ts): no upload can add one. */
+  employerPaid?: boolean;
   /** Pages that say the policy ended (ENDED_WORDS): a premium printed on one is not a current cost. */
   endedPages?: number[] };
 /** Words that say a policy has ended, said of it rather than of what may happen: "terminated with effect from", "cancelled
@@ -283,7 +288,7 @@ function samePolicy(a: PolicyHint, b: PolicyHint): "same" | "maybe" | "different
  * premium is already counted, two documents give it a premium, or how often or in what currency it is paid is not plain. */
 /** What a left-out premium's document does not say, when it is exactly one thing. */
 export type Unsaid = "frequency" | "currency";
-export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" | "two_documents" | "unclear" | "unread" | "unread_old" };
+export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" | "two_documents" | "unclear" | "unread" | "unread_old" | "employer_paid" };
 
 /** A list in a Payments note: the first four, and how many more there are ("A, B, C, D and 2 more"). Nothing a total
  * leaves out is dropped from its note without being counted (TE, #719). */
@@ -299,6 +304,7 @@ export function tableLeftOutNote(tableLeftOut: TableLeftOut[], unsaid: Map<strin
     two_documents: ["two of its documents print a premium, and which is current is not known", "two of their documents print a premium, and which is current is not known"],
     unread: ["no premium could be read from its documents", "no premium could be read from their documents"],
     unread_old: ["no premium could be read from its documents, which may not show the policy as it is now", "no premium could be read from their documents, which may not show the policies as they are now"],
+    employer_paid: ["its document says the employer pays the premium", "their documents say the employer pays the premiums"],
   };
   // A premium left out for one plain reason says that reason: "does not say how often", never "how often, or in what
   // currency" beside a chat answer that shows the currency (live check, 12 Dec).
@@ -545,9 +551,11 @@ export function unreadPremiumCovers(covers: TablePremiumCover[], counted: Pick<P
     if (!kept.length) continue;
     const doc = kept[0].entry.doc;
     const name = [...new Set([...kept].sort((a, b) => Number(a.old) - Number(b.old)).map((k) => k.entry.cover.product?.trim()).filter((x): x is string => !!x))].join(" and ") || (doc.insurer ? doc.insurer + " policy" : "one policy");
-    out.push({ name, why: kept.some((k) => k.maybe) ? "maybe_counted" : kept.every((k) => k.old) ? "unread_old" : "unread" });
+    // A policy whose document says the employer pays has no premium for the household to find (TE2 round 36, item 2).
+    out.push({ name, why: kept.some((k) => k.maybe) ? "maybe_counted" : kept.every((k) => k.entry.doc.employerPaid) ? "employer_paid" : kept.every((k) => k.old) ? "unread_old" : "unread" });
   }
-  return out;
+  // A policy another of whose documents gives no such statement is not said to be paid by the employer: unsure stays unread.
+  return out.filter((x) => x.why !== "employer_paid" || !out.some((y) => y.name === x.name && y.why !== "employer_paid"));
 }
 /** Roles of general wording, which never print the household's own premium. */
 const WORDING_ROLES = new Set(["policy_wording", "product_summary", "benefit_guide", "benefit_summary", "brochure"]);
@@ -595,6 +603,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     const todayIso = isoOfDay(table.today);
     documents = new Map(docs.rows.map((d) => [d.id, { insurer: d.insurer, policyNumber: d.policy_number,
       endedPages: pages.rows.filter((p) => p.policy_id === d.id && ENDED_WORDS.test(p.text)).map((p) => p.page_number),
+      employerPaid: employerPaysPremium(pages.rows.filter((p) => p.policy_id === d.id).map((p) => p.text)),
       lapsedOrEnded: ["lapsed"].includes(printedStatus(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text })), d.expiry, todayIso).state) }]));
     ({ items: fromTable, leftOut: tableLeftOut, unsaid } = tablePremiumItems(table.covers.filter((c) => documents.has(c.source.documentId)), r.rows, member, table.today, documents));
   }
@@ -613,6 +622,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   let missing: string[] = [], inventoryDocumentIds = new Set<string>();
   const countedElsewhere: { name: string; owner: string }[] = [];
   let missingPolicies: { policy_number: string | null; product_name: string | null; insurer: string | null }[] = [];
+  const employerPaid: string[] = [];
   try {
     const inventory = await loadPolicyInventory(accountId, [member]);
     inventoryDocumentIds = new Set(inventory.contracts.flatMap((c) => [...c.documents, ...c.references].map((d) => d.id)));
@@ -648,7 +658,13 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     };
     for (const c of unpaid) { const owner = ownerOf(c); if (owner) countedElsewhere.push({ name: c.name, owner }); }
     const paidElsewhere = new Set(unpaid.filter((c) => ownerOf(c)));
-    missing = unpaid.filter((c) => !paidElsewhere.has(c)).map((c) => c.name);
+    // A policy whose own documents say the employer pays its premium is named as paid by the employer, never as missing a
+    // premium the household could upload (TE2 round 36, item 2).
+    const ownIds = unpaid.filter((c) => !paidElsewhere.has(c)).flatMap((c) => c.documents.map((d) => d.id));
+    const ownPages = ownIds.length ? (await query<{ policy_id: string; text: string }>(`SELECT pg.policy_id::text AS policy_id,pg.text FROM policy_pages pg JOIN policies p ON p.id=pg.policy_id AND p.account_id=pg.account_id AND ${activePredicate("p")} WHERE pg.account_id=$1 AND pg.policy_id::text=ANY($2::text[]) ORDER BY pg.page_number`, [accountId, ownIds])).rows : [];
+    const byEmployer = new Set(unpaid.filter((c) => !paidElsewhere.has(c) && c.documents.length && c.documents.every((d) => employerPaysPremium(ownPages.filter((p) => p.policy_id === d.id).map((p) => p.text)))));
+    for (const c of byEmployer) employerPaid.push(c.name);
+    missing = unpaid.filter((c) => !paidElsewhere.has(c) && !byEmployer.has(c)).map((c) => c.name);
     missingPolicies = unpaid.filter((c) => !paidElsewhere.has(c)).flatMap((c) => c.documents.map((d) => ({ policy_number: d.policy_number, product_name: d.product_name ?? c.name, insurer: d.insurer })));
   } catch { missing = []; }
   for (const row of sharedElsewhere) countedElsewhere.push({ name: row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "a shared policy"), owner: row.payer_name ?? "another family member" });
@@ -656,6 +672,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   // A table policy the inventory does not list (an unconfirmed schedule) with no premium read is named too, never silent;
   // when the inventory could not be read, every such policy is named rather than none (Critic R300 L2).
   if (table) tableLeftOut.push(...unreadPremiumCovers(table.covers, all, documents, inventoryDocumentIds, table.today, missingPolicies));
+  tableLeftOut.push(...[...new Set(employerPaid)].filter((name) => !tableLeftOut.some((x) => x.name === name)).map((name) => ({ name, why: "employer_paid" as const })));
   if (countedElsewhere.length) { const names = new Set(countedElsewhere.map((c) => c.name)); tableLeftOut = tableLeftOut.filter((x) => !names.has(x.name)); }
   const owners = [...new Set(countedElsewhere.map((c) => c.owner))];
   const andList = (xs: string[]) => xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs.at(-1);
@@ -677,5 +694,11 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     : null;
   const tableNote = tableLeftOutNote(tableLeftOut, unsaid, !!(missingNote || shortNote || unclearNote));
   const note = [missingNote, shortNote, unclearNote, tableNote, elsewhereNote].filter(Boolean).join(" ") || null;
-  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.length === 0 && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut) };
+  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.length === 0 && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut),
+    paidByEmployer: paidByEmployerOnly(missing.length, shortPeriod.length + unclear.length, tableLeftOut) };
+}
+/** Every premium this person's total leaves out is one their documents say the employer pays, and nothing else is missing:
+ * Payments then asks for no upload (TE2 round 36, item 2). Pure. */
+export function paidByEmployerOnly(missing: number, otherLeftOut: number, tableLeftOut: readonly { why: TableLeftOut["why"] }[]): boolean {
+  return missing === 0 && otherLeftOut === 0 && tableLeftOut.length > 0 && tableLeftOut.every((x) => x.why === "employer_paid");
 }
