@@ -21,7 +21,10 @@ const TOTAL_WORD = String.raw`(?:yearly|annual|overall|combined|grand)\s+(?:tota
 /** "Would have to be worked out" is cut only of a yearly premium total or figure: "the annual amount would have to be
  * calculated by the insurer from your hospital bills" is a claim, not a premium total (TE2 #972). */
 const WORKED_TOTAL = String.raw`(?:yearly|annual|overall|combined|grand)\s+(?:(?:premium\s+)?(?:total|figure)|premiums?(?:\s+(?:amount|cost|sum))?)`;
-const NOT_ADDED = new RegExp(String.raw`\b(?:not|never)\s+(?:been\s+)?(?:added|totall?ed|summed|combined)\b(?!\s+(?:to|into)\s+(?:your|the)\s+(?:account|policy|claim))`
+/** Any negation before a yearly total or figure in the same clause: "they don't give a yearly total", "without a yearly
+ * figure" (live 16 Dec, PR 972 recheck). Only a total or figure, never "the annual amount" of a benefit. */
+const NEG_TOTAL = String.raw`(?:\b(?:no|not|never|without)\b|n['’]t\b)[^.;,:!?]{0,40}?\b(?:yearly|annual|overall|combined|grand)\s+(?:premium\s+)?(?:total|figure)\b`;
+const NOT_ADDED = new RegExp(String.raw`${NEG_TOTAL}|\b(?:not|never)\s+(?:been\s+)?(?:added|totall?ed|summed|combined)\b(?!\s+(?:to|into)\s+(?:your|the)\s+(?:account|policy|claim))`
   + String.raw`|\b(?:no|not\s+(?:a|any|one)|isn['’]t\s+(?:a|any))\s+${TOTAL_WORD}\b|\bno\s+total\b(?!\s+(?:cap|limit|loss|amount|payout|benefit|sum|claim|deductible|excess))`
   + String.raw`|\b${WORKED_TOTAL}\b[^.;:!?]*?\b(?:would|will|must|has|have|needs?)\s+(?:(?:have|need)\s+)?to\s+be\s+(?:worked\s+out|calculated|computed|added(?:\s+up)?|totall?ed|summed)\b`, "i");
 /** What a whole sentence must never lose with it: an amount or a condition (Critic #972: a cut never takes a condition from its amount). */
@@ -35,9 +38,13 @@ export function withoutNotAdded(text: string): string {
     const at = sentence.search(NOT_ADDED);
     if (at < 0) return sentence;
     const cut = Math.max(sentence.lastIndexOf(";", at), sentence.lastIndexOf(",", at));
-    const dropped = cut <= 0 ? sentence : sentence.slice(cut);
+    // A clause inside the sentence that another joined clause follows (", and two premiums don't say how often they are
+    // paid") goes alone: the clause after it is kept (live 16 Dec, PR 972 recheck).
+    const next = cut > 0 ? sentence.slice(at).search(/[,;]\s+(?:and|but|while|although|though)\b/i) : -1;
+    const dropped = cut <= 0 ? sentence : next >= 0 ? sentence.slice(cut, at + next) : sentence.slice(cut);
     if (KEEPS.test(dropped)) return sentence;
     if (cut <= 0) return "";
+    if (next >= 0) return sentence.slice(0, cut).trimEnd() + sentence.slice(at + next);
     return sentence.slice(0, cut).trimEnd() + "." + (/\s$/.test(sentence) ? " " : "");
   }).join("").trim();
 }
