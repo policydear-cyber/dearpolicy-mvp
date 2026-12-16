@@ -76,6 +76,13 @@ function withoutFigures(text: string): string {
     .replace(new RegExp("(\\d+(?:\\.\\d+)?% of )" + M, "gi"), "$1the sum insured")
     .replace(new RegExp("\\b(?:up to|a maximum of|maximum of|capped at) " + M, "gi"), "up to the policy limit")
     .replace(new RegExp(M + "\\s+lump sum", "gi"), "a lump sum")
+    // "Your document shows S$70,000 of Critical Illness cover for …" -> "Your document shows Critical Illness cover for …",
+    // never "shows an amount that is only shown after claim evidence has been reviewed of …" (TE2 round 19, item 8). Not
+    // before "of which" ("S$70,000 of which S$20,000 is early stage") or another amount ("S$1,000 of S$5,000 used"), where
+    // the figure is a part of something: those keep the plain withheld wording (TE2 #905 LOWs). Only before a cover's own
+    // name (no digit, not "the", "each", "that"…, a cover word within the clause): "S$500 of each claim is excess" must
+    // never read "states each claim is excess" (TE2 #915 D1-D3).
+    .replace(new RegExp("\\b(shows?|states?|prints?|lists?) " + M + " of (?!(?:which|whom|what|whose|the|a|an|each|every|any|all|that|this|these|those|it|its|their|his|her|our|your)\\b)(?!" + M + ")(?=[^\\d\\s.,;:])(?=[^.;:\\d$]{0,80}\\b(?:cover|benefits?|insured|assured|plan|protection)\\b)", "gi"), "$1 ")
     .replace(new RegExp(M + "\\s+(per (?:day|night|month|visit|accident|admission|year|policy year|person|trip))", "gi"), "a set amount $1");
   // A sentence that now starts with a lower-case word starts with a capital.
   out = out.replace(/(^|[.!?]\s+)(a set amount|a lump sum|up to the policy limit|the lower of)/g, (_m, lead: string, word: string) => lead + word.charAt(0).toUpperCase() + word.slice(1));

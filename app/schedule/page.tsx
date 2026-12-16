@@ -1,5 +1,6 @@
 "use client";
 
+import { retryOutcome, retryOutcomeText, type RetryOutcome } from "@/lib/schedule/retry-outcome";
 import { splitAfter, splitHeld } from "@/lib/policies/held-rows";
 import { Icon } from "@/components/icons";
 import { useCanManageHousehold, useIsHouseholdOwner } from "@/components/household-role";
@@ -91,6 +92,8 @@ export default function BenefitsPage(){
   const [readingDocs,setReadingDocs]=useState<ReadingDocument[]>([]);
   const stuck=stuckDocuments(readingDocs);
   const [retrying,setRetrying]=useState(false);
+  // What the last Try again did, said under the same message so a person can tell it ran (round 19).
+  const [retried,setRetried]=useState<RetryOutcome>(null);
   const [status,setStatus]=useState("");
   // One person's view of a policy that also covers others: say whom else, and this person's own sum on it.
   const selectedPerson=memberId?(()=>{const m=family.find(f=>f.id===memberId);return m?{id:m.id,name:m.display_name}:null;})():null;
@@ -118,7 +121,8 @@ export default function BenefitsPage(){
       const p=await fetch("/api/benefits/index?all=1",{cache:"no-store"}).then(r=>r.json());
       setReadyDocs(Array.isArray(p.all)?p.all.length:0);
       const unread=Array.isArray(p.unread)&&p.unread.length>0;
-      setStillReading(unread);setReadingDocs(Array.isArray(p.documents)?p.documents:[]);if(!unread)setReadStalled(false);
+      // Once nothing is unread, an earlier Try again's note is over: never shown again for a later stall (Critic LOW on #902).
+      setStillReading(unread);setReadingDocs(Array.isArray(p.documents)?p.documents:[]);if(!unread){setReadStalled(false);setRetried(null);}
       return unread;
     }catch{setStillReading(false);return false;}
   }
@@ -131,19 +135,22 @@ export default function BenefitsPage(){
     return ()=>clearInterval(id);
   },[stillReading,readStalled,retrying]); // eslint-disable-line react-hooks/exhaustive-deps
   async function retryReading(){
-    setRetrying(true);setReadStalled(false);
+    setRetrying(true);setReadStalled(false);setRetried(null);
+    let started=false;
     try{
       // One document per request; stop when nothing is left or a read makes no progress.
       let last=Infinity;
       for(let i=0;i<20;i++){
         const response=await fetch("/api/benefits/index",{method:"POST",headers:{"content-type":"application/json"},body:"{}"});
         const p=await response.json().catch(()=>({}));
+        if(response.ok)started=true;
         if(!response.ok||p.done||typeof p.remaining!=="number"||p.remaining>=last)break;
         last=p.remaining;
       }
     }catch{/* reported below by what is still unread */}
     const unread=await checkUnread();
     await load();
+    setRetried(retryOutcome(started,unread));
     setReadStalled(unread);setRetrying(false);
   }
 
@@ -166,9 +173,9 @@ export default function BenefitsPage(){
 
     {error&&<div className="alert error" role="alert"><strong>Your benefits couldn&rsquo;t be loaded.</strong><span> Your documents are safe. Refresh the page in a moment.</span></div>}
     {stillReading&&(stuck.length&&!retrying
-      ?<div className="unread-documents stalled" role="status"><div><strong>{stuckTitle(stuck,"this page")}</strong><StuckDocuments stuck={stuck}/><span>{stuck.length===1?"Its":"Their"} benefits are missing below. You can still ask about {stuck.length===1?"it":"them"} in Ask DearPolicy.</span></div><button type="button" className="button secondary compact" onClick={()=>void retryReading()}>Try again</button></div>
+      ?<div className="unread-documents stalled" role="status"><div><strong>{stuckTitle(stuck,"this page")}</strong><StuckDocuments stuck={stuck}/><span>{stuck.length===1?"Its":"Their"} benefits are missing below. You can still ask about {stuck.length===1?"it":"them"} in Ask DearPolicy.</span>{retried?<small className="retry-result" data-testid="retry-result">{retryOutcomeText(retried,stuck.length)}</small>:null}</div><button type="button" className="button secondary compact" onClick={()=>void retryReading()}>Try again</button></div>
       :readStalled&&!retrying
-      ?<div className="unread-documents stalled" role="status"><div><strong>Some documents couldn&rsquo;t be read for this page yet.</strong><span>Their benefits are missing below. You can still ask about them in Ask DearPolicy.</span></div><button type="button" className="button secondary compact" onClick={()=>void retryReading()}>Try again</button></div>
+      ?<div className="unread-documents stalled" role="status"><div><strong>Some documents couldn&rsquo;t be read for this page yet.</strong><span>Their benefits are missing below. You can still ask about them in Ask DearPolicy.</span>{retried?<small className="retry-result" data-testid="retry-result">{retryOutcomeText(retried,0)}</small>:null}</div><button type="button" className="button secondary compact" onClick={()=>void retryReading()}>Try again</button></div>
       :<div className="unread-documents" role="status"><div><strong>{retrying?"Reading your documents again…":"Some of your documents are still being read."}</strong><span>Their benefits will appear here when they are ready.</span></div></div>)}
 
     <section className="schedule-controls">
