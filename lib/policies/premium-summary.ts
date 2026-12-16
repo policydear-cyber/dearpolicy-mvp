@@ -335,7 +335,7 @@ function samePolicy(a: PolicyHint, b: PolicyHint): "same" | "maybe" | "different
  * premium is already counted, two documents give it a premium, or how often or in what currency it is paid is not plain. */
 /** What a left-out premium's document does not say, when it is exactly one thing. */
 export type Unsaid = "frequency" | "currency";
-export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" | "two_documents" | "unclear" | "unread" | "unread_old" | "employer_paid" };
+export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" | "two_documents" | "unclear" | "unread" | "unread_old" | "employer_paid" | "lapsed" };
 
 /** A list in a Payments note: the first four, and how many more there are ("A, B, C, D and 2 more"). Nothing a total
  * leaves out is dropped from its note without being counted (TE, #719). */
@@ -351,6 +351,7 @@ export function tableLeftOutNote(tableLeftOut: TableLeftOut[], unsaid: Map<strin
     two_documents: ["two of its documents print a premium, and which is current is not known", "two of their documents print a premium, and which is current is not known"],
     unread: ["no premium could be read from its documents", "no premium could be read from their documents"],
     employer_paid: ["its document prints that the employer pays the premium", "their documents print that the employer pays the premiums"],
+    lapsed: ["its document prints that the policy lapsed", "their documents print that the policies lapsed"],
     unread_old: ["no premium could be read from its documents, which may not show the policy as it is now", "no premium could be read from their documents, which may not show the policies as they are now"],
   };
   // A premium left out for one plain reason says that reason: "does not say how often", never "how often, or in what
@@ -627,6 +628,8 @@ function filedPremiums(accountId: string): Promise<FiledPremium[]> {
           OR (sp.family_member_id=pr.family_member_id AND NOT EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=sp.id AND pm.account_id=sp.account_id)))`,
     [accountId]).then((r) => r.rows);
 }
+const POLICY_LAPSED = /\b(?:this|the|your)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:has\s+)?lapsed\b/i;
+const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
 /** The documents among these records' own that print the policy lapsed (printedStatus "lapsed") with no later
  * reinstatement printed. */
 async function lapsedRecordDocuments(accountId: string, rows: PremiumRecordRow[]): Promise<Set<string>> {
@@ -639,6 +642,12 @@ async function lapsedRecordDocuments(accountId: string, rows: PremiumRecordRow[]
     if (!own.length) continue;
     const status = printedStatus(own, null, "9999-12-31");
     if (status.state !== "lapsed") continue;
+    // Only the policy itself lapsing counts: "Rider lapsed on 1 May 2026. The basic plan remains in force." keeps the
+    // schedule's premium (TE2 #965). The sentence must name this/the/your policy, plan or cover as what lapsed, never a
+    // rider or benefit, and no page may say the policy or plan remains in force.
+    const line = status.line ?? "";
+    if (!POLICY_LAPSED.test(line) || /\b(?:riders?|benefits?|supplementary|add-?on)\b/i.test(line)) continue;
+    if (own.some((p) => STILL_IN_FORCE.test(p.text))) continue;
     const back = printedReinstatement(own);
     if (back && status.date && back.iso >= status.date) continue;
     out.add(id);
@@ -684,7 +693,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   // counted beside its replacement's). A later reinstatement the document prints keeps it.
   const lapsedDocs = await lapsedRecordDocuments(accountId, r.rows);
   const lapsedRows = r.rows.filter((row) => !!row.record_doc_id && lapsedDocs.has(row.record_doc_id));
-  for (const name of new Set(lapsedRows.map((row) => row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy")))) if (!tableLeftOut.some((x) => x.name === name)) tableLeftOut.push({ name, why: "not_current" });
+  for (const name of new Set(lapsedRows.map((row) => row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy")))) if (!tableLeftOut.some((x) => x.name === name)) tableLeftOut.push({ name, why: "lapsed" });
   const current = r.rows.filter((row) => !lapsedRows.includes(row));
   const sharedElsewhere = current.filter((row) => !row.family_member_id && row.payer_id && row.payer_id !== member.id && countable(row));
   const own = current.filter((row) => !sharedElsewhere.includes(row));
@@ -763,6 +772,6 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     : null;
   const tableNote = tableLeftOutNote(tableLeftOut, unsaid, !!(missingNote || shortNote || unclearNote));
   const note = [missingNote, shortNote, unclearNote, tableNote, elsewhereNote].filter(Boolean).join(" ") || null;
-  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.length === 0 && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut),
+  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => x.why === "lapsed") && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut),
     ...(tableLeftOut.length && tableLeftOut.every((x) => x.why === "employer_paid") && !missing.length && !unclear.length && !items.length && !oneOff.length ? { employerPaidOnly: true } : {}) };
 }

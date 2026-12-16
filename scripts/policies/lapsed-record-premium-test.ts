@@ -41,15 +41,17 @@ async function main() {
     }
     await policy("Example CarePlan", "EX-1001", "Example CarePlan\nPolicy no. EX-1001\nMonthly premium: USD 120.00\nThis policy lapsed on 1 March 2026 due to non-payment of premium.", 120);
     await policy("Example CarePlus", "EX-2002", "Example CarePlus\nPolicy no. EX-2002\nThis policy replaces policy no. EX-1001 from 1 April 2026.\nMonthly premium: USD 140.00", 140);
+    await policy("Example Shield Plan", "EX-4004", "Example Shield Plan\nPolicy no. EX-4004\nMonthly premium: USD 50.00\nRider lapsed on 1 May 2026. The basic plan remains in force.", 50);
     await policy("Example Term Cover", "EX-3003", "Example Term Cover\nPolicy no. EX-3003\nMonthly premium: USD 30.00\nThis policy lapsed on 1 January 2026.\nYour policy has been reinstated with effect from 15 February 2026.", 30);
 
-    await test("the lapsed plan is left out and said to be; its replacement and a reinstated policy are counted", async () => {
+    await test("the lapsed plan is left out and said to be; its replacement, a reinstated policy and a plan whose rider lapsed are counted", async () => {
       const s = await summarisePremiums(id, member);
-      assert.equal(Math.round(s.annual), (140 + 30) * 12, JSON.stringify(s.items.map((i) => [i.product_name, i.annual])));
+      assert.equal(Math.round(s.annual), (140 + 30 + 50) * 12, JSON.stringify(s.items.map((i) => [i.product_name, i.annual])));
       assert.ok(!s.items.some((i) => i.product_name === "Example CarePlan"), "the lapsed plan is not in the items");
       assert.ok(!s.missing.includes("Example CarePlan"), "it is never called missing: " + JSON.stringify(s.missing));
-      assert.match(s.note ?? "", /Example CarePlan/, "the note names what was left out: " + s.note);
-      assert.equal(s.complete, false, "a left-out premium means the total is not complete");
+      assert.match(s.note ?? "", /Example CarePlan: its document prints that the policy lapsed\./, "the note says why: " + s.note);
+      assert.equal(s.complete, true, "a lapsed policy left out does not make the total 'so far'");
+      assert.equal(s.uploadCanHelp, false, "no upload ask for a policy its document says lapsed");
     });
   } finally {
     for (const t of ["premium_records", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);
