@@ -19,13 +19,13 @@ function test(name: string, fn: () => void) {
   try { fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
 }
 
-const PRODUCT = "Critical Illness Plan", PERSON = "Nora Aziz";
-const KEY = coverKeyOf({ product: PRODUCT, cover: PRODUCT, plan: null, riderOf: null });
-const family: FamilyMember[] = [{ id: "p1", display_name: PERSON }];
+const BASE_PRODUCT = "Critical Illness Plan", BASE_PERSON = "Nora Aziz";
+const family: FamilyMember[] = [{ id: "p1", display_name: BASE_PERSON }, { id: "p2", display_name: "Lim Ah Kow" }];
 
 /** One certificate for the person: its own policy number and sum, and two rows (the sum line and an early-stage benefit). */
 function certificate(n: number, sign: string, number: string, sum: number, period: [string, string] | null = null,
-  opts: { fields?: "both" | "start" | "period"; kind?: string; extra?: [string, number] } = {}): CheckedReading {
+  opts: { fields?: "both" | "start" | "period"; kind?: string; extra?: [string, number]; product?: string; person?: string } = {}): CheckedReading {
+  const PRODUCT = opts.product ?? BASE_PRODUCT, PERSON = opts.person ?? BASE_PERSON;
   const f = opts.fields ?? "both", asStart = f !== "period" && period, asPeriod = f !== "start" && period;
   const fmt = sum.toLocaleString("en-US"), early = (sum / 4).toLocaleString("en-US");
   const sumLine = `Sum Insured\t${sign} ${fmt}`, earlyLine = `Early Stage Critical Illness\t${sign} ${early}`;
@@ -41,10 +41,11 @@ function certificate(n: number, sign: string, number: string, sum: number, perio
     covers: [{ person: PERSON, product: PRODUCT, cover: PRODUCT, plan: null, riderOf: null, policyNumber: number, premium: null, premiumFrequency: null, asOf: null, startDate: asStart ? period[0] : null, endDate: asStart ? period[1] : null, page: 1, sumInsured: sum, quote: sumLine }, ...extraCover],
     benefits: [row("Sum Insured", sum, sumLine), row("Early Stage Critical Illness", sum / 4, earlyLine), ...extraRows] });
 }
-function cards(readings: CheckedReading[]) {
-  const links = readings.flatMap((r) => [...new Set(r.benefits.map((b) => sectionKeyOf(r.documentId, b)))].map((section) => ({ section, cover: KEY, why: "the plan's benefits" })));
+function cards(readings: CheckedReading[], person = "p1") {
+  const links = readings.flatMap((r) => [...new Set(r.benefits.map((b) => sectionKeyOf(r.documentId, b)))].map((section) => ({ section,
+    cover: coverKeyOf({ product: r.covers[0]!.product!, cover: r.covers[0]!.cover!, plan: null, riderOf: null }), why: "the plan's benefits" })));
   const t = assembleTable(readings, family, links);
-  const p = t.people.find((x) => x.id === "p1")!;
+  const p = t.people.find((x) => x.id === person)!;
   return p.covers.map((c) => ({ sum: c.sumInsured, doc: c.source.documentId, number: c.policyNumber, earlier: c.earlierSchedules ?? [],
     rows: rowsForCover(c, p.covers, p.rows).rows.map((r) => ({ amount: "amount" in r.figure ? r.figure.amount : null, doc: r.source.documentId })) }));
 }
@@ -122,6 +123,24 @@ test("Critic #921 LOW: the card line names the earlier schedule's printed sum", 
   const line = earlierScheduleLine([{ from: "01/01/2025", to: "31/12/2025", sumInsured: 80000, currency: "MYR" }], (d) => d, money);
   assert.match(line, /\(01\/01\/2025 to 31\/12\/2025, sum insured MYR 80,000\)/);
   assert.doesNotMatch(earlierScheduleLine([{ from: null, to: null, sumInsured: null }], (d) => d, money), /sum insured|\(/);
+});
+
+test("TE2 #921 D1: one policy's schedules named with and without the paper's name ('Certificate of Insurance') are a renewal", () => {
+  for (const paper of ["Certificate of Insurance", "Policy Schedule", "Certificate"]) {
+    const shown = cards([certificate(1, "RM", "MY-1001", 80000, Y("01/01/2025", "31/12/2025")),
+      certificate(2, "RM", "MY-1001", 90000, Y("01/01/2026", "31/12/2026"), { product: `${BASE_PRODUCT} ${paper}` })]);
+    assert.equal(shown.length, 1, `${paper}: ${JSON.stringify(shown.map((c) => c.sum))}`);
+    assert.equal(shown[0].sum, 90000);
+    assert.ok(shown[0].rows.length > 0 && shown[0].rows.every((r) => r.amount !== 80000 && r.amount !== 20000), JSON.stringify(shown[0].rows));
+  }
+  // Another product name (not only the paper's words) under the same number stays its own cover.
+  assert.equal(cards([certificate(1, "RM", "MY-1001", 80000, Y("01/01/2025", "31/12/2025")),
+    certificate(2, "RM", "MY-1001", 90000, Y("01/01/2026", "31/12/2026"), { product: `${BASE_PRODUCT} Plus` })]).length, 2);
+});
+test("TE2 #921 LOW: two people on one policy number with different starts are never folded into each other", () => {
+  const readings = [certificate(1, "RM", "MY-1001", 80000, Y("01/01/2025", "31/12/2025")), certificate(2, "RM", "MY-1001", 90000, Y("01/01/2026", "31/12/2026"), { person: "Lim Ah Kow" })];
+  assert.deepEqual(cards(readings, "p1").map((c) => [c.sum, c.earlier.length]), [[80000, 0]]);
+  assert.deepEqual(cards(readings, "p2").map((c) => [c.sum, c.earlier.length]), [[90000, 0]]);
 });
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }

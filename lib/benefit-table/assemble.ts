@@ -344,16 +344,19 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
   const startField = (c: PersonCover) => (c.startDate ? "start" : c.documentPeriodFrom ? "period" : null);
   const startOf = (c: PersonCover) => printedDay(c.startDate ?? c.documentPeriodFrom ?? null);
   const endOf = (c: PersonCover) => printedDay(startField(c) === "start" ? c.endDate ?? null : c.documentPeriodTo ?? null);
-  const pkey = (v: string | null | undefined) => String(v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const sameProduct = (a: PersonCover, b: PersonCover) => pkey(a.product) === pkey(b.product) && pkey(a.riderOf) === pkey(b.riderOf);
+  // The product and cover as named, without the words for the paper they are printed on: the reader names one policy's
+  // documents "X" on one schedule and "X Certificate of Insurance" on the next (TE2 #921, 3 of 3 real uploads).
+  const PAPER = /(?:\s+(?:certificate(?:\s+of\s+(?:insurance|cover(?:age)?))?|policy\s+schedule|schedule(?:\s+of\s+(?:benefits|insurance))?|policy\s+document|contract))+$/;
+  const plain = (v: string | null | undefined) => norm(v).replace(PAPER, "").trim();
+  const renewalKey = (c: PersonCover) => [plain(c.product), plain(c.cover), norm(c.plan), norm(c.riderOf)].join("|");
   for (const c of [...covers]) {
     const s = startOf(c);
     // The earlier one's period has run its course when the later one starts (consecutive periods): a document starting
     // inside a printed period that runs on (a mid-term top-up or endorsement) is not its renewal. No printed end: no fold.
     const e = endOf(c);
     if (!c.policyNumber || s == null || e == null || c.documentKind !== "personal_proof") continue;
-    const later = covers.filter((x) => x !== c && x.personId === c.personId && x.coverKey === c.coverKey && !!x.policyNumber && samePolicyNumber(x.policyNumber, c.policyNumber!)
-      && x.source.documentId !== c.source.documentId && x.documentKind === "personal_proof" && sameProduct(x, c) && startField(x) === startField(c)
+    const later = covers.filter((x) => x !== c && x.personId === c.personId && renewalKey(x) === renewalKey(c) && !!x.policyNumber && samePolicyNumber(x.policyNumber, c.policyNumber!)
+      && x.source.documentId !== c.source.documentId && x.documentKind === "personal_proof" && startField(x) === startField(c)
       && (startOf(x) ?? -Infinity) > s && (startOf(x) ?? -Infinity) >= e - 1);
     if (!later.length) continue;
     const kept = later.reduce((a, b) => (startOf(b)! > startOf(a)! ? b : a));
