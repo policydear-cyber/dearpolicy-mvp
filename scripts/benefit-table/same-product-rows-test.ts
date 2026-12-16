@@ -22,22 +22,22 @@ const KEY = coverKeyOf({ product: PRODUCT, cover: PRODUCT, plan: null, riderOf: 
 const family: FamilyMember[] = [{ id: "p1", display_name: PERSON }];
 
 /** One certificate for the person: its own policy number and sum, and two rows (the sum line and an early-stage benefit). */
-function certificate(n: number, sign: string, number: string, sum: number): CheckedReading {
+function certificate(n: number, sign: string, number: string, sum: number, period: [string, string] | null = null): CheckedReading {
   const fmt = sum.toLocaleString("en-US"), early = (sum / 4).toLocaleString("en-US");
   const sumLine = `Sum Insured\t${sign} ${fmt}`, earlyLine = `Early Stage Critical Illness\t${sign} ${early}`;
-  const page = `${PRODUCT.toUpperCase()} CERTIFICATE\nPolicy number: ${number}\nLife insured: ${PERSON}\n${sumLine}\n${earlyLine}`;
+  const page = `${PRODUCT.toUpperCase()} CERTIFICATE\nPolicy number: ${number}\n${period ? `Period of cover: ${period[0]} to ${period[1]}\n` : ""}Life insured: ${PERSON}\n${sumLine}\n${earlyLine}`;
   const doc: SourceDoc = { id: `dddddddd-0000-4000-8000-00000000002${n}`, name: `c${n}.pdf`, readable: true, pages: [{ page: 1, text: page }] };
   const row = (benefit: string, value: number, quote: string) => ({ section: null, column: null, benefit, pays: "amount", value, period: null, basis: null, asOf: null, percentOf: null,
     baseAmount: null, baseQuote: null, cap: null, capQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote });
-  return checkReading(doc, { document: { kind: "personal_proof", product: PRODUCT, insurer: null, namedPeople: [PERSON], plan: null, periodFrom: null, periodTo: null },
-    covers: [{ person: PERSON, product: PRODUCT, cover: PRODUCT, plan: null, riderOf: null, policyNumber: number, premium: null, premiumFrequency: null, asOf: null, startDate: null, endDate: null, page: 1, sumInsured: sum, quote: sumLine }],
+  return checkReading(doc, { document: { kind: "personal_proof", product: PRODUCT, insurer: null, namedPeople: [PERSON], plan: null, periodFrom: period?.[0] ?? null, periodTo: period?.[1] ?? null },
+    covers: [{ person: PERSON, product: PRODUCT, cover: PRODUCT, plan: null, riderOf: null, policyNumber: number, premium: null, premiumFrequency: null, asOf: null, startDate: period?.[0] ?? null, endDate: period?.[1] ?? null, page: 1, sumInsured: sum, quote: sumLine }],
     benefits: [row("Sum Insured", sum, sumLine), row("Early Stage Critical Illness", sum / 4, earlyLine)] });
 }
 function cards(readings: CheckedReading[]) {
   const links = readings.flatMap((r) => [...new Set(r.benefits.map((b) => sectionKeyOf(r.documentId, b)))].map((section) => ({ section, cover: KEY, why: "the plan's benefits" })));
   const t = assembleTable(readings, family, links);
   const p = t.people.find((x) => x.id === "p1")!;
-  return p.covers.map((c) => ({ sum: c.sumInsured, doc: c.source.documentId,
+  return p.covers.map((c) => ({ sum: c.sumInsured, doc: c.source.documentId, earlier: c.earlierSchedules ?? [],
     rows: rowsForCover(c, p.covers, p.rows).rows.map((r) => ({ amount: "amount" in r.figure ? r.figure.amount : null, doc: r.source.documentId })) }));
 }
 
@@ -64,6 +64,29 @@ test("a row placed before covers were recorded on rows still shows by cover type
   assert.equal(rowsForCover(cover, [cover], rows).rows.length, 1);
   const placed = [{ ...rows[0], coverSource: { documentId: "b", page: 1 } }, { ...rows[0], benefit: "y", coverSource: { documentId: "a", page: 1 } }];
   assert.deepEqual(rowsForCover(cover, [cover], placed).rows.map((r) => r.benefit), ["y"]);
+});
+
+for (const sign of ["RM", "S$"]) {
+  test(`${sign}: a renewal (same policy number, later period) is one cover, the latest, with the earlier schedule named`, () => {
+    const old = certificate(1, sign, "MY-1001", 80000, ["01/01/2025", "31/12/2025"]), renewed = certificate(2, sign, "MY 1001", 90000, ["01/01/2026", "31/12/2026"]);
+    for (const order of [[old, renewed], [renewed, old]]) {
+      const shown = cards(order);
+      assert.equal(shown.length, 1, `one cover, not two: ${JSON.stringify(shown.map((c) => c.sum))}`);
+      assert.equal(shown[0].sum, 90000);
+      assert.equal(shown[0].earlier.length, 1);
+      assert.equal(shown[0].earlier[0].to, "31/12/2025");
+      assert.ok(shown[0].rows.length > 0 && shown[0].rows.every((r) => r.doc === renewed.documentId), JSON.stringify(shown[0].rows));
+    }
+  });
+}
+test("not a renewal: no printed start on one of them, or another policy number, keeps both as read", () => {
+  assert.equal(cards([certificate(1, "RM", "MY-1001", 80000, null), certificate(2, "RM", "MY-1001", 90000, ["01/01/2026", "31/12/2026"])]).length, 2);
+  assert.equal(cards([certificate(1, "RM", "MY-1001", 80000, ["01/01/2025", "31/12/2025"]), certificate(2, "RM", "MY-1002", 30000, ["01/01/2026", "31/12/2026"])]).length, 2);
+  assert.equal(cards([certificate(1, "RM", "MY-1001", 80000, ["01/01/2026", "31/12/2026"]), certificate(2, "RM", "MY-1001", 90000, ["01/01/2026", "31/12/2026"])]).length, 2, "the same start: neither replaces the other");
+});
+test("three schedules of one policy: the latest is kept, both earlier ones named", () => {
+  const shown = cards([certificate(1, "RM", "MY-1001", 70000, ["01/01/2024", "31/12/2024"]), certificate(2, "RM", "MY-1001", 80000, ["01/01/2025", "31/12/2025"]), certificate(3, "RM", "MY-1001", 90000, ["01/01/2026", "31/12/2026"])]);
+  assert.equal(shown.length, 1); assert.equal(shown[0].sum, 90000); assert.equal(shown[0].earlier.length, 2);
 });
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
