@@ -48,7 +48,7 @@ async function main() {
     await test("a schedule uploaded for you and still being read is yours, and the sentence says so", () => {
       assert.deepEqual((docs.get(me.id) ?? []).map((d) => d.status), ["processing"]);
       const said = noPoliciesSentence(me as never, docs.get(me.id) ?? []);
-      assert.match(said, /The only document on file for you, “Hearthstone Health schedule\.pdf”, couldn’t be read yet because it is still being read\. Ask again in a few minutes\./);
+      assert.match(said, /The only document on file for you, “Hearthstone Health schedule”, couldn’t be read yet because it is still being read\. Ask again in a few minutes\./);
       assert.doesNotMatch(said, /no policies on file/i);
     });
     await test("a locked upload not linked to anyone yet is the chosen person's, and says it is locked", () => {
