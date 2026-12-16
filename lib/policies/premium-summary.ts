@@ -629,7 +629,8 @@ function filedPremiums(accountId: string): Promise<FiledPremium[]> {
     [accountId]).then((r) => r.rows);
 }
 const PART_OF_POLICY = /\b(?:riders?|benefits?|supplementary|add-?on)\b/i;
-const CONDITIONAL = /\b(?:if|when|whenever|once|should|unless|in\s+the\s+event|may|might|will|would|can|could)\b/i;
+const PART_AFTER = /\b(?:in\s+respect\s+of|for|as\s+regards|only|in\s+relation\s+to)\s+(?:(?:the|its|your|this|any|each)\s+)?(?:[\w'-]+\s+){0,2}?(?:riders?|benefits?|supplementary|add-?on)\b/i;
+const CONDITIONAL = /\b(?:if|when|whenever|once|should|unless|in\s+the\s+event)\b/i;
 const POLICY_LAPSED = /\b(?:this|the|your)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:has\s+)?lapsed\b/i;
 const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
 /** The documents among these records' own that print the policy lapsed (printedStatus "lapsed") with no later
@@ -649,7 +650,11 @@ function pagesPrintLapse(own: { page: number; text: string }[]): boolean {
   const said = new RegExp(POLICY_LAPSED.source + String.raw`\s+on\s+` + status.printed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, String.raw`\s+`), "i");
   const sentences = own.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/));
   const stated = sentences.find((x) => said.test(x));
-  if (!stated || PART_OF_POLICY.test(stated) || CONDITIONAL.test(stated.slice(0, stated.search(said)))) return false;
+  // What lapsed is said before "lapsed", or after it as "in respect of / for / only" a rider or benefit; "...and all
+  // benefits ceased" after it is the lapse's effect, not what lapsed (TE2 #965).
+  if (!stated) return false;
+  const at = stated.search(said), before = stated.slice(0, at), after = stated.slice(at + stated.match(said)![0].length);
+  if (PART_OF_POLICY.test(before) || PART_AFTER.test(after) || CONDITIONAL.test(before)) return false;
   if (own.some((p) => STILL_IN_FORCE.test(p.text))) return false;
   const back = printedReinstatement(own);
   if (back && status.date && back.iso >= status.date) return false;

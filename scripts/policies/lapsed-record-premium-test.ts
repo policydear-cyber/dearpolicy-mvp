@@ -49,14 +49,19 @@ async function main() {
     // A rider's lapse beside a terms sentence, and a lapse said only as a condition, are not the policy lapsing (Critic #965).
     await policy("Example Terms Plan", "EX-8008", "Example Terms Plan\nPolicy no. EX-8008\nMonthly premium: USD 19.00\nRider lapsed on 1 May 2026.\nIf the policy lapsed for more than 6 months you must reapply.", 19);
     await policy("Example If Plan", "EX-9009", "Example If Plan\nPolicy no. EX-9009\nMonthly premium: USD 23.00\nIf the policy lapsed on 1 March 2026 you must reapply.", 23);
+    // Real lapse letters (TE2 #965): a polite lead and a clause after the date never keep a lapsed policy counted.
+    await policy("Example Letter Plan", "EX-1101", "Example Letter Plan\nPolicy no. EX-1101\nMonthly premium: USD 29.00\nWe can confirm that your policy lapsed on 1 March 2026.", 29);
+    await policy("Example Ceased Plan", "EX-1202", "Example Ceased Plan\nPolicy no. EX-1202\nMonthly premium: USD 31.00\nThis policy lapsed on 1 March 2026 for non-payment and all benefits ceased.", 31);
     await policy("Example Term Cover", "EX-3003", "Example Term Cover\nPolicy no. EX-3003\nMonthly premium: USD 30.00\nThis policy lapsed on 1 January 2026.\nYour policy has been reinstated with effect from 15 February 2026.", 30);
 
-    await test("the lapsed plan is left out and said to be; its replacement, a reinstated policy and a plan whose rider lapsed are counted", async () => {
-      const s = await summarisePremiums(id, member);
+    // Each person on its own, and as a household question reads them (one shared memo; r10 scale budget).
+    for (const memo of [undefined, {}]) await test(`the lapsed plan is left out and said to be; its replacement, a reinstated policy and a plan whose rider lapsed are counted (${memo ? "household memo" : "one person"})`, async () => {
+      const s = await summarisePremiums(id, member, undefined, memo);
       assert.equal(Math.round(s.annual), (140 + 30 + 50 + 11 + 13 + 17 + 19 + 23) * 12, JSON.stringify(s.items.map((i) => [i.product_name, i.annual])));
       assert.ok(!s.items.some((i) => i.product_name === "Example CarePlan"), "the lapsed plan is not in the items");
       assert.ok(!s.missing.includes("Example CarePlan"), "it is never called missing: " + JSON.stringify(s.missing));
-      assert.match(s.note ?? "", /Example CarePlan: its document prints that the policy lapsed\./, "the note says why: " + s.note);
+      assert.ok(!s.items.some((i) => /Letter Plan|Ceased Plan/.test(i.product_name ?? "")), "lapse letters are left out: " + JSON.stringify(s.items.map((i) => i.product_name)));
+      assert.match(s.note ?? "", /Example CarePlan.*: their documents print that the policies lapsed\./, "the note says why: " + s.note);
       assert.equal(s.complete, true, "a lapsed policy left out does not make the total 'so far'");
       assert.equal(s.uploadCanHelp, false, "no upload ask for a policy its document says lapsed");
     });
