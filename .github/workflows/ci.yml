@@ -739,6 +739,9 @@ jobs:
       - name: An overview answer reads as a list of its policies; no 'also linked to' document lists
         run: npm run simple:lead-list-test
 
+      - name: "A next step that only asks for the answer's own question again is left out"
+        run: npm run simple:steps-not-question-test
+
       - name: "Reading-status lines: every file not read in full; whom it is linked to only when that is news"
         run: npm run simple:read-status-test
 
