@@ -93,5 +93,15 @@ test("The waiting panel speaks to an owner or a member only once the server conf
   assert.match(home, /\{isOwner&&<p className="unclaimed-more">/, "the Documents hint only for a confirmed owner");
 });
 
+test("A member reads who can upload for a person with nothing on file, with no upload button (TE2 round 31)", () => {
+  const home = readFileSync("app/page.tsx", "utf8");
+  const note = home.slice(home.indexOf("function PersonNothingYet"), home.indexOf("function EmptyPortfolio"));
+  assert.match(home, /<PersonNothingYet [^>]*canUpload=\{canManage\}\/>/);
+  assert.match(note, /\{canUpload\?"Upload":"The household owner can upload"\} \{paidFor\.length>1\?"their":"its"\} policy schedule or certificate/);
+  assert.match(note, /\{canUpload\?"Upload":"The household owner can upload"\} a policy schedule or certificate that names \{name\}/);
+  assert.match(note, /\{canUpload&&<Link href="\/policies" className="button primary"><Icon name="upload"\/>Upload a document<\/Link>\}/);
+  assert.doesNotMatch(note.slice(note.indexOf("return <div className=\"empty-card\" data-testid=\"person-nothing-yet\">")), /<>Upload a policy/, "no bare upload sentence left for a member");
+});
+
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`home view: ${passed} passed`);
