@@ -3929,7 +3929,16 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
   // A left-out amount is always said, so the household never takes the cards shown for all there is. A left-out point that
   // is not an amount stays in the report only: a line saying a point was left out tells the household nothing they can use.
   if (report.dropped.some((d) => d.kind === "amount")) statements.push({ id: "left-out-amount", kind: "uncertainty", text: LEFT_OUT_AMOUNT, fullText: LEFT_OUT_AMOUNT, conditions: [] });
-  let bottomLine = library(withoutMoney(withoutQuestions(withoutQuestionTalk(model.bottomLine, report.sentencesLeftOut), report.questionsLeftOut), report.sentencesLeftOut, read));
+  const leftOut = [report.sentencesLeftOut.length, report.questionsLeftOut.length] as const;
+  const lineFrom = (text: string) => library(withoutMoney(withoutQuestions(text, report.questionsLeftOut), report.sentencesLeftOut, read));
+  const talkless = withoutQuestionTalk(model.bottomLine, report.sentencesLeftOut);
+  let bottomLine = lineFrom(talkless);
+  // When the rest of the line goes too (an unbacked figure, a question), the model's own words stay rather than a generic
+  // line that can name the wrong people (TE2 #948 HIGH 2): the talk is only cut when something of the line is left.
+  if (!bottomLine && talkless !== model.bottomLine.trim()) {
+    report.sentencesLeftOut.length = leftOut[0]; report.questionsLeftOut.length = leftOut[1];
+    bottomLine = lineFrom(model.bottomLine);
+  }
   if (recordListsAll) bottomLine = withoutFileCounts(bottomLine, report.sentencesLeftOut);
   const labelled = labelledNumbersRead(citations);
   // Beside the answer's own question, a step that only asks the household to tell DearPolicy more ("If a stay is coming,

@@ -52,13 +52,20 @@ test("C4 control (TE2 #948 HIGH 2): a bottom line that is only this talk keeps t
   const d: string[] = [];
   assert.equal(withoutQuestionTalk(s, d), s); assert.deepEqual(d, []);
 });
+const doc = { policyId: "eeeeeeee-0000-4000-8000-000000000001", name: "x.pdf", insurer: "Example Insurance", productName: "Example Shield", policyNumber: null, documentType: null,
+  documentRole: "personal_schedule", effectiveDate: null, expiryDate: null, uploadedAt: "2026-10-28", uploadedFor: "Rowan Hartley", linkedPeople: ["Rowan Hartley", "Mei Hartley"],
+  supersededAt: null, processingStatus: "ready", pages: [{ page: 1, text: "Daily hospital cash is paid for each day in hospital." }], tableState: "read" } as unknown as HouseholdDocument;
+const H = { accountId: "44444444-4444-4444-8444-444444444444", members: [{ name: "Rowan Hartley", relationship: "self" }, { name: "Mei Hartley", relationship: "spouse" }], documents: [doc] } as unknown as Household;
 test("Q3 in a whole answer the bottom line loses only the lead-in", () => {
-  const doc = { policyId: "eeeeeeee-0000-4000-8000-000000000001", name: "x.pdf", insurer: "Example Insurance", productName: "Example Shield", policyNumber: null, documentType: null,
-    documentRole: "personal_schedule", effectiveDate: null, expiryDate: null, uploadedAt: "2026-10-28", uploadedFor: "Rowan Hartley", linkedPeople: ["Rowan Hartley", "Mei Hartley"],
-    supersededAt: null, processingStatus: "ready", pages: [{ page: 1, text: "Daily hospital cash is paid for each day in hospital." }], tableState: "read" } as unknown as HouseholdDocument;
-  const H = { accountId: "44444444-4444-4444-8444-444444444444", members: [{ name: "Rowan Hartley", relationship: "self" }, { name: "Mei Hartley", relationship: "spouse" }], documents: [doc] } as unknown as Household;
   const { answer } = verifyAnswer(H, { bottomLine: 'The question says "I" without a name, so here is what the documents show for each of you. Both of you have daily hospital cash.', nextSteps: [], question: "Who was in hospital, Rowan or Mei?", statements: [] } as never, ["What do I get if I'm hospitalised?"]);
   assert.equal(answer.bottomLine, "Both of you have daily hospital cash.");
+});
+test("C5 control (TE2 #948 HIGH 2): when a later check removes the rest of the line, the model's words stay", () => {
+  for (const rest of ["Who was in hospital, Rowan or Mei?", "Rowan gets S$999 a day."]) {
+    const line = `It isn't clear which of you was admitted, so both are shown. ${rest}`;
+    const { answer } = verifyAnswer(H, { bottomLine: line, nextSteps: [], question: null, statements: [] } as never, ["What do I get if I'm hospitalised?"]);
+    assert.equal(answer.bottomLine, "It isn't clear which of you was admitted, so both are shown.", rest);
+  }
 });
 console.log(`question talk: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log(`  FAIL ${f}`);
