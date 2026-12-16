@@ -52,6 +52,19 @@ async function pure() {
     assert.equal(receiptsOfSchedulePremiums([{ ...receipt, policy_number: "LMN-88402-R" }], [schedule]).size, 0);
     assert.equal(receiptsOfSchedulePremiums([{ ...receipt, policy_number: "LMN088402" }], [schedule]).size, 1, "leading zeros and dashes are one number");
   });
+  await test("P12 a year's statement of a monthly premium is that premium (TE2 #974 A)", () => {
+    const monthly = { ...schedule, amount: "80.70", per_year: 12 }, year = { ...receipt, amount: "968.40" };
+    assert.equal(receiptsOfSchedulePremiums([{ ...year, source_role: "annual_statement" }], [monthly]).size, 1);
+    assert.equal(receiptsOfSchedulePremiums([{ ...year, per_year: 1 }], [monthly]).size, 1, "a receipt printing a yearly frequency");
+    assert.equal(receiptsOfSchedulePremiums([year], [monthly]).size, 0, "a receipt with no frequency is not known to be a year's");
+    assert.equal(receiptsOfSchedulePremiums([{ ...year, source_role: "annual_statement", per_year: 12 }], [monthly]).size, 0, "a statement printing monthly");
+    assert.equal(receiptsOfSchedulePremiums([{ ...year, amount: "900", source_role: "annual_statement" }], [monthly]).size, 0);
+    assert.equal(receiptsOfSchedulePremiums([{ ...receipt, amount: "80.70" }], [monthly]).size, 1, "one month's receipt");
+  });
+  await test("P13 an undated receipt folds only into a schedule no other receipt took (Critic #974 LOW)", () => {
+    assert.equal(receiptsOfSchedulePremiums([receipt, { ...receipt, id: "r2" }], [schedule]).size, 1);
+    assert.equal(receiptsOfSchedulePremiums([{ ...receipt, payment_date: "2026-02-03" }, { ...receipt, id: "r2" }], [schedule]).size, 1);
+  });
   await test("P9 a renewal or annual statement counts as payment evidence too", () => {
     assert.equal(receiptsOfSchedulePremiums([{ ...receipt, source_role: "renewal_statement" }], [schedule]).size, 1);
   });
@@ -68,7 +81,7 @@ async function db() {
   const { query } = await import("@/lib/db/client");
   const { summarisePremiums } = await import("@/lib/policies/premium-summary");
   const accounts: string[] = [];
-  async function household(opts: { receiptUnder: "holder" | "child"; receipt?: Partial<{ amount: number; currency: string; number: string; insurer: string }>; scheduleCurrency?: string | null; twoReceipts?: boolean; scheduleLapsed?: boolean; scheduleUnder?: "wei" }) {
+  async function household(opts: { receiptUnder: "holder" | "child"; receipt?: Partial<{ amount: number; currency: string; number: string; insurer: string }>; scheduleCurrency?: string | null; twoReceipts?: boolean; scheduleLapsed?: boolean; scheduleUnder?: "wei"; monthly?: boolean; receiptRole?: string }) {
     const id = randomUUID(); accounts.push(id);
     await query("INSERT INTO accounts(id,name) VALUES($1,'Test household receipt')", [id]);
     const person = async (n: string, rel: string) => ({ id: (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,$3) RETURNING id", [id, n, rel])).rows[0].id, display_name: n, preferred_name: null, relationship: rel });
@@ -83,9 +96,9 @@ async function db() {
     const sched = await doc(wei.id, [wei.id, kofi.id], "personal_schedule", "Example FamilyShield");
     if (opts.scheduleLapsed) await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, sched, "Policy number: LMN-88402\nThis policy lapsed on 1 January 2026."]);
     await query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,source_document_id,source_page,notes)
-      VALUES($1,$2,${opts.scheduleUnder ? "'" + wei.id + "'" : "NULL"},'Lumen Health Insurance','Example FamilyShield','LMN-88402',2140,$3,'annual',$2,1,'Shared/aggregate premium')`, [id, sched, opts.scheduleCurrency === undefined ? "SGD" : opts.scheduleCurrency]);
+      VALUES($1,$2,${opts.scheduleUnder ? "'" + wei.id + "'" : "NULL"},'Lumen Health Insurance','Example FamilyShield','LMN-88402',$4,$3,$5,$2,1,'Shared/aggregate premium')`, [id, sched, opts.scheduleCurrency === undefined ? "SGD" : opts.scheduleCurrency, opts.monthly ? 80.7 : 2140, opts.monthly ? "monthly" : "annual"]);
     const under = opts.receiptUnder === "holder" ? wei : kofi;
-    const rec = await doc(under.id, [under.id], "premium_receipt", null);
+    const rec = await doc(under.id, [under.id], opts.receiptRole ?? "premium_receipt", null);
     const r = { amount: 2140, currency: "SGD", number: "LMN-88402", insurer: "Lumen Health Insurance", ...opts.receipt };
     const receiptRow = (date: string) => query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,payment_date,period_start,period_end,source_document_id,source_page)
       VALUES($1,$2,$3,$4,NULL,$5,$6,$7,NULL,$8,'2026-03-01','2027-02-28',$2,1)`, [id, rec, under.id, r.insurer, r.number, r.amount, r.currency, date]);
@@ -131,6 +144,10 @@ async function db() {
       const h = await household({ receiptUnder: "child", scheduleUnder: "wei" });
       await query("UPDATE family_members SET lifecycle_state='soft_deleted' WHERE id=$1", [h.wei.id]);
       assert.equal((await summarisePremiums(h.id, h.kofi)).annual, 2140);
+    });
+    await test("D9 a monthly schedule and the year's annual statement are one premium (TE2 #974 A)", async () => {
+      const h = await household({ receiptUnder: "holder", monthly: true, receiptRole: "annual_statement", receipt: { amount: 968.4 } });
+      assert.equal(Math.round((await summarisePremiums(h.id, h.wei)).annual * 100) / 100, 968.4);
     });
     await test("D6 a schedule premium with no stated currency is not in a total, so the receipt is kept", async () => {
       const h = await household({ receiptUnder: "holder", scheduleCurrency: null });

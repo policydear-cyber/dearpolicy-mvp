@@ -10,8 +10,11 @@
  *   dashes and leading zeros are set aside: never the looser samePolicyNumber, as "LMN-88402-R" may be a rider's own
  *   number (Critic #974 M2);
  * - no earlier receipt with the same payment date (or period start) was already taken as this schedule's: a second payment
- *   on one day is another premium, such as a rider's that costs the same (Critic #974 M2);
- * - the amounts are equal;
+ *   on one day is another premium, such as a rider's that costs the same (Critic #974 M2); a receipt with no date folds only
+ *   into a schedule no other receipt has folded into (Critic #974 LOW);
+ * - the amounts are equal, or the payment is a year's and is the schedule's premium times its payments a year (a yearly
+ *   statement of S$968.40 for a S$80.70 monthly premium: TE2 #974 A): yearly by its own frequency, or a renewal or annual
+ *   statement that prints none;
  * - the receipt states no currency, or the same one;
  * - when both name an insurer, one name holds the other.
  * Who each is filed under does not matter: one premium is counted once, under the schedule's own person.
@@ -22,11 +25,16 @@ import { statedCurrencyCode } from "@/lib/format/currency";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
 
 export type ReceiptRecord = { id: string; policy_number: string | null; insurer: string | null; amount: string | number; currency: string | null; source_role?: string | null;
-  payment_date?: string | null; period_start?: string | null };
+  payment_date?: string | null; period_start?: string | null;
+  /** Payments a year by its printed frequency (premium-summary paymentsPerYear), filled by the caller; null when not plain. */
+  per_year?: number | null };
 
 const realNumber = (n: string | null | undefined) => { const k = normalizedIdentifier(n); return k && k.length >= 6 && /\d/.test(k) ? k : null; };
 const numberKey = (n: string) => n.toUpperCase().replace(/[^A-Z0-9]+/g, "").replace(/(^|[A-Z])0+(?=\d)/g, "$1");
 const insurerKey = (name: string | null | undefined) => String(name ?? "").toLowerCase().replace(/\b(?:ltd|limited|plc|pte|bhd|berhad|inc|co|company|insurance|assurance|the)\b/g, "").replace(/[^a-z0-9]+/g, "");
+
+/** Payment evidence that covers a policy year when it prints no frequency of its own. */
+const YEARLY_STATEMENT: ReadonlySet<string> = new Set(["renewal_statement", "annual_statement"]);
 
 export const isPaymentRecord = (row: { source_role?: string | null }) => PAYMENT_ROLES.has(row.source_role ?? "");
 
@@ -40,8 +48,11 @@ export function receiptsOfSchedulePremiums<S extends ReceiptRecord>(rows: Receip
     const match = schedules.find((s) => {
       if (String(s.id) === String(row.id) || !s.source_role || isPaymentRecord(s) || !realNumber(s.policy_number)) return false;
       if (numberKey(s.policy_number!) !== numberKey(row.policy_number!)) return false;
-      if (taken.has(String(s.id) + "|" + (row.payment_date ?? row.period_start ?? ""))) return false;
-      if (!(Math.abs(Number(s.amount) - amount) < 0.005) || !(amount > 0)) return false;
+      const day = row.payment_date ?? row.period_start ?? "";
+      if (taken.has(String(s.id) + "|" + day) || (!day && [...taken].some((k) => k.startsWith(String(s.id) + "|")))) return false;
+      const yearly = row.per_year === 1 || (row.per_year == null && YEARLY_STATEMENT.has(row.source_role ?? ""));
+      const sameFigure = Math.abs(Number(s.amount) - amount) < 0.005 || (yearly && s.per_year != null && s.per_year > 1 && Math.abs(Number(s.amount) * s.per_year - amount) < 0.005);
+      if (!sameFigure || !(amount > 0)) return false;
       if (currency && currency !== statedCurrencyCode(s.currency)) return false;
       const a = insurerKey(row.insurer), b = insurerKey(s.insurer);
       return !a || !b || a.includes(b) || b.includes(a);
