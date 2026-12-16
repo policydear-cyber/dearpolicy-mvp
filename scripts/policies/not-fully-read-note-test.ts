@@ -20,5 +20,11 @@ assert.match(notFullyReadNote({ count: 2, coverUnknown: 1 }, "Ada") ?? "", /Some
 // A count that is not a whole number is not trusted: the safe wording is used.
 assert.equal(notFullyReadNote({ count: 2, coverUnknown: Number.NaN }, "Ada", true), "2 of Ada’s documents were not fully read.");
 assert.equal(notFullyReadNote({ count: 2, coverUnknown: -1 }, "Ada", true), "2 of Ada’s documents were not fully read.");
+// Home, where "Needs your attention" below names each never-read upload: no count again, the caveat once (TE2 round 32).
+assert.equal(notFullyReadNote({ count: 3, coverUnknown: 3, neverRead: 3 }, "Lim", false, true), "Cover in Lim’s documents listed below may be missing here.");
+// One of them was read in part (not listed below): the counted wording stays.
+assert.match(notFullyReadNote({ count: 3, coverUnknown: 3, neverRead: 2 }, "Lim", false, true) ?? "", /^3 of Lim’s documents were not fully read/);
+// Not on Home (Coverage answer, no list below): unchanged.
+assert.match(notFullyReadNote({ count: 3, coverUnknown: 3, neverRead: 3 }, "Lim") ?? "", /^3 of Lim’s documents were not fully read/);
 console.log("not-fully-read-note: pass");
 process.exit(0);

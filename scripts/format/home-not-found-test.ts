@@ -82,7 +82,7 @@ test("gaps always say a policy not uploaded may still cover them", () => {
 });
 test("the dashboard sends the whole not-fully-read note and whether gaps wait for unread documents", () => {
   const route = readFileSync("app/api/dashboard/route.ts", "utf8");
-  assert.match(route, /const notReadNote=notFullyReadNote\(notRead,active\.display_name\);/);
+  assert.match(route, /const notReadNote=notFullyReadNote\(notRead,active\.display_name,false,true\);/, "the full note; never-read uploads listed below are not counted again (TE2 round 32)");
   assert.match(route, /gapsPending:notRead\.coverUnknown>0/);
   assert.match(readFileSync("app/page.tsx", "utf8"), /pending=\{data\?\.gapsPending===true\}/);
 });
