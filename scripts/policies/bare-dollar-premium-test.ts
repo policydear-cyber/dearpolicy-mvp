@@ -29,6 +29,7 @@ async function test(name: string, fn: () => Promise<void>) {
 async function main() {
   const { query } = await import("@/lib/db/client");
   const { summarisePremiums } = await import("@/lib/policies/premium-summary");
+  const { premiumAnswer } = await import("@/lib/chat/premium-answer");
   const accounts: string[] = [];
   async function household(name: string, currency: string | null, page: string) {
     const id = randomUUID(); accounts.push(id);
@@ -91,6 +92,19 @@ async function main() {
       const s = await summarisePremiums(unset.id, unset.member);
       assert.equal(s.items[0]?.currencyStated, false);
       assert.doesNotMatch(s.note ?? "", /account settings/);
+    });
+    // The chat counts the same premium the page shows, never drops it (TE2 #966 re-check: Premiums showed it in the
+    // household's currency while chat said only that it left out an amount).
+    for (const [h, figure] of [[us, /US\$85(?:\.00)?/], [other, /S\$85(?:\.00)?/]] as const) await test(`the premium chat counts the bare premium in the currency its page shows (${figure.source})`, async () => {
+      const a = await premiumAnswer({ accountId: h.id, people: [h.member], question: "How much is my premium?" });
+      const text = [a.summary, ...a.details].join(" ");
+      assert.match(text, figure, text);
+      assert.doesNotMatch(text, /prints no currency|never assumes one/, text);
+    });
+    await test("the premium chat still leaves out a bare premium whose currency is not settled", async () => {
+      const a = await premiumAnswer({ accountId: unset.id, people: [unset.member], question: "How much is my premium?" });
+      const text = [a.summary, ...a.details].join(" ");
+      assert.match(text, /no currency/, text);
     });
   } finally {
     for (const id of accounts) {
