@@ -26,7 +26,7 @@ test("two unread uploads are named on the empty Home, with the way to Documents"
   await home(page, 2);
   const note = page.getByTestId("home-uploads-not-read");
   await expect(note).toContainText("2 of your uploads haven’t been read yet.");
-  await expect(note).toContainText("entering a PDF’s password");
+  await expect(note).not.toContainText("entering a PDF’s password");
   await expect(note.getByRole("link", { name: "Open Documents" })).toHaveAttribute("href", "/policies");
   // Step 2 says what will read, and its button uploads another document.
   const steps = page.getByTestId("empty-portfolio").locator("ol.getting-started");
@@ -39,7 +39,7 @@ test("two unread uploads are named on the empty Home, with the way to Documents"
 
 test("one unread upload reads in the singular", async ({ page }) => {
   await home(page, 1);
-  await expect(page.getByTestId("home-uploads-not-read")).toContainText("Your upload hasn’t been read yet. Documents shows what to do for it,");
+  await expect(page.getByTestId("home-uploads-not-read")).toHaveText("Your upload hasn’t been read yet. Open Documents");
 });
 
 test("nothing uploaded, or an older server without the count: no note", async ({ page }) => {

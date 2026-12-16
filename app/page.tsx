@@ -183,10 +183,9 @@ function EmptyPortfolio({hasFamily,notRead=0}:{hasFamily:boolean;notRead?:number
  const state=(n:number)=>n<(hasFamily?2:1)?"done":n===(hasFamily?2:1)?"current":"later";
  return <section className="section empty-portfolio" data-testid="empty-portfolio">
   <h2 className="sr-only">Getting started</h2>
-  <p className="lead">Once DearPolicy has read your documents, this page shows what each person is covered for, what you pay, and anything that needs you.</p>
   {/* Uploads that could not be read (a blank scan, a locked PDF) leave the household "empty", but they are never left
       unsaid: the owner is told and sent to Documents, where each one's next step is (new-household score, 15 Dec). */}
-  {notRead>0&&<div className="empty-card" data-testid="home-uploads-not-read"><strong>{notRead===1?"Your upload hasn\u2019t been read yet.":`${notRead} of your uploads haven\u2019t been read yet.`}</strong> Documents shows what to do for {notRead===1?"it":"each one"}, for example entering a PDF&rsquo;s password or uploading a clearer copy. <Link href="/policies" className="text-link">Open Documents</Link></div>}
+  {notRead>0&&<div className="empty-card" data-testid="home-uploads-not-read"><strong>{notRead===1?"Your upload hasn\u2019t been read yet.":`${notRead} of your uploads haven\u2019t been read yet.`}</strong> <Link href="/policies" className="text-link">Open Documents</Link></div>}
   <ol className="getting-started">
    <li className={state(1)}><span className="step-mark" aria-hidden="true">{hasFamily?<Icon name="check"/>:"1"}</span><div><strong><Icon name={hasFamily?"checkCircle":"family"}/>{hasFamily?"Family added":"Add the people in your family"}</strong><span>So DearPolicy knows whose cover is whose.</span>{!hasFamily&&<Link href="/family" className="button primary">Add family members</Link>}</div></li>
    {/* Uploads made but none read yet: the step says what will work, never "Upload a policy document" as if nothing
