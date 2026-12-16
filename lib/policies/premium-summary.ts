@@ -257,7 +257,12 @@ const PREMIUM_AMOUNT = new RegExp(String.raw`\b(?:premiums?|contributions?|giro|
  * line's heading is a different thing. */
 const AMOUNT_THEN_PREMIUM = new RegExp(String.raw`${MONEY}[\d,.]*[^.;\n]{0,40}?\b(?:premiums?|contributions?|giro|deducted|payable)\b`, "i");
 const RECURRING_AMOUNT = new RegExp(String.raw`${MONEY}[\d,.]*\s*(?:(?:per|a|an|each|\/)\s*(?:month|year|annum|quarter|mth|yr)\b|(?:monthly|annually|yearly|quarterly|p\.?\s?a\.?)(?![a-z]))`, "i");
-const OTHER_PAYER = /\b(?:premiums?|contributions?)\b[^.;]{0,80}?\b(?:paid|payable|borne|funded|deducted|recovered|collected)\s+(?:in\s+full\s+|fully\s+)?(?:by|from)\s+\S/i;
+/** Anything paid by or from someone the line does not show is the employer ("payable by the member", "borne by Mr Tan",
+ * "deducted from your pay"); the insurer paying benefits ("payable by the insurer", "by the Company", "by us") is not a
+ * payer of premium (Critic #956). */
+const OTHER_PAYER = /\b(?:paid|payable|borne|funded|deducted|recovered|collected|charged)\s+(?:in\s+full\s+|fully\s+)?(?:by|from)\s+(?!(?:the\s+|your\s+)?(?:employer|insurer|company|insurance\s+company)\b|us\b|we\b)\S/i;
+/** Extra cover the household can add or buy: "Additional cover", "Dependant cover can be added", "optional top-up plan". */
+const EXTRA_COVER = /\b(?:additional|dependa?ants?|spouse|child(?:ren)?|top-?up|optional|voluntary)\b[^.;]{0,40}\b(?:cover|coverage|plan|benefits?)\b[^.;]{0,80}\b(?:pay\w*|paid|cost\w*|rates?|premiums?|charges?|added|buy|purchase\w*)\b/i;
 export function employerPaysPremium(text: string): boolean {
   // Veto checks read the document as one run of text, so a label and its figure on separate lines are seen together.
   const joined = text.replace(/\s+/g, " ");
@@ -265,7 +270,7 @@ export function employerPaysPremium(text: string): boolean {
   if (SELF_PAYS_ANY.test(joined) || PREMIUM_AMOUNT.test(joined) || AMOUNT_THEN_PREMIUM.test(text) || RECURRING_AMOUNT.test(joined)) return false;
   if (runs.some((s) => PREMIUM_WORD.test(s) && !EMPLOYER_PAYS.test(s) && /\b(?:paid|payable|borne|funded|deducted)\b/i.test(s) && SELF_PAYS_PARTY.test(s))) return false;
   // Any premium said to be paid by or from someone who is not the employer ("payable by the member", "borne by Mr Tan").
-  if (runs.some((s) => OTHER_PAYER.test(s.replace(/\bby\s+(?:the\s+|your\s+)?employer\b/gi, "")))) return false;
+  if (runs.some((s) => OTHER_PAYER.test(s) || EXTRA_COVER.test(s))) return false;
   return text.split(/(?<=[.;])\s+|\n+/).some((s) => EMPLOYER_PAYS.test(s) && !EMPLOYER_HEDGE.test(s));
 }
 /** Words that say a policy has ended, said of it rather than of what may happen: "terminated with effect from", "cancelled
