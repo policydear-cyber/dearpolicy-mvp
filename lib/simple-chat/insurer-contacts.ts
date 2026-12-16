@@ -203,6 +203,9 @@ export const contactsHelp = (answer: Pick<ChatAnswer, "nextSteps">, question: st
  * by a newer one, are not read for contacts. At most three insurers.
  */
 /** A step that asks the household to reach an insurer, not one that names it in passing ("Check your Orchid schedule"). */
+/** A step that tells the household not to reach an insurer ("You don't need to contact Merlion") never narrows the
+ * contacts to that insurer (TE2 #950 MED). */
+const NOT_A_CONTACT_STEP = /\b(?:not|no|never|don[\u2019']?t|doesn[\u2019']?t|needn[\u2019']?t|without|instead\s+of|rather\s+than|avoid|unless)\b/i;
 const CONTACT_STEP = /\b(?:call|phone|ring|e-?mail|write|contact|ask|reach|notify|submit|claim|file)\b/i;
 export function insurerContactsFor(household: Household, answer: Pick<ChatAnswer, "citations"> & Partial<Pick<ChatAnswer, "nextSteps">>, docLabel: (d: HouseholdDocument) => string, question = ""): InsurerContact[] {
   const cited = [...new Set((answer.citations ?? []).map((c) => (c as { policyId?: string }).policyId).filter((id): id is string => !!id))];
@@ -216,7 +219,7 @@ export function insurerContactsFor(household: Household, answer: Pick<ChatAnswer
   // household is asked to take (DC, 16 Dec: no low-value lines; live q1 showed FWD's contacts under a Singlife step).
   // Only among the cited insurers: a step naming an insurer no cited page is from never hides every contact.
   const citedKeys = new Set(usable.filter((d) => cited.includes(d.policyId)).map((d) => insurerKey(d.insurer!)));
-  const stepNamed = new Set(named.size ? [] : [...namedInsurers(household, (answer.nextSteps ?? []).filter((t) => CONTACT_STEP.test(t)).join("\n"))].filter((k) => citedKeys.has(k)));
+  const stepNamed = new Set(named.size ? [] : [...namedInsurers(household, (answer.nextSteps ?? []).filter((t) => CONTACT_STEP.test(t) && !NOT_A_CONTACT_STEP.test(t)).join("\n"))].filter((k) => citedKeys.has(k)));
   const order: { key: string; name: string; docs: HouseholdDocument[] }[] = [];
   const ids = named.size ? [...cited, ...usable.map((d) => d.policyId)] : cited;
   for (const id of ids) {

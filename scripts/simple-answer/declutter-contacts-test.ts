@@ -215,6 +215,10 @@ async function main() {
     assert.deepEqual(insurerContactsFor(HOUSE, { ...both, nextSteps: ["Call Merlion General to ask about a hospital cash claim."] }, label, "What do I get if I'm hospitalised?").map((c) => c.insurer), ["Merlion General Insurance"]);
     // A step naming no cited insurer (or none at all) changes nothing: every cited insurer's contacts stay.
     assert.deepEqual(insurerContactsFor(HOUSE, { ...both, nextSteps: ["Call Orchid Life about it."] }, label, "What do I get if I'm hospitalised?").map((c) => c.insurer), ["Harbourline Assurance plc", "Merlion General Insurance"]);
+    // A step telling the household NOT to contact an insurer never makes it the only contact (TE2 #950 MED).
+    assert.deepEqual(insurerContactsFor(HOUSE, { ...both, nextSteps: ["You don't need to contact Merlion General for this; it only covers trips abroad."] }, label, "What do I get if I'm hospitalised?").map((c) => c.insurer), ["Harbourline Assurance plc", "Merlion General Insurance"]);
+    // A question naming an insurer still decides, whatever the steps name (TE2 #950 m3).
+    assert.deepEqual(insurerContactsFor(HOUSE, { ...both, nextSteps: ["Call Harbourline to start the claim."] }, label, "Can I claim with Merlion?").map((c) => c.insurer), ["Merlion General Insurance"]);
     // A step that names a cited insurer only in passing is no contact step (Critic #950 LOW).
     assert.deepEqual(insurerContactsFor(HOUSE, { ...both, nextSteps: ["Check your Merlion General schedule for the dates."] }, label, "What do I get if I'm hospitalised?").map((c) => c.insurer), ["Harbourline Assurance plc", "Merlion General Insurance"]);
     assert.deepEqual(insurerContactsFor(HOUSE, { ...both, nextSteps: ["Keep your hospital bill."] }, label, "What do I get if I'm hospitalised?").map((c) => c.insurer), ["Harbourline Assurance plc", "Merlion General Insurance"]);
