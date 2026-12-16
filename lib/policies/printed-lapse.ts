@@ -6,7 +6,7 @@
  * - the sentence must say this/the/your policy lapsed on the date found, as a fact, not a condition ("If the policy
  *   lapsed…"), and its subject is the policy, plan, contract or cover, never a rider, benefit, supplementary or add-on ("Rider lapsed on 1 May 2026. The basic plan remains in force." is not the policy lapsing);
  * - no page may say the policy remains in force, and a reinstatement printed on or after the lapse date overrides it;
- * - in a file that prints several policy numbers, the lapse is only the policy whose number its page prints (lapseIsFor).
+ * - in a file of several policies, the lapse is only the one lapseIsFor can tell it is, and no other.
  * Pure; no I/O.
  */
 import { printedReinstatement, printedStatus } from "@/lib/chat/policy-status";
@@ -21,28 +21,43 @@ const CONDITIONAL = /\b(?:if|when|whenever|once|should|unless|in\s+the\s+event)\
 /** The status a cover of such a document carries (TableRow.notInForce), as a schedule's status column would print it. */
 export const LAPSED_STATUS = "Lapsed";
 
-/** `policyNumber`: set when the document prints more than one policy number (an annual statement listing several
- * policies): the one number printed on the page of the lapse sentence, normalised. The lapse is then that policy's only. */
-export type PrintedLapse = { date: string | null; printed: string | null; page: number | null; policyNumber: string | null;
-  /** The text of the page that prints the lapse, for telling whose it is (lapseIsFor). */ pageText: string };
+/** `page` and `pageText`: the page that prints the lapse sentence, for telling whose it is in a file of several policies
+ * (lapseIsFor). */
+export type PrintedLapse = { date: string | null; printed: string | null; page: number | null; pageText: string };
 
-const POLICY_NUMBER = /\b(?:policy|contract|certificate|plan|membership|member)\s*(?:no\.?|number|num\.?|#)\s*[:.]?\s*([A-Z0-9][A-Z0-9\-\/]{2,})/gi;
-const numbersIn = (text: string) => new Set([...text.matchAll(POLICY_NUMBER)].map((m) => normalizedIdentifier(m[1])).filter((n): n is string => !!n));
+/** A premium record or cover of the document: its policy number, the page it was read from and its product name. */
+export type LapseItem = { number?: string | null; page?: number | null; product?: string | null };
 
-/** Whether a lapse found by printedPolicyLapse is this record's or cover's: always, in a document of one policy; in a
- * document of several, only for the policy number printed beside the lapse (TE2 #965: a two-policy file). */
-export function lapseIsFor(lapse: PrintedLapse | null, policyNumber: string | null | undefined, documentNumbers: (string | null | undefined)[] = []): boolean {
+/** Whether a number or name is printed on the page as a whole run, not inside a longer one ("EX-1" is not in "EX-10"). */
+const printedOn = (text: string, value: string) => {
+  const chars = normalizedIdentifier(value).split("");
+  if (chars.length < 3) return false;
+  return new RegExp(`(?<![A-Za-z0-9])${chars.map((c) => c.replace(/[^A-Z0-9]/gi, "")).join("[^A-Za-z0-9]*")}(?![A-Za-z0-9])`, "i").test(text);
+};
+const squash = (v: string | null | undefined) => (v ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Whether a lapse found by printedPolicyLapse is this record's or cover's, among `all` of the document's own (TE2 #965,
+ * whatever label a file prints its numbers under):
+ * - one policy (every record or cover carries the same number, or one product with no number): it is;
+ * - several numbers: only the one whose number, and no other of them, is printed on the lapse's page;
+ * - several products and the numbers can't tell them apart: only the one read from the lapse's page (or whose product is
+ *   printed there) when no other product is;
+ * - otherwise whose it is is not known: nothing is said to have lapsed. */
+export function lapseIsFor(lapse: PrintedLapse | null, item: LapseItem, all: LapseItem[] = []): boolean {
   if (!lapse) return false;
-  const own = normalizedIdentifier(policyNumber ?? "");
-  if (lapse.policyNumber) return own === lapse.policyNumber;
-  // Whatever the label ("Contract no.", "Certificate No."): when the document's own records or covers carry more than one
-  // policy number, the lapse is this one's only when its number, and no other of them, is printed on the lapse's page
-  // (TE2 #965). Otherwise whose it is is not known: nothing is said to have lapsed.
-  const numbers = new Set([own, ...documentNumbers.map((n) => normalizedIdentifier(n ?? ""))].filter((n) => n.length >= 3));
-  if (numbers.size <= 1) return true;
-  const page = normalizedIdentifier(lapse.pageText);
-  const printed = [...numbers].filter((n) => page.includes(n));
-  return !!own && printed.length === 1 && printed[0] === own;
+  const items = [item, ...all];
+  const numbers = [...new Set(items.map((i) => normalizedIdentifier(i.number ?? "")).filter((n) => n.length >= 3))];
+  const own = normalizedIdentifier(item.number ?? "");
+  if (numbers.length >= 2) {
+    const printed = numbers.filter((n) => printedOn(lapse.pageText, n));
+    return !!own && printed.length === 1 && printed[0] === own;
+  }
+  if (numbers.length === 1 && items.every((i) => normalizedIdentifier(i.number ?? "") === numbers[0])) return true;
+  const products = [...new Set(items.map((i) => squash(i.product)).filter(Boolean))];
+  if (products.length <= 1) return true;
+  const here = (i: LapseItem) => (lapse.page != null && i.page === lapse.page) || (!!i.product && squash(lapse.pageText).includes(squash(i.product)));
+  const ownProduct = squash(item.product);
+  return !!ownProduct && here(item) && !items.some((i) => squash(i.product) !== ownProduct && !!squash(i.product) && here(i));
 }
 
 export function printedPolicyLapse(pages: { page: number; text: string }[]): PrintedLapse | null {
@@ -66,12 +81,6 @@ export function printedPolicyLapse(pages: { page: number; text: string }[]): Pri
   if (pages.some((p) => STILL_IN_FORCE.test(p.text))) return null;
   const back = printedReinstatement(pages);
   if (back && status.date && back.iso >= status.date) return null;
-  // A file of several policies: the lapse belongs to the one number printed on its page; when that page prints none or
-  // several, whose it is is not known and nothing is said to have lapsed.
   const home = pages.find((p) => said.test(p.text.replace(/\n(?=[ \t]*[a-z])/g, " ")));
-  const all = new Set(pages.flatMap((p) => [...numbersIn(p.text)]));
-  if (all.size <= 1) return { date: status.date, printed: status.printed, page: status.page, policyNumber: null, pageText: home?.text ?? "" };
-  const here = home ? [...numbersIn(home.text)] : [];
-  if (here.length !== 1) return null;
-  return { date: status.date, printed: status.printed, page: status.page, policyNumber: here[0], pageText: home?.text ?? "" };
+  return { date: status.date, printed: status.printed, page: home?.page ?? status.page, pageText: home?.text ?? "" };
 }
