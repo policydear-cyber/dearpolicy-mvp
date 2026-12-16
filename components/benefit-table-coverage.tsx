@@ -156,7 +156,7 @@ function TellUs({person}:{person:Person}){
     setState(r?.ok?"sent":"error");
   };
   if(state==="sent")return <p className="cov-wrong muted" role="status">Thanks. We&rsquo;ll look into it.</p>;
-  if(!open)return <p className="cov-wrong"><button type="button" className="link-button" onClick={()=>setOpen(true)}>Something wrong? Tell us</button></p>;
+  if(!open)return <p className="cov-wrong"><button type="button" className="link-button" onClick={()=>setOpen(true)}>Something wrong<span className="sr-only"> for {person.name}</span>? Tell us</button></p>;
   return <form className="cov-report" onSubmit={e=>{e.preventDefault();if(text.trim())void send();}}>
     <label htmlFor={`report-${person.id}`}>What looks wrong for {person.name}?</label>
     <textarea id={`report-${person.id}`} rows={3} maxLength={1000} value={text} onChange={e=>setText(e.target.value)} placeholder="For example: the sum insured for the hospital plan should be S$1,000,000"/>
@@ -341,7 +341,7 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
           // 24). Worded for both ways, and a member is told the owner does it (Critic, PR 911).
           ?<>On this document, but not counted for anyone in your family. {canUpload?<>If this is {c.person.trim()}, change who it covers on <Link className="text-link" href={c.source?.documentId?`/policies#doc-${encodeURIComponent(c.source.documentId)}`:"/policies"}>Documents</Link>.</>:<>The household owner can change who it covers on Documents.</>}</>
           :<>Not in your family. Add them under <Link className="text-link" href="/family">Account settings &gt; People</Link> if they should be here.</>}</span><PageLink source={c.source}/></li>)}
-        {data.unlinkedSections.length?<li data-testid="table-unplaced"><details className="cov-unplaced"><summary>{data.unlinkedSections.length===1?"One part":`${data.unlinkedSections.length} parts`} of your documents {data.unlinkedSections.length===1?"isn’t":"aren’t"} in this summary or in the chat. Tap to see which.</summary>
+        {data.unlinkedSections.length?<li data-testid="table-unplaced"><details className="cov-unplaced"><summary>{data.unlinkedSections.length===1?"One part":`${data.unlinkedSections.length} parts`} of your documents {data.unlinkedSections.length===1?"isn’t":"aren’t"} in this summary or in the chat.</summary>
           <p className="cov-unplaced-note" data-testid="table-unplaced-note">{data.unlinkedSections.length===1?"A benefit in it may be missing":"A benefit in them may be missing"} from your answers. Use the page link beside a part to read {data.unlinkedSections.length===1?"it":"them"} in your own document, or ask your insurer.</p>
           <ul>{unplacedByDocument(data.unlinkedSections).map(g=><li key={g.id} className="cov-unplaced-doc" data-testid="table-unplaced-doc"><p className="cov-unplaced-doc-head"><strong>{g.document}</strong> <small>{g.count===1?"1 part":`${g.count} parts`}</small></p>
             <ul>{g.parts.map(u=><li key={u.key}><span>{u.title}{u.times>1?<small>{u.times} times</small>:null}</span>{u.sources.length?<span className="cov-unplaced-pages">{u.sources.map(src=><PageLink key={src.documentId+":"+src.page} source={src}/>)}</span>:null}

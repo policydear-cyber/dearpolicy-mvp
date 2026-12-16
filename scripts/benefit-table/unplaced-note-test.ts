@@ -16,7 +16,7 @@ const render = (n: number) => renderToStaticMarkup(createElement(BenefitTableCov
 
 test("U1 many parts: says they are missing from summary and chat, that a benefit may be missing, and what to do", () => {
   const html = render(67);
-  assert.match(html, /67 parts of your documents aren.t in this summary or in the chat\. Tap to see which\./);
+  assert.match(html, /67 parts of your documents aren.t in this summary or in the chat\.<\/summary>/);
   assert.match(html, /data-testid="table-unplaced-note"/);
   assert.match(html, /A benefit in them may be missing from your answers\. Use the page link beside a part to read them in your own document, or ask your insurer\./);
   assert.doesNotMatch(html, /placed under a cover/);

@@ -25,7 +25,7 @@ function readJson<T>(key: string, fallback: T): T { try { return JSON.parse(loca
 
 /** Home's ask box: Ask DearPolicy is the main feature, so it sits beside the person's cards, never only in the menu (DC
  * 16 Nov). It opens the chat with the question and the person chosen on Home. */
-export function HomeAsk({ memberId, name, viewerIsPerson = false }: { memberId?: string; name?: string | null; viewerIsPerson?: boolean }) {
+export function HomeAsk({ memberId, name, viewerIsPerson = false, kinds = [] }: { memberId?: string; name?: string | null; viewerIsPerson?: boolean; kinds?: string[] }) {
   const router = useRouter();
   const [question, setQuestion] = useState("");
   function go(text: string) {
@@ -37,10 +37,10 @@ export function HomeAsk({ memberId, name, viewerIsPerson = false }: { memberId?:
   }
   function ask(e: FormEvent) { e.preventDefault(); go(question); }
   // Worded for the person shown: "I" only when that person is the one asking (lib/home/ask-examples.ts, round 20).
-  const examples = askExamples(name, viewerIsPerson);
+  const examples = askExamples(name, viewerIsPerson, kinds);
   return <section className="home-ask-panel" id="ask" data-testid="home-ask" aria-labelledby="home-ask-title">
     <h2 id="home-ask-title"><span className="title-icon"><Icon name="ask" /></span>Ask DearPolicy</h2>
-    <p>Ask anything about {name ? `${name}’s` : "your family’s"} cover, a claim or what to do next. Answers come from your own documents.</p>
+    <p>Ask about {name ? `${name}’s` : "your family’s"} cover or a claim.</p>
     <form className="home-ask" onSubmit={ask} role="search" aria-label="Ask DearPolicy">
       <label htmlFor="home-ask-input" className="sr-only">Your question</label>
       <textarea id="home-ask-input" value={question} maxLength={2000} rows={3} onChange={(e) => setQuestion(e.target.value)}

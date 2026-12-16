@@ -18,6 +18,16 @@ test("anyone else by name, with no 'I'", () => {
 
 test("Home passes who is asking: the owner on their own (self) person only", () => {
   const page = readFileSync("app/page.tsx", "utf8");
-  assert.match(page, /<HomeAsk memberId=\{active\?\.id\} name=\{name\} viewerIsPerson=\{role==="owner"&&active\?\.relationship==="self"\}\/>/);
-  assert.match(readFileSync("components/home-attention.tsx", "utf8"), /const examples = askExamples\(name, viewerIsPerson\);/);
+  assert.match(page, /<HomeAsk memberId=\{active\?\.id\} name=\{name\} viewerIsPerson=\{role==="owner"&&active\?\.relationship==="self"\} kinds=\{covered\.map\(c=>c\.category\)\}\/>/);
+  assert.match(readFileSync("components/home-attention.tsx", "utf8"), /const examples = askExamples\(name, viewerIsPerson, kinds\);/);
+});
+
+test("examples come from the kinds of cover held, never one the person doesn't have (value audit, 16 Dec)", () => {
+  assert.deepEqual(askExamples("Nur", false, ["Critical Illness"]), ["What does Nur get if diagnosed with cancer?"]);
+  assert.deepEqual(askExamples("Nur", true, ["Critical Illness", "Early Critical Illness", "Hospitalisation"]), ["What do I get if I'm diagnosed with cancer?", "Am I covered if I'm hospitalised overseas?"], "one question per kind of question");
+  assert.equal(askExamples("Nur", false, ["Hospitalisation", "Travel", "Motor", "Death", "Outpatient"]).length, 3, "at most three");
+  assert.deepEqual(askExamples("Nur", false, ["Savings"]), ["What does Nur’s cover pay for?"], "no matching example: one general question about their cover");
+  assert.deepEqual(askExamples("Nur", false, []), askExamples("Nur", false), "no cover known yet: the three general ones");
+  for (const k of ["Personal Accident", "Hospitalisation", "Critical Illness", "Outpatient", "Travel", "Motor", "Death", "Total Permanent Disability"])
+    for (const x of askExamples("Tan Ah Kow", false, [k])) assert.doesNotMatch(x, /\bI\b|\bI'm\b|\bme\b|\bmy\b/i, x);
 });
