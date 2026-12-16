@@ -291,10 +291,13 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
   const listed=people.length?data.people.map(p=>({...p,rows:p.rows.filter(r=>!paymentOnlyRow(r.benefit))})):[];
   // The page-number hint and the amounts footer only when something with a page or an amount is on the page (round 30).
   const anyShown=listed.length>0||data.unmatchedCovers.length>0||data.illustrationCovers.length>0||data.unlinkedSections.length>0||!!data.ambiguousCovers?.length||!!data.figureChecks?.length;
+  // Unplaced parts carry their own page-link note inside their closed list, so they alone never show the page-number hint
+  // (TE2 round 33 #4: a wording-only household read "Tap a page number" with no page number in sight).
+  const pageLinkShown=anyShown&&(listed.length>0||data.unmatchedCovers.length>0||data.illustrationCovers.length>0||!!data.ambiguousCovers?.length||!!data.figureChecks?.length);
   return <div className="page cov">
     <header className="page-header"><div>
       <h1><span className="title-icon"><Icon name="ledger"/></span>Who is covered for what</h1>
-      {anyShown?<p className="lead">Tap a page number to see where it&rsquo;s printed.</p>:null}
+      {pageLinkShown?<p className="lead">Tap a page number to see where it&rsquo;s printed.</p>:null}
     </div></header>
     {waiting.length?<div className="unread-documents" role="status"><div><strong>{waiting.length===1?"One document is":`${waiting.length} documents are`} still being read.</strong>
       <span>{waiting.map(d=>d.name).join(", ")}. {waiting.length===1?"Its benefits show":"Their benefits show"} here when DearPolicy has finished.</span></div></div>:null}
@@ -306,7 +309,7 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
       <span>{tableUnread.map(d=>d.name).join(", ")}. You can use Read again on the <Link className="text-link" href="/policies">Documents page</Link>.</span></div></div>:null}
     {readInPart.length?<div className="unread-documents partial" role="status" data-testid="table-read-in-part"><div><strong>{readInPart.length===1?"One document was":`${readInPart.length} documents were`} read only in part.</strong>
       <span>{readInPart.map(d=>`${d.name} (${pagesWord(d.unreadPages??[])} not read)`).join(", ")}. Benefits on {readInPart.length===1&&(readInPart[0].unreadPages??[]).length===1?"that page aren’t":"those pages aren’t"} shown here. You can use Read again on the <Link className="text-link" href="/policies">Documents page</Link>.</span></div></div>:null}
-    {cantRead.length?<div className="unread-documents stalled" role="status" data-testid="table-not-readable"><div><strong>{cantRead.length===1?"One document":"Some documents"} could not be read.</strong><span>{cantRead.map(d=>d.name).join(", ")}</span></div></div>:null}
+    {cantRead.length?<div className="unread-documents stalled" role="status" data-testid="table-not-readable"><div><strong>{cantRead.length===1?"One document":"Some documents"} could not be read.</strong><span>{cantRead.map(d=>d.name).join(", ")}. {canUpload?<><Link className="text-link" href="/policies">Documents</Link> shows what to do.</>:<>The household owner can see what to do on <Link className="text-link" href="/policies">Documents</Link>.</>}</span></div></div>:null}
     {locked.length?<div className="unread-documents stalled" role="status" data-testid="table-locked"><div><strong>{locked.length===1?"One PDF needs its password":`${locked.length} PDFs need their passwords`} before {locked.length===1?"it":"they"} can be read.</strong>
       <span>{locked.map(d=>d.name).join(", ")}. {canUpload?"You":"The household owner"} can enter {locked.length===1?"it":"them"} on the <Link className="text-link" href="/policies">Documents page</Link>.</span></div></div>:null}
     {data.figureChecks?.length?<FigureChecks checks={data.figureChecks} reload={reload}/>:null}
@@ -314,10 +317,9 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
     {/* "Upload one" only when nothing that could hold cover is on file: a household whose schedule is uploaded but not yet
         in this table is never told to upload a schedule. */}
     {!people.length?<div className="empty-card">{data.documents.some(d=>["waiting","stalled","held","table_unread"].includes(d.state))?"No covers are shown from your documents yet."
-      // Uploads made, none read (named in the banner above): never "No covers yet. Upload…" as if nothing was uploaded
-      // (new-household score round 3, 15 Dec).
-      :canUpload&&unreadable.length?<span className="unread-uploads-line" data-testid="table-empty-unread">No covers are shown yet, because {unreadable.length===1?"your upload hasn’t":"your uploads haven’t"} been read.{/* A locked PDF's step is in the password notice above: one pointer, not two (TE2 round 31 #5). */}{cantRead.length?<> <Link className="text-link" href="/policies">Documents</Link> shows what to do for {cantRead.length<unreadable.length?(cantRead.length===1?"the one that couldn’t be read":"the ones that couldn’t be read"):cantRead.length===1?"it":"each one"}.</>:null}</span>
-      :unreadable.length?<span className="unread-uploads-line" data-testid="table-empty-unread">No covers are shown yet, because {unreadable.length===1?"the household’s upload hasn’t":"the household’s uploads haven’t"} been read.{cantRead.length?<> The household owner can see what to do for {cantRead.length<unreadable.length?(cantRead.length===1?"the one that couldn’t be read":"the ones that couldn’t be read"):cantRead.length===1?"it":"each one"} on <Link className="text-link" href="/policies">Documents</Link>.</>:null}</span>
+      // Uploads made, none read (named, with their step, in the notices above): never "No covers yet. Upload…" as if nothing
+      // was uploaded (new-household score round 3, 15 Dec), and no second pointer to Documents (TE2 round 33 #2).
+      :unreadable.length?<span className="unread-uploads-line" data-testid="table-empty-unread">No covers are shown yet.</span>
       // Documents read, none naming anyone's cover (a policy wording or benefit summary on its own): never "Upload a … policy
       // wording" as if none were on file (new-household score round 28: a wording-only household was told to upload one).
       // It never says the documents print no amounts: a wording's benefits not placed under anyone are listed below

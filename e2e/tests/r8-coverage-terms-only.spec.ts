@@ -68,3 +68,10 @@ test("a wording whose benefits are not placed under anyone: the line names no on
   await expect(line).toContainText("doesn’t name who is covered");
   await expect(line).not.toContainText("how much");
 });
+
+test("parts not placed in the summary keep their page links in their own list: no page-number hint above (TE2 round 33 #4)", async ({ page }) => {
+  await mock(page, [WORDING], { unlinked: [{ section: { key: "k1", document: "Thistle Mutual policy wording", section: "Hospital benefits", column: null }, source: { documentId: "w1", document: "Thistle Mutual policy wording", page: 4, excerpt: "" } }] });
+  await page.goto("/ledger");
+  await expect(page.getByTestId("table-unplaced")).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("Tap a page number");
+});

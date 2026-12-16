@@ -33,6 +33,8 @@ test("two unread uploads are named on the empty Home, with the way to Documents"
   const steps = page.getByTestId("empty-portfolio").locator("ol.getting-started");
   await expect(steps).toContainText("Upload a document DearPolicy can read");
   await expect(steps).not.toContainText("Upload a policy document");
+  // The note above already points to Documents: step 2 doesn't say it again (TE2 round 33 #3).
+  await expect(steps).not.toContainText("Or open Documents");
   await expect(steps.getByRole("link", { name: "Upload another document" })).toHaveAttribute("href", "/policies");
   // The hero doesn't ask for a third upload (new-household score round 6).
   await expect(page.getByTestId("home-hero-lead")).not.toContainText("Upload");

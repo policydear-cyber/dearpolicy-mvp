@@ -78,7 +78,7 @@ test("Coverage (benefit table): a member is told the owner can add a locked PDF'
   await page.goto("/coverage");
   await expect(page.getByTestId("table-locked")).toContainText("Locked Schedule. The household owner can enter it on the Documents page.");
   await expect(page.getByTestId("table-locked")).not.toContainText("You can add");
-  await expect(page.getByTestId("table-empty-unread")).toHaveText("No covers are shown yet, because the household’s upload hasn’t been read.");
+  await expect(page.getByTestId("table-empty-unread")).toHaveText("No covers are shown yet.");
   await expect(page.getByTestId("table-empty-member")).toHaveCount(0);
 });
 
@@ -86,13 +86,24 @@ test("Coverage (benefit table): the owner keeps 'You can add it'", async ({ page
   await mock(page, { role: "owner", policies: [locked("a")], table: true });
   await page.goto("/coverage");
   await expect(page.getByTestId("table-locked")).toContainText("Locked Schedule. You can enter it on the Documents page.");
-  await expect(page.getByTestId("table-empty-unread")).toHaveText("No covers are shown yet, because your upload hasn’t been read.");
+  await expect(page.getByTestId("table-empty-unread")).toHaveText("No covers are shown yet.");
 });
 
-test("Coverage (benefit table): a locked PDF and a file that couldn't be read: one pointer, for the one that couldn't be read (TE2, PR 942)", async ({ page }) => {
+test("Coverage (benefit table): a locked PDF and a file that couldn't be read: each notice carries its own step, the empty line none (TE2, PR 942; round 33 #2)", async ({ page }) => {
   await mock(page, { role: "owner", policies: [locked("a"), failed("b")], table: true });
   await page.goto("/coverage");
-  await expect(page.getByTestId("table-empty-unread")).toHaveText("No covers are shown yet, because your uploads haven’t been read. Documents shows what to do for the one that couldn’t be read.");
+  await expect(page.getByTestId("table-empty-unread")).toHaveText("No covers are shown yet.");
+  await expect(page.getByTestId("table-not-readable")).toContainText("Documents shows what to do.");
+  await expect(page.getByTestId("table-not-readable").getByRole("link", { name: "Documents" })).toHaveAttribute("href", "/policies");
+  await expect(page.getByTestId("table-locked")).toContainText("You can enter it on the Documents page.");
+});
+
+test("Coverage (benefit table): a member reads who acts on a file that couldn't be read", async ({ page }) => {
+  await mock(page, { role: "member", policies: [failed("b")], table: true });
+  await page.goto("/coverage");
+  await expect(page.getByTestId("table-empty-unread")).toHaveText("No covers are shown yet.");
+  await expect(page.getByTestId("table-not-readable")).toContainText("The household owner can see what to do on Documents.");
+  await expect(page.getByTestId("table-not-readable")).not.toContainText("Documents shows what to do");
 });
 
 test("Ask: a member is told the owner enters a locked PDF's password, not to enter it", async ({ page }) => {
