@@ -21,6 +21,8 @@ import { longDate, printedReinstatement, printedStatus } from "@/lib/chat/policy
 import { canonicalDeathInsurer } from "@/lib/claims/death-evidence";
 import { formatMoney, normalizeCurrencyCode, statedCurrencyCode } from "@/lib/format/currency";
 import { loadPolicyInventory, normalizedIdentifier } from "@/lib/policies/inventory";
+import { householdCurrencyOf } from "@/lib/household/currency";
+import { householdCurrencyPages } from "@/lib/documents/household-currency";
 import type { ClaimPerson } from "@/lib/claims/person";
 
 export type PremiumRecordRow = { id: string; policy_id: string | null; family_member_id: string | null; insurer: string | null; product_name: string | null; policy_number: string | null;
@@ -33,7 +35,9 @@ export type PremiumRecordRow = { id: string; policy_id: string | null; family_me
    * prints no period of its own: a trip's premium read from its schedule (5 Nov). */
   document_start?: string | null; document_end?: string | null;
   /** The document the record was read from (its source document, else its policy), for the lapse check below. */
-  record_doc_id?: string | null };
+  record_doc_id?: string | null;
+  /** The page of that document the premium was read from. */
+  source_page?: number | null };
 export type PremiumItem = Omit<PremiumRecordRow, "amount" | "currency"> & { amount: number; currency: string; shared: boolean;
   /** Round 16: the record states its currency (false: `currency` is only this summary's display default, never a fact to total or show). */
   currencyStated: boolean;
@@ -630,6 +634,37 @@ function filedPremiums(accountId: string): Promise<FiledPremium[]> {
 }
 const POLICY_LAPSED = /\b(?:this|the|your)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:has\s+)?lapsed\b/i;
 const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
+/** Records with no currency of their own (none, or a bare "$") take the household's currency when the household chose one
+ * and householdCurrencyPages allows it for the page the premium was read from: no page of the document, and no other
+ * document of the same policy number, names another currency. Fills `currency` in place; returns the ids it filled. */
+async function fillHouseholdCurrency(accountId: string, rows: PremiumRecordRow[]): Promise<Set<string>> {
+  const filled = new Set<string>();
+  const bare = rows.filter((row) => !statedCurrencyCode(row.currency) && !!row.record_doc_id);
+  if (!bare.length) return filled;
+  const household = await householdCurrencyOf(accountId);
+  if (!household) return filled;
+  const docs = await query<{ id: string; policy_number: string | null }>(`SELECT p.id::text AS id,p.policy_number FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")}`, [accountId]);
+  const numberOf = new Map(docs.rows.map((d) => [d.id, normalizedIdentifier(d.policy_number)]));
+  const wanted = new Set<string>();
+  for (const row of bare) {
+    wanted.add(row.record_doc_id!);
+    const n = numberOf.get(row.record_doc_id!);
+    if (n) for (const d of docs.rows) if (normalizedIdentifier(d.policy_number) === n) wanted.add(d.id);
+  }
+  const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) ORDER BY page_number`, [accountId, [...wanted]]);
+  for (const row of bare) {
+    const id = row.record_doc_id!, n = numberOf.get(id);
+    const own = pages.rows.filter((p) => p.policy_id === id).map((p) => ({ pageNumber: p.page_number, text: p.text }));
+    if (!own.length) continue;
+    const related = pages.rows.filter((p) => p.policy_id !== id && !!n && numberOf.get(p.policy_id) === n).map((p) => p.text);
+    const allowed = householdCurrencyPages(own, household, related);
+    const page = row.source_page ?? null;
+    if (page != null ? !allowed.has(page) : !own.every((p) => allowed.has(p.pageNumber))) continue;
+    row.currency = household;
+    filled.add(row.id);
+  }
+  return filled;
+}
 /** The documents among these records' own that print the policy lapsed (printedStatus "lapsed") with no later
  * reinstatement printed. */
 async function lapsedRecordDocuments(accountId: string, rows: PremiumRecordRow[]): Promise<Set<string>> {
@@ -657,7 +692,7 @@ async function lapsedRecordDocuments(accountId: string, rows: PremiumRecordRow[]
 export async function summarisePremiums(accountId: string, member: ClaimPerson, table?: { covers: TablePremiumCover[]; today: number }, memo?: PremiumSummaryMemo): Promise<PremiumSummary> {
   const r = await query<PremiumRecordRow>(
     `SELECT pr.id,pr.policy_id,pr.family_member_id,pr.insurer,pr.product_name,pr.policy_number,pr.amount::text,pr.currency,pr.frequency,pr.payment_date::text,pr.period_start::text,pr.period_end::text,pr.created_at::text,pr.notes,sd.document_role AS source_role,
-            pd.effective_date::text AS document_start,pd.renewal_or_expiry_date::text AS document_end,coalesce(pr.source_document_id,pr.policy_id)::text AS record_doc_id,
+            pd.effective_date::text AS document_start,pd.renewal_or_expiry_date::text AS document_end,coalesce(pr.source_document_id,pr.policy_id)::text AS record_doc_id,pr.source_page,
             payer.id::text AS payer_id,payer.display_name AS payer_name
        FROM premium_records pr
        -- A premium filed under no one but a policy several people share is one payment: it is counted once, under the
@@ -670,6 +705,10 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
        LEFT JOIN policies pd ON pd.id=coalesce(pr.source_document_id,pr.policy_id) AND pd.account_id=pr.account_id AND ${activePredicate("pd")}
       WHERE pr.account_id=$1 AND (pr.family_member_id=$2 OR (pr.family_member_id IS NULL AND pr.policy_id IS NOT NULL AND EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=pr.policy_id AND pm.account_id=pr.account_id AND pm.family_member_id=$2)))
       ORDER BY COALESCE(pr.payment_date,pr.period_start,pr.created_at::date) DESC,pr.created_at DESC`, [accountId, member.id]);
+  // A premium printed with a bare "$" or no currency is read in the household's own currency, by the same page rule
+  // Coverage uses (DC 22 Nov; TE2 round 37 #2: Coverage showed "Premium USD 85 monthly" while Premiums said "currency
+  // unknown" and added nothing up).
+  const fromSettings = await fillHouseholdCurrency(accountId, r.rows);
   let fromTable: PremiumItem[] = [], tableLeftOut: TableLeftOut[] = [], unsaid = new Map<string, Unsaid>();
   let documents = new Map<string, TablePremiumDocument>();
   if (table?.covers.length) {
@@ -771,7 +810,9 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
       ": how often " + (unclear.length === 1 ? "it is" : "they are") + " paid is not plain, so " + (unclear.length === 1 ? "it is" : "they are") + " not counted as a recurring cost."
     : null;
   const tableNote = tableLeftOutNote(tableLeftOut, unsaid, !!(missingNote || shortNote || unclearNote));
-  const note = [missingNote, shortNote, unclearNote, tableNote, elsewhereNote].filter(Boolean).join(" ") || null;
+  const settingsNames = [...new Set(own.filter((row) => fromSettings.has(row.id)).map((row) => row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy")))];
+  const settingsNote = settingsNames.length ? firstFourAndMore(settingsNames) + ": currency from your account settings, as " + (settingsNames.length === 1 ? "its document prints" : "their documents print") + " none." : null;
+  const note = [missingNote, shortNote, unclearNote, tableNote, elsewhereNote, settingsNote].filter(Boolean).join(" ") || null;
   return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => x.why === "lapsed") && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut),
     ...(tableLeftOut.length && tableLeftOut.every((x) => x.why === "employer_paid") && !missing.length && !unclear.length && !items.length && !oneOff.length ? { employerPaidOnly: true } : {}) };
 }

@@ -1,0 +1,75 @@
+/** A premium printed with a bare "$" is read in the household's own currency, as Coverage reads it (DC 22 Nov; TE2 round
+ * 37 #2: Premiums said "85 (currency unknown)" and added nothing up while Coverage showed "Premium USD 85 monthly").
+ * Runs the real summarisePremiums against a real, disposable PostgreSQL for made-up households:
+ *   - a bare "$" premium in a household set to US$ is counted in USD and says its currency is from the settings;
+ *   - a document that prints another currency elsewhere keeps the premium unstated (never relabelled);
+ *   - a household that has not chosen a currency keeps it unstated.
+ * No real household or insurer; no model call; no paid call.
+ *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run -s policies:bare-dollar-premium-test */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+
+const url = process.env.DATABASE_URL ?? "";
+if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
+  console.log("bare dollar premium: skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL to run)");
+  process.exit(0);
+}
+delete process.env.DEARPOLICY_BENEFIT_TABLE;
+for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
+
+let passed = 0; const failures: string[] = [];
+async function test(name: string, fn: () => Promise<void>) {
+  try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); }
+}
+
+async function main() {
+  const { query } = await import("@/lib/db/client");
+  const { summarisePremiums } = await import("@/lib/policies/premium-summary");
+  const accounts: string[] = [];
+  async function household(name: string, currency: string | null, page: string) {
+    const id = randomUUID(); accounts.push(id);
+    await query("INSERT INTO accounts(id,name,currency) VALUES($1,$2,$3)", [id, name, currency]);
+    const member = { id: (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,'self') RETURNING id", [id, "Sam Reed"])).rows[0].id, display_name: "Sam Reed", preferred_name: null, relationship: "self" };
+    const pid = randomUUID();
+    await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
+      VALUES($1,$2,$3,'Example Term Life','Example Life Co','EL-5005','Life',$4,$4,'ready','scan_clean',true,'personal_schedule',95)`, [pid, id, member.id, `${pid}.pdf`]);
+    await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, member.id, id]);
+    await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, page]);
+    await query("INSERT INTO premium_records(account_id,policy_id,family_member_id,amount,currency,frequency,source_document_id,source_page,policy_number,product_name) VALUES($1,$2,$3,85,'$','monthly',$2,1,'EL-5005','Example Term Life')", [id, pid, member.id]);
+    return { id, member };
+  }
+  try {
+    const plain = "Example Term Life\nPolicy no. EL-5005\nDeath benefit: $500,000\nMonthly premium: $85.00";
+    const us = await household("Test household bare dollar US$", "USD", plain);
+    const other = await household("Test household bare dollar, other currency printed", "USD", plain + "\nAll amounts are in Singapore dollars (S$).");
+    const unset = await household("Test household bare dollar, no setting", null, plain);
+
+    await test("a bare '$' premium in a US$ household is counted in USD, and says the currency is from the settings", async () => {
+      const s = await summarisePremiums(us.id, us.member);
+      assert.equal(Math.round(s.annual), 85 * 12);
+      assert.equal(s.items[0]?.currency, "USD");
+      assert.equal(s.items[0]?.currencyStated, true);
+      assert.match(s.note ?? "", /Example Term Life: currency from your account settings, as its document prints none\./);
+    });
+    await test("a document that prints another currency is never relabelled", async () => {
+      const s = await summarisePremiums(other.id, other.member);
+      assert.equal(s.items[0]?.currencyStated, false, JSON.stringify(s.items[0]));
+      assert.doesNotMatch(s.note ?? "", /account settings/);
+    });
+    await test("a household that has not chosen a currency keeps it unstated", async () => {
+      const s = await summarisePremiums(unset.id, unset.member);
+      assert.equal(s.items[0]?.currencyStated, false);
+      assert.doesNotMatch(s.note ?? "", /account settings/);
+    });
+  } finally {
+    for (const id of accounts) {
+      for (const t of ["premium_records", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);
+      await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined);
+    }
+  }
+  console.log(`bare dollar premium: ${passed} passed, ${failures.length} failed`);
+  if (failures.length) { for (const f of failures) console.error(" - " + f); process.exit(1); }
+  process.exit(0);
+}
+void main();
