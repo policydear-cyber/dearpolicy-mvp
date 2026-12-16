@@ -13,7 +13,8 @@ import { printedReinstatement, printedStatus } from "@/lib/chat/policy-status";
 const POLICY_LAPSED = /\b(?:this|the|your)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:has\s+)?lapsed\b/i;
 const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
 const PART_OF_POLICY = /\b(?:riders?|benefits?|supplementary|add-?on)\b/i;
-const CONDITIONAL = /\b(?:if|when|whenever|once|should|unless|in\s+the\s+event|may|might|will|would|can|could)\b/i;
+const PART_AFTER = /\b(?:in\s+respect\s+of|for|as\s+regards|only|in\s+relation\s+to)\s+(?:(?:the|its|your|this|any|each)\s+)?(?:[\w'-]+\s+){0,2}?(?:riders?|benefits?|supplementary|add-?on)\b/i;
+const CONDITIONAL = /\b(?:if|when|whenever|once|should|unless|in\s+the\s+event)\b/i;
 
 /** The status a cover of such a document carries (TableRow.notInForce), as a schedule's status column would print it. */
 export const LAPSED_STATUS = "Lapsed";
@@ -33,7 +34,11 @@ export function printedPolicyLapse(pages: { page: number; text: string }[]): Pri
   const said = new RegExp(POLICY_LAPSED.source + String.raw`\s+on\s+` + status.printed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, String.raw`\s+`), "i");
   const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/));
   const stated = sentences.find((x) => said.test(x));
-  if (!stated || PART_OF_POLICY.test(stated) || CONDITIONAL.test(stated.slice(0, stated.search(said)))) return null;
+  // What lapsed is said before "lapsed", or after it as "in respect of / for / only" a rider or benefit; "...and all
+  // benefits ceased" after it is the lapse's effect, not what lapsed (TE2 #965).
+  if (!stated) return null;
+  const at = stated.search(said), before = stated.slice(0, at), after = stated.slice(at + stated.match(said)![0].length);
+  if (PART_OF_POLICY.test(before) || PART_AFTER.test(after) || CONDITIONAL.test(before)) return null;
   if (pages.some((p) => STILL_IN_FORCE.test(p.text))) return null;
   const back = printedReinstatement(pages);
   if (back && status.date && back.iso >= status.date) return null;
