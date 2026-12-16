@@ -39,7 +39,7 @@ async function main() {
       await query("INSERT INTO premium_records(account_id,policy_id,family_member_id,amount,currency,frequency,source_document_id,source_page,policy_number,product_name) VALUES($1,$2,$3,$4,'USD','monthly',$2,1,$5,$6)", [id, pid, member.id, amount, number, product]);
       return pid;
     }
-    await policy("Example CarePlan", "EX-1001", "Example CarePlan\nPolicy no. EX-1001\nMonthly premium: USD 120.00\nThis policy lapsed on 1 March 2026 due to non-payment of premium.", 120);
+    await policy("Example CarePlan", "EX-1001", "Example CarePlan\nPolicy no. EX-1001\nInpatient Hospital Benefit: USD 250,000\nMonthly premium: USD 120.00\nThis policy lapsed on 1 March 2026 due to non-payment of premium.", 120);
     await policy("Example CarePlus", "EX-2002", "Example CarePlus\nPolicy no. EX-2002\nThis policy replaces policy no. EX-1001 from 1 April 2026.\nMonthly premium: USD 140.00", 140);
     await policy("Example Shield Plan", "EX-4004", "Example Shield Plan\nPolicy no. EX-4004\nMonthly premium: USD 50.00\nRider lapsed on 1 May 2026. The basic plan remains in force.", 50);
     // One pin per guard (TE2 965): each of these must be counted.
