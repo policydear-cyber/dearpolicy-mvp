@@ -174,7 +174,7 @@ export function HouseholdAccess() {
                     <small className="muted">They become the owner and you become a member. You&apos;ll still see everything and can use Ask DearPolicy, but only they can change things.</small>
                   </>}
                   {transferError?.userId === member.userId && <small className="alert error" role="alert">{transferError.message}{transferError.signIn && <> <Link href={`/login?next=${encodeURIComponent(typeof window !== "undefined" ? window.location.pathname : "/family")}`}>Sign in again</Link></>}</small>}
-                  {soleOwner && <small className="muted">You&apos;re the owner, so you can&apos;t leave. To leave, make someone else the owner first. Or delete the household on the Household tab.</small>}
+                  {soleOwner && <small className="muted">To leave, make someone else the owner first.</small>}
                 </div>
               </div>
             );

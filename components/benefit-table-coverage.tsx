@@ -156,7 +156,7 @@ function TellUs({person}:{person:Person}){
     setState(r?.ok?"sent":"error");
   };
   if(state==="sent")return <p className="cov-wrong muted" role="status">Thanks. We&rsquo;ll look into it.</p>;
-  if(!open)return <p className="cov-wrong"><button type="button" className="link-button" onClick={()=>setOpen(true)}>Something looks wrong for {person.name}? Tell us</button></p>;
+  if(!open)return <p className="cov-wrong"><button type="button" className="link-button" onClick={()=>setOpen(true)}>Something wrong? Tell us</button></p>;
   return <form className="cov-report" onSubmit={e=>{e.preventDefault();if(text.trim())void send();}}>
     <label htmlFor={`report-${person.id}`}>What looks wrong for {person.name}?</label>
     <textarea id={`report-${person.id}`} rows={3} maxLength={1000} value={text} onChange={e=>setText(e.target.value)} placeholder="For example: the sum insured for the hospital plan should be S$1,000,000"/>

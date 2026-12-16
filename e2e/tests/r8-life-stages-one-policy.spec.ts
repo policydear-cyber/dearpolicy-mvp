@@ -30,7 +30,7 @@ test("one policy: no stage table, the card says it", async ({ page }) => {
   await expect(page.locator("main")).not.toContainText("No change printed");
   const card = page.locator(".life-policy");
   await expect(card).toContainText("Until 1 Jan 2027");
-  await expect(card).toContainText("When premiums stop isn’t printed");
+  await expect(card.locator("dt:text-is(\"Premiums\") + dd")).toHaveText("End not printed");
 });
 
 test("two policies: the stage table stays", async ({ page }) => {
