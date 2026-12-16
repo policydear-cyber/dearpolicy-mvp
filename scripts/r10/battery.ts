@@ -276,7 +276,7 @@ export function battery(): Conversation[] {
   conv("termguard", KL, [
     { say: "how much life cover do I have?", expect: Y(KL, /TermGuard/) },
     // Round 10 (integration): answered directly -- which document and page -- not the last answer again.
-    { say: "is that from the policy?", expect: Y(KL, [/screenshot|app|password|locked/i, /Screenshot_20260918_MerlionApp\.png/, /page 1\b/], /no life policy on file/i) },
+    { say: "is that from the policy?", expect: Y(KL, [/screenshot|app|password|locked/i, /“TermGuard 65”/, /page 1\b/], /no life policy on file/i) },
     { say: "why can't you read the PDF?", expect: { person: KL, unreadable: "password" } },
     { say: "when is the next premium?", expect: Y(KL, /5 Nov(?:ember)? 2026|screenshot|app/i) },
     { say: "ok and my travel insurance?", expect: Y(KL, /Wanderer/) },

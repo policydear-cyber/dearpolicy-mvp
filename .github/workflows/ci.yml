@@ -293,6 +293,9 @@ jobs:
       - name: Home premium note
         run: npm run policies:home-premium-note-test
 
+      - name: Unread document is not "no policies on file"
+        run: npm run chat:unread-not-none-test
+
       - name: Coverage page premium
         run: npm run benefit-table:coverage-premium-test
 
@@ -375,6 +378,8 @@ jobs:
         run: npm run benefit-table:field-line-sum-test
       - name: On a schedule with one column per person, no person is shown a row from another named person's column
         run: npm run benefit-table:life-column-test
+      - name: A row whose label names another insured person of its document is never shown under someone else
+        run: npm run benefit-table:dismissed-name-rows-test
       - name: A premium printed as a field on a line of fields, or as a total annual premium, is kept; a line naming a thing that is insured names no life
         run: npm run benefit-table:field-line-premium-test
       - name: How often a premium is paid is said in an answer's prose only where a premium row prints it

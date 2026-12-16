@@ -3340,7 +3340,9 @@ async function runChatWorkflowInternal(context:ChatContext,options?:{report?:(pr
             noPolicies=context.people.length?context.people.map(p=>noPoliciesSentence(p,docs.get(p.id)??[])).join(" "):noPolicies;
             // Nothing at all on file for anyone asked about: there was nothing to check, so no "could not check every part of
             // your documents" note under "There are no policies on file for X yet" (TE round 16, item 2).
-            if(context.people.length&&context.people.every(p=>!(docs.get(p.id)??[]).length))delete answer.reviewCoverage;
+            // Nor when nothing on file for them has been read yet: the sentence above already says each is still being read,
+            // locked or couldn't be read, and the note would add "could not check" to it (TE2 round 19, item 7).
+            if(context.people.length&&context.people.every(p=>!(docs.get(p.id)??[]).some(d=>d.status==="ready")))delete answer.reviewCoverage;
           }catch{/* the plain sentence stands */}
         }
         // Round 10: nothing matched as a benefit, but a line of the person's own documents (a small
@@ -3394,7 +3396,10 @@ async function runChatWorkflowInternal(context:ChatContext,options?:{report?:(pr
           contracts.length?"I couldn’t find a benefit in your documents that matches what you described. "+
             (negativeConclusionPermitted(answer.reviewCoverage)?"Every page on file was read; if you have the policy wording, uploading it lets DearPolicy check the rules in it.":"This is an incomplete review: not every part of your documents could be checked for this, so it may still be there — the insurer can confirm."):
           noPolicies);
-        if(otherPapers.length&&NO_KIND_ON_FILE.test(answer.summary))answer.summary+=" "+otherPapers.join(" ");
+        // A locked or unread document is on file: its own step (enter the password, wait) replaces "upload it and ask again",
+        // which would ask for a document the household already uploaded. An app screenshot gives no step of its own, so with
+        // only screenshots the upload sentence stays (Critic #904 LOW).
+        if(otherPapers.length&&NO_KIND_ON_FILE.test(answer.summary))answer.summary=(otherPapers.some(line=>!/a summary from the app, not a policy document/.test(line))?answer.summary.replace(/\s*If there is an? [\w -]+ policy, upload it and ask again\.\s*$/,""):answer.summary)+" "+otherPapers.join(" ");
         // The review banner and the Active status column already carry the
         // completeness and currentness wording. Repeating them here duplicated
         // the same sentence in the answer body, so details stay observations
