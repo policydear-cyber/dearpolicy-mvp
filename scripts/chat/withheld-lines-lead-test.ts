@@ -9,6 +9,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { WITHHELD_FOUND_LEAD } from "@/lib/chat/monetary-boundary";
 
 const workflow = readFileSync("lib/chat/workflow.ts", "utf8");
 let passed = 0;
@@ -24,5 +25,13 @@ t("the boundary's left-out note is kept as a line when the summary is written ov
   // The boundary runs before both (its call sits above them in the same branch).
   const boundary = workflow.lastIndexOf("enforceLiveChatMonetaryBoundary(answer,{claimContext:liveClaimContext(state.intent,answer,request.question)});", at);
   assert.ok(boundary > 0 && boundary < at);
+});
+t("a related line left out for its amount is never answered as not found (Critic #914 MED)", () => {
+  const lead = workflow.indexOf('answer.details.some(d=>observations.includes(d))?"Here is what your documents say');
+  const found = workflow.indexOf("observations.length&&answer.details.includes(WITHHELD_SENTENCE_NOTE)?WITHHELD_FOUND_LEAD:");
+  const notFound = workflow.indexOf("contracts.length&&state.intent!==\"claim\"?notInDocuments(", found);
+  const couldnt = workflow.indexOf("I couldn’t find a benefit in your documents that matches what you described", found);
+  assert.ok(lead > 0 && found > lead && notFound > found && couldnt > found && found - lead < 400, "the withheld case is chosen before either not-found wording");
+  assert.doesNotMatch(WITHHELD_FOUND_LEAD, /couldn[’']t find|doesn[’']t say|not (?:covered|found)|\$|\d/i);
 });
 console.log(`withheld lines lead: ${passed} passed, 0 failed`);

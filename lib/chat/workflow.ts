@@ -23,7 +23,7 @@ import { loadCoverConditions,readWhateverIsStillUnread } from "@/lib/policies/co
 import { applyCoverConditions } from "@/lib/insurance/cover-conditions";
 import { claimFactsFromSubject,ensureClaimRecordSchema,recordClaim,recordClaimProgress } from "@/lib/claims/record";
 import { computeIndicativeEstimate } from "@/lib/claims/indicative-assessment";
-import { enforceLiveChatMonetaryBoundary, isValidPolicyStatedLimit, liveClaimContext, POLICY_STATED_LIMIT_LABEL, POLICY_STATED_LIMIT_NOTICE, WITHHELD_SENTENCE_NOTE } from "./monetary-boundary";
+import { enforceLiveChatMonetaryBoundary, isValidPolicyStatedLimit, liveClaimContext, POLICY_STATED_LIMIT_LABEL, POLICY_STATED_LIMIT_NOTICE, WITHHELD_FOUND_LEAD, WITHHELD_SENTENCE_NOTE } from "./monetary-boundary";
 import { explicitCurrency } from "./policy-analysis";
 import { formatMoney } from "@/lib/format/currency";
 import { benefitFitsEvent,collapseSharedConditions,applyClaimInterviewTurn,applyFactFinding,applyIndicativeEstimateAnswer,isClaimMoneyQuestion,applyInjuryFactFindingTurn,benefitCategories,claimEventName,finalizeClaimAnswer,joinOr,nextClaimInterviewQuestion,PERMANENT_LOSS,primaryClaimCategory,questionOptions } from "./fact-finding-chat";
@@ -3382,6 +3382,8 @@ async function runChatWorkflowInternal(context:ChatContext,options?:{report?:(pr
           // Only lines still in the answer count: the amount boundary above may have left a line out whole (TE2 round 19:
           // a lead with no line under it), and then the answer says what was not found, with the boundary's note.
           answer.details.some(d=>observations.includes(d))?"Here is what your documents say that relates to this. Each line names the policy it comes from.":
+          // A related line was found but left out whole for its amount: never "couldn't find" or "doesn't say" (Critic #914 MED).
+          observations.length&&answer.details.includes(WITHHELD_SENTENCE_NOTE)?WITHHELD_FOUND_LEAD:
           contracts.length&&state.intent!=="claim"?notInDocuments({question:carriedQuestion??request.submittedQuestion??request.question,people:context.people,contracts,
             complete:negativeConclusionPermitted(answer.reviewCoverage),pagesRead:answer.reviewCoverage?.pagesRead,pagesTotal:answer.reviewCoverage?.pagesTotal}):
           contracts.length?"I couldn’t find a benefit in your documents that matches what you described. "+
