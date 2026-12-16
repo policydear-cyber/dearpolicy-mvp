@@ -30,6 +30,18 @@ test("a line printed for another person on the shared certificate gets the note,
 test("nothing extra when every amount listed is this person's own sum", () => {
   assert.equal(sharedCoverText(people, siew, siew.covers[0], [row("Death benefit", 250000)]), null);
 });
+test("every line names the one person it is for: no note (TE2 round 36, item 3)", () => {
+  const dan = { id: "d", name: "Daniel Tan", covers: [cover("ghs", "g1", null)] }, maya = { id: "m", name: "Maya Tan", covers: [cover("ghs", "g1", null)] };
+  const rows = [row("Room and board for Daniel Tan", 500), row("Room and board for dependant child MAYA  TAN", 300)];
+  assert.equal(sharedCoverText([dan, maya], dan, dan.covers[0], rows), null);
+  assert.equal(sharedCoverText([dan, maya], maya, maya.covers[0], rows), null);
+  // One line names no one, or names both, or names only part of a name: the note stays.
+  for (const extra of [row("Surgical fees", 2000), row("Room and board for Daniel Tan and Maya Tan", 800), row("Room and board for Maya", 300), row("Room and board for Daniel Tanaka", 300)])
+    assert.match(sharedCoverText([dan, maya], dan, dan.covers[0], [...rows, extra]) ?? "", /Maya Tan is also on this policy/, extra.benefit);
+  // Two members with one name: a line naming that name names both, so the note stays.
+  const dan2 = { id: "d2", name: "Daniel Tan", covers: [cover("ghs", "g1", null)] };
+  assert.match(sharedCoverText([dan, dan2, maya], dan, dan.covers[0], rows) ?? "", /also on this policy/);
+});
 test("a cover only this person holds, or a cover with no rows, says nothing extra", () => {
   assert.equal(sharedCoverText(people, rahul, rahul.covers[1], [row("Death benefit", 600000), row("Terminal illness", 50000)]), null);
   assert.equal(sharedCoverText(people, rahul, rahul.covers[0], []), null);

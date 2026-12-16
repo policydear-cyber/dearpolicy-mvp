@@ -12,6 +12,14 @@ import { sameName, sharedPolicyNote, sharedPolicyText } from "@/lib/policies/sha
 type CoverLike = { coverKey: string; sumInsured: number | null; currency: string | null; source: { documentId: string } };
 type PersonLike = { id: string; name: string; covers: CoverLike[] };
 
+/** How many of `names` a line names, each as a whole name (any case, any spacing). Two people with one name count as two
+ * whenever that name is printed, so a line printed for a namesake is never taken as naming one person. */
+export function namedPeople(line: string, names: string[]): number {
+  const key = (t: string) => t.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const text = " " + key(line) + " ";
+  return names.filter((n) => key(n) && text.includes(" " + key(n) + " ")).length;
+}
+
 /** The sentence a cover card shows, or null: the document names no one else in the household, or every amount listed
  * under the cover is this person's own sum (nothing there can be read as someone else's). Shared means another person
  * has any cover on the same document, whatever it is called there: a group certificate can read the employee's cover and
@@ -23,6 +31,10 @@ export function sharedCoverText(people: PersonLike[], person: { id: string; name
   const others = people.filter((p) => p.id !== person.id && p.covers.some((c) => c.source.documentId === cover.source.documentId))
     .map((p) => sameName(p.name, person.name) ? `another household member named ${p.name}` : p.name);
   if (!others.length) return null;
+  // Every line names the one person it is for ("Room and board for Daniel Tan", "... for dependant child Maya Tan"): the
+  // lines say whose they are, and the note would only add doubt the document does not have (TE2 round 36, item 3).
+  const sharers = [person.name, ...people.filter((p) => p.id !== person.id && p.covers.some((c) => c.source.documentId === cover.source.documentId)).map((p) => p.name)];
+  if (rows.every((r) => namedPeople(`${r.section ?? ""} ${r.benefit}`, sharers) === 1)) return null;
   const sum = cover.sumInsured;
   const ownSum = sum == null ? null : cover.currency ? money(sum, cover.currency)
     : `${sum.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(sum) ? 0 : 2, maximumFractionDigits: 2 })} (currency not stated)`;
