@@ -21,9 +21,9 @@ const cut = (text: string) => { const d: string[] = []; return withoutQuestionTa
 test("Q1 the lead-in and a clause that only introduces what follows go together", () => {
   assert.equal(cut('The question says "I" without a name, so here is what the documents show for each of you if you are hospitalised. Rowan and Mei both have a daily hospital cash benefit.'),
     "Rowan and Mei both have a daily hospital cash benefit.");
-  assert.equal(cut("It isn't clear who is asking, so here are both."), "");
-  assert.equal(cut("The question uses “my” without naming anyone."), "");
-  assert.equal(cut("You didn't say which of you was admitted, so both are shown."), "");
+  assert.equal(cut("It isn't clear who is asking, so here are both. Rowan has cover."), "Rowan has cover.");
+  assert.equal(cut("The question uses “my” without naming anyone. Rowan has cover."), "Rowan has cover.");
+  assert.equal(cut("You didn't say which of you was admitted, so both are shown. Rowan has cover."), "Rowan has cover.");
 });
 test("Q2 a clause after \"so\" that says something is kept in its own words", () => {
   assert.equal(cut("Your question doesn't name anyone, so both of you are covered from day 11."), "Both of you are covered from day 11.");
@@ -37,6 +37,20 @@ test("C2 control (Critic #948): a figure or a condition is never cut with the le
   for (const s of ['The question says "I" and Rowan has S$10,000 cover.', "The question mentions which of you is covered only if the policy was issued before 2020, then S$5,000 applies.",
     "The question doesn't say which of you, but only Rowan has cover, so ask.", 'The question asks about "my" policy, which is Rowan\'s Example Shield.', "You didn't say who is asking, so I assumed Rowan."])
     assert.equal(cut(s), s, s);
+});
+test("C3 control (TE2 #948 HIGH 1): what follows an introduction is never lost with it", () => {
+  for (const [s, want] of [
+    ["The question says \"I\" without a name, so here is what the documents show for each of you: Rowan is covered and Mei is not.", "Here is what the documents show for each of you: Rowan is covered and Mei is not."],
+    ["You didn't say which of you was admitted, so both are shown, and neither policy covers dental.", "Both are shown, and neither policy covers dental."],
+    ["It isn't clear who is asking, so here is each person's cover; neither covers pre-existing conditions.", "Here is each person's cover; neither covers pre-existing conditions."],
+    ["It isn't clear who is asking, so here is what each plan pays, except Mei's rider is still being read.", "Here is what each plan pays, except Mei's rider is still being read."],
+    ["It isn't clear who is asking, so this answer covers both: only Rowan's plan pays for physiotherapy.", "This answer covers both: only Rowan's plan pays for physiotherapy."],
+  ]) assert.equal(cut(s), want, s);
+});
+test("C4 control (TE2 #948 HIGH 2): a bottom line that is only this talk keeps the model's words", () => {
+  const s = 'The question says "I" without a name, so here is what the documents show for each of you.';
+  const d: string[] = [];
+  assert.equal(withoutQuestionTalk(s, d), s); assert.deepEqual(d, []);
 });
 test("Q3 in a whole answer the bottom line loses only the lead-in", () => {
   const doc = { policyId: "eeeeeeee-0000-4000-8000-000000000001", name: "x.pdf", insurer: "Example Insurance", productName: "Example Shield", policyNumber: null, documentType: null,

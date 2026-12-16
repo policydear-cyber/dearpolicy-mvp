@@ -2990,9 +2990,12 @@ const QUESTION_TALK = new RegExp(String.raw`^\s*(?:(?:the|your)\s+question\s+(?:
   + `${TALK_WORD}{0,4}(?:\\s*,\\s*so\\s+|\\s+so\\s+|\\s*,\\s*(?=(?:here|both|each)\\b)|\\s*[;—]\\s*|\\s+-\\s+|\\s*[.?!]\\s*$)`, "i");
 /** A leftover that leans on the cut words ("but only Ann…", "which is…", "I assumed…") keeps the whole sentence. */
 const LEANS_ON_TALK = /^(?:but|and|or|which|then|that|i|so)\b/i;
-const ONLY_INTRODUCES = /^(?:here(?:[\u2019']s|\s+is|\s+are)|below\b|(?:both|each)(?:\s+of\s+you)?\s+(?:are|is)\s+shown\b|th(?:is|e)\s+(?:answer|cards?\s+below)\s+(?:shows?|covers?|gives?|lists?))[^0-9$%]*$/i;
+/** A clause that only introduces what is below: no figure, no second clause (",", ";", ":"), and no word that says what is
+ * or is not covered ("neither", "not", "only", "except"…) (TE2 #948 HIGH 1). */
+const ONLY_INTRODUCES = /^(?:here(?:[’']s|\s+is|\s+are)|below\b|(?:both|each)(?:\s+of\s+you)?\s+(?:are|is)\s+shown\b|th(?:is|e)\s+(?:answer|cards?\s+below)\s+(?:shows?|covers?|gives?|lists?))(?![^.?!]*\b(?:not|no|neither|nor|none|nothing|only|except|unless|but|still|cannot|never|excluded?)\b)(?![^.?!]*n[’']t\b)[^0-9$%,;:—.?!]*[.?!]?\s*$/i;
 export function withoutQuestionTalk(text: string, dropped: string[]): string {
-  return sentences(text ?? "").flatMap((s) => {
+  const before = dropped.length;
+  const kept = sentences(text ?? "").flatMap((s) => {
     const m = QUESTION_TALK.exec(s);
     if (!m) return [s];
     const rest = s.slice(m[0].length).trim();
@@ -3001,6 +3004,10 @@ export function withoutQuestionTalk(text: string, dropped: string[]): string {
     dropped.push(m[0].trim());
     return [rest[0].toUpperCase() + rest.slice(1)];
   }).join(" ").trim();
+  // A bottom line that was only this talk keeps the model's own words: an empty one would be filled by a generic line
+  // that can name the wrong people (TE2 #948 HIGH 2).
+  if (!kept && (text ?? "").trim()) { dropped.length = before; return text.trim(); }
+  return kept;
 }
 /** The model's JSON as a ModelAnswer, or null when it is not one. */
 export function readModelAnswer(json: unknown): ModelAnswer | null {
