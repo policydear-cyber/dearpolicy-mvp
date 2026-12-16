@@ -3,7 +3,7 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { loadPolicyInventory } from "@/lib/policies/inventory";
 import { singaporeDay } from "@/lib/benefit-table/dates";
-import { householdPolicyDates, printedProductName, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
+import { householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
 import type { PersonCover, TableRow } from "@/lib/benefit-table/assemble";
 import { notRenewedKey, notRenewedReady, notRenewedRows } from "@/lib/policies/not-renewed";
@@ -62,7 +62,7 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
     c.name = printed ?? (first ? documentName({ ...first, original_filename: "" }) : c.name);
   }
   // A renewal's earlier schedule is the same policy as its latest one: listed once (value audit, 16 Dec).
-  const policies = withoutEarlierSchedules(householdPolicyDates(contracts, covers, payments, singaporeDay(new Date()), answers), table?.covers).map((p) => ({ ...p, key: pageKey(p.key),
+  const policies = withoutEarlierSchedules(householdPolicyDates(contracts.map((c) => ({ ...c, renewalPapers: renewalPapersOf(c, inventory.documents) })), covers, payments, singaporeDay(new Date()), answers), table?.covers).map((p) => ({ ...p, key: pageKey(p.key),
     ...(shared.has(p.key) || p.documentIds.some((id) => (numbersOn.get(id)?.size ?? 0) > 1) ? { severalPolicies: true } : {}) }));
   return { memberId: member.id, policies, answersReady: await notRenewedReady(), contractKeys, table,
     name: member.preferred_name?.trim() || member.display_name, displayName: member.display_name, dateOfBirth: member.date_of_birth ?? null };
