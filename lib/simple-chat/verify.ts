@@ -3219,8 +3219,14 @@ const EVERY_READ = /^(?:.*?[,;:]\s*)?(?:every|each|all)\s+(?:of\s+(?:your|the|th
  * uploaded has been read" (TE2 #924). */
 const EVERY_READ_OTHER = /\b(?:(?:your|the)\s+(?:documents|files|uploads)\s+(?:were|have\s+(?:all\s+)?been)\s+(?:all\s+)?(?:fully\s+)?read\b(?!\s+(?:only\s+)?in\s+part)|read\s+(?:every|each|all(?:\s+of)?(?:\s+your|\s+the)?)\s+(?:documents?|files?|uploads?)\b(?!\s+(?:only\s+)?in\s+part)|everything\s+(?:you\s+)?(?:uploaded\s+)?(?:has\s+been|was)\s+read\b(?!\s+(?:only\s+)?in\s+part))/i;
 /** The library's own words for a claim that every upload was read, or null when it is true (every live upload read in full). */
+/** Any one sentence that says every/each/all of the documents (files, uploads, pages) were read, in whatever words lie
+ * between (TE2 #935: "Every document you have uploaded was read.", "Every one of your documents was read.", "Every page in
+ * your library was read."). Never one about some of them: one naming a household member or "linked", one about the pages
+ * of one document ("every page of …"), one in the present or future ("is read", "will be read"). */
+const EVERY_READ_ANY = /\b(?:every(?:\s+one)?|each|all|everything)\b(?:(?!\b(?:not|never|linked|of\s+(?:the|this|that|its|their|her|his)\b)|n't)[^.;!?])*?\b(?:documents?|files?|uploads?|pages?)\b(?:(?!\b(?:not|never|linked|of)\b|n't)[^.;!?])*?\b(?:was|were|has\s+been|have\s+been|had\s+been|got)\s+(?:all\s+)?(?:fully\s+|successfully\s+|properly\s+|completely\s+)?read\b(?!\s+(?:only\s+)?in\s+part)/i;
 function everyReadClaim(household: Household, live: HouseholdDocument[], x: string): string | null {
-  if (!(EVERY_READ.test(x.trim()) || EVERY_READ_OTHER.test(x)) || /\b(?:not|never|n't)\b/i.test(x.split(/\b(?:every|each|all|everything|were|have)\b/i)[0])) return null;
+  const any = EVERY_READ_ANY.test(x) && !/\bin\s+part\b|\bpartly\b|\bpartially\b/i.test(x) && membersNamedIn(household, x).length === 0;
+  if (!(EVERY_READ.test(x.trim()) || EVERY_READ_OTHER.test(x) || any) || /\b(?:not|never|n't)\b/i.test(x.split(/\b(?:every|each|all|everything|were|have)\b/i)[0])) return null;
   const listOf = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
   const titles = (ds: HouseholdDocument[]) => ds.map((d) => fileTitle(household, d));
   const one = (n: number, a: string, b: string) => n === 1 ? a : b;
