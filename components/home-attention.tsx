@@ -6,11 +6,12 @@ import { NOT_FAMILY_KEY } from "@/components/device-memory";
 import { Icon } from "@/components/icons";
 import { useCanManageHousehold } from "@/components/household-role";
 import { documentCardTitle } from "@/lib/policies/document-name";
+import { waitsForPassword } from "@/lib/documents/upload-problems";
 import { askExamples } from "@/lib/home/ask-examples";
 
 
 type Policy = {
-  id: string; product_name: string | null; original_filename: string | null; insurer?: string | null; document_role?: string | null; policy_number?: string | null; processing_status: string; created_at?: string | null;
+  id: string; product_name: string | null; original_filename: string | null; insurer?: string | null; document_role?: string | null; policy_number?: string | null; processing_status: string; processing_error?: string | null; created_at?: string | null;
   personal_coverage_confirmed: boolean; detected_people: { name: string; matchedFamilyMemberId: string | null }[];
 };
 type Claim = { id: string; family_member_id: string; conversation_id?: string | null; event_summary: string | null; updated_at: string;
@@ -69,7 +70,12 @@ export function HomeAttention() {
 
   const items: Item[] = [];
   const all = policies ?? [];
-  const failed = all.filter((p) => p.processing_status === "failed");
+  // A locked PDF only waits for its password: that is its step, never "try again or upload a clearer copy" (TE2 round 31 #2).
+  const locked = all.filter((p) => waitsForPassword(p));
+  const failed = all.filter((p) => p.processing_status === "failed" && !waitsForPassword(p));
+  if (locked.length) items.push({ key: "locked", tone: "warn", href: locked.length === 1 ? `/policies#doc-${locked[0].id}` : "/policies", action: "Open",
+    title: locked.length === 1 ? (!locked[0].product_name?.trim() && !locked[0].insurer?.trim() ? "One PDF needs its password" : `“${docName(locked[0])}” needs its password`) : `${locked.length} PDFs need their passwords`,
+    detail: `Answers can’t use ${locked.length === 1 ? "it" : "them"} until ${canManage ? "you enter" : "the household owner enters"} ${locked.length === 1 ? "it" : "them"} on Documents.` });
   if (failed.length) items.push({ key: "failed", tone: "warn", href: failed.length === 1 ? `/policies#doc-${failed[0].id}` : "/policies", action: "Open",
     title: failed.length === 1 ? (!failed[0].product_name?.trim() && !failed[0].insurer?.trim() ? "One document couldn’t be read" : `“${docName(failed[0])}” couldn’t be read`) : `${failed.length} documents couldn’t be read`,
     detail: failed.length === 1
