@@ -190,7 +190,7 @@ const capitalised = <T extends { summary: string; details: string[] }>(r: T | nu
 async function supersededCited(accountId: string, r: { citations: ChatCitation[] } | null): Promise<Set<string>> {
   const ids = [...new Set((r?.citations ?? []).map((c) => c.policyId).filter(Boolean))];
   if (!ids.length) return new Set();
-  return new Set((await query<{ id: string }>(`SELECT p.id::text AS id FROM policies p WHERE p.account_id=$1 AND p.id::text=ANY($2::text[]) AND p.superseded_at IS NOT NULL`, [accountId, ids])
+  return new Set((await query<{ id: string }>(`SELECT p.id::text AS id FROM policies p WHERE p.account_id=$1 AND p.id::text=ANY($2::text[]) AND p.superseded_at IS NOT NULL AND ${activePredicate("p")}`, [accountId, ids])
     .catch(() => ({ rows: [] as { id: string }[] }))).rows.map((x) => x.id));
 }
 
