@@ -33,9 +33,13 @@ const OWN_SHARE = /\b(?:deductible|co-?\s?insurance|co-?\s?payment|excess)\b/i;
 const OWN_SHARE_WORDS = new Set(["deductible", "deductibles", "coinsurance", "copayment", "excess",
   "hospital", "hospitalisation", "hospitalization", "inpatient", "outpatient", "annual", "yearly", "policy", "year", "per", "claim",
   "admission", "each", "cap", "capped", "limit", "maximum", "max", "amount", "the", "a", "of", "on", "for", "your", "you", "plan", "ward"]);
+const PAYOUT_PREFIX = /\b(?:(?<!\bco-?\s?)pay(?:s|ing|able)?|paid|reimburs\w*|waive[ds]?|waiver|refund\w*|benefits?|cover(?:s|ed|age)?|claims?|protect\w*|allowance)\b/i;
 function ownShareName(benefit: string): boolean {
   // A label "Product rider: co-payment cap per policy year" is judged on its last part, the limit itself (TE2 #955).
   const limit = benefit.slice(benefit.lastIndexOf(":") + 1);
+  // ...unless the part before the colon says the row pays ("Rider pays: Deductible", "Co-payment Waiver Rider: Co-payment",
+  // "Benefit: Co-payment"): then the limit is a payout and keeps "Up to" (Critic #955).
+  if (PAYOUT_PREFIX.test(benefit.slice(0, Math.max(0, benefit.lastIndexOf(":"))))) return false;
   if (!OWN_SHARE.test(limit) && !/\bco-?\s?pay\b/i.test(limit)) return false;
   const words = limit.toLowerCase().replace(/\bco-?\s?(insurance|payment|pay)\b/g, (_, w: string) => w === "insurance" ? "coinsurance" : "copayment").replace(/[^a-z]+/g, " ").trim().split(" ").filter(Boolean);
   // A bare "Excess" says nothing of whose it is: it keeps "Up to".
