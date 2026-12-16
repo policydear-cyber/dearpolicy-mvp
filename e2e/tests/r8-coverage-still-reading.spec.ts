@@ -43,7 +43,7 @@ for (const width of [390, 320]) test(`Coverage names a person's document still b
   await expect(wei.getByText("Tell us")).toHaveCount(0);
   // Nothing of Kim's is being read: the usual card, with its Tell us.
   const kim = page.getByTestId("table-person").filter({ has: page.getByRole("heading", { name: "Kim Example" }) });
-  await expect(kim.getByTestId("table-person-none")).toContainText("No cover is shown for Kim Example");
+  await expect(kim.getByTestId("table-person-none")).toContainText("No cover found for Kim Example yet.");
   await expect(kim.getByTestId("table-person-reading")).toHaveCount(0);
   await expect(kim.getByText("Tell us")).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useHouseholdRole } from "@/components/household-role";
 import { UnreadUploadsLine, useUnreadUploads } from "@/components/unread-uploads";
 import { formatMoney } from "@/lib/format/currency";
-import { premiumRowDetail, premiumSourceCaption } from "@/lib/format/premium-source";
+import { premiumRowDetail } from "@/lib/format/premium-source";
 import type { CountedPremium, CountedPremiums } from "@/lib/policies/counted-premiums";
 import { shownFrequency } from "@/lib/policies/shown-frequency";
 import { shownInsurer } from "@/lib/policies/insurer-name";
@@ -33,13 +33,14 @@ const paidMonthly=(i:CountedPremium)=>Math.abs(i.annual-i.total*12)<0.005;
  * in two currencies are never added), and "so far" while a policy's premium is still missing. */
 function PersonTotal({ p }: { p: CountedPremiums }) {
   const counted=p.items.filter(i=>i.currencyStated!==false), spread=counted.some(i=>!paidMonthly(i));
-  const n=counted.length, label=p.complete?"Total":"Total so far";
+  const label=p.complete?"Total":"Total so far";
   return <div className="premium-person-total">
     <div className="premium-person-figures">
       <div><small>{label} each month</small>{p.totals.map(t=><strong key={t.currency}>{formatMoney(t.monthly,t.currency)}</strong>)}</div>
       <div><small>{label} each year</small>{p.totals.map(t=><strong key={t.currency}>{formatMoney(t.annual,t.currency)}</strong>)}</div>
     </div>
-    <p>{n===1?"One premium":`${n} premiums`} {premiumSourceCaption(counted.map(i=>i.source))}.{p.totals.length>1?" Each currency is totalled separately.":""}{spread?" Premiums paid yearly, half-yearly or quarterly are spread over 12 months in the monthly figure.":""}</p>
+    {/* No "N premiums from your policy schedules": each card below names its source (TE2 round 30 #11). */}
+    {p.totals.length>1||spread?<p>{[p.totals.length>1?"Each currency is totalled separately.":null,spread?"Premiums paid yearly, half-yearly or quarterly are spread over 12 months in the monthly figure.":null].filter(Boolean).join(" ")}</p>:null}
   </div>;
 }
 
@@ -66,7 +67,7 @@ function PersonPremiums({ person, step, people }: { person: Person; step: "owner
     <div className="premium-breakdown-list">
       {p.items.map(i=><PremiumRow item={i} key={i.id}/>)}
       {p.oneOff.map(i=><PremiumRow item={i} once key={i.id}/>)}
-      {noPremium(p)&&step&&<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt for {person.display_name} on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt for {person.display_name}.</>}</div>}
+      {noPremium(p)&&step&&<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>}
     </div>
     {p.oneOff.length>0&&<p className="note">A premium paid once, such as a single trip, is listed but not counted in the monthly or yearly cost.</p>}
     {p.note&&<LeftOutNote note={p.note}/>}
@@ -119,7 +120,7 @@ export default function RecordsPage() {
         {/* Folded when there are records (DC 15 Dec: cluttered): each premium is already listed above under its person; the
             records open on a tap. Loading, failure and "none yet" stay in view. */}
         {records&&records.length>0?<details className="payment-records" data-testid="payment-records">
-        <summary className="section-heading"><div className="icon-heading"><span className="title-icon"><Icon name="receipt"/></span><h2>Payment records</h2><span className="payment-records-count">{records.length}</span></div></summary>
+        <summary className="section-heading"><div className="icon-heading"><span className="title-icon"><Icon name="receipt"/></span><h2>Payment records</h2><span className="payment-records-count">{records.length} {records.length===1?"record":"records"}</span></div></summary>
         <div className="payment-list">
           {records.map((r)=><div className="payment-row" key={r.id}><div className="payment-brand">{(shownInsurer(r.insurer)??"IN").slice(0,2).toUpperCase()}</div><div className="payment-main"><strong>{r.product_name??shownInsurer(r.insurer)??"Insurance payment"}</strong><span>{r.family_member_name??"Shared family payment"}{r.policy_number?` · ${r.policy_number}`:""}</span></div><div className="payment-amount"><strong>{money(r.amount,r.currency)}</strong><span data-testid="payment-frequency">{shownFrequency(r.frequency)??r.payment_date??r.period_start??"payment record"}</span></div></div>)}
         </div>

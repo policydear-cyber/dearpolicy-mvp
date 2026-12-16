@@ -11,3 +11,9 @@ const STEPS: [RegExp, string][] = [
 export function stepForMember(text: string): string {
   return STEPS.reduce((t, [from, to]) => t.replace(from, to), text);
 }
+
+/** The line where an "Open Documents" link follows it: the owner's "Documents shows which…" only repeats the link, so it is
+ * dropped; a member still gets who acts (TE2 round 30 #9). */
+export function stepBesideLink(text: string, canManage: boolean): string {
+  return canManage ? text.replace(/ ?Documents shows which(?: and what to do)?\./g, "").trim() : stepForMember(text);
+}

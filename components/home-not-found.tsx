@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Icon, coverIcon } from "@/components/icons";
 import { useCanManageHousehold } from "@/components/household-role";
-import { stepForMember } from "@/lib/policies/member-step";
+import { stepBesideLink } from "@/lib/policies/member-step";
 
 /** The main kinds of cover a household usually considers. Home lists those not found for the person as gaps (DC 17 Nov:
  * "show the user what insurance gaps they do not have, so they can consider getting them"). Add-ons of these (Hospital
@@ -38,14 +38,14 @@ export function HomeNotFound({missing,onFile=[],memberId,name,note,pending=false
   const own=name?`${name}\u2019s own policy`:"your own policy";
   const who=name?`${name} has`:"you have";
   // Until every document is read there are no gaps to show: no heading or placeholder, only the not-fully-read note (value audit, 16 Dec).
-  if(pending)return note?<section className="home-gaps" data-testid="home-gaps" aria-label="Documents not fully read"><small className="home-gaps-note">{canManage?note:stepForMember(note)} <Link className="text-link" href="/policies" data-testid="home-gaps-note-link">Open Documents</Link></small></section>:null;
+  if(pending)return note?<section className="home-gaps" data-testid="home-gaps" aria-label="Documents not fully read"><small className="home-gaps-note">{stepBesideLink(note,canManage)} <Link className="text-link" href="/policies" data-testid="home-gaps-note-link">Open Documents</Link></small></section>:null;
   const chips=(list:string[])=><ul className="home-gap-list">{list.map(c=><li key={c}><Link className="home-gap" href={`/coverage?member=${encodeURIComponent(memberId)}&category=${encodeURIComponent(c)}`}><Icon name={coverIcon(c)}/>{c}</Link></li>)}</ul>;
   return <section className="home-gaps" data-testid="home-gaps" aria-labelledby="home-gaps-title">
     <h2 id="home-gaps-title">Gaps to consider</h2>
       {!!missing.length&&<><p>{note?`No cover of these kinds was found in what DearPolicy could read of ${whose}.`:`No cover of these kinds was found in ${whose}.`}</p>{chips(missing)}</>}
       {!!onFile.length&&<><p>{`Found only in a booklet or wording, not yet shown on ${own}:`}</p>{chips(onFile)}<details className="home-gaps-why"><summary>What this means</summary><small data-testid="home-gaps-on-file-meaning">{`${onFile.length===1?"A booklet or policy wording on file describes this cover":"A booklet or policy wording on file describes these covers"}, but no schedule or certificate on file shows ${who} ${onFile.length===1?"it":"them"}. A schedule or certificate that names ${onFile.length===1?"it":"them"} would show ${onFile.length===1?"it":"them"} as cover here.`}</small></details></>}
       {!!missing.length&&<small>A policy that is not uploaded may still cover these.</small>}
-    {note&&<small className="home-gaps-note">{canManage?note:stepForMember(note)} <Link className="text-link" href="/policies" data-testid="home-gaps-note-link">Open Documents</Link></small>}
+    {note&&<small className="home-gaps-note">{stepBesideLink(note,canManage)} <Link className="text-link" href="/policies" data-testid="home-gaps-note-link">Open Documents</Link></small>}
     <p className="home-gaps-foot"><Link className="text-link" href="/learn/types-of-cover">What each type of cover is for</Link><span aria-hidden="true"> · </span>{canManage?<Link className="text-link" href="/policies">Have one of these? Upload it</Link>:<span>Have one of these? The household owner can upload it.</span>}</p>
   </section>;
 }

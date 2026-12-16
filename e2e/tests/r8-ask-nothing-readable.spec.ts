@@ -31,7 +31,7 @@ test("a blank scan and a locked PDF: nothing can be answered yet, each said as w
   await page.goto("/chat");
   const welcome = page.getByTestId("chat-welcome");
   await expect(welcome.getByTestId("chat-nothing-readable")).toContainText("Nothing can be answered yet.");
-  await expect(welcome).not.toContainText("Ask anything about your policies");
+  await expect(welcome).not.toContainText("If something happened, say who and what");
   await expect(welcome).toContainText("One document couldn’t be read, so answers can’t use it.");
   await expect(welcome.getByTestId("chat-locked-note")).toContainText("One PDF needs its password before answers can use it.");
   await expect(welcome.getByTestId("chat-locked-note").getByRole("link")).toHaveAttribute("href", "/policies#doc-locked-schedule");
@@ -50,6 +50,6 @@ test("one document still being read: the invitation stays", async ({ page }) => 
   await mock(page, [BLANK, doc("reading", { processing_status: "extracting", processing_message: null })]);
   await page.goto("/chat");
   const welcome = page.getByTestId("chat-welcome");
-  await expect(welcome).toContainText("Ask anything about your policies");
+  await expect(welcome).toContainText("If something happened, say who and what");
   await expect(welcome.getByTestId("chat-nothing-readable")).toHaveCount(0);
 });
