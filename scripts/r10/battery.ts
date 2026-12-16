@@ -239,7 +239,7 @@ export function battery(): Conversation[] {
     { say: "what's his deductible?", expect: Y(BH, /S\$3,500/) },
     { say: "and his policy year limit?", expect: Y(BH, /S\$1,000,000/, /S\$1,OOO/) },
     // Round 10 (integration): where that figure came from -- the schedule and its page.
-    { say: "is that from the policy?", expect: Y(BH, [/^Yes\b|Yes —/, /SilverShield_Schedule_2026\.pdf/, /page \d/], /policy year limit: S\$1,000,000/i) },
+    { say: "is that from the policy?", expect: Y(BH, [/^Yes\b|Yes —/, /“SilverShield Integrated Plan” starting 1 Apr 2026/, /page \d/], /policy year limit: S\$1,000,000|\.pdf|\.png/i) },
   ]);
   conv("mama-ci", KL, [
     { say: "What critical illness cover does Mama have?", expect: Y(AL, /Golden Years/) },

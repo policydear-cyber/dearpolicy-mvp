@@ -43,7 +43,9 @@ type Doc = { id: string; file: string; role: string | null; status: string; mess
   failure: FailedDocumentChatAdvice | null;
   superseded: boolean; notes: string[]; uploadedTo: string; owners: string[]; created: string;
   /** The document's title, as its Documents card and the chat's own lines name it (documentName). */
-  title: string };
+  title: string;
+  /** The policy's start date as read from it (null when none). */
+  effective: string | null };
 
 const personName = (p: ClaimPerson) => p.preferred_name?.trim() || p.display_name;
 const isSelf = (p: ClaimPerson) => /^self$/i.test(p.relationship ?? "");
@@ -52,16 +54,16 @@ const cleanInsurer = (name: string | null) => name ? name.replace(/\s*\((?:ficti
 const q = (file: string) => "“" + file + "”";
 
 async function loadDocuments(accountId: string): Promise<Doc[]> {
-  const rows = (await query<{ id: string; file: string | null; role: string | null; status: string; error: string | null; pages: number | null; message: string | null; product: string | null; insurer: string | null; type: string | null; policy_number: string | null;
+  const rows = (await query<{ id: string; file: string | null; role: string | null; status: string; error: string | null; pages: number | null; message: string | null; product: string | null; insurer: string | null; type: string | null; policy_number: string | null; effective: string | null;
     superseded: boolean; notes: unknown; uploaded_to: string; owners: string[] | null; created: string }>(
-    `SELECT p.id::text,p.original_filename AS file,p.document_role AS role,p.processing_status AS status,p.processing_error AS error,p.page_count AS pages,p.processing_message AS message,p.product_name AS product,p.insurer,p.policy_type AS type,p.policy_number,
+    `SELECT p.id::text,p.original_filename AS file,p.document_role AS role,p.processing_status AS status,p.processing_error AS error,p.page_count AS pages,p.processing_message AS message,p.product_name AS product,p.insurer,p.policy_type AS type,p.policy_number,p.effective_date::text AS effective,
             p.superseded_at IS NOT NULL AS superseded,p.extracted_json->'documentNotes' AS notes,p.family_member_id::text AS uploaded_to,
             ARRAY(SELECT pm.family_member_id::text FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id) AS owners,p.created_at::text AS created
        FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} ORDER BY p.created_at,p.id`, [accountId]).catch(() => ({ rows: [] }))).rows;
   return rows.map((r) => ({ id: r.id, file: r.file ?? "Document", role: r.role, status: r.status, message: r.message,
     failure: r.status === "failed" ? failedDocumentChatAdvice(r.error, { hasPages: !!r.pages }) : null, product: r.product, insurer: r.insurer, type: r.type, superseded: !!r.superseded,
     notes: Array.isArray(r.notes) ? (r.notes as unknown[]).map(String) : [], uploadedTo: r.uploaded_to, owners: r.owners?.length ? r.owners : [r.uploaded_to], created: r.created,
-    title: documentName({ product_name: r.product, original_filename: r.file ?? "Document", insurer: r.insurer, document_role: r.role, policy_number: r.policy_number }) }));
+    effective: r.effective, title: documentName({ product_name: r.product, original_filename: r.file ?? "Document", insurer: r.insurer, document_role: r.role, policy_number: r.policy_number }) }));
 }
 async function pagesOf(accountId: string, ids: string[]): Promise<Map<string, { page: number; text: string }[]>> {
   const out = new Map<string, { page: number; text: string }[]>();
@@ -705,9 +707,19 @@ export async function provenanceAnswer(args: { accountId: string; conversationId
   const docs = await loadDocuments(args.accountId);
   const byId = new Map(docs.map((d) => [d.id, d]));
   // A document is named by its title, as its Documents card is; when another upload shares that title (a 2026 schedule
-  // and a photo of the 2025 one), by its file name too -- the card's own small line -- so the answer says which one.
-  const shared = (d: Doc) => docs.some((o) => o.id !== d.id && !o.superseded && o.title === d.title);
-  const nameOf = (d: Doc) => shared(d) ? q(d.title) + " (" + d.file + ")" : q(d.title);
+  // and a photo of the 2025 one), with the day it was uploaded, so the answer says which one.
+  // Told apart by the day each was uploaded (and, on one day, by upload order), never by a file name (TE2 #906 LOW).
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const dayOf = (d: Doc) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d.created); return m ? Number(m[3]) + " " + MONTHS[Number(m[2]) - 1] + " " + m[1] : ""; };
+  const nameOf = (d: Doc) => {
+    const same = docs.filter((o) => (o.id === d.id || !o.superseded) && o.title === d.title);
+    if (same.length < 2 || !dayOf(d)) return q(d.title);
+    // The policy's own start date first, when theirs differ (a 2026 schedule and the 2025 one), then the upload day.
+    const starts = (o: Doc) => o.effective ? dayOf({ ...o, created: o.effective }) : "";
+    if (starts(d) && same.every((o) => o.id === d.id || starts(o) !== starts(d))) return q(d.title) + " starting " + starts(d);
+    const sameDay = same.filter((o) => dayOf(o) === dayOf(d));
+    return q(d.title) + " uploaded " + dayOf(d) + (sameDay.length > 1 ? " (upload " + (sameDay.indexOf(d) + 1) + " of " + sameDay.length + " that day)" : "");
+  };
   const isPolicy = (d: Doc) => !NON_COVER_ROLES.has(d.role ?? "") && d.role !== "app_screenshot";
   const what = (d: Doc) => d.role && d.role in ROLE_WORDS ? ROLE_WORDS[d.role as CorrespondenceRole].replace("'", "’") + ", not a policy document" : d.product && d.product !== d.title ? "the " + d.product + " policy document" : "a policy document";
   const pageWords = (ps: number[]) => ps.length === 1 ? "page " + ps[0] : "pages " + listOf(ps.map(String));
