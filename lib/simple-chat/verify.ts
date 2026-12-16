@@ -3392,6 +3392,11 @@ export function printedDay(iso: string): string {
   return real ? `${Number(iso.slice(8, 10))} ${SHORT_MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}` : iso.split("-").reverse().join("/");
 }
 
+/** Where a card's whole sum insured is printed ("The whole Term Life sum insured, printed in Certificate of Insurance, page 1"). */
+function wholeSumLine(cover: string, doc: string, page: number): string {
+  return `The whole ${cover ? cover + " " : ""}sum insured, printed in ${doc}, page ${page}`;
+}
+
 /** How an illustration was worked out, in plain words with its sources. */
 function basisOf(household: Household, c: Checked): string {
   const po = c.s.percentOf!;
@@ -3399,6 +3404,9 @@ function basisOf(household: Household, c: Checked): string {
   const bdoc = household.documents[c.base.found.docIndex];
   const cover = c.base.cover.replace(/\b\w/g, (x) => x.toUpperCase());
   const asOf = c.base.asOf ? `, as of ${printedDay(c.base.asOf)}` : "";
+  // 100% of the sum insured is the figure on the card itself: the line says only which sum it is and where it is printed.
+  // The person is on the card and the date on its "As printed" chip (DC, 16 Dec: no line that repeats what is shown).
+  if (po.percent === 100) return wholeSumLine(cover, docLabel(household, bdoc), c.base.found.page);
   return `${po.percent}% of ${c.person}'s ${cover ? cover + " " : ""}sum insured of ${formatMoney(currencyOf(po.baseAmount, c.base.found.excerpt, bdoc, c.base.found.page).sign, moneyFiguresIn(po.baseAmount)[0].value)} (${docLabel(household, bdoc)}, page ${c.base.found.page}${asOf})`;
 }
 
@@ -3518,7 +3526,7 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
         // The card stays on the wording's own page, so its conditions are read there, and says where the sum is printed.
         if (bf && plain?.ok) {
           r = { ...plain, found };
-          whole = `100% of ${person}'s sum insured of ${plain.amount.text} (${docLabel(household, household.documents[bf.docIndex])}, page ${bf.page})`;
+          whole = wholeSumLine("", docLabel(household, household.documents[bf.docIndex]), bf.page);
         }
       }
       if (!r.ok) {
