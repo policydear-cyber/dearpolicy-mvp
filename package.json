@@ -35,6 +35,7 @@
     "benefit-table:same-name-test": "node --import tsx scripts/benefit-table/same-name-test.ts",
     "benefit-table:shared-cover-test": "node --import tsx scripts/benefit-table/shared-cover-test.ts",
     "benefit-table:rider-number-test": "node --import tsx scripts/benefit-table/rider-number-test.ts",
+    "home:round36-lines-test": "node --import tsx scripts/home/round36-lines-test.ts",
     "benefit-table:service-test": "node --import tsx scripts/benefit-table/service-test.ts",
     "benefit-table:restore-link": "node --import tsx scripts/benefit-table/restore-link.ts",
     "benefit-table:figure-guards-test": "node --import tsx scripts/benefit-table/figure-guards-test.ts",
@@ -418,6 +419,7 @@
     "documents:ai-reader-switch-test": "node --import tsx scripts/documents/ai-reader-switch-test.ts",
     "documents:notional-sum-test": "node --import tsx scripts/documents/notional-sum-test.ts",
     "documents:waiver-rider-test": "node --import tsx scripts/documents/waiver-rider-test.ts",
+    "documents:premium-heading-test": "node --import tsx scripts/documents/premium-heading-test.ts",
     "chat:failed-document-test": "node --import tsx scripts/chat-failed-document-regressions.ts",
     "chat:doc-label-test": "node --import tsx scripts/chat/doc-label-test.ts",
     "lifecycle:derived-content-scrub-test": "node --import tsx scripts/lifecycle/derived-content-scrub-test.ts",
@@ -576,7 +578,8 @@
     "policies:catalog-whole-read-test": "node --import tsx scripts/policies/catalog-whole-read-test.ts",
     "public-site:auth-boundary-test": "node --import tsx --test scripts/public-site/auth-boundary-test.ts",
     "policies:records-shown-currency-test": "tsx --test scripts/policies/records-shown-currency-test.ts",
-    "policies:printed-lapse-test": "tsx --test scripts/policies/printed-lapse-test.ts"
+    "policies:printed-lapse-test": "tsx --test scripts/policies/printed-lapse-test.ts",
+    "policies:member-empty-documents-test": "tsx --test scripts/policies/member-empty-documents-test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",
