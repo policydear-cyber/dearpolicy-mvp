@@ -16,6 +16,7 @@ import { READING_POLICY_SQL } from "@/lib/policies/document-filter";
 import { maskIdentityText } from "@/lib/chat/identity-numbers";
 import { readingCacheReady } from "@/lib/policies/read-failures";
 import { CHOSEN_KEY } from "@/lib/policies/upload-owner";
+import { replacedSchedules } from "@/lib/policies/replaced-schedules";
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 
@@ -151,6 +152,15 @@ export async function GET(request: NextRequest) {
     // on the benefit table, which never reads the plan (lib/policies/plan-choice.ts). Stored plans are returned as before.
     const benefitTable = await import("@/lib/benefit-table/app").then((m) => m.benefitTableLive(ctx.householdId)).catch(() => false);
     const planChoice = planChoiceAsked({ benefitTable, simpleChat: simpleChatEnabled(process.env, ctx.householdId) });
+    // An earlier schedule replaced by a renewal on file (lib/policies/replaced-schedules.ts). Nothing when unknown.
+    let replaced = new Set<string>();
+    if (benefitTable && policies.length > 1) {
+      try {
+        const { tableFor } = await import("@/lib/benefit-table/service");
+        const { appDb } = await import("@/lib/benefit-table/app");
+        replaced = replacedSchedules((await tableFor(appDb, ctx.householdId)).table.people);
+      } catch (error) { console.warn("Replaced schedules unavailable:", error instanceof Error ? error.message : error); }
+    }
     return NextResponse.json({
       documentSafetyMode,
       planChoice,
@@ -162,6 +172,7 @@ export async function GET(request: NextRequest) {
         processing_message: p.processing_message && maskIdentityText(p.processing_message), review_reason: p.review_reason && maskIdentityText(p.review_reason),
         scan_result_detail: userFacingScanResultDetail(p),
         processing_stalled: stalledIds.has(p.id),
+        ...(replaced.has(p.id) ? { replaced_by_later: true } : {}),
         processing_error: p.processing_error ? (USER_ACTIONABLE_PROCESSING_ERRORS.has(p.processing_error) ? p.processing_error : POLICY_PROCESSING_STOPPED_MESSAGE) : null,
       })),
     });

@@ -70,6 +70,8 @@ type Policy = {
   detected_people: DetectedPerson[];
   /** Printed names the household marked "Not in my family" on it (GET /api/policies); optional from an older server. */
   dismissed_names?: string[];
+  /** Only an earlier schedule of a renewal on file (GET /api/policies, lib/policies/replaced-schedules.ts). */
+  replaced_by_later?: boolean;
   /** Who was chosen at upload, as chosen (none for "Not sure" or an older upload). */
   upload_choice?: string | null;
   /** Cover tiers the document describes (e.g. Employee / Spouse / Child). */
@@ -725,6 +727,8 @@ export default function PoliciesPage() {
           {/* When the names printed in it are exactly the people it is for, the "Named in it" line below says "For" with its
               Change, so the same name is not shown twice (declutter, DC 15 Dec). */}
           {!processing && policy.personal_coverage_confirmed && !!personalLinks.length && !namedAsFor(policy, family, personalLinks.map((p) => p.name)) && <p className="document-for"><b>For</b> {personalLinks.map((p) => p.name).join(", ")}</p>}
+          {/* Two schedules of one renewed policy share a title, insurer and number: the earlier one says it was replaced (TE2 round 30). */}
+          {!processing && policy.replaced_by_later && <p className="document-for" data-testid="document-replaced"><b>Replaced</b> by a later schedule of this policy</p>}
           {!!folderNames[policy.id]?.length && <p className="document-for" data-testid="document-in-policy"><b>In</b> {folderNames[policy.id].join(", ")}</p>}
 
 

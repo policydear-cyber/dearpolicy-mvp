@@ -211,6 +211,8 @@ jobs:
         run: npm run policies:shared-premium-lines-test
       - name: A renewal's earlier schedule is not listed as a second policy
         run: npm run policies:renewed-earlier-test
+      - name: Documents says which schedule a renewal replaced
+        run: npm run policies:replaced-schedules-test
 
       - name: No-amount reason suite (why a benefit shows no amount, including a yearly rate)
         run: npm run policies:unread-amount-line-test

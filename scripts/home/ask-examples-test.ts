@@ -28,6 +28,7 @@ test("examples come from the kinds of cover held, never one the person doesn't h
   assert.deepEqual(askExamples("Nur", false, ["Early Critical Illness"]), ["What does Nur get for an early-stage cancer?"], "early-stage cover only: never a question about every stage (Critic #934)");
   assert.deepEqual(askExamples("Nur", false, ["Hospitalisation", "Hospitalisation"]), ["Is Nur covered if hospitalised overseas?"], "one question per kind");
   assert.equal(askExamples("Nur", false, ["Hospitalisation", "Travel", "Motor", "Death", "Outpatient"]).length, 3, "at most three");
+  assert.deepEqual(askExamples("Nur", false, ["Death"]), ["What does Nur’s cover pay on death?"], "never 'life cover': death cover may come from an accident plan (TE2 #934)");
   assert.deepEqual(askExamples("Nur", false, ["Savings"]), ["What does Nur’s cover pay for?"], "no matching example: one general question about their cover");
   assert.deepEqual(askExamples("Nur", false, []), askExamples("Nur", false), "no cover known yet: the three general ones");
   for (const k of ["Personal Accident", "Hospitalisation", "Critical Illness", "Outpatient", "Travel", "Motor", "Death", "Total Permanent Disability"])
