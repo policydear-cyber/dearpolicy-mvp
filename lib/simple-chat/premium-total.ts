@@ -13,14 +13,30 @@ export const ASKS_YEARLY = /\b(?<!\bwithin\s)(?:per|a|each|every)\s+(?:year|annu
 
 /** A sentence of the model's that says the figures are not added up ("they are not added into a yearly total"): once the
  * server's total is shown, that clause goes (TE #865 G1). From the clause's own start (after ";" or ",") to the sentence's
- * end; the whole sentence when the clause starts it. */
-const NOT_ADDED = /\b(?:not|never)\s+(?:been\s+)?(?:added|totall?ed|summed|combined)\b|\bno\s+(?:yearly|annual|overall)?\s*total\b/i;
+ * end; the whole sentence when the clause starts it, unless what would go holds an amount or a condition (then it stays). */
+/** Also "but not a yearly total" and "a yearly figure would have to be worked out" (live 16 Dec, PR 965 recheck: the
+ * answer opened with both above the yearly-total cards). Only about a yearly or overall total: "not a total loss cover",
+ * "no total cap on claims" or "the deductible would have to be calculated by the insurer" are other things (Critic #972). */
+const TOTAL_WORD = String.raw`(?:yearly|annual|overall|combined|grand)\s+(?:total|figure|amount|sum|cost)`;
+/** "Would have to be worked out" is cut only of a yearly premium total or figure: "the annual amount would have to be
+ * calculated by the insurer from your hospital bills" is a claim, not a premium total (TE2 #972). */
+const WORKED_TOTAL = String.raw`(?:yearly|annual|overall|combined|grand)\s+(?:(?:premium\s+)?(?:total|figure)|premiums?(?:\s+(?:amount|cost|sum))?)`;
+const NOT_ADDED = new RegExp(String.raw`\b(?:not|never)\s+(?:been\s+)?(?:added|totall?ed|summed|combined)\b(?!\s+(?:to|into)\s+(?:your|the)\s+(?:account|policy|claim))`
+  + String.raw`|\b(?:no|not\s+(?:a|any|one)|isn['’]t\s+(?:a|any))\s+${TOTAL_WORD}\b|\bno\s+total\b(?!\s+(?:cap|limit|loss|amount|payout|benefit|sum|claim|deductible|excess))`
+  + String.raw`|\b${WORKED_TOTAL}\b[^.;:!?]*?\b(?:would|will|must|has|have|needs?)\s+(?:(?:have|need)\s+)?to\s+be\s+(?:worked\s+out|calculated|computed|added(?:\s+up)?|totall?ed|summed)\b`, "i");
+/** What a whole sentence must never lose with it: an amount or a condition (Critic #972: a cut never takes a condition from its amount). */
+/** Also a time condition ("once the insurer confirms", "after", "until") and a reason a premium is not counted ("as it is paid
+ * from MediSave", "paid by the employer", "its currency is not printed"; not a bare "because": the live 15 Dec line "because the
+ * premiums are charged at different frequencies" is only the not-added excuse) (TE2 #972). */
+const KEEPS = /\d|\b(?:waiting|if|unless|only|except|provided|per|limit|cap|excluded?|insurer|once|when|after|before|until|confirm\w*|medisave|employer|currency)\b/i;
 export function withoutNotAdded(text: string): string {
   const sentences = text.match(/[^.!?]+[.!?]*\s*/g) ?? [text];
   return sentences.map((sentence) => {
     const at = sentence.search(NOT_ADDED);
     if (at < 0) return sentence;
     const cut = Math.max(sentence.lastIndexOf(";", at), sentence.lastIndexOf(",", at));
+    const dropped = cut <= 0 ? sentence : sentence.slice(cut);
+    if (KEEPS.test(dropped)) return sentence;
     if (cut <= 0) return "";
     return sentence.slice(0, cut).trimEnd() + "." + (/\s$/.test(sentence) ? " " : "");
   }).join("").trim();
