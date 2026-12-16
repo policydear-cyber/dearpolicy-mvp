@@ -47,6 +47,18 @@ test("a file of two policies: only the cover whose number the lapse's page print
   assert.equal(by.get("Duo Care Hospital Benefit"), "lapsed on 1 March 2026");
   assert.equal(by.get("Duo Term Death Benefit"), null);
 });
+test("a file of two policies whose label is unknown (Ref): only the lapsed one's cover is marked (TE2 #969)", () => {
+  const p1 = ["DUO CARE", "Certificate No. EX-1301", `Insured: ${A}`, "Duo Care Hospital Benefit\tUSD 100,000", "This policy lapsed on 1 March 2026 due to non-payment of premium."].join("\n");
+  const p2 = ["DUO TERM", "Certificate No. EX-1302", `Insured: ${A}`, "Duo Term Death Benefit\tUSD 200,000"].join("\n");
+  const cov = (cover: string, sum: number, page: number, policyNumber: string, quote: string) => ({ person: A, product: cover.split(" ").slice(0, 2).join(" "), cover, plan: null, riderOf: null, policyNumber, sumInsured: sum, asOf: null, premium: null,
+    premiumFrequency: null, startDate: null, endDate: null, page, quote });
+  const reading = { document: { kind: "personal_proof", product: "Duo", insurer: "Example Health", namedPeople: [A], plan: null, periodFrom: null, periodTo: null }, benefits: [],
+    covers: [cov("Duo Care Hospital Benefit", 100000, 1, "EX-1301", "Duo Care Hospital Benefit\tUSD 100,000"), cov("Duo Term Death Benefit", 200000, 2, "EX-1302", "Duo Term Death Benefit\tUSD 200,000")] };
+  const table = assembleTable([checkReading({ id: DOC, name: "Duo.pdf", readable: true, pages: [{ page: 1, text: p1.replace("Certificate No.", "Ref") }, { page: 2, text: p2.replace("Certificate No.", "Ref") }], people: [A] } as SourceDoc, reading as never)], family, [], []);
+  const by = new Map(table.people.flatMap((p) => p.covers).map((c) => [c.cover, c.notInForce ?? null]));
+  assert.equal(by.get("Duo Care Hospital Benefit"), "lapsed on 1 March 2026");
+  assert.equal(by.get("Duo Term Death Benefit"), null);
+});
 test("a document with no lapse keeps its cover in force", () => {
   assert.equal(covers([])[0].notInForce ?? null, null);
 });

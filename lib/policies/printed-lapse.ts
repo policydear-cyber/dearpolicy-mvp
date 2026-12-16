@@ -15,7 +15,7 @@ import { normalizedIdentifier } from "@/lib/policies/document-name";
 const POLICY_LAPSED = /\b(?:this|the|your)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:has\s+)?lapsed\b/i;
 const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
 const PART_OF_POLICY = /\b(?:riders?|benefits?|supplementary|add-?on)\b/i;
-const PART_AFTER = /\b(?:in\s+respect\s+of|for|as\s+regards|only|in\s+relation\s+to)\s+(?:(?:the|its|your|this|any|each)\s+)?(?:[\w'-]+\s+){0,2}?(?:riders?|benefits?|supplementary|add-?on)\b/i;
+const PART_AFTER = /\b(?:in\s+respect\s+of|for|as\s+(?:regards|to)|only|in\s+relation\s+to)\s+(?:(?:the|its|your|this|any|each)\s+)?(?:(?!and\b)[\w'-]+\s+){0,3}?(?:riders?|benefits?|supplementary|add-?on)\b/i;
 const CONDITIONAL = /\b(?:if|when|whenever|once|should|unless|in\s+the\s+event)\b/i;
 
 /** The status a cover of such a document carries (TableRow.notInForce), as a schedule's status column would print it. */
@@ -27,17 +27,26 @@ export const LAPSED_STATUS = "Lapsed";
  * 1 March 2026", so the card quotes what is printed. */
 export const lapsedStatus = (lapse: PrintedLapse) => lapse.printed ? `lapsed on ${lapse.printed}` : "lapsed";
 
-export type PrintedLapse = { date: string | null; printed: string | null; page: number | null; policyNumber: string | null };
+export type PrintedLapse = { date: string | null; printed: string | null; page: number | null; policyNumber: string | null;
+  /** The text of the page that prints the lapse, for telling whose it is (lapseIsFor). */ pageText: string };
 
-const POLICY_NUMBER = /\bpolicy\s*(?:no\.?|number|num\.?|#)\s*[:.]?\s*([A-Z0-9][A-Z0-9\-\/]{2,})/gi;
+const POLICY_NUMBER = /\b(?:policy|contract|certificate|plan|membership|member)\s*(?:no\.?|number|num\.?|#)\s*[:.]?\s*([A-Z0-9][A-Z0-9\-\/]{2,})/gi;
 const numbersIn = (text: string) => new Set([...text.matchAll(POLICY_NUMBER)].map((m) => normalizedIdentifier(m[1])).filter((n): n is string => !!n));
 
 /** Whether a lapse found by printedPolicyLapse is this record's or cover's: always, in a document of one policy; in a
  * document of several, only for the policy number printed beside the lapse (TE2 #965: a two-policy file). */
-export function lapseIsFor(lapse: PrintedLapse | null, policyNumber: string | null | undefined): boolean {
+export function lapseIsFor(lapse: PrintedLapse | null, policyNumber: string | null | undefined, documentNumbers: (string | null | undefined)[] = []): boolean {
   if (!lapse) return false;
-  if (!lapse.policyNumber) return true;
-  return normalizedIdentifier(policyNumber ?? "") === lapse.policyNumber;
+  const own = normalizedIdentifier(policyNumber ?? "");
+  if (lapse.policyNumber) return own === lapse.policyNumber;
+  // Whatever the label ("Contract no.", "Certificate No."): when the document's own records or covers carry more than one
+  // policy number, the lapse is this one's only when its number, and no other of them, is printed on the lapse's page
+  // (TE2 #965). Otherwise whose it is is not known: nothing is said to have lapsed.
+  const numbers = new Set([own, ...documentNumbers.map((n) => normalizedIdentifier(n ?? ""))].filter((n) => n.length >= 3));
+  if (numbers.size <= 1) return true;
+  const page = normalizedIdentifier(lapse.pageText);
+  const printed = [...numbers].filter((n) => page.includes(n));
+  return !!own && printed.length === 1 && printed[0] === own;
 }
 
 export function printedPolicyLapse(pages: { page: number; text: string }[]): PrintedLapse | null {
@@ -63,10 +72,10 @@ export function printedPolicyLapse(pages: { page: number; text: string }[]): Pri
   if (back && status.date && back.iso >= status.date) return null;
   // A file of several policies: the lapse belongs to the one number printed on its page; when that page prints none or
   // several, whose it is is not known and nothing is said to have lapsed.
-  const all = new Set(pages.flatMap((p) => [...numbersIn(p.text)]));
-  if (all.size <= 1) return { date: status.date, printed: status.printed, page: status.page, policyNumber: null };
   const home = pages.find((p) => said.test(p.text.replace(/\n(?=[ \t]*[a-z])/g, " ")));
+  const all = new Set(pages.flatMap((p) => [...numbersIn(p.text)]));
+  if (all.size <= 1) return { date: status.date, printed: status.printed, page: status.page, policyNumber: null, pageText: home?.text ?? "" };
   const here = home ? [...numbersIn(home.text)] : [];
   if (here.length !== 1) return null;
-  return { date: status.date, printed: status.printed, page: status.page, policyNumber: here[0] };
+  return { date: status.date, printed: status.printed, page: status.page, policyNumber: here[0], pageText: home?.text ?? "" };
 }
