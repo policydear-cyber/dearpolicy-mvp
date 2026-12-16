@@ -34,6 +34,16 @@ test("rows that pay a premium back, or are not a printed amount, stay benefits",
   assert.equal(isPremiumRow({ ...r("Annual Premium"), pays: "as_charged" as "amount" }), false);
 });
 
+test("a premium named first, then the cover it is for, is a premium row (Live tester 16 Dec on #900)", () => {
+  for (const name of ["Instalment Premium - Comprehensive Critical Illness Benefit", "Instalment Premium - Health Extra", "Annual Premium \u2013 Critical Illness Benefits", "Monthly premium - Early CI Benefit"])
+    assert.equal(isPremiumRow(r(name)), true, name);
+  // The part after the dash still keeps the row a benefit when it names a payout, a tier, a waiver or another premium.
+  for (const name of ["Instalment Premium - Death Benefit", "Annual Premium - Waiver of Premium Benefit", "Annual Premium - Hospital Cash Benefit", "Premium - Refund Benefit",
+    "Instalment Premium - Benefit", "Monthly premium - Premium Ward", "Annual Premium - TPD Benefit", "Room & Board - Premium Class", "Death Benefit - Annual Premium", "Premium Refund - Critical Illness"])
+    assert.equal(isPremiumRow(r(name)), false, name);
+  assert.equal(isPremiumRow(r("Instalment Premium - Comprehensive Critical Illness Benefit", { kind: "none", why: "not stated" })), false);
+});
+
 test("premiumOnCard: only the same amount, currency and page as the card's own premium", () => {
   const src = { documentId: "d1", page: 1 };
   const row = { figure: printed(30, "year"), source: src };
