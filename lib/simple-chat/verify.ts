@@ -2968,6 +2968,10 @@ const readConditions = (v: unknown): ModelStatement["conditions"] => (Array.isAr
 /** Whether a sentence asks something. */
 const asks = (sentence: string) => /\?["”’)\]]*\s*$/.test(sentence.trim());
 /** Text without the sentences that ask something; those are reported. Questions go only in "question" (one at most). */
+const askWords = (t: string) => t.toLowerCase().replace(/[\u2019']s\b/g, "").match(/[a-z]+/g) ?? [];
+/** Words of asking for more, around the facts asked for: "please tell me …, and I can be more exact". */
+const ASK_STOCK = new Set(("please tell let me us dearpolicy know give send share you your i we can could be more exact precise accurate so that then "
+  + "and or the a an it is was were who whom what which when whether how long if this that answer").split(" "));
 /** A sentence whose ask is for the household to tell DearPolicy more: "tell me …", "let me know …", "give me …",
  * "share …", "send me the details …", with an optional "If …, " before it. */
 const TELL_ME = /^(?:if\b[^,]*,\s*)?(?:please\s+)?(?:tell|let)\s+(?:me|us|dearpolicy)\b|^(?:if\b[^,]*,\s*)?(?:please\s+)?(?:give|send|share)\s+(?:me|us)\b/i;
@@ -3782,7 +3786,12 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
   // Beside the answer's own question, a step that only asks the household to tell DearPolicy more ("If a stay is coming,
   // tell me who it is for…") says the question again (DC, 16 Dec: no line twice; live "What am I covered for if I'm
   // hospitalised?"). Only a whole step whose ask is to tell or let DearPolicy know; any other step stays.
-  const asksAgain = (t: string) => !!model.question && sentences(t).every((x) => TELL_ME.test(x));
+  // Only when nothing is left but the ask for the question's own facts: every word, once "If …," and the "tell me" opener
+  // are taken out, is a word of the question or a word of asking (TE2 #933: "… and send the original bill to the insurer
+  // within 30 days" or "tell me the hospital name" carry more, and stay).
+  const qWords = new Set(model.question ? askWords(model.question) : []);
+  const asksAgain = (t: string) => !!model.question && sentences(t).every((x) => TELL_ME.test(x)
+    && askWords(x.replace(/^(?:if\b[^,]*,\s*)/i, "")).every((w) => qWords.has(w) || ASK_STOCK.has(w)));
   const nextSteps = model.nextSteps.filter((x) => { if (asksAgain(x)) { report.sentencesLeftOut.push(x); return false; } return true; })
     .map((x) => withoutMoney(withoutQuestions(x, report.questionsLeftOut), report.sentencesLeftOut, (t) => read(labelled(t)))).filter(Boolean);
   // One question back at most: the first one the model asks; any further question is left out.

@@ -23,7 +23,7 @@ const TELL = "If a stay is coming, tell me who it is for, how long it was and wh
 const CALL = "For a claim, call Heron Assurance and give written notice within 30 days.";
 
 test("P1 a 'tell me' step beside the question is left out; the claim step stays", () => assert.deepEqual(steps([TELL, CALL], Q), [CALL]));
-test("P2 \"Let me know …\" and \"Please tell me …\" too", () => assert.deepEqual(steps(["Let me know the dates of the stay.", "Please tell me how many nights the stay was."], Q), []));
+test("P2 \"Let me know …\" and \"Please tell me …\" too", () => assert.deepEqual(steps(["Let me know who the stay is for.", "Please tell me whether it was an accident or an illness."], Q), []));
 test("C1 control: with no question every step stays", () => assert.deepEqual(steps([TELL, CALL], null), [TELL, CALL]));
 test("C2 control: a step with anything more than the ask stays whole", () => {
   const mixed = "Tell me the dates of the stay. Keep every receipt, as the insurer asks for originals.";
@@ -31,6 +31,10 @@ test("C2 control: a step with anything more than the ask stays whole", () => {
 });
 test("C3 control: a step telling the household to tell the insurer stays", () => assert.deepEqual(steps(["Tell Heron Assurance within 30 days."], Q), ["Tell Heron Assurance within 30 days."]));
 
+for (const keep of ["Tell us about the stay and send the original bill to Heron Assurance within 30 days.", "If you are admitted overseas, tell me the country and call Heron Assurance's 24-hour line first.",
+  "Send me the discharge summary once you have it, and keep the original for the insurer.", "Tell me the hospital name so I can find its contact number."])
+  test(`C4 control (TE2 #933): a step with an action or an ask of its own stays: "${keep}"`, () => assert.deepEqual(steps([keep], Q), [keep]));
+test("C5 control: an ask for facts the question does not ask stays", () => assert.deepEqual(steps(["Let me know the dates of the stay."], Q), ["Let me know the dates of the stay."]));
 console.log(`steps not question: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log(`  FAIL ${f}`);
 if (failures.length) process.exit(1);
