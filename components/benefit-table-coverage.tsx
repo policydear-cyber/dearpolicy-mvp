@@ -1,5 +1,6 @@
 "use client";
 
+import { sameNameInFamily } from "@/lib/family/same-name";
 import { stillReadingLine } from "@/lib/benefit-table/person-reading";
 import {askless,groupRiders,ridersLabel} from "@/lib/benefit-table/rider-groups";
 import { Icon } from "@/components/icons";
@@ -324,7 +325,12 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
       <div className="cov-person-head"><h2>Also in your documents</h2></div>
       <ul className="cov-also">
         {(data.ambiguousCovers??[]).map((a,i)=><li key={"a"+i} data-testid="table-same-name"><span><strong>{a.cover.person}</strong>: {coverName(a.cover)}. {a.sameName===false?`This could be any of ${a.candidates.length} people in your family`:`${a.candidates.length} people in your family have this name`}, so it isn&rsquo;t under anyone yet. Choose who this document covers in <Link className="text-link" href="/policies">Documents</Link>.</span><PageLink source={a.cover.source}/></li>)}
-        {data.unmatchedCovers.map((c,i)=><li key={"u"+i}><span><strong>{c.person}</strong>: {coverName(c)}. Not in your family. Add them under <Link className="text-link" href="/family">Account settings &gt; People</Link> if they should be here.</span><PageLink source={c.source}/></li>)}
+        {data.unmatchedCovers.map((c,i)=><li key={"u"+i}><span><strong>{c.person}</strong>: {coverName(c)}. {sameNameInFamily(c.person,data.people.map(p=>p.name))
+          // A name already in the family that this document is not counted for (marked "Not in my family", or taken off it):
+          // adding them again would make a second person; the way back is on the document's card (TE2 new-household round
+          // 24). Worded for both ways, and a member is told the owner does it (Critic, PR 911).
+          ?<>On this document, but not counted for anyone in your family. {canUpload?<>If this is {c.person.trim()}, change who it covers on <Link className="text-link" href={c.source?.documentId?`/policies#doc-${encodeURIComponent(c.source.documentId)}`:"/policies"}>Documents</Link>.</>:<>The household owner can change who it covers on Documents.</>}</>
+          :<>Not in your family. Add them under <Link className="text-link" href="/family">Account settings &gt; People</Link> if they should be here.</>}</span><PageLink source={c.source}/></li>)}
         {data.unlinkedSections.length?<li data-testid="table-unplaced"><details className="cov-unplaced"><summary>{data.unlinkedSections.length===1?"One part":`${data.unlinkedSections.length} parts`} of your documents {data.unlinkedSections.length===1?"isn’t":"aren’t"} in this summary or in the chat. Tap to see which.</summary>
           <p className="cov-unplaced-note" data-testid="table-unplaced-note">{data.unlinkedSections.length===1?"A benefit in it may be missing":"A benefit in them may be missing"} from your answers. Use the page link beside a part to read {data.unlinkedSections.length===1?"it":"them"} in your own document, or ask your insurer.</p>
           <ul>{unplacedByDocument(data.unlinkedSections).map(g=><li key={g.id} className="cov-unplaced-doc" data-testid="table-unplaced-doc"><p className="cov-unplaced-doc-head"><strong>{g.document}</strong> <small>{g.count===1?"1 part":`${g.count} parts`}</small></p>
