@@ -21,17 +21,25 @@ t("the related-lines lead is chosen only while one of those lines is still in th
 t("the boundary's left-out note is kept as a line when the summary is written over it", () => {
   const at = workflow.indexOf("if(answer.summary===WITHHELD_SENTENCE_NOTE&&!answer.details.includes(WITHHELD_SENTENCE_NOTE))answer.details.push(WITHHELD_SENTENCE_NOTE);");
   const summary = workflow.indexOf("answer.summary=printedLines?printedLines.summary:");
-  assert.ok(at > 0 && summary > at && summary - at < 400, "the note is moved just before the summary is written");
+  assert.ok(at > 0 && summary > at && summary - at < 800, "the note is moved just before the summary is written (only notIn between)");
   // The boundary runs before both (its call sits above them in the same branch).
   const boundary = workflow.lastIndexOf("enforceLiveChatMonetaryBoundary(answer,{claimContext:liveClaimContext(state.intent,answer,request.question)});", at);
   assert.ok(boundary > 0 && boundary < at);
 });
 t("a related line left out for its amount is never answered as not found (Critic #914 MED)", () => {
   const lead = workflow.indexOf('answer.details.some(d=>observations.includes(d))?"Here is what your documents say');
-  const found = workflow.indexOf("observations.length&&answer.details.includes(WITHHELD_SENTENCE_NOTE)?WITHHELD_FOUND_LEAD:");
-  const notFound = workflow.indexOf("contracts.length&&state.intent!==\"claim\"?notInDocuments(", found);
+  const found = workflow.indexOf("observations.length&&answer.details.includes(WITHHELD_SENTENCE_NOTE)&&!(notIn&&NO_KIND_ON_FILE.test(notIn))?WITHHELD_FOUND_LEAD:");
+  const notFound = workflow.indexOf("notIn?notIn:", found);
   const couldnt = workflow.indexOf("I couldn’t find a benefit in your documents that matches what you described", found);
-  assert.ok(lead > 0 && found > lead && notFound > found && couldnt > found && found - lead < 400, "the withheld case is chosen before either not-found wording");
+  assert.ok(lead > 0 && found > lead && notFound > found && couldnt > found && found - lead < 600, "the withheld case is chosen before either not-found wording");
   assert.doesNotMatch(WITHHELD_FOUND_LEAD, /couldn[’']t find|doesn[’']t say|not (?:covered|found)|\$|\d/i);
+});
+t("no policy of the kind asked about on file: that true answer stands, never the found lead (TE2 #914 case A)", () => {
+  // notIn is worked out before the summary, and its "no <kind> policy on file" wins over the found lead.
+  const notIn = workflow.indexOf("const notIn=contracts.length&&state.intent!==\"claim\"?notInDocuments(");
+  const summary = workflow.indexOf("answer.summary=printedLines?printedLines.summary:", notIn);
+  assert.ok(notIn > 0 && summary > notIn && summary - notIn < 500);
+  assert.match(workflow, /const NO_KIND_ON_FILE=\/\\bno \[\\w -\]\+ policy on file\\b\/;/);
+  assert.ok(/\bno [\w -]+ policy on file\b/.test("Bee Lian has no hospital policy on file."));
 });
 console.log(`withheld lines lead: ${passed} passed, 0 failed`);
