@@ -1,0 +1,45 @@
+/**
+ * One certificate names two insured people and prints one premium. It is counted once, under one of them. The other is
+ * told their cover shares that premium (never "another family member's policy"), and the total it is counted in says it
+ * also covers them (TE2 new-household round 21, 15 Dec). Amounts are unchanged. APIs mocked.
+ *
+ *   E2E_R8_BASE_URL=http://localhost:3200 npx playwright test -c e2e/playwright.r8.config.ts r8-premiums-shared-certificate
+ */
+import { test, expect, type Page, type Route } from "@playwright/test";
+
+const json = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+const EMPTY = { monthly: null, annual: null, currency: null, totals: [], items: [], oneOff: [], cashAnnual: null, medisaveAnnual: null, missing: [], countedElsewhere: [], complete: false, note: null, uploadCanHelp: false };
+const item = { id: "p1", product_name: "Critical Illness Cover", insurer: "Example Life", amount: 55, currency: "SGD", currencyStated: true, frequency: "monthly", shared: true, cash: null, medisave: null, total: 55, annual: 660, monthly: 55, cashAnnual: null, medisaveAnnual: null, oneOff: false, shortPeriod: false, source: "schedule" };
+const payer = { id: "m1", display_name: "Tan Ah Kow", relationship: "self", premiums: { ...EMPTY, monthly: 55, annual: 660, currency: "SGD", totals: [{ currency: "SGD", monthly: 55, annual: 660 }], items: [item], complete: true } };
+const other = { id: "m2", display_name: "Ong Bee Lian", relationship: "spouse", premiums: { ...EMPTY, countedElsewhere: [{ name: "Critical Illness Cover", owner: "Tan Ah Kow" }], note: "The premium for Critical Illness Cover is on file under Tan Ah Kow, so it is counted in Tan Ah Kow’s total, not again here." } };
+const alone = { id: "m3", display_name: "Tan Mei", relationship: "child", premiums: { ...EMPTY, missing: ["Shield Plan"] } };
+
+async function mock(page: Page, people: unknown[]) {
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
+    if (p === "/api/premiums/summary") return json(route, { people });
+    if (p === "/api/premiums") return json(route, { records: [] });
+    if (p === "/api/policies") return json(route, { policies: [] });
+    return json(route, {});
+  });
+}
+
+test("shared certificate: the other person shares the premium, and the total says who else it covers", async ({ page }) => {
+  await mock(page, [payer, other, alone]);
+  await page.goto("/records");
+  const bee = page.locator("section.premium-breakdown-panel", { has: page.getByRole("heading", { name: "Ong Bee Lian" }) });
+  await expect(bee.locator(".premium-cost-line")).toHaveText("No separate premium: Ong Bee Lian’s cover shares a premium with Tan Ah Kow. It is counted once, in Tan Ah Kow’s total (see “Not counted in the total” below).");
+  await expect(page.getByText("another family member’s policy")).toHaveCount(0);
+  const ahKow = page.locator("section.premium-breakdown-panel", { has: page.getByRole("heading", { name: "Tan Ah Kow" }) });
+  await expect(ahKow.getByText("S$55.00").first()).toBeVisible();
+  await expect(ahKow.getByTestId("premium-shared-with")).toHaveText("This total includes a premium that also covers Ong Bee Lian. It is counted once, here, not again under their name.");
+  await expect(page.getByTestId("premium-shared-with")).toHaveCount(1);
+});
+
+test("nothing shared: no shared line", async ({ page }) => {
+  await mock(page, [payer, alone]);
+  await page.goto("/records");
+  await expect(page.getByText("S$55.00").first()).toBeVisible();
+  await expect(page.getByTestId("premium-shared-with")).toHaveCount(0);
+});
