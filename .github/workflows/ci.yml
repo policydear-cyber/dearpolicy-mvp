@@ -737,6 +737,9 @@ jobs:
       - name: An overview answer reads as a list of its policies; no 'also linked to' document lists
         run: npm run simple:lead-list-test
 
+      - name: "A next step that only asks for the answer's own question again is left out"
+        run: npm run simple:steps-not-question-test
+
       - name: "\"Alex is linked to 12 of them\" is held to the library's count of Alex's documents"
         run: npm run simple:linked-count-person-first-test
 

@@ -2968,6 +2968,9 @@ const readConditions = (v: unknown): ModelStatement["conditions"] => (Array.isAr
 /** Whether a sentence asks something. */
 const asks = (sentence: string) => /\?["”’)\]]*\s*$/.test(sentence.trim());
 /** Text without the sentences that ask something; those are reported. Questions go only in "question" (one at most). */
+/** A sentence whose ask is for the household to tell DearPolicy more: "tell me …", "let me know …", "give me …",
+ * "share …", "send me the details …", with an optional "If …, " before it. */
+const TELL_ME = /^(?:if\b[^,]*,\s*)?(?:please\s+)?(?:tell|let)\s+(?:me|us|dearpolicy)\b|^(?:if\b[^,]*,\s*)?(?:please\s+)?(?:give|send|share)\s+(?:me|us)\b/i;
 function withoutQuestions(text: string, dropped: string[]): string {
   return withoutOrphans(sentences(text ?? ""), asks, dropped);
 }
@@ -3776,7 +3779,12 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
   let bottomLine = library(withoutMoney(withoutQuestions(model.bottomLine, report.questionsLeftOut), report.sentencesLeftOut, read));
   if (recordListsAll) bottomLine = withoutFileCounts(bottomLine, report.sentencesLeftOut);
   const labelled = labelledNumbersRead(citations);
-  const nextSteps = model.nextSteps.map((x) => withoutMoney(withoutQuestions(x, report.questionsLeftOut), report.sentencesLeftOut, (t) => read(labelled(t)))).filter(Boolean);
+  // Beside the answer's own question, a step that only asks the household to tell DearPolicy more ("If a stay is coming,
+  // tell me who it is for…") says the question again (DC, 16 Dec: no line twice; live "What am I covered for if I'm
+  // hospitalised?"). Only a whole step whose ask is to tell or let DearPolicy know; any other step stays.
+  const asksAgain = (t: string) => !!model.question && sentences(t).every((x) => TELL_ME.test(x));
+  const nextSteps = model.nextSteps.filter((x) => { if (asksAgain(x)) { report.sentencesLeftOut.push(x); return false; } return true; })
+    .map((x) => withoutMoney(withoutQuestions(x, report.questionsLeftOut), report.sentencesLeftOut, (t) => read(labelled(t)))).filter(Boolean);
   // One question back at most: the first one the model asks; any further question is left out.
   const asked = model.question ? sentences(model.question).filter(asks) : [];
   report.questionsLeftOut.push(...asked.slice(1));
