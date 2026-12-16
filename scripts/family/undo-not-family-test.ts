@@ -32,4 +32,6 @@ ok("Coverage: a family name marked not in the family is sent to its document, no
   const card = readFileSync("components/benefit-table-coverage.tsx", "utf8");
   assert.match(card, /sameNameInFamily\(c\.person,data\.people\.map\(p=>p\.name\)\)/);
   assert.match(card, /`\/policies#doc-\$\{encodeURIComponent\(c\.source\.documentId\)\}`/);
+  assert.match(card, /On this document, but not counted for anyone in your family\. \{canUpload\?/);
+  assert.match(card, /The household owner can change who it covers on Documents\./);
 });
