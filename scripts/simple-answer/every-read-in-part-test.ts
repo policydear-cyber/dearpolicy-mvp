@@ -42,7 +42,7 @@ test("P3 a document not read at all: the sentence is replaced by the library's c
   const failed = doc("c", "Heron Travel", { processingStatus: "failed" } as Partial<Doc>);
   const out = bottom(house([FULL, failed]), "Every uploaded document was read.");
   assert.doesNotMatch(out, /Every uploaded document was read/);
-  assert.match(out, /Not every document has been read: Heron Travel has not been read\./);
+  assert.match(out, /Not every document has been read: Heron Travel could not be read\./);
 });
 test("C1 control: every document read in full keeps the sentence word for word", () => {
   assert.match(bottom(house([FULL, doc("d", "Heron Term")]), `${LEAD} Every document was read.`), /Every document was read\./);
@@ -54,6 +54,19 @@ test("C3 control: a replaced upload read in part does not count", () => {
   assert.match(bottom(house([FULL, doc("e", "Heron Shield", { unreadablePages: [1], supersededAt: "2026-11-02" } as Partial<Doc>)]), "Every document was read."), /^Every document was read\.$/);
 });
 
+test("P4 a document still being read: said in the Documents page's words", () => {
+  const out = bottom(house([FULL, doc("r", "Heron Home", { processingStatus: "extracting", readingLive: true } as Partial<Doc>)]), "Every document was read.");
+  assert.match(out, /Not every document has been read: Heron Home is still being read\./);
+});
+for (const s of ["Your documents were all read.", "DearPolicy read every document.", "Everything you uploaded has been read."])
+  test(`P5 other wording of the claim: "${s}"`, () => assert.match(bottom(house([FULL, PART]), s), /Every document was read, but Heron Shield was not read in full\./));
+test("C4 control: \"Every document was read only in part\" is not a claim that all were read in full", () => {
+  assert.equal(bottom(house([FULL, PART]), "Every document was read only in part."), "Every document was read only in part.");
+});
+test("C5 control: \"Not all of your documents were read\" is kept", () => {
+  // (An earlier check leaves this sentence out on its own; it is never turned into a claim that all were read.)
+  assert.doesNotMatch(bottom(house([FULL, PART]), "Not all of your documents were read."), /Every document was read|Not every document has been read/);
+});
 console.log(`every read in part: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log(`  FAIL ${f}`);
 if (failures.length) process.exit(1);

@@ -3205,15 +3205,26 @@ const PREMIUM_DECIDES = (x: string) => /\bpremiums?\b/i.test(x) && /\b(?:decides
  * may say above documents the library holds as read only in part (live 16 Dec: "Every document was read." above three
  * "read in part" lines). "Not every ..." and "... read in part" are not such a claim. */
 const EVERY_READ = /^(?:.*?[,;:]\s*)?(?:every|each|all)\s+(?:of\s+(?:your|the|their|our)\s+|your\s+|the\s+)?(?:uploaded\s+)?(?:documents?|files?|uploads?)\b(?:\s+(?:on\s+file|you\s+uploaded|uploaded))?\s+(?:was|were|has\s+been|have\s+been|got)\s+(?:fully\s+|successfully\s+|properly\s+)?read\b(?!\s+(?:only\s+)?in\s+part)/i;
+/** The same claim in other words: "Your documents were all read", "DearPolicy read every document", "Everything you
+ * uploaded has been read" (TE2 #924). */
+const EVERY_READ_OTHER = /\b(?:(?:your|the)\s+(?:documents|files|uploads)\s+(?:were|have\s+(?:all\s+)?been)\s+(?:all\s+)?(?:fully\s+)?read\b(?!\s+(?:only\s+)?in\s+part)|read\s+(?:every|each|all(?:\s+of)?(?:\s+your|\s+the)?)\s+(?:documents?|files?|uploads?)\b(?!\s+(?:only\s+)?in\s+part)|everything\s+(?:you\s+)?(?:uploaded\s+)?(?:has\s+been|was)\s+read\b(?!\s+(?:only\s+)?in\s+part))/i;
 /** The library's own words for a claim that every upload was read, or null when it is true (every live upload read in full). */
 function everyReadClaim(household: Household, live: HouseholdDocument[], x: string): string | null {
-  if (!EVERY_READ.test(x.trim()) || /\b(?:not|never|n't)\b/i.test(x.split(/\b(?:every|each|all)\b/i)[0])) return null;
+  if (!(EVERY_READ.test(x.trim()) || EVERY_READ_OTHER.test(x)) || /\b(?:not|never|n't)\b/i.test(x.split(/\b(?:every|each|all|everything|were|have)\b/i)[0])) return null;
   const listOf = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
-  const notRead = live.filter((d) => unreadable(d) || stillReading(d) || onHold(d)).map((d) => fileTitle(household, d));
-  const partly = live.filter((d) => !unreadable(d) && !stillReading(d) && !onHold(d) && !readInFull(d)).map((d) => fileTitle(household, d));
-  const part = partly.length ? `${listOf(partly)} ${partly.length === 1 ? "was" : "were"} not read in full` : "";
-  if (notRead.length) return `Not every document has been read: ${listOf(notRead)} ${notRead.length === 1 ? "has" : "have"} not been read${part ? `, and ${part}` : ""}.`;
-  return part ? `Every document was read, but ${part}.` : null;
+  const titles = (ds: HouseholdDocument[]) => ds.map((d) => fileTitle(household, d));
+  const one = (n: number, a: string, b: string) => n === 1 ? a : b;
+  const reading = live.filter(stillReading), held = live.filter((d) => !stillReading(d) && onHold(d));
+  const failed = live.filter((d) => unreadable(d) && !stillReading(d) && !onHold(d));
+  const partly = live.filter((d) => !unreadable(d) && !stillReading(d) && !onHold(d) && !readInFull(d));
+  // Each state in the Documents page's own words: still being read, on hold, could not be read, not read in full.
+  const parts = [reading.length ? `${listOf(titles(reading))} ${one(reading.length, "is", "are")} still being read` : "",
+    held.length ? `${listOf(titles(held))} ${one(held.length, "is", "are")} on hold` : "",
+    failed.length ? `${listOf(titles(failed))} could not be read` : "",
+    partly.length ? `${listOf(titles(partly))} ${one(partly.length, "was", "were")} not read in full` : ""].filter(Boolean);
+  if (!parts.length) return null;
+  const said = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+  return reading.length || held.length || failed.length ? `Not every document has been read: ${said}.` : `Every document was read, but ${said}.`;
 }
 /** "Two are linked to both Alex and Jamie", "3 of them are linked to Alex only": a count of the documents linked
  * to the people it names (live run 23 Oct, E1). */
