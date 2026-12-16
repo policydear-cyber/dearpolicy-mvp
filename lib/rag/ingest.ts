@@ -179,6 +179,19 @@ export function premiumPrinted(amount: number | null, currency: string | null, t
   // also deals in US dollars.
   return !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp("(?<![\\d.,])" + digits + tail + "(?![\\d])").test(flat);
 }
+/** Why a document's own printed premium is the household's current premium, or null when it is not one.
+ * "personal": a personal schedule or certificate that confirms the insured's cover.
+ * "rider": a rider filed as its own document (role "rider", so never personal proof of cover) that prints, under a policy
+ * number printed on it, its own premium for exactly one household member it names (TE2 round 36: a separate co-pay rider's
+ * S$310 a year was never counted and had no note, because only personal proof wrote a premium). A rider's wording names
+ * no member and prints no policy number of the household's, so it never qualifies. The amount must be printed, as always. */
+export function currentPremiumBasis(extraction: Pick<PolicyExtraction, "documentRole" | "personalCoverageConfirmed" | "premium" | "paymentRecords" | "policyNumber">,
+  printedText: string, matchedMembers: string[]): "personal" | "rider" | null {
+  if (extraction.premium.amount == null || extraction.paymentRecords.length > 0 || !premiumPrinted(extraction.premium.amount, extraction.premium.currency, printedText)) return null;
+  if (extraction.personalCoverageConfirmed) return "personal";
+  if (extraction.documentRole === "rider" && !!extraction.policyNumber?.trim() && new Set(matchedMembers).size === 1) return "rider";
+  return null;
+}
 export function crossCheckPrintedFacts<T extends { policyNumber: string | null; startDate: string | null; renewalOrExpiryDate: string | null; documentNotes: string[] }>(extraction: T, pages: { text: string }[]): T {
   const notes = [...extraction.documentNotes];
   let { policyNumber, startDate, renewalOrExpiryDate } = extraction;
@@ -899,7 +912,8 @@ export async function processPolicy(args: ProcessPolicyArgs) {
           dedupeKey],
       );
     }
-    if (extraction.premium.amount != null && extraction.personalCoverageConfirmed && extraction.paymentRecords.length === 0 && premiumPrinted(extraction.premium.amount, extraction.premium.currency, printedText)) {
+    const premiumBasis = currentPremiumBasis(extraction, printedText, matchedIds);
+    if (premiumBasis && extraction.premium.amount != null) {
       const target = matchedIds.length === 1 ? matchedIds[0] : null;
       // Round 15: the printed total, its MediSave / cash split, and each rider's own premium (printedPremiumTable).
       const table = printedCurrencyCode(extraction.premium.currency) === "SGD" ? printedPremiumTable(printedText, extraction.premium.amount) : { total: null, split: null, riders: [] };
@@ -926,7 +940,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
            notes=EXCLUDED.notes`,
         [args.accountId, args.policyId, target, extraction.insurer, extraction.productName, extraction.policyNumber, extraction.premium.amount,
           printedCurrencyCode(extraction.premium.currency), extraction.premium.frequency, args.policyId,
-          [target ? "Extracted current premium from personalised policy document" : "Shared/aggregate premium across linked insured people", table.split].filter(Boolean).join(" · "),
+          [premiumBasis === "rider" ? "Rider premium printed on its own rider document" : target ? "Extracted current premium from personalised policy document" : "Shared/aggregate premium across linked insured people", table.split].filter(Boolean).join(" · "),
           dedupeKey],
       );
     }

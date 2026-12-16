@@ -753,6 +753,9 @@ jobs:
       - name: "The bottom line never talks about the question's own wording (\"The question says I without a name\")"
         run: npm run simple:question-talk-test
 
+      - name: "A rider filed as its own document records its own printed premium (one named member, printed policy number)"
+        run: npm run premiums:rider-own-premium-test
+
       - name: "\"Alex is linked to 12 of them\" is held to the library's count of Alex's documents"
         run: npm run simple:linked-count-person-first-test
 
