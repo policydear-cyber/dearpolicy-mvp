@@ -33,7 +33,8 @@ function LifeStagesContent() {
   const home = data?.member ? `/?familyMemberId=${encodeURIComponent(data.member.id)}` : "/";
   return <div className="page life-stages">
     <header className="page-header compact"><div>
-      <div className="eyebrow">Life stages</div>
+      {/* With nobody shown the title is "Life stages" itself: no eyebrow saying it twice (TE2 round 32 #6). */}
+      {name ? <div className="eyebrow">Life stages</div> : null}
       <h1>{name ? `${name}${data?.age != null ? `, age ${data.age}` : ""}` : "Life stages"}</h1>
       <p className="lead">End dates, when premiums stop and maturity payouts, as printed.</p>
     </div><div className="hero-actions"><Link href={home} className="button secondary">← Home</Link></div></header>

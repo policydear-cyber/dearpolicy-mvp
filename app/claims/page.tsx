@@ -29,6 +29,6 @@ export default function ClaimsPage(){
    :d.requestedDocuments.length
     ?<Link className="claim-pack-link" href={`/claims/${c.id}`} data-testid="claim-requested-documents">Upload: {d.requestedDocuments.slice(0,3).join("; ")}{d.requestedDocuments.length>3?"; …":""} →</Link>
     :<Link className="claim-pack-link" href={`/claims/${c.id}`}>Open this claim →</Link>}
- </div>;}):<div className="empty-card">Nothing here yet. When something happens, such as an accident, a diagnosis or a hospital stay, ask DearPolicy what your documents say about it.</div>}</div></section>
+ </div>;}):<div className="empty-card">Nothing here yet.</div>}</div></section>
  </div>;
 }
