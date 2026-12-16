@@ -49,6 +49,8 @@ for (const width of [390, 1280]) test(`Coverage shows a premium row as a premium
   expect((await ci.innerText()).split("S$150,000").length - 1).toBe(1);
   await expect(ci.getByTestId("table-key")).toHaveCount(0);
   await expect(ci.getByTestId("table-premium-row")).toContainText("Critical Illness premium payable each month: S$55");
+  // The label already says "each month": the figure does not say it again (round 26).
+  await expect(ci.getByTestId("table-premium-row")).not.toContainText("S$55 a month");
   await expect(ci.getByTestId("table-premium-row").getByRole("link", { name: "Page 1 of Certificate" })).toBeVisible();
   await expect(ci.getByTestId("table-premium-row")).toContainText("Premium rates are not guaranteed");
   // The card's own premium line already says S$30 a year from the same page: not again; the waiver stays a benefit.

@@ -1,4 +1,4 @@
-import type { SummaryRow } from "@/lib/benefit-table/headline";
+import { periodWords, type SummaryRow } from "@/lib/benefit-table/headline";
 
 /** A name that says premium... */
 const PREMIUM = /\bpremiums?\b/i;
@@ -44,4 +44,26 @@ export function premiumOnCard(r: Pick<SummaryRow, "figure"> & { source: Source }
   if (cover.premium == null || r.figure.kind !== "printed") return false;
   const at = cover.premiumSource ?? cover.source;
   return r.figure.amount === cover.premium && (r.figure.currency ?? null) === (currency ?? null) && r.source.documentId === at.documentId && r.source.page === at.page;
+}
+
+/** The words a label uses for each period a premium figure can carry. */
+const LABEL_PERIOD: Record<string, RegExp> = {
+  month: /\b(?:monthly|(?:each|every|per|a)\s+month)\b/i,
+  year: /\b(?:annual(?:ly)?|yearly|per\s+annum|p\.?\s?a\.?|(?:each|every|per|a)\s+year)\b/i,
+  quarter: /\b(?:quarterly|(?:each|every|per|a)\s+quarter)\b/i,
+  half_year: /\b(?:half[\s-]?yearly|semi[\s-]?annual(?:ly)?|(?:each|every|per|a)\s+half[\s-]?year)\b/i,
+};
+
+/** The premium line's figure, without its period words when the label already says that same period ("Critical Illness
+ * premium payable each month: S$55", never "...each month: S$55 a month"; new-household score round 26). Only the same
+ * period: a label naming another period, or none, keeps the figure's own words. */
+export function premiumLineFigure(r: Pick<SummaryRow, "benefit" | "figure">, text: string): string {
+  const f = r.figure;
+  if (f.kind !== "printed" || f.unit !== "per_period" || !f.period) return text;
+  const said = LABEL_PERIOD[f.period];
+  if (!said || !said.test(r.benefit)) return text;
+  // Another period named too ("monthly or yearly"): keep the figure's own words.
+  if (Object.entries(LABEL_PERIOD).some(([k, re]) => k !== f.period && re.test(r.benefit))) return text;
+  const words = " " + periodWords(f.period);
+  return text.endsWith(words) ? text.slice(0, -words.length) : text;
 }

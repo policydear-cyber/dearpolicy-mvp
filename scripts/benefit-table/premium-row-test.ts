@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { isPremiumRow, premiumOnCard } from "@/lib/benefit-table/premium-row";
+import { isPremiumRow, premiumLineFigure, premiumOnCard } from "@/lib/benefit-table/premium-row";
 
 const printed = (amount: number, period: string | null = null) => ({ kind: "printed" as const, amount, currency: "SGD", unit: period ? "per_period" as const : "lump_sum" as const, period });
 const r = (benefit: string, figure: ReturnType<typeof printed> | { kind: "none"; why: string } = printed(55, "month"), pays = "amount") => ({ benefit, pays: pays as "amount", figure });
@@ -55,6 +55,23 @@ test("premiumOnCard: only the same amount, currency and page as the card's own p
   assert.equal(premiumOnCard({ ...row, source: { documentId: "d1", page: 2 } }, cover, "SGD"), false);
   assert.equal(premiumOnCard(row, { ...cover, premiumSource: { documentId: "d1", page: 2 } }, "SGD"), false);
   assert.equal(premiumOnCard({ ...row, source: { documentId: "d1", page: 2 } }, { ...cover, premiumSource: { documentId: "d1", page: 2 } }, "SGD"), true);
+});
+
+test("the premium line's figure drops its period words only when the label says that same period (round 26)", () => {
+  const row = (benefit: string, period: string) => ({ benefit, figure: printed(55, period) });
+  assert.equal(premiumLineFigure(row("Critical Illness premium payable each month", "month"), "S$55 a month"), "S$55");
+  assert.equal(premiumLineFigure(row("Monthly premium", "month"), "S$55 a month"), "S$55");
+  assert.equal(premiumLineFigure(row("Annual Premium", "year"), "S$55 a year"), "S$55");
+  assert.equal(premiumLineFigure(row("Premium per annum", "year"), "S$55 a year"), "S$55");
+  assert.equal(premiumLineFigure(row("Quarterly premium", "quarter"), "S$55 a quarter"), "S$55");
+  // Another period, none, or two named: the figure keeps its own words.
+  assert.equal(premiumLineFigure(row("Annual Premium", "month"), "S$55 a month"), "S$55 a month");
+  assert.equal(premiumLineFigure(row("Premium", "month"), "S$55 a month"), "S$55 a month");
+  assert.equal(premiumLineFigure(row("Premium payable monthly or yearly", "month"), "S$55 a month"), "S$55 a month");
+  assert.equal(premiumLineFigure(row("Half-yearly premium", "year"), "S$55 a year"), "S$55 a year");
+  assert.equal(premiumLineFigure({ benefit: "Annual Premium", figure: printed(55) }, "S$55"), "S$55");
+  const c = readFileSync("components/benefit-table-coverage.tsx", "utf8");
+  assert.match(c, /<p>\{r\.benefit\}: \{premiumLineFigure\(r,f\.text\)\} <PageLink/);
 });
 
 test("Coverage uses it: benefits are the other rows, premiums are a quiet line, the count leaves them out", () => {
