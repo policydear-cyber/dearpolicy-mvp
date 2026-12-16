@@ -4,6 +4,7 @@
  * names no one or several people, and a premium the page does not print are never recorded. Pure; no database or model.
  *   npm run -s premiums:rider-own-premium-test */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { RIDER_OWN_PREMIUM_NOTE, currentPremiumBasis, riderPremiumCountedIn, settleRiderPremiums } from "../../lib/rag/ingest";
 import { summariseRecords, tablePremiumItems, type PremiumRecordRow, type TablePremiumCover } from "../../lib/policies/premium-summary";
 import { printedDay } from "../../lib/benefit-table/dates";
@@ -88,6 +89,15 @@ test("T2 the schedule's own rider row is that record: not counted twice", () => 
 test("T3 control: any other record with the base policy's number still stands for the base plan", () => {
   const r = tablePremiumItems([tcover("Harbour Shield", 900, "sched")], [{ ...riderRecord, policy_id: "renewal-doc", product_name: "Harbour Shield", amount: "950", notes: null }], { id: "m1" }, TODAY);
   assert.deepEqual(r.items, []);
+});
+
+test("W1 every reading with a policy number settles rider premiums, after its premium records are written (TE2 #954 LOW)", () => {
+  const src = readFileSync("lib/rag/ingest.ts", "utf8");
+  const call = src.indexOf("if (extraction.policyNumber) await settleRiderPremiums(args.accountId, extraction.policyNumber);");
+  assert.ok(call > 0, "processPolicy calls settleRiderPremiums");
+  assert.equal(src.split("await settleRiderPremiums(").length - 1, 1, "called once");
+  assert.ok(src.lastIndexOf("INSERT INTO premium_records", call) > src.indexOf("const premiumBasis = currentPremiumBasis("), "after the current premium is written");
+  assert.ok(call < src.indexOf("await linkRelatedReferenceDocuments(args.accountId, args.policyId"), "before reference documents are linked");
 });
 
 async function settleOnDb() {
