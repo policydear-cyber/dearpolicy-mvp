@@ -1,3 +1,4 @@
+import { activePredicate } from "@/lib/lifecycle/scopes";
 import { UNSURE_KEY } from "@/lib/policies/upload-owner";
 
 /** Who each document still being read is for: the people it is linked to, or the person it was uploaded for when it is
@@ -9,7 +10,7 @@ export function readingLinksSql(cache: boolean): string {
   const linked = "SELECT policy_id::text AS doc,family_member_id::text AS member FROM policy_members WHERE account_id=$1 AND policy_id::text=ANY($2::text[])";
   if (!cache) return linked;
   return linked + `
-      UNION SELECT p.id::text AS doc,p.family_member_id::text AS member FROM policies p WHERE p.account_id=$1 AND p.family_member_id IS NOT NULL AND p.id::text=ANY($2::text[])
+      UNION SELECT p.id::text AS doc,p.family_member_id::text AS member FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND p.family_member_id IS NOT NULL AND p.id::text=ANY($2::text[])
         AND NOT EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id)
         AND NOT coalesce(p.reading_cache ? '${UNSURE_KEY}',false)`;
 }
