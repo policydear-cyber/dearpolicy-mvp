@@ -50,6 +50,9 @@ test("printedPolicyLapse: one rule, each guard on its own", () => {
   assert.equal(one("The premium holiday lapsed on 1 May 2026."), null);
   assert.equal(one("The policy lapsed on 1 May 2026 in respect of the supplementary benefit."), null);
   assert.equal(one("The policy lapsed on 1 March 2026 owing to late payment. The policy remains in force."), null);
+  assert.equal(one("Rider lapsed on 1 May 2026.\nIf the policy lapsed for more than 6 months you must reapply."), null, "a rider's lapse beside a terms sentence");
+  assert.equal(one("If the policy lapsed on 1 March 2026 you must reapply."), null, "a condition");
+  assert.equal(one("Inpatient Hospital Benefit\nThis policy\nlapsed on 1 March 2026 due to non-payment.")?.date, "2026-03-01", "a wrapped sentence, under a benefit row");
   assert.equal(one(""), null);
 });
 
