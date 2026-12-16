@@ -293,6 +293,9 @@ jobs:
       - name: Home premium note
         run: npm run policies:home-premium-note-test
 
+      - name: Unread document is not "no policies on file"
+        run: npm run chat:unread-not-none-test
+
       - name: Coverage page premium
         run: npm run benefit-table:coverage-premium-test
 

@@ -110,6 +110,20 @@ async function main() {
     assert.equal(a.questions[0].text, "Can you ask the household owner to upload the wording?");
   });
 
+  await t("for a member, a locked PDF's password and the page's read-again button are the household owner's steps (TE2 #904 D1)", () => {
+    const cases: [string, string][] = [
+      ["“Life schedule” couldn’t be read because it is password-protected. Enter its password on the Documents page and DearPolicy will read it automatically.",
+        "“Life schedule” couldn’t be read because it is password-protected. Ask the household owner to enter its password on the Documents page and DearPolicy will read it automatically."],
+      ["The only document on file for Ilse, “Life schedule”, couldn’t be read yet because it is password-protected. Enter its password on the Documents page and ask again.",
+        "The only document on file for Ilse, “Life schedule”, couldn’t be read yet because it is password-protected. Ask the household owner to enter its password on the Documents page and ask again."],
+      ["“Travel plan” couldn’t be read because DearPolicy couldn’t finish reading it. Press “Try reading it again” on the Documents page in a little while.",
+        "“Travel plan” couldn’t be read because DearPolicy couldn’t finish reading it. Ask the household owner to press “Try reading it again” on the Documents page in a little while."],
+      // Not a step on DearPolicy's Documents page: left as it is.
+      ["Enter its password in the insurer’s app to open it there.", "Enter its password in the insurer’s app to open it there."],
+    ];
+    for (const [given, want] of cases) { assert.equal(uploadStepForMember(given), want); assert.equal(uploadStepForMember(want), want, "said once, however often it runs"); }
+  });
+
   await t("in the simple chat, a member's saved answer tells them the owner uploads; the owner's is unchanged", async () => {
     const H = { accountId: "66666666-6666-6666-6666-666666666666", members: [{ name: "Lee Wei Ming", relationship: "self" }], documents: [] } as unknown as Household;
     const model: SimpleModel = { choice: { provider: "anthropic", model: "test" }, async call() { throw new Error("no model call with no documents"); } };
