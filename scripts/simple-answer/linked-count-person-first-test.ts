@@ -51,6 +51,24 @@ test("C2 control: a number that is not a document count is untouched", () => {
   assert.match(bottom(s), /linked to 2 riders/);
 });
 
+test("P4 \"Grace has 4 linked\": corrected", () => {
+  const out = bottom("Grace has 4 linked.");
+  assert.doesNotMatch(out, /\b4\b/);
+  assert.match(out, /Grace (?:Tern )?is linked to 3\b/);
+});
+test("P5 \"4 of them are Grace's\": corrected", () => {
+  const out = bottom("Of the 5 documents, 4 of them are Grace's.");
+  assert.doesNotMatch(out, /4 of them/);
+  assert.match(out, /Grace (?:Tern )?is linked to 3\b/);
+});
+test("C3 control (TE2 F1): a benefit clause after a right count is kept whole", () => {
+  const s = "Grace is linked to 3 of them and Daniel's Heron Term pays up to 5 times the sum insured.";
+  assert.equal(bottom(s), s);
+});
+test("C4 control: a count said of two members together is not read as either one's", () => {
+  const s = "Grace and Daniel are linked to 1 of them.";
+  assert.equal(bottom(s), s);
+});
 console.log(`linked count person first: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log(`  FAIL ${f}`);
 if (failures.length) process.exit(1);

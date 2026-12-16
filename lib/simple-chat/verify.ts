@@ -3214,19 +3214,27 @@ function linkCounts(live: HouseholdDocument[]): string {
 /** "Alex is linked to 12 of them and Jamie to 11", "Alex is linked to three documents": a count of one person's documents
  * said person first, which LINKED_COUNT ("3 of them are linked to Alex") does not read (live 16 Dec: "Desmond is linked
  * to 12 of them" above the server's list giving him 11). Each "to <count>" belongs to the one member named since the last. */
-const PERSON_LINKED = new RegExp(String.raw`\b(?:is|are|was|were)\s+linked\s+to\s+(?:${COUNT_WORDS.join("|")}|\d{1,2})\s+(?:of\s+(?:them|these|those)|(?:uploaded\s+)?(?:documents?|files?|uploads?))\b`, "i");
-const TO_COUNT = new RegExp(String.raw`\bto\s+(${COUNT_WORDS.join("|")}|\d{1,2})\b(?!\s*%)`, "gi");
+const PERSON_LINKED = new RegExp(String.raw`\b(?:(?:is|are|was|were)\s+linked\s+to\s+(?:${COUNT_WORDS.join("|")}|\d{1,2})\s+(?:of\s+(?:them|these|those)|(?:uploaded\s+)?(?:documents?|files?|uploads?))|(?:has|have)\s+(?:${COUNT_WORDS.join("|")}|\d{1,2})\s+linked|(?:${COUNT_WORDS.join("|")}|\d{1,2})\s+of\s+(?:them|these|those)\s+(?:are|is|were|was)\s+[^.,;]*?'s)\b`, "i");
+/** "to <count>" or "has <count>" only where a count of documents ends there (end of clause, "and", "of them", "documents",
+ * "linked"): "Daniel's Heron Term pays up to 5 times the sum" is not a count (TE2 #923 F1). */
+const TO_COUNT = new RegExp(String.raw`\b(?:to|has|have)\s+(${COUNT_WORDS.join("|")}|\d{1,2})\b(?=\s*(?:$|[,.;]|and\b|of\s+(?:them|these|those)\b|(?:uploaded\s+)?(?:documents?|files?|uploads?)\b|linked\b))`, "gi");
+/** "4 of them are Grace's": the count first, the person after. */
+const COUNT_OWNED = new RegExp(String.raw`\b(${COUNT_WORDS.join("|")}|\d{1,2})\s+of\s+(?:them|these|those)\s+(?:are|is|were|was)\s+([^.,;]*?)'s\b`, "gi");
 /** The record's own count for each member a person-first count names, or null when every count it says is right. */
 function personFirstCounts(household: Household, live: HouseholdDocument[], x: string): string | null {
   if (!PERSON_LINKED.test(x)) return null;
   const said: [string, number][] = [];
+  const count = (w: string) => COUNT_WORDS.includes(w.toLowerCase()) ? COUNT_WORDS.indexOf(w.toLowerCase()) : Number(w);
   let from = 0;
   for (const m of x.matchAll(TO_COUNT)) {
     const whom = membersNamedIn(household, x.slice(from, m.index));
     from = m.index! + m[0].length;
     if (whom.length !== 1) continue;
-    const word = m[1].toLowerCase();
-    said.push([whom[0], COUNT_WORDS.includes(word) ? COUNT_WORDS.indexOf(word) : Number(word)]);
+    said.push([whom[0], count(m[1])]);
+  }
+  for (const m of x.matchAll(COUNT_OWNED)) {
+    const whom = membersNamedIn(household, m[2]);
+    if (whom.length === 1) said.push([whom[0], count(m[1])]);
   }
   const truth = (p: string) => live.filter((d) => d.linkedPeople.some((q) => baseName(q) === p)).length;
   if (!said.length || said.every(([p, n]) => truth(p) === n)) return null;
