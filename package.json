@@ -233,6 +233,7 @@
     "benefit-table:restated-sum-test": "node --import tsx scripts/benefit-table/restated-sum-test.ts",
     "benefit-table:premium-row-test": "node --import tsx scripts/benefit-table/premium-row-test.ts",
     "family:opening-person-test": "node --import tsx scripts/family/opening-person-test.ts",
+    "family:remove-linked-test": "node --import tsx scripts/family/remove-linked-test.ts",
     "benefit-table:not-in-force-test": "node --import tsx scripts/benefit-table/not-in-force-test.ts",
     "benefit-table:person-reading-test": "node --import tsx scripts/benefit-table/person-reading-test.ts",
     "benefit-table:person-reading-db-test": "node --import tsx scripts/benefit-table/person-reading-db-test.ts",

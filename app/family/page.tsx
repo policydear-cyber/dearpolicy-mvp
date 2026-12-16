@@ -1,5 +1,6 @@
 "use client";
 
+import { removeLinkedWarning, type LinkedDocument } from "@/lib/family/remove-linked";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { customerMessage } from "@/components/customer-text";
@@ -12,6 +13,8 @@ import { profileGaps, PROFILE_GAP_FIELD } from "@/lib/household/member-profile";
 type Member = {
   id: string; display_name: string; relationship: string; date_of_birth: string | null;
   preferred_name: string | null; notes: string | null; policy_count: number;
+  /** The documents this person is still on, by their Documents name (GET /api/family). Optional: an older server sends none. */
+  documents?: LinkedDocument[];
   /** female, male or unspecified (chose not to say); null when not answered yet. */
   sex?: string | null;
 };
@@ -202,7 +205,7 @@ export default function FamilyPage() {
               {/* Removing someone says what happens before it is confirmed: a person still on a document can't be
                   removed (untick them there first; answers that used their cover are then marked out of date). */}
               {confirmId === member.id && <div className="profile-remove-warning" role="alert">{member.policy_count
-                ? <><strong>{baseline[member.id]?.display_name ?? member.display_name} is still linked to {member.policy_count === 1 ? "a document" : `${member.policy_count} documents`}.</strong> Untick them on {member.policy_count === 1 ? "it" : "each one"} on the Documents page first. Saved answers that used their cover are then marked out of date when reopened.</>
+                ? (() => { const w = removeLinkedWarning(baseline[member.id]?.display_name ?? member.display_name, member.policy_count, member.documents ?? []); return <><strong>{w.lead}</strong> {w.step}</>; })()
                 : <><strong>Remove {baseline[member.id]?.display_name ?? member.display_name} from your household?</strong> This can&rsquo;t be undone. Saved answers that used their cover are marked out of date when reopened. If DearPolicy still has chats or claims about them, it keeps them and says so.</>}</div>}
               {statusFor === member.id && status && confirmId !== member.id ? <p className={`profile-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : undefined}>{status}</p> : null}
               {canManage && <div className="profile-actions">
@@ -212,7 +215,7 @@ export default function FamilyPage() {
                 </> : <button className="button secondary" aria-expanded={false} aria-controls={`fm-${member.id}-details`} onClick={() => setEditing(member.id)}>Edit details</button>}
                 {/* Someone still on a document can't be removed, so they are sent where the next step is, not offered a delete that fails. */}
                 {confirmId === member.id && member.policy_count
-                  ? <Link className="button primary" href="/policies">Go to Documents</Link>
+                  ? (() => { const w = removeLinkedWarning(baseline[member.id]?.display_name ?? member.display_name, member.policy_count, member.documents ?? []); return <Link className="button primary" href={w.href} data-testid="remove-linked-open">{w.action}</Link>; })()
                   : <button className={`button secondary${confirmId === member.id ? " danger" : ""}`} onClick={() => remove(member)} aria-label={confirmId === member.id ? `Confirm delete ${member.display_name}` : `Delete ${member.display_name}`}>{confirmId === member.id ? "Confirm delete" : "Delete"}</button>}
                 {confirmId === member.id && <button className="button secondary" onClick={() => setConfirmId(null)}>Cancel</button>}
               </div>}
