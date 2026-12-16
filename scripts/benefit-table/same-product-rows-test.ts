@@ -4,7 +4,7 @@
  * only the rows placed under its very cover. Made-up documents in several currencies; no model, database or network.
  *   npm run benefit-table:same-product-rows-test */
 import assert from "node:assert/strict";
-import { assembleTable, coverKeyOf, sectionKeyOf, type FamilyMember } from "@/lib/benefit-table/assemble";
+import { assembleTable, coverKeyOf, sameRenewalKey, sectionKeyOf, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, type CheckedReading, type SourceDoc } from "@/lib/benefit-table/check";
 import { rowsForCover } from "@/lib/benefit-table/cover-rows";
 import { earlierScheduleLine } from "@/lib/benefit-table/earlier-schedule";
@@ -146,6 +146,30 @@ test("TE2 #921 D1: one policy's schedules named with and without the paper's nam
   // Another product name (not only the paper's words) under the same number stays its own cover.
   assert.equal(cards([certificate(1, "RM", "MY-1001", 80000, Y("01/01/2025", "31/12/2025")),
     certificate(2, "RM", "MY-1001", 90000, Y("01/01/2026", "31/12/2026"), { product: `${BASE_PRODUCT} Plus` })]).length, 2);
+});
+test("TE2 #928: one schedule names the product with an insurer or code in front, the next without: still a renewal", () => {
+  for (const [a, b] of [[`Example Insurer ${BASE_PRODUCT}`, `${BASE_PRODUCT} Certificate of Insurance`], [`CODE-2025-${BASE_PRODUCT}`, BASE_PRODUCT], [BASE_PRODUCT, `Example Insurer ${BASE_PRODUCT}`]]) {
+    const old = certificate(1, "RM", "MY-1001", 80000, Y("01/01/2025", "31/12/2025"), { product: a });
+    const renewed = certificate(2, "RM", "MY-1001", 90000, Y("01/01/2026", "31/12/2026"), { product: b });
+    for (const linkTo of [renewed, old]) {
+      const shown = cards([old, renewed], "p1", linkTo);
+      assert.equal(shown.length, 1, `${a} / ${b}: ${JSON.stringify(shown.map((c) => c.sum))}`);
+      assert.equal(shown[0].sum, 90000);
+      assert.ok(shown[0].rows.length > 0 && shown[0].rows.every((r) => r.doc === renewed.documentId), `${a} / ${b}, linked to ${linkTo === old ? "old" : "new"}: ${JSON.stringify(shown[0].rows)}`);
+    }
+  }
+  // Words after the name ("Plus") or another number are another product: kept as read.
+  assert.equal(cards([certificate(1, "RM", "MY-1001", 80000, Y("01/01/2025", "31/12/2025"), { product: `Example Insurer ${BASE_PRODUCT}` }),
+    certificate(2, "RM", "MY-1001", 90000, Y("01/01/2026", "31/12/2026"), { product: `${BASE_PRODUCT} Plus` })]).length, 2);
+  assert.equal(cards([certificate(1, "RM", "MY-1001", 80000, Y("01/01/2025", "31/12/2025"), { product: `Example Insurer ${BASE_PRODUCT}` }),
+    certificate(2, "RM", "MY-1002", 90000, Y("01/01/2026", "31/12/2026"))]).length, 2);
+});
+test("sameRenewalKey: a name part may carry words in front; plan and rider must match", () => {
+  assert.ok(sameRenewalKey("aia shield|aia shield||", "shield|shield||"));
+  assert.ok(!sameRenewalKey("shield plus|shield plus||", "shield|shield||"));
+  assert.ok(!sameRenewalKey("aia shield|aia shield|a|", "shield|shield|b|"));
+  assert.ok(!sameRenewalKey("aia shield|cover|", "shield|cover|x"));
+  assert.ok(!sameRenewalKey("myshield|myshield||", "shield|shield||"), "only whole words in front");
 });
 test("TE2 #921 LOW: two people on one policy number with different starts are never folded into each other", () => {
   const readings = [certificate(1, "RM", "MY-1001", 80000, Y("01/01/2025", "31/12/2025")), certificate(2, "RM", "MY-1001", 90000, Y("01/01/2026", "31/12/2026"), { person: "Lim Ah Kow" })];

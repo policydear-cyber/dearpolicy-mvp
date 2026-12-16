@@ -167,6 +167,16 @@ export const coverKeyOf = (c: { product: string; cover: string; plan: string | n
  * renewal's schedules (coversOf) and to withhold the replaced schedule's rows (assembleTable). */
 const PAPER_WORDS = /(?:\s+(?:certificate(?:\s+of\s+(?:insurance|cover(?:age)?))?|policy\s+schedule|schedule(?:\s+of\s+(?:benefits|insurance))?|policy\s+document|contract))+$/;
 export const renewalKeyOf = (coverKey: string) => coverKey.split("|").map((part, i) => (i < 2 ? part.replace(PAPER_WORDS, "").trim() : part)).join("|");
+/** Two renewal keys name the same product when each named part matches, or one part is the other with words in front ("AIA
+ * HealthShield" / "HealthShield"): the reader keeps an insurer or code prefix on one schedule and drops it on the next (TE2
+ * #928). Plan and rider parts must match exactly. Only used with a matching policy number and consecutive periods. */
+export function sameRenewalKey(a: string, b: string): boolean {
+  if (a === b) return true;
+  const x = a.split("|"), y = b.split("|");
+  if (x.length !== y.length || x.slice(2).join("|") !== y.slice(2).join("|")) return false;
+  const named = (p: string, q: string) => p === q || (!!p && !!q && (p.endsWith(" " + q) || q.endsWith(" " + p)));
+  return named(x[0], y[0]) && named(x[1], y[1]);
+}
 /** The key of a replaced schedule's rows: the person, the renewal key and the document (separated by a character no key holds). */
 export const earlierKey = (personId: string, coverKey: string, documentId: string) => [personId, renewalKeyOf(coverKey), documentId].join("\u0001");
 /** A printed policy number compared by its letters and digits alone, without leading zeros. */
@@ -359,14 +369,15 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
     // inside a printed period that runs on (a mid-term top-up or endorsement) is not its renewal. No printed end: no fold.
     const e = endOf(c);
     if (!c.policyNumber || s == null || e == null || c.documentKind !== "personal_proof") continue;
-    const later = covers.filter((x) => x !== c && x.personId === c.personId && renewalKey(x) === renewalKey(c) && !!x.policyNumber && samePolicyNumber(x.policyNumber, c.policyNumber!)
+    const later = covers.filter((x) => x !== c && x.personId === c.personId && sameRenewalKey(renewalKey(x), renewalKey(c)) && !!x.policyNumber && samePolicyNumber(x.policyNumber, c.policyNumber!)
       && x.source.documentId !== c.source.documentId && x.documentKind === "personal_proof" && startField(x) === startField(c)
       && (startOf(x) ?? -Infinity) > s && (startOf(x) ?? -Infinity) >= e - 1);
     if (!later.length) continue;
     const kept = later.reduce((a, b) => (startOf(b)! > startOf(a)! ? b : a));
     kept.earlierSchedules = [...(kept.earlierSchedules ?? []), { documentId: c.source.documentId, document: c.source.document, page: c.source.page, from: c.startDate ?? c.documentPeriodFrom ?? null, to: c.endDate ?? c.documentPeriodTo ?? null, sumInsured: c.sumInsured ?? null, currency: c.currency ?? null },
       ...(c.earlierSchedules ?? [])];
-    for (const d of [c.source.documentId, ...(c.copyDocuments ?? []).map((x) => x.documentId)]) earlier.add(earlierKey(c.personId, c.coverKey, d));
+    // Its rows are withheld by its own name and by the kept cover's, under which they may be placed.
+    for (const d of [c.source.documentId, ...(c.copyDocuments ?? []).map((x) => x.documentId)]) for (const k of new Set([c.coverKey, kept.coverKey])) earlier.add(earlierKey(c.personId, k, d));
     covers.splice(covers.indexOf(c), 1);
   }
   // A document that still prints another kept cover of the same person and type (a pack with a second policy) keeps its rows
