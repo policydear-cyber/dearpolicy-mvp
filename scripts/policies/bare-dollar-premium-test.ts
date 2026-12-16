@@ -3,7 +3,8 @@
  * Runs the real summarisePremiums against a real, disposable PostgreSQL for made-up households:
  *   - a bare "$" premium in a household set to US$ is counted in USD, and its own row says the currency is from the
  *     settings (never under "Not counted in the total": TE2 #966 1);
- *   - a page that letters one currency (S$) gives the bare premium that currency, as Coverage does (TE2 #966 2);
+ *   - a page whose sum insured letters one currency (S$) gives the bare premium that currency, as Coverage does (TE2 #966 2);
+ *   - a limit lettered in another currency ("covered up to USD 50,000") never does: the premium is held (TE2 #966);
  *   - a page that letters two currencies keeps the premium unstated (never relabelled);
  *   - a household that has not chosen a currency keeps it unstated.
  * No real household or insurer; no model call; no paid call.
@@ -45,6 +46,7 @@ async function main() {
     const plain = "Example Term Life\nPolicy no. EL-5005\nDeath benefit: $500,000\nMonthly premium: $85.00";
     const us = await household("Test household bare dollar US$", "USD", plain);
     const other = await household("Test household bare dollar, other currency printed", "USD", "Example Term Life\nPolicy no. EL-5005\nSum insured S$200,000\nMonthly premium: $85.00");
+    const sgHome = await household("Test household bare dollar, foreign limit", "SGD", "Example Term Life\nPolicy no. EL-5005\nMonthly premium: $85.00\nOverseas emergency treatment: covered up to USD 50,000.");
     const mixed = await household("Test household bare dollar, two currencies printed", "USD", "Example Term Life\nPolicy no. EL-5005\nSum insured S$200,000\nDeath benefit US$100,000\nMonthly premium: $85.00");
     const unset = await household("Test household bare dollar, no setting", null, plain);
 
@@ -63,6 +65,11 @@ async function main() {
       assert.equal(s.items[0]?.currencyStated, true);
       assert.ok(!s.items[0]?.detail, "no settings line: " + s.items[0]?.detail);
       assert.equal(Math.round(s.annual), 85 * 12);
+    });
+    await test("a limit lettered in another currency never gives the premium that currency (S$ household, US$ limit)", async () => {
+      const s = await summarisePremiums(sgHome.id, sgHome.member);
+      assert.equal(s.items[0]?.currencyStated, false, JSON.stringify(s.items[0]));
+      assert.notEqual(s.items[0]?.currency, "USD");
     });
     await test("a page that letters two currencies keeps the premium unstated", async () => {
       const s = await summarisePremiums(mixed.id, mixed.member);

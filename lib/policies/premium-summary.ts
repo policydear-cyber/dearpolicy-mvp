@@ -639,6 +639,8 @@ const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force
 /** Records with no currency of their own (none, or a bare "$") take the household's currency when the household chose one
  * and householdCurrencyPages allows it for the page the premium was read from: no page of the document, and no other
  * document of the same policy number, names another currency. Fills `currency` in place; returns the ids it filled. */
+/** A line that prints a premium or the sum insured: the amounts whose lettered currency a bare premium shares. */
+const KEY_AMOUNT_LINE = /\b(?:premiums?|contributions?|sum\s+(?:insured|assured))\b/i;
 async function fillHouseholdCurrency(accountId: string, rows: PremiumRecordRow[]): Promise<Set<string>> {
   const filled = new Set<string>();
   const bare = rows.filter((row) => !statedCurrencyCode(row.currency) && !!row.record_doc_id);
@@ -659,12 +661,16 @@ async function fillHouseholdCurrency(accountId: string, rows: PremiumRecordRow[]
     if (!own.length) continue;
     const related = pages.rows.filter((p) => p.policy_id !== id && !!n && numberOf.get(p.policy_id) === n).map((p) => p.text);
     const page = row.source_page ?? null;
-    // A document that letters exactly one currency ("Sum insured S$200,000" beside "Annual premium: $240.00") gives its bare
-    // premium that currency, as Coverage shows it on the cover's card: a lettered currency wins over the household's
-    // (DC 22 Nov). A document lettering two holds it, as before (TE2 #966 2).
-    const lettered = new Set(own.flatMap((p) => currenciesNamed(p.text)).filter((c) => c !== "$"));
-    if (lettered.size === 1) { row.currency = [...lettered][0]; continue; }
-    if (lettered.size > 1) continue;
+    // A document whose premium and sum insured lines letter exactly one currency ("Sum insured S$200,000" beside "Annual
+    // premium: $240.00") gives its bare premium that currency, as Coverage shows it on the cover's card: a lettered
+    // currency wins over the household's (DC 22 Nov). A limit in another currency ("covered up to USD 50,000" on a travel
+    // plan) never gives the premium its currency (TE2 #966).
+    const lettered = new Set(own.flatMap((p) => p.text.split("\n").filter((l) => KEY_AMOUNT_LINE.test(l)).flatMap((l) => currenciesNamed(l))).filter((c) => c !== "$"));
+    // Any other currency lettered anywhere in the document (a benefit or limit in US$) holds it: which one is the
+    // premium's is then not known.
+    const anywhere = new Set(own.flatMap((p) => currenciesNamed(p.text)).filter((c) => c !== "$"));
+    if (lettered.size === 1 && anywhere.size === 1) { row.currency = [...lettered][0]; continue; }
+    if (lettered.size || anywhere.size > 1) continue;
     if (!household) continue;
     const allowed = householdCurrencyPages(own, household, related);
     if (page != null ? !allowed.has(page) : !own.every((p) => allowed.has(p.pageNumber))) continue;
