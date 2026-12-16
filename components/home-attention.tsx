@@ -6,6 +6,7 @@ import { NOT_FAMILY_KEY } from "@/components/device-memory";
 import { Icon } from "@/components/icons";
 import { useCanManageHousehold } from "@/components/household-role";
 import { documentCardTitle } from "@/lib/policies/document-name";
+import { askExamples } from "@/lib/home/ask-examples";
 
 
 type Policy = {
@@ -24,7 +25,7 @@ function readJson<T>(key: string, fallback: T): T { try { return JSON.parse(loca
 
 /** Home's ask box: Ask DearPolicy is the main feature, so it sits beside the person's cards, never only in the menu (DC
  * 16 Nov). It opens the chat with the question and the person chosen on Home. */
-export function HomeAsk({ memberId, name }: { memberId?: string; name?: string | null }) {
+export function HomeAsk({ memberId, name, viewerIsPerson = false }: { memberId?: string; name?: string | null; viewerIsPerson?: boolean }) {
   const router = useRouter();
   const [question, setQuestion] = useState("");
   function go(text: string) {
@@ -35,7 +36,8 @@ export function HomeAsk({ memberId, name }: { memberId?: string; name?: string |
     router.push(`/chat${query ? `?${query}` : ""}`);
   }
   function ask(e: FormEvent) { e.preventDefault(); go(question); }
-  const examples = ["What can I claim for a broken arm?", "Am I covered if I'm hospitalised overseas?", "What do I do after a car accident?"];
+  // Worded for the person shown: "I" only when that person is the one asking (lib/home/ask-examples.ts, round 20).
+  const examples = askExamples(name, viewerIsPerson);
   return <section className="home-ask-panel" id="ask" data-testid="home-ask" aria-labelledby="home-ask-title">
     <h2 id="home-ask-title"><span className="title-icon"><Icon name="ask" /></span>Ask DearPolicy</h2>
     <p>Ask anything about {name ? `${name}’s` : "your family’s"} cover, a claim or what to do next. Answers come from your own documents.</p>

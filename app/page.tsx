@@ -124,7 +124,7 @@ export default function DashboardPage(){
     {/* When each policy ends, as printed; a passed date asks for proof of renewal (DC 19 Nov). */}
     {!loading&&!personEmpty&&returning&&<HomePolicyDates memberId={active?.id} onChanged={()=>void load(want.current,true)}/>}
    </section>
-   {!data?.error&&<HomeAsk memberId={active?.id} name={name}/>}
+   {!data?.error&&<HomeAsk memberId={active?.id} name={name} viewerIsPerson={role==="owner"&&active?.relationship==="self"}/>}
   </div>
   {!!data?.unclaimed?.length&&<section className="section unclaimed-panel" id="whose-documents"><div className="section-heading"><div><Titled icon="person"><h2>Whose {data.unclaimed.length===1?"document is this":"documents are these"}?</h2></Titled></div></div>
    {/* Owner and member wording waits for the server to confirm the role; until then (or if it can't be read) the lead
