@@ -3066,7 +3066,11 @@ export function fileTitle(household: Household, d: HouseholdDocument): string {
   const nth = sameDay.indexOf(d);
   return sameDay.length > 1 && nth >= 0 ? `${title} (upload ${nth + 1} of ${sameDay.length} on ${day})` : `${title} (uploaded ${day})`;
 }
-export function libraryFact(household: Household, d: HouseholdDocument): string {
+/** A point or question about linking, or whose a file is: "linked", "link", "whose", "who is it for", "for whom". */
+const ASKS_LINKS = /\blink(?:ed|s|ing)?\b|\bwhose\b|\bwho\b[^.?]*\bfor\b|\bfor\s+whom\b|\bbelongs?\b/i;
+/** `withLinks`: whom the file is linked to is said even when it is not news, for a point or question about linking or
+ * whose the file is (Critic #929 MED: "Is Plan E linked to Mei?" must still be told). */
+export function libraryFact(household: Household, d: HouseholdDocument, withLinks = false): string {
   // A point about the file itself names the file as its Documents page card does, so the household can find it there.
   const named = fileTitle(household, d);
   const read = stillReading(d) ? `${named} is still being read, so nothing in it is used yet; ask again in a minute.`
@@ -3099,7 +3103,7 @@ export function libraryFact(household: Household, d: HouseholdDocument): string 
   // Who a file is linked to is said only when it is news: linked to nobody, or uploaded for someone it is not linked to.
   // Said of every file, "It is linked to Alex and Jamie in DearPolicy." repeated under each reading line and told the
   // household nothing it asked (DC, 16 Dec: every line shown must be of high value; live "which couldn't be read?").
-  const linked = d.linkedPeople.length ? (apart ? ` It is linked to ${d.linkedPeople.map(baseName).join(" and ")} in DearPolicy, but it was uploaded for ${baseName(d.uploadedFor!)}.` : "")
+  const linked = d.linkedPeople.length ? (apart || withLinks ? ` It is linked to ${d.linkedPeople.map(baseName).join(" and ")} in DearPolicy${apart ? `, but it was uploaded for ${baseName(d.uploadedFor!)}` : ""}.` : "")
     : ` It is not linked to anyone in DearPolicy; it can be linked on the Documents page.${apart ? ` It was uploaded for ${baseName(d.uploadedFor!)}.` : ""}`;
   return `${read}${benefits}${review}${linked}`;
 }
@@ -3509,7 +3513,7 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
         // When the question is about the documents themselves ("show me Jamie's documents"), any unquoted point about one
         // file is said the same way (release-set E4).
         if (di >= 0 && di < household.documents.length && (ABOUT_FILE.test(st.text) || aboutLibrary(written[0] ?? ""))) {
-          if (!aboutFiles.has(di)) { aboutFiles.add(di); checked.push({ s: { ...st, text: libraryFact(household, household.documents[di]), person: null, conditions: [], alternativeGroup: null }, found: null, amount: null, person: null, note: null, libraryDoc: di }); }
+          if (!aboutFiles.has(di)) { aboutFiles.add(di); checked.push({ s: { ...st, text: libraryFact(household, household.documents[di], ASKS_LINKS.test(st.text) || ASKS_LINKS.test(written[0] ?? "")), person: null, conditions: [], alternativeGroup: null }, found: null, amount: null, person: null, note: null, libraryDoc: di }); }
           continue;
         }
         // For a question about the documents, a point about one person's files is that person's list, as the library records it.

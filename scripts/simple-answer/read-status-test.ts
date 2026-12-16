@@ -60,6 +60,14 @@ check("a file linked to the person it was uploaded for does not repeat whom it i
   assert.match(libraryFact(HOUSE, doc(7, { name: "Loose.pdf", linkedPeople: [] })), /not linked to anyone/);
   assert.match(libraryFact(HOUSE, HOUSE.documents[3]), /linked to Mei Hartley in DearPolicy, but it was uploaded for Rowan Hartley/);
 });
+check("a point or question about linking still says whom the file is linked to (Critic #929 MED)", () => {
+  for (const [q, point] of [["Is Plan W linked to Rowan?", "Plan W is linked to Rowan."], ["Whose is Plan W?", "Plan W was uploaded."], ["Who is Plan W for?", "Plan W was read."]]) {
+    const { answer } = verifyAnswer(HOUSE, { bottomLine: "", nextSteps: [], question: null, statements: [st(point, "D3")] }, [q]);
+    const t = answer.statements!.map((x) => x.text).join("\n");
+    assert.match(t, /Plan W[^\n]*It is linked to Rowan Hartley in DearPolicy\./, `${q}: ${t}`);
+  }
+  assert.match(libraryFact(HOUSE, HOUSE.documents[2], true), /It is linked to Rowan Hartley in DearPolicy\./);
+});
 check("a question not about reading lists only what the model named (negative control)", () => {
   const { answer } = verifyAnswer(HOUSE, { bottomLine: "", nextSteps: [], question: null, statements: [st("Plan E is linked to Mei.", "D4")] }, ["Which documents are linked to Mei?"]);
   const t = answer.statements!.map((x) => x.text).join("\n");
