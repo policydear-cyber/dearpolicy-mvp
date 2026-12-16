@@ -122,7 +122,7 @@ test("Critic #921 MED2: a pack printing a second policy of the same type keeps t
 });
 test("Critic #921 LOW: the card line names the earlier schedule's printed sum", () => {
   const line = earlierScheduleLine([{ from: "01/01/2025", to: "31/12/2025", sumInsured: 80000, currency: "MYR" }], (d) => d, money);
-  assert.match(line, /\(01\/01\/2025 to 31\/12\/2025, sum insured MYR 80,000\)/);
+  assert.equal(line, 'Replaces an earlier schedule (01/01/2025 to 31/12/2025, sum insured MYR 80,000), which isn’t counted.');
   assert.doesNotMatch(earlierScheduleLine([{ from: null, to: null, sumInsured: null }], (d) => d, money), /sum insured|\(/);
 });
 
