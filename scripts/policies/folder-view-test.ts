@@ -5,7 +5,7 @@
  *   npm run -s policies:folder-view-test */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cardFolderNames, folderSuggestions, folderTitle, policyStarters, slotForRole, type FolderDoc, type FolderView } from "@/lib/policies/folder-view";
+import { cardFolderNames, folderSuggestions, folderTitle, policyStarters, sameNumberSchedules, slotForRole, type FolderDoc, type FolderView } from "@/lib/policies/folder-view";
 
 let passed = 0;
 const failures: string[] = [];
@@ -172,6 +172,43 @@ test("F3 folders are read again when a document joins or leaves the library, not
   const src = readFileSync("components/policy-folders.tsx", "utf8");
   assert.match(src, /const docIds = useMemo\(\(\) => documents\.map\(\(d\) => d\.id\)\.sort\(\)\.join\(","\), \[documents\]\);/);
   assert.match(src, /useEffect\(\(\) => \{ void load\(\); \}, \[load, docIds\]\);/);
+});
+test("R1 a renewal of a policy already in a folder: offered on that folder, starts no second folder, no 'Make them one' prompt (TE2 round 34)", () => {
+  const old = d("old", { policy_number: "SYN-SG-28001", insurer: "Harbourline Assurance", document_role: "personal_schedule" });
+  const renewal = d("new", { policy_number: "SYN SG 28001", insurer: "Harbourline Assurance Pte. Ltd.", document_role: "personal_schedule" });
+  const folder = f({ documents: [{ policyId: "old", slot: "schedule" }] });
+  assert.deepEqual(sameNumberSchedules(folder, [old, renewal], [folder]).map((x) => x.id), ["new"]);
+  assert.deepEqual(policyStarters([old, renewal], [folder]), []);
+  assert.deepEqual(folderSuggestions([old, renewal], [folder]), []);
+});
+test("R2 never offered: another insurer, another person, a short or different number, not a schedule, filed, or taken out", () => {
+  const old = d("old", { policy_number: "SYN-SG-28001", insurer: "Harbourline Assurance", document_role: "personal_schedule" });
+  const folder = f({ documents: [{ policyId: "old", slot: "schedule" }] });
+  const offer = (x: FolderDoc, folders: FolderView[] = [folder], handled = new Set<string>()) => sameNumberSchedules(folder, [old, x], folders, handled).map((y) => y.id);
+  assert.deepEqual(offer(d("a", { policy_number: "SYN-SG-28001", insurer: "Osprey Life", document_role: "personal_schedule" })), []);
+  assert.deepEqual(offer(d("b", { policy_number: "SYN-SG-28001", document_role: "personal_schedule", linked_people: [{ id: "john" }] })), []);
+  assert.deepEqual(offer(d("c", { policy_number: "SYN-SG-28002", document_role: "personal_schedule" })), []);
+  assert.deepEqual(offer(d("e", { policy_number: "SYN-SG-28001", document_role: "policy_wording" })), []);
+  assert.deepEqual(offer(d("g", { policy_number: "SYN-SG-28001", document_role: "personal_schedule", linked_people: [{ id: "jane", source: "scheme_reference_match" }] })), []);
+  const h = d("h", { policy_number: "SYN-SG-28001", document_role: "personal_schedule" });
+  assert.deepEqual(offer(h, [folder, f({ id: "f2", documents: [{ policyId: "h", slot: "schedule" }] })]), []);
+  assert.deepEqual(offer(h, [folder], new Set(["h"])), []);
+  const shortOld = d("so", { policy_number: "1234", document_role: "personal_schedule" });
+  assert.deepEqual(sameNumberSchedules(f({ documents: [{ policyId: "so", slot: "schedule" }] }), [shortOld, d("sn", { policy_number: "1234", document_role: "personal_schedule" })], []), []);
+  // A schedule the household took out of a folder is never offered, nor started again.
+  assert.equal(policyStarters([old, h], [folder], new Set(["h"])).length, 0);
+});
+test("R3 a joint folder: offered only when the renewal is linked to everyone the folder is for", () => {
+  const old = d("old", { policy_number: "JOINT-0001", document_role: "certificate", linked_people: [{ id: "jane" }, { id: "john" }] });
+  const folder = f({ people: [{ id: "jane", name: "Jane" }, { id: "john", name: "John" }], documents: [{ policyId: "old", slot: "schedule" }] });
+  assert.deepEqual(sameNumberSchedules(folder, [old, d("one", { policy_number: "JOINT-0001", document_role: "certificate" })], [folder]), []);
+  assert.deepEqual(sameNumberSchedules(folder, [old, d("both", { policy_number: "JOINT-0001", document_role: "certificate", linked_people: [{ id: "jane" }, { id: "john" }] })], [folder]).map((x) => x.id), ["both"]);
+});
+test("R4 the folder card offers it with Add it, into the schedule slot; the suggestion row knows what was taken out", () => {
+  const src = readFileSync("components/policy-folders.tsx", "utf8");
+  assert.ok(src.includes('sameNumberSchedules(folder, documents, allFolders, handled).map((d) => <div className="folder-suggestion" key={d.id} data-testid="folder-same-number">'));
+  assert.ok(src.includes('patch({ add: [{ policyId: d.id, slot: "schedule" }] }'));
+  assert.ok(src.includes("folderSuggestions(documents, folders, auto.handled)"));
 });
 if (failures.length) { console.error(failures.join("\n")); console.error(`${passed} passed, ${failures.length} failed`); process.exit(1); }
 console.log(`folder-view: ${passed} passed, 0 failed`);

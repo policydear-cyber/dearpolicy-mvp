@@ -81,7 +81,7 @@ export type FolderSuggestion = { policyNumber: string; policyIds: string[]; pers
  * as "Make these one policy?", never joined until the household says yes. Only the people every one of them is linked to
  * (by the household or the reading, not by a plan match) are suggested, so a suggestion never puts two people's documents
  * together. Short numbers (under 5 letters and digits) suggest nothing. */
-export function folderSuggestions(docs: FolderDoc[], folders: FolderView[]): FolderSuggestion[] {
+export function folderSuggestions(docs: FolderDoc[], folders: FolderView[], handled: ReadonlySet<string> = new Set()): FolderSuggestion[] {
   const groups = new Map<string, FolderDoc[]>();
   for (const d of docs) {
     const key = numberKey(d.policy_number);
@@ -99,6 +99,13 @@ export function folderSuggestions(docs: FolderDoc[], folders: FolderView[]): Fol
     if (!shared.length) continue;
     const ids = group.map((d) => d.id);
     if (folders.some((f) => ids.every((id) => f.documents.some((d) => d.policyId === id)))) continue;
+    // The rest of the group is offered on the folder that holds the others ("Add it"): one prompt, not two.
+    if (folders.some((f) => {
+      const outside = ids.filter((id) => !f.documents.some((d) => d.policyId === id));
+      if (outside.length === ids.length) return false;
+      const offered = new Set(sameNumberSchedules(f, docs, folders, handled).map((d) => d.id));
+      return outside.every((id) => offered.has(id));
+    })) continue;
     out.push({ policyNumber: group[0].policy_number!.trim(), policyIds: ids, personIds: shared });
   }
   return out;
@@ -115,6 +122,24 @@ export function slotForRole(role: string | null | undefined): FolderSlot {
 }
 const ownPeople = (d: FolderDoc) => new Set(d.linked_people.filter((p) => p.source !== "scheme_reference_match").map((p) => p.id));
 
+/** Schedules or certificates in no folder that print the policy number of a document already in this folder, from the
+ * same insurer, for everyone the folder is for: a renewal (next year's schedule) or a second copy of the same policy. The
+ * folder offers each as "Add it" instead of a second folder with the same title being made for it (TE2 round 34). Never
+ * one the household took out of a folder (handled), and never joined until the household taps. */
+export function sameNumberSchedules<D extends FolderDoc>(folder: FolderView, docs: D[], folders: FolderView[], handled: ReadonlySet<string> = new Set()): D[] {
+  if (!folder.people.length) return [];
+  const filed = new Set(folders.flatMap((f) => [...f.documents.map((d) => d.policyId), ...(f.replacements ?? []).map((r) => r.by)]));
+  const byId = new Map(docs.map((d) => [d.id, d]));
+  const inIt = folder.documents.map((d) => byId.get(d.policyId)).filter((d): d is D => !!d);
+  const numbers = new Set(inIt.map((d) => numberKey(d.policy_number)).filter((k) => k.length >= 5));
+  if (!numbers.size) return [];
+  const insurers = new Set(inIt.map((d) => insurerKey(d.insurer)).filter(Boolean));
+  return docs.filter((d) => !filed.has(d.id) && !handled.has(d.id) && !!d.document_role && SCHEDULE_ROLES.has(d.document_role)
+    && numbers.has(numberKey(d.policy_number))
+    && (!insurers.size || !insurerKey(d.insurer) || insurers.has(insurerKey(d.insurer)))
+    && folder.people.every((p) => ownPeople(d).has(p.id)));
+}
+
 export type PolicyStarter = { scheduleId: string; documents: { policyId: string; slot: FolderSlot }[]; personIds: string[] };
 /** Existing documents offered as ready-made policies, so a household with documents on file sees its folders in a tap each:
  * every schedule or certificate in no folder yet starts one, for the people it is linked to (by the household or the reading,
@@ -124,7 +149,10 @@ export function policyStarters(docs: FolderDoc[], folders: FolderView[], handled
   // In a folder, or a newer copy of one that is (the folder offers it as "Add it"), counts as filed.
   const filed = new Set(folders.flatMap((f) => [...f.documents.map((d) => d.policyId), ...(f.replacements ?? []).map((r) => r.by)]));
   // A document already made into a folder, or one the household took out of one, never starts or joins one again.
-  const free = docs.filter((d) => !filed.has(d.id) && !handled.has(d.id));
+  // A schedule the folder of its own policy number already offers as "Add it" starts no second folder (TE2 round 34: a
+  // renewal made two folders with one title, then a "Make them one policy?" prompt).
+  const offered = new Set(folders.flatMap((f) => sameNumberSchedules(f, docs, folders, handled).map((d) => d.id)));
+  const free = docs.filter((d) => !filed.has(d.id) && !handled.has(d.id) && !offered.has(d.id));
   const out: PolicyStarter[] = [], taken = new Set<string>();
   for (const schedule of free) {
     if (!schedule.document_role || !SCHEDULE_ROLES.has(schedule.document_role) || taken.has(schedule.id)) continue;
