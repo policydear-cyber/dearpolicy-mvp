@@ -1,0 +1,72 @@
+/** Scripted tests: "Every document was read" is never left standing above documents the library holds as read only in
+ * part, not yet read for benefits, or not read at all (live 16 Dec: "None of your documents is still being read, on hold
+ * or unreadable. Every document was read." above three "read in part" lines). The sentence names what was not read in
+ * full; when every document was read in full it is kept as written. Made-up household (Grace and Daniel Tern, Heron
+ * Assurance). No model, database or network.
+ *   npm run -s simple:every-read-in-part-test */
+import assert from "node:assert/strict";
+import type { Household } from "@/lib/simple-chat/library";
+import { readModelAnswer, verifyAnswer } from "@/lib/simple-chat/verify";
+
+for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|PINECONE/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
+
+let passed = 0;
+const failures: string[] = [];
+function test(name: string, fn: () => void) {
+  try { fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
+}
+
+type Doc = Household["documents"][number];
+const doc = (policyId: string, product: string, extra: Partial<Doc> = {}): Doc => ({ policyId, name: `${product}.pdf`, insurer: "Heron Assurance", productName: product, policyNumber: null,
+  documentType: null, documentRole: "personal_schedule", effectiveDate: null, expiryDate: null, uploadedAt: "2026-11-01", uploadedFor: "Grace Tern", linkedPeople: ["Grace Tern"], supersededAt: null, processingStatus: "ready",
+  pages: [{ page: 1, text: "HERON ASSURANCE - POLICY SCHEDULE" }, { page: 2, text: "Benefits" }], ...extra } as unknown as Doc);
+const house = (docs: Doc[]): Household => ({ accountId: "51515151-5151-4515-8515-515151515151", members: [{ name: "Grace Tern", relationship: "self" }, { name: "Daniel Tern", relationship: "spouse" }], documents: docs } as unknown as Household);
+const bottom = (h: Household, bottomLine: string) => verifyAnswer(h, readModelAnswer({ bottomLine, nextSteps: [], question: null, statements: [] })!, ["Which documents are still being read or couldn't be read?"]).answer.bottomLine ?? "";
+
+const FULL = doc("a", "Heron Care Plus");
+const PART = doc("b", "Heron Shield", { unreadablePages: [1] } as Partial<Doc>);
+const LEAD = "None of your documents is still being read, on hold or unreadable.";
+
+test("P1 one document read in part: \"Every document was read\" names it", () => {
+  const out = bottom(house([FULL, PART]), `${LEAD} Every document was read.`);
+  assert.doesNotMatch(out, /Every document was read\.(?!\S)/);
+  assert.match(out, /Heron Shield/);
+  assert.match(out, /not read in full|in part/);
+});
+test("P2 \"All your documents were read\" wording: same", () => {
+  const out = bottom(house([FULL, PART]), "All of your documents were read.");
+  assert.match(out, /Heron Shield/);
+});
+test("P3 a document not read at all: the sentence is replaced by the library's count", () => {
+  const failed = doc("c", "Heron Travel", { processingStatus: "failed" } as Partial<Doc>);
+  const out = bottom(house([FULL, failed]), "Every uploaded document was read.");
+  assert.doesNotMatch(out, /Every uploaded document was read/);
+  assert.match(out, /Not every document has been read: Heron Travel could not be read\./);
+});
+test("C1 control: every document read in full keeps the sentence word for word", () => {
+  assert.match(bottom(house([FULL, doc("d", "Heron Term")]), `${LEAD} Every document was read.`), /Every document was read\./);
+});
+test("C2 control: \"Not every document was read\" is not a claim that all were", () => {
+  assert.match(bottom(house([FULL, PART]), "Not every document was read in full."), /Not every document was read in full\./);
+});
+test("C3 control: a replaced upload read in part does not count", () => {
+  assert.match(bottom(house([FULL, doc("e", "Heron Shield", { unreadablePages: [1], supersededAt: "2026-11-02" } as Partial<Doc>)]), "Every document was read."), /^Every document was read\.$/);
+});
+
+test("P4 a document still being read: said in the Documents page's words", () => {
+  const out = bottom(house([FULL, doc("r", "Heron Home", { processingStatus: "extracting", readingLive: true } as Partial<Doc>)]), "Every document was read.");
+  assert.match(out, /Not every document has been read: Heron Home is still being read\./);
+});
+for (const s of ["Your documents were all read.", "DearPolicy read every document.", "Everything you uploaded has been read."])
+  test(`P5 other wording of the claim: "${s}"`, () => assert.match(bottom(house([FULL, PART]), s), /Every document was read, but Heron Shield was not read in full\./));
+test("C4 control: \"Every document was read only in part\" is not a claim that all were read in full", () => {
+  assert.equal(bottom(house([FULL, PART]), "Every document was read only in part."), "Every document was read only in part.");
+});
+test("C5 control: \"Not all of your documents were read\" is kept", () => {
+  // (An earlier check leaves this sentence out on its own; it is never turned into a claim that all were read.)
+  assert.doesNotMatch(bottom(house([FULL, PART]), "Not all of your documents were read."), /Every document was read|Not every document has been read/);
+});
+console.log(`every read in part: ${passed} passed, ${failures.length} failed`);
+for (const f of failures) console.log(`  FAIL ${f}`);
+if (failures.length) process.exit(1);
