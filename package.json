@@ -9,6 +9,7 @@
     "chat:kin-words-test": "node --import tsx scripts/chat/kin-words-test.ts",
     "chat:asker-test": "node --import tsx scripts/chat/asker-test.ts",
     "chat:kin-not-benefit-test": "node --import tsx scripts/chat/kin-not-benefit-test.ts",
+    "chat:bare-cover-test": "node --import tsx scripts/chat/bare-cover-test.ts",
     "chat:no-docs-hedge-test": "node --import tsx scripts/chat/no-docs-hedge-test.ts",
     "dev": "next dev",
     "build": "next build",
