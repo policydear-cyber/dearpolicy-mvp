@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { docLabel, letterHeading } from "@/lib/chat/document-questions";
 import { citeAnswerLines, type Provenance } from "@/lib/chat/answer-verification";
+import { distinctLabels } from "@/lib/chat/registry-answers";
 
 let passed = 0;
 const t = (name: string, fn: () => void) => { fn(); passed++; void name; };
@@ -78,5 +79,20 @@ t("policy-set answers (newest document, page counts, documents on file) never pr
   const uses = [...src.matchAll(/\b\w+(?:\(ds\))?\.file\b/g)].map((m) => src.slice(src.lastIndexOf("\n", m.index!) + 1, src.indexOf("\n", m.index!)).trim());
   assert.match(src, /const describe = \(d: Doc\) => \{\n  const role = /, "describe leaves out a kind the title already ends with");
   assert.ok(uses.every((l) => /^const policyKey = |r\.file \?\? "Document"/.test(l)), uses.join("\n"));
+});
+t("newest/oldest lists: same-titled documents of the same date stay two lines, told apart (TE2 #922 D1)", () => {
+  const r = (id: string, number: string | null, created: string) => ({ id, number, created });
+  const base = () => "RenewCI certificate";
+  const byNumber = distinctLabels([r("a", "SYN-92101", "2026-01-02"), r("b", "SYN-92102", "2026-01-03")], base);
+  assert.deepEqual([byNumber.get("a"), byNumber.get("b")], ["RenewCI certificate (ending 2101)", "RenewCI certificate (ending 2102)"]);
+  // The same policy number (or none) on both: their upload order.
+  const byOrder = distinctLabels([r("y", "SYN-92104", "2025-06-09"), r("x", "SYN-92104", "2025-06-02"), r("z", null, "2025-06-10")], base);
+  assert.deepEqual([byOrder.get("x"), byOrder.get("y"), byOrder.get("z")], ["RenewCI certificate (upload 1 of 3)", "RenewCI certificate (upload 2 of 3)", "RenewCI certificate (upload 3 of 3)"]);
+  // A label only one document has is left as it is.
+  const alone = distinctLabels([r("a", "SYN-92101", "2026-01-02"), r("b", "SYN-92102", "2026-01-03")], (d) => d.id === "a" ? "Plan A" : "Plan B");
+  assert.deepEqual([alone.get("a"), alone.get("b")], ["Plan A", "Plan B"]);
+  const src = readFileSync("lib/chat/registry-answers.ts", "utf8");
+  assert.match(src, /const labels = distinctLabels\(dated, /, "the newest/oldest document answer tells same labels apart");
+  assert.match(src, /const titles = distinctLabels\(ps\.map\(\(x\) => x\.d\), /, "the newest/oldest policy answer tells same titles apart");
 });
 console.log(`doc labels: ${passed} passed, 0 failed`);

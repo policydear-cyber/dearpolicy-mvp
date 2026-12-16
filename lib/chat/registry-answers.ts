@@ -20,7 +20,7 @@
  * Several documents about one policy (a schedule and its endorsement, a lapse
  * notice and a reinstatement letter, a premium receipt) count as one policy.
  */
-import { documentName } from "@/lib/policies/document-name";
+import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
 import { letterHeading } from "@/lib/documents/letter-heading";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
@@ -52,6 +52,23 @@ type Doc = {
   /** The document's title, as its Documents card names it (documentName). */
   title: string;
 };
+
+/** Each document's label, told apart where two of those listed would read the same: by the end of its policy number,
+ * else by its place among the uploads that share the label ("(upload 1 of 2)"), as the uploads answer does. Without it,
+ * two same-titled documents of the same date read as one line and one of them vanishes from the list (TE2 #922 D1). */
+export function distinctLabels<D extends { id: string; number: string | null; created: string }>(ds: D[], base: (d: D) => string): Map<string, string> {
+  const ending = (d: D) => { const n = normalizedIdentifier(d.number); return /\d/.test(n) ? n.slice(-4) : ""; };
+  const groups = new Map<string, D[]>();
+  for (const d of ds) groups.set(base(d), [...(groups.get(base(d)) ?? []), d]);
+  const out = new Map<string, string>();
+  for (const [label, same] of groups) {
+    const ends = same.map(ending);
+    const byEnding = same.length > 1 && ends.every((e) => !!e) && new Set(ends).size === same.length;
+    const order = [...same].sort((a, b) => a.created.localeCompare(b.created) || a.id.localeCompare(b.id));
+    for (const d of same) out.set(d.id, same.length < 2 ? label : label + (byEnding ? " (ending " + ending(d) + ")" : " (upload " + (order.indexOf(d) + 1) + " of " + same.length + ")"));
+  }
+  return out;
+}
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const longDate = (iso: string) => { const [y, m, d] = iso.slice(0, 10).split("-").map(Number); return d + " " + MONTHS[m - 1] + " " + y; };
@@ -559,15 +576,17 @@ async function registryAnswerInner(args: { accountId: string; question: string; 
         .filter((x) => !!x.at).sort((a, b) => a.at!.localeCompare(b.at!));
       if (!ps.length) return null;
       const pick = oldest ? ps[0] : ps[ps.length - 1];
-      return { summary: "The " + (oldest ? "oldest" : "newest") + " policy on file is " + pick.d.title + (pick.d.insurer ? " with " + pick.d.insurer : "") + ", which started on " + longDate(pick.at!) + ".",
-        details: ps.map((x) => x.d.title + ": started " + longDate(x.at!) + "."), citations: [cite(pick.d)], personId: null, topic: pick.d.product ?? undefined };
+      const titles = distinctLabels(ps.map((x) => x.d), (d) => d.title);
+      return { summary: "The " + (oldest ? "oldest" : "newest") + " policy on file is " + titles.get(pick.d.id) + (pick.d.insurer ? " with " + pick.d.insurer : "") + ", which started on " + longDate(pick.at!) + ".",
+        details: ps.map((x) => titles.get(x.d.id) + ": started " + longDate(x.at!) + "."), citations: [cite(pick.d)], personId: null, topic: pick.d.product ?? undefined };
     }
     const dated = pool.filter((d) => !!dateOf(d)).sort((a, b) => dateOf(a)!.localeCompare(dateOf(b)!) || a.created.localeCompare(b.created));
     if (!dated.length) return null;
     const pick = oldest ? dated[0] : dated[dated.length - 1];
     const what = changeAsked ? "change on file" : "document on file";
     const headings = await headingsOf(args.accountId, dated);
-    const named = (d: Doc) => describe(d) + (headings.has(d.id) ? " (“" + headings.get(d.id) + "”)" : "");
+    const labels = distinctLabels(dated, (d) => describe(d) + (headings.has(d.id) ? " (“" + headings.get(d.id) + "”)" : ""));
+    const named = (d: Doc) => labels.get(d.id)!;
     return { summary: "The " + (oldest ? "oldest" : changeAsked ? "latest" : "newest") + " " + what + (pointed && pointed.length < docs.length && pick.product ? " for " + pick.product : "") + " is the " + named(pick) + ", dated " + longDate(dateOf(pick)!) + ".",
       details: dated.map((d) => longDate(dateOf(d)!) + " — " + named(d) + "."), citations: [cite(pick)], personId: null, topic: pick.product ?? undefined };
   }
