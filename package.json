@@ -244,6 +244,7 @@
     "benefit-table:policy-premiums-test": "node --import tsx scripts/benefit-table/policy-premiums-test.ts",
     "benefit-table:row-status-test": "node --import tsx scripts/benefit-table/row-status-test.ts",
     "benefit-table:restated-sum-test": "node --import tsx scripts/benefit-table/restated-sum-test.ts",
+    "benefit-table:no-sum-line-test": "node --import tsx scripts/benefit-table/no-sum-line-test.ts",
     "benefit-table:premium-row-test": "node --import tsx scripts/benefit-table/premium-row-test.ts",
     "family:opening-person-test": "node --import tsx scripts/family/opening-person-test.ts",
     "family:undo-not-family-test": "node --import tsx scripts/family/undo-not-family-test.ts",

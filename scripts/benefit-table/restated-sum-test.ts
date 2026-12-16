@@ -77,7 +77,7 @@ test("Coverage's card leaves out only that row: the card's own figure stays, and
   assert.match(page, /const restated=restatesSum\(cover,rows,person\);/);
   assert.match(page, /\{restated\?null:<ul className="cov-key" data-testid="table-key">/);
   assert.match(page, /\{!restated&&rows\.length>key\.length\?<details className="cov-all">/);
-  assert.match(page, /<b>\{cover\.sumInsured!=null\?money\(cover\.sumInsured,cover\.currency\):noSumText\(cover\)\}<\/b>/, "the card's figure is unchanged");
+  assert.match(page, /\{cover\.sumInsured!=null\?<b>\{money\(cover\.sumInsured,cover\.currency\)\}<\/b>:noSumLine\(cover,rows\)\?<b>\{noSumLine\(cover,rows\)\}<\/b>:null\}/, "the card's figure is unchanged");
   assert.match(page, /person=\{person\.name\}\/>/);
   assert.match(page, /const sumIf=restated\?sumConditions\(rows\[0\]\):null;/);
   assert.match(page, /\{sumIf&&\(sumIf\.line\|\|sumIf\.long\.length\)\?<div className="cov-reading" data-testid="table-sum-conditions">\{sumIf\.line\?<p>\{sumIf\.line\}<\/p>:null\}\{sumIf\.long\.length\?<details className="cov-long"/, "the folded row's conditions show under the card's figure");

@@ -141,3 +141,13 @@ export function noSumText(cover: { cover: string; source?: { excerpt?: string | 
   if (namesWaiverRider(cover.cover)) return "Waives premiums: no sum of its own";
   return "Sum insured not printed";
 }
+
+/** The card's figure line when it shows no sum: noSumText, or nothing when that would only say "Sum insured not printed"
+ * above rows that print what the cover pays (a hospital plan's "Up to S$150,000", a rider's cap). There the line reads as a
+ * contradiction and tells the household nothing (TE2 round 36, item 4). A sum not checked against its page, or a waiver
+ * rider, is still said; a cover whose rows print no amount still says no sum is printed. Pure. */
+export function noSumLine(cover: { cover: string; source?: { excerpt?: string | null } | null }, rows: readonly Pick<SummaryRow, "figure">[]): string | null {
+  const text = noSumText(cover);
+  if (text !== "Sum insured not printed") return text;
+  return rows.some((r) => r.figure.kind === "printed" || r.figure.kind === "worked_out") ? null : text;
+}
