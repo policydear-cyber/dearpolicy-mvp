@@ -34,8 +34,10 @@ const OWN_SHARE_WORDS = new Set(["deductible", "deductibles", "coinsurance", "co
   "hospital", "hospitalisation", "hospitalization", "inpatient", "outpatient", "annual", "yearly", "policy", "year", "per", "claim",
   "admission", "each", "cap", "capped", "limit", "maximum", "max", "amount", "the", "a", "of", "on", "for", "your", "you", "plan", "ward"]);
 function ownShareName(benefit: string): boolean {
-  if (!OWN_SHARE.test(benefit)) return false;
-  const words = benefit.toLowerCase().replace(/\bco-?\s?(insurance|payment)\b/g, "co$1").replace(/[^a-z]+/g, " ").trim().split(" ").filter(Boolean);
+  // A label "Product rider: co-payment cap per policy year" is judged on its last part, the limit itself (TE2 #955).
+  const limit = benefit.slice(benefit.lastIndexOf(":") + 1);
+  if (!OWN_SHARE.test(limit) && !/\bco-?\s?pay\b/i.test(limit)) return false;
+  const words = limit.toLowerCase().replace(/\bco-?\s?(insurance|payment|pay)\b/g, (_, w: string) => w === "insurance" ? "coinsurance" : "copayment").replace(/[^a-z]+/g, " ").trim().split(" ").filter(Boolean);
   // A bare "Excess" says nothing of whose it is: it keeps "Up to".
   if (words.length === 1 && words[0] === "excess") return false;
   return words.every((w) => OWN_SHARE_WORDS.has(w));

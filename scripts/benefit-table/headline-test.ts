@@ -173,6 +173,9 @@ test("a deductible, co-payment or excess limit is never 'Up to' like a payout; a
   assert.equal(upTo("Excess per claim"), "S$3,000");
   assert.equal(upTo("Hospital and Surgical Benefit"), "Up to S$3,000");
   assert.equal(upTo("Hospital deductible"), "S$3,000");
+  // The real round 36 label: judged on its limit after the colon; "co-pay" is co-payment (TE2 #955).
+  assert.equal(upTo("ShieldCare Co-pay Rider: co-payment cap per policy year"), "S$3,000");
+  assert.equal(upTo("Co-pay cap"), "S$3,000");
   // A benefit that pays the household's share is a payout: its limit stays "Up to" (Critic #955 MED 2).
   for (const payout of ["Deductible rider: pays the deductible", "Co-payment waiver benefit", "Reimbursement of deductible", "Excess", "Deductible cover", "Co-insurance refund", "Excess protector",
     // TE2 #955: travel and motor payout lines name the share but pay it.
