@@ -11,12 +11,12 @@ import { test, expect, type Page, type Route } from "@playwright/test";
 const json = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 type Doc = { id: string; name: string; state: string; terms?: true };
 
-async function mock(page: Page, documents: Doc[], opts: { role?: "owner" | "member"; unmatched?: unknown[] } = {}) {
+async function mock(page: Page, documents: Doc[], opts: { role?: "owner" | "member"; unmatched?: unknown[]; unlinked?: unknown[] } = {}) {
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: opts.role ?? "owner" }] });
     if (p === "/api/policies") return json(route, { policies: documents.map((d) => ({ id: d.id, product_name: d.name, processing_status: "ready", quarantine_status: "scan_clean" })) });
-    if (p === "/api/benefit-table") return json(route, { enabled: true, people: [], documents, unmatchedCovers: opts.unmatched ?? [], illustrationCovers: [], unlinkedSections: [] });
+    if (p === "/api/benefit-table") return json(route, { enabled: true, people: [], documents, unmatchedCovers: opts.unmatched ?? [], illustrationCovers: [], unlinkedSections: opts.unlinked ?? [] });
     if (p === "/api/ledger") return json(route, { rows: [], lines: [], family: [], reading: { pending: 0, inProgress: false } });
     if (p === "/api/family") return json(route, { family: [] });
     return json(route, {});
@@ -29,7 +29,7 @@ test("owner with only a policy wording is asked for the schedule or certificate,
   await mock(page, [WORDING]);
   await page.goto("/ledger");
   const line = page.getByTestId("table-empty-terms-only");
-  await expect(line).toContainText("No covers yet. Your document explains a policy’s terms but doesn’t say who is covered or for how much.");
+  await expect(line).toContainText("No covers yet. Your document explains a policy’s terms but doesn’t name who is covered.");
   await expect(line.getByRole("link", { name: "Documents page" })).toHaveAttribute("href", "/policies");
   await expect(page.locator("main")).not.toContainText("Upload a certificate, schedule or policy wording");
 });
@@ -38,7 +38,7 @@ test("a member is told the owner can upload the schedule or certificate; two ter
   await mock(page, [WORDING, { id: "s1", name: "Thistle product summary", state: "read_in_part", terms: true }], { role: "member" });
   await page.goto("/ledger");
   const line = page.getByTestId("table-empty-terms-only");
-  await expect(line).toContainText("The household’s documents explain a policy’s terms but don’t say who is covered");
+  await expect(line).toContainText("The household’s documents explain a policy’s terms but don’t name who is covered");
   await expect(line).toContainText("The household owner can upload the policy schedule or certificate");
 });
 
@@ -53,4 +53,13 @@ test("a read schedule, or a cover found for someone not matched, keeps the usual
   await page.goto("/ledger");
   await expect(page.getByTestId("table-also-found")).toBeVisible();
   await expect(page.getByTestId("table-empty-terms-only")).toHaveCount(0);
+});
+
+test("a wording whose benefits are not placed under anyone: the line names no one, and the unplaced parts stay listed below", async ({ page }) => {
+  await mock(page, [WORDING], { unlinked: [{ section: { key: "w1|benefits|", document: "Thistle Mutual policy wording", section: "Benefits", column: null }, source: { documentId: "w1", document: "Thistle Mutual policy wording", page: 3, excerpt: "" } }] });
+  await page.goto("/ledger");
+  await expect(page.getByTestId("table-unplaced")).toBeVisible();
+  const line = page.getByTestId("table-empty-terms-only");
+  await expect(line).toContainText("doesn’t name who is covered");
+  await expect(line).not.toContainText("how much");
 });
