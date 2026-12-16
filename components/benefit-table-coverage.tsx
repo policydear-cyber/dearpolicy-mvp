@@ -289,7 +289,7 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
   // A row that is only what the policy costs ("Total Premium Payable") is not something it pays: left off this page.
   const listed=people.length?data.people.map(p=>({...p,rows:p.rows.filter(r=>!paymentOnlyRow(r.benefit))})):[];
   // The page-number hint and the amounts footer only when something with a page or an amount is on the page (round 30).
-  const anyShown=listed.length>0||data.unmatchedCovers.length>0||data.illustrationCovers.length>0||data.unlinkedSections.length>0||!!data.ambiguousCovers?.length;
+  const anyShown=listed.length>0||data.unmatchedCovers.length>0||data.illustrationCovers.length>0||data.unlinkedSections.length>0||!!data.ambiguousCovers?.length||!!data.figureChecks?.length;
   return <div className="page cov">
     <header className="page-header"><div>
       <h1><span className="title-icon"><Icon name="ledger"/></span>Who is covered for what</h1>

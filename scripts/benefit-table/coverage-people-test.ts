@@ -85,5 +85,10 @@ test("a cover with no benefits listed: a confirmed member is told the owner uplo
   assert.match(h, /No benefits are listed for it yet\. If you have its policy wording or benefit summary, upload it on the Documents page and DearPolicy adds what it pays\./);
   assert.doesNotMatch(h, /household owner uploads/);
 });
+test("the page-number hint and the amounts footer show whenever anything with a page or a figure is on the page, a figure to check included (round 30, Critic #937)", () => {
+  const src = readFileSync("components/benefit-table-coverage.tsx", "utf8");
+  assert.match(src, /const anyShown=listed\.length>0\|\|data\.unmatchedCovers\.length>0\|\|data\.illustrationCovers\.length>0\|\|data\.unlinkedSections\.length>0\|\|!!data\.ambiguousCovers\?\.length\|\|!!data\.figureChecks\?\.length;/);
+  assert.match(src, /\{anyShown\?<p className="cov-foot">/);
+});
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`coverage-people: ${passed} passed, fetches 0`);
