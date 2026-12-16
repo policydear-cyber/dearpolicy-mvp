@@ -48,7 +48,7 @@ const PAIR = (folders?: Household["folders"], over: [Partial<Doc>, Partial<Doc>]
 test("F1 both in one folder for Jane: 100% is her schedule's S$200,000, said as worked out from page 1", () => {
   const r = ask(PAIR([folder("f1", ["s1", "w1"])]));
   assert.deepEqual(r.amounts, ["S$200,000"], JSON.stringify(r.st));
-  assert.match(r.st.find((s) => s.amount)!.basis ?? "", /100% of Jane Doe's sum insured of S\$200,000/);
+  assert.match(r.st.find((s) => s.amount)!.basis ?? "", /^The whole sum insured, printed in [^,]+, page \d+$/);
 });
 test("F2 the same wording shared by two folders (Jane's and John's): Jane still gets her own S$200,000", () => {
   const r = ask(PAIR([folder("f1", ["s1", "w1"]), folder("f2", ["w1"], ["John Doe"])]));

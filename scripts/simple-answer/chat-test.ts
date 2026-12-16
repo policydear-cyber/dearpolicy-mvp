@@ -612,6 +612,13 @@ async function main() {
     assert.match(card.basis!, /20% of Tan Mei Ling's Personal Accident sum insured of S\$400,000 \(Test Scheme Certificate, page 1, as of 6 Oct 2022\)/);
   });
 
+  await check("sum insured: 100% of the sum insured says only which sum and where it is printed, not the figure, name or date again (DC 16 Dec)", () => {
+    const { answer } = verifyAnswer(SI_HOUSE, { bottomLine: "", nextSteps: [], question: null, statements: [{ ...pctSI("Mei Ling", "S$1,000,000", "Tan Mei Ling\tS$1,000,000\tAs of 06/10/2022", "Death\t100% of Sum Insured", 100), text: "Death pays the sum insured." }] });
+    const card = answer.statements!.find((x) => x.amount)!;
+    assert.deepEqual([card.amount!.text, card.personName, card.asOf], ["S$1,000,000", "Tan Mei Ling", "2022-10-06"]);
+    assert.equal(card.basis, "The whole Term Life sum insured, printed in Test Scheme Certificate, page 1");
+  });
+
   await check("sum insured: another person's, another cover's or an unquoted sum insured keeps the percentage as a fact", () => {
     for (const [why, st1] of [
       ["another person's line", pctSI("Mei Ling", "S$600,000", "Lim Ah Kow\tS$600,000\tAs of 06/10/2022")],

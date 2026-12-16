@@ -1047,7 +1047,7 @@ const whole = (quote: string, person = "Lim Ah Kow", baseQuote = "Critical Illne
 };
 const LUMP = "100% of the Sum Assured will be payable in one lump sum.";
 test("100% of the sum insured in a policy wording is the person's printed sum insured (release-set A3)", () => {
-  assert.deepEqual(whole(LUMP).amounts, [["S$300,000", "100% of Lim Ah Kow's sum insured of S$300,000 (CI policy, page 3)"]]);
+  assert.deepEqual(whole(LUMP).amounts, [["S$300,000", "The whole sum insured, printed in CI policy, page 3"]]);
   // Wording that limits it (a cap) is never read as the whole sum insured: the claim pays the lesser of 100% of a sum and
   // the cap, and the Advance Benefit's page does not prove which sum it is (its heading is not the plan row's), so no
   // figure, and never "Up to S$400,000" when his printed sum is S$300,000 (TE #311 round 4).
@@ -1074,7 +1074,7 @@ const planHouse = (sched: string, extra: { page: number; text: string }[] = [], 
 ] });
 const PROPOSAL_ROW = "Comprehensive Critical\n10 10 300,000.00 298.95 10% 269.05\nIllness II";
 test("100% of the Sum Assured is the plan table's own Sum Assured cell, read only where it is plainly the plan's (round 4, A3)", () => {
-  const ok = [["S$300,000", "100% of Lim Ah Kow's sum insured of S$300,000 (Comprehensive Critical Illness II, page 3)"]];
+  const ok = [["S$300,000", "The whole sum insured, printed in Comprehensive Critical Illness II, page 3"]];
   // The table row step's base is the proposal page; its schedule prints the plan's Sum Assured column.
   assert.deepEqual(whole(LUMP, "Lim Ah Kow", PROPOSAL_ROW, "300,000.00", "D1", planHouse(PLAN_SCHED)).amounts, ok);
   // A row above the plan's (a rider printed first) makes it no first row: refused.
@@ -1118,7 +1118,7 @@ test("the 100% fallback never takes another policy's or person's sum, or overrid
   // Under a plan table's Sum Assured column, the CI row's own cell is the CI wording's sum, whatever rows follow it; a death
   // wording never takes it (Critic R127-1, the CI II schedule's shape; round 4 A3).
   const withDeath: Household = { ...HOUSE3, documents: HOUSE3.documents.map((d, i) => i ? d : { ...d, pages: d.pages.map((p) => p.page !== 3 ? p : { ...p, text: p.text + "\nInstalment Premium\t: 470.85\nDeath Benefit\t5,000.00" }) }) };
-  assert.deepEqual(whole(LUMP, "Lim Ah Kow", "Critical Illness Benefit\t300,000.00", "300,000.00", "D1", withDeath).amounts, [["S$300,000", "100% of Lim Ah Kow's sum insured of S$300,000 (CI policy, page 3)"]]);
+  assert.deepEqual(whole(LUMP, "Lim Ah Kow", "Critical Illness Benefit\t300,000.00", "300,000.00", "D1", withDeath).amounts, [["S$300,000", "The whole sum insured, printed in CI policy, page 3"]]);
   const deathToo: Household = { ...withDeath, documents: withDeath.documents.map((d, i) => i ? d : { ...d, pages: [...d.pages, { page: 11, text: "DEATH BENEFIT\n100% of the Sum Assured will be payable on death." }] }) };
   assert.deepEqual(whole("100% of the Sum Assured will be payable on death.", "Lim Ah Kow", "Death Benefit\t5,000.00", "5,000.00", "D1", deathToo).amounts, []);
   // With one amount line, wording headed by another benefit ("DEATH BENEFIT") never takes the CI line.
@@ -1135,7 +1135,7 @@ test("the 100% fallback never takes another policy's or person's sum, or overrid
   assert.deepEqual(whole(LUMP, "Lim Ah Kow", "Critical Illness Hospital Income\t300,000.00", "300,000.00", "D1", income).amounts, []);
   // A premium line on the page is not a second benefit amount.
   const withPremium: Household = { ...HOUSE3, documents: HOUSE3.documents.map((d, i) => i ? d : { ...d, pages: d.pages.map((p) => p.page !== 3 ? p : { ...p, text: p.text + "\nInstalment Premium\t: 470.85" }) }) };
-  assert.deepEqual(whole(LUMP, "Lim Ah Kow", "Critical Illness Benefit\t300,000.00", "300,000.00", "D1", withPremium).amounts, [["S$300,000", "100% of Lim Ah Kow's sum insured of S$300,000 (CI policy, page 3)"]]);
+  assert.deepEqual(whole(LUMP, "Lim Ah Kow", "Critical Illness Benefit\t300,000.00", "300,000.00", "D1", withPremium).amounts, [["S$300,000", "The whole sum insured, printed in CI policy, page 3"]]);
   // Wording that deducts, pro-rates, excludes or aggregates is not the whole sum (TE #103 A5).
   for (const words of ["after deducting any amount already paid", "pro-rated by age", "in proportion to the loss", "excluding any Advance Payment", "net of any claim paid", "in the aggregate"]) {
     const H: Household = { ...HOUSE3, documents: HOUSE3.documents.map((d, i) => i ? d : { ...d, pages: [...d.pages, { page: 10, text: `TOTAL DISABLEMENT\n100% of the Sum Assured, ${words}.` }] }) };
@@ -2939,7 +2939,9 @@ test("for a question about the documents, a point about one person's files is th
     "Tan Mei Ling has 3 documents linked in DearPolicy: Certificate; Scheme terms; Policy illustration."]);
   const H: Household = { ...HOUSE, members: [...HOUSE.members, { name: "Lim Xiao Ming", relationship: "child" }] };
   assert.deepEqual(verifyAnswer(H, readModelAnswer({ bottomLine: "b", nextSteps: [], question: null, statements: [{ kind: "fact", text: "Xiao Ming has none.", person: "Lim Xiao Ming", document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null }] })!, ["show our files"]).answer.statements!.map((x) => x.text),
-    ["No document is linked to Lim Xiao Ming in DearPolicy."]);
+    // "Show our files" is the household's list (#936): every member with documents follows the one the model named.
+    ["No document is linked to Lim Xiao Ming in DearPolicy.", "Lim Ah Kow has 3 documents linked in DearPolicy: Certificate; Scheme terms; Policy illustration.",
+      "Tan Mei Ling has 3 documents linked in DearPolicy: Certificate; Scheme terms; Policy illustration."]);
   // Not a question about the documents: an unquoted point is left out as before.
   assert.deepEqual(ask([{ text: "Lim Ah Kow has 2 documents.", person: "Lim Ah Kow" }], "how much for a broken wrist"), []);
 });
