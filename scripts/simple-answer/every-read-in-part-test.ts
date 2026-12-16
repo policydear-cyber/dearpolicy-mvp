@@ -97,6 +97,18 @@ for (const said of ["Grace's documents were all read.", "Every document for Grac
   });
 for (const said of ["Daniel's documents were all read.", "Every document for Daniel was read.", "Grace's documents were not all read.", "Grace's documents were read in part."])
   test(`C12 control: "${said}" stays (true of that person, or not a claim that all were read)`, () => assert.equal(bottom(house([FULL, PART, DANS]), said), said));
+const DANS_PART = doc("d", "Heron Home", { uploadedFor: "Daniel Tern", linkedPeople: ["Daniel Tern"], unreadablePages: [1] } as Partial<Doc>);
+for (const said of ["Every document was read, including Grace's.", "All documents were read, for example Grace's schedule."])
+  test(`P12 (Critic #939 MED): a household-wide claim naming one person is held to the household: "${said}"`, () => {
+    const out = bottom(house([FULL, DANS_PART]), said);
+    assert.match(out, /^Every document was read, but Heron Home was not read in full\./, out);
+  });
+test("P13 the same household: \"Grace's documents were all read.\" is true of Grace and stays", () =>
+  assert.equal(bottom(house([FULL, DANS_PART]), "Grace's documents were all read."), "Grace's documents were all read."));
+test("C13 control (Critic #939 LOW): a content sentence that only mentions read documents stays", () => {
+  const said = "All amounts for Grace come from documents that were read.";
+  assert.equal(bottom(house([FULL, PART]), said), said);
+});
 console.log(`every read in part: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log(`  FAIL ${f}`);
 if (failures.length) process.exit(1);
