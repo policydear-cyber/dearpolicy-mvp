@@ -739,6 +739,9 @@ jobs:
       - name: An overview answer reads as a list of its policies; no 'also linked to' document lists
         run: npm run simple:lead-list-test
 
+      - name: "Reading-status lines: every file not read in full; whom it is linked to only when that is news"
+        run: npm run simple:read-status-test
+
       - name: "\"Alex is linked to 12 of them\" is held to the library's count of Alex's documents"
         run: npm run simple:linked-count-person-first-test
 
