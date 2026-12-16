@@ -1,5 +1,6 @@
 "use client";
 
+import { stillReadingLine } from "@/lib/benefit-table/person-reading";
 import {askless,groupRiders,ridersLabel} from "@/lib/benefit-table/rider-groups";
 import { Icon } from "@/components/icons";
 import Link from "next/link";
@@ -35,7 +36,9 @@ type Cover={personId:string;coverKey:string;notInForce?:string|null;product:stri
 type Row=SummaryRow&{coverKey:string;source:Source;product?:string|null;coverLine?:boolean;fromSettings?:boolean};
 type Person={id:string;name:string;covers:Cover[];rows:Row[];
   /** The person's schedule lines (what Home's tiles count), from GET /api/benefit-table. Optional: an older server sends none. */
-  scheduleLines?:{policyId:string;category:string}[]};
+  scheduleLines?:{policyId:string;category:string}[];
+  /** The names of this person's documents still being read (GET /api/benefit-table). Optional: an older server sends none. */
+  reading?:string[]};
 type Other={person:string;product:string;cover:string;plan:string|null;source:Source};
 export type BenefitTableData={enabled:true;people:Person[];documents:{id:string;name:string;state:"read"|"read_in_part"|"waiting"|"stalled"|"held"|"table_unread"|"no_table"|"not_readable";hold?:string|null;unreadPages?:number[]}[];
   unmatchedCovers:Other[];illustrationCovers:Other[];
@@ -206,6 +209,12 @@ function NoCoverShown({person,pending}:{person:Person;pending:boolean}){
   const askUpload=!pending&&!person.scheduleLines?.length;
   // Uploading is the household owner's (components/household-role): a confirmed member is told who can, never to do it.
   const canManage=useCanManageHousehold();
+  // Their own document still being read: said by name, and no "Tell us" while nothing can be wrong yet (TE2 round 22).
+  const reading=stillReadingLine(person.name,person.reading??[]);
+  if(reading)return <section className="cov-person" id={`person-${person.id}`} data-testid="table-person">
+    <div className="cov-person-head"><h2>{person.name}</h2></div>
+    <p className="muted cov-reading" data-testid="table-person-reading">{reading}</p>
+  </section>;
   return <section className="cov-person" id={`person-${person.id}`} data-testid="table-person">
     <div className="cov-person-head"><h2>{person.name}</h2></div>
     <p className="muted cov-reading" data-testid="table-person-none">No cover is shown for {person.name} from your documents yet.{askUpload?canManage?<> If a policy covers {person.name}, upload its schedule or certificate on the <Link className="text-link" href="/policies">Documents page</Link>.</>:<span data-testid="table-person-none-member"> If a policy covers {person.name}, the household owner can upload its schedule or certificate.</span>:null}</p>
