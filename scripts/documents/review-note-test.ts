@@ -24,7 +24,8 @@ test("the reason strings tested here are still the ones ingest stores", () => {
 });
 test("benefit rules not read (the local-stack case, and a live model error): its own note, never 'couldn't find the page'", () => {
   assert.deepEqual(keys(BENEFIT), ["benefits"]);
-  assert.match(reviewNotes(BENEFIT)[0].what, /benefit rules/);
+  assert.equal(reviewNotes(BENEFIT)[0].title, "Benefits not read yet");
+  assert.equal(reviewNotes(BENEFIT)[0].step, "Reading it again can try once more.");
 });
 test("an unknown part beside a known one still keeps the old sentence (Test engineer, PR 842)", () => {
   assert.deepEqual(keys(`${BENEFIT}; Something new went wrong`), ["benefits", "source"]);
@@ -85,7 +86,7 @@ test("a note's read-again step is the owner's: a member reads who can act; the n
     assert.doesNotMatch(n.what, /Reading it again/, `${key}: no step in what`);
   }
   const page = readFileSync("app/policies/page.tsx", "utf8");
-  assert.ok(page.includes('<span>{note.what}{note.step ? ` ${canManage ? note.step : "Only the household owner can read it again."}` : ""}</span>'));
+  assert.ok(page.includes('<span>{[note.what, note.step ? (canManage ? note.step : "Only the household owner can read it again.") : ""].filter(Boolean).join(" ")}</span>'));
   assert.equal(stepForMember("One of Ann’s documents was not fully read, so cover in it may be missing here. Documents shows which and what to do."), "One of Ann’s documents was not fully read, so cover in it may be missing here. The household owner can see which and what to do on Documents.");
   assert.equal(stepForMember("Some amounts in one of Ann’s documents couldn’t be confirmed against the page itself, so they are left out of answers. Documents shows which."), "Some amounts in one of Ann’s documents couldn’t be confirmed against the page itself, so they are left out of answers. The household owner can see which on Documents.");
   const notFully = readFileSync("lib/policies/not-fully-read.ts", "utf8");

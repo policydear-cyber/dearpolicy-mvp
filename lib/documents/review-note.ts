@@ -43,7 +43,8 @@ const PARTS: { whole: RegExp; note: ReviewNote | null }[] = [
   // the page leaves it out where that status shows (`BENEFITS_NOTE_KEY`).
   { whole: /DearPolicy could not finish reading this document's benefit rules[^;]*/gi, note: {
     key: "benefits", title: "Benefits not read yet",
-    what: "DearPolicy couldn’t finish reading this document’s benefit rules, so its amounts aren’t on the Benefits page yet.", step: "Reading it again can try once more.",
+    // The title says it; the line only adds what to do (value audit, 16 Dec).
+    what: "", step: "Reading it again can try once more.",
   } },
   // Said elsewhere on the card: nothing more here.
   { whole: /\d+ named insured (?:person is|people are) not linked(?: to a family profile)?/gi, note: null },

@@ -29,11 +29,11 @@ test("shared certificate: the other person shares the premium, and the total say
   await mock(page, [payer, other, alone]);
   await page.goto("/records");
   const bee = page.locator("section.premium-breakdown-panel", { has: page.getByRole("heading", { name: "Ong Bee Lian" }) });
-  await expect(bee.locator(".premium-cost-line")).toHaveText("No separate premium: Ong Bee Lian’s cover shares a premium with Tan Ah Kow. It is counted once, in Tan Ah Kow’s total (see “Not counted in the total” below).");
+  await expect(bee.locator(".premium-cost-line")).toHaveText("No separate premium. Shares a premium counted in Tan Ah Kow’s total.");
   await expect(page.getByText("another family member’s policy")).toHaveCount(0);
   const ahKow = page.locator("section.premium-breakdown-panel", { has: page.getByRole("heading", { name: "Tan Ah Kow" }) });
   await expect(ahKow.getByText("S$55.00").first()).toBeVisible();
-  await expect(ahKow.getByTestId("premium-shared-with")).toHaveText("This total includes a premium that also covers Ong Bee Lian. It is counted once, here, not again under their name.");
+  await expect(ahKow.getByTestId("premium-shared-with")).toHaveText("Includes cover for Ong Bee Lian.");
   await expect(page.getByTestId("premium-shared-with")).toHaveCount(1);
 });
 

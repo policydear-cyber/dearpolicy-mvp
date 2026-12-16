@@ -478,7 +478,9 @@ test("a recent cover whose benefit is 'subject to the waiting period' says so on
   const now = new Date("2026-11-27T04:00:00Z");
   const row = { benefit: "3.1 Critical Illness Benefit", conditions: ["This benefit is subject to the waiting period as stated in Clause 8."] };
   const note = waitingNote({ startDate: "19/10/2026" }, [row], now);
-  assert.ok(note && /waiting period applies/i.test(note) && /may not be payable yet/i.test(note));
+  assert.equal(note, "This cover began less than a year ago, so a waiting period may still apply.");
+  // A printed waiting period with its length is already on the card: no second line (value audit, 16 Dec).
+  assert.equal(waitingNote({ startDate: "19/10/2026" }, [row, { benefit: "x", conditions: ["A waiting period of 90 days applies to the Critical Illness Benefit."] }], now), null);
   assert.ok(!/\d|S\$/.test(note!), "no length, date or amount: the card cannot know them");
   assert.equal(waitingNote({ startDate: "19 October 2026" }, [row], now), note, "any printed date format");
   assert.equal(waitingNote({ startDate: "2026-10-19" }, [row], now), note);
@@ -492,8 +494,11 @@ test("a recent cover whose benefit is 'subject to the waiting period' says so on
   assert.equal(waitingNote({ startDate: "19/10/2026" }, [{ benefit: "Waiting period benefit", conditions: [] }], now), null, "a title alone says nothing about this cover");
   for (const denied of ["No waiting period applies to accidental death.", "Waiting period: nil", "The waiting period is waived for accidents.", "Not subject to any waiting period", "Waiting period: none", "Without a waiting period.", "The waiting period does not apply to accidents.", "Waiting period: N/A"])
     assert.equal(waitingNote({ startDate: "19/10/2026" }, [{ benefit: "Death", conditions: [denied] }], now), null, denied);
-  for (const applies of ["This benefit is subject to the waiting period as stated in Clause 8.", "A 90 day waiting period applies.", "Payable after the waiting period of 90 days."])
+  for (const applies of ["This benefit is subject to the waiting period as stated in Clause 8.", "Payable after the waiting period stated in the policy."])
     assert.notEqual(waitingNote({ startDate: "19/10/2026" }, [{ benefit: "CI", conditions: [applies] }], now), null, applies);
+  // Its length printed beside it is already on the card: no second line (value audit, 16 Dec).
+  for (const printed of ["A 90 day waiting period applies.", "Payable after the waiting period of 90 days."])
+    assert.equal(waitingNote({ startDate: "19/10/2026" }, [{ benefit: "CI", conditions: [printed] }], now), null, printed);
   const at = (c: string) => waitingNote({ startDate: "19/10/2026" }, [{ benefit: "X", conditions: [c] }], now);
   for (const zero of ["A waiting period of 0 days applies.", "0-day waiting period applies.", "Zero waiting period applies.", "There is no 30 day waiting period.", "Not applicable: the waiting period applies."]) assert.equal(at(zero), null, zero);
   for (const w of ["nil", "none", "without", "waived", "waiver", "exempt", "n/a", "nor", "never", "does not", "doesn't", "not", "no"]) assert.equal(at(`The waiting period applies, ${w}.`), null, `negation word: ${w}`);

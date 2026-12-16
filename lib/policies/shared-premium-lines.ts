@@ -14,9 +14,9 @@ export function sharedElsewhereHeadline(name: string, elsewhere: { name: string;
   const owners = [...new Set(elsewhere.map((c) => c.owner).filter((o) => o && o !== name))];
   const known = owners.filter((o) => o !== FALLBACK), unknown = owners.length > known.length || !owners.length;
   const one = new Set(elsewhere.map((c) => c.name)).size <= 1;
-  const who = andList(unknown ? [...known, FALLBACK] : known);
-  const where = !known.length ? "their total" : andList([...known.map((o) => o + "’s"), ...(unknown ? [FALLBACK + "’s"] : [])]) + (known.length + (unknown ? 1 : 0) === 1 ? " total" : " totals");
-  return "No separate premium: " + name + "’s cover shares " + (one ? "a premium" : "premiums") + " with " + who + ". " + (one ? "It is" : "They are") + " counted once, in " + where + " (see “Not counted in the total” below).";
+  const whose = [...known, ...(unknown ? [FALLBACK] : [])];
+  // Short (DC 16 Dec: no over-explaining): that it is shared, and whose total counts it.
+  return "No separate premium. Shares " + (one ? "a premium" : "premiums") + " counted in " + andList(whose.map((o) => o + "’s")) + (whose.length === 1 ? " total." : " totals.");
 }
 
 type PersonLike = { id: string; display_name: string; premiums: { countedElsewhere?: { name: string; owner: string; paid?: true }[] } };
@@ -30,5 +30,5 @@ export function sharedWith(person: PersonLike, people: PersonLike[]): string[] {
 /** The line under a total that includes a premium shared with other people. */
 export function sharedWithLine(names: string[]): string | null {
   if (!names.length) return null;
-  return "This total includes a premium that also covers " + andList(names) + ". It is counted once, here, not again under " + (names.length === 1 ? "their name" : "their names") + ".";
+  return "Includes cover for " + andList(names) + ".";
 }

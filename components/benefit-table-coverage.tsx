@@ -291,7 +291,7 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
   return <div className="page cov">
     <header className="page-header"><div>
       <h1><span className="title-icon"><Icon name="ledger"/></span>Who is covered for what</h1>
-      <p className="lead">Read from your documents. Tap a page number to see where it&rsquo;s printed.</p>
+      <p className="lead">Tap a page number to see where it&rsquo;s printed.</p>
     </div></header>
     {waiting.length?<div className="unread-documents" role="status"><div><strong>{waiting.length===1?"One document is":`${waiting.length} documents are`} still being read.</strong>
       <span>{waiting.map(d=>d.name).join(", ")}. {waiting.length===1?"Its benefits show":"Their benefits show"} here when DearPolicy has finished.</span></div></div>:null}

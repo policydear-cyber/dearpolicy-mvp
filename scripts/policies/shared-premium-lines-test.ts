@@ -9,22 +9,22 @@ const at = (...owners: string[]) => owners.map((owner) => ({ name: "CI plan", ow
 const person = (id: string, display_name: string, owners: string[] = []) => ({ id, display_name, premiums: { countedElsewhere: owners.map((owner) => ({ name: "CI plan", owner })) } });
 
 ok("one owner: shares one premium, counted once in their total", () => {
-  assert.equal(sharedElsewhereHeadline("Bea", at("Al", "Al")), "No separate premium: Bea’s cover shares a premium with Al. It is counted once, in Al’s total (see “Not counted in the total” below).");
+  assert.equal(sharedElsewhereHeadline("Bea", at("Al", "Al")), "No separate premium. Shares a premium counted in Al’s total.");
 });
 ok("two owners: both named, both totals", () => {
-  assert.equal(sharedElsewhereHeadline("Bea", at("Al", "Cy")), "No separate premium: Bea’s cover shares a premium with Al and Cy. It is counted once, in Al’s and Cy’s totals (see “Not counted in the total” below).");
+  assert.equal(sharedElsewhereHeadline("Bea", at("Al", "Cy")), "No separate premium. Shares a premium counted in Al’s and Cy’s totals.");
 });
 ok("unknown owner: never a made-up name, never 'another family member's policy'", () => {
   const h = sharedElsewhereHeadline("Bea", at("another family member"));
-  assert.match(h, /shares a premium with another family member\. It is counted once, in their total/);
+  assert.equal(h, "No separate premium. Shares a premium counted in another family member’s total.");
   assert.doesNotMatch(h, /policy/);
   assert.equal(sharedElsewhereHeadline("Bea", []), h);
 });
 ok("two shared policies: premiums, they are", () => {
-  assert.equal(sharedElsewhereHeadline("Bea", [{ name: "CI plan", owner: "Al" }, { name: "Life plan", owner: "Al" }]), "No separate premium: Bea’s cover shares premiums with Al. They are counted once, in Al’s total (see “Not counted in the total” below).");
+  assert.equal(sharedElsewhereHeadline("Bea", [{ name: "CI plan", owner: "Al" }, { name: "Life plan", owner: "Al" }]), "No separate premium. Shares premiums counted in Al’s total.");
 });
 ok("a named owner and an unknown one: both said (Critic LOW 2)", () => {
-  assert.equal(sharedElsewhereHeadline("Bea", [{ name: "CI plan", owner: "Al" }, { name: "Life plan", owner: "another family member" }]), "No separate premium: Bea’s cover shares premiums with Al and another family member. They are counted once, in Al’s and another family member’s totals (see “Not counted in the total” below).");
+  assert.equal(sharedElsewhereHeadline("Bea", [{ name: "CI plan", owner: "Al" }, { name: "Life plan", owner: "another family member" }]), "No separate premium. Shares premiums counted in Al’s and another family member’s totals.");
 });
 ok("the payer's total names who else it covers, once each", () => {
   const al = person("1", "Al"), bea = person("2", "Bea", ["Al", "Al"]), cy = person("3", "Cy", ["Al"]), di = person("4", "Di", ["Ed"]);
@@ -38,6 +38,6 @@ ok("a person is never said to share with themself", () => {
 });
 ok("line under the total", () => {
   assert.equal(sharedWithLine([]), null);
-  assert.equal(sharedWithLine(["Bea"]), "This total includes a premium that also covers Bea. It is counted once, here, not again under their name.");
-  assert.equal(sharedWithLine(["Bea", "Cy"]), "This total includes a premium that also covers Bea and Cy. It is counted once, here, not again under their names.");
+  assert.equal(sharedWithLine(["Bea"]), "Includes cover for Bea.");
+  assert.equal(sharedWithLine(["Bea", "Cy"]), "Includes cover for Bea and Cy.");
 });
