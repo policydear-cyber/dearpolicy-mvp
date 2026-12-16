@@ -1621,6 +1621,30 @@ export function otherLifeColumn(column: string | null, person: string, names: st
   if (!namedExactly && headed.some((n) => alikeNames(lifeWords(n), own))) return null;
   return `printed in the column headed "${column.trim()}", another person on this document`;
 }
+/** Why a row whose own label names another insured person of its document is not this person's, or null (new-household
+ * score round 25: after the household said a certificate's second name is not its family, that person's row "Critical
+ * Illness (<name>) S$70,000" was shown under the one person left on the certificate; also when that person was never added).
+ * Only the row's own label (never its section: a shared table's "Member: <name>" heading holds the dependants' rows too),
+ * only a full name (two or more words) the document prints a cover for, every word of it in the label. Never when the label
+ * also names this person in their own right (a joint row), never on a payor, waiver, policyholder, owner, nominee or beneficiary row, or one
+ * "payable to" someone (it names the payer or payee, not whose cover it is; Test engineer D1 on #916), and never for another spelling of this person's own name (alikeNames), unless the
+ * document prints this person's name exactly too: then the longer name is someone else (Critic LOW on #916: "Kai Ren" is
+ * never shown "(Kai Ren Lo)"'s row). Withhold-only: the row is left off this person's table with the reason
+ * (notForPerson); the other person's line stays under "Also in your documents". */
+const PAYER_WORDS = /\b(?:payor|payer|waiver|waive[sd]?|policy\s*holder|policyholder|proposer|owner|nominee|nominated|beneficiar(?:y|ies)|trustee|assignee|(?:payable|paid|pays?)\s+to)\b/i;
+export function otherLifeLabel(b: { benefit: string }, person: string, ownName: string, lives: string[]): string | null {
+  if (PAYER_WORDS.test(b.benefit)) return null;
+  const label = lifeWords(b.benefit);
+  const inLabel = (w: string[]) => w.length >= 2 && w.every((x) => label.includes(x));
+  const own = [lifeWords(person), lifeWords(ownName)].filter((w) => w.length);
+  const ownExact = lives.some((n) => own.some((o) => sameWords(lifeWords(n), o)));
+  const hits = lives.filter((n) => { const w = lifeWords(n);
+    return inLabel(w) && !own.some((o) => sameWords(w, o)) && (ownExact || !own.some((o) => alikeNames(w, o))); });
+  if (!hits.length) return null;
+  // This person named in their own right, not only as part of the other name ("Kai Ren" inside "Kai Ren Lo").
+  if (own.some((o) => inLabel(o) && !hits.some((h) => o.every((x) => lifeWords(h).includes(x))))) return null;
+  return `its label names ${hits[0].trim()}, another person on this document`;
+}
 /** The role the document that prints this person's cover gives them (check.ts roles), by their name as printed there. */
 function printedRoleOf(readings: CheckedReading[], c: PersonCover): Role | null {
   const roles = readings.find((x) => x.documentId === c.source.documentId)?.roles;
@@ -1940,6 +1964,10 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       // column; second review round, 12 Dec: one person's accidental death sum showed under the other person too).
       const lifeWhy = r.documentId !== c.source.documentId ? null : otherLifeColumn(b.column, c.person, [...r.namedPeople, ...(r.coverPeople ?? [])]);
       if (lifeWhy) { notForPerson.push({ personId: p.id, benefit: b.benefit, section: b.section, column: b.column, why: lifeWhy, source: b.source }); continue; }
+      // A row whose own label names another insured person of its document is that person's, whoever the household matched
+      // (or did not match) them to: never shown under someone else (round 25).
+      const labelWhy = otherLifeLabel(b, c.person, p.name, [...r.covers.map((x) => x.person), ...(r.coverPeople ?? [])]);
+      if (labelWhy) { notForPerson.push({ personId: p.id, benefit: b.benefit, section: b.section, column: b.column, why: labelWhy, source: b.source }); continue; }
       const roleWhy = r.documentId !== c.source.documentId ? null : roleColumnProblem(b.column, r.benefits.filter((x) => norm(x.section) === norm(b.section)).map((x) => x.column), printedRoleOf(readings, c));
       if (roleWhy) { notForPerson.push({ personId: p.id, benefit: b.benefit, section: b.section, column: b.column, why: roleWhy, source: b.source }); continue; }
       const sibling = r.documentId === c.source.documentId ? shareBaseCover(b, c, p.covers) : null;
