@@ -62,7 +62,9 @@ export type PremiumSummary = { monthly: number; annual: number; cashAnnual: numb
   /** Policies on file with no premium evidence: the total leaves them out. */
   missing: string[]; complete: boolean; note: string | null;
   /** True when uploading a document could get a left-out premium counted (lib/policies/left-out-upload.ts). */
-  uploadCanHelp?: boolean };
+  uploadCanHelp?: boolean;
+  /** Every premium left out is one its document says the employer pays, and nothing else is missing: no upload is asked for. */
+  employerPaidOnly?: boolean };
 
 // "S$1,050.00 is payable from MediSave" (amount first) or "MediSave
 // deduction S$1,050" (amount after). The amount-first form is tried first so
@@ -237,8 +239,51 @@ const gone = (c: TablePremiumCover) => !!c.ended || !!c.notInForce;
  * cover the reading gave no number still has its document's), and whether its pages
  * say the policy lapsed or ended (lib/chat/policy-status.ts printedStatus). */
 export type TablePremiumDocument = { insurer: string | null; policyNumber?: string | null; lapsedOrEnded: boolean;
+  /** Its pages print, plainly, that the employer pays the premium (employerPaysPremium). */
+  employerPaid?: boolean;
   /** Pages that say the policy ended (ENDED_WORDS): a premium printed on one is not a current cost. */
   endedPages?: number[] };
+/** A sentence that says, plainly and of the premium itself, that the employer pays it ("Premium is paid by the employer",
+ * "Premiums are fully borne by your employer"). Never one that hedges, shares or denies it ("not paid by", "unless", "if",
+ * "part of", "employee contribution"): when unsure, nothing is said and the usual line stays (TE2 round 36 #2). */
+const EMPLOYER_PAYS = /\bpremiums?\b[^.;\n]{0,40}?\b(?:is|are)\s+(?:(?:fully|entirely|wholly)\s+)?(?:paid|borne|funded)\s+(?:in\s+full\s+|fully\s+|entirely\s+|wholly\s+)?by\s+(?:the\s+|your\s+)?employer\b/i;
+const EMPLOYER_HEDGE = /\b(?:not|no|unless|if|except|partly|partially|part|portion|share|shared|contribut\w*|co-?pay\w*|until|when|whether|may|might|only|first|years?|staff|grades?|employees?|dependa?ents?|spouse|child(?:ren)?|family|eligible|category|class|level|above|below)\b/i;
+/** Any sentence that puts a premium or its cost on someone other than the employer ("premium for dependants is paid by the
+ * employee", "deducted from your salary", "optional at your own cost") means the document does not say the employer pays
+ * for everyone on it: no employer-paid reason at all (TE2 #956). */
+const SELF_PAYS_PARTY = /\b(?:members?|member's|insured|life\s+assured|participants?|employees?|dependa?ents?|spouses?|child(?:ren)?|family|salary|payroll|insured\s+person|policyholder|you|your)\b/i;
+const PREMIUM_WORD = /\b(?:premiums?|costs?|contributions?|charges?)\b/i;
+const SELF_PAYS_ANY = /\b(?:own\s+(?:cost|expense|account)|your\s+(?:cost|expense)|deducted\s+from|payroll\s+deduction|salary\s+deduction|self-?funded|employee-?paid|voluntary)\b/i;
+/** A premium amount anywhere else in the document (PDF tables split label and figure across lines): "Premium for dependants:
+ * S$420 a year", "Dependant cover: S$35 per month", "Top-up premium S$200 is deducted via GIRO" (TE2 #956). */
+const MONEY = String.raw`(?:S\$|US\$|RM|MYR|SGD|USD|\$)\s?\d`;
+const PREMIUM_AMOUNT = new RegExp(String.raw`\b(?:premiums?|contributions?|giro|deducted|payable|instal(?:l)?ments?)\b[^.;]{0,60}?${MONEY}`, "i");
+/** A figure followed by a premium word on its own line ("S$200 premium deducted"): never across lines, where the next
+ * line's heading is a different thing. */
+const AMOUNT_THEN_PREMIUM = new RegExp(String.raw`${MONEY}[\d,.]*[^.;\n]{0,40}?\b(?:premiums?|contributions?|giro|deducted|payable)\b`, "i");
+const RECURRING_AMOUNT = new RegExp(String.raw`${MONEY}[\d,.]*\s*(?:(?:per|a|an|each|\/)\s*(?:month|year|annum|quarter|mth|yr)\b|(?:monthly|annually|yearly|quarterly|p\.?\s?a\.?)(?![a-z]))`, "i");
+/** Anything paid by or from someone the line does not show is the employer ("payable by the member", "borne by Mr Tan",
+ * "deducted from your pay"); the insurer paying benefits ("payable by the insurer", "by the Company", "by us") is not a
+ * payer of premium (Critic #956). */
+const OTHER_PAYER = /\b(?:paid|payable|borne|funded|deducted|recovered|collected|charged)\s+(?:in\s+full\s+|fully\s+)?(?:by|from)\s+(?!(?:the\s+|your\s+)?(?:employer|insurer|company|insurance\s+company)\b|us\b|we\b)\S/i;
+/** Extra cover the household can add or buy: "Additional cover", "Dependant cover can be added", "optional top-up plan". */
+const EXTRA_COVER = /\b(?:additional|dependa?ants?|spouse|child(?:ren)?|top-?up|optional|voluntary)\b[^.;]{0,40}\b(?:cover|coverage|plan|benefits?)\b[^.;]{0,80}\b(?:pay\w*|paid|cost\w*|rates?|premiums?|charges?|added|buy|purchase\w*)\b/i;
+/** Any other line about a premium or what the household might pay or buy. The employer-paid reason is given only when the
+ * employer line is the document's only word on premiums: wordings name other payers too many ways to list ("charged to
+ * you", "billed to employee", "Optional dependant cover available"), so anything more keeps the upload ask (TE2 #956). */
+const OTHER_PREMIUM_TALK = /\b(?:premiums?|contributions?|charge[sd]?\s+to|billed|billing|costs?\s+(?:of|for)\s+(?:the\s+)?(?:dependa|spouse|child|family|cover|additional|extra)\w*|buy|purchase\w*|optional|extra|additional|top-?up|voluntary|giro|deducted|deductions?|instal(?:l)?ments?|(?:own|member's|employee's|their|your|his|her)\s+expense|settles?|at\s+(?:the\s+)?(?:member|employee)'s)\b/i;
+export function employerPaysPremium(text: string): boolean {
+  // Veto checks read the document as one run of text, so a label and its figure on separate lines are seen together.
+  const joined = text.replace(/\s+/g, " ");
+  const runs = joined.split(/(?<=[.;])\s+/);
+  if (SELF_PAYS_ANY.test(joined) || PREMIUM_AMOUNT.test(joined) || AMOUNT_THEN_PREMIUM.test(text) || RECURRING_AMOUNT.test(joined)) return false;
+  if (runs.some((s) => PREMIUM_WORD.test(s) && !EMPLOYER_PAYS.test(s) && /\b(?:paid|payable|borne|funded|deducted)\b/i.test(s) && SELF_PAYS_PARTY.test(s))) return false;
+  // Any premium said to be paid by or from someone who is not the employer ("payable by the member", "borne by Mr Tan").
+  if (runs.some((s) => OTHER_PAYER.test(s) || EXTRA_COVER.test(s))) return false;
+  const lines = text.split(/(?<=[.;])\s+|\n+/);
+  if (lines.some((s) => !EMPLOYER_PAYS.test(s) && OTHER_PREMIUM_TALK.test(s))) return false;
+  return lines.some((s) => EMPLOYER_PAYS.test(s) && !EMPLOYER_HEDGE.test(s));
+}
 /** Words that say a policy has ended, said of it rather than of what may happen: "terminated with effect from", "cancelled
  * your policy", "surrendered on", "void from inception", "no longer in force", an undated "has lapsed" (Critic R293 H1). */
 export const ENDED_WORDS = /\b(?:terminated|cancell?ed|surrendered)\b|\bvoid\s+(?:from|ab\s+initio)\b|\bno\s+longer\s+in\s+force\b|\b(?:has|had|have)\s+(?:been\s+)?lapsed\b|\blapsed\s+on\b/i;
@@ -288,7 +333,7 @@ function samePolicy(a: PolicyHint, b: PolicyHint): "same" | "maybe" | "different
  * premium is already counted, two documents give it a premium, or how often or in what currency it is paid is not plain. */
 /** What a left-out premium's document does not say, when it is exactly one thing. */
 export type Unsaid = "frequency" | "currency";
-export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" | "two_documents" | "unclear" | "unread" | "unread_old" };
+export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" | "two_documents" | "unclear" | "unread" | "unread_old" | "employer_paid" };
 
 /** A list in a Payments note: the first four, and how many more there are ("A, B, C, D and 2 more"). Nothing a total
  * leaves out is dropped from its note without being counted (TE, #719). */
@@ -303,6 +348,7 @@ export function tableLeftOutNote(tableLeftOut: TableLeftOut[], unsaid: Map<strin
     unclear: ["its document does not say plainly how often, or in what currency, the premium is paid", "their documents do not say plainly how often, or in what currency, the premiums are paid"],
     two_documents: ["two of its documents print a premium, and which is current is not known", "two of their documents print a premium, and which is current is not known"],
     unread: ["no premium could be read from its documents", "no premium could be read from their documents"],
+    employer_paid: ["its document prints that the employer pays the premium", "their documents print that the employer pays the premiums"],
     unread_old: ["no premium could be read from its documents, which may not show the policy as it is now", "no premium could be read from their documents, which may not show the policies as they are now"],
   };
   // A premium left out for one plain reason says that reason: "does not say how often", never "how often, or in what
@@ -555,7 +601,7 @@ export function unreadPremiumCovers(covers: TablePremiumCover[], counted: Pick<P
     if (!kept.length) continue;
     const doc = kept[0].entry.doc;
     const name = [...new Set([...kept].sort((a, b) => Number(a.old) - Number(b.old)).map((k) => k.entry.cover.product?.trim()).filter((x): x is string => !!x))].join(" and ") || (doc.insurer ? doc.insurer + " policy" : "one policy");
-    out.push({ name, why: kept.some((k) => k.maybe) ? "maybe_counted" : kept.every((k) => k.old) ? "unread_old" : "unread" });
+    out.push({ name, why: kept.some((k) => k.maybe) ? "maybe_counted" : kept.every((k) => k.entry.doc.employerPaid) ? "employer_paid" : kept.every((k) => k.old) ? "unread_old" : "unread" });
   }
   return out;
 }
@@ -604,6 +650,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) ORDER BY page_number`, [accountId, ids]);
     const todayIso = isoOfDay(table.today);
     documents = new Map(docs.rows.map((d) => [d.id, { insurer: d.insurer, policyNumber: d.policy_number,
+      employerPaid: employerPaysPremium(pages.rows.filter((p) => p.policy_id === d.id).map((p) => p.text).join("\n")),
       endedPages: pages.rows.filter((p) => p.policy_id === d.id && ENDED_WORDS.test(p.text)).map((p) => p.page_number),
       lapsedOrEnded: ["lapsed"].includes(printedStatus(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text })), d.expiry, todayIso).state) }]));
     ({ items: fromTable, leftOut: tableLeftOut, unsaid } = tablePremiumItems(table.covers.filter((c) => documents.has(c.source.documentId)), r.rows, member, table.today, documents));
@@ -687,5 +734,6 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     : null;
   const tableNote = tableLeftOutNote(tableLeftOut, unsaid, !!(missingNote || shortNote || unclearNote));
   const note = [missingNote, shortNote, unclearNote, tableNote, elsewhereNote].filter(Boolean).join(" ") || null;
-  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.length === 0 && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut) };
+  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.length === 0 && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut),
+    ...(tableLeftOut.length && tableLeftOut.every((x) => x.why === "employer_paid") && !missing.length && !unclear.length && !items.length && !oneOff.length ? { employerPaidOnly: true } : {}) };
 }

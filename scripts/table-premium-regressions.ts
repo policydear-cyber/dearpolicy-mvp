@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { firstFourAndMore, premiumsPerYear, tableLeftOutNote, tablePremiumItems, unreadPremiumCovers, type TablePremiumCover, type TablePremiumDocument } from "@/lib/policies/premium-summary";
+import { employerPaysPremium, firstFourAndMore, premiumsPerYear, tableLeftOutNote, tablePremiumItems, unreadPremiumCovers, type TablePremiumCover, type TablePremiumDocument } from "@/lib/policies/premium-summary";
 import { checkReading, stackedPremiumLines } from "@/lib/benefit-table/check";
 import { printedDay } from "@/lib/benefit-table/dates";
 
@@ -580,4 +580,43 @@ test("the currency-not-stated note names each policy once and counts those beyon
   assert.equal(unstatedCurrencyNote(["A", "B", "C", "D"], false), "The total leaves out A, B, C, D: their records do not say which currency the premium is in.");
   assert.equal(unstatedCurrencyNote(["A", "B", "C", "D", "E"], false), "The total leaves out A, B, C, D and 1 more: their records do not say which currency the premium is in.");
   assert.equal(unstatedCurrencyNote(["A", "B", "C", "D", "E", "F", "A", "G"], false), "The total leaves out A, B, C, D and 3 more: their records do not say which currency the premium is in.");
+});
+
+test("a certificate that plainly prints the employer pays the premium: said so, no upload asked (TE2 round 36 #2)", () => {
+  for (const yes of ["Premium is paid by the employer.", "Premiums are fully borne by your employer.", "Note: premiums are funded by the employer"])
+    assert.equal(employerPaysPremium("Group Hospital and Surgical\n" + yes), true, yes);
+  for (const no of ["Premium is not paid by the employer.", "If the premium is paid by the employer, no receipt is issued.", "Part of the premium is paid by the employer.",
+    "Premium is paid by the employer and the employee contribution is S$20.", "The employer may pay the premium.", "Premium is paid by the employee.", "Paid by employer",
+    // TE2 #956: the employer pays for some people only; a dependant must never be told the employer pays.
+    "Premium for the employee is paid by the employer; premium for dependants is paid by the employee.",
+    "Employee premium is paid by the company. Dependant premiums are deducted from your salary.",
+    "Premium is paid by the employer. Spouse and children cover is optional at your own cost.",
+    "Premium is paid by the employer for the first year only.", "Premium is paid by the employer for staff in Grade A and above.",
+    "Premium is paid by the employer.\nPremiums for dependants are payable by the insured person.",
+    // A premium amount elsewhere, even split across table lines or with no paid-by words (TE2 #956 round 2).
+    "Premium is paid by the employer.\nPremium for dependants:\nS$420 a year, payable by the insured person.",
+    "Premium is paid by the employer.\nDependant cover: S$35 per month.", "Premium is paid by the employer.\nTop-up plan premium S$200 a year is deducted via GIRO.",
+    "Premium is paid by the employer.\nMonthly premium\nS$12.50",
+    // Any other payer, named in any words (Critic #956), and "the Company", which a wording uses for the insurer.
+    "Premium is paid by the employer. Additional premium for riders is payable by the member.", "Premium is paid by the employer\nPremium for additional cover is borne by Mr Tan.",
+    "Basic premium is paid by the employer and the extra premium is deducted from your salary.", "Premium is paid by the Company.",
+    "Premium is paid by the employer for employees only; dependants pay their own.",
+    "Premium is paid by the employer. Additional cover is payable by the insured.",
+    "Premium is paid by the employer. Dependant cover can be added by the member at a rate shown in the brochure.",
+    // TE2 #956 round 4: any other word on premiums or buying cover keeps the upload ask.
+    "Premium is paid by the employer. Premiums for your spouse are charged to you.", "Premium is paid by the employer.\nSpouse premium: billed to employee.",
+    "Premium is paid by the employer. You may buy extra cover for your family.", "Premium is paid by the employer.\nOptional dependant cover available.",
+    "Premium is paid by the employer. Dependant cover at member's expense.", "Premium is paid by the employer. The member settles their share."])
+    assert.equal(employerPaysPremium(no), false, no);
+  // Sums insured and daily benefits printed with no premium word or period keep the employer-paid reason.
+  assert.equal(employerPaysPremium("Group Term Life\nSum insured S$200,000\nRoom and board S$100 per day\nPremium is paid by the employer."), true);
+  assert.equal(employerPaysPremium("Group Hospital and Surgical\nSurgical expenses: as charged\nDeductible: S$3,000 per policy year\nInsured: Maya Tan (dependant)\nPremium is paid by the employer."), true);
+  // The insurer paying benefits is not another premium payer.
+  assert.equal(employerPaysPremium("Premium is paid by the employer.\nBenefits are payable by the Company to the insured member."), true);
+  const none = { premium: null, premiumFrequency: null, premiumCurrency: null };
+  const docs = new Map<string, TablePremiumDocument>([["grp", { insurer: "Meridian General", lapsedOrEnded: false, employerPaid: true }], ["own", { insurer: "Coral", lapsedOrEnded: false }]]);
+  assert.deepEqual(unreadPremiumCovers([cover({ ...none, doc: "grp", product: "Group Hospital and Surgical" })], [], docs, new Set(), TODAY), [{ name: "Group Hospital and Surgical", why: "employer_paid" }]);
+  assert.deepEqual(unreadPremiumCovers([cover({ ...none, doc: "own", product: "Coral Shield" })], [], docs, new Set(), TODAY), [{ name: "Coral Shield", why: "unread" }]);
+  assert.equal(tableLeftOutNote([{ name: "Group Hospital and Surgical", why: "employer_paid" }], new Map(), false),
+    "The total leaves out Group Hospital and Surgical: its document prints that the employer pays the premium.");
 });
