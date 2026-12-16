@@ -2978,6 +2978,37 @@ const TELL_ME = /^(?:if\b[^,]*,\s*)?(?:please\s+)?(?:tell|let)\s+(?:me|us|dearpo
 function withoutQuestions(text: string, dropped: string[]): string {
   return withoutOrphans(sentences(text ?? ""), asks, dropped);
 }
+/** The model telling the household about their own question's wording ("The question says "I" without a name, so here is
+ * what the documents show for each of you"). The cards already say whose each amount is, and the question below asks who
+ * it is, so the sentence adds nothing (DC, 16 Dec: no "AI-mansplaining"). Only the lead-in goes: what follows "so" is kept
+ * in its own words unless it only introduces what is below ("here is what…", "this shows…"). */
+/** A word of the lead-in: never a digit, a currency mark, a condition or a joining word, so a figure or a condition never
+ * goes with it (Critic #948). */
+const TALK_WORD = String.raw`(?:\s+(?!(?:if|unless|only|when|after|before|except|but|and|then|which|while|until)\b)[^\s\d$.,;:?!]+)`;
+const QUESTION_TALK = new RegExp(String.raw`^\s*(?:(?:the|your)\s+question\s+(?:says|uses|asks|mentions|does\s*n[o’']t|did\s*n[o’']t|is\s*n[o’']t)|you\s+did\s*n[o’']t\s+(?:say|name)|it\s+is\s*n[o’']t\s+clear|as\s+(?:the\s+question|you)\s+did\s*n[o’']t\s+(?:say|name))`
+  + `${TALK_WORD}{0,4}?\\s+(?:["“‘'](?:I|me|my)["”’']|without\\s+(?:a\\s+)?nam(?:e|ing)|nam(?:e|es|ed|ing)\\s+(?:anyone|anybody|someone|a\\s+person|no\\s*one|which\\s+of\\s+you|who)|which\\s+of\\s+you|who\\s+(?:you\\s+mean|is\\s+asking|["“‘']?I["”’']?\\s+(?:is|means|refers))|whose\\s+cover\\s+you\\s+mean)\\b`
+  + `${TALK_WORD}{0,4}(?:\\s*,\\s*so\\s+|\\s+so\\s+|\\s*,\\s*(?=(?:here|both|each)\\b)|\\s*[;—]\\s*|\\s+-\\s+|\\s*[.?!]\\s*$)`, "i");
+/** A leftover that leans on the cut words ("but only Ann…", "which is…", "I assumed…") keeps the whole sentence. */
+const LEANS_ON_TALK = /^(?:but|and|or|which|then|that|i|so)\b/i;
+/** A clause that only introduces what is below: no figure, no second clause (",", ";", ":"), and no word that says what is
+ * or is not covered ("neither", "not", "only", "except"…) (TE2 #948 HIGH 1). */
+const ONLY_INTRODUCES = /^(?:here(?:[’']s|\s+is|\s+are)|below\b|(?:both|each)(?:\s+of\s+you)?\s+(?:are|is)\s+shown\b|th(?:is|e)\s+(?:answer|cards?\s+below)\s+(?:shows?|covers?|gives?|lists?))(?![^.?!]*\b(?:not|no|neither|nor|none|nothing|only|except|unless|but|still|cannot|never|excluded?)\b)(?![^.?!]*n[’']t\b)[^0-9$%,;:—.?!]*[.?!]?\s*$/i;
+export function withoutQuestionTalk(text: string, dropped: string[]): string {
+  const before = dropped.length;
+  const kept = sentences(text ?? "").flatMap((s) => {
+    const m = QUESTION_TALK.exec(s);
+    if (!m) return [s];
+    const rest = s.slice(m[0].length).trim();
+    if (!rest || ONLY_INTRODUCES.test(rest)) { dropped.push(s); return []; }
+    if (LEANS_ON_TALK.test(rest)) return [s];
+    dropped.push(m[0].trim());
+    return [rest[0].toUpperCase() + rest.slice(1)];
+  }).join(" ").trim();
+  // A bottom line that was only this talk keeps the model's own words: an empty one would be filled by a generic line
+  // that can name the wrong people (TE2 #948 HIGH 2).
+  if (!kept && (text ?? "").trim()) { dropped.length = before; return text.trim(); }
+  return kept;
+}
 /** The model's JSON as a ModelAnswer, or null when it is not one. */
 export function readModelAnswer(json: unknown): ModelAnswer | null {
   if (!json || typeof json !== "object") return null;
@@ -3898,7 +3929,16 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
   // A left-out amount is always said, so the household never takes the cards shown for all there is. A left-out point that
   // is not an amount stays in the report only: a line saying a point was left out tells the household nothing they can use.
   if (report.dropped.some((d) => d.kind === "amount")) statements.push({ id: "left-out-amount", kind: "uncertainty", text: LEFT_OUT_AMOUNT, fullText: LEFT_OUT_AMOUNT, conditions: [] });
-  let bottomLine = library(withoutMoney(withoutQuestions(model.bottomLine, report.questionsLeftOut), report.sentencesLeftOut, read));
+  const leftOut = [report.sentencesLeftOut.length, report.questionsLeftOut.length] as const;
+  const lineFrom = (text: string) => library(withoutMoney(withoutQuestions(text, report.questionsLeftOut), report.sentencesLeftOut, read));
+  const talkless = withoutQuestionTalk(model.bottomLine, report.sentencesLeftOut);
+  let bottomLine = lineFrom(talkless);
+  // When the rest of the line goes too (an unbacked figure, a question), the model's own words stay rather than a generic
+  // line that can name the wrong people (TE2 #948 HIGH 2): the talk is only cut when something of the line is left.
+  if (!bottomLine && talkless !== model.bottomLine.trim()) {
+    report.sentencesLeftOut.length = leftOut[0]; report.questionsLeftOut.length = leftOut[1];
+    bottomLine = lineFrom(model.bottomLine);
+  }
   if (recordListsAll) bottomLine = withoutFileCounts(bottomLine, report.sentencesLeftOut);
   const labelled = labelledNumbersRead(citations);
   // Beside the answer's own question, a step that only asks the household to tell DearPolicy more ("If a stay is coming,
