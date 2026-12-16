@@ -17,9 +17,9 @@
  * on #282). And a line that prints its own sum shows a borrowed row's figure only when it is that same sum in the same
  * currency; any other figure is left out and the row says to see the page (TE F1 on #282). */
 
-type Doc = { documentId?: string | null } | null | undefined;
+type Doc = { documentId?: string | null; page?: number | null } | null | undefined;
 type Fig = { kind: string; amount?: number; currency?: string | null };
-type RowLike = { coverKey: string; product?: string | null; benefit: string; percent?: number | null; base?: number | null; figure?: Fig; source?: Doc };
+type RowLike = { coverKey: string; product?: string | null; benefit: string; percent?: number | null; base?: number | null; figure?: Fig; source?: Doc; coverSource?: Doc };
 type CoverLike = { coverKey: string; product: string; cover: string; sumInsured: number | null; currency?: string | null; source?: Doc };
 const sameDocument = (a: Doc, b: Doc) => !!a?.documentId && a.documentId === b?.documentId;
 /** The figure says to see the page instead: a borrowed amount this line does not itself print. */
@@ -61,9 +61,16 @@ export const rowHead = (benefit: string) => benefit.split(/[:：]/u)[0];
 
 const sameWords = (a: Set<string>, b: Set<string>) => a.size > 0 && a.size === b.size && [...a].every((w) => b.has(w));
 
+/** Whether a row was placed under this cover: the same document and page the cover was read from. */
+export const placedUnder = (r: { coverSource?: Doc }, cover: { source?: Doc }) => !r.coverSource?.documentId || !cover.source?.documentId
+  || (r.coverSource.documentId === cover.source.documentId && (r.coverSource.page == null || cover.source.page == null || r.coverSource.page === cover.source.page));
+
 /** The rows a cover's card shows, and, when it shows none, the cover of the same product whose card lists them. */
 export function rowsForCover<R extends RowLike, C extends CoverLike>(cover: C, covers: C[], rows: R[]): { rows: R[]; borrowed: boolean; listedWith: C | null } {
-  const own = rows.filter((r) => r.coverKey === cover.coverKey);
+  // Placed under this very cover: a person may hold two covers of one cover type (two policies of one product, a renewal),
+  // and each card lists only the rows placed under it, never the other policy's (new-household score round 27: an RM 30,000
+  // policy's card listed the RM 80,000 policy's rows). A row placed before covers were recorded on rows keeps the cover type.
+  const own = rows.filter((r) => r.coverKey === cover.coverKey && placedUnder(r, cover));
   if (own.length) return { rows: own, borrowed: false, listedWith: null };
   const product = norm(cover.product);
   const sameProduct = rows.filter((r) => r.coverKey !== cover.coverKey && !!r.product && norm(r.product) === product);
