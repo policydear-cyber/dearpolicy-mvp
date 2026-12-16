@@ -89,7 +89,8 @@ const card = (currencyResolved: boolean, kind = "fact") => renderToStaticMarkup(
 t("a figure whose currency the document does not state says so on its card; others carry no label (TE #101)", () => {
   assert.match(card(false), /Currency not stated/);
   assert.doesNotMatch(card(true), /Currency not stated|illustration|printed amount/);
-  assert.match(card(true, "benefit_terms"), /Depends on your case/);
+  // A printed benefit's figure carries no "Depends on your case" either (DC, 16 Dec: only high-value lines are shown).
+  assert.doesNotMatch(card(true, "benefit_terms"), /Depends on your case|Currency not stated/);
 });
 t("what every amount card would repeat is said once for the answer: whose the amounts are, and the settings currency (Live tester, 13 Dec)", () => {
   assert.equal(SETTINGS_CURRENCY_NOTE, HOUSEHOLD_CURRENCY_NOTE, "the card note compared is the note the server writes");
@@ -132,9 +133,12 @@ t("what every amount card would repeat is said once for the answer: whose the am
     ...["a1", "pt", "a2", "b1"].map((id) => id === "pt" ? { id, kind: "fact", text: "Claims need a form.", fullText: "Claims need a form.", conditions: [] }
       : { id, kind: "benefit_terms", personName: id[0] === "a" ? A : B, text: "Benefit " + id + ".", fullText: "Benefit " + id + ".", conditions: [], charged: true, amount: { text: "S$100", currencyResolved: true, illustration: false }, source: { policyName: "Harbour Plan", page: 1, note: null } })] } as unknown as StructuredAnswer, render: (x: string) => x, prose: [] }));
   assert.equal(count(split, /data-testid="answer-person-run"/g), 0); assert.equal(count(split, /data-testid="answer-card-person"/g), 3);
-  // An amount outside a card: every card keeps its own line, as for the lines above (TE pr731 F1).
+  // An amount outside a card: the answer-wide once-lines are not said (TE pr731 F1), but a run's heading still is. It sits
+  // right above its cards and the run ends at the loose sentence, so it never stands over that amount (DC, 16 Dec: live,
+  // "For <name>" on four cards in a row because one sentence held a percentage).
   const looseRun = view([{ person: A, note: N }, { person: A, note: N }, { person: B, note: N }], [{ id: "x", kind: "fact", text: "Another plan pays S$50.", fullText: "Another plan pays S$50.", conditions: [] }]);
-  assert.equal(count(looseRun, /data-testid="answer-person-run"/g), 0); assert.equal(count(looseRun, /data-testid="answer-card-person"/g), 3);
+  assert.equal(count(looseRun, /data-testid="answer-person-run"/g), 1); assert.equal(count(looseRun, /data-testid="answer-card-person"/g), 1);
+  assert.ok(!looseRun.includes(onePersonLine(A)) && looseRun.indexOf("For " + A) < looseRun.indexOf("S$100") && looseRun.indexOf("Another plan pays S$50") > looseRun.indexOf("S$300"), "the heading is above A's cards; the loose amount comes after every card");
   // A point that names the same person, or an either/or member, between one person's cards also ends the run (TE #882 L1).
   const mk = (id: string, person: string, extra: Record<string, unknown> = {}) => ({ id, kind: "benefit_terms", personName: person, text: "Benefit " + id + ".", fullText: "Benefit " + id + ".", conditions: [], charged: true,
     amount: { text: "S$100", currencyResolved: true, illustration: false }, source: { policyName: "Harbour Plan", page: 1, note: null }, ...extra });
@@ -193,7 +197,9 @@ t("what every amount card would repeat is said once for the answer: whose the am
   for (const o of [{ prose: ["Tan Mei Ling\u2019s other plan pays S$900 for the same event."] }, { prose: ["Another plan pays 12,000 for the same event."] }, { steps: ["Ask Tan Mei Ling to claim S$500 from her plan."] }, { point: "Her plan pays USD 900 instead." }, { point: "Her plan pays RM900 instead." }]) {
     const html = withText(o);
     assert.ok(!html.includes(onePersonLine(A)) && !html.includes(SETTINGS_CURRENCY_ONCE), JSON.stringify(o));
-    assert.equal(count(html, /data-testid="answer-card-person"/g), 2, JSON.stringify(o)); assert.equal(count(html, /data-testid="answer-card-note"/g), 2, JSON.stringify(o));
+    // The cards' own run heading still says whose they are, once, right above them (DC, 16 Dec); the loose figure is not in the run.
+    assert.equal(count(html, /data-testid="answer-card-person"/g), 0, JSON.stringify(o)); assert.equal(count(html, /data-testid="answer-person-run"/g), 1, JSON.stringify(o));
+    assert.equal(count(html, /data-testid="answer-card-note"/g), 2, JSON.stringify(o));
   }
   // Any way a sentence may state an amount counts (TE pr731 retest); an identifier or a plain sentence does not.
   for (const t of ["pays 900 dollars", "nine hundred dollars", "900 SGD", "2,5k", "1.2 million", "10 000", "900/month", "900 a month", "\u4e5d\u767e\u5143", "S$\uff19\uff10\uff10", "pays 900", "sgd 900", "S$900", "within 30 days", "policy 123456", "Sam\u2019s other plan pays S$1000000.", "cover of $2000000", "SGD 12345678"])
@@ -215,52 +221,47 @@ t("what every amount card would repeat is said once for the answer: whose the am
   // An amount with no person whose sentence writes no figure still counts: its figure is drawn from the statement.
   const silent = view([{ person: A, note: N }, { person: A, note: N }], [{ id: "y", kind: "fact", text: "The plan also pays a lump sum.", fullText: "The plan also pays a lump sum.", conditions: [], amount: { text: "S$50", currencyResolved: true, illustration: false } }]);
   assert.ok(!silent.includes(onePersonLine(A)) && !silent.includes(SETTINGS_CURRENCY_ONCE));
-  // With it in the answer nothing is said for "every amount": each card keeps its own name and its own note.
-  assert.equal(count(nameless, /data-testid="answer-card-person"/g), 2); assert.equal(count(nameless, /data-testid="answer-card-note"/g), 2);
+  // With it in the answer nothing is said for "every amount": each card keeps its own note, and the cards' name is said
+  // once by their run's heading, which ends before the nameless amount (DC, 16 Dec).
+  assert.equal(count(nameless, /data-testid="answer-card-person"/g), 0); assert.equal(count(nameless, /data-testid="answer-person-run"/g), 1);
+  assert.ok(nameless.indexOf("answer-person-run") < nameless.indexOf("The plan also pays S$50."));
+  assert.equal(count(nameless, /data-testid="answer-card-note"/g), 2);
   assert.ok(!nameless.includes(onePersonLine(A)) && !nameless.includes(SETTINGS_CURRENCY_ONCE));
 });
 const printedCards = (n: number) => renderToStaticMarkup(createElement(AnswerCards, { answer: { summary: "", bottomLine: "x", nextSteps: [], questions: [], citations: [],
   statements: Array.from({ length: n }, (_, i) => ({ id: "p" + i, kind: "benefit_terms", personName: "Lim Ah Kow", text: "Benefit " + i + ".", fullText: "Benefit " + i + ".", conditions: [], amount: { text: "S$" + (i + 1) + ",000", currencyResolved: true, illustration: false } })) } as unknown as StructuredAnswer, render: (x: string) => x, prose: [] }));
-t("many printed amounts say 'Depends on your case' once above them, not on every card; two keep their own label", () => {
-  const many = printedCards(5);
-  assert.equal((many.match(/Depends on your case/g) ?? []).length, 1, "once");
-  assert.match(many, /data-testid="answer-printed-note"/);
-  assert.equal((many.match(/data-testid="answer-card"/g) ?? []).length, 5, "every amount stays");
-  assert.equal((printedCards(2).match(/Depends on your case/g) ?? []).length, 2, "two cards keep their own label");
-  assert.doesNotMatch(printedCards(2), /answer-printed-note/);
-  assert.match(printedCards(3), /answer-printed-note/, "exactly three printed cards get the note");
-  assert.equal((printedCards(3).match(/Depends on your case/g) ?? []).length, 1);
-  // Critic #595: a worked-out figure beside printed ones is never covered by "the amounts your documents print".
-  const mixed = renderToStaticMarkup(createElement(AnswerCards, { answer: { summary: "", bottomLine: "x", nextSteps: [], questions: [], citations: [],
-    statements: [...Array.from({ length: 3 }, (_, i) => ({ id: "m" + i, kind: "benefit_terms", personName: "Lim Ah Kow", text: "Benefit " + i + ".", fullText: "Benefit " + i + ".", conditions: [], amount: { text: "S$" + (i + 1) + ",000", currencyResolved: true, illustration: false } })),
-      { id: "m9", kind: "calculation", personName: "Lim Ah Kow", text: "For a 4-day stay.", fullText: "For a 4-day stay.", conditions: [], amount: { text: "S$400", currencyResolved: true, illustration: true } }] } as unknown as StructuredAnswer, render: (x: string) => x, prose: [] }));
-  assert.doesNotMatch(mixed, /answer-printed-note/, "no note beside a worked-out figure");
-  assert.equal((mixed.match(/Depends on your case/g) ?? []).length, 3, "each printed card keeps its own label");
-  // A worked-out figure with no person is a plain point, not a card, and still blocks the note.
-  const noPerson = renderToStaticMarkup(createElement(AnswerCards, { answer: { summary: "", bottomLine: "x", nextSteps: [], questions: [], citations: [],
-    statements: [...Array.from({ length: 3 }, (_, i) => ({ id: "q" + i, kind: "benefit_terms", personName: "Lim Ah Kow", text: "Benefit " + i + ".", fullText: "Benefit " + i + ".", conditions: [], amount: { text: "S$" + (i + 1) + ",000", currencyResolved: true, illustration: false } })),
-      { id: "q9", kind: "calculation", text: "For a 4-day stay.", fullText: "For a 4-day stay.", conditions: [], amount: { text: "S$400", currencyResolved: true, illustration: true } }] } as unknown as StructuredAnswer, render: (x: string) => x, prose: [] }));
-  assert.doesNotMatch(noPerson, /answer-printed-note/, "no note beside a worked-out figure that has no person");
-});
-t("premium cards never bring the 'Depends on your case' note: a premium is paid, not claimed (live check, 12 Dec)", () => {
+t("printed amounts carry no 'Depends on your case', on a card or once above them; every amount stays (DC, 16 Dec)", () => {
+  for (const n of [1, 2, 3, 5]) {
+    const out = printedCards(n);
+    assert.doesNotMatch(out, /Depends on your case|answer-printed-note/, `${n} cards`);
+    assert.equal((out.match(/data-testid="answer-card"/g) ?? []).length, n, "every amount stays");
+  }
+  // Premiums, and a premium whose currency is not stated: that currency label is the only one left, and it stays (TE, #716).
   const st = (i: number, charged: boolean) => ({ id: (charged ? "c" : "b") + i, kind: "benefit_terms", personName: "Lim Ah Kow", text: (charged ? "Premium " : "Benefit ") + i + ".", fullText: "x", conditions: [], charged,
     amount: { text: "S$" + (i + 1) + "0", currencyResolved: true, illustration: false } });
   const view = (statements: unknown[]) => renderToStaticMarkup(createElement(AnswerCards, { answer: { summary: "", bottomLine: "x", nextSteps: [], questions: [], citations: [], statements } as unknown as StructuredAnswer, render: (x: string) => x, prose: [] }));
-  const premiums = view(Array.from({ length: 10 }, (_, i) => st(i, true)));
-  assert.doesNotMatch(premiums, /Depends on your case|answer-printed-note/);
-  assert.equal((premiums.match(/data-testid="answer-card"/g) ?? []).length, 10, "every premium stays");
-  // Two benefits beside many premiums keep their own labels: the note needs three printed benefit amounts.
-  const two = view([...Array.from({ length: 4 }, (_, i) => st(i, true)), st(7, false), st(8, false)]);
-  assert.doesNotMatch(two, /answer-printed-note/);
-  assert.equal((two.match(/Depends on your case/g) ?? []).length, 2);
-  // Three benefits beside premiums: the note once, as before.
-  const three = view([...Array.from({ length: 4 }, (_, i) => st(i, true)), st(7, false), st(8, false), st(9, false)]);
-  assert.match(three, /answer-printed-note/);
-  assert.equal((three.match(/Depends on your case/g) ?? []).length, 1);
-  // A premium whose currency the document does not state says so, and still carries no "Depends on your case" (TE, #716).
   const bare = view([{ ...st(0, true), amount: { text: "$150", currencyResolved: false, illustration: false } }]);
   assert.match(bare, /Currency not stated/);
-  assert.doesNotMatch(bare, /Depends on your case/);
+  assert.doesNotMatch(view([...Array.from({ length: 4 }, (_, i) => st(i, true)), st(7, false), st(8, false), st(9, false)]), /Depends on your case|answer-printed-note/);
+});
+t("beside a worked-out figure, printed cards say 'As printed'; with none, no label (TE2 #927 MED)", () => {
+  const pc = (i: number) => ({ id: "m" + i, kind: "benefit_terms", personName: "Lim Ah Kow", text: "Benefit " + i + ".", fullText: "Benefit " + i + ".", conditions: [], amount: { text: "S$" + (i + 1) + ",000", currencyResolved: true, illustration: false } });
+  const worked = { id: "w", kind: "calculation", personName: "Lim Ah Kow", text: "For a 4-day stay.", fullText: "For a 4-day stay.", conditions: [], amount: { text: "S$400", currencyResolved: true, illustration: true } };
+  const view = (statements: unknown[]) => renderToStaticMarkup(createElement(AnswerCards, { answer: { summary: "", bottomLine: "x", nextSteps: [], questions: [], citations: [], statements } as unknown as StructuredAnswer, render: (x: string) => x, prose: [] }));
+  const mixed = view([pc(0), pc(1), worked]);
+  assert.equal((mixed.match(/As printed</g) ?? []).length, 2, "each printed card, not the worked one");
+  assert.doesNotMatch(view([pc(0), pc(1)]), /As printed</);
+  // A premium beside a worked figure is charged, not claimed: no label.
+  assert.doesNotMatch(view([{ ...pc(0), charged: true }, worked]), /As printed</);
+});
+t("one person's cards are headed once even when a loose amount stops the once-lines (live 16 Dec: 'For <name>' on four cards)", () => {
+  const cards = Array.from({ length: 3 }, (_, i) => ({ id: "r" + i, kind: "benefit_terms", personName: "Lim Ah Kow", text: "Benefit " + i + ".", fullText: "Benefit " + i + ".", conditions: [], amount: { text: "S$" + (i + 1) + ",000", currencyResolved: true, illustration: false } }));
+  const loose = { id: "z", kind: "fact", text: "The other plan pays 105% of premiums paid.", fullText: "The other plan pays 105% of premiums paid.", conditions: [] };
+  const out = renderToStaticMarkup(createElement(AnswerCards, { answer: { summary: "", bottomLine: "x", nextSteps: [], questions: [], citations: [], statements: [...cards, loose] } as unknown as StructuredAnswer, render: (x: string) => x, prose: [] }));
+  assert.equal((out.match(/data-testid="answer-person-run"/g) ?? []).length, 1, "one heading above the run");
+  assert.equal((out.match(/data-testid="answer-card-person"/g) ?? []).length, 0, "no name on each card");
+  assert.ok(!out.includes(onePersonLine("Lim Ah Kow")), "no 'every amount below' line: the loose sentence is not a card");
+  assert.ok(out.indexOf("answer-person-run") < out.indexOf("105%"), "the heading is above the cards, the loose sentence after the run");
 });
 t("the prompt tells the model to name a stated, unmet or open condition first, and never to invent one", () => {
   assert.match(SIMPLE_SYSTEM_PROMPT, /documents state that the main cover applies only if a condition holds/);

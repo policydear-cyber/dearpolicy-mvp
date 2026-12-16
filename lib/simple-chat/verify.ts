@@ -36,6 +36,7 @@ import { PERSONAL_AUTHORITY_ROLES } from "@/lib/documents/intelligence";
 import { HOUSEHOLD_CURRENCY_NOTE, householdCurrencyPages } from "@/lib/documents/household-currency";
 import { documentCardTitle } from "@/lib/policies/document-name";
 import { COVER_NOTE, COVER_NOTE_ID, coverNotePattern, isCoverNote, isOldCoverNote } from "@/lib/chat/cover-note";
+import { GENERIC_QUESTION_WHY } from "./plain";
 
 export const LEFT_OUT_AMOUNT = "I left out an amount I couldn’t find printed in your documents.";
 export const LEFT_OUT_FACT = "I left out a point I couldn’t find in your documents.";
@@ -3795,7 +3796,7 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
       ? `Your documents list ${shownAmounts > 1 ? "these benefits" : "this benefit"}${forWhom}.${said ? said.replace(/([^.!?])$/, "$1.") : ""} ${shownAmounts > 1 ? "The amounts are shown below." : "The amount is shown below."}`
       : statements.length ? "Here is what your documents say." : NO_ANSWER;
   }
-  const questions: ChatQuestion[] = question ? [{ id: "simple_question", text: question, type: "text", why: "This helps me answer from the right part of your documents." }] : [];
+  const questions: ChatQuestion[] = question ? [{ id: "simple_question", text: question, type: "text", why: GENERIC_QUESTION_WHY }] : [];
   const answer: StructuredAnswer = {
     mode: "answer", summary: bottomLine, details: [], claimItems: [], nextSteps, confidence: citations.length ? "partial_match" : "insufficient_evidence",
     citations, disclaimer: DISCLAIMER, claimSessionId: null, questions, knownFacts: [], missingFacts: [],
