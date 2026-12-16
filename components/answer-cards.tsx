@@ -136,7 +136,7 @@ const SAY_ONCE_FROM = 2;
 
 /** An amount card: whose it is, the figure, the condition it depends on, its own basis and conditions, and where it
  * comes from as a chip. Nothing that limits the amount moves off its card. */
-function AmountCard({ s, openSource, noPerson = false, noNote = false }: { s: AnswerStatement; openSource: (id: string) => void; noPerson?: boolean; noNote?: boolean }) {
+function AmountCard({ s, openSource, noPerson = false, noNote = false, markPrinted = false }: { s: AnswerStatement; openSource: (id: string) => void; noPerson?: boolean; noNote?: boolean; markPrinted?: boolean }) {
   const a = s.amount!;
   // A benefit's printed terms are not worked out for this event: drawn quieter, never as a figure for the case.
   const printed = s.kind === "benefit_terms";
@@ -155,7 +155,8 @@ function AmountCard({ s, openSource, noPerson = false, noNote = false }: { s: An
           said under every printed figure, or once above many; it told the household nothing the card's own label ("Sum
           insured", "paid per day") and the page's footer ("Your insurer decides any claim") do not (DC, 16 Dec: every line
           shown must be of high value). */}
-      {!a.currencyResolved ? <small>Currency not stated</small> : null}
+      {/* Beside a figure worked out for this case, a printed one says so in words, not by its shading alone (TE2 #927 MED). */}
+      {(markPrinted && printed && !s.charged) || !a.currencyResolved ? <small>{[markPrinted && printed && !s.charged ? "As printed" : null, a.currencyResolved ? null : "Currency not stated"].filter(Boolean).join(" · ")}</small> : null}
     </div>
     {/* With no conditions[] from the server, the whole checked sentence stays on the card; it is never cut client-side. */}
     {!s.conditions?.length && s.fullText && norm(s.fullText) !== norm(s.text) ? <p className="answer-card-condition" data-testid="answer-card-condition">{markless(s, s.fullText)}</p> : null}
@@ -243,6 +244,8 @@ export function AnswerCards({ answer, render, sources, prose = [], after, stepsF
     return kept.length === sentences(full).length ? full : kept.join(" ");
   };
   const cardStatements = statements.filter(asCard);
+  // An answer with a figure worked out for this case: its printed cards are labelled "As printed".
+  const mixedWorked = statements.some((s) => s.amount?.illustration);
   // What every amount card of the answer would say in the same words is said once for the answer: whose the amounts are
   // (only when they are all one person's; with two people each card keeps its own name), and that the currency is the
   // household's setting (only when every card carries that note; otherwise each card that does keeps it on its figure).
@@ -292,7 +295,7 @@ export function AnswerCards({ answer, render, sources, prose = [], after, stepsF
     .filter((d) => d && cardStatements.filter((s) => s.source?.policyName === d).every(settingsOnly)) : [];
   const docsNote = cardStatements.filter((s) => settingsDocs.includes(s.source?.policyName ?? "")).length >= SAY_ONCE_FROM ? settingsDocs : [];
   const one = (s: AnswerStatement) => {
-    if (asCard(s)) return <Fragment key={s.id}>{runHead.has(s.id) ? <p className="answer-card-person answer-person-run" data-testid="answer-person-run">For {runHead.get(s.id)}</p> : null}<AmountCard openSource={openSource} noPerson={!!onePerson || inRun.has(s.id)} noNote={allSettingsCurrency || docsNote.includes(s.source?.policyName ?? "")} s={{ ...s, text: render(s.text), fullText: render(s.fullText ?? ""), basis: s.basis ? render(s.basis) : s.basis }} /></Fragment>;
+    if (asCard(s)) return <Fragment key={s.id}>{runHead.has(s.id) ? <p className="answer-card-person answer-person-run" data-testid="answer-person-run">For {runHead.get(s.id)}</p> : null}<AmountCard openSource={openSource} markPrinted={mixedWorked} noPerson={!!onePerson || inRun.has(s.id)} noNote={allSettingsCurrency || docsNote.includes(s.source?.policyName ?? "")} s={{ ...s, text: render(s.text), fullText: render(s.fullText ?? ""), basis: s.basis ? render(s.basis) : s.basis }} /></Fragment>;
     const text = markless(s, pointText(s));
     if (!text && !s.basis && !s.conditions?.length) return null;
     return <div key={s.id} className={`answer-point${s.kind === "uncertainty" ? " caution" : ""}`}>

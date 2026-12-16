@@ -244,6 +244,16 @@ t("printed amounts carry no 'Depends on your case', on a card or once above them
   assert.match(bare, /Currency not stated/);
   assert.doesNotMatch(view([...Array.from({ length: 4 }, (_, i) => st(i, true)), st(7, false), st(8, false), st(9, false)]), /Depends on your case|answer-printed-note/);
 });
+t("beside a worked-out figure, printed cards say 'As printed'; with none, no label (TE2 #927 MED)", () => {
+  const pc = (i: number) => ({ id: "m" + i, kind: "benefit_terms", personName: "Lim Ah Kow", text: "Benefit " + i + ".", fullText: "Benefit " + i + ".", conditions: [], amount: { text: "S$" + (i + 1) + ",000", currencyResolved: true, illustration: false } });
+  const worked = { id: "w", kind: "calculation", personName: "Lim Ah Kow", text: "For a 4-day stay.", fullText: "For a 4-day stay.", conditions: [], amount: { text: "S$400", currencyResolved: true, illustration: true } };
+  const view = (statements: unknown[]) => renderToStaticMarkup(createElement(AnswerCards, { answer: { summary: "", bottomLine: "x", nextSteps: [], questions: [], citations: [], statements } as unknown as StructuredAnswer, render: (x: string) => x, prose: [] }));
+  const mixed = view([pc(0), pc(1), worked]);
+  assert.equal((mixed.match(/As printed</g) ?? []).length, 2, "each printed card, not the worked one");
+  assert.doesNotMatch(view([pc(0), pc(1)]), /As printed</);
+  // A premium beside a worked figure is charged, not claimed: no label.
+  assert.doesNotMatch(view([{ ...pc(0), charged: true }, worked]), /As printed</);
+});
 t("one person's cards are headed once even when a loose amount stops the once-lines (live 16 Dec: 'For <name>' on four cards)", () => {
   const cards = Array.from({ length: 3 }, (_, i) => ({ id: "r" + i, kind: "benefit_terms", personName: "Lim Ah Kow", text: "Benefit " + i + ".", fullText: "Benefit " + i + ".", conditions: [], amount: { text: "S$" + (i + 1) + ",000", currencyResolved: true, illustration: false } }));
   const loose = { id: "z", kind: "fact", text: "The other plan pays 105% of premiums paid.", fullText: "The other plan pays 105% of premiums paid.", conditions: [] };
