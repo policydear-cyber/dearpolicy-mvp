@@ -1622,18 +1622,28 @@ export function otherLifeColumn(column: string | null, person: string, names: st
   return `printed in the column headed "${column.trim()}", another person on this document`;
 }
 /** Why a row whose own label names another insured person of its document is not this person's, or null (new-household
- * score round 25: after the household said a certificate's "Ong Bee Lian" is not its family, her row "Critical Illness
- * (Ong Bee Lian) S$70,000" was shown under the one person left on that certificate). Only a full name (two or more words)
- * the document prints a cover for, every word of it in the row's label or section, and never when the label also names this
- * person, or the other name may be this person's own spelt another way (alikeNames). Withhold-only: the row is left off
- * this person's table with the reason (notForPerson); the other person's line stays under "Also in your documents". */
-export function otherLifeLabel(b: { benefit: string; section: string | null }, person: string, ownName: string, lives: string[]): string | null {
-  const label = lifeWords(`${b.benefit} ${b.section ?? ""}`);
-  const names = (w: string[]) => w.length >= 2 && w.every((x) => label.includes(x));
+ * score round 25: after the household said a certificate's second name is not its family, that person's row "Critical
+ * Illness (<name>) S$70,000" was shown under the one person left on the certificate; also when that person was never added).
+ * Only the row's own label (never its section: a shared table's "Member: <name>" heading holds the dependants' rows too),
+ * only a full name (two or more words) the document prints a cover for, every word of it in the label. Never when the label
+ * also names this person in their own right (a joint row), never on a payor, waiver, policyholder, owner, nominee or beneficiary row, or one
+ * "payable to" someone (it names the payer or payee, not whose cover it is; Test engineer D1 on #916), and never for another spelling of this person's own name (alikeNames), unless the
+ * document prints this person's name exactly too: then the longer name is someone else (Critic LOW on #916: "Kai Ren" is
+ * never shown "(Kai Ren Lo)"'s row). Withhold-only: the row is left off this person's table with the reason
+ * (notForPerson); the other person's line stays under "Also in your documents". */
+const PAYER_WORDS = /\b(?:payor|payer|waiver|waive[sd]?|policy\s*holder|policyholder|proposer|owner|nominee|nominated|beneficiar(?:y|ies)|trustee|assignee|(?:payable|paid|pays?)\s+to)\b/i;
+export function otherLifeLabel(b: { benefit: string }, person: string, ownName: string, lives: string[]): string | null {
+  if (PAYER_WORDS.test(b.benefit)) return null;
+  const label = lifeWords(b.benefit);
+  const inLabel = (w: string[]) => w.length >= 2 && w.every((x) => label.includes(x));
   const own = [lifeWords(person), lifeWords(ownName)].filter((w) => w.length);
-  if (own.some(names)) return null;
-  const other = lives.find((n) => { const w = lifeWords(n); return names(w) && !own.some((o) => alikeNames(w, o)); });
-  return other ? `its label names ${other.trim()}, another person on this document` : null;
+  const ownExact = lives.some((n) => own.some((o) => sameWords(lifeWords(n), o)));
+  const hits = lives.filter((n) => { const w = lifeWords(n);
+    return inLabel(w) && !own.some((o) => sameWords(w, o)) && (ownExact || !own.some((o) => alikeNames(w, o))); });
+  if (!hits.length) return null;
+  // This person named in their own right, not only as part of the other name ("Kai Ren" inside "Kai Ren Lo").
+  if (own.some((o) => inLabel(o) && !hits.some((h) => o.every((x) => lifeWords(h).includes(x))))) return null;
+  return `its label names ${hits[0].trim()}, another person on this document`;
 }
 /** The role the document that prints this person's cover gives them (check.ts roles), by their name as printed there. */
 function printedRoleOf(readings: CheckedReading[], c: PersonCover): Role | null {

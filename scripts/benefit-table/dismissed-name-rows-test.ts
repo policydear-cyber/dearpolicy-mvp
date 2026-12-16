@@ -70,17 +70,40 @@ for (const [sign, lives] of [
 
 test("the rule: a full name the document prints a cover for, every word in the label, and not this person", () => {
   const lives = ["Dev Kumar", "Rina Wong"];
-  assert.match(otherLifeLabel({ benefit: "Critical Illness (Rina Wong)", section: null }, "Dev Kumar", "Dev Kumar", lives)!, /names Rina Wong, another person/);
-  assert.match(otherLifeLabel({ benefit: "Critical Illness", section: "Insured: WONG, RINA" }, "Dev Kumar", "Dev Kumar", lives)!, /another person/);
-  assert.equal(otherLifeLabel({ benefit: "Critical Illness (Dev Kumar)", section: null }, "Dev Kumar", "Dev Kumar", lives), null, "their own row");
-  assert.equal(otherLifeLabel({ benefit: "Critical Illness (Dev Kumar)", section: null }, "DEV KUMAR", "Dev", lives), null, "their own row, as printed");
-  assert.equal(otherLifeLabel({ benefit: "Joint benefit for Dev Kumar and Rina Wong", section: null }, "Dev Kumar", "Dev Kumar", lives), null, "names both: theirs too");
+  assert.match(otherLifeLabel({ benefit: "Critical Illness (Rina Wong)" }, "Dev Kumar", "Dev Kumar", lives)!, /names Rina Wong, another person/);
+  assert.match(otherLifeLabel({ benefit: "Critical Illness - WONG, RINA" }, "Dev Kumar", "Dev Kumar", lives)!, /another person/);
+  assert.equal(otherLifeLabel({ benefit: "Critical Illness (Dev Kumar)" }, "Dev Kumar", "Dev Kumar", lives), null, "their own row");
+  assert.equal(otherLifeLabel({ benefit: "Critical Illness (Dev Kumar)" }, "DEV KUMAR", "Dev", lives), null, "their own row, as printed");
+  assert.equal(otherLifeLabel({ benefit: "Joint benefit for Dev Kumar and Rina Wong" }, "Dev Kumar", "Dev Kumar", lives), null, "names both: theirs too");
   for (const benefit of ["Critical Illness", "Critical Illness (Rina)", "Wong Family Plan", "Critical Illness (insured person 2)"])
-    assert.equal(otherLifeLabel({ benefit, section: null }, "Dev Kumar", "Dev Kumar", lives), null, benefit);
-  assert.equal(otherLifeLabel({ benefit: "Critical Illness (Rina Wong)", section: null }, "Dev Kumar", "Dev Kumar", ["Dev Kumar"]), null, "a name the document prints no cover for withholds nothing");
+    assert.equal(otherLifeLabel({ benefit }, "Dev Kumar", "Dev Kumar", lives), null, benefit);
+  assert.equal(otherLifeLabel({ benefit: "Critical Illness (Rina Wong)" }, "Dev Kumar", "Dev Kumar", ["Dev Kumar"]), null, "a name the document prints no cover for withholds nothing");
   // Another spelling of this person's own name is never another person.
-  assert.equal(otherLifeLabel({ benefit: "Critical Illness (Rina Mei Wong)", section: null }, "Rina Wong", "Rina Wong", ["Rina Mei Wong", "Dev Kumar"]), null);
-  assert.equal(otherLifeLabel({ benefit: "Critical Illness (R. Wong)", section: null }, "Rina Wong", "Rina Wong", ["R. Wong", "Dev Kumar"]), null);
+  assert.equal(otherLifeLabel({ benefit: "Critical Illness (Rina Mei Wong)" }, "Rina Wong", "Rina Wong", ["Rina Mei Wong", "Dev Kumar"]), null);
+  assert.equal(otherLifeLabel({ benefit: "Critical Illness (R. Wong)" }, "Rina Wong", "Rina Wong", ["R. Wong", "Dev Kumar"]), null);
+});
+
+test("Critic LOWs on #916: payor and waiver rows, section headings, and a shorter name inside a longer one", () => {
+  const lives = ["Dev Kumar", "Rina Wong"];
+  for (const benefit of ["Payor Benefit (Rina Wong)", "Payer Premium Waiver - Rina Wong", "Waiver of Premium (Policyholder: Rina Wong)", "Policy Owner Rina Wong"])
+    assert.equal(otherLifeLabel({ benefit }, "Dev Kumar", "Dev Kumar", lives), null, benefit);
+  // A section heading naming the principal holds the dependants' rows too: only the row's own label counts.
+  assert.equal(otherLifeLabel({ benefit: "Hospital Cash", section: "Member: Rina Wong" } as { benefit: string }, "Dev Kumar", "Dev Kumar", lives), null);
+  // "Tan Wei" and "Tan Wei Ming" both printed: the longer name's row is never the shorter name's.
+  assert.match(otherLifeLabel({ benefit: "Critical Illness (Tan Wei Ming)" }, "Tan Wei", "Tan Wei", ["Tan Wei", "Tan Wei Ming"])!, /names Tan Wei Ming/);
+  assert.equal(otherLifeLabel({ benefit: "Critical Illness (Tan Wei)" }, "Tan Wei", "Tan Wei", ["Tan Wei", "Tan Wei Ming"]), null);
+  assert.equal(otherLifeLabel({ benefit: "Critical Illness (Tan Wei)" }, "Tan Wei Ming", "Tan Wei Ming", ["Tan Wei", "Tan Wei Ming"]) != null, true, "and the reverse");
+  // Without the exact shorter name printed, the longer one may be this person's own fuller name: shown.
+  assert.equal(otherLifeLabel({ benefit: "Critical Illness (Tan Wei Ming)" }, "Tan Wei", "Tan Wei", ["Tan Wei Ming", "Dev Kumar"]), null);
+});
+
+test("Test engineer D1 on #916: a row naming a payee, nominee, owner or policyholder stays the insured person's", () => {
+  const lives = ["Lee Wei Ming", "Lee Jun Hao"];
+  for (const benefit of ["Death benefit payable to Lee Wei Ming", "Death Benefit (Nominee: Lee Wei Ming)", "Hospital Cash - Policyholder Lee Wei Ming", "Policy owner Lee Wei Ming",
+    "Death benefit paid to Lee Wei Ming", "Beneficiary: Lee Wei Ming", "Trustee Lee Wei Ming"])
+    assert.equal(otherLifeLabel({ benefit }, "Lee Jun Hao", "Lee Jun Hao", lives), null, benefit);
+  // A father and son, the son's name the father's with a word added: the son's row is never the father's.
+  assert.match(otherLifeLabel({ benefit: "Critical Illness (Tan Ah Kow Junior)" }, "Tan Ah Kow", "Tan Ah Kow", ["Tan Ah Kow", "Tan Ah Kow Junior"])!, /names Tan Ah Kow Junior/);
 });
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
