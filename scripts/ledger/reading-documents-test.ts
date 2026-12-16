@@ -59,6 +59,25 @@ async function main() {
       assert.deepEqual(docs.map((d) => [d.policyId, d.state]), [[doc, "waiting"]]);
       assert.deepEqual((await routeDocs()).map((d) => d.policyId), [doc], "GET /api/ledger");
     });
+    await test("a document with no product name is named as other pages name it, never by its file name (round 28)", async () => {
+      const scan = randomUUID();
+      await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,original_filename,storage_key,processing_status,processing_stage,quarantine_status,personal_coverage_confirmed,document_role,insurer)
+        VALUES($1,$2,$3,NULL,'3f9a1c2e-77b0-4d1e-9a51-0c2b6e8f1d44.pdf',$4,'ready','ready','scan_clean',true,'policy_wording','Thistle Mutual Ltd')`, [scan, ACCOUNT, member, `test/${scan}`]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [ACCOUNT, scan, "POLICY WORDING"]);
+      await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'user_declared')", [scan, member, ACCOUNT]);
+      try {
+        const named = (await ledgerReadDocuments(ACCOUNT)).find((d) => d.policyId === scan);
+        assert.equal(named?.name, "Thistle Mutual policy wording");
+        const listed = (await routeDocs()).find((d) => d.policyId === scan) as { name?: string } | undefined;
+        assert.equal(listed?.name, "Thistle Mutual policy wording", "GET /api/ledger");
+        assert.ok(!JSON.stringify(await routeDocs()).includes(".pdf"), "no file name in the list");
+        assert.equal((await ledgerReadDocuments(ACCOUNT)).find((d) => d.policyId === doc)?.name, "Thistle Income Protect", "a product name is kept");
+      } finally {
+        await query("DELETE FROM policy_members WHERE policy_id=$1", [scan]);
+        await query("DELETE FROM policy_pages WHERE policy_id=$1", [scan]);
+        await query("DELETE FROM policies WHERE id=$1", [scan]);
+      }
+    });
     Object.assign(process.env, { DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ACCOUNT });
     const ready = await tableReady(appDb).catch(() => false);
     assert.ok(ready, "the benefit table schema must be applied to this database (sql/benefit-table.sql)");
