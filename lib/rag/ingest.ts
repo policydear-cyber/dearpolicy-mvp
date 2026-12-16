@@ -165,7 +165,7 @@ async function scheduleDeferredRead(args: ProcessPolicyArgs): Promise<boolean> {
  * ("S$48,750 a year"), or a US-dollar premium relabelled S$, never becomes the
  * household's premium. OCR's usual misreadings of "S$" ("$$", "5$", "SS") and
  * a decimal comma count as printed. */
-export function premiumPrinted(amount: number | null, currency: string | null, text: string): boolean {
+export function premiumPrinted(amount: number | null, currency: string | null, text: string, bareFigure = true): boolean {
   if (amount == null || !Number.isFinite(amount) || amount <= 0) return false;
   const flat = text.replace(/\s+/g, " ");
   const whole = Math.trunc(amount), cents = Math.round((amount - whole) * 100);
@@ -177,7 +177,7 @@ export function premiumPrinted(amount: number | null, currency: string | null, t
   // A Singapore-dollar document that prints its figures without a sign
   // ("Annual premium  1,936.50"): the bare figure counts, unless the document
   // also deals in US dollars.
-  return !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp("(?<![\\d.,])" + digits + tail + "(?![\\d])").test(flat);
+  return bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp("(?<![\\d.,])" + digits + tail + "(?![\\d])").test(flat);
 }
 /** Why a document's own printed premium is the household's current premium, or null when it is not one.
  * "personal": a personal schedule or certificate that confirms the insured's cover.
@@ -191,6 +191,42 @@ export function currentPremiumBasis(extraction: Pick<PolicyExtraction, "document
   if (extraction.personalCoverageConfirmed) return "personal";
   if (extraction.documentRole === "rider" && !!extraction.policyNumber?.trim() && new Set(matchedMembers).size === 1) return "rider";
   return null;
+}
+export const RIDER_OWN_PREMIUM_NOTE = "Rider premium printed on its own rider document";
+const policyNumberKey = (n: string | null | undefined) => (n ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^0+/, "");
+/** A rider's own premium (RIDER_OWN_PREMIUM_NOTE) is counted once (TE2 #954): when another document of the same policy
+ * number prints that amount with its currency and already counts it (a record of that amount, or a printed total of a
+ * printed premium plus it), the rider document's record goes. Run after either document is read, so the order of uploads
+ * does not matter. */
+/** Whether another document of the same policy number already counts a rider's premium: it prints the amount with its
+ * currency, and one of its own premium records is that figure, or is a total of another printed premium plus it. */
+export function riderPremiumCountedIn(amount: number, currency: string | null, text: string, counted: number[]): boolean {
+  return premiumPrinted(amount, currency, text, false)
+    && counted.some((x) => Math.abs(x - amount) < 0.005 || (x > amount && premiumPrinted(Math.round((x - amount) * 100) / 100, currency, text, false)));
+}
+export async function settleRiderPremiums(accountId: string, policyNumber: string): Promise<void> {
+  const key = policyNumberKey(policyNumber);
+  if (key.length < 4) return;
+  const riders = (await query<{ id: string; source_document_id: string; policy_number: string | null; amount: string; currency: string | null; family_member_id: string | null }>(
+    `SELECT pr.id,pr.source_document_id,pr.policy_number,pr.amount::text amount,pr.currency,pr.family_member_id FROM premium_records pr
+       JOIN policies p ON p.id=pr.source_document_id AND p.account_id=pr.account_id AND ${activePredicate("p")}
+      WHERE pr.account_id=$1 AND pr.notes LIKE $2`, [accountId, RIDER_OWN_PREMIUM_NOTE + "%"])).rows.filter((r) => policyNumberKey(r.policy_number) === key);
+  if (!riders.length) return;
+  const others = (await query<{ policy_id: string; policy_number: string | null; text: string | null; amounts: string[] }>(
+    `SELECT p.id policy_id,p.policy_number,(SELECT string_agg(pp.text,E'\n' ORDER BY pp.page_number) FROM policy_pages pp WHERE pp.policy_id=p.id AND pp.account_id=p.account_id) text,
+            ARRAY(SELECT o.amount::text FROM premium_records o WHERE o.source_document_id=p.id AND o.account_id=p.account_id AND coalesce(o.notes,'') NOT LIKE $2) amounts
+       FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")}
+        AND EXISTS(SELECT 1 FROM premium_records o WHERE o.source_document_id=p.id AND o.account_id=p.account_id AND coalesce(o.notes,'') NOT LIKE $2)`,
+    [accountId, RIDER_OWN_PREMIUM_NOTE + "%"])).rows.filter((o) => policyNumberKey(o.policy_number) === key);
+  for (const r of riders) {
+    const amount = Number(r.amount);
+    // Counted there already: that document's own record is this figure (its rider row), or is a printed total made of a
+    // printed premium plus this one (S$1,550 = S$1,240 + S$310). A schedule that prints the rider's line but counts only the
+    // basic premium keeps the rider document's record.
+    if (others.some((o) => o.policy_id !== r.source_document_id && riderPremiumCountedIn(amount, r.currency, o.text ?? "", o.amounts.map(Number)))) {
+      await query(`DELETE FROM premium_records WHERE id=$1 AND account_id=$2`, [r.id, accountId]);
+    }
+  }
 }
 export function crossCheckPrintedFacts<T extends { policyNumber: string | null; startDate: string | null; renewalOrExpiryDate: string | null; documentNotes: string[] }>(extraction: T, pages: { text: string }[]): T {
   const notes = [...extraction.documentNotes];
@@ -940,7 +976,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
            notes=EXCLUDED.notes`,
         [args.accountId, args.policyId, target, extraction.insurer, extraction.productName, extraction.policyNumber, extraction.premium.amount,
           printedCurrencyCode(extraction.premium.currency), extraction.premium.frequency, args.policyId,
-          [premiumBasis === "rider" ? "Rider premium printed on its own rider document" : target ? "Extracted current premium from personalised policy document" : "Shared/aggregate premium across linked insured people", table.split].filter(Boolean).join(" · "),
+          [premiumBasis === "rider" ? RIDER_OWN_PREMIUM_NOTE : target ? "Extracted current premium from personalised policy document" : "Shared/aggregate premium across linked insured people", table.split].filter(Boolean).join(" · "),
           dedupeKey],
       );
     }
@@ -951,6 +987,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       await query(`UPDATE premium_records SET notes=concat_ws(' · ',nullif(notes,''),$3::text) WHERE account_id=$1 AND source_document_id=$2`,
         [args.accountId, args.policyId, paymentSplit]);
     }
+    if (extraction.policyNumber) await settleRiderPremiums(args.accountId, extraction.policyNumber);
     await linkRelatedReferenceDocuments(args.accountId, args.policyId, extraction.groupPolicyNumber);
 
     // An amount worked out from a printed share is not one that "could not be checked word for word", and is no reason to

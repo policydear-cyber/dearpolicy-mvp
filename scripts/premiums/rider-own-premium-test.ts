@@ -4,7 +4,7 @@
  * names no one or several people, and a premium the page does not print are never recorded. Pure; no database or model.
  *   npm run -s premiums:rider-own-premium-test */
 import assert from "node:assert/strict";
-import { currentPremiumBasis } from "../../lib/rag/ingest";
+import { RIDER_OWN_PREMIUM_NOTE, currentPremiumBasis, riderPremiumCountedIn, settleRiderPremiums } from "../../lib/rag/ingest";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -34,6 +34,60 @@ test("C3 control: a premium the page does not print, or a payment list, is never
 test("C4 control: other non-personal roles stay as before (a wording, a product summary)", () => {
   for (const role of ["policy_wording", "product_summary", "brochure", "endorsement"]) assert.equal(currentPremiumBasis(rider({ documentRole: role }), PAGE, ["m-priya"]), null, role);
 });
-console.log(`rider own premium: ${passed} passed, ${failures.length} failed`);
-for (const f of failures) console.log(`  FAIL ${f}`);
-if (failures.length) process.exit(1);
+
+// ---- counted once (TE2 #954): pure decision, then the real settle step on a disposable PGlite with the repository schema.
+const SCHEDULE_TOTAL = "Policy number CRL-88100\nBasic plan SGD 1,240\nCo-pay Rider SGD 310\nTotal annual premium SGD 1,550";
+const SCHEDULE_BASIC = "Policy number CRL-77120\nAnnual premium SGD 1,240";
+test("D1 a schedule that counts the rider in its total (S$1,550 = S$1,240 + S$310) already counts it", () => {
+  assert.equal(riderPremiumCountedIn(310, "SGD", SCHEDULE_TOTAL, [1550]), true);
+  assert.equal(riderPremiumCountedIn(310, "SGD", SCHEDULE_TOTAL, [1240, 310]), true, "its own rider row");
+});
+test("D2 control: a schedule that prints only the basic premium, or prints the rider's line but counts only the basic, does not", () => {
+  assert.equal(riderPremiumCountedIn(310, "SGD", SCHEDULE_BASIC, [1240]), false);
+  assert.equal(riderPremiumCountedIn(310, "SGD", "Basic plan SGD 1,240\nCo-pay Rider SGD 310", [1240]), false);
+  assert.equal(riderPremiumCountedIn(310, "SGD", "Ward 310\nAnnual premium SGD 1,550\nBasic SGD 1,240", [1550]), false, "a bare 310 is not the rider's premium");
+});
+
+async function settleOnDb() {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const { vector } = await import("@electric-sql/pglite/vector");
+  const { pgcrypto } = await import("@electric-sql/pglite/contrib/pgcrypto");
+  const { readFile } = await import("node:fs/promises");
+  const path = await import("node:path");
+  const { pool } = await import("../../lib/db/client");
+  const db = new PGlite({ extensions: { vector, pgcrypto } });
+  await db.waitReady;
+  for (const f of ["sql/schema.sql", "sql/lifecycle.sql", "sql/chat-upgrade.sql"]) await db.exec(await readFile(path.resolve(f), "utf8"));
+  const execute = async (text: string, params: unknown[] = []) => { const r = await db.query(text, params); return { rows: r.rows, rowCount: r.affectedRows ?? r.rows.length }; };
+  const original = pool.query;
+  pool.query = execute as unknown as typeof pool.query;
+  try {
+    const account = "95400000-0000-4000-8000-000000000001", member = "95400000-0000-4000-8000-000000000002";
+    await execute(`INSERT INTO accounts(id,name) VALUES($1,'Rider Test')`, [account]);
+    await execute(`INSERT INTO family_members(id,account_id,display_name,relationship) VALUES($1,$2,'Grace Lee','self')`, [member, account]);
+    const doc = async (id: string, number: string, text: string, amount: number, notes: string) => {
+      await execute(`INSERT INTO policies(id,account_id,family_member_id,original_filename,storage_key,processing_status,policy_number) VALUES($1::uuid,$2,$3,'x.pdf',$1::text,'ready',$4)`, [id, account, member, number]);
+      await execute(`INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)`, [account, id, text]);
+      await execute(`INSERT INTO premium_records(account_id,policy_id,family_member_id,policy_number,amount,currency,frequency,source_document_id,notes) VALUES($1,$2,$3,$4,$5,'SGD','annual',$2,$6)`, [account, id, member, number, amount, notes]);
+    };
+    const RIDER_TEXT = (n: string) => `Policy number ${n}\nLife insured: Grace Lee\nRider premium: SGD 310 a year`;
+    // Same number, the schedule's total includes the rider: the rider document's record goes, read in either order.
+    await doc("95400000-0000-4000-8000-000000000011", "CRL-88100", SCHEDULE_TOTAL, 1550, "Extracted current premium from personalised policy document");
+    await doc("95400000-0000-4000-8000-000000000012", "CRL-88100", RIDER_TEXT("CRL-88100"), 310, RIDER_OWN_PREMIUM_NOTE);
+    // Another number, the schedule prints only the basic premium: the rider's record stays.
+    await doc("95400000-0000-4000-8000-000000000021", "CRL-77120", SCHEDULE_BASIC, 1240, "Extracted current premium from personalised policy document");
+    await doc("95400000-0000-4000-8000-000000000022", "CRL-77120", RIDER_TEXT("CRL-77120"), 310, RIDER_OWN_PREMIUM_NOTE);
+    await settleRiderPremiums(account, "CRL-88100");
+    await settleRiderPremiums(account, "CRL 77120");
+    const left = (await execute(`SELECT policy_number,amount::float8 amount FROM premium_records WHERE account_id=$1 ORDER BY policy_number,amount`, [account])).rows as { policy_number: string; amount: number }[];
+    test("D3 on the database: the rider counted in its schedule's total is dropped; the rider its schedule does not count stays", () => {
+      assert.deepEqual(left.map((r) => `${r.policy_number} ${r.amount}`), ["CRL-77120 310", "CRL-77120 1240", "CRL-88100 1550"]);
+    });
+  } finally { pool.query = original; await db.close(); }
+}
+
+settleOnDb().catch((e) => failures.push(`D3 database: ${e instanceof Error ? e.stack : String(e)}`)).finally(() => {
+  console.log(`rider own premium: ${passed} passed, ${failures.length} failed`);
+  for (const f of failures) console.log(`  FAIL ${f}`);
+  if (failures.length) process.exit(1);
+});
