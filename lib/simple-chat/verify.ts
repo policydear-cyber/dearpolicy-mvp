@@ -2978,6 +2978,22 @@ const TELL_ME = /^(?:if\b[^,]*,\s*)?(?:please\s+)?(?:tell|let)\s+(?:me|us|dearpo
 function withoutQuestions(text: string, dropped: string[]): string {
   return withoutOrphans(sentences(text ?? ""), asks, dropped);
 }
+/** The model telling the household about their own question's wording ("The question says "I" without a name, so here is
+ * what the documents show for each of you"). The cards already say whose each amount is, and the question below asks who
+ * it is, so the sentence adds nothing (DC, 16 Dec: no "AI-mansplaining"). Only the lead-in goes: what follows "so" is kept
+ * in its own words unless it only introduces what is below ("here is what…", "this shows…"). */
+const QUESTION_TALK = /^\s*(?:(?:the|your)\s+question\s+(?:says|uses|asks|mentions|does\s*n[o\u2019']t|did\s*n[o\u2019']t|is\s*n[o\u2019']t)|you\s+did\s*n[o\u2019']t\s+(?:say|name)|it\s+is\s*n[o\u2019']t\s+clear|as\s+(?:the\s+question|you)\s+did\s*n[o\u2019']t\s+(?:say|name))\b[^.?!]*?(?:["\u201c\u2018'](?:I|me|my)["\u201d\u2019']|\bwithout\s+(?:a\s+)?nam(?:e|ing)\b|\bnam(?:e|es|ed|ing)\s+(?:anyone|anybody|someone|a\s+person|no\s*one|which\s+of\s+you|who)\b|\bwhich\s+of\s+you\b|\bwho\s+(?:you\s+mean|is\s+asking|(?:["\u201c\u2018']?I["\u201d\u2019']?)\s+(?:is|means|refers))\b|\bwhose\s+cover\s+you\s+mean\b)[^.?!]*?(?:(?:,|;|\s-|\u2014)\s*(?:so\s+)?|\s+so\s+|[.?!]\s*$)/i;
+const ONLY_INTRODUCES = /^(?:here(?:[\u2019']s|\s+is|\s+are)|below\b|(?:both|each)(?:\s+of\s+you)?\s+(?:are|is)\s+shown\b|th(?:is|e)\s+(?:answer|cards?\s+below)\s+(?:shows?|covers?|gives?|lists?))[^0-9$%]*$/i;
+export function withoutQuestionTalk(text: string, dropped: string[]): string {
+  return sentences(text ?? "").flatMap((s) => {
+    const m = QUESTION_TALK.exec(s);
+    if (!m) return [s];
+    const rest = s.slice(m[0].length).trim();
+    if (!rest || ONLY_INTRODUCES.test(rest)) { dropped.push(s); return []; }
+    dropped.push(m[0].trim());
+    return [rest[0].toUpperCase() + rest.slice(1)];
+  }).join(" ").trim();
+}
 /** The model's JSON as a ModelAnswer, or null when it is not one. */
 export function readModelAnswer(json: unknown): ModelAnswer | null {
   if (!json || typeof json !== "object") return null;
@@ -3898,7 +3914,7 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
   // A left-out amount is always said, so the household never takes the cards shown for all there is. A left-out point that
   // is not an amount stays in the report only: a line saying a point was left out tells the household nothing they can use.
   if (report.dropped.some((d) => d.kind === "amount")) statements.push({ id: "left-out-amount", kind: "uncertainty", text: LEFT_OUT_AMOUNT, fullText: LEFT_OUT_AMOUNT, conditions: [] });
-  let bottomLine = library(withoutMoney(withoutQuestions(model.bottomLine, report.questionsLeftOut), report.sentencesLeftOut, read));
+  let bottomLine = library(withoutMoney(withoutQuestions(withoutQuestionTalk(model.bottomLine, report.sentencesLeftOut), report.questionsLeftOut), report.sentencesLeftOut, read));
   if (recordListsAll) bottomLine = withoutFileCounts(bottomLine, report.sentencesLeftOut);
   const labelled = labelledNumbersRead(citations);
   // Beside the answer's own question, a step that only asks the household to tell DearPolicy more ("If a stay is coming,
