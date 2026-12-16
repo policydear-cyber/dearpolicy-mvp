@@ -222,8 +222,8 @@ test.describe.serial("synthetic household journey", () => {
     const linkedCard = page.locator(".profile-card").filter({ has: page.locator(`input[value="${child}"]`) });
     await linkedCard.getByRole("button", { name: "Delete" }).click();
     // Round 23: the document is named and the link opens its card on Documents, with the real step said.
-    await expect(linkedCard.getByRole("alert")).toContainText(`${child} is still on `);
-    await expect(linkedCard.getByRole("alert")).toContainText("tap Change beside their name");
+    await expect(linkedCard.getByRole("alert")).toContainText(new RegExp(`${child} is (?:still on|the only person on) `));
+    await expect(linkedCard.getByRole("alert")).toContainText(/tap Change beside their name|choose who it is for instead, or delete it/);
     await expect(linkedCard.getByTestId("remove-linked-open")).toHaveAttribute("href", /^\/policies#doc-[\w-]+$/);
     await expect(linkedCard.getByTestId("remove-linked-open")).toHaveText(/^Open .+/);
     await expect(linkedCard.getByRole("button", { name: /Confirm delete/ })).toHaveCount(0);

@@ -581,7 +581,7 @@ test.describe.serial("owner and reviewer journey with real sessions", () => {
     // PR #77 (family page): a person still linked to a document is sent to Documents instead of being offered a delete that fails.
     // Original: clicked `Confirm delete ${child}` and expected the status "has linked documents or activity".
     // Round 23: the document is named (or counted) and the link opens the first one's card on Documents.
-    await expect(childCard().getByRole("alert")).toContainText(`${child} is still on `);
+    await expect(childCard().getByRole("alert")).toContainText(new RegExp(`${child} is (?:still on|the only person on) `));
     await expect(childCard().getByTestId("remove-linked-open")).toHaveAttribute("href", /^\/policies(?:#doc-[\w-]+)?$/);
     await expect(childCard().getByRole("button", { name: `Confirm delete ${child}` })).toHaveCount(0);
     expect(((await api<{ family: { id: string }[] }>(owner, "/api/family")).body.family ?? []).map((f) => f.id)).toContain(ids[child]);

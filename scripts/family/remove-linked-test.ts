@@ -10,7 +10,7 @@ const doc = (id: string, name: string) => ({ id, name });
 ok("one document: named, opened directly", () => {
   const w = removeLinkedWarning("Bee", 1, [doc("a-1", "Critical Illness Certificate")]);
   assert.equal(w.lead, "Bee is still on Critical Illness Certificate.");
-  assert.match(w.step, /^To remove them, open it on Documents and take them off: tap Change beside their name and choose who that name is, or untick them under who it covers\. Then remove them here\./);
+  assert.match(w.step, /^To remove them, open it on Documents and take them off: tap Change beside their name and choose who that name is, or tap their name under who it covers to take them off\. Then remove them here\./);
   assert.equal(w.href, "/policies#doc-a-1");
   assert.equal(w.action, "Open Critical Illness Certificate");
 });
@@ -27,12 +27,30 @@ ok("names missing, or more than three: counted, never a partial list", () => {
   assert.equal(removeLinkedWarning("Bee", 1, []).href, "/policies");
   assert.equal(removeLinkedWarning("Bee", 4, ["a", "b", "c", "d"].map((x) => doc(x, x))).lead, "Bee is still on 4 documents.");
 });
+ok("the only person on a document: it can't be taken off them, so choose who it is for or delete it (TE2 PR 910 D1)", () => {
+  const w = removeLinkedWarning("Wei", 1, [{ id: "a", name: "Shield", only: true }]);
+  assert.equal(w.lead, "Wei is the only person on Shield.");
+  assert.match(w.step, /^If it isn’t theirs, open it on Documents and choose who it is for instead, or delete it if it isn’t your family’s\. Then remove them here\./);
+  assert.doesNotMatch(w.step, /Change beside|take them off/);
+  const two = removeLinkedWarning("Wei", 2, [{ id: "a", name: "Shield", only: true }, { id: "b", name: "Term", only: true }]);
+  assert.match(two.step, /^If they aren’t theirs, open each one on Documents/);
+});
+ok("a mix: both steps, each said for its kind of document", () => {
+  const w = removeLinkedWarning("Wei", 2, [{ id: "a", name: "Shield", only: true }, { id: "b", name: "Family Plan" }]);
+  assert.equal(w.lead, "Wei is still on Shield and Family Plan.");
+  assert.match(w.step, /Where others are on it too, tap Change beside their name.*Where they are the only person on it, choose who it is for instead, or delete it/);
+});
+ok("documents not known: the mixed wording, never a guess either way", () => {
+  assert.match(removeLinkedWarning("Wei", 1, []).step, /Where others are on it too.*Where they are the only person on it/);
+});
 ok("an id is never left raw in the link", () => {
   assert.equal(removeLinkedWarning("Bee", 1, [doc("a b#c", "X")]).href, "/policies#doc-a%20b%23c");
 });
 ok("wired: the API sends each person's documents by their Documents name; the page uses the warning for text and link", () => {
   const route = readFileSync("app/api/family/route.ts", "utf8");
   assert.match(route, /documents: documentsOf\(m\.id\)/);
+  assert.match(route, /only: d\.people <= 1/);
+  assert.match(route, /count\(DISTINCT x\.family_member_id\) FROM policy_members x JOIN family_members fx ON fx\.id=x\.family_member_id AND fx\.account_id=x\.account_id AND \$\{activePredicate\("fx"\)\}/);
   assert.match(route, /JOIN policies p ON p\.id=pm\.policy_id AND p\.account_id=pm\.account_id AND p\.superseded_at IS NULL AND \$\{activePredicate\("p"\)\}/);
   const page = readFileSync("app/family/page.tsx", "utf8");
   assert.equal(page.split("removeLinkedWarning(").length - 1, 2);

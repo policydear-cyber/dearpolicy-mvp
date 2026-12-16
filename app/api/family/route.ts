@@ -30,8 +30,10 @@ export async function GET(request: NextRequest) {
       ),
       // The documents each person is still on (the same ones policy_count counts), by the name Documents shows, so removing
       // someone names them and links to the first one (TE2 round 23).
-      linked: await client.query<{ member: string; id: string; product_name: string | null; original_filename: string; insurer: string | null; document_role: string | null; policy_number: string | null }>(
-        `SELECT pm.family_member_id::text AS member, p.id::text AS id, p.product_name, p.original_filename, p.insurer, p.document_role, p.policy_number
+      linked: await client.query<{ member: string; id: string; product_name: string | null; original_filename: string; insurer: string | null; document_role: string | null; policy_number: string | null; people: number }>(
+        `SELECT pm.family_member_id::text AS member, p.id::text AS id, p.product_name, p.original_filename, p.insurer, p.document_role, p.policy_number,
+                (SELECT count(DISTINCT x.family_member_id) FROM policy_members x JOIN family_members fx ON fx.id=x.family_member_id AND fx.account_id=x.account_id AND ${activePredicate("fx")}
+                  WHERE x.policy_id=p.id AND x.account_id=p.account_id)::int AS people
            FROM policy_members pm
            JOIN policies p ON p.id=pm.policy_id AND p.account_id=pm.account_id AND p.superseded_at IS NULL AND ${activePredicate("p")}
           WHERE pm.account_id=$1
@@ -39,7 +41,7 @@ export async function GET(request: NextRequest) {
         [ctx.householdId],
       ).then((r) => r.rows) }),
     );
-    const documentsOf = (id: string) => [...new Map(linked.filter((d) => d.member === id).map((d) => [d.id, { id: d.id, name: documentName(d) }])).values()];
+    const documentsOf = (id: string) => [...new Map(linked.filter((d) => d.member === id).map((d) => [d.id, { id: d.id, name: documentName(d), only: d.people <= 1 }])).values()];
     // sexField: whether a sex can be saved yet, so the Family page asks for it only then.
     return NextResponse.json({ family: result.rows.map((m) => ({ ...m, documents: documentsOf(m.id) })), profile: { sexField } });
   } catch (error) {
