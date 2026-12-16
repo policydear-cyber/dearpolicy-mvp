@@ -19,7 +19,9 @@ import { SCAN_GOES_ON } from "@/lib/benefit-table/service";
 /** `coverUnknown`: of those, the documents whose kinds of cover are not known either (every one except a document whose
  * cover was read and only some amounts could not be checked, "Read in part." alone). While any is left, Home names no
  * gap: an unread travel schedule must never read as "no Travel cover found" (design review 2, Critic finding 2). */
-export type NotFullyRead = { count: number; names: string[]; ids: string[]; coverUnknown: number; unknownNames?: string[] };
+/** `neverRead`: of `count`, the uploads whose reading stopped (processing_status failed: unreadable, locked). Home's
+ * "Needs your attention" names each of those, so the note need not count them again (TE2 round 32). */
+export type NotFullyRead = { count: number; names: string[]; ids: string[]; coverUnknown: number; unknownNames?: string[]; neverRead?: number };
 /** Benefit-table states that mean the document's cover was not read (lib/benefit-table/service.ts documentState). */
 const UNREAD_STATES = new Set(["stalled", "held", "not_readable", "table_unread", "read_in_part"]);
 /** The person's own documents: linked to them, or uploaded for them and linked to no one. `p` is the policies alias. */
@@ -61,13 +63,13 @@ async function unread(accountId: string, owner: (cache: boolean) => string | nul
     // Waiting for Read again holds cover whatever its stored role (a misfiled pack); the other states follow the role rule.
     const readAgain = tableDocuments.filter((d) => d.state === "table_unread").map((d) => d.id);
     const unreadIds = tableDocuments.filter((d) => UNREAD_STATES.has(d.state)).map((d) => d.id);
-    const rows = await query<{ id: string; product_name: string | null; original_filename: string | null; insurer: string | null; document_role: string | null; policy_number: string | null; kinds_known: boolean }>(
-      `SELECT p.id::text AS id,${KINDS_KNOWN(cache)} AS kinds_known,p.product_name,p.original_filename,p.insurer,p.document_role,p.policy_number FROM policies p
+    const rows = await query<{ id: string; product_name: string | null; original_filename: string | null; insurer: string | null; document_role: string | null; policy_number: string | null; kinds_known: boolean; never_read: boolean }>(
+      `SELECT p.id::text AS id,${KINDS_KNOWN(cache)} AS kinds_known,(p.processing_status='failed') AS never_read,p.product_name,p.original_filename,p.insurer,p.document_role,p.policy_number FROM policies p
         WHERE ${activePredicate("p")} AND ${NOT_FULLY_READ(cache)} AND ${who}
         ORDER BY p.created_at`,
       [accountId, member, [...DOCUMENT_READ_IN_PART_MESSAGES], cache ? [...READ_FAILURE_KEYS] : null, [...NO_COVER_READING_ROLES], readAgain, [...SCAN_GOES_ON], unreadIds]);
     return { count: rows.rows.length, names: rows.rows.map((r) => documentCardTitle(r)), ids: rows.rows.map((r) => r.id), coverUnknown: rows.rows.filter((r) => r.kinds_known !== true).length,
-      unknownNames: rows.rows.filter((r) => r.kinds_known !== true).map((r) => documentCardTitle(r)) };
+      unknownNames: rows.rows.filter((r) => r.kinds_known !== true).map((r) => documentCardTitle(r)), neverRead: rows.rows.filter((r) => r.never_read === true).length };
   } catch (error) {
     console.warn("Could not count documents not fully read:", error instanceof Error ? error.message : error);
     // Nothing is known of what was read, so no kind is named a gap (Critic PR 533): Home waits instead.
@@ -97,8 +99,11 @@ export async function householdNotFullyRead(accountId: string, tableDocuments: {
  * Only a document whose cover may be missing says "cover may be missing"; one read in part, where only some amounts could
  * not be checked, has its cover shown, so it says only that those amounts show as not checked (`coverUnknown` below
  * `count`; left out, every counted document is treated as one whose cover may be missing). */
-export function notFullyReadNote(n: Pick<NotFullyRead, "count"> & Partial<Pick<NotFullyRead, "coverUnknown">>, person: string, short = false): string | null {
+export function notFullyReadNote(n: Pick<NotFullyRead, "count"> & Partial<Pick<NotFullyRead, "coverUnknown" | "neverRead">>, person: string, short = false, listedBelow = false): string | null {
   if (!n.count) return null;
+  // Home: every one of them is an upload whose reading stopped, and "Needs your attention" below names each one, so they
+  // are not counted again here; the caveat is said once (TE2 round 32).
+  if (listedBelow && !short && n.neverRead === n.count) return `Cover in ${person}’s documents listed below may be missing here.`;
   const unknown = n.coverUnknown;
   const missing = Number.isInteger(unknown) && unknown! >= 0 ? Math.min(unknown!, n.count) : n.count;
   const amountsOnly = n.count - missing;

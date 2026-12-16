@@ -6,7 +6,7 @@ import { formatMoney } from "@/lib/format/currency";
 import type { LifeStages, LifePolicy, LifeStage, LifeValue } from "@/lib/policies/life-stages";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { listOfNames } from "@/lib/format/name-list";
-import { useHouseholdRole } from "@/components/household-role";
+import { useCanManageHousehold, useHouseholdRole } from "@/components/household-role";
 import { UnreadUploadsLine, useUnreadUploads } from "@/components/unread-uploads";
 
 /** Life stages: one person's policies from now on, as their documents print them (lib/policies/life-stages.ts). A timeline
@@ -30,6 +30,8 @@ function LifeStagesContent() {
     return () => { live = false; };
   }, [member]);
   const name = data?.member?.name ?? "";
+  // Adding people is the household owner's (components/household-role): a member is told who adds them (TE2 round 32).
+  const canManage = useCanManageHousehold();
   const home = data?.member ? `/?familyMemberId=${encodeURIComponent(data.member.id)}` : "/";
   return <div className="page life-stages">
     <header className="page-header compact"><div>
@@ -41,7 +43,8 @@ function LifeStagesContent() {
       : !data ? <section className="section"><div className="empty-card" role="status">Loading life stages…</div></section>
       : !data.member ? <section className="section"><div className="empty-card" data-testid="life-stages-no-person">{member ? <>This person isn&rsquo;t in your household. <Link href="/family">See who is in Family</Link></>
         // No person asked for and none found: the household has nobody in it yet (new-household score, 15 Dec).
-        : <>Add the people your policies cover in Family first. Each person&rsquo;s policy dates then show here. <Link href="/family">Open Family</Link></>}</div></section>
+        : canManage ? <>Add the people your policies cover in Family first. Each person&rsquo;s policy dates then show here. <Link href="/family">Open Family</Link></>
+        : <>No one has been added to the household yet. Each person&rsquo;s policy dates show here once the household owner adds them.</>}</div></section>
       : <Body data={data} />}
   </div>;
 }

@@ -85,6 +85,7 @@ test("only a person's failed, partly read or cover-stopped documents count, and 
   assert.equal(ada.count, 5, JSON.stringify(ada));
   // All but the schedule read in part (its cover was read, some amounts were not checked) may hold an unknown kind of cover.
   assert.equal(ada.coverUnknown, 4, JSON.stringify(ada));
+  assert.equal(ada.neverRead, 2, "her failed upload and the failed one linked to her are the ones whose reading stopped (Home lists them under Needs your attention; TE2 round 32)");
   const cal = await notFullyRead(ACCOUNT, CAL);
   assert.equal(cal.count, 4, "every resting read counts, not one of four (design review 2)");
   assert.equal(cal.coverUnknown, 4);

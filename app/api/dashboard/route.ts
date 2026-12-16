@@ -274,7 +274,8 @@ export async function GET(request:NextRequest){
   // A failed or partly read document of this person may hold cover the tiles cannot show: say so, never "not found" alone.
   const notRead=await notFullyRead(accountId,active.id,tableDocuments);
   // The whole note, with "so cover in them may be missing here" (design review 2: the short form dropped it).
-  const notReadNote=notFullyReadNote(notRead,active.display_name);
+  // Home lists each never-read upload under "Needs your attention" (components/home-attention.tsx), below this note.
+  const notReadNote=notFullyReadNote(notRead,active.display_name,false,true);
   // A "Not sure" upload nobody is linked to is no one's, so no person's count holds it. One whose reading failed or
   // stalled is not in "Say whose" (ready documents only) either: name it once for the household so it never vanishes.
   const claimable=new Set(unclaimed.rows.map((r)=>String(r.id)));

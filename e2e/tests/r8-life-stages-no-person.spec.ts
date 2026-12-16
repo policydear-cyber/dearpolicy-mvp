@@ -10,10 +10,10 @@ import { test, expect, type Page, type Route } from "@playwright/test";
 const json = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 const NOBODY = { member: null, policies: [], stages: [], renewalDue: [], notRenewed: [], noDates: [], age: null };
 
-async function mock(page: Page) {
+async function mock(page: Page, role: "owner" | "member" = "owner") {
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
-    if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
+    if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role }] });
     if (p === "/api/policies/life-stages") return json(route, NOBODY);
     return json(route, {});
   });
@@ -26,6 +26,14 @@ test("no person in the household: add people in Family first", async ({ page }) 
   await expect(note).toContainText("Add the people your policies cover in Family first.");
   await expect(note).not.toContainText("isn’t in your household");
   await expect(note.getByRole("link", { name: "Open Family" })).toHaveAttribute("href", "/family");
+});
+
+test("no person in the household, as a member: told the owner adds them, no Family link (TE2 round 32)", async ({ page }) => {
+  await mock(page, "member");
+  await page.goto("/life-stages");
+  const note = page.getByTestId("life-stages-no-person");
+  await expect(note).toHaveText("No one has been added to the household yet. Each person’s policy dates show here once the household owner adds them.");
+  await expect(note.getByRole("link")).toHaveCount(0);
 });
 
 test("a link naming someone not in the household keeps that line, with a way to Family", async ({ page }) => {
