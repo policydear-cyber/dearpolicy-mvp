@@ -17,7 +17,8 @@ import { activePredicate } from "@/lib/lifecycle/scopes";
 import { SHORT_TERM_DAYS, samePolicyNumber, type PersonCover } from "@/lib/benefit-table/assemble";
 import { isRiderOwnPremium, sameRiderName } from "@/lib/policies/rider-premium";
 import { printedDay } from "@/lib/benefit-table/dates";
-import { longDate, printedReinstatement, printedStatus } from "@/lib/chat/policy-status";
+import { longDate, printedStatus } from "@/lib/chat/policy-status";
+import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
 import { canonicalDeathInsurer } from "@/lib/claims/death-evidence";
 import { formatMoney, normalizeCurrencyCode, statedCurrencyCode } from "@/lib/format/currency";
 import { loadPolicyInventory, normalizedIdentifier } from "@/lib/policies/inventory";
@@ -628,31 +629,12 @@ function filedPremiums(accountId: string): Promise<FiledPremium[]> {
           OR (sp.family_member_id=pr.family_member_id AND NOT EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=sp.id AND pm.account_id=sp.account_id)))`,
     [accountId]).then((r) => r.rows);
 }
-const POLICY_LAPSED = /\b(?:this|the|your)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:has\s+)?lapsed\b/i;
-const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
-/** The documents among these records' own that print the policy lapsed (printedStatus "lapsed") with no later
- * reinstatement printed. */
+/** The documents among these records' own that print the policy itself lapsed (printedPolicyLapse). */
 async function lapsedRecordDocuments(accountId: string, rows: PremiumRecordRow[]): Promise<Set<string>> {
   const ids = [...new Set(rows.map((row) => row.record_doc_id).filter((x): x is string => !!x))];
   if (!ids.length) return new Set();
   const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) ORDER BY page_number`, [accountId, ids]);
-  const out = new Set<string>();
-  for (const id of ids) {
-    const own = pages.rows.filter((p) => p.policy_id === id).map((p) => ({ page: p.page_number, text: p.text }));
-    if (!own.length) continue;
-    const status = printedStatus(own, null, "9999-12-31");
-    if (status.state !== "lapsed") continue;
-    // Only the policy itself lapsing counts: "Rider lapsed on 1 May 2026. The basic plan remains in force." keeps the
-    // schedule's premium (TE2 #965). The sentence must name this/the/your policy, plan or cover as what lapsed, never a
-    // rider or benefit, and no page may say the policy or plan remains in force.
-    const line = status.line ?? "";
-    if (!POLICY_LAPSED.test(line) || /\b(?:riders?|benefits?|supplementary|add-?on)\b/i.test(line)) continue;
-    if (own.some((p) => STILL_IN_FORCE.test(p.text))) continue;
-    const back = printedReinstatement(own);
-    if (back && status.date && back.iso >= status.date) continue;
-    out.add(id);
-  }
-  return out;
+  return new Set(ids.filter((id) => !!printedPolicyLapse(pages.rows.filter((p) => p.policy_id === id).map((p) => ({ page: p.page_number, text: p.text })))));
 }
 export async function summarisePremiums(accountId: string, member: ClaimPerson, table?: { covers: TablePremiumCover[]; today: number }, memo?: PremiumSummaryMemo): Promise<PremiumSummary> {
   const r = await query<PremiumRecordRow>(

@@ -1,0 +1,57 @@
+/** TE2 round 37 #3: a document that prints "This policy lapsed on 1 March 2026 due to non-payment of premium" showed its
+ * cover on Coverage like current cover; only the lapse sentence, under one benefit row, said otherwise. Every cover of
+ * such a document now carries the "Lapsed" status (the card says it may no longer be in force), by the same rule Premiums
+ * uses to leave its premium out (lib/policies/printed-lapse.ts). A rider lapsing, a policy said to remain in force and a
+ * later reinstatement do not.
+ * Made-up schedule; no model key, database or network.
+ *   npm run -s benefit-table:document-lapse-test */
+import assert from "node:assert/strict";
+import { assembleTable, type FamilyMember } from "@/lib/benefit-table/assemble";
+import { checkReading, type SourceDoc } from "@/lib/benefit-table/check";
+import { LAPSED_STATUS, printedPolicyLapse } from "@/lib/policies/printed-lapse";
+
+for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|GEMINI|_API_KEY/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network in this test"); }) as typeof fetch;
+
+let passed = 0;
+const failures: string[] = [];
+function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
+
+const A = "Jordan Lake", DOC = "dddddddd-0000-4000-8000-000000000037";
+const family: FamilyMember[] = [{ id: "p1", display_name: A }];
+const HEAD = ["EXAMPLE CAREPLAN - POLICY SCHEDULE", "Policy no. EX-1001", `Insured: ${A}`, "Inpatient Hospital Benefit\tUSD 250,000", "Monthly premium: USD 120.00"];
+function covers(extra: string[]) {
+  const text = [...HEAD, ...extra].join("\n");
+  const reading = { document: { kind: "personal_proof", product: "Example CarePlan", insurer: "Example Health", namedPeople: [A], plan: null, periodFrom: null, periodTo: null }, benefits: [],
+    covers: [{ person: A, product: "Example CarePlan", cover: "Inpatient Hospital Benefit", plan: null, riderOf: null, policyNumber: null, sumInsured: 250000, asOf: null, premium: null,
+      premiumFrequency: null, startDate: null, endDate: null, page: 1, quote: "Inpatient Hospital Benefit\tUSD 250,000" }] };
+  const table = assembleTable([checkReading({ id: DOC, name: "Example CarePlan.pdf", readable: true, pages: [{ page: 1, text }], people: [A] } as SourceDoc, reading as never)], family, [], []);
+  return table.people.flatMap((p) => p.covers);
+}
+
+test("a document that prints the policy lapsed gives its cover the Lapsed status", () => {
+  const c = covers(["This policy lapsed on 1 March 2026 due to non-payment of premium."]);
+  assert.equal(c.length, 1);
+  assert.equal(c[0].notInForce, LAPSED_STATUS);
+  assert.equal(c[0].sumInsured, 250000, "nothing is hidden: the sum stays as printed");
+});
+test("a document with no lapse keeps its cover in force", () => {
+  assert.equal(covers([])[0].notInForce ?? null, null);
+});
+test("a rider lapsing, with the basic plan in force, is not the policy lapsing", () => {
+  assert.equal(covers(["Rider lapsed on 1 May 2026. The basic plan remains in force."])[0].notInForce ?? null, null);
+});
+test("a later reinstatement keeps the cover in force", () => {
+  assert.equal(covers(["This policy lapsed on 1 January 2026.", "Your policy has been reinstated with effect from 15 February 2026."])[0].notInForce ?? null, null);
+});
+test("printedPolicyLapse: one rule, each guard on its own", () => {
+  const one = (t: string) => printedPolicyLapse([{ page: 1, text: t }]);
+  assert.equal(one("This policy lapsed on 1 March 2026 due to non-payment.")?.date, "2026-03-01", "the sentence at the very start of a page is read whole");
+  assert.equal(one("The premium holiday lapsed on 1 May 2026."), null);
+  assert.equal(one("The policy lapsed on 1 May 2026 in respect of the supplementary benefit."), null);
+  assert.equal(one("The policy lapsed on 1 March 2026 owing to late payment. The policy remains in force."), null);
+  assert.equal(one(""), null);
+});
+
+console.log(`document lapse: ${passed} passed, ${failures.length} failed`);
+if (failures.length) { for (const f of failures) console.error(" - " + f); process.exit(1); }
