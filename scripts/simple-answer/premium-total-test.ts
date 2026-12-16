@@ -81,6 +81,8 @@ async function main() {
       "The documents print premiums for each policy, and two Prudential premiums don't say how often they are paid.");
     assert.equal(withoutNotAdded("Your documents do not print a yearly figure."), "");
     assert.equal(withoutNotAdded("Here are the premiums, without a yearly total."), "Here are the premiums.");
+    // Critic #976: a joined clause after a negated clause that starts the sentence is kept as the sentence.
+    assert.equal(withoutNotAdded("The documents don't give a yearly total, but two premiums don't say how often they are paid."), "Two premiums don't say how often they are paid.");
     assert.equal(withoutNotAdded("The annual premium total would have to be worked out from them."), "");
     // Controls: other words about totals or working out stay.
     // Critic #972: other totals, sums and calculations, and anything carrying an amount or a condition, stay as written.
@@ -92,7 +94,8 @@ async function main() {
       "There is no total cap on claims.", "This is no total loss cover.", "The premium is not added to your account.", "The rider premium is not added to the policy.", "There is no yearly total if both are paid monthly.",
       "The overall cost would have to be worked out once the insurer confirms the rider.", "The overall premium figure would have to be worked out once the rider starts.", "The annual amount would have to be calculated by the insurer from your hospital bills.", "The annual amount would have to be calculated from your hospital bills.",
       "The Shield premium is not added, as it is paid from MediSave.", "The group premium is not added, as it is paid by the employer.", "One premium is not added because its currency is not printed.",
-      "This is not the annual amount paid for hospital stays.", "There is no annual limit on claims.", "The premium is not due yet, and the yearly total is shown below."])
+      "This is not the annual amount paid for hospital stays.", "There is no annual limit on claims.", "The premium is not due yet, and the yearly total is shown below.",
+      "The plan does not pay a yearly figure for hospital bills, but covers the ward charges.", "It does not cover a yearly total of more than the plan limit.", "The policy never pays the annual figure in one lump."])
       assert.equal(withoutNotAdded(keep), keep, keep);
     for (const keep of ["Your claim would have to be submitted within 30 days.", "The total permanent disability premium is S$20 a month.", "The payout is worked out from the sum insured.", "Not a single premium is missing."])
       assert.equal(withoutNotAdded(keep), keep, keep);

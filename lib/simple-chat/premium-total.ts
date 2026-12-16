@@ -21,9 +21,10 @@ const TOTAL_WORD = String.raw`(?:yearly|annual|overall|combined|grand)\s+(?:tota
 /** "Would have to be worked out" is cut only of a yearly premium total or figure: "the annual amount would have to be
  * calculated by the insurer from your hospital bills" is a claim, not a premium total (TE2 #972). */
 const WORKED_TOTAL = String.raw`(?:yearly|annual|overall|combined|grand)\s+(?:(?:premium\s+)?(?:total|figure)|premiums?(?:\s+(?:amount|cost|sum))?)`;
-/** Any negation before a yearly total or figure in the same clause: "they don't give a yearly total", "without a yearly
- * figure" (live 16 Dec, PR 972 recheck). Only a total or figure, never "the annual amount" of a benefit. */
-const NEG_TOTAL = String.raw`(?:\b(?:no|not|never|without)\b|n['’]t\b)[^.;,:!?]{0,40}?\b(?:yearly|annual|overall|combined|grand)\s+(?:premium\s+)?(?:total|figure)\b`;
+/** A negation of a yearly total or figure, directly or through a verb that gives, shows or adds one: "they don't give a
+ * yearly total", "without a yearly figure" (live 16 Dec, PR 972 recheck). Never through "pay" or "cover" ("The plan does
+ * not pay a yearly figure for hospital bills" is a benefit: Critic #976), and never "the annual amount" of a benefit. */
+const NEG_TOTAL = String.raw`(?:\b(?:no|not|never|without)\b|n['’]t\b)\s+(?:(?:give|gives|show|shows|state|states|print|prints|list|lists|include|includes|add|provide|provides|have|has|come\s+with|comes\s+with)\s+)?(?:(?:a|an|any|one|the)\s+)?(?:yearly|annual|overall|combined|grand)\s+(?:premium\s+)?(?:total|figure)\b`;
 const NOT_ADDED = new RegExp(String.raw`${NEG_TOTAL}|\b(?:not|never)\s+(?:been\s+)?(?:added|totall?ed|summed|combined)\b(?!\s+(?:to|into)\s+(?:your|the)\s+(?:account|policy|claim))`
   + String.raw`|\b(?:no|not\s+(?:a|any|one)|isn['’]t\s+(?:a|any))\s+${TOTAL_WORD}\b|\bno\s+total\b(?!\s+(?:cap|limit|loss|amount|payout|benefit|sum|claim|deductible|excess))`
   + String.raw`|\b${WORKED_TOTAL}\b[^.;:!?]*?\b(?:would|will|must|has|have|needs?)\s+(?:(?:have|need)\s+)?to\s+be\s+(?:worked\s+out|calculated|computed|added(?:\s+up)?|totall?ed|summed)\b`, "i");
@@ -40,9 +41,17 @@ export function withoutNotAdded(text: string): string {
     const cut = Math.max(sentence.lastIndexOf(";", at), sentence.lastIndexOf(",", at));
     // A clause inside the sentence that another joined clause follows (", and two premiums don't say how often they are
     // paid") goes alone: the clause after it is kept (live 16 Dec, PR 972 recheck).
-    const next = cut > 0 ? sentence.slice(at).search(/[,;]\s+(?:and|but|while|although|though)\b/i) : -1;
-    const dropped = cut <= 0 ? sentence : next >= 0 ? sentence.slice(cut, at + next) : sentence.slice(cut);
+    const next = sentence.slice(at).search(/[,;]\s+(?:and|but|while|although|though)\b/i);
+    const from = Math.max(cut, 0);
+    const dropped = next >= 0 ? sentence.slice(from, at + next) : sentence.slice(from);
     if (KEEPS.test(dropped)) return sentence;
+    if (next >= 0 && cut <= 0) {
+      // The negated clause starts the sentence: the joined clause after it becomes the sentence (Critic #976), unless any
+      // part holds an amount or a condition ("..., but only if both are paid monthly"): then it stays whole.
+      if (KEEPS.test(sentence)) return sentence;
+      const rest = sentence.slice(at + next).replace(/^[,;]\s+(?:and|but|while|although|though)\s+/i, "");
+      return /\w/.test(rest) ? rest.charAt(0).toUpperCase() + rest.slice(1) : sentence;
+    }
     if (cut <= 0) return "";
     if (next >= 0) return sentence.slice(0, cut).trimEnd() + sentence.slice(at + next);
     return sentence.slice(0, cut).trimEnd() + "." + (/\s$/.test(sentence) ? " " : "");
