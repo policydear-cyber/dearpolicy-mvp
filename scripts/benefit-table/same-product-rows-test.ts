@@ -24,7 +24,7 @@ const family: FamilyMember[] = [{ id: "p1", display_name: BASE_PERSON }, { id: "
 
 /** One certificate for the person: its own policy number and sum, and two rows (the sum line and an early-stage benefit). */
 function certificate(n: number, sign: string, number: string, sum: number, period: [string, string] | null = null,
-  opts: { fields?: "both" | "start" | "period"; kind?: string; extra?: [string, number]; product?: string; person?: string } = {}): CheckedReading {
+  opts: { fields?: "both" | "start" | "period"; kind?: string; extra?: [string, number]; product?: string; person?: string; cover?: string; alsoCover?: [string, number] } = {}): CheckedReading {
   const PRODUCT = opts.product ?? BASE_PRODUCT, PERSON = opts.person ?? BASE_PERSON;
   const f = opts.fields ?? "both", asStart = f !== "period" && period, asPeriod = f !== "start" && period;
   const fmt = sum.toLocaleString("en-US"), early = (sum / 4).toLocaleString("en-US");
@@ -34,11 +34,13 @@ function certificate(n: number, sign: string, number: string, sum: number, perio
   const doc: SourceDoc = { id: `dddddddd-0000-4000-8000-00000000002${n}`, name: `c${n}.pdf`, readable: true, pages: [{ page: 1, text: page }] };
   const row = (benefit: string, value: number, quote: string) => ({ section: null, column: null, benefit, pays: "amount", value, period: null, basis: null, asOf: null, percentOf: null,
     baseAmount: null, baseQuote: null, cap: null, capQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote });
+  const also = opts.alsoCover ? [{ person: PERSON, product: PRODUCT, cover: opts.alsoCover[0], plan: null, riderOf: null, policyNumber: number, premium: null, premiumFrequency: null, asOf: null,
+    startDate: asStart ? period[0] : null, endDate: asStart ? period[1] : null, page: 1, sumInsured: opts.alsoCover[1], quote: earlyLine }] : [];
   const extraCover = opts.extra ? [{ person: PERSON, product: PRODUCT, cover: PRODUCT, plan: null, riderOf: null, policyNumber: opts.extra[0], premium: null, premiumFrequency: null, asOf: null,
     startDate: null, endDate: null, page: 1, sumInsured: opts.extra[1], quote: `Sum Insured\t${sign} ${opts.extra[1].toLocaleString("en-US")}` }] : [];
   const extraRows = opts.extra ? [row("Sum Insured", opts.extra[1], `Sum Insured\t${sign} ${opts.extra[1].toLocaleString("en-US")}`)] : [];
   return checkReading(doc, { document: { kind: (opts.kind ?? "personal_proof") as "personal_proof", product: PRODUCT, insurer: null, namedPeople: [PERSON], plan: null, periodFrom: asPeriod ? period[0] : null, periodTo: asPeriod ? period[1] : null },
-    covers: [{ person: PERSON, product: PRODUCT, cover: PRODUCT, plan: null, riderOf: null, policyNumber: number, premium: null, premiumFrequency: null, asOf: null, startDate: asStart ? period[0] : null, endDate: asStart ? period[1] : null, page: 1, sumInsured: sum, quote: sumLine }, ...extraCover],
+    covers: [{ person: PERSON, product: PRODUCT, cover: opts.cover ?? PRODUCT, plan: null, riderOf: null, policyNumber: number, premium: null, premiumFrequency: null, asOf: null, startDate: asStart ? period[0] : null, endDate: asStart ? period[1] : null, page: 1, sumInsured: sum, quote: sumLine }, ...also, ...extraCover],
     benefits: [row("Sum Insured", sum, sumLine), row("Early Stage Critical Illness", sum / 4, earlyLine), ...extraRows] });
 }
 function cards(readings: CheckedReading[], person = "p1", linkTo?: CheckedReading) {
@@ -170,6 +172,26 @@ test("sameRenewalKey: a name part may carry words in front; plan and rider must 
   assert.ok(!sameRenewalKey("aia shield|aia shield|a|", "shield|shield|b|"));
   assert.ok(!sameRenewalKey("aia shield|cover|", "shield|cover|x"));
   assert.ok(!sameRenewalKey("myshield|myshield||", "shield|shield||"), "only whole words in front");
+  // Two covers of one policy (Critic #932): the cover name must match unless it is only the product's own name on both sides.
+  for (const [a, b] of [["critical illness", "early critical illness"], ["hospital", "private hospital"], ["death", "accidental death"]]) {
+    assert.ok(!sameRenewalKey(`thistle shield|${a}||`, `thistle shield|${b}||`), `${a} / ${b}`);
+    assert.ok(!sameRenewalKey(`aia thistle shield|${a}||`, `thistle shield|${b}||`), `prefixed product, ${a} / ${b}`);
+  }
+  assert.ok(sameRenewalKey("aia thistle shield|critical illness||", "thistle shield|critical illness||"), "prefixed product, same cover");
+});
+test("Critic #932: a 2025 schedule's cover folds only into the same cover of the 2026 schedule, never into another cover of it", () => {
+  const ci = (n: number, period: [string, string], cover: string, sum: number, also?: [string, number], product?: string) =>
+    certificate(n, "S$", "SG-3001", sum, period, { cover, alsoCover: also, product });
+  // 2026 prints both covers: the 2025 Critical Illness folds into the 2026 Critical Illness only.
+  for (const product of [undefined, `Example Insurer ${BASE_PRODUCT}`]) {
+    const shown = cards([ci(1, Y("01/01/2025", "31/12/2025"), "Critical Illness", 100000, undefined, product), ci(2, Y("01/01/2026", "31/12/2026"), "Critical Illness", 120000, ["Early Critical Illness", 30000])]);
+    const withEarlier = shown.filter((c) => c.earlier.length);
+    assert.equal(withEarlier.length, 1, JSON.stringify(shown.map((c) => [c.sum, c.earlier.length])));
+    assert.equal(withEarlier[0].sum, 120000, "the earlier schedule is named on the Critical Illness card, not the Early one");
+    assert.ok(!shown.some((c) => c.sum === 100000), "the replaced 2025 sum is not a card");
+  }
+  // 2025 only Critical Illness, 2026 only Early Critical Illness: a change of cover, not a renewal. Both stay.
+  assert.equal(cards([ci(1, Y("01/01/2025", "31/12/2025"), "Critical Illness", 100000), ci(2, Y("01/01/2026", "31/12/2026"), "Early Critical Illness", 30000)]).length, 2);
 });
 test("TE2 #921 LOW: two people on one policy number with different starts are never folded into each other", () => {
   const readings = [certificate(1, "RM", "MY-1001", 80000, Y("01/01/2025", "31/12/2025")), certificate(2, "RM", "MY-1001", 90000, Y("01/01/2026", "31/12/2026"), { person: "Lim Ah Kow" })];
