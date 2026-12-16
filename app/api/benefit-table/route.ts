@@ -12,6 +12,8 @@ import { scheduleLinesFor } from "@/lib/ledger/schedule-lines";
 import { readingFor, STILL_READING } from "@/lib/benefit-table/person-reading";
 import { readingLinksSql } from "@/lib/benefit-table/person-reading-sql";
 import { readingCacheReady } from "@/lib/policies/read-failures";
+/** Roles of documents that set out terms and never name whose cover it is (Coverage empty state, round 28). */
+const TERMS_ROLES=new Set(["policy_wording","product_summary","scheme_terms"]);
 
 export const runtime="nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -47,6 +49,9 @@ export async function GET(request:NextRequest){
     // Each document by the name the household knows it by (the Documents page and chat use the same), never a made-up file name.
     // ID numbers in quotes and excerpts are masked as chat masks them; row and link keys are left exactly as stored.
     return NextResponse.json(maskShownText({enabled:true,documents:documents.map(d=>({id:d.id,name:documentName(d.file),state:d.state,
+      // A document of terms only (a wording, a product summary, a scheme's terms): it never names whose cover it is, so a
+      // household holding only these is told to add the schedule, not to upload a wording it has (round 28).
+      ...(TERMS_ROLES.has(d.file.document_role??"")?{terms:true as const}:{}),
       // A document on hold for its malware scan says why, as its Documents page card does.
       hold:d.state==="held"?holdReason(d.file,malwareScanningIntentionallyDisabled()):null,
       // Read with pages it could not read: those pages, which the page names (Critic and TE #404).

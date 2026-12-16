@@ -41,7 +41,7 @@ type Person={id:string;name:string;covers:Cover[];rows:Row[];
   /** The names of this person's documents still being read (GET /api/benefit-table). Optional: an older server sends none. */
   reading?:string[]};
 type Other={person:string;product:string;cover:string;plan:string|null;source:Source};
-export type BenefitTableData={enabled:true;people:Person[];documents:{id:string;name:string;state:"read"|"read_in_part"|"waiting"|"stalled"|"held"|"table_unread"|"no_table"|"not_readable";hold?:string|null;unreadPages?:number[]}[];
+export type BenefitTableData={enabled:true;people:Person[];documents:{id:string;name:string;state:"read"|"read_in_part"|"waiting"|"stalled"|"held"|"table_unread"|"no_table"|"not_readable";hold?:string|null;unreadPages?:number[];terms?:true}[];
   unmatchedCovers:Other[];illustrationCovers:Other[];
   /** A cover printed for a name several people in the family share, not yet placed under one of them. Optional: an older server sends none. */
   ambiguousCovers?:{cover:Other;documentId:string;candidates:{id:string;name:string}[];sameName?:boolean}[];
@@ -310,6 +310,9 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
       // (new-household score round 3, 15 Dec).
       :canUpload&&unreadable.length?<span className="unread-uploads-line" data-testid="table-empty-unread">No covers are shown yet, because {unreadable.length===1?"your upload hasn’t":"your uploads haven’t"} been read. <Link className="text-link" href="/policies">Documents</Link> shows what to do for {unreadable.length===1?"it":"each one"}.</span>
       :unreadable.length?<span className="unread-uploads-line" data-testid="table-empty-unread">No covers are shown yet, because {unreadable.length===1?"the household’s upload hasn’t":"the household’s uploads haven’t"} been read. The household owner can see what to do for {unreadable.length===1?"it":"each one"} on <Link className="text-link" href="/policies">Documents</Link>.</span>
+      // Documents read, none naming anyone's cover (a policy wording or benefit summary on its own): never "Upload a … policy
+      // wording" as if none were on file (new-household score round 28: a wording-only household was told to upload one).
+      :data.documents.length&&data.documents.every(d=>d.terms&&(d.state==="read"||d.state==="read_in_part"))&&!data.unmatchedCovers.length&&!data.illustrationCovers.length&&!data.ambiguousCovers?.length?<span data-testid="table-empty-terms-only">No covers yet. {data.documents.length===1?"Your document":"Your documents"} explain{data.documents.length===1?"s":""} a policy’s terms but {data.documents.length===1?"doesn’t":"don’t"} say who is covered or for how much. {canUpload?<>Upload the policy schedule or certificate on the <Link className="text-link" href="/policies">Documents page</Link> and DearPolicy shows the cover here.</>:"The household owner can upload the policy schedule or certificate, and DearPolicy shows the cover here."}</span>
       :canUpload?<>No covers yet. Upload a certificate, schedule or policy wording on the <Link className="text-link" href="/policies">Documents page</Link> and DearPolicy reads it for you.</>:<span data-testid="table-empty-member">No covers yet. The household owner can upload a certificate, schedule or policy wording, and DearPolicy reads it.</span>}</div>:null}
     {/* A long page has no search of its own: the Benefits page finds a benefit by name (Live tester 12 Dec: 577 benefits, nothing to find one with). */}
     {listed.reduce((n,p)=>n+p.rows.length,0)>=FIND_LINK_FROM?<p className="muted" data-testid="table-find-benefit">Looking for one benefit? <Link className="text-link" href="/schedule">The Benefits page can search by name</Link>.</p>:null}

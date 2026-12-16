@@ -1,0 +1,53 @@
+/**
+ * Coverage for a household whose only documents set out terms (a policy wording, a product summary): it says the
+ * documents explain the terms but not who is covered, and asks for the schedule or certificate. Never "Upload a …
+ * policy wording" when one is on file (new-household score round 28). A read schedule, or a cover found for someone
+ * not matched, keeps the usual lines. APIs mocked.
+ *
+ *   E2E_R8_BASE_URL=http://localhost:3200 npx playwright test -c e2e/playwright.r8.config.ts r8-coverage-terms-only
+ */
+import { test, expect, type Page, type Route } from "@playwright/test";
+
+const json = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+type Doc = { id: string; name: string; state: string; terms?: true };
+
+async function mock(page: Page, documents: Doc[], opts: { role?: "owner" | "member"; unmatched?: unknown[] } = {}) {
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: opts.role ?? "owner" }] });
+    if (p === "/api/policies") return json(route, { policies: documents.map((d) => ({ id: d.id, product_name: d.name, processing_status: "ready", quarantine_status: "scan_clean" })) });
+    if (p === "/api/benefit-table") return json(route, { enabled: true, people: [], documents, unmatchedCovers: opts.unmatched ?? [], illustrationCovers: [], unlinkedSections: [] });
+    if (p === "/api/ledger") return json(route, { rows: [], lines: [], family: [], reading: { pending: 0, inProgress: false } });
+    if (p === "/api/family") return json(route, { family: [] });
+    return json(route, {});
+  });
+}
+
+const WORDING: Doc = { id: "w1", name: "Thistle Mutual policy wording", state: "read", terms: true };
+
+test("owner with only a policy wording is asked for the schedule or certificate, not told to upload a wording", async ({ page }) => {
+  await mock(page, [WORDING]);
+  await page.goto("/coverage");
+  const line = page.getByTestId("table-empty-terms-only");
+  await expect(line).toContainText("No covers yet. Your document explains a policy’s terms but doesn’t say who is covered or for how much.");
+  await expect(line.getByRole("link", { name: "Documents page" })).toHaveAttribute("href", "/policies");
+  await expect(page.locator("main")).not.toContainText("Upload a certificate, schedule or policy wording");
+});
+
+test("a member is told the owner can upload the schedule or certificate; two terms documents are plural", async ({ page }) => {
+  await mock(page, [WORDING, { id: "s1", name: "Thistle product summary", state: "read_in_part", terms: true }], { role: "member" });
+  await page.goto("/coverage");
+  const line = page.getByTestId("table-empty-terms-only");
+  await expect(line).toContainText("Your documents explain a policy’s terms but don’t say who is covered");
+  await expect(line).toContainText("The household owner can upload the policy schedule or certificate");
+});
+
+test("a read schedule, or a cover found for someone not matched, keeps the usual lines", async ({ page }) => {
+  await mock(page, [WORDING, { id: "c1", name: "Thistle certificate", state: "read" }]);
+  await page.goto("/coverage");
+  await expect(page.getByTestId("table-empty-terms-only")).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await mock(page, [WORDING], { unmatched: [{ person: "Ada Brennan", product: "Thistle Life", cover: "Thistle Life", plan: null, sumInsured: null, currency: null, source: { documentId: "w1", document: "Thistle Mutual policy wording", page: 1, excerpt: "" } }] });
+  await page.goto("/coverage");
+  await expect(page.getByTestId("table-empty-terms-only")).toHaveCount(0);
+});
