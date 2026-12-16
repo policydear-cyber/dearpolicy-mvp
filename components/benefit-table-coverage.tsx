@@ -125,7 +125,9 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person}:
       <span className="cov-cover-icon"><Icon name={sheet.icon}/></span>
       <div className="cov-cover-name"><strong>{coverName(cover)}</strong>{coverLine(cover)?<small>{coverLine(cover)}</small>:null}</div>
       <div className="cov-si">
-        <b>{cover.sumInsured!=null?money(cover.sumInsured,cover.currency):noSumText(cover)}</b>
+        {/* "Sum insured not printed" says nothing beside rows that print their own amounts (a hospital plan's limits, a
+            rider's cap): left out there (TE2 round 36 #4). "Not checked" and a waiver rider's line are always kept. */}
+        {cover.sumInsured!=null?<b>{money(cover.sumInsured,cover.currency)}</b>:noSumText(cover)==="Sum insured not printed"&&rows.some(r=>r.figure.kind!=="none")?null:<b>{noSumText(cover)}</b>}
         <small>{premium?<>Premium {premium} </>:null}<PageLink source={premium&&cover.premiumSource?cover.premiumSource:cover.source}/></small>
         {/* With the row that restated it left out, the sum keeps its own page link where the one above goes to the premium's page (Critic #885). */}
         {restated&&premium&&cover.premiumSource&&(cover.premiumSource.documentId!==cover.source.documentId||cover.premiumSource.page!==cover.source.page)?<small data-testid="table-sum-page">Sum insured <PageLink source={cover.source}/></small>:null}

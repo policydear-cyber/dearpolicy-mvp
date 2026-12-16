@@ -50,7 +50,9 @@ export function shortFigure(r: SummaryRow): { text: string; note: string | null 
   // the chat and on the page.
   if (f.kind === "worked_out") return { text: f.capped ? `Up to ${m(f)}` : m(f),
     note: r.percent != null && r.base != null ? `${r.percent}% of ${money(r.base, f.currency)}${f.capped ? ", capped at the most it pays" : ""}` : f.how };
-  const t = f.unit === "up_to" ? `Up to ${m(f)}` : f.unit === "per_day" ? `${m(f)} a day` : f.unit === "per_period" ? `${m(f)} ${periodWords(f.period)}` : m(f);
+  // A deductible, co-payment or excess limit is what the household pays, not what the policy pays: never "Up to" as if a
+  // payout (TE2 round 36 #5). The figure is shown as printed beside its own label.
+  const t = f.unit === "up_to" && !OWN_SHARE.test(r.benefit) ? `Up to ${m(f)}` : f.unit === "per_day" ? `${m(f)} a day` : f.unit === "per_period" ? `${m(f)} ${periodWords(f.period)}` : m(f);
   return { text: t, note: null };
 }
 

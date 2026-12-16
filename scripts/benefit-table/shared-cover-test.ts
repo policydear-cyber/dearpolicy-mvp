@@ -72,5 +72,17 @@ test("the Coverage page shows it on each cover card", () => {
   assert.match(page, /shared=\{sharedCoverText\(data\.people,person,c,shown\.rows\)\}/);
   assert.match(page, /\{shared\?<p className="muted cov-reading" data-testid="table-shared">\{shared\}<\/p>:null\}/);
 });
+test("every row names the one person it is for: no doubt added; a row naming no one, or both, keeps the note (TE2 round 36 #3)", () => {
+  const daniel = { id: "d", name: "Daniel Tan", covers: [cover("group hospital", "g1", null)] };
+  const maya = { id: "m", name: "Maya Tan", covers: [cover("group hospital", "g1", null)] };
+  const q = (benefit: string, qualifier: string | null) => ({ ...row(benefit, 300), qualifier } as SummaryRow);
+  const both = [daniel, maya];
+  assert.equal(sharedCoverText(both, daniel, daniel.covers[0], [q("Room and board", "for employee Daniel Tan"), q("Room and board", "for dependant child Maya Tan")]), null);
+  assert.equal(sharedCoverText(both, daniel, daniel.covers[0], [q("Room and board for DANIEL TAN", null)]), null);
+  assert.match(sharedCoverText(both, daniel, daniel.covers[0], [q("Room and board", "for employee Daniel Tan"), q("Surgical", null)]) ?? "", /Maya Tan is also on this policy/);
+  assert.match(sharedCoverText(both, daniel, daniel.covers[0], [q("Room and board", "for Daniel Tan and Maya Tan")]) ?? "", /Maya Tan is also on this policy/);
+  // A part of a name is not the name: "Dan" or "Tan" alone names no one.
+  assert.match(sharedCoverText(both, daniel, daniel.covers[0], [q("Room and board", "for employee Tan")]) ?? "", /Maya Tan is also on this policy/);
+});
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`shared-cover: ${passed} passed, fetches 0`);

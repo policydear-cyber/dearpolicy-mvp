@@ -165,5 +165,14 @@ test("headline.ts takes only types from assemble.ts", () => {
   for (const m of src.matchAll(/^import\s+(.*?)\s+from\s+["']([^"']+)["']/gm)) if (!/^type\s/.test(m[1])) assert.doesNotMatch(m[2], /assemble|db|policies|linking/, m[0]);
 });
 
+test("a deductible, co-payment or excess limit is never 'Up to' like a payout; a benefit's limit keeps it (TE2 round 36 #5)", () => {
+  const upTo = (benefit: string) => shortFigure(row(benefit, { pays: "up_to", figure: { kind: "printed", amount: 3000, currency: "SGD", unit: "up_to" } } as Partial<SummaryRow>)).text;
+  assert.equal(upTo("Co-payment cap per policy year"), "S$3,000");
+  assert.equal(upTo("Deductible"), "S$3,000");
+  assert.equal(upTo("Co-insurance limit"), "S$3,000");
+  assert.equal(upTo("Excess per claim"), "S$3,000");
+  assert.equal(upTo("Hospital and Surgical Benefit"), "Up to S$3,000");
+});
+
 console.log(`benefit-table headline: ${passed} passed, ${failures.length} failed`);
 if (failures.length) { for (const f of failures) console.error(" - " + f); process.exit(1); }
