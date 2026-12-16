@@ -3,7 +3,7 @@
  *   npm run benefit-table:headline-test */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { bySection, keyBenefits, LONG_CONDITION, MAX_KEY, MAX_KEY_AS_CHARGED, rowDetail, shortFigure, splitRowDetail, type SummaryRow } from "@/lib/benefit-table/headline";
+import { bySection, hidesNoSumLine, keyBenefits, LONG_CONDITION, MAX_KEY, MAX_KEY_AS_CHARGED, rowDetail, shortFigure, splitRowDetail, type SummaryRow } from "@/lib/benefit-table/headline";
 import { kindsOfTable } from "@/components/cover-kinds";
 
 let passed = 0;
@@ -174,8 +174,18 @@ test("a deductible, co-payment or excess limit is never 'Up to' like a payout; a
   assert.equal(upTo("Hospital and Surgical Benefit"), "Up to S$3,000");
   assert.equal(upTo("Hospital deductible"), "S$3,000");
   // A benefit that pays the household's share is a payout: its limit stays "Up to" (Critic #955 MED 2).
-  for (const payout of ["Deductible rider: pays the deductible", "Co-payment waiver benefit", "Reimbursement of deductible", "Excess", "Deductible cover", "Co-insurance refund", "Excess protector"])
+  for (const payout of ["Deductible rider: pays the deductible", "Co-payment waiver benefit", "Reimbursement of deductible", "Excess", "Deductible cover", "Co-insurance refund", "Excess protector",
+    // TE2 #955: travel and motor payout lines name the share but pay it.
+    "Rental vehicle excess", "Excess protection benefit", "Deductible reimbursement", "Loss of deposit or excess cover", "Excess insurance"])
     assert.equal(upTo(payout), "Up to S$3,000", payout);
+});
+
+test("'Sum insured not printed' hides beside a hospital plan's own limits, never on a card with a life or CI row (TE2 #955)", () => {
+  const amt = { kind: "printed", amount: 3000, currency: "SGD", unit: "up_to" } as SummaryRow["figure"];
+  assert.equal(hidesNoSumLine([row("Ward and room", { figure: amt } as Partial<SummaryRow>)]), true);
+  assert.equal(hidesNoSumLine([row("Ward and room", { figure: amt } as Partial<SummaryRow>), row("Early critical illness", { figure: amt } as Partial<SummaryRow>)]), false);
+  assert.equal(hidesNoSumLine([row("Daily cash", { figure: amt, section: "Death benefit" } as Partial<SummaryRow>)]), false);
+  assert.equal(hidesNoSumLine([charged("Ward and room")]), false);
 });
 
 console.log(`benefit-table headline: ${passed} passed, ${failures.length} failed`);

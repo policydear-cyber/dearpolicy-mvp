@@ -27,9 +27,25 @@ export const MAX_KEY_AS_CHARGED = 3;
 const LIFE = /\b(?:death|dies|tpd|total\s+(?:and|&)\s+permanent|permanent\s+total|terminal(?:ly)?\s+ill|critical\s+illness|dread\s+disease|(?:late|early|intermediate)[\s-]stage)\b/i;
 const HOSPITAL = /\b(?:ward|room\s+(?:and|&)\s+board|hospital\s+(?:stay|charges|expenses|benefit)|in-?\s?patient|intensive\s+care|icu|surg(?:ery|ical|eon))\b/i;
 const OWN_SHARE = /\b(?:deductible|co-?\s?insurance|co-?\s?payment|excess)\b/i;
-/** Words that make an own-share row a benefit that pays it ("Deductible rider", "Co-payment waiver benefit",
- * "Reimbursement of deductible"): its limit stays "Up to" (Critic #955 MED 2). */
-const PAYS_SHARE = /\b(?:pay(?:s|ing|able)?|paid|reimburs\w*|rider|waive[ds]?|waiver|cover(?:s|ed|age)?|refund\w*|benefits?|protect\w*)\b/i;
+/** The only other words an own-share limit's name may carry ("Hospital deductible", "Co-payment cap", "Annual deductible
+ * per policy year"). Any other word ("Rental vehicle excess", "Deductible reimbursement", "Excess protection benefit")
+ * may name a benefit the insurer pays, so its limit keeps "Up to" (Critic + TE2 #955). */
+const OWN_SHARE_WORDS = new Set(["deductible", "deductibles", "coinsurance", "copayment", "excess",
+  "hospital", "hospitalisation", "hospitalization", "inpatient", "outpatient", "annual", "yearly", "policy", "year", "per", "claim",
+  "admission", "each", "cap", "capped", "limit", "maximum", "max", "amount", "the", "a", "of", "on", "for", "your", "you", "plan", "ward"]);
+function ownShareName(benefit: string): boolean {
+  if (!OWN_SHARE.test(benefit)) return false;
+  const words = benefit.toLowerCase().replace(/\bco-?\s?(insurance|payment)\b/g, "co$1").replace(/[^a-z]+/g, " ").trim().split(" ").filter(Boolean);
+  // A bare "Excess" says nothing of whose it is: it keeps "Up to".
+  if (words.length === 1 && words[0] === "excess") return false;
+  return words.every((w) => OWN_SHARE_WORDS.has(w));
+}
+
+/** "Sum insured not printed" adds nothing beside rows that print their own limits (a hospital plan). On a card with a
+ * death, disability or critical-illness row it stays: without it a row's figure could read as the cover's sum (TE2 #955). */
+export function hidesNoSumLine(rows: SummaryRow[]): boolean {
+  return rows.some((r) => r.figure.kind !== "none") && !rows.some((r) => LIFE.test(`${r.benefit} ${r.section ?? ""}`));
+}
 
 /** What a row pays in a few words: "As charged", "Up to S$5,000", "S$150 a day", "S$125,000". Never a figure the row does
  * not carry; a row with no amount says why in `note`. */
@@ -55,8 +71,7 @@ export function shortFigure(r: SummaryRow): { text: string; note: string | null 
     note: r.percent != null && r.base != null ? `${r.percent}% of ${money(r.base, f.currency)}${f.capped ? ", capped at the most it pays" : ""}` : f.how };
   // A deductible, co-payment or excess limit is what the household pays, not what the policy pays: never "Up to" as if a
   // payout (TE2 round 36 #5). The figure is shown as printed beside its own label.
-  // A bare "Excess" says nothing of whose it is: it keeps "Up to" too.
-  const ownShare = OWN_SHARE.test(r.benefit) && !PAYS_SHARE.test(r.benefit) && !/^\s*excess\s*$/i.test(r.benefit);
+  const ownShare = ownShareName(r.benefit);
   const t = f.unit === "up_to" && !ownShare ? `Up to ${m(f)}` : f.unit === "per_day" ? `${m(f)} a day` : f.unit === "per_period" ? `${m(f)} ${periodWords(f.period)}` : m(f);
   return { text: t, note: null };
 }
