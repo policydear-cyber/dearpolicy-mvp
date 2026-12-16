@@ -38,5 +38,11 @@ test("on phone an Ask DearPolicy button is always on Home", () => {
 test("what needs the household shows only when there is something", () => {
   assert.match(component, /if \(!loaded \|\| !items\.length\) return null;/);
 });
+test("a locked PDF on Home asks for its password, never to try again or upload a clearer copy (TE2 round 31 #2)", () => {
+  assert.match(component, /const locked = all\.filter\(\(p\) => waitsForPassword\(p\)\);/);
+  assert.match(component, /const failed = all\.filter\(\(p\) => p\.processing_status === "failed" && !waitsForPassword\(p\)\);/);
+  assert.match(component, /needs its password/); assert.match(component, /PDFs need their passwords/);
+  assert.match(component, /canManage \? "you enter" : "the household owner enters"/);
+});
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`home-attention-todo: ${passed} passed, fetches 0`);
