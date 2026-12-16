@@ -609,7 +609,7 @@ export function productFromDocumentTitle(title: string | null | undefined): stri
  * thousands figure or a percentage ("General dental  $900", "Life Cover  AUD 850,000") is a row of the document, never its
  * letterhead; a registration number ("Reg. No. 199002477Z") is not a figure (new-user
  * walkthrough, 31 Oct: a health fund's membership certificate was filed under the insurer "General dental $900"). */
-const PERSON_LABEL = /^\s*(?:(?:name\s+of\s+(?:the\s+)?)?(?:life|lives)\s+(?:assured|insured|covered)|insured(?:\s+(?:person|life|member|child|spouse))?|assured|policy\s*(?:holder|owner)|proposer|payer|owner|member|employee|dependants?|spouse|child(?:ren)?|beneficiar(?:y|ies)|nominee)\b\s*(?:\(\w+\))?\s*(?:[:\-\u2013]|$)/i;
+const PERSON_LABEL = /^\s*(?:(?:name\s+of\s+(?:the\s+)?)?(?:life|lives)\s+(?:assured|insured|covered)|insured(?:\s+(?:person|life|member|child|spouse))?|assured|policy\s*(?:holder|owner)|proposer|payer|owner|member|employee|dependants?|spouse|child(?:ren)?|beneficiar(?:y|ies)|nominee)\b\s*(?:\(\w+\))?(?:\s*:|\s+[\-\u2013]|\s*$)/i;
 export function letterheadInsurer(pages: Page[]): string | null {
   for (const line of contentLines(pages).slice(0, 12)) {
     if (line.length > 70 || /\bpage\s+\d|synthetic|policy|dear\b/i.test(line)) continue;

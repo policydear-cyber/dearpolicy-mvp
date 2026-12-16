@@ -32,6 +32,7 @@ async function main() {
     ["'Life Insured -' and 'Name of Life Assured' are labels", "Life Insured - Tan Wei\nName of Life Assured: Tan Wei\nLife Assured\nTan Wei", null],
     ["'Insured Person:' and 'Policyholder:' are labels, and the insurer below is found", "Insured Person: Tan Wei\nPolicyholder: Tan Wei\nHarbour Life Assurance Ltd", "Harbour Life Assurance Ltd"],
     ["an insurer whose name starts 'Life' is still an insurer", "Life Insurance Corporation of Example\nSchedule", "Life Insurance Corporation of Example"],
+    ["a hyphenated insurer name is not a label (Critic #968)", "Member-Mutual Insurance Society\nCertificate", "Member-Mutual Insurance Society"],
     ["'Lives Assured (2): A, B' is a label", "Lives Assured (2): A Tan, B Tan\nNorthwind Mutual", "Northwind Mutual"],
   ];
   for (const [name, text, want] of cases) test(name, () => assert.equal(letterheadInsurer(page(text)), want));
