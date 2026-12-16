@@ -578,6 +578,7 @@
     "policies:catalog-whole-read-test": "node --import tsx scripts/policies/catalog-whole-read-test.ts",
     "public-site:auth-boundary-test": "node --import tsx --test scripts/public-site/auth-boundary-test.ts",
     "policies:records-shown-currency-test": "tsx --test scripts/policies/records-shown-currency-test.ts",
+    "benefit-table:document-lapse-test": "node --import tsx scripts/benefit-table/document-lapse-test.ts",
     "policies:printed-lapse-test": "tsx --test scripts/policies/printed-lapse-test.ts",
     "policies:member-empty-documents-test": "tsx --test scripts/policies/member-empty-documents-test.ts"
   },
