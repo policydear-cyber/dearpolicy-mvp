@@ -55,5 +55,12 @@ t("a letter says what it is by its own printed heading, never its insurer's name
   assert.equal(letterHeading("ORCHID LIFE INSURANCE BERHAD\nORCHID WHOLE LIFE\nNOTICE OF LAPSE\n", d), "Notice of lapse");
   assert.equal(letterHeading("Dear Sir,\nYour premium is due.\nS$1,140.00", d), null);
   assert.equal(letterHeading("PRIVATE AND CONFIDENTIAL\nDEAR MADAM\nPolicy 12345", d), null);
+  // an addressee, an address or a company printed in capitals above the heading is never taken for it (TE2 #917 D1)
+  assert.equal(letterHeading("PRIVATE AND CONFIDENTIAL\nMR TAN AH KOW\nBLK 123 ANG MO KIO AVE 3\nCONFIRMATION OF REINSTATEMENT", d), "Confirmation of reinstatement");
+  assert.equal(letterHeading("MADAM ONG BEE LIAN\nTAMPINES STREET\nDear Madam\nPREMIUM DUE REMINDER", d), "Premium due reminder");
+  assert.equal(letterHeading("MR AND MRS TAN\nWOODLANDS DRIVE\nANNUAL STATEMENT", d), "Annual statement");
+  assert.equal(letterHeading("ORCHID LIFE\nCustomer Service\nNOTICE OF LAPSE", { insurer: null, product: null }), "Notice of lapse");
+  assert.equal(letterHeading("RE: CLAIM DECISION FOR HOSPITALISATION\nDear Sir", d), "Claim decision for hospitalisation");
+  assert.equal(letterHeading("MR LIM NOTICE\nJURONG WEST\nhello", d), null, "an honorific line never counts, whatever word it holds");
 });
 console.log(`doc labels: ${passed} passed, 0 failed`);
