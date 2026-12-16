@@ -522,7 +522,13 @@ async function documentQuestionAnswerInner(args: { accountId: string; question: 
     if (printed && /is an earlier schedule/.test(printed.summary)) return done(printed.summary, printed.details, printed.citations, printed.personId, { documents: { kind: "uploads", ids: [] } });
   }
   // ---- the uploads themselves
-  if (uploadsAsked || (followUp && prior?.kind === "uploads")) return uploadsAnswer(text, docs, person, namedFiles, ownerOf);
+  if (uploadsAsked || (followUp && prior?.kind === "uploads")) {
+    // A letter's own heading says what it is ("Confirmation of reinstatement"); its file name used to, and is never shown.
+    const letters = docs.filter((d) => d.status === "ready" && (NON_COVER_ROLES.has(d.role ?? "") || nounOf(d)));
+    const firstPages = await pagesOf(args.accountId, letters.map((d) => d.id));
+    const headings = new Map(letters.map((d) => [d.id, letterHeading((firstPages.get(d.id) ?? []).find((p) => p.page === 1)?.text ?? "", d)] as const));
+    return uploadsAnswer(text, docs, person, namedFiles, ownerOf, headings);
+  }
   return null;
 }
 
@@ -539,7 +545,22 @@ function howRead(d: Doc): string {
   return "Yes — DearPolicy read " + d.label + alsoProduct(d) + (bits.length ? ": " + bits.join("; ") + "." : ".");
 }
 
-function uploadsAnswer(text: string, docs: Doc[], person: ClaimPerson | null, namedFiles: Doc[], ownerOf: (d: Doc) => ClaimPerson | null): DocumentAnswer {
+/** A letter's or notice's own heading on its first page ("CONFIRMATION OF REINSTATEMENT" -> "Confirmation of reinstatement"):
+ * the first line in capitals of two to eight words near the top, not the insurer's or a company's name. Null when none. */
+export function letterHeading(page: string, d: Pick<Doc, "insurer" | "product">): string | null {
+  const own = new Set(((d.insurer ?? "") + " " + (d.product ?? "")).toUpperCase().split(/[^A-Z]+/).filter((w) => w.length >= 3));
+  for (const raw of page.split(/\n/).map((l) => l.trim()).filter(Boolean).slice(0, 15)) {
+    const words = raw.split(/\s+/);
+    if (raw.length < 8 || raw.length > 60 || words.length < 2 || words.length > 8 || !/^[A-Z][A-Z '&-]+$/.test(raw)) continue;
+    if (/\b(?:INSURANCE|ASSURANCE|BERHAD|LIMITED|LTD|PTE|COMPANY|BRANCH|BANK|HOSPITAL|CLINIC|DEAR|PRIVATE|CONFIDENTIAL)\b/.test(raw)) continue;
+    if (words.filter((w) => own.has(w.replace(/[^A-Z]/g, ""))).length >= Math.ceil(words.length / 2)) continue;
+    return raw.charAt(0) + raw.slice(1).toLowerCase();
+  }
+  return null;
+}
+
+function uploadsAnswer(text: string, docs: Doc[], person: ClaimPerson | null, namedFiles: Doc[], ownerOf: (d: Doc) => ClaimPerson | null, headings: ReadonlyMap<string, string | null> = new Map()): DocumentAnswer {
+  const heading = (d: Doc) => { const h = headings.get(d.id); return h ? ": “" + h + "”" : ""; };
   const forPerson = (d: Doc) => !person || d.owners.includes(person.id);
   const who = (d: Doc) => { const o = ownerOf(d); return o ? (isSelf(o) ? "you" : personName(o)) : "your household"; };
   // Round 15: each upload listed is cited at its first page, as every other answer's documents are.
@@ -602,12 +623,12 @@ function uploadsAnswer(text: string, docs: Doc[], person: ClaimPerson | null, na
   const photoAsked = /\b(?:photo|picture|pic|image|snap(?:shot)?)\b/i.test(text);
   const pointed = shown.filter((d) => askedWords.some((w) => (d.file + " " + (d.product ?? "")).toLowerCase().replace(/[^a-z]+/g, " ").split(" ").some((x) => x.length >= 4 && x.startsWith(w.slice(0, 6)))) && (!photoAsked || /\.(?:jpe?g|png|heic|webp)$/i.test(d.file)));
   if (!lettersOnly && pointed.length && pointed.length <= 3 && pointed.length < shown.length && !/\bwhich\b|\bfrom\b|\blist\b|\ball\b/i.test(text)) {
-    const lines = pointed.map((d) => d.label + " — " + kind(d) + (!NON_COVER_ROLES.has(d.role ?? "") ? alsoProduct(d) : "") + (person ? "" : ", for " + who(d)) + "." + (d.status === "failed" ? " It couldn’t be read because " + failureOf(d).why + ". " + failureOf(d).step : ""));
+    const lines = pointed.map((d) => d.label + " — " + kind(d) + heading(d) + (!NON_COVER_ROLES.has(d.role ?? "") ? alsoProduct(d) : "") + (person ? "" : ", for " + who(d)) + "." + (d.status === "failed" ? " It couldn’t be read because " + failureOf(d).why + ". " + failureOf(d).step : ""));
     return done(lines[0], lines.slice(1), pointed.map((d) => d.id), ownerOf(pointed[0])?.id ?? person?.id ?? null);
   }
   const list = (lettersOnly ? shown.filter((d) => NON_COVER_ROLES.has(d.role ?? "")) : shown);
   if (!list.length) return done("I couldn’t find uploads like that on file.", [], [], person?.id ?? null);
-  const lines = list.map((d) => d.label + " — " + kind(d) + (!NON_COVER_ROLES.has(d.role ?? "") ? alsoProduct(d) : "") + (person ? "" : ", for " + who(d)) + ".");
+  const lines = list.map((d) => d.label + " — " + kind(d) + heading(d) + (!NON_COVER_ROLES.has(d.role ?? "") ? alsoProduct(d) : "") + (person ? "" : ", for " + who(d)) + ".");
   const target = person ? (isSelf(person) ? "you" : personName(person)) : "your household";
   return done(lettersOnly ? "These uploads are letters, bills, screenshots or notes rather than policies, so none of them is counted as cover:" : list.length + " uploads are on file for " + target + ":", lines.slice(0, 20), list.map((d) => d.id), person?.id ?? null);
 }

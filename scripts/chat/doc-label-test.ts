@@ -6,7 +6,7 @@
  *   node --import tsx scripts/chat/doc-label-test.ts
  */
 import assert from "node:assert/strict";
-import { docLabel } from "@/lib/chat/document-questions";
+import { docLabel, letterHeading } from "@/lib/chat/document-questions";
 import { citeAnswerLines, type Provenance } from "@/lib/chat/answer-verification";
 
 let passed = 0;
@@ -48,5 +48,12 @@ t("a figure quoted from an earlier upload is cited as earlier; others are not", 
   citeAnswerLines(plain, ["That earlier upload prints S$1,962."], [{ policyId: "old", pageStart: 1 }], null, new Set(["old"]));
   assert.ok((plain.sourceHints ?? []).length && (plain.sourceHints ?? []).every((h) => h.presentedAsSuperseded), JSON.stringify(plain.sourceHints));
   assert.ok(hints.filter((h) => h.policyId === "new").every((h) => !h.presentedAsSuperseded), JSON.stringify(hints));
+});
+t("a letter says what it is by its own printed heading, never its insurer's name or a greeting", () => {
+  const d = { insurer: "Orchid Life Insurance Berhad", product: "Orchid Whole Life Protector" };
+  assert.equal(letterHeading("Orchid Life Insurance Berhad (Singapore Branch)\nPolicy Services\n\nCONFIRMATION OF REINSTATEMENT\nDate: 8 January 2026", d), "Confirmation of reinstatement");
+  assert.equal(letterHeading("ORCHID LIFE INSURANCE BERHAD\nORCHID WHOLE LIFE\nNOTICE OF LAPSE\n", d), "Notice of lapse");
+  assert.equal(letterHeading("Dear Sir,\nYour premium is due.\nS$1,140.00", d), null);
+  assert.equal(letterHeading("PRIVATE AND CONFIDENTIAL\nDEAR MADAM\nPolicy 12345", d), null);
 });
 console.log(`doc labels: ${passed} passed, 0 failed`);
