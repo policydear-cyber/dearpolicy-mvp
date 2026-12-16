@@ -746,7 +746,8 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   // counted beside its replacement's). A later reinstatement the document prints keeps it.
   const lapsedDocs = !r.rows.some((row) => !!row.record_doc_id) ? new Map<string, PrintedLapse>() : memo ? await (memo.lapsed ??= householdLapsedDocuments(accountId)) : await lapsedRecordDocuments(accountId, r.rows);
   // In a file of several policies only the one whose number the lapse's page prints (TE2 #965).
-  const lapsedRows = r.rows.filter((row) => !!row.record_doc_id && lapseIsFor(lapsedDocs.get(row.record_doc_id) ?? null, row.policy_number));
+  const docNumbers = (docId: string) => r.rows.filter((row) => row.record_doc_id === docId).map((row) => row.policy_number);
+  const lapsedRows = r.rows.filter((row) => !!row.record_doc_id && lapseIsFor(lapsedDocs.get(row.record_doc_id) ?? null, row.policy_number, docNumbers(row.record_doc_id)));
   for (const name of new Set(lapsedRows.map((row) => row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy")))) if (!tableLeftOut.some((x) => x.name === name)) tableLeftOut.push({ name, why: "lapsed" });
   const current = r.rows.filter((row) => !lapsedRows.includes(row));
   const sharedElsewhere = current.filter((row) => !row.family_member_id && row.payer_id && row.payer_id !== member.id && countable(row));
