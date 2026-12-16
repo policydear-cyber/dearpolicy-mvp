@@ -84,11 +84,31 @@ for (const said of ["Every document you have uploaded was read.", "Every documen
     assert.match(out, /Heron Shield was not read in full/);
     assert.doesNotMatch(out, /Here is what your documents say/);
   });
-for (const said of ["Every document linked to Grace was read.", "Every page of the Heron Care Plus schedule was read.", "Every document you upload is read.",
+for (const said of ["Every document linked to Daniel was read.", "Every page of the Heron Care Plus schedule was read.", "Every document you upload is read.",
   "Not every document in DearPolicy was read.", "Every document in DearPolicy will be read.", "Every file was partly read."])
   test(`C10 control: about some documents, or not a claim that all were read: "${said}" stays`, () => assert.equal(bottom(house([FULL, PART]), said), said));
 for (const said of ["Every document you have uploaded was read.", "Every one of your documents was read."])
   test(`C11 control: all read in full: "${said}" stays`, () => assert.equal(bottom(house([FULL]), said), said));
+const DANS = doc("c", "Heron Travel", { uploadedFor: "Daniel Tern", linkedPeople: ["Daniel Tern"] } as Partial<Doc>);
+for (const said of ["Grace's documents were all read.", "Every document for Grace was read.", "Every document linked to Grace has been read.", "All of Grace's files were read.", "Every document Grace uploaded was read."])
+  test(`P11 one person's documents (TE2 #935 MED): "${said}" is held to Grace's documents`, () => {
+    const out = bottom(house([FULL, PART, DANS]), said);
+    assert.match(out, /^Every document linked to Grace Tern was read, but Heron Shield was not read in full\./, out);
+  });
+for (const said of ["Daniel's documents were all read.", "Every document for Daniel was read.", "Grace's documents were not all read.", "Grace's documents were read in part."])
+  test(`C12 control: "${said}" stays (true of that person, or not a claim that all were read)`, () => assert.equal(bottom(house([FULL, PART, DANS]), said), said));
+const DANS_PART = doc("d", "Heron Home", { uploadedFor: "Daniel Tern", linkedPeople: ["Daniel Tern"], unreadablePages: [1] } as Partial<Doc>);
+for (const said of ["Every document was read, including Grace's.", "All documents were read, for example Grace's schedule."])
+  test(`P12 (Critic #939 MED): a household-wide claim naming one person is held to the household: "${said}"`, () => {
+    const out = bottom(house([FULL, DANS_PART]), said);
+    assert.match(out, /^Every document was read, but Heron Home was not read in full\./, out);
+  });
+test("P13 the same household: \"Grace's documents were all read.\" is true of Grace and stays", () =>
+  assert.equal(bottom(house([FULL, DANS_PART]), "Grace's documents were all read."), "Grace's documents were all read."));
+test("C13 control (Critic #939 LOW): a content sentence that only mentions read documents stays", () => {
+  const said = "All amounts for Grace come from documents that were read.";
+  assert.equal(bottom(house([FULL, PART]), said), said);
+});
 console.log(`every read in part: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log(`  FAIL ${f}`);
 if (failures.length) process.exit(1);
