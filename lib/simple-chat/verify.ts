@@ -3603,10 +3603,12 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
       }
       checked.push({ s: st, found: at, amount: r.amount, person, note: null, base: r.base ?? null, whole, stay: !r.amount.illustration && (st.perDay || !model.statements.some((x) => x.perDay)) ? stayPays(st, at, household, r.amount, written) : null, count: st.perDay || st.ofBill ? null : countPays(at, household, r.amount, written, st.conditions, st.rowConditions), bill: st.ofBill && !r.amount.illustration ? billAgainst(st, at, household, r.amount, written) : null });
     } else if (st.kind === "fact") {
+      // A point that also says something about cover, pay, claims or terms ("… under the Shield policy, with a 30-day
+      // waiting period") keeps its own words (Critic #936 LOW): a condition is never folded into a list.
       // "What documents do we have?" naming no one: a point about one person's files is that person's list as the library
       // records it, even when it quotes a page; the model's own pick of files left some out (live 16 Dec: "Desmond has the
       // ... schedule" named 2 of his 11 documents).
-      if (found && inventory && !st.amount && FILE_POINT.test(st.text)) {
+      if (found && inventory && !st.amount && FILE_POINT.test(st.text) && !INVENTORY_NOT.test(st.text) && !st.conditions?.length) {
         const named = membersNamedIn(household, st.text);
         if (named.length === 1 && listPerson(st, named[0])) continue;
       }

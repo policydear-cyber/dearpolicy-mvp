@@ -76,6 +76,10 @@ test("C7 control: in a list question, a one-person point that is not about files
 test("P7 other list wordings: \"Show me everything we've uploaded\", \"Which files are on file for us?\"", () => {
   for (const q of ["Show me everything we've uploaded.", "Which files do we have?", "List our documents."]) assert.match(lines(QUOTED, q).join("\n"), /^Mei Hartley has 2 documents/m, q);
 });
+test("C8 control (Critic #936 LOW): a file point that also states a condition keeps its words", () => {
+  const mixed = st("Rowan has hospital cover under the Example Shield policy, with a 30-day waiting period.", "D1", "Example Shield policy schedule");
+  assert.ok(lines([mixed], "What documents do we have?").includes(mixed.text));
+});
 test("C1 control: a question naming a person gets only that person's list", () => {
   const t = lines(QUOTED, "What documents does Rowan have?").join("\n");
   assert.doesNotMatch(t, /Mei Hartley has/);
