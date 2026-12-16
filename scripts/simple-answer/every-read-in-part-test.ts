@@ -90,7 +90,7 @@ for (const said of ["Every document linked to Daniel was read.", "Every page of 
 for (const said of ["Every document you have uploaded was read.", "Every one of your documents was read."])
   test(`C11 control: all read in full: "${said}" stays`, () => assert.equal(bottom(house([FULL]), said), said));
 const DANS = doc("c", "Heron Travel", { uploadedFor: "Daniel Tern", linkedPeople: ["Daniel Tern"] } as Partial<Doc>);
-for (const said of ["Grace's documents were all read.", "Every document for Grace was read.", "Every document linked to Grace has been read.", "All of Grace's files were read."])
+for (const said of ["Grace's documents were all read.", "Every document for Grace was read.", "Every document linked to Grace has been read.", "All of Grace's files were read.", "Every document Grace uploaded was read."])
   test(`P11 one person's documents (TE2 #935 MED): "${said}" is held to Grace's documents`, () => {
     const out = bottom(house([FULL, PART, DANS]), said);
     assert.match(out, /^Every document linked to Grace Tern was read, but Heron Shield was not read in full\./, out);

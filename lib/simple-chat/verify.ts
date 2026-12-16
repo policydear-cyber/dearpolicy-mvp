@@ -3232,7 +3232,7 @@ const PERSON_EVERY_READ = /\b(?:every(?:\s+one)?|each|all)\b(?:(?!\b(?:not|never
 function personScoped(x: string, member: string): boolean {
   const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const names = [...new Set([member, baseName(member), ...baseName(member).split(/\s+/)].filter((n) => n.length > 1))].map(esc).join("|");
-  return new RegExp(`\\b(?:${names})[\\u2019']s\\s+(?:(?:\\w+\\s+){0,2})(?:documents?|files?|uploads?)\\b|\\b(?:documents?|files?|uploads?)\\s+(?:for|linked\\s+to|of|belonging\\s+to|uploaded\\s+for)\\s+(?:${names})\\b`, "i").test(x);
+  return new RegExp(`\\b(?:${names})[\\u2019']s\\s+(?:(?:\\w+\\s+){0,2})(?:documents?|files?|uploads?)\\b|\\b(?:documents?|files?|uploads?)\\s+(?:for|linked\\s+to|of|belonging\\s+to|uploaded\\s+for)\\s+(?:${names})\\b|\\b(?:documents?|files?)\\s+(?:that\\s+)?(?:${names})\\s+(?:has\\s+|had\\s+)?uploaded\\b`, "i").test(x);
 }
 function everyReadClaim(household: Household, everyone: HouseholdDocument[], x: string): string | null {
   const partWords = /\bin\s+part\b|\bpartly\b|\bpartially\b/i.test(x);
