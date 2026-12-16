@@ -205,7 +205,9 @@ function Folder({ folder, title, allFolders, handled, titleOf, docs, documents, 
       onDone={async (text, error) => { setAdding(false); await onLibraryChanged(); await onChanged(text, error); }} />}
 
     {canManage && !adding && <div className="folder-actions">
-      <button type="button" className="mini-button" disabled={busy} onClick={() => setAdding(true)} data-testid="folder-add"><Icon name="plus"/> Add a document</button>
+      {/* While the folder asks "Are these all the documents?", its "No, add more" is the way to add: one button, not two
+          (TE2 round 36 #10). */}
+      {(folder.complete || folder.documents.length === 0) && <button type="button" className="mini-button" disabled={busy} onClick={() => setAdding(true)} data-testid="folder-add"><Icon name="plus"/> Add a document</button>}
       {armed === "__folder"
         ? <><button type="button" className="mini-button danger" disabled={busy} autoFocus onClick={() => void remove()}>Delete folder, keep documents</button><button type="button" className="mini-button" onClick={() => setArmed(null)}>Keep</button></>
         : <button type="button" className="mini-button" disabled={busy} onClick={() => setArmed("__folder")}>Delete folder</button>}

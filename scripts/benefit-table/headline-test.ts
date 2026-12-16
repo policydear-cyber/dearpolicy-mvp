@@ -195,6 +195,9 @@ test("'Sum insured not printed' hides beside a hospital plan's own limits, never
   assert.equal(hidesNoSumLine([row("Ward and room", { figure: amt } as Partial<SummaryRow>), row("Early critical illness", { figure: amt } as Partial<SummaryRow>)]), false);
   assert.equal(hidesNoSumLine([row("Daily cash", { figure: amt, section: "Death benefit" } as Partial<SummaryRow>)]), false);
   assert.equal(hidesNoSumLine([charged("Ward and room")]), false);
+  // "Terminal illness" is a life row too (live 955 recheck: a TI card lost the line above "Up to S$2,000,000").
+  assert.equal(hidesNoSumLine([row("Terminal illness benefit", { figure: amt } as Partial<SummaryRow>)]), false);
+  assert.equal(hidesNoSumLine([row("Terminally ill", { figure: amt } as Partial<SummaryRow>)]), false);
 });
 
 console.log(`benefit-table headline: ${passed} passed, ${failures.length} failed`);
