@@ -67,6 +67,28 @@ test("C5 control: \"Not all of your documents were read\" is kept", () => {
   // (An earlier check leaves this sentence out on its own; it is never turned into a claim that all were read.)
   assert.doesNotMatch(bottom(house([FULL, PART]), "Not all of your documents were read."), /Every document was read|Not every document has been read/);
 });
+test("P9 live 16 Dec wording \"Every document in your household's list was read by the app; none is marked …\": names it", () => {
+  const out = bottom(house([FULL, PART]), "Every document in your household's list was read by the app; none is marked as unreadable, still being read or on hold.");
+  assert.doesNotMatch(out, /Every document in your household's list was read/);
+  assert.match(out, /Heron Shield/);
+  assert.match(out, /not read in full|in part/);
+});
+test("C9 control: the same wording with every document read in full stays as written", () => {
+  const said = "Every document in your household's list was read by the app; none is marked as unreadable, still being read or on hold.";
+  assert.equal(bottom(house([FULL]), said), said);
+});
+for (const said of ["Every document you have uploaded was read.", "Every document in DearPolicy was read.", "Every document on your Documents page was read.",
+  "Every page in your library was read.", "All of your household's documents were read.", "Each of your 2 documents was read.", "Every one of your documents was read."])
+  test(`P10 any wording (TE2 #935): "${said}" names the one read in part, never a generic line`, () => {
+    const out = bottom(house([FULL, PART]), said);
+    assert.match(out, /Heron Shield was not read in full/);
+    assert.doesNotMatch(out, /Here is what your documents say/);
+  });
+for (const said of ["Every document linked to Grace was read.", "Every page of the Heron Care Plus schedule was read.", "Every document you upload is read.",
+  "Not every document in DearPolicy was read.", "Every document in DearPolicy will be read.", "Every file was partly read."])
+  test(`C10 control: about some documents, or not a claim that all were read: "${said}" stays`, () => assert.equal(bottom(house([FULL, PART]), said), said));
+for (const said of ["Every document you have uploaded was read.", "Every one of your documents was read."])
+  test(`C11 control: all read in full: "${said}" stays`, () => assert.equal(bottom(house([FULL]), said), said));
 console.log(`every read in part: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log(`  FAIL ${f}`);
 if (failures.length) process.exit(1);
