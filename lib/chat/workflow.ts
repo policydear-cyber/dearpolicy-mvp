@@ -212,6 +212,20 @@ const NAMED_PLAN=/\b(?:travel|motor|car|home|hospital|shield|critical illness|pe
 /** Words that report something happening, as opposed to asking about cover. */
 const REPORTS_AN_EVENT=/\b(?:caught|contracted|came down with|admitted|hospitali[sz]ed|warded|died|passed away|diagnosed|accident|injured|injury|broke|broken|fractured|delayed|lost|stolen|fell|fall|sick|surgery|operation|disabled|cannot work|can['’]?t work|unable to work|hurt|killed|sprain(?:ed|s)?|twisted|dislocated|bruised|needed stitches|knocked down|hit by a (?:car|bus|lorry|motorcycle|van)|run over|collapsed|unconscious|murdered|stabbed|shot dead|drowned|homicide)\b|\b(?:is|was) (?:now )?in (?:\w+ )?hospital\b/i;
 /** "What is X covered for?", "What am I covered for?", "Tell me about X's policies", "list all our policies". */
+/** "Is my wife covered?", "Am I insured?", "Is <a member's name> covered at all?": whether a person is covered, with no benefit or
+ * event named. That asks for the policies on file for that person, the overview, not one term of one policy (TE2 round 19:
+ * the owner's "Is my wife covered?" got "I'm not sure what to look up... tell me the benefit" although the spouse's CI
+ * certificate was on file). The subject must be a person: I/we, a family word after my/our/the, or a household member's
+ * name; "Is dental covered?" or "Is it covered?" never matches. Anything after "covered" other than "at all" or "by
+ * anything" (a topic, "for cancer") leaves the question to the topic path. */
+const BARE_COVERED=/^\s*(?:so\s+|and\s+|but\s+)?(?:is|are|am)\s+(.+?)\s+(?:still\s+|also\s+|actually\s+|even\s+)?(?:covered|insured)(?:\s+(?:at all|by anything|by any(?:thing| (?:policy|plan|insurance))|under any(?:thing| (?:policy|plan))))?\s*[?.!]*\s*$/iu;
+const BARE_COVERED_PERSON=/^(?:i|we|(?:my|our|the)\s+(?:wife|husband|spouse|partner|son|daughter|child|children|kids?|baby|mum|mom|mother|dad|father|parents?|family|brother|sister|grand(?:mother|father|ma|pa|parents?|son|daughter|children|kids?)|(?:mother|father|son|daughter)-in-law|in-laws))$/iu;
+export function asksBareCover(message:string,family:{display_name:string;preferred_name?:string|null}[]):boolean{
+  const m=BARE_COVERED.exec(message);
+  if(!m)return false;
+  const who=m[1].trim();
+  return BARE_COVERED_PERSON.test(who)||explicitPeople(who,family as ClaimPerson[]).length>0;
+}
 const COVERAGE_OVERVIEW=/^\s*(?:(?:what|which) (?:is|are|am) (?:i|[\p{L}]+(?: [\p{L}]+){0,3}) (?:covered|insured) (?:for|with)|what (?:does|do) (?:my |our )?[\p{L}'’ -]{1,40} have|(?:tell me|show me|give me|can i (?:get|have)) (?:an? )?(?:quick |short |brief |full |simple |overall )?(?:overview|summary|rundown) of|(?:tell me )?everything (?:i['’]?m|i am|we['’]?re|we are|[\p{L}]+ is) (?:insured|covered) for|compare .{1,60}(?:cover|coverage|insurance|policies|plans)|what (?:cover|coverage|insurance|policies|plans?) (?:do|does) .{1,40} have|(?:tell me|show me|list|give me)(?: me)? (?:about )?(?:all )?(?:(?:my|our|his|her|their|the family['’]?s?|[\p{L}]+(?: [\p{L}]+)?['’]s) )?(?:family )?(?:policies|coverage|cover|insurance|portfolio|plans)|(?:all )?(?:my|our) (?:policies|coverage|cover|portfolio|insurance)|cover(?:age)?|policies|portfolio|what do (?:i|we) have|what (?:insurance |cover |policies |plans )?(?:do )?(?:i|we) (?:got|have)|who (?:is|are) (?:covered|insured|named) (?:under|by|in|on)|(?:which|who) (?:of us|in (?:the|my|our) family|in the household)(?: (?:has|have|is|are))? (?:no|not|without|doesn['’]?t have|don['’]?t have)(?: any)? (?:insurance|cover(?:ed)?|coverage|policies|policy|plans?))\b[^?]*\??\s*$/iu;
 /** "Sorry, it was Joe, not Ada", "I meant Mai not Bao", "It's not Ada, it's Joe": a correction names the person meant
  * and the person it is not. It is a correction only when a "not <X>" names a household member and the rest of the
@@ -2146,6 +2160,9 @@ async function runChatWorkflowInternal(context:ChatContext,options?:{report?:(pr
         }
         // "What is Kai Ting covered for?", "list all our policies": the policies on file, per person.
         if(!pendingBefore&&!reportsSomething&&(COVERAGE_OVERVIEW.test(sentNow)||catalogue?.noun==="policies")&&!topicsNow.length&&!coverageTopics(sentNow).length){state.intent="portfolio";state.activeQuery=sentNow;}
+        // "Is my wife covered?" with no topic, in a chat with no topic of its own yet: the person's policies on file. After a
+        // topic ("dengue", then "is my wife covered?") the topic carries, as before.
+        else if(!pendingBefore&&!reportsSomething&&!(before.activeQuery&&before.intent!=="portfolio")&&asksBareCover(sentNow,context.family)&&!topicsNow.length&&!coverageTopics(sentNow).length){state.intent="portfolio";state.activeQuery=sentNow;}
         // Round 12: "show me the full list" after a short answer: the same question, every line.
         if(!pendingBefore&&!reportsSomething&&before.activeQuery&&before.intent&&before.intent!=="claim"&&FULL_LIST_FOLLOW_UP.test(sentNow)&&!COVERAGE_OVERVIEW.test(sentNow)&&sentNow.split(/\s+/).length<=8&&!explicitPeople(sentNow,context.family).length){
           state.intent="policy_question";state.activeQuery=before.activeQuery;carriedQuestion=before.activeQuery;wantsFullList=true;
