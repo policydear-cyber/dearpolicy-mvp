@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import { assembleTable, coverKeyOf, sectionKeyOf, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, type CheckedReading, type SourceDoc } from "@/lib/benefit-table/check";
 import { rowsForCover } from "@/lib/benefit-table/cover-rows";
+import { earlierScheduleLine } from "@/lib/benefit-table/earlier-schedule";
+import { money } from "@/lib/benefit-table/headline";
 
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|GEMINI|_API_KEY/i.test(k)) delete process.env[k];
 globalThis.fetch = (async () => { throw new Error("no network in this test"); }) as typeof fetch;
@@ -22,22 +24,28 @@ const KEY = coverKeyOf({ product: PRODUCT, cover: PRODUCT, plan: null, riderOf: 
 const family: FamilyMember[] = [{ id: "p1", display_name: PERSON }];
 
 /** One certificate for the person: its own policy number and sum, and two rows (the sum line and an early-stage benefit). */
-function certificate(n: number, sign: string, number: string, sum: number, period: [string, string] | null = null): CheckedReading {
+function certificate(n: number, sign: string, number: string, sum: number, period: [string, string] | null = null,
+  opts: { fields?: "both" | "start" | "period"; kind?: string; extra?: [string, number] } = {}): CheckedReading {
+  const f = opts.fields ?? "both", asStart = f !== "period" && period, asPeriod = f !== "start" && period;
   const fmt = sum.toLocaleString("en-US"), early = (sum / 4).toLocaleString("en-US");
   const sumLine = `Sum Insured\t${sign} ${fmt}`, earlyLine = `Early Stage Critical Illness\t${sign} ${early}`;
-  const page = `${PRODUCT.toUpperCase()} CERTIFICATE\nPolicy number: ${number}\n${period ? `Period of cover: ${period[0]} to ${period[1]}\n` : ""}Life insured: ${PERSON}\n${sumLine}\n${earlyLine}`;
+  const extraLine = opts.extra ? `Policy number: ${opts.extra[0]}\nSum Insured\t${sign} ${opts.extra[1].toLocaleString("en-US")}` : "";
+  const page = `${PRODUCT.toUpperCase()} CERTIFICATE\nPolicy number: ${number}\n${period ? `Period of cover: ${period[0]} to ${period[1]}\n` : ""}Life insured: ${PERSON}\n${sumLine}\n${earlyLine}${extraLine ? `\n${extraLine}` : ""}`;
   const doc: SourceDoc = { id: `dddddddd-0000-4000-8000-00000000002${n}`, name: `c${n}.pdf`, readable: true, pages: [{ page: 1, text: page }] };
   const row = (benefit: string, value: number, quote: string) => ({ section: null, column: null, benefit, pays: "amount", value, period: null, basis: null, asOf: null, percentOf: null,
     baseAmount: null, baseQuote: null, cap: null, capQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote });
-  return checkReading(doc, { document: { kind: "personal_proof", product: PRODUCT, insurer: null, namedPeople: [PERSON], plan: null, periodFrom: period?.[0] ?? null, periodTo: period?.[1] ?? null },
-    covers: [{ person: PERSON, product: PRODUCT, cover: PRODUCT, plan: null, riderOf: null, policyNumber: number, premium: null, premiumFrequency: null, asOf: null, startDate: period?.[0] ?? null, endDate: period?.[1] ?? null, page: 1, sumInsured: sum, quote: sumLine }],
-    benefits: [row("Sum Insured", sum, sumLine), row("Early Stage Critical Illness", sum / 4, earlyLine)] });
+  const extraCover = opts.extra ? [{ person: PERSON, product: PRODUCT, cover: PRODUCT, plan: null, riderOf: null, policyNumber: opts.extra[0], premium: null, premiumFrequency: null, asOf: null,
+    startDate: null, endDate: null, page: 1, sumInsured: opts.extra[1], quote: `Sum Insured\t${sign} ${opts.extra[1].toLocaleString("en-US")}` }] : [];
+  const extraRows = opts.extra ? [row("Sum Insured", opts.extra[1], `Sum Insured\t${sign} ${opts.extra[1].toLocaleString("en-US")}`)] : [];
+  return checkReading(doc, { document: { kind: (opts.kind ?? "personal_proof") as "personal_proof", product: PRODUCT, insurer: null, namedPeople: [PERSON], plan: null, periodFrom: asPeriod ? period[0] : null, periodTo: asPeriod ? period[1] : null },
+    covers: [{ person: PERSON, product: PRODUCT, cover: PRODUCT, plan: null, riderOf: null, policyNumber: number, premium: null, premiumFrequency: null, asOf: null, startDate: asStart ? period[0] : null, endDate: asStart ? period[1] : null, page: 1, sumInsured: sum, quote: sumLine }, ...extraCover],
+    benefits: [row("Sum Insured", sum, sumLine), row("Early Stage Critical Illness", sum / 4, earlyLine), ...extraRows] });
 }
 function cards(readings: CheckedReading[]) {
   const links = readings.flatMap((r) => [...new Set(r.benefits.map((b) => sectionKeyOf(r.documentId, b)))].map((section) => ({ section, cover: KEY, why: "the plan's benefits" })));
   const t = assembleTable(readings, family, links);
   const p = t.people.find((x) => x.id === "p1")!;
-  return p.covers.map((c) => ({ sum: c.sumInsured, doc: c.source.documentId, earlier: c.earlierSchedules ?? [],
+  return p.covers.map((c) => ({ sum: c.sumInsured, doc: c.source.documentId, number: c.policyNumber, earlier: c.earlierSchedules ?? [],
     rows: rowsForCover(c, p.covers, p.rows).rows.map((r) => ({ amount: "amount" in r.figure ? r.figure.amount : null, doc: r.source.documentId })) }));
 }
 
@@ -87,6 +95,33 @@ test("not a renewal: no printed start on one of them, or another policy number, 
 test("three schedules of one policy: the latest is kept, both earlier ones named", () => {
   const shown = cards([certificate(1, "RM", "MY-1001", 70000, ["01/01/2024", "31/12/2024"]), certificate(2, "RM", "MY-1001", 80000, ["01/01/2025", "31/12/2025"]), certificate(3, "RM", "MY-1001", 90000, ["01/01/2026", "31/12/2026"])]);
   assert.equal(shown.length, 1); assert.equal(shown[0].sum, 90000); assert.equal(shown[0].earlier.length, 2);
+});
+
+const Y = (a: string, b: string): [string, string] => [a, b];
+test("Critic #921 MED1: a document starting inside a period that runs on (a top-up or endorsement) is another cover, kept", () => {
+  const shown = cards([certificate(1, "S$", "SG-2001", 100000, Y("01/01/2020", "31/12/2040")), certificate(2, "S$", "SG-2001", 50000, Y("01/01/2023", "31/12/2040"))]);
+  assert.deepEqual(shown.map((c) => c.sum).sort(), [100000, 50000], "both sums stay on screen");
+  assert.ok(shown.every((c) => !c.earlier.length));
+});
+test("Critic #921 MED1: no printed end on the earlier one, a start compared with a period, or a document that is not a schedule: kept as read", () => {
+  const two = (a: CheckedReading, b: CheckedReading) => assert.equal(cards([a, b]).length, 2, `${JSON.stringify(cards([a, b]).map((c) => c.sum))}`);
+  two(certificate(1, "RM", "MY-1001", 80000, Y("01/01/2025", "31/12/2025"), { fields: "start" }), certificate(2, "RM", "MY-1001", 90000, Y("01/01/2026", "31/12/2026"), { fields: "period" }));
+  two(certificate(1, "RM", "MY-1001", 80000, Y("01/01/2025", "31/12/2025")), certificate(2, "RM", "MY-1001", 90000, Y("01/01/2026", "31/12/2026"), { kind: "product_summary" }));
+  // The same field on both still folds: the policy's printed start and end, or the period's.
+  for (const fields of ["start", "period"] as const)
+    assert.equal(cards([certificate(1, "RM", "MY-1001", 80000, Y("01/01/2025", "31/12/2025"), { fields }), certificate(2, "RM", "MY-1001", 90000, Y("01/01/2026", "31/12/2026"), { fields })]).length, 1, fields);
+});
+test("Critic #921 MED2: a pack printing a second policy of the same type keeps that policy's rows when the first is renewed", () => {
+  const pack = certificate(1, "RM", "MY-1001", 80000, Y("01/01/2025", "31/12/2025"), { extra: ["MY-1002", 30000] });
+  const shown = cards([pack, certificate(2, "RM", "MY-1001", 90000, Y("01/01/2026", "31/12/2026"))]);
+  const second = shown.find((c) => c.number === "MY-1002");
+  assert.ok(second, `the second policy is still a card: ${JSON.stringify(shown.map((c) => c.number))}`);
+  assert.ok(second!.rows.some((r) => r.amount === 30000), `its own row is kept: ${JSON.stringify(second!.rows)}`);
+});
+test("Critic #921 LOW: the card line names the earlier schedule's printed sum", () => {
+  const line = earlierScheduleLine([{ from: "01/01/2025", to: "31/12/2025", sumInsured: 80000, currency: "MYR" }], (d) => d, money);
+  assert.match(line, /\(01\/01\/2025 to 31\/12\/2025, sum insured MYR 80,000\)/);
+  assert.doesNotMatch(earlierScheduleLine([{ from: null, to: null, sumInsured: null }], (d) => d, money), /sum insured|\(/);
 });
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }

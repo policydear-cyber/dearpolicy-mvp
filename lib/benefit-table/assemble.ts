@@ -125,7 +125,7 @@ export type PersonCover = CheckedCover & { personId: string; coverKey: string;
   copyDocuments?: { documentId: string; kind: CheckedReading["kind"] | null }[];
   /** Earlier schedules of this very policy (same person, cover type and printed policy number, an earlier printed start):
    * named on its card, never counted as a cover, and their rows not shown under it (coversOf, round 27). */
-  earlierSchedules?: { documentId: string; document: string; page: number; from: string | null; to: string | null }[];
+  earlierSchedules?: { documentId: string; document: string; page: number; from: string | null; to: string | null; sumInsured?: number | null; currency?: string | null }[];
   /** Set when the household confirmed or corrected this cover; `printed` is the sum insured the document prints. */
   confirmation: (Confirmation & { printed: number | null }) | null;
   /** Set when the cover was for one short term that has ended (coverEnded below): its last day, as printed. */
@@ -337,19 +337,37 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
   // household could add RM 80,000 and RM 90,000). The earlier schedule is named on the kept card, never counted, and its
   // rows are not shown under the policy (assembleTable). Only on both printed starts and the same printed number: without
   // either, both stay as read. Not an expiry judgement (DC, 31 Oct): no cover is ended, the older paper is only replaced.
+  // Only between two personal schedules or certificates of the same product and the same base-or-rider standing, whose starts
+  // are printed in the same field (the policy's start on both, or the period's start on both): a rider endorsement or top-up
+  // under the same number and cover type, or a start compared with a period, is another cover, kept as read (Critic #921).
   const earlier = new Set<string>();
+  const startField = (c: PersonCover) => (c.startDate ? "start" : c.documentPeriodFrom ? "period" : null);
   const startOf = (c: PersonCover) => printedDay(c.startDate ?? c.documentPeriodFrom ?? null);
+  const endOf = (c: PersonCover) => printedDay(startField(c) === "start" ? c.endDate ?? null : c.documentPeriodTo ?? null);
+  const pkey = (v: string | null | undefined) => String(v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const sameProduct = (a: PersonCover, b: PersonCover) => pkey(a.product) === pkey(b.product) && pkey(a.riderOf) === pkey(b.riderOf);
   for (const c of [...covers]) {
     const s = startOf(c);
-    if (!c.policyNumber || s == null) continue;
+    // The earlier one's period has run its course when the later one starts (consecutive periods): a document starting
+    // inside a printed period that runs on (a mid-term top-up or endorsement) is not its renewal. No printed end: no fold.
+    const e = endOf(c);
+    if (!c.policyNumber || s == null || e == null || c.documentKind !== "personal_proof") continue;
     const later = covers.filter((x) => x !== c && x.personId === c.personId && x.coverKey === c.coverKey && !!x.policyNumber && samePolicyNumber(x.policyNumber, c.policyNumber!)
-      && x.source.documentId !== c.source.documentId && (startOf(x) ?? -Infinity) > s);
+      && x.source.documentId !== c.source.documentId && x.documentKind === "personal_proof" && sameProduct(x, c) && startField(x) === startField(c)
+      && (startOf(x) ?? -Infinity) > s && (startOf(x) ?? -Infinity) >= e - 1);
     if (!later.length) continue;
     const kept = later.reduce((a, b) => (startOf(b)! > startOf(a)! ? b : a));
-    kept.earlierSchedules = [...(kept.earlierSchedules ?? []), { documentId: c.source.documentId, document: c.source.document, page: c.source.page, from: c.startDate ?? c.documentPeriodFrom ?? null, to: c.endDate ?? c.documentPeriodTo ?? null },
+    kept.earlierSchedules = [...(kept.earlierSchedules ?? []), { documentId: c.source.documentId, document: c.source.document, page: c.source.page, from: c.startDate ?? c.documentPeriodFrom ?? null, to: c.endDate ?? c.documentPeriodTo ?? null, sumInsured: c.sumInsured ?? null, currency: c.currency ?? null },
       ...(c.earlierSchedules ?? [])];
     for (const d of [c.source.documentId, ...(c.copyDocuments ?? []).map((x) => x.documentId)]) earlier.add(`${c.personId}|${c.coverKey}|${d}`);
     covers.splice(covers.indexOf(c), 1);
+  }
+  // A document that still prints another kept cover of the same person and type (a pack with a second policy) keeps its rows
+  // placed as read: only a document whose every cover of that type was replaced is withheld (Critic #921).
+  for (const k of [...earlier]) {
+    // The cover key holds "|" itself: the person id is before the first, the document id after the last.
+    const pid = k.slice(0, k.indexOf("|")), d = k.slice(k.lastIndexOf("|") + 1), ck = k.slice(pid.length + 1, k.length - d.length - 1);
+    if (covers.some((x) => x.personId === pid && x.coverKey === ck && (x.source.documentId === d || (x.copyDocuments ?? []).some((y) => y.documentId === d)))) earlier.delete(k);
   }
   // One person's covers of one cover type that print different policy numbers are separate holdings: each is its own part
   // on a Home tile. The cover type (and its stored links and confirmations) stays shared, so a scheme's wording still links
