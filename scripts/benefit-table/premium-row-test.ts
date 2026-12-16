@@ -69,6 +69,10 @@ test("the premium line's figure drops its period words only when the label says 
   assert.equal(premiumLineFigure(row("Premium", "month"), "S$55 a month"), "S$55 a month");
   assert.equal(premiumLineFigure(row("Premium payable monthly or yearly", "month"), "S$55 a month"), "S$55 a month");
   assert.equal(premiumLineFigure(row("Half-yearly premium", "year"), "S$55 a year"), "S$55 a year");
+  // "PA" is Personal Accident, never "per annum" (Critic MED on #918); only the dotted "p.a." is.
+  for (const name of ["PA Plus premium", "Hospital and PA premium", "Personal Accident (PA) Premium", "PA premium", "Premium (pa)"]) assert.equal(premiumLineFigure(row(name, "year"), "S$120 a year"), "S$120 a year", name);
+  assert.equal(premiumLineFigure(row("Premium p.a.", "year"), "S$120 a year"), "S$120");
+  assert.equal(premiumLineFigure(row("Premium (p. a.)", "year"), "S$120 a year"), "S$120");
   assert.equal(premiumLineFigure({ benefit: "Annual Premium", figure: printed(55) }, "S$55"), "S$55");
   const c = readFileSync("components/benefit-table-coverage.tsx", "utf8");
   assert.match(c, /<p>\{r\.benefit\}: \{premiumLineFigure\(r,f\.text\)\} <PageLink/);

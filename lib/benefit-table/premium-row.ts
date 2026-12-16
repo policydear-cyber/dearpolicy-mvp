@@ -49,7 +49,7 @@ export function premiumOnCard(r: Pick<SummaryRow, "figure"> & { source: Source }
 /** The words a label uses for each period a premium figure can carry. */
 const LABEL_PERIOD: Record<string, RegExp> = {
   month: /\b(?:monthly|(?:each|every|per|a)\s+month)\b/i,
-  year: /\b(?:annual(?:ly)?|yearly|per\s+annum|p\.?\s?a\.?|(?:each|every|per|a)\s+year)\b/i,
+  year: /\b(?:annual(?:ly)?|yearly|per\s+annum|(?:each|every|per|a)\s+year)\b|\bp\.\s?a\.(?!\w)/i,
   quarter: /\b(?:quarterly|(?:each|every|per|a)\s+quarter)\b/i,
   half_year: /\b(?:half[\s-]?yearly|semi[\s-]?annual(?:ly)?|(?:each|every|per|a)\s+half[\s-]?year)\b/i,
 };
