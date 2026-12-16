@@ -3789,15 +3789,17 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
   // Only when nothing is left but the ask for the question's own facts: every word, once "If …," and the "tell me" opener
   // are taken out, is a word of the question or a word of asking (TE2 #933: "… and send the original bill to the insurer
   // within 30 days" or "tell me the hospital name" carry more, and stay).
-  const qWords = new Set(model.question ? askWords(model.question) : []);
-  const asksAgain = (t: string) => !!model.question && sentences(t).every((x) => TELL_ME.test(x)
-    && askWords(x.replace(/^(?:if\b[^,]*,\s*)/i, "")).every((w) => qWords.has(w) || ASK_STOCK.has(w)));
-  const nextSteps = model.nextSteps.filter((x) => { if (asksAgain(x)) { report.sentencesLeftOut.push(x); return false; } return true; })
-    .map((x) => withoutMoney(withoutQuestions(x, report.questionsLeftOut), report.sentencesLeftOut, (t) => read(labelled(t)))).filter(Boolean);
   // One question back at most: the first one the model asks; any further question is left out.
   const asked = model.question ? sentences(model.question).filter(asks) : [];
   report.questionsLeftOut.push(...asked.slice(1));
   const question = asked.length ? withoutMoney(asked[0], report.sentencesLeftOut, read) : "";
+  // Only the question that is shown counts: a model question with no "?" is not shown, so its tell-me step stays
+  // (Critic #933 MED).
+  const qWords = new Set(askWords(question));
+  const asksAgain = (t: string) => !!question && sentences(t).every((x) => TELL_ME.test(x)
+    && askWords(x.replace(/^(?:if\b[^,]*,\s*)/i, "")).every((w) => qWords.has(w) || ASK_STOCK.has(w)));
+  const nextSteps = model.nextSteps.filter((x) => { if (asksAgain(x)) { report.sentencesLeftOut.push(x); return false; } return true; })
+    .map((x) => withoutMoney(withoutQuestions(x, report.questionsLeftOut), report.sentencesLeftOut, (t) => read(labelled(t)))).filter(Boolean);
   const shownAmounts = statements.filter((s) => s.amount).length;
   // The finding about a bill the household gave leads a dropped bottom line, unless an amount shown for that person may
   // pay it (Critic R77-2, TE #91 Q9).

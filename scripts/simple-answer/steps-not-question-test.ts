@@ -35,6 +35,8 @@ for (const keep of ["Tell us about the stay and send the original bill to Heron 
   "Send me the discharge summary once you have it, and keep the original for the insurer.", "Tell me the hospital name so I can find its contact number."])
   test(`C4 control (TE2 #933): a step with an action or an ask of its own stays: "${keep}"`, () => assert.deepEqual(steps([keep], Q), [keep]));
 test("C5 control: an ask for facts the question does not ask stays", () => assert.deepEqual(steps(["Let me know the dates of the stay."], Q), ["Let me know the dates of the stay."]));
+test("C6 control (Critic #933): a model question with no \"?\" is not shown, so the tell-me step stays", () =>
+  assert.deepEqual(steps(["Tell me which person."], "Which person"), ["Tell me which person."]));
 console.log(`steps not question: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log(`  FAIL ${f}`);
 if (failures.length) process.exit(1);
