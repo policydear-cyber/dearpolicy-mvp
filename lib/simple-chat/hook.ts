@@ -485,7 +485,7 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
       // A plan's own sum insured given in an answer about an event says what it is (live check 14 Dec).
       answer.statements = noteBareSums(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
       // A cover left out because the event falls inside its dated waiting period is named with the period.
-      answer.statements = noteWaitingHidden(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
+      answer.statements = noteWaitingHidden(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }), message);
       // Covers of the same kind the answer never mentions are named, so a documented benefit is never silently left out.
       answer.statements = noteAlsoInDocuments(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
       answer.statements = noteLapsedOfKind(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
