@@ -3236,6 +3236,39 @@ function linkCounts(live: HouseholdDocument[]): string {
   const parts = [...groups].sort((a, b) => b[1] - a[1]).map(([k, n], i) => `${n}${i ? "" : ` ${n === 1 ? "is" : "are"} linked`} to ${k}${k.includes(" and ") || k === "no one" ? "" : " only"}`);
   return `Of your ${live.length} document${live.length === 1 ? "" : "s"}, ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}` : parts[0]}.`;
 }
+/** "Alex is linked to 12 of them and Jamie to 11", "Alex is linked to three documents": a count of one person's documents
+ * said person first, which LINKED_COUNT ("3 of them are linked to Alex") does not read (live 16 Dec: "Desmond is linked
+ * to 12 of them" above the server's list giving him 11). Each "to <count>" belongs to the one member named since the last. */
+const PERSON_LINKED = new RegExp(String.raw`\b(?:(?:is|are|was|were)\s+linked\s+to\s+(?:${COUNT_WORDS.join("|")}|\d{1,2})\s+(?:of\s+(?:them|these|those)|(?:uploaded\s+)?(?:documents?|files?|uploads?))|(?:has|have)\s+(?:${COUNT_WORDS.join("|")}|\d{1,2})\s+linked(?=\s*(?:$|[,.;]|and\b|to\b|(?:documents?|files?|uploads?)\b))|(?:${COUNT_WORDS.join("|")}|\d{1,2})\s+of\s+(?:them|these|those)\s+(?:are|is|were|was)\s+[^.,;]*?'s)\b`, "i");
+/** "to <count>" or "has <count>" only where a count of documents ends there (end of clause, "and", "of them", "documents",
+ * "linked"): "Daniel's Heron Term pays up to 5 times the sum" is not a count (TE2 #923 F1). */
+const TO_COUNT = new RegExp(String.raw`\b(?:to|has|have)\s+(${COUNT_WORDS.join("|")}|\d{1,2})\b(?=\s*(?:$|[,.;]|and\b|of\s+(?:them|these|those)\b|(?:uploaded\s+)?(?:documents?|files?|uploads?)\b|linked(?=\s*(?:$|[,.;]|and\b|to\b|(?:documents?|files?|uploads?)\b))))`, "gi");
+/** "4 of them are Grace's": the count first, the person after. */
+const COUNT_OWNED = new RegExp(String.raw`\b(${COUNT_WORDS.join("|")}|\d{1,2})(?:\s+of\s+(?:them|these|those))?\s+(?:are|is|were|was)\s+([^.,;]*?)'s\b`, "gi");
+/** The record's own count for each member a person-first count names, or null when every count it says is right. */
+function personFirstCounts(household: Household, live: HouseholdDocument[], x: string): string | null {
+  if (!PERSON_LINKED.test(x)) return null;
+  const said: [string, number][] = [];
+  const count = (w: string) => COUNT_WORDS.includes(w.toLowerCase()) ? COUNT_WORDS.indexOf(w.toLowerCase()) : Number(w);
+  let from = 0;
+  for (const m of x.matchAll(TO_COUNT)) {
+    const whom = membersNamedIn(household, x.slice(from, m.index));
+    from = m.index! + m[0].length;
+    if (whom.length !== 1) continue;
+    said.push([whom[0], count(m[1])]);
+  }
+  for (const m of x.matchAll(COUNT_OWNED)) {
+    const whom = membersNamedIn(household, m[2]);
+    if (whom.length === 1) said.push([whom[0], count(m[1])]);
+  }
+  const truth = (p: string) => live.filter((d) => d.linkedPeople.some((q) => baseName(q) === p)).length;
+  if (!said.length || said.every(([p, n]) => truth(p) === n)) return null;
+  const people = [...new Set(said.map(([p]) => p))];
+  const nobody = live.filter((d) => !d.linkedPeople.length).length;
+  const parts = people.map((p, i) => i ? `${p} to ${truth(p)}` : `${p} is linked to ${truth(p)} of your ${live.length} document${live.length === 1 ? "" : "s"}`);
+  if (nobody) parts.push(`${nobody} ${nobody === 1 ? "is" : "are"} not linked to anyone`);
+  return `${parts.length > 1 ? `${parts.slice(0, -1).join(", ")}${parts.length > 2 ? "," : ""} and ${parts.at(-1)}` : parts[0]}.`;
+}
 function libraryClaimsRead(household: Household, left: string[]): (text: string, statement?: boolean) => string {
   const live = household.documents.filter((d) => !d.supersededAt);
   return (text: string, statement = false) => {
@@ -3255,6 +3288,8 @@ function libraryClaimsRead(household: Household, left: string[]): (text: string,
       const truth = live.filter((d) => { const to = d.linkedPeople.map(baseName); return whom.every((w) => to.includes(w)) && (!only || to.length === whom.length); }).length;
       if (whom.length && said !== truth) { left.push(x); return [linkCounts(live)]; }
     }
+    const personFirst = personFirstCounts(household, live, x);
+    if (personFirst) { left.push(x); return [personFirst]; }
     const count = DOC_COUNT.exec(x);
     if (count && /\b(?:has|have|had|linked|uploaded|in\s+(?:your|the)\s+library|there\s+(?:are|is))\b/i.test(x) && !/\b(?:print|prints|printed|show|shows|say|says|list|lists|give|gives|differ|different)\b/i.test(x) && named.length <= 1) {
       const said = COUNT_WORDS.indexOf(count[1].toLowerCase()) >= 0 ? COUNT_WORDS.indexOf(count[1].toLowerCase()) : Number(count[1]);
