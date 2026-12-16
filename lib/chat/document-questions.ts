@@ -45,13 +45,18 @@ type Doc = { id: string; file: string; role: string | null; status: string; mess
   /** The document's title, as its Documents card and the chat's own lines name it (documentName). */
   title: string;
   /** The policy's start date as read from it (null when none). */
-  effective: string | null };
+  effective: string | null;
+  /** How every answer names the document to a person: its quoted title, told apart from another upload with the same
+   * title by start date, photo or PDF, or upload day — never by its file name (docLabels). */
+  label: string };
 
 const personName = (p: ClaimPerson) => p.preferred_name?.trim() || p.display_name;
 const isSelf = (p: ClaimPerson) => /^self$/i.test(p.relationship ?? "");
 const listOf = (xs: string[]) => xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs.at(-1);
 const cleanInsurer = (name: string | null) => name ? name.replace(/\s*\((?:fictitious|synthetic)[^)]*\)\s*/gi, " ").trim() : null;
 const q = (file: string) => "“" + file + "”";
+/** The product in brackets after a document's name, only when its title is not already that product. */
+const alsoProduct = (d: Pick<Doc, "product" | "title">) => d.product && d.product !== d.title ? " (" + d.product + ")" : "";
 
 async function loadDocuments(accountId: string): Promise<Doc[]> {
   const rows = (await query<{ id: string; file: string | null; role: string | null; status: string; error: string | null; pages: number | null; message: string | null; product: string | null; insurer: string | null; type: string | null; policy_number: string | null; effective: string | null;
@@ -63,7 +68,40 @@ async function loadDocuments(accountId: string): Promise<Doc[]> {
   return rows.map((r) => ({ id: r.id, file: r.file ?? "Document", role: r.role, status: r.status, message: r.message,
     failure: r.status === "failed" ? failedDocumentChatAdvice(r.error, { hasPages: !!r.pages }) : null, product: r.product, insurer: r.insurer, type: r.type, superseded: !!r.superseded,
     notes: Array.isArray(r.notes) ? (r.notes as unknown[]).map(String) : [], uploadedTo: r.uploaded_to, owners: r.owners?.length ? r.owners : [r.uploaded_to], created: r.created,
-    effective: r.effective, title: documentName({ product_name: r.product, original_filename: r.file ?? "Document", insurer: r.insurer, document_role: r.role, policy_number: r.policy_number }) }));
+    effective: r.effective, title: documentName({ product_name: r.product, original_filename: r.file ?? "Document", insurer: r.insurer, document_role: r.role, policy_number: r.policy_number }), label: "" }))
+    .map((d, _i, all) => ({ ...d, label: docLabel(d, all) }));
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dayWords = (iso: string | null | undefined) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? ""); return m ? Number(m[3]) + " " + MONTHS[Number(m[2]) - 1] + " " + m[1] : ""; };
+const formatOf = (d: Pick<Doc, "file">) => /\.(?:jpe?g|png|heic|webp|tiff?)$/i.test(d.file) ? "photo" : /\.pdf$/i.test(d.file) ? "PDF" : "";
+/** A document is named by its title, as its Documents card is, never by its file name (no file names in user text). When
+ * another upload has the same title (a 2026 schedule and the 2025 one, or a photo of the PDF), it is told apart by the
+ * policy's start date, then by photo or PDF, then by the day it was uploaded (and, on one day, by upload order). */
+const ROLE_NOUN: Record<CorrespondenceRole, string> = { insurer_letter: "letter", claim_decision: "claim decision", medical_bill: "bill", app_screenshot: "app screenshot", personal_notes: "notes" };
+const nounOf = (d: Pick<Doc, "role">) => d.role && d.role in ROLE_NOUN ? ROLE_NOUN[d.role as CorrespondenceRole]
+  : /renewal/.test(d.role ?? "") ? "renewal notice" : /statement/.test(d.role ?? "") ? "statement" : /receipt/.test(d.role ?? "") ? "receipt" : "";
+type Named = Pick<Doc, "id" | "title" | "file" | "effective" | "created" | "role">;
+export function docLabel(d: Named, docs: Named[]): string {
+  let same = docs.filter((o) => o.id === d.id || o.title === d.title);
+  if (same.length < 2) return q(d.title);
+  // A letter or claim decision titled with its plan's name is "the letter about “Plan”", apart from the plan's own schedule.
+  const noun = nounOf(d);
+  const nounWords = same.some((o) => nounOf(o) !== noun) && noun ? "the " + noun + " about " : "";
+  same = same.filter((o) => nounOf(o) === noun);
+  if (same.length < 2) return nounWords + q(d.title);
+  // Each step keeps only the uploads it can't yet tell apart from this one, and says its words only when it narrows them.
+  const starts = dayWords(d.effective);
+  const startWords = starts && same.some((o) => dayWords(o.effective) !== starts) ? " starting " + starts : "";
+  if (startWords) same = same.filter((o) => dayWords(o.effective) === starts);
+  const format = formatOf(d);
+  const formatWords = format && same.some((o) => formatOf(o) !== format) ? "the " + format + " of " : "";
+  if (formatWords) same = same.filter((o) => formatOf(o) === format);
+  const named = (nounWords || formatWords) + (nounWords && formatWords ? formatWords.replace(/^the /, "") : "") + q(d.title) + startWords;
+  const day = dayWords(d.created);
+  if (same.length < 2 || !day) return named;
+  const sameDay = same.filter((o) => dayWords(o.created) === day);
+  return named + (sameDay.length < same.length ? " uploaded " + day : "") + (sameDay.length > 1 ? " (upload " + (sameDay.findIndex((o) => o.id === d.id) + 1) + " of " + sameDay.length + (sameDay.length < same.length ? " that day" : "") + ")" : "");
 }
 async function pagesOf(accountId: string, ids: string[]): Promise<Map<string, { page: number; text: string }[]>> {
   const out = new Map<string, { page: number; text: string }[]>();
@@ -94,11 +132,11 @@ function unusableKind(d: Doc): Unusable | null {
 const PHOTO_TIPS = "lay the page flat in good light with no shadow across it, hold the phone steady and straight above the page, keep the whole page in the frame, and check the photo is sharp before you upload it";
 function unusableLine(d: Doc, kind: Unusable, readable?: string[]): string {
   switch (kind) {
-    case "processing": return q(d.file) + " is still being read. Ask again in a few minutes.";
-    case "handwriting": return q(d.file) + " is handwritten, and DearPolicy could read only parts of it, so it is kept as your own notes and nothing in it is used as a policy fact."
+    case "processing": return d.label + " is still being read. Ask again in a few minutes.";
+    case "handwriting": return d.label + " is handwritten, and DearPolicy could read only parts of it, so it is kept as your own notes and nothing in it is used as a policy fact."
       + (readable?.length ? " The parts it could read: " + readable.map((l) => "“" + l + "”").join(", ") + "." : "");
     // A failed document: why it could not be read and its next step, the Documents page's own advice for its reason.
-    default: { const f = failureOf(d); return q(d.file) + " couldn’t be read because " + f.why + ". " + f.step; }
+    default: { const f = failureOf(d); return d.label + " couldn’t be read because " + f.why + ". " + f.step; }
   }
 }
 
@@ -143,9 +181,22 @@ export function titleLine(line: string, product: string | null | undefined) {
   return [...name].every((w) => words.includes(w)) || words.some((w) => TITLE_ONLY_WORDS.has(w) && !name.has(w));
 }
 // Gate R17: each line's figures are read from the page it cites (resolved on that page at save time).
+/** A document's label ("the photo of “Plan”") that opens a sentence or a line starts with a capital. */
+const openingLabel = (text: string) => text.replace(/(^|[.!?:]\s+)the (?=(?:photo|PDF|letter|claim decision|bill|app screenshot|notes|renewal notice|statement|receipt) (?:of|about) “)/g, "$1The ");
+const capitalised = <T extends { summary: string; details: string[] }>(r: T | null): T | null => r && { ...r, summary: openingLabel(r.summary), details: r.details.map(openingLabel) };
+
+/** The cited uploads that are earlier or duplicate copies: a figure from one is kept only where its sentence says so (the
+ * gate checks the wording; "Was my 2025 premium S$1,962?" was answered "I've left out an amount" before). */
+async function supersededCited(accountId: string, r: { citations: ChatCitation[] } | null): Promise<Set<string>> {
+  const ids = [...new Set((r?.citations ?? []).map((c) => c.policyId).filter(Boolean))];
+  if (!ids.length) return new Set();
+  return new Set((await query<{ id: string }>(`SELECT p.id::text AS id FROM policies p WHERE p.account_id=$1 AND p.id::text=ANY($2::text[]) AND p.superseded_at IS NOT NULL`, [accountId, ids])
+    .catch(() => ({ rows: [] as { id: string }[] }))).rows.map((x) => x.id));
+}
+
 export async function documentQuestionAnswer(args: Parameters<typeof documentQuestionAnswerInner>[0]): Promise<DocumentAnswer | null> {
-  const r = await documentQuestionAnswerInner(args);
-  if (r) citeAnswerLines(null, [r.summary, ...r.details, ...r.nextSteps], r.citations);
+  const r = capitalised(await documentQuestionAnswerInner(args));
+  if (r) citeAnswerLines(null, [r.summary, ...r.details, ...r.nextSteps], r.citations, null, await supersededCited(args.accountId, r));
   return r;
 }
 async function documentQuestionAnswerInner(args: { accountId: string; question: string; family: ClaimPerson[]; current: ClaimPerson | null; state: ConversationState; subjects?: ClaimPerson[] }): Promise<DocumentAnswer | null> {
@@ -221,7 +272,7 @@ async function documentQuestionAnswerInner(args: { accountId: string; question: 
   // ---- how to take the photo again
   if (retake && !roleAsked) {
     const photos = docs.filter((d) => unusableKind(d) === "photo" && forPerson(d));
-    return done("To get a photo DearPolicy can read: " + PHOTO_TIPS + ". Take one photo per page, and if the insurer sent a PDF, uploading that is better still." + (photos.length ? " Then upload it in place of " + listOf(photos.map((d) => q(d.file))) + "." : ""),
+    return done("To get a photo DearPolicy can read: " + PHOTO_TIPS + ". Take one photo per page, and if the insurer sent a PDF, uploading that is better still." + (photos.length ? " Then upload it in place of " + listOf(photos.map((d) => d.label)) + "." : ""),
       [], [], person?.id ?? null, { documents: { kind: "unreadable", ids: photos.map((d) => d.id) } });
   }
   // ---- what could not be read, and why
@@ -244,7 +295,7 @@ async function documentQuestionAnswerInner(args: { accountId: string; question: 
     if (listing) wanted = docs.filter((d) => unusableKind(d) && unusableKind(d) !== "processing" && forPerson(d) && !d.superseded);
     if (/\bstill (?:being )?(?:read|processed|processing|loading)\b/i.test(text)) {
       const reading = docs.filter((d) => unusableKind(d) === "processing");
-      return done(reading.length ? listOf(reading.map((d) => q(d.file))) + (reading.length === 1 ? " is" : " are") + " still being read. Ask again in a few minutes."
+      return done(reading.length ? listOf(reading.map((d) => d.label)) + (reading.length === 1 ? " is" : " are") + " still being read. Ask again in a few minutes."
         : "No — every upload has finished. Of the " + docs.length + " uploads on file, " + docs.filter((d) => d.status === "ready").length + " were read and " + docs.filter((d) => d.status === "failed").length + " couldn’t be (ask “which documents couldn’t be read?” to see why and what to do).",
         [], [], null, { documents: { kind: "unreadable", ids: reading.map((d) => d.id) } });
     }
@@ -275,9 +326,11 @@ async function documentQuestionAnswerInner(args: { accountId: string; question: 
       const owner = ownerOf(d);
       const earlier = d.superseded ? " (an earlier or duplicate upload, kept for reference)" : "";
       const summary = centsOnly
-        ? q(d.file) + earlier + " prints S$" + whole + " with cents the scan shows unclearly (“" + body + "”), so the whole-dollar amount is S$" + whole + " and the cents can’t be read with certainty."
-        : "I can’t confirm that amount from the documents: the scan of " + q(d.file) + earlier + " prints it unclearly (it shows “" + body + "”), so DearPolicy doesn’t use it as a figure.";
-      return done(summary, quoted([{ line, page: p.page }]), cite(d, (d.product ?? d.file) + " (" + d.file + ")", [p.page]), owner?.id ?? person?.id ?? null,
+        ? d.label + earlier + " prints S$" + whole + " with cents the scan shows unclearly (“" + body + "”), so the whole-dollar amount is S$" + whole + " and the cents can’t be read with certainty."
+        : "I can’t confirm that amount from the documents: the scan of " + d.label + earlier + " prints it unclearly (it shows “" + body + "”), so DearPolicy doesn’t use it as a figure.";
+      // A line quoted from an earlier upload says so on its own too: the gate keeps its figure only then.
+      const shown = quoted([{ line, page: p.page }]).map((l) => d.superseded ? l.replace(/ \(page (\d+)\)\.$/, " (page $1 of that earlier upload).") : l);
+      return done(summary, shown, cite(d, d.title, [p.page]), owner?.id ?? person?.id ?? null,
         { documents: { kind: "uploads", ids: [d.id] } }, ["Check it against the paper copy, or ask the insurer to confirm the figure."]);
     }
     if (!uploadsAsked && !unreadable && !scanAsked) return null;
@@ -293,7 +346,7 @@ async function documentQuestionAnswerInner(args: { accountId: string; question: 
       const owner = ownerOf(named) ?? person;
       const cover = policyDocs.filter((d) => !owner || d.owners.includes(owner.id)).filter((d) => /shield|hospital|health|medical/i.test((d.product ?? "") + " " + (d.role ?? "")));
       const who = owner ? (isSelf(owner) ? "your" : personName(owner) + "’s") : "the";
-      return done(issuer(named) + " is the hospital, not an insurer: " + q(named.file) + " is its bill for " + who + " stay, not a policy, so it adds no cover."
+      return done(issuer(named) + " is the hospital, not an insurer: " + named.label + " is its bill for " + who + " stay, not a policy, so it adds no cover."
         + (cover.length ? " " + (who === "your" ? "Your" : who.replace(/^./, (c) => c.toUpperCase())) + " hospital cover on file is " + listOf([...new Set(cover.map((d) => d.product!))]) + "." : ""),
         [], [], owner?.id ?? null, { documents: { kind: "correspondence", role: "medical_bill", ids: [named.id] } });
     }
@@ -306,7 +359,7 @@ async function documentQuestionAnswerInner(args: { accountId: string; question: 
     for (const d of whoTarget) byProduct.set(d.product!, [...(byProduct.get(d.product!) ?? []), d]);
     const lines = [...byProduct].map(([product, ds]) => {
       const owners = [...new Set(ds.flatMap((d) => d.owners))].map((id) => args.family.find((p) => p.id === id)).filter((p): p is ClaimPerson => !!p);
-      return product + " covers " + listOf(owners.map((p) => isSelf(p) ? "you" : personName(p) + " (" + p.display_name + ")")) + ", going by " + (ds.length === 1 ? q(ds[0].file) : "its documents") + ".";
+      return product + " covers " + listOf(owners.map((p) => isSelf(p) ? "you" : personName(p) + " (" + p.display_name + ")")) + (ds.length > 1 ? ", going by its documents" : ds[0].label !== q(product) ? ", going by " + ds[0].label : "") + ".";
     });
     const owners = [...new Set(whoTarget.flatMap((d) => d.owners))];
     // "Is Papa covered by SeniorGuard?": yes or no for the person asked about, then who it covers.
@@ -336,8 +389,10 @@ async function documentQuestionAnswerInner(args: { accountId: string; question: 
     for (const d of shots) {
       const lines = bestLines(pages.get(d.id) ?? [], text, { limit: 3, always: [/\bsum assured|next premium|in force\b/i] });
       const shown = lines.length ? lines : bestLines(pages.get(d.id) ?? [], "", { limit: 3, always: [/\bsum assured|next premium|in force\b/i], min: 2 });
-      details.push(q(d.file) + " is a screenshot of " + (cleanInsurer(d.insurer) ? cleanInsurer(d.insurer) + "’s" : "the insurer’s") + " app — a summary from the app, not a policy document — and shows: " + shown.map((l) => "“" + flagUnclearFigures(l.line) + "” (page " + l.page + ")").join("; ") + ".");
-      citations.push(...cite(d, "the app screenshot (" + d.file + ")", shown.map((l) => l.page)));
+      // Named by its title only when that says more than the plan the answer already named (TE2 #906: no file names).
+      const app = "a screenshot of " + (cleanInsurer(d.insurer) ? cleanInsurer(d.insurer) + "’s" : "the insurer’s") + " app";
+      details.push((d.product && d.title === d.product ? app.replace(/^a/, "A") : d.label + ", " + app + ",") + " is a summary from the app, not a policy document, and shows: " + shown.map((l) => "“" + flagUnclearFigures(l.line) + "” (page " + l.page + ")").join("; ") + ".");
+      citations.push(...cite(d, "the app screenshot " + d.label, shown.map((l) => l.page)));
     }
     const name = onlyHits.find((d) => d.product)?.product ?? policyWords(onlyHits[0])[0];
     return done("DearPolicy has no readable policy document for " + name + " yet, so it can’t confirm its cover from the policy itself. Here is what is on file:", details, citations,
@@ -360,10 +415,10 @@ async function documentQuestionAnswerInner(args: { accountId: string; question: 
         plan = { details: r.answer.details.filter((d) => /\b(?:deductible|co-?insurance|co-?pay\w*)\b/i.test(d)).slice(0, 3), citations: r.answer.citations };
       } catch { /* the bill and the decision still stand */ }
       const insurer = decision ? cleanInsurer(decision.insurer) : null;
-      const summary = "A bill isn’t cover: what a plan pays towards it is decided on the claim." + (decision ? " " + (insurer ?? "The insurer") + " declined the claim for this stay (" + q(decision.file) + "), so the plan isn’t paying towards this bill unless that decision changes on review." : "")
+      const summary = "A bill isn’t cover: what a plan pays towards it is decided on the claim." + (decision ? " " + (insurer ?? "The insurer") + " declined the claim for this stay (" + decision.label + "), so the plan isn’t paying towards this bill unless that decision changes on review." : "")
         + (plan.details.length ? " For an eligible stay, the plan pays after the deductible and co-insurance below." : "");
       return done(summary, [...quoted(billLines).map((l) => "Bill: " + l), ...quoted(decisionLines).map((l) => "Decision: " + l), ...plan.details],
-        [...cite(bill, "the hospital bill (" + bill.file + ")", billLines.map((l) => l.page)), ...(decision ? cite(decision, "the claim decision (" + decision.file + ")", decisionLines.map((l) => l.page)) : []), ...plan.citations],
+        [...cite(bill, "the hospital bill " + bill.label, billLines.map((l) => l.page)), ...(decision ? cite(decision, "the claim decision " + decision.label, decisionLines.map((l) => l.page)) : []), ...plan.citations],
         owner?.id ?? person?.id ?? null, { documents: { kind: "correspondence", role: "medical_bill", ids: [bill.id] } });
     }
   }
@@ -390,7 +445,7 @@ async function documentQuestionAnswerInner(args: { accountId: string; question: 
       // What the document prints about the thing, not about the figure the notes give.
       const printed = await printedLinesAnswer({ accountId: args.accountId, question: topicText.replace(/(?:S\$|SGD\s?|\$)\s?\d[\d,.]*/g, " "), people: subject, family: args.family, min: 1 });
       if (!noteDoc || !noteLine.length || !printed) return null;
-      return done("Your notes (" + q(noteDoc.file) + ") say " + quoted(noteLine)[0].replace(/ \(page \d+\)\.$/, "") + " — but they are your own notes, not the insurer’s. " + printed.summary.replace(/ prints about that:$/, " prints:"),
+      return done("Your notes (" + noteDoc.label + ") say " + quoted(noteLine)[0].replace(/ \(page \d+\)\.$/, "") + " — but they are your own notes, not the insurer’s. " + printed.summary.replace(/ prints about that:$/, " prints:"),
         printed.details, printed.citations, printed.personId,
         { documents: { kind: "correspondence", role: "personal_notes", ids: [noteDoc.id] } }, ["Where your notes and the insurer’s document differ, go by the document — and update your notes."]);
     }
@@ -422,17 +477,17 @@ async function documentQuestionAnswerInner(args: { accountId: string; question: 
     const label = roleAsked === "insurer_letter" ? (insurer ? insurer + "’s letter" : "the insurer’s letter") : roleAsked === "claim_decision" ? (insurer ? insurer + "’s claim decision" : "the claim decision")
       : roleAsked === "medical_bill" ? "the hospital bill" : roleAsked === "app_screenshot" ? "the app screenshot" : "your own notes";
     const lead: Record<CorrespondenceRole, string> = {
-      insurer_letter: "Here is what " + (insurer ? insurer + "’s" : "the insurer’s") + " letter " + q(d.file) + " says" + (owner ? " to " + (isSelf(owner) ? "you" : personName(owner)) : "") + ". It is a letter, not a policy: it tells you about a change, it doesn’t add or confirm cover.",
-      claim_decision: "Here is what " + (insurer ? insurer + "’s" : "the insurer’s") + " decision on " + ownerWords + " claim, " + q(d.file) + ", says" + (paysNothing ? " — it declined the claim and is paying nothing on it" : "") + ". Only the insurer decides a claim; you can ask it to review the decision.",
-      medical_bill: "Here is what " + ownerWords + " hospital bill " + q(d.file) + " shows. A bill lists charges; it isn’t cover, and what a plan pays towards it is decided on the claim.",
-      app_screenshot: q(d.file) + " is a screenshot of " + (insurer ? insurer + "’s" : "the insurer’s") + " app — a summary from the app, not a policy document, so its figures aren’t treated as confirmed cover. It shows:",
-      personal_notes: q(d.file) + " is " + (owner && isSelf(owner) ? "your" : "the family’s") + " own notes, not a document from the insurer, so DearPolicy never uses it as a policy fact" + (/handwrit/i.test(d.message ?? "") ? "; it is handwritten and only parts of it could be read" : "") + ". It says:",
+      insurer_letter: "Here is what " + (insurer ? insurer + "’s" : "the insurer’s") + " letter " + d.label + " says" + (owner ? " to " + (isSelf(owner) ? "you" : personName(owner)) : "") + ". It is a letter, not a policy: it tells you about a change, it doesn’t add or confirm cover.",
+      claim_decision: "Here is what " + (insurer ? insurer + "’s" : "the insurer’s") + " decision on " + ownerWords + " claim, " + d.label + ", says" + (paysNothing ? " — it declined the claim and is paying nothing on it" : "") + ". Only the insurer decides a claim; you can ask it to review the decision.",
+      medical_bill: "Here is what " + ownerWords + " hospital bill " + d.label + " shows. A bill lists charges; it isn’t cover, and what a plan pays towards it is decided on the claim.",
+      app_screenshot: d.label + " is a screenshot of " + (insurer ? insurer + "’s" : "the insurer’s") + " app — a summary from the app, not a policy document, so its figures aren’t treated as confirmed cover. It shows:",
+      personal_notes: d.label + " is " + (owner && isSelf(owner) ? "your" : "the family’s") + " own notes, not a document from the insurer, so DearPolicy never uses it as a policy fact" + (/handwrit/i.test(d.message ?? "") ? "; it is handwritten and only parts of it could be read" : "") + ". It says:",
     };
     const extra: string[] = [];
     // A screenshot standing in for a policy document that couldn't be read: say so.
     if (roleAsked === "app_screenshot") for (const locked of docs.filter((x) => unusableKind(x) === "password" && x.owners.some((o) => d.owners.includes(o))))
-      extra.push("The policy document itself, " + q(locked.file) + ", is locked with a password — enter its password on the Documents page and DearPolicy will read the schedule to confirm.");
-    return done(lead[roleAsked], [...quoted(lines), ...extra], cite(d, label + " (" + d.file + ")", lines.map((l) => l.page)), owner?.id ?? person?.id ?? null,
+      extra.push("The policy document itself, " + locked.label + ", is locked with a password — enter its password on the Documents page and DearPolicy will read the schedule to confirm.");
+    return done(lead[roleAsked], [...quoted(lines), ...extra], cite(d, label, lines.map((l) => l.page)), owner?.id ?? person?.id ?? null,
       { documents: { kind: "correspondence", role: roleAsked, ids: [d.id] } });
   }
   // ---- "can you read Mama's scanned CI policy?": how a document was read
@@ -441,7 +496,7 @@ async function documentQuestionAnswerInner(args: { accountId: string; question: 
       .filter((d) => !d.superseded);
     if (!target.length) return null;
     const lines = target.slice(0, 3).map((d) => howRead(d));
-    const cited = target.slice(0, 3).flatMap((d) => cite(d, (d.product ?? d.file) + " (" + d.file + ")", [1]));
+    const cited = target.slice(0, 3).flatMap((d) => cite(d, d.title, [1]));
     return done(lines[0], lines.slice(1), cited, ownerOf(target[0])?.id ?? person?.id ?? null, { documents: { kind: "uploads", ids: target.map((d) => d.id) } });
   }
   // ---- "what's printed on page 2 of Mama's scanned CI policy?": that page, as read
@@ -457,7 +512,7 @@ async function documentQuestionAnswerInner(args: { accountId: string; question: 
       if (page) {
         const lines = piecesOf(page.text).slice(0, 8).map((l) => "“" + flagUnclearFigures(l) + "”");
         const turned = d.notes.some((x) => new RegExp("^Page " + n + " was (?:sideways|upside down)").test(x));
-        return done("Page " + n + " of " + q(d.file) + (d.product ? " (" + d.product + ")" : "") + (turned ? " — photographed or scanned turned, and read after turning it upright —" : "") + " reads:", lines, cite(d, (d.product ?? d.file) + " (" + d.file + ")", [n]), ownerOf(d)?.id ?? null, { documents: { kind: "uploads", ids: [d.id] } });
+        return done("Page " + n + " of " + d.label + alsoProduct(d) + (turned ? " — photographed or scanned turned, and read after turning it upright —" : "") + " reads:", lines, cite(d, d.title, [n]), ownerOf(d)?.id ?? null, { documents: { kind: "uploads", ids: [d.id] } });
       }
     }
   }
@@ -481,7 +536,7 @@ function howRead(d: Doc): string {
   const settled = [...notes.matchAll(/the scan prints “([^”]+)”; DearPolicy read it as ([^ ]+) because/g)].map((m) => m[2].replace(/[.,]$/, ""));
   if (settled.length) bits.push((settled.length === 1 ? "one figure the scan prints unclearly was read as " : "figures the scan prints unclearly were read as ") + listOf(settled) + " because the document prints the same figure clearly elsewhere");
   if (unclear.length) bits.push("some figures can’t be read with certainty (" + unclear.map((u) => flagUnclearFigures(u)).join("; ") + "), so DearPolicy doesn’t use them — check those against the paper copy");
-  return "Yes — DearPolicy read " + q(d.file) + (d.product ? " (" + d.product + ")" : "") + (bits.length ? ": " + bits.join("; ") + "." : ".");
+  return "Yes — DearPolicy read " + d.label + alsoProduct(d) + (bits.length ? ": " + bits.join("; ") + "." : ".");
 }
 
 function uploadsAnswer(text: string, docs: Doc[], person: ClaimPerson | null, namedFiles: Doc[], ownerOf: (d: Doc) => ClaimPerson | null): DocumentAnswer {
@@ -489,14 +544,16 @@ function uploadsAnswer(text: string, docs: Doc[], person: ClaimPerson | null, na
   const who = (d: Doc) => { const o = ownerOf(d); return o ? (isSelf(o) ? "you" : personName(o)) : "your household"; };
   // Round 15: each upload listed is cited at its first page, as every other answer's documents are.
   const listed = (ids: string[]): ChatCitation[] => docs.filter((d) => ids.includes(d.id) && d.status === "ready").slice(0, 20)
-    .map((d) => ({ chunkId: "page:" + d.id + ":1", policyId: d.id, policyName: d.product ?? d.file, ...(d.insurer ? { insurer: cleanInsurer(d.insurer) ?? undefined } : {}), pageStart: 1, pageEnd: 1, documentRole: d.role }));
+    .map((d) => ({ chunkId: "page:" + d.id + ":1", policyId: d.id, policyName: d.title, ...(d.insurer ? { insurer: cleanInsurer(d.insurer) ?? undefined } : {}), pageStart: 1, pageEnd: 1, documentRole: d.role }));
   const done = (summary: string, details: string[], ids: string[], personId: string | null): DocumentAnswer => ({ summary, details, nextSteps: [], citations: listed(ids), personId, patch: { documents: { kind: "uploads", ids } } });
   const copies = docs.filter((d) => d.superseded && d.notes.some((n) => /^Same schedule as|^An earlier schedule/.test(n)));
   const describeCopy = (d: Doc) => {
     const note = d.notes.find((n) => /^Same schedule as|^An earlier schedule/.test(n)) ?? "";
-    const keeper = note.match(/“([^”]+)”/)?.[1];
-    return /^Same schedule/.test(note) ? q(d.file) + " is the same schedule as " + q(keeper ?? "the other upload") + " (a photo or scan of it), so DearPolicy keeps one: answers use " + q(keeper ?? "the other upload") + ", which reads more reliably."
-      : q(d.file) + " is an earlier schedule of the same policy" + (note.match(/\(ending ([^)]+)\)/) ? ", for the period ending " + note.match(/\(ending ([^)]+)\)/)![1] : "") + "; the current one is " + q(keeper ?? "the newer upload") + ", so answers use that. The earlier one is kept for reference.";
+    // The note names the kept upload by its file; the answer names it as every answer does.
+    const keeperFile = note.match(/“([^”]+)”/)?.[1];
+    const keeper = docs.find((o) => o.id !== d.id && o.file === keeperFile)?.label;
+    return /^Same schedule/.test(note) ? d.label + " is the same schedule as " + (keeper ?? "the other upload") + " (a photo or scan of it), so DearPolicy keeps one: answers use " + (keeper ?? "the other upload") + ", which reads more reliably."
+      : d.label + " is an earlier schedule of the same policy" + (note.match(/\(ending ([^)]+)\)/) ? ", for the period ending " + note.match(/\(ending ([^)]+)\)/)![1] : "") + "; the current one is " + (keeper ?? "the newer upload") + ", so answers use that. The earlier one is kept for reference.";
   };
   // Copies and earlier schedules: "which upload is the current schedule?", "is the photo the same as the PDF?"
   if ((/\b(?:same|twice|duplicate|copy|copies|current|latest|newest|which one|did you use|do you use|older|earlier|previous|both|and then)\b|\b20\d\d\b/i.test(text)
@@ -510,7 +567,7 @@ function uploadsAnswer(text: string, docs: Doc[], person: ClaimPerson | null, na
       const keeperFile = shown[0].notes.join(" ").match(/“([^”]+)”/)?.[1];
       const keeper = docs.find((d) => d.file === keeperFile);
       const lines = shown.map(describeCopy);
-      const lead = keeper && /\bcurrent|latest|newest|which one|use\b/i.test(text) ? "The current schedule is " + q(keeper.file) + (keeper.product ? " (" + keeper.product + ")" : "") + ". " : "";
+      const lead = keeper && /\bcurrent|latest|newest|which one|use\b/i.test(text) ? "The current schedule is " + keeper.label + alsoProduct(keeper) + ". " : "";
       return done(lead + lines[0], lines.slice(1), shown.map((d) => d.id), ownerOf(shown[0])?.id ?? null);
     }
   }
@@ -522,19 +579,19 @@ function uploadsAnswer(text: string, docs: Doc[], person: ClaimPerson | null, na
     const base = b.file.replace(/\.pdf$/i, "");
     const mine = [b, ...parts.filter((p) => p.file.startsWith(base + " — part "))];
     const n = mine.length;
-    const lines = mine.map((d) => (d.product ?? d.file) + " — for " + who(d) + (d === b ? " (pages " + (b.notes.join(" ").match(/pages (\d+–\d+) are read here/)?.[1] ?? "1") + " of the file)" : " (" + (d.file.match(/\((pages [^)]+)\)/)?.[1] ?? "") + ")") + ".");
+    const lines = mine.map((d) => d.title + " — for " + who(d) + (d === b ? " (pages " + (b.notes.join(" ").match(/pages (\d+–\d+) are read here/)?.[1] ?? "1") + " of the file)" : " (" + (d.file.match(/\((pages [^)]+)\)/)?.[1] ?? "") + ")") + ".");
     const count = n === 3 ? "three" : n === 2 ? "two" : String(n);
     // "Which policies were in it?": the policies first, then how they were read.
     const which = /\b(?:which|what)\b[^?]{0,20}\b(?:policies|plans|ones)\b/i.test(text);
-    return done(which ? "These " + count + " policies were in " + q(b.file) + " — DearPolicy read each one on its own, as if they had been uploaded separately:"
-      : q(b.file) + " held " + count + " separate policies, so DearPolicy read each one on its own, as if they had been uploaded separately:", lines, mine.map((d) => d.id), null);
+    return done(which ? "These " + count + " policies were in one upload — DearPolicy read each one on its own, as if they had been uploaded separately:"
+      : "One upload held " + count + " separate policies, so DearPolicy read each one on its own, as if they had been uploaded separately:", lines, mine.map((d) => d.id), null);
   }
   // Pages out of order.
   const outOfOrder = docs.filter((d) => d.notes.some((n) => /out of order/i.test(n)) && forPerson(d));
   if (/\border\b|\bmixed\b|\bshuffl|\bsequence\b|\bpages?\b[^?]{0,40}\blike\b/i.test(text) && outOfOrder.length) {
     const d = namedFiles.find((x) => outOfOrder.includes(x)) ?? outOfOrder[0];
     const note = d.notes.find((n) => /out of order/i.test(n))!;
-    return done(note.replace(/^The pages of this file/, "The pages of " + q(d.file)), [], [d.id], ownerOf(d)?.id ?? null);
+    return done(note.replace(/^The pages of this file/, "The pages of " + d.label), [], [d.id], ownerOf(d)?.id ?? null);
   }
   // Which uploads are letters, bills, notes, screenshots -- and which are policies.
   const shown = docs.filter((d) => forPerson(d) && (!/\bmerlion\b/i.test(text) || /merlion/i.test((d.insurer ?? "") + " " + d.file)));
@@ -545,12 +602,12 @@ function uploadsAnswer(text: string, docs: Doc[], person: ClaimPerson | null, na
   const photoAsked = /\b(?:photo|picture|pic|image|snap(?:shot)?)\b/i.test(text);
   const pointed = shown.filter((d) => askedWords.some((w) => (d.file + " " + (d.product ?? "")).toLowerCase().replace(/[^a-z]+/g, " ").split(" ").some((x) => x.length >= 4 && x.startsWith(w.slice(0, 6)))) && (!photoAsked || /\.(?:jpe?g|png|heic|webp)$/i.test(d.file)));
   if (!lettersOnly && pointed.length && pointed.length <= 3 && pointed.length < shown.length && !/\bwhich\b|\bfrom\b|\blist\b|\ball\b/i.test(text)) {
-    const lines = pointed.map((d) => q(d.file) + " — " + kind(d) + (d.product && !NON_COVER_ROLES.has(d.role ?? "") ? " (" + d.product + ")" : "") + (person ? "" : ", for " + who(d)) + "." + (d.status === "failed" ? " It couldn’t be read because " + failureOf(d).why + ". " + failureOf(d).step : ""));
+    const lines = pointed.map((d) => d.label + " — " + kind(d) + (!NON_COVER_ROLES.has(d.role ?? "") ? alsoProduct(d) : "") + (person ? "" : ", for " + who(d)) + "." + (d.status === "failed" ? " It couldn’t be read because " + failureOf(d).why + ". " + failureOf(d).step : ""));
     return done(lines[0], lines.slice(1), pointed.map((d) => d.id), ownerOf(pointed[0])?.id ?? person?.id ?? null);
   }
   const list = (lettersOnly ? shown.filter((d) => NON_COVER_ROLES.has(d.role ?? "")) : shown);
   if (!list.length) return done("I couldn’t find uploads like that on file.", [], [], person?.id ?? null);
-  const lines = list.map((d) => q(d.file) + " — " + kind(d) + (d.product && !NON_COVER_ROLES.has(d.role ?? "") ? " (" + d.product + ")" : "") + (person ? "" : ", for " + who(d)) + ".");
+  const lines = list.map((d) => d.label + " — " + kind(d) + (!NON_COVER_ROLES.has(d.role ?? "") ? alsoProduct(d) : "") + (person ? "" : ", for " + who(d)) + ".");
   const target = person ? (isSelf(person) ? "you" : personName(person)) : "your household";
   return done(lettersOnly ? "These uploads are letters, bills, screenshots or notes rather than policies, so none of them is counted as cover:" : list.length + " uploads are on file for " + target + ":", lines.slice(0, 20), list.map((d) => d.id), person?.id ?? null);
 }
@@ -606,8 +663,8 @@ export function earlierYearAsked(text: string, today = new Date()) {
 }
 // Gate R17: each line's figures are read from the page it cites (resolved on that page at save time).
 export async function printedLinesAnswer(args: Parameters<typeof printedLinesAnswerInner>[0]) {
-  const r = await printedLinesAnswerInner(args);
-  if (r) citeAnswerLines(null, [r.summary, ...r.details], r.citations);
+  const r = capitalised(await printedLinesAnswerInner(args));
+  if (r) citeAnswerLines(null, [r.summary, ...r.details], r.citations, null, await supersededCited(args.accountId, r));
   return r;
 }
 async function printedLinesAnswerInner(args: { accountId: string; question: string; people: ClaimPerson[]; family: ClaimPerson[]; attribute?: boolean; topic?: string | null; min?: number; strict?: boolean }): Promise<{ summary: string; details: string[]; citations: ChatCitation[]; personId: string | null } | null> {
@@ -665,8 +722,10 @@ async function printedLinesAnswerInner(args: { accountId: string; question: stri
   const whose = owner ? (isSelf(owner) ? "your" : personName(owner) + "’s") : "the";
   const what = best.d.role === "annual_statement" ? " statement" : best.d.role === "renewal_statement" ? " renewal notice" : "";
   const summary = best.d.superseded
-    ? q(best.d.file) + " is an earlier schedule of " + whose + " " + (best.d.product ?? "policy") + ", kept for reference (answers about the current year use the newer one). For that earlier year it prints:"
-    : "Here is what " + whose + " " + (best.d.product ?? q(best.d.file)) + what + " prints about that:";
+    ? (best.d.product && best.d.title === best.d.product
+      ? (best.d.effective ? "The schedule starting " + dayWords(best.d.effective) : "This upload")
+      : best.d.label) + " is an earlier schedule of " + whose + " " + (best.d.product ?? "policy") + ", kept for reference (answers about the current year use the newer one). For that earlier year it prints:"
+    : "Here is what " + whose + " " + (best.d.product ?? best.d.label) + what + " prints about that:";
   // Round 7 (port): a per-column table row says only the column asked (or this person's, on the household's own group plan), or is not quoted.
   const self = args.family.find((p) => /^self$/i.test(p.relationship ?? ""));
   const columns = args.people.length === 1 && self && best.d.owners.includes(self.id) ? columnsFor(args.people[0].relationship) : [];
@@ -677,7 +736,7 @@ async function printedLinesAnswerInner(args: { accountId: string; question: stri
   if (!lines.length) return null;
   best.lines = lines;
   return { summary, details: quoted(best.lines),
-    citations: cite(best.d, (best.d.product ?? best.d.file) + " (" + best.d.file + ")", best.lines.map((l) => l.page)), personId: owner?.id ?? null };
+    citations: cite(best.d, best.d.title, best.lines.map((l) => l.page)), personId: owner?.id ?? null };
 }
 /** Round 10: an answer that misses what was asked ("instead of the daily rate?", "early cancer" with no
  * amount) while a line of the person's own documents says it: that line, quoted. */
@@ -699,27 +758,17 @@ export async function printedRepair(args: { accountId: string; question: string;
 // from that answer's own citations (or the uploads it named), never by repeating it.
 export const PROVENANCE_ASKED = /^\s*(?:(?:and|so|ok(?:ay)?|but|wait|hmm|sorry)[,\s]+)*(?:(?:is|was|did|does) (?:that|this|it|that answer|this answer|that figure|that amount|that number)\s+(?:(?:taken|read|copied|coming|come) )?(?:from|in|on|out of|based on)\s+(?:the |my |her |his |our |their |your |a |an )?(?:actual |real |own |insurer['’]s )?(?:policy|policies|policy document|document|schedule|contract|certificate|paperwork|pdf)\b|where (?:did|does|do) (?:that|this|it|you get that|you get this)(?: (?:come|came))?(?: from)?\b|which (?:document|page|file|policy)s? (?:is|was|did|does) (?:that|this|it)\b)[^?]{0,40}\??\s*$/i;
 
-export async function provenanceAnswer(args: { accountId: string; conversationId: string | null | undefined; question: string }): Promise<DocumentAnswer | null> {
+export async function provenanceAnswer(args: Parameters<typeof provenanceAnswerInner>[0]): Promise<DocumentAnswer | null> {
+  return capitalised(await provenanceAnswerInner(args));
+}
+async function provenanceAnswerInner(args: { accountId: string; conversationId: string | null | undefined; question: string }): Promise<DocumentAnswer | null> {
   const text = args.question.trim();
   if (!args.conversationId || !PROVENANCE_ASKED.test(text)) return null;
   const last = (await query<{ a: ChatAnswer | null }>(`SELECT last_answer AS a FROM chat_conversations WHERE account_id=$1 AND id::text=$2`, [args.accountId, args.conversationId]).catch(() => ({ rows: [] as { a: ChatAnswer | null }[] }))).rows[0]?.a;
   if (!last?.summary) return null;
   const docs = await loadDocuments(args.accountId);
   const byId = new Map(docs.map((d) => [d.id, d]));
-  // A document is named by its title, as its Documents card is; when another upload shares that title (a 2026 schedule
-  // and a photo of the 2025 one), with the day it was uploaded, so the answer says which one.
-  // Told apart by the day each was uploaded (and, on one day, by upload order), never by a file name (TE2 #906 LOW).
-  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const dayOf = (d: Doc) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d.created); return m ? Number(m[3]) + " " + MONTHS[Number(m[2]) - 1] + " " + m[1] : ""; };
-  const nameOf = (d: Doc) => {
-    const same = docs.filter((o) => (o.id === d.id || !o.superseded) && o.title === d.title);
-    if (same.length < 2 || !dayOf(d)) return q(d.title);
-    // The policy's own start date first, when theirs differ (a 2026 schedule and the 2025 one), then the upload day.
-    const starts = (o: Doc) => o.effective ? dayOf({ ...o, created: o.effective }) : "";
-    if (starts(d) && same.every((o) => o.id === d.id || starts(o) !== starts(d))) return q(d.title) + " starting " + starts(d);
-    const sameDay = same.filter((o) => dayOf(o) === dayOf(d));
-    return q(d.title) + " uploaded " + dayOf(d) + (sameDay.length > 1 ? " (upload " + (sameDay.indexOf(d) + 1) + " of " + sameDay.length + " that day)" : "");
-  };
+  const nameOf = (d: Doc) => d.label;
   const isPolicy = (d: Doc) => !NON_COVER_ROLES.has(d.role ?? "") && d.role !== "app_screenshot";
   const what = (d: Doc) => d.role && d.role in ROLE_WORDS ? ROLE_WORDS[d.role as CorrespondenceRole].replace("'", "’") + ", not a policy document" : d.product && d.product !== d.title ? "the " + d.product + " policy document" : "a policy document";
   const pageWords = (ps: number[]) => ps.length === 1 ? "page " + ps[0] : "pages " + listOf(ps.map(String));
