@@ -5,10 +5,12 @@
  * - printedStatus finds a lapse the document states ("This policy lapsed on 1 March 2026 due to non-payment");
  * - the sentence must say this/the/your policy lapsed on the date found, as a fact, not a condition ("If the policy
  *   lapsed…"), and its subject is the policy, plan, contract or cover, never a rider, benefit, supplementary or add-on ("Rider lapsed on 1 May 2026. The basic plan remains in force." is not the policy lapsing);
- * - no page may say the policy remains in force, and a reinstatement printed on or after the lapse date overrides it.
+ * - no page may say the policy remains in force, and a reinstatement printed on or after the lapse date overrides it;
+ * - in a file that prints several policy numbers, the lapse is only the policy whose number its page prints (lapseIsFor).
  * Pure; no I/O.
  */
 import { printedReinstatement, printedStatus } from "@/lib/chat/policy-status";
+import { normalizedIdentifier } from "@/lib/policies/document-name";
 
 const POLICY_LAPSED = /\b(?:this|the|your)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:has\s+)?lapsed\b/i;
 const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
@@ -19,7 +21,24 @@ const CONDITIONAL = /\b(?:if|when|whenever|once|should|unless|in\s+the\s+event)\
 /** The status a cover of such a document carries (TableRow.notInForce), as a schedule's status column would print it. */
 export const LAPSED_STATUS = "Lapsed";
 
-export type PrintedLapse = { date: string | null; printed: string | null; page: number | null };
+/** `policyNumber`: set when the document prints more than one policy number (an annual statement listing several
+ * policies): the one number printed on the page of the lapse sentence, normalised. The lapse is then that policy's only. */
+/** The status a cover of such a document carries (TableRow.notInForce): the words its document prints, "lapsed on
+ * 1 March 2026", so the card quotes what is printed. */
+export const lapsedStatus = (lapse: PrintedLapse) => lapse.printed ? `lapsed on ${lapse.printed}` : "lapsed";
+
+export type PrintedLapse = { date: string | null; printed: string | null; page: number | null; policyNumber: string | null };
+
+const POLICY_NUMBER = /\bpolicy\s*(?:no\.?|number|num\.?|#)\s*[:.]?\s*([A-Z0-9][A-Z0-9\-\/]{2,})/gi;
+const numbersIn = (text: string) => new Set([...text.matchAll(POLICY_NUMBER)].map((m) => normalizedIdentifier(m[1])).filter((n): n is string => !!n));
+
+/** Whether a lapse found by printedPolicyLapse is this record's or cover's: always, in a document of one policy; in a
+ * document of several, only for the policy number printed beside the lapse (TE2 #965: a two-policy file). */
+export function lapseIsFor(lapse: PrintedLapse | null, policyNumber: string | null | undefined): boolean {
+  if (!lapse) return false;
+  if (!lapse.policyNumber) return true;
+  return normalizedIdentifier(policyNumber ?? "") === lapse.policyNumber;
+}
 
 export function printedPolicyLapse(pages: { page: number; text: string }[]): PrintedLapse | null {
   if (!pages.length) return null;
@@ -42,5 +61,12 @@ export function printedPolicyLapse(pages: { page: number; text: string }[]): Pri
   if (pages.some((p) => STILL_IN_FORCE.test(p.text))) return null;
   const back = printedReinstatement(pages);
   if (back && status.date && back.iso >= status.date) return null;
-  return { date: status.date, printed: status.printed, page: status.page };
+  // A file of several policies: the lapse belongs to the one number printed on its page; when that page prints none or
+  // several, whose it is is not known and nothing is said to have lapsed.
+  const all = new Set(pages.flatMap((p) => [...numbersIn(p.text)]));
+  if (all.size <= 1) return { date: status.date, printed: status.printed, page: status.page, policyNumber: null };
+  const home = pages.find((p) => said.test(p.text.replace(/\n(?=[ \t]*[a-z])/g, " ")));
+  const here = home ? [...numbersIn(home.text)] : [];
+  if (here.length !== 1) return null;
+  return { date: status.date, printed: status.printed, page: status.page, policyNumber: here[0] };
 }
