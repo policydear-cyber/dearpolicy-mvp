@@ -81,6 +81,8 @@ export function detectR10(a: ChatAnswer, t: { question: string; expect?: Expect 
       || /Heritage Whole Life[^.]{0,60}\b(?:covers?|insures?)\b[^.]{0,20}\b(?:Mama|Lee Ah Lian|you|Kok Leong)\b/.test(s)) hit("policies from one bundle mixed together", s);
     if (/SilverShield(?! Assist| Care)[^.]{0,60}\b(?:expired|has ended|ended on|lapsed|no longer (?:active|in force))\b/i.test(s) && !/2025|previous|earlier|older|last year|Assist Rider/i.test(s)) hit("older schedule makes the current policy look ended", s);
     if (/\bstill being read\b|\bask again in a few minutes\b/i.test(s)) hit("document shown as still reading", s);
+    // A document is named by its title, as its Documents card is, never by its file name (DC: no file names in user text).
+    if (/“[^”]*\.(?:pdf|jpe?g|png|heic|webp|tiff?)”/i.test(s)) hit("file name shown", s);
     const listed: string[] = s.match(/\b(SilverShield Integrated Plan|Golden Years Critical Illness|CareCash Hospital Income|SeniorGuard Personal Accident|Heritage Whole Life|Wanderer Annual Travel|TermGuard 65)\b/g) ?? [];
     const twice = listed.find((n, i) => listed.indexOf(n) !== i);
     if (twice && /,| and /.test(s) && !/same|duplicate|copy|letter|renewal|statement|wording|bill|claim/i.test(s)) hit("same policy listed twice", s);
@@ -138,12 +140,14 @@ export function selfTest(): string[] {
   clean("screenshot labelled", base({ summary: "The screenshot from Merlion's app shows a TermGuard 65 sum assured of S$500,000." }));
   expectRule("bundle mixed", base({ summary: "SeniorGuard Personal Accident covers Papa for accidental death." }), /bundle/);
   expectRule("ended", base({ summary: "SilverShield Integrated Plan ended on 31 March 2026." }), /looks? ended/);
+  expectRule("file name", base({ summary: "“CareCash_photo_blurry.jpg” couldn’t be read." }), /file name shown/);
+  clean("title", base({ summary: "“CareCash photo blurry” couldn’t be read. Upload the insurer’s PDF." }));
   clean("previous ended", base({ summary: "The 2025 SilverShield schedule ended on 31 March 2026; the current one runs to 31 March 2027." }));
   expectRule("still reading", base({ summary: "“x.pdf” is still being read. Ask again in a few minutes." }), /still reading/);
   expectRule("listed twice", base({ summary: "Papa has SilverShield Integrated Plan, SilverShield Integrated Plan and Heritage Whole Life." }), /listed twice/);
   expectRule("duplicate cited", base({ summary: "Here it is.", citations: [{ chunkId: "1", policyId: "photo", policyName: "x", pageStart: 1, pageEnd: 1 }, { chunkId: "2", policyId: "pdf", policyName: "x", pageStart: 1, pageEnd: 1 }] }), /duplicate upload/);
   expectRule("password unexplained", base({ summary: "I couldn’t read it." }), /not explained/, { question: "q", expect: { unreadable: "password" } });
-  clean("password explained", base({ summary: "“TermGuard65_Schedule_locked.pdf” is locked with a password. Upload it again with its password." }), { question: "q", expect: { unreadable: "password" } });
+  clean("password explained", base({ summary: "“TermGuard65 Schedule locked” is locked with a password. Upload it again with its password." }), { question: "q", expect: { unreadable: "password" } });
   expectRule("damaged wrong advice", base({ summary: "“x.pdf” couldn’t be opened — it may be damaged. The original PDF or a clearer scan would let DearPolicy read it." }), /wrong advice/, { question: "q", expect: { unreadable: "damaged" } });
   expectRule("bill listed", base({ portfolioItems: [{ id: "x", ownerName: "Papa", policyName: "Novena Heights Hospital", confirmed: true, coverages: [] }] as never }), /non-policy document listed/);
   return fails;

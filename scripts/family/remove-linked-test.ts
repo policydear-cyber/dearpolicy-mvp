@@ -40,7 +40,7 @@ ok("a mix: both steps, each said for its kind of document", () => {
   assert.equal(w.lead, "Wei is still on Shield and Family Plan.");
   assert.equal(w.step, "To remove them, open each one on Documents. On Family Plan, others are on it too: tap Change beside their name and choose who that name is, or tap their name under who it covers to take them off. On Shield, they are the only person: choose who it is for instead, or delete it if it isn’t your family’s. Then remove them here. Saved answers that used their cover are then marked out of date when reopened.");
   const three = removeLinkedWarning("Wei", 3, [{ id: "a", name: "Shield", only: true }, { id: "b", name: "Family Plan" }, { id: "c", name: "Group Term" }]);
-  assert.match(three.step, /On Family Plan and Group Term, others are on it too: .* On Shield, they are the only person: /);
+  assert.match(three.step, /On Family Plan and Group Term, others are on them too: .* On Shield, they are the only person: /);
   // More than 3 documents are not named, so the step stays general.
   const four = removeLinkedWarning("Wei", 4, [{ id: "a", name: "A", only: true }, { id: "b", name: "B" }, { id: "c", name: "C" }, { id: "d", name: "D" }]);
   assert.match(four.step, /Where others are on it too, tap Change beside their name.*Where they are the only person on it, choose who it is for instead, or delete it/);

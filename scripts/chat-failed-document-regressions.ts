@@ -179,8 +179,8 @@ async function main() {
       const advice = failedDocumentChatAdvice(error, { hasPages: !!pageCount });
       assert.equal(advice.kind, kind, String(error));
       const text = await asked("Which documents couldn't be read?", [{ status: "failed", error, pageCount }, { status: "ready", error: null, pageCount: 2 }]);
-      assert.ok(text.includes("“example-1.pdf” couldn’t be read because " + advice.why + ". " + advice.step), `${kind}: ${text}`);
-      assert.doesNotMatch(text, /example-2\.pdf/, "a read document is not listed");
+      assert.ok(text.includes("“Example 1” couldn’t be read because " + advice.why + ". " + advice.step), `${kind}: ${text}`);
+      assert.doesNotMatch(text, /example-2\.pdf|Example 2/, "a read document is not listed");
       assert.doesNotMatch(text, /Upload it again|ECONN|worker\.js|timeout|Analysis stopped|\$\s?\d/, text);
       // Only "no readable text" is told about a clearer scan; a service or provider-quota stop never is.
       if (kind === "no_text") assert.match(text, /clearer scan/, text);
@@ -207,14 +207,15 @@ async function main() {
   await test("document questions: the list of uploads names a failed upload's reason in fixed words, never its stored text", async () => {
     const raw = "Error: connect ECONNREFUSED 10.0.0.1:5432 at /var/task/worker.js";
     const text = await asked("Is the kowshield file I uploaded the latest one?", [{ status: "failed", error: raw, file: "kowshield-renewal.pdf" }, { status: "ready", error: null, pageCount: 2, file: "travel.pdf" }]);
-    assert.match(text, /kowshield-renewal\.pdf/, text);
+    assert.match(text, /“Kowshield Renewal”/, text);
+    assert.doesNotMatch(text, /\.pdf\b/, "no file name");
     assert.doesNotMatch(text, /ECONN|worker\.js|5432/, text);
     assert.ok(text.includes(failedDocumentChatAdvice(raw, { hasPages: false }).step), text);
   });
 
   await test("document questions: negative controls -- still being read and ready documents are unchanged", async () => {
     const reading = await asked("Is anything still being read?", [{ status: "processing", error: null }]);
-    assert.match(reading, /“example-1\.pdf” is still being read\. Ask again in a few minutes\./, reading);
+    assert.match(reading, /“Example 1” is still being read\. Ask again in a few minutes\./, reading);
     const none = await asked("Which documents couldn't be read?", [{ status: "ready", error: null, pageCount: 2 }]);
     assert.match(none, /^Every document on file for your household was read/, none);
   });

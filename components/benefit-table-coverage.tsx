@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useCanManageHousehold } from "@/components/household-role";
 import { useLockedUploads } from "@/components/unread-uploads";
 import { firstYearNote, plainFigure, premiumFigure } from "@/lib/benefit-table/first-year-note";
-import { isPremiumRow, premiumOnCard } from "@/lib/benefit-table/premium-row";
+import { isPremiumRow, premiumLineFigure, premiumOnCard } from "@/lib/benefit-table/premium-row";
 import { earlierScheduleLine } from "@/lib/benefit-table/earlier-schedule";
 import { benefitNames, bySection, keyBenefits, money, noSumText, shortFigure, splitRowDetail, type SummaryRow } from "@/lib/benefit-table/headline";
 import { rowsForCover } from "@/lib/benefit-table/cover-rows";
@@ -132,7 +132,7 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person}:
       </div>
     </header>
     {sumIf&&(sumIf.line||sumIf.long.length)?<div className="cov-reading" data-testid="table-sum-conditions">{sumIf.line?<p>{sumIf.line}</p>:null}{sumIf.long.length?<details className="cov-long" data-testid="table-long-conditions"><summary>{plural(sumIf.long.length,"longer condition")}</summary>{sumIf.long.map((c,i)=><p key={i}>{c}</p>)}</details>:null}</div>:null}
-    {charged.map((r,i)=>{const d=splitRowDetail(r),f=shortFigure(r);return <div className="muted cov-reading" data-testid="table-premium-row" key={"pr"+i}><p>{r.benefit}: {f.text} <PageLink source={r.source}/></p>{[d.line,f.note].filter(Boolean).length?<small>{[d.line,f.note].filter(Boolean).join(" · ")}</small>:null}{d.long.length?<details className="cov-long" data-testid="table-long-conditions"><summary>{plural(d.long.length,"longer condition")}</summary>{d.long.map((c,j)=><p key={j}>{c}</p>)}</details>:null}</div>;})}
+    {charged.map((r,i)=>{const d=splitRowDetail(r),f=shortFigure(r);return <div className="muted cov-reading" data-testid="table-premium-row" key={"pr"+i}><p>{r.benefit}: {premiumLineFigure(r,f.text)} <PageLink source={r.source}/></p>{[d.line,f.note].filter(Boolean).length?<small>{[d.line,f.note].filter(Boolean).join(" · ")}</small>:null}{d.long.length?<details className="cov-long" data-testid="table-long-conditions"><summary>{plural(d.long.length,"longer condition")}</summary>{d.long.map((c,j)=><p key={j}>{c}</p>)}</details>:null}</div>;})}
     {firstYearNote(cover)?<p className="muted cov-reading" data-testid="table-first-year">{firstYearNote(cover)}</p>:null}
     {/* A renewal: the earlier schedule of this policy is on file, replaced by this one, and not counted (round 27). */}
     {cover.earlierSchedules?.length?<p className="muted cov-reading" data-testid="table-earlier-schedule">{earlierScheduleLine(cover.earlierSchedules,day)}{" "}{cover.earlierSchedules.map((e,i)=><PageLink key={i} source={{documentId:e.documentId,document:e.document,page:e.page,excerpt:""}}/>)}</p>:null}

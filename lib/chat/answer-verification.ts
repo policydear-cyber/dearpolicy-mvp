@@ -164,7 +164,9 @@ function headerFor(lines: string[], at: number, cells: number, want: string | nu
 export type Provenance = { figureBindings?: BoundFigure[]; computations?: ComputationRecord[]; sourceHints?: SourceHint[] };
 /** A producer's statement that the figures of `text` were read from `policyId`, pages pageStart..pageEnd (a line that
  * quotes or renders a printed row). saveTurn resolves it -- on those pages only -- into per-sentence bindings. */
-export type SourceHint = { text: string; policyId: string; pageStart: number; pageEnd?: number; subjectId?: string | null; benefit?: string | null; column?: string | null };
+export type SourceHint = { text: string; policyId: string; pageStart: number; pageEnd?: number; subjectId?: string | null; benefit?: string | null; column?: string | null;
+  /** The producer names this page's document as an earlier or replaced upload; the gate still needs the sentence to say so. */
+  presentedAsSuperseded?: boolean };
 const scope = new AsyncLocalStorage<{ figures: BoundFigure[]; computations: ComputationRecord[]; hints: SourceHint[] }>();
 /** Runs a chat turn with a provenance scope: what producers bind during it reaches saveTurn (attachProvenance). */
 export function withProvenanceScope<T>(fn: () => Promise<T>): Promise<T> {
@@ -201,14 +203,14 @@ export function citeLine(target: Provenance | null | undefined, text: string, hi
   scope.getStore()?.hints.push(h);
 }
 /** For lines that quote a page ("… (page 3)."): each is cited to the one cited policy page it names (see citeLine). */
-export function citePageLines(target: Provenance | null | undefined, lines: string[], citations: { policyId: string; pageStart: number | null; pageEnd?: number | null }[], subjectId?: string | null): void {
+export function citePageLines(target: Provenance | null | undefined, lines: string[], citations: { policyId: string; pageStart: number | null; pageEnd?: number | null }[], subjectId?: string | null, superseded?: ReadonlySet<string>): void {
   for (const line of lines) {
     if (!line || !moneyFiguresIn(line).length) continue;
     const pages = [...line.matchAll(/\(page (\d+)\b/g)].map((m) => Number(m[1]));
     for (const n of new Set(pages)) {
       const at = citations.filter((c) => c && (c.pageStart ?? 0) <= n && n <= (c.pageEnd ?? c.pageStart ?? 0));
       const ids = [...new Set(at.map((c) => c.policyId))];
-      if (ids.length === 1) citeLine(target, line, { policyId: ids[0], pageStart: n, subjectId: subjectId ?? null });
+      if (ids.length === 1) citeLine(target, line, { policyId: ids[0], pageStart: n, subjectId: subjectId ?? null, ...(superseded?.has(ids[0]) ? { presentedAsSuperseded: true } : {}) });
     }
   }
 }
@@ -231,12 +233,13 @@ export function bindPassageFact(target: Provenance | null | undefined, text: str
 }
 /** For an answer built from printed pages: each line with a figure is cited to the page it names ("(page N)"), or --
  * when it names none -- to each page the answer cites (at most six), so saveTurn can resolve the printed row there. */
-export function citeAnswerLines(target: Provenance | null | undefined, texts: (string | null | undefined)[], citations: ({ policyId: string; pageStart: number | null; pageEnd?: number | null } | null | undefined)[], subjectId?: string | null): void {
+export function citeAnswerLines(target: Provenance | null | undefined, texts: (string | null | undefined)[], citations: ({ policyId: string; pageStart: number | null; pageEnd?: number | null } | null | undefined)[], subjectId?: string | null, superseded?: ReadonlySet<string>): void {
   const cited = citations.filter((c): c is { policyId: string; pageStart: number; pageEnd?: number | null } => !!c && !!c.policyId && Number(c.pageStart) > 0);
+  const earlier = (id: string) => superseded?.has(id) ? { presentedAsSuperseded: true } : {};
   for (const t of texts) {
     if (!t || !moneyFiguresIn(t).length) continue;
-    if (/\(page \d+\b/.test(t)) { citePageLines(target, [t], cited, subjectId); continue; }
-    for (const c of cited.slice(0, 6)) citeLine(target, t, { policyId: c.policyId, pageStart: c.pageStart, pageEnd: Math.max(c.pageStart, c.pageEnd ?? c.pageStart), subjectId: subjectId ?? null });
+    if (/\(page \d+\b/.test(t)) { citePageLines(target, [t], cited, subjectId, superseded); continue; }
+    for (const c of cited.slice(0, 6)) citeLine(target, t, { policyId: c.policyId, pageStart: c.pageStart, pageEnd: Math.max(c.pageStart, c.pageEnd ?? c.pageStart), subjectId: subjectId ?? null, ...earlier(c.policyId) });
   }
 }
 /** The printed line of `pageText` a rendered sentence's figure comes from: the line that prints the amount and shares the
@@ -357,9 +360,9 @@ export async function attachProvenance(answer: ChatAnswer, accountId?: string, f
             const quoted = [...s.matchAll(/“([^”]*)”/g)].some((m) => moneyFiguresIn(m[1]).some((x) => same(x.value, f.value)));
             const want = (!h.subjectId || quoted) && b.column ? classOf(b.column) : null;
             if (want && classOfPerson(b.subjectId) !== want) { const m = [...who].find((id) => classOfPerson(id) === want); if (m) b.subjectId = m; }
-            addF({ ...b, sentence: s.trim(), value: f.value, currency: f.currency });
+            addF({ ...b, sentence: s.trim(), value: f.value, currency: f.currency, ...(h.presentedAsSuperseded ? { presentedAsSuperseded: true } : {}) });
             // A value table (one row per policy year, one column per value): the figure's benefit is its column.
-            if (!h.benefit && b.column && b.column !== b.benefit) addF({ ...b, benefit: b.column, sentence: s.trim(), value: f.value, currency: f.currency });
+            if (!h.benefit && b.column && b.column !== b.benefit) addF({ ...b, benefit: b.column, sentence: s.trim(), value: f.value, currency: f.currency, ...(h.presentedAsSuperseded ? { presentedAsSuperseded: true } : {}) });
             break;
           }
         }
