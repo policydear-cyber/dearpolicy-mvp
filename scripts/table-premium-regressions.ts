@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { firstFourAndMore, premiumsPerYear, tableLeftOutNote, tablePremiumItems, unreadPremiumCovers, type TablePremiumCover, type TablePremiumDocument } from "@/lib/policies/premium-summary";
+import { employerPaysPremium, firstFourAndMore, premiumsPerYear, tableLeftOutNote, tablePremiumItems, unreadPremiumCovers, type TablePremiumCover, type TablePremiumDocument } from "@/lib/policies/premium-summary";
 import { checkReading, stackedPremiumLines } from "@/lib/benefit-table/check";
 import { printedDay } from "@/lib/benefit-table/dates";
 
@@ -580,4 +580,18 @@ test("the currency-not-stated note names each policy once and counts those beyon
   assert.equal(unstatedCurrencyNote(["A", "B", "C", "D"], false), "The total leaves out A, B, C, D: their records do not say which currency the premium is in.");
   assert.equal(unstatedCurrencyNote(["A", "B", "C", "D", "E"], false), "The total leaves out A, B, C, D and 1 more: their records do not say which currency the premium is in.");
   assert.equal(unstatedCurrencyNote(["A", "B", "C", "D", "E", "F", "A", "G"], false), "The total leaves out A, B, C, D and 3 more: their records do not say which currency the premium is in.");
+});
+
+test("a certificate that plainly prints the employer pays the premium: said so, no upload asked (TE2 round 36 #2)", () => {
+  for (const yes of ["Premium is paid by the employer.", "Premiums are fully borne by your employer.", "The premium for this plan is paid in full by the Company.", "Note: premiums are funded by the employer"])
+    assert.equal(employerPaysPremium("Group Hospital and Surgical\n" + yes), true, yes);
+  for (const no of ["Premium is not paid by the employer.", "If the premium is paid by the employer, no receipt is issued.", "Part of the premium is paid by the employer.",
+    "Premium is paid by the employer and the employee contribution is S$20.", "The employer may pay the premium.", "Premium is paid by the employee.", "Paid by employer"])
+    assert.equal(employerPaysPremium(no), false, no);
+  const none = { premium: null, premiumFrequency: null, premiumCurrency: null };
+  const docs = new Map<string, TablePremiumDocument>([["grp", { insurer: "Meridian General", lapsedOrEnded: false, employerPaid: true }], ["own", { insurer: "Coral", lapsedOrEnded: false }]]);
+  assert.deepEqual(unreadPremiumCovers([cover({ ...none, doc: "grp", product: "Group Hospital and Surgical" })], [], docs, new Set(), TODAY), [{ name: "Group Hospital and Surgical", why: "employer_paid" }]);
+  assert.deepEqual(unreadPremiumCovers([cover({ ...none, doc: "own", product: "Coral Shield" })], [], docs, new Set(), TODAY), [{ name: "Coral Shield", why: "unread" }]);
+  assert.equal(tableLeftOutNote([{ name: "Group Hospital and Surgical", why: "employer_paid" }], new Map(), false),
+    "The total leaves out Group Hospital and Surgical: its document prints that the employer pays the premium.");
 });
