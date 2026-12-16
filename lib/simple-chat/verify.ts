@@ -3161,7 +3161,10 @@ export function libraryGroups(household: Household, docs: HouseholdDocument[], l
 function libraryList(household: Household, person: string): string {
   const docs = household.documents.filter((d) => !d.supersededAt && d.linkedPeople.some((p) => baseName(p) === person));
   if (!docs.length) return `No document is linked to ${person} in DearPolicy.`;
-  const named = (d: HouseholdDocument) => fileTitle(household, d);
+  // A file that is still being read, on hold or could not be read says so: a list never reads as if it can be relied on
+  // (TE2 #936 M2: a failed upload listed like a read one).
+  const state = (d: HouseholdDocument) => stillReading(d) ? " (still being read)" : onHold(d) ? " (on hold)" : unreadable(d) ? " (could not be read)" : "";
+  const named = (d: HouseholdDocument) => fileTitle(household, d) + state(d);
   return `${person} has ${docs.length} document${docs.length === 1 ? "" : "s"} linked in DearPolicy: ${docs.map(named).join("; ")}.`;
 }
 
@@ -3365,6 +3368,8 @@ function basisOf(household: Household, c: Checked): string {
   return `${po.percent}% of ${c.person}'s ${cover ? cover + " " : ""}sum insured of ${formatMoney(currencyOf(po.baseAmount, c.base.found.excerpt, bdoc, c.base.found.page).sign, moneyFiguresIn(po.baseAmount)[0].value)} (${docLabel(household, bdoc)}, page ${c.base.found.page}${asOf})`;
 }
 
+/** One relative, named by relationship rather than by name. */
+const RELATIVE_WORDS = /\b(?:husband|wife|spouse|partner|son|daughter|child|kids?|baby|mother|mum|mom|father|dad|brother|sister|grand(?:mother|father|ma|pa|son|daughter|child)|(?:mother|father|son|daughter|brother|sister)-in-law)(?:[\u2019']s)?\b/i;
 /** Words that point at people without naming them: relationships and groups, in any household. */
 const PEOPLE_WORDS = /\b(?:husband|wife|spouse|partner|son|daughter|child|children|kids?|baby|babies|mother|mum|mom|father|dad|parents?|brother|sister|sibling|grand(?:mother|father|ma|pa|son|daughter|child|children|parents?)|in-laws?|family|we|us|our|both|everyone|everybody|all of us)\b/i;
 /** `written` is what the household wrote in this conversation (this question first): a stay length is taken only from it. */
@@ -3379,7 +3384,10 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
   const library = libraryClaimsRead(household, report.sentencesLeftOut);
   const aboutFiles = new Set<number>();
   /** A question for the household's documents as a whole ("What documents do we have?"), naming no one. */
-  const inventory = aboutLibrary(written[0] ?? "") && !READ_STATUS.test(written[0] ?? "") && membersNamedIn(household, written[0] ?? "").length === 0;
+  // "What's in our library?" counts too (TE2 #936 M1). A question about one relative ("my son's documents") does not: it
+  // names someone, even without a name (TE2 #936 L1). A question about policies is about cover, not the list of files.
+  const inventory = (aboutLibrary(written[0] ?? "") || /\b(?:library|on\s+file)\b/i.test(written[0] ?? "")) && !READ_STATUS.test(written[0] ?? "")
+    && membersNamedIn(household, written[0] ?? "").length === 0 && !RELATIVE_WORDS.test(written[0] ?? "");
   /** A point about one person's files becomes that person's list, as the library records it (once per person). */
   const listPerson = (st: ModelStatement, whose: string): true => {
     const key = -2 - household.members.findIndex((m) => baseName(m.name) === whose);

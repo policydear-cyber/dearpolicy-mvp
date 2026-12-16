@@ -50,6 +50,18 @@ test("P4 two points about the same person give one list", () => {
   const t = lines([...QUOTED, st("Rowan also has the travel schedule.", "D3", "Example Shield policy schedule")], "What documents do we have?");
   assert.equal(t.filter((x) => /^Rowan Hartley has/.test(x)).length, 1);
 });
+test("P5 \"What's in our library?\" and \"What do we have on file?\" are the same question (TE2 #936 M1)", () => {
+  for (const q of ["What's in our library?", "What do we have on file?"]) assert.match(lines(QUOTED, q).join("\n"), /^Mei Hartley has 2 documents/m, q);
+});
+test("P6 a document still being read or that could not be read says so in the list (TE2 #936 M2)", () => {
+  const h = { ...H, documents: [...H.documents, doc(7, { name: "Scan.pdf", productName: "Example Scan", linkedPeople: ["Mei Hartley"], processingStatus: "failed" })] } as unknown as Household;
+  const t = verifyAnswer(h, { bottomLine: "You have 6 documents on file.", nextSteps: [], question: null, statements: QUOTED } as never, ["What documents do we have?"]).answer.statements!.map((s) => s.text).join("\n");
+  assert.match(t, /^Mei Hartley has 3 documents linked in DearPolicy: [^\n]*Example Scan \(could not be read\)/m, t);
+  assert.doesNotMatch(t, /Example Shield \(/, t);
+});
+test("C5 control: a question about one relative (\"my wife\") is not the household's list (TE2 #936 L1)", () => {
+  assert.doesNotMatch(lines(QUOTED, "Which documents does my wife have?").join("\n"), /Mei Hartley has/);
+});
 test("C1 control: a question naming a person gets only that person's list", () => {
   const t = lines(QUOTED, "What documents does Rowan have?").join("\n");
   assert.doesNotMatch(t, /Mei Hartley has/);
