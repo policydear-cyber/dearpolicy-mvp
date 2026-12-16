@@ -62,7 +62,7 @@ function sentenceAt(pages: Page[], page: number, re: RegExp) {
   const text = (pages.find((p) => p.page === page)?.text ?? "").replace(/\s*\n\s*/g, " ");
   const at = text.search(re);
   if (at < 0) return null;
-  const start = Math.max(text.lastIndexOf(". ", at) + 2, 0), end = text.indexOf(".", at);
+  const dot = text.lastIndexOf(". ", at), start = dot < 0 ? 0 : dot + 2, end = text.indexOf(".", at);
   return text.slice(start, end < 0 ? undefined : end + 1).trim();
 }
 
