@@ -29,7 +29,7 @@ test("owner with only a policy wording is asked for the schedule or certificate,
   await mock(page, [WORDING]);
   await page.goto("/ledger");
   const line = page.getByTestId("table-empty-terms-only");
-  await expect(line).toContainText("No covers yet. Your document explains a policy’s terms but doesn’t name who is covered.");
+  await expect(line).toContainText("No covers yet. Your document doesn’t name who is covered. Upload the schedule or certificate on the Documents page.");
   await expect(line.getByRole("link", { name: "Documents page" })).toHaveAttribute("href", "/policies");
   await expect(page.locator("main")).not.toContainText("Upload a certificate, schedule or policy wording");
 });
@@ -38,8 +38,8 @@ test("a member is told the owner can upload the schedule or certificate; two ter
   await mock(page, [WORDING, { id: "s1", name: "Thistle product summary", state: "read_in_part", terms: true }], { role: "member" });
   await page.goto("/ledger");
   const line = page.getByTestId("table-empty-terms-only");
-  await expect(line).toContainText("The household’s documents explain a policy’s terms but don’t name who is covered");
-  await expect(line).toContainText("The household owner can upload the policy schedule or certificate");
+  await expect(line).toContainText("The household’s documents don’t name who is covered");
+  await expect(line).toContainText("The household owner can upload the schedule or certificate.");
 });
 
 test("a read schedule, or a cover found for someone not matched, keeps the usual lines", async ({ page }) => {

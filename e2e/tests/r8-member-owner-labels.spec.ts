@@ -54,12 +54,12 @@ test("Documents: a member's note says what happened and who can read it again; t
   await mock(page, "member");
   await page.goto("/policies");
   const note = page.getByTestId("review-note-benefits");
-  await expect(note).toContainText("aren’t on the Benefits page yet. Only the household owner can read it again.");
+  await expect(note).toContainText("Benefits not read yetOnly the household owner can read it again.");
   await expect(note).not.toContainText("Reading it again can try once more.");
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await mock(page, "owner");
   await page.goto("/policies");
-  await expect(page.getByTestId("review-note-benefits")).toContainText("aren’t on the Benefits page yet. Reading it again can try once more.");
+  await expect(page.getByTestId("review-note-benefits")).toContainText("Benefits not read yetReading it again can try once more.");
 });
 
 test("Documents: a card says 'Personal policy', for a member and the owner alike, never 'Your own policy'; the filter pill says 'Personal policies' for both (rounds 9, 13)", async ({ page }) => {

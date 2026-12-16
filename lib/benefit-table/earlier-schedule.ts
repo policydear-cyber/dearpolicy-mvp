@@ -7,7 +7,7 @@ export function earlierScheduleLine(earlier: { from: string | null; to: string |
     // Its sum as printed, so a household can see what the earlier paper said (Critic #921: a wrong fold is visible).
     const e = earlier[0], sum = money && e.sumInsured != null ? `sum insured ${money(e.sumInsured, e.currency ?? null)}` : null;
     const w = [when(e), sum].filter(Boolean).join(", ");
-    return `An earlier schedule of this policy${w ? ` (${w})` : ""} is also on file. This card shows the latest one, and the earlier one is not counted as another cover.`;
+    return `Replaces an earlier schedule${w ? ` (${w})` : ""}, which isn’t counted.`;
   }
-  return `${earlier.length} earlier schedules of this policy are also on file. This card shows the latest one, and the earlier ones are not counted as other covers.`;
+  return `Replaces ${earlier.length} earlier schedules, which aren’t counted.`;
 }

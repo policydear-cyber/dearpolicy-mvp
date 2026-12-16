@@ -291,7 +291,7 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
   return <div className="page cov">
     <header className="page-header"><div>
       <h1><span className="title-icon"><Icon name="ledger"/></span>Who is covered for what</h1>
-      <p className="lead">Read from your documents. Tap a page number to see where it&rsquo;s printed.</p>
+      <p className="lead">Tap a page number to see where it&rsquo;s printed.</p>
     </div></header>
     {waiting.length?<div className="unread-documents" role="status"><div><strong>{waiting.length===1?"One document is":`${waiting.length} documents are`} still being read.</strong>
       <span>{waiting.map(d=>d.name).join(", ")}. {waiting.length===1?"Its benefits show":"Their benefits show"} here when DearPolicy has finished.</span></div></div>:null}
@@ -319,7 +319,7 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
       // wording" as if none were on file (new-household score round 28: a wording-only household was told to upload one).
       // It never says the documents print no amounts: a wording's benefits not placed under anyone are listed below
       // (table-unplaced), so the line says only that no one is named (Critic #926).
-      :data.documents.length&&data.documents.every(d=>d.terms&&(d.state==="read"||d.state==="read_in_part"))&&!data.unmatchedCovers.length&&!data.illustrationCovers.length&&!data.ambiguousCovers?.length?<span data-testid="table-empty-terms-only">No covers yet. {canUpload?"Your":"The household’s"} {data.documents.length===1?"document":"documents"} explain{data.documents.length===1?"s":""} a policy’s terms but {data.documents.length===1?"doesn’t":"don’t"} name who is covered. {canUpload?<>Upload the policy schedule or certificate on the <Link className="text-link" href="/policies">Documents page</Link> and DearPolicy shows the cover here.</>:"The household owner can upload the policy schedule or certificate, and DearPolicy shows the cover here."}</span>
+      :data.documents.length&&data.documents.every(d=>d.terms&&(d.state==="read"||d.state==="read_in_part"))&&!data.unmatchedCovers.length&&!data.illustrationCovers.length&&!data.ambiguousCovers?.length?<span data-testid="table-empty-terms-only">No covers yet. {canUpload?"Your":"The household’s"} {data.documents.length===1?"document doesn’t":"documents don’t"} name who is covered. {canUpload?<>Upload the schedule or certificate on the <Link className="text-link" href="/policies">Documents page</Link>.</>:"The household owner can upload the schedule or certificate."}</span>
       :canUpload?<>No covers yet. Upload a certificate, schedule or policy wording on the <Link className="text-link" href="/policies">Documents page</Link> and DearPolicy reads it for you.</>:<span data-testid="table-empty-member">No covers yet. The household owner can upload a certificate, schedule or policy wording, and DearPolicy reads it.</span>}</div>:null}
     {/* A long page has no search of its own: the Benefits page finds a benefit by name (Live tester 12 Dec: 577 benefits, nothing to find one with). */}
     {listed.reduce((n,p)=>n+p.rows.length,0)>=FIND_LINK_FROM?<p className="muted" data-testid="table-find-benefit">Looking for one benefit? <Link className="text-link" href="/schedule">The Benefits page can search by name</Link>.</p>:null}
