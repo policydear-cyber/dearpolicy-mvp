@@ -266,7 +266,7 @@ const EXTRA_COVER = /\b(?:additional|dependa?ants?|spouse|child(?:ren)?|top-?up|
 /** Any other line about a premium or what the household might pay or buy. The employer-paid reason is given only when the
  * employer line is the document's only word on premiums: wordings name other payers too many ways to list ("charged to
  * you", "billed to employee", "Optional dependant cover available"), so anything more keeps the upload ask (TE2 #956). */
-const OTHER_PREMIUM_TALK = /\b(?:premiums?|contributions?|charge[sd]?|billed|billing|costs?|rates?|buy|purchase\w*|optional|extra|additional|top-?up|voluntary|giro|deduct\w*|instal(?:l)?ments?)\b/i;
+const OTHER_PREMIUM_TALK = /\b(?:premiums?|contributions?|charge[sd]?\s+to|billed|billing|costs?\s+(?:of|for)\s+(?:the\s+)?(?:dependa|spouse|child|family|cover|additional|extra)\w*|buy|purchase\w*|optional|extra|additional|top-?up|voluntary|giro|deducted|deductions?|instal(?:l)?ments?|(?:own|member's|employee's|their|your|his|her)\s+expense|settles?|at\s+(?:the\s+)?(?:member|employee)'s)\b/i;
 export function employerPaysPremium(text: string): boolean {
   // Veto checks read the document as one run of text, so a label and its figure on separate lines are seen together.
   const joined = text.replace(/\s+/g, " ");

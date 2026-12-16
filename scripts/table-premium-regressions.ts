@@ -605,10 +605,12 @@ test("a certificate that plainly prints the employer pays the premium: said so, 
     "Premium is paid by the employer. Dependant cover can be added by the member at a rate shown in the brochure.",
     // TE2 #956 round 4: any other word on premiums or buying cover keeps the upload ask.
     "Premium is paid by the employer. Premiums for your spouse are charged to you.", "Premium is paid by the employer.\nSpouse premium: billed to employee.",
-    "Premium is paid by the employer. You may buy extra cover for your family.", "Premium is paid by the employer.\nOptional dependant cover available."])
+    "Premium is paid by the employer. You may buy extra cover for your family.", "Premium is paid by the employer.\nOptional dependant cover available.",
+    "Premium is paid by the employer. Dependant cover at member's expense.", "Premium is paid by the employer. The member settles their share."])
     assert.equal(employerPaysPremium(no), false, no);
   // Sums insured and daily benefits printed with no premium word or period keep the employer-paid reason.
   assert.equal(employerPaysPremium("Group Term Life\nSum insured S$200,000\nRoom and board S$100 per day\nPremium is paid by the employer."), true);
+  assert.equal(employerPaysPremium("Group Hospital and Surgical\nSurgical expenses: as charged\nDeductible: S$3,000 per policy year\nInsured: Maya Tan (dependant)\nPremium is paid by the employer."), true);
   // The insurer paying benefits is not another premium payer.
   assert.equal(employerPaysPremium("Premium is paid by the employer.\nBenefits are payable by the Company to the insured member."), true);
   const none = { premium: null, premiumFrequency: null, premiumCurrency: null };
