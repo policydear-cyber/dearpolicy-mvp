@@ -15,7 +15,8 @@ const BY_KIND: Record<string, Ask> = {
   Outpatient: ["Can I claim for a GP visit?", (w) => `Can ${w} claim for a GP visit?`],
   Travel: ["Am I covered if my flight is delayed?", (w) => `Is ${w} covered if a flight is delayed?`],
   Motor: ["What do I do after a car accident?", (w) => `What should ${w} do after a car accident?`],
-  Death: ["What does my life cover pay?", (w) => `What does ${w}’s life cover pay?`],
+  // Not "life cover": death cover may come only from an accident plan (TE2 #934).
+  Death: ["What does my cover pay on death?", (w) => `What does ${w}’s cover pay on death?`],
   "Total Permanent Disability": ["What do I get if I can't work again?", (w) => `What does ${w} get if unable to work again?`],
 };
 const GENERAL: Ask[] = [BY_KIND["Personal Accident"], BY_KIND.Hospitalisation, BY_KIND.Motor];
