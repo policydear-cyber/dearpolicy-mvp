@@ -6,7 +6,7 @@ import { coverSheet } from "@/components/cover-kinds";
 import { customerError } from "@/components/customer-text";
 import { uploadPolicyDocument } from "@/components/upload-document";
 import { documentReadLabel } from "@/lib/documents/upload-problems";
-import { folderSuggestions, folderTitle, policyStarters, SLOT_HINTS, SLOT_LABELS, type FolderDoc, type FolderSuggestion, type FolderView } from "@/lib/policies/folder-view";
+import { folderSuggestions, folderTitle, policyStarters, sameNumberSchedules, SLOT_HINTS, SLOT_LABELS, type FolderDoc, type FolderSuggestion, type FolderView } from "@/lib/policies/folder-view";
 import type { FolderSlot } from "@/lib/policies/folders";
 
 /* Policy folders on the Documents page (sql/policy-folders.sql, app/api/policies/folders). The household puts the documents
@@ -107,7 +107,7 @@ export function PolicyFolders({ documents, family, name, onLibraryChanged, onFol
       .catch((e: unknown) => setNotice({ text: customerError(e, "Your policy folders could not be made just now."), error: true }));
   }, [ready, canManage, auto, documents, folders, load]);
 
-  const suggestions = useMemo(() => folderSuggestions(documents, folders), [documents, folders]);
+  const suggestions = useMemo(() => folderSuggestions(documents, folders, auto.handled), [documents, folders, auto.handled]);
   if (!ready) return null;
   // A household with no document on file has nothing to put in a folder: the section, its "Create a policy" button and
   // "No policies yet" wait until the first document is there (or a folder already exists), so a new household meets
@@ -136,7 +136,7 @@ export function PolicyFolders({ documents, family, name, onLibraryChanged, onFol
 
     {!folders.length && !creating && <p className="muted" data-testid="no-policies">{canManage ? "No policies yet. Create one to keep its schedule, wording and riders together." : "No policies yet."}</p>}
 
-    <div className="folder-list">{folders.map((f) => <Folder key={f.id} folder={f} title={title(f)} allFolders={folders} titleOf={title} docs={docs} documents={documents} family={family} name={name}
+    <div className="folder-list">{folders.map((f) => <Folder key={f.id} folder={f} title={title(f)} allFolders={folders} handled={auto.handled} titleOf={title} docs={docs} documents={documents} family={family} name={name}
       canManage={canManage} onChanged={changed} onLibraryChanged={onLibraryChanged} />)}</div>
   </section>;
 }
@@ -147,8 +147,8 @@ function DocLine({ doc, name }: { doc: FolderPageDoc | undefined; name: (d: Fold
   return <><a className="text-link" href={`#doc-${doc.id}`}>{name(doc)}</a>{read.tone !== "ready" && <small className={`folder-doc-state ${read.tone}`}><span className="folder-doc-sep" aria-hidden="true"> · </span>{read.tone === "reading" ? "Reading…" : read.label}</small>}</>;
 }
 
-function Folder({ folder, title, allFolders, titleOf, docs, documents, family, name, canManage, onChanged, onLibraryChanged }: {
-  folder: FolderView; title: string; allFolders: FolderView[]; titleOf: (f: FolderView) => string; docs: Map<string, FolderPageDoc>; documents: FolderPageDoc[]; family: Member[]; name: (d: FolderPageDoc) => string;
+function Folder({ folder, title, allFolders, handled, titleOf, docs, documents, family, name, canManage, onChanged, onLibraryChanged }: {
+  folder: FolderView; title: string; allFolders: FolderView[]; handled: ReadonlySet<string>; titleOf: (f: FolderView) => string; docs: Map<string, FolderPageDoc>; documents: FolderPageDoc[]; family: Member[]; name: (d: FolderPageDoc) => string;
   canManage: boolean; onChanged: (text: string, error?: boolean) => Promise<void>; onLibraryChanged: () => Promise<void> | void;
 }) {
   const [adding, setAdding] = useState(false);
@@ -182,6 +182,10 @@ function Folder({ folder, title, allFolders, titleOf, docs, documents, family, n
         : <button type="button" className="mini-button" disabled={busy} aria-label={`Remove from policy: ${docName(d.policyId)}`} onClick={() => setArmed(d.policyId)}>Remove from policy</button>)}
     </li>)}</ul> : <p className="muted" data-testid="folder-empty">No documents in it yet.</p>}
 
+    {canManage && sameNumberSchedules(folder, documents, allFolders, handled).map((d) => <div className="folder-suggestion" key={d.id} data-testid="folder-same-number">
+      <span>{name(d)} prints this policy&rsquo;s number. Add it here?</span>
+      <button type="button" className="mini-button" disabled={busy} aria-label={`Add ${name(d)} to this policy`} onClick={() => void patch({ add: [{ policyId: d.id, slot: "schedule" }] }, `Added ${name(d)} to ${title}.`)}>Add it</button>
+    </div>)}
     {canManage && (folder.replacements ?? []).map((r) => { const copy = docs.get(r.by); return copy ? <div className="folder-suggestion" key={r.by} data-testid="folder-replacement">
       <span>{name(copy)} replaced a document in this policy. Add it here too?</span>
       <button type="button" className="mini-button" disabled={busy} aria-label={`Add ${name(copy)} to this policy`} onClick={() => void patch({ add: [{ policyId: r.by, slot: r.slot }] }, `Added ${name(copy)} to ${title}.`)}>Add it</button>
