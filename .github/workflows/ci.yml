@@ -55,6 +55,9 @@ jobs:
       - name: Claim-evidence document picker suite (shared catalogue, grouping, upload request, fail-closed status, no promise language)
         run: npm run claims:evidence-picker-test
 
+      - name: Lapsed document suite (a document printing the policy lapsed marks its covers Lapsed)
+        run: npm run benefit-table:document-lapse-test
+
       - name: Printed lapse suite (when a document's own words say the policy lapsed)
         run: npm run policies:printed-lapse-test
 

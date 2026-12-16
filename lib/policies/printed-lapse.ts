@@ -23,6 +23,10 @@ export const LAPSED_STATUS = "Lapsed";
 
 /** `page` and `pageText`: the page that prints the lapse sentence, for telling whose it is in a file of several policies
  * (lapseIsFor). */
+/** The status a cover of such a document carries (TableRow.notInForce): the words its document prints, "lapsed on
+ * 1 March 2026", so the card quotes what is printed. */
+export const lapsedStatus = (lapse: PrintedLapse) => lapse.printed ? `lapsed on ${lapse.printed}` : "lapsed";
+
 export type PrintedLapse = { date: string | null; printed: string | null; page: number | null; pageText: string };
 
 /** A premium record or cover of the document: its policy number, the page it was read from and its product name. */
