@@ -5,6 +5,8 @@
  *   npm run -s premiums:rider-own-premium-test */
 import assert from "node:assert/strict";
 import { RIDER_OWN_PREMIUM_NOTE, currentPremiumBasis, riderPremiumCountedIn, settleRiderPremiums } from "../../lib/rag/ingest";
+import { tablePremiumItems, type TablePremiumCover } from "../../lib/policies/premium-summary";
+import { printedDay } from "../../lib/benefit-table/dates";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -38,14 +40,42 @@ test("C4 control: other non-personal roles stay as before (a wording, a product 
 // ---- counted once (TE2 #954): pure decision, then the real settle step on a disposable PGlite with the repository schema.
 const SCHEDULE_TOTAL = "Policy number CRL-88100\nBasic plan SGD 1,240\nCo-pay Rider SGD 310\nTotal annual premium SGD 1,550";
 const SCHEDULE_BASIC = "Policy number CRL-77120\nAnnual premium SGD 1,240";
-test("D1 a schedule that counts the rider in its total (S$1,550 = S$1,240 + S$310) already counts it", () => {
-  assert.equal(riderPremiumCountedIn(310, "SGD", SCHEDULE_TOTAL, [1550]), true);
-  assert.equal(riderPremiumCountedIn(310, "SGD", SCHEDULE_TOTAL, [1240, 310]), true, "its own rider row");
+const R = (product = "Coral ShieldCare Co-pay Rider") => ({ amount: 310, currency: "SGD", product });
+test("D1 a schedule that counts the rider in its total (S$1,550 = S$1,240 + S$310), or as its own rider row, already counts it", () => {
+  assert.equal(riderPremiumCountedIn(R(), SCHEDULE_TOTAL, [{ amount: 1550, product: "Coral ShieldCare" }]), true);
+  assert.equal(riderPremiumCountedIn(R(), SCHEDULE_TOTAL, [{ amount: 1240, product: "Coral ShieldCare" }, { amount: 310, product: "Co-pay Rider" }]), true, "its own rider row");
 });
 test("D2 control: a schedule that prints only the basic premium, or prints the rider's line but counts only the basic, does not", () => {
-  assert.equal(riderPremiumCountedIn(310, "SGD", SCHEDULE_BASIC, [1240]), false);
-  assert.equal(riderPremiumCountedIn(310, "SGD", "Basic plan SGD 1,240\nCo-pay Rider SGD 310", [1240]), false);
-  assert.equal(riderPremiumCountedIn(310, "SGD", "Ward 310\nAnnual premium SGD 1,550\nBasic SGD 1,240", [1550]), false, "a bare 310 is not the rider's premium");
+  assert.equal(riderPremiumCountedIn(R(), SCHEDULE_BASIC, [{ amount: 1240, product: "Coral ShieldCare" }]), false);
+  assert.equal(riderPremiumCountedIn(R(), "Basic plan SGD 1,240\nCo-pay Rider SGD 310", [{ amount: 1240, product: "Coral ShieldCare" }]), false);
+  assert.equal(riderPremiumCountedIn(R(), "Ward 310\nTotal annual premium SGD 1,550\nBasic SGD 1,240", [{ amount: 1550, product: "Coral ShieldCare" }]), false, "a bare 310 is not the rider's premium");
+});
+test("D2b control (Critic #954 MED 2): a basic plan and a rider that both cost S$310 are two premiums", () => {
+  assert.equal(riderPremiumCountedIn(R(), "Basic plan SGD 310\nCo-pay Rider SGD 310", [{ amount: 310, product: "Coral ShieldCare" }]), false);
+  assert.equal(riderPremiumCountedIn(R(), "Annual premium SGD 310", [{ amount: 310, product: "Coral ShieldCare" }]), false);
+  assert.equal(riderPremiumCountedIn(R(), "Total annual premium SGD 1,550\nLoyalty bonus SGD 1,240\nBasic plan SGD 1,550", [{ amount: 1550, product: "Coral ShieldCare" }]), false, "no line names the rider");
+});
+
+// ---- the table side (Critic #954 MED 1): a rider's own record prints the base policy's number, but it is never the base
+// plan's premium. Made-up schedule cover with no record of its own.
+const TODAY = printedDay("28/10/2026")!;
+const tcover = (product: string, premium: number, doc: string, cover = "Hospital and Surgical Benefit"): TablePremiumCover => ({ product, cover, plan: null, policyNumber: "HS-100200",
+  premium, premiumFrequency: "Annual", currency: "SGD", premiumCurrency: "SGD", premiumNote: null, firstYearPremium: null, firstYearFrom: null, startDate: null, endDate: null,
+  documentPeriodFrom: "01/03/2026", documentPeriodTo: "01/03/2027", documentKind: "personal_proof", source: { documentId: doc, document: doc + ".pdf", page: 1, excerpt: "Annual premium" } as never,
+  premiumSource: null, ended: null });
+const riderRecord = { policy_id: "rider-doc", policy_number: "HS-100200", product_name: "Harbour Shield Co-pay Rider", amount: "310", insurer: "Harbour", notes: RIDER_OWN_PREMIUM_NOTE };
+test("T1 the base plan's table premium still counts beside a rider's own record on the same number", () => {
+  const r = tablePremiumItems([tcover("Harbour Shield", 900, "sched")], [riderRecord], { id: "m1" }, TODAY);
+  assert.deepEqual(r.items.map((i) => Number(i.amount)), [900]);
+  assert.deepEqual(r.leftOut, []);
+});
+test("T2 the schedule's own rider row is that record: not counted twice", () => {
+  const r = tablePremiumItems([tcover("Harbour Shield", 900, "sched"), tcover("Co-pay Rider", 310, "sched", "Co-pay Rider")], [riderRecord], { id: "m1" }, TODAY);
+  assert.deepEqual(r.items.map((i) => Number(i.amount)), [900]);
+});
+test("T3 control: any other record with the base policy's number still stands for the base plan", () => {
+  const r = tablePremiumItems([tcover("Harbour Shield", 900, "sched")], [{ ...riderRecord, policy_id: "renewal-doc", product_name: "Harbour Shield", amount: "950", notes: null }], { id: "m1" }, TODAY);
+  assert.deepEqual(r.items, []);
 });
 
 async function settleOnDb() {

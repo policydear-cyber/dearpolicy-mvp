@@ -15,6 +15,7 @@ import { uploadCanHelp } from "./left-out-upload";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { SHORT_TERM_DAYS, samePolicyNumber, type PersonCover } from "@/lib/benefit-table/assemble";
+import { isRiderOwnPremium, sameRiderName } from "@/lib/policies/rider-premium";
 import { printedDay } from "@/lib/benefit-table/dates";
 import { longDate, printedStatus } from "@/lib/chat/policy-status";
 import { canonicalDeathInsurer } from "@/lib/claims/death-evidence";
@@ -237,7 +238,7 @@ export type TablePremiumDocument = { insurer: string | null; policyNumber?: stri
 /** Words that say a policy has ended, said of it rather than of what may happen: "terminated with effect from", "cancelled
  * your policy", "surrendered on", "void from inception", "no longer in force", an undated "has lapsed" (Critic R293 H1). */
 export const ENDED_WORDS = /\b(?:terminated|cancell?ed|surrendered)\b|\bvoid\s+(?:from|ab\s+initio)\b|\bno\s+longer\s+in\s+force\b|\b(?:has|had|have)\s+(?:been\s+)?lapsed\b|\blapsed\s+on\b/i;
-type RecordKey = Pick<PremiumRecordRow, "policy_id" | "policy_number" | "product_name" | "amount" | "insurer">;
+type RecordKey = Pick<PremiumRecordRow, "policy_id" | "policy_number" | "product_name" | "amount" | "insurer"> & Pick<Partial<PremiumRecordRow>, "notes">;
 const productKey = (s: string | null | undefined) => (s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const isoOfDay = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
 /** How many times a year a premium is paid, for the frequency words a premium line prints, exactly as listed: any other
@@ -361,7 +362,12 @@ export function tablePremiumItems(covers: TablePremiumCover[], records: RecordKe
     const hint = { number: c.policyNumber ?? doc?.policyNumber ?? null, product: c.product, amounts, insurer: doc?.insurer ?? null };
     // A record from this document, or with this policy's number, is this premium: it is already counted. One that may be
     // this policy is not added again, and the note says so (TE O1-O4).
-    const overlap = records.map((r) => r.policy_id === documentId ? "same" : samePolicy(hint, { number: r.policy_number, product: r.product_name, amounts: [Number(r.amount)], insurer: r.insurer }));
+    // A rider's own record (a rider filed as its own document) is only that rider's premium: it is this cover's only when it
+    // is the same document or the cover is that rider by name, never the base plan because it prints the base policy's
+    // number (TE2 #954: the base plan's S$900 vanished with no note).
+    const overlap = records.map((r) => r.policy_id === documentId ? "same"
+      : isRiderOwnPremium(r.notes) ? (sameRiderName(r.product_name, c.product) || sameRiderName(r.product_name, c.cover) ? "same" : "different")
+      : samePolicy(hint, { number: r.policy_number, product: r.product_name, amounts: [Number(r.amount)], insurer: r.insurer }));
     if (overlap.includes("same")) continue;
     if (overlap.includes("maybe")) { leftOut.push({ name, why: "maybe_counted" }); continue; }
     // A rider the schedule marks as lapsed on its own row: its premium is not added, and the note names the rider.
