@@ -47,6 +47,8 @@ check("every file not read in full is listed, even when the model named one", ()
   assert.doesNotMatch(t, /Shield\.pdf/, t);
   assert.doesNotMatch(t, /Receipt\.pdf/, t);
   assert.match(t, /Plan E[^\n]*It is linked to Mei Hartley in DearPolicy, but it was uploaded for Rowan Hartley\./, t);
+  // A reading question naming nobody: the routine link is not said (DC, 16 Dec).
+  assert.doesNotMatch(t, /Plan W[^\n]*It is linked to/, t);
 });
 check("whom a file was uploaded for is said as one contrast with whom it is linked to", () => {
   assert.doesNotMatch(libraryFact(HOUSE, HOUSE.documents[3]), /\. It was uploaded for/);
@@ -61,12 +63,16 @@ check("a file linked to the person it was uploaded for does not repeat whom it i
   assert.match(libraryFact(HOUSE, HOUSE.documents[3]), /linked to Mei Hartley in DearPolicy, but it was uploaded for Rowan Hartley/);
 });
 check("a point or question about linking still says whom the file is linked to (Critic #929 MED)", () => {
-  for (const [q, point] of [["Is Plan W linked to Rowan?", "Plan W is linked to Rowan."], ["Whose is Plan W?", "Plan W was uploaded."], ["Who is Plan W for?", "Plan W was read."]]) {
+  for (const [q, point] of [["Is Plan W linked to Rowan?", "Plan W is linked to Rowan."], ["Whose is Plan W?", "Plan W was uploaded."], ["Who is Plan W for?", "Plan W was read."],
+    ["Is Plan W Rowan's?", "Plan W was read."], ["Which documents are Rowan's?", "Plan W was read."], ["Which file did I upload for Rowan?", "Plan W was read."], ["Is Plan W unlinked?", "Plan W was read."]]) {
     const { answer } = verifyAnswer(HOUSE, { bottomLine: "", nextSteps: [], question: null, statements: [st(point, "D3")] }, [q]);
     const t = answer.statements!.map((x) => x.text).join("\n");
     assert.match(t, /Plan W[^\n]*It is linked to Rowan Hartley in DearPolicy\./, `${q}: ${t}`);
   }
   assert.match(libraryFact(HOUSE, HOUSE.documents[2], true), /It is linked to Rowan Hartley in DearPolicy\./);
+});
+check("a 'Not sure' upload that DearPolicy linked says whom it linked it to (TE2 #929 L1)", () => {
+  assert.match(libraryFact(HOUSE, doc(8, { name: "Unsure.pdf", productName: "Plan U", uploadedFor: null, linkedPeople: ["Mei Hartley"] })), /It is linked to Mei Hartley in DearPolicy\./);
 });
 check("a question not about reading lists only what the model named (negative control)", () => {
   const { answer } = verifyAnswer(HOUSE, { bottomLine: "", nextSteps: [], question: null, statements: [st("Plan E is linked to Mei.", "D4")] }, ["Which documents are linked to Mei?"]);
