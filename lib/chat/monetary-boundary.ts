@@ -173,6 +173,9 @@ export function liveClaimContext(intent: string | undefined, answer: Pick<ChatAn
 // ------------------------------------------------------------------ Round 6c: whole sentences, verified printed figures
 /** Said once when a sentence stating an amount had to be left out (the amount is never replaced inside a sentence). */
 export const WITHHELD_SENTENCE_NOTE = "I left out a sentence that stated an amount: until claim evidence has been reviewed, I only show amounts printed in your policy and checked against it.";
+/** The summary when the only related lines were all left out for their amounts: something WAS found, so the answer never
+ * says it couldn't find it or that the documents don't say (Critic #914 MED). */
+export const WITHHELD_FOUND_LEAD = "Your documents do have a part that relates to this. It states an amount, so I’ve left it out for now; your insurer can confirm it.";
 const squashText = (t: string) => (t ?? "").toLowerCase().normalize("NFKC").replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim();
 const sentenceParts = (t: string) => (t ?? "").split(/(?<=[.!?])\s+(?=[A-Z“"(])/).filter((x) => x.trim());
 /** The value and currency a written money figure states (null when its currency is not written unambiguously). */
