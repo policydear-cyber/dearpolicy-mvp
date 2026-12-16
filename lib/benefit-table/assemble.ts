@@ -71,6 +71,10 @@ export type TableRow = {
   /** Who or what the column's figure is for when its heading says so ("child", "per family"): dropped when matching the
    * column to a plan, so it must be shown with the figure and said in any answer (Critic R89-1). */
   qualifier: string | null;
+  /** Where the cover this row was placed under was read: a person can hold two covers of one cover type (two policies of
+   * one product, a renewal), so a card shows only the rows placed under its very cover (lib/benefit-table/cover-rows.ts;
+   * new-household score round 27: an RM 30,000 policy's card listed the RM 80,000 policy's rows). */
+  coverSource?: Source;
   /** For a percentage row: the percentage, the base it was worked out on, and whether that base is the household's
    * correction rather than a printed figure. */
   percent: number | null; base: number | null; baseCorrected: boolean;
@@ -1991,7 +1995,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       // A figure printed for an age or a policy year (a table of values by year) is never a current amount (Critic MED-5):
       // it is a value as of that year whatever the reader called it, so no card, headline or answer takes it as cover now.
       const figure: Figure = atYearFigure(printedFigure, at);
-      p.rows.push({ ...(Object.keys(at).length ? { valueAt: at } : {}), personId: p.id, person: p.name, coverKey: c.coverKey, product: c.product, cover: c.cover, plan: c.plan, benefit: b.benefit,
+      p.rows.push({ ...(Object.keys(at).length ? { valueAt: at } : {}), personId: p.id, person: p.name, coverKey: c.coverKey, coverSource: c.source, product: c.product, cover: c.cover, plan: c.plan, benefit: b.benefit,
         section: b.section, column: b.column, pays: b.pays, figure, fromDay: b.fromDay, maxDays: b.maxDays,
         conditions: [...(b.limitsHeading && belowSumInsured(figure, c) && !b.conditions.includes(b.source.excerpt) ? [...b.conditions, b.source.excerpt] : b.conditions), ...capNotes], source: b.source, baseSource: named ? named.cover.source : b.percentOf === "sum_insured" ? c.source : b.baseSource, linkWhy: l.why, qualifier: qualifierOf(b.column), ...(b.fromSettings ? { fromSettings: true as const } : {}),
         percent: b.pays !== "percent" ? null : b.childLimit && figure.kind === "worked_out" && childStatusOf(b, named ? named.cover : c, singaporeDay(now)) === "child" ? b.childLimit.percent : b.value,

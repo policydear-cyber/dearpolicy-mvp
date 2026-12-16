@@ -25,7 +25,7 @@ export function removeLinkedWarning(name: string, count: number, documents: Link
       ? "To remove them, open " + (one ? "it" : "each one") + " on Documents and take them off: " + SHARED + "." + OUTRO
       : named
         // A mix of named documents: say which is which, so the step fits the card it is for (TE2 LOW on PR 910).
-        ? "To remove them, open each one on Documents. On " + andList(documents.filter((d) => !d.only).map((d) => d.name)) + ", others are on it too: " + SHARED + ". On " + andList(documents.filter((d) => d.only).map((d) => d.name)) + ", they are the only person: " + ONLY + "." + OUTRO
+        ? "To remove them, open each one on Documents. On " + andList(documents.filter((d) => !d.only).map((d) => d.name)) + ", others are on " + (documents.filter((d) => !d.only).length > 1 ? "them" : "it") + " too: " + SHARED + ". On " + andList(documents.filter((d) => d.only).map((d) => d.name)) + ", they are the only person: " + ONLY + "." + OUTRO
         : "To remove them, open " + (one ? "it" : "each one") + " on Documents. Where others are on it too, " + SHARED + ". Where they are the only person on it, " + ONLY + "." + OUTRO;
   const first = documents[0];
   return { lead, step, href: first ? `/policies#doc-${encodeURIComponent(first.id)}` : "/policies", action: first && one ? "Open " + first.name : "Go to Documents" };

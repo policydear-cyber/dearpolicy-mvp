@@ -380,6 +380,8 @@ jobs:
         run: npm run benefit-table:life-column-test
       - name: A row whose label names another insured person of its document is never shown under someone else
         run: npm run benefit-table:dismissed-name-rows-test
+      - name: Two policies of one product each list only their own rows on Coverage
+        run: npm run benefit-table:same-product-rows-test
       - name: A premium printed as a field on a line of fields, or as a total annual premium, is kept; a line naming a thing that is insured names no life
         run: npm run benefit-table:field-line-premium-test
       - name: How often a premium is paid is said in an answer's prose only where a premium row prints it
@@ -718,6 +720,8 @@ jobs:
 
       - name: No related-lines lead with no line under it
         run: npm run chat:withheld-lines-lead-test
+      - name: Chat names uploads by title, never file name; earlier-upload figures cited as earlier
+        run: npm run chat:doc-label-test
 
       - name: Claim sentence and preliminary notice once
         run: npm run chat:claim-sentence-once-test
