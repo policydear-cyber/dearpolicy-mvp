@@ -1,0 +1,70 @@
+/** New-household score round 27 (16 Dec): one person holds two policies of one product, each on its own certificate with
+ * the same title (RM 80,000 and RM 30,000). Both covers share a cover type, and Coverage listed every row of the cover type
+ * on every card: the RM 30,000 policy's card showed "Sum Insured RM 80,000" from the other certificate. Each card now lists
+ * only the rows placed under its very cover. Made-up documents in several currencies; no model, database or network.
+ *   npm run benefit-table:same-product-rows-test */
+import assert from "node:assert/strict";
+import { assembleTable, coverKeyOf, sectionKeyOf, type FamilyMember } from "@/lib/benefit-table/assemble";
+import { checkReading, type CheckedReading, type SourceDoc } from "@/lib/benefit-table/check";
+import { rowsForCover } from "@/lib/benefit-table/cover-rows";
+
+for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|GEMINI|_API_KEY/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network in this test"); }) as typeof fetch;
+
+let passed = 0;
+const failures: string[] = [];
+function test(name: string, fn: () => void) {
+  try { fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
+}
+
+const PRODUCT = "Critical Illness Plan", PERSON = "Nora Aziz";
+const KEY = coverKeyOf({ product: PRODUCT, cover: PRODUCT, plan: null, riderOf: null });
+const family: FamilyMember[] = [{ id: "p1", display_name: PERSON }];
+
+/** One certificate for the person: its own policy number and sum, and two rows (the sum line and an early-stage benefit). */
+function certificate(n: number, sign: string, number: string, sum: number): CheckedReading {
+  const fmt = sum.toLocaleString("en-US"), early = (sum / 4).toLocaleString("en-US");
+  const sumLine = `Sum Insured\t${sign} ${fmt}`, earlyLine = `Early Stage Critical Illness\t${sign} ${early}`;
+  const page = `${PRODUCT.toUpperCase()} CERTIFICATE\nPolicy number: ${number}\nLife insured: ${PERSON}\n${sumLine}\n${earlyLine}`;
+  const doc: SourceDoc = { id: `dddddddd-0000-4000-8000-00000000002${n}`, name: `c${n}.pdf`, readable: true, pages: [{ page: 1, text: page }] };
+  const row = (benefit: string, value: number, quote: string) => ({ section: null, column: null, benefit, pays: "amount", value, period: null, basis: null, asOf: null, percentOf: null,
+    baseAmount: null, baseQuote: null, cap: null, capQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote });
+  return checkReading(doc, { document: { kind: "personal_proof", product: PRODUCT, insurer: null, namedPeople: [PERSON], plan: null, periodFrom: null, periodTo: null },
+    covers: [{ person: PERSON, product: PRODUCT, cover: PRODUCT, plan: null, riderOf: null, policyNumber: number, premium: null, premiumFrequency: null, asOf: null, startDate: null, endDate: null, page: 1, sumInsured: sum, quote: sumLine }],
+    benefits: [row("Sum Insured", sum, sumLine), row("Early Stage Critical Illness", sum / 4, earlyLine)] });
+}
+function cards(readings: CheckedReading[]) {
+  const links = readings.flatMap((r) => [...new Set(r.benefits.map((b) => sectionKeyOf(r.documentId, b)))].map((section) => ({ section, cover: KEY, why: "the plan's benefits" })));
+  const t = assembleTable(readings, family, links);
+  const p = t.people.find((x) => x.id === "p1")!;
+  return p.covers.map((c) => ({ sum: c.sumInsured, doc: c.source.documentId,
+    rows: rowsForCover(c, p.covers, p.rows).rows.map((r) => ({ amount: "amount" in r.figure ? r.figure.amount : null, doc: r.source.documentId })) }));
+}
+
+for (const [sign, policies] of [
+  ["RM", [["MY-1001", 80000], ["MY-1002", 30000]]],
+  ["S$", [["SG-2001", 100000], ["SG-2002", 40000]]],
+  ["US$", [["US-3001", 60000], ["US-3002", 20000], ["US-3003", 120000]]],
+] as [string, [string, number][]][]) {
+  test(`${sign}: ${policies.length} policies of one product, each card lists only its own certificate's rows`, () => {
+    const readings = policies.map(([number, sum], i) => certificate(i + 1, sign, number, sum));
+    const shown = cards(readings);
+    assert.equal(shown.length, policies.length, "one card per policy");
+    for (const card of shown) {
+      assert.ok(card.rows.length > 0, `the ${card.sum} card lists its own rows`);
+      assert.ok(card.rows.every((r) => r.doc === card.doc), `the ${card.sum} card lists another certificate's row: ${JSON.stringify(card.rows)}`);
+      assert.ok(card.rows.every((r) => r.amount === card.sum || r.amount === card.sum! / 4), `the ${card.sum} card shows ${JSON.stringify(card.rows.map((r) => r.amount))}`);
+    }
+  });
+}
+
+test("a row placed before covers were recorded on rows still shows by cover type", () => {
+  const cover = { coverKey: "k", product: "P", cover: "P", sumInsured: 1, source: { documentId: "a", page: 1 } };
+  const rows = [{ coverKey: "k", benefit: "x", source: { documentId: "b" } }];
+  assert.equal(rowsForCover(cover, [cover], rows).rows.length, 1);
+  const placed = [{ ...rows[0], coverSource: { documentId: "b", page: 1 } }, { ...rows[0], benefit: "y", coverSource: { documentId: "a", page: 1 } }];
+  assert.deepEqual(rowsForCover(cover, [cover], placed).rows.map((r) => r.benefit), ["y"]);
+});
+
+if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
+console.log(`same-product rows: ${passed} passed`);
