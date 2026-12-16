@@ -69,8 +69,8 @@ function NothingYet({isOwner,isMember}:{isOwner:boolean;isMember:boolean}){
   if(unread)return <UnreadUploadsLine count={unread} member={isMember}/>;
   // Until the unread count is in, only "Nothing here yet.", so an upload ask never shows and then swaps (Test engineer, PR 848).
   if((isOwner||isMember)&&unread===undefined)return <>Nothing here yet.</>;
-  if(isOwner)return <>Nothing here yet. Upload a certificate, schedule or policy wording and DearPolicy reads it for you. <Link className="button primary" href="/policies" data-testid="coverage-upload-first">Upload a document</Link></>;
-  if(isMember)return <>Nothing here yet. The household owner can upload a certificate, schedule or policy wording, and it shows here once DearPolicy has read it.</>;
+  if(isOwner)return <>Nothing here yet. Upload a policy schedule or certificate. <Link className="button primary" href="/policies" data-testid="coverage-upload-first">Upload a document</Link></>;
+  if(isMember)return <>Nothing here yet. The household owner can upload a policy schedule or certificate.</>;
   return <>Nothing here yet.</>;
 }
 

@@ -236,12 +236,12 @@ async function main() {
     readings: new Map() });
   await test("a schedule on file but not in the table: never 'No covers yet. Upload a … schedule'", () => {
     assert.ok(unreadSchedule.documents.some((d) => d.state === "table_unread"), JSON.stringify(unreadSchedule.documents.map((d) => d.state)));
-    assert.ok(!/Upload a certificate, schedule or policy wording/.test(unreadSchedule.text), unreadSchedule.text);
+    assert.ok(!/Upload a policy schedule or certificate/.test(unreadSchedule.text), unreadSchedule.text);
     assert.match(unreadSchedule.text, /No covers are shown from your documents yet\./, unreadSchedule.text);
     assert.deepEqual(figures(unreadSchedule.text), [], unreadSchedule.text);
   });
   await test("control: with nothing uploaded the page still says where to upload", () => {
-    assert.match(empty.text, /Upload a certificate, schedule or policy wording/, empty.text);
+    assert.match(empty.text, /Upload a policy schedule or certificate/, empty.text);
   });
 
   console.log(`\n${passed} passed, ${failures.length} failed`);

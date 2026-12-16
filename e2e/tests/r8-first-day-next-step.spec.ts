@@ -108,7 +108,7 @@ test("Coverage with nothing uploaded: an invited member is told who can upload, 
   await mock(page, { family: [me], role: "member", table: false });
   await page.goto("/ledger");
   const empty = page.locator(".empty-card");
-  await expect(empty).toContainText("The household owner can upload a certificate, schedule or policy wording");
+  await expect(empty).toContainText("The household owner can upload a policy schedule or certificate");
   await expect(empty.getByRole("link")).toHaveCount(0);
 });
 

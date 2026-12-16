@@ -26,7 +26,7 @@ const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
 test("a person with no cover is listed, linked and told none is shown yet", () => {
   const h = render([person("a", "Wanjiru Kamau", true), person("b", "Baraka Kamau", false)]);
-  assert.match(h, /<a href="#person-b"><span class="cov-people-name">Baraka Kamau<\/span> <span>0<\/span><\/a>/);
+  assert.match(h, /<a href="#person-b"><span class="cov-people-name">Baraka Kamau<\/span> <span>No cover<\/span><\/a>/);
   // The tab count says what it counts ("1 cover"), and a person with none never reads "0 covers".
   assert.match(h, /<a href="#person-a"><span class="cov-people-name">Wanjiru Kamau<\/span> <span>1 cover<\/span><\/a>/);
   assert.match(text(h), /Baraka Kamau No cover is shown for Baraka Kamau from your documents yet\. If a policy covers Baraka Kamau, upload its schedule or certificate on the Documents page ?\./);
@@ -67,11 +67,11 @@ test("uploading is the owner's: a confirmed member is told who can upload, never
   // Per person: the upload sentence and its link sit behind canManage; the member sentence carries no link and no "upload it".
   assert.match(src, /askUpload\?canManage\?<> If a policy covers \{person\.name\}, upload its schedule or certificate on the <Link[^>]*href="\/policies">Documents page<\/Link>\.<\/>:<span data-testid="table-person-none-member"> If a policy covers \{person\.name\}, the household owner can upload its schedule or certificate\.<\/span>:null/);
   // Whole page empty: the same split.
-  assert.match(src, /canUpload\?<>No covers yet\. Upload a certificate, schedule or policy wording on the <Link[^>]*href="\/policies">Documents page<\/Link> and DearPolicy reads it for you\.<\/>:<span data-testid="table-empty-member">No covers yet\. The household owner can upload a certificate, schedule or policy wording, and DearPolicy reads it\.<\/span>/);
+  assert.match(src, /canUpload\?<>No covers yet\. Upload a policy schedule or certificate on the <Link[^>]*href="\/policies">Documents page<\/Link>\.<\/>:<span data-testid="table-empty-member">No covers yet\. The household owner can upload a policy schedule or certificate\.<\/span>/);
   assert.match(src, /const canUpload=useCanManageHousehold\(\);/);
   // Rendered with the role not yet known (as for an owner): the upload step links to Documents, and no member wording shows.
   const h = render([person("a", "Ana Silva", false)]);
-  assert.match(h, /No covers yet\. Upload a certificate, schedule or policy wording on the <a class="text-link" href="\/policies">Documents page<\/a>/);
+  assert.match(h, /No covers yet\. Upload a policy schedule or certificate on the <a class="text-link" href="\/policies">Documents page<\/a>/);
   assert.doesNotMatch(h, /table-empty-member|table-person-none-member/);
 });
 test("a cover with no benefits listed: a confirmed member is told the owner uploads, never 'upload it' (Critic #707 LOW)", () => {
@@ -84,6 +84,11 @@ test("a cover with no benefits listed: a confirmed member is told the owner uplo
   const h = text(render([person("a", "Ana Silva", true)]));
   assert.match(h, /No benefits are listed for it yet\. If you have its policy wording or benefit summary, upload it on the Documents page and DearPolicy adds what it pays\./);
   assert.doesNotMatch(h, /household owner uploads/);
+});
+test("the page-number hint and the amounts footer show whenever anything with a page or a figure is on the page, a figure to check included (round 30, Critic #937)", () => {
+  const src = readFileSync("components/benefit-table-coverage.tsx", "utf8");
+  assert.match(src, /const anyShown=listed\.length>0\|\|data\.unmatchedCovers\.length>0\|\|data\.illustrationCovers\.length>0\|\|data\.unlinkedSections\.length>0\|\|!!data\.ambiguousCovers\?\.length\|\|!!data\.figureChecks\?\.length;/);
+  assert.match(src, /\{anyShown\?<p className="cov-foot">/);
 });
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`coverage-people: ${passed} passed, fetches 0`);

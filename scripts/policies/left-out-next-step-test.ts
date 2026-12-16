@@ -73,7 +73,7 @@ test("Payments' empty states tell only a confirmed owner to upload, and a confir
   assert.ok(page.includes('{!allEmpty&&!!people?.length&&!!unread&&<p className="note" data-testid="premiums-unread-note">'));
   assert.ok(page.includes("been read yet, so a premium in {unread===1?\"it\":\"them\"} isn’t counted here."));
   // No people in the household.
-  assert.ok(page.includes('data-testid="no-people">{role==="owner"?<>Add the people your policies cover in <Link href="/family" className="text-link">Account settings</Link>, then upload their documents. Their premiums are listed here.</>:<>No one has been added to this household yet.{role==="member"?" The household owner adds people and uploads their documents.":null}</>}'));
+  assert.ok(page.includes('data-testid="no-people">{role==="owner"?<>Add the people your policies cover in <Link href="/family" className="text-link">Family</Link> first, then upload their documents.</>:<>No one has been added to this household yet.{role==="member"?" The household owner adds people and uploads their documents.":null}</>}'));
   // No payment records.
   assert.ok(page.includes('<div className="empty-card">No payment records yet.{unread||unread===undefined?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}'));
   // Every "upload" instruction on the page sits behind a confirmed owner.

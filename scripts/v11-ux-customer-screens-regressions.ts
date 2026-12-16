@@ -363,7 +363,8 @@ test("a household with no people is asked to add them before choosing a file, ne
   assert.match(page, /fetch\("\/api\/family", \{ cache: "no-store" \}\)\.then\(async \(r\) => r\.ok \? r\.json\(\) : null\)\.catch\(\(\) => null\)/);
   assert.match(page, /setFamilyKnown\(!!f && Array\.isArray\(f\.family\)\)/);
   // The empty Library under the prompt points to no upload "above" (TE #416).
-  assert.match(page, /familyKnown && !family\.length \? "No documents yet\. First add the people your policies cover/);
+  // The prompt above already says to add people first: the list says only that there are none (value audit round 30).
+  assert.match(page, /familyKnown && !family\.length \? "No documents yet\." :/);
   assert.match(page, /data-testid="upload-needs-family"[\s\S]{0,600}href="\/family"/);
   assert.match(read("app/api/policies/upload/accept.ts"), /Add the people your policies cover on the Family page first/);
 });

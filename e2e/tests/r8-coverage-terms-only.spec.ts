@@ -31,7 +31,7 @@ test("owner with only a policy wording is asked for the schedule or certificate,
   const line = page.getByTestId("table-empty-terms-only");
   await expect(line).toContainText("No covers yet. Your document doesn’t name who is covered. Upload the schedule or certificate on the Documents page.");
   await expect(line.getByRole("link", { name: "Documents page" })).toHaveAttribute("href", "/policies");
-  await expect(page.locator("main")).not.toContainText("Upload a certificate, schedule or policy wording");
+  await expect(page.locator("main")).not.toContainText("Upload a policy schedule or certificate");
 });
 
 test("a member is told the owner can upload the schedule or certificate; two terms documents are plural", async ({ page }) => {
@@ -46,13 +46,18 @@ test("a read schedule, or a cover found for someone not matched, keeps the usual
   await mock(page, [WORDING, { id: "c1", name: "Thistle certificate", state: "read" }]);
   await page.goto("/ledger");
   // Loaded first (the usual line), so the absence below is checked on the page as shown, not while it loads.
-  await expect(page.getByText("No covers yet. Upload a certificate, schedule or policy wording")).toBeVisible();
+  await expect(page.getByText("No covers yet. Upload a policy schedule or certificate")).toBeVisible();
   await expect(page.getByTestId("table-empty-terms-only")).toHaveCount(0);
+  // Nothing with a page or an amount on the page: no page-number hint, no amounts footer (TE2 round 30).
+  await expect(page.locator("main")).not.toContainText("Tap a page number");
+  await expect(page.locator(".cov-foot")).toHaveCount(0);
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await mock(page, [WORDING], { unmatched: [{ person: "Ada Brennan", product: "Thistle Life", cover: "Thistle Life", plan: null, sumInsured: null, currency: null, source: { documentId: "w1", document: "Thistle Mutual policy wording", page: 1, excerpt: "" } }] });
   await page.goto("/ledger");
   await expect(page.getByTestId("table-also-found")).toBeVisible();
   await expect(page.getByTestId("table-empty-terms-only")).toHaveCount(0);
+  await expect(page.locator(".cov-foot")).toBeVisible();
+  await expect(page.locator("main")).toContainText("Tap a page number");
 });
 
 test("a wording whose benefits are not placed under anyone: the line names no one, and the unplaced parts stay listed below", async ({ page }) => {

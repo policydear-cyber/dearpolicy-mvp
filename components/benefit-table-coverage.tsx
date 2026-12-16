@@ -288,10 +288,12 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
   // record, say) is said to have none shown instead of silently missing from the page.
   // A row that is only what the policy costs ("Total Premium Payable") is not something it pays: left off this page.
   const listed=people.length?data.people.map(p=>({...p,rows:p.rows.filter(r=>!paymentOnlyRow(r.benefit))})):[];
+  // The page-number hint and the amounts footer only when something with a page or an amount is on the page (round 30).
+  const anyShown=listed.length>0||data.unmatchedCovers.length>0||data.illustrationCovers.length>0||data.unlinkedSections.length>0||!!data.ambiguousCovers?.length||!!data.figureChecks?.length;
   return <div className="page cov">
     <header className="page-header"><div>
       <h1><span className="title-icon"><Icon name="ledger"/></span>Who is covered for what</h1>
-      <p className="lead">Tap a page number to see where it&rsquo;s printed.</p>
+      {anyShown?<p className="lead">Tap a page number to see where it&rsquo;s printed.</p>:null}
     </div></header>
     {waiting.length?<div className="unread-documents" role="status"><div><strong>{waiting.length===1?"One document is":`${waiting.length} documents are`} still being read.</strong>
       <span>{waiting.map(d=>d.name).join(", ")}. {waiting.length===1?"Its benefits show":"Their benefits show"} here when DearPolicy has finished.</span></div></div>:null}
@@ -320,10 +322,10 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
       // It never says the documents print no amounts: a wording's benefits not placed under anyone are listed below
       // (table-unplaced), so the line says only that no one is named (Critic #926).
       :data.documents.length&&data.documents.every(d=>d.terms&&(d.state==="read"||d.state==="read_in_part"))&&!data.unmatchedCovers.length&&!data.illustrationCovers.length&&!data.ambiguousCovers?.length?<span data-testid="table-empty-terms-only">No covers yet. {canUpload?"Your":"The household’s"} {data.documents.length===1?"document doesn’t":"documents don’t"} name who is covered. {canUpload?<>Upload the schedule or certificate on the <Link className="text-link" href="/policies">Documents page</Link>.</>:"The household owner can upload the schedule or certificate."}</span>
-      :canUpload?<>No covers yet. Upload a certificate, schedule or policy wording on the <Link className="text-link" href="/policies">Documents page</Link> and DearPolicy reads it for you.</>:<span data-testid="table-empty-member">No covers yet. The household owner can upload a certificate, schedule or policy wording, and DearPolicy reads it.</span>}</div>:null}
+      :canUpload?<>No covers yet. Upload a policy schedule or certificate on the <Link className="text-link" href="/policies">Documents page</Link>.</>:<span data-testid="table-empty-member">No covers yet. The household owner can upload a policy schedule or certificate.</span>}</div>:null}
     {/* A long page has no search of its own: the Benefits page finds a benefit by name (Live tester 12 Dec: 577 benefits, nothing to find one with). */}
     {listed.reduce((n,p)=>n+p.rows.length,0)>=FIND_LINK_FROM?<p className="muted" data-testid="table-find-benefit">Looking for one benefit? <Link className="text-link" href="/schedule">The Benefits page can search by name</Link>.</p>:null}
-    {listed.length>1?<nav className="cov-people" aria-label="People">{listed.map(p=><a key={p.id} href={`#person-${p.id}`} onFocus={e=>e.currentTarget.scrollIntoView({inline:"nearest",block:"nearest"})}><span className="cov-people-name">{p.name}</span> <span>{p.covers.length?plural(p.covers.length,"cover"):0}</span></a>)}</nav>:null}
+    {listed.length>1?<nav className="cov-people" aria-label="People">{listed.map(p=><a key={p.id} href={`#person-${p.id}`} onFocus={e=>e.currentTarget.scrollIntoView({inline:"nearest",block:"nearest"})}><span className="cov-people-name">{p.name}</span> <span>{p.covers.length?plural(p.covers.length,"cover"):"No cover"}</span></a>)}</nav>:null}
     {(()=>{const repeats=repeatedCards(listed,(p,c)=>rowsForCover(c as Cover,(listed.find(x=>x.id===p.id) as Person).covers,(listed.find(x=>x.id===p.id) as Person).rows).rows);return listed.map(person=>!person.covers.length?<NoCoverShown key={person.id} person={person} pending={data.documents.some(d=>["waiting","stalled","held","table_unread"].includes(d.state))}/>:<section className="cov-person" id={`person-${person.id}`} key={person.id} data-testid="table-person">
       <div className="cov-person-head"><h2>{person.name}</h2><span>{plural(person.covers.length,"cover")} · {plural(person.rows.filter(r=>!isPremiumRow(r)).length,"benefit")}</span></div>
       {person.covers.some(c=>c.fromSettings||rowsForCover(c,person.covers,person.rows).rows.some(r=>r.fromSettings))?<p className="muted cov-reading" data-testid="table-currency-note">{CURRENCY_NOTE_ONCE}</p>:null}
@@ -349,6 +351,6 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
         {data.illustrationCovers.map((c,i)=><li key={"q"+i}><span><strong>{c.person}</strong>: {coverName(c)}. Only in a quotation, which is not proof of cover.</span><PageLink source={c.source}/></li>)}
       </ul>
     </section>:null}
-    <p className="cov-foot">Amounts are as your documents print them, or worked out from them. They are not a payment or an insurer&rsquo;s decision.</p>
+    {anyShown?<p className="cov-foot">Amounts are as your documents print them, or worked out from them. They are not a payment or an insurer&rsquo;s decision.</p>:null}
   </div>;
 }
