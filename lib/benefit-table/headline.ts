@@ -24,7 +24,7 @@ export const MAX_KEY = 4;
 /** A cover most of whose rows pay "as charged" (a hospital plan) shows fewer: they all look alike. */
 export const MAX_KEY_AS_CHARGED = 3;
 
-const LIFE = /\b(?:death|dies|tpd|total\s+(?:and|&)\s+permanent|permanent\s+total|terminal(?:ly)?\s+ill|critical\s+illness|dread\s+disease|(?:late|early|intermediate)[\s-]stage)\b/i;
+const LIFE = /\b(?:death|dies|tpd|total\s+(?:and|&)\s+permanent|permanent\s+total|terminal(?:ly)?\s+ill(?:ness)?|critical\s+illness|dread\s+disease|(?:late|early|intermediate)[\s-]stage)\b/i;
 const HOSPITAL = /\b(?:ward|room\s+(?:and|&)\s+board|hospital\s+(?:stay|charges|expenses|benefit)|in-?\s?patient|intensive\s+care|icu|surg(?:ery|ical|eon))\b/i;
 const OWN_SHARE = /\b(?:deductible|co-?\s?insurance|co-?\s?payment|excess)\b/i;
 /** The only other words an own-share limit's name may carry ("Hospital deductible", "Co-payment cap", "Annual deductible
