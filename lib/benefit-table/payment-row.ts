@@ -7,7 +7,11 @@ const TERM = "(?:total|annual|annuali[sz]ed|yearly|half[\\s-]?yearly|quarterly|m
 const COST = "(?:premiums?|distribution\\s+costs?)";
 const TAIL = "(?:\\s+(?:payable|amount|due))*";
 const PERIOD = "(?:\\s*\\(\\s*(?:monthly|annual(?:ly)?|yearly|half[\\s-]?yearly|quarterly|per\\s+(?:month|year|annum))\\s*\\))?";
-const PAYMENT_ONLY = new RegExp(`^(?:${TERM}\\s+)*${COST}${TAIL}${PERIOD}$`, "i");
+/** Who the one premium is for, when the label says only that it covers every life on the policy ("Annual premium for all
+ * insured persons", "Premium payable for the policy"): still only the cost (TE2 round 38 #2: such a row showed "no figure
+ * printed" on each person's card). A closed list: a person's name, a benefit or a part of the cover keeps the row. */
+const SCOPE = "(?:\\s+for\\s+(?:(?:all|each|every|both)\\s+(?:of\\s+)?)?(?:the\\s+)?(?:insured\\s+(?:persons?|members?|lives)|persons?\\s+insured|lives\\s+(?:insured|assured)|insureds|this\\s+policy|the\\s+policy|policy|family)(?:\\s+combined)?)?";
+const PAYMENT_ONLY = new RegExp(`^(?:${TERM}\\s+)*${COST}${TAIL}${SCOPE}${PERIOD}$`, "i");
 export function paymentOnlyRow(label: string | null | undefined): boolean {
   const text = (label ?? "").normalize("NFKC").replace(/\s+/g, " ").replace(/[\s:.\-–]+$/, "").trim();
   return text !== "" && PAYMENT_ONLY.test(text);

@@ -36,10 +36,13 @@ assert.match(page(null, null, 1234.5), /Premium 1,234\.50 \(currency not stated\
 // Live tester 12 Dec: premium and cost lines were listed on Coverage as if the policy paid them. A row whose label is only
 // what the policy costs is left off Coverage; a benefit that names a premium stays.
 let checks = 7;
-for (const label of ["Premium (monthly)", "Total Premium Payable", "Total Distribution Cost", "Annual Premium", "Premium", "PREMIUM PAYABLE:", "Modal premium (per month)", "Total  Annualised Premium", "Instalment Premium", "Single Premium", "First Year Premium", "Premium Due"]) {
+for (const label of ["Premium (monthly)", "Total Premium Payable", "Total Distribution Cost", "Annual Premium", "Premium", "PREMIUM PAYABLE:", "Modal premium (per month)", "Total  Annualised Premium", "Instalment Premium", "Single Premium", "First Year Premium", "Premium Due",
+  // TE2 round 38 #2: one premium for every life on a family plan.
+  "Annual premium for all insured persons", "Annual Premium Payable for all insured persons", "Premium for the policy", "Total premium for all lives insured", "Premium for both insured persons combined", "Annual premium for each insured person (yearly)"]) {
   assert.equal(paymentOnlyRow(label), true, label); checks++;
 }
-for (const label of ["Waiver of Premium", "Premium Refund", "Refund of Premiums", "Premium Waiver Benefit", "ReadyBuilder - Regular Premium: Sum Insured / Monthly Benefit", "Basic Sum Insured", "Death", "Total and Permanent Disability", "Total Permanent Disability", "Monthly Benefit", "Premium Holiday Benefit", "Return of Premium", "Payer Premium Waiver", "Regular Income", "Cost of repairs", "Distribution", "Total", "", null, undefined]) {
+for (const label of ["Waiver of Premium", "Premium Refund", "Refund of Premiums", "Premium Waiver Benefit", "ReadyBuilder - Regular Premium: Sum Insured / Monthly Benefit", "Basic Sum Insured", "Death", "Total and Permanent Disability", "Total Permanent Disability", "Monthly Benefit", "Premium Holiday Benefit", "Return of Premium", "Payer Premium Waiver", "Regular Income", "Cost of repairs", "Distribution", "Total", "", null, undefined,
+  "Annual premium for Wei Lim", "Premium for all insured persons waived", "Waiver of premium for all insured persons", "Premium refund for all insured persons", "Annual premium for all insured persons and hospital cash", "Premium for the policy year limit"]) {
   assert.equal(paymentOnlyRow(label), false, String(label)); checks++;
 }
 const rowOf = (benefit: string, amount: number) => ({ coverKey: "life|basic|", benefit, section: null, pays: "amount", figure: { kind: "printed", amount, currency: "SGD", unit: "lump_sum" },
@@ -59,6 +62,11 @@ const onlyCost = withRows([rowOf("Premium (monthly)", 399.24)]);
 assert.doesNotMatch(onlyCost, /Premium \(monthly\)|399\.24/);
 assert.match(onlyCost, /No benefits are listed for it yet/);
 checks += 7;
+// TE2 round 38 #2: a family plan's one premium, its figure not given to either life, showed "no figure printed" on each card.
+const familyPremium = withRows([rowOf("Hospital and Surgical: policy year limit", 1000000), { ...rowOf("Annual premium for all insured persons", 0), pays: "words", figure: { kind: "none", why: "no figure printed" } }]);
+assert.doesNotMatch(familyPremium, /Annual premium for all insured persons|no figure printed/);
+assert.match(familyPremium, /1 benefit\b/);
+checks += 2;
 // The helper has no imports, so the page component can use it.
 assert.doesNotMatch(readFileSync("lib/benefit-table/payment-row.ts", "utf8"), /^\s*import\s/m); checks++;
 console.log(`coverage-premium-test: ${checks} checks passed`);
