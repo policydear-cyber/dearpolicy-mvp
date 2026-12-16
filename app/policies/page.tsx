@@ -656,7 +656,7 @@ export default function PoliciesPage() {
       {!canManage ? <div className="upload-form" data-testid="upload-owner-only">
         <p><strong>Only the household owner can upload.</strong> Send yours to them.</p>
       </div> : loaded && familyKnown && !family.length ? <div className="upload-form" data-testid="upload-needs-family">
-        <p><strong>First, add the people your policies cover.</strong> DearPolicy files each document under a person and uses their names to tell whose cover is whose. You can add yourself first and the rest of your family later.</p>
+        <p><strong>First, add the people your policies cover.</strong> Yourself is enough to start.</p>
         <Link className="button primary" href="/family"><Icon name="family"/> Add family members</Link>
       </div> : <form onSubmit={upload} className="upload-form">
         <div className="field upload-pick">

@@ -102,7 +102,7 @@ export function PolicyFolders({ documents, family, name, onLibraryChanged, onFol
     void send("/api/policies/folders/auto", "POST", { starters: starters.map((s) => ({ scheduleId: s.scheduleId, people: s.personIds, documents: s.documents })) })
       .then(async (r: { made?: number }) => {
         await load();
-        if (r.made) setNotice({ text: `Made ${r.made === 1 ? "a policy folder" : `${r.made} policy folders`} from your documents. Check who each is for, add its wording or riders, then confirm it has all its documents.`, error: false });
+        if (r.made) setNotice({ text: `Made ${r.made === 1 ? "a policy folder" : `${r.made} policy folders`} from your documents.`, error: false });
       })
       .catch((e: unknown) => setNotice({ text: customerError(e, "Your policy folders could not be made just now."), error: true }));
   }, [ready, canManage, auto, documents, folders, load]);
