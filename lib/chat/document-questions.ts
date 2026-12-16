@@ -22,7 +22,7 @@
  * quoted line carries its page.
  */
 import { query } from "@/lib/db/client";
-import { documentName } from "@/lib/policies/document-name";
+import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import type { ClaimPerson } from "@/lib/claims/person";
 import type { ChatAnswer, ChatCitation } from "@/types";
@@ -46,6 +46,8 @@ type Doc = { id: string; file: string; role: string | null; status: string; mess
   title: string;
   /** The policy's start date as read from it (null when none). */
   effective: string | null;
+  /** The policy number as read from it (null when none): only its last four characters are ever said. */
+  number: string | null;
   /** How every answer names the document to a person: its quoted title, told apart from another upload with the same
    * title by start date, photo or PDF, or upload day — never by its file name (docLabels). */
   label: string };
@@ -56,6 +58,7 @@ const listOf = (xs: string[]) => xs.length <= 1 ? xs.join("") : xs.slice(0, -1).
 const cleanInsurer = (name: string | null) => name ? name.replace(/\s*\((?:fictitious|synthetic)[^)]*\)\s*/gi, " ").trim() : null;
 const q = (file: string) => "“" + file + "”";
 /** The product in brackets after a document's name, only when its title is not already that product. */
+const wasWere = (n: number) => n + (n === 1 ? " was" : " were");
 const alsoProduct = (d: Pick<Doc, "product" | "title">) => d.product && d.product !== d.title ? " (" + d.product + ")" : "";
 
 async function loadDocuments(accountId: string): Promise<Doc[]> {
@@ -68,7 +71,7 @@ async function loadDocuments(accountId: string): Promise<Doc[]> {
   return rows.map((r) => ({ id: r.id, file: r.file ?? "Document", role: r.role, status: r.status, message: r.message,
     failure: r.status === "failed" ? failedDocumentChatAdvice(r.error, { hasPages: !!r.pages }) : null, product: r.product, insurer: r.insurer, type: r.type, superseded: !!r.superseded,
     notes: Array.isArray(r.notes) ? (r.notes as unknown[]).map(String) : [], uploadedTo: r.uploaded_to, owners: r.owners?.length ? r.owners : [r.uploaded_to], created: r.created,
-    effective: r.effective, title: documentName({ product_name: r.product, original_filename: r.file ?? "Document", insurer: r.insurer, document_role: r.role, policy_number: r.policy_number }), label: "" }))
+    effective: r.effective, number: r.policy_number, title: documentName({ product_name: r.product, original_filename: r.file ?? "Document", insurer: r.insurer, document_role: r.role, policy_number: r.policy_number }), label: "" }))
     .map((d, _i, all) => ({ ...d, label: docLabel(d, all) }));
 }
 
@@ -81,7 +84,9 @@ const formatOf = (d: Pick<Doc, "file">) => /\.(?:jpe?g|png|heic|webp|tiff?)$/i.t
 const ROLE_NOUN: Record<CorrespondenceRole, string> = { insurer_letter: "letter", claim_decision: "claim decision", medical_bill: "bill", app_screenshot: "app screenshot", personal_notes: "notes" };
 const nounOf = (d: Pick<Doc, "role">) => d.role && d.role in ROLE_NOUN ? ROLE_NOUN[d.role as CorrespondenceRole]
   : /renewal/.test(d.role ?? "") ? "renewal notice" : /statement/.test(d.role ?? "") ? "statement" : /receipt/.test(d.role ?? "") ? "receipt" : "";
-type Named = Pick<Doc, "id" | "title" | "file" | "effective" | "created" | "role">;
+type Named = Pick<Doc, "id" | "title" | "file" | "effective" | "created" | "role"> & { number?: string | null };
+/** A policy number's last four characters, as every other name in DearPolicy gives it ("(ending 1302)"). */
+const endingOf = (d: Named) => { const n = normalizedIdentifier(d.number); return /\d/.test(n) ? n.slice(-4) : ""; };
 export function docLabel(d: Named, docs: Named[]): string {
   let same = docs.filter((o) => o.id === d.id || o.title === d.title);
   if (same.length < 2) return q(d.title);
@@ -97,7 +102,11 @@ export function docLabel(d: Named, docs: Named[]): string {
   const format = formatOf(d);
   const formatWords = format && same.some((o) => formatOf(o) !== format) ? "the " + format + " of " : "";
   if (formatWords) same = same.filter((o) => formatOf(o) === format);
-  const named = (nounWords || formatWords) + (nounWords && formatWords ? formatWords.replace(/^the /, "") : "") + q(d.title) + startWords;
+  // Two different policies under one title (two certificates of one plan): their numbers tell them apart (TE2 #917 LOW).
+  const ending = endingOf(d);
+  const numberWords = ending && same.some((o) => endingOf(o) !== ending) ? " (ending " + ending + ")" : "";
+  if (numberWords) same = same.filter((o) => endingOf(o) === ending);
+  const named = (nounWords || formatWords) + (nounWords && formatWords ? formatWords.replace(/^the /, "") : "") + q(d.title) + startWords + numberWords;
   const day = dayWords(d.created);
   if (same.length < 2 || !day) return named;
   const sameDay = same.filter((o) => dayWords(o.created) === day);
@@ -296,7 +305,7 @@ async function documentQuestionAnswerInner(args: { accountId: string; question: 
     if (/\bstill (?:being )?(?:read|processed|processing|loading)\b/i.test(text)) {
       const reading = docs.filter((d) => unusableKind(d) === "processing");
       return done(reading.length ? listOf(reading.map((d) => d.label)) + (reading.length === 1 ? " is" : " are") + " still being read. Ask again in a few minutes."
-        : "No — every upload has finished. Of the " + docs.length + " uploads on file, " + docs.filter((d) => d.status === "ready").length + " were read and " + docs.filter((d) => d.status === "failed").length + " couldn’t be (ask “which documents couldn’t be read?” to see why and what to do).",
+        : "No — every upload has finished. Of the " + docs.length + (docs.length === 1 ? " upload" : " uploads") + " on file, " + wasWere(docs.filter((d) => d.status === "ready").length) + " read and " + docs.filter((d) => d.status === "failed").length + " couldn’t be (ask “which documents couldn’t be read?” to see why and what to do).",
         [], [], null, { documents: { kind: "unreadable", ids: reading.map((d) => d.id) } });
     }
     if (!wanted.length) {
@@ -634,7 +643,7 @@ function uploadsAnswer(text: string, docs: Doc[], person: ClaimPerson | null, na
   if (!list.length) return done("I couldn’t find uploads like that on file.", [], [], person?.id ?? null);
   const lines = list.map((d) => d.label + " — " + kind(d) + heading(d) + (!NON_COVER_ROLES.has(d.role ?? "") ? alsoProduct(d) : "") + (person ? "" : ", for " + who(d)) + ".");
   const target = person ? (isSelf(person) ? "you" : personName(person)) : "your household";
-  return done(lettersOnly ? "These uploads are letters, bills, screenshots or notes rather than policies, so none of them is counted as cover:" : list.length + " uploads are on file for " + target + ":", lines.slice(0, 20), list.map((d) => d.id), person?.id ?? null);
+  return done(lettersOnly ? "These uploads are letters, bills, screenshots or notes rather than policies, so none of them is counted as cover:" : (list.length === 1 ? "One upload is" : list.length + " uploads are") + " on file for " + target + ":", lines.slice(0, 20), list.map((d) => d.id), person?.id ?? null);
 }
 
 // ---------------------------------------------------------------------------
