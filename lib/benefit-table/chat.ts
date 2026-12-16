@@ -2694,16 +2694,30 @@ export function waitingHiddenNote(name: string, person: string, days: number, fr
 }
 /** One note for each cover left out because the event falls inside its dated waiting period (live 14 Dec: a S$300,000
  * critical illness cover was left out of a told-event answer whose own words named the plan but never said why). */
-export function noteWaitingHidden<T extends { id: string; kind: string; text: string; amount?: unknown }>(statements: T[], report: RowReport, make: (id: string, text: string) => T): T[] {
+/** Words that only say what a waiting-period note says: that a period of days runs from a start to an end, and an event
+ * inside it is not paid. A point whose every word is one of these, the note's own numbers, the left-out cover's or
+ * person's names, or a word of the question, adds nothing to the note. */
+const WAITING_STOCK = new Set(("the a an its it this that these those plan plans policy policies cover covers benefit benefits waiting period periods day days "
+  + "counted count counts from start started starts starting date dated issue issued of for so runs run running to until till before then after ends end ended "
+  + "ending is are was were be being been will would can cannot not no nothing paid pay pays payable payment claim claims made make diagnosed diagnosis event "
+  + "events within during inside any because due covered and which there").split(" "));
+export function noteWaitingHidden<T extends { id: string; kind: string; text: string; amount?: unknown }>(statements: T[], report: RowReport, make: (id: string, text: string) => T, asked = ""): T[] {
   const had = new Set(statements.map((s) => s.text));
   const hidden = report.waitingHidden ?? [];
   const add = hidden.map((w) => waitingHiddenNote(w.name, w.person, w.days, w.from, w.ends, w.may)).filter((t) => !had.has(t));
-  // A point of the model's that only says what a note says (the waiting period, its start and end, that an event inside
-  // it is not paid) is said once, by the note (DC, 16 Dec: no line twice; live "Is Desmond covered for cancer?" gave the
-  // same 90 days to 17/01/2027 in a point and again in the note under it). Only a point with no amount, that names the
-  // period's end date and a waiting period, and whose every number is one of the note's own (days, start, end).
-  const restatesNote = (s: T) => !s.amount && /\bwaiting\b/i.test(s.text) && hidden.some((w) => s.text.includes(w.ends)
-    && (s.text.match(/\d+(?:[\/.-]\d+)*/g) ?? []).every((n) => n === String(w.days) || n === w.from || n === w.ends));
+  // A point of the model's that only says what a note says is said once, by the note (DC, 16 Dec: no line twice; live "Is
+  // Desmond covered for cancer?" gave the same 90 days to 17/01/2027 in a point and again in the note under it). Only a
+  // point with no amount that names a note's end date and has nothing left once that note's numbers, its cover's and
+  // person's names, the stock words above and the question's own words are taken out. Any other word (accidents,
+  // reinstatement, excluded, another person, "only") keeps it (TE2 #930).
+  const words = (t: string) => t.toLowerCase().replace(/[\u2019']s\b/g, "").match(/[a-z]+/g) ?? [];
+  const askedWords = new Set(words(asked));
+  const restatesNote = (s: T) => !s.amount && /\bwaiting\b/i.test(s.text) && hidden.some((w) => {
+    if (!s.text.includes(w.ends)) return false;
+    if (!(s.text.match(/\d+(?:[\/.-]\d+)*/g) ?? []).every((n) => n === String(w.days) || n === w.from || n === w.ends)) return false;
+    const own = new Set([...words(w.name), ...words(w.person)]);
+    return words(s.text.replace(/\d+(?:[\/.-]\d+)*/g, " ")).every((x) => WAITING_STOCK.has(x) || own.has(x) || askedWords.has(x));
+  });
   const kept = add.length ? statements.filter((s) => !restatesNote(s)) : statements;
   return add.length ? [...kept, ...[...new Set(add)].map((t, i) => make(`waiting-hidden-${i + 1}`, t))] : statements;
 }
