@@ -46,6 +46,19 @@ test("a sum, benefit or cover row under a premium heading is never the premium (
   assert.equal(underPremiumHeading(["Your premium:", "Basic plan: SGD 310"], 1), false, "a heading with no table or period word");
   assert.equal(underPremiumHeading(["Premium table (annual):", "Basic plan BasicCare: SGD 310"], 1), true);
   assert.equal(kept(head(["Premium table (annual):", "Sum insured: SGD 310"])), null);
+  // TE2 #964 mutants: the heading must say premium, and a waiver, rate, benefit or summary heading never counts.
+  assert.equal(underPremiumHeading(["Annual limits:", "Plan A: SGD 310"], 1), false, "no premium word");
+  assert.equal(underPremiumHeading(["Annual premium waiver:", "Plan A: SGD 310"], 1), false, "waiver heading");
+  assert.equal(underPremiumHeading(["Annual premium rates:", "Plan A: SGD 310"], 1), false, "rates heading");
+  assert.equal(underPremiumHeading(["Annual premium summary:", "Plan A: SGD 310"], 1), false, "summary heading");
+  assert.equal(underPremiumHeading(["Annual premium benefit:", "Plan A: SGD 310"], 1), false, "benefit heading");
+  assert.equal(underPremiumHeading(["Annual premium:", "Plan A: SGD 310"], 1), true, "control: the same row under a plain premium heading");
+  // Benefit rows a hospital plan prints are never the premium (TE2 #964 LOW).
+  for (const row of ["Room and board: SGD 310", "Ward charges SGD 310", "Surgical fees SGD 310", "Outpatient: SGD 310", "Accident medical expenses SGD 310"])
+    assert.equal(underPremiumHeading(["Annual premium:", row], 1), false, row);
+  // A rider's row is named after its cover: kept, unless it prints a sum, limit or value.
+  for (const row of ["Critical Illness Rider: SGD 310", "Ward Rider SGD 310", "Co-pay Rider: SGD 310"]) assert.equal(underPremiumHeading(["Annual premium:", row], 1), true, row);
+  assert.equal(underPremiumHeading(["Annual premium:", "Critical Illness Rider sum assured: SGD 50,000"], 1), false);
 });
 test("underPremiumHeading reads only the lines above", () => {
   assert.equal(underPremiumHeading(["Premium table:", "Plan SGD 310"], 1), true);

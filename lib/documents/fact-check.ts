@@ -502,12 +502,17 @@ export function underPremiumHeading(lines: readonly string[], at: number): boole
   const money = /\d[\d,]*(?:\.\d+)?/;
   // The row itself, and every row between it and the heading, reads as a plan with its cost: a row naming a sum, a benefit
   // or a cover is what the policy pays, never the premium (Critic #964: "Sum Assured SGD 100,000" under "Premium Summary").
-  const PAYS = /\b(?:sums?|insured|assured|death|benefits?|cover(?:age|ed)?|tpd|disabilit\w*|critical|illness|hospital\w*|limits?|maximum|cash|surrender|value|payout|claims?|deductible|excess|co-?\s?(?:pay\w*|insurance))\b/i;
-  if (PAYS.test(lines[at] ?? "")) return false;
+  // A rider's row in a premium table is named after what it covers ("Critical Illness Rider", "Ward Rider", "Co-pay Rider"):
+  // a cover word there is the rider's name, but a sum, limit or value is never a premium.
+  const AMOUNT_WORD = /\b(?:sums?|insured|assured|limits?|maximum|cash|surrender|value|payout|claims?|deductible|excess)\b/i;
+  const COVER_WORD = /\b(?:death|benefits?|cover(?:age|ed)?|tpd|disabilit\w*|critical|illness|hospital\w*|co-?\s?(?:pay\w*|insurance)|room|board|ward|surg\w*|outpatient|inpatient|treatment|expenses?|accident\w*)\b/i;
+  const RIDER = /\b(?:riders?|supplement(?:ary)?|add-?on)\b/i;
+  const pays = (line: string) => AMOUNT_WORD.test(line) || (COVER_WORD.test(line) && !RIDER.test(line));
+  if (pays(lines[at] ?? "")) return false;
   for (let j = at - 1; j >= Math.max(0, at - 3); j--) {
     const line = lines[j].trim();
     if (!line) return false;
-    if (money.test(line.replace(/\([^)]*\)/g, ""))) { if (PAYS.test(line)) return false; continue; }
+    if (money.test(line.replace(/\([^)]*\)/g, ""))) { if (pays(line)) return false; continue; }
     // A heading of a premium table: "premium" and a table or period word ("Premium table (annual):", "Annual Premiums").
     return /\bpremiums?\b/i.test(line) && /\b(?:table|annual(?:ly)?|monthly|yearly|quarterly|half[\s-]?yearly|schedule|payable)\b|\(\s*(?:annual|monthly|yearly|p\.?\s?a\.?)\s*\)/i.test(line)
       && !/\b(?:waiv\w*|rates?|benefits?|refund\w*|return\w*|holiday|loan|summary)\b/i.test(line)
