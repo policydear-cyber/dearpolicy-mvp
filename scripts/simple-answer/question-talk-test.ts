@@ -33,6 +33,11 @@ test("C1 control: other unclear things and plain sentences about the question st
     "The question asks about Rowan's plan.", "Rowan has cover. The question is who was admitted.", "Since the question does not say which of you, both are shown below."])
     assert.equal(cut(s), s, s);
 });
+test("C2 control (Critic #948): a figure or a condition is never cut with the lead-in, and a leftover that leans on it keeps the whole sentence", () => {
+  for (const s of ['The question says "I" and Rowan has S$10,000 cover.', "The question mentions which of you is covered only if the policy was issued before 2020, then S$5,000 applies.",
+    "The question doesn't say which of you, but only Rowan has cover, so ask.", 'The question asks about "my" policy, which is Rowan\'s Example Shield.', "You didn't say who is asking, so I assumed Rowan."])
+    assert.equal(cut(s), s, s);
+});
 test("Q3 in a whole answer the bottom line loses only the lead-in", () => {
   const doc = { policyId: "eeeeeeee-0000-4000-8000-000000000001", name: "x.pdf", insurer: "Example Insurance", productName: "Example Shield", policyNumber: null, documentType: null,
     documentRole: "personal_schedule", effectiveDate: null, expiryDate: null, uploadedAt: "2026-10-28", uploadedFor: "Rowan Hartley", linkedPeople: ["Rowan Hartley", "Mei Hartley"],

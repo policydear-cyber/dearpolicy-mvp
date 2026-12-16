@@ -2982,7 +2982,14 @@ function withoutQuestions(text: string, dropped: string[]): string {
  * what the documents show for each of you"). The cards already say whose each amount is, and the question below asks who
  * it is, so the sentence adds nothing (DC, 16 Dec: no "AI-mansplaining"). Only the lead-in goes: what follows "so" is kept
  * in its own words unless it only introduces what is below ("here is what…", "this shows…"). */
-const QUESTION_TALK = /^\s*(?:(?:the|your)\s+question\s+(?:says|uses|asks|mentions|does\s*n[o\u2019']t|did\s*n[o\u2019']t|is\s*n[o\u2019']t)|you\s+did\s*n[o\u2019']t\s+(?:say|name)|it\s+is\s*n[o\u2019']t\s+clear|as\s+(?:the\s+question|you)\s+did\s*n[o\u2019']t\s+(?:say|name))\b[^.?!]*?(?:["\u201c\u2018'](?:I|me|my)["\u201d\u2019']|\bwithout\s+(?:a\s+)?nam(?:e|ing)\b|\bnam(?:e|es|ed|ing)\s+(?:anyone|anybody|someone|a\s+person|no\s*one|which\s+of\s+you|who)\b|\bwhich\s+of\s+you\b|\bwho\s+(?:you\s+mean|is\s+asking|(?:["\u201c\u2018']?I["\u201d\u2019']?)\s+(?:is|means|refers))\b|\bwhose\s+cover\s+you\s+mean\b)[^.?!]*?(?:(?:,|;|\s-|\u2014)\s*(?:so\s+)?|\s+so\s+|[.?!]\s*$)/i;
+/** A word of the lead-in: never a digit, a currency mark, a condition or a joining word, so a figure or a condition never
+ * goes with it (Critic #948). */
+const TALK_WORD = String.raw`(?:\s+(?!(?:if|unless|only|when|after|before|except|but|and|then|which|while|until)\b)[^\s\d$.,;:?!]+)`;
+const QUESTION_TALK = new RegExp(String.raw`^\s*(?:(?:the|your)\s+question\s+(?:says|uses|asks|mentions|does\s*n[o’']t|did\s*n[o’']t|is\s*n[o’']t)|you\s+did\s*n[o’']t\s+(?:say|name)|it\s+is\s*n[o’']t\s+clear|as\s+(?:the\s+question|you)\s+did\s*n[o’']t\s+(?:say|name))`
+  + `${TALK_WORD}{0,4}?\\s+(?:["“‘'](?:I|me|my)["”’']|without\\s+(?:a\\s+)?nam(?:e|ing)|nam(?:e|es|ed|ing)\\s+(?:anyone|anybody|someone|a\\s+person|no\\s*one|which\\s+of\\s+you|who)|which\\s+of\\s+you|who\\s+(?:you\\s+mean|is\\s+asking|["“‘']?I["”’']?\\s+(?:is|means|refers))|whose\\s+cover\\s+you\\s+mean)\\b`
+  + `${TALK_WORD}{0,4}(?:\\s*,\\s*so\\s+|\\s+so\\s+|\\s*,\\s*(?=(?:here|both|each)\\b)|\\s*[;—]\\s*|\\s+-\\s+|\\s*[.?!]\\s*$)`, "i");
+/** A leftover that leans on the cut words ("but only Ann…", "which is…", "I assumed…") keeps the whole sentence. */
+const LEANS_ON_TALK = /^(?:but|and|or|which|then|that|i|so)\b/i;
 const ONLY_INTRODUCES = /^(?:here(?:[\u2019']s|\s+is|\s+are)|below\b|(?:both|each)(?:\s+of\s+you)?\s+(?:are|is)\s+shown\b|th(?:is|e)\s+(?:answer|cards?\s+below)\s+(?:shows?|covers?|gives?|lists?))[^0-9$%]*$/i;
 export function withoutQuestionTalk(text: string, dropped: string[]): string {
   return sentences(text ?? "").flatMap((s) => {
@@ -2990,6 +2997,7 @@ export function withoutQuestionTalk(text: string, dropped: string[]): string {
     if (!m) return [s];
     const rest = s.slice(m[0].length).trim();
     if (!rest || ONLY_INTRODUCES.test(rest)) { dropped.push(s); return []; }
+    if (LEANS_ON_TALK.test(rest)) return [s];
     dropped.push(m[0].trim());
     return [rest[0].toUpperCase() + rest.slice(1)];
   }).join(" ").trim();
