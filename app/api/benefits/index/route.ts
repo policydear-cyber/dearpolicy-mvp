@@ -11,6 +11,7 @@ import { readingModelLabel } from "@/lib/ai/reading-model";
 import { BENEFIT_READ_FAILURE_KEY,READ_FAILURE_REASON,latestReadFailureNotes,noteReadFailure,readFailureState } from "@/lib/policies/read-failures";
 import { maskIdentityText,maskShownText } from "@/lib/chat/identity-numbers";
 import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
+import { documentName } from "@/lib/policies/document-name";
 
 export const runtime="nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -24,44 +25,51 @@ export const ROUTE_AUTH = "household-member" as const;
  * quicker than a full re-analysis and cannot disturb anything that was
  * extracted from the original file. */
 type Unread={id:string;name:string;product_name:string|null;pages:number};
+type Stored={id:string;product_name:string|null;original_filename:string;insurer:string|null;document_role:string|null;policy_number:string|null};
+/** Each document by the name every other page gives it (documentName), never its file name: an unread or failed document
+ * is the one most likely to have no product name (new-household score round 28: "ab-scan.pdf" on the Benefits page). */
+function named<T extends Stored>(rows:T[]){
+  return rows.map(({original_filename,insurer,document_role,policy_number,...rest})=>
+    ({...rest,name:documentName({product_name:rest.product_name,original_filename,insurer,document_role,policy_number})}));
+}
 /** Never a receipt, statement, letter, bill or note: intake reads no benefits from those (lib/rag/ingest.ts), so one
  * that was never marked read (uploaded before that rule, or its role changed after) is not "still being read", and
  * reading it again would pay to find nothing. */
 async function unreadDocuments(accountId:string){
-  const result=await query<Unread>(
-    `SELECT p.id,coalesce(p.product_name,p.original_filename) AS name,p.product_name,
+  const result=await query<Stored&{pages:number}>(
+    `SELECT p.id,p.product_name,p.original_filename,p.insurer,p.document_role,p.policy_number,
             (SELECT count(*)::int FROM policy_pages pg WHERE pg.account_id=p.account_id AND pg.policy_id=p.id) AS pages
        FROM policies p
       WHERE p.account_id=$1 AND p.processing_status='ready' AND p.benefits_indexed_at IS NULL AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")}
         AND NOT (coalesce(p.document_role,'')=ANY($2::text[]))
         AND EXISTS(SELECT 1 FROM policy_pages pg WHERE pg.account_id=p.account_id AND pg.policy_id=p.id)
       ORDER BY p.created_at`,[accountId,[...NO_COVER_READING_ROLES]]);
-  return result.rows;
+  return named(result.rows) as Unread[];
 }
 
 /** Every readable document, for a deliberate re-read — after the reading model
  * changes, say. Re-reading keeps any rule a person has corrected. */
 async function allDocuments(accountId:string){
-  const result=await query<Unread>(
-    `SELECT p.id,coalesce(p.product_name,p.original_filename) AS name,p.product_name,
+  const result=await query<Stored&{pages:number}>(
+    `SELECT p.id,p.product_name,p.original_filename,p.insurer,p.document_role,p.policy_number,
             (SELECT count(*)::int FROM policy_pages pg WHERE pg.account_id=p.account_id AND pg.policy_id=p.id) AS pages
        FROM policies p
       WHERE p.account_id=$1 AND p.processing_status='ready' AND ${activePredicate("p")}
         AND EXISTS(SELECT 1 FROM policy_pages pg WHERE pg.account_id=p.account_id AND pg.policy_id=p.id)
       ORDER BY p.created_at`,[accountId]);
-  return result.rows;
+  return named(result.rows) as Unread[];
 }
 /** Documents whose benefit rules have been read but whose conditions have not.
  * Every document uploaded before the conditions pass existed is one of these. */
 async function conditionlessDocuments(accountId:string){
-  const result=await query<Unread>(
-    `SELECT p.id,coalesce(p.product_name,p.original_filename) AS name,p.product_name,
+  const result=await query<Stored&{pages:number}>(
+    `SELECT p.id,p.product_name,p.original_filename,p.insurer,p.document_role,p.policy_number,
             (SELECT count(*)::int FROM policy_pages pg WHERE pg.account_id=p.account_id AND pg.policy_id=p.id) AS pages
        FROM policies p
       WHERE p.account_id=$1 AND p.processing_status='ready' AND p.conditions_indexed_at IS NULL AND ${activePredicate("p")}
         AND EXISTS(SELECT 1 FROM policy_pages pg WHERE pg.account_id=p.account_id AND pg.policy_id=p.id)
       ORDER BY p.created_at`,[accountId]);
-  return result.rows;
+  return named(result.rows) as Unread[];
 }
 /** Where each unread document stands: waiting (not read yet), failed (its last read failed; reasonCode/reason say
  * why, in words safe to show) or backed_off (resting until retryAfter). The latest failure of either read counts
@@ -111,9 +119,9 @@ export async function POST(request:NextRequest){
     await ensureConditionSchema().catch(()=>{});
     const pending=body.conditionsOnly?await conditionlessDocuments(accountId):await unreadDocuments(accountId);
     const target=body.policyId
-      ?(await query<{id:string;name:string;product_name:string|null}>(
-        `SELECT id,coalesce(product_name,original_filename) AS name,product_name FROM policies WHERE id=$1 AND account_id=$2 AND processing_status='ready' AND ${activePredicate()}`,
-        [body.policyId,accountId])).rows[0]
+      ?named((await query<Stored>(
+        `SELECT id,product_name,original_filename,insurer,document_role,policy_number FROM policies WHERE id=$1 AND account_id=$2 AND processing_status='ready' AND ${activePredicate()}`,
+        [body.policyId,accountId])).rows)[0]
       :pending[0];
     if(!target)return NextResponse.json({done:true,remaining:0});
     const { catalogueDocument,documentPages }=await import("@/lib/policies/catalog-builder");

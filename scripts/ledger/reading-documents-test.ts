@@ -72,6 +72,16 @@ async function main() {
         assert.equal(listed?.name, "Thistle Mutual policy wording", "GET /api/ledger");
         assert.ok(!JSON.stringify(await routeDocs()).includes(".pdf"), "no file name in the list");
         assert.equal((await ledgerReadDocuments(ACCOUNT)).find((d) => d.policyId === doc)?.name, "Thistle Income Protect", "a product name is kept");
+        // The Benefits page's own list (GET /api/benefits/index?all=1, which table households use): the same names (TE2 #925).
+        const { GET: indexRoute } = await import("@/app/api/benefits/index/route");
+        const r = await indexRoute(new NextRequest("http://localhost/api/benefits/index?all=1"));
+        assert.equal(r.status, 200);
+        const body = (await r.json()) as { unread: { id: string; name: string }[]; documents: { policyId: string; name: string }[]; all: { id: string; name: string }[] };
+        assert.equal(body.unread.find((d) => d.id === scan)?.name, "Thistle Mutual policy wording", "unread");
+        assert.equal(body.documents.find((d) => d.policyId === scan)?.name, "Thistle Mutual policy wording", "documents");
+        assert.equal(body.all.find((d) => d.id === scan)?.name, "Thistle Mutual policy wording", "all");
+        assert.equal(body.all.find((d) => d.id === doc)?.name, "Thistle Income Protect");
+        assert.ok(!JSON.stringify(body).includes(".pdf"), "no file name on the Benefits page list");
       } finally {
         await query("DELETE FROM policy_members WHERE policy_id=$1", [scan]);
         await query("DELETE FROM policy_pages WHERE policy_id=$1", [scan]);
