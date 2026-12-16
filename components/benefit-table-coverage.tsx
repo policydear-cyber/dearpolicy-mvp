@@ -223,8 +223,9 @@ function NoCoverShown({person,pending}:{person:Person;pending:boolean}){
   </section>;
   return <section className="cov-person" id={`person-${person.id}`} data-testid="table-person">
     <div className="cov-person-head"><h2>{person.name}</h2></div>
-    <p className="muted cov-reading" data-testid="table-person-none">No cover is shown for {person.name} from your documents yet.{askUpload?canManage?<> If a policy covers {person.name}, upload its schedule or certificate on the <Link className="text-link" href="/policies">Documents page</Link>.</>:<span data-testid="table-person-none-member"> If a policy covers {person.name}, the household owner can upload its schedule or certificate.</span>:null}</p>
-    <TellUs person={person}/>
+    <p className="muted cov-reading" data-testid="table-person-none">No cover found for {person.name} yet.{askUpload?canManage?<> Upload {person.name}’s schedule or certificate on <Link className="text-link" href="/policies">Documents</Link>.</>:<span data-testid="table-person-none-member"> The household owner can upload {person.name}’s schedule or certificate.</span>:null}</p>
+    {/* Nothing uploaded that could be wrong yet: the step is to upload, not to report (TE2 round 30 #7). */}
+    {!askUpload&&<TellUs person={person}/>}
   </section>;
 }
 

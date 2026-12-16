@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { reviewNotes } from "@/lib/documents/review-note";
-import { stepForMember } from "@/lib/policies/member-step";
+import { stepBesideLink, stepForMember } from "@/lib/policies/member-step";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -91,8 +91,12 @@ test("a note's read-again step is the owner's: a member reads who can act; the n
   assert.equal(stepForMember("Some amounts in one of Ann’s documents couldn’t be confirmed against the page itself, so they are left out of answers. Documents shows which."), "Some amounts in one of Ann’s documents couldn’t be confirmed against the page itself, so they are left out of answers. The household owner can see which on Documents.");
   const notFully = readFileSync("lib/policies/not-fully-read.ts", "utf8");
   assert.ok(notFully.includes("Documents shows which and what to do.") && notFully.includes("Documents shows which.`"), "the server's sentences stepForMember rewrites are still the ones it writes");
-  assert.ok(readFileSync("components/home-not-found.tsx", "utf8").includes("{canManage?note:stepForMember(note)}"));
-  assert.ok(readFileSync("app/coverage/page.tsx", "utf8").includes("{canManage?data.notFullyRead:stepForMember(data.notFullyRead)}"));
+  assert.ok(readFileSync("components/home-not-found.tsx", "utf8").includes("{stepBesideLink(note,canManage)}"));
+  assert.ok(readFileSync("app/coverage/page.tsx", "utf8").includes("{stepBesideLink(data.notFullyRead,canManage)}"));
+  // Beside its "Open Documents" link the owner's "Documents shows which…" only repeats the link; a member still reads who acts (TE2 round 30 #9).
+  assert.equal(stepBesideLink("One of Ann’s documents was not fully read, so cover in it may be missing here. Documents shows which and what to do. Some amounts in one other document couldn’t be confirmed against the page itself.", true), "One of Ann’s documents was not fully read, so cover in it may be missing here. Some amounts in one other document couldn’t be confirmed against the page itself.");
+  assert.equal(stepBesideLink("Some amounts in one of Ann’s documents couldn’t be confirmed against the page itself, so they are left out of answers. Documents shows which.", true), "Some amounts in one of Ann’s documents couldn’t be confirmed against the page itself, so they are left out of answers.");
+  assert.equal(stepBesideLink("One of Ann’s documents was not fully read, so cover in it may be missing here. Documents shows which and what to do.", false), "One of Ann’s documents was not fully read, so cover in it may be missing here. The household owner can see which and what to do on Documents.");
 });
 
 if (failures.length) { console.error(failures.join("\n")); console.error(`review-note: ${passed} passed, ${failures.length} failed`); process.exit(1); }

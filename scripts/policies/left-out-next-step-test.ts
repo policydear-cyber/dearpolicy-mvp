@@ -51,7 +51,7 @@ test("a role is nothing until the server confirms it: both role hooks start unkn
 test("Payments' empty states tell only a confirmed owner to upload, and a confirmed member that the owner can", () => {
   // A person with no premium on file, where someone else has one: "No premium found yet." is already said above the row,
   // so the row only adds the step, and adds nothing while the role is unknown.
-  assert.ok(page.includes('{noPremium(p)&&step&&<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt for {person.display_name} on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt for {person.display_name}.</>}</div>}'));
+  assert.ok(page.includes('{noPremium(p)&&step&&<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>}'));
   // Nobody has a premium yet (a new household): the step is said once for the page, not under each person.
   assert.ok(page.includes("const allEmpty = !!people?.length && people.every((person) => noPremium(person.premiums) && !person.premiums.note && !person.premiums.missing.length);"), "a person with a left-out note or a missing premium keeps their section; the one empty card never hides a printed premium");
   assert.ok(page.includes("{!allEmpty&&people?.map((person)=><PersonPremiums person={person} step={role} people={people} key={person.id}/>)}"), "a new household gets one card, not a heading per person");

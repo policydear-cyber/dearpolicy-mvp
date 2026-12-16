@@ -234,7 +234,7 @@ test.describe("round 5: the exploratory findings, fixed", () => {
     //   await expect(grid).toContainText(PEOPLE.employee);
     const welcome = page.getByTestId("chat-welcome");
     await expect(welcome).toBeVisible();
-    await expect(welcome).toContainText("Ask anything about your policies, in your own words.");
+    await expect(welcome).toContainText("If something happened, say who and what");
     await expect(welcome).not.toContainText(/Upload a policy first|Josephine|endowment/);
     await expect(page.locator(".prompt-grid")).toHaveCount(0);
     const box = page.getByLabel("Message to DearPolicy");

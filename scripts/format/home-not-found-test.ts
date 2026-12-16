@@ -102,7 +102,9 @@ test("Home: cards only for Covered; gaps only once the person has a card and not
 test("the note that points to Documents carries a link there; no note, no link (Live tester 12 Dec)", () => {
   const withNote = renderToStaticMarkup(createElement(HomeNotFound, { missing: ["Travel"], memberId: "m", name: "Ama",
     note: "Some amounts in 2 of Ama’s documents couldn’t be confirmed against the page itself, so they are left out of answers. Documents shows which." }));
-  assert.match(withNote, /Documents shows which\. <a class="text-link" data-testid="home-gaps-note-link" href="\/policies">Open Documents<\/a><\/small>/);
+  // The owner's "Documents shows which." only repeated the link beside it, so it is dropped there (TE2 round 30 #9).
+  assert.match(withNote, /left out of answers\. <a class="text-link" data-testid="home-gaps-note-link" href="\/policies">Open Documents<\/a><\/small>/);
+  assert.doesNotMatch(withNote, /Documents shows which/);
   const pendingNote = renderToStaticMarkup(createElement(HomeNotFound, { missing: ["Travel"], memberId: "m", name: "Ama", note: "One document was not fully read.", pending: true }));
   assert.equal((pendingNote.match(/home-gaps-note-link/g) ?? []).length, 1);
   assert.doesNotMatch(renderToStaticMarkup(createElement(HomeNotFound, { missing: ["Travel"], memberId: "m", name: "Ama" })), /home-gaps-note/);
