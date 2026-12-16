@@ -42,6 +42,10 @@ type Topic = { key: string; label: string; asks: RegExp;
   /** A document that is this kind of policy: every row on it is this kind of cover. */
   kind?: RegExp;
   /** also require the passage to say it */ passage?: RegExp };
+// "my wife", "our son", "her mother-in-law": who the question is about, never the thing to look for. A family word after
+// my/our/his/her/their/your is dropped like a name ("Is my wife covered for critical illness?" was searched for "wife" and
+// answered "didn't find anything about wife", hiding the spouse's CI cover; TE2 #901). "child benefit" keeps its word.
+export const withoutKin = (text: string): string => text.replace(/\b(?:my|our|his|her|their|your)\s+(?:(?:late|elder|older|younger|little|eldest|youngest)\s+)?(?:(?:mother|father|son|daughter|brother|sister)-in-law|in-laws|wife|husband|spouse|partner|son|daughter|children|child|kids?|baby|mum|mom|mother|dad|father|parents?|brother|sister|sibling|grand(?:mother|father|ma|pa|parents?|son|daughter|children|child|kids?)|helper|maid|family)(?:['’]s)?\b/gi, " ");
 export const TOPICS: Topic[] = [
   { key: "death", label: "death cover", asks: /\b(?:death|die[sd]?|dying|life (?:cover|insurance|assured)|term life|term (?:plan|policy)|pass(?:es)? away)\b/i, fact: /\bdeath\b|\blife\b|(?<!long[- ])\bterm\b/i, kind: /(?<!long[- ])\bterm\b|\blife\b|\bdeath\b/i },
   { key: "critical_illness", label: "critical illness cover", asks: /\b(?:critical illness|early critical|\bci\b|cancer|heart attack|stroke|angioplasty|bypass)\b/i, fact: /critical|cancer|\bci\b|living care/i, kind: /critical|cancer|living care/i },
@@ -1121,7 +1125,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   const householdNames = (await query<{ n: string }>("SELECT display_name || ' ' || coalesce(preferred_name,'') n FROM family_members WHERE account_id=$1 AND " + activePredicate(), [args.accountId]).catch(() => ({ rows: [] as { n: string }[] }))).rows.map((r) => r.n);
   const nameWords = new Set([...args.people.map((p) => p.display_name + " " + (p.preferred_name ?? "")), ...householdNames].flatMap((n) => n.toLowerCase().split(/\s+/)).filter(Boolean));
   const proseFor = (): RawCandidate[] => {
-    const words = [...new Set((askedText.toLowerCase().match(/[a-z][a-z'-]{3,}/g) ?? []).map((w) => w.replace(/['’]s$/, "")).filter((w) => !STOP_WORDS.has(w) && !nameWords.has(w) && w.length >= 4))];
+    const words = [...new Set((withoutKin(askedText).toLowerCase().match(/[a-z][a-z'-]{3,}/g) ?? []).map((w) => w.replace(/['’]s$/, "")).filter((w) => !STOP_WORDS.has(w) && !nameWords.has(w) && w.length >= 4))];
     // A plan the question names that is not on file is not answered from another plan's sentences.
     const productWords = new Set([...docs.values()].flatMap((d) => (d.product_name ?? "").toLowerCase().split(/[^a-z]+/)));
     words.splice(0, words.length, ...words.filter((w) => !productWords.has(w)));
@@ -1308,7 +1312,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   if (wordOnly && !candidates.length) return result({});
   if (candidates.length && !conditionAsked) {
     // Words inside a phrase that names a topic or a plan ("life cover", "annual limit", "car insurance") are not the particular thing.
-    let rest = askedText.toLowerCase();
+    let rest = withoutKin(askedText).toLowerCase();
     for (const re of [...TOPICS.map((t) => t.asks), ...NARROW.map((n) => n.asks), ...PLAN_KINDS.map((p) => p.re), GENERAL]) rest = rest.replace(new RegExp(re.source, "gi"), " ");
     const topicWord = (_w: string) => false;
     const productWordSet = new Set([...docs.values()].flatMap((d) => (d.product_name ?? "").toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4)));
