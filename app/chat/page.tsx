@@ -585,7 +585,7 @@ function ChatContent(){
           {message.answer?.citations.length&&!(message.role==="assistant"&&showsCards(message.answer))?<details className="citations"><summary>Sources</summary><SourceList citations={message.answer.citations}/></details>:null}
           </>;return detail;})()}
           {/* Only a notice about this answer itself (an estimate is not a payout); the general note is said once, under the box. */}
-          {message.answer?.disclaimer&&message.answer.disclaimer.trim()!==GENERIC_DISCLAIMER&&!isStopped(message.answer,message.content)?<div className="answer-disclaimer">{message.answer.disclaimer}</div>:null}
+          {message.answer?.disclaimer&&message.answer.disclaimer.trim()!==GENERIC_DISCLAIMER&&!(message.answer.assessmentKind==="preliminary"&&message.answer.disclaimer.trim()===PRELIMINARY_ASSESSMENT_NOTICE)&&!isStopped(message.answer,message.content)?<div className="answer-disclaimer">{message.answer.disclaimer}</div>:null}
           {/* Knowledge library: general explanations of terms this answer uses (static, never changes the answer). */}
           {message.role==="assistant"&&message.answer&&!isStopped(message.answer,message.content)?<LearnLinks texts={[message.content.replace(COVER_NOTE," "),...(message.answer.details??[]),...(message.answer.claimItems??[]).flatMap(item=>[item.reason,...(item.conditions??[])])]}/>:null}
         </div>

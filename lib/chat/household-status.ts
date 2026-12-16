@@ -7,6 +7,8 @@
  */
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
+import { readingCacheReady } from "@/lib/policies/read-failures";
+import { UNSURE_KEY } from "@/lib/policies/upload-owner";
 import { documentName, referenceRoles } from "@/lib/policies/inventory";
 import { failedDocumentAdvice, READING_LIMIT_RESETS, type FailedDocumentAdvice } from "@/lib/documents/failure-advice";
 import type { ClaimPerson } from "@/lib/claims/person";
@@ -35,16 +37,27 @@ export function personDocumentStatus(row: { processing_status: string; processin
   return { status: "unreadable", reason: advice.kind, action: advice.nextStep === "read_again" ? advice.action : null };
 }
 
+/** A person's documents: those linked to them, and -- while a document is not yet read (still being read, locked or
+ * failed) -- one uploaded for them that nobody is linked to yet. People are linked only when the reading finishes, so
+ * without the second kind a schedule still being read was "no policies on file for you" (TE2 round 19, item 7). An
+ * upload whose person was "Not sure" stays nobody's (lib/policies/upload-owner.ts), as Home counts it. */
 export async function documentsByPerson(accountId: string, people: ClaimPerson[]): Promise<Map<string, PersonDocument[]>> {
   const out = new Map<string, PersonDocument[]>(people.map((p) => [p.id, []]));
   if (!people.length) return out;
+  const cache = await readingCacheReady().catch(() => false);
   const r = await query<{ id: string; product_name: string | null; insurer: string | null; original_filename: string; policy_number: string | null; document_role: string | null; policy_type: string | null; personal_coverage_confirmed: boolean;
     processing_status: string; processing_error: string | null; page_count: number | null; family_member_id: string; tier: string | null; effective_date: string | null; renewal_or_expiry_date: string | null }>(
     `SELECT p.id::text AS id,p.product_name,p.insurer,p.original_filename,p.policy_number,p.document_role,p.policy_type,p.personal_coverage_confirmed,p.processing_status,p.processing_error,p.page_count,
-            pm.family_member_id::text AS family_member_id,to_jsonb(pm)->>'benefit_tier' AS tier,p.effective_date::text,p.renewal_or_expiry_date::text
+            pm.family_member_id::text AS family_member_id,to_jsonb(pm)->>'benefit_tier' AS tier,p.effective_date::text,p.renewal_or_expiry_date::text,p.created_at
        FROM policies p JOIN policy_members pm ON pm.policy_id=p.id AND pm.account_id=p.account_id
       WHERE p.account_id=$1 AND pm.family_member_id::text=ANY($2::text[]) AND ${activePredicate("p")} AND p.superseded_at IS NULL
-      ORDER BY p.created_at,p.id`, [accountId, people.map((p) => p.id)]);
+     UNION ALL
+     SELECT p.id::text AS id,p.product_name,p.insurer,p.original_filename,p.policy_number,p.document_role,p.policy_type,p.personal_coverage_confirmed,p.processing_status,p.processing_error,p.page_count,
+            p.family_member_id::text AS family_member_id,NULL AS tier,p.effective_date::text,p.renewal_or_expiry_date::text,p.created_at
+       FROM policies p
+      WHERE p.account_id=$1 AND p.family_member_id::text=ANY($2::text[]) AND ${activePredicate("p")} AND p.superseded_at IS NULL AND p.processing_status<>'ready'
+        AND NOT EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id)${cache ? ` AND NOT coalesce(p.reading_cache ? '${UNSURE_KEY}',false)` : ""}
+      ORDER BY created_at,id`, [accountId, people.map((p) => p.id)]);
   for (const row of r.rows) {
     out.get(row.family_member_id)?.push({ id: row.id, name: documentName(row), filename: row.original_filename, role: row.document_role, insurer: row.insurer?.trim() || null,
       policyType: row.policy_type, confirmed: row.personal_coverage_confirmed, tier: row.tier, effectiveDate: row.effective_date, renewalOrExpiryDate: row.renewal_or_expiry_date, ...personDocumentStatus(row) });

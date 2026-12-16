@@ -28,7 +28,16 @@ const TO_DEARPOLICY = /\bDocuments page\b|\bDearPolicy\b|\bask again\b|\bschedul
 /** An upload somewhere else: the insurer's own portal, app or claims page is the household's own claim step (TE2 #897 D1). */
 const ELSEWHERE = /\binsurer|\bportal\b|\bapp\b|\bclaims?\s+(?:page|form|portal|team|site|website)\b|\bhospital\b|\bclinic\b|\bagent\b|\bemployer\b|\bHR\b|\be-?mail\b/i;
 
+/** A step only the owner's Documents page offers: entering a locked PDF's password, or its "Read again"-style button. A
+ * member's Documents page has neither ("Only the household owner can read it again"), so for a member it is the owner's
+ * step too (TE2 #904 D1). */
+const OWNER_PAGE_STEP = /(?<!\bhousehold owner to )\b(enter its password|press “[^”]+”)(?= on the Documents page\b)/gi;
+function ownerPageStepForMember(text: string): string {
+  return text.replace(OWNER_PAGE_STEP, (m: string) => (m[0] === m[0].toUpperCase() ? "Ask" : "ask") + " the household owner to " + m.charAt(0).toLowerCase() + m.slice(1));
+}
+
 export function uploadStepForMember(text: string): string {
+  text = ownerPageStepForMember(text);
   if (!/\bupload(?:ing)?(?![\w-])/i.test(text)) return text;
   return text.split(/(?<=[.!?])\s+/).map((sentence) => {
     // Only an upload to DearPolicy is the owner's, and never one the sentence already gives the owner (TE2 #897 D2).

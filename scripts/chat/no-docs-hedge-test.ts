@@ -11,11 +11,14 @@ import { readFileSync } from "node:fs";
 
 const workflow = readFileSync("lib/chat/workflow.ts", "utf8");
 const page = readFileSync("app/chat/page.tsx", "utf8");
-// Dropped only when every person asked about has no document at all, in the no-readable-policies branch.
-assert.match(workflow, /noPolicies=context\.people\.length\?context\.people\.map\(p=>noPoliciesSentence\(p,docs\.get\(p\.id\)\?\?\[\]\)\)\.join\(" "\):noPolicies;\n[^\n]*\n[^\n]*\n\s*if\(context\.people\.length&&context\.people\.every\(p=>!\(docs\.get\(p\.id\)\?\?\[\]\)\.length\)\)delete answer\.reviewCoverage;/);
+// Dropped only when no person asked about has a document that was read (none at all, or each still being read, locked
+// or unreadable: TE2 round 19, item 7), in the no-readable-policies branch.
+assert.match(workflow, /noPolicies=context\.people\.length\?context\.people\.map\(p=>noPoliciesSentence\(p,docs\.get\(p\.id\)\?\?\[\]\)\)\.join\(" "\):noPolicies;\n(?:[^\n]*\n){4}\s*if\(context\.people\.length&&context\.people\.every\(p=>!\(docs\.get\(p\.id\)\?\?\[\]\)\.some\(d=>d\.status==="ready"\)\)\)delete answer\.reviewCoverage;/);
 // Nothing after it gives the answer a review note again.
 const after = workflow.slice(workflow.indexOf("delete answer.reviewCoverage;"));
 assert.doesNotMatch(after, /answer\.reviewCoverage=/);
 // The page shows the hedge only for a carried, incomplete review.
 assert.match(page, /\{message\.answer\?\.reviewCoverage&&!message\.answer\.reviewCoverage\.complete\?<div className="review-coverage partial"/);
-console.log("no-docs hedge: 3 passed, 0 failed");
+// A locked or unread document's own step replaces "upload it and ask again"; with only app screenshots it stays (#904).
+assert.match(workflow, /answer\.summary=\(otherPapers\.some\(line=>!\/a summary from the app, not a policy document\/\.test\(line\)\)\?answer\.summary\.replace\(/);
+console.log("no-docs hedge: 4 passed, 0 failed");

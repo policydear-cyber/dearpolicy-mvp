@@ -168,10 +168,18 @@ jobs:
         run: npm run benefit-table:row-status-test
       - name: A cover's only row that restates its card's sum insured (same figure, page and document; only the cover's and person's words) is shown once; any other row stays
         run: npm run benefit-table:restated-sum-test
+      - name: Coverage shows a premium row as a premium, not a benefit
+        run: npm run benefit-table:premium-row-test
       - name: Home and Life stages open on the owner, or on the first person with a document when the owner has none
         run: npm run family:opening-person-test
+      - name: Not in my family can be undone from the document card and Coverage
+        run: npm run family:undo-not-family-test
+      - name: Removing someone still on a document names it and links to it
+        run: npm run family:remove-linked-test
       - name: A cover its schedule marks not in force says so on Coverage and in chat, and is not counted on Home or in the Payments total
         run: npm run benefit-table:not-in-force-test
+      - name: Coverage says a person's document is still being read, not that no cover is shown
+        run: npm run benefit-table:person-reading-test
       - name: Chat library read (own household only; a "Not sure" upload is never said to be uploaded for its placeholder owner)
         run: npm run simple:offline-test
 
@@ -199,6 +207,8 @@ jobs:
 
       - name: Benefit share wording suite (a share paid monthly says so; a printed fraction is said as printed)
         run: npm run policies:paid-monthly-test
+      - name: Premiums wording for a premium shared by two insured people
+        run: npm run policies:shared-premium-lines-test
 
       - name: No-amount reason suite (why a benefit shows no amount, including a yearly rate)
         run: npm run policies:unread-amount-line-test
@@ -243,6 +253,10 @@ jobs:
         run: npm run policies:document-filter-test
       - name: Documents card says what was flagged
         run: npm run documents:review-note-test
+      - name: Home example questions are worded for the person shown
+        run: npm run home:ask-examples-test
+      - name: Benefits page Try again says what it did
+        run: npm run schedule:retry-outcome-test
       - name: Documents Read again shows when the card asks for it
         run: npm run documents:asks-reread-test
 
@@ -278,6 +292,9 @@ jobs:
 
       - name: Home premium note
         run: npm run policies:home-premium-note-test
+
+      - name: Unread document is not "no policies on file"
+        run: npm run chat:unread-not-none-test
 
       - name: Coverage page premium
         run: npm run benefit-table:coverage-premium-test
@@ -690,8 +707,15 @@ jobs:
         run: npm run simple:declutter-contacts-test
       - name: "A household member's I, me and my are never read as the owner's (TE round 16)"
         run: npm run chat:asker-test
+      - name: "\"my wife\" in a question is who is asked about, never a benefit to look for (TE #901)"
+        run: npm run chat:kin-not-benefit-test
+      - name: "\"Is my wife covered?\" with no topic lists that person's policies on file (TE round 19)"
+        run: npm run chat:bare-cover-test
       - name: "No 'could not check every part' note when nothing is on file for the people asked about (TE round 16)"
         run: npm run chat:no-docs-hedge-test
+
+      - name: Claim sentence and preliminary notice once
+        run: npm run chat:claim-sentence-once-test
       - name: "What does my policy not cover? names the other policies that print exclusions and the answer left out (no figure, any insurer)"
         run: npm run simple:other-exclusions-test
 
