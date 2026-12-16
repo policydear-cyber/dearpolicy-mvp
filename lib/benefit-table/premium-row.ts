@@ -22,8 +22,20 @@ type Source = { documentId: string; page: number };
  * never hidden unless the card already shows that same premium from the same page. */
 export function isPremiumRow(r: Pick<SummaryRow, "benefit" | "pays" | "figure">): boolean {
   // Read with any pays a printed premium can carry: "amount", or "per_period" for "S$55 a month" (Test engineer D1 on #900).
-  return PREMIUM.test(r.benefit) && CHARGED.test(r.benefit) && !TIER.test(r.benefit) && !PAYS_BACK.test(r.benefit)
-    && r.pays !== "as_charged" && r.pays !== "not_covered" && r.figure.kind === "printed";
+  if (r.pays === "as_charged" || r.pays === "not_covered" || r.figure.kind !== "printed") return false;
+  if (charged(r.benefit)) return true;
+  // "Instalment Premium - Comprehensive Critical Illness Benefit": the premium named first, then the cover it is for. The
+  // cover's own word "Benefit" does not make the row a payout (Live tester 16 Dec on #900: it stayed a benefit beside the
+  // card's same premium). Only the part before the dash is read as the premium; the part after must name a cover with no
+  // other benefit word (death, waiver, refund, tier, cash... keep the row a benefit as before).
+  const m = /^(.+?)\s+[-\u2013\u2014]\s+(.+)$/.exec(r.benefit);
+  if (!m) return false;
+  const forCover = m[2].replace(/\bbenefits?\b/gi, " ").trim();
+  return charged(m[1]) && /\w/.test(forCover) && !PREMIUM.test(forCover) && !TIER.test(forCover) && !PAYS_BACK.test(forCover);
+}
+
+function charged(name: string): boolean {
+  return PREMIUM.test(name) && CHARGED.test(name) && !TIER.test(name) && !PAYS_BACK.test(name);
 }
 
 /** The card already says this premium: same amount, currency and page as its own premium line. */
