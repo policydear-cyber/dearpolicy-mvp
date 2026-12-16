@@ -83,6 +83,9 @@ export default function RecordsPage() {
   const role = useHouseholdRole(), isOwner = role === "owner";
   // A person whose documents print a premium that isn't counted (a note says why) or a policy still missing one is not
   // "nothing found": they keep their own section and its note (Test engineer, PR 836).
+  // A record whose currency the premiums above resolved (its page's printed currency, or the household's when it prints
+  // none) shows that currency here too, never "(currency unknown)" beside the same premium counted above (TE2 #966).
+  const shownCurrency = new Map<string, string>((people ?? []).flatMap((person) => [...person.premiums.items, ...person.premiums.oneOff].filter((i) => i.currencyStated !== false).map((i) => [i.id, i.currency] as [string, string])));
   const allEmpty = !!people?.length && people.every((person) => noPremium(person.premiums) && !person.premiums.note && !person.premiums.missing.length);
   // An owner whose uploads were not read is told so, with the way to Documents, not asked to upload as if nothing was (new-household score round 3).
   // Asked once the premiums have loaded, empty or not: a total shown while an upload is unread may leave out a premium in it,
@@ -123,7 +126,7 @@ export default function RecordsPage() {
         {records&&records.length>0?<details className="payment-records" data-testid="payment-records">
         <summary className="section-heading"><div className="icon-heading"><span className="title-icon"><Icon name="receipt"/></span><h2>Payment records</h2><span className="payment-records-count">{records.length} {records.length===1?"record":"records"}</span></div></summary>
         <div className="payment-list">
-          {records.map((r)=><div className="payment-row" key={r.id}><div className="payment-brand">{(shownInsurer(r.insurer)??"IN").slice(0,2).toUpperCase()}</div><div className="payment-main"><strong>{r.product_name??shownInsurer(r.insurer)??"Insurance payment"}</strong><span>{r.family_member_name??"Shared family payment"}{r.policy_number?` · ${r.policy_number}`:""}</span></div><div className="payment-amount"><strong>{money(r.amount,r.currency)}</strong><span data-testid="payment-frequency">{shownFrequency(r.frequency)??r.payment_date??r.period_start??"payment record"}</span></div></div>)}
+          {records.map((r)=><div className="payment-row" key={r.id}><div className="payment-brand">{(shownInsurer(r.insurer)??"IN").slice(0,2).toUpperCase()}</div><div className="payment-main"><strong>{r.product_name??shownInsurer(r.insurer)??"Insurance payment"}</strong><span>{r.family_member_name??"Shared family payment"}{r.policy_number?` · ${r.policy_number}`:""}</span></div><div className="payment-amount"><strong>{money(r.amount,shownCurrency.get(r.id)??r.currency)}</strong><span data-testid="payment-frequency">{shownFrequency(r.frequency)??r.payment_date??r.period_start??"payment record"}</span></div></div>)}
         </div>
         </details>:<div className="section-heading"><div><div className="icon-heading"><span className="title-icon"><Icon name="receipt"/></span><h2>Payment records</h2></div></div></div>}
         <div className="payment-list">

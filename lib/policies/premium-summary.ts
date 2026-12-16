@@ -22,13 +22,15 @@ import { canonicalDeathInsurer } from "@/lib/claims/death-evidence";
 import { formatMoney, normalizeCurrencyCode, statedCurrencyCode } from "@/lib/format/currency";
 import { loadPolicyInventory, normalizedIdentifier } from "@/lib/policies/inventory";
 import { householdCurrencyOf } from "@/lib/household/currency";
-import { householdCurrencyPages } from "@/lib/documents/household-currency";
+import { HOUSEHOLD_CURRENCY_NOTE, currenciesNamed, householdCurrencyPages } from "@/lib/documents/household-currency";
 import type { ClaimPerson } from "@/lib/claims/person";
 
 export type PremiumRecordRow = { id: string; policy_id: string | null; family_member_id: string | null; insurer: string | null; product_name: string | null; policy_number: string | null;
   amount: string; currency: string | null; frequency: string | null; payment_date: string | null; period_start: string | null; period_end?: string | null; created_at: string; notes?: string | null;
   /** The document_role of the current document the record was read from (null: unknown, or that document is no longer current). */
   source_role?: string | null;
+  /** A line shown on the premium's own row (a currency taken from account settings). */
+  detail?: string | null;
   /** For a premium filed under no one on a shared policy: the one member it is counted under (TE #560 N1). */
   payer_id?: string | null; payer_name?: string | null;
   /** The cover period its own document prints (policies.effective_date and renewal_or_expiry_date), for a record that
@@ -642,7 +644,6 @@ async function fillHouseholdCurrency(accountId: string, rows: PremiumRecordRow[]
   const bare = rows.filter((row) => !statedCurrencyCode(row.currency) && !!row.record_doc_id);
   if (!bare.length) return filled;
   const household = await householdCurrencyOf(accountId);
-  if (!household) return filled;
   const docs = await query<{ id: string; policy_number: string | null }>(`SELECT p.id::text AS id,p.policy_number FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")}`, [accountId]);
   const numberOf = new Map(docs.rows.map((d) => [d.id, normalizedIdentifier(d.policy_number)]));
   const wanted = new Set<string>();
@@ -657,10 +658,18 @@ async function fillHouseholdCurrency(accountId: string, rows: PremiumRecordRow[]
     const own = pages.rows.filter((p) => p.policy_id === id).map((p) => ({ pageNumber: p.page_number, text: p.text }));
     if (!own.length) continue;
     const related = pages.rows.filter((p) => p.policy_id !== id && !!n && numberOf.get(p.policy_id) === n).map((p) => p.text);
-    const allowed = householdCurrencyPages(own, household, related);
     const page = row.source_page ?? null;
+    // A document that letters exactly one currency ("Sum insured S$200,000" beside "Annual premium: $240.00") gives its bare
+    // premium that currency, as Coverage shows it on the cover's card: a lettered currency wins over the household's
+    // (DC 22 Nov). A document lettering two holds it, as before (TE2 #966 2).
+    const lettered = new Set(own.flatMap((p) => currenciesNamed(p.text)).filter((c) => c !== "$"));
+    if (lettered.size === 1) { row.currency = [...lettered][0]; continue; }
+    if (lettered.size > 1) continue;
+    if (!household) continue;
+    const allowed = householdCurrencyPages(own, household, related);
     if (page != null ? !allowed.has(page) : !own.every((p) => allowed.has(p.pageNumber))) continue;
     row.currency = household;
+    row.detail = HOUSEHOLD_CURRENCY_NOTE.replace(/\.$/, "");
     filled.add(row.id);
   }
   return filled;
@@ -708,7 +717,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   // A premium printed with a bare "$" or no currency is read in the household's own currency, by the same page rule
   // Coverage uses (DC 22 Nov; TE2 round 37 #2: Coverage showed "Premium USD 85 monthly" while Premiums said "currency
   // unknown" and added nothing up).
-  const fromSettings = await fillHouseholdCurrency(accountId, r.rows);
+  await fillHouseholdCurrency(accountId, r.rows);
   let fromTable: PremiumItem[] = [], tableLeftOut: TableLeftOut[] = [], unsaid = new Map<string, Unsaid>();
   let documents = new Map<string, TablePremiumDocument>();
   if (table?.covers.length) {
@@ -810,9 +819,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
       ": how often " + (unclear.length === 1 ? "it is" : "they are") + " paid is not plain, so " + (unclear.length === 1 ? "it is" : "they are") + " not counted as a recurring cost."
     : null;
   const tableNote = tableLeftOutNote(tableLeftOut, unsaid, !!(missingNote || shortNote || unclearNote));
-  const settingsNames = [...new Set(own.filter((row) => fromSettings.has(row.id)).map((row) => row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy")))];
-  const settingsNote = settingsNames.length ? firstFourAndMore(settingsNames) + ": currency from your account settings, as " + (settingsNames.length === 1 ? "its document prints" : "their documents print") + " none." : null;
-  const note = [missingNote, shortNote, unclearNote, tableNote, elsewhereNote, settingsNote].filter(Boolean).join(" ") || null;
+  const note = [missingNote, shortNote, unclearNote, tableNote, elsewhereNote].filter(Boolean).join(" ") || null;
   return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => x.why === "lapsed") && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut),
     ...(tableLeftOut.length && tableLeftOut.every((x) => x.why === "employer_paid") && !missing.length && !unclear.length && !items.length && !oneOff.length ? { employerPaidOnly: true } : {}) };
 }

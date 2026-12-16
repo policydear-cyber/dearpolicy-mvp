@@ -1,8 +1,10 @@
 /** A premium printed with a bare "$" is read in the household's own currency, as Coverage reads it (DC 22 Nov; TE2 round
  * 37 #2: Premiums said "85 (currency unknown)" and added nothing up while Coverage showed "Premium USD 85 monthly").
  * Runs the real summarisePremiums against a real, disposable PostgreSQL for made-up households:
- *   - a bare "$" premium in a household set to US$ is counted in USD and says its currency is from the settings;
- *   - a document that prints another currency elsewhere keeps the premium unstated (never relabelled);
+ *   - a bare "$" premium in a household set to US$ is counted in USD, and its own row says the currency is from the
+ *     settings (never under "Not counted in the total": TE2 #966 1);
+ *   - a page that letters one currency (S$) gives the bare premium that currency, as Coverage does (TE2 #966 2);
+ *   - a page that letters two currencies keeps the premium unstated (never relabelled);
  *   - a household that has not chosen a currency keeps it unstated.
  * No real household or insurer; no model call; no paid call.
  *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run -s policies:bare-dollar-premium-test */
@@ -42,7 +44,8 @@ async function main() {
   try {
     const plain = "Example Term Life\nPolicy no. EL-5005\nDeath benefit: $500,000\nMonthly premium: $85.00";
     const us = await household("Test household bare dollar US$", "USD", plain);
-    const other = await household("Test household bare dollar, other currency printed", "USD", plain + "\nAll amounts are in Singapore dollars (S$).");
+    const other = await household("Test household bare dollar, other currency printed", "USD", "Example Term Life\nPolicy no. EL-5005\nSum insured S$200,000\nMonthly premium: $85.00");
+    const mixed = await household("Test household bare dollar, two currencies printed", "USD", "Example Term Life\nPolicy no. EL-5005\nSum insured S$200,000\nDeath benefit US$100,000\nMonthly premium: $85.00");
     const unset = await household("Test household bare dollar, no setting", null, plain);
 
     await test("a bare '$' premium in a US$ household is counted in USD, and says the currency is from the settings", async () => {
@@ -50,12 +53,21 @@ async function main() {
       assert.equal(Math.round(s.annual), 85 * 12);
       assert.equal(s.items[0]?.currency, "USD");
       assert.equal(s.items[0]?.currencyStated, true);
-      assert.match(s.note ?? "", /Example Term Life: currency from your account settings, as its document prints none\./);
+      assert.equal(s.items[0]?.detail, "Currency from your account settings");
+      assert.equal(s.note, null, "nothing is listed as not counted: " + s.note);
+      assert.equal(s.complete, true);
     });
-    await test("a document that prints another currency is never relabelled", async () => {
+    await test("a page that letters S$ gives the bare premium S$, as Coverage does, with no settings line", async () => {
       const s = await summarisePremiums(other.id, other.member);
+      assert.equal(s.items[0]?.currency, "SGD", JSON.stringify(s.items[0]));
+      assert.equal(s.items[0]?.currencyStated, true);
+      assert.ok(!s.items[0]?.detail, "no settings line: " + s.items[0]?.detail);
+      assert.equal(Math.round(s.annual), 85 * 12);
+    });
+    await test("a page that letters two currencies keeps the premium unstated", async () => {
+      const s = await summarisePremiums(mixed.id, mixed.member);
       assert.equal(s.items[0]?.currencyStated, false, JSON.stringify(s.items[0]));
-      assert.doesNotMatch(s.note ?? "", /account settings/);
+      assert.ok(!s.items[0]?.detail);
     });
     await test("a household that has not chosen a currency keeps it unstated", async () => {
       const s = await summarisePremiums(unset.id, unset.member);
