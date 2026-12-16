@@ -97,8 +97,11 @@ export function HomeAttention() {
   const loaded = policies !== null && claims !== null;
 
   if (!loaded || !items.length) return null;
-  return <section className="section home-attention" data-testid="home-attention" aria-label="What needs your attention">
-    <h2 className="home-attention-title">Needs your attention <span>{items.length}</span></h2>
+  // A member can't enter a password or read a document again: when every item is the owner's to do, the heading says so
+  // instead of asking for the member's attention (TE2 round 36 #11).
+  const heading = !canManage && items.every((i) => i.key === "locked" || i.key === "failed") ? "Waiting on the household owner" : "Needs your attention";
+  return <section className="section home-attention" data-testid="home-attention" aria-label={heading}>
+    <h2 className="home-attention-title">{heading} <span>{items.length}</span></h2>
     <ul className="home-attention-list">{items.slice(0, 5).map((i) => <li key={i.key} className={i.tone}>
       <Link href={i.href}><span className="home-attention-text"><strong>{i.title}</strong><small>{i.detail}</small></span><span className="home-attention-action">{i.action} ›</span></Link>
     </li>)}</ul>
