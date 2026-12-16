@@ -2968,6 +2968,13 @@ const readConditions = (v: unknown): ModelStatement["conditions"] => (Array.isAr
 /** Whether a sentence asks something. */
 const asks = (sentence: string) => /\?["”’)\]]*\s*$/.test(sentence.trim());
 /** Text without the sentences that ask something; those are reported. Questions go only in "question" (one at most). */
+const askWords = (t: string) => t.toLowerCase().replace(/[\u2019']s\b/g, "").match(/[a-z]+/g) ?? [];
+/** Words of asking for more, around the facts asked for: "please tell me …, and I can be more exact". */
+const ASK_STOCK = new Set(("please tell let me us dearpolicy know give send share you your i we can could be more exact precise accurate so that then "
+  + "and or the a an it is was were who whom what which when whether how long if this that answer").split(" "));
+/** A sentence whose ask is for the household to tell DearPolicy more: "tell me …", "let me know …", "give me …",
+ * "share …", "send me the details …", with an optional "If …, " before it. */
+const TELL_ME = /^(?:if\b[^,]*,\s*)?(?:please\s+)?(?:tell|let)\s+(?:me|us|dearpolicy)\b|^(?:if\b[^,]*,\s*)?(?:please\s+)?(?:give|send|share)\s+(?:me|us)\b/i;
 function withoutQuestions(text: string, dropped: string[]): string {
   return withoutOrphans(sentences(text ?? ""), asks, dropped);
 }
@@ -3161,7 +3168,10 @@ export function libraryGroups(household: Household, docs: HouseholdDocument[], l
 function libraryList(household: Household, person: string): string {
   const docs = household.documents.filter((d) => !d.supersededAt && d.linkedPeople.some((p) => baseName(p) === person));
   if (!docs.length) return `No document is linked to ${person} in DearPolicy.`;
-  const named = (d: HouseholdDocument) => fileTitle(household, d);
+  // A file that is still being read, on hold or could not be read says so: a list never reads as if it can be relied on
+  // (TE2 #936 M2: a failed upload listed like a read one).
+  const state = (d: HouseholdDocument) => stillReading(d) ? " (still being read)" : onHold(d) ? " (on hold)" : unreadable(d) ? " (could not be read)" : "";
+  const named = (d: HouseholdDocument) => fileTitle(household, d) + state(d);
   return `${person} has ${docs.length} document${docs.length === 1 ? "" : "s"} linked in DearPolicy: ${docs.map(named).join("; ")}.`;
 }
 
@@ -3371,6 +3381,15 @@ function basisOf(household: Household, c: Checked): string {
   return `${po.percent}% of ${c.person}'s ${cover ? cover + " " : ""}sum insured of ${formatMoney(currencyOf(po.baseAmount, c.base.found.excerpt, bdoc, c.base.found.page).sign, moneyFiguresIn(po.baseAmount)[0].value)} (${docLabel(household, bdoc)}, page ${c.base.found.page}${asOf})`;
 }
 
+/** A question for the household's list of documents: what/which/list/show … documents, files, uploads, the library or
+ * what is on file. */
+const INVENTORY_ASK = /^\s*(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?(?:what(?:[\u2019']s|\s+is|\s+are)?|which|list|show(?:\s+me)?|tell\s+me)\b[^?.!]*\b(?:documents?|files|uploads?|uploaded|paperwork|library|on\s+file)\b/i;
+/** Words that make it a question about what the documents say, not which documents there are. */
+const INVENTORY_NOT = /\b(?:cover(?:s|ed|age)?|pay(?:s|out)?|paid|claim\w*|benefits?|waiting|exclu\w+|conditions?|say|says|mention\w*|amount|limit|premium\w*|sum|deductible|excess|enough)\b/i;
+/** A point about whose files are whose ("Desmond has the … schedule"), not about cover. */
+const FILE_POINT = /\b(?:has|have|holds?|owns?|linked|uploaded|on\s+file)\b[^.;]*\b(?:documents?|files?|schedules?|certificates?|wordings?|booklets?|summar(?:y|ies)|leaflets?|policies|policy|uploads?|invoices?|receipts?|statements?)\b/i;
+/** One relative, named by relationship rather than by name. */
+const RELATIVE_WORDS = /\b(?:husband|wife|spouse|partner|son|daughter|child|kids?|baby|mother|mum|mom|father|dad|brother|sister|grand(?:mother|father|ma|pa|son|daughter|child)|(?:mother|father|son|daughter|brother|sister)-in-law)(?:[\u2019']s)?\b/i;
 /** Words that point at people without naming them: relationships and groups, in any household. */
 const PEOPLE_WORDS = /\b(?:husband|wife|spouse|partner|son|daughter|child|children|kids?|baby|babies|mother|mum|mom|father|dad|parents?|brother|sister|sibling|grand(?:mother|father|ma|pa|son|daughter|child|children|parents?)|in-laws?|family|we|us|our|both|everyone|everybody|all of us)\b/i;
 /** `written` is what the household wrote in this conversation (this question first): a stay length is taken only from it. */
@@ -3384,6 +3403,19 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
   const read = proseRead(household);
   const library = libraryClaimsRead(household, report.sentencesLeftOut);
   const aboutFiles = new Set<number>();
+  /** A question for the household's documents as a whole ("What documents do we have?"), naming no one. */
+  // "What's in our library?" counts too (TE2 #936 M1). A question about one relative ("my son's documents") does not: it
+  // names someone, even without a name (TE2 #936 L1). A question about policies is about cover, not the list of files.
+  // Only a question for the list itself ("What documents do we have?", "Show me everything we've uploaded"): never one that
+  // asks what the documents say about cover, pay, claims or terms (Critic #936 MED: "What am I covered for in our documents?").
+  const inventory = INVENTORY_ASK.test(written[0] ?? "") && !INVENTORY_NOT.test(written[0] ?? "") && !READ_STATUS.test(written[0] ?? "")
+    && membersNamedIn(household, written[0] ?? "").length === 0 && !RELATIVE_WORDS.test(written[0] ?? "");
+  /** A point about one person's files becomes that person's list, as the library records it (once per person). */
+  const listPerson = (st: ModelStatement, whose: string): true => {
+    const key = -2 - household.members.findIndex((m) => baseName(m.name) === whose);
+    if (!aboutFiles.has(key)) { aboutFiles.add(key); checked.push({ s: { ...st, text: libraryList(household, whose), person: null, conditions: [], alternativeGroup: null }, found: null, amount: null, person: null, note: null, libraryPerson: whose }); }
+    return true;
+  };
   /** Texts written here from the library's own record: never held to that record again. */
   const fromRecord = new Set<string>();
   /** A statement with no person whose quote is one member's own document: the cards it adds (those not in `had`) that have
@@ -3550,6 +3582,13 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
       }
       checked.push({ s: st, found: at, amount: r.amount, person, note: null, base: r.base ?? null, whole, stay: !r.amount.illustration && (st.perDay || !model.statements.some((x) => x.perDay)) ? stayPays(st, at, household, r.amount, written) : null, count: st.perDay || st.ofBill ? null : countPays(at, household, r.amount, written, st.conditions, st.rowConditions), bill: st.ofBill && !r.amount.illustration ? billAgainst(st, at, household, r.amount, written) : null });
     } else if (st.kind === "fact") {
+      // "What documents do we have?" naming no one: a point about one person's files is that person's list as the library
+      // records it, even when it quotes a page; the model's own pick of files left some out (live 16 Dec: "Desmond has the
+      // ... schedule" named 2 of his 11 documents).
+      if (found && inventory && !st.amount && FILE_POINT.test(st.text)) {
+        const named = membersNamedIn(household, st.text);
+        if (named.length === 1 && listPerson(st, named[0])) continue;
+      }
       if (!found) {
         // A point about a file itself (whether it could be read, whom it is linked to) has no words on any page to quote: it
         // is stated from the library's own record of that file instead, in the server's words (release-set E2, E3).
@@ -3563,11 +3602,7 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
         // For a question about the documents, a point about one person's files is that person's list, as the library records it.
         const named = membersNamedIn(household, st.text);
         const whose = person ?? (named.length === 1 ? named[0] : null);
-        if (di < 0 && aboutLibrary(written[0] ?? "") && whose) {
-          const key = -2 - household.members.findIndex((m) => baseName(m.name) === whose);
-          if (!aboutFiles.has(key)) { aboutFiles.add(key); checked.push({ s: { ...st, text: libraryList(household, whose), person: null, conditions: [], alternativeGroup: null }, found: null, amount: null, person: null, note: null, libraryPerson: whose }); }
-          continue;
-        }
+        if (di < 0 && aboutLibrary(written[0] ?? "") && whose && listPerson(st, whose)) continue;
         // A point about several files at once ("The other documents (D1, D2, ...) were read") is stated as the library's count.
         if (di < 0 && /\bD\d+\b/.test(st.text) && ABOUT_FILE.test(st.text)) {
           if (!aboutFiles.has(-1)) { aboutFiles.add(-1); checked.push({ s: { ...st, text: libraryCount(household), person: null, conditions: [], alternativeGroup: null }, found: null, amount: null, person: null, note: null, libraryCount: true }); }
@@ -3597,6 +3632,28 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
       const point = { s: { ...base, kind: "fact", text: libraryFact(household, d), person: null, conditions: [], alternativeGroup: null }, found: null, amount: null, person: null, note: null, libraryDoc: di } as Checked;
       checked.push(point); filePoints.push(point); aboutFiles.add(di);
     });
+  }
+  // Once one person's list is given for "What documents do we have?", every person with documents gets theirs, after it,
+  // and a document linked to no one is said too: an inventory answer never leaves a document out (live 16 Dec: CareShield
+  // Life, the information booklet and others went unnamed).
+  if (inventory && checked.some((c) => c.libraryPerson)) {
+    const at = checked.length - [...checked].reverse().findIndex((c) => c.libraryPerson);
+    const template = checked[at - 1];
+    const live = household.documents.filter((d) => !d.supersededAt);
+    const more: Checked[] = [];
+    for (const m of household.members) {
+      const whose = baseName(m.name), key = -2 - household.members.indexOf(m);
+      if (aboutFiles.has(key) || !live.some((d) => d.linkedPeople.some((p) => baseName(p) === whose))) continue;
+      aboutFiles.add(key);
+      more.push({ ...template, s: { ...template.s, text: libraryList(household, whose) }, libraryPerson: whose });
+    }
+    household.documents.forEach((d, di) => {
+      if (d.supersededAt || d.linkedPeople.length || aboutFiles.has(di)) return;
+      aboutFiles.add(di);
+      const point = { ...template, s: { ...template.s, text: libraryFact(household, d) }, libraryPerson: undefined, libraryDoc: di } as Checked;
+      more.push(point); filePoints.push(point);
+    });
+    checked.splice(at, 0, ...more);
   }
   report.filesListed = [...new Set(filePoints.map((c) => household.documents[c.libraryDoc!].policyId))];
   // With every file not read in full listed from the record, the model's own count of them goes from the bottom line: one
@@ -3791,11 +3848,23 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
   let bottomLine = library(withoutMoney(withoutQuestions(model.bottomLine, report.questionsLeftOut), report.sentencesLeftOut, read));
   if (recordListsAll) bottomLine = withoutFileCounts(bottomLine, report.sentencesLeftOut);
   const labelled = labelledNumbersRead(citations);
-  const nextSteps = model.nextSteps.map((x) => withoutMoney(withoutQuestions(x, report.questionsLeftOut), report.sentencesLeftOut, (t) => read(labelled(t)))).filter(Boolean);
+  // Beside the answer's own question, a step that only asks the household to tell DearPolicy more ("If a stay is coming,
+  // tell me who it is for…") says the question again (DC, 16 Dec: no line twice; live "What am I covered for if I'm
+  // hospitalised?"). Only a whole step whose ask is to tell or let DearPolicy know; any other step stays.
+  // Only when nothing is left but the ask for the question's own facts: every word, once "If …," and the "tell me" opener
+  // are taken out, is a word of the question or a word of asking (TE2 #933: "… and send the original bill to the insurer
+  // within 30 days" or "tell me the hospital name" carry more, and stay).
   // One question back at most: the first one the model asks; any further question is left out.
   const asked = model.question ? sentences(model.question).filter(asks) : [];
   report.questionsLeftOut.push(...asked.slice(1));
   const question = asked.length ? withoutMoney(asked[0], report.sentencesLeftOut, read) : "";
+  // Only the question that is shown counts: a model question with no "?" is not shown, so its tell-me step stays
+  // (Critic #933 MED).
+  const qWords = new Set(askWords(question));
+  const asksAgain = (t: string) => !!question && sentences(t).every((x) => TELL_ME.test(x)
+    && askWords(x.replace(/^(?:if\b[^,]*,\s*)/i, "")).every((w) => qWords.has(w) || ASK_STOCK.has(w)));
+  const nextSteps = model.nextSteps.filter((x) => { if (asksAgain(x)) { report.sentencesLeftOut.push(x); return false; } return true; })
+    .map((x) => withoutMoney(withoutQuestions(x, report.questionsLeftOut), report.sentencesLeftOut, (t) => read(labelled(t)))).filter(Boolean);
   const shownAmounts = statements.filter((s) => s.amount).length;
   // The finding about a bill the household gave leads a dropped bottom line, unless an amount shown for that person may
   // pay it (Critic R77-2, TE #91 Q9).
