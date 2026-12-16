@@ -8,6 +8,7 @@
   "scripts": {
     "chat:kin-words-test": "node --import tsx scripts/chat/kin-words-test.ts",
     "chat:asker-test": "node --import tsx scripts/chat/asker-test.ts",
+    "chat:bare-cover-test": "node --import tsx scripts/chat/bare-cover-test.ts",
     "chat:no-docs-hedge-test": "node --import tsx scripts/chat/no-docs-hedge-test.ts",
     "dev": "next dev",
     "build": "next build",
@@ -172,6 +173,7 @@
     "documents:printed-shapes-test": "node --import tsx scripts/documents/printed-shapes-test.ts",
     "documents:amount-whole-test": "node --import tsx scripts/documents/amount-whole-test.ts",
     "home:ask-examples-test": "node --import tsx scripts/home/ask-examples-test.ts",
+    "schedule:retry-outcome-test": "node --import tsx scripts/schedule/retry-outcome-test.ts",
     "documents:review-note-test": "node --import tsx scripts/documents/review-note-test.ts",
     "documents:asks-reread-test": "node --import tsx scripts/documents/asks-reread-test.ts",
     "documents:ocr-not-read-test": "node --import tsx --test scripts/documents/ocr-not-read-test.ts",
@@ -229,6 +231,7 @@
     "benefit-table:policy-premiums-test": "node --import tsx scripts/benefit-table/policy-premiums-test.ts",
     "benefit-table:row-status-test": "node --import tsx scripts/benefit-table/row-status-test.ts",
     "benefit-table:restated-sum-test": "node --import tsx scripts/benefit-table/restated-sum-test.ts",
+    "benefit-table:premium-row-test": "node --import tsx scripts/benefit-table/premium-row-test.ts",
     "family:opening-person-test": "node --import tsx scripts/family/opening-person-test.ts",
     "benefit-table:not-in-force-test": "node --import tsx scripts/benefit-table/not-in-force-test.ts",
     "benefit-table:field-line-sum-test": "node --import tsx scripts/benefit-table/field-line-sum-test.ts",
