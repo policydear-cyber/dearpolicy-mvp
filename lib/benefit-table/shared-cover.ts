@@ -9,6 +9,9 @@
 import { money, shortFigure, type SummaryRow } from "@/lib/benefit-table/headline";
 import { sameName, sharedPolicyNote, sharedPolicyText } from "@/lib/policies/shared-policy";
 
+/** A name as a run of plain words, for "names this person" checks: case, punctuation and spacing aside. */
+const nameKey = (s: string) => s.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
 type CoverLike = { coverKey: string; sumInsured: number | null; currency: string | null; source: { documentId: string } };
 type PersonLike = { id: string; name: string; covers: CoverLike[] };
 
@@ -31,5 +34,11 @@ export function sharedCoverText(people: PersonLike[], person: { id: string; name
   // The row text says a figure the way shortFigure does ("$100,000 (currency not stated)" when its page states none).
   const asRows = sum == null ? null : money(sum, cover.currency) + (cover.currency ? "" : " (currency not stated)");
   if (asRows && rows.every((r) => shortFigure(r).text === asRows)) return null;
+  // Every row names THIS person, and no one else ("for employee Daniel Tan" on Daniel's card): no amount can be read as
+  // someone else's, so the doubt is not added (TE2 round 36 #3). A row naming no one, another person, or two, keeps the
+  // sentence: a figure printed for someone else under this card is the case it exists for (Critic #955 MED 1).
+  const own = nameKey(person.name), otherNames = people.filter((p) => p.id !== person.id).map((p) => nameKey(p.name)).filter(Boolean);
+  const ownRow = (r: SummaryRow) => { const q = ` ${nameKey(`${r.benefit} ${r.qualifier ?? ""}`)} `; return !!own && q.includes(` ${own} `) && !otherNames.some((n) => n !== own && q.includes(` ${n} `)); };
+  if (rows.every(ownRow)) return null;
   return sharedPolicyText(note, person.name, "an amount listed below");
 }

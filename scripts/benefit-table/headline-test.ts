@@ -3,7 +3,7 @@
  *   npm run benefit-table:headline-test */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { bySection, keyBenefits, LONG_CONDITION, MAX_KEY, MAX_KEY_AS_CHARGED, rowDetail, shortFigure, splitRowDetail, type SummaryRow } from "@/lib/benefit-table/headline";
+import { bySection, hidesNoSumLine, keyBenefits, LONG_CONDITION, MAX_KEY, MAX_KEY_AS_CHARGED, rowDetail, shortFigure, splitRowDetail, type SummaryRow } from "@/lib/benefit-table/headline";
 import { kindsOfTable } from "@/components/cover-kinds";
 
 let passed = 0;
@@ -163,6 +163,38 @@ test("the cover's own name decides the kind, and a home-care benefit is not home
 test("headline.ts takes only types from assemble.ts", () => {
   const src = readFileSync(new URL("../../lib/benefit-table/headline.ts", import.meta.url), "utf8");
   for (const m of src.matchAll(/^import\s+(.*?)\s+from\s+["']([^"']+)["']/gm)) if (!/^type\s/.test(m[1])) assert.doesNotMatch(m[2], /assemble|db|policies|linking/, m[0]);
+});
+
+test("a deductible, co-payment or excess limit is never 'Up to' like a payout; a benefit's limit keeps it (TE2 round 36 #5)", () => {
+  const upTo = (benefit: string) => shortFigure(row(benefit, { pays: "up_to", figure: { kind: "printed", amount: 3000, currency: "SGD", unit: "up_to" } } as Partial<SummaryRow>)).text;
+  assert.equal(upTo("Co-payment cap per policy year"), "S$3,000");
+  assert.equal(upTo("Deductible"), "S$3,000");
+  assert.equal(upTo("Co-insurance limit"), "S$3,000");
+  assert.equal(upTo("Excess per claim"), "S$3,000");
+  assert.equal(upTo("Hospital and Surgical Benefit"), "Up to S$3,000");
+  assert.equal(upTo("Hospital deductible"), "S$3,000");
+  // The real round 36 label: judged on its limit after the colon; "co-pay" is co-payment (TE2 #955).
+  assert.equal(upTo("ShieldCare Co-pay Rider: co-payment cap per policy year"), "S$3,000");
+  assert.equal(upTo("Co-pay cap"), "S$3,000");
+  // ...but a label whose first part says the row pays keeps "Up to" (Critic #955).
+  for (const payout of ["Deductible Reimbursement Rider: deductible", "Rider pays: Deductible", "Co-payment Waiver Rider: Co-payment", "Benefit: Co-payment", "Cash benefit: copay",
+    // Payout rows from the accuracy loop's review of #957.
+    "Accident medical expenses in excess of MediShield", "Medical expenses excess of other insurance", "Medical Expenses Excess", "Excess hospital days",
+    "Excess of loss", "Deductible/excess compensation", "Deductible: maximum payout"])
+    assert.equal(upTo(payout), "Up to S$3,000", payout);
+  // A benefit that pays the household's share is a payout: its limit stays "Up to" (Critic #955 MED 2).
+  for (const payout of ["Deductible rider: pays the deductible", "Co-payment waiver benefit", "Reimbursement of deductible", "Excess", "Deductible cover", "Co-insurance refund", "Excess protector",
+    // TE2 #955: travel and motor payout lines name the share but pay it.
+    "Rental vehicle excess", "Excess protection benefit", "Deductible reimbursement", "Loss of deposit or excess cover", "Excess insurance"])
+    assert.equal(upTo(payout), "Up to S$3,000", payout);
+});
+
+test("'Sum insured not printed' hides beside a hospital plan's own limits, never on a card with a life or CI row (TE2 #955)", () => {
+  const amt = { kind: "printed", amount: 3000, currency: "SGD", unit: "up_to" } as SummaryRow["figure"];
+  assert.equal(hidesNoSumLine([row("Ward and room", { figure: amt } as Partial<SummaryRow>)]), true);
+  assert.equal(hidesNoSumLine([row("Ward and room", { figure: amt } as Partial<SummaryRow>), row("Early critical illness", { figure: amt } as Partial<SummaryRow>)]), false);
+  assert.equal(hidesNoSumLine([row("Daily cash", { figure: amt, section: "Death benefit" } as Partial<SummaryRow>)]), false);
+  assert.equal(hidesNoSumLine([charged("Ward and room")]), false);
 });
 
 console.log(`benefit-table headline: ${passed} passed, ${failures.length} failed`);
