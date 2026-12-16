@@ -80,6 +80,28 @@ async function main() {
       assert.equal(s.complete, true, "a lapsed policy left out does not make the total 'so far'");
       assert.equal(s.uploadCanHelp, false, "no upload ask for a policy its document says lapsed");
     });
+    // A family statement (TE2 #965 re-check): Robin's plan lapsed on page 1; Kim's plan on page 2 of the same file is in force.
+    // Kim's summary holds only Kim's row, so the lapse must be matched against every person's records from the file.
+    const kim = { id: (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,'spouse') RETURNING id", [id, "Kim Vale"])).rows[0].id, display_name: "Kim Vale", preferred_name: null, relationship: "spouse" };
+    for (const numbered of [true, false]) {
+      const fid = randomUUID(), n = (x: string) => numbered ? x : null;
+      await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
+        VALUES($1,$2,$3,'Family statement','Example Health Co',NULL,'Health',$4,$4,'ready','scan_clean',true,'personal_schedule',95)`, [fid, id, member.id, `${fid}.pdf`]);
+      for (const m of [member.id, kim.id]) await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [fid, m, id]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3),($1,$2,2,$4)", [id, fid,
+        `Example FamCare${numbered ? ", policy EX-1401" : ""}, insured Robin Vale\nMonthly premium: USD 59.00\nThis policy lapsed on 1 March 2026.`,
+        `Example FamTerm${numbered ? ", policy EX-1402" : ""}, insured Kim Vale\nMonthly premium: USD 40.00`]);
+      await query("INSERT INTO premium_records(account_id,policy_id,family_member_id,amount,currency,frequency,source_document_id,source_page,policy_number,product_name) VALUES($1,$2,$3,59,'USD','monthly',$2,1,$4,'Example FamCare'),($1,$2,$5,40,'USD','monthly',$2,2,$6,'Example FamTerm')", [id, fid, member.id, n("EX-1401"), kim.id, n("EX-1402")]);
+      for (const memo of [undefined, {}]) await test(`family statement${numbered ? "" : " with no numbers"}: Kim's in-force plan is counted, Robin's lapsed one is not (${memo ? "household memo" : "one person"})`, async () => {
+        const k = await summarisePremiums(id, kim, undefined, memo);
+        assert.equal(Math.round(k.annual), 40 * 12, "Kim: " + JSON.stringify(k.items.map((i) => [i.product_name, i.annual])) + " " + k.note);
+        assert.ok(!/lapsed/.test(k.note ?? ""), "no lapse note for Kim: " + k.note);
+        const r = await summarisePremiums(id, member, undefined, memo);
+        assert.ok(!r.items.some((i) => i.product_name === "Example FamCare"), "Robin's lapsed plan is left out");
+      });
+      await query("DELETE FROM premium_records WHERE policy_id=$1", [fid]); await query("DELETE FROM policy_pages WHERE policy_id=$1", [fid]);
+      await query("DELETE FROM policy_members WHERE policy_id=$1", [fid]); await query("DELETE FROM policies WHERE id=$1", [fid]);
+    }
   } finally {
     for (const t of ["premium_records", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);
     await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined);
