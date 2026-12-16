@@ -52,6 +52,14 @@ check("whom a file was uploaded for is said as one contrast with whom it is link
   assert.doesNotMatch(libraryFact(HOUSE, HOUSE.documents[3]), /\. It was uploaded for/);
   assert.match(libraryFact(HOUSE, doc(7, { name: "Loose.pdf", linkedPeople: [] })), /not linked to anyone[^\n]*uploaded for Rowan Hartley/);
 });
+check("a file linked to the person it was uploaded for does not repeat whom it is linked to (DC, 16 Dec: high-value lines only)", () => {
+  const plain = libraryFact(HOUSE, HOUSE.documents[2]);
+  assert.match(plain, /Plan W/);
+  assert.doesNotMatch(plain, /linked/, plain);
+  // News stays: linked to nobody, or linked to someone other than the person it was uploaded for.
+  assert.match(libraryFact(HOUSE, doc(7, { name: "Loose.pdf", linkedPeople: [] })), /not linked to anyone/);
+  assert.match(libraryFact(HOUSE, HOUSE.documents[3]), /linked to Mei Hartley in DearPolicy, but it was uploaded for Rowan Hartley/);
+});
 check("a question not about reading lists only what the model named (negative control)", () => {
   const { answer } = verifyAnswer(HOUSE, { bottomLine: "", nextSteps: [], question: null, statements: [st("Plan E is linked to Mei.", "D4")] }, ["Which documents are linked to Mei?"]);
   const t = answer.statements!.map((x) => x.text).join("\n");

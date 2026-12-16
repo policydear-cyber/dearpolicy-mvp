@@ -3096,7 +3096,10 @@ export function libraryFact(household: Household, d: HouseholdDocument): string 
   // A linked file uploaded for someone else says it as one contrast, as libraryGroups does ("It is linked to Mei, but it
   // was uploaded for Rowan"), never as two flat sentences that read as a contradiction (launch checklist C10).
   const apart = uploadedApart(d);
-  const linked = d.linkedPeople.length ? ` It is linked to ${d.linkedPeople.map(baseName).join(" and ")} in DearPolicy${apart ? `, but it was uploaded for ${baseName(d.uploadedFor!)}` : ""}.`
+  // Who a file is linked to is said only when it is news: linked to nobody, or uploaded for someone it is not linked to.
+  // Said of every file, "It is linked to Alex and Jamie in DearPolicy." repeated under each reading line and told the
+  // household nothing it asked (DC, 16 Dec: every line shown must be of high value; live "which couldn't be read?").
+  const linked = d.linkedPeople.length ? (apart ? ` It is linked to ${d.linkedPeople.map(baseName).join(" and ")} in DearPolicy, but it was uploaded for ${baseName(d.uploadedFor!)}.` : "")
     : ` It is not linked to anyone in DearPolicy; it can be linked on the Documents page.${apart ? ` It was uploaded for ${baseName(d.uploadedFor!)}.` : ""}`;
   return `${read}${benefits}${review}${linked}`;
 }

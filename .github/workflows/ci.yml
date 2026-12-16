@@ -737,6 +737,9 @@ jobs:
       - name: An overview answer reads as a list of its policies; no 'also linked to' document lists
         run: npm run simple:lead-list-test
 
+      - name: "Reading-status lines: every file not read in full; whom it is linked to only when that is news"
+        run: npm run simple:read-status-test
+
       - name: "\"Every document was read\" names the documents read only in part or not read"
         run: npm run simple:every-read-in-part-test
 
