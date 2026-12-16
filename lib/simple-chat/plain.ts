@@ -31,6 +31,11 @@ export function plainWords(text: string): string {
 
 /** The label under a benefit's printed terms when nothing has been worked out for the household's case. */
 export const TERMS_LABEL = "Depends on your case";
+/** The reason the simple chat gives for every question it asks. It says nothing the label above the question ("A fact
+ * that changes this answer") does not, so the page does not draw it (DC, 16 Dec: every line shown must be of high value). */
+export const GENERIC_QUESTION_WHY = "This helps me answer from the right part of your documents.";
+/** A question's reason, unless it is the generic one. */
+export const questionWhy = (why: string | null | undefined) => why && why.trim() !== GENERIC_QUESTION_WHY ? why : "";
 
 /** A question about what to do now or next: the steps come before the amounts. */
 export const asksWhatToDo = (q: string | undefined | null) =>

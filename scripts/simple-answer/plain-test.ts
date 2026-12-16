@@ -7,7 +7,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AnswerCards, type AnswerStatement, type StructuredAnswer } from "@/components/answer-cards";
 import { customerAnswerText } from "@/components/customer-text";
-import { asksWhatToDo, mergeSamePerson, plainWords, stripMarks } from "@/lib/simple-chat/plain";
+import { asksWhatToDo, mergeSamePerson, plainWords, stripMarks, GENERIC_QUESTION_WHY, questionWhy } from "@/lib/simple-chat/plain";
 import { contactsOnPage, pick } from "@/lib/simple-chat/insurer-contacts";
 import { personalFileName } from "@/lib/simple-chat/verify";
 
@@ -125,10 +125,15 @@ t("'the insurer decides which applies' reads as depending on the case; a claim d
   assert.equal(plainWords("Premium cessation age 65"), "The age premiums stop 65");
   assert.equal(plainWords("The court decides which applies."), "The court decides which applies.");
 });
-t("a benefit's printed terms are labelled 'Depends on your case', not the old phrase", () => {
+t("a benefit's printed terms carry no label: neither 'Depends on your case' nor the old phrase (DC, 16 Dec)", () => {
   const out = html([card("a", "Tan Desmond")]);
-  assert.match(out, /Depends on your case/);
+  assert.doesNotMatch(out, /Depends on your case/);
   assert.doesNotMatch(out, /not worked out for this case/);
+});
+t("a question's generic reason is not drawn; a specific one is (DC, 16 Dec)", () => {
+  assert.equal(questionWhy(GENERIC_QUESTION_WHY), "");
+  assert.equal(questionWhy(null), "");
+  assert.equal(questionWhy("The deadline counts from the accident date."), "The deadline counts from the accident date.");
 });
 t("markers in a card's own conditions and basis are not drawn", () => {
   const out = html([card("a", "Tan Desmond", { basis: "Simple Fracture: Arm# of S$5,000", conditions: ["Applies to Leg^ fractures."] })]);

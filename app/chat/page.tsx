@@ -21,7 +21,7 @@ import { AnswerWait,isAnswerStage,type AnswerStageId } from "@/components/answer
 import { SourceList } from "@/components/source-list";
 import { AnswerCards,showsCards } from "@/components/answer-cards";
 import { InsurerContacts } from "@/components/insurer-contacts";
-import { asksWhatToDo } from "@/lib/simple-chat/plain";
+import { asksWhatToDo, questionWhy } from "@/lib/simple-chat/plain";
 import { GENERIC_DISCLAIMER } from "@/lib/chat/generic-disclaimer";
 import { StoppedNotice,isStopped } from "@/components/answer-stopped";
 import { LearnLinks } from "@/components/learn-links";
@@ -507,7 +507,7 @@ function ChatContent(){
           {message.answer?.invalidated?<div className="alert" role="note" data-testid="answer-invalidated" data-reason={message.answer.invalidated.reason}><strong>{message.answer.invalidated.reason==="superseded"?"Replaced.":"Out of date."}</strong> {({policy_deleted:"A policy document this answer relied on has been deleted, so it no longer describes your cover.",documents_added:"Documents have been added since this answer, so it may no longer be right.",person_unlinked:"Someone this answer was about has since been removed from the document it relied on.",superseded:"This answer was replaced by the corrected answer below."} as Record<string,string>)[message.answer.invalidated.reason]??"This answer no longer describes your cover."}</div>:null}
           {/* dj-live-3: while a question is open, the supported practical steps are shown ahead of it (never collapsed behind it). */}
           {(()=>{const steps=uniqueSteps(message.answer?.nextSteps);return message.answer?.questions.length?<>{steps.length?<div className="next-steps" data-testid="next-step"><strong>{steps.length>1?"Next steps":"Next step"}</strong>{steps.length>1?<ol>{steps.map((step,i)=><li key={i} data-testid="next-step-item">{shown(step)}</li>)}</ol>:<p data-testid="next-step-item">{shown(steps[0])}</p>}</div>:null}<InsurerContacts contacts={message.answer.insurerContacts}/></>:null;})()}
-          {message.answer?.questions.map(q=><div className="fact-question" key={q.id} id={factQuestionId(message.id??String(index),q.id)}><div className="question-label">A fact that changes this answer</div><strong>{shown(q.text)}</strong><small>{shown(q.why)}</small>
+          {message.answer?.questions.map(q=><div className="fact-question" key={q.id} id={factQuestionId(message.id??String(index),q.id)}><div className="question-label">A fact that changes this answer</div><strong>{shown(q.text)}</strong>{questionWhy(q.why)?<small>{shown(questionWhy(q.why))}</small>:null}
             <div className="quick-replies">{(q.id==="claim_person"||q.id==="rag_person")&&message.answer?.personCandidates?.length?message.answer.personCandidates.map(p=><button key={p.id} disabled={busy||index!==messages.length-1} onClick={()=>void sendText(p.label,p.id)}>{p.label}</button>):q.options?.map(option=><button key={option} disabled={busy||index!==messages.length-1} onClick={()=>void sendText(option)}>{option}</button>)}</div>
             {/* A date or a free-text fact is answered in place: the reply
                 restates the question so the fact it answers is unambiguous. */}
@@ -523,7 +523,7 @@ function ChatContent(){
             const remaining=plans.reduce((n,plan)=>n+plan.nextQuestions.length,0)-1;
             const reply=(text:string)=>void sendText(q.text.replace(/\?\s*$/,"")+": "+text);
             const locked=busy||index!==messages.length-1;
-            return <div className="fact-question" key={q.id}><div className="question-label">{active.subjectName?active.subjectName+" · ":""}{active.label}{remaining>0?` · ${remaining} more question${remaining===1?"":"s"} after this`:""}</div><strong>{shown(q.text)}</strong><small>{shown(q.why)}</small>
+            return <div className="fact-question" key={q.id}><div className="question-label">{active.subjectName?active.subjectName+" · ":""}{active.label}{remaining>0?` · ${remaining} more question${remaining===1?"":"s"} after this`:""}</div><strong>{shown(q.text)}</strong>{questionWhy(q.why)?<small>{shown(questionWhy(q.why))}</small>:null}
               {q.type==="yes_no"?<div className="quick-replies">{["Yes","No","Not sure"].map(option=><button key={option} disabled={locked} onClick={()=>reply(option)}>{option}</button>)}</div>
               :q.type==="choice"&&q.options?.length?<div className="quick-replies">{q.options.map(option=><button key={option} disabled={locked} onClick={()=>reply(option)}>{option}</button>)}</div>
               :<InlineAnswer kind={q.type==="date"?"date":"text"} disabled={locked} onSubmit={reply} />}
