@@ -69,6 +69,13 @@ test("C4 control: a count said of two members together is not read as either one
   const s = "Grace and Daniel are linked to 1 of them.";
   assert.equal(bottom(s), s);
 });
+for (const s of ["Daniel has 3 linked funds.", "Grace has 4 linked riders on Heron Shield."])
+  test(`C5 control (TE2 F3): "${s}" is not a document count`, () => assert.equal(bottom(s), s));
+test("P6 \"2 of them are Daniel's and 4 are Grace's\": the second clause is checked too", () => {
+  const out = bottom("2 of them are Daniel's and 4 are Grace's.");
+  assert.doesNotMatch(out, /4 are Grace's/);
+  assert.match(out, /Grace (?:Tern )?(?:is linked )?to 3\b/);
+});
 console.log(`linked count person first: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log(`  FAIL ${f}`);
 if (failures.length) process.exit(1);

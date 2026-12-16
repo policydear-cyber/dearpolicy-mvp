@@ -3214,12 +3214,12 @@ function linkCounts(live: HouseholdDocument[]): string {
 /** "Alex is linked to 12 of them and Jamie to 11", "Alex is linked to three documents": a count of one person's documents
  * said person first, which LINKED_COUNT ("3 of them are linked to Alex") does not read (live 16 Dec: "Desmond is linked
  * to 12 of them" above the server's list giving him 11). Each "to <count>" belongs to the one member named since the last. */
-const PERSON_LINKED = new RegExp(String.raw`\b(?:(?:is|are|was|were)\s+linked\s+to\s+(?:${COUNT_WORDS.join("|")}|\d{1,2})\s+(?:of\s+(?:them|these|those)|(?:uploaded\s+)?(?:documents?|files?|uploads?))|(?:has|have)\s+(?:${COUNT_WORDS.join("|")}|\d{1,2})\s+linked|(?:${COUNT_WORDS.join("|")}|\d{1,2})\s+of\s+(?:them|these|those)\s+(?:are|is|were|was)\s+[^.,;]*?'s)\b`, "i");
+const PERSON_LINKED = new RegExp(String.raw`\b(?:(?:is|are|was|were)\s+linked\s+to\s+(?:${COUNT_WORDS.join("|")}|\d{1,2})\s+(?:of\s+(?:them|these|those)|(?:uploaded\s+)?(?:documents?|files?|uploads?))|(?:has|have)\s+(?:${COUNT_WORDS.join("|")}|\d{1,2})\s+linked(?=\s*(?:$|[,.;]|and\b|to\b|(?:documents?|files?|uploads?)\b))|(?:${COUNT_WORDS.join("|")}|\d{1,2})\s+of\s+(?:them|these|those)\s+(?:are|is|were|was)\s+[^.,;]*?'s)\b`, "i");
 /** "to <count>" or "has <count>" only where a count of documents ends there (end of clause, "and", "of them", "documents",
  * "linked"): "Daniel's Heron Term pays up to 5 times the sum" is not a count (TE2 #923 F1). */
-const TO_COUNT = new RegExp(String.raw`\b(?:to|has|have)\s+(${COUNT_WORDS.join("|")}|\d{1,2})\b(?=\s*(?:$|[,.;]|and\b|of\s+(?:them|these|those)\b|(?:uploaded\s+)?(?:documents?|files?|uploads?)\b|linked\b))`, "gi");
+const TO_COUNT = new RegExp(String.raw`\b(?:to|has|have)\s+(${COUNT_WORDS.join("|")}|\d{1,2})\b(?=\s*(?:$|[,.;]|and\b|of\s+(?:them|these|those)\b|(?:uploaded\s+)?(?:documents?|files?|uploads?)\b|linked(?=\s*(?:$|[,.;]|and\b|to\b|(?:documents?|files?|uploads?)\b))))`, "gi");
 /** "4 of them are Grace's": the count first, the person after. */
-const COUNT_OWNED = new RegExp(String.raw`\b(${COUNT_WORDS.join("|")}|\d{1,2})\s+of\s+(?:them|these|those)\s+(?:are|is|were|was)\s+([^.,;]*?)'s\b`, "gi");
+const COUNT_OWNED = new RegExp(String.raw`\b(${COUNT_WORDS.join("|")}|\d{1,2})(?:\s+of\s+(?:them|these|those))?\s+(?:are|is|were|was)\s+([^.,;]*?)'s\b`, "gi");
 /** The record's own count for each member a person-first count names, or null when every count it says is right. */
 function personFirstCounts(household: Household, live: HouseholdDocument[], x: string): string | null {
   if (!PERSON_LINKED.test(x)) return null;
