@@ -38,6 +38,7 @@ import { recomputeCalculation } from "@/lib/claims/calc-record";
 import { dayEdgeExceptionsFromWording, dayRuleFromWording, distinctDayEdges } from "@/lib/claims/day-count";
 import { amountAppears, amountPrintedWith, benefitRowProblem, benefitWords, namesBenefit, negated, normalPassage, passageRows, printedPeriodsOf, rowCells } from "./assertions";
 import { currenciesStatedIn } from "@/lib/claims/currency-evidence";
+import { currenciesNamed, effectiveHouseholdCurrency, householdCurrencyPages } from "@/lib/documents/household-currency";
 import { cleanScannedLine, looksScanned } from "./scanned-text";
 import { checkUnitTerms } from "@/lib/claims/unit-terms";
 import { reconstructCellRoster } from "@/lib/claims/roster-layout";
@@ -420,6 +421,8 @@ export function periodFactor(from: FigurePeriod, to: FigurePeriod): number | nul
 // ---------------------------------------------------------------------------------------------------------
 
 type Doc = { id: string; owner: string; members: Set<string>; fileHash: string | null; superseded: boolean; usable: boolean; pages: Map<number, string>;
+  /** The text of the household's other active documents of the same policy number (its schedule, an endorsement). */
+  related?: string[];
   product: string | null; policyNumber: string | null; groupPolicyNumber?: string | null; role: string | null; effective: string | null; expiry: string | null };
 /** Every active document of the household (light: no pages), for an endorsement's link to the policy it amends. */
 type HouseDoc = { id: string; owner: string; members: Set<string>; product: string | null; policyNumber: string | null; role: string | null };
@@ -443,7 +446,9 @@ async function householdRemovedAmendment(accountId: string): Promise<boolean> {
   // Unknown (the query failed): never reject on it.
   return r ? !!r.rows[0]?.any : true;
 }
-type Ctx = { docs: Map<string, Doc>; people: Person[]; userFigures: StatedFigure[]; userNumbers: number[]; userText: string; householdTexts: string[]; house: HouseDoc[];
+type Ctx = { docs: Map<string, Doc>; people: Person[];
+  /** The currency the household set for its bare amounts (Account settings), or null when it has not chosen. */
+  householdCurrency?: string | null; userFigures: StatedFigure[]; userNumbers: number[]; userText: string; householdTexts: string[]; house: HouseDoc[];
   /** Round 8: for each cited active document, the removed amendments of its policy (metadata only). */
   removals: Map<string, AmendmentRemoval[]> };
 
@@ -466,22 +471,34 @@ async function loadContext(accountId: string, answer: ChatAnswer, userText: stri
   // Whether this household has any removed (deleted / superseded) amendment document at all -- asked in the same query
   // as the cited documents, so the metadata read below costs nothing for the many households that have none.
   let anyRemovedAmendment = false;
+  let householdCurrency: string | null = null;
   if (ids.length) {
-    const rows = (await query<{ id: string; owner: string; file_hash: string | null; superseded: boolean; usable: boolean; product: string | null; policy_number: string | null; group_policy_number: string | null; role: string | null; effective: string | null; expiry: string | null; removed_amendment: boolean }>(
+    const rows = (await query<{ id: string; owner: string; file_hash: string | null; superseded: boolean; usable: boolean; product: string | null; policy_number: string | null; group_policy_number: string | null; role: string | null; effective: string | null; expiry: string | null; removed_amendment: boolean; household_currency: string | null }>(
       `SELECT p.id::text AS id, p.family_member_id::text AS owner, p.file_hash, (p.superseded_at IS NOT NULL) AS superseded,
               (coalesce(p.quarantine_status,'') IN ('scan_clean','not_scanned_prototype')) AS usable,
               to_jsonb(p)->>'product_name' AS product, to_jsonb(p)->>'policy_number' AS policy_number, to_jsonb(p)->>'group_policy_number' AS group_policy_number, to_jsonb(p)->>'document_role' AS role,
               left(to_jsonb(p)->>'effective_date', 10) AS effective, left(to_jsonb(p)->>'renewal_or_expiry_date', 10) AS expiry,
               EXISTS (SELECT 1 FROM policies q WHERE q.account_id=p.account_id AND (q.lifecycle_state<>'active' OR q.superseded_at IS NOT NULL)
-                        AND coalesce(to_jsonb(q)->>'document_role','') ~* 'endorse|alteration|amendment|rider|addendum') AS removed_amendment
+                        AND coalesce(to_jsonb(q)->>'document_role','') ~* 'endorse|alteration|amendment|rider|addendum') AS removed_amendment,
+              (SELECT to_jsonb(a)->>'currency' FROM accounts a WHERE a.id=p.account_id AND ${activePredicate("a")}) AS household_currency
          FROM policies p WHERE p.account_id=$1 AND p.id::text=ANY($2::text[]) AND ${activePredicate("p")}`, [accountId, ids]).catch(() => ({ rows: [] }))).rows;
     anyRemovedAmendment = rows.some((r) => !!r.removed_amendment);
+    householdCurrency = rows.length ? effectiveHouseholdCurrency(rows[0].household_currency) : null;
     for (const r of rows) docs.set(r.id, { id: r.id, owner: r.owner, members: new Set([r.owner]), fileHash: r.file_hash, superseded: !!r.superseded, usable: !!r.usable, pages: new Map(), product: r.product ?? null, policyNumber: r.policy_number ?? null, groupPolicyNumber: r.group_policy_number ?? null, role: r.role ?? null, effective: r.effective ?? null, expiry: r.expiry ?? null });
     if (docs.size) {
       const members = (await query<{ policy_id: string; member: string }>(`SELECT policy_id::text AS policy_id, family_member_id::text AS member FROM policy_members WHERE account_id=$1 AND policy_id::text=ANY($2::text[])`, [accountId, [...docs.keys()]]).catch(() => ({ rows: [] }))).rows;
       for (const m of members) docs.get(m.policy_id)?.members.add(m.member);
-      const pages = (await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id, page_number, text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[])`, [accountId, [...docs.keys()]]).catch(() => ({ rows: [] }))).rows;
-      for (const p of pages) docs.get(p.policy_id)?.pages.set(p.page_number, p.text ?? "");
+      // With them, in the same read, the pages of the household's other documents of each cited document's policy: a
+      // currency one of them letters decides what a bare "$" on the cited document may be read as (settledCurrency).
+      const numbers = [...new Set([...docs.values()].map((d) => normNo(d.policyNumber)).filter(Boolean))];
+      const pages = (await query<{ policy_id: string; page_number: number; text: string; policy_number: string | null; cited: boolean }>(
+        `SELECT pp.policy_id::text AS policy_id, pp.page_number, pp.text, to_jsonb(p)->>'policy_number' AS policy_number, (pp.policy_id::text=ANY($2::text[])) AS cited
+           FROM policy_pages pp JOIN policies p ON p.id=pp.policy_id AND p.account_id=pp.account_id
+          WHERE pp.account_id=$1 AND ${activePredicate("p")} AND (pp.policy_id::text=ANY($2::text[])
+            OR (p.superseded_at IS NULL AND upper(regexp_replace(coalesce(to_jsonb(p)->>'policy_number',''), '[^A-Za-z0-9]', '', 'g'))=ANY($3::text[])))`,
+        [accountId, [...docs.keys()], numbers]).catch(() => ({ rows: [] }))).rows;
+      for (const p of pages) if (p.cited) docs.get(p.policy_id)?.pages.set(p.page_number, p.text ?? "");
+      for (const d of docs.values()) if (normNo(d.policyNumber)) d.related = pages.filter((p) => !p.cited && normNo(p.policy_number) === normNo(d.policyNumber)).map((p) => p.text ?? "");
     }
   }
   const people = (await query<{ id: string; display_name: string | null; preferred_name: string | null; relationship: string | null; notes: string | null; date_of_birth: string | null }>(`SELECT f.id::text AS id, f.display_name, f.preferred_name, f.relationship, f.notes, to_char(f.date_of_birth, 'YYYY-MM-DD') AS date_of_birth FROM family_members f WHERE f.account_id=$1 AND ${activePredicate("f")}`, [accountId]).catch(() => ({ rows: [] }))).rows
@@ -517,7 +534,7 @@ async function loadContext(accountId: string, answer: ChatAnswer, userText: stri
       for (const id of docs.keys()) { const base = meta.find((m) => m.id === id); if (!base) continue; const r = amendmentRemovalsFor(base, meta, texts); if (r.length) removals.set(id, r); }
     }
   }
-  return { docs, people, house, removals, userFigures: moneyFiguresIn(userText), userNumbers: (userText.replace(/(\d),(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map(Number), userText, householdTexts };
+  return { docs, people, house, removals, householdCurrency, userFigures: moneyFiguresIn(userText), userNumbers: (userText.replace(/(\d),(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map(Number), userText, householdTexts };
 }
 
 // ---- table dimensions ---------------------------------------------------------------------------------------
@@ -919,6 +936,21 @@ export function currencyDeclarationLine(text: string): string | null {
   if (documentCurrency(text) !== "SGD") return null;
   return text.split(/\n+/).map((l) => l.trim()).find((l) => DECLARES_SGD.some((re) => re.test(l))) ?? null;
 }
+/** Whether a bare "$" on the cited pages is settled as `currency`, as Premiums and Coverage show it (lib/policies/
+ * premium-summary.ts fillHouseholdCurrency, PR 966; lib/documents/household-currency.ts): no page of the document, and no
+ * other document of the same policy, letters any other currency, and either the document letters `currency` itself or the
+ * household set `currency` and the household-currency rule allows every cited page. A document that letters two
+ * currencies, or one other than `currency`, settles nothing. */
+export function settledCurrency(doc: { pages: Map<number, string>; related?: string[] }, from: number, to: number, currency: string, household: string | null): boolean {
+  const texts = [...doc.pages.values(), ...(doc.related ?? [])];
+  const lettered = new Set(texts.flatMap((t) => currenciesNamed(t)).filter((c) => c !== "$"));
+  if ([...lettered].some((c) => c !== currency)) return false;
+  if (lettered.size === 1) return true;
+  if (!household || household !== currency) return false;
+  const allowed = householdCurrencyPages([...doc.pages.entries()].map(([pageNumber, text]) => ({ pageNumber, text })), household, doc.related ?? []);
+  for (let p = from; p <= to; p++) if (!allowed.has(p)) return false;
+  return true;
+}
 /** Rule 2: is `value` in `currency` grounded by `b` (and, when `sentence` is given, for that sentence)? Null when it is. */
 /** "the same benefit lists S$150,000", "that benefit is S$80": a sentence that refers back to the benefit named just before. */
 const BENEFIT_BACK_REFERENCE = /\b(?:the same|that|this)\s+(?:benefit|item|row|cover)\b/i;
@@ -952,7 +984,7 @@ function groundProblem(b: FigureBinding | undefined, value: number, currency: st
   const how = [amountPrintedWith(value, currency, b.passage), amountPrintedWith(value, currency, shown)].sort((x, y) => RANK[x] - RANK[y])[0];
   if (how === "absent") return "the figure is not printed in the cited passage";
   if (how === "other") return "the figure is printed in another currency in the cited passage";
-  if (how === "bare") { const named = currenciesStatedIn(shown); if (!(named.length === 1 && named[0] === currency)) { const c = columnCurrency(b, rangeText); if (c !== currency && documentCurrency([...doc.pages.values()].join("\n")) !== currency) return "the cited passage prints the figure without its currency"; } }
+  if (how === "bare") { const named = currenciesStatedIn(shown); if (!(named.length === 1 && named[0] === currency)) { const c = columnCurrency(b, rangeText); if (c !== currency && documentCurrency([...doc.pages.values()].join("\n")) !== currency && !settledCurrency(doc, from, to, currency, ctx.householdCurrency ?? null)) return "the cited passage prints the figure without its currency"; } }
   let benefit = (opts.benefit ?? b.benefit ?? "").trim();
   if (!benefit) return "the figure is not bound to a benefit";
   // An item code bound as the benefit ("A", "4"): the benefit is the row's own name printed beside that code.
