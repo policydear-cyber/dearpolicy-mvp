@@ -9,11 +9,12 @@ import { test, expect, type Page, type Route } from "@playwright/test";
 
 const json = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 const me = { id: "m1", display_name: "Wei Ming", relationship: "self", policy_count: 0 };
-async function home(page: Page, uploadsNotRead: number | undefined) {
+async function home(page: Page, uploadsNotRead: number | undefined, policies: unknown[] = []) {
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
     if (p === "/api/dashboard") return json(route, { family: [me], activeMember: me, coverages: [], premiums: { monthly: null, annual: null, items: [] }, reminders: [], unclaimed: [], quality: { needsReview: 0, referenceDocs: 0, personalDocs: 0 }, ...(uploadsNotRead === undefined ? {} : { uploadsNotRead }) });
+    if (p === "/api/policies") return json(route, { policies });
     return json(route, {});
   });
   await page.goto("/");
@@ -26,7 +27,7 @@ test("two unread uploads are named on the empty Home, with the way to Documents"
   await home(page, 2);
   const note = page.getByTestId("home-uploads-not-read");
   await expect(note).toContainText("2 of your uploads haven’t been read yet.");
-  await expect(note).toContainText("entering a PDF’s password");
+  await expect(note).not.toContainText("entering a PDF’s password");
   await expect(note.getByRole("link", { name: "Open Documents" })).toHaveAttribute("href", "/policies");
   // Step 2 says what will read, and its button uploads another document.
   const steps = page.getByTestId("empty-portfolio").locator("ol.getting-started");
@@ -39,7 +40,16 @@ test("two unread uploads are named on the empty Home, with the way to Documents"
 
 test("one unread upload reads in the singular", async ({ page }) => {
   await home(page, 1);
-  await expect(page.getByTestId("home-uploads-not-read")).toContainText("Your upload hasn’t been read yet. Documents shows what to do for it,");
+  await expect(page.getByTestId("home-uploads-not-read")).toHaveText("Your upload hasn’t been read yet. Open Documents");
+});
+
+test("a locked PDF's known cause is said on the first-run Home (TE2, PR 942)", async ({ page }) => {
+  const lockedPdf = { id: "l1", processing_status: "failed", processing_error: "This PDF is password protected and was uploaded without its password." };
+  await home(page, 1, [lockedPdf]);
+  await expect(page.getByTestId("home-uploads-not-read")).toHaveText("Your upload hasn’t been read yet. It needs its password. Open Documents");
+  await page.unroute("**/api/**");
+  await home(page, 2, [lockedPdf, { id: "b1", processing_status: "failed", processing_error: null }]);
+  await expect(page.getByTestId("home-uploads-not-read")).toHaveText("2 of your uploads haven’t been read yet. One needs its password. Open Documents");
 });
 
 test("nothing uploaded, or an older server without the count: no note", async ({ page }) => {

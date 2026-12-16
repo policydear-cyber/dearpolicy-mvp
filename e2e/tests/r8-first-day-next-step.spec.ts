@@ -60,15 +60,15 @@ test("Benefits with nothing uploaded: the owner gets the way to upload", async (
   await mock(page, { family: [me], role: "owner" });
   await page.goto("/schedule");
   const empty = page.locator(".empty-card");
-  await expect(empty).toContainText("No benefits yet. Upload a policy document or benefit summary");
-  await expect(empty.getByRole("link", { name: "Upload documents →" })).toHaveAttribute("href", "/policies");
+  await expect(empty).toContainText("No benefits yet. Upload a policy schedule or certificate on Documents.");
+  await expect(empty.getByRole("link", { name: "Documents" })).toHaveAttribute("href", "/policies");
 });
 
 test("Benefits with nothing uploaded: an invited member is told who can upload, never to do it", async ({ page }) => {
   await mock(page, { family: [me], role: "member" });
   await page.goto("/schedule");
   const empty = page.locator(".empty-card");
-  await expect(empty).toContainText("The household owner can upload a policy document or benefit summary");
+  await expect(empty).toContainText("The household owner can upload a policy schedule or certificate");
   await expect(empty.getByRole("link")).toHaveCount(0);
 });
 

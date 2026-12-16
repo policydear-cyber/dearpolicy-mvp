@@ -14,6 +14,7 @@ import { homeCardSource, homeGridColumns } from "@/lib/coverage/home-card";
 import { UpgradePrompt } from "@/components/plan-status";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { documentsOnFile } from "@/lib/home/documents-on-file";
+import { useLockedUploads } from "@/components/unread-uploads";
 
 type Member={id:string;display_name:string;relationship:string;policy_count:number};
 type Coverage={category:string;status:"covered"|"on_file"|"not_covered";reviewRequired:boolean;amount:number|null;displayAmount:string|null;currency:string|null;count:number;policyNames:string[];sources?:string[];derived:boolean;parts?:TilePart[]|null;known?:KnownSum|null;planNote?:string|null;onFileDocuments?:string[]};
@@ -182,12 +183,13 @@ function EmptyPortfolio({hasFamily,notRead=0}:{hasFamily:boolean;notRead?:number
  // The step to do now is a white sheet with the page's one button; a step done is ticked; a step still to come is an
  // empty dashed slot, like a sheet not yet in the wallet.
  const state=(n:number)=>n<(hasFamily?2:1)?"done":n===(hasFamily?2:1)?"current":"later";
+ // A locked PDF's cause is known, so it is said (TE2 PR 942 MED): nothing else on this first-run Home names it.
+ const locked=Math.min(useLockedUploads(notRead>0).size,notRead);
  return <section className="section empty-portfolio" data-testid="empty-portfolio">
   <h2 className="sr-only">Getting started</h2>
-  <p className="lead">Once DearPolicy has read your documents, this page shows what each person is covered for, what you pay, and anything that needs you.</p>
   {/* Uploads that could not be read (a blank scan, a locked PDF) leave the household "empty", but they are never left
       unsaid: the owner is told and sent to Documents, where each one's next step is (new-household score, 15 Dec). */}
-  {notRead>0&&<div className="empty-card" data-testid="home-uploads-not-read"><strong>{notRead===1?"Your upload hasn\u2019t been read yet.":`${notRead} of your uploads haven\u2019t been read yet.`}</strong> Documents shows what to do for {notRead===1?"it":"each one"}, for example entering a PDF&rsquo;s password or uploading a clearer copy. <Link href="/policies" className="text-link">Open Documents</Link></div>}
+  {notRead>0&&<div className="empty-card" data-testid="home-uploads-not-read"><strong>{notRead===1?"Your upload hasn\u2019t been read yet.":`${notRead} of your uploads haven\u2019t been read yet.`}</strong>{locked>0?<> {locked===notRead?(notRead===1?"It needs its password.":"They need their passwords."):locked===1?"One needs its password.":`${locked} need their passwords.`}</>:null} <Link href="/policies" className="text-link">Open Documents</Link></div>}
   <ol className="getting-started">
    <li className={state(1)}><span className="step-mark" aria-hidden="true">{hasFamily?<Icon name="check"/>:"1"}</span><div><strong><Icon name={hasFamily?"checkCircle":"family"}/>{hasFamily?"Family added":"Add the people in your family"}</strong><span>So DearPolicy knows whose cover is whose.</span>{!hasFamily&&<Link href="/family" className="button primary">Add family members</Link>}</div></li>
    {/* Uploads made but none read yet: the step says what will work, never "Upload a policy document" as if nothing

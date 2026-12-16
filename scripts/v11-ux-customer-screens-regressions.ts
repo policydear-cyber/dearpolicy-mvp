@@ -403,7 +403,9 @@ test("the empty Ask screen never invites a question when nothing was read or is 
   assert.match(page, /\{library&&nothingToAnswer\(library\)\?<p data-testid="chat-nothing-readable"><strong>Nothing can be answered yet\.<\/strong>/);
   // True whether the uploads failed or only wait for a password (TE LOW, PR 824).
   // A member is told the uploads are the household's and that the owner acts on them (new-household score round 7).
-  assert.match(page, /DearPolicy answers only from documents it has read, and none of \{role==="member"\?"the household\\u2019s":"yours"\} has been read yet\. \{role==="member"\?"The household owner can see what to do for each one on Documents\.":"Documents shows what to do for each one\."\}/);
+  // Each failed upload has its own line with its step, so the general step is said only for uploads those lines leave out (TE2 round 31 #4).
+  assert.match(page, /\{library\.failed\.length<library\.total\?<> \{role==="member"\?"The household owner can see what to do for each one on Documents\.":"Documents shows what to do for each one\."\}<\/>:null\}<\/p>/);
+  assert.doesNotMatch(page, /DearPolicy answers only from documents it has read, and none of/);
   assert.match(page, /\{role==="member"\?<>The household owner can enter \{locked\.length===1\?"it":"them"\} on <Link/, "a member is never told to enter a password they can't");
   // The locked count is the Documents page's own rule, from the stored reason.
   assert.match(page, /locked:waitsForPassword\(\{processing_status:"failed",processing_error:p\.processing_error\?\?null\}\)/);

@@ -56,7 +56,7 @@ test("Benefits page: two unread uploads are said; with no uploads the invitation
   await page.unroute("**/api/**");
   await mock(page, { table: false, policies: [] });
   await page.goto("/schedule");
-  await expect(page.locator("main")).toContainText("No benefits yet. Upload a policy document");
+  await expect(page.locator("main")).toContainText("No benefits yet. Upload a policy schedule or certificate");
   await expect(page.getByTestId("unread-uploads-line")).toHaveCount(0);
 });
 

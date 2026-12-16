@@ -76,24 +76,30 @@ test("Life stages: a member with nothing uploaded is told who uploads, not asked
 test("Coverage (benefit table): a member is told the owner can add a locked PDF's password, and whose uploads weren't read", async ({ page }) => {
   await mock(page, { role: "member", policies: [locked("a")], table: true });
   await page.goto("/coverage");
-  await expect(page.getByTestId("table-locked")).toContainText("Locked Schedule. The household owner can add it on the Documents page.");
+  await expect(page.getByTestId("table-locked")).toContainText("Locked Schedule. The household owner can enter it on the Documents page.");
   await expect(page.getByTestId("table-locked")).not.toContainText("You can add");
-  await expect(page.getByTestId("table-empty-unread")).toContainText("No covers are shown yet, because the household’s upload hasn’t been read. The household owner can see what to do for it on Documents.");
+  await expect(page.getByTestId("table-empty-unread")).toHaveText("No covers are shown yet, because the household’s upload hasn’t been read.");
   await expect(page.getByTestId("table-empty-member")).toHaveCount(0);
 });
 
 test("Coverage (benefit table): the owner keeps 'You can add it'", async ({ page }) => {
   await mock(page, { role: "owner", policies: [locked("a")], table: true });
   await page.goto("/coverage");
-  await expect(page.getByTestId("table-locked")).toContainText("Locked Schedule. You can add it on the Documents page.");
-  await expect(page.getByTestId("table-empty-unread")).toContainText("because your upload hasn’t been read.");
+  await expect(page.getByTestId("table-locked")).toContainText("Locked Schedule. You can enter it on the Documents page.");
+  await expect(page.getByTestId("table-empty-unread")).toHaveText("No covers are shown yet, because your upload hasn’t been read.");
+});
+
+test("Coverage (benefit table): a locked PDF and a file that couldn't be read: one pointer, for the one that couldn't be read (TE2, PR 942)", async ({ page }) => {
+  await mock(page, { role: "owner", policies: [locked("a"), failed("b")], table: true });
+  await page.goto("/coverage");
+  await expect(page.getByTestId("table-empty-unread")).toHaveText("No covers are shown yet, because your uploads haven’t been read. Documents shows what to do for the one that couldn’t be read.");
 });
 
 test("Ask: a member is told the owner enters a locked PDF's password, not to enter it", async ({ page }) => {
   await mock(page, { role: "member", policies: [locked("a"), failed("b")] });
   await page.goto("/chat");
   const welcome = page.getByTestId("chat-welcome");
-  await expect(welcome.getByTestId("chat-nothing-readable")).toContainText("none of the household’s has been read yet. The household owner can see what to do for each one on Documents.");
+  await expect(welcome.getByTestId("chat-nothing-readable")).toHaveText("Nothing can be answered yet.");
   await expect(welcome.getByTestId("chat-locked-note")).toContainText("The household owner can enter it on Documents.");
   await expect(welcome).not.toContainText("Enter it in Documents");
 });
@@ -103,7 +109,7 @@ test("Ask: the owner keeps 'Enter it in Documents'", async ({ page }) => {
   await page.goto("/chat");
   const welcome = page.getByTestId("chat-welcome");
   await expect(welcome.getByTestId("chat-locked-note")).toContainText("Enter it in Documents");
-  await expect(welcome.getByTestId("chat-nothing-readable")).toContainText("none of yours has been read yet. Documents shows what to do for each one.");
+  await expect(welcome.getByTestId("chat-nothing-readable")).toHaveText("Nothing can be answered yet.");
 });
 
 // While the unread count loads, no page offers an upload step it then swaps for the unread line (Test engineer, PR 848).
