@@ -229,6 +229,7 @@
     "benefit-table:row-status-test": "node --import tsx scripts/benefit-table/row-status-test.ts",
     "benefit-table:restated-sum-test": "node --import tsx scripts/benefit-table/restated-sum-test.ts",
     "family:opening-person-test": "node --import tsx scripts/family/opening-person-test.ts",
+    "family:undo-not-family-test": "node --import tsx scripts/family/undo-not-family-test.ts",
     "benefit-table:not-in-force-test": "node --import tsx scripts/benefit-table/not-in-force-test.ts",
     "benefit-table:field-line-sum-test": "node --import tsx scripts/benefit-table/field-line-sum-test.ts",
     "benefit-table:life-column-test": "node --import tsx scripts/benefit-table/life-column-test.ts",

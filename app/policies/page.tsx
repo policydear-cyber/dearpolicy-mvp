@@ -68,6 +68,8 @@ type Policy = {
   processing_stalled?: boolean;
   linked_people: LinkedPerson[];
   detected_people: DetectedPerson[];
+  /** Printed names the household marked "Not in my family" on it (GET /api/policies); optional from an older server. */
+  dismissed_names?: string[];
   /** Who was chosen at upload, as chosen (none for "Not sure" or an older upload). */
   upload_choice?: string | null;
   /** Cover tiers the document describes (e.g. Employee / Spouse / Child). */
@@ -261,6 +263,19 @@ export default function PoliciesPage() {
     } catch (error) {
       setLibraryNotice(customerError(error, "Could not save that answer. Please try again in a moment."));
       return false;
+    }
+  }
+  /** Takes back an earlier "Not in my family" from the card itself, once its notice is gone (TE2 new-household round 24). */
+  async function putBackName(policyId: string, detectedName: string) {
+    try {
+      const result = await postNotFamily(policyId, detectedName, false);
+      if (!result.ok) throw new Error(result.error || "Could not undo that answer");
+      saveNotFamily(notFamily.filter((k) => k !== `${policyId}:${detectedName}`));
+      if (undoNotFamily?.policyId === policyId && undoNotFamily.detectedName === detectedName) setUndoNotFamily(null);
+      setLibraryNotice(`Undone: ${detectedName} is no longer marked as not in your family on this document.`);
+      await refresh();
+    } catch (error) {
+      setLibraryNotice(customerError(error, "Could not undo that. Please try again in a moment."));
     }
   }
   async function undoMarkNotFamily() {
@@ -754,6 +769,8 @@ export default function PoliciesPage() {
 
           {/* Names printed in it and matched to someone: one quiet line with a way to change each, on every kind of document
               (a wording or summary that prints a name is linked by it too, live check 3 Nov). */}
+          {/* Names marked "Not in my family" stay listed with a way back, after the notice has gone (TE2 round 24). */}
+          {!processing && !!policy.dismissed_names?.length && <p className="document-names" data-testid="not-family-names">Not in your family: {policy.dismissed_names.map((name, i) => <span key={name}>{i ? ", " : ""}{name}{canManage && <>{" "}<button type="button" className="text-link" aria-label={`Undo: ${name} is not in my family`} onClick={() => void putBackName(policy.id, name)}>Undo</button></>}</span>)}</p>}
           {!processing && policy.detected_people.some((p) => p.matchedFamilyMemberId) && <MatchedNames policy={policy} family={family} readOnly={!canManage} forNames={policy.personal_coverage_confirmed ? personalLinks.map((p) => p.name) : []} onMove={(name, to) => to === "__not_family" ? markNotFamily(policy.id, name) : linkPerson(policy.id, name, to)} />}
           {!processing && policy.personal_coverage_confirmed ? <>
             {/* Each unmatched printed name asks who it is. */}

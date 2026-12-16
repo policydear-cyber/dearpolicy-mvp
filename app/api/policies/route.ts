@@ -8,7 +8,7 @@ import { POLICY_PROCESSING_STOPPED_MESSAGE, userFacingScanResultDetail, type Doc
 import { malwareScanningIntentionallyDisabled } from "@/lib/scanning/adapter";
 import { livePolicyJob, POLICY_PROCESSING_JOB_TYPE, UNCLAIMED_STALL_MINUTES } from "@/lib/rag/processing-queue";
 import { USER_ACTIONABLE_PROCESSING_ERRORS } from "@/lib/documents/processing-errors";
-import { notDismissedCondition } from "@/lib/policies/name-dismissals";
+import { nameKeySql, notDismissedCondition } from "@/lib/policies/name-dismissals";
 import { ensurePolicyMemberTierSchema, loadTableTiers, namedTierFor, tierOptionsForDocument } from "@/lib/policies/member-tier";
 import { planChoiceAsked } from "@/lib/policies/plan-choice";
 import { simpleChatEnabled } from "@/lib/simple-chat/flag";
@@ -29,6 +29,8 @@ type PolicyRow = {
   linked_people: { id: string; name: string; relationship: string; source: string; planTier: string | null }[];
   insured_hints: { name: string | null; hint: string | null }[] | null;
   detected_people: { name: string; matchedFamilyMemberId: string | null }[]; created_at: Date;
+  /** Printed names the household marked "Not in my family" on this document. */
+  dismissed_names: string[];
   /** The person chosen at upload, as chosen (null when "Not sure", or uploaded before this was kept). */
   upload_choice: string | null;
 };
@@ -66,6 +68,10 @@ export async function GET(request: NextRequest) {
          COALESCE((SELECT json_agg(json_build_object('name',pd.detected_name,'matchedFamilyMemberId',pd.matched_family_member_id) ORDER BY pd.detected_name)
            FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id
              ${notDismissed ? `AND (pd.matched_family_member_id IS NOT NULL OR ${notDismissed})` : ""}),'[]'::json) AS detected_people,
+         -- Names the household said are not its family that the document still prints, so the card can offer to take that
+         -- back after its notice is gone (TE2 new-household round 24). Empty before the dismissals table exists.
+         ${notDismissed ? `COALESCE((SELECT json_agg(DISTINCT nd.detected_name) FROM policy_name_dismissals nd WHERE nd.policy_id=p.id AND nd.account_id=p.account_id
+           AND EXISTS(SELECT 1 FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id AND ${nameKeySql("pd.detected_name")}=nd.name_key)),'[]'::json)` : "'[]'::json"} AS dismissed_names,
          -- Round 5: the people the document names and the tier each is covered
          -- as (employee / spouse / child), for the "who does this cover" picker.
          CASE WHEN jsonb_typeof(p.extracted_json->'insuredPeople')='array' THEN
