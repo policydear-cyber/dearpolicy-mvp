@@ -27,6 +27,9 @@ export const MAX_KEY_AS_CHARGED = 3;
 const LIFE = /\b(?:death|dies|tpd|total\s+(?:and|&)\s+permanent|permanent\s+total|terminal(?:ly)?\s+ill|critical\s+illness|dread\s+disease|(?:late|early|intermediate)[\s-]stage)\b/i;
 const HOSPITAL = /\b(?:ward|room\s+(?:and|&)\s+board|hospital\s+(?:stay|charges|expenses|benefit)|in-?\s?patient|intensive\s+care|icu|surg(?:ery|ical|eon))\b/i;
 const OWN_SHARE = /\b(?:deductible|co-?\s?insurance|co-?\s?payment|excess)\b/i;
+/** Words that make an own-share row a benefit that pays it ("Deductible rider", "Co-payment waiver benefit",
+ * "Reimbursement of deductible"): its limit stays "Up to" (Critic #955 MED 2). */
+const PAYS_SHARE = /\b(?:pay(?:s|ing|able)?|paid|reimburs\w*|rider|waive[ds]?|waiver|cover(?:s|ed|age)?|refund\w*|benefits?|protect\w*)\b/i;
 
 /** What a row pays in a few words: "As charged", "Up to S$5,000", "S$150 a day", "S$125,000". Never a figure the row does
  * not carry; a row with no amount says why in `note`. */
@@ -52,7 +55,9 @@ export function shortFigure(r: SummaryRow): { text: string; note: string | null 
     note: r.percent != null && r.base != null ? `${r.percent}% of ${money(r.base, f.currency)}${f.capped ? ", capped at the most it pays" : ""}` : f.how };
   // A deductible, co-payment or excess limit is what the household pays, not what the policy pays: never "Up to" as if a
   // payout (TE2 round 36 #5). The figure is shown as printed beside its own label.
-  const t = f.unit === "up_to" && !OWN_SHARE.test(r.benefit) ? `Up to ${m(f)}` : f.unit === "per_day" ? `${m(f)} a day` : f.unit === "per_period" ? `${m(f)} ${periodWords(f.period)}` : m(f);
+  // A bare "Excess" says nothing of whose it is: it keeps "Up to" too.
+  const ownShare = OWN_SHARE.test(r.benefit) && !PAYS_SHARE.test(r.benefit) && !/^\s*excess\s*$/i.test(r.benefit);
+  const t = f.unit === "up_to" && !ownShare ? `Up to ${m(f)}` : f.unit === "per_day" ? `${m(f)} a day` : f.unit === "per_period" ? `${m(f)} ${periodWords(f.period)}` : m(f);
   return { text: t, note: null };
 }
 

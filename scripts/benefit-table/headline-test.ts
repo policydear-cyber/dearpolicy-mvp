@@ -172,6 +172,10 @@ test("a deductible, co-payment or excess limit is never 'Up to' like a payout; a
   assert.equal(upTo("Co-insurance limit"), "S$3,000");
   assert.equal(upTo("Excess per claim"), "S$3,000");
   assert.equal(upTo("Hospital and Surgical Benefit"), "Up to S$3,000");
+  assert.equal(upTo("Hospital deductible"), "S$3,000");
+  // A benefit that pays the household's share is a payout: its limit stays "Up to" (Critic #955 MED 2).
+  for (const payout of ["Deductible rider: pays the deductible", "Co-payment waiver benefit", "Reimbursement of deductible", "Excess", "Deductible cover", "Co-insurance refund", "Excess protector"])
+    assert.equal(upTo(payout), "Up to S$3,000", payout);
 });
 
 console.log(`benefit-table headline: ${passed} passed, ${failures.length} failed`);

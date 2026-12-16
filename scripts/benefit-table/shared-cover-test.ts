@@ -77,7 +77,11 @@ test("every row names the one person it is for: no doubt added; a row naming no 
   const maya = { id: "m", name: "Maya Tan", covers: [cover("group hospital", "g1", null)] };
   const q = (benefit: string, qualifier: string | null) => ({ ...row(benefit, 300), qualifier } as SummaryRow);
   const both = [daniel, maya];
-  assert.equal(sharedCoverText(both, daniel, daniel.covers[0], [q("Room and board", "for employee Daniel Tan"), q("Room and board", "for dependant child Maya Tan")]), null);
+  assert.equal(sharedCoverText(both, daniel, daniel.covers[0], [q("Room and board", "for employee Daniel Tan"), q("Surgical", "for employee Daniel Tan")]), null);
+  // A row printed for someone else under this card is the case the note exists for (Critic #955 MED 1).
+  assert.match(sharedCoverText(both, daniel, daniel.covers[0], [q("Death", "for dependant child Maya Tan")]) ?? "", /Maya Tan is also on this policy/);
+  assert.match(sharedCoverText(both, daniel, daniel.covers[0], [q("Room and board", "for employee Daniel Tan"), q("Room and board", "for dependant child Maya Tan")]) ?? "", /Maya Tan is also on this policy/);
+  assert.equal(sharedCoverText(both, maya, maya.covers[0], [q("Room and board", "for dependant child Maya Tan")]), null);
   assert.equal(sharedCoverText(both, daniel, daniel.covers[0], [q("Room and board for DANIEL TAN", null)]), null);
   assert.match(sharedCoverText(both, daniel, daniel.covers[0], [q("Room and board", "for employee Daniel Tan"), q("Surgical", null)]) ?? "", /Maya Tan is also on this policy/);
   assert.match(sharedCoverText(both, daniel, daniel.covers[0], [q("Room and board", "for Daniel Tan and Maya Tan")]) ?? "", /Maya Tan is also on this policy/);
