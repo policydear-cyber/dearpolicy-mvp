@@ -636,7 +636,7 @@ export default function PoliciesPage() {
 
 
   return <div className="page">
-    <header className="page-header compact"><div><h1><span className="title-icon"><Icon name="documents"/></span>Your documents</h1><p className="lead">Any policy, certificate, schedule, renewal notice or receipt your insurer sent you.</p></div></header>
+    <header className="page-header compact"><div><h1><span className="title-icon"><Icon name="documents"/></span>Your documents</h1><p className="lead">Policies, schedules, renewal notices or receipts from your insurer.</p></div></header>
     {/* An owner on Free sees how many of the plan's documents are kept, with one link to upgrade (components/plan-status.tsx). */}
     <UpgradePrompt place="documents"/>
 
@@ -820,7 +820,7 @@ export default function PoliciesPage() {
       foldedNow.current = new Set(rest.map((p) => p.id));
       // A card the household acted on inside the fold that now asks something (Read again, a plan to choose) moves out of it: say where it went.
       for (const id of leftTheFold(first, (p) => p.id, (id) => cardPlace.current.get(id))) { cardPlace.current.set(id, "first"); movedCard.current = id; }
-      return <>{first.map(card)}{rest.length > 0 && <details className="documents-more" data-testid="documents-more"><summary>{rest.length === 1 ? "1 more document" : `${rest.length} more documents`}</summary><div className="document-list rows">{rest.map(card)}</div></details>}</>; })()}{!shown.length && <div className="empty-card">{!loaded ? "Loading your documents…" : policies.length ? "No documents in this view." : familyKnown && !family.length ? "No documents yet. First add the people your policies cover, then upload a policy schedule, certificate, renewal notice or benefits booklet. DearPolicy reads it for you." : "No documents yet. Upload a policy schedule, certificate, renewal notice or benefits booklet above, and DearPolicy reads it for you."}</div>}</div>
+      return <>{first.map(card)}{rest.length > 0 && <details className="documents-more" data-testid="documents-more"><summary>{rest.length === 1 ? "1 more document" : `${rest.length} more documents`}</summary><div className="document-list rows">{rest.map(card)}</div></details>}</>; })()}{!shown.length && <div className="empty-card">{!loaded ? "Loading your documents…" : policies.length ? "No documents in this view." : familyKnown && !family.length ? "No documents yet." : "No documents yet. Upload a policy schedule, certificate, renewal notice or benefits booklet above, and DearPolicy reads it for you."}</div>}</div>
       {/* After the list: the folders load a few seconds after the page and grow, so above the list they pushed the pills and every row down (Live tester, 26 Nov: layout shift 0.89 on Documents). */}
       {loaded && familyKnown && family.length > 0 && <PolicyFolders documents={policies} family={family} name={documentName} onLibraryChanged={async () => { await refresh(); }} onFolders={onFolders}/>}
     </section>

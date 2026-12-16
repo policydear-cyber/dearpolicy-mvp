@@ -153,7 +153,7 @@ function PersonNothingYet({name,paidFor,waiting}:{name:string;paidFor:string[];w
     person's: the next step is to choose whose they are, not to upload them again, so that is the button. On a phone the
     panel sits below the ask box, out of sight (Live sweep, 15 Dec). Never says they are this person's. */
  if(waiting>0)return <div className="empty-card" data-testid="person-nothing-yet" data-waiting="true"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>No policy document for {name} is on file yet.</strong>
-  <p>{waiting===1?"A document you uploaded is":`${waiting} documents you uploaded are`} waiting for you to say whose {waiting===1?"it is":"they are"}. If {waiting===1?"it names":"one names"} {name}, choose {name} under it.</p>
+  <p>{waiting===1?"A document you uploaded is":`${waiting} documents you uploaded are`} waiting for you to say whose {waiting===1?"it is":"they are"}.</p>
   <a href="#whose-documents" className="button primary"><Icon name="person"/>Choose whose {waiting===1?"it is":"they are"}</a>
   <Link href="/policies" className="text-link">Or upload another document</Link></div>;
  return <div className="empty-card" data-testid="person-nothing-yet"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>No policy document for {name} is on file yet.</strong>
@@ -183,7 +183,7 @@ function EmptyPortfolio({hasFamily,notRead=0}:{hasFamily:boolean;notRead?:number
  const state=(n:number)=>n<(hasFamily?2:1)?"done":n===(hasFamily?2:1)?"current":"later";
  return <section className="section empty-portfolio" data-testid="empty-portfolio">
   <h2 className="sr-only">Getting started</h2>
-  <p className="lead">Three steps to get started. Once DearPolicy has read your documents, this page shows what each person is covered for, what you pay, and anything that needs you.</p>
+  <p className="lead">Once DearPolicy has read your documents, this page shows what each person is covered for, what you pay, and anything that needs you.</p>
   {/* Uploads that could not be read (a blank scan, a locked PDF) leave the household "empty", but they are never left
       unsaid: the owner is told and sent to Documents, where each one's next step is (new-household score, 15 Dec). */}
   {notRead>0&&<div className="empty-card" data-testid="home-uploads-not-read"><strong>{notRead===1?"Your upload hasn\u2019t been read yet.":`${notRead} of your uploads haven\u2019t been read yet.`}</strong> Documents shows what to do for {notRead===1?"it":"each one"}, for example entering a PDF&rsquo;s password or uploading a clearer copy. <Link href="/policies" className="text-link">Open Documents</Link></div>}
