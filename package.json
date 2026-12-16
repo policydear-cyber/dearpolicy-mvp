@@ -118,6 +118,7 @@
     "ai:anthropic-post-test": "node --import tsx scripts/ai/anthropic-post-test.ts",
     "ai:model-preset-test": "node --import tsx scripts/ai/model-preset-test.ts",
     "benefit-table:read": "node --import tsx scripts/benefit-table/read.ts",
+    "simple:every-read-in-part-test": "tsx scripts/simple-answer/every-read-in-part-test.ts",
     "simple:offline-test": "node --import tsx scripts/simple-answer/offline-test.ts",
     "simple:row-cap-test": "node --import tsx scripts/simple-answer/row-cap-test.ts",
     "simple:payment-schedule-test": "node --import tsx scripts/simple-answer/payment-schedule-test.ts",

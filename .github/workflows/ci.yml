@@ -733,6 +733,9 @@ jobs:
       - name: An overview answer reads as a list of its policies; no 'also linked to' document lists
         run: npm run simple:lead-list-test
 
+      - name: "\"Every document was read\" names the documents read only in part or not read"
+        run: npm run simple:every-read-in-part-test
+
       - name: Chat answers built from the household's documents - cards, bases and their printed dates (offline)
         run: npm run simple:chat-test
 
