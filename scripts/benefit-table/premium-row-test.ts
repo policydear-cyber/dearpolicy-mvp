@@ -39,7 +39,7 @@ test("a premium named first, then the cover it is for, is a premium row (Live te
     assert.equal(isPremiumRow(r(name)), true, name);
   // The part after the dash still keeps the row a benefit when it names a payout, a tier, a waiver or another premium.
   for (const name of ["Instalment Premium - Death Benefit", "Annual Premium - Waiver of Premium Benefit", "Annual Premium - Hospital Cash Benefit", "Premium - Refund Benefit",
-    "Instalment Premium - Benefit", "Monthly premium - Premium Ward", "Monthly Premium - Single Premium Top-up", "Annual Premium - TPD Benefit", "Room & Board - Premium Class", "Death Benefit - Annual Premium", "Premium Refund - Critical Illness"])
+    "Instalment Premium - Benefit", "Monthly premium - Premium Ward", "Annual Premium - Premium Benefit", "Annual Premium - TPD Benefit", "Room & Board - Premium Class", "Death Benefit - Annual Premium", "Premium Refund - Critical Illness"])
     assert.equal(isPremiumRow(r(name)), false, name);
   assert.equal(isPremiumRow(r("Instalment Premium - Comprehensive Critical Illness Benefit", { kind: "none", why: "not stated" })), false);
 });
