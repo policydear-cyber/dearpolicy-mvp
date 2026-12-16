@@ -28,6 +28,15 @@ const LIFE = /\b(?:death|dies|tpd|total\s+(?:and|&)\s+permanent|permanent\s+tota
 const HOSPITAL = /\b(?:ward|room\s+(?:and|&)\s+board|hospital\s+(?:stay|charges|expenses|benefit)|in-?\s?patient|intensive\s+care|icu|surg(?:ery|ical|eon))\b/i;
 const OWN_SHARE = /\b(?:deductible|co-?\s?insurance|co-?\s?payment|excess)\b/i;
 
+/** A row that is the household's own share, by its own name: "cap" for a cap on it ("Co-payment cap per policy year"),
+ * "first" for a deductible or excess; null for anything that pays, even when it names a share ("Deductible cover",
+ * "Excess waiver", "Co-insurance rider benefit", "Co-payment reimbursement"). */
+export function ownShare(benefit: string): "cap" | "first" | null {
+  if (!/\b(?:deductible|co-?\s?insurance|co-?\s?pay(?:ment)?|excess)\b/i.test(benefit) || /\b(?:waiver|waived|cover(?:age|ed|s)?|reimburs\w*|benefits?|riders?|protect\w*|refund\w*|(?<!\bco-?\s?)pays?|payable|paid|claim\w*|allowance)\b/i.test(benefit)) return null;
+  if (/\b(?:cap|capped|maximum|max|limit|at\s+most|stop[\s-]loss)\b/i.test(benefit)) return "cap";
+  return /\b(?:deductible|excess)\b/i.test(benefit) ? "first" : null;
+}
+
 /** What a row pays in a few words: "As charged", "Up to S$5,000", "S$150 a day", "S$125,000". Never a figure the row does
  * not carry; a row with no amount says why in `note`. */
 export function shortFigure(r: SummaryRow): { text: string; note: string | null } {
@@ -50,6 +59,10 @@ export function shortFigure(r: SummaryRow): { text: string; note: string | null 
   // the chat and on the page.
   if (f.kind === "worked_out") return { text: f.capped ? `Up to ${m(f)}` : m(f),
     note: r.percent != null && r.base != null ? `${r.percent}% of ${money(r.base, f.currency)}${f.capped ? ", capped at the most it pays" : ""}` : f.how };
+  // What the household pays itself, not what the plan pays (TE2 round 36: a co-payment cap read "Up to S$3,000", like a
+  // payout): a cap on its share is the most it pays, a deductible or excess is paid first.
+  const own = ownShare(r.benefit);
+  if (own && (f.unit === "up_to" || f.unit === "lump_sum")) return { text: own === "cap" || f.unit === "up_to" ? `You pay at most ${m(f)}` : `You pay the first ${m(f)}`, note: null };
   const t = f.unit === "up_to" ? `Up to ${m(f)}` : f.unit === "per_day" ? `${m(f)} a day` : f.unit === "per_period" ? `${m(f)} ${periodWords(f.period)}` : m(f);
   return { text: t, note: null };
 }
