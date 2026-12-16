@@ -3214,7 +3214,7 @@ const PREMIUM_DECIDES = (x: string) => /\bpremiums?\b/i.test(x) && /\b(?:decides
 /** "Every document was read", "All of your files have been read": a claim that every upload was read, which the model
  * may say above documents the library holds as read only in part (live 16 Dec: "Every document was read." above three
  * "read in part" lines). "Not every ..." and "... read in part" are not such a claim. */
-const EVERY_READ = /^(?:.*?[,;:]\s*)?(?:every|each|all)\s+(?:of\s+(?:your|the|their|our)\s+|your\s+|the\s+)?(?:uploaded\s+)?(?:documents?|files?|uploads?)\b(?:\s+(?:on\s+file|you\s+uploaded|uploaded))?\s+(?:was|were|has\s+been|have\s+been|got)\s+(?:fully\s+|successfully\s+|properly\s+)?read\b(?!\s+(?:only\s+)?in\s+part)/i;
+const EVERY_READ = /^(?:.*?[,;:]\s*)?(?:every|each|all)\s+(?:of\s+(?:your|the|their|our)\s+|your\s+|the\s+)?(?:uploaded\s+)?(?:documents?|files?|uploads?)\b(?:\s+(?:on\s+file|you\s+uploaded|uploaded))?(?:\s+(?:in|on)\s+(?:your|the)\s+(?:household(?:[’']s)?\s+)?(?:list|library|account|records?))?\s+(?:was|were|has\s+been|have\s+been|got)\s+(?:fully\s+|successfully\s+|properly\s+)?read\b(?!\s+(?:only\s+)?in\s+part)/i;
 /** The same claim in other words: "Your documents were all read", "DearPolicy read every document", "Everything you
  * uploaded has been read" (TE2 #924). */
 const EVERY_READ_OTHER = /\b(?:(?:your|the)\s+(?:documents|files|uploads)\s+(?:were|have\s+(?:all\s+)?been)\s+(?:all\s+)?(?:fully\s+)?read\b(?!\s+(?:only\s+)?in\s+part)|read\s+(?:every|each|all(?:\s+of)?(?:\s+your|\s+the)?)\s+(?:documents?|files?|uploads?)\b(?!\s+(?:only\s+)?in\s+part)|everything\s+(?:you\s+)?(?:uploaded\s+)?(?:has\s+been|was)\s+read\b(?!\s+(?:only\s+)?in\s+part))/i;
