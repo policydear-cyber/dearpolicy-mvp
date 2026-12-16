@@ -25,6 +25,8 @@ test("no person in the household: add people in Family first", async ({ page }) 
   const note = page.getByTestId("life-stages-no-person");
   await expect(note).toContainText("Add the people your policies cover in Family first.");
   await expect(note).not.toContainText("isn’t in your household");
+  // The title is "Life stages" itself here: said once, no eyebrow repeating it (TE2 round 32 #6).
+  await expect(page.locator("header").getByText("Life stages", { exact: true })).toHaveCount(1);
   await expect(note.getByRole("link", { name: "Open Family" })).toHaveAttribute("href", "/family");
 });
 
@@ -42,4 +44,16 @@ test("a link naming someone not in the household keeps that line, with a way to 
   const note = page.getByTestId("life-stages-no-person");
   await expect(note).toContainText("This person isn’t in your household.");
   await expect(note.getByRole("link", { name: "See who is in Family" })).toHaveAttribute("href", "/family");
+});
+
+test("Past events with none: only \"Nothing here yet.\" under the page's own lead, and the way to ask stays (TE2 round 32 #5)", async ({ page }) => {
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
+    if (p === "/api/claims") return json(route, { claims: [] });
+    return json(route, {});
+  });
+  await page.goto("/claims");
+  await expect(page.locator(".claims-list .empty-card")).toHaveText("Nothing here yet.");
+  await expect(page.locator("main")).not.toContainText("such as an accident, a diagnosis or a hospital stay");
 });
