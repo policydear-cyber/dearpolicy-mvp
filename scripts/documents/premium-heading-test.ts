@@ -24,7 +24,7 @@ const head = (lines: string[]) => `POLICY SCHEDULE (fictitious)\nLife Assured: $
 test("a premium under a 'premium' heading is kept", () => {
   assert.equal(kept(head(["Premium table (annual):", "Basic plan BasicCare: SGD 310"])), 310);
   assert.equal(kept(head(["Annual Premiums", "Basic plan BasicCare\tSGD 1,240.00", "Ward Rider\tSGD 310.00"])), 310, "a later row of the same table");
-  assert.equal(kept(head(["Your premium", "BasicCare  S$310 a year"])), 310);
+  assert.equal(kept(head(["Monthly premium:", "BasicCare  S$310"])), 310);
 });
 test("control: the plain premium line is kept as before", () => {
   assert.equal(kept(head(["Annual premium for the basic plan BasicCare: SGD 310"])), 310);
@@ -36,6 +36,16 @@ test("anything else still does not count as printing the premium", () => {
   assert.equal(kept(head(["Premium table (annual):", "Row 1 SGD 100", "Row 2 SGD 200", "Row 3 SGD 250", "Room and board: SGD 310"])), null, "heading more than three lines above");
   assert.equal(kept(head(["Benefits", "Room and board: SGD 310"])), null, "no premium word");
   assert.equal(kept(head(["The premium shown in your renewal notice applies to this plan and to every rider attached to it at renewal", "Room and board: SGD 310"])), null, "a long sentence is not a heading");
+});
+test("a sum, benefit or cover row under a premium heading is never the premium (Critic #964)", () => {
+  assert.equal(underPremiumHeading(["Premium Summary", "Sum Assured SGD 100,000"], 1), false);
+  assert.equal(underPremiumHeading(["Your premium:", "Death benefit: SGD 100,000"], 1), false);
+  assert.equal(underPremiumHeading(["Premium (SGD)", "Death 100,000", "Critical illness 50,000", "Hospital cash 100"], 3), false);
+  assert.equal(underPremiumHeading(["Premium table (annual):", "Basic plan: SGD 310", "Sum insured: SGD 100,000"], 2), false);
+  assert.equal(underPremiumHeading(["Premium table (annual):", "Sum insured: SGD 100,000", "Basic plan: SGD 310"], 2), false, "a sum row between");
+  assert.equal(underPremiumHeading(["Your premium:", "Basic plan: SGD 310"], 1), false, "a heading with no table or period word");
+  assert.equal(underPremiumHeading(["Premium table (annual):", "Basic plan BasicCare: SGD 310"], 1), true);
+  assert.equal(kept(head(["Premium table (annual):", "Sum insured: SGD 310"])), null);
 });
 test("underPremiumHeading reads only the lines above", () => {
   assert.equal(underPremiumHeading(["Premium table:", "Plan SGD 310"], 1), true);

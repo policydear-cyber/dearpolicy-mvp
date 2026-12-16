@@ -500,11 +500,17 @@ const PAYING_LINE = /premium|payable|payment|paid|total|amount\s+due|giro|instal
  * it and this one prints money (rows of the same table). Pure. */
 export function underPremiumHeading(lines: readonly string[], at: number): boolean {
   const money = /\d[\d,]*(?:\.\d+)?/;
+  // The row itself, and every row between it and the heading, reads as a plan with its cost: a row naming a sum, a benefit
+  // or a cover is what the policy pays, never the premium (Critic #964: "Sum Assured SGD 100,000" under "Premium Summary").
+  const PAYS = /\b(?:sums?|insured|assured|death|benefits?|cover(?:age|ed)?|tpd|disabilit\w*|critical|illness|hospital\w*|limits?|maximum|cash|surrender|value|payout|claims?|deductible|excess|co-?\s?(?:pay\w*|insurance))\b/i;
+  if (PAYS.test(lines[at] ?? "")) return false;
   for (let j = at - 1; j >= Math.max(0, at - 3); j--) {
     const line = lines[j].trim();
     if (!line) return false;
-    if (money.test(line.replace(/\([^)]*\)/g, ""))) continue;
-    return /\bpremiums?\b/i.test(line) && !/\b(?:waiv\w*|rates?|benefits?|refund\w*|return\w*|holiday|loan)\b/i.test(line)
+    if (money.test(line.replace(/\([^)]*\)/g, ""))) { if (PAYS.test(line)) return false; continue; }
+    // A heading of a premium table: "premium" and a table or period word ("Premium table (annual):", "Annual Premiums").
+    return /\bpremiums?\b/i.test(line) && /\b(?:table|annual(?:ly)?|monthly|yearly|quarterly|half[\s-]?yearly|schedule|payable)\b|\(\s*(?:annual|monthly|yearly|p\.?\s?a\.?)\s*\)/i.test(line)
+      && !/\b(?:waiv\w*|rates?|benefits?|refund\w*|return\w*|holiday|loan|summary)\b/i.test(line)
       && (/:\s*$/.test(line) || line.split(/\s+/).length <= 8);
   }
   return false;
