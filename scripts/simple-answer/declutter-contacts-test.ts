@@ -210,6 +210,18 @@ async function main() {
     assert.deepEqual(insurerContactsFor(HOUSE, both, label, "How do I make a claim with Orchid Life for Daniel's hospital stay?"), []);
     // Names no insurer: every cited insurer, as before.
     assert.deepEqual(insurerContactsFor(HOUSE, both, label, "How do I claim for Grace?").map((c) => c.insurer), ["Harbourline Assurance plc", "Merlion General Insurance"]);
+    // The next steps name one cited insurer ("Call Merlion…"): only that insurer's contacts, not another cited insurer's
+    // whose policy the answer set aside (DC 16 Dec; live q1: FWD's contacts under a Singlife step).
+    assert.deepEqual(insurerContactsFor(HOUSE, { ...both, nextSteps: ["Call Merlion General to ask about a hospital cash claim."] }, label, "What do I get if I'm hospitalised?").map((c) => c.insurer), ["Merlion General Insurance"]);
+    // A step naming no cited insurer (or none at all) changes nothing: every cited insurer's contacts stay.
+    assert.deepEqual(insurerContactsFor(HOUSE, { ...both, nextSteps: ["Call Orchid Life about it."] }, label, "What do I get if I'm hospitalised?").map((c) => c.insurer), ["Harbourline Assurance plc", "Merlion General Insurance"]);
+    // A step telling the household NOT to contact an insurer never makes it the only contact (TE2 #950 MED).
+    assert.deepEqual(insurerContactsFor(HOUSE, { ...both, nextSteps: ["You don't need to contact Merlion General for this; it only covers trips abroad."] }, label, "What do I get if I'm hospitalised?").map((c) => c.insurer), ["Harbourline Assurance plc", "Merlion General Insurance"]);
+    // A question naming an insurer still decides, whatever the steps name (TE2 #950 m3).
+    assert.deepEqual(insurerContactsFor(HOUSE, { ...both, nextSteps: ["Call Harbourline to start the claim."] }, label, "Can I claim with Merlion?").map((c) => c.insurer), ["Merlion General Insurance"]);
+    // A step that names a cited insurer only in passing is no contact step (Critic #950 LOW).
+    assert.deepEqual(insurerContactsFor(HOUSE, { ...both, nextSteps: ["Check your Merlion General schedule for the dates."] }, label, "What do I get if I'm hospitalised?").map((c) => c.insurer), ["Harbourline Assurance plc", "Merlion General Insurance"]);
+    assert.deepEqual(insurerContactsFor(HOUSE, { ...both, nextSteps: ["Keep your hospital bill."] }, label, "What do I get if I'm hospitalised?").map((c) => c.insurer), ["Harbourline Assurance plc", "Merlion General Insurance"]);
   });
   await t("Critic #505 H1 (4817c8f): a common word in the question never names an insurer; the cited insurer's contacts stay", () => {
     const d2 = (id: string, insurer: string, text: string) => doc(id, insurer, [{ page: 1, text }]);

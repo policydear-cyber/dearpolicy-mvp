@@ -202,20 +202,31 @@ export const contactsHelp = (answer: Pick<ChatAnswer, "nextSteps">, question: st
  * documents first, then the household's other documents from the same insurer). Documents not read, and copies replaced
  * by a newer one, are not read for contacts. At most three insurers.
  */
-export function insurerContactsFor(household: Household, answer: Pick<ChatAnswer, "citations">, docLabel: (d: HouseholdDocument) => string, question = ""): InsurerContact[] {
+/** A step that asks the household to reach an insurer, not one that names it in passing ("Check your Orchid schedule"). */
+/** A step that tells the household not to reach an insurer ("You don't need to contact Merlion") never narrows the
+ * contacts to that insurer (TE2 #950 MED). */
+const NOT_A_CONTACT_STEP = /\b(?:not|no|never|don[\u2019']?t|doesn[\u2019']?t|needn[\u2019']?t|without|instead\s+of|rather\s+than|avoid|unless)\b/i;
+const CONTACT_STEP = /\b(?:call|phone|ring|e-?mail|write|contact|ask|reach|notify|submit|claim|file)\b/i;
+export function insurerContactsFor(household: Household, answer: Pick<ChatAnswer, "citations"> & Partial<Pick<ChatAnswer, "nextSteps">>, docLabel: (d: HouseholdDocument) => string, question = ""): InsurerContact[] {
   const cited = [...new Set((answer.citations ?? []).map((c) => (c as { policyId?: string }).policyId).filter((id): id is string => !!id))];
   const usable = household.documents.filter((d) => !unreadable(d) && !d.supersededAt && !!d.insurer?.trim());
   // When the question names an insurer of the household ("How do I claim with Orchid Life?"), only that insurer's
   // contacts are shown, even when the answer also cites another insurer's page (DECL-20261116 c1: the answer cited
   // Merlion only to say not to use it, and Merlion's number was offered). A named insurer with no printed contact shows none.
   const named = namedInsurers(household, question);
+  // When the answer's next steps name the insurers to contact ("call Singlife on …"), only those insurers' contacts are
+  // shown among the cited ones: another cited insurer's details (a travel policy the answer set aside) are not a step the
+  // household is asked to take (DC, 16 Dec: no low-value lines; live q1 showed FWD's contacts under a Singlife step).
+  // Only among the cited insurers: a step naming an insurer no cited page is from never hides every contact.
+  const citedKeys = new Set(usable.filter((d) => cited.includes(d.policyId)).map((d) => insurerKey(d.insurer!)));
+  const stepNamed = new Set(named.size ? [] : [...namedInsurers(household, (answer.nextSteps ?? []).filter((t) => CONTACT_STEP.test(t) && !NOT_A_CONTACT_STEP.test(t)).join("\n"))].filter((k) => citedKeys.has(k)));
   const order: { key: string; name: string; docs: HouseholdDocument[] }[] = [];
   const ids = named.size ? [...cited, ...usable.map((d) => d.policyId)] : cited;
   for (const id of ids) {
     const d = usable.find((x) => x.policyId === id);
     if (!d) continue;
     const key = insurerKey(d.insurer!);
-    if (!key || order.some((o) => o.key === key) || (named.size && !named.has(key))) continue;
+    if (!key || order.some((o) => o.key === key) || (named.size && !named.has(key)) || (stepNamed.size && !stepNamed.has(key))) continue;
     // The cited documents of this insurer first, then its other documents.
     const same = usable.filter((x) => insurerKey(x.insurer!) === key);
     const docs = [...same.filter((x) => cited.includes(x.policyId)), ...same.filter((x) => !cited.includes(x.policyId))];
