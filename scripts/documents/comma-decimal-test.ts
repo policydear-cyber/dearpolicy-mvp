@@ -11,7 +11,7 @@ const test = (name: string, fn: () => void) => { try { fn(); passed++; } catch (
 
 test("European figures beside a comma-decimal currency are printed", () => {
   for (const [text, value] of [["Monthly premium: 84,50 EUR", 84.5], ["Monthly premium: EUR 84,50", 84.5], ["Premium € 84,50", 84.5], ["Limit 1.234,56 EUR", 1234.56],
-    ["Excess EUR 1.200", 1200], ["Dental up to 1.500,00 EUR a year", 1500], ["Limit 1 234,56 €", 1234.56], ["Dental 1.500,- EUR", 1500], ["Death benefit 250.000 EUR", 250000], ["Rp 1.250.000,00", 1250000]] as const)
+    ["Excess EUR 1.200", 1200], ["Dental up to 1.500,00 EUR a year", 1500], ["Limit 1 234,56 €", 1234.56], ["Dental 1.500,- EUR", 1500], ["Death benefit 250.000 EUR", 250000], ["Rp 1.250.000,00", 1250000], ["Premiebelopp 2 500,00 SEK", 2500]] as const)
     assert.equal(moneyPrinted(text, value), true, text);
 });
 test("controls: the usual forms still work", () => {
@@ -30,6 +30,9 @@ test("never beside S$, SGD, RM or US$, and never a three-decimal currency", () =
   assert.equal(moneyPrinted("Room and board S$1.500", 1500), false, "a scan's slip stays unconfirmed");
   assert.equal(moneyPrinted("Premium SGD 84,50", 84.5), false);
   assert.equal(moneyPrinted("Excess KWD 1.500", 1500), false);
+  // Critic on PR 1071: the comma-decimal currency must be beside the figure, not elsewhere on its line.
+  assert.equal(moneyPrinted("Premium S$1.500 (EUR equivalent on request)", 1500), false);
+  assert.equal(moneyPrinted("Premium SGD 84,50, about EUR 57", 84.5), false);
 });
 test("never in a document that groups its figures with commas", () => {
   const page = "Sum insured EUR 1,000,000\nRoom EUR 2,500\nSurgery EUR 12,000\nOutpatient EUR 1,500\nCo-pay EUR 84,50";

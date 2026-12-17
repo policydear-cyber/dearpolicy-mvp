@@ -66,8 +66,12 @@ function commaDecimalPrinted(text: string, value: number): boolean {
   const digits = String(whole), groups: string[] = [];
   for (let end = digits.length; end > 0; end -= 3) groups.unshift(digits.slice(Math.max(0, end - 3), end));
   const body = groups.join("[.\\s\u00a0]?") + (cents ? "," + String(cents).padStart(2, "0").replace(/0$/, "0?") : "(?:,0{1,2}|,-{1,2})?");
-  const figure = new RegExp(String.raw`(?<![\d.,])` + body + String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|])`, "i");
-  return source.split("\n").some((line) => COMMA_DECIMAL_CURRENCY.test(line) && figure.test(line));
+  // The currency is right beside the figure, before or after it: a comma-decimal currency elsewhere on the line ("S$1.500
+  // (EUR equivalent on request)") never vouches for another currency's figure (Critic on PR 1071).
+  const after = String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|])`;
+  const mark = COMMA_DECIMAL_CURRENCY.source;
+  const figure = new RegExp(String.raw`(?:${mark})[ \t\u00a0]?(?<![\d.,])` + body + after + "|" + String.raw`(?<![\d.,]|[A-Z]{1,3}\$|\$)` + body + after + String.raw`[ \t\u00a0]?(?:${mark})`);
+  return figure.test(source);
 }
 /** Currencies whose markets print decimals with a comma. Never beside S$, SGD, RM or US$: there "S$1.500" is a scan's
  * slip, left unconfirmed (lib/documents/currency-misread.ts), and three-decimal currencies ("KWD 1.500") are excluded. */
