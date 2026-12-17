@@ -98,6 +98,7 @@ const COMPANY_SUFFIX = /\b(?:ltd|limited|plc|berhad|bhd|inc|incorporated|pte|llc
 const TITLE_WORD = /\b(?:certificate|schedule|summary|wording|benefits?|guide|policy|plan|cover|coverage|terms|conditions|contract|endorsement|notice|statement|brochure|booklet|document|page|section|means|shall|see)\b/i;
 const LAST_WORD = /^(?:insurance|insurans|assurance|life|general|mutual|takaful|insurers?|underwriters?|underwriting|reinsurance|society|fund)\.?$/i;
 const GENERIC_WORD = /^(?:life|insurance|insurans|assurance|general|term|whole|health|group|mutual|takaful|medical|travel|motor|home|reinsurance|underwriting|underwriters?|insurers?|society|fund|friendly)$/i;
+const OTHER_PARTY = /\b(?:policy\s*holder|policyholder|employer|employee|broker|brokers|brokerage|agency|agent|distribut\w*|administ\w*|tpa|hospital|clinic|medical\s+cent(?:re|er)|invoice|receipt|quotation|quote|bank|trading|logistics|consult\w*)\b/i;
 const JOIN_WORD = /^(?:of|and|de|du|la|le|&|the|for)$/i;
 export function insurerName(value: string): string | null {
   // A leading "The" and a trailing company number ("(Company No. 12345-X)", "(199701234567)") are not part of the name
@@ -120,10 +121,17 @@ export function printedInsurer(pages: PdfPage[]): string | null {
   const head = letterheadInsurer(pages);
   if (head) { const name = issuer(head) ?? insurerName(head); if (name) return name; }
   for (const page of pages) for (const line of page.text.split("\n")) { const name = issuer(line); if (name) return name; }
-  // A letterhead with no insurer word ("AIA Singapore Private Limited"): one of the first lines that is a company's name.
-  for (const line of (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 12)) {
+  // A company name among the first lines that the letterhead rule missed ("Insurans") is the insurer; one with no insurer
+  // word ("AIA Singapore Private Limited") only when the document prints it again (a footer on another page or further down), and nothing near the top names
+  // another party's role (policyholder, employer, broker, hospital, invoice, quotation). A suffix alone proves a company,
+  // not an insurer: otherwise none (Critic, PR 1040).
+  const top = (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 12);
+  if (top.some((l) => OTHER_PARTY.test(l))) return null;
+  const all = pages.map((p) => p.text).join("\n");
+  for (const line of top) {
     const name = insurerName(line);
-    if (name && COMPANY_SUFFIX.test(name.replace(/\s+of\s+[A-Z][A-Za-z ]+$/, ""))) return name;
+    if (!name || !COMPANY_SUFFIX.test(name.replace(/\s+of\s+[A-Z][A-Za-z ]+$/, "")) || OTHER_PARTY.test(name)) continue;
+    if (INSURER_WORD.test(name) || all.split(name).length - 1 >= 2) return name;
   }
   return null;
 }
