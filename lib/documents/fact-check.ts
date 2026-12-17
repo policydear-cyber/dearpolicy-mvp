@@ -595,7 +595,10 @@ const FREQUENCIES: [string, RegExp][] = [
   ["single", /\b(?:single\s+premium|one[-\s]?time|lump\s+sum\s+premium)\b/i],
 ];
 // A takaful plan's premium is its "contribution" (TE2 on PR 1057: "Monthly contribution: RM210.00" was dropped).
-const PAYING_LINE = /premium|contribution|payable|payment|paid|total|amount\s+due|giro|instal/i;
+// An HMO or health plan prints its premium as a membership or subscription fee, or dues (TE2 round 56 #1: "Annual
+// membership fee: ₱18,500.00" was dropped). Never a bare "fee": a doctor's, surgeon's or admin fee is not the premium.
+const FEE_PREMIUM = /\b(?:membership|subscription|annual\s+(?:membership|plan|subscription))\s+(?:fees?|dues)\b|\b(?:annual|membership|monthly)\s+dues\b/i;
+const PAYING_LINE = new RegExp(/premium|contribution|payable|payment|paid|total|amount\s+due|giro|instal/i.source + "|" + FEE_PREMIUM.source, "i");
 /** A line of a premium table whose heading alone says "premium" ("Premium table (annual):" then "Basic plan BasicCare: SGD
  * 310"; TE2 #954). The heading is within the three lines above, prints no figure, ends with a colon or is short (eight words
  * at most), and is not about a waiver, a rate or a benefit ("Premium Waiver Benefit", "Premium rates"); every line between
@@ -629,7 +632,7 @@ export function frequencyContradicted(fullText: string, frequency: string) {
   const f = frequency.toLowerCase();
   const mine = FREQUENCIES.find(([k]) => f.includes(k) || (k === "annual" && /year/.test(f)) || (k === "half" && /semi/.test(f)));
   if (!mine) return false;
-  const premiumLines = fullText.split("\n").filter((line) => /premium|contribution|instal|payable|payment|giro/i.test(line)).join("\n");
+  const premiumLines = fullText.split("\n").filter((line) => /premium|contribution|instal|payable|payment|giro/i.test(line) || FEE_PREMIUM.test(line)).join("\n");
   const printed = FREQUENCIES.filter(([, re]) => re.test(premiumLines)).map(([k]) => k);
   return printed.length > 0 && !printed.includes(mine[0]);
 }

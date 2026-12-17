@@ -238,6 +238,8 @@ jobs:
         run: npm run documents:reference-roles-kept-test
       - name: A figure printed the European way is printed
         run: npm run documents:comma-decimal-test
+      - name: A membership fee or dues is a health plan's premium
+        run: npm run documents:membership-fee-test
       - name: A renewal's earlier schedule is not listed as a second policy
         run: npm run policies:renewed-earlier-test
       - name: Documents says which schedule a renewal replaced
