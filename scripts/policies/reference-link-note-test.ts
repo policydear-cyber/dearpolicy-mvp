@@ -8,11 +8,12 @@ import { isMatchedWording, referenceLinkLine } from "../../lib/policies/referenc
 let passed = 0; const failures: string[] = [];
 const test = (name: string, fn: () => void) => { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${(e as Error).message}`); } };
 
-test("wording, summaries, guides, brochures, illustrations and unknown kinds are matched wording", () => {
-  for (const role of ["policy_wording", "product_summary", "benefit_guide", "brochure", "policy_illustration", null, undefined, "other"]) assert.equal(isMatchedWording(role), true, String(role));
+test("wording, summaries, guides, brochures and illustrations are matched wording", () => {
+  for (const role of ["policy_wording", "product_summary", "benefit_guide", "brochure", "policy_illustration"]) assert.equal(isMatchedWording(role), true, role);
 });
-test("a receipt, a statement, a personal document, a claim form or a letter is not wording", () => {
-  for (const role of ["premium_receipt", "renewal_statement", "annual_statement", "personal_schedule", "certificate", "endorsement", "claim_form", "welcome_letter"]) assert.equal(isMatchedWording(role), false, role);
+test("every other kind, or one not known, is not called wording (Critic on PR 1064: an allow-list)", () => {
+  for (const role of ["premium_receipt", "renewal_statement", "annual_statement", "personal_schedule", "certificate", "endorsement", "claim_form", "welcome_letter",
+    "insurer_letter", "claim_decision", "claim_receipt", "medical_bill", "app_screenshot", "personal_notes", "rider", "other", null, undefined]) assert.equal(isMatchedWording(role), false, String(role));
 });
 test("the open picker's line", () => {
   assert.equal(referenceLinkLine("policy_wording", ["Aiko Tanaka"]), "Also available as matching wording for Aiko Tanaka.");

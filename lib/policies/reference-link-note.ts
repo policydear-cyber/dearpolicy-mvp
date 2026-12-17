@@ -1,11 +1,11 @@
 /** How the Documents card names a document DearPolicy matched to a person by plan (a "scheme_reference_match" link).
- * Only reference material (wording, summary, guide, brochure or illustration, or a document whose kind is not known) is
- * "the wording for their plan". A premium receipt, a statement, a personal document, a claim form or a letter is not
- * wording: the card says only whose plan it is used for, and its kind is already in the card's heading (TE2 round 54
- * #2: a premium receipt read "as the wording for their plan"). Pure. */
-const NOT_WORDING = new Set(["premium_receipt", "renewal_statement", "annual_statement", "personal_schedule", "certificate", "endorsement", "claim_form", "welcome_letter"]);
+ * Only reference material (a policy wording, product summary, benefit guide, brochure or illustration) is "the wording for
+ * their plan". Any other kind, or one not known, says only whose plan it is used for: its kind is already in the card's
+ * heading (TE2 round 54 #2: a premium receipt read "as the wording for their plan"; Critic on PR 1064: an allow-list, so a
+ * letter, claim decision or bill is never called wording either). Pure. */
+const WORDING = new Set(["policy_wording", "product_summary", "benefit_guide", "brochure", "policy_illustration"]);
 
-export const isMatchedWording = (role: string | null | undefined) => !(role && NOT_WORDING.has(role));
+export const isMatchedWording = (role: string | null | undefined) => !!role && WORDING.has(role);
 
 /** The line inside the open picker naming whose plan the matched document is used for. */
 export function referenceLinkLine(role: string | null | undefined, names: string[]): string {
