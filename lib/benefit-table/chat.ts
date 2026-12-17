@@ -2021,13 +2021,27 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
     const names = (w: string) => joined.includes(w) || said.some((t) => t.length >= 6 && t !== w && w.endsWith(t));
     return ![...plans.values()].some((e) => !e.periods.has(period) && [...e.words].some(names));
   };
+  // A plan's own name as the subject of "is paid" ("PruLink is paid monthly", "Your PRUFlexiCash is payable every month")
+  // says how often that plan's premium is paid, with no premium word (TE2 #1035). Only when every word before the verb is
+  // the plan's own name or a determiner: "PruFlexiCash's income is paid monthly" is a payout, never a premium.
+  const nameText = [...plans.keys()].map((k) => k.replace(/[^\p{L}\d]+/gu, ""));
+  const PLAN_PAID = /^(.*?)\b(?:is|are|gets?|(?:will|must|should|can|may)\s+be)\s+(?:\w+\s+)?(?:paid(?!\s+out\b)|payable|due|charged|billed|deducted)\b/i;
+  const SUBJECT_FILLER = /^(?:and|but|so|while|although|though|the|your|you|my|our|her|his|their|its|this|that|these|those|plan|policy|s)$/;
+  const planSubject = (c: string) => {
+    const m = PLAN_PAID.exec(c.trim());
+    if (!m || !plans.size) return false;
+    const tokens = (m[1].toLowerCase().match(/[\p{L}\d]+/gu) ?? []).filter((t) => !SUBJECT_FILLER.test(t) && !members.some((n) => n.toLowerCase().split(/\s+/).includes(t)));
+    if (!tokens.length || tokens.length > 5) return false;
+    const ofName = (t: string) => nameText.some((n) => n.includes(t)) || (t.length >= 6 && [...plans.values()].some((e) => [...e.words].some((w) => w.endsWith(t))));
+    return tokens.every(ofName) && [...plans.values()].some((e) => [...e.words].some((w) => tokens.join("").includes(w) || tokens.some((t) => t.length >= 6 && w.endsWith(t))));
+  };
   // A clause whose subject stands for the premium the clause or sentence before named ("There is no total premium shown,
   // but it is paid monthly", "The premium is S$30. It is paid monthly.", "Payments are due monthly", "Payable monthly")
   // says how often that premium is paid (TE #744 F1).
   const CARRIED_SUBJECT = /^(?:(?:and|but|so|while|although|though)\s+)?(?:(?:it|they|this|that|which)\s+(?:is|are|was|were|gets?|(?:will|must|should|can|may)\s+be)\s+(?:\w+\s+)?(?:paid(?!\s+out\b)|payable|due|charged|deducted|billed)\b|(?:payments?|instal(?:l)?ments?)\s+(?:are|is|will\s+be|fall|come)\b|(?:paid(?!\s+out\b)|payable|charged|billed|due)\b)/i;
   const claims = (c: string, carried = false) => {
     if (NOT_KNOWN_CLAUSE.test(c)) return false;
-    const carriedHere = carried && CARRIED_SUBJECT.test(c.trim());
+    const carriedHere = (carried && CARRIED_SUBJECT.test(c.trim())) || planSubject(c);
     if (!PAYS_CLAUSE.test(c) && !carriedHere) return false;
     const words = clauseWords(c);
     // "You pay S$30 every month", "she pays it monthly": the household paying for its cover is paying the premium.
