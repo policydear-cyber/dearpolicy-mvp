@@ -64,9 +64,9 @@ export async function countedPremiums(accountId: string, member: ClaimPerson, ta
   const none = !items.length;
   const unstatedNote = unstatedCurrencyNote(unstated, !!summary.note);
   return { monthly: one?.monthly ?? (none ? 0 : null), annual: one?.annual ?? (none ? 0 : null), currency: one?.currency ?? null, totals: list, items, oneOff: summary.oneOff.map((i) => ({ ...i, source: premiumSourceKind(i) })),
+    ...(summary.upcoming?.length ? { upcoming: summary.upcoming.map((i) => ({ ...i, source: premiumSourceKind(i) })) } : {}),
     cashAnnual: summary.cashAnnual, medisaveAnnual: summary.medisaveAnnual, missing: summary.missing, countedElsewhere: summary.countedElsewhere ?? [], complete: summary.complete && !unstated.length,
     note: [summary.note, unstatedNote].filter(Boolean).join(" ") || null, uploadCanHelp: summary.uploadCanHelp === true,
-    ...(summary.upcoming?.length ? { upcoming: summary.upcoming.map((i) => ({ ...i, source: premiumSourceKind(i) })) } : {}),
     ...(summary.employerPaidOnly ? { employerPaidOnly: true } : {}), ...(summary.employerPaidLine && !unstatedNote ? { employerPaidLine: summary.employerPaidLine } : {}) };
 }
 
