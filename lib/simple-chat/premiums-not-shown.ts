@@ -41,7 +41,10 @@ export function premiumsNotShown(rows: readonly ChatRow[], carded: Iterable<stri
   // Only for an answer that shows some premium: one with none is not about premiums.
   const people = new Set(cardedRows.length ? [...cardedRows.map((r) => r.personId), ...premiums.filter((r) => askedNames.has(base(r.person))).map((r) => r.personId)] : []);
   // One plan's premium row printed for two people on one document, carded for one of them, is on screen already (TE2 #1052).
-  const docPlan = (r: ChatRow) => `${(r as { source?: { documentId?: string } }).source?.documentId ?? ""}|${planOf(r).toLowerCase()}`;
+  // The same figure only: same document, plan, line and amount (Critic #1061: a family plan prints each person's own premium
+  // under one plan name; Ben's S$80 is not Ann's S$100 on screen).
+  const amountOf = (r: ChatRow) => { const f = r.figure as { amount?: number; currency?: string | null }; return `${f.amount ?? ""}|${f.currency ?? ""}`; };
+  const docPlan = (r: ChatRow) => `${(r as { source?: { documentId?: string } }).source?.documentId ?? ""}|${planOf(r).toLowerCase()}|${r.benefit.toLowerCase()}|${amountOf(r)}`;
   const cardedDocPlans = new Set(cardedRows.filter((r) => (r as { source?: { documentId?: string } }).source?.documentId).map(docPlan));
   const cardedPlans = new Set(cardedRows.map(keyOf));
   const out: { plan: string; person: string }[] = [];

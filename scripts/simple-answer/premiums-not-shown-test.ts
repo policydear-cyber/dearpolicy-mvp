@@ -87,6 +87,10 @@ test("the people asked about count even with no card of theirs; one plan's row f
   const shared = [{ ...row("G1", "p1", "Ann Lim", "Family Shield"), source: { documentId: "d1" } }, { ...row("G2", "p2", "Ben Lim", "Family Shield"), source: { documentId: "d1" } },
     { ...row("G3", "p2", "Ben Lim", "Family Shield"), source: { documentId: "d2" } }] as unknown as ChatRow[];
   assert.deepEqual(premiumsNotShown(shared.slice(0, 2), ["G1"], "", ["Ben Lim"]), []);
+  // Each person's own premium under one plan name, with another figure, is not on screen (Critic #1061).
+  const family = [{ ...row("H1", "p1", "Ann Lim", "Harbour Family Shield"), source: { documentId: "d1" }, figure: { kind: "printed", amount: 100, currency: "SGD" } },
+    { ...row("H2", "p2", "Ben Lim", "Harbour Family Shield"), source: { documentId: "d1" }, figure: { kind: "printed", amount: 80, currency: "SGD" } }] as unknown as ChatRow[];
+  assert.deepEqual(premiumsNotShown(family, ["H1"], "", ["Ann Lim", "Ben Lim"]).map((x) => x.person), ["Ben Lim"]);
   // The same plan name on another document is another premium.
   assert.deepEqual(premiumsNotShown([shared[0], shared[2]], ["G1"], "", ["Ben Lim"]).map((x) => x.person), ["Ben Lim"]);
   assert.ok(ASKS_PREMIUMS.test("What do we pay in premiums each month?") && !ASKS_PREMIUMS.test("Is Ben covered for cancer?"));
