@@ -55,6 +55,13 @@ async function main() {
       for (const r of [shared, own, byHand]) assert.ok(listed.includes(r), JSON.stringify({ r, listed }));
       assert.equal(listed.length, 3);
     });
+    await test("a record with no printed period starts when its document does (TE2 round 52 #2)", async () => {
+      const ownDoc = (await query<{ policy_id: string }>("SELECT policy_id FROM premium_records WHERE id=$1", [own])).rows[0].policy_id;
+      await query("UPDATE policies SET effective_date='2027-01-01' WHERE id=$1", [ownDoc]);
+      const rows = (await query<{ id: string; starts_on: string | null }>(PAYMENT_RECORDS_SQL, [id])).rows;
+      assert.equal(rows.find((r) => r.id === own)?.starts_on, "2027-01-01");
+      assert.equal(rows.find((r) => r.id === byHand)?.starts_on, null, "no document, no period: nothing");
+    });
   } finally {
     for (const t of ["premium_records", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);
     await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined);

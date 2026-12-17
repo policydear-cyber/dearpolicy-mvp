@@ -5,8 +5,9 @@ import { shownFrequency } from "@/lib/policies/shown-frequency";
  * starts. A premium whose printed period starts after today (a renewal notice's or an endorsement's next premium) says
  * from when, so it never reads as today's premium beside the one in force (TE2 round 52 #2: "US$58.50 · Monthly" above
  * "US$45.00 · Monthly" with nothing saying which applies now). `today` is the Singapore day as "YYYY-MM-DD". */
-export function recordWhen(r: { frequency: string | null; payment_date: string | null; period_start: string | null }, today: string): string {
-  const start = /^\d{4}-\d{2}-\d{2}/.test(r.period_start ?? "") ? r.period_start!.slice(0, 10) : null;
+export function recordWhen(r: { frequency: string | null; payment_date: string | null; period_start: string | null; starts_on?: string | null }, today: string): string {
+  const printed = r.starts_on ?? r.period_start;
+  const start = /^\d{4}-\d{2}-\d{2}/.test(printed ?? "") ? printed!.slice(0, 10) : null;
   const often = shownFrequency(r.frequency);
   if (start && start > today) return (often ? often + " from " : "From ") + sgDate(start);
   return often ?? r.payment_date ?? r.period_start ?? "payment record";

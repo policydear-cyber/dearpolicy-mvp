@@ -40,6 +40,10 @@ test("a record whose period starts after today says from when (TE2 round 52 #2)"
   assert.equal(recordWhen(r(null, null, "2026-05-02"), "2026-12-17"), "2026-05-02");
   assert.equal(recordWhen(r(null, null), "2026-12-17"), "payment record");
   assert.equal(recordWhen(r("Annual", "1 Mar 2027"), "2026-12-17"), "Annual", "an unparsed start is never compared");
+  assert.equal(recordWhen({ ...r("Monthly", null), starts_on: "2027-01-01" }, "2026-12-17"), "Monthly from 1 Jan 2027", "the document's printed start, when the record prints no period");
+  assert.equal(recordWhen({ ...r("Monthly", null), starts_on: "2026-01-01" }, "2026-12-17"), "Monthly");
+  const sql = readFileSync("lib/policies/payment-records-sql.ts", "utf8");
+  assert.ok(sql.includes("COALESCE(pr.period_start,(SELECT d.effective_date FROM policies d WHERE d.account_id=pr.account_id AND d.id=COALESCE(pr.source_document_id,pr.policy_id) AND ${activePredicate(\"d\")}))::text AS starts_on"));
   assert.equal(singaporeToday(Date.parse("2026-12-17T16:30:00Z")), "2026-12-18");
 });
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
