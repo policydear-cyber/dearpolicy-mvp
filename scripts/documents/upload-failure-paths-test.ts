@@ -16,7 +16,7 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = (async () => { throw new TypeError("fetch failed"); }) as typeof fetch;
 
 import * as errors from "@/lib/documents/processing-errors";
-import { ACCEPTED_FORMATS_MESSAGE, NOT_A_REAL_PDF_MESSAGE, validateDocumentUpload } from "@/lib/documents/formats";
+import { ACCEPTED_FORMATS_MESSAGE, DAMAGED_PDF_MESSAGE, NOT_A_REAL_PDF_MESSAGE, validateDocumentUpload } from "@/lib/documents/formats";
 import { failedDocumentAdvice, unreadablePagesAdvice, notReadPagesAdvice } from "@/lib/documents/failure-advice";
 import { POLL_LIMIT_MS, pollDelay } from "@/lib/documents/poll-schedule";
 import { LONG_WAIT_MINUTES, UPLOAD_COPY, documentReadLabel, isReadingFinishedLine, isReadingNotice, pageList, readingNotice, readingFinishedSummary, readingWaitCopy, unreadPageNumbers, uploadFailureMessage } from "@/lib/documents/upload-problems";
@@ -175,6 +175,25 @@ test("a file that is not a PDF or image is refused, saying what DearPolicy accep
   const fake = new TextEncoder().encode("<html>a saved web page</html>");
   const v = validateDocumentUpload({ filename: "schedule.pdf", mimeType: "application/pdf", byteSize: fake.length, bytes: fake, maxBytes: 50 * MB });
   assert.equal(!v.valid && v.message, NOT_A_REAL_PDF_MESSAGE);
+});
+
+test("a PDF with its start cut off is called damaged, with a fresh copy as the fix; a file that only mentions PDF words is not (TE2 r54 #4)", () => {
+  const enc = (t: string) => new TextEncoder().encode(t);
+  const body = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\nxref\n0 3\ntrailer\n<< /Root 1 0 R >>\nstartxref\n120\n%%EOF\n";
+  const check = (filename: string, bytes: Uint8Array) => validateDocumentUpload({ filename, mimeType: "application/pdf", byteSize: bytes.length, bytes, maxBytes: 50 * MB });
+  // Header lost, body kept.
+  for (const bytes of [enc(body), enc("\x00\x00garbage" + body), enc("junk before the header\n%PDF-1.7\n" + body.slice(0, 40))]) {
+    const v = check("Schedule.pdf", bytes);
+    assert.equal(!v.valid && v.message, DAMAGED_PDF_MESSAGE);
+    assert.equal(!v.valid && v.reasonCode, "CORRUPTED_FILE");
+  }
+  // A web page or text that names one structure word is still "not a real PDF".
+  for (const t of ["<html>How to fix a PDF with no %%EOF marker</html>", "Notes: endobj is a PDF keyword."]) assert.equal(!check("notes.pdf", enc(t)).valid && (check("notes.pdf", enc(t)) as { message: string }).message, NOT_A_REAL_PDF_MESSAGE, t);
+  // A zip renamed .pdf keeps its own message; a real PDF still passes; another extension is never called a damaged PDF.
+  assert.equal((check("x.pdf", new Uint8Array([0x50, 0x4b, 3, 4, 0, 0, 0, 0, 0, 0])) as { message: string }).message, NOT_A_REAL_PDF_MESSAGE);
+  assert.equal(check("ok.pdf", enc("%PDF-1.7\n" + body)).valid, true);
+  const other = validateDocumentUpload({ filename: "scan.txt", mimeType: "text/plain", byteSize: body.length, bytes: enc(body), maxBytes: 50 * MB });
+  assert.ok(!other.valid && other.message !== DAMAGED_PDF_MESSAGE);
 });
 
 test("an over-long file name is the one start refusal that names the fix; other bad requests are ours", async () => {

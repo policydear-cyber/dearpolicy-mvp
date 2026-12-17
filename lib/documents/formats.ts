@@ -96,6 +96,20 @@ function zipContains(bytes: Uint8Array, marker: string): boolean {
 /** A file named .pdf whose contents are not a PDF. */
 export const NOT_A_REAL_PDF_MESSAGE =
   "This file isn't a real PDF -- its contents are a different kind of file. Open it and save or export it as a PDF, then upload that.";
+/** A file named .pdf that is a PDF cut short or damaged (its start lost, its body still PDF): re-saving cannot help, a
+ * fresh copy can (TE2 r54 #4). */
+export const DAMAGED_PDF_MESSAGE =
+  "This PDF looks damaged or incomplete. Download it again from your insurer or email, then upload it.";
+/** What is left of a PDF whose first bytes are not its header: the header a little later (junk before it), or the PDF
+ * body's own structure words in its first or last bytes. Plain text, a web page or another format has neither. */
+function pdfRemnant(bytes: Uint8Array): boolean {
+  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (buffer.subarray(0, 1024).includes(Buffer.from("%PDF-", "latin1"))) return true;
+  const windows = [buffer.subarray(0, 64 * 1024), buffer.subarray(Math.max(0, buffer.length - 64 * 1024))];
+  const seen = (marker: string) => windows.some((w) => w.includes(Buffer.from(marker, "latin1")));
+  // Two different structure words: one alone can be any text that mentions it.
+  return ["endobj", "endstream", "%%EOF", "startxref"].filter(seen).length >= 2;
+}
 
 export function sniffFileFormat(bytes: Uint8Array): FormatSniff {
   if (bytes.length < 8) {
@@ -174,6 +188,9 @@ export function validateDocumentUpload(args: {
   // A file NAMED .pdf whose bytes are something else (a zip renamed, a web
   // page saved as .pdf) is described as what the person thinks it is: it
   // isn't a real PDF. Executables keep their own message.
+  if (!sniffed.ok && extension === ".pdf" && sniffed.reasonCode === "UNSUPPORTED_FORMAT" && pdfRemnant(args.bytes)) {
+    return { valid: false, reasonCode: "CORRUPTED_FILE", message: DAMAGED_PDF_MESSAGE };
+  }
   if (!sniffed.ok && extension === ".pdf" && (sniffed.reasonCode === "ARCHIVE_FILE" || sniffed.reasonCode === "UNSUPPORTED_FORMAT")) {
     return { valid: false, reasonCode: sniffed.reasonCode, message: NOT_A_REAL_PDF_MESSAGE };
   }
