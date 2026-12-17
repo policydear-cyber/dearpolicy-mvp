@@ -26,6 +26,8 @@ import { OTHER_EXCLUSIONS_ID, membersMentioned, otherExclusionsNote, samePerson 
 import { ASKS_YEARLY, TOTAL_SHOWN_LINE, YEARLY_TOTAL_ID, namesOneProduct, withoutNotAdded, withoutAddUpStep, yearlyPremiumStatements } from "./premium-total";
 import { premiumAboutOnePlan } from "@/lib/chat/premium-answer";
 import { countedPremiums, tableCoversByMember } from "@/lib/policies/counted-premiums";
+import { rowsWithLaterPaper, useStartedPremium } from "@/lib/simple-chat/current-premium";
+import { singaporeDay } from "@/lib/benefit-table/dates";
 import { LIBRARY_CACHE_WRITE_RATE, ledgerUsage, modelFromChoice, type SimpleModel, type Turn } from "./model";
 import { aboutLibrary, answerAsText, NO_ANSWER, NOTHING_SHOWN, noteCoverNotCounted, readModelAnswer, sentences as sentencesOf, verifyAnswer, type VerifyReport } from "./verify";
 import { settingFiguresFromRows } from "./set-currency";
@@ -53,7 +55,10 @@ export type SimpleDeps = { model?: SimpleModel; household?: (accountId: string) 
   /** The household's benefit table, when it is switched on (lib/benefit-table): its rows are the chat's only amounts. */
   table?: (accountId: string) => Promise<BenefitTable | null>;
   /** Each document's benefit-table state (policy id to lib/benefit-table/service.ts documentState), read with the table. */
-  tableStates?: (accountId: string) => Promise<ReadonlyMap<string, string> | null> };
+  tableStates?: (accountId: string) => Promise<ReadonlyMap<string, string> | null>;
+  /** The Payments page's count for one person (lib/policies/counted-premiums.ts), read only when a premium row may have a
+   * later started premium (current-premium.ts). */
+  countedPremiums?: typeof countedPremiums };
 
 /** The signed-in household's benefit table when DEARPOLICY_BENEFIT_TABLE is live, otherwise null. */
 async function liveTable(accountId: string): Promise<{ table: BenefitTable; states: ReadonlyMap<string, string> } | null> {
@@ -411,6 +416,23 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
   // A row the table shows in the household's set currency is shown the same way in the chat (set-currency.ts).
   if (rows) settingFiguresFromRows(household, rows);
   const now = (deps.today ?? (() => new Date()))();
+  // A schedule's premium row for a policy whose later premium has already started (a renewal notice) shows the premium the
+  // Payments page counts, from the page that prints it, never the older one (TE2 17 Dec, pr1024-simple.md Q4). Payments'
+  // count is read only when another document of the same policy number starts later, on or before today.
+  if (rows && table) {
+    const todayIso = new Date(singaporeDay(now) * 86_400_000).toISOString().slice(0, 10);
+    const found = rowsWithLaterPaper(rows, table, household, todayIso);
+    if (found.length) {
+      const covers = new Map(table.people.map((p) => [p.id, p.covers]));
+      const memo = {};
+      const counted = new Map(await Promise.all([...new Set(found.map((f) => f.row.personId))].map(async (id) => {
+        const m = context.family.find((f) => f.id === id);
+        const c = m ? await (deps.countedPremiums ?? countedPremiums)(request.accountId, { id: m.id, display_name: m.display_name, preferred_name: m.preferred_name, relationship: m.relationship }, covers.get(id) ?? null, memo).catch(() => null) : null;
+        return [id, c ? c.items : null] as const;
+      })));
+      useStartedPremium(found, counted, household, todayIso);
+    }
+  }
   const started = Date.now();
   const loadMs = started - loadStarted;
   let reply: Awaited<ReturnType<SimpleModel["call"]>> | null = null;
