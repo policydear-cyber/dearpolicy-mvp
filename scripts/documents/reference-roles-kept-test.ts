@@ -32,6 +32,12 @@ test("withoutBlankFields takes out only blanks", () => {
   assert.equal(withoutBlankFields("Name: ____ Date: ____").trim(), "");
   assert.match(withoutBlankFields("Life Assured ........ Mei Tan"), /Life Assured/);
   assert.match(withoutBlankFields("Insured: Mei Tan"), /Insured: Mei Tan/);
+  // TE2 on PR 1072: a label starts its line or column and never spans a gap, so the value before a blank stays.
+  assert.match(withoutBlankFields("Insured person: Ines Varga   Signature: ____"), /Insured person: Ines Varga/);
+  assert.doesNotMatch(withoutBlankFields("Insured person: Ines Varga   Signature: ____"), /Signature/);
+});
+test("a schedule with one blank field beside a named person stays a schedule (TE2 on PR 1072)", () => {
+  assert.equal(plausibleRole("personal_schedule", "Policy Schedule\nCertificate number: TK-55812\nPerson Covered: Ines Varga  Nominee: ________"), "personal_schedule");
 });
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`reference roles kept: ${passed} passed`);

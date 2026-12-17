@@ -317,8 +317,11 @@ const CERTIFICATE_HEADING = /(?<!\b(?:medical|birth|death|marriage|doctor['’]?
  * blank are taken out; a field with a value stays. */
 export function withoutBlankFields(text: string): string {
   // Only a blank that ends its line or is followed by the next label: "Life Assured ........ Mei Tan" is a dot leader
-  // before a value, never a blank.
-  return String(text ?? "").replace(/[A-Za-z][A-Za-z'’ ()/.-]{0,48}?:?[ \t]*(?:_{3,}|\.{5,}|…{2,}|\[[ \t]*\])[_. \t…]*(?=$|\n|[A-Za-z][A-Za-z'’ ()/.-]{0,48}:)/g, " ");
+  // before a value, never a blank. A label starts its line or a column (after a tab or two spaces) and never spans a
+  // gap, so "Person Covered: Ines Varga   Nominee: ____" keeps its value (TE2 on PR 1072).
+  const label = String.raw`[A-Za-z](?:[A-Za-z'’()/.-]| (?=[^ \t])){0,48}?`;
+  const blank = new RegExp(String.raw`(?<=^|\t| {2}|[_.…\]] )` + label + String.raw`:?[ \t]*(?:_{3,}|\.{5,}|…{2,}|\[[ \t]*\])[_. \t…]*(?=$|` + label + ":)", "gm");
+  return String(text ?? "").replace(blank, " ");
 }
 
 export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: string, pages?: Page[], productNames: (string | null | undefined)[] = [], insuredNames: string[] = []): PolicyExtraction["documentRole"] {
