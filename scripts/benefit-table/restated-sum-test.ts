@@ -5,7 +5,7 @@
  *   npm run -s benefit-table:restated-sum-test */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { restatesSum, sumConditions, sumUpTo } from "@/lib/benefit-table/restated-sum";
+import { restatesSum, sumConditions, sumLimitPeriod, sumUpTo } from "@/lib/benefit-table/restated-sum";
 
 let passed = 0;
 const failures: string[] = [];
@@ -63,7 +63,13 @@ test("a cover's one limit printed 'up to' the card's sum: said once, the card sa
   assert.equal(restatesSum(hosp, [limit({ figure: { kind: "printed", amount: 20000, currency: "SGD", unit: "up_to" } })], PERSON), false);
   assert.equal(restatesSum(hosp, [limit({ source: { ...src, page: 2 } })], PERSON), false);
   assert.equal(restatesSum(hosp, [limit({ benefit: "Surgical" })], PERSON), false);
-  assert.equal(restatesSum(hosp, [limit({ figure: { kind: "printed", amount: 25000, currency: "SGD", unit: "up_to", period: "year" } })], PERSON), false);
+  // A limit with a period folds only because the card then says it too: "Up to S$25,000 a year" (TE2 round 43 #2).
+  const yearly = limit({ figure: { kind: "printed", amount: 25000, currency: "SGD", unit: "up_to", period: "year" } });
+  assert.equal(restatesSum(hosp, [yearly], PERSON), true);
+  assert.equal(sumLimitPeriod(hosp, [yearly], PERSON), "a year");
+  assert.equal(sumLimitPeriod(hosp, [limit()], PERSON), null);
+  assert.equal(sumLimitPeriod(cover, [row()], PERSON), null);
+  assert.match(readFileSync("components/benefit-table-coverage.tsx", "utf8"), /\{money\(cover\.sumInsured,cover\.currency\)\}\{upToPeriod\?" "\+upToPeriod:""\}/);
   assert.equal(restatesSum(hosp, [limit(), limit({ benefit: "Ward" })], PERSON), false);
   // A limit shown without "Up to" (an own share: a deductible named as the cover) is never folded.
   const ded = { ...hosp, cover: "Deductible" };
@@ -98,8 +104,9 @@ test("Coverage's card leaves out only that row: the card's own figure stays, and
   assert.match(page, /\{restated\?null:<ul className="cov-key" data-testid="table-key">/);
   assert.match(page, /\{!restated&&rows\.length>key\.length\?<details className="cov-all">/);
   // The figure is always the cover's own sum; only the "not printed" words give way to rows printing amounts (TE2 round 36 #4), and not on a card with a life or CI row (TE2 #955).
-  // ...with "Up to" before it only when it stands for a folded row printing it as a limit (round 40 #4).
-  assert.match(page, /\{cover\.sumInsured!=null\?<b data-testid=\{upTo\?"table-sum-up-to":undefined\}>\{upTo\?"Up to ":""\}\{money\(cover\.sumInsured,cover\.currency\)\}\{sumUnit\?" "\+sumUnit:""\}<\/b>:noSumText\(cover\)==="Sum insured not printed"&&hidesNoSumLine\(rows\)\?null:<b>\{noSumText\(cover\)\}<\/b>\}/, "the card's figure is unchanged");
+  // ...with "Up to" before it only when it stands for a folded row printing it as a limit (round 40 #4), and that limit's
+  // own period after it (round 43 #2).
+  assert.match(page, /\{cover\.sumInsured!=null\?<b data-testid=\{upTo\?"table-sum-up-to":undefined\}>\{upTo\?"Up to ":""\}\{money\(cover\.sumInsured,cover\.currency\)\}\{upToPeriod\?" "\+upToPeriod:""\}\{sumUnit\?" "\+sumUnit:""\}<\/b>:noSumText\(cover\)==="Sum insured not printed"&&hidesNoSumLine\(rows\)\?null:<b>\{noSumText\(cover\)\}<\/b>\}/, "the card's figure is unchanged");
   assert.match(page, /person=\{person\.name\}\/>/);
   assert.match(page, /const sumIf=restated\?sumConditions\(rows\[0\]\):null;/);
   assert.match(page, /\{sumIf&&\(sumIf\.line\|\|sumIf\.long\.length\)\?<div className="cov-reading" data-testid="table-sum-conditions">\{sumIf\.line\?<p>\{sumIf\.line\}<\/p>:null\}\{sumIf\.long\.length\?<details className="cov-long"/, "the folded row's conditions show under the card's figure");

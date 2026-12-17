@@ -43,10 +43,11 @@ test("Premiums says how a yearly premium enters the monthly figure once for the 
   assert.ok(!/function PersonTotal[\s\S]*?spread over 12 months[\s\S]*?\n}/.test(page.slice(page.indexOf("function PersonTotal"), page.indexOf("function LeftOutNote"))), "not under each person");
 });
 
-test("a bare period noun reads \"a year\"; the document's own word stays (round 42 #3)", () => {
+test("every card says how often one way: \"a year\", \"a month\" (round 42 #3, TE2 #994)", () => {
   for (const [printed, shown] of [["year", "a year"], ["Year", "a year"], ["per annum", "a year"], ["month", "a month"], ["per month", "a month"],
-    ["half year", "a half-year"], ["quarter", "a quarter"], ["annual", "annual"], ["Monthly", "Monthly"], ["half-yearly", "half-yearly"],
-    ["yearly (by GIRO)", "yearly (by GIRO)"], ["single", "single"]] as const)
+    ["half year", "a half-year"], ["quarter", "a quarter"], ["annual", "a year"], ["Annual", "a year"], ["Yearly", "a year"], ["annually", "a year"],
+    ["Monthly", "a month"], ["quarterly", "a quarter"], ["half-yearly", "a half-year"], ["Semi-Annual", "a half-year"],
+    ["yearly (by GIRO)", "yearly (by GIRO)"], ["single", "single"], ["one-off", "one-off"], ["annual premium", "annual premium"]] as const)
     assert.equal(premiumHowOften(printed), shown, printed);
   assert.ok(readFileSync("components/benefit-table-coverage.tsx", "utf8").includes("${premiumHowOften(cover.premiumFrequency)}"));
 });

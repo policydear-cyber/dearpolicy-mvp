@@ -15,7 +15,7 @@ import { planTypeOfPages, type PlanType } from "@/lib/coverage/plan-type";
 import { nameOnPage, otherLife } from "./lives";
 import { OWN_FIGURE_CHECKS, amountOnlyInContext, figureContextWords, personOnlyInExample, specimenHeading, specimenPage } from "@/lib/documents/own-figure";
 import { statedCurrencyCode } from "@/lib/policies/benefit-rows";
-import { ANY_MONEY_FIGURE, MONEY_SIGN, anyMoneyFigures } from "@/lib/format/currency";
+import { ANY_MONEY_FIGURE, ISO_CODES, MONEY_SIGN, anyMoneyFigures } from "@/lib/format/currency";
 import { printedDay } from "./dates";
 import { childColumn, childLimitIn, printedLife, withoutChildLimit, type ChildLimit, type PrintedLife, childLimitNotes, childShareAllowed } from "./child-limit";
 import { RIDER_NAME, printsNotionalSum } from "@/lib/documents/notional-sum";
@@ -2508,8 +2508,12 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     if (!FIGURED.includes(pays)) value = null;
     // A limit's period ("up to $20,000 a year") is kept when the row's own printed words say it: an annual limit is not a
     // total (TE2 round 41 #1). A payment's period is the reader's, as before.
+    // A limit the reader left without a period takes the one printed for that very figure, when exactly one is (TE2 on #996:
+    // "up to HK$500,000 a year" showed as a plain limit).
+    const printedPeriods = pays === "up_to" && b.period == null ? PERIODS.filter((p) => limitPeriodPrinted(p, ownRow.text ?? source.excerpt, value)) : [];
     const period = (PERIODS as readonly string[]).includes(b.period as string)
-      ? (pays === "per_period" ? b.period! : pays === "up_to" && limitPeriodPrinted(b.period!, ownRow.text ?? source.excerpt, value) ? b.period! : null) : null;
+      ? (pays === "per_period" ? b.period! : pays === "up_to" && limitPeriodPrinted(b.period!, ownRow.text ?? source.excerpt, value) ? b.period! : null)
+      : printedPeriods.length === 1 ? printedPeriods[0] : null;
     if (pays === "per_period" && !period) { out.dropped.push({ what: label, why: "payment with no period" }); continue; }
     const basis = (BASES as readonly string[]).includes(b.basis as string) ? b.basis! : null;
     let percentOf = pays === "percent" && (PERCENT_OF as readonly string[]).includes(b.percentOf as string) ? b.percentOf! : null;
@@ -2770,7 +2774,9 @@ export function limitPeriodPrinted(period: string, text: string | null | undefin
   const tail = text.slice(to, to + 40);
   const m = new RegExp(String.raw`^\s*[,(]?\s*(?:${after})(?![a-z])`, "i").exec(tail);
   if (m && !NOT_A_LIMIT_PERIOD.test(tail.slice(m[0].length))) return true;
-  const head = text.slice(Math.max(0, from - 50), from);
-  return new RegExp(String.raw`\b(?:${label})\s+(?:aggregate\s+|overall\s+|benefit\s+)?(?:limit|maximum|cap)\)?\s*(?:of\s+|is\s+|:\s*|-\s*|–\s*)?(?:up\s+to\s+)?(?:[A-Z]{3}\s?|\p{Sc}\s?|[A-Z]{1,2}\p{Sc}\s?)?$`, "iu").test(head);
+  // A currency printed apart from a bare figure ("SGD 20,000") is taken off first, case-sensitive: "of age" is no code.
+  const head = text.slice(Math.max(0, from - 50), from).replace(new RegExp(String.raw`(?:\b(?:${ISO_CODES})|[A-Z]{0,2}\p{Sc})\s?$`, "u"), "");
+  // "Annual limit: S$20,000", and "Limit per policy year: S$20,000" / "Maximum per year S$20,000" (TE2 on PR 988).
+  return new RegExp(String.raw`\b(?:(?:${label})\s+(?:aggregate\s+|overall\s+|benefit\s+)?(?:limit|maximum|cap|deductible|excess)|(?:limit|maximum|max|cap|deductible|excess)\s+(?:${after}))\)?\s*(?:of\s+|is\s+|:\s*|-\s*|–\s*)?(?:up\s+to\s+)?$`, "iu").test(head);
 }
 

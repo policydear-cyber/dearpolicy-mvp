@@ -776,6 +776,10 @@ jobs:
         run: npm run premiums:receipt-counted-once-test
       - name: Premiums - a statement listing several policies gives each named member their own premium
         run: npm run premiums:statement-payments-test
+      - name: Chat - a premium total question is never taken for a hospital bill
+        run: npm run chat:bill-question-test
+      - name: Chat - a held-back detail is named plainly, never by the checker's reason
+        run: npm run chat:left-out-plain-test
 
       - name: "\"Alex is linked to 12 of them\" is held to the library's count of Alex's documents"
         run: npm run simple:linked-count-person-first-test

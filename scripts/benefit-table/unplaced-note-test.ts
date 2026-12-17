@@ -123,6 +123,11 @@ test("U8d a column or another heading of a shown line is still a part not shown 
     part("no heading", null, null),
   ], people).map((u) => u.section.key);
   assert.deepEqual(kept, ["column", "other heading"]);
+  // Filler words and numbers in a heading don't make it another part (TE2 #993).
+  const hs = [{ covers: [], rows: [{ source: src(5, "Group Hospital and Surgical Up to S$25,000 per year"), benefit: "Group Hospital and Surgical" }] }];
+  const hp = (key: string, section: string) => ({ section: { key, section, column: null, document: "Illustration" }, source: src(5, "Group Hospital and Surgical Up to S$25,000 per year") });
+  assert.deepEqual(withoutShownParts([hp("benefit word", "Hospital & Surgical Benefit"), hp("section number", "Section 2 - Group Hospital and Surgical"),
+    hp("other name", "Hospital Cash"), hp("only filler", "Section 2 Benefits")], hs).map((u) => u.section.key), ["other name", "only filler"]);
 });
 
 test("U9 headings that differ only in their numbers are one line; each folded heading stays named with its own page links; a different wording stays its own line", () => {

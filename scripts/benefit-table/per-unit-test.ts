@@ -4,8 +4,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { printedPerUnit } from "../../lib/benefit-table/per-unit";
-import { limitPeriodPrinted } from "../../lib/benefit-table/check";
+import { checkReading, limitPeriodPrinted } from "../../lib/benefit-table/check";
 import { shortFigure } from "../../lib/benefit-table/headline";
+import { perUnitOf } from "../../lib/benefit-table/assemble";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BenefitTableCoverage } from "../../components/benefit-table-coverage";
@@ -46,6 +47,12 @@ eq(shortFigure(row("per_day", "per accident")).text, "S$2,000 a day", "per day k
     documents: [], unmatchedCovers: [], illustrationCovers: [], unlinkedSections: [] } as never }));
   const folded = html([r]);
   assert.match(folded, /Up to S\$25,000 per disability<\/b>/, folded); checks++;
+  const yearHead = html([{ ...r, figure: { ...r.figure, period: "year" }, perUnit: undefined }]);
+  // A row whose limit is a year's keeps its "a year" (TE2 LOW on PR 988): since #999 the one row is folded into the head,
+  // which says the whole limit once, "Up to S$25,000 a year" (TE2 round 43 #2), never a bare figure.
+  assert.match(yearHead, /Up to S\$25,000 a year<\/b>/, yearHead); checks++;
+  assert.equal((yearHead.match(/a year/g) ?? []).length, 1, "the period said once"); checks++;
+  assert.doesNotMatch(yearHead, />S\$25,000<\/b>/, "never a bare head"); checks++;
   assert.equal((folded.match(/per disability/g) ?? []).length, 1, "said once"); checks++;
   assert.doesNotMatch(html([{ ...r, perUnit: undefined }]), /per disability/); checks++;
 }
@@ -75,10 +82,48 @@ const yearly = { benefit: "Hospital and surgical", section: null, pays: "up_to",
   qualifier: null, fromDay: null, maxDays: null, conditions: [] } as never;
 eq(shortFigure(yearly).text, "Up to S$20,000 a year", "shown with the limit");
 eq(shortFigure({ ...(yearly as object), perUnit: "per disability" } as never).text, "Up to S$20,000 a year per disability", "with a unit too");
+// TE2 on PR 988: a "per year" limit label before the figure.
+eq(limitPeriodPrinted("year", "Limit per policy year: S$20,000", 20000), true, "limit per policy year label");
+eq(limitPeriodPrinted("year", "Maximum per year S$20,000", 20000), true, "maximum per year label");
+eq(limitPeriodPrinted("year", "Maximum per year of age S$20,000", 20000), false, "of age in the label: not a year limit");
+eq(limitPeriodPrinted("year", "Annual limit for age S$20,000", 20000), false, "a word before the figure is no currency code");
+eq(limitPeriodPrinted("year", "Annual limit SGD 20,000", 20000), true, "code apart from the figure");
+eq(limitPeriodPrinted("year", "ANNUAL LIMIT OF NON S$20,000", 20000), false, "three capitals that are no currency code (Critic LOW on #996)");
+// TE2 round 42 #2: a deductible or excess stored as a plain amount keeps the period printed for that figure.
+const amt = (amount: number, unit: "lump_sum" | "up_to" = "lump_sum", period: string | null = null) => ({ kind: "printed", amount, currency: "HKD", unit, period }) as never;
+eq(perUnitOf("Deductible: HK$2,000 per policy year", amt(2000), [], "Deductible").perUnit, "a year", "deductible per policy year");
+eq(perUnitOf("Annual deductible HK$2,000", amt(2000), [], "Annual deductible").perUnit, "a year", "annual deductible label");
+eq(perUnitOf("Excess: S$500 per claim", amt(500), [], "Excess").perUnit, "per claim", "excess per claim keeps its unit");
+eq(perUnitOf("Co-payment cap S$3,000 per policy year", amt(3000), [], "Co-payment cap").perUnit, "a year", "co-pay cap");
+eq(perUnitOf("Deductible: HK$2,000", amt(2000), [], "Deductible").perUnit, undefined, "no period printed: nothing");
+eq(perUnitOf("Deductible HK$2,000; premium payable yearly", amt(2000), [], "Deductible").perUnit, undefined, "the premium's period");
+eq(perUnitOf("Death benefit S$20,000 a year", amt(20000), [], "Death benefit").perUnit, undefined, "a payout never gets a period this way");
+eq(perUnitOf("Rental vehicle excess S$500 per year", amt(500), [], "Rental vehicle excess").perUnit, undefined, "an excess the insurer pays is not own share");
+eq(perUnitOf("Deductible: HK$2,000 per policy year", amt(2000, "lump_sum", "year"), [], "Deductible").perUnit, undefined, "a stored period is shown by shortFigure");
+const ded = (period: string | null, perUnit?: string) => ({ benefit: "Deductible", section: null, pays: "amount", figure: amt(2000, "lump_sum", period), qualifier: null, fromDay: null, maxDays: null, conditions: [], ...(perUnit ? { perUnit } : {}) }) as never;
+eq(shortFigure(ded(null, "a year")).text, "HKD 2,000 a year", "deductible shows a year");
+eq(shortFigure(ded("year")).text, "HKD 2,000 a year", "stored period on an own share is shown");
+eq(shortFigure(ded(null)).text, "HKD 2,000", "none: unchanged");
+// TE2 on #996: a limit the reader left with no period takes the one printed for that figure (checkReading), only when one is.
+{
+  const page = (line: string) => ["Willow Health (fictitious)", "HOSPITAL PLAN - POLICY SCHEDULE", "Insured person: Amira Chen", "Plan sum insured HK$500,000", "Benefit\tLimit", line].join("\n");
+  const read = (line: string, value: number, period: string | null = null) => checkReading({ id: "00000000-0000-4000-8000-0000000000a1", name: "Schedule", readable: true, pages: [{ page: 1, text: page(line) }] },
+    { document: { kind: "personal_proof", product: "Willow Hospital Plan", insurer: "Willow Health", namedPeople: ["Amira Chen"], plan: null, periodFrom: null, periodTo: null },
+      covers: [{ person: "Amira Chen", product: "Willow Hospital Plan", cover: "Willow Hospital Plan", plan: null, riderOf: null, policyNumber: null, premium: null, premiumFrequency: null, asOf: null, startDate: null, endDate: null, page: 1, sumInsured: 500000, quote: "Plan sum insured HK$500,000" }],
+      benefits: [{ section: null, column: null, benefit: line.split("\t")[0], pays: "up_to", value, period, basis: null, asOf: null, percentOf: null, baseAmount: null, baseQuote: null, cap: null, capQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote: line }] } as never);
+  const per = (r: ReturnType<typeof read>) => { const b = r.benefits[0] as { period?: string | null; pays?: string } | undefined; return b ? `${b.pays}:${b.period ?? "none"}` : "dropped"; };
+  eq(per(read("Hospital and surgical\tUp to HK$300,000 a year", 300000)), "up_to:year", "printed a year, reader left none");
+  eq(per(read("Outpatient\tUp to HK$20,000 per policy year", 20000)), "up_to:year", "per policy year");
+  eq(per(read("Annual limit\tHK$40,000", 40000)), "up_to:year", "a row named Annual limit");
+  eq(per(read("Annual health screening\tUp to HK$2,000", 2000)), "up_to:none", "annual names the screening, not the limit");
+  eq(per(read("Physiotherapy\tUp to HK$5,000", 5000)), "up_to:none", "none printed");
+  eq(per(read("Room\tUp to HK$5,000 per year of age", 5000)), "up_to:none", "per year of age");
+  eq(per(read("Room\tUp to HK$3,000 monthly", 3000, "year")), "up_to:none", "the reader's period not printed: dropped, never swapped");
+}
 const chk = readFileSync("lib/benefit-table/check.ts", "utf8");
 assert.match(chk, /pays === "up_to" && limitPeriodPrinted\(b\.period!, ownRow\.text \?\? source\.excerpt, value\)/); checks++;
 // Wired: assemble sets it from the row's own printed line, unless a condition already says it.
 const src = readFileSync("lib/benefit-table/assemble.ts", "utf8");
-assert.match(src, /\.\.\.perUnitOf\(b\.rowText \?\? b\.source\.excerpt, figure, b\.conditions\)/); checks++;
+assert.match(src, /\.\.\.perUnitOf\(b\.rowText \?\? b\.source\.excerpt, figure, b\.conditions, b\.benefit\)/); checks++;
 assert.match(src, /!conditions\.some\(\(c\) => c\.toLowerCase\(\)\.includes\(unit\.toLowerCase\(\)\)\)/); checks++;
 console.log(`per-unit-test: ${checks} checks passed`);
