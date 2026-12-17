@@ -238,11 +238,21 @@ const isoMs = (d: string) => Date.parse(d + "T00:00:00Z");
 const PAYMENT_WORDS = /\b(?:premium|receipt|payment|payable|amount\s+due|paid|giro|medisave|renewal\s+notice|statement)\b/i;
 // (Round 7 port: "Insured: NAME", "Insured child: NAME" -- a label ending in a colon has no word boundary after it.)
 const PERSONAL_WORDS = /\b(?:insured\s+person|life\s+assured|name\s+of\s+(?:the\s+)?insured|policyholder|policy\s+owner|insured(?:\s+(?:child|spouse|life|member|employee))?\s*:|particulars\s+of\s+insured|named\s+driver|insured\s+helper|employee\s+name|member\s+name)(?![a-z])/i;
-/** An employer or scheme certificate names its person as "Employee: Mei Tan" / "Member: TAN MEI" (TE2 round 40 #2: the
- * certificate lost its role, and Home its hospital cover). The word alone is a benefit-table column on group wording
- * ("Employee: S$100", "Employee: Covered"), so it counts only with a person's name after it: two or more capitalised
- * words that are not a cover status or a tier. Case-sensitive on purpose. */
-const NAMED_EMPLOYEE = /\b(?:Employee|EMPLOYEE|Member|MEMBER|Staff|STAFF)(?:\s+(?:Name|NAME))?\s*:[ \t]*(?!(?:Not|NOT|Covered|COVERED|Yes|YES|No|NO|Nil|NIL|Included|INCLUDED|Excluded|EXCLUDED|Plan|PLAN|Tier|TIER|Class|CLASS|Category|CATEGORY|Only|ONLY|Per|PER|All|ALL|Each|EACH|And|AND|Spouse|SPOUSE|Child(?:ren)?|CHILD(?:REN)?|Dependants?|DEPENDANTS?)\b)[A-Z][A-Za-z'’.-]+(?:[ \t]+(?!(?:Covered|COVERED|Only|ONLY|Plan|PLAN|Tier|TIER)\b)[A-Z][A-Za-z'’.-]+)+/;
+/** An employer or scheme certificate names its person as "Employee: Mei Tan" / "MEMBER: TAN MEI LING" (TE2 round 40 #2: the
+ * certificate lost its role, and Home its hospital cover). Such a label counts only when what follows it is one of the
+ * document's own insured people (as read and checked as printed), never a class of staff or a cover ("Employee: Full Time
+ * Staff", "Member: Ward Class B1", Critic and TE2 on PR 986), and only for a personal role: a guide keeps its reference role. */
+const LABELLED_PERSON = /\b(?:employee|member|staff)(?:\s+name)?\s*:[ \t]*([^\t\n]{2,80})/gi;
+function labelledInsured(fullText: string, insuredNames: string[]): boolean {
+  const words = (s: string) => s.normalize("NFKC").toLowerCase().split(/[^\p{L}\p{N}'’]+/u).filter(Boolean);
+  const names = insuredNames.map(words).filter((w) => w.length >= 2);
+  if (!names.length) return false;
+  for (const m of fullText.matchAll(LABELLED_PERSON)) {
+    const value = words(m[1]);
+    if (names.some((n) => n.length <= value.length && n.every((w, i) => value[i] === w) && (value.length === n.length || !/^[a-z]/.test(value[n.length]) || /^(?:nric|id|no|number|certificate|member|policy|date)$/.test(value[n.length])))) return true;
+  }
+  return false;
+}
 const PAYMENT_ROLES = new Set(["premium_receipt", "renewal_statement", "annual_statement"]);
 const PERSONAL_ROLES = new Set(["personal_schedule", "certificate", "endorsement"]);
 const REFERENCE_ROLE_SET = new Set(["policy_wording", "product_summary", "benefit_guide", "brochure", "policy_illustration", "claim_form", "welcome_letter"]);
@@ -279,11 +289,12 @@ export function titleRoles(pages: Page[], productNames: (string | null | undefin
   return out;
 }
 /** A role the reader chose that the document's own wording cannot carry is not kept. */
-export function plausibleRole(role: PolicyExtraction["documentRole"], fullText: string, pages?: Page[], productNames: (string | null | undefined)[] = []): PolicyExtraction["documentRole"] {
+export function plausibleRole(role: PolicyExtraction["documentRole"], fullText: string, pages?: Page[], productNames: (string | null | undefined)[] = [], insuredNames: string[] = []): PolicyExtraction["documentRole"] {
   if (!role) return role;
   if (PAYMENT_ROLES.has(role) && !PAYMENT_WORDS.test(fullText)) return null;
-  const particulars = (PERSONAL_WORDS.test(fullText) || NAMED_EMPLOYEE.test(fullText)) && /\b(?:policy|certificate|rider)\s+(?:no\.?|number)(?![a-z])/i.test(fullText);
-  if (PERSONAL_ROLES.has(role) && !particulars) return null;
+  const numbered = /\b(?:policy|certificate|rider)\s+(?:no\.?|number)(?![a-z])/i.test(fullText);
+  const particulars = PERSONAL_WORDS.test(fullText) && numbered;
+  if (PERSONAL_ROLES.has(role) && !particulars && !(numbered && labelledInsured(fullText, insuredNames))) return null;
   // Generic wording never prints one person's particulars and policy number.
   if (REFERENCE_ROLE_SET.has(role) && particulars) return null;
   // Round 13: a specific kind of document is one whose wording names it -- in its title when its
@@ -468,7 +479,7 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
     return [rec];
   });
 
-  let documentRole = opts.roleFromReader ? plausibleRole(raw.documentRole, fullText, pages, [insurer, productName, ...productsMentioned]) : raw.documentRole;
+  let documentRole = opts.roleFromReader ? plausibleRole(raw.documentRole, fullText, pages, [insurer, productName, ...productsMentioned], people.map((p) => p.name)) : raw.documentRole;
   if (documentRole !== raw.documentRole) {
     dropped.push("a document type its own wording does not support");
     // Round 13: replaced only by the one kind of REFERENCE document its title names ("Employee Benefits
