@@ -10,6 +10,7 @@
  * and the member-tier label read for the older pages ("Applies to ... (tier)") follows the person's own field label.
  *   npm run benefit-table:role-columns-test */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { assembleTable, coverKeyOf, sectionKeyOf, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, type CheckedReading, type SourceDoc } from "@/lib/benefit-table/check";
 import { printedRoles, roleColumnProblem, rolesNamed } from "@/lib/benefit-table/roles";
@@ -302,7 +303,20 @@ test("life cover names are Death; a name with any other word is left where it wa
     "Group Term Life (Employee, Father In Law)", "Group Term Life (Father In Law, Employee)", "Group Term Life (Employee, Grandparent)", "Group Term Life (Grandparent, Employee)",
     "Group Term Life (Employee, Brother)", "Group Term Life (Brother, Employee)", "Group Term Life (Employee, Dependant)"])
     assert.notEqual(categoryOfBenefit(name), "Death", name);
+  // A name beside the role counts only for that person, word for word (TE2 on PR 1023: the real certificate prints
+  // "Group term life (Anna Kowalski, employee)").
+  for (const name of ["Group term life (Anna Kowalski, employee)", "Group Term Life (Employee, Anna Kowalski)", "Group term life (KOWALSKI ANNA, Employee)"])
+    assert.equal(categoryOfBenefit(name, null, "Anna Kowalski"), "Death", name);
+  for (const [name, who] of [["Group term life (Anna Kowalski, employee)", "Omar Ahmed"], ["Group term life (Anna Kowalski, employee)", "Anna"],
+    ["Group term life (Anna Kowalski, employee)", null], ["Group Term Life (Employee, Mother)", "Anna Kowalski"], ["Group Term Life (Anna Kowalski, spouse)", "Anna Kowalski"],
+    ["Group Term Life (Anna Kowalski, Mother)", "Anna Kowalski"], ["Group Term Life (Anna Kowalski)", "Anna Kowalski"]] as const)
+    assert.notEqual(categoryOfBenefit(name, null, who), "Death", `${name} for ${who}`);
   assert.equal(categoryOfBenefit("Death Benefit"), "Death", "unchanged");
+  // Home and the cover page pass the person's name with their rows.
+  const fs = { readFileSync };
+  assert.match(fs.readFileSync("app/api/dashboard/route.ts", "utf8"), /categoryRows\(category,person\?\.rows\?\?\[\],person\?\.name\)/);
+  assert.match(fs.readFileSync("app/api/dashboard/route.ts", "utf8"), /lineNotInForce\(category,l\.documentIds,person\?\.rows\?\?\[\],person\?\.name\)/);
+  assert.match(fs.readFileSync("app/api/coverage/route.ts", "utf8"), /categoryRows\(category,person\?\.rows\?\?\[\],person\?\.name\)/);
 });
 
 // ---- The member-tier label on the older pages -------------------------------------------------------------------------

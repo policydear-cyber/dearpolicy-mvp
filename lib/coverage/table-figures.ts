@@ -37,19 +37,27 @@ const LIFE_BRACKET_OK = /\d|\bdeath\b|\bsum\s+(?:assured|insured)\b|\bsalary\b/i
 const LIFE_BRACKET_OTHER = /%|\b(?:value|maturity|matured|surrender|premiums?|bonus(?:es)?|cash|disab\w*|accelerat\w*|advance\w*|living|critical|illness(?:es)?|disease|funeral|tpd|permanent|expenses?|waiver|rider|option|accident\w*|income|loan|dividend|paid)\b/i;
 /** A bracket that only says whose cover it is, by the employee's or member's own role ("Group Term Life (Employee)",
  * "(Main Insured)"; TE2 round 48 #1: Home hid the employee's group term life). An allow-list of role words, with
- * of/the/and (Critic on PR 1023). A bracket with a name in it ("(Anna Kowalski, employee)", "(Employee, Mother)") is never
- * read as this person's death cover: a relative's name cannot be told from the person's own here, and a missed row is
- * safer than another person's sum shown as theirs. */
+ * of/the/and (Critic on PR 1023). A name beside the role counts only when it is the person the rows are for, word for word
+ * ("(Anna Kowalski, employee)" on Anna's own Home); any other name ("(Employee, Mother)", another person's) never does, and
+ * without the person's name no named bracket does: a missed row is safer than another person's sum shown as theirs. */
 const LIFE_ROLE = new Set(["employee", "member", "staff", "principal", "policyholder", "self", "main", "insured", "person", "life", "assured", "of", "the", "and"]);
 const LIFE_ROLE_NEEDED = /\b(?:employee|member|staff|principal|policyholder|self|insured\s+person|life\s+assured|main\s+insured)\b/i;
-const roleBracket = (b: string) => {
-  const inner = b.replace(/^\(|\)$/g, "").trim();
-  const w = inner.match(/[\p{L}'-]+/gu) ?? [];
-  return w.length > 0 && w.length === inner.split(/\s+/).length && LIFE_ROLE_NEEDED.test(inner) && w.every((x) => LIFE_ROLE.has(x.toLowerCase()));
+const roleOnly = (t: string) => {
+  const w = t.match(/[\p{L}'-]+/gu) ?? [];
+  return w.length > 0 && w.length === t.trim().split(/\s+/).length && LIFE_ROLE_NEEDED.test(t) && w.every((x) => LIFE_ROLE.has(x.toLowerCase()));
 };
-const isLifeCoverName = (benefit: string) => {
+const nameWords = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(Boolean).sort().join(" ");
+const roleBracket = (b: string, who?: string | null) => {
+  const inner = b.replace(/^\(|\)$/g, "").trim();
+  if (roleOnly(inner)) return true;
+  const own = who ? nameWords(who) : "";
+  if (!own) return false;
+  const parts = inner.split(/\s*,\s*/);
+  return parts.length === 2 && ((nameWords(parts[0]) === own && roleOnly(parts[1])) || (roleOnly(parts[0]) && nameWords(parts[1]) === own));
+};
+const isLifeCoverName = (benefit: string, who?: string | null) => {
   const brackets = benefit.match(/\([^)]*\)/g) ?? [];
-  return brackets.every((b) => (LIFE_BRACKET_OK.test(b) || roleBracket(b)) && !LIFE_BRACKET_OTHER.test(b))
+  return brackets.every((b) => (LIFE_BRACKET_OK.test(b) || roleBracket(b, who)) && !LIFE_BRACKET_OTHER.test(b))
     && LIFE_COVER_NAME.test(benefit.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim());
 };
 const ACC = String.raw`(?:accident\w*|injur(?:y|ies|ed))`;
@@ -170,11 +178,11 @@ const PAID_TO = new RegExp(String.raw`(?:\b(?:(?:paid|payable|pays?|given|goes)\
   // "paid to" (身故给付（配偶）).
   + String.raw`|(?:付给|支付给|给(?!付))(?:[^的身死]{0,12}的|${UNTIL_DEATH})`, "giu");
 
-export function categoryOfBenefit(benefit: string, section?: string | null): string | null {
+export function categoryOfBenefit(benefit: string, section?: string | null, who?: string | null): string | null {
   // Cover for what the person owes others ("Personal Liability", "If you are liable for accidental death, injury or damage
   // to other people") pays a third party, never the person's own death, injury or hospital bill.
   if (isLiability(benefit) || (section && (isLiability(section) || LIABILITY_SECTION.test(section.trim())))) return null;
-  const category = NAMES.find(([name, re]) => re.test(benefit) && !(name === "Personal Accident" && causeOf(benefit) !== "accident"))?.[0] ?? (isLifeCoverName(benefit) ? "Death" : null);
+  const category = NAMES.find(([name, re]) => re.test(benefit) && !(name === "Personal Accident" && causeOf(benefit) !== "accident"))?.[0] ?? (isLifeCoverName(benefit, who) ? "Death" : null);
   if ((category === "Death" || category === "Personal Accident" || category === "Total Permanent Disability")
     && (OTHER_FAMILY_MEMBER.test(benefit.replace(PAID_TO, "")) || GERMAN_KIND.test(benefit.replace(PAID_TO, "")))) return null;
   // A name that says it pays on any cause keeps its own category under any section (Critic R238).
@@ -243,8 +251,8 @@ function namesOnlyAnIllness(benefit: string): boolean {
 }
 const EARLY_STAGE = /\b(?:early|intermediate|minor|mild|moderate)[\s-]+(?:stage|severity)\b|\b(?:carcinoma\s+in\s+situ|in[\s-]situ)\b|\bperingkat\s+awal\b|早期/iu;
 const OTHER_PAYMENT = /\b(?:waiv\w*|premiums?|refund\w*|return\s+of|surrender\w*|cash\s+values?|fund\s+values?|bonus\w*|dividends?|maturity|loyalty|no[\s-]claims?|terminal(?:ly)?\s+ill\w*|death|funeral|compassionate|disab\w*|tpd|accident\w*|injur\w*|fractur\w*|hospital\w*|ward|out-?\s?patient|in-?\s?patient|medical\s+expenses?|reimburse\w*|ambulance|income|allowance|daily|period)\b/i;
-export function categoryOfRow(r: { benefit: string; section?: string | null } & CoverNames): string | null {
-  const own = categoryOfBenefit(r.benefit, r.section);
+export function categoryOfRow(r: { benefit: string; section?: string | null } & CoverNames, who?: string | null): string | null {
+  const own = categoryOfBenefit(r.benefit, r.section, who);
   if (own || !namesOnlyAnIllness(r.benefit) || OTHER_PAYMENT.test(r.benefit) || isLiability(r.benefit)
     || (r.section && (isLiability(r.section) || LIABILITY_SECTION.test(r.section.trim())))) return own;
   // The row's own section and its own cover's name (Critic R on #252 H1a). The product names the whole policy, base plan and
@@ -385,14 +393,15 @@ export function isPremiumSection(section: string | null | undefined): boolean {
  * limit on what several benefits pay together, which is no cover of its own, or a row of a short-term cover whose term
  * has ended (a single trip that is over), or of a cover whose own schedule row prints a status that says it is not in force
  * ("Manual Lapse"): all are marked when the table is put together (lib/benefit-table/assemble.ts). */
-function categoryRowsPrinted<T extends SummaryRow & CoverNames>(category: string, rows: T[]): T[] {
+function categoryRowsPrinted<T extends SummaryRow & CoverNames>(category: string, rows: T[], who?: string | null): T[] {
   // A row under a heading that holds only what the person pays is a premium, whatever its own name says (TE R276 F1).
   rows = rows.filter((r) => !isPremiumSection(r.section));
   return rows.filter((r) => r.figure.kind !== "projected" && r.figure.kind !== "value" && r.pays !== "value" && r.pays !== "not_covered"
-    && !r.combinedLimit && !r.coverEnded && !PREMIUM.test(r.benefit) && (category === "Travel" ? travelName(r) : categoryOfRow(r) === category));
+    && !r.combinedLimit && !r.coverEnded && !PREMIUM.test(r.benefit) && (category === "Travel" ? travelName(r) : categoryOfRow(r, who) === category));
 }
-export function categoryRows<T extends SummaryRow & CoverNames>(category: string, rows: T[]): T[] {
-  return categoryRowsPrinted(category, rows).filter((r) => !r.notInForce);
+/** `who`: the name of the person the rows are for, so a row naming them in its bracket counts as theirs (isLifeCoverName). */
+export function categoryRows<T extends SummaryRow & CoverNames>(category: string, rows: T[], who?: string | null): T[] {
+  return categoryRowsPrinted(category, rows, who).filter((r) => !r.notInForce);
 }
 /** A tile's named parts once some of its schedule lines were left out as not in force: a part named only by a line that was
  * left out is no longer listed among what pays; a name a kept line also carries stays (TE pr725 LOW2). Pure. */
@@ -413,9 +422,9 @@ export function tileWithoutLeftOut<P extends { name: string }>(tile: { parts?: P
 /** Whether a schedule line of this category is for cover the person's table marks not in force: its documents hold table
  * rows of the category, and every one of them is of a cover whose own schedule row prints such a status. A line whose
  * document also holds a cover of the category in force, or no table row of it at all, still counts (TE pr725 F1a). */
-export function lineNotInForce<T extends SummaryRow & CoverNames & { source?: { documentId?: string | null } | null }>(category: string, documentIds: (string | null)[], rows: T[]): boolean {
+export function lineNotInForce<T extends SummaryRow & CoverNames & { source?: { documentId?: string | null } | null }>(category: string, documentIds: (string | null)[], rows: T[], who?: string | null): boolean {
   const docs = new Set(documentIds.filter(Boolean));
-  const own = categoryRowsPrinted(category, rows).filter((r) => !!r.source?.documentId && docs.has(r.source.documentId));
+  const own = categoryRowsPrinted(category, rows, who).filter((r) => !!r.source?.documentId && docs.has(r.source.documentId));
   return own.length > 0 && own.every((r) => !!r.notInForce);
 }
 
