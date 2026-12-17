@@ -236,6 +236,8 @@ jobs:
         run: npm run policies:one-payment-row-test
       - name: Summary sheets and blank claim forms keep their kind
         run: npm run documents:reference-roles-kept-test
+      - name: A figure printed the European way is printed
+        run: npm run documents:comma-decimal-test
       - name: A renewal's earlier schedule is not listed as a second policy
         run: npm run policies:renewed-earlier-test
       - name: Documents says which schedule a renewal replaced

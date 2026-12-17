@@ -96,6 +96,23 @@ function zipContains(bytes: Uint8Array, marker: string): boolean {
 /** A file named .pdf whose contents are not a PDF. */
 export const NOT_A_REAL_PDF_MESSAGE =
   "This file isn't a real PDF -- its contents are a different kind of file. Open it and save or export it as a PDF, then upload that.";
+/** A file named .pdf that is a PDF cut short or damaged (its start lost, its body still PDF): re-saving cannot help, a
+ * fresh copy can (TE2 r54 #4). */
+export const DAMAGED_PDF_MESSAGE =
+  "This PDF looks damaged or incomplete. Download it again from your insurer or email, then upload it.";
+/** What is left of a PDF whose first bytes are not its header: the header a little later (junk before it), or the PDF
+ * body's own structure words in its first or last bytes. Plain text, a web page or another format has neither. */
+function pdfRemnant(bytes: Uint8Array): boolean {
+  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  // A header at the start of a line within the first 1 KB (junk before it): only a PDF has it there (Critic #1070 LOW).
+  if (/(?:^|[\r\n])%PDF-\d\.\d/.test(buffer.subarray(0, 1024).toString("latin1"))) return true;
+  // A piece cut from a PDF's middle keeps neither header nor end marker, but keeps its objects ("3 0 obj … endobj",
+  // "/Type /Page") (TE2 r54: 2,000 bytes from a PDF's middle). Two different kinds of structure, each in its PDF form, so
+  // a note or web page that mentions one PDF word is not taken for a PDF.
+  const text = [buffer.subarray(0, 64 * 1024), buffer.subarray(Math.max(0, buffer.length - 64 * 1024))].map((w) => w.toString("latin1")).join("\n");
+  const kinds = [/(?:^|[\r\n\s])\d+\s+\d+\s+obj\b/, /(?:^|[\r\n\s>])endobj\b/, /(?:^|[\r\n])endstream\b/, /(?:^|[\r\n])%%EOF/, /(?:^|[\r\n])startxref\b/, /\/Type\s*\/[A-Z][A-Za-z]+/];
+  return kinds.filter((k) => k.test(text)).length >= 2;
+}
 
 export function sniffFileFormat(bytes: Uint8Array): FormatSniff {
   if (bytes.length < 8) {
@@ -174,6 +191,9 @@ export function validateDocumentUpload(args: {
   // A file NAMED .pdf whose bytes are something else (a zip renamed, a web
   // page saved as .pdf) is described as what the person thinks it is: it
   // isn't a real PDF. Executables keep their own message.
+  if (!sniffed.ok && extension === ".pdf" && sniffed.reasonCode === "UNSUPPORTED_FORMAT" && pdfRemnant(args.bytes)) {
+    return { valid: false, reasonCode: "CORRUPTED_FILE", message: DAMAGED_PDF_MESSAGE };
+  }
   if (!sniffed.ok && extension === ".pdf" && (sniffed.reasonCode === "ARCHIVE_FILE" || sniffed.reasonCode === "UNSUPPORTED_FORMAT")) {
     return { valid: false, reasonCode: sniffed.reasonCode, message: NOT_A_REAL_PDF_MESSAGE };
   }

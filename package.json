@@ -191,6 +191,7 @@
     "policies:reference-link-note-test": "node --import tsx scripts/policies/reference-link-note-test.ts",
     "policies:one-payment-row-test": "node --import tsx scripts/policies/one-payment-row-test.ts",
     "documents:reference-roles-kept-test": "node --import tsx scripts/documents/reference-roles-kept-test.ts",
+    "documents:comma-decimal-test": "node --import tsx scripts/documents/comma-decimal-test.ts",
     "policies:home-view-test": "node --import tsx scripts/policies/home-view-test.ts",
     "claims:test": "node --import tsx scripts/claim-smoke.ts",
     "claims:table-test": "node --import tsx scripts/claim-table-benefits-regressions.ts",
