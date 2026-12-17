@@ -275,6 +275,13 @@ const PREMIUM_AMOUNT = new RegExp(String.raw`\b(?:premiums?|contributions?|giro|
  * line's heading is a different thing. */
 const AMOUNT_THEN_PREMIUM = new RegExp(String.raw`${MONEY}[\d,.]*[^.;\n]{0,40}?\b(?:premiums?|contributions?|giro|deducted|payable)\b`, "i");
 const RECURRING_AMOUNT = new RegExp(String.raw`${MONEY}[\d,.]*\s*(?:(?:per|a|an|each|\/)\s*(?:month|year|annum|quarter|mth|yr)\b|(?:monthly|annually|yearly|quarterly|p\.?\s?a\.?)(?![a-z]))`, "i");
+/** A line that is a benefit's limit, told by its limit word (Critic #1006: "Dental: S$12 a month" is a price, not a limit). */
+const BENEFIT_LIMIT_LINE = /\b(?:up\s+to|limits?|sub-?limits?|maximum|max\.?|reimburs\w*)\b/i;
+/** ...unless it also names a cost or how one is bought: "Top-up plan up to S$200 a year, deducted from salary". Whose limit it
+ * is ("for Ana Reed (employee)", "per insured member", "per family member") is not a payer (TE2 #1006). */
+const COST_LINE = /\b(?:premiums?|contributions?|costs?|charge[sd]?|charging|fees?|rates?|price|payable|pay|paid|billed|levied|giro|deduct\w*|salary|payroll|optional|voluntary|additional|top-?up|buy|purchase\w*|plans?)\b/i;
+/** Two recurring figures on one line: a limit and a price ("Up to S$20,000 a year for Cal (child) at S$8 a month"; TE2 + Critic #1006). */
+const TWO_RECURRING = new RegExp(`${RECURRING_AMOUNT.source}[\\s\\S]*?${RECURRING_AMOUNT.source}`, "i");
 /** Anything paid by or from someone the line does not show is the employer ("payable by the member", "borne by Mr Tan",
  * "deducted from your pay"); the insurer paying benefits ("payable by the insurer", "by the Company", "by us") is not a
  * payer of premium (Critic #956). */
@@ -289,7 +296,11 @@ export function employerPaysPremium(text: string): boolean {
   // Veto checks read the document as one run of text, so a label and its figure on separate lines are seen together.
   const joined = text.replace(/\s+/g, " ");
   const runs = joined.split(/(?<=[.;])\s+/);
-  if (SELF_PAYS_ANY.test(joined) || PREMIUM_AMOUNT.test(joined) || AMOUNT_THEN_PREMIUM.test(text) || RECURRING_AMOUNT.test(joined)) return false;
+  // A recurring figure vetoes unless its line is a benefit limit ("Hospital: up to S$20,000 a year for Ana Reed (employee)")
+  // naming no cost (TE2 #1006: group certificates print yearly limits). A line with no limit word ("Outpatient: S$500 per
+  // year", "Dental: S$12 a month") still vetoes: it may be a price (Critic #1006).
+  const recurring = text.split(/\n+/).some((l) => RECURRING_AMOUNT.test(l) && !(BENEFIT_LIMIT_LINE.test(l) && !COST_LINE.test(l) && !TWO_RECURRING.test(l)));
+  if (SELF_PAYS_ANY.test(joined) || PREMIUM_AMOUNT.test(joined) || AMOUNT_THEN_PREMIUM.test(text) || recurring) return false;
   if (runs.some((s) => PREMIUM_WORD.test(s) && !EMPLOYER_PAYS.test(s) && /\b(?:paid|payable|borne|funded|deducted)\b/i.test(s) && SELF_PAYS_PARTY.test(s))) return false;
   // Any premium said to be paid by or from someone who is not the employer ("payable by the member", "borne by Mr Tan").
   if (runs.some((s) => OTHER_PAYER.test(s) || EXTRA_COVER.test(s))) return false;
@@ -830,6 +841,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const medisaveAnnual = items.some((i) => i.medisaveAnnual != null) ? items.reduce((sum, i) => sum + (i.medisaveAnnual ?? 0), 0) : null;
   // Which of this person's policies have no premium evidence at all.
   let missing: string[] = [], inventoryDocumentIds = new Set<string>();
+  const employerPaidIds = new Set<string>();
   const countedElsewhere: { name: string; owner: string }[] = [];
   let missingPolicies: { policy_number: string | null; product_name: string | null; insurer: string | null }[] = [];
   try {
@@ -849,6 +861,9 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
       if (c.documents.length && c.documents.every((d) => WORDING_ROLES.has(d.document_role ?? ""))) return false;
       const numbers = new Set(c.documents.map((d) => normalizedIdentifier(d.policy_number)).filter(Boolean));
       if (sharedElsewhere.some((row) => row.policy_id && ids.has(row.policy_id))) return false;
+      // A policy whose every document read says the employer pays its premium has none to print: it is named once as
+      // employer-paid (tablePremiumItems), after a premium filed under someone else (Critic #1006), never "no premium is printed" with an upload ask (TE2 round 44 #3).
+      if (c.documents.length && c.documents.every((d) => documents.get(d.id)?.employerPaid)) { for (const d of c.documents) employerPaidIds.add(d.id); return false; }
       return !all.some((i) => (i.policy_id && ids.has(i.policy_id)) || (normalizedIdentifier(i.policy_number) && numbers.has(normalizedIdentifier(i.policy_number))));
     });
     // A policy whose premium is filed under another family member (a family plan's one premium, read from the
@@ -876,7 +891,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   missing = [...new Set(missing)];
   // A table policy the inventory does not list (an unconfirmed schedule) with no premium read is named too, never silent;
   // when the inventory could not be read, every such policy is named rather than none (Critic R300 L2).
-  if (table) tableLeftOut.push(...unreadPremiumCovers(table.covers, all, documents, inventoryDocumentIds, table.today, missingPolicies));
+  if (table) tableLeftOut.push(...unreadPremiumCovers(table.covers, all, documents, new Set([...inventoryDocumentIds].filter((id) => !employerPaidIds.has(id))), table.today, missingPolicies));
   if (countedElsewhere.length) { const names = new Set(countedElsewhere.map((c) => c.name)); tableLeftOut = tableLeftOut.filter((x) => !names.has(x.name)); }
   const owners = [...new Set(countedElsewhere.map((c) => c.owner))];
   const andList = (xs: string[]) => xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs.at(-1);
