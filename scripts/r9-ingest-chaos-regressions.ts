@@ -195,6 +195,11 @@ async function unitControls() {
     const doc = [{ pageNumber: 1, text: "Clinic (fictitious)\n" + heading + "\nPolicy number HL-77120\nInsured person: Tan Ah Kow" }];
     assert.equal(FC.plausibleRole("certificate", doc[0].text, doc), null, heading + " is not an insurance certificate");
   }
+  // Critic (PR 981): a receipt or renewal statement whose heading also says "certificate" is payment evidence, never a certificate.
+  for (const heading of ["Premium Receipt Certificate\nReceived with thanks", "Renewal Statement Certificate", "Renewal Notice Certificate", "Annual Premium Statement Certificate"]) {
+    const doc = [{ pageNumber: 1, text: "Lumen Insurance (fictitious)\n" + heading + "\nPolicy number LUM-1\nInsured person: Tan Ah Kow\nPremium paid S$389" }];
+    assert.equal(FC.plausibleRole("certificate", doc[0].text, doc), null, heading + " is not a certificate");
+  }
   const noParticulars = [{ pageNumber: 1, text: "Skyward Travel Insurance (fictitious)\nSKYWARD Annual Multi-Trip Certificate\nWhat this plan covers" }];
   assert.equal(FC.plausibleRole("certificate", noParticulars[0].text, noParticulars), null, "no particulars, no certificate");
   const roleNamed = [{ pageNumber: 1, text: "ANNUAL STATEMENT SAVER - POLICY SCHEDULE\nPolicy number\tABC-1234\nInsured person: Tan Mei Ling\nAnnual premium S$1,200 paid by GIRO" }];

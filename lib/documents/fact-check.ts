@@ -296,7 +296,14 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], fullText: 
   // "Policy Certificate") and prints a person's particulars and a policy number is a certificate, even when the word is
   // part of its product name (TE2 round 39 #2: its premium and its kind were lost with the role). Never a medical, birth,
   // death or other certificate that is not insurance.
-  if (role === "certificate" && CERTIFICATE_HEADING.test(linesWithoutContents(docPages).slice(0, 6).join("\n"))) return role;
+  // Never when the heading also names a receipt, a renewal notice or a statement, or the title another kind: those are
+  // payment evidence, and kept as a certificate their premium would be counted a second time (Critic, PR 981).
+  if (role === "certificate") {
+    const heading = linesWithoutContents(docPages).slice(0, 6).join("\n");
+    const otherKind = [...titled].some((r) => r !== "certificate" && r !== "personal_schedule")
+      || (["premium_receipt", "renewal_statement", "annual_statement"] as const).some((r) => ROLE_WORDS[r]!.test(heading));
+    if (!otherKind && CERTIFICATE_HEADING.test(heading)) return role;
+  }
   const words = ROLE_WORDS[role];
   if (!words) return role;
   if (titled.size) return titled.has(role) ? role : null;
