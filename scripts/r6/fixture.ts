@@ -123,6 +123,11 @@ export async function buildHousehold(): Promise<Household> {
   const leaveChaos = enterIngestChaos(PEOPLE.map((p) => p.display_name));
   await ingest("shield", MEILING, "ShieldCare_Premier_Schedule_2026_x");
   await ingest("renewal", MEILING, "ShieldCare_Renewal_Notice_2027_x");
+  // The renewal notice's premium (from 1 April 2027) is read as the one that has started, a year earlier: a premium that
+  // starts after today is the next one, not today's (TE2 round 47 #1, PR 1022), so without this every premium pin below
+  // would turn on the day the battery runs. The pins keep testing what they were written for (the renewal's plan and
+  // rider replace the schedule's); the not-yet-started case is pinned in policies:upcoming-premium-test and r10.
+  await db.query("UPDATE premium_records SET period_start=(period_start - interval '1 year')::date WHERE source_document_id=$1 AND period_start IS NOT NULL", [docs.renewal]);
   await ingest("term", WEIJIE, "TermSecure20_Renewal_Certificate_2026_x");
   await ingest("travel", MEILING, "TravelSafe_Annual_Family_2026_x");
   await ingest("booklet", WEIJIE, "Harbourfront_Employee_Benefits_2026_x");
