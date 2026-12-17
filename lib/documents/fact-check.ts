@@ -17,6 +17,7 @@ import { NOTIONAL_SUM_NOTE, RIDER_NAME, printsNotionalSum } from "@/lib/document
 import { WAIVER_RIDER_NOTE, namesWaiverRider } from "@/lib/documents/waiver-rider";
 import { PERSONAL_AUTHORITY_ROLES, formNamePrinted, formNames } from "@/lib/documents/intelligence";
 import { NOT_CHECKED } from "@/lib/documents/layout-check";
+import { thousandsStyle } from "@/lib/documents/currency-misread";
 import { amountAppears, documentDateFrom, locatePassage, looksLikeInjectedInstruction, nameAppears, parsePrintedDate, printedDateMatches, printedDates } from "@/lib/documents/evidence";
 
 type Page = { pageNumber: number; text: string; imageCurrency?: string; imageCurrencies?: string[] };
@@ -52,8 +53,39 @@ export function moneyPrinted(text: string, value: number): boolean {
   if (!Number.isFinite(value) || value < 0) return false;
   const repaired = repairScannedMoney(text);
   if (repaired !== text && moneyPrintedExact(repaired, value)) return true;
-  return moneyPrintedExact(text, value);
+  return moneyPrintedExact(text, value) || commaDecimalPrinted(text, value);
 }
+/** The amount printed the European way, thousands by dots or spaces and decimals by a comma ("Monthly premium: 84,50
+ * EUR", "1.500,00 EUR", "1 234,56 €"; TE2 round 55 #1: a EUR certificate's premium and cover were never confirmed).
+ * Only on a line that prints a currency, and only in text that does not group its own figures with commas ("1,234.56"),
+ * where "84,50" would be a slip. Never part of a longer figure: "1.500,00" is never 1.5, "84,50" never 8450. */
+function commaDecimalPrinted(text: string, value: number): boolean {
+  const source = String(text ?? "");
+  if (!/\d,\d{2}(?!\d)|\d\.\d{3}(?![\d])/.test(source) || thousandsStyle(source) === "comma") return false;
+  const whole = Math.trunc(Math.abs(value)), cents = Math.round((Math.abs(value) - whole) * 100);
+  const digits = String(whole), groups: string[] = [];
+  for (let end = digits.length; end > 0; end -= 3) groups.unshift(digits.slice(Math.max(0, end - 3), end));
+  const decimals = cents ? "," + String(cents).padStart(2, "0").replace(/0$/, "0?") : "(?:,0{1,2}|,-{1,2})?";
+  const dotted = groups.join("\\.?") + decimals;
+  // A space between groups is only read as a thousands separator right after the currency, a colon, "=" or "(", or at the
+  // start of a line: after a word or a number ("Plan 3 500,00 EUR") the first digits may be a label, so 3,500 stays
+  // unconfirmed (TE2 on PR 1071). Never a figure whose digits run on from a space-grouped one ("1 234,56" is not 234.56).
+  const spaced = groups.length > 1 ? groups.join("[ \u00a0]") + decimals : null;
+  const pre = String.raw`(?<![\d.,])(?<!\d[ \u00a0])`;
+  // The currency is right beside the figure, before or after it: a comma-decimal currency elsewhere on the line ("S$1.500
+  // (EUR equivalent on request)") never vouches for another currency's figure (Critic on PR 1071).
+  const after = String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|])`;
+  const mark = COMMA_DECIMAL_CURRENCY.source;
+  const markFirst = String.raw`(?:${mark})[ \t\u00a0]?` + pre + "(?:" + dotted + (spaced ? "|" + spaced : "") + ")" + after;
+  // Never a figure whose nearest currency before it is S$, US$, SGD or RM, spaces allowed ("S$ 1.500 EUR"; Critic on PR 1071).
+  const markAfter = String.raw`(?<!(?:[A-Z]{1,3}\$|\$|(?<![A-Za-z])(?:SGD|RM|MYR|USD))[ \t\u00a0]*)` + "(?:" + pre + dotted + (spaced ? "|" + String.raw`(?:(?<=^|[:=(])|(?<=[:=(][ \t\u00a0]))` + spaced : "") + ")"
+    + after + String.raw`[ \t\u00a0]?(?:${mark})`;
+  const figure = new RegExp(markFirst + "|" + markAfter, "m");
+  return figure.test(source);
+}
+/** Currencies whose markets print decimals with a comma. Never beside S$, SGD, RM or US$: there "S$1.500" is a scan's
+ * slip, left unconfirmed (lib/documents/currency-misread.ts), and three-decimal currencies ("KWD 1.500") are excluded. */
+const COMMA_DECIMAL_CURRENCY = /€|(?<![A-Za-z])(?:EUR|IDR|Rp\.?|BRL|VND|DKK|SEK|NOK|PLN|CZK|HUF|TRY|ARS|CLP|COP|RON)(?![A-Za-z])|R\$|₫/;
 function moneyPrintedExact(text: string, value: number): boolean {
   const body = digitsPattern(value);
   // Round 10: never part of a figure a scan printed unclearly ("S$5O,000" is not S$5).
