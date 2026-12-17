@@ -65,12 +65,21 @@ function commaDecimalPrinted(text: string, value: number): boolean {
   const whole = Math.trunc(Math.abs(value)), cents = Math.round((Math.abs(value) - whole) * 100);
   const digits = String(whole), groups: string[] = [];
   for (let end = digits.length; end > 0; end -= 3) groups.unshift(digits.slice(Math.max(0, end - 3), end));
-  const body = groups.join("[.\\s\u00a0]?") + (cents ? "," + String(cents).padStart(2, "0").replace(/0$/, "0?") : "(?:,0{1,2}|,-{1,2})?");
+  const decimals = cents ? "," + String(cents).padStart(2, "0").replace(/0$/, "0?") : "(?:,0{1,2}|,-{1,2})?";
+  const dotted = groups.join("\\.?") + decimals;
+  // A space between groups is only read as a thousands separator right after the currency, a colon, "=" or "(", or at the
+  // start of a line: after a word or a number ("Plan 3 500,00 EUR") the first digits may be a label, so 3,500 stays
+  // unconfirmed (TE2 on PR 1071). Never a figure whose digits run on from a space-grouped one ("1 234,56" is not 234.56).
+  const spaced = groups.length > 1 ? groups.join("[ \u00a0]") + decimals : null;
+  const pre = String.raw`(?<![\d.,])(?<!\d[ \u00a0])`;
   // The currency is right beside the figure, before or after it: a comma-decimal currency elsewhere on the line ("S$1.500
   // (EUR equivalent on request)") never vouches for another currency's figure (Critic on PR 1071).
   const after = String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|])`;
   const mark = COMMA_DECIMAL_CURRENCY.source;
-  const figure = new RegExp(String.raw`(?:${mark})[ \t\u00a0]?(?<![\d.,])` + body + after + "|" + String.raw`(?<![\d.,]|[A-Z]{1,3}\$|\$)` + body + after + String.raw`[ \t\u00a0]?(?:${mark})`);
+  const markFirst = String.raw`(?:${mark})[ \t\u00a0]?` + pre + "(?:" + dotted + (spaced ? "|" + spaced : "") + ")" + after;
+  const markAfter = String.raw`(?<![A-Z]{1,3}\$|\$)` + "(?:" + pre + dotted + (spaced ? "|" + String.raw`(?:(?<=^|[:=(])|(?<=[:=(][ \t\u00a0]))` + spaced : "") + ")"
+    + after + String.raw`[ \t\u00a0]?(?:${mark})`;
+  const figure = new RegExp(markFirst + "|" + markAfter, "m");
   return figure.test(source);
 }
 /** Currencies whose markets print decimals with a comma. Never beside S$, SGD, RM or US$: there "S$1.500" is a scan's
