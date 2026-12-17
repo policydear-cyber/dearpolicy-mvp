@@ -5,7 +5,7 @@
  *   npm run -s benefit-table:restated-sum-test */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { restatesSum, sumConditions } from "@/lib/benefit-table/restated-sum";
+import { restatesSum, sumConditions, sumUpTo } from "@/lib/benefit-table/restated-sum";
 
 let passed = 0;
 const failures: string[] = [];
@@ -53,6 +53,26 @@ test("any difference in the figure keeps the row", () => {
   assert.equal(restatesSum(cover, [row({ pays: "up_to" })], PERSON), false);
 });
 
+test("a cover's one limit printed 'up to' the card's sum: said once, the card saying 'Up to' (TE2 round 40 #4)", () => {
+  const hosp = { ...cover, product: "Group Insurance", cover: "Group Hospital and Surgical", sumInsured: 25000 };
+  const limit = (o: Partial<R> = {}) => row({ benefit: "Group Hospital and Surgical", pays: "up_to", figure: { kind: "printed", amount: 25000, currency: "SGD", unit: "up_to" }, ...o });
+  assert.equal(restatesSum(hosp, [limit()], PERSON), true);
+  assert.equal(sumUpTo(hosp, [limit()], PERSON), true);
+  assert.equal(sumUpTo(cover, [row()], PERSON), false, "a plain amount keeps the card's figure bare");
+  // Anything else still keeps the row: another figure, page or name, a period, a second row.
+  assert.equal(restatesSum(hosp, [limit({ figure: { kind: "printed", amount: 20000, currency: "SGD", unit: "up_to" } })], PERSON), false);
+  assert.equal(restatesSum(hosp, [limit({ source: { ...src, page: 2 } })], PERSON), false);
+  assert.equal(restatesSum(hosp, [limit({ benefit: "Surgical" })], PERSON), false);
+  assert.equal(restatesSum(hosp, [limit({ figure: { kind: "printed", amount: 25000, currency: "SGD", unit: "up_to", period: "year" } })], PERSON), false);
+  assert.equal(restatesSum(hosp, [limit(), limit({ benefit: "Ward" })], PERSON), false);
+  // A limit shown without "Up to" (an own share: a deductible named as the cover) is never folded.
+  const ded = { ...hosp, cover: "Deductible" };
+  assert.equal(restatesSum(ded, [limit({ benefit: "Deductible" })], PERSON), false);
+  assert.equal(sumUpTo(ded, [limit({ benefit: "Deductible" })], PERSON), false);
+  // The card shows "Up to" before its figure when it stands for such a row.
+  assert.match(readFileSync("components/benefit-table-coverage.tsx", "utf8"), /\{upTo\?"Up to ":""\}\{money\(cover\.sumInsured,cover\.currency\)\}/);
+});
+
 test("another page or document, a condition, or a second row keeps the row", () => {
   assert.equal(restatesSum(cover, [row({ source: { ...src, page: 2 } })], PERSON), false);
   assert.equal(restatesSum(cover, [row({ source: { ...src, documentId: "doc-2" } })], PERSON), false);
@@ -78,7 +98,8 @@ test("Coverage's card leaves out only that row: the card's own figure stays, and
   assert.match(page, /\{restated\?null:<ul className="cov-key" data-testid="table-key">/);
   assert.match(page, /\{!restated&&rows\.length>key\.length\?<details className="cov-all">/);
   // The figure is always the cover's own sum; only the "not printed" words give way to rows printing amounts (TE2 round 36 #4), and not on a card with a life or CI row (TE2 #955).
-  assert.match(page, /\{cover\.sumInsured!=null\?<b>\{money\(cover\.sumInsured,cover\.currency\)\}<\/b>:noSumText\(cover\)==="Sum insured not printed"&&hidesNoSumLine\(rows\)\?null:<b>\{noSumText\(cover\)\}<\/b>\}/, "the card's figure is unchanged");
+  // ...with "Up to" before it only when it stands for a folded row printing it as a limit (round 40 #4).
+  assert.match(page, /\{cover\.sumInsured!=null\?<b data-testid=\{upTo\?"table-sum-up-to":undefined\}>\{upTo\?"Up to ":""\}\{money\(cover\.sumInsured,cover\.currency\)\}<\/b>:noSumText\(cover\)==="Sum insured not printed"&&hidesNoSumLine\(rows\)\?null:<b>\{noSumText\(cover\)\}<\/b>\}/, "the card's figure is unchanged");
   assert.match(page, /person=\{person\.name\}\/>/);
   assert.match(page, /const sumIf=restated\?sumConditions\(rows\[0\]\):null;/);
   assert.match(page, /\{sumIf&&\(sumIf\.line\|\|sumIf\.long\.length\)\?<div className="cov-reading" data-testid="table-sum-conditions">\{sumIf\.line\?<p>\{sumIf\.line\}<\/p>:null\}\{sumIf\.long\.length\?<details className="cov-long"/, "the folded row's conditions show under the card's figure");
