@@ -125,7 +125,7 @@ export default function DashboardPage(){
     {/* When each policy ends, as printed; a passed date asks for proof of renewal (DC 19 Nov). */}
     {!loading&&!personEmpty&&returning&&<HomePolicyDates memberId={active?.id} onChanged={()=>void load(want.current,true)}/>}
    </section>
-   {!data?.error&&<HomeAsk memberId={active?.id} name={name} viewerIsPerson={role==="owner"&&active?.relationship==="self"} kinds={covered.map(c=>c.category)}/>}
+   {!data?.error&&<HomeAsk memberId={active?.id} name={name} viewerIsPerson={role==="owner"&&active?.relationship==="self"} kinds={covered.map(c=>c.category)} noDocuments={personEmpty}/>}
   </div>
   {/* Not for a member: choosing whose a document is is the owner's task, and a card they cannot act on is noise (TE2 round 42 #5). */}
   {!!data?.unclaimed?.length&&role!=="member"&&<section className="section unclaimed-panel" id="whose-documents"><div className="section-heading"><div><Titled icon="person"><h2>Whose {data.unclaimed.length===1?"document is this":"documents are these"}?</h2></Titled></div></div>

@@ -18,8 +18,8 @@ test("anyone else by name, with no 'I'", () => {
 
 test("Home passes who is asking: the owner on their own (self) person only", () => {
   const page = readFileSync("app/page.tsx", "utf8");
-  assert.match(page, /<HomeAsk memberId=\{active\?\.id\} name=\{name\} viewerIsPerson=\{role==="owner"&&active\?\.relationship==="self"\} kinds=\{covered\.map\(c=>c\.category\)\}\/>/);
-  assert.match(readFileSync("components/home-attention.tsx", "utf8"), /const examples = askExamples\(name, viewerIsPerson, kinds\);/);
+  assert.match(page, /<HomeAsk memberId=\{active\?\.id\} name=\{name\} viewerIsPerson=\{role==="owner"&&active\?\.relationship==="self"\} kinds=\{covered\.map\(c=>c\.category\)\} noDocuments=\{personEmpty\}\/>/);
+  assert.match(readFileSync("components/home-attention.tsx", "utf8"), /const examples = noDocuments \? \[\] : askExamples\(name, viewerIsPerson, kinds\);/);
 });
 
 test("examples come from the kinds of cover held, never one the person doesn't have (value audit, 16 Dec)", () => {
@@ -36,4 +36,10 @@ test("examples come from the kinds of cover held, never one the person doesn't h
   assert.deepEqual(askExamples("Nur", false, []), askExamples("Nur", false), "no cover known yet: the three general ones");
   for (const k of ["Personal Accident", "Hospitalisation", "Critical Illness", "Outpatient", "Travel", "Motor", "Death", "Total Permanent Disability"])
     for (const x of askExamples("Tan Ah Kow", false, [k])) assert.doesNotMatch(x, /\bI\b|\bI'm\b|\bme\b|\bmy\b/i, x);
+});
+
+test("a person with no document on file gets no example questions (TE2 round 49 #6)", () => {
+  const c = readFileSync("components/home-attention.tsx", "utf8");
+  assert.match(c, /const examples = noDocuments \? \[\] : askExamples\(name, viewerIsPerson, kinds\);/);
+  assert.match(c, /\{examples\.length > 0 && <ul className="home-ask-examples"/);
 });

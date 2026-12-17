@@ -13,7 +13,8 @@ import { checkReading, type SourceDoc } from "@/lib/benefit-table/check";
 import { chatRows } from "@/lib/benefit-table/chat";
 import type { Household } from "@/lib/simple-chat/library";
 import { runSimpleChat } from "@/lib/simple-chat/hook";
-import { rowsWithLaterPaper, useStartedPremium } from "@/lib/simple-chat/current-premium";
+import { NOT_STARTED, addNextPremiumRows, rowsWithLaterPaper, useStartedPremium } from "@/lib/simple-chat/current-premium";
+import { yearlyPremiumStatements } from "@/lib/simple-chat/premium-total";
 import type { SimpleModel, SimpleModelCall } from "@/lib/simple-chat/model";
 import type { ChatContext } from "@/lib/chat/workflow";
 import type { CountedPremiums } from "@/lib/policies/counted-premiums";
@@ -54,21 +55,21 @@ const counted = (items: PremiumItem[]): CountedPremiums => ({ monthly: null, ann
   missing: [], countedElsewhere: [], complete: true, note: null, uploadCanHelp: false });
 
 /** One chat turn whose model gives the premium row's amount; returns the cards and whether Payments' count was read. */
-async function turn(h: Household, items: PremiumItem[]) {
+async function turn(h: Household, items: PremiumItem[], o: { upcoming?: PremiumItem[]; pick?: RegExp; question?: string } = {}) {
   const table = tableOf(h);
   let asked = 0, sentTable = "";
   const model: SimpleModel = { choice: { provider: "anthropic", model: "test" }, async call(c: SimpleModelCall) {
     sentTable = c.library;
-    const row = /\n(R\d+) \|[^\n]*\| [^|\n]*premium[^|\n]*\|/i.exec(c.library)?.[1] ?? "R0";
+    const row = (o.pick ?? /\n(R\d+) \|[^\n]*\| [^|\n]*premium[^|\n]*\|/i).exec(c.library)?.[1] ?? "R0";
     return { json: { bottomLine: "Here is the premium.", nextSteps: [], question: null, statements: [{ kind: "amount", text: "x", person: PERSON, document: null, quote: null,
       amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null, eventFit: "no_event", waiting: null, period: { from: "", to: "", eventOn: "" }, row }] },
     stopReason: "end_turn", model: "test", usage: { input: 1, cacheWrite: 0, cacheRead: 0, output: 1 } }; } };
-  const context = { request: { accountId: h.accountId, familyMemberId: null, question: "What does Wei pay each month for his term plan?", submittedQuestion: "What does Wei pay each month for his term plan?" },
+  const context = { request: { accountId: h.accountId, familyMemberId: null, question: o.question ?? "What does Wei pay each month for his term plan?", submittedQuestion: o.question ?? "What does Wei pay each month for his term plan?" },
     family: [{ id: "p1", display_name: PERSON, preferred_name: null, relationship: "self" }], people: [],
     conversation: { id: "c1", account_id: h.accountId, family_member_id: null, title: "t", revision: 1, state: { subjects: {} } }, token: {}, holdings: [] } as unknown as ChatContext;
   const saved: { answer: { statements?: { amount: { text: string } | null; text: string; source?: { policyName: string; page: number | null } | null }[] } }[] = [];
   await runSimpleChat(context, {}, { model, household: async () => h, history: async () => [], save: (async (x: unknown) => { saved.push(x as never); }) as never, ledger: false,
-    table: async () => table, today: () => new Date(TODAY + "T04:00:00Z"), countedPremiums: (async () => { asked++; return counted(items); }) as never });
+    table: async () => table, today: () => new Date(TODAY + "T04:00:00Z"), countedPremiums: (async () => { asked++; return { ...counted(items), ...(o.upcoming ? { upcoming: o.upcoming } : {}) }; }) as never });
   const cards = (saved[0].answer.statements ?? []).filter((s) => s.amount);
   return { cards: cards.map((s) => ({ amount: s.amount!.text, doc: s.source?.policyName ?? null, page: s.source?.page ?? null, text: s.text })), asked, sentTable };
 }
@@ -95,9 +96,9 @@ async function main() {
     const t = await turn(house(), [item({ policy_id: SCHED, amount: 30, period_start: null, source_role: "personal_schedule", fromTable: true })]);
     assert.equal(t.cards.length, 1); assert.match(t.cards[0].amount, /^£30(?:\.00)?$/); assert.match(t.cards[0].doc ?? "", /schedule/i);
   });
-  await test("control: a renewal that starts after today is not read as today's premium, and Payments' count is not read", async () => {
+  await test("control: a renewal that starts after today is not read as today's premium", async () => {
     const t = await turn(house({ renewalStart: "2027-01-01" }), [item({ period_start: "2027-01-01" })]);
-    assert.equal(t.asked, 0);
+    assert.doesNotMatch(t.sentTable, /\(from 1 January 2027\)/);
     assert.equal(t.cards.length, 1); assert.match(t.cards[0].amount, /^£30(?:\.00)?$/);
   });
   await test("control: a later document of another policy number changes nothing, and Payments' count is not read", async () => {
@@ -146,6 +147,43 @@ async function main() {
     const h = house(), table = tableOf(h), rows = chatRows(table, h), found = rowsWithLaterPaper(rows, table, h, TODAY);
     assert.deepEqual(useStartedPremium(found, new Map([["p1", null]]), h, TODAY), []);
     assert.equal((found[0].row.figure as { amount?: number }).amount, 30);
+  });
+  await test("next year's premium (renewal notice from 1 January 2027) gets a row of its own: £32 from its page, named as not started; today's £30 stays", async () => {
+    const h = house({ renewalStart: "2027-01-01" });
+    const NEXT = /\n(R\d+) \|[^\n]*\| Premium, monthly from 1 January 2027 \(next premium, not started yet\) \|/;
+    const t = await turn(h, [item({ policy_id: SCHED, amount: 30, period_start: null, source_role: "personal_schedule", fromTable: true })],
+      { upcoming: [item({ period_start: "2027-01-01" })], pick: NEXT, question: "What will Wei's term plan cost next year?" });
+    assert.equal(t.asked, 1);
+    assert.match(t.sentTable, NEXT, "the next premium's row is in the model's table");
+    assert.match(t.sentTable, /\| Monthly premium[^\n]*30/i, "today's premium row is unchanged");
+    assert.equal(t.cards.length, 1, JSON.stringify(t.cards));
+    assert.match(t.cards[0].amount, /^£32(?:\.00)?$/); assert.match(t.cards[0].doc ?? "", /renewal/i); assert.match(t.cards[0].text, /not started yet/);
+    // The row is added after every other row: the rows before it keep their ids.
+    const ids = [...t.sentTable.matchAll(/\n(R\d+) \|/g)].map((m) => m[1]);
+    assert.equal(NEXT.exec(t.sentTable)![1], ids[ids.length - 1]);
+  });
+  await test("control: no next premium is added from a receipt, an unprinted figure, another number, or a premium Payments does not name", () => {
+    const h = house({ renewalStart: "2027-01-01" }), table = tableOf(h);
+    for (const up of [[item({ period_start: "2027-01-01", source_role: "premium_receipt" })], [item({ period_start: "2027-01-01", product_name: "Example Waiver Rider" })], [item({ period_start: "2027-01-01", product_name: null })], [item({ period_start: "2027-01-01", amount: 99 })], [item({ period_start: "2027-01-01", policy_number: "TA-55555" })], [], null]) {
+      const rows = chatRows(table, h), n = rows.length;
+      addNextPremiumRows(rows, rowsWithLaterPaper(rows, table, h, TODAY, "next"), new Map([["p1", up]]), h, TODAY);
+      assert.equal(rows.length, n, JSON.stringify(up));
+    }
+    // The rider's own row is never given the plan's next premium (Critic #1031).
+    const rows = chatRows(table, h), found = rowsWithLaterPaper(rows, table, h, TODAY, "next"), n = rows.length;
+    const rider = [{ ...found[0], row: { ...found[0].row, cover: "Example Waiver Rider", product: "Example Waiver Rider" } }];
+    addNextPremiumRows(rows, rider, new Map([["p1", [item({ period_start: "2027-01-01" })]]]), h, TODAY);
+    assert.equal(rows.length, n, "rider row: nothing added");
+    // A renewal that has started is not a next premium.
+    const started = house(), t2 = tableOf(started);
+    assert.equal(rowsWithLaterPaper(chatRows(t2, started), t2, started, TODAY, "next").length, 0);
+  });
+  await test("a next premium's card is never a policy the yearly total counts as shown", async () => {
+    const card = (text: string, doc: string) => ({ id: text, kind: "benefit_terms", text, fullText: text, personName: PERSON, amount: { text: "£30", currencyResolved: true, illustration: false }, conditions: [], charged: true,
+      source: { policyName: doc, page: 1, citationIds: [] } }) as never;
+    const out = await yearlyPremiumStatements([card("Monthly premium (Term).", "Schedule"), card(`Premium, monthly from 1 January 2027 (${NOT_STARTED}) (Term).`, "Renewal")], "What do we pay a year?",
+      [{ id: "p1", display_name: PERSON, preferred_name: null, relationship: "self" }], (a, b) => a === b, async () => ({ ...counted([item({}), item({ id: "x", policy_id: "other" })]), annual: 720 }));
+    assert.deepEqual(out, [], "2 policies counted, 1 shown: no total");
   });
   await test("wired before the model is asked, so the model's table is the current premium", () => {
     const hook = readFileSync("lib/simple-chat/hook.ts", "utf8");
