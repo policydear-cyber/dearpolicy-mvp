@@ -186,6 +186,17 @@ test("a period one plan prints is not another plan's: a sentence naming a plan w
     dropUnprintedPremiumPeriods(f, rows, [], MEMBERS, shown);
     assert.equal(f.bottomLine, "Here are the figures.", said2);
   }
+  // The plan's own name as the subject of "is paid", with no premium word (TE2 #1035): cut. A payout of the plan, a plan whose
+  // row prints the period, and a subject that is not only the plan's name stay.
+  for (const said3 of ["PRUFlexiCash is paid monthly.", "PruLink is paid monthly.", "Your PruLink is paid every month.", "Flexicash is paid monthly.", "Ann's PRULink Enhanced Protector is payable monthly."]) {
+    const g = answer(said3 + " Here are the figures.");
+    dropUnprintedPremiumPeriods(g, rows, [], MEMBERS, shown);
+    assert.equal(g.bottomLine, "Here are the figures.", said3);
+  }
+  for (const keep of ["READYBUILDER 10 is paid monthly.", "PruFlexiCash's income is paid monthly.", "The PruFlexiCash cash benefit is paid every month.", "A claim under PruLink is paid monthly."]) {
+    const h = answer(keep);
+    assert.deepEqual(dropUnprintedPremiumPeriods(h, rows, [], MEMBERS, shown), [], keep);
+  }
   // Words shared by two plans ("Protector") name neither.
   const e = answer("The Protector premium is paid monthly.");
   assert.deepEqual(dropUnprintedPremiumPeriods(e, rows, [], MEMBERS, shown), []);
