@@ -290,6 +290,11 @@ test("life cover names are Death; a name with any other word is left where it wa
     assert.notEqual(categoryOfBenefit(name), "Death", name);
   for (const name of ["Group Term Life (Death)", "Term Life (Basic, 24x)", "Term Life (Coverage until age 65)", "Term Life (Level Term 20 years)", "Whole Life (sum assured)", "Group Life (basic salary multiple)"])
     assert.equal(categoryOfBenefit(name), "Death", name);
+  // A bracket that only says whose cover it is: the employee's or member's own (TE2 round 48 #1).
+  for (const name of ["Group Term Life (Employee)", "Group term life (Anna Kowalski, employee)", "Group Life (Member)", "Term Life (Insured Person)", "Group Term Life (Principal Member)"])
+    assert.equal(categoryOfBenefit(name), "Death", name);
+  for (const name of ["Group Term Life (Spouse)", "Group Term Life (Employee cash value)", "Group Term Life (Employee, Accelerated)", "Term Life (Plan A)", "Group Term Life (Employee's children)", "Group Term Life (Omar Ahmed, spouse)"])
+    assert.notEqual(categoryOfBenefit(name), "Death", name);
   assert.equal(categoryOfBenefit("Death Benefit"), "Death", "unchanged");
 });
 

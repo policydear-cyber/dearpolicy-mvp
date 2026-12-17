@@ -35,9 +35,19 @@ const LIFE_COVER_NAME = /^(?:group\s+)?(?:(?:term|whole)\s+life|life\s+(?:insura
  * that is not the death sum must never count as death cover (Critic and Test engineer, #666). */
 const LIFE_BRACKET_OK = /\d|\bdeath\b|\bsum\s+(?:assured|insured)\b|\bsalary\b/i;
 const LIFE_BRACKET_OTHER = /%|\b(?:value|maturity|matured|surrender|premiums?|bonus(?:es)?|cash|disab\w*|accelerat\w*|advance\w*|living|critical|illness(?:es)?|disease|funeral|tpd|permanent|expenses?|waiver|rider|option|accident\w*|income|loan|dividend|paid)\b/i;
+/** A bracket that only says whose cover it is: an employee's or member's own role, with that person's name beside it
+ * ("Group Term Life (Employee)", "(Anna Kowalski, employee)"; TE2 round 48 #1: Home hid the employee's group term life).
+ * A role word must be there, and every other word is a capitalised name or a joining word; another family member's role
+ * ("Spouse") is never this (OTHER_FAMILY_MEMBER keeps such a row off the person's death cover). */
+const LIFE_ROLE = new Set(["employee", "employees", "member", "members", "staff", "principal", "policyholder", "self", "main", "insured", "person", "life", "assured"]);
+const LIFE_ROLE_NEEDED = /\b(?:employees?|members?|staff|principal|policyholder|self|insured\s+person|life\s+assured|main\s+insured)\b/i;
+const roleBracket = (b: string) => {
+  const words = b.replace(/[()]/g, " ").match(/[\p{L}\p{N}'.-]+/gu) ?? [];
+  return LIFE_ROLE_NEEDED.test(b) && words.every((w) => LIFE_ROLE.has(w.toLowerCase()) || /^(?:of|the|and)$/i.test(w) || /^\p{Lu}[\p{L}'.-]*$/u.test(w));
+};
 const isLifeCoverName = (benefit: string) => {
   const brackets = benefit.match(/\([^)]*\)/g) ?? [];
-  return brackets.every((b) => LIFE_BRACKET_OK.test(b) && !LIFE_BRACKET_OTHER.test(b))
+  return brackets.every((b) => (LIFE_BRACKET_OK.test(b) || roleBracket(b)) && !LIFE_BRACKET_OTHER.test(b))
     && LIFE_COVER_NAME.test(benefit.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim());
 };
 const ACC = String.raw`(?:accident\w*|injur(?:y|ies|ed))`;
