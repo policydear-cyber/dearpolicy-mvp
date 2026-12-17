@@ -19,6 +19,7 @@ import { repeatedCards } from "@/lib/benefit-table/repeat-card";
 import { paymentOnlyRow } from "@/lib/benefit-table/payment-row";
 import { notInForceNote } from "@/lib/benefit-table/row-status";
 import { restatesSum, sumConditions } from "@/lib/benefit-table/restated-sum";
+import { untitledPartTitle } from "@/lib/benefit-table/unplaced-title";
 import { coverSheet } from "@/components/cover-kinds";
 import { isoDateWords } from "@/lib/format/detail-date";
 import { riderNamesNumber } from "@/lib/benefit-table/rider-number";
@@ -249,7 +250,8 @@ export function unplacedByDocument(parts:{section:{key:string;section?:string|nu
     const g=groups.get(id)??{id,document,count:0,parts:[]};
     groups.set(id,g);
     g.count++;
-    const title=`${u.section.section??"Part with no heading"}${u.section.column?` (${u.section.column})`:""}`;
+    // A part with no heading is named by its own first words, never by a figure (lib/benefit-table/unplaced-title.ts).
+    const title=`${u.section.section??untitledPartTitle(u.source?.excerpt)}${u.section.column?` (${u.section.column})`:""}`;
     // Headings that differ only in their numbers (a claim year, an income band) are one line: the first is shown with how many
     // more are alike, each still named under it. A different heading, or the same digits in a different place, stays its own line.
     const norm=title.replace(/\d[\d,.]*/g,"#");

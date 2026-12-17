@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BenefitTableCoverage, unplacedByDocument, type BenefitTableData } from "@/components/benefit-table-coverage";
+import { untitledPartTitle } from "@/lib/benefit-table/unplaced-title";
 
 let passed = 0;
 const failures: string[] = [];
@@ -69,6 +70,17 @@ test("U8 two documents with one name and a part with no link: three groups; one 
   assert.deepEqual(cols[0].parts.map((x) => x.title), ["Benefits (Plan A)", "Benefits (Plan B)"]);
   const untitled = unplacedByDocument([{ section: { key: "9", section: null, column: null, document: "Plan A" }, source: null }]);
   assert.equal(untitled[0].parts[0].title, "Part with no heading");
+});
+
+test("U8b a part with no heading is named by its own first words, never a figure; too few words keep 'Part with no heading' (TE2 round 40 #6)", () => {
+  const u = (key: string, excerpt: string) => ({ section: { key, section: null, column: null, document: "Group certificate" }, source: { documentId: "d1", document: "Group certificate", page: 1, excerpt } });
+  const groups = unplacedByDocument([u("1", "Hospital cash benefit per day of admission S$100"), u("2", "Outpatient cancer treatment: up to 3 times"), u("3", "S$25,000"), u("4", "Plan 2"), u("5", "")]);
+  assert.deepEqual(groups[0].parts.map((x) => x.title), ["Starts \u201cHospital cash benefit per day of\u2026\u201d", "Starts \u201cOutpatient cancer treatment up to\u2026\u201d", "Part with no heading"]);
+  assert.equal(groups[0].count, 5);
+  for (const t of groups[0].parts.map((x) => x.title)) assert.doesNotMatch(t, /\d/, "no figure is quoted: " + t);
+  assert.equal(untitledPartTitle("Employee: Mei Tan, Member certificate no. 0921"), "Starts \u201cEmployee Mei Tan Member certificate no\u2026\u201d");
+  assert.equal(untitledPartTitle("USD 50,000 overseas"), "Part with no heading");
+  assert.equal(untitledPartTitle(null), "Part with no heading");
 });
 
 test("U9 headings that differ only in their numbers are one line; each folded heading stays named with its own page links; a different wording stays its own line", () => {
