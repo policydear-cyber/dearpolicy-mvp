@@ -227,8 +227,8 @@ function schedule(sign: string, number = "CI-40021", sum = 150000, start = "01/0
     covers: [{ person, product: BASE_PRODUCT, cover: "Critical Illness", plan: null, riderOf: null, policyNumber: number, premium: null, premiumFrequency: null, asOf: null, startDate: start, endDate: null, page: 1, sumInsured: sum, quote: sumLine }],
     benefits: [row("Sum Insured", "amount", sum, sumLine), row("Early Stage Critical Illness", "amount", sum / 4, earlyLine), row("Angioplasty", "percent", 10, angioLine, "sum_insured")] } as Parameters<typeof checkReading>[1]);
 }
-function endorsedCards(readings: CheckedReading[], person = "p1") {
-  const t = assembleTable(readings, family, readings.flatMap((r) => [...new Set(r.benefits.map((b) => sectionKeyOf(r.documentId, b)))].map((section) => ({ section,
+function endorsedCards(readings: CheckedReading[], person = "p1", linked: (r: CheckedReading) => boolean = () => true) {
+  const t = assembleTable(readings, family, readings.filter(linked).flatMap((r) => [...new Set(r.benefits.map((b) => sectionKeyOf(r.documentId, b)))].map((section) => ({ section,
     cover: coverKeyOf({ product: r.covers[0]!.product!, cover: r.covers[0]!.cover!, plan: null, riderOf: null }), why: "the plan's benefits" }))));
   const p = t.people.find((x) => x.id === person)!;
   return { t, p, shown: p.covers.map((c) => ({ sum: c.sumInsured, doc: c.source.documentId, earlier: c.earlierSchedules ?? [],
@@ -237,7 +237,9 @@ function endorsedCards(readings: CheckedReading[], person = "p1") {
 test("setsSumInsured: an amendment setting the sum to a figure, never one adding to it", () => {
   const yes = ["Endorsement effective 1 January 2026\nCritical illness sum insured is increased to S$200,000 from 1 January 2026.",
     "ALTERATION OF POLICY. The Sum Assured has been revised from RM 50,000 to RM 80,000 with effect from 01/02/2026.",
-    "Endorsement No. 2: the sum insured is reduced to US$40,000."];
+    "Endorsement No. 2: the sum insured is reduced to US$40,000.",
+    // TE2 #1000 MED 2: an extra charge beside a raised sum is not an added cover.
+    "ENDORSEMENT\nThe sum assured is increased to S$120,000 from 1 April 2026 and an additional premium of S$300 a year is payable."];
   for (const t of yes) assert.ok(setsSumInsured([{ text: t }]), t);
   const no = ["Endorsement: additional sum insured of S$50,000 is increased to S$100,000.", "Endorsement: the sum insured is increased by S$50,000.",
     "Critical illness sum insured is increased to S$200,000 from 1 January 2026.", "Endorsement: an extra sum insured is changed to S$10,000.",
@@ -275,6 +277,16 @@ test("an endorsement adding to the sum, one with no amendment words, or starting
   two(endorsement(2, "S$", "CI-40021", 200000, "01/01/2026", { words: "Critical illness sum insured S$200,000 from 01/01/2026.", product: "Maple Top Up" }));
   two(endorsement(2, "S$", "CI-40021", 200000, "01/02/2025"));
   two(endorsement(2, "S$", "CI-40021", 200000, "01/01/2026", { kind: "product_summary" }));
+});
+test("TE2 #1000 MED 1: the schedule's rows with no link of their own are placed under the endorsed cover, never listed as a part not placed", () => {
+  const s = schedule("S$"), e = endorsement(2, "S$", "CI-40021", 200000, "01/01/2026");
+  const { t, shown } = endorsedCards([s, e], "p1", (r) => r === e);
+  assert.equal(shown.length, 1);
+  assert.ok(!(t.unlinkedSections ?? []).some((u) => u.source?.documentId === s.documentId), JSON.stringify(t.unlinkedSections));
+  assert.ok(shown[0].rows.some((r) => r.benefit === "Early Stage Critical Illness" && r.amount == null), JSON.stringify(shown[0].rows));
+  assert.ok(!shown[0].rows.some((r) => r.amount === 150000 || r.amount === 37500));
+  // Without the fold (another number) that schedule's rows are its own cover's, as before.
+  assert.equal(endorsedCards([s, endorsement(2, "S$", "CI-40029", 200000, "01/01/2026")], "p1", () => true).shown.length, 2);
 });
 test("another policy number, another person or another cover: never folded", () => {
   assert.equal(endorsedCards([schedule("S$"), endorsement(2, "S$", "CI-40022", 200000, "01/01/2026")]).shown.length, 2);

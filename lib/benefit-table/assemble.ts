@@ -1768,6 +1768,8 @@ function printedRoleOf(readings: CheckedReading[], c: PersonCover): Role | null 
 export const EARLIER_SCHEDULE_WHY = "printed on an earlier schedule of this policy, replaced by a later one";
 /** Why a schedule's row printing the sum or premium a later endorsement changed is not shown (coversOf, round 43). */
 export const AMENDED_SUM_WHY = "the sum insured or premium printed here was changed by a later endorsement";
+/** Why a row of such a schedule, with no link of its own, is placed under the endorsed cover. */
+export const AMENDED_PLACE_WHY = "the policy's schedule; a later endorsement set its sum insured";
 /** Why another amount of that schedule shows no figure: it was printed before the sum changed (Critic #1000). */
 export const AMENDED_AMOUNT_WHY = "printed before a later endorsement changed the sum insured: see the page";
 /** Why a row is under the cover whose own printed line it is (ownLineCovers). */
@@ -1994,6 +1996,9 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     return [ip, ipr].filter(Boolean).every((n) => mine.includes(n));
   };
   const linkOf = new Map<string, SectionLink>();
+  const amendedDocInto = new Map<string, string>();
+  for (const [k, v] of amended) { const d = k.split("\u0001")[2]; amendedDocInto.set(d, amendedDocInto.has(d) && amendedDocInto.get(d) !== v.into ? "" : v.into); }
+  for (const [d, v] of [...amendedDocInto]) if (!v) amendedDocInto.delete(d);
   const amendedInto = new Map([...amended].map(([k, v]) => { const [, rk, d] = k.split("\u0001"); return [[rk, d].join("\u0001"), v.into] as const; }));
   const ownVersion = ownVersionOf(readings, covers);
   for (const linked of links) {
@@ -2031,7 +2036,11 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     const own = householdChose(l) && !b.coverLine ? undefined : ownLine.get(b);
     if (own) return { cover: own.cover, why: OWN_LINE_WHY, line: own.line };
     if (b.coverLine) return null;
-    return l?.cover ? { cover: l.cover, why: l.why } : null;
+    if (l?.cover) return { cover: l.cover, why: l.why };
+    // A row of a schedule whose sum an endorsement set anew, placed by the schedule's own line before the fold: under the
+    // endorsed cover (TE2 #1000: the withheld old-sum row was listed as a part not placed).
+    const into = !l ? amendedDocInto.get(b.source.documentId) : undefined;
+    return into ? { cover: into, why: AMENDED_PLACE_WHY } : null;
   };
   // A section is said to be unlinked only for the rows its own line did not place.
   const unplaced = new Set(readings.flatMap((r) => r.benefits.filter((b) => !b.coverLine && !placedOf(sectionKeyOf(r.documentId, b), b)).map((b) => sectionKeyOf(r.documentId, b))));
