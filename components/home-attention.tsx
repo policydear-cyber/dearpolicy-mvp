@@ -26,7 +26,7 @@ function readJson<T>(key: string, fallback: T): T { try { return JSON.parse(loca
 
 /** Home's ask box: Ask DearPolicy is the main feature, so it sits beside the person's cards, never only in the menu (DC
  * 16 Nov). It opens the chat with the question and the person chosen on Home. */
-export function HomeAsk({ memberId, name, viewerIsPerson = false, kinds = [] }: { memberId?: string; name?: string | null; viewerIsPerson?: boolean; kinds?: string[] }) {
+export function HomeAsk({ memberId, name, viewerIsPerson = false, kinds = [], noDocuments = false }: { memberId?: string; name?: string | null; viewerIsPerson?: boolean; kinds?: string[]; noDocuments?: boolean }) {
   const router = useRouter();
   const [question, setQuestion] = useState("");
   function go(text: string) {
@@ -38,7 +38,9 @@ export function HomeAsk({ memberId, name, viewerIsPerson = false, kinds = [] }: 
   }
   function ask(e: FormEvent) { e.preventDefault(); go(question); }
   // Worded for the person shown: "I" only when that person is the one asking (lib/home/ask-examples.ts, round 20).
-  const examples = askExamples(name, viewerIsPerson, kinds);
+  // A person with no document on file gets no examples: any would ask about cover nothing shows they hold (TE2 round 49 #6:
+  // "What should Ada do after a car accident?" for an 8-year-old with nothing on file).
+  const examples = noDocuments ? [] : askExamples(name, viewerIsPerson, kinds);
   return <section className="home-ask-panel" id="ask" data-testid="home-ask" aria-labelledby="home-ask-title">
     <h2 id="home-ask-title"><span className="title-icon"><Icon name="ask" /></span>Ask DearPolicy</h2>
     <p>Ask about {name ? `${name}’s` : "your family’s"} cover or a claim.</p>
@@ -49,7 +51,7 @@ export function HomeAsk({ memberId, name, viewerIsPerson = false, kinds = [] }: 
         placeholder="Type your question" enterKeyHint="send" />
       <button className="button primary" type="submit"><Icon name="ask" />Ask</button>
     </form>
-    <ul className="home-ask-examples" aria-label="Example questions">{examples.map((q) => <li key={q}><button type="button" onClick={() => go(q)}>{q}</button></li>)}</ul>
+    {examples.length > 0 && <ul className="home-ask-examples" aria-label="Example questions">{examples.map((q) => <li key={q}><button type="button" onClick={() => go(q)}>{q}</button></li>)}</ul>}
   </section>;
 }
 
@@ -77,7 +79,7 @@ export function HomeAttention() {
     title: locked.length === 1 ? (!locked[0].product_name?.trim() && !locked[0].insurer?.trim() ? "One PDF needs its password" : `“${docName(locked[0])}” needs its password`) : `${locked.length} PDFs need their passwords`,
     detail: `Answers can’t use ${locked.length === 1 ? "it" : "them"} until ${canManage ? "you enter" : "the household owner enters"} ${locked.length === 1 ? "it" : "them"} on Documents.` });
   if (failed.length) items.push({ key: "failed", tone: "warn", href: failed.length === 1 ? `/policies#doc-${failed[0].id}` : "/policies", action: "Open",
-    title: failed.length === 1 ? (!failed[0].product_name?.trim() && !failed[0].insurer?.trim() ? "One document couldn’t be read" : `“${docName(failed[0])}” couldn’t be read`) : `${failed.length} documents couldn’t be read`,
+    title: failed.length === 1 ? (!failed[0].product_name?.trim() && !failed[0].insurer?.trim() ? `One of ${canManage ? "your" : "the household’s"} documents couldn’t be read` : `“${docName(failed[0])}” couldn’t be read`) : `${failed.length} of ${canManage ? "your" : "the household’s"} documents couldn’t be read`,
     detail: failed.length === 1
       ? `Answers can’t use it until it is read. ${canManage ? "You can" : "The household owner can"} try again or upload a clearer copy.`
       : `Answers can’t use them until they are read. ${canManage ? "You can" : "The household owner can"} try again or upload clearer copies.` });

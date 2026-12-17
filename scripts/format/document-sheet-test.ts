@@ -32,6 +32,11 @@ test("on a phone a folder's status pill sits under its name, upright; a document
   assert.match(folders, /<span className="folder-doc-sep" aria-hidden="true"> · <\/span>/);
 });
 
+test("a folder shows no \"Not finished\" pill: the question below says it, and a member can't answer it (TE2 round 49 #5)", () => {
+  assert.doesNotMatch(folders, /"Not finished"/);
+  assert.match(folders, /\{folder\.complete && <em className="status ready" data-testid="folder-status"><Icon name="check"\/> All documents added<\/em>\}/);
+});
+
 console.log(`${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("FAIL " + f);
 if (failures.length) process.exit(1);
