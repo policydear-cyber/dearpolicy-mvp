@@ -98,6 +98,9 @@ test("a sentence of its own, a list's opening or a clause filed as an exclusion 
   ]) assert.equal(printedExclusion(quote), null, quote);
   assert.equal(printedExclusion("Kidney donation is excluded."), "kidney donation");
   assert.equal(printedExclusion("On-duty military service"), "on-duty military service");
+  // A verb inside a "what …"/"than …" comparison is part of the thing left out (Live #1076: trip diversion).
+  assert.equal(printedExclusion("Other additional expenses you incur to extend your trip longer than what was originally scheduled"),
+    "other additional expenses you incur to extend your trip longer than what was originally scheduled");
   assert.equal(printedExclusion("Rest cures are specifically excluded from cover"), "rest cures");
   assert.equal(printedExclusion("Fractures of toe and foot are not covered."), "fractures of toe and foot");
   assert.equal(printedExclusion("Partial removal of the small intestine is excluded in this benefit."), "partial removal of the small intestine");
