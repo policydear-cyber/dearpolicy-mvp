@@ -52,7 +52,8 @@ type Benefit={
   /** Two documents print different amounts for this benefit: drawn as one either/or block, never a total. */
   alternatives?:AlternativeAmounts|null;
 };
-type Condition={id:string;policyId:string;documentName:string;cover:string|null;kind:string;description:string;effect:string;sourcePage:number|null;quote:string};
+/** owners: the people the condition's document is linked to; none means it is linked to no one yet. */
+type Condition={id:string;policyId:string;documentName:string;cover:string|null;kind:string;description:string;effect:string;sourcePage:number|null;quote:string;owners?:string[]};
 type Member={id:string;display_name:string;relationship:string};
 
 /** What the page can say about an amount: established (with the document's
@@ -252,7 +253,7 @@ export default function BenefitsPage(){
       <summary>Exclusions, waiting periods and limits in these documents</summary>
       <p className="muted">These can reduce or rule out a payment. Whether one applies to a particular event is the insurer&rsquo;s decision.</p>
       <ul className="benefit-list">{conditions.map(condition=><li key={condition.id} className="benefit-item">
-        <div className="benefit-head"><strong>{condition.description}</strong><small>{condition.cover??condition.documentName}</small></div>
+        <div className="benefit-head"><strong>{condition.description}</strong><small>{condition.cover??condition.documentName}{condition.owners?.length?<> · {condition.owners.join(" · ")}</>:condition.owners?<> · <Link className="text-link" href="/">Whose policy is this?</Link></>:null}</small></div>
         <details className="source-details"><summary>Source{condition.sourcePage?` · page ${condition.sourcePage}`:""}</summary><blockquote>{condition.quote}</blockquote></details>
       </li>)}</ul>
     </details>}
