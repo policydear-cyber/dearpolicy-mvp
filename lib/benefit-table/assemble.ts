@@ -1970,15 +1970,18 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
   // group certificate's "Employee | Spouse" table was refused as plan columns, so its rows showed for no one).
   const readingOf = new Map(readings.map((r) => [r.documentId, r] as const));
   const tableColumnsOf = (r: CheckedReading, section: string | null) => r.benefits.filter((x) => norm(x.section) === norm(section)).map((x) => x.column);
-  const roleColumnOn = (documentId: string, s: { section: string | null; column: string | null }) => {
+  // Only on a document that prints someone's cover of the linked cover type: a page that prints roles and the table but no
+  // cover line of its own keeps the old refusal, so its rows stay named as not placed (Critic on #1009).
+  const roleColumnOn = (documentId: string, s: { section: string | null; column: string | null }, coverKey: string) => {
     const r = readingOf.get(documentId);
-    return !!r && Object.keys(r.roles ?? {}).length > 0 && contrastedRoleColumn(s.column, tableColumnsOf(r, s.section));
+    return !!r && Object.keys(r.roles ?? {}).length > 0 && contrastedRoleColumn(s.column, tableColumnsOf(r, s.section))
+      && covers.some((c) => c.coverKey === coverKey && c.source.documentId === documentId);
   };
   /** The people a role column's row is for: those whose cover this very document prints, with a printed role that this
    * column is for and that no other column of the same table is for (two columns that both fit would give two figures).
    * Null when the row is in no such column. */
   const roleColumnHolders = (r: CheckedReading, b: CheckedBenefit, coverKey: string): Set<string> | null => {
-    if (!roleColumnOn(r.documentId, b)) return null;
+    if (!roleColumnOn(r.documentId, b, coverKey)) return null;
     const columns = [...new Map(tableColumnsOf(r, b.section).filter(Boolean).map((c) => [headingWords(c), c] as const)).values()];
     return new Set(covers.filter((c) => c.coverKey === coverKey && c.source.documentId === r.documentId).filter((c) => {
       const role = printedRoleOf(readings, c);
@@ -2001,7 +2004,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     // A series column of an illustration is not another plan (illustrationSeries), unless its heading says or names a plan.
     const seriesColumn = !!type && series.has(l.section) && illustratesCover(docOf.get(l.section) ?? "", type) && !/\b(?:plans?|options?)\b/i.test(section.column ?? "")
       && !types.some((t) => t.plan && within(headingWords(t.plan), headingWords(section.column)));
-    const problem = type && !seriesColumn && !roleColumnOn(docOf.get(section.key) ?? "", section) ? columnProblem(section.column, type, plansOf.get(docOf.get(section.key) ?? "") ?? new Set(), (columnsOn.get(docOf.get(section.key) ?? "")?.size ?? 0) === 1
+    const problem = type && !seriesColumn && !(type && roleColumnOn(docOf.get(section.key) ?? "", section, type.key)) ? columnProblem(section.column, type, plansOf.get(docOf.get(section.key) ?? "") ?? new Set(), (columnsOn.get(docOf.get(section.key) ?? "")?.size ?? 0) === 1
       && ownProof(docOf.get(section.key) ?? "", type.key)) : null;
     if (problem) { refusedLinks.push({ link: l, why: problem }); continue; }
     linkOf.set(l.section, l);
@@ -2049,7 +2052,8 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       notForPerson.push({ personId: c.personId, benefit: b.benefit, section: b.section, column: b.column, source: b.source,
         why: (role && roleColumnProblem(b.column, tableColumnsOf(r, b.section), role)) || `printed in the "${(b.column ?? "").trim()}" column, for one class of insured person; this document does not say ${role ? "which one column is" : "which class"} this person's` });
     }
-    if (byRole && !byRole.size) continue;
+    // No holder fits: each was given the reason above, and the row is counted as told to no one, like whoseRows' empty set.
+    if (byRole && !byRole.size) { notTold.add(sectionKeyOf(r.documentId, b)); notToldRows.push({ benefit: b.benefit, section: b.section, column: b.column, value: b.value, currency: b.currency, source: b.source }); continue; }
     const who = l.line ? undefined : whoseRows(r.documentId, b, l.cover, covers, family, perPersonRow(r, b, l.cover), byRole);
     if (who && !who.size) { notTold.add(sectionKeyOf(r.documentId, b)); notToldRows.push({ benefit: b.benefit, section: b.section, column: b.column, value: b.value, currency: b.currency, source: b.source }); continue; }
     // A row on a person's own document is only for that document's own lives (documentLives).

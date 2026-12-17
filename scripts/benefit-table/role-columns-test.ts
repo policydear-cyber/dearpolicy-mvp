@@ -181,6 +181,18 @@ test("a role column's row off the cover's own line goes only to people printed w
   const r4 = certificate(25, "S$", `Employee: ${ANN}\nDependants: ${BEN}`, ["Employee", "Spouse"], [[300, 250], [120, 100]], [ANN, BEN]);
   assert.deepEqual(visitOf(assembleTable([r4], family.slice(0, 2), linkAll(r4)), "p2"), [], "unknown kind of dependant, one Spouse column");
 });
+test("a page that prints roles and a role table but no cover line of its own keeps its rows named as not placed (Critic on #1009)", () => {
+  const people = `Employee: ${ANN}\tDependants covered: ${BEN} (spouse), ${CY} (child)`;
+  const a = certificate(26, "S$", people, ["Employee", "Dependants"], [[300, 200], [120, 80]]);
+  const visit = "Specialist visit\tS$120\tS$80";
+  const b = read(27, `BENEFIT TABLE\n${people}\nBenefit\tEmployee\tDependants\n${visit}`, [],
+    [row("Specialist visit", "Employee", "amount", 120, visit), row("Specialist visit", "Dependants", "amount", 80, visit)]);
+  const t = assembleTable([a, b], family, [...linkAll(a), ...linkAll(b)]);
+  const fromB = (id: string) => t.people.find((p) => p.id === id)!.rows.filter((x) => x.source.documentId === b.documentId);
+  for (const id of ["p1", "p2", "p3"]) assert.deepEqual(fromB(id), [], id);
+  assert.equal(t.unlinkedSections.filter((u) => u.section.document === b.document || u.section.key.startsWith(b.documentId)).length, 2, "both columns named as not placed");
+  assert.equal(t.refusedLinks.filter((x) => x.link.section.startsWith(b.documentId)).length, 2, "its links refused as before 17 Dec: no class is given a row from a page that prints no one's cover");
+});
 test("a certificate printing one life: its own class's column only, and nothing when its class is not printed", () => {
   const visitOf = (t: ReturnType<typeof assembleTable>, id: string) => rowsFor(t, id).filter((x) => x.startsWith("Specialist visit"));
   const r = certificate(24, "S$", `Employee: ${ANN}`, ["Employee", "Spouse"], [[300, 200], [120, 80]], [ANN]);
