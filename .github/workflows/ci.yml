@@ -328,6 +328,8 @@ jobs:
 
       - name: Benefit group headings and document names
         run: npm run policies:benefits-document-name-test
+      - name: Condition sentences never start with a filing code
+        run: npm run insurance:condition-code-name-test
 
       - name: Household role is asked for once per page load
         run: npm run policies:household-role-request-test

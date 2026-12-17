@@ -85,6 +85,7 @@
     "format:any-currency-test": "node --import tsx scripts/format/any-currency-test.ts",
     "format:plan-number-test": "node --import tsx scripts/format/plan-number-test.ts",
     "format:bare-dollar-test": "node --import tsx scripts/format/bare-dollar-test.ts",
+    "insurance:condition-code-name-test": "node --import tsx --test scripts/insurance/condition-code-name-test.ts",
     "benefit-table:claim-journeys-test": "node --import tsx scripts/benefit-table/claim-journeys-test.ts",
     "benefit-table:own-line-test": "node --import tsx scripts/benefit-table/own-line-test.ts",
     "benefit-table:cross-row-test": "node --import tsx scripts/benefit-table/cross-row-test.ts",
