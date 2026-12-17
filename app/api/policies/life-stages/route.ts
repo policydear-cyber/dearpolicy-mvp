@@ -20,7 +20,8 @@ export async function GET(request: NextRequest) {
     const requested = new URL(request.url).searchParams.get("member") ?? "";
     // With no person asked for, open where Home opens: the owner, or the first person with a document when the owner has none.
     const loaded = await loadPolicyDates(ctx.householdId, isUuid(requested) ? requested : await openingPersonId(ctx.householdId));
-    const covers: LifeCover[] = (loaded.table?.covers ?? []).map((c) => ({ documentId: c.source.documentId, coverKey: c.coverKey, name: c.cover || c.product || "",
+    // A renewal not started yet is placed on the schedule in force, the policy the dates list keeps (Critic, PR 1053).
+    const covers: LifeCover[] = (loaded.table?.covers ?? []).map((c) => ({ documentId: loaded.inForceDoc?.get(c.source.documentId) ?? c.source.documentId, coverKey: c.coverKey, name: c.cover || c.product || "",
       premiumEndDate: c.premiumEndDate ?? null, premiumTerm: c.premiumTerm ?? null, maturityDate: c.maturityDate ?? null, page: c.source.page ?? null }));
     const values: LifeValueRow[] = (loaded.table?.rows ?? []).flatMap((r) => r.valueAt && (r.figure.kind === "value" || r.figure.kind === "projected")
       ? [{ coverKey: r.coverKey, benefit: r.benefit, column: r.column, amount: r.figure.amount, currency: r.figure.currency, kind: r.figure.kind, basis: r.figure.kind === "projected" ? r.figure.basis : undefined,

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { inForceForDates, withoutEarlierSchedules } from "@/lib/policies/renewed-earlier";
+import { inForceDocumentIds, inForceForDates, withoutEarlierSchedules } from "@/lib/policies/renewed-earlier";
+import { lifeStages } from "@/lib/policies/life-stages";
+import type { PolicyDate } from "@/lib/policies/policy-dates";
 import { dayOf } from "@/lib/policies/policy-dates";
 
 let failed = 0;
@@ -60,5 +62,19 @@ t("of two started earlier schedules, the later one is in force", () => {
   const [c] = inForceForDates([renewed("2027-03-01", "2028-02-29", [{ documentId: "y25", from: "2025-03-01", to: "2026-02-28" }, { documentId: "y26", from: "2026-03-01", to: "2027-02-28" }])], today, dayOf);
   assert.equal(c.source.documentId, "y26");
   assert.deepEqual(c.earlierSchedules!.map((e) => e.documentId).sort(), ["renewal", "y25"]);
+});
+t("Life stages keeps a not-started renewal's premium end and values on the policy in force (Critic, PR 1053)", () => {
+  const before = [{ ...renewed("2027-03-01", "2028-02-29", [{ documentId: "schedule", from: "2026-03-01", to: "2027-02-28" }]), coverKey: "k" }];
+  const after = inForceForDates(before, today, dayOf);
+  const map = inForceDocumentIds(before, after);
+  assert.deepEqual([...map], [["renewal", "schedule"]]);
+  const dates: PolicyDate[] = [{ key: "p", name: "Plan", insurer: null, state: "until", documentIds: ["schedule"], endsOn: "2027-02-28", endsText: "28 Feb 2027", source: { documentId: "schedule", page: 1 }, daysLeft: 73, sooner: [], renewal: null, startedOn: "2026-03-01" } as PolicyDate];
+  const covers = before.map((c) => ({ documentId: map.get(c.source.documentId) ?? c.source.documentId, coverKey: c.coverKey, name: "Plan", premiumEndDate: "2040-03-01", page: 1 }));
+  const values = [{ coverKey: "k", benefit: "Cash value", column: "", amount: 1000, currency: "HKD", kind: "value" as const, policyYear: 20, documentId: "renewal", document: "Renewal", page: 2 }];
+  const r = lifeStages({ dates, covers, values, dateOfBirth: "1985-03-01", today });
+  const p = r.policies.find((x) => x.name === "Plan")!;
+  assert.equal(p.premiumsEnd?.on, "2040-03-01");
+  assert.equal(p.values.length, 1);
+  assert.equal(p.endsOn, "2027-02-28");
 });
 if (failed) process.exit(1);

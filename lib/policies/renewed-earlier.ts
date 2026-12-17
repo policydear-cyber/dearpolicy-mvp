@@ -30,3 +30,12 @@ export function inForceForDates<C extends DatedTableCover>(covers: C[] | null | 
         ...(c.earlierSchedules ?? []).filter((e) => e !== now)] };
   });
 }
+
+/** Which document each cover was re-dated to by inForceForDates (`before` and `after` in the same order): the renewal's
+ * document -> the schedule in force. Life stages places a cover's premium end, maturity and value rows by its document,
+ * so it maps through this to the policy the dates list kept (Critic, PR 1053). */
+export function inForceDocumentIds(before: readonly DatedTableCover[] | null | undefined, after: readonly DatedTableCover[]): Map<string, string> {
+  const map = new Map<string, string>();
+  (before ?? []).forEach((c, i) => { const to = after[i]?.source.documentId; if (to && to !== c.source.documentId) map.set(c.source.documentId, to); });
+  return map;
+}
