@@ -86,7 +86,12 @@ export function printedLength(r: Pick<SummaryRow, "figure" | "benefit">): string
   // directly follows the length is kept, as its condition ("from the rider start date"). Any other digit group left (an
   // amount, a second length, another person's) and nothing is said.
   const rest = line.slice(at.index + at[0].length).replace(/^\s*(?:[:|\-\u2013\u2014]\s*)?(?:(?:is|of)\s+)?/i, "");
-  const cell = rest.split(/\s*[|;]\s*|(?<=[a-z0-9)])\.\s+|\.$/i)[0].replace(/[\s,]+$/, "");
+  // A table cell ends at "|"; a sentence or clause that follows in the same cell may be an exception ("90 days from issue.
+  // Accident: none"), so then nothing is said (Critic LOW on PR 1021).
+  const own = rest.split(/\s*\|\s*/)[0];
+  const parts = own.split(/\s*;\s*|(?<=[a-z0-9)])\.\s+/i);
+  if (parts.slice(1).some((x) => x.replace(/[.\s]+/g, ""))) return null;
+  const cell = parts[0].replace(/[.\s,]+$/, "");
   const len = /^\d{1,4}\s*(?:calendar\s+|working\s+|business\s+|consecutive\s+)?(?:days?|weeks?|months?|years?)\b/i.exec(cell);
   if (!len || cell.length > 80) return null;
   const tail = cell.slice(len[0].length);

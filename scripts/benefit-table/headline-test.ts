@@ -99,7 +99,8 @@ test("a waiting or survival period row shows its printed length, whole (TE2 roun
     ["Waiting period", "Waiting period: Nil; Hospital Income paid for 30 days maximum", "no figure printed"],
     ["Waiting period", "Waiting period: not applicable. Claims must be filed within 30 days", "no figure printed"],
     ["Waiting period", "Waiting period 90 days Sum assured 50,000 Premium 12 months", "no figure printed"],
-    ["Waiting period", "Waiting period Ann 30 days Bob 90 days", "no figure printed"]])
+    ["Waiting period", "Waiting period Ann 30 days Bob 90 days", "no figure printed"],
+    ["Waiting period", "Waiting period: 90 days from issue. Accident: none", "no figure printed"]])
     assert.equal(shortFigure(row(b, e, why)).note, why, e);
 });
 test("no key rows from an empty cover", () => assert.deepEqual(keyBenefits([]), []));
