@@ -3,11 +3,11 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { loadPolicyInventory } from "@/lib/policies/inventory";
 import { singaporeDay } from "@/lib/benefit-table/dates";
-import { householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
+import { dayOf, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
 import type { PersonCover, TableRow } from "@/lib/benefit-table/assemble";
 import { notRenewedKey, notRenewedReady, notRenewedRows } from "@/lib/policies/not-renewed";
-import { withoutEarlierSchedules } from "@/lib/policies/renewed-earlier";
+import { inForceDocumentIds, inForceForDates, withoutEarlierSchedules } from "@/lib/policies/renewed-earlier";
 
 /** One person's policy dates from stored documents, readings, premium records and the household's "I didn't renew it"
  * answers (lib/policies/policy-dates.ts). No model call. `member` null: the household's first person. */
@@ -17,7 +17,7 @@ export const pageKey = (contractKey: string) => createHash("sha256").update(cont
 type TablePerson = { covers: PersonCover[]; rows: TableRow[] };
 export async function loadPolicyDates(accountId: string, memberId: string | null): Promise<{ memberId: string | null; policies: PolicyDate[]; answersReady: boolean; contractKeys: Map<string, string>;
   /** The person's own benefit-table covers and rows, when the table is live (the Life stages page reads these too). */
-  table: TablePerson | null; name: string | null; displayName: string | null; dateOfBirth: string | null }> {
+  table: TablePerson | null; /** A not-yet-started renewal's document -> the schedule in force (inForceForDates). */ inForceDoc?: Map<string, string>; name: string | null; displayName: string | null; dateOfBirth: string | null }> {
   const people = (await query<{ id: string; display_name: string; preferred_name: string | null; relationship: string; date_of_birth: string | null }>(
     `SELECT id,display_name,preferred_name,relationship,date_of_birth::text AS date_of_birth FROM family_members WHERE account_id=$1 AND ${activePredicate()} ORDER BY created_at`, [accountId])).rows;
   const member = people.find((p) => p.id === memberId) ?? (memberId ? undefined : people[0]);
@@ -26,13 +26,15 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
   const contracts = inventory.contracts.filter((c) => c.ownerId === member.id);
   // The person's own cover lines and their printed dates, from the benefit table when it is live.
   let covers: DatedCover[] = [], table: TablePerson | null = null;
+  const today = singaporeDay(new Date());
   try {
     const { benefitTableLive, appDb } = await import("@/lib/benefit-table/app");
     if (await benefitTableLive(accountId)) {
       const { tableFor } = await import("@/lib/benefit-table/service");
       const person = (await tableFor(appDb, accountId)).table.people.find((p) => p.id === member.id);
       table = person ? { covers: person.covers, rows: person.rows } : null;
-      covers = (person?.covers ?? []).map((c) => ({ documentId: c.source.documentId, name: c.cover || c.product || "", startDate: c.startDate ?? null, endDate: c.endDate ?? null, page: c.source.page ?? null }));
+      // A renewal that has not started yet dates the policy by the schedule in force (TE2 round 52 #1).
+      covers = inForceForDates(person?.covers, today, dayOf).map((c) => ({ documentId: c.source.documentId, name: c.cover || c.product || "", startDate: c.startDate ?? null, endDate: c.endDate ?? null, page: c.source.page ?? null }));
     }
   } catch (error) { console.warn("Benefit table unavailable for policy dates:", error instanceof Error ? error.message : error); }
   const payments = (await query<PaymentRecord>(
@@ -61,10 +63,11 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
     const first = c.documents[0] as unknown as Parameters<typeof documentName>[0] | undefined;
     c.name = printed ?? (first ? documentName({ ...first, original_filename: "" }) : c.name);
   }
+  const datedCovers = inForceForDates(table?.covers, today, dayOf);
   // A renewal's earlier schedule is the same policy as its latest one: listed once (value audit, 16 Dec).
-  const policies = withoutEarlierSchedules(householdPolicyDates(contracts.map((c) => ({ ...c, renewalPapers: renewalPapersOf(c, inventory.documents) })), covers, payments, singaporeDay(new Date()), answers), table?.covers).map((p) => ({ ...p, key: pageKey(p.key),
+  const policies = withoutEarlierSchedules(householdPolicyDates(contracts.map((c) => ({ ...c, renewalPapers: renewalPapersOf(c, inventory.documents) })), covers, payments, today, answers), datedCovers).map((p) => ({ ...p, key: pageKey(p.key),
     ...(shared.has(p.key) || p.documentIds.some((id) => (numbersOn.get(id)?.size ?? 0) > 1) ? { severalPolicies: true } : {}) }));
-  return { memberId: member.id, policies, answersReady: await notRenewedReady(), contractKeys, table,
+  return { memberId: member.id, policies, answersReady: await notRenewedReady(), contractKeys, table, inForceDoc: inForceDocumentIds(table?.covers, datedCovers),
     name: member.preferred_name?.trim() || member.display_name, displayName: member.display_name, dateOfBirth: member.date_of_birth ?? null };
 }
 
