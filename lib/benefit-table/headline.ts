@@ -88,7 +88,12 @@ export function printedLength(r: Pick<SummaryRow, "figure" | "benefit">): string
   // The value must START with the length (Critic on PR 1021: an allow-list), cut at the next cell or sentence: only what
   // directly follows the length is kept, as its condition ("from the rider start date"). Any other digit group left (an
   // amount, a second length, another person's) and nothing is said.
-  const rest = line.slice(at.index + at[0].length).replace(/^\s*(?:[:|\-\u2013\u2014]\s*)?(?:(?:is|of)\s+)?/i, "");
+  // The row's own words after its period label ("Waiting period for crowns and bridges: 6 months") are part of the label,
+  // not the value (TE2 round 48 #2); only those exact words, never others.
+  const ownWords = (r.benefit ?? "").slice(PERIOD_ROW.exec(r.benefit ?? "")!.index + PERIOD_ROW.exec(r.benefit ?? "")![0].length).replace(/\s+/g, " ").trim();
+  let after = line.slice(at.index + at[0].length);
+  if (ownWords && after.trimStart().toLowerCase().startsWith(ownWords.toLowerCase()) && /^\s*[:|\-\u2013\u2014]/.test(after.trimStart().slice(ownWords.length))) after = after.trimStart().slice(ownWords.length);
+  const rest = after.replace(/^\s*(?:[:|\-\u2013\u2014]\s*)?(?:(?:is|of)\s+)?/i, "");
   // A table cell ends at "|"; a sentence or clause that follows in the same cell may be an exception ("90 days from issue.
   // Accident: none"), so then nothing is said (Critic LOW on PR 1021).
   const own = rest.split(/\s*\|\s*/)[0];

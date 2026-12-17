@@ -88,6 +88,10 @@ test("a waiting or survival period row shows its printed length, whole (TE2 roun
   assert.deepEqual(shortFigure(row("Survival period", "Survival Period | 14 days after diagnosis.")), { text: "See the page", note: "14 days after diagnosis, as printed" });
   assert.equal(shortFigure(row("Deferment period", "Deferment period - 3 months")).note, "3 months, as printed");
   assert.equal(shortFigure(row("Deferment period", "Deferred period: 4 weeks")).note, "4 weeks, as printed");
+  // The row's own words after its label belong to the label (TE2 round 48 #2); other words never do.
+  assert.equal(shortFigure(row("Waiting period for crowns and bridges", "Waiting period for crowns and bridges: 6 months")).note, "6 months, as printed");
+  assert.equal(shortFigure(row("Waiting period", "Waiting period for crowns and bridges: 6 months")).note, "no figure printed");
+  assert.equal(shortFigure(row("Waiting period for crowns", "Waiting period for crowns and bridges: 6 months")).note, "no figure printed");
   // A table row: only the length cell is taken.
   assert.equal(shortFigure(row("Waiting period", "Waiting period | 90 days | Critical Illness | 50,000")).note, "90 days, as printed");
   assert.equal(shortFigure(row("Waiting period", "Waiting period is 30 days following the issue date.")).note, "30 days following the issue date, as printed");
