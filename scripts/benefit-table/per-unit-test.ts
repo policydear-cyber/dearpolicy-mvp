@@ -48,8 +48,11 @@ eq(shortFigure(row("per_day", "per accident")).text, "S$2,000 a day", "per day k
   const folded = html([r]);
   assert.match(folded, /Up to S\$25,000 per disability<\/b>/, folded); checks++;
   const yearHead = html([{ ...r, figure: { ...r.figure, period: "year" }, perUnit: undefined }]);
-  // A row whose limit is a year's is not folded into the head: its "a year" stays on the row (TE2 LOW on PR 988).
-  assert.match(yearHead, /<span class="v">Up to S\$25,000 a year<\/span>/, yearHead); checks++;
+  // A row whose limit is a year's keeps its "a year" (TE2 LOW on PR 988): since #999 the one row is folded into the head,
+  // which says the whole limit once, "Up to S$25,000 a year" (TE2 round 43 #2), never a bare figure.
+  assert.match(yearHead, /Up to S\$25,000 a year<\/b>/, yearHead); checks++;
+  assert.equal((yearHead.match(/a year/g) ?? []).length, 1, "the period said once"); checks++;
+  assert.doesNotMatch(yearHead, />S\$25,000<\/b>/, "never a bare head"); checks++;
   assert.equal((folded.match(/per disability/g) ?? []).length, 1, "said once"); checks++;
   assert.doesNotMatch(html([{ ...r, perUnit: undefined }]), /per disability/); checks++;
 }
