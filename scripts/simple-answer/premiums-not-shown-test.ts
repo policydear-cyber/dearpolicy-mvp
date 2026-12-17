@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { ChatRow } from "@/lib/benefit-table/chat";
-import { premiumsNotShown, premiumsNotShownNote } from "@/lib/simple-chat/premiums-not-shown";
+import { ASKS_PREMIUMS, premiumsNotShown, premiumsNotShownNote } from "@/lib/simple-chat/premiums-not-shown";
 import { NOT_STARTED } from "@/lib/simple-chat/current-premium";
 
 let passed = 0;
@@ -78,9 +78,34 @@ test("one shared word never hides a plan: brand words, and answer words said of 
   // The plan's own words side by side in the answer name it.
   assert.deepEqual(premiumsNotShown(plans, ["C0"], "Your Hospital Cash Plus premium is printed without a frequency.").map((x) => x.plan).includes("Hospital Cash Plus"), false);
 });
+test("the people asked about count even with no card of theirs; one plan's row for two people carded for one is on screen (TE2 #1052)", () => {
+  const two = [row("F1", "p1", "Ann Lim (you)", "Harbour Secure"), row("F2", "p2", "Ben Lim", "Ben Shield"), row("F3", "p3", "Cal Lim", "Cal Saver")];
+  assert.deepEqual(premiumsNotShown(two, ["F1"]), []);
+  assert.deepEqual(premiumsNotShown(two, ["F1"], "", ["Ann Lim", "Ben Lim"]), [{ plan: "Ben Shield", person: "Ben Lim" }]);
+  // No premium card at all: not a premium answer, nobody named.
+  assert.deepEqual(premiumsNotShown(two, [], "", ["Ann Lim", "Ben Lim"]), []);
+  const shared = [{ ...row("G1", "p1", "Ann Lim", "Family Shield"), source: { documentId: "d1" } }, { ...row("G2", "p2", "Ben Lim", "Family Shield"), source: { documentId: "d1" } },
+    { ...row("G3", "p2", "Ben Lim", "Family Shield"), source: { documentId: "d2" } }] as unknown as ChatRow[];
+  assert.deepEqual(premiumsNotShown(shared.slice(0, 2), ["G1"], "", ["Ben Lim"]), []);
+  // Each person's own premium under one plan name, with another figure, is not on screen (Critic #1061).
+  const family = [{ ...row("H1", "p1", "Ann Lim", "Harbour Family Shield"), source: { documentId: "d1" }, figure: { kind: "printed", amount: 100, currency: "SGD" } },
+    { ...row("H2", "p2", "Ben Lim", "Harbour Family Shield"), source: { documentId: "d1" }, figure: { kind: "printed", amount: 80, currency: "SGD" } }] as unknown as ChatRow[];
+  assert.deepEqual(premiumsNotShown(family, ["H1"], "", ["Ann Lim", "Ben Lim"]).map((x) => x.person), ["Ben Lim"]);
+  // The same plan name on another document is another premium.
+  assert.deepEqual(premiumsNotShown([shared[0], shared[2]], ["G1"], "", ["Ben Lim"]).map((x) => x.person), ["Ben Lim"]);
+  assert.ok(ASKS_PREMIUMS.test("What do we pay in premiums each month?") && !ASKS_PREMIUMS.test("Is Ben covered for cancer?"));
+  // The household paying counts; a payout or a treatment's cost never does (TE2 #1061).
+  for (const q of ["How much do we pay?", "What are we paying each year?", "Have I paid this year?", "How much do I spend on insurance?",
+    "What do our policies cost?", "How much does my health insurance cost?", "What does it cost us each month?", "Total contributions for Ben?"])
+    assert.ok(ASKS_PREMIUMS.test(q), q);
+  for (const q of ["How much does it pay if I'm hospitalised?", "What does the policy pay for a broken arm?", "How much will I be paid for 3 days in hospital?",
+    "Has my claim been paid?", "What would surgery cost me?", "Will they pay for physiotherapy?", "Does the plan cover the cost of an MRI?"])
+    assert.ok(!ASKS_PREMIUMS.test(q), q);
+  assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /!ASKS_PREMIUMS\.test\(message\) \? null : subjects\.people \?\? \(context\.conversation\.family_member_id/);
+});
 test("the chat wires it after the row notes, only for cards still shown, never for a one-plan question", () => {
   const hook = readFileSync("lib/simple-chat/hook.ts", "utf8");
-  assert.match(hook, /\.map\(\(\[id\]\) => id\), \[answer\.summary, answer\.bottomLine \?\? "", \.\.\.answer\.statements!\.filter\(\(st\) => st\.id !== PREMIUMS_NOT_SHOWN_ID\)\.map\(\(st\) => st\.text\), \.\.\.\(answer\.nextSteps \?\? \[\]\)\]\.join\(" "\)\)\)/);
+  assert.match(hook, /\.map\(\(\[id\]\) => id\), \[answer\.summary, answer\.bottomLine \?\? "", \.\.\.answer\.statements!\.filter\(\(st\) => st\.id !== PREMIUMS_NOT_SHOWN_ID\)\.map\(\(st\) => st\.text\), \.\.\.\(answer\.nextSteps \?\? \[\]\)\]\.join\(" "\),/);
   assert.match(hook, /premiumAboutOnePlan\(message\) \|\| namesOneProduct\(message, household\) \? null : premiumsNotShownNote\(premiumsNotShown\(rows!, Object\.entries\(fromRows\.report\.cards \?\? \{\}\)\.filter\(\(\[, c\]\) => answer\.statements!\.some\(\(st\) => st\.amount && st\.text === c\.text\)\)/);
 });
 console.log(`premiums not shown: ${passed} passed, ${failures.length} failed`);
