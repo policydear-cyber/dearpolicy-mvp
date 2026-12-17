@@ -222,7 +222,11 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
       if (upcomingIds.has(item.id)) {
         // Its figure is bound to the page that prints it, like a one-off's, so the answer checker keeps it (TE2 on #1022).
         const docPages = docId ? await pagesOf(args.accountId, docId, memo) : [];
-        const page = docPages.find((p) => p.text.replace(/(\d),(?=\d{3}\b)/g, "$1").includes(String(item.amount)))?.page ?? byId.get(item.id)?.page ?? null;
+        // The page the record was read from when it prints the figure as a figure (never "1990" or "6290 1234" for 90),
+        // else the first page that does; the figure is cited and bound only where it is printed (Critic on #1024).
+        const prints = (text: string) => amountAppears(item.amount, text) && amountPrintedWith(item.amount, item.currencyStated ? item.currency : null, text) !== "other";
+        const own = byId.get(item.id)?.page ?? null;
+        const page = (own != null && docPages.some((p) => p.page === own && prints(p.text)) ? own : docPages.find((p) => prints(p.text))?.page) ?? null;
         if (docId && page) uncounted.push({ docId, page, name: byId.get(item.id)?.product_name ?? item.product_name ?? "Policy document", insurer: byId.get(item.id)?.insurer ?? null, id: item.id });
         const pageText = docPages.find((p) => p.page === page)?.text ?? null;
         if (docId && page && item.currencyStated) oneOffs.push({ docId, page, subjectId: person.id, amount: item.amount, currency: item.currency, pageText });

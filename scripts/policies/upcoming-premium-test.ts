@@ -88,6 +88,21 @@ async function main() {
       });
     }
     {
+      // The renewal's figure is cited on the page that prints it, never one where "90" is only part of another number
+      // ("Ref 6290 1234"), even when the record says it was read from that page (Critic on #1024).
+      const h = await household("Dee"); accounts.push(h.id);
+      await doc(h, { product: "Example CI Plan", number: "CI-55120", role: "personal_schedule", start: PAST, amount: 85 });
+      const renewal = await doc(h, { product: "Example CI Plan", number: "CI-55120", role: "renewal_statement", start: FUTURE, amount: 90 });
+      await query("UPDATE policy_pages SET text=$2 WHERE policy_id=$1 AND page_number=1", [renewal, "Example CI Plan renewal notice\nPolicy no. CI-55120\nReference 6290 1234, printed 1990"]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,2,$3)", [h.id, renewal, "Renewal premium from 1 February 2099: S$90.00 monthly"]);
+      await test("next year's premium is cited on the page that prints it as a figure", async () => {
+        const { a, text, bound } = await checked(h.id, () => premiumAnswer({ accountId: h.id, people: [h.member], question: "How much will the Example CI Plan cost next year?" }));
+        assert.match(text, /From 1 February 2099 it is S\$90(?:\.00)? a month \(renewal notice, page 2\)/, text);
+        assert.ok(a.citations.some((c) => c.policyId === renewal && c.pageStart === 2) && !a.citations.some((c) => c.policyId === renewal && c.pageStart === 1), JSON.stringify(a.citations));
+        assert.ok(bound.some(([v, sentence]) => v === 90 && /From 1 February 2099/.test(String(sentence))), JSON.stringify(bound));
+      });
+    }
+    {
       const h = await household("Ari"); accounts.push(h.id);
       await doc(h, { product: "Example Term", number: "TM-55001", role: "personal_schedule", start: FUTURE, amount: 40 });
       await test("a policy whose only premium starts later keeps it, as before", async () => {
