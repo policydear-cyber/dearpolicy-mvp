@@ -235,9 +235,12 @@ const isoMs = (d: string) => Date.parse(d + "T00:00:00Z");
 // ---------------------------------------------------------------------------
 // Roles
 // ---------------------------------------------------------------------------
-const PAYMENT_WORDS = /\b(?:premium|receipt|payment|payable|amount\s+due|paid|giro|medisave|renewal\s+notice|statement)\b/i;
+const PAYMENT_WORDS = /\b(?:premium|contribution|receipt|payment|payable|amount\s+due|paid|giro|medisave|renewal\s+notice|statement)\b/i;
 // (Round 7 port: "Insured: NAME", "Insured child: NAME" -- a label ending in a colon has no word boundary after it.)
-const PERSONAL_WORDS = /\b(?:insured\s+person|life\s+assured|name\s+of\s+(?:the\s+)?insured|policyholder|policy\s+owner|insured(?:\s+(?:child|spouse|life|member|employee))?\s*:|particulars\s+of\s+insured|named\s+driver|insured\s+helper|employee\s+name|member\s+name)(?![a-z])/i;
+// A takaful certificate's particulars: "Person Covered: NAME", "Covered Person: NAME", "Participant: NAME" (TE2 round 53 #1:
+// the certificate lost its role, and with it the cover and its contribution). Only as a label, with its colon: a takaful
+// wording speaks of "the Person Covered" and "the Participant" throughout.
+const PERSONAL_WORDS = /\b(?:insured\s+person|life\s+assured|name\s+of\s+(?:the\s+)?insured|policyholder|policy\s+owner|insured(?:\s+(?:child|spouse|life|member|employee))?\s*:|particulars\s+of\s+insured|named\s+driver|insured\s+helper|employee\s+name|member\s+name|(?:name\s+of\s+(?:the\s+)?)?(?:person\s+covered|covered\s+person)\s*:|participant\s*:)(?![a-z])/i;
 /** An employer or scheme certificate names its person as "Employee: Mei Tan" / "MEMBER: TAN MEI LING" (TE2 round 40 #2: the
  * certificate lost its role, and Home its hospital cover). Such a label counts only when what follows it is one of the
  * document's own insured people (as read and checked as printed), never a class of staff or a cover ("Employee: Full Time
