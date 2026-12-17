@@ -145,8 +145,9 @@ export type PersonCover = CheckedCover & { personId: string; coverKey: string;
   planType?: PlanType | null };
 export type BenefitTable = {
   people: { id: string; name: string; covers: PersonCover[]; rows: TableRow[] }[];
-  /** Covers printed for someone who is not a family member. */
-  unmatchedCovers: CheckedCover[];
+  /** Covers printed for someone who is not a family member; `notFamily` when the household said so ("Not in my family"),
+   * otherwise no one has chosen who the name is yet. */
+  unmatchedCovers: (CheckedCover & { notFamily?: true })[];
   /** Covers printed for a name several family members share, that nothing on record tells apart (AmbiguousCover). */
   ambiguousCovers: AmbiguousCover[];
   /** Covers printed in an illustration (a quotation): not proof the person holds them. */
@@ -287,14 +288,14 @@ function nameWords(name: string): string[] {
 
 /** The household's cover types and their holders, and the covers printed for nobody in the family. */
 export function coversOf(readings: CheckedReading[], family: FamilyMember[], today: number = singaporeDay(new Date())) {
-  const covers: PersonCover[] = [], unmatched: CheckedCover[] = [], illustration: CheckedCover[] = [], ambiguous: AmbiguousCover[] = [];
+  const covers: PersonCover[] = [], unmatched: (CheckedCover & { notFamily?: true })[] = [], illustration: CheckedCover[] = [], ambiguous: AmbiguousCover[] = [];
   const found: PersonCover[] = [];
   for (const r of readings) for (const c of r.covers) {
     if (r.kind === "illustration") { illustration.push(c); continue; }
     // The household's own word first (a name it moved to someone else, or said is not its family's): a cover is never
     // shown for a person the household said it is not (audit 3 Nov: a member kept a cousin's certificate matched by a shared given name).
     const record = householdRecord(c.person, r.documentId, family);
-    if (record === "nobody") { unmatched.push(c); continue; }
+    if (record === "nobody") { unmatched.push({ ...c, notFamily: true }); continue; }
     const named = record ?? findFamilyMatchWithKind(c.person, family);
     const shared = named ? null : sharedNameMatch(c.person, r.documentId, family);
     if (shared && "candidates" in shared) {

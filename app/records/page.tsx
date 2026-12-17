@@ -61,9 +61,11 @@ function PersonPremiums({ person, step, people }: { person: Person; step: "owner
   const p=person.premiums;
   // A premium that also covers other people (a shared certificate) is counted once, here: the line says so (TE2 round 21).
   const shared=p.totals.length?sharedWithLine(sharedWith(person,people)):null;
+  const leftOutOnly=!!p.note&&!p.items.length&&!(p.countedElsewhere?.length&&!p.missing.length)&&!p.oneOff.length&&!p.employerPaidLine;
   return <section className="section premium-breakdown-panel">
     <div className="section-heading"><div><h2>{person.display_name}</h2>
-      {!p.totals.length&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":p.countedElsewhere?.length&&!p.missing.length?sharedElsewhereHeadline(person.display_name,p.countedElsewhere):p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.employerPaidLine?p.employerPaidLine:p.note?"No monthly or yearly total yet. \u201cNot counted in the total\u201d below says why.":"No premium found yet."}</p>}</div></div>
+      {/* Premiums left out with a reason get no line here: "Not counted in the total" right below says it (TE2 round 44 #4). */}
+      {!p.totals.length&&!leftOutOnly&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":p.countedElsewhere?.length&&!p.missing.length?sharedElsewhereHeadline(person.display_name,p.countedElsewhere):p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.employerPaidLine?p.employerPaidLine:"No premium found yet."}</p>}</div></div>
     {p.totals.length>0&&<PersonTotal p={p}/>}
     {shared&&<p className="note" data-testid="premium-shared-with">{shared}</p>}
     <div className="premium-breakdown-list">
@@ -136,7 +138,8 @@ export default function RecordsPage() {
         <div className="payment-list">
           {failed && <div className="alert error" role="alert">Your payments could not be loaded. Please refresh the page in a moment.</div>}
           {!records && !failed && <div className="empty-card" role="status">Loading your payments…</div>}
-          {records && !records.length && <div className="empty-card">No payment records yet.{unread||unread===undefined?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}</div>}
+          {/* No upload ask here when the card above already gives it (TE2 round 44 #4). */}
+          {records && !records.length && <div className="empty-card">No payment records yet.{unread||unread===undefined||allEmpty?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}</div>}
         </div>
       </section>}
     </div>

@@ -255,7 +255,7 @@ async function main() {
     // Said in full, one item per sentence (lib/format/premium-note.ts noteParts keeps every word: format:premium-note-test).
     // (Only an employer-paid premium already said in the person's own line is not said again, folded: TE2 round 40 #5.)
     assert.match(payments, /p\.note&&!\(p\.employerPaidLine&&!p\.totals\.length\)&&<LeftOutNote note=\{p\.note\}\/>/, "what the total leaves out is said, as on Home");
-    assert.match(payments, /:p\.employerPaidLine\?p\.employerPaidLine:p\.note\?/, "the employer-paid line stands where the note would be pointed to");
+    assert.match(payments, /:p\.employerPaidLine\?p\.employerPaidLine:"No premium found yet\."/, "the employer-paid line stands in the person's own line");
     assert.match(payments, /\{noteParts\(note\)\.map\(\(x, i\) => <li key=\{i\}>\{x\.lead\}\{x\.names \? <strong>\{x\.names\}<\/strong> : null\}\{x\.rest\}<\/li>\)\}/, "every part of the note is drawn");
     // Tester feedback 19 Nov: each person's total stands out under their name, per month and per year, one line per
     // stated currency; "so far" while a premium is missing; no "Home shows the same cost" (Home lists none) or "Newest first".
@@ -266,7 +266,10 @@ async function main() {
     assert.doesNotMatch(payments, /Home shows the same cost|Newest first/, "no filler lines");
     // TE #560 N4: a person whose only premium is paid once, or whose premiums are all left out with a reason, is never told none was found.
     assert.match(payments, /p\.oneOff\.length\?"No monthly or yearly total: "/, "a one-off premium is not 'no premium found'");
-    assert.match(payments, /p\.note\?"No monthly or yearly total yet\. \\u201cNot counted in the total\\u201d below says why\."/, "a premium left out with a reason is not 'no premium found'");
+    // TE2 round 44 #4: and it gets no line that only points at "Not counted in the total" right below.
+    assert.match(payments, /const leftOutOnly=!!p\.note&&!p\.items\.length&&!\(p\.countedElsewhere\?\.length&&!p\.missing\.length\)&&!p\.oneOff\.length&&!p\.employerPaidLine;/);
+    assert.match(payments, /\{!p\.totals\.length&&!leftOutOnly&&<p className="note premium-cost-line">/, "a premium left out with a reason is not 'no premium found'");
+    assert.doesNotMatch(payments, /below says why/);
   });
   await test("signed-out pages carry no app navigation", () => {
     const shell = read("components/AppShell.tsx");

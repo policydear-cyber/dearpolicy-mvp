@@ -77,7 +77,7 @@ test("Payments' empty states tell only a confirmed owner to upload, and a confir
   // No people in the household.
   assert.ok(page.includes('data-testid="no-people">{role==="owner"?<>Add the people your policies cover in <Link href="/family" className="text-link">Family</Link> first, then upload their documents.</>:<>No one has been added to this household yet.{role==="member"?" The household owner adds people and uploads their documents.":null}</>}'));
   // No payment records.
-  assert.ok(page.includes('<div className="empty-card">No payment records yet.{unread||unread===undefined?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}'));
+  assert.ok(page.includes('<div className="empty-card">No payment records yet.{unread||unread===undefined||allEmpty?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}'));
   // Every "upload" instruction on the page sits behind a confirmed owner.
   for (const line of page.split("\n").filter((l) => /[Uu]pload (a|the|their)/.test(l) && !l.trim().startsWith("//") && !l.includes("{/*")))
     assert.match(line, /(role|step)==="owner"\?|isOwner&&/, line.slice(0, 80));

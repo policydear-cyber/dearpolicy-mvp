@@ -47,8 +47,10 @@ type Person={id:string;name:string;covers:Cover[];rows:Row[];
   /** The names of this person's documents still being read (GET /api/benefit-table). Optional: an older server sends none. */
   reading?:string[]};
 type Other={person:string;product:string;cover:string;plan:string|null;source:Source};
+/** A document's card on Documents. */
+const docHref=(source:Source|null|undefined)=>source?.documentId?`/policies#doc-${encodeURIComponent(source.documentId)}`:"/policies";
 export type BenefitTableData={enabled:true;people:Person[];documents:{id:string;name:string;state:"read"|"read_in_part"|"waiting"|"stalled"|"held"|"table_unread"|"no_table"|"not_readable";hold?:string|null;unreadPages?:number[];terms?:true}[];
-  unmatchedCovers:Other[];illustrationCovers:Other[];
+  unmatchedCovers:(Other&{notFamily?:boolean})[];illustrationCovers:Other[];
   /** A cover printed for a name several people in the family share, not yet placed under one of them. Optional: an older server sends none. */
   ambiguousCovers?:{cover:Other;documentId:string;candidates:{id:string;name:string}[];sameName?:boolean}[];
   unlinkedSections:{section:{key:string;document:string;section:string|null;column:string|null};source:Source|null}[];
@@ -383,8 +385,11 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
           // A name already in the family that this document is not counted for (marked "Not in my family", or taken off it):
           // adding them again would make a second person; the way back is on the document's card (TE2 new-household round
           // 24). Worded for both ways, and a member is told the owner does it (Critic, PR 911).
-          ?<>On this document, but not counted for anyone in your family. {canUpload?<>If this is {c.person.trim()}, change who it covers on <Link className="text-link" href={c.source?.documentId?`/policies#doc-${encodeURIComponent(c.source.documentId)}`:"/policies"}>Documents</Link>.</>:<>The household owner can change who it covers on Documents.</>}</>
-          :<>Not in your family. Add them under <Link className="text-link" href="/family">Account settings &gt; People</Link> if they should be here.</>}</span><PageLink source={c.source}/></li>)}
+          ?<>On this document, but not counted for anyone in your family. {canUpload?<>If this is {c.person.trim()}, change who it covers on <Link className="text-link" href={docHref(c.source)}>Documents</Link>.</>:<>The household owner can change who it covers on Documents.</>}</>
+          // The household said this name is not its family's: the way back is Undo on the document's card.
+          :c.notFamily?<>Not in your family.{canUpload?<> <Link className="text-link" href={docHref(c.source)}>Undo on Documents</Link>.</>:null}</>
+          // No one has chosen yet: the same open question Documents and Home ask, never "Not in your family" (TE2 round 44 #2).
+          :canUpload?<>Not linked to anyone in your family yet. <Link className="text-link" href={docHref(c.source)}>Choose who this is on Documents</Link>.</>:<>Not linked to anyone in your family yet. The household owner can choose who this is.</>}</span><PageLink source={c.source}/></li>)}
         {unlinked.length?<li data-testid="table-unplaced"><details className="cov-unplaced"><summary>{unlinked.length===1?"One part":`${unlinked.length} parts`} of your documents {unlinked.length===1?"isn’t":"aren’t"} in this summary or in the chat.</summary>
           <p className="cov-unplaced-note" data-testid="table-unplaced-note">{unlinked.length===1?"A benefit in it may be missing":"A benefit in them may be missing"} from your answers. Use the page link beside a part to read {unlinked.length===1?"it":"them"} in your own document, or ask your insurer.</p>
           <ul>{unplacedByDocument(unlinked).map(g=><li key={g.id} className="cov-unplaced-doc" data-testid="table-unplaced-doc"><p className="cov-unplaced-doc-head"><strong>{g.document}</strong> <small>{g.count===1?"1 part":`${g.count} parts`}</small></p>
