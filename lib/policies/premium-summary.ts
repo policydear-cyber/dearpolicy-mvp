@@ -352,14 +352,14 @@ export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" 
  * leaves out is dropped from its note without being counted (TE, #719). */
 export const firstFourAndMore = (parts: string[]) => parts.slice(0, 4).join(", ") + (parts.length > 4 ? " and " + (parts.length - 4) + " more" : "");
 
-/** "The employer pays the premium for <name>, as its document prints.": a person whose only premiums are paid by an
- * employer is told that in one line, not "no total yet" with the reason folded away (TE2 round 40 #5). Pure. */
 /** A cover left out of a total that still leaves it whole: a lapsed policy is no longer paid, and one the employer pays is
  * never paid by the household, so neither makes the total "so far" (TE2 #984 LOW). */
 export function leftOutKeepsTotal(why: TableLeftOut["why"]): boolean {
   return why === "lapsed" || why === "employer_paid";
 }
 
+/** "The employer pays the premium for <name>, as its document prints.": a person whose only premiums are paid by an
+ * employer is told that in one line, not "no total yet" with the reason folded away (TE2 round 40 #5). Pure. */
 export function employerPaidLine(names: string[]): string {
   const list = [...new Set(names)];
   return list.length === 1 ? `The employer pays the premium for ${list[0]}, as its document prints.` : `The employer pays the premiums for ${firstFourAndMore(list)}, as their documents print.`;
