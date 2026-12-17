@@ -19,7 +19,7 @@ import { sharedCoverText } from "@/lib/benefit-table/shared-cover";
 import { repeatedCards } from "@/lib/benefit-table/repeat-card";
 import { paymentOnlyRow } from "@/lib/benefit-table/payment-row";
 import { notInForceNote } from "@/lib/benefit-table/row-status";
-import { restatesSum, sumConditions, sumUpTo } from "@/lib/benefit-table/restated-sum";
+import { restatesSum, sumConditions, sumLimitPeriod, sumUpTo } from "@/lib/benefit-table/restated-sum";
 import { untitledPartTitle } from "@/lib/benefit-table/unplaced-title";
 import { coverSheet } from "@/components/cover-kinds";
 import { isoDateWords } from "@/lib/format/detail-date";
@@ -112,6 +112,8 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
   const sumIf=restated?sumConditions(rows[0]):null;
   // A folded row that printed the figure as a limit: the card says "Up to" (TE2 round 40 #4).
   const upTo=sumUpTo(cover,rows,person);
+  // ...and the period that limit printed ("a year"), so the card says the whole limit once (TE2 round 43 #2).
+  const upToPeriod=sumLimitPeriod(cover,rows,person);
   // And the unit it printed after the figure ("per disability"): what the limit is for (lib/benefit-table/per-unit.ts).
   const sumUnit=restated?rows[0].perUnit:undefined;
   const list=<>
@@ -136,7 +138,7 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
       <div className="cov-si">
         {/* "Sum insured not printed" says nothing beside rows that print their own amounts (a hospital plan's limits, a
             rider's cap): left out there (TE2 round 36 #4). "Not checked" and a waiver rider's line are always kept. */}
-        {cover.sumInsured!=null?<b data-testid={upTo?"table-sum-up-to":undefined}>{upTo?"Up to ":""}{money(cover.sumInsured,cover.currency)}{sumUnit?" "+sumUnit:""}</b>:noSumText(cover)==="Sum insured not printed"&&hidesNoSumLine(rows)?null:<b>{noSumText(cover)}</b>}
+        {cover.sumInsured!=null?<b data-testid={upTo?"table-sum-up-to":undefined}>{upTo?"Up to ":""}{money(cover.sumInsured,cover.currency)}{upToPeriod?" "+upToPeriod:""}{sumUnit?" "+sumUnit:""}</b>:noSumText(cover)==="Sum insured not printed"&&hidesNoSumLine(rows)?null:<b>{noSumText(cover)}</b>}
         <small>{premium?<>Premium {premium} </>:null}<PageLink source={premium&&cover.premiumSource?cover.premiumSource:cover.source}/></small>
         {/* With the row that restated it left out, the sum keeps its own page link where the one above goes to the premium's page (Critic #885). */}
         {restated&&premium&&cover.premiumSource&&(cover.premiumSource.documentId!==cover.source.documentId||cover.premiumSource.page!==cover.source.page)?<small data-testid="table-sum-page">Sum insured <PageLink source={cover.source}/></small>:null}

@@ -1,4 +1,4 @@
-import { shortFigure, splitRowDetail, type SummaryRow } from "@/lib/benefit-table/headline";
+import { periodWords, shortFigure, splitRowDetail, type SummaryRow } from "@/lib/benefit-table/headline";
 
 /** Words that only say "this is the sum insured": a row named with nothing else adds no benefit to the cover's card. */
 const SUM_WORDS = new Set(["sum", "insured", "assured", "amount", "benefit", "for", "the", "of", "on", "and", "basic", "plan", "cover", "coverage"]);
@@ -18,7 +18,9 @@ type RowLike = SummaryRow & { source: Source };
 export function restatesSum(cover: CoverLike, rows: RowLike[], person: string): boolean {
   if (rows.length !== 1 || cover.sumInsured == null) return false;
   const r = rows[0];
-  if (r.figure.kind !== "printed" || r.figure.period) return false;
+  // A period is kept only with a limit the card then says in full ("Up to S$100,000 a year", sumLimitPeriod; TE2 round 43 #2):
+  // a plain amount with a period ("S$500 a month") is an income, never the sum insured.
+  if (r.figure.kind !== "printed" || (r.figure.period && r.figure.unit !== "up_to")) return false;
   // A plain amount, or a limit the row prints "up to" (a hospital plan's one limit): the card then says "Up to" too
   // (sumUpTo). A limit Coverage shows without "Up to" (an own share: a deductible) is never folded.
   const plain = r.pays === "amount" && r.figure.unit === "lump_sum";
@@ -50,4 +52,12 @@ export function sumConditions(row: SummaryRow): { line: string; long: string[] }
  * the card then shows "Up to" before it, so the one line says every word the row said (TE2 round 40 #4). */
 export function sumUpTo(cover: CoverLike, rows: RowLike[], person: string): boolean {
   return restatesSum(cover, rows, person) && rows[0].figure.kind === "printed" && rows[0].figure.unit === "up_to";
+}
+
+/** The period a folded limit row printed ("a year"), said after the card's "Up to" figure so the card keeps every word the
+ * row said (TE2 round 43 #2: "S$100,000" on the card above "Up to S$100,000 a year" read as a lump sum). Null otherwise. */
+export function sumLimitPeriod(cover: CoverLike, rows: RowLike[], person: string): string | null {
+  if (!sumUpTo(cover, rows, person)) return null;
+  const f = rows[0].figure;
+  return f.kind === "printed" && f.period ? periodWords(f.period) : null;
 }
