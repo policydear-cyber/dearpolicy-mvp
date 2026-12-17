@@ -26,6 +26,7 @@ async function test(name: string, fn: () => Promise<void>) {
 async function main() {
   const { query } = await import("@/lib/db/client");
   const { summarisePremiums } = await import("@/lib/policies/premium-summary");
+  const { premiumAnswer } = await import("@/lib/chat/premium-answer");
   const id = randomUUID();
   try {
     await query("INSERT INTO accounts(id,name) VALUES($1,$2)", [id, "Test household lapsed premium US$"]);
@@ -105,6 +106,17 @@ async function main() {
       await query("DELETE FROM premium_records WHERE policy_id=$1", [fid]); await query("DELETE FROM policy_pages WHERE policy_id=$1", [fid]);
       await query("DELETE FROM policy_members WHERE policy_id=$1", [fid]); await query("DELETE FROM policies WHERE id=$1", [fid]);
     }
+    await test("the premium answer names each lapsed plan it leaves out, with its date (TE2 on #1017)", async () => {
+      const a = await premiumAnswer({ accountId: id, people: [member], question: "How much do I pay in premiums a year?" });
+      const text = [a.summary, ...(a.details ?? [])].join("\n");
+      assert.match(text, /Not included:[^\n]*Example Junior Plan — it lapsed on 1 March 2026/, text);
+      assert.match(text, /Example CarePlan — it lapsed on 1 March 2026/, text);
+      assert.ok(!/Example Junior Plan USD/.test(text), "never counted: " + text);
+      // Only the plans Premiums leaves out: a reinstated policy, a rider's lapse and "if the policy lapsed…" stay counted.
+      for (const kept of ["Example Term Cover", "Example If Plan", "Example Terms Plan", "Example Late Plan", "Example Shield Plan", "Example Duo Term", "Example Trio Term"]) assert.ok(!new RegExp(kept + " — it lapsed").test(text), kept + ": " + text);
+      const s = await summarisePremiums(id, member);
+      assert.match(text, new RegExp("US\\$" + Math.round(s.annual).toLocaleString("en-US")), "the answer's total is Premiums' total: " + text);
+    });
   } finally {
     for (const t of ["premium_records", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);
     await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined);
