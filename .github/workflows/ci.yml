@@ -328,6 +328,8 @@ jobs:
 
       - name: Benefit group headings and document names
         run: npm run policies:benefits-document-name-test
+      - name: Coverage lists name each document once
+        run: npm run policies:distinct-document-names-test
 
       - name: Household role is asked for once per page load
         run: npm run policies:household-role-request-test
