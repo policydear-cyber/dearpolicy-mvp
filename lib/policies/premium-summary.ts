@@ -848,11 +848,11 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
       // A policy known only from general wording (a wording, product summary, benefit guide or brochure filed for someone)
       // has no premium of its own to print: it is never said to be missing one.
       if (c.documents.length && c.documents.every((d) => WORDING_ROLES.has(d.document_role ?? ""))) return false;
-      // A policy whose every document read says the employer pays its premium has none to print: it is named once as
-      // employer-paid (tablePremiumItems), never "no premium is printed" with an upload ask (TE2 round 44 #3).
-      if (c.documents.length && c.documents.every((d) => documents.get(d.id)?.employerPaid)) { for (const d of c.documents) employerPaidIds.add(d.id); return false; }
       const numbers = new Set(c.documents.map((d) => normalizedIdentifier(d.policy_number)).filter(Boolean));
       if (sharedElsewhere.some((row) => row.policy_id && ids.has(row.policy_id))) return false;
+      // A policy whose every document read says the employer pays its premium has none to print: it is named once as
+      // employer-paid (tablePremiumItems), after a premium filed under someone else (Critic #1006), never "no premium is printed" with an upload ask (TE2 round 44 #3).
+      if (c.documents.length && c.documents.every((d) => documents.get(d.id)?.employerPaid)) { for (const d of c.documents) employerPaidIds.add(d.id); return false; }
       return !all.some((i) => (i.policy_id && ids.has(i.policy_id)) || (normalizedIdentifier(i.policy_number) && numbers.has(normalizedIdentifier(i.policy_number))));
     });
     // A policy whose premium is filed under another family member (a family plan's one premium, read from the
