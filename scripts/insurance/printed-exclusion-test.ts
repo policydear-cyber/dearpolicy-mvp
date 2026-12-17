@@ -83,3 +83,24 @@ test("Dr., St., Mrs. and Mt. are not sentence ends (TE2 #1073 LOW)", () => {
   assert.equal(printedExclusion("Climbing above Mt. Ophir summit"), "climbing above Mt. Ophir summit");
   assert.equal(printedExclusion("Care given by Mrs. Tan"), "care given by Mrs. Tan");
 });
+
+test("a sentence of its own, a list's opening or a clause filed as an exclusion keeps the general line (Live #1073)", () => {
+  for (const quote of [
+    "The 30-day Grace Period for premium payment expires",
+    "All attached optional riders will be terminated.",
+    "Non-disclosure or misrepresentation or fraudulent acts by the Policyholder shall entitle the Company to terminate the Policy.",
+    "We will not pay for liability arising directly or indirectly from any of the following:",
+    "Liability arising from the following: (a) war",
+    "for which no compensation is payable",
+  ]) assert.equal(printedExclusion(quote), null, quote);
+  assert.equal(printedExclusion("Kidney donation is excluded."), "kidney donation");
+  assert.equal(printedExclusion("Rest cures are specifically excluded from cover"), "rest cures");
+  assert.equal(printedExclusion("Fractures of toe and foot are not covered."), "fractures of toe and foot");
+  assert.equal(printedExclusion("Partial removal of the small intestine is excluded in this benefit."), "partial removal of the small intestine");
+  assert.equal(printedExclusion("Treatment relating to teeth and cosmetic nose surgery are all excluded"), "treatment relating to teeth and cosmetic nose surgery");
+  // A thing left out that itself says "is excluded" inside a list keeps the general line, never half of it.
+  assert.equal(printedExclusion("Tumours from the following organs are excluded from this benefit: skin, prostate and thyroid"), null);
+  // A verb inside a "which …" or "unless …" clause is part of the thing left out.
+  assert.equal(printedExclusion("Treatment which is not medically necessary"), "treatment which is not medically necessary");
+  assert.equal(printedExclusion("Cosmetic surgery, unless it is needed after an accident"), "cosmetic surgery, unless it is needed after an accident");
+});

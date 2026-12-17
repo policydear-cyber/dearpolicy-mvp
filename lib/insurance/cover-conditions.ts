@@ -1032,15 +1032,24 @@ export function printedExclusion(quote:string|null|undefined):string|null{
   // The first sentence (never cut at a decimal point). Anything cut, a later sentence or words past 140 characters, is
   // marked "…", so an "unless" or "except" the line cannot hold is never passed off as the whole rule: the printed words
   // are one click below it.
-  const sentence=text.split(/(?<!\b(?:e\.g|i\.e|etc|[Pp]te|[Ll]td|[Cc]o|[Ii]nc|[Nn]o|vs|incl|approx|max|min|[Ss]ec|[Cc]l|[Dd]r|[Mm]rs?|[Mm]s|[Ss]t|[Mm]t|a\.m|p\.m))\.(?!\d)(?!\s*[a-z])/)[0].trim().replace(/[,;:\s]+$/,"");
-  let more=sentence.length<text.replace(/[.\s]+$/,"").length;
+  const first=text.split(/(?<!\b(?:e\.g|i\.e|etc|[Pp]te|[Ll]td|[Cc]o|[Ii]nc|[Nn]o|vs|incl|approx|max|min|[Ss]ec|[Cc]l|[Dd]r|[Mm]rs?|[Mm]s|[Ss]t|[Mm]t|a\.m|p\.m))\.(?!\d)(?!\s*[a-z])/)[0].trim();
+  // A list's opening ("… any of the following:") says nothing on its own: the list is what is left out (Live #1073).
+  if(/:\s*$|\b(?:the\s+following|as\s+follows)\b/i.test(first))return null;
+  // "Kidney donation is excluded" names the thing left out; the "is excluded" says again what the line says.
+  const sentence=first.replace(/[,;:\s]+$/,"").replace(/\s+(?:is|are)\s+(?:all\s+)?(?:also\s+)?(?:specifically\s+)?(?:excluded|not\s+covered)(?:\s+(?:from|in|under|for)\s+(?:cover|this\s+(?:policy|plan|benefit|cover)))?$/i,"");
+  let more=first.replace(/[,;:\s]+$/,"").length<text.replace(/[.\s]+$/,"").length;
   text=sentence;
   if(text.length>140){const cut=text.slice(0,140);text=cut.slice(0,cut.lastIndexOf(" ")>80?cut.lastIndexOf(" "):140).replace(/[,;:\s]+$/,"");more=true;}
   if(more&&text)text+="\u2026";
   if(!/[a-z]{3}/i.test(text))return null;
   // Words that are not the thing left out (a sentence of its own, "We pay …", "If the insured …", "Unless …") never follow
   // "does not pay for": the line keeps the general wording and the printed words stay below it.
-  if(/^(?:we|you|i|it|our|your|this|that|these|those|if|where|when|whilst|while|unless|except|provided|subject|in\s+the\s+event|the\s+(?:insured|life|policy|plan|company|insurer|policyholder|member|person)|benefits?\s+(?:is|are|will|shall)|[^a-z]*$)\b/i.test(text))return null;
+  if(/^(?:we|you|i|it|our|your|this|that|these|those|if|where|when|whilst|while|unless|except|provided|subject|in\s+the\s+event|for|which|whom|whose|to|of|by|with|from|on|at|as|and|or|but|the\s+(?:insured|life|policy|plan|company|insurer|policyholder|member|person)|benefits?\s+(?:is|are|will|shall)|[^a-z]*$)\b/i.test(text))return null;
+  // A sentence of its own that the reader filed as an exclusion ("the 30-day Grace Period … expires", "all attached riders
+  // will be terminated", "… shall entitle the Company to terminate") is not a thing left out: its own verb, outside a
+  // "which …"/"unless …" clause, keeps the general line (Live #1073).
+  const main=text.replace(/\b(?:which|that|who|whom|whose|where|when|whilst|while|unless|except|if|until|before|after|because|provided|whether|regardless)\b.*$/i,"");
+  if(/\b(?:is|are|was|were|will|shall|may|must|can|could|would|should|expires?|expired|ends|ended|lapses?|lapsed|terminates?|terminated|entitles?|has|have|had|been)\b/i.test(main))return null;
   // A heading-case first word is lowered ("Cosmetic surgery"), an acronym or a name in capitals stays ("HIV", "EU").
   return /^[A-Z][a-z]/.test(text)?text[0].toLowerCase()+text.slice(1):text;
 }
