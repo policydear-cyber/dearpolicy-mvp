@@ -26,7 +26,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { verifyAssertion, verifyAssertions, rephrasingIsFaithful, type Assertion, type VerifyContext, type AssertionDocument } from "@/lib/chat/assertions";
+import { printedPeriodsOf, verifyAssertion, verifyAssertions, rephrasingIsFaithful, type Assertion, type VerifyContext, type AssertionDocument } from "@/lib/chat/assertions";
 import { formatMoney } from "@/lib/format/currency";
 
 type Result = { name: string; ok: boolean; detail?: string };
@@ -59,6 +59,18 @@ const accepts = (label: string, a: Assertion, page = a.passage, d?: AssertionDoc
 
 async function unit() {
   // ================================================================ V negatives
+  await check("V00 half-yearly and quarterly premiums are not yearly ones (TE2 round 39 #1)", () => {
+    const p = (t: string) => printedPeriodsOf(1050, "SGD", t);
+    for (const t of ["Half-yearly premium: S$1,050.00", "Half yearly premium: S$1,050.00", "Semi-annual premium S$1,050.00", "Six-monthly premium: S$1,050.00", "S$1,050.00 half-yearly", "S$1,050.00 every six months", "S$1,050 per half-year"])
+      assert.deepEqual(p(t), ["half_year"], t);
+    for (const t of ["Quarterly premium: S$1,050.00", "S$1,050.00 quarterly", "S$1,050 per quarter"]) assert.deepEqual(p(t), ["quarter"], t);
+    for (const t of ["Annual premium: S$1,050.00", "Yearly premium: S$1,050.00", "S$1,050.00 yearly", "S$1,050.00 a year", "S$1,050 annually"]) assert.deepEqual(p(t), ["year"], t);
+    // "Bi-annual" may mean twice a year or every two years: no period, and never a year.
+    assert.deepEqual(p("Premium S$1,050.00 (bi-annually)"), [null]);
+    assert.deepEqual(p("Bi-annual premium: S$1,050.00"), [null]);
+    assert.deepEqual(p("Bi-monthly premium: S$1,050.00"), [null], "bi-monthly is not a month");
+    assert.deepEqual(p("Monthly premium: S$1,050.00"), ["month"]);
+  });
   await check("V01 defect 1: 'Fractures are covered' is rejected against 'Fractures are not covered.'", () => {
     rejects("reversal", make("Fractures are covered", "Fractures are not covered."), undefined, /says the opposite|not covered|negat/i);
   });
