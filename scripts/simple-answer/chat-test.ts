@@ -1359,7 +1359,7 @@ async function main() {
         ],
       });
       const cards = answer.statements!.filter((s) => s.amount);
-      const label = "MINDEF & MHA Group Insurance (Product Summary)";
+      const label = "MINDEF & MHA Group Insurance (Product summary)";
       assert.deepEqual(cards.map((s) => [s.amount!.text, s.personName, s.source!.policyName, s.source!.page, s.group]),
         [["S$1,250", self, label, 13, null], ["Up to S$500", self, label, 13, null], ["S$250", self, label, 13, null]]);
       assert.doesNotMatch([answer.summary, answer.bottomLine].join(" "), /2,000|to S\$/);
