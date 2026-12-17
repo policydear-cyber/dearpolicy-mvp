@@ -71,6 +71,10 @@ test("one shared word never hides a plan: brand words, and answer words said of 
   assert.deepEqual(premiumsNotShown(plans, ["C0"], said).map((x) => x.plan), ["Monthly Critical Illness Cover", "Annual Travel", "Hospital Cash Plus", "Flexi Saver", "Kestrel Income Builder", "Accident Guard"]);
   // A rider of a carded plan with its own printed premium is its own plan: "rider" is a word of its own (TE2 #1055 LOW).
   assert.deepEqual(premiumsNotShown([person("D1", "Harbour Secure 2"), person("D2", "Harbour Secure Rider")], ["D1"]).map((x) => x.plan), ["Harbour Secure Rider"]);
+  // Another code or number, or one more word of its own, is another plan (Critic #1055).
+  for (const [carded, other] of [["PruLink PW9", "PruLink PW7"], ["Orion Saver 20 (PW9)", "Orion Saver 10 (PW7)"], ["Hospital Cash Plus", "Hospital Cash"], ["AIA Pro Lifetime Protector", "AIA Pro Lifetime Protector Plus"]]) {
+    assert.deepEqual(premiumsNotShown([person("E1", carded), person("E2", other)], ["E1"]).length, 1, `${carded} / ${other}`);
+  }
   // The plan's own words side by side in the answer name it.
   assert.deepEqual(premiumsNotShown(plans, ["C0"], "Your Hospital Cash Plus premium is printed without a frequency.").map((x) => x.plan).includes("Hospital Cash Plus"), false);
 });
