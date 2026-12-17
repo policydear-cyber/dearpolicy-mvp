@@ -27,3 +27,13 @@ export function sharedPolicyPremiums(covers: CoverLike[]): Map<number, { kind: "
   }
   return out;
 }
+
+/** How often a premium is paid, as the card says it after the amount: the document's own word ("annual", "monthly",
+ * "half-yearly") as printed, but a bare period noun reads "a year", never "HKD 4,800 year" (new-household score round 42 #3). */
+export function premiumHowOften(printed: string): string {
+  const t = printed.trim();
+  const bare = /^(?:per\s+|each\s+|every\s+|a\s+)?(year|month|quarter|half[\s-]?year|annum|week)$/i.exec(t);
+  if (!bare) return t;
+  const noun = bare[1].toLowerCase();
+  return noun === "annum" ? "a year" : `a ${noun.replace(/\s+/, "-")}`;
+}

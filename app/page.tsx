@@ -127,10 +127,11 @@ export default function DashboardPage(){
    </section>
    {!data?.error&&<HomeAsk memberId={active?.id} name={name} viewerIsPerson={role==="owner"&&active?.relationship==="self"} kinds={covered.map(c=>c.category)}/>}
   </div>
-  {!!data?.unclaimed?.length&&<section className="section unclaimed-panel" id="whose-documents"><div className="section-heading"><div><Titled icon="person"><h2>Whose {data.unclaimed.length===1?"document is this":"documents are these"}?</h2></Titled></div></div>
+  {/* Not for a member: choosing whose a document is is the owner's task, and a card they cannot act on is noise (TE2 round 42 #5). */}
+  {!!data?.unclaimed?.length&&role!=="member"&&<section className="section unclaimed-panel" id="whose-documents"><div className="section-heading"><div><Titled icon="person"><h2>Whose {data.unclaimed.length===1?"document is this":"documents are these"}?</h2></Titled></div></div>
    {/* Owner and member wording waits for the server to confirm the role; until then (or if it can't be read) the lead
        says only what is true for everyone, so a member never reads "Choose..." (Test engineer, PR 830). */}
-   <p className="unclaimed-lead">{role==="owner"?<>Choose who {data.unclaimed.length===1?"this document belongs":"these documents belong"} to. Until you do, DearPolicy doesn&rsquo;t use {data.unclaimed.length===1?"it":"them"}.</>:role==="member"?<>The household owner can choose who {data.unclaimed.length===1?"this document belongs":"these documents belong"} to. Until they do, DearPolicy doesn&rsquo;t use {data.unclaimed.length===1?"it":"them"}.</>:<>{data.unclaimed.length===1?"This document isn\u2019t":"These documents aren\u2019t"} linked to anyone yet, so DearPolicy doesn&rsquo;t use {data.unclaimed.length===1?"it":"them"}.</>}</p>
+   <p className="unclaimed-lead">{role==="owner"?<>Choose who {data.unclaimed.length===1?"this document belongs":"these documents belong"} to. Until you do, DearPolicy doesn&rsquo;t use {data.unclaimed.length===1?"it":"them"}.</>:<>{data.unclaimed.length===1?"This document isn\u2019t":"These documents aren\u2019t"} linked to anyone yet, so DearPolicy doesn&rsquo;t use {data.unclaimed.length===1?"it":"them"}.</>}</p>
    {isOwner&&<p className="unclaimed-more">Covers several people? <Link href="/policies" className="text-link">Choose them on Documents →</Link></p>}
    {claimError&&<div className="alert error" role="alert">{claimError}</div>}
    <div className="unclaimed-list">{data.unclaimed.map(doc=><div className="unclaimed-row" key={doc.id}>
