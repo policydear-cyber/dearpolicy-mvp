@@ -24,6 +24,7 @@ import { amountAlternatives } from "@/lib/policies/amount-alternatives";
 import { PLAN_COLUMNS_NOTE,conditionsWithPlan,planCellRun,planColumnFigure,type PlanColumnReading } from "@/lib/insurance/scale-limit";
 import { maskShownText,sentName } from "@/lib/chat/identity-numbers";
 import { documentKinds,type DocumentKind } from "@/lib/coverage/table-figures";
+import { REFERENCE_ROLES } from "@/lib/documents/intelligence";
 
 export const runtime="nodejs";
 
@@ -318,7 +319,7 @@ export async function GET(request:NextRequest){
     // the same screen and for the same reason -- a condition read wrongly takes
     // money off an answer, so it has to be visible before a claim happens.
     let conditions:{id:string;policyId:string;documentName:string;cover:string|null;kind:string;
-      description:string;effect:string;sourcePage:number|null;quote:string;needsReview:boolean;owners:string[]}[]=[];
+      description:string;effect:string;sourcePage:number|null;quote:string;needsReview:boolean;owners:string[];reference?:true}[]=[];
     try{
       const conditionRows=await conditionRowsOnce;
       conditions=conditionRows.rows.map(row=>{
@@ -332,7 +333,9 @@ export async function GET(request:NextRequest){
         return {id:row.id,policyId:row.policy_id,documentName:documentName({product_name:row.document_product,original_filename:row.original_filename,insurer:row.insurer,document_role:row.document_role,policy_number:row.document_policy_number}),cover:row.product_name,
           kind:row.condition_kind,description:describeCondition(condition),effect:conditionEffect(condition),
           sourcePage:row.source_page,quote:row.quote,needsReview:row.needs_review,
-          owners:Array.isArray(row.owner_names)?row.owner_names.filter(Boolean):[]};
+          owners:Array.isArray(row.owner_names)?row.owner_names.filter(Boolean):[],
+          // A wording, product summary or blank form is nobody's own policy: no owner is asked for (TE2 r55 #3).
+          ...(row.document_role&&REFERENCE_ROLES.has(row.document_role)?{reference:true as const}:{})};
       });
     }catch{/* A document whose conditions have not been read yet simply has none to show. */}
     // ID numbers in quotes are masked as chat masks them; ids are left as stored.
