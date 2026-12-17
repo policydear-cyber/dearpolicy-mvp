@@ -341,7 +341,8 @@ const shieldTable = assembleTable([shieldReading], family, [{ section: sectionKe
 
 test("a hospital plan keeps its limit, its deductible, a co-insurance percentage with no amount, and its ward wording", () => {
   const rows = shieldTable.people.find((p) => p.id === "c")!.rows;
-  assert.equal(figureText(rows.find((r) => r.benefit === "Policy year limit")!.figure), "up to S$1,500,000");
+  // "Policy year limit S$1,500,000" is a limit a year: the printed label says so, though the reader left no period (TE2 on #996).
+  assert.equal(figureText(rows.find((r) => r.benefit === "Policy year limit")!.figure), "up to S$1,500,000 a year");
   assert.equal(rows.find((r) => r.benefit === "Co-insurance")!.figure.kind, "none");
   assert.equal(rows.find((r) => r.benefit === "Ward entitlement")!.figure.kind, "none");
   assert.equal(rows.length, 4);
