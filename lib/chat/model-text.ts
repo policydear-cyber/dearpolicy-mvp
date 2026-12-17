@@ -176,7 +176,8 @@ function qualifierProblem(text: string, proof: string): string | null {
       }
       if (exact.length && exact.every((p) => ONLY.test(p)) && !ONLY.test(sentence)) return "qualifier dropped";
       // "Your travel policy pays S$200,000": the kind named must be one the proof ties to this figure.
-      const kind = sentence.match(/\b(?:your|the|her|his|their)\s+(travel|car|motor|home|life|term|hospital|accident|critical illness|helper|endowment|investment)\s+(?:policy|plan|insurance|cover)\b/i)?.[1]?.toLowerCase();
+      // A person's name in place of "your" ("Ann’s accident policy pays S$5,000") names a kind just the same.
+      const kind = sentence.match(/(?:\b(?:your|the|her|his|their)|\p{Lu}[\p{L}-]*['’]s)\s+(travel|car|motor|home|life|term|hospital|accident|critical illness|helper|endowment|investment)\s+(?:policy|plan|insurance|cover)\b/iu)?.[1]?.toLowerCase();
       if (kind && !homes.some((h) => KIND_WORDS[kind].test(h))) return "policy kind does not match the figure";
     }
   }
