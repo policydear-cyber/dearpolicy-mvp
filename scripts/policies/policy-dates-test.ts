@@ -254,6 +254,18 @@ test("a single trip's passed cover asks whether it ended, never whether it was r
     const r = policyDates(contract("t2", [doc("d2")]), [cover("d2", "Travel", end, start)], [], TODAY);
     assert.equal(r.shortTerm, undefined, `${start} - ${end}`);
   }
+  // Only the start of what runs to the last end counts: a late rider's start or an endorsement's date never makes a yearly
+  // policy short (Critic #1060).
+  const rider = policyDates(contract("t3", [doc("d3")]), [cover("d3", "Main plan", "31/12/2025"), cover("d3", "Late rider", "31/12/2025", "01/08/2025"), cover("d3", "Trip rider", "15/08/2025", "08/08/2025")], [], TODAY);
+  assert.equal(rider.shortTerm, undefined, "the main plan prints no start: the late rider's start is not the policy's");
+  const lateRider = policyDates(contract("t4", [doc("d4")]), [cover("d4", "Main plan", "31/12/2025"), cover("d4", "Late rider", "30/11/2025", "01/08/2025")], [], TODAY);
+  assert.equal(lateRider.shortTerm, undefined);
+  const both = policyDates(contract("t7", [doc("d7")]), [cover("d7", "Travel", "15/08/2026", "08/08/2026"), cover("d7", "Baggage", "15/08/2026", "08/08/2026")], [], TODAY);
+  assert.equal(both.shortTerm, true);
+  const endorsed = policyDates(contract("t5", [doc("d5", { effective_date: "2025-09-01" })]), [cover("d5", "Main plan", "31/12/2025")], [], TODAY);
+  assert.equal(endorsed.shortTerm, undefined);
+  const docDated = policyDates(contract("t6", [doc("d6", { effective_date: "2026-08-08", renewal_or_expiry_date: "2026-08-15" })]), [], [], TODAY);
+  assert.equal(docDated.shortTerm, true);
   const home = readFileSync("components/home-policy-dates.tsx", "utf8");
   assert.match(home, /p\.shortTerm \? "Ended\?" : "Renewed\?"/);
   assert.match(home, /p\.shortTerm \? <>It has ended<\/> : <>I didn&rsquo;t renew it<\/>/);
