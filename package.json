@@ -161,6 +161,7 @@
     "simple:cover-not-counted-test": "node --import tsx scripts/simple-answer/cover-not-counted-test.ts",
     "simple:premium-total-test": "node --import tsx scripts/simple-answer/premium-total-test.ts",
     "simple:started-premium-test": "node --import tsx scripts/simple-answer/started-premium-test.ts",
+    "simple:premiums-not-shown-test": "node --import tsx scripts/simple-answer/premiums-not-shown-test.ts",
     "simple:plain-test": "node --import tsx scripts/simple-answer/plain-test.ts",
     "simple:style-test": "node --import tsx scripts/simple-answer/style-test.ts",
     "simple:other-exclusions-test": "node --import tsx scripts/simple-answer/other-exclusions-test.ts",

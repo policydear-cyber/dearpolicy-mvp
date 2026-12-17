@@ -2711,7 +2711,7 @@ export function statusWords(status: string): string {
 const NOT_A_LIST = " does not pay from a list of conditions";
 /** A cover's name as shown in a note: any number taken out, with its sign and a k/m, so no figure is ever shown (TE #808,
  * #810 LOW); a code glued to letters ("PW9", "EJ7") stays (Critic #810 LOW). Empty when no letter is left. */
-function coverDisplayName(raw: string): string {
+export function coverDisplayName(raw: string): string {
   const name = raw.trim().replace(new RegExp(`(?:${MONEY_SIGN}\\s?\\d[\\d,.]*|(?<![\\p{L}\\d])\\d[\\d,.]*(?:st|nd|rd|th)?)(?:\\s?(?:k|m|mil|million|thousand)(?![\\p{L}\\d]))?`, "giu"), " ")
     .replace(/[-_/]+(?=\s|$)/g, " ").replace(/(?:^|\s)[-_/]+/g, " ").replace(/\s+/g, " ").trim();
   return /\p{L}/u.test(name) ? name : "";
