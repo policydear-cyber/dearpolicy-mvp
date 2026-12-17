@@ -134,6 +134,12 @@ test("the page's stage table never reads as contradicting itself, and the timeli
   // A stage where a policy's premiums stop said "No premium end printed after this point" beside "premiums stop".
   assert.doesNotMatch(page, /No premium end printed after this point/);
   assert.match(page, /s\.paying\.length \? `Premiums run past this point, as printed: \$\{s\.paying\.join\(", "\)\}` : "None with an end date printed after this point"/);
+  // A Premiums column with no premium end in any stage, and a card's "End not printed" premiums beside a printed cover
+  // end, say nothing: left out (TE2 round 48 #7).
+  assert.match(page, /const anyPaying = stages\.some\(\(s\) => s\.paying\.length > 0\);/);
+  assert.match(page, /\{anyPaying && <th scope="col">Premiums<\/th>\}/);
+  assert.match(page, /\{anyPaying && <td data-label="Premiums">/);
+  assert.match(page, /\{\(p\.premiumsEnd \|\| p\.premiumTerm \|\| !p\.endsOn\) && <div><dt>Premiums<\/dt>/);
   // No bare dash for a stage where nothing changes.
   assert.match(page, /<\/li>\)\}<\/ul> : "No change printed"\}<\/td>/);
   assert.doesNotMatch(page, /: "—"\}<\/td>/);

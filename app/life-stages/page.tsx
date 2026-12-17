@@ -54,6 +54,7 @@ function Body({ data }: { data: Payload }) {
   const { policies, stages, renewalDue, notRenewed, noDates } = data;
   const home = `/?familyMemberId=${encodeURIComponent(data.member!.id)}`;
   const anyDate = policies.some((p) => p.endsOn || p.premiumsEnd || p.matures);
+  const anyPaying = stages.some((s) => s.paying.length > 0);
   // Nothing on file for this person: an owner whose uploads were not read is told so, with the way to Documents,
   // not asked to upload as if nothing was (new-household score round 3, 15 Dec).
   const nothingOnFile = !policies.length && !noDates.length && !renewalDue.length && !notRenewed.length;
@@ -78,11 +79,12 @@ function Body({ data }: { data: Payload }) {
       {policies.length > 1 && <section className="section life-section" aria-labelledby="life-stages-title">
         <h2 id="life-stages-title">At each stage</h2>
         <div className="life-table-wrap"><table className="life-table">
-          <thead><tr><th scope="col">Stage</th><th scope="col">Printed end is after this point</th><th scope="col">Premiums</th><th scope="col">What changes</th></tr></thead>
+          {/* A Premiums column with no premium end printed in any stage only repeats "None" (TE2 round 48 #7). */}
+          <thead><tr><th scope="col">Stage</th><th scope="col">Printed end is after this point</th>{anyPaying && <th scope="col">Premiums</th>}<th scope="col">What changes</th></tr></thead>
           <tbody>{stages.map((s, i) => <tr key={s.from.on}>
             <th scope="row">{stageLabel(s, i)}</th>
             <td data-label="Printed end is after this point">{s.inPlace.length ? s.inPlace.join(", ") : "None"}{s.renewedNoEnd.length ? <small>Renewed; new end date not printed: {s.renewedNoEnd.join(", ")}</small> : null}</td>
-            <td data-label="Premiums">{s.paying.length ? `Premiums run past this point, as printed: ${s.paying.join(", ")}` : "None with an end date printed after this point"}</td>
+            {anyPaying && <td data-label="Premiums">{s.paying.length ? `Premiums run past this point, as printed: ${s.paying.join(", ")}` : "None with an end date printed after this point"}</td>}
             <td data-label="What changes">{s.events.length ? <ul>{s.events.map((e, j) => <li key={j}>{e.policy}: {e.kind === "premiums_end" ? "premiums stop" : e.kind === "matures" ? "matures" : "cover ends, as printed"}</li>)}</ul> : "No change printed"}</td>
           </tr>)}</tbody>
         </table></div>
@@ -142,7 +144,9 @@ function PolicyCard({ p }: { p: LifePolicy }) {
     <div className="life-policy-head"><strong>{p.name}</strong>{shownInsurer(p.insurer) ? <span className="muted">{shownInsurer(p.insurer)}</span> : null}</div>
     <dl>
       <div><dt>Cover</dt><dd>{endWords(p)}</dd></div>
-      <div><dt>Premiums</dt><dd>{p.premiumsEnd ? `Stop ${p.premiumsEnd.onText}${p.premiumsEnd.age != null ? ` (age ${p.premiumsEnd.age})` : ""}` : p.premiumTerm ? termWords(p.premiumTerm) : "End not printed"}</dd></div>
+      {/* With the cover's end printed and no premium end, premiums can't run past it: "End not printed" adds nothing there
+          (TE2 round 48 #7: one-year and employer-paid policies). Without a cover end it stays. */}
+      {(p.premiumsEnd || p.premiumTerm || !p.endsOn) && <div><dt>Premiums</dt><dd>{p.premiumsEnd ? `Stop ${p.premiumsEnd.onText}${p.premiumsEnd.age != null ? ` (age ${p.premiumsEnd.age})` : ""}` : p.premiumTerm ? termWords(p.premiumTerm) : "End not printed"}</dd></div>}
       {p.matures && <div><dt>Matures</dt><dd>{p.matures.onText}{p.matures.age != null ? ` (age ${p.matures.age})` : ""}</dd></div>}
     </dl>
     {!!p.values.length && <details className="life-values"><summary>Values the documents print ({p.values.length})</summary><div className="life-table-wrap"><table className="life-table values">

@@ -33,6 +33,14 @@ async function main() {
   const { summarisePremiums } = await import("@/lib/policies/premium-summary");
   const { noteParts } = await import("@/lib/format/premium-note");
   const { premiumAnswer } = await import("@/lib/chat/premium-answer");
+  const { withProvenanceScope, attachProvenance } = await import("@/lib/chat/answer-verification");
+  // The answer as the chat route checks it: every figure a sentence states must be bound to a printed row.
+  const checked = (accountId: string, ask: () => ReturnType<typeof premiumAnswer>) => withProvenanceScope(async () => {
+    const a = await ask();
+    const answer = { summary: a.summary, details: a.details ?? [] } as Parameters<typeof attachProvenance>[0];
+    await attachProvenance(answer, accountId);
+    return { a, text: [a.summary, ...(a.details ?? [])].join("\n"), bound: (answer.figureBindings ?? []).map((b) => [b.value, b.sentence]) };
+  });
   async function household(name: string) {
     const id = randomUUID();
     await query("INSERT INTO accounts(id,name) VALUES($1,$2)", [id, "Test household " + name]);
@@ -61,15 +69,37 @@ async function main() {
         assert.deepEqual(s.items.map((i) => [i.amount, Math.round(i.annual)]), [[85, 1020]], JSON.stringify(s.items.map((i) => [i.amount, i.source_role])));
         assert.equal(Math.round(s.annual), 1020);
         assert.deepEqual((s.upcoming ?? []).map((i) => i.amount), [90]);
-        assert.ok(s.note && noteParts(s.note).some((p) => p.names === "Example CI Plan at S$90.00 monthly from 1 February 2099" && /starts after today/.test(p.rest)), String(s.note));
+        assert.ok(s.note && noteParts(s.note).some((p) => p.names === "Example CI Plan at S$90.00 a month from 1 February 2099" && /starts after today/.test(p.rest)), String(s.note));
         assert.deepEqual(s.missing, []);
       });
-      await test(`chat's total is today's premium and names next year's with its start (${order})`, async () => {
-        const a = await premiumAnswer({ accountId: h.id, people: [h.member], question: "How much does Lena pay in premiums a year?" });
-        const text = [a.summary, ...(a.details ?? [])].join("\n");
+      await test(`chat's total is today's premium and names next year's with its start, bound to its page (${order})`, async () => {
+        const { a, text, bound } = await checked(h.id, () => premiumAnswer({ accountId: h.id, people: [h.member], question: "How much does Lena pay in premiums a year?" }));
         assert.match(a.summary, /S\$1,020/, text);
-        assert.match(text, /Not included:[^\n]*Example CI Plan — S\$90(?:\.00)? monthly from 1 February 2099, which has not started yet/, text);
+        assert.match(text, /Not included:[^\n]*Example CI Plan — S\$90(?:\.00)? a month from 1 February 2099, which has not started yet/, text);
         assert.ok(!/S\$1,080/.test(text), text);
+        // Bound to the renewal's printed row, so the answer checker keeps the line (TE2 on #1022: cut live as unmatched).
+        assert.ok(bound.some(([v, sentence]) => v === 90 && /not started yet/.test(String(sentence))), JSON.stringify(bound));
+      });
+      await test(`a question about the plan says today's premium and the next one with its start (${order})`, async () => {
+        const { text, bound } = await checked(h.id, () => premiumAnswer({ accountId: h.id, people: [h.member], question: "How much will the Example CI Plan cost next year?" }));
+        assert.match(text, /Example CI Plan premium is S\$1,020 a year/, text);
+        assert.match(text, /From 1 February 2099 it is S\$90(?:\.00)? a month/, text);
+        assert.ok(bound.some(([v, sentence]) => v === 90 && /From 1 February 2099/.test(String(sentence))), JSON.stringify(bound));
+      });
+    }
+    {
+      // The renewal's figure is cited on the page that prints it, never one where "90" is only part of another number
+      // ("Ref 6290 1234"), even when the record says it was read from that page (Critic on #1024).
+      const h = await household("Dee"); accounts.push(h.id);
+      await doc(h, { product: "Example CI Plan", number: "CI-55120", role: "personal_schedule", start: PAST, amount: 85 });
+      const renewal = await doc(h, { product: "Example CI Plan", number: "CI-55120", role: "renewal_statement", start: FUTURE, amount: 90 });
+      await query("UPDATE policy_pages SET text=$2 WHERE policy_id=$1 AND page_number=1", [renewal, "Example CI Plan renewal notice\nPolicy no. CI-55120\nReference 6290 1234, printed 1990"]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,2,$3)", [h.id, renewal, "Renewal premium from 1 February 2099: S$90.00 monthly"]);
+      await test("next year's premium is cited on the page that prints it as a figure", async () => {
+        const { a, text, bound } = await checked(h.id, () => premiumAnswer({ accountId: h.id, people: [h.member], question: "How much will the Example CI Plan cost next year?" }));
+        assert.match(text, /From 1 February 2099 it is S\$90(?:\.00)? a month \(renewal notice, page 2\)/, text);
+        assert.ok(a.citations.some((c) => c.policyId === renewal && c.pageStart === 2) && !a.citations.some((c) => c.policyId === renewal && c.pageStart === 1), JSON.stringify(a.citations));
+        assert.ok(bound.some(([v, sentence]) => v === 90 && /From 1 February 2099/.test(String(sentence))), JSON.stringify(bound));
       });
     }
     {

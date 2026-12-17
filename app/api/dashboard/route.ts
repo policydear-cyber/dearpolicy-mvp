@@ -153,9 +153,9 @@ export async function GET(request:NextRequest){
       const held=(person?.covers??[]).filter(c=>!c.notInForce).map(c=>({coverKey:c.coverKey,...(c.holding?{holding:c.holding}:{}),name:c.cover||c.product,documentId:c.source?.documentId??null,sumInsured:c.confirmation?.status==="corrected"?c.confirmation.sumInsured:c.sumInsured,currency:c.currency,notionalSum:c.notionalSum??null,policyNumber:c.policyNumber??null,...(c.copyNumbers?{copyNumbers:c.copyNumbers}:{}),...(c.copyDocuments?{copyDocumentIds:c.copyDocuments.map(x=>x.documentId)}:{}),...(referenceCover(c,referenceDocs)?{reference:true}:{}),...(c.riderOf?{words:coverWords(person?.rows??[],c.coverKey)}:{})}));
       const kinds=personKinds(person?.covers??[],person?.rows??[]);
       for(const category of COVERAGE_CATEGORIES){
-        const rows=tileRows(categoryRows(category,person?.rows??[]));
+        const rows=tileRows(categoryRows(category,person?.rows??[],person?.name));
         const printedLines=selected.filter(x=>x.category===category).map(x=>({name:x.productName??"Policy",benefit:x.benefit,amount:x.amount,currency:x.currency,documentIds:coverageRows.rows.filter(r=>r.policy_key===x.policyKey&&normalizeCoverageCategory(r.category)===category).map(r=>r.policy_id)}));
-        const lines=printedLines.filter(l=>!lineNotInForce(category,l.documentIds,person?.rows??[]));
+        const lines=printedLines.filter(l=>!lineNotInForce(category,l.documentIds,person?.rows??[],person?.name));
         // Every schedule line of this kind is for cover the schedule marks not in force, and no row in force is of this kind:
         // the tile built from those lines above is taken back (TE pr725 F3: the person's only cover of a kind, lapsed, still
         // showed as covered with its sum). A whole-policy kind held by another cover in force is still added below (Critic).

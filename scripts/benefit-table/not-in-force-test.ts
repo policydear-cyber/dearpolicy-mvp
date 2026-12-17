@@ -141,7 +141,7 @@ test("a schedule with every row in force is unchanged: no status, no note, all p
   });
   test("Home route: a tile built only from schedule lines of marked cover is taken back (TE pr725 F3; source pin, the route needs a database)", () => {
     const src = readFileSync("app/api/dashboard/route.ts", "utf8");
-    assert.match(src, /const lines=printedLines\.filter\(l=>!lineNotInForce\(category,l\.documentIds,person\?\.rows\?\?\[\]\)\);/);
+    assert.match(src, /const lines=printedLines\.filter\(l=>!lineNotInForce\(category,l\.documentIds,person\?\.rows\?\?\[\],person\?\.name\)\);/);
     assert.match(src, /if\(printedLines\.length&&!lines\.length&&!rows\.length\)\{coverageMap\.delete\(category\);sources\.delete\(category\);\}/);
     assert.match(src, /const held=\(person\?\.covers\?\?\[\]\)\.filter\(c=>!c\.notInForce\)\.map\(/);
   });

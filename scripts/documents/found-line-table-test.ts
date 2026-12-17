@@ -169,6 +169,27 @@ async function main() {
       ["Waiver of premium on critical disease", "other"], ["Premium waiver with crisis cover", "other"], ["Major Medical", "hospital"], ["Terminal illness benefit", "death"], ["Mental illness treatment", "other"]] as const) assert.equal(kindOfName(name).id, kind, name);
   });
 
+  await test("a home policy is found as Home, a motor policy as Vehicle, never the group's name (TE2 round 48 #6)", async () => {
+    const { documentTableKinds } = await import("@/components/cover-kinds");
+    const HOME = "00000000-0000-0000-0000-00000000f0b1", CAR = "00000000-0000-0000-0000-00000000f0b2", BOTH = "00000000-0000-0000-0000-00000000f0b3";
+    const one = (doc: string, product: string, cover: string, benefit: string) => ({ id: "p" + doc, rows: [row(doc, product, cover, benefit, "up_to")], covers: [{ product, cover, source: src(doc) }] });
+    const k = documentTableKinds([one(HOME, "Example Home Contents Insurance", "Home Contents", "Contents"), one(CAR, "Example Private Car Insurance", "Comprehensive", "Own damage"),
+      one(BOTH, "Example Home and Motor Pack", "Home and Motor", "Own damage")]);
+    assert.deepEqual(k[HOME], ["Home"]);
+    assert.deepEqual(k[CAR], ["Vehicle"]);
+    assert.deepEqual(k[BOTH], ["Home and vehicle"]);
+    // A motor policy named without a vehicle word is never "Home"; a home fire policy stays Home (TE2 on PR 1027).
+    const TPFT = "00000000-0000-0000-0000-00000000f0b4", OD = "00000000-0000-0000-0000-00000000f0b5", FIRE = "00000000-0000-0000-0000-00000000f0b6";
+    const k2 = documentTableKinds([one(TPFT, "Example DriveSafe Plan", "Third Party, Fire and Theft", "Own damage"), one(OD, "Example DriveSafe Plan", "Own Damage", "Own damage"),
+      one(FIRE, "Example Home Fire Insurance", "Fire and Extended Perils", "Building")]);
+    assert.notDeepEqual(k2[TPFT], ["Home"]);
+    assert.notDeepEqual(k2[OD], ["Home"]);
+    assert.deepEqual(k2[FIRE], ["Home"]);
+  });
+  await test("a kind named with 'and' is never joined by another 'and' (TE2 round 48 #6)", () => {
+    assert.match(page, /if \(l\.length > 1 && l\.some\(\(k\) => \/ and \/\.test\(k\)\)\) return l\.length <= 3 \? l\.join\(", "\)/);
+  });
+
   console.log(`documents found-line-table: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.log("  FAIL " + f);
   process.exit(failures.length ? 1 : 0);

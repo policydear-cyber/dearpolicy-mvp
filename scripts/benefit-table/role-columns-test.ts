@@ -10,6 +10,7 @@
  * and the member-tier label read for the older pages ("Applies to ... (tier)") follows the person's own field label.
  *   npm run benefit-table:role-columns-test */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { assembleTable, coverKeyOf, sectionKeyOf, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, type CheckedReading, type SourceDoc } from "@/lib/benefit-table/check";
 import { printedRoles, roleColumnProblem, rolesNamed } from "@/lib/benefit-table/roles";
@@ -290,7 +291,39 @@ test("life cover names are Death; a name with any other word is left where it wa
     assert.notEqual(categoryOfBenefit(name), "Death", name);
   for (const name of ["Group Term Life (Death)", "Term Life (Basic, 24x)", "Term Life (Coverage until age 65)", "Term Life (Level Term 20 years)", "Whole Life (sum assured)", "Group Life (basic salary multiple)"])
     assert.equal(categoryOfBenefit(name), "Death", name);
+  // A bracket that only says whose cover it is: the employee's or member's own (TE2 round 48 #1).
+  for (const name of ["Group Term Life (Employee)", "Group Life (Member)", "Term Life (Insured Person)", "Group Term Life (Principal Member)", "Term Life (Main Insured)", "Whole Life (Life Assured)" ])
+    assert.equal(categoryOfBenefit(name), "Death", name);
+  for (const name of ["Group Term Life (Spouse)", "Group Term Life (Employee cash value)", "Group Term Life (Employee, Accelerated)", "Term Life (Plan A)", "Group Term Life (Employee's children)", "Group Term Life (Omar Ahmed, spouse)",
+    // Another person's or another kind's cover, whatever its case (Critic on PR 1023).
+    "Group Term Life (Dependant Of Employee)", "Group Term Life (Member Dependants)", "Group Term Life (Parent Of Employee)", "Group Term Life (Employee Hospital)", "Group Term Life (Employee Plan B)",
+    "Group Term Life (Omar Ahmed, dependant)", "Group Term Life (Employee, Parent)", "Group Term Life (Anna Kowalski)", "Group Term Life (Employee, Plan B)",
+    // A name beside the role is never read as the person's own: it may be a relative's (Critic on PR 1023).
+    "Group term life (Anna Kowalski, employee)", "Group Term Life (Employee, Anna Kowalski)", "Group Term Life (Employee, Mother)", "Group Term Life (Mother, Employee)",
+    "Group Term Life (Employee, Father In Law)", "Group Term Life (Father In Law, Employee)", "Group Term Life (Employee, Grandparent)", "Group Term Life (Grandparent, Employee)",
+    "Group Term Life (Employee, Brother)", "Group Term Life (Brother, Employee)", "Group Term Life (Employee, Dependant)"])
+    assert.notEqual(categoryOfBenefit(name), "Death", name);
+  // A name beside the role counts only for that person, word for word (TE2 on PR 1023: the real certificate prints
+  // "Group term life (Anna Kowalski, employee)").
+  for (const name of ["Group term life (Anna Kowalski, employee)", "Group Term Life (Employee, Anna Kowalski)", "Group term life (KOWALSKI ANNA, Employee)"])
+    assert.equal(categoryOfBenefit(name, null, "Anna Kowalski"), "Death", name);
+  for (const [name, who] of [["Group term life (Anna Kowalski, employee)", "Omar Ahmed"], ["Group term life (Anna Kowalski, employee)", "Anna"],
+    ["Group term life (Anna Kowalski, employee)", null], ["Group Term Life (Employee, Mother)", "Anna Kowalski"], ["Group Term Life (Anna Kowalski, Mother)", "Anna Kowalski"], ["Group Term Life (Anna Kowalski)", "Anna Kowalski"]] as const)
+    assert.notEqual(categoryOfBenefit(name, null, who), "Death", `${name} for ${who}`);
   assert.equal(categoryOfBenefit("Death Benefit"), "Death", "unchanged");
+  // A dependant's own row, naming them with how they are related, is theirs on their own Home (TE2 on PR 1023: Omar's
+  // S$50,000 "Dependant term life (Omar Ahmed, spouse)" was hidden there). Never for anyone else, nor without a name.
+  for (const name of ["Dependant term life (Omar Ahmed, spouse)", "Term life (Omar Ahmed, spouse)", "Spouse term life (Omar Ahmed, spouse)", "Group Term Life (Spouse, Omar Ahmed)", "Dependent term life (AHMED OMAR, Dependant)"])
+    assert.equal(categoryOfBenefit(name, null, "Omar Ahmed"), "Death", name);
+  for (const [name, who] of [["Dependant term life (Omar Ahmed, spouse)", "Anna Kowalski"], ["Dependant term life (Omar Ahmed, spouse)", null], ["Dependant term life (Omar Ahmed, spouse)", "Omar"],
+    ["Child term life (Omar Ahmed, spouse)", "Omar Ahmed"], ["Dependant term life (Omar Ahmed, spouse) (child)", "Omar Ahmed"], ["Dependant term life (Omar Ahmed, spouse, child)", "Omar Ahmed"],
+    ["Dependant term life (Omar Ahmed, mother)", "Omar Ahmed"], ["Dependant term life", "Omar Ahmed"], ["Dependant term life (spouse)", "Omar Ahmed"]] as const)
+    assert.notEqual(categoryOfBenefit(name, null, who), "Death", `${name} for ${who}`);
+  // Home and the cover page pass the person's name with their rows.
+  const fs = { readFileSync };
+  assert.match(fs.readFileSync("app/api/dashboard/route.ts", "utf8"), /categoryRows\(category,person\?\.rows\?\?\[\],person\?\.name\)/);
+  assert.match(fs.readFileSync("app/api/dashboard/route.ts", "utf8"), /lineNotInForce\(category,l\.documentIds,person\?\.rows\?\?\[\],person\?\.name\)/);
+  assert.match(fs.readFileSync("app/api/coverage/route.ts", "utf8"), /categoryRows\(category,person\?\.rows\?\?\[\],person\?\.name\)/);
 });
 
 // ---- The member-tier label on the older pages -------------------------------------------------------------------------
