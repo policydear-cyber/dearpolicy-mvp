@@ -24,3 +24,11 @@ test("a short English sentence with no function word is not taken for another la
     "Ang insurance ni Ann ay S$5,000.", "Asuransi jiwa Ann policy membayar S$400,000.", "Ann ki life policy S$400,000 pays karti hai.", "Votre police couvre le pays entier."])
     assert.equal(modelProseProblem(other, { proof: p2 }), "another language", other);
 });
+test("a common surname that is also another language's word (Ng, Ang, Yang, Le) is a name, not another language (TE2 #1043)", () => {
+  const p3 = "Travel insurance S$5,000. Insured: Ng Mei Ling, Ang Wei Ming.";
+  assert.equal(modelProseProblem("Ng Mei Ling's travel insurance pays S$5,000.", { proof: p3 }), null);
+  assert.equal(modelProseProblem("Ang Wei Ming's travel insurance pays S$5,000.", { proof: p3 }), null);
+  assert.equal(modelProseProblem("Yang Li's travel insurance pays S$5,000.", { proof: "Travel insurance S$5,000 for yang li.", names: ["Yang Li"] }), null);
+  // A name does not let another language's other words through.
+  assert.equal(modelProseProblem("Ang life policy ni Ng Mei Ling ay pays S$5,000.", { proof: p3 }), "another language");
+});
