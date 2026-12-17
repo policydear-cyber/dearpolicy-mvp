@@ -35,8 +35,9 @@ type Found = { row: ChatRow; number: string; start: string; documentId: string }
 
 /** The premium rows that may have a later premium already started: the cover's number is printed and another document of
  * the household prints the same number with a start after the row's document's start, on or before today. Pure; used to
- * decide whether Payments' count is needed at all (most turns: no). */
-export function rowsWithLaterPaper(rows: readonly ChatRow[], table: BenefitTable, household: Household, todayIso: string): Found[] {
+ * decide whether Payments' count is needed at all (most turns: no). `when: "next"`: such a document starts after today
+ * instead (next year's renewal notice, uploaded early). */
+export function rowsWithLaterPaper(rows: readonly ChatRow[], table: BenefitTable, household: Household, todayIso: string, when: "started" | "next" = "started"): Found[] {
   const out: Found[] = [];
   for (const r of rows) {
     if (!r.premium || r.figure.kind !== "printed") continue;
@@ -46,8 +47,8 @@ export function rowsWithLaterPaper(rows: readonly ChatRow[], table: BenefitTable
     const doc = household.documents[r.docIndex];
     const start = printedIso(cover?.startDate) ?? iso(doc?.effectiveDate);
     if (!number || !doc || !start) continue;
-    const later = household.documents.some((d) => d.policyId !== doc.policyId && !d.supersededAt && numberOf(d.policyNumber) === number
-      && !!iso(d.effectiveDate) && iso(d.effectiveDate)! > start && iso(d.effectiveDate)! <= todayIso);
+    const later = household.documents.some((d) => { const e = iso(d.effectiveDate);
+      return d.policyId !== doc.policyId && !d.supersededAt && numberOf(d.policyNumber) === number && !!e && e > start && (when === "started" ? e <= todayIso : e > todayIso); });
     if (later) out.push({ row: r, number, start, documentId: doc.policyId });
   }
   return out;
@@ -104,4 +105,42 @@ export function useStartedPremium(found: readonly Found[], counted: ReadonlyMap<
     changed.push(row);
   }
   return changed;
+}
+
+/** What a next premium's row says after its start, so neither the model nor the household reads it as today's. */
+export const NOT_STARTED = "next premium, not started yet";
+
+/** For each found row (`rowsWithLaterPaper(..., "next")`) whose policy Payments names a next premium for (PremiumSummary
+ * .upcoming: a renewal notice or next year's schedule, from another document of the same number, starting after today),
+ * a row of its own for that premium, added after every other row so the others keep their ids: "Premium, yearly from 1
+ * January 2027 (next premium, not started yet)", from the page that prints it. Before this, "What will Mei's hospital
+ * premium be next year?" got no figure and "ask the insurer", though the renewal notice printed S$640 (TE2 17 Dec,
+ * pr1024-simple.md Q1/Q2). Today's premium row is left as it is. Same guards as useStartedPremium: a schedule, certificate,
+ * renewal notice, endorsement or letter; currency stated; not one-off; one premium for the row's plan; a page that prints
+ * it. Otherwise nothing is added. Returns the rows added. */
+export function addNextPremiumRows(rows: ChatRow[], found: readonly Found[], upcoming: ReadonlyMap<string, readonly PremiumItem[] | null>, household: Household, todayIso: string): ChatRow[] {
+  const added: ChatRow[] = [];
+  const key = (x: string | null | undefined) => String(x ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  for (const { row, number, documentId } of found) {
+    const items = (upcoming.get(row.personId) ?? []).filter((i) => numberOf(i.policy_number) === number && i.policy_id !== documentId);
+    const startOf = (i: PremiumItem) => iso(i.period_start) ?? iso((i as { document_start?: string | null }).document_start);
+    const usable = items.filter((i) => { const s = startOf(i); return !!s && s > todayIso && PREMIUM_NOW_ROLES.has(i.source_role ?? "") && i.currencyStated && !i.oneOff && !i.shortPeriod && !i.unclearFrequency; });
+    const named = usable.length === 1 ? usable : usable.filter((i) => !!key(i.product_name) && [row.cover, row.product].some((n) => key(n) === key(i.product_name)));
+    if (named.length !== 1) continue;
+    const i = named[0];
+    const docIndex = household.documents.findIndex((d) => d.policyId === i.policy_id);
+    const doc = docIndex >= 0 ? household.documents[docIndex] : null;
+    const own = (i as { source_page?: number | null }).source_page ?? null;
+    const page = doc ? [...doc.pages.filter((p) => p.page === own), ...doc.pages.filter((p) => p.page !== own)].find((p) => printingLine(p.text, i.amount, i.currency)) : undefined;
+    if (!doc || !page) continue;
+    // One row per premium: two rows of one policy (a plan read as two covers) name it once.
+    if ([...rows, ...added].some((o) => o.source.documentId === doc.policyId && o.figure.kind === "printed" && o.figure.amount === i.amount && o.personId === row.personId && o.benefit.includes(NOT_STARTED))) continue;
+    const next: ChatRow = { ...row, id: `R${rows.length + 1}`, benefit: `Premium${i.frequency ? `, ${i.frequency.toLowerCase()}` : ""} from ${longDate(startOf(i)!)} (${NOT_STARTED})`,
+      figure: { kind: "printed", amount: i.amount, currency: i.currency, unit: "lump_sum" }, conditions: [],
+      source: { documentId: doc.policyId, document: doc.name, page: page.page, excerpt: printingLine(page.text, i.amount, i.currency)! }, docIndex, baseDocIndex: null };
+    delete next.fromSettings;
+    rows.push(next);
+    added.push(next);
+  }
+  return added;
 }
