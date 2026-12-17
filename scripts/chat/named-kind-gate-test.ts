@@ -32,3 +32,10 @@ test("a common surname that is also another language's word (Ng, Ang, Yang, Le) 
   // A name does not let another language's other words through.
   assert.equal(modelProseProblem("Ang life policy ni Ng Mei Ling ay pays S$5,000.", { proof: p3 }), "another language");
 });
+test("a member's name counts only capitalised; a name printed in capitals counts; a hyphenated name is whole (TE2 #1045)", () => {
+  const p4 = "Life policy S$400,000.";
+  assert.equal(modelProseProblem("Life policy ng Ann pays S$400,000.", { proof: p4 + " ann ng mei ling", names: ["Ng Mei Ling", "Ann Lim"] }), "another language");
+  assert.equal(modelProseProblem("Ng Mei Ling's life policy pays S$400,000.", { proof: p4 + " LIFE ASSURED: NG MEI LING" }), null);
+  assert.equal(modelProseProblem("Ki-woo's life policy pays S$400,000.", { proof: p4 + " for park ki-woo", names: ["Park Ki-woo"] }), null);
+  assert.equal(modelProseProblem("Ang life policy pays S$400,000 kay Ann.", { proof: p4 + " Insured: Ang Mo, Ann" }), "another language");
+});
