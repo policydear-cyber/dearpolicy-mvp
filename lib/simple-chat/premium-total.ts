@@ -7,6 +7,7 @@ import type { AnswerStatement } from "@/components/answer-cards";
 import { formatMoney } from "@/lib/format/currency";
 import type { CountedPremiums } from "@/lib/policies/counted-premiums";
 import type { ClaimPerson } from "@/lib/claims/person";
+import { NOT_STARTED } from "@/lib/simple-chat/current-premium";
 
 /** The question asks for a figure over a year, or a total. */
 export const ASKS_YEARLY = /\b(?<!\bwithin\s)(?:per|a|each|every)\s+(?:year|annum)\b|\byearly\b|\bannual(?:ly)?\b|\bp\.a\.|\btotal\b(?!\s+(?:and\s+)?permanent)|\baltogether\b|\bin\s+all\b|\badd(?:ed)?\s+(?:it\s+|them\s+|these\s+)?up\b/i;
@@ -73,7 +74,8 @@ export const TOTAL_SHOWN_LINE = "Each person's yearly total, as the Payments pag
 export async function yearlyPremiumStatements(statements: readonly AnswerStatement[], message: string, family: readonly ClaimPerson[],
   sameName: (a: string, b: string) => boolean, count: (member: ClaimPerson) => Promise<CountedPremiums | null>, onePlan = false): Promise<AnswerStatement[]> {
   if (!ASKS_YEARLY.test(message) || onePlan) return [];
-  const charged = statements.filter((s) => s.amount && (s as { charged?: true }).charged && s.personName);
+  // A next premium that has not started (current-premium.ts NOT_STARTED) is not part of what is paid now: never a policy shown.
+  const charged = statements.filter((s) => s.amount && (s as { charged?: true }).charged && s.personName && !s.text.includes(NOT_STARTED));
   const people = [...new Set(charged.map((s) => s.personName!))];
   const out: AnswerStatement[] = [];
   for (const name of people) {
