@@ -46,3 +46,8 @@ test("a locked PDF on Home asks for its password, never to try again or upload a
 });
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`home-attention-todo: ${passed} passed, fetches 0`);
+
+test("a document that couldn't be read is said to be the household's, never the person's on screen (TE2 round 49 #4)", () => {
+  assert.match(component, /`One of \$\{canManage \? "your" : "the household’s"\} documents couldn’t be read`/);
+  assert.doesNotMatch(component, /"One document couldn’t be read"/);
+});

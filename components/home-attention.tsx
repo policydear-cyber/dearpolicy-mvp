@@ -77,7 +77,7 @@ export function HomeAttention() {
     title: locked.length === 1 ? (!locked[0].product_name?.trim() && !locked[0].insurer?.trim() ? "One PDF needs its password" : `“${docName(locked[0])}” needs its password`) : `${locked.length} PDFs need their passwords`,
     detail: `Answers can’t use ${locked.length === 1 ? "it" : "them"} until ${canManage ? "you enter" : "the household owner enters"} ${locked.length === 1 ? "it" : "them"} on Documents.` });
   if (failed.length) items.push({ key: "failed", tone: "warn", href: failed.length === 1 ? `/policies#doc-${failed[0].id}` : "/policies", action: "Open",
-    title: failed.length === 1 ? (!failed[0].product_name?.trim() && !failed[0].insurer?.trim() ? "One document couldn’t be read" : `“${docName(failed[0])}” couldn’t be read`) : `${failed.length} documents couldn’t be read`,
+    title: failed.length === 1 ? (!failed[0].product_name?.trim() && !failed[0].insurer?.trim() ? `One of ${canManage ? "your" : "the household’s"} documents couldn’t be read` : `“${docName(failed[0])}” couldn’t be read`) : `${failed.length} of ${canManage ? "your" : "the household’s"} documents couldn’t be read`,
     detail: failed.length === 1
       ? `Answers can’t use it until it is read. ${canManage ? "You can" : "The household owner can"} try again or upload a clearer copy.`
       : `Answers can’t use them until they are read. ${canManage ? "You can" : "The household owner can"} try again or upload clearer copies.` });

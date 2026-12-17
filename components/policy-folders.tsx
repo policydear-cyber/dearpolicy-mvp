@@ -176,7 +176,9 @@ function Folder({ folder, title, allFolders, handled, titleOf, docs, documents, 
     <div className="document-head">
       <div className="policy-logo" data-card={coverSheet(title, title).card}><Icon name="folder"/></div>
       <div className="document-title"><strong>{title}</strong><span>{forWhom ? `For ${forWhom}` : "Not linked to anyone yet"}</span></div>
-      <em className={`status ${folder.complete ? "ready" : "partial"}`} data-testid="folder-status">{folder.complete ? <><Icon name="check"/> All documents added</> : "Not finished"}</em>
+      {/* The unfinished pill only repeated the question below it, and a member can't answer it (TE2 round 49 #5): the pill shows
+          only once the household has said the folder is complete. */}
+      {folder.complete && <em className="status ready" data-testid="folder-status"><Icon name="check"/> All documents added</em>}
     </div>
     {folder.documents.length ? <ul className="folder-docs">{folder.documents.map((d) => <li key={d.policyId} data-testid="folder-document">
       <span className="folder-doc-kind">{kindLabel(d.slot, docs.get(d.policyId))}</span>
