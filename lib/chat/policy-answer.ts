@@ -304,8 +304,9 @@ export type PolicyAnswerResult = {
   topics: string[]; notFound: string[];
   modelCalls: number; narrated: boolean; elapsedMs: number;
 };
-/** A checker reason about the cited passage itself (verifyAssertion, lib/chat/assertions.ts), not about whose document it is. */
-export const PASSAGE_GAP = /^(?:the stored figure could not be re-found|the page of the supporting passage is not recorded|the cited page's text is not stored|the supporting passage is not on|the amount is not in the cited passage|the currency (?:of the amount is not stated|is not written in the cited passage)|the date is not in the cited passage|a condition is not in the cited passage|the wording (?:states a (?:number|currency) the passage does not|shows a bare \$))/;
+/** A checker reason about WHOSE document it is or which version (verifyAssertion, lib/chat/assertions.ts): never told to the
+ * household. Every other reason (the passage, the page, the wording's meaning) is about the person's own document. */
+export const OWNERSHIP_GAP = /^(?:an indicative estimate|the cited document (?:is not one of|belongs to another household|has been deleted|has been replaced|has not been released|does not belong to this person)|the assertion is about someone|the wording names someone else|the cited version|the document's current version|conflict: )/;
 type Candidate = Assertion & { id: string; source: "coverage" | "benefit" | "premium" | "row" | "condition" | "expiry"; topic: string; title: string; ownerName: string;
   /** The table column (plan tier / ward class / person class) a value was printed under. */
   tier?: string | null; rowKind?: string | null; tierLabel?: string | null };
@@ -1822,7 +1823,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   // (TE round 43 #3, DC's no-filler rule). Say WHAT was held back and in which document, so they can look it up, only when
   // the document is this person's own and the gap is in its passage (never another household's or person's document, a
   // deleted or replaced one); the held figure itself stays unshown.
-  const passageGaps = otherGaps.filter((r) => PASSAGE_GAP.test(r.reason));
+  const passageGaps = otherGaps.filter((r) => !OWNERSHIP_GAP.test(r.reason));
   const heldBack = [...new Set(passageGaps.map((r) => { const c = r.assertion as Candidate;
     return c.title.replace(/[.:;\s]+$/, "") + " (" + docName(c.policyId) + (args.people.length > 1 && c.ownerName ? ", " + c.ownerName : "") + ")"; }))];
   if (heldBack.length) lines.push("Not shown, because it could not be checked against the document's page: " + heldBack.slice(0, 3).join("; ") + (heldBack.length > 3 ? "; and " + (heldBack.length - 3) + " more" : "") + ".");
