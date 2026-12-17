@@ -2031,8 +2031,16 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
     const joined = clause.toLowerCase().replace(/[^\p{L}\d]+/gu, "");
     const names = (w: string) => joined.includes(w) || said.some((t) => t.length >= 6 && t !== w && w.endsWith(t));
     if ([...plans.values()].some((e) => !e.periods.has(period) && [...e.words].some(names))) return false;
-    const tokens = new Set(clause.toLowerCase().match(/[\p{L}\d]+/gu) ?? []);
-    return ![...insurerPlans].some(([w, keys]) => tokens.has(w) && [...keys].some((k) => !plans.get(k)?.periods.has(period)));
+    const list = clause.toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
+    const tokens = new Set(list), spaced = ` ${list.join(" ")} `;
+    // A plan written out in full whose own name holds the insurer's word ("AIA Pro Lifetime Protector", "Singlife Shield Plan
+    // 2"): there the word is part of that plan's name, and that plan alone answers for it (TE2 #1039 MED).
+    const inFull = [...plans.keys()].filter((k) => { const n = (k.match(/[\p{L}\d]+/gu) ?? []).join(" "); return n.includes(" ") && spaced.includes(` ${n} `); });
+    return ![...insurerPlans].some(([w, keys]) => {
+      if (!tokens.has(w)) return false;
+      const own = inFull.filter((k) => (k.match(/[\p{L}\d]+/gu) ?? ([] as string[])).includes(w));
+      return (own.length ? own : [...keys]).some((k) => !plans.get(k)?.periods.has(period));
+    });
   };
   // A plan's own name as the subject of "is paid" ("PruLink is paid monthly", "Your PRUFlexiCash is payable every month")
   // says how often that plan's premium is paid, with no premium word (TE2 #1035). Only when every word before the verb is

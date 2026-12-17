@@ -214,6 +214,17 @@ test("a period one plan prints is not another plan's: a sentence naming a plan w
     const i3 = answer(keep);
     assert.deepEqual(dropUnprintedPremiumPeriods(i3, rowsBy, [], MEMBERS, shown, insurers), [], keep);
   }
+  // A plan written out in full whose name holds its insurer's word answers for itself (TE2 #1039 MED): AIA's other plan prints
+  // no period, yet "AIA Pro Lifetime Protector is paid monthly" is that plan's own printed period.
+  const twoAia = [...rowsBy, { ...rowsBy[3], id: "R5", product: "AIA Guaranteed Saver Plan", cover: "AIA Guaranteed Saver Plan", source: { documentId: "d4" } } as unknown as ChatRow];
+  const ins2 = { ...insurers, d4: "AIA Singapore Private Limited" };
+  for (const keep of ["AIA Pro Lifetime Protector is paid monthly.", "The AIA Pro Lifetime Protector premium is monthly."]) {
+    const i4 = answer(keep);
+    assert.deepEqual(dropUnprintedPremiumPeriods(i4, twoAia, [], MEMBERS, { ...shown, R5: 1 }, ins2), [], keep);
+  }
+  const i5 = answer("The AIA premiums are paid monthly. Here are the figures.");
+  dropUnprintedPremiumPeriods(i5, twoAia, [], MEMBERS, { ...shown, R5: 1 }, ins2);
+  assert.equal(i5.bottomLine, "Here are the figures.");
   // Words shared by two plans ("Protector") name neither.
   const e = answer("The Protector premium is paid monthly.");
   assert.deepEqual(dropUnprintedPremiumPeriods(e, rows, [], MEMBERS, shown), []);
