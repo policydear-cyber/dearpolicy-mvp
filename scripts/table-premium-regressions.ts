@@ -620,6 +620,12 @@ test("a certificate that plainly prints the employer pays the premium: said so, 
   // Sums insured and daily benefits printed with no premium word or period keep the employer-paid reason.
   assert.equal(employerPaysPremium("Group Term Life\nSum insured S$200,000\nRoom and board S$100 per day\nPremium is paid by the employer."), true);
   assert.equal(employerPaysPremium("Group Hospital and Surgical\nSurgical expenses: as charged\nDeductible: S$3,000 per policy year\nInsured: Maya Tan (dependant)\nPremium is paid by the employer."), true);
+  // TE2 #1006: yearly benefit limits are not premiums; a recurring figure with a cost, payer or plan word still vetoes.
+  assert.equal(employerPaysPremium("Group Hospital and Surgical\nHospital: up to S$20,000 a year\nOutpatient: S$500 per year\nPremium is paid by the employer."), true);
+  for (const no of ["Premium is paid by the employer.\nHospital: up to S$20,000 a year\nPremium: S$45 a month deducted from salary",
+    "Premium is paid by the employer.\nHospital: up to S$20,000 a year\nSpouse cover: S$20 a month", "Premium is paid by the employer.\nBenefit plan B: S$30 per month",
+    "Premium is paid by the employer.\nS$30 a month"])
+    assert.equal(employerPaysPremium(no), false, no);
   // The insurer paying benefits is not another premium payer.
   assert.equal(employerPaysPremium("Premium is paid by the employer.\nBenefits are payable by the Company to the insured member."), true);
   const none = { premium: null, premiumFrequency: null, premiumCurrency: null };
