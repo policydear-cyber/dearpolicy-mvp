@@ -50,21 +50,33 @@ eq(shortFigure(row("per_day", "per accident")).text, "S$2,000 a day", "per day k
   assert.doesNotMatch(html([{ ...r, perUnit: undefined }]), /per disability/); checks++;
 }
 // TE2 round 41 #1: "up to $20,000 a year" is an annual limit, never a total: its printed period stays with it.
-eq(limitPeriodPrinted("year", "Hospital and surgical: up to $20,000 a year"), true, "a year");
-eq(limitPeriodPrinted("year", "Annual limit S$20,000"), true, "annual");
-eq(limitPeriodPrinted("year", "Outpatient up to S$1,000 per policy year"), true, "per policy year");
-eq(limitPeriodPrinted("year", "Up to S$20,000 p.a."), true, "p.a.");
-eq(limitPeriodPrinted("year", "Hospital and surgical: up to $20,000"), false, "no period printed: the reader's say-so is not enough");
-eq(limitPeriodPrinted("month", "Up to S$500 a year"), false, "another period");
-eq(limitPeriodPrinted("month", "Up to S$500 six-monthly"), false, "six-monthly is not monthly");
-eq(limitPeriodPrinted("half_year", "Up to S$500 six-monthly"), true, "six-monthly");
-eq(limitPeriodPrinted("decade", "Up to S$500 a year"), false, "unknown period");
+eq(limitPeriodPrinted("year", "Hospital and surgical: up to $20,000 a year", 20000), true, "a year");
+eq(limitPeriodPrinted("year", "Annual limit S$20,000", 20000), true, "annual");
+eq(limitPeriodPrinted("year", "Outpatient up to S$1,000 per policy year", 1000), true, "per policy year");
+eq(limitPeriodPrinted("year", "Up to S$20,000 p.a.", 20000), true, "p.a.");
+eq(limitPeriodPrinted("year", "Hospital and surgical: up to $20,000", 20000), false, "no period printed: the reader's say-so is not enough");
+eq(limitPeriodPrinted("month", "Up to S$500 a year", 500), false, "another period");
+eq(limitPeriodPrinted("month", "Up to S$500 six-monthly", 500), false, "six-monthly is not monthly");
+eq(limitPeriodPrinted("half_year", "Up to S$500 six-monthly", 500), true, "six-monthly");
+// Critic on #988: the period must qualify THIS figure, not sit anywhere in the row.
+eq(limitPeriodPrinted("month", "S$300 monthly benefit up to S$20,000", 20000), false, "another figure's period");
+eq(limitPeriodPrinted("year", "Death S$20,000 payable yearly after claim", 20000), false, "payable yearly: not the limit's period");
+eq(limitPeriodPrinted("year", "S$20,000; premium payable yearly", 20000), false, "premium's period");
+eq(limitPeriodPrinted("year", "Annual Premium waiver; S$20,000", 20000), false, "annual names a premium, not a limit");
+eq(limitPeriodPrinted("year", "Up to S$20,000 per year of age", 20000), false, "per year of age");
+eq(limitPeriodPrinted("month", "Up to S$5,000 every month after the first", 5000), false, "every month after the first");
+eq(limitPeriodPrinted("year", "Up to S$20,000 a year; S$20,000 lifetime", 20000), false, "figure printed twice");
+eq(limitPeriodPrinted("year", "Annual limit: S$20,000", 20000), true, "label with colon");
+eq(limitPeriodPrinted("year", "Outpatient (annual limit) S$2,000 per visit S$100", 2000), true, "bracketed label");
+eq(limitPeriodPrinted("year", "Up to S$20,000 (per policy year)", 20000), true, "bracketed period");
+eq(limitPeriodPrinted("year", "Up to $20,000 a year", null), false, "no figure");
+eq(limitPeriodPrinted("decade", "Up to S$500 a year", 500), false, "unknown period");
 const yearly = { benefit: "Hospital and surgical", section: null, pays: "up_to", figure: { kind: "printed", amount: 20000, currency: "SGD", unit: "up_to", period: "year" },
   qualifier: null, fromDay: null, maxDays: null, conditions: [] } as never;
 eq(shortFigure(yearly).text, "Up to S$20,000 a year", "shown with the limit");
 eq(shortFigure({ ...(yearly as object), perUnit: "per disability" } as never).text, "Up to S$20,000 a year per disability", "with a unit too");
 const chk = readFileSync("lib/benefit-table/check.ts", "utf8");
-assert.match(chk, /pays === "up_to" && limitPeriodPrinted\(b\.period!, ownRow\.text \?\? source\.excerpt\)/); checks++;
+assert.match(chk, /pays === "up_to" && limitPeriodPrinted\(b\.period!, ownRow\.text \?\? source\.excerpt, value\)/); checks++;
 // Wired: assemble sets it from the row's own printed line, unless a condition already says it.
 const src = readFileSync("lib/benefit-table/assemble.ts", "utf8");
 assert.match(src, /\.\.\.perUnitOf\(b\.rowText \?\? b\.source\.excerpt, figure, b\.conditions\)/); checks++;

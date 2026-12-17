@@ -2503,7 +2503,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     // A limit's period ("up to $20,000 a year") is kept when the row's own printed words say it: an annual limit is not a
     // total (TE2 round 41 #1). A payment's period is the reader's, as before.
     const period = (PERIODS as readonly string[]).includes(b.period as string)
-      ? (pays === "per_period" ? b.period! : pays === "up_to" && limitPeriodPrinted(b.period!, ownRow.text ?? source.excerpt) ? b.period! : null) : null;
+      ? (pays === "per_period" ? b.period! : pays === "up_to" && limitPeriodPrinted(b.period!, ownRow.text ?? source.excerpt, value) ? b.period! : null) : null;
     if (pays === "per_period" && !period) { out.dropped.push({ what: label, why: "payment with no period" }); continue; }
     const basis = (BASES as readonly string[]).includes(b.basis as string) ? b.basis! : null;
     let percentOf = pays === "percent" && (PERCENT_OF as readonly string[]).includes(b.percentOf as string) ? b.percentOf! : null;
@@ -2732,15 +2732,39 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
 
 /** The row's own words print this period for its limit: "a year", "per annum", "each policy year", "annual", "yearly",
  * "p.a." for a year; "a month", "monthly" for a month; and so on. Words only, never the reader's say-so. */
-const LIMIT_PERIOD_WORDS: Record<string, RegExp> = {
-  year: /\b(?:a|per|each|every|any\s+one)\s+(?:policy\s+|calendar\s+)?year\b|\bper\s+annum\b|\bannual(?:ly)?\b|\byearly\b|\bp\.\s?a\.?(?![a-z])/i,
-  half_year: /\bhalf[\s-]?year(?:ly)?\b|\bsemi[\s-]?annual(?:ly)?\b|\bsix[\s-]?monthly\b|\b(?:every|each|per)\s+six\s+months\b/i,
-  quarter: /\bquarter(?:ly)?\b|\b(?:every|each|per)\s+three\s+months\b/i,
-  month: /\b(?:a|per|each|every)\s+month\b|(?<!(?:six|bi|semi)[\s-]?)\bmonthly\b/i,
-  week: /\b(?:a|per|each|every)\s+week\b|(?<!bi[\s-]?)\bweekly\b/i,
+// A limit's period counts only when it qualifies THIS figure (Critic on #988): printed right after it ("up to S$20,000 a
+// year", "S$20,000 per policy year") or as the limit's own label right before it ("Annual limit: S$20,000"). Period words
+// elsewhere in the row ("S$300 monthly benefit up to S$20,000", "premium payable yearly") belong to something else, and
+// "per year of age" / "every month after the first" are not a limit's period. The figure must be printed once.
+const LIMIT_PERIOD_AFTER: Record<string, string> = {
+  year: String.raw`(?:a|per|each|every|any\s+one)\s+(?:policy\s+|calendar\s+)?year|per\s+annum|annually|yearly|p\.\s?a\.?(?![a-z])`,
+  half_year: String.raw`(?:every|each|per)\s+(?:six\s+months|half[\s-]?year)|half[\s-]?yearly|semi[\s-]?annually|six[\s-]?monthly`,
+  quarter: String.raw`(?:a|every|each|per)\s+(?:quarter|three\s+months)|quarterly`,
+  month: String.raw`(?:a|per|each|every)\s+month|monthly`,
+  week: String.raw`(?:a|per|each|every)\s+week|weekly`,
 };
-export function limitPeriodPrinted(period: string, text: string | null | undefined): boolean {
-  const re = LIMIT_PERIOD_WORDS[period];
-  return !!re && !!text && re.test(text);
+const LIMIT_PERIOD_LABEL: Record<string, string> = {
+  year: String.raw`annual|yearly|per\s+annum|(?:policy|calendar)\s+year(?:'s)?`,
+  half_year: String.raw`half[\s-]?yearly|semi[\s-]?annual|six[\s-]?monthly`,
+  quarter: String.raw`quarterly`,
+  month: String.raw`monthly`,
+  week: String.raw`weekly`,
+};
+// After the period: nothing that turns it into something else ("of age", "after the first", "for the first 3 months").
+const NOT_A_LIMIT_PERIOD = /^\s*(?:of\b|after\b|for\s+the\s+first\b|thereafter\b|from\s+the\b)/i;
+const NUMBER = /(?<![\d.,])\d[\d,]*(?:\.\d+)?(?![\d,]*\d)/g;
+export function limitPeriodPrinted(period: string, text: string | null | undefined, value: number | null | undefined): boolean {
+  const after = LIMIT_PERIOD_AFTER[period], label = LIMIT_PERIOD_LABEL[period];
+  if (!after || !label || !text || value == null) return false;
+  const at = [...text.matchAll(NUMBER)].filter((m) => Math.abs(Number(m[0].replace(/,/g, "")) - value) < 0.005);
+  if (at.length !== 1) return false;
+  const money = anyMoneyFigures(text);
+  const figure = money.find((f) => f.index <= at[0].index! && at[0].index! < f.index + f.length);
+  const from = figure ? figure.index : at[0].index!, to = figure ? figure.index + figure.length : at[0].index! + at[0][0].length;
+  const tail = text.slice(to, to + 40);
+  const m = new RegExp(String.raw`^\s*[,(]?\s*(?:${after})(?![a-z])`, "i").exec(tail);
+  if (m && !NOT_A_LIMIT_PERIOD.test(tail.slice(m[0].length))) return true;
+  const head = text.slice(Math.max(0, from - 50), from);
+  return new RegExp(String.raw`\b(?:${label})\s+(?:aggregate\s+|overall\s+|benefit\s+)?(?:limit|maximum|cap)\)?\s*(?:of\s+|is\s+|:\s*|-\s*|–\s*)?(?:up\s+to\s+)?(?:[A-Z]{3}\s?|\p{Sc}\s?|[A-Z]{1,2}\p{Sc}\s?)?$`, "iu").test(head);
 }
 
