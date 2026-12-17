@@ -29,8 +29,8 @@ test("an upload cannot help when nothing is left out, or only for reasons a new 
 });
 test("the server sets the flag from what it left out; a short period and a record with no currency never set it", () => {
   const summary = readFileSync("lib/policies/premium-summary.ts", "utf8"), counted = readFileSync("lib/policies/counted-premiums.ts", "utf8");
-  assert.match(summary, /uploadCanHelp: uploadCanHelp\(missing\.length, unclear\.length, tableLeftOut\),\n    \.\.\.\(tableLeftOut\.length && tableLeftOut\.every\(\(x\) => x\.why === "employer_paid"\) && !missing\.length && !unclear\.length && !items\.length && !oneOff\.length \? \{ employerPaidOnly: true \} : \{\}\) \};/);
-  assert.match(counted, /uploadCanHelp: summary\.uploadCanHelp === true,\n    \.\.\.\(summary\.employerPaidOnly \? \{ employerPaidOnly: true \} : \{\}\) \};/);
+  assert.match(summary, /uploadCanHelp: uploadCanHelp\(missing\.length, unclear\.length, tableLeftOut\),\n    \.\.\.\(tableLeftOut\.length && tableLeftOut\.every\(\(x\) => x\.why === "employer_paid"\) && !missing\.length && !unclear\.length && !items\.length && !oneOff\.length \? \{ employerPaidOnly: true, \.\.\.\(note === tableNote \? \{ employerPaidLine: employerPaidLine\(tableLeftOut\.map\(\(x\) => x\.name\)\) \} : \{\}\) \} : \{\}\) \};/);
+  assert.match(counted, /uploadCanHelp: summary\.uploadCanHelp === true,\n    \.\.\.\(summary\.employerPaidOnly \? \{ employerPaidOnly: true \} : \{\}\), \.\.\.\(summary\.employerPaidLine && !unstatedNote \? \{ employerPaidLine: summary\.employerPaidLine \} : \{\}\) \};/);
 });
 test("the next step is said once for the page, to the owner only, on the server's flag, and links to Documents", () => {
   assert.ok(page.includes('const role = useHouseholdRole(), isOwner = role === "owner";'));

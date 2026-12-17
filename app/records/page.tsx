@@ -61,7 +61,7 @@ function PersonPremiums({ person, step, people }: { person: Person; step: "owner
   const shared=p.totals.length?sharedWithLine(sharedWith(person,people)):null;
   return <section className="section premium-breakdown-panel">
     <div className="section-heading"><div><h2>{person.display_name}</h2>
-      {!p.totals.length&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":p.countedElsewhere?.length&&!p.missing.length?sharedElsewhereHeadline(person.display_name,p.countedElsewhere):p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.note?"No monthly or yearly total yet. \u201cNot counted in the total\u201d below says why.":"No premium found yet."}</p>}</div></div>
+      {!p.totals.length&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":p.countedElsewhere?.length&&!p.missing.length?sharedElsewhereHeadline(person.display_name,p.countedElsewhere):p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.employerPaidLine?p.employerPaidLine:p.note?"No monthly or yearly total yet. \u201cNot counted in the total\u201d below says why.":"No premium found yet."}</p>}</div></div>
     {p.totals.length>0&&<PersonTotal p={p}/>}
     {shared&&<p className="note" data-testid="premium-shared-with">{shared}</p>}
     <div className="premium-breakdown-list">
@@ -71,7 +71,8 @@ function PersonPremiums({ person, step, people }: { person: Person; step: "owner
       {noPremium(p)&&step&&!p.employerPaidOnly&&<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>}
     </div>
     {p.oneOff.length>0&&<p className="note">A premium paid once, such as a single trip, is listed but not counted in the monthly or yearly cost.</p>}
-    {p.note&&<LeftOutNote note={p.note}/>}
+    {/* An employer-paid premium said in the line above is not said again, folded, below (TE2 round 40 #5). */}
+    {p.note&&!(p.employerPaidLine&&!p.totals.length)&&<LeftOutNote note={p.note}/>}
   </section>;
 }
 
