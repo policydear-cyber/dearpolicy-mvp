@@ -81,6 +81,14 @@ test("U8b a part with no heading is named by its own first words, never a figure
   assert.equal(untitledPartTitle("Employee: Mei Tan, Member certificate no. 0921"), "Starts \u201cEmployee Mei Tan Member certificate no\u2026\u201d");
   assert.equal(untitledPartTitle("USD 50,000 overseas"), "Part with no heading");
   assert.equal(untitledPartTitle(null), "Part with no heading");
+  // A number in words is a figure too: never quoted (Critic #985).
+  assert.equal(untitledPartTitle("Death benefit one hundred thousand dollars payable"), "Starts \u201cDeath benefit\u2026\u201d");
+  assert.equal(untitledPartTitle("Sum insured: one million"), "Starts \u201cSum insured\u2026\u201d");
+  assert.equal(untitledPartTitle("Pays twenty five percent of the bill"), "Part with no heading");
+  assert.equal(untitledPartTitle("Waiting period of thirty (30) days"), "Starts \u201cWaiting period of\u2026\u201d");
+  assert.equal(untitledPartTitle("Total ten thousand S$"), "Part with no heading", "a currency code left before the cut is not kept");
+  assert.equal(untitledPartTitle("Up to $25,000 for each admission"), "Part with no heading", "two short words say nothing");
+  for (const x of ["Benefit 10%", "Limit fifty dollars", "Pays per cent"]) assert.doesNotMatch(untitledPartTitle(x), /\d|%|fifty|dollar|cent/i, x);
 });
 
 test("U9 headings that differ only in their numbers are one line; each folded heading stays named with its own page links; a different wording stays its own line", () => {
