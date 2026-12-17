@@ -38,6 +38,18 @@ test("a defined term, a reference or a document title is never the insurer (Crit
   assert.equal(printedInsurer(pages("Group Life Insurance Certificate\nIssued by Tasman Life Limited")), "Tasman Life Limited", "the title is skipped, the issuer line is read");
   assert.equal(printedInsurer(pages("Motor Product Summary\nIssued by Kestrel Underwriting Pte. Ltd.")), "Kestrel Underwriting Pte. Ltd");
 });
+test("the big insurers' own letterheads, and Malaysian and long names, are read (TE2, PR 1040)", () => {
+  for (const [text, name] of [["The Great Eastern Life Assurance Company Limited\nPolicy Wording", "Great Eastern Life Assurance Company Limited"],
+    ["AIA Singapore Private Limited\nPolicy Wording", "AIA Singapore Private Limited"],
+    ["Tokio Marine Insurans (Malaysia) Berhad\nPolisi", "Tokio Marine Insurans (Malaysia) Berhad"],
+    ["Lembah Takaful Berhad (Company No. 12345-X)\nProduct Disclosure", "Lembah Takaful Berhad"],
+    ["Kenanga Assurance Berhad (199701234567)\nWording", "Kenanga Assurance Berhad"],
+    ["Kestrel Life Insurance Company of Canada\nWording", "Kestrel Life Insurance Company of Canada"]] as const)
+    assert.equal(printedInsurer(pages(text)), name, text);
+  // Still none: a title, a cover kind, "The Company" alone.
+  for (const text of ["Contents\nGeneral Definitions\nPart A Benefits", "Insurer: The Company", "Group Term Life Insurance\nSchedule"])
+    assert.equal(printedInsurer(pages(text)), null, text);
+});
 test("the fixed list of insurer names is gone", () => {
   const src = readFileSync("lib/ai/extract-policy.ts", "utf8");
   assert.doesNotMatch(src, /function inferInsurer/);
