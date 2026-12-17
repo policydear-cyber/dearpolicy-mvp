@@ -734,7 +734,7 @@ async function countedScheduleRecords(accountId: string): Promise<(ReceiptRecord
     .filter((s) => !!statedCurrencyCode(s.currency) && paymentsPerYear(s.frequency) != null && !isOneOffPremium(s) && !isUnclearFrequency(s) && !isPaymentRecord(s));
   if (!rows.length) return rows;
   const lapsed = await lapsedRecordDocuments(accountId, rows);
-  return rows.filter((row) => {
+  return rows.map((row) => ({ ...row, per_year: paymentsPerYear(row.frequency) })).filter((row) => {
     const doc = row.record_doc_id ? lapsed.get(row.record_doc_id) : undefined;
     return !doc || !lapseIsFor(doc.lapse, { number: row.policy_number, page: row.source_page ?? null, product: row.product_name }, doc.records.filter((o) => o.id !== String(row.id)));
   });
@@ -793,7 +793,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   // A receipt or statement for a premium the policy's schedule already prints is that premium paid, counted once under the
   // schedule's person, whoever the receipt is filed under (TE2 round 38 #1: S$2,140 counted from schedule and receipt).
   const receipts = inForce.filter((row) => isPaymentRecord(row) && !!row.policy_number);
-  const paidAs = receipts.length ? receiptsOfSchedulePremiums(receipts, await countedScheduleRecords(accountId)) : new Map<string, ReceiptRecord>();
+  const paidAs = receipts.length ? receiptsOfSchedulePremiums(receipts.map((row) => ({ ...row, per_year: paymentsPerYear(row.frequency) })), await countedScheduleRecords(accountId)) : new Map<string, ReceiptRecord>();
   const current = inForce.filter((row) => !paidAs.has(String(row.id)));
   const sharedElsewhere = current.filter((row) => !row.family_member_id && row.payer_id && row.payer_id !== member.id && countable(row));
   const own = current.filter((row) => !sharedElsewhere.includes(row));
