@@ -57,7 +57,15 @@ test("a row that prints no amount but a basis says the basis in its words; anyth
   const row = (excerpt: string, why = "no figure printed") => ({ benefit: "Own damage", section: null, pays: "words", figure: { kind: "none", why }, qualifier: null, fromDay: null, maxDays: null, conditions: [],
     source: { documentId: "d1", document: "Motor schedule", page: 1, excerpt } }) as unknown as SummaryRow;
   assert.deepEqual(shortFigure(row("Section 1 Own damage: Market value at the time of loss")), { text: "See the page", note: "pays the market value at the time of loss, as printed" });
-  assert.equal(shortFigure(row("Contents: Reinstatement basis")).note, "pays the reinstatement basis, as printed");
+  assert.equal(shortFigure(row("Own damage: Reinstatement basis")).note, "pays on a reinstatement basis, as printed");
+  assert.equal(shortFigure(row("Own damage: New for old")).note, "pays on a new for old basis, as printed");
+  assert.equal(shortFigure(row("Own damage: paid on the agreed value")).note, "pays the agreed value, as printed");
+  // A qualifier stays beside what it conditions: the page alone says these (Critic on PR 1014).
+  for (const q of ["Own damage: market value or agreed value, whichever is lower", "Own damage: replacement value, subject to depreciation",
+    "Own damage: market value at the time of loss, subject to the sum insured", "Own damage: market value, pro rata to the sum insured",
+    "Own damage: reinstatement cost, if you rebuild within 12 months", "Own damage: reinstatement cost only where rebuilt",
+    "Own damage: new for old for items under 5 years", "Contents: Reinstatement basis"])
+    assert.equal(shortFigure(row(q)).note, "no figure printed", q);
   for (const no of ["Own damage: up to market value", "Own damage: market value less excess S$600", "Market value not covered for vehicles over 10 years", "Own damage: 80% of market value", "Own damage: see schedule"])
     assert.equal(shortFigure(row(no)).note, "no figure printed", no);
   assert.equal(shortFigure(row("Own damage: market value", "printed as not covered")).note, "printed as not covered");

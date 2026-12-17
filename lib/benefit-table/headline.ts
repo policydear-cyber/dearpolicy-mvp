@@ -22,14 +22,28 @@ export type SummaryRow = Pick<TableRow, "benefit" | "section" | "pays" | "figure
 /** How a row with no amount pays, in the document's own words: "market value at the time of loss", "reinstatement cost". */
 const BASIS = /\b(?:(?:current\s+|prevailing\s+)?market\s+value|agreed\s+value|reinstatement(?:\s+(?:value|cost|basis))?|new\s+for\s+old|replacement\s+(?:value|cost)|(?:reasonable\s+)?cost\s+of\s+repairs?|indemnity\s+value)(?:\s+(?:at|as\s+at)\s+the\s+(?:time|date)\s+of\s+(?:the\s+)?(?:loss|damage|accident|claim))?/i;
 /** The printed basis of a row that prints no amount, or null. Never an amount: only the words. */
-export function printedBasis(r: Pick<SummaryRow, "figure">): string | null {
+export function printedBasis(r: Pick<SummaryRow, "figure"> & { benefit?: string; section?: string | null }): string | null {
   if (r.figure.kind !== "none" || r.figure.why !== "no figure printed") return null;
   // The row's own printed line, when the caller has it (a table row does; a row built for a tile may not).
   const line = (r as { source?: { excerpt?: string } | null }).source?.excerpt ?? "";
   // A line that also limits, excludes or takes something off is said by the page alone (fails safe).
   if (/\b(?:not|no|nil|exclud\w*|except\w*|less|minus|deduct\w*|up\s+to|maximum|limit\w*)\b|[$€£¥]|\b(?:RM|SGD|MYR|USD|HKD|AUD|EUR|GBP|S\$)\s?\d|\d\s*%/i.test(line)) return null;
   const m = BASIS.exec(line);
-  return m ? m[0].replace(/\s+/g, " ").toLowerCase() : null;
+  if (!m) return null;
+  // Said only when the line holds nothing else: past the row's own label and the basis, only filler words may remain. A
+  // qualifier ("whichever is lower", "subject to depreciation", "if you rebuild within 12 months", "for items under 5
+  // years") must stay beside what it conditions, so the page alone says it (Critic on PR 1014).
+  const label = new Set(`${r.benefit ?? ""} ${r.section ?? ""}`.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+  const rest = (line.slice(0, m.index) + " " + line.slice(m.index + m[0].length)).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (rest.some((w) => !label.has(w) && !BASIS_FILLER.has(w) && !/^\d+$/.test(w))) return null;
+  return m[0].replace(/\s+/g, " ").toLowerCase();
+}
+/** Words that add nothing to a basis line ("Own damage: paid on the market value basis"). */
+const BASIS_FILLER = new Set(["the", "a", "an", "as", "at", "of", "on", "basis", "pays", "paid", "payable", "is", "will", "be", "benefit", "cover", "section", "part", "item"]);
+/** "pays the market value at the time of loss, as printed"; "pays on a new for old basis, as printed". */
+export function basisNote(basis: string) {
+  const on = /^(new for old|reinstatement)(?: basis)?$/.exec(basis);
+  return on ? `pays on a ${on[1]} basis, as printed` : `pays the ${basis}, as printed`;
 }
 
 /** Coverage shows this many benefits per cover before "All N benefits" (DC 15 Dec: the page was cluttered; it was 8). */
@@ -83,7 +97,7 @@ export function shortFigure(r: SummaryRow): { text: string; note: string | null 
     // A row that pays on a printed basis, not an amount, says that basis (TE2 round 45 #4: "market value at the time of loss"
     // was hidden behind "no figure printed").
     const basis = printedBasis(r);
-    return { text: "See the page", note: basis ? `pays the ${basis}, as printed` : f.why };
+    return { text: "See the page", note: basis ? basisNote(basis) : f.why };
   }
   if (f.kind === "value") return { text: `${m(f)} value`, note: f.asOf ? `as of ${f.asOf}` : "date not stated" };
   if (f.kind === "projected") return { text: `${m(f)} projected`, note: `${f.basis === "non_guaranteed" ? "not guaranteed" : "an illustration"}: not an amount held or payable` };
