@@ -336,6 +336,8 @@ jobs:
         run: npm run policies:benefits-document-name-test
       - name: Condition sentences never start with a filing code
         run: npm run insurance:condition-code-name-test
+      - name: An exclusion outside the fixed causes says what the policy leaves out
+        run: npm run insurance:printed-exclusion-test
       - name: Coverage lists name each document once
         run: npm run policies:distinct-document-names-test
 

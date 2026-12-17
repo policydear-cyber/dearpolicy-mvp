@@ -1012,6 +1012,39 @@ export function applyCoverConditions(args:ApplyArgs):ConditionsResult{
   return {qualifiers,blocked};
 }
 
+/** What an exclusion outside the fixed causes leaves out, in the policy's own words: the printed sentence without its
+ * "We will not pay for any claim arising from" opening ("cosmetic or plastic surgery"), first sentence only, cut at a word.
+ * Null when the quote says nothing past its opening, so a line never reads "does not pay for" with nothing after it.
+ * "a cause the policy names" said nothing a household could use (TE2 r55 #3). */
+const EXCLUSION_HEAD=/^(?:(?:general\s+|specific\s+|policy\s+)?exclusions?|what\s+(?:is|we\s+do)\s+not\s+(?:covered|cover))\s*[:\-\u2013\u2014]?\s*/i;
+const ITEM_MARK=/^(?:\(?[a-z0-9]{1,3}[.)]|[\u2022\u00b7*\-\u2013])\s+/i;
+const NOT_PAY_OPENING=new RegExp(String.raw`^(?:(?:we|the\s+(?:insurer|company)|this\s+(?:policy|plan|cover|benefit)|the\s+(?:policy|plan|cover|benefit)|it)\s+`
+  +String.raw`(?:will|shall|does|do|is|are)\s*(?:not|n[\u2019']t)\s+(?:pay|cover|be\s+liable|provide\s+(?:cover|benefits?))(?:\s+(?:for|in\s+respect\s+of))?`
+  +String.raw`|no\s+(?:benefits?|claims?|payments?|cover)\s+(?:is|are|will\s+be|shall\s+be)\s+(?:payable|paid|provided|admitted|covered)(?:\s+(?:for|in\s+respect\s+of|under\s+this\s+(?:policy|plan)))?`
+  +String.raw`|(?:(?:this|the)\s+(?:policy|plan|cover)\s+)?excludes?|not\s+covered\s*:?)\s*`,"i");
+const CLAIM_LEAD=/^(?:any\s+|a\s+|the\s+)?(?:claims?|loss(?:es)?|expenses?|costs?|charges?|treatments?|benefits?|events?)?\s*(?:(?:directly\s+or\s+indirectly\s+)?(?:arising|resulting|caused|incurred|attributable|due|relating|related|in\s+respect)\s*(?:from|out\s+of|by|to|of|for)?|for|from)\s+/i;
+export function printedExclusion(quote:string|null|undefined):string|null{
+  let text=(quote??"").replace(/\s+/g," ").trim();
+  for(let i=0;i<3;i++)text=text.replace(EXCLUSION_HEAD,"").replace(ITEM_MARK,"").replace(NOT_PAY_OPENING,"");
+  text=text.replace(/^(?:any\s+)?(?:directly\s+or\s+indirectly\s+)?/i,"");
+  const lead=CLAIM_LEAD.exec(text);
+  if(lead&&lead[0].trim().split(/\s+/).length>=2)text=text.slice(lead[0].length);
+  // The first sentence (never cut at a decimal point). Anything cut, a later sentence or words past 140 characters, is
+  // marked "…", so an "unless" or "except" the line cannot hold is never passed off as the whole rule: the printed words
+  // are one click below it.
+  const sentence=text.split(/\.(?!\d)/)[0].trim().replace(/[,;:\s]+$/,"");
+  let more=sentence.length<text.replace(/[.\s]+$/,"").length;
+  text=sentence;
+  if(text.length>140){const cut=text.slice(0,140);text=cut.slice(0,cut.lastIndexOf(" ")>80?cut.lastIndexOf(" "):140).replace(/[,;:\s]+$/,"");more=true;}
+  if(more&&text)text+="\u2026";
+  if(!/[a-z]{3}/i.test(text))return null;
+  // Words that are not the thing left out (a sentence of its own, "We pay …", "If the insured …", "Unless …") never follow
+  // "does not pay for": the line keeps the general wording and the printed words stay below it.
+  if(/^(?:we|you|i|it|our|your|this|that|these|those|if|where|when|whilst|while|unless|except|provided|subject|in\s+the\s+event|the\s+(?:insured|life|policy|plan|company|insurer|policyholder|member|person)|benefits?\s+(?:is|are|will|shall)|[^a-z]*$)\b/i.test(text))return null;
+  // A heading-case first word is lowered ("Cosmetic surgery"), an acronym or a name in capitals stays ("HIV", "EU").
+  return /^[A-Z][a-z]/.test(text)?text[0].toLowerCase()+text.slice(1):text;
+}
+
 /** One stored condition, in the words a person would use.
  *
  * The Benefits page is what makes imperfect extraction acceptable: a rule read
@@ -1024,8 +1057,12 @@ export function describeCondition(condition:CoverCondition){
   const cover=condition.productName?.trim()&&!isCodeName(condition.productName)?condition.productName+": ":"";
   const carve=condition.carveOut?" \u2014 except: "+condition.carveOut.trim():"";
   switch(condition.kind){
-    case "exclusion":
+    case "exclusion":{
+      // A cause outside the fixed list says what the policy prints, not "a cause the policy names" (TE2 r55 #3).
+      const printed=(condition.cause??"other")==="other"?printedExclusion(condition.quote):null;
+      if(printed)return cover+"does not pay for "+printed+carve;
       return cover+"does not pay when the cause is "+CAUSE_WORDS[condition.cause??"other"]+carve;
+    }
     case "waiting_period":
       return cover+"pays nothing in the first "+(usableDays(condition.days)??"(unstated number of)")+" days of the cover"
         +(condition.conditionNames.length?", for "+condition.conditionNames.slice(0,4).join(", "):"")+carve;

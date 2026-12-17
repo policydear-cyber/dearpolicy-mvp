@@ -1,0 +1,63 @@
+/** An exclusion outside DearPolicy's fixed causes is headed by what the policy prints it leaves out ("does not pay for
+ * cosmetic or plastic surgery"), never by "a cause the policy names", which tells a household nothing (TE2 r55 #3). Words
+ * cut from the line are marked "…"; a quote that is not the thing left out keeps the general line. A wording, summary or
+ * blank form is not asked "Whose policy is this?". Made-up conditions; no database, no network, no model. */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { describeCondition, printedExclusion, type CoverCondition } from "@/lib/insurance/cover-conditions";
+
+const c = (quote: string, cause: string | null = "other", carveOut: string | null = null): CoverCondition => ({
+  id: "c", policyId: "p", productName: "Harbour Care Plus", kind: "exclusion", cause, appliesToEvents: [], conditionNames: [],
+  days: null, amount: null, amountBasis: null, scope: null, carveOut, sourcePage: 4, quote, needsReview: false } as CoverCondition);
+
+test("the printed thing left out heads the line, its opening taken off", () => {
+  const cases: [string, string][] = [
+    ["We will not pay for any claim arising from cosmetic or plastic surgery.", "cosmetic or plastic surgery"],
+    ["Cosmetic treatment", "cosmetic treatment"],
+    ["Exclusions: 3. Cosmetic treatment", "cosmetic treatment"],
+    ["No benefit is payable for dental treatment.", "dental treatment"],
+    ["This policy does not cover losses caused by wear and tear or gradual deterioration", "wear and tear or gradual deterioration"],
+    ["The insurer shall not be liable in respect of any expenses incurred for spectacles and contact lenses.", "spectacles and contact lenses"],
+    ["The policy excludes experimental treatment", "experimental treatment"],
+    ["Not covered: (b) Treatment of HIV-related illness", "treatment of HIV-related illness"],
+    ["• HIV or AIDS", "HIV or AIDS"],
+  ];
+  for (const [quote, want] of cases) {
+    assert.equal(printedExclusion(quote), want, quote);
+    assert.equal(describeCondition(c(quote)), "Harbour Care Plus: does not pay for " + want, quote);
+  }
+  // A cause DearPolicy stores with no cause at all reads the same way.
+  assert.equal(describeCondition(c("Cosmetic treatment", null)), "Harbour Care Plus: does not pay for cosmetic treatment");
+});
+
+test("an unless, except or second sentence is kept or marked, never silently cut", () => {
+  assert.equal(printedExclusion("Cosmetic treatment, unless needed after an accident."), "cosmetic treatment, unless needed after an accident");
+  assert.equal(printedExclusion("No benefit is payable for dental treatment; except as stated in Section 4."), "dental treatment; except as stated in Section 4");
+  assert.equal(printedExclusion("Cosmetic treatment. This does not apply to reconstructive surgery after an accident."), "cosmetic treatment\u2026");
+  const long = printedExclusion("Any loss directly or indirectly caused by riot, strike or civil commotion occurring in any country or territory where the government has advised against all travel for any reason at the time of the trip");
+  assert.ok(long!.endsWith("\u2026") && long!.length <= 141, long!);
+  // A decimal point is not a sentence end.
+  assert.equal(printedExclusion("Treatment costing more than 1.5 times the usual fee"), "treatment costing more than 1.5 times the usual fee");
+  // The stored carve-out still follows.
+  assert.equal(describeCondition(c("Cosmetic treatment", "other", "after an accident")), "Harbour Care Plus: does not pay for cosmetic treatment \u2014 except: after an accident");
+});
+
+test("a quote that is not the thing left out keeps the general line", () => {
+  for (const quote of ["We will not pay for:", "", "We pay for cosmetic surgery after an accident", "If the insured travels against medical advice",
+    "Unless agreed in writing", "The insured must tell us within 30 days", "(c)", "Exclusions:"]) {
+    assert.equal(printedExclusion(quote), null, quote);
+    assert.equal(describeCondition(c(quote)), "Harbour Care Plus: does not pay when the cause is a cause the policy names", quote);
+  }
+});
+
+test("a fixed cause keeps its own words, whatever the quote", () => {
+  assert.equal(describeCondition(c("We will not pay for any claim arising from war", "war")), "Harbour Care Plus: does not pay when the cause is war");
+});
+
+test("a reference document is not asked whose policy it is", () => {
+  const route = readFileSync("app/api/benefits/route.ts", "utf8");
+  assert.match(route, /row\.document_role&&REFERENCE_ROLES\.has\(row\.document_role\)\?\{reference:true as const\}/);
+  const page = readFileSync("app/schedule/page.tsx", "utf8");
+  assert.match(page, /condition\.owners&&!condition\.reference\?<> · \{canManageList/);
+});
