@@ -46,13 +46,19 @@ test("the big insurers' own letterheads, and Malaysian and long names, are read 
     ["Kenanga Assurance Berhad (199701234567)\nWording", "Kenanga Assurance Berhad"],
     ["Kestrel Life Insurance Company of Canada\nWording", "Kestrel Life Insurance Company of Canada"]] as const)
     assert.equal(printedInsurer(pages(text)), name, text);
+  // A role word inside a sentence is not a role heading (TE2, PR 1040).
+  assert.equal(printedInsurer(pages("AIA Singapore Private Limited\nSection 1. Hospital benefits: we pay the hospital bill.\nPage 1 of 9 AIA Singapore Private Limited (Reg. No. 201106386R)")), "AIA Singapore Private Limited");
   // Still none: a title, a cover kind, "The Company" alone.
   for (const text of ["Contents\nGeneral Definitions\nPart A Benefits", "Insurer: The Company", "Group Term Life Insurance\nSchedule",
     // A company named once at the top with no insurer word is not proof of the insurer (Critic, PR 1040).
     "AIA Singapore Private Limited\nPolicy Wording",
     "Group Term Life Certificate of Cover\nPolicyholder\nAcme Trading Pte Ltd\nAcme Trading Pte Ltd",
     "Mount Alvernia Hospital Pte Ltd\nTax Invoice\nMount Alvernia Hospital Pte Ltd", "Aon Singapore Pte Ltd\nInsurance Broker\nQuotation\nAon Singapore Pte Ltd",
-    "Acme Trading Pte Ltd\nEmployee Benefits Summary\nAcme Trading Pte Ltd", "Larkspur Freight Pte Ltd\nBenefits overview"])
+    "Acme Trading Pte Ltd\nEmployee Benefits Summary\nAcme Trading Pte Ltd", "Larkspur Freight Pte Ltd\nBenefits overview",
+    // A repeat with no registration cue, or after "Issued to", is the policyholder (Critic, PR 1040).
+    "Sunbird Bakery Pte Ltd\nCertificate of Insurance\nMember: Ann Tan\nLife 100,000\nSunbird Bakery Pte Ltd",
+    "Sunbird Bakery Pte Ltd\nGroup Term Life\nIssued to Sunbird Bakery Pte Ltd\nMember: Ann Tan",
+    "Sunbird Bakery Pte Ltd\nGroup Term Life\nIssued to Sunbird Bakery Pte Ltd (UEN 201912345K)"])
     assert.equal(printedInsurer(pages(text)), null, text);
 });
 test("the fixed list of insurer names is gone", () => {
