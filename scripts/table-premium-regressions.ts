@@ -629,7 +629,8 @@ test("a certificate that plainly prints the employer pays the premium: said so, 
     "Premium is paid by the employer.\nS$30 a month", "Premium is paid by the employer.\nOutpatient: S$500 per year",
     "Group hospital cover: S$38.50 monthly", "Dental: S$12 a month", "Outpatient S$15 per month", "Hospital and surgical S$480 a year",
     "Surgical cover charged S$9 monthly", "Clinic visits: S$12 a month", "Surgical S$22.40 monthly",
-    "Hospital: up to S$20,000 a year, charged S$9 monthly", "Top-up plan: up to S$50,000 a year"].map((l) => l.startsWith("Premium is") ? l : `Group Hospital and Surgical\n${l}\nPremium is paid by the employer.`))
+    "Hospital: up to S$20,000 a year, charged S$9 monthly", "Top-up plan: up to S$50,000 a year",
+    "Up to S$20,000 a year for Cal Reed (child) at S$8 a month.", "Maximum S$480 a year, Spouse S$20 a month"].map((l) => l.startsWith("Premium is") ? l : `Group Hospital and Surgical\n${l}\nPremium is paid by the employer.`))
     assert.equal(employerPaysPremium(no), false, no);
   // The insurer paying benefits is not another premium payer.
   assert.equal(employerPaysPremium("Premium is paid by the employer.\nBenefits are payable by the Company to the insured member."), true);

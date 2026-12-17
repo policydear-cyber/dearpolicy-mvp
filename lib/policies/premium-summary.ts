@@ -280,6 +280,8 @@ const BENEFIT_LIMIT_LINE = /\b(?:up\s+to|limits?|sub-?limits?|maximum|max\.?|rei
 /** ...unless it also names a cost or how one is bought: "Top-up plan up to S$200 a year, deducted from salary". Whose limit it
  * is ("for Ana Reed (employee)", "per insured member", "per family member") is not a payer (TE2 #1006). */
 const COST_LINE = /\b(?:premiums?|contributions?|costs?|charge[sd]?|charging|fees?|rates?|price|payable|pay|paid|billed|levied|giro|deduct\w*|salary|payroll|optional|voluntary|additional|top-?up|buy|purchase\w*|plans?)\b/i;
+/** Two recurring figures on one line: a limit and a price ("Up to S$20,000 a year for Cal (child) at S$8 a month"; TE2 + Critic #1006). */
+const TWO_RECURRING = new RegExp(`${RECURRING_AMOUNT.source}[\\s\\S]*?${RECURRING_AMOUNT.source}`, "i");
 /** Anything paid by or from someone the line does not show is the employer ("payable by the member", "borne by Mr Tan",
  * "deducted from your pay"); the insurer paying benefits ("payable by the insurer", "by the Company", "by us") is not a
  * payer of premium (Critic #956). */
@@ -297,7 +299,7 @@ export function employerPaysPremium(text: string): boolean {
   // A recurring figure vetoes unless its line is a benefit limit ("Hospital: up to S$20,000 a year for Ana Reed (employee)")
   // naming no cost (TE2 #1006: group certificates print yearly limits). A line with no limit word ("Outpatient: S$500 per
   // year", "Dental: S$12 a month") still vetoes: it may be a price (Critic #1006).
-  const recurring = text.split(/\n+/).some((l) => RECURRING_AMOUNT.test(l) && !(BENEFIT_LIMIT_LINE.test(l) && !COST_LINE.test(l)));
+  const recurring = text.split(/\n+/).some((l) => RECURRING_AMOUNT.test(l) && !(BENEFIT_LIMIT_LINE.test(l) && !COST_LINE.test(l) && !TWO_RECURRING.test(l)));
   if (SELF_PAYS_ANY.test(joined) || PREMIUM_AMOUNT.test(joined) || AMOUNT_THEN_PREMIUM.test(text) || recurring) return false;
   if (runs.some((s) => PREMIUM_WORD.test(s) && !EMPLOYER_PAYS.test(s) && /\b(?:paid|payable|borne|funded|deducted)\b/i.test(s) && SELF_PAYS_PARTY.test(s))) return false;
   // Any premium said to be paid by or from someone who is not the employer ("payable by the member", "borne by Mr Tan").
