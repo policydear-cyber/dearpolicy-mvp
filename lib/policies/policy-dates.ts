@@ -160,7 +160,10 @@ export function policyDates(contract: DatedContract, covers: DatedCover[], payme
   const ends: End[] = own.flatMap((c) => { const day = dayOf(c.endDate); return day == null ? [] : [{ day, name: c.name, documentId: c.documentId, page: c.page }]; });
   // A policy no cover line dates falls back to its document's printed expiry or renewal date, else to the date a renewal
   // notice or statement of the same policy prints.
-  if (!ends.length) for (const d of contract.documents) { const day = dayOf(d.renewal_or_expiry_date); if (day != null) ends.push({ day, name: contract.name, documentId: d.id, page: null }); }
+  // A document whose printed start is after today (next period's renewal statement or notice) does not date today's cover
+  // while another of the policy's dated documents has started (TE2 round 52 #1, the path with no benefit table).
+  const startedDated = contract.documents.some((d) => dayOf(d.renewal_or_expiry_date) != null && (dayOf(d.effective_date) ?? Infinity) <= today);
+  if (!ends.length) for (const d of contract.documents) { const day = dayOf(d.renewal_or_expiry_date); if (day != null && !(startedDated && (dayOf(d.effective_date) ?? -Infinity) > today)) ends.push({ day, name: contract.name, documentId: d.id, page: null }); }
   if (!ends.length) for (const d of contract.renewalPapers ?? []) { const day = dayOf(d.renewal_or_expiry_date); if (day != null) ends.push({ day, name: contract.name, documentId: d.id, page: null }); }
   const starts = [...own.map((c) => dayOf(c.startDate)), ...contract.documents.map((d) => dayOf(d.effective_date))].filter((d): d is number => d != null);
   const startedOn = starts.length ? isoOf(Math.min(...starts)) : null;

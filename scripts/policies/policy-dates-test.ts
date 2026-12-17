@@ -231,5 +231,19 @@ test("Life stages' Renewed? link lands on Home's Policy dates, which scrolls int
   // The sticky desktop header never covers the heading it scrolled to.
   assert.match(readFileSync("app/globals.css", "utf8"), /\.home-dates \{ scroll-margin-top: 96px;/);
 });
+test("no benefit table: a renewal statement starting after today doesn't set Cover until while the schedule has started (TE2 round 52 #1)", () => {
+  const c = contract("k1", [doc("sched", { effective_date: "2026-03-01", renewal_or_expiry_date: "2027-02-28" }), doc("renew", { effective_date: "2027-03-01", renewal_or_expiry_date: "2028-02-29" })]);
+  const r = policyDates(c, [], [], TODAY);
+  assert.equal(r.endsOn, "2027-02-28");
+  assert.equal(r.source?.documentId, "sched");
+  // Once the renewal has started, it is the cover in force.
+  assert.equal(policyDates(c, [], [], day("2027-03-02")).endsOn, "2028-02-29");
+  // With no started dated document, the later one still dates the policy (nothing to fall back to).
+  const only = contract("k2", [doc("renew", { effective_date: "2027-03-01", renewal_or_expiry_date: "2028-02-29" })]);
+  assert.equal(policyDates(only, [], [], TODAY).endsOn, "2028-02-29");
+  // A document with no printed start is never set aside.
+  const undated = contract("k3", [doc("sched", { effective_date: "2026-03-01", renewal_or_expiry_date: "2027-02-28" }), doc("other", { renewal_or_expiry_date: "2028-02-29" })]);
+  assert.equal(policyDates(undated, [], [], TODAY).endsOn, "2028-02-29");
+});
 if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
 console.log(`policy-dates: ${passed} passed`);
