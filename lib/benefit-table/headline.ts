@@ -82,9 +82,16 @@ export function printedLength(r: Pick<SummaryRow, "figure" | "benefit">): string
   const line = ((r as { source?: { excerpt?: string } | null }).source?.excerpt ?? "").replace(/\s+/g, " ").trim();
   const at = PERIOD_ROW.exec(line);
   if (!at) return null;
-  const value = line.slice(at.index + at[0].length).replace(/^[\s:|\-\u2013\u2014]+/, "").replace(/[\s.;,]+$/, "");
-  if (!value || value.length > 80 || !LENGTH.test(value) || /[$€£¥]|\b(?:RM|SGD|MYR|USD|HKD|AUD|EUR|GBP|S\$)\s?\d/i.test(value) || PERIOD_ROW.test(value)) return null;
-  return value.charAt(0).toUpperCase() + value.slice(1);
+  // The value must START with the length (Critic on PR 1021: an allow-list), cut at the next cell or sentence: only what
+  // directly follows the length is kept, as its condition ("from the rider start date"). Any other digit group left (an
+  // amount, a second length, another person's) and nothing is said.
+  const rest = line.slice(at.index + at[0].length).replace(/^\s*(?:[:|\-\u2013\u2014]\s*)?(?:(?:is|of)\s+)?/i, "");
+  const cell = rest.split(/\s*[|;]\s*|(?<=[a-z0-9)])\.\s+|\.$/i)[0].replace(/[\s,]+$/, "");
+  const len = /^\d{1,4}\s*(?:calendar\s+|working\s+|business\s+|consecutive\s+)?(?:days?|weeks?|months?|years?)\b/i.exec(cell);
+  if (!len || cell.length > 80) return null;
+  const tail = cell.slice(len[0].length);
+  if (/\d/.test(tail) || PERIOD_ROW.test(tail) || !/^(?:\s+(?:from|after|following|of|since|before)\b[^,]*)?$/i.test(tail)) return null;
+  return cell;
 }
 /** Words that add nothing to a basis line ("Own damage: paid on the market value basis"). */
 const BASIS_FILLER = new Set(["the", "a", "an", "as", "at", "of", "on", "basis", "pays", "paid", "payable", "is", "will", "be", "benefit", "cover", "section", "part", "item"]);
