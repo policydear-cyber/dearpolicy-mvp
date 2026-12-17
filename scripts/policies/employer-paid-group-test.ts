@@ -35,7 +35,7 @@ async function main() {
       await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, page]);
       return pid;
     };
-    const paid = await cert("GH-4410", "GROUP HOSPITAL AND SURGICAL CERTIFICATE\nPolicy no. GH-4410\nInsured: Ana Reed, Ben Reed\nRoom and board: up to S$300 a day\nHospital: up to S$20,000 a year\nOutpatient: S$500 per year\nThe premium is paid by the employer.");
+    const paid = await cert("GH-4410", "GROUP HOSPITAL AND SURGICAL CERTIFICATE\nPolicy no. GH-4410\nInsured: Ana Reed, Ben Reed\nRoom and board: up to S$300 a day\nHospital: up to S$20,000 a year for Ana Reed (employee).\nHospital: up to S$20,000 a year for Ben Reed (spouse).\nOutpatient: limit S$500 a year for each insured member.\nThe premium is paid by the employer.");
     const cover = (documentId: string, number: string) => ({ product: "Group Hospital and Surgical", cover: "Group Hospital and Surgical", plan: null, policyNumber: number, premium: null, premiumFrequency: null,
       currency: "SGD", premiumCurrency: null, premiumNote: null, firstYearPremium: null, firstYearFrom: null, startDate: null, endDate: null, documentPeriodFrom: null, documentPeriodTo: null,
       documentKind: "personal_proof" as const, source: { documentId, document: "Certificate", page: 1, excerpt: "" }, premiumSource: null, ended: null });

@@ -275,10 +275,11 @@ const PREMIUM_AMOUNT = new RegExp(String.raw`\b(?:premiums?|contributions?|giro|
  * line's heading is a different thing. */
 const AMOUNT_THEN_PREMIUM = new RegExp(String.raw`${MONEY}[\d,.]*[^.;\n]{0,40}?\b(?:premiums?|contributions?|giro|deducted|payable)\b`, "i");
 const RECURRING_AMOUNT = new RegExp(String.raw`${MONEY}[\d,.]*\s*(?:(?:per|a|an|each|\/)\s*(?:month|year|annum|quarter|mth|yr)\b|(?:monthly|annually|yearly|quarterly|p\.?\s?a\.?)(?![a-z]))`, "i");
-/** A line that is a benefit's limit: what is covered, not what is paid for it. */
-const BENEFIT_LIMIT_LINE = /\b(?:up\s+to|limits?|maximum|max\.?|sub-?limits?|hospital\w*|outpatient|inpatient|room|board|surgical|surgery|clinic\w*|dental|treatment|specialist|consultation|reimburs\w*|claims?|benefits?)\b/i;
-/** ...unless it also names a cost or someone who might pay: "Dependant cover: S$35 per month", "Spouse plan S$20 a month". */
-const COST_OR_PAYER_LINE = /\b(?:premiums?|contributions?|costs?|charges?|fees?|rates?|price|payable|pay|paid|giro|deduct\w*|salary|payroll|dependa?ants?|spouses?|child(?:ren)?|family|employees?|members?|optional|voluntary|additional|top-?up|buy|purchase\w*|plans?)\b/i;
+/** A line that is a benefit's limit, told by its limit word (Critic #1006: "Dental: S$12 a month" is a price, not a limit). */
+const BENEFIT_LIMIT_LINE = /\b(?:up\s+to|limits?|sub-?limits?|maximum|max\.?|reimburs\w*)\b/i;
+/** ...unless it also names a cost or how one is bought: "Top-up plan up to S$200 a year, deducted from salary". Whose limit it
+ * is ("for Ana Reed (employee)", "per insured member", "per family member") is not a payer (TE2 #1006). */
+const COST_LINE = /\b(?:premiums?|contributions?|costs?|charge[sd]?|charging|fees?|rates?|price|payable|pay|paid|billed|levied|giro|deduct\w*|salary|payroll|optional|voluntary|additional|top-?up|buy|purchase\w*|plans?)\b/i;
 /** Anything paid by or from someone the line does not show is the employer ("payable by the member", "borne by Mr Tan",
  * "deducted from your pay"); the insurer paying benefits ("payable by the insurer", "by the Company", "by us") is not a
  * payer of premium (Critic #956). */
@@ -293,9 +294,10 @@ export function employerPaysPremium(text: string): boolean {
   // Veto checks read the document as one run of text, so a label and its figure on separate lines are seen together.
   const joined = text.replace(/\s+/g, " ");
   const runs = joined.split(/(?<=[.;])\s+/);
-  // A recurring figure vetoes unless its line is a benefit limit ("Hospital: up to S$20,000 a year", "Outpatient: S$500 per
-  // year") naming no one who might pay and no cost (TE2 #1006: most group certificates print yearly limits).
-  const recurring = text.split(/\n+/).some((l) => RECURRING_AMOUNT.test(l) && !(BENEFIT_LIMIT_LINE.test(l) && !COST_OR_PAYER_LINE.test(l)));
+  // A recurring figure vetoes unless its line is a benefit limit ("Hospital: up to S$20,000 a year for Ana Reed (employee)")
+  // naming no cost (TE2 #1006: group certificates print yearly limits). A line with no limit word ("Outpatient: S$500 per
+  // year", "Dental: S$12 a month") still vetoes: it may be a price (Critic #1006).
+  const recurring = text.split(/\n+/).some((l) => RECURRING_AMOUNT.test(l) && !(BENEFIT_LIMIT_LINE.test(l) && !COST_LINE.test(l)));
   if (SELF_PAYS_ANY.test(joined) || PREMIUM_AMOUNT.test(joined) || AMOUNT_THEN_PREMIUM.test(text) || recurring) return false;
   if (runs.some((s) => PREMIUM_WORD.test(s) && !EMPLOYER_PAYS.test(s) && /\b(?:paid|payable|borne|funded|deducted)\b/i.test(s) && SELF_PAYS_PARTY.test(s))) return false;
   // Any premium said to be paid by or from someone who is not the employer ("payable by the member", "borne by Mr Tan").
