@@ -129,6 +129,9 @@ test("a card of several rows whose sum is read from a limit row's own line says 
   assert.equal(headLimit(plan, [row({ benefit: "Hospital and surgical", figure: { kind: "printed", amount: 500000, currency: "HKD", unit: "lump_sum" }, source: at }), room]), null);
   assert.equal(headLimit(plan, [limit, { ...limit, benefit: "Surgical" } as R]), null);
   assert.equal(headLimit(plan, [limit]), null);
+  // Critic #1003: a limit that is itself conditioned keeps the head bare.
+  for (const o of [{ perUnit: "per condition" }, { maxDays: 30 }, { fromDay: 3 }, { qualifier: "in a private hospital" }, { percent: 50 }, { combinedLimit: true }, { base: 1 }, { valueAt: { age: 60 } }])
+    assert.equal(headLimit(plan, [{ ...limit, ...o } as R, room]), null, JSON.stringify(o));
   assert.equal(headLimit({ ...plan, source: src }, [limit, room]), null, "no printed line for the sum: bare");
   const page = readFileSync("components/benefit-table-coverage.tsx", "utf8");
   assert.match(page, /const limitHead=restated\?null:headLimit\(cover,rows\);/);

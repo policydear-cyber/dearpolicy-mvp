@@ -73,7 +73,10 @@ export function headLimit(cover: CoverLike & { source: Source & { excerpt?: stri
   if (!own) return null;
   const hits = rows.filter((r) => r.figure.kind === "printed" && r.figure.amount === cover.sumInsured && (r.figure.currency ?? null) === (cover.currency ?? null)
     && r.pays === "up_to" && r.figure.unit === "up_to" && shortFigure(r).text.startsWith("Up to ")
-    && r.source.documentId === cover.source.documentId && r.source.page === cover.source.page && line(r.source) === own);
+    && r.source.documentId === cover.source.documentId && r.source.page === cover.source.page && line(r.source) === own
+    // A limit that is itself conditioned (per condition, for 30 days, in a private hospital, a share) is never the card's
+    // plain limit: the head stays bare (Critic #1003).
+    && !r.perUnit && !r.qualifier && r.fromDay == null && r.maxDays == null && !r.valueAt && r.percent == null && !r.base && !r.combinedLimit && !r.coverEnded && !r.notInForce);
   if (hits.length !== 1) return null;
   const f = hits[0].figure;
   return { period: f.kind === "printed" && f.period ? periodWords(f.period) : null };
