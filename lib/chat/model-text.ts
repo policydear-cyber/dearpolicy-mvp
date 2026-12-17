@@ -88,7 +88,7 @@ const FUNCTION_WORDS = /\b(?:the|a|an|is|are|was|were|be|your|you|to|of|and|or|f
 // English verb of paying or covering and no function word of another language (TE2 #1037, #1043). Nouns other languages
 // borrow ("policy", "insurance") never count, and "pays" never alone with French "le"/"la".
 const ENGLISH_VERBS = /\b(?:pays|paid|covers|covered)\b/i;
-const FOREIGN_FUNCTION_WORDS = /\b(?:ang|ni|ay|ng|sa|mga|ki|ka|ke|hai|hain|karti|karta|anda|yang|dengan|dan|untuk|bayar|membayar|polisi|asuransi|insurans|le|la|les|est|du|des|et|une|el|los|las|es|del|que|para|der|die|das|und|ist)\b/i;
+const FOREIGN_FUNCTION_WORDS = /\b(?:ang|ni|ay|ng|sa|kay|mga|ki|ka|ke|hai|hain|karti|karta|anda|yang|dengan|dan|untuk|bayar|membayar|polisi|asuransi|insurans|le|la|les|est|du|des|et|une|el|los|las|es|del|que|para|der|die|das|und|ist)\b/i;
 
 /** Why `text` must not reach the household, or null when it may. */
 export function modelProseProblem(text: unknown, check: ProseCheck): string | null {
@@ -111,8 +111,15 @@ export function modelProseProblem(text: unknown, check: ProseCheck): string | nu
   // Other scripts only as the proof prints them; a sentence of another language never.
   for (const m of t.matchAll(/[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}\s]+/gu)) if (!proof.includes(m[0])) return "other script";
   const sentences = t.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+  // A person's name is never a word of another language: "Ng", "Ang", "Yang" and "Le" are common surnames (TE2 #1043). A
+  // household member's name, or a capitalised word the proof itself prints capitalised, is left out before that check.
+  const nameWords = new Set((check.names ?? []).flatMap((n) => n.toLowerCase().split(/[^\p{L}-]+/u).flatMap((w) => [w, ...w.split("-")])).filter(Boolean));
+  // Only a capitalised word is a name (TE2 #1045: a lowercase "ng" is still Tagalog, even in a household with an Ng). The
+  // proof may print the name in capitals ("LIFE ASSURED: NG MEI LING").
+  const printedName = (w: string) => new RegExp(`(?<![\\p{L}])(?:${w}|${w.toUpperCase()})(?![\\p{L}])`, "u").test(proof);
+  const withoutNames = (s: string) => s.replace(/[\p{L}]+(?:-[\p{L}]+)*/gu, (w) => /^\p{Lu}/u.test(w) && (nameWords.has(w.toLowerCase()) || printedName(w)) ? " " : w);
   // Round 11: a clause after a colon is checked on its own ("... prints about that: Polisi anda akan membayar sepenuhnya.").
-  for (const s of sentences.flatMap((x) => x.split(/(?<=:)\s+/))) if (s.split(/\s+/).length >= 4 && /^[\p{Script=Latin}\p{Script=Common}\s]+$/u.test(s) && !FUNCTION_WORDS.test(s) && !(ENGLISH_VERBS.test(s) && !FOREIGN_FUNCTION_WORDS.test(s))) return "another language";
+  for (const s of sentences.flatMap((x) => x.split(/(?<=:)\s+/))) if (s.split(/\s+/).length >= 4 && /^[\p{Script=Latin}\p{Script=Common}\s]+$/u.test(s) && !FUNCTION_WORDS.test(s) && !(ENGLISH_VERBS.test(s) && !FOREIGN_FUNCTION_WORDS.test(withoutNames(s)))) return "another language";
   const seen = new Set<string>();
   for (const s of sentences) { const k = norm(s); if (k.length >= 20 && seen.has(k)) return "repeated"; seen.add(k); }
   if ((!check.fragment && !/[.!)"”’]$/.test(t)) || /\b(?:and|or|the|of|to|a|an|with|than|by|for|but)\s*[.!?]?$/i.test(t)) return "cut off";
