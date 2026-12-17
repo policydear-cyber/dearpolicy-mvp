@@ -126,6 +126,19 @@ test("a share printed in the row's words is said as printed, not explained (TE2 
   // Another reason keeps its own words.
   assert.equal(shortFigure(row("Co-payment", "Co-payment: you pay 20% of each bill", "no figure printed")).note, "no figure printed");
 });
+test("a trip-length row shows its printed longest trip (TE2 round 48 #5)", () => {
+  const row = (benefit: string, excerpt: string, why = "no figure printed") => ({ benefit, section: null, pays: "words", figure: { kind: "none", why }, qualifier: null, fromDay: null, maxDays: null, conditions: [],
+    source: { documentId: "d1", document: "Travel policy", page: 1, excerpt } }) as unknown as SummaryRow;
+  assert.deepEqual(shortFigure(row("Each trip", "Each trip up to 90 days.")), { text: "See the page", note: "up to 90 days, as printed" });
+  assert.equal(shortFigure(row("Maximum trip duration", "Maximum trip duration: 183 days")).note, "183 days, as printed");
+  assert.equal(shortFigure(row("Duration of each journey", "Duration of each journey - not exceeding 60 consecutive days")).note, "not exceeding 60 consecutive days, as printed");
+  // A condition, a second figure, an amount, another row's words or not a trip row: unchanged.
+  for (const [b, e] of [["Each trip", "Each trip up to 90 days, or 30 days for trips to the USA"], ["Each trip", "Each trip up to 90 days for insured persons under 70"],
+    ["Each trip", "Each trip up to 90 days. Extensions: none"], ["Each trip", "Each trip up to 90 days; 45 days for cruises"], ["Each trip", "Trip cancellation: up to 90 days"],
+    ["Each trip", "Each trip: S$10,000"], ["Trip cancellation", "Each trip up to 90 days"], ["Each trip", "Each trip up to 12 months"], ["Each trip", "Each trip after 90 days"]])
+    assert.equal(shortFigure(row(b, e)).note, "no figure printed", e);
+  assert.equal(shortFigure(row("Each trip", "Each trip up to 90 days", "printed as not covered")).note, "printed as not covered");
+});
 test("no key rows from an empty cover", () => assert.deepEqual(keyBenefits([]), []));
 
 test("amounts are worded as printed, never changed", () => {

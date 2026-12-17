@@ -101,6 +101,20 @@ export function printedLength(r: Pick<SummaryRow, "figure" | "benefit">): string
   if (/\d/.test(tail) || PERIOD_ROW.test(tail) || !/^(?:\s+(?:from|after|following|of|since|before)\b[^,]*)?$/i.test(tail)) return null;
   return cell;
 }
+/** A row that is the longest a trip may last: "Each trip", "Maximum trip duration", "Duration of each journey". */
+const TRIP_ROW = /\b(?:(?:each|per|any|one|maximum|max\.?)\s+(?:trip|journey)|(?:trip|journey|travel)\s+(?:duration|length)|duration\s+of\s+(?:each\s+|any\s+|one\s+|a\s+)?(?:trip|journey))\b/i;
+const TRIP_WORDS = new Set(["each", "per", "any", "one", "a", "maximum", "max", "trip", "journey", "travel", "duration", "length", "of", "the", "insured"]);
+/** The printed longest trip of a trip-length row ("Each trip up to 90 days" -> "up to 90 days"), or null: one short line,
+ * a label of trip words only, then one length in days and nothing after it (TE2 round 48 #5). */
+export function printedTripLength(r: Pick<SummaryRow, "figure" | "benefit">): string | null {
+  if (r.figure.kind !== "none" || r.figure.why !== "no figure printed" || !TRIP_ROW.test(r.benefit ?? "")) return null;
+  const line = ((r as { source?: { excerpt?: string } | null }).source?.excerpt ?? "").replace(/\s+/g, " ").trim().replace(/[.\s]+$/, "");
+  if (!line || line.length > 80 || /[;|]|\.\s/.test(line)) return null;
+  const m = /^([^\d:]*?)\s*(?:[:\-\u2013\u2014]\s*)?(?:(?:is|of)\s+)?((?:up\s+to|not\s+exceeding|a\s+maximum\s+of|maximum(?:\s+of)?)\s+)?(\d{1,3}\s+(?:consecutive\s+)?days?)$/i.exec(line);
+  if (!m || !TRIP_ROW.test(m[1])) return null;
+  if (!m[1].toLowerCase().replace(/[^a-z]+/g, " ").trim().split(" ").every((w) => TRIP_WORDS.has(w))) return null;
+  return `${m[2] ? m[2].trim().toLowerCase() + " " : ""}${m[3]}`;
+}
 /** Why a row says nothing more than that it pays a share printed in its words (assemble.ts baseFigure). */
 export const WORDS_SHARE_WHY = "paid as a share printed in the row's words, with no amount worked out: see the document";
 /** Words that make a printed share conditional or limited: such a line is said by the page alone (fails safe). */
@@ -198,7 +212,8 @@ export function shortFigure(r: SummaryRow): { text: string; note: string | null 
     const length = printedLength(r);
     // A share printed in the row's words is said as printed, not explained (TE2 round 48 #3).
     const share = printedShare(r);
-    return { text: "See the page", note: length ? `${length}, as printed` : share ? `${share}, as printed` : basis ? basisNote(basis) : f.why };
+    const trip = printedTripLength(r);
+    return { text: "See the page", note: length ? `${length}, as printed` : trip ? `${trip}, as printed` : share ? `${share}, as printed` : basis ? basisNote(basis) : f.why };
   }
   if (f.kind === "value") return { text: `${m(f)} value`, note: f.asOf ? `as of ${f.asOf}` : "date not stated" };
   if (f.kind === "projected") return { text: `${m(f)} projected`, note: `${f.basis === "non_guaranteed" ? "not guaranteed" : "an illustration"}: not an amount held or payable` };
