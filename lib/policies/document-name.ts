@@ -70,6 +70,24 @@ export function documentName(doc:{product_name:string|null;original_filename:str
   return (insurer?`${insurer} ${kind}`:kind.charAt(0).toUpperCase()+kind.slice(1))+(ending?` (ending ${ending})`:"");
 }
 
+/** Each listed document's name, told apart where two in the same list read the same ("Term 20" schedule and "Term 20"
+ * endorsement): by what each is ("Term 20 (endorsement)"), and only where two of one kind still share it by their place
+ * in the list ("Term 20 (policy schedule 1 of 2)"). A list naming one title twice reads as a mistake (TE2 r52 #3). Names
+ * that are already different are left exactly as documentName gives them. */
+export function distinctDocumentNames<D extends {id:string;file:Parameters<typeof documentName>[0]}>(docs:readonly D[]):Map<string,string>{
+  const groups=new Map<string,D[]>();
+  for(const d of docs){const n=documentName(d.file);groups.set(n,[...(groups.get(n)??[]),d]);}
+  const out=new Map<string,string>();
+  for(const [name,same] of groups){
+    if(same.length<2){out.set(same[0].id,name);continue;}
+    for(const d of same){
+      const kind=documentKind(d.file.document_role),sameKind=same.filter(x=>documentKind(x.file.document_role)===kind);
+      out.set(d.id,`${name} (${kind}${sameKind.length>1?` ${sameKind.indexOf(d)+1} of ${sameKind.length}`:""})`);
+    }
+  }
+  return out;
+}
+
 /** An all-capitals underscore name ("SGGRP_COI_APP", "POL_SCHED_V2"): a system code, where "HSBC_Life_2025" is a chosen name. */
 function upperCode(base:string):boolean {return isCodeName(base)&&!/\p{Ll}/u.test(base);}
 

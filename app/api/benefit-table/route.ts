@@ -6,7 +6,8 @@ import { figureText } from "@/lib/benefit-table/assemble";
 import { holdReason, tableFor } from "@/lib/benefit-table/service";
 import { scheduleRequestDrain } from "@/lib/jobs/request-drain";
 import { malwareScanningIntentionallyDisabled } from "@/lib/scanning/adapter";
-import { documentName } from "@/lib/policies/inventory";
+import { distinctDocumentNames } from "@/lib/policies/document-name";
+import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { scheduleLinesFor } from "@/lib/ledger/schedule-lines";
 import { readingFor, STILL_READING } from "@/lib/benefit-table/person-reading";
@@ -14,6 +15,7 @@ import { readingLinksSql } from "@/lib/benefit-table/person-reading-sql";
 import { readingCacheReady } from "@/lib/policies/read-failures";
 /** Roles of documents that set out terms and never name whose cover it is (Coverage empty state, round 28). */
 const TERMS_ROLES=new Set(["policy_wording","product_summary","scheme_terms"]);
+const NO_COVER_PAPER=new Set([...NO_COVER_READING_ROLES,"claim_receipt","claim_form"]);
 
 export const runtime="nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -48,7 +50,12 @@ export async function GET(request:NextRequest){
       .then(r=>r.map(x=>({doc:String(x.doc),member:String(x.member)}))).catch(()=>[]):[];
     // Each document by the name the household knows it by (the Documents page and chat use the same), never a made-up file name.
     // ID numbers in quotes and excerpts are masked as chat masks them; row and link keys are left exactly as stored.
-    return NextResponse.json(maskShownText({enabled:true,documents:documents.map(d=>({id:d.id,name:documentName(d.file),state:d.state,
+    // Two documents of one list that share a title (a schedule and its endorsement) are told apart by kind (TE2 r52 #3).
+    const names=distinctDocumentNames(documents),nameOf=(d:{id:string})=>names.get(d.id)!;
+    return NextResponse.json(maskShownText({enabled:true,documents:documents.map(d=>({id:d.id,name:nameOf(d),state:d.state,
+      // A paper that holds no cover (a receipt, a renewal or annual statement, a letter, a bill): saying it "isn't shown on
+      // this page" tells the household nothing, so the page leaves it out of that line (TE2 r52 #4).
+      ...(NO_COVER_PAPER.has(d.file.document_role??"")?{noCover:true as const}:{}),
       // A document of terms only (a wording, a product summary, a scheme's terms): it never names whose cover it is, so a
       // household holding only these is told to add the schedule, not to upload a wording it has (round 28).
       ...(TERMS_ROLES.has(d.file.document_role??"")?{terms:true as const}:{}),
@@ -57,7 +64,7 @@ export async function GET(request:NextRequest){
       // Read with pages it could not read: those pages, which the page names (Critic and TE #404).
       ...(d.unreadPages?.length?{unreadPages:d.unreadPages}:{})})),
       people:table.people.map(p=>({...p,rows:p.rows.map(r=>({...r,figureText:figureText(r.figure)})),scheduleLines:lines.filter(l=>l.familyMemberId===p.id).map(l=>({policyId:l.policyId,category:l.category})),
-        reading:readingFor(p.id,documents.map(d=>({id:d.id,name:documentName(d.file),state:d.state})),readingLinks)})),
+        reading:readingFor(p.id,documents.map(d=>({id:d.id,name:nameOf(d),state:d.state})),readingLinks)})),
       covers:[...new Map(table.people.flatMap(p=>p.covers).map(c=>[c.coverKey,{key:c.coverKey,product:c.product,cover:c.cover,plan:c.plan,riderOf:c.riderOf??null}])).values()],
       unmatchedCovers:table.unmatchedCovers,ambiguousCovers:table.ambiguousCovers,illustrationCovers:table.illustrationCovers,
       unlinkedSections:table.unlinkedSections.map(u=>({...u,chosenBy:chosenBy.get(u.section.key)??null})),
