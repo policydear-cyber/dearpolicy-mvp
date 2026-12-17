@@ -92,8 +92,12 @@ test("a sentence of its own, a list's opening or a clause filed as an exclusion 
     "We will not pay for liability arising directly or indirectly from any of the following:",
     "Liability arising from the following: (a) war",
     "for which no compensation is payable",
+    "Circumstances that are not covered",
+    "Any claim arising during the waiting period",
+    "Within 30 days of the start date",
   ]) assert.equal(printedExclusion(quote), null, quote);
   assert.equal(printedExclusion("Kidney donation is excluded."), "kidney donation");
+  assert.equal(printedExclusion("On-duty military service"), "on-duty military service");
   assert.equal(printedExclusion("Rest cures are specifically excluded from cover"), "rest cures");
   assert.equal(printedExclusion("Fractures of toe and foot are not covered."), "fractures of toe and foot");
   assert.equal(printedExclusion("Partial removal of the small intestine is excluded in this benefit."), "partial removal of the small intestine");

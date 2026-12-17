@@ -1044,7 +1044,9 @@ export function printedExclusion(quote:string|null|undefined):string|null{
   if(!/[a-z]{3}/i.test(text))return null;
   // Words that are not the thing left out (a sentence of its own, "We pay …", "If the insured …", "Unless …") never follow
   // "does not pay for": the line keeps the general wording and the printed words stay below it.
-  if(/^(?:we|you|i|it|our|your|this|that|these|those|if|where|when|whilst|while|unless|except|provided|subject|in\s+the\s+event|for|which|whom|whose|to|of|by|with|from|on|at|as|and|or|but|the\s+(?:insured|life|policy|plan|company|insurer|policyholder|member|person)|benefits?\s+(?:is|are|will|shall)|[^a-z]*$)\b/i.test(text))return null;
+  if(/^(?:we|you|i|it|our|your|this|that|these|those|if|where|when|whilst|while|unless|except|provided|subject|in\s+the\s+event|for|which|whom|whose|to|of|by|with|from|on|at|as|and|or|but|during|within|after|before|outside|in|inside|until|throughout|the\s+(?:insured|life|policy|plan|company|insurer|policyholder|member|person)|benefits?\s+(?:is|are|will|shall)|[^a-z]*$)(?![\w-])/i.test(text))return null;
+  // A strip that leaves a dangling relative word ("circumstances that") reads wrongly after "does not pay for" (Critic #1076).
+  if(/\b(?:that|which|who|whom|whose|where)\s*\u2026?$/i.test(text))return null;
   // A sentence of its own that the reader filed as an exclusion ("the 30-day Grace Period … expires", "all attached riders
   // will be terminated", "… shall entitle the Company to terminate") is not a thing left out: its own verb, outside a
   // "which …"/"unless …" clause, keeps the general line (Live #1073).
