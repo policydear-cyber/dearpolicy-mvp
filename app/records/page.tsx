@@ -71,7 +71,7 @@ function PersonPremiums({ person, step, people }: { person: Person; step: "owner
   return <section className="section premium-breakdown-panel">
     <div className="section-heading"><div><h2>{person.display_name}</h2>
       {/* Premiums left out with a reason get no line here: "Not counted in the total" right below says it (TE2 round 44 #4). */}
-      {!p.totals.length&&!leftOutOnly&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":sharedHeadline?sharedElsewhereHeadline(person.display_name,p.countedElsewhere!,p.missing.length>0):p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.employerPaidLine?p.employerPaidLine:"No premium found yet."}</p>}</div></div>
+      {!p.totals.length&&!leftOutOnly&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":sharedHeadline?sharedElsewhereHeadline(person.display_name,p.countedElsewhere!,p.missing.length>0||p.oneOff.length>0):p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.employerPaidLine?p.employerPaidLine:"No premium found yet."}</p>}</div></div>
     {p.totals.length>0&&<PersonTotal p={p}/>}
     {shared&&<p className="note" data-testid="premium-shared-with">{shared}</p>}
     <div className="premium-breakdown-list">
@@ -80,7 +80,6 @@ function PersonPremiums({ person, step, people }: { person: Person; step: "owner
       {/* No upload is asked for a premium that is on file but left out (lapsed, employer-paid, two documents that disagree): the note says why (TE2, PR 1017). */}
       {asksToUpload(p)&&step&&<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>}
     </div>
-    {p.oneOff.length>0&&<p className="note">A premium paid once, such as a single trip, is listed but not counted in the monthly or yearly cost.</p>}
     {/* An employer-paid premium said in the line above is not said again, folded, below (TE2 round 40 #5). */}
     {note&&!(p.employerPaidLine&&!p.totals.length)&&<LeftOutNote note={note}/>}
   </section>;
@@ -120,6 +119,8 @@ export default function RecordsPage() {
       {peopleFailed && <div className="alert error" role="alert">What your cover costs could not be loaded. Please refresh the page in a moment.</div>}
       {!people && !peopleFailed && <div className="empty-card" role="status">Loading what your cover costs…{slow?" Still working. This is taking longer than usual.":""}</div>}
       {!allEmpty&&people?.map((person)=><PersonPremiums person={person} step={role} people={people} key={person.id}/>)}
+      {/* Said once for the page, not under each person with a premium paid once (TE2 round 53 #4). */}
+      {!allEmpty&&people?.some(person=>person.premiums.oneOff.length>0)&&<p className="note" data-testid="premiums-once-note">A premium paid once is listed but not counted in the monthly or yearly cost.</p>}
       {!allEmpty&&people?.some(person=>spreadsOverYear(person.premiums))&&<p className="note" data-testid="premiums-spread-note">Premiums paid yearly, half-yearly or quarterly are spread over 12 months in the monthly figure.</p>}
       {/* Nobody has a premium on file yet (a new household): the next step is said once, not under each person. */}
       {/* Nobody has a premium on file yet (a new household): one card says so and gives the next step once, instead of a

@@ -16,8 +16,8 @@ export function sharedElsewhereHeadline(name: string, elsewhere: { name: string;
   const one = new Set(elsewhere.map((c) => c.name)).size <= 1;
   const whose = [...known, ...(unknown ? [FALLBACK] : [])];
   // Short (DC 16 Dec: no over-explaining): that it is shared, and whose total counts it.
-  // A person who also has a policy of their own with no premium printed is not told "No separate premium": that policy is
-  // theirs, and the upload line and folded note below name it (TE2 round 51 #1).
+  // A person who also has a policy of their own with no premium printed, or a premium of their own paid once, is not told
+  // "No separate premium": that policy is theirs, and the line or row below names it (TE2 round 51 #1, round 53 #3).
   return (ownMissing ? "" : "No separate premium. ") + "Shares " + (one ? "a premium" : "premiums") + " counted in " + andList(whose.map((o) => o + "’s")) + (whose.length === 1 ? " total." : " totals.");
 }
 

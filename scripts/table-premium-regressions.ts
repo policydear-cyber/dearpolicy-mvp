@@ -615,13 +615,21 @@ test("a person whose only premiums the employer pays is told so in one line (TE2
 test("a person whose premium is counted under someone else is told where once, not again in the folded note (TE2 round 50 #3)", () => {
   const page = readFileSync("app/records/page.tsx", "utf8");
   assert.ok(page.includes('const sharedHeadline=!p.totals.length&&!p.items.length&&!!p.countedElsewhere?.length&&(!p.missing.length||(!p.oneOff.length&&!p.employerPaidLine));'), "the headline case, also beside an own policy with no premium printed (TE2 round 51 #1)");
-  assert.ok(page.includes('sharedHeadline?sharedElsewhereHeadline(person.display_name,p.countedElsewhere!,p.missing.length>0):'), "the headline drops 'No separate premium' when an own premium is missing");
+  assert.ok(page.includes('sharedHeadline?sharedElsewhereHeadline(person.display_name,p.countedElsewhere!,p.missing.length>0||p.oneOff.length>0):'), "the headline drops 'No separate premium' when an own premium is missing, or one of their own is paid once (TE2 round 53 #3)");
   assert.ok(page.includes('const note=sharedHeadline&&p.elsewhereNote&&p.note?p.note.replace(p.elsewhereNote,"").trim()||null:p.note;'), "its sentence is taken out of the note");
   assert.ok(page.includes('[r.family_member_name,r.policy_number].filter(Boolean).join(" · ")'), "a record linked to no one person names no one");
   assert.ok(!page.includes("Shared family payment") && !page.includes("Not linked to a person"));
   const summary = readFileSync("lib/policies/premium-summary.ts", "utf8");
   assert.ok(summary.includes("...(elsewhereNote ? { elsewhereNote } : {})"), "the summary sends that sentence");
   assert.ok(summary.includes('const note = [missingNote, shortNote, unclearNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;'), "and it is the note's own sentence, word for word");
+});
+
+test("a premium paid once is explained once for the page, not under each person (TE2 round 53 #4)", () => {
+  const page = readFileSync("app/records/page.tsx", "utf8");
+  assert.equal(page.split("is listed but not counted in the monthly or yearly cost").length - 1, 1);
+  assert.ok(page.includes('{!allEmpty&&people?.some(person=>person.premiums.oneOff.length>0)&&<p className="note" data-testid="premiums-once-note">'));
+  const personSection = page.slice(page.indexOf("function PersonPremiums"), page.indexOf("export default"));
+  assert.doesNotMatch(personSection, /premiums-once-note|is listed but not counted/);
 });
 
 test("the label form, right after the word premium, is the same plain statement (TE2 round 50 #2)", () => {
