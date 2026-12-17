@@ -17,6 +17,7 @@ import { maskIdentityText } from "@/lib/chat/identity-numbers";
 import { readingCacheReady } from "@/lib/policies/read-failures";
 import { CHOSEN_KEY } from "@/lib/policies/upload-owner";
 import { replacedSchedules } from "@/lib/policies/replaced-schedules";
+import { PAGE_MARK_SQL, partialPage } from "@/lib/documents/partial-upload";
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 
@@ -34,6 +35,8 @@ type PolicyRow = {
   dismissed_names: string[];
   /** The person chosen at upload, as chosen (null when "Not sure", or uploaded before this was kept). */
   upload_choice: string | null;
+  /** The first "Page N of M" the document's first stored page prints, as [N, M] (lib/documents/partial-upload.ts). */
+  first_page_mark: string[] | null;
 };
 
 export async function GET(request: NextRequest) {
@@ -73,6 +76,8 @@ export async function GET(request: NextRequest) {
          -- back after its notice is gone (TE2 new-household round 24). Empty before the dismissals table exists.
          ${notDismissed ? `COALESCE((SELECT json_agg(DISTINCT nd.detected_name) FROM policy_name_dismissals nd WHERE nd.policy_id=p.id AND nd.account_id=p.account_id
            AND EXISTS(SELECT 1 FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id AND ${nameKeySql("pd.detected_name")}=nd.name_key)),'[]'::json)` : "'[]'::json"} AS dismissed_names,
+         -- TE2 round 54 #1: a document that starts on "Page 2 of 4" is part of one (lib/documents/partial-upload.ts).
+         (SELECT regexp_match(pg.text,'${PAGE_MARK_SQL}','i') FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id ORDER BY pg.page_number LIMIT 1) AS first_page_mark,
          -- Round 5: the people the document names and the tier each is covered
          -- as (employee / spouse / child), for the "who does this cover" picker.
          CASE WHEN jsonb_typeof(p.extracted_json->'insuredPeople')='array' THEN
@@ -98,7 +103,8 @@ export async function GET(request: NextRequest) {
         overlays.set(row.policy_id, entry);
       }
       const tableTiers = await loadTableTiers(client, ctx.householdId, result.rows.map((r) => r.id));
-      return result.rows.map(({ insured_hints, ...base }) => {
+      return result.rows.map(({ insured_hints, first_page_mark, ...rest }) => {
+        const base = { ...rest, partial_page: partialPage(first_page_mark, rest.personal_coverage_confirmed) };
         const columns = tableTiers.get(base.id) ?? [];
         const tierOptions = tierOptionsForDocument({ hints: (insured_hints ?? []).map((h) => h.hint), groupPolicyNumber: base.group_policy_number, policyType: base.policy_type, tableTiers: columns });
         // Who the document names, and as which tier -- used to pre-select.
