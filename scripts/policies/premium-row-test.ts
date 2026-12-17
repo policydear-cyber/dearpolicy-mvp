@@ -11,7 +11,7 @@ function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) 
 test("a premium read off the policy schedule says so, then its insurer", () =>
   assert.equal(premiumRowDetail({ source: "policy_schedule", insurer: "Selangor Takaful Berhad" }), "From the policy schedule · Selangor Takaful Berhad"));
 test("a premium from a receipt or statement is a payment record", () =>
-  assert.equal(premiumRowDetail({ source: "payment_record", insurer: "Thames Mutual", shared: true }), "From a payment record · Thames Mutual · paid for the household"));
+  assert.equal(premiumRowDetail({ source: "payment_record", insurer: "Thames Mutual", shared: true }), "From a payment record · Thames Mutual"));
 test("an unknown or unexpected source says the neutral words", () => {
   assert.equal(premiumRowDetail({ source: null, insurer: "Wattle Mutual" }), "From your documents · Wattle Mutual");
   assert.equal(premiumRowDetail({ source: "toString", insurer: null }), "From your documents");

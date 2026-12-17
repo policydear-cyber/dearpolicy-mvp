@@ -45,9 +45,10 @@ export function premiumSourceCaption(kinds: ReadonlyArray<string | null | undefi
 
 const ROW: Record<PremiumSourceKind, string> = { policy_schedule: "From the policy schedule", payment_record: "From a payment record" };
 
-/** The line under one premium, the same on Home and Payments: where it was read, its insurer, whether it is a shared or
- * family payment, and any detail the summary adds (a MediSave split, a rider). */
+/** The line under one premium, the same on Home and Payments: where it was read, its insurer and any detail the summary
+ * adds (a MediSave split, a rider). Whether a premium also covers other people is said once, by name, in the person's own
+ * line ("Includes a premium that also covers ..."), never as a label here (TE2 round 50 #5, PR 1042). */
 export function premiumRowDetail(item: { source?: string | null; insurer?: string | null; shared?: boolean | null; detail?: string | null }): string {
   const source = item.source && Object.prototype.hasOwnProperty.call(ROW, item.source) ? ROW[item.source as PremiumSourceKind] : "From your documents";
-  return [source, item.insurer, item.shared ? "paid for the household" : null, item.detail].filter(Boolean).join(" · ");
+  return [source, item.insurer, item.detail].filter(Boolean).join(" · ");
 }
