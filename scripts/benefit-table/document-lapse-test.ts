@@ -35,6 +35,11 @@ test("a document that prints the policy lapsed gives its cover the Lapsed status
   assert.equal(c[0].notInForce, "lapsed on 1 March 2026", "the card quotes the words the document prints");
   assert.equal(c[0].sumInsured, 250000, "nothing is hidden: the sum stays as printed");
 });
+test("a schedule's \"Policy status: Lapsed on ...\" field marks its cover too (TE2 round 46)", () => {
+  const c = covers(["Policy status: Lapsed on 1 March 2026 for non-payment of premium."]);
+  assert.equal(c[0].notInForce, "lapsed on 1 March 2026");
+  assert.ok(!covers(["Rider status: Lapsed on 1 March 2026."])[0].notInForce, "a rider's status is not the policy's");
+});
 test("a file of two policies: only the cover whose number the lapse's page prints is marked (TE2 #965)", () => {
   const p1 = ["DUO CARE - POLICY SCHEDULE", "Policy no. EX-1301", `Insured: ${A}`, "Duo Care Hospital Benefit\tUSD 100,000", "This policy lapsed on 1 March 2026 due to non-payment of premium."].join("\n");
   const p2 = ["DUO TERM - POLICY SCHEDULE", "Policy no. EX-1302", `Insured: ${A}`, "Duo Term Death Benefit\tUSD 200,000"].join("\n");

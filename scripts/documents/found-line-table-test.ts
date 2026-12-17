@@ -136,8 +136,8 @@ async function main() {
     // The table branch fills Found from the table and returns before any Coverage-row fill (it may set other state first).
     assert.match(page, /if \(t\?\.enabled\) (?:return setFound\(documentTableKinds\(|\{(?:(?!\n {6}\})[\s\S])*?\n\s*return setFound\(documentTableKinds\()/, "Found is not filled from the table");
   });
-  await test("O4 the page never prints \"Found Other\": alone it says the kind is not clear yet, beside others it is dropped", () => {
-    assert.match(page, /labels\.length === 1 && labels\[0\] === OTHER_LABEL\) return <p[^>]*><b>Found<\/b> its cover, but not yet what kind of cover it is\./);
+  await test("O4 the page never prints \"Found Other\": alone it says only that cover was found, beside others it is dropped", () => {
+    assert.match(page, /labels\.length === 1 && labels\[0\] === OTHER_LABEL\) return <p[^>]*><b>Found<\/b> its cover\. <Link/);
     // Beside a named kind "Other" is dropped: the one line builder filters it, so no caller can print it (it also keeps the
     // Found line's own shape, which no-guessed-cover P2 checks).
     assert.match(page, /function foundLine\(labels: string\[\]\) \{\s+const l = labels\.filter\(\(k\) => k !== OTHER_LABEL\);/);

@@ -198,6 +198,17 @@ test("'Sum insured not printed' hides beside a hospital plan's own limits, never
   // "Terminal illness" is a life row too (live 955 recheck: a TI card lost the line above "Up to S$2,000,000").
   assert.equal(hidesNoSumLine([row("Terminal illness benefit", { figure: amt } as Partial<SummaryRow>)]), false);
   assert.equal(hidesNoSumLine([row("Terminally ill", { figure: amt } as Partial<SummaryRow>)]), false);
+  // A life row with no amount (a share of premiums, "See the page") cannot read as the sum (TE2 round 45 #8).
+  for (const of of ["total premiums paid", "the premiums paid", "the account value"]) {
+    const shareOf = { kind: "none", why: "share", share: { percent: 101, of } } as unknown as SummaryRow["figure"];
+    assert.equal(hidesNoSumLine([row("Maturity benefit", { figure: amt } as Partial<SummaryRow>), row("Death benefit", { figure: shareOf } as Partial<SummaryRow>)]), true, of);
+  }
+  assert.equal(hidesNoSumLine([row("Maturity benefit", { figure: amt } as Partial<SummaryRow>), row("Death benefit", { figure: amt } as Partial<SummaryRow>)]), false);
+  // A share of the sum insured keeps it: the sum is not known (Critic on PR 1016).
+  for (const of of ["the sum insured", "Sum Assured", "Prevailing Insured Amount", "the basic sum", "the amount of cover", "the benefit amount", "cover", "the sum insured or total premiums paid, whichever is higher"]) {
+    const ofSum = { kind: "none", why: "share", share: { percent: 100, of } } as unknown as SummaryRow["figure"];
+    assert.equal(hidesNoSumLine([row("Maturity benefit", { figure: amt } as Partial<SummaryRow>), row("Death benefit", { figure: ofSum } as Partial<SummaryRow>)]), false, of);
+  }
 });
 
 console.log(`benefit-table headline: ${passed} passed, ${failures.length} failed`);
