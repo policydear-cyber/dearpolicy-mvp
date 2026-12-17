@@ -225,6 +225,27 @@ test("a period one plan prints is not another plan's: a sentence naming a plan w
   const i5 = answer("The AIA premiums are paid monthly. Here are the figures.");
   dropUnprintedPremiumPeriods(i5, twoAia, [], MEMBERS, { ...shown, R5: 1 }, ins2);
   assert.equal(i5.bottomLine, "Here are the figures.");
+  // A brand word two plans share names neither, in either order (TE2 #1039 a), and a period word inside a plan's name is
+  // part of the name (b): the plan's own printed period stays.
+  const brand = (id: string, product: string, benefit: string) => ({ id, benefit, premium: true, product, cover: product }) as unknown as ChatRow;
+  for (const order of [["S1", "S2"], ["S2", "S1"]]) {
+    const all = { S1: brand("S1", "Singlife Shield Plan 2", "Premium, Monthly"), S2: brand("S2", "Singlife Flexi Life", "Premium") } as Record<string, ChatRow>;
+    for (const keep of ["Singlife Shield Plan 2 is paid monthly.", "Ann pays monthly for Singlife Shield Plan 2."]) {
+      const j = answer(keep);
+      assert.deepEqual(dropUnprintedPremiumPeriods(j, order.map((k) => all[k]), [], MEMBERS, { S1: 1, S2: 1 }), [], keep + " " + order);
+    }
+    const j2 = answer("Singlife Flexi Life is paid monthly. Here are the figures.");
+    dropUnprintedPremiumPeriods(j2, order.map((k) => all[k]), [], MEMBERS, { S1: 1, S2: 1 });
+    assert.equal(j2.bottomLine, "Here are the figures.", String(order));
+  }
+  const cargo = [brand("C1", "Marine Cargo Annual", "Premium, Monthly")];
+  for (const keep of ["Marine Cargo Annual is paid monthly.", "The Marine Cargo Annual premium is monthly."]) {
+    const j = answer(keep);
+    assert.deepEqual(dropUnprintedPremiumPeriods(j, cargo, [], MEMBERS, { C1: 1 }), [], keep);
+  }
+  const j3 = answer("The Marine Cargo Annual premium is paid yearly. Here are the figures.");
+  dropUnprintedPremiumPeriods(j3, cargo, [], MEMBERS, { C1: 1 });
+  assert.equal(j3.bottomLine, "Here are the figures.");
   // Words shared by two plans ("Protector") name neither.
   const e = answer("The Protector premium is paid monthly.");
   assert.deepEqual(dropUnprintedPremiumPeriods(e, rows, [], MEMBERS, shown), []);

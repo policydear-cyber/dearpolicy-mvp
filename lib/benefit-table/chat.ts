@@ -2012,7 +2012,19 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
     for (const w of `${r.product ?? ""} ${r.cover ?? ""}`.toLowerCase().match(/\p{L}[\p{L}\d]{3,}/gu) ?? []) if (!GENERIC_PLAN_WORD.test(w)) entry.words.add(w);
     plans.set(key, entry);
   }
-  for (const [key, entry] of plans) for (const w of [...entry.words]) if ([...plans].some(([k, e]) => k !== key && e.words.has(w))) entry.words.delete(w);
+  // A word two plans share names neither, whichever plan comes first (TE2 #1039: "Singlife" deleted from the first plan only
+  // was left naming the second, so "Singlife Shield Plan 2 is paid monthly" was read as about "Singlife Flexi Life").
+  const shared = new Set([...plans].flatMap(([key, e]) => [...e.words].filter((w) => [...plans].some(([k, o]) => k !== key && o.words.has(w)))));
+  for (const entry of plans.values()) for (const w of shared) entry.words.delete(w);
+  // A period word inside a shown plan's own name ("Marine Cargo Annual") is part of the name, never a period the clause
+  // states (TE2 #1039): the name written out in full is read without it.
+  const namePeriodWords = [...plans.keys()].flatMap((k) => {
+    const tokens = k.match(/[\p{L}\d]+/gu) ?? ([] as string[]);
+    if (tokens.length < 2 || !tokens.some((t) => periodsIn(t).size)) return [];
+    return [{ re: new RegExp(`(?<![\\p{L}\\d])${tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^\\p{L}\\d]+")}(?![\\p{L}\\d])`, "giu"),
+      plain: tokens.filter((t) => !periodsIn(t).size).join(" ") }];
+  });
+  const withoutNamePeriods = (c: string) => namePeriodWords.reduce((t, n) => t.replace(n.re, n.plain), c);
   // A plan named only by its insurer ("Charmaine's AIA, Manulife and Prudential policies are paid monthly"; live 17 Dec,
   // recheck-17dec-1035): the insurer's name stands for every shown plan of that insurer, so the period must be printed for
   // each of them. Words of the insurer's own name (three letters or more), never a generic or company word.
@@ -2060,7 +2072,8 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
   // but it is paid monthly", "The premium is S$30. It is paid monthly.", "Payments are due monthly", "Payable monthly")
   // says how often that premium is paid (TE #744 F1).
   const CARRIED_SUBJECT = /^(?:(?:and|but|so|while|although|though)\s+)?(?:(?:it|they|this|that|which)\s+(?:is|are|was|were|gets?|(?:will|must|should|can|may)\s+be)\s+(?:\w+\s+)?(?:paid(?!\s+out\b)|payable|due|charged|deducted|billed)\b|(?:payments?|instal(?:l)?ments?)\s+(?:are|is|will\s+be|fall|come)\b|(?:paid(?!\s+out\b)|payable|charged|billed|due)\b)/i;
-  const claims = (c: string, carried = false) => {
+  const claims = (said: string, carried = false) => {
+    const c = withoutNamePeriods(said);
     if (NOT_KNOWN_CLAUSE.test(c)) return false;
     const carriedHere = (carried && CARRIED_SUBJECT.test(c.trim())) || planSubject(c);
     if (!PAYS_CLAUSE.test(c) && !carriedHere) return false;
