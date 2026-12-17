@@ -5,15 +5,17 @@
  * counts for that policy, read from the page that prints it; when no page of that document prints it, the row keeps no
  * figure, so the old premium is never shown as today's.
  *
- * Narrow on purpose. A row changes only when all of these hold:
+ * Narrow on purpose. Only this plan's premiums count: those whose record names the row's product or cover (a plan and its
+ * riders share one number), or names no product. A row changes only when all of these hold:
  * - it is a cover's own premium line (ChatRow.premium; not a part or a first-year premium), and the cover prints its
  *   policy number (5 or more letters and digits);
- * - Payments counts, for that person and number, no premium from the row's own document, and counts one premium from
- *   another document of the same number whose start is after the row's document's start and on or before today;
- * - every such premium was read from a schedule, certificate, renewal notice, endorsement or insurer letter (never a
- *   receipt or a yearly statement, which say what was paid: then the row stays as printed), states its currency and is
- *   not one-off; with several (a plan and its riders), the one whose product is the row's;
- * - it differs from the row's figure.
+ * - Payments counts, for that person, number and plan, no premium from the row's own document, and every one it counts
+ *   is from another document of the same number, starting after the row's document's start and on or before today.
+ * Then the row shows that premium when it is the only one, names the row's product, was read from a schedule,
+ * certificate, renewal notice, endorsement or insurer letter, states its currency, is paid regularly, and a page of its
+ * document prints it. Otherwise (a receipt, a bare "$", an unclear frequency, two premiums, no product named, no page)
+ * the row keeps no figure: never the older premium as today's. A premium Payments counts only for another plan of the
+ * number leaves the row as printed.
  * Nothing here is worked out: the figure is the one Payments counts, and the page is one that prints it. */
 import type { ChatRow } from "@/lib/benefit-table/chat";
 import type { BenefitTable } from "@/lib/benefit-table/assemble";
@@ -70,20 +72,22 @@ export function useStartedPremium(found: readonly Found[], counted: ReadonlyMap<
   for (const { row, number, start, documentId } of found) {
     const items = counted.get(row.personId);
     if (!items) continue;
-    const ofNumber = items.filter((i) => numberOf(i.policy_number) === number);
+    // Only this plan's premiums: a premium record names its product, and a plan and its riders share one number (Critic and
+    // TE2 #1030: a renewal printing only the base plan's premium was put on the rider's row). A record naming no product
+    // may be this plan's or a rider's: it can never be shown on the row, only stop the older figure being shown.
+    const key = (x: string | null | undefined) => String(x ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const ofNumber = items.filter((i) => numberOf(i.policy_number) === number && (!key(i.product_name) || [row.cover, row.product].some((n) => key(n) === key(i.product_name))));
     if (!ofNumber.length || ofNumber.some((i) => i.policy_id === documentId)) continue;
     const startOf = (i: PremiumItem) => iso(i.period_start) ?? iso((i as { document_start?: string | null }).document_start);
     const later = ofNumber.filter((i) => { const s = startOf(i); return !!s && s > start && s <= todayIso; });
     if (later.length !== ofNumber.length) continue;
     const old = row.figure as { amount: number; currency: string | null };
-    // Only a premium the policy's own papers print from a date counts here: a receipt or a yearly statement that Payments
-    // counts says what was paid, and the schedule's premium stays as printed.
-    const usable = later.filter((i) => PREMIUM_NOW_ROLES.has(i.source_role ?? "") && i.currencyStated && !i.oneOff && !i.shortPeriod && !i.unclearFrequency);
-    if (!usable.length || usable.length !== later.length) continue;
-    // A plan and its riders share a number: the one for this row's plan, by its product name, when there are several.
-    const key = (x: string | null | undefined) => String(x ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-    const named = usable.length === 1 ? usable : usable.filter((i) => !!key(i.product_name) && [row.cover, row.product].some((n) => key(n) === key(i.product_name)));
-    const i = named.length === 1 ? named[0] : null;
+    // The one premium of this plan Payments counts now, read from a paper that prints the premium from a date (a
+    // schedule, certificate, renewal notice, endorsement or letter), in a stated currency and paid regularly. Anything else
+    // Payments counts in its place (a receipt, a bare "$", an unclear frequency, two premiums, one naming no product) is
+    // still not the older figure: the row keeps no figure (TE2 #1030 MED).
+    const usable = later.filter((i) => !!key(i.product_name) && PREMIUM_NOW_ROLES.has(i.source_role ?? "") && i.currencyStated && !i.oneOff && !i.shortPeriod && !i.unclearFrequency);
+    const i = later.length === 1 && usable.length === 1 ? usable[0] : null;
     if (i && i.amount === old.amount && i.currency === old.currency) continue;
     const docIndex = i ? household.documents.findIndex((d) => d.policyId === i.policy_id) : -1;
     const doc = docIndex >= 0 ? household.documents[docIndex] : null;
