@@ -127,6 +127,10 @@ test("a share printed in the row's words is said as printed, not explained (TE2 
     "Co-payment: you pay 20% of each bill; not for accidents", "Co-payment: you pay 20% of each bill only at non-panel clinics",
     "Co-payment: 20% of each bill for overseas treatment and 10% locally", "Co-payment: you pay 20% of each bill for claims within 90 days"])
     assert.equal(shortFigure(row("Co-payment", e)).note, W, e);
+  // A percentage read with no base it names is said as printed when the line prints that percentage (TE2 on PR 1025).
+  assert.equal(shortFigure(row("Co-payment", "Co-payment: you pay 20% of each bill.", "20% of a base the page does not state")).note, "You pay 20% of each bill, as printed");
+  assert.equal(shortFigure(row("Co-payment", "Co-payment: you pay 10% of each bill.", "20% of a base the page does not state")).note, "20% of a base the page does not state");
+  assert.equal(shortFigure(row("Co-payment", "Co-payment: you pay 20% of each bill unless pre-authorised", "20% of a base the page does not state")).note, "20% of a base the page does not state");
   // Another reason keeps its own words.
   assert.equal(shortFigure(row("Co-payment", "Co-payment: you pay 20% of each bill", "no figure printed")).note, "no figure printed");
 });
@@ -305,6 +309,11 @@ test("'Sum insured not printed' hides beside a hospital plan's own limits, never
   // No maximum, or one not captured: the line stays.
   assert.equal(hidesNoSumLine([row("Dental treatment", { figure: capped(null) } as Partial<SummaryRow>)]), false);
   assert.equal(hidesNoSumLine([row("Dental treatment", { figure: capped(null, true) } as Partial<SummaryRow>)]), false);
+  // A capped share of the sum leaves the sum unknown: the line stays (TE2 on PR 1025).
+  for (const of of ["Sum Insured", "the sum assured", "the amount of cover", "the benefit amount", "Insured Amount"]) {
+    const ofSum = { kind: "none", why: "share", share: { percent: 50, of, capWords: "up to S$10,000 per accident", capPage: 1 } } as unknown as SummaryRow["figure"];
+    assert.equal(hidesNoSumLine([row("Fracture", { figure: ofSum } as Partial<SummaryRow>)]), false, of);
+  }
   // A life row's capped share of the sum keeps it.
   const lifeCap = { kind: "none", why: "share", share: { percent: 50, of: "the sum insured", capWords: "up to S$100,000", capPage: 1 } } as unknown as SummaryRow["figure"];
   assert.equal(hidesNoSumLine([row("Early critical illness", { figure: lifeCap } as Partial<SummaryRow>)]), false);

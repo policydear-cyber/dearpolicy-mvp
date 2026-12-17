@@ -130,7 +130,11 @@ const labelWords = (t: string) => t.toLowerCase().replace(/\bco-?\s?(payment|pay
  * only one short clause, one figure (the percentage, with what it is a share of), no amount, currency or condition, and a
  * printed label that is the row's own (TE2 round 48 #3). */
 export function printedShare(r: Pick<SummaryRow, "figure" | "benefit">): string | null {
-  if (r.figure.kind !== "none" || r.figure.why !== WORDS_SHARE_WHY) return null;
+  if (r.figure.kind !== "none") return null;
+  // A percentage read with no base it names (assemble.ts baseFigure: "20% of a base the page does not state") is said as
+  // printed too, when the printed line carries that same percentage (TE2 on PR 1025).
+  const unstated = /^(\d+(?:\.\d+)?)% of a base the page does not state$/.exec(r.figure.why);
+  if (r.figure.why !== WORDS_SHARE_WHY && !unstated) return null;
   const line = ((r as { source?: { excerpt?: string } | null }).source?.excerpt ?? "").replace(/\s+/g, " ").trim();
   const m = /^([^:|\d]{1,60}?)\s*[:|]\s*(.+)$/.exec(line);
   if (m) {
@@ -140,7 +144,9 @@ export function printedShare(r: Pick<SummaryRow, "figure" | "benefit">): string 
   }
   const cell = (m ? m[2] : line).replace(/[.\s]+$/, "");
   if (!cell || cell.length > 80 || /[.;:|]/.test(cell.replace(/\d\.\d/g, "0"))) return null;
-  if ((cell.match(/\d+(?:\.\d+)?/g) ?? []).length !== 1 || !/\d\s*%\s+of\s+\p{L}/u.test(cell) || SHARE_VETO.test(cell)) return null;
+  const figures = cell.match(/\d+(?:\.\d+)?/g) ?? [];
+  if (figures.length !== 1 || !/\d\s*%\s+of\s+\p{L}/u.test(cell) || SHARE_VETO.test(cell)) return null;
+  if (unstated && Number(figures[0]) !== Number(unstated[1])) return null;
   return cell[0].toUpperCase() + cell.slice(1);
 }
 /** Words that add nothing to a basis line ("Own damage: paid on the market value basis"). */
@@ -188,9 +194,12 @@ export function hidesNoSumLine(rows: SummaryRow[]): boolean {
   // #8: a savings plan's "Death: 101% of total premiums paid" kept the line above its maturity figure).
   // A share of the sum, however worded ("100% of the amount of cover"), still needs the line: without it the sum looks
   // known (Critic on PR 1016). Only a share of something that is clearly not the sum (premiums paid) lets it go.
+  const sumWords = (of: string) => /\b(?:sum|insured|assured|cover(?:age)?|benefit|amount)\b/i.test(of);
   const keeps = (r: SummaryRow) => r.figure.kind !== "none" || (!!r.figure.share && !(NOT_SUM_BASE.test(r.figure.share.of) && !/\b(?:sum|insured|assured|cover(?:age)?|benefit)\b/i.test(r.figure.share.of)));
-  // A share with its printed maximum ("80% of charges", up to S$1,000 a year) prints its own limit too (TE2 round 48 #4).
-  const ownLimit = (r: SummaryRow) => r.figure.kind !== "none" || (!!r.figure.share?.capWords && !r.figure.share.capMissing);
+  // A share with its printed maximum ("80% of charges", up to S$1,000 a year) prints its own limit too (TE2 round 48 #4),
+  // only when what it is a share of is not the sum: "50% of Sum Insured, up to S$10,000" leaves the sum unknown, so the
+  // line stays (TE2 on PR 1025).
+  const ownLimit = (r: SummaryRow) => r.figure.kind !== "none" || (!!r.figure.share?.capWords && !r.figure.share.capMissing && !sumWords(r.figure.share.of));
   return rows.some(ownLimit) && !rows.some((r) => keeps(r) && LIFE.test(`${r.benefit} ${r.section ?? ""}`));
 }
 
