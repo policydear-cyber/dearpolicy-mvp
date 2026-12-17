@@ -35,14 +35,21 @@ export function premiumsNotShown(rows: readonly ChatRow[], carded: Iterable<stri
   const cardedPlans = new Set(cardedRows.map(keyOf));
   const out: { plan: string; person: string }[] = [];
   const seen = new Set<string>();
-  const cardedWords = new Map<string, Set<string>>();
-  for (const r of cardedRows) for (const w of planWords(`${r.product ?? ""} ${r.cover ?? ""}`)) cardedWords.set(r.personId, (cardedWords.get(r.personId) ?? new Set()).add(w));
-  const saidWords = new Set(planWords(said));
+  // Each carded plan's own words, per person: an uncarded plan is the same plan only when every word of its own is one
+  // carded plan's ("ReadyBuilder Regular Premium" and "READYBUILDER 10"); one shared brand word never is ("Singlife Flexi
+  // Life" beside a "Singlife Shield" card; TE2 #1055).
+  const cardedWords = new Map<string, Set<string>[]>();
+  for (const r of cardedRows) cardedWords.set(r.personId, [...(cardedWords.get(r.personId) ?? []), new Set(planWords(`${r.product ?? ""} ${r.cover ?? ""}`))]);
+  // Named by the answer only when its own words stand in the answer's words: "monthly" or "accident" said of other
+  // things never names "Monthly Critical Illness Cover" or "Accident Guard" (TE2 #1055).
+  // In the order the name has them, side by side ("PruLink Enhanced Protector"; "cash for each day in hospital" never names
+  // "Hospital Cash Plus").
+  const saidText = ` ${planWords(said).join(" ")} `;
   for (const r of premiums) {
     if (!people.has(r.personId) || cardedPlans.has(keyOf(r)) || seen.has(keyOf(r))) continue;
     seen.add(keyOf(r));
     const own = planWords(planOf(r));
-    if (own.some((w) => saidWords.has(w) || cardedWords.get(r.personId)?.has(w))) continue;
+    if (own.length && (saidText.includes(` ${own.join(" ")} `) || (cardedWords.get(r.personId) ?? []).some((c) => own.every((w) => c.has(w))))) continue;
     const plan = shownName(planOf(r));
     if (plan) out.push({ plan, person: r.person.replace(/\s*\([^)]*\)\s*$/, "").trim() });
   }
