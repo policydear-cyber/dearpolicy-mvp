@@ -160,6 +160,36 @@ test("the chat passes the household's member names, and a member called Will is 
   const b = answer("Will pays S$30 per month for this policy.");
   assert.deepEqual(dropUnprintedPremiumPeriods(b, [premiumRow("Premium")], [], ["Ann Lim"]), []);
 });
+test("a period one plan prints is not another plan's: a sentence naming a plan whose rows print no period loses the claim (live 17 Dec, recheck-17dec-1030)", () => {
+  const row = (id: string, product: string, benefit: string) => ({ id, benefit, premium: true, product, cover: product }) as unknown as ChatRow;
+  const rows = [row("R1", "AIA Pro Lifetime Protector", "Premium, Monthly"), row("R2", "READYBUILDER 10", "Monthly Premium"), row("R3", "PRULink Enhanced Protector (PW9)", "Premium"), row("R4", "PRUFlexiCash", "Premium")];
+  const shown = { R1: 1, R2: 1, R3: 1, R4: 1 };
+  const said = "Monthly premiums are printed for the AIA plan, READYBUILDER 10, PruLink and PruFlexiCash.";
+  const a = answer(said + " Charmaine's figures are below.");
+  dropUnprintedPremiumPeriods(a, rows, [], MEMBERS, shown);
+  assert.equal(a.bottomLine, "Charmaine's figures are below.");
+  // Naming only plans whose rows print the period: kept.
+  for (const keep of ["Monthly premiums are printed for the AIA plan and READYBUILDER 10.", "The READYBUILDER 10 premium is paid monthly."]) {
+    const b = answer(keep);
+    assert.deepEqual(dropUnprintedPremiumPeriods(b, rows, [], MEMBERS, shown), [], keep);
+  }
+  // Naming one unprinted plan alone: cut.
+  const c = answer("The PruFlexiCash premium is paid monthly. Here are the figures.");
+  dropUnprintedPremiumPeriods(c, rows, [], MEMBERS, shown);
+  assert.equal(c.bottomLine, "Here are the figures.");
+  // A clause naming no plan keeps the household-wide rule, as before.
+  const d = answer("These premiums are paid monthly.");
+  assert.deepEqual(dropUnprintedPremiumPeriods(d, rows, [], MEMBERS, shown), []);
+  // The name written another way (TE2 #1035): spaced, or the fused word's end.
+  for (const said2 of ["The PRU FlexiCash premium is paid monthly.", "The Flexicash premium is paid every month."]) {
+    const f = answer(said2 + " Here are the figures.");
+    dropUnprintedPremiumPeriods(f, rows, [], MEMBERS, shown);
+    assert.equal(f.bottomLine, "Here are the figures.", said2);
+  }
+  // Words shared by two plans ("Protector") name neither.
+  const e = answer("The Protector premium is paid monthly.");
+  assert.deepEqual(dropUnprintedPremiumPeriods(e, rows, [], MEMBERS, shown), []);
+});
 test("only the premium rows shown as cards say which periods are printed; another policy's \"Monthly Premium\" does not (live check 14 Dec)", () => {
   const ej7 = { ...premiumRow("Premium"), id: "R1" } as ChatRow, other = { ...premiumRow("Monthly Premium"), id: "R2" } as ChatRow;
   const said = "No yearly cost is printed; they show a monthly-style premium figure only.";
