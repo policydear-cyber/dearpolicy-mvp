@@ -30,7 +30,7 @@ import { headingIsLife } from "./life-heading";
 import { benefitWords, rowHead } from "./cover-rows";
 import { rowSectionCode, rowSectionNumber } from "./section-id";
 import { childCase, personStatus, personStatusWhy, provenAdult, statusDays, withoutChildLimit, type ChildLimit, householdLife } from "./child-limit";
-import { contrastedRoleColumn, roleColumnProblem, roleFitsColumn, type Role } from "./roles";
+import { classTable, roleColumnProblem, roleFitsColumn, type Role } from "./roles";
 
 export type FamilyMember = { id: string; display_name: string; preferred_name?: string | null;
   /** Who the household says this person is on the Family page ("self", "spouse", "child", ...): "self" or "spouse" settles
@@ -1974,7 +1974,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
   // cover line of its own keeps the old refusal, so its rows stay named as not placed (Critic on #1009).
   const roleColumnOn = (documentId: string, s: { section: string | null; column: string | null }, coverKey: string) => {
     const r = readingOf.get(documentId);
-    return !!r && Object.keys(r.roles ?? {}).length > 0 && contrastedRoleColumn(s.column, tableColumnsOf(r, s.section))
+    return !!r && Object.keys(r.roles ?? {}).length > 0 && !!s.column && classTable(tableColumnsOf(r, s.section))
       && covers.some((c) => c.coverKey === coverKey && c.source.documentId === documentId);
   };
   /** The people a role column's row is for: those whose cover this very document prints, with a printed role that this

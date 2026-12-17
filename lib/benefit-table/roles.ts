@@ -127,15 +127,6 @@ export function roleColumnProblem(column: string | null, tableColumns: (string |
   return `printed in the "${(column ?? "").trim()}" column; this document names the person as ${role === "member" ? "the employee or member" : role === "dependant" ? "a dependant" : `a ${role}`}`;
 }
 
-/** Whether a column heading is a role column that its table sets against another role column with different roles
- * ("Employee" beside "Spouse"): the one shape in which a column tells classes of lives apart. */
-export function contrastedRoleColumn(column: string | null, tableColumns: (string | null)[]): boolean {
-  const own = rolesNamed(column);
-  if (!own) return false;
-  const key = (s: Set<Role>) => [...s].sort().join("|");
-  return tableColumns.some((c) => { const other = rolesNamed(c); return !!other && key(other) !== key(own); });
-}
-
 /** Whether a role column is for a person with this printed role, to give its row to them. A person with no printed role fits
  * no column (which class of life they are is not known, so no class's figure is theirs), and a dependant whose kind the
  * document does not say fits only a column for dependants, never a "Spouse" or a "Child" column alone. */
@@ -143,4 +134,17 @@ export function roleFitsColumn(column: string | null, role: Role | null | undefi
   const own = rolesNamed(column);
   if (!own || !role) return false;
   return own.has(role);
+}
+
+/** Whether a column heading names one class of insured life: role words only, and never the member together with a
+ * dependant ("Employee & Spouse", "Employee + Children" are tiers of cover, not classes of life). */
+const classColumn = (column: string | null) => { const r = rolesNamed(column); return !!r && !(r.has("member") && r.size > 1); };
+
+/** Whether a table's columns are all classes of insured life, set against each other: every column heading the table
+ * prints names one class (classColumn), and at least two differ. One column of any other kind ("Child (under 19)", "Plan A",
+ * "Employee & Spouse") makes it a table of tiers or plans, whose figures are given to no class (TE2 on #1009). */
+export function classTable(tableColumns: (string | null)[]): boolean {
+  const heads = tableColumns.filter((c): c is string => !!c && !!c.trim());
+  if (!heads.length || !heads.every(classColumn)) return false;
+  return new Set(heads.map((c) => [...rolesNamed(c)!].sort().join("|"))).size >= 2;
 }
