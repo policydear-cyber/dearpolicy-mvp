@@ -87,6 +87,7 @@ test("a waiting or survival period row shows its printed length, whole (TE2 roun
   assert.deepEqual(shortFigure(row("Waiting period", "Waiting period: 90 days from the rider start date")), { text: "See the page", note: "90 days from the rider start date, as printed" });
   assert.deepEqual(shortFigure(row("Survival period", "Survival Period | 14 days after diagnosis.")), { text: "See the page", note: "14 days after diagnosis, as printed" });
   assert.equal(shortFigure(row("Deferment period", "Deferment period - 3 months")).note, "3 months, as printed");
+  assert.equal(shortFigure(row("Deferment period", "Deferred period: 4 weeks")).note, "4 weeks, as printed");
   // A table row: only the length cell is taken.
   assert.equal(shortFigure(row("Waiting period", "Waiting period | 90 days | Critical Illness | 50,000")).note, "90 days, as printed");
   assert.equal(shortFigure(row("Waiting period", "Waiting period is 30 days following the issue date.")).note, "30 days following the issue date, as printed");
@@ -100,7 +101,11 @@ test("a waiting or survival period row shows its printed length, whole (TE2 roun
     ["Waiting period", "Waiting period: not applicable. Claims must be filed within 30 days", "no figure printed"],
     ["Waiting period", "Waiting period 90 days Sum assured 50,000 Premium 12 months", "no figure printed"],
     ["Waiting period", "Waiting period Ann 30 days Bob 90 days", "no figure printed"],
-    ["Waiting period", "Waiting period: 90 days from issue. Accident: none", "no figure printed"]])
+    ["Waiting period", "Waiting period: 90 days from issue. Accident: none", "no figure printed"],
+    // Another kind of period's length is never borrowed (TE2 on PR 1021).
+    ["Survival period", "Waiting period: 90 days from the rider start date.", "no figure printed"],
+    ["Waiting period", "Survival period: 14 days after diagnosis", "no figure printed"],
+    ["Waiting period", "Waiting period of 30 days applies", "no figure printed"]])
     assert.equal(shortFigure(row(b, e, why)).note, why, e);
 });
 test("no key rows from an empty cover", () => assert.deepEqual(keyBenefits([]), []));

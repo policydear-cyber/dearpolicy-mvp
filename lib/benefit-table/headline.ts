@@ -77,11 +77,14 @@ const LENGTH = /\b\d{1,4}\s*(?:calendar\s+|working\s+|business\s+|consecutive\s+
 /** The printed length of a period row ("Waiting period: 90 days from the rider start date" -> "90 days from the rider start
  * date"), as printed after its label, or null: only a row named as such a period, only when what follows the label holds a
  * length, no amount and is short enough to read on a card. */
+const periodKind = (label: string) => label.toLowerCase().replace(/\s*period$/, "").replace(/^deferred$/, "deferment").replace(/[\s-]+/g, "");
 export function printedLength(r: Pick<SummaryRow, "figure" | "benefit">): string | null {
   if (r.figure.kind !== "none" || r.figure.why !== "no figure printed" || !PERIOD_ROW.test(r.benefit ?? "")) return null;
   const line = ((r as { source?: { excerpt?: string } | null }).source?.excerpt ?? "").replace(/\s+/g, " ").trim();
   const at = PERIOD_ROW.exec(line);
-  if (!at) return null;
+  // The printed label must be the row's own kind of period: a survival row never takes a waiting period's length (TE2 on
+  // PR 1021).
+  if (!at || periodKind(at[0]) !== periodKind(PERIOD_ROW.exec(r.benefit ?? "")![0])) return null;
   // The value must START with the length (Critic on PR 1021: an allow-list), cut at the next cell or sentence: only what
   // directly follows the length is kept, as its condition ("from the rider start date"). Any other digit group left (an
   // amount, a second length, another person's) and nothing is said.
