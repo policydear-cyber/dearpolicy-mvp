@@ -89,7 +89,7 @@ test("a cover with no benefits listed: a confirmed member is told the owner uplo
 });
 test("the page-number hint and the amounts footer show whenever anything with a page or a figure is on the page, a figure to check included (round 30, Critic #937)", () => {
   const src = readFileSync("components/benefit-table-coverage.tsx", "utf8");
-  assert.match(src, /const anyShown=listed\.length>0\|\|data\.unmatchedCovers\.length>0\|\|data\.illustrationCovers\.length>0\|\|data\.unlinkedSections\.length>0\|\|!!data\.ambiguousCovers\?\.length\|\|!!data\.figureChecks\?\.length;/);
+  assert.match(src, /const anyShown=listed\.length>0\|\|data\.unmatchedCovers\.length>0\|\|data\.illustrationCovers\.length>0\|\|unlinked\.length>0\|\|!!data\.ambiguousCovers\?\.length\|\|!!data\.figureChecks\?\.length;/);
   assert.match(src, /\{anyShown\?<p className="cov-foot">/);
 });
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
