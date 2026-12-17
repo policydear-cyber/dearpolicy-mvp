@@ -1,3 +1,5 @@
+import { reasonForMany } from "@/lib/format/reason-plural";
+
 /** Where one unread document stands, as GET /api/ledger (reading.documents) and GET /api/benefits/index (documents)
  * report it. Benefits only knows waiting and failed; Coverage also knows reading and backed_off (resting until
  * retryAfter). Every field may be missing on an older server, which keeps the plain stalled banner. */
@@ -37,7 +39,8 @@ export function StuckDocuments({ stuck }: { stuck: ReadingDocument[] }) {
   const retryOf = (d: ReadingDocument) => d.state === "backed_off" && d.retryAfter ? when(d.retryAfter) : null;
   const reasonOf = (d: ReadingDocument) => d.reason ? d.reason.replace(/\.?\s*$/, ".") : null;
   const shared = stuck.length > 1 && stuck.every((d) => reasonOf(d) === reasonOf(stuck[0]) && retryOf(d) === retryOf(stuck[0]));
-  const reason = shared ? reasonOf(stuck[0]) : null, retry = shared ? retryOf(stuck[0]) : null;
+  const one = shared ? reasonOf(stuck[0]) : null;
+  const reason = one ? reasonForMany(one) : null, retry = shared ? retryOf(stuck[0]) : null;
   return <>
     <ul className="stuck-docs" data-testid="stuck-documents">{stuck.map((d) => {
       const own = shared ? null : retryOf(d);
