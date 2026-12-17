@@ -47,8 +47,22 @@ test("two people: one sentence part each", () => {
   assert.match(premiumsNotShownNote(two)!, /Orion Saver \(PW9\) and Kestrel Flexi \(Ann Lim\); Ben Shield \(Ben Lim\)\./);
 });
 test("no cards at all: nothing", () => { assert.deepEqual(premiumsNotShown(rows, []), []); assert.equal(premiumsNotShownNote([]), null); });
+test("live 17 Dec, recheck-17dec-1052: no broken bracket, no plan sharing a word with a card, none the answer already names", () => {
+  const live = [
+    row("A1", "p1", "Cara Ong", "READYBUILDER 10", { benefit: "PREMIUM, MONTHLY" }),
+    row("A2", "p1", "Cara Ong", "ReadyBuilder Regular Premium"),
+    row("A3", "p1", "Cara Ong", "PruFlexiCash Protection Plus (7th Series) (EJ7)"),
+    row("A4", "p1", "Cara Ong", "PruLink Enhanced Protector (PW9)"),
+    row("A5", "p1", "Cara Ong", "Kestrel Saver (2nd edition, 10-pay)"),
+  ];
+  assert.deepEqual(premiumsNotShown(live, ["A1"]).map((x) => x.plan), ["PruFlexiCash Protection Plus (EJ7)", "PruLink Enhanced Protector (PW9)", "Kestrel Saver"]);
+  // Named by a word of its own in the answer's words: not again; a generic word ("Protection", "Plus") names nothing.
+  const said = "Cara's PruLink Enhanced Protector prints premiums without saying how often. Every plan has protection plus a premium.";
+  assert.deepEqual(premiumsNotShown(live, ["A1"], said).map((x) => x.plan), ["PruFlexiCash Protection Plus (EJ7)", "Kestrel Saver"]);
+});
 test("the chat wires it after the row notes, only for cards still shown, never for a one-plan question", () => {
   const hook = readFileSync("lib/simple-chat/hook.ts", "utf8");
+  assert.match(hook, /\.map\(\(\[id\]\) => id\), \[answer\.summary, answer\.bottomLine \?\? "", \.\.\.answer\.statements!\.filter\(\(st\) => st\.id !== PREMIUMS_NOT_SHOWN_ID\)\.map\(\(st\) => st\.text\), \.\.\.\(answer\.nextSteps \?\? \[\]\)\]\.join\(" "\)\)\)/);
   assert.match(hook, /premiumAboutOnePlan\(message\) \|\| namesOneProduct\(message, household\) \? null : premiumsNotShownNote\(premiumsNotShown\(rows!, Object\.entries\(fromRows\.report\.cards \?\? \{\}\)\.filter\(\(\[, c\]\) => answer\.statements!\.some\(\(st\) => st\.amount && st\.text === c\.text\)\)/);
 });
 console.log(`premiums not shown: ${passed} passed, ${failures.length} failed`);

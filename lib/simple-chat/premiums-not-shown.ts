@@ -11,7 +11,20 @@ export const PREMIUMS_NOT_SHOWN_ID = "premiums-not-shown";
 const andList = (items: string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 
 /** For each person with a premium card, the plans of theirs with a current printed premium row and no premium card. */
-export function premiumsNotShown(rows: readonly ChatRow[], carded: Iterable<string>): { plan: string; person: string }[] {
+/** Words that name a plan: four letters or more, no digit, not a word any plan may have. */
+const GENERIC = /^(?:plan|plans|policy|policies|premium|premiums|regular|single|cover|coverage|insurance|assurance|protection|protector|benefit|benefits|series|edition|plus|life|health|basic|rider|term|group|the|and|with|for|your)$/i;
+const planWords = (name: string) => (name.toLowerCase().match(/\p{L}[\p{L}]{3,}/gu) ?? []).filter((w) => !GENERIC.test(w));
+/** A plan name as shown: a bracket whose number was taken out with nothing named left ("(7th Series)") goes whole; a code
+ * glued to letters ("(EJ7)") stays (live 17 Dec, recheck-17dec-1052: "PruFlexiCash Protection Plus ( Series) (EJ7)"). */
+function shownName(raw: string): string {
+  const cleaned = raw.replace(/\(([^()]*)\)/g, (all, inner: string) => /\d/.test(inner) && !/^\s*[\p{L}]+\d+\s*$/u.test(inner) ? " " : all);
+  return coverDisplayName(cleaned).replace(/\(\s*\)/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** `said`: the answer's own words. A plan they already name by a word of its own is not named again, nor one sharing such a
+ * word with a carded plan of the same person ("ReadyBuilder Regular Premium" beside the "READYBUILDER 10" card; live 17 Dec,
+ * recheck-17dec-1052). */
+export function premiumsNotShown(rows: readonly ChatRow[], carded: Iterable<string>, said = ""): { plan: string; person: string }[] {
   const shown = new Set(carded);
   const planOf = (r: ChatRow) => (r.product || r.cover || "").trim();
   const keyOf = (r: ChatRow) => `${r.personId}|${planOf(r).toLowerCase()}`;
@@ -22,10 +35,15 @@ export function premiumsNotShown(rows: readonly ChatRow[], carded: Iterable<stri
   const cardedPlans = new Set(cardedRows.map(keyOf));
   const out: { plan: string; person: string }[] = [];
   const seen = new Set<string>();
+  const cardedWords = new Map<string, Set<string>>();
+  for (const r of cardedRows) for (const w of planWords(`${r.product ?? ""} ${r.cover ?? ""}`)) cardedWords.set(r.personId, (cardedWords.get(r.personId) ?? new Set()).add(w));
+  const saidWords = new Set(planWords(said));
   for (const r of premiums) {
     if (!people.has(r.personId) || cardedPlans.has(keyOf(r)) || seen.has(keyOf(r))) continue;
     seen.add(keyOf(r));
-    const plan = coverDisplayName(planOf(r));
+    const own = planWords(planOf(r));
+    if (own.some((w) => saidWords.has(w) || cardedWords.get(r.personId)?.has(w))) continue;
+    const plan = shownName(planOf(r));
     if (plan) out.push({ plan, person: r.person.replace(/\s*\([^)]*\)\s*$/, "").trim() });
   }
   return out;
