@@ -88,7 +88,12 @@ export function printedLength(r: Pick<SummaryRow, "figure" | "benefit">): string
   // The value must START with the length (Critic on PR 1021: an allow-list), cut at the next cell or sentence: only what
   // directly follows the length is kept, as its condition ("from the rider start date"). Any other digit group left (an
   // amount, a second length, another person's) and nothing is said.
-  const rest = line.slice(at.index + at[0].length).replace(/^\s*(?:[:|\-\u2013\u2014]\s*)?(?:(?:is|of)\s+)?/i, "");
+  // The row's own words after its period label ("Waiting period for crowns and bridges: 6 months") are part of the label,
+  // not the value (TE2 round 48 #2); only those exact words, never others.
+  const ownWords = (r.benefit ?? "").slice(PERIOD_ROW.exec(r.benefit ?? "")!.index + PERIOD_ROW.exec(r.benefit ?? "")![0].length).replace(/\s+/g, " ").trim();
+  let after = line.slice(at.index + at[0].length);
+  if (ownWords && after.trimStart().toLowerCase().startsWith(ownWords.toLowerCase()) && /^\s*[:|\-\u2013\u2014]/.test(after.trimStart().slice(ownWords.length))) after = after.trimStart().slice(ownWords.length);
+  const rest = after.replace(/^\s*(?:[:|\-\u2013\u2014]\s*)?(?:(?:is|of)\s+)?/i, "");
   // A table cell ends at "|"; a sentence or clause that follows in the same cell may be an exception ("90 days from issue.
   // Accident: none"), so then nothing is said (Critic LOW on PR 1021).
   const own = rest.split(/\s*\|\s*/)[0];
@@ -100,6 +105,49 @@ export function printedLength(r: Pick<SummaryRow, "figure" | "benefit">): string
   const tail = cell.slice(len[0].length);
   if (/\d/.test(tail) || PERIOD_ROW.test(tail) || !/^(?:\s+(?:from|after|following|of|since|before)\b[^,]*)?$/i.test(tail)) return null;
   return cell;
+}
+/** A row that is the longest a trip may last: "Each trip", "Maximum trip duration", "Duration of each journey". */
+const TRIP_ROW = /\b(?:(?:each|per|any|one|maximum|max\.?)\s+(?:trip|journey)|(?:trip|journey|travel)\s+(?:duration|length)|duration\s+of\s+(?:each\s+|any\s+|one\s+|a\s+)?(?:trip|journey))\b/i;
+const TRIP_WORDS = new Set(["each", "per", "any", "one", "a", "maximum", "max", "trip", "journey", "travel", "duration", "length", "of", "the", "insured"]);
+/** The printed longest trip of a trip-length row ("Each trip up to 90 days" -> "up to 90 days"), or null: one short line,
+ * a label of trip words only, then one length in days and nothing after it (TE2 round 48 #5). */
+export function printedTripLength(r: Pick<SummaryRow, "figure" | "benefit">): string | null {
+  if (r.figure.kind !== "none" || r.figure.why !== "no figure printed" || !TRIP_ROW.test(r.benefit ?? "")) return null;
+  const line = ((r as { source?: { excerpt?: string } | null }).source?.excerpt ?? "").replace(/\s+/g, " ").trim().replace(/[.\s]+$/, "");
+  if (!line || line.length > 80 || /[;|]|\.\s/.test(line)) return null;
+  const m = /^([^\d:]*?)\s*(?:[:\-\u2013\u2014]\s*)?(?:(?:is|of)\s+)?((?:up\s+to|not\s+exceeding|a\s+maximum\s+of|maximum(?:\s+of)?)\s+)?(\d{1,3}\s+(?:consecutive\s+)?days?)$/i.exec(line);
+  if (!m || !TRIP_ROW.test(m[1])) return null;
+  if (!m[1].toLowerCase().replace(/[^a-z]+/g, " ").trim().split(" ").every((w) => TRIP_WORDS.has(w))) return null;
+  return `${m[2] ? m[2].trim().toLowerCase() + " " : ""}${m[3]}`;
+}
+/** Why a row says nothing more than that it pays a share printed in its words (assemble.ts baseFigure). */
+export const WORDS_SHARE_WHY = "paid as a share printed in the row's words, with no amount worked out: see the document";
+/** Words that make a printed share conditional or limited: such a line is said by the page alone (fails safe). */
+const SHARE_VETO = /\b(?:not|no|nil|unless|except\w*|exclud\w*|subject|whichever|if|provided|only|up\s+to|maximum|max|minimum|min|limit\w*|cap\w*|after|before|until|within|over|under|above|below|first|less|plus|and|or|but|then|reduc\w*|increas\w*)\b|[$\u20ac\u00a3\u00a5]|\b(?:RM|SGD|MYR|USD|HKD|AUD|EUR|GBP|S\$)/i;
+const LABEL_FILLER = new Set(["the", "a", "an", "of", "for", "on", "and", "your", "you", "benefit", "benefits", "cover", "section", "part", "item"]);
+const labelWords = (t: string) => t.toLowerCase().replace(/\bco-?\s?(payment|pay|insurance)\b/g, "co$1").replace(/[^a-z]+/g, " ").trim().split(" ").filter((w) => w && !LABEL_FILLER.has(w));
+/** The share a row prints in its own words ("Co-payment: you pay 20% of each bill" -> "You pay 20% of each bill"), or null:
+ * only one short clause, one figure (the percentage, with what it is a share of), no amount, currency or condition, and a
+ * printed label that is the row's own (TE2 round 48 #3). */
+export function printedShare(r: Pick<SummaryRow, "figure" | "benefit">): string | null {
+  if (r.figure.kind !== "none") return null;
+  // A percentage read with no base it names (assemble.ts baseFigure: "20% of a base the page does not state") is said as
+  // printed too, when the printed line carries that same percentage (TE2 on PR 1025).
+  const unstated = /^(\d+(?:\.\d+)?)% of a base the page does not state$/.exec(r.figure.why);
+  if (r.figure.why !== WORDS_SHARE_WHY && !unstated) return null;
+  const line = ((r as { source?: { excerpt?: string } | null }).source?.excerpt ?? "").replace(/\s+/g, " ").trim();
+  const m = /^([^:|\d]{1,60}?)\s*[:|]\s*(.+)$/.exec(line);
+  if (m) {
+    const own = new Set(labelWords(r.benefit ?? ""));
+    const printed = labelWords(m[1]);
+    if (!printed.length || !printed.every((w) => own.has(w))) return null;
+  }
+  const cell = (m ? m[2] : line).replace(/[.\s]+$/, "");
+  if (!cell || cell.length > 80 || /[.;:|]/.test(cell.replace(/\d\.\d/g, "0"))) return null;
+  const figures = cell.match(/\d+(?:\.\d+)?/g) ?? [];
+  if (figures.length !== 1 || !/\d\s*%\s+of\s+\p{L}/u.test(cell) || SHARE_VETO.test(cell)) return null;
+  if (unstated && Number(figures[0]) !== Number(unstated[1])) return null;
+  return cell[0].toUpperCase() + cell.slice(1);
 }
 /** Words that add nothing to a basis line ("Own damage: paid on the market value basis"). */
 const BASIS_FILLER = new Set(["the", "a", "an", "as", "at", "of", "on", "basis", "pays", "paid", "payable", "is", "will", "be", "benefit", "cover", "section", "part", "item"]);
@@ -146,8 +194,13 @@ export function hidesNoSumLine(rows: SummaryRow[]): boolean {
   // #8: a savings plan's "Death: 101% of total premiums paid" kept the line above its maturity figure).
   // A share of the sum, however worded ("100% of the amount of cover"), still needs the line: without it the sum looks
   // known (Critic on PR 1016). Only a share of something that is clearly not the sum (premiums paid) lets it go.
+  const sumWords = (of: string) => /\b(?:sum|insured|assured|cover(?:age)?|benefit|amount)\b/i.test(of);
   const keeps = (r: SummaryRow) => r.figure.kind !== "none" || (!!r.figure.share && !(NOT_SUM_BASE.test(r.figure.share.of) && !/\b(?:sum|insured|assured|cover(?:age)?|benefit)\b/i.test(r.figure.share.of)));
-  return rows.some((r) => r.figure.kind !== "none") && !rows.some((r) => keeps(r) && LIFE.test(`${r.benefit} ${r.section ?? ""}`));
+  // A share with its printed maximum ("80% of charges", up to S$1,000 a year) prints its own limit too (TE2 round 48 #4),
+  // only when what it is a share of is not the sum: "50% of Sum Insured, up to S$10,000" leaves the sum unknown, so the
+  // line stays (TE2 on PR 1025).
+  const ownLimit = (r: SummaryRow) => r.figure.kind !== "none" || (!!r.figure.share?.capWords && !r.figure.share.capMissing && !sumWords(r.figure.share.of));
+  return rows.some(ownLimit) && !rows.some((r) => keeps(r) && LIFE.test(`${r.benefit} ${r.section ?? ""}`));
 }
 
 /** What a row pays in a few words: "As charged", "Up to S$5,000", "S$150 a day", "S$125,000". Never a figure the row does
@@ -171,7 +224,10 @@ export function shortFigure(r: SummaryRow): { text: string; note: string | null 
     // condition stays with it ("90 days from the rider start date"; TE2 round 47 #2). The text stays "See the page", as
     // the chat and Home read it.
     const length = printedLength(r);
-    return { text: "See the page", note: length ? `${length}, as printed` : basis ? basisNote(basis) : f.why };
+    // A share printed in the row's words is said as printed, not explained (TE2 round 48 #3).
+    const share = printedShare(r);
+    const trip = printedTripLength(r);
+    return { text: "See the page", note: length ? `${length}, as printed` : trip ? `${trip}, as printed` : share ? `${share}, as printed` : basis ? basisNote(basis) : f.why };
   }
   if (f.kind === "value") return { text: `${m(f)} value`, note: f.asOf ? `as of ${f.asOf}` : "date not stated" };
   if (f.kind === "projected") return { text: `${m(f)} projected`, note: `${f.basis === "non_guaranteed" ? "not guaranteed" : "an illustration"}: not an amount held or payable` };

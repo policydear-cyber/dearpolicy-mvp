@@ -208,6 +208,11 @@ function coverPeriod(row: Pick<PremiumRecordRow, "period_start" | "period_end" |
   if (!row.period_start && !row.period_end && row.document_start && row.document_end) return [row.document_start, row.document_end];
   return [null, null];
 }
+/** How often a premium is paid, said after its amount: "a month", "a year", else the record's own word ("quarterly"). */
+export function paidEvery(frequency: string | null | undefined): string {
+  const n = paymentsPerYear(frequency);
+  return n === 12 ? " a month" : n === 1 ? " a year" : frequency?.trim() ? " " + frequency.trim().toLowerCase() : "";
+}
 /** When a premium record's premium starts: its own period's start, else its document's printed start (a renewal notice's
  * "from 1 February 2027"). ISO date or null. */
 function startOfRecord(row: Pick<PremiumRecordRow, "period_start" | "document_start">): string | null {
@@ -974,7 +979,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const tableNote = tableLeftOutNote(tableLeftOut, unsaid, !!(missingNote || shortNote || unclearNote));
   const upcoming = [...summariseRecords(upcomingRows), ...tableUpcoming];
   const upcomingNote = upcoming.length ? "The total " + (missingNote || shortNote || unclearNote || tableNote ? "also " : "") + "leaves out "
-    + firstFourAndMore(upcoming.map((i) => (i.product_name ?? i.insurer ?? "a policy") + " at " + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + (i.frequency?.trim() ? " " + i.frequency.trim().toLowerCase() : "") + " from " + longDate(startOfRecord(i)!)))
+    + firstFourAndMore(upcoming.map((i) => (i.product_name ?? i.insurer ?? "a policy") + " at " + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + paidEvery(i.frequency) + " from " + longDate(startOfRecord(i)!)))
     + ": " + (upcoming.length === 1 ? "that premium starts" : "those premiums start") + " after today." : null;
   const note = [missingNote, shortNote, unclearNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;
   return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, lapsed: summariseRecords(lapsedRows), ...(upcoming.length ? { upcoming } : {}), shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut),
