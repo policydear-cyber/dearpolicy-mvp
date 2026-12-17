@@ -10,3 +10,14 @@ const UPLOAD_HELPS: ReadonlySet<LeftOutWhy> = new Set(["not_current", "unclear",
 export function uploadCanHelp(missing: number, unclear: number, tableLeftOut: readonly { why: LeftOutWhy }[]): boolean {
   return missing > 0 || unclear > 0 || tableLeftOut.some((x) => UPLOAD_HELPS.has(x.why));
 }
+
+/** Payments: does a person's section end with "Upload a policy schedule, renewal notice or receipt"? Only when nothing of
+ * theirs is counted and either nothing is on file at all (no note) or what is left out is something an upload can get
+ * counted. A premium left out because its document prints that the policy lapsed, because it is counted under another
+ * plan, or because two documents disagree is on file already: the note says why, and asking for an upload would say the
+ * premium is missing (TE2, PR 1017). A premium the employer pays asks for nothing either. */
+export function asksToUpload(p: { items: readonly unknown[]; oneOff: readonly unknown[]; countedElsewhere?: readonly unknown[]; missing: readonly unknown[];
+  note: string | null; uploadCanHelp: boolean; employerPaidOnly?: boolean }): boolean {
+  const nothingCounted = !p.items.length && !p.oneOff.length && !(p.countedElsewhere?.length && !p.missing.length);
+  return nothingCounted && !p.employerPaidOnly && (!p.note || p.uploadCanHelp);
+}

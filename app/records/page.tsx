@@ -8,6 +8,7 @@ import { UnreadUploadsLine, useUnreadUploads } from "@/components/unread-uploads
 import { formatMoney } from "@/lib/format/currency";
 import { premiumRowDetail } from "@/lib/format/premium-source";
 import type { CountedPremium, CountedPremiums } from "@/lib/policies/counted-premiums";
+import { asksToUpload } from "@/lib/policies/left-out-upload";
 import { shownFrequency } from "@/lib/policies/shown-frequency";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { noteParts } from "@/lib/format/premium-note";
@@ -71,8 +72,8 @@ function PersonPremiums({ person, step, people }: { person: Person; step: "owner
     <div className="premium-breakdown-list">
       {p.items.map(i=><PremiumRow item={i} key={i.id}/>)}
       {p.oneOff.map(i=><PremiumRow item={i} once key={i.id}/>)}
-      {/* A cover its certificate says the employer pays: no receipt to upload (TE2 round 36 #2); the note says why. */}
-      {noPremium(p)&&step&&!p.employerPaidOnly&&<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>}
+      {/* No upload is asked for a premium that is on file but left out (lapsed, employer-paid, two documents that disagree): the note says why (TE2, PR 1017). */}
+      {asksToUpload(p)&&step&&<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>}
     </div>
     {p.oneOff.length>0&&<p className="note">A premium paid once, such as a single trip, is listed but not counted in the monthly or yearly cost.</p>}
     {/* An employer-paid premium said in the line above is not said again, folded, below (TE2 round 40 #5). */}
