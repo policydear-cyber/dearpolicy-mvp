@@ -4,7 +4,7 @@
  *   node --import tsx scripts/policies/one-payment-row-test.ts */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { foldStatedPremiums, type PaymentRow } from "../../lib/policies/one-payment-row";
+import { foldStatedPremiums, sameStatedOnce, type PaymentRow } from "../../lib/policies/one-payment-row";
 
 let passed = 0; const failures: string[] = [];
 const test = (name: string, fn: () => void) => { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${(e as Error).message}`); } };
@@ -63,6 +63,20 @@ test("'Yearly' and 'Annual' are the same frequency", () => {
 test("the premiums route folds its records", () => {
   const route = readFileSync("app/api/premiums/route.ts", "utf8");
   assert.match(route, /maskShownText\(\{ records: foldStatedPremiums\(result\.rows, singaporeToday\(\)\) \}\)/);
+});
+test("the same stated premium from a re-scan is listed once (TE2 round 56 #2)", () => {
+  const stated = (id: string, o: Partial<PaymentRow> = {}) => row(id, { family_member_id: "m2", family_member_name: "Andres Dizon", policy_number: "BL-88123", amount: "1200.00", currency: "USD", product_name: "Bayanihan Dollar Life", starts_on: "2026-02-01", ...o });
+  assert.deepEqual(foldStatedPremiums([stated("scan2"), stated("scan1")], TODAY).map((r) => r.id), ["scan2"]);
+  assert.equal(sameStatedOnce([stated("a"), stated("b", { policy_number: "BL 88123" })]).length, 1, "number by letters and digits");
+  const n = (rows: PaymentRow[]) => sameStatedOnce(rows).length;
+  assert.equal(n([stated("a"), stated("b", { starts_on: "2027-02-01" })]), 2, "a different start (next year's premium)");
+  assert.equal(n([stated("a"), stated("b", { family_member_id: "m3", family_member_name: "Lia Dizon" })]), 2, "another person");
+  assert.equal(n([stated("a"), stated("b", { product_name: "Dollar Life Rider" })]), 2, "another product under the same number");
+  assert.equal(n([stated("a"), stated("b", { amount: "1250.00" })]), 2, "another amount");
+  assert.equal(n([stated("a"), stated("b", { frequency: "Monthly" })]), 2, "another frequency");
+  assert.equal(n([stated("a", { payment_date: "2026-02-03" }), stated("b", { payment_date: "2026-02-03" })]), 2, "two receipts stay two payments");
+  assert.equal(n([stated("a", { policy_number: null }), stated("b", { policy_number: null })]), 2, "no policy number");
+  assert.equal(n([stated("a", { starts_on: null }), stated("b", { starts_on: null })]), 2, "no printed start: may be two years' premiums");
 });
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`one payment row: ${passed} passed`);
