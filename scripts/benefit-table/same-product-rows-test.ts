@@ -288,8 +288,26 @@ test("TE2 #1000 MED 1: the schedule's rows with no link of their own are placed 
   assert.ok(!(t.unlinkedSections ?? []).some((u) => u.source?.documentId === s.documentId), JSON.stringify(t.unlinkedSections));
   assert.ok(shown[0].rows.some((r) => r.benefit === "Early Stage Critical Illness" && r.amount == null), JSON.stringify(shown[0].rows));
   assert.ok(!shown[0].rows.some((r) => r.amount === 150000 || r.amount === 37500));
+  // TE2 #1000: a stored link with no cover (the schedule's own section, unlinked) is placed the same way.
+  const t2 = assembleTable([s, e], family, [...e.benefits.map((b) => ({ section: sectionKeyOf(e.documentId, b), cover: coverKeyOf({ product: e.covers[0]!.product!, cover: e.covers[0]!.cover!, plan: null, riderOf: null }), why: "the plan's benefits" })),
+    ...[...new Set(s.benefits.map((b) => sectionKeyOf(s.documentId, b)))].map((section) => ({ section, cover: null, why: "not linked" }))] as Parameters<typeof assembleTable>[2]);
+  assert.ok(!(t2.unlinkedSections ?? []).some((u) => u.source?.documentId === s.documentId), `a cover-less link: ${JSON.stringify(t2.unlinkedSections)}`);
   // Without the fold (another number) that schedule's rows are its own cover's, as before.
   assert.equal(endorsedCards([s, endorsement(2, "S$", "CI-40029", 200000, "01/01/2026")], "p1", () => true).shown.length, 2);
+});
+test("TE2 #1000: a joint schedule's other person's rows are never placed under the endorsed cover", () => {
+  const sumLine = "Sum Insured\tS$ 150,000", cashLine = "Rider: Daily Hospital Cash for Lim Ah Kow", perDay = "Hospital Cash Benefit\tS$ 100 per day";
+  const page = `${BASE_PRODUCT.toUpperCase()} SCHEDULE\nPolicy number: CI-40021\nPolicy start date: 01/03/2025\nLife insured: ${BASE_PERSON}\nRider life: Lim Ah Kow\n${sumLine}\n${cashLine}\n${perDay}`;
+  const doc: SourceDoc = { id: "dddddddd-0000-4000-8000-000000000051", name: "j.pdf", readable: true, pages: [{ page: 1, text: page }] };
+  const row = (benefit: string, value: number, quote: string) => ({ section: null, column: null, benefit, pays: "amount", value, period: null, basis: null, asOf: null, percentOf: null,
+    baseAmount: null, baseQuote: null, cap: null, capQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote });
+  const joint = checkReading(doc, { document: { kind: "personal_proof", product: BASE_PRODUCT, insurer: null, namedPeople: [BASE_PERSON, "Lim Ah Kow"], plan: null, periodFrom: null, periodTo: null },
+    covers: [{ person: BASE_PERSON, product: BASE_PRODUCT, cover: "Critical Illness", plan: null, riderOf: null, policyNumber: "CI-40021", premium: null, premiumFrequency: null, asOf: null, startDate: "01/03/2025", endDate: null, page: 1, sumInsured: 150000, quote: sumLine },
+      { person: "Lim Ah Kow", product: BASE_PRODUCT, cover: "Daily Hospital Cash", plan: null, riderOf: null, policyNumber: "CI-40021", premium: null, premiumFrequency: null, asOf: null, startDate: "01/03/2025", endDate: null, page: 1, sumInsured: null, quote: cashLine }],
+    benefits: [row("Sum Insured", 150000, sumLine), row("Hospital Cash Benefit", 100, perDay)] } as Parameters<typeof checkReading>[1]);
+  const e = endorsement(2, "S$", "CI-40021", 200000, "01/01/2026");
+  const nora = endorsedCards([joint, e], "p1", (r) => r === e);
+  assert.ok(!nora.shown.some((c) => c.rows.some((r) => /Hospital Cash/.test(r.benefit))), `Lim's row is not on Nora's card: ${JSON.stringify(nora.shown)}`);
 });
 test("another policy number, another person or another cover: never folded", () => {
   assert.equal(endorsedCards([schedule("S$"), endorsement(2, "S$", "CI-40022", 200000, "01/01/2026")]).shown.length, 2);

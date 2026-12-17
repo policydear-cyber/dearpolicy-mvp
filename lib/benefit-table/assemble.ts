@@ -1998,7 +1998,10 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
   const linkOf = new Map<string, SectionLink>();
   const amendedDocInto = new Map<string, string>();
   for (const [k, v] of amended) { const d = k.split("\u0001")[2]; amendedDocInto.set(d, amendedDocInto.has(d) && amendedDocInto.get(d) !== v.into ? "" : v.into); }
-  for (const [d, v] of [...amendedDocInto]) if (!v) amendedDocInto.delete(d);
+  // Only a schedule that now shows no cover of its own (its every cover was the one endorsed): a joint schedule's other
+  // person's or rider's rows are never placed under the endorsed cover (TE2 #1000).
+  for (const [d, v] of [...amendedDocInto]) if (!v || covers.some((c) => c.source.documentId === d || (c.copyDocuments ?? []).some((x) => x.documentId === d))
+    || new Set(readings.find((r) => r.documentId === d)?.covers.map((c) => norm(c.person)) ?? []).size > 1) amendedDocInto.delete(d);
   const amendedInto = new Map([...amended].map(([k, v]) => { const [, rk, d] = k.split("\u0001"); return [[rk, d].join("\u0001"), v.into] as const; }));
   const ownVersion = ownVersionOf(readings, covers);
   for (const linked of links) {
@@ -2039,7 +2042,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     if (l?.cover) return { cover: l.cover, why: l.why };
     // A row of a schedule whose sum an endorsement set anew, placed by the schedule's own line before the fold: under the
     // endorsed cover (TE2 #1000: the withheld old-sum row was listed as a part not placed).
-    const into = !l ? amendedDocInto.get(b.source.documentId) : undefined;
+    const into = !l || (!l.cover && !householdChose(l)) ? amendedDocInto.get(b.source.documentId) : undefined;
     return into ? { cover: into, why: AMENDED_PLACE_WHY } : null;
   };
   // A section is said to be unlinked only for the rows its own line did not place.
