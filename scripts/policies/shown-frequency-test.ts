@@ -37,7 +37,8 @@ test("a record whose period starts after today says from when (TE2 round 52 #2)"
   assert.equal(recordWhen(r(null, "2027-03-01"), "2026-12-17"), "From 1 Mar 2027");
   assert.equal(recordWhen(r("Monthly", "2026-01-01"), "2026-12-17"), "Monthly", "started: unchanged");
   assert.equal(recordWhen(r("Annual", "2026-12-17"), "2026-12-17"), "Annual", "starting today is in force");
-  assert.equal(recordWhen(r(null, null, "2026-05-02"), "2026-12-17"), "2026-05-02");
+  assert.equal(recordWhen(r(null, null, "2026-05-02"), "2026-12-17"), "Paid 2 May 2026", "a paid date is a date, not a raw ISO string");
+  assert.equal(recordWhen(r("Annual", null, "2026-03-28"), "2026-12-17"), "Annual · paid 28 Mar 2026", "a receipt says when it was paid (TE2 round 54 #3)");
   assert.equal(recordWhen(r(null, null), "2026-12-17"), "payment record");
   assert.equal(recordWhen(r("Annual", "1 Mar 2027"), "2026-12-17"), "Annual", "an unparsed start is never compared");
   assert.equal(recordWhen({ ...r("Monthly", null), starts_on: "2027-01-01" }, "2026-12-17"), "Monthly from 1 Jan 2027", "the document's printed start, when the record prints no period");

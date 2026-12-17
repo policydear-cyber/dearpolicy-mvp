@@ -232,6 +232,8 @@ jobs:
         run: npm run documents:partial-upload-test
       - name: A receipt matched to a plan is not called its wording
         run: npm run policies:reference-link-note-test
+      - name: A stated premium and its receipt are one payment record
+        run: npm run policies:one-payment-row-test
       - name: A renewal's earlier schedule is not listed as a second policy
         run: npm run policies:renewed-earlier-test
       - name: Documents says which schedule a renewal replaced
