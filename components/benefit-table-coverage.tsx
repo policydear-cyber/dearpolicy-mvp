@@ -49,7 +49,7 @@ type Person={id:string;name:string;covers:Cover[];rows:Row[];
 type Other={person:string;product:string;cover:string;plan:string|null;source:Source};
 /** A document's card on Documents. */
 const docHref=(source:Source|null|undefined)=>source?.documentId?`/policies#doc-${encodeURIComponent(source.documentId)}`:"/policies";
-export type BenefitTableData={enabled:true;people:Person[];documents:{id:string;name:string;state:"read"|"read_in_part"|"waiting"|"stalled"|"held"|"table_unread"|"no_table"|"not_readable";hold?:string|null;unreadPages?:number[];terms?:true}[];
+export type BenefitTableData={enabled:true;people:Person[];documents:{id:string;name:string;state:"read"|"read_in_part"|"waiting"|"stalled"|"held"|"table_unread"|"no_table"|"not_readable";hold?:string|null;unreadPages?:number[];terms?:true;noCover?:true}[];
   unmatchedCovers:(Other&{notFamily?:boolean})[];illustrationCovers:Other[];
   /** A cover printed for a name several people in the family share, not yet placed under one of them. Optional: an older server sends none. */
   ambiguousCovers?:{cover:Other;documentId:string;candidates:{id:string;name:string}[];sameName?:boolean}[];
@@ -313,7 +313,8 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
   const locked=data.documents.filter(d=>d.state==="not_readable"&&lockedIds.has(d.id));
   const waiting=data.documents.filter(d=>d.state==="waiting"),unreadable=data.documents.filter(d=>d.state==="not_readable"),
     cantRead=unreadable.filter(d=>!lockedIds.has(d.id)),
-    noTable=data.documents.filter(d=>d.state==="no_table"),
+    // A paper that holds no cover (a receipt, a renewal statement, a letter) is not said to be missing from this page (TE2 r52 #4).
+    noTable=data.documents.filter(d=>d.state==="no_table"&&!d.noCover),
     // In intake, but no job is reading it: the Documents page calls it stalled and offers Try again. Never "still being read".
     stalled=data.documents.filter(d=>d.state==="stalled"),
     // On hold for its malware scan with no scan running: the Documents page shows the hold and offers no Try again (the

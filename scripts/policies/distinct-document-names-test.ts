@@ -1,0 +1,48 @@
+/** Coverage's document lists name each document once (TE2 r52):
+ *  #3 two documents of one list that share a title (a schedule and its endorsement) are told apart by what each is;
+ *  #4 a paper that holds no cover (a renewal statement, a receipt, a letter) is never said to be "not shown on this page".
+ * Made-up documents; no database, no network, no model. */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { distinctDocumentNames, documentName } from "@/lib/policies/document-name";
+
+const doc = (id: string, product: string | null, role: string | null, file = "scan.pdf") =>
+  ({ id, file: { product_name: product, original_filename: file, insurer: "Example Mutual", document_role: role, policy_number: null } });
+
+test("a title shared by two documents of one list says what each is; a unique title is left as it is", () => {
+  const list = [doc("a", "Larkmere VHIS Flexi", "personal_schedule"), doc("b", "Kestrelgate Term 20", "personal_schedule"),
+    doc("c", "Kestrelgate Term 20", "endorsement"), doc("d", "Senior Accident Care", "certificate")];
+  const n = distinctDocumentNames(list);
+  assert.deepEqual(list.map((d) => n.get(d.id)), ["Larkmere VHIS Flexi", "Kestrelgate Term 20 (policy schedule)", "Kestrelgate Term 20 (endorsement)", "Senior Accident Care"]);
+  assert.equal(new Set(n.values()).size, list.length, "no name twice");
+  // Unique names are exactly documentName's.
+  assert.equal(n.get("a"), documentName(list[0].file));
+});
+
+test("two of one kind under one title are numbered within that kind; a third of another kind is named by its kind", () => {
+  const list = [doc("a", "Harbour Shield", "certificate"), doc("b", "Harbour Shield", "certificate"), doc("c", "Harbour Shield", "renewal_statement"), doc("d", "Harbour Shield", null)];
+  const n = distinctDocumentNames(list);
+  assert.deepEqual(list.map((d) => n.get(d.id)), ["Harbour Shield (certificate 1 of 2)", "Harbour Shield (certificate 2 of 2)", "Harbour Shield (renewal statement)", "Harbour Shield (document)"]);
+});
+
+test("an empty list and a one-document list are unchanged", () => {
+  assert.equal(distinctDocumentNames([]).size, 0);
+  assert.equal(distinctDocumentNames([doc("x", "Orion Saver", "policy_wording")]).get("x"), "Orion Saver");
+});
+
+test("the Coverage route names every listed document with the distinct names, and marks papers that hold no cover", () => {
+  const route = readFileSync("app/api/benefit-table/route.ts", "utf8");
+  assert.match(route, /const names=distinctDocumentNames\(documents\),nameOf=/);
+  assert.doesNotMatch(route, /documentName\(d\.file\)/, "every list on the page uses the distinct names");
+  assert.match(route, /const NO_COVER_PAPER=new Set\(\[\.\.\.NO_COVER_READING_ROLES,"claim_receipt","claim_form"\]\);/);
+  assert.match(route, /\.\.\.\(NO_COVER_PAPER\.has\(d\.file\.document_role\?\?""\)\?\{noCover:true as const\}:\{\}\)/);
+  const page = readFileSync("components/benefit-table-coverage.tsx", "utf8");
+  assert.match(page, /noTable=data\.documents\.filter\(d=>d\.state==="no_table"&&!d\.noCover\)/);
+});
+
+test("the papers that hold no cover include the renewal statement and receipts, never a schedule, certificate, wording or endorsement", async () => {
+  const { NO_COVER_READING_ROLES } = await import("@/lib/documents/messy");
+  for (const r of ["renewal_statement", "premium_receipt", "annual_statement", "insurer_letter"]) assert.ok(NO_COVER_READING_ROLES.includes(r), r);
+  for (const r of ["personal_schedule", "certificate", "policy_wording", "product_summary", "endorsement", "rider"]) assert.ok(!NO_COVER_READING_ROLES.includes(r), r);
+});
