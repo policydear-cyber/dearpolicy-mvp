@@ -226,6 +226,8 @@ jobs:
         run: npm run policies:shared-premium-lines-test
       - name: A takaful certificate is a personal certificate
         run: npm run documents:takaful-labels-test
+      - name: Reading failure reason said once reads plural
+        run: npm run format:reason-plural-test
       - name: A renewal's earlier schedule is not listed as a second policy
         run: npm run policies:renewed-earlier-test
       - name: Documents says which schedule a renewal replaced
