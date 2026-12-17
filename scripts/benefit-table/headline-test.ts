@@ -108,6 +108,24 @@ test("a waiting or survival period row shows its printed length, whole (TE2 roun
     ["Waiting period", "Waiting period of 30 days applies", "no figure printed"]])
     assert.equal(shortFigure(row(b, e, why)).note, why, e);
 });
+test("a share printed in the row's words is said as printed, not explained (TE2 round 48 #3)", () => {
+  const W = "paid as a share printed in the row's words, with no amount worked out: see the document";
+  const row = (benefit: string, excerpt: string, why = W) => ({ benefit, section: null, pays: "words", figure: { kind: "none", why }, qualifier: null, fromDay: null, maxDays: null, conditions: [],
+    source: { documentId: "d1", document: "Dental plan", page: 1, excerpt } }) as unknown as SummaryRow;
+  assert.deepEqual(shortFigure(row("Co-payment", "Co-payment: you pay 20% of each bill.")), { text: "See the page", note: "You pay 20% of each bill, as printed" });
+  assert.equal(shortFigure(row("Co-insurance", "Co-insurance | 10% of the claimable amount")).note, "10% of the claimable amount, as printed");
+  assert.equal(shortFigure(row("Co-payment", "You pay 20% of each bill")).note, "You pay 20% of each bill, as printed");
+  // A condition, a limit, an amount, another row's label, a second figure or clause, or no base: the page alone says it.
+  for (const e of ["Co-payment: you pay 20% of each bill, up to S$3,000 a year", "Co-payment: you pay 20% of each bill unless pre-authorised",
+    "Co-payment: you pay 20% of each bill subject to the deductible", "Co-payment: 20% of each bill or S$50, whichever is higher",
+    "Co-payment: you pay 20% of each bill after the first 30 days", "Co-payment: you pay 20% of each bill. Panel clinics: none",
+    "Co-payment: you pay 20%", "Co-payment: 10% for outpatient, 20% for inpatient", "Deductible: 20% of each bill",
+    "Co-payment: you pay 20% of each bill; not for accidents", "Co-payment: you pay 20% of each bill only at non-panel clinics",
+    "Co-payment: 20% of each bill for overseas treatment and 10% locally", "Co-payment: you pay 20% of each bill for claims within 90 days"])
+    assert.equal(shortFigure(row("Co-payment", e)).note, W, e);
+  // Another reason keeps its own words.
+  assert.equal(shortFigure(row("Co-payment", "Co-payment: you pay 20% of each bill", "no figure printed")).note, "no figure printed");
+});
 test("no key rows from an empty cover", () => assert.deepEqual(keyBenefits([]), []));
 
 test("amounts are worded as printed, never changed", () => {
@@ -264,6 +282,15 @@ test("'Sum insured not printed' hides beside a hospital plan's own limits, never
     const ofSum = { kind: "none", why: "share", share: { percent: 100, of } } as unknown as SummaryRow["figure"];
     assert.equal(hidesNoSumLine([row("Maturity benefit", { figure: amt } as Partial<SummaryRow>), row("Death benefit", { figure: ofSum } as Partial<SummaryRow>)]), false, of);
   }
+  // A share with its printed maximum prints its own limit (TE2 round 48 #4: a dental card's "80% of charges, up to S$1,000 a year").
+  const capped = (capWords: string | null, capMissing = false) => ({ kind: "none", why: "share", share: { percent: 80, of: "charges", capWords, capPage: 1, capMissing } }) as unknown as SummaryRow["figure"];
+  assert.equal(hidesNoSumLine([row("Dental treatment", { figure: capped("up to S$1,000 a year") } as Partial<SummaryRow>)]), true);
+  // No maximum, or one not captured: the line stays.
+  assert.equal(hidesNoSumLine([row("Dental treatment", { figure: capped(null) } as Partial<SummaryRow>)]), false);
+  assert.equal(hidesNoSumLine([row("Dental treatment", { figure: capped(null, true) } as Partial<SummaryRow>)]), false);
+  // A life row's capped share of the sum keeps it.
+  const lifeCap = { kind: "none", why: "share", share: { percent: 50, of: "the sum insured", capWords: "up to S$100,000", capPage: 1 } } as unknown as SummaryRow["figure"];
+  assert.equal(hidesNoSumLine([row("Early critical illness", { figure: lifeCap } as Partial<SummaryRow>)]), false);
 });
 
 console.log(`benefit-table headline: ${passed} passed, ${failures.length} failed`);

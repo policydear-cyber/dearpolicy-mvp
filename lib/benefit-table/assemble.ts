@@ -22,7 +22,7 @@ import { shareOf as readShare } from "@/lib/format/share-of";
 import { anyMoneyFigures } from "@/lib/format/currency";
 import { printedPerUnit } from "./per-unit";
 import { limitPeriodPrinted } from "./check";
-import { ownShareName } from "./headline";
+import { WORDS_SHARE_WHY, ownShareName } from "./headline";
 const OWN_SHARE_PERIODS = ["year", "half_year", "quarter", "month", "week"];
 import { CAP_WORDS, FIGURE_CHANGE, SHARED_LIMIT, TIED_TO_LIVES, livesTogether, marksIn, namesTheLives, noteMarkOf, numbersIn, bindsToGroup, sharesLimitStrongly, sharesStronglyAmong, withoutOwnShareCap, withoutTravelTogether, type CheckedBenefit, type CheckedCover, type CheckedReading, type Source } from "./check";
 import type { CoverType, SectionLink, SectionRef } from "./reading";
@@ -527,7 +527,7 @@ function baseFigure(b: CheckedBenefit, cover: PersonCover, today: number): Figur
   if (withheld) return { kind: "none", why: heldWords(withheld) };
   if (b.pays !== "percent") return { kind: "none", why: b.pays === "not_covered" ? "printed as not covered" : b.pays === "as_charged" ? "paid as charged, no limit printed on this row"
     : b.pays === "words" && b.paymentSchedule ? "payment schedule, not a cover amount"
-    : b.pays === "words" && /\d\s*%/.test(b.source.excerpt) ? "paid as a share printed in the row's words, with no amount worked out: see the document" : "no figure printed" };
+    : b.pays === "words" && /\d\s*%/.test(b.source.excerpt) ? WORDS_SHARE_WHY : "no figure printed" };
   // A row whose words say it is capped, with no cap read and checked (or a reading from before caps were read), is never
   // worked out: the uncapped figure could be more than it pays.
   if (b.cap == null && (b.capUnread || CAP_WORDS.test(b.ownShareNamed ? withoutOwnShareCap(b.source.excerpt, b.value) : withoutChildLimit(b.source.excerpt, b.childLimit)))) {
