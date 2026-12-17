@@ -2015,6 +2015,9 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
   // A word two plans share names neither, whichever plan comes first (TE2 #1039: "Singlife" deleted from the first plan only
   // was left naming the second, so "Singlife Shield Plan 2 is paid monthly" was read as about "Singlife Flexi Life").
   const shared = new Set([...plans].flatMap(([key, e]) => [...e.words].filter((w) => [...plans].some(([k, o]) => k !== key && o.words.has(w)))));
+  // Such a word said alone ("Singlife is paid monthly") stands for every plan that has it, like an insurer's name below
+  // (TE2 #1044): the period must be printed for each.
+  const sharedPlans = new Map([...shared].map((w) => [w, new Set([...plans].filter(([, e]) => e.words.has(w)).map(([k]) => k))]));
   for (const entry of plans.values()) for (const w of shared) entry.words.delete(w);
   // A period word inside a shown plan's own name ("Marine Cargo Annual") is part of the name, never a period the clause
   // states (TE2 #1039): the name written out in full is read without it.
@@ -2048,7 +2051,7 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
     // A plan written out in full whose own name holds the insurer's word ("AIA Pro Lifetime Protector", "Singlife Shield Plan
     // 2"): there the word is part of that plan's name, and that plan alone answers for it (TE2 #1039 MED).
     const inFull = [...plans.keys()].filter((k) => { const n = (k.match(/[\p{L}\d]+/gu) ?? []).join(" "); return n.includes(" ") && spaced.includes(` ${n} `); });
-    return ![...insurerPlans].some(([w, keys]) => {
+    return ![...insurerPlans, ...sharedPlans].some(([w, keys]) => {
       if (!tokens.has(w)) return false;
       const own = inFull.filter((k) => (k.match(/[\p{L}\d]+/gu) ?? ([] as string[])).includes(w));
       return (own.length ? own : [...keys]).some((k) => !plans.get(k)?.periods.has(period));
@@ -2059,14 +2062,15 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
   // the plan's own name or a determiner: "PruFlexiCash's income is paid monthly" is a payout, never a premium.
   const nameText = [...plans.keys()].map((k) => k.replace(/[^\p{L}\d]+/gu, ""));
   const PLAN_PAID = /^(.*?)\b(?:is|are|gets?|(?:will|must|should|can|may)\s+be)\s+(?:\w+\s+)?(?:paid(?!\s+out\b)|payable|due|charged|billed|deducted)\b/i;
-  const SUBJECT_FILLER = /^(?:and|but|so|while|although|though|the|your|you|my|our|her|his|their|its|this|that|these|those|plan|policy|s)$/;
+  const SUBJECT_FILLER = /^(?:and|but|so|while|although|though|the|your|you|my|our|her|his|their|its|this|that|these|those|plan|plans|policy|policies|both|all|each|s)$/;
   const planSubject = (c: string) => {
     const m = PLAN_PAID.exec(c.trim());
     if (!m || !plans.size) return false;
     const tokens = (m[1].toLowerCase().match(/[\p{L}\d]+/gu) ?? []).filter((t) => !SUBJECT_FILLER.test(t) && !members.some((n) => n.toLowerCase().split(/\s+/).includes(t)));
     if (!tokens.length || tokens.length > 5) return false;
     const ofName = (t: string) => nameText.some((n) => n.includes(t)) || (t.length >= 6 && [...plans.values()].some((e) => [...e.words].some((w) => w.endsWith(t))));
-    return tokens.every(ofName) && [...plans.values()].some((e) => [...e.words].some((w) => tokens.join("").includes(w) || tokens.some((t) => t.length >= 6 && w.endsWith(t))));
+    return tokens.every(ofName) && (tokens.some((t) => sharedPlans.has(t))
+      || [...plans.values()].some((e) => [...e.words].some((w) => tokens.join("").includes(w) || tokens.some((t) => t.length >= 6 && w.endsWith(t)))));
   };
   // A clause whose subject stands for the premium the clause or sentence before named ("There is no total premium shown,
   // but it is paid monthly", "The premium is S$30. It is paid monthly.", "Payments are due monthly", "Payable monthly")

@@ -188,7 +188,7 @@ test("a period one plan prints is not another plan's: a sentence naming a plan w
   }
   // The plan's own name as the subject of "is paid", with no premium word (TE2 #1035): cut. A payout of the plan, a plan whose
   // row prints the period, and a subject that is not only the plan's name stay.
-  for (const said3 of ["PRUFlexiCash is paid monthly.", "PruLink is paid monthly.", "Your PruLink is paid every month.", "Flexicash is paid monthly.", "Ann's PRULink Enhanced Protector is payable monthly."]) {
+  for (const said3 of ["PRUFlexiCash is paid monthly.", "PruLink is paid monthly.", "Your PruLink is paid every month.", "Flexicash is paid monthly.", "Ann's PRULink Enhanced Protector is payable monthly.", "Both PruLink and PRUFlexiCash are paid monthly."]) {
     const g = answer(said3 + " Here are the figures.");
     dropUnprintedPremiumPeriods(g, rows, [], MEMBERS, shown);
     assert.equal(g.bottomLine, "Here are the figures.", said3);
@@ -233,6 +233,12 @@ test("a period one plan prints is not another plan's: a sentence naming a plan w
     for (const keep of ["Singlife Shield Plan 2 is paid monthly.", "Ann pays monthly for Singlife Shield Plan 2."]) {
       const j = answer(keep);
       assert.deepEqual(dropUnprintedPremiumPeriods(j, order.map((k) => all[k]), [], MEMBERS, { S1: 1, S2: 1 }), [], keep + " " + order);
+    }
+    // The shared word said alone stands for both plans (TE2 #1044), so a period only one prints is cut.
+    for (const cut of ["Singlife is paid monthly.", "Your Singlife plans are paid monthly."]) {
+      const j4 = answer(cut + " Here are the figures.");
+      dropUnprintedPremiumPeriods(j4, order.map((k) => all[k]), [], MEMBERS, { S1: 1, S2: 1 });
+      assert.equal(j4.bottomLine, "Here are the figures.", cut + " " + order);
     }
     const j2 = answer("Singlife Flexi Life is paid monthly. Here are the figures.");
     dropUnprintedPremiumPeriods(j2, order.map((k) => all[k]), [], MEMBERS, { S1: 1, S2: 1 });
