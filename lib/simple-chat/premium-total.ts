@@ -27,6 +27,8 @@ const WORKED_TOTAL = String.raw`(?:yearly|annual|overall|combined|grand)\s+(?:(?
 const NEG_TOTAL = String.raw`(?:\b(?:no|not|never|without)\b|n['’]t\b)\s+(?:(?:give|gives|show|shows|state|states|print|prints|list|lists|include|includes|add|provide|provides|have|has|come\s+with|comes\s+with)\s+)?(?:(?:a|an|any|one|the)\s+)?(?:yearly|annual|overall|combined|grand)\s+(?:premium\s+)?(?:total|figure)\b`;
 const NOT_ADDED = new RegExp(String.raw`${NEG_TOTAL}|\b(?:not|never)\s+(?:been\s+)?(?:added|totall?ed|summed|combined)\b(?!\s+(?:to|into)\s+(?:your|the)\s+(?:account|policy|claim))`
   + String.raw`|\b(?:no|not\s+(?:a|any|one)|isn['’]t\s+(?:a|any))\s+${TOTAL_WORD}\b|\bno\s+total\b(?!\s+(?:cap|limit|loss|amount|payout|benefit|sum|claim|deductible|excess))`
+  // "a single yearly total for the household is not shown" (live 17 Dec, PR 995 recheck): said above the totals the cards give.
+  + String.raw`|\b(?:yearly|annual|overall|combined|grand)\s+(?:premium\s+)?(?:total|figure)\b[^.;:!?]{0,40}?\b(?:is|are)\s+not\s+(?:shown|given|printed|stated|listed|available)\b`
   + String.raw`|\b${WORKED_TOTAL}\b[^.;:!?]*?\b(?:would|will|must|has|have|needs?)\s+(?:(?:have|need)\s+)?to\s+be\s+(?:worked\s+out|calculated|computed|added(?:\s+up)?|totall?ed|summed)\b`, "i");
 /** What a whole sentence must never lose with it: an amount or a condition (Critic #972: a cut never takes a condition from its amount). */
 /** Also a time condition ("once the insurer confirms", "after", "until") and a reason a premium is not counted ("as it is paid
@@ -103,4 +105,17 @@ export function namesOneProduct(message: string, household: { documents: { produ
     const name = (d.productName ?? "").toLowerCase().replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
     return !d.supersededAt && name.length >= 4 && said.includes(name);
   });
+}
+
+/** A next step that asks the household to add the premiums up themselves ("…, then add up each policy's yearly cost
+ * yourselves"), once the server's yearly totals are shown: that part goes, the rest of the step stays (live 17 Dec, PR 995
+ * recheck). A step that was only that goes whole. Only adding up of premiums or costs, never of a claim or a bill. */
+const ADD_UP_PART = /(?:^|,\s*|\s+)(?:and\s+)?(?:then\s+)?(?:add(?:ing)?\s+(?:them|these|those|it)\s+up|add(?:ing)?\s+up\s+(?:each|every|all|the|your)\b[^.;!?]{0,50}?\b(?:premiums?|costs?|amounts?|figures?))\b[^.;!?]*/i;
+export function withoutAddUpStep(step: string): string {
+  if (/\b(?:claims?|bills?|invoices?|receipts?|payouts?)\b/i.test(step)) return step;
+  const m = ADD_UP_PART.exec(step);
+  if (!m) return step;
+  const rest = (step.slice(0, m.index) + step.slice(m.index + m[0].length)).trim();
+  if (!/[a-z]{3}/i.test(rest.replace(/^(?:then|and|to)\b/i, ""))) return "";
+  return /[.!?]$/.test(rest) ? rest : rest + ".";
 }

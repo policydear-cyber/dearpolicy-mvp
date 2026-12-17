@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import type { AnswerStatement } from "@/components/answer-cards";
 import type { CountedPremiums } from "@/lib/policies/counted-premiums";
 import type { ClaimPerson } from "@/lib/claims/person";
-import { ASKS_YEARLY, YEARLY_TOTAL_ID, namesOneProduct, withoutNotAdded, yearlyPremiumStatements } from "@/lib/simple-chat/premium-total";
+import { ASKS_YEARLY, YEARLY_TOTAL_ID, namesOneProduct, withoutAddUpStep, withoutNotAdded, yearlyPremiumStatements } from "@/lib/simple-chat/premium-total";
 import { premiumAboutOnePlan } from "@/lib/chat/premium-answer";
 
 let passed = 0;
@@ -105,6 +105,21 @@ async function main() {
       assert.ok(ASKS_YEARLY.test(`How much do we pay ${q}?`), q);
     for (const q of ["Which premiums are monthly?", "When is the premium due this year?", "Is the premium paid in advance?", "Is it paid within a year?", "the total and permanent disability premium", "total permanent disability"]) assert.equal(ASKS_YEARLY.test(q), false, q);
     // "Total" in a benefit's name matches the words, but such an answer has no premium card, so no total (above).
+  });
+  await check("live 17 Dec (PR 995 recheck): 'a yearly total is not shown' and 'add them up yourselves' go once the totals are shown", () => {
+    assert.equal(withoutNotAdded("Your documents print each policy's premium, but a single yearly total for the household is not shown."), "Your documents print each policy's premium.");
+    assert.equal(withoutNotAdded("An overall premium total is not given in your documents."), "");
+    assert.equal(withoutNotAdded("The yearly total is shown below."), "The yearly total is shown below.");
+    assert.equal(withoutNotAdded("A yearly total is not shown because one premium's currency is not printed."), "A yearly total is not shown because one premium's currency is not printed.");
+    assert.equal(withoutNotAdded("The annual amount is not stated for this benefit."), "The annual amount is not stated for this benefit.");
+    assert.equal(withoutAddUpStep("Check how often the two Prudential premiums are charged, then add up each policy's yearly cost yourselves."), "Check how often the two Prudential premiums are charged.");
+    assert.equal(withoutAddUpStep("Add them up to get the yearly total."), "");
+    assert.equal(withoutAddUpStep("Add up each premium yourselves."), "");
+    for (const keep of ["Keep your bills and add them up for the claim.", "Call Prudential to confirm how often the premium is charged.", "Add the rider when you renew.", "Add your spouse to the household.", "Add up the hospital receipts before you claim."])
+      assert.equal(withoutAddUpStep(keep), keep, keep);
+    const hook = readFileSync("lib/simple-chat/hook.ts", "utf8");
+    assert.match(hook, /answer\.nextSteps\?\.length && totals\.length >= chargedPeople\.size/);
+    assert.match(hook, /const steps = answer\.nextSteps\.map\(\(t\) => withoutAddUpStep\(t\)\);/);
   });
   await check("wired in the chat turn after the answer's checks, with the household's own Payments count", () => {
     const hook = readFileSync("lib/simple-chat/hook.ts", "utf8");
