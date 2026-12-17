@@ -30,7 +30,7 @@ import { headingIsLife } from "./life-heading";
 import { benefitWords, rowHead } from "./cover-rows";
 import { rowSectionCode, rowSectionNumber } from "./section-id";
 import { childCase, personStatus, personStatusWhy, provenAdult, statusDays, withoutChildLimit, type ChildLimit, householdLife } from "./child-limit";
-import { roleColumnProblem, type Role } from "./roles";
+import { contrastedRoleColumn, roleColumnProblem, roleFitsColumn, type Role } from "./roles";
 
 export type FamilyMember = { id: string; display_name: string; preferred_name?: string | null;
   /** Who the household says this person is on the Family page ("self", "spouse", "child", ...): "self" or "spouse" settles
@@ -1633,13 +1633,17 @@ export const NOT_TOLD_WHY = "printed for more than one person on this document, 
  * only the one whose life the row's column or section heading is (headingIsLife; never its own line, which may name a payee);
  * when no one life is the heading, those whose own sum printed on that document is the row's figure; otherwise no one (an empty set). Never by page or position. A row that prints
  * no figure of its own, or one worked out on each person's own sum insured, is every holder's. */
-function whoseRows(documentId: string, b: CheckedBenefit, coverKey: string, covers: PersonCover[], family: FamilyMember[], perPerson: false | "column" | "plain" = false): Set<string> | undefined {
+function whoseRows(documentId: string, b: CheckedBenefit, coverKey: string, covers: PersonCover[], family: FamilyMember[], perPerson: false | "column" | "plain" = false, roleHolders: Set<string> | null = null): Set<string> | undefined {
   // A block or column heading that is a holder's life (Critic #406 X1, J1): only that holder, wherever the document prints
   // covers or none (a benefit summary with one column per person).
   const holders = [...new Set(covers.filter((c) => c.coverKey === coverKey).map((c) => c.personId))];
   const namesOf = (id: string) => [...covers.filter((c) => c.personId === id).map((c) => c.person), family.find((m) => m.id === id)?.display_name ?? ""];
   const headed = holders.filter((id) => [b.column, b.section].some((h) => headingIsLife(h, namesOf(id))));
   if (headed.length === 1) return new Set(headed);
+  // A row in a role column its own table sets against another role column ("Employee" beside "Spouse"), on a document that
+  // prints which class each person is (roleColumnHolders): only the people printed with that column's role, also when the
+  // document prints one person only (their own column is not the other class's).
+  if (roleHolders) return roleHolders;
   // A row whose figure is worked out on each person's own sum insured, or that prints none, is right for every holder (a
   // scheme summary's "Death Benefit" for each member): only a row that prints its own figure can be one life's.
   if (b.value == null || (b.pays === "percent" && b.percentOf === "sum_insured")) return undefined;
@@ -1961,6 +1965,26 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     const mine = [t.product, t.cover].map((x) => planWords(x)).filter(Boolean);
     return [ip, ipr].filter(Boolean).every((n) => mine.includes(n));
   };
+  // A role column ("Employee" beside "Spouse") on a document that prints which class each person is (roles.ts) is no plan:
+  // its link stands, and whoseRows gives each of its rows only to the people printed with that role (round r44, 17 Dec: a
+  // group certificate's "Employee | Spouse" table was refused as plan columns, so its rows showed for no one).
+  const readingOf = new Map(readings.map((r) => [r.documentId, r] as const));
+  const tableColumnsOf = (r: CheckedReading, section: string | null) => r.benefits.filter((x) => norm(x.section) === norm(section)).map((x) => x.column);
+  const roleColumnOn = (documentId: string, s: { section: string | null; column: string | null }) => {
+    const r = readingOf.get(documentId);
+    return !!r && Object.keys(r.roles ?? {}).length > 0 && contrastedRoleColumn(s.column, tableColumnsOf(r, s.section));
+  };
+  /** The people a role column's row is for: those whose cover this very document prints, with a printed role that this
+   * column is for and that no other column of the same table is for (two columns that both fit would give two figures).
+   * Null when the row is in no such column. */
+  const roleColumnHolders = (r: CheckedReading, b: CheckedBenefit, coverKey: string): Set<string> | null => {
+    if (!roleColumnOn(r.documentId, b)) return null;
+    const columns = [...new Map(tableColumnsOf(r, b.section).filter(Boolean).map((c) => [headingWords(c), c] as const)).values()];
+    return new Set(covers.filter((c) => c.coverKey === coverKey && c.source.documentId === r.documentId).filter((c) => {
+      const role = printedRoleOf(readings, c);
+      return roleFitsColumn(b.column, role) && columns.filter((x) => roleFitsColumn(x, role)).length === 1;
+    }).map((c) => c.personId));
+  };
   const linkOf = new Map<string, SectionLink>();
   const ownVersion = ownVersionOf(readings, covers);
   for (const linked of links) {
@@ -1977,7 +2001,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     // A series column of an illustration is not another plan (illustrationSeries), unless its heading says or names a plan.
     const seriesColumn = !!type && series.has(l.section) && illustratesCover(docOf.get(l.section) ?? "", type) && !/\b(?:plans?|options?)\b/i.test(section.column ?? "")
       && !types.some((t) => t.plan && within(headingWords(t.plan), headingWords(section.column)));
-    const problem = type && !seriesColumn ? columnProblem(section.column, type, plansOf.get(docOf.get(section.key) ?? "") ?? new Set(), (columnsOn.get(docOf.get(section.key) ?? "")?.size ?? 0) === 1
+    const problem = type && !seriesColumn && !roleColumnOn(docOf.get(section.key) ?? "", section) ? columnProblem(section.column, type, plansOf.get(docOf.get(section.key) ?? "") ?? new Set(), (columnsOn.get(docOf.get(section.key) ?? "")?.size ?? 0) === 1
       && ownProof(docOf.get(section.key) ?? "", type.key)) : null;
     if (problem) { refusedLinks.push({ link: l, why: problem }); continue; }
     linkOf.set(l.section, l);
@@ -2018,7 +2042,15 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     const l = placedOf(sectionKeyOf(r.documentId, b), b);
     if (!l) continue;
     // A row placed by its section's link is shown only for the people its own document says it is for (whoseRows).
-    const who = l.line ? undefined : whoseRows(r.documentId, b, l.cover, covers, family, perPersonRow(r, b, l.cover));
+    // A role column's row left off a holder whose own cover this document prints: kept with the reason, never dropped silently.
+    const byRole = l.line ? null : roleColumnHolders(r, b, l.cover);
+    if (byRole) for (const c of covers.filter((x) => x.coverKey === l.cover && x.source.documentId === r.documentId && !byRole.has(x.personId))) {
+      const role = printedRoleOf(readings, c);
+      notForPerson.push({ personId: c.personId, benefit: b.benefit, section: b.section, column: b.column, source: b.source,
+        why: (role && roleColumnProblem(b.column, tableColumnsOf(r, b.section), role)) || `printed in the "${(b.column ?? "").trim()}" column, for one class of insured person; this document does not say ${role ? "which one column is" : "which class"} this person's` });
+    }
+    if (byRole && !byRole.size) continue;
+    const who = l.line ? undefined : whoseRows(r.documentId, b, l.cover, covers, family, perPersonRow(r, b, l.cover), byRole);
     if (who && !who.size) { notTold.add(sectionKeyOf(r.documentId, b)); notToldRows.push({ benefit: b.benefit, section: b.section, column: b.column, value: b.value, currency: b.currency, source: b.source }); continue; }
     // A row on a person's own document is only for that document's own lives (documentLives).
     const about = livesOf.get(r.documentId) ?? null;

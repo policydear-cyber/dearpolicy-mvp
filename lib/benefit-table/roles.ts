@@ -126,3 +126,21 @@ export function roleColumnProblem(column: string | null, tableColumns: (string |
   if (fits) return null;
   return `printed in the "${(column ?? "").trim()}" column; this document names the person as ${role === "member" ? "the employee or member" : role === "dependant" ? "a dependant" : `a ${role}`}`;
 }
+
+/** Whether a column heading is a role column that its table sets against another role column with different roles
+ * ("Employee" beside "Spouse"): the one shape in which a column tells classes of lives apart. */
+export function contrastedRoleColumn(column: string | null, tableColumns: (string | null)[]): boolean {
+  const own = rolesNamed(column);
+  if (!own) return false;
+  const key = (s: Set<Role>) => [...s].sort().join("|");
+  return tableColumns.some((c) => { const other = rolesNamed(c); return !!other && key(other) !== key(own); });
+}
+
+/** Whether a role column is for a person with this printed role, to give its row to them. A person with no printed role fits
+ * no column (which class of life they are is not known, so no class's figure is theirs), and a dependant whose kind the
+ * document does not say fits only a column for dependants, never a "Spouse" or a "Child" column alone. */
+export function roleFitsColumn(column: string | null, role: Role | null | undefined): boolean {
+  const own = rolesNamed(column);
+  if (!own || !role) return false;
+  return own.has(role);
+}
