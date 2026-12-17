@@ -67,6 +67,17 @@ const familyPremium = withRows([rowOf("Hospital and Surgical: policy year limit"
 assert.doesNotMatch(familyPremium, /Annual premium for all insured persons|no figure printed/);
 assert.match(familyPremium, /1 benefit\b/);
 checks += 2;
+// TE2 round 39 #3: a hospital plan's premium split by how it is paid is not cover.
+for (const label of ["Payable in cash", "Payable by MediSave", "Payable by MediSave:", "Premium payable via CPF MediSave", "Premium payable in cash", "Annual premium payable by MediSave (yearly)", "Paid from CPF MediSave Account", "MediSave portion", "CPF MediSave component", "Premium paid by GIRO", "Payable by SRS"]) {
+  assert.equal(paymentOnlyRow(label), true, label); checks++;
+}
+for (const label of ["Lump sum payable in cash", "Amount payable by MediSave", "Hospital cash", "Daily hospital cash payment", "Cash payment", "Cash benefit", "MediSave claimable limit", "Payable in cash to the insured on diagnosis", "Payable by MediSave for Arjun", "Benefit payable in cash", "Death benefit", "Cash portion", "Cash component", "Total cash component", "Cash portion of maturity benefit"]) {
+  assert.equal(paymentOnlyRow(label), false, label); checks++;
+}
+const split = withRows([rowOf("Hospital and Surgical: policy year limit", 2000000), rowOf("Payable in cash", 660), rowOf("Payable by MediSave", 600), rowOf("Hospital cash", 100)]);
+assert.doesNotMatch(split, /Payable in cash|Payable by MediSave|>660|>600|S\$660|S\$600/);
+assert.match(split, /Hospital cash/); assert.match(split, /2 benefits/);
+checks += 3;
 // The helper has no imports, so the page component can use it.
 assert.doesNotMatch(readFileSync("lib/benefit-table/payment-row.ts", "utf8"), /^\s*import\s/m); checks++;
 console.log(`coverage-premium-test: ${checks} checks passed`);
