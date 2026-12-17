@@ -787,6 +787,20 @@
       "refused": 0,
       "failed": 0,
       "note": "Courier-mediated live confirmation of PR #57 on the synthetic fracture household with the dedicated test connection (model gpt-6-luna): arm A only (frozen candidate through the real chat route), six pre-registered conversations (dental, cancer, cancer paraphrase, sickness, fracture alternatives, person correction) run once each, no reruns, limits or expectation changes after results. 23 calls, none refused or failed; one courier checksum refusal (HTTP 400) occurred before any model call and the identical request was resent once. Spend is booked at the upper bound without the cached-input discount (US$0.029663); the application-price estimate with the cached discount is US$0.012903; neither is provider-billed, so the larger figure is charged. Only this run's US$0.05 was authorised; the US$0.15 trial-codespace-1 reservation is unchanged and not available to automated runs."
+    },
+    {
+      "run_id": "te2-local-simple-chat-1",
+      "tested_code_sha": "9ec032538349d9f974c56e444d887f97d4464d51",
+      "request_sha": null,
+      "at": "2026-12-17T09:24:40.000Z",
+      "preflight": false,
+      "run_cap_usd": 0.25,
+      "spent_usd": 0.183735,
+      "reserved_unsettled_usd": 0,
+      "calls": 4,
+      "refused": 0,
+      "failed": 0,
+      "note": "Unplanned: a local Test-engineer stack run with DEARPOLICY_SIMPLE_CHAT=1 (PR 1024 head 9ec03253 merged with main, synthetic Tan household) made 4 real simple-chat calls to claude-sonnet-5-5 (75,100 input and 3,353 output tokens from the app's own timing log). Booked at the upper bound with no cache discount, at US$2/US$10 per million tokens: US$0.183735. Not provider-billed here. Local real-model simple-chat checks are now off; real-model checks run on prod through the Live tester. Every earlier entry, and the open US$0.15 reservation, are unchanged."
     }
   ]
 }
