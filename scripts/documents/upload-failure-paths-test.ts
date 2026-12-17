@@ -187,8 +187,11 @@ test("a PDF with its start cut off is called damaged, with a fresh copy as the f
     assert.equal(!v.valid && v.message, DAMAGED_PDF_MESSAGE);
     assert.equal(!v.valid && v.reasonCode, "CORRUPTED_FILE");
   }
-  // A web page or text that names one structure word is still "not a real PDF".
-  for (const t of ["<html>How to fix a PDF with no %%EOF marker</html>", "Notes: endobj is a PDF keyword."]) assert.equal(!check("notes.pdf", enc(t)).valid && (check("notes.pdf", enc(t)) as { message: string }).message, NOT_A_REAL_PDF_MESSAGE, t);
+  // A piece cut from a PDF's middle: no header, no end marker, only its objects (TE2 r54 fixture shape).
+  const middle = new Uint8Array([0x47, 0xac, 0xd9, 0xc3, 0x2f, 0x92, 0x01, 0x40, ...enc("\nendstream\nendobj\n4 0 obj\n<< /Type /Page /Parent 2 0 R >>\nendobj\n5 0 obj\n<< /Length 80 >>\nstream\n"), 0x9c, 0x01]);
+  assert.equal((check("s-broken.pdf", middle) as { message: string }).message, DAMAGED_PDF_MESSAGE);
+  // A web page or text that names PDF words is still "not a real PDF" (Critic #1070 LOW).
+  for (const t of ["<html>How to fix a PDF with no %%EOF marker</html>", "Notes: endobj is a PDF keyword.", "<p>Save as %PDF-1.7 or newer; files end with %%EOF and endobj marks an object.</p>"]) assert.equal(!check("notes.pdf", enc(t)).valid && (check("notes.pdf", enc(t)) as { message: string }).message, NOT_A_REAL_PDF_MESSAGE, t);
   // A zip renamed .pdf keeps its own message; a real PDF still passes; another extension is never called a damaged PDF.
   assert.equal((check("x.pdf", new Uint8Array([0x50, 0x4b, 3, 4, 0, 0, 0, 0, 0, 0])) as { message: string }).message, NOT_A_REAL_PDF_MESSAGE);
   assert.equal(check("ok.pdf", enc("%PDF-1.7\n" + body)).valid, true);

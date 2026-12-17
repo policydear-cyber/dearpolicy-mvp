@@ -104,11 +104,14 @@ export const DAMAGED_PDF_MESSAGE =
  * body's own structure words in its first or last bytes. Plain text, a web page or another format has neither. */
 function pdfRemnant(bytes: Uint8Array): boolean {
   const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (buffer.subarray(0, 1024).includes(Buffer.from("%PDF-", "latin1"))) return true;
-  const windows = [buffer.subarray(0, 64 * 1024), buffer.subarray(Math.max(0, buffer.length - 64 * 1024))];
-  const seen = (marker: string) => windows.some((w) => w.includes(Buffer.from(marker, "latin1")));
-  // Two different structure words: one alone can be any text that mentions it.
-  return ["endobj", "endstream", "%%EOF", "startxref"].filter(seen).length >= 2;
+  // A header at the start of a line within the first 1 KB (junk before it): only a PDF has it there (Critic #1070 LOW).
+  if (/(?:^|[\r\n])%PDF-\d\.\d/.test(buffer.subarray(0, 1024).toString("latin1"))) return true;
+  // A piece cut from a PDF's middle keeps neither header nor end marker, but keeps its objects ("3 0 obj … endobj",
+  // "/Type /Page") (TE2 r54: 2,000 bytes from a PDF's middle). Two different kinds of structure, each in its PDF form, so
+  // a note or web page that mentions one PDF word is not taken for a PDF.
+  const text = [buffer.subarray(0, 64 * 1024), buffer.subarray(Math.max(0, buffer.length - 64 * 1024))].map((w) => w.toString("latin1")).join("\n");
+  const kinds = [/(?:^|[\r\n\s])\d+\s+\d+\s+obj\b/, /(?:^|[\r\n\s>])endobj\b/, /(?:^|[\r\n])endstream\b/, /(?:^|[\r\n])%%EOF/, /(?:^|[\r\n])startxref\b/, /\/Type\s*\/[A-Z][A-Za-z]+/];
+  return kinds.filter((k) => k.test(text)).length >= 2;
 }
 
 export function sniffFileFormat(bytes: Uint8Array): FormatSniff {
