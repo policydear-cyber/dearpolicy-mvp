@@ -273,6 +273,7 @@ export function titleRoles(pages: Page[], productNames: (string | null | undefin
   if (/\b(?:policy\s+)?schedule\b(?!\s+of\s+benefits)|\bpolicy\s+(?:information\s+page|contract)\b/i.test(t.replace(/\bcertificate\s+and\s+schedule\b/gi, "certificate"))) out.add("personal_schedule");
   return out;
 }
+const CERTIFICATE_HEADING = /(?<!\b(?:medical|birth|death|marriage|doctor['’]?s?|discharge|vaccination|completion|tax|share|stock|training|attendance|warranty|ownership|registration)[\s-]+)\bcertificate\b(?!\s+(?:of\s+(?:incapacity|attendance|completion|origin|title|registration)))/i;
 /** A role the reader chose that the document's own wording cannot carry is not kept. */
 export function plausibleRole(role: PolicyExtraction["documentRole"], fullText: string, pages?: Page[], productNames: (string | null | undefined)[] = []): PolicyExtraction["documentRole"] {
   if (!role) return role;
@@ -290,6 +291,11 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], fullText: 
     if ([...titled].some((r) => r === "premium_receipt" || r === "renewal_statement" || r === "certificate" || r === "endorsement" || REFERENCE_ROLE_SET.has(r)) && !titled.has("personal_schedule")) return null;
     return role;
   }
+  // A personal document whose heading calls it a certificate ("Skyward Annual Multi-Trip Certificate", "Travel Certificate",
+  // "Policy Certificate") and prints a person's particulars and a policy number is a certificate, even when the word is
+  // part of its product name (TE2 round 39 #2: its premium and its kind were lost with the role). Never a medical, birth,
+  // death or other certificate that is not insurance.
+  if (role === "certificate" && CERTIFICATE_HEADING.test(linesWithoutContents(docPages).slice(0, 6).join("\n"))) return role;
   const words = ROLE_WORDS[role];
   if (!words) return role;
   if (titled.size) return titled.has(role) ? role : null;

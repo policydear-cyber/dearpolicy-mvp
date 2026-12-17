@@ -186,6 +186,17 @@ async function unitControls() {
   const renewalCert = [{ pageNumber: 1, text: "CERTIFICATE OF RENEWAL - TERMSECURE 20\nPolicy number\tSHL-TS20-551820\nLife assured\tLim Wei Jie\nRenewal premium\tS$412.00" }];
   assert.equal(FC.plausibleRole("renewal_statement", renewalCert[0].text, renewalCert), null, "a certificate of renewal is a certificate, not a renewal notice");
   assert.equal(FC.plausibleRole("certificate", renewalCert[0].text, renewalCert), "certificate");
+  // TE2 round 39 #2: a personal travel certificate whose heading word is part of its product name keeps its role.
+  const travelCert = [{ pageNumber: 1, text: "Skyward Travel Insurance (fictitious)\nSKYWARD Annual Multi-Trip Certificate\nPolicy no. SKY-90412\nPolicyholder: Priya Nair\nInsured persons: Priya Nair, Arjun Nair\nAnnual premium (family plan): S$389.00" }];
+  assert.equal(FC.plausibleRole("certificate", travelCert[0].text, travelCert, ["Skyward Travel Insurance", "SKYWARD Annual Multi-Trip Certificate"]), "certificate");
+  const policyCert = [{ pageNumber: 1, text: "Harbour Life (fictitious)\nPOLICY CERTIFICATE\nPolicy number HL-77120\nLife assured: Tan Ah Kow" }];
+  assert.equal(FC.plausibleRole("certificate", policyCert[0].text, policyCert), "certificate");
+  for (const heading of ["MEDICAL CERTIFICATE", "Certificate of Incapacity", "Birth certificate", "Doctor's certificate"]) {
+    const doc = [{ pageNumber: 1, text: "Clinic (fictitious)\n" + heading + "\nPolicy number HL-77120\nInsured person: Tan Ah Kow" }];
+    assert.equal(FC.plausibleRole("certificate", doc[0].text, doc), null, heading + " is not an insurance certificate");
+  }
+  const noParticulars = [{ pageNumber: 1, text: "Skyward Travel Insurance (fictitious)\nSKYWARD Annual Multi-Trip Certificate\nWhat this plan covers" }];
+  assert.equal(FC.plausibleRole("certificate", noParticulars[0].text, noParticulars), null, "no particulars, no certificate");
   const roleNamed = [{ pageNumber: 1, text: "ANNUAL STATEMENT SAVER - POLICY SCHEDULE\nPolicy number\tABC-1234\nInsured person: Tan Mei Ling\nAnnual premium S$1,200 paid by GIRO" }];
   assert.equal(FC.plausibleRole("annual_statement", roleNamed[0].text, roleNamed, ["Annual Statement Saver"]), null, "a product called \"Annual Statement Saver\" does not make its schedule an annual statement");
   assert.equal(FC.plausibleRole("personal_schedule", roleNamed[0].text, roleNamed, ["Annual Statement Saver"]), "personal_schedule");
