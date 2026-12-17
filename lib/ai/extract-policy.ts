@@ -96,12 +96,20 @@ const ISSUER_LINE = /^\s*(?:(?:(?:this\s+(?:policy|plan|document)\s+is\s+)?(?:is
 const INSURER_WORD = /\b(?:insurance|assurance|life|general|mutual|takaful|insurers?|underwriters?|reinsurance|health\s+fund|friendly\s+society)\b/i;
 const COMPANY_SUFFIX = /\b(?:ltd|limited|plc|berhad|bhd|inc|incorporated|pte|llc|sa|se|ag|nv|co|company|corporation|corp)\.?$/i;
 const TITLE_WORD = /\b(?:certificate|schedule|summary|wording|benefits?|guide|policy|plan|cover|coverage|terms|conditions|contract|endorsement|notice|statement|brochure|booklet|document|page|section|means|shall|see)\b/i;
+const LAST_WORD = /^(?:insurance|assurance|life|general|mutual|takaful|insurers?|underwriters?|underwriting|reinsurance|society|fund)\.?$/i;
+const GENERIC_WORD = /^(?:life|insurance|assurance|general|term|whole|health|group|mutual|takaful|medical|travel|motor|home|reinsurance|underwriting|underwriters?|insurers?|society|fund|friendly)$/i;
 const JOIN_WORD = /^(?:of|and|de|du|la|le|&|the|for)$/i;
 export function insurerName(value: string): string | null {
   const v = value.trim().replace(/[.,;:]+$/, "");
   const words = v.split(/\s+/);
   if (words.length < 1 || words.length > 8 || TITLE_WORD.test(v) || /^(?:the|not|n\/a|none|nil|see|tba|tbc)\b/i.test(v)) return null;
   if (v.includes(":") || !words.every((w) => JOIN_WORD.test(w) || /^[A-Z0-9(&]/.test(w) || COMPANY_SUFFIX.test(w))) return null;
+  // The name ends as a name ends: an insurer word or a company suffix ("... Insurance", "... Berhad"), never "Table",
+  // "Form" or "Quotation"; and holds a word of its own, so "Life Insurance" or "Term Life Assurance" alone is a kind of
+  // cover, not an insurer (Critic, PR 1040).
+  const last = words[words.length - 1];
+  if (!LAST_WORD.test(last) && !COMPANY_SUFFIX.test(last)) return null;
+  if (!words.some((w) => !GENERIC_WORD.test(w.replace(/[().,]/g, "")) && !JOIN_WORD.test(w) && !COMPANY_SUFFIX.test(w))) return null;
   return INSURER_WORD.test(v) || COMPANY_SUFFIX.test(v) ? v : null;
 }
 const issuer = (line: string) => { const m = line.match(ISSUER_LINE); return m ? insurerName(m[1]) : null; };

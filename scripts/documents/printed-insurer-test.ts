@@ -29,6 +29,12 @@ test("a defined term, a reference or a document title is never the insurer (Crit
     "Insurer: see page 4", "Insurer: Not applicable", "Issued by the Monetary Authority of Singapore guidelines apply", "Insurer: The Company", "Issued by: Head Office"])
     assert.equal(printedInsurer(pages("Travel Policy Wording\n" + line)), null, line);
   assert.equal(printedInsurer(pages("Group Life Insurance Certificate\nCertificate no. 12")), null, "a title in the letterhead");
+  for (const head of ["Life Insurance Premium Table", "Term Life Insurance Quotation", "Life Insurance Claim Form", "Insurance Claims Procedure",
+    "Health Insurance Agent Contact List", "Life Insurance", "Term Life Assurance", "Home Insurance Cover Note", "Insurance Benefit Illustration"])
+    assert.equal(printedInsurer(pages(head + "\nPage text")), null, head);
+  for (const [head, name] of [["Income Insurance Limited", "Income Insurance Limited"], ["Great Eastern Life", "Great Eastern Life"], ["Kowhai Mutual", "Kowhai Mutual"],
+    ["Etiqa General Takaful Berhad", "Etiqa General Takaful Berhad"], ["Product Summary\nIssued by AIA Singapore Private Limited", "AIA Singapore Private Limited"]])
+    assert.equal(printedInsurer(pages(head + "\nPage text")), name, head);
   assert.equal(printedInsurer(pages("Group Life Insurance Certificate\nIssued by Tasman Life Limited")), "Tasman Life Limited", "the title is skipped, the issuer line is read");
   assert.equal(printedInsurer(pages("Motor Product Summary\nIssued by Kestrel Underwriting Pte. Ltd.")), "Kestrel Underwriting Pte. Ltd");
 });
