@@ -9,7 +9,7 @@
  * policy number. Pure. */
 export type PaymentRow = {
   id: string; family_member_id?: string | null; family_member_name: string | null; policy_number: string | null;
-  amount: string; currency: string; frequency: string | null; payment_date: string | null; period_start: string | null; starts_on?: string | null;
+  amount: string | null; currency: string | null; frequency: string | null; payment_date: string | null; period_start: string | null; starts_on?: string | null;
 };
 
 const numberKey = (n: string | null) => (n ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -52,7 +52,7 @@ export function foldStatedPremiums<T extends PaymentRow>(rows: T[], today: strin
       if (stated.payment_date || drop.has(stated.id) || numberKey(stated.policy_number) !== key) return false;
       const start = (stated.starts_on ?? stated.period_start ?? "").slice(0, 10);
       if (/^\d{4}-\d{2}-\d{2}$/.test(start) && start > today) return false;
-      return Number(stated.amount) === Number(receipt.amount) && stated.currency.toUpperCase() === receipt.currency.toUpperCase()
+      return stated.amount != null && receipt.amount != null && Number(stated.amount) === Number(receipt.amount) && (stated.currency ?? "").toUpperCase() === (receipt.currency ?? "").toUpperCase()
         && (!receipt.frequency || !stated.frequency || often(receipt.frequency) === often(stated.frequency))
         && (!receipt.family_member_name || !stated.family_member_name || receipt.family_member_name === stated.family_member_name)
         && paidInPeriod(stated, receipt.payment_date!, today);

@@ -50,6 +50,13 @@ test("an old receipt never stands for the current stated premium", () => {
 test("one receipt stands for one stated premium of the same person", () => {
   assert.equal(foldStatedPremiums([row("r", { payment_date: "2026-03-28" }), row("s1", { family_member_name: "Aiko Tanaka" }), row("s2", { family_member_name: "Aiko Tanaka" })], TODAY).length, 2);
 });
+// TE2 on PR 1068 (HIGH): a bare-$ premium is stored with no currency; the route threw and Payments failed to load.
+test("a premium stored with no currency or amount never throws", () => {
+  const out = foldStatedPremiums([row("r", { payment_date: "2026-03-28", currency: null }), row("s", { currency: null, family_member_name: "Aiko Tanaka" })], TODAY);
+  assert.deepEqual(out.map((r) => [r.id, r.family_member_name]), [["r", "Aiko Tanaka"]], "two unlettered rows of one premium fold");
+  assert.equal(foldStatedPremiums([row("r", { payment_date: "2026-03-28", currency: null }), row("s", {})], TODAY).length, 2, "unlettered and SGD are not the same");
+  assert.equal(foldStatedPremiums([row("r", { payment_date: "2026-03-28", amount: null }), row("s", { amount: null })], TODAY).length, 2, "no amount never folds");
+});
 test("'Yearly' and 'Annual' are the same frequency", () => {
   assert.equal(foldStatedPremiums([row("r", { payment_date: "2026-03-28", frequency: "Yearly" }), row("s", { frequency: "Annual" })], TODAY).length, 1);
 });
