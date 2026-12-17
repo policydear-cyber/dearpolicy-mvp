@@ -25,6 +25,7 @@ import { loadHousehold, renderLibrary, spouseMeant, type Household } from "./lib
 import { OTHER_EXCLUSIONS_ID, membersMentioned, otherExclusionsNote, samePerson } from "./other-exclusions";
 import { ASKS_YEARLY, TOTAL_SHOWN_LINE, YEARLY_TOTAL_ID, namesOneProduct, withoutNotAdded, withoutAddUpStep, yearlyPremiumStatements } from "./premium-total";
 import { premiumAboutOnePlan } from "@/lib/chat/premium-answer";
+import { PREMIUMS_NOT_SHOWN_ID, premiumsNotShown, premiumsNotShownNote } from "./premiums-not-shown";
 import { countedPremiums, tableCoversByMember } from "@/lib/policies/counted-premiums";
 import { addNextPremiumRows, rowsWithLaterPaper, useStartedPremium } from "@/lib/simple-chat/current-premium";
 import { singaporeDay } from "@/lib/benefit-table/dates";
@@ -516,6 +517,10 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
       // Covers of the same kind the answer never mentions are named, so a documented benefit is never silently left out.
       answer.statements = noteAlsoInDocuments(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
       answer.statements = noteLapsedOfKind(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
+      // A person's printed premiums the answer shows no card for, beside the ones it shows, are named (live 17 Dec,
+      // recheck-17dec-1047). Not when the question is about one plan: the person's other plans are not part of it.
+      const notShown = premiumAboutOnePlan(message) || namesOneProduct(message, household) ? null : premiumsNotShownNote(premiumsNotShown(rows!, Object.entries(fromRows.report.cards ?? {}).filter(([, c]) => answer.statements!.some((st) => st.amount && st.text === c.text)).map(([id]) => id)));
+      if (notShown && !answer.statements.some((st) => st.id === PREMIUMS_NOT_SHOWN_ID)) answer.statements = [...answer.statements, { id: PREMIUMS_NOT_SHOWN_ID, kind: "uncertainty", text: notShown, fullText: notShown, conditions: [] }];
     }
     mark("row_notes");
     // And what the checks built (an owner's label, a card) for anyone the turn is not about goes too.

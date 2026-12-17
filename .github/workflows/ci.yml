@@ -762,6 +762,8 @@ jobs:
         run: npm run simple:premium-total-test
       - name: Simple chat premium card uses a started renewal premium
         run: npm run simple:started-premium-test
+      - name: A premium answer names a person's printed premiums it shows no card for
+        run: npm run simple:premiums-not-shown-test
 
       - name: An overview answer reads as a list of its policies; no 'also linked to' document lists
         run: npm run simple:lead-list-test
