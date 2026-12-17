@@ -77,6 +77,10 @@ test("the same stated premium from a re-scan is listed once (TE2 round 56 #2)", 
   assert.equal(n([stated("a", { payment_date: "2026-02-03" }), stated("b", { payment_date: "2026-02-03" })]), 2, "two receipts stay two payments");
   assert.equal(n([stated("a", { policy_number: null }), stated("b", { policy_number: null })]), 2, "no policy number");
   assert.equal(n([stated("a", { starts_on: null }), stated("b", { starts_on: null })]), 2, "no printed start: may be two years' premiums");
+  // Critic on PR 1075.
+  assert.equal(n([stated("a", { insurer: "Bayanihan Life" }), stated("b", { insurer: "Harbour Assurance" })]), 2, "another insurer");
+  assert.equal(n([stated("a", { period_end: "2026-12-31" }), stated("b", { period_end: "2027-12-31" })]), 2, "another period end");
+  assert.equal(n([stated("a", { product_name: null, notes: "Rider premium printed on its own rider document" }), stated("b", { product_name: null, notes: "Total premium" })]), 2, "a rider's own premium and a total");
 });
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`one payment row: ${passed} passed`);

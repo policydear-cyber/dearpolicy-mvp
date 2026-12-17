@@ -10,7 +10,10 @@
 export type PaymentRow = {
   id: string; family_member_id?: string | null; family_member_name: string | null; policy_number: string | null;
   amount: string | null; currency: string | null; frequency: string | null; payment_date: string | null; period_start: string | null; starts_on?: string | null; product_name?: string | null;
+  insurer?: string | null; period_end?: string | null; notes?: string | null;
 };
+
+import { isRiderOwnPremium } from "@/lib/policies/rider-premium";
 
 const numberKey = (n: string | null) => (n ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 const often = (f: string | null) => (f ?? "").toLowerCase().replace(/[^a-z]/g, "").replace(/^(?:yearly|annually|peryear|perannum)$/, "annual").replace(/^(?:permonth)$/, "monthly");
@@ -84,7 +87,9 @@ export function sameStatedOnce<T extends PaymentRow>(rows: T[]): T[] {
     const start = (r.starts_on ?? r.period_start ?? "").slice(0, 10);
     // With no printed start, two stated premiums may be two years' (one receipt stands for one of them): never merged.
     if (number.length < 4 || r.amount == null || !/^\d{4}-\d{2}-\d{2}$/.test(start)) return true;
-    const key = [number, r.family_member_id ?? "", r.family_member_name ?? "", wordsKey(r.product_name), Number(r.amount), (r.currency ?? "").toUpperCase(), often(r.frequency), start].join("|");
+    const key = [number, r.family_member_id ?? "", r.family_member_name ?? "", wordsKey(r.product_name), Number(r.amount), (r.currency ?? "").toUpperCase(), often(r.frequency), start,
+      // Critic on PR 1075: another insurer, another period end, or a rider's own premium beside a total is another premium.
+      wordsKey(r.insurer), (r.period_end ?? "").slice(0, 10), isRiderOwnPremium(r.notes) ? "rider" : ""].join("|");
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
