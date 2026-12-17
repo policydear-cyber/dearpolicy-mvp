@@ -8,6 +8,7 @@ import { assembleTable, coverKeyOf, sameRenewalKey, sectionKeyOf, type FamilyMem
 import { checkReading, type CheckedReading, type SourceDoc } from "@/lib/benefit-table/check";
 import { rowsForCover } from "@/lib/benefit-table/cover-rows";
 import { earlierScheduleLine } from "@/lib/benefit-table/earlier-schedule";
+import { setsSumInsured } from "@/lib/benefit-table/sum-amendment";
 import { money } from "@/lib/benefit-table/headline";
 
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|GEMINI|_API_KEY/i.test(k)) delete process.env[k];
@@ -197,6 +198,127 @@ test("TE2 #921 LOW: two people on one policy number with different starts are ne
   const readings = [certificate(1, "RM", "MY-1001", 80000, Y("01/01/2025", "31/12/2025")), certificate(2, "RM", "MY-1001", 90000, Y("01/01/2026", "31/12/2026"), { person: "Lim Ah Kow" })];
   assert.deepEqual(cards(readings, "p1").map((c) => [c.sum, c.earlier.length]), [[80000, 0]]);
   assert.deepEqual(cards(readings, "p2").map((c) => [c.sum, c.earlier.length]), [[90000, 0]]);
+});
+
+// Round 43 #1: an endorsement that sets the policy's sum insured to a new figure from a later date replaces the sum its
+// schedule prints. One card, the endorsed sum; the schedule's other benefits stay under it, the row printing the old sum does not.
+function endorsement(n: number, sign: string, number: string, sum: number, start: string,
+  opts: { words?: string; product?: string; person?: string; cover?: string; kind?: string } = {}): CheckedReading {
+  const PERSON = opts.person ?? BASE_PERSON, PRODUCT = opts.product ?? "Maple Endorsement", fmt = sum.toLocaleString("en-US");
+  const sumLine = opts.words ?? `Critical illness sum insured is increased to ${sign} ${fmt} for ${PERSON} from ${start}.`;
+  const page = `${PRODUCT.toUpperCase()}\nPolicy no. ${number}\nLife Assured: ${PERSON}\nEndorsement effective ${start}\n${sumLine}\nAll other terms are unchanged.`;
+  const doc: SourceDoc = { id: `eeeeeeee-0000-4000-8000-00000000003${n}`, name: `e${n}.pdf`, readable: true, pages: [{ page: 1, text: page }] };
+  return checkReading(doc, { document: { kind: (opts.kind ?? "personal_proof") as "personal_proof", product: PRODUCT, insurer: null, namedPeople: [PERSON], plan: null, periodFrom: null, periodTo: null },
+    covers: [{ person: PERSON, product: PRODUCT, cover: opts.cover ?? "Critical Illness", plan: null, riderOf: null, policyNumber: number, premium: null, premiumFrequency: null, asOf: start,
+      startDate: start, endDate: null, page: 1, sumInsured: sum, quote: sumLine }],
+    benefits: [{ section: null, column: null, benefit: "Critical illness sum insured", pays: "amount", value: sum, period: null, basis: null, asOf: start, percentOf: null,
+      baseAmount: null, baseQuote: null, cap: null, capQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote: sumLine }] });
+}
+/** The schedule: no printed end, cover "Critical Illness" under the product, so the endorsement matches it by cover name. It
+ * prints the sum, an early-stage amount (a quarter of the sum) and a benefit as a percentage of the sum. */
+function schedule(sign: string, number = "CI-40021", sum = 150000, start = "01/03/2025", person = BASE_PERSON): CheckedReading {
+  const fmt = sum.toLocaleString("en-US"), early = (sum / 4).toLocaleString("en-US");
+  const sumLine = `Sum Insured\t${sign} ${fmt}`, earlyLine = `Early Stage Critical Illness\t${sign} ${early}`, angioLine = "Angioplasty\t10% of the Sum Insured";
+  const page = `${BASE_PRODUCT.toUpperCase()} SCHEDULE\nPolicy number: ${number}\nPolicy start date: ${start}\nLife insured: ${person}\n${sumLine}\n${earlyLine}\n${angioLine}`;
+  const doc: SourceDoc = { id: "dddddddd-0000-4000-8000-000000000041", name: "s1.pdf", readable: true, pages: [{ page: 1, text: page }] };
+  const row = (benefit: string, pays: string, value: number, quote: string, percentOf: string | null = null) => ({ section: null, column: null, benefit, pays, value, period: null, basis: null, asOf: null, percentOf,
+    baseAmount: null, baseQuote: null, cap: null, capQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote });
+  return checkReading(doc, { document: { kind: "personal_proof", product: BASE_PRODUCT, insurer: null, namedPeople: [person], plan: null, periodFrom: null, periodTo: null },
+    covers: [{ person, product: BASE_PRODUCT, cover: "Critical Illness", plan: null, riderOf: null, policyNumber: number, premium: null, premiumFrequency: null, asOf: null, startDate: start, endDate: null, page: 1, sumInsured: sum, quote: sumLine }],
+    benefits: [row("Sum Insured", "amount", sum, sumLine), row("Early Stage Critical Illness", "amount", sum / 4, earlyLine), row("Angioplasty", "percent", 10, angioLine, "sum_insured")] } as Parameters<typeof checkReading>[1]);
+}
+function endorsedCards(readings: CheckedReading[], person = "p1", linked: (r: CheckedReading) => boolean = () => true) {
+  const t = assembleTable(readings, family, readings.filter(linked).flatMap((r) => [...new Set(r.benefits.map((b) => sectionKeyOf(r.documentId, b)))].map((section) => ({ section,
+    cover: coverKeyOf({ product: r.covers[0]!.product!, cover: r.covers[0]!.cover!, plan: null, riderOf: null }), why: "the plan's benefits" }))));
+  const p = t.people.find((x) => x.id === person)!;
+  return { t, p, shown: p.covers.map((c) => ({ sum: c.sumInsured, doc: c.source.documentId, earlier: c.earlierSchedules ?? [],
+    rows: rowsForCover(c, p.covers, p.rows).rows.map((r) => ({ benefit: r.benefit, amount: "amount" in r.figure ? r.figure.amount : null, doc: r.source.documentId })) })) };
+}
+test("setsSumInsured: an amendment setting the sum to a figure, never one adding to it", () => {
+  const yes = ["Endorsement effective 1 January 2026\nCritical illness sum insured is increased to S$200,000 from 1 January 2026.",
+    "ALTERATION OF POLICY. The Sum Assured has been revised from RM 50,000 to RM 80,000 with effect from 01/02/2026.",
+    "Endorsement No. 2: the sum insured is reduced to US$40,000.",
+    // TE2 #1000 MED 2: an extra charge beside a raised sum is not an added cover.
+    "ENDORSEMENT\nThe sum assured is increased to S$120,000 from 1 April 2026 and an additional premium of S$300 a year is payable."];
+  for (const t of yes) assert.ok(setsSumInsured([{ text: t }]), t);
+  const no = ["Endorsement: additional sum insured of S$50,000 is increased to S$100,000.", "Endorsement: the sum insured is increased by S$50,000.",
+    "Critical illness sum insured is increased to S$200,000 from 1 January 2026.", "Endorsement: an extra sum insured is changed to S$10,000.",
+    "Endorsement: the premium is increased to S$1,500.", "Endorsement. The sum insured is increased to S$200,000, in addition to the sum insured of S$150,000.",
+    // Critic #1000 LOW: "endorsement" only in passing, below the heading, or "Endorsements: none".
+    "POLICY SCHEDULE\nEndorsements: none\nThe sum insured will be increased to 105% each year.",
+    "POLICY SCHEDULE\nA\nB\nC\nD\nE\nF\nThis endorsement: the sum insured is increased to S$200,000.",
+    // Critic #1000: any other added cover, however worded, keeps both.
+    ...[", with an additional sum of S$50,000 for accidents.", " and an additional S$50,000 sum assured applies to accidental death.", " An additional rider of S$20,000 is attached.",
+      " Extra amount of S$20,000 for accidents.", " In addition to this, a supplementary S$10,000 benefit is given."].map((t) => `Endorsement No. 2\nThe sum assured is increased to S$200,000${t}`)];
+  for (const t of no) assert.ok(!setsSumInsured([{ text: t }]), t);
+});
+for (const sign of ["S$", "RM", "US$"]) {
+  test(`${sign}: an endorsement raising the sum from a later date is one cover with the new sum; the schedule's other rows stay`, () => {
+    const s = schedule(sign), e = endorsement(2, sign, "CI 40021", 200000, "01/01/2026");
+    for (const order of [[s, e], [e, s]]) {
+      const { shown, t } = endorsedCards(order);
+      assert.equal(shown.length, 1, `one cover: ${JSON.stringify(shown.map((c) => c.sum))}`);
+      assert.equal(shown[0].sum, 200000);
+      assert.equal(shown[0].earlier.length, 1);
+      assert.equal(shown[0].earlier[0].amended, true);
+      assert.equal(shown[0].earlier[0].sumInsured, 150000);
+      const amounts = shown[0].rows.map((r) => r.amount);
+      assert.ok(!amounts.includes(150000), `the old sum is not listed: ${JSON.stringify(shown[0].rows)}`);
+      // Critic #1000: an amount printed before the sum changed (a quarter of the old sum) is listed with no figure; a
+      // percentage is worked out on the new sum.
+      const early = shown[0].rows.find((r) => r.benefit === "Early Stage Critical Illness");
+      assert.ok(early && early.amount == null, `the early-stage benefit stays listed, with no old-sum amount: ${JSON.stringify(shown[0].rows)}`);
+      assert.ok(!amounts.includes(37500));
+      assert.ok(amounts.includes(20000), `10% of the new sum: ${JSON.stringify(shown[0].rows)}`);
+      assert.ok((t.notForPerson ?? []).some((x) => /changed by a later endorsement/.test(x.why) && x.source.documentId === s.documentId), "the old sum row is withheld with its reason");
+    }
+  });
+}
+test("an endorsement adding to the sum, one with no amendment words, or starting no later: both covers stay", () => {
+  const two = (e: CheckedReading, s = schedule("S$")) => assert.equal(endorsedCards([s, e]).shown.length, 2, JSON.stringify(endorsedCards([s, e]).shown.map((c) => c.sum)));
+  two(endorsement(2, "S$", "CI-40021", 50000, "01/01/2026", { words: "An additional critical illness sum insured is increased to S$50,000 from 01/01/2026." }));
+  two(endorsement(2, "S$", "CI-40021", 200000, "01/01/2026", { words: "Critical illness sum insured S$200,000 from 01/01/2026.", product: "Maple Top Up" }));
+  two(endorsement(2, "S$", "CI-40021", 200000, "01/02/2025"));
+  two(endorsement(2, "S$", "CI-40021", 200000, "01/01/2026", { kind: "product_summary" }));
+});
+test("TE2 #1000 MED 1: the schedule's rows with no link of their own are placed under the endorsed cover, never listed as a part not placed", () => {
+  const s = schedule("S$"), e = endorsement(2, "S$", "CI-40021", 200000, "01/01/2026");
+  const { t, shown } = endorsedCards([s, e], "p1", (r) => r === e);
+  assert.equal(shown.length, 1);
+  assert.ok(!(t.unlinkedSections ?? []).some((u) => u.source?.documentId === s.documentId), JSON.stringify(t.unlinkedSections));
+  assert.ok(shown[0].rows.some((r) => r.benefit === "Early Stage Critical Illness" && r.amount == null), JSON.stringify(shown[0].rows));
+  assert.ok(!shown[0].rows.some((r) => r.amount === 150000 || r.amount === 37500));
+  // TE2 #1000: a stored link with no cover (the schedule's own section, unlinked) is placed the same way.
+  const t2 = assembleTable([s, e], family, [...e.benefits.map((b) => ({ section: sectionKeyOf(e.documentId, b), cover: coverKeyOf({ product: e.covers[0]!.product!, cover: e.covers[0]!.cover!, plan: null, riderOf: null }), why: "the plan's benefits" })),
+    ...[...new Set(s.benefits.map((b) => sectionKeyOf(s.documentId, b)))].map((section) => ({ section, cover: null, why: "not linked" }))] as Parameters<typeof assembleTable>[2]);
+  assert.ok(!(t2.unlinkedSections ?? []).some((u) => u.source?.documentId === s.documentId), `a cover-less link: ${JSON.stringify(t2.unlinkedSections)}`);
+  // Without the fold (another number) that schedule's rows are its own cover's, as before.
+  assert.equal(endorsedCards([s, endorsement(2, "S$", "CI-40029", 200000, "01/01/2026")], "p1", () => true).shown.length, 2);
+});
+test("TE2 #1000: a joint schedule's other person's rows are never placed under the endorsed cover", () => {
+  const sumLine = "Sum Insured\tS$ 150,000", cashLine = "Rider: Daily Hospital Cash for Lim Ah Kow", perDay = "Hospital Cash Benefit\tS$ 100 per day";
+  const page = `${BASE_PRODUCT.toUpperCase()} SCHEDULE\nPolicy number: CI-40021\nPolicy start date: 01/03/2025\nLife insured: ${BASE_PERSON}\nRider life: Lim Ah Kow\n${sumLine}\n${cashLine}\n${perDay}`;
+  const doc: SourceDoc = { id: "dddddddd-0000-4000-8000-000000000051", name: "j.pdf", readable: true, pages: [{ page: 1, text: page }] };
+  const row = (benefit: string, value: number, quote: string) => ({ section: null, column: null, benefit, pays: "amount", value, period: null, basis: null, asOf: null, percentOf: null,
+    baseAmount: null, baseQuote: null, cap: null, capQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote });
+  const joint = checkReading(doc, { document: { kind: "personal_proof", product: BASE_PRODUCT, insurer: null, namedPeople: [BASE_PERSON, "Lim Ah Kow"], plan: null, periodFrom: null, periodTo: null },
+    covers: [{ person: BASE_PERSON, product: BASE_PRODUCT, cover: "Critical Illness", plan: null, riderOf: null, policyNumber: "CI-40021", premium: null, premiumFrequency: null, asOf: null, startDate: "01/03/2025", endDate: null, page: 1, sumInsured: 150000, quote: sumLine },
+      { person: "Lim Ah Kow", product: BASE_PRODUCT, cover: "Daily Hospital Cash", plan: null, riderOf: null, policyNumber: "CI-40021", premium: null, premiumFrequency: null, asOf: null, startDate: "01/03/2025", endDate: null, page: 1, sumInsured: null, quote: cashLine }],
+    benefits: [row("Sum Insured", 150000, sumLine), row("Hospital Cash Benefit", 100, perDay)] } as Parameters<typeof checkReading>[1]);
+  const e = endorsement(2, "S$", "CI-40021", 200000, "01/01/2026");
+  const nora = endorsedCards([joint, e], "p1", (r) => r === e);
+  assert.ok(!nora.shown.some((c) => c.rows.some((r) => /Hospital Cash/.test(r.benefit))), `Lim's row is not on Nora's card: ${JSON.stringify(nora.shown)}`);
+});
+test("another policy number, another person or another cover: never folded", () => {
+  assert.equal(endorsedCards([schedule("S$"), endorsement(2, "S$", "CI-40022", 200000, "01/01/2026")]).shown.length, 2);
+  assert.equal(endorsedCards([schedule("S$"), endorsement(2, "S$", "CI-40021", 200000, "01/01/2026", { cover: "Early Critical Illness" })]).shown.length, 2);
+  const r = [schedule("S$"), endorsement(2, "S$", "CI-40021", 200000, "01/01/2026", { person: "Lim Ah Kow" })];
+  assert.deepEqual(endorsedCards(r, "p1").shown.map((c) => [c.sum, c.earlier.length]), [[150000, 0]]);
+  assert.deepEqual(endorsedCards(r, "p2").shown.map((c) => [c.sum, c.earlier.length]), [[200000, 0]]);
+});
+test("the card line says the endorsement changed the sum, not that the schedule was replaced", () => {
+  assert.equal(earlierScheduleLine([{ from: "01/03/2025", to: null, sumInsured: 150000, currency: "SGD", amended: true }], (d) => d, money),
+    "Changes the sum insured from S$150,000 on the schedule from 01/03/2025.");
 });
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }

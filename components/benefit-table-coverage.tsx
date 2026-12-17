@@ -33,7 +33,7 @@ type Cover={personId:string;coverKey:string;notInForce?:string|null;product:stri
   sumInsured:number|null;premium:number|null;premiumFrequency:string|null;startDate:string|null;endDate:string|null;currency:string|null;
   source:Source;premiumSource?:Source|null;
   /** Earlier schedules of this very policy (same number, an earlier start): named here, never counted (assemble.ts coversOf). */
-  earlierSchedules?:{documentId:string;document:string;page:number;from:string|null;to:string|null;sumInsured?:number|null;currency?:string|null}[];
+  earlierSchedules?:{documentId:string;document:string;page:number;from:string|null;to:string|null;sumInsured?:number|null;currency?:string|null;amended?:boolean}[];
   /** Set by the server when the premium's page also prints a different first-policy-year premium (check.ts); the figure only when that page prints it once. */
   premiumNote?:string|null;firstYearPremium?:number|null;
   /** The currency the premium's own line or page settles; unset, the premium has the cover's currency (check.ts). */
