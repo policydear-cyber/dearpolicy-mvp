@@ -110,6 +110,18 @@ test("U8c a part whose first line is a row or cover the page shows is not said t
   assert.deepEqual(kept, ["other page", "other doc", "other words", "short", "says more", "mid-word", "no link"]);
 });
 
+test("U8e a cover listed under Also in your documents is not listed again as a part not in this summary (TE2 #1007)", () => {
+  const src = (excerpt: string) => ({ documentId: "d9", document: "Term Life Certificate", page: 1, excerpt });
+  const part = (key: string, excerpt: string) => ({ section: { key, section: null, column: null, document: "Term Life Certificate" }, source: src(excerpt), chosenBy: null });
+  const render = (parts: ReturnType<typeof part>[]) => renderToStaticMarkup(createElement(BenefitTableCoverage, { data: { enabled: true, people: [], documents: [], illustrationCovers: [],
+    unmatchedCovers: [{ person: "Sam Okafor", product: "Term Life", cover: "Term Life", plan: null, source: src("Life Assured: Sam Okafor Term Life sum assured S$200,000") }],
+    unlinkedSections: parts } as unknown as BenefitTableData }));
+  const once = render([part("own", "Life Assured: Sam Okafor Term Life sum assured S$200,000")]);
+  assert.match(once, /Sam Okafor/);
+  assert.doesNotMatch(once, /table-unplaced/, "its own line is not a second entry");
+  assert.match(render([part("own", "Life Assured: Sam Okafor Term Life sum assured S$200,000"), part("other", "Total permanent disability benefit up to S$200,000")]), /One part of your documents/, "another part of it still is");
+});
+
 test("U8d a column or another heading of a shown line is still a part not shown (Live tester #985)", () => {
   const src = (page: number, excerpt: string) => ({ documentId: "d1", document: "Illustration", page, excerpt });
   const line = "End of year 10 Total basic premiums paid to date 24,000 Death benefit guaranteed 100,000";
