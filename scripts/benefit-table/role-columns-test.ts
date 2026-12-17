@@ -308,10 +308,17 @@ test("life cover names are Death; a name with any other word is left where it wa
   for (const name of ["Group term life (Anna Kowalski, employee)", "Group Term Life (Employee, Anna Kowalski)", "Group term life (KOWALSKI ANNA, Employee)"])
     assert.equal(categoryOfBenefit(name, null, "Anna Kowalski"), "Death", name);
   for (const [name, who] of [["Group term life (Anna Kowalski, employee)", "Omar Ahmed"], ["Group term life (Anna Kowalski, employee)", "Anna"],
-    ["Group term life (Anna Kowalski, employee)", null], ["Group Term Life (Employee, Mother)", "Anna Kowalski"], ["Group Term Life (Anna Kowalski, spouse)", "Anna Kowalski"],
-    ["Group Term Life (Anna Kowalski, Mother)", "Anna Kowalski"], ["Group Term Life (Anna Kowalski)", "Anna Kowalski"]] as const)
+    ["Group term life (Anna Kowalski, employee)", null], ["Group Term Life (Employee, Mother)", "Anna Kowalski"], ["Group Term Life (Anna Kowalski, Mother)", "Anna Kowalski"], ["Group Term Life (Anna Kowalski)", "Anna Kowalski"]] as const)
     assert.notEqual(categoryOfBenefit(name, null, who), "Death", `${name} for ${who}`);
   assert.equal(categoryOfBenefit("Death Benefit"), "Death", "unchanged");
+  // A dependant's own row, naming them with how they are related, is theirs on their own Home (TE2 on PR 1023: Omar's
+  // S$50,000 "Dependant term life (Omar Ahmed, spouse)" was hidden there). Never for anyone else, nor without a name.
+  for (const name of ["Dependant term life (Omar Ahmed, spouse)", "Term life (Omar Ahmed, spouse)", "Spouse term life (Omar Ahmed, spouse)", "Group Term Life (Spouse, Omar Ahmed)", "Dependent term life (AHMED OMAR, Dependant)"])
+    assert.equal(categoryOfBenefit(name, null, "Omar Ahmed"), "Death", name);
+  for (const [name, who] of [["Dependant term life (Omar Ahmed, spouse)", "Anna Kowalski"], ["Dependant term life (Omar Ahmed, spouse)", null], ["Dependant term life (Omar Ahmed, spouse)", "Omar"],
+    ["Child term life (Omar Ahmed, spouse)", "Omar Ahmed"], ["Dependant term life (Omar Ahmed, spouse) (child)", "Omar Ahmed"], ["Dependant term life (Omar Ahmed, spouse, child)", "Omar Ahmed"],
+    ["Dependant term life (Omar Ahmed, mother)", "Omar Ahmed"], ["Dependant term life", "Omar Ahmed"], ["Dependant term life (spouse)", "Omar Ahmed"]] as const)
+    assert.notEqual(categoryOfBenefit(name, null, who), "Death", `${name} for ${who}`);
   // Home and the cover page pass the person's name with their rows.
   const fs = { readFileSync };
   assert.match(fs.readFileSync("app/api/dashboard/route.ts", "utf8"), /categoryRows\(category,person\?\.rows\?\?\[\],person\?\.name\)/);

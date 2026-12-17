@@ -55,7 +55,32 @@ const roleBracket = (b: string, who?: string | null) => {
   const parts = inner.split(/\s*,\s*/);
   return parts.length === 2 && ((nameWords(parts[0]) === own && roleOnly(parts[1])) || (roleOnly(parts[0]) && nameWords(parts[1]) === own));
 };
+/** The words a row prints for a dependant's own cover: "(Omar Ahmed, spouse)" names whose it is and how they are related. */
+const DEPENDANT_WORD = /^(?:dependants?|dependents?|spouses?|wife|husband|partner|child|son|daughter)$/i;
+/** The bracket of a row that names the person themselves beside how they are related to the policyholder ("Dependant term
+ * life (Omar Ahmed, spouse)" on Omar's own Home: TE2 on PR 1023), or null. Only the person's own name, word for word, with
+ * one relationship word: the cover is theirs, so the relationship word no longer says it is someone else's. */
+export function ownDependantBracket(benefit: string, who?: string | null): { bracket: string; relation: string } | null {
+  const own = who ? nameWords(who) : "";
+  if (!own) return null;
+  for (const b of benefit.match(/\([^)]*\)/g) ?? []) {
+    const parts = b.replace(/^\(|\)$/g, "").trim().split(/\s*,\s*/);
+    if (parts.length !== 2) continue;
+    if (nameWords(parts[0]) === own && DEPENDANT_WORD.test(parts[1])) return { bracket: b, relation: parts[1].toLowerCase() };
+    if (nameWords(parts[1]) === own && DEPENDANT_WORD.test(parts[0])) return { bracket: b, relation: parts[0].toLowerCase() };
+  }
+  return null;
+}
+/** A dependant's own row read as that person's: their bracket taken out, and a leading "Dependant"/"Dependent" or their own
+ * relationship word ("Spouse term life") with it. Any other bracket or word stays, so any other veto still applies. */
+function asOwnRow(benefit: string, who?: string | null): string {
+  const d = ownDependantBracket(benefit, who);
+  if (!d) return benefit;
+  const lead = new RegExp(String.raw`^(?:dependants?|dependents?|${d.relation.replace(/s$/, "")}s?)\s+`, "i");
+  return benefit.replace(d.bracket, " ").replace(/\s+/g, " ").trim().replace(lead, "");
+}
 const isLifeCoverName = (benefit: string, who?: string | null) => {
+  benefit = asOwnRow(benefit, who);
   const brackets = benefit.match(/\([^)]*\)/g) ?? [];
   return brackets.every((b) => (LIFE_BRACKET_OK.test(b) || roleBracket(b, who)) && !LIFE_BRACKET_OTHER.test(b))
     && LIFE_COVER_NAME.test(benefit.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim());
@@ -183,8 +208,10 @@ export function categoryOfBenefit(benefit: string, section?: string | null, who?
   // to other people") pays a third party, never the person's own death, injury or hospital bill.
   if (isLiability(benefit) || (section && (isLiability(section) || LIABILITY_SECTION.test(section.trim())))) return null;
   const category = NAMES.find(([name, re]) => re.test(benefit) && !(name === "Personal Accident" && causeOf(benefit) !== "accident"))?.[0] ?? (isLifeCoverName(benefit, who) ? "Death" : null);
+  // A row naming the person themselves as the dependant is theirs: its relationship word is no veto (asOwnRow).
+  const vetoed = asOwnRow(benefit, who).replace(PAID_TO, "");
   if ((category === "Death" || category === "Personal Accident" || category === "Total Permanent Disability")
-    && (OTHER_FAMILY_MEMBER.test(benefit.replace(PAID_TO, "")) || GERMAN_KIND.test(benefit.replace(PAID_TO, "")))) return null;
+    && (OTHER_FAMILY_MEMBER.test(vetoed) || GERMAN_KIND.test(vetoed))) return null;
   // A name that says it pays on any cause keeps its own category under any section (Critic R238).
   if ((category === "Death" || category === "Total Permanent Disability") && section && ACCIDENT_SECTION.test(section) && causeOf(benefit) !== "any"
     && causeOf(section) === "accident") return "Personal Accident";
