@@ -102,5 +102,26 @@ test("a row with no figure (See the page) does not keep the doubt beside rows pr
   // "As charged" or "Not covered" with no name still decides: it says what is paid.
   assert.match(sharedCoverText(fam, wei, wei.covers[0], [q("Hospital and Surgical: policy year limit", "for Wei Lim"), asCharged("Outpatient care")]) ?? "", /Kofi Lim is also on this policy/);
 });
+test("everyone on the document holds the same sum and no row names anyone: said once, no doubt (TE2 round 45 #5)", () => {
+  const ngozi = { id: "n", name: "Ngozi Okoro", covers: [cover("home contents", "h1", 80000)] };
+  const erik = { id: "e", name: "Erik Lindqvist", covers: [cover("home contents", "h1", 80000)] };
+  const home = [ngozi, erik];
+  const rows = [row("Contents", 80000), row("Personal liability", 500000), row("Excess", 600)];
+  assert.equal(sharedCoverText(home, ngozi, ngozi.covers[0], rows), "Shared with Erik Lindqvist. The S$80,000 sum insured is printed for both.");
+  assert.equal(sharedCoverText(home, erik, erik.covers[0], rows), "Shared with Ngozi Okoro. The S$80,000 sum insured is printed for both.");
+  const ola = { id: "o", name: "Ola Okoro", covers: [cover("home contents", "h1", 80000)] };
+  assert.equal(sharedCoverText([...home, ola], ngozi, ngozi.covers[0], rows), "Shared with Erik Lindqvist and Ola Okoro. The S$80,000 sum insured is printed for each of them.");
+  // A row naming a person or a role still keeps the doubt: that figure may be someone else's.
+  const named = { ...row("Personal accident", 50000), qualifier: "for Erik Lindqvist" } as SummaryRow;
+  assert.match(sharedCoverText(home, ngozi, ngozi.covers[0], [...rows, named]) ?? "", /may be for Erik Lindqvist rather than Ngozi Okoro/);
+  assert.match(sharedCoverText(home, ngozi, ngozi.covers[0], [...rows, row("Death benefit, spouse", 50000)]) ?? "", /may be for Erik Lindqvist rather than Ngozi Okoro/);
+  // Different sums, a second cover on the document, a missing sum or another currency keep the old sentence.
+  const erik2 = { ...erik, covers: [cover("home contents", "h1", 60000)] };
+  assert.match(sharedCoverText([ngozi, erik2], ngozi, ngozi.covers[0], rows) ?? "", /may be for Erik Lindqvist rather than Ngozi Okoro/);
+  const erik3 = { ...erik, covers: [cover("home contents", "h1", 80000), cover("home buildings", "h1", 400000)] };
+  assert.match(sharedCoverText([ngozi, erik3], ngozi, ngozi.covers[0], rows) ?? "", /may be for Erik Lindqvist rather than Ngozi Okoro/);
+  const erik4 = { ...erik, covers: [cover("home contents", "h1", 80000, "MYR")] };
+  assert.match(sharedCoverText([ngozi, erik4], ngozi, ngozi.covers[0], rows) ?? "", /may be for Erik Lindqvist rather than Ngozi Okoro/);
+});
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`shared-cover: ${passed} passed, fetches 0`);

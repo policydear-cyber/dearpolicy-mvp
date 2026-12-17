@@ -7,9 +7,12 @@
  * come from the household's own table. Pure: safe for client components.
  */
 import { money, shortFigure, type SummaryRow } from "@/lib/benefit-table/headline";
-import { sameName, sharedPolicyNote, sharedPolicyText } from "@/lib/policies/shared-policy";
+import { namesList, sameName, sharedPolicyNote, sharedPolicyText } from "@/lib/policies/shared-policy";
 
 /** A name as a run of plain words, for "names this person" checks: case, punctuation and spacing aside. */
+/** Words that print a figure for one kind of person on a shared document ("spouse", "child", "employee"). */
+const ROLE = / (?:spouse|wife|husband|partner|child|children|son|daughter|dependants?|dependents?|employees?|insured person|life assured|members?|parents?|adults?|infants?) /;
+
 const nameKey = (s: string) => s.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 type CoverLike = { coverKey: string; sumInsured: number | null; currency: string | null; source: { documentId: string } };
@@ -45,5 +48,14 @@ export function sharedCoverText(people: PersonLike[], person: { id: string; name
   // still does: it says what is paid, and may say it for someone else.
   const amountRow = (r: SummaryRow) => r.figure.kind !== "none" || !!r.figure.share || r.pays === "as_charged" || r.pays === "not_covered";
   if (rows.filter(amountRow).every(ownRow)) return null;
+  // Everyone on the document holds one cover on it with this same sum, and no amount row names a person or a role: the
+  // sum is printed alike for all of them, so "may be for X rather than Y" says nothing (TE2 round 45 #5: a joint home
+  // policy's S$80,000 under both names). Whether it is one limit or one each is not said: the table does not tell.
+  const onDoc = people.map((p) => p.covers.filter((c) => c.source.documentId === cover.source.documentId)).filter((cs) => cs.length);
+  const sameSum = sum != null && onDoc.every((cs) => cs.length === 1 && cs[0].sumInsured === sum && cs[0].currency === cover.currency);
+  const names = people.map((p) => nameKey(p.name)).filter(Boolean);
+  const namesSomeone = (r: SummaryRow) => { const q = ` ${nameKey(`${r.benefit} ${r.qualifier ?? ""}`)} `; return names.some((n) => q.includes(` ${n} `)) || ROLE.test(q); };
+  if (sameSum && note.ownSum && !rows.filter(amountRow).some(namesSomeone))
+    return `Shared with ${namesList(note.others)}. The ${note.ownSum} sum insured is printed for ${onDoc.length > 2 ? "each of them" : "both"}.`;
   return sharedPolicyText(note, person.name, "an amount listed below");
 }
