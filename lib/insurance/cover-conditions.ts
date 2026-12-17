@@ -5,6 +5,7 @@ import { knownValue } from "@/lib/chat/facts";
 import type { SubjectFacts } from "@/lib/chat/types";
 import type { ClaimItem } from "@/types";
 import type { ClaimEventType } from "./claim-events";
+import { isCodeName } from "@/lib/policies/document-name";
 
 /** The reasons a policy does NOT pay, which is the half of a contract this
  * system could not see.
@@ -1018,7 +1019,9 @@ export function applyCoverConditions(args:ApplyArgs):ConditionsResult{
  * to a condition, because a wrong one takes money OFF an answer, so a person
  * has to be able to see every one of them and say which is wrong. */
 export function describeCondition(condition:CoverCondition){
-  const cover=condition.productName?condition.productName+": ":"";
+  // A filing or system code stored as the cover ("1105 CD-594 COI_SAF") is not a name a household reads: the sentence
+  // starts with what the condition does, and the label beside it names the document (Live 17 Dec).
+  const cover=condition.productName?.trim()&&!isCodeName(condition.productName)?condition.productName+": ":"";
   const carve=condition.carveOut?" \u2014 except: "+condition.carveOut.trim():"";
   switch(condition.kind){
     case "exclusion":
