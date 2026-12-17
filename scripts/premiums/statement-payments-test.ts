@@ -44,4 +44,8 @@ assert.equal(namePrinted("", "anything"), false); checks++;
 const ingest = readFileSync("lib/rag/ingest.ts", "utf8");
 assert.match(ingest, /if \(isPaymentDocument\) \{\s*const \{ statementPaymentMembers \}/); checks++;
 assert.match(ingest, /statementPaymentMembers\(\{ payments: extraction\.paymentRecords\.filter\(\(p\) => premiumPrinted\(/); checks++;
+// A member the household removed from the document: no premium either (the check precedes both inserts).
+const block = ingest.slice(ingest.indexOf("for (const [index, { payment, member }] of named.entries())"));
+assert.ok(block.indexOf("if (await isExcluded(args.accountId, args.policyId, member.id)) continue;") >= 0
+  && block.indexOf("if (await isExcluded(") < block.indexOf("INSERT INTO policy_members") && block.indexOf("if (await isExcluded(") < block.indexOf("INSERT INTO premium_records")); checks++;
 console.log(`statement-payments-test: ${checks} checks passed`);

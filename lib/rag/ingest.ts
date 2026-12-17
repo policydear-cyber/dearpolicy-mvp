@@ -965,10 +965,12 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // the document is linked to them (TE2 round 40 #1: three printed premiums were never counted).
     if (isPaymentDocument) {
       const { statementPaymentMembers } = await import("@/lib/policies/statement-payments");
-      const { notExcludedClause } = await import("@/lib/policies/member-exclusions");
+      const { isExcluded, notExcludedClause } = await import("@/lib/policies/member-exclusions");
       const named = statementPaymentMembers({ payments: extraction.paymentRecords.filter((p) => premiumPrinted(p.amount, p.currency, printedText)),
         insuredNames: extraction.insuredPeople.map((p) => p.name), family, printedText, dismissed });
       for (const [index, { payment, member }] of named.entries()) {
+        // A member the household removed from this document gets neither the link nor the premium (Critic, PR 987).
+        if (await isExcluded(args.accountId, args.policyId, member.id)) continue;
         await query(
           `INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence)
            SELECT $1::uuid,$2::uuid,$3::uuid,'ai_name_match',0.90 WHERE true${await notExcludedClause("$3::uuid", "$1::uuid", "$2::uuid")}
