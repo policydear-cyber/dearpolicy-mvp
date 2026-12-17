@@ -586,7 +586,8 @@
     "policies:member-empty-documents-test": "tsx --test scripts/policies/member-empty-documents-test.ts",
     "benefit-table:per-unit-test": "tsx scripts/benefit-table/per-unit-test.ts",
     "premiums:statement-payments-test": "tsx scripts/premiums/statement-payments-test.ts",
-    "chat:bill-question-test": "tsx scripts/chat/bill-question-test.ts"
+    "chat:bill-question-test": "tsx scripts/chat/bill-question-test.ts",
+    "chat:left-out-plain-test": "tsx scripts/chat/left-out-plain-test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",

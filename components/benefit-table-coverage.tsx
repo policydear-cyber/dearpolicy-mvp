@@ -19,7 +19,7 @@ import { sharedCoverText } from "@/lib/benefit-table/shared-cover";
 import { repeatedCards } from "@/lib/benefit-table/repeat-card";
 import { paymentOnlyRow } from "@/lib/benefit-table/payment-row";
 import { notInForceNote } from "@/lib/benefit-table/row-status";
-import { restatesSum, sumConditions, sumUpTo } from "@/lib/benefit-table/restated-sum";
+import { restatesSum, sumConditions, sumLimitPeriod, sumUpTo } from "@/lib/benefit-table/restated-sum";
 import { untitledPartTitle } from "@/lib/benefit-table/unplaced-title";
 import { coverSheet } from "@/components/cover-kinds";
 import { isoDateWords } from "@/lib/format/detail-date";
@@ -112,6 +112,8 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
   const sumIf=restated?sumConditions(rows[0]):null;
   // A folded row that printed the figure as a limit: the card says "Up to" (TE2 round 40 #4).
   const upTo=sumUpTo(cover,rows,person);
+  // ...and the period that limit printed ("a year"), so the card says the whole limit once (TE2 round 43 #2).
+  const upToPeriod=sumLimitPeriod(cover,rows,person);
   // And the unit it printed after the figure ("per disability"): what the limit is for (lib/benefit-table/per-unit.ts).
   const sumUnit=restated?rows[0].perUnit:undefined;
   const list=<>
@@ -136,7 +138,7 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
       <div className="cov-si">
         {/* "Sum insured not printed" says nothing beside rows that print their own amounts (a hospital plan's limits, a
             rider's cap): left out there (TE2 round 36 #4). "Not checked" and a waiver rider's line are always kept. */}
-        {cover.sumInsured!=null?<b data-testid={upTo?"table-sum-up-to":undefined}>{upTo?"Up to ":""}{money(cover.sumInsured,cover.currency)}{sumUnit?" "+sumUnit:""}</b>:noSumText(cover)==="Sum insured not printed"&&hidesNoSumLine(rows)?null:<b>{noSumText(cover)}</b>}
+        {cover.sumInsured!=null?<b data-testid={upTo?"table-sum-up-to":undefined}>{upTo?"Up to ":""}{money(cover.sumInsured,cover.currency)}{upToPeriod?" "+upToPeriod:""}{sumUnit?" "+sumUnit:""}</b>:noSumText(cover)==="Sum insured not printed"&&hidesNoSumLine(rows)?null:<b>{noSumText(cover)}</b>}
         <small>{premium?<>Premium {premium} </>:null}<PageLink source={premium&&cover.premiumSource?cover.premiumSource:cover.source}/></small>
         {/* With the row that restated it left out, the sum keeps its own page link where the one above goes to the premium's page (Critic #885). */}
         {restated&&premium&&cover.premiumSource&&(cover.premiumSource.documentId!==cover.source.documentId||cover.premiumSource.page!==cover.source.page)?<small data-testid="table-sum-page">Sum insured <PageLink source={cover.source}/></small>:null}
@@ -253,7 +255,10 @@ export function withoutShownParts<U extends {section:{section?:string|null;colum
   // One line of a table holds several parts: a part that is a column of it ("Death benefit (Guaranteed)") or that has its own
   // heading is the shown row only when that row is named by the heading's words; another column or heading of the same line
   // is still a part not shown (Live tester #985: an illustration's guaranteed death benefit was dropped beside a premium row).
-  const words=(t:string)=>norm(t).split(" ").filter(w=>w.length>=3);
+  // A heading's filler words ("Section 2 -", "Benefit", "Part", "Cover") and numbers don't name anything: a heading that
+  // adds only them is still the row's own (TE2 #993).
+  const FILLER=new Set(["section","part","benefit","benefits","cover","covers","the","and","for","of"]);
+  const words=(t:string)=>norm(t).split(" ").filter(w=>w.length>=3&&!/^\d+$/.test(w)&&!FILLER.has(w));
   const named=(heading:string,label:string)=>{const h=words(heading),l=new Set(words(label));return h.length>0&&h.every(w=>l.has(w));};
   return parts.filter(u=>{const t=u.source?norm(u.source.excerpt??""):"";if(t.length<15||u.section.column)return true;
     return !shown.some(x=>x.source.documentId===u.source!.documentId&&x.source.page===u.source!.page&&same(t,norm(x.source.excerpt))&&(!u.section.section||named(u.section.section,x.label)));});

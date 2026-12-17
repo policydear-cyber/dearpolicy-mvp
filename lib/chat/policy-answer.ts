@@ -304,6 +304,9 @@ export type PolicyAnswerResult = {
   topics: string[]; notFound: string[];
   modelCalls: number; narrated: boolean; elapsedMs: number;
 };
+/** A checker reason about WHOSE document it is or which version (verifyAssertion, lib/chat/assertions.ts): never told to the
+ * household. Every other reason (the passage, the page, the wording's meaning) is about the person's own document. */
+export const OWNERSHIP_GAP = /^(?:an indicative estimate|the cited document (?:is not one of|belongs to another household|has been deleted|has been replaced|has not been released|does not belong to this person)|the assertion is about someone|the wording names someone else|the cited version|the document's current version|conflict: )/;
 type Candidate = Assertion & { id: string; source: "coverage" | "benefit" | "premium" | "row" | "condition" | "expiry"; topic: string; title: string; ownerName: string;
   /** The table column (plan tier / ward class / person class) a value was printed under. */
   tier?: string | null; rowKind?: string | null; tierLabel?: string | null };
@@ -1816,7 +1819,14 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   // answer never doubts the policy because of its age ("may not reflect the current terms", "upload the latest renewal").
   if (unresolved.length) lines.push([...new Set(unresolved.map((r) => (r.assertion as Candidate).title))].join(" and ") + ": your documents state different figures, so DearPolicy has not picked one. Upload the latest schedule to settle it.");
   const otherGaps = rejected.filter((r) => !r.reason.startsWith("conflict: ") && !shown.some((k) => k.topic === (r.assertion as Candidate).topic));
-  if (otherGaps.length) lines.push("Some details were left out because they could not be matched to the exact passage in the document: " + [...new Set(otherGaps.map((r) => r.reason))].slice(0, 2).join("; ") + ".");
+  // The checker's own reasons ("the page of the supporting passage is not recorded") tell a household nothing it can use
+  // (TE round 43 #3, DC's no-filler rule). Say WHAT was held back and in which document, so they can look it up, only when
+  // the document is this person's own and the gap is in its passage (never another household's or person's document, a
+  // deleted or replaced one); the held figure itself stays unshown.
+  const passageGaps = otherGaps.filter((r) => !OWNERSHIP_GAP.test(r.reason));
+  const heldBack = [...new Set(passageGaps.map((r) => { const c = r.assertion as Candidate;
+    return c.title.replace(/[.:;\s]+$/, "") + " (" + docName(c.policyId) + (args.people.length > 1 && c.ownerName ? ", " + c.ownerName : "") + ")"; }))];
+  if (heldBack.length) lines.push("Not shown, because it could not be checked against the document's page: " + heldBack.slice(0, 3).join("; ") + (heldBack.length > 3 ? "; and " + (heldBack.length - 3) + " more" : "") + ".");
   if (notFound.length) lines.push("I could not find " + notFound.join(" or ") + " in the documents read" + (args.people.length === 1 ? " for " + personName(args.people[0].id) : "") + ".");
   // "Who has hospital cover?": who, and on which plan -- not every row of every plan.
   if (args.people.length > 1 && /^\s*(?:who(?: in (?:the|our|my) (?:family|household))?(?:['’]s| is| are)? (?:has|have|covered|insured|got)\b|(?:does|do|is|are|has) (?:anyone|anybody|any of us|someone|everyone)\b|which of us\b)/i.test(askedText) && shown.length && topics.length) {
