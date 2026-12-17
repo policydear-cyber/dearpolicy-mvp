@@ -43,7 +43,7 @@ export function normalizeCoverageCategory(value: string) {
   if (/motor|\bcars?\b|\b(?:private|commercial|goods) vehicles?\b/.test(v)) return "Motor";
   if (/investment|\bilp\b/.test(v)) return "Investment";
   if (/saving|endowment/.test(v)) return "Savings";
-  if (/death|term life|whole life|group term life/.test(v)) return "Death";
+  if (/death|term life|whole life|joint life|group term life/.test(v)) return "Death";
   // A cover filed under its plan's kind ("Life", "Life Assurance", "Basic Life Cover", "Term Assurance") pays on death: off
   // the extraction's list, it was kept as "Life" and never counted, so a person's death cover showed as not covered (TE2
   // round 49 #2). Only a label that is nothing but the life kind: "Life Care", "Lifetime" or "PRUlife" stay as they are.
