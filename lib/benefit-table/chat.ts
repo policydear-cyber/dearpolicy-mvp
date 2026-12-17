@@ -2012,6 +2012,18 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
     for (const w of `${r.product ?? ""} ${r.cover ?? ""}`.toLowerCase().match(/\p{L}[\p{L}\d]{3,}/gu) ?? []) if (!GENERIC_PLAN_WORD.test(w)) entry.words.add(w);
     plans.set(key, entry);
   }
+  // A plan whose premium row the answer leaves without a card is still a plan the clause can name, with no period printed
+  // for it (live 17 Dec, recheck-17dec-1044: no Prudential card was shown, so "Prudential" named no plan and "Monthly
+  // premiums are printed for … Prudential policies" stood on another plan's monthly row).
+  const unshownPremiums = shown ? rows.filter((r) => r.premium && !(r.id in shown)) : [];
+  for (const r of unshownPremiums) {
+    const key = planOf(r).toLowerCase();
+    if (!key || shownPremiums.some((s) => planOf(s).toLowerCase() === key)) continue;
+    // Its own row's printed period still counts for it (TE2 #1047 MED: a monthly plan with no card stays monthly).
+    const entry = plans.get(key) ?? { periods: new Set<string>(), words: new Set((`${r.product ?? ""} ${r.cover ?? ""}`.toLowerCase().match(/\p{L}[\p{L}\d]{3,}/gu) ?? []).filter((w) => !GENERIC_PLAN_WORD.test(w))) };
+    for (const p of periodsIn(r.benefit)) entry.periods.add(p);
+    plans.set(key, entry);
+  }
   // A word two plans share names neither, whichever plan comes first (TE2 #1039: "Singlife" deleted from the first plan only
   // was left naming the second, so "Singlife Shield Plan 2 is paid monthly" was read as about "Singlife Flexi Life").
   const shared = new Set([...plans].flatMap(([key, e]) => [...e.words].filter((w) => [...plans].some(([k, o]) => k !== key && o.words.has(w)))));
@@ -2021,18 +2033,21 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
   for (const entry of plans.values()) for (const w of shared) entry.words.delete(w);
   // A period word inside a shown plan's own name ("Marine Cargo Annual") is part of the name, never a period the clause
   // states (TE2 #1039): the name written out in full is read without it.
-  const namePeriodWords = [...plans.keys()].flatMap((k) => {
+  // The name is replaced by a token of its own that names that plan alone, so "Monthly Income Plan is paid monthly" is still
+  // about that plan, whose row may print another period (TE2 #1044: with "Monthly" dropped, "Income Plan" named nothing).
+  const namePeriodWords = [...plans.keys()].flatMap((k, i) => {
     const tokens = k.match(/[\p{L}\d]+/gu) ?? ([] as string[]);
     if (tokens.length < 2 || !tokens.some((t) => periodsIn(t).size)) return [];
-    return [{ re: new RegExp(`(?<![\\p{L}\\d])${tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^\\p{L}\\d]+")}(?![\\p{L}\\d])`, "giu"),
-      plain: tokens.filter((t) => !periodsIn(t).size).join(" ") }];
+    const plain = `zqplan${String(i).padStart(3, "0")}`;
+    plans.get(k)!.words.add(plain);
+    return [{ re: new RegExp(`(?<![\\p{L}\\d])${tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^\\p{L}\\d]+")}(?![\\p{L}\\d])`, "giu"), plain }];
   });
   const withoutNamePeriods = (c: string) => namePeriodWords.reduce((t, n) => t.replace(n.re, n.plain), c);
   // A plan named only by its insurer ("Charmaine's AIA, Manulife and Prudential policies are paid monthly"; live 17 Dec,
   // recheck-17dec-1035): the insurer's name stands for every shown plan of that insurer, so the period must be printed for
   // each of them. Words of the insurer's own name (three letters or more), never a generic or company word.
   const insurerPlans = new Map<string, Set<string>>();
-  for (const r of shownPremiums) {
+  for (const r of [...shownPremiums, ...unshownPremiums]) {
     const key = planOf(r).toLowerCase(), by = insurers[r.source?.documentId ?? ""];
     if (!key || !by) continue;
     for (const w of by.toLowerCase().match(/\p{L}[\p{L}\d]{2,}/gu) ?? []) if (!GENERIC_PLAN_WORD.test(w) && !INSURER_COMPANY_WORD.test(w)) insurerPlans.set(w, (insurerPlans.get(w) ?? new Set()).add(key));
@@ -2061,14 +2076,15 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
   // says how often that plan's premium is paid, with no premium word (TE2 #1035). Only when every word before the verb is
   // the plan's own name or a determiner: "PruFlexiCash's income is paid monthly" is a payout, never a premium.
   const nameText = [...plans.keys()].map((k) => k.replace(/[^\p{L}\d]+/gu, ""));
-  const PLAN_PAID = /^(.*?)\b(?:is|are|gets?|(?:will|must|should|can|may)\s+be)\s+(?:\w+\s+)?(?:paid(?!\s+out\b)|payable|due|charged|billed|deducted)\b/i;
+  // Or "is/are <period>" ending the clause ("Singlife plans are monthly", TE2 #1044); "is monthly income" is a payout.
+  const PLAN_PAID = /^(.*?)\b(?:(?:is|are|gets?|(?:will|must|should|can|may)\s+be)\s+(?:\w+\s+)?(?:paid(?!\s+out\b)|payable|due|charged|billed|deducted)\b|(?:is|are)\s+(?:(?:paid|payable|billed)\s+)?(?:monthly|yearly|annually|quarterly|half[- ]yearly|semi[- ]annually|weekly|fortnightly)\s*[.;,!]?\s*$)/i;
   const SUBJECT_FILLER = /^(?:and|but|so|while|although|though|the|your|you|my|our|her|his|their|its|this|that|these|those|plan|plans|policy|policies|both|all|each|s)$/;
   const planSubject = (c: string) => {
     const m = PLAN_PAID.exec(c.trim());
     if (!m || !plans.size) return false;
     const tokens = (m[1].toLowerCase().match(/[\p{L}\d]+/gu) ?? []).filter((t) => !SUBJECT_FILLER.test(t) && !members.some((n) => n.toLowerCase().split(/\s+/).includes(t)));
     if (!tokens.length || tokens.length > 5) return false;
-    const ofName = (t: string) => nameText.some((n) => n.includes(t)) || (t.length >= 6 && [...plans.values()].some((e) => [...e.words].some((w) => w.endsWith(t))));
+    const ofName = (t: string) => /^zqplan\d+$/.test(t) || nameText.some((n) => n.includes(t)) || (t.length >= 6 && [...plans.values()].some((e) => [...e.words].some((w) => w.endsWith(t))));
     return tokens.every(ofName) && (tokens.some((t) => sharedPlans.has(t))
       || [...plans.values()].some((e) => [...e.words].some((w) => tokens.join("").includes(w) || tokens.some((t) => t.length >= 6 && w.endsWith(t)))));
   };

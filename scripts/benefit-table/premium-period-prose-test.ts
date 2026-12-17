@@ -249,6 +249,30 @@ test("a period one plan prints is not another plan's: a sentence naming a plan w
     const j = answer(keep);
     assert.deepEqual(dropUnprintedPremiumPeriods(j, cargo, [], MEMBERS, { C1: 1 }), [], keep);
   }
+  // A name whose period word is the plan's own still names that plan (TE2 #1044): a period its row does not print is cut.
+  const income = [brand("M1", "Monthly Income Plan", "Premium, Annual"), brand("M2", "Orion Basic", "Premium, Monthly")];
+  for (const cut of ["Monthly Income Plan is paid monthly.", "The Monthly Income Plan premium is paid monthly."]) {
+    const j5 = answer(cut + " Here are the figures.");
+    dropUnprintedPremiumPeriods(j5, income, [], MEMBERS, { M1: 1, M2: 1 });
+    assert.equal(j5.bottomLine, "Here are the figures.", cut);
+  }
+  for (const keep of ["Monthly Income Plan is paid yearly.", "Orion Basic is paid monthly.", "Monthly Income Plan pays a monthly income of S$500."]) {
+    const j6 = answer(keep);
+    assert.deepEqual(dropUnprintedPremiumPeriods(j6, income, [], MEMBERS, { M1: 1, M2: 1 }), [], keep);
+  }
+  // "is/are <period>" ending the clause, with no "paid" (TE2 #1044); "is monthly income" is a payout and stays.
+  for (const order of [["S1", "S2"], ["S2", "S1"]]) {
+    const all = { S1: brand("S1", "Singlife Shield Plan 2", "Premium, Monthly"), S2: brand("S2", "Singlife Flexi Life", "Premium") } as Record<string, ChatRow>;
+    for (const cut of ["Singlife plans are monthly.", "Singlife Flexi Life is monthly."]) {
+      const j7 = answer(cut + " Here are the figures.");
+      dropUnprintedPremiumPeriods(j7, order.map((k) => all[k]), [], MEMBERS, { S1: 1, S2: 1 });
+      assert.equal(j7.bottomLine, "Here are the figures.", cut + " " + order);
+    }
+    for (const keep of ["Singlife Shield Plan 2 is monthly.", "Singlife Flexi Life is monthly income for life."]) {
+      const j8 = answer(keep);
+      assert.deepEqual(dropUnprintedPremiumPeriods(j8, order.map((k) => all[k]), [], MEMBERS, { S1: 1, S2: 1 }), [], keep + " " + order);
+    }
+  }
   const j3 = answer("The Marine Cargo Annual premium is paid yearly. Here are the figures.");
   dropUnprintedPremiumPeriods(j3, cargo, [], MEMBERS, { C1: 1 });
   assert.equal(j3.bottomLine, "Here are the figures.");
@@ -268,6 +292,37 @@ test("only the premium rows shown as cards say which periods are printed; anothe
   // No cards at all: nothing is printed for this answer, so a stated period goes.
   const c = answer("The premium is paid monthly.");
   assert.equal(dropUnprintedPremiumPeriods(c, [ej7, other], [], [], {}).length, 1);
+});
+test("a plan whose premium row the answer leaves without a card is still named, with no period printed for it (live 17 Dec, recheck-17dec-1044)", () => {
+  const row = (id: string, product: string, benefit: string, doc: string) => ({ id, benefit, premium: true, product, cover: product, source: { documentId: doc } }) as unknown as ChatRow;
+  const rows = [row("R0", "Singlife Comprehensive Critical Illness II", "Premium, Monthly", "d0"), row("R1", "AIA Pro Lifetime Protector", "Premium, Monthly", "d1"),
+    row("R2", "READYBUILDER 10", "PREMIUM, MONTHLY", "d2"), row("R3", "PRULink Enhanced Protector (PW9)", "Premium", "d3"), row("R4", "PRUFlexiCash", "Premium", "d4")];
+  const insurers = { d0: "Singapore Life Ltd", d1: "AIA Singapore Private Limited", d2: "Manulife (Singapore) Pte. Ltd.", d3: "Prudential Assurance Company Singapore (Pte) Limited", d4: "Prudential Assurance Company Singapore (Pte) Limited", d5: "Singapore Life Ltd" };
+  const shown = { R0: 1, R1: 1, R2: 1 };
+  for (const cut of ["Monthly premiums are printed for Desmond's Singlife critical illness plan and for Charmaine's AIA, Manulife and Prudential policies; the amounts are below.",
+    "The Prudential premiums are paid monthly. The amounts are below.", "PruLink is paid monthly. The amounts are below.", "The PruFlexiCash premium is paid every month. The amounts are below."]) {
+    const a = answer(cut);
+    dropUnprintedPremiumPeriods(a, rows, [], MEMBERS, shown, insurers);
+    assert.equal(a.bottomLine, "The amounts are below.", cut);
+  }
+  // Plans whose shown rows print the period keep it; an insurer document with no premium row at all (a group certificate)
+  // names no unpriced plan.
+  for (const keep of ["Monthly premiums are printed for the AIA plan and READYBUILDER 10.", "The Singlife critical illness premium is paid monthly.", "The AIA and Manulife premiums are paid monthly.", "These premiums are paid monthly."]) {
+    const b = answer(keep);
+    assert.deepEqual(dropUnprintedPremiumPeriods(b, rows, [], MEMBERS, shown, insurers), [], keep);
+  }
+  // A plan with no card whose own row prints the period keeps it (TE2 #1047 MED).
+  const monthlyPru = rows.map((r) => (r.id === "R3" || r.id === "R4" ? ({ ...r, benefit: "Premium, Monthly" } as ChatRow) : r));
+  for (const keep of ["Monthly premiums are printed for Desmond's Singlife critical illness plan and for Charmaine's AIA, Manulife and Prudential policies.", "The Prudential premium is paid monthly.", "PruLink is paid monthly."]) {
+    const k = answer(keep);
+    assert.deepEqual(dropUnprintedPremiumPeriods(k, monthlyPru, [], MEMBERS, shown, insurers), [], keep);
+  }
+  const y = answer("The Prudential premium is paid yearly. The amounts are below.");
+  dropUnprintedPremiumPeriods(y, monthlyPru, [], MEMBERS, { ...shown, R5: 1, Y: 1 }, insurers);
+  assert.equal(y.bottomLine, "The amounts are below.");
+  // Without a card list every row counts as shown, as before.
+  const c = answer("Monthly premiums are printed for the AIA plan and READYBUILDER 10.");
+  assert.deepEqual(dropUnprintedPremiumPeriods(c, rows.slice(1, 3), [], MEMBERS, undefined, insurers), []);
 });
 console.log(`benefit-table premium period prose: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);
