@@ -129,7 +129,9 @@ export type PersonCover = CheckedCover & { personId: string; coverKey: string;
   copyDocuments?: { documentId: string; kind: CheckedReading["kind"] | null }[];
   /** Earlier schedules of this very policy (same person, cover type and printed policy number, an earlier printed start):
    * named on its card, never counted as a cover, and their rows not shown under it (coversOf, round 27). */
-  earlierSchedules?: { documentId: string; document: string; page: number; from: string | null; to: string | null; sumInsured?: number | null; currency?: string | null }[];
+  earlierSchedules?: { documentId: string; document: string; page: number; from: string | null; to: string | null; sumInsured?: number | null; currency?: string | null;
+    /** Kept by an endorsement that set a new sum: the schedule's benefits still apply (earlier-schedule.ts words it so). */
+    amended?: true }[];
   /** Set when the household confirmed or corrected this cover; `printed` is the sum insured the document prints. */
   confirmation: (Confirmation & { printed: number | null }) | null;
   /** Set when the cover was for one short term that has ended (coverEnded below): its last day, as printed. */
@@ -138,6 +140,8 @@ export type PersonCover = CheckedCover & { personId: string; coverKey: string;
   documentPeriodFrom?: string | null; documentPeriodTo?: string | null;
   /** What its document is (CheckedReading.kind): a premium is taken for Home only from a personal schedule or certificate. */
   documentKind?: CheckedReading["kind"];
+  /** Its document is an amendment setting the policy's sum insured to a new figure (CheckedReading.setsSum). */
+  setsSum?: boolean;
   /** Savings or investment, when the cover's name or its document's own words say so (lib/coverage/plan-type.ts). */
   planType?: PlanType | null };
 export type BenefitTable = {
@@ -182,6 +186,15 @@ export function sameRenewalKey(a: string, b: string): boolean {
   if (x.length !== y.length || x.slice(2).join("|") !== y.slice(2).join("|")) return false;
   const named = (p: string, q: string) => p === q || (!!p && !!q && (p.endsWith(" " + q) || q.endsWith(" " + p)));
   return named(x[0], y[0]) && (x[1] === y[1] || (x[1] === x[0] && y[1] === y[0]));
+}
+/** An endorsement names itself, not the product ("Maple Endorsement" for the "Maple Critical Illness" schedule), so beside
+ * the renewal match its cover counts when it is named exactly as the schedule's, and on neither is only the product's own
+ * name; plan and rider must match exactly. Only used with the same person and printed policy number (coversOf, round 43). */
+export function sameAmendedCover(a: string, b: string): boolean {
+  if (sameRenewalKey(a, b)) return true;
+  const x = a.split("|"), y = b.split("|");
+  if (x.length !== y.length || x.slice(2).join("|") !== y.slice(2).join("|")) return false;
+  return !!x[1] && x[1] === y[1] && x[1] !== x[0] && y[1] !== y[0];
 }
 /** The key of a replaced schedule's rows: the person, the renewal key and the document (separated by a character no key holds). */
 export const earlierKey = (personId: string, coverKey: string, documentId: string) => [personId, renewalKeyOf(coverKey), documentId].join("\u0001");
@@ -306,7 +319,7 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
     // self may be insured there as that parent's dependent child (Critic on #518 round 2).
     const parentHere = match.member.relationship?.trim().toLowerCase() === "self" && r.covers.some((o) => o !== c
       && /^(?:parent|mother|father)$/i.test(((m) => m && m !== "nobody" ? m.member.relationship?.trim() ?? "" : "")(householdRecord(o.person, r.documentId, family) ?? findFamilyMatchWithKind(o.person, family))));
-    found.push({ ...c, ...householdLife(c.life, parentHere ? { relationship: null } : match.member), personId: match.member.id, coverKey: coverKeyOf(c), confirmation: null, ended: coverEnded(c, r, today), documentPeriodFrom: r.periodFrom ?? null, documentPeriodTo: r.periodTo ?? null, documentKind: r.kind, planType: planTypeOf(c, r.planType ?? null, { product: r.product, baseCovers: r.covers.filter((x) => !x.riderOf).length }) });
+    found.push({ ...c, ...householdLife(c.life, parentHere ? { relationship: null } : match.member), personId: match.member.id, coverKey: coverKeyOf(c), confirmation: null, ended: coverEnded(c, r, today), documentPeriodFrom: r.periodFrom ?? null, documentPeriodTo: r.periodTo ?? null, documentKind: r.kind, ...(r.setsSum ? { setsSum: true } : {}), planType: planTypeOf(c, r.planType ?? null, { product: r.product, baseCovers: r.covers.filter((x) => !x.riderOf).length }) });
   }
   // One person's printed policy numbers for one cover type, grouped where they may be one policy's number written two ways
   // ("MT-104455", "MT104455", "00104455", "104455-01"; TE P152 F1).
@@ -364,6 +377,8 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
   // are printed in the same field (the policy's start on both, or the period's start on both): a rider endorsement or top-up
   // under the same number and cover type, or a start compared with a period, is another cover, kept as read (Critic #921).
   const earlier = new Set<string>();
+  /** Schedules whose sum a later endorsement sets anew (below): earlierKey -> the old sum and premium they print. */
+  const amended = new Map<string, { sum: number | null; premium: number | null; into: string }>();
   const startField = (c: PersonCover) => (c.startDate ? "start" : c.documentPeriodFrom ? "period" : null);
   const startOf = (c: PersonCover) => printedDay(c.startDate ?? c.documentPeriodFrom ?? null);
   const endOf = (c: PersonCover) => printedDay(startField(c) === "start" ? c.endDate ?? null : c.documentPeriodTo ?? null);
@@ -388,6 +403,26 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
     for (const d of [c.source.documentId, ...(c.copyDocuments ?? []).map((x) => x.documentId)]) for (const k of new Set([c.coverKey, kept.coverKey])) earlier.add(earlierKey(c.personId, k, d));
     covers.splice(covers.indexOf(c), 1);
   }
+  // An endorsement that sets the policy's sum insured to a new figure from a later printed start (round 43 #1: "the sum
+  // insured is increased to S$200,000 from 1 January 2026") replaces the cover its earlier schedule prints: the same person,
+  // cover type and printed policy number, both personal, both starts printed in the same field, the endorsement's later,
+  // and the endorsement printing its own sum. Its card names the earlier schedule, which is not counted, and the earlier
+  // schedule's other rows stay, placed under the kept cover (an endorsement changes the sum, not the benefits it lists), so a
+  // share of the sum is worked out on the new sum. Only a row printing the old sum or the old premium is withheld, with the
+  // reason. Without every one of these, or where the endorsement adds to the sum (sum-amendment.ts), both stay as read.
+  for (const c of [...covers]) {
+    const s = startOf(c);
+    if (!c.policyNumber || s == null || c.documentKind !== "personal_proof" || c.setsSum) continue;
+    const by = covers.filter((x) => x !== c && x.setsSum && x.personId === c.personId && sameAmendedCover(renewalKey(x), renewalKey(c)) && !!x.policyNumber
+      && samePolicyNumber(x.policyNumber, c.policyNumber!) && x.source.documentId !== c.source.documentId && x.documentKind === "personal_proof"
+      && startField(x) === startField(c) && (startOf(x) ?? -Infinity) > s && x.sumInsured != null);
+    if (!by.length) continue;
+    const kept = by.reduce((a, b) => (startOf(b)! > startOf(a)! ? b : a));
+    kept.earlierSchedules = [...(kept.earlierSchedules ?? []), { documentId: c.source.documentId, document: c.source.document, page: c.source.page, from: c.startDate ?? c.documentPeriodFrom ?? null, to: c.endDate ?? c.documentPeriodTo ?? null, sumInsured: c.sumInsured ?? null, currency: c.currency ?? null, amended: true },
+      ...(c.earlierSchedules ?? [])];
+    for (const d of [c.source.documentId, ...(c.copyDocuments ?? []).map((x) => x.documentId)]) for (const k of new Set([c.coverKey, kept.coverKey])) amended.set(earlierKey(c.personId, k, d), { sum: c.sumInsured ?? null, premium: c.premium ?? null, into: kept.coverKey });
+    covers.splice(covers.indexOf(c), 1);
+  }
   // A document that still prints another kept cover of the same person and type (a pack with a second policy) keeps its rows
   // placed as read: only a document whose every cover of that type was replaced is withheld (Critic #921).
   for (const k of [...earlier]) {
@@ -408,7 +443,7 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
     if (!t.holders.includes(name)) t.holders.push(name);
     types.set(c.coverKey, t);
   }
-  return { covers, unmatched, illustration, ambiguous, types: [...types.values()], earlier };
+  return { covers, unmatched, illustration, ambiguous, types: [...types.values()], earlier, amended };
 }
 
 /** A travel cover's term is short when its printed period runs at most this many days: a trip, never an annual plan. */
@@ -1731,6 +1766,8 @@ function printedRoleOf(readings: CheckedReading[], c: PersonCover): Role | null 
 /** `now` decides which short-term covers have ended (coverEnded), in Singapore time like the chat's date checks. */
 /** Why a row of an earlier schedule of a renewed policy is not shown (coversOf, round 27). */
 export const EARLIER_SCHEDULE_WHY = "printed on an earlier schedule of this policy, replaced by a later one";
+/** Why a schedule's row printing the sum or premium a later endorsement changed is not shown (coversOf, round 43). */
+export const AMENDED_SUM_WHY = "the sum insured or premium printed here was changed by a later endorsement";
 /** Why a row is under the cover whose own printed line it is (ownLineCovers). */
 export const OWN_LINE_WHY = "printed on this cover's own line";
 /** A benefit row whose printed line is the very line a cover of the same document was read from (the same page and the
@@ -1902,7 +1939,7 @@ function ownVersionOf(readings: CheckedReading[], covers: PersonCover[]) {
   };
 }
 export function assembleTable(readings: CheckedReading[], family: FamilyMember[], links: SectionLink[], confirmations: Confirmation[] = [], now: Date = new Date()): BenefitTable {
-  const { covers, unmatched, illustration, ambiguous, types, earlier } = coversOf(readings, family, singaporeDay(now));
+  const { covers, unmatched, illustration, ambiguous, types, earlier, amended } = coversOf(readings, family, singaporeDay(now));
   // The household's word on a headline amount: a correction replaces the printed sum insured for every row worked out on
   // it; the printed figure stays on the cover, so the page can show both.
   const staleConfirmations: Confirmation[] = [];
@@ -1955,13 +1992,17 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     return [ip, ipr].filter(Boolean).every((n) => mine.includes(n));
   };
   const linkOf = new Map<string, SectionLink>();
+  const amendedInto = new Map([...amended].map(([k, v]) => { const [, rk, d] = k.split("\u0001"); return [[rk, d].join("\u0001"), v.into] as const; }));
   const ownVersion = ownVersionOf(readings, covers);
   for (const linked of links) {
     // A personal document's own sections are paid under its own copy of the cover, never another document's copy of the
     // same policy (an earlier or later schedule of the same policy number), unless the household chose that link.
     const chosenByHousehold = (linked as { chosenBy?: string }).chosenBy === "household";
     const own = linked.cover && !chosenByHousehold ? ownVersion(docOf.get(linked.section), linked.cover) : null;
-    const l = own ? { ...linked, cover: own } : linked;
+    const l0 = own ? { ...linked, cover: own } : linked;
+    // A link to the cover of a schedule whose sum an endorsement set anew, named otherwise (coversOf): it is the endorsed cover.
+    const into = l0.cover && !types.some((t) => t.key === l0.cover) ? amendedInto.get([renewalKeyOf(l0.cover), docOf.get(l0.section) ?? ""].join("\u0001")) : undefined;
+    const l = into ? { ...l0, cover: into } : l0;
     const type = l.cover ? types.find((t) => t.key === l.cover) : null;
     const section = sections.find((s) => s.key === l.section);
     if (!section) { refusedLinks.push({ link: l, why: "no such section" }); continue; }
@@ -2030,7 +2071,12 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     // A row placed by its own line is shown only for the people whose cover was read from that line.
     // An earlier schedule of a renewed policy (coversOf): its rows are the policy as it was, never shown under the policy now.
     for (const p of shownFor) if (earlier.has(earlierKey(p.id, l.cover, r.documentId))) notForPerson.push({ personId: p.id, benefit: b.benefit, section: b.section, column: b.column, why: EARLIER_SCHEDULE_WHY, source: b.source });
-    for (const p of shownFor.filter((x) => !earlier.has(earlierKey(x.id, l.cover, r.documentId)))) for (const c of ownCovers(p.covers.filter((x) => x.coverKey === l.cover && (!l.line || (x.source.documentId === r.documentId && ownLineKey(x.source) === l.line))), r.documentId)) {
+    // A schedule whose sum a later endorsement set anew (coversOf): its row printing the old sum or premium is not shown; its
+    // other rows are placed under the endorsed cover, whatever line of the schedule placed them.
+    const amend = (pid: string) => amended.get(earlierKey(pid, l.cover, r.documentId));
+    const oldFigure = (pid: string) => { const a = amend(pid); return !!a && b.pays === "amount" && b.value != null && (b.value === a.sum || b.value === a.premium); };
+    for (const p of shownFor) if (!earlier.has(earlierKey(p.id, l.cover, r.documentId)) && oldFigure(p.id)) notForPerson.push({ personId: p.id, benefit: b.benefit, section: b.section, column: b.column, why: AMENDED_SUM_WHY, source: b.source });
+    for (const p of shownFor.filter((x) => !earlier.has(earlierKey(x.id, l.cover, r.documentId)) && !oldFigure(x.id))) for (const c of ownCovers(p.covers.filter((x) => amend(p.id) ? x.coverKey === amend(p.id)!.into : x.coverKey === l.cover && (!l.line || (x.source.documentId === r.documentId && ownLineKey(x.source) === l.line))), r.documentId)) {
       // A row on the person's own schedule or certificate is theirs as printed ("Total Permanent Disability (below 65 years
       // of age)" is a condition of their own cover, not another tier's row): the rule is for wordings, summaries and terms.
       // A share of another of the person's covers' sum, named in the row's own words (shareBaseCover): worked out on that sum.

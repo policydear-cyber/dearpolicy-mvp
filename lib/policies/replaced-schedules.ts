@@ -2,9 +2,9 @@
  * Documents page says so on their card, so two cards with the same title, insurer and number can be told apart (TE2
  * new-household round 30). A document that still carries anything of its own is never said to be replaced: a cover for
  * anyone, a copy, a cover found for a name not matched or a quotation, an ambiguous cover, or a part not placed under
- * anyone (Critic #938). */
+ * anyone (Critic #938). A schedule whose sum an endorsement set anew is not replaced: its benefits still apply. */
 type Src = { documentId: string };
-type Cover = { source: Src; copyDocuments?: Src[]; earlierSchedules?: Src[] };
+type Cover = { source: Src; copyDocuments?: Src[]; earlierSchedules?: (Src & { amended?: boolean })[] };
 type Table = {
   people: { covers: Cover[] }[];
   unmatchedCovers?: { source?: Src | null }[];
@@ -19,5 +19,5 @@ export function replacedSchedules(table: Table): Set<string> {
     ...[...(table.unmatchedCovers ?? []), ...(table.illustrationCovers ?? []), ...(table.unlinkedSections ?? [])].flatMap((x) => (x.source?.documentId ? [x.source.documentId] : [])),
     ...(table.ambiguousCovers ?? []).flatMap((a) => [a.documentId, ...(a.cover?.source?.documentId ? [a.cover.source.documentId] : [])]),
   ]);
-  return new Set(covers.flatMap((c) => (c.earlierSchedules ?? []).map((e) => e.documentId)).filter((id) => !kept.has(id)));
+  return new Set(covers.flatMap((c) => (c.earlierSchedules ?? []).filter((e) => !e.amended).map((e) => e.documentId)).filter((id) => !kept.has(id)));
 }
