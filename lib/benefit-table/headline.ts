@@ -53,16 +53,24 @@ const TAIL_PLAIN = new Set(["vehicle", "car", "motorcycle", "registration", "reg
  * start of "in respect of ...") — never a bare capitalised word, as a Title Case row ("for Named Drivers", "for Private
  * Use Only", "for Malaysia") may be a condition (Critic on PR 1014). */
 function namesOnly(words: string[], anchoredStart: boolean): boolean {
-  let name = anchoredStart;
+  // A condition word anywhere vetoes the tail, whatever its case (Critic on PR 1014: the allow-list alone leaked).
+  if (words.some((w) => TAIL_VETO.has(w.toLowerCase()))) return false;
+  let run = anchoredStart ? 3 : 0;
   for (const w of words) {
     const low = w.toLowerCase();
-    if (/\d/.test(w)) { name = true; continue; }
-    if (/^\p{Lu}/u.test(w) && name && !TAIL_PLAIN.has(low)) continue;
+    if (/\d/.test(w)) { run = 3; continue; }
+    // A name is at most three capitalised words after its anchor ("Ngozi Okoro", "Example Road").
+    if (/^\p{Lu}/u.test(w) && run > 0 && !TAIL_PLAIN.has(low)) { run--; continue; }
     if (!TAIL_PLAIN.has(low)) return false;
-    name = TAIL_ANCHOR.has(low);
+    run = TAIL_ANCHOR.has(low) ? 3 : 0;
   }
   return true;
 }
+/** Words that make a tail a condition, in any case. */
+const TAIL_VETO = new Set(["subject", "depreciation", "whichever", "if", "unless", "provided", "within", "under", "over", "outside", "less", "lesser",
+  "lower", "higher", "greater", "excluding", "except", "only", "where", "when", "pro", "rata", "limit", "limited", "maximum", "up", "cap", "capped",
+  "after", "before", "upon", "until", "items", "years", "months", "days", "age", "aged", "older", "rebuild", "rebuilt", "repair", "not", "nil",
+  "use", "private", "business", "drivers", "driver", "named", "hire", "total", "loss", "damage", "theft", "claim", "claims", "each", "per"]);
 const TAIL_ANCHOR = new Set(["by", "to", "at"]);
 /** Words that add nothing to a basis line ("Own damage: paid on the market value basis"). */
 const BASIS_FILLER = new Set(["the", "a", "an", "as", "at", "of", "on", "basis", "pays", "paid", "payable", "is", "will", "be", "benefit", "cover", "section", "part", "item"]);
