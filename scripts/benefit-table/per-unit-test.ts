@@ -85,6 +85,7 @@ eq(limitPeriodPrinted("year", "Maximum per year S$20,000", 20000), true, "maximu
 eq(limitPeriodPrinted("year", "Maximum per year of age S$20,000", 20000), false, "of age in the label: not a year limit");
 eq(limitPeriodPrinted("year", "Annual limit for age S$20,000", 20000), false, "a word before the figure is no currency code");
 eq(limitPeriodPrinted("year", "Annual limit SGD 20,000", 20000), true, "code apart from the figure");
+eq(limitPeriodPrinted("year", "ANNUAL LIMIT OF NON S$20,000", 20000), false, "three capitals that are no currency code (Critic LOW on #996)");
 // TE2 round 42 #2: a deductible or excess stored as a plain amount keeps the period printed for that figure.
 const amt = (amount: number, unit: "lump_sum" | "up_to" = "lump_sum", period: string | null = null) => ({ kind: "printed", amount, currency: "HKD", unit, period }) as never;
 eq(perUnitOf("Deductible: HK$2,000 per policy year", amt(2000), [], "Deductible").perUnit, "a year", "deductible per policy year");

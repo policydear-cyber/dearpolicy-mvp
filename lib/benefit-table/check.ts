@@ -14,7 +14,7 @@ import { planTypeOfPages, type PlanType } from "@/lib/coverage/plan-type";
 import { nameOnPage, otherLife } from "./lives";
 import { OWN_FIGURE_CHECKS, amountOnlyInContext, figureContextWords, personOnlyInExample, specimenHeading, specimenPage } from "@/lib/documents/own-figure";
 import { statedCurrencyCode } from "@/lib/policies/benefit-rows";
-import { ANY_MONEY_FIGURE, MONEY_SIGN, anyMoneyFigures } from "@/lib/format/currency";
+import { ANY_MONEY_FIGURE, ISO_CODES, MONEY_SIGN, anyMoneyFigures } from "@/lib/format/currency";
 import { printedDay } from "./dates";
 import { childColumn, childLimitIn, printedLife, withoutChildLimit, type ChildLimit, type PrintedLife, childLimitNotes, childShareAllowed } from "./child-limit";
 import { RIDER_NAME, printsNotionalSum } from "@/lib/documents/notional-sum";
@@ -2769,7 +2769,7 @@ export function limitPeriodPrinted(period: string, text: string | null | undefin
   const m = new RegExp(String.raw`^\s*[,(]?\s*(?:${after})(?![a-z])`, "i").exec(tail);
   if (m && !NOT_A_LIMIT_PERIOD.test(tail.slice(m[0].length))) return true;
   // A currency printed apart from a bare figure ("SGD 20,000") is taken off first, case-sensitive: "of age" is no code.
-  const head = text.slice(Math.max(0, from - 50), from).replace(/(?:\b[A-Z]{3}|[A-Z]{0,2}\p{Sc})\s?$/u, "");
+  const head = text.slice(Math.max(0, from - 50), from).replace(new RegExp(String.raw`(?:\b(?:${ISO_CODES})|[A-Z]{0,2}\p{Sc})\s?$`, "u"), "");
   // "Annual limit: S$20,000", and "Limit per policy year: S$20,000" / "Maximum per year S$20,000" (TE2 on PR 988).
   return new RegExp(String.raw`\b(?:(?:${label})\s+(?:aggregate\s+|overall\s+|benefit\s+)?(?:limit|maximum|cap|deductible|excess)|(?:limit|maximum|max|cap|deductible|excess)\s+(?:${after}))\)?\s*(?:of\s+|is\s+|:\s*|-\s*|–\s*)?(?:up\s+to\s+)?$`, "iu").test(head);
 }
