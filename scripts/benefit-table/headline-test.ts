@@ -53,6 +53,15 @@ test("a projection, a 'not covered' row, a row with no amount and a repeated nam
     charged("Cancer drug treatment"), amount("Wrist", 1000), amount("wrist", 2000)];
   assert.deepEqual(names(rows), ["wrist"]);
 });
+test("a row that prints no amount but a basis says the basis in its words; anything else keeps the plain reason (TE2 round 45 #4)", () => {
+  const row = (excerpt: string, why = "no figure printed") => ({ benefit: "Own damage", section: null, pays: "words", figure: { kind: "none", why }, qualifier: null, fromDay: null, maxDays: null, conditions: [],
+    source: { documentId: "d1", document: "Motor schedule", page: 1, excerpt } }) as unknown as SummaryRow;
+  assert.deepEqual(shortFigure(row("Section 1 Own damage: Market value at the time of loss")), { text: "See the page", note: "pays the market value at the time of loss, as printed" });
+  assert.equal(shortFigure(row("Contents: Reinstatement basis")).note, "pays the reinstatement basis, as printed");
+  for (const no of ["Own damage: up to market value", "Own damage: market value less excess S$600", "Market value not covered for vehicles over 10 years", "Own damage: 80% of market value", "Own damage: see schedule"])
+    assert.equal(shortFigure(row(no)).note, "no figure printed", no);
+  assert.equal(shortFigure(row("Own damage: market value", "printed as not covered")).note, "printed as not covered");
+});
 test("no key rows from an empty cover", () => assert.deepEqual(keyBenefits([]), []));
 
 test("amounts are worded as printed, never changed", () => {

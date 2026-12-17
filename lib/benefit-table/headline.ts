@@ -19,6 +19,19 @@ export function periodWords(period: string | null | undefined): string {
 export type SummaryRow = Pick<TableRow, "benefit" | "section" | "pays" | "figure" | "qualifier" | "fromDay" | "maxDays" | "conditions"> & Partial<Pick<TableRow, "valueAt" | "perUnit">> &
   Partial<Pick<TableRow, "percent" | "base" | "combinedLimit" | "coverEnded" | "notInForce">>;
 
+/** How a row with no amount pays, in the document's own words: "market value at the time of loss", "reinstatement cost". */
+const BASIS = /\b(?:(?:current\s+|prevailing\s+)?market\s+value|agreed\s+value|reinstatement(?:\s+(?:value|cost|basis))?|new\s+for\s+old|replacement\s+(?:value|cost)|(?:reasonable\s+)?cost\s+of\s+repairs?|indemnity\s+value)(?:\s+(?:at|as\s+at)\s+the\s+(?:time|date)\s+of\s+(?:the\s+)?(?:loss|damage|accident|claim))?/i;
+/** The printed basis of a row that prints no amount, or null. Never an amount: only the words. */
+export function printedBasis(r: Pick<SummaryRow, "figure">): string | null {
+  if (r.figure.kind !== "none" || r.figure.why !== "no figure printed") return null;
+  // The row's own printed line, when the caller has it (a table row does; a row built for a tile may not).
+  const line = (r as { source?: { excerpt?: string } | null }).source?.excerpt ?? "";
+  // A line that also limits, excludes or takes something off is said by the page alone (fails safe).
+  if (/\b(?:not|no|nil|exclud\w*|except\w*|less|minus|deduct\w*|up\s+to|maximum|limit\w*)\b|[$€£¥]|\b(?:RM|SGD|MYR|USD|HKD|AUD|EUR|GBP|S\$)\s?\d|\d\s*%/i.test(line)) return null;
+  const m = BASIS.exec(line);
+  return m ? m[0].replace(/\s+/g, " ").toLowerCase() : null;
+}
+
 /** Coverage shows this many benefits per cover before "All N benefits" (DC 15 Dec: the page was cluttered; it was 8). */
 export const MAX_KEY = 4;
 /** A cover most of whose rows pay "as charged" (a hospital plan) shows fewer: they all look alike. */
@@ -67,7 +80,10 @@ export function shortFigure(r: SummaryRow): { text: string; note: string | null 
         : f.share.capMissing ? "a maximum applies, but it was not captured from the page: see the document"
         : f.share.capWords ? `${f.share.capWords} (printed with it on p${f.share.capPage})`
         : "no amount is worked out: the amount it is a share of is not stated with it" };
-    return { text: "See the page", note: f.why };
+    // A row that pays on a printed basis, not an amount, says that basis (TE2 round 45 #4: "market value at the time of loss"
+    // was hidden behind "no figure printed").
+    const basis = printedBasis(r);
+    return { text: "See the page", note: basis ? `pays the ${basis}, as printed` : f.why };
   }
   if (f.kind === "value") return { text: `${m(f)} value`, note: f.asOf ? `as of ${f.asOf}` : "date not stated" };
   if (f.kind === "projected") return { text: `${m(f)} projected`, note: `${f.basis === "non_guaranteed" ? "not guaranteed" : "an illustration"}: not an amount held or payable` };
