@@ -198,6 +198,8 @@ jobs:
         run: npm run documents:household-currency-test
       - name: A premium printed under a table heading that says "premium" is kept by the fact check
         run: npm run documents:premium-heading-test
+      - name: A takaful certificate's Person Covered / Participant labels are particulars
+        run: npm run documents:takaful-particulars-test
       - name: A letterhead insurer is never a line of a table, or a person's label such as "Life Assured:"
         run: npm run documents:letterhead-insurer-test
       - name: Plans (Free, Plus, Family) limits, Stripe webhook and pricing section (PGlite, fake Stripe)
