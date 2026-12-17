@@ -792,8 +792,9 @@ export default function PoliciesPage() {
             // household can act on (use Read again) is passed on.
             if (state && (state.state === "failed" || state.state === "backed_off")) return <p className="document-found warn" data-testid="document-found">DearPolicy couldn&rsquo;t finish reading its benefits yet.{state.reason && /Read again/.test(state.reason) ? ` ${state.reason}` : state.state === "backed_off" && state.retryAfter ? " It tries again on its own." : ""} You can still ask about it.</p>;
             if (state) return <p className="document-found" data-testid="document-found">Reading its benefits for Coverage…</p>;
-            // Only cover whose kind nothing names: said in words, never "Found Other".
-            if (labels.length === 1 && labels[0] === OTHER_LABEL) return <p className="document-found" data-testid="document-found"><b>Found</b> its cover, but not yet what kind of cover it is. <Link className="text-link" href="/ledger">See in Coverage →</Link></p>;
+            // Only cover whose kind nothing names: never "Found Other", and no "not yet what kind" (Coverage names it in its own
+            // words; TE2 round 45 #7).
+            if (labels.length === 1 && labels[0] === OTHER_LABEL) return <p className="document-found" data-testid="document-found"><b>Found</b> its cover. <Link className="text-link" href="/ledger">See in Coverage →</Link></p>;
             if (labels.length) return <p className="document-found" data-testid="document-found"><b>Found</b> {foundLine(labels)}. <Link className="text-link" href="/ledger">See in Coverage →</Link></p>;
             return null;
           })()}

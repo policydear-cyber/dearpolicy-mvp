@@ -1,5 +1,5 @@
 /** Family never says "Covered for Other". A person whose only cover is of a kind nothing names yet (a card or schedule
- * that names a plan but not what it covers) reads "Found cover for <name>, but not yet what kind of cover it is", the
+ * that names a plan but not what it covers) reads "Found its cover" (no kind), the
  * same words Documents uses for a document; beside a named kind, "Other" is simply left out. Both Family data paths are
  * checked (benefit table: kindsOfTable; Coverage rows: ledgerKindsByPerson) with made-up households in S$, RM, £ and €.
  * Pure logic plus a source check of both pages. No database, no network, no model.
@@ -79,7 +79,7 @@ async function main() {
   });
   await test("S2 Documents says the same words for a document (Family matches it)", () => {
     const src = read("app/policies/page.tsx");
-    assert.match(src, /its cover, but not yet what kind of cover it is/);
+    assert.match(src, /<b>Found<\/b> its cover\. <Link/);
   });
 }
 

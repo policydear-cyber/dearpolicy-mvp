@@ -24,6 +24,8 @@ export const MAX_KEY = 4;
 /** A cover most of whose rows pay "as charged" (a hospital plan) shows fewer: they all look alike. */
 export const MAX_KEY_AS_CHARGED = 3;
 
+/** A share's base that is clearly not the sum (premiums paid, a fund or surrender value). Any other base keeps the line. */
+const NOT_SUM_BASE = /\b(?:premiums?|contributions?)\b|\b(?:account|fund|surrender|policy|cash)\s+values?\b/i;
 const LIFE = /\b(?:death|dies|tpd|total\s+(?:and|&)\s+permanent|permanent\s+total|terminal(?:ly)?\s+ill(?:ness)?|critical\s+illness|dread\s+disease|(?:late|early|intermediate)[\s-]stage)\b/i;
 const HOSPITAL = /\b(?:ward|room\s+(?:and|&)\s+board|hospital\s+(?:stay|charges|expenses|benefit)|in-?\s?patient|intensive\s+care|icu|surg(?:ery|ical|eon))\b/i;
 const OWN_SHARE = /\b(?:deductible|co-?\s?insurance|co-?\s?payment|excess)\b/i;
@@ -48,9 +50,14 @@ export function ownShareName(benefit: string): boolean {
 }
 
 /** "Sum insured not printed" adds nothing beside rows that print their own limits (a hospital plan). On a card with a
- * death, disability or critical-illness row it stays: without it a row's figure could read as the cover's sum (TE2 #955). */
+ * death, disability or critical-illness row that shows an amount it stays: without it a row's figure could read as the cover's sum (TE2 #955). */
 export function hidesNoSumLine(rows: SummaryRow[]): boolean {
-  return rows.some((r) => r.figure.kind !== "none") && !rows.some((r) => LIFE.test(`${r.benefit} ${r.section ?? ""}`));
+  // Only a life row that shows an amount could read as the sum: one that shows a share or "See the page" cannot (TE2 round 45
+  // #8: a savings plan's "Death: 101% of total premiums paid" kept the line above its maturity figure).
+  // A share of the sum, however worded ("100% of the amount of cover"), still needs the line: without it the sum looks
+  // known (Critic on PR 1016). Only a share of something that is clearly not the sum (premiums paid) lets it go.
+  const keeps = (r: SummaryRow) => r.figure.kind !== "none" || (!!r.figure.share && !(NOT_SUM_BASE.test(r.figure.share.of) && !/\b(?:sum|insured|assured|cover(?:age)?|benefit)\b/i.test(r.figure.share.of)));
+  return rows.some((r) => r.figure.kind !== "none") && !rows.some((r) => keeps(r) && LIFE.test(`${r.benefit} ${r.section ?? ""}`));
 }
 
 /** What a row pays in a few words: "As charged", "Up to S$5,000", "S$150 a day", "S$125,000". Never a figure the row does
