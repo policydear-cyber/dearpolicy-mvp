@@ -2,6 +2,7 @@
 
 import { BENEFITS_NOTE_KEY, reviewNotes } from "@/lib/documents/review-note";
 import { partialPageLine, type PartialPage } from "@/lib/documents/partial-upload";
+import { isMatchedWording, referenceLinkLine } from "@/lib/policies/reference-link-note";
 import { asksReread } from "@/lib/documents/asks-reread";
 import { Icon } from "@/components/icons";
 import Link from "next/link";
@@ -974,7 +975,7 @@ function CoversPicker({ policy, family, planChoice, onSave, referenceLinks, read
     {covered.length
       ? <span><b>Applies to</b> {summary}{planMissing && <small className="covers-plan-missing"> · plan not chosen yet</small>}</span>
       : referenceLinks.length
-        ? <span><b>Used for</b> {referenceLinks.join(", ")}<small className="covers-plan-note"> · as the wording for their plan</small></span>
+        ? <span><b>Used for</b> {referenceLinks.join(", ")}{isMatchedWording(policy.document_role) && <small className="covers-plan-note"> · as the wording for their plan</small>}</span>
         : <span><b>Applies to</b> nobody yet<small className="covers-plan-missing"> · {readOnly ? "the household owner can choose who it applies to" : "choose who it applies to so answers can use it"}</small></span>}
     {saved && <span className="covers-saved" role="status">Saved</span>}
     {!readOnly && <button type="button" className="mini-button" onClick={() => setOpen(true)} aria-expanded={false}>{linked ? "Change" : "Choose"}</button>}
@@ -999,7 +1000,7 @@ function CoversPicker({ policy, family, planChoice, onSave, referenceLinks, read
     ))}</div>}
     <p className="covers-note">Amounts in it stay the document&rsquo;s own figures until a schedule or statement confirms yours.</p>
     {error && <small role="alert" className="row-error">{error}</small>}
-    {referenceLinks.length > 0 && <small>Also available as matching wording for {referenceLinks.join(", ")}.</small>}
+    {referenceLinks.length > 0 && <small>{referenceLinkLine(policy.document_role, referenceLinks)}</small>}
     <div className="covers-actions"><button type="button" className="mini-button" onClick={() => setOpen(false)} disabled={busy}>Done</button>{busy ? <span className="covers-saved" role="status">Saving…</span> : saved && !error ? <span className="covers-saved" role="status">Saved</span> : null}</div>
   </div></div>;
 }

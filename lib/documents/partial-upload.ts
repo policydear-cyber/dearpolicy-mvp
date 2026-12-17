@@ -7,7 +7,7 @@ export type PartialPage = { page: number; of: number };
 /** Postgres pattern for the first page footer or header "Page N of M" / "Page N/M" a page prints (used with
  * regexp_match(..., 'i')): it ends its line ("Marlowe Shield Plus | Page 2 of 4"), and the line is no contents entry or
  * cross-reference ("Definitions ........ Page 5 of 40", "see page 3 of 12"; Critic on PR 1065). */
-export const PAGE_MARK_SQL = "(?:^|\\n)(?![^\\n]*(?:\\.\\.|\\m(?:see|read|refer|contents)\\M))[^\\n]*?\\mpage[ \\t]+(\\d{1,3})[ \\t]*(?:of|/)[ \\t]*(\\d{1,3})[ \\t\\r]*(?:\\n|$)";
+export const PAGE_MARK_SQL = "(?:^|\\n)(?![^\\n]*(?:\\.\\.|\\m(?:see|read|refer|contents|continued)\\M))[^\\n]*?\\mpage[ \\t]+(\\d{1,3})[ \\t]*(?:of|/)[ \\t]*(\\d{1,3})[ \\t\\r]*(?:\\n|$)";
 
 export function partialPage(mark: readonly (string | null)[] | null | undefined, personalCoverConfirmed: boolean): PartialPage | null {
   if (personalCoverConfirmed || !mark || mark.length < 2) return null;

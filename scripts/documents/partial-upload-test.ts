@@ -46,6 +46,9 @@ async function main() {
       assert.equal(await mark("Contents\nDefinitions ........ Page 5 of 40"), null);
       assert.equal(await mark("Please read page 3 of 12 of your policy contract carefully"), null);
       assert.equal(await mark("For exclusions, see Page 3 of 12"), null);
+      // TE2 on PR 1065: "continued on page 2 of 4" on a first page points ahead; it is not this page's number.
+      assert.equal(await mark("Benefits continued on page 2 of 4"), null);
+      assert.deepEqual(await mark("Continued from page 1\nRoom and board S$1,000\nPage 2 of 4"), ["2", "4"], "the page's own footer still counts");
     });
     await client.end();
   } else console.log("(Postgres pattern skipped: set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)");

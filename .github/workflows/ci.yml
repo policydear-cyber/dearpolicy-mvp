@@ -230,6 +230,8 @@ jobs:
         run: npm run format:reason-plural-test
       - name: A document that starts on page 2 of 4 says it is part of one
         run: npm run documents:partial-upload-test
+      - name: A receipt matched to a plan is not called its wording
+        run: npm run policies:reference-link-note-test
       - name: A renewal's earlier schedule is not listed as a second policy
         run: npm run policies:renewed-earlier-test
       - name: Documents says which schedule a renewal replaced

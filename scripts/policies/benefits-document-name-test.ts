@@ -90,3 +90,20 @@ test("a group whose plan name is a filing or system code is headed by its docume
   const twins: [string, Named[]][] = [["a", [row("1105 CD-594 COI_SAF", "Example Life certificate")]], ["b", [row("2207 CD-611 COI_SAF", "Example Life certificate")]]];
   assert.deepEqual(twins.map(([k]) => groupHeading(twins, k)), ["Example Life certificate (1 of 2)", "Example Life certificate (2 of 2)"]);
 });
+
+test("a document linked to no one asks the owner whose it is; a member, who cannot link it, is told plainly (TE2 #1062)", () => {
+  const page = readFileSync("app/schedule/page.tsx", "utf8");
+  // Every "Whose policy is this?" link sits behind canManageList, and members get words, not a link they cannot use.
+  const links = page.match(/[^\n]{0,40}<Link className="text-link" href="\/">Whose policy is this\?/g) ?? [];
+  assert.equal(links.length, 2);
+  for (const l of links) assert.match(l, /canManageList\?<Link className="text-link" href="\/">Whose policy is this\?$/);
+  assert.match(page, /Whose policy is this\? →<\/Link>:"Not linked to anyone yet"\}/);
+  assert.match(page, /Whose policy is this\?<\/Link>:"not linked to anyone yet"\}/);
+});
+
+test("a condition's cover stored as a filing code is labelled by its document's name, as the group headings are (Live 17 Dec)", async () => {
+  const page = readFileSync("app/schedule/page.tsx", "utf8");
+  assert.match(page, /<small>\{condition\.cover\?\.trim\(\)&&!isCodeName\(condition\.cover\)\?condition\.cover:condition\.documentName\}/);
+  const { isCodeName } = await import("@/lib/policies/document-name");
+  assert.ok(isCodeName("1105 CD-594 COI_SAF") && !isCodeName("Harbour Critical Cover"));
+});

@@ -53,10 +53,16 @@ type Row={
 type ConditionRow={id:string;policy_id:string;product_name:string|null;condition_kind:string;
         cause:string|null;condition_names:string[];days:number|null;amount:string|null;amount_basis:string|null;
         scope:string|null;carve_out:string|null;source_page:number|null;quote:string;needs_review:boolean;
-        original_filename:string;insurer:string|null;document_role:string|null;document_product:string|null;document_policy_number:string|null};
+        original_filename:string;insurer:string|null;document_role:string|null;document_product:string|null;document_policy_number:string|null;
+        owner_names:string[]|null};
+// owner_names: the people the condition's document is linked to, so a condition is never shown for the household with
+// no policy beside it (a wording linked to nobody reads as if it bound everyone).
 const CONDITIONS_SQL=`SELECT c.id,c.policy_id,c.product_name,c.condition_kind,c.cause,c.condition_names,c.days,c.amount::text,
                 c.amount_basis,c.scope,c.carve_out,c.source_page,c.quote,c.needs_review,p.original_filename,
-                p.insurer,p.document_role,p.product_name AS document_product,p.policy_number AS document_policy_number
+                p.insurer,p.document_role,p.product_name AS document_product,p.policy_number AS document_policy_number,
+                (SELECT array_agg(DISTINCT f.display_name ORDER BY f.display_name)
+                   FROM policy_members pm JOIN family_members f ON f.id=pm.family_member_id AND f.account_id=pm.account_id AND ${activePredicate("f")}
+                  WHERE pm.policy_id=c.policy_id AND pm.account_id=c.account_id) AS owner_names
            FROM policy_cover_conditions c
            JOIN policies p ON p.id=c.policy_id AND p.account_id=c.account_id AND p.superseded_at IS NULL AND ${activePredicate("p")}
           WHERE c.account_id=$1
@@ -312,7 +318,7 @@ export async function GET(request:NextRequest){
     // the same screen and for the same reason -- a condition read wrongly takes
     // money off an answer, so it has to be visible before a claim happens.
     let conditions:{id:string;policyId:string;documentName:string;cover:string|null;kind:string;
-      description:string;effect:string;sourcePage:number|null;quote:string;needsReview:boolean}[]=[];
+      description:string;effect:string;sourcePage:number|null;quote:string;needsReview:boolean;owners:string[]}[]=[];
     try{
       const conditionRows=await conditionRowsOnce;
       conditions=conditionRows.rows.map(row=>{
@@ -325,7 +331,8 @@ export async function GET(request:NextRequest){
           carveOut:row.carve_out,sourcePage:row.source_page,quote:row.quote,needsReview:row.needs_review};
         return {id:row.id,policyId:row.policy_id,documentName:documentName({product_name:row.document_product,original_filename:row.original_filename,insurer:row.insurer,document_role:row.document_role,policy_number:row.document_policy_number}),cover:row.product_name,
           kind:row.condition_kind,description:describeCondition(condition),effect:conditionEffect(condition),
-          sourcePage:row.source_page,quote:row.quote,needsReview:row.needs_review};
+          sourcePage:row.source_page,quote:row.quote,needsReview:row.needs_review,
+          owners:Array.isArray(row.owner_names)?row.owner_names.filter(Boolean):[]};
       });
     }catch{/* A document whose conditions have not been read yet simply has none to show. */}
     // ID numbers in quotes are masked as chat masks them; ids are left as stored.
