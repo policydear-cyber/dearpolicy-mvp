@@ -4,6 +4,7 @@ import type { PdfPage } from "@/lib/documents/pdf";
 import { UNTRUSTED_DOCUMENT_NOTICE, cachedReading, delimitDocument, readingModelIdentity } from "@/lib/documents/evidence";
 import { deterministicDocumentRole, personalDocumentTitle } from "@/lib/documents/intelligence";
 import { correspondenceRole } from "@/lib/documents/messy";
+import { letterheadInsurer } from "@/lib/documents/fact-check";
 
 const CoverageSchema = z.object({
   category: z.string(),
@@ -82,19 +83,18 @@ export function detectHighConfidenceReferenceRole(pages: PdfPage[]) {
   return null;
 }
 
-function inferInsurer(text: string) {
-  const candidates: Array<[RegExp, string]> = [
-    [/\bsinglife\b/i, "Singlife"],
-    [/\bsingapore life ltd\b/i, "Singlife"],
-    [/\bAIA\b/i, "AIA"],
-    [/\bprudential\b/i, "Prudential"],
-    [/\bgreat eastern\b/i, "Great Eastern"],
-    [/\bincome insurance\b|\bntuc income\b/i, "Income Insurance"],
-    [/\bmanulife\b/i, "Manulife"],
-    [/\bFWD\b/i, "FWD"],
-    [/\bHSBC Life\b/i, "HSBC Life"],
-  ];
-  return candidates.find(([pattern]) => pattern.test(text))?.[1] ?? null;
+/** The insurer as the document itself prints it, never guessed from a list of names: the letterhead (a line near the top
+ * that names an insurer, lib/documents/fact-check.ts letterheadInsurer), or else an "Issued by" / "Underwritten by" /
+ * "Insurer:" line. A name found anywhere else in the text (a regulator, an assistance service, a reinsurer) is not the
+ * insurer; none printed is null (TE2 round 50 #1: a fixed list of eight insurers filed any wording that mentioned the
+ * "Prudential Regulation Authority" under Prudential and named no other insurer). */
+const ISSUER_LINE = /^\s*(?:(?:this\s+(?:policy|plan|document)\s+is\s+)?(?:issued|underwritten)\s+by|insurer)\s*[:\-\u2013]?\s+(.{3,70}?)\s*[.,;]?\s*$/i;
+const issuer = (line: string) => { const m = line.match(ISSUER_LINE); return m && /[A-Za-z]{2}/.test(m[1]) ? m[1].trim() : null; };
+export function printedInsurer(pages: PdfPage[]): string | null {
+  const head = letterheadInsurer(pages);
+  if (head) return issuer(head) ?? head.trim();
+  for (const page of pages) for (const line of page.text.split("\n")) { const name = issuer(line); if (name) return name; }
+  return null;
 }
 
 function inferProducts(text: string) {
@@ -140,7 +140,7 @@ export function buildCodeOnlyExtraction(pages: PdfPage[]): PolicyExtraction {
     documentType: role ? role.replace(/_/g, " ") : "Document",
     documentRole: role,
     documentNotes: ["DearPolicy read this document's text and tables with plain code because its reading service was unavailable. Who it covers and the cover amounts are read when it tries again."],
-    insurer: inferInsurer(text),
+    insurer: printedInsurer(pages),
     productName: inferProductName(text),
     productsMentioned: inferProducts(text),
     policyNumber,
@@ -168,7 +168,7 @@ export function buildDeterministicReferenceExtraction(pages: PdfPage[], role: No
     documentType: role === "product_summary" ? "Product Summary" : role === "benefit_guide" ? "Benefit Summary / Guide" : role === "policy_wording" ? "Policy Wording" : "Reference Document",
     documentRole: role,
     documentNotes: ["DearPolicy classified this as a generic reference document without using the local chat model.", "Generic reference documents do not establish personal policy ownership."],
-    insurer: inferInsurer(text),
+    insurer: printedInsurer(pages),
     productName,
     productsMentioned: inferProducts(text),
     policyNumber: null,

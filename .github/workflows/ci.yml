@@ -272,6 +272,8 @@ jobs:
         run: npm run policies:document-filter-test
       - name: Documents card says what was flagged
         run: npm run documents:review-note-test
+      - name: Printed insurer (no fixed list)
+        run: npm run documents:printed-insurer-test
       - name: Home example questions are worded for the person shown
         run: npm run home:ask-examples-test
       - name: Benefits page Try again says what it did
