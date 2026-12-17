@@ -62,15 +62,16 @@ function PersonPremiums({ person, step, people }: { person: Person; step: "owner
   const p=person.premiums;
   // A premium that also covers other people (a shared certificate) is counted once, here: the line says so (TE2 round 21).
   const shared=p.totals.length?sharedWithLine(sharedWith(person,people)):null;
-  const leftOutOnly=!!p.note&&!p.items.length&&!(p.countedElsewhere?.length&&!p.missing.length)&&!p.oneOff.length&&!p.employerPaidLine;
   // The headline "Shares a premium counted in X's total" already says where it is counted: the folded note does not say it
-  // again (TE2 round 50 #3).
-  const sharedHeadline=!p.totals.length&&!p.items.length&&!!p.countedElsewhere?.length&&!p.missing.length;
+  // again (TE2 round 50 #3). It leads also when one of their own policies prints no premium, so a person on someone else's
+  // plan is not told only "Upload a policy schedule" (TE2 round 51 #1).
+  const sharedHeadline=!p.totals.length&&!p.items.length&&!!p.countedElsewhere?.length&&(!p.missing.length||(!p.oneOff.length&&!p.employerPaidLine));
+  const leftOutOnly=!sharedHeadline&&!!p.note&&!p.items.length&&!(p.countedElsewhere?.length&&!p.missing.length)&&!p.oneOff.length&&!p.employerPaidLine;
   const note=sharedHeadline&&p.elsewhereNote&&p.note?p.note.replace(p.elsewhereNote,"").trim()||null:p.note;
   return <section className="section premium-breakdown-panel">
     <div className="section-heading"><div><h2>{person.display_name}</h2>
       {/* Premiums left out with a reason get no line here: "Not counted in the total" right below says it (TE2 round 44 #4). */}
-      {!p.totals.length&&!leftOutOnly&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":p.countedElsewhere?.length&&!p.missing.length?sharedElsewhereHeadline(person.display_name,p.countedElsewhere):p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.employerPaidLine?p.employerPaidLine:"No premium found yet."}</p>}</div></div>
+      {!p.totals.length&&!leftOutOnly&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":sharedHeadline?sharedElsewhereHeadline(person.display_name,p.countedElsewhere!,p.missing.length>0):p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.employerPaidLine?p.employerPaidLine:"No premium found yet."}</p>}</div></div>
     {p.totals.length>0&&<PersonTotal p={p}/>}
     {shared&&<p className="note" data-testid="premium-shared-with">{shared}</p>}
     <div className="premium-breakdown-list">
