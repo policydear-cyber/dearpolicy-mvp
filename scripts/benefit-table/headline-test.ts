@@ -88,6 +88,10 @@ test("a waiting or survival period row shows its printed length, whole (TE2 roun
   assert.deepEqual(shortFigure(row("Survival period", "Survival Period | 14 days after diagnosis.")), { text: "See the page", note: "14 days after diagnosis, as printed" });
   assert.equal(shortFigure(row("Deferment period", "Deferment period - 3 months")).note, "3 months, as printed");
   assert.equal(shortFigure(row("Deferment period", "Deferred period: 4 weeks")).note, "4 weeks, as printed");
+  // The row's own words after its label belong to the label (TE2 round 48 #2); other words never do.
+  assert.equal(shortFigure(row("Waiting period for crowns and bridges", "Waiting period for crowns and bridges: 6 months")).note, "6 months, as printed");
+  assert.equal(shortFigure(row("Waiting period", "Waiting period for crowns and bridges: 6 months")).note, "no figure printed");
+  assert.equal(shortFigure(row("Waiting period for crowns", "Waiting period for crowns and bridges: 6 months")).note, "no figure printed");
   // A table row: only the length cell is taken.
   assert.equal(shortFigure(row("Waiting period", "Waiting period | 90 days | Critical Illness | 50,000")).note, "90 days, as printed");
   assert.equal(shortFigure(row("Waiting period", "Waiting period is 30 days following the issue date.")).note, "30 days following the issue date, as printed");
@@ -107,6 +111,41 @@ test("a waiting or survival period row shows its printed length, whole (TE2 roun
     ["Waiting period", "Survival period: 14 days after diagnosis", "no figure printed"],
     ["Waiting period", "Waiting period of 30 days applies", "no figure printed"]])
     assert.equal(shortFigure(row(b, e, why)).note, why, e);
+});
+test("a share printed in the row's words is said as printed, not explained (TE2 round 48 #3)", () => {
+  const W = "paid as a share printed in the row's words, with no amount worked out: see the document";
+  const row = (benefit: string, excerpt: string, why = W) => ({ benefit, section: null, pays: "words", figure: { kind: "none", why }, qualifier: null, fromDay: null, maxDays: null, conditions: [],
+    source: { documentId: "d1", document: "Dental plan", page: 1, excerpt } }) as unknown as SummaryRow;
+  assert.deepEqual(shortFigure(row("Co-payment", "Co-payment: you pay 20% of each bill.")), { text: "See the page", note: "You pay 20% of each bill, as printed" });
+  assert.equal(shortFigure(row("Co-insurance", "Co-insurance | 10% of the claimable amount")).note, "10% of the claimable amount, as printed");
+  assert.equal(shortFigure(row("Co-payment", "You pay 20% of each bill")).note, "You pay 20% of each bill, as printed");
+  // A condition, a limit, an amount, another row's label, a second figure or clause, or no base: the page alone says it.
+  for (const e of ["Co-payment: you pay 20% of each bill, up to S$3,000 a year", "Co-payment: you pay 20% of each bill unless pre-authorised",
+    "Co-payment: you pay 20% of each bill subject to the deductible", "Co-payment: 20% of each bill or S$50, whichever is higher",
+    "Co-payment: you pay 20% of each bill after the first 30 days", "Co-payment: you pay 20% of each bill. Panel clinics: none",
+    "Co-payment: you pay 20%", "Co-payment: 10% for outpatient, 20% for inpatient", "Deductible: 20% of each bill",
+    "Co-payment: you pay 20% of each bill; not for accidents", "Co-payment: you pay 20% of each bill only at non-panel clinics",
+    "Co-payment: 20% of each bill for overseas treatment and 10% locally", "Co-payment: you pay 20% of each bill for claims within 90 days"])
+    assert.equal(shortFigure(row("Co-payment", e)).note, W, e);
+  // A percentage read with no base it names is said as printed when the line prints that percentage (TE2 on PR 1025).
+  assert.equal(shortFigure(row("Co-payment", "Co-payment: you pay 20% of each bill.", "20% of a base the page does not state")).note, "You pay 20% of each bill, as printed");
+  assert.equal(shortFigure(row("Co-payment", "Co-payment: you pay 10% of each bill.", "20% of a base the page does not state")).note, "20% of a base the page does not state");
+  assert.equal(shortFigure(row("Co-payment", "Co-payment: you pay 20% of each bill unless pre-authorised", "20% of a base the page does not state")).note, "20% of a base the page does not state");
+  // Another reason keeps its own words.
+  assert.equal(shortFigure(row("Co-payment", "Co-payment: you pay 20% of each bill", "no figure printed")).note, "no figure printed");
+});
+test("a trip-length row shows its printed longest trip (TE2 round 48 #5)", () => {
+  const row = (benefit: string, excerpt: string, why = "no figure printed") => ({ benefit, section: null, pays: "words", figure: { kind: "none", why }, qualifier: null, fromDay: null, maxDays: null, conditions: [],
+    source: { documentId: "d1", document: "Travel policy", page: 1, excerpt } }) as unknown as SummaryRow;
+  assert.deepEqual(shortFigure(row("Each trip", "Each trip up to 90 days.")), { text: "See the page", note: "up to 90 days, as printed" });
+  assert.equal(shortFigure(row("Maximum trip duration", "Maximum trip duration: 183 days")).note, "183 days, as printed");
+  assert.equal(shortFigure(row("Duration of each journey", "Duration of each journey - not exceeding 60 consecutive days")).note, "not exceeding 60 consecutive days, as printed");
+  // A condition, a second figure, an amount, another row's words or not a trip row: unchanged.
+  for (const [b, e] of [["Each trip", "Each trip up to 90 days, or 30 days for trips to the USA"], ["Each trip", "Each trip up to 90 days for insured persons under 70"],
+    ["Each trip", "Each trip up to 90 days. Extensions: none"], ["Each trip", "Each trip up to 90 days; 45 days for cruises"], ["Each trip", "Trip cancellation: up to 90 days"],
+    ["Each trip", "Each trip: S$10,000"], ["Trip cancellation", "Each trip up to 90 days"], ["Each trip", "Each trip up to 12 months"], ["Each trip", "Each trip after 90 days"]])
+    assert.equal(shortFigure(row(b, e)).note, "no figure printed", e);
+  assert.equal(shortFigure(row("Each trip", "Each trip up to 90 days", "printed as not covered")).note, "printed as not covered");
 });
 test("no key rows from an empty cover", () => assert.deepEqual(keyBenefits([]), []));
 
@@ -264,6 +303,20 @@ test("'Sum insured not printed' hides beside a hospital plan's own limits, never
     const ofSum = { kind: "none", why: "share", share: { percent: 100, of } } as unknown as SummaryRow["figure"];
     assert.equal(hidesNoSumLine([row("Maturity benefit", { figure: amt } as Partial<SummaryRow>), row("Death benefit", { figure: ofSum } as Partial<SummaryRow>)]), false, of);
   }
+  // A share with its printed maximum prints its own limit (TE2 round 48 #4: a dental card's "80% of charges, up to S$1,000 a year").
+  const capped = (capWords: string | null, capMissing = false) => ({ kind: "none", why: "share", share: { percent: 80, of: "charges", capWords, capPage: 1, capMissing } }) as unknown as SummaryRow["figure"];
+  assert.equal(hidesNoSumLine([row("Dental treatment", { figure: capped("up to S$1,000 a year") } as Partial<SummaryRow>)]), true);
+  // No maximum, or one not captured: the line stays.
+  assert.equal(hidesNoSumLine([row("Dental treatment", { figure: capped(null) } as Partial<SummaryRow>)]), false);
+  assert.equal(hidesNoSumLine([row("Dental treatment", { figure: capped(null, true) } as Partial<SummaryRow>)]), false);
+  // A capped share of the sum leaves the sum unknown: the line stays (TE2 on PR 1025).
+  for (const of of ["Sum Insured", "the sum assured", "the amount of cover", "the benefit amount", "Insured Amount"]) {
+    const ofSum = { kind: "none", why: "share", share: { percent: 50, of, capWords: "up to S$10,000 per accident", capPage: 1 } } as unknown as SummaryRow["figure"];
+    assert.equal(hidesNoSumLine([row("Fracture", { figure: ofSum } as Partial<SummaryRow>)]), false, of);
+  }
+  // A life row's capped share of the sum keeps it.
+  const lifeCap = { kind: "none", why: "share", share: { percent: 50, of: "the sum insured", capWords: "up to S$100,000", capPage: 1 } } as unknown as SummaryRow["figure"];
+  assert.equal(hidesNoSumLine([row("Early critical illness", { figure: lifeCap } as Partial<SummaryRow>)]), false);
 });
 
 console.log(`benefit-table headline: ${passed} passed, ${failures.length} failed`);
