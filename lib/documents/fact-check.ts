@@ -77,7 +77,8 @@ function commaDecimalPrinted(text: string, value: number): boolean {
   const after = String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|])`;
   const mark = COMMA_DECIMAL_CURRENCY.source;
   const markFirst = String.raw`(?:${mark})[ \t\u00a0]?` + pre + "(?:" + dotted + (spaced ? "|" + spaced : "") + ")" + after;
-  const markAfter = String.raw`(?<![A-Z]{1,3}\$|\$)` + "(?:" + pre + dotted + (spaced ? "|" + String.raw`(?:(?<=^|[:=(])|(?<=[:=(][ \t\u00a0]))` + spaced : "") + ")"
+  // Never a figure whose nearest currency before it is S$, US$, SGD or RM, spaces allowed ("S$ 1.500 EUR"; Critic on PR 1071).
+  const markAfter = String.raw`(?<!(?:[A-Z]{1,3}\$|\$|(?<![A-Za-z])(?:SGD|RM|MYR|USD))[ \t\u00a0]*)` + "(?:" + pre + dotted + (spaced ? "|" + String.raw`(?:(?<=^|[:=(])|(?<=[:=(][ \t\u00a0]))` + spaced : "") + ")"
     + after + String.raw`[ \t\u00a0]?(?:${mark})`;
   const figure = new RegExp(markFirst + "|" + markAfter, "m");
   return figure.test(source);

@@ -33,6 +33,9 @@ test("never beside S$, SGD, RM or US$, and never a three-decimal currency", () =
   // Critic on PR 1071: the comma-decimal currency must be beside the figure, not elsewhere on its line.
   assert.equal(moneyPrinted("Premium S$1.500 (EUR equivalent on request)", 1500), false);
   assert.equal(moneyPrinted("Premium SGD 84,50, about EUR 57", 84.5), false);
+  assert.equal(moneyPrinted("Premium S$ 1.500 EUR", 1500), false);
+  assert.equal(moneyPrinted("US$ 1.500 EUR 20", 1500), false);
+  assert.equal(moneyPrinted("Premium SGD 84,50 EUR", 84.5), false);
 });
 test("never in a document that groups its figures with commas", () => {
   const page = "Sum insured EUR 1,000,000\nRoom EUR 2,500\nSurgery EUR 12,000\nOutpatient EUR 1,500\nCo-pay EUR 84,50";
