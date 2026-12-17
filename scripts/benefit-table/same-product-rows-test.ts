@@ -246,7 +246,10 @@ test("setsSumInsured: an amendment setting the sum to a figure, never one adding
     "Endorsement: the premium is increased to S$1,500.", "Endorsement. The sum insured is increased to S$200,000, in addition to the sum insured of S$150,000.",
     // Critic #1000 LOW: "endorsement" only in passing, below the heading, or "Endorsements: none".
     "POLICY SCHEDULE\nEndorsements: none\nThe sum insured will be increased to 105% each year.",
-    "POLICY SCHEDULE\nA\nB\nC\nD\nE\nF\nThis endorsement: the sum insured is increased to S$200,000."];
+    "POLICY SCHEDULE\nA\nB\nC\nD\nE\nF\nThis endorsement: the sum insured is increased to S$200,000.",
+    // Critic #1000: any other added cover, however worded, keeps both.
+    ...[", with an additional sum of S$50,000 for accidents.", " and an additional S$50,000 sum assured applies to accidental death.", " An additional rider of S$20,000 is attached.",
+      " Extra amount of S$20,000 for accidents.", " In addition to this, a supplementary S$10,000 benefit is given."].map((t) => `Endorsement No. 2\nThe sum assured is increased to S$200,000${t}`)];
   for (const t of no) assert.ok(!setsSumInsured([{ text: t }]), t);
 });
 for (const sign of ["S$", "RM", "US$"]) {

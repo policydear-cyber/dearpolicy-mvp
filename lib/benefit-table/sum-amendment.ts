@@ -7,8 +7,10 @@
  * (additional, extra, top-up, supplementary, "in addition to"), which is a second cover, never a replacement. */
 const AMENDING = /\b(?:endorsement|alteration|amendment)s?\b/i;
 const SET_TO = /\bsum\s+(?:insured|assured)\b[^.\n]{0,60}?\b(?:increased|decreased|reduced|revised|changed|amended|altered)\s+(?:from\s+[^.\n]{0,40}?\s+)?to\b/i;
-// Added to the sum or cover, not any extra charge ("an additional premium of S$300 is payable" goes with a raised sum; TE2 #1000).
-const ADDED = /\b(?:(?:additional|extra|supplementary)\s+(?:(?:critical\s+illness|death|life|accident(?:al)?)\s+)?(?:sum\s+(?:insured|assured)|cover(?:age)?|benefit|amount\s+(?:insured|assured))|top[\s-]?up|in\s+addition\s+to\s+(?:the\s+)?(?:existing|current|original|basic)?\s*(?:sum|cover(?:age)?|policy|benefit))\b/i;
+// Words adding to the cover anywhere (additional, extra, top-up, supplementary, in addition to): never a replacement, unless
+// the word is followed straight by a charge ("an additional premium of S$300 is payable" goes with a raised sum; TE2 #1000).
+// Fails closed: any other use keeps both covers (Critic #1000).
+const ADDED = /\b(?:additional|extra|top[\s-]?up|supplementary|in\s+addition\s+to)\b(?!\s+(?:annual\s+|yearly\s+|monthly\s+)?(?:premiums?|charges?|fees?|levy|levies|loading|payments?|contributions?|stamp\s+duty)\b)/i;
 
 export function setsSumInsured(pages: { text: string }[]): boolean {
   const text = pages.map((p) => p.text ?? "").join("\n");
