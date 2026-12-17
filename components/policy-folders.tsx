@@ -119,6 +119,7 @@ export function PolicyFolders({ documents, family, name, onLibraryChanged, onFol
   const changed = async (text: string, error = false) => { setNotice({ text, error }); await load(); };
   const startFrom = (s?: FolderSuggestion) => { setNotice(null); setCreating({ people: s?.personIds ?? (family.length === 1 ? [family[0].id] : []), existing: s?.policyIds ?? [] }); };
 
+  const askingId = folders.find((f) => !f.complete && f.documents.length > 0)?.id ?? null;
   return <section className="section policy-folders" data-testid="policy-folders">
     <div className="section-heading">
       <div className="icon-heading"><span className="title-icon"><Icon name="folder"/></span><h2>Policy folders</h2></div>
@@ -138,7 +139,9 @@ export function PolicyFolders({ documents, family, name, onLibraryChanged, onFol
 
     {!folders.length && !creating && <p className="muted" data-testid="no-policies">{canManage ? "No policies yet. Create one to keep its schedule, wording and riders together." : "No policies yet."}</p>}
 
-    <div className="folder-list">{folders.map((f) => <Folder key={f.id} folder={f} title={title(f)} allFolders={folders} handled={auto.handled} titleOf={title} docs={docs} documents={documents} family={family} name={name}
+    {/* "Are these all the documents for this policy?" is asked of one folder at a time, the first unfinished one: four
+        single-document policies asked it four times over (TE2 round 51 #2, DC 16 Dec: only lines of high value). */}
+    <div className="folder-list">{folders.map((f) => <Folder key={f.id} folder={f} asks={f.id === askingId} title={title(f)} allFolders={folders} handled={auto.handled} titleOf={title} docs={docs} documents={documents} family={family} name={name}
       canManage={canManage} onChanged={changed} onLibraryChanged={onLibraryChanged} />)}</div>
   </section>;
 }
@@ -151,8 +154,8 @@ function DocLine({ doc, name }: { doc: FolderPageDoc | undefined; name: (d: Fold
     {read.tone === "ready" && doc.replaced_by_later && <small className="folder-doc-state" data-testid="folder-doc-replaced"><span className="folder-doc-sep" aria-hidden="true"> · </span>Replaced by a later schedule</small>}</>;
 }
 
-function Folder({ folder, title, allFolders, handled, titleOf, docs, documents, family, name, canManage, onChanged, onLibraryChanged }: {
-  folder: FolderView; title: string; allFolders: FolderView[]; handled: ReadonlySet<string>; titleOf: (f: FolderView) => string; docs: Map<string, FolderPageDoc>; documents: FolderPageDoc[]; family: Member[]; name: (d: FolderPageDoc) => string;
+function Folder({ folder, asks, title, allFolders, handled, titleOf, docs, documents, family, name, canManage, onChanged, onLibraryChanged }: {
+  folder: FolderView; asks: boolean; title: string; allFolders: FolderView[]; handled: ReadonlySet<string>; titleOf: (f: FolderView) => string; docs: Map<string, FolderPageDoc>; documents: FolderPageDoc[]; family: Member[]; name: (d: FolderPageDoc) => string;
   canManage: boolean; onChanged: (text: string, error?: boolean) => Promise<void>; onLibraryChanged: () => Promise<void> | void;
 }) {
   const [adding, setAdding] = useState(false);
@@ -197,7 +200,7 @@ function Folder({ folder, title, allFolders, handled, titleOf, docs, documents, 
       <button type="button" className="mini-button" disabled={busy} aria-label={`Add ${name(copy)} to this policy`} onClick={() => void patch({ add: [{ policyId: r.by, slot: r.slot }] }, `Added ${name(copy)} to ${title}.`)}>Add it</button>
     </div> : null; })}
 
-    {canManage && !folder.complete && folder.documents.length > 0 && !adding && <div className="folder-confirm" data-testid="folder-confirm">
+    {canManage && asks && !folder.complete && folder.documents.length > 0 && !adding && <div className="folder-confirm" data-testid="folder-confirm">
       <span>Are these all the documents for this policy?</span>
       <button type="button" className="mini-button" disabled={busy} onClick={() => void patch({ complete: true }, `Saved. ${title} has all its documents.`)}>Yes</button>
       <button type="button" className="mini-button" disabled={busy} onClick={() => setAdding(true)}>No, add more</button>
@@ -209,7 +212,7 @@ function Folder({ folder, title, allFolders, handled, titleOf, docs, documents, 
     {canManage && !adding && <div className="folder-actions">
       {/* While the folder asks "Are these all the documents?", its "No, add more" is the way to add: one button, not two
           (TE2 round 36 #10). */}
-      {(folder.complete || folder.documents.length === 0) && <button type="button" className="mini-button" disabled={busy} onClick={() => setAdding(true)} data-testid="folder-add"><Icon name="plus"/> Add a document</button>}
+      {(folder.complete || folder.documents.length === 0 || !asks) && <button type="button" className="mini-button" disabled={busy} onClick={() => setAdding(true)} data-testid="folder-add"><Icon name="plus"/> Add a document</button>}
       {armed === "__folder"
         ? <><button type="button" className="mini-button danger" disabled={busy} autoFocus onClick={() => void remove()}>Delete folder, keep documents</button><button type="button" className="mini-button" onClick={() => setArmed(null)}>Keep</button></>
         : <button type="button" className="mini-button" disabled={busy} onClick={() => setArmed("__folder")}>Delete folder</button>}
