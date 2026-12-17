@@ -293,6 +293,28 @@ test("only the premium rows shown as cards say which periods are printed; anothe
   const c = answer("The premium is paid monthly.");
   assert.equal(dropUnprintedPremiumPeriods(c, [ej7, other], [], [], {}).length, 1);
 });
+test("a plan whose premium row the answer leaves without a card is still named, with no period printed for it (live 17 Dec, recheck-17dec-1044)", () => {
+  const row = (id: string, product: string, benefit: string, doc: string) => ({ id, benefit, premium: true, product, cover: product, source: { documentId: doc } }) as unknown as ChatRow;
+  const rows = [row("R0", "Singlife Comprehensive Critical Illness II", "Premium, Monthly", "d0"), row("R1", "AIA Pro Lifetime Protector", "Premium, Monthly", "d1"),
+    row("R2", "READYBUILDER 10", "PREMIUM, MONTHLY", "d2"), row("R3", "PRULink Enhanced Protector (PW9)", "Premium", "d3"), row("R4", "PRUFlexiCash", "Premium", "d4")];
+  const insurers = { d0: "Singapore Life Ltd", d1: "AIA Singapore Private Limited", d2: "Manulife (Singapore) Pte. Ltd.", d3: "Prudential Assurance Company Singapore (Pte) Limited", d4: "Prudential Assurance Company Singapore (Pte) Limited", d5: "Singapore Life Ltd" };
+  const shown = { R0: 1, R1: 1, R2: 1 };
+  for (const cut of ["Monthly premiums are printed for Desmond's Singlife critical illness plan and for Charmaine's AIA, Manulife and Prudential policies; the amounts are below.",
+    "The Prudential premiums are paid monthly. The amounts are below.", "PruLink is paid monthly. The amounts are below.", "The PruFlexiCash premium is paid every month. The amounts are below."]) {
+    const a = answer(cut);
+    dropUnprintedPremiumPeriods(a, rows, [], MEMBERS, shown, insurers);
+    assert.equal(a.bottomLine, "The amounts are below.", cut);
+  }
+  // Plans whose shown rows print the period keep it; an insurer document with no premium row at all (a group certificate)
+  // names no unpriced plan.
+  for (const keep of ["Monthly premiums are printed for the AIA plan and READYBUILDER 10.", "The Singlife critical illness premium is paid monthly.", "The AIA and Manulife premiums are paid monthly.", "These premiums are paid monthly."]) {
+    const b = answer(keep);
+    assert.deepEqual(dropUnprintedPremiumPeriods(b, rows, [], MEMBERS, shown, insurers), [], keep);
+  }
+  // Without a card list every row counts as shown, as before.
+  const c = answer("Monthly premiums are printed for the AIA plan and READYBUILDER 10.");
+  assert.deepEqual(dropUnprintedPremiumPeriods(c, rows.slice(1, 3), [], MEMBERS, undefined, insurers), []);
+});
 console.log(`benefit-table premium period prose: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);
 process.exit(failures.length ? 1 : 0);

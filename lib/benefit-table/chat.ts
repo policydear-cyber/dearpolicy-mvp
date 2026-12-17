@@ -2012,6 +2012,16 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
     for (const w of `${r.product ?? ""} ${r.cover ?? ""}`.toLowerCase().match(/\p{L}[\p{L}\d]{3,}/gu) ?? []) if (!GENERIC_PLAN_WORD.test(w)) entry.words.add(w);
     plans.set(key, entry);
   }
+  // A plan whose premium row the answer leaves without a card is still a plan the clause can name, with no period printed
+  // for it (live 17 Dec, recheck-17dec-1044: no Prudential card was shown, so "Prudential" named no plan and "Monthly
+  // premiums are printed for … Prudential policies" stood on another plan's monthly row).
+  const unshownPremiums = shown ? rows.filter((r) => r.premium && !(r.id in shown)) : [];
+  for (const r of unshownPremiums) {
+    const key = planOf(r).toLowerCase();
+    if (!key || plans.has(key)) continue;
+    const words = new Set((`${r.product ?? ""} ${r.cover ?? ""}`.toLowerCase().match(/\p{L}[\p{L}\d]{3,}/gu) ?? []).filter((w) => !GENERIC_PLAN_WORD.test(w)));
+    plans.set(key, { periods: new Set<string>(), words });
+  }
   // A word two plans share names neither, whichever plan comes first (TE2 #1039: "Singlife" deleted from the first plan only
   // was left naming the second, so "Singlife Shield Plan 2 is paid monthly" was read as about "Singlife Flexi Life").
   const shared = new Set([...plans].flatMap(([key, e]) => [...e.words].filter((w) => [...plans].some(([k, o]) => k !== key && o.words.has(w)))));
@@ -2035,7 +2045,7 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
   // recheck-17dec-1035): the insurer's name stands for every shown plan of that insurer, so the period must be printed for
   // each of them. Words of the insurer's own name (three letters or more), never a generic or company word.
   const insurerPlans = new Map<string, Set<string>>();
-  for (const r of shownPremiums) {
+  for (const r of [...shownPremiums, ...unshownPremiums]) {
     const key = planOf(r).toLowerCase(), by = insurers[r.source?.documentId ?? ""];
     if (!key || !by) continue;
     for (const w of by.toLowerCase().match(/\p{L}[\p{L}\d]{2,}/gu) ?? []) if (!GENERIC_PLAN_WORD.test(w) && !INSURER_COMPANY_WORD.test(w)) insurerPlans.set(w, (insurerPlans.get(w) ?? new Set()).add(key));
