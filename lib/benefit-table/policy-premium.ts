@@ -28,12 +28,14 @@ export function sharedPolicyPremiums(covers: CoverLike[]): Map<number, { kind: "
   return out;
 }
 
-/** How often a premium is paid, as the card says it after the amount: the document's own word ("annual", "monthly",
- * "half-yearly") as printed, but a bare period noun reads "a year", never "HKD 4,800 year" (new-household score round 42 #3). */
+/** How often a premium is paid, as the card says it after the amount: one plain way for every card ("a year", "a month"),
+ * whether the document prints "year", "per annum", "annual" or "Yearly" (new-household score round 42 #3, TE2 #994: one card
+ * read "HKD 4,800 year" and the next "USD 600 annual"). Anything else, or with more words, is kept as printed. */
 export function premiumHowOften(printed: string): string {
   const t = printed.trim();
-  const bare = /^(?:per\s+|each\s+|every\s+|a\s+)?(year|month|quarter|half[\s-]?year|annum|week)$/i.exec(t);
-  if (!bare) return t;
-  const noun = bare[1].toLowerCase();
-  return noun === "annum" ? "a year" : `a ${noun.replace(/\s+/, "-")}`;
+  const one = /^(?:(?:per|each|every|a)\s+)?(year|month|quarter|half[\s-]?year|annum|week)$/i.exec(t)?.[1].toLowerCase()
+    ?? ({ annual: "year", annually: "year", yearly: "year", monthly: "month", quarterly: "quarter", weekly: "week",
+      "half-yearly": "half-year", "half yearly": "half-year", "semi-annual": "half-year", "semi-annually": "half-year" } as Record<string, string>)[t.toLowerCase()];
+  if (!one) return t;
+  return one === "annum" ? "a year" : `a ${one.replace(/\s+/, "-")}`;
 }
