@@ -261,7 +261,11 @@ export function billQuestion(text: string): boolean {
   const t = text.replace(/\s+/g, " ");
   return /\b(?:bill|invoice|charges?|total)\b|S\$\s?[\d,]+|\$\s?\d|\b\d{3,}(?:\.\d+)?\s*(?:dollars?|sgd)\b/i.test(t)
     && /\bhow much\b[^?]{0,40}\b(?:i|we|my \w+|it|they|the (?:plan|insurer|insurance)|insurance)\b[^?]{0,20}\b(?:pay|claim|cover)\b|\bpay (?:the [^?]{0,25})?first\b|\bwhat (?:do|would|will) (?:i|we) (?:have to )?pay\b/i.test(t)
-    && !/\b(?:premium|excess)\b/i.test(t);
+    && !/\b(?:premiums?|contributions?|excess(?:es)?)\b/i.test(t)
+    // "How much do we pay each year in total?" asks what the cover costs, not what a bill leaves to pay (TE2 round 42 #1):
+    // a "total" with a paying period and no bill, figure or charge is a cost question.
+    && !(!/\b(?:bill|invoice|charges?)\b|S\$\s?[\d,]+|\$\s?\d|\b\d{3,}/i.test(t)
+      && /\b(?:(?:a|per|each|every)\s+(?:year|month|quarter)|yearly|annual(?:ly)?|monthly|quarterly)\b/i.test(t));
 }
 
 // ------------------------------------------------------------------ "it renews on 15/1/2027, right?"
