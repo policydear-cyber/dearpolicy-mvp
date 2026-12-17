@@ -781,6 +781,11 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
        LEFT JOIN policies sd ON sd.id=pr.source_document_id AND sd.account_id=pr.account_id AND ${activePredicate("sd")}
        LEFT JOIN policies pd ON pd.id=coalesce(pr.source_document_id,pr.policy_id) AND pd.account_id=pr.account_id AND ${activePredicate("pd")}
       WHERE pr.account_id=$1 AND (pr.family_member_id=$2 OR (pr.family_member_id IS NULL AND pr.policy_id IS NOT NULL AND EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=pr.policy_id AND pm.account_id=pr.account_id AND pm.family_member_id=$2)))
+        -- A premium read from a document a newer version of it replaced is that policy's old figure: never counted, never the
+        -- figure the policy-number match keeps (TE2 round 45: last year's motor schedule, uploaded after this year's, was
+        -- superseded, yet its S$1,090 record replaced this year's S$1,180 on Premiums and left the motor out of chat's total).
+        -- The table path already reads only current documents; Payment records still list every record as read.
+        AND NOT EXISTS (SELECT 1 FROM policies old WHERE old.id=coalesce(pr.source_document_id,pr.policy_id) AND old.account_id=pr.account_id AND ${activePredicate("old")} AND old.superseded_at IS NOT NULL)
       ORDER BY COALESCE(pr.payment_date,pr.period_start,pr.created_at::date) DESC,pr.created_at DESC`, [accountId, member.id]);
   // A premium printed with a bare "$" or no currency is read in the household's own currency, by the same page rule
   // Coverage uses (DC 22 Nov; TE2 round 37 #2: Coverage showed "Premium USD 85 monthly" while Premiums said "currency
