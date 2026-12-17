@@ -14,7 +14,8 @@ import { formatMoney } from "@/lib/format/currency";
 import { amountAppears, amountPrintedWith } from "./assertions";
 import { attachOperand, boundOperand, citeLine, differenceOperands, documentHashes, figuresIn, perPeriodOperand, printedRowFor, productOperand, rowBenefit, sumOperands } from "./answer-verification";
 import { currenciesStatedIn } from "@/lib/claims/currency-evidence";
-import { paymentsPerYear, summarisePremiums, type PremiumItem, type PremiumSummaryMemo } from "@/lib/policies/premium-summary";
+import { paidEvery, paymentsPerYear, summarisePremiums, type PremiumItem, type PremiumSummaryMemo } from "@/lib/policies/premium-summary";
+import { normalizedIdentifier } from "@/lib/policies/document-name";
 import type { ClaimPerson } from "@/lib/claims/person";
 import type { ChatCitation, ComputationOperand, FigureBinding, FigurePeriod } from "@/types";
 import { documentsByPerson, noPoliciesSentence, personName } from "./household-status";
@@ -188,6 +189,8 @@ export async function premiumAnswer(args: { accountId: string; people: ClaimPers
 async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson[]; question: string }, ops: (ComputationOperand | null)[]) {
   const notCounted: string[] = [];
   const oneOffs: { docId: string; page: number; subjectId: string; amount: number; currency: string; pageText: string | null }[] = [];
+  // Premiums that start after today, per person, so a question about one plan can say what it costs from then.
+  const upcomingLines: { person: ClaimPerson; item: PremiumItem; figure: string; docId: string | null; page: number | null; pageText: string | null; role: string | null; docName: string | null; insurer: string | null }[] = [];
   const memo = newDocMemo();
   // The pages that say why a premium is not counted are cited like any other.
   const uncounted: { docId: string; page: number; name: string; insurer: string | null; id: string }[] = [];
@@ -217,11 +220,16 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
       if (lapsedIds.has(item.id) && status?.state !== "lapsed") { notCounted.push((item.product_name ?? byId.get(item.id)?.product_name ?? "A policy") + " — its document prints that the policy lapsed"); continue; }
       if (lapsedIds.has(item.id) && status && status.state === "lapsed") { if (docId && status.page) uncounted.push({ docId, page: status.page, name: byId.get(item.id)?.product_name ?? item.product_name ?? "Policy document", insurer: byId.get(item.id)?.insurer ?? null, id: item.id }); notCounted.push((item.product_name ?? byId.get(item.id)?.product_name ?? "A policy") + " — it " + (status.state === "lapsed" ? "lapsed" : "ended") + " on " + status.printed); continue; }
       if (upcomingIds.has(item.id)) {
-        const page = byId.get(item.id)?.page ?? null;
+        // Its figure is bound to the page that prints it, like a one-off's, so the answer checker keeps it (TE2 on #1022).
+        const docPages = docId ? await pagesOf(args.accountId, docId, memo) : [];
+        const page = docPages.find((p) => p.text.replace(/(\d),(?=\d{3}\b)/g, "$1").includes(String(item.amount)))?.page ?? byId.get(item.id)?.page ?? null;
         if (docId && page) uncounted.push({ docId, page, name: byId.get(item.id)?.product_name ?? item.product_name ?? "Policy document", insurer: byId.get(item.id)?.insurer ?? null, id: item.id });
+        const pageText = docPages.find((p) => p.page === page)?.text ?? null;
+        if (docId && page && item.currencyStated) oneOffs.push({ docId, page, subjectId: person.id, amount: item.amount, currency: item.currency, pageText });
         const start = (item.period_start ?? item.document_start ?? "").slice(0, 10);
-        notCounted.push((item.product_name ?? byId.get(item.id)?.product_name ?? "A policy") + " — " + (item.currencyStated ? money(item.amount, item.currency) : formatMoney(item.amount, null))
-          + (item.frequency?.trim() ? " " + item.frequency.trim().toLowerCase() : "") + (start ? " from " + longDate(start) : "") + ", which has not started yet");
+        const figure = (item.currencyStated ? money(item.amount, item.currency) : formatMoney(item.amount, null)) + paidEvery(item.frequency) + (start ? " from " + longDate(start) : "");
+        upcomingLines.push({ person, item, figure, docId, page, pageText, role: byId.get(item.id)?.role ?? null, docName: byId.get(item.id)?.product_name ?? null, insurer: byId.get(item.id)?.insurer ?? null });
+        notCounted.push((item.product_name ?? byId.get(item.id)?.product_name ?? "A policy") + " — " + figure + ", which has not started yet");
         continue;
       }
       if (item.unclearFrequency) {
@@ -331,6 +339,15 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
       lines.push(said + (l.page && allPrintedOn(said, l.pageText) ? " (page " + l.page + ")" : "") + ".");
       if (l.docId && l.page && !citations.some((c) => c.policyId === l.docId && c.pageStart === l.page))
         citations.push({ chunkId: "premium:" + i.id, policyId: l.docId, policyName: l.docName ?? name, insurer: l.insurer ?? undefined, pageStart: l.page, pageEnd: l.page, evidenceLabel: /renewal/.test(l.role ?? "") ? "Renewal notice" : "Your policy document" });
+      // The same policy's next premium (a renewal notice's, from its start): said with the one asked about, never instead
+      // of it, so "How much will it cost next year?" gets both (TE2 on #1022).
+      const key = normalizedIdentifier(i.policy_number);
+      for (const u of upcomingLines.filter((u) => u.person.id === p.person.id && (key ? normalizedIdentifier(u.item.policy_number) === key : !!i.product_name && u.item.product_name === i.product_name))) {
+        const next = "From " + u.figure.replace(/^(.*?) from (.*)$/, "$2 it is $1");
+        lines.push(next + (u.page && allPrintedOn(next, u.pageText) ? " (" + (/renewal/.test(u.role ?? "") ? "renewal notice, " : "") + "page " + u.page + ")" : "") + ".");
+        if (u.docId && u.page && !citations.some((c) => c.policyId === u.docId && c.pageStart === u.page))
+          citations.push({ chunkId: "premium:" + u.item.id, policyId: u.docId, policyName: u.docName ?? name, insurer: u.insurer ?? undefined, pageStart: u.page, pageEnd: u.page, evidenceLabel: /renewal/.test(u.role ?? "") ? "Renewal notice" : "Your policy document" });
+      }
     }
     const missingText = focusMissing.map(({ p, m }) => (args.people.length > 1 ? personName(p.person) + "’s " : "") + m);
     if (missingText.length) lines.push("No premium is printed in the documents on file for " + (missingText.length > 1 ? missingText.slice(0, -1).join(", ") + " and " + missingText.at(-1) : missingText[0]) +
