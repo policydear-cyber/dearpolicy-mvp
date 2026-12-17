@@ -12,7 +12,7 @@ const andList = (items: string[]) => items.length < 2 ? items.join("") : `${item
 
 /** For each person with a premium card, the plans of theirs with a current printed premium row and no premium card. */
 /** Words that name a plan: four letters or more, no digit, not a word any plan may have. */
-const GENERIC = /^(?:plan|plans|policy|policies|premium|premiums|regular|single|cover|coverage|insurance|assurance|protection|protector|benefit|benefits|series|edition|plus|life|health|basic|rider|term|group|the|and|with|for|your)$/i;
+const GENERIC = /^(?:plan|plans|policy|policies|premium|premiums|regular|single|cover|coverage|insurance|assurance|protection|protector|benefit|benefits|series|edition|plus|life|health|basic|term|group|the|and|with|for|your)$/i;
 const planWords = (name: string) => (name.toLowerCase().match(/\p{L}[\p{L}]{3,}/gu) ?? []).filter((w) => !GENERIC.test(w));
 /** A plan name as shown: a bracket whose number was taken out with nothing named left ("(7th Series)") goes whole; a code
  * glued to letters ("(EJ7)") stays (live 17 Dec, recheck-17dec-1052: "PruFlexiCash Protection Plus ( Series) (EJ7)"). */

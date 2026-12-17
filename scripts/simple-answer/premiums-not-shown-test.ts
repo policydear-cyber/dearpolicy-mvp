@@ -69,6 +69,8 @@ test("one shared word never hides a plan: brand words, and answer words said of 
     person("C4", "Flexi Saver"), person("C5", "Kestrel Income Builder"), person("C6", "Accident Guard")];
   const said = "You pay S$100 monthly. The annual premium is below. Cash is paid for each day in hospital. A flexible saver plan gives monthly income after an accident.";
   assert.deepEqual(premiumsNotShown(plans, ["C0"], said).map((x) => x.plan), ["Monthly Critical Illness Cover", "Annual Travel", "Hospital Cash Plus", "Flexi Saver", "Kestrel Income Builder", "Accident Guard"]);
+  // A rider of a carded plan with its own printed premium is its own plan: "rider" is a word of its own (TE2 #1055 LOW).
+  assert.deepEqual(premiumsNotShown([person("D1", "Harbour Secure 2"), person("D2", "Harbour Secure Rider")], ["D1"]).map((x) => x.plan), ["Harbour Secure Rider"]);
   // The plan's own words side by side in the answer name it.
   assert.deepEqual(premiumsNotShown(plans, ["C0"], "Your Hospital Cash Plus premium is printed without a frequency.").map((x) => x.plan).includes("Hospital Cash Plus"), false);
 });
