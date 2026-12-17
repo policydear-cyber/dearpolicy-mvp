@@ -87,7 +87,9 @@ test("The waiting panel speaks to an owner or a member only once the server conf
   const home = readFileSync("app/page.tsx", "utf8");
   const lead = home.slice(home.indexOf('<p className="unclaimed-lead">'), home.indexOf("</p>", home.indexOf('<p className="unclaimed-lead">')));
   assert.match(lead, /^<p className="unclaimed-lead">\{role==="owner"\?<>Choose who/, "owner wording only for a confirmed owner");
-  assert.match(lead, /:role==="member"\?<>The household owner can choose who/, "member wording only for a confirmed member");
+  // A member never sees the panel: choosing whose a document is is the owner's task (TE2 round 42 #5).
+  assert.match(home, /\{!!data\?\.unclaimed\?\.length&&role!=="member"&&<section className="section unclaimed-panel"/, "no panel for a member");
+  assert.doesNotMatch(lead, /The household owner can choose/, "no member wording left");
   assert.match(lead, /linked to anyone yet, so DearPolicy doesn&rsquo;t use/, "while the role loads or can't be read: words true for everyone");
   assert.doesNotMatch(lead, /canManage/);
   assert.match(home, /\{isOwner&&<p className="unclaimed-more">/, "the Documents hint only for a confirmed owner");
