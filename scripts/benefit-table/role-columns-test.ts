@@ -291,9 +291,12 @@ test("life cover names are Death; a name with any other word is left where it wa
   for (const name of ["Group Term Life (Death)", "Term Life (Basic, 24x)", "Term Life (Coverage until age 65)", "Term Life (Level Term 20 years)", "Whole Life (sum assured)", "Group Life (basic salary multiple)"])
     assert.equal(categoryOfBenefit(name), "Death", name);
   // A bracket that only says whose cover it is: the employee's or member's own (TE2 round 48 #1).
-  for (const name of ["Group Term Life (Employee)", "Group term life (Anna Kowalski, employee)", "Group Life (Member)", "Term Life (Insured Person)", "Group Term Life (Principal Member)"])
+  for (const name of ["Group Term Life (Employee)", "Group term life (Anna Kowalski, employee)", "Group Life (Member)", "Term Life (Insured Person)", "Group Term Life (Principal Member)", "Term Life (Main Insured)", "Whole Life (Life Assured)", "Group Term Life (Employee, Anna Kowalski)"])
     assert.equal(categoryOfBenefit(name), "Death", name);
-  for (const name of ["Group Term Life (Spouse)", "Group Term Life (Employee cash value)", "Group Term Life (Employee, Accelerated)", "Term Life (Plan A)", "Group Term Life (Employee's children)", "Group Term Life (Omar Ahmed, spouse)"])
+  for (const name of ["Group Term Life (Spouse)", "Group Term Life (Employee cash value)", "Group Term Life (Employee, Accelerated)", "Term Life (Plan A)", "Group Term Life (Employee's children)", "Group Term Life (Omar Ahmed, spouse)",
+    // Another person's or another kind's cover, whatever its case (Critic on PR 1023).
+    "Group Term Life (Dependant Of Employee)", "Group Term Life (Member Dependants)", "Group Term Life (Parent Of Employee)", "Group Term Life (Employee Hospital)", "Group Term Life (Employee Plan B)",
+    "Group Term Life (Omar Ahmed, dependant)", "Group Term Life (Employee, Parent)", "Group Term Life (Anna Kowalski)", "Group Term Life (Employee, Plan B)"])
     assert.notEqual(categoryOfBenefit(name), "Death", name);
   assert.equal(categoryOfBenefit("Death Benefit"), "Death", "unchanged");
 });
