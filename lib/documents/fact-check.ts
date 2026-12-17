@@ -537,7 +537,7 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   }
 
   // Premiums: printed as money on a line about paying, with printed dates.
-  const premiumLine = (text: string, amount: number) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && (PAYING_LINE.test(line) || underPremiumHeading(lines, i))); };
+  const premiumLine = (text: string, amount: number) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && (PAYING_LINE.test(line) || feePremiumLine(line, amount) || underPremiumHeading(lines, i))); };
   let premium = raw.premium;
   if (premium.amount != null && !pages.some((p) => premiumLine(p.text, premium.amount!))) { premium = { amount: null, currency: null, frequency: null }; dropped.push("a premium that is not printed in this document"); }
   if (premium.frequency && frequencyContradicted(fullText, premium.frequency)) premium = { ...premium, frequency: null };
@@ -595,6 +595,21 @@ const FREQUENCIES: [string, RegExp][] = [
   ["single", /\b(?:single\s+premium|one[-\s]?time|lump\s+sum\s+premium)\b/i],
 ];
 // A takaful plan's premium is its "contribution" (TE2 on PR 1057: "Monthly contribution: RM210.00" was dropped).
+// An HMO or health plan prints its premium as a membership or subscription fee, or dues (TE2 round 56 #1: "Annual
+// membership fee: ₱18,500.00" was dropped). Never a bare "fee": a doctor's, surgeon's or admin fee is not the premium. The
+// figure follows the label directly, and a line about what the plan pays back or limits never counts ("Gym membership fees:
+// reimbursed up to ₱5,000", "Membership fee waived …; plan limit ₱200,000"; TE2 on PR 1074).
+const FEE_PREMIUM = /\b(?:membership|subscription|annual\s+(?:membership|plan|subscription))\s+(?:fees?|dues)\b|\b(?:annual|membership|monthly)\s+dues\b/i;
+const FEE_FIGURE = new RegExp("(?:" + FEE_PREMIUM.source + String.raw`)\s*(?:\([^)\d]{0,20}\)\s*)?[:=–-]?\s*(?:[A-Z]{1,3}\s?)?[^\w\s]{0,2}\s?\d`, "i");
+const FEE_BENEFIT = /\bup\s+to\b|reimburs|\blimits?\b|\bwaived?\b|\bcovered\b|\bbenefits?\b|\bper\s+visit\b|\bmaximum\b|\brefund/i;
+// The label and the first figure after it, with its currency: only that figure is the fee ("Annual membership fee: ₱18,500.00;
+// gym fee ₱5,000" never confirms 5,000; Critic on PR 1074).
+const FEE_WITH_FIGURE = new RegExp(FEE_FIGURE.source.replace(/\\d$/, String.raw`\d[\d,.\u00a0 ]*(?:[A-Z]{3}\b|[^\w\s]{1,2})?`), "i");
+const feePremiumLine = (line: string, amount?: number) => {
+  if (FEE_BENEFIT.test(line)) return false;
+  const fee = FEE_WITH_FIGURE.exec(line);
+  return !!fee && (amount == null || moneyPrinted(fee[0], amount));
+};
 const PAYING_LINE = /premium|contribution|payable|payment|paid|total|amount\s+due|giro|instal/i;
 /** A line of a premium table whose heading alone says "premium" ("Premium table (annual):" then "Basic plan BasicCare: SGD
  * 310"; TE2 #954). The heading is within the three lines above, prints no figure, ends with a colon or is short (eight words
@@ -629,7 +644,7 @@ export function frequencyContradicted(fullText: string, frequency: string) {
   const f = frequency.toLowerCase();
   const mine = FREQUENCIES.find(([k]) => f.includes(k) || (k === "annual" && /year/.test(f)) || (k === "half" && /semi/.test(f)));
   if (!mine) return false;
-  const premiumLines = fullText.split("\n").filter((line) => /premium|contribution|instal|payable|payment|giro/i.test(line)).join("\n");
+  const premiumLines = fullText.split("\n").filter((line) => /premium|contribution|instal|payable|payment|giro/i.test(line) || feePremiumLine(line)).join("\n");
   const printed = FREQUENCIES.filter(([, re]) => re.test(premiumLines)).map(([k]) => k);
   return printed.length > 0 && !printed.includes(mine[0]);
 }

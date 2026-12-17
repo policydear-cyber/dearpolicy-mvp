@@ -240,6 +240,8 @@ jobs:
         run: npm run documents:comma-decimal-test
       - name: A re-scan of a document already on file says it looks like a copy
         run: npm run documents:copy-of-test
+      - name: A membership fee or dues is a health plan's premium
+        run: npm run documents:membership-fee-test
       - name: A renewal's earlier schedule is not listed as a second policy
         run: npm run policies:renewed-earlier-test
       - name: Documents says which schedule a renewal replaced
@@ -342,6 +344,8 @@ jobs:
         run: npm run policies:benefits-document-name-test
       - name: Condition sentences never start with a filing code
         run: npm run insurance:condition-code-name-test
+      - name: An exclusion outside the fixed causes says what the policy leaves out
+        run: npm run insurance:printed-exclusion-test
       - name: Coverage lists name each document once
         run: npm run policies:distinct-document-names-test
 
