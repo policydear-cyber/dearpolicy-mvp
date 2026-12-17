@@ -238,6 +238,11 @@ const isoMs = (d: string) => Date.parse(d + "T00:00:00Z");
 const PAYMENT_WORDS = /\b(?:premium|receipt|payment|payable|amount\s+due|paid|giro|medisave|renewal\s+notice|statement)\b/i;
 // (Round 7 port: "Insured: NAME", "Insured child: NAME" -- a label ending in a colon has no word boundary after it.)
 const PERSONAL_WORDS = /\b(?:insured\s+person|life\s+assured|name\s+of\s+(?:the\s+)?insured|policyholder|policy\s+owner|insured(?:\s+(?:child|spouse|life|member|employee))?\s*:|particulars\s+of\s+insured|named\s+driver|insured\s+helper|employee\s+name|member\s+name)(?![a-z])/i;
+/** An employer or scheme certificate names its person as "Employee: Mei Tan" / "Member: TAN MEI" (TE2 round 40 #2: the
+ * certificate lost its role, and Home its hospital cover). The word alone is a benefit-table column on group wording
+ * ("Employee: S$100", "Employee: Covered"), so it counts only with a person's name after it: two or more capitalised
+ * words that are not a cover status or a tier. Case-sensitive on purpose. */
+const NAMED_EMPLOYEE = /\b(?:Employee|EMPLOYEE|Member|MEMBER|Staff|STAFF)(?:\s+(?:Name|NAME))?\s*:[ \t]*(?!(?:Not|NOT|Covered|COVERED|Yes|YES|No|NO|Nil|NIL|Included|INCLUDED|Excluded|EXCLUDED|Plan|PLAN|Tier|TIER|Class|CLASS|Category|CATEGORY|Only|ONLY|Per|PER|All|ALL|Each|EACH|And|AND|Spouse|SPOUSE|Child(?:ren)?|CHILD(?:REN)?|Dependants?|DEPENDANTS?)\b)[A-Z][A-Za-z'’.-]+(?:[ \t]+(?!(?:Covered|COVERED|Only|ONLY|Plan|PLAN|Tier|TIER)\b)[A-Z][A-Za-z'’.-]+)+/;
 const PAYMENT_ROLES = new Set(["premium_receipt", "renewal_statement", "annual_statement"]);
 const PERSONAL_ROLES = new Set(["personal_schedule", "certificate", "endorsement"]);
 const REFERENCE_ROLE_SET = new Set(["policy_wording", "product_summary", "benefit_guide", "brochure", "policy_illustration", "claim_form", "welcome_letter"]);
@@ -277,7 +282,7 @@ export function titleRoles(pages: Page[], productNames: (string | null | undefin
 export function plausibleRole(role: PolicyExtraction["documentRole"], fullText: string, pages?: Page[], productNames: (string | null | undefined)[] = []): PolicyExtraction["documentRole"] {
   if (!role) return role;
   if (PAYMENT_ROLES.has(role) && !PAYMENT_WORDS.test(fullText)) return null;
-  const particulars = PERSONAL_WORDS.test(fullText) && /\b(?:policy|certificate|rider)\s+(?:no\.?|number)(?![a-z])/i.test(fullText);
+  const particulars = (PERSONAL_WORDS.test(fullText) || NAMED_EMPLOYEE.test(fullText)) && /\b(?:policy|certificate|rider)\s+(?:no\.?|number)(?![a-z])/i.test(fullText);
   if (PERSONAL_ROLES.has(role) && !particulars) return null;
   // Generic wording never prints one person's particulars and policy number.
   if (REFERENCE_ROLE_SET.has(role) && particulars) return null;
