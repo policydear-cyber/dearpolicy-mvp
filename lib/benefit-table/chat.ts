@@ -2021,11 +2021,14 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
   for (const entry of plans.values()) for (const w of shared) entry.words.delete(w);
   // A period word inside a shown plan's own name ("Marine Cargo Annual") is part of the name, never a period the clause
   // states (TE2 #1039): the name written out in full is read without it.
-  const namePeriodWords = [...plans.keys()].flatMap((k) => {
+  // The name is replaced by a token of its own that names that plan alone, so "Monthly Income Plan is paid monthly" is still
+  // about that plan, whose row may print another period (TE2 #1044: with "Monthly" dropped, "Income Plan" named nothing).
+  const namePeriodWords = [...plans.keys()].flatMap((k, i) => {
     const tokens = k.match(/[\p{L}\d]+/gu) ?? ([] as string[]);
     if (tokens.length < 2 || !tokens.some((t) => periodsIn(t).size)) return [];
-    return [{ re: new RegExp(`(?<![\\p{L}\\d])${tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^\\p{L}\\d]+")}(?![\\p{L}\\d])`, "giu"),
-      plain: tokens.filter((t) => !periodsIn(t).size).join(" ") }];
+    const plain = `zqplan${i}`;
+    plans.get(k)!.words.add(plain);
+    return [{ re: new RegExp(`(?<![\\p{L}\\d])${tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^\\p{L}\\d]+")}(?![\\p{L}\\d])`, "giu"), plain }];
   });
   const withoutNamePeriods = (c: string) => namePeriodWords.reduce((t, n) => t.replace(n.re, n.plain), c);
   // A plan named only by its insurer ("Charmaine's AIA, Manulife and Prudential policies are paid monthly"; live 17 Dec,
@@ -2061,14 +2064,15 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
   // says how often that plan's premium is paid, with no premium word (TE2 #1035). Only when every word before the verb is
   // the plan's own name or a determiner: "PruFlexiCash's income is paid monthly" is a payout, never a premium.
   const nameText = [...plans.keys()].map((k) => k.replace(/[^\p{L}\d]+/gu, ""));
-  const PLAN_PAID = /^(.*?)\b(?:is|are|gets?|(?:will|must|should|can|may)\s+be)\s+(?:\w+\s+)?(?:paid(?!\s+out\b)|payable|due|charged|billed|deducted)\b/i;
+  // Or "is/are <period>" ending the clause ("Singlife plans are monthly", TE2 #1044); "is monthly income" is a payout.
+  const PLAN_PAID = /^(.*?)\b(?:(?:is|are|gets?|(?:will|must|should|can|may)\s+be)\s+(?:\w+\s+)?(?:paid(?!\s+out\b)|payable|due|charged|billed|deducted)\b|(?:is|are)\s+(?:(?:paid|payable|billed)\s+)?(?:monthly|yearly|annually|quarterly|half[- ]yearly|semi[- ]annually|weekly|fortnightly)\s*[.;,!]?\s*$)/i;
   const SUBJECT_FILLER = /^(?:and|but|so|while|although|though|the|your|you|my|our|her|his|their|its|this|that|these|those|plan|plans|policy|policies|both|all|each|s)$/;
   const planSubject = (c: string) => {
     const m = PLAN_PAID.exec(c.trim());
     if (!m || !plans.size) return false;
     const tokens = (m[1].toLowerCase().match(/[\p{L}\d]+/gu) ?? []).filter((t) => !SUBJECT_FILLER.test(t) && !members.some((n) => n.toLowerCase().split(/\s+/).includes(t)));
     if (!tokens.length || tokens.length > 5) return false;
-    const ofName = (t: string) => nameText.some((n) => n.includes(t)) || (t.length >= 6 && [...plans.values()].some((e) => [...e.words].some((w) => w.endsWith(t))));
+    const ofName = (t: string) => /^zqplan\d+$/.test(t) || nameText.some((n) => n.includes(t)) || (t.length >= 6 && [...plans.values()].some((e) => [...e.words].some((w) => w.endsWith(t))));
     return tokens.every(ofName) && (tokens.some((t) => sharedPlans.has(t))
       || [...plans.values()].some((e) => [...e.words].some((w) => tokens.join("").includes(w) || tokens.some((t) => t.length >= 6 && w.endsWith(t)))));
   };
