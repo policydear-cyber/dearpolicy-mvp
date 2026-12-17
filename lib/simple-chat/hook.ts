@@ -519,7 +519,7 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
       answer.statements = noteLapsedOfKind(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
       // A person's printed premiums the answer shows no card for, beside the ones it shows, are named (live 17 Dec,
       // recheck-17dec-1047). Not when the question is about one plan: the person's other plans are not part of it.
-      const notShown = premiumAboutOnePlan(message) || namesOneProduct(message, household) ? null : premiumsNotShownNote(premiumsNotShown(rows!, Object.entries(fromRows.report.cards ?? {}).filter(([, c]) => answer.statements!.some((st) => st.amount && st.text === c.text)).map(([id]) => id)));
+      const notShown = premiumAboutOnePlan(message) || namesOneProduct(message, household) ? null : premiumsNotShownNote(premiumsNotShown(rows!, Object.entries(fromRows.report.cards ?? {}).filter(([, c]) => answer.statements!.some((st) => st.amount && st.text === c.text)).map(([id]) => id), [answer.summary, answer.bottomLine ?? "", ...answer.statements!.filter((st) => st.id !== PREMIUMS_NOT_SHOWN_ID).map((st) => st.text), ...(answer.nextSteps ?? [])].join(" ")));
       if (notShown && !answer.statements.some((st) => st.id === PREMIUMS_NOT_SHOWN_ID)) answer.statements = [...answer.statements, { id: PREMIUMS_NOT_SHOWN_ID, kind: "uncertainty", text: notShown, fullText: notShown, conditions: [] }];
     }
     mark("row_notes");

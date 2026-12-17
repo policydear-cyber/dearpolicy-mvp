@@ -47,8 +47,40 @@ test("two people: one sentence part each", () => {
   assert.match(premiumsNotShownNote(two)!, /Orion Saver \(PW9\) and Kestrel Flexi \(Ann Lim\); Ben Shield \(Ben Lim\)\./);
 });
 test("no cards at all: nothing", () => { assert.deepEqual(premiumsNotShown(rows, []), []); assert.equal(premiumsNotShownNote([]), null); });
+test("live 17 Dec, recheck-17dec-1052: no broken bracket, no plan sharing a word with a card, none the answer already names", () => {
+  const live = [
+    row("A1", "p1", "Cara Ong", "READYBUILDER 10", { benefit: "PREMIUM, MONTHLY" }),
+    row("A2", "p1", "Cara Ong", "ReadyBuilder Regular Premium"),
+    row("A3", "p1", "Cara Ong", "PruFlexiCash Protection Plus (7th Series) (EJ7)"),
+    row("A4", "p1", "Cara Ong", "PruLink Enhanced Protector (PW9)"),
+    row("A5", "p1", "Cara Ong", "Kestrel Saver (2nd edition, 10-pay)"),
+  ];
+  assert.deepEqual(premiumsNotShown(live, ["A1"]).map((x) => x.plan), ["PruFlexiCash Protection Plus (EJ7)", "PruLink Enhanced Protector (PW9)", "Kestrel Saver"]);
+  // Named by a word of its own in the answer's words: not again; a generic word ("Protection", "Plus") names nothing.
+  const said = "Cara's PruLink Enhanced Protector prints premiums without saying how often. Every plan has protection plus a premium.";
+  assert.deepEqual(premiumsNotShown(live, ["A1"], said).map((x) => x.plan), ["PruFlexiCash Protection Plus (EJ7)", "Kestrel Saver"]);
+});
+test("one shared word never hides a plan: brand words, and answer words said of other things (TE2 #1055)", () => {
+  const person = (id: string, product: string) => row(id, "p1", "Cara Ong", product);
+  const brands = [person("B1", "Singlife Shield Plan"), person("B2", "Singlife Flexi Life"), person("B3", "GREAT Eastern Supreme Health"), person("B4", "GREAT Critical Cover"),
+    person("B5", "HSBC Life Shield"), person("B6", "HSBC Life Wealth Voyage")];
+  assert.deepEqual(premiumsNotShown(brands, ["B1", "B3", "B5"]).map((x) => x.plan), ["Singlife Flexi Life", "GREAT Critical Cover", "HSBC Life Wealth Voyage"]);
+  const plans = [person("C0", "Harbour Secure"), person("C1", "Monthly Critical Illness Cover"), person("C2", "Annual Travel"), person("C3", "Hospital Cash Plus"),
+    person("C4", "Flexi Saver"), person("C5", "Kestrel Income Builder"), person("C6", "Accident Guard")];
+  const said = "You pay S$100 monthly. The annual premium is below. Cash is paid for each day in hospital. A flexible saver plan gives monthly income after an accident.";
+  assert.deepEqual(premiumsNotShown(plans, ["C0"], said).map((x) => x.plan), ["Monthly Critical Illness Cover", "Annual Travel", "Hospital Cash Plus", "Flexi Saver", "Kestrel Income Builder", "Accident Guard"]);
+  // A rider of a carded plan with its own printed premium is its own plan: "rider" is a word of its own (TE2 #1055 LOW).
+  assert.deepEqual(premiumsNotShown([person("D1", "Harbour Secure 2"), person("D2", "Harbour Secure Rider")], ["D1"]).map((x) => x.plan), ["Harbour Secure Rider"]);
+  // Another code or number, or one more word of its own, is another plan (Critic #1055).
+  for (const [carded, other] of [["PruLink PW9", "PruLink PW7"], ["Orion Saver 20 (PW9)", "Orion Saver 10 (PW7)"], ["Hospital Cash Plus", "Hospital Cash"], ["AIA Pro Lifetime Protector", "AIA Pro Lifetime Protector Plus"]]) {
+    assert.deepEqual(premiumsNotShown([person("E1", carded), person("E2", other)], ["E1"]).length, 1, `${carded} / ${other}`);
+  }
+  // The plan's own words side by side in the answer name it.
+  assert.deepEqual(premiumsNotShown(plans, ["C0"], "Your Hospital Cash Plus premium is printed without a frequency.").map((x) => x.plan).includes("Hospital Cash Plus"), false);
+});
 test("the chat wires it after the row notes, only for cards still shown, never for a one-plan question", () => {
   const hook = readFileSync("lib/simple-chat/hook.ts", "utf8");
+  assert.match(hook, /\.map\(\(\[id\]\) => id\), \[answer\.summary, answer\.bottomLine \?\? "", \.\.\.answer\.statements!\.filter\(\(st\) => st\.id !== PREMIUMS_NOT_SHOWN_ID\)\.map\(\(st\) => st\.text\), \.\.\.\(answer\.nextSteps \?\? \[\]\)\]\.join\(" "\)\)\)/);
   assert.match(hook, /premiumAboutOnePlan\(message\) \|\| namesOneProduct\(message, household\) \? null : premiumsNotShownNote\(premiumsNotShown\(rows!, Object\.entries\(fromRows\.report\.cards \?\? \{\}\)\.filter\(\(\[, c\]\) => answer\.statements!\.some\(\(st\) => st\.amount && st\.text === c\.text\)\)/);
 });
 console.log(`premiums not shown: ${passed} passed, ${failures.length} failed`);
