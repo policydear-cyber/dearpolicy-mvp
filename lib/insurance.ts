@@ -39,10 +39,15 @@ export function normalizeCoverageCategory(value: string) {
   if (/careshield|long.?term care/.test(v)) return "Long-term Care";
   if (/travel/.test(v)) return "Travel";
   if (/home|contents/.test(v)) return "Home";
-  if (/motor|car/.test(v)) return "Motor";
+  // "car" as a word: "Care", "ElderCare" or "Life Care Plus" is never motor cover.
+  if (/motor|\bcars?\b|vehicle/.test(v)) return "Motor";
   if (/investment|\bilp\b/.test(v)) return "Investment";
   if (/saving|endowment/.test(v)) return "Savings";
   if (/death|term life|whole life|group term life/.test(v)) return "Death";
+  // A cover filed under its plan's kind ("Life", "Life Assurance", "Basic Life Cover", "Term Assurance") pays on death: off
+  // the extraction's list, it was kept as "Life" and never counted, so a person's death cover showed as not covered (TE2
+  // round 49 #2). Only a label that is nothing but the life kind: "Life Care", "Lifetime" or "PRUlife" stay as they are.
+  if (/^(?:(?:basic|group|term|personal) )?life(?: (?:cover|coverage|insurance|assurance|benefit|sum (?:assured|insured)))?$|^term (?:assurance|insurance)$/.test(v.trim())) return "Death";
   return value.trim() || "Other";
 }
 
