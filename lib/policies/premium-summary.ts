@@ -64,6 +64,9 @@ export type PremiumSummary = { monthly: number; annual: number; cashAnnual: numb
   countedElsewhere?: { name: string; owner: string }[];
   /** Premiums the record says are one-off (PremiumItem.oneOff): listed, never in the totals or treated as missing. */
   oneOff: PremiumItem[];
+  /** Premiums read from a document that prints the policy lapsed (printedPolicyLapse): never in the totals; listed so a
+   * premium answer can say why each is left out (TE2 on #1017). */
+  lapsed?: PremiumItem[];
   /** Premiums for a short period with no frequency (PremiumItem.shortPeriod): left out of the totals, and named in the note. */
   shortPeriod: PremiumItem[];
   /** Premiums whose printed frequency names neither a recurring period nor a one-off (PremiumItem.unclearFrequency): left
@@ -928,6 +931,6 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     : null;
   const tableNote = tableLeftOutNote(tableLeftOut, unsaid, !!(missingNote || shortNote || unclearNote));
   const note = [missingNote, shortNote, unclearNote, tableNote, elsewhereNote].filter(Boolean).join(" ") || null;
-  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut),
+  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, lapsed: summariseRecords(lapsedRows), shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut),
     ...(tableLeftOut.length && tableLeftOut.every((x) => x.why === "employer_paid") && !missing.length && !unclear.length && !items.length && !oneOff.length ? { employerPaidOnly: true, ...(note === tableNote ? { employerPaidLine: employerPaidLine(tableLeftOut.map((x) => x.name)) } : {}) } : {}) };
 }

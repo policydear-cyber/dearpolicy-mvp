@@ -13,6 +13,11 @@ import { printedReinstatement, printedStatus } from "@/lib/chat/policy-status";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
 
 const POLICY_LAPSED = /\b(?:this|the|your)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:has\s+)?lapsed\b/i;
+/** A schedule's status field for the policy itself: "Policy status: Lapsed", "Status of policy - Lapsed", "Plan status Lapsed"
+ * (TE2 round 46: a junior plan printing "Policy status: Lapsed on 1 March 2026 for non-payment of premium." was counted on
+ * Premiums and shown as live cover). Only the policy's, plan's, contract's or cover's own status; a rider's or benefit's
+ * status field is not the policy lapsing. */
+const STATUS_LAPSED = /(?:^|[\n.;]\s*)(?:(?:policy|plan|contract|cover(?:age)?)\s+status|status\s+of\s+(?:the\s+)?(?:policy|plan|contract|cover(?:age)?))\s*[:\-–]?\s*lapsed\b/i;
 const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
 const PART_OF_POLICY = /\b(?:riders?|benefits?|supplementary|add-?on)\b/i;
 const PART_AFTER = /\b(?:in\s+respect\s+of|for|as\s+(?:regards|to)|only|in\s+relation\s+to)\s+(?:(?:the|its|your|this|any|each)\s+)?(?:(?!and\b)[\w'-]+\s+){0,3}?(?:riders?|benefits?|supplementary|add-?on)\b/i;
@@ -64,6 +69,11 @@ export function lapseIsFor(lapse: PrintedLapse | null, item: LapseItem, all: Lap
   return !!ownProduct && here(item) && !items.some((i) => squash(i.product) !== ownProduct && !!squash(i.product) && here(i));
 }
 
+/** A page's lines with a mid-sentence wrap joined (the next line starts in lower case), and a status label printed alone on its
+ * line ("Policy Status" over "Lapsed on 1 March 2026", a form's label column) joined to the value on the next line. */
+const STATUS_LABEL_LINE = /(^|\n)([ \t]*(?:(?:policy|plan|contract|cover(?:age)?)\s+status|status\s+of\s+(?:the\s+)?(?:policy|plan|contract|cover(?:age)?))[ \t]*[:\-–]?)[ \t]*\n(?=[ \t]*lapsed\b)/gi;
+const joined = (text: string) => text.replace(STATUS_LABEL_LINE, "$1$2 ").replace(/\n(?=[ \t]*[a-z])/g, " ");
+
 export function printedPolicyLapse(pages: { page: number; text: string }[]): PrintedLapse | null {
   if (!pages.length) return null;
   const status = printedStatus(pages, null, "9999-12-31");
@@ -74,8 +84,9 @@ export function printedPolicyLapse(pages: { page: number; text: string }[]): Pri
   // apart, except a line wrapped mid-sentence (the next line starts in lower case), so a heading or benefit row above it
   // ("Inpatient Hospital Benefit") is never part of it.
   if (!status.printed) return null;
-  const said = new RegExp(POLICY_LAPSED.source + String.raw`\s+on\s+` + status.printed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, String.raw`\s+`), "i");
-  const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/));
+  const on = String.raw`\s+on\s+` + status.printed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, String.raw`\s+`);
+  const said = new RegExp(`(?:${POLICY_LAPSED.source}|${STATUS_LAPSED.source})` + on, "i");
+  const sentences = pages.flatMap((p) => joined(p.text).split(/\n|(?<=[.!?])\s+/));
   const stated = sentences.find((x) => said.test(x));
   // What lapsed is said before "lapsed", or after it as "in respect of / for / only" a rider or benefit; "...and all
   // benefits ceased" after it is the lapse's effect, not what lapsed (TE2 #965).
@@ -85,6 +96,6 @@ export function printedPolicyLapse(pages: { page: number; text: string }[]): Pri
   if (pages.some((p) => STILL_IN_FORCE.test(p.text))) return null;
   const back = printedReinstatement(pages);
   if (back && status.date && back.iso >= status.date) return null;
-  const home = pages.find((p) => said.test(p.text.replace(/\n(?=[ \t]*[a-z])/g, " ")));
+  const home = pages.find((p) => said.test(joined(p.text)));
   return { date: status.date, printed: status.printed, page: home?.page ?? status.page, pageText: home?.text ?? "" };
 }
