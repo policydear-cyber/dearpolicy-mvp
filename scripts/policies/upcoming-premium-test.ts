@@ -1,0 +1,111 @@
+/** A premium that starts after today is the next premium, not today's cost (TE2 round 47 #1: a renewal notice printing
+ * "Renewal premium from 1 February 2027: S$90.00 monthly (now: S$85.00)" replaced the S$85.00 paid now on Premiums in
+ * December). Runs the real summarisePremiums against a real, disposable PostgreSQL for a made-up household:
+ *   - while the schedule's started premium is on file, it is counted and the renewal's is named with its start, on
+ *     Premiums and in chat's total (old workflow);
+ *   - the renewal's premium is never taken for the policy's premium, whichever record was written last;
+ *   - a policy whose only premium starts later keeps it (nothing to count in its place), as before;
+ *   - a renewal whose start has passed is the current premium, as before;
+ *   - a different policy number is a different policy: never held back.
+ * No real household or insurer; no model call; no paid call.
+ *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run -s policies:upcoming-premium-test */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+
+const url = process.env.DATABASE_URL ?? "";
+if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
+  console.log("upcoming premium: skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL to run)");
+  process.exit(0);
+}
+delete process.env.DEARPOLICY_BENEFIT_TABLE;
+for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
+
+let passed = 0; const failures: string[] = [];
+async function test(name: string, fn: () => Promise<void>) {
+  try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); }
+}
+// Dates far from today, so the test reads the same on any day it runs.
+const PAST = "2020-02-01", FUTURE = "2099-02-01";
+
+async function main() {
+  const { query } = await import("@/lib/db/client");
+  const { summarisePremiums } = await import("@/lib/policies/premium-summary");
+  const { noteParts } = await import("@/lib/format/premium-note");
+  const { premiumAnswer } = await import("@/lib/chat/premium-answer");
+  async function household(name: string) {
+    const id = randomUUID();
+    await query("INSERT INTO accounts(id,name) VALUES($1,$2)", [id, "Test household " + name]);
+    const memberId = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,'spouse') RETURNING id", [id, name])).rows[0].id;
+    return { id, member: { id: memberId, display_name: name, preferred_name: null, relationship: "spouse" } };
+  }
+  async function doc(h: { id: string; member: { id: string } }, o: { product: string; number: string; role: string; start: string; amount: number }) {
+    const pid = randomUUID();
+    await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority,effective_date)
+      VALUES($1,$2,$3,$4,'Example Life Co',$5,'Critical illness',$6,$6,'ready','scan_clean',true,$7,95,$8)`, [pid, h.id, h.member.id, o.product, o.number, `${pid}.pdf`, o.role, o.start]);
+    await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, h.member.id, h.id]);
+    await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [h.id, pid, `${o.product}\nPolicy no. ${o.number}\nPremium: S$${o.amount.toFixed(2)} monthly`]);
+    await query("INSERT INTO premium_records(account_id,policy_id,family_member_id,amount,currency,frequency,source_document_id,source_page,policy_number,product_name,insurer) VALUES($1,$2,$3,$4,'SGD','Monthly',$2,1,$5,$6,'Example Life Co')",
+      [h.id, pid, h.member.id, o.amount, o.number, o.product]);
+    return pid;
+  }
+  const accounts: string[] = [];
+  try {
+    for (const order of ["schedule first", "renewal first"] as const) {
+      const h = await household("Lena " + order); accounts.push(h.id);
+      const schedule = () => doc(h, { product: "Example CI Plan", number: "CI-77310", role: "personal_schedule", start: PAST, amount: 85 });
+      const renewal = () => doc(h, { product: "Example CI Plan", number: "CI-77310", role: "renewal_statement", start: FUTURE, amount: 90 });
+      if (order === "schedule first") { await schedule(); await renewal(); } else { await renewal(); await schedule(); }
+      await test(`today's premium counts and next year's is named, not counted (${order})`, async () => {
+        const s = await summarisePremiums(h.id, h.member);
+        assert.deepEqual(s.items.map((i) => [i.amount, Math.round(i.annual)]), [[85, 1020]], JSON.stringify(s.items.map((i) => [i.amount, i.source_role])));
+        assert.equal(Math.round(s.annual), 1020);
+        assert.deepEqual((s.upcoming ?? []).map((i) => i.amount), [90]);
+        assert.ok(s.note && noteParts(s.note).some((p) => p.names === "Example CI Plan at S$90.00 monthly from 1 February 2099" && /starts after today/.test(p.rest)), String(s.note));
+        assert.deepEqual(s.missing, []);
+      });
+      await test(`chat's total is today's premium and names next year's with its start (${order})`, async () => {
+        const a = await premiumAnswer({ accountId: h.id, people: [h.member], question: "How much does Lena pay in premiums a year?" });
+        const text = [a.summary, ...(a.details ?? [])].join("\n");
+        assert.match(a.summary, /S\$1,020/, text);
+        assert.match(text, /Not included:[^\n]*Example CI Plan — S\$90(?:\.00)? monthly from 1 February 2099, which has not started yet/, text);
+        assert.ok(!/S\$1,080/.test(text), text);
+      });
+    }
+    {
+      const h = await household("Ari"); accounts.push(h.id);
+      await doc(h, { product: "Example Term", number: "TM-55001", role: "personal_schedule", start: FUTURE, amount: 40 });
+      await test("a policy whose only premium starts later keeps it, as before", async () => {
+        const s = await summarisePremiums(h.id, h.member);
+        assert.deepEqual(s.items.map((i) => i.amount), [40]);
+        assert.equal(s.upcoming, undefined);
+      });
+    }
+    {
+      const h = await household("Bo"); accounts.push(h.id);
+      await doc(h, { product: "Example CI Plan", number: "CI-88001", role: "personal_schedule", start: "2019-02-01", amount: 85 });
+      await doc(h, { product: "Example CI Plan", number: "CI-88001", role: "renewal_statement", start: PAST, amount: 90 });
+      await test("a renewal whose start has passed is the current premium, as before", async () => {
+        const s = await summarisePremiums(h.id, h.member);
+        assert.ok(s.items.some((i) => i.amount === 90), JSON.stringify(s.items.map((i) => i.amount)));
+        assert.equal(s.upcoming, undefined);
+      });
+    }
+    {
+      const h = await household("Cy"); accounts.push(h.id);
+      await doc(h, { product: "Example CI Plan", number: "CI-91001", role: "personal_schedule", start: PAST, amount: 85 });
+      await doc(h, { product: "Example Hospital Plan", number: "HP-91002", role: "personal_schedule", start: FUTURE, amount: 30 });
+      await test("a later-starting premium of a different policy is never held back by another policy's", async () => {
+        const s = await summarisePremiums(h.id, h.member);
+        assert.deepEqual(s.items.map((i) => i.amount).sort(), [30, 85]);
+        assert.equal(s.upcoming, undefined);
+      });
+    }
+  } finally {
+    for (const id of accounts) await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined);
+  }
+  if (failures.length) { console.error(`upcoming premium: ${passed} passed, ${failures.length} failed`); for (const f of failures) console.error("  FAIL " + f); process.exit(1); }
+  console.log(`upcoming premium: ${passed} passed`);
+  process.exit(0);
+}
+main().catch((e) => { console.error(e); process.exit(1); });

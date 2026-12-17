@@ -117,8 +117,8 @@ async function main() {
       await db.query("INSERT INTO policy_chunks(account_id,family_member_id,policy_id,page_start,page_end,text) VALUES($1,$2,$3,$4,$4,$5)", [H, mei.id, docId, p.pageNumber, p.text]);
     }
   };
-  await addDoc(SCHED, "ShieldCare Premier", "MMA-ISP-7730152", schedulePages, "2026-04-01", "2027-03-31", "Private hospital");
-  await addDoc(RENEW, "ShieldCare Premier", "MMA-ISP-7730152", renewalPages, "2027-04-01", null, null);
+  await addDoc(SCHED, "ShieldCare Premier", "MMA-ISP-7730152", schedulePages, "2025-04-01", "2026-03-31", "Private hospital");
+  await addDoc(RENEW, "ShieldCare Premier", "MMA-ISP-7730152", renewalPages, "2026-04-01", null, null);
   await addDoc(TERM, "TermSecure 20", "TS-20-5531", [{ pageNumber: 1, text: "TermSecure 20 certificate for Tan Mei Ling.\nDeath benefit\tS$200,000" }], "2025-01-01", null, null);
 
   // Typed rows as the round-5 ingestion stores them: one per tier column; the

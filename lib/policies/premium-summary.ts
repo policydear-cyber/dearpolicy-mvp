@@ -16,7 +16,7 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { SHORT_TERM_DAYS, samePolicyNumber, type PersonCover } from "@/lib/benefit-table/assemble";
 import { isRiderOwnPremium, sameRiderName } from "@/lib/policies/rider-premium";
-import { printedDay } from "@/lib/benefit-table/dates";
+import { printedDay, singaporeDay } from "@/lib/benefit-table/dates";
 import { longDate, printedStatus } from "@/lib/chat/policy-status";
 import { lapseIsFor, printedPolicyLapse, type PrintedLapse } from "@/lib/policies/printed-lapse";
 import { canonicalDeathInsurer } from "@/lib/claims/death-evidence";
@@ -64,6 +64,9 @@ export type PremiumSummary = { monthly: number; annual: number; cashAnnual: numb
   countedElsewhere?: { name: string; owner: string }[];
   /** Premiums the record says are one-off (PremiumItem.oneOff): listed, never in the totals or treated as missing. */
   oneOff: PremiumItem[];
+  /** Premiums whose document starts after today (a renewal notice's next premium, a policy not yet started): never in
+   * today's totals; the note names each with its start (TE2 round 47 #1). */
+  upcoming?: PremiumItem[];
   /** Premiums read from a document that prints the policy lapsed (printedPolicyLapse): never in the totals; listed so a
    * premium answer can say why each is left out (TE2 on #1017). */
   lapsed?: PremiumItem[];
@@ -204,6 +207,19 @@ function coverPeriod(row: Pick<PremiumRecordRow, "period_start" | "period_end" |
   if (row.period_start && row.period_end) return [row.period_start, row.period_end];
   if (!row.period_start && !row.period_end && row.document_start && row.document_end) return [row.document_start, row.document_end];
   return [null, null];
+}
+/** When a premium record's premium starts: its own period's start, else its document's printed start (a renewal notice's
+ * "from 1 February 2027"). ISO date or null. */
+function startOfRecord(row: Pick<PremiumRecordRow, "period_start" | "document_start">): string | null {
+  const iso = (x: string | null | undefined) => (x && /^\d{4}-\d{2}-\d{2}/.test(x) ? x.slice(0, 10) : null);
+  return iso(row.period_start) ?? iso(row.document_start);
+}
+/** A premium that starts after today (an ISO date, Singapore): the next premium, not today's cost. A payment already made
+ * (a receipt's payment date on or before today) is never one. */
+export function startsAfter(row: Pick<PremiumRecordRow, "period_start" | "document_start" | "payment_date">, todayIso: string): boolean {
+  if (row.payment_date && row.payment_date.slice(0, 10) <= todayIso) return false;
+  const start = startOfRecord(row);
+  return !!start && start > todayIso;
 }
 export function summariseRecords(rows: PremiumRecordRow[]): PremiumItem[] {
   // rows arrive newest first: the latest record of each premium component.
@@ -427,7 +443,7 @@ export function tableLeftOutNote(tableLeftOut: TableLeftOut[], unsaid: Map<strin
  * `today` is a day count in Singapore (lib/benefit-table/dates.ts singaporeDay). `leftOut` names every premium left out for
  * being unsure, with why, for the note: an unsure drop is never silent, so the total never looks complete without it. */
 export function tablePremiumItems(covers: TablePremiumCover[], records: RecordKey[], member: { id: string }, today: number,
-  documents: Map<string, TablePremiumDocument> = new Map()): { items: PremiumItem[]; leftOut: TableLeftOut[]; unsaid: Map<string, Unsaid> } {
+  documents: Map<string, TablePremiumDocument> = new Map()): { items: PremiumItem[]; leftOut: TableLeftOut[]; unsaid: Map<string, Unsaid>; upcoming: PremiumItem[] } {
   const seen = new Set<string>(), leftOut: TableLeftOut[] = [];
   // The one thing a left-out premium's document does not say, when it is only one: the note then names it exactly.
   const unsaid = new Map<string, Unsaid | null>();
@@ -550,10 +566,18 @@ export function tablePremiumItems(covers: TablePremiumCover[], records: RecordKe
     const starts = [printedDay(c.startDate ?? null), printedDay(c.documentPeriodFrom ?? null)].filter((x): x is number => x != null);
     return starts.length ? Math.max(...starts) : null;
   };
-  const items: PremiumItem[] = [];
-  for (const { cover, name, item } of found) {
-    const others = found.filter((o) => o.cover.source.documentId !== cover.source.documentId
-      && samePolicy({ number: o.cover.policyNumber ?? null, product: o.cover.product }, { number: cover.policyNumber ?? null, product: cover.product }) !== "different");
+  const items: PremiumItem[] = [], upcoming: PremiumItem[] = [];
+  // A version whose printed period starts after today (next year's schedule, uploaded early) is that policy's next premium:
+  // while a version that has started is on file, that one is counted and the next is named with its start (TE2 round 47 #1).
+  const started = (c: TablePremiumCover) => { const st = startOf(c); return st == null || st <= today; };
+  const versionsOf = (f: (typeof found)[number], how: "sure" | "any") => found.filter((o) => o.cover.source.documentId !== f.cover.source.documentId
+    && (how === "sure" ? samePolicy({ number: o.cover.policyNumber ?? null, product: o.cover.product }, { number: f.cover.policyNumber ?? null, product: f.cover.product }) === "same"
+      : samePolicy({ number: o.cover.policyNumber ?? null, product: o.cover.product }, { number: f.cover.policyNumber ?? null, product: f.cover.product }) !== "different"));
+  const next = new Set(found.filter((f) => !started(f.cover) && versionsOf(f, "sure").some((o) => started(o.cover) && startOf(o.cover) != null)));
+  for (const f of found) {
+    const { cover, name, item } = f;
+    if (next.has(f)) { upcoming.push({ ...item, period_start: isoOfDay(startOf(cover)!) }); continue; }
+    const others = versionsOf(f, "any").filter((o) => !next.has(o));
     if (!others.length) { items.push(item); continue; }
     // Only documents that are surely one policy (samePolicy "same") are versions; a "maybe" (one product name, no numbers)
     // may be two real policies, so neither is chosen (Critic R455).
@@ -564,7 +588,7 @@ export function tablePremiumItems(covers: TablePremiumCover[], records: RecordKe
     else leftOut.push({ name, why: "two_documents" });
   }
   return { items, leftOut: leftOut.filter((x, i) => leftOut.findIndex((y) => y.name === x.name && y.why === x.why) === i),
-    unsaid: new Map([...unsaid].filter((e): e is [string, Unsaid] => e[1] != null)) };
+    unsaid: new Map([...unsaid].filter((e): e is [string, Unsaid] => e[1] != null)), upcoming };
 }
 
 /** This person's policies the benefit table shows from a current personal schedule or certificate, but for which no premium
@@ -794,19 +818,35 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   // Coverage uses (DC 22 Nov; TE2 round 37 #2: Coverage showed "Premium USD 85 monthly" while Premiums said "currency
   // unknown" and added nothing up).
   await fillHouseholdCurrency(accountId, r.rows);
-  let fromTable: PremiumItem[] = [], tableLeftOut: TableLeftOut[] = [], unsaid = new Map<string, Unsaid>();
+  // A premium from a document that starts after today, or a record whose own period starts after today, is the next
+  // premium, not today's cost (TE2 round 47 #1: a renewal notice "from 1 February 2027: S$90.00 monthly" replaced the
+  // S$85.00 paid now on Premiums in December). It is kept out of every step below, so today's premium of that policy is
+  // counted and it is never taken for that policy's premium; the note names it with its start, never silently.
+  // Only while a premium of the same policy (its number) that has started is on file: a policy with no other premium
+  // keeps the one it has, as the table path does (a first premium due before cover starts is counted).
+  const todayIso = isoOfDay(table?.today ?? singaporeDay(new Date()));
+  const later = r.rows.filter((row) => startsAfter(row, todayIso));
+  const startedNumbers = new Set([
+    ...r.rows.filter((row) => !later.includes(row)).map((row) => normalizedIdentifier(row.policy_number)),
+    ...(table?.covers ?? []).filter((c) => c.premium != null && c.premium > 0 && !gone(c)).filter((c) => {
+      const starts = [printedDay(c.startDate ?? null), printedDay(c.documentPeriodFrom ?? null)].filter((x): x is number => x != null);
+      return starts.length > 0 && Math.max(...starts) <= table!.today;
+    }).map((c) => normalizedIdentifier(c.policyNumber ?? null)),
+  ].filter((n): n is string => !!n && n.length >= 5));
+  const upcomingRows = later.filter((row) => { const n = normalizedIdentifier(row.policy_number); return !!n && startedNumbers.has(n); });
+  if (upcomingRows.length) r.rows = r.rows.filter((row) => !upcomingRows.includes(row));
+  let fromTable: PremiumItem[] = [], tableUpcoming: PremiumItem[] = [], tableLeftOut: TableLeftOut[] = [], unsaid = new Map<string, Unsaid>();
   let documents = new Map<string, TablePremiumDocument>();
   if (table?.covers.length) {
     const ids = [...new Set(table.covers.map((c) => c.source.documentId))];
     // Only current documents: a premium from a deleted or superseded one is never counted (no row, so it is left out below).
     const docs = await query<{ id: string; insurer: string | null; policy_number: string | null; expiry: string | null }>(`SELECT p.id::text AS id,p.insurer,p.policy_number,p.renewal_or_expiry_date::text AS expiry FROM policies p WHERE p.account_id=$1 AND p.id::text=ANY($2::text[]) AND ${activePredicate("p")} AND p.superseded_at IS NULL`, [accountId, ids]);
     const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) ORDER BY page_number`, [accountId, ids]);
-    const todayIso = isoOfDay(table.today);
     documents = new Map(docs.rows.map((d) => [d.id, { insurer: d.insurer, policyNumber: d.policy_number,
       employerPaid: employerPaysPremium(pages.rows.filter((p) => p.policy_id === d.id).map((p) => p.text).join("\n")),
       endedPages: pages.rows.filter((p) => p.policy_id === d.id && ENDED_WORDS.test(p.text)).map((p) => p.page_number),
       lapsedOrEnded: ["lapsed"].includes(printedStatus(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text })), d.expiry, todayIso).state) }]));
-    ({ items: fromTable, leftOut: tableLeftOut, unsaid } = tablePremiumItems(table.covers.filter((c) => documents.has(c.source.documentId)), r.rows, member, table.today, documents));
+    ({ items: fromTable, leftOut: tableLeftOut, unsaid, upcoming: tableUpcoming } = tablePremiumItems(table.covers.filter((c) => documents.has(c.source.documentId)), r.rows, member, table.today, documents));
   }
   // A shared premium counted under another member is named as counted there, never added again here.
   // Only a premium the payer's total really counts (a stated currency and a recurring frequency) is said to be counted
@@ -864,6 +904,8 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
       if ([...ids].some((id) => premiumRead.has(id))) return false;
       // Its premium was read and left out as lapsed (said in the left-out note): not also "missing".
       if (lapsedRows.some((row) => (row.record_doc_id && ids.has(row.record_doc_id)) || (row.policy_id && ids.has(row.policy_id)))) return false;
+      // Its premium was read from a document that starts later (said in the note): not "no premium is printed" either.
+      if (upcomingRows.some((row) => (row.record_doc_id && ids.has(row.record_doc_id)) || (row.policy_id && ids.has(row.policy_id)))) return false;
       // A policy known only from general wording (a wording, product summary, benefit guide or brochure filed for someone)
       // has no premium of its own to print: it is never said to be missing one.
       if (c.documents.length && c.documents.every((d) => WORDING_ROLES.has(d.document_role ?? ""))) return false;
@@ -930,7 +972,11 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
       ": how often " + (unclear.length === 1 ? "it is" : "they are") + " paid is not plain, so " + (unclear.length === 1 ? "it is" : "they are") + " not counted as a recurring cost."
     : null;
   const tableNote = tableLeftOutNote(tableLeftOut, unsaid, !!(missingNote || shortNote || unclearNote));
-  const note = [missingNote, shortNote, unclearNote, tableNote, elsewhereNote].filter(Boolean).join(" ") || null;
-  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, lapsed: summariseRecords(lapsedRows), shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut),
+  const upcoming = [...summariseRecords(upcomingRows), ...tableUpcoming];
+  const upcomingNote = upcoming.length ? "The total " + (missingNote || shortNote || unclearNote || tableNote ? "also " : "") + "leaves out "
+    + firstFourAndMore(upcoming.map((i) => (i.product_name ?? i.insurer ?? "a policy") + " at " + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + (i.frequency?.trim() ? " " + i.frequency.trim().toLowerCase() : "") + " from " + longDate(startOfRecord(i)!)))
+    + ": " + (upcoming.length === 1 ? "that premium starts" : "those premiums start") + " after today." : null;
+  const note = [missingNote, shortNote, unclearNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;
+  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, lapsed: summariseRecords(lapsedRows), ...(upcoming.length ? { upcoming } : {}), shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut),
     ...(tableLeftOut.length && tableLeftOut.every((x) => x.why === "employer_paid") && !missing.length && !unclear.length && !items.length && !oneOff.length ? { employerPaidOnly: true, ...(note === tableNote ? { employerPaidLine: employerPaidLine(tableLeftOut.map((x) => x.name)) } : {}) } : {}) };
 }

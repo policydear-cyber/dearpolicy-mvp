@@ -511,6 +511,26 @@ test("last year's and this year's schedule of one policy: the renewal's premium 
   assert.deepEqual(run([t1, t2]).leftOut, [{ name: "Kestrel Single Trip", why: "two_documents" }]);
 });
 
+test("next year's schedule uploaded early: this year's premium counts until the next one starts, which is named with its start (TE2 round 47 #1)", () => {
+  const now = cover({ doc: "doc-2026", policyNumber: "HP-77", premium: 85, documentPeriodFrom: "01/02/2026", documentPeriodTo: "31/01/2027" });
+  const next = cover({ doc: "doc-2027", policyNumber: "HP-77", premium: 90, documentPeriodFrom: "01/02/2027", documentPeriodTo: "31/01/2028" });
+  for (const order of [[now, next], [next, now]]) {
+    const r = run(order, day("17/12/2026"));
+    assert.deepEqual(r.items.map((i) => [i.policy_id, i.amount]), [["doc-2026", 85]], "today's premium counts");
+    assert.deepEqual(r.upcoming.map((i) => [i.policy_id, i.amount, i.period_start]), [["doc-2027", 90, "2027-02-01"]], "the next one is named, never dropped");
+    assert.deepEqual(r.leftOut, []);
+    // From its start the next schedule is the current one, as before.
+    const later = run(order, day("01/02/2027"));
+    assert.deepEqual(later.items.map((i) => [i.policy_id, i.amount]), [["doc-2027", 90]]);
+    assert.deepEqual(later.upcoming, []);
+  }
+  // A single schedule that starts later (no started version on file) is counted as before: nothing to count in its place.
+  assert.deepEqual(run([next], day("17/12/2026")).items.map((i) => i.amount), [90]);
+  // Only a version that is surely the same policy holds it back: a different number is a different policy, both counted.
+  const other = { ...next, policyNumber: "HP-88" };
+  assert.deepEqual(run([now, other], day("17/12/2026")).items.map((i) => i.amount).sort(), [85, 90]);
+});
+
 test("a page's one first-year premium is counted once, however many plans on it carry a premium (3 Nov: S$376.68 counted twice)", () => {
   // A made-up schedule (RM, other insurer): a basic plan and a rider each print their own premium, and the page prints one
   // first-year premium for the policy. The reading gives that line to every plan with a premium.
