@@ -33,8 +33,11 @@ test("an empty list and a one-document list are unchanged", () => {
 
 test("the Coverage route names every listed document with the distinct names, and marks papers that hold no cover", () => {
   const route = readFileSync("app/api/benefit-table/route.ts", "utf8");
-  assert.match(route, /const names=distinctDocumentNames\(documents\),nameOf=/);
-  assert.doesNotMatch(route, /documentName\(d\.file\)/, "every list on the page uses the distinct names");
+  // Only listed documents are compared (never a read one, nor a no-cover paper left off the "not shown" line) (TE2 #1066 LOW).
+  assert.match(route, /const listed=documents\.filter\(d=>d\.state!=="read"&&!\(d\.state==="no_table"&&NO_COVER_PAPER\.has\(d\.file\.document_role\?\?""\)\)\);/);
+  assert.match(route, /const names=distinctDocumentNames\(listed\),nameOf=\(d:[^)]*\)=>names\.get\(d\.id\)\?\?documentName\(d\.file\);/);
+  assert.equal((route.match(/documentName\(d\.file\)/g) ?? []).length, 1, "documentName only as the fallback for a document no list shows");
+  assert.equal((route.match(/name:nameOf\(d\)/g) ?? []).length, 2, "the documents list and each person's reading list");
   assert.match(route, /const NO_COVER_PAPER=new Set\(\[\.\.\.NO_COVER_READING_ROLES,"claim_receipt","claim_form"\]\);/);
   assert.match(route, /\.\.\.\(NO_COVER_PAPER\.has\(d\.file\.document_role\?\?""\)\?\{noCover:true as const\}:\{\}\)/);
   const page = readFileSync("components/benefit-table-coverage.tsx", "utf8");
