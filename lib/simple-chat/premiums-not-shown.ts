@@ -7,6 +7,8 @@ import { type ChatRow, coverDisplayName } from "@/lib/benefit-table/chat";
 import { NOT_STARTED } from "./current-premium";
 
 export const PREMIUMS_NOT_SHOWN_ID = "premiums-not-shown";
+/** A question about what the household pays: only then are the asked people's premiums named when none of theirs is shown. */
+export const ASKS_PREMIUMS = /\b(?:premiums?|contributions?|pay|paying|paid|costs?|spend(?:ing)?)\b/i;
 
 const andList = (items: string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 
@@ -24,14 +26,23 @@ function shownName(raw: string): string {
 /** `said`: the answer's own words. A plan they already name by a word of its own is not named again, nor one sharing such a
  * word with a carded plan of the same person ("ReadyBuilder Regular Premium" beside the "READYBUILDER 10" card; live 17 Dec,
  * recheck-17dec-1052). */
-export function premiumsNotShown(rows: readonly ChatRow[], carded: Iterable<string>, said = ""): { plan: string; person: string }[] {
+/** `asked`: the people the question is about (names as the household lists them); their printed premiums count even when the
+ * answer shows no card of theirs at all (TE2 #1052: in "What do we pay in premiums?" a person with no card was left out
+ * without a word). Null: only the people with a premium card. */
+export function premiumsNotShown(rows: readonly ChatRow[], carded: Iterable<string>, said = "", asked: readonly string[] | null = null): { plan: string; person: string }[] {
   const shown = new Set(carded);
   const planOf = (r: ChatRow) => (r.product || r.cover || "").trim();
   const keyOf = (r: ChatRow) => `${r.personId}|${planOf(r).toLowerCase()}`;
   const premiums = rows.filter((r) => r.premium && !r.notInForce && !r.coverEnded && !r.benefit.includes(NOT_STARTED) && planOf(r)
     && (r.figure.kind === "printed" || r.figure.kind === "worked_out"));
   const cardedRows = premiums.filter((r) => shown.has(r.id));
-  const people = new Set(cardedRows.map((r) => r.personId));
+  const base = (n: string) => n.replace(/\s*\([^)]*\)\s*$/, "").trim().toLowerCase();
+  const askedNames = new Set((asked ?? []).map(base));
+  // Only for an answer that shows some premium: one with none is not about premiums.
+  const people = new Set(cardedRows.length ? [...cardedRows.map((r) => r.personId), ...premiums.filter((r) => askedNames.has(base(r.person))).map((r) => r.personId)] : []);
+  // One plan's premium row printed for two people on one document, carded for one of them, is on screen already (TE2 #1052).
+  const docPlan = (r: ChatRow) => `${(r as { source?: { documentId?: string } }).source?.documentId ?? ""}|${planOf(r).toLowerCase()}`;
+  const cardedDocPlans = new Set(cardedRows.filter((r) => (r as { source?: { documentId?: string } }).source?.documentId).map(docPlan));
   const cardedPlans = new Set(cardedRows.map(keyOf));
   const out: { plan: string; person: string }[] = [];
   const seen = new Set<string>();
@@ -49,7 +60,7 @@ export function premiumsNotShown(rows: readonly ChatRow[], carded: Iterable<stri
   // "Hospital Cash Plus").
   const saidText = ` ${planWords(said).join(" ")} `;
   for (const r of premiums) {
-    if (!people.has(r.personId) || cardedPlans.has(keyOf(r)) || seen.has(keyOf(r))) continue;
+    if (!people.has(r.personId) || cardedPlans.has(keyOf(r)) || cardedDocPlans.has(docPlan(r)) || seen.has(keyOf(r))) continue;
     seen.add(keyOf(r));
     const own = planWords(planOf(r));
     if (own.length && (saidText.includes(` ${own.join(" ")} `) || (cardedWords.get(r.personId) ?? []).some((c) => c.words.size === new Set(own).size && own.every((w) => c.words.has(w)) && codes(planOf(r)).every((k) => c.codes.has(k))))) continue;
