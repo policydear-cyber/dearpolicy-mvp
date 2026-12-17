@@ -62,6 +62,9 @@ if (process.env.DEARPOLICY_DISPOSABLE_DB === "1" && process.env.DATABASE_URL) {
       assert.equal(await copyOf(b), null, "no start: may be two years"); void a;
       await doc({ number: "ABC" });
       assert.equal(await copyOf(await doc({ number: "ABC" })), null, "a short number");
+      // Critic on PR 1077: the line says "same premium", so a premium must be printed on both.
+      await doc({ number: "NP-7710", amount: null });
+      assert.equal(await copyOf(await doc({ number: "NP-7710", amount: null })), null, "no premium on either");
     });
     await test("a deleted original is never pointed at", async () => {
       const gone = await doc({ number: "DL-55001" });
