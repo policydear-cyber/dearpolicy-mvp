@@ -3267,6 +3267,10 @@ const EVERY_READ_OTHER = /\b(?:(?:your|the)\s+(?:documents|files|uploads)\s+(?:w
 const EVERY_READ_ANY = /\b(?:every(?:\s+one)?|each|all|everything)\b(?:(?!\b(?:not|never|linked|of\s+(?:the|this|that|its|their|her|his)\b)|n't)[^.;!?])*?\b(?:documents?|files?|uploads?|pages?)\b(?:(?!\b(?:not|never|linked|of)\b|n't)[^.;!?])*?\b(?:was|were|has\s+been|have\s+been|had\s+been|got)\s+(?:all\s+)?(?:fully\s+|successfully\s+|properly\s+|completely\s+)?read\b(?!\s+(?:only\s+)?in\s+part)/i;
 /** One person's documents all read, in any words ("Grace's documents were all read.", "Every document for Grace was
  * read.", "Every document linked to Grace has been read."; TE2 #935 MED). Checked against that person's documents only. */
+/** "None of your documents is marked as unreadable…; all were read by the app.", "Your documents? They were all read.": the
+ * documents are named before, and "all" / "they" stands for them (live 17 Dec q5, after #935: the same claim above three
+ * read-in-part lines, reworded). Only a pronoun or "all" right before the verb, in a sentence that names documents first. */
+const EVERY_READ_THEM = /\b(?:documents?|files?|uploads?)\b[^.!?]*?(?:\b(?:all(?:\s+of\s+them)?|each(?:\s+(?:one|of\s+them))?|every\s+one(?:\s+of\s+them)?)\s+(?:were|was|have\s+been|has\s+been|got)|\bthey\s+(?:were|have\s+been|had\s+been)\s+(?:all|each|every\s+one))\s+(?:all\s+)?(?:fully\s+|successfully\s+|properly\s+|completely\s+)?read\b(?!\s+(?:only\s+)?in\s+part)/i;
 const PERSON_EVERY_READ = /\b(?:every(?:\s+one)?|each|all)\b(?:(?!\b(?:not|never)\b|n't)[^.;!?])*?\b(?:was|were|has\s+been|have\s+been|had\s+been|got)\s+(?:all\s+|each\s+)?(?:fully\s+|successfully\s+|properly\s+|completely\s+)?read\b(?!\s+(?:only\s+)?in\s+part)|\b(?:documents|files|uploads)\b(?:(?!\b(?:not|never)\b|n't)[^.;!?])*?\b(?:were|have\s+been|had\s+been)\s+(?:all|each)\s+(?:fully\s+|successfully\s+|properly\s+|completely\s+)?read\b(?!\s+(?:only\s+)?in\s+part)/i;
 /** The member's name or first name owning the document noun ("Grace's documents"), or the noun followed by for, linked
  * to, of or belonging to them ("every document for Grace"). */
@@ -3278,7 +3282,7 @@ function personScoped(x: string, member: string): boolean {
 function everyReadClaim(household: Household, everyone: HouseholdDocument[], x: string): string | null {
   const partWords = /\bin\s+part\b|\bpartly\b|\bpartially\b/i.test(x);
   const people = membersNamedIn(household, x);
-  const any = EVERY_READ_ANY.test(x) && !partWords && people.length === 0;
+  const any = (EVERY_READ_ANY.test(x) || EVERY_READ_THEM.test(x)) && !partWords && people.length === 0;
   const negated = /\b(?:not|never|n't)\b/i.test(x.split(/\b(?:every|each|all|everything|were|have)\b/i)[0]);
   // A claim about every document in the household is held to the household first, even when it names someone ("Every
   // document was read, including Grace's."; Critic #939 MED).
