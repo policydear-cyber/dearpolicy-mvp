@@ -18,7 +18,9 @@ export const COVER_KINDS: { id: string; label: string; gapLabel?: string; events
 /** The "Home and vehicle" kind, and the words that say which of the two a policy is. */
 const PROPERTY_LABEL = "Home and vehicle";
 const HOME_NAME = /\b(?:home|homes|house|household(?:er)?s?|contents|buildings?|fire|residen\w*|condo\w*|hdb)\b/i;
-const VEHICLE_NAME = /\b(?:motor|motorcycles?|motorbikes?|vehicles?|cars?|auto(?:mobile)?s?)\b/i;
+// Motor cover names that carry no vehicle word ("Third Party, Fire and Theft", "Own Damage"): with "fire" also a home
+// word, such a policy reads as both and keeps the group's name (TE2 on PR 1027).
+const VEHICLE_NAME = /\b(?:motor|motorcycles?|motorbikes?|vehicles?|cars?|auto(?:mobile)?s?|third[\s-]+party|own\s+damage|fire\s+(?:and|&)\s+theft|windscreen|no[\s-]+claims?\s+discount|ncd)\b/i;
 /** The label of the kind a cover takes when nothing places it. Never shown on its own as "Found Other" (Documents page). */
 export const OTHER_LABEL = COVER_KINDS[COVER_KINDS.length - 1].label;
 /** What a person's or a document's cover summary may name: never "Other", which says nothing to the reader. Only the named

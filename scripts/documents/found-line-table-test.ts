@@ -178,6 +178,13 @@ async function main() {
     assert.deepEqual(k[HOME], ["Home"]);
     assert.deepEqual(k[CAR], ["Vehicle"]);
     assert.deepEqual(k[BOTH], ["Home and vehicle"]);
+    // A motor policy named without a vehicle word is never "Home"; a home fire policy stays Home (TE2 on PR 1027).
+    const TPFT = "00000000-0000-0000-0000-00000000f0b4", OD = "00000000-0000-0000-0000-00000000f0b5", FIRE = "00000000-0000-0000-0000-00000000f0b6";
+    const k2 = documentTableKinds([one(TPFT, "Example DriveSafe Plan", "Third Party, Fire and Theft", "Own damage"), one(OD, "Example DriveSafe Plan", "Own Damage", "Own damage"),
+      one(FIRE, "Example Home Fire Insurance", "Fire and Extended Perils", "Building")]);
+    assert.notDeepEqual(k2[TPFT], ["Home"]);
+    assert.notDeepEqual(k2[OD], ["Home"]);
+    assert.deepEqual(k2[FIRE], ["Home"]);
   });
   await test("a kind named with 'and' is never joined by another 'and' (TE2 round 48 #6)", () => {
     assert.match(page, /if \(l\.length > 1 && l\.some\(\(k\) => \/ and \/\.test\(k\)\)\) return l\.length <= 3 \? l\.join\(", "\)/);
