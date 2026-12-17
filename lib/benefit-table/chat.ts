@@ -1983,6 +1983,8 @@ const namesPremium = (c: string, members: readonly string[]) => !NOT_KNOWN_CLAUS
 const PAYS_CLAUSE = /\b(?:premiums?|contributions?|instal(?:l)?ments?|billing)\b|\b(?:pay|pays|paying|charged|charges?)\b|\b(?:policy|plan|cover|it|this|that)\s+costs?\b|\bcosts?\s+(?:of\s+)?(?:the|this|that|your|her|his|their)\s+(?:policy|plan|cover)\b/i;
 /** A clause that says how often is not known ("does not say how often", "the frequency is not printed"): never a claim. */
 const NOT_KNOWN_CLAUSE = /\bhow\s+often\b|\bfrequency\b|\bnot\s+(?:stated|printed|shown|given|said|known)\b|\b(?:do(?:es)?|did)\s+not\s+(?:say|state|print|show|give)\b|\bnor?\s+(?:does|do)\b/i;
+/** Words of an insurer's name that say only what kind of company it is ("Prudential Assurance Company Singapore (Pte) Limited"). */
+const INSURER_COMPANY_WORD = /^(?:company|limited|ltd|pte|berhad|bhd|branch|singapore|malaysia|corporation|corp|group|holdings|inc|the|and|general|takaful|international|asia|pacific|financial|services)$/;
 /** Words of a plan's name too common to tell plans apart ("Life Plan", "Premium", "Insurance"). */
 const GENERIC_PLAN_WORD = /^(?:plan|plans|policy|life|insurance|assurance|premium|premiums|cover|coverage|protection|protector|health|medical|term|whole|rider|riders|basic|plus|benefit|benefits|series|group|personal|accident|critical|illness|hospital|shield|saver|savings|income|family|care|enhanced|max|elite|gold|silver|standard|annual|monthly|yearly)$/;
 /** Words in the model's own prose that say how often a premium is paid ("the premium is printed per month, not per year")
@@ -1990,7 +1992,7 @@ const GENERIC_PLAN_WORD = /^(?:plan|plans|policy|life|insurance|assurance|premiu
  * model chose the period, and a yearly cost worked out from it would be wrong by twelve (live check 13 Dec: the schedule
  * prints no frequency, the card said so, and the opening line said "per month"). The clause goes; the rest of the sentence
  * stays. Cards and the server's own lines are never touched. Returns the sentences changed. */
-export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?: string; amount?: unknown }>(answer: { summary: string; bottomLine?: string | null; statements?: T[] }, rows: readonly ChatRow[], labels: readonly string[], members: readonly string[] = [], shown?: Readonly<Record<string, unknown>>): string[] {
+export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?: string; amount?: unknown }>(answer: { summary: string; bottomLine?: string | null; statements?: T[] }, rows: readonly ChatRow[], labels: readonly string[], members: readonly string[] = [], shown?: Readonly<Record<string, unknown>>, insurers: Readonly<Record<string, string | null | undefined>> = {}): string[] {
   // Only the premium rows the answer shows a card for say which periods are printed: another policy's "Monthly Premium"
   // never lets the model call this policy's premium monthly (live check 14 Dec: "a monthly-style premium figure" about a
   // schedule that prints no frequency, while another document of the household prints one).
@@ -2011,6 +2013,15 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
     plans.set(key, entry);
   }
   for (const [key, entry] of plans) for (const w of [...entry.words]) if ([...plans].some(([k, e]) => k !== key && e.words.has(w))) entry.words.delete(w);
+  // A plan named only by its insurer ("Charmaine's AIA, Manulife and Prudential policies are paid monthly"; live 17 Dec,
+  // recheck-17dec-1035): the insurer's name stands for every shown plan of that insurer, so the period must be printed for
+  // each of them. Words of the insurer's own name (three letters or more), never a generic or company word.
+  const insurerPlans = new Map<string, Set<string>>();
+  for (const r of shownPremiums) {
+    const key = planOf(r).toLowerCase(), by = insurers[r.source?.documentId ?? ""];
+    if (!key || !by) continue;
+    for (const w of by.toLowerCase().match(/\p{L}[\p{L}\d]{2,}/gu) ?? []) if (!GENERIC_PLAN_WORD.test(w) && !INSURER_COMPANY_WORD.test(w)) insurerPlans.set(w, (insurerPlans.get(w) ?? new Set()).add(key));
+  }
   /** The period is printed for every plan the clause names (and, naming none, on some shown premium row). */
   const printedFor = (clause: string, period: string) => {
     if (!printed.has(period)) return false;
@@ -2019,7 +2030,9 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
     const said = clause.toLowerCase().match(/\p{L}[\p{L}\d]{3,}/gu) ?? [];
     const joined = clause.toLowerCase().replace(/[^\p{L}\d]+/gu, "");
     const names = (w: string) => joined.includes(w) || said.some((t) => t.length >= 6 && t !== w && w.endsWith(t));
-    return ![...plans.values()].some((e) => !e.periods.has(period) && [...e.words].some(names));
+    if ([...plans.values()].some((e) => !e.periods.has(period) && [...e.words].some(names))) return false;
+    const tokens = new Set(clause.toLowerCase().match(/[\p{L}\d]+/gu) ?? []);
+    return ![...insurerPlans].some(([w, keys]) => tokens.has(w) && [...keys].some((k) => !plans.get(k)?.periods.has(period)));
   };
   // A plan's own name as the subject of "is paid" ("PruLink is paid monthly", "Your PRUFlexiCash is payable every month")
   // says how often that plan's premium is paid, with no premium word (TE2 #1035). Only when every word before the verb is
