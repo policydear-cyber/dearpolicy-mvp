@@ -19,6 +19,67 @@ export function periodWords(period: string | null | undefined): string {
 export type SummaryRow = Pick<TableRow, "benefit" | "section" | "pays" | "figure" | "qualifier" | "fromDay" | "maxDays" | "conditions"> & Partial<Pick<TableRow, "valueAt" | "perUnit">> &
   Partial<Pick<TableRow, "percent" | "base" | "combinedLimit" | "coverEnded" | "notInForce">>;
 
+/** How a row with no amount pays, in the document's own words: "market value at the time of loss", "reinstatement cost". */
+const BASIS = /\b(?:(?:current\s+|prevailing\s+)?market\s+value|agreed\s+value|reinstatement(?:\s+(?:value|cost|basis))?|new\s+for\s+old|replacement\s+(?:value|cost)|(?:reasonable\s+)?cost\s+of\s+repairs?|indemnity\s+value)(?:\s+(?:at|as\s+at)\s+the\s+(?:time|date)\s+of\s+(?:the\s+)?(?:loss|damage|accident|claim))?/i;
+/** The printed basis of a row that prints no amount, or null. Never an amount: only the words. */
+export function printedBasis(r: Pick<SummaryRow, "figure"> & { benefit?: string; section?: string | null }): string | null {
+  if (r.figure.kind !== "none" || r.figure.why !== "no figure printed") return null;
+  // The row's own printed line, when the caller has it (a table row does; a row built for a tile may not).
+  const line = (r as { source?: { excerpt?: string } | null }).source?.excerpt ?? "";
+  // A line that also limits, excludes or takes something off is said by the page alone (fails safe).
+  if (/\b(?:not|no|nil|exclud\w*|except\w*|less|minus|deduct\w*|up\s+to|maximum|limit\w*)\b|[$€£¥]|\b(?:RM|SGD|MYR|USD|HKD|AUD|EUR|GBP|S\$)\s?\d|\d\s*%/i.test(line)) return null;
+  const m = BASIS.exec(line);
+  if (!m) return null;
+  // Said only when the line holds nothing else: past the row's own label and the basis, only filler words may remain. A
+  // qualifier ("whichever is lower", "subject to depreciation", "if you rebuild within 12 months", "for items under 5
+  // years") must stay beside what it conditions, so the page alone says it (Critic on PR 1014).
+  const label = new Set(`${r.benefit ?? ""} ${r.section ?? ""}`.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+  // A tail that only says whose it is ("for vehicle SBA1234X driven by <name>", "in respect of <address>") is no qualifier
+  // (TE2 on PR 1014); one with a condition word ("for items under 5 years") still is.
+  let after = line.slice(m.index + m[0].length);
+  const tail = /^\s*,?\s*(for|in\s+respect\s+of)\s+(.+)$/is.exec(after);
+  if (tail && namesOnly(tail[2].match(/[\p{L}\p{N}]+/gu) ?? [], !/^for$/i.test(tail[1]))) after = "";
+  const rest = (line.slice(0, m.index) + " " + after).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (rest.some((w) => !label.has(w) && !BASIS_FILLER.has(w) && !/^\d+$/.test(w))) return null;
+  return m[0].replace(/\s+/g, " ").toLowerCase();
+}
+/** The plain words a "for ..." tail may hold besides numbers, registrations and printed names: one that only says whose it
+ * is ("for vehicle SBA1234X driven by <name>"). Any other word may be a condition ("for private use", "for named
+ * drivers"), so the page alone says it (Critic on PR 1014: an allow-list, never a deny-list). */
+const TAIL_PLAIN = new Set(["vehicle", "car", "motorcycle", "registration", "reg", "no", "number", "driven", "by", "the", "policy", "holder", "policyholder",
+  "address", "at", "of", "and", "insured", "property", "premises", "registered", "to"]);
+/** Whether a tail's words only say whose it is: digit-bearing words (a registration, a street number), TAIL_PLAIN words,
+ * and capitalised names only right after an anchor ("driven by Ngozi Okoro", "registered to", "at", a street number, the
+ * start of "in respect of ...") — never a bare capitalised word, as a Title Case row ("for Named Drivers", "for Private
+ * Use Only", "for Malaysia") may be a condition (Critic on PR 1014). */
+function namesOnly(words: string[], anchoredStart: boolean): boolean {
+  // A condition word anywhere vetoes the tail, whatever its case (Critic on PR 1014: the allow-list alone leaked).
+  if (words.some((w) => TAIL_VETO.has(w.toLowerCase()))) return false;
+  let run = anchoredStart ? 3 : 0;
+  for (const w of words) {
+    const low = w.toLowerCase();
+    if (/\d/.test(w)) { run = 3; continue; }
+    // A name is at most three capitalised words after its anchor ("Ngozi Okoro", "Example Road").
+    if (/^\p{Lu}/u.test(w) && run > 0 && !TAIL_PLAIN.has(low)) { run--; continue; }
+    if (!TAIL_PLAIN.has(low)) return false;
+    run = TAIL_ANCHOR.has(low) ? 3 : 0;
+  }
+  return true;
+}
+/** Words that make a tail a condition, in any case. */
+const TAIL_VETO = new Set(["subject", "depreciation", "whichever", "if", "unless", "provided", "within", "under", "over", "outside", "less", "lesser",
+  "lower", "higher", "greater", "excluding", "except", "only", "where", "when", "pro", "rata", "limit", "limited", "maximum", "up", "cap", "capped",
+  "after", "before", "upon", "until", "items", "years", "months", "days", "age", "aged", "older", "rebuild", "rebuilt", "repair", "not", "nil",
+  "use", "private", "business", "drivers", "driver", "named", "hire", "total", "loss", "damage", "theft", "claim", "claims", "each", "per"]);
+const TAIL_ANCHOR = new Set(["by", "to", "at"]);
+/** Words that add nothing to a basis line ("Own damage: paid on the market value basis"). */
+const BASIS_FILLER = new Set(["the", "a", "an", "as", "at", "of", "on", "basis", "pays", "paid", "payable", "is", "will", "be", "benefit", "cover", "section", "part", "item"]);
+/** "pays the market value at the time of loss, as printed"; "pays on a new for old basis, as printed". */
+export function basisNote(basis: string) {
+  const on = /^(new for old|reinstatement)(?: basis)?$/.exec(basis);
+  return on ? `pays on a ${on[1]} basis, as printed` : `pays the ${basis}, as printed`;
+}
+
 /** Coverage shows this many benefits per cover before "All N benefits" (DC 15 Dec: the page was cluttered; it was 8). */
 export const MAX_KEY = 4;
 /** A cover most of whose rows pay "as charged" (a hospital plan) shows fewer: they all look alike. */
@@ -74,7 +135,10 @@ export function shortFigure(r: SummaryRow): { text: string; note: string | null 
         : f.share.capMissing ? "a maximum applies, but it was not captured from the page: see the document"
         : f.share.capWords ? `${f.share.capWords} (printed with it on p${f.share.capPage})`
         : "no amount is worked out: the amount it is a share of is not stated with it" };
-    return { text: "See the page", note: f.why };
+    // A row that pays on a printed basis, not an amount, says that basis (TE2 round 45 #4: "market value at the time of loss"
+    // was hidden behind "no figure printed").
+    const basis = printedBasis(r);
+    return { text: "See the page", note: basis ? basisNote(basis) : f.why };
   }
   if (f.kind === "value") return { text: `${m(f)} value`, note: f.asOf ? `as of ${f.asOf}` : "date not stated" };
   if (f.kind === "projected") return { text: `${m(f)} projected`, note: `${f.basis === "non_guaranteed" ? "not guaranteed" : "an illustration"}: not an amount held or payable` };

@@ -53,6 +53,34 @@ test("a projection, a 'not covered' row, a row with no amount and a repeated nam
     charged("Cancer drug treatment"), amount("Wrist", 1000), amount("wrist", 2000)];
   assert.deepEqual(names(rows), ["wrist"]);
 });
+test("a row that prints no amount but a basis says the basis in its words; anything else keeps the plain reason (TE2 round 45 #4)", () => {
+  const row = (excerpt: string, why = "no figure printed") => ({ benefit: "Own damage", section: null, pays: "words", figure: { kind: "none", why }, qualifier: null, fromDay: null, maxDays: null, conditions: [],
+    source: { documentId: "d1", document: "Motor schedule", page: 1, excerpt } }) as unknown as SummaryRow;
+  assert.deepEqual(shortFigure(row("Section 1 Own damage: Market value at the time of loss")), { text: "See the page", note: "pays the market value at the time of loss, as printed" });
+  assert.equal(shortFigure(row("Own damage: Reinstatement basis")).note, "pays on a reinstatement basis, as printed");
+  assert.equal(shortFigure(row("Own damage: New for old")).note, "pays on a new for old basis, as printed");
+  assert.equal(shortFigure(row("Own damage: paid on the agreed value")).note, "pays the agreed value, as printed");
+  // A tail naming whose it is is no qualifier (TE2 on PR 1014).
+  assert.equal(shortFigure(row("Own damage: market value at the time of loss, for vehicle SBA1234X driven by Ngozi Okoro.")).note, "pays the market value at the time of loss, as printed");
+  assert.equal(shortFigure(row("Own damage: Agreed value in respect of 12 Example Road")).note, "pays the agreed value, as printed");
+  assert.equal(shortFigure(row("Own damage: Market Value, for Vehicle SBA1234X Driven By Ngozi Okoro")).note, "pays the market value, as printed");
+  // A qualifier stays beside what it conditions: the page alone says these (Critic on PR 1014).
+  for (const q of ["Own damage: market value or agreed value, whichever is lower", "Own damage: replacement value, subject to depreciation",
+    "Own damage: market value at the time of loss, subject to the sum insured", "Own damage: market value, pro rata to the sum insured",
+    "Own damage: reinstatement cost, if you rebuild within 12 months", "Own damage: reinstatement cost only where rebuilt",
+    "Own damage: new for old for items under 5 years", "Contents: Reinstatement basis", "Own damage: market value, for vehicles over 10 years old",
+    "Own damage: agreed value, for drivers aged 25 and above", "Own damage: market value for total loss only",
+    "Own damage: market value, for accidents occurring in Singapore", "Own damage: market value, for accidents outside Malaysia", "Own damage: market value, for private use",
+    "Own damage: market value, for named drivers", "Own damage: market value, for each vehicle insured", "Own damage: market value, for authorised repairers",
+    "Own damage: Market Value, for Named Drivers", "Own damage: Market Value, for Private Use Only", "Own damage: Market Value, for Authorised Repairers",
+    "Own damage: Market Value, for Accidents Occurring In Singapore", "Own damage: Market Value, for Malaysia",
+    "Own damage: market value, in respect of Private Use Only", "Own damage: market value, in respect of Named Drivers", "Own damage: market value, in respect of Total Loss Only",
+    "Own damage: market value, for vehicle SBA1234X driven by Ann Lee Only", "Own damage: market value, for vehicle SBA1234X driven by Ann Lee Within Malaysia"])
+    assert.equal(shortFigure(row(q)).note, "no figure printed", q);
+  for (const no of ["Own damage: up to market value", "Own damage: market value less excess S$600", "Market value not covered for vehicles over 10 years", "Own damage: 80% of market value", "Own damage: see schedule"])
+    assert.equal(shortFigure(row(no)).note, "no figure printed", no);
+  assert.equal(shortFigure(row("Own damage: market value", "printed as not covered")).note, "printed as not covered");
+});
 test("no key rows from an empty cover", () => assert.deepEqual(keyBenefits([]), []));
 
 test("amounts are worded as printed, never changed", () => {
