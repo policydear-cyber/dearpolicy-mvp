@@ -239,8 +239,11 @@ function NoCoverShown({person,pending}:{person:Person;pending:boolean}){
 export function withoutShownParts<U extends {source:Source|null}>(parts:U[],people:{covers:{source:Source}[];rows:{source:Source}[]}[]):U[]{
   const norm=(t:string)=>t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
   const shown=people.flatMap(p=>[...p.covers.map(c=>c.source),...p.rows.map(r=>r.source)]).filter(x=>x&&norm(x.excerpt??"").length>=15);
-  // The same line: equal words, or one line's words the start of the other's (an excerpt cut at another length).
-  const same=(a:string,b:string)=>a===b||(a.length>=15&&b.length>=15&&(a.startsWith(b)||b.startsWith(a)));
+  // The same line: equal words, or the same line cut at another length: the shorter's words start the longer's, ending on a
+  // word, with at most two words more. A longer line that says more ("…benefit extension for children under 5") is another
+  // part and is kept (Critic #985).
+  const cutOf=(short:string,long:string)=>long.startsWith(short+" ")&&long.slice(short.length+1).split(" ").length<=2;
+  const same=(a:string,b:string)=>a===b||(a.length>=15&&b.length>=15&&(cutOf(a,b)||cutOf(b,a)));
   return parts.filter(u=>{const t=u.source?norm(u.source.excerpt??""):"";return !(t.length>=15&&shown.some(x=>x.documentId===u.source!.documentId&&x.page===u.source!.page&&same(t,norm(x.excerpt))));});
 }
 

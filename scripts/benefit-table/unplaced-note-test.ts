@@ -97,14 +97,17 @@ test("U8c a part whose first line is a row or cover the page shows is not said t
   const people = [{ covers: [{ source: src("d1", 1, "Group Term Life S$100,000") }], rows: [{ source: src("d1", 1, "Group Hospital and Surgical Up to S$25,000") }] }];
   const kept = withoutShownParts([
     part("shown", src("d1", 1, "Group Hospital and Surgical up to S$25,000 per year")),
+    part("same words", src("d1", 1, "group hospital and surgical: up to S$25,000")),
     part("cover", src("d1", 1, "Group Term Life: S$100,000")),
     part("other page", src("d1", 2, "Group Hospital and Surgical Up to S$25,000")),
     part("other doc", src("d2", 1, "Group Hospital and Surgical Up to S$25,000")),
     part("other words", src("d1", 1, "Outpatient specialist visits Up to S$500")),
     part("short", src("d1", 1, "Group")),
+    part("says more", src("d1", 1, "Group Hospital and Surgical Up to S$25,000 extension for children under 5")),
+    part("mid-word", src("d1", 1, "Group Hospital and Surg")),
     part("no link", null),
   ], people).map((u) => u.section.key);
-  assert.deepEqual(kept, ["other page", "other doc", "other words", "short", "no link"]);
+  assert.deepEqual(kept, ["other page", "other doc", "other words", "short", "says more", "mid-word", "no link"]);
 });
 
 test("U9 headings that differ only in their numbers are one line; each folded heading stays named with its own page links; a different wording stays its own line", () => {
