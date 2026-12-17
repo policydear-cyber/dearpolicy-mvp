@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { BenefitTableCoverage, unplacedByDocument, type BenefitTableData } from "@/components/benefit-table-coverage";
+import { BenefitTableCoverage, unplacedByDocument, withoutShownParts, type BenefitTableData } from "@/components/benefit-table-coverage";
 import { untitledPartTitle } from "@/lib/benefit-table/unplaced-title";
 
 let passed = 0;
@@ -89,6 +89,22 @@ test("U8b a part with no heading is named by its own first words, never a figure
   assert.equal(untitledPartTitle("Total ten thousand S$"), "Part with no heading", "a currency code left before the cut is not kept");
   assert.equal(untitledPartTitle("Up to $25,000 for each admission"), "Part with no heading", "two short words say nothing");
   for (const x of ["Benefit 10%", "Limit fifty dollars", "Pays per cent"]) assert.doesNotMatch(untitledPartTitle(x), /\d|%|fifty|dollar|cent/i, x);
+});
+
+test("U8c a part whose first line is a row or cover the page shows is not said to be missing (TE2 #985)", () => {
+  const src = (documentId: string, page: number, excerpt: string) => ({ documentId, document: "Group certificate", page, excerpt });
+  const part = (key: string, s: ReturnType<typeof src> | null) => ({ section: { key, section: null, column: null, document: "Group certificate" }, source: s });
+  const people = [{ covers: [{ source: src("d1", 1, "Group Term Life S$100,000") }], rows: [{ source: src("d1", 1, "Group Hospital and Surgical Up to S$25,000") }] }];
+  const kept = withoutShownParts([
+    part("shown", src("d1", 1, "Group Hospital and Surgical up to S$25,000 per year")),
+    part("cover", src("d1", 1, "Group Term Life: S$100,000")),
+    part("other page", src("d1", 2, "Group Hospital and Surgical Up to S$25,000")),
+    part("other doc", src("d2", 1, "Group Hospital and Surgical Up to S$25,000")),
+    part("other words", src("d1", 1, "Outpatient specialist visits Up to S$500")),
+    part("short", src("d1", 1, "Group")),
+    part("no link", null),
+  ], people).map((u) => u.section.key);
+  assert.deepEqual(kept, ["other page", "other doc", "other words", "short", "no link"]);
 });
 
 test("U9 headings that differ only in their numbers are one line; each folded heading stays named with its own page links; a different wording stays its own line", () => {
