@@ -235,12 +235,9 @@ const isoMs = (d: string) => Date.parse(d + "T00:00:00Z");
 // ---------------------------------------------------------------------------
 // Roles
 // ---------------------------------------------------------------------------
-const PAYMENT_WORDS = /\b(?:premium|receipt|payment|payable|amount\s+due|paid|giro|medisave|renewal\s+notice|statement)\b/i;
+const PAYMENT_WORDS = /\b(?:premium|contribution|receipt|payment|payable|amount\s+due|paid|giro|medisave|renewal\s+notice|statement)\b/i;
 // (Round 7 port: "Insured: NAME", "Insured child: NAME" -- a label ending in a colon has no word boundary after it.)
-// Takaful certificates print the person as "Person Covered:" / "Covered Person:" and the holder as "Participant:" (TE2 round
-// 53 #1: a takaful certificate was nobody's cover). Only as a label (a colon, or "Name of the ..."): generic takaful wording
-// says "the Participant shall ..." throughout and is never particulars.
-const PERSONAL_WORDS = /\b(?:insured\s+person|life\s+assured|name\s+of\s+(?:the\s+)?insured|policyholder|policy\s+owner|insured(?:\s+(?:child|spouse|life|member|employee))?\s*:|particulars\s+of\s+insured|named\s+driver|insured\s+helper|employee\s+name|member\s+name|(?:name\s+of\s+(?:the\s+)?)?(?:person\s+covered|covered\s+person|participant)\s*:|name\s+of\s+(?:the\s+)?(?:person\s+covered|covered\s+person|participant))(?![a-z])/i;
+const PERSONAL_WORDS = /\b(?:insured\s+person|life\s+assured|name\s+of\s+(?:the\s+)?insured|policyholder|policy\s+owner|insured(?:\s+(?:child|spouse|life|member|employee))?\s*:|particulars\s+of\s+insured|named\s+driver|insured\s+helper|employee\s+name|member\s+name)(?![a-z])/i;
 /** An employer or scheme certificate names its person as "Employee: Mei Tan" / "MEMBER: TAN MEI LING" (TE2 round 40 #2: the
  * certificate lost its role, and Home its hospital cover). Such a label counts only when what follows it is one of the
  * document's own insured people (as read and checked as printed), never a class of staff or a cover ("Employee: Full Time
@@ -253,6 +250,26 @@ function labelledInsured(fullText: string, insuredNames: string[]): boolean {
   for (const m of fullText.matchAll(LABELLED_PERSON)) {
     const value = words(m[1]);
     if (names.some((n) => n.length <= value.length && n.every((w, i) => value[i] === w) && (value.length === n.length || !/^[a-z]/.test(value[n.length]) || /^(?:nric|id|no|number|certificate|member|policy|date)$/.test(value[n.length])))) return true;
+  }
+  return false;
+}
+/** Takaful certificates print the person as "Person Covered:" / "Covered Person:" and the holder as "Participant:" (TE2
+ * round 53 #1: a takaful certificate was nobody's cover). These are also glossary entries and form blanks ("Participant:
+ * means ...", "Name of Participant: ____", "Participant: any person aged 18 to 60"; Critic, PR 1057), so the label counts
+ * only when a name follows it: capitalised words, not a defining or describing word. To take a reference role away
+ * (a guide's sample certificate prints a made-up name) the name must also be one of the document's own insured people. */
+const TAKAFUL_LABEL = /\b(?:name\s+of\s+(?:the\s+)?)?(?:person\s+covered|covered\s+person|participant)(?:\s*:|(?<=name\s+of\s+(?:the\s+)?(?:person\s+covered|covered\s+person|participant))[ \t]{2,})[ \t]*([^\t\n]{0,80})/gi;
+const NOT_A_NAME = /^(?:means?|refers?|is|are|shall|will|may|must|any|a|an|the|who|whose|aged?|see|as|of|in|to|for|if|has|have|includes?|and|or|nil|none|n\/a)$/i;
+function takafulNamed(fullText: string, insuredNames: string[], ownOnly: boolean): boolean {
+  const words = (s: string) => s.normalize("NFKC").split(/[^\p{L}\p{N}'’]+/u).filter(Boolean);
+  const names = insuredNames.map((n) => words(n.toLowerCase())).filter((w) => w.length >= 2);
+  if (ownOnly && !names.length) return false;
+  for (const m of fullText.matchAll(TAKAFUL_LABEL)) {
+    const value = words(m[1]);
+    if (value.length < 2 || !/^\p{Lu}/u.test(value[0]) || NOT_A_NAME.test(value[0]) || NOT_A_NAME.test(value[1])) continue;
+    if (!ownOnly) return true;
+    const lower = value.map((w) => w.toLowerCase());
+    if (names.some((n) => n.length <= lower.length && n.every((w, i) => lower[i] === w))) return true;
   }
   return false;
 }
@@ -299,9 +316,9 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], fullText: 
   if (PAYMENT_ROLES.has(role) && !PAYMENT_WORDS.test(fullText)) return null;
   const numbered = /\b(?:policy|certificate|rider)\s+(?:no\.?|number)(?![a-z])/i.test(fullText);
   const particulars = PERSONAL_WORDS.test(fullText) && numbered;
-  if (PERSONAL_ROLES.has(role) && !particulars && !(numbered && labelledInsured(fullText, insuredNames))) return null;
+  if (PERSONAL_ROLES.has(role) && !particulars && !(numbered && (labelledInsured(fullText, insuredNames) || takafulNamed(fullText, insuredNames, false)))) return null;
   // Generic wording never prints one person's particulars and policy number.
-  if (REFERENCE_ROLE_SET.has(role) && particulars) return null;
+  if (REFERENCE_ROLE_SET.has(role) && (particulars || (numbered && takafulNamed(fullText, insuredNames, true)))) return null;
   // Round 13: a specific kind of document is one whose wording names it -- in its title when its
   // title names a kind at all; and the generic personal schedule is not a document whose title
   // names it as a payment notice, a guide or wording.

@@ -41,5 +41,32 @@ Family Takaful Policy Wording - Terms and Conditions
 test("the old labels still work", () => {
   assert.equal(plausibleRole("certificate", certificate("Life Assured: Rania Haddad")), "certificate");
 });
+// Critic on PR 1057: the same labels are glossary entries and form blanks; a reference document keeps its role.
+test("a takaful glossary keeps its wording role", () => {
+  const glossary = `Family Takaful Policy Wording\nDefinitions\nParticipant: means the person who contributes under this Certificate.\nCovered Person: the person named in the Certificate No. shown in the schedule.`;
+  assert.equal(plausibleRole("policy_wording", glossary), "policy_wording");
+  assert.equal(plausibleRole("certificate", glossary), null);
+});
+test("a claim form's blank field keeps its role", () => {
+  const form = `Takaful Claim Form\nName of Participant: ____________\nCertificate No.: ____________\nPerson Covered: ..........`;
+  assert.equal(plausibleRole("claim_form", form), "claim_form");
+  assert.equal(plausibleRole("certificate", form), null);
+});
+test("'Participant: any person aged 18 to 60' keeps the summary's role", () => {
+  const summary = `Product Summary\nParticipant: any person aged 18 to 60.\nSee your Certificate Number on the certificate.`;
+  assert.equal(plausibleRole("product_summary", summary), "product_summary");
+});
+test("a brochure's sample certificate keeps its role unless it names the document's own insured person", () => {
+  const brochure = `Kenari Life Shield brochure\nSample certificate\nParticipant: Mei Tan\nCertificate No. 12345`;
+  assert.equal(plausibleRole("brochure", brochure), "brochure");
+  assert.equal(plausibleRole("brochure", brochure, undefined, [], ["Rania Haddad"]), "brochure");
+  assert.equal(plausibleRole("brochure", brochure, undefined, [], ["Mei Tan"]), null);
+});
+test("an upper-case certificate value counts", () => {
+  assert.equal(plausibleRole("certificate", certificate("PARTICIPANT: RANIA HADDAD")), "certificate");
+});
+test("a takaful contribution receipt keeps its payment role", () => {
+  assert.equal(plausibleRole("premium_receipt", `Kenari Takaful Berhad\nTax Invoice\nContribution: RM210.00\nCertificate No.: KT-4471-0921`), "premium_receipt");
+});
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`takaful labels: ${passed} passed`);
