@@ -7,7 +7,7 @@ import { documentCardTitle } from "@/lib/policies/document-name";
 import { HomeAsk, HomeAttention } from "@/components/home-attention";
 import { HomeNotFound, homeGaps } from "@/components/home-not-found";
 import { HomePolicyDates } from "@/components/home-policy-dates";
-import { homeView } from "@/lib/format/home-view";
+import { homeView, personNotReadTitle } from "@/lib/format/home-view";
 import { Icon, coverCard, coverIcon, type IconName } from "@/components/icons";
 import { PolicySheet } from "@/components/policy-sheet";
 import { homeCardSource, homeGridColumns } from "@/lib/coverage/home-card";
@@ -23,7 +23,7 @@ type KnownSum={amount:number;currency:string;without:string[];otherTile?:string[
 type PremiumItem={id:string;insurer:string|null;product_name:string|null;amount:number;currency:string;currencyStated?:boolean;frequency:string|null;annual:number;monthly:number;shared:boolean;fromTable?:boolean;detail?:string|null;source?:string|null};
 type Reminder={kind:string;title:string;detail:string;href:string};
 type Unclaimed={id:string;original_filename:string;product_name:string|null;insurer:string|null;document_role:string|null};
-type Dashboard={family:Member[];activeMember:Member|null;coverages:Coverage[];reading?:number;premiums:{monthly:number|null;annual:number|null;currency?:string|null;note?:string|null;totals?:{currency:string;monthly:number;annual:number}[];items:PremiumItem[]};reminders:Reminder[];unclaimed:Unclaimed[];quality:{needsReview:number;referenceDocs:number;personalDocs:number};notFullyRead?:string|null;uploadsNotRead?:number;gapsPending?:boolean;error?:string};
+type Dashboard={family:Member[];activeMember:Member|null;coverages:Coverage[];reading?:number;premiums:{monthly:number|null;annual:number|null;currency?:string|null;note?:string|null;totals?:{currency:string;monthly:number;annual:number}[];items:PremiumItem[]};reminders:Reminder[];unclaimed:Unclaimed[];quality:{needsReview:number;referenceDocs:number;personalDocs:number};notFullyRead?:string|null;personNotRead?:{count:number;failed:number};uploadsNotRead?:number;gapsPending?:boolean;error?:string};
 // A card shows a figure only in the currency its document states, never a default (RM180 is not S$180).
 // A heading with its icon in front, in place of the uppercase label that used to sit above it.
 const Titled=({icon,children}:{icon:IconName;children:React.ReactNode})=><div className="icon-heading"><span className="title-icon"><Icon name={icon}/></span>{children}</div>;
@@ -117,7 +117,7 @@ export default function DashboardPage(){
     <div className="home-cards-head"><h1 id="home-cards-title">{name?`${name}\u2019s protection`:"Your family\u2019s protection"}</h1>{canManage&&<Link href="/policies" className="text-link"><Icon name="upload"/>Upload</Link>}</div>
     {people}
     {!loading&&!!data?.reading&&<p className="summary-sub">{data.reading===1?"A document is":`${data.reading} documents are`} still being read. This page updates on its own when reading is done.</p>}
-    {loading&&!data?<HomeLoading/>:data?.error?null:personEmpty?<PersonNothingYet name={name??"This person"} paidFor={view.paidFor} waiting={isOwner?data?.unclaimed?.length??0:0} canUpload={canManage}/>:covered.length?<div className="coverage-grid" data-testid="home-cards" data-cols={homeGridColumns(covered.length)}>{covered.map(c=>{const source=homeCardSource(c);return <Link href={`/coverage?member=${encodeURIComponent(active?.id??"")}&category=${encodeURIComponent(c.category)}`} className="coverage-card covered" data-card={coverCard(c.category)} key={c.category}><div className="coverage-top"><span className="coverage-icon"><Icon name={coverIcon(c.category)}/></span><div className="coverage-name">{c.category}</div></div>{source&&<span className="coverage-source" title={source}>{source}</span>}<strong className="coverage-status"><Icon name="checkCircle"/>Covered</strong></Link>;})}</div>
+    {loading&&!data?<HomeLoading/>:data?.error?null:personEmpty?<PersonNothingYet name={name??"This person"} paidFor={view.paidFor} waiting={isOwner?data?.unclaimed?.length??0:0} notRead={data?.personNotRead} canUpload={canManage}/>:covered.length?<div className="coverage-grid" data-testid="home-cards" data-cols={homeGridColumns(covered.length)}>{covered.map(c=>{const source=homeCardSource(c);return <Link href={`/coverage?member=${encodeURIComponent(active?.id??"")}&category=${encodeURIComponent(c.category)}`} className="coverage-card covered" data-card={coverCard(c.category)} key={c.category}><div className="coverage-top"><span className="coverage-icon"><Icon name={coverIcon(c.category)}/></span><div className="coverage-name">{c.category}</div></div>{source&&<span className="coverage-source" title={source}>{source}</span>}<strong className="coverage-status"><Icon name="checkCircle"/>Covered</strong></Link>;})}</div>
      :<div className="empty-card" data-testid="home-no-cards">{(active?.policy_count??0)>0?<>No cover card for {name??"this person"} yet. {documentsOnFile(active!.policy_count??0,role==="owner"&&active?.relationship==="self")} on file: <Link href={`/chat?member=${encodeURIComponent(active!.id)}`} className="text-link">ask DearPolicy what {active!.policy_count===1?"it covers":"they cover"}</Link> or <Link href="/policies" className="text-link">open Documents</Link>.</>:<>No document for {name??"this person"} is on file yet. <Link href="/policies" className="text-link">Upload a policy</Link></>}</div>}
     {/* Gaps (DC 17 Nov): the main kinds of cover with no card, once the person has a card and nothing is still being read,
         so a gap is never shown for a document DearPolicy has not finished. Never "not covered". */}
@@ -149,11 +149,17 @@ export default function DashboardPage(){
 }
 
 /** One person with no document on file in a household that has some: what to upload for them, never "not covered". */
-function PersonNothingYet({name,paidFor,waiting,canUpload}:{name:string;paidFor:string[];waiting:number;canUpload:boolean}){
+function PersonNothingYet({name,paidFor,waiting,canUpload,notRead}:{name:string;paidFor:string[];waiting:number;canUpload:boolean;notRead?:{count:number;failed:number}}){
  const list=paidFor.length>1?`${paidFor.slice(0,-1).join(", ")} and ${paidFor[paidFor.length-1]}`:paidFor[0];
  /* Documents already uploaded but not yet given to anyone (the "Whose documents" panel further down) may be this
     person's: the next step is to choose whose they are, not to upload them again, so that is the button. On a phone the
     panel sits below the ask box, out of sight (Live sweep, 15 Dec). Never says they are this person's. */
+ /* A document of theirs is on file but was not read (blank or locked scan, stalled): say that, never "nothing on file";
+    the next step is a clearer copy (TE2 round 49 #3). */
+ const unread=personNotReadTitle(name,notRead?.count??0,notRead?.failed??0);
+ if(unread)return <div className="empty-card" data-testid="person-nothing-yet" data-not-read="true"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>{unread}</strong>
+  <p>{canUpload?"Upload":"The household owner can upload"} a clearer copy, or another policy schedule or certificate that names {name}.</p>
+  {canUpload&&<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>}</div>;
  if(waiting>0)return <div className="empty-card" data-testid="person-nothing-yet" data-waiting="true"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>No policy document for {name} is on file yet.</strong>
   <p>{waiting===1?"A document you uploaded is":`${waiting} documents you uploaded are`} waiting for you to say whose {waiting===1?"it is":"they are"}.</p>
   <a href="#whose-documents" className="button primary"><Icon name="person"/>Choose whose {waiting===1?"it is":"they are"}</a>

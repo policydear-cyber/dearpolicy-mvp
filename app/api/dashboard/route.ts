@@ -300,7 +300,7 @@ export async function GET(request:NextRequest){
   const uploadsNotRead=empty?(await householdNotFullyRead(accountId,tableDocuments)).ids.filter((id)=>!claimable.has(id)).length:unowned;
 
   // ID numbers in document names and notes are masked as chat masks them; ids are left as stored.
-  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,uploadsNotRead,gapsPending:notRead.coverUnknown>0,unclaimed:unclaimed.rows,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
+  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0},uploadsNotRead,gapsPending:notRead.coverUnknown>0,unclaimed:unclaimed.rows,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
  }catch(error){
   const authResponse=routeErrorResponse(error);
   if(authResponse.status===500)return NextResponse.json({error:"Dashboard error"},{status:500});

@@ -4,7 +4,7 @@
  *   node --import tsx scripts/policies/home-view-test.ts */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { homeView } from "@/lib/format/home-view";
+import { homeView, personNotReadTitle } from "@/lib/format/home-view";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -105,5 +105,19 @@ test("A member reads who can upload for a person with nothing on file, with no u
   assert.doesNotMatch(note.slice(note.indexOf("return <div className=\"empty-card\" data-testid=\"person-nothing-yet\">")), /<>Upload a policy/, "no bare upload sentence left for a member");
 });
 
+test("a person whose only document could not be read is never told nothing is on file (TE2 round 49 #3)", () => {
+  assert.equal(personNotReadTitle("Nils Lindqvist", 0, 0), null);
+  assert.equal(personNotReadTitle("Nils Lindqvist", 1, 1), "Nils Lindqvist’s document couldn’t be read.");
+  assert.equal(personNotReadTitle("Aiko", 2, 2), "2 of Aiko’s documents couldn’t be read.");
+  assert.equal(personNotReadTitle("Aiko", 1, 0), "Aiko’s document wasn’t fully read.");
+  assert.equal(personNotReadTitle("Aiko", 2, 1), "2 of Aiko’s documents weren’t fully read.");
+  const route = readFileSync("app/api/dashboard/route.ts", "utf8");
+  assert.match(route, /personNotRead:\{count:notRead\.count,failed:notRead\.neverRead\?\?0\}/, "the dashboard sends the person's unread documents");
+  const home = readFileSync("app/page.tsx", "utf8");
+  const card = home.slice(home.indexOf("function PersonNothingYet"), home.indexOf("function HomeLoading"));
+  assert.ok(card.indexOf("personNotReadTitle(") > 0 && card.indexOf("personNotReadTitle(") < card.indexOf("is on file yet"), "unread title comes before the nothing-on-file title");
+  assert.match(card, /a clearer copy/);
+  assert.match(home, /notRead=\{data\?\.personNotRead\}/);
+});
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`home view: ${passed} passed`);

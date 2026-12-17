@@ -25,3 +25,12 @@ export function homeView(v: HomeViewInput): HomeView {
   const paidFor = [...new Set(v.premiums.map((p) => p.product_name ?? p.insurer).filter((n): n is string => !!n))];
   return { empty: !hasAnything, personEmpty: hasAnything && v.personDocs === 0 && v.covered === 0, paidFor };
 }
+
+/** The title of one person's Home when nothing of theirs is shown but a document of theirs is on file and was not read:
+ * never "no document is on file" (TE2 round 49 #3). `failed`: of `count`, those whose reading stopped (unreadable, locked);
+ * the rest were read in part or stalled. Null when none. */
+export function personNotReadTitle(name: string, count: number, failed: number): string | null {
+  if (!count) return null;
+  const docs = count === 1 ? `${name}’s document` : `${count} of ${name}’s documents`;
+  return `${docs} ${failed >= count ? "couldn’t be read" : count === 1 ? "wasn’t fully read" : "weren’t fully read"}.`;
+}
