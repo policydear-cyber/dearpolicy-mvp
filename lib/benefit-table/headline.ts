@@ -72,6 +72,35 @@ const TAIL_VETO = new Set(["subject", "depreciation", "whichever", "if", "unless
   "after", "before", "upon", "until", "items", "years", "months", "days", "age", "aged", "older", "rebuild", "rebuilt", "repair", "not", "nil",
   "use", "private", "business", "drivers", "driver", "named", "hire", "total", "loss", "damage", "theft", "claim", "claims", "each", "per"]);
 const TAIL_ANCHOR = new Set(["by", "to", "at"]);
+const PERIOD_ROW = /\b(?:waiting|survival|deferment|deferred|qualifying|elimination|cooling[\s-]?off|free[\s-]?look)\s+period\b/i;
+const LENGTH = /\b\d{1,4}\s*(?:calendar\s+|working\s+|business\s+|consecutive\s+)?(?:days?|weeks?|months?|years?)\b/i;
+/** The printed length of a period row ("Waiting period: 90 days from the rider start date" -> "90 days from the rider start
+ * date"), as printed after its label, or null: only a row named as such a period, only when what follows the label holds a
+ * length, no amount and is short enough to read on a card. */
+const periodKind = (label: string) => label.toLowerCase().replace(/\s*period$/, "").replace(/^deferred$/, "deferment").replace(/[\s-]+/g, "");
+export function printedLength(r: Pick<SummaryRow, "figure" | "benefit">): string | null {
+  if (r.figure.kind !== "none" || r.figure.why !== "no figure printed" || !PERIOD_ROW.test(r.benefit ?? "")) return null;
+  const line = ((r as { source?: { excerpt?: string } | null }).source?.excerpt ?? "").replace(/\s+/g, " ").trim();
+  const at = PERIOD_ROW.exec(line);
+  // The printed label must be the row's own kind of period: a survival row never takes a waiting period's length (TE2 on
+  // PR 1021).
+  if (!at || periodKind(at[0]) !== periodKind(PERIOD_ROW.exec(r.benefit ?? "")![0])) return null;
+  // The value must START with the length (Critic on PR 1021: an allow-list), cut at the next cell or sentence: only what
+  // directly follows the length is kept, as its condition ("from the rider start date"). Any other digit group left (an
+  // amount, a second length, another person's) and nothing is said.
+  const rest = line.slice(at.index + at[0].length).replace(/^\s*(?:[:|\-\u2013\u2014]\s*)?(?:(?:is|of)\s+)?/i, "");
+  // A table cell ends at "|"; a sentence or clause that follows in the same cell may be an exception ("90 days from issue.
+  // Accident: none"), so then nothing is said (Critic LOW on PR 1021).
+  const own = rest.split(/\s*\|\s*/)[0];
+  const parts = own.split(/\s*;\s*|(?<=[a-z0-9)])\.\s+/i);
+  if (parts.slice(1).some((x) => x.replace(/[.\s]+/g, ""))) return null;
+  const cell = parts[0].replace(/[.\s,]+$/, "");
+  const len = /^\d{1,4}\s*(?:calendar\s+|working\s+|business\s+|consecutive\s+)?(?:days?|weeks?|months?|years?)\b/i.exec(cell);
+  if (!len || cell.length > 80) return null;
+  const tail = cell.slice(len[0].length);
+  if (/\d/.test(tail) || PERIOD_ROW.test(tail) || !/^(?:\s+(?:from|after|following|of|since|before)\b[^,]*)?$/i.test(tail)) return null;
+  return cell;
+}
 /** Words that add nothing to a basis line ("Own damage: paid on the market value basis"). */
 const BASIS_FILLER = new Set(["the", "a", "an", "as", "at", "of", "on", "basis", "pays", "paid", "payable", "is", "will", "be", "benefit", "cover", "section", "part", "item"]);
 /** "pays the market value at the time of loss, as printed"; "pays on a new for old basis, as printed". */
@@ -138,7 +167,11 @@ export function shortFigure(r: SummaryRow): { text: string; note: string | null 
     // A row that pays on a printed basis, not an amount, says that basis (TE2 round 45 #4: "market value at the time of loss"
     // was hidden behind "no figure printed").
     const basis = printedBasis(r);
-    return { text: "See the page", note: basis ? basisNote(basis) : f.why };
+    // A waiting, survival or deferment period prints a length, not an amount: its own words are the note, whole, so any
+    // condition stays with it ("90 days from the rider start date"; TE2 round 47 #2). The text stays "See the page", as
+    // the chat and Home read it.
+    const length = printedLength(r);
+    return { text: "See the page", note: length ? `${length}, as printed` : basis ? basisNote(basis) : f.why };
   }
   if (f.kind === "value") return { text: `${m(f)} value`, note: f.asOf ? `as of ${f.asOf}` : "date not stated" };
   if (f.kind === "projected") return { text: `${m(f)} projected`, note: `${f.basis === "non_guaranteed" ? "not guaranteed" : "an illustration"}: not an amount held or payable` };
