@@ -36,6 +36,14 @@ const famLong = [{ id: "m-dan", display_name: "Daniel", preferred_name: null }, 
 const pageLong = "Daniel Okafor S$1,020\nDaniel O. Okafor S$3,000";
 assert.deepEqual(ids(statementPaymentMembers({ payments: [pay("Daniel Okafor", 1020, "A")], insuredNames: [], family: famLong, printedText: pageLong })), ["A:m-dan"]); checks++;
 assert.deepEqual(ids(statementPaymentMembers({ payments: [pay("Daniel Okafor", 1020, "A"), pay("Daniel O. Okafor", 3000, "B")], insuredNames: [], family: famLong, printedText: pageLong })), []); checks++;
+// TE2 on PR 987: the reading paired Ngozi with the next row's S$1,500: an amount not on the name's own row is never linked.
+const SWAP = "Pelican Assurance (fictitious)\nANNUAL STATEMENT\nPEL-21 Care Plan  Ngozi Okafor  S$70.00 monthly\nPEL-22 Care Plan  Pat Wong  S$1,500.00 yearly";
+assert.deepEqual(ids(statementPaymentMembers({ payments: [pay("Ngozi Okafor", 1500, "PEL-21")], insuredNames: [], family, printedText: SWAP })), [], "swapped amount"); checks++;
+assert.deepEqual(ids(statementPaymentMembers({ payments: [pay("Ngozi Okafor", 70, "PEL-21")], insuredNames: [], family, printedText: SWAP })), ["PEL-21:m-ngozi"]); checks++;
+// A row wrapped over two lines, each printing the policy number, still counts; a wrong number does not.
+const WRAP = "LUM-1002 CI Guard\tLife assured: Daniel Okafor\nLUM-1002 premium\tS$1,020.00 yearly\nLUM-1003 premium\tS$3,000.00 yearly";
+assert.deepEqual(ids(statementPaymentMembers({ payments: [pay("Daniel Okafor", 1020, "LUM-1002")], insuredNames: [], family, printedText: WRAP })), ["LUM-1002:m-daniel"]); checks++;
+assert.deepEqual(ids(statementPaymentMembers({ payments: [pay("Daniel Okafor", 3000, "LUM-1002")], insuredNames: [], family, printedText: WRAP })), [], "another row's amount"); checks++;
 // namePrinted: every word, any case, any punctuation.
 assert.equal(namePrinted("DANIEL OKAFOR", "Life assured: Daniel Okafor"), true); checks++;
 assert.equal(namePrinted("Daniel Okafor", "Life assured: Daniel O."), false); checks++;
