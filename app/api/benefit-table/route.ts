@@ -6,7 +6,7 @@ import { figureText } from "@/lib/benefit-table/assemble";
 import { holdReason, tableFor } from "@/lib/benefit-table/service";
 import { scheduleRequestDrain } from "@/lib/jobs/request-drain";
 import { malwareScanningIntentionallyDisabled } from "@/lib/scanning/adapter";
-import { distinctDocumentNames } from "@/lib/policies/document-name";
+import { distinctDocumentNames,documentName } from "@/lib/policies/document-name";
 import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { scheduleLinesFor } from "@/lib/ledger/schedule-lines";
@@ -51,7 +51,10 @@ export async function GET(request:NextRequest){
     // Each document by the name the household knows it by (the Documents page and chat use the same), never a made-up file name.
     // ID numbers in quotes and excerpts are masked as chat masks them; row and link keys are left exactly as stored.
     // Two documents of one list that share a title (a schedule and its endorsement) are told apart by kind (TE2 r52 #3).
-    const names=distinctDocumentNames(documents),nameOf=(d:{id:string})=>names.get(d.id)!;
+    // Only documents the page lists are compared: a read schedule is never listed, so its same-titled renewal statement
+    // (not listed either) gives neither a suffix (TE2 #1066 LOW).
+    const listed=documents.filter(d=>d.state!=="read"&&!(d.state==="no_table"&&NO_COVER_PAPER.has(d.file.document_role??"")));
+    const names=distinctDocumentNames(listed),nameOf=(d:{id:string;file:Parameters<typeof documentName>[0]})=>names.get(d.id)??documentName(d.file);
     return NextResponse.json(maskShownText({enabled:true,documents:documents.map(d=>({id:d.id,name:nameOf(d),state:d.state,
       // A paper that holds no cover (a receipt, a renewal or annual statement, a letter, a bill): saying it "isn't shown on
       // this page" tells the household nothing, so the page leaves it out of that line (TE2 r52 #4).
