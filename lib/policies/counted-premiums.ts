@@ -18,6 +18,8 @@ export type CountedPremiums = { monthly: number | null; annual: number | null; c
   cashAnnual: number | null; medisaveAnnual: number | null; missing: string[];
   /** This person's policies whose premium is on file under another family member (counted in that person's total). */
   countedElsewhere: { name: string; owner: string }[]; complete: boolean; note: string | null;
+  /** The sentence of `note` that says where countedElsewhere is counted (premium-summary.ts). */
+  elsewhereNote?: string;
   /** True when uploading a document could get a left-out premium counted. A record with no currency is not such a case. */
   uploadCanHelp: boolean;
   /** Every premium left out is one its document says the employer pays (premium-summary.ts): no upload is asked for. */
@@ -65,7 +67,7 @@ export async function countedPremiums(accountId: string, member: ClaimPerson, ta
   const unstatedNote = unstatedCurrencyNote(unstated, !!summary.note);
   return { monthly: one?.monthly ?? (none ? 0 : null), annual: one?.annual ?? (none ? 0 : null), currency: one?.currency ?? null, totals: list, items, oneOff: summary.oneOff.map((i) => ({ ...i, source: premiumSourceKind(i) })),
     ...(summary.upcoming?.length ? { upcoming: summary.upcoming.map((i) => ({ ...i, source: premiumSourceKind(i) })) } : {}),
-    cashAnnual: summary.cashAnnual, medisaveAnnual: summary.medisaveAnnual, missing: summary.missing, countedElsewhere: summary.countedElsewhere ?? [], complete: summary.complete && !unstated.length,
+    cashAnnual: summary.cashAnnual, medisaveAnnual: summary.medisaveAnnual, missing: summary.missing, countedElsewhere: summary.countedElsewhere ?? [], ...(summary.elsewhereNote ? { elsewhereNote: summary.elsewhereNote } : {}), complete: summary.complete && !unstated.length,
     note: [summary.note, unstatedNote].filter(Boolean).join(" ") || null, uploadCanHelp: summary.uploadCanHelp === true,
     ...(summary.employerPaidOnly ? { employerPaidOnly: true } : {}), ...(summary.employerPaidLine && !unstatedNote ? { employerPaidLine: summary.employerPaidLine } : {}) };
 }
