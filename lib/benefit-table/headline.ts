@@ -24,7 +24,8 @@ export const MAX_KEY = 4;
 /** A cover most of whose rows pay "as charged" (a hospital plan) shows fewer: they all look alike. */
 export const MAX_KEY_AS_CHARGED = 3;
 
-const SUM_BASE = /\b(?:sum|amount)\s+(?:insured|assured|covered)\b|\bbasic\s+sum\b|\bface\s+(?:amount|value)\b|\bcover(?:age)?\s+amount\b|\b(?:insured|assured)\s+amount\b/i;
+/** A share's base that is clearly not the sum (premiums paid, a fund or surrender value). Any other base keeps the line. */
+const NOT_SUM_BASE = /\b(?:premiums?|contributions?)\b|\b(?:account|fund|surrender|policy|cash)\s+values?\b/i;
 const LIFE = /\b(?:death|dies|tpd|total\s+(?:and|&)\s+permanent|permanent\s+total|terminal(?:ly)?\s+ill(?:ness)?|critical\s+illness|dread\s+disease|(?:late|early|intermediate)[\s-]stage)\b/i;
 const HOSPITAL = /\b(?:ward|room\s+(?:and|&)\s+board|hospital\s+(?:stay|charges|expenses|benefit)|in-?\s?patient|intensive\s+care|icu|surg(?:ery|ical|eon))\b/i;
 const OWN_SHARE = /\b(?:deductible|co-?\s?insurance|co-?\s?payment|excess)\b/i;
@@ -53,9 +54,9 @@ export function ownShareName(benefit: string): boolean {
 export function hidesNoSumLine(rows: SummaryRow[]): boolean {
   // Only a life row that shows an amount could read as the sum: one that shows a share or "See the page" cannot (TE2 round 45
   // #8: a savings plan's "Death: 101% of total premiums paid" kept the line above its maturity figure).
-  // A share OF the sum insured ("Death: 100% of the sum insured") still needs the line: without it the sum looks known
-  // (Critic on PR 1016). Only a share of something else (premiums paid) cannot read as the sum.
-  const keeps = (r: SummaryRow) => r.figure.kind !== "none" || (!!r.figure.share && SUM_BASE.test(r.figure.share.of));
+  // A share of the sum, however worded ("100% of the amount of cover"), still needs the line: without it the sum looks
+  // known (Critic on PR 1016). Only a share of something that is clearly not the sum (premiums paid) lets it go.
+  const keeps = (r: SummaryRow) => r.figure.kind !== "none" || (!!r.figure.share && !(NOT_SUM_BASE.test(r.figure.share.of) && !/\b(?:sum|insured|assured|cover(?:age)?|benefit)\b/i.test(r.figure.share.of)));
   return rows.some((r) => r.figure.kind !== "none") && !rows.some((r) => keeps(r) && LIFE.test(`${r.benefit} ${r.section ?? ""}`));
 }
 
