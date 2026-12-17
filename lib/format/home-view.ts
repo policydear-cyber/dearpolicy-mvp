@@ -26,11 +26,17 @@ export function homeView(v: HomeViewInput): HomeView {
   return { empty: !hasAnything, personEmpty: hasAnything && v.personDocs === 0 && v.covered === 0, paidFor };
 }
 
-/** The title of one person's Home when nothing of theirs is shown but a document of theirs is on file and was not read:
- * never "no document is on file" (TE2 round 49 #3). `failed`: of `count`, those whose reading stopped (unreadable, locked);
- * the rest were read in part or stalled. Null when none. */
-export function personNotReadTitle(name: string, count: number, failed: number): string | null {
+/** One person's Home when nothing of theirs is shown but a document of theirs is on file and was not read: never "no
+ * document is on file" (TE2 round 49 #3). `failed`: of `count`, those whose reading stopped (unreadable, locked); the rest
+ * were read in part or stalled. `locked`: of `failed`, PDFs waiting only for their password, whose step is to enter it on
+ * Documents, never a clearer copy (TE2, PR 1036). Null when none. */
+export function personNotRead(name: string, count: number, failed: number, locked = 0, canManage = true): { title: string; step: string; locked: boolean } | null {
   if (!count) return null;
-  const docs = count === 1 ? `${name}’s document` : `${count} of ${name}’s documents`;
-  return `${docs} ${failed >= count ? "couldn’t be read" : count === 1 ? "wasn’t fully read" : "weren’t fully read"}.`;
+  const one = count === 1;
+  if (locked >= count) return { locked: true,
+    title: one ? `${name}’s document needs its password.` : `${count} of ${name}’s documents need their passwords.`,
+    step: `${canManage ? "Enter" : "The household owner can enter"} ${one ? "it" : "them"} on Documents.` };
+  const docs = one ? `${name}’s document` : `${count} of ${name}’s documents`;
+  return { locked: false, title: `${docs} ${failed >= count ? "couldn’t be read" : one ? "wasn’t fully read" : "weren’t fully read"}.`,
+    step: `${canManage ? "Upload" : "The household owner can upload"} a clearer copy, or another policy schedule or certificate that names ${name}.` };
 }

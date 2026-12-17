@@ -7,7 +7,7 @@ import { documentCardTitle } from "@/lib/policies/document-name";
 import { HomeAsk, HomeAttention } from "@/components/home-attention";
 import { HomeNotFound, homeGaps } from "@/components/home-not-found";
 import { HomePolicyDates } from "@/components/home-policy-dates";
-import { homeView, personNotReadTitle } from "@/lib/format/home-view";
+import { homeView, personNotRead } from "@/lib/format/home-view";
 import { Icon, coverCard, coverIcon, type IconName } from "@/components/icons";
 import { PolicySheet } from "@/components/policy-sheet";
 import { homeCardSource, homeGridColumns } from "@/lib/coverage/home-card";
@@ -23,7 +23,7 @@ type KnownSum={amount:number;currency:string;without:string[];otherTile?:string[
 type PremiumItem={id:string;insurer:string|null;product_name:string|null;amount:number;currency:string;currencyStated?:boolean;frequency:string|null;annual:number;monthly:number;shared:boolean;fromTable?:boolean;detail?:string|null;source?:string|null};
 type Reminder={kind:string;title:string;detail:string;href:string};
 type Unclaimed={id:string;original_filename:string;product_name:string|null;insurer:string|null;document_role:string|null};
-type Dashboard={family:Member[];activeMember:Member|null;coverages:Coverage[];reading?:number;premiums:{monthly:number|null;annual:number|null;currency?:string|null;note?:string|null;totals?:{currency:string;monthly:number;annual:number}[];items:PremiumItem[]};reminders:Reminder[];unclaimed:Unclaimed[];quality:{needsReview:number;referenceDocs:number;personalDocs:number};notFullyRead?:string|null;personNotRead?:{count:number;failed:number};uploadsNotRead?:number;gapsPending?:boolean;error?:string};
+type Dashboard={family:Member[];activeMember:Member|null;coverages:Coverage[];reading?:number;premiums:{monthly:number|null;annual:number|null;currency?:string|null;note?:string|null;totals?:{currency:string;monthly:number;annual:number}[];items:PremiumItem[]};reminders:Reminder[];unclaimed:Unclaimed[];quality:{needsReview:number;referenceDocs:number;personalDocs:number};notFullyRead?:string|null;personNotRead?:{count:number;failed:number;locked?:number};uploadsNotRead?:number;gapsPending?:boolean;error?:string};
 // A card shows a figure only in the currency its document states, never a default (RM180 is not S$180).
 // A heading with its icon in front, in place of the uppercase label that used to sit above it.
 const Titled=({icon,children}:{icon:IconName;children:React.ReactNode})=><div className="icon-heading"><span className="title-icon"><Icon name={icon}/></span>{children}</div>;
@@ -149,17 +149,17 @@ export default function DashboardPage(){
 }
 
 /** One person with no document on file in a household that has some: what to upload for them, never "not covered". */
-function PersonNothingYet({name,paidFor,waiting,canUpload,notRead}:{name:string;paidFor:string[];waiting:number;canUpload:boolean;notRead?:{count:number;failed:number}}){
+function PersonNothingYet({name,paidFor,waiting,canUpload,notRead}:{name:string;paidFor:string[];waiting:number;canUpload:boolean;notRead?:{count:number;failed:number;locked?:number}}){
  const list=paidFor.length>1?`${paidFor.slice(0,-1).join(", ")} and ${paidFor[paidFor.length-1]}`:paidFor[0];
  /* Documents already uploaded but not yet given to anyone (the "Whose documents" panel further down) may be this
     person's: the next step is to choose whose they are, not to upload them again, so that is the button. On a phone the
     panel sits below the ask box, out of sight (Live sweep, 15 Dec). Never says they are this person's. */
  /* A document of theirs is on file but was not read (blank or locked scan, stalled): say that, never "nothing on file";
-    the next step is a clearer copy (TE2 round 49 #3). */
- const unread=personNotReadTitle(name,notRead?.count??0,notRead?.failed??0);
- if(unread)return <div className="empty-card" data-testid="person-nothing-yet" data-not-read="true"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>{unread}</strong>
-  <p>{canUpload?"Upload":"The household owner can upload"} a clearer copy, or another policy schedule or certificate that names {name}.</p>
-  {canUpload&&<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>}</div>;
+    the next step is a clearer copy, or for a locked PDF its password on Documents (TE2 round 49 #3, PR 1036). */
+ const unread=personNotRead(name,notRead?.count??0,notRead?.failed??0,notRead?.locked??0,canUpload);
+ if(unread)return <div className="empty-card" data-testid="person-nothing-yet" data-not-read="true"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>{unread.title}</strong>
+  <p>{unread.step}</p>
+  {canUpload&&(unread.locked?<Link href="/policies" className="button primary"><Icon name="documents"/>Open Documents</Link>:<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>)}</div>;
  if(waiting>0)return <div className="empty-card" data-testid="person-nothing-yet" data-waiting="true"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>No policy document for {name} is on file yet.</strong>
   <p>{waiting===1?"A document you uploaded is":`${waiting} documents you uploaded are`} waiting for you to say whose {waiting===1?"it is":"they are"}.</p>
   <a href="#whose-documents" className="button primary"><Icon name="person"/>Choose whose {waiting===1?"it is":"they are"}</a>
