@@ -7,7 +7,7 @@ globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fe
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { undatedNames } from "@/lib/policies/undated-names";
-import { dayOf, dayText, householdPolicyDates, printedProductName, sharingDocuments, policyDates, renewalAfter, type DatedContract, type DatedCover, type PaymentRecord } from "@/lib/policies/policy-dates";
+import { dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, policyDates, renewalAfter, type DatedContract, type DatedCover, type PaymentRecord } from "@/lib/policies/policy-dates";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -51,6 +51,23 @@ test("no cover line dated: the document's own printed expiry date; none at all: 
   assert.equal(r.state, "until"); assert.equal(r.endsOn, "2027-03-31"); assert.deepEqual(r.source, { documentId: "d1", page: null }); assert.equal(r.startedOn, "2026-04-01");
   const none = policyDates(contract("k2", [doc("d2")]), [cover("d2", "Main", null)], [], TODAY);
   assert.equal(none.state, "no_date"); assert.equal(none.daysLeft, null); assert.equal(none.renewal, null);
+});
+
+test("a renewal notice of the same policy dates a policy whose own documents print no end date (TE2 round 39 #4)", () => {
+  const own = { ...contract("k1", [doc("d1", { policy_number: "MRD-31570" })]), insurer: "Meridian Assurance" };
+  const paper = (id: string, extra: Partial<{ policy_number: string | null; document_role: string | null; insurer: string | null; renewal_or_expiry_date: string | null }> = {}) =>
+    ({ id, effective_date: null, renewal_or_expiry_date: "2027-03-01", policy_number: "MRD 31570", document_role: "renewal_statement", insurer: "Meridian Assurance", ...extra });
+  const papers = renewalPapersOf(own, [paper("n1"), paper("n2", { document_role: "renewal_notice" }), paper("x1", { policy_number: "MRD-99999" }),
+    paper("x2", { insurer: "Another Insurer Ltd" }), paper("x3", { document_role: "premium_receipt" }), paper("x4", { policy_number: null }), paper("d1")]);
+  assert.deepEqual(papers.map((p) => p.id), ["n1", "n2"]);
+  const r = policyDates({ ...own, renewalPapers: papers.slice(0, 1) }, [cover("d1", "Main", null)], [], TODAY);
+  assert.equal(r.state, "until"); assert.equal(r.endsOn, "2027-03-01"); assert.deepEqual(r.source, { documentId: "n1", page: null });
+  assert.deepEqual(r.documentIds, ["d1"], "the notice is not one of the policy's own documents");
+  // The policy's own printed date always wins over a renewal paper's.
+  const printed = policyDates({ ...contract("k1", [doc("d1", { renewal_or_expiry_date: "2026-12-31" })]), renewalPapers: papers }, [], [], TODAY);
+  assert.equal(printed.endsOn, "2026-12-31");
+  // And no paper with a date: still "no_date".
+  assert.equal(policyDates({ ...own, renewalPapers: [paper("n3", { renewal_or_expiry_date: null })] }, [], [], TODAY).state, "no_date");
 });
 
 test("a date within 60 days ends soon, with the days left; today itself still counts as cover", () => {

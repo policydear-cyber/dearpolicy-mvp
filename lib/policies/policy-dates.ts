@@ -37,7 +37,22 @@ export function dayText(day: number): string {
 const isoOf = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
 
 export type DatedDocument = { id: string; effective_date: string | null; renewal_or_expiry_date: string | null };
-export type DatedContract = { id: string; ownerId: string; name: string; insurer: string | null; documents: (DatedDocument & { policy_number: string | null; group_policy_number?: string | null })[] };
+export type DatedContract = { id: string; ownerId: string; name: string; insurer: string | null; documents: (DatedDocument & { policy_number: string | null; group_policy_number?: string | null })[];
+  /** The household's renewal notices and renewal statements of the same policy (renewalPapersOf): not the policy's own
+   * documents, but the date one prints is the policy's renewal date when no document of its own prints one. */
+  renewalPapers?: DatedDocument[] };
+/** Roles of a paper that prints when the policy renews. */
+const RENEWAL_PAPER_ROLES = new Set(["renewal_notice", "renewal_statement"]);
+/** The renewal notices and renewal statements (by stored role) among `documents` that are not `contract`'s own, print the
+ * same policy number as one of its documents and, when both name one, the same insurer (TE2 round 39 #4: "End date not
+ * printed" beside a renewal notice of the same policy printing "renews on 1 March 2027"). */
+export function renewalPapersOf(contract: DatedContract, documents: (DatedDocument & { policy_number: string | null; document_role: string | null; insurer: string | null })[]): DatedDocument[] {
+  const own = new Set(contract.documents.map((d) => d.id));
+  const numbers = new Set(contract.documents.map((d) => normalizedIdentifier(d.policy_number)).filter(Boolean));
+  const insurer = contract.insurer ? canonicalDeathInsurer(contract.insurer) : null;
+  return documents.filter((d) => !own.has(d.id) && RENEWAL_PAPER_ROLES.has(d.document_role ?? "") && numbers.has(normalizedIdentifier(d.policy_number))
+    && !!normalizedIdentifier(d.policy_number) && (!insurer || !d.insurer || canonicalDeathInsurer(d.insurer) === insurer));
+}
 /** One cover line of the person's benefit table: its own printed dates and where they are printed. */
 export type DatedCover = { documentId: string; name: string; startDate: string | null; endDate: string | null; page: number | null };
 export type PaymentRecord = { policy_id: string | null; source_document_id: string | null; family_member_id: string | null; insurer: string | null; policy_number: string | null;
@@ -143,8 +158,10 @@ export function policyDates(contract: DatedContract, covers: DatedCover[], payme
   const own = covers.filter((c) => ids.has(c.documentId));
   type End = { day: number; name: string; documentId: string; page: number | null };
   const ends: End[] = own.flatMap((c) => { const day = dayOf(c.endDate); return day == null ? [] : [{ day, name: c.name, documentId: c.documentId, page: c.page }]; });
-  // A policy no cover line dates falls back to its document's printed expiry or renewal date.
+  // A policy no cover line dates falls back to its document's printed expiry or renewal date, else to the date a renewal
+  // notice or statement of the same policy prints.
   if (!ends.length) for (const d of contract.documents) { const day = dayOf(d.renewal_or_expiry_date); if (day != null) ends.push({ day, name: contract.name, documentId: d.id, page: null }); }
+  if (!ends.length) for (const d of contract.renewalPapers ?? []) { const day = dayOf(d.renewal_or_expiry_date); if (day != null) ends.push({ day, name: contract.name, documentId: d.id, page: null }); }
   const starts = [...own.map((c) => dayOf(c.startDate)), ...contract.documents.map((d) => dayOf(d.effective_date))].filter((d): d is number => d != null);
   const startedOn = starts.length ? isoOf(Math.min(...starts)) : null;
   const base = { key: contract.id, name: contract.name, insurer: contract.insurer, documentIds: contract.documents.map((d) => d.id), startedOn };
