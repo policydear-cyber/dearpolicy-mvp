@@ -589,7 +589,8 @@
     "chat:bill-question-test": "tsx scripts/chat/bill-question-test.ts",
     "policies:employer-paid-group-test": "node --import tsx scripts/policies/employer-paid-group-test.ts",
     "policies:payment-records-test": "node --import tsx scripts/policies/payment-records-test.ts",
-    "chat:left-out-plain-test": "tsx scripts/chat/left-out-plain-test.ts"
+    "chat:left-out-plain-test": "tsx scripts/chat/left-out-plain-test.ts",
+    "policies:renewal-premium-test": "node --import tsx scripts/policies/renewal-premium-test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",

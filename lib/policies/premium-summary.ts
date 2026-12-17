@@ -26,6 +26,7 @@ import { householdCurrencyOf } from "@/lib/household/currency";
 import { HOUSEHOLD_CURRENCY_NOTE, currenciesNamed, householdCurrencyPages } from "@/lib/documents/household-currency";
 import type { ClaimPerson } from "@/lib/claims/person";
 import { isPaymentRecord, receiptsOfSchedulePremiums, type ReceiptRecord } from "@/lib/policies/receipt-premium";
+import { earlierScheduleDocuments } from "@/lib/policies/renewed-earlier";
 
 export type PremiumRecordRow = { id: string; policy_id: string | null; family_member_id: string | null; insurer: string | null; product_name: string | null; policy_number: string | null;
   amount: string; currency: string | null; frequency: string | null; payment_date: string | null; period_start: string | null; period_end?: string | null; created_at: string; notes?: string | null;
@@ -244,7 +245,7 @@ export function summariseRecords(rows: PremiumRecordRow[]): PremiumItem[] {
 }
 /** The parts of a benefit-table cover its printed premium needs (lib/benefit-table/check.ts). */
 export type TablePremiumCover = Pick<PersonCover, "product" | "cover" | "plan" | "policyNumber" | "premium" | "premiumFrequency" | "currency" | "premiumCurrency" |
-  "premiumNote" | "firstYearPremium" | "firstYearFrom" | "startDate" | "endDate" | "documentPeriodFrom" | "documentPeriodTo" | "documentKind" | "source" | "premiumSource" | "ended"> & { notInForce?: string | null };
+  "premiumNote" | "firstYearPremium" | "firstYearFrom" | "startDate" | "endDate" | "documentPeriodFrom" | "documentPeriodTo" | "documentKind" | "source" | "premiumSource" | "ended"> & { notInForce?: string | null; earlierSchedules?: PersonCover["earlierSchedules"] };
 /** A cover that is no longer counted: its one short term is over (`ended`), or the schedule prints a status on its own row
  * that says it is not in force ("Manual Lapse", lib/benefit-table/row-status.ts). */
 const gone = (c: TablePremiumCover) => !!c.ended || !!c.notInForce;
@@ -785,6 +786,10 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   // A premium printed with a bare "$" or no currency is read in the household's own currency, by the same page rule
   // Coverage uses (DC 22 Nov; TE2 round 37 #2: Coverage showed "Premium USD 85 monthly" while Premiums said "currency
   // unknown" and added nothing up).
+  // A premium read from last period's schedule of a renewal Coverage folded into its latest one is not what is paid now: the
+  // latest schedule's premium is counted instead (TE2 round 45 #1: last year's S$1,090 counted, this year's S$1,180 not).
+  const earlierDocs = earlierScheduleDocuments(table?.covers);
+  if (earlierDocs.size) r.rows = r.rows.filter((row) => !row.record_doc_id || !earlierDocs.has(row.record_doc_id));
   await fillHouseholdCurrency(accountId, r.rows);
   let fromTable: PremiumItem[] = [], tableLeftOut: TableLeftOut[] = [], unsaid = new Map<string, Unsaid>();
   let documents = new Map<string, TablePremiumDocument>();
