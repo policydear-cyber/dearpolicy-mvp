@@ -61,3 +61,20 @@ export function sumLimitPeriod(cover: CoverLike, rows: RowLike[], person: string
   const f = rows[0].figure;
   return f.kind === "printed" && f.period ? periodWords(f.period) : null;
 }
+
+/** A card with several rows whose sum insured was read from the very line one of its rows prints as a limit ("Hospital and
+ * surgical: Up to HK$500,000 a year"): the card's figure is that limit, so its head says "Up to" and the period too, and a
+ * bare "HK$500,000" never reads like a lump sum (TE2 on #999). Only for exactly one shown row, from the same page and printed
+ * line as the cover's sum, in the same amount and currency, paid "up to" and shown with "Up to". Null otherwise. */
+export function headLimit(cover: CoverLike & { source: Source & { excerpt?: string } }, rows: (RowLike & { source: Source & { excerpt?: string } })[]): { period: string | null } | null {
+  if (cover.sumInsured == null || rows.length < 2) return null;
+  const line = (s: { excerpt?: string }) => (s.excerpt ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  const own = line(cover.source);
+  if (!own) return null;
+  const hits = rows.filter((r) => r.figure.kind === "printed" && r.figure.amount === cover.sumInsured && (r.figure.currency ?? null) === (cover.currency ?? null)
+    && r.pays === "up_to" && r.figure.unit === "up_to" && shortFigure(r).text.startsWith("Up to ")
+    && r.source.documentId === cover.source.documentId && r.source.page === cover.source.page && line(r.source) === own);
+  if (hits.length !== 1) return null;
+  const f = hits[0].figure;
+  return { period: f.kind === "printed" && f.period ? periodWords(f.period) : null };
+}

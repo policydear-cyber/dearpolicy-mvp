@@ -19,7 +19,7 @@ import { sharedCoverText } from "@/lib/benefit-table/shared-cover";
 import { repeatedCards } from "@/lib/benefit-table/repeat-card";
 import { paymentOnlyRow } from "@/lib/benefit-table/payment-row";
 import { notInForceNote } from "@/lib/benefit-table/row-status";
-import { restatesSum, sumConditions, sumLimitPeriod, sumUpTo } from "@/lib/benefit-table/restated-sum";
+import { headLimit, restatesSum, sumConditions, sumLimitPeriod, sumUpTo } from "@/lib/benefit-table/restated-sum";
 import { untitledPartTitle } from "@/lib/benefit-table/unplaced-title";
 import { coverSheet } from "@/components/cover-kinds";
 import { isoDateWords } from "@/lib/format/detail-date";
@@ -111,9 +111,11 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
   // Its conditions are never dropped with it: they show straight under the card's figure, every word (round 15).
   const sumIf=restated?sumConditions(rows[0]):null;
   // A folded row that printed the figure as a limit: the card says "Up to" (TE2 round 40 #4).
-  const upTo=sumUpTo(cover,rows,person);
+  // On a card of several rows, a sum read from the very line a limit row prints says "Up to ... a year" too (TE2 on #999).
+  const limitHead=restated?null:headLimit(cover,rows);
+  const upTo=sumUpTo(cover,rows,person)||!!limitHead;
   // ...and the period that limit printed ("a year"), so the card says the whole limit once (TE2 round 43 #2).
-  const upToPeriod=sumLimitPeriod(cover,rows,person);
+  const upToPeriod=sumLimitPeriod(cover,rows,person)??limitHead?.period??null;
   // And the unit it printed after the figure ("per disability"): what the limit is for (lib/benefit-table/per-unit.ts).
   const sumUnit=restated?rows[0].perUnit:undefined;
   const list=<>
