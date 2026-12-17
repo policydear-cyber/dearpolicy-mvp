@@ -194,19 +194,25 @@ function exclusionHeadingBefore(passage: string, page: string | null): boolean {
 }
 
 // ---- units and periods ------------------------------------------------------
-type Period = "day" | "week" | "month" | "year" | "event" | "lifetime";
+type Period = "day" | "week" | "month" | "quarter" | "half_year" | "year" | "event" | "lifetime";
 const PERIOD_AFTER: [RegExp, Period][] = [
   [/^(?:[^\d.;\n]{0,24}?)\b(?:per|a|each|every|\/)\s*(?:day|night)\b|^(?:[^\d.;\n]{0,10}?)\bdaily\b/i, "day"],
   [/^(?:[^\d.;\n]{0,24}?)\b(?:per|a|each|every|\/)\s*week\b|^(?:[^\d.;\n]{0,10}?)\bweekly\b/i, "week"],
-  [/^(?:[^\d.;\n]{0,24}?)\b(?:per|a|each|every|\/)\s*month\b|^(?:[^\d.;\n]{0,10}?)\bmonthly\b/i, "month"],
-  [/^(?:[^\d.;\n]{0,24}?)\b(?:per|a|each|every|in any|\/)\s*(?:(?:policy|calendar|insurance)\s+)?(?:year|annum)\b|^(?:[^\d;\n]{0,10}?)(?:\bp\.\s?a\.|\bannually\b|\byearly\b)/i, "year"],
+  [/^(?:[^\d.;\n]{0,24}?)\b(?:per|a|each|every|\/)\s*month\b|^(?:[^\d.;\n]{0,10}?)(?<!six[\s-]?|bi[\s-]?|semi[\s-]?)\bmonthly\b/i, "month"],
+  // Quarters and half years before years: "half-yearly" holds "yearly" (TE2 round 39 #1: S$1,050 half-yearly read as a year).
+  // "Bi-annual" may mean twice a year or every two years, so it is no period at all, and never a year.
+  [/^(?:[^\d.;\n]{0,24}?)\b(?:per|a|each|every|\/)\s*quarter\b|^(?:[^\d.;\n]{0,10}?)\bquarterly\b/i, "quarter"],
+  [/^(?:[^\d.;\n]{0,24}?)\b(?:per|a|each|every|\/)\s*half[\s-]?year\b|^(?:[^\d.;\n]{0,24}?)\bevery\s+six\s+months\b|^(?:[^\d.;\n]{0,10}?)\b(?:half[\s-]?yearly|semi[\s-]?annual(?:ly)?|six[\s-]?monthly)\b/i, "half_year"],
+  [/^(?:[^\d.;\n]{0,24}?)\b(?:per|a|each|every|in any|\/)\s*(?:(?:policy|calendar|insurance)\s+)?(?:year|annum)\b|^(?:[^\d;\n]{0,10}?)(?:\bp\.\s?a\.|(?<!half[\s-]?|semi[\s-]?|bi[\s-]?)\b(?:annually|yearly)\b)/i, "year"],
   [/^(?:[^\d.;\n]{0,24}?)\b(?:per|each|every|any one|for (?:each|any one))\s+(?:event|accident|incident|occurrence|disability|injury|admission|hospitali[sz]ation|operation|surgery|visit|trip|journey|claim|illness|condition)\b/i, "event"],
   [/^(?:[^\d.;\n]{0,24}?)\b(?:lifetime|per life(?:time)?|over (?:the|your) lifetime|for life)\b/i, "lifetime"],
 ];
 const PERIOD_BEFORE: [RegExp, Period][] = [
   [/\b(?:daily|per day)\s+(?:[a-z]+\s+){0,2}(?:limit|maximum|cap|benefit|cash|allowance|amount)[^\d.;\n]{0,20}$/i, "day"],
-  [/\b(?:monthly)\s+(?:[a-z]+\s+){0,2}(?:limit|maximum|cap|benefit|income|payout|amount|premium)[^\d.;\n]{0,20}$/i, "month"],
-  [/\b(?:annual|yearly|per (?:policy )?year|policy year)\s+(?:[a-z]+\s+){0,2}(?:limit|maximum|cap|benefit|amount|premium)[^\d.;\n]{0,20}$/i, "year"],
+  [/(?<!six[\s-]?|bi[\s-]?|semi[\s-]?)\b(?:monthly)\s+(?:[a-z]+\s+){0,2}(?:limit|maximum|cap|benefit|income|payout|amount|premium)[^\d.;\n]{0,20}$/i, "month"],
+  [/\b(?:quarterly|per quarter)\s+(?:[a-z]+\s+){0,2}(?:limit|maximum|cap|benefit|amount|premium|instal(?:l)?ment)[^\d.;\n]{0,20}$/i, "quarter"],
+  [/\b(?:half[\s-]?yearly|semi[\s-]?annual|six[\s-]?monthly|per half[\s-]?year)\s+(?:[a-z]+\s+){0,2}(?:limit|maximum|cap|benefit|amount|premium|instal(?:l)?ment)[^\d.;\n]{0,20}$/i, "half_year"],
+  [/(?<!half[\s-]?|semi[\s-]?|bi[\s-]?)\b(?:annual|yearly|per (?:policy )?year|policy year)\s+(?:[a-z]+\s+){0,2}(?:limit|maximum|cap|benefit|amount|premium)[^\d.;\n]{0,20}$/i, "year"],
   [/\b(?:limit|maximum|cap)\s+(?:per|a|each)\s+(?:policy\s+)?year[^\d.;\n]{0,20}$/i, "year"],
   [/\b(?:lifetime)\s+(?:[a-z]+\s+){0,2}(?:limit|maximum|cap|benefit|amount)[^\d.;\n]{0,20}$/i, "lifetime"],
   [/\b(?:per (?:event|accident|disability|admission|visit|trip|claim))\s+(?:limit|maximum|cap)[^\d.;\n]{0,20}$/i, "event"],
