@@ -51,7 +51,9 @@ export function renewalPapersOf(contract: DatedContract, documents: (DatedDocume
   const numbers = new Set(contract.documents.map((d) => normalizedIdentifier(d.policy_number)).filter(Boolean));
   const insurer = contract.insurer ? canonicalDeathInsurer(contract.insurer) : null;
   return documents.filter((d) => !own.has(d.id) && RENEWAL_PAPER_ROLES.has(d.document_role ?? "") && numbers.has(normalizedIdentifier(d.policy_number))
-    && !!normalizedIdentifier(d.policy_number) && (!insurer || !d.insurer || canonicalDeathInsurer(d.insurer) === insurer));
+    && !!normalizedIdentifier(d.policy_number) && (!insurer || !d.insurer || canonicalDeathInsurer(d.insurer) === insurer)
+    // A short number ("W7") collides across insurers: it counts only when both papers name the same insurer.
+    && ((normalizedIdentifier(d.policy_number) ?? "").length >= 5 || (!!insurer && !!d.insurer && canonicalDeathInsurer(d.insurer) === insurer)));
 }
 /** One cover line of the person's benefit table: its own printed dates and where they are printed. */
 export type DatedCover = { documentId: string; name: string; startDate: string | null; endDate: string | null; page: number | null };

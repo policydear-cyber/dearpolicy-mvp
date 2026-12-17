@@ -360,7 +360,15 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
 
   // Numbers: the personal number is printed and is not only ever printed as the group number.
   let policyNumber = raw.policyNumber, groupPolicyNumber = raw.groupPolicyNumber;
-  const printedNumber = (n: string | null) => !!n && fullText.toUpperCase().replace(/[^A-Z0-9]/g, "").includes(n.toUpperCase().replace(/[^A-Z0-9]/g, "")) && n.replace(/[^A-Za-z0-9]/g, "").length >= 3;
+  // A number of two characters ("W7") is kept only when it is printed as its own word straight after a policy or certificate
+  // number label: squeezed into the text, two characters are found almost anywhere (TE2 round 41 #2: its renewal notice was
+  // never matched to it).
+  const printedNumber = (n: string | null) => {
+    if (!n) return false;
+    const bare = n.replace(/[^A-Za-z0-9]/g, "");
+    if (bare.length >= 3) return fullText.toUpperCase().replace(/[^A-Z0-9]/g, "").includes(bare.toUpperCase());
+    return bare.length === 2 && /\d/.test(bare) && /[A-Za-z]/.test(bare) && shortNumberLabelled(fullText, bare);
+  };
   if (groupPolicyNumber && !printedNumber(groupPolicyNumber)) groupPolicyNumber = drop("a group policy number that is not printed in this document");
   if (policyNumber && printedNumber(policyNumber) && onlyPrintedAsGroupNumber(pages, policyNumber)) {
     dropped.push("a policy number that this document prints only as its group policy number");
@@ -828,3 +836,10 @@ export function eventSupported(eventType: string, words: string) {
   const re = EVENT_WORDS[eventType];
   return !re || re.test(words);
 }
+
+/** A two-character policy number ("W7") printed as its own word right after a policy or certificate number label. */
+export function shortNumberLabelled(text: string, bare: string): boolean {
+  const esc = bare.split("").join("[\\s-]?");
+  return new RegExp(String.raw`\b(?:policy|certificate|cert\.?|contract)\s*(?:no\.?|number|#)\s*[:.#]?\s*${esc}(?![A-Za-z0-9])`, "i").test(text);
+}
+

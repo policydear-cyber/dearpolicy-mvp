@@ -7,6 +7,7 @@ globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fe
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { undatedNames } from "@/lib/policies/undated-names";
+import { shortNumberLabelled } from "@/lib/documents/fact-check";
 import { dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, policyDates, renewalAfter, type DatedContract, type DatedCover, type PaymentRecord } from "@/lib/policies/policy-dates";
 
 let passed = 0; const failures: string[] = [];
@@ -230,6 +231,22 @@ test("Life stages' Renewed? link lands on Home's Policy dates, which scrolls int
   assert.ok(ui.indexOf("if (!shown || window.location.hash") < ui.indexOf("if (!list?.length) return null;"));
   // The sticky desktop header never covers the heading it scrolled to.
   assert.match(readFileSync("app/globals.css", "utf8"), /\.home-dates \{ scroll-margin-top: 96px;/);
+});
+test("TE2 round 41 #2: a two-character policy number (W7) is kept when labelled, and its renewal notice counts only from the same insurer", () => {
+  assert.equal(shortNumberLabelled("Willow Insurance\nPolicy No.: W7\nInsured: Sunita Rao", "W7"), true);
+  assert.equal(shortNumberLabelled("Policy number W-7", "W7"), true);
+  assert.equal(shortNumberLabelled("Certificate no. W7 issued", "W7"), true);
+  assert.equal(shortNumberLabelled("Ward W7 at level 3", "W7"), false, "not after a number label");
+  assert.equal(shortNumberLabelled("Policy No.: W72", "W7"), false, "part of a longer number");
+  const own: DatedContract = { id: "w", ownerId: "p1", name: "Willow Shield", insurer: "Willow Insurance", documents: [{ id: "s1", effective_date: null, renewal_or_expiry_date: null, policy_number: "W7", group_policy_number: null }] };
+  const paper = (id: string, insurer: string | null) => ({ id, effective_date: null, renewal_or_expiry_date: "2027-04-01", policy_number: "W7", document_role: "renewal_notice", insurer });
+  assert.deepEqual(renewalPapersOf(own, [paper("n1", "Willow Insurance"), paper("x1", "Rowan Assurance"), paper("x2", null)]).map((p) => p.id), ["n1"], "same insurer only, both named");
+  assert.deepEqual(renewalPapersOf({ ...own, insurer: null }, [paper("n1", "Willow Insurance")]).map((p) => p.id), [], "no insurer on the policy: a short number alone is not enough");
+  // A long number keeps the old rule (an insurer missing on one side is fine).
+  const longOwn: DatedContract = { ...own, documents: [{ ...own.documents[0], policy_number: "MRD 31570" }] };
+  assert.deepEqual(renewalPapersOf(longOwn, [{ ...paper("n2", null), policy_number: "MRD-31570" }]).map((p) => p.id), ["n2"]);
+  // The fact check keeps a labelled two-character number (source pin).
+  assert.match(readFileSync("lib/documents/fact-check.ts", "utf8"), /return bare\.length === 2 && \/\\d\/\.test\(bare\) && \/\[A-Za-z\]\/\.test\(bare\) && shortNumberLabelled\(fullText, bare\);/);
 });
 if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
 console.log(`policy-dates: ${passed} passed`);
