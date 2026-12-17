@@ -4,8 +4,9 @@
  * households in three markets. No database, no network, no model.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { employerPaysPremium, firstFourAndMore, premiumsPerYear, tableLeftOutNote, tablePremiumItems, unreadPremiumCovers, type TablePremiumCover, type TablePremiumDocument } from "@/lib/policies/premium-summary";
+import { employerPaidLine, employerPaysPremium, firstFourAndMore, premiumsPerYear, tableLeftOutNote, tablePremiumItems, unreadPremiumCovers, type TablePremiumCover, type TablePremiumDocument } from "@/lib/policies/premium-summary";
 import { checkReading, stackedPremiumLines } from "@/lib/benefit-table/check";
 import { printedDay } from "@/lib/benefit-table/dates";
 
@@ -580,6 +581,14 @@ test("the currency-not-stated note names each policy once and counts those beyon
   assert.equal(unstatedCurrencyNote(["A", "B", "C", "D"], false), "The total leaves out A, B, C, D: their records do not say which currency the premium is in.");
   assert.equal(unstatedCurrencyNote(["A", "B", "C", "D", "E"], false), "The total leaves out A, B, C, D and 1 more: their records do not say which currency the premium is in.");
   assert.equal(unstatedCurrencyNote(["A", "B", "C", "D", "E", "F", "A", "G"], false), "The total leaves out A, B, C, D and 3 more: their records do not say which currency the premium is in.");
+});
+
+test("a person whose only premiums the employer pays is told so in one line (TE2 round 40 #5)", () => {
+  assert.equal(employerPaidLine(["Group policy no. KG-4410"]), "The employer pays the premium for Group policy no. KG-4410, as its document prints.");
+  assert.equal(employerPaidLine(["A", "B", "A"]), "The employer pays the premiums for A, B, as their documents print.");
+  const page = readFileSync("app/records/page.tsx", "utf8");
+  assert.ok(page.includes(':p.employerPaidLine?p.employerPaidLine:p.note?"No monthly or yearly total yet.'), "the line stands in for 'no total yet'");
+  assert.ok(page.includes("{p.note&&!(p.employerPaidLine&&!p.totals.length)&&<LeftOutNote note={p.note}/>}"), "and the folded note does not say it again");
 });
 
 test("a certificate that plainly prints the employer pays the premium: said so, no upload asked (TE2 round 36 #2)", () => {

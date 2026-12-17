@@ -263,7 +263,8 @@ const ROLE_WORDS: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, 
   endorsement: /\bendorsement\b|\b(?:policy\s+)?amendment\b/i,
   premium_receipt: /\breceipt\b|\bpayment\s+(?:received|acknowledg\w*)|\bpremium\s+notice\b|\bamount\s+received\b|\btax\s+invoice\b/i,
   renewal_statement: /\brenewal\s+(?:notice|statement|invitation|premium|advice)\b|\bnotice\s+of\s+renewal\b|\bdue\s+for\s+renewal\b/i,
-  annual_statement: /\b(?:annual|yearly)\s+(?:policy\s+)?statement\b|\bpolicy\s+statement\b|\bstatement\s+of\s+account\b/i,
+  // "Annual Premium Statement", "Premium Statement" name it too (TE2 #977 MED: the role, and with it the premium, was lost).
+  annual_statement: /\b(?:annual|yearly)\s+(?:policy\s+|premium\s+)?statement\b|\b(?:policy|premium)\s+statement\b|\bstatement\s+of\s+(?:account|premiums?)\b/i,
   policy_wording: /\bpolicy\s+(?:wording|conditions|contract\s+terms)\b|\bterms\s+and\s+conditions\b|\bgeneral\s+(?:provisions|conditions|exclusions)\b|\bdefinitions\b/i,
   product_summary: /\bproduct\s+summar(?:y|ies)\b/i,
   benefit_guide: /\bbenefits?\s+(?:guide|booklet|summary|schedule|table|highlights)\b|\b(?:summary|schedule|table)\s+of\s+benefits\b|\bhighlights\s+of\s+cover\b|\bemployee\s+benefits\b/i,
@@ -288,6 +289,7 @@ export function titleRoles(pages: Page[], productNames: (string | null | undefin
   if (/\b(?:policy\s+)?schedule\b(?!\s+of\s+benefits)|\bpolicy\s+(?:information\s+page|contract)\b/i.test(t.replace(/\bcertificate\s+and\s+schedule\b/gi, "certificate"))) out.add("personal_schedule");
   return out;
 }
+const CERTIFICATE_HEADING = /(?<!\b(?:medical|birth|death|marriage|doctor['’]?s?|discharge|vaccination|completion|tax|share|stock|training|attendance|warranty|ownership|registration)[\s-]+)\bcertificate\b(?!\s+(?:of\s+(?:incapacity|attendance|completion|origin|title|registration)))/i;
 /** A role the reader chose that the document's own wording cannot carry is not kept. */
 export function plausibleRole(role: PolicyExtraction["documentRole"], fullText: string, pages?: Page[], productNames: (string | null | undefined)[] = [], insuredNames: string[] = []): PolicyExtraction["documentRole"] {
   if (!role) return role;
@@ -305,6 +307,18 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], fullText: 
   if (role === "personal_schedule") {
     if ([...titled].some((r) => r === "premium_receipt" || r === "renewal_statement" || r === "certificate" || r === "endorsement" || REFERENCE_ROLE_SET.has(r)) && !titled.has("personal_schedule")) return null;
     return role;
+  }
+  // A personal document whose heading calls it a certificate ("Skyward Annual Multi-Trip Certificate", "Travel Certificate",
+  // "Policy Certificate") and prints a person's particulars and a policy number is a certificate, even when the word is
+  // part of its product name (TE2 round 39 #2: its premium and its kind were lost with the role). Never a medical, birth,
+  // death or other certificate that is not insurance.
+  // Never when the heading also names a receipt, a renewal notice or a statement, or the title another kind: those are
+  // payment evidence, and kept as a certificate their premium would be counted a second time (Critic, PR 981).
+  if (role === "certificate") {
+    const heading = linesWithoutContents(docPages).slice(0, 6).join("\n");
+    const otherKind = [...titled].some((r) => r !== "certificate" && r !== "personal_schedule")
+      || (["premium_receipt", "renewal_statement", "annual_statement"] as const).some((r) => ROLE_WORDS[r]!.test(heading));
+    if (!otherKind && CERTIFICATE_HEADING.test(heading)) return role;
   }
   const words = ROLE_WORDS[role];
   if (!words) return role;

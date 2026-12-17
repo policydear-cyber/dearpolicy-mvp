@@ -105,6 +105,17 @@ for (const said of ["Every document was read, including Grace's.", "All document
   });
 test("P13 the same household: \"Grace's documents were all read.\" is true of Grace and stays", () =>
   assert.equal(bottom(house([FULL, DANS_PART]), "Grace's documents were all read."), "Grace's documents were all read."));
+// Live 17 Dec q5 (prod 77bb0fb5): the claim reworded with "all" standing for the documents named first.
+for (const said of ["None of your documents is marked as unreadable, still being read or on hold; all were read by the app.",
+  "Your documents are in DearPolicy, and they were all read.", "Of your documents, every one of them was read.", "Your uploaded files: all of them have been read."])
+  test(`P14 "all"/"they" for the documents: "${said}" names the one read in part`, () => {
+    const out = bottom(house([FULL, PART]), said);
+    assert.match(out, /Heron Shield was not read in full/, out);
+  });
+for (const said of ["None of your documents is marked as unreadable, still being read or on hold; all were read by the app."])
+  test(`C14 control: all read in full: "${said}" stays`, () => assert.equal(bottom(house([FULL]), said), said));
+for (const said of ["Your documents were not all read.", "Of your documents, not all were read.", "Your documents: all were read in part.", "Your documents list the amounts, and all of them were checked."])
+  test(`C15 control: "${said}" is not a claim that all were read in full`, () => assert.doesNotMatch(bottom(house([FULL, PART]), said), /Every document was read/));
 test("C13 control (Critic #939 LOW): a content sentence that only mentions read documents stays", () => {
   const said = "All amounts for Grace come from documents that were read.";
   assert.equal(bottom(house([FULL, PART]), said), said);

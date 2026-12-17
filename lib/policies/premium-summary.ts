@@ -74,7 +74,10 @@ export type PremiumSummary = { monthly: number; annual: number; cashAnnual: numb
   /** True when uploading a document could get a left-out premium counted (lib/policies/left-out-upload.ts). */
   uploadCanHelp?: boolean;
   /** Every premium left out is one its document says the employer pays, and nothing else is missing: no upload is asked for. */
-  employerPaidOnly?: boolean };
+  employerPaidOnly?: boolean;
+  /** With employerPaidOnly and nothing else to say: the one line Premiums shows in place of "no total yet" and the folded
+   * note (TE2 round 40 #5). */
+  employerPaidLine?: string };
 
 // "S$1,050.00 is payable from MediSave" (amount first) or "MediSave
 // deduction S$1,050" (amount after). The amount-first form is tried first so
@@ -348,6 +351,13 @@ export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" 
 /** A list in a Payments note: the first four, and how many more there are ("A, B, C, D and 2 more"). Nothing a total
  * leaves out is dropped from its note without being counted (TE, #719). */
 export const firstFourAndMore = (parts: string[]) => parts.slice(0, 4).join(", ") + (parts.length > 4 ? " and " + (parts.length - 4) + " more" : "");
+
+/** "The employer pays the premium for <name>, as its document prints.": a person whose only premiums are paid by an
+ * employer is told that in one line, not "no total yet" with the reason folded away (TE2 round 40 #5). Pure. */
+export function employerPaidLine(names: string[]): string {
+  const list = [...new Set(names)];
+  return list.length === 1 ? `The employer pays the premium for ${list[0]}, as its document prints.` : `The employer pays the premiums for ${firstFourAndMore(list)}, as their documents print.`;
+}
 
 /** The Payments note for premiums the household's documents print but the total leaves out, each with its reason. `also`:
  * the note follows another "leaves out" sentence. Pure. */
@@ -883,5 +893,5 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const tableNote = tableLeftOutNote(tableLeftOut, unsaid, !!(missingNote || shortNote || unclearNote));
   const note = [missingNote, shortNote, unclearNote, tableNote, elsewhereNote].filter(Boolean).join(" ") || null;
   return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => x.why === "lapsed") && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut),
-    ...(tableLeftOut.length && tableLeftOut.every((x) => x.why === "employer_paid") && !missing.length && !unclear.length && !items.length && !oneOff.length ? { employerPaidOnly: true } : {}) };
+    ...(tableLeftOut.length && tableLeftOut.every((x) => x.why === "employer_paid") && !missing.length && !unclear.length && !items.length && !oneOff.length ? { employerPaidOnly: true, ...(note === tableNote ? { employerPaidLine: employerPaidLine(tableLeftOut.map((x) => x.name)) } : {}) } : {}) };
 }

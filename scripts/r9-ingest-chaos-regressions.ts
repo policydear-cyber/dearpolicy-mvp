@@ -186,6 +186,22 @@ async function unitControls() {
   const renewalCert = [{ pageNumber: 1, text: "CERTIFICATE OF RENEWAL - TERMSECURE 20\nPolicy number\tSHL-TS20-551820\nLife assured\tLim Wei Jie\nRenewal premium\tS$412.00" }];
   assert.equal(FC.plausibleRole("renewal_statement", renewalCert[0].text, renewalCert), null, "a certificate of renewal is a certificate, not a renewal notice");
   assert.equal(FC.plausibleRole("certificate", renewalCert[0].text, renewalCert), "certificate");
+  // TE2 round 39 #2: a personal travel certificate whose heading word is part of its product name keeps its role.
+  const travelCert = [{ pageNumber: 1, text: "Skyward Travel Insurance (fictitious)\nSKYWARD Annual Multi-Trip Certificate\nPolicy no. SKY-90412\nPolicyholder: Priya Nair\nInsured persons: Priya Nair, Arjun Nair\nAnnual premium (family plan): S$389.00" }];
+  assert.equal(FC.plausibleRole("certificate", travelCert[0].text, travelCert, ["Skyward Travel Insurance", "SKYWARD Annual Multi-Trip Certificate"]), "certificate");
+  const policyCert = [{ pageNumber: 1, text: "Harbour Life (fictitious)\nPOLICY CERTIFICATE\nPolicy number HL-77120\nLife assured: Tan Ah Kow" }];
+  assert.equal(FC.plausibleRole("certificate", policyCert[0].text, policyCert), "certificate");
+  for (const heading of ["MEDICAL CERTIFICATE", "Certificate of Incapacity", "Birth certificate", "Doctor's certificate"]) {
+    const doc = [{ pageNumber: 1, text: "Clinic (fictitious)\n" + heading + "\nPolicy number HL-77120\nInsured person: Tan Ah Kow" }];
+    assert.equal(FC.plausibleRole("certificate", doc[0].text, doc), null, heading + " is not an insurance certificate");
+  }
+  // Critic (PR 981): a receipt or renewal statement whose heading also says "certificate" is payment evidence, never a certificate.
+  for (const heading of ["Premium Receipt Certificate\nReceived with thanks", "Renewal Statement Certificate", "Renewal Notice Certificate", "Annual Premium Statement Certificate"]) {
+    const doc = [{ pageNumber: 1, text: "Lumen Insurance (fictitious)\n" + heading + "\nPolicy number LUM-1\nInsured person: Tan Ah Kow\nPremium paid S$389" }];
+    assert.equal(FC.plausibleRole("certificate", doc[0].text, doc), null, heading + " is not a certificate");
+  }
+  const noParticulars = [{ pageNumber: 1, text: "Skyward Travel Insurance (fictitious)\nSKYWARD Annual Multi-Trip Certificate\nWhat this plan covers" }];
+  assert.equal(FC.plausibleRole("certificate", noParticulars[0].text, noParticulars), null, "no particulars, no certificate");
   const roleNamed = [{ pageNumber: 1, text: "ANNUAL STATEMENT SAVER - POLICY SCHEDULE\nPolicy number\tABC-1234\nInsured person: Tan Mei Ling\nAnnual premium S$1,200 paid by GIRO" }];
   assert.equal(FC.plausibleRole("annual_statement", roleNamed[0].text, roleNamed, ["Annual Statement Saver"]), null, "a product called \"Annual Statement Saver\" does not make its schedule an annual statement");
   assert.equal(FC.plausibleRole("personal_schedule", roleNamed[0].text, roleNamed, ["Annual Statement Saver"]), "personal_schedule");
@@ -208,6 +224,13 @@ async function unitControls() {
     const neutral = [{ pageNumber: 1, text: "Lantern Analytics Group Insurance (fictitious)\nGroup policy no. HG-1\n" + line }];
     for (const role of ["personal_schedule", "certificate"] as const) assert.equal(FC.plausibleRole(role, neutral[0].text, neutral, [], ["Mei Tan"]), null, line + " is no person: " + role);
   }
+  // TE2 #977 MED: "Annual Premium Statement" names an annual statement; its premium was lost with the role.
+  for (const heading of ["ANNUAL PREMIUM STATEMENT", "Premium Statement 2026", "Yearly Premium Statement", "Statement of Premiums"]) {
+    const st = [{ pageNumber: 1, text: "Osprey Life (fictitious)\n" + heading + "\nPolicy number\tOSL-55\nPolicyholder\tAma Osei\nPremium paid S$968.40" }];
+    assert.equal(FC.plausibleRole("annual_statement", st[0].text, st), "annual_statement", heading);
+  }
+  const premiumSaver = [{ pageNumber: 1, text: "PREMIUM STATEMENT SAVER - POLICY SCHEDULE\nPolicy number\tABC-1\nInsured person: Tan Mei Ling\nAnnual premium S$1,200 paid by GIRO" }];
+  assert.equal(FC.plausibleRole("annual_statement", premiumSaver[0].text, premiumSaver, ["Premium Statement Saver"]), null, "a product name is not a statement");
   const notice = [{ pageNumber: 1, text: "Bukit Timah Life (fictitious)\nPREMIUM NOTICE\nPolicy number\tBTL-1\nPolicyholder\tWong Siew Lan\nAmount due S$88.00" }];
   assert.equal(FC.plausibleRole("personal_schedule", notice[0].text, notice), null, "a premium notice is not a policy schedule");
   // A wrong role is replaced only by the one REFERENCE kind the title names (never a personal role).

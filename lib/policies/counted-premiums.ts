@@ -21,7 +21,9 @@ export type CountedPremiums = { monthly: number | null; annual: number | null; c
   /** True when uploading a document could get a left-out premium counted. A record with no currency is not such a case. */
   uploadCanHelp: boolean;
   /** Every premium left out is one its document says the employer pays (premium-summary.ts): no upload is asked for. */
-  employerPaidOnly?: boolean };
+  employerPaidOnly?: boolean;
+  /** The one line Premiums shows for a person whose only premiums the employer pays (premium-summary.ts employerPaidLine). */
+  employerPaidLine?: string };
 
 /** Each person's covers in the household's benefit table (by family member id), or null when the table is not live here. */
 /** `marks`, when given, is filled with where the time went in milliseconds by step (numbers only). */
@@ -61,7 +63,7 @@ export async function countedPremiums(accountId: string, member: ClaimPerson, ta
   return { monthly: one?.monthly ?? (none ? 0 : null), annual: one?.annual ?? (none ? 0 : null), currency: one?.currency ?? null, totals: list, items, oneOff: summary.oneOff.map((i) => ({ ...i, source: premiumSourceKind(i) })),
     cashAnnual: summary.cashAnnual, medisaveAnnual: summary.medisaveAnnual, missing: summary.missing, countedElsewhere: summary.countedElsewhere ?? [], complete: summary.complete && !unstated.length,
     note: [summary.note, unstatedNote].filter(Boolean).join(" ") || null, uploadCanHelp: summary.uploadCanHelp === true,
-    ...(summary.employerPaidOnly ? { employerPaidOnly: true } : {}) };
+    ...(summary.employerPaidOnly ? { employerPaidOnly: true } : {}), ...(summary.employerPaidLine && !unstatedNote ? { employerPaidLine: summary.employerPaidLine } : {}) };
 }
 
 /** The note for premiums whose record names no currency: each name once, the first four and a count of the rest (never a
