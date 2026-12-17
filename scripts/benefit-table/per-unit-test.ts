@@ -5,6 +5,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { printedPerUnit } from "../../lib/benefit-table/per-unit";
 import { shortFigure } from "../../lib/benefit-table/headline";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { BenefitTableCoverage } from "../../components/benefit-table-coverage";
 
 let checks = 0;
 const eq = (a: unknown, b: unknown, m: string) => { assert.equal(a, b, m); checks++; };
@@ -21,6 +24,9 @@ eq(printedPerUnit("Child S$5,000 per child", 5000), null, "who it is for is the 
 eq(printedPerUnit("Plan A S$2,000 per accident  Plan B S$2,000 per illness", 2000), null, "printed twice: which unit is unknown");
 eq(printedPerUnit("Medical bills S$3,000 per accident", 2000), null, "another figure");
 eq(printedPerUnit(null, 2000), null, "no text"); eq(printedPerUnit("S$2,000 per accident", null), null, "no amount");
+// Critic LOW: a unit that runs on is not cut short.
+eq(printedPerUnit("S$25,000 per event of terrorism excluded", 25000), null, "per event of …");
+eq(printedPerUnit("S$2,000 per accident or illness", 2000), null, "per accident or illness");
 // Shown with the figure on Coverage, Home tiles and claim lines (shortFigure); never on a period or a share.
 const row = (unit: "up_to" | "lump_sum" | "per_day", perUnit?: string) => ({ benefit: "Medical bills", section: null, pays: "up_to", figure: { kind: "printed", amount: 2000, currency: "SGD", unit },
   qualifier: null, fromDay: null, maxDays: null, conditions: [], ...(perUnit ? { perUnit } : {}) }) as never;
@@ -28,6 +34,20 @@ eq(shortFigure(row("up_to", "per accident")).text, "Up to S$2,000 per accident",
 eq(shortFigure(row("lump_sum", "per disability")).text, "S$2,000 per disability", "lump sum");
 eq(shortFigure(row("up_to")).text, "Up to S$2,000", "none: unchanged");
 eq(shortFigure(row("per_day", "per accident")).text, "S$2,000 a day", "per day keeps its own words");
+// TE2 on PR 988: #983 folds a cover's one restating row into the card head; the head carries the unit too.
+{
+  const source = { documentId: "00000000-0000-4000-8000-000000000001", document: "Certificate of Insurance", page: 1, excerpt: "Group Hospital and Surgical  Up to S$25,000 per disability" };
+  const cover = { personId: "p1", coverKey: "hospital|group|", product: "Group Hospital and Surgical", cover: "Group Hospital and Surgical", plan: null, riderOf: null, policyNumber: "KG-4410",
+    sumInsured: 25000, premium: null, premiumFrequency: null, startDate: null, endDate: null, currency: "SGD", source };
+  const r = { coverKey: "hospital|group|", benefit: "Group Hospital and Surgical", section: null, pays: "up_to", figure: { kind: "printed", amount: 25000, currency: "SGD", unit: "up_to" },
+    qualifier: null, fromDay: null, maxDays: null, conditions: [], source, perUnit: "per disability" };
+  const html = (rows: unknown[]) => renderToStaticMarkup(createElement(BenefitTableCoverage, { data: { enabled: true, people: [{ id: "p1", name: "Mei Tan", covers: [cover], rows }],
+    documents: [], unmatchedCovers: [], illustrationCovers: [], unlinkedSections: [] } as never }));
+  const folded = html([r]);
+  assert.match(folded, /Up to S\$25,000 per disability<\/b>/, folded); checks++;
+  assert.equal((folded.match(/per disability/g) ?? []).length, 1, "said once"); checks++;
+  assert.doesNotMatch(html([{ ...r, perUnit: undefined }]), /per disability/); checks++;
+}
 // Wired: assemble sets it from the row's own printed line, unless a condition already says it.
 const src = readFileSync("lib/benefit-table/assemble.ts", "utf8");
 assert.match(src, /\.\.\.perUnitOf\(b\.rowText \?\? b\.source\.excerpt, figure, b\.conditions\)/); checks++;

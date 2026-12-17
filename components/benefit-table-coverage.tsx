@@ -109,6 +109,8 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person}:
   const sumIf=restated?sumConditions(rows[0]):null;
   // A folded row that printed the figure as a limit: the card says "Up to" (TE2 round 40 #4).
   const upTo=sumUpTo(cover,rows,person);
+  // And the unit it printed after the figure ("per disability"): what the limit is for (lib/benefit-table/per-unit.ts).
+  const sumUnit=restated?rows[0].perUnit:undefined;
   const list=<>
       {restated?null:<ul className="cov-key" data-testid="table-key">{key.map((r,i)=>{const b=benefitParts(r,name);
         return <li key={i} data-testid="table-row"><div className="b">{b.name}</div><span className="v">{b.pays}</span><PageLink source={r.source}/></li>;})}</ul>}
@@ -131,7 +133,7 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person}:
       <div className="cov-si">
         {/* "Sum insured not printed" says nothing beside rows that print their own amounts (a hospital plan's limits, a
             rider's cap): left out there (TE2 round 36 #4). "Not checked" and a waiver rider's line are always kept. */}
-        {cover.sumInsured!=null?<b data-testid={upTo?"table-sum-up-to":undefined}>{upTo?"Up to ":""}{money(cover.sumInsured,cover.currency)}</b>:noSumText(cover)==="Sum insured not printed"&&hidesNoSumLine(rows)?null:<b>{noSumText(cover)}</b>}
+        {cover.sumInsured!=null?<b data-testid={upTo?"table-sum-up-to":undefined}>{upTo?"Up to ":""}{money(cover.sumInsured,cover.currency)}{sumUnit?" "+sumUnit:""}</b>:noSumText(cover)==="Sum insured not printed"&&hidesNoSumLine(rows)?null:<b>{noSumText(cover)}</b>}
         <small>{premium?<>Premium {premium} </>:null}<PageLink source={premium&&cover.premiumSource?cover.premiumSource:cover.source}/></small>
         {/* With the row that restated it left out, the sum keeps its own page link where the one above goes to the premium's page (Critic #885). */}
         {restated&&premium&&cover.premiumSource&&(cover.premiumSource.documentId!==cover.source.documentId||cover.premiumSource.page!==cover.source.page)?<small data-testid="table-sum-page">Sum insured <PageLink source={cover.source}/></small>:null}
