@@ -612,6 +612,17 @@ test("a person whose only premiums the employer pays is told so in one line (TE2
   assert.ok(page.includes("{note&&!(p.employerPaidLine&&!p.totals.length)&&<LeftOutNote note={note}/>}"), "and the folded note does not say it again");
 });
 
+test("a person whose premium is counted under someone else is told where once, not again in the folded note (TE2 round 50 #3)", () => {
+  const page = readFileSync("app/records/page.tsx", "utf8");
+  assert.ok(page.includes('const sharedHeadline=!p.totals.length&&!p.items.length&&!!p.countedElsewhere?.length&&!p.missing.length;'), "the headline case");
+  assert.ok(page.includes('const note=sharedHeadline&&p.elsewhereNote&&p.note?p.note.replace(p.elsewhereNote,"").trim()||null:p.note;'), "its sentence is taken out of the note");
+  assert.ok(page.includes('[r.family_member_name,r.policy_number].filter(Boolean).join(" · ")'), "a record linked to no one person names no one");
+  assert.ok(!page.includes("Shared family payment") && !page.includes("Not linked to a person"));
+  const summary = readFileSync("lib/policies/premium-summary.ts", "utf8");
+  assert.ok(summary.includes("...(elsewhereNote ? { elsewhereNote } : {})"), "the summary sends that sentence");
+  assert.ok(summary.includes('const note = [missingNote, shortNote, unclearNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;'), "and it is the note's own sentence, word for word");
+});
+
 test("the label form, right after the word premium, is the same plain statement (TE2 round 50 #2)", () => {
   for (const yes of ["Premium: paid in full by the employer.", "Premiums: fully borne by your employer", "Premium \u2013 paid by the employer."])
     assert.equal(employerPaysPremium("Group Term Life\nInsured: Mia Sato (employee)\n" + yes), true, yes);
