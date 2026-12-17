@@ -130,6 +130,8 @@ function roleLabel(role: string | null) {
  * kind it is dropped; alone, the caller says in words that the kind is not clear yet). */
 function foundLine(labels: string[]) {
   const l = labels.filter((k) => k !== OTHER_LABEL);
+  // A kind named with "and" ("Hospital and medical") is never joined by another "and": "Hospital and medical, Travel" (TE2 round 48 #6).
+  if (l.length > 1 && l.some((k) => / and /.test(k))) return l.length <= 3 ? l.join(", ") : `${l.slice(0, 3).join(", ")} and ${l.length - 3} more`;
   return l.length <= 3 ? l.join(l.length === 2 ? " and " : ", ").replace(/, ([^,]*)$/, " and $1") : `${l.slice(0, 3).join(", ")} and ${l.length - 3} more`;
 }
 
