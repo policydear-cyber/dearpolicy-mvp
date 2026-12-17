@@ -2014,8 +2014,12 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
   /** The period is printed for every plan the clause names (and, naming none, on some shown premium row). */
   const printedFor = (clause: string, period: string) => {
     if (!printed.has(period)) return false;
-    const said = new Set(clause.toLowerCase().match(/\p{L}[\p{L}\d]{3,}/gu) ?? []);
-    return ![...plans.values()].some((e) => !e.periods.has(period) && [...e.words].some((w) => said.has(w)));
+    // The name as written another way counts too (TE2 #1035): with its spaces ("PRU FlexiCash"), or its fused word's own
+    // end ("Flexicash" of "PRUFlexiCash", six letters or more).
+    const said = clause.toLowerCase().match(/\p{L}[\p{L}\d]{3,}/gu) ?? [];
+    const joined = clause.toLowerCase().replace(/[^\p{L}\d]+/gu, "");
+    const names = (w: string) => joined.includes(w) || said.some((t) => t.length >= 6 && t !== w && w.endsWith(t));
+    return ![...plans.values()].some((e) => !e.periods.has(period) && [...e.words].some(names));
   };
   // A clause whose subject stands for the premium the clause or sentence before named ("There is no total premium shown,
   // but it is paid monthly", "The premium is S$30. It is paid monthly.", "Payments are due monthly", "Payable monthly")

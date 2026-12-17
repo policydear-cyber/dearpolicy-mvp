@@ -180,6 +180,12 @@ test("a period one plan prints is not another plan's: a sentence naming a plan w
   // A clause naming no plan keeps the household-wide rule, as before.
   const d = answer("These premiums are paid monthly.");
   assert.deepEqual(dropUnprintedPremiumPeriods(d, rows, [], MEMBERS, shown), []);
+  // The name written another way (TE2 #1035): spaced, or the fused word's end.
+  for (const said2 of ["The PRU FlexiCash premium is paid monthly.", "The Flexicash premium is paid every month."]) {
+    const f = answer(said2 + " Here are the figures.");
+    dropUnprintedPremiumPeriods(f, rows, [], MEMBERS, shown);
+    assert.equal(f.bottomLine, "Here are the figures.", said2);
+  }
   // Words shared by two plans ("Protector") name neither.
   const e = answer("The Protector premium is paid monthly.");
   assert.deepEqual(dropUnprintedPremiumPeriods(e, rows, [], MEMBERS, shown), []);
