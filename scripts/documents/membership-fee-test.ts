@@ -31,6 +31,12 @@ test("a bare fee is never the premium", () => {
   assert.equal(kept("Admin fee ₱18,500.00"), null);
   assert.equal(kept("Annual limit ₱18,500.00"), null, "control: a limit");
 });
+test("a fee the plan pays back, limits or waives is never the premium (TE2 on PR 1074)", () => {
+  assert.equal(kept("Gym membership fees: reimbursed up to ₱5,000 a year", 5000), null);
+  assert.equal(kept("Wellness benefit: club subscription fees up to ₱3,000", 3000), null);
+  assert.equal(kept("Membership fee waived for the first year; plan limit ₱200,000", 200000), null);
+  assert.equal(kept("Membership fee refund up to ₱18,500.00"), null);
+});
 test("a fee line's frequency counts", () => {
   assert.equal(frequencyContradicted("Monthly membership fee: ₱1,550.00", "yearly"), true);
   assert.equal(frequencyContradicted("Annual membership fee: ₱18,500.00", "yearly"), false);
