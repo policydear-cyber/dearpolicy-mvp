@@ -9,8 +9,11 @@
  * policy number. Pure. */
 export type PaymentRow = {
   id: string; family_member_id?: string | null; family_member_name: string | null; policy_number: string | null;
-  amount: string | null; currency: string | null; frequency: string | null; payment_date: string | null; period_start: string | null; starts_on?: string | null;
+  amount: string | null; currency: string | null; frequency: string | null; payment_date: string | null; period_start: string | null; starts_on?: string | null; product_name?: string | null;
+  insurer?: string | null; period_end?: string | null; notes?: string | null;
 };
+
+import { isRiderOwnPremium } from "@/lib/policies/rider-premium";
 
 const numberKey = (n: string | null) => (n ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 const often = (f: string | null) => (f ?? "").toLowerCase().replace(/[^a-z]/g, "").replace(/^(?:yearly|annually|peryear|perannum)$/, "annual").replace(/^(?:permonth)$/, "monthly");
@@ -41,7 +44,8 @@ function paidInPeriod(stated: PaymentRow, paidOn: string, today: string): boolea
   return paid <= t + DAY && paid >= t - (days + 31) * DAY;
 }
 
-export function foldStatedPremiums<T extends PaymentRow>(rows: T[], today: string): T[] {
+export function foldStatedPremiums<T extends PaymentRow>(allRows: T[], today: string): T[] {
+  const rows = sameStatedOnce(allRows);
   const drop = new Set<string>();
   const named = new Map<string, { id: string | null; name: string }>();
   for (const receipt of rows) {
@@ -67,5 +71,27 @@ export function foldStatedPremiums<T extends PaymentRow>(rows: T[], today: strin
   return rows.filter((r) => !drop.has(r.id)).map((r) => {
     const who = named.get(r.id);
     return who ? { ...r, family_member_id: r.family_member_id ?? who.id, family_member_name: who.name } : r;
+  });
+}
+
+const wordsKey = (s: string | null | undefined) => (s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+/** The same stated premium printed by two documents (a re-scan of a schedule, or the same PDF downloaded again; TE2 round 56
+ * #2: "BL-88123 · US$1,200 · Annual" listed twice): two rows with no paid date, the same policy number (4+ letters and
+ * digits), person, product, amount, currency, frequency and printed start are one premium, listed once (the first, newest).
+ * Paid rows are never merged here: two receipts are two payments. Pure. */
+export function sameStatedOnce<T extends PaymentRow>(rows: T[]): T[] {
+  const seen = new Set<string>();
+  return rows.filter((r) => {
+    if (r.payment_date) return true;
+    const number = numberKey(r.policy_number);
+    const start = (r.starts_on ?? r.period_start ?? "").slice(0, 10);
+    // With no printed start, two stated premiums may be two years' (one receipt stands for one of them): never merged.
+    if (number.length < 4 || r.amount == null || !/^\d{4}-\d{2}-\d{2}$/.test(start)) return true;
+    const key = [number, r.family_member_id ?? "", r.family_member_name ?? "", wordsKey(r.product_name), Number(r.amount), (r.currency ?? "").toUpperCase(), often(r.frequency), start,
+      // Critic on PR 1075: another insurer, another period end, or a rider's own premium beside a total is another premium.
+      wordsKey(r.insurer), (r.period_end ?? "").slice(0, 10), isRiderOwnPremium(r.notes) ? "rider" : ""].join("|");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
   });
 }
