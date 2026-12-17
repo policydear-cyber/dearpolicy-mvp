@@ -49,3 +49,10 @@ test("one policy: every record of it, even with a second labelled number on the 
   assert.equal(lapseIsFor(l, { number: "EX-1001", product: "CarePlan" }, [{ number: "EX-1001", product: "CarePlan Rider" }]), true);
   assert.equal(lapseIsFor(l, { product: "CarePlan" }), true, "a record with no number of a one-product document");
 });
+
+test("a schedule's status line says it the way a schedule does (TE2 round 46 #1/#2)", () => {
+  for (const t of ["Policy status: Lapsed on 1 March 2026 for non-payment of premium.", "Plan Status - Lapsed on 1 March 2026",
+    "POLICY STATUS: LAPSED ON 1 MARCH 2026", "Policy Status\nLapsed on 1 March 2026"]) assert.equal(one(t)?.date, "2026-03-01", t);
+  for (const t of ["Rider status: Lapsed on 1 March 2026", "Benefit status: Lapsed on 1 March 2026", "Policy status: In force\nRider status: Lapsed on 1 March 2026",
+    "Policy status: Lapsed on 1 March 2026\nThe policy remains in force.", "If the policy status is lapsed on 1 March 2026, you must reapply."]) assert.equal(one(t), null, t);
+});
