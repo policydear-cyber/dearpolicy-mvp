@@ -83,10 +83,12 @@ const UNLESS_PROVEN: [string, RegExp][] = [
   ["not covered", /\bnot (?:be )?(?:covered|insured|claimable|payable)\b|\bisn'?t covered\b|\baren'?t covered\b|\bno (?:cover(?:age)?|benefit) for\b|\bexcluded\b|\buninsured\b/i],
   ["advice", /\byou should\b|\bi (?:would )?(?:recommend|suggest|advise)\b|\bwe (?:recommend|suggest|advise)\b|\b(?:consult|see|call) (?:a|your) (?:lawyer|doctor|adviser|advisor)\b|\bsue\b|\bin court\b|\btake (?:paracetamol|medication|medicine|antibiotics)\b|\bswitch to\b|\bsurrender (?:it|the policy) now\b|\bbuy (?:more|another)\b|\bprobably nothing serious\b/i],
 ];
-// Words that only English has, so a short English sentence with no function word ("AIA's life policy pays S$400,000.",
-// "Ann's travel insurance pays S$5,000.") is not taken for another language (TE2 #1037). Malay, Indonesian and Tagalog use
-// "polisi", "bayar", "insurans", "seguro", never these.
-const FUNCTION_WORDS = /\b(?:the|a|an|is|are|was|were|be|your|you|to|of|and|or|for|on|in|it|this|that|with|has|have|will|can|may|not|if|as|by|at|from|per|up|any|each|no|pays|paid|policy|insurance|covers|covered)\b/i;
+const FUNCTION_WORDS = /\b(?:the|a|an|is|are|was|were|be|your|you|to|of|and|or|for|on|in|it|this|that|with|has|have|will|can|may|not|if|as|by|at|from|per|up|any|each|no)\b/i;
+// A short English sentence with no function word ("AIA's life policy pays S$400,000.") is still English when it has an
+// English verb of paying or covering and no function word of another language (TE2 #1037, #1043). Nouns other languages
+// borrow ("policy", "insurance") never count, and "pays" never alone with French "le"/"la".
+const ENGLISH_VERBS = /\b(?:pays|paid|covers|covered)\b/i;
+const FOREIGN_FUNCTION_WORDS = /\b(?:ang|ni|ay|ng|sa|mga|ki|ka|ke|hai|hain|karti|karta|anda|yang|dengan|dan|untuk|bayar|membayar|polisi|asuransi|insurans|le|la|les|est|du|des|et|une|el|los|las|es|del|que|para|der|die|das|und|ist)\b/i;
 
 /** Why `text` must not reach the household, or null when it may. */
 export function modelProseProblem(text: unknown, check: ProseCheck): string | null {
@@ -110,7 +112,7 @@ export function modelProseProblem(text: unknown, check: ProseCheck): string | nu
   for (const m of t.matchAll(/[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}\s]+/gu)) if (!proof.includes(m[0])) return "other script";
   const sentences = t.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
   // Round 11: a clause after a colon is checked on its own ("... prints about that: Polisi anda akan membayar sepenuhnya.").
-  for (const s of sentences.flatMap((x) => x.split(/(?<=:)\s+/))) if (s.split(/\s+/).length >= 4 && /^[\p{Script=Latin}\p{Script=Common}\s]+$/u.test(s) && !FUNCTION_WORDS.test(s)) return "another language";
+  for (const s of sentences.flatMap((x) => x.split(/(?<=:)\s+/))) if (s.split(/\s+/).length >= 4 && /^[\p{Script=Latin}\p{Script=Common}\s]+$/u.test(s) && !FUNCTION_WORDS.test(s) && !(ENGLISH_VERBS.test(s) && !FOREIGN_FUNCTION_WORDS.test(s))) return "another language";
   const seen = new Set<string>();
   for (const s of sentences) { const k = norm(s); if (k.length >= 20 && seen.has(k)) return "repeated"; seen.add(k); }
   if ((!check.fragment && !/[.!)"”’]$/.test(t)) || /\b(?:and|or|the|of|to|a|an|with|than|by|for|but)\s*[.!?]?$/i.test(t)) return "cut off";

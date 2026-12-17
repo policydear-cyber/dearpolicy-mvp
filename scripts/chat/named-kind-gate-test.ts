@@ -20,5 +20,7 @@ test("a short English sentence with no function word is not taken for another la
   const p2 = "AIA life policy S$400,000. Travel insurance S$5,000.";
   assert.equal(modelProseProblem("AIA's life policy pays S$400,000.", { proof: p2 }), null);
   assert.equal(modelProseProblem("Ann's travel insurance pays S$5,000.", { proof: p2 }), null);
-  assert.equal(modelProseProblem("Polisi anda akan membayar sepenuhnya.", { proof: p2 }), "another language");
+  for (const other of ["Polisi anda akan membayar sepenuhnya.", "Polisi insurance Ann bayar S$400,000.", "Ang life policy ni Ann ay nagbabayad ng S$400,000.",
+    "Ang insurance ni Ann ay S$5,000.", "Asuransi jiwa Ann policy membayar S$400,000.", "Ann ki life policy S$400,000 pays karti hai.", "Votre police couvre le pays entier."])
+    assert.equal(modelProseProblem(other, { proof: p2 }), "another language", other);
 });
