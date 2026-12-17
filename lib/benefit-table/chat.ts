@@ -1983,6 +1983,8 @@ const namesPremium = (c: string, members: readonly string[]) => !NOT_KNOWN_CLAUS
 const PAYS_CLAUSE = /\b(?:premiums?|contributions?|instal(?:l)?ments?|billing)\b|\b(?:pay|pays|paying|charged|charges?)\b|\b(?:policy|plan|cover|it|this|that)\s+costs?\b|\bcosts?\s+(?:of\s+)?(?:the|this|that|your|her|his|their)\s+(?:policy|plan|cover)\b/i;
 /** A clause that says how often is not known ("does not say how often", "the frequency is not printed"): never a claim. */
 const NOT_KNOWN_CLAUSE = /\bhow\s+often\b|\bfrequency\b|\bnot\s+(?:stated|printed|shown|given|said|known)\b|\b(?:do(?:es)?|did)\s+not\s+(?:say|state|print|show|give)\b|\bnor?\s+(?:does|do)\b/i;
+/** Words of an insurer's name that say only what kind of company it is ("Prudential Assurance Company Singapore (Pte) Limited"). */
+const INSURER_COMPANY_WORD = /^(?:company|limited|ltd|pte|berhad|bhd|branch|singapore|malaysia|corporation|corp|group|holdings|inc|the|and|general|takaful|international|asia|pacific|financial|services)$/;
 /** Words of a plan's name too common to tell plans apart ("Life Plan", "Premium", "Insurance"). */
 const GENERIC_PLAN_WORD = /^(?:plan|plans|policy|life|insurance|assurance|premium|premiums|cover|coverage|protection|protector|health|medical|term|whole|rider|riders|basic|plus|benefit|benefits|series|group|personal|accident|critical|illness|hospital|shield|saver|savings|income|family|care|enhanced|max|elite|gold|silver|standard|annual|monthly|yearly)$/;
 /** Words in the model's own prose that say how often a premium is paid ("the premium is printed per month, not per year")
@@ -1990,7 +1992,7 @@ const GENERIC_PLAN_WORD = /^(?:plan|plans|policy|life|insurance|assurance|premiu
  * model chose the period, and a yearly cost worked out from it would be wrong by twelve (live check 13 Dec: the schedule
  * prints no frequency, the card said so, and the opening line said "per month"). The clause goes; the rest of the sentence
  * stays. Cards and the server's own lines are never touched. Returns the sentences changed. */
-export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?: string; amount?: unknown }>(answer: { summary: string; bottomLine?: string | null; statements?: T[] }, rows: readonly ChatRow[], labels: readonly string[], members: readonly string[] = [], shown?: Readonly<Record<string, unknown>>): string[] {
+export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?: string; amount?: unknown }>(answer: { summary: string; bottomLine?: string | null; statements?: T[] }, rows: readonly ChatRow[], labels: readonly string[], members: readonly string[] = [], shown?: Readonly<Record<string, unknown>>, insurers: Readonly<Record<string, string | null | undefined>> = {}): string[] {
   // Only the premium rows the answer shows a card for say which periods are printed: another policy's "Monthly Premium"
   // never lets the model call this policy's premium monthly (live check 14 Dec: "a monthly-style premium figure" about a
   // schedule that prints no frequency, while another document of the household prints one).
@@ -2011,6 +2013,15 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
     plans.set(key, entry);
   }
   for (const [key, entry] of plans) for (const w of [...entry.words]) if ([...plans].some(([k, e]) => k !== key && e.words.has(w))) entry.words.delete(w);
+  // A plan named only by its insurer ("Charmaine's AIA, Manulife and Prudential policies are paid monthly"; live 17 Dec,
+  // recheck-17dec-1035): the insurer's name stands for every shown plan of that insurer, so the period must be printed for
+  // each of them. Words of the insurer's own name (three letters or more), never a generic or company word.
+  const insurerPlans = new Map<string, Set<string>>();
+  for (const r of shownPremiums) {
+    const key = planOf(r).toLowerCase(), by = insurers[r.source?.documentId ?? ""];
+    if (!key || !by) continue;
+    for (const w of by.toLowerCase().match(/\p{L}[\p{L}\d]{2,}/gu) ?? []) if (!GENERIC_PLAN_WORD.test(w) && !INSURER_COMPANY_WORD.test(w)) insurerPlans.set(w, (insurerPlans.get(w) ?? new Set()).add(key));
+  }
   /** The period is printed for every plan the clause names (and, naming none, on some shown premium row). */
   const printedFor = (clause: string, period: string) => {
     if (!printed.has(period)) return false;
@@ -2019,7 +2030,31 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
     const said = clause.toLowerCase().match(/\p{L}[\p{L}\d]{3,}/gu) ?? [];
     const joined = clause.toLowerCase().replace(/[^\p{L}\d]+/gu, "");
     const names = (w: string) => joined.includes(w) || said.some((t) => t.length >= 6 && t !== w && w.endsWith(t));
-    return ![...plans.values()].some((e) => !e.periods.has(period) && [...e.words].some(names));
+    if ([...plans.values()].some((e) => !e.periods.has(period) && [...e.words].some(names))) return false;
+    const list = clause.toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
+    const tokens = new Set(list), spaced = ` ${list.join(" ")} `;
+    // A plan written out in full whose own name holds the insurer's word ("AIA Pro Lifetime Protector", "Singlife Shield Plan
+    // 2"): there the word is part of that plan's name, and that plan alone answers for it (TE2 #1039 MED).
+    const inFull = [...plans.keys()].filter((k) => { const n = (k.match(/[\p{L}\d]+/gu) ?? []).join(" "); return n.includes(" ") && spaced.includes(` ${n} `); });
+    return ![...insurerPlans].some(([w, keys]) => {
+      if (!tokens.has(w)) return false;
+      const own = inFull.filter((k) => (k.match(/[\p{L}\d]+/gu) ?? ([] as string[])).includes(w));
+      return (own.length ? own : [...keys]).some((k) => !plans.get(k)?.periods.has(period));
+    });
+  };
+  // A plan's own name as the subject of "is paid" ("PruLink is paid monthly", "Your PRUFlexiCash is payable every month")
+  // says how often that plan's premium is paid, with no premium word (TE2 #1035). Only when every word before the verb is
+  // the plan's own name or a determiner: "PruFlexiCash's income is paid monthly" is a payout, never a premium.
+  const nameText = [...plans.keys()].map((k) => k.replace(/[^\p{L}\d]+/gu, ""));
+  const PLAN_PAID = /^(.*?)\b(?:is|are|gets?|(?:will|must|should|can|may)\s+be)\s+(?:\w+\s+)?(?:paid(?!\s+out\b)|payable|due|charged|billed|deducted)\b/i;
+  const SUBJECT_FILLER = /^(?:and|but|so|while|although|though|the|your|you|my|our|her|his|their|its|this|that|these|those|plan|policy|s)$/;
+  const planSubject = (c: string) => {
+    const m = PLAN_PAID.exec(c.trim());
+    if (!m || !plans.size) return false;
+    const tokens = (m[1].toLowerCase().match(/[\p{L}\d]+/gu) ?? []).filter((t) => !SUBJECT_FILLER.test(t) && !members.some((n) => n.toLowerCase().split(/\s+/).includes(t)));
+    if (!tokens.length || tokens.length > 5) return false;
+    const ofName = (t: string) => nameText.some((n) => n.includes(t)) || (t.length >= 6 && [...plans.values()].some((e) => [...e.words].some((w) => w.endsWith(t))));
+    return tokens.every(ofName) && [...plans.values()].some((e) => [...e.words].some((w) => tokens.join("").includes(w) || tokens.some((t) => t.length >= 6 && w.endsWith(t))));
   };
   // A clause whose subject stands for the premium the clause or sentence before named ("There is no total premium shown,
   // but it is paid monthly", "The premium is S$30. It is paid monthly.", "Payments are due monthly", "Payable monthly")
@@ -2027,7 +2062,7 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
   const CARRIED_SUBJECT = /^(?:(?:and|but|so|while|although|though)\s+)?(?:(?:it|they|this|that|which)\s+(?:is|are|was|were|gets?|(?:will|must|should|can|may)\s+be)\s+(?:\w+\s+)?(?:paid(?!\s+out\b)|payable|due|charged|deducted|billed)\b|(?:payments?|instal(?:l)?ments?)\s+(?:are|is|will\s+be|fall|come)\b|(?:paid(?!\s+out\b)|payable|charged|billed|due)\b)/i;
   const claims = (c: string, carried = false) => {
     if (NOT_KNOWN_CLAUSE.test(c)) return false;
-    const carriedHere = carried && CARRIED_SUBJECT.test(c.trim());
+    const carriedHere = (carried && CARRIED_SUBJECT.test(c.trim())) || planSubject(c);
     if (!PAYS_CLAUSE.test(c) && !carriedHere) return false;
     const words = clauseWords(c);
     // "You pay S$30 every month", "she pays it monthly": the household paying for its cover is paying the premium.

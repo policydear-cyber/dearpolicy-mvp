@@ -154,7 +154,7 @@ test("a named payer counts only when the household holds that person; roles, cha
   }
 });
 test("the chat passes the household's member names, and a member called Will is a payer, not a modal (TE, Critic #744)", () => {
-  assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /dropUnprintedPremiumPeriods\(answer, rows!, fromRows\.report\.labels, household\.members\.map\(\(m\) => m\.name\), fromRows\.report\.cards \?\? \{\}\)/);
+  assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /dropUnprintedPremiumPeriods\(answer, rows!, fromRows\.report\.labels, household\.members\.map\(\(m\) => m\.name\), fromRows\.report\.cards \?\? \{\},\s*Object\.fromEntries\(household\.documents\.map\(\(d\) => \[d\.policyId, d\.insurer \?\? null\]\)\)\)/);
   const a = answer("Will pays S$30 per month for this policy.");
   assert.ok(dropUnprintedPremiumPeriods(a, [premiumRow("Premium")], [], ["Will Ong"]).length > 0);
   const b = answer("Will pays S$30 per month for this policy.");
@@ -186,6 +186,45 @@ test("a period one plan prints is not another plan's: a sentence naming a plan w
     dropUnprintedPremiumPeriods(f, rows, [], MEMBERS, shown);
     assert.equal(f.bottomLine, "Here are the figures.", said2);
   }
+  // The plan's own name as the subject of "is paid", with no premium word (TE2 #1035): cut. A payout of the plan, a plan whose
+  // row prints the period, and a subject that is not only the plan's name stay.
+  for (const said3 of ["PRUFlexiCash is paid monthly.", "PruLink is paid monthly.", "Your PruLink is paid every month.", "Flexicash is paid monthly.", "Ann's PRULink Enhanced Protector is payable monthly."]) {
+    const g = answer(said3 + " Here are the figures.");
+    dropUnprintedPremiumPeriods(g, rows, [], MEMBERS, shown);
+    assert.equal(g.bottomLine, "Here are the figures.", said3);
+  }
+  for (const keep of ["READYBUILDER 10 is paid monthly.", "PruFlexiCash's income is paid monthly.", "The PruFlexiCash cash benefit is paid every month.", "A claim under PruLink is paid monthly."]) {
+    const h = answer(keep);
+    assert.deepEqual(dropUnprintedPremiumPeriods(h, rows, [], MEMBERS, shown), [], keep);
+  }
+  // A plan named only by its insurer (live 17 Dec, recheck-17dec-1035): the insurer stands for each of its shown plans.
+  const rowsBy = rows.map((r, i) => ({ ...r, source: { documentId: "d" + i } }) as unknown as ChatRow);
+  const insurers = { d0: "AIA Singapore Private Limited", d1: "Manulife (Singapore) Pte. Ltd.", d2: "Prudential Assurance Company Singapore (Pte) Limited", d3: "Prudential Assurance Company Singapore (Pte) Limited" };
+  const live = "Monthly premiums are printed for Desmond's critical illness policy and for Charmaine's AIA, Manulife and Prudential policies; the amounts are below.";
+  const i1 = answer(live);
+  dropUnprintedPremiumPeriods(i1, rowsBy, [], MEMBERS, shown, insurers);
+  assert.equal(i1.bottomLine, "The amounts are below.");
+  for (const cut of ["The Prudential premiums are paid monthly.", "Ann pays her Prudential plans monthly."]) {
+    const i2 = answer(cut + " Here are the figures.");
+    dropUnprintedPremiumPeriods(i2, rowsBy, [], MEMBERS, shown, insurers);
+    assert.equal(i2.bottomLine, "Here are the figures.", cut);
+  }
+  // An insurer whose every shown plan prints the period keeps it; company words ("Singapore", "Limited") name no one.
+  for (const keep of ["The AIA and Manulife premiums are paid monthly.", "Premiums to insurers in Singapore are paid monthly."]) {
+    const i3 = answer(keep);
+    assert.deepEqual(dropUnprintedPremiumPeriods(i3, rowsBy, [], MEMBERS, shown, insurers), [], keep);
+  }
+  // A plan written out in full whose name holds its insurer's word answers for itself (TE2 #1039 MED): AIA's other plan prints
+  // no period, yet "AIA Pro Lifetime Protector is paid monthly" is that plan's own printed period.
+  const twoAia = [...rowsBy, { ...rowsBy[3], id: "R5", product: "AIA Guaranteed Saver Plan", cover: "AIA Guaranteed Saver Plan", source: { documentId: "d4" } } as unknown as ChatRow];
+  const ins2 = { ...insurers, d4: "AIA Singapore Private Limited" };
+  for (const keep of ["AIA Pro Lifetime Protector is paid monthly.", "The AIA Pro Lifetime Protector premium is monthly."]) {
+    const i4 = answer(keep);
+    assert.deepEqual(dropUnprintedPremiumPeriods(i4, twoAia, [], MEMBERS, { ...shown, R5: 1 }, ins2), [], keep);
+  }
+  const i5 = answer("The AIA premiums are paid monthly. Here are the figures.");
+  dropUnprintedPremiumPeriods(i5, twoAia, [], MEMBERS, { ...shown, R5: 1 }, ins2);
+  assert.equal(i5.bottomLine, "Here are the figures.");
   // Words shared by two plans ("Protector") name neither.
   const e = answer("The Protector premium is paid monthly.");
   assert.deepEqual(dropUnprintedPremiumPeriods(e, rows, [], MEMBERS, shown), []);

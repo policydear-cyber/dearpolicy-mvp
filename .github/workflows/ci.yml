@@ -379,6 +379,10 @@ jobs:
         run: npm run format:name-list-test
       - name: A Documents card says whose it is once (one For line when the printed names are exactly the people it is for)
         run: npm run policies:named-as-for-test
+      - name: A plain life cover label is Death cover; "care" is never motor cover
+        run: npm run policies:life-category-test
+      - name: A named person's policy of the wrong kind ("Ann's accident policy pays S$400,000") is refused like "your"
+        run: npm run chat:named-kind-gate-test
       - name: Phone tap targets (Coverage tabs and rows, Learn chips, Yearly/Monthly toggle are 44px)
         run: npm run format:tap-target-test
       - name: Landing currency line (plain words about a bare dollar sign)
