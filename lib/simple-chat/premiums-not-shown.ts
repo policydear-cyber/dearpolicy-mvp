@@ -7,8 +7,16 @@ import { type ChatRow, coverDisplayName } from "@/lib/benefit-table/chat";
 import { NOT_STARTED } from "./current-premium";
 
 export const PREMIUMS_NOT_SHOWN_ID = "premiums-not-shown";
-/** A question about what the household pays: only then are the asked people's premiums named when none of theirs is shown. */
-export const ASKS_PREMIUMS = /\b(?:premiums?|contributions?|pay|paying|paid|costs?|spend(?:ing)?)\b/i;
+/** A question about what the household pays: only then are the asked people's premiums named when none of theirs is shown.
+ * "Pay", "paid" and "cost" count only when the household is the payer ("do we pay", "have I paid", "what do our
+ * policies cost", "cost us a month"), never a payout or a treatment's cost ("it pays", "will I be paid", "has my
+ * claim been paid", "what would surgery cost me") (TE2 #1061). */
+export const ASKS_PREMIUMS = new RegExp([
+  String.raw`\b(?:premiums?|contributions?)\b`,
+  String.raw`\b(?:we|i)\s+(?:(?:still|currently|actually|really|now|also|ever|all|each)\s+)?(?:pay|paying|paid|spend|spending)\b`,
+  String.raw`\b(?:our|my)\s+(?:[a-z'-]+\s+){0,2}?(?:policies|plans|insurances?)\s+(?:[a-z'-]+\s+)?cost\b`,
+  String.raw`\bcosts?\s+(?:us|me)\s+(?:each|per|a|every)\s+(?:month|year)\b`,
+].join("|"), "i");
 
 const andList = (items: string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 

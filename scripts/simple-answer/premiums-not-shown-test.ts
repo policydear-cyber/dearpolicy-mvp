@@ -94,6 +94,13 @@ test("the people asked about count even with no card of theirs; one plan's row f
   // The same plan name on another document is another premium.
   assert.deepEqual(premiumsNotShown([shared[0], shared[2]], ["G1"], "", ["Ben Lim"]).map((x) => x.person), ["Ben Lim"]);
   assert.ok(ASKS_PREMIUMS.test("What do we pay in premiums each month?") && !ASKS_PREMIUMS.test("Is Ben covered for cancer?"));
+  // The household paying counts; a payout or a treatment's cost never does (TE2 #1061).
+  for (const q of ["How much do we pay?", "What are we paying each year?", "Have I paid this year?", "How much do I spend on insurance?",
+    "What do our policies cost?", "How much does my health insurance cost?", "What does it cost us each month?", "Total contributions for Ben?"])
+    assert.ok(ASKS_PREMIUMS.test(q), q);
+  for (const q of ["How much does it pay if I'm hospitalised?", "What does the policy pay for a broken arm?", "How much will I be paid for 3 days in hospital?",
+    "Has my claim been paid?", "What would surgery cost me?", "Will they pay for physiotherapy?", "Does the plan cover the cost of an MRI?"])
+    assert.ok(!ASKS_PREMIUMS.test(q), q);
   assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /!ASKS_PREMIUMS\.test\(message\) \? null : subjects\.people \?\? \(context\.conversation\.family_member_id/);
 });
 test("the chat wires it after the row notes, only for cards still shown, never for a one-plan question", () => {
