@@ -26,6 +26,6 @@ test("labels that only contain the word keep their kind or stay as they are", ()
 
 test("only the word car (or a vehicle) is motor cover, never care", () => {
   for (const l of ["Motor", "Private Car", "Car Insurance", "Cars", "Commercial Vehicle", "Motorcar"]) assert.equal(n(l), "Motor", l);
-  for (const l of ["ElderCare", "Health Care", "Day Care Benefit", "Care Plus"]) assert.notEqual(n(l), "Motor", l);
+  for (const l of ["ElderCare", "Health Care", "Day Care Benefit", "Care Plus", "Rental Vehicle", "Vehicle Rental Excess"]) assert.notEqual(n(l), "Motor", l);
   assert.equal(n(""), "Other");
 });

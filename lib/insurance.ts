@@ -40,7 +40,7 @@ export function normalizeCoverageCategory(value: string) {
   if (/travel/.test(v)) return "Travel";
   if (/home|contents/.test(v)) return "Home";
   // "car" as a word: "Care", "ElderCare" or "Life Care Plus" is never motor cover.
-  if (/motor|\bcars?\b|vehicle/.test(v)) return "Motor";
+  if (/motor|\bcars?\b|\b(?:private|commercial|goods) vehicles?\b/.test(v)) return "Motor";
   if (/investment|\bilp\b/.test(v)) return "Investment";
   if (/saving|endowment/.test(v)) return "Savings";
   if (/death|term life|whole life|group term life/.test(v)) return "Death";
