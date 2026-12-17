@@ -27,12 +27,14 @@ const WORKED_TOTAL = String.raw`(?:yearly|annual|overall|combined|grand)\s+(?:(?
 const NEG_TOTAL = String.raw`(?:\b(?:no|not|never|without)\b|n['’]t\b)\s+(?:(?:give|gives|show|shows|state|states|print|prints|list|lists|include|includes|add|provide|provides|have|has|come\s+with|comes\s+with)\s+)?(?:(?:a|an|any|one|the)\s+)?(?:yearly|annual|overall|combined|grand)\s+(?:premium\s+)?(?:total|figure)\b`;
 const NOT_ADDED = new RegExp(String.raw`${NEG_TOTAL}|\b(?:not|never)\s+(?:been\s+)?(?:added|totall?ed|summed|combined)\b(?!\s+(?:to|into)\s+(?:your|the)\s+(?:account|policy|claim))`
   + String.raw`|\b(?:no|not\s+(?:a|any|one)|isn['’]t\s+(?:a|any))\s+${TOTAL_WORD}\b|\bno\s+total\b(?!\s+(?:cap|limit|loss|amount|payout|benefit|sum|claim|deductible|excess))`
+  // "a single yearly total for the household is not shown" (live 17 Dec, PR 995 recheck): said above the totals the cards give.
+  + String.raw`|\b(?:yearly|annual|overall|combined|grand)\s+(?:premium\s+)?(?:total|figure)\b[^.;:!?]{0,40}?\b(?:is|are)\s+not\s+(?:shown|given|printed|stated|listed|available)\b`
   + String.raw`|\b${WORKED_TOTAL}\b[^.;:!?]*?\b(?:would|will|must|has|have|needs?)\s+(?:(?:have|need)\s+)?to\s+be\s+(?:worked\s+out|calculated|computed|added(?:\s+up)?|totall?ed|summed)\b`, "i");
 /** What a whole sentence must never lose with it: an amount or a condition (Critic #972: a cut never takes a condition from its amount). */
 /** Also a time condition ("once the insurer confirms", "after", "until") and a reason a premium is not counted ("as it is paid
  * from MediSave", "paid by the employer", "its currency is not printed"; not a bare "because": the live 15 Dec line "because the
  * premiums are charged at different frequencies" is only the not-added excuse) (TE2 #972). */
-const KEEPS = /\d|\b(?:waiting|if|unless|only|except|provided|per|limit|cap|excluded?|insurer|once|when|after|before|until|confirm\w*|medisave|employer|currency)\b/i;
+const KEEPS = /\d|\b(?:waiting|if|unless|only|except|provided|per|limit|cap|excluded?|insurer|once|when|after|before|until|confirm\w*|medisave|employer|currency|lapsed?|cancell?ed|ended|expired?|terminated)\b/i;
 export function withoutNotAdded(text: string): string {
   const sentences = text.match(/[^.!?]+[.!?]*\s*/g) ?? [text];
   return sentences.map((sentence) => {
@@ -103,4 +105,21 @@ export function namesOneProduct(message: string, household: { documents: { produ
     const name = (d.productName ?? "").toLowerCase().replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
     return !d.supersededAt && name.length >= 4 && said.includes(name);
   });
+}
+
+/** A next step that asks the household to add the premiums up themselves ("…, then add up each policy's yearly cost
+ * yourselves"), once the server's yearly totals are shown: that part goes, the rest of the step stays (live 17 Dec, PR 995
+ * recheck). A step that was only that goes whole. Only adding up of premiums or costs, never of a claim or a bill. */
+// Only adding up of premiums or costs, and only when nothing follows it in the step: a purpose ("to see your total cover"),
+// a condition ("excluding the one you cancelled", "once they reply") or another use keeps the step whole (Critic #1002).
+const PREMIUM_NOUN = String.raw`(?:premiums?|costs?|contributions?)`;
+const ADD_UP_PREMIUMS = new RegExp(String.raw`(?:^|,\s*|\s+)(?:and\s+)?(?:then\s+)?add(?:ing)?\s+up\s+(?:each|every|all|the|your)\b[^.;!?]{0,50}?\b${PREMIUM_NOUN}\b(?:\s+(?:yourselves|yourself))?\s*[.!]?\s*$`, "i");
+const ADD_THEM_UP = /(?:^|,\s*|\s+)(?:and\s+)?(?:then\s+)?add(?:ing)?\s+(?:them|these|those)\s+up(?:\s+(?:yourselves|yourself))?\s*[.!]?\s*$/i;
+export function withoutAddUpStep(step: string): string {
+  if (/\b(?:claims?|bills?|invoices?|receipts?|payouts?)\b/i.test(step)) return step;
+  const m = ADD_UP_PREMIUMS.exec(step) ?? (new RegExp(String.raw`\b${PREMIUM_NOUN}\b`, "i").test(step) ? ADD_THEM_UP.exec(step) : null);
+  if (!m) return step;
+  const rest = step.slice(0, m.index).trim();
+  if (!/[a-z]{3}/i.test(rest)) return "";
+  return /[.!?]$/.test(rest) ? rest : rest + ".";
 }
