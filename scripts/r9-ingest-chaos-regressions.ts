@@ -205,6 +205,25 @@ async function unitControls() {
   const roleNamed = [{ pageNumber: 1, text: "ANNUAL STATEMENT SAVER - POLICY SCHEDULE\nPolicy number\tABC-1234\nInsured person: Tan Mei Ling\nAnnual premium S$1,200 paid by GIRO" }];
   assert.equal(FC.plausibleRole("annual_statement", roleNamed[0].text, roleNamed, ["Annual Statement Saver"]), null, "a product called \"Annual Statement Saver\" does not make its schedule an annual statement");
   assert.equal(FC.plausibleRole("personal_schedule", roleNamed[0].text, roleNamed, ["Annual Statement Saver"]), "personal_schedule");
+  // TE2 round 40 #2: an employer certificate names its person "Employee: <name>"; it keeps its personal role when that name is
+  // one of its insured people.
+  for (const [line, name] of [["Employee: Mei Tan", "Mei Tan"], ["EMPLOYEE NAME: TAN MEI LING", "Tan Mei Ling"], ["Member: Okafor Chidi\tNRIC S1234567A", "Okafor Chidi"], ["Staff Name: Mei Tan", "Mei Tan"]]) {
+    const cert = [{ pageNumber: 1, text: "Harbour General (fictitious)\nCertificate of Insurance\nGroup Hospital & Surgical\n" + line + "\nMember certificate no. HG-2231\nRoom and board S$25,000" }];
+    assert.equal(FC.plausibleRole("certificate", cert[0].text, cert, [], [name]), "certificate", line);
+    // "Employee name" was already a particulars label on main; the others need the insured person.
+    const before = /employee\s+name/i.test(line) ? "certificate" : null;
+    assert.equal(FC.plausibleRole("certificate", cert[0].text, cert, [], []), before, line + " (no insured person read: as before)");
+    assert.equal(FC.plausibleRole("certificate", cert[0].text, cert, [], ["Ngozi Okafor"]), before, line + " (another person)");
+  }
+  // Critic and TE2 on PR 986: a class of staff, a cover or a tier after the label is not a person, in a guide or anywhere.
+  for (const line of ["Employee: S$100 per day", "Employee: Covered", "Employee: Not Covered", "Member: Plan A", "Employee: Spouse And Children", "Employee: Full Time Staff",
+    "Employee: Senior Management", "Member: Eligible Employees", "Member: Principal Member", "Employee: Death Benefit", "Staff: Permanent Employees", "Member: Managers And Above",
+    "Employee: Hospital Cash", "Member: Ward Class B1", "Staff: Sales Team", "Employee: Mei Tan Hospital Plan"]) {
+    const guide = [{ pageNumber: 1, text: "Harbour General (fictitious)\nEMPLOYEE BENEFITS GUIDE\nGroup policy no. HG-1\n" + line }];
+    assert.equal(FC.plausibleRole("benefit_guide", guide[0].text, guide, [], ["Mei Tan"]), "benefit_guide", line);
+    const neutral = [{ pageNumber: 1, text: "Lantern Analytics Group Insurance (fictitious)\nGroup policy no. HG-1\n" + line }];
+    for (const role of ["personal_schedule", "certificate"] as const) assert.equal(FC.plausibleRole(role, neutral[0].text, neutral, [], ["Mei Tan"]), null, line + " is no person: " + role);
+  }
   // TE2 #977 MED: "Annual Premium Statement" names an annual statement; its premium was lost with the role.
   for (const heading of ["ANNUAL PREMIUM STATEMENT", "Premium Statement 2026", "Yearly Premium Statement", "Statement of Premiums"]) {
     const st = [{ pageNumber: 1, text: "Osprey Life (fictitious)\n" + heading + "\nPolicy number\tOSL-55\nPolicyholder\tAma Osei\nPremium paid S$968.40" }];
