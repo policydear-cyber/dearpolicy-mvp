@@ -960,6 +960,38 @@ export async function processPolicy(args: ProcessPolicyArgs) {
           dedupeKey],
       );
     }
+    // A payment document listing several policies, each naming its own person, with no insured people of its own (an
+    // "Annual Policy Statement"): each payment whose printed name is one household member is that member's premium, and
+    // the document is linked to them (TE2 round 40 #1: three printed premiums were never counted).
+    if (isPaymentDocument) {
+      const { statementPaymentMembers } = await import("@/lib/policies/statement-payments");
+      const { isExcluded, notExcludedClause } = await import("@/lib/policies/member-exclusions");
+      const named = statementPaymentMembers({ payments: extraction.paymentRecords.filter((p) => premiumPrinted(p.amount, p.currency, printedText)),
+        insuredNames: extraction.insuredPeople.map((p) => p.name), family, printedText, dismissed });
+      for (const [index, { payment, member }] of named.entries()) {
+        // A member the household removed from this document gets neither the link nor the premium (Critic, PR 987).
+        if (await isExcluded(args.accountId, args.policyId, member.id)) continue;
+        await query(
+          `INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence)
+           SELECT $1::uuid,$2::uuid,$3::uuid,'ai_name_match',0.90 WHERE true${await notExcludedClause("$3::uuid", "$1::uuid", "$2::uuid")}
+           ON CONFLICT(policy_id,family_member_id) DO NOTHING`,
+          [args.policyId, member.id, args.accountId],
+        );
+        const dedupeKey = premiumRecordDedupeKey([
+          "statement_payment", index, member.id, payment.insurer ?? extraction.insurer, payment.productName ?? extraction.productName,
+          payment.policyNumber ?? extraction.policyNumber, payment.amount, printedCurrencyCode(payment.currency), payment.frequency,
+          payment.paymentDate || null, payment.periodStart || null, payment.periodEnd || null, payment.sourcePage,
+        ]);
+        await query(
+          `INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,payment_date,period_start,period_end,source_document_id,source_page,notes,dedupe_key)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+           ON CONFLICT (source_document_id,dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
+          [args.accountId, args.policyId, member.id, payment.insurer ?? extraction.insurer, payment.productName ?? extraction.productName,
+            payment.policyNumber ?? extraction.policyNumber, payment.amount, printedCurrencyCode(payment.currency), payment.frequency, payment.paymentDate || null,
+            payment.periodStart || null, payment.periodEnd || null, args.policyId, payment.sourcePage, payment.notes || null, dedupeKey],
+        );
+      }
+    }
     const premiumBasis = currentPremiumBasis(extraction, printedText, matchedIds);
     if (premiumBasis && extraction.premium.amount != null) {
       const target = matchedIds.length === 1 ? matchedIds[0] : null;
