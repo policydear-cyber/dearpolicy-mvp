@@ -1022,17 +1022,17 @@ const NOT_PAY_OPENING=new RegExp(String.raw`^(?:(?:(?:we|the\s+(?:insurer|compan
   +String.raw`(?:will|shall|does|do|is|are)\s*(?:not|n[\u2019']t)\s+(?:pay|cover|be\s+liable|provide\s+(?:cover|benefits?))(?:\s+(?:for|in\s+respect\s+of))?`
   +String.raw`|no\s+(?:benefits?|claims?|payments?|cover)\s+(?:is|are|will\s+be|shall\s+be)\s+(?:payable|paid|provided|admitted|covered)(?:\s+(?:for|in\s+respect\s+of|under\s+this\s+(?:policy|plan)))?`
   +String.raw`|(?:(?:this|the)\s+(?:policy|plan|cover)\s+)?excludes?|not\s+covered\s*:?)\s*`,"i");
-const CLAIM_LEAD=/^(?:any\s+|a\s+|the\s+)?(?:claims?|loss(?:es)?|expenses?|costs?|charges?|treatments?|benefits?|events?)?\s*(?:(?:directly\s+or\s+indirectly\s+)?(?:arising|resulting|caused|incurred|attributable|due|relating|related|in\s+respect)\s*(?:from|out\s+of|by|to|of|for)?|for|from)\s+/i;
+const CLAIM_LEAD=/^(?:any\s+|a\s+|the\s+)?(?:claims?|loss(?:es)?|expenses?|costs?|charges?|benefits?|events?)?\s*(?:(?:directly\s+or\s+indirectly\s+)?(?:arising|resulting|caused|incurred|attributable|due|relating|related|in\s+respect)\s*(?:from|out\s+of|by|to|of|for)?|for|from)\s+/i;
 export function printedExclusion(quote:string|null|undefined):string|null{
   let text=(quote??"").replace(/\s+/g," ").trim();
   for(let i=0;i<3;i++)text=text.replace(EXCLUSION_HEAD,"").replace(ITEM_MARK,"").replace(NOT_PAY_OPENING,"");
-  text=text.replace(/^(?:any\s+)?(?:directly\s+or\s+indirectly\s+)?/i,"");
+  text=text.replace(/^[:\s]+/,"").replace(ITEM_MARK,"").replace(/^(?:any\s+)?(?:directly\s+or\s+indirectly\s+)?/i,"");
   const lead=CLAIM_LEAD.exec(text);
   if(lead&&lead[0].trim().split(/\s+/).length>=2)text=text.slice(lead[0].length);
   // The first sentence (never cut at a decimal point). Anything cut, a later sentence or words past 140 characters, is
   // marked "…", so an "unless" or "except" the line cannot hold is never passed off as the whole rule: the printed words
   // are one click below it.
-  const sentence=text.split(/(?<!\b(?:e\.g|i\.e|etc|[Pp]te|[Ll]td|[Cc]o|[Ii]nc|[Nn]o|vs|incl|approx|max|min|[Ss]ec|[Cc]l))\.(?!\d)(?!\s*[a-z])/)[0].trim().replace(/[,;:\s]+$/,"");
+  const sentence=text.split(/(?<!\b(?:e\.g|i\.e|etc|[Pp]te|[Ll]td|[Cc]o|[Ii]nc|[Nn]o|vs|incl|approx|max|min|[Ss]ec|[Cc]l|[Dd]r|[Mm]r|[Mm]s|a\.m|p\.m))\.(?!\d)(?!\s*[a-z])/)[0].trim().replace(/[,;:\s]+$/,"");
   let more=sentence.length<text.replace(/[.\s]+$/,"").length;
   text=sentence;
   if(text.length>140){const cut=text.slice(0,140);text=cut.slice(0,cut.lastIndexOf(" ")>80?cut.lastIndexOf(" "):140).replace(/[,;:\s]+$/,"");more=true;}

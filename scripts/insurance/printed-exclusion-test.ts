@@ -68,3 +68,11 @@ test("a bare not-pay verb is taken off; an abbreviation's point is not a sentenc
   assert.equal(printedExclusion("Treatment by Harbour Clinic Pte. Ltd. or its agents"), "treatment by Harbour Clinic Pte. Ltd. or its agents");
   assert.equal(printedExclusion("Cosmetic treatment. Dental treatment."), "cosmetic treatment\u2026");
 });
+
+test("e.g., i.e., a.m./p.m. never end the line; the colon after an opening goes; treatment stays named (TE2 #1073)", () => {
+  assert.equal(printedExclusion("Treatment by a medical practitioner who is a relative, e.g. a family member."), "treatment by a medical practitioner who is a relative, e.g. a family member");
+  assert.equal(printedExclusion("Treatment abroad, i.e. outside the country of residence, unless pre-approved."), "treatment abroad, i.e. outside the country of residence, unless pre-approved");
+  assert.equal(printedExclusion("Loss of baggage left unattended between 9 p.m. and 7 a.m. in a vehicle."), "loss of baggage left unattended between 9 p.m. and 7 a.m. in a vehicle");
+  assert.equal(printedExclusion("We will not pay for: (a) cosmetic treatment"), "cosmetic treatment");
+  assert.equal(printedExclusion("This policy does not cover treatment for obesity"), "treatment for obesity");
+});
