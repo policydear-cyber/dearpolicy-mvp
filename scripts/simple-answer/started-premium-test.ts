@@ -105,9 +105,24 @@ async function main() {
     assert.equal(t.asked, 0);
     assert.match(t.cards[0].amount, /^£30(?:\.00)?$/);
   });
-  await test("control: a receipt Payments counts instead says what was paid: the schedule's premium stays as printed", async () => {
-    const t = await turn(house(), [item({ source_role: "premium_receipt", amount: 360, frequency: "Annual" })]);
-    assert.equal(t.cards.length, 1); assert.match(t.cards[0].amount, /^£30(?:\.00)?$/);
+  await test("a later premium Payments counts that can't be shown (a receipt, a bare $, an unclear frequency, no product named): no figure, never the older £30 (TE2 #1030 MED)", async () => {
+    for (const o of [{ source_role: "premium_receipt", amount: 384, frequency: "Annual" }, { currencyStated: false }, { unclearFrequency: true }, { product_name: null }] as Partial<PremiumItem>[]) {
+      const t = await turn(house(), [item(o)]);
+      assert.doesNotMatch(JSON.stringify(t.cards), /£30\b|£32\b|£384/, JSON.stringify(o) + JSON.stringify(t.cards));
+      assert.match(t.sentTable, /replaced by a later premium for this policy/, JSON.stringify(o));
+    }
+  });
+  await test("a plan and its rider on one number, the renewal printing only the plan's premium: the plan's row gets it, a rider row is never given it (Critic and TE2 #1030)", () => {
+    const h = house(), table = tableOf(h);
+    // The rider's own row: same number and document, its own product.
+    const rows = chatRows(table, h), found = rowsWithLaterPaper(rows, table, h, TODAY);
+    const rider = { ...found[0], row: { ...found[0].row, cover: "Example Waiver Rider", product: "Example Waiver Rider", figure: { kind: "printed" as const, amount: 4, currency: "GBP", unit: "lump_sum" as const } } };
+    useStartedPremium([rider], new Map([["p1", [item({})]]]), h, TODAY);
+    assert.deepEqual(rider.row.figure, { kind: "printed", amount: 4, currency: "GBP", unit: "lump_sum" }, "the rider keeps its own printed premium");
+    // The reverse: Payments counts only the rider's later premium; the plan's row is not given it.
+    const rows2 = chatRows(table, h), found2 = rowsWithLaterPaper(rows2, table, h, TODAY);
+    useStartedPremium(found2, new Map([["p1", [item({ product_name: "Example Waiver Rider", amount: 4 })]]]), h, TODAY);
+    assert.equal((found2[0].row.figure as { amount?: number }).amount, 30);
   });
   await test("control: the same premium again (renewal at £30.00) changes nothing", async () => {
     const t = await turn(house(), [item({ amount: 30 })]);
@@ -118,13 +133,13 @@ async function main() {
     assert.doesNotMatch(JSON.stringify(t.cards), /£30\b|£32\b/, JSON.stringify(t.cards));
     assert.match(t.sentTable, /replaced by a later premium for this policy/);
   });
-  await test("a plan and its rider share the number: the plan's own later premium, by product name; two that can't be told apart give no figure", () => {
+  await test("a plan and its rider share the number: the plan's own later premium, by product name; two of the plan's give no figure", () => {
     const h = house(), table = tableOf(h);
     const rows = chatRows(table, h), found = rowsWithLaterPaper(rows, table, h, TODAY);
     useStartedPremium(found, new Map([["p1", [item({ product_name: "Example Waiver Rider", amount: 4 }), item({ id: "r2" })]]]), h, TODAY);
     assert.equal((found[0].row.figure as { amount?: number }).amount, 32);
     const rows2 = chatRows(table, h), found2 = rowsWithLaterPaper(rows2, table, h, TODAY);
-    useStartedPremium(found2, new Map([["p1", [item({ product_name: "Rider A", amount: 4 }), item({ id: "r2", product_name: "Rider B", amount: 5 })]]]), h, TODAY);
+    useStartedPremium(found2, new Map([["p1", [item({ amount: 31 }), item({ id: "r2", amount: 32 })]]]), h, TODAY);
     assert.equal(found2[0].row.figure.kind, "none");
   });
   await test("Payments' count unreadable: the row stays as it is", () => {
