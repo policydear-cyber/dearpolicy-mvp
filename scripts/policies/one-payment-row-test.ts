@@ -31,7 +31,24 @@ test("never folded", () => {
   assert.equal(n([row("r", { payment_date: "2026-03-28" }), row("s", { policy_number: "PA-99999" })]), 2, "another policy");
   assert.equal(n([row("r", { payment_date: "2026-03-28", policy_number: null }), row("s", { policy_number: null })]), 2, "no policy number");
   assert.equal(n([row("r", { payment_date: "2026-03-28" }), row("s", { starts_on: "2027-03-01" })]), 2, "the next premium, not started yet");
-  assert.equal(n([row("r", { payment_date: "2026-03-28" }), row("s1", { family_member_name: "Aiko Tanaka" }), row("s2", { family_member_name: "Ren Tanaka" })]), 2, "one receipt stands for one stated premium");
+  assert.equal(n([row("r", { payment_date: "2026-03-28" }), row("s1", { family_member_name: "Aiko Tanaka" }), row("s2", { family_member_name: "Ren Tanaka" })]), 3, "a receipt naming no one cannot be told apart between two people");
+});
+// Critic on PR 1068.
+test("a receipt naming no one, matched by two people's stated premiums, folds neither", () => {
+  const out = foldStatedPremiums([row("r", { payment_date: "2026-03-28" }), row("ann", { family_member_name: "Ann Lee" }), row("ben", { family_member_name: "Ben Lee" })], TODAY);
+  assert.deepEqual(out.map((r) => r.id), ["r", "ann", "ben"]);
+  assert.equal(out[0].family_member_name, null);
+});
+test("an old receipt never stands for the current stated premium", () => {
+  const n = (rows: PaymentRow[]) => foldStatedPremiums(rows, TODAY).length;
+  assert.equal(n([row("r", { payment_date: "2025-03-28" }), row("s", { starts_on: "2026-03-01" })]), 2, "paid a year before the printed start");
+  assert.equal(n([row("r", { payment_date: "2024-03-28" }), row("s", {})]), 2, "no printed start: paid more than a year ago");
+  assert.equal(n([row("r", { payment_date: "2026-10-01", frequency: "Monthly" }), row("s", { frequency: "Monthly" })]), 2, "a monthly receipt from two months ago");
+  assert.equal(n([row("r", { payment_date: "2026-02-20" }), row("s", { starts_on: "2026-03-01" })]), 1, "paid just before the start");
+  assert.equal(n([row("r", { payment_date: "2026-03-28" }), row("s", {})]), 1, "no printed start: paid within the year");
+});
+test("one receipt stands for one stated premium of the same person", () => {
+  assert.equal(foldStatedPremiums([row("r", { payment_date: "2026-03-28" }), row("s1", { family_member_name: "Aiko Tanaka" }), row("s2", { family_member_name: "Aiko Tanaka" })], TODAY).length, 2);
 });
 test("'Yearly' and 'Annual' are the same frequency", () => {
   assert.equal(foldStatedPremiums([row("r", { payment_date: "2026-03-28", frequency: "Yearly" }), row("s", { frequency: "Annual" })], TODAY).length, 1);
