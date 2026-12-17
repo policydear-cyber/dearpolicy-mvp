@@ -612,6 +612,14 @@ test("a person whose only premiums the employer pays is told so in one line (TE2
   assert.ok(page.includes("{p.note&&!(p.employerPaidLine&&!p.totals.length)&&<LeftOutNote note={p.note}/>}"), "and the folded note does not say it again");
 });
 
+test("the label form, right after the word premium, is the same plain statement (TE2 round 50 #2)", () => {
+  for (const yes of ["Premium: paid in full by the employer.", "Premiums: fully borne by your employer", "Premium \u2013 paid by the employer."])
+    assert.equal(employerPaysPremium("Group Term Life\nInsured: Mia Sato (employee)\n" + yes), true, yes);
+  for (const no of ["Premium: paid by the employee.", "Premium: not paid by the employer.", "Premium for dependants: paid by the employer.",
+    "Premium: paid by the employer if eligible.", "Premium: S$40 a month, paid by the employer.", "Premium: paid by the employer.\nDependant premium: deducted from salary."])
+    assert.equal(employerPaysPremium("Group Term Life\n" + no), false, no);
+});
+
 test("a certificate that plainly prints the employer pays the premium: said so, no upload asked (TE2 round 36 #2)", () => {
   for (const yes of ["Premium is paid by the employer.", "Premiums are fully borne by your employer.", "Note: premiums are funded by the employer"])
     assert.equal(employerPaysPremium("Group Hospital and Surgical\n" + yes), true, yes);

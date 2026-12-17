@@ -281,9 +281,10 @@ export type TablePremiumDocument = { insurer: string | null; policyNumber?: stri
   /** Pages that say the policy ended (ENDED_WORDS): a premium printed on one is not a current cost. */
   endedPages?: number[] };
 /** A sentence that says, plainly and of the premium itself, that the employer pays it ("Premium is paid by the employer",
- * "Premiums are fully borne by your employer"). Never one that hedges, shares or denies it ("not paid by", "unless", "if",
+ * "Premiums are fully borne by your employer"), or as a label right after the word premium ("Premium: paid in full by the
+ * employer.", TE2 round 50 #2; "Premium for dependants: paid by ..." is not that label). Never one that hedges, shares or denies it ("not paid by", "unless", "if",
  * "part of", "employee contribution"): when unsure, nothing is said and the usual line stays (TE2 round 36 #2). */
-const EMPLOYER_PAYS = /\bpremiums?\b[^.;\n]{0,40}?\b(?:is|are)\s+(?:(?:fully|entirely|wholly)\s+)?(?:paid|borne|funded)\s+(?:in\s+full\s+|fully\s+|entirely\s+|wholly\s+)?by\s+(?:the\s+|your\s+)?employer\b/i;
+const EMPLOYER_PAYS = /\bpremiums?\b(?:[^.;\n]{0,40}?\b(?:is|are)\s+|\s*[:\-\u2013]\s*)(?:(?:fully|entirely|wholly)\s+)?(?:paid|borne|funded)\s+(?:in\s+full\s+|fully\s+|entirely\s+|wholly\s+)?by\s+(?:the\s+|your\s+)?employer\b/i;
 const EMPLOYER_HEDGE = /\b(?:not|no|unless|if|except|partly|partially|part|portion|share|shared|contribut\w*|co-?pay\w*|until|when|whether|may|might|only|first|years?|staff|grades?|employees?|dependa?ents?|spouse|child(?:ren)?|family|eligible|category|class|level|above|below)\b/i;
 /** Any sentence that puts a premium or its cost on someone other than the employer ("premium for dependants is paid by the
  * employee", "deducted from your salary", "optional at your own cost") means the document does not say the employer pays
