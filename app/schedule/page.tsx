@@ -6,6 +6,7 @@ import { Icon } from "@/components/icons";
 import { useCanManageHousehold, useIsHouseholdOwner } from "@/components/household-role";
 import Link from "next/link";
 import { benefitGroupKey,groupHeading } from "@/lib/policies/group-heading";
+import { isCodeName } from "@/lib/policies/document-name";
 import { scheduleGroupId,scheduleJumpEntries } from "@/lib/policies/schedule-jump";
 import { useEffect,useMemo,useState } from "react";
 import { StuckDocuments,stuckDocuments,stuckTitle,type ReadingDocument } from "@/components/reading-status";
@@ -253,7 +254,7 @@ export default function BenefitsPage(){
       <summary>Exclusions, waiting periods and limits in these documents</summary>
       <p className="muted">These can reduce or rule out a payment. Whether one applies to a particular event is the insurer&rsquo;s decision.</p>
       <ul className="benefit-list">{conditions.map(condition=><li key={condition.id} className="benefit-item">
-        <div className="benefit-head"><strong>{condition.description}</strong><small>{condition.cover??condition.documentName}{condition.owners?.length?<> · {condition.owners.join(" · ")}</>:condition.owners?<> · {canManageList?<Link className="text-link" href="/">Whose policy is this?</Link>:"not linked to anyone yet"}</>:null}</small></div>
+        <div className="benefit-head"><strong>{condition.description}</strong><small>{condition.cover?.trim()&&!isCodeName(condition.cover)?condition.cover:condition.documentName}{condition.owners?.length?<> · {condition.owners.join(" · ")}</>:condition.owners?<> · {canManageList?<Link className="text-link" href="/">Whose policy is this?</Link>:"not linked to anyone yet"}</>:null}</small></div>
         <details className="source-details"><summary>Source{condition.sourcePage?` · page ${condition.sourcePage}`:""}</summary><blockquote>{condition.quote}</blockquote></details>
       </li>)}</ul>
     </details>}

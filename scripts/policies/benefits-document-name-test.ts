@@ -100,3 +100,10 @@ test("a document linked to no one asks the owner whose it is; a member, who cann
   assert.match(page, /Whose policy is this\? →<\/Link>:"Not linked to anyone yet"\}/);
   assert.match(page, /Whose policy is this\?<\/Link>:"not linked to anyone yet"\}/);
 });
+
+test("a condition's cover stored as a filing code is labelled by its document's name, as the group headings are (Live 17 Dec)", async () => {
+  const page = readFileSync("app/schedule/page.tsx", "utf8");
+  assert.match(page, /<small>\{condition\.cover\?\.trim\(\)&&!isCodeName\(condition\.cover\)\?condition\.cover:condition\.documentName\}/);
+  const { isCodeName } = await import("@/lib/policies/document-name");
+  assert.ok(isCodeName("1105 CD-594 COI_SAF") && !isCodeName("Harbour Critical Cover"));
+});
