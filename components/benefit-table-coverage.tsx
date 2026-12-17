@@ -10,6 +10,7 @@ import { useCanManageHousehold } from "@/components/household-role";
 import { useLockedUploads } from "@/components/unread-uploads";
 import { firstYearNote, plainFigure, premiumFigure } from "@/lib/benefit-table/first-year-note";
 import { isPremiumRow, premiumLineFigure, premiumOnCard } from "@/lib/benefit-table/premium-row";
+import { sharedPolicyPremiums } from "@/lib/benefit-table/policy-premium";
 import { earlierScheduleLine } from "@/lib/benefit-table/earlier-schedule";
 import { benefitNames, bySection, hidesNoSumLine, keyBenefits, money, noSumText, shortFigure, splitRowDetail, type SummaryRow } from "@/lib/benefit-table/headline";
 import { rowsForCover } from "@/lib/benefit-table/cover-rows";
@@ -19,6 +20,7 @@ import { repeatedCards } from "@/lib/benefit-table/repeat-card";
 import { paymentOnlyRow } from "@/lib/benefit-table/payment-row";
 import { notInForceNote } from "@/lib/benefit-table/row-status";
 import { restatesSum, sumConditions, sumUpTo } from "@/lib/benefit-table/restated-sum";
+import { untitledPartTitle } from "@/lib/benefit-table/unplaced-title";
 import { coverSheet } from "@/components/cover-kinds";
 import { isoDateWords } from "@/lib/format/detail-date";
 import { riderNamesNumber } from "@/lib/benefit-table/rider-number";
@@ -91,11 +93,12 @@ const NO_BENEFITS_YET="No benefits are listed for it yet. If you have its policy
 const NO_BENEFITS_YET_MEMBER="No benefits are listed for it yet. If the household owner uploads its policy wording or benefit summary, DearPolicy adds what it pays.";
 /** Said once for each person, not on every cover card: some figures here carry the currency set for the household. */
 const CURRENCY_NOTE_ONCE="Some amounts here use the currency from your account settings, where the document prints none.";
-function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person}:{cover:Cover;rows:Row[];reading:boolean;listedWith?:Cover|null;shared?:string|null;sameAs?:string|null;person:string}){
+function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,policyPremium}:{cover:Cover;rows:Row[];reading:boolean;listedWith?:Cover|null;shared?:string|null;sameAs?:string|null;person:string;policyPremium?:{kind:"whole"|"again";count:number}}){
   const noBenefitsYet=useCanManageHousehold()?NO_BENEFITS_YET:NO_BENEFITS_YET_MEMBER;
   // A premium whose line and page state no currency claims none, never a bare "$" (Critic R374 L1).
   const premiumCode=cover.premiumCurrency===undefined?cover.currency:cover.premiumCurrency;
-  const premium=cover.premium!=null?`${premiumFigure(cover.premium,premiumCode)}${cover.premiumFrequency?` ${cover.premiumFrequency}`:""}`:null;
+  // One policy premium line attached to several covers is said once, for all of them (round 41 #3, lib/benefit-table/policy-premium.ts).
+  const premium=cover.premium!=null&&policyPremium?.kind!=="again"?`${premiumFigure(cover.premium,premiumCode)}${cover.premiumFrequency?` ${cover.premiumFrequency}`:""}${policyPremium?.kind==="whole"?`, for ${policyPremium.count===2?"both":"all "+policyPremium.count} covers`:""}`:null;
   // A row that is the premium charged is not one of the cover's benefits: it shows as a quiet line on the card (or not
   // again where the card's own premium line already says it), and the benefits are the other rows (round 18,
   // lib/benefit-table/premium-row.ts).
@@ -237,6 +240,19 @@ function NoCoverShown({person,pending}:{person:Person;pending:boolean}){
   </section>;
 }
 
+/** The unplaced parts less those whose first line (their page link's excerpt) is a row or cover the page shows: the same words,
+ * page and document. A part with no excerpt is always kept. */
+export function withoutShownParts<U extends {source:Source|null}>(parts:U[],people:{covers:{source:Source}[];rows:{source:Source}[]}[]):U[]{
+  const norm=(t:string)=>t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+  const shown=people.flatMap(p=>[...p.covers.map(c=>c.source),...p.rows.map(r=>r.source)]).filter(x=>x&&norm(x.excerpt??"").length>=15);
+  // The same line: equal words, or the same line cut at another length: the shorter's words start the longer's, ending on a
+  // word, with at most two words more. A longer line that says more ("…benefit extension for children under 5") is another
+  // part and is kept (Critic #985).
+  const cutOf=(short:string,long:string)=>long.startsWith(short+" ")&&long.slice(short.length+1).split(" ").length<=2;
+  const same=(a:string,b:string)=>a===b||(a.length>=15&&b.length>=15&&(cutOf(a,b)||cutOf(b,a)));
+  return parts.filter(u=>{const t=u.source?norm(u.source.excerpt??""):"";return !(t.length>=15&&shown.some(x=>x.documentId===u.source!.documentId&&x.page===u.source!.page&&same(t,norm(x.excerpt))));});
+}
+
 /** "page 23", "pages 4 and 23", "pages 4, 9 and 23". */
 const pagesWord=(pages:number[])=>pages.length===1?`page ${pages[0]}`:`pages ${pages.slice(0,-1).join(", ")} and ${pages[pages.length-1]}`;
 /** The parts not in the summary, one group per document with a count, and a part whose heading is printed again (once a year, once
@@ -253,7 +269,8 @@ export function unplacedByDocument(parts:{section:{key:string;section?:string|nu
     const g=groups.get(id)??{id,document,count:0,parts:[]};
     groups.set(id,g);
     g.count++;
-    const title=`${u.section.section??"Part with no heading"}${u.section.column?` (${u.section.column})`:""}`;
+    // A part with no heading is named by its own first words, never by a figure (lib/benefit-table/unplaced-title.ts).
+    const title=`${u.section.section??untitledPartTitle(u.source?.excerpt)}${u.section.column?` (${u.section.column})`:""}`;
     // Headings that differ only in their numbers (a claim year, an income band) are one line: the first is shown with how many
     // more are alike, each still named under it. A different heading, or the same digits in a different place, stays its own line.
     const norm=title.replace(/\d[\d,.]*/g,"#");
@@ -298,7 +315,10 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
   // A row that is only what the policy costs ("Total Premium Payable") is not something it pays: left off this page.
   const listed=people.length?data.people.map(p=>({...p,rows:p.rows.filter(r=>!paymentOnlyRow(r.benefit))})):[];
   // The page-number hint and the amounts footer only when something with a page or an amount is on the page (round 30).
-  const anyShown=listed.length>0||data.unmatchedCovers.length>0||data.illustrationCovers.length>0||data.unlinkedSections.length>0||!!data.ambiguousCovers?.length||!!data.figureChecks?.length;
+  // A part whose first line is a benefit row or cover this page already shows (the same words on the same page of the same
+  // document) is not said to be missing from the summary: it is shown above (TE2 #985).
+  const unlinked=withoutShownParts(data.unlinkedSections,listed);
+  const anyShown=listed.length>0||data.unmatchedCovers.length>0||data.illustrationCovers.length>0||unlinked.length>0||!!data.ambiguousCovers?.length||!!data.figureChecks?.length;
   // Unplaced parts carry their own page-link note inside their closed list, so they alone never show the page-number hint
   // (TE2 round 33 #4: a wording-only household read "Tap a page number" with no page number in sight).
   const pageLinkShown=anyShown&&(listed.length>0||data.unmatchedCovers.length>0||data.illustrationCovers.length>0||!!data.ambiguousCovers?.length||!!data.figureChecks?.length);
@@ -340,11 +360,11 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
     {(()=>{const repeats=repeatedCards(listed,(p,c)=>rowsForCover(c as Cover,(listed.find(x=>x.id===p.id) as Person).covers,(listed.find(x=>x.id===p.id) as Person).rows).rows);return listed.map(person=>!person.covers.length?<NoCoverShown key={person.id} person={person} pending={data.documents.some(d=>["waiting","stalled","held","table_unread"].includes(d.state))}/>:<section className="cov-person" id={`person-${person.id}`} key={person.id} data-testid="table-person">
       <div className="cov-person-head"><h2>{person.name}</h2><span>{plural(person.covers.length,"cover")} · {plural(person.rows.filter(r=>!isPremiumRow(r)).length,"benefit")}</span></div>
       {person.covers.some(c=>c.fromSettings||rowsForCover(c,person.covers,person.rows).rows.some(r=>r.fromSettings))?<p className="muted cov-reading" data-testid="table-currency-note">{CURRENCY_NOTE_ONCE}</p>:null}
-      {(()=>{const card=(ci:number)=>{const c=person.covers[ci];const shown=rowsForCover(c,person.covers,person.rows);return <CoverCard key={c.coverKey+c.source.documentId+c.source.page} cover={c} rows={shown.rows} listedWith={shown.listedWith} reading={waiting.length>0} shared={sharedCoverText(data.people,person,c,shown.rows)} sameAs={repeats.get(`${person.id}:${ci}`)} person={person.name}/>;};
+      {(()=>{const policyPremiums=sharedPolicyPremiums(person.covers);const card=(ci:number)=>{const c=person.covers[ci];const shown=rowsForCover(c,person.covers,person.rows);return <CoverCard key={c.coverKey+c.source.documentId+c.source.page} cover={c} rows={shown.rows} listedWith={shown.listedWith} reading={waiting.length>0} shared={sharedCoverText(data.people,person,c,shown.rows)} sameAs={repeats.get(`${person.id}:${ci}`)} policyPremium={policyPremiums.get(ci)} person={person.name}/>;};
         return groupRiders(person.covers,c=>{if(!c.riderOf||c.notInForce)return false;const shown=rowsForCover(c,person.covers,person.rows);return askless(shown.rows,shown.listedWith,!!waitingNote(c,shown.rows)||(c.sumInsured==null&&noSumText(c).includes("not checked")));}).map(seg=>seg.riders?<details className="cov-riders" data-testid="table-riders" key={"riders"+seg.indexes[0]}><summary>{ridersLabel(seg.indexes.map(i=>riderName(person.covers[i])),seg.indexes.length)}</summary>{seg.indexes.map(card)}</details>:card(seg.indexes[0]));})()}
       <TellUs person={person}/>
     </section>);})()}
-    {data.unmatchedCovers.length||data.illustrationCovers.length||data.unlinkedSections.length||data.ambiguousCovers?.length?<section className="cov-person" data-testid="table-also-found">
+    {data.unmatchedCovers.length||data.illustrationCovers.length||unlinked.length||data.ambiguousCovers?.length?<section className="cov-person" data-testid="table-also-found">
       <div className="cov-person-head"><h2>Also in your documents</h2></div>
       <ul className="cov-also">
         {(data.ambiguousCovers??[]).map((a,i)=><li key={"a"+i} data-testid="table-same-name"><span><strong>{a.cover.person}</strong>: {coverName(a.cover)}. {a.sameName===false?`This could be any of ${a.candidates.length} people in your family`:`${a.candidates.length} people in your family have this name`}, so it isn&rsquo;t under anyone yet. Choose who this document covers in <Link className="text-link" href="/policies">Documents</Link>.</span><PageLink source={a.cover.source}/></li>)}
@@ -354,9 +374,9 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
           // 24). Worded for both ways, and a member is told the owner does it (Critic, PR 911).
           ?<>On this document, but not counted for anyone in your family. {canUpload?<>If this is {c.person.trim()}, change who it covers on <Link className="text-link" href={c.source?.documentId?`/policies#doc-${encodeURIComponent(c.source.documentId)}`:"/policies"}>Documents</Link>.</>:<>The household owner can change who it covers on Documents.</>}</>
           :<>Not in your family. Add them under <Link className="text-link" href="/family">Account settings &gt; People</Link> if they should be here.</>}</span><PageLink source={c.source}/></li>)}
-        {data.unlinkedSections.length?<li data-testid="table-unplaced"><details className="cov-unplaced"><summary>{data.unlinkedSections.length===1?"One part":`${data.unlinkedSections.length} parts`} of your documents {data.unlinkedSections.length===1?"isn’t":"aren’t"} in this summary or in the chat.</summary>
-          <p className="cov-unplaced-note" data-testid="table-unplaced-note">{data.unlinkedSections.length===1?"A benefit in it may be missing":"A benefit in them may be missing"} from your answers. Use the page link beside a part to read {data.unlinkedSections.length===1?"it":"them"} in your own document, or ask your insurer.</p>
-          <ul>{unplacedByDocument(data.unlinkedSections).map(g=><li key={g.id} className="cov-unplaced-doc" data-testid="table-unplaced-doc"><p className="cov-unplaced-doc-head"><strong>{g.document}</strong> <small>{g.count===1?"1 part":`${g.count} parts`}</small></p>
+        {unlinked.length?<li data-testid="table-unplaced"><details className="cov-unplaced"><summary>{unlinked.length===1?"One part":`${unlinked.length} parts`} of your documents {unlinked.length===1?"isn’t":"aren’t"} in this summary or in the chat.</summary>
+          <p className="cov-unplaced-note" data-testid="table-unplaced-note">{unlinked.length===1?"A benefit in it may be missing":"A benefit in them may be missing"} from your answers. Use the page link beside a part to read {unlinked.length===1?"it":"them"} in your own document, or ask your insurer.</p>
+          <ul>{unplacedByDocument(unlinked).map(g=><li key={g.id} className="cov-unplaced-doc" data-testid="table-unplaced-doc"><p className="cov-unplaced-doc-head"><strong>{g.document}</strong> <small>{g.count===1?"1 part":`${g.count} parts`}</small></p>
             <ul>{g.parts.map(u=><li key={u.key}><span>{u.title}{u.times>1?<small>{u.times} times</small>:null}</span>{u.sources.length?<span className="cov-unplaced-pages">{u.sources.map(src=><PageLink key={src.documentId+":"+src.page} source={src}/>)}</span>:null}
               {u.others.length?<details className="cov-unplaced-more"><summary>{u.others.length===1?"1 more like this":`${u.others.length} more like this`}</summary><ul>{u.others.map(o=><li key={o.title}><span>{o.title}{o.times>1?<small>{o.times} times</small>:null}</span>{o.sources.length?<span className="cov-unplaced-pages">{o.sources.map(src=><PageLink key={src.documentId+":"+src.page} source={src}/>)}</span>:null}</li>)}</ul></details>:null}</li>)}</ul></li>)}</ul></details></li>:null}
         {data.illustrationCovers.map((c,i)=><li key={"q"+i}><span><strong>{c.person}</strong>: {coverName(c)}. Only in a quotation, which is not proof of cover.</span><PageLink source={c.source}/></li>)}

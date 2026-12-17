@@ -28,11 +28,12 @@ function PremiumRow({ item, once }: { item: CountedPremium; once?: boolean }) {
 // A premium paid monthly gives an exact monthly figure; one paid yearly, quarterly or half-yearly gives its year's
 // premium spread over 12 months, and the total says so rather than present an average as a bill.
 const paidMonthly=(i:CountedPremium)=>Math.abs(i.annual-i.total*12)<0.005;
+/** A person whose monthly total spreads a yearly, half-yearly or quarterly premium over 12 months. */
+const spreadsOverYear=(p:CountedPremiums)=>p.totals.length>0&&p.items.some(i=>i.currencyStated!==false&&!paidMonthly(i));
 
 /** Each person's total, the first thing under their name: per month and per year, one line per stated currency (premiums
  * in two currencies are never added), and "so far" while a policy's premium is still missing. */
 function PersonTotal({ p }: { p: CountedPremiums }) {
-  const counted=p.items.filter(i=>i.currencyStated!==false), spread=counted.some(i=>!paidMonthly(i));
   const label=p.complete?"Total":"Total so far";
   return <div className="premium-person-total">
     <div className="premium-person-figures">
@@ -40,7 +41,8 @@ function PersonTotal({ p }: { p: CountedPremiums }) {
       <div><small>{label} each year</small>{p.totals.map(t=><strong key={t.currency}>{formatMoney(t.annual,t.currency)}</strong>)}</div>
     </div>
     {/* No "N premiums from your policy schedules": each card below names its source (TE2 round 30 #11). */}
-    {p.totals.length>1||spread?<p>{[p.totals.length>1?"Each currency is totalled separately.":null,spread?"Premiums paid yearly, half-yearly or quarterly are spread over 12 months in the monthly figure.":null].filter(Boolean).join(" ")}</p>:null}
+    {/* How a yearly premium enters the monthly figure is said once for the page, not under each person (round 41 #4). */}
+    {p.totals.length>1?<p>Each currency is totalled separately.</p>:null}
   </div>;
 }
 
@@ -109,6 +111,7 @@ export default function RecordsPage() {
       {peopleFailed && <div className="alert error" role="alert">What your cover costs could not be loaded. Please refresh the page in a moment.</div>}
       {!people && !peopleFailed && <div className="empty-card" role="status">Loading what your cover costs…{slow?" Still working. This is taking longer than usual.":""}</div>}
       {!allEmpty&&people?.map((person)=><PersonPremiums person={person} step={role} people={people} key={person.id}/>)}
+      {!allEmpty&&people?.some(person=>spreadsOverYear(person.premiums))&&<p className="note" data-testid="premiums-spread-note">Premiums paid yearly, half-yearly or quarterly are spread over 12 months in the monthly figure.</p>}
       {/* Nobody has a premium on file yet (a new household): the next step is said once, not under each person. */}
       {/* Nobody has a premium on file yet (a new household): one card says so and gives the next step once, instead of a
           heading per person each saying "No premium found yet." (Live sweep, 15 Dec). Never says anyone has no cover. */}

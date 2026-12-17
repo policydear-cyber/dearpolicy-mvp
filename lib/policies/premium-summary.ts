@@ -352,6 +352,12 @@ export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" 
  * leaves out is dropped from its note without being counted (TE, #719). */
 export const firstFourAndMore = (parts: string[]) => parts.slice(0, 4).join(", ") + (parts.length > 4 ? " and " + (parts.length - 4) + " more" : "");
 
+/** A cover left out of a total that still leaves it whole: a lapsed policy is no longer paid, and one the employer pays is
+ * never paid by the household, so neither makes the total "so far" (TE2 #984 LOW). */
+export function leftOutKeepsTotal(why: TableLeftOut["why"]): boolean {
+  return why === "lapsed" || why === "employer_paid";
+}
+
 /** "The employer pays the premium for <name>, as its document prints.": a person whose only premiums are paid by an
  * employer is told that in one line, not "no total yet" with the reason folded away (TE2 round 40 #5). Pure. */
 export function employerPaidLine(names: string[]): string {
@@ -892,6 +898,6 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     : null;
   const tableNote = tableLeftOutNote(tableLeftOut, unsaid, !!(missingNote || shortNote || unclearNote));
   const note = [missingNote, shortNote, unclearNote, tableNote, elsewhereNote].filter(Boolean).join(" ") || null;
-  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => x.why === "lapsed") && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut),
+  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, shortPeriod, unclear, missing, countedElsewhere, complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut),
     ...(tableLeftOut.length && tableLeftOut.every((x) => x.why === "employer_paid") && !missing.length && !unclear.length && !items.length && !oneOff.length ? { employerPaidOnly: true, ...(note === tableNote ? { employerPaidLine: employerPaidLine(tableLeftOut.map((x) => x.name)) } : {}) } : {}) };
 }

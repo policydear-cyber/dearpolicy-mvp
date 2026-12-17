@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { BenefitTableCoverage, unplacedByDocument, type BenefitTableData } from "@/components/benefit-table-coverage";
+import { BenefitTableCoverage, unplacedByDocument, withoutShownParts, type BenefitTableData } from "@/components/benefit-table-coverage";
+import { untitledPartTitle } from "@/lib/benefit-table/unplaced-title";
 
 let passed = 0;
 const failures: string[] = [];
@@ -69,6 +70,44 @@ test("U8 two documents with one name and a part with no link: three groups; one 
   assert.deepEqual(cols[0].parts.map((x) => x.title), ["Benefits (Plan A)", "Benefits (Plan B)"]);
   const untitled = unplacedByDocument([{ section: { key: "9", section: null, column: null, document: "Plan A" }, source: null }]);
   assert.equal(untitled[0].parts[0].title, "Part with no heading");
+});
+
+test("U8b a part with no heading is named by its own first words, never a figure; too few words keep 'Part with no heading' (TE2 round 40 #6)", () => {
+  const u = (key: string, excerpt: string) => ({ section: { key, section: null, column: null, document: "Group certificate" }, source: { documentId: "d1", document: "Group certificate", page: 1, excerpt } });
+  const groups = unplacedByDocument([u("1", "Hospital cash benefit per day of admission S$100"), u("2", "Outpatient cancer treatment: up to 3 times"), u("3", "S$25,000"), u("4", "Plan 2"), u("5", "")]);
+  assert.deepEqual(groups[0].parts.map((x) => x.title), ["Starts \u201cHospital cash benefit per day of\u2026\u201d", "Starts \u201cOutpatient cancer treatment up to\u2026\u201d", "Part with no heading"]);
+  assert.equal(groups[0].count, 5);
+  for (const t of groups[0].parts.map((x) => x.title)) assert.doesNotMatch(t, /\d/, "no figure is quoted: " + t);
+  assert.equal(untitledPartTitle("Employee: Mei Tan, Member certificate no. 0921"), "Starts \u201cEmployee Mei Tan Member certificate no\u2026\u201d");
+  assert.equal(untitledPartTitle("USD 50,000 overseas"), "Part with no heading");
+  assert.equal(untitledPartTitle(null), "Part with no heading");
+  // A number in words is a figure too: never quoted (Critic #985).
+  assert.equal(untitledPartTitle("Death benefit one hundred thousand dollars payable"), "Starts \u201cDeath benefit\u2026\u201d");
+  assert.equal(untitledPartTitle("Sum insured: one million"), "Starts \u201cSum insured\u2026\u201d");
+  assert.equal(untitledPartTitle("Pays twenty five percent of the bill"), "Part with no heading");
+  assert.equal(untitledPartTitle("Waiting period of thirty (30) days"), "Starts \u201cWaiting period of\u2026\u201d");
+  assert.equal(untitledPartTitle("Total ten thousand S$"), "Part with no heading", "a currency code left before the cut is not kept");
+  assert.equal(untitledPartTitle("Up to $25,000 for each admission"), "Part with no heading", "two short words say nothing");
+  for (const x of ["Benefit 10%", "Limit fifty dollars", "Pays per cent"]) assert.doesNotMatch(untitledPartTitle(x), /\d|%|fifty|dollar|cent/i, x);
+});
+
+test("U8c a part whose first line is a row or cover the page shows is not said to be missing (TE2 #985)", () => {
+  const src = (documentId: string, page: number, excerpt: string) => ({ documentId, document: "Group certificate", page, excerpt });
+  const part = (key: string, s: ReturnType<typeof src> | null) => ({ section: { key, section: null, column: null, document: "Group certificate" }, source: s });
+  const people = [{ covers: [{ source: src("d1", 1, "Group Term Life S$100,000") }], rows: [{ source: src("d1", 1, "Group Hospital and Surgical Up to S$25,000") }] }];
+  const kept = withoutShownParts([
+    part("shown", src("d1", 1, "Group Hospital and Surgical up to S$25,000 per year")),
+    part("same words", src("d1", 1, "group hospital and surgical: up to S$25,000")),
+    part("cover", src("d1", 1, "Group Term Life: S$100,000")),
+    part("other page", src("d1", 2, "Group Hospital and Surgical Up to S$25,000")),
+    part("other doc", src("d2", 1, "Group Hospital and Surgical Up to S$25,000")),
+    part("other words", src("d1", 1, "Outpatient specialist visits Up to S$500")),
+    part("short", src("d1", 1, "Group")),
+    part("says more", src("d1", 1, "Group Hospital and Surgical Up to S$25,000 extension for children under 5")),
+    part("mid-word", src("d1", 1, "Group Hospital and Surg")),
+    part("no link", null),
+  ], people).map((u) => u.section.key);
+  assert.deepEqual(kept, ["other page", "other doc", "other words", "short", "says more", "mid-word", "no link"]);
 });
 
 test("U9 headings that differ only in their numbers are one line; each folded heading stays named with its own page links; a different wording stays its own line", () => {
