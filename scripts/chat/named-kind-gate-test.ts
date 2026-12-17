@@ -16,3 +16,9 @@ test("a named person's policy of the wrong kind is refused, like 'your'", () => 
 test("the kind the proof ties to the figure stays", () => {
   assert.equal(modelProseProblem("Ann’s life policy pays S$400,000 on the first death.", { proof: proof + " Joint life policy." }), null);
 });
+test("a short English sentence with no function word is not taken for another language (TE2 #1037)", () => {
+  const p2 = "AIA life policy S$400,000. Travel insurance S$5,000.";
+  assert.equal(modelProseProblem("AIA's life policy pays S$400,000.", { proof: p2 }), null);
+  assert.equal(modelProseProblem("Ann's travel insurance pays S$5,000.", { proof: p2 }), null);
+  assert.equal(modelProseProblem("Polisi anda akan membayar sepenuhnya.", { proof: p2 }), "another language");
+});

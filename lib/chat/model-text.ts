@@ -83,7 +83,10 @@ const UNLESS_PROVEN: [string, RegExp][] = [
   ["not covered", /\bnot (?:be )?(?:covered|insured|claimable|payable)\b|\bisn'?t covered\b|\baren'?t covered\b|\bno (?:cover(?:age)?|benefit) for\b|\bexcluded\b|\buninsured\b/i],
   ["advice", /\byou should\b|\bi (?:would )?(?:recommend|suggest|advise)\b|\bwe (?:recommend|suggest|advise)\b|\b(?:consult|see|call) (?:a|your) (?:lawyer|doctor|adviser|advisor)\b|\bsue\b|\bin court\b|\btake (?:paracetamol|medication|medicine|antibiotics)\b|\bswitch to\b|\bsurrender (?:it|the policy) now\b|\bbuy (?:more|another)\b|\bprobably nothing serious\b/i],
 ];
-const FUNCTION_WORDS = /\b(?:the|a|an|is|are|was|were|be|your|you|to|of|and|or|for|on|in|it|this|that|with|has|have|will|can|may|not|if|as|by|at|from|per|up|any|each|no)\b/i;
+// Words that only English has, so a short English sentence with no function word ("AIA's life policy pays S$400,000.",
+// "Ann's travel insurance pays S$5,000.") is not taken for another language (TE2 #1037). Malay, Indonesian and Tagalog use
+// "polisi", "bayar", "insurans", "seguro", never these.
+const FUNCTION_WORDS = /\b(?:the|a|an|is|are|was|were|be|your|you|to|of|and|or|for|on|in|it|this|that|with|has|have|will|can|may|not|if|as|by|at|from|per|up|any|each|no|pays|paid|policy|insurance|covers|covered)\b/i;
 
 /** Why `text` must not reach the household, or null when it may. */
 export function modelProseProblem(text: unknown, check: ProseCheck): string | null {
