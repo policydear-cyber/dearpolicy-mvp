@@ -15,6 +15,10 @@ export const COVER_KINDS: { id: string; label: string; gapLabel?: string; events
   { id: "savings", label: "Savings and investment", events: [] },
   { id: "other", label: "Other", events: [] },
 ];
+/** The "Home and vehicle" kind, and the words that say which of the two a policy is. */
+const PROPERTY_LABEL = "Home and vehicle";
+const HOME_NAME = /\b(?:home|homes|house|household(?:er)?s?|contents|buildings?|fire|residen\w*|condo\w*|hdb)\b/i;
+const VEHICLE_NAME = /\b(?:motor|motorcycles?|motorbikes?|vehicles?|cars?|auto(?:mobile)?s?)\b/i;
 /** The label of the kind a cover takes when nothing places it. Never shown on its own as "Found Other" (Documents page). */
 export const OTHER_LABEL = COVER_KINDS[COVER_KINDS.length - 1].label;
 /** What a person's or a document's cover summary may name: never "Other", which says nothing to the reader. Only the named
@@ -169,10 +173,18 @@ export function documentTableKinds(people: { rows?: DocRow[]; covers?: DocCover[
     const kinds = [...kindsOfTable([...(rows.get(id) ?? [])], covers.get(id) ?? [], lines.get(id) ?? [])];
     // "Other" says nothing to the person reading the card: beside a kind that is named it is left out, and alone the page
     // says in words that the kind of cover is not clear yet (foundSentence).
-    const named = kinds.filter((k) => k !== OTHER_LABEL);
+    const named = kinds.filter((k) => k !== OTHER_LABEL).map((k) => k === PROPERTY_LABEL ? propertyLabel(id) : k);
     if (kinds.length) out[id] = named.length ? named : [OTHER_LABEL];
   }
   return out;
+  /** A document's "Home and vehicle" names only the one its own covers and lines are ("Home" for a home contents
+   * policy: TE2 round 48 #6); both, or neither, keeps the group's name. */
+  function propertyLabel(id: string) {
+    const names = [...(covers.get(id) ?? []).map((c) => `${c.product} ${c.cover}`), ...[...(rows.get(id) ?? [])].map((r) => `${r.product} ${r.cover}`),
+      ...(lines.get(id) ?? []).map((l) => l.category)].join("\n");
+    const home = HOME_NAME.test(names), vehicle = VEHICLE_NAME.test(names);
+    return home === vehicle ? PROPERTY_LABEL : home ? "Home" : "Vehicle";
+  }
 }
 
 /** The parts of a Coverage row (GET /api/ledger) these helpers read. */
