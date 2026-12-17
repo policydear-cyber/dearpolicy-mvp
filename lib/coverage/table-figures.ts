@@ -35,21 +35,17 @@ const LIFE_COVER_NAME = /^(?:group\s+)?(?:(?:term|whole)\s+life|life\s+(?:insura
  * that is not the death sum must never count as death cover (Critic and Test engineer, #666). */
 const LIFE_BRACKET_OK = /\d|\bdeath\b|\bsum\s+(?:assured|insured)\b|\bsalary\b/i;
 const LIFE_BRACKET_OTHER = /%|\b(?:value|maturity|matured|surrender|premiums?|bonus(?:es)?|cash|disab\w*|accelerat\w*|advance\w*|living|critical|illness(?:es)?|disease|funeral|tpd|permanent|expenses?|waiver|rider|option|accident\w*|income|loan|dividend|paid)\b/i;
-/** A bracket that only says whose cover it is: the employee's or member's own role, alone or beside that person's name
- * ("Group Term Life (Employee)", "(Main Insured)", "(Anna Kowalski, employee)"; TE2 round 48 #1: Home hid the employee's
- * group term life). An allow-list (Critic on PR 1023): (a) role words only, with of/the/and; or (b) "<name>, <role>" or
- * "<role>, <name>", the name one to three capitalised words naming no other person or kind of cover. Anything else, a
- * dependant's, parent's or spouse's cover above all, is never read as this person's death cover. */
+/** A bracket that only says whose cover it is, by the employee's or member's own role ("Group Term Life (Employee)",
+ * "(Main Insured)"; TE2 round 48 #1: Home hid the employee's group term life). An allow-list of role words, with
+ * of/the/and (Critic on PR 1023). A bracket with a name in it ("(Anna Kowalski, employee)", "(Employee, Mother)") is never
+ * read as this person's death cover: a relative's name cannot be told from the person's own here, and a missed row is
+ * safer than another person's sum shown as theirs. */
 const LIFE_ROLE = new Set(["employee", "member", "staff", "principal", "policyholder", "self", "main", "insured", "person", "life", "assured", "of", "the", "and"]);
 const LIFE_ROLE_NEEDED = /\b(?:employee|member|staff|principal|policyholder|self|insured\s+person|life\s+assured|main\s+insured)\b/i;
-const NOT_A_NAME = /\b(?:dependants?|dependents?|parents?|siblings?|relatives?|family|partners?|nominees?|beneficiar\w*|plans?|options?|hospital\w*|employees?|members?)\b/i;
-const roleOnly = (t: string) => { const w = t.match(/[\p{L}'-]+/gu) ?? []; return w.length > 0 && LIFE_ROLE_NEEDED.test(t) && w.every((x) => LIFE_ROLE.has(x.toLowerCase())); };
-const nameOnly = (t: string) => { const w = t.match(/[\p{L}'.-]+/gu) ?? []; return w.length >= 1 && w.length <= 3 && w.every((x) => /^\p{Lu}/u.test(x)) && !NOT_A_NAME.test(t) && !OTHER_FAMILY_MEMBER.test(t) && !LIFE_BRACKET_OTHER.test(t); };
 const roleBracket = (b: string) => {
   const inner = b.replace(/^\(|\)$/g, "").trim();
-  if (roleOnly(inner)) return true;
-  const parts = inner.split(/\s*,\s*/);
-  return parts.length === 2 && ((nameOnly(parts[0]) && roleOnly(parts[1])) || (roleOnly(parts[0]) && nameOnly(parts[1])));
+  const w = inner.match(/[\p{L}'-]+/gu) ?? [];
+  return w.length > 0 && w.length === inner.split(/\s+/).length && LIFE_ROLE_NEEDED.test(inner) && w.every((x) => LIFE_ROLE.has(x.toLowerCase()));
 };
 const isLifeCoverName = (benefit: string) => {
   const brackets = benefit.match(/\([^)]*\)/g) ?? [];
