@@ -537,7 +537,7 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   }
 
   // Premiums: printed as money on a line about paying, with printed dates.
-  const premiumLine = (text: string, amount: number) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && (PAYING_LINE.test(line) || feePremiumLine(line) || underPremiumHeading(lines, i))); };
+  const premiumLine = (text: string, amount: number) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && (PAYING_LINE.test(line) || feePremiumLine(line, amount) || underPremiumHeading(lines, i))); };
   let premium = raw.premium;
   if (premium.amount != null && !pages.some((p) => premiumLine(p.text, premium.amount!))) { premium = { amount: null, currency: null, frequency: null }; dropped.push("a premium that is not printed in this document"); }
   if (premium.frequency && frequencyContradicted(fullText, premium.frequency)) premium = { ...premium, frequency: null };
@@ -602,7 +602,14 @@ const FREQUENCIES: [string, RegExp][] = [
 const FEE_PREMIUM = /\b(?:membership|subscription|annual\s+(?:membership|plan|subscription))\s+(?:fees?|dues)\b|\b(?:annual|membership|monthly)\s+dues\b/i;
 const FEE_FIGURE = new RegExp("(?:" + FEE_PREMIUM.source + String.raw`)\s*(?:\([^)\d]{0,20}\)\s*)?[:=–-]?\s*(?:[A-Z]{1,3}\s?)?[^\w\s]{0,2}\s?\d`, "i");
 const FEE_BENEFIT = /\bup\s+to\b|reimburs|\blimits?\b|\bwaived?\b|\bcovered\b|\bbenefits?\b|\bper\s+visit\b|\bmaximum\b|\brefund/i;
-const feePremiumLine = (line: string) => FEE_FIGURE.test(line) && !FEE_BENEFIT.test(line);
+// The label and the first figure after it, with its currency: only that figure is the fee ("Annual membership fee: ₱18,500.00;
+// gym fee ₱5,000" never confirms 5,000; Critic on PR 1074).
+const FEE_WITH_FIGURE = new RegExp(FEE_FIGURE.source.replace(/\\d$/, String.raw`\d[\d,.\u00a0 ]*(?:[A-Z]{3}\b|[^\w\s]{1,2})?`), "i");
+const feePremiumLine = (line: string, amount?: number) => {
+  if (FEE_BENEFIT.test(line)) return false;
+  const fee = FEE_WITH_FIGURE.exec(line);
+  return !!fee && (amount == null || moneyPrinted(fee[0], amount));
+};
 const PAYING_LINE = /premium|contribution|payable|payment|paid|total|amount\s+due|giro|instal/i;
 /** A line of a premium table whose heading alone says "premium" ("Premium table (annual):" then "Basic plan BasicCare: SGD
  * 310"; TE2 #954). The heading is within the three lines above, prints no figure, ends with a colon or is short (eight words
