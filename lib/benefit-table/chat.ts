@@ -2018,9 +2018,11 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
   const unshownPremiums = shown ? rows.filter((r) => r.premium && !(r.id in shown)) : [];
   for (const r of unshownPremiums) {
     const key = planOf(r).toLowerCase();
-    if (!key || plans.has(key)) continue;
-    const words = new Set((`${r.product ?? ""} ${r.cover ?? ""}`.toLowerCase().match(/\p{L}[\p{L}\d]{3,}/gu) ?? []).filter((w) => !GENERIC_PLAN_WORD.test(w)));
-    plans.set(key, { periods: new Set<string>(), words });
+    if (!key || shownPremiums.some((s) => planOf(s).toLowerCase() === key)) continue;
+    // Its own row's printed period still counts for it (TE2 #1047 MED: a monthly plan with no card stays monthly).
+    const entry = plans.get(key) ?? { periods: new Set<string>(), words: new Set((`${r.product ?? ""} ${r.cover ?? ""}`.toLowerCase().match(/\p{L}[\p{L}\d]{3,}/gu) ?? []).filter((w) => !GENERIC_PLAN_WORD.test(w))) };
+    for (const p of periodsIn(r.benefit)) entry.periods.add(p);
+    plans.set(key, entry);
   }
   // A word two plans share names neither, whichever plan comes first (TE2 #1039: "Singlife" deleted from the first plan only
   // was left naming the second, so "Singlife Shield Plan 2 is paid monthly" was read as about "Singlife Flexi Life").

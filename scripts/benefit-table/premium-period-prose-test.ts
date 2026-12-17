@@ -311,6 +311,15 @@ test("a plan whose premium row the answer leaves without a card is still named, 
     const b = answer(keep);
     assert.deepEqual(dropUnprintedPremiumPeriods(b, rows, [], MEMBERS, shown, insurers), [], keep);
   }
+  // A plan with no card whose own row prints the period keeps it (TE2 #1047 MED).
+  const monthlyPru = rows.map((r) => (r.id === "R3" || r.id === "R4" ? ({ ...r, benefit: "Premium, Monthly" } as ChatRow) : r));
+  for (const keep of ["Monthly premiums are printed for Desmond's Singlife critical illness plan and for Charmaine's AIA, Manulife and Prudential policies.", "The Prudential premium is paid monthly.", "PruLink is paid monthly."]) {
+    const k = answer(keep);
+    assert.deepEqual(dropUnprintedPremiumPeriods(k, monthlyPru, [], MEMBERS, shown, insurers), [], keep);
+  }
+  const y = answer("The Prudential premium is paid yearly. The amounts are below.");
+  dropUnprintedPremiumPeriods(y, monthlyPru, [], MEMBERS, { ...shown, R5: 1, Y: 1 }, insurers);
+  assert.equal(y.bottomLine, "The amounts are below.");
   // Without a card list every row counts as shown, as before.
   const c = answer("Monthly premiums are printed for the AIA plan and READYBUILDER 10.");
   assert.deepEqual(dropUnprintedPremiumPeriods(c, rows.slice(1, 3), [], MEMBERS, undefined, insurers), []);
