@@ -891,7 +891,17 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   missing = [...new Set(missing)];
   // A table policy the inventory does not list (an unconfirmed schedule) with no premium read is named too, never silent;
   // when the inventory could not be read, every such policy is named rather than none (Critic R300 L2).
-  if (table) tableLeftOut.push(...unreadPremiumCovers(table.covers, all, documents, new Set([...inventoryDocumentIds].filter((id) => !employerPaidIds.has(id))), table.today, missingPolicies));
+  if (table) {
+    // A cover whose document's premium is filed under another family member on it (a joint policy's one premium, counted
+    // in the holder's total) is said to be counted there, never "no premium could be read" with an upload ask (TE2 round 45 #3).
+    const unread = table.covers.filter((c) => !(c.premium != null && c.premium > 0) && !!c.source?.documentId && documents.has(c.source.documentId) && !inventoryDocumentIds.has(c.source.documentId)
+      && !all.some((i) => i.policy_id === c.source.documentId));
+    const filedHere = unread.length ? (await (memo ? (memo.filed ??= filedPremiums(accountId)) : filedPremiums(accountId))).filter((e) => e.member_id !== member.id) : [];
+    const ownerOn = (documentId: string) => filedHere.find((e) => e.doc_id === documentId || e.policy_id_text === documentId)?.owner ?? null;
+    const heldElsewhere = new Set<TablePremiumCover>();
+    for (const c of unread) { const owner = ownerOn(c.source.documentId); if (owner) { heldElsewhere.add(c); countedElsewhere.push({ name: c.product?.trim() || c.cover?.trim() || "a shared policy", owner }); } }
+    tableLeftOut.push(...unreadPremiumCovers(table.covers.filter((c) => !heldElsewhere.has(c)), all, documents, new Set([...inventoryDocumentIds].filter((id) => !employerPaidIds.has(id))), table.today, missingPolicies));
+  }
   if (countedElsewhere.length) { const names = new Set(countedElsewhere.map((c) => c.name)); tableLeftOut = tableLeftOut.filter((x) => !names.has(x.name)); }
   const owners = [...new Set(countedElsewhere.map((c) => c.owner))];
   const andList = (xs: string[]) => xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs.at(-1);
