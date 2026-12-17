@@ -2135,5 +2135,5 @@ export function figureText(f: Figure): string {
   if (f.kind === "value") return `${m} value${f.asOf ? ` as of ${f.asOf}` : " (date not stated)"}`;
   if (f.kind === "projected") return `${m} projected, ${f.basis === "non_guaranteed" ? "not guaranteed" : "an illustration"}${f.asOf ? ` (${f.asOf})` : ""}: not an amount held or payable`;
   if (f.kind === "worked_out") return `${m}, worked out: ${f.how}`;
-  return f.unit === "up_to" ? `up to ${m}` : f.unit === "per_day" ? `${m} a day` : f.unit === "per_period" ? `${m} ${periodWords(f.period)}` : m;
+  return f.unit === "up_to" ? `up to ${m}${f.period ? " " + periodWords(f.period) : ""}` : f.unit === "per_day" ? `${m} a day` : f.unit === "per_period" ? `${m} ${periodWords(f.period)}` : m;
 }

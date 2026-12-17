@@ -2500,7 +2500,10 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     if (FIGURED.includes(pays) && value == null && source.excerpt.includes(NOT_CHECKED_MARK)) { out.dropped.push({ what: label, why: "its figure was not checked against the page; kept the row without it" }); pays = "words"; }
     if (FIGURED.includes(pays) && value == null) { out.dropped.push({ what: label, why: `"${pays}" row with no figure` }); continue; }
     if (!FIGURED.includes(pays)) value = null;
-    const period = pays === "per_period" && (PERIODS as readonly string[]).includes(b.period as string) ? b.period! : null;
+    // A limit's period ("up to $20,000 a year") is kept when the row's own printed words say it: an annual limit is not a
+    // total (TE2 round 41 #1). A payment's period is the reader's, as before.
+    const period = (PERIODS as readonly string[]).includes(b.period as string)
+      ? (pays === "per_period" ? b.period! : pays === "up_to" && limitPeriodPrinted(b.period!, ownRow.text ?? source.excerpt) ? b.period! : null) : null;
     if (pays === "per_period" && !period) { out.dropped.push({ what: label, why: "payment with no period" }); continue; }
     const basis = (BASES as readonly string[]).includes(b.basis as string) ? b.basis! : null;
     let percentOf = pays === "percent" && (PERCENT_OF as readonly string[]).includes(b.percentOf as string) ? b.percentOf! : null;
@@ -2726,3 +2729,18 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   Object.assign(out, lifeNotesOf(doc.pages, { ...out, kind: o.notesKind ?? out.kind, insurer: str(d.insurer) }));
   return out;
 }
+
+/** The row's own words print this period for its limit: "a year", "per annum", "each policy year", "annual", "yearly",
+ * "p.a." for a year; "a month", "monthly" for a month; and so on. Words only, never the reader's say-so. */
+const LIMIT_PERIOD_WORDS: Record<string, RegExp> = {
+  year: /\b(?:a|per|each|every|any\s+one)\s+(?:policy\s+|calendar\s+)?year\b|\bper\s+annum\b|\bannual(?:ly)?\b|\byearly\b|\bp\.\s?a\.?(?![a-z])/i,
+  half_year: /\bhalf[\s-]?year(?:ly)?\b|\bsemi[\s-]?annual(?:ly)?\b|\bsix[\s-]?monthly\b|\b(?:every|each|per)\s+six\s+months\b/i,
+  quarter: /\bquarter(?:ly)?\b|\b(?:every|each|per)\s+three\s+months\b/i,
+  month: /\b(?:a|per|each|every)\s+month\b|(?<!(?:six|bi|semi)[\s-]?)\bmonthly\b/i,
+  week: /\b(?:a|per|each|every)\s+week\b|(?<!bi[\s-]?)\bweekly\b/i,
+};
+export function limitPeriodPrinted(period: string, text: string | null | undefined): boolean {
+  const re = LIMIT_PERIOD_WORDS[period];
+  return !!re && !!text && re.test(text);
+}
+

@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { printedPerUnit } from "../../lib/benefit-table/per-unit";
+import { limitPeriodPrinted } from "../../lib/benefit-table/check";
 import { shortFigure } from "../../lib/benefit-table/headline";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -48,6 +49,22 @@ eq(shortFigure(row("per_day", "per accident")).text, "S$2,000 a day", "per day k
   assert.equal((folded.match(/per disability/g) ?? []).length, 1, "said once"); checks++;
   assert.doesNotMatch(html([{ ...r, perUnit: undefined }]), /per disability/); checks++;
 }
+// TE2 round 41 #1: "up to $20,000 a year" is an annual limit, never a total: its printed period stays with it.
+eq(limitPeriodPrinted("year", "Hospital and surgical: up to $20,000 a year"), true, "a year");
+eq(limitPeriodPrinted("year", "Annual limit S$20,000"), true, "annual");
+eq(limitPeriodPrinted("year", "Outpatient up to S$1,000 per policy year"), true, "per policy year");
+eq(limitPeriodPrinted("year", "Up to S$20,000 p.a."), true, "p.a.");
+eq(limitPeriodPrinted("year", "Hospital and surgical: up to $20,000"), false, "no period printed: the reader's say-so is not enough");
+eq(limitPeriodPrinted("month", "Up to S$500 a year"), false, "another period");
+eq(limitPeriodPrinted("month", "Up to S$500 six-monthly"), false, "six-monthly is not monthly");
+eq(limitPeriodPrinted("half_year", "Up to S$500 six-monthly"), true, "six-monthly");
+eq(limitPeriodPrinted("decade", "Up to S$500 a year"), false, "unknown period");
+const yearly = { benefit: "Hospital and surgical", section: null, pays: "up_to", figure: { kind: "printed", amount: 20000, currency: "SGD", unit: "up_to", period: "year" },
+  qualifier: null, fromDay: null, maxDays: null, conditions: [] } as never;
+eq(shortFigure(yearly).text, "Up to S$20,000 a year", "shown with the limit");
+eq(shortFigure({ ...(yearly as object), perUnit: "per disability" } as never).text, "Up to S$20,000 a year per disability", "with a unit too");
+const chk = readFileSync("lib/benefit-table/check.ts", "utf8");
+assert.match(chk, /pays === "up_to" && limitPeriodPrinted\(b\.period!, ownRow\.text \?\? source\.excerpt\)/); checks++;
 // Wired: assemble sets it from the row's own printed line, unless a condition already says it.
 const src = readFileSync("lib/benefit-table/assemble.ts", "utf8");
 assert.match(src, /\.\.\.perUnitOf\(b\.rowText \?\? b\.source\.excerpt, figure, b\.conditions\)/); checks++;
