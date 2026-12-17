@@ -13,7 +13,8 @@ const BY_KIND: Record<string, Ask> = {
   "Critical Illness": ["What do I get if I'm diagnosed with cancer?", (w) => `What does ${w} get if diagnosed with cancer?`],
   "Early Critical Illness": ["What do I get for an early-stage cancer?", (w) => `What does ${w} get for an early-stage cancer?`],
   Outpatient: ["Can I claim for a GP visit?", (w) => `Can ${w} claim for a GP visit?`],
-  Travel: ["Am I covered if my flight is delayed?", (w) => `Is ${w} covered if a flight is delayed?`],
+  // Not a flight delay: a travel policy may not cover one, and the example would invite a "not found" (TE2 round 48 #8).
+  Travel: ["What does my travel cover pay for?", (w) => `What does ${w}’s travel cover pay for?`],
   Motor: ["What do I do after a car accident?", (w) => `What should ${w} do after a car accident?`],
   // Not "life cover": death cover may come only from an accident plan (TE2 #934).
   Death: ["What does my cover pay on death?", (w) => `What does ${w}’s cover pay on death?`],
