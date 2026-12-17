@@ -235,7 +235,7 @@ const isoMs = (d: string) => Date.parse(d + "T00:00:00Z");
 // ---------------------------------------------------------------------------
 // Roles
 // ---------------------------------------------------------------------------
-const PAYMENT_WORDS = /\b(?:premium|receipt|payment|payable|amount\s+due|paid|giro|medisave|renewal\s+notice|statement)\b/i;
+const PAYMENT_WORDS = /\b(?:premium|contribution|receipt|payment|payable|amount\s+due|paid|giro|medisave|renewal\s+notice|statement)\b/i;
 // (Round 7 port: "Insured: NAME", "Insured child: NAME" -- a label ending in a colon has no word boundary after it.)
 const PERSONAL_WORDS = /\b(?:insured\s+person|life\s+assured|name\s+of\s+(?:the\s+)?insured|policyholder|policy\s+owner|insured(?:\s+(?:child|spouse|life|member|employee))?\s*:|particulars\s+of\s+insured|named\s+driver|insured\s+helper|employee\s+name|member\s+name)(?![a-z])/i;
 /** An employer or scheme certificate names its person as "Employee: Mei Tan" / "MEMBER: TAN MEI LING" (TE2 round 40 #2: the
@@ -250,6 +250,26 @@ function labelledInsured(fullText: string, insuredNames: string[]): boolean {
   for (const m of fullText.matchAll(LABELLED_PERSON)) {
     const value = words(m[1]);
     if (names.some((n) => n.length <= value.length && n.every((w, i) => value[i] === w) && (value.length === n.length || !/^[a-z]/.test(value[n.length]) || /^(?:nric|id|no|number|certificate|member|policy|date)$/.test(value[n.length])))) return true;
+  }
+  return false;
+}
+/** Takaful certificates print the person as "Person Covered:" / "Covered Person:" and the holder as "Participant:" (TE2
+ * round 53 #1: a takaful certificate was nobody's cover). These are also glossary entries and form blanks ("Participant:
+ * means ...", "Name of Participant: ____", "Participant: any person aged 18 to 60"; Critic, PR 1057), so the label counts
+ * only when a name follows it: capitalised words, not a defining or describing word. To take a reference role away
+ * (a guide's sample certificate prints a made-up name) the name must also be one of the document's own insured people. */
+const TAKAFUL_LABEL = /\b(?:name\s+of\s+(?:the\s+)?)?(?:person\s+covered|covered\s+person|participant)(?:\s*:|(?<=name\s+of\s+(?:the\s+)?(?:person\s+covered|covered\s+person|participant))[ \t]{2,})[ \t]*([^\t\n]{0,80})/gi;
+const NOT_A_NAME = /^(?:means?|refers?|is|are|shall|will|may|must|any|a|an|the|who|whose|aged?|see|as|of|in|to|for|if|has|have|includes?|and|or|nil|none|n\/a)$/i;
+function takafulNamed(fullText: string, insuredNames: string[], ownOnly: boolean): boolean {
+  const words = (s: string) => s.normalize("NFKC").split(/[^\p{L}\p{N}'’]+/u).filter(Boolean);
+  const names = insuredNames.map((n) => words(n.toLowerCase())).filter((w) => w.length >= 2);
+  if (ownOnly && !names.length) return false;
+  for (const m of fullText.matchAll(TAKAFUL_LABEL)) {
+    const value = words(m[1]);
+    if (value.length < 2 || !/^\p{Lu}/u.test(value[0]) || NOT_A_NAME.test(value[0]) || NOT_A_NAME.test(value[1])) continue;
+    if (!ownOnly) return true;
+    const lower = value.map((w) => w.toLowerCase());
+    if (names.some((n) => n.length <= lower.length && n.every((w, i) => lower[i] === w))) return true;
   }
   return false;
 }
@@ -296,9 +316,9 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], fullText: 
   if (PAYMENT_ROLES.has(role) && !PAYMENT_WORDS.test(fullText)) return null;
   const numbered = /\b(?:policy|certificate|rider)\s+(?:no\.?|number)(?![a-z])/i.test(fullText);
   const particulars = PERSONAL_WORDS.test(fullText) && numbered;
-  if (PERSONAL_ROLES.has(role) && !particulars && !(numbered && labelledInsured(fullText, insuredNames))) return null;
+  if (PERSONAL_ROLES.has(role) && !particulars && !(numbered && (labelledInsured(fullText, insuredNames) || takafulNamed(fullText, insuredNames, false)))) return null;
   // Generic wording never prints one person's particulars and policy number.
-  if (REFERENCE_ROLE_SET.has(role) && particulars) return null;
+  if (REFERENCE_ROLE_SET.has(role) && (particulars || (numbered && takafulNamed(fullText, insuredNames, true)))) return null;
   // Round 13: a specific kind of document is one whose wording names it -- in its title when its
   // title names a kind at all; and the generic personal schedule is not a document whose title
   // names it as a payment notice, a guide or wording.
@@ -523,7 +543,8 @@ const FREQUENCIES: [string, RegExp][] = [
   ["half", /\b(?:half[-\s]?yearly|semi[-\s]?annual(?:ly)?|every\s+6\s+months)\b/i],
   ["single", /\b(?:single\s+premium|one[-\s]?time|lump\s+sum\s+premium)\b/i],
 ];
-const PAYING_LINE = /premium|payable|payment|paid|total|amount\s+due|giro|instal/i;
+// A takaful plan's premium is its "contribution" (TE2 on PR 1057: "Monthly contribution: RM210.00" was dropped).
+const PAYING_LINE = /premium|contribution|payable|payment|paid|total|amount\s+due|giro|instal/i;
 /** A line of a premium table whose heading alone says "premium" ("Premium table (annual):" then "Basic plan BasicCare: SGD
  * 310"; TE2 #954). The heading is within the three lines above, prints no figure, ends with a colon or is short (eight words
  * at most), and is not about a waiver, a rate or a benefit ("Premium Waiver Benefit", "Premium rates"); every line between
@@ -545,7 +566,7 @@ export function underPremiumHeading(lines: readonly string[], at: number): boole
     if (!line) return false;
     if (money.test(line.replace(/\([^)]*\)/g, ""))) { if (pays(line)) return false; continue; }
     // A heading of a premium table: "premium" and a table or period word ("Premium table (annual):", "Annual Premiums").
-    return /\bpremiums?\b/i.test(line) && /\b(?:table|annual(?:ly)?|monthly|yearly|quarterly|half[\s-]?yearly|schedule|payable)\b|\(\s*(?:annual|monthly|yearly|p\.?\s?a\.?)\s*\)/i.test(line)
+    return /\b(?:premiums?|contributions?)\b/i.test(line) && /\b(?:table|annual(?:ly)?|monthly|yearly|quarterly|half[\s-]?yearly|schedule|payable)\b|\(\s*(?:annual|monthly|yearly|p\.?\s?a\.?)\s*\)/i.test(line)
       && !/\b(?:waiv\w*|rates?|benefits?|refund\w*|return\w*|holiday|loan|summary)\b/i.test(line)
       && (/:\s*$/.test(line) || line.split(/\s+/).length <= 8);
   }
@@ -557,7 +578,7 @@ export function frequencyContradicted(fullText: string, frequency: string) {
   const f = frequency.toLowerCase();
   const mine = FREQUENCIES.find(([k]) => f.includes(k) || (k === "annual" && /year/.test(f)) || (k === "half" && /semi/.test(f)));
   if (!mine) return false;
-  const premiumLines = fullText.split("\n").filter((line) => /premium|instal|payable|payment|giro/i.test(line)).join("\n");
+  const premiumLines = fullText.split("\n").filter((line) => /premium|contribution|instal|payable|payment|giro/i.test(line)).join("\n");
   const printed = FREQUENCIES.filter(([, re]) => re.test(premiumLines)).map(([k]) => k);
   return printed.length > 0 && !printed.includes(mine[0]);
 }
