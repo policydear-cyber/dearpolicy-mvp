@@ -341,10 +341,25 @@ export function titleRoles(pages: Page[], productNames: (string | null | undefin
   if (/\b(?:policy\s+)?schedule\b(?!\s+of\s+benefits)|\bpolicy\s+(?:information\s+page|contract)\b/i.test(t.replace(/\bcertificate\s+and\s+schedule\b/gi, "certificate"))) out.add("personal_schedule");
   return out;
 }
+const SUMMARY_SHEET = /\b(?:insurance\s+)?product\s+information\s+document\b|\bkey\s+(?:facts|information\s+document)\b|\bproduct\s+disclosure\s+sheet\b/i;
 const CERTIFICATE_HEADING = /(?<!\b(?:medical|birth|death|marriage|doctor['’]?s?|discharge|vaccination|completion|tax|share|stock|training|attendance|warranty|ownership|registration)[\s-]+)\bcertificate\b(?!\s+(?:of\s+(?:incapacity|attendance|completion|origin|title|registration)))/i;
 /** A role the reader chose that the document's own wording cannot carry is not kept. */
-export function plausibleRole(role: PolicyExtraction["documentRole"], fullText: string, pages?: Page[], productNames: (string | null | undefined)[] = [], insuredNames: string[] = []): PolicyExtraction["documentRole"] {
+/** A form's blank field ("Name of insured person: ________", "Policy number: ..........", "Date of birth: [   ]") prints a
+ * label and no value: no one's particulars (TE2 round 55 #2: every blank claim form lost its role). The label and its
+ * blank are taken out; a field with a value stays. */
+export function withoutBlankFields(text: string): string {
+  // Only a blank that ends its line or is followed by the next label: "Life Assured ........ Mei Tan" is a dot leader
+  // before a value, never a blank. A label starts its line or a column (after a tab or two spaces) and never spans a
+  // gap, so "Person Covered: Ines Varga   Nominee: ____" keeps its value (TE2 on PR 1072).
+  const label = String.raw`[A-Za-z](?:[A-Za-z'’()/.-]| (?=[^ \t])){0,48}?`;
+  const blank = new RegExp(String.raw`(?<=^|\t| {2}|[_.…\]] )` + label + String.raw`:?[ \t]*(?:_{3,}|\.{5,}|…{2,}|\[[ \t]*\])[_. \t…]*(?=$|` + label + ":)", "gm");
+  return String(text ?? "").replace(blank, " ");
+}
+
+export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: string, pages?: Page[], productNames: (string | null | undefined)[] = [], insuredNames: string[] = []): PolicyExtraction["documentRole"] {
   if (!role) return role;
+  // Particulars and numbers are judged without a form's blank fields; the kind of document by its own words, as printed.
+  const fullText = withoutBlankFields(rawText);
   if (PAYMENT_ROLES.has(role) && !PAYMENT_WORDS.test(fullText)) return null;
   const numbered = /\b(?:policy|certificate|rider)\s+(?:no\.?|number)(?![a-z])/i.test(fullText);
   const particulars = PERSONAL_WORDS.test(fullText) && numbered;
@@ -374,6 +389,10 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], fullText: 
   }
   const words = ROLE_WORDS[role];
   if (!words) return role;
+  // The standard summary sheets of other markets keep a summary the reader chose: the EU "Insurance Product Information
+  // Document", UK "Key Facts", Malaysia's "Product Disclosure Sheet", a "Key Information Document" (TE2 round 55 #2). Only
+  // here, never as a title kind: a personal schedule that opens with a "Key Facts" box stays a schedule (Critic, PR 1072).
+  if (role === "product_summary" && SUMMARY_SHEET.test(fullText) && !particulars && !titled.has("personal_schedule") && !titled.has("certificate")) return role;
   if (titled.size) return titled.has(role) ? role : null;
   let text = fullText;
   for (const name of productNames) if (name && name.trim().length >= 4) text = text.split(new RegExp(name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi")).join(" ");

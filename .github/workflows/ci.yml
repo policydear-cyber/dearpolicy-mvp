@@ -234,6 +234,8 @@ jobs:
         run: npm run policies:reference-link-note-test
       - name: A stated premium and its receipt are one payment record
         run: npm run policies:one-payment-row-test
+      - name: Summary sheets and blank claim forms keep their kind
+        run: npm run documents:reference-roles-kept-test
       - name: A figure printed the European way is printed
         run: npm run documents:comma-decimal-test
       - name: A renewal's earlier schedule is not listed as a second policy
