@@ -4,7 +4,7 @@
  *   node --import tsx scripts/policies/home-view-test.ts */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { homeView } from "@/lib/format/home-view";
+import { homeView, personNotRead } from "@/lib/format/home-view";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -105,5 +105,34 @@ test("A member reads who can upload for a person with nothing on file, with no u
   assert.doesNotMatch(note.slice(note.indexOf("return <div className=\"empty-card\" data-testid=\"person-nothing-yet\">")), /<>Upload a policy/, "no bare upload sentence left for a member");
 });
 
+test("a person whose only document could not be read is never told nothing is on file (TE2 round 49 #3)", () => {
+  const title = (c: number, f: number, l = 0) => personNotRead("Nils Lindqvist", c, f, l)?.title ?? null;
+  assert.equal(title(0, 0), null);
+  assert.equal(title(1, 1), "Nils Lindqvist’s document couldn’t be read.");
+  assert.equal(title(2, 2), "2 of Nils Lindqvist’s documents couldn’t be read.");
+  assert.equal(title(1, 0), "Nils Lindqvist’s document wasn’t fully read.");
+  assert.equal(title(2, 1), "2 of Nils Lindqvist’s documents weren’t fully read.");
+  assert.equal(personNotRead("Aiko", 1, 1)?.step, "Upload a clearer copy, or another policy schedule or certificate that names Aiko.");
+  assert.equal(personNotRead("Aiko", 1, 1, 0, false)?.step, "The household owner can upload a clearer copy, or another policy schedule or certificate that names Aiko.");
+  const route = readFileSync("app/api/dashboard/route.ts", "utf8");
+  assert.match(route, /personNotRead:\{count:notRead\.count,failed:notRead\.neverRead\?\?0,locked:notRead\.locked\?\?0\}/, "the dashboard sends the person's unread documents");
+  const home = readFileSync("app/page.tsx", "utf8");
+  const card = home.slice(home.indexOf("function PersonNothingYet"), home.indexOf("function HomeLoading"));
+  assert.ok(card.indexOf("personNotRead(") > 0 && card.indexOf("personNotRead(") < card.indexOf("is on file yet"), "unread title comes before the nothing-on-file title");
+  assert.match(home, /notRead=\{data\?\.personNotRead\}/);
+});
+test("a person whose unread documents are all locked PDFs is asked for the password, never a clearer copy (TE2, PR 1036)", () => {
+  const one = personNotRead("Ada Obi", 1, 1, 1)!;
+  assert.equal(one.locked, true); assert.equal(one.title, "Ada Obi’s document needs its password."); assert.equal(one.step, "Enter it on Documents.");
+  assert.doesNotMatch(one.step, /clearer copy/);
+  assert.equal(personNotRead("Ada Obi", 2, 2, 2, false)!.title, "2 of Ada Obi’s documents need their passwords.");
+  assert.equal(personNotRead("Ada Obi", 2, 2, 2, false)!.step, "The household owner can enter them on Documents.");
+  // A locked PDF beside a blank scan: the clearer-copy step still fits one of them, so the general card stays.
+  assert.equal(personNotRead("Ada Obi", 2, 2, 1)!.locked, false);
+  const card = readFileSync("app/page.tsx", "utf8");
+  assert.match(card, /unread\.locked\?<Link href="\/policies"[^>]*>[^<]*<Icon name="documents"\/>Open Documents<\/Link>/);
+  const nf = readFileSync("lib/policies/not-fully-read.ts", "utf8");
+  assert.match(nf, /locked: rows\.rows\.filter\(\(r\) => waitsForPassword\(r\)\)\.length/);
+});
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`home view: ${passed} passed`);
