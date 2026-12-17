@@ -20,6 +20,8 @@ export function canonicalInsurer(value: string | null | undefined): string | nul
  * ", ... Branch" clause. Bracketed clauses ("(formerly ...)", "(Reg. No. ...)"), a branch clause, a one- or two-word brand
  * ending in "!" ("Yahoo!") and a mid-name "!" ("Yahoo! Insurance") are part of real names and stay. */
 const PLACEHOLDER = /^(?:n\/?a|none|nil|null|undefined|unknown|not (?:applicable|stated|known|available|provided)|[-–—.?]+)$/i;
+const FIELD_LABEL = /^\s*(?:[\w'.-]+\s+){0,3}?(?:period|date|dates|policy|certificate|plan|sum|premium|status|insured|name|effective|expiry|commencement|start|end|term|number|no|ref|reference)\.?\s*[:\uFF1A]/i;
+const PRINTED_DATE = /\b\d{1,2}(?:st|nd|rd|th)?[\s\/.-]+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?[\s\/.,-]+(?:19|20)\d{2}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s+(?:19|20)\d{2}\b|\b\d{1,2}[\/.-]\d{1,2}[\/.-](?:19|20)\d{2}\b|\b(?:19|20)\d{2}-\d{2}-\d{2}\b/i;
 export function shownInsurer(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const name = value.replace(/\s+/g, " ").trim();
@@ -31,5 +33,8 @@ export function shownInsurer(value: unknown): string | null {
   const bare = outside.replace(/\b[a-z]\./gi, " ").replace(/\b(?:co|ltd|pte|pty|pvt|inc|corp|bhd|sdn|plc|llc|ltda|no|reg|ag|sa|nv|ins|assn|assoc|natl|intl|mut|gen|cia|fed|dr|st|mr|mrs|jr|sr|bros|mfg|mgmt|fin|svcs|zrt|kft|gmbh)\./gi, " ").replace(/\s+/g, " ").trim();
   if ((bare.match(/[a-z0-9)]\.(?=\s|$)/gi) ?? []).length >= 2) return null;
   if (/!$/.test(name) && outside.split(" ").length > 2) return null;
+  // A page line read as the insurer: a field and its value ("Period of insurance: 1 June 2026 to 31 May 2027") or any
+  // printed date. No company name holds a date (TE2 round 46 #3).
+  if (FIELD_LABEL.test(name) || PRINTED_DATE.test(name)) return null;
   return name;
 }
