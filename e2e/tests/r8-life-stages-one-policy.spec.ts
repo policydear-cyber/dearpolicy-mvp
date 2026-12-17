@@ -1,7 +1,8 @@
 /**
  * Life stages with one policy: no "At each stage" table that only repeats the card as "None" and "No change printed";
- * the card says when cover ends and that when premiums stop isn't printed. Two policies keep the table (new-household
- * score round 3, 15 Dec). APIs mocked.
+ * the card says when cover ends. With the cover's end printed and no premium end, the card has no "Premiums: End not
+ * printed" line (TE2 round 48 #7); without a cover end it keeps it. Two policies keep the table (new-household score
+ * round 3, 15 Dec), without a Premiums column when no stage prints a premium end. APIs mocked.
  *
  *   E2E_R8_BASE_URL=http://localhost:3200 npx playwright test -c e2e/playwright.r8.config.ts r8-life-stages-one-policy
  */
@@ -30,7 +31,13 @@ test("one policy: no stage table, the card says it", async ({ page }) => {
   await expect(page.locator("main")).not.toContainText("No change printed");
   const card = page.locator(".life-policy");
   await expect(card).toContainText("Until 1 Jan 2027");
-  await expect(card.locator("dt:text-is(\"Premiums\") + dd")).toHaveText("End not printed");
+  await expect(card.locator("dt:text-is(\"Premiums\")")).toHaveCount(0);
+});
+
+test("no cover end printed: the card still says premiums' end isn't printed", async ({ page }) => {
+  await mock(page, [{ ...policy("c", "Example Whole Life", "", ""), endsOn: null, endsText: null }], [stage(["Example Whole Life"])]);
+  await page.goto("/life-stages?member=m1");
+  await expect(page.locator(".life-policy dt:text-is(\"Premiums\") + dd")).toHaveText("End not printed");
 });
 
 test("two policies: the stage table stays", async ({ page }) => {
@@ -39,6 +46,9 @@ test("two policies: the stage table stays", async ({ page }) => {
   await page.goto("/life-stages?member=m1");
   await expect(page.getByRole("heading", { name: "At each stage" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Each policy" })).toBeVisible();
+  // No stage prints a premium end: no Premiums column repeating "None" (TE2 round 48 #7).
+  await expect(page.getByRole("columnheader", { name: "Premiums" })).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText("None with an end date printed after this point");
 });
 
 test("the timeline legend names only what is drawn: a lone cover bar gets only its own key", async ({ page }) => {
