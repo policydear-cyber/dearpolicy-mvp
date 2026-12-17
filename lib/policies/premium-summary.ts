@@ -830,6 +830,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const medisaveAnnual = items.some((i) => i.medisaveAnnual != null) ? items.reduce((sum, i) => sum + (i.medisaveAnnual ?? 0), 0) : null;
   // Which of this person's policies have no premium evidence at all.
   let missing: string[] = [], inventoryDocumentIds = new Set<string>();
+  const employerPaidIds = new Set<string>();
   const countedElsewhere: { name: string; owner: string }[] = [];
   let missingPolicies: { policy_number: string | null; product_name: string | null; insurer: string | null }[] = [];
   try {
@@ -847,6 +848,9 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
       // A policy known only from general wording (a wording, product summary, benefit guide or brochure filed for someone)
       // has no premium of its own to print: it is never said to be missing one.
       if (c.documents.length && c.documents.every((d) => WORDING_ROLES.has(d.document_role ?? ""))) return false;
+      // A policy whose every document read says the employer pays its premium has none to print: it is named once as
+      // employer-paid (tablePremiumItems), never "no premium is printed" with an upload ask (TE2 round 44 #3).
+      if (c.documents.length && c.documents.every((d) => documents.get(d.id)?.employerPaid)) { for (const d of c.documents) employerPaidIds.add(d.id); return false; }
       const numbers = new Set(c.documents.map((d) => normalizedIdentifier(d.policy_number)).filter(Boolean));
       if (sharedElsewhere.some((row) => row.policy_id && ids.has(row.policy_id))) return false;
       return !all.some((i) => (i.policy_id && ids.has(i.policy_id)) || (normalizedIdentifier(i.policy_number) && numbers.has(normalizedIdentifier(i.policy_number))));
@@ -876,7 +880,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   missing = [...new Set(missing)];
   // A table policy the inventory does not list (an unconfirmed schedule) with no premium read is named too, never silent;
   // when the inventory could not be read, every such policy is named rather than none (Critic R300 L2).
-  if (table) tableLeftOut.push(...unreadPremiumCovers(table.covers, all, documents, inventoryDocumentIds, table.today, missingPolicies));
+  if (table) tableLeftOut.push(...unreadPremiumCovers(table.covers, all, documents, new Set([...inventoryDocumentIds].filter((id) => !employerPaidIds.has(id))), table.today, missingPolicies));
   if (countedElsewhere.length) { const names = new Set(countedElsewhere.map((c) => c.name)); tableLeftOut = tableLeftOut.filter((x) => !names.has(x.name)); }
   const owners = [...new Set(countedElsewhere.map((c) => c.owner))];
   const andList = (xs: string[]) => xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs.at(-1);
