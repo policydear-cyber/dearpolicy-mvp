@@ -282,10 +282,13 @@ export type TablePremiumDocument = { insurer: string | null; policyNumber?: stri
   endedPages?: number[] };
 /** A sentence that says, plainly and of the premium itself, that the employer pays it ("Premium is paid by the employer",
  * "Premiums are fully borne by your employer"), or as a label right after the word premium ("Premium: paid in full by the
- * employer.", TE2 round 50 #2; "Premium for dependants: paid by ..." is not that label). Never one that hedges, shares or denies it ("not paid by", "unless", "if",
+ * employer.", TE2 round 50 #2), with nothing before it on its line ("Dependant premium:", "Rider premium:" are not; Critic PR 1041). Never one that hedges, shares or denies it ("not paid by", "unless", "if",
  * "part of", "employee contribution"): when unsure, nothing is said and the usual line stays (TE2 round 36 #2). */
-const EMPLOYER_PAYS = /\bpremiums?\b(?:[^.;\n]{0,40}?\b(?:is|are)\s+|\s*[:\-\u2013]\s*)(?:(?:fully|entirely|wholly)\s+)?(?:paid|borne|funded)\s+(?:in\s+full\s+|fully\s+|entirely\s+|wholly\s+)?by\s+(?:the\s+|your\s+)?employer\b/i;
-const EMPLOYER_HEDGE = /\b(?:not|no|unless|if|except|partly|partially|part|portion|share|shared|contribut\w*|co-?pay\w*|until|when|whether|may|might|only|first|years?|staff|grades?|employees?|dependa?ents?|spouse|child(?:ren)?|family|eligible|category|class|level|above|below)\b/i;
+const EMPLOYER_PAYS = /(?:\bpremiums?\b[^.;\n]{0,40}?\b(?:is|are)\s+|(?:^|\n)\s*premiums?\s*[:\-\u2013]\s*)(?:(?:fully|entirely|wholly)\s+)?(?:paid|borne|funded)\s+(?:in\s+full\s+|fully\s+|entirely\s+|wholly\s+)?by\s+(?:the\s+|your\s+)?employer\b/i;
+/** The same statement inside a run of joined text, where a table's lines run together: only to skip it in the payer vetoes,
+ * never to decide that the employer pays. */
+const EMPLOYER_PAYS_IN_RUN = /(?:\bpremiums?\b[^.;\n]{0,40}?\b(?:is|are)\s+|\bpremiums?\s*[:\-\u2013]\s*)(?:(?:fully|entirely|wholly)\s+)?(?:paid|borne|funded)\s+(?:in\s+full\s+|fully\s+|entirely\s+|wholly\s+)?by\s+(?:the\s+|your\s+)?employer\b/i;
+const EMPLOYER_HEDGE = /\b(?:not|no|unless|if|except|partly|partially|part|portion|share|shared|contribut\w*|co-?pay\w*|until|when|whether|may|might|only|first|years?|staff|grades?|employees?|dependan?ts?|dependents?|additional|optional|riders?|extra|top-?up|spouse|child(?:ren)?|family|eligible|category|class|level|above|below)\b/i;
 /** Any sentence that puts a premium or its cost on someone other than the employer ("premium for dependants is paid by the
  * employee", "deducted from your salary", "optional at your own cost") means the document does not say the employer pays
  * for everyone on it: no employer-paid reason at all (TE2 #956). */
@@ -326,7 +329,7 @@ export function employerPaysPremium(text: string): boolean {
   // year", "Dental: S$12 a month") still vetoes: it may be a price (Critic #1006).
   const recurring = text.split(/\n+/).some((l) => RECURRING_AMOUNT.test(l) && !(BENEFIT_LIMIT_LINE.test(l) && !COST_LINE.test(l) && !TWO_RECURRING.test(l)));
   if (SELF_PAYS_ANY.test(joined) || PREMIUM_AMOUNT.test(joined) || AMOUNT_THEN_PREMIUM.test(text) || recurring) return false;
-  if (runs.some((s) => PREMIUM_WORD.test(s) && !EMPLOYER_PAYS.test(s) && /\b(?:paid|payable|borne|funded|deducted)\b/i.test(s) && SELF_PAYS_PARTY.test(s))) return false;
+  if (runs.some((s) => PREMIUM_WORD.test(s) && !EMPLOYER_PAYS_IN_RUN.test(s) && /\b(?:paid|payable|borne|funded|deducted)\b/i.test(s) && SELF_PAYS_PARTY.test(s))) return false;
   // Any premium said to be paid by or from someone who is not the employer ("payable by the member", "borne by Mr Tan").
   if (runs.some((s) => OTHER_PAYER.test(s) || EXTRA_COVER.test(s))) return false;
   const lines = text.split(/(?<=[.;])\s+|\n+/);

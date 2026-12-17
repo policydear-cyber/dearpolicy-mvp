@@ -616,7 +616,8 @@ test("the label form, right after the word premium, is the same plain statement 
   for (const yes of ["Premium: paid in full by the employer.", "Premiums: fully borne by your employer", "Premium \u2013 paid by the employer."])
     assert.equal(employerPaysPremium("Group Term Life\nInsured: Mia Sato (employee)\n" + yes), true, yes);
   for (const no of ["Premium: paid by the employee.", "Premium: not paid by the employer.", "Premium for dependants: paid by the employer.",
-    "Premium: paid by the employer if eligible.", "Premium: S$40 a month, paid by the employer.", "Premium: paid by the employer.\nDependant premium: deducted from salary."])
+    "Premium: paid by the employer if eligible.", "Dependant premium: paid by the employer.", "Dependants' Premium: paid by the employer", "Additional premium: paid by the employer.",
+    "Rider premium: paid by the employer.", "Optional Premium: paid by the employer", "Dependant premium is paid by the employer.", "Premium: S$40 a month, paid by the employer.", "Premium: paid by the employer.\nDependant premium: deducted from salary."])
     assert.equal(employerPaysPremium("Group Term Life\n" + no), false, no);
 });
 
