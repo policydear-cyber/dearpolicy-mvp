@@ -1,0 +1,84 @@
+/** A limit printed with its unit ("Up to S$25,000 per disability", "S$2,000 per accident") keeps that unit on Coverage: it
+ * says what the limit is for (TE2 on PR 983: shown as "Up to S$25,000" alone). Made-up rows; no database, model or network.
+ *   npm run -s benefit-table:per-unit-test */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { printedPerUnit } from "../../lib/benefit-table/per-unit";
+import { limitPeriodPrinted } from "../../lib/benefit-table/check";
+import { shortFigure } from "../../lib/benefit-table/headline";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { BenefitTableCoverage } from "../../components/benefit-table-coverage";
+
+let checks = 0;
+const eq = (a: unknown, b: unknown, m: string) => { assert.equal(a, b, m); checks++; };
+eq(printedPerUnit("Group Hospital and Surgical\tUp to S$25,000 per disability", 25000), "per disability", "per disability");
+eq(printedPerUnit("Medical bills S$2,000 per accident", 2000), "per accident", "per accident");
+eq(printedPerUnit("Ambulance Cost up to S$500 per incident", 500), "per incident", "per incident");
+eq(printedPerUnit("Dental S$800 (per visit)", 800), "per visit", "in brackets");
+eq(printedPerUnit("Outpatient S$1,500 any one illness", 1500), "any one illness", "any one");
+eq(printedPerUnit("Surgical S$10,000 Per   Surgery", 10000), "Per Surgery", "spacing, own case");
+// Not a unit, not right after the figure, another figure, or printed twice: nothing.
+eq(printedPerUnit("Hospital cash S$100 per day", 100), null, "a day is the figure's period, shown elsewhere");
+eq(printedPerUnit("Death S$100,000 payable to the estate per policy terms", 100000), null, "not right after");
+eq(printedPerUnit("Child S$5,000 per child", 5000), null, "who it is for is the per-person/per-child rules' job");
+eq(printedPerUnit("Plan A S$2,000 per accident  Plan B S$2,000 per illness", 2000), null, "printed twice: which unit is unknown");
+eq(printedPerUnit("Medical bills S$3,000 per accident", 2000), null, "another figure");
+eq(printedPerUnit(null, 2000), null, "no text"); eq(printedPerUnit("S$2,000 per accident", null), null, "no amount");
+// Critic LOW: a unit that runs on is not cut short.
+eq(printedPerUnit("S$25,000 per event of terrorism excluded", 25000), null, "per event of …");
+eq(printedPerUnit("S$2,000 per accident or illness", 2000), null, "per accident or illness");
+// Shown with the figure on Coverage, Home tiles and claim lines (shortFigure); never on a period or a share.
+const row = (unit: "up_to" | "lump_sum" | "per_day", perUnit?: string) => ({ benefit: "Medical bills", section: null, pays: "up_to", figure: { kind: "printed", amount: 2000, currency: "SGD", unit },
+  qualifier: null, fromDay: null, maxDays: null, conditions: [], ...(perUnit ? { perUnit } : {}) }) as never;
+eq(shortFigure(row("up_to", "per accident")).text, "Up to S$2,000 per accident", "up to");
+eq(shortFigure(row("lump_sum", "per disability")).text, "S$2,000 per disability", "lump sum");
+eq(shortFigure(row("up_to")).text, "Up to S$2,000", "none: unchanged");
+eq(shortFigure(row("per_day", "per accident")).text, "S$2,000 a day", "per day keeps its own words");
+// TE2 on PR 988: #983 folds a cover's one restating row into the card head; the head carries the unit too.
+{
+  const source = { documentId: "00000000-0000-4000-8000-000000000001", document: "Certificate of Insurance", page: 1, excerpt: "Group Hospital and Surgical  Up to S$25,000 per disability" };
+  const cover = { personId: "p1", coverKey: "hospital|group|", product: "Group Hospital and Surgical", cover: "Group Hospital and Surgical", plan: null, riderOf: null, policyNumber: "KG-4410",
+    sumInsured: 25000, premium: null, premiumFrequency: null, startDate: null, endDate: null, currency: "SGD", source };
+  const r = { coverKey: "hospital|group|", benefit: "Group Hospital and Surgical", section: null, pays: "up_to", figure: { kind: "printed", amount: 25000, currency: "SGD", unit: "up_to" },
+    qualifier: null, fromDay: null, maxDays: null, conditions: [], source, perUnit: "per disability" };
+  const html = (rows: unknown[]) => renderToStaticMarkup(createElement(BenefitTableCoverage, { data: { enabled: true, people: [{ id: "p1", name: "Mei Tan", covers: [cover], rows }],
+    documents: [], unmatchedCovers: [], illustrationCovers: [], unlinkedSections: [] } as never }));
+  const folded = html([r]);
+  assert.match(folded, /Up to S\$25,000 per disability<\/b>/, folded); checks++;
+  assert.equal((folded.match(/per disability/g) ?? []).length, 1, "said once"); checks++;
+  assert.doesNotMatch(html([{ ...r, perUnit: undefined }]), /per disability/); checks++;
+}
+// TE2 round 41 #1: "up to $20,000 a year" is an annual limit, never a total: its printed period stays with it.
+eq(limitPeriodPrinted("year", "Hospital and surgical: up to $20,000 a year", 20000), true, "a year");
+eq(limitPeriodPrinted("year", "Annual limit S$20,000", 20000), true, "annual");
+eq(limitPeriodPrinted("year", "Outpatient up to S$1,000 per policy year", 1000), true, "per policy year");
+eq(limitPeriodPrinted("year", "Up to S$20,000 p.a.", 20000), true, "p.a.");
+eq(limitPeriodPrinted("year", "Hospital and surgical: up to $20,000", 20000), false, "no period printed: the reader's say-so is not enough");
+eq(limitPeriodPrinted("month", "Up to S$500 a year", 500), false, "another period");
+eq(limitPeriodPrinted("month", "Up to S$500 six-monthly", 500), false, "six-monthly is not monthly");
+eq(limitPeriodPrinted("half_year", "Up to S$500 six-monthly", 500), true, "six-monthly");
+// Critic on #988: the period must qualify THIS figure, not sit anywhere in the row.
+eq(limitPeriodPrinted("month", "S$300 monthly benefit up to S$20,000", 20000), false, "another figure's period");
+eq(limitPeriodPrinted("year", "Death S$20,000 payable yearly after claim", 20000), false, "payable yearly: not the limit's period");
+eq(limitPeriodPrinted("year", "S$20,000; premium payable yearly", 20000), false, "premium's period");
+eq(limitPeriodPrinted("year", "Annual Premium waiver; S$20,000", 20000), false, "annual names a premium, not a limit");
+eq(limitPeriodPrinted("year", "Up to S$20,000 per year of age", 20000), false, "per year of age");
+eq(limitPeriodPrinted("month", "Up to S$5,000 every month after the first", 5000), false, "every month after the first");
+eq(limitPeriodPrinted("year", "Up to S$20,000 a year; S$20,000 lifetime", 20000), false, "figure printed twice");
+eq(limitPeriodPrinted("year", "Annual limit: S$20,000", 20000), true, "label with colon");
+eq(limitPeriodPrinted("year", "Outpatient (annual limit) S$2,000 per visit S$100", 2000), true, "bracketed label");
+eq(limitPeriodPrinted("year", "Up to S$20,000 (per policy year)", 20000), true, "bracketed period");
+eq(limitPeriodPrinted("year", "Up to $20,000 a year", null), false, "no figure");
+eq(limitPeriodPrinted("decade", "Up to S$500 a year", 500), false, "unknown period");
+const yearly = { benefit: "Hospital and surgical", section: null, pays: "up_to", figure: { kind: "printed", amount: 20000, currency: "SGD", unit: "up_to", period: "year" },
+  qualifier: null, fromDay: null, maxDays: null, conditions: [] } as never;
+eq(shortFigure(yearly).text, "Up to S$20,000 a year", "shown with the limit");
+eq(shortFigure({ ...(yearly as object), perUnit: "per disability" } as never).text, "Up to S$20,000 a year per disability", "with a unit too");
+const chk = readFileSync("lib/benefit-table/check.ts", "utf8");
+assert.match(chk, /pays === "up_to" && limitPeriodPrinted\(b\.period!, ownRow\.text \?\? source\.excerpt, value\)/); checks++;
+// Wired: assemble sets it from the row's own printed line, unless a condition already says it.
+const src = readFileSync("lib/benefit-table/assemble.ts", "utf8");
+assert.match(src, /\.\.\.perUnitOf\(b\.rowText \?\? b\.source\.excerpt, figure, b\.conditions\)/); checks++;
+assert.match(src, /!conditions\.some\(\(c\) => c\.toLowerCase\(\)\.includes\(unit\.toLowerCase\(\)\)\)/); checks++;
+console.log(`per-unit-test: ${checks} checks passed`);

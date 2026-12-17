@@ -10,7 +10,7 @@ import { useCanManageHousehold } from "@/components/household-role";
 import { useLockedUploads } from "@/components/unread-uploads";
 import { firstYearNote, plainFigure, premiumFigure } from "@/lib/benefit-table/first-year-note";
 import { isPremiumRow, premiumLineFigure, premiumOnCard } from "@/lib/benefit-table/premium-row";
-import { sharedPolicyPremiums } from "@/lib/benefit-table/policy-premium";
+import { premiumHowOften, sharedPolicyPremiums } from "@/lib/benefit-table/policy-premium";
 import { earlierScheduleLine } from "@/lib/benefit-table/earlier-schedule";
 import { benefitNames, bySection, hidesNoSumLine, keyBenefits, money, noSumText, shortFigure, splitRowDetail, type SummaryRow } from "@/lib/benefit-table/headline";
 import { rowsForCover } from "@/lib/benefit-table/cover-rows";
@@ -98,7 +98,7 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
   // A premium whose line and page state no currency claims none, never a bare "$" (Critic R374 L1).
   const premiumCode=cover.premiumCurrency===undefined?cover.currency:cover.premiumCurrency;
   // One policy premium line attached to several covers is said once, for all of them (round 41 #3, lib/benefit-table/policy-premium.ts).
-  const premium=cover.premium!=null&&policyPremium?.kind!=="again"?`${premiumFigure(cover.premium,premiumCode)}${cover.premiumFrequency?` ${cover.premiumFrequency}`:""}${policyPremium?.kind==="whole"?`, for ${policyPremium.count===2?"both":"all "+policyPremium.count} covers`:""}`:null;
+  const premium=cover.premium!=null&&policyPremium?.kind!=="again"?`${premiumFigure(cover.premium,premiumCode)}${cover.premiumFrequency?` ${premiumHowOften(cover.premiumFrequency)}`:""}${policyPremium?.kind==="whole"?`, for ${policyPremium.count===2?"both":"all "+policyPremium.count} covers`:""}`:null;
   // A row that is the premium charged is not one of the cover's benefits: it shows as a quiet line on the card (or not
   // again where the card's own premium line already says it), and the benefits are the other rows (round 18,
   // lib/benefit-table/premium-row.ts).
@@ -112,6 +112,8 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
   const sumIf=restated?sumConditions(rows[0]):null;
   // A folded row that printed the figure as a limit: the card says "Up to" (TE2 round 40 #4).
   const upTo=sumUpTo(cover,rows,person);
+  // And the unit it printed after the figure ("per disability"): what the limit is for (lib/benefit-table/per-unit.ts).
+  const sumUnit=restated?rows[0].perUnit:undefined;
   const list=<>
       {restated?null:<ul className="cov-key" data-testid="table-key">{key.map((r,i)=>{const b=benefitParts(r,name);
         return <li key={i} data-testid="table-row"><div className="b">{b.name}</div><span className="v">{b.pays}</span><PageLink source={r.source}/></li>;})}</ul>}
@@ -134,7 +136,7 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
       <div className="cov-si">
         {/* "Sum insured not printed" says nothing beside rows that print their own amounts (a hospital plan's limits, a
             rider's cap): left out there (TE2 round 36 #4). "Not checked" and a waiver rider's line are always kept. */}
-        {cover.sumInsured!=null?<b data-testid={upTo?"table-sum-up-to":undefined}>{upTo?"Up to ":""}{money(cover.sumInsured,cover.currency)}</b>:noSumText(cover)==="Sum insured not printed"&&hidesNoSumLine(rows)?null:<b>{noSumText(cover)}</b>}
+        {cover.sumInsured!=null?<b data-testid={upTo?"table-sum-up-to":undefined}>{upTo?"Up to ":""}{money(cover.sumInsured,cover.currency)}{sumUnit?" "+sumUnit:""}</b>:noSumText(cover)==="Sum insured not printed"&&hidesNoSumLine(rows)?null:<b>{noSumText(cover)}</b>}
         <small>{premium?<>Premium {premium} </>:null}<PageLink source={premium&&cover.premiumSource?cover.premiumSource:cover.source}/></small>
         {/* With the row that restated it left out, the sum keeps its own page link where the one above goes to the premium's page (Critic #885). */}
         {restated&&premium&&cover.premiumSource&&(cover.premiumSource.documentId!==cover.source.documentId||cover.premiumSource.page!==cover.source.page)?<small data-testid="table-sum-page">Sum insured <PageLink source={cover.source}/></small>:null}
@@ -240,15 +242,21 @@ function NoCoverShown({person,pending}:{person:Person;pending:boolean}){
 
 /** The unplaced parts less those whose first line (their page link's excerpt) is a row or cover the page shows: the same words,
  * page and document. A part with no excerpt is always kept. */
-export function withoutShownParts<U extends {source:Source|null}>(parts:U[],people:{covers:{source:Source}[];rows:{source:Source}[]}[]):U[]{
+export function withoutShownParts<U extends {section:{section?:string|null;column?:string|null};source:Source|null}>(parts:U[],people:{covers:{source:Source;product?:string;cover?:string}[];rows:{source:Source;benefit?:string}[]}[]):U[]{
   const norm=(t:string)=>t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
-  const shown=people.flatMap(p=>[...p.covers.map(c=>c.source),...p.rows.map(r=>r.source)]).filter(x=>x&&norm(x.excerpt??"").length>=15);
+  const shown=people.flatMap(p=>[...p.covers.map(c=>({source:c.source,label:`${c.product??""} ${c.cover??""}`})),...p.rows.map(r=>({source:r.source,label:r.benefit??""}))]).filter(x=>x.source&&norm(x.source.excerpt??"").length>=15);
   // The same line: equal words, or the same line cut at another length: the shorter's words start the longer's, ending on a
   // word, with at most two words more. A longer line that says more ("…benefit extension for children under 5") is another
   // part and is kept (Critic #985).
   const cutOf=(short:string,long:string)=>long.startsWith(short+" ")&&long.slice(short.length+1).split(" ").length<=2;
   const same=(a:string,b:string)=>a===b||(a.length>=15&&b.length>=15&&(cutOf(a,b)||cutOf(b,a)));
-  return parts.filter(u=>{const t=u.source?norm(u.source.excerpt??""):"";return !(t.length>=15&&shown.some(x=>x.documentId===u.source!.documentId&&x.page===u.source!.page&&same(t,norm(x.excerpt))));});
+  // One line of a table holds several parts: a part that is a column of it ("Death benefit (Guaranteed)") or that has its own
+  // heading is the shown row only when that row is named by the heading's words; another column or heading of the same line
+  // is still a part not shown (Live tester #985: an illustration's guaranteed death benefit was dropped beside a premium row).
+  const words=(t:string)=>norm(t).split(" ").filter(w=>w.length>=3);
+  const named=(heading:string,label:string)=>{const h=words(heading),l=new Set(words(label));return h.length>0&&h.every(w=>l.has(w));};
+  return parts.filter(u=>{const t=u.source?norm(u.source.excerpt??""):"";if(t.length<15||u.section.column)return true;
+    return !shown.some(x=>x.source.documentId===u.source!.documentId&&x.source.page===u.source!.page&&same(t,norm(x.source.excerpt))&&(!u.section.section||named(u.section.section,x.label)));});
 }
 
 /** "page 23", "pages 4 and 23", "pages 4, 9 and 23". */

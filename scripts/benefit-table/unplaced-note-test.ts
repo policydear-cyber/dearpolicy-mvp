@@ -110,6 +110,21 @@ test("U8c a part whose first line is a row or cover the page shows is not said t
   assert.deepEqual(kept, ["other page", "other doc", "other words", "short", "says more", "mid-word", "no link"]);
 });
 
+test("U8d a column or another heading of a shown line is still a part not shown (Live tester #985)", () => {
+  const src = (page: number, excerpt: string) => ({ documentId: "d1", document: "Illustration", page, excerpt });
+  const line = "End of year 10 Total basic premiums paid to date 24,000 Death benefit guaranteed 100,000";
+  const people = [{ covers: [{ source: src(2, "ReadyBuilder 10 Basic plan S$100,000"), product: "ReadyBuilder 10", cover: "Basic plan" }],
+    rows: [{ source: src(38, line), benefit: "Total Basic Premiums Paid To-Date" }] }];
+  const part = (key: string, section: string | null, column: string | null, excerpt = line) => ({ section: { key, section, column, document: "Illustration" }, source: src(38, excerpt) });
+  const kept = withoutShownParts([
+    part("column", "READYBUILDER 10 DEATH BENEFIT", "Guaranteed"),
+    part("other heading", "Total Distribution Cost", null),
+    part("same heading", "Total basic premiums paid to-date", null),
+    part("no heading", null, null),
+  ], people).map((u) => u.section.key);
+  assert.deepEqual(kept, ["column", "other heading"]);
+});
+
 test("U9 headings that differ only in their numbers are one line; each folded heading stays named with its own page links; a different wording stays its own line", () => {
   const q = (key: string, section: string, page: number) => ({ section: { key, section, column: null, document: "CareShield" }, source: { documentId: "d1", document: "CareShield", page, excerpt: "" } });
   const groups = unplacedByDocument([q("1", "What does it offer? (Year of claim: 2026)", 3), q("2", "What does it offer? (Year of claim: 2027)", 4), q("3", "What does it offer? (Year of claim: 2028)", 5), q("4", "Exclusions", 8), q("5", "Plan 1 or Plan 2", 9)]);

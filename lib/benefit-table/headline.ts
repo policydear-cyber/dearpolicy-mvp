@@ -16,7 +16,7 @@ export function periodWords(period: string | null | undefined): string {
   return /\s/.test(p) ? `for every ${p}` : `a ${p.replace("_", " ")}`;
 }
 
-export type SummaryRow = Pick<TableRow, "benefit" | "section" | "pays" | "figure" | "qualifier" | "fromDay" | "maxDays" | "conditions"> & Partial<Pick<TableRow, "valueAt">> &
+export type SummaryRow = Pick<TableRow, "benefit" | "section" | "pays" | "figure" | "qualifier" | "fromDay" | "maxDays" | "conditions"> & Partial<Pick<TableRow, "valueAt" | "perUnit">> &
   Partial<Pick<TableRow, "percent" | "base" | "combinedLimit" | "coverEnded" | "notInForce">>;
 
 /** Coverage shows this many benefits per cover before "All N benefits" (DC 15 Dec: the page was cluttered; it was 8). */
@@ -78,8 +78,9 @@ export function shortFigure(r: SummaryRow): { text: string; note: string | null 
   // A deductible, co-payment or excess limit is what the household pays, not what the policy pays: never "Up to" as if a
   // payout (TE2 round 36 #5). The figure is shown as printed beside its own label.
   const ownShare = ownShareName(r.benefit);
-  const t = f.unit === "up_to" && !ownShare ? `Up to ${m(f)}` : f.unit === "per_day" ? `${m(f)} a day` : f.unit === "per_period" ? `${m(f)} ${periodWords(f.period)}` : m(f);
-  return { text: t, note: null };
+  const t = f.unit === "up_to" && !ownShare ? `Up to ${m(f)}${f.period ? " " + periodWords(f.period) : ""}` : f.unit === "per_day" ? `${m(f)} a day` : f.unit === "per_period" ? `${m(f)} ${periodWords(f.period)}` : m(f);
+  // "Up to S$25,000 per disability": the unit printed after the figure says what the limit is for (TE2 on PR 983).
+  return { text: r.perUnit && (f.unit === "up_to" || f.unit === "lump_sum") ? `${t} ${r.perUnit}` : t, note: null };
 }
 
 /** The small line under a benefit: who the figure is for, its days, and every condition ("Only 1 claim", "max 6 claims"),

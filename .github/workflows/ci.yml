@@ -317,6 +317,8 @@ jobs:
 
       - name: Coverage page premium
         run: npm run benefit-table:coverage-premium-test
+      - name: Coverage - a limit keeps the unit printed after it ("per disability", "per accident")
+        run: npm run benefit-table:per-unit-test
 
       - name: Benefit group headings and document names
         run: npm run policies:benefits-document-name-test
