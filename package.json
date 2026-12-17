@@ -582,7 +582,8 @@
     "policies:records-shown-currency-test": "tsx --test scripts/policies/records-shown-currency-test.ts",
     "benefit-table:document-lapse-test": "node --import tsx scripts/benefit-table/document-lapse-test.ts",
     "policies:printed-lapse-test": "tsx --test scripts/policies/printed-lapse-test.ts",
-    "policies:member-empty-documents-test": "tsx --test scripts/policies/member-empty-documents-test.ts"
+    "policies:member-empty-documents-test": "tsx --test scripts/policies/member-empty-documents-test.ts",
+    "benefit-table:per-unit-test": "tsx scripts/benefit-table/per-unit-test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",

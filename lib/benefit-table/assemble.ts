@@ -20,6 +20,7 @@ import { PREMIUM, SCHEME_NAME, travelName } from "@/lib/coverage/table-figures";
 import { planTypeOf, type PlanType } from "@/lib/coverage/plan-type";
 import { shareOf as readShare } from "@/lib/format/share-of";
 import { anyMoneyFigures } from "@/lib/format/currency";
+import { printedPerUnit } from "./per-unit";
 import { CAP_WORDS, FIGURE_CHANGE, SHARED_LIMIT, TIED_TO_LIVES, livesTogether, marksIn, namesTheLives, noteMarkOf, numbersIn, bindsToGroup, sharesLimitStrongly, sharesStronglyAmong, withoutOwnShareCap, withoutTravelTogether, type CheckedBenefit, type CheckedCover, type CheckedReading, type Source } from "./check";
 import type { CoverType, SectionLink, SectionRef } from "./reading";
 import { headingIsLife } from "./life-heading";
@@ -71,6 +72,9 @@ export type TableRow = {
   /** Who or what the column's figure is for when its heading says so ("child", "per family"): dropped when matching the
    * column to a plan, so it must be shown with the figure and said in any answer (Critic R89-1). */
   qualifier: string | null;
+  /** The unit printed straight after the row's own figure ("per disability", "per accident"): what the limit is for
+   * (per-unit.ts). Shown beside the figure on Coverage; chat cards already quote the row's own words. Left out when none. */
+  perUnit?: string;
   /** Where the cover this row was placed under was read: a person can hold two covers of one cover type (two policies of
    * one product, a renewal), so a card shows only the rows placed under its very cover (lib/benefit-table/cover-rows.ts;
    * new-household score round 27: an RM 30,000 policy's card listed the RM 80,000 policy's rows). */
@@ -1037,6 +1041,12 @@ function plainTable(r: CheckedReading, b: CheckedBenefit, coverKey: string): boo
 }
 /** A row label that names a payment, never a benefit (TE gate round 2, R2-H3). */
 const PAYMENT_LABEL = /\b(?:price|fees?|premiums?|due|payable|total|quotes?|quotation|charges?|tax(?:es)?|contributions?|instal\w*|cost|debit|renewal)\b/i;
+/** { perUnit } for a printed lump sum or "up to" figure whose own line prints its unit after it, unless a condition says it. */
+function perUnitOf(text: string | null | undefined, figure: Figure, conditions: string[]): { perUnit?: string } {
+  if (figure.kind !== "printed" || (figure.unit !== "lump_sum" && figure.unit !== "up_to")) return {};
+  const unit = printedPerUnit(text, figure.amount);
+  return unit && !conditions.some((c) => c.toLowerCase().includes(unit.toLowerCase())) ? { perUnit: unit } : {};
+}
 /** The shapes a plain row's cell and conditions may print besides its money figures. */
 const ROW_SHAPES = [
   /\bup\s+to\s+\d{1,3}\s+(?:consecutive\s+)?(?:days?|nights?|weeks?)\b/g,
@@ -2064,6 +2074,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       p.rows.push({ ...(Object.keys(at).length ? { valueAt: at } : {}), personId: p.id, person: p.name, coverKey: c.coverKey, coverSource: c.source, product: c.product, cover: c.cover, plan: c.plan, benefit: b.benefit,
         section: b.section, column: b.column, pays: b.pays, figure, fromDay: b.fromDay, maxDays: b.maxDays,
         conditions: [...(b.limitsHeading && belowSumInsured(figure, c) && !b.conditions.includes(b.source.excerpt) ? [...b.conditions, b.source.excerpt] : b.conditions), ...capNotes], source: b.source, baseSource: named ? named.cover.source : b.percentOf === "sum_insured" ? c.source : b.baseSource, linkWhy: l.why, qualifier: qualifierOf(b.column), ...(b.fromSettings ? { fromSettings: true as const } : {}),
+        ...perUnitOf(b.rowText ?? b.source.excerpt, figure, b.conditions),
         percent: b.pays !== "percent" ? null : b.childLimit && figure.kind === "worked_out" && childStatusOf(b, named ? named.cover : c, singaporeDay(now)) === "child" ? b.childLimit.percent : b.value,
         ...(b.childLimit && b.pays === "percent" ? { childLimit: { ...b.childLimit, own: b.value!, status: childStatusOf(b, named ? named.cover : c, singaporeDay(now)),
           days: statusDays(singaporeDay(now), (named ? named.cover : c).documentPeriodFrom, (named ? named.cover : c).documentPeriodTo),
