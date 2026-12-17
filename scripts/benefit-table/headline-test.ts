@@ -81,6 +81,18 @@ test("a row that prints no amount but a basis says the basis in its words; anyth
     assert.equal(shortFigure(row(no)).note, "no figure printed", no);
   assert.equal(shortFigure(row("Own damage: market value", "printed as not covered")).note, "printed as not covered");
 });
+test("a waiting or survival period row shows its printed length, whole (TE2 round 47 #2)", () => {
+  const row = (benefit: string, excerpt: string, why = "no figure printed") => ({ benefit, section: null, pays: "words", figure: { kind: "none", why }, qualifier: null, fromDay: null, maxDays: null, conditions: [],
+    source: { documentId: "d1", document: "CI rider", page: 1, excerpt } }) as unknown as SummaryRow;
+  assert.deepEqual(shortFigure(row("Waiting period", "Waiting period: 90 days from the rider start date")), { text: "See the page", note: "90 days from the rider start date, as printed" });
+  assert.deepEqual(shortFigure(row("Survival period", "Survival Period | 14 days after diagnosis.")), { text: "See the page", note: "14 days after diagnosis, as printed" });
+  assert.equal(shortFigure(row("Deferment period", "Deferment period - 3 months")).note, "3 months, as printed");
+  // Not a period row, no length, an amount, a long run of text, or another reason: unchanged.
+  for (const [b, e, why] of [["Own damage", "Own damage: 90 days", "no figure printed"], ["Waiting period", "Waiting period: see Section 4", "no figure printed"],
+    ["Waiting period", "Waiting period: 30 days, S$500 excess applies", "no figure printed"], ["Waiting period", "Waiting period: 90 days", "printed as not covered"],
+    ["Waiting period", "Waiting period: 90 days for illnesses and 12 months for pre-existing conditions declared at the time of application or later on renewal", "no figure printed"]])
+    assert.equal(shortFigure(row(b, e, why)).note, why, e);
+});
 test("no key rows from an empty cover", () => assert.deepEqual(keyBenefits([]), []));
 
 test("amounts are worded as printed, never changed", () => {
