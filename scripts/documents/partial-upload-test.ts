@@ -41,6 +41,11 @@ async function main() {
       assert.deepEqual(await mark("Page 1 of 4\nSee page 2 of the wording"), ["1", "4"]);
       assert.equal(await mark("See the next page of this schedule"), null);
       assert.equal(await mark("homepage 2 of 4"), null);
+      assert.deepEqual(await mark("Marlowe Shield Plus | Page 2 of 4\nBenefit table"), ["2", "4"], "a footer after the title");
+      // Critic on PR 1065: a contents entry or a cross-reference is not the page's own number.
+      assert.equal(await mark("Contents\nDefinitions ........ Page 5 of 40"), null);
+      assert.equal(await mark("Please read page 3 of 12 of your policy contract carefully"), null);
+      assert.equal(await mark("For exclusions, see Page 3 of 12"), null);
     });
     await client.end();
   } else console.log("(Postgres pattern skipped: set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)");
