@@ -61,3 +61,10 @@ test("a reference document is not asked whose policy it is", () => {
   const page = readFileSync("app/schedule/page.tsx", "utf8");
   assert.match(page, /condition\.owners&&!condition\.reference\?<> · \{canManageList/);
 });
+
+test("a bare not-pay verb is taken off; an abbreviation's point is not a sentence end (Critic #1073 LOWs)", () => {
+  assert.equal(printedExclusion("does not pay for treatment of snoring"), "treatment of snoring");
+  assert.equal(printedExclusion("Cosmetic surgery, e.g. nose reshaping"), "cosmetic surgery, e.g. nose reshaping");
+  assert.equal(printedExclusion("Treatment by Harbour Clinic Pte. Ltd. or its agents"), "treatment by Harbour Clinic Pte. Ltd. or its agents");
+  assert.equal(printedExclusion("Cosmetic treatment. Dental treatment."), "cosmetic treatment\u2026");
+});

@@ -1018,7 +1018,7 @@ export function applyCoverConditions(args:ApplyArgs):ConditionsResult{
  * "a cause the policy names" said nothing a household could use (TE2 r55 #3). */
 const EXCLUSION_HEAD=/^(?:(?:general\s+|specific\s+|policy\s+)?exclusions?|what\s+(?:is|we\s+do)\s+not\s+(?:covered|cover))\s*[:\-\u2013\u2014]?\s*/i;
 const ITEM_MARK=/^(?:\(?[a-z0-9]{1,3}[.)]|[\u2022\u00b7*\-\u2013])\s+/i;
-const NOT_PAY_OPENING=new RegExp(String.raw`^(?:(?:we|the\s+(?:insurer|company)|this\s+(?:policy|plan|cover|benefit)|the\s+(?:policy|plan|cover|benefit)|it)\s+`
+const NOT_PAY_OPENING=new RegExp(String.raw`^(?:(?:(?:we|the\s+(?:insurer|company)|this\s+(?:policy|plan|cover|benefit)|the\s+(?:policy|plan|cover|benefit)|it)\s+)?`
   +String.raw`(?:will|shall|does|do|is|are)\s*(?:not|n[\u2019']t)\s+(?:pay|cover|be\s+liable|provide\s+(?:cover|benefits?))(?:\s+(?:for|in\s+respect\s+of))?`
   +String.raw`|no\s+(?:benefits?|claims?|payments?|cover)\s+(?:is|are|will\s+be|shall\s+be)\s+(?:payable|paid|provided|admitted|covered)(?:\s+(?:for|in\s+respect\s+of|under\s+this\s+(?:policy|plan)))?`
   +String.raw`|(?:(?:this|the)\s+(?:policy|plan|cover)\s+)?excludes?|not\s+covered\s*:?)\s*`,"i");
@@ -1032,7 +1032,7 @@ export function printedExclusion(quote:string|null|undefined):string|null{
   // The first sentence (never cut at a decimal point). Anything cut, a later sentence or words past 140 characters, is
   // marked "…", so an "unless" or "except" the line cannot hold is never passed off as the whole rule: the printed words
   // are one click below it.
-  const sentence=text.split(/\.(?!\d)/)[0].trim().replace(/[,;:\s]+$/,"");
+  const sentence=text.split(/(?<!\b(?:e\.g|i\.e|etc|[Pp]te|[Ll]td|[Cc]o|[Ii]nc|[Nn]o|vs|incl|approx|max|min|[Ss]ec|[Cc]l))\.(?!\d)(?!\s*[a-z])/)[0].trim().replace(/[,;:\s]+$/,"");
   let more=sentence.length<text.replace(/[.\s]+$/,"").length;
   text=sentence;
   if(text.length>140){const cut=text.slice(0,140);text=cut.slice(0,cut.lastIndexOf(" ")>80?cut.lastIndexOf(" "):140).replace(/[,;:\s]+$/,"");more=true;}
