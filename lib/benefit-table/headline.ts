@@ -38,16 +38,16 @@ export function printedBasis(r: Pick<SummaryRow, "figure"> & { benefit?: string;
   // (TE2 on PR 1014); one with a condition word ("for items under 5 years") still is.
   let after = line.slice(m.index + m[0].length);
   const tail = /^\s*,?\s*(?:for|in\s+respect\s+of)\s+(.+)$/is.exec(after);
-  if (tail && !(tail[1].toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).some((w) => TAIL_QUALIFIER.has(w))) after = "";
+  if (tail && (tail[1].match(/[\p{L}\p{N}]+/gu) ?? []).every((w) => /\d/.test(w) || /^\p{Lu}/u.test(w) || TAIL_PLAIN.has(w.toLowerCase()))) after = "";
   const rest = (line.slice(0, m.index) + " " + after).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   if (rest.some((w) => !label.has(w) && !BASIS_FILLER.has(w) && !/^\d+$/.test(w))) return null;
   return m[0].replace(/\s+/g, " ").toLowerCase();
 }
-/** Words that make a "for ..." tail a condition, not a name. */
-const TAIL_QUALIFIER = new Set(["subject", "depreciation", "whichever", "if", "unless", "provided", "within", "under", "over", "less", "lesser", "lower",
-  "higher", "greater", "excluding", "exclude", "excludes", "except", "only", "where", "when", "pro", "rata", "limit", "limited", "maximum", "up", "cap", "capped",
-  "after", "before", "upon", "until", "items", "item", "years", "year", "months", "month", "days", "age", "aged", "older", "rebuild", "rebuilt", "repair", "repaired",
-  "not", "no", "nil", "minus", "deduct", "deducted", "plus", "first", "loss", "damage", "claim", "claims", "condition", "conditions"]);
+/** The plain words a "for ..." tail may hold besides numbers, registrations and printed names: one that only says whose it
+ * is ("for vehicle SBA1234X driven by <name>"). Any other word may be a condition ("for private use", "for named
+ * drivers"), so the page alone says it (Critic on PR 1014: an allow-list, never a deny-list). */
+const TAIL_PLAIN = new Set(["vehicle", "car", "motorcycle", "registration", "reg", "no", "number", "driven", "by", "the", "policy", "holder", "policyholder",
+  "address", "at", "of", "and", "insured", "property", "premises"]);
 /** Words that add nothing to a basis line ("Own damage: paid on the market value basis"). */
 const BASIS_FILLER = new Set(["the", "a", "an", "as", "at", "of", "on", "basis", "pays", "paid", "payable", "is", "will", "be", "benefit", "cover", "section", "part", "item"]);
 /** "pays the market value at the time of loss, as printed"; "pays on a new for old basis, as printed". */

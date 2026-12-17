@@ -68,7 +68,9 @@ test("a row that prints no amount but a basis says the basis in its words; anyth
     "Own damage: market value at the time of loss, subject to the sum insured", "Own damage: market value, pro rata to the sum insured",
     "Own damage: reinstatement cost, if you rebuild within 12 months", "Own damage: reinstatement cost only where rebuilt",
     "Own damage: new for old for items under 5 years", "Contents: Reinstatement basis", "Own damage: market value, for vehicles over 10 years old",
-    "Own damage: agreed value, for drivers aged 25 and above", "Own damage: market value for total loss only"])
+    "Own damage: agreed value, for drivers aged 25 and above", "Own damage: market value for total loss only",
+    "Own damage: market value, for accidents occurring in Singapore", "Own damage: market value, for accidents outside Malaysia", "Own damage: market value, for private use",
+    "Own damage: market value, for named drivers", "Own damage: market value, for each vehicle insured", "Own damage: market value, for authorised repairers"])
     assert.equal(shortFigure(row(q)).note, "no figure printed", q);
   for (const no of ["Own damage: up to market value", "Own damage: market value less excess S$600", "Market value not covered for vehicles over 10 years", "Own damage: 80% of market value", "Own damage: see schedule"])
     assert.equal(shortFigure(row(no)).note, "no figure printed", no);
