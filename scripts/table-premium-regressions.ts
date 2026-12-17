@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { employerPaidLine, employerPaysPremium, firstFourAndMore, premiumsPerYear, tableLeftOutNote, tablePremiumItems, unreadPremiumCovers, type TablePremiumCover, type TablePremiumDocument } from "@/lib/policies/premium-summary";
+import { employerPaidLine, employerPaysPremium, leftOutKeepsTotal, firstFourAndMore, premiumsPerYear, tableLeftOutNote, tablePremiumItems, unreadPremiumCovers, type TablePremiumCover, type TablePremiumDocument } from "@/lib/policies/premium-summary";
 import { checkReading, stackedPremiumLines } from "@/lib/benefit-table/check";
 import { printedDay } from "@/lib/benefit-table/dates";
 
@@ -628,4 +628,11 @@ test("a certificate that plainly prints the employer pays the premium: said so, 
   assert.deepEqual(unreadPremiumCovers([cover({ ...none, doc: "own", product: "Coral Shield" })], [], docs, new Set(), TODAY), [{ name: "Coral Shield", why: "unread" }]);
   assert.equal(tableLeftOutNote([{ name: "Group Hospital and Surgical", why: "employer_paid" }], new Map(), false),
     "The total leaves out Group Hospital and Surgical: its document prints that the employer pays the premium.");
+});
+
+test("an employer-paid or lapsed cover left out does not make the total \"so far\" (TE2 #984 LOW)", () => {
+  assert.equal(leftOutKeepsTotal("employer_paid"), true);
+  assert.equal(leftOutKeepsTotal("lapsed"), true);
+  for (const why of ["unread", "unread_old", "maybe_counted", "not_current"] as const) assert.equal(leftOutKeepsTotal(why), false, why);
+  assert.ok(readFileSync("lib/policies/premium-summary.ts", "utf8").includes("tableLeftOut.every((x) => leftOutKeepsTotal(x.why))"), "complete uses it");
 });
