@@ -34,7 +34,7 @@ const NOT_ADDED = new RegExp(String.raw`${NEG_TOTAL}|\b(?:not|never)\s+(?:been\s
 /** Also a time condition ("once the insurer confirms", "after", "until") and a reason a premium is not counted ("as it is paid
  * from MediSave", "paid by the employer", "its currency is not printed"; not a bare "because": the live 15 Dec line "because the
  * premiums are charged at different frequencies" is only the not-added excuse) (TE2 #972). */
-const KEEPS = /\d|\b(?:waiting|if|unless|only|except|provided|per|limit|cap|excluded?|insurer|once|when|after|before|until|confirm\w*|medisave|employer|currency)\b/i;
+const KEEPS = /\d|\b(?:waiting|if|unless|only|except|provided|per|limit|cap|excluded?|insurer|once|when|after|before|until|confirm\w*|medisave|employer|currency|lapsed?|cancell?ed|ended|expired?|terminated)\b/i;
 export function withoutNotAdded(text: string): string {
   const sentences = text.match(/[^.!?]+[.!?]*\s*/g) ?? [text];
   return sentences.map((sentence) => {
@@ -110,12 +110,16 @@ export function namesOneProduct(message: string, household: { documents: { produ
 /** A next step that asks the household to add the premiums up themselves ("…, then add up each policy's yearly cost
  * yourselves"), once the server's yearly totals are shown: that part goes, the rest of the step stays (live 17 Dec, PR 995
  * recheck). A step that was only that goes whole. Only adding up of premiums or costs, never of a claim or a bill. */
-const ADD_UP_PART = /(?:^|,\s*|\s+)(?:and\s+)?(?:then\s+)?(?:add(?:ing)?\s+(?:them|these|those|it)\s+up|add(?:ing)?\s+up\s+(?:each|every|all|the|your)\b[^.;!?]{0,50}?\b(?:premiums?|costs?|amounts?|figures?))\b[^.;!?]*/i;
+// Only adding up of premiums or costs, and only when nothing follows it in the step: a purpose ("to see your total cover"),
+// a condition ("excluding the one you cancelled", "once they reply") or another use keeps the step whole (Critic #1002).
+const PREMIUM_NOUN = String.raw`(?:premiums?|costs?|contributions?)`;
+const ADD_UP_PREMIUMS = new RegExp(String.raw`(?:^|,\s*|\s+)(?:and\s+)?(?:then\s+)?add(?:ing)?\s+up\s+(?:each|every|all|the|your)\b[^.;!?]{0,50}?\b${PREMIUM_NOUN}\b(?:\s+(?:yourselves|yourself))?\s*[.!]?\s*$`, "i");
+const ADD_THEM_UP = /(?:^|,\s*|\s+)(?:and\s+)?(?:then\s+)?add(?:ing)?\s+(?:them|these|those)\s+up(?:\s+(?:yourselves|yourself))?\s*[.!]?\s*$/i;
 export function withoutAddUpStep(step: string): string {
   if (/\b(?:claims?|bills?|invoices?|receipts?|payouts?)\b/i.test(step)) return step;
-  const m = ADD_UP_PART.exec(step);
+  const m = ADD_UP_PREMIUMS.exec(step) ?? (new RegExp(String.raw`\b${PREMIUM_NOUN}\b`, "i").test(step) ? ADD_THEM_UP.exec(step) : null);
   if (!m) return step;
-  const rest = (step.slice(0, m.index) + step.slice(m.index + m[0].length)).trim();
-  if (!/[a-z]{3}/i.test(rest.replace(/^(?:then|and|to)\b/i, ""))) return "";
+  const rest = step.slice(0, m.index).trim();
+  if (!/[a-z]{3}/i.test(rest)) return "";
   return /[.!?]$/.test(rest) ? rest : rest + ".";
 }

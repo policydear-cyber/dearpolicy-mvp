@@ -113,10 +113,17 @@ async function main() {
     assert.equal(withoutNotAdded("A yearly total is not shown because one premium's currency is not printed."), "A yearly total is not shown because one premium's currency is not printed.");
     assert.equal(withoutNotAdded("The annual amount is not stated for this benefit."), "The annual amount is not stated for this benefit.");
     assert.equal(withoutAddUpStep("Check how often the two Prudential premiums are charged, then add up each policy's yearly cost yourselves."), "Check how often the two Prudential premiums are charged.");
-    assert.equal(withoutAddUpStep("Add them up to get the yearly total."), "");
     assert.equal(withoutAddUpStep("Add up each premium yourselves."), "");
     for (const keep of ["Keep your bills and add them up for the claim.", "Call Prudential to confirm how often the premium is charged.", "Add the rider when you renew.", "Add your spouse to the household.", "Add up the hospital receipts before you claim."])
       assert.equal(withoutAddUpStep(keep), keep, keep);
+    // Critic #1002: no premium word, a purpose, a condition or anything after the adding up: the step stays whole.
+    for (const keep of ["Check each policy's sum insured, then add them up to see your total cover.", "Look at the benefit amounts and add them up for the hospital stay.",
+      "Read each schedule, then add them up, but leave out the rider that lapsed.", "Add up each policy's yearly cost yourselves, excluding the one you cancelled.",
+      "Add up the figures on the schedule to see your deductible.", "Confirm with your insurer, and add them up once they reply.", "Read each schedule, then add them up."])
+      assert.equal(withoutAddUpStep(keep), keep, keep);
+    assert.equal(withoutAddUpStep("Note each premium's frequency, then add them up."), "Note each premium's frequency.");
+    // Critic LOW: a real reason (a lapse) keeps the sentence.
+    assert.equal(withoutNotAdded("A single yearly total for the household is not shown, because one policy lapsed."), "A single yearly total for the household is not shown, because one policy lapsed.");
     const hook = readFileSync("lib/simple-chat/hook.ts", "utf8");
     assert.match(hook, /answer\.nextSteps\?\.length && totals\.length >= chargedPeople\.size/);
     assert.match(hook, /const steps = answer\.nextSteps\.map\(\(t\) => withoutAddUpStep\(t\)\);/);
