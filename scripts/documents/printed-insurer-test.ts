@@ -40,14 +40,17 @@ test("a defined term, a reference or a document title is never the insurer (Crit
 });
 test("the big insurers' own letterheads, and Malaysian and long names, are read (TE2, PR 1040)", () => {
   for (const [text, name] of [["The Great Eastern Life Assurance Company Limited\nPolicy Wording", "Great Eastern Life Assurance Company Limited"],
-    ["AIA Singapore Private Limited\nPolicy Wording\nPage 1\nAIA Singapore Private Limited (Reg. No. 201106386R)", "AIA Singapore Private Limited"],
     ["Tokio Marine Insurans (Malaysia) Berhad\nPolisi", "Tokio Marine Insurans (Malaysia) Berhad"],
     ["Lembah Takaful Berhad (Company No. 12345-X)\nProduct Disclosure", "Lembah Takaful Berhad"],
     ["Kenanga Assurance Berhad (199701234567)\nWording", "Kenanga Assurance Berhad"],
     ["Kestrel Life Insurance Company of Canada\nWording", "Kestrel Life Insurance Company of Canada"]] as const)
     assert.equal(printedInsurer(pages(text)), name, text);
   // A role word inside a sentence is not a role heading (TE2, PR 1040).
-  assert.equal(printedInsurer(pages("AIA Singapore Private Limited\nSection 1. Hospital benefits: we pay the hospital bill.\nPage 1 of 9 AIA Singapore Private Limited (Reg. No. 201106386R)")), "AIA Singapore Private Limited");
+  assert.equal(printedInsurer(pages("Kenanga Insurans Berhad\nSection 1. Hospital benefits: we pay the hospital bill.")), "Kenanga Insurans Berhad");
+  // A name with no insurer word is never taken from the page alone, whatever repeats or registration numbers it has: an
+  // employer or broker prints the same (Critic, PR 1040). Its "Issued by" line still names it.
+  assert.equal(printedInsurer(pages("AIA Singapore Private Limited\nPolicy Wording\nPage 1 of 9 AIA Singapore Private Limited (Reg. No. 201106386R)")), null);
+  assert.equal(printedInsurer(pages("Policy Wording\nIssued by AIA Singapore Private Limited")), "AIA Singapore Private Limited");
   // Still none: a title, a cover kind, "The Company" alone.
   for (const text of ["Contents\nGeneral Definitions\nPart A Benefits", "Insurer: The Company", "Group Term Life Insurance\nSchedule",
     // A company named once at the top with no insurer word is not proof of the insurer (Critic, PR 1040).
@@ -58,7 +61,10 @@ test("the big insurers' own letterheads, and Malaysian and long names, are read 
     // A repeat with no registration cue, or after "Issued to", is the policyholder (Critic, PR 1040).
     "Sunbird Bakery Pte Ltd\nCertificate of Insurance\nMember: Ann Tan\nLife 100,000\nSunbird Bakery Pte Ltd",
     "Sunbird Bakery Pte Ltd\nGroup Term Life\nIssued to Sunbird Bakery Pte Ltd\nMember: Ann Tan",
-    "Sunbird Bakery Pte Ltd\nGroup Term Life\nIssued to Sunbird Bakery Pte Ltd (UEN 201912345K)"])
+    "Sunbird Bakery Pte Ltd\nGroup Term Life\nIssued to Sunbird Bakery Pte Ltd (UEN 201912345K)",
+    "Sunbird Bakery Pte Ltd\nCertificate of Insurance\nPolicyholder: Sunbird Bakery Pte Ltd (UEN 201912345K)",
+    "Sunbird Bakery Pte Ltd\nGroup Term Life\nMember: Ann\nContract holder Sunbird Bakery Pte Ltd UEN 201912345K",
+    "Sunbird Bakery Pte Ltd\nGroup Term Life\nMember Ann\nSunbird Bakery Pte Ltd | Page 1 of 3"])
     assert.equal(printedInsurer(pages(text)), null, text);
 });
 test("the fixed list of insurer names is gone", () => {

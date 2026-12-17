@@ -99,7 +99,6 @@ const TITLE_WORD = /\b(?:certificate|schedule|summary|wording|benefits?|guide|po
 const LAST_WORD = /^(?:insurance|insurans|assurance|life|general|mutual|takaful|insurers?|underwriters?|underwriting|reinsurance|society|fund)\.?$/i;
 const GENERIC_WORD = /^(?:life|insurance|insurans|assurance|general|term|whole|health|group|mutual|takaful|medical|travel|motor|home|reinsurance|underwriting|underwriters?|insurers?|society|fund|friendly)$/i;
 const OTHER_PARTY = /\b(?:policy\s*holder|policyholder|employer|employee|broker|brokers|brokerage|agency|agent|distribut\w*|administ\w*|tpa|hospital|clinic|medical\s+cent(?:re|er)|invoice|receipt|quotation|quote|bank|trading|logistics|consult\w*)\b/i;
-const REGISTRATION_CUE = /\b(?:reg(?:istration|\.)?\s*no\b|registered\s+(?:in|no|number|office)|uen\b|co\.?\s*reg|company\s+(?:no|number|registration)|licensed\s+by|regulated\s+by|authori[sz]ed\s+by|page\s+\d+\s+of\s+\d+)/i;
 const JOIN_WORD = /^(?:of|and|de|du|la|le|&|the|for)$/i;
 export function insurerName(value: string): string | null {
   // A leading "The" and a trailing company number ("(Company No. 12345-X)", "(199701234567)") are not part of the name
@@ -122,21 +121,16 @@ export function printedInsurer(pages: PdfPage[]): string | null {
   const head = letterheadInsurer(pages);
   if (head) { const name = issuer(head) ?? insurerName(head); if (name) return name; }
   for (const page of pages) for (const line of page.text.split("\n")) { const name = issuer(line); if (name) return name; }
-  // A company name among the first lines that the letterhead rule missed ("Insurans") is the insurer. One with no insurer
-  // word ("AIA Singapore Private Limited") only when the document prints it again beside a company-registration cue (a
-  // footer: "Reg. No.", "UEN", "Company No.", "licensed/regulated by", "Page 2 of 9"), never after "to", "for" or "of"
-  // ("Issued to X" is the policyholder): a repeat alone shows a name is prominent, not that it is the insurer. Nothing near
-  // the top may name another party's role, as a heading or a label ("Policyholder", "Tax Invoice", "Hospital:"); a role
-  // word inside a sentence is not one (Critic + TE2, PR 1040). Otherwise none.
+  // A company name among the first lines that the letterhead rule missed ("Insurans") is the insurer when it holds an
+  // insurer word and nothing near the top names another party's role as a heading or label ("Policyholder", "Tax Invoice").
+  // A name with no insurer word ("AIA Singapore Private Limited") is never taken from the page alone: an employer, broker or
+  // hospital prints the same suffix, repeats and registration numbers, so it is left to the full reading or an "Issued by"
+  // line. None is safe here; a wrong insurer is not (Critic, PR 1040).
   const top = (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 12);
   if (top.some((l) => OTHER_PARTY.test(l) && (l.split(/\s+/).length <= 5 || new RegExp(`^\\s*(?:the\\s+|name\\s+of\\s+(?:the\\s+)?)?${OTHER_PARTY.source}(?:\\s+(?:name|details))?\\s*[:\\-\u2013]`, "i").test(l)))) return null;
-  const lines = pages.flatMap((p) => p.text.split("\n"));
   for (const line of top) {
     const name = insurerName(line);
-    if (!name || !COMPANY_SUFFIX.test(name.replace(/\s+of\s+[A-Z][A-Za-z ]+$/, "")) || OTHER_PARTY.test(name)) continue;
-    if (INSURER_WORD.test(name)) return name;
-    const footer = lines.some((l) => { const at = l.indexOf(name); return at >= 0 && l.trim() !== line && REGISTRATION_CUE.test(l) && !/\b(?:to|for|of)\s*$/i.test(l.slice(0, at)); });
-    if (footer) return name;
+    if (name && INSURER_WORD.test(name) && COMPANY_SUFFIX.test(name.replace(/\s+of\s+[A-Z][A-Za-z ]+$/, "")) && !OTHER_PARTY.test(name)) return name;
   }
   return null;
 }
