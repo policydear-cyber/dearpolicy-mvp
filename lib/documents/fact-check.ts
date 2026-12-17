@@ -286,7 +286,9 @@ const ROLE_WORDS: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, 
   // "Annual Premium Statement", "Premium Statement" name it too (TE2 #977 MED: the role, and with it the premium, was lost).
   annual_statement: /\b(?:annual|yearly)\s+(?:policy\s+|premium\s+)?statement\b|\b(?:policy|premium)\s+statement\b|\bstatement\s+of\s+(?:account|premiums?)\b/i,
   policy_wording: /\bpolicy\s+(?:wording|conditions|contract\s+terms)\b|\bterms\s+and\s+conditions\b|\bgeneral\s+(?:provisions|conditions|exclusions)\b|\bdefinitions\b/i,
-  product_summary: /\bproduct\s+summar(?:y|ies)\b/i,
+  // The standard summary sheets of other markets name it too: the EU "Insurance Product Information Document", UK "Key
+  // Facts", Malaysia's "Product Disclosure Sheet", a "Key Information Document" (TE2 round 55 #2).
+  product_summary: /\bproduct\s+summar(?:y|ies)\b|\b(?:insurance\s+)?product\s+information\s+document\b|\bkey\s+(?:facts|information\s+document)\b|\bproduct\s+disclosure\s+sheet\b/i,
   benefit_guide: /\bbenefits?\s+(?:guide|booklet|summary|schedule|table|highlights)\b|\b(?:summary|schedule|table)\s+of\s+benefits\b|\bhighlights\s+of\s+cover\b|\bemployee\s+benefits\b/i,
   brochure: /\bbrochure\b|\bleaflet\b|\bwhy\s+choose\b|\bapply\s+(?:now|today)\b/i,
   policy_illustration: /\b(?:policy|benefit)\s+illustration\b|\billustration\b/i,
@@ -311,8 +313,19 @@ export function titleRoles(pages: Page[], productNames: (string | null | undefin
 }
 const CERTIFICATE_HEADING = /(?<!\b(?:medical|birth|death|marriage|doctor['’]?s?|discharge|vaccination|completion|tax|share|stock|training|attendance|warranty|ownership|registration)[\s-]+)\bcertificate\b(?!\s+(?:of\s+(?:incapacity|attendance|completion|origin|title|registration)))/i;
 /** A role the reader chose that the document's own wording cannot carry is not kept. */
-export function plausibleRole(role: PolicyExtraction["documentRole"], fullText: string, pages?: Page[], productNames: (string | null | undefined)[] = [], insuredNames: string[] = []): PolicyExtraction["documentRole"] {
+/** A form's blank field ("Name of insured person: ________", "Policy number: ..........", "Date of birth: [   ]") prints a
+ * label and no value: no one's particulars (TE2 round 55 #2: every blank claim form lost its role). The label and its
+ * blank are taken out; a field with a value stays. */
+export function withoutBlankFields(text: string): string {
+  // Only a blank that ends its line or is followed by the next label: "Life Assured ........ Mei Tan" is a dot leader
+  // before a value, never a blank.
+  return String(text ?? "").replace(/[A-Za-z][A-Za-z'’ ()/.-]{0,48}?:?[ \t]*(?:_{3,}|\.{5,}|…{2,}|\[[ \t]*\])[_. \t…]*(?=$|\n|[A-Za-z][A-Za-z'’ ()/.-]{0,48}:)/g, " ");
+}
+
+export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: string, pages?: Page[], productNames: (string | null | undefined)[] = [], insuredNames: string[] = []): PolicyExtraction["documentRole"] {
   if (!role) return role;
+  // Particulars and numbers are judged without a form's blank fields; the kind of document by its own words, as printed.
+  const fullText = withoutBlankFields(rawText);
   if (PAYMENT_ROLES.has(role) && !PAYMENT_WORDS.test(fullText)) return null;
   const numbered = /\b(?:policy|certificate|rider)\s+(?:no\.?|number)(?![a-z])/i.test(fullText);
   const particulars = PERSONAL_WORDS.test(fullText) && numbered;
