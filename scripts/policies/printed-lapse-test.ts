@@ -21,6 +21,13 @@ test("not the policy lapsing", () => {
     "This policy lapsed on 1 January 2026.\nYour policy has been reinstated with effect from 15 February 2026.", ""]) assert.equal(one(t), null, t);
 });
 
+test("a schedule's status field for the policy itself (TE2 round 46)", () => {
+  for (const t of ["Policy status: Lapsed on 1 March 2026 for non-payment of premium.", "Plan status - Lapsed on 1 March 2026", "Status of policy: lapsed on 1 March 2026.",
+    "Junior Hospital Plan\nPolicy no. JH-4410\nPolicy status: Lapsed on 1 March 2026 for non-payment of premium.\nAnnual premium: S$300.00", "Contract status Lapsed on 1 March 2026"]) assert.equal(one(t)?.date, "2026-03-01", t);
+  for (const t of ["Rider status: Lapsed on 1 March 2026.", "Benefit status: Lapsed on 1 March 2026", "Policy status: Lapsed on 1 March 2026.\nYour policy has been reinstated with effect from 1 April 2026.",
+    "Policy status: Lapsed on 1 March 2026. The policy remains in force for the basic plan.", "If your policy status: lapsed on 1 March 2026 you must reapply.", "Premium status: Lapsed on 1 March 2026"]) assert.equal(one(t), null, t);
+});
+
 test("a file of several policies: the lapse is only the one its page shows, whatever the label (TE2 #965)", () => {
   const two = (label: string) => printedPolicyLapse([{ page: 1, text: `Duo Care\n${label} EX-1301\nThis policy lapsed on 1 March 2026.` }, { page: 2, text: `Duo Term\n${label} EX-1302\nIn force.` }]);
   for (const label of ["Policy no.", "Contract no.", "Certificate No.", "Ref"]) {

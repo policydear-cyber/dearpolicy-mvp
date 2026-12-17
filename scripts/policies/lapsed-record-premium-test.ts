@@ -65,6 +65,8 @@ async function main() {
       await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,2,$3)", [id, pid, "Example Trio Term\nMonthly premium: USD 53.00"]);
       await query("INSERT INTO premium_records(account_id,policy_id,family_member_id,amount,currency,frequency,source_document_id,source_page,policy_number,product_name) VALUES($1,$2,$3,53,'USD','monthly',$2,2,NULL,'Example Trio Term')", [id, pid, member.id]);
     }
+    // A schedule's status field (TE2 round 46): "Policy status: Lapsed on <date>" is the policy lapsing.
+    await policy("Example Junior Plan", "EX-1404", "Example Junior Plan\nPolicy no. EX-1404\nPolicy status: Lapsed on 1 March 2026 for non-payment of premium.\nMonthly premium: USD 25.00", 25);
     await policy("Example Term Cover", "EX-3003", "Example Term Cover\nPolicy no. EX-3003\nMonthly premium: USD 30.00\nThis policy lapsed on 1 January 2026.\nYour policy has been reinstated with effect from 15 February 2026.", 30);
 
     // Each person on its own, and as a household question reads them (one shared memo; r10 scale budget).
@@ -72,11 +74,12 @@ async function main() {
       const s = await summarisePremiums(id, member, undefined, memo);
       assert.equal(Math.round(s.annual), (140 + 30 + 50 + 11 + 13 + 17 + 19 + 23 + 43 + 53) * 12, JSON.stringify(s.items.map((i) => [i.product_name, i.annual])));
       assert.ok(!s.items.some((i) => i.product_name === "Example CarePlan"), "the lapsed plan is not in the items");
+      assert.ok(!s.items.some((i) => i.product_name === "Example Junior Plan"), "a 'Policy status: Lapsed on' field is a lapse too");
       assert.ok(!s.missing.includes("Example CarePlan"), "it is never called missing: " + JSON.stringify(s.missing));
       assert.ok(s.items.some((i) => i.product_name === "Example Duo Term") && !s.items.some((i) => i.product_name === "Example Duo Care"), "two-policy file: only the lapsed policy is left out");
       assert.ok(s.items.some((i) => i.product_name === "Example Trio Term") && !s.items.some((i) => i.product_name === "Example Trio Care"), "no numbers: the page decides");
       assert.ok(!s.items.some((i) => /Letter Plan|Ceased Plan/.test(i.product_name ?? "")), "lapse letters are left out: " + JSON.stringify(s.items.map((i) => i.product_name)));
-      assert.match(s.note ?? "", /The total leaves out Example (?:Trio Care|CarePlan)[^:]*: their documents print that the policies lapsed\./, "the note says why: " + s.note);
+      assert.match(s.note ?? "", /The total leaves out Example (?:Junior Plan|Trio Care|CarePlan)[^:]*: their documents print that the policies lapsed\./, "the note says why: " + s.note);
       assert.equal(s.complete, true, "a lapsed policy left out does not make the total 'so far'");
       assert.equal(s.uploadCanHelp, false, "no upload ask for a policy its document says lapsed");
     });
