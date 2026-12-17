@@ -24,6 +24,14 @@ test("an Issued by or Underwritten by line names the insurer when there is no le
   assert.equal(printedInsurer(pages("Product Summary\nThis policy is issued by Northgate Assurance plc.")), "Northgate Assurance plc");
   assert.equal(printedInsurer(pages("Product Summary\nInsurer: Kowhai Health Fund")), "Kowhai Health Fund");
 });
+test("a defined term, a reference or a document title is never the insurer (Critic, PR 1040)", () => {
+  for (const line of ["Insurer means the company named in the Schedule", "Insurer shall pay the benefit", "Insurer reserves the right to change the premium rates from time to time",
+    "Insurer: see page 4", "Insurer: Not applicable", "Issued by the Monetary Authority of Singapore guidelines apply", "Insurer: The Company", "Issued by: Head Office"])
+    assert.equal(printedInsurer(pages("Travel Policy Wording\n" + line)), null, line);
+  assert.equal(printedInsurer(pages("Group Life Insurance Certificate\nCertificate no. 12")), null, "a title in the letterhead");
+  assert.equal(printedInsurer(pages("Group Life Insurance Certificate\nIssued by Tasman Life Limited")), "Tasman Life Limited", "the title is skipped, the issuer line is read");
+  assert.equal(printedInsurer(pages("Motor Product Summary\nIssued by Kestrel Underwriting Pte. Ltd.")), "Kestrel Underwriting Pte. Ltd");
+});
 test("the fixed list of insurer names is gone", () => {
   const src = readFileSync("lib/ai/extract-policy.ts", "utf8");
   assert.doesNotMatch(src, /function inferInsurer/);

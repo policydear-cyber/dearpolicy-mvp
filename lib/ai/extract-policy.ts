@@ -88,11 +88,26 @@ export function detectHighConfidenceReferenceRole(pages: PdfPage[]) {
  * "Insurer:" line. A name found anywhere else in the text (a regulator, an assistance service, a reinsurer) is not the
  * insurer; none printed is null (TE2 round 50 #1: a fixed list of eight insurers filed any wording that mentioned the
  * "Prudential Regulation Authority" under Prudential and named no other insurer). */
-const ISSUER_LINE = /^\s*(?:(?:this\s+(?:policy|plan|document)\s+is\s+)?(?:issued|underwritten)\s+by|insurer)\s*[:\-\u2013]?\s+(.{3,70}?)\s*[.,;]?\s*$/i;
-const issuer = (line: string) => { const m = line.match(ISSUER_LINE); return m && /[A-Za-z]{2}/.test(m[1]) ? m[1].trim() : null; };
+const ISSUER_LINE = /^\s*(?:(?:(?:this\s+(?:policy|plan|document)\s+is\s+)?(?:issued|underwritten)\s+by)\s*[:\-\u2013]?|insurer\s*[:\-\u2013])\s+(.{3,70}?)\s*[.,;]?\s*$/i;
+/** A company's name, never a sentence or a title: 1 to 8 words, each capitalised (or a joining word), that name an insurer
+ * ("Insurance", "Takaful", "Mutual") or end in a company suffix ("Ltd", "Berhad", "plc"). A defined term ("Insurer means
+ * the company named in the Schedule"), a reference ("see page 4", "Not applicable") or a document title ("Group Life
+ * Insurance Certificate") is not (Critic, PR 1040). */
+const INSURER_WORD = /\b(?:insurance|assurance|life|general|mutual|takaful|insurers?|underwriters?|reinsurance|health\s+fund|friendly\s+society)\b/i;
+const COMPANY_SUFFIX = /\b(?:ltd|limited|plc|berhad|bhd|inc|incorporated|pte|llc|sa|se|ag|nv|co|company|corporation|corp)\.?$/i;
+const TITLE_WORD = /\b(?:certificate|schedule|summary|wording|benefits?|guide|policy|plan|cover|coverage|terms|conditions|contract|endorsement|notice|statement|brochure|booklet|document|page|section|means|shall|see)\b/i;
+const JOIN_WORD = /^(?:of|and|de|du|la|le|&|the|for)$/i;
+export function insurerName(value: string): string | null {
+  const v = value.trim().replace(/[.,;:]+$/, "");
+  const words = v.split(/\s+/);
+  if (words.length < 1 || words.length > 8 || TITLE_WORD.test(v) || /^(?:the|not|n\/a|none|nil|see|tba|tbc)\b/i.test(v)) return null;
+  if (v.includes(":") || !words.every((w) => JOIN_WORD.test(w) || /^[A-Z0-9(&]/.test(w) || COMPANY_SUFFIX.test(w))) return null;
+  return INSURER_WORD.test(v) || COMPANY_SUFFIX.test(v) ? v : null;
+}
+const issuer = (line: string) => { const m = line.match(ISSUER_LINE); return m ? insurerName(m[1]) : null; };
 export function printedInsurer(pages: PdfPage[]): string | null {
   const head = letterheadInsurer(pages);
-  if (head) return issuer(head) ?? head.trim();
+  if (head) { const name = issuer(head) ?? insurerName(head); if (name) return name; }
   for (const page of pages) for (const line of page.text.split("\n")) { const name = issuer(line); if (name) return name; }
   return null;
 }
