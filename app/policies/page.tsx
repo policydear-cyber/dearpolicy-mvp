@@ -1,6 +1,7 @@
 "use client";
 
 import { BENEFITS_NOTE_KEY, reviewNotes } from "@/lib/documents/review-note";
+import { partialPageLine, type PartialPage } from "@/lib/documents/partial-upload";
 import { isMatchedWording, referenceLinkLine } from "@/lib/policies/reference-link-note";
 import { asksReread } from "@/lib/documents/asks-reread";
 import { Icon } from "@/components/icons";
@@ -75,6 +76,8 @@ type Policy = {
   replaced_by_later?: boolean;
   /** Who was chosen at upload, as chosen (none for "Not sure" or an older upload). */
   upload_choice?: string | null;
+  /** Its first page prints "Page N of M" with N > 1 and it is nobody's own cover (lib/documents/partial-upload.ts). */
+  partial_page?: PartialPage | null;
   /** Cover tiers the document describes (e.g. Employee / Spouse / Child). */
   tier_options?: string[];
   /** Who the document names, and as which tier. */
@@ -768,6 +771,7 @@ export default function PoliciesPage() {
               {missing && <div className="accuracy-warning" data-testid="pages-not-read"><b>{missing.title}</b><span>{missing.what}</span><small>{canManage ? missing.next : OWNER_NEXT}</small>{readAgainButton}</div>}
               {unread && <div className="accuracy-warning" data-testid="pages-not-read-yet"><b>{unread.title}</b><span>{unread.what}</span><small>{canManage ? unread.next : OWNER_NEXT}</small>{!missing && readAgainButton}</div>}
               {part && <div className="accuracy-warning compact partial" data-testid="read-in-part"><span>{part.what}</span><details className="warning-next" open={policy.id === firstReadInPartId}><summary>What can I do?</summary><small>{canManage ? (policy.id === firstReadInPartId ? part.next : part.again) : OWNER_NEXT}</small></details></div>}
+              {!policy.personal_coverage_confirmed && policy.partial_page && policy.processing_status === "ready" && !processing && <div className="accuracy-warning compact partial" data-testid="partial-page"><span>{partialPageLine(policy.partial_page, canManage)}</span></div>}
               {pending && <div className="accuracy-warning" data-testid="cover-reading-pending"><b>Not fully read yet</b><span>{pending.what}</span><small>{canManage ? pending.next : OWNER_NEXT}</small>{!missing && !unread && /Read again/.test(pending.next) && readAgainButton}</div>}
               {/* Worded from what was flagged (lib/documents/review-note.ts), never one fixed sentence for every reason. */}
               {!part && !pending && !processing && policy.needs_review && !policy.processing_error && reviewNotes(policy.review_reason).filter((note) => note.key !== BENEFITS_NOTE_KEY || !benefitsNotReadShown(policy) && !benefitsBeingRead(policy)).map((note) => <div className="accuracy-warning" data-testid={`review-note-${note.key}`} key={note.key}><b>{note.title}</b><span>{[note.what, note.step ? (canManage ? note.step : "Only the household owner can read it again.") : ""].filter(Boolean).join(" ")}</span></div>)}

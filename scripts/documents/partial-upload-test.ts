@@ -1,0 +1,58 @@
+/** A document whose first page prints "Page 2 of 4" is part of one: its card says which part and to upload the whole
+ * document (TE2 round 54 #1). A whole document, a document that is someone's own cover, or "page 1 of 4" says nothing.
+ * The Postgres pattern is checked on a local disposable database when one is set.
+ *   node --import tsx scripts/documents/partial-upload-test.ts */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PAGE_MARK_SQL, partialPage, partialPageLine } from "../../lib/documents/partial-upload";
+
+let passed = 0; const failures: string[] = [];
+const test = async (name: string, fn: () => void | Promise<void>) => { try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${(e as Error).message}`); } };
+
+async function main() {
+  await test("page 2 of 4, nobody's cover: part of a document", () => {
+    assert.deepEqual(partialPage(["2", "4"], false), { page: 2, of: 4 });
+  });
+  await test("page 1, a one-page count, someone's own cover, or a nonsense count: nothing", () => {
+    assert.equal(partialPage(["1", "4"], false), null);
+    assert.equal(partialPage(["2", "4"], true), null);
+    assert.equal(partialPage(["5", "4"], false), null);
+    assert.equal(partialPage(null, false), null);
+  });
+  await test("the card line, owner and member", () => {
+    assert.equal(partialPageLine({ page: 2, of: 4 }, true), "This is page 2 of 4 of a document. Upload the whole document so its cover can be shown.");
+    assert.match(partialPageLine({ page: 2, of: 4 }, false), /^This is page 2 of 4 of a document\. The household owner can upload the whole document/);
+  });
+  await test("the route reads the first stored page's mark and the card shows the line", () => {
+    const route = readFileSync("app/api/policies/route.ts", "utf8");
+    assert.match(route, /regexp_match\(pg\.text,'\$\{PAGE_MARK_SQL\}','i'\) FROM policy_pages pg WHERE pg\.policy_id=p\.id AND pg\.account_id=p\.account_id ORDER BY pg\.page_number LIMIT 1\) AS first_page_mark/);
+    assert.match(route, /partial_page: partialPage\(first_page_mark, rest\.personal_coverage_confirmed\)/);
+    const page = readFileSync("app/policies/page.tsx", "utf8");
+    assert.match(page, /policy\.partial_page && policy\.processing_status === "ready" && !processing && <div className="accuracy-warning compact partial" data-testid="partial-page"><span>\{partialPageLine\(policy\.partial_page, canManage\)\}/);
+  });
+  if (process.env.DEARPOLICY_DISPOSABLE_DB === "1" && process.env.DATABASE_URL) {
+    const { Client } = await import("pg");
+    const client = new Client({ connectionString: process.env.DATABASE_URL });
+    await client.connect();
+    const mark = async (text: string) => (await client.query<{ m: string[] | null }>("SELECT regexp_match($1, $2, 'i') AS m", [text, PAGE_MARK_SQL])).rows[0].m;
+    await test("the Postgres pattern", async () => {
+      assert.deepEqual(await mark("Marlowe Shield Plus\nContinued from page 1\n...\nPage 2 of 4"), ["2", "4"]);
+      assert.deepEqual(await mark("PAGE 3/12"), ["3", "12"]);
+      assert.deepEqual(await mark("Page 1 of 4\nSee page 2 of the wording"), ["1", "4"]);
+      assert.equal(await mark("See the next page of this schedule"), null);
+      assert.equal(await mark("homepage 2 of 4"), null);
+      assert.deepEqual(await mark("Marlowe Shield Plus | Page 2 of 4\nBenefit table"), ["2", "4"], "a footer after the title");
+      // Critic on PR 1065: a contents entry or a cross-reference is not the page's own number.
+      assert.equal(await mark("Contents\nDefinitions ........ Page 5 of 40"), null);
+      assert.equal(await mark("Please read page 3 of 12 of your policy contract carefully"), null);
+      assert.equal(await mark("For exclusions, see Page 3 of 12"), null);
+      // TE2 on PR 1065: "continued on page 2 of 4" on a first page points ahead; it is not this page's number.
+      assert.equal(await mark("Benefits continued on page 2 of 4"), null);
+      assert.deepEqual(await mark("Continued from page 1\nRoom and board S$1,000\nPage 2 of 4"), ["2", "4"], "the page's own footer still counts");
+    });
+    await client.end();
+  } else console.log("(Postgres pattern skipped: set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)");
+  if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
+  console.log(`partial upload: ${passed} passed`);
+}
+void main();
