@@ -69,6 +69,11 @@ export function lapseIsFor(lapse: PrintedLapse | null, item: LapseItem, all: Lap
   return !!ownProduct && here(item) && !items.some((i) => squash(i.product) !== ownProduct && !!squash(i.product) && here(i));
 }
 
+/** A page's lines with a mid-sentence wrap joined (the next line starts in lower case), and a status label printed alone on its
+ * line ("Policy Status" over "Lapsed on 1 March 2026", a form's label column) joined to the value on the next line. */
+const STATUS_LABEL_LINE = /(^|\n)([ \t]*(?:(?:policy|plan|contract|cover(?:age)?)\s+status|status\s+of\s+(?:the\s+)?(?:policy|plan|contract|cover(?:age)?))[ \t]*[:\-–]?)[ \t]*\n(?=[ \t]*lapsed\b)/gi;
+const joined = (text: string) => text.replace(STATUS_LABEL_LINE, "$1$2 ").replace(/\n(?=[ \t]*[a-z])/g, " ");
+
 export function printedPolicyLapse(pages: { page: number; text: string }[]): PrintedLapse | null {
   if (!pages.length) return null;
   const status = printedStatus(pages, null, "9999-12-31");
@@ -81,7 +86,7 @@ export function printedPolicyLapse(pages: { page: number; text: string }[]): Pri
   if (!status.printed) return null;
   const on = String.raw`\s+on\s+` + status.printed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, String.raw`\s+`);
   const said = new RegExp(`(?:${POLICY_LAPSED.source}|${STATUS_LAPSED.source})` + on, "i");
-  const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/));
+  const sentences = pages.flatMap((p) => joined(p.text).split(/\n|(?<=[.!?])\s+/));
   const stated = sentences.find((x) => said.test(x));
   // What lapsed is said before "lapsed", or after it as "in respect of / for / only" a rider or benefit; "...and all
   // benefits ceased" after it is the lapse's effect, not what lapsed (TE2 #965).
@@ -91,6 +96,6 @@ export function printedPolicyLapse(pages: { page: number; text: string }[]): Pri
   if (pages.some((p) => STILL_IN_FORCE.test(p.text))) return null;
   const back = printedReinstatement(pages);
   if (back && status.date && back.iso >= status.date) return null;
-  const home = pages.find((p) => said.test(p.text.replace(/\n(?=[ \t]*[a-z])/g, " ")));
+  const home = pages.find((p) => said.test(joined(p.text)));
   return { date: status.date, printed: status.printed, page: home?.page ?? status.page, pageText: home?.text ?? "" };
 }
