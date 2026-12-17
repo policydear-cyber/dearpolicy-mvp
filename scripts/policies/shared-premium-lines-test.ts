@@ -41,3 +41,7 @@ ok("line under the total", () => {
   assert.equal(sharedWithLine(["Bea"]), "Includes a premium that also covers Bea.");
   assert.equal(sharedWithLine(["Bea", "Cy"]), "Includes a premium that also covers Bea and Cy.");
 });
+ok("also has a policy of their own with no premium printed: no 'No separate premium' (TE2 round 51 #1)", () => {
+  assert.equal(sharedElsewhereHeadline("Tobi", [{ name: "Hospital plan", owner: "Ada" }], true), "Shares a premium counted in Ada’s total.");
+  assert.equal(sharedElsewhereHeadline("Tobi", [{ name: "Hospital plan", owner: "Ada" }]), "No separate premium. Shares a premium counted in Ada’s total.");
+});

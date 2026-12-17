@@ -267,7 +267,7 @@ async function main() {
     // TE #560 N4: a person whose only premium is paid once, or whose premiums are all left out with a reason, is never told none was found.
     assert.match(payments, /p\.oneOff\.length\?"No monthly or yearly total: "/, "a one-off premium is not 'no premium found'");
     // TE2 round 44 #4: and it gets no line that only points at "Not counted in the total" right below.
-    assert.match(payments, /const leftOutOnly=!!p\.note&&!p\.items\.length&&!\(p\.countedElsewhere\?\.length&&!p\.missing\.length\)&&!p\.oneOff\.length&&!p\.employerPaidLine;/);
+    assert.match(payments, /const leftOutOnly=!sharedHeadline&&!!p\.note&&!p\.items\.length&&!\(p\.countedElsewhere\?\.length&&!p\.missing\.length\)&&!p\.oneOff\.length&&!p\.employerPaidLine;/);
     assert.match(payments, /\{!p\.totals\.length&&!leftOutOnly&&<p className="note premium-cost-line">/, "a premium left out with a reason is not 'no premium found'");
     assert.doesNotMatch(payments, /below says why/);
   });

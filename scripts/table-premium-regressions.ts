@@ -614,7 +614,8 @@ test("a person whose only premiums the employer pays is told so in one line (TE2
 
 test("a person whose premium is counted under someone else is told where once, not again in the folded note (TE2 round 50 #3)", () => {
   const page = readFileSync("app/records/page.tsx", "utf8");
-  assert.ok(page.includes('const sharedHeadline=!p.totals.length&&!p.items.length&&!!p.countedElsewhere?.length&&!p.missing.length;'), "the headline case");
+  assert.ok(page.includes('const sharedHeadline=!p.totals.length&&!p.items.length&&!!p.countedElsewhere?.length&&(!p.missing.length||(!p.oneOff.length&&!p.employerPaidLine));'), "the headline case, also beside an own policy with no premium printed (TE2 round 51 #1)");
+  assert.ok(page.includes('sharedHeadline?sharedElsewhereHeadline(person.display_name,p.countedElsewhere!,p.missing.length>0):'), "the headline drops 'No separate premium' when an own premium is missing");
   assert.ok(page.includes('const note=sharedHeadline&&p.elsewhereNote&&p.note?p.note.replace(p.elsewhereNote,"").trim()||null:p.note;'), "its sentence is taken out of the note");
   assert.ok(page.includes('[r.family_member_name,r.policy_number].filter(Boolean).join(" · ")'), "a record linked to no one person names no one");
   assert.ok(!page.includes("Shared family payment") && !page.includes("Not linked to a person"));

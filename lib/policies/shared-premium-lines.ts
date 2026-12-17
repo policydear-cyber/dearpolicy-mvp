@@ -10,13 +10,15 @@ const andList = (xs: string[]) => xs.length <= 1 ? xs.join("") : xs.slice(0, -1)
  * premium for a policy this person is on: a premium filed under another member for the same document or policy, or one
  * filed under no one on a policy they share, counted under its holder or first-linked member (never a printed payer, so
  * never "paid by"). An unknown owner is "another family member", never a made-up name, and is said beside named ones. */
-export function sharedElsewhereHeadline(name: string, elsewhere: { name: string; owner: string }[]): string {
+export function sharedElsewhereHeadline(name: string, elsewhere: { name: string; owner: string }[], ownMissing = false): string {
   const owners = [...new Set(elsewhere.map((c) => c.owner).filter((o) => o && o !== name))];
   const known = owners.filter((o) => o !== FALLBACK), unknown = owners.length > known.length || !owners.length;
   const one = new Set(elsewhere.map((c) => c.name)).size <= 1;
   const whose = [...known, ...(unknown ? [FALLBACK] : [])];
   // Short (DC 16 Dec: no over-explaining): that it is shared, and whose total counts it.
-  return "No separate premium. Shares " + (one ? "a premium" : "premiums") + " counted in " + andList(whose.map((o) => o + "’s")) + (whose.length === 1 ? " total." : " totals.");
+  // A person who also has a policy of their own with no premium printed is not told "No separate premium": that policy is
+  // theirs, and the upload line and folded note below name it (TE2 round 51 #1).
+  return (ownMissing ? "" : "No separate premium. ") + "Shares " + (one ? "a premium" : "premiums") + " counted in " + andList(whose.map((o) => o + "’s")) + (whose.length === 1 ? " total." : " totals.");
 }
 
 type PersonLike = { id: string; display_name: string; premiums: { countedElsewhere?: { name: string; owner: string; paid?: true }[] } };
