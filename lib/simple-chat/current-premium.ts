@@ -119,7 +119,7 @@ export const NOT_STARTED = "next premium, not started yet";
  * a row of its own for that premium, added after every other row so the others keep their ids: "Premium, yearly from 1
  * January 2027 (next premium, not started yet)", from the page that prints it. Before this, "What will Mei's hospital
  * premium be next year?" got no figure and "ask the insurer", though the renewal notice printed S$640 (TE2 17 Dec,
- * pr1024-simple.md Q1/Q2). Today's premium row is left as it is. Same guards as useStartedPremium: a schedule, certificate,
+ * pr1024-simple.md Q1/Q2). Today's premium row is left as it is. Same guards as useStartedPremium, and the record names the row's own product: a schedule, certificate,
  * renewal notice, endorsement or letter; currency stated; not one-off; one premium for the row's plan; a page that prints
  * it. Otherwise nothing is added. Returns the rows added. */
 export function addNextPremiumRows(rows: ChatRow[], found: readonly Found[], upcoming: ReadonlyMap<string, readonly PremiumItem[] | null>, household: Household, todayIso: string): ChatRow[] {
@@ -129,7 +129,9 @@ export function addNextPremiumRows(rows: ChatRow[], found: readonly Found[], upc
     const items = (upcoming.get(row.personId) ?? []).filter((i) => numberOf(i.policy_number) === number && i.policy_id !== documentId);
     const startOf = (i: PremiumItem) => iso(i.period_start) ?? iso((i as { document_start?: string | null }).document_start);
     const usable = items.filter((i) => { const s = startOf(i); return !!s && s > todayIso && PREMIUM_NOW_ROLES.has(i.source_role ?? "") && i.currencyStated && !i.oneOff && !i.shortPeriod && !i.unclearFrequency; });
-    const named = usable.length === 1 ? usable : usable.filter((i) => !!key(i.product_name) && [row.cover, row.product].some((n) => key(n) === key(i.product_name)));
+    // This plan's own next premium only, by the product its record names (Critic and TE2 #1031: never a rider's or the base
+    // plan's on the other's row); a record naming no product adds nothing.
+    const named = usable.filter((i) => !!key(i.product_name) && [row.cover, row.product].some((n) => key(n) === key(i.product_name)));
     if (named.length !== 1) continue;
     const i = named[0];
     const docIndex = household.documents.findIndex((d) => d.policyId === i.policy_id);
@@ -139,7 +141,7 @@ export function addNextPremiumRows(rows: ChatRow[], found: readonly Found[], upc
     if (!doc || !page) continue;
     // One row per premium: two rows of one policy (a plan read as two covers) name it once.
     if ([...rows, ...added].some((o) => o.source.documentId === doc.policyId && o.figure.kind === "printed" && o.figure.amount === i.amount && o.personId === row.personId && o.benefit.includes(NOT_STARTED))) continue;
-    const next: ChatRow = { ...row, id: `R${rows.length + 1}`, benefit: `Premium${i.frequency ? `, ${i.frequency.toLowerCase()}` : ""} from ${longDate(startOf(i)!)} (${NOT_STARTED})`,
+    const next: ChatRow = { ...row, id: `R${Math.max(0, ...rows.map((o) => Number(o.id.slice(1)) || 0)) + 1}`, benefit: `Premium${i.frequency ? `, ${i.frequency.toLowerCase()}` : ""} from ${longDate(startOf(i)!)} (${NOT_STARTED})`,
       figure: { kind: "printed", amount: i.amount, currency: i.currency, unit: "lump_sum" }, conditions: [],
       source: { documentId: doc.policyId, document: doc.name, page: page.page, excerpt: printingLine(page.text, i.amount, i.currency)! }, docIndex, baseDocIndex: null };
     delete next.fromSettings;

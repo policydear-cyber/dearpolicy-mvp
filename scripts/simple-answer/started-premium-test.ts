@@ -164,11 +164,16 @@ async function main() {
   });
   await test("control: no next premium is added from a receipt, an unprinted figure, another number, or a premium Payments does not name", () => {
     const h = house({ renewalStart: "2027-01-01" }), table = tableOf(h);
-    for (const up of [[item({ period_start: "2027-01-01", source_role: "premium_receipt" })], [item({ period_start: "2027-01-01", amount: 99 })], [item({ period_start: "2027-01-01", policy_number: "TA-55555" })], [], null]) {
+    for (const up of [[item({ period_start: "2027-01-01", source_role: "premium_receipt" })], [item({ period_start: "2027-01-01", product_name: "Example Waiver Rider" })], [item({ period_start: "2027-01-01", product_name: null })], [item({ period_start: "2027-01-01", amount: 99 })], [item({ period_start: "2027-01-01", policy_number: "TA-55555" })], [], null]) {
       const rows = chatRows(table, h), n = rows.length;
       addNextPremiumRows(rows, rowsWithLaterPaper(rows, table, h, TODAY, "next"), new Map([["p1", up]]), h, TODAY);
       assert.equal(rows.length, n, JSON.stringify(up));
     }
+    // The rider's own row is never given the plan's next premium (Critic #1031).
+    const rows = chatRows(table, h), found = rowsWithLaterPaper(rows, table, h, TODAY, "next"), n = rows.length;
+    const rider = [{ ...found[0], row: { ...found[0].row, cover: "Example Waiver Rider", product: "Example Waiver Rider" } }];
+    addNextPremiumRows(rows, rider, new Map([["p1", [item({ period_start: "2027-01-01" })]]]), h, TODAY);
+    assert.equal(rows.length, n, "rider row: nothing added");
     // A renewal that has started is not a next premium.
     const started = house(), t2 = tableOf(started);
     assert.equal(rowsWithLaterPaper(chatRows(t2, started), t2, started, TODAY, "next").length, 0);
