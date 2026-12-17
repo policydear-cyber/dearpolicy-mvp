@@ -10,7 +10,7 @@ import { useCanManageHousehold } from "@/components/household-role";
 import { useLockedUploads } from "@/components/unread-uploads";
 import { firstYearNote, plainFigure, premiumFigure } from "@/lib/benefit-table/first-year-note";
 import { isPremiumRow, premiumLineFigure, premiumOnCard } from "@/lib/benefit-table/premium-row";
-import { sharedPolicyPremiums } from "@/lib/benefit-table/policy-premium";
+import { premiumHowOften, sharedPolicyPremiums } from "@/lib/benefit-table/policy-premium";
 import { earlierScheduleLine } from "@/lib/benefit-table/earlier-schedule";
 import { benefitNames, bySection, hidesNoSumLine, keyBenefits, money, noSumText, shortFigure, splitRowDetail, type SummaryRow } from "@/lib/benefit-table/headline";
 import { rowsForCover } from "@/lib/benefit-table/cover-rows";
@@ -98,7 +98,7 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
   // A premium whose line and page state no currency claims none, never a bare "$" (Critic R374 L1).
   const premiumCode=cover.premiumCurrency===undefined?cover.currency:cover.premiumCurrency;
   // One policy premium line attached to several covers is said once, for all of them (round 41 #3, lib/benefit-table/policy-premium.ts).
-  const premium=cover.premium!=null&&policyPremium?.kind!=="again"?`${premiumFigure(cover.premium,premiumCode)}${cover.premiumFrequency?` ${cover.premiumFrequency}`:""}${policyPremium?.kind==="whole"?`, for ${policyPremium.count===2?"both":"all "+policyPremium.count} covers`:""}`:null;
+  const premium=cover.premium!=null&&policyPremium?.kind!=="again"?`${premiumFigure(cover.premium,premiumCode)}${cover.premiumFrequency?` ${premiumHowOften(cover.premiumFrequency)}`:""}${policyPremium?.kind==="whole"?`, for ${policyPremium.count===2?"both":"all "+policyPremium.count} covers`:""}`:null;
   // A row that is the premium charged is not one of the cover's benefits: it shows as a quiet line on the card (or not
   // again where the card's own premium line already says it), and the benefits are the other rows (round 18,
   // lib/benefit-table/premium-row.ts).
