@@ -4,6 +4,7 @@ import type { PdfPage } from "@/lib/documents/pdf";
 import { UNTRUSTED_DOCUMENT_NOTICE, cachedReading, delimitDocument, readingModelIdentity } from "@/lib/documents/evidence";
 import { deterministicDocumentRole, personalDocumentTitle } from "@/lib/documents/intelligence";
 import { correspondenceRole } from "@/lib/documents/messy";
+import { letterheadInsurer } from "@/lib/documents/fact-check";
 
 const CoverageSchema = z.object({
   category: z.string(),
@@ -82,19 +83,59 @@ export function detectHighConfidenceReferenceRole(pages: PdfPage[]) {
   return null;
 }
 
-function inferInsurer(text: string) {
-  const candidates: Array<[RegExp, string]> = [
-    [/\bsinglife\b/i, "Singlife"],
-    [/\bsingapore life ltd\b/i, "Singlife"],
-    [/\bAIA\b/i, "AIA"],
-    [/\bprudential\b/i, "Prudential"],
-    [/\bgreat eastern\b/i, "Great Eastern"],
-    [/\bincome insurance\b|\bntuc income\b/i, "Income Insurance"],
-    [/\bmanulife\b/i, "Manulife"],
-    [/\bFWD\b/i, "FWD"],
-    [/\bHSBC Life\b/i, "HSBC Life"],
-  ];
-  return candidates.find(([pattern]) => pattern.test(text))?.[1] ?? null;
+/** The insurer as the document itself prints it, never guessed from a list of names: the letterhead (a line near the top
+ * that names an insurer, lib/documents/fact-check.ts letterheadInsurer), or else an "Issued by" / "Underwritten by" /
+ * "Insurer:" line. A name found anywhere else in the text (a regulator, an assistance service, a reinsurer) is not the
+ * insurer; none printed is null (TE2 round 50 #1: a fixed list of eight insurers filed any wording that mentioned the
+ * "Prudential Regulation Authority" under Prudential and named no other insurer). */
+const ISSUER_LINE = /^\s*(?:(?:(?:this\s+(?:policy|plan|document)\s+is\s+)?(?:issued|underwritten)\s+by)\s*[:\-\u2013]?|insurer\s*[:\-\u2013])\s+(.{3,70}?)\s*[.,;]?\s*$/i;
+/** A company's name, never a sentence or a title: 1 to 8 words, each capitalised (or a joining word), that name an insurer
+ * ("Insurance", "Takaful", "Mutual") or end in a company suffix ("Ltd", "Berhad", "plc"). A defined term ("Insurer means
+ * the company named in the Schedule"), a reference ("see page 4", "Not applicable") or a document title ("Group Life
+ * Insurance Certificate") is not (Critic, PR 1040). */
+const INSURER_WORD = /\b(?:insurance|insurans|assurance|life|general|mutual|takaful|insurers?|underwriters?|reinsurance|health\s+fund|friendly\s+society)\b/i;
+const COMPANY_SUFFIX = /\b(?:ltd|limited|plc|berhad|bhd|inc|incorporated|pte|llc|sa|se|ag|nv|co|company|corporation|corp)\.?$/i;
+const TITLE_WORD = /\b(?:certificate|schedule|summary|wording|benefits?|guide|policy|plan|cover|coverage|terms|conditions|contract|endorsement|notice|statement|brochure|booklet|document|page|section|means|shall|see)\b/i;
+const LAST_WORD = /^(?:insurance|insurans|assurance|life|general|mutual|takaful|insurers?|underwriters?|underwriting|reinsurance|society|fund)\.?$/i;
+const GENERIC_WORD = /^(?:life|insurance|insurans|assurance|general|term|whole|health|group|mutual|takaful|medical|travel|motor|home|reinsurance|underwriting|underwriters?|insurers?|society|fund|friendly)$/i;
+const OTHER_PARTY = /\b(?:policy\s*holder|policyholder|employer|employee|broker|brokers|brokerage|agency|agent|distribut\w*|administ\w*|tpa|hospital|clinic|medical\s+cent(?:re|er)|invoice|receipt|quotation|quote|bank|trading|logistics|consult\w*)\b/i;
+const INTERMEDIARY = /\b(?:brokers?|brokerage|broking|agency|agencies|agents?|advis[eo]rs?|advisory|consultants?|consulting|consultancy|intermediar(?:y|ies)|tpa|third\s+party\s+administrators?|administrators?)\b/i;
+const JOIN_WORD = /^(?:of|and|de|du|la|le|&|the|for)$/i;
+export function insurerName(value: string): string | null {
+  // A leading "The" and a trailing company number ("(Company No. 12345-X)", "(199701234567)") are not part of the name
+  // (TE2, PR 1040); "of <place>" after a company word ("... Insurance Company of Canada") is read without the place.
+  const v = value.trim().replace(/[.,;:]+$/, "").replace(/\s*\((?:company\s+|co\.?\s*|reg(?:istration|\.)?\s*)?(?:no\.?\s*)?[\d][\d\s-]*[a-z]?\)$/i, "").replace(/^[Tt]he\s+(?=[A-Z])/, "");
+  const core = v.replace(/\s+of\s+[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+)?$/, (m) => COMPANY_SUFFIX.test(v.slice(0, v.length - m.length).split(/\s+/).pop() ?? "") ? "" : m);
+  const words = core.split(/\s+/);
+  if (words.length < 1 || words.length > 8 || TITLE_WORD.test(v) || /^(?:the|not|n\/a|none|nil|see|tba|tbc)\b/i.test(v)) return null;
+  // An intermediary is never the insurer, whatever insurer word its own name holds ("... Insurance Brokers Pte Ltd").
+  if (INTERMEDIARY.test(v)) return null;
+  if (v.includes(":") || !words.every((w) => JOIN_WORD.test(w) || /^[A-Z0-9(&]/.test(w) || COMPANY_SUFFIX.test(w))) return null;
+  // The name ends as a name ends: an insurer word or a company suffix ("... Insurance", "... Berhad"), never "Table",
+  // "Form" or "Quotation"; and holds a word of its own, so "Life Insurance" or "Term Life Assurance" alone is a kind of
+  // cover, not an insurer (Critic, PR 1040).
+  const last = words[words.length - 1];
+  if (!LAST_WORD.test(last) && !COMPANY_SUFFIX.test(last)) return null;
+  if (!words.some((w) => !GENERIC_WORD.test(w.replace(/[().,]/g, "")) && !JOIN_WORD.test(w) && !COMPANY_SUFFIX.test(w))) return null;
+  return INSURER_WORD.test(core) || COMPANY_SUFFIX.test(core) ? v : null;
+}
+const issuer = (line: string) => { const m = line.match(ISSUER_LINE); return m ? insurerName(m[1]) : null; };
+export function printedInsurer(pages: PdfPage[]): string | null {
+  const head = letterheadInsurer(pages);
+  if (head) { const name = issuer(head) ?? insurerName(head); if (name) return name; }
+  for (const page of pages) for (const line of page.text.split("\n")) { const name = issuer(line); if (name) return name; }
+  // A company name among the first lines that the letterhead rule missed ("Insurans") is the insurer when it holds an
+  // insurer word and nothing near the top names another party's role as a heading or label ("Policyholder", "Tax Invoice").
+  // A name with no insurer word ("AIA Singapore Private Limited") is never taken from the page alone: an employer, broker or
+  // hospital prints the same suffix, repeats and registration numbers, so it is left to the full reading or an "Issued by"
+  // line. None is safe here; a wrong insurer is not (Critic, PR 1040).
+  const top = (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 12);
+  if (top.some((l) => OTHER_PARTY.test(l) && (l.split(/\s+/).length <= 5 || new RegExp(`^\\s*(?:the\\s+|name\\s+of\\s+(?:the\\s+)?)?${OTHER_PARTY.source}(?:\\s+(?:name|details))?\\s*[:\\-\u2013]`, "i").test(l)))) return null;
+  for (const line of top) {
+    const name = insurerName(line);
+    if (name && INSURER_WORD.test(name) && COMPANY_SUFFIX.test(name.replace(/\s+of\s+[A-Z][A-Za-z ]+$/, "")) && !OTHER_PARTY.test(name)) return name;
+  }
+  return null;
 }
 
 function inferProducts(text: string) {
@@ -140,7 +181,7 @@ export function buildCodeOnlyExtraction(pages: PdfPage[]): PolicyExtraction {
     documentType: role ? role.replace(/_/g, " ") : "Document",
     documentRole: role,
     documentNotes: ["DearPolicy read this document's text and tables with plain code because its reading service was unavailable. Who it covers and the cover amounts are read when it tries again."],
-    insurer: inferInsurer(text),
+    insurer: printedInsurer(pages),
     productName: inferProductName(text),
     productsMentioned: inferProducts(text),
     policyNumber,
@@ -168,7 +209,7 @@ export function buildDeterministicReferenceExtraction(pages: PdfPage[], role: No
     documentType: role === "product_summary" ? "Product Summary" : role === "benefit_guide" ? "Benefit Summary / Guide" : role === "policy_wording" ? "Policy Wording" : "Reference Document",
     documentRole: role,
     documentNotes: ["DearPolicy classified this as a generic reference document without using the local chat model.", "Generic reference documents do not establish personal policy ownership."],
-    insurer: inferInsurer(text),
+    insurer: printedInsurer(pages),
     productName,
     productsMentioned: inferProducts(text),
     policyNumber: null,

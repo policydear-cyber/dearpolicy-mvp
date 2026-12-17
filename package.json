@@ -195,6 +195,7 @@
     "home:ask-examples-test": "node --import tsx scripts/home/ask-examples-test.ts",
     "schedule:retry-outcome-test": "node --import tsx scripts/schedule/retry-outcome-test.ts",
     "documents:review-note-test": "node --import tsx scripts/documents/review-note-test.ts",
+    "documents:printed-insurer-test": "node --import tsx scripts/documents/printed-insurer-test.ts",
     "documents:asks-reread-test": "node --import tsx scripts/documents/asks-reread-test.ts",
     "documents:ocr-not-read-test": "node --import tsx --test scripts/documents/ocr-not-read-test.ts",
     "ocr:openai-test": "node --import tsx scripts/ocr-openai-regressions.ts",
