@@ -64,7 +64,10 @@ test("the big insurers' own letterheads, and Malaysian and long names, are read 
     "Sunbird Bakery Pte Ltd\nGroup Term Life\nIssued to Sunbird Bakery Pte Ltd (UEN 201912345K)",
     "Sunbird Bakery Pte Ltd\nCertificate of Insurance\nPolicyholder: Sunbird Bakery Pte Ltd (UEN 201912345K)",
     "Sunbird Bakery Pte Ltd\nGroup Term Life\nMember: Ann\nContract holder Sunbird Bakery Pte Ltd UEN 201912345K",
-    "Sunbird Bakery Pte Ltd\nGroup Term Life\nMember Ann\nSunbird Bakery Pte Ltd | Page 1 of 3"])
+    "Sunbird Bakery Pte Ltd\nGroup Term Life\nMember Ann\nSunbird Bakery Pte Ltd | Page 1 of 3",
+    // An intermediary is never the insurer (Critic, PR 1040).
+    "Sunbird Bakery Insurance Brokers Pte Ltd\nQuotation", "Marsh Insurance Brokers Pte Ltd\nBroker Slip", "Policy Wording\nIssued by Tern Insurance Agency Pte Ltd",
+    "Policy Wording\nInsurer: Kite Life Insurance Advisers Ltd"])
     assert.equal(printedInsurer(pages(text)), null, text);
 });
 test("the fixed list of insurer names is gone", () => {

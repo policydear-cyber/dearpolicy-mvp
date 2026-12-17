@@ -99,6 +99,7 @@ const TITLE_WORD = /\b(?:certificate|schedule|summary|wording|benefits?|guide|po
 const LAST_WORD = /^(?:insurance|insurans|assurance|life|general|mutual|takaful|insurers?|underwriters?|underwriting|reinsurance|society|fund)\.?$/i;
 const GENERIC_WORD = /^(?:life|insurance|insurans|assurance|general|term|whole|health|group|mutual|takaful|medical|travel|motor|home|reinsurance|underwriting|underwriters?|insurers?|society|fund|friendly)$/i;
 const OTHER_PARTY = /\b(?:policy\s*holder|policyholder|employer|employee|broker|brokers|brokerage|agency|agent|distribut\w*|administ\w*|tpa|hospital|clinic|medical\s+cent(?:re|er)|invoice|receipt|quotation|quote|bank|trading|logistics|consult\w*)\b/i;
+const INTERMEDIARY = /\b(?:brokers?|brokerage|broking|agency|agencies|agents?|advis[eo]rs?|advisory|consultants?|consulting|consultancy|intermediar(?:y|ies)|tpa|third\s+party\s+administrators?|administrators?)\b/i;
 const JOIN_WORD = /^(?:of|and|de|du|la|le|&|the|for)$/i;
 export function insurerName(value: string): string | null {
   // A leading "The" and a trailing company number ("(Company No. 12345-X)", "(199701234567)") are not part of the name
@@ -107,6 +108,8 @@ export function insurerName(value: string): string | null {
   const core = v.replace(/\s+of\s+[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+)?$/, (m) => COMPANY_SUFFIX.test(v.slice(0, v.length - m.length).split(/\s+/).pop() ?? "") ? "" : m);
   const words = core.split(/\s+/);
   if (words.length < 1 || words.length > 8 || TITLE_WORD.test(v) || /^(?:the|not|n\/a|none|nil|see|tba|tbc)\b/i.test(v)) return null;
+  // An intermediary is never the insurer, whatever insurer word its own name holds ("... Insurance Brokers Pte Ltd").
+  if (INTERMEDIARY.test(v)) return null;
   if (v.includes(":") || !words.every((w) => JOIN_WORD.test(w) || /^[A-Z0-9(&]/.test(w) || COMPANY_SUFFIX.test(w))) return null;
   // The name ends as a name ends: an insurer word or a company suffix ("... Insurance", "... Berhad"), never "Table",
   // "Form" or "Quotation"; and holds a word of its own, so "Life Insurance" or "Term Life Assurance" alone is a kind of
