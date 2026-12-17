@@ -76,7 +76,14 @@ export type PolicyDate = {
   renewal: { paidOn: string | null; paidText: string | null; until: string | null; untilText: string | null; documentId: string | null } | null;
   /** Set when one of its documents prints more than one of the person's policies: "I didn't renew it" is not offered. */
   severalPolicies?: boolean;
+  /** Set when the policy's printed term, from its first start to its last end, is a short one (a single trip): once it has
+   * passed, Home asks whether it ended, never whether it was renewed (TE2 round 53 #2). Its status is unchanged: every
+   * policy stays in force until the household says otherwise (DC, 31 Oct). `startedText` is its first printed start. */
+  shortTerm?: true; startedText?: string | null;
 };
+/** At most this many days from a policy's printed start to its end is a short term (a trip), as the benefit table's
+ * SHORT_TERM_DAYS (lib/benefit-table/assemble.ts). */
+const SHORT_TERM_DAYS = 183;
 
 /** How many days ahead an end date counts as soon (a renewal notice usually comes a month or two before). */
 export const ENDS_SOON_DAYS = 60;
@@ -176,8 +183,18 @@ export function policyDates(contract: DatedContract, covers: DatedCover[], payme
   // a cover that ends sooner when the same cover runs on to the policy's last date.
   for (const e of ends) if (e.day === last.day) soonerByName.delete(e.name);
   const sooner = [...soonerByName].map(([name, day]) => ({ name, endsOn: isoOf(day), endsText: dayText(day), ended: day < today })).sort((a, b) => a.endsOn.localeCompare(b.endsOn));
+  // Only the start of what runs to that last end: the covers printed with it, else the document that printed the end itself.
+  // A late rider's or an endorsement's own start is not the policy's, so a yearly policy is never read as short (Critic #1060).
+  // Every one of them must print its start: one that prints none may have started long before (Critic #1060).
+  const toLast = own.filter((c) => dayOf(c.endDate) === last.day);
+  const ownStarts = toLast.every((c) => dayOf(c.startDate) != null) ? toLast.map((c) => dayOf(c.startDate)!) : [];
+  const unknownStart = toLast.length > 0 && !ownStarts.length;
+  const endDoc = ownStarts.length || unknownStart || last.page != null ? null : contract.documents.find((d) => d.id === last.documentId && dayOf(d.renewal_or_expiry_date) === last.day);
+  const fromDoc = endDoc ? dayOf(endDoc.effective_date) : null;
+  const first = ownStarts.length ? Math.min(...ownStarts) : fromDoc;
+  const short = first != null && last.day >= first && last.day - first <= SHORT_TERM_DAYS ? { shortTerm: true as const, startedText: dayText(first) } : {};
   const daysLeft = last.day - today;
-  const dated = { endsOn: isoOf(last.day), endsText: dayText(last.day), source: { documentId: last.documentId, page: last.page }, daysLeft, sooner };
+  const dated = { endsOn: isoOf(last.day), endsText: dayText(last.day), source: { documentId: last.documentId, page: last.page }, daysLeft, sooner, ...short };
   if (daysLeft >= 0) return { ...base, ...dated, state: daysLeft <= ENDS_SOON_DAYS ? "ends_soon" : "until", renewal: null };
   const proof = renewalAfter(payments.filter((row) => sameContract(contract, row)), last.day);
   if (!proof) return { ...base, ...dated, state: notRenewed?.has(`${contract.id}|${isoOf(last.day)}`) ? "not_renewed" : "renewal_due", renewal: null };
