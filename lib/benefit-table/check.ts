@@ -2502,8 +2502,12 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     if (!FIGURED.includes(pays)) value = null;
     // A limit's period ("up to $20,000 a year") is kept when the row's own printed words say it: an annual limit is not a
     // total (TE2 round 41 #1). A payment's period is the reader's, as before.
+    // A limit the reader left without a period takes the one printed for that very figure, when exactly one is (TE2 on #996:
+    // "up to HK$500,000 a year" showed as a plain limit).
+    const printedPeriods = pays === "up_to" && b.period == null ? PERIODS.filter((p) => limitPeriodPrinted(p, ownRow.text ?? source.excerpt, value)) : [];
     const period = (PERIODS as readonly string[]).includes(b.period as string)
-      ? (pays === "per_period" ? b.period! : pays === "up_to" && limitPeriodPrinted(b.period!, ownRow.text ?? source.excerpt, value) ? b.period! : null) : null;
+      ? (pays === "per_period" ? b.period! : pays === "up_to" && limitPeriodPrinted(b.period!, ownRow.text ?? source.excerpt, value) ? b.period! : null)
+      : printedPeriods.length === 1 ? printedPeriods[0] : null;
     if (pays === "per_period" && !period) { out.dropped.push({ what: label, why: "payment with no period" }); continue; }
     const basis = (BASES as readonly string[]).includes(b.basis as string) ? b.basis! : null;
     let percentOf = pays === "percent" && (PERCENT_OF as readonly string[]).includes(b.percentOf as string) ? b.percentOf! : null;
