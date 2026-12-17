@@ -253,7 +253,10 @@ export function withoutShownParts<U extends {section:{section?:string|null;colum
   // One line of a table holds several parts: a part that is a column of it ("Death benefit (Guaranteed)") or that has its own
   // heading is the shown row only when that row is named by the heading's words; another column or heading of the same line
   // is still a part not shown (Live tester #985: an illustration's guaranteed death benefit was dropped beside a premium row).
-  const words=(t:string)=>norm(t).split(" ").filter(w=>w.length>=3);
+  // A heading's filler words ("Section 2 -", "Benefit", "Part", "Cover") and numbers don't name anything: a heading that
+  // adds only them is still the row's own (TE2 #993).
+  const FILLER=new Set(["section","part","benefit","benefits","cover","covers","the","and","for","of"]);
+  const words=(t:string)=>norm(t).split(" ").filter(w=>w.length>=3&&!/^\d+$/.test(w)&&!FILLER.has(w));
   const named=(heading:string,label:string)=>{const h=words(heading),l=new Set(words(label));return h.length>0&&h.every(w=>l.has(w));};
   return parts.filter(u=>{const t=u.source?norm(u.source.excerpt??""):"";if(t.length<15||u.section.column)return true;
     return !shown.some(x=>x.source.documentId===u.source!.documentId&&x.source.page===u.source!.page&&same(t,norm(x.source.excerpt))&&(!u.section.section||named(u.section.section,x.label)));});
