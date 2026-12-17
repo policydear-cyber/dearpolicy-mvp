@@ -18,7 +18,12 @@ type RowLike = SummaryRow & { source: Source };
 export function restatesSum(cover: CoverLike, rows: RowLike[], person: string): boolean {
   if (rows.length !== 1 || cover.sumInsured == null) return false;
   const r = rows[0];
-  if (r.pays !== "amount" || r.figure.kind !== "printed" || r.figure.unit !== "lump_sum" || r.figure.period) return false;
+  if (r.figure.kind !== "printed" || r.figure.period) return false;
+  // A plain amount, or a limit the row prints "up to" (a hospital plan's one limit): the card then says "Up to" too
+  // (sumUpTo). A limit Coverage shows without "Up to" (an own share: a deductible) is never folded.
+  const plain = r.pays === "amount" && r.figure.unit === "lump_sum";
+  const upTo = r.pays === "up_to" && r.figure.unit === "up_to" && shortFigure(r).text.startsWith("Up to ");
+  if (!plain && !upTo) return false;
   if (r.figure.amount !== cover.sumInsured || (r.figure.currency ?? null) !== (cover.currency ?? null)) return false;
   if (r.source.documentId !== cover.source.documentId || r.source.page !== cover.source.page) return false;
   if (r.qualifier || r.fromDay != null || r.maxDays != null || r.valueAt || r.percent != null || r.base || r.combinedLimit || r.coverEnded || r.notInForce) return false;
@@ -39,4 +44,10 @@ export function restatesSum(cover: CoverLike, rows: RowLike[], person: string): 
  * says every word the row said (round 15: "A waiting period of 90 days applies" stays, under the card's figure). */
 export function sumConditions(row: SummaryRow): { line: string; long: string[] } {
   return splitRowDetail(row);
+}
+
+/** Whether the card's sum insured stands for a row restatesSum folds that prints the figure as a limit ("Up to S$25,000"):
+ * the card then shows "Up to" before it, so the one line says every word the row said (TE2 round 40 #4). */
+export function sumUpTo(cover: CoverLike, rows: RowLike[], person: string): boolean {
+  return restatesSum(cover, rows, person) && rows[0].figure.kind === "printed" && rows[0].figure.unit === "up_to";
 }
