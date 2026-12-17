@@ -200,6 +200,13 @@ async function unitControls() {
   const roleNamed = [{ pageNumber: 1, text: "ANNUAL STATEMENT SAVER - POLICY SCHEDULE\nPolicy number\tABC-1234\nInsured person: Tan Mei Ling\nAnnual premium S$1,200 paid by GIRO" }];
   assert.equal(FC.plausibleRole("annual_statement", roleNamed[0].text, roleNamed, ["Annual Statement Saver"]), null, "a product called \"Annual Statement Saver\" does not make its schedule an annual statement");
   assert.equal(FC.plausibleRole("personal_schedule", roleNamed[0].text, roleNamed, ["Annual Statement Saver"]), "personal_schedule");
+  // TE2 #977 MED: "Annual Premium Statement" names an annual statement; its premium was lost with the role.
+  for (const heading of ["ANNUAL PREMIUM STATEMENT", "Premium Statement 2026", "Yearly Premium Statement", "Statement of Premiums"]) {
+    const st = [{ pageNumber: 1, text: "Osprey Life (fictitious)\n" + heading + "\nPolicy number\tOSL-55\nPolicyholder\tAma Osei\nPremium paid S$968.40" }];
+    assert.equal(FC.plausibleRole("annual_statement", st[0].text, st), "annual_statement", heading);
+  }
+  const premiumSaver = [{ pageNumber: 1, text: "PREMIUM STATEMENT SAVER - POLICY SCHEDULE\nPolicy number\tABC-1\nInsured person: Tan Mei Ling\nAnnual premium S$1,200 paid by GIRO" }];
+  assert.equal(FC.plausibleRole("annual_statement", premiumSaver[0].text, premiumSaver, ["Premium Statement Saver"]), null, "a product name is not a statement");
   const notice = [{ pageNumber: 1, text: "Bukit Timah Life (fictitious)\nPREMIUM NOTICE\nPolicy number\tBTL-1\nPolicyholder\tWong Siew Lan\nAmount due S$88.00" }];
   assert.equal(FC.plausibleRole("personal_schedule", notice[0].text, notice), null, "a premium notice is not a policy schedule");
   // A wrong role is replaced only by the one REFERENCE kind the title names (never a personal role).
