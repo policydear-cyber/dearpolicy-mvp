@@ -609,7 +609,7 @@ test("a person whose only premiums the employer pays is told so in one line (TE2
   const page = readFileSync("app/records/page.tsx", "utf8");
   assert.ok(page.includes(':p.employerPaidLine?p.employerPaidLine:"No premium found yet."'), "the line stands in for 'no total yet'");
   assert.ok(page.includes("&&!p.oneOff.length&&!p.employerPaidLine;"), "and it is never dropped as a left-out-only line");
-  assert.ok(page.includes("{p.note&&!(p.employerPaidLine&&!p.totals.length)&&<LeftOutNote note={p.note}/>}"), "and the folded note does not say it again");
+  assert.ok(page.includes("{note&&!(p.employerPaidLine&&!p.totals.length)&&<LeftOutNote note={note}/>}"), "and the folded note does not say it again");
 });
 
 test("a certificate that plainly prints the employer pays the premium: said so, no upload asked (TE2 round 36 #2)", () => {

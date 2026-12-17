@@ -49,5 +49,5 @@ const ROW: Record<PremiumSourceKind, string> = { policy_schedule: "From the poli
  * family payment, and any detail the summary adds (a MediSave split, a rider). */
 export function premiumRowDetail(item: { source?: string | null; insurer?: string | null; shared?: boolean | null; detail?: string | null }): string {
   const source = item.source && Object.prototype.hasOwnProperty.call(ROW, item.source) ? ROW[item.source as PremiumSourceKind] : "From your documents";
-  return [source, item.insurer, item.shared ? "shared/family payment" : null, item.detail].filter(Boolean).join(" · ");
+  return [source, item.insurer, item.shared ? "paid for the household" : null, item.detail].filter(Boolean).join(" · ");
 }

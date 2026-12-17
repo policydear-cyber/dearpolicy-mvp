@@ -254,7 +254,7 @@ async function main() {
     assert.match(payments, /p\.oneOff\.map/, "a premium paid once is listed, not hidden");
     // Said in full, one item per sentence (lib/format/premium-note.ts noteParts keeps every word: format:premium-note-test).
     // (Only an employer-paid premium already said in the person's own line is not said again, folded: TE2 round 40 #5.)
-    assert.match(payments, /p\.note&&!\(p\.employerPaidLine&&!p\.totals\.length\)&&<LeftOutNote note=\{p\.note\}\/>/, "what the total leaves out is said, as on Home");
+    assert.match(payments, /\{note&&!\(p\.employerPaidLine&&!p\.totals\.length\)&&<LeftOutNote note=\{note\}\/>/, "what the total leaves out is said, as on Home");
     assert.match(payments, /:p\.employerPaidLine\?p\.employerPaidLine:"No premium found yet\."/, "the employer-paid line stands in the person's own line");
     assert.match(payments, /\{noteParts\(note\)\.map\(\(x, i\) => <li key=\{i\}>\{x\.lead\}\{x\.names \? <strong>\{x\.names\}<\/strong> : null\}\{x\.rest\}<\/li>\)\}/, "every part of the note is drawn");
     // Tester feedback 19 Nov: each person's total stands out under their name, per month and per year, one line per
