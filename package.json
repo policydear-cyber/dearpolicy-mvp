@@ -584,7 +584,8 @@
     "benefit-table:document-lapse-test": "node --import tsx scripts/benefit-table/document-lapse-test.ts",
     "policies:printed-lapse-test": "tsx --test scripts/policies/printed-lapse-test.ts",
     "policies:member-empty-documents-test": "tsx --test scripts/policies/member-empty-documents-test.ts",
-    "premiums:statement-payments-test": "tsx scripts/premiums/statement-payments-test.ts"
+    "premiums:statement-payments-test": "tsx scripts/premiums/statement-payments-test.ts",
+    "chat:bill-question-test": "tsx scripts/chat/bill-question-test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",
