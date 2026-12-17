@@ -3,7 +3,8 @@
  * "the Participant shall ..." throughout, is still never read as one person's particulars.
  *   node --import tsx scripts/documents/takaful-labels-test.ts */
 import assert from "node:assert/strict";
-import { plausibleRole } from "../../lib/documents/fact-check";
+import { plausibleRole, factCheckExtraction } from "../../lib/documents/fact-check";
+import { PolicyExtractionSchema } from "../../lib/ai/extract-policy";
 
 let passed = 0; const failures: string[] = [];
 const test = (name: string, fn: () => void) => { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${(e as Error).message}`); } };
@@ -67,6 +68,27 @@ test("an upper-case certificate value counts", () => {
 });
 test("a takaful contribution receipt keeps its payment role", () => {
   assert.equal(plausibleRole("premium_receipt", `Kenari Takaful Berhad\nTax Invoice\nContribution: RM210.00\nCertificate No.: KT-4471-0921`), "premium_receipt");
+});
+// TE2 on PR 1057: a takaful plan's premium is its "contribution"; it was dropped as "not printed in this document".
+const withPremium = (frequency: string) => PolicyExtractionSchema.parse({
+  documentType: "Certificate", documentRole: "certificate", documentNotes: [], insurer: "Kenari Takaful Berhad", productName: "Kenari Life Shield", productsMentioned: [],
+  policyNumber: "KT-4471-0921", groupPolicyNumber: null, policyType: "Life", policyholder: null, personalCoverageConfirmed: true, startDate: null, renewalOrExpiryDate: null,
+  insuredPeople: [{ name: "Rania Haddad", relationshipHint: "self", coverages: [] }],
+  referenceCoverages: [], premium: { amount: 210, currency: "MYR", frequency }, paymentRecords: [], keyExclusions: [], waitingPeriods: [], deductiblesAndCoinsurance: [], riders: [],
+});
+const premiumKept = (text: string, frequency = "monthly") => factCheckExtraction(withPremium(frequency), [{ pageNumber: 1, text }]).extraction.premium;
+test("a contribution line is the premium", () => {
+  const p = premiumKept(certificate("Participant: Rania Haddad").replace("Contribution: RM210.00 monthly", "Monthly contribution: RM210.00"));
+  assert.equal(p.amount, 210); assert.equal(p.frequency, "monthly");
+});
+test("a contribution table's heading is a premium heading", () => {
+  assert.equal(premiumKept(certificate("Participant: Rania Haddad").replace("Contribution: RM210.00 monthly", "Contribution table (monthly):\nKenari Life Shield RM210.00")).amount, 210);
+});
+test("a contribution line's printed frequency is checked", () => {
+  assert.equal(premiumKept(certificate("Participant: Rania Haddad").replace("Contribution: RM210.00 monthly", "Monthly contribution: RM210.00"), "yearly").frequency, null);
+});
+test("control: a benefit amount is still not a premium", () => {
+  assert.equal(premiumKept(certificate("Participant: Rania Haddad").replace("Contribution: RM210.00 monthly", "Funeral benefit: RM210.00")).amount, null);
 });
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`takaful labels: ${passed} passed`);
