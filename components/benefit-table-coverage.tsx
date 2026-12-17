@@ -332,7 +332,9 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
   // The page-number hint and the amounts footer only when something with a page or an amount is on the page (round 30).
   // A part whose first line is a benefit row or cover this page already shows (the same words on the same page of the same
   // document) is not said to be missing from the summary: it is shown above (TE2 #985).
-  const unlinked=withoutShownParts(data.unlinkedSections,listed);
+  // A cover listed under "Also in your documents" (a name not chosen yet, an illustration) is shown there: its own line is
+  // not listed again as a part not in this summary (TE2 #1007 LOW).
+  const unlinked=withoutShownParts(data.unlinkedSections,[...listed,{covers:[...data.unmatchedCovers,...data.illustrationCovers,...(data.ambiguousCovers??[]).map(a=>a.cover)],rows:[]}]);
   const anyShown=listed.length>0||data.unmatchedCovers.length>0||data.illustrationCovers.length>0||unlinked.length>0||!!data.ambiguousCovers?.length||!!data.figureChecks?.length;
   // Unplaced parts carry their own page-link note inside their closed list, so they alone never show the page-number hint
   // (TE2 round 33 #4: a wording-only household read "Tap a page number" with no page number in sight).
