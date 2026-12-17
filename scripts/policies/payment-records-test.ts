@@ -43,10 +43,13 @@ async function main() {
     const shared = await record("TL-55122", await doc("TL-55122", [member]), null);
     const own = await record("TL-55123", await doc("TL-55123", []), member);
     const byHand = await record("TL-55124", null, null);
+    // Critic #1005 LOW: a record filed under a removed member, from a document no active member is on, is not listed either.
+    const removedOwn = await record("TL-55125", await doc("TL-55125", []), gone);
     const listed = (await query<{ id: string }>(PAYMENT_RECORDS_SQL, [id])).rows.map((r) => r.id);
     await test("a premium from a document naming no one in the family is not listed", async () => {
       assert.ok(!listed.includes(stranger), JSON.stringify(listed));
       assert.ok(!listed.includes(formerOnly), "linked only to a removed member");
+      assert.ok(!listed.includes(removedOwn), "filed under a removed member");
     });
     await test("a shared premium of a document linked to the family, a person's own and one entered by hand are listed", async () => {
       for (const r of [shared, own, byHand]) assert.ok(listed.includes(r), JSON.stringify({ r, listed }));
