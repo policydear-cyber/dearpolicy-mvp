@@ -2036,7 +2036,7 @@ export function dropUnprintedPremiumPeriods<T extends { text: string; fullText?:
   const namePeriodWords = [...plans.keys()].flatMap((k, i) => {
     const tokens = k.match(/[\p{L}\d]+/gu) ?? ([] as string[]);
     if (tokens.length < 2 || !tokens.some((t) => periodsIn(t).size)) return [];
-    const plain = `zqplan${i}`;
+    const plain = `zqplan${String(i).padStart(3, "0")}`;
     plans.get(k)!.words.add(plain);
     return [{ re: new RegExp(`(?<![\\p{L}\\d])${tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^\\p{L}\\d]+")}(?![\\p{L}\\d])`, "giu"), plain }];
   });
