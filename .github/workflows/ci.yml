@@ -177,6 +177,8 @@ jobs:
         run: npm run benefit-table:row-status-test
       - name: A cover's only row that restates its card's sum insured (same figure, page and document; only the cover's and person's words) is shown once; any other row stays
         run: npm run benefit-table:restated-sum-test
+      - name: One policy premium line on several covers is said once on Coverage; the yearly-spread note is said once on Premiums
+        run: npm run benefit-table:policy-premium-test
       - name: Coverage shows a premium row as a premium, not a benefit
         run: npm run benefit-table:premium-row-test
       - name: Home and Life stages open on the owner, or on the first person with a document when the owner has none
