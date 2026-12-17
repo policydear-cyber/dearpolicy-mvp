@@ -34,7 +34,7 @@ const OWN_SHARE_WORDS = new Set(["deductible", "deductibles", "coinsurance", "co
   "hospital", "hospitalisation", "hospitalization", "inpatient", "outpatient", "annual", "yearly", "policy", "year", "per", "claim",
   "admission", "each", "cap", "capped", "limit", "maximum", "max", "amount", "the", "a", "of", "on", "for", "your", "you", "plan", "ward"]);
 const PAYOUT_PREFIX = /\b(?:(?<!\bco-?\s?)pay(?:s|ing|able)?|paid|reimburs\w*|waive[ds]?|waiver|refund\w*|benefits?|cover(?:s|ed|age)?|claims?|protect\w*|allowance)\b/i;
-function ownShareName(benefit: string): boolean {
+export function ownShareName(benefit: string): boolean {
   // A label "Product rider: co-payment cap per policy year" is judged on its last part, the limit itself (TE2 #955).
   const limit = benefit.slice(benefit.lastIndexOf(":") + 1);
   // ...unless the part before the colon says the row pays ("Rider pays: Deductible", "Co-payment Waiver Rider: Co-payment",
@@ -78,7 +78,8 @@ export function shortFigure(r: SummaryRow): { text: string; note: string | null 
   // A deductible, co-payment or excess limit is what the household pays, not what the policy pays: never "Up to" as if a
   // payout (TE2 round 36 #5). The figure is shown as printed beside its own label.
   const ownShare = ownShareName(r.benefit);
-  const t = f.unit === "up_to" && !ownShare ? `Up to ${m(f)}${f.period ? " " + periodWords(f.period) : ""}` : f.unit === "per_day" ? `${m(f)} a day` : f.unit === "per_period" ? `${m(f)} ${periodWords(f.period)}` : m(f);
+  // Its period stays with it ("HK$2,000 a year"): a deductible a year is not one per claim (TE2 round 42 #2).
+  const t = f.unit === "up_to" && !ownShare ? `Up to ${m(f)}${f.period ? " " + periodWords(f.period) : ""}` : ownShare && f.period && f.unit !== "per_day" ? `${m(f)} ${periodWords(f.period)}` : f.unit === "per_day" ? `${m(f)} a day` : f.unit === "per_period" ? `${m(f)} ${periodWords(f.period)}` : m(f);
   // "Up to S$25,000 per disability": the unit printed after the figure says what the limit is for (TE2 on PR 983).
   return { text: r.perUnit && (f.unit === "up_to" || f.unit === "lump_sum") ? `${t} ${r.perUnit}` : t, note: null };
 }
