@@ -76,3 +76,10 @@ test("e.g., i.e., a.m./p.m. never end the line; the colon after an opening goes;
   assert.equal(printedExclusion("We will not pay for: (a) cosmetic treatment"), "cosmetic treatment");
   assert.equal(printedExclusion("This policy does not cover treatment for obesity"), "treatment for obesity");
 });
+
+test("Dr., St., Mrs. and Mt. are not sentence ends (TE2 #1073 LOW)", () => {
+  assert.equal(printedExclusion("Treatment by Dr. Lim or any relative"), "treatment by Dr. Lim or any relative");
+  assert.equal(printedExclusion("Treatment at St. Luke's Hospital"), "treatment at St. Luke's Hospital");
+  assert.equal(printedExclusion("Climbing above Mt. Ophir summit"), "climbing above Mt. Ophir summit");
+  assert.equal(printedExclusion("Care given by Mrs. Tan"), "care given by Mrs. Tan");
+});

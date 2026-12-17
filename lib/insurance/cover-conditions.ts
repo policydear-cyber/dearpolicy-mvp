@@ -1032,7 +1032,7 @@ export function printedExclusion(quote:string|null|undefined):string|null{
   // The first sentence (never cut at a decimal point). Anything cut, a later sentence or words past 140 characters, is
   // marked "…", so an "unless" or "except" the line cannot hold is never passed off as the whole rule: the printed words
   // are one click below it.
-  const sentence=text.split(/(?<!\b(?:e\.g|i\.e|etc|[Pp]te|[Ll]td|[Cc]o|[Ii]nc|[Nn]o|vs|incl|approx|max|min|[Ss]ec|[Cc]l|[Dd]r|[Mm]r|[Mm]s|a\.m|p\.m))\.(?!\d)(?!\s*[a-z])/)[0].trim().replace(/[,;:\s]+$/,"");
+  const sentence=text.split(/(?<!\b(?:e\.g|i\.e|etc|[Pp]te|[Ll]td|[Cc]o|[Ii]nc|[Nn]o|vs|incl|approx|max|min|[Ss]ec|[Cc]l|[Dd]r|[Mm]rs?|[Mm]s|[Ss]t|[Mm]t|a\.m|p\.m))\.(?!\d)(?!\s*[a-z])/)[0].trim().replace(/[,;:\s]+$/,"");
   let more=sentence.length<text.replace(/[.\s]+$/,"").length;
   text=sentence;
   if(text.length>140){const cut=text.slice(0,140);text=cut.slice(0,cut.lastIndexOf(" ")>80?cut.lastIndexOf(" "):140).replace(/[,;:\s]+$/,"");more=true;}
