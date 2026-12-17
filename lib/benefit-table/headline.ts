@@ -37,8 +37,8 @@ export function printedBasis(r: Pick<SummaryRow, "figure"> & { benefit?: string;
   // A tail that only says whose it is ("for vehicle SBA1234X driven by <name>", "in respect of <address>") is no qualifier
   // (TE2 on PR 1014); one with a condition word ("for items under 5 years") still is.
   let after = line.slice(m.index + m[0].length);
-  const tail = /^\s*,?\s*(?:for|in\s+respect\s+of)\s+(.+)$/is.exec(after);
-  if (tail && (tail[1].match(/[\p{L}\p{N}]+/gu) ?? []).every((w) => /\d/.test(w) || /^\p{Lu}/u.test(w) || TAIL_PLAIN.has(w.toLowerCase()))) after = "";
+  const tail = /^\s*,?\s*(for|in\s+respect\s+of)\s+(.+)$/is.exec(after);
+  if (tail && namesOnly(tail[2].match(/[\p{L}\p{N}]+/gu) ?? [], !/^for$/i.test(tail[1]))) after = "";
   const rest = (line.slice(0, m.index) + " " + after).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   if (rest.some((w) => !label.has(w) && !BASIS_FILLER.has(w) && !/^\d+$/.test(w))) return null;
   return m[0].replace(/\s+/g, " ").toLowerCase();
@@ -47,7 +47,23 @@ export function printedBasis(r: Pick<SummaryRow, "figure"> & { benefit?: string;
  * is ("for vehicle SBA1234X driven by <name>"). Any other word may be a condition ("for private use", "for named
  * drivers"), so the page alone says it (Critic on PR 1014: an allow-list, never a deny-list). */
 const TAIL_PLAIN = new Set(["vehicle", "car", "motorcycle", "registration", "reg", "no", "number", "driven", "by", "the", "policy", "holder", "policyholder",
-  "address", "at", "of", "and", "insured", "property", "premises"]);
+  "address", "at", "of", "and", "insured", "property", "premises", "registered", "to"]);
+/** Whether a tail's words only say whose it is: digit-bearing words (a registration, a street number), TAIL_PLAIN words,
+ * and capitalised names only right after an anchor ("driven by Ngozi Okoro", "registered to", "at", a street number, the
+ * start of "in respect of ...") — never a bare capitalised word, as a Title Case row ("for Named Drivers", "for Private
+ * Use Only", "for Malaysia") may be a condition (Critic on PR 1014). */
+function namesOnly(words: string[], anchoredStart: boolean): boolean {
+  let name = anchoredStart;
+  for (const w of words) {
+    const low = w.toLowerCase();
+    if (/\d/.test(w)) { name = true; continue; }
+    if (/^\p{Lu}/u.test(w) && name && !TAIL_PLAIN.has(low)) continue;
+    if (!TAIL_PLAIN.has(low)) return false;
+    name = TAIL_ANCHOR.has(low);
+  }
+  return true;
+}
+const TAIL_ANCHOR = new Set(["by", "to", "at"]);
 /** Words that add nothing to a basis line ("Own damage: paid on the market value basis"). */
 const BASIS_FILLER = new Set(["the", "a", "an", "as", "at", "of", "on", "basis", "pays", "paid", "payable", "is", "will", "be", "benefit", "cover", "section", "part", "item"]);
 /** "pays the market value at the time of loss, as printed"; "pays on a new for old basis, as printed". */
