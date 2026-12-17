@@ -198,6 +198,10 @@ test("'Sum insured not printed' hides beside a hospital plan's own limits, never
   // "Terminal illness" is a life row too (live 955 recheck: a TI card lost the line above "Up to S$2,000,000").
   assert.equal(hidesNoSumLine([row("Terminal illness benefit", { figure: amt } as Partial<SummaryRow>)]), false);
   assert.equal(hidesNoSumLine([row("Terminally ill", { figure: amt } as Partial<SummaryRow>)]), false);
+  // A life row with no amount (a share of premiums, "See the page") cannot read as the sum (TE2 round 45 #8).
+  const shareOf = { kind: "none", why: "share", share: { percent: 101, of: "total premiums paid" } } as unknown as SummaryRow["figure"];
+  assert.equal(hidesNoSumLine([row("Maturity benefit", { figure: amt } as Partial<SummaryRow>), row("Death benefit", { figure: shareOf } as Partial<SummaryRow>)]), true);
+  assert.equal(hidesNoSumLine([row("Maturity benefit", { figure: amt } as Partial<SummaryRow>), row("Death benefit", { figure: amt } as Partial<SummaryRow>)]), false);
 });
 
 console.log(`benefit-table headline: ${passed} passed, ${failures.length} failed`);

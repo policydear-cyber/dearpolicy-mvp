@@ -48,9 +48,11 @@ export function ownShareName(benefit: string): boolean {
 }
 
 /** "Sum insured not printed" adds nothing beside rows that print their own limits (a hospital plan). On a card with a
- * death, disability or critical-illness row it stays: without it a row's figure could read as the cover's sum (TE2 #955). */
+ * death, disability or critical-illness row that shows an amount it stays: without it a row's figure could read as the cover's sum (TE2 #955). */
 export function hidesNoSumLine(rows: SummaryRow[]): boolean {
-  return rows.some((r) => r.figure.kind !== "none") && !rows.some((r) => LIFE.test(`${r.benefit} ${r.section ?? ""}`));
+  // Only a life row that shows an amount could read as the sum: one that shows a share or "See the page" cannot (TE2 round 45
+  // #8: a savings plan's "Death: 101% of total premiums paid" kept the line above its maturity figure).
+  return rows.some((r) => r.figure.kind !== "none") && !rows.some((r) => r.figure.kind !== "none" && LIFE.test(`${r.benefit} ${r.section ?? ""}`));
 }
 
 /** What a row pays in a few words: "As charged", "Up to S$5,000", "S$150 a day", "S$125,000". Never a figure the row does
