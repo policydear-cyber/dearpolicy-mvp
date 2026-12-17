@@ -214,9 +214,19 @@ function endorsement(n: number, sign: string, number: string, sum: number, start
     benefits: [{ section: null, column: null, benefit: "Critical illness sum insured", pays: "amount", value: sum, period: null, basis: null, asOf: start, percentOf: null,
       baseAmount: null, baseQuote: null, cap: null, capQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote: sumLine }] });
 }
-/** The schedule: no printed end, cover "Critical Illness" under the product, so the endorsement matches it by cover name. */
-const schedule = (sign: string, number = "CI-40021", sum = 150000, start = "01/03/2025", person?: string) =>
-  certificate(1, sign, number, sum, Y(start, ""), { fields: "start", cover: "Critical Illness", person });
+/** The schedule: no printed end, cover "Critical Illness" under the product, so the endorsement matches it by cover name. It
+ * prints the sum, an early-stage amount (a quarter of the sum) and a benefit as a percentage of the sum. */
+function schedule(sign: string, number = "CI-40021", sum = 150000, start = "01/03/2025", person = BASE_PERSON): CheckedReading {
+  const fmt = sum.toLocaleString("en-US"), early = (sum / 4).toLocaleString("en-US");
+  const sumLine = `Sum Insured\t${sign} ${fmt}`, earlyLine = `Early Stage Critical Illness\t${sign} ${early}`, angioLine = "Angioplasty\t10% of the Sum Insured";
+  const page = `${BASE_PRODUCT.toUpperCase()} SCHEDULE\nPolicy number: ${number}\nPolicy start date: ${start}\nLife insured: ${person}\n${sumLine}\n${earlyLine}\n${angioLine}`;
+  const doc: SourceDoc = { id: "dddddddd-0000-4000-8000-000000000041", name: "s1.pdf", readable: true, pages: [{ page: 1, text: page }] };
+  const row = (benefit: string, pays: string, value: number, quote: string, percentOf: string | null = null) => ({ section: null, column: null, benefit, pays, value, period: null, basis: null, asOf: null, percentOf,
+    baseAmount: null, baseQuote: null, cap: null, capQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote });
+  return checkReading(doc, { document: { kind: "personal_proof", product: BASE_PRODUCT, insurer: null, namedPeople: [person], plan: null, periodFrom: null, periodTo: null },
+    covers: [{ person, product: BASE_PRODUCT, cover: "Critical Illness", plan: null, riderOf: null, policyNumber: number, premium: null, premiumFrequency: null, asOf: null, startDate: start, endDate: null, page: 1, sumInsured: sum, quote: sumLine }],
+    benefits: [row("Sum Insured", "amount", sum, sumLine), row("Early Stage Critical Illness", "amount", sum / 4, earlyLine), row("Angioplasty", "percent", 10, angioLine, "sum_insured")] } as Parameters<typeof checkReading>[1]);
+}
 function endorsedCards(readings: CheckedReading[], person = "p1") {
   const t = assembleTable(readings, family, readings.flatMap((r) => [...new Set(r.benefits.map((b) => sectionKeyOf(r.documentId, b)))].map((section) => ({ section,
     cover: coverKeyOf({ product: r.covers[0]!.product!, cover: r.covers[0]!.cover!, plan: null, riderOf: null }), why: "the plan's benefits" }))));
@@ -231,7 +241,10 @@ test("setsSumInsured: an amendment setting the sum to a figure, never one adding
   for (const t of yes) assert.ok(setsSumInsured([{ text: t }]), t);
   const no = ["Endorsement: additional sum insured of S$50,000 is increased to S$100,000.", "Endorsement: the sum insured is increased by S$50,000.",
     "Critical illness sum insured is increased to S$200,000 from 1 January 2026.", "Endorsement: an extra sum insured is changed to S$10,000.",
-    "Endorsement: the premium is increased to S$1,500.", "Endorsement. The sum insured is increased to S$200,000, in addition to the sum insured of S$150,000."];
+    "Endorsement: the premium is increased to S$1,500.", "Endorsement. The sum insured is increased to S$200,000, in addition to the sum insured of S$150,000.",
+    // Critic #1000 LOW: "endorsement" only in passing, below the heading, or "Endorsements: none".
+    "POLICY SCHEDULE\nEndorsements: none\nThe sum insured will be increased to 105% each year.",
+    "POLICY SCHEDULE\nA\nB\nC\nD\nE\nF\nThis endorsement: the sum insured is increased to S$200,000."];
   for (const t of no) assert.ok(!setsSumInsured([{ text: t }]), t);
 });
 for (const sign of ["S$", "RM", "US$"]) {
@@ -246,7 +259,12 @@ for (const sign of ["S$", "RM", "US$"]) {
       assert.equal(shown[0].earlier[0].sumInsured, 150000);
       const amounts = shown[0].rows.map((r) => r.amount);
       assert.ok(!amounts.includes(150000), `the old sum is not listed: ${JSON.stringify(shown[0].rows)}`);
-      assert.ok(amounts.includes(37500), `the schedule's other benefit stays: ${JSON.stringify(shown[0].rows)}`);
+      // Critic #1000: an amount printed before the sum changed (a quarter of the old sum) is listed with no figure; a
+      // percentage is worked out on the new sum.
+      const early = shown[0].rows.find((r) => r.benefit === "Early Stage Critical Illness");
+      assert.ok(early && early.amount == null, `the early-stage benefit stays listed, with no old-sum amount: ${JSON.stringify(shown[0].rows)}`);
+      assert.ok(!amounts.includes(37500));
+      assert.ok(amounts.includes(20000), `10% of the new sum: ${JSON.stringify(shown[0].rows)}`);
       assert.ok((t.notForPerson ?? []).some((x) => /changed by a later endorsement/.test(x.why) && x.source.documentId === s.documentId), "the old sum row is withheld with its reason");
     }
   });

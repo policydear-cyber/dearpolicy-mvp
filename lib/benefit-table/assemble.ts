@@ -407,9 +407,9 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
   // insured is increased to S$200,000 from 1 January 2026") replaces the cover its earlier schedule prints: the same person,
   // cover type and printed policy number, both personal, both starts printed in the same field, the endorsement's later,
   // and the endorsement printing its own sum. Its card names the earlier schedule, which is not counted, and the earlier
-  // schedule's other rows stay, placed under the kept cover (an endorsement changes the sum, not the benefits it lists), so a
-  // share of the sum is worked out on the new sum. Only a row printing the old sum or the old premium is withheld, with the
-  // reason. Without every one of these, or where the endorsement adds to the sum (sum-amendment.ts), both stay as read.
+  // schedule's other rows stay listed under the kept cover (an endorsement changes the sum, not the benefits it lists): a
+  // percentage of the sum is worked out on the new sum, and an amount, which may be a share of the old sum, shows none.
+  // A row printing the old sum or the old premium is withheld, with the reason. Without every one of these, or where the endorsement adds to the sum (sum-amendment.ts), both stay as read.
   for (const c of [...covers]) {
     const s = startOf(c);
     if (!c.policyNumber || s == null || c.documentKind !== "personal_proof" || c.setsSum) continue;
@@ -1768,6 +1768,8 @@ function printedRoleOf(readings: CheckedReading[], c: PersonCover): Role | null 
 export const EARLIER_SCHEDULE_WHY = "printed on an earlier schedule of this policy, replaced by a later one";
 /** Why a schedule's row printing the sum or premium a later endorsement changed is not shown (coversOf, round 43). */
 export const AMENDED_SUM_WHY = "the sum insured or premium printed here was changed by a later endorsement";
+/** Why another amount of that schedule shows no figure: it was printed before the sum changed (Critic #1000). */
+export const AMENDED_AMOUNT_WHY = "printed before a later endorsement changed the sum insured: see the page";
 /** Why a row is under the cover whose own printed line it is (ownLineCovers). */
 export const OWN_LINE_WHY = "printed on this cover's own line";
 /** A benefit row whose printed line is the very line a cover of the same document was read from (the same page and the
@@ -2110,7 +2112,10 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       // A cover the person's own schedule prints as not covered shows no amount from another document (a wording's figure
       // for an optional cover they did not buy).
       const headline = named ? null : headlineSumProblem(b, c, p.covers);
-      const printedFigure: Figure = tier ? { kind: "none", why: tier } : headline ? withShare(b, { kind: "none", why: headline })
+      // A schedule's amount whose sum a later endorsement set anew may be a share of the old sum (an early-stage benefit at
+      // a quarter of it): never shown as an amount under the new sum. The benefit stays listed; a percentage is worked out
+      // on the new sum (Critic #1000).
+      const printedFigure: Figure = tier ? { kind: "none", why: tier } : amend(p.id) && b.value != null && b.pays !== "percent" ? { kind: "none", why: AMENDED_AMOUNT_WHY } : headline ? withShare(b, { kind: "none", why: headline })
         : r.documentId !== c.source.documentId && b.pays !== "not_covered" && printedNotCovered(b, notCoveredOn(c, readings))
           ? { kind: "none", why: "the person's own schedule prints this cover as not covered" } : named ? figureFor(named.b, named.cover, r.kind === "illustration", singaporeDay(now)) : figureFor(b, c, r.kind === "illustration", singaporeDay(now));
       const at = { ...(b.atAge != null ? { age: b.atAge } : {}), ...(b.atPolicyYear != null ? { policyYear: b.atPolicyYear } : {}), ...(b.rate ? { rate: b.rate } : {}) };
