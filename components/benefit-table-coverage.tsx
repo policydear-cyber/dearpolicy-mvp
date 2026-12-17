@@ -19,7 +19,7 @@ import { sharedCoverText } from "@/lib/benefit-table/shared-cover";
 import { repeatedCards } from "@/lib/benefit-table/repeat-card";
 import { paymentOnlyRow } from "@/lib/benefit-table/payment-row";
 import { notInForceNote } from "@/lib/benefit-table/row-status";
-import { restatesSum, sumConditions, sumLimitPeriod, sumUpTo } from "@/lib/benefit-table/restated-sum";
+import { headLimit, restatesSum, sumConditions, sumLimitPeriod, sumUpTo } from "@/lib/benefit-table/restated-sum";
 import { untitledPartTitle } from "@/lib/benefit-table/unplaced-title";
 import { coverSheet } from "@/components/cover-kinds";
 import { isoDateWords } from "@/lib/format/detail-date";
@@ -33,7 +33,7 @@ type Cover={personId:string;coverKey:string;notInForce?:string|null;product:stri
   sumInsured:number|null;premium:number|null;premiumFrequency:string|null;startDate:string|null;endDate:string|null;currency:string|null;
   source:Source;premiumSource?:Source|null;
   /** Earlier schedules of this very policy (same number, an earlier start): named here, never counted (assemble.ts coversOf). */
-  earlierSchedules?:{documentId:string;document:string;page:number;from:string|null;to:string|null;sumInsured?:number|null;currency?:string|null}[];
+  earlierSchedules?:{documentId:string;document:string;page:number;from:string|null;to:string|null;sumInsured?:number|null;currency?:string|null;amended?:boolean}[];
   /** Set by the server when the premium's page also prints a different first-policy-year premium (check.ts); the figure only when that page prints it once. */
   premiumNote?:string|null;firstYearPremium?:number|null;
   /** The currency the premium's own line or page settles; unset, the premium has the cover's currency (check.ts). */
@@ -47,8 +47,10 @@ type Person={id:string;name:string;covers:Cover[];rows:Row[];
   /** The names of this person's documents still being read (GET /api/benefit-table). Optional: an older server sends none. */
   reading?:string[]};
 type Other={person:string;product:string;cover:string;plan:string|null;source:Source};
+/** A document's card on Documents. */
+const docHref=(source:Source|null|undefined)=>source?.documentId?`/policies#doc-${encodeURIComponent(source.documentId)}`:"/policies";
 export type BenefitTableData={enabled:true;people:Person[];documents:{id:string;name:string;state:"read"|"read_in_part"|"waiting"|"stalled"|"held"|"table_unread"|"no_table"|"not_readable";hold?:string|null;unreadPages?:number[];terms?:true}[];
-  unmatchedCovers:Other[];illustrationCovers:Other[];
+  unmatchedCovers:(Other&{notFamily?:boolean})[];illustrationCovers:Other[];
   /** A cover printed for a name several people in the family share, not yet placed under one of them. Optional: an older server sends none. */
   ambiguousCovers?:{cover:Other;documentId:string;candidates:{id:string;name:string}[];sameName?:boolean}[];
   unlinkedSections:{section:{key:string;document:string;section:string|null;column:string|null};source:Source|null}[];
@@ -111,9 +113,11 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
   // Its conditions are never dropped with it: they show straight under the card's figure, every word (round 15).
   const sumIf=restated?sumConditions(rows[0]):null;
   // A folded row that printed the figure as a limit: the card says "Up to" (TE2 round 40 #4).
-  const upTo=sumUpTo(cover,rows,person);
+  // On a card of several rows, a sum read from the very line a limit row prints says "Up to ... a year" too (TE2 on #999).
+  const limitHead=restated?null:headLimit(cover,rows);
+  const upTo=sumUpTo(cover,rows,person)||!!limitHead;
   // ...and the period that limit printed ("a year"), so the card says the whole limit once (TE2 round 43 #2).
-  const upToPeriod=sumLimitPeriod(cover,rows,person);
+  const upToPeriod=sumLimitPeriod(cover,rows,person)??limitHead?.period??null;
   // And the unit it printed after the figure ("per disability"): what the limit is for (lib/benefit-table/per-unit.ts).
   const sumUnit=restated?rows[0].perUnit:undefined;
   const list=<>
@@ -383,8 +387,11 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
           // A name already in the family that this document is not counted for (marked "Not in my family", or taken off it):
           // adding them again would make a second person; the way back is on the document's card (TE2 new-household round
           // 24). Worded for both ways, and a member is told the owner does it (Critic, PR 911).
-          ?<>On this document, but not counted for anyone in your family. {canUpload?<>If this is {c.person.trim()}, change who it covers on <Link className="text-link" href={c.source?.documentId?`/policies#doc-${encodeURIComponent(c.source.documentId)}`:"/policies"}>Documents</Link>.</>:<>The household owner can change who it covers on Documents.</>}</>
-          :<>Not in your family. Add them under <Link className="text-link" href="/family">Account settings &gt; People</Link> if they should be here.</>}</span><PageLink source={c.source}/></li>)}
+          ?<>On this document, but not counted for anyone in your family. {canUpload?<>If this is {c.person.trim()}, change who it covers on <Link className="text-link" href={docHref(c.source)}>Documents</Link>.</>:<>The household owner can change who it covers on Documents.</>}</>
+          // The household said this name is not its family's: the way back is Undo on the document's card.
+          :c.notFamily?<>Not in your family.{canUpload?<> <Link className="text-link" href={docHref(c.source)}>Undo on Documents</Link>.</>:null}</>
+          // No one has chosen yet: the same open question Documents and Home ask, never "Not in your family" (TE2 round 44 #2).
+          :canUpload?<>Not linked to anyone in your family yet. <Link className="text-link" href={docHref(c.source)}>Choose who this is on Documents</Link>.</>:<>Not linked to anyone in your family yet. The household owner can choose who this is.</>}</span><PageLink source={c.source}/></li>)}
         {unlinked.length?<li data-testid="table-unplaced"><details className="cov-unplaced"><summary>{unlinked.length===1?"One part":`${unlinked.length} parts`} of your documents {unlinked.length===1?"isn’t":"aren’t"} in this summary or in the chat.</summary>
           <p className="cov-unplaced-note" data-testid="table-unplaced-note">{unlinked.length===1?"A benefit in it may be missing":"A benefit in them may be missing"} from your answers. Use the page link beside a part to read {unlinked.length===1?"it":"them"} in your own document, or ask your insurer.</p>
           <ul>{unplacedByDocument(unlinked).map(g=><li key={g.id} className="cov-unplaced-doc" data-testid="table-unplaced-doc"><p className="cov-unplaced-doc-head"><strong>{g.document}</strong> <small>{g.count===1?"1 part":`${g.count} parts`}</small></p>

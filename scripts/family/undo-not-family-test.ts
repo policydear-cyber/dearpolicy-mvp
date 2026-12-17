@@ -3,7 +3,10 @@
 // new-household round 24). Run: npm run family:undo-not-family-test
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { sameNameInFamily } from "../../lib/family/same-name";
+import { BenefitTableCoverage, type BenefitTableData } from "../../components/benefit-table-coverage";
 
 const ok = (name: string, fn: () => void) => { fn(); console.log("ok -", name); };
 
@@ -31,7 +34,23 @@ ok("Documents: the line with Undo for the owner only; Undo takes the answer back
 ok("Coverage: a family name marked not in the family is sent to its document, not asked to be added again", () => {
   const card = readFileSync("components/benefit-table-coverage.tsx", "utf8");
   assert.match(card, /sameNameInFamily\(c\.person,data\.people\.map\(p=>p\.name\)\)/);
-  assert.match(card, /`\/policies#doc-\$\{encodeURIComponent\(c\.source\.documentId\)\}`/);
+  assert.match(card, /const docHref=\(source:Source\|null\|undefined\)=>source\?\.documentId\?`\/policies#doc-\$\{encodeURIComponent\(source\.documentId\)\}`:"\/policies";/);
+  assert.match(card, /change who it covers on <Link className="text-link" href=\{docHref\(c\.source\)\}>Documents<\/Link>/);
   assert.match(card, /On this document, but not counted for anyone in your family\. \{canUpload\?/);
   assert.match(card, /The household owner can change who it covers on Documents\./);
+});
+ok("Coverage: a name no one has chosen for is an open question, not \"Not in your family\" (TE2 round 44 #2)", () => {
+  const src = (documentId: string) => ({ documentId, document: "Certificate", page: 1, excerpt: "" });
+  const data = { enabled: true, people: [], documents: [], illustrationCovers: [], unlinkedSections: [],
+    unmatchedCovers: [{ person: "Priya Das", product: "Group Hospital", cover: "Group Hospital", plan: null, source: src("d1") },
+      { person: "Chris Stranger", product: "Group Hospital", cover: "Group Hospital", plan: null, source: src("d2"), notFamily: true }] } as unknown as BenefitTableData;
+  const html = renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<!-- -->/g, "");
+  const li = (name: string) => html.slice(html.indexOf(`<strong>${name}</strong>`), html.indexOf("</li>", html.indexOf(`<strong>${name}</strong>`)));
+  assert.match(li("Priya Das"), /Not linked to anyone in your family yet\. <a class="text-link" href="\/policies#doc-d1">Choose who this is on Documents<\/a>\./);
+  assert.doesNotMatch(li("Priya Das"), /Not in your family|Account settings/);
+  assert.match(li("Chris Stranger"), /Not in your family\. <a class="text-link" href="\/policies#doc-d2">Undo on Documents<\/a>\./);
+  assert.doesNotMatch(html, /Account settings/);
+  const card = readFileSync("components/benefit-table-coverage.tsx", "utf8");
+  assert.match(card, /<>Not linked to anyone in your family yet\. The household owner can choose who this is\.<\/>/);
+  assert.match(readFileSync("lib/benefit-table/assemble.ts", "utf8"), /if \(record === "nobody"\) \{ unmatched\.push\(\{ \.\.\.c, notFamily: true \}\); continue; \}/);
 });

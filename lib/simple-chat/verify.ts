@@ -3041,9 +3041,12 @@ export function docLabel(household: Household, d: HouseholdDocument): string {
     const product = x.productName?.trim();
     const own = personalFileName(x.name);
     const kind = x.documentRole ? x.documentRole.replace(/_/g, " ") : null;
-    if (!product) return { label: own ?? [x.insurer?.trim(), kind ?? "document"].filter(Boolean).join(" ").replace(/^./, (c) => c.toUpperCase()), inside: null as string | null };
+    // No file name in user text (DC): the insurer and kind name a document first; a name a person gave the file only when
+    // neither is known (TE2 on #1001: "SYNTHETIC-MAPLE CI Plan (i-ci-endorse)" as a chat source).
+    if (!product) return { label: (x.insurer?.trim() || kind ? [x.insurer?.trim(), kind ?? "document"].filter(Boolean).join(" ").replace(/^./, (c) => c.toUpperCase()) : own ?? "Document"), inside: null as string | null };
     const shared = household.documents.some((o) => o !== x && o.productName?.trim().toLowerCase() === product.toLowerCase());
-    const apart = own ?? kind;
+    // Two documents of one product are told apart by their kind ("Endorsement", "Product summary"), never by the file's name.
+    const apart = kind ? kind.replace(/^./, (c) => c.toUpperCase()) : null;
     return shared && apart ? { label: product, inside: apart } : { label: product, inside: shared ? "" : null };
   };
   const text = (b: { label: string; inside: string | null }, extra: string[] = []) => {
@@ -3053,6 +3056,10 @@ export function docLabel(household: Household, d: HouseholdDocument): string {
   const mine = base(d);
   const same = household.documents.filter((o) => text(base(o)).toLowerCase() === text(mine).toLowerCase());
   if (same.length < 2) return text(mine);
+  // Then by whose document it is, when each is linked to one person and no two to the same one ("Personal schedule,
+  // Daniel Tern"), never by the file's name (TE2 on #1001).
+  const one = (x: HouseholdDocument) => x.linkedPeople?.length === 1 ? x.linkedPeople[0] : null;
+  if (one(d) && same.filter((o) => one(o) === one(d)).length === 1) return text(mine, [one(d)!]);
   const day = (x: HouseholdDocument) => x.uploadedAt ? `uploaded ${sgDay(x.uploadedAt)}` : null;
   const byDay = same.filter((o) => day(o) === day(d));
   if (day(d) && byDay.length === 1) return text(mine, [day(d)!]);

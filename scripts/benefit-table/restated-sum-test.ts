@@ -5,7 +5,7 @@
  *   npm run -s benefit-table:restated-sum-test */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { restatesSum, sumConditions, sumLimitPeriod, sumUpTo } from "@/lib/benefit-table/restated-sum";
+import { headLimit, restatesSum, sumConditions, sumLimitPeriod, sumUpTo } from "@/lib/benefit-table/restated-sum";
 
 let passed = 0;
 const failures: string[] = [];
@@ -111,6 +111,32 @@ test("Coverage's card leaves out only that row: the card's own figure stays, and
   assert.match(page, /const sumIf=restated\?sumConditions\(rows\[0\]\):null;/);
   assert.match(page, /\{sumIf&&\(sumIf\.line\|\|sumIf\.long\.length\)\?<div className="cov-reading" data-testid="table-sum-conditions">\{sumIf\.line\?<p>\{sumIf\.line\}<\/p>:null\}\{sumIf\.long\.length\?<details className="cov-long"/, "the folded row's conditions show under the card's figure");
   assert.match(page, /\{restated&&premium&&cover\.premiumSource&&\(cover\.premiumSource\.documentId!==cover\.source\.documentId\|\|cover\.premiumSource\.page!==cover\.source\.page\)\?<small data-testid="table-sum-page">Sum insured <PageLink source=\{cover\.source\}\/><\/small>:null\}/, "the sum keeps its own page link when the card's link goes to the premium's page");
+});
+
+test("a card of several rows whose sum is read from a limit row's own line says 'Up to ... a year' (TE2 on #999)", () => {
+  const line = "Hospital and surgical Up to HK$500,000 a year";
+  const at = { ...src, excerpt: line }, roomAt = { ...src, excerpt: "Room and board HK$1,200 a day" }, dedAt = { ...src, excerpt: "Deductible HK$2,000" };
+  const plan = { ...cover, product: "Jade Hospital Plan", cover: "Jade Hospital Plan", sumInsured: 500000, currency: "HKD", source: at };
+  const limit = row({ benefit: "Hospital and surgical", pays: "up_to", figure: { kind: "printed", amount: 500000, currency: "HKD", unit: "up_to", period: "year" }, source: at });
+  const room = row({ benefit: "Room and board", pays: "up_to", figure: { kind: "printed", amount: 1200, currency: "HKD", unit: "up_to", period: "day" }, source: roomAt });
+  const ded = row({ benefit: "Deductible", pays: "amount", figure: { kind: "printed", amount: 2000, currency: "HKD", unit: "lump_sum", period: "year" }, source: dedAt });
+  assert.deepEqual(headLimit(plan, [limit, room, ded]), { period: "a year" });
+  assert.deepEqual(headLimit(plan, [{ ...limit, figure: { kind: "printed", amount: 500000, currency: "HKD", unit: "up_to" } } as R, room]), { period: null });
+  // Not the same printed line, another amount or currency, a plain amount, two such rows, or one row (restatesSum's): bare.
+  assert.equal(headLimit(plan, [{ ...limit, source: { ...src, excerpt: "Overall limit HK$500,000" } } as R, room]), null);
+  assert.equal(headLimit(plan, [{ ...limit, source: { ...at, page: 2 } } as R, room]), null);
+  assert.equal(headLimit({ ...plan, currency: "USD" }, [limit, room]), null);
+  assert.equal(headLimit(plan, [row({ benefit: "Hospital and surgical", figure: { kind: "printed", amount: 500000, currency: "HKD", unit: "lump_sum" }, source: at }), room]), null);
+  assert.equal(headLimit(plan, [limit, { ...limit, benefit: "Surgical" } as R]), null);
+  assert.equal(headLimit(plan, [limit]), null);
+  // Critic #1003: a limit that is itself conditioned keeps the head bare.
+  for (const o of [{ perUnit: "per condition" }, { maxDays: 30 }, { fromDay: 3 }, { qualifier: "in a private hospital" }, { percent: 50 }, { combinedLimit: true }, { base: 1 }, { valueAt: { age: 60 } }])
+    assert.equal(headLimit(plan, [{ ...limit, ...o } as R, room]), null, JSON.stringify(o));
+  assert.equal(headLimit({ ...plan, source: src }, [limit, room]), null, "no printed line for the sum: bare");
+  const page = readFileSync("components/benefit-table-coverage.tsx", "utf8");
+  assert.match(page, /const limitHead=restated\?null:headLimit\(cover,rows\);/);
+  assert.match(page, /const upTo=sumUpTo\(cover,rows,person\)\|\|!!limitHead;/);
+  assert.match(page, /const upToPeriod=sumLimitPeriod\(cover,rows,person\)\?\?limitHead\?\.period\?\?null;/);
 });
 
 console.log(`benefit-table restated sum: ${passed} passed, ${failures.length} failed`);

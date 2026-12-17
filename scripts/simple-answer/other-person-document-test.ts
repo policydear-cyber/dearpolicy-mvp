@@ -7,7 +7,7 @@
  *   npm run -s simple:other-person-document-test */
 import assert from "node:assert/strict";
 import type { Household } from "@/lib/simple-chat/library";
-import { readModelAnswer, verifyAnswer } from "@/lib/simple-chat/verify";
+import { docLabel, readModelAnswer, verifyAnswer } from "@/lib/simple-chat/verify";
 
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|PINECONE/i.test(k)) delete process.env[k];
 const outbound: string[] = [];
@@ -37,6 +37,19 @@ function answer(h: Household, person: string | null, document: string, quote: st
 const shown = (...a: Parameters<typeof answer>) => answer(...a).flatMap((s) => s.amount ? [s.amount.text] : []);
 const G = "Critical Illness Benefit S$80,000", D = "Critical Illness Benefit S$120,000";
 
+// TE2 on #1001: a schedule and its endorsement for one person, same product: told apart by kind, never the file name.
+test("L1 same product, same person: the kind tells them apart, never the file name", () => {
+  const sch = doc("s", "i-ci-schedule.pdf", ["Grace Tern"], schedule("HA-1", "Grace Tern", "80,000"));
+  const end = doc("e", "i-ci-endorse.pdf", ["Grace Tern"], "ENDORSEMENT\nNew annual premium: S$1,500", "endorsement");
+  const h = house([sch, end]);
+  assert.equal(docLabel(h, end), "Heron Care Plus (Endorsement)");
+  assert.equal(docLabel(h, sch), "Heron Care Plus (Personal schedule)");
+  // Same kind, same person, same day: the date and order, never "Grace schedule".
+  const a = doc("a", "Grace schedule.pdf", ["Grace Tern"], "x"), b = doc("b", "Grace schedule 2025.pdf", ["Grace Tern"], "y");
+  for (const label of [docLabel(house([a, b]), a), docLabel(house([a, b]), b)]) assert.doesNotMatch(label, /Grace schedule/, label);
+  // No product: insurer and kind, not the file's name.
+  assert.equal(docLabel(house([{ ...a, productName: null } as never]), { ...a, productName: null } as never), "Heron Assurance personal schedule");
+});
 // ---- W: another member's document gives no figure
 test("W1 Daniel named, Grace's own schedule quoted: no figure", () => assert.deepEqual(shown(house([GRACE(), DANIEL()]), "Daniel Tern", "D1", G, "Actually it was Daniel who was diagnosed."), []));
 test("W2 Grace named, Daniel's own schedule quoted: no figure", () => assert.deepEqual(shown(house([GRACE(), DANIEL()]), "Grace Tern", "D2", D), []));
@@ -74,7 +87,9 @@ test("C7 the person's own schedule printing the same line: shown from theirs, no
   const h = house([GRACE(), doc("d", "Daniel schedule.pdf", ["Daniel Tern"], schedule("HA-77102", "Daniel Tern", "80,000"))]);
   const s = answer(h, "Daniel Tern", "D1", G, "What does Daniel get?").find((x) => x.amount);
   assert.equal(s?.amount?.text, "S$80,000");
-  assert.match(JSON.stringify(s), /Daniel schedule/);
+  // Told apart by whose it is, never by the file name ("Daniel schedule.pdf"): no file names in user text (DC).
+  assert.match(JSON.stringify(s), /Heron Care Plus \(Personal schedule, Daniel Tern\)/);
+  assert.doesNotMatch(JSON.stringify(s), /Daniel schedule/);
   assert.doesNotMatch(JSON.stringify(s), /Grace schedule/);
 });
 

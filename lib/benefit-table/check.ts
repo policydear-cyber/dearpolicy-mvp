@@ -6,6 +6,7 @@
  * its page. A currency is only one the quote (or the base, or a currency the page declares for its table) prints; a
  * bare "$" stays unresolved. A condition is kept only when its words are printed in this document. Everything dropped
  * is listed with the reason, so a reading can be audited. */
+import { setsSumInsured } from "@/lib/benefit-table/sum-amendment";
 import { normalizePersonName } from "@/lib/insurance";
 import { DOT_MARKET, SCALE_WORD, printedNumber as scaledFigure, scaleOf } from "@/lib/format/printed-number";
 import { categoryOfBenefit } from "@/lib/coverage/table-figures";
@@ -307,6 +308,8 @@ export type CheckedReading = { documentId: string; document: string; pageCurrenc
   periodFrom?: string | null; periodTo?: string | null; covers: CheckedCover[]; benefits: CheckedBenefit[]; dropped: Dropped[];
   /** What the document's own pages say the plan is, when they say savings or investment (lib/coverage/plan-type.ts). */
   planType?: PlanType | null;
+  /** The document is an amendment that sets the policy's sum insured to a new figure (lib/benefit-table/sum-amendment.ts). */
+  setsSum?: boolean;
   /** The document's own field lines that say what kind of plan or insured it is ("Coverage type: Family", "Plan: Elite
    * (Family plan)", "Insured: Child"): a field label, then a value naming a family, child, individual or age group. Read by
    * assemble.ts tierProblem; never a benefit row's label. */
@@ -2027,6 +2030,9 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   const printedPeriod = (v: unknown) => doc.pages.map((p) => dateOnPage(str(v), p.text)).find(Boolean) ?? null;
   out.periodFrom = printedPeriod(d.periodFrom); out.periodTo = printedPeriod(d.periodTo);
   out.planType = planTypeOfPages(doc.pages);
+  // An endorsement that sets the sum insured to a new figure (lib/benefit-table/sum-amendment.ts): its cover replaces the
+  // same policy's earlier schedule on Coverage (assemble.ts coversOf; round 43 #1).
+  if (setsSumInsured(doc.pages)) out.setsSum = true;
   out.tierLines = tierLinesOf(doc.pages);
   const household = asHousehold(doc);
   const pageText = (n: number) => doc.pages.find((p) => p.page === n)?.text ?? "";

@@ -82,7 +82,9 @@ test("Premiums: unread uploads are said once, with the way to Documents; with no
   await mock(page, { table: false, policies: [] });
   await page.goto("/records");
   await expect(page.getByTestId("no-premiums-next-step")).toContainText("Upload a policy schedule, renewal notice or receipt");
-  await expect(page.locator("main")).toContainText("Upload the latest receipt");
+  // The upload ask is said once, in the card above; payment records don't repeat it (TE2 round 44 #4).
+  await expect(page.locator("main")).toContainText("No payment records yet.");
+  await expect(page.locator("main")).not.toContainText("Upload the latest receipt");
   await expect(page.getByTestId("unread-uploads-line")).toHaveCount(0);
 });
 

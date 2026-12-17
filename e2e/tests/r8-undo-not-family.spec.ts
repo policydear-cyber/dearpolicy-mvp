@@ -72,5 +72,7 @@ test("Coverage: a family name marked not in the family is sent to its document; 
   await expect(bee).toContainText("On this document, but not counted for anyone in your family. If this is Bee  Lim, change who it covers on Documents.");
   await expect(bee.getByRole("link", { name: "Documents" })).toHaveAttribute("href", "/policies#doc-d1");
   await expect(bee).not.toContainText("Account settings");
-  await expect(also.locator("li").filter({ hasText: "Chris Stranger" })).toContainText("Not in your family. Add them under Account settings");
+  // No one has chosen who Chris is yet: the same question Documents asks (TE2 round 44 #2).
+  await expect(also.locator("li").filter({ hasText: "Chris Stranger" })).toContainText("Not linked to anyone in your family yet. Choose who this is on Documents.");
+  await expect(also).not.toContainText("Account settings");
 });
