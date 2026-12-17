@@ -98,7 +98,12 @@ test("a sentence of its own, a list's opening or a clause filed as an exclusion 
   ]) assert.equal(printedExclusion(quote), null, quote);
   assert.equal(printedExclusion("Kidney donation is excluded."), "kidney donation");
   assert.equal(printedExclusion("On-duty military service"), "on-duty military service");
-  // A verb inside a "what …"/"than …" comparison is part of the thing left out (Live #1076: trip diversion).
+  // Only "than what was/is" is a comparison's verb; any other verb after "as", "than" or "what" still counts (TE2 #1078).
+  for (const quote of ["Cover, as stated in the schedule, ends at age 65.", "All riders, as attached, will be terminated on lapse.",
+    "Grace period as defined expires after 30 days.", "Non-payment, as notified, shall entitle the Company to terminate.",
+    "Any amount more than the limit is payable by you.", "Organ donation as a donor is excluded unless the recipient is the Insured Person."])
+    assert.equal(printedExclusion(quote), null, quote);
+  // A verb inside a "than what …" comparison is part of the thing left out (Live #1076: trip diversion).
   assert.equal(printedExclusion("Other additional expenses you incur to extend your trip longer than what was originally scheduled"),
     "other additional expenses you incur to extend your trip longer than what was originally scheduled");
   assert.equal(printedExclusion("Rest cures are specifically excluded from cover"), "rest cures");

@@ -1050,7 +1050,7 @@ export function printedExclusion(quote:string|null|undefined):string|null{
   // A sentence of its own that the reader filed as an exclusion ("the 30-day Grace Period … expires", "all attached riders
   // will be terminated", "… shall entitle the Company to terminate") is not a thing left out: its own verb, outside a
   // "which …"/"unless …" clause, keeps the general line (Live #1073).
-  const main=text.replace(/\b(?:which|that|who|whom|whose|where|when|whilst|while|unless|except|if|until|before|after|because|provided|whether|regardless|what|than|as)\b.*$/i,"");
+  const main=text.replace(/\b(?:which|that|who|whom|whose|where|when|whilst|while|unless|except|if|until|before|after|because|provided|whether|regardless)\b.*$/i,"").replace(/\bthan\s+what\s+(?:is|was|are|were)\b/gi,"than");
   if(/\b(?:is|are|was|were|will|shall|may|must|can|could|would|should|expires?|expired|ends|ended|lapses?|lapsed|terminates?|terminated|entitles?|has|have|had|been)\b/i.test(main))return null;
   // A heading-case first word is lowered ("Cosmetic surgery"), an acronym or a name in capitals stays ("HIV", "EU").
   return /^[A-Z][a-z]/.test(text)?text[0].toLowerCase()+text.slice(1):text;
