@@ -754,6 +754,8 @@ jobs:
 
       - name: "A premium answer to 'how much a year' gets each person's yearly total as Payments counts it (never the model's sum)"
         run: npm run simple:premium-total-test
+      - name: Simple chat premium card uses a started renewal premium
+        run: npm run simple:started-premium-test
 
       - name: An overview answer reads as a list of its policies; no 'also linked to' document lists
         run: npm run simple:lead-list-test
