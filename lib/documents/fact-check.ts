@@ -286,9 +286,7 @@ const ROLE_WORDS: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, 
   // "Annual Premium Statement", "Premium Statement" name it too (TE2 #977 MED: the role, and with it the premium, was lost).
   annual_statement: /\b(?:annual|yearly)\s+(?:policy\s+|premium\s+)?statement\b|\b(?:policy|premium)\s+statement\b|\bstatement\s+of\s+(?:account|premiums?)\b/i,
   policy_wording: /\bpolicy\s+(?:wording|conditions|contract\s+terms)\b|\bterms\s+and\s+conditions\b|\bgeneral\s+(?:provisions|conditions|exclusions)\b|\bdefinitions\b/i,
-  // The standard summary sheets of other markets name it too: the EU "Insurance Product Information Document", UK "Key
-  // Facts", Malaysia's "Product Disclosure Sheet", a "Key Information Document" (TE2 round 55 #2).
-  product_summary: /\bproduct\s+summar(?:y|ies)\b|\b(?:insurance\s+)?product\s+information\s+document\b|\bkey\s+(?:facts|information\s+document)\b|\bproduct\s+disclosure\s+sheet\b/i,
+  product_summary: /\bproduct\s+summar(?:y|ies)\b/i,
   benefit_guide: /\bbenefits?\s+(?:guide|booklet|summary|schedule|table|highlights)\b|\b(?:summary|schedule|table)\s+of\s+benefits\b|\bhighlights\s+of\s+cover\b|\bemployee\s+benefits\b/i,
   brochure: /\bbrochure\b|\bleaflet\b|\bwhy\s+choose\b|\bapply\s+(?:now|today)\b/i,
   policy_illustration: /\b(?:policy|benefit)\s+illustration\b|\billustration\b/i,
@@ -311,6 +309,7 @@ export function titleRoles(pages: Page[], productNames: (string | null | undefin
   if (/\b(?:policy\s+)?schedule\b(?!\s+of\s+benefits)|\bpolicy\s+(?:information\s+page|contract)\b/i.test(t.replace(/\bcertificate\s+and\s+schedule\b/gi, "certificate"))) out.add("personal_schedule");
   return out;
 }
+const SUMMARY_SHEET = /\b(?:insurance\s+)?product\s+information\s+document\b|\bkey\s+(?:facts|information\s+document)\b|\bproduct\s+disclosure\s+sheet\b/i;
 const CERTIFICATE_HEADING = /(?<!\b(?:medical|birth|death|marriage|doctor['’]?s?|discharge|vaccination|completion|tax|share|stock|training|attendance|warranty|ownership|registration)[\s-]+)\bcertificate\b(?!\s+(?:of\s+(?:incapacity|attendance|completion|origin|title|registration)))/i;
 /** A role the reader chose that the document's own wording cannot carry is not kept. */
 /** A form's blank field ("Name of insured person: ________", "Policy number: ..........", "Date of birth: [   ]") prints a
@@ -355,6 +354,10 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   }
   const words = ROLE_WORDS[role];
   if (!words) return role;
+  // The standard summary sheets of other markets keep a summary the reader chose: the EU "Insurance Product Information
+  // Document", UK "Key Facts", Malaysia's "Product Disclosure Sheet", a "Key Information Document" (TE2 round 55 #2). Only
+  // here, never as a title kind: a personal schedule that opens with a "Key Facts" box stays a schedule (Critic, PR 1072).
+  if (role === "product_summary" && SUMMARY_SHEET.test(fullText) && !particulars && !titled.has("personal_schedule") && !titled.has("certificate")) return role;
   if (titled.size) return titled.has(role) ? role : null;
   let text = fullText;
   for (const name of productNames) if (name && name.trim().length >= 4) text = text.split(new RegExp(name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi")).join(" ");

@@ -13,6 +13,10 @@ test("standard summary sheets are product summaries", () => {
   for (const title of ["Insurance Product Information Document", "Key Facts", "Product Disclosure Sheet", "Key Information Document"])
     assert.equal(plausibleRole("product_summary", `Lindenhof Versicherung\n${title}\nTravel insurance\nWhat is insured? Medical expenses abroad up to 1.000.000 EUR.`), "product_summary", title);
 });
+test("a personal schedule that opens with a Key Facts box stays a schedule (Critic on PR 1072)", () => {
+  assert.equal(plausibleRole("personal_schedule", "Harbour Care\nKey Facts\nPolicyholder: Mei Tan\nPolicy No. P12345\nSum assured S$100,000\nPremium S$500 annual"), "personal_schedule");
+  assert.equal(plausibleRole("certificate", "Harbour Care Certificate of Insurance\nKey Facts\nLife Assured: Mei Tan\nPolicy No. P12345"), "certificate");
+});
 test("a blank claim form keeps its role", () => {
   const form = "Lindenhof Claim Form\nName of insured person: ______________________\nPolicy number: ______________\nDate of birth: [   ]   Signature: ..........\nDescribe what happened:";
   assert.equal(plausibleRole("claim_form", form), "claim_form");
