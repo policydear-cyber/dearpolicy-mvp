@@ -112,7 +112,15 @@ for (const [sign, people, columns] of [
     for (const id of ["p2", "p3"]) assert.deepEqual(own(t, id), [`${COVER} [${columns[1]}] 200`], id);
     // No row of another role's column is shown for anyone, and nothing is shown that was not shown before.
     for (const [id, i] of [["p1", 1], ["p2", 0], ["p3", 0]] as const) assert.ok(!rowsFor(t, id).some((x) => x.includes(`[${columns[i]}]`)), id);
-    for (const id of ["p1", "p2", "p3"]) assert.ok(rowsFor(t, id).every((x) => rowsFor(bare, id).includes(x)), `${id}: only withholds`);
+    // A row off the cover's own line ("Specialist visit") was refused as a plan column before 17 Dec and shown for no one.
+    // Now each person is given their own class's figure only, and nothing else is added.
+    const visit = (id: string) => rowsFor(t, id).filter((x) => x.startsWith("Specialist visit"));
+    assert.deepEqual(rowsFor(bare, "p1").filter((x) => x.startsWith("Specialist visit")), [], "before: shown for no one");
+    assert.deepEqual(visit("p1"), [`Specialist visit [${columns[0]}] 120`]);
+    for (const id of ["p2", "p3"]) assert.deepEqual(visit(id), [`Specialist visit [${columns[1]}] 80`], id);
+    for (const id of ["p1", "p2", "p3"]) assert.ok(rowsFor(t, id).every((x) => rowsFor(bare, id).includes(x) || visit(id).includes(x)), `${id}: only the own class's row is added`);
+    const visitLeft = (t.notForPerson ?? []).filter((x) => x.benefit === "Specialist visit");
+    assert.deepEqual(visitLeft.map((x) => `${x.personId}:${x.column}`).sort(), [`p1:${columns[1]}`, `p2:${columns[0]}`, `p3:${columns[0]}`], "each left-off cell kept with its reason");
     // The rows left off are kept with their reason, never dropped silently.
     const left = (t.notForPerson ?? []).filter((x) => /column; this document names the person/.test(x.why) && x.benefit === COVER);
     assert.deepEqual(left.map((x) => `${x.personId}:${x.column}`).sort(), [`p1:${columns[1]}`, `p2:${columns[0]}`, `p3:${columns[0]}`]);
@@ -147,6 +155,63 @@ test("a person whose role is not printed keeps every row while the others are to
   assert.deepEqual(own(t, "p3"), [`${COVER} [Dependants] 200`]);
   assert.equal(own(t, "p2").length, 2);
   assert.deepEqual(rowsFor(t, "p2"), rowsFor(bare, "p2"), "Ben's role is not printed: his rows are as without the rule");
+});
+test("a role column's row off the cover's own line goes only to people printed with that role; anyone else is told why", () => {
+  const visitOf = (t: ReturnType<typeof assembleTable>, id: string) => rowsFor(t, id).filter((x) => x.startsWith("Specialist visit"));
+  const leftOf = (t: ReturnType<typeof assembleTable>, id: string) => (t.notForPerson ?? []).filter((x) => x.personId === id && x.benefit === "Specialist visit").map((x) => x.why);
+  // Ben's class is not printed: he gets neither column, with the reason kept.
+  const r1 = certificate(21, "S$", `Employee: ${ANN}\nAlso insured: ${BEN}\n${CY} (child)`, ["Employee", "Dependants"], [[300, 200], [120, 80]]);
+  const t1 = assembleTable([r1], family, linkAll(r1));
+  assert.deepEqual(visitOf(t1, "p2"), []);
+  assert.equal(leftOf(t1, "p2").length, 2);
+  assert.ok(leftOf(t1, "p2").every((w) => /does not say which class/.test(w)), leftOf(t1, "p2").join(" | "));
+  assert.deepEqual(visitOf(t1, "p1"), ["Specialist visit [Employee] 120"]);
+  assert.deepEqual(visitOf(t1, "p3"), ["Specialist visit [Dependants] 80"]);
+  // Two columns that both fit a spouse ("Spouse" and "Dependants"): two figures, so neither is given to Ben.
+  const r2 = certificate(22, "S$", `Employee: ${ANN}\tDependants covered: ${BEN} (spouse), ${CY} (child)`, ["Employee", "Spouse", "Dependants"], [[300, 250, 200], [120, 100, 80]]);
+  const t2 = assembleTable([r2], family, linkAll(r2));
+  assert.deepEqual(visitOf(t2, "p2"), [], "spouse fits two columns");
+  assert.ok(leftOf(t2, "p2").length >= 1);
+  assert.deepEqual(visitOf(t2, "p1"), ["Specialist visit [Employee] 120"]);
+  // A dependant of no stated kind gets no "Spouse" or "Child" column's figure.
+  const r3 = certificate(23, "S$", `Employee: ${ANN}\nDependants: ${BEN}`, ["Employee", "Spouse", "Child"], [[300, 250, 200], [120, 100, 80]], [ANN, BEN]);
+  const t3 = assembleTable([r3], family.slice(0, 2), linkAll(r3));
+  assert.deepEqual(visitOf(t3, "p2"), [], "unknown kind of dependant");
+  assert.deepEqual(visitOf(t3, "p1"), ["Specialist visit [Employee] 120"]);
+  const r4 = certificate(25, "S$", `Employee: ${ANN}\nDependants: ${BEN}`, ["Employee", "Spouse"], [[300, 250], [120, 100]], [ANN, BEN]);
+  assert.deepEqual(visitOf(assembleTable([r4], family.slice(0, 2), linkAll(r4)), "p2"), [], "unknown kind of dependant, one Spouse column");
+});
+test("a page that prints roles and a role table but no cover line of its own keeps its rows named as not placed (Critic on #1009)", () => {
+  const people = `Employee: ${ANN}\tDependants covered: ${BEN} (spouse), ${CY} (child)`;
+  const a = certificate(26, "S$", people, ["Employee", "Dependants"], [[300, 200], [120, 80]]);
+  const visit = "Specialist visit\tS$120\tS$80";
+  const b = read(27, `BENEFIT TABLE\n${people}\nBenefit\tEmployee\tDependants\n${visit}`, [],
+    [row("Specialist visit", "Employee", "amount", 120, visit), row("Specialist visit", "Dependants", "amount", 80, visit)]);
+  const t = assembleTable([a, b], family, [...linkAll(a), ...linkAll(b)]);
+  const fromB = (id: string) => t.people.find((p) => p.id === id)!.rows.filter((x) => x.source.documentId === b.documentId);
+  for (const id of ["p1", "p2", "p3"]) assert.deepEqual(fromB(id), [], id);
+  assert.equal(t.unlinkedSections.filter((u) => u.section.document === b.document || u.section.key.startsWith(b.documentId)).length, 2, "both columns named as not placed");
+  assert.equal(t.refusedLinks.filter((x) => x.link.section.startsWith(b.documentId)).length, 2, "its links refused as before 17 Dec: no class is given a row from a page that prints no one's cover");
+});
+test("tier or age-band columns are no classes: none of their off-line rows is given to anyone (TE2 on #1009)", () => {
+  const people = `Employee: ${ANN}\tDependants covered: ${BEN} (spouse), ${CY} (child)`;
+  const visitOf = (t: ReturnType<typeof assembleTable>, id: string) => rowsFor(t, id).filter((x) => x.startsWith("Specialist visit"));
+  for (const columns of [["Employee only", "Employee & Spouse", "Employee + Children"], ["Employee", "Employee and Spouse"], ["Employee", "Child (under 19)", "Child (19-25)"]]) {
+    const amounts = [columns.map((_, i) => 300 - i * 50), columns.map((_, i) => 120 - i * 20)];
+    const r = certificate(28 + columns.length, "S$", people, columns, amounts);
+    const t = assembleTable([r], family, linkAll(r));
+    for (const id of ["p1", "p2", "p3"]) assert.deepEqual(visitOf(t, id), [], `${columns.join(" | ")}: ${id}`);
+    assert.ok(t.unlinkedSections.length >= columns.length, `${columns.join(" | ")}: still named as not placed`);
+  }
+});
+test("a certificate printing one life: its own class's column only, and nothing when its class is not printed", () => {
+  const visitOf = (t: ReturnType<typeof assembleTable>, id: string) => rowsFor(t, id).filter((x) => x.startsWith("Specialist visit"));
+  const r = certificate(24, "S$", `Employee: ${ANN}`, ["Employee", "Spouse"], [[300, 200], [120, 80]], [ANN]);
+  const t = assembleTable([r], family.slice(0, 1), linkAll(r));
+  assert.deepEqual(visitOf(t, "p1"), ["Specialist visit [Employee] 120"], "never the spouse column's S$80");
+  const bare = { ...r, roles: {} };
+  const tb = assembleTable([bare], family.slice(0, 1), linkAll(bare));
+  assert.deepEqual(visitOf(tb, "p1"), [], "no class printed: no column given");
 });
 test("a 'Not covered' cell in the dependants column never shows on the employee, and the employee's words never on a dependant", () => {
   const page = `GROUP CERTIFICATE\nEmployee: ${ANN}\tDependants covered: ${BEN} (spouse)\nBenefit\tEmployee\tDependants\n${COVER}\tUS$300 per day\tUS$200 per day\nGroup Term Life\t24 times basic monthly salary\tNot covered`;
