@@ -24,6 +24,10 @@ test("without a number or a person it is still not one", () => {
   assert.equal(plausibleRole("certificate", "Albion Health\nMembership Certificate\nMembership no. ______________\nPolicyholder: ______________"), null, "blank form");
   assert.equal(plausibleRole("certificate", scheme, undefined, [], []), null, "member label with no known insured");
 });
+test("a guide or wording that only mentions a membership number keeps its kind (Critic, PR 1085)", () => {
+  assert.equal(plausibleRole("policy_wording", "Albion Health Policy Wording\nWhen you call, quote your member number.\nThe Insured Person is covered for eligible treatment."), "policy_wording");
+  assert.equal(plausibleRole("brochure", "Albion Health brochure\nYour membership number arrives with your welcome pack.\nInsured person cover from day one. Apply today."), "brochure");
+});
 test("a member's filled-in claim form is particulars, not a reference document", () => {
   assert.equal(plausibleRole("claim_form", "Albion Health Claim Form\nPolicyholder: Olivia Hart\nMembership number: AHP-4471902"), null);
   assert.equal(plausibleRole("claim_form", "Albion Health Claim Form\nPolicyholder: ____________\nMembership number: ____________"), "claim_form");

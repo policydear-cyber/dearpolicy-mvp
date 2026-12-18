@@ -362,8 +362,10 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   const fullText = withoutBlankFields(rawText);
   if (PAYMENT_ROLES.has(role) && !PAYMENT_WORDS.test(fullText)) return null;
   // UK health plans and group schemes number a person's cover by membership: "Membership no.", "Member number" (TE2 round
-  // 58 #1: a membership certificate lost its kind, its cover and its premium).
-  const numbered = /\b(?:policy|certificate|rider|membership|member)\s+(?:no\.?|number)(?![a-z])/i.test(fullText);
+  // 58 #1: a membership certificate lost its kind, its cover and its premium). Only with its number printed after it: a
+  // guide or wording asks you to "quote your membership number" (Critic, PR 1085).
+  const numbered = /\b(?:policy|certificate|rider)\s+(?:no\.?|number)(?![a-z])/i.test(fullText)
+    || /\b(?:membership|member)\s+(?:no\.?|number)[ \t]*[:#.]?[ \t]*(?=[A-Z0-9/-]*\d)[A-Z0-9]/i.test(fullText);
   const particulars = PERSONAL_WORDS.test(fullText) && numbered;
   if (PERSONAL_ROLES.has(role) && !particulars && !(numbered && (labelledInsured(fullText, insuredNames) || takafulNamed(fullText, insuredNames, false)))) return null;
   // Generic wording never prints one person's particulars and policy number.
