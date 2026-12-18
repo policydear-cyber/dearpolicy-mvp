@@ -168,14 +168,16 @@ async function main() {
   });
   t("a figure someone in the household pays as their share is never the cover's sum (TE2 on PR 1089, 1092)", () => {
     for (const [e, a] of [["Deductible waived for children; adults pay $1,000.", 1000], ["Adults pay $1,000 excess", 1000], ["Hospital: you pay A$250 co-payment per admission", 250],
-      ["Spouses of employees pay S$500 deductible", 500], ["Members pay a $500 excess per hospital admission", 500], ["Excess: adults $750, children nil", 750], ["Insured pays S$300 excess; we pay", 300]] as [string, number][]) {
+      ["Spouses of employees pay S$500 deductible", 500], ["Members pay a $500 excess per hospital admission", 500], ["Excess: adults $750, children nil", 750], ["Insured pays S$300 excess; we pay", 300], ["Adults must pay $200 excess", 200]] as [string, number][]) {
       assert.equal(benefitSumKind({ evidenceText: e, amount: a }), "withhold", e);
       assert.equal(asBenefitLine({ amount: a }, e)?.amount, null, e);
     }
     // The insurer paying is the benefit, wherever an excess is mentioned (Critic and TE2 on PR 1092).
     for (const [e, a] of [["Accidental death S$100,000 Excess S$100", 100000], ["Life cover S$100,000 no deductible", 100000], ["Hospital cash: you pay nothing, we pay S$100 per day", 100], ["Death benefit: S$200,000; adults pay no excess", 200000],
       ["We pay S$100,000 on death. Excess does not apply.", 100000], ["Hospital: we pay $500 per day; excess $100 per admission", 500], ["The insurer pays $10,000 for surgery; excess $250", 10000],
-      ["Death benefit paid $250,000. No excess applies.", 250000], ["Insurer pays A$2,000 per year for extras; a $50 excess applies", 2000], ["We pay $1,000 per claim after the deductible", 1000]] as [string, number][])
+      ["Death benefit paid $250,000. No excess applies.", 250000], ["Insurer pays A$2,000 per year for extras; a $50 excess applies", 2000], ["We pay $1,000 per claim after the deductible", 1000],
+      ["If you are admitted we pay $250 per day, excess $100", 250], ["For you the plan pays $300 per day; excess $100", 300], ["For members the insurer pays $2,000 per year after the excess", 2000],
+      ["Your children are covered and Harbour Life pays $400 per day; excess $100", 400]] as [string, number][])
       assert.equal(benefitSumKind({ evidenceText: e, amount: a }), "sum", e);
   });
   t("no request left this machine", () => assert.equal(fetches, 0));

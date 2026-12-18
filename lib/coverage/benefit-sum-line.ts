@@ -158,7 +158,9 @@ const HOLDS_NOT_A_SUM = new RegExp([
 /** Who in the household pays a share: adults, children, you, members, the insured, spouses, dependants, employees. Never
  * the insurer ("we pay", "the plan pays", "death benefit paid": Critic and TE2 on PR 1092). */
 const PAYER = String.raw`(?:adults?|children|child|kids?|you|members?|(?:the\s+)?insured(?:\s+persons?)?|policy\s*holders?|spouses?|partners?|dependants?|dependents?|employees?|patients?|each\s+person)`;
-const PAYS_HEAD = new RegExp(String.raw`\b${PAYER}\b(?:\s+[\p{L}'’]+){0,3}?\s+(?:pays?|contributes?)(?:\s+(?:a|an|the|up\s+to))?$`, "iu");
+// Between the payer and the verb only "of <group>" ("Spouses of employees pay") or a helper word: never another subject
+// ("If you are admitted we pay", "For members the insurer pays"; TE2 on PR 1092).
+const PAYS_HEAD = new RegExp(String.raw`\b${PAYER}(?:\s+of\s+${PAYER})?(?:\s+(?:only|also|each|must|will|shall|may|then|still|always|usually|themselves|yourself))*\s+(?:pays?|contributes?)(?:\s+(?:a|an|the|up\s+to))?$`, "iu");
 const PAYER_GROUP = new RegExp(String.raw`^${PAYER}$`, "iu");
 const SHARE_FIRST = /^(?:deductibles?|excess(?:es)?|co-?(?:payments?|pays?|insurance)|gap\s+payments?)\s*[:\-–—]/iu;
 const SHARE_ON_LINE = /\b(?:deductibles?|excess(?:es)?|co-?(?:payments?|pays?|insurance)|gap\s+payments?|franchise)\b|selbstbeteiligung|selbstbehalt/iu;
