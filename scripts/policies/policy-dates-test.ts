@@ -7,6 +7,7 @@ globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fe
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { undatedNames } from "@/lib/policies/undated-names";
+import { buildContracts, type InventoryDocument } from "@/lib/policies/inventory";
 import { dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, policyDates, renewalAfter, type DatedContract, type DatedCover, type PaymentRecord } from "@/lib/policies/policy-dates";
 
 let passed = 0; const failures: string[] = [];
@@ -269,6 +270,22 @@ test("a renewal on file printing the next period carries the dates on (TE2 round
     const r = policyDates({ ...own, renewalPapers: [paper] }, [], [], day("2027-03-10"));
     assert.equal(r.nextTerm, undefined, JSON.stringify(paper)); assert.equal(r.state, "renewal_due", JSON.stringify(paper));
   }
+  // The notice grouped into the policy by its printed number, as the household inventory does (TE2 #1081: it was one of
+  // the policy's own documents, so it was never read as a renewal): the same result, and it never dates the cover itself.
+  const inv = (id: string, role: string, from: string, until: string): InventoryDocument => ({ id, insurer: "Garuda Assurance", product_name: "Garuda Sehat Prima",
+    policy_number: "NHA-7781203", group_policy_number: null, policy_type: "health", document_role: role, personal_coverage_confirmed: true, document_authority: 90,
+    needs_review: false, processing_status: "ready", original_filename: "", updated_at: "2026-12-01", effective_date: from, renewal_or_expiry_date: until,
+    member_ids: ["p1"], products: [], header: "", page_total: 1, chunk_total: 1 });
+  const grouped = buildContracts([inv("s1", "personal_schedule", "2026-03-01", "2027-02-28"), inv("n1", "renewal_statement", "2027-03-01", "2028-02-29")], [{ id: "p1", display_name: "Budi" } as never], []);
+  assert.equal(grouped.length, 1); assert.deepEqual(grouped[0].documents.map((d) => d.id).sort(), ["n1", "s1"]);
+  const inForce = policyDates(grouped[0], [], [], TODAY);
+  assert.equal(inForce.endsOn, "2027-02-28"); assert.equal(inForce.nextTerm?.until, "2028-02-29"); assert.equal(inForce.nextTerm?.documentId, "n1");
+  // Once the notice's period has started it still does not date the cover: with no payment the household is asked.
+  const started = policyDates(grouped[0], [], [], day("2027-03-10"));
+  assert.equal(started.endsOn, "2027-02-28"); assert.equal(started.state, "renewal_due"); assert.equal(started.nextTerm?.until, "2028-02-29");
+  // A policy with only its renewal paper on file is still dated by it.
+  const alone = buildContracts([inv("n2", "renewal_statement", "2027-03-01", "2028-02-29")], [{ id: "p1", display_name: "Budi" } as never], []);
+  assert.equal(policyDates(alone[0], [], [], TODAY).endsOn, "2028-02-29");
   // The Home line names both, and Life stages runs to the renewal's end.
   const home = readFileSync("components/home-policy-dates.tsx", "utf8");
   assert.match(home, /renewal on file to <b>\{p\.nextTerm\.untilText\}<\/b>/);

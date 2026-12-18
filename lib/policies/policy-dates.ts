@@ -37,7 +37,7 @@ export function dayText(day: number): string {
 const isoOf = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
 
 export type DatedDocument = { id: string; effective_date: string | null; renewal_or_expiry_date: string | null };
-export type DatedContract = { id: string; ownerId: string; name: string; insurer: string | null; documents: (DatedDocument & { policy_number: string | null; group_policy_number?: string | null })[];
+export type DatedContract = { id: string; ownerId: string; name: string; insurer: string | null; documents: (DatedDocument & { policy_number: string | null; group_policy_number?: string | null; document_role?: string | null })[];
   /** The household's renewal notices and renewal statements of the same policy (renewalPapersOf): not the policy's own
    * documents, but the date one prints is the policy's renewal date when no document of its own prints one. */
   renewalPapers?: DatedDocument[] };
@@ -164,7 +164,14 @@ export function renewalAfter(rows: PaymentRecord[], endDay: number): PaymentReco
 /** `notRenewed` holds the household's "I didn't renew it" answers (lib/policies/not-renewed.ts notRenewedKey): one counts only
  * for the same policy and the same printed end date, and only while no renewal evidence after that date is on file. */
 export function policyDates(contract: DatedContract, covers: DatedCover[], payments: PaymentRecord[], today: number, notRenewed?: ReadonlySet<string>): PolicyDate {
-  const ids = new Set(contract.documents.map((d) => d.id));
+  // A renewal notice or statement grouped into the policy by its printed number is still a paper about the next period,
+  // never proof that the policy runs to it: while another of the policy's own documents is there, it dates nothing and is
+  // read as a renewal paper (TE2 #1081: the r57 notice sat among the policy's own documents, so it was never looked at).
+  const ownPapers = contract.documents.filter((d) => RENEWAL_PAPER_ROLES.has(d.document_role ?? ""));
+  const paperIds = ownPapers.length < contract.documents.length ? new Set(ownPapers.map((d) => d.id)) : new Set<string>();
+  const papers: DatedDocument[] = [...(contract.renewalPapers ?? []), ...contract.documents.filter((d) => paperIds.has(d.id))];
+  const dating = contract.documents.filter((d) => !paperIds.has(d.id));
+  const ids = new Set(dating.map((d) => d.id));
   const own = covers.filter((c) => ids.has(c.documentId));
   type End = { day: number; name: string; documentId: string; page: number | null };
   const ends: End[] = own.flatMap((c) => { const day = dayOf(c.endDate); return day == null ? [] : [{ day, name: c.name, documentId: c.documentId, page: c.page }]; });
@@ -172,10 +179,10 @@ export function policyDates(contract: DatedContract, covers: DatedCover[], payme
   // notice or statement of the same policy prints.
   // A document whose printed start is after today (next period's renewal statement or notice) does not date today's cover
   // while another of the policy's dated documents has started (TE2 round 52 #1, the path with no benefit table).
-  const startedDated = contract.documents.some((d) => dayOf(d.renewal_or_expiry_date) != null && (dayOf(d.effective_date) ?? Infinity) <= today);
-  if (!ends.length) for (const d of contract.documents) { const day = dayOf(d.renewal_or_expiry_date); if (day != null && !(startedDated && (dayOf(d.effective_date) ?? -Infinity) > today)) ends.push({ day, name: contract.name, documentId: d.id, page: null }); }
-  if (!ends.length) for (const d of contract.renewalPapers ?? []) { const day = dayOf(d.renewal_or_expiry_date); if (day != null) ends.push({ day, name: contract.name, documentId: d.id, page: null }); }
-  const starts = [...own.map((c) => dayOf(c.startDate)), ...contract.documents.map((d) => dayOf(d.effective_date))].filter((d): d is number => d != null);
+  const startedDated = dating.some((d) => dayOf(d.renewal_or_expiry_date) != null && (dayOf(d.effective_date) ?? Infinity) <= today);
+  if (!ends.length) for (const d of dating) { const day = dayOf(d.renewal_or_expiry_date); if (day != null && !(startedDated && (dayOf(d.effective_date) ?? -Infinity) > today)) ends.push({ day, name: contract.name, documentId: d.id, page: null }); }
+  if (!ends.length) for (const d of papers) { const day = dayOf(d.renewal_or_expiry_date); if (day != null) ends.push({ day, name: contract.name, documentId: d.id, page: null }); }
+  const starts = [...own.map((c) => dayOf(c.startDate)), ...dating.map((d) => dayOf(d.effective_date))].filter((d): d is number => d != null);
   const startedOn = starts.length ? isoOf(Math.min(...starts)) : null;
   const base = { key: contract.id, name: contract.name, insurer: contract.insurer, documentIds: contract.documents.map((d) => d.id), startedOn };
   if (!ends.length) return { ...base, state: "no_date", endsOn: null, endsText: null, source: null, daysLeft: null, sooner: [], renewal: null };
@@ -199,7 +206,7 @@ export function policyDates(contract: DatedContract, covers: DatedCover[], payme
   const daysLeft = last.day - today;
   // The next period a renewal paper of the same policy prints: it starts within a week of the day after the last end and
   // ends after it. Never a paper whose dates are the current period's, or one that starts months later.
-  const next = (contract.renewalPapers ?? []).flatMap((d) => {
+  const next = papers.flatMap((d) => {
     const from = dayOf(d.effective_date), until = dayOf(d.renewal_or_expiry_date);
     return from != null && until != null && until > last.day && Math.abs(from - (last.day + 1)) <= PERIOD_SLACK_DAYS ? [{ from, until, documentId: d.id }] : [];
   }).reduce<{ from: number; until: number; documentId: string } | null>((a, b) => (!a || b.until > a.until ? b : a), null);
