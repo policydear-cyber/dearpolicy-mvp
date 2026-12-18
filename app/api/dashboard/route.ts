@@ -21,6 +21,7 @@ import { maskShownText } from "@/lib/chat/identity-numbers";
 import { asBenefitLine } from "@/lib/coverage/benefit-sum-line";
 import { OWNED_BY_MEMBER, householdNotFullyRead, notFullyRead, notFullyReadNote, unownedNotFullyRead } from "@/lib/policies/not-fully-read";
 import { readingCacheReady } from "@/lib/policies/read-failures";
+import { CHOSEN_KEY } from "@/lib/policies/upload-owner";
 import { coverVerdict } from "@/lib/coverage/cover-verdict";
 import { heldLines } from "@/lib/coverage/held-line";
 import { documentName, isMachineFilename, prettifyFilename } from "@/lib/policies/document-name";
@@ -261,8 +262,9 @@ export async function GET(request:NextRequest){
   // on anyone's portfolio, so nothing about them appears until someone says
   // whose they are. An uploaded document is evidence the household holds it, so
   // the only thing missing is the name — which is one click to supply.
-  const unclaimed=await query<{id:string;original_filename:string;product_name:string|null;insurer:string|null;document_role:string|null}>(
-    `SELECT p.id,p.original_filename,p.product_name,p.insurer,p.document_role
+  // upload_choice: who was chosen at upload ("Who is this for?"), offered first on Home (lib/policies/uploaded-for.ts).
+  const unclaimed=await query<{id:string;original_filename:string;product_name:string|null;insurer:string|null;document_role:string|null;upload_choice:string|null}>(
+    `SELECT p.id,p.original_filename,p.product_name,p.insurer,p.document_role,${await readingCacheReady()?`p.reading_cache->'${CHOSEN_KEY}'->>'member'`:"NULL"} AS upload_choice
        FROM policies p
       WHERE p.account_id=$1 AND p.processing_status='ready' AND ${activePredicate("p")}
         AND NOT EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id)

@@ -29,6 +29,7 @@ import { coversPlanPrompt } from "@/lib/policies/plan-choice";
 import { documentCardTitle, sameName, shownMatchedName } from "@/lib/policies/document-name";
 import { PRODUCT_INFO, authorityLabel, cardKindLabel, documentFilter, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
 import { uploadOverrideLine } from "@/lib/policies/upload-override";
+import { uploadedFor } from "@/lib/policies/uploaded-for";
 import { namedAsFor } from "@/lib/policies/named-as-for";
 import { PolicyFolders } from "@/components/policy-folders";
 import { cardFolderNames, type FolderView } from "@/lib/policies/folder-view";
@@ -979,13 +980,19 @@ function CoversPicker({ policy, family, planChoice, onSave, referenceLinks, read
   // A reference document already used as matching wording for someone's plan says whose; only one linked to nobody at
   // all says "nobody yet" and what choosing does.
   const linked = covered.length > 0 || referenceLinks.length > 0;
+  const chosen = linked ? null : uploadedFor({ uploadChoice: policy.upload_choice, linkedIds: policy.linked_people.map((p) => p.id) }, family);
   if (!open) return <div className={`covers-summary${linked ? "" : " empty"}`} data-testid="covers-picker">
     {covered.length
       ? <span><b>Applies to</b> {summary}{planMissing && <small className="covers-plan-missing"> · plan not chosen yet</small>}</span>
       : referenceLinks.length
         ? <span><b>Used for</b> {referenceLinks.join(", ")}{isMatchedWording(policy.document_role) && <small className="covers-plan-note"> · as the wording for their plan</small>}</span>
-        : <span><b>Applies to</b> nobody yet<small className="covers-plan-missing"> · {readOnly ? "the household owner can choose who it applies to" : "choose who it applies to so answers can use it"}</small></span>}
+        : chosen
+          // Chosen at upload but not linked (a wording or brochure is never linked by that alone): one tap applies it (TE2 round 60 #2).
+          ? <span><b>Applies to</b> nobody yet<small className="covers-plan-missing"> · uploaded for {chosen.display_name}{readOnly ? "; the household owner can apply it" : ""}</small></span>
+          : <span><b>Applies to</b> nobody yet<small className="covers-plan-missing"> · {readOnly ? "the household owner can choose who it applies to" : "choose who it applies to so answers can use it"}</small></span>}
     {saved && <span className="covers-saved" role="status">Saved</span>}
+    {error && <small role="alert" className="row-error">{error}</small>}
+    {!readOnly && chosen && <button type="button" className="mini-button" disabled={busy} onClick={() => toggle(chosen)}>Apply to {chosen.display_name}</button>}
     {!readOnly && <button type="button" className="mini-button" onClick={() => setOpen(true)} aria-expanded={false}>{linked ? "Change" : "Choose"}</button>}
   </div>;
   return <div className="reference-explainer covers-picker" data-testid="covers-picker"><span className="reference-icon">i</span><div>

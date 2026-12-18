@@ -14,6 +14,7 @@ import { homeCardSource, homeGridColumns } from "@/lib/coverage/home-card";
 import { UpgradePrompt } from "@/components/plan-status";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { documentsOnFile, notAPolicyLine } from "@/lib/home/documents-on-file";
+import { uploadedFor } from "@/lib/policies/uploaded-for";
 import { useLockedUploads } from "@/components/unread-uploads";
 
 type Member={id:string;display_name:string;relationship:string;policy_count:number;cover_count?:number};
@@ -22,7 +23,7 @@ type TilePart={name:string;amount:number|null;currency:string|null;accelerates?:
 type KnownSum={amount:number;currency:string;without:string[];otherTile?:string[]};
 type PremiumItem={id:string;insurer:string|null;product_name:string|null;amount:number;currency:string;currencyStated?:boolean;frequency:string|null;annual:number;monthly:number;shared:boolean;fromTable?:boolean;detail?:string|null;source?:string|null};
 type Reminder={kind:string;title:string;detail:string;href:string};
-type Unclaimed={id:string;original_filename:string;product_name:string|null;insurer:string|null;document_role:string|null};
+type Unclaimed={id:string;original_filename:string;product_name:string|null;insurer:string|null;document_role:string|null;upload_choice?:string|null};
 type Dashboard={family:Member[];activeMember:Member|null;coverages:Coverage[];reading?:number;premiums:{monthly:number|null;annual:number|null;currency?:string|null;note?:string|null;totals?:{currency:string;monthly:number;annual:number}[];items:PremiumItem[]};reminders:Reminder[];unclaimed:Unclaimed[];quality:{needsReview:number;referenceDocs:number;personalDocs:number};notFullyRead?:string|null;personNotRead?:{count:number;failed:number;locked?:number};uploadsNotRead?:number;gapsPending?:boolean;error?:string};
 // A card shows a figure only in the currency its document states, never a default (RM180 is not S$180).
 // A heading with its icon in front, in place of the uppercase label that used to sit above it.
@@ -134,10 +135,13 @@ export default function DashboardPage(){
    {/* Ask still reads an unlinked document (as linked to no one), so it is "not shown as anyone's cover", never "not used" (TE2 round 50 #4). */}<p className="unclaimed-lead">{role==="owner"?<>Choose who {data.unclaimed.length===1?"this document belongs":"these documents belong"} to. Until you do, {data.unclaimed.length===1?"it isn\u2019t":"they aren\u2019t"} shown as anyone&rsquo;s cover.</>:<>{data.unclaimed.length===1?"This document isn\u2019t":"These documents aren\u2019t"} linked to anyone yet, so {data.unclaimed.length===1?"it isn\u2019t":"they aren\u2019t"} shown as anyone&rsquo;s cover.</>}</p>
    {isOwner&&<p className="unclaimed-more">Covers several people? <Link href="/policies" className="text-link">Choose them on Documents →</Link></p>}
    {claimError&&<div className="alert error" role="alert">{claimError}</div>}
-   <div className="unclaimed-list">{data.unclaimed.map(doc=><div className="unclaimed-row" key={doc.id}>
-    <div><strong>{documentCardTitle(doc)}</strong><span>{[shownInsurer(doc.insurer),(doc.document_role??"").replaceAll("_"," ")].filter(Boolean).join(" · ")}</span></div>
-    {canManage&&<div className="declare-owner">{data.family.map(m=><button key={m.id} type="button" className="button secondary" disabled={claiming===doc.id} onClick={()=>void claim(doc.id,m.id)}>{m.display_name}</button>)}</div>}
-   </div>)}</div></section>}
+   <div className="unclaimed-list">{data.unclaimed.map(doc=>{const chosen=uploadedFor({uploadChoice:doc.upload_choice,linkedIds:[]},data.family);
+    // The person chosen at upload is offered first: the household already said who it is for (TE2 round 60 #2).
+    const people=chosen?[chosen,...data.family.filter(m=>m.id!==chosen.id)]:data.family;
+    return <div className="unclaimed-row" key={doc.id}>
+    <div><strong>{documentCardTitle(doc)}</strong><span>{[shownInsurer(doc.insurer),(doc.document_role??"").replaceAll("_"," "),chosen&&`Uploaded for ${chosen.display_name}`].filter(Boolean).join(" · ")}</span></div>
+    {canManage&&<div className="declare-owner">{people.map(m=><button key={m.id} type="button" className={`button ${m.id===chosen?.id?"primary":"secondary"}`} disabled={claiming===doc.id} onClick={()=>void claim(doc.id,m.id)}>{m.display_name}</button>)}</div>}
+   </div>;})}</div></section>}
   {returning&&<HomeAttention/>}
   {/* One short upgrade line for an owner on Free, after what the household came for (components/plan-status.tsx). */}
   {returning&&<UpgradePrompt place="home"/>}
