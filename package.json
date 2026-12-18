@@ -196,6 +196,7 @@
     "documents:copy-of-test": "node --import tsx scripts/documents/copy-of-test.ts",
     "documents:membership-fee-test": "node --import tsx scripts/documents/membership-fee-test.ts",
     "home:not-a-policy-test": "node --import tsx scripts/home/not-a-policy-test.ts",
+    "documents:membership-number-test": "node --import tsx scripts/documents/membership-number-test.ts",
     "policies:home-view-test": "node --import tsx scripts/policies/home-view-test.ts",
     "claims:test": "node --import tsx scripts/claim-smoke.ts",
     "claims:table-test": "node --import tsx scripts/claim-table-benefits-regressions.ts",

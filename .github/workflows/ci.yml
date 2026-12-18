@@ -244,6 +244,8 @@ jobs:
         run: npm run documents:membership-fee-test
       - name: Home never asks what a claim letter covers
         run: npm run home:not-a-policy-test
+      - name: A membership-numbered certificate keeps its kind
+        run: npm run documents:membership-number-test
       - name: A renewal's earlier schedule is not listed as a second policy
         run: npm run policies:renewed-earlier-test
       - name: Documents says which schedule a renewal replaced
