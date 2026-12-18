@@ -155,6 +155,17 @@ const HOLDS_NOT_A_SUM = new RegExp([
   String.raw`\b(?:fund|surrender|cash|account|policy|units?|investment)\s+values?\b|\bnilai\s+(?:tunai|serahan|dana|akaun|penyerahan)\b|\bvaleur\s+de\s+rachat\b|r[uü]ckkaufswert|现金价值|現金價值`,
   String.raw`\bdeductibles?\b|\bexcess\b|\bco-?(?:payments?|pay|insurance)\b|\bfranchise\b|selbstbeteiligung|selbstbehalt`,
 ].join("|"), "iu");
+/** A head that says someone pays the figure ("adults pay", "you pay", "the member contributes"). */
+const PAYS_HEAD = /\b(?:pays?|paid|contributes?|payable\s+by\s+(?:you|the\s+(?:insured|member|policyholder)))$/iu;
+const SHARE_ON_LINE = /\b(?:deductibles?|excess(?:es)?|co-?(?:payments?|pays?|insurance)|gap\s+payments?|franchise)\b|selbstbeteiligung|selbstbehalt/iu;
+/** The printed line the label is on: from the start of its line to its end. */
+function figureLine(evidenceText: string | null | undefined, label: string): string {
+  const text = String(evidenceText ?? "");
+  const at = text.indexOf(label);
+  if (at < 0) return label;
+  const start = text.lastIndexOf("\n", at) + 1, end = text.indexOf("\n", at);
+  return text.slice(start, end < 0 ? undefined : end);
+}
 /** A value term, then "of the policy/plan" ("Surrender value of the policy"): still the value. */
 const OF_THE_POLICY = /\s+of\s+(?:the|this|your)\s+(?:policy|plan|contract|certificate)$/i;
 
@@ -172,6 +183,9 @@ export function benefitSumKind(line: { evidenceText?: string | null; amount?: nu
   // it is stored under, in any of the closed languages ("Waiver of Premium Rider (Critical Illness)", "Payor Benefit").
   if (line.amount == null && waiverOnly(label)) return "not_a_sum";
   const kind = kindOfLabel(label);
+  // "Deductible waived for children; adults pay $1,000.", "Adults pay $1,000 excess": the figure is what someone pays as
+  // their share, named elsewhere on its line, never the cover's sum (TE2 on PR 1089). Shown as a cover with no figure.
+  if (kind === "sum" && line.amount != null && PAYS_HEAD.test(labelHead(label)) && SHARE_ON_LINE.test(figureLine(line.evidenceText, label))) return "withhold";
   // Strict (coordinator, 31 Oct): a not-a-sum term ANYWHERE inside a bracket ("Death Benefit (Premium Waiver)",
   // "身故保险金（保费豁免）", "(Excess: S$100)", "(excluding premium waiver)") means the line keeps its cover but shows no
   // figure. No exemptions: not for a figure of its own, not for a negation, not for a plan tier. Withholding never

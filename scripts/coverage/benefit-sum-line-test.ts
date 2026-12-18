@@ -166,6 +166,14 @@ async function main() {
     for (const f of ["lib/coverage/facts.ts", "app/api/dashboard/route.ts", "app/api/coverage/route.ts", "lib/rag/chat.ts"])
       assert.match(readFileSync(f, "utf8"), /asBenefitLine\(/, f + " applies the rule");
   });
+  t("a figure someone pays as their share, named on its line, is never the cover's sum (TE2 on PR 1089)", () => {
+    for (const [e, a] of [["Deductible waived for children; adults pay $1,000.", 1000], ["Adults pay $1,000 excess", 1000], ["Hospital: you pay A$250 co-payment per admission", 250]] as [string, number][]) {
+      assert.equal(benefitSumKind({ evidenceText: e, amount: a }), "withhold", e);
+      assert.equal(asBenefitLine({ amount: a }, e)?.amount, null, e);
+    }
+    for (const [e, a] of [["Accidental death S$100,000 Excess S$100", 100000], ["Life cover S$100,000 no deductible", 100000], ["Hospital cash: you pay nothing, we pay S$100 per day", 100], ["Death benefit: S$200,000; adults pay no excess", 200000]] as [string, number][])
+      assert.equal(benefitSumKind({ evidenceText: e, amount: a }), "sum", e);
+  });
   t("no request left this machine", () => assert.equal(fetches, 0));
 
   console.log(`\nbenefit sum line: ${passed} passed, ${failed.length} failed`);
