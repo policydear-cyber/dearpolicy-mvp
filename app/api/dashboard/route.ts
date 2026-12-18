@@ -58,7 +58,7 @@ export async function GET(request:NextRequest){
       await seedLedger(accountId);
     }catch(error){console.warn("Background coverage-ledger read failed:",error instanceof Error?error.message:error);}
   });
-  const familyResult=await query<{id:string;display_name:string;relationship:string;policy_count:number}>(FAMILY_WITH_COUNTS_SQL(),[accountId]);
+  const familyResult=await query<{id:string;display_name:string;relationship:string;policy_count:number;cover_count:number}>(FAMILY_WITH_COUNTS_SQL(),[accountId]);
   const requested=url.searchParams.get("familyMemberId");
   // With no person asked for, Home opens on the owner, unless the owner has no document on file and someone else does:
   // then on the first person with one, so a household whose papers cover only a spouse or parent does not open on
