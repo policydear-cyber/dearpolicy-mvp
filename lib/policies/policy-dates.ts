@@ -43,6 +43,8 @@ export type DatedContract = { id: string; ownerId: string; name: string; insurer
   renewalPapers?: DatedDocument[] };
 /** Roles of a paper that prints when the policy renews. */
 const RENEWAL_PAPER_ROLES = new Set(["renewal_notice", "renewal_statement"]);
+/** Roles whose printed dates are a statement period, never the cover's end. */
+const STATEMENT_PERIOD_ROLES = new Set(["annual_statement"]);
 /** The renewal notices and renewal statements (by stored role) among `documents` that are not `contract`'s own, print the
  * same policy number as one of its documents and, when both name one, the same insurer (TE2 round 39 #4: "End date not
  * printed" beside a renewal notice of the same policy printing "renews on 1 March 2027"). */
@@ -170,7 +172,10 @@ export function policyDates(contract: DatedContract, covers: DatedCover[], payme
   const ownPapers = contract.documents.filter((d) => RENEWAL_PAPER_ROLES.has(d.document_role ?? ""));
   const paperIds = ownPapers.length < contract.documents.length ? new Set(ownPapers.map((d) => d.id)) : new Set<string>();
   const papers: DatedDocument[] = [...(contract.renewalPapers ?? []), ...contract.documents.filter((d) => paperIds.has(d.id))];
-  const dating = contract.documents.filter((d) => !paperIds.has(d.id));
+  // A yearly statement's dates are the statement's own period, not when cover ends: a super fund's member statement for
+  // 1 Jul 2025 to 30 Jun 2026 asked "Renewed? Cover was until 30 Jun 2026" of cover that runs on (TE2 #1090 MED). It
+  // never dates the policy, so a policy with only its statement prints no end date.
+  const dating = contract.documents.filter((d) => !paperIds.has(d.id) && !STATEMENT_PERIOD_ROLES.has(d.document_role ?? ""));
   const ids = new Set(dating.map((d) => d.id));
   const own = covers.filter((c) => ids.has(c.documentId));
   type End = { day: number; name: string; documentId: string; page: number | null };

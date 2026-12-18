@@ -9,7 +9,7 @@ import { costUsd } from "@/lib/ai/providers";
 import { ledgerUsage } from "@/lib/simple-chat/model";
 import { anthropicTableModel, type TableModel } from "./model";
 import { policyJobLive, tableReadingJobLive, tableReadingJobPending } from "@/lib/rag/live-job";
-import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
+import { NO_COVER_READING_ROLES, noCoverReadingSql } from "@/lib/documents/messy";
 import { MIN_CALL_MS, OPERATOR_FLAG_AFTER, SAVE_MARGIN_MS, linkRetryDelayMs, readingRetryDelayMs, giveUpImageCheck, guardStoredReading, noteUnreadTable, readDocument, relink, tableReady, type Db, type GuardSetup, type OnUsage, type ReadTime, type ReadingProgress } from "./service";
 import { FIGURE_CHECK_JOB_TYPE, MAX_FIGURE_CHECK_RUNS, enqueueFigureCheck, enqueueStoredImageCheck, enqueueUnfinishedFigureCheck, figureCheckPayload } from "./figure-check-job";
 import { MAX_TABLE_READING_RUNS, enqueueTableLink, enqueueTableReading, tableReadingPayload } from "./table-reading-job";
@@ -50,7 +50,7 @@ export async function benefitTableLiveFor(db: Db, env: NodeJS.ProcessEnv, accoun
     // A table reading carried over runs (TABLE_PROGRESS_KEY, its continuation queued or running) is being read too: a new
     // household whose first document is carried stays on the table, so its continuation goes on (TE #404).
     const readBefore = await db(`SELECT 1 FROM policies WHERE account_id=$1 AND lifecycle_state='active' AND superseded_at IS NULL
-      AND processing_status='ready' AND COALESCE(document_role,'') <> ALL($2::text[]) AND NOT (${policyJobLive("policies")})
+      AND processing_status='ready' AND NOT ${noCoverReadingSql("policies", "$2")} AND NOT (${policyJobLive("policies")})
       AND NOT (${tableReadingJobLive("policies")}) AND NOT (COALESCE(extracted_json,'{}'::jsonb) ? '${TABLE_PROGRESS_KEY}') LIMIT 1`,
       [accountId, [...NO_COVER_READING_ROLES]]);
     if (readBefore.length) return false;

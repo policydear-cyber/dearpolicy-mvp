@@ -12,7 +12,7 @@ import { PERIODIC_CATEGORIES, lineFigure, linePeriodWords, type LinePeriod } fro
 /** The period each chosen schedule line prints for its figure (lib/coverage/line-period.ts), by line. */
 const linePeriods=new WeakMap<object,LinePeriod|null>();
 const periodOf=(x:object)=>linePeriods.get(x)??null;
-import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
+import { NO_COVER_READING_ROLES, noCoverReadingSql } from "@/lib/documents/messy";
 import type { TablePremiumCover } from "@/lib/policies/premium-summary";
 import { countedPremiums } from "@/lib/policies/counted-premiums";
 import { notDismissedClause } from "@/lib/policies/name-dismissals";
@@ -204,7 +204,7 @@ export async function GET(request:NextRequest){
   const benefitLive=await import("@/lib/benefit-table/app").then(m=>m.benefitTableLive(accountId)).catch(()=>false);
   const readingRows=await query<{count:number}>(`SELECT count(*)::int AS count FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND p.superseded_at IS NULL AND (
     (p.processing_status IN ('uploaded','queued','extracting','indexing') AND p.updated_at>now()-interval '30 minutes')
-    ${benefitLive?`OR (p.processing_status='ready' AND p.processing_completed_at>now()-interval '10 minutes' AND NOT (coalesce(p.document_role,'')=ANY($2::text[]))
+    ${benefitLive?`OR (p.processing_status='ready' AND p.processing_completed_at>now()-interval '10 minutes' AND NOT ${noCoverReadingSql("p", "$2")}
       AND NOT EXISTS(SELECT 1 FROM benefit_readings br WHERE br.policy_id=p.id AND br.account_id=p.account_id AND (
         NOT EXISTS(SELECT 1 FROM benefit_readings b2 WHERE b2.account_id=p.account_id AND (jsonb_path_exists(b2.reading,'strict $.document.benefits[0]','{}',true) OR jsonb_path_exists(b2.reading,'strict $.pages[*].json.benefits[0]','{}',true)))
         OR EXISTS(SELECT 1 FROM benefit_links bl WHERE bl.account_id=p.account_id AND bl.updated_at>=br.read_at))))`:""})`,benefitLive?[accountId,[...NO_COVER_READING_ROLES]]:[accountId]);

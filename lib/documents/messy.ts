@@ -19,6 +19,23 @@ export const NON_COVER_ROLES: ReadonlySet<string> = new Set<CorrespondenceRole>(
 export const PAYMENT_ROLES: ReadonlySet<string> = new Set(["premium_receipt", "renewal_statement", "annual_statement"]);
 /** Roles intake never reads into the benefit table or the ledger (lib/rag/ingest.ts); Home does not wait for them. */
 export const NO_COVER_READING_ROLES: readonly string[] = [...PAYMENT_ROLES, ...NON_COVER_ROLES];
+/** An annual statement whose reading confirmed one person's own cover with its printed amount (a super fund's "Annual
+ * Member Statement" printing Death and TPD cover of A$450,000) holds that cover as well as payments, and is read for it
+ * like a schedule (TE2 round 59 #2: insurance held in super was lost, and it is often the only paper). Stored on its
+ * reading (extracted_json) by intake, so a statement read before this rule changes only when it is read again. Never a
+ * receipt or a renewal notice: those state what is paid, beside a schedule that holds the cover. */
+export const HOLDS_COVER_KEY = "statementHoldsCover";
+export function statementHoldsCover(e: { documentRole: string | null; personalCoverageConfirmed: boolean; insuredPeople: { coverages: { amount: number | null }[] }[] }): boolean {
+  return e.documentRole === "annual_statement" && e.personalCoverageConfirmed && e.insuredPeople.some((p) => p.coverages.some((c) => c.amount != null));
+}
+/** Whether intake skips reading a document for cover: a role in NO_COVER_READING_ROLES, unless it is a statement that holds cover. */
+export function readsNoCover(role: string | null | undefined, holdsCover: boolean): boolean {
+  return NO_COVER_READING_ROLES.includes(role ?? "") && !holdsCover;
+}
+/** The same in SQL, for a policies row `alias` and the roles parameter `param` (NO_COVER_READING_ROLES). */
+export function noCoverReadingSql(alias: string, param: string): string {
+  return `(coalesce(${alias}.document_role,'')=ANY(${param}::text[]) AND coalesce(${alias}.extracted_json->>'${HOLDS_COVER_KEY}','')<>'true')`;
+}
 /** In household words. */
 export const ROLE_WORDS: Record<CorrespondenceRole, string> = {
   insurer_letter: "a letter from the insurer",

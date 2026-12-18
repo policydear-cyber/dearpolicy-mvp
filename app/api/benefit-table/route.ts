@@ -16,6 +16,8 @@ import { readingCacheReady } from "@/lib/policies/read-failures";
 /** Roles of documents that set out terms and never name whose cover it is (Coverage empty state, round 28). */
 const TERMS_ROLES=new Set(["policy_wording","product_summary","scheme_terms"]);
 const NO_COVER_PAPER=new Set([...NO_COVER_READING_ROLES,"claim_receipt","claim_form"]);
+/** A paper that holds no cover; never an annual statement that prints a person's own cover (lib/documents/messy.ts, TE2 round 59 #2). */
+const noCoverPaper=(f:{document_role:string|null;holds_cover?:true})=>NO_COVER_PAPER.has(f.document_role??"")&&!f.holds_cover;
 
 export const runtime="nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -53,12 +55,12 @@ export async function GET(request:NextRequest){
     // Two documents of one list that share a title (a schedule and its endorsement) are told apart by kind (TE2 r52 #3).
     // Only documents the page lists are compared: a read schedule is never listed, so its same-titled renewal statement
     // (not listed either) gives neither a suffix (TE2 #1066 LOW).
-    const listed=documents.filter(d=>d.state!=="read"&&!(d.state==="no_table"&&NO_COVER_PAPER.has(d.file.document_role??"")));
+    const listed=documents.filter(d=>d.state!=="read"&&!(d.state==="no_table"&&noCoverPaper(d.file)));
     const names=distinctDocumentNames(listed),nameOf=(d:{id:string;file:Parameters<typeof documentName>[0]})=>names.get(d.id)??documentName(d.file);
     return NextResponse.json(maskShownText({enabled:true,documents:documents.map(d=>({id:d.id,name:nameOf(d),state:d.state,
       // A paper that holds no cover (a receipt, a renewal or annual statement, a letter, a bill): saying it "isn't shown on
       // this page" tells the household nothing, so the page leaves it out of that line (TE2 r52 #4).
-      ...(NO_COVER_PAPER.has(d.file.document_role??"")?{noCover:true as const}:{}),
+      ...(noCoverPaper(d.file)?{noCover:true as const}:{}),
       // A document of terms only (a wording, a product summary, a scheme's terms): it never names whose cover it is, so a
       // household holding only these is told to add the schedule, not to upload a wording it has (round 28).
       ...(TERMS_ROLES.has(d.file.document_role??"")?{terms:true as const}:{}),
