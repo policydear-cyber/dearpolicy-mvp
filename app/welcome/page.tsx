@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Icon, type IconName } from "@/components/icons";
+import { Icon } from "@/components/icons";
 import { PolicySheet } from "@/components/policy-sheet";
 import { SITE_DESCRIPTION } from "@/lib/public-site/site";
 import { PricingSection } from "@/components/public/pricing-section";
 import { LandingDemo } from "@/components/public/landing-demo";
 import { LandingReveal } from "@/components/public/landing-reveal";
+import { LandingStory, LandingStoryStage } from "@/components/public/landing-story";
 
 /**
  * The public landing page: what a signed-out visitor sees at "/" (middleware.ts serves this page there; the address
@@ -62,15 +63,19 @@ export default function WelcomePage() {
 
       <section className="landing-section landing-how" aria-labelledby="landing-how">
         <h2 id="landing-how" data-reveal="">What changes for your family</h2>
-        <ul className="landing-steps" role="list">
-          {OUTCOMES.map((item, i) => (
-            <li key={item.title} data-reveal="">
-              <StepPicture step={i} />
-              <h3>{item.title}</h3>
-              <p>{item.text}</p>
-            </li>
-          ))}
-        </ul>
+        {/* The scroll story: the drawn scene stays while the outcomes scroll past, and plays each one (landing-story.tsx). */}
+        <div className="landing-story" data-testid="landing-story">
+          <LandingStoryStage />
+          <ul className="landing-steps" role="list">
+            {OUTCOMES.map((item) => (
+              <li key={item.title}>
+                <h3>{item.title}</h3>
+                <p>{item.text}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <LandingStory />
         <p className="landing-how-line" data-reveal="">
           How it works: upload your documents, link each one to a person, then ask. New to insurance?{" "}
           <Link className="text-link" href="/learn">Read the free guides <Icon name="arrowRight" /></Link>
@@ -100,25 +105,4 @@ export default function WelcomePage() {
       </ul>
     </div>
   );
-}
-
-/** Drawn pictures for the three steps, made of the same policy sheets as the rest of the product. Decoration only. */
-function StepPicture({ step }: { step: number }) {
-  if (step === 0) return <div className="landing-step-pic landing-pic-upload" aria-hidden="true">
-    <span className="landing-pic-tray"><Icon name="upload" /></span>
-    <PolicySheet card="hospital" icon="hospital" title="Schedule" />
-    <PolicySheet card="accident" icon="bandage" title="Renewal" />
-  </div>;
-  if (step === 1) return <div className="landing-step-pic landing-pic-people" aria-hidden="true">
-    {[["Wei", "ci", "pulse"], ["Lin", "hospital", "hospital"], ["Mei", "accident", "bandage"]].map(([name, card, icon], i) => (
-      <span key={name} className="landing-pic-person" data-person={i + 1}>
-        <b>{name}</b>
-        <PolicySheet card={card} icon={icon as IconName} title="" />
-      </span>
-    ))}
-  </div>;
-  return <div className="landing-step-pic landing-pic-ask" aria-hidden="true">
-    <span className="landing-pic-q">Is Mei covered?</span>
-    <span className="landing-pic-a"><i /><i /><span className="landing-pic-cite"><Icon name="documents" />page 2</span></span>
-  </div>;
 }

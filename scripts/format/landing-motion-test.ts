@@ -14,6 +14,7 @@ function test(name: string, fn: () => void) {
 const demo = readFileSync("components/public/landing-demo.tsx", "utf8");
 const reveal = readFileSync("components/public/landing-reveal.tsx", "utf8");
 const page = readFileSync("app/welcome/page.tsx", "utf8");
+const story = readFileSync("components/public/landing-story.tsx", "utf8");
 const css = readFileSync("components/public/public-site.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const answers = [...demo.matchAll(/answer: <>([\s\S]*?)<\/>,/g)].map((m) => m[1]);
 
@@ -83,6 +84,22 @@ test("M8 the outcomes stay careful and the fine print stays on the page, both an
   assert.match(page, /title: "Clear on whose policy is whose"/, "no promise about who is covered: the product shows what each document lists");
   assert.doesNotMatch(page, /who is covered for what/);
   assert.match(page, /title: "All your family\\u2019s policies in one place"/, "the policies they upload, not every policy automatically");
+});
+
+test("M9 the scroll story: decoration beside the outcomes in words, the finished scene without script or motion, and an answer that keeps its condition and page", () => {
+  assert.match(page, /<div className="landing-story" data-testid="landing-story">\s*<LandingStoryStage \/>\s*<ul className="landing-steps" role="list">/);
+  assert.match(page, /<LandingStory \/>/);
+  assert.match(story, /<div className="landing-story-stage" aria-hidden="true">/, "the drawn scene is decoration; the outcomes say it in words");
+  assert.match(story, /<span className="landing-story-madeup">Made-up family<\/span>/, "the scene says its family is made up");
+  assert.match(story, /if \(!story \|\| window\.matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches\) return;[\s\S]*story\.dataset\.story = "on";/, "the story plays only when motion is allowed");
+  const a = story.match(/<div className="landing-story-a">\s*<p>([\s\S]*?)<\/p>/)?.[1] ?? "";
+  assert.match(a, /\blists\b[\s\S]*up to[\s\S]*S\$2,000[\s\S]*per accident, for an injury caused by an accident\./, a);
+  assert.doesNotMatch(a, /\bwill (?:be )?pa(?:y|id)\b|you(?:&rsquo;|')ll get|guarantee|advice/i, a);
+  assert.match(story, /className="landing-cite"><Icon name="documents" \/> Table of benefits · page 2</);
+  // Every rule that moves or hides part of the scene needs data-motion and a scene the script set; the default is the finished scene.
+  for (const m of css.matchAll(/^[^\n{]*\.landing-story[^\n{]*\{[^}]*\b(?:opacity: 0|translate: calc\(var\(--[mg]x\))[^}]*\}/gm)) assert.match(m[0], /^\.landing\[data-motion="on"\] \.landing-story(?:\[data-(?:scene|story)|:is\(\[data-scene=)/, m[0]);
+  assert.match(css, /\.landing-story-sheet \{[^}]*translate: calc\(var\(--px\) \* 1cqw\) calc\(var\(--py\) \* 1cqh\);/, "by default each policy sits with its person");
+  assert.match(css, /\.landing-story-tray \{ display: none;/, "the still picture leaves the tray out");
 });
 
 console.log(`landing motion: ${passed} passed, ${failures.length} failed`);
