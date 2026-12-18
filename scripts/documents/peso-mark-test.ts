@@ -15,7 +15,8 @@ test("a capital P before a grouped figure or centavos is printed money", () => {
 });
 test("never a page, part, plan, lower case, a word or a longer figure", () => {
   for (const [text, value] of [["See P1 and P2", 1], ["Part P150000", 150000], ["Plan P20 rider", 20], ["UP150,000", 150000],
-    ["p150,000", 150000], ["Code AP150,000", 150000], ["P150,000", 15000], ["P1,500,000", 500000], ["P150,000%", 150000]] as const)
+    ["p150,000", 150000], ["Code AP150,000", 150000], ["P150,000", 15000], ["P1,500,000", 500000], ["P150,000%", 150000], ["Page P1,000 of the schedule", 1000], ["Plan P1,000 rider", 1000], ["Part P 1,500.00", 1500],
+    ["Section P 12.50 clause", 12.5], ["OPTION P2,000", 2000]] as const)
     assert.equal(moneyPrinted(text, value), false, text);
 });
 test("the peso sign and code still count as before", () => {
