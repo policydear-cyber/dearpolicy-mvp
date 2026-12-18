@@ -32,7 +32,10 @@ t("Life stages names its document lists with listOfNames", () => {
   assert.match(page, /Not shown: \{listOfNames\(notRenewed\)\}/);
   assert.match(page, /End date not printed: \{listOfNames\(stages\[0\]\.endNotPrinted\)\}/);
   // Several undated policies fold to a count; their names open on a tap (DC 15 Dec: cluttered); one stays a plain line.
-  assert.match(page, /\{noDates\.length > 1 && <details className="life-nodates" data-testid="life-nodates"><summary>\{noDates\.length\} policies aren’t shown below<\/summary><p className="muted">No end, premium or maturity date was found in \{listOfNames\(noDates\)\}/);
-  assert.match(page, /\{noDates\.length === 1 && <p className="muted">No end, premium or maturity date was found in/);
+  assert.match(page, /\{!!policies\.length && noDates\.length > 1 && <details className="life-nodates" data-testid="life-nodates"><summary>\{noDates\.length\} policies aren’t shown below<\/summary><p className="muted">No end, premium or maturity date was found in \{listOfNames\(noDates\)\}/);
+  assert.match(page, /\{!!policies\.length && noDates\.length === 1 && <p className="muted">No end, premium or maturity date was found in/);
+  // With no dated policy, the empty card says it once, by name, instead of a second line saying the same (TE2 round 61 #5).
+  assert.match(page, /\{noDates\.length \? <>No end, premium or maturity date was found in \{listOfNames\(noDates\)\}\.<\/>/);
+  assert.doesNotMatch(page, /No date or value was found/);
 });
 console.log(`name list: ${passed} passed`);

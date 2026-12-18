@@ -7,6 +7,7 @@ import { Icon } from "@/components/icons";
 import { useCanManageHousehold } from "@/components/household-role";
 import { documentCardTitle } from "@/lib/policies/document-name";
 import { waitsForPassword } from "@/lib/documents/upload-problems";
+import { INCOMPLETE_PDF_MESSAGE } from "@/lib/documents/processing-errors";
 import { askExamples } from "@/lib/home/ask-examples";
 
 
@@ -81,7 +82,10 @@ export function HomeAttention() {
     detail: `Answers can’t use ${locked.length === 1 ? "it" : "them"} until ${canManage ? "you enter" : "the household owner enters"} ${locked.length === 1 ? "it" : "them"} on Documents.` });
   if (failed.length) items.push({ key: "failed", tone: "warn", href: !canManage ? null : failed.length === 1 ? `/policies#doc-${failed[0].id}` : "/policies", action: "Open",
     title: failed.length === 1 ? (!failed[0].product_name?.trim() && !failed[0].insurer?.trim() ? `One of ${canManage ? "your" : "the household’s"} documents couldn’t be read` : `“${docName(failed[0])}” couldn’t be read`) : `${failed.length} of ${canManage ? "your" : "the household’s"} documents couldn’t be read`,
-    detail: failed.length === 1
+    // A cut-off download is fixed by downloading it again, never by a clearer copy (TE2 round 61 #6).
+    detail: failed.every((p) => p.processing_error === INCOMPLETE_PDF_MESSAGE)
+      ? `Answers can’t use ${failed.length === 1 ? "it" : "them"} until ${failed.length === 1 ? "it is" : "they are"} read. ${canManage ? "You can" : "The household owner can"} download ${failed.length === 1 ? "it" : "them"} again from the insurer and upload the new ${failed.length === 1 ? "copy" : "copies"}.`
+      : failed.length === 1
       ? `Answers can’t use it until it is read. ${canManage ? "You can" : "The household owner can"} try again or upload a clearer copy.`
       : `Answers can’t use them until they are read. ${canManage ? "You can" : "The household owner can"} try again or upload clearer copies.` });
   const names = all.filter((p) => p.personal_coverage_confirmed && p.processing_status === "ready")
