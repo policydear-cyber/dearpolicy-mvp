@@ -11,6 +11,15 @@ test("member Home: a list of owner-only steps is headed 'Waiting on the househol
   assert.match(src, /aria-label=\{heading\}/);
 });
 
+test("member Home: a password or unreadable item has no link to Documents, where a member can't act (TE2 round 60 #5)", () => {
+  const src = readFileSync("components/home-attention.tsx", "utf8");
+  assert.equal((src.match(/href: !canManage \? null : /g) ?? []).length, 2, "locked and failed items have no link for a member");
+  assert.match(src, /\{i\.href \? <Link href=\{i\.href\}>[\s\S]{0,300}: <div className="home-attention-row">/);
+  assert.doesNotMatch(src.split(': <div className="home-attention-row">')[1].split("</li>")[0], /home-attention-action/, "no Open \u203a without a link");
+  const css = readFileSync("app/globals.css", "utf8");
+  assert.match(css, /\.home-attention-list a, \.home-attention-row \{/, "the row looks like the linked rows");
+});
+
 test("a folder asking 'Are these all the documents?' offers one way to add, not two (TE2 round 36 #10)", () => {
   const src = readFileSync("components/policy-folders.tsx", "utf8");
   assert.match(src, /\{\(folder\.complete \|\| folder\.documents\.length === 0 \|\| !asks\) && <button type="button" className="mini-button" disabled=\{busy\} onClick=\{\(\) => setAdding\(true\)\} data-testid="folder-add">/);
