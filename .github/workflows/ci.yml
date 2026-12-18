@@ -301,6 +301,8 @@ jobs:
         run: npm run policies:document-filter-test
       - name: Upload choice offered for unlinked documents
         run: npm run policies:uploaded-for-test
+      - name: An insurer's lapse notice is shown on Home as printed
+        run: npm run policies:lapse-notice-test
       - name: Documents card says what was flagged
         run: npm run documents:review-note-test
       - name: Printed insurer (no fixed list)

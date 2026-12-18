@@ -258,6 +258,7 @@
     "policies:premium-row-test": "node --import tsx scripts/policies/premium-row-test.ts",
     "policies:document-filter-test": "node --import tsx scripts/policies/document-filter-test.ts",
     "policies:uploaded-for-test": "node --import tsx scripts/policies/uploaded-for-test.ts",
+    "policies:lapse-notice-test": "node --import tsx scripts/policies/lapse-notice-test.ts",
     "policies:shared-policy-test": "node --import tsx scripts/policies/shared-policy-test.ts",
     "policies:shared-policy-route-test": "node --import tsx scripts/policies/shared-policy-route-test.ts",
     "coverage:home-on-file-names-test": "node --import tsx scripts/coverage/home-on-file-names-test.ts",
