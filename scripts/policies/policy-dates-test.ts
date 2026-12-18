@@ -245,6 +245,29 @@ test("no benefit table: a renewal statement starting after today doesn't set Cov
   const undated = contract("k3", [doc("sched", { effective_date: "2026-03-01", renewal_or_expiry_date: "2027-02-28" }), doc("other", { renewal_or_expiry_date: "2028-02-29" })]);
   assert.equal(policyDates(undated, [], [], TODAY).endsOn, "2028-02-29");
 });
+test("a renewal on file printing the next period carries the dates on (TE2 round 57 #1)", () => {
+  const own = contract("k1", [doc("d1", { policy_number: "NHA-7781203", effective_date: "2026-03-01", renewal_or_expiry_date: "2027-02-28" })]);
+  const next = (extra: Partial<{ effective_date: string | null; renewal_or_expiry_date: string | null }> = {}) =>
+    ({ id: "n1", effective_date: "2027-03-01", renewal_or_expiry_date: "2028-02-29", ...extra });
+  // Before the old end: still that end, and the renewal's period beside it.
+  const before = policyDates({ ...own, renewalPapers: [next()] }, [], [], TODAY);
+  assert.equal(before.state, "until"); assert.equal(before.endsOn, "2027-02-28");
+  assert.deepEqual(before.nextTerm && [before.nextTerm.from, before.nextTerm.until, before.nextTerm.documentId], ["2027-03-01", "2028-02-29", "n1"]);
+  // After it: renewed by the paper, never "Renewed?".
+  const after = policyDates({ ...own, renewalPapers: [next()] }, [], [], day("2027-03-10"));
+  assert.equal(after.state, "renewed"); assert.equal(after.renewal?.until, "2028-02-29"); assert.equal(after.renewal?.fromRenewalPaper, true);
+  // A paper whose period is the current one, one starting months later, or one printing no start moves nothing.
+  for (const paper of [next({ effective_date: "2026-03-01", renewal_or_expiry_date: "2027-02-28" }), next({ effective_date: "2027-09-01" }), next({ effective_date: null })]) {
+    const r = policyDates({ ...own, renewalPapers: [paper] }, [], [], day("2027-03-10"));
+    assert.equal(r.nextTerm, undefined, JSON.stringify(paper)); assert.equal(r.state, "renewal_due", JSON.stringify(paper));
+  }
+  // The Home line names both, and Life stages runs to the renewal's end.
+  const home = readFileSync("components/home-policy-dates.tsx", "utf8");
+  assert.match(home, /renewal on file to <b>\{p\.nextTerm\.untilText\}<\/b>/);
+  assert.match(home, /Renewal on file: cover until <b>\{p\.renewal\.untilText\}<\/b>, as printed\./);
+  assert.match(readFileSync("lib/policies/life-stages.ts", "utf8"), /dayOf\(p\.nextTerm\?\.until \?\? p\.endsOn\)/);
+});
+
 if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
 test("a single trip's passed cover asks whether it ended, never whether it was renewed; its state is unchanged (TE2 round 53 #2)", () => {
   const trip = policyDates(contract("t1", [doc("d1")], { name: "Kingfisher Single Trip" }), [cover("d1", "Travel", "15/08/2026", "08/08/2026")], [], TODAY);
