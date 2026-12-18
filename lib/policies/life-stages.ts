@@ -89,7 +89,8 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
   const all: LifePolicy[] = shown.map((p) => {
     const docs = new Set(p.documentIds);
     const covers = input.covers.filter((c) => docs.has(c.documentId));
-    const end = p.state === "renewed" ? dayOf(p.renewal?.until ?? null) : dayOf(p.endsOn);
+    // A renewal on file printing the next period carries the cover on to its end (TE2 round 57 #1).
+    const end = p.state === "renewed" ? dayOf(p.renewal?.until ?? null) : dayOf(p.nextTerm?.until ?? p.endsOn);
     const premiumDay = latest(covers.map((c) => c.premiumEndDate));
     const terms = [...new Set(covers.map((c) => c.premiumTerm?.trim()).filter((t): t is string => !!t))];
     const maturityDay = latest(covers.map((c) => c.maturityDate));

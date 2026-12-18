@@ -73,7 +73,12 @@ export type PolicyDate = {
   /** Covers of the policy that end before the policy's last date, each with its own printed date. */
   sooner: { name: string; endsOn: string; endsText: string; ended: boolean }[];
   /** The premium record that shows the policy was renewed after endsOn. `until` only when that record prints a period end. */
-  renewal: { paidOn: string | null; paidText: string | null; until: string | null; untilText: string | null; documentId: string | null } | null;
+  renewal: { paidOn: string | null; paidText: string | null; until: string | null; untilText: string | null; documentId: string | null;
+    /** Set when the proof is a renewal notice or statement of the same policy printing the next period, not a payment. */
+    fromRenewalPaper?: true } | null;
+  /** A renewal notice or statement of the same policy on file printing the period that follows endsOn (TE2 round 57 #1:
+   * "Cover until 28 Feb 2027" while the renewal printing 1 Mar 2027 to 29 Feb 2028 was on file). */
+  nextTerm?: { from: string; fromText: string; until: string; untilText: string; documentId: string };
   /** Set when one of its documents prints more than one of the person's policies: "I didn't renew it" is not offered. */
   severalPolicies?: boolean;
   /** Set when the policy's printed term, from its first start to its last end, is a short one (a single trip): once it has
@@ -194,9 +199,18 @@ export function policyDates(contract: DatedContract, covers: DatedCover[], payme
   const first = ownStarts.length ? Math.min(...ownStarts) : fromDoc;
   const short = first != null && last.day >= first && last.day - first <= SHORT_TERM_DAYS ? { shortTerm: true as const, startedText: dayText(first) } : {};
   const daysLeft = last.day - today;
-  const dated = { endsOn: isoOf(last.day), endsText: dayText(last.day), source: { documentId: last.documentId, page: last.page }, daysLeft, sooner, ...short };
+  // The next period a renewal paper of the same policy prints: it starts within a week of the day after the last end and
+  // ends after it. Never a paper whose dates are the current period's, or one that starts months later.
+  const next = (contract.renewalPapers ?? []).flatMap((d) => {
+    const from = dayOf(d.effective_date), until = dayOf(d.renewal_or_expiry_date);
+    return from != null && until != null && until > last.day && Math.abs(from - (last.day + 1)) <= PERIOD_SLACK_DAYS ? [{ from, until, documentId: d.id }] : [];
+  }).reduce<{ from: number; until: number; documentId: string } | null>((a, b) => (!a || b.until > a.until ? b : a), null);
+  const nextTerm = next ? { nextTerm: { from: isoOf(next.from), fromText: dayText(next.from), until: isoOf(next.until), untilText: dayText(next.until), documentId: next.documentId } } : {};
+  const dated = { endsOn: isoOf(last.day), endsText: dayText(last.day), source: { documentId: last.documentId, page: last.page }, daysLeft, sooner, ...short, ...nextTerm };
   if (daysLeft >= 0) return { ...base, ...dated, state: daysLeft <= ENDS_SOON_DAYS ? "ends_soon" : "until", renewal: null };
   const proof = renewalAfter(payments.filter((row) => sameContract(contract, row)), last.day);
+  // The renewal paper printing the next period is the proof the household would be asked to upload.
+  if (!proof && next) return { ...base, ...dated, state: "renewed", renewal: { paidOn: null, paidText: null, until: isoOf(next.until), untilText: dayText(next.until), documentId: next.documentId, fromRenewalPaper: true } };
   if (!proof) return { ...base, ...dated, state: notRenewed?.has(`${contract.id}|${isoOf(last.day)}`) ? "not_renewed" : "renewal_due", renewal: null };
   const paid = dayOf(proof.payment_date), until = dayOf(proof.period_end);
   return { ...base, ...dated, state: "renewed", renewal: { paidOn: paid != null ? isoOf(paid) : null, paidText: paid != null ? dayText(paid) : null,

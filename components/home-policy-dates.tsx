@@ -100,7 +100,8 @@ function DateLine({ p, owner, role }: { p: PolicyDate; owner: boolean; role: "ow
   if (p.state === "not_renewed" && p.shortTerm) return <p>{owner ? <>You said it has ended.</> : <>The household said it has ended.</>} Cover was until <b>{p.endsText}</b>, as printed, so it isn&rsquo;t shown as current cover.</p>;
   if (p.state === "renewal_due") return <p>Cover was until <b>{p.endsText}</b>, as printed.{role === "owner" ? " If you renewed it, upload the receipt, renewal notice or new schedule." : role === "member" ? " If it was renewed, the household owner can upload the receipt, renewal notice or new schedule." : null}</p>;
   if (p.state === "not_renewed") return <p>{owner ? <>You said you didn&rsquo;t renew it.</> : <>The household said it wasn&rsquo;t renewed.</>} Cover was until <b>{p.endsText}</b>, as printed, so it isn&rsquo;t shown as current cover.</p>;
+  if (p.state === "renewed" && p.renewal?.fromRenewalPaper) return <p>Cover was until {p.endsText}. Renewal on file: cover until <b>{p.renewal.untilText}</b>, as printed.</p>;
   if (p.state === "renewed") return <p>Cover was until {p.endsText}. Renewed{p.renewal?.paidText ? <>: premium paid <b>{p.renewal.paidText}</b></> : null}{p.renewal?.untilText ? <> · cover until <b>{p.renewal.untilText}</b>, from the receipt</> : null}.</p>;
   const days = p.daysLeft ?? 0;
-  return <p>Cover until <b>{p.endsText}</b>{p.state === "ends_soon" ? (days === 0 ? " · ends today" : days === 1 ? " · tomorrow" : ` · in ${days} days`) : null}</p>;
+  return <p>Cover until <b>{p.endsText}</b>{p.state === "ends_soon" ? (days === 0 ? " · ends today" : days === 1 ? " · tomorrow" : ` · in ${days} days`) : null}{p.nextTerm ? <> · renewal on file to <b>{p.nextTerm.untilText}</b></> : null}</p>;
 }
