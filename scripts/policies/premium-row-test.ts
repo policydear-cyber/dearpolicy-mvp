@@ -3,7 +3,8 @@
  * Made-up insurers in several markets; pure.
  *   node --import tsx scripts/policies/premium-row-test.ts */
 import assert from "node:assert/strict";
-import { premiumRowDetail } from "@/lib/format/premium-source";
+import { premiumRowDetail, premiumSourceCaption, premiumSourceKind } from "@/lib/format/premium-source";
+import { readFileSync } from "node:fs";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -18,6 +19,23 @@ test("an unknown or unexpected source says the neutral words", () => {
 });
 test("no insurer known: nothing stands in for it", () =>
   assert.equal(premiumRowDetail({ source: "policy_schedule", insurer: null, detail: "S$120.00 of it from MediSave" }), "From the policy schedule · S$120.00 of it from MediSave"));
+
+test("a premium read off a certificate says certificate (TE2 r56 #4)", () => {
+  assert.equal(premiumSourceKind({ fromTable: true, source_role: "certificate" }), "certificate");
+  assert.equal(premiumSourceKind({ source_role: "certificate" }), "certificate");
+  assert.equal(premiumRowDetail({ source: premiumSourceKind({ fromTable: true, source_role: "certificate" }), insurer: "Lindenhof" }), "From the certificate · Lindenhof");
+  // A schedule, or a table premium whose document has no role, stays a policy schedule; a receipt stays a payment record.
+  assert.equal(premiumSourceKind({ fromTable: true, source_role: "personal_schedule" }), "policy_schedule");
+  assert.equal(premiumSourceKind({ fromTable: true, source_role: null }), "policy_schedule");
+  assert.equal(premiumSourceKind({ source_role: "premium_receipt", payment_date: "2026-01-02" }), "payment_record");
+  assert.equal(premiumSourceCaption(["certificate", "policy_schedule"]), "from your policy schedule and certificate");
+  assert.equal(premiumSourceCaption(["certificate", "certificate"]), "from your certificates");
+});
+test("the table's premiums carry their document's role", () => {
+  const src = readFileSync("lib/policies/premium-summary.ts", "utf8");
+  assert.equal(src.match(/fromTable: true, source_role: doc\?\.role \?\? null/g)?.length, 2);
+  assert.match(src, /policyNumber: d\.policy_number, role: d\.document_role,/);
+});
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`premium row: ${passed} passed`);

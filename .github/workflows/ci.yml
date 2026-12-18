@@ -367,6 +367,8 @@ jobs:
 
       - name: Round 5 UX (uploads, cover tiers, household flows)
         run: npm run r5:ux-test
+      - name: Premium source captions
+        run: npm run premium:source-caption-test
 
       - name: Round 6 chat quality (250+ messages, no garbled, leaky, repetitive or ungrounded text; output guard never needed)
         run: npm run r6:chat-quality-test

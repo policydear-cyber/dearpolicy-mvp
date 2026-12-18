@@ -278,6 +278,8 @@ const gone = (c: TablePremiumCover) => !!c.ended || !!c.notInForce;
  * cover the reading gave no number still has its document's), and whether its pages
  * say the policy lapsed or ended (lib/chat/policy-status.ts printedStatus). */
 export type TablePremiumDocument = { insurer: string | null; policyNumber?: string | null; lapsedOrEnded: boolean;
+  /** Its stored role ("certificate", "personal_schedule"), so a premium says which paper it was read from (TE2 r56 #4). */
+  role?: string | null;
   /** Its pages print, plainly, that the employer pays the premium (employerPaysPremium). */
   employerPaid?: boolean;
   /** Pages that say the policy ended (ENDED_WORDS): a premium printed on one is not a current cost. */
@@ -520,7 +522,7 @@ export function tablePremiumItems(covers: TablePremiumCover[], records: RecordKe
     found.push({ cover: c, name, item: { id: "table:" + documentId + ":" + productKey(c.product), policy_id: documentId, family_member_id: member.id, insurer: doc?.insurer ?? null, product_name: c.product,
       policy_number: c.policyNumber ?? null, frequency: c.premiumFrequency, payment_date: null, period_start: null, period_end: null, created_at: "", notes: null,
       amount, currency, currencyStated: true, shared: false, cash: null, medisave: null, total: amount, annual, monthly: annual / 12, cashAnnual: null, medisaveAnnual: null,
-      oneOff: false, shortPeriod: false, fromTable: true, detail } });
+      oneOff: false, shortPeriod: false, fromTable: true, source_role: doc?.role ?? null, detail } });
     if (detail) {
       const key = [documentId, page, c.firstYearPremium, currency].join("|");
       const start = printedDay(c.startDate ?? c.firstYearFrom ?? null)!, next = new Date(start * 86_400_000); next.setUTCFullYear(next.getUTCFullYear() + 1);
@@ -559,7 +561,7 @@ export function tablePremiumItems(covers: TablePremiumCover[], records: RecordKe
         found.push({ cover: c, name: n.name, item: { id: "table:" + n.documentId + ":" + productKey(c.product), policy_id: n.documentId, family_member_id: member.id, insurer: doc?.insurer ?? null, product_name: c.product,
           policy_number: c.policyNumber ?? null, frequency: c.premiumFrequency as string, payment_date: null, period_start: null, period_end: null, created_at: "", notes: null,
           amount, currency: n.currency, currencyStated: true, shared: false, cash: null, medisave: null, total: amount, annual, monthly: annual / 12, cashAnnual: null, medisaveAnnual: null,
-          oneOff: false, shortPeriod: false, fromTable: true, detail: null } });
+          oneOff: false, shortPeriod: false, fromTable: true, source_role: doc?.role ?? null, detail: null } });
         continue;
       }
       leftOut.push({ name: n.name, why: "not_current" }); continue;
@@ -851,9 +853,9 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   if (table?.covers.length) {
     const ids = [...new Set(table.covers.map((c) => c.source.documentId))];
     // Only current documents: a premium from a deleted or superseded one is never counted (no row, so it is left out below).
-    const docs = await query<{ id: string; insurer: string | null; policy_number: string | null; expiry: string | null }>(`SELECT p.id::text AS id,p.insurer,p.policy_number,p.renewal_or_expiry_date::text AS expiry FROM policies p WHERE p.account_id=$1 AND p.id::text=ANY($2::text[]) AND ${activePredicate("p")} AND p.superseded_at IS NULL`, [accountId, ids]);
+    const docs = await query<{ id: string; insurer: string | null; policy_number: string | null; expiry: string | null; document_role: string | null }>(`SELECT p.id::text AS id,p.insurer,p.policy_number,p.renewal_or_expiry_date::text AS expiry,p.document_role FROM policies p WHERE p.account_id=$1 AND p.id::text=ANY($2::text[]) AND ${activePredicate("p")} AND p.superseded_at IS NULL`, [accountId, ids]);
     const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) ORDER BY page_number`, [accountId, ids]);
-    documents = new Map(docs.rows.map((d) => [d.id, { insurer: d.insurer, policyNumber: d.policy_number,
+    documents = new Map(docs.rows.map((d) => [d.id, { insurer: d.insurer, policyNumber: d.policy_number, role: d.document_role,
       employerPaid: employerPaysPremium(pages.rows.filter((p) => p.policy_id === d.id).map((p) => p.text).join("\n")),
       endedPages: pages.rows.filter((p) => p.policy_id === d.id && ENDED_WORDS.test(p.text)).map((p) => p.page_number),
       lapsedOrEnded: ["lapsed"].includes(printedStatus(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text })), d.expiry, todayIso).state) }]));
