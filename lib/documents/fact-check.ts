@@ -31,6 +31,10 @@ const CURRENCY_MARK = String.raw`(?:S\$|SG\$|US\$|HK\$|A\$|(?<![A-Za-z])(?:SGD|U
 /** A capital code run on from a lower-case word, with its figure right after: the space a PDF's text layer lost between
  * two table cells ("Sum InsuredSGD 100,000"). Matched case-sensitively, so a word that merely ends in a code's letters
  * ("Term 20", "TERM 20", "fraud 10") is never one (Critic #421 (1)). */
+/** The everyday Philippine peso mark, a capital "P" right before a figure ("P150,000", "P 1,500.00"; TE2 on PR 1101:
+ * an HMO certificate's cover was never confirmed). Case-sensitive, never inside a word or a number, and only before a
+ * figure grouped in thousands or printed with centavos, so "P1", "P.12" or "Plan 2" (a page, a part, a plan) is never one. */
+const PESO_P = String.raw`(?<![A-Za-z0-9.,])P(?=[ \u00a0]?(?:\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+\.\d{2})(?![\d,]))[ \u00a0]?`;
 const GLUED_CODE = (codes: string) => String.raw`(?<=[a-z])(?:${codes})(?=\s?\d)`;
 const GLUED_MARK = GLUED_CODE("SGD|USD|HKD|AUD|RM|MYR|PHP|EUR|GBP");
 function digitsPattern(value: number) {
@@ -93,6 +97,7 @@ function moneyPrintedExact(text: string, value: number): boolean {
   const after = String.raw`(?!\d|[\d.,]\d|\s*%|\s*per\s*cent|[,.]?[OoIl|])`;
   const marked = new RegExp(CURRENCY_MARK + String.raw`\s?` + body + after, "i");
   if (marked.test(text) || new RegExp(GLUED_MARK + String.raw`\s?` + body + after).test(text)) return true;
+  if (new RegExp(PESO_P + body + after).test(text)) return true;
   const bare = new RegExp(String.raw`(?<![\d.,/-])(?<![\d][,.]?[OoIl|]+[,.]?)` + body + String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|])`, "i");
   return String(text ?? "").split("\n").some((line) => (new RegExp(CURRENCY_MARK, "i").test(line) || new RegExp(GLUED_MARK).test(line)) && bare.test(line));
 }
