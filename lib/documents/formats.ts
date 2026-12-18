@@ -100,6 +100,9 @@ export const NOT_A_REAL_PDF_MESSAGE =
  * fresh copy can (TE2 r54 #4). */
 export const DAMAGED_PDF_MESSAGE =
   "This PDF looks damaged or incomplete. Download it again from your insurer or email, then upload it.";
+/** A file named .docx whose zip holds no Word document (TE2 r59 #3: it was called an "archive"). */
+export const DAMAGED_DOCX_MESSAGE =
+  "This Word file looks damaged. Open it in Word and save it again, or download it again, then upload it.";
 /** What is left of a PDF whose first bytes are not its header: the header a little later (junk before it), or the PDF
  * body's own structure words in its first or last bytes. Plain text, a web page or another format has neither. */
 function pdfRemnant(bytes: Uint8Array): boolean {
@@ -193,6 +196,10 @@ export function validateDocumentUpload(args: {
   // isn't a real PDF. Executables keep their own message.
   if (!sniffed.ok && extension === ".pdf" && sniffed.reasonCode === "UNSUPPORTED_FORMAT" && pdfRemnant(args.bytes)) {
     return { valid: false, reasonCode: "CORRUPTED_FILE", message: DAMAGED_PDF_MESSAGE };
+  }
+  // A file named .docx that is a zip with no Word document in it: the household uploaded a Word file, not an archive.
+  if (!sniffed.ok && extension === ".docx" && sniffed.reasonCode === "ARCHIVE_FILE" && ascii(args.bytes, 0, 2) === "PK") {
+    return { valid: false, reasonCode: "CORRUPTED_FILE", message: DAMAGED_DOCX_MESSAGE };
   }
   if (!sniffed.ok && extension === ".pdf" && (sniffed.reasonCode === "ARCHIVE_FILE" || sniffed.reasonCode === "UNSUPPORTED_FORMAT")) {
     return { valid: false, reasonCode: sniffed.reasonCode, message: NOT_A_REAL_PDF_MESSAGE };
