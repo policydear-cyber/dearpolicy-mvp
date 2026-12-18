@@ -15,7 +15,7 @@ const periodOf=(x:object)=>linePeriods.get(x)??null;
 import { NO_COVER_READING_ROLES, noCoverReadingSql } from "@/lib/documents/messy";
 import type { TablePremiumCover } from "@/lib/policies/premium-summary";
 import { countedPremiums } from "@/lib/policies/counted-premiums";
-import { notDismissedClause } from "@/lib/policies/name-dismissals";
+import { notDismissedClause, notDismissedCondition } from "@/lib/policies/name-dismissals";
 import { categoryRows, lineNotInForce, tileWithoutLeftOut, confirmedTotalComplete, coverWords, LUMP_SUM_CATEGORIES, lumpSumParts, partName, referenceCover, REFERENCE_DOCUMENT_ROLES, personKinds, tableDisplay, tileRows, wordingDescribes, type KnownSum, type TilePart } from "@/lib/coverage/table-figures";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { asBenefitLine } from "@/lib/coverage/benefit-sum-line";
@@ -261,12 +261,19 @@ export async function GET(request:NextRequest){
   // on anyone's portfolio, so nothing about them appears until someone says
   // whose they are. An uploaded document is evidence the household holds it, so
   // the only thing missing is the name — which is one click to supply.
-  const unclaimed=await query<{id:string;original_filename:string;product_name:string|null;insurer:string|null;document_role:string|null}>(
-    `SELECT p.id,p.original_filename,p.product_name,p.insurer,p.document_role
+  // A document whose every named person the household answered "Not in my family" for (a domestic helper's policy) has
+  // nobody in the family to choose, so it is not asked about: choosing a person would count its premium as theirs (TE2 r60 #1).
+  const keptName=await notDismissedCondition("pd");
+  const unclaimedRows=await query<{id:string;original_filename:string;product_name:string|null;insurer:string|null;document_role:string|null;nobody_here:boolean}>(
+    `SELECT p.id,p.original_filename,p.product_name,p.insurer,p.document_role,
+            ${keptName?`(EXISTS(SELECT 1 FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id)
+             AND NOT EXISTS(SELECT 1 FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id AND ${keptName}))`:"false"} AS nobody_here
        FROM policies p
       WHERE p.account_id=$1 AND p.processing_status='ready' AND ${activePredicate("p")}
         AND NOT EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id)
-      ORDER BY p.created_at DESC LIMIT 12`,[accountId]);
+      ORDER BY p.created_at DESC LIMIT 200`,[accountId]);
+  // Twelve shown, counted after the filter, so documents left out never push older ones off the list (Critic, PR 1095).
+  const unclaimed={rows:unclaimedRows.rows.filter((r)=>!r.nobody_here).slice(0,12).map(({nobody_here:_,...r})=>r)};
   const reminders:{kind:string;title:string;detail:string;href:string}[]=[];
   if(!premiumItems.length)reminders.push({kind:"payment",title:"Add your latest premium record",detail:"Upload a renewal notice or premium receipt so DearPolicy can track whether the cover is still being paid for.",href:"/records"});
   else{const now=Date.now();const staleMonthly=premiumItems.find((p)=>/month/i.test(p.frequency??"")&&now-new Date(p.payment_date||p.period_start||p.created_at).getTime()>45*86400000);const staleAnnual=premiumItems.find((p)=>/year|annual/i.test(p.frequency??"")&&now-new Date(p.payment_date||p.period_start||p.created_at).getTime()>330*86400000);if(staleMonthly)reminders.push({kind:"payment",title:"Upload this month's premium record",detail:`${staleMonthly.product_name??staleMonthly.insurer??"A monthly policy"} has no recent payment record.`,href:"/records"});else if(staleAnnual)reminders.push({kind:"payment",title:"Upload the latest annual renewal",detail:`${staleAnnual.product_name??staleAnnual.insurer??"An annual policy"} may have a newer premium or renewal notice.`,href:"/records"});}
@@ -278,7 +285,7 @@ export async function GET(request:NextRequest){
   const notReadNote=notFullyReadNote(notRead,active.display_name,false,true);
   // A "Not sure" upload nobody is linked to is no one's, so no person's count holds it. One whose reading failed or
   // stalled is not in "Say whose" (ready documents only) either: name it once for the household so it never vanishes.
-  const claimable=new Set(unclaimed.rows.map((r)=>String(r.id)));
+  const claimable=new Set(unclaimedRows.rows.map((r)=>String(r.id)));
   const unowned=(await unownedNotFullyRead(accountId,tableDocuments)).ids.filter((id)=>!claimable.has(id)).length;
   if(unowned>0)reminders.push({kind:"coverage",title:unowned===1?"An upload was not fully read":"Some uploads were not fully read",detail:`${unowned===1?"One document":`${unowned} documents`} you uploaded without choosing a person could not be fully read, so nothing in ${unowned===1?"it":"them"} is used yet. Documents shows what to do.`,href:"/policies"});
   // Documents with details not matched to their page, in the words Documents uses. One already named as not fully read is not named twice.
