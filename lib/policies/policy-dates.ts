@@ -73,9 +73,7 @@ export type PolicyDate = {
   /** Covers of the policy that end before the policy's last date, each with its own printed date. */
   sooner: { name: string; endsOn: string; endsText: string; ended: boolean }[];
   /** The premium record that shows the policy was renewed after endsOn. `until` only when that record prints a period end. */
-  renewal: { paidOn: string | null; paidText: string | null; until: string | null; untilText: string | null; documentId: string | null;
-    /** Set when the proof is a renewal notice or statement of the same policy printing the next period, not a payment. */
-    fromRenewalPaper?: true } | null;
+  renewal: { paidOn: string | null; paidText: string | null; until: string | null; untilText: string | null; documentId: string | null } | null;
   /** A renewal notice or statement of the same policy on file printing the period that follows endsOn (TE2 round 57 #1:
    * "Cover until 28 Feb 2027" while the renewal printing 1 Mar 2027 to 29 Feb 2028 was on file). */
   nextTerm?: { from: string; fromText: string; until: string; untilText: string; documentId: string };
@@ -206,12 +204,16 @@ export function policyDates(contract: DatedContract, covers: DatedCover[], payme
     return from != null && until != null && until > last.day && Math.abs(from - (last.day + 1)) <= PERIOD_SLACK_DAYS ? [{ from, until, documentId: d.id }] : [];
   }).reduce<{ from: number; until: number; documentId: string } | null>((a, b) => (!a || b.until > a.until ? b : a), null);
   const nextTerm = next ? { nextTerm: { from: isoOf(next.from), fromText: dayText(next.from), until: isoOf(next.until), untilText: dayText(next.until), documentId: next.documentId } } : {};
-  const dated = { endsOn: isoOf(last.day), endsText: dayText(last.day), source: { documentId: last.documentId, page: last.page }, daysLeft, sooner, ...short, ...nextTerm };
-  if (daysLeft >= 0) return { ...base, ...dated, state: daysLeft <= ENDS_SOON_DAYS ? "ends_soon" : "until", renewal: null };
+  const dated = { endsOn: isoOf(last.day), endsText: dayText(last.day), source: { documentId: last.documentId, page: last.page }, daysLeft, sooner, ...short };
+  if (daysLeft >= 0) return { ...base, ...dated, ...nextTerm, state: daysLeft <= ENDS_SOON_DAYS ? "ends_soon" : "until", renewal: null };
   const proof = renewalAfter(payments.filter((row) => sameContract(contract, row)), last.day);
-  // The renewal paper printing the next period is the proof the household would be asked to upload.
-  if (!proof && next) return { ...base, ...dated, state: "renewed", renewal: { paidOn: null, paidText: null, until: isoOf(next.until), untilText: dayText(next.until), documentId: next.documentId, fromRenewalPaper: true } };
-  if (!proof) return { ...base, ...dated, state: notRenewed?.has(`${contract.id}|${isoOf(last.day)}`) ? "not_renewed" : "renewal_due", renewal: null };
+  // Past the end with no payment: a renewal notice is an invitation and proves nothing was renewed, so the household is
+  // still asked, with the renewal on file named beside the question while its own period runs. Their "I didn't renew it"
+  // always wins, and then no renewal period is said at all (Critic #1081 MED).
+  if (!proof) {
+    if (notRenewed?.has(`${contract.id}|${isoOf(last.day)}`)) return { ...base, ...dated, state: "not_renewed", renewal: null };
+    return { ...base, ...dated, ...(next && next.until >= today ? nextTerm : {}), state: "renewal_due", renewal: null };
+  }
   const paid = dayOf(proof.payment_date), until = dayOf(proof.period_end);
   return { ...base, ...dated, state: "renewed", renewal: { paidOn: paid != null ? isoOf(paid) : null, paidText: paid != null ? dayText(paid) : null,
     until: until != null && until > last.day ? isoOf(until) : null, untilText: until != null && until > last.day ? dayText(until) : null, documentId: proof.source_document_id ?? proof.policy_id } };

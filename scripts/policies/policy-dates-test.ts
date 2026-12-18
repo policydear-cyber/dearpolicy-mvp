@@ -253,9 +253,17 @@ test("a renewal on file printing the next period carries the dates on (TE2 round
   const before = policyDates({ ...own, renewalPapers: [next()] }, [], [], TODAY);
   assert.equal(before.state, "until"); assert.equal(before.endsOn, "2027-02-28");
   assert.deepEqual(before.nextTerm && [before.nextTerm.from, before.nextTerm.until, before.nextTerm.documentId], ["2027-03-01", "2028-02-29", "n1"]);
-  // After it: renewed by the paper, never "Renewed?".
+  // After it, with no payment: a notice is not proof, so the household is still asked, with the renewal named (Critic #1081).
   const after = policyDates({ ...own, renewalPapers: [next()] }, [], [], day("2027-03-10"));
-  assert.equal(after.state, "renewed"); assert.equal(after.renewal?.until, "2028-02-29"); assert.equal(after.renewal?.fromRenewalPaper, true);
+  assert.equal(after.state, "renewal_due"); assert.equal(after.renewal, null); assert.equal(after.nextTerm?.until, "2028-02-29");
+  // Their "I didn't renew it" wins and no renewal period is said.
+  const said = policyDates({ ...own, renewalPapers: [next()] }, [], [], day("2027-03-10"), new Set(["k1|2027-02-28"]));
+  assert.equal(said.state, "not_renewed"); assert.equal(said.nextTerm, undefined);
+  // The renewal's own period over too: not named.
+  assert.equal(policyDates({ ...own, renewalPapers: [next()] }, [], [], day("2028-03-10")).nextTerm, undefined);
+  // A payment for the next term still shows it renewed.
+  const paid = policyDates({ ...own, renewalPapers: [next()] }, [], [pay({ policy_number: "NHA-7781203", period_start: "2027-03-01", period_end: "2028-02-29", payment_date: "2027-02-20" })], day("2027-03-10"));
+  assert.equal(paid.state, "renewed");
   // A paper whose period is the current one, one starting months later, or one printing no start moves nothing.
   for (const paper of [next({ effective_date: "2026-03-01", renewal_or_expiry_date: "2027-02-28" }), next({ effective_date: "2027-09-01" }), next({ effective_date: null })]) {
     const r = policyDates({ ...own, renewalPapers: [paper] }, [], [], day("2027-03-10"));
@@ -264,8 +272,8 @@ test("a renewal on file printing the next period carries the dates on (TE2 round
   // The Home line names both, and Life stages runs to the renewal's end.
   const home = readFileSync("components/home-policy-dates.tsx", "utf8");
   assert.match(home, /renewal on file to <b>\{p\.nextTerm\.untilText\}<\/b>/);
-  assert.match(home, /Renewal on file: cover until <b>\{p\.renewal\.untilText\}<\/b>, as printed\./);
-  assert.match(readFileSync("lib/policies/life-stages.ts", "utf8"), /dayOf\(p\.nextTerm\?\.until \?\? p\.endsOn\)/);
+  assert.match(home, /A renewal for <b>\{p\.nextTerm\.fromText\}<\/b> to <b>\{p\.nextTerm\.untilText\}<\/b> is on file\./);
+  assert.match(readFileSync("lib/policies/life-stages.ts", "utf8"), /p\.state === "until" \|\| p\.state === "ends_soon" \? p\.nextTerm\?\.until : null\) \?\? p\.endsOn/);
 });
 
 if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
