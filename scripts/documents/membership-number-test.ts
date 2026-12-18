@@ -28,6 +28,13 @@ test("a guide or wording that only mentions a membership number keeps its kind (
   assert.equal(plausibleRole("policy_wording", "Albion Health Policy Wording\nWhen you call, quote your member number.\nThe Insured Person is covered for eligible treatment."), "policy_wording");
   assert.equal(plausibleRole("brochure", "Albion Health brochure\nYour membership number arrives with your welcome pack.\nInsured person cover from day one. Apply today."), "brochure");
 });
+test("a super fund's annual member statement keeps its kind, and with it the cover it holds (TE2 round 59 #2)", () => {
+  const sup = "Southern Cross Super\nAnnual Member Statement\nFor the year ended 30 June 2026\nMember: Daniel Nguyen\nMember number: 77120345\nYour insurance cover\nDeath cover AUD 450,000\nTPD cover AUD 450,000\nInsurance premiums deducted A$38.20 per month";
+  assert.equal(plausibleRole("annual_statement", sup, undefined, [], ["Daniel Nguyen"]), "annual_statement");
+  assert.equal(plausibleRole("annual_statement", sup.replace("Annual Member Statement", "Annual Benefit Statement"), undefined, [], ["Daniel Nguyen"]), "annual_statement");
+  assert.equal(plausibleRole("personal_schedule", sup, undefined, [], ["Daniel Nguyen"]), "personal_schedule", "read as a schedule it keeps its cover too");
+  assert.equal(plausibleRole("annual_statement", sup.replace("Annual Member Statement", "Member Guide"), undefined, [], ["Daniel Nguyen"]), null, "a guide is not a statement");
+});
 test("a member's filled-in claim form is particulars, not a reference document", () => {
   assert.equal(plausibleRole("claim_form", "Albion Health Claim Form\nPolicyholder: Olivia Hart\nMembership number: AHP-4471902"), null);
   assert.equal(plausibleRole("claim_form", "Albion Health Claim Form\nPolicyholder: ____________\nMembership number: ____________"), "claim_form");
