@@ -147,5 +147,16 @@ test("the page's stage table never reads as contradicting itself, and the timeli
   assert.match(page, /<p className="muted" data-testid="life-timeline-how">A dashed bar has no end printed\.\{age != null \? " Ages along the bottom\." : ""\}<\/p>/);
 });
 
+test("a renewal on file runs the bar to its end and says so beside it; a payment or the printed end does not (TE2 #1081 LOW)", () => {
+  const next = { from: "2027-03-01", fromText: "1 Mar 2027", until: "2028-02-29", untilText: "29 Feb 2028", documentId: "n1" };
+  const r = lifeStages({ dates: [date("g", "Garuda Sehat", ["g1"], { endsOn: "2027-02-28", endsText: "28 Feb 2027", nextTerm: next }), date("p", "Plain Plan", ["p1"], { endsOn: "2027-02-28", endsText: "28 Feb 2027" })], covers: [], values: [], dateOfBirth: "1985-03-01", today: TODAY });
+  const g = r.policies.find((p) => p.key === "g")!, plain = r.policies.find((p) => p.key === "p")!;
+  assert.equal(g.endsOn, "2028-02-29"); assert.equal(g.renewalOnFile, true);
+  assert.equal(plain.endsOn, "2027-02-28"); assert.equal(plain.renewalOnFile, undefined);
+  const paid = lifeStages({ dates: [date("g", "Garuda Sehat", ["g1"], { state: "renewed", endsOn: "2027-02-28", nextTerm: next, renewal: { paidOn: "2027-02-20", paidText: "20 Feb 2027", until: "2028-02-29", untilText: "29 Feb 2028", documentId: "r1" } })], covers: [], values: [], dateOfBirth: null, today: TODAY });
+  assert.equal(paid.policies[0].renewalOnFile, undefined);
+  assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /p\.renewalOnFile \? ", from the renewal on file" : ""/);
+});
+
 console.log(`life-stages: ${passed} passed${failures.length ? `, ${failures.length} failed\n${failures.join("\n")}` : ""}`);
 if (failures.length) process.exit(1);
