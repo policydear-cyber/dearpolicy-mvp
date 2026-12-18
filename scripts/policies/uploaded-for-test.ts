@@ -1,0 +1,37 @@
+/**
+ * TE2 round 60 #2: a wording or brochure uploaded "for Ethan" is linked to nobody (reference wording is not proof of
+ * cover), and Documents and Home then asked whose it is from nothing. The person chosen at upload is now offered as the
+ * one-tap answer. Pure rule plus source pins for the two places that ask.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { uploadedFor } from "@/lib/policies/uploaded-for";
+
+let passed = 0;
+function t(name: string, fn: () => void) { fn(); passed++; console.log("  ok  " + name); }
+const family = [{ id: "k", display_name: "Kelvin Wong" }, { id: "e", display_name: "Ethan Wong" }];
+
+t("the person chosen at upload is offered while the document is linked to nobody", () => {
+  assert.equal(uploadedFor({ uploadChoice: "e", linkedIds: [] }, family)?.display_name, "Ethan Wong");
+});
+t("no offer once anyone is linked, for a 'Not sure' upload, or for someone no longer in the household", () => {
+  assert.equal(uploadedFor({ uploadChoice: "e", linkedIds: ["k"] }, family), null);
+  assert.equal(uploadedFor({ uploadChoice: "e", linkedIds: ["e"] }, family), null);
+  assert.equal(uploadedFor({ uploadChoice: null, linkedIds: [] }, family), null);
+  assert.equal(uploadedFor({ uploadChoice: "gone", linkedIds: [] }, family), null);
+});
+t("Documents: the nobody-yet line names the upload choice and has a one-tap apply for the owner only", () => {
+  const page = readFileSync("app/policies/page.tsx", "utf8");
+  assert.match(page, /const chosen = linked \? null : uploadedFor\(/);
+  assert.match(page, /uploaded for \{chosen\.display_name\}/);
+  assert.match(page, /\{!readOnly && chosen && <button[^>]*onClick=\{\(\) => toggle\(chosen\)\}>Apply to \{chosen\.display_name\}<\/button>\}/);
+});
+t("Home: the uploaded-for person is listed first, as the primary button", () => {
+  const home = readFileSync("app/page.tsx", "utf8");
+  assert.match(home, /const people=chosen\?\[chosen,\.\.\.data\.family\.filter\(m=>m\.id!==chosen\.id\)\]:data\.family;/);
+  assert.match(home, /className=\{`button \$\{m\.id===chosen\?\.id\?"primary":"secondary"\}`\}/);
+  assert.match(home, /const detail=\[unclaimedRowDetail\(documentCardTitle\(doc\),shownInsurer\(doc\.insurer\),doc\.document_role\),chosen&&`Uploaded for \$\{chosen\.display_name\}`\]/);
+  const route = readFileSync("app/api/dashboard/route.ts", "utf8");
+  assert.match(route, /->>'member'`:"NULL"\} AS upload_choice,/);
+});
+console.log(`uploaded for: ${passed} passed`);

@@ -299,6 +299,8 @@ jobs:
 
       - name: A document card and the Details panel say whose document it is in plain words, and a general document never reads as the household's own (offline)
         run: npm run policies:document-filter-test
+      - name: Upload choice offered for unlinked documents
+        run: npm run policies:uploaded-for-test
       - name: Documents card says what was flagged
         run: npm run documents:review-note-test
       - name: Printed insurer (no fixed list)

@@ -21,6 +21,7 @@ import { maskShownText } from "@/lib/chat/identity-numbers";
 import { asBenefitLine } from "@/lib/coverage/benefit-sum-line";
 import { OWNED_BY_MEMBER, householdNotFullyRead, notFullyRead, notFullyReadNote, unownedNotFullyRead } from "@/lib/policies/not-fully-read";
 import { readingCacheReady } from "@/lib/policies/read-failures";
+import { CHOSEN_KEY } from "@/lib/policies/upload-owner";
 import { coverVerdict } from "@/lib/coverage/cover-verdict";
 import { heldLines } from "@/lib/coverage/held-line";
 import { documentName, isMachineFilename, prettifyFilename } from "@/lib/policies/document-name";
@@ -261,11 +262,12 @@ export async function GET(request:NextRequest){
   // on anyone's portfolio, so nothing about them appears until someone says
   // whose they are. An uploaded document is evidence the household holds it, so
   // the only thing missing is the name — which is one click to supply.
+  // upload_choice: who was chosen at upload ("Who is this for?"), offered first on Home (lib/policies/uploaded-for.ts).
   // A document whose every named person the household answered "Not in my family" for (a domestic helper's policy) has
   // nobody in the family to choose, so it is not asked about: choosing a person would count its premium as theirs (TE2 r60 #1).
   const keptName=await notDismissedCondition("pd");
-  const unclaimedRows=await query<{id:string;original_filename:string;product_name:string|null;insurer:string|null;document_role:string|null;nobody_here:boolean}>(
-    `SELECT p.id,p.original_filename,p.product_name,p.insurer,p.document_role,
+  const unclaimedRows=await query<{id:string;original_filename:string;product_name:string|null;insurer:string|null;document_role:string|null;nobody_here:boolean;upload_choice:string|null}>(
+    `SELECT p.id,p.original_filename,p.product_name,p.insurer,p.document_role,${await readingCacheReady()?`p.reading_cache->'${CHOSEN_KEY}'->>'member'`:"NULL"} AS upload_choice,
             ${keptName?`(EXISTS(SELECT 1 FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id)
              AND NOT EXISTS(SELECT 1 FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id AND ${keptName}))`:"false"} AS nobody_here
        FROM policies p
