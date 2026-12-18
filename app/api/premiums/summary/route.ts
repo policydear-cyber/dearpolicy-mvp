@@ -4,6 +4,7 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { countedPremiums, tableCoversByMember } from "@/lib/policies/counted-premiums";
+import { notFullyRead } from "@/lib/policies/not-fully-read";
 
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -38,7 +39,9 @@ export async function GET(request: NextRequest) {
     // share is still read once.
     const memo = {};
     const people = await Promise.all(family.rows.map(async (m) => ({ id: m.id, display_name: m.display_name, relationship: m.relationship,
-      premiums: await countedPremiums(accountId, { id: m.id, display_name: m.display_name, preferred_name: null, relationship: m.relationship }, covers ? covers.get(m.id) ?? [] : null, memo) })));
+      premiums: await countedPremiums(accountId, { id: m.id, display_name: m.display_name, preferred_name: null, relationship: m.relationship }, covers ? covers.get(m.id) ?? [] : null, memo),
+      // A person whose only unread documents wait for their password is told that, not "Upload a policy schedule…" (TE2 r60 #3).
+      notRead: await notFullyRead(accountId, m.id).then((r) => ({ count: r.count, locked: r.locked ?? 0 })).catch(() => ({ count: 0, locked: 0 })) })));
     const done = Date.now();
     // Where the time goes, for whoever measures the page (read from the response's Server-Timing header). Numbers only:
     // no name, figure or household id is written here.
