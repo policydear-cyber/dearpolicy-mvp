@@ -36,6 +36,8 @@ test("a fee the plan pays back, limits or waives is never the premium (TE2 on PR
   assert.equal(kept("Wellness benefit: club subscription fees up to ₱3,000", 3000), null);
   assert.equal(kept("Membership fee waived for the first year; plan limit ₱200,000", 200000), null);
   assert.equal(kept("Membership fee refund up to ₱18,500.00"), null);
+  // TE2 on PR 1074: pins the benefit guard on its own (the figure right after the label, paid back).
+  assert.equal(kept("Annual membership fee: ₱5,000 reimbursed for gym use", 5000), null);
   // Critic on PR 1074: only the figure right after the fee label is the fee.
   assert.equal(kept("Annual membership fee: ₱18,500.00; gym fee ₱5,000", 5000), null);
   assert.equal(kept("Annual membership fee: ₱18,500.00; gym fee ₱5,000"), 18500);

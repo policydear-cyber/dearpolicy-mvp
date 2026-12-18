@@ -32,13 +32,13 @@ if (process.env.DEARPOLICY_DISPOSABLE_DB === "1" && process.env.DATABASE_URL) {
     await db.query(`INSERT INTO accounts(id,name) VALUES ($1,'Example Household')`, [account]);
     await db.query(`INSERT INTO family_members(id,account_id,display_name,relationship) VALUES ($1,$3,'Andres Dizon','self'),($2,$3,'Lia Dizon','child')`, [andres, lia, account]);
     let minute = 0;
-    const doc = async (o: { role?: string; number?: string | null; product?: string; start?: string | null; end?: string | null; amount?: string | null; currency?: string; people?: readonly string[] } = {}) => {
+    const doc = async (o: { premiumJson?: string; role?: string; number?: string | null; product?: string; start?: string | null; end?: string | null; amount?: string | null; currency?: string; people?: readonly string[] } = {}) => {
       const id = randomUUID();
       const premium = o.amount === null ? {} : { amount: Number(o.amount ?? "1200"), currency: o.currency ?? "USD", frequency: "Annual" };
       await db.query(`INSERT INTO policies(id,account_id,family_member_id,original_filename,storage_key,insurer,product_name,policy_number,document_role,effective_date,renewal_or_expiry_date,extracted_json,processing_status,processing_stage,quarantine_status,created_at,updated_at)
         VALUES ($1::uuid,$2,$3,'scan.pdf','k/'||$1::text,'Bayanihan Life (fictitious)',$4,$5,$6,$7,$8,$9,'ready','done','scan_clean',now()+($10||' minutes')::interval,now())`,
         [id, account, (o.people ?? [andres])[0], o.product ?? "Bayanihan Dollar Life", o.number === undefined ? "BL-88123" : o.number, o.role ?? "personal_schedule",
-         o.start === undefined ? "2024-06-01" : o.start, o.end === undefined ? null : o.end, JSON.stringify({ premium }), String(minute++)]);
+         o.start === undefined ? "2024-06-01" : o.start, o.end === undefined ? null : o.end, o.premiumJson ?? JSON.stringify({ premium }), String(minute++)]);
       for (const m of o.people ?? [andres]) await db.query(`INSERT INTO policy_members(policy_id,family_member_id,account_id) VALUES ($1,$2,$3)`, [id, m, account]);
       return id;
     };
@@ -65,6 +65,13 @@ if (process.env.DEARPOLICY_DISPOSABLE_DB === "1" && process.env.DATABASE_URL) {
       // Critic on PR 1077: the line says "same premium", so a premium must be printed on both.
       await doc({ number: "NP-7710", amount: null });
       assert.equal(await copyOf(await doc({ number: "NP-7710", amount: null })), null, "no premium on either");
+      // TE2 on PR 1077: as the reader stores it, a missing premium is {amount: null, ...} (jsonb null = null is true).
+      const nullPremium = JSON.stringify({ premium: { amount: null, currency: null, frequency: null } });
+      await doc({ number: "NP-7711", premiumJson: nullPremium });
+      assert.equal(await copyOf(await doc({ number: "NP-7711", premiumJson: nullPremium })), null, "a stored null premium on both");
+      // TE2 on PR 1077: amounts compare as numbers, so 1200 and 1200.00 are the same premium.
+      const first = await doc({ number: "DC-7712", premiumJson: '{"premium":{"amount":1200,"currency":"USD","frequency":"Annual"}}' });
+      assert.equal(await copyOf(await doc({ number: "DC-7712", premiumJson: '{"premium":{"amount":1200.00,"currency":"USD","frequency":"Annual"}}' })), first, "1200 and 1200.00");
     });
     await test("a deleted original is never pointed at", async () => {
       const gone = await doc({ number: "DL-55001" });
