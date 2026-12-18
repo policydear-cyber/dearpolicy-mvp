@@ -43,6 +43,16 @@ test("a group certificate printing only its scheme or plan number beside the mem
   assert.equal(plausibleRole("certificate", only, undefined, [], []), null, "member label with no known insured");
   assert.equal(plausibleRole("certificate", only.replace("Scheme no. GLS-2207", "Quote your scheme number when you call"), undefined, [], ["James Hart"]), null, "mention only");
 });
+test("a group or HMO certificate numbered by its contract or card keeps its kind (TE2 round 61 #1)", () => {
+  const hmo = "Bayanihan Health\nCertificate of Coverage\nGroup contract no. VHP-G-20931\nMember: Ana Reyes\nIn-patient P150,000\nOut-patient P20,000";
+  assert.equal(plausibleRole("certificate", hmo, undefined, [], ["Ana Reyes"]), "certificate");
+  assert.equal(plausibleRole("certificate", hmo.replace("Group contract no.", "Contract No:"), undefined, [], ["Ana Reyes"]), "certificate");
+  assert.equal(plausibleRole("certificate", hmo.replace("Group contract no. VHP-G-20931", "Card no. 8812-0041"), undefined, [], ["Ana Reyes"]), "certificate");
+  assert.equal(plausibleRole("certificate", hmo.replace("Group contract no. VHP-G-20931", "Contract no. ____________"), undefined, [], ["Ana Reyes"]), null, "blank contract number");
+  assert.equal(plausibleRole("certificate", hmo.replace("Group contract no. VHP-G-20931", "Show your card number at the hospital"), undefined, [], ["Ana Reyes"]), null, "mention only");
+  assert.equal(plausibleRole("benefit_guide", "Bayanihan Benefit Guide\nContract no. VHP-G-20931\nCard no. 8812-0041\nEmployee name: Jane Example (sample)\nWhat the plan pays"), "benefit_guide", "never takes a reference kind away");
+});
+
 test("a scheme or plan number never takes a reference document's kind away", () => {
   assert.equal(plausibleRole("policy_illustration", "Benefit Illustration\nLife Assured: James Hart\nPlan no. 77-1203\nProjected values at 4% a year"), "policy_illustration");
   assert.equal(plausibleRole("benefit_guide", "Northgate Benefit Guide\nScheme no. GLS-2207\nEmployee name: Jane Example (sample)\nWhat the scheme pays"), "benefit_guide");
