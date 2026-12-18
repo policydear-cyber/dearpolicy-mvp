@@ -154,7 +154,7 @@
 .landing[data-motion="on"] .landing-story[data-story="on"] .landing-story-pin { position: sticky; top: 96px; z-index: 2; }
 /* The messy pile gets its own stretch of scrolling before the first outcome arrives. */
 .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps { gap: 0; padding-top: 36vh; }
-.landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps > li { min-height: 72vh; display: flex; flex-direction: column; justify-content: center; opacity: .3; transition: opacity 500ms var(--ease); }
+.landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps > li { min-height: 72vh; display: flex; flex-direction: column; justify-content: center; opacity: .55; transition: opacity 500ms var(--ease); }
 .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps > li[data-active] { opacity: 1; }
 /* Scene 2: each policy with its person, nothing asked yet. */
 .landing[data-motion="on"] .landing-story[data-scene="2"] .landing-story-sheet, .landing[data-motion="on"] .landing-story[data-scene="2"] .landing-story-name { opacity: 1; box-shadow: none; }
