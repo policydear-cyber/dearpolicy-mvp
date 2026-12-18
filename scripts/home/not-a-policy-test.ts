@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { FAMILY_WITH_COUNTS_SQL, NOT_A_POLICY_ROLES } from "../../lib/family/opening-person";
+import { notAPolicyLine } from "../../lib/home/documents-on-file";
 
 let passed = 0; const failures: string[] = [];
 const test = async (name: string, fn: () => unknown) => { try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${(e as Error).message}`); } };
@@ -18,8 +19,15 @@ async function main() {
   });
   await test("Home says the paper on file is not a policy, and never offers to ask what it covers", () => {
     const page = readFileSync("app/page.tsx", "utf8");
-    assert.match(page, /active\?\.cover_count===0\?<>No policy for \{name\?\?"this person"\} is on file yet\./);
-    assert.match(page, /on file, but not a policy schedule or certificate\./);
+    assert.match(page, /active\?\.cover_count===0\?\(\(\)=>\{const l=notAPolicyLine\(name\?\?"This person",active\.policy_count,role==="owner"&&active\.relationship==="self",canManage\)/);
+    assert.match(page, /\{l\.upload&&<Link href="\/policies"/);
+  });
+  await test("the owner is asked to upload; a member is told the owner can, with no link", () => {
+    assert.deepEqual(notAPolicyLine("Dewi Santoso", 1, false, true), { text: "Dewi Santoso\u2019s only document is not a policy schedule or certificate. ", upload: "Upload one to see what covers them." });
+    assert.deepEqual(notAPolicyLine("Dewi Santoso", 1, false, false), { text: "Dewi Santoso\u2019s only document is not a policy schedule or certificate. The household owner can upload a policy schedule or certificate.", upload: null });
+    assert.deepEqual(notAPolicyLine("Budi", 2, true, true), { text: "None of your 2 documents is a policy schedule or certificate. ", upload: "Upload one to see what covers you." });
+    assert.equal(notAPolicyLine("Budi", 1, true, true).text, "Your only document is not a policy schedule or certificate. ");
+    assert.ok(!/on file.*on file/.test(notAPolicyLine("Dewi", 3, false, false).text));
   });
 
   if (process.env.DEARPOLICY_DISPOSABLE_DB === "1" && process.env.DATABASE_URL) {
