@@ -27,7 +27,7 @@ import { coverSheet, documentFoundLabels, documentTableKinds, OTHER_LABEL, type 
 import { NOT_FAMILY_KEY } from "@/components/device-memory";
 import { coversPlanPrompt } from "@/lib/policies/plan-choice";
 import { documentCardTitle, sameName, shownMatchedName } from "@/lib/policies/document-name";
-import { PRODUCT_INFO, authorityLabel, cardKindLabel, documentFilter, documentRoleLabel, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
+import { PRODUCT_INFO, authorityLabel, coverageSavedNotice, cardKindLabel, documentFilter, documentRoleLabel, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
 import { uploadOverrideLine } from "@/lib/policies/upload-override";
 import { namedAsFor } from "@/lib/policies/named-as-for";
 import { PolicyFolders } from "@/components/policy-folders";
@@ -559,9 +559,7 @@ export default function PoliciesPage() {
       const m = family.find((f) => f.id === a.familyMemberId);
       return m ? `${m.display_name}${a.planTier ? ` (${a.planTier})` : ""}` : null;
     }).filter(Boolean);
-    setLibraryNotice(names.length
-      ? `Saved — ${label} covers ${names.join(", ")}. Its benefits will now be used in answers for ${names.length === 1 ? "that person" : "each of them"}.`
-      : `Saved — ${label} is not linked to anyone.`);
+    setLibraryNotice(coverageSavedNotice(label, names as string[], policy));
     await refresh();
   }
 
