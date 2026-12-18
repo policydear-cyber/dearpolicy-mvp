@@ -290,7 +290,7 @@ test("a renewal on file printing the next period carries the dates on (TE2 round
   const home = readFileSync("components/home-policy-dates.tsx", "utf8");
   assert.match(home, /renewal on file to <b>\{p\.nextTerm\.untilText\}<\/b>/);
   assert.match(home, /A renewal for <b>\{p\.nextTerm\.fromText\}<\/b> to <b>\{p\.nextTerm\.untilText\}<\/b> is on file\./);
-  assert.match(readFileSync("lib/policies/life-stages.ts", "utf8"), /p\.state === "until" \|\| p\.state === "ends_soon" \? p\.nextTerm\?\.until : null\) \?\? p\.endsOn/);
+  assert.match(readFileSync("lib/policies/life-stages.ts", "utf8"), /p\.state === "until" \|\| p\.state === "ends_soon" \? p\.nextTerm\?\.until \?\? null : null;[\s\S]*dayOf\(onFile \?\? p\.endsOn\)/);
 });
 
 if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }

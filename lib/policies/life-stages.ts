@@ -29,6 +29,8 @@ export type LifePolicy = {
   key: string; name: string; insurer: string | null; state: PolicyDate["state"];
   /** The last day of cover as printed, or as the renewal receipt prints it; null when no end is printed. */
   endsOn: string | null; endsText: string | null; endAge: number | null;
+  /** The end comes from a renewal notice or statement on file, not from a payment: said beside it (TE2 #1081 LOW). */
+  renewalOnFile?: true;
   /** When premiums stop, as printed (the latest of its covers), and the premium term in its own words when no date is. */
   premiumsEnd: { on: string; onText: string; age: number | null } | null; premiumTerm: string | null;
   matures: { on: string; onText: string; age: number | null } | null;
@@ -91,7 +93,8 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
     const covers = input.covers.filter((c) => docs.has(c.documentId));
     // A renewal on file printing the next period carries the cover on to its end while the old end has not passed (TE2
     // round 57 #1); once it has, only a payment shows the renewal (Critic #1081), so an unanswered policy keeps its end.
-    const end = p.state === "renewed" ? dayOf(p.renewal?.until ?? null) : dayOf((p.state === "until" || p.state === "ends_soon" ? p.nextTerm?.until : null) ?? p.endsOn);
+    const onFile = p.state === "until" || p.state === "ends_soon" ? p.nextTerm?.until ?? null : null;
+    const end = p.state === "renewed" ? dayOf(p.renewal?.until ?? null) : dayOf(onFile ?? p.endsOn);
     const premiumDay = latest(covers.map((c) => c.premiumEndDate));
     const terms = [...new Set(covers.map((c) => c.premiumTerm?.trim()).filter((t): t is string => !!t))];
     const maturityDay = latest(covers.map((c) => c.maturityDate));
@@ -99,7 +102,7 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
       .map((v): LifeValue => ({ benefit: v.benefit, amount: v.amount, currency: currencyOfValue(v), projected: v.kind === "projected", basis: v.kind === "projected" ? (v.basis ?? "illustrated") : null,
         age: v.age ?? null, policyYear: v.policyYear ?? null, rate: v.rate ?? null, repeatedAt: [...new Set((v.repeatedAt ?? []).filter((n) => Number.isInteger(n) && n > (v.policyYear ?? v.age ?? 0)))].sort((a, b) => a - b), repeatedAxis: v.policyYear != null ? "policy year" : "age", document: v.document, page: v.page }))
       .sort((a, b) => (a.policyYear ?? a.age ?? 0) - (b.policyYear ?? b.age ?? 0) || Number(a.projected) - Number(b.projected));
-    return { key: p.key, name: p.name, insurer: p.insurer, state: p.state, endsOn: end != null ? isoOf(end) : null, endsText: end != null ? dayText(end) : null, endAge: end != null ? ageOn(born, end) : null,
+    return { key: p.key, name: p.name, insurer: p.insurer, state: p.state, endsOn: end != null ? isoOf(end) : null, endsText: end != null ? dayText(end) : null, endAge: end != null ? ageOn(born, end) : null, ...(onFile && end != null ? { renewalOnFile: true as const } : {}),
       premiumsEnd: premiumDay != null ? at(premiumDay) : null, premiumTerm: premiumDay == null && terms.length === 1 ? terms[0] : null,
       matures: maturityDay != null ? at(maturityDay) : null, values };
   });
