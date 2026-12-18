@@ -122,10 +122,15 @@ export function slotForRole(role: string | null | undefined): FolderSlot {
 }
 const ownPeople = (d: FolderDoc) => new Set(d.linked_people.filter((p) => p.source !== "scheme_reference_match").map((p) => p.id));
 
-/** Schedules or certificates in no folder that print the policy number of a document already in this folder, from the
- * same insurer, for everyone the folder is for: a renewal (next year's schedule) or a second copy of the same policy. The
- * folder offers each as "Add it" instead of a second folder with the same title being made for it (TE2 round 34). Never
- * one the household took out of a folder (handled), and never joined until the household taps. */
+/** A document of a policy that the folder of that policy offers when it arrives later: its schedule or certificate, a
+ * renewal notice or statement, or an endorsement (TE2 round 57 #1: a renewal notice uploaded after the folder was made was
+ * never offered, and the folder went on asking "Are these all the documents for this policy?"). Receipts and statements
+ * of account are left out: one a year would be offered each year. */
+const OFFERED_ROLES = new Set([...SCHEDULE_ROLES, "renewal_statement", "renewal_notice", "endorsement"]);
+/** Documents in no folder, of the kinds above, that print the policy number of a document already in this folder, from the
+ * same insurer, for everyone the folder is for: a renewal (next year's schedule or its notice) or a second copy of the same
+ * policy. The folder offers each as "Add it" instead of a second folder with the same title being made for it (TE2 round
+ * 34). Never one the household took out of a folder (handled), and never joined until the household taps. */
 export function sameNumberSchedules<D extends FolderDoc>(folder: FolderView, docs: D[], folders: FolderView[], handled: ReadonlySet<string> = new Set()): D[] {
   if (!folder.people.length) return [];
   const filed = new Set(folders.flatMap((f) => [...f.documents.map((d) => d.policyId), ...(f.replacements ?? []).map((r) => r.by)]));
@@ -134,7 +139,7 @@ export function sameNumberSchedules<D extends FolderDoc>(folder: FolderView, doc
   const numbers = new Set(inIt.map((d) => numberKey(d.policy_number)).filter((k) => k.length >= 5));
   if (!numbers.size) return [];
   const insurers = new Set(inIt.map((d) => insurerKey(d.insurer)).filter(Boolean));
-  return docs.filter((d) => !filed.has(d.id) && !handled.has(d.id) && !!d.document_role && SCHEDULE_ROLES.has(d.document_role)
+  return docs.filter((d) => !filed.has(d.id) && !handled.has(d.id) && !!d.document_role && OFFERED_ROLES.has(d.document_role)
     && numbers.has(numberKey(d.policy_number))
     && (!insurers.size || !insurerKey(d.insurer) || insurers.has(insurerKey(d.insurer)))
     && folder.people.every((p) => ownPeople(d).has(p.id)));

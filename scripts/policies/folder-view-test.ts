@@ -204,10 +204,29 @@ test("R3 a joint folder: offered only when the renewal is linked to everyone the
   assert.deepEqual(sameNumberSchedules(folder, [old, d("one", { policy_number: "JOINT-0001", document_role: "certificate" })], [folder]), []);
   assert.deepEqual(sameNumberSchedules(folder, [old, d("both", { policy_number: "JOINT-0001", document_role: "certificate", linked_people: [{ id: "jane" }, { id: "john" }] })], [folder]).map((x) => x.id), ["both"]);
 });
-test("R4 the folder card offers it with Add it, into the schedule slot; the suggestion row knows what was taken out", () => {
+test("R5 a renewal notice or an endorsement uploaded after the folder was made is offered on it; a receipt is not (TE2 round 57 #1)", () => {
+  const old = d("old", { policy_number: "NHA-7781203", insurer: "Garuda Assurance", document_role: "personal_schedule" });
+  const folder = f({ documents: [{ policyId: "old", slot: "schedule" }] });
+  const offer = (x: FolderDoc) => sameNumberSchedules(folder, [old, x], [folder]).map((y) => y.id);
+  assert.deepEqual(offer(d("n", { policy_number: "NHA 7781203", insurer: "Garuda Assurance", document_role: "renewal_statement" })), ["n"]);
+  assert.deepEqual(offer(d("n2", { policy_number: "NHA-7781203", document_role: "renewal_notice" })), ["n2"]);
+  assert.deepEqual(offer(d("e", { policy_number: "NHA-7781203", document_role: "endorsement" })), ["e"]);
+  assert.equal(slotForRole("renewal_statement"), "other"); assert.equal(slotForRole("endorsement"), "rider");
+  // Never: a receipt or statement of account (one a year), another insurer's or person's notice, another number.
+  assert.deepEqual(offer(d("r", { policy_number: "NHA-7781203", document_role: "premium_receipt" })), []);
+  assert.deepEqual(offer(d("a", { policy_number: "NHA-7781203", document_role: "annual_statement" })), []);
+  assert.deepEqual(offer(d("o", { policy_number: "NHA-7781203", insurer: "Osprey Life", document_role: "renewal_statement" })), []);
+  assert.deepEqual(offer(d("p", { policy_number: "NHA-7781203", document_role: "renewal_statement", linked_people: [{ id: "john" }] })), []);
+  assert.deepEqual(offer(d("x", { policy_number: "NHA-7781299", document_role: "renewal_statement" })), []);
+  // It starts no folder of its own and no "Make them one" prompt.
+  const notice = d("n", { policy_number: "NHA-7781203", document_role: "renewal_statement" });
+  assert.deepEqual(policyStarters([old, notice], [folder]), []);
+  assert.deepEqual(folderSuggestions([old, notice], [folder]), []);
+});
+test("R4 the folder card offers it with Add it, into the slot for its kind; the suggestion row knows what was taken out", () => {
   const src = readFileSync("components/policy-folders.tsx", "utf8");
   assert.ok(src.includes('sameNumberSchedules(folder, documents, allFolders, handled).map((d) => <div className="folder-suggestion" key={d.id} data-testid="folder-same-number">'));
-  assert.ok(src.includes('patch({ add: [{ policyId: d.id, slot: "schedule" }] }'));
+  assert.ok(src.includes('patch({ add: [{ policyId: d.id, slot: slotForRole(d.document_role) }] }'));
   assert.ok(src.includes("folderSuggestions(documents, folders, auto.handled)"));
 });
 test("R5 the earlier schedule in a folder says it was replaced, and the offer names the later one as later (TE2 round 35)", () => {
