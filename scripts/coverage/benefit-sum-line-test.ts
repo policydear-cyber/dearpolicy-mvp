@@ -171,7 +171,8 @@ async function main() {
       assert.equal(benefitSumKind({ evidenceText: e, amount: a }), "withhold", e);
       assert.equal(asBenefitLine({ amount: a }, e)?.amount, null, e);
     }
-    for (const [e, a] of [["Accidental death S$100,000 Excess S$100", 100000], ["Life cover S$100,000 no deductible", 100000], ["Hospital cash: you pay nothing, we pay S$100 per day", 100], ["Death benefit: S$200,000; adults pay no excess", 200000]] as [string, number][])
+    for (const [e, a] of [["Accidental death S$100,000 Excess S$100", 100000], ["Life cover S$100,000 no deductible", 100000], ["Hospital cash: you pay nothing, we pay S$100 per day", 100], ["Death benefit: S$200,000; adults pay no excess", 200000],
+      ["We pay S$100,000 on death. Excess does not apply.", 100000], ["The insurer pays S$50,000 for hospital; deductible S$500 applies", 50000], ["Plan pays S$100,000 on accidental death (no excess)", 100000]] as [string, number][])
       assert.equal(benefitSumKind({ evidenceText: e, amount: a }), "sum", e);
   });
   t("no request left this machine", () => assert.equal(fetches, 0));
