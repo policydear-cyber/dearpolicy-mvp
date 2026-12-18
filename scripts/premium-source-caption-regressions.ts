@@ -67,7 +67,8 @@ test("a premium record read off the household's own policy schedule names the sc
     record("s2", "Lim Ah Kow Early CI Rider", "personal_schedule", null, "Rider premium printed on the schedule of Lim Ah Kow Critical Shield"),
   ]);
   assert.equal(caption(items), "from your policy schedules");
-  assert.equal(caption(summariseRecords([record("c1", "Tan Mei Ling Term Guard", "certificate", null)])), "from your policy schedule");
+  // A certificate is named as one (TE2 r56 #4: "From the policy schedule" on a certificate sent the household to the wrong paper).
+  assert.equal(caption(summariseRecords([record("c1", "Tan Mei Ling Term Guard", "certificate", null)])), "from your certificate");
   // A dated row from the schedule's own payment table (lib/policies/linking.ts) is still the schedule, not a receipt.
   assert.equal(caption(summariseRecords([record("s3", "Tan Mei Ling Term Guard", "personal_schedule", "2026-03-01")])), "from your policy schedule");
 });
