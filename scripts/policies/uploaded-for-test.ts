@@ -30,8 +30,8 @@ t("Home: the uploaded-for person is listed first, as the primary button", () => 
   const home = readFileSync("app/page.tsx", "utf8");
   assert.match(home, /const people=chosen\?\[chosen,\.\.\.data\.family\.filter\(m=>m\.id!==chosen\.id\)\]:data\.family;/);
   assert.match(home, /className=\{`button \$\{m\.id===chosen\?\.id\?"primary":"secondary"\}`\}/);
-  assert.match(home, /`Uploaded for \$\{chosen\.display_name\}`/);
+  assert.match(home, /const detail=\[unclaimedRowDetail\(documentCardTitle\(doc\),shownInsurer\(doc\.insurer\),doc\.document_role\),chosen&&`Uploaded for \$\{chosen\.display_name\}`\]/);
   const route = readFileSync("app/api/dashboard/route.ts", "utf8");
-  assert.match(route, /AS upload_choice\n\s+FROM policies p/);
+  assert.match(route, /->>'member'`:"NULL"\} AS upload_choice,/);
 });
 console.log(`uploaded for: ${passed} passed`);

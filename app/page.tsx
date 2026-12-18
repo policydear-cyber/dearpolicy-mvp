@@ -13,6 +13,7 @@ import { PolicySheet } from "@/components/policy-sheet";
 import { homeCardSource, homeGridColumns } from "@/lib/coverage/home-card";
 import { UpgradePrompt } from "@/components/plan-status";
 import { shownInsurer } from "@/lib/policies/insurer-name";
+import { unclaimedRowDetail } from "@/lib/policies/document-filter";
 import { documentsOnFile, notAPolicyLine } from "@/lib/home/documents-on-file";
 import { uploadedFor } from "@/lib/policies/uploaded-for";
 import { useLockedUploads } from "@/components/unread-uploads";
@@ -138,8 +139,9 @@ export default function DashboardPage(){
    <div className="unclaimed-list">{data.unclaimed.map(doc=>{const chosen=uploadedFor({uploadChoice:doc.upload_choice,linkedIds:[]},data.family);
     // The person chosen at upload is offered first: the household already said who it is for (TE2 round 60 #2).
     const people=chosen?[chosen,...data.family.filter(m=>m.id!==chosen.id)]:data.family;
+    const detail=[unclaimedRowDetail(documentCardTitle(doc),shownInsurer(doc.insurer),doc.document_role),chosen&&`Uploaded for ${chosen.display_name}`].filter(Boolean).join(" · ");
     return <div className="unclaimed-row" key={doc.id}>
-    <div><strong>{documentCardTitle(doc)}</strong><span>{[shownInsurer(doc.insurer),(doc.document_role??"").replaceAll("_"," "),chosen&&`Uploaded for ${chosen.display_name}`].filter(Boolean).join(" · ")}</span></div>
+    <div><strong>{documentCardTitle(doc)}</strong>{detail?<span>{detail}</span>:null}</div>
     {canManage&&<div className="declare-owner">{people.map(m=><button key={m.id} type="button" className={`button ${m.id===chosen?.id?"primary":"secondary"}`} disabled={claiming===doc.id} onClick={()=>void claim(doc.id,m.id)}>{m.display_name}</button>)}</div>}
    </div>;})}</div></section>}
   {returning&&<HomeAttention/>}

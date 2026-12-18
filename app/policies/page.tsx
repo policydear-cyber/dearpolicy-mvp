@@ -27,7 +27,7 @@ import { coverSheet, documentFoundLabels, documentTableKinds, OTHER_LABEL, type 
 import { NOT_FAMILY_KEY } from "@/components/device-memory";
 import { coversPlanPrompt } from "@/lib/policies/plan-choice";
 import { documentCardTitle, sameName, shownMatchedName } from "@/lib/policies/document-name";
-import { PRODUCT_INFO, authorityLabel, cardKindLabel, documentFilter, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
+import { PRODUCT_INFO, authorityLabel, cardKindLabel, documentFilter, documentRoleLabel, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
 import { uploadOverrideLine } from "@/lib/policies/upload-override";
 import { uploadedFor } from "@/lib/policies/uploaded-for";
 import { namedAsFor } from "@/lib/policies/named-as-for";
@@ -128,11 +128,7 @@ function documentName(policy: Named) {
   return documentCardTitle(policy);
 }
 /** A document's kind in a household's words; the stored role name is internal ("personal_schedule"). */
-function roleLabel(role: string | null) {
-  if (role === "personal_schedule" || role === "schedule") return "Policy schedule";
-  if (!role || role === "unknown") return "Document";
-  const t = role.replaceAll("_", " "); return t.charAt(0).toUpperCase() + t.slice(1);
-}
+const roleLabel = documentRoleLabel;
 /** How much a document says about the household's own cover, in their words: the stored labels are internal. */
 /** "a, b and 2 more": what a document was found to pay for, in a line. "Other" is never named as a kind (beside a named
  * kind it is dropped; alone, the caller says in words that the kind is not clear yet). */

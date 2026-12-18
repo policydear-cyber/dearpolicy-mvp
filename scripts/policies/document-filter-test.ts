@@ -5,7 +5,7 @@
  *   node --import tsx scripts/policies/document-filter-test.ts */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { authorityLabel, cardKindLabel, documentFilter, forMember, isOwnDocument, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
+import { authorityLabel, cardKindLabel, documentFilter, documentRoleLabel, forMember, isOwnDocument, plainAuthority, readAsPolicyDocument, unclaimedRowDetail } from "@/lib/policies/document-filter";
 
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$|PROXY/i.test(k)) delete process.env[k];
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
@@ -140,6 +140,18 @@ test("a household member never reads 'your' on a card that is mostly the owner's
   assert.match(page, /function PolicyDetailsPanel[\s\S]{0,400}const canManage = useCanManageHousehold\(\);/);
   const access = readFileSync("components/household-access.tsx", "utf8");
   assert.match(access, /member\.role === "owner" \? "Household owner" : "Household member"/, "an owner with a hidden email is never called a household member");
+});
+test("Home's whose-documents row names the kind in Documents' words, never twice (TE2 round 60 #4)", () => {
+  assert.equal(documentRoleLabel("personal_schedule"), "Policy schedule");
+  assert.equal(documentRoleLabel("policy_wording"), "Policy wording");
+  assert.equal(unclaimedRowDetail("Flexi Medical Plan", "Peak Assurance", "personal_schedule"), "Peak Assurance · Policy schedule");
+  assert.equal(unclaimedRowDetail("Policy wording", null, "policy_wording"), "", "the title already says it");
+  assert.equal(unclaimedRowDetail("Peak Assurance policy wording", "Peak Assurance", "policy_wording"), "Peak Assurance");
+  assert.equal(unclaimedRowDetail("Scan", "Peak Assurance", "unknown"), "Peak Assurance", "an unknown kind is not shown as \"Document\"");
+  assert.equal(unclaimedRowDetail("Travel Guard", null, "certificate"), "Certificate");
+  const home = readFileSync("app/page.tsx", "utf8");
+  assert.doesNotMatch(home, /document_role\?\?""\)\.replaceAll\("_"," "\)/, "no raw role words on Home");
+  assert.match(home, /unclaimedRowDetail\(documentCardTitle\(doc\),shownInsurer\(doc\.insurer\),doc\.document_role\)/);
 });
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`document-filter: ${passed} passed, fetches 0`);

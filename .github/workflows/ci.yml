@@ -248,6 +248,9 @@ jobs:
         run: npm run documents:membership-number-test
       - name: Statement that prints cover is read for it
         run: npm run documents:statement-holds-cover-test
+      - name: Home does not ask whose a document is when nobody named in it is family
+        run: npm run policies:whose-dismissed-test
+
       - name: A renewal's earlier schedule is not listed as a second policy
         run: npm run policies:renewed-earlier-test
       - name: Documents says which schedule a renewal replaced

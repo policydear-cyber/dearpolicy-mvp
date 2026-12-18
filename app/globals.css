@@ -1341,12 +1341,12 @@ div.answer-point { display: grid; gap: var(--sp-1); }
 .home-attention-title { font-size: var(--fs-lg); margin: var(--sp-1) 0 0; display: flex; align-items: center; gap: var(--sp-2); }
 .home-attention-title span { font-size: var(--fs-xs); font-weight: 700; min-width: 22px; height: 22px; padding: 0 var(--sp-2); border-radius: 11px; display: inline-grid; place-items: center; background: var(--warn-tint); color: var(--warn-text); }
 .home-attention-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
-.home-attention-list a { display: flex; align-items: center; gap: var(--sp-3); min-height: 56px; padding: var(--sp-3) var(--sp-3); border: 1px solid var(--edge); border-radius: var(--r-md); background: var(--surface); color: inherit; }
+.home-attention-list a, .home-attention-row { display: flex; align-items: center; gap: var(--sp-3); min-height: 56px; padding: var(--sp-3) var(--sp-3); border: 1px solid var(--edge); border-radius: var(--r-md); background: var(--surface); color: inherit; }
 /* Each row is marked by a small dot in its role's colour beside its words (a failed read is an error, something to look
    at is a warning), not a thick coloured stripe down the edge. The words carry the meaning; the dot only groups. */
-.home-attention-list a::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
-.home-attention-list li.warn a::before { background: var(--critical); }
-.home-attention-list li.info a::before { background: var(--warn); }
+.home-attention-list a::before, .home-attention-row::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.home-attention-list li.warn a::before, .home-attention-list li.warn .home-attention-row::before { background: var(--critical); }
+.home-attention-list li.info a::before, .home-attention-list li.info .home-attention-row::before { background: var(--warn); }
 .home-attention-text { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
 .home-attention-text small { color: var(--muted); font-size: var(--fs-xs); line-height: 1.4; }
 .home-attention-action { flex: none; font-size: var(--fs-sm); font-weight: 650; color: var(--brand-ink); }
