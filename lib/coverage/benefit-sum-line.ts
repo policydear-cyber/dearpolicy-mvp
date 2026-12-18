@@ -155,6 +155,8 @@ const HOLDS_NOT_A_SUM = new RegExp([
   String.raw`\b(?:fund|surrender|cash|account|policy|units?|investment)\s+values?\b|\bnilai\s+(?:tunai|serahan|dana|akaun|penyerahan)\b|\bvaleur\s+de\s+rachat\b|r[uü]ckkaufswert|现金价值|現金價值`,
   String.raw`\bdeductibles?\b|\bexcess\b|\bco-?(?:payments?|pay|insurance)\b|\bfranchise\b|selbstbeteiligung|selbstbehalt`,
 ].join("|"), "iu");
+/** A share of a bill that is said not to apply ("no excess", "nil deductible", "zero co-payment", "without excess"). */
+const NO_SHARE = /\b(?:no|nil|zero|without)\s+(?:deductibles?|excess(?:es)?|co-?(?:payments?|pays?|insurance)|gap\s+payments?)\b/iu;
 /** A value term, then "of the policy/plan" ("Surrender value of the policy"): still the value. */
 const OF_THE_POLICY = /\s+of\s+(?:the|this|your)\s+(?:policy|plan|contract|certificate)$/i;
 
@@ -199,6 +201,9 @@ function kindOfLabel(label: string): BenefitSumKind {
     return new RegExp("^(?:" + HOLDS_NOT_A_SUM.source + ")", "iu").test(first.trim()) ? "withhold" : "sum";
   }
   if (EXCESS_COVER.test(head) || RETURN_OF_PREMIUM.test(head)) return "sum";
+  // "No excess for dependants", "Dependants pay no excess", "nil deductible": no share is charged, so the line is about the
+  // cover, never the person's share of a bill; its figure (if any) is withheld (TE2 round 59 #1: a hospital cover was hidden).
+  if (NO_SHARE.test(head)) return "withhold";
   const alternatives = head.split(/\s+(?:or|atau|ou|oder)\s+|或/iu);
   const last = (alternatives.pop() ?? "").replace(/[.\s]+$/, "").replace(OF_THE_POLICY, "");
   const ends = ENDS_NOT_A_SUM.test(last);
