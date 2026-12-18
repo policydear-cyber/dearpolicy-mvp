@@ -6,7 +6,7 @@ import { coverSheet } from "@/components/cover-kinds";
 import { customerError } from "@/components/customer-text";
 import { uploadPolicyDocument } from "@/components/upload-document";
 import { documentReadLabel } from "@/lib/documents/upload-problems";
-import { folderSuggestions, folderTitle, policyStarters, sameNumberSchedules, SLOT_HINTS, SLOT_LABELS, type FolderDoc, type FolderSuggestion, type FolderView } from "@/lib/policies/folder-view";
+import { folderSuggestions, folderTitle, policyStarters, sameNumberSchedules, slotForRole, SLOT_HINTS, SLOT_LABELS, type FolderDoc, type FolderSuggestion, type FolderView } from "@/lib/policies/folder-view";
 import type { FolderSlot } from "@/lib/policies/folders";
 
 /* Policy folders on the Documents page (sql/policy-folders.sql, app/api/policies/folders). The household puts the documents
@@ -193,7 +193,7 @@ function Folder({ folder, asks, title, allFolders, handled, titleOf, docs, docum
 
     {canManage && sameNumberSchedules(folder, documents, allFolders, handled).map((d) => <div className="folder-suggestion" key={d.id} data-testid="folder-same-number">
       <span>{!d.replaced_by_later && folder.documents.some((x) => docs.get(x.policyId)?.replaced_by_later) ? <>A later schedule of this policy, {name(d)}, is on file. Add it here?</> : <>{name(d)} prints this policy&rsquo;s number. Add it here?</>}</span>
-      <button type="button" className="mini-button" disabled={busy} aria-label={`Add ${name(d)} to this policy`} onClick={() => void patch({ add: [{ policyId: d.id, slot: "schedule" }] }, `Added ${name(d)} to ${title}.`)}>Add it</button>
+      <button type="button" className="mini-button" disabled={busy} aria-label={`Add ${name(d)} to this policy`} onClick={() => void patch({ add: [{ policyId: d.id, slot: slotForRole(d.document_role) }] }, `Added ${name(d)} to ${title}.`)}>Add it</button>
     </div>)}
     {canManage && (folder.replacements ?? []).map((r) => { const copy = docs.get(r.by); return copy ? <div className="folder-suggestion" key={r.by} data-testid="folder-replacement">
       <span>{name(copy)} replaced a document in this policy. Add it here too?</span>

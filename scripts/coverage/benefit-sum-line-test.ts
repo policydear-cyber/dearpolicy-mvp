@@ -180,6 +180,14 @@ async function main() {
       ["Your children are covered and Harbour Life pays $400 per day; excess $100", 400]] as [string, number][])
       assert.equal(benefitSumKind({ evidenceText: e, amount: a }), "sum", e);
   });
+  t("a line saying no excess is charged is about the cover, not the person's share (TE2 round 59 #1)", () => {
+    for (const e of ["Mia Nguyen: Gold hospital cover. No excess for dependants.", "Dependants pay no excess.", "Gold hospital cover, nil excess", "Hospital cover without excess", "Extras cover, zero co-payment"]) {
+      assert.notEqual(benefitSumKind({ evidenceText: e, amount: null }), "not_a_sum", e);
+      assert.notEqual(asBenefitLine({ amount: null }, e), null, e);
+    }
+    assert.equal(benefitSumKind({ evidenceText: "Gold hospital cover, no excess A$500", amount: 500 }), "withhold", "a figure beside it is never shown as the sum");
+    for (const e of ["Hospital excess A$500", "Excess A$500", "Deductible S$3,500"]) assert.equal(benefitSumKind({ evidenceText: e, amount: Number(e.replace(/\D/g, "")) }), "not_a_sum", e);
+  });
   t("no request left this machine", () => assert.equal(fetches, 0));
 
   console.log(`\nbenefit sum line: ${passed} passed, ${failed.length} failed`);
