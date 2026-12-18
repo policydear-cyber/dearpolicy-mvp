@@ -242,6 +242,8 @@ jobs:
         run: npm run documents:copy-of-test
       - name: A membership fee or dues is a health plan's premium
         run: npm run documents:membership-fee-test
+      - name: Home never asks what a claim letter covers
+        run: npm run home:not-a-policy-test
       - name: A renewal's earlier schedule is not listed as a second policy
         run: npm run policies:renewed-earlier-test
       - name: Documents says which schedule a renewal replaced
