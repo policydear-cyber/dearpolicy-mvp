@@ -10,7 +10,7 @@ import { ensureConditionSchema } from "@/lib/policies/condition-catalog";
 import { readingModelLabel } from "@/lib/ai/reading-model";
 import { BENEFIT_READ_FAILURE_KEY,READ_FAILURE_REASON,latestReadFailureNotes,noteReadFailure,readFailureState } from "@/lib/policies/read-failures";
 import { maskIdentityText,maskShownText } from "@/lib/chat/identity-numbers";
-import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
+import { NO_COVER_READING_ROLES, noCoverReadingSql } from "@/lib/documents/messy";
 import { documentName } from "@/lib/policies/document-name";
 
 export const runtime="nodejs";
@@ -41,7 +41,7 @@ async function unreadDocuments(accountId:string){
             (SELECT count(*)::int FROM policy_pages pg WHERE pg.account_id=p.account_id AND pg.policy_id=p.id) AS pages
        FROM policies p
       WHERE p.account_id=$1 AND p.processing_status='ready' AND p.benefits_indexed_at IS NULL AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")}
-        AND NOT (coalesce(p.document_role,'')=ANY($2::text[]))
+        AND NOT ${noCoverReadingSql("p", "$2")}
         AND EXISTS(SELECT 1 FROM policy_pages pg WHERE pg.account_id=p.account_id AND pg.policy_id=p.id)
       ORDER BY p.created_at`,[accountId,[...NO_COVER_READING_ROLES]]);
   return named(result.rows) as Unread[];

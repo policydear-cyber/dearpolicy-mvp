@@ -1,6 +1,6 @@
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
-import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
+import { NO_COVER_READING_ROLES, noCoverReadingSql } from "@/lib/documents/messy";
 import { DOCUMENT_READ_IN_PART_MESSAGES } from "@/lib/documents/processing-errors";
 import { READ_FAILURE_KEYS, readingCacheReady } from "@/lib/policies/read-failures";
 import { UNSURE_KEY } from "@/lib/policies/upload-owner";
@@ -44,7 +44,7 @@ const FAILED_READ_SQL = (cache: boolean) => cache ? "p.reading_cache ?| $4::text
  * Parameters: $1 account, $3 read-in-part notes (exact, or followed by more text), $4 benefit read failure key, $5 no-cover roles, $6 Read again ids,
  * $7 scan-goes-on states, $8 unread ids. */
 const NOT_FULLY_READ = (cache: boolean) => `p.account_id=$1 AND p.superseded_at IS NULL
-          AND (p.id::text=ANY($6::text[]) OR (NOT (coalesce(p.document_role,'')=ANY($5::text[])) AND (
+          AND (p.id::text=ANY($6::text[]) OR (NOT ${noCoverReadingSql("p", "$5")} AND (
             p.id::text=ANY($8::text[]) OR p.processing_status='failed'
             OR (p.processing_status IN ('uploaded','queued','extracting','indexing') AND (p.updated_at<=now()-interval '30 minutes'
               OR NOT (coalesce(p.quarantine_status,'')=ANY($7::text[]))))

@@ -293,6 +293,18 @@ test("a renewal on file printing the next period carries the dates on (TE2 round
   assert.match(readFileSync("lib/policies/life-stages.ts", "utf8"), /p\.state === "until" \|\| p\.state === "ends_soon" \? p\.nextTerm\?\.until \?\? null : null;[\s\S]*dayOf\(onFile \?\? p\.endsOn\)/);
 });
 
+test("a yearly statement's period never dates the cover (TE2 #1090 MED: super cover asked \"Renewed?\")", () => {
+  const statement = doc("st", { policy_number: "CS-55102938", effective_date: "2025-07-01", renewal_or_expiry_date: "2026-06-30", document_role: "annual_statement" });
+  const alone = policyDates(contract("s1", [statement]), [cover("st", "Death cover", "30/06/2026")], [], TODAY);
+  assert.equal(alone.state, "no_date"); assert.equal(alone.endsOn, null);
+  // Beside a schedule, the schedule's printed end dates it, never the statement's period.
+  const schedule = doc("sc", { policy_number: "CS-55102938", effective_date: "2024-03-01", renewal_or_expiry_date: "2027-02-28", document_role: "personal_schedule" });
+  const both = policyDates(contract("s2", [schedule, { ...statement, renewal_or_expiry_date: "2027-06-30" }]), [], [], TODAY);
+  assert.equal(both.endsOn, "2027-02-28"); assert.equal(both.source?.documentId, "sc");
+  // Any other role still dates as before.
+  assert.equal(policyDates(contract("s3", [{ ...statement, document_role: "personal_schedule" }]), [], [], TODAY).endsOn, "2026-06-30");
+});
+
 if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
 test("a single trip's passed cover asks whether it ended, never whether it was renewed; its state is unchanged (TE2 round 53 #2)", () => {
   const trip = policyDates(contract("t1", [doc("d1")], { name: "Kingfisher Single Trip" }), [cover("d1", "Travel", "15/08/2026", "08/08/2026")], [], TODAY);
