@@ -32,7 +32,7 @@ export function statementHoldsCover(e: { documentRole: string | null; personalCo
 /** A coverage category that is the account's or policy's worth, never cover (only the category: a plan's own name may
  * hold "Savings" and still pay a death benefit): a policy, cash, surrender, fund or account
  * value, a balance, bonuses or a maturity amount (Critic #1093 LOW: a value alone made a statement read for cover). */
-const ACCOUNT_VALUE = /\b(?:(?:policy|cash|surrender|fund|account|unit|investment|maturity)\s+values?|balance|bonus(?:es)?|dividends?|maturity|savings)\b/i;
+const ACCOUNT_VALUE = /\b(?:(?:policy|cash|surrender|fund|account|unit|investment|maturity)\s+values?|balance|bonus(?:es)?|dividends?|maturity|savings|investments?)\b/i;
 /** Whether intake skips reading a document for cover: a role in NO_COVER_READING_ROLES, unless it is a statement that holds cover. */
 export function readsNoCover(role: string | null | undefined, holdsCover: boolean): boolean {
   return NO_COVER_READING_ROLES.includes(role ?? "") && !holdsCover;

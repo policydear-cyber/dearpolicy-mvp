@@ -34,7 +34,7 @@ test("only an annual statement confirming one person's own cover with an amount 
 
 test("a statement printing only values, a balance or bonuses holds no cover (Critic #1093 LOW)", () => {
   const holds = (category: string) => statementHoldsCover({ documentRole: "annual_statement", personalCoverageConfirmed: true, insuredPeople: [{ coverages: [{ amount: 12000, category }] }] });
-  for (const c of ["Policy value", "Cash value", "Surrender Value", "Account balance", "Reversionary bonuses", "Maturity", "Fund value"]) assert.equal(holds(c), false, c);
+  for (const c of ["Policy value", "Cash value", "Surrender Value", "Account balance", "Reversionary bonuses", "Maturity", "Fund value", "Savings", "Investment", "Investments"]) assert.equal(holds(c), false, c);
   for (const c of ["Death", "Total and Permanent Disability", "Income Protection", "Critical Illness"]) assert.equal(holds(c), true, c);
   // One cover beside values is enough.
   assert.equal(statementHoldsCover({ documentRole: "annual_statement", personalCoverageConfirmed: true, insuredPeople: [{ coverages: [{ amount: 12000, category: "Cash value" }, { amount: 450000, category: "Death" }] }] }), true);
