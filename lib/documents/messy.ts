@@ -25,9 +25,14 @@ export const NO_COVER_READING_ROLES: readonly string[] = [...PAYMENT_ROLES, ...N
  * reading (extracted_json) by intake, so a statement read before this rule changes only when it is read again. Never a
  * receipt or a renewal notice: those state what is paid, beside a schedule that holds the cover. */
 export const HOLDS_COVER_KEY = "statementHoldsCover";
-export function statementHoldsCover(e: { documentRole: string | null; personalCoverageConfirmed: boolean; insuredPeople: { coverages: { amount: number | null }[] }[] }): boolean {
-  return e.documentRole === "annual_statement" && e.personalCoverageConfirmed && e.insuredPeople.some((p) => p.coverages.some((c) => c.amount != null));
+export function statementHoldsCover(e: { documentRole: string | null; personalCoverageConfirmed: boolean; insuredPeople: { coverages: { amount: number | null; category?: string | null }[] }[] }): boolean {
+  return e.documentRole === "annual_statement" && e.personalCoverageConfirmed
+    && e.insuredPeople.some((p) => p.coverages.some((c) => c.amount != null && !ACCOUNT_VALUE.test(c.category ?? "")));
 }
+/** A coverage category that is the account's or policy's worth, never cover (only the category: a plan's own name may
+ * hold "Savings" and still pay a death benefit): a policy, cash, surrender, fund or account
+ * value, a balance, bonuses or a maturity amount (Critic #1093 LOW: a value alone made a statement read for cover). */
+const ACCOUNT_VALUE = /\b(?:(?:policy|cash|surrender|fund|account|unit|investment|maturity)\s+values?|balance|bonus(?:es)?|dividends?|maturity|savings)\b/i;
 /** Whether intake skips reading a document for cover: a role in NO_COVER_READING_ROLES, unless it is a statement that holds cover. */
 export function readsNoCover(role: string | null | undefined, holdsCover: boolean): boolean {
   return NO_COVER_READING_ROLES.includes(role ?? "") && !holdsCover;
