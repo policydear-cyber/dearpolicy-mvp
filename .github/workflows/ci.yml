@@ -248,6 +248,8 @@ jobs:
         run: npm run documents:membership-number-test
       - name: Statement that prints cover is read for it
         run: npm run documents:statement-holds-cover-test
+      - name: Payments asks for a password, not an upload, when that is all a person's document needs
+        run: npm run policies:premium-needs-password-test
       - name: Home does not ask whose a document is when nobody named in it is family
         run: npm run policies:whose-dismissed-test
 

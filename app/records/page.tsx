@@ -9,13 +9,14 @@ import { formatMoney } from "@/lib/format/currency";
 import { premiumRowDetail } from "@/lib/format/premium-source";
 import type { CountedPremium, CountedPremiums } from "@/lib/policies/counted-premiums";
 import { asksToUpload } from "@/lib/policies/left-out-upload";
+import { personNotRead } from "@/lib/format/home-view";
 import { recordWhen, singaporeToday } from "@/lib/policies/record-when";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { noteParts } from "@/lib/format/premium-note";
 import { sharedElsewhereHeadline, sharedWith, sharedWithLine } from "@/lib/policies/shared-premium-lines";
 
 type RecordRow = { id: string; family_member_name: string | null; insurer: string | null; product_name: string | null; policy_number: string | null; amount: string; currency: string; frequency: string | null; payment_date: string | null; period_start: string | null; starts_on?: string | null; notes: string | null };
-type Person = { id: string; display_name: string; relationship: string; premiums: CountedPremiums };
+type Person = { id: string; display_name: string; relationship: string; premiums: CountedPremiums; notRead?: { count: number; locked: number } };
 
 function money(amount: string, currency: string) { return formatMoney(amount,currency); }
 // A premium is shown in its record's currency only when the record states one; premiums in two currencies are never added.
@@ -68,6 +69,8 @@ function PersonPremiums({ person, step, people }: { person: Person; step: "owner
   const sharedHeadline=!p.totals.length&&!p.items.length&&!!p.countedElsewhere?.length&&(!p.missing.length||(!p.oneOff.length&&!p.employerPaidLine));
   const leftOutOnly=!sharedHeadline&&!!p.note&&!p.items.length&&!(p.countedElsewhere?.length&&!p.missing.length)&&!p.oneOff.length&&!p.employerPaidLine;
   const note=sharedHeadline&&p.elsewhereNote&&p.note?p.note.replace(p.elsewhereNote,"").trim()||null:p.note;
+  // Every unread document of theirs waits only for its password: that is the step, not another upload (TE2 round 60 #3).
+  const waitsForPassword=person.notRead&&person.notRead.locked>=person.notRead.count?personNotRead(person.display_name,person.notRead.count,person.notRead.locked,person.notRead.locked,step==="owner"):null;
   return <section className="section premium-breakdown-panel">
     <div className="section-heading"><div><h2>{person.display_name}</h2>
       {/* Premiums left out with a reason get no line here: "Not counted in the total" right below says it (TE2 round 44 #4). */}
@@ -78,7 +81,7 @@ function PersonPremiums({ person, step, people }: { person: Person; step: "owner
       {p.items.map(i=><PremiumRow item={i} key={i.id}/>)}
       {p.oneOff.map(i=><PremiumRow item={i} once key={i.id}/>)}
       {/* No upload is asked for a premium that is on file but left out (lapsed, employer-paid, two documents that disagree): the note says why (TE2, PR 1017). */}
-      {asksToUpload(p)&&step&&<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>}
+      {asksToUpload(p)&&step&&(waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>)}
     </div>
     {/* An employer-paid premium said in the line above is not said again, folded, below (TE2 round 40 #5). */}
     {note&&!(p.employerPaidLine&&!p.totals.length)&&<LeftOutNote note={note}/>}
