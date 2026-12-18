@@ -13,6 +13,7 @@ import { PolicySheet } from "@/components/policy-sheet";
 import { homeCardSource, homeGridColumns } from "@/lib/coverage/home-card";
 import { UpgradePrompt } from "@/components/plan-status";
 import { shownInsurer } from "@/lib/policies/insurer-name";
+import { unclaimedRowDetail } from "@/lib/policies/document-filter";
 import { documentsOnFile, notAPolicyLine } from "@/lib/home/documents-on-file";
 import { useLockedUploads } from "@/components/unread-uploads";
 
@@ -135,7 +136,7 @@ export default function DashboardPage(){
    {isOwner&&<p className="unclaimed-more">Covers several people? <Link href="/policies" className="text-link">Choose them on Documents →</Link></p>}
    {claimError&&<div className="alert error" role="alert">{claimError}</div>}
    <div className="unclaimed-list">{data.unclaimed.map(doc=><div className="unclaimed-row" key={doc.id}>
-    <div><strong>{documentCardTitle(doc)}</strong><span>{[shownInsurer(doc.insurer),(doc.document_role??"").replaceAll("_"," ")].filter(Boolean).join(" · ")}</span></div>
+    <div><strong>{documentCardTitle(doc)}</strong>{(()=>{const detail=unclaimedRowDetail(documentCardTitle(doc),shownInsurer(doc.insurer),doc.document_role);return detail?<span>{detail}</span>:null;})()}</div>
     {canManage&&<div className="declare-owner">{data.family.map(m=><button key={m.id} type="button" className="button secondary" disabled={claiming===doc.id} onClick={()=>void claim(doc.id,m.id)}>{m.display_name}</button>)}</div>}
    </div>)}</div></section>}
   {returning&&<HomeAttention/>}
