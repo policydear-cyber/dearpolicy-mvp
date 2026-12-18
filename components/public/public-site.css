@@ -210,7 +210,7 @@
   .landing[data-motion="on"] .landing-story[data-story="on"] .landing-story-pin { order: 2; top: auto; bottom: 0; background: var(--bg); padding: var(--sp-3) 0 calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); }
   /* The question sits under the faded columns, so Mei's ringed policy stays in sight. */
   .landing-story-q { align-self: flex-start; max-width: 64%; }
-  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps { padding-top: 8svh; }
+  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps { padding-top: 50svh; }
   .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps > li { min-height: max(190px, calc(58svh - 250px)); justify-content: flex-start; }
   .landing-fan { height: 200px; margin-bottom: calc(-1 * clamp(32px, 5vw, 72px)); }
 }
