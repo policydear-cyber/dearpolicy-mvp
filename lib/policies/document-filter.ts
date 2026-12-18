@@ -107,3 +107,14 @@ export function unclaimedRowDetail(title: string, insurer: string | null, role: 
   const said = kind === "Document" || title.trim().toLowerCase().endsWith(kind.toLowerCase());
   return [insurer, said ? null : kind].filter(Boolean).join(" · ");
 }
+
+/** The notice after the household saves who a document applies to. A wording, brochure or summary is product
+ * information, never proof of cover, so it "applies to" the people chosen; only the household's own document "covers"
+ * them (TE2 PR 1099 LOW: "Policy wording covers Ethan Wong" overstated it). */
+export function coverageSavedNotice(label: string, names: string[], policy: Parameters<typeof isOwnDocument>[0]): string {
+  if (!names.length) return `Saved — ${label} is not linked to anyone.`;
+  const who = names.length === 1 ? "that person" : "each of them";
+  return isOwnDocument(policy)
+    ? `Saved — ${label} covers ${names.join(", ")}. Its benefits will now be used in answers for ${who}.`
+    : `Saved — ${label} now applies to ${names.join(", ")}. It will be used as product information in answers for ${who}.`;
+}
