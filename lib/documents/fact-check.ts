@@ -361,7 +361,9 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   // Particulars and numbers are judged without a form's blank fields; the kind of document by its own words, as printed.
   const fullText = withoutBlankFields(rawText);
   if (PAYMENT_ROLES.has(role) && !PAYMENT_WORDS.test(fullText)) return null;
-  const numbered = /\b(?:policy|certificate|rider)\s+(?:no\.?|number)(?![a-z])/i.test(fullText);
+  // UK health plans and group schemes number a person's cover by membership: "Membership no.", "Member number" (TE2 round
+  // 58 #1: a membership certificate lost its kind, its cover and its premium).
+  const numbered = /\b(?:policy|certificate|rider|membership|member)\s+(?:no\.?|number)(?![a-z])/i.test(fullText);
   const particulars = PERSONAL_WORDS.test(fullText) && numbered;
   if (PERSONAL_ROLES.has(role) && !particulars && !(numbered && (labelledInsured(fullText, insuredNames) || takafulNamed(fullText, insuredNames, false)))) return null;
   // Generic wording never prints one person's particulars and policy number.
