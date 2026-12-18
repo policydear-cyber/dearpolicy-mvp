@@ -32,6 +32,13 @@ test("only an annual statement confirming one person's own cover with an amount 
   for (const role of ["premium_receipt", "renewal_statement", "insurer_letter"]) assert.equal(statementHoldsCover({ documentRole: role, personalCoverageConfirmed: true, insuredPeople: [person(450000)] }), false, role);
 });
 
+test("a statement printing only values, a balance or bonuses holds no cover (Critic #1093 LOW)", () => {
+  const holds = (category: string) => statementHoldsCover({ documentRole: "annual_statement", personalCoverageConfirmed: true, insuredPeople: [{ coverages: [{ amount: 12000, category }] }] });
+  for (const c of ["Policy value", "Cash value", "Surrender Value", "Account balance", "Reversionary bonuses", "Maturity", "Fund value", "Savings", "Investment", "Investments"]) assert.equal(holds(c), false, c);
+  for (const c of ["Death", "Total and Permanent Disability", "Income Protection", "Critical Illness"]) assert.equal(holds(c), true, c);
+  // One cover beside values is enough.
+  assert.equal(statementHoldsCover({ documentRole: "annual_statement", personalCoverageConfirmed: true, insuredPeople: [{ coverages: [{ amount: 12000, category: "Cash value" }, { amount: 450000, category: "Death" }] }] }), true);
+});
 test("such a statement is read for cover; every other payment paper or letter is not", () => {
   assert.equal(readsNoCover("annual_statement", true), false);
   assert.equal(readsNoCover("annual_statement", false), true);
