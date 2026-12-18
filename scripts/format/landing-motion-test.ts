@@ -100,6 +100,13 @@ test("M9 the scroll story: decoration beside the outcomes in words, the finished
   for (const m of css.matchAll(/^[^\n{]*\.landing-story[^\n{]*\{[^}]*\b(?:opacity: 0|translate: calc\(var\(--[mg]x\))[^}]*\}/gm)) assert.match(m[0], /^\.landing\[data-motion="on"\] \.landing-story(?:\[data-(?:scene|story)|:is\(\[data-scene=)/, m[0]);
   assert.match(css, /\.landing-story-sheet \{[^}]*translate: calc\(var\(--px\) \* 1cqw\) calc\(var\(--py\) \* 1cqh\);/, "by default each policy sits with its person");
   assert.match(css, /\.landing-story-tray \{ display: none;/, "the still picture leaves the tray out");
+  // The outcomes are an ordinary list unless the story plays: dimming, stretching or pinning them needs the same guard.
+  for (const m of css.matchAll(/^[^\n{]*(?:\.landing-steps(?: > li)?|\.landing-story-pin) \{[^}]*\b(?:opacity|min-height|position: sticky|padding-top)\b[^}]*\}/gm)) {
+    if (/^\s*\.landing-steps \{ list-style/.test(m[0])) continue;
+    assert.match(m[0], /^\s*\.landing\[data-motion="on"\] \.landing-story\[data-story="on"\]/, m[0]);
+  }
+  assert.match(css, /\.landing-steps > li \{ min-height: 72vh;[^}]*opacity: \.8;/, "an outcome waiting its turn stays readable (Test engineer, PR 1084: .55 was 2.8:1)");
+  assert.match(css, /@media print \{\n  \.landing\[data-motion="on"\] \.landing-story\[data-story="on"\] \.landing-story-pin \{ position: static; \}/, "printed mid-story, nothing is pinned or faded");
 });
 
 console.log(`landing motion: ${passed} passed, ${failures.length} failed`);

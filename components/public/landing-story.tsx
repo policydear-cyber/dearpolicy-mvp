@@ -55,8 +55,8 @@ export function LandingStoryStage() {
 }
 
 /**
- * Plays the story: the scene shows the last outcome whose heading has passed a line on the screen (lower on a phone,
- * where the scene sits above the words), or the messy pile before the first one has. Runs only when the visitor allows
+ * Plays the story: the scene shows the last outcome whose heading has passed a line on the screen (on a phone, where the
+ * scene is held below the words, a little above the scene), or the messy pile before the first one has. Runs only when the visitor allows
  * motion.
  */
 export function LandingStory() {
@@ -66,10 +66,12 @@ export function LandingStory() {
     const steps = Array.from(story.querySelectorAll<HTMLElement>(".landing-steps > li"));
     if (!steps.length) return;
     const phone = window.matchMedia("(max-width: 720px)");
+    const pin = story.querySelector<HTMLElement>(".landing-story-pin");
     let frame = 0;
     const update = () => {
       frame = 0;
-      const line = window.innerHeight * (phone.matches ? 0.86 : 0.62);
+      // On a phone the scene is held at the foot of the screen: an outcome counts once it has fully risen above it.
+      const line = phone.matches && pin ? pin.getBoundingClientRect().top - 160 : window.innerHeight * 0.62;
       let scene = 0;
       steps.forEach((li, i) => { const h = li.querySelector("h3") ?? li; if (h.getBoundingClientRect().top < line) scene = i + 1; });
       const value = String(scene);

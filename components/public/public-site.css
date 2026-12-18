@@ -154,7 +154,7 @@
 .landing[data-motion="on"] .landing-story[data-story="on"] .landing-story-pin { position: sticky; top: 96px; z-index: 2; }
 /* The messy pile gets its own stretch of scrolling before the first outcome arrives. */
 .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps { gap: 0; padding-top: 36vh; }
-.landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps > li { min-height: 72vh; display: flex; flex-direction: column; justify-content: center; opacity: .55; transition: opacity 500ms var(--ease); }
+.landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps > li { min-height: 72vh; display: flex; flex-direction: column; justify-content: center; opacity: .8; transition: opacity 500ms var(--ease); }
 .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps > li[data-active] { opacity: 1; }
 /* Scene 2: each policy with its person, nothing asked yet. */
 .landing[data-motion="on"] .landing-story[data-scene="2"] .landing-story-sheet, .landing[data-motion="on"] .landing-story[data-scene="2"] .landing-story-name { opacity: 1; box-shadow: none; }
@@ -203,14 +203,15 @@
   .landing-demo { grid-template-columns: minmax(0, 1fr); grid-template-areas: "picks" "pile" "chat"; }
   .landing-doc { width: min(84%, 320px); }
   .landing-cta { grid-template-columns: minmax(0, 1fr); }
-  /* The story stacks: the scene on top (held under the header while playing), the outcomes passing under it. */
+  /* The story stacks. While it plays, the scene is held at the foot of the screen and the outcomes rise above it, so the
+     scene lets go once the last outcome has been read, and no outcome is ever left behind it (Test engineer, PR 1084). */
   .landing-story { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
-  .landing-story-stage { aspect-ratio: 1; max-height: 56svh; margin-inline: auto; width: min(100%, 56svh); }
-  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-story-pin { top: 64px; background: var(--bg); padding-bottom: var(--sp-3); }
+  .landing-story-stage { aspect-ratio: 1; max-height: 42svh; margin-inline: auto; width: min(100%, 42svh); }
+  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-story-pin { order: 2; top: auto; bottom: 0; background: var(--bg); padding: var(--sp-3) 0 calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); }
   /* The question sits under the faded columns, so Mei's ringed policy stays in sight. */
   .landing-story-q { align-self: flex-start; max-width: 64%; }
-  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps { padding-top: 24svh; }
-  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps > li { min-height: 46svh; justify-content: flex-start; }
+  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps { padding-top: 8svh; }
+  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps > li { min-height: max(190px, calc(58svh - 250px)); justify-content: flex-start; }
   .landing-fan { height: 200px; margin-bottom: calc(-1 * clamp(32px, 5vw, 72px)); }
 }
 @media (max-width: 640px) {
@@ -263,6 +264,12 @@
 }
 /* Printed before scrolling, every part still shows. */
 @media print { .landing[data-motion="on"] [data-reveal]:not([data-in]) { opacity: 1; translate: none; } }
+/* Printed mid-story, the story is the still picture beside its list. */
+@media print {
+  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-story-pin { position: static; }
+  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps { padding-top: 0; gap: var(--sp-5); }
+  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps > li { min-height: 0; opacity: 1; }
+}
 @media (prefers-reduced-motion: reduce) {
   .landing-doc, .landing-doc-row::before, .landing-doc-rows, .landing-pick, .landing-story-sheet, .landing-story-tray, .landing-story-name, .landing-story-chat, .landing-steps > li, .landing-fan .policy-sheet, .landing-cta-button { transition: none; }
 }
