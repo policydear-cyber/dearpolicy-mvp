@@ -818,8 +818,11 @@ export default function PoliciesPage() {
             // neither, gets the reason and who can act (new-household score round 7). When a paused reading resumes is
             // information, not a step, so a member keeps it (Critic, PR 849).
             if (advice.nextStep === "unlock" && canManage) return <LockedPdf policy={policy} wrong={advice.kind === "password_wrong"} onUnlock={(password) => unlock(policy, password)} />;
-            return <div className="row-error processing-error" data-testid="document-unreadable" data-failure={advice.kind}><strong>This document could not be read</strong><span>{advice.reason}</span>{canManage ? <small>{advice.hint}</small> : advice.kind === "limit" ? <small>The limit resets {READING_LIMIT_RESETS}.</small> : null}
-              {!canManage ? <OwnerOnlyNote>Only the household owner can read it again or upload another copy.</OwnerOnlyNote> : <div className="row-error-actions">{advice.nextStep === "upload_another"
+            // A locked PDF is not a failure: it waits for its password, which only the owner can enter (TE2 round 58 #2). Its
+            // chip already says "Needs its password", so no heading repeats it.
+            const locked = advice.nextStep === "unlock";
+            return <div className="row-error processing-error" data-testid="document-unreadable" data-failure={advice.kind}>{!locked && <strong>This document could not be read</strong>}<span>{advice.reason}</span>{canManage ? <small>{advice.hint}</small> : advice.kind === "limit" ? <small>The limit resets {READING_LIMIT_RESETS}.</small> : null}
+              {!canManage ? <OwnerOnlyNote>{locked ? "The household owner can enter its password to read it." : "Only the household owner can read it again or upload another copy."}</OwnerOnlyNote> : <div className="row-error-actions">{advice.nextStep === "upload_another"
                 ? <button type="button" className="mini-button" onClick={chooseAnother}>{advice.action}</button>
                 : <><button type="button" className="mini-button" data-testid="read-again-failed" disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : advice.action}</button>{advice.uploadAction && <button type="button" className="mini-button" onClick={chooseAnother}>{advice.uploadAction}</button>}</>}</div>}</div>;
           })()}
