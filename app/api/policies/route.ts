@@ -18,6 +18,7 @@ import { readingCacheReady } from "@/lib/policies/read-failures";
 import { CHOSEN_KEY } from "@/lib/policies/upload-owner";
 import { replacedSchedules } from "@/lib/policies/replaced-schedules";
 import { PAGE_MARK_SQL, partialPage } from "@/lib/documents/partial-upload";
+import { COPY_OF_SQL } from "@/lib/documents/copy-of";
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 
@@ -37,6 +38,8 @@ type PolicyRow = {
   upload_choice: string | null;
   /** The first "Page N of M" the document's first stored page prints, as [N, M] (lib/documents/partial-upload.ts). */
   first_page_mark: string[] | null;
+  /** The earlier document this one looks like a re-scan of (lib/documents/copy-of.ts). */
+  copy_of: string | null;
 };
 
 export async function GET(request: NextRequest) {
@@ -78,6 +81,8 @@ export async function GET(request: NextRequest) {
            AND EXISTS(SELECT 1 FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id AND ${nameKeySql("pd.detected_name")}=nd.name_key)),'[]'::json)` : "'[]'::json"} AS dismissed_names,
          -- TE2 round 54 #1: a document that starts on "Page 2 of 4" is part of one (lib/documents/partial-upload.ts).
          (SELECT regexp_match(pg.text,'${PAGE_MARK_SQL}','i') FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id ORDER BY pg.page_number LIMIT 1) AS first_page_mark,
+         -- TE2 round 56 #2: a re-scan of a document already on file (lib/documents/copy-of.ts).
+         ${COPY_OF_SQL} AS copy_of,
          -- Round 5: the people the document names and the tier each is covered
          -- as (employee / spouse / child), for the "who does this cover" picker.
          CASE WHEN jsonb_typeof(p.extracted_json->'insuredPeople')='array' THEN
