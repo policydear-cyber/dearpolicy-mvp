@@ -33,5 +33,20 @@ test("a member's filled-in claim form is particulars, not a reference document",
   assert.equal(plausibleRole("claim_form", "Albion Health Claim Form\nPolicyholder: ____________\nMembership number: ____________"), "claim_form");
 });
 
+test("a group certificate printing only its scheme or plan number beside the member keeps its kind (TE2 round 58 #1)", () => {
+  const only = "Northgate Group Life Scheme\nCertificate of Membership\nScheme no. GLS-2207\nMember: James Hart\nBenefit: 4 x salary";
+  assert.equal(plausibleRole("certificate", only, undefined, [], ["James Hart"]), "certificate");
+  assert.equal(plausibleRole("certificate", only.replace("Member: James Hart", "Employee name: James Hart")), "certificate");
+  assert.equal(plausibleRole("certificate", only.replace("Scheme no.", "Plan No:").replace("Member: James Hart", "Policyholder: James Hart")), "certificate");
+  // Still needs the number and a person.
+  assert.equal(plausibleRole("certificate", only.replace("Scheme no. GLS-2207", "Scheme no. ____________"), undefined, [], ["James Hart"]), null, "blank scheme number");
+  assert.equal(plausibleRole("certificate", only, undefined, [], []), null, "member label with no known insured");
+  assert.equal(plausibleRole("certificate", only.replace("Scheme no. GLS-2207", "Quote your scheme number when you call"), undefined, [], ["James Hart"]), null, "mention only");
+});
+test("a scheme or plan number never takes a reference document's kind away", () => {
+  assert.equal(plausibleRole("policy_illustration", "Benefit Illustration\nLife Assured: James Hart\nPlan no. 77-1203\nProjected values at 4% a year"), "policy_illustration");
+  assert.equal(plausibleRole("benefit_guide", "Northgate Benefit Guide\nScheme no. GLS-2207\nEmployee name: Jane Example (sample)\nWhat the scheme pays"), "benefit_guide");
+});
+
 console.log(`membership number: ${passed} passed`);
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
