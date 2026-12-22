@@ -2,6 +2,9 @@
  * its first lines does not make it a schedule (TE2 round 62 #1: a wording was filed as a second policy schedule). */
 import assert from "node:assert/strict";
 import { plausibleRole, titleRoles } from "@/lib/documents/fact-check";
+import { deterministicDocumentRole } from "@/lib/documents/intelligence";
+import { verifiedExtraction } from "@/lib/rag/ingest";
+import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
 
 const page = (text: string) => [{ pageNumber: 1, text }];
 let n = 0;
@@ -49,4 +52,22 @@ check("welcome to your schedule", titleRoles(page("Welcome to your Policy Schedu
 check("wrapped pointer", titleRoles(page("Policy Data Page\nThis page forms part of your\nPolicy Provisions\nIssued by Harbourview Life"), []).has("policy_wording"), false);
 check("wrapped pointer 2", titleRoles(page("Policy Data Page\nThis Policy Data Page forms part of the\nPolicy Provisions\nand should be read with your certificate"), []).has("policy_wording"), false);
 check("title after a heading still counts", titleRoles(page("Harbourview Life Assurance\nPolicy Provisions"), []).has("policy_wording"), true);
+// The stored role: the document-kind rules run before the reader check, so the wording must stay one there too (TE2 on PR 1107).
+const read = (role: string, text: string, insured: string[] = []) => verifiedExtraction(PolicyExtractionSchema.parse({
+  documentType: "Policy document", documentRole: role, documentNotes: [], insurer: "Harbourview Life Assurance", productName: "Evergreen Shield", productsMentioned: ["Evergreen Shield"],
+  policyNumber: null, groupPolicyNumber: null, policyType: "Life", policyholder: null, personalCoverageConfirmed: false, startDate: null, renewalOrExpiryDate: null,
+  insuredPeople: insured.map((name) => ({ name, relationshipHint: "self", coverages: [] })), referenceCoverages: [], premium: { amount: null, currency: null, frequency: null }, paymentRecords: [],
+  keyExclusions: [], waitingPeriods: [], deductiblesAndCoinsurance: [], riders: [],
+}), page(text), { allPages: page(text) }).documentRole;
+const fullWording = provisions + "\n5. The premium is payable on the due date shown in the Policy Schedule.\n6. The policy number is printed on the Policy Schedule.";
+check("kind rules: provisions wording", deterministicDocumentRole(page(fullWording), "policy_wording"), "policy_wording");
+check("stored: provisions wording", read("policy_wording", fullWording), "policy_wording");
+const wordingEn = ["Harbourview Life Assurance", "Evergreen Shield", "Policy Wording", "1. The Insured means the person named in the Policy Schedule.", "2. The premium and sum insured are shown in your Policy Schedule."].join("\n");
+check("stored: titled wording with pointers", read("policy_wording", wordingEn), "policy_wording");
+// A schedule, and a data page that points to the provisions, keep their kind at every step.
+check("stored: schedule", read("personal_schedule", schedule, ["Chan Mei Ling"]), "personal_schedule");
+check("kind rules: data page", deterministicDocumentRole(page(dataPage), "personal_schedule"), "personal_schedule");
+// "Terms and conditions apply" under a schedule title is no wording title.
+const tcApply = ["Harbourview Life Assurance", "Evergreen Shield", "Terms and conditions apply", "Policy Schedule", "Policy No. EG-2290417", "Life Insured: Chan Mei Ling"].join("\n");
+check("kind rules: T&C apply", deterministicDocumentRole(page(tcApply), "personal_schedule"), "personal_schedule");
 console.log(`wording title: ${n} passed`);

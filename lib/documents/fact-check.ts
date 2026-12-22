@@ -19,6 +19,7 @@ import { PERSONAL_AUTHORITY_ROLES, formNamePrinted, formNames } from "@/lib/docu
 import { NOT_CHECKED } from "@/lib/documents/layout-check";
 import { thousandsStyle } from "@/lib/documents/currency-misread";
 import { PESO_P } from "@/lib/documents/peso-mark";
+import { headingLines, withoutSchedulePointers } from "@/lib/documents/wording-heading";
 import { amountAppears, documentDateFrom, locatePassage, looksLikeInjectedInstruction, nameAppears, parsePrintedDate, printedDateMatches, printedDates } from "@/lib/documents/evidence";
 
 type Page = { pageNumber: number; text: string; imageCurrency?: string; imageCurrencies?: string[] };
@@ -346,21 +347,14 @@ export function titleRoles(pages: Page[], productNames: (string | null | undefin
   const out = new Set<string>();
   // A sentence that points to the schedule ("the person named in the Policy Schedule", "as shown in your Schedule") names
   // another document, not this one: a short wording's first lines often hold such a clause (TE2 round 62 #1).
-  const t = title.replace(/\s+/g, " ").replace(/\b(?:in|on|under|per|see|with|from|by)\s+(?:the|your|this|that|its)\s+(?:policy\s+)?schedule\b/gi, " ");
-  // "Policy Provisions" / "保單條款" name a wording only as a heading: a personal page says it "forms part of the Policy
-  // Provisions" or is to be "read with" them (TE2 on PR 1107: a policy data page lost its kind, cover and premium).
-  const POINTS_TO = /\b(?:forms?\s+(?:a\s+)?part\s+of|read\s+(?:it\s+)?(?:with|together|in\s+conjunction)|subject\s+to|refer\s+to|together\s+with|attached\s+to|according\s+to)\b|請|请|參閱|参阅|連同|连同|一併|一并/i;
-  // A pointer sentence wrapped onto the next line ("…forms part of the" / "Policy Provisions") takes that line with it, as
-  // does any line after one that ends on a joining word (Critic on PR 1107).
-  const headingLines = title.split("\n").map((l) => l.trim()).filter((l, i, all) => {
-    const prev = i > 0 ? all[i - 1] : "";
-    const wrapped = !!prev && !/[.。;；:：]\s*$/.test(prev) && (POINTS_TO.test(prev) || /\b(?:of|the|your|this|its|to|with|a|an|and|or|in|on|by|under|for)$/i.test(prev));
-    return l && !wrapped && !/[.。;；]\s*$/.test(l) && !POINTS_TO.test(l);
-  }).join("\n");
+  const t = withoutSchedulePointers(title.replace(/\s+/g, " "));
+  // "Policy Provisions" / "保單條款" name a wording only as a heading, never in a sentence that points to them (TE2 on PR 1107:
+  // a policy data page that "forms part of the Policy Provisions" lost its kind, cover and premium).
+  const heads = headingLines(title.split("\n")).join("\n");
   if (/\bcertificate\s+of\s+renewal\b|\brenewal\s+certificate\b/i.test(t)) out.add("certificate");
   else if (ROLE_WORDS.renewal_statement!.test(t)) out.add("renewal_statement");
   for (const role of ["certificate", "endorsement", "premium_receipt", "annual_statement", "product_summary", "benefit_guide", "brochure", "policy_illustration", "claim_form", "policy_wording"] as const)
-    if (ROLE_WORDS[role]!.test(t) && !(role === "policy_wording" && !(/\bpolicy\s+wording\b|\bterms\s+and\s+conditions\b/i.test(t) || /\bpolicy\s+provisions\b|保單條款|保单条款/i.test(headingLines)))) out.add(role);
+    if (ROLE_WORDS[role]!.test(t) && !(role === "policy_wording" && !(/\bpolicy\s+wording\b|\bterms\s+and\s+conditions\b/i.test(t) || /\bpolicy\s+provisions\b|保單條款|保单条款/i.test(heads)))) out.add(role);
   // "CERTIFICATE AND SCHEDULE" is a certificate (its schedule is part of it).
   if (/\b(?:policy\s+)?schedule\b(?!\s+of\s+benefits)|\bpolicy\s+(?:information\s+page|contract)\b/i.test(t.replace(/\bcertificate\s+and\s+schedule\b/gi, "certificate"))) out.add("personal_schedule");
   return out;
