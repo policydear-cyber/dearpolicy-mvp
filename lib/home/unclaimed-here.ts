@@ -1,4 +1,4 @@
-import { openingPerson } from "@/lib/family/opening-person";
+import { openingPerson } from "@/lib/family/opening-rule";
 import { uploadedFor } from "@/lib/policies/uploaded-for";
 
 /** Which documents nobody is linked to yet are asked about ("Whose document is this?") on the Home of the person shown.
