@@ -44,7 +44,8 @@ export function lapseNoticeOf(pages: { page: number; text: string }[]): LapseNot
     // son's cover under this policy was terminated" is something else ending, not the policy (TE2 PR 1105 HIGH).
     const lead = before.trim();
     if (lead && !/(?:\bthat|[,:])$/i.test(lead)) continue;
-    if (CONDITIONAL.test(before) || PART_OF_POLICY.test(before)) continue;
+    // A condition before or after it ("…terminated on 15 August 2026 unless you pay") is no fact; fail closed (Critic #1105 LOW).
+    if (CONDITIONAL.test(before) || CONDITIONAL.test(sentence.slice(m.index + m[0].length)) || PART_OF_POLICY.test(before)) continue;
     const word = m[1].toLowerCase();
     return { printed: m[2].replace(/\s+/g, " ").trim(), mayReinstate, kind: word.startsWith("surrender") ? "surrendered" : word.startsWith("terminat") ? "terminated" : "cancelled" };
   }

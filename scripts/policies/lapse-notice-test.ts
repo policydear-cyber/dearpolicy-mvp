@@ -65,8 +65,14 @@ t("a termination, surrender or cancellation of the policy itself, as printed (TE
     // A lead-in that passes the subject rule is still refused when it is a condition or names a part of the policy.
     "In the event that your policy was terminated on 15 August 2026, no claim is payable.",
     "In respect of the Hospital Benefit, your plan was cancelled on 1 July 2026.",
+    // The Critic's #1105 probes: the policy named only inside the subject, and a condition after the date.
+    "Your GIRO payment for the policy was cancelled on 1 June 2026.",
+    "Your claim under the plan was cancelled on 1 June 2026. The plan remains with us.",
+    "The premium reminder for your policy was cancelled on 1 June 2026.",
+    "Your policy was terminated on 15 August 2026 unless you pay the premium by then.",
   ]) assert.equal(notice(s), null, s);
   assert.equal(notice("We wish to inform you that your policy was terminated on 15 August 2026.")?.kind, "terminated", "a lead-in ending in 'that'");
+  assert.equal(notice("Your coverage was terminated on 31 December 2025 as you left the employer.")?.kind, "terminated", "a reason after the date is not a condition");
 });
 t("Home and the dashboard: notices of the person, the line above the cards, and no 'ask what it covers' when the notice is the only policy paper", () => {
   const home = readFileSync("app/page.tsx", "utf8");
