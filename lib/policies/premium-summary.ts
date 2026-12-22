@@ -12,7 +12,7 @@
  * as missing rather than silently counted as zero.
  */
 import { uploadCanHelp } from "./left-out-upload";
-import { missingPageParts, premiumOnMissingPage } from "@/lib/policies/premium-page-missing";
+import { missingPageParts, partialCopy, partialCopyParts, premiumOnMissingPage } from "@/lib/policies/premium-page-missing";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { SHORT_TERM_DAYS, samePolicyNumber, type PersonCover } from "@/lib/benefit-table/assemble";
@@ -751,9 +751,22 @@ type FiledPremium = { member_id: string; doc_id: string | null; policy_id_text: 
  * family statement's lapse is matched against the whole file, not one person's share of it: TE2 #965). */
 type DocumentLapse = { lapse: PrintedLapse; records: { id: string; number: string | null; page: number | null; product: string | null }[] };
 export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]>; lapsed?: Promise<Map<string, DocumentLapse>>; employerPaid?: Promise<Map<string, string>>;
-  pointedPages?: Promise<Map<string, { page_number: number; text: string }[]>> };
+  pointedPages?: Promise<Map<string, { page_number: number; text: string }[]>>; pageCounts?: Promise<Map<string, { page_number: number; text: string }[]>> };
 /** The pages of the household's documents that point to a page for the premium ("Premium …: see page 3"; TE2 round 73 #2),
  * every page of each, by document: one query for the household. */
+/** Each page's printed "Page x of N" of the household's documents that print one (only those lines, not the page text), by
+ * document: one query for the household (TE2 round 74 #5). */
+async function printedPageCounts(accountId: string): Promise<Map<string, { page_number: number; text: string }[]>> {
+  const pages = await query<{ policy_id: string; page_number: number; text: string }>(
+    `SELECT policy_id::text AS policy_id,page_number,
+            array_to_string(ARRAY(SELECT 'Page '||m[1]||' of '||m[2] FROM regexp_matches(text,'page\\s+(\\d{1,3})\\s+of\\s+(\\d{1,3})','gi') AS m),E'\\n') AS text
+       FROM policy_pages
+      WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* 'page\\s+\\d{1,3}\\s+of\\s+\\d{1,3}')
+      ORDER BY policy_id,page_number`, [accountId]);
+  const byDoc = new Map<string, { page_number: number; text: string }[]>();
+  for (const p of pages.rows) byDoc.set(p.policy_id, [...(byDoc.get(p.policy_id) ?? []), { page_number: p.page_number, text: p.text }]);
+  return byDoc;
+}
 async function premiumPointerPages(accountId: string): Promise<Map<string, { page_number: number; text: string }[]>> {
   const pages = await query<{ policy_id: string; page_number: number; text: string }>(
     `SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages
@@ -987,6 +1000,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const countedElsewhere: { name: string; owner: string }[] = [];
   let missingPolicies: { policy_number: string | null; product_name: string | null; insurer: string | null }[] = [];
   const missingPage = new Map<string, number>();
+  const missingPart = new Map<string, { have: number[]; total: number }>();
   try {
     const inventory = await loadPolicyInventory(accountId, [member]);
     inventoryDocumentIds = new Set(inventory.contracts.flatMap((c) => [...c.documents, ...c.references].map((d) => d.id)));
@@ -1061,6 +1075,17 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
         const page = premiumOnMissingPage(pointed.get(d.id) ?? []);
         if (page != null && !missingPage.has(d.name)) missingPage.set(d.name, page);
       }
+      // A copy that stops short of its own page count, with no pointer, says which pages are on file (TE2 round 74 #5).
+      // Only for a policy whose one document is that copy (Critic on #1171: a complete schedule beside a partial renewal
+      // notice is not "only page 1 of 2 on file" for the policy).
+      const rest = missingDocs.filter((d) => !missingPage.has(d.name) && missingDocs.filter((o) => o.name === d.name).length === 1);
+      if (rest.length) {
+        const counted = await (memo ? (memo.pageCounts ??= printedPageCounts(accountId)) : printedPageCounts(accountId)).catch(() => new Map<string, { page_number: number; text: string }[]>());
+        for (const d of rest) {
+          const part = counted.has(d.id) ? partialCopy(counted.get(d.id)!) : null;
+          if (part) missingPart.set(d.name, part);
+        }
+      }
     }
     missingPolicies = unpaid.filter((c) => !paidElsewhere.has(c)).flatMap((c) => c.documents.map((d) => ({ policy_number: d.policy_number, product_name: d.product_name ?? c.name, insurer: d.insurer })));
   } catch { missing = []; }
@@ -1089,10 +1114,11 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     : null;
   // "Confirmed", never "printed": a premium the document prints but the checker could not tie to its page lands here too
   // (TE2 round 69 #3: three rupee premiums, all printed, were said to print none).
-  const unconfirmed = missing.filter((name) => !missingPage.has(name));
+  const unconfirmed = missing.filter((name) => !missingPage.has(name) && !missingPart.has(name));
   const missingNote = [
     unconfirmed.length ? "The total leaves out " + firstFourAndMore(unconfirmed) + ": no premium could be confirmed from the documents on file for " + (unconfirmed.length === 1 ? "it" : "them") + "." : null,
-    ...missingPageParts(missing.filter((name) => missingPage.has(name)).map((name) => ({ name, page: missingPage.get(name)! })))
+    ...[...missingPageParts(missing.filter((name) => missingPage.has(name)).map((name) => ({ name, page: missingPage.get(name)! }))),
+      ...partialCopyParts(missing.filter((name) => !missingPage.has(name) && missingPart.has(name)).map((name) => ({ name, ...missingPart.get(name)! })))]
       .map((part, i) => (i === 0 && !unconfirmed.length ? "The total leaves out " : "It also leaves out ") + part + "."),
   ].filter(Boolean).join(" ") || null;
   const shortNote = shortPeriod.length
