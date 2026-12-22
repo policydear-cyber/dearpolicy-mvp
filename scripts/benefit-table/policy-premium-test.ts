@@ -53,5 +53,5 @@ test("every card says how often one way: \"a year\", \"a month\" (round 42 #3, T
 });
 
 test("a member's Home has no \"Whose document is this?\" panel (round 42 #5)", () => {
-  assert.ok(readFileSync("app/page.tsx", "utf8").includes('{!!data?.unclaimed?.length&&role!=="member"&&<section className="section unclaimed-panel"'));
+  assert.ok(readFileSync("app/page.tsx", "utf8").includes('{!!data&&!!unclaimedHere.length&&role!=="member"&&<section className="section unclaimed-panel"'));
 });
