@@ -251,8 +251,9 @@ function lastAlternative(alternatives: string[]): string {
   return (alternatives.pop() ?? "").replace(/[.\s]+$/, "").replace(OF_THE_POLICY, "");
 }
 
-/** The line is no cover because its label ends on the person's own share of a bill ("Deductible US$1,500", "OOP max US$6,000"). */
-function shareOfBill(line: { evidenceText?: string | null; amount?: number | null }): boolean {
+/** The line is no cover because its label ends on the person's own share of a bill ("Deductible US$1,500", "OOP max US$6,000").
+ * Also read by the chat (lib/simple-chat/verify.ts), so a share is never shown there as what the plan pays. */
+export function shareOfBill(line: { evidenceText?: string | null; amount?: number | null }): boolean {
   if (benefitSumKind(line) !== "not_a_sum") return false;
   const labels = line.amount == null ? [labelWithoutFigure(line.evidenceText)] : lineLabels(line.evidenceText, line.amount);
   return labels.some((label) => {

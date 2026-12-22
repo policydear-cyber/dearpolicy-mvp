@@ -38,7 +38,7 @@ test("the card says it for the whole policy, and the other card says no premium"
 
 test("Premiums says how a yearly premium enters the monthly figure once for the page (round 41 #4)", () => {
   const page = readFileSync("app/records/page.tsx", "utf8");
-  assert.equal(page.split("are spread over 12 months in the monthly figure").length - 1, 1, "said once in the page source");
+  assert.equal(page.split("are spread over 12 months in the monthly total").length - 1, 1, "said once in the page source");
   assert.ok(page.includes('data-testid="premiums-spread-note"'));
   assert.ok(!/function PersonTotal[\s\S]*?spread over 12 months[\s\S]*?\n}/.test(page.slice(page.indexOf("function PersonTotal"), page.indexOf("function LeftOutNote"))), "not under each person");
 });
