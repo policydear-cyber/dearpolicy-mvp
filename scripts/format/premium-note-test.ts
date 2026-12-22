@@ -2,7 +2,7 @@
  * (lib/format/premium-note.ts). Every word of the server's note is kept, in order. Made-up names.
  *   node --import tsx scripts/format/premium-note-test.ts */
 import assert from "node:assert/strict";
-import { noteParts } from "@/lib/format/premium-note";
+import { noteParts, partsWithoutTotal } from "@/lib/format/premium-note";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -35,6 +35,14 @@ test("a full stop inside a name never splits a sentence; a single sentence stays
   assert.equal(noteParts(one).length, 1);
   assert.equal(joined(one), one);
   assert.equal(noteParts(one)[0].names, "St. Mary Plan v2.1");
+});
+test("with no total shown, no part says 'The total' (Critic #1148)", () => {
+  const parts = partsWithoutTotal(noteParts(NOTE)), text = parts.map((x) => x.lead + x.names + x.rest).join(" ");
+  assert.doesNotMatch(text, /The total|It also leaves out/);
+  assert.equal(parts[0].names, "Certificate of Insurance, Home Shield, Care Plan");
+  assert.match(text, /^Certificate of Insurance, Home Shield, Care Plan: no premium could be confirmed from the documents on file for them\./);
+  // Another person's total is still named: that total is shown under them.
+  assert.match(text, /counted in Ben Ruiz’s total, not again here\.$/);
 });
 
 console.log(`${passed} passed, ${failures.length} failed`);

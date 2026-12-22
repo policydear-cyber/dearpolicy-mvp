@@ -13,7 +13,7 @@ import { asksToUpload } from "@/lib/policies/left-out-upload";
 import { personNotRead } from "@/lib/format/home-view";
 import { recordWhen, singaporeToday } from "@/lib/policies/record-when";
 import { shownInsurer } from "@/lib/policies/insurer-name";
-import { noteParts } from "@/lib/format/premium-note";
+import { noteParts, partsWithoutTotal } from "@/lib/format/premium-note";
 import { sharedElsewhereHeadline, sharedWith, sharedWithLine } from "@/lib/policies/shared-premium-lines";
 
 type RecordRow = { id: string; family_member_name: string | null; covered_names?: string | null; insurer: string | null; product_name: string | null; policy_number: string | null; amount: string; currency: string; frequency: string | null; payment_date: string | null; period_start: string | null; starts_on?: string | null; notes: string | null };
@@ -53,7 +53,7 @@ function LeftOutNote({ note, total }: { note: string; total: boolean }) {
   // Folded (DC 15 Dec: "UI still looks very cluttered"): the heading says a total leaves something out; which and why open on a tap.
   return <details className="premium-left-out" data-testid="premium-left-out">
     <summary className="premium-left-out-title"><Icon name="receipt"/>{total?"Not counted in the total":"Premiums left out"}</summary>
-    <ul>{noteParts(note).map((x, i) => <li key={i}>{x.lead}{x.names ? <strong>{x.names}</strong> : null}{x.rest}</li>)}</ul>
+    <ul>{(total?noteParts(note):partsWithoutTotal(noteParts(note))).map((x, i) => <li key={i}>{x.lead}{x.names ? <strong>{x.names}</strong> : null}{x.rest}</li>)}</ul>
   </details>;
 }
 
