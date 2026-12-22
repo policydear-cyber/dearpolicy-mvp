@@ -102,7 +102,15 @@ async function main() {
       const r = await registryAnswer({ accountId: three.account, question: "When do Lotus Family Health and Golden Lotus Whole Life end?", family: three.family, people: three.family });
       assert.ok(r);
       assert.match(r!.summary, /Lotus Family Health runs until 31 March 2027/, r!.summary);
-      assert.match(r!.summary, /DearPolicy couldn’t confirm when Golden Lotus Whole Life 99\/20 ends from your documents\./, r!.summary);
+      assert.match(r!.summary, /DearPolicy couldn’t find an end date printed for Golden Lotus Whole Life 99\/20 in your documents\./, r!.summary);
+    });
+    await test("a plan with no period printed is said so, never its title quoted back (TE2 on #1162)", async () => {
+      for (const q of ["When does Golden Lotus end?", "When does the Golden Lotus whole life plan end?"]) {
+        const r = await registryAnswer({ accountId: three.account, question: q, family: three.family, people: three.family });
+        assert.ok(r, q);
+        assert.equal(r!.summary, "DearPolicy couldn’t find an end date printed for Golden Lotus Whole Life 99/20 in your documents.", q);
+        assert.deepEqual(r!.details, [], q);
+      }
     });
     await test("a plan named by a short or kind word of its own is never left out (TE2 on #1162)", async () => {
       const one = await registryAnswer({ accountId: three.account, question: "When does Lotus CI Care end?", family: three.family, people: three.family });
@@ -120,7 +128,7 @@ async function main() {
       const r = await registryAnswer({ accountId: three.account, question: "When do Lotus Motor and Golden Lotus end?", family: three.family, people: three.family });
       assert.ok(r);
       assert.match(r!.summary, /Lotus Motor Type 1 runs until 12 September 2027/, r!.summary);
-      assert.match(r!.summary, /couldn’t confirm when Golden Lotus Whole Life 99\/20 ends/, r!.summary);
+      assert.match(r!.summary, /couldn’t find an end date printed for Golden Lotus Whole Life 99\/20/, r!.summary);
       assert.doesNotMatch(r!.summary, /Lotus Family/, r!.summary);
     });
     // The page prints a date that is not the plan's period, or the cover ends at an age (Critic #1156 LOWs).

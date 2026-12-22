@@ -544,11 +544,15 @@ async function registryAnswerInner(args: { accountId: string; question: string; 
       // a payment) is not its period (Critic #1156 LOW).
       const NOT_PLAN_PERIOD = /\b(?:rate|rates|premiums?|contributions?|revision|revised|change|changes|amendment|endorsement|claims?|payments?|paid|receipt|due|grace|birth|born|issued?\s+on|printed|letter)\b/i;
       const where = pageRows.map((r) => ({ page: r.page_number, line: r.text.split(/\n/).find((l) => PERIOD.test(l) && !NOT_PLAN_PERIOD.test(l) && printedDates(l).length > 0) })).find((x) => !!x.line);
-      // Only where a page prints the period: a plan that prints none (a lifelong scheme) is the other answers' to explain.
-      if (!where) return null;
       // A plan whose cover ends at an age ("cover ends at age 65", "expiry age 75") is the later answers' to explain, with
       // that age (Critic #1156 LOW: the period line would otherwise stand in for it).
-      if (!starting && pageRows.some((r) => /\b(?:expiry|maturity|termination|cover(?:age)?\s+(?:end|ends|expires?|terminates?|ceases?))\s+(?:at\s+)?age\b|\b(?:until|till|up\s+to|to)\s+(?:the\s+)?age\s+(?:of\s+)?\d{2,3}\b|\bage\s+\d{2,3}\s*(?:\(?(?:ANB|ALB|next\s+birthday|last\s+birthday)\)?\s*)?(?:expiry|maturity)\b/i.test(r.text))) return null;
+      const endsAtAge = !starting && pageRows.some((r) => /\b(?:expiry|maturity|termination|cover(?:age)?\s+(?:end|ends|expires?|terminates?|ceases?))\s+(?:at\s+)?age\b|\b(?:until|till|up\s+to|to)\s+(?:the\s+)?age\s+(?:of\s+)?\d{2,3}\b|\bage\s+\d{2,3}\s*(?:\(?(?:ANB|ALB|next\s+birthday|last\s+birthday)\)?\s*)?(?:expiry|maturity)\b/i.test(r.text));
+      if (endsAtAge) return null;
+      // No page prints a period (a whole-life plan): said plainly, never the plan's title quoted back as if it answered
+      // (TE2 on #1162: "When does Golden Lotus end?" got its title lines). Its pages are not read as saying it never ends.
+      // A national scheme or a group plan runs on without a period of its own: the other answers explain it, as before.
+      if (!where) return pageRows.length && !/national scheme|\bgroup\b|employee benefits|careshield|eldershield|medishield/i.test([d.insurer, d.kind, d.product, d.role].join(" ")) ? { summary: "DearPolicy couldn’t find " + (starting ? "a start" : "an end") + " date printed for " + whose.replace(/^Your /, "your ") + d.title + " in " + (owner && !isSelf(owner) ? "their" : "your") + " documents.",
+        details: [], citations: [], personId: null, topic: d.product ?? undefined, keepTopic: true } : null;
       return { summary: "DearPolicy couldn’t confirm when " + whose.replace(/^Your /, "your ") + d.title + " " + (starting ? "started" : "ends") + " from " + (owner && !isSelf(owner) ? "their" : "your") + " documents" + ". Page " + where.page + " prints its period; check the dates there.",
         details: [], citations: [{ ...cite(d), chunkId: "page:" + d.id + ":" + where.page, pageStart: where.page, pageEnd: where.page }], personId: null, topic: d.product ?? undefined, keepTopic: true };
     }
