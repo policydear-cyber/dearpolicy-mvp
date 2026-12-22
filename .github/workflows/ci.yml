@@ -256,6 +256,8 @@ jobs:
       - name: A figure printed with a capital P peso mark is printed money
         run: npm run documents:peso-mark-test
 
+      - name: A wording titled Policy Provisions is not filed as a schedule
+        run: npm run documents:wording-title-test
       - name: The chat checker reads a figure after the peso mark P as pesos
         run: npm run chat:peso-mark-chat-test
       - name: A renewal's earlier schedule is not listed as a second policy
