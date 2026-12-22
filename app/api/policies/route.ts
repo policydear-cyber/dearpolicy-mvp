@@ -17,7 +17,7 @@ import { maskIdentityText } from "@/lib/chat/identity-numbers";
 import { readingCacheReady } from "@/lib/policies/read-failures";
 import { CHOSEN_KEY } from "@/lib/policies/upload-owner";
 import { replacedSchedules } from "@/lib/policies/replaced-schedules";
-import { PAGE_MARK_SQL, partialPage } from "@/lib/documents/partial-upload";
+import { CONTINUED_SQL, PAGE_MARK_SQL, missingLaterPages, partialPage } from "@/lib/documents/partial-upload";
 import { COPY_OF_SQL } from "@/lib/documents/copy-of";
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -38,6 +38,9 @@ type PolicyRow = {
   upload_choice: string | null;
   /** The first "Page N of M" the document's first stored page prints, as [N, M] (lib/documents/partial-upload.ts). */
   first_page_mark: string[] | null;
+  last_page_mark: string[] | null;
+  last_page_continued: boolean | null;
+  stored_page_count: number | null;
   /** The earlier document this one looks like a re-scan of (lib/documents/copy-of.ts). */
   copy_of: string | null;
 };
@@ -81,6 +84,10 @@ export async function GET(request: NextRequest) {
            AND EXISTS(SELECT 1 FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id AND ${nameKeySql("pd.detected_name")}=nd.name_key)),'[]'::json)` : "'[]'::json"} AS dismissed_names,
          -- TE2 round 54 #1: a document that starts on "Page 2 of 4" is part of one (lib/documents/partial-upload.ts).
          (SELECT regexp_match(pg.text,'${PAGE_MARK_SQL}','i') FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id ORDER BY pg.page_number LIMIT 1) AS first_page_mark,
+         -- TE2 round 63 #3: the last stored page prints "Page 1 of 2", so later pages were never uploaded.
+         (SELECT regexp_match(pg.text,'${PAGE_MARK_SQL}','i') FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id ORDER BY pg.page_number DESC LIMIT 1) AS last_page_mark,
+         (SELECT pg.text ~* '${CONTINUED_SQL}' FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id ORDER BY pg.page_number DESC LIMIT 1) AS last_page_continued,
+         (SELECT count(*)::int FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id) AS stored_page_count,
          -- TE2 round 56 #2: a re-scan of a document already on file (lib/documents/copy-of.ts).
          ${COPY_OF_SQL} AS copy_of,
          -- Round 5: the people the document names and the tier each is covered
@@ -108,8 +115,8 @@ export async function GET(request: NextRequest) {
         overlays.set(row.policy_id, entry);
       }
       const tableTiers = await loadTableTiers(client, ctx.householdId, result.rows.map((r) => r.id));
-      return result.rows.map(({ insured_hints, first_page_mark, ...rest }) => {
-        const base = { ...rest, partial_page: partialPage(first_page_mark, rest.personal_coverage_confirmed) };
+      return result.rows.map(({ insured_hints, first_page_mark, last_page_mark, last_page_continued, stored_page_count, ...rest }) => {
+        const base = { ...rest, partial_page: partialPage(first_page_mark, rest.personal_coverage_confirmed), missing_pages: missingLaterPages(last_page_mark, stored_page_count, last_page_continued === true) };
         const columns = tableTiers.get(base.id) ?? [];
         const tierOptions = tierOptionsForDocument({ hints: (insured_hints ?? []).map((h) => h.hint), groupPolicyNumber: base.group_policy_number, policyType: base.policy_type, tableTiers: columns });
         // Who the document names, and as which tier -- used to pre-select.

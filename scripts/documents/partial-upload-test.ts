@@ -4,7 +4,7 @@
  *   node --import tsx scripts/documents/partial-upload-test.ts */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { PAGE_MARK_SQL, partialPage, partialPageLine } from "../../lib/documents/partial-upload";
+import { CONTINUED_SQL, PAGE_MARK_SQL, missingLaterPages, missingLaterPagesLine, partialPage, partialPageLine } from "../../lib/documents/partial-upload";
 
 let passed = 0; const failures: string[] = [];
 const test = async (name: string, fn: () => void | Promise<void>) => { try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${(e as Error).message}`); } };
@@ -22,6 +22,21 @@ async function main() {
   await test("the card line, owner and member", () => {
     assert.equal(partialPageLine({ page: 2, of: 4 }, true), "This is page 2 of 4 of a document. Upload the whole document so its cover can be shown.");
     assert.match(partialPageLine({ page: 2, of: 4 }, false), /^This is page 2 of 4 of a document\. The household owner can upload the whole document/);
+  });
+  await test("a copy that stops at page 1 of 2 says later pages are missing, for any document (TE2 round 63 #3)", () => {
+    assert.deepEqual(missingLaterPages(["1", "2"], 1), { last: 1, of: 2 });
+    assert.deepEqual(missingLaterPages(["3", "5"], 3), { last: 3, of: 5 });
+    assert.equal(missingLaterPages(["2", "2"], 2), null, "the last page is there");
+    assert.equal(missingLaterPages(["1", "2"], 5), null, "a pack whose 5th page prints its own 'Page 1 of 2'");
+    assert.equal(missingLaterPages(null, 1), null);
+    assert.deepEqual(missingLaterPages(null, 1, true), { continued: true }, "'Continued on page 2' on the last page");
+    assert.equal(missingLaterPagesLine({ last: 1, of: 2 }, true), "This copy stops at page 1 of 2; later pages may list more cover. Upload the whole document.");
+    assert.match(missingLaterPagesLine({ continued: true }, false), /^This copy stops before the document ends; .* The household owner can upload the whole document\.$/);
+    const route = readFileSync("app/api/policies/route.ts", "utf8");
+    assert.match(route, /ORDER BY pg\.page_number DESC LIMIT 1\) AS last_page_mark/);
+    assert.match(route, /missing_pages: missingLaterPages\(last_page_mark, stored_page_count, last_page_continued === true\)/);
+    const page = readFileSync("app/policies/page.tsx", "utf8");
+    assert.match(page, /!policy\.partial_page && policy\.missing_pages && policy\.processing_status === "ready" && !processing && <div className="accuracy-warning compact partial" data-testid="missing-pages">/);
   });
   await test("the route reads the first stored page's mark and the card shows the line", () => {
     const route = readFileSync("app/api/policies/route.ts", "utf8");
@@ -49,6 +64,11 @@ async function main() {
       // TE2 on PR 1065: "continued on page 2 of 4" on a first page points ahead; it is not this page's number.
       assert.equal(await mark("Benefits continued on page 2 of 4"), null);
       assert.deepEqual(await mark("Continued from page 1\nRoom and board S$1,000\nPage 2 of 4"), ["2", "4"], "the page's own footer still counts");
+    });
+    await test("the Postgres 'continued' pattern", async () => {
+      const goesOn = async (text: string) => (await client.query<{ c: boolean }>("SELECT $1 ~* $2 AS c", [text, CONTINUED_SQL])).rows[0].c;
+      for (const t of ["Schedule of losses continued on page 2", "Continued overleaf", "continued on the next page", "CONTINUED ON REVERSE SIDE"]) assert.equal(await goesOn(t), true, t);
+      for (const t of ["Continued from page 1", "Cover continues while premiums are paid", "discontinued on 1 May"]) assert.equal(await goesOn(t), false, t);
     });
     await client.end();
   } else console.log("(Postgres pattern skipped: set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)");

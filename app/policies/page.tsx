@@ -1,7 +1,7 @@
 "use client";
 
 import { BENEFITS_NOTE_KEY, reviewNotes } from "@/lib/documents/review-note";
-import { partialPageLine, type PartialPage } from "@/lib/documents/partial-upload";
+import { missingLaterPagesLine, partialPageLine, type MissingPages, type PartialPage } from "@/lib/documents/partial-upload";
 import { copyOfLine } from "@/lib/documents/copy-of";
 import { isMatchedWording, referenceLinkLine } from "@/lib/policies/reference-link-note";
 import { asksReread } from "@/lib/documents/asks-reread";
@@ -80,6 +80,8 @@ type Policy = {
   upload_choice?: string | null;
   /** Its first page prints "Page N of M" with N > 1 and it is nobody's own cover (lib/documents/partial-upload.ts). */
   partial_page?: PartialPage | null;
+  /** Its last stored page prints "Page 1 of 2" or "Continued on page 2": later pages were never uploaded. */
+  missing_pages?: MissingPages | null;
   /** The earlier document this one looks like a re-scan of (lib/documents/copy-of.ts). */
   copy_of?: string | null;
   /** Cover tiers the document describes (e.g. Employee / Spouse / Child). */
@@ -772,6 +774,7 @@ export default function PoliciesPage() {
               {(() => { const original = policy.copy_of && policy.processing_status === "ready" && !processing ? policies.find((p) => p.id === policy.copy_of) : null; if (!original) return null; const line = copyOfLine(canManage);
                 return <div className="accuracy-warning compact" data-testid="copy-of"><span>{line.before}<a href={`#doc-${original.id}`}>{documentName(original)}</a>{line.after}</span></div>; })()}
               {!policy.personal_coverage_confirmed && policy.partial_page && policy.processing_status === "ready" && !processing && <div className="accuracy-warning compact partial" data-testid="partial-page"><span>{partialPageLine(policy.partial_page, canManage)}</span></div>}
+              {!policy.partial_page && policy.missing_pages && policy.processing_status === "ready" && !processing && <div className="accuracy-warning compact partial" data-testid="missing-pages"><span>{missingLaterPagesLine(policy.missing_pages, canManage)}</span></div>}
               {pending && <div className="accuracy-warning" data-testid="cover-reading-pending"><b>Not fully read yet</b><span>{pending.what}</span><small>{canManage ? pending.next : OWNER_NEXT}</small>{!missing && !unread && /Read again/.test(pending.next) && readAgainButton}</div>}
               {/* Worded from what was flagged (lib/documents/review-note.ts), never one fixed sentence for every reason. */}
               {!part && !pending && !processing && policy.needs_review && !policy.processing_error && reviewNotes(policy.review_reason).filter((note) => note.key !== BENEFITS_NOTE_KEY || !benefitsNotReadShown(policy) && !benefitsBeingRead(policy)).map((note) => <div className="accuracy-warning" data-testid={`review-note-${note.key}`} key={note.key}><b>{note.title}</b><span>{[note.what, note.step ? (canManage ? note.step : "Only the household owner can read it again.") : ""].filter(Boolean).join(" ")}</span></div>)}
