@@ -21,7 +21,9 @@ type Doc = Household["documents"][number];
 const PAGE = ["BLUE RIDGE HEALTH - PPO SCHEDULE OF BENEFITS", "Member: Ciaran Byrne", "In-network deductible US$1,500", "Out-of-pocket maximum US$6,000",
   "Excess S$100 each and every claim", "Car rental excess cover up to US$500", "Hospital room and board US$900 a day",
   "Emergency room US$250 copay; plan then pays in full", "Specialist visit US$60 per visit copay", "Ambulance up to US$2,000 after the deductible",
-  "Rental vehicle US$700 excess waiver", "Day surgery US$1,200 a day, deductible applies"].join("\n");
+  "Rental vehicle US$700 excess waiver", "Day surgery US$1,200 a day, deductible applies",
+  "Annual limit US$500,000 deductible US$1,500", "Lifetime maximum US$1,000,000 co-insurance 20% after deductible", "Hospital room and board US$900 a day deductible applies",
+  "Maternity benefit US$8,000 co-insurance 10%", "Accidental death US$100,000 excess of loss applies"].join("\n");
 const doc = { policyId: "u", name: "u.pdf", insurer: "Blue Ridge", productName: "PPO", policyNumber: null, documentType: null, documentRole: "personal_schedule",
   effectiveDate: null, expiryDate: null, uploadedAt: "2026-11-01", uploadedFor: "Ciaran Byrne", linkedPeople: ["Ciaran Byrne"], supersededAt: null,
   processingStatus: "ready", pages: [{ page: 1, text: PAGE }] } as unknown as Doc;
@@ -78,7 +80,11 @@ test("S6 a share named right after the figure (TE2 on PR 1124): the row's label 
 });
 test("C3 control: a figure followed by other words, or a cover named for the share, is unchanged", () => {
   for (const [q, t] of [["Ambulance up to US$2,000 after the deductible", "Ambulance."], ["Rental vehicle US$700 excess waiver", "Pays the rental excess."],
-    ["Day surgery US$1,200 a day, deductible applies", "Day surgery."]]) assert.equal(card(q, t).card.text, t, q);
+    ["Day surgery US$1,200 a day, deductible applies", "Day surgery."],
+    // A share word with its own figure or percent after it, "applies" or "excess of": the figure is the benefit (Critic on PR 1135).
+    ["Annual limit US$500,000 deductible US$1,500", "The plan pays this."], ["Lifetime maximum US$1,000,000 co-insurance 20% after deductible", "The plan pays this."],
+    ["Hospital room and board US$900 a day deductible applies", "The plan pays this."], ["Maternity benefit US$8,000 co-insurance 10%", "The plan pays this."],
+    ["Accidental death US$100,000 excess of loss applies", "The plan pays this."]]) assert.equal(card(q, t).card.text, t, q);
 });
 test("C1 control: a cover named for an excess keeps its words and its \"Up to\"", () => {
   const { card: c } = card("Car rental excess cover up to US$500", "Pays a rental car's excess.");

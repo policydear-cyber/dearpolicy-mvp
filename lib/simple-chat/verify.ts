@@ -1821,7 +1821,10 @@ function shareRowLabel(doc: HouseholdDocument, found: Found, value: number): str
 /** A share of the bill printed right after the figure ("US$250 copay", "$500 deductible applies", "S$100 excess each claim"),
  * never a cover named for it ("US$500 excess waiver", "excess protection", "deductible refund"). The share's word as printed,
  * or null. Every printing of the figure on the row must be followed by one. */
-const SHARE_AFTER = /^\s*(?:(?:per|each|a|an)\s+\w+\s+)?(co-?pay(?:ments?|s)?|deductibles?|excess(?:es)?|co-?insurance|out[\s-]of[\s-]pocket(?:\s+(?:maximum|max|limit|costs?))?)\b(?!\s*(?:waiver|protection|cover(?:age)?|benefit|refund|reimburse\w*|buy[\s-]?back|insurance|is\s+waived|waived))/i;
+// The share word sits directly after the figure (or after a "per visit" unit, never "a day") and names nothing after it: a share word followed by its own figure or
+// percent ("US$500,000 deductible US$1,500", "US$8,000 co-insurance 10%"), "applies" or "of" ("excess of loss") says
+// the figure is a benefit with a share beside it (Critic on PR 1135), so that row stays as on main.
+const SHARE_AFTER = /^\s*(?:(?:per|each)\s+\w+\s+)?(co-?pay(?:ments?|s)?|deductibles?|excess(?:es)?|co-?insurance|out[\s-]of[\s-]pocket(?:\s+(?:maximum|max|limit|costs?))?)\b(?!\s*(?:waiver|protection|cover(?:age)?|benefit|refund|reimburse\w*|buy[\s-]?back|insurance|is\s+waived|waived|applies|apply|of\b))(?![^.;\n]{0,24}?(?:\d|%))/i;
 function shareAfterFigure(row: string, value: number): string | null {
   const at = moneyFiguresIn(row).filter((f) => f.value === value);
   if (!at.length) return null;
