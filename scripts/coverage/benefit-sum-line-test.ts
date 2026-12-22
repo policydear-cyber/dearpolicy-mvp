@@ -197,7 +197,11 @@ async function main() {
   });
   t("a figure printed twice is read at both places: a plan name's number never makes a deductible a sum (TE2 round 63)", () => {
     not("Choice PPO 1500 per person: deductible US$1,500; OOP US$6,000", 1500);
-    whole("Gold 500 Plan: hospital benefit US$500 per day", 500 * 1000 / 1000) ;
+    whole("Gold 500 Plan: hospital benefit US$500 per day", 500);
+    // Only the same row: another row printing the same figure never decides (Critic and TE2 on PR 1115).
+    for (const third of ["Waiver of Premium S$100,000", "Annual Premium S$100,000", "Co-payment S$100,000"])
+      whole(`Death Benefit S$100,000\nTotal Permanent Disability S$100,000\n${third}`, 100000);
+    whole("Room & board: up to S$500 a day; co-payment 10% capped at S$500 per admission", 500);
   });
   t("a plan whose only line for a cover is its deductible or cap keeps that cover, with no figure (TE2 round 63)", () => {
     const ev = "Choice PPO 1500 per person: deductible US$1,500; OOP US$6,000";

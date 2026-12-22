@@ -71,14 +71,20 @@ export function lineLabel(evidenceText: string | null | undefined, amount: numbe
   return lineLabels(evidenceText, amount)[0] ?? "";
 }
 
-/** The label before EVERY place the line prints the stored amount's figure ("Choice PPO 1500 …: deductible US$1,500" prints
- * 1,500 twice: once in the plan's name, once as its deductible). [] when the figure is not printed. */
+/** The label before the first place the line prints the stored amount's figure, then before every other place on that same
+ * row ("Choice PPO 1500 per person: deductible US$1,500" prints 1,500 twice in one row: once in the plan's name, once as its
+ * deductible). Another row printing the same figure ("Death Benefit S$100,000\nWaiver of Premium S$100,000", "up to S$500 a
+ * day; co-payment capped at S$500") never decides for this one (Critic and TE2 on PR 1115). [] when the figure is not printed. */
 function lineLabels(evidenceText: string | null | undefined, amount: number | null | undefined): string[] {
   const text = String(evidenceText ?? "");
   if (!text.trim() || amount == null) return [];
   const lakh = groupsInLakhs(text);
-  return [...text.matchAll(new RegExp("(?<![\\d.,'’])" + PRINTED_FIGURE + FIGURE_END, "g"))]
-    .filter((m) => (printedNumber(m[0], null, { lakh }) ?? spaceGrouped(m[0], text.slice(0, m.index), text.slice(m.index! + m[0].length))) === amount)
+  const places = [...text.matchAll(new RegExp("(?<![\\d.,'’])" + PRINTED_FIGURE + FIGURE_END, "g"))]
+    .filter((m) => (printedNumber(m[0], null, { lakh }) ?? spaceGrouped(m[0], text.slice(0, m.index), text.slice(m.index! + m[0].length))) === amount);
+  if (!places.length) return [];
+  const rowBreak = /[\n;|]/;
+  const rowEnd = (() => { const rest = text.slice(places[0].index! + places[0][0].length); const i = rest.search(rowBreak); return i < 0 ? text.length : places[0].index! + places[0][0].length + i; })();
+  return places.filter((m, i) => i === 0 || m.index! < rowEnd)
     .map((at) => {
       const before = text.slice(0, at.index);
       // The label runs back to the start of its own line or row, never into the row before ("…S$500,000\nPremium S$1,200").
@@ -296,12 +302,12 @@ export function asBenefitLine<T extends { amount: string | number | null }>(row:
  * asBenefitLine over one person's stored lines. A share of a bill stored under a cover ("Family medical: deductible US$1,500;
  * OOP US$6,000" under Hospitalisation) says that cover is held: when it is the only line its document gives that cover, it
  * stays as the cover with no figure, so the plan is never shown as no cover (TE2 round 63). Its figure is never shown.
- * Lines are grouped by document and stored category; a row without either groups on what it has.
+ * Lines are grouped by person, document and stored category; a row without one groups on what it has.
  */
-export function asBenefitLines<T extends { amount: string | number | null; policy_id?: string | null; category?: string | null }>(
+export function asBenefitLines<T extends { amount: string | number | null; policy_id?: string | null; category?: string | null; family_member_id?: string | null }>(
   rows: T[], evidenceOf: (row: T) => string | null | undefined,
 ): T[] {
-  const key = (r: T) => `${r.policy_id ?? ""}|${r.category ?? ""}`;
+  const key = (r: T) => `${r.family_member_id ?? ""}|${r.policy_id ?? ""}|${r.category ?? ""}`;
   const kept = rows.map((r) => asBenefitLine(r, evidenceOf(r)));
   const covered = new Set(rows.filter((_, i) => kept[i]).map(key));
   const out: T[] = [];
