@@ -206,7 +206,7 @@ const DATE_LABELS: [Exclude<PrintedDateKind, "unlabelled">, RegExp][] = [
 const RUNS_TO_AGE = /\b(at|to|until|till|up\s+to)\s+(?:the\s+)?age\s+(?:of\s+)?\d{1,3}(?:\s+years?(?:\s+old)?)?\s*(?:\(|,|-|–|on)?\s*$/i;
 function labelKind(label: string): PrintedDateKind {
   // The age premiums are paid to is not the cover's end (whole life cover is often paid up at 65): left as it was.
-  if (!/\b(?:premiums?|contributions?|payments?)\b/i.test(label)) label = label.replace(RUNS_TO_AGE, (_, p: string) => (/^at$/i.test(p) ? "" : p));
+  if (!/\b(?:premiums?|contributions?|payments?|pay(?:s|ing)?)\b/i.test(label)) label = label.replace(RUNS_TO_AGE, (_, p: string) => (/^at$/i.test(p) ? "" : p));
   let best: { kind: PrintedDateKind; end: number } | null = null;
   for (const [kind, re] of DATE_LABELS) for (const m of label.matchAll(re)) {
     const end = (m.index ?? 0) + m[0].length;

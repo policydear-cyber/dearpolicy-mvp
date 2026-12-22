@@ -37,4 +37,5 @@ test("birth and age lines, and the age premiums are paid to, are not the cover's
   assert.deepEqual(printedDateKinds(pages("Premiums payable to age 65 (14 June 2052)"), END), ["other"]);
   assert.equal(labelledDate(pages("Premiums payable to age 65 (14 June 2052)"), "end"), null);
   assert.deepEqual(printedDateKinds(pages("Contribution term: to age 65 (14 June 2052)"), END), ["other"]);
+  assert.deepEqual(printedDateKinds(pages("Pay term: until age 65 (14 June 2052)"), END), ["other"]);
 });
