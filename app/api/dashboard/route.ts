@@ -18,7 +18,7 @@ import { countedPremiums } from "@/lib/policies/counted-premiums";
 import { notDismissedClause, notDismissedCondition } from "@/lib/policies/name-dismissals";
 import { categoryRows, lineNotInForce, tileWithoutLeftOut, confirmedTotalComplete, coverWords, LUMP_SUM_CATEGORIES, lumpSumParts, partName, referenceCover, REFERENCE_DOCUMENT_ROLES, personKinds, tableDisplay, tileRows, wordingDescribes, type KnownSum, type TilePart } from "@/lib/coverage/table-figures";
 import { maskShownText } from "@/lib/chat/identity-numbers";
-import { asBenefitLine } from "@/lib/coverage/benefit-sum-line";
+import { asBenefitLine, asBenefitLines } from "@/lib/coverage/benefit-sum-line";
 import { OWNED_BY_MEMBER, householdNotFullyRead, notFullyRead, notFullyReadNote, unownedNotFullyRead } from "@/lib/policies/not-fully-read";
 import { readingCacheReady } from "@/lib/policies/read-failures";
 import { CHOSEN_KEY } from "@/lib/policies/upload-owner";
@@ -81,7 +81,7 @@ export async function GET(request:NextRequest){
   // A policy the household said it did not renew after its printed end date (Home's Policy dates, DC 19 Nov) is not current
   // cover: its documents give no card here until a renewal receipt or newer schedule is on file, or the household undoes it.
   const notRenewed=await notRenewedDocumentIds(accountId,active.id).catch(()=>new Set<string>());
-  coverageRows.rows=coverageRows.rows.flatMap(row=>{if(notRenewed.has(row.policy_id))return [];const line=asBenefitLine(row,row.evidence_text);return line?[line]:[];});
+  coverageRows.rows=asBenefitLines(coverageRows.rows.filter(row=>!notRenewed.has(row.policy_id)),row=>row.evidence_text);
   for(const row of coverageRows.rows){
     const category=normalizeCoverageCategory(row.category);
     const key=`${row.policy_key}|${category}`; const list=byPolicyCategory.get(key)??[];
