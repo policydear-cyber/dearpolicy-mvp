@@ -15,7 +15,7 @@ import { shownInsurer } from "@/lib/policies/insurer-name";
 import { noteParts } from "@/lib/format/premium-note";
 import { sharedElsewhereHeadline, sharedWith, sharedWithLine } from "@/lib/policies/shared-premium-lines";
 
-type RecordRow = { id: string; family_member_name: string | null; insurer: string | null; product_name: string | null; policy_number: string | null; amount: string; currency: string; frequency: string | null; payment_date: string | null; period_start: string | null; starts_on?: string | null; notes: string | null };
+type RecordRow = { id: string; family_member_name: string | null; covered_names?: string | null; insurer: string | null; product_name: string | null; policy_number: string | null; amount: string; currency: string; frequency: string | null; payment_date: string | null; period_start: string | null; starts_on?: string | null; notes: string | null };
 type Person = { id: string; display_name: string; relationship: string; premiums: CountedPremiums; notRead?: { count: number; locked: number } };
 
 function money(amount: string, currency: string) { return formatMoney(amount,currency); }
@@ -145,7 +145,7 @@ export default function RecordsPage() {
         {records&&records.length>0?<details className="payment-records" data-testid="payment-records">
         <summary className="section-heading"><div className="icon-heading"><span className="title-icon"><Icon name="receipt"/></span><h2>Payment records</h2><span className="payment-records-count">{records.length} {records.length===1?"record":"records"}</span></div></summary>
         <div className="payment-list">
-          {records.map((r)=><div className="payment-row" key={r.id}><div className="payment-brand">{(shownInsurer(r.insurer)??"IN").slice(0,2).toUpperCase()}</div><div className="payment-main"><strong>{r.product_name??shownInsurer(r.insurer)??"Insurance payment"}</strong><span>{/* A record linked to no one person (a policy covering two people) names no one here: the totals above say whose it is (TE2, PR 1042). */}{[r.family_member_name,r.policy_number].filter(Boolean).join(" · ")}</span></div><div className="payment-amount"><strong>{money(r.amount,shownCurrency.get(r.id)??r.currency)}</strong><span data-testid="payment-frequency">{recordWhen(r,today)}</span></div></div>)}
+          {records.map((r)=><div className="payment-row" key={r.id}><div className="payment-brand">{(shownInsurer(r.insurer)??"IN").slice(0,2).toUpperCase()}</div><div className="payment-main"><strong>{r.product_name??shownInsurer(r.insurer)??"Insurance payment"}</strong><span>{/* A record linked to no one person (a family plan's one premium) names the people its document covers (TE2 round 63 #4). */}{[r.family_member_name??r.covered_names,r.policy_number].filter(Boolean).join(" · ")}</span></div><div className="payment-amount"><strong>{money(r.amount,shownCurrency.get(r.id)??r.currency)}</strong><span data-testid="payment-frequency">{recordWhen(r,today)}</span></div></div>)}
         </div>
         </details>:<div className="section-heading"><div><div className="icon-heading"><span className="title-icon"><Icon name="receipt"/></span><h2>Payment records</h2></div></div></div>}
         <div className="payment-list">

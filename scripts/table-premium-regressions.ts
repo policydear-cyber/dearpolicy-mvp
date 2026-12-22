@@ -617,7 +617,8 @@ test("a person whose premium is counted under someone else is told where once, n
   assert.ok(page.includes('const sharedHeadline=!p.totals.length&&!p.items.length&&!!p.countedElsewhere?.length&&(!p.missing.length||(!p.oneOff.length&&!p.employerPaidLine));'), "the headline case, also beside an own policy with no premium printed (TE2 round 51 #1)");
   assert.ok(page.includes('sharedHeadline?sharedElsewhereHeadline(person.display_name,p.countedElsewhere!,p.missing.length>0||p.oneOff.length>0):'), "the headline drops 'No separate premium' when an own premium is missing, or one of their own is paid once (TE2 round 53 #3)");
   assert.ok(page.includes('const note=sharedHeadline&&p.elsewhereNote&&p.note?p.note.replace(p.elsewhereNote,"").trim()||null:p.note;'), "its sentence is taken out of the note");
-  assert.ok(page.includes('[r.family_member_name,r.policy_number].filter(Boolean).join(" · ")'), "a record linked to no one person names no one");
+  // A record linked to no one person names the people its document covers, never a made-up "Shared family payment" (TE2 round 63 #4).
+  assert.ok(page.includes('[r.family_member_name??r.covered_names,r.policy_number].filter(Boolean).join(" · ")'), "a record linked to no one person names the people its document covers");
   assert.ok(!page.includes("Shared family payment") && !page.includes("Not linked to a person"));
   const summary = readFileSync("lib/policies/premium-summary.ts", "utf8");
   assert.ok(summary.includes("...(elsewhereNote ? { elsewhereNote } : {})"), "the summary sends that sentence");
