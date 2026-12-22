@@ -4,7 +4,7 @@
  * visitor to sign in for a page that doesn't exist. Nothing under /api/ is ever decided by this list. */
 export const APP_SECTIONS: ReadonlySet<string> = new Set([
   "admin", "chat", "claims", "confirm", "coverage", "family", "household", "invite", "learn", "ledger", "life-stages", "login", "operator", "policies",
-  "privacy", "records", "reset-password", "reviewer", "schedule", "signup", "update-password", "usage", "welcome",
+  "privacy", "records", "reset-password", "reviewer", "schedule", "signup", "terms", "update-password", "usage", "welcome",
 ]);
 
 export function isAppSection(pathname: string): boolean {
