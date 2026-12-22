@@ -12,6 +12,8 @@
  * as missing rather than silently counted as zero.
  */
 import { uploadCanHelp } from "./left-out-upload";
+/** Papers whose whole purpose is the premium: one on file means another upload of the same kind adds nothing. */
+const PREMIUM_PAPER_ROLES = new Set(["premium_receipt", "renewal_notice", "renewal_statement"]);
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { SHORT_TERM_DAYS, samePolicyNumber, type PersonCover } from "@/lib/benefit-table/assemble";
@@ -915,6 +917,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   let missing: string[] = [], inventoryDocumentIds = new Set<string>();
   const employerPaidIds = new Set<string>();
   const countedElsewhere: { name: string; owner: string }[] = [];
+  let missingOnPremiumPaper = false;
   let missingPolicies: { policy_number: string | null; product_name: string | null; insurer: string | null }[] = [];
   try {
     const inventory = await loadPolicyInventory(accountId, [member]);
@@ -977,6 +980,9 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     for (const c of unpaid) { const owner = ownerOf(c); if (owner) countedElsewhere.push({ name: c.name, owner }); }
     const paidElsewhere = new Set(unpaid.filter((c) => ownerOf(c)));
     missing = unpaid.filter((c) => !paidElsewhere.has(c)).map((c) => c.name);
+    // A policy whose premium receipt or renewal notice is already on file: those papers exist to print the premium, so
+    // uploading another of them will not get it counted; the note says why it is left out (TE2 on PR 1148).
+    missingOnPremiumPaper = unpaid.filter((c) => !paidElsewhere.has(c)).every((c) => c.documents.some((d) => PREMIUM_PAPER_ROLES.has(d.document_role ?? "")));
     missingPolicies = unpaid.filter((c) => !paidElsewhere.has(c)).flatMap((c) => c.documents.map((d) => ({ policy_number: d.policy_number, product_name: d.product_name ?? c.name, insurer: d.insurer })));
   } catch { missing = []; }
   for (const row of sharedElsewhere) countedElsewhere.push({ name: row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "a shared policy"), owner: row.payer_name ?? "another family member" });
@@ -1019,6 +1025,6 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     + firstFourAndMore(upcoming.map((i) => (i.product_name ?? i.insurer ?? "a policy") + " at " + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + paidEvery(i.frequency) + " from " + longDate(startOfRecord(i)!)))
     + ": " + (upcoming.length === 1 ? "that premium starts" : "those premiums start") + " after today." : null;
   const note = [missingNote, shortNote, unclearNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;
-  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, lapsed: summariseRecords(lapsedRows), ...(upcoming.length ? { upcoming } : {}), shortPeriod, unclear, missing, countedElsewhere, ...(elsewhereNote ? { elsewhereNote } : {}), complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut),
+  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, lapsed: summariseRecords(lapsedRows), ...(upcoming.length ? { upcoming } : {}), shortPeriod, unclear, missing, countedElsewhere, ...(elsewhereNote ? { elsewhereNote } : {}), complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, note, uploadCanHelp: uploadCanHelp(missingOnPremiumPaper ? 0 : missing.length, unclear.length, tableLeftOut),
     ...(tableLeftOut.length && tableLeftOut.every((x) => x.why === "employer_paid") && !missing.length && !unclear.length && !items.length && !oneOff.length ? { employerPaidOnly: true, ...(note === tableNote ? { employerPaidLine: employerPaidLine(tableLeftOut.map((x) => x.name)) } : {}) } : {}) };
 }
