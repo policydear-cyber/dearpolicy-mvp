@@ -1,0 +1,56 @@
+/**
+ * TE2 round 61 #2: an insurer's "Notice of Lapse" is filed as a notice ("other"), so its lapse appeared nowhere and Home
+ * invited "ask what it covers". The notice's lapse is now read as printed and shown on the person's Home. Pure rule plus
+ * source pins; the notice proves nothing beyond what it prints.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { lapseNoticeOf } from "@/lib/policies/lapse-notice";
+import { lapseNoticeLine } from "@/lib/policies/lapse-notice-line";
+
+let passed = 0;
+function t(name: string, fn: () => void) { fn(); passed++; console.log("  ok  " + name); }
+const page = (text: string) => [{ page: 1, text }];
+const NOTICE = `Mabini Life Assurance
+NOTICE OF LAPSE
+Policy No.: GY-2210-4471
+Plan: Golden Years Life Plan
+Life Insured: Ramon Santos
+Dear Policyowner,
+We regret to inform you that your policy lapsed on 15 August 2026 because the premium due on 15 July 2026 was not paid
+within the grace period.
+You may apply to reinstate it within 3 years from the date of lapse, subject to evidence of insurability.`;
+
+t("a notice of lapse gives the printed date and says reinstatement is offered", () => {
+  const n = lapseNoticeOf(page(NOTICE));
+  assert.deepEqual(n, { printed: "15 August 2026", mayReinstate: true });
+  assert.equal(lapseNoticeLine("Golden Years Life Plan", n!), "Golden Years Life Plan lapsed on 15 August 2026, as printed in the insurer's notice. The notice says it may be reinstated.");
+});
+t("no reinstatement words: the line says only that it lapsed", () => {
+  const n = lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, "All benefits have ceased.")));
+  assert.equal(n?.mayReinstate, false);
+  assert.equal(lapseNoticeLine("Plan X", n!), "Plan X lapsed on 15 August 2026, as printed in the insurer's notice.");
+});
+t("not a lapse: a reminder, a rider's lapse, a condition, a later reinstatement or 'remains in force'", () => {
+  assert.equal(lapseNoticeOf(page("PREMIUM REMINDER\nYour premium of P2,400 was due on 15 July 2026. Please pay within the grace period.")), null);
+  assert.equal(lapseNoticeOf(page("NOTICE\nThe Accident Rider lapsed on 15 August 2026. The basic plan remains in force.")), null);
+  assert.equal(lapseNoticeOf(page("If the policy lapsed on 15 August 2026 you must apply to reinstate it.")), null);
+  assert.equal(lapseNoticeOf(page(NOTICE + "\nYour policy was reinstated with effect from 1 October 2026.")), null);
+});
+t("the reinstatement wording forms it accepts", () => {
+  for (const s of ["The policy can be reinstated within two years.", "You may apply for reinstatement within 3 years.", "You can still apply to reinstate the policy."])
+    assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, true, s);
+  assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, "Reinstatement is not available for this plan.")))?.mayReinstate, false);
+});
+t("Home and the dashboard: notices of the person, the line above the cards, and no 'ask what it covers' when the notice is the only policy paper", () => {
+  const home = readFileSync("app/page.tsx", "utf8");
+  assert.match(home, /data-testid="home-lapse-notes">\{data\.lapseNotices\.map\(n=><li key=\{n\.id\}>\{lapseNoticeLine\(documentCardTitle\(n\),n\)\}<\/li>\)\}<\/ul>/);
+  assert.match(home, /\(data\?\.lapseNotices\?\.length\?\?0\)>=\(active\?\.cover_count\?\?0\)\?<>No cover card for \{name\?\?"this person"\}: the only policy paper on file is the lapse notice above\./);
+  const route = readFileSync("app/api/dashboard/route.ts", "utf8");
+  assert.match(route, /const lapseNotices=await lapseNoticesFor\(accountId,active\.id\);/);
+  assert.match(route, /gapsPending:notRead\.coverUnknown>0,lapseNotices,/);
+  const load = readFileSync("lib/policies/lapse-notice.ts", "utf8");
+  assert.match(load, /p\.document_role='other'[^`]*p\.superseded_at IS NULL AND \$\{activePredicate\("p"\)\}/);
+  assert.match(load, /pm\.family_member_id=\$2 AND pm\.source<>'scheme_reference_match'/);
+});
+console.log(`lapse notice: ${passed} passed`);

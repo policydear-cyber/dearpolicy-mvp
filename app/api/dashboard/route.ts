@@ -29,6 +29,7 @@ import { onFileDocumentName } from "@/lib/coverage/on-file-note";
 import { lineBenefit } from "@/lib/coverage/line-benefit";
 import { homeCardShowsAmount, pickCoverByName, readablePolicyName } from "@/lib/coverage/home-card";
 import { notRenewedDocumentIds } from "@/lib/policies/policy-dates-load";
+import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 /** The document's own naming fields, read beside an on-file line or wording (documentName). */
 type OnFileDoc={doc_product:string|null;original_filename:string;doc_insurer:string|null;document_role:string|null;policy_number:string|null;doc_type:string|null};
 const ON_FILE_DOC_COLUMNS="p.product_name AS doc_product,p.original_filename,p.insurer AS doc_insurer,p.document_role,p.policy_number,p.policy_type AS doc_type";
@@ -282,6 +283,8 @@ export async function GET(request:NextRequest){
   if(Number(unmatched.rows[0]?.count??0)>0)reminders.push({kind:"family",title:"Match the people we found",detail:"A personalised document contains named insured people that are not linked to a family profile yet.",href:"/policies"});
   // A failed or partly read document of this person may hold cover the tiles cannot show: say so, never "not found" alone.
   const notRead=await notFullyRead(accountId,active.id,tableDocuments);
+  // An insurer's notice that this person's policy lapsed, shown on Home as printed (TE2 round 61 #2).
+  const lapseNotices=await lapseNoticesFor(accountId,active.id);
   // The whole note, with "so cover in them may be missing here" (design review 2: the short form dropped it).
   // Home lists each never-read upload under "Needs your attention" (components/home-attention.tsx), below this note.
   const notReadNote=notFullyReadNote(notRead,active.display_name,false,true);
@@ -309,7 +312,7 @@ export async function GET(request:NextRequest){
   const uploadsNotRead=empty?(await householdNotFullyRead(accountId,tableDocuments)).ids.filter((id)=>!claimable.has(id)).length:unowned;
 
   // ID numbers in document names and notes are masked as chat masks them; ids are left as stored.
-  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,gapsPending:notRead.coverUnknown>0,unclaimed:unclaimed.rows,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
+  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,gapsPending:notRead.coverUnknown>0,lapseNotices,unclaimed:unclaimed.rows,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
  }catch(error){
   const authResponse=routeErrorResponse(error);
   if(authResponse.status===500)return NextResponse.json({error:"Dashboard error"},{status:500});
