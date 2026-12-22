@@ -179,7 +179,15 @@ export function premiumPrinted(amount: number | null, currency: string | null, t
   // A Singapore-dollar document that prints its figures without a sign
   // ("Annual premium  1,936.50"): the bare figure counts, unless the document
   // also deals in US dollars.
-  return bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp("(?<![\\d.,])" + digits + tail + "(?![\\d])").test(flat);
+  if (bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp("(?<![\\d.,])" + digits + tail + "(?![\\d])").test(flat)) return true;
+  // Thousands grouped by spaces ("R1 245,80", "R 4 380.00", "1 245,80 EUR"; TE2 on #1157): only right after a currency mark,
+  // a colon, "=" or "(", or at the start, never after a word or a number ("Plan 1 245,80" is not 1,245.80), and never
+  // with more digits after it.
+  const groups = String(whole).match(/\d{1,3}(?=(?:\d{3})*$)/g) ?? [];
+  if (groups.length < 2) return false;
+  const spaced = groups.join(" ") + tail;
+  const lead = String.raw`(?:^|[:=(]|(?<![A-Za-z])(?:R|Rs\.?|RM|Rp|[A-Z]{3}|[A-Z]{1,2}\$)|[$€£¥₹₱฿₩])`;
+  return new RegExp(lead + String.raw` ?` + spaced + String.raw`(?![\d]| \d{3}(?!\d)|[.,]\d)`).test(flat);
 }
 /** Why a document's own printed premium is the household's current premium, or null when it is not one.
  * "personal": a personal schedule or certificate that confirms the insured's cover.
