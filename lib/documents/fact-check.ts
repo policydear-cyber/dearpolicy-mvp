@@ -147,6 +147,24 @@ function rupeePrinted(text: string, value: number, after: string): boolean {
   }
   return false;
 }
+/** A rand figure (TE2 round 71 #1): a capital "R" right before it, not inside a word or a code ("ZAR", "R2D2"), and only a
+ * money-shaped figure, because a bare "R" is also a label ("Room R 12", "Plan R1"): thousands grouped by spaces or commas
+ * ("R30 000", "R2 500 000", "R 12,500") or two decimals, by a point or the South African comma ("R412.50", "R1 245,80").
+ * Never a figure with more digits after it ("R1 245,80" is not 1,245) or a multiplier word ("R2 million" is not 2). */
+function randPrinted(text: string, value: number, after: string): boolean {
+  const whole = Math.trunc(Math.abs(value)), cents = Math.round((Math.abs(value) - whole) * 100);
+  const digits = String(whole), groups: string[] = [];
+  for (let end = digits.length; end > 0; end -= 3) groups.unshift(digits.slice(Math.max(0, end - 3), end));
+  const cc = String(cents).padStart(2, "0");
+  const forms: string[] = [];
+  if (groups.length > 1) {
+    forms.push(groups.join("[ \u00a0]") + (cents ? `[.,]${cc}` : "(?:[.,]00)?"));
+    forms.push(groups.join(",") + (cents ? `\.${cc}` : "(?:\.00)?"));
+  }
+  forms.push(digits + `[.,]${cc}`);
+  const mark = String.raw`(?<![A-Za-z0-9])R(?![A-Za-z])[ \u00a0]?`;
+  return new RegExp(mark + "(?:" + forms.join("|") + ")" + String.raw`(?![ \u00a0]\d{3}(?!\d))` + after).test(String(text ?? ""));
+}
 /** A multiplier word after a figure ("S$1.5 million", "₹10 lakh", "S$500k"): the figure alone is never the amount. */
 // In any case, also where a pattern is matched case-sensitively ("₹2 Cr", "₹2 Lacs"; TE2 on PR 1147), and with the
 // short forms ("mil") and Malay "juta" (million).
@@ -162,6 +180,7 @@ function moneyPrintedExact(text: string, value: number): boolean {
   if (new RegExp(PESO_P + body + after).test(text)) return true;
   if (moreCodePrinted(text, body, after)) return true;
   if (rupeePrinted(text, value, after)) return true;
+  if (randPrinted(text, value, after)) return true;
   const bare = new RegExp(String.raw`(?<![\d.,/-])(?<![\d][,.]?[OoIl|]+[,.]?)` + body + String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|]|${MULTIPLIER})`, "i");
   return String(text ?? "").split("\n").some((line) => (new RegExp(CURRENCY_MARK, "i").test(line) || new RegExp(GLUED_MARK).test(line)) && bare.test(line));
 }
