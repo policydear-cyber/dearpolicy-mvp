@@ -18,7 +18,7 @@ const DATE = String.raw`(\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s
  * terminated on 15 August 2026", "this plan has been surrendered and cancelled with effect from 1 July 2026". Never a
  * future or conditional end ("will be terminated", "If the policy is terminated on…"), a rider's or benefit's end, or a
  * notice that also says the policy is in force or was reinstated (TE2 PR 1103 LOW: many insurers say "terminated"). */
-const ENDED = new RegExp(String.raw`\b(?:this|the|your)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:has\s+been\s+|had\s+been\s+|was\s+)?(terminated|surrendered(?:\s+and\s+cancelled)?|cancelled|canceled)\s+(?:on|with\s+effect\s+from|effective(?:\s+from)?)\s+` + DATE, "i");
+const ENDED = new RegExp(String.raw`\b(?:this|the|your)\s+(policy|plan|contract|cover(?:age)?)\s+(?:has\s+been\s+|had\s+been\s+|was\s+)?(terminated|surrendered(?:\s+and\s+cancelled)?|cancelled|canceled)\s+(?:on|with\s+effect\s+from|effective(?:\s+from)?)\s+` + DATE, "i");
 const CONDITIONAL = /\b(?:if|when|whenever|once|should|unless|in\s+the\s+event)\b/i;
 const PART_OF_POLICY = /\b(?:riders?|benefits?|supplementary|add-?on)\b/i;
 const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
@@ -46,8 +46,11 @@ export function lapseNoticeOf(pages: { page: number; text: string }[]): LapseNot
     if (lead && !/(?:\bthat|[,:])$/i.test(lead)) continue;
     // A condition before or after it ("…terminated on 15 August 2026 unless you pay") is no fact; fail closed (Critic #1105 LOW).
     if (CONDITIONAL.test(before) || CONDITIONAL.test(sentence.slice(m.index + m[0].length)) || PART_OF_POLICY.test(before)) continue;
-    const word = m[1].toLowerCase();
-    return { printed: m[2].replace(/\s+/g, " ").trim(), mayReinstate, kind: word.startsWith("surrender") ? "surrendered" : word.startsWith("terminat") ? "terminated" : "cancelled" };
+    // A bare "this cover" on a notice that names a rider or benefit anywhere may be that rider's end, not the policy's
+    // ("Accident Rider notice / This cover was terminated on…": Critic #1105 MED); only policy, plan or contract stand.
+    if (/^cover/i.test(m[1]) && flat.some((t) => PART_OF_POLICY.test(t))) continue;
+    const word = m[2].toLowerCase();
+    return { printed: m[3].replace(/\s+/g, " ").trim(), mayReinstate, kind: word.startsWith("surrender") ? "surrendered" : word.startsWith("terminat") ? "terminated" : "cancelled" };
   }
   return null;
 }
