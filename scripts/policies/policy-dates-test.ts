@@ -305,7 +305,6 @@ test("a yearly statement's period never dates the cover (TE2 #1090 MED: super co
   assert.equal(policyDates(contract("s3", [{ ...statement, document_role: "personal_schedule" }]), [], [], TODAY).endsOn, "2026-06-30");
 });
 
-if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
 test("a single trip's passed cover asks whether it ended, never whether it was renewed; its state is unchanged (TE2 round 53 #2)", () => {
   const trip = policyDates(contract("t1", [doc("d1")], { name: "Kingfisher Single Trip" }), [cover("d1", "Travel", "15/08/2026", "08/08/2026")], [], TODAY);
   assert.equal(trip.state, "renewal_due"); assert.equal(trip.shortTerm, true); assert.equal(trip.startedText, "8 Aug 2026");
@@ -343,4 +342,5 @@ test("a term of a year or less is one period; a longer term or one with no print
   // A late rider's start is never the policy's (as for a short term).
   assert.equal(policyDates(contract("y5", [doc("y5")]), [cover("y5", "Main plan", "31/12/2040"), cover("y5", "Rider", "31/12/2040", "01/03/2040")], [], TODAY).periodTerm, undefined);
 });
+if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
 console.log(`policy-dates: ${passed} passed`);
