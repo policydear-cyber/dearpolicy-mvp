@@ -206,18 +206,28 @@ const RENEWAL_ROLES = new Set(["renewal_statement"]);
  * from", "w.e.f.", "effective", "starting", "on renewal", "renews on", "renewal date:"). A policy's first start
  * ("Commencement date", "Policy start date") is never one. */
 const NEW_PREMIUM_STARTS = /(?:\bfrom|\bw\.?\s?e\.?\s?f\.?|\beffective(?:\s+(?:from|on|date))?|\bstarting(?:\s+(?:from|on))?|\bon\s+renewal(?:\s+on)?|\brenews\s+on|\brenewal\s+date)\s*[:\-\u2013]?\s*(?:on\s+)?$/i;
+const FIRST_START_BEFORE = /\b(?:policy|commencement|inception|original|first|issue)\s*$/i;
+const FIRST_START_AFTER = /^\s*\(?\s*(?:policy\s+start|commenc|inception|original)/i;
 /** The date a renewal notice's new premium starts, as printed beside it (Critic on #1163: the notice's own start is often
  * the policy's first commencement, so it never says when the new premium begins). On the premium's own line, else the
- * nearest of the two lines above it; a start word must stand right before the date. Two different dates there, or none,
+ * nearest of the two lines above it that speaks of the premium or the renewal; a start word must stand right before the
+ * date, and never one that names the policy's first start ("Policy effective date", "(policy start)"). Two different dates there, or none,
  * gives null, and the premium is not recorded. ISO date. */
 export function renewalPremiumStart(text: string, amount: number | null, currency: string | null): string | null {
   if (amount == null) return null;
   const lines = String(text ?? "").split("\n");
-  const startsOn = (line: string) => [...new Set(printedDateMatches(line).filter((d) => NEW_PREMIUM_STARTS.test(line.slice(Math.max(0, d.index - 40), d.index))).map((d) => d.iso))];
+  const startsOn = (line: string) => [...new Set(printedDateMatches(line).filter((d) => {
+    const before = line.slice(Math.max(0, d.index - 40), d.index), word = NEW_PREMIUM_STARTS.exec(before);
+    if (!word) return false;
+    // "Policy effective date", "Effective from 15/03/2019 (policy start)": the policy's first start, not the new premium's.
+    if (!/renew/i.test(word[0]) && FIRST_START_BEFORE.test(before.slice(0, word.index))) return false;
+    return !FIRST_START_AFTER.test(line.slice(d.index + d.length));
+  }).map((d) => d.iso))];
   for (let i = 0; i < lines.length; i++) {
     if (!premiumPrinted(amount, currency, lines[i])) continue;
     for (const j of [i, i - 1, i - 2]) {
-      if (j < 0) continue;
+      // A line above counts only when it speaks of the premium or the renewal; a bare header is never the new start.
+      if (j < 0 || (j < i && !/premium|renew/i.test(lines[j]))) continue;
       const found = startsOn(lines[j]);
       if (found.length === 1) return found[0];
       if (found.length > 1) return null;
