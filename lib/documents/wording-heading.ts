@@ -9,7 +9,9 @@ export const POINTS_TO = /\b(?:forms?\s+(?:a\s+)?part\s+of|read\s+(?:it\s+)?(?:w
 /** The schedule named from inside a sentence ("named in the Policy Schedule", "as shown in your Schedule"): it names another
  * document, never this one. "Your Policy Schedule" and "Welcome to your Policy Schedule" are titles, so "to" is no pointer. */
 export const withoutSchedulePointers = (text: string) =>
-  text.replace(/\b(?:in|on|under|per|see|with|from|by)\s+(?:the|your|this|that|its)\s+(?:policy\s+)?schedule\b/gi, " ");
+  text.replace(/\b(?:in|on|under|per|see|with|from|by)\s+(?:the|your|this|that|its)\s+(?:policy\s+)?schedule\b/gi, " ")
+    // "This summary is not your policy schedule" says what the document is not (TE2 round 65: a PDS summary was filed as a policy).
+    .replace(/\b(?:is|are)\s+not\s+(?:a|the|your|this|that|its)\s+(?:policy\s+)?schedule\b/gi, " ");
 
 /** The heading lines of a title block: never a sentence (end punctuation or a pointer), nor the line a pointer sentence
  * wrapped onto ("…forms part of the" / "Policy Provisions"; Critic on PR 1107). */
