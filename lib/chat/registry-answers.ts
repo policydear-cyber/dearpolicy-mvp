@@ -496,6 +496,7 @@ async function registryAnswerInner(args: { accountId: string; question: string; 
   if (dateAsked) {
     const starting = /\b(?:start\w*|begin\w*|commenc\w*)\b/i.test(text);
     let pool = (pointed ?? docs).filter((d) => !isPaper(d));
+    let namedApart = false;
     // A plan named by more of its words than the others ("the Lotus Family plan" beside Lotus Motor and Golden Lotus, which
     // share only "Lotus") is the one asked about (TE2 #1156 follow-up: it got a generic quote of three title lines).
     if (pointed && pool.length > 1) {
@@ -504,15 +505,27 @@ async function registryAnswerInner(args: { accountId: string; question: string; 
       const best = pool.map(hits).reduce((a, b) => (b.size > a.size ? b : a));
       // A plan is set aside only when every word naming it also names the best one ("Lotus" inside "Lotus Family"): two
       // plans each named by a word of its own ("PRULife Vital Care and AIA Pro Achiever") are both asked about (Critic #1162).
+      namedApart = best.size >= 2;
       if (best.size >= 2) pool = pool.filter((d) => { const h = hits(d); return h.size === best.size || [...h].some((w) => !best.has(w)); });
     }
     if (people.length) pool = pool.filter((d) => d.owners.some((o) => people.some((p) => p.id === o)));
     else if (!pointed && args.people.length === 1) pool = pool.filter((d) => d.owners.includes(args.people[0].id));
     const ps = [...new Map(pool.map((d) => [policyKey(d), policies.get(policyKey(d)) ?? [d]])).values()];
-    if (ps.length !== 1 || !pointed && !people.length) {
-      if (ps.length !== 1) return null;
+    // Two to four plans named in the question, each by a word of its own ("When do Lotus Family and Lotus Motor end?"):
+    // each one's answer, in the order they are on file, so no plan asked about is left out (TE2 on #1162). A word every
+    // plan shares ("the Lotus plan") names none of them apart, and stays a question of which.
+    if (ps.length >= 2 && ps.length <= 4 && pointed && namedApart) {
+      const each = await Promise.all(ps.map((x) => oneDate(x)));
+      const missing = ps.filter((_, i) => !each[i]).map((x) => lead(x).title);
+      const said = each.filter((a): a is NonNullable<typeof a> => !!a);
+      if (!said.length) return null;
+      return { summary: [...said.map((a) => a.summary), ...(missing.length ? ["DearPolicy couldn’t confirm when " + listOf(missing) + (starting ? " started" : missing.length > 1 ? " end" : " ends") + " from your documents."] : [])].join(" "),
+        details: said.flatMap((a) => a.details), citations: said.flatMap((a) => a.citations), personId: null };
     }
-    const ds = ps[0], d = lead(ds);
+    if (ps.length !== 1) return null;
+    return oneDate(ps[0]);
+    async function oneDate(ds: Doc[]) {
+    const d = lead(ds);
     const iso = starting ? d.start : ds.map((x) => x.end).filter((x): x is string => !!x).sort().at(-1) ?? null;
     // Whose plan it is, said: the person asked about, or the plan's one insured person.
     const ownerIds = coveredBy(ds);
@@ -545,6 +558,7 @@ async function registryAnswerInner(args: { accountId: string; question: string; 
     return { summary: whose + d.title + " " + verb + " " + printed + (st?.state === "lapsed" ? " — it lapsed on " + st.printed + ", so it is not in force now" : "") + (page ? ", as page " + page.page + " prints it." : "."),
       details: page?.line ? ["“" + page.line.replace(/\t+/g, " · ").replace(/\s+/g, " ").trim() + "” (page " + page.page + ")."] : [],
       citations: [{ ...cite(d), chunkId: "page:" + d.id + ":" + (page?.page ?? 1), pageStart: page?.page ?? 1, pageEnd: page?.page ?? 1 }], personId: null, topic: d.product ?? undefined, keepTopic: true };
+    }
   }
 
   // ---------------------------------------------------------------- payments and receipts

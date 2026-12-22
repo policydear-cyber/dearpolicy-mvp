@@ -88,15 +88,27 @@ async function main() {
       const r = await registryAnswer({ accountId: three.account, question: "When does the Lotus plan end?", family: three.family, people: three.family });
       assert.ok(!r || !/runs until|couldn’t confirm/.test(r.summary), r?.summary);
     });
-    await test("two plans each named by a word of its own are both asked about, never narrowed to one (Critic #1162)", async () => {
-      for (const q of ["When do Lotus Family Health and Lotus Motor Type 1 end?", "When do the Lotus Family plan and the Lotus Motor Type 1 policy end?"]) {
+    await test("two plans each named by a word of its own are both answered, never narrowed to one (Critic and TE2 on #1162)", async () => {
+      for (const q of ["When do Lotus Family Health and Lotus Motor Type 1 end?", "When do the Lotus Family plan and the Lotus Motor Type 1 policy end?", "When do Lotus Family and Lotus Motor end?"]) {
         const r = await registryAnswer({ accountId: three.account, question: q, family: three.family, people: three.family });
-        assert.ok(!r || !/runs until|couldn’t confirm/.test(r.summary), q + ": " + r?.summary);
+        assert.ok(r, q + ": answered");
+        assert.match(r!.summary, /Lotus Family Health runs until 31 March 2027, as page 1 prints it\./, q + ": " + r!.summary);
+        assert.match(r!.summary, /Lotus Motor Type 1 runs until 12 September 2027, as page 1 prints it\./, q + ": " + r!.summary);
+        assert.doesNotMatch(r!.summary, /Golden Lotus/, q);
+        assert.equal(r!.citations.length, 2, q);
       }
+      // A named plan with no end date on file is said so, never left out.
+      const r = await registryAnswer({ accountId: three.account, question: "When do Lotus Family Health and Golden Lotus Whole Life end?", family: three.family, people: three.family });
+      assert.ok(r);
+      assert.match(r!.summary, /Lotus Family Health runs until 31 March 2027/, r!.summary);
+      assert.match(r!.summary, /DearPolicy couldn’t confirm when Golden Lotus Whole Life 99\/20 ends from your documents\./, r!.summary);
     });
-    await test("two plans named equally are not narrowed to one", async () => {
+    await test("two plans named equally are both answered, not narrowed to one", async () => {
       const r = await registryAnswer({ accountId: three.account, question: "When do Lotus Motor and Golden Lotus end?", family: three.family, people: three.family });
-      assert.ok(!r || !/runs until|couldn’t confirm/.test(r.summary), r?.summary);
+      assert.ok(r);
+      assert.match(r!.summary, /Lotus Motor Type 1 runs until 12 September 2027/, r!.summary);
+      assert.match(r!.summary, /couldn’t confirm when Golden Lotus Whole Life 99\/20 ends/, r!.summary);
+      assert.doesNotMatch(r!.summary, /Lotus Family/, r!.summary);
     });
     // The page prints a date that is not the plan's period, or the cover ends at an age (Critic #1156 LOWs).
     const page = async (text: string) => {
