@@ -1378,6 +1378,21 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
     report.dropped.push({ why: `${names(r)} is the most paid for several benefits together, not what this event pays`, text: label, row: r.id });
   }
   // The kinds' cards, smaller amount first, each followed by what kind it is for: never the larger alone at the top.
+  // Once the household settled the kind of fracture, a point of the model's that still weighs the kinds against each other
+  // ("lists it as a simple or other fracture ... the two figures differ and the insurer confirms which applies") brings back
+  // the doubt the household's answer removed, without its figure (launch recheck 22 Dec, C5). Only points with no card,
+  // about fractures, that name a kind other than the settled one or say the figures differ or which applies.
+  if (settledKinds.size) {
+    const settled = new Set(settledKinds.values());
+    const weighs = (t: string) => /\bfractur/i.test(t) && ([...namedKinds(t)].some((k) => !settled.has(k))
+      || /\b(?:differ\w*|different\s+(?:figures?|amounts?)|which\s+(?:one\s+|of\s+them\s+)?applies|depends\s+on\s+the\s+case)\b/i.test(t));
+    for (let i = statements.length - 1; i >= 0; i--) {
+      const st = statements[i] as { kind?: unknown; text?: unknown; row?: unknown };
+      if ((st.kind === "fact" || st.kind === "uncertainty") && !(typeof st.row === "string" && st.row.trim()) && typeof st.text === "string" && weighs(st.text)) {
+        statements.splice(i, 1);
+      }
+    }
+  }
   if (kindRows.size) {
     const cardRow = new Map<unknown, ChatRow>();
     for (const id of kindRows.keys()) { const st = cardOf.get(id), r = byId.get(id); if (st && r && statements.includes(st)) cardRow.set(st, r); }
