@@ -132,6 +132,11 @@ test("a capitalised body heading stays part of the bones (TE2 on #1114)", () => 
   const out = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements }, rows, h.house, NOW, "It was a simple fracture.", ["Rowan broke his arm."], false);
   // The lower limb's simple row is never brought in as the upper limb's alternative, and the upper limb's row is not ruled out by it.
   assert.ok(!Object.keys(out.report.cards ?? {}).includes("L1"), JSON.stringify(out.report.cards));
+  // Critic on #1114: a generic row name under capitalised body headings ("SKULL: Fracture (Simple Fracture)", "FOOT: Fracture
+  // (Other Fracture)") is two bones; after "it was simple" the foot's row is never pulled in or ruled out for the skull.
+  const two = [mk("S1", "SKULL", "Fracture (Simple Fracture)", 1000), mk("F1", "FOOT", "Fracture (Other Fracture)", 9000)];
+  const foot = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ ...statements[0], row: "F1", rowBenefit: "Fracture (Other Fracture)" }] }, two, h.house, NOW, "It was a simple fracture.", ["Rowan broke his foot."], false);
+  assert.deepEqual(Object.keys(foot.report.cards ?? {}), ["F1"], JSON.stringify(foot.report));
 });
 test("launch pass 22 Dec: a row whose name prints no kind takes the kind its page prints above its table", () => {
   const h = twoDocuments(false, false, true);
