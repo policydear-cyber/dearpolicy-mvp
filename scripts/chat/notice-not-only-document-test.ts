@@ -56,6 +56,7 @@ async function main() {
   try {
     const both = await household("Test household floater schedule and receipt", "Rohan Mehta", [schedule("Arogya Floater", "AF-2026-55101", "₹10,00,000"), receipt("Arogya Floater", "AF-2026-55101", "₹24,500")]);
     const byName = await household("Test household same plan name", "Rohan Mehta", [schedule("Kowhai Family Health", "KH-88123", "NZ$500,000"), receipt("Kowhai Family Health", "", "NZ$1,840")]);
+    const byNumber = await household("Test household same number only", "Rohan Mehta", [schedule("Arogya Family Floater Plan", "AF-2026-77002", "₹5,00,000"), receipt("Arogya Health", "AF 2026 77002", "₹12,000")]);
     const alone = await household("Test household receipt only", "Rohan Mehta", [receipt("Arogya Floater", "AF-2026-55101", "₹24,500")]);
 
     for (const q of ["What is the premium for the Arogya Floater?", "What does the Arogya Floater pay?", "What benefits does the Arogya Floater have?"])
@@ -65,6 +66,10 @@ async function main() {
       });
     await test("schedule and receipt with the same plan name and no number on the receipt: never \"the only document\"", async () => {
       const r = await answerPolicyQuestion({ accountId: byName.account, question: "What does the Kowhai Family Health pay?", people: [byName.person] });
+      assert.doesNotMatch(flat(r.answer), ONLY, flat(r.answer));
+    });
+    await test("schedule and receipt with different plan names but the same policy number (spaces differ): never \"the only document\"", async () => {
+      const r = await answerPolicyQuestion({ accountId: byNumber.account, question: "What does the Arogya Health pay?", people: [byNumber.person] });
       assert.doesNotMatch(flat(r.answer), ONLY, flat(r.answer));
     });
     await test("only the receipt on file: still said, as it is true", async () => {
