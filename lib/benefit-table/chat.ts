@@ -1380,18 +1380,24 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
   // The kinds' cards, smaller amount first, each followed by what kind it is for: never the larger alone at the top.
   // Once the household settled the kind of fracture, a point of the model's that still weighs the kinds against each other
   // ("lists it as a simple or other fracture ... the two figures differ and the insurer confirms which applies") brings back
-  // the doubt the household's answer removed, without its figure (launch recheck 22 Dec, C5). Only points with no card,
-  // about fractures, that name a kind other than the settled one or say the figures differ or which applies.
-  // Not while another injury's kind is still being asked about (fractureKinds): a point may be about that one (Critic on #1119).
+  // the doubt the household's answer removed, without its figure (launch recheck 22 Dec, C5). Only a card-less point that
+  // names two kinds (or a kind other than the one settled), says the figures differ or which figure applies, and names no
+  // household member other than the person whose kind was settled; never while another injury's kind is still being asked
+  // about (fractureKinds). A point on how the insurer decides the kind, or one that only mentions a fracture, stays (Critic
+  // and TE2 on #1119).
   if (settledKinds.size && !fractureKinds.size) {
     const settled = new Set(settledKinds.values());
-    const weighs = (t: string) => /\bfractur/i.test(t) && ([...namedKinds(t)].some((k) => !settled.has(k))
-      || /\b(?:differ\w*|different\s+(?:figures?|amounts?)|which\s+(?:one\s+|of\s+them\s+)?applies)\b/i.test(t));
+    const whose = new Set([...settledKinds.keys()].map((g) => baseName(/^fracture kinds (.*?): /.exec(g)?.[1] ?? "")));
+    const others = household.members.map((m) => m.name).filter((n) => !whose.has(baseName(n)));
+    const weighs = (t: string) => {
+      const kinds = namedKinds(t);
+      if (!(kinds.size >= 2 || [...kinds].some((k) => !settled.has(k)))) return false;
+      if (!/\b(?:(?:two\s+)?(?:figures?|amounts?)\s+differ|differ\w*\s+(?:figures?|amounts?)|which\s+(?:one\s+|figure\s+|amount\s+|of\s+them\s+)?applies)\b/i.test(t)) return false;
+      return !membersNamedIn({ ...household, members: household.members.filter((m) => others.includes(m.name)) }, t).length;
+    };
     for (let i = statements.length - 1; i >= 0; i--) {
       const st = statements[i] as { kind?: unknown; text?: unknown; row?: unknown };
-      if ((st.kind === "fact" || st.kind === "uncertainty") && !(typeof st.row === "string" && st.row.trim()) && typeof st.text === "string" && weighs(st.text)) {
-        statements.splice(i, 1);
-      }
+      if ((st.kind === "fact" || st.kind === "uncertainty") && !(typeof st.row === "string" && st.row.trim()) && typeof st.text === "string" && weighs(st.text)) statements.splice(i, 1);
     }
   }
   if (kindRows.size) {

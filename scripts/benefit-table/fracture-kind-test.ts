@@ -130,7 +130,11 @@ test("once the kind is settled, a model point weighing the kinds is left out; be
   const point = (text: string, kind = "uncertainty") => ({ ...card, kind, text, row: null, rowBenefit: "", eventFit: null });
   const doubt = ["The Benefit Summary lists it as a simple or other fracture on the full sum insured. The two figures differ and the insurer confirms which applies.",
     "Which one applies depends on the case: an other fracture pays more."];
-  const keep = ["Recuperation is paid after a 24-hour stay.", "The fracture must be confirmed by X-ray."];
+  const keep = ["Recuperation is paid after a 24-hour stay.", "The fracture must be confirmed by X-ray.",
+    // TE2 on #1119: a second injury's open question, how the insurer decides the kind, a neutral "differ".
+    "For the hip fracture, it depends on the case whether it counts as a simple or other fracture.",
+    "The insurer decides from the medical report whether it is a simple or other fracture.",
+    "Fracture amounts differ by bone, as the table shows.", "As a simple fracture, the insurer confirms which bone category applies."];
   const texts = (question: string, earlier: string[]) => ((amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [card, ...doubt.map((t) => point(t)), ...keep.map((t) => point(t, "fact"))] },
     h.rows, h.house, NOW, question, earlier, false).json as { statements: { text: string }[] }).statements.map((x) => x.text));
   const first = "Rowan broke his arm. What can he claim?";
