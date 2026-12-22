@@ -71,6 +71,21 @@ test("a renewal notice of the same policy dates a policy whose own documents pri
   assert.equal(policyDates({ ...own, renewalPapers: [paper("n3", { renewal_or_expiry_date: null })] }, [], [], TODAY).state, "no_date");
 });
 
+test("a renewal paper's next period that starts after today dates today's cover to the day before it (TE2 round 72 #5)", () => {
+  const own = { ...contract("k1", [doc("d1", { policy_number: "TL-88213-07", effective_date: "2024-03-15" })]), insurer: "Totara Life" };
+  const paper = { id: "n1", effective_date: "2027-03-15", renewal_or_expiry_date: "2028-03-14" };
+  const r = policyDates({ ...own, renewalPapers: [paper] }, [], [], TODAY);
+  assert.equal(r.endsOn, "2027-03-14", "never the next period's end as today's");
+  assert.deepEqual(r.source, { documentId: "n1", page: null });
+  assert.deepEqual(r.nextTerm && [r.nextTerm.from, r.nextTerm.until, r.nextTerm.documentId], ["2027-03-15", "2028-03-14", "n1"]);
+  // Once that period has started, its own end dates the cover.
+  assert.equal(policyDates({ ...own, renewalPapers: [paper] }, [], [], day("2027-04-01")).endsOn, "2028-03-14");
+  // A paper printing only when the policy renews (no start), or a start already past, dates as before.
+  assert.equal(policyDates({ ...own, renewalPapers: [{ ...paper, effective_date: null }] }, [], [], TODAY).endsOn, "2028-03-14");
+  // The policy's own printed end still wins.
+  assert.equal(policyDates({ ...contract("k1", [doc("d1", { renewal_or_expiry_date: "2027-03-14" })]), renewalPapers: [paper] }, [], [], TODAY).endsOn, "2027-03-14");
+});
+
 test("a date within 60 days ends soon, with the days left; today itself still counts as cover", () => {
   const soon = policyDates(contract("k1", [doc("d1")]), [cover("d1", "Main", "31/12/2026")], [], TODAY);
   assert.equal(soon.state, "ends_soon"); assert.equal(soon.daysLeft, 42);

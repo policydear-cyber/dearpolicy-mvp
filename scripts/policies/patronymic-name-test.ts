@@ -1,7 +1,7 @@
 /** TE2 round 68 #2: a printed name with or without "bin"/"binti"/"a/l" and the father's name is the same person, and a
  * given name only stands for the whole name when the other side prints no father's name. Pure. */
 import assert from "node:assert/strict";
-import { findFamilyMatchWithKind } from "@/lib/policies/linking";
+import { findFamilyMatchWithKind, swappedPatronymic } from "@/lib/policies/linking";
 
 let pass = 0, fail = 0;
 const check = (label: string, fn: () => void) => { try { fn(); pass++; console.log(`PASS ${label}`); } catch (e) { fail++; console.log(`FAIL ${label}: ${(e as Error).message}`); } };
@@ -46,6 +46,27 @@ check("C3 a verbatim name beats the joiner rule", () => assert.equal(who("Siti A
 check("C4 the son's patronymic is the son, not the father it names", () => {
   assert.equal(who("Muhammad Aiman bin Ahmad Faizal", [p("dad", "Ahmad Faizal"), p("son", "Muhammad Aiman")]), "son:partial");
   assert.equal(who("Tan Bin Wei", [p("w", "Wei")]), "w:partial", "no one fits the given name: the whole printed name is used, as before");
+});
+
+// TE2 on PR 1143: a patronymic name with its given name and father's name swapped is another person (father and son).
+check("S1 a swapped patronymic is never the profile", () => {
+  assert.equal(who("HASSAN BIN YUSOF", [p("dad", "Yusof bin Hassan", "Yusof")]), null);
+  assert.equal(who("Hassan bin Yusof", [p("dad", "Yusof bin Hassan")]), null);
+  assert.equal(who("Muthu a/l Ravi", [p("r", "Ravi a/l Muthu")]), null);
+  assert.equal(who("Muhammad Hassan bin Muhammad Ali", [p("dad", "Muhammad Ali bin Muhammad Hassan")]), null, "both generations' Muhammad (TE2 on PR 1145)");
+  assert.equal(who("MOHD HASSAN BIN HAJI MOHD ALI", [p("dad", "Mohd Ali bin Mohd Hassan")]), null, "a title on the father's name");
+  assert.equal(who("Muhammad Ali bin Muhammad Hassan", [p("dad", "Muhammad Ali bin Muhammad Hassan")]), "dad:exact", "printed as it is");
+  assert.equal(who("HASSAN BIN YUSOF", [p("dad", "Yusof bin Hassan", "Yusof"), p("son", "Hassan bin Yusof", "Hassan")]), "son:exact");
+});
+check("S3 a title before the given name is no swap (Critic on PR 1145)", () => {
+  for (const printed of ["Haji Yusof bin Hassan", "Encik Yusof bin Hassan", "Mr Yusof bin Hassan", "Dato' Yusof bin Hassan"]) assert.notEqual(who(printed, [p("dad", "Yusof bin Hassan")]), null, printed);
+  assert.notEqual(who("Puan Siti Aminah binti Yusof", [p("s", "Siti Aminah binti Yusof")]), null);
+  assert.equal(swappedPatronymic("Yusof bin Hassan", "Haji Yusof bin Hassan"), false, "a title on the profile is no swap (main finds no match for it either)");
+});
+check("S2 free word order is kept where nothing is swapped", () => {
+  assert.equal(who("Ming Wei Tan", [p("t", "Tan Wei Ming")]), "t:exact");
+  assert.equal(who("YUSOF BIN HASSAN", [p("dad", "Yusof bin Hassan")]), "dad:exact");
+  assert.equal(who("Faizal Ahmad bin Rahman", [p("f", "Ahmad Faizal bin Rahman")]), "f:exact", "the given name's own words in another order");
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
