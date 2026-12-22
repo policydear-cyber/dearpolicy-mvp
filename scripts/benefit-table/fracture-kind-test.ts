@@ -139,6 +139,9 @@ test("once the kind is settled, a model point weighing the kinds is left out; be
   const after = texts("It was a simple fracture.", [first]);
   for (const t of doubt) assert.ok(!after.includes(t), t);
   for (const t of keep) assert.ok(after.includes(t), t);
+  // A general caveat stays (Critic LOW on #1119).
+  assert.ok(((amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [card, point("Whether a fracture benefit is paid depends on the case; the insurer decides.")] },
+    h.rows, h.house, NOW, "It was a simple fracture.", [first], false).json as { statements: { text: string }[] }).statements.some((x) => /depends on the case/.test(x.text))));
 });
 test("a capitalised body heading stays part of the bones (TE2 on #1114)", () => {
   const h = twoDocuments(false, false, false, true);
