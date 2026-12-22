@@ -157,10 +157,10 @@ function partLapse(all: { page: number; i: number; l: string }[], x: { page: num
     const y = all.find((z) => z.page === x.page && z.i === j);
     if (!y) break;
     if (!y.l) { if (j < x.i - 1) break; continue; }
-    // A rider, supplementary or add-on above it makes it that part's; "benefit" only as a heading, never in the policy's own
+    // A rider, supplementary, add-on or optional/additional benefit above it makes it that part's (TE2 on PR 1167); "benefit" only as a heading, never in the policy's own
     // benefit rows ("Benefit limit: RM 50,000"), its name under a label or its benefits table heading -- the rule
     // printedPolicyLapse keeps for the pages (bareStatusLine, PR 1146), so chat and the pages agree.
-    if (/\b(?:riders?|supplementary|add-?on)\b/i.test(y.l)) return true;
+    if (/\b(?:riders?|supplementary|add-?on)\b|\b(?:optional|additional|extra)\s+benefits?\b/i.test(y.l)) return true;
     if (POLICY_PART.test(y.l) && !OWN_BENEFIT_ROW.test(y.l)) return true;
   }
   return false;
