@@ -87,4 +87,9 @@ const definesFields = ["Policy Provisions", "Policy Number means the number show
 check("kind rules: a wording that defines the fields", deterministicDocumentRole(page(definesFields), "personal_schedule"), "policy_wording");
 const definesNumbered = ["Policy Provisions", "Policy No. 3 of these provisions applies.", "Insured Person Means The Person Named", "Premium means the amount shown."].join("\n");
 check("kind rules: a wording clause numbered like a field", deterministicDocumentRole(page(definesNumbered), "personal_schedule"), "policy_wording");
+// A wording's contents page or definitions table is not a filled-in page (Test engineer): the heading still settles it.
+const contents = ["Policy Provisions", "Contents", "Policy number 3", "Premium 5", "Sum Assured 7"].join("\n");
+check("kind rules: a wording's contents page", deterministicDocumentRole(page(contents), null), "policy_wording");
+const definitionsTable = ["Policy Provisions", "Policy Number | 2.1 the number shown in the Policy Schedule", "Life Assured | 2.2 The Person Named", "Premium | 2.4 the amount shown in the Policy Schedule"].join("\n");
+check("kind rules: a wording's definitions table", deterministicDocumentRole(page(definitionsTable), null), "policy_wording");
 console.log(`wording title: ${n} passed`);

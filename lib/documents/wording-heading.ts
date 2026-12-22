@@ -39,7 +39,12 @@ export function printsParticulars(text: string): boolean {
   // W123456", "Sum Assured  S$100,000").
   const SEP = String.raw`(?:[ \t]*[:：|\t][ \t|]*|[ \t]{2,}|[ \t]+)`;
   const ZH_NUMBER = "保單編號|保单编号|保單號碼|保单号码", ZH_INSURED = "受保人|被保險人|被保险人|保單持有人|保单持有人", ZH_SUM = "保額|保额|保險金額|保险金额";
-  const numbered = new RegExp(String.raw`^[ \t]*(?:(?:policy|certificate|contract)\s+(?:no\.?|number)[ \t]*[:：#.|]?[ \t|]*[A-Z0-9/-]*\d|(?:${ZH_NUMBER})[ \t]*[:：|]?[ \t|]*[A-Z0-9/-]*\d)`, "im").test(text);
+  // A policy number is five or more letters, digits, "/" or "-" with a digit, and a sum or premium is money (a currency, a
+  // thousands separator or five digits), so a wording's contents page ("Policy number 3", "Premium 5") or definitions
+  // table ("Policy Number | 2.1 the number shown …") is not a filled-in page (Test engineer on PR 1107).
+  const POLICY_NO = String.raw`(?=[A-Z0-9/-]*\d)[A-Z0-9/-]{5,}`;
+  const MONEY = String.raw`(?:(?:[A-Z]{1,3}\$|[A-Z]{3}|RM|Rp|[$€£¥₱])[ \t]?\d|\d{1,3}(?:[,.]\d{3})+|\d{5,})`;
+  const numbered = new RegExp(String.raw`^[ \t]*(?:(?:policy|certificate|contract)\s+(?:no\.?|number)[ \t]*[:：#.|]?[ \t|]*${POLICY_NO}|(?:${ZH_NUMBER})[ \t]*[:：|]?[ \t|]*${POLICY_NO})`, "im").test(text);
   // A filled name is a person's name: capitalised words to the end of the line ("Jo Tan", "LIM WEI JIE"), read case by
   // case (an "i" flag would let \p{Lu} take lower case), so a sentence that begins with the label ("Insured Person means
   // the person named …") is not one; a Chinese name follows a Chinese label.
@@ -54,7 +59,7 @@ export function printsParticulars(text: string): boolean {
     return NAME.test(rest) && !NOT_A_NAME.test(rest) && (/^[ \t]*[:：|\t]/.test(rest) || /\p{Lu}[\p{L}'.-]*[ \t]+\p{Lu}/u.test(rest));
   })
     || new RegExp(String.raw`^[ \t]*(?:${ZH_INSURED})[ \t]*[:：|]?[ \t|]*\p{Script=Han}{2,4}[ \t]*$`, "mu").test(text)
-    || new RegExp(String.raw`^[ \t]*(?:(?:basic\s+)?sum\s+(?:assured|insured)|(?:annual|monthly|yearly|modal)?\s*premium|${ZH_SUM})${SEP}?\D{0,4}\d`, "imu").test(text);
+    || new RegExp(String.raw`^[ \t]*(?:(?:basic\s+)?sum\s+(?:assured|insured)|(?:annual|monthly|yearly|modal)?\s*premium|${ZH_SUM})${SEP}?${MONEY}`, "imu").test(text);
   return numbered && filled;
 }
 
