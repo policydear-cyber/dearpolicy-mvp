@@ -163,7 +163,7 @@ function randPrinted(text: string, value: number, after: string): boolean {
   }
   forms.push(digits + `[.,]${cc}`);
   const mark = String.raw`(?<![A-Za-z0-9])R(?![A-Za-z])[ \u00a0]?`;
-  return new RegExp(mark + "(?:" + forms.join("|") + ")" + String.raw`(?![ \u00a0]\d{3}(?!\d))` + after).test(String(text ?? ""));
+  return new RegExp(mark + "(?:" + forms.join("|") + ")" + String.raw`(?![ \u00a0]\d{3}(?!\d))(?!-(?!00)\d{2}(?!\d))` + after).test(String(text ?? ""));
 }
 /** A multiplier word after a figure ("S$1.5 million", "₹10 lakh", "S$500k"): the figure alone is never the amount. */
 // In any case, also where a pattern is matched case-sensitively ("₹2 Cr", "₹2 Lacs"; TE2 on PR 1147), and with the
