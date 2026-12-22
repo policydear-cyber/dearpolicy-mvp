@@ -53,6 +53,9 @@ check("S1 a swapped patronymic is never the profile", () => {
   assert.equal(who("HASSAN BIN YUSOF", [p("dad", "Yusof bin Hassan", "Yusof")]), null);
   assert.equal(who("Hassan bin Yusof", [p("dad", "Yusof bin Hassan")]), null);
   assert.equal(who("Muthu a/l Ravi", [p("r", "Ravi a/l Muthu")]), null);
+  assert.equal(who("Muhammad Hassan bin Muhammad Ali", [p("dad", "Muhammad Ali bin Muhammad Hassan")]), null, "both generations' Muhammad (TE2 on PR 1145)");
+  assert.equal(who("MOHD HASSAN BIN HAJI MOHD ALI", [p("dad", "Mohd Ali bin Mohd Hassan")]), null, "a title on the father's name");
+  assert.equal(who("Muhammad Ali bin Muhammad Hassan", [p("dad", "Muhammad Ali bin Muhammad Hassan")]), "dad:exact", "printed as it is");
   assert.equal(who("HASSAN BIN YUSOF", [p("dad", "Yusof bin Hassan", "Yusof"), p("son", "Hassan bin Yusof", "Hassan")]), "son:exact");
 });
 check("S3 a title before the given name is no swap (Critic on PR 1145)", () => {

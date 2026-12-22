@@ -94,12 +94,18 @@ const patronymicParts = (n: string) => {
  * with the other's given name and is all inside the other's father's name, so a title before the given name ("Haji Yusof
  * bin Hassan", "Puan Siti Aminah binti Yusof") is never one (Critic on PR 1145). Word order is otherwise free ("Kai Wen
  * Ong" is "Ong Kai Wen"). */
+const TITLES = new Set(["haji", "hajjah", "hj", "hjh", "encik", "en", "puan", "pn", "cik", "dato", "datuk", "datin", "tan", "sri", "tun", "tuan", "mr", "mrs", "ms", "miss", "mdm", "madam", "dr"]);
+const untitled = (words: string[]) => words.filter((w) => !TITLES.has(w)).sort();
 export function swappedPatronymic(a: string, b: string): boolean {
   const pa = patronymicParts(a), pb = patronymicParts(b);
   if (!pa || !pb) return false;
   const swapped = (x: { given: string[]; father: string[] }, y: { given: string[]; father: string[] }) =>
     !x.given.some((w) => y.given.includes(w)) && x.given.every((w) => y.father.includes(w));
-  return swapped(pa, pb) || swapped(pb, pa);
+  // Or each side's given name is the other's father's name, word for word without titles, even when both share a
+  // "Muhammad" (TE2 on PR 1145: "Muhammad Hassan bin Muhammad Ali" is Muhammad Ali bin Muhammad Hassan's son).
+  const same = (x: string[], y: string[]) => { const a = untitled(x), b = untitled(y); return a.length > 0 && a.join(" ") === b.join(" "); };
+  const crossed = same(pa.given, pb.father) && same(pa.father, pb.given) && !same(pa.given, pb.given);
+  return crossed || swapped(pa, pb) || swapped(pb, pa);
 }
 
 function candidates<T extends FamilyCandidate>(name: string, family0: T[]): { members: T[]; exact: boolean } {
