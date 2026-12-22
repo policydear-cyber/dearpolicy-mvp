@@ -213,6 +213,8 @@ jobs:
         run: npm run policies:folder-view-test
       - name: Policy dates (end dates, proof of renewal)
         run: npm run policies:dates-test
+      - name: A policy status field that says lapsed is read by chat
+        run: npm run chat:status-field-lapse-test
       - name: Home view (nothing on file, waiting documents, never not covered)
         run: npm run policies:home-view-test
       - name: Life stages

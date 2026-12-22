@@ -127,6 +127,32 @@ const PREMIUM_LINE = /^(?:(?:monthly|annual|yearly|quarterly|half[- ]yearly|moda
 // "If your premium is not paid, your grace period ends on …" is a notice's own wording; "if your premium is due on 1 March" is a case.
 export const HYPOTHETICAL = /\b(?:for example|for instance|e\.g\.|example|illustrat\w*|suppose|assum\w*|if (?:your|the|a) (?:premium|payment|instalment) (?:is|was|falls) due\b)/i;
 
+/** A status field on its own line: "Policy status: Lapsed", "Status of plan - LAPSED (15/10/2026)", or a form's bare "Status:
+ * Lapsed". Only the policy's own: a field for a rider, benefit, supplementary or add-on, or "lapsed" followed by such a part,
+ * is not the policy lapsing; a bare "Status:" counts only when it is the document's one bare status line and the lines of
+ * its block above name no such part (a list of riders each with a status). Its date is read when printed right after it
+ * ("on", "w.e.f.", "with effect from", "since", or in brackets); with none, the state is lapsed with no date. */
+const STATUS_FIELD = /^(?:(?:policy|plan|contract|cover(?:age)?)\s+status|status\s+of\s+(?:the\s+)?(?:policy|plan|contract|cover(?:age)?)|(status))\s*[:\-–]?\s*lapsed\b(.*)$/i;
+const POLICY_PART = /\b(?:riders?|benefits?|supplementary|add-?on)\b/i;
+function statusFieldLapse(all: { page: number; i: number; l: string }[]): PrintedStatus | null {
+  const bareCount = all.filter((x) => /^status\s*[:\-–]/i.test(x.l)).length;
+  for (const x of all) {
+    const m = x.l.match(STATUS_FIELD);
+    if (!m || POLICY_PART.test(m[2])) continue;
+    if (m[1]) {
+      if (bareCount !== 1) continue;
+      let partAbove = false;
+      for (let j = x.i - 1; j >= 0; j--) { const y = all.find((z) => z.page === x.page && z.i === j); if (!y || !y.l) break; if (POLICY_PART.test(y.l)) { partAbove = true; break; } }
+      if (partAbove) continue;
+    }
+    const d = m[2].match(new RegExp("^\\s*(?:on|w\\.?e\\.?f\\.?|with effect from|effective(?:\\s+from)?|since|from)?\\s*[(:\\-–,]?\\s*" + ANY_DATE, "i"));
+    const iso = d ? isoOfAny(d, 1) : null;
+    const printed = d && iso ? d[0].slice(d[0].search(new RegExp(ANY_DATE, "i"))) : null;
+    return { state: "lapsed", date: iso, printed, page: x.page, line: x.l };
+  }
+  return null;
+}
+
 export function printedStatus(pages: Page[], expiryIso: string | null, today: string): PrintedStatus {
   const all = lines(pages);
   // A lapse the document states.
@@ -134,6 +160,16 @@ export function printedStatus(pages: Page[], expiryIso: string | null, today: st
     const m = x.l.match(new RegExp("\\b(?:policy|cover|plan)?\\s*(?:has\\s+)?lapsed\\s+on\\s+" + DATE, "i"));
     if (m) return { state: "lapsed", date: isoOf(m[1], m[2], m[3]), printed: m[1] + " " + m[2] + " " + m[3], page: x.page, line: sentenceAt(pages, x.page, /lapsed\s+on/i) ?? x.l };
   }
+  // "Lapsed on 15/10/2026": the same sentence with a date printed in figures (day first).
+  for (const x of all) {
+    if (HYPOTHETICAL.test(x.l) || /^\s*(?:if|when|should|unless)\b/i.test(x.l)) continue;
+    const m = x.l.match(new RegExp("\\b(?:policy|cover|plan)?\\s*(?:has\\s+)?lapsed\\s+on\\s+" + ANY_DATE, "i"));
+    const iso = m ? isoOfAny(m, 1) : null;
+    if (m && iso) return { state: "lapsed", date: iso, printed: m[0].slice(m[0].search(new RegExp(ANY_DATE, "i"))), page: x.page, line: sentenceAt(pages, x.page, /lapsed\s+on/i) ?? x.l };
+  }
+  // A status field that says the policy lapsed (TE2 round 68: "Policy status: LAPSED (15/10/2026)", a bare "Status: Lapsed").
+  const field = statusFieldLapse(all);
+  if (field) return field;
   // A grace period the document states, with the date it ends.
   for (const x of all) {
     if (!/\bgrace period\b/i.test(x.l)) continue;
@@ -217,10 +253,13 @@ export function supersedePassedGrace(statusOf: Map<string, PrintedStatus>,
   return statusOf;
 }
 
+/** "lapsed on 15 October 2026", or "printed as lapsed" when the status prints no date. */
+export const lapsedWords = (s: Pick<PrintedStatus, "printed">) => s.printed ? "lapsed on " + s.printed : "printed as lapsed";
 /** One plain sentence about a policy whose document prints that it lapsed, or that it is in its grace period. */
 export function statusSentence(name: string, s: PrintedStatus): string | null {
   const page = s.page != null ? " (page " + s.page + ")" : "";
-  if (s.state === "lapsed") return name + " lapsed on " + s.printed + page + ", so it no longer pays for anything that happens from that date.";
+  if (s.state === "lapsed") return s.printed ? name + " lapsed on " + s.printed + page + ", so it no longer pays for anything that happens from that date."
+    : name + " is printed as lapsed" + page + ", with no date; the insurer can confirm from when it stopped paying.";
   if (s.state === "reinstated") return name + (s.lapsedPrinted ? " lapsed on " + s.lapsedPrinted + " and" : "") + " was reinstated with effect from " + s.printed + page + ", so it is in force again; the reinstatement letter is the later document.";
   if (s.state === "grace") return name + " is in its grace period" + page + ": " + (s.dueAmount && s.duePrinted ? "the premium of " + s.dueAmount + " due on " + s.duePrinted + " has not been received. " : "a premium has not been received. ")
     + "It stays in force until " + s.printed + ", and lapses if the premium is not paid by then.";
@@ -252,6 +291,6 @@ export async function inactiveDocuments(accountId: string, personIds: string[], 
 }
 /** "AssureTerm 65 (lapsed on 17 March 2026) and HomeGuard (lapsed on 2 May 2026)": only what a document prints as lapsed. */
 export function inactiveList(items: { name: string; status: PrintedStatus }[]) {
-  const parts = items.map((i) => i.name + " (lapsed on " + i.status.printed + ")");
+  const parts = items.map((i) => i.name + (i.status.printed ? " (lapsed on " + i.status.printed + ")" : " (printed as lapsed)"));
   return parts.length <= 1 ? parts.join("") : parts.slice(0, -1).join(", ") + " and " + parts.at(-1);
 }
