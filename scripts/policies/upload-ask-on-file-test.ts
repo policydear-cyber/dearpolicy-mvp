@@ -50,6 +50,37 @@ async function main() {
       assert.equal(s.uploadCanHelp, false);
       assert.equal(asksToUpload({ ...s, uploadCanHelp: Boolean(s.uploadCanHelp as unknown) }), false);
     });
+    // A second plan with only its schedule: the ask comes back (one plan with paper, one without; TE2 on #1153).
+    await doc("TL-88120", "personal_schedule", "Harbour Term Plan", "POLICY SCHEDULE\nPolicy no. TL-88120\nInsured: Ana Moreno\nDeath cover");
+    await test("mixed: one plan with its receipt, one with only its schedule: still asked to upload", async () => {
+      const s = await summarisePremiums(id, ana);
+      assert.equal(s.missing.length, 2, JSON.stringify(s.missing));
+      assert.equal(s.uploadCanHelp, true);
+    });
+    // A family plan's receipt linked only to the payer counts for the others on the plan (same number and insurer).
+    const ben = { id: (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Ben Moreno','child') RETURNING id", [id])).rows[0].id, display_name: "Ben Moreno", preferred_name: null, relationship: "child" };
+    const benDoc = async (number: string, role: string, product: string, page: string) => {
+      const pid = randomUUID();
+      await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
+        VALUES($1,$2,$3,$4,'Example Mutual Ltd',$5,'Health',$6,$6,'ready','scan_clean',true,$7,95)`, [pid, id, ben.id, product, number, `${pid}.pdf`, role]);
+      await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, ben.id, id]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, page]);
+    };
+    await benDoc("HL 5521", "personal_schedule", "Harbour Health Plan", "POLICY SCHEDULE\nPolicy no. HL 5521\nInsured: Ben Moreno\nHospital cover");
+    await test("a family plan's receipt filed under the payer: no ask for the other person on the plan", async () => {
+      const s = await summarisePremiums(id, ben);
+      assert.equal(s.missing.length, 1, JSON.stringify(s.missing));
+      assert.equal(s.uploadCanHelp, false);
+    });
+    await benDoc("DN-44190", "personal_schedule", "Harbour Dental", "POLICY SCHEDULE\nPolicy no. DN-44190\nInsured: Ben Moreno");
+    await query("INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority) VALUES($1,$2,$3,'Harbour Dental','Example Mutual','DN-44190','Health','x.pdf','x.pdf','ready','scan_clean',true,'premium_receipt',95)", [randomUUID(), id, ana.id]);
+    const partial = (await query<{ id: string }>("SELECT id::text FROM policies WHERE account_id=$1 AND policy_number='DN-44190' AND document_role='premium_receipt'", [id])).rows[0].id;
+    await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,'PREMIUM RECEIPT\nPolicy no. DN-44190\nPage 1 of 2')", [id, partial]);
+    await test("a premium paper with pages missing (Page 1 of 2) does not count: the rest may print it", async () => {
+      const s = await summarisePremiums(id, ben);
+      assert.equal(s.missing.length, 2, JSON.stringify(s.missing));
+      assert.equal(s.uploadCanHelp, true);
+    });
   } finally {
     for (const t of ["premium_records", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);
     await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined);
