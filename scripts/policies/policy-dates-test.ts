@@ -331,4 +331,16 @@ test("a single trip's passed cover asks whether it ended, never whether it was r
   assert.match(home, /p\.shortTerm \? <>It has ended<\/> : <>I didn&rsquo;t renew it<\/>/);
   assert.match(home, /Cover was for <b>\{p\.startedText\}<\/b> to <b>\{p\.endsText\}<\/b>, as printed\./);
 });
+test("a term of a year or less is one period; a longer term or one with no printed start is not (TE2 round 62 #2)", () => {
+  const yearly = policyDates(contract("y1", [doc("y1")]), [cover("y1", "VHIS Standard Plan", "30/06/2027", "01/07/2026")], [], TODAY);
+  assert.equal(yearly.periodTerm, true); assert.equal(yearly.shortTerm, undefined);
+  const leap = policyDates(contract("y2", [doc("y2")]), [cover("y2", "Plan", "29/02/2028", "01/03/2027")], [], TODAY);
+  assert.equal(leap.periodTerm, true);
+  const trip = policyDates(contract("y3", [doc("y3")]), [cover("y3", "Travel", "15/08/2026", "08/08/2026")], [], TODAY);
+  assert.equal(trip.periodTerm, true);
+  for (const [start, end] of [["01/07/2025", "30/06/2027"], [null, "30/06/2027"]] as const)
+    assert.equal(policyDates(contract("y4", [doc("y4")]), [cover("y4", "Life", end, start)], [], TODAY).periodTerm, undefined, `${start} - ${end}`);
+  // A late rider's start is never the policy's (as for a short term).
+  assert.equal(policyDates(contract("y5", [doc("y5")]), [cover("y5", "Main plan", "31/12/2040"), cover("y5", "Rider", "31/12/2040", "01/03/2040")], [], TODAY).periodTerm, undefined);
+});
 console.log(`policy-dates: ${passed} passed`);

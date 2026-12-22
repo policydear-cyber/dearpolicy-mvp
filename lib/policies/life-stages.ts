@@ -50,7 +50,10 @@ export type LifeStage = {
   /** What happens at the stage's start, as printed. */
   events: LifeEvent[];
 };
-export type LifeStages = { age: number | null; policies: LifePolicy[]; /** Policies that print no date, term or value at all: named once, never drawn or repeated in every stage. */ noDates: string[]; stages: LifeStage[]; renewalDue: string[]; notRenewed: string[] };
+export type LifeStages = { age: number | null; policies: LifePolicy[];
+  /** Policies printed for one period of a year or less: their end is a renewal, not a stage, so they are not placed in the
+   * stages (TE2 round 62 #2: "cover ends", then a stage of "None", for a yearly health plan). Their own card keeps the date. */
+  periodOnly: string[]; /** Policies that print no date, term or value at all: named once, never drawn or repeated in every stage. */ noDates: string[]; stages: LifeStage[]; renewalDue: string[]; notRenewed: string[] };
 
 const isoOf = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
 /** Whole years from a date of birth to a day, or null with no date of birth. */
@@ -112,9 +115,14 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
   const policies = all.filter((p) => !undated(p));
   const noDates = all.filter(undated).map((p) => p.name);
 
+  // A policy printed for one period of a year or less is renewed period by period: its end is not a stage boundary.
+  const periodKeys = new Set(input.dates.filter((d) => d.periodTerm).map((d) => d.key));
+  const staged = policies.filter((p) => !periodKeys.has(p.key));
+  const periodOnly = policies.filter((p) => periodKeys.has(p.key)).map((p) => p.name);
+
   // Stage boundaries: each printed event still ahead (premiums stop, matures, cover ends).
   const events: (LifeEvent & { day: number })[] = [];
-  for (const p of policies) {
+  for (const p of staged) {
     const add = (kind: LifeEvent["kind"], on: string | null) => {
       const day = dayOf(on);
       if (day != null && day > input.today) events.push({ kind, day, on: isoOf(day), onText: dayText(day), age: ageOn(born, day), policy: p.name, cover: null, page: null });
@@ -127,14 +135,14 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
   const endDay = (p: LifePolicy) => dayOf(p.endsOn);
   const stages: LifeStage[] = starts.map((from, i) => {
     const to = bounds[i] ?? null;
-    const inPlace = policies.filter((p) => { const e = endDay(p); return e != null && e > from; }).map((p) => p.name);
-    const renewedNoEnd = i === 0 ? policies.filter((p) => endDay(p) == null && p.state === "renewed").map((p) => p.name) : [];
-    const endNotPrinted = policies.filter((p) => endDay(p) == null && p.state !== "renewed").map((p) => p.name);
-    const paying = policies.filter((p) => { const d = dayOf(p.premiumsEnd?.on ?? null); return d != null && d > from && (endDay(p) == null || endDay(p)! > from); }).map((p) => p.name);
+    const inPlace = staged.filter((p) => { const e = endDay(p); return e != null && e > from; }).map((p) => p.name);
+    const renewedNoEnd = i === 0 ? staged.filter((p) => endDay(p) == null && p.state === "renewed").map((p) => p.name) : [];
+    const endNotPrinted = staged.filter((p) => endDay(p) == null && p.state !== "renewed").map((p) => p.name);
+    const paying = staged.filter((p) => { const d = dayOf(p.premiumsEnd?.on ?? null); return d != null && d > from && (endDay(p) == null || endDay(p)! > from); }).map((p) => p.name);
     return { from: at(from), to: to != null ? at(to) : null, inPlace, renewedNoEnd, endNotPrinted, paying,
       events: i === 0 ? [] : events.filter((e) => e.day === from).map(({ day: _day, ...e }) => e) };
   });
-  return { age: ageOn(born, input.today), policies, noDates, stages,
+  return { age: ageOn(born, input.today), policies, periodOnly, noDates, stages,
     renewalDue: input.dates.filter((p) => p.state === "renewal_due").map((p) => p.name),
     notRenewed: input.dates.filter((p) => p.state === "not_renewed").map((p) => p.name) };
 }

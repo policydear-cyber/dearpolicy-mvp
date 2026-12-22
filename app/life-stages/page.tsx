@@ -52,6 +52,7 @@ function LifeStagesContent() {
 
 function Body({ data }: { data: Payload }) {
   const { policies, stages, renewalDue, notRenewed, noDates } = data;
+  const periodOnly = data.periodOnly ?? [];
   const home = `/?familyMemberId=${encodeURIComponent(data.member!.id)}`;
   const anyDate = policies.some((p) => p.endsOn || p.premiumsEnd || p.matures);
   const anyPaying = stages.some((s) => s.paying.length > 0);
@@ -77,7 +78,8 @@ function Body({ data }: { data: Payload }) {
       </section>
       {/* One policy: its card below says when its cover ends, when premiums stop and when it matures; a table of stages
           would only repeat that as "None" and "No change printed" (new-household score round 3, 15 Dec). */}
-      {policies.length > 1 && <section className="section life-section" aria-labelledby="life-stages-title">
+      {/* A plan printed for a year or less at a time is renewed or not each period: its end is no stage of life (TE2 round 62 #2). */}
+      {policies.length - periodOnly.length > 1 && <section className="section life-section" aria-labelledby="life-stages-title">
         <h2 id="life-stages-title">At each stage</h2>
         <div className="life-table-wrap"><table className="life-table">
           {/* A Premiums column with no premium end printed in any stage only repeats "None" (TE2 round 48 #7). */}
@@ -89,6 +91,7 @@ function Body({ data }: { data: Payload }) {
             <td data-label="What changes">{s.events.length ? <ul>{s.events.map((e, j) => <li key={j}>{e.policy}: {e.kind === "premiums_end" ? "premiums stop" : e.kind === "matures" ? "matures" : "cover ends, as printed"}</li>)}</ul> : "No change printed"}</td>
           </tr>)}</tbody>
         </table></div>
+        {!!periodOnly.length && <p className="muted" data-testid="life-period-only">{listOfNames(periodOnly)}: cover is for a year or less at a time, so {periodOnly.length === 1 ? "it isn’t" : "they aren’t"} placed in a stage.</p>}
         {!!stages[0]?.endNotPrinted.length && <p className="muted">End date not printed: {listOfNames(stages[0].endNotPrinted)}. {stages[0].endNotPrinted.length === 1 ? "It isn’t" : "They aren’t"} counted as ending in any stage.</p>}
       </section>}
       <section className="section life-section" aria-labelledby="life-policies-title">
