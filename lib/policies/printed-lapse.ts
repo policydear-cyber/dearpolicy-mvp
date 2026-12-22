@@ -130,12 +130,15 @@ function bareStatusLine(pages: { page: number; text: string }[], bare: RegExp): 
     // above refuses it.
     const above = lines.slice(0, i);
     const blockStart = above.map((l) => !l.trim()).lastIndexOf(true) + 1;
-    const labelFigure = (l: string) => /:[^:]*\d/.test(l);
+    // Excused: a "label: figure" row, the policy's own name under its label ("Plan: Family Benefit Plan"), and the
+    // policy's own benefits table heading ("Benefits", "Schedule of benefits"; TE2 on PR 1146).
+    const labelFigure = (l: string) => /:[^:]*\d/.test(l) || /^\s*(?:plan|product|policy|contract)(?:\s+name)?\s*[:\-–]/i.test(l)
+      || /^\s*(?:(?:schedule|table|summary)\s+of\s+)?benefits?(?:\s+(?:schedule|table|summary))?\s*:?\s*$/i.test(l);
     // Figure rows are passed over; the policy's own number line ("Policy no. SH-7781") is a heading of the policy's.
     const heading = [...above].reverse().find((l) => l.trim() && (!/\d/.test(l) || /\b(?:policy|plan|contract|certificate)\s+(?:no|number)\b/i.test(l)));
     if (PART_OF_POLICY.test(lines[i]) || above.some((l) => RIDER_PART.test(l))
       || above.slice(blockStart).some((l) => PART_OF_POLICY.test(l) && !labelFigure(l))
-      || (!!heading && PART_OF_POLICY.test(heading))) return undefined;
+      || (!!heading && PART_OF_POLICY.test(heading) && !labelFigure(heading))) return undefined;
     return lines[i];
   }
   return undefined;

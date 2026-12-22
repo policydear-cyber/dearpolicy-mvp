@@ -65,7 +65,8 @@ test("a form's bare status line (TE2 round 68 #1)", () => {
     "Senior Hospital & Surgical\nBenefit limit: RM 50,000 per year\nStatus: Lapsed on 15 October 2026",
     "Life Plan\nSum assured (death benefit): RM 200,000\n\nStatus: Lapsed on 15 October 2026",
     "Benefits\nRoom and board: RM 200 a day\nSurgical fees: RM 5,000\n\nPolicy no. SH-7781\nStatus: Lapsed on 15 October 2026",
-    "Policy: Senior Hospital & Surgical\nBenefit limit: RM 50,000 per year\nRoom and board: RM 200 a day\nStatus: Lapsed on 15 October 2026"]) assert.equal(one(t)?.date, "2026-10-15", t);
+    "Policy: Senior Hospital & Surgical\nBenefit limit: RM 50,000 per year\nRoom and board: RM 200 a day\nStatus: Lapsed on 15 October 2026",
+    "Plan: Family Benefit Plan\nStatus: Lapsed on 15 October 2026", "Benefits\nRoom and board RM 200\nStatus: Lapsed on 15 October 2026"]) assert.equal(one(t)?.date, "2026-10-15", t);
   for (const t of [
     // A rider's block, or more than one status line: not the policy's own.
     "Rider: Critical Illness Booster\nSum assured: RM50,000\nStatus: Lapsed on 15 October 2026",
