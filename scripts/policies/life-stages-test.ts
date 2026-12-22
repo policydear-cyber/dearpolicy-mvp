@@ -168,6 +168,10 @@ test("a plan printed for a year or less is not placed in a stage: no 'cover ends
   assert.deepEqual(r.periodOnly, ["VHIS Standard Plan", "Commuter Accident Plan"]);
   assert.deepEqual(r.policies.map((p) => p.name), ["VHIS Standard Plan", "Commuter Accident Plan", "Term Protector"], "their cards stay");
   assert.ok(r.policies.find((p) => p.name === "VHIS Standard Plan")?.endsText === "30 Jun 2027", "the card keeps its printed date");
+  // Its end is a renewal date, not an age: no "(age 44)" beside it, while a long plan keeps its age (TE2 round 66 #5).
+  assert.equal(r.policies.find((p) => p.name === "VHIS Standard Plan")?.endAge, null);
+  assert.equal(r.policies.find((p) => p.name === "Commuter Accident Plan")?.endAge, null);
+  assert.equal(r.policies.find((p) => p.name === "Term Protector")?.endAge, 76);
   const events = r.stages.flatMap((s) => s.events.map((e) => e.policy));
   assert.ok(!events.includes("VHIS Standard Plan") && !events.includes("Commuter Accident Plan"));
   assert.ok(r.stages.every((s) => !s.inPlace.includes("VHIS Standard Plan")));
