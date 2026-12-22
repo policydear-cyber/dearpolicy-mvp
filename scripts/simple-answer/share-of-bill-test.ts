@@ -56,6 +56,12 @@ test("S4 words that already say it is the household's share are kept", () => {
   assert.equal(card("In-network deductible US$1,500", "Deductible.").card.text, "Deductible.");
   assert.equal(card("Out-of-pocket maximum US$6,000", "The most you pay in a year.").card.text, "The most you pay in a year.");
 });
+test("S4b words that name the share but say the plan pays it give way to the label (Critic on PR 1124)", () => {
+  for (const said of ["The plan pays this deductible for you.", "You pay nothing; the plan pays this.", "The deductible is covered by the policy.", "Out-of-pocket costs you can claim back."]) {
+    const { card: c } = card("In-network deductible US$1,500", said);
+    assert.equal(c.text, "In-network deductible: your own share of the bill, not what the plan pays.", said);
+  }
+});
 test("S5 the rebuilt bottom line calls a share a figure, never a benefit", () => {
   const { bottomLine } = card("Out-of-pocket maximum US$6,000", "The plan pays up to this.", "The plan pays up to US$6,000.");
   assert.doesNotMatch(bottomLine, /benefit/);

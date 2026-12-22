@@ -1802,6 +1802,9 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
 }
 /** Words that already say a figure is the household's own share of a bill. */
 const SAYS_SHARE = /\b(?:deductibles?|excess(?:es)?|co-?pay(?:ments?)?|co-?insurance|out[\s-]of[\s-]pocket|OOP|stop[\s-]loss|you\s+(?:pay|would\s+pay|must\s+pay|have\s+to\s+pay)|your\s+(?:own\s+)?share)\b/i;
+/** Words that say the plan pays, covers or refunds the figure, or that the household pays nothing: model words on a share
+ * card with any of these give way to the row's label, even when they also name the share (Critic on PR 1124). */
+const SAYS_PLAN_PAYS = /\b(?:(?:plan|policy|insurer|insurance|scheme|cover)\s+(?:will\s+|would\s+)?(?:pays?|covers?|reimburses?|refunds?|takes?\s+care)|pays?\s+(?:this|it|that|for\s+you)|(?:is|are|gets?|be)\s+(?:paid|covered|reimbursed|refunded)|covered\s+up\s+to|you\s+pay\s+nothing|nothing\s+to\s+pay|reimburs\w*|refund\w*|payouts?|benefits?|claimable|you\s+(?:can|could|may)\s+(?:claim|get|receive))\b/i;
 /** The label of the row a figure sits on when that row is the household's own share of a bill, "" when it is one with no
  * label of its own, and null when it is not one. */
 function shareRowLabel(doc: HouseholdDocument, found: Found, value: number): string | null {
@@ -3858,7 +3861,7 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
     if (share != null && c.amount) {
       shareCards.add(`s${i + 1}`);
       c.amount = { ...c.amount, text: c.amount.text.replace(/^Up to /, "") };
-      if (!SAYS_SHARE.test(text)) text = share ? `${share}: your own share of the bill, not what the plan pays.` : "Your own share of the bill, not what the plan pays.";
+      if (!SAYS_SHARE.test(text) || SAYS_PLAN_PAYS.test(text)) text = share ? `${share}: your own share of the bill, not what the plan pays.` : "Your own share of the bill, not what the plan pays.";
     }
     let source: AnswerStatement["source"] = null;
     if (c.found && doc) {
