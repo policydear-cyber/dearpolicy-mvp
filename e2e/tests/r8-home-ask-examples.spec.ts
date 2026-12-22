@@ -1,8 +1,7 @@
 /**
  * New-household score round 20: Home's example questions were always in the first person ("What can I claim for a
  * broken arm?"), so on another person's Home a tap asked about the owner. They are now worded for the person shown: "I"
- * only on the owner's own Home; by name for anyone else, and for a member on the owner's Home. With no cover card
- * yet (coverages: []), the one question about the person's cover (TE2 round 69 #5). APIs mocked.
+ * only on the owner's own Home; by name for anyone else, and for a member on the owner's Home. APIs mocked.
  *
  *   E2E_R8_BASE_URL=http://localhost:3200 npx playwright test -c e2e/playwright.r8.config.ts r8-home-ask-examples
  */
@@ -27,20 +26,20 @@ const examples = (page: Page) => page.getByTestId("home-ask").getByRole("list", 
 test("owner's own Home: first person", async ({ page }) => {
   await mock(page, "owner", owner);
   await page.goto("/");
-  await expect(examples(page)).toContainText("What does my cover pay for?");
+  await expect(examples(page)).toContainText("What can I claim for a broken arm?");
 });
 
 test("another person's Home: by name, and a tap asks about them", async ({ page }) => {
   await mock(page, "owner", father);
   await page.goto("/");
-  await expect(examples(page)).toContainText("What does Tan Ah Kow’s cover pay for?");
+  await expect(examples(page)).toContainText("What can Tan Ah Kow claim for a broken arm?");
   await expect(examples(page)).not.toContainText(/\bI\b|\bI'm\b/);
-  await examples(page).getByRole("button", { name: "What does Tan Ah Kow’s cover pay for?" }).click();
-  await expect(page).toHaveURL(/\/chat\?ask=What\+does\+Tan\+Ah\+Kow.*member=m2/);
+  await examples(page).getByRole("button", { name: "Is Tan Ah Kow covered if hospitalised overseas?" }).click();
+  await expect(page).toHaveURL(/\/chat\?ask=Is\+Tan\+Ah\+Kow\+covered.*member=m2/);
 });
 
 test("a member on the owner's Home: by name, never 'I' (the owner is not them)", async ({ page }) => {
   await mock(page, "member", owner);
   await page.goto("/");
-  await expect(examples(page)).toContainText("What does Lee Wei Ming’s cover pay for?");
+  await expect(examples(page)).toContainText("What can Lee Wei Ming claim for a broken arm?");
 });
