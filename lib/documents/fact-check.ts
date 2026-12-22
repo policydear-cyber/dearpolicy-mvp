@@ -84,7 +84,7 @@ function commaDecimalPrinted(text: string, value: number): boolean {
   const pre = String.raw`(?<![\d.,])(?<!\d[ \u00a0])`;
   // The currency is right beside the figure, before or after it: a comma-decimal currency elsewhere on the line ("S$1.500
   // (EUR equivalent on request)") never vouches for another currency's figure (Critic on PR 1071).
-  const after = String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|])`;
+  const after = String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|]|${MULTIPLIER})`;
   const mark = COMMA_DECIMAL_CURRENCY.source;
   const markFirst = String.raw`(?:${mark})[ \t\u00a0]?` + pre + "(?:" + dotted + (spaced ? "|" + spaced : "") + ")" + after;
   // Never a figure whose nearest currency before it is S$, US$, SGD or RM, spaces allowed ("S$ 1.500 EUR"; Critic on PR 1071).
@@ -108,8 +108,13 @@ function moreCodePrinted(text: string, body: string, after: string): boolean {
   }
   return false;
 }
-/** A rupee mark right before the figure: ₹, "Rs", "Rs.", "INR" (capitals), never inside a word ("hrs"). */
-const RUPEE_MARK = String.raw`(?:₹|(?<![A-Za-z])(?:Rs|INR)(?![A-Za-z])\.?)[ \u00a0]?`;
+/** A rupee mark right before the figure: ₹, "Rs" or "Rs.", never inside a word ("hrs"). */
+const RUPEE_MARK = String.raw`(?:₹|(?<![A-Za-z])Rs(?![A-Za-z])\.?)[ \u00a0]?`;
+/** INR keeps the rule for codes that are also acronyms (INR is a blood test): capitals, and only a money-shaped figure,
+ * here the Indian grouping or a count of lakhs or crores; other INR figures are left to moreCodePrinted. */
+const INR_MARK = String.raw`(?<![A-Za-z(])INR(?![A-Za-z)])[ \u00a0]?`;
+/** Another amount right after a count of lakhs or crores ("2 lakh 50 thousand"): the count alone is not the amount. */
+const MORE_AMOUNT = String.raw`(?!\s*(?:and\s+)?(?:\d|(?:thousand|hundred|lakhs?|lacs?|crores?|k|million|mn)\b))`;
 /** A rupee figure (TE2 round 69 #1 and #2): with a rupee mark right before it, grouped the international way
  * ("Rs. 18,250", "INR24500") or the Indian way in lakhs and crores ("₹10,00,000", "Rs. 1,00,00,000"), "/-" after it
  * allowed, or in words ("₹10 lakh", "Rs 1.5 crore"). Only beside the rupee mark: an Indian-grouped figure elsewhere is
@@ -127,24 +132,27 @@ function rupeePrinted(text: string, value: number, after: string): boolean {
   }
   const figure = new RegExp(RUPEE_MARK + "(?:" + forms.join("|") + ")" + after + String.raw`(?:\/-)?`);
   if (figure.test(text)) return true;
+  if (forms.length > 1 && new RegExp(INR_MARK + forms[1] + after).test(text)) return true;
   // In words: lakh (100,000) and crore (10,000,000), a whole or decimal count of them.
-  for (const m of String(text ?? "").matchAll(new RegExp(RUPEE_MARK + String.raw`(\d+(?:\.\d{1,2})?)\s*(lakhs?|lacs?|crores?)\b`, "gi"))) {
+  for (const m of String(text ?? "").matchAll(new RegExp("(?:" + RUPEE_MARK + "|" + INR_MARK + ")" + String.raw`(\d+(?:\.\d{1,2})?)\s*([Ll]akhs?|[Ll]acs?|[Cc]rores?|LAKHS?|LACS?|CRORES?)\b` + MORE_AMOUNT, "g"))) {
     const unit = /^c/i.test(m[2]) ? 1e7 : 1e5;
     if (Math.round(Number(m[1]) * unit * 100) === Math.round(Math.abs(value) * 100)) return true;
   }
   return false;
 }
+/** A multiplier word after a figure ("S$1.5 million", "₹10 lakh", "S$500k"): the figure alone is never the amount. */
+const MULTIPLIER = String.raw`\s*(?:lakhs?|lacs?|crores?|cr|thousand|k|hundred|million|mn|m|billion|bn)\b`;
 function moneyPrintedExact(text: string, value: number): boolean {
   const body = digitsPattern(value);
   // Round 10: never part of a figure a scan printed unclearly ("S$5O,000" is not S$5).
   // A digit right after the figure means it is part of a longer one ("S$935.542" is not S$935.54; Baidu run, 14 Nov).
-  const after = String.raw`(?!\d|[\d.,]\d|\s*%|\s*per\s*cent|[,.]?[OoIl|])`;
+  const after = String.raw`(?!\d|[\d.,]\d|\s*%|\s*per\s*cent|[,.]?[OoIl|]|${MULTIPLIER})`;
   const marked = new RegExp(CURRENCY_MARK + String.raw`\s?` + body + after, "i");
   if (marked.test(text) || new RegExp(GLUED_MARK + String.raw`\s?` + body + after).test(text)) return true;
   if (new RegExp(PESO_P + body + after).test(text)) return true;
   if (moreCodePrinted(text, body, after)) return true;
   if (rupeePrinted(text, value, after)) return true;
-  const bare = new RegExp(String.raw`(?<![\d.,/-])(?<![\d][,.]?[OoIl|]+[,.]?)` + body + String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|])`, "i");
+  const bare = new RegExp(String.raw`(?<![\d.,/-])(?<![\d][,.]?[OoIl|]+[,.]?)` + body + String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|]|${MULTIPLIER})`, "i");
   return String(text ?? "").split("\n").some((line) => (new RegExp(CURRENCY_MARK, "i").test(line) || new RegExp(GLUED_MARK).test(line)) && bare.test(line));
 }
 /** A per-day (or per-night) rate: the figure is followed by "per day", "a day", "daily", "per night" in its line. */
