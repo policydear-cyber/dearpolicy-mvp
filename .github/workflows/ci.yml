@@ -281,6 +281,8 @@ jobs:
         run: npm run benefit-table:checked-store-test
       - name: A table printed again or a flat running total is one row (negative controls)
         run: npm run benefit-table:repeated-rows-test
+      - name: One benefit printed again in another document of the same cover is one row
+        run: npm run benefit-table:copied-rows-test
       - name: A cover's age for waiting periods comes from a printed start date, never an as-of date; a recent start on any copy still holds it
         run: npm run benefit-table:cover-start-test
       - name: Policy folders join a wording's "100% of the Sum Assured" to the same person's schedule in the same folder (negative controls)

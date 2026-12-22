@@ -1,0 +1,61 @@
+/**
+ * Live recheck 22 Dec: a group term life card listed "Advance Payment Benefit … Up to S$400,000" twice, once from the
+ * scheme's Benefit Summary with its conditions and once from its Product Summary with none. One exact copy on another
+ * document is now one row, the one printing the conditions, naming the other document. Any difference keeps both.
+ * Made-up rows; no model, database or network.   npm run benefit-table:copied-rows-test
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { foldCopiedRows } from "@/lib/benefit-table/copied-rows";
+
+let passed = 0;
+function t(name: string, fn: () => void) { fn(); passed++; console.log("  ok  " + name); }
+const src = (documentId: string, page: number) => ({ documentId, document: documentId, page, excerpt: "" });
+const figure = { kind: "worked_out", amount: 400000, currency: "SGD", how: "100% of S$1,000,000, capped", capped: true };
+const row = (over: Record<string, unknown> = {}) => ({ personId: "p1", coverKey: "group term life", benefit: "Advance Payment Benefit", pays: "percent",
+  figure, conditions: [] as string[], fromDay: null, maxDays: null, qualifier: null, percent: 100, base: 1000000, percentOf: "sum_insured",
+  source: src("product-summary", 5), ...over });
+const withTerms = row({ source: src("benefit-summary", 4), conditions: ["the Company may at its sole discretion pay an advance payment",
+  "highly probable to lead to death within the next twelve (12) months", "provided no other Benefit has been paid to the Insured Person"] });
+
+t("the copy with no conditions folds into the one that prints them, which names the other document", () => {
+  const out = foldCopiedRows([withTerms, row()]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].conditions.length, 3);
+  assert.deepEqual(out[0].alsoPrintedIn?.map((s) => `${s.documentId}:${s.page}`), ["product-summary:5"]);
+});
+t("whichever is read first, the row with the conditions is shown, in the first one's place", () => {
+  const other = row({ benefit: "Death Benefit", figure: { kind: "printed", amount: 1000000, currency: "SGD", unit: "lump_sum" }, pays: "amount", percent: null, base: null, percentOf: null });
+  const out = foldCopiedRows([row(), other, withTerms]);
+  assert.deepEqual(out.map((r) => [r.benefit, r.source.documentId]), [["Advance Payment Benefit", "benefit-summary"], ["Death Benefit", "product-summary"]]);
+});
+t("any difference keeps both rows as read", () => {
+  const cases: [string, Record<string, unknown>][] = [
+    ["another amount", { figure: { ...figure, amount: 300000 } }],
+    ["another currency", { figure: { ...figure, currency: "USD" } }],
+    ["another person", { personId: "p2" }],
+    ["another cover", { coverKey: "group critical illness" }],
+    ["another held policy", { holding: "G1" }],
+    ["another benefit name", { benefit: "Advance Payment Benefit (Terminal Illness)" }],
+    ["a day limit", { maxDays: 30 }],
+    ["a waiting period", { fromDay: 90 }],
+    ["a qualifier", { qualifier: "child" }],
+    ["a per-unit", { perUnit: "per life" }],
+    ["the same document", { source: src("benefit-summary", 6) }],
+    ["not in force", { notInForce: "Lapsed" }],
+  ];
+  for (const [why, over] of cases) assert.equal(foldCopiedRows([withTerms, row(over)]).length, 2, why);
+});
+t("a copy printing a condition the other lacks keeps both: no condition is dropped or borrowed", () => {
+  assert.equal(foldCopiedRows([withTerms, row({ conditions: ["payable once only"] })]).length, 2);
+  assert.equal(foldCopiedRows([row({ conditions: ["payable once only"] }), row({ source: src("benefit-summary", 4), conditions: ["payable once only"] })]).length, 1, "equal conditions fold");
+});
+t("two copies on one other document, or a cover's own schedule line, are never folded", () => {
+  assert.equal(foldCopiedRows([withTerms, row(), row({ source: src("product-summary", 7) })]).length, 3);
+  assert.equal(foldCopiedRows([withTerms, row({ coverLine: true })]).length, 2);
+});
+t("assembleTable folds each person's rows after collapsing repeats", () => {
+  const assemble = readFileSync("lib/benefit-table/assemble.ts", "utf8");
+  assert.match(assemble, /p\.rows = collapseRepeats\(p\.rows\);\n[^\n]*\n\s+p\.rows = foldCopiedRows\(p\.rows\);/);
+});
+console.log(`copied rows: ${passed} passed`);

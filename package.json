@@ -55,6 +55,7 @@
     "benefit-table:term-dates-test": "node --import tsx scripts/benefit-table/term-dates-test.ts",
     "benefit-table:illustration-series-test": "node --import tsx scripts/benefit-table/illustration-series-test.ts",
     "benefit-table:repeated-rows-test": "node --import tsx scripts/benefit-table/repeated-rows-test.ts",
+    "benefit-table:copied-rows-test": "node --import tsx scripts/benefit-table/copied-rows-test.ts",
     "benefit-table:cover-name-count-test": "node --import tsx scripts/benefit-table/cover-name-count-test.ts",
     "benefit-table:cover-line-rows-test": "node --import tsx scripts/benefit-table/cover-line-rows-test.ts",
     "benefit-table:held-back-rows-test": "node --import tsx scripts/benefit-table/held-back-rows-test.ts",
