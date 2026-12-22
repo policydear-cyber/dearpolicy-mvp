@@ -216,6 +216,7 @@
     "documents:printed-shapes-test": "node --import tsx scripts/documents/printed-shapes-test.ts",
     "documents:amount-whole-test": "node --import tsx scripts/documents/amount-whole-test.ts",
     "home:ask-examples-test": "node --import tsx scripts/home/ask-examples-test.ts",
+    "format:premium-each-payment-test": "node --import tsx scripts/format/premium-each-payment-test.ts",
     "home:waiting-for-person-test": "node --import tsx scripts/home/waiting-for-person-test.ts",
     "schedule:retry-outcome-test": "node --import tsx scripts/schedule/retry-outcome-test.ts",
     "documents:review-note-test": "node --import tsx scripts/documents/review-note-test.ts",
