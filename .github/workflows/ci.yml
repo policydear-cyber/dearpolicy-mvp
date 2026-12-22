@@ -885,6 +885,8 @@ jobs:
         run: npm run premiums:rider-own-premium-test
       - name: A premium pointed to a page not on file names that page
         run: npm run premiums:premium-page-missing-test
+      - name: Money - won, yen and dong show no cents
+        run: npm run format:minor-unit-test
       - name: A renewal notice printed premium for one member is recorded with its start
         run: npm run premiums:renewal-premium-basis-test
       - name: Premiums - a receipt for a premium the schedule prints is counted once

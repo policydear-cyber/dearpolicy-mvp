@@ -159,6 +159,17 @@ function formatter(currency: string | null, min: number | undefined, max: number
 }
 const plainNumber = (amount: number) => { const digits = Math.round(Math.abs(amount) * 100) % 100 === 0 ? 0 : 2; return formatter(null, digits, digits).format(amount); };
 
+/** The currency's own number of minor-unit digits, as Intl knows it (0 for KRW, JPY, VND; 2 for most). */
+const minorUnits = new Map<string, number>();
+function minorDigits(code: string): number {
+  let digits = minorUnits.get(code);
+  if (digits == null) {
+    try { digits = new Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions().maximumFractionDigits ?? 2; } catch { digits = 2; }
+    minorUnits.set(code, digits);
+  }
+  return digits;
+}
+
 export function formatMoney(value: number | string | null | undefined, currency?: string | null) {
   const numeric = typeof value === "number" ? value : Number(value ?? 0);
   const amount = Number.isFinite(numeric) ? numeric : 0;
@@ -171,8 +182,9 @@ export function formatMoney(value: number | string | null | undefined, currency?
   }
   try {
     // Whole amounts of 1,000 or more drop the cents; an amount that has cents
-    // keeps them (a S$1,936.50 premium is never shown as S$1,937).
-    const whole = Math.abs(amount) >= 1000 && Math.round(Math.abs(amount) * 100) % 100 === 0;
+    // keeps them (a S$1,936.50 premium is never shown as S$1,937). A currency with no minor unit (won, yen, dong) never
+    // shows cents: a monthly share of a yearly won premium is "₩70,417", not "₩70,416.67" (TE2 round 75 #4).
+    const whole = minorDigits(code) === 0 || (Math.abs(amount) >= 1000 && Math.round(Math.abs(amount) * 100) % 100 === 0);
     const formatted = formatter(code, whole ? 0 : Math.abs(amount) >= 1000 ? 2 : undefined, whole ? 0 : 2).format(amount);
     // Singapore's locale often renders SGD with a bare "$". DearPolicy uses an
     // explicit prefix so insurance amounts are never confused with USD -- and
