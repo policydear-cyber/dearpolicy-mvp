@@ -21,6 +21,8 @@ export const metadata: Metadata = {
   description: SITE_DESCRIPTION,
   alternates: { canonical: "/" },
   openGraph: { title: "DearPolicy · Know what your insurance actually covers", description: SITE_DESCRIPTION, url: "/", siteName: "DearPolicy", type: "website" },
+  // A shared link shows the large preview (app/opengraph-image.png, app/twitter-image.png: logo and line on the page colour).
+  twitter: { card: "summary_large_image", title: "DearPolicy · Know what your insurance actually covers", description: SITE_DESCRIPTION },
 };
 
 // The page sells what changes for a family, not features (DC, 15 Dec: "sells the outcomes and feelings, rather than
