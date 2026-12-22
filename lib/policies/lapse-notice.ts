@@ -35,6 +35,7 @@ export function lapseNoticeOf(pages: { page: number; text: string }[]): LapseNot
   // Lines are cut apart (a heading or a "Policy No.:" line is never part of the sentence), except a line wrapped
   // mid-sentence (the next line starts in lower case).
   const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim());
+  const heading = (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
   for (const sentence of sentences) {
     const m = ENDED.exec(sentence);
     if (!m) continue;
@@ -49,6 +50,8 @@ export function lapseNoticeOf(pages: { page: number; text: string }[]): LapseNot
     // A bare "this cover" on a notice that names a rider or benefit anywhere may be that rider's end, not the policy's
     // ("Accident Rider notice / This cover was terminated on…": Critic #1105 MED); only policy, plan or contract stand.
     if (/^cover/i.test(m[1]) && flat.some((t) => PART_OF_POLICY.test(t))) continue;
+    // A notice titled for a rider or benefit ("Accident Rider notice") is about that part, whatever its sentence calls it.
+    if (heading.some((l) => PART_OF_POLICY.test(l))) continue;
     const word = m[2].toLowerCase();
     return { printed: m[3].replace(/\s+/g, " ").trim(), mayReinstate, kind: word.startsWith("surrender") ? "surrendered" : word.startsWith("terminat") ? "terminated" : "cancelled" };
   }

@@ -75,8 +75,9 @@ t("a termination, surrender or cancellation of the policy itself, as printed (TE
   ]) assert.equal(notice(s), null, s);
   assert.equal(notice("We wish to inform you that your policy was terminated on 15 August 2026.")?.kind, "terminated", "a lead-in ending in 'that'");
   assert.equal(notice("Your coverage was terminated on 31 December 2025 as you left the employer.")?.kind, "terminated", "a reason after the date is not a condition");
-  // The policy itself named as the subject still stands beside a rider heading: the notice says the policy ended.
-  assert.equal(notice("Accident Rider notice\nThis policy was terminated on 15 August 2026.")?.kind, "terminated");
+  // A notice titled for a rider is about the rider, whatever its sentence calls it; fail closed (Critic #1105 MED).
+  assert.equal(lapseNoticeOf(page("Accident Rider notice\nThis policy was terminated on 15 August 2026.")), null);
+  assert.equal(lapseNoticeOf(page("Accident Rider notice\nThis cover was terminated on 15 August 2026.")), null);
 });
 t("Home and the dashboard: notices of the person, the line above the cards, and no 'ask what it covers' when the notice is the only policy paper", () => {
   const home = readFileSync("app/page.tsx", "utf8");
