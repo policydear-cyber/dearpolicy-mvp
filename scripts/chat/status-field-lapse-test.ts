@@ -64,6 +64,7 @@ test("L4d TE2 on PR 1142: a possibility or condition is not a lapse; a reinstate
   assert.equal(r.state, "reinstated"); assert.equal(r.lapsedPrinted, "15 October 2026");
   assert.equal(st("Your policy lapsed on 15 October 2026.\nPolicies reinstated on 1 January 2027 need a health form.").state, "lapsed", "terms for policies in general (Critic)");
   assert.equal(st("Your policy lapsed on 15 October 2026.\nYour policy will be reinstated with effect from 1 February 2027 once the form is received.").state, "lapsed", "a date after today");
+  assert.equal(st("Your policy lapsed on 15 October 2026.\nIf your policy is reinstated on 1 November 2026, a form is needed.").state, "lapsed", "a condition (Critic LOW)");
 });
 test("L4e reinstatement advice on a lapse notice keeps the field's lapse; an actual reinstatement does not (TE2 on PR 1142)", () => {
   assert.equal(st(HEAD + "Policy status: LAPSED (15/10/2026)\nYou may apply to reinstate the policy within 2 years of the lapse date.\n").state, "lapsed");
