@@ -716,6 +716,11 @@ test("a premium a school, sponsor or union pays is named with that payer, never 
     "School Personal Accident\nPremium is paid by the school unless the pupil leaves.",
     "Group Life\nPremium: paid by the school.\nRider premium is paid by the union.",
     "School Personal Accident\nPremium is not paid by the school.",
+    // The payer must close its clause, and a cost passed back through fees or dues is the household's (Critic #1131).
+    "School Personal Accident\nPremium: paid by the school on behalf of parents.",
+    "School Personal Accident\nPremium is paid by the school and included in your fees.",
+    "School Personal Accident\nPremium: paid by the school. Parents reimburse the school each term.",
+    "Club Accident Cover\nPremium: paid by the association members through their dues.",
   ]) assert.equal(premiumPayer(no), null, no);
   // A payer outside the closed list is never guessed at.
   assert.equal(premiumPayer("Premium: paid by Riverside Academy Trust."), null);

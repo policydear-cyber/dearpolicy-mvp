@@ -290,10 +290,11 @@ export type TablePremiumDocument = { insurer: string | null; policyNumber?: stri
  * "Premiums are fully borne by your employer"), or as a label right after the word premium ("Premium: paid in full by the
  * employer.", TE2 round 50 #2), with nothing before it on its line ("Dependant premium:", "Rider premium:" are not; Critic PR 1041). Never one that hedges, shares or denies it ("not paid by", "unless", "if",
  * "part of", "employee contribution"): when unsure, nothing is said and the usual line stays (TE2 round 36 #2). */
-/** Who, other than the household, a document may say pays the premium: an employer, or a school, college, university,
+/** Who, other than the household, a document may say pays the premium, closing its clause ("paid by the school on behalf of
+ * parents", "by the association members through their dues" are not; Critic #1131): an employer, or a school, college, university,
  * scheme sponsor, union, association or club (TE2 round 66 #1: "Premium: paid by the school."). A closed list: any other
  * payer keeps the usual line. */
-const PAYER = String.raw`(?:the\s+|your\s+)?((?:scheme\s+|plan\s+)?sponsor|employer|school|college|university|(?:trade\s+)?union|association|club)\b`;
+const PAYER = String.raw`(?:the\s+|your\s+)?((?:scheme\s+|plan\s+)?sponsor|employer|school|college|university|(?:trade\s+)?union|association|club)\b\s*(?=[.;,\n]|$)`;
 const EMPLOYER_PAYS = new RegExp(String.raw`(?:\bpremiums?\b[^.;\n]{0,40}?\b(?:is|are)\s+|(?:^|\n)\s*premiums?\s*[:\-\u2013]\s*)(?:(?:fully|entirely|wholly)\s+)?(?:paid|borne|funded)\s+(?:in\s+full\s+|fully\s+|entirely\s+|wholly\s+)?by\s+${PAYER}`, "i");
 /** The same statement inside a run of joined text, where a table's lines run together: only to skip it in the payer vetoes,
  * never to decide that the employer pays. */
@@ -304,7 +305,7 @@ const EMPLOYER_HEDGE = /\b(?:not|no|unless|if|except|partly|partially|part|porti
  * for everyone on it: no employer-paid reason at all (TE2 #956). */
 const SELF_PAYS_PARTY = /\b(?:members?|member's|insured|life\s+assured|participants?|employees?|dependa?ents?|spouses?|child(?:ren)?|family|salary|payroll|insured\s+person|policyholder|you|your)\b/i;
 const PREMIUM_WORD = /\b(?:premiums?|costs?|contributions?|charges?)\b/i;
-const SELF_PAYS_ANY = /\b(?:own\s+(?:cost|expense|account)|your\s+(?:cost|expense)|deducted\s+from|payroll\s+deduction|salary\s+deduction|self-?funded|employee-?paid|voluntary)\b/i;
+const SELF_PAYS_ANY = /\b(?:own\s+(?:cost|expense|account)|your\s+(?:cost|expense)|deducted\s+from|payroll\s+deduction|salary\s+deduction|self-?funded|employee-?paid|voluntary|reimburs\w*|refund\w*|recharg\w*|fees?|dues|levy|levies|tuition|on\s+behalf)\b/i;
 /** A premium amount anywhere else in the document (PDF tables split label and figure across lines): "Premium for dependants:
  * S$420 a year", "Dependant cover: S$35 per month", "Top-up premium S$200 is deducted via GIRO" (TE2 #956). */
 // Any lettered or symbol currency, not only Singapore's: a UK school's "Dependant cover: £35 per month" vetoes too (TE2 round 66).
@@ -728,7 +729,7 @@ export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]>; lapsed?: Pro
 async function employerPaidDocuments(accountId: string): Promise<Map<string, string>> {
   const pages = await query<{ policy_id: string; text: string }>(
     `SELECT policy_id::text AS policy_id,text FROM policy_pages
-      WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* '(employer|school|college|universit|sponsor|union|association|club)')
+      WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* '\\m(employers?|schools?|colleges?|universit(y|ies)|sponsors?|unions?|associations?|clubs?)\\M')
       ORDER BY policy_id,page_number`, [accountId]);
   const byDoc = new Map<string, string[]>();
   for (const p of pages.rows) byDoc.set(p.policy_id, [...(byDoc.get(p.policy_id) ?? []), p.text]);
