@@ -4,6 +4,7 @@ import { GUIDES, LEARN_GROUPS, TERMS_PAGE, guideBySlug, learnCover, learnDate, r
 import { LearnNotice } from "@/components/learn-notice";
 import { LearnBlockView } from "@/components/learn/blocks";
 import { Pictogram } from "@/components/learn/pictogram";
+import { SHARE_IMAGE } from "@/lib/public-site/site";
 
 /** One knowledge-library page: a guide, or the A to Z of terms. Static text: no household data, no service calls. */
 export function generateStaticParams() {
@@ -21,7 +22,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     title,
     description: page.summary,
     alternates: { canonical: `/learn/${page.slug}` },
-    openGraph: { title, description: page.summary, url: `/learn/${page.slug}`, siteName: "DearPolicy", type: "article" },
+    openGraph: { title, description: page.summary, url: `/learn/${page.slug}`, siteName: "DearPolicy", type: "article", images: [SHARE_IMAGE] },
   };
 }
 

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SHARE_IMAGE } from "@/lib/public-site/site";
 import { GUIDES, LEARN_GROUPS, TERMS_PAGE, learnCover, learnSearchIndex, readMinutes, sourceNames } from "@/lib/learn/content";
 import type { LearnCover, LearnIcon } from "@/lib/learn/content";
 import { LearnNotice } from "@/components/learn-notice";
@@ -10,7 +11,7 @@ export const metadata = {
   title: "Learn the basics of insurance · DearPolicy",
   description: "Short, plain-English guides to how insurance works: deductibles, co-insurance, riders, claims, and Singapore schemes such as MediShield Life. Facts cite official sources only.",
   alternates: { canonical: "/learn" },
-  openGraph: { title: "Learn the basics of insurance · DearPolicy", description: "Short, plain-English guides to how insurance works, with Singapore schemes explained from official sources.", url: "/learn", siteName: "DearPolicy", type: "website" },
+  openGraph: { title: "Learn the basics of insurance · DearPolicy", description: "Short, plain-English guides to how insurance works, with Singapore schemes explained from official sources.", url: "/learn", siteName: "DearPolicy", type: "website", images: [SHARE_IMAGE] },
 };
 
 type Entry = { slug: string; title: string; summary: string; icon: LearnIcon; group: string; cover: LearnCover; meta: string; minutes?: number };
