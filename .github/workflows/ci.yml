@@ -324,6 +324,8 @@ jobs:
         run: npm run documents:printed-insurer-test
       - name: Home example questions are worded for the person shown
         run: npm run home:ask-examples-test
+      - name: Home counts waiting uploads per person
+        run: npm run home:waiting-for-person-test
       - name: Benefits page Try again says what it did
         run: npm run schedule:retry-outcome-test
       - name: Documents Read again shows when the card asks for it
