@@ -64,7 +64,7 @@ test("an empty household whose uploads could not be read is told so, whoever eac
 test("A person with nothing on file, while uploaded documents wait for an owner, is sent to choose whose they are", () => {
   const home = readFileSync("app/page.tsx", "utf8");
   const note = home.slice(home.indexOf("function PersonNothingYet"), home.indexOf("function EmptyPortfolio"));
-  assert.match(home, /waiting=\{isOwner\?data\?\.unclaimed\?\.length\?\?0:0\}/, "only a confirmed owner is sent there, never a member while the role loads");
+  assert.match(home, /waiting=\{isOwner\?waitingForPerson\(data\?\.unclaimed\?\?\[\],active\?\.id,data\?\.family\?\?\[\]\):0\}/, "only a confirmed owner is sent there, never a member while the role loads; only uploads that could be this person's (TE2 r64 #4)");
   assert.match(home, /const isOwner=useIsHouseholdOwner\(\);/);
   assert.match(note, /waiting for you to say whose \{waiting===1\?"it is":"they are"\}/, "singular and plural");
   assert.match(home, /className="section unclaimed-panel" id="whose-documents"/);
