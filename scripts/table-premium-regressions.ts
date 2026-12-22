@@ -738,6 +738,8 @@ test("a premium a school, sponsor or union pays is named with that payer, never 
     "School Accident\nPremium: paid by the school.\nThe school charges each family for this cover, which covers sports injuries.",
     "School Accident\nPremium: paid by the school.\nThis cover, which pays for injuries at school, is part of the term fees.",
     "School Accident\nPremium: paid by the school.\nThis cover covers sports injuries and is included in the term fees.",
+    "School Accident\nPremium: paid by the school.\nThis cover is paid for by parents.",
+    "Group Life\nPremium: paid by the employer.\nDependant cover is paid for by the employee.",
   ]) assert.equal(premiumPayer(no), null, no);
   // Fees elsewhere in the document, not about the premium, do not veto.
   assert.equal(premiumPayer("Group Hospital\nSurgical fees up to S$5,000\nPremium: paid by the employer."), "employer");

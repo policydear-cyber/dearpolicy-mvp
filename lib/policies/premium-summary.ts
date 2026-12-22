@@ -342,7 +342,7 @@ const TWO_RECURRING = new RegExp(`${RECURRING_AMOUNT.source}[\\s\\S]*?${RECURRIN
 /** Anything paid by or from someone the line does not show is the employer ("payable by the member", "borne by Mr Tan",
  * "deducted from your pay"); the insurer paying benefits ("payable by the insurer", "by the Company", "by us") is not a
  * payer of premium (Critic #956). */
-const OTHER_PAYER = /\b(?:paid|payable|borne|funded|deducted|recovered|collected|charged)\s+(?:in\s+full\s+|fully\s+)?(?:by|from)\s+(?!(?:the\s+|your\s+)?(?:(?:scheme\s+|plan\s+)?sponsor|employer|school|college|university|(?:trade\s+)?union|association|club|insurer|company|insurance\s+company)\b|us\b|we\b)\S/i;
+const OTHER_PAYER = /\b(?:paid|payable|borne|funded|deducted|recovered|collected|charged)\s+(?:for\s+)?(?:in\s+full\s+|fully\s+)?(?:by|from)\s+(?!(?:the\s+|your\s+)?(?:(?:scheme\s+|plan\s+)?sponsor|employer|school|college|university|(?:trade\s+)?union|association|club|insurer|company|insurance\s+company)\b|us\b|we\b)\S/i;
 /** Extra cover the household can add or buy: "Additional cover", "Dependant cover can be added", "optional top-up plan". */
 const EXTRA_COVER = /\b(?:additional|dependa?ants?|spouse|child(?:ren)?|top-?up|optional|voluntary)\b[^.;]{0,40}\b(?:cover|coverage|plan|benefits?)\b[^.;]{0,80}\b(?:pay\w*|paid|cost\w*|rates?|premiums?|charges?|added|buy|purchase\w*)\b/i;
 /** Any other line about a premium or what the household might pay or buy. The employer-paid reason is given only when the
