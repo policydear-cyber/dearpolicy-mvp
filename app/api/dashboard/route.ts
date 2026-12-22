@@ -30,6 +30,8 @@ import { lineBenefit } from "@/lib/coverage/line-benefit";
 import { homeCardShowsAmount, pickCoverByName, readablePolicyName } from "@/lib/coverage/home-card";
 import { notRenewedDocumentIds } from "@/lib/policies/policy-dates-load";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
+import { noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments } from "@/lib/coverage/not-started";
+import { singaporeDay } from "@/lib/benefit-table/dates";
 /** The document's own naming fields, read beside an on-file line or wording (documentName). */
 type OnFileDoc={doc_product:string|null;original_filename:string;doc_insurer:string|null;document_role:string|null;policy_number:string|null;doc_type:string|null};
 const ON_FILE_DOC_COLUMNS="p.product_name AS doc_product,p.original_filename,p.insurer AS doc_insurer,p.document_role,p.policy_number,p.policy_type AS doc_type";
@@ -107,7 +109,9 @@ export async function GET(request:NextRequest){
   for(const r of coverageRows.rows)docNames.set(r.policy_id,{product:r.document_product_name,insurer:r.insurer,key:r.policy_key});
   const sources=new Map<string,Map<string,string>>();
   const addSource=(category:string,key:string|null,...names:(string|null|undefined)[])=>{const n=names.map(x=>(x??"").replace(/\s+/g," ").trim()).find(readablePolicyName);if(!n)return;const m=sources.get(category)??sources.set(category,new Map()).get(category)!;const k=key??n.toLowerCase();if(!m.has(k))m.set(k,n);};
-  const docSource=(category:string,documentId:string|null|undefined,...names:(string|null|undefined)[])=>{const d=documentId?docNames.get(documentId):undefined;addSource(category,d?.key??null,d?.product,...names,d?.insurer);};
+  // The documents behind each tile, so a cover whose every document starts after today says when it starts (lib/coverage/not-started.ts).
+  const tileDocs=tileDocuments();
+  const docSource=(category:string,documentId:string|null|undefined,...names:(string|null|undefined)[])=>{noteTileDocument(tileDocs,category,documentId);const d=documentId?docNames.get(documentId):undefined;addSource(category,d?.key??null,d?.product,...names,d?.insurer);};
   for(const x of selected)docSource(x.category,x.policyId,x.productName);
   const coverageMap=new Map<string,{total:number|null;currency:string|null;count:number;policyNames:string[];displayAmount:string|null;derived:boolean;fromTable?:boolean;parts?:TilePart[];known?:KnownSum|null;planNote?:string|null}>();
   for(const category of new Set(selected.map(x=>x.category))){
@@ -173,20 +177,22 @@ export async function GET(request:NextRequest){
           entry.total=total; entry.displayAmount=null; entry.parts=parts; entry.known=known; entry.count=parts.length; entry.currency=total!=null?parts.find(p=>p.amount!=null)?.currency??null:null;
           entry.policyNames=[...new Set(parts.map(p=>p.name))]; coverageMap.set(category,entry);
           // The card names the policies of these parts only (a policy not listed among them is not named either).
-          sources.delete(category);
-          for(const p of parts){const same=lines.filter(l=>l.name===p.name);if(same.length){if(same.length===1)for(const id of same[0].documentIds)docSource(category,id,p.name);continue;}const c=coverDoc(p.name);if(c)docSource(category,c.source?.documentId,c.product,p.name);}
+          sources.delete(category);resetTileDocuments(tileDocs,category);
+          for(const p of parts){const same=lines.filter(l=>l.name===p.name);if(same.length){if(same.length===1)for(const id of same[0].documentIds)docSource(category,id,p.name);else for(const l of same)for(const id of l.documentIds)noteTileDocument(tileDocs,category,id);continue;}const c=coverDoc(p.name);if(c)docSource(category,c.source?.documentId,c.product,p.name);else noteTileDocument(tileDocs,category,null);}
           continue;
         }
         // A whole-policy kind (travel, savings, investment) is decided by the cover, not by a benefit's name: the same rule
         // for every page (lib/coverage/table-figures personKinds). A held cover with no linked row still counts.
         const kind=kinds.get(category);
         if(kind&&!coverageMap.has(category)){
-          for(const label of kind.current){const c=coverDoc(label);if(c)docSource(category,c.source?.documentId,c.product,label);}
+          for(const label of kind.current){const c=coverDoc(label);if(c)docSource(category,c.source?.documentId,c.product,label);else noteTileDocument(tileDocs,category,null);}
           coverageMap.set(category,{total:null,currency:null,count:kind.current.length,policyNames:kind.current.slice(0,2),displayAmount:rows.length?tableDisplay(rows):null,derived:false,fromTable:true,planNote:kind.note});
           continue;
         }
         if(!rows.length)continue;
         const cur=coverageMap.get(category); const display=tableDisplay(rows);
+        // Every row's own cover document stands behind the tile, even where a schedule line made it first.
+        for(const r of rows)noteTileDocument(tileDocs,category,(person?.covers??[]).find(c=>!!r.coverKey&&c.coverKey===r.coverKey)?.source?.documentId);
         // A confirmed total that leaves out a cover the table gives (a scheme's sum only its summary prints) is part of the
         // cover: the tile says Covered, never a part sum, and the table's own figure is not shown in its place either.
         if(cur&&cur.total!=null){if(!confirmedTotalComplete(rows,lines,held))cur.total=null;continue;}
@@ -244,13 +250,17 @@ export async function GET(request:NextRequest){
   const benefitUnmatched=unmatchedRows.rows.filter(r=>!notRenewed.has(r.policy_id)&&asBenefitLine(r,r.evidence_text));
   const held=await heldLines(query,accountId,active.id,benefitUnmatched);
   const heldCategories=new Map<string,number>();
-  benefitUnmatched.forEach((r,i)=>{const c=normalizeCoverageCategory(r.category);unmatchedLines.set(c,(unmatchedLines.get(c)??0)+1);noteDoc(c,r);if(held[i]){heldCategories.set(c,(heldCategories.get(c)??0)+1);if(!coverageMap.has(c))addSource(c,r.policy_number??r.policy_id,r.doc_product,r.doc_insurer,ownFileName(r.original_filename));}});
+  benefitUnmatched.forEach((r,i)=>{const c=normalizeCoverageCategory(r.category);unmatchedLines.set(c,(unmatchedLines.get(c)??0)+1);noteDoc(c,r);if(held[i]){heldCategories.set(c,(heldCategories.get(c)??0)+1);noteTileDocument(tileDocs,c,r.policy_id);if(!coverageMap.has(c))addSource(c,r.policy_number??r.policy_id,r.doc_product,r.doc_insurer,ownFileName(r.original_filename));}});
   const statusOf=(category:string)=>({covered:"covered",on_file:"on_file",not_found:"not_covered"} as const)[coverVerdict({proven:coverageMap.has(category)?1:0,unmatchedLines:unmatchedLines.get(category)??0,referenceOnly:referenceOnly.get(category)??0,held:heldCategories.get(category)??0})];
   const partial=(category:string)=>(unmatchedLines.get(category)??0)>0;
   // A partly confirmed cover's figure is sent only when it is one policy's one confirmed line: row.total can add policies
   // together, or be one of a policy's conflicting amounts (TE PR 542 F1), and neither is ever a cover's figure.
   const oneConfirmed=(category:string,row:{count:number;parts?:unknown[];policyNames:string[]}|undefined)=>partial(category)&&!!row&&homeCardShowsAmount({count:row.count,parts:row.parts??null,policyNames:row.policyNames,reviewRequired:conflictCategories.has(category)});
-  const categories=COVERAGE_CATEGORIES.map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,sources:statusOf(category)==="covered"?[...(sources.get(category)?.values()??[])]:[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
+  // A cover whose every document prints a start after today says when it starts, never "Covered" (TE2 round 67 #2).
+  const tileDocIds=[...new Set([...tileDocs.docs.values()].flatMap(s=>[...s]))];
+  const startRows=tileDocIds.length?await query<{id:string;effective_date:string|null}>(`SELECT id::text,effective_date::text FROM policies WHERE account_id=$1 AND id=ANY($2::uuid[]) AND ${activePredicate()}`,[accountId,tileDocIds]):{rows:[]};
+  const notStarted=notStartedCategories(tileDocs,new Map(startRows.rows.map(r=>[r.id,r.effective_date])),singaporeDay(new Date()));
+  const categories=COVERAGE_CATEGORIES.map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,sources:statusOf(category)==="covered"?[...(sources.get(category)?.values()??[])]:[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
 
   // The premiums Home counts, from the same computation Payments shows (lib/policies/counted-premiums.ts).
   const premiums=await countedPremiums(accountId,{id:active.id,display_name:active.display_name,preferred_name:null,relationship:active.relationship},tableCovers);
