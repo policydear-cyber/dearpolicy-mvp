@@ -66,6 +66,8 @@ jobs:
 
       - name: Patronymic name suite (a name with or without bin/binti/a/l is the same person)
         run: npm run policies:patronymic-name-test
+      - name: A printed name with an initial is offered as the one person it fits, never linked on its own
+        run: npm run family:initial-suggestion-test
 
       - name: Page check suite (rows wrapped or split by either reading are confirmed only word for word)
         run: npm run documents:layout-wrapped-labels-test
@@ -190,6 +192,8 @@ jobs:
         run: npm run family:undo-not-family-test
       - name: Removing someone still on a document names it and links to it
         run: npm run family:remove-linked-test
+      - name: Honorific is not part of a name
+        run: npm run family:honorific-test
       - name: A cover its schedule marks not in force says so on Coverage and in chat, and is not counted on Home or in the Payments total
         run: npm run benefit-table:not-in-force-test
       - name: Coverage says a person's document is still being read, not that no cover is shown
@@ -201,8 +205,13 @@ jobs:
         run: npm run documents:household-currency-test
       - name: ISO currency code figures
         run: npm run documents:iso-code-figure-test
+
+      - name: Rupee figure suite (lakh and crore grouping, Rs. and INR beside the figure)
+        run: npm run documents:rupee-figure-test
       - name: A premium printed under a table heading that says "premium" is kept by the fact check
         run: npm run documents:premium-heading-test
+      - name: A medical scheme's member lines with a title and a cover after the name keep the certificate
+        run: npm run documents:scheme-member-role-test
       - name: A letterhead insurer is never a line of a table, or a person's label such as "Life Assured:"
         run: npm run documents:letterhead-insurer-test
       - name: Plans (Free, Plus, Family) limits, Stripe webhook and pricing section (PGlite, fake Stripe)
@@ -218,6 +227,8 @@ jobs:
         run: npm run policies:folder-view-test
       - name: Policy dates (end dates, proof of renewal)
         run: npm run policies:dates-test
+      - name: A policy status field that says lapsed is read by chat
+        run: npm run chat:status-field-lapse-test
       - name: A cover that has not started yet says when it starts, never Covered
         run: npm run coverage:not-started-test
       - name: Home view (nothing on file, waiting documents, never not covered)
@@ -269,6 +280,8 @@ jobs:
         run: npm run chat:peso-mark-chat-test
       - name: Chat currency marks test
         run: npm run chat:currency-marks-chat-test
+      - name: A printed line with any currency or a tax rate is never taken for scanner noise
+        run: npm run chat:scanned-text-test
       - name: A shared link shows the large preview image
         run: npm run public-site:share-preview-test
       - name: The terms of use are ready and stay unpublished with the privacy notice
@@ -337,6 +350,9 @@ jobs:
         run: npm run format:premium-each-payment-test
       - name: Home counts waiting uploads per person
         run: npm run home:waiting-for-person-test
+
+      - name: Named waiting suite (a name that may be this person's, waiting on the owner, is said on their empty Home)
+        run: npm run home:named-waiting-test
       - name: Benefits page Try again says what it did
         run: npm run schedule:retry-outcome-test
       - name: Documents Read again shows when the card asks for it

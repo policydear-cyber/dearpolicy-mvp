@@ -32,7 +32,7 @@ test("I3 a figure with a multiplier word after it is never the amount on its own
   for (const [text, value] of [
     ["Sum assured S$1.5 million", 1.5], ["US$2 mn limit", 2], ["S$500k cover", 500], ["Cover ₹10 lakh", 10], ["Cover ₹10 thousand", 10],
     ["Sum insured INR 10 lakh", 10], ["Sum insured 2 lakh EUR 3", 2], ["Limit S$3 bn", 3], ["Limit 1.500 m EUR", 1.5], ["Limit 1.500 EUR m", 9],
-    ["Cover CAD 2 million", 2], ["Cover S$5 K", 5], ["Cover S$10 crores", 10], ["Cover S$4 hundred", 4],
+    ["Cover CAD 2 million", 2], ["Cover S$5 K", 5], ["Cover S$10 crores", 10], ["Cover S$4 hundred", 4], ["Cover USD 2 mil", 2], ["Had RM2 juta", 2], ["Cover S$2 MILLION", 2],
   ] as const) assert.equal(moneyPrinted(text, value), false, text);
   // Words that only start with a multiplier's letters still confirm the figure.
   for (const [text, value] of [["Premium S$500 monthly", 500], ["Premium S$1,200 meets the minimum", 1200], ["Cover S$5,000 kept", 5000]] as const)

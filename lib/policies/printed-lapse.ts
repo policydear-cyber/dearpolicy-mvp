@@ -25,6 +25,8 @@ const STATUS_LAPSED = /(?:^|[\n.;]\s*)(?:(?:policy|plan|contract|cover(?:age)?)\
 const BARE_STATUS = /^[ \t]*status\s*[:\-–]?\s*lapsed\b/i;
 const BARE_STATUS_ANY = /^[ \t]*status\b\s*[:\-–]/gim;
 const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
+const IN_FORCE_STATUS = /(?:(?:policy|plan|contract|cover(?:age)?)\s+status\s*[:\-–]?\s*(?:in[\s-]?force|active|current)\b)|\(\s*in[\s-]?force\s*\)/i;
+const RIDER_PART = /\b(?:riders?|supplementary|add-?on)\b/i;
 const PART_OF_POLICY = /\b(?:riders?|benefits?|supplementary|add-?on)\b/i;
 const PART_AFTER = /\b(?:in\s+respect\s+of|for|as\s+(?:regards|to)|only|in\s+relation\s+to)\s+(?:(?:the|its|your|this|any|each)\s+)?(?:(?!and\b)[\w'-]+\s+){0,3}?(?:riders?|benefits?|supplementary|add-?on)\b/i;
 const CONDITIONAL = /\b(?:if|when|whenever|once|should|unless|in\s+the\s+event)\b/i;
@@ -112,13 +114,31 @@ export function printedPolicyLapse(pages: { page: number; text: string }[]): Pri
 function bareStatusLine(pages: { page: number; text: string }[], bare: RegExp): string | undefined {
   const all = pages.flatMap((p) => joined(p.text).match(BARE_STATUS_ANY) ?? []);
   if (all.length !== 1) return undefined;
+  // The document also prints the policy's own status as in force ("Policy status: In force", "Basic plan: X (in force)"):
+  // the bare status line is a part's (Critic on PR 1146).
+  if (pages.some((p) => IN_FORCE_STATUS.test(p.text))) return undefined;
   for (const p of pages) {
     const lines = joined(p.text).split("\n");
     const i = lines.findIndex((l) => bare.test(l));
     if (i < 0) continue;
     // Every line above it on its page, blank lines included (a rider's heading over a blank line is still its heading),
     // and the status line's own words ("(rider premium not paid)"): any rider, benefit, supplementary or add-on refuses it.
-    if (PART_OF_POLICY.test(lines[i]) || lines.slice(0, i).some((l) => PART_OF_POLICY.test(l))) return undefined;
+    // The policy's own benefit rows above it ("Benefit limit: RM 50,000", "Sum assured (death benefit): RM 200,000") are
+    // its schedule, not a part's status (TE2 on PR 1139). "Benefit" still refuses it in its own block (back to the blank line
+    // above), unless that line is a "label: figure" row, and as the nearest heading above it past any figure rows
+    // ("Hospital Income Benefit" over "Daily benefit RM200"; Critic on PR 1146). A rider, supplementary or add-on anywhere
+    // above refuses it.
+    const above = lines.slice(0, i);
+    const blockStart = above.map((l) => !l.trim()).lastIndexOf(true) + 1;
+    // Excused: a "label: figure" row, the policy's own name under its label ("Plan: Family Benefit Plan"), and the
+    // policy's own benefits table heading ("Benefits", "Schedule of benefits"; TE2 on PR 1146).
+    const labelFigure = (l: string) => /:[^:]*\d/.test(l) || /^\s*(?:plan|product|policy|contract)(?:\s+name)?\s*[:\-–]/i.test(l)
+      || /^\s*(?:(?:schedule|table|summary)\s+of\s+)?benefits?(?:\s+(?:schedule|table|summary))?\s*:?\s*$/i.test(l);
+    // Figure rows are passed over; the policy's own number line ("Policy no. SH-7781") is a heading of the policy's.
+    const heading = [...above].reverse().find((l) => l.trim() && (!/\d/.test(l) || /\b(?:policy|plan|contract|certificate)\s+(?:no|number)\b/i.test(l)));
+    if (PART_OF_POLICY.test(lines[i]) || above.some((l) => RIDER_PART.test(l))
+      || above.slice(blockStart).some((l) => PART_OF_POLICY.test(l) && !labelFigure(l))
+      || (!!heading && PART_OF_POLICY.test(heading) && !labelFigure(heading))) return undefined;
     return lines[i];
   }
   return undefined;
