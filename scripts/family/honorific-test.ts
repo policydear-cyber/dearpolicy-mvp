@@ -10,11 +10,11 @@ function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) 
 
 test("H1 a leading title is dropped", () => {
   for (const [printed, name] of [["Mr. Arjun Rao", "Arjun Rao"], ["MRS ANITA RAO", "ANITA RAO"], ["Smt. Lata Devi Rao", "Lata Devi Rao"],
-    ["Master Dev Rao", "Dev Rao"], ["Ms Priya Rao", "Priya Rao"], ["Shri Vijay Rao", "Vijay Rao"], ["Dr. Meena Rao", "Meena Rao"], ["Mdm Lim Siew Hoon", "Lim Siew Hoon"], ["Encik Yusof bin Hassan", "Yusof bin Hassan"], ["Puan Aminah binti Ali", "Aminah binti Ali"], ["Haji Ahmad bin Ali", "Ahmad bin Ali"], ["Dato' Seri Ali", "Seri Ali"], ["Hjh. Siti binti Omar", "Siti binti Omar"]] as const)
+    ["Master Dev Rao", "Dev Rao"], ["Ms Priya Rao", "Priya Rao"], ["Shri Vijay Rao", "Vijay Rao"], ["Dr. Meena Rao", "Meena Rao"], ["Mdm Lim Siew Hoon", "Lim Siew Hoon"], ["Encik Yusof bin Hassan", "Yusof bin Hassan"], ["Puan Aminah binti Ali", "Aminah binti Ali"], ["Haji Ahmad bin Ali", "Ahmad bin Ali"], ["Dato' Seri Ali", "Seri Ali"], ["Hjh. Siti binti Omar", "Siti binti Omar"], ["En. Yusof bin Ali", "Yusof bin Ali"], ["Pn. Aminah binti Ali", "Aminah binti Ali"]] as const)
     assert.equal(withoutLeadingHonorific(printed), name, printed);
 });
 test("H2 never a word inside the name, a name that only starts with a title's letters, or a bare title", () => {
-  for (const printed of ["Arjun Rao Mr", "Mrinal Rao", "Drew Tan", "Mistry Rao", "Masterson Lee", "Mr.", "Mr", "Smita Rao", "Rao, Mr. Arjun", "Tan Wei Jie", "Enid Lim", "Cikgu Ali", "Datoxx Lee"])
+  for (const printed of ["Arjun Rao Mr", "Mrinal Rao", "Drew Tan", "Mistry Rao", "Masterson Lee", "Mr.", "Mr", "Smita Rao", "Rao, Mr. Arjun", "Tan Wei Jie", "Enid Lim", "Cikgu Ali", "Datoxx Lee", "En Lai Ong", "Pn Ong"])
     assert.equal(withoutLeadingHonorific(printed), printed, printed);
 });
 test("H3 Documents: the match note compares the name without its title, so the person's own name is not 'matched by part'", () => {
