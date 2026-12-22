@@ -18,6 +18,7 @@ import { WAIVER_RIDER_NOTE, namesWaiverRider } from "@/lib/documents/waiver-ride
 import { PERSONAL_AUTHORITY_ROLES, formNamePrinted, formNames } from "@/lib/documents/intelligence";
 import { NOT_CHECKED } from "@/lib/documents/layout-check";
 import { thousandsStyle } from "@/lib/documents/currency-misread";
+import { PESO_P } from "@/lib/documents/peso-mark";
 import { amountAppears, documentDateFrom, locatePassage, looksLikeInjectedInstruction, nameAppears, parsePrintedDate, printedDateMatches, printedDates } from "@/lib/documents/evidence";
 
 type Page = { pageNumber: number; text: string; imageCurrency?: string; imageCurrencies?: string[] };
@@ -28,11 +29,6 @@ const nameKey = (value: string) => norm(value).replace(/[^a-z0-9]+/g, " ").trim(
 // Figures
 // ---------------------------------------------------------------------------
 const CURRENCY_MARK = String.raw`(?:S\$|SG\$|US\$|HK\$|A\$|(?<![A-Za-z])(?:SGD|USD|HKD|AUD|RM|MYR|PHP|EUR|GBP)(?![A-Za-z])|₱|€|£|\$)`;
-/** The everyday Philippine peso mark, a capital "P" right before a figure ("P150,000", "P 1,500.00"; TE2 on PR 1101:
- * an HMO certificate's cover was never confirmed). Case-sensitive, never inside a word or a number, and only before a
- * figure grouped in thousands or printed with centavos, so "P1", "P.12" or "Plan 2" (a page, a part, a plan) is never one, nor a P labelled by the word before it ("Page P1,000",
- * "Part P 1,500.00"; Critic on PR 1104). */
-const PESO_P = String.raw`(?<![A-Za-z0-9.,])(?<!\b(?:[Pp]age|[Pp]art|[Ss]ection|[Pp]lan|[Ll]evel|[Oo]ption|[Cc]lause|[Ii]tem|[Tt]able|[Cc]lass|PAGE|PART|SECTION|PLAN|LEVEL|OPTION|CLAUSE|ITEM|TABLE|CLASS)[ \u00a0]+)P(?=[ \u00a0]?(?:\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+\.\d{2})(?![\d,]))[ \u00a0]?`;
 /** A capital code run on from a lower-case word, with its figure right after: the space a PDF's text layer lost between
  * two table cells ("Sum InsuredSGD 100,000"). Matched case-sensitively, so a word that merely ends in a code's letters
  * ("Term 20", "TERM 20", "fraud 10") is never one (Critic #421 (1)). */
