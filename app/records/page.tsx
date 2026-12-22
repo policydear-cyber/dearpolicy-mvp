@@ -1,5 +1,6 @@
 "use client";
 
+import { eachPaymentPeriod } from "@/lib/format/premium-each-payment";
 import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -24,7 +25,7 @@ const premiumMoney=(i:CountedPremium,v:number)=>formatMoney(v,i.currencyStated==
 
 function PremiumRow({ item, once }: { item: CountedPremium; once?: boolean }) {
   return <div className="premium-breakdown-row"><div className="payment-brand">{(shownInsurer(item.insurer)??"IN").slice(0,2).toUpperCase()}</div><div><strong>{item.product_name??shownInsurer(item.insurer)??"Insurance policy"}</strong><span>{premiumRowDetail(item)}</span></div>
-    <div className="premium-breakdown-value">{once?<><strong>{premiumMoney(item,item.amount)}</strong><span>paid once</span></>:<><strong>{premiumMoney(item,item.monthly)}<small>/mo</small></strong><span>{premiumMoney(item,item.annual)} / year</span></>}</div></div>;
+    <div className="premium-breakdown-value">{once?<><strong>{premiumMoney(item,item.amount)}</strong><span>paid once</span></>:eachPaymentPeriod(item)?<><strong>{premiumMoney(item,item.total)}<small> {eachPaymentPeriod(item)}</small></strong><span>{premiumMoney(item,item.annual)} / year</span></>:<><strong>{premiumMoney(item,item.monthly)}<small>/mo</small></strong><span>{premiumMoney(item,item.annual)} / year</span></>}</div></div>;
 }
 
 // A premium paid monthly gives an exact monthly figure; one paid yearly, quarterly or half-yearly gives its year's
@@ -124,7 +125,7 @@ export default function RecordsPage() {
       {!allEmpty&&people?.map((person)=><PersonPremiums person={person} step={role} people={people} key={person.id}/>)}
       {/* Said once for the page, not under each person with a premium paid once (TE2 round 53 #4). */}
       {!allEmpty&&people?.some(person=>person.premiums.oneOff.length>0)&&<p className="note" data-testid="premiums-once-note">A premium paid once is listed but not counted in the monthly or yearly cost.</p>}
-      {!allEmpty&&people?.some(person=>spreadsOverYear(person.premiums))&&<p className="note" data-testid="premiums-spread-note">Premiums paid yearly, half-yearly or quarterly are spread over 12 months in the monthly figure.</p>}
+      {!allEmpty&&people?.some(person=>spreadsOverYear(person.premiums))&&<p className="note" data-testid="premiums-spread-note">Premiums not paid monthly are spread over 12 months in the monthly total.</p>}
       {/* Nobody has a premium on file yet (a new household): the next step is said once, not under each person. */}
       {/* Nobody has a premium on file yet (a new household): one card says so and gives the next step once, instead of a
           heading per person each saying "No premium found yet." (Live sweep, 15 Dec). Never says anyone has no cover. */}
