@@ -3,7 +3,7 @@
  *   node --import tsx scripts/policies/reference-link-note-test.ts */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { isMatchedWording, referenceLinkLine } from "../../lib/policies/reference-link-note";
+import { isMatchedWording, matchedKind, referenceLinkLine } from "../../lib/policies/reference-link-note";
 
 let passed = 0; const failures: string[] = [];
 const test = (name: string, fn: () => void) => { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${(e as Error).message}`); } };
@@ -17,11 +17,16 @@ test("every other kind, or one not known, is not called wording (Critic on PR 10
 });
 test("the open picker's line", () => {
   assert.equal(referenceLinkLine("policy_wording", ["Aiko Tanaka"]), "Also available as matching wording for Aiko Tanaka.");
+  // A product summary, guide, brochure or illustration is product information, never "wording" (TE2 round 65).
+  for (const role of ["product_summary", "benefit_guide", "brochure", "policy_illustration"]) {
+    assert.equal(matchedKind(role), "product information", role);
+    assert.equal(referenceLinkLine(role, ["Aiko Tanaka"]), "Also available as matching product information for Aiko Tanaka.", role);
+  }
   assert.equal(referenceLinkLine("premium_receipt", ["Aiko Tanaka", "Ren Tanaka"]), "Also used for Aiko Tanaka, Ren Tanaka.");
 });
 test("the Documents card uses the role, not a fixed wording note", () => {
   const page = readFileSync("app/policies/page.tsx", "utf8");
-  assert.match(page, /isMatchedWording\(policy\.document_role\) && <small className="covers-plan-note"> · as the wording for their plan<\/small>/);
+  assert.match(page, /isMatchedWording\(policy\.document_role\) && <small className="covers-plan-note"> · as \{matchedKind\(policy\.document_role\) === "wording" \? "the wording" : "product information"\} for their plan<\/small>/);
   assert.match(page, /referenceLinkLine\(policy\.document_role, referenceLinks\)/);
   assert.doesNotMatch(page, /Also available as matching wording for \{/);
 });

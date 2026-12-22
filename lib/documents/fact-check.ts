@@ -200,12 +200,18 @@ const DATE_LABELS: [Exclude<PrintedDateKind, "unlabelled">, RegExp][] = [
   ["end", /\b(?:until|till|through|valid\s+(?:till|until|to)|to)\b/gi],
   ["period", /\b(?:period\s+of\s+(?:insurance|cover)|cover\s+period|policy\s+period|insured\s+period|period)\b/gi],
 ];
-/** "Cover ends at age 65 (14 June 2052)": the age a cover ends at is part of its end label, never a date-of-birth label. Only
- * after an end word, and never on a premium's own term ("Premium payable to age 65"): TE2 round 64. */
-const AGE_AT_END = /(\b(?:ends?|ending|expir\w*|until|till)\b[^.;:\n]{0,24}?)\bage\s+\d{1,3}\b/gi;
-const PREMIUM_TERM = /\b(?:premiums?|contributions?|payable|payments?)\b/i;
+/** "Cover ends at age 65 (14 June 2052)", "Expiry: at age 70, …", "Cover to age 65 - …", "Benefit payable to age 65 (…)": the
+ * age a cover or its benefit ends at is part of its end label, never a date-of-birth label. Only after an end word (or "to"
+ * right after a cover, policy, term or benefit word), and never on a premium's own term ("Premium payable to age 65",
+ * "Pay term: until age 65"): TE2 round 64, accuracy loop #1123 cases. "Child covered to age 25 (date)" is not an end. */
+const AGE_AT_END = /(\b(?:ends?|ending|expir\w*|until|till|(?:cover|policy|term|(?:benefits?|income)(?:\s+payable)?)\s*:?\s*to)\b(?:\s*:)?[^.;:\n]{0,24}?)\bage\s+\d{1,3}\b/gi;
+const PREMIUM_TERM = /\b(?:premiums?|contributions?|payments?|pay(?:ing)?\s+term|pays?)\b/i;
+/** A child's, dependant's or spouse's own cover age ("Child cover to age 25 (date)") is not the policy's end (Critic, PR 1126). */
+const OTHER_LIFE_TERM = /\b(?:child(?:ren)?|kids?|dependants?|dependents?|spouses?|partners?)\b/i;
+const OWN_PAYABLE = /\b(?:benefits?|cover|income)\s+payable\b/i;
+const premiumTerm = (label: string) => PREMIUM_TERM.test(label) || OTHER_LIFE_TERM.test(label) || (/\bpayable\b/i.test(label) && !OWN_PAYABLE.test(label));
 function labelKind(rawLabel: string): PrintedDateKind {
-  const label = PREMIUM_TERM.test(rawLabel) ? rawLabel : rawLabel.replace(AGE_AT_END, "$1");
+  const label = premiumTerm(rawLabel) ? rawLabel : rawLabel.replace(AGE_AT_END, "$1");
   let best: { kind: PrintedDateKind; end: number } | null = null;
   for (const [kind, re] of DATE_LABELS) for (const m of label.matchAll(re)) {
     const end = (m.index ?? 0) + m[0].length;
@@ -364,7 +370,7 @@ export function titleRoles(pages: Page[], productNames: (string | null | undefin
   if (/\b(?:policy\s+)?schedule\b(?!\s+of\s+benefits)|\bpolicy\s+(?:information\s+page|contract)\b/i.test(t.replace(/\bcertificate\s+and\s+schedule\b/gi, "certificate"))) out.add("personal_schedule");
   return out;
 }
-const SUMMARY_SHEET = /\b(?:insurance\s+)?product\s+information\s+document\b|\bkey\s+(?:facts|information\s+document)\b|\bproduct\s+disclosure\s+sheet\b/i;
+const SUMMARY_SHEET = /\b(?:insurance\s+)?product\s+information\s+document\b|\bkey\s+(?:facts|information\s+document)\b|\bproduct\s+disclosure\s+(?:sheet|statement)\b/i;
 const CERTIFICATE_HEADING = /(?<!\b(?:medical|birth|death|marriage|doctor['’]?s?|discharge|vaccination|completion|tax|share|stock|training|attendance|warranty|ownership|registration)[\s-]+)\bcertificate\b(?!\s+(?:of\s+(?:incapacity|attendance|completion|origin|title|registration)))/i;
 /** A role the reader chose that the document's own wording cannot carry is not kept. */
 /** A form's blank field ("Name of insured person: ________", "Policy number: ..........", "Date of birth: [   ]") prints a
@@ -422,6 +428,7 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   // The standard summary sheets of other markets keep a summary the reader chose: the EU "Insurance Product Information
   // Document", UK "Key Facts", Malaysia's "Product Disclosure Sheet", a "Key Information Document" (TE2 round 55 #2). Only
   // here, never as a title kind: a personal schedule that opens with a "Key Facts" box stays a schedule (Critic, PR 1072).
+  // Australia's "Product Disclosure Statement" too (TE2 round 65).
   if (role === "product_summary" && SUMMARY_SHEET.test(fullText) && !particulars && !titled.has("personal_schedule") && !titled.has("certificate")) return role;
   if (titled.size) return titled.has(role) ? role : null;
   let text = fullText;

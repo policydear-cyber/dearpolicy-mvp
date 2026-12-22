@@ -17,6 +17,16 @@ test("a personal schedule that opens with a Key Facts box stays a schedule (Crit
   assert.equal(plausibleRole("personal_schedule", "Harbour Care\nKey Facts\nPolicyholder: Mei Tan\nPolicy No. P12345\nSum assured S$100,000\nPremium S$500 annual"), "personal_schedule");
   assert.equal(plausibleRole("certificate", "Harbour Care Certificate of Insurance\nKey Facts\nLife Assured: Mei Tan\nPolicy No. P12345"), "certificate");
 });
+test("an Australian Product Disclosure Statement summary that says it is not a schedule stays a summary (TE2 round 65)", () => {
+  const pds = "Wattle Insurance\nAccident Plus\nProduct Disclosure Statement summary\nThis summary is not your policy schedule. Read the full PDS before you buy.\nBroken bones: up to $3,000 for each adult";
+  assert.equal(plausibleRole("product_summary", pds, [{ pageNumber: 1, text: pds }], ["Accident Plus"]), "product_summary");
+  assert.equal(plausibleRole("personal_schedule", pds, [{ pageNumber: 1, text: pds }], ["Accident Plus"]), null, "and is never a schedule");
+  assert.equal(plausibleRole("product_summary", "Wattle Insurance\nProduct Disclosure Statement\nAccident Plus\nWhat is covered? Broken bones up to $3,000."), "product_summary");
+});
+test("a schedule that points to itself as \"your policy schedule\" keeps its kind", () => {
+  const s = "Accident Plus Policy Schedule\nThis is your policy schedule.\nPolicyholder: Thanh Nguyen\nPolicy No. AP-55123\nPremium A$38.40 a fortnight";
+  assert.equal(plausibleRole("personal_schedule", s, [{ pageNumber: 1, text: s }], ["Accident Plus"]), "personal_schedule");
+});
 test("a blank claim form keeps its role", () => {
   const form = "Lindenhof Claim Form\nName of insured person: ______________________\nPolicy number: ______________\nDate of birth: [   ]   Signature: ..........\nDescribe what happened:";
   assert.equal(plausibleRole("claim_form", form), "claim_form");
