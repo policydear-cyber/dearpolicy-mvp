@@ -4,7 +4,7 @@
  *   npm run -s premiums:premium-page-missing-test */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { missingPageParts, premiumOnMissingPage } from "../../lib/policies/premium-page-missing";
+import { missingPageParts, partialCopy, partialCopyParts, premiumOnMissingPage } from "../../lib/policies/premium-page-missing";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -32,11 +32,27 @@ test("PM2 never when that page is on file, with no page count, past the count, o
   assert.equal(premiumOnMissingPage([page(1, "Premium terms: see page 3 in the Product Summary\nPage 1 of 3")]), null, "in the summary");
   assert.equal(premiumOnMissingPage([page(1, "Premium: see page 3 of this schedule\nPage 1 of 3")]), 3, "of this schedule");
 });
+test("PM4 a copy that stops short of its own page count says which pages are on file (TE2 round 74 #5)", () => {
+  assert.deepEqual(partialCopy([page(1, "HOME GUARD\nPage 1 of 2")]), { have: [1], total: 2 });
+  assert.deepEqual(partialCopy([page(1, "Page 1 of 4"), page(2, "Page 3 of 4")]), { have: [1, 3], total: 4 });
+  assert.deepEqual(partialCopy([page(1, "Page 2 of 3")]), { have: [2], total: 3 }, "the printed number, not the upload position");
+  assert.deepEqual(partialCopyParts([{ name: "Home Guard", have: [1], total: 2 }]), ["Home Guard: no premium could be confirmed, and only page 1 of 2 is on file"]);
+  assert.deepEqual(partialCopyParts([{ name: "Home Guard", have: [1, 3], total: 4 }]), ["Home Guard: no premium could be confirmed, and only pages 1 and 3 of 4 are on file"]);
+});
+test("PM5 never when every page is on file, with no count, two different counts, or a one-page document", () => {
+  assert.equal(partialCopy([page(1, "Page 1 of 2"), page(2, "Page 2 of 2")]), null);
+  assert.equal(partialCopy([page(1, "Page 1 of 2\nPage 2 of 2")]), null, "both printed on one stored page");
+  assert.equal(partialCopy([page(1, "HOME GUARD SCHEDULE")]), null, "no count");
+  assert.equal(partialCopy([page(1, "Page 1 of 2\nAppendix page 1 of 5")]), null, "two counts");
+  assert.equal(partialCopy([page(1, "Page 1 of 1")]), null);
+  assert.equal(partialCopy([]), null);
+});
 test("PM3 the note says it plainly, and the summary uses it", () => {
   assert.deepEqual(missingPageParts([{ name: "Home Plus", page: 3 }]), ["Home Plus: its premium is printed on page 3, which is not on file"]);
   const summary = readFileSync("lib/policies/premium-summary.ts", "utf8");
   assert.match(summary, /memo\.pointedPages \?\?= premiumPointerPages\(accountId\)/);
-  assert.match(summary, /const unconfirmed = missing\.filter\(\(name\) => !missingPage\.has\(name\)\)/);
+  assert.match(summary, /const unconfirmed = missing\.filter\(\(name\) => !missingPage\.has\(name\) && !missingPart\.has\(name\)\)/);
+  assert.match(summary, /memo\.pageCounts \?\?= printedPageCounts\(accountId\)/);
 });
 
 for (const f of failures) console.error("FAIL", f);
