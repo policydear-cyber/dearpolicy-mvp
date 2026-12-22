@@ -23,6 +23,14 @@ test("PM2 never when that page is on file, with no page count, past the count, o
   assert.equal(premiumOnMissingPage([page(1, "Premium: see page 5\nPage 1 of 3")]), null, "past the count");
   assert.equal(premiumOnMissingPage([page(1, "Premium: see page 2\nPremium tax: see page 3\nPage 1 of 3")]), null, "two pages");
   assert.equal(premiumOnMissingPage([page(1, "Claims: see page 3\nPage 1 of 3")]), null, "not about the premium");
+  // The stored number is the upload's position: pages 2 and 3 uploaded as a 2-page file (Critic on #1166).
+  assert.equal(premiumOnMissingPage([page(1, "Page 2 of 3\nPremium details: see page 3"), page(2, "Page 3 of 3\nAnnual premium AED 2,140.00")]), null, "page 3 printed on file");
+  assert.equal(premiumOnMissingPage([page(1, "Page 2 of 3\nPremium details: see page 3")]), 3, "only page 2 on file");
+  // A pointer into another document.
+  assert.equal(premiumOnMissingPage([page(1, "Premium waiver: see page 3 of the Policy Wording\nPage 1 of 3")]), null, "of the wording");
+  assert.equal(premiumOnMissingPage([page(1, "Premium terms: see page 3 of your policy booklet\nPage 1 of 3")]), null, "of your booklet");
+  assert.equal(premiumOnMissingPage([page(1, "Premium terms: see page 3 in the Product Summary\nPage 1 of 3")]), null, "in the summary");
+  assert.equal(premiumOnMissingPage([page(1, "Premium: see page 3 of this schedule\nPage 1 of 3")]), 3, "of this schedule");
 });
 test("PM3 the note says it plainly, and the summary uses it", () => {
   assert.deepEqual(missingPageParts([{ name: "Home Plus", page: 3 }]), ["Home Plus: its premium is printed on page 3, which is not on file"]);
