@@ -1,0 +1,43 @@
+/** A policy that prints its term in words ("Cover: whole life") instead of an end date is said as printed on Home and on Life
+ * stages, never "End date not printed … a schedule or renewal notice that prints the date would show it here" (TE2 round 74
+ * #3). Invented household and insurer. Pure; no database, no network.
+ *   npm run -s policies:lifetime-term-test */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { printedLifetimeTerm } from "@/lib/policies/lifetime-term";
+import { lifeStages } from "@/lib/policies/life-stages";
+import type { PolicyDate } from "@/lib/policies/policy-dates";
+
+let passed = 0; const failures: string[] = [];
+function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
+const day = (iso: string) => Date.parse(iso + "T00:00:00Z") / 86_400_000;
+const date = (key: string, name: string, extra: Partial<PolicyDate> = {}): PolicyDate => ({ key, name, insurer: "Harbourline Assurance", state: "no_date", documentIds: [key],
+  endsOn: null, endsText: null, source: null, daysLeft: null, startedOn: null, sooner: [], renewal: null, ...extra });
+
+test("LT1 a labelled whole-life or lifetime term on its own line is read", () => {
+  for (const t of ["Cover: whole life", "Policy term: Whole of life", "Coverage period - lifetime", "Term: Whole Life.", "Schedule\nCover: whole life\nSum assured: ¥5,000,000"])
+    assert.equal(printedLifetimeTerm([t]), "Whole life", t);
+});
+test("LT2 never a product name, prose, a mixed line or the premium term", () => {
+  for (const t of ["Product: Whole Life Plus", "This whole life plan pays on death", "Cover: whole life and critical illness", "Premium term: whole life", "Premium payment term: to age 65", "Cover: to age 99"])
+    assert.equal(printedLifetimeTerm([t]), null, t);
+});
+test("LT3 Life stages says it as printed, keeps it in place in every stage, and never as 'end not printed'", () => {
+  const r = lifeStages({ dates: [date("wl", "Sakura Whole Life", { lifeTerm: "Whole life" }), date("ci", "Crisis Cover")], covers: [], values: [], dateOfBirth: "1980-01-01", today: day("2026-12-22") });
+  assert.deepEqual(r.policies.map((p) => p.name), ["Sakura Whole Life"]);
+  assert.deepEqual(r.noDates, ["Crisis Cover"], "a policy with nothing printed is still named once");
+  assert.equal(r.policies[0].lifeTerm, "Whole life");
+  assert.deepEqual(r.stages[0].endNotPrinted, []);
+  assert.deepEqual(r.stages[0].inPlace, ["Sakura Whole Life"]);
+});
+test("LT4 Home gives it its own row and chip; the page reads the term only for policies with no date", () => {
+  const home = readFileSync("components/home-policy-dates.tsx", "utf8");
+  assert.match(home, /const noDate = \(p: PolicyDate\) => p\.state === "no_date" && !p\.lifeTerm;/);
+  assert.match(home, /\{p\.lifeTerm\}, as printed/);
+  assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /if \(!p\.endsOn && p\.lifeTerm\) return `\$\{p\.lifeTerm\}, as printed`;/);
+  assert.match(readFileSync("lib/policies/policy-dates-load.ts", "utf8"), /policies\.filter\(\(p\) => p\.state === "no_date"\)\.flatMap/);
+});
+
+for (const f of failures) console.error("FAIL", f);
+console.log(`lifetime term: ${passed} passed, ${failures.length} failed`);
+if (failures.length) process.exit(1);
