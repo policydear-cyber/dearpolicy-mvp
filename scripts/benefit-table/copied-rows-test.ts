@@ -51,6 +51,15 @@ t("any difference keeps both rows as read", () => {
   ];
   for (const [why, over] of cases) assert.equal(foldCopiedRows([withTerms, row(over)]).length, 2, why);
 });
+t("live recheck 22 Dec: a worked amount capped on each document's own page, under headings naming only the cover, is one row", () => {
+  const capped = (page: number) => ({ kind: "worked_out", amount: 400000, currency: "SGD", how: `100% of S$1,000,000 is more than the most it pays, so up to S$400,000 (printed with it on p${page})`, capped: true });
+  const a = row({ source: src("benefit-summary", 4), figure: capped(4), product: "MINDEF Scheme", cover: "Group Term Life", coverKey: "group term life", section: "BENEFIT 1: GROUP TERM LIFE", conditions: withTerms.conditions });
+  const b = row({ figure: capped(5), product: "MINDEF Scheme", cover: "Group Term Life", coverKey: "group term life", section: "Group Term Life Insurance Benefits" });
+  assert.deepEqual(shown(foldCopiedRows([a, b])), ["benefit-summary:4 (also product-summary:5)"]);
+  assert.equal(foldCopiedRows([a, row({ ...b, figure: { ...capped(5), amount: 300000 } })]).length, 2);
+  assert.equal(foldCopiedRows([row({ ...a, section: "Terminal Illness" }), row({ ...b, section: "Accident" })]).length, 2);
+  assert.equal(foldCopiedRows([row({ ...a, section: "Group Term Life: Terminal Illness" }), row({ ...b, section: "Terminal Illness Benefit" })]).length, 1);
+});
 t("a heading printed on only one copy does not keep them apart; repeated years are kept", () => {
   const out = foldCopiedRows([row({ section: null, repeatedAt: [2] }), withTerms]);
   assert.deepEqual(shown(out), ["benefit-summary:4 (also product-summary:5)"]);
