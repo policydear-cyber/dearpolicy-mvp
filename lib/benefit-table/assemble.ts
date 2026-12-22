@@ -1743,18 +1743,24 @@ const alikeNames = (a: string[], b: string[]) => { const [few, many] = a.length 
  * name first: "Mei Ling" for "Tan Mei Ling"), never the whole name (otherLifeColumn reads full names), and fit no other
  * life the document names: a family name shared by two lives ("Lee") or a given name two lives share is nobody's. Only a
  * heading of letters and spaces: no figure, plan word or bracket. */
-export function givenNameLife(column: string | null, names: string[], sectionColumns?: (string | null)[]): string | null {
+export function givenNameLife(column: string | null, names: string[], sectionColumns: (string | null)[] = []): string | null {
   // Every column heading of its table must be such a heading, each of a different life: a plan column beside a person who
-  // happens to share its word ("Gold | Silver" with a life named Gold Tan) is never reassigned (Critic on PR 1127).
-  if (sectionColumns) {
-    const heads = [...new Set(sectionColumns.filter((c): c is string => !!c && !!c.trim()).map((c) => c.trim()))];
-    const lifeOf = heads.map((h) => givenNameLife(h, names));
-    // Two or more headings: a table's one column headed with a word some person's name shares ("Gold" beside Gold Tan) is
-    // not told apart from a plan's (Critic LOW on PR 1127).
-    if (heads.length < 2 || lifeOf.some((x) => !x) || new Set(lifeOf).size !== lifeOf.length) return null;
-  }
-  if (!column || !/^[\p{L}' .-]+$/u.test(column.trim()) || /\b(?:plans?|options?|tiers?|class|room|ward|adults?|child(?:ren)?|employee|spouse|member)\b/i.test(column)) return null;
-  const head = lifeWords(column);
+  // happens to share its word ("Gold | Silver" with a life named Gold Tan) is never reassigned (Critic on PR 1127). Two or
+  // more headings: a table's one column headed with a word some person's name shares is not told apart from a plan's (Critic
+  // LOW on PR 1127). With no columns given, nothing is read as a life (fails closed).
+  const heads = [...new Set(sectionColumns.filter((c): c is string => !!c && !!c.trim()).map((c) => c.trim()))];
+  const lifeOf = heads.map((h) => givenNameHead(h, names));
+  if (heads.length < 2 || lifeOf.some((x) => !x) || new Set(lifeOf).size !== lifeOf.length) return null;
+  return givenNameHead(column, names);
+}
+/** Titles printed before a given name in a heading ("Mr Thanh", "Miss Mai"). A closed list. */
+const NAME_TITLE = /^(?:mr|mrs|ms|miss|mdm|madam|mdme|dr|master|encik|puan|cik|mx)\.?\s+/i;
+/** One heading's life (see givenNameLife): a bracketed note after the name ("Thanh (Policyholder)", "Mai (Child)") and a
+ * title before it ("Mr Thanh") are not part of it (TE2 on PR 1127). */
+function givenNameHead(column: string | null, names: string[]): string | null {
+  const bare = (column ?? "").replace(/\([^()]*\)|\[[^\[\]]*\]/g, " ").replace(/\s+/g, " ").trim().replace(NAME_TITLE, "").trim();
+  if (!bare || !/^[\p{L}' .-]+$/u.test(bare) || /\b(?:plans?|options?|tiers?|class|room|ward|adults?|child(?:ren)?|employee|spouse|member)\b/i.test(bare)) return null;
+  const head = lifeWords(bare);
   if (!head.length || head.length > 2) return null;
   const lives = [...new Map(names.map((n) => [lifeWords(n).join(" "), lifeWords(n)] as const)).values()].filter((w) => w.length >= 2);
   const fits = (w: string[]) => head.length < w.length && (head.every((x, i) => w[i] === x) || head.every((x, i) => w[w.length - head.length + i] === x));
