@@ -134,6 +134,15 @@ test("kindAbove: the nearest heading naming one kind; two kinds, a bare fracture
   assert.equal(kindAbove(page(["Simple Fracture due to Accident", "Hip (Other Fracture)\t30%"]), "Arm , Elbow, Wrist or Ribs\t25%"), "simple");
   assert.equal(kindAbove(page(["Simple Fracture due to Accident", ...Array(12).fill("Wording line")]), "Arm , Elbow, Wrist or Ribs\t25%"), null);
   assert.equal(kindAbove(page(["Simple Fracture due to Accident"]), "Leg 40%"), null);
+  // The same bone line under two tables (Critic MED, TE2 HIGH on #1110): no kind, in either order.
+  for (const tables of [["\u2022 Simple Fracture due to Accident", "Arm 25%", "\u2022 Other Fracture", "Arm 25%"], ["Other Fracture Benefit Limit: S$120,000", "Skull 25%", "Simple Fracture Benefit Limit: S$5,000", "Skull 25%"]]) {
+    assert.equal(kindAbove(tables.join("\n"), tables[1]), null, tables.join(" / "));
+    assert.equal(kindAbove(tables.join("\n"), "Arm , Elbow"), null);
+  }
+  // Another benefit's heading ends the search (TE2 MED); a list of kinds with their own figures is not a heading (Critic LOW).
+  assert.equal(kindAbove(["Simple Fracture Benefit Limit: S$5,000", "Arm 25%", "Dislocation Benefit Limit: S$3,000", "Shoulder 20%"].join("\n"), "Shoulder 20%"), null);
+  assert.equal(kindAbove(["Simple Fracture Benefit Limit: S$5,000", "Arm 25%", "Dislocation Benefit Limit: S$3,000", "Shoulder 20%"].join("\n"), "Arm 25%"), "simple");
+  assert.equal(kindAbove(["Simple Fracture\t5,000", "Other Fracture\t120,000", "Arm, Elbow\t25%"].join("\n"), "Arm, Elbow\t25%"), null);
 });
 test("a settled kind is for this injury and person only, and is taken back by any doubt or other kind (Critic on #520)", () => {
   const M = ["Rowan Hartley", "Amy Hartley-Lim", "Charmaine Ong", "Desmond Tan"];

@@ -135,17 +135,29 @@ export function kindSettled(messages: string[], members: string[] = []): { kind:
  * ends the search. Any insurer's wording; pure. */
 export function kindAbove(pageText: string, excerpt: string): string | null {
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").replace(/\s+([,.;:])/g, "$1").trim();
-  const first = excerpt.split("\n").map(norm).find((l) => l && !/^[#*^†\s]*$/.test(l));
+  const first = excerpt.split("\n").map(norm).find((l) => l && !/^[#*^\u2020\s]*$/.test(l));
   if (!first) return null;
   const lines = pageText.split("\n");
-  const at = lines.findIndex((l) => norm(l).includes(first));
-  if (at < 0) return null;
+  // Every line the excerpt could be: the same bone line printed under two tables ("Arm 25%" under Simple and under Other)
+  // gives a kind only when every copy sits under the same one (Critic and TE2 on #1110).
+  const at = lines.flatMap((l, i) => (norm(l).includes(first) ? [i] : []));
+  if (!at.length) return null;
+  const kinds = new Set(at.map((i) => headingKind(lines, i)));
+  return kinds.size === 1 ? [...kinds][0] : null;
+}
+/** The kind the nearest heading above line `at` names (kindAbove). A line naming another benefit or limit ("Dislocation
+ * Benefit Limit: S$3,000") ends the search; so does a kind printed with its own figure and no heading word ("Simple
+ * Fracture 5,000", a list of kinds, not a heading). */
+function headingKind(lines: string[], at: number): string | null {
   for (let i = at - 1; i >= Math.max(0, at - 12); i--) {
     const l = lines[i];
-    if (/\(\s*[A-Za-z-]+(?:\s+fractures?)?\s*\)/i.test(l) && rowFractureKind(l.replace(/\t.*$/, "")) ) continue;
+    if (/\(\s*[A-Za-z-]+(?:\s+fractures?)?\s*\)/i.test(l) && rowFractureKind(l.replace(/\t.*$/, ""))) continue;
     const kinds = namedKinds(l);
-    if (kinds.size) return kinds.size === 1 ? [...kinds][0] : null;
+    const figure = /\d/.test(l.replace(/^\s*[\p{L}]?\d{0,2}[.)]\s+/u, ""));
+    const headingWord = /\b(?:benefits?|limits?|due\s+to|sustains?|compensation|schedule|table)\b/i.test(l) || !figure;
+    if (kinds.size) return kinds.size === 1 && headingWord ? [...kinds][0] : null;
     if (/\bfractures?\b/i.test(l)) return null;
+    if (/\b(?:benefits?|limits?)\b/i.test(l)) return null;
   }
   return null;
 }
