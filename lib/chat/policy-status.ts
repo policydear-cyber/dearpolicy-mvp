@@ -159,8 +159,10 @@ function partLapse(all: { page: number; i: number; l: string }[], x: { page: num
   return false;
 }
 function statusFieldLapse(all: { page: number; i: number; l: string }[]): PrintedStatus | null {
-  // A document that prints a reinstatement, or that says elsewhere its status is in force, is not read from a field.
-  if (all.some((x) => /\breinstat\w*/i.test(x.l) || OTHER_STATUS_IN_FORCE.test(x.l))) return null;
+  // A document that prints the policy was reinstated, or that says elsewhere its status is in force, is not read from a field.
+  // Only an actual reinstatement, never the advice a lapse notice prints ("You may apply to reinstate...", "Reinstatement
+  // requires evidence of good health"; TE2 on PR 1142).
+  if (all.some((x) => /\b(?:was|were|has\s+been|have\s+been|is|been)\s+reinstated\b|\breinstated\s+(?:with\s+effect|effective|on|from|w\.?e\.?f)/i.test(x.l) || OTHER_STATUS_IN_FORCE.test(x.l))) return null;
   const bareCount = all.filter((x) => /^status\s*[:\-–]/i.test(x.l)).length;
   for (const x of all) {
     const m = x.l.match(STATUS_FIELD);
