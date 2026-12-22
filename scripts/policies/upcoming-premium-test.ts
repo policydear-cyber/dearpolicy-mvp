@@ -33,13 +33,16 @@ async function main() {
   const { summarisePremiums } = await import("@/lib/policies/premium-summary");
   const { noteParts } = await import("@/lib/format/premium-note");
   const { premiumAnswer } = await import("@/lib/chat/premium-answer");
-  const { withProvenanceScope, attachProvenance } = await import("@/lib/chat/answer-verification");
+  const { withProvenanceScope, attachProvenance, verifyAnswerFigures } = await import("@/lib/chat/answer-verification");
   // The answer as the chat route checks it: every figure a sentence states must be bound to a printed row.
   const checked = (accountId: string, ask: () => ReturnType<typeof premiumAnswer>) => withProvenanceScope(async () => {
     const a = await ask();
     const answer = { summary: a.summary, details: a.details ?? [] } as Parameters<typeof attachProvenance>[0];
     await attachProvenance(answer, accountId);
-    return { a, text: [a.summary, ...(a.details ?? [])].join("\n"), bound: (answer.figureBindings ?? []).map((b) => [b.value, b.sentence]) };
+    // ... and the answer gate keeps every sentence: nothing is cut as "an amount I couldn't match" (round 72: the rise was cut).
+    const gate = { mode: "answer", summary: a.summary, details: [...(a.details ?? [])], citations: a.citations ?? [], nextSteps: [], claimItems: [], figureBindings: answer.figureBindings, computations: answer.computations, sourceHints: (answer as { sourceHints?: unknown }).sourceHints } as unknown as Parameters<typeof verifyAnswerFigures>[0];
+    const problems = await verifyAnswerFigures(gate, { accountId, userText: "premium", report: true });
+    return { a, text: [a.summary, ...(a.details ?? [])].join("\n"), bound: (answer.figureBindings ?? []).map((b) => [b.value, b.sentence]), problems: problems.map((p) => p.reason + " :: " + p.sentence) };
   });
   async function household(name: string) {
     const id = randomUUID();
@@ -49,8 +52,8 @@ async function main() {
   }
   async function doc(h: { id: string; member: { id: string } }, o: { product: string; number: string; role: string; start: string; amount: number }) {
     const pid = randomUUID();
-    await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority,effective_date)
-      VALUES($1,$2,$3,$4,'Example Life Co',$5,'Critical illness',$6,$6,'ready','scan_clean',true,$7,95,$8)`, [pid, h.id, h.member.id, o.product, o.number, `${pid}.pdf`, o.role, o.start]);
+    await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority,effective_date,file_hash)
+      VALUES($1,$2,$3,$4,'Example Life Co',$5,'Critical illness',$6,$6,'ready','scan_clean',true,$7,95,$8,$9)`, [pid, h.id, h.member.id, o.product, o.number, `${pid}.pdf`, o.role, o.start, "sha256:" + pid]);
     await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, h.member.id, h.id]);
     await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [h.id, pid, `${o.product}\nPolicy no. ${o.number}\nPremium: S$${o.amount.toFixed(2)} monthly`]);
     await query("INSERT INTO premium_records(account_id,policy_id,family_member_id,amount,currency,frequency,source_document_id,source_page,policy_number,product_name,insurer) VALUES($1,$2,$3,$4,'SGD','Monthly',$2,1,$5,$6,'Example Life Co')",
@@ -73,18 +76,20 @@ async function main() {
         assert.deepEqual(s.missing, []);
       });
       await test(`chat's total is today's premium and names next year's with its start, bound to its page (${order})`, async () => {
-        const { a, text, bound } = await checked(h.id, () => premiumAnswer({ accountId: h.id, people: [h.member], question: "How much does Lena pay in premiums a year?" }));
+        const { a, text, bound, problems } = await checked(h.id, () => premiumAnswer({ accountId: h.id, people: [h.member], question: "How much does Lena pay in premiums a year?" }));
+        assert.deepEqual(problems, [], "the answer gate cut: " + JSON.stringify(problems));
         assert.match(a.summary, /S\$1,020/, text);
-        assert.match(text, /Not included:[^\n]*Example CI Plan — S\$90(?:\.00)? a month from 1 February 2099, which has not started yet/, text);
+        assert.match(text, /Not included:[^\n]*Example CI Plan — its next premium, S\$90(?:\.00)? a month from 1 February 2099, which has not started yet/, text);
         assert.ok(!/S\$1,080/.test(text), text);
         // Bound to the renewal's printed row, so the answer checker keeps the line (TE2 on #1022: cut live as unmatched).
         assert.ok(bound.some(([v, sentence]) => v === 90 && /not started yet/.test(String(sentence))), JSON.stringify(bound));
       });
       await test(`a question about the plan says today's premium and the next one with its start (${order})`, async () => {
-        const { text, bound } = await checked(h.id, () => premiumAnswer({ accountId: h.id, people: [h.member], question: "How much will the Example CI Plan cost next year?" }));
+        const { text, bound, problems } = await checked(h.id, () => premiumAnswer({ accountId: h.id, people: [h.member], question: "How much will the Example CI Plan cost next year?" }));
+        assert.deepEqual(problems, [], "the answer gate cut: " + JSON.stringify(problems));
         assert.match(text, /Example CI Plan premium is S\$1,020 a year/, text);
-        assert.match(text, /From 1 February 2099 it is S\$90(?:\.00)? a month/, text);
-        assert.ok(bound.some(([v, sentence]) => v === 90 && /From 1 February 2099/.test(String(sentence))), JSON.stringify(bound));
+        assert.match(text, /From 1 February 2099 its premium is S\$90(?:\.00)? a month/, text);
+        assert.ok(bound.some(([v, sentence]) => v === 90 && /From 1 February 2099 its premium is/.test(String(sentence))), JSON.stringify(bound));
       });
     }
     {
@@ -96,10 +101,11 @@ async function main() {
       await query("UPDATE policy_pages SET text=$2 WHERE policy_id=$1 AND page_number=1", [renewal, "Example CI Plan renewal notice\nPolicy no. CI-55120\nReference 6290 1234, printed 1990"]);
       await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,2,$3)", [h.id, renewal, "Renewal premium from 1 February 2099: S$90.00 monthly"]);
       await test("next year's premium is cited on the page that prints it as a figure", async () => {
-        const { a, text, bound } = await checked(h.id, () => premiumAnswer({ accountId: h.id, people: [h.member], question: "How much will the Example CI Plan cost next year?" }));
-        assert.match(text, /From 1 February 2099 it is S\$90(?:\.00)? a month \(renewal notice, page 2\)/, text);
+        const { a, text, bound, problems } = await checked(h.id, () => premiumAnswer({ accountId: h.id, people: [h.member], question: "How much will the Example CI Plan cost next year?" }));
+        assert.deepEqual(problems, [], "the answer gate cut: " + JSON.stringify(problems));
+        assert.match(text, /From 1 February 2099 its premium is S\$90(?:\.00)? a month \(renewal notice, page 2\)/, text);
         assert.ok(a.citations.some((c) => c.policyId === renewal && c.pageStart === 2) && !a.citations.some((c) => c.policyId === renewal && c.pageStart === 1), JSON.stringify(a.citations));
-        assert.ok(bound.some(([v, sentence]) => v === 90 && /From 1 February 2099/.test(String(sentence))), JSON.stringify(bound));
+        assert.ok(bound.some(([v, sentence]) => v === 90 && /From 1 February 2099 its premium is/.test(String(sentence))), JSON.stringify(bound));
       });
     }
     {

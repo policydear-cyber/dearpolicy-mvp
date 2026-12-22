@@ -233,7 +233,9 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
         const start = (item.period_start ?? item.document_start ?? "").slice(0, 10);
         const figure = (item.currencyStated ? money(item.amount, item.currency) : formatMoney(item.amount, null)) + paidEvery(item.frequency) + (start ? " from " + longDate(start) : "");
         upcomingLines.push({ person, item, figure, docId, page, pageText, role: byId.get(item.id)?.role ?? null, docName: byId.get(item.id)?.product_name ?? null, insurer: byId.get(item.id)?.insurer ?? null });
-        notCounted.push((item.product_name ?? byId.get(item.id)?.product_name ?? "A policy") + " — " + figure + ", which has not started yet");
+        // The sentence names the premium its figure is printed as, so the answer checker keeps it (round 72: the rise was cut as
+        // "an amount I couldn't match").
+        notCounted.push((item.product_name ?? byId.get(item.id)?.product_name ?? "A policy") + " — its next premium, " + figure + ", which has not started yet");
         continue;
       }
       if (item.unclearFrequency) {
@@ -347,7 +349,7 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
       // of it, so "How much will it cost next year?" gets both (TE2 on #1022).
       const key = normalizedIdentifier(i.policy_number);
       for (const u of upcomingLines.filter((u) => u.person.id === p.person.id && (key ? normalizedIdentifier(u.item.policy_number) === key : !!i.product_name && u.item.product_name === i.product_name))) {
-        const next = "From " + u.figure.replace(/^(.*?) from (.*)$/, "$2 it is $1");
+        const next = "From " + u.figure.replace(/^(.*?) from (.*)$/, "$2 its premium is $1");
         lines.push(next + (u.page && allPrintedOn(next, u.pageText) ? " (" + (/renewal/.test(u.role ?? "") ? "renewal notice, " : "") + "page " + u.page + ")" : "") + ".");
         if (u.docId && u.page && !citations.some((c) => c.policyId === u.docId && c.pageStart === u.page))
           citations.push({ chunkId: "premium:" + u.item.id, policyId: u.docId, policyName: u.docName ?? name, insurer: u.insurer ?? undefined, pageStart: u.page, pageEnd: u.page, evidenceLabel: /renewal/.test(u.role ?? "") ? "Renewal notice" : "Your policy document" });
