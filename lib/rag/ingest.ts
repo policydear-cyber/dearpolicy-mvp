@@ -180,14 +180,23 @@ export function premiumPrinted(amount: number | null, currency: string | null, t
   // ("Annual premium  1,936.50"): the bare figure counts, unless the document
   // also deals in US dollars.
   if (bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp("(?<![\\d.,])" + digits + tail + "(?![\\d])").test(flat)) return true;
-  // Thousands grouped by spaces ("R1 245,80", "R 4 380.00", "1 245,80 EUR"; TE2 on #1157): only right after a currency mark,
-  // a colon, "=" or "(", or at the start, never after a word or a number ("Plan 1 245,80" is not 1,245.80), and never
-  // with more digits after it.
+  // Thousands grouped by spaces ("R1 245,80", "R 4 380.00", "1 245,80 EUR"; TE2 on #1157): right after a currency mark that
+  // is the premium's own currency (never "USD 1 245,80" or "S$1 245,80" for another currency's premium: round 7), or, as a
+  // bare figure under the same rule as above, after a colon, "=" or "(" or at the start; never after a word or a number
+  // ("Plan 1 245,80" is not 1,245.80), and never with more digits after it.
   const groups = String(whole).match(/\d{1,3}(?=(?:\d{3})*$)/g) ?? [];
   if (groups.length < 2) return false;
-  const spaced = groups.join(" ") + tail;
-  const lead = String.raw`(?:^|[:=(]|(?<![A-Za-z])(?:R|Rs\.?|RM|Rp|[A-Z]{3}|[A-Z]{1,2}\$)|[$€£¥₹₱฿₩])`;
-  return new RegExp(lead + String.raw` ?` + spaced + String.raw`(?![\d]| \d{3}(?!\d)|[.,]\d)`).test(flat);
+  const want = printedCurrencyCode(currency) ?? "SGD";
+  const spaced = groups.join(" ") + tail + String.raw`(?![\d]| \d{3}(?!\d)|[.,]\d)`;
+  const markCode = (mark: string): string[] => {
+    const m = mark.trim().toUpperCase().replace(/\s+/g, "");
+    const known: Record<string, string[]> = { "US$": ["USD"], "S$": ["SGD"], "SG$": ["SGD"], "$": ["SGD"], "A$": ["AUD"], "HK$": ["HKD"], "NZ$": ["NZD"], "C$": ["CAD"],
+      R: ["ZAR"], RS: ["INR"], "RS.": ["INR"], "₹": ["INR"], RM: ["MYR"], RP: ["IDR"], "€": ["EUR"], "£": ["GBP"], "¥": ["JPY", "CNY"], "₱": ["PHP"], "฿": ["THB"], "₩": ["KRW"] };
+    return known[m] ?? (/^[A-Z]{3}$/.test(m) ? [m] : []);
+  };
+  for (const hit of flat.matchAll(new RegExp(String.raw`(?<![A-Za-z$])(US ?\$|[A-Z]{1,2}\$|\$|R|Rs\.?|RM|Rp|[A-Z]{3}|[€£¥₹₱฿₩]) ?` + spaced, "g")))
+    if (markCode(hit[1]).includes(want)) return true;
+  return bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp(String.raw`(?:^|[:=(]) ?` + spaced).test(flat);
 }
 /** Why a document's own printed premium is the household's current premium, or null when it is not one.
  * "personal": a personal schedule or certificate that confirms the insured's cover.
