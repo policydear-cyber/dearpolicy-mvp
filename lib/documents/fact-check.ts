@@ -33,8 +33,9 @@ const nameKey = (value: string) => norm(value).replace(/[^a-z0-9]+/g, " ").trim(
  * Canadian term plan's "CAD 42.15" was never confirmed). Unlike the marks above they are matched in capitals only and only
  * touching the figure, never as a code elsewhere on the line: "CAD" is also coronary artery disease, "SAR" Hong Kong's
  * Special Administrative Region or search and rescue, "AED" a defibrillator, "INR" a blood test (Critic #1137). "Baht" is
- * the word Thai policies print after the figure ("62,400.00 Baht"; TE2 round 70 #1). */
-const MORE_CODES = "CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL|Baht|BAHT|baht";
+ * the word Thai policies print after the figure ("62,400.00 Baht"; TE2 round 70 #1); "yen" and "円" the ones Japanese policies
+ * print ("3,280 yen", "3280円"; TE2 round 74 #1). */
+const MORE_CODES = "CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL|Baht|BAHT|baht|Yen|YEN|yen|円";
 /** Codes that are also medical or legal acronyms: they vouch only for a money-shaped figure (grouped thousands or two
  * decimals), never one in brackets. */
 const ACRONYM_CODES = /^(?:CAD|SAR|AED|INR)$/;
