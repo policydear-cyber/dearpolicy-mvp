@@ -1403,14 +1403,20 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   if (!candidates.length) candidates.push(...proseFor());
   if (!candidates.length || candidates.every((c) => c.id.startsWith("notice:"))) {
     // The only document for the plan asked about is a premium notice: say so, with its page.
+    // Never "the only document on file for it is a premium notice" while the same plan's schedule or certificate is on file
+    // (same policy number, or the same plan name; TE2 on PR 1150: an Indian floater's schedule and its premium notice).
+    const key = (v: string | null | undefined) => (v ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const samePlanOnFile = (id: string) => { const d = docs.get(id); const n = key(d?.policy_number), name = key(d?.product_name);
+      return [...docs.values()].some((o) => o.id !== id && !paymentOnly(o.id) && ((n.length >= 5 && key(o.policy_number) === n) || (name.length >= 4 && key(o.product_name) === name))); };
     const billing = [...docs.keys()].filter((id) => paymentOnly(id) && (namedDocs.includes(id) || topics.some((t) => kindsOf(id).includes(t.key)) || (!topics.length && general && args.people.length === 1)));
     if (billing.length && /\bhow much\b|\bamount\b|\bwhen\b|\bdue\b/i.test(askedText) && !/\bpays?\b|\bbenefits?\b|\bcover/i.test(askedText)) {
       for (const id of billing) for (const page of read.get(id) ?? []) for (const row of [...page.premiums, ...page.meta.filter((m) => /due date/i.test(m.label))])
         for (const ownerId of speaksFor.get(id) ?? []) candidates.push({ id: "notice:" + id + ":" + row.page + ":" + row.index, source: "premium", topic: "premium", title: row.label, ownerName: personName(ownerId),
           kind: "policy_fact", subjectId: ownerId, policyId: id, documentHash: docs.get(id)?.file_hash ?? null, page: row.page, text: row.label + ": " + row.value, amount: null, currency: null, quote: row.line, start: null, end: null });
     }
-    if (billing.length && !candidates.length) {
-      const id = billing[0];
+    const onlyNotice = billing.filter((id) => !samePlanOnFile(id));
+    if (onlyNotice.length && !candidates.length) {
+      const id = onlyNotice[0];
       const page = (read.get(id) ?? []).find((p) => p.premiums.length || p.meta.length);
       const at = page?.premiums[0] ?? page?.meta[0];
       const whose = args.people.length === 1 && !isSelf(args.people[0].id) ? personName(args.people[0].id) + "’s" : "your";
