@@ -159,16 +159,10 @@ function formatter(currency: string | null, min: number | undefined, max: number
 }
 const plainNumber = (amount: number) => { const digits = Math.round(Math.abs(amount) * 100) % 100 === 0 ? 0 : 2; return formatter(null, digits, digits).format(amount); };
 
-/** The currency's own number of minor-unit digits, as Intl knows it (0 for KRW, JPY, VND; 2 for most). */
-const minorUnits = new Map<string, number>();
-function minorDigits(code: string): number {
-  let digits = minorUnits.get(code);
-  if (digits == null) {
-    try { digits = new Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions().maximumFractionDigits ?? 2; } catch { digits = 2; }
-    minorUnits.set(code, digits);
-  }
-  return digits;
-}
+/** Currencies with no minor unit in ISO 4217 (won, yen, dong and others). Not Intl's display digits: Intl shows rupiah with
+ * none, but Indonesian schedules print cents ("Rp 125.437,50"), which must stay as printed (Critic on #1174). */
+const NO_MINOR_UNIT = new Set(["KRW", "JPY", "VND", "CLP", "ISK", "UGX", "PYG", "XAF", "XOF", "XPF", "BIF", "DJF", "GNF", "KMF", "RWF", "VUV"]);
+const minorDigits = (code: string): number => NO_MINOR_UNIT.has(code) ? 0 : 2;
 
 export function formatMoney(value: number | string | null | undefined, currency?: string | null) {
   const numeric = typeof value === "number" ? value : Number(value ?? 0);

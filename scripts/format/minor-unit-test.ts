@@ -20,6 +20,9 @@ test("MU2 currencies with cents are unchanged", () => {
   assert.equal(formatMoney(41.1, "USD"), "US$41.10");
   assert.equal(formatMoney(2000, "SGD"), "S$2,000");
   assert.equal(formatMoney(12.5, "EUR"), "€12.50");
+  // Rupiah keeps printed cents and drops ",00" as before (Critic on #1174).
+  assert.equal(formatMoney(125437.5, "IDR"), "IDR 125,437.50");
+  assert.equal(formatMoney(1250000, "IDR"), "IDR 1,250,000");
 });
 
 for (const f of failures) console.error("FAIL", f);
