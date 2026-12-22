@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { SHARE_IMAGE } from "@/lib/public-site/site";
+import { SHARE_IMAGE } from "@/lib/public-site/share-image";
 import { GUIDES, LEARN_GROUPS, TERMS_PAGE, learnCover, learnSearchIndex, readMinutes, sourceNames } from "@/lib/learn/content";
 import type { LearnCover, LearnIcon } from "@/lib/learn/content";
 import { LearnNotice } from "@/components/learn-notice";
