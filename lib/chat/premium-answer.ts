@@ -422,7 +422,7 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
   }
   if (!withPremiums.length && notCounted.length) {
     // Only one-off or ended premiums on file: say exactly that, not "no premium".
-    return { summary: (family ? "No yearly premium is printed in your household’s documents. " : "") + [...new Set(notCounted)].map((n) => n.replace(" — ", ": ")).join(". ") + ".", details, citations, handled: true };
+    return { summary: (family ? "DearPolicy couldn’t find a confirmed yearly premium in your household’s documents. " : "") + [...new Set(notCounted)].map((n) => n.replace(" — ", ": ")).join(". ") + ".", details, citations, handled: true };
   }
   const elsewhere = perPerson.flatMap((p) => p.elsewhere.map((e) => ({ ...e, person: p.person })));
   const elsewhereText = elsewhere.length ? [...new Set(elsewhere.map((e) => (args.people.length > 1 ? personName(e.person) + "’s " : "") + e.name + " is paid under " + e.owner + "’s policy, so its premium is counted in " + e.owner + "’s total"))].join("; ") + "." : null;
