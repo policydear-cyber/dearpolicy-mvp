@@ -56,7 +56,17 @@ t("a termination, surrender or cancellation of the policy itself, as printed (TE
     "Your policy was terminated on 15 August 2026. It was reinstated with effect from 1 October 2026.",
     "The Accident Benefit was cancelled on 1 July 2026. Your policy remains in force.",
     "Your policy terminates on the policy anniversary after age 85.",
+    // Something else ending, with the policy only named inside its subject (TE2 PR 1105 HIGH).
+    "Your GIRO arrangement for this policy was cancelled on 15 August 2026.",
+    "The auto-debit for your policy was cancelled on 15 August 2026.",
+    "Your son's cover under this policy was terminated on 15 August 2026 as he reached age 25.",
+    "Cover for Maria Santos under your policy was cancelled with effect from 1 July 2026.",
+    "If your policy was cancelled on 1 July 2026, any refund is paid to your bank account.",
+    // A lead-in that passes the subject rule is still refused when it is a condition or names a part of the policy.
+    "In the event that your policy was terminated on 15 August 2026, no claim is payable.",
+    "In respect of the Hospital Benefit, your plan was cancelled on 1 July 2026.",
   ]) assert.equal(notice(s), null, s);
+  assert.equal(notice("We wish to inform you that your policy was terminated on 15 August 2026.")?.kind, "terminated", "a lead-in ending in 'that'");
 });
 t("Home and the dashboard: notices of the person, the line above the cards, and no 'ask what it covers' when the notice is the only policy paper", () => {
   const home = readFileSync("app/page.tsx", "utf8");

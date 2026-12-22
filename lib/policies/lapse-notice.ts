@@ -32,10 +32,18 @@ export function lapseNoticeOf(pages: { page: number; text: string }[]): LapseNot
   const lapse = printedPolicyLapse(pages);
   if (lapse?.printed) return { printed: lapse.printed, mayReinstate };
   if (flat.some((t) => STILL_IN_FORCE.test(t) || REINSTATED.test(t))) return null;
-  for (const sentence of flat.flatMap((t) => t.split(/(?<=[.!?])\s+/))) {
+  // Lines are cut apart (a heading or a "Policy No.:" line is never part of the sentence), except a line wrapped
+  // mid-sentence (the next line starts in lower case).
+  const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim());
+  for (const sentence of sentences) {
     const m = ENDED.exec(sentence);
     if (!m) continue;
     const before = sentence.slice(0, m.index);
+    // The policy phrase is the sentence's subject: nothing before it but a lead-in ending in "that", a comma or a colon
+    // ("We wish to inform you that…", "As requested,"). "Your GIRO arrangement for this policy was cancelled" or "Your
+    // son's cover under this policy was terminated" is something else ending, not the policy (TE2 PR 1105 HIGH).
+    const lead = before.trim();
+    if (lead && !/(?:\bthat|[,:])$/i.test(lead)) continue;
     if (CONDITIONAL.test(before) || PART_OF_POLICY.test(before)) continue;
     const word = m[1].toLowerCase();
     return { printed: m[2].replace(/\s+/g, " ").trim(), mayReinstate, kind: word.startsWith("surrender") ? "surrendered" : word.startsWith("terminat") ? "terminated" : "cancelled" };
