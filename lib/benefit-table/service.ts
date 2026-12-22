@@ -17,7 +17,7 @@ import { withHouseholdCurrency } from "./household-currency";
 import { effectiveHouseholdCurrency } from "@/lib/documents/household-currency";
 import { mergeReadings, pagesToReread } from "./completeness";
 import type { TableModel, TableReply } from "./model";
-import { NON_COVER_ROLES, NO_COVER_READING_ROLES, correspondenceRole, schedulePage } from "@/lib/documents/messy";
+import { HOLDS_COVER_KEY, NON_COVER_ROLES, correspondenceRole, readsNoCover, schedulePage } from "@/lib/documents/messy";
 import { policyJobLive, scanJobLive, tableReadingJobLive } from "@/lib/rag/live-job";
 import { findFamilyMatchWithKind } from "@/lib/policies/linking";
 import { documentCardTitle } from "@/lib/policies/document-name";
@@ -216,7 +216,9 @@ async function withDocumentLinks(db: Db, accountId: string, people: FamilyMember
 /** What a document's own record says about it, for naming it to the household (lib/policies/inventory.ts documentName)
  * and for telling whether the table will ever read it. */
 export type DocumentFile = { original_filename: string; product_name: string | null; insurer: string | null; document_role: string | null;
-  policy_number: string | null; quarantine: string | null; scan_detail?: string | null };
+  policy_number: string | null; quarantine: string | null; scan_detail?: string | null;
+  /** An annual statement whose reading holds one person's own cover (lib/documents/messy.ts HOLDS_COVER_KEY): read like a schedule. */
+  holds_cover?: true };
 /** `live`: a live intake job is reading the document now (lib/rag/live-job.ts, the Documents page's own rule).
  * `scanLive`: a live automatic malware-scan retry is checking it (lib/rag/live-job.ts scanJobLive). */
 /** `linking`: its reading is stored, and the run that links its sections to covers is still to come (app.ts readIntoTable
@@ -230,7 +232,7 @@ type HouseholdDoc = SourceDoc & { status: string; live: boolean; scanLive: boole
 async function documents(db: Db, accountId: string, policyId?: string, pick?: (docs: HouseholdDoc[]) => Promise<HouseholdDoc[]>): Promise<HouseholdDoc[]> {
   const docs = await db(`SELECT id, original_filename, processing_status, product_name, insurer, document_role, policy_number, quarantine_status, scan_result_detail,
       (${policyJobLive("policies")} OR ${tableReadingJobLive("policies")}) AS reading_live, ${scanJobLive("policies")} AS scan_live,
-      COALESCE(extracted_json->'benefitTableProgress'->>'linkOnly','')='true' AS link_only, COALESCE(extracted_json ? 'benefitTableProgress', false) AS carried FROM policies
+      COALESCE(extracted_json->'benefitTableProgress'->>'linkOnly','')='true' AS link_only, COALESCE(extracted_json ? 'benefitTableProgress', false) AS carried, COALESCE(extracted_json->>'${HOLDS_COVER_KEY}','')='true' AS holds_cover FROM policies
     WHERE account_id=$1 AND lifecycle_state='active' AND superseded_at IS NULL${policyId ? " AND id=$2" : ""} ORDER BY created_at`, policyId ? [accountId, policyId] : [accountId]);
   if (!docs.length) return [];
   const people = (await family(db, accountId)).map((m) => m.display_name);
@@ -238,7 +240,7 @@ async function documents(db: Db, accountId: string, policyId?: string, pick?: (d
     id: String(d.id), name: String(d.original_filename), status: String(d.processing_status ?? ""), readable: d.processing_status === "ready", live: d.reading_live === true || d.link_only === true, scanLive: d.scan_live === true, linking: d.link_only === true, carried: d.carried === true,
     pages: [] as { page: number; text: string }[], people,
     file: { original_filename: String(d.original_filename), product_name: text(d.product_name), insurer: text(d.insurer), document_role: text(d.document_role),
-      policy_number: text(d.policy_number), quarantine: text(d.quarantine_status), scan_detail: text(d.scan_result_detail) },
+      policy_number: text(d.policy_number), quarantine: text(d.quarantine_status), scan_detail: text(d.scan_result_detail), ...(d.holds_cover === true ? { holds_cover: true as const } : {}) },
   }));
   // Without a choice, every document's pages; otherwise only the ones it asks for (load(): pages already checked are not
   // fetched again).
@@ -299,7 +301,7 @@ export function tableStateKey(d: { state: DocumentState; unreadPages?: number[] 
  * into the table) is offered only when its scan state lets Read again run. So is a document filed as a letter, bill or
  * note (`misfiled`, see filedBeforeRoleRules) that encloses its own policy schedule page: it was filed before the rules
  * that look past a cover letter, so its cover was never read. */
-export function documentState(d: { status: string; pages: number; live: boolean; scanLive?: boolean; misfiled?: boolean; file: Pick<DocumentFile, "document_role" | "quarantine"> }, hasReading: boolean): DocumentState {
+export function documentState(d: { status: string; pages: number; live: boolean; scanLive?: boolean; misfiled?: boolean; file: Pick<DocumentFile, "document_role" | "quarantine" | "holds_cover"> }, hasReading: boolean): DocumentState {
   const quarantine = d.file.quarantine ?? "";
   if (IN_INTAKE.has(d.status)) {
     if (!SCAN_GOES_ON.has(quarantine)) return "not_readable";
@@ -312,14 +314,14 @@ export function documentState(d: { status: string; pages: number; live: boolean;
   // CHECKED_PAGE) gives no row: it is not "read", which showed it as read with nothing in it (TE #328). It follows the
   // rules below, where a document with no pages is not readable.
   if (hasReading && d.pages) return "read";
-  if (NO_COVER_READING_ROLES.includes(d.file.document_role ?? "")) {
+  if (readsNoCover(d.file.document_role, d.file.holds_cover === true)) {
     if (!d.misfiled || !d.pages || !NON_COVER_ROLES.has(d.file.document_role ?? "")) return "no_table";
     if (d.live === true) return "waiting";
     return READ_AGAIN_SCAN.has(quarantine) ? "table_unread" : "no_table";
   }
   if (!d.pages) return "not_readable";
   if (d.live === true) return "waiting";
-  return PERSONAL_PROOF_ROLES.has(d.file.document_role ?? "") && READ_AGAIN_SCAN.has(quarantine) ? "table_unread" : "no_table";
+  return (PERSONAL_PROOF_ROLES.has(d.file.document_role ?? "") || d.file.holds_cover === true) && READ_AGAIN_SCAN.has(quarantine) ? "table_unread" : "no_table";
 }
 
 /** A document stored as a letter, bill, screenshot or note that encloses its own policy schedule page: a policy pack

@@ -1,6 +1,6 @@
 import { unverifiedPrinted as unverifiedPrintedOf } from "@/lib/documents/worked-out-share";
 import { POLICY_PROCESSING_FAILED_MESSAGE, recordProcessingFailure } from "@/lib/diagnostics/processing-failures";
-import { NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, bundleSegments, mendOcrRows, printedOrder, printsPolicyNumber, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
+import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementHoldsCover, bundleSegments, mendOcrRows, printedOrder, printsPolicyNumber, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
 import { DOCUMENT_READ_IN_PART_MESSAGE, DOCUMENT_READ_IN_PART_FINAL_MESSAGE, DOCUMENT_READING_FAILED_MESSAGE, INCOMPLETE_PDF_MESSAGE, UNREADABLE_PHOTO_MESSAGE, DOCUMENT_READING_RETRY_MESSAGE, DOCUMENT_READING_SERVICE_MESSAGE, TemporaryProcessingError, isQuotaOrSpendStop, noPagesProblem, quotaStopReason, UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_DOCUMENT_MESSAGE, USER_ACTIONABLE_PROCESSING_ERRORS, UserActionableProcessingError, unreadablePagesNote, notReadPagesNote, withPageNotes } from "@/lib/documents/processing-errors";
 import { documentDateFrom, ensureEvidenceSchema, evidenceColumnsReady, policyNumberAppears, printedDateAppears, printedDates } from "@/lib/documents/evidence";
 import { annotateCoverageEvidence, annotateLedgerEvidence, isCopyOf, markConflicts } from "@/lib/documents/evidence-store";
@@ -835,6 +835,10 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     }
     const documentDate = documentDateFrom(pages, [extraction.startDate]);
     const authority = documentAuthority(extraction.documentRole, extraction.personalCoverageConfirmed);
+    // An annual statement printing one person's own cover with its amount holds that cover: read for it like a schedule,
+    // and its payments kept as payments (TE2 round 59 #2, insurance held in super). Stored on the reading for the pages
+    // that list what intake reads (lib/documents/messy.ts noCoverReadingSql).
+    const holdsCover = statementHoldsCover(extraction);
 
     await query(
       `UPDATE policies SET insurer=$1,product_name=$2,policy_number=$3,group_policy_number=$4,policy_type=$5,document_role=$6,
@@ -846,7 +850,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       [
         extraction.insurer, extraction.productName, extraction.policyNumber, extraction.groupPolicyNumber, extraction.policyType, extraction.documentRole,
         extraction.personalCoverageConfirmed, authority.level, authority.label, extraction.startDate || null, extraction.renewalOrExpiryDate || null,
-        pages.length, JSON.stringify(extraction), args.policyId, args.accountId,
+        pages.length, JSON.stringify(holdsCover ? { ...extraction, [HOLDS_COVER_KEY]: true } : extraction), args.policyId, args.accountId,
       ],
     );
     if (evidenceColumnsReady("policies")) {
@@ -859,6 +863,8 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // Clear generated data before rebuilding. Preserve explicit manual/upload links.
     await query(`DELETE FROM policy_members WHERE policy_id=$1 AND account_id=$2 AND source IN ('ai_name_match','scheme_reference_match','legacy_upload')`, [args.policyId, args.accountId]);
     const isPaymentDocument = PAYMENT_ROLES.has(extraction.documentRole ?? "");
+    // Payment papers are never read for cover, except a statement that holds it (above).
+    const skipCover = (isPaymentDocument && !holdsCover) || noCover;
     if (args.linkUploadMember && (isPaymentDocument || noCover || readInPart || (namedNobodyPrinted && !linkedByPrintedName)) && !extraction.personalCoverageConfirmed) {
       const { notExcludedClause } = await import("@/lib/policies/member-exclusions");
       await query(
@@ -1122,7 +1128,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // PAID ("Less: MediSave deduction", "Total cash payable"), not what the
     // plan pays: its lines are premium records (above), never benefits.
     // Round 10: nor do letters, claim decisions, bills, screenshots or notes.
-    if (isPaymentDocument || noCover) {
+    if (skipCover) {
       const { replaceBenefitCatalog } = await import("@/lib/policies/benefit-catalog");
       await replaceBenefitCatalog(args.accountId, args.policyId, []).catch(() => undefined);
     } else try {
@@ -1237,13 +1243,13 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       // instead, and the old ledger rows and seeded defaults are not made. Switched off, nothing below changes.
       const benefitTable = await import("@/lib/benefit-table/app");
       if (await benefitTable.benefitTableLive(args.accountId)) {
-        if (!isPaymentDocument && !noCover) await benefitTable.readIntoBenefitTable(args.accountId, args.policyId, { deadline: (await import("@/lib/jobs/function-time")).functionDeadline(startedAt), retry: benefitTable.tableReadingRetry(args) }).catch((error) => {
+        if (!skipCover) await benefitTable.readIntoBenefitTable(args.accountId, args.policyId, { deadline: (await import("@/lib/jobs/function-time")).functionDeadline(startedAt), retry: benefitTable.tableReadingRetry(args) }).catch((error) => {
           console.warn("Benefit table reading failed for policy " + args.policyId + ":", error instanceof Error ? error.message : error);
         });
       } else {
         const { readDocumentIntoLedger } = await import("@/lib/ledger/extract");
         // A payment document states premiums, not cover: nothing to read into the ledger.
-        if (!isPaymentDocument && !noCover) await readDocumentIntoLedger({ accountId: args.accountId, policyId: args.policyId }).catch((error) => {
+        if (!skipCover) await readDocumentIntoLedger({ accountId: args.accountId, policyId: args.policyId }).catch((error) => {
           console.warn("Ledger reading failed for policy " + args.policyId + ":", error instanceof Error ? error.message : error);
         });
         const { seedLedger } = await import("@/lib/ledger/store");

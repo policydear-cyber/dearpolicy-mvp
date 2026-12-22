@@ -27,8 +27,9 @@ import { coverSheet, documentFoundLabels, documentTableKinds, OTHER_LABEL, type 
 import { NOT_FAMILY_KEY } from "@/components/device-memory";
 import { coversPlanPrompt } from "@/lib/policies/plan-choice";
 import { documentCardTitle, sameName, shownMatchedName } from "@/lib/policies/document-name";
-import { PRODUCT_INFO, authorityLabel, cardKindLabel, documentFilter, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
+import { PRODUCT_INFO, authorityLabel, coverageSavedNotice, cardKindLabel, documentFilter, documentRoleLabel, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
 import { uploadOverrideLine } from "@/lib/policies/upload-override";
+import { uploadedFor } from "@/lib/policies/uploaded-for";
 import { namedAsFor } from "@/lib/policies/named-as-for";
 import { PolicyFolders } from "@/components/policy-folders";
 import { cardFolderNames, type FolderView } from "@/lib/policies/folder-view";
@@ -127,11 +128,7 @@ function documentName(policy: Named) {
   return documentCardTitle(policy);
 }
 /** A document's kind in a household's words; the stored role name is internal ("personal_schedule"). */
-function roleLabel(role: string | null) {
-  if (role === "personal_schedule" || role === "schedule") return "Policy schedule";
-  if (!role || role === "unknown") return "Document";
-  const t = role.replaceAll("_", " "); return t.charAt(0).toUpperCase() + t.slice(1);
-}
+const roleLabel = documentRoleLabel;
 /** How much a document says about the household's own cover, in their words: the stored labels are internal. */
 /** "a, b and 2 more": what a document was found to pay for, in a line. "Other" is never named as a kind (beside a named
  * kind it is dropped; alone, the caller says in words that the kind is not clear yet). */
@@ -563,9 +560,7 @@ export default function PoliciesPage() {
       const m = family.find((f) => f.id === a.familyMemberId);
       return m ? `${m.display_name}${a.planTier ? ` (${a.planTier})` : ""}` : null;
     }).filter(Boolean);
-    setLibraryNotice(names.length
-      ? `Saved — ${label} covers ${names.join(", ")}. Its benefits will now be used in answers for ${names.length === 1 ? "that person" : "each of them"}.`
-      : `Saved — ${label} is not linked to anyone.`);
+    setLibraryNotice(coverageSavedNotice(label, names as string[], policy));
     await refresh();
   }
 
@@ -818,8 +813,11 @@ export default function PoliciesPage() {
             // neither, gets the reason and who can act (new-household score round 7). When a paused reading resumes is
             // information, not a step, so a member keeps it (Critic, PR 849).
             if (advice.nextStep === "unlock" && canManage) return <LockedPdf policy={policy} wrong={advice.kind === "password_wrong"} onUnlock={(password) => unlock(policy, password)} />;
-            return <div className="row-error processing-error" data-testid="document-unreadable" data-failure={advice.kind}><strong>This document could not be read</strong><span>{advice.reason}</span>{canManage ? <small>{advice.hint}</small> : advice.kind === "limit" ? <small>The limit resets {READING_LIMIT_RESETS}.</small> : null}
-              {!canManage ? <OwnerOnlyNote>Only the household owner can read it again or upload another copy.</OwnerOnlyNote> : <div className="row-error-actions">{advice.nextStep === "upload_another"
+            // A locked PDF is not a failure: it waits for its password, which only the owner can enter (TE2 round 58 #2). Its
+            // chip already says "Needs its password", so no heading repeats it.
+            const locked = advice.nextStep === "unlock";
+            return <div className="row-error processing-error" data-testid="document-unreadable" data-failure={advice.kind}>{!locked && <strong>This document could not be read</strong>}<span>{advice.reason}</span>{canManage ? <small>{advice.hint}</small> : advice.kind === "limit" ? <small>The limit resets {READING_LIMIT_RESETS}.</small> : null}
+              {!canManage ? <OwnerOnlyNote>{locked ? "The household owner can enter its password to read it." : "Only the household owner can read it again or upload another copy."}</OwnerOnlyNote> : <div className="row-error-actions">{advice.nextStep === "upload_another"
                 ? <button type="button" className="mini-button" onClick={chooseAnother}>{advice.action}</button>
                 : <><button type="button" className="mini-button" data-testid="read-again-failed" disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : advice.action}</button>{advice.uploadAction && <button type="button" className="mini-button" onClick={chooseAnother}>{advice.uploadAction}</button>}</>}</div>}</div>;
           })()}
@@ -976,13 +974,19 @@ function CoversPicker({ policy, family, planChoice, onSave, referenceLinks, read
   // A reference document already used as matching wording for someone's plan says whose; only one linked to nobody at
   // all says "nobody yet" and what choosing does.
   const linked = covered.length > 0 || referenceLinks.length > 0;
+  const chosen = linked ? null : uploadedFor({ uploadChoice: policy.upload_choice, linkedIds: policy.linked_people.map((p) => p.id) }, family);
   if (!open) return <div className={`covers-summary${linked ? "" : " empty"}`} data-testid="covers-picker">
     {covered.length
       ? <span><b>Applies to</b> {summary}{planMissing && <small className="covers-plan-missing"> · plan not chosen yet</small>}</span>
       : referenceLinks.length
         ? <span><b>Used for</b> {referenceLinks.join(", ")}{isMatchedWording(policy.document_role) && <small className="covers-plan-note"> · as the wording for their plan</small>}</span>
-        : <span><b>Applies to</b> nobody yet<small className="covers-plan-missing"> · {readOnly ? "the household owner can choose who it applies to" : "choose who it applies to so answers can use it"}</small></span>}
+        : chosen
+          // Chosen at upload but not linked (a wording or brochure is never linked by that alone): one tap applies it (TE2 round 60 #2).
+          ? <span><b>Applies to</b> nobody yet<small className="covers-plan-missing"> · uploaded for {chosen.display_name}{readOnly ? "; the household owner can apply it" : ""}</small></span>
+          : <span><b>Applies to</b> nobody yet<small className="covers-plan-missing"> · {readOnly ? "the household owner can choose who it applies to" : "choose who it applies to so answers can use it"}</small></span>}
     {saved && <span className="covers-saved" role="status">Saved</span>}
+    {error && <small role="alert" className="row-error">{error}</small>}
+    {!readOnly && chosen && <button type="button" className="mini-button" disabled={busy} onClick={() => toggle(chosen)}>Apply to {chosen.display_name}</button>}
     {!readOnly && <button type="button" className="mini-button" onClick={() => setOpen(true)} aria-expanded={false}>{linked ? "Change" : "Choose"}</button>}
   </div>;
   return <div className="reference-explainer covers-picker" data-testid="covers-picker"><span className="reference-icon">i</span><div>

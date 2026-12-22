@@ -5,7 +5,7 @@
  *   node --import tsx scripts/policies/document-filter-test.ts */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { authorityLabel, cardKindLabel, documentFilter, forMember, isOwnDocument, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
+import { authorityLabel, cardKindLabel, coverageSavedNotice, documentFilter, documentRoleLabel, forMember, isOwnDocument, plainAuthority, readAsPolicyDocument, unclaimedRowDetail } from "@/lib/policies/document-filter";
 
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$|PROXY/i.test(k)) delete process.env[k];
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
@@ -140,6 +140,27 @@ test("a household member never reads 'your' on a card that is mostly the owner's
   assert.match(page, /function PolicyDetailsPanel[\s\S]{0,400}const canManage = useCanManageHousehold\(\);/);
   const access = readFileSync("components/household-access.tsx", "utf8");
   assert.match(access, /member\.role === "owner" \? "Household owner" : "Household member"/, "an owner with a hidden email is never called a household member");
+});
+test("Home's whose-documents row names the kind in Documents' words, never twice (TE2 round 60 #4)", () => {
+  assert.equal(documentRoleLabel("personal_schedule"), "Policy schedule");
+  assert.equal(documentRoleLabel("policy_wording"), "Policy wording");
+  assert.equal(unclaimedRowDetail("Flexi Medical Plan", "Peak Assurance", "personal_schedule"), "Peak Assurance · Policy schedule");
+  assert.equal(unclaimedRowDetail("Policy wording", null, "policy_wording"), "", "the title already says it");
+  assert.equal(unclaimedRowDetail("Peak Assurance policy wording", "Peak Assurance", "policy_wording"), "Peak Assurance");
+  assert.equal(unclaimedRowDetail("Scan", "Peak Assurance", "unknown"), "Peak Assurance", "an unknown kind is not shown as \"Document\"");
+  assert.equal(unclaimedRowDetail("Travel Guard", null, "certificate"), "Certificate");
+  const home = readFileSync("app/page.tsx", "utf8");
+  assert.doesNotMatch(home, /document_role\?\?""\)\.replaceAll\("_"," "\)/, "no raw role words on Home");
+  assert.match(home, /unclaimedRowDetail\(documentCardTitle\(doc\),shownInsurer\(doc\.insurer\),doc\.document_role\)/);
+});
+test("the saved notice says a wording or brochure applies to people, never that it covers them (TE2 PR 1099 LOW)", () => {
+  const wording = { personal_coverage_confirmed: false, document_role: "policy_wording" };
+  const schedule = { personal_coverage_confirmed: true, document_role: "personal_schedule" };
+  assert.equal(coverageSavedNotice("Policy wording", ["Ethan Wong"], wording), "Saved — Policy wording now applies to Ethan Wong. It will be used as product information in answers for that person.");
+  assert.doesNotMatch(coverageSavedNotice("Brochure", ["A", "B"], { personal_coverage_confirmed: false, document_role: "brochure" }), /\bcovers\b/);
+  assert.equal(coverageSavedNotice("Flexi Medical Plan", ["Ethan Wong", "Kelvin Wong"], schedule), "Saved — Flexi Medical Plan covers Ethan Wong, Kelvin Wong. Its benefits will now be used in answers for each of them.");
+  assert.equal(coverageSavedNotice("Policy wording", [], wording), "Saved — Policy wording is not linked to anyone.");
+  assert.match(readFileSync("app/policies/page.tsx", "utf8"), /setLibraryNotice\(coverageSavedNotice\(label, names as string\[\], policy\)\);/);
 });
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`document-filter: ${passed} passed, fetches 0`);

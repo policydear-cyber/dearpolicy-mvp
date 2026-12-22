@@ -164,7 +164,7 @@ function termWords(t: string): string {
 }
 function endWords(p: LifePolicy): string {
   if (!p.endsOn) return p.state === "renewed" ? "Renewed; new end date not printed" : "End not printed";
-  return `Until ${p.endsText}${p.endAge != null ? ` (age ${p.endAge})` : ""}${p.state === "renewed" ? ", from the renewal receipt" : ""}`;
+  return `Until ${p.endsText}${p.endAge != null ? ` (age ${p.endAge})` : ""}${p.state === "renewed" ? ", from the renewal receipt" : p.renewalOnFile ? ", from the renewal on file" : ""}`;
 }
 function stageLabel(s: LifeStage, i: number): string {
   const at = (x: { onText: string; age: number | null }) => (x.age != null ? `${x.onText} (age ${x.age})` : x.onText);

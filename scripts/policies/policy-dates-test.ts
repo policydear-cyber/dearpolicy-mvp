@@ -7,6 +7,7 @@ globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fe
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { undatedNames } from "@/lib/policies/undated-names";
+import { buildContracts, type InventoryDocument } from "@/lib/policies/inventory";
 import { dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, policyDates, renewalAfter, type DatedContract, type DatedCover, type PaymentRecord } from "@/lib/policies/policy-dates";
 
 let passed = 0; const failures: string[] = [];
@@ -245,6 +246,65 @@ test("no benefit table: a renewal statement starting after today doesn't set Cov
   const undated = contract("k3", [doc("sched", { effective_date: "2026-03-01", renewal_or_expiry_date: "2027-02-28" }), doc("other", { renewal_or_expiry_date: "2028-02-29" })]);
   assert.equal(policyDates(undated, [], [], TODAY).endsOn, "2028-02-29");
 });
+test("a renewal on file printing the next period carries the dates on (TE2 round 57 #1)", () => {
+  const own = contract("k1", [doc("d1", { policy_number: "NHA-7781203", effective_date: "2026-03-01", renewal_or_expiry_date: "2027-02-28" })]);
+  const next = (extra: Partial<{ effective_date: string | null; renewal_or_expiry_date: string | null }> = {}) =>
+    ({ id: "n1", effective_date: "2027-03-01", renewal_or_expiry_date: "2028-02-29", ...extra });
+  // Before the old end: still that end, and the renewal's period beside it.
+  const before = policyDates({ ...own, renewalPapers: [next()] }, [], [], TODAY);
+  assert.equal(before.state, "until"); assert.equal(before.endsOn, "2027-02-28");
+  assert.deepEqual(before.nextTerm && [before.nextTerm.from, before.nextTerm.until, before.nextTerm.documentId], ["2027-03-01", "2028-02-29", "n1"]);
+  // After it, with no payment: a notice is not proof, so the household is still asked, with the renewal named (Critic #1081).
+  const after = policyDates({ ...own, renewalPapers: [next()] }, [], [], day("2027-03-10"));
+  assert.equal(after.state, "renewal_due"); assert.equal(after.renewal, null); assert.equal(after.nextTerm?.until, "2028-02-29");
+  // Their "I didn't renew it" wins and no renewal period is said.
+  const said = policyDates({ ...own, renewalPapers: [next()] }, [], [], day("2027-03-10"), new Set(["k1|2027-02-28"]));
+  assert.equal(said.state, "not_renewed"); assert.equal(said.nextTerm, undefined);
+  // The renewal's own period over too: not named.
+  assert.equal(policyDates({ ...own, renewalPapers: [next()] }, [], [], day("2028-03-10")).nextTerm, undefined);
+  // A payment for the next term still shows it renewed.
+  const paid = policyDates({ ...own, renewalPapers: [next()] }, [], [pay({ policy_number: "NHA-7781203", period_start: "2027-03-01", period_end: "2028-02-29", payment_date: "2027-02-20" })], day("2027-03-10"));
+  assert.equal(paid.state, "renewed");
+  // A paper whose period is the current one, one starting months later, or one printing no start moves nothing.
+  for (const paper of [next({ effective_date: "2026-03-01", renewal_or_expiry_date: "2027-02-28" }), next({ effective_date: "2027-09-01" }), next({ effective_date: null })]) {
+    const r = policyDates({ ...own, renewalPapers: [paper] }, [], [], day("2027-03-10"));
+    assert.equal(r.nextTerm, undefined, JSON.stringify(paper)); assert.equal(r.state, "renewal_due", JSON.stringify(paper));
+  }
+  // The notice grouped into the policy by its printed number, as the household inventory does (TE2 #1081: it was one of
+  // the policy's own documents, so it was never read as a renewal): the same result, and it never dates the cover itself.
+  const inv = (id: string, role: string, from: string, until: string): InventoryDocument => ({ id, insurer: "Garuda Assurance", product_name: "Garuda Sehat Prima",
+    policy_number: "NHA-7781203", group_policy_number: null, policy_type: "health", document_role: role, personal_coverage_confirmed: true, document_authority: 90,
+    needs_review: false, processing_status: "ready", original_filename: "", updated_at: "2026-12-01", effective_date: from, renewal_or_expiry_date: until,
+    member_ids: ["p1"], products: [], header: "", page_total: 1, chunk_total: 1 });
+  const grouped = buildContracts([inv("s1", "personal_schedule", "2026-03-01", "2027-02-28"), inv("n1", "renewal_statement", "2027-03-01", "2028-02-29")], [{ id: "p1", display_name: "Budi" } as never], []);
+  assert.equal(grouped.length, 1); assert.deepEqual(grouped[0].documents.map((d) => d.id).sort(), ["n1", "s1"]);
+  const inForce = policyDates(grouped[0], [], [], TODAY);
+  assert.equal(inForce.endsOn, "2027-02-28"); assert.equal(inForce.nextTerm?.until, "2028-02-29"); assert.equal(inForce.nextTerm?.documentId, "n1");
+  // Once the notice's period has started it still does not date the cover: with no payment the household is asked.
+  const started = policyDates(grouped[0], [], [], day("2027-03-10"));
+  assert.equal(started.endsOn, "2027-02-28"); assert.equal(started.state, "renewal_due"); assert.equal(started.nextTerm?.until, "2028-02-29");
+  // A policy with only its renewal paper on file is still dated by it.
+  const alone = buildContracts([inv("n2", "renewal_statement", "2027-03-01", "2028-02-29")], [{ id: "p1", display_name: "Budi" } as never], []);
+  assert.equal(policyDates(alone[0], [], [], TODAY).endsOn, "2028-02-29");
+  // The Home line names both, and Life stages runs to the renewal's end.
+  const home = readFileSync("components/home-policy-dates.tsx", "utf8");
+  assert.match(home, /renewal on file to <b>\{p\.nextTerm\.untilText\}<\/b>/);
+  assert.match(home, /A renewal for <b>\{p\.nextTerm\.fromText\}<\/b> to <b>\{p\.nextTerm\.untilText\}<\/b> is on file\./);
+  assert.match(readFileSync("lib/policies/life-stages.ts", "utf8"), /p\.state === "until" \|\| p\.state === "ends_soon" \? p\.nextTerm\?\.until \?\? null : null;[\s\S]*dayOf\(onFile \?\? p\.endsOn\)/);
+});
+
+test("a yearly statement's period never dates the cover (TE2 #1090 MED: super cover asked \"Renewed?\")", () => {
+  const statement = doc("st", { policy_number: "CS-55102938", effective_date: "2025-07-01", renewal_or_expiry_date: "2026-06-30", document_role: "annual_statement" });
+  const alone = policyDates(contract("s1", [statement]), [cover("st", "Death cover", "30/06/2026")], [], TODAY);
+  assert.equal(alone.state, "no_date"); assert.equal(alone.endsOn, null);
+  // Beside a schedule, the schedule's printed end dates it, never the statement's period.
+  const schedule = doc("sc", { policy_number: "CS-55102938", effective_date: "2024-03-01", renewal_or_expiry_date: "2027-02-28", document_role: "personal_schedule" });
+  const both = policyDates(contract("s2", [schedule, { ...statement, renewal_or_expiry_date: "2027-06-30" }]), [], [], TODAY);
+  assert.equal(both.endsOn, "2027-02-28"); assert.equal(both.source?.documentId, "sc");
+  // Any other role still dates as before.
+  assert.equal(policyDates(contract("s3", [{ ...statement, document_role: "personal_schedule" }]), [], [], TODAY).endsOn, "2026-06-30");
+});
+
 if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
 test("a single trip's passed cover asks whether it ended, never whether it was renewed; its state is unchanged (TE2 round 53 #2)", () => {
   const trip = policyDates(contract("t1", [doc("d1")], { name: "Kingfisher Single Trip" }), [cover("d1", "Travel", "15/08/2026", "08/08/2026")], [], TODAY);

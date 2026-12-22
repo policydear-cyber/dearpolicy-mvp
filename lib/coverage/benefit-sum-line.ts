@@ -155,6 +155,25 @@ const HOLDS_NOT_A_SUM = new RegExp([
   String.raw`\b(?:fund|surrender|cash|account|policy|units?|investment)\s+values?\b|\bnilai\s+(?:tunai|serahan|dana|akaun|penyerahan)\b|\bvaleur\s+de\s+rachat\b|r[uü]ckkaufswert|现金价值|現金價值`,
   String.raw`\bdeductibles?\b|\bexcess\b|\bco-?(?:payments?|pay|insurance)\b|\bfranchise\b|selbstbeteiligung|selbstbehalt`,
 ].join("|"), "iu");
+/** Who in the household pays a share: adults, children, you, members, the insured, spouses, dependants, employees. Never
+ * the insurer ("we pay", "the plan pays", "death benefit paid": Critic and TE2 on PR 1092). */
+const PAYER = String.raw`(?:adults?|children|child|kids?|you|members?|(?:the\s+)?insured(?:\s+persons?)?|policy\s*holders?|spouses?|partners?|dependants?|dependents?|employees?|patients?|each\s+person)`;
+// Between the payer and the verb only "of <group>" ("Spouses of employees pay") or a helper word: never another subject
+// ("If you are admitted we pay", "For members the insurer pays"; TE2 on PR 1092).
+const PAYS_HEAD = new RegExp(String.raw`\b${PAYER}(?:\s+of\s+${PAYER})?(?:\s+(?:only|also|each|must|will|shall|may|then|still|always|usually|themselves|yourself))*\s+(?:pays?|contributes?)(?:\s+(?:a|an|the|up\s+to))?$`, "iu");
+const PAYER_GROUP = new RegExp(String.raw`^${PAYER}$`, "iu");
+const SHARE_FIRST = /^(?:deductibles?|excess(?:es)?|co-?(?:payments?|pays?|insurance)|gap\s+payments?)\s*[:\-–—]/iu;
+const SHARE_ON_LINE = /\b(?:deductibles?|excess(?:es)?|co-?(?:payments?|pays?|insurance)|gap\s+payments?|franchise)\b|selbstbeteiligung|selbstbehalt/iu;
+/** The printed line the label is on: from the start of its line to its end. */
+function figureLine(evidenceText: string | null | undefined, label: string): string {
+  const text = String(evidenceText ?? "");
+  const at = text.indexOf(label);
+  if (at < 0) return label;
+  const start = text.lastIndexOf("\n", at) + 1, end = text.indexOf("\n", at);
+  return text.slice(start, end < 0 ? undefined : end);
+}
+/** A share of a bill that is said not to apply ("no excess", "nil deductible", "zero co-payment", "without excess"). */
+const NO_SHARE = /\b(?:no|nil|zero|without)\s+(?:deductibles?|excess(?:es)?|co-?(?:payments?|pays?|insurance)|gap\s+payments?)\b/iu;
 /** A value term, then "of the policy/plan" ("Surrender value of the policy"): still the value. */
 const OF_THE_POLICY = /\s+of\s+(?:the|this|your)\s+(?:policy|plan|contract|certificate)$/i;
 
@@ -172,6 +191,11 @@ export function benefitSumKind(line: { evidenceText?: string | null; amount?: nu
   // it is stored under, in any of the closed languages ("Waiver of Premium Rider (Critical Illness)", "Payor Benefit").
   if (line.amount == null && waiverOnly(label)) return "not_a_sum";
   const kind = kindOfLabel(label);
+  // "Deductible waived for children; adults pay $1,000.", "Adults pay $1,000 excess": the figure is what someone pays as
+  // their share, named elsewhere on its line, never the cover's sum (TE2 on PR 1089). Shown as a cover with no figure.
+  // "Excess: adults $750, children nil": the share's label opens the row and names who pays it (TE2 on PR 1092).
+  if (kind === "sum" && line.amount != null && (PAYS_HEAD.test(labelHead(label)) && SHARE_ON_LINE.test(figureLine(line.evidenceText, label))
+    || PAYER_GROUP.test(labelHead(label)) && SHARE_FIRST.test(trimmedLabel(label)))) return "withhold";
   // Strict (coordinator, 31 Oct): a not-a-sum term ANYWHERE inside a bracket ("Death Benefit (Premium Waiver)",
   // "身故保险金（保费豁免）", "(Excess: S$100)", "(excluding premium waiver)") means the line keeps its cover but shows no
   // figure. No exemptions: not for a figure of its own, not for a negation, not for a plan tier. Withholding never
@@ -199,6 +223,9 @@ function kindOfLabel(label: string): BenefitSumKind {
     return new RegExp("^(?:" + HOLDS_NOT_A_SUM.source + ")", "iu").test(first.trim()) ? "withhold" : "sum";
   }
   if (EXCESS_COVER.test(head) || RETURN_OF_PREMIUM.test(head)) return "sum";
+  // "No excess for dependants", "Dependants pay no excess", "nil deductible": no share is charged, so the line is about the
+  // cover, never the person's share of a bill; its figure (if any) is withheld (TE2 round 59 #1: a hospital cover was hidden).
+  if (NO_SHARE.test(head)) return "withhold";
   const alternatives = head.split(/\s+(?:or|atau|ou|oder)\s+|或/iu);
   const last = (alternatives.pop() ?? "").replace(/[.\s]+$/, "").replace(OF_THE_POLICY, "");
   const ends = ENDS_NOT_A_SUM.test(last);

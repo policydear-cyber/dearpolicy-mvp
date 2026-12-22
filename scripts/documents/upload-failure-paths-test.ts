@@ -16,7 +16,7 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = (async () => { throw new TypeError("fetch failed"); }) as typeof fetch;
 
 import * as errors from "@/lib/documents/processing-errors";
-import { ACCEPTED_FORMATS_MESSAGE, DAMAGED_PDF_MESSAGE, NOT_A_REAL_PDF_MESSAGE, validateDocumentUpload } from "@/lib/documents/formats";
+import { ACCEPTED_FORMATS_MESSAGE, DAMAGED_DOCX_MESSAGE, DAMAGED_PDF_MESSAGE, NOT_A_REAL_PDF_MESSAGE, validateDocumentUpload } from "@/lib/documents/formats";
 import { failedDocumentAdvice, unreadablePagesAdvice, notReadPagesAdvice } from "@/lib/documents/failure-advice";
 import { POLL_LIMIT_MS, pollDelay } from "@/lib/documents/poll-schedule";
 import { LONG_WAIT_MINUTES, UPLOAD_COPY, documentReadLabel, isReadingFinishedLine, isReadingNotice, pageList, readingNotice, readingFinishedSummary, readingWaitCopy, unreadPageNumbers, uploadFailureMessage } from "@/lib/documents/upload-problems";
@@ -197,6 +197,19 @@ test("a PDF with its start cut off is called damaged, with a fresh copy as the f
   assert.equal(check("ok.pdf", enc("%PDF-1.7\n" + body)).valid, true);
   const other = validateDocumentUpload({ filename: "scan.txt", mimeType: "text/plain", byteSize: body.length, bytes: enc(body), maxBytes: 50 * MB });
   assert.ok(!other.valid && other.message !== DAMAGED_PDF_MESSAGE);
+});
+
+test("a damaged Word file is called a damaged Word file, never an archive (TE2 r59 #3)", () => {
+  const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const check = (filename: string, bytes: Uint8Array, mimeType = DOCX) => validateDocumentUpload({ filename, mimeType, byteSize: bytes.length, bytes, maxBytes: 50 * MB });
+  const brokenZip = new Uint8Array([0x50, 0x4b, 3, 4, 0x14, 0, 0, 0, 8, 0, 0x21, 0x00, 0xde, 0xad, 0xbe, 0xef]);
+  const v = check("Policy.docx", brokenZip);
+  assert.equal(!v.valid && v.message, DAMAGED_DOCX_MESSAGE);
+  assert.equal(!v.valid && v.reasonCode, "CORRUPTED_FILE");
+  // A zip named .zip is still an archive; a rar named .docx is not called a Word file.
+  assert.match((check("docs.zip", brokenZip, "application/zip") as { message: string }).message, /Archives are not accepted/);
+  const rar = new TextEncoder().encode("Rar!\x1a\x07\x00 more bytes here");
+  assert.notEqual((check("Policy.docx", rar) as { message: string }).message, DAMAGED_DOCX_MESSAGE);
 });
 
 test("an over-long file name is the one start refusal that names the fix; other bad requests are ours", async () => {

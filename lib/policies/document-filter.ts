@@ -91,3 +91,30 @@ export function forMember(label: string): string {
 export function cardKindLabel(kind: string, badge: string): string | null {
   return kind === badge ? null : kind;
 }
+
+/** A document's kind in a household's words, as Documents shows it; the stored role name is internal ("personal_schedule"). */
+export function documentRoleLabel(role: string | null | undefined): string {
+  if (role === "personal_schedule" || role === "schedule") return "Policy schedule";
+  if (!role || role === "unknown") return "Document";
+  const t = role.replaceAll("_", " "); return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/** Home's "Whose documents" row: insurer and kind under the title, in Documents' words. The kind is left out when it is
+ * unknown ("Document") or the title already says it ("Policy wording" over "Policy wording"), so no line repeats the one
+ * above it (TE2 round 60 #4). */
+export function unclaimedRowDetail(title: string, insurer: string | null, role: string | null | undefined): string {
+  const kind = documentRoleLabel(role);
+  const said = kind === "Document" || title.trim().toLowerCase().endsWith(kind.toLowerCase());
+  return [insurer, said ? null : kind].filter(Boolean).join(" · ");
+}
+
+/** The notice after the household saves who a document applies to. A wording, brochure or summary is product
+ * information, never proof of cover, so it "applies to" the people chosen; only the household's own document "covers"
+ * them (TE2 PR 1099 LOW: "Policy wording covers Ethan Wong" overstated it). */
+export function coverageSavedNotice(label: string, names: string[], policy: Parameters<typeof isOwnDocument>[0]): string {
+  if (!names.length) return `Saved — ${label} is not linked to anyone.`;
+  const who = names.length === 1 ? "that person" : "each of them";
+  return isOwnDocument(policy)
+    ? `Saved — ${label} covers ${names.join(", ")}. Its benefits will now be used in answers for ${who}.`
+    : `Saved — ${label} now applies to ${names.join(", ")}. It will be used as product information in answers for ${who}.`;
+}

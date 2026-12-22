@@ -35,7 +35,10 @@ test("member: a failed card gives the reason and who can act, not the owner's ne
   await expect(card.locator("small")).toHaveCount(0);
   await expect(card).not.toContainText(/Try reading it again|If you have a clearer copy|upload that/);
   const lockedCard = page.locator('[data-policy-id="locked"]').getByTestId("document-unreadable");
-  await expect(lockedCard).toContainText("Only the household owner can read it again or upload another copy.");
+  // A locked PDF waits for its password, which the owner enters: never "could not be read" (TE2 round 58 #2).
+  await expect(lockedCard.locator("strong")).toHaveCount(0);
+  await expect(lockedCard).toContainText("The household owner can enter its password to read it.");
+  await expect(lockedCard).not.toContainText(/could not be read|read it again or upload/);
   await expect(lockedCard.locator("small")).toHaveCount(0);
   // When a paused reading resumes is information, not a step: a member keeps it, without "press Try reading it again".
   const paused = page.locator('[data-policy-id="paused"]').getByTestId("document-unreadable");

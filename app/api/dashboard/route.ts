@@ -12,15 +12,16 @@ import { PERIODIC_CATEGORIES, lineFigure, linePeriodWords, type LinePeriod } fro
 /** The period each chosen schedule line prints for its figure (lib/coverage/line-period.ts), by line. */
 const linePeriods=new WeakMap<object,LinePeriod|null>();
 const periodOf=(x:object)=>linePeriods.get(x)??null;
-import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
+import { NO_COVER_READING_ROLES, noCoverReadingSql } from "@/lib/documents/messy";
 import type { TablePremiumCover } from "@/lib/policies/premium-summary";
 import { countedPremiums } from "@/lib/policies/counted-premiums";
-import { notDismissedClause } from "@/lib/policies/name-dismissals";
+import { notDismissedClause, notDismissedCondition } from "@/lib/policies/name-dismissals";
 import { categoryRows, lineNotInForce, tileWithoutLeftOut, confirmedTotalComplete, coverWords, LUMP_SUM_CATEGORIES, lumpSumParts, partName, referenceCover, REFERENCE_DOCUMENT_ROLES, personKinds, tableDisplay, tileRows, wordingDescribes, type KnownSum, type TilePart } from "@/lib/coverage/table-figures";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { asBenefitLine } from "@/lib/coverage/benefit-sum-line";
 import { OWNED_BY_MEMBER, householdNotFullyRead, notFullyRead, notFullyReadNote, unownedNotFullyRead } from "@/lib/policies/not-fully-read";
 import { readingCacheReady } from "@/lib/policies/read-failures";
+import { CHOSEN_KEY } from "@/lib/policies/upload-owner";
 import { coverVerdict } from "@/lib/coverage/cover-verdict";
 import { heldLines } from "@/lib/coverage/held-line";
 import { documentName, isMachineFilename, prettifyFilename } from "@/lib/policies/document-name";
@@ -58,7 +59,7 @@ export async function GET(request:NextRequest){
       await seedLedger(accountId);
     }catch(error){console.warn("Background coverage-ledger read failed:",error instanceof Error?error.message:error);}
   });
-  const familyResult=await query<{id:string;display_name:string;relationship:string;policy_count:number}>(FAMILY_WITH_COUNTS_SQL(),[accountId]);
+  const familyResult=await query<{id:string;display_name:string;relationship:string;policy_count:number;cover_count:number}>(FAMILY_WITH_COUNTS_SQL(),[accountId]);
   const requested=url.searchParams.get("familyMemberId");
   // With no person asked for, Home opens on the owner, unless the owner has no document on file and someone else does:
   // then on the first person with one, so a household whose papers cover only a spouse or parent does not open on
@@ -204,7 +205,7 @@ export async function GET(request:NextRequest){
   const benefitLive=await import("@/lib/benefit-table/app").then(m=>m.benefitTableLive(accountId)).catch(()=>false);
   const readingRows=await query<{count:number}>(`SELECT count(*)::int AS count FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND p.superseded_at IS NULL AND (
     (p.processing_status IN ('uploaded','queued','extracting','indexing') AND p.updated_at>now()-interval '30 minutes')
-    ${benefitLive?`OR (p.processing_status='ready' AND p.processing_completed_at>now()-interval '10 minutes' AND NOT (coalesce(p.document_role,'')=ANY($2::text[]))
+    ${benefitLive?`OR (p.processing_status='ready' AND p.processing_completed_at>now()-interval '10 minutes' AND NOT ${noCoverReadingSql("p", "$2")}
       AND NOT EXISTS(SELECT 1 FROM benefit_readings br WHERE br.policy_id=p.id AND br.account_id=p.account_id AND (
         NOT EXISTS(SELECT 1 FROM benefit_readings b2 WHERE b2.account_id=p.account_id AND (jsonb_path_exists(b2.reading,'strict $.document.benefits[0]','{}',true) OR jsonb_path_exists(b2.reading,'strict $.pages[*].json.benefits[0]','{}',true)))
         OR EXISTS(SELECT 1 FROM benefit_links bl WHERE bl.account_id=p.account_id AND bl.updated_at>=br.read_at))))`:""})`,benefitLive?[accountId,[...NO_COVER_READING_ROLES]]:[accountId]);
@@ -261,12 +262,20 @@ export async function GET(request:NextRequest){
   // on anyone's portfolio, so nothing about them appears until someone says
   // whose they are. An uploaded document is evidence the household holds it, so
   // the only thing missing is the name — which is one click to supply.
-  const unclaimed=await query<{id:string;original_filename:string;product_name:string|null;insurer:string|null;document_role:string|null}>(
-    `SELECT p.id,p.original_filename,p.product_name,p.insurer,p.document_role
+  // upload_choice: who was chosen at upload ("Who is this for?"), offered first on Home (lib/policies/uploaded-for.ts).
+  // A document whose every named person the household answered "Not in my family" for (a domestic helper's policy) has
+  // nobody in the family to choose, so it is not asked about: choosing a person would count its premium as theirs (TE2 r60 #1).
+  const keptName=await notDismissedCondition("pd");
+  const unclaimedRows=await query<{id:string;original_filename:string;product_name:string|null;insurer:string|null;document_role:string|null;nobody_here:boolean;upload_choice:string|null}>(
+    `SELECT p.id,p.original_filename,p.product_name,p.insurer,p.document_role,${await readingCacheReady()?`p.reading_cache->'${CHOSEN_KEY}'->>'member'`:"NULL"} AS upload_choice,
+            ${keptName?`(EXISTS(SELECT 1 FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id)
+             AND NOT EXISTS(SELECT 1 FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id AND ${keptName}))`:"false"} AS nobody_here
        FROM policies p
       WHERE p.account_id=$1 AND p.processing_status='ready' AND ${activePredicate("p")}
         AND NOT EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id)
-      ORDER BY p.created_at DESC LIMIT 12`,[accountId]);
+      ORDER BY p.created_at DESC LIMIT 200`,[accountId]);
+  // Twelve shown, counted after the filter, so documents left out never push older ones off the list (Critic, PR 1095).
+  const unclaimed={rows:unclaimedRows.rows.filter((r)=>!r.nobody_here).slice(0,12).map(({nobody_here:_,...r})=>r)};
   const reminders:{kind:string;title:string;detail:string;href:string}[]=[];
   if(!premiumItems.length)reminders.push({kind:"payment",title:"Add your latest premium record",detail:"Upload a renewal notice or premium receipt so DearPolicy can track whether the cover is still being paid for.",href:"/records"});
   else{const now=Date.now();const staleMonthly=premiumItems.find((p)=>/month/i.test(p.frequency??"")&&now-new Date(p.payment_date||p.period_start||p.created_at).getTime()>45*86400000);const staleAnnual=premiumItems.find((p)=>/year|annual/i.test(p.frequency??"")&&now-new Date(p.payment_date||p.period_start||p.created_at).getTime()>330*86400000);if(staleMonthly)reminders.push({kind:"payment",title:"Upload this month's premium record",detail:`${staleMonthly.product_name??staleMonthly.insurer??"A monthly policy"} has no recent payment record.`,href:"/records"});else if(staleAnnual)reminders.push({kind:"payment",title:"Upload the latest annual renewal",detail:`${staleAnnual.product_name??staleAnnual.insurer??"An annual policy"} may have a newer premium or renewal notice.`,href:"/records"});}
@@ -278,7 +287,7 @@ export async function GET(request:NextRequest){
   const notReadNote=notFullyReadNote(notRead,active.display_name,false,true);
   // A "Not sure" upload nobody is linked to is no one's, so no person's count holds it. One whose reading failed or
   // stalled is not in "Say whose" (ready documents only) either: name it once for the household so it never vanishes.
-  const claimable=new Set(unclaimed.rows.map((r)=>String(r.id)));
+  const claimable=new Set(unclaimedRows.rows.map((r)=>String(r.id)));
   const unowned=(await unownedNotFullyRead(accountId,tableDocuments)).ids.filter((id)=>!claimable.has(id)).length;
   if(unowned>0)reminders.push({kind:"coverage",title:unowned===1?"An upload was not fully read":"Some uploads were not fully read",detail:`${unowned===1?"One document":`${unowned} documents`} you uploaded without choosing a person could not be fully read, so nothing in ${unowned===1?"it":"them"} is used yet. Documents shows what to do.`,href:"/policies"});
   // Documents with details not matched to their page, in the words Documents uses. One already named as not fully read is not named twice.
