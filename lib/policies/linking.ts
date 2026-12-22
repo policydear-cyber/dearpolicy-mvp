@@ -50,9 +50,13 @@ export function onlyTheirWords(printedName: string, member: FamilyCandidate): bo
  * Alex, "Mary Tan Ah Moi" for one who goes by Mary Tan). Never a match main did not make; two or more stay two or more. */
 /** Where a patronymic name's joining word ("bin", "binti", "a/l", "s/o" and the like) stands, when it has name words
  * both before and after it ("Zhang Wei Bin" ends on a given name and joins nothing); otherwise -1. */
-const JOINER = /(?<![\p{L}])(?:bin|binti|binte|bte|bt|[sd]\s*\/\s*o|a\s*\/\s*[lp])(?![\p{L}])/iu;
+/** "bin" only when written lower-case ("Yusof bin Hassan"): a capitalised or all-capitals "Bin" may be a Chinese given
+ * name ("Lee Bin Wei"; Critic on PR 1140). The others are joiners however they are written. */
+const JOINER = /(?<![\p{L}])(?:bin(?![\p{L}])|(?:binti|binte|bte|bt|[sd]\s*\/\s*o|a\s*\/\s*[lp])(?![\p{L}]))/u;
+const JOINER_ANY_CASE = /(?<![\p{L}])(?:binti|binte|bte|bt|[sd]\s*\/\s*o|a\s*\/\s*[lp])(?![\p{L}])/iu;
 const joinerAt = (n: string) => {
-  const m = JOINER.exec(n);
+  const found = [JOINER.exec(n), JOINER_ANY_CASE.exec(n)].filter((x): x is RegExpExecArray => !!x).sort((a, b) => a.index - b.index);
+  const m = found[0];
   if (!m || m.index <= 0) return -1;
   return nameWords(n.slice(0, m.index)).length && nameWords(n.slice(m.index + m[0].length)).length ? m.index : -1;
 };

@@ -12,7 +12,7 @@ const malay = [p("father", "Ahmad Faizal bin Rahman", "Ahmad"), p("grand", "Yuso
 // Joiner matches are partial (the owner confirms), never exact (Critic on PR 1140).
 check("P1 given name alone is the father", () => assert.equal(who("Ahmad Faizal", malay), "father:partial"));
 check("P2 no joining word", () => assert.equal(who("YUSOF HASSAN", malay), "grand:partial"));
-check("P3 son's full patronymic name is the son's profile", () => assert.equal(who("AIMAN FAIZAL BIN AHMAD FAIZAL", malay), "son:partial"));
+check("P3 son's full patronymic name is the son's profile", () => assert.equal(who("Aiman Faizal bin Ahmad Faizal", malay), "son:partial"));
 check("P4 printed exactly is still exact", () => assert.equal(who("Ahmad Faizal bin Rahman", malay), "father:exact"));
 check("P5 binti / a/l / s/o", () => {
   assert.equal(who("Nur Aisyah", [p("d", "Nur Aisyah binti Ahmad Faizal")]), "d:partial");
@@ -32,7 +32,13 @@ check("N5 non-patronymic names unchanged", () => {
 check("N6 the son's given name never matches the father", () => assert.equal(who("Aiman Faizal bin Ahmad Faizal", [p("father", "Ahmad Faizal bin Rahman")]), null));
 
 // Critic on PR 1140: "Bin" is also a Chinese given name; a name printed as it is always wins.
-check("C1 Chinese Bin is never an exact match", () => assert.notEqual(who("Lee Wei", [p("bro", "Lee Bin Wei")]), "bro:exact"));
+check("C1 a capitalised or all-capitals Bin is a name word, not a joiner", () => {
+  assert.equal(who("Lee Wei", [p("bro", "Lee Bin Wei")]), null);
+  assert.equal(who("Lee Wei", [p("bro", "Lee Bin Wei"), p("m", "Lee Wei Ming")]), null);
+  assert.equal(who("LEE BIN WEI", [p("l", "Lee Wei")]), "l:partial", "as main");
+  assert.equal(who("AIMAN FAIZAL BIN AHMAD FAIZAL", malay), null, "as main: all-capitals BIN is not read as a joiner");
+  assert.equal(who("NUR AISYAH BINTI AHMAD", [p("d", "Nur Aisyah")]), "d:partial", "binti is a joiner in any case");
+});
 check("C2 a trailing Bin joins nothing", () => assert.equal(who("Zhang Wei Bin", [p("z", "Zhang Wei")]), "z:partial"));
 check("C3 a verbatim name beats the joiner rule", () => assert.equal(who("Siti Aminah", [p("a", "Siti Aminah binti Yusof"), p("b", "Siti Aminah")]), "b:exact"));
 check("C4 the son's patronymic is the son, not the father it names", () => {
