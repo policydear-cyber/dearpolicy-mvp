@@ -70,6 +70,7 @@ test("the rule: only a column or condition whose whole words say adult; under 18
   // A person under 18 by the Family page is a child: a child-only condition is theirs (TE2 on PR 1130).
   assert.equal(tierProblem(b(null, ["for each child"]), "", 7), null);
   assert.equal(tierProblem(b(null, ["a child"]), "", 7), null);
+  assert.equal(tierProblem(b(null, ["for each child"]), "", null), null, "no date of birth: as on main (TE2 on PR 1130)");
 });
 
 console.log(`benefit-table adult row for a child: ${passed} passed, ${failures.length} failed`);

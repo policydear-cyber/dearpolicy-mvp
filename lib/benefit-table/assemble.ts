@@ -881,8 +881,9 @@ export function tierProblem(b: Pick<CheckedBenefit, "benefit" | "column"> & { co
   if (age != null && age < 18 && !WITH_THE_PERSON.test(b.benefit) && tiers.some((x) => ONLY_ADULT.test(x))) return "printed for an adult; the person is a child (by the date of birth on the Family page)";
   // A condition only saying "for each child" is a child tier like the row's own words; a "Child" column is left as on main.
   // A person under 18 by the Family page is a child: such a condition is theirs (TE2 on PR 1130).
-  const childByAge = age != null && age < 18;
-  const label = `${b.benefit} ${b.column ?? ""} ${childByAge ? "" : tiers.slice(1).filter((x) => ONLY_CHILD.test(x)).map(() => "for each child").join(" ")}`;
+  // With no date of birth, such a condition is left to the row as on main (TE2 on PR 1130): only an adult by age loses it.
+  const adultByAge = age != null && age >= 18;
+  const label = `${b.benefit} ${b.column ?? ""} ${!adultByAge ? "" : tiers.slice(1).filter((x) => ONLY_CHILD.test(x)).map(() => "for each child").join(" ")}`;
   if (FAMILY_TIER.test(label) && !/\bfamily\b/i.test(ownWords)) return "printed for a family plan; the person's own documents do not say their plan is a family plan";
   if (CHILD_TIER.test(label) && !/\bchild(?:ren)?\b/i.test(ownWords)) return "printed for a child; the person's own documents do not say they are insured as a child";
   const band = ageTier ? ageBand(label) : null;
