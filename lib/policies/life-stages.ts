@@ -116,7 +116,10 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
   const noDates = all.filter(undated).map((p) => p.name);
 
   // A policy printed for one period of a year or less is renewed period by period: its end is not a stage boundary.
-  const periodKeys = new Set(input.dates.filter((d) => d.periodTerm).map((d) => d.key));
+  // Only a plan that prints nothing beyond that period: one that also prints when premiums stop, when it matures, a premium
+  // term or a value is a long plan printing its current policy year, and stays in the stages as before (Critic on PR 1109).
+  const periodKeys = new Set(input.dates.filter((d) => d.periodTerm).map((d) => d.key)
+    .filter((k) => { const p = policies.find((x) => x.key === k); return !!p && !p.premiumsEnd && !p.matures && !p.premiumTerm && !p.values.length; }));
   const staged = policies.filter((p) => !periodKeys.has(p.key));
   const periodOnly = policies.filter((p) => periodKeys.has(p.key)).map((p) => p.name);
 
