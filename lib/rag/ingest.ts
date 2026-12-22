@@ -186,14 +186,21 @@ export function premiumPrinted(amount: number | null, currency: string | null, t
  * "rider": a rider filed as its own document (role "rider", so never personal proof of cover) that prints, under a policy
  * number printed on it, its own premium for exactly one household member it names (TE2 round 36: a separate co-pay rider's
  * S$310 a year was never counted and had no note, because only personal proof wrote a premium). A rider's wording names
- * no member and prints no policy number of the household's, so it never qualifies. The amount must be printed, as always. */
+ * no member and prints no policy number of the household's, so it never qualifies. The amount must be printed, as always.
+ * "renewal": a renewal notice or statement that prints, under a policy number printed on it, the premium for exactly one
+ * household member it names (TE2 round 72 #1: "New monthly premium from 15/03/2027: NZ$96.40" was never stored, because a
+ * renewal notice is not personal proof of cover). Its record carries the notice's own start, so Premiums keeps today's
+ * premium and names the new one with its start while it has not begun (premium-summary.ts startsAfter). */
 export function currentPremiumBasis(extraction: Pick<PolicyExtraction, "documentRole" | "personalCoverageConfirmed" | "premium" | "paymentRecords" | "policyNumber">,
-  printedText: string, matchedMembers: string[]): "personal" | "rider" | null {
+  printedText: string, matchedMembers: string[]): "personal" | "rider" | "renewal" | null {
   if (extraction.premium.amount == null || extraction.paymentRecords.length > 0 || !premiumPrinted(extraction.premium.amount, extraction.premium.currency, printedText)) return null;
   if (extraction.personalCoverageConfirmed) return "personal";
   if (extraction.documentRole === "rider" && !!extraction.policyNumber?.trim() && new Set(matchedMembers).size === 1) return "rider";
+  if (RENEWAL_ROLES.has(extraction.documentRole ?? "") && !!extraction.policyNumber?.trim() && new Set(matchedMembers).size === 1) return "renewal";
   return null;
 }
+const RENEWAL_ROLES = new Set(["renewal_statement"]);
+export const RENEWAL_PREMIUM_NOTE = "Premium printed on the renewal notice";
 const policyNumberKey = (n: string | null | undefined) => (n ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^0+/, "");
 /** A rider's own premium (RIDER_OWN_PREMIUM_NOTE) is counted once (TE2 #954): when another document of the same policy
  * number prints that amount with its currency and already counts it (a record of that amount, or a printed total of a
@@ -1026,7 +1033,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
            notes=EXCLUDED.notes`,
         [args.accountId, args.policyId, target, extraction.insurer, extraction.productName, extraction.policyNumber, extraction.premium.amount,
           printedCurrencyCode(extraction.premium.currency), extraction.premium.frequency, args.policyId,
-          [premiumBasis === "rider" ? RIDER_OWN_PREMIUM_NOTE : target ? "Extracted current premium from personalised policy document" : "Shared/aggregate premium across linked insured people", table.split].filter(Boolean).join(" · "),
+          [premiumBasis === "rider" ? RIDER_OWN_PREMIUM_NOTE : premiumBasis === "renewal" ? RENEWAL_PREMIUM_NOTE : target ? "Extracted current premium from personalised policy document" : "Shared/aggregate premium across linked insured people", table.split].filter(Boolean).join(" · "),
           dedupeKey],
       );
     }
