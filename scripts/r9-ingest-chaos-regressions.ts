@@ -134,6 +134,14 @@ async function unitControls() {
   assert.equal(FC.eventSupported("hospital_daily_cash", "Hospital cash for accidents S$100 per day"), true);
   assert.equal(FC.dateFitsRole(pages, "2015-03-03", "end"), false, "a birth date is never an expiry date");
   assert.equal(FC.dateFitsRole(pages, "2026-12-31", "end"), true);
+  // TE2 round 64: the age a cover ends at is part of its end label, never a birth-date label; a premium's own term stays out.
+  const ageEnd = (text: string) => [{ pageNumber: 1, text }];
+  assert.equal(FC.dateFitsRole(ageEnd("Cover ends at age 65 (14 June 2052)"), "2052-06-14", "end"), true, "cover ends at age 65 (date)");
+  assert.equal(FC.dateFitsRole(ageEnd("Benefit ends at age 65 on 14 June 2052"), "2052-06-14", "end"), true, "ends at age 65 on date");
+  assert.equal(FC.labelledDate(ageEnd("Policy no. IP-2231\nCover ends at age 65 (14 June 2052)"), "end"), "2052-06-14");
+  assert.equal(FC.dateFitsRole(ageEnd("Premium payable to age 65 (14 June 2052)"), "2052-06-14", "end"), false, "a premium term is not the cover's end");
+  assert.equal(FC.dateFitsRole(ageEnd("Age 37 Date of birth 14 June 1987"), "1987-06-14", "end"), false, "a birth date stays a birth date");
+  assert.equal(FC.dateFitsRole(ageEnd("Life assured age 40 (14 June 1986)"), "1986-06-14", "end"), false, "an age with no end word is not an end");
   assert.equal(FC.onlyPrintedAsGroupNumber(pages, "GP-88123"), true);
   assert.equal(FC.namePrinted("NOTICE OF LAPSE - ASSURETERM 65", "NOTICE OF LAPSE - ASSURETE"), false, "a cut-off word is not the printed name");
   assert.equal(FC.namePrinted("SAFEGUARD JUNIOR PERSONAL ACCIDENT - POLICY SCHEDULE", "SafeGuard Junior PA"), true, "an abbreviation the page spells out");

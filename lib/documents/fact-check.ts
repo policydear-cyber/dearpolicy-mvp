@@ -200,7 +200,12 @@ const DATE_LABELS: [Exclude<PrintedDateKind, "unlabelled">, RegExp][] = [
   ["end", /\b(?:until|till|through|valid\s+(?:till|until|to)|to)\b/gi],
   ["period", /\b(?:period\s+of\s+(?:insurance|cover)|cover\s+period|policy\s+period|insured\s+period|period)\b/gi],
 ];
-function labelKind(label: string): PrintedDateKind {
+/** "Cover ends at age 65 (14 June 2052)": the age a cover ends at is part of its end label, never a date-of-birth label. Only
+ * after an end word, and never on a premium's own term ("Premium payable to age 65"): TE2 round 64. */
+const AGE_AT_END = /(\b(?:ends?|ending|expir\w*|until|till)\b[^.;:\n]{0,24}?)\bage\s+\d{1,3}\b/gi;
+const PREMIUM_TERM = /\b(?:premiums?|contributions?|payable|payments?)\b/i;
+function labelKind(rawLabel: string): PrintedDateKind {
+  const label = PREMIUM_TERM.test(rawLabel) ? rawLabel : rawLabel.replace(AGE_AT_END, "$1");
   let best: { kind: PrintedDateKind; end: number } | null = null;
   for (const [kind, re] of DATE_LABELS) for (const m of label.matchAll(re)) {
     const end = (m.index ?? 0) + m[0].length;
