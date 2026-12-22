@@ -45,7 +45,7 @@ function paidInPeriod(stated: PaymentRow, paidOn: string, today: string): boolea
 }
 
 export function foldStatedPremiums<T extends PaymentRow>(allRows: T[], today: string): T[] {
-  const rows = sameStatedOnce(allRows);
+  const rows = sameStatedOnce(allRows, today);
   const drop = new Set<string>();
   const named = new Map<string, { id: string | null; name: string }>();
   for (const receipt of rows) {
@@ -79,7 +79,7 @@ const wordsKey = (s: string | null | undefined) => (s ?? "").toLowerCase().repla
  * #2: "BL-88123 · US$1,200 · Annual" listed twice): two rows with no paid date, the same policy number (4+ letters and
  * digits), person, product, amount, currency, frequency and printed start are one premium, listed once (the first, newest).
  * Paid rows are never merged here: two receipts are two payments. Pure. */
-export function sameStatedOnce<T extends PaymentRow>(rows: T[]): T[] {
+export function sameStatedOnce<T extends PaymentRow>(rows: T[], today?: string): T[] {
   const seen = new Set<string>();
   const startOf = (r: PaymentRow) => (r.starts_on ?? r.period_start ?? "").slice(0, 10);
   const dated = (r: PaymentRow) => /^\d{4}-\d{2}-\d{2}$/.test(startOf(r));
@@ -99,8 +99,10 @@ export function sameStatedOnce<T extends PaymentRow>(rows: T[]): T[] {
   // that matches it on everything else is that premium again (TE2 round 68 #4: "LifeShield 25 · MYR 310.00 Monthly" listed
   // from the schedule and from the statement). Two or more dated ones it could be, or another dateless one, stay apart.
   const undated = (r: PaymentRow) => keyOf({ ...r, period_end: null }, "");
+  // Only a premium already started stands for it: a renewal notice's next premium (a later start, the same amount) never
+  // takes the current one's place (Critic on PR 1144). Without today, nothing folds this way.
   return once.filter((r) => {
-    if (!stated(r) || dated(r) || r.period_end) return true;
-    return once.filter((d) => d !== r && stated(d) && dated(d) && undated(d) === undated(r)).length !== 1;
+    if (!today || !stated(r) || dated(r) || r.period_end) return true;
+    return once.filter((d) => d !== r && stated(d) && dated(d) && startOf(d) <= today && undated(d) === undated(r)).length !== 1;
   });
 }
