@@ -38,7 +38,12 @@ export function missingLaterPages(mark: readonly (string | null)[] | null | unde
   return { last, of };
 }
 
-export function missingLaterPagesLine(p: MissingPages, canManage: boolean): string {
-  const which = "continued" in p ? "This copy stops before the document ends; later pages may list more cover." : `This copy stops at page ${p.last} of ${p.of}; later pages may list more cover.`;
+/** Papers whose later pages list payments or values, not cover (TE2 round 68 #5: page 1 of 3 of an annual statement was
+ * told "later pages may list more cover"). */
+const NOT_COVER_PAPERS = new Set(["annual_statement", "renewal_statement", "premium_receipt"]);
+
+export function missingLaterPagesLine(p: MissingPages, canManage: boolean, role?: string | null): string {
+  const more = NOT_COVER_PAPERS.has(role ?? "") ? "" : "; later pages may list more cover";
+  const which = "continued" in p ? `This copy stops before the document ends${more}.` : `This copy stops at page ${p.last} of ${p.of}${more}.`;
   return canManage ? `${which} Upload the whole document.` : `${which} The household owner can upload the whole document.`;
 }
