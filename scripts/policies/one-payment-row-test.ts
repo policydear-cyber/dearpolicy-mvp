@@ -82,5 +82,22 @@ test("the same stated premium from a re-scan is listed once (TE2 round 56 #2)", 
   assert.equal(n([stated("a", { period_end: "2026-12-31" }), stated("b", { period_end: "2027-12-31" })]), 2, "another period end");
   assert.equal(n([stated("a", { product_name: null, notes: "Rider premium printed on its own rider document" }), stated("b", { product_name: null, notes: "Total premium" })]), 2, "a rider's own premium and a total");
 });
+test("a dateless statement's stated premium beside the schedule's is listed once (TE2 round 68 #4)", () => {
+  const stated = (id: string, o: Partial<PaymentRow> = {}) => row(id, { family_member_id: "m4", family_member_name: "Siti Aminah binti Yusof", policy_number: "KH-LS-3109882", amount: "310.00", currency: "MYR", frequency: "Monthly", product_name: "LifeShield 25", insurer: "Kenanga Hayat", starts_on: "2019-08-05", ...o });
+  const ids = (rows: PaymentRow[]) => sameStatedOnce(rows, TODAY).map((r) => r.id);
+  assert.deepEqual(ids([stated("statement", { starts_on: null }), stated("schedule")]), ["schedule"]);
+  assert.deepEqual(ids([stated("schedule"), stated("statement", { starts_on: null })]), ["schedule"], "either order");
+  // Never folded.
+  assert.equal(ids([stated("s1"), stated("s2", { starts_on: "2020-08-05" }), stated("statement", { starts_on: null })]).length, 3, "two dated premiums it could be");
+  assert.equal(ids([stated("schedule"), stated("statement", { starts_on: null, amount: "320.00" })]).length, 2, "another amount");
+  assert.equal(ids([stated("schedule"), stated("statement", { starts_on: null, family_member_id: "m5", family_member_name: "Nur Aisyah" })]).length, 2, "another person");
+  assert.equal(ids([stated("schedule"), stated("statement", { starts_on: null, period_end: "2026-12-31" })]).length, 2, "the dateless row prints a period end");
+  assert.equal(ids([stated("schedule"), stated("receipt", { starts_on: null, payment_date: "2026-11-05" })]).length, 2, "a paid row is a payment");
+  assert.equal(ids([stated("schedule"), stated("statement", { starts_on: null, notes: "Rider premium printed on its own rider document" })]).length, 2, "a rider's own premium");
+  // Critic on PR 1144: a renewal's next premium, not started yet, never stands for the current one.
+  assert.deepEqual(foldStatedPremiums([stated("statement", { starts_on: null }), stated("renewal-next", { starts_on: "2027-08-05" })], TODAY).map((r) => r.id).sort(), ["renewal-next", "statement"]);
+  assert.deepEqual(ids([stated("statement", { starts_on: null }), stated("schedule"), stated("renewal-next", { starts_on: "2027-08-05" })]), ["schedule", "renewal-next"], "a past schedule and a future renewal: folds into the past one");
+  assert.equal(sameStatedOnce([stated("statement", { starts_on: null }), stated("schedule")]).length, 2, "without today, nothing folds this way");
+});
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`one payment row: ${passed} passed`);

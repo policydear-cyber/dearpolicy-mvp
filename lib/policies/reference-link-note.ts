@@ -6,9 +6,13 @@
 const WORDING = new Set(["policy_wording", "product_summary", "benefit_guide", "brochure", "policy_illustration"]);
 
 export const isMatchedWording = (role: string | null | undefined) => !!role && WORDING.has(role);
+/** What the matched reference is, in a word the household reads: a policy wording is "wording"; a product summary,
+ * benefit guide, brochure or illustration is "product information" (TE2 round 65: a product summary was called "matching
+ * wording"). Pure. */
+export const matchedKind = (role: string | null | undefined) => role === "policy_wording" ? "wording" : "product information";
 
 /** The line inside the open picker naming whose plan the matched document is used for. */
 export function referenceLinkLine(role: string | null | undefined, names: string[]): string {
   const who = names.join(", ");
-  return isMatchedWording(role) ? `Also available as matching wording for ${who}.` : `Also used for ${who}.`;
+  return isMatchedWording(role) ? `Also available as matching ${matchedKind(role)} for ${who}.` : `Also used for ${who}.`;
 }

@@ -92,10 +92,14 @@ test("'Needs a look' lists the documents the fold never hides, less ones still b
   assert.match(page, /splitAfter\(shown, DOCUMENTS_SHOWN_FIRST, \(p\) => !foldable\(p, family, notFamily, planChoice, !!benefitReading\[p\.id\]\)/);
   assert.match(page, /const attentionCount = forPerson\.filter\(needsALook\)\.length;/);
   // The filter falls back to everything when nothing is left in it: never an empty list under an active pill.
-  assert.match(page, /const view: Filter = filter === "attention" && attentionCount === 0 \? "all" : filter;/);
+  assert.match(page, /const chosenEmpty = filter !== "all" && counts\[filter\] === 0;\n  const view: Filter = chosenEmpty \? "all" : filter;/);
   assert.match(page, /view === "attention" && needsALook\(p\)/);
   // The stored choice is reset too: the filter never comes back by itself when a document needs a look later.
-  assert.match(page, /useEffect\(\(\) => \{ if \(filter === "attention" && attentionCount === 0\) setFilter\("all"\); \}, \[filter, attentionCount\]\);/);
+  assert.match(page, /useEffect\(\(\) => \{ if \(chosenEmpty\) setFilter\("all"\); \}, \[chosenEmpty\]\);/);
+  // A filter with nothing in it is not offered: no "Product info 0" (TE2 round 63).
+  assert.match(page, /\{counts\.personal > 0 && <button className=\{view === "personal"/);
+  assert.match(page, /\{counts\.reference > 0 && <button className=\{view === "reference"/);
+  assert.match(page, /\{counts\.attention > 0 && <button/);
   assert.match(page, /\{counts\.attention > 0 && <button className=\{view === "attention" \? "active" : ""\} data-testid="filter-needs-a-look" onClick=\{\(\) => setFilter\("attention"\)\}>Needs a look <b>\{counts\.attention\}<\/b><\/button>\}/);
   assert.doesNotMatch(page, /className=\{filter === "/);
 });

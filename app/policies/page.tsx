@@ -1,9 +1,10 @@
 "use client";
 
+import { withoutLeadingHonorific } from "@/lib/family/honorific";
 import { BENEFITS_NOTE_KEY, reviewNotes } from "@/lib/documents/review-note";
 import { missingLaterPagesLine, partialPageLine, type MissingPages, type PartialPage } from "@/lib/documents/partial-upload";
 import { copyOfLine } from "@/lib/documents/copy-of";
-import { isMatchedWording, referenceLinkLine } from "@/lib/policies/reference-link-note";
+import { isMatchedWording, matchedKind, referenceLinkLine } from "@/lib/policies/reference-link-note";
 import { asksReread } from "@/lib/documents/asks-reread";
 import { Icon } from "@/components/icons";
 import Link from "next/link";
@@ -629,18 +630,20 @@ export default function PoliciesPage() {
   const onlyBenefitsReading = (p: Policy) => benefitsBeingRead(p) && foldable({ ...p, needs_review: !!p.needs_review && reviewNotes(p.review_reason).some((note) => note.key !== BENEFITS_NOTE_KEY) }, family, notFamily, planChoice, false);
   const needsALook = (p: Policy) => !isProcessing(p) && !foldable(p, family, notFamily, planChoice, !!benefitReading[p.id]) && !onlyBenefitsReading(p);
   const attentionCount = forPerson.filter(needsALook).length;
-  // When the last such document is settled while this filter is on, the page shows everything again, not an empty list.
-  const view: Filter = filter === "attention" && attentionCount === 0 ? "all" : filter;
-  // And the choice itself goes back to All, so a document that needs a look later never narrows the list on its own (Critic, TE #682).
-  useEffect(() => { if (filter === "attention" && attentionCount === 0) setFilter("all"); }, [filter, attentionCount]);
-  const shown = forPerson.filter((p) => view === "all" || view === "personal" && documentFilter(p) === "personal" || view === "reference" && documentFilter(p) === "reference" || view === "attention" && needsALook(p) || false);
-  // The first card shown that says "Read in part": it carries the whole next step; later ones carry the part that differs.
-  const firstReadInPartId = shown.find((p) => p.processing_status === "ready" && !isProcessing(p) && readInPartAdvice(p.processing_message))?.id ?? null;
   const counts = {
     personal: forPerson.filter((p) => documentFilter(p) === "personal").length,
     reference: forPerson.filter((p) => documentFilter(p) === "reference").length,
     attention: attentionCount,
   };
+  // A filter with nothing in it is not offered (TE2 round 63: "Product info 0"); when the last document of the chosen one
+  // goes, the page shows everything again, not an empty list.
+  const chosenEmpty = filter !== "all" && counts[filter] === 0;
+  const view: Filter = chosenEmpty ? "all" : filter;
+  // And the choice itself goes back to All, so a document that comes later never narrows the list on its own (Critic, TE #682).
+  useEffect(() => { if (chosenEmpty) setFilter("all"); }, [chosenEmpty]);
+  const shown = forPerson.filter((p) => view === "all" || view === "personal" && documentFilter(p) === "personal" || view === "reference" && documentFilter(p) === "reference" || view === "attention" && needsALook(p) || false);
+  // The first card shown that says "Read in part": it carries the whole next step; later ones carry the part that differs.
+  const firstReadInPartId = shown.find((p) => p.processing_status === "ready" && !isProcessing(p) && readInPartAdvice(p.processing_message))?.id ?? null;
 
 
   return <div className="page">
@@ -691,7 +694,7 @@ export default function PoliciesPage() {
 
     <section className="section">
       <div className="section-heading"><div className="icon-heading"><span className="title-icon"><Icon name="documents"/></span><h2>Documents on file</h2></div></div>
-      {forPerson.length > 0 && <div className="filter-pills" onFocus={(e) => (e.target as HTMLElement).scrollIntoView?.({ block: "nearest", inline: "nearest" })}><button className={view === "all" ? "active" : ""} onClick={() => setFilter("all")}>All <b>{forPerson.length}</b></button><button className={view === "personal" ? "active" : ""} onClick={() => setFilter("personal")}>Personal policies <b>{counts.personal}</b></button><button className={view === "reference" ? "active" : ""} onClick={() => setFilter("reference")}>{PRODUCT_INFO} <b>{counts.reference}</b></button>{counts.attention > 0 && <button className={view === "attention" ? "active" : ""} data-testid="filter-needs-a-look" onClick={() => setFilter("attention")}>Needs a look <b>{counts.attention}</b></button>}</div>}
+      {forPerson.length > 0 && <div className="filter-pills" onFocus={(e) => (e.target as HTMLElement).scrollIntoView?.({ block: "nearest", inline: "nearest" })}><button className={view === "all" ? "active" : ""} onClick={() => setFilter("all")}>All <b>{forPerson.length}</b></button>{counts.personal > 0 && <button className={view === "personal" ? "active" : ""} onClick={() => setFilter("personal")}>Personal policies <b>{counts.personal}</b></button>}{counts.reference > 0 && <button className={view === "reference" ? "active" : ""} onClick={() => setFilter("reference")}>{PRODUCT_INFO} <b>{counts.reference}</b></button>}{counts.attention > 0 && <button className={view === "attention" ? "active" : ""} data-testid="filter-needs-a-look" onClick={() => setFilter("attention")}>Needs a look <b>{counts.attention}</b></button>}</div>}
       {personId && <p className="document-person-filter" data-testid="person-filter">Showing documents linked to <b>{family.find((m) => m.id === personId)?.display_name ?? "one person"}</b>. <button type="button" className="text-link" onClick={() => { setPersonId(null); window.history.replaceState(null, "", "/policies"); }}>Show all documents</button></p>}
 
       {libraryNotice && <div className="upload-status library-notice" role="status" data-testid="library-notice">{libraryNotice}{undoNotFamily?.notice === libraryNotice && <button type="button" className="mini-button" onClick={undoMarkNotFamily}>Undo</button>}<button type="button" className="mini-button" onClick={() => { setLibraryNotice(""); setUndoNotFamily(null); }} aria-label="Dismiss">✕</button></div>}
@@ -774,7 +777,7 @@ export default function PoliciesPage() {
               {(() => { const original = policy.copy_of && policy.processing_status === "ready" && !processing ? policies.find((p) => p.id === policy.copy_of) : null; if (!original) return null; const line = copyOfLine(canManage);
                 return <div className="accuracy-warning compact" data-testid="copy-of"><span>{line.before}<a href={`#doc-${original.id}`}>{documentName(original)}</a>{line.after}</span></div>; })()}
               {!policy.personal_coverage_confirmed && policy.partial_page && policy.processing_status === "ready" && !processing && <div className="accuracy-warning compact partial" data-testid="partial-page"><span>{partialPageLine(policy.partial_page, canManage)}</span></div>}
-              {!policy.partial_page && policy.missing_pages && policy.processing_status === "ready" && !processing && <div className="accuracy-warning compact partial" data-testid="missing-pages"><span>{missingLaterPagesLine(policy.missing_pages, canManage)}</span></div>}
+              {!policy.partial_page && policy.missing_pages && policy.processing_status === "ready" && !processing && <div className="accuracy-warning compact partial" data-testid="missing-pages"><span>{missingLaterPagesLine(policy.missing_pages, canManage, policy.document_role)}</span></div>}
               {pending && <div className="accuracy-warning" data-testid="cover-reading-pending"><b>Not fully read yet</b><span>{pending.what}</span><small>{canManage ? pending.next : OWNER_NEXT}</small>{!missing && !unread && /Read again/.test(pending.next) && readAgainButton}</div>}
               {/* Worded from what was flagged (lib/documents/review-note.ts), never one fixed sentence for every reason. */}
               {!part && !pending && !processing && policy.needs_review && !policy.processing_error && reviewNotes(policy.review_reason).filter((note) => note.key !== BENEFITS_NOTE_KEY || !benefitsNotReadShown(policy) && !benefitsBeingRead(policy)).map((note) => <div className="accuracy-warning" data-testid={`review-note-${note.key}`} key={note.key}><b>{note.title}</b><span>{[note.what, note.step ? (canManage ? note.step : "Only the household owner can read it again.") : ""].filter(Boolean).join(" ")}</span></div>)}
@@ -865,6 +868,9 @@ function nameWords(name: string): string[] {
  * has more. A name the household chose by hand fits no such pattern and gets no hint. */
 function matchedByPart(memberName: string, printed: string): boolean {
   const own = nameWords(memberName), words = new Set(nameWords(printed));
+  // A courtesy title before the person's own name ("Mr. Rohan Mehta") is not a part match; the title is only ever
+  // dropped to remove the hint, never to add one (TE2 round 69 #4).
+  if (sameName(memberName, withoutLeadingHonorific(printed))) return false;
   return own.length > 0 && own.every((w) => words.has(w)) && words.size > new Set(own).size;
 }
 
@@ -889,7 +895,7 @@ function MatchedNames({ policy, family, onMove, readOnly = false, forNames = [] 
     {override && <p className="document-override" data-testid="upload-override">{override}</p>}
     {namedAsFor(policy, family, forNames) ? <p className="document-for" data-testid="document-for-named"><b>For</b> {forNames.join(", ")}{" "}
       {!readOnly && <button type="button" className="text-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Done" : "Change"}</button>}</p>
-    : <p className="document-names">Named in it: {shown.map((p, i) => <span key={p.name}>{i ? ", " : ""}{shownMatchedName(p.name, p.member?.display_name)}{(() => { const who = p.member?.display_name ?? "matched", same = sameName(who, p.name); return same && !p.byPart ? "" : ` (${same ? "matched" : who}${p.byPart ? ", matched by part of the name" : ""})`; })()}</span>)}{" "}
+    : <p className="document-names">Named in it: {shown.map((p, i) => <span key={p.name}>{i ? ", " : ""}{shownMatchedName(p.name, p.member?.display_name)}{(() => { const who = p.member?.display_name ?? "matched", same = sameName(who, p.name) || sameName(who, withoutLeadingHonorific(p.name)); return same && !p.byPart ? "" : ` (${same ? "matched" : who}${p.byPart ? ", matched by part of the name" : ""})`; })()}</span>)}{" "}
       {!readOnly && <button type="button" className="text-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Done" : anyByPart ? "Not them? Change" : "Change"}</button>}</p>}
     {open && !readOnly && <div className="detected-block">{shown.map((p) => <div className="detected-row" key={p.name}>
       <label htmlFor={`is-${policy.id}-${p.name}`}>&ldquo;{p.name}&rdquo; is</label>
@@ -982,7 +988,7 @@ function CoversPicker({ policy, family, planChoice, onSave, referenceLinks, read
     {covered.length
       ? <span><b>Applies to</b> {summary}{planMissing && <small className="covers-plan-missing"> · plan not chosen yet</small>}</span>
       : referenceLinks.length
-        ? <span><b>Used for</b> {referenceLinks.join(", ")}{isMatchedWording(policy.document_role) && <small className="covers-plan-note"> · as the wording for their plan</small>}</span>
+        ? <span><b>Used for</b> {referenceLinks.join(", ")}{isMatchedWording(policy.document_role) && <small className="covers-plan-note"> · as {matchedKind(policy.document_role) === "wording" ? "the wording" : "product information"} for their plan</small>}</span>
         : chosen
           // Chosen at upload but not linked (a wording or brochure is never linked by that alone): one tap applies it (TE2 round 60 #2).
           ? <span><b>Applies to</b> nobody yet<small className="covers-plan-missing"> · uploaded for {chosen.display_name}{readOnly ? "; the household owner can apply it" : ""}</small></span>

@@ -85,6 +85,8 @@ export type PolicyDate = {
    * passed, Home asks whether it ended, never whether it was renewed (TE2 round 53 #2). Its status is unchanged: every
    * policy stays in force until the household says otherwise (DC, 31 Oct). `startedText` is its first printed start. */
   shortTerm?: true; startedText?: string | null;
+  /** Set when the start of what runs to the last end is printed and is after today: the cover has yet to start (TE2 round 67 #2). */
+  startsText?: string;
   /** Set when its printed term, from its first start to its last end, is a year or less (a yearly plan, a trip): its end
    * is the end of one period, which is renewed or not, never the end of a stage of life (TE2 round 62 #2). */
   periodTerm?: true;
@@ -223,7 +225,8 @@ export function policyDates(contract: DatedContract, covers: DatedCover[], payme
     return from != null && until != null && until > last.day && Math.abs(from - (last.day + 1)) <= PERIOD_SLACK_DAYS ? [{ from, until, documentId: d.id }] : [];
   }).reduce<{ from: number; until: number; documentId: string } | null>((a, b) => (!a || b.until > a.until ? b : a), null);
   const nextTerm = next ? { nextTerm: { from: isoOf(next.from), fromText: dayText(next.from), until: isoOf(next.until), untilText: dayText(next.until), documentId: next.documentId } } : {};
-  const dated = { endsOn: isoOf(last.day), endsText: dayText(last.day), source: { documentId: last.documentId, page: last.page }, daysLeft, sooner, ...short, ...period };
+  const dated = { endsOn: isoOf(last.day), endsText: dayText(last.day), source: { documentId: last.documentId, page: last.page }, daysLeft, sooner, ...short, ...period,
+    ...(first != null && first > today ? { startsText: dayText(first) } : {}) };
   if (daysLeft >= 0) return { ...base, ...dated, ...nextTerm, state: daysLeft <= ENDS_SOON_DAYS ? "ends_soon" : "until", renewal: null };
   const proof = renewalAfter(payments.filter((row) => sameContract(contract, row)), last.day);
   // Past the end with no payment: a renewal notice is an invitation and proves nothing was renewed, so the household is

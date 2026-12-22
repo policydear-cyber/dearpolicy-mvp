@@ -1,5 +1,5 @@
 /** A family plan's one premium is printed under the policyholder; the other people it covers are told where it is
- * counted, never "no premium is printed in the documents on file" or "Upload a schedule for <child>" (new-user
+ * counted, never "no premium could be confirmed in the documents on file" or "Upload a schedule for <child>" (new-user
  * walkthrough, 31 Oct: an Australian family's hospital-and-extras plan printed A$412.80 a month under the mother; the
  * children's Payments rows said no premium was printed for it). Runs the real summarisePremiums and the premium chat
  * answer against a real, disposable PostgreSQL for made-up households in A$ and £:
@@ -81,7 +81,7 @@ async function main() {
       assert.ok(!s.missing.includes("Gold Hospital and Top Extras"), JSON.stringify(s.missing));
       assert.deepEqual(s.countedElsewhere, [{ name: "Gold Hospital and Top Extras", owner: "Linh Nguyen" }]);
       assert.match(s.note ?? "", /Gold Hospital and Top Extras is on file under Linh Nguyen, so it is counted in Linh Nguyen’s total/);
-      assert.doesNotMatch(s.note ?? "", /Gold Hospital and Top Extras[^.]*no premium is printed/);
+      assert.doesNotMatch(s.note ?? "", /Gold Hospital and Top Extras[^.]*no premium could be confirmed/);
       assert.equal(s.annual, 0, "never counted twice");
     });
     await test("a policy of the child's own with no premium anywhere is still named as missing", async () => {
@@ -125,7 +125,7 @@ async function main() {
     await test("a premium printed with no currency is never called missing: it is left out as unclear (NZ$)", async () => {
       const s = await summarisePremiums(nz.id, aroha, { covers: [unclearCover] as never, today: 20_000 });
       assert.ok(!s.missing.includes("Kiwi Term Cover"), JSON.stringify(s.missing));
-      assert.doesNotMatch(s.note ?? "", /Kiwi Term Cover[^.]*no premium is printed/);
+      assert.doesNotMatch(s.note ?? "", /Kiwi Term Cover[^.]*no premium could be confirmed/);
     });
     await test("a policy known only from its wording is never said to be missing a premium (NZ$)", async () => {
       const s = await summarisePremiums(nz.id, aroha, { covers: [unclearCover] as never, today: 20_000 });
@@ -168,7 +168,7 @@ async function main() {
       assert.equal(stated(b), 600, "control: Ben's stated-currency total is unchanged by the bare-$ premium");
       assert.ok(b.items.some((i) => i.product_name === "Joint Home Cover" && !i.currencyStated), "control: the holder lists it too, in no total");
     });
-    await test("the chat answer for the child says whose policy pays, never that no premium is printed", async () => {
+    await test("the chat answer for the child says whose policy pays, never that no premium could be confirmed", async () => {
       const a = await premiumAnswer({ accountId: gb.id, people: [son], question: "How much do we pay for Tobi's insurance?" });
       assert.match(a.summary, /Tobi Okafor has no separate premium\. Family Health Plan is paid under Amara Okafor’s policy/);
       assert.doesNotMatch(a.summary, /No premium amount is printed/);
