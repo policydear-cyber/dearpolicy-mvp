@@ -142,6 +142,15 @@ async function unitControls() {
   assert.equal(FC.dateFitsRole(ageEnd("Premium payable to age 65 (14 June 2052)"), "2052-06-14", "end"), false, "a premium term is not the cover's end");
   assert.equal(FC.dateFitsRole(ageEnd("Age 37 Date of birth 14 June 1987"), "1987-06-14", "end"), false, "a birth date stays a birth date");
   assert.equal(FC.dateFitsRole(ageEnd("Life assured age 40 (14 June 1986)"), "1986-06-14", "end"), false, "an age with no end word is not an end");
+  // Accuracy loop #1123 cases: "to" right after a cover/policy/term/benefit word, a colon after the end word; a pay term stays out.
+  assert.equal(FC.dateFitsRole(ageEnd("Benefit payable to age 65 (14 June 2052)"), "2052-06-14", "end"), true, "benefit payable to age 65 (date)");
+  assert.equal(FC.dateFitsRole(ageEnd("Cover to age 65 - 14 June 2052"), "2052-06-14", "end"), true, "cover to age 65 - date");
+  assert.equal(FC.dateFitsRole(ageEnd("Policy term: to age 85 on 14 June 2072"), "2072-06-14", "end"), true, "policy term: to age 85 on date");
+  assert.equal(FC.dateFitsRole(ageEnd("Expiry: at age 70, 14 June 2057"), "2057-06-14", "end"), true, "expiry: at age 70, date");
+  assert.equal(FC.dateFitsRole(ageEnd("Pay term: until age 65 (14 June 2052)"), "2052-06-14", "end"), false, "a pay term is not the cover's end");
+  assert.equal(FC.dateFitsRole(ageEnd("Payable to age 65 (14 June 2052)"), "2052-06-14", "end"), false, "payable with no benefit or cover word stays out");
+  assert.equal(FC.dateFitsRole(ageEnd("Child covered to age 25 (14 June 2010)"), "2010-06-14", "end"), false, "a child's cover age beside a birth date is not an end");
+  assert.equal(FC.dateFitsRole(ageEnd("Policy ends at age 65 - DOB: 14 June 1987"), "1987-06-14", "end"), false, "a birth date after an ends-at-age label");
   assert.equal(FC.onlyPrintedAsGroupNumber(pages, "GP-88123"), true);
   assert.equal(FC.namePrinted("NOTICE OF LAPSE - ASSURETERM 65", "NOTICE OF LAPSE - ASSURETE"), false, "a cut-off word is not the printed name");
   assert.equal(FC.namePrinted("SAFEGUARD JUNIOR PERSONAL ACCIDENT - POLICY SCHEDULE", "SafeGuard Junior PA"), true, "an abbreviation the page spells out");
