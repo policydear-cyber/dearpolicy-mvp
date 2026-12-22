@@ -18,13 +18,28 @@ export function onlyTheirWords(printedName: string, member: Named): boolean {
   return printed.length > 0 && printed.every((w) => mine.has(w) || (w.length === 1 && full.some((f) => f.length > 1 && f[0] === w && !printed.includes(f))));
 }
 
+const MALE_TITLES = new Set(["mr", "encik", "en"]), FEMALE_TITLES = new Set(["mrs", "ms", "miss", "mdm", "madam", "puan", "pn", "cik"]);
+const titleGroup = (n: string) => {
+  const first = (n ?? "").trim().toLowerCase().replace(/^[^a-z]+/, "").split(/[^a-z]+/)[0] ?? "";
+  return MALE_TITLES.has(first) ? "m" : FEMALE_TITLES.has(first) ? "f" : null;
+};
+
 /** The one family member a printed name with initials may be, offered as a suggestion and never linked on its own (TE2
- * round 71 #4: "Mr S. Nkosi" beside "Policyholder: Mr Sipho Nkosi"). The printed name has at least one initial and at least
- * one whole word, every word is that person's own or the initial of a word of theirs it leaves out, and nobody else in the
- * family fits. Otherwise null: two who fit, or a name of initials only ("S. N."), is never guessed. */
-export function initialSuggestion<T extends Named>(printedName: string, family: T[]): T | null {
+ * round 71 #4: "Mr S. Nkosi" beside "Policyholder: Mr Sipho Nkosi"). Only someone this same document already names in full
+ * and has matched: an initial and a surname is how a relative outside the household is usually printed ("Mr S. Nkosi",
+ * the father, in a household with only the son Sibusiso; Critic #1159). The printed name has at least one initial and at
+ * least one whole word, every word is that person's own or the initial of a word of theirs it leaves out, nobody else in
+ * the family fits, and its title is not the other group's from the one the document prints for them ("Mrs S. Nkosi" is
+ * never "Mr Sipho Nkosi"). Otherwise null: two who fit, or a name of initials only ("S. N."), is never guessed. */
+export function initialSuggestion<T extends Named & { id: string }>(printedName: string, family: T[], named: { name: string; memberId: string | null }[]): T | null {
   const words = nameWords(printedName);
   if (!words.some((w) => w.length === 1) || !words.some((w) => w.length > 1)) return null;
   const fit = family.filter((m) => onlyTheirWords(printedName, m));
-  return fit.length === 1 ? fit[0] : null;
+  if (fit.length !== 1) return null;
+  const member = fit[0];
+  const onDocument = named.filter((n) => n.memberId === member.id && n.name !== printedName);
+  if (!onDocument.length) return null;
+  const mine = titleGroup(printedName);
+  if (mine && onDocument.some((n) => { const theirs = titleGroup(n.name); return !!theirs && theirs !== mine; })) return null;
+  return member;
 }
