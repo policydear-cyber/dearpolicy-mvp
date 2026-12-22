@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { employerPaidLine, employerPaysPremium, leftOutKeepsTotal, firstFourAndMore, premiumsPerYear, tableLeftOutNote, tablePremiumItems, unreadPremiumCovers, type TablePremiumCover, type TablePremiumDocument } from "@/lib/policies/premium-summary";
+import { employerPaidLine, employerPaysPremium, paidByOthersLine, premiumPayer, leftOutKeepsTotal, firstFourAndMore, premiumsPerYear, tableLeftOutNote, tablePremiumItems, unreadPremiumCovers, type TablePremiumCover, type TablePremiumDocument } from "@/lib/policies/premium-summary";
 import { checkReading, stackedPremiumLines } from "@/lib/benefit-table/check";
 import { printedDay } from "@/lib/benefit-table/dates";
 
@@ -698,4 +698,66 @@ test("an employer-paid or lapsed cover left out does not make the total \"so far
   assert.equal(leftOutKeepsTotal("lapsed"), true);
   for (const why of ["unread", "unread_old", "maybe_counted", "not_current"] as const) assert.equal(leftOutKeepsTotal(why), false, why);
   assert.ok(readFileSync("lib/policies/premium-summary.ts", "utf8").includes("tableLeftOut.every((x) => leftOutKeepsTotal(x.why))"), "complete uses it");
+});
+
+test("a premium a school, sponsor or union pays is named with that payer, never as no premium printed (TE2 round 66 #1)", () => {
+  for (const [text, payer] of [
+    ["School Personal Accident\nInsured: Isla Morgan (pupil)\nPremium: paid by the school.", "school"],
+    ["Group Life\nPremiums are paid by the scheme sponsor.", "scheme sponsor"],
+    ["Member Accident Cover\nThe premium is fully funded by your union.", "union"],
+    ["Student Health Plan\nPremium: paid in full by the University.", "university"],
+    ["Group Term Life\nPremium is paid by the employer.", "employer"],
+  ] as const) assert.equal(premiumPayer(text), payer, text);
+  // Controls: the household, a hedge, an amount in any currency, or two different payers keep the usual line.
+  for (const no of [
+    "School Personal Accident\nPremium: paid by the parent.",
+    "School Personal Accident\nPremium: paid by the school.\nOptional sibling cover: £35 per month.",
+    "School Personal Accident\nPremium: paid by the school.\nDependant cover: €12 a month.",
+    "School Personal Accident\nPremium: paid by the school.\nSibling cover: CHF 12 a month.",
+    "School Personal Accident\nPremium is paid by the school unless the pupil leaves.",
+    "Group Life\nPremium: paid by the school.\nRider premium is paid by the union.",
+    "School Personal Accident\nPremium is not paid by the school.",
+    // The payer must close its clause, and a cost passed back through fees or dues is the household's (Critic #1131).
+    "School Personal Accident\nPremium: paid by the school on behalf of parents.",
+    "School Personal Accident\nPremium is paid by the school and included in your fees.",
+    "School Personal Accident\nPremium: paid by the school. Parents reimburse the school each term.",
+    "Club Accident Cover\nPremium: paid by the association members through their dues.",
+    // A comma does not close the payer; the cost passed on to parents or members is the household's (second Critic #1131).
+    "School Accident\nPremium is paid by the school, and charged to parents in the term bill.",
+    "School Accident\nPremium is paid by the school, which recovers it from parents.",
+    "School Accident\nPremium: paid by the school, then billed to parents.",
+    "Club Accident\nPremium: paid by the club, recouped through membership subscriptions.",
+    "Member Accident\nPremium is paid by the union, out of members' subscriptions.",
+    "School Accident\nPremium: paid by the school\nThe cost is passed on to parents.",
+    "School Accident\nPremium: paid by the school, college or university.",
+    "School Accident\nPremium: paid by the school.\nThe school bills each family for this cover.",
+    "School Accident\nPremium: paid by the school.\nThis cover is included in the annual school charges.",
+    "School Accident\nPremium: paid by the school.\nThe school charges each family for this cover.",
+    "School Accident\nPremium: paid by the school.\nThis cover is part of the term fees.",
+    "School Accident\nPremium: paid by the school.\nThe cover's cost is in the term fees.",
+    "School Accident\nPremium: paid by the school.\nThe school charges each family for this cover, which covers sports injuries.",
+    "School Accident\nPremium: paid by the school.\nThis cover, which pays for injuries at school, is part of the term fees.",
+    "School Accident\nPremium: paid by the school.\nThis cover covers sports injuries and is included in the term fees.",
+    "School Accident\nPremium: paid by the school.\nThis cover is paid for by parents.",
+    "Group Life\nPremium: paid by the employer.\nDependant cover is paid for by the employee.",
+  ]) assert.equal(premiumPayer(no), null, no);
+  // Fees elsewhere in the document, not about the premium, do not veto.
+  assert.equal(premiumPayer("Group Hospital\nSurgical fees up to S$5,000\nPremium: paid by the employer."), "employer");
+  assert.equal(premiumPayer("Group Hospital\nPremium: paid by the employer.\nThe cost of hospital fees is covered."), "employer");
+  // Benefit lines that print fees or reimbursement leave the payer (Critic + TE2 on 1131's second head).
+  for (const benefit of ["Legal fees are not covered.", "Administration fee: nil", "Ambulance fees reimbursed up to cost", "Hospital fees: as charged", "GP consultation: reimbursement of fees up to S$40 per visit", "The policy covers hospital fees in full.", "This policy pays hospital charges up to S$200 a day.", "This policy pays hospital charges in full."])
+    assert.equal(premiumPayer("Group Hospital\nPremium is paid by the employer.\n" + benefit), "employer", benefit);
+  for (const benefit of ["Medical expenses reimbursed up to £2,000", "Lost school fees: up to £500 per term"])
+    assert.equal(premiumPayer("School Accident\nPremium: paid by the school.\n" + benefit), "school", benefit);
+  // A payer outside the closed list is never guessed at.
+  assert.equal(premiumPayer("Premium: paid by Riverside Academy Trust."), null);
+  const none = { premium: null, premiumFrequency: null, premiumCurrency: null };
+  const docs = new Map<string, TablePremiumDocument>([["sch", { insurer: "Harbour Mutual", lapsedOrEnded: false, employerPaid: true, payer: "school" }], ["grp", { insurer: "Meridian", lapsedOrEnded: false, employerPaid: true }]]);
+  assert.deepEqual(unreadPremiumCovers([cover({ ...none, doc: "sch", product: "School Personal Accident" })], [], docs, new Set(), TODAY), [{ name: "School Personal Accident", why: "employer_paid", payer: "school" }]);
+  // Each document's cover keeps its own payer.
+  assert.deepEqual(unreadPremiumCovers([cover({ ...none, doc: "sch", product: "School Accident" }), cover({ ...none, doc: "grp", product: "Group Life" })], [], docs, new Set(), TODAY).map((x) => x.payer ?? "employer"), ["school", "employer"]);
+  assert.equal(tableLeftOutNote([{ name: "School Personal Accident", why: "employer_paid", payer: "school" }, { name: "Group Life", why: "employer_paid" }], new Map(), false),
+    "The total leaves out School Personal Accident: its document prints that the school pays the premium. It also leaves out Group Life: its document prints that the employer pays the premium.");
+  assert.equal(paidByOthersLine([{ name: "School Personal Accident", why: "employer_paid", payer: "school" }]), "The school pays the premium for School Personal Accident, as its document prints.");
+  assert.equal(paidByOthersLine([{ name: "A", why: "employer_paid" }, { name: "B", why: "employer_paid", payer: "union" }]), "The employer pays the premium for A, as its document prints. The union pays the premium for B, as its document prints.");
 });
