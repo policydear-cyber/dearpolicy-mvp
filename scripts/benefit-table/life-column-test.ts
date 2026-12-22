@@ -106,6 +106,15 @@ test("a given-name heading is a life's only when it fits exactly one named life"
     ["Plan Cy", [ANN, CY]], ["Cy 2", [ANN, CY]], ["Child", ["Child Lee", ANN]], ["Adult", [ANN, CY]], ["Cy", ["Cy"]]] as [string, string[]][])
     assert.equal(givenNameLife(h, names), null, `${h} / ${names.join(", ")}`);
 });
+test("a plan or tier column is never a life's because a person shares its word (Critic on PR 1127)", () => {
+  const names = ["Gold Tan", "Mei Lim"];
+  assert.equal(givenNameLife("Gold", names, ["Gold", "Silver"]), null);
+  assert.equal(otherLifeColumn("Gold", "Mei Lim", names, ["Gold", "Silver"]), null, "Mei keeps the Gold plan's rows");
+  assert.equal(givenNameLife("Gold", names, ["Gold", "Mei"]), "gold tan", "every column a life's: the heading is Gold Tan's");
+  assert.equal(givenNameLife("Ruby", ["Ruby Tan", "Ruby Lim"], ["Ruby", "Mei"]), null, "a given name two lives share");
+  assert.equal(givenNameLife("Ann", [ANN, CY], ["Ann", "Ann"]), "ann lee", "the same heading twice is still one life");
+  assert.equal(givenNameLife("Ann", [ANN, CY], ["Ann", "Cy", "Total"]), null, "a column that is no life beside them");
+});
 test("columns that name no life are untouched: the table is the same with plan or plain headings as before", () => {
   const { t } = schedule("S$", ["Adult", "Child"]);
   assert.ok(!(t.notForPerson ?? []).some((x) => /another person on this document/.test(x.why)));
