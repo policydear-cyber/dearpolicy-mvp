@@ -703,8 +703,10 @@ function planLists(readings: CheckedReading[], types: CoverType[]): Map<string, 
   return new Map(readings.map((r) => {
     // A column headed with the full name of someone the document prints a cover for is that person's, never a plan
     // (a joint schedule's "Jane Doe" and "John Roe" columns; whoseRows tells them apart).
-    const names = [...new Set([...r.covers.map((c) => c.person), ...r.namedPeople])].map((n) => headingWords(n)).filter((n) => n.includes(" "));
-    const columns = [...new Set(r.benefits.map((b) => headingWords(b.column)).filter((c) => c && !names.some((n) => within(n, c))))];
+    const lives = [...new Set([...r.covers.map((c) => c.person), ...r.namedPeople])];
+    const names = lives.map((n) => headingWords(n)).filter((n) => n.includes(" "));
+    // A column headed with one named life's given name alone is that person's too (givenNameLife; TE2 round 65 #1).
+    const columns = [...new Set(r.benefits.filter((b) => !givenNameLife(b.column, lives)).map((b) => headingWords(b.column)).filter((c) => c && !names.some((n) => within(n, c))))];
     return [r.documentId, new Set([...household, headingWords(r.plan), ...(columns.length >= 2 ? columns : [])].filter(Boolean))];
   }));
 }
@@ -1678,6 +1680,14 @@ function whoseRows(documentId: string, b: CheckedBenefit, coverKey: string, cove
   const namesOf = (id: string) => [...covers.filter((c) => c.personId === id).map((c) => c.person), family.find((m) => m.id === id)?.display_name ?? ""];
   const headed = holders.filter((id) => [b.column, b.section].some((h) => headingIsLife(h, namesOf(id))));
   if (headed.length === 1) return new Set(headed);
+  // A column headed with one named life's given name alone ("Benefit | Thanh | Olivia | Mai"; givenNameLife): only the holder
+  // that life is, when exactly one is (TE2 round 65 #1).
+  if (!headed.length && b.column) {
+    const lives = [...new Set(covers.filter((c) => c.source.documentId === documentId || (c.copyDocuments ?? []).some((d) => d.documentId === documentId)).map((c) => c.person))];
+    const life = givenNameLife(b.column, lives);
+    const given = life ? holders.filter((id) => covers.some((c) => c.personId === id && norm(c.person) === life)) : [];
+    if (given.length === 1) return new Set(given);
+  }
   // A row in a role column its own table sets against another role column ("Employee" beside "Spouse"), on a document that
   // prints which class each person is (roleColumnHolders): only the people printed with that column's role, also when the
   // document prints one person only (their own column is not the other class's).
@@ -1727,6 +1737,20 @@ const sameWords = (a: string[], b: string[]) => a.length === b.length && a.every
  * that starts with it ("Ann Lee" / "Ann Mei Lee", "A. Lee" / "Ann Lee"). */
 const alikeNames = (a: string[], b: string[]) => { const [few, many] = a.length <= b.length ? [a, b] : [b, a];
   return few.length > 0 && few.every((w) => many.some((m) => m === w || (w.length === 1 && m.startsWith(w)) || (m.length === 1 && w.startsWith(m)))); };
+/** The one named life of a document whose given name a column heading is ("Benefit | Thanh | Olivia | Mai": TE2 round 65 #1),
+ * or null. The heading's words must be the first words of that life's full name, or its last words (a name printed family
+ * name first: "Mei Ling" for "Tan Mei Ling"), never the whole name (otherLifeColumn reads full names), and fit no other
+ * life the document names: a family name shared by two lives ("Lee") or a given name two lives share is nobody's. Only a
+ * heading of letters and spaces: no figure, plan word or bracket. */
+export function givenNameLife(column: string | null, names: string[]): string | null {
+  if (!column || !/^[\p{L}' .-]+$/u.test(column.trim()) || /\b(?:plans?|options?|tiers?|class|room|ward|adults?|child(?:ren)?|employee|spouse|member)\b/i.test(column)) return null;
+  const head = lifeWords(column);
+  if (!head.length || head.length > 2) return null;
+  const lives = [...new Map(names.map((n) => [lifeWords(n).join(" "), lifeWords(n)] as const)).values()].filter((w) => w.length >= 2);
+  const fits = (w: string[]) => head.length < w.length && (head.every((x, i) => w[i] === x) || head.every((x, i) => w[w.length - head.length + i] === x));
+  const fitting = lives.filter(fits);
+  return fitting.length === 1 ? fitting[0].join(" ") : null;
+}
 /** Why a row in a column headed with a person's life is not this person's, or null. The heading is one of the document's
  * named lives: the full name or a life label before it (headingIsLife), also with a title, a bracket or an id around the
  * name or its words in another order ("Mr Ann Lee", "Ann Lee (Policyholder)", "LEE, ANN"; Test engineer on #674). It is not
@@ -1741,7 +1765,13 @@ export function otherLifeColumn(column: string | null, person: string, names: st
   const head = headingName(column), cleaned = head.join(" ");
   const isHead = (name: string) => { const w = lifeWords(name); return w.length >= 2 && (headingIsLife(column, [name]) || headingIsLife(cleaned, [name]) || sameWords(head, w)); };
   const headed = names.filter(isHead);
-  if (!headed.length || isHead(person)) return null;
+  // A column headed with a named life's given name alone: that life's, never anyone else's (TE2 round 65 #1).
+  if (!headed.length) {
+    const life = givenNameLife(column, names);
+    if (!life || alikeNames(lifeWords(life), own)) return null;
+    return `printed in the column headed "${column.trim()}", another person on this document`;
+  }
+  if (isHead(person)) return null;
   const namedExactly = names.some((n) => sameWords(lifeWords(n), own));
   if (!namedExactly && headed.some((n) => alikeNames(lifeWords(n), own))) return null;
   return `printed in the column headed "${column.trim()}", another person on this document`;
@@ -2058,7 +2088,11 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     // A series column of an illustration is not another plan (illustrationSeries), unless its heading says or names a plan.
     const seriesColumn = !!type && series.has(l.section) && illustratesCover(docOf.get(l.section) ?? "", type) && !/\b(?:plans?|options?)\b/i.test(section.column ?? "")
       && !types.some((t) => t.plan && within(headingWords(t.plan), headingWords(section.column)));
-    const problem = type && !seriesColumn && !(type && roleColumnOn(docOf.get(section.key) ?? "", section, type.key)) ? columnProblem(section.column, type, plansOf.get(docOf.get(section.key) ?? "") ?? new Set(), (columnsOn.get(docOf.get(section.key) ?? "")?.size ?? 0) === 1
+    // A column headed with one named life's given name is that person's (givenNameLife), never a plan: whose it is is told
+    // apart when rows are placed (otherLifeColumn).
+    const docReading = readings.find((r) => r.documentId === docOf.get(section.key));
+    const lifeColumn = !!docReading && !!givenNameLife(section.column, [...docReading.covers.map((c) => c.person), ...docReading.namedPeople]);
+    const problem = type && !seriesColumn && !lifeColumn && !(type && roleColumnOn(docOf.get(section.key) ?? "", section, type.key)) ? columnProblem(section.column, type, plansOf.get(docOf.get(section.key) ?? "") ?? new Set(), (columnsOn.get(docOf.get(section.key) ?? "")?.size ?? 0) === 1
       && ownProof(docOf.get(section.key) ?? "", type.key)) : null;
     if (problem) { refusedLinks.push({ link: l, why: problem }); continue; }
     linkOf.set(l.section, l);
