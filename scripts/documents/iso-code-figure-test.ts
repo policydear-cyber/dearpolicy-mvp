@@ -57,6 +57,18 @@ test("I4 Thai baht: the word after or before the figure, as Thai policies print 
     assert.equal(moneyPrinted(text, value), false, text);
 });
 
+test("I5 Japanese yen: the word or the 円 sign after the figure, as Japanese policies print it (TE2 round 74 #1)", () => {
+  for (const [text, value] of [["Monthly premium: 3,280 yen", 3280], ["Monthly premium: 3,280 Yen", 3280], ["Monthly premium: 3280円", 3280],
+    ["Annual premium: 64,200円", 64200], ["Death benefit: 5,000,000 YEN", 5000000], ["Premium: ¥9,850", 9850], ["Annual premium: JPY 64,200", 64200],
+    ["Monthly premium: 3,280円/月", 3280], ["Premium 3,280 yen per month", 3280], ["保険料 3,280円", 3280], ["1,000 円", 1000]] as const)
+    assert.equal(moneyPrinted(text, value), true, text);
+  for (const [text, value] of [["Death benefit: 500万円", 500], ["Sum assured: 1 million yen", 1], ["Yenisei Plan 500", 500],
+    ["Monthly premium: 3,280 yen", 328], ["Room 12 (yen plan)", 12], ["Age 65 Yen 500", 65],
+    // "Yen" is also a name and a street: never vouches before a capitalised word, a number or a hyphen (TE2 on #1172).
+    ["12 Yen Street", 12], ["Lim Yen 1982", 1982], ["Room 3 Yen Ward", 3], ["2 Yen Chi Wong", 2], ["5 yen-denominated", 5], ["Yen 3,280", 3280]] as const)
+    assert.equal(moneyPrinted(text, value), false, text);
+});
+
 for (const f of failures) console.error("FAIL", f);
 console.log(`iso code figure: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);

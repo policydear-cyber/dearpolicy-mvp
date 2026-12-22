@@ -218,6 +218,8 @@ jobs:
         run: npm run documents:premium-heading-test
       - name: Buddhist-era dates are read as their common-era dates
         run: npm run documents:buddhist-era-dates-test
+      - name: Japanese and Minguo era dates are read as their common-era dates
+        run: npm run documents:era-dates-test
       - name: A medical scheme's member lines with a title and a cover after the name keep the certificate
         run: npm run documents:scheme-member-role-test
       - name: A letterhead insurer is never a line of a table, or a person's label such as "Life Assured:"
@@ -885,6 +887,8 @@ jobs:
         run: npm run premiums:rider-own-premium-test
       - name: A premium pointed to a page not on file names that page
         run: npm run premiums:premium-page-missing-test
+      - name: Premiums - a page not on file or a copy that stops short is said in the left-out note (runs with a disposable database)
+        run: npm run premiums:premium-page-missing-db-test
       - name: A renewal notice printed premium for one member is recorded with its start
         run: npm run premiums:renewal-premium-basis-test
       - name: Premiums - a receipt for a premium the schedule prints is counted once

@@ -33,8 +33,9 @@ const nameKey = (value: string) => norm(value).replace(/[^a-z0-9]+/g, " ").trim(
  * Canadian term plan's "CAD 42.15" was never confirmed). Unlike the marks above they are matched in capitals only and only
  * touching the figure, never as a code elsewhere on the line: "CAD" is also coronary artery disease, "SAR" Hong Kong's
  * Special Administrative Region or search and rescue, "AED" a defibrillator, "INR" a blood test (Critic #1137). "Baht" is
- * the word Thai policies print after the figure ("62,400.00 Baht"; TE2 round 70 #1). */
-const MORE_CODES = "CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL|Baht|BAHT|baht";
+ * the word Thai policies print after the figure ("62,400.00 Baht"; TE2 round 70 #1), and "円" the sign Japanese policies print
+ * ("3280円"; TE2 round 74 #1). The word "yen" has its own rule below (yenWordPrinted). */
+const MORE_CODES = "CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL|Baht|BAHT|baht|円";
 /** Codes that are also medical or legal acronyms: they vouch only for a money-shaped figure (grouped thousands or two
  * decimals), never one in brackets. */
 const ACRONYM_CODES = /^(?:CAD|SAR|AED|INR)$/;
@@ -115,6 +116,12 @@ function moreCodePrinted(text: string, body: string, after: string): boolean {
   }
   return false;
 }
+/** A figure with the word "yen" right after it ("Monthly premium: 3,280 yen"; TE2 round 74 #1). Only after the figure, and
+ * never when a hyphen, a capitalised word or a number follows: "Yen" is also a name and a street ("12 Yen Street",
+ * "2 Yen Chi Wong", "Lim Yen 1982", "5 yen-denominated"; TE2 on #1172). */
+function yenWordPrinted(text: string, body: string): boolean {
+  return new RegExp(String.raw`(?<![\d.,(])(?:` + body + String.raw`)(?![\d]|[.,]\d)[ \u00a0]?(?:yen|Yen|YEN)(?![A-Za-z)\-])(?![ \u00a0]*(?:[A-Z\d(]))`).test(String(text ?? ""));
+}
 /** A rupee mark right before the figure: ₹, "Rs" or "Rs.", never inside a word ("hrs"). */
 const RUPEE_MARK = String.raw`(?:₹|(?<![A-Za-z])Rs(?![A-Za-z])\.?)[ \u00a0]?`;
 /** INR keeps the rule for codes that are also acronyms (INR is a blood test): capitals, and only a money-shaped figure,
@@ -179,6 +186,7 @@ function moneyPrintedExact(text: string, value: number): boolean {
   if (marked.test(text) || new RegExp(GLUED_MARK + String.raw`\s?` + body + after).test(text)) return true;
   if (new RegExp(PESO_P + body + after).test(text)) return true;
   if (moreCodePrinted(text, body, after)) return true;
+  if (yenWordPrinted(text, body)) return true;
   if (rupeePrinted(text, value, after)) return true;
   if (randPrinted(text, value, after)) return true;
   const bare = new RegExp(String.raw`(?<![\d.,/-])(?<![\d][,.]?[OoIl|]+[,.]?)` + body + String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|]|${MULTIPLIER})`, "i");
