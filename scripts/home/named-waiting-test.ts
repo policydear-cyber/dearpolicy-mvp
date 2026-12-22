@@ -11,6 +11,12 @@ const family = [p("father", "Ahmad Faizal bin Rahman"), p("son", "Aiman Faizal",
 const row = (policy_id: string, detected_name: string) => ({ policy_id, detected_name });
 
 t("the son's document waits on his page", () => assert.deepEqual(namedWaitingFor([row("d1", "AIMAN FAIZAL BIN AHMAD FAIZAL")], family, "son"), { count: 1, documentId: "d1" }));
+t("the father who goes by Ahmad: the son's patronymic is still the son's, never the father's (Critic on PR 1143)", () => {
+  const real = [p("father", "Ahmad Faizal bin Rahman", "Ahmad"), p("son", "Aiman Faizal", "Aiman")];
+  assert.deepEqual(namedWaitingFor([row("d1", "AIMAN FAIZAL BIN AHMAD FAIZAL")], real, "son"), { count: 1, documentId: "d1" });
+  assert.equal(namedWaitingFor([row("d1", "AIMAN FAIZAL BIN AHMAD FAIZAL")], real, "father").count, 0);
+  assert.equal(namedWaitingFor([row("d1", "Aiman Faizal bin Ahmad Faizal")], real, "son").count, 1);
+});
 t("not on anyone else's page", () => { assert.equal(namedWaitingFor([row("d1", "Aiman Faizal bin Ahmad Faizal")], family, "father").count, 0); assert.equal(namedWaitingFor([row("d1", "Aiman Faizal bin Ahmad Faizal")], family, "girl").count, 0); });
 t("a name two people could be is on neither page", () => {
   const twins = [p("a", "Tan Wei"), p("b", "Tan Wei")];
@@ -25,6 +31,7 @@ t("Home and the dashboard say it", () => {
   assert.match(route, /pd\.matched_family_member_id IS NULL AND p\.personal_coverage_confirmed=true AND p\.processing_status='ready'\$\{await notDismissedClause\("pd"\)\}/, "the same names Home's Who is…? card asks about");
   assert.match(home, /named=\{isOwner\|\|role==="member"\?data\?\.namedWaiting:undefined\}/, "a confirmed role only");
   assert.match(home, /waiting for the household owner to confirm who that is/);
+  assert.match(home, /if\(\(named\?\.count\?\?0\)>0&&waiting===0\)return/, "an upload waiting for whose it is keeps its own card");
   assert.match(home, /\{owner&&<Link href=\{named!\.documentId\?`\/policies#doc-\$\{named!\.documentId\}`:"\/policies"\} className="button primary">/, "the button only for the owner");
   assert.doesNotMatch(home, /is \{name\}['’]s document|belongs to \{name\}/);
 });

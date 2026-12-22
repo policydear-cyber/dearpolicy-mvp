@@ -171,8 +171,9 @@ function PersonNothingYet({name,paidFor,waiting,owner,named,canUpload,notRead}:{
   <p>{unread.step}</p>
   {canUpload&&(unread.locked?<Link href="/policies" className="button primary"><Icon name="documents"/>Open Documents</Link>:<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>)}</div>;
  /* A household document prints a name that may be this person's and waits for the owner to say who it is (TE2 round 68 #3):
-    the owner confirms it there; a member is told it waits on the owner. Never says the document is theirs. */
- if((named?.count??0)>0)return <div className="empty-card" data-testid="person-nothing-yet" data-named="true"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>No policy document for {name} is on file yet.</strong>
+    the owner confirms it there; a member is told it waits on the owner. Never says the document is theirs. Uploads waiting
+    for whose they are come first (their card below asks the owner to choose; Critic on PR 1143). */
+ if((named?.count??0)>0&&waiting===0)return <div className="empty-card" data-testid="person-nothing-yet" data-named="true"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>No policy document for {name} is on file yet.</strong>
   <p>{named!.count===1?"A document names someone who may be":`${named!.count} documents name someone who may be`} {name}. {owner?`Confirm who ${named!.count===1?"it is":"they are"} so DearPolicy can show ${name}’s cover.`:`${named!.count===1?"It is":"They are"} waiting for the household owner to confirm who that is.`}</p>
   {owner&&<Link href={named!.documentId?`/policies#doc-${named!.documentId}`:"/policies"} className="button primary"><Icon name="person"/>Confirm who it is</Link>}</div>;
  if(waiting>0)return <div className="empty-card" data-testid="person-nothing-yet" data-waiting="true"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>No policy document for {name} is on file yet.</strong>
