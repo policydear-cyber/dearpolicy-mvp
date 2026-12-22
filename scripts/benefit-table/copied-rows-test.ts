@@ -15,9 +15,11 @@ const figure = { kind: "worked_out", amount: 400000, currency: "SGD", how: "100%
 const row = (over: Record<string, unknown> = {}) => ({ personId: "p1", coverKey: "group term life", benefit: "Advance Payment Benefit", pays: "percent",
   figure, conditions: [] as string[], fromDay: null, maxDays: null, qualifier: null, percent: 100, base: 1000000, percentOf: "sum_insured",
   source: src("product-summary", 5), ...over });
-const withTerms = row({ source: src("benefit-summary", 4), conditions: ["the Company may at its sole discretion pay an advance payment",
+const withTerms = row({ source: src("benefit-summary", 4), section: "Inpatient", column: "Plan A", conditions: ["the Company may at its sole discretion pay an advance payment",
   "highly probable to lead to death within the next twelve (12) months", "provided no other Benefit has been paid to the Insured Person"] });
 
+const shown = (rows: { source: { documentId: string; page: number }; alsoPrintedIn?: { documentId: string; page: number }[] }[]) =>
+  rows.map((r) => `${r.source.documentId}:${r.source.page}` + (r.alsoPrintedIn ? ` (also ${r.alsoPrintedIn.map((s) => `${s.documentId}:${s.page}`).join(", ")})` : ""));
 t("the copy with no conditions folds into the one that prints them, which names the other document", () => {
   const out = foldCopiedRows([withTerms, row()]);
   assert.equal(out.length, 1);
@@ -43,15 +45,25 @@ t("any difference keeps both rows as read", () => {
     ["a per-unit", { perUnit: "per life" }],
     ["the same document", { source: src("benefit-summary", 6) }],
     ["not in force", { notInForce: "Lapsed" }],
+    ["another printed section", { section: "Accident" }],
+    ["another printed column", { column: "Plan B" }],
+    ["an amount in the set currency, not printed", { fromSettings: true }],
   ];
   for (const [why, over] of cases) assert.equal(foldCopiedRows([withTerms, row(over)]).length, 2, why);
+});
+t("a heading printed on only one copy does not keep them apart; repeated years are kept", () => {
+  const out = foldCopiedRows([row({ section: null, repeatedAt: [2] }), withTerms]);
+  assert.deepEqual(shown(out), ["benefit-summary:4 (also product-summary:5)"]);
+  assert.deepEqual((out[0] as { repeatedAt?: number[] }).repeatedAt, [2]);
 });
 t("a copy printing a condition the other lacks keeps both: no condition is dropped or borrowed", () => {
   assert.equal(foldCopiedRows([withTerms, row({ conditions: ["payable once only"] })]).length, 2);
   assert.equal(foldCopiedRows([row({ conditions: ["payable once only"] }), row({ source: src("benefit-summary", 4), conditions: ["payable once only"] })]).length, 1, "equal conditions fold");
 });
-t("two copies on one other document, or a cover's own schedule line, are never folded", () => {
-  assert.equal(foldCopiedRows([withTerms, row(), row({ source: src("product-summary", 7) })]).length, 3);
+t("two copies on one other document, or a cover's own schedule line, are never folded, in any order", () => {
+  const ps7 = row({ source: src("product-summary", 7) });
+  const orders = [[withTerms, row(), ps7], [row(), ps7, withTerms], [ps7, withTerms, row()]];
+  for (const o of orders) assert.deepEqual(shown(foldCopiedRows(o)), shown(o), "each row shown once, as read");
   assert.equal(foldCopiedRows([withTerms, row({ coverLine: true })]).length, 2);
 });
 t("assembleTable folds each person's rows after collapsing repeats", () => {
