@@ -364,7 +364,7 @@ export function titleRoles(pages: Page[], productNames: (string | null | undefin
   if (/\b(?:policy\s+)?schedule\b(?!\s+of\s+benefits)|\bpolicy\s+(?:information\s+page|contract)\b/i.test(t.replace(/\bcertificate\s+and\s+schedule\b/gi, "certificate"))) out.add("personal_schedule");
   return out;
 }
-const SUMMARY_SHEET = /\b(?:insurance\s+)?product\s+information\s+document\b|\bkey\s+(?:facts|information\s+document)\b|\bproduct\s+disclosure\s+sheet\b/i;
+const SUMMARY_SHEET = /\b(?:insurance\s+)?product\s+information\s+document\b|\bkey\s+(?:facts|information\s+document)\b|\bproduct\s+disclosure\s+(?:sheet|statement)\b/i;
 const CERTIFICATE_HEADING = /(?<!\b(?:medical|birth|death|marriage|doctor['’]?s?|discharge|vaccination|completion|tax|share|stock|training|attendance|warranty|ownership|registration)[\s-]+)\bcertificate\b(?!\s+(?:of\s+(?:incapacity|attendance|completion|origin|title|registration)))/i;
 /** A role the reader chose that the document's own wording cannot carry is not kept. */
 /** A form's blank field ("Name of insured person: ________", "Policy number: ..........", "Date of birth: [   ]") prints a
@@ -422,6 +422,7 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   // The standard summary sheets of other markets keep a summary the reader chose: the EU "Insurance Product Information
   // Document", UK "Key Facts", Malaysia's "Product Disclosure Sheet", a "Key Information Document" (TE2 round 55 #2). Only
   // here, never as a title kind: a personal schedule that opens with a "Key Facts" box stays a schedule (Critic, PR 1072).
+  // Australia's "Product Disclosure Statement" too (TE2 round 65).
   if (role === "product_summary" && SUMMARY_SHEET.test(fullText) && !particulars && !titled.has("personal_schedule") && !titled.has("certificate")) return role;
   if (titled.size) return titled.has(role) ? role : null;
   let text = fullText;
