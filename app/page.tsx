@@ -1,4 +1,5 @@
 "use client";
+import { unclaimedOnHome } from "@/lib/home/unclaimed-here";
 import Link from "next/link";
 import { useEffect,useMemo,useRef,useState } from "react";
 import { customerError } from "@/components/customer-text";
@@ -27,7 +28,7 @@ type KnownSum={amount:number;currency:string;without:string[];otherTile?:string[
 type PremiumItem={id:string;insurer:string|null;product_name:string|null;amount:number;currency:string;currencyStated?:boolean;frequency:string|null;annual:number;monthly:number;shared:boolean;fromTable?:boolean;detail?:string|null;source?:string|null};
 type Reminder={kind:string;title:string;detail:string;href:string};
 type Unclaimed={id:string;original_filename:string;product_name:string|null;insurer:string|null;document_role:string|null;upload_choice?:string|null};
-type Dashboard={family:Member[];activeMember:Member|null;coverages:Coverage[];reading?:number;premiums:{monthly:number|null;annual:number|null;currency?:string|null;note?:string|null;totals?:{currency:string;monthly:number;annual:number}[];items:PremiumItem[]};reminders:Reminder[];unclaimed:Unclaimed[];quality:{needsReview:number;referenceDocs:number;personalDocs:number};notFullyRead?:string|null;personNotRead?:{count:number;failed:number;locked?:number};uploadsNotRead?:number;gapsPending?:boolean;lapseNotices?:LapseNoticeDoc[];error?:string};
+type Dashboard={family:Member[];activeMember:Member|null;coverages:Coverage[];reading?:number;premiums:{monthly:number|null;annual:number|null;currency?:string|null;note?:string|null;totals?:{currency:string;monthly:number;annual:number}[];items:PremiumItem[]};reminders:Reminder[];namedWaiting?:{count:number;documentId:string|null};unclaimed:Unclaimed[];quality:{needsReview:number;referenceDocs:number;personalDocs:number};notFullyRead?:string|null;personNotRead?:{count:number;failed:number;locked?:number};uploadsNotRead?:number;gapsPending?:boolean;lapseNotices?:LapseNoticeDoc[];error?:string};
 // A card shows a figure only in the currency its document states, never a default (RM180 is not S$180).
 // A heading with its icon in front, in place of the uppercase label that used to sit above it.
 const Titled=({icon,children}:{icon:IconName;children:React.ReactNode})=><div className="icon-heading"><span className="title-icon"><Icon name={icon}/></span>{children}</div>;
@@ -95,6 +96,9 @@ export default function DashboardPage(){
   if(watch())return()=>io?.disconnect();let tries=0;const t=window.setInterval(()=>{if(watch()||++tries>=20)window.clearInterval(t);},500);return()=>{window.clearInterval(t);io?.disconnect();};},[emptyPortfolio]);
  const returning=!!data&&!data.error&&!view.empty;
  const personEmpty=returning&&view.personEmpty;
+ // Asked once, on the Home of the person it was uploaded for, or else the Home the household opens on, and on an empty
+ // person's Home, where it may be theirs (TE2 round 70 #5).
+ const unclaimedHere=unclaimedOnHome(data?.unclaimed??[],data?.family??[],active?.id,personEmpty);
  const name=active?.display_name??null;
  const covered=(data?.coverages??[]).filter(c=>c.status==="covered");
  const people=<section className="member-strip"><div className="member-pills" role="group" aria-label="Whose cover">{data?.family?.map((m,i)=><button key={m.id} data-person={i%4} aria-pressed={m.id===(active?.id??activeId)} className={`member-pill ${m.id===(active?.id??activeId)?"active":""}`} onClick={()=>choose(m.id)}><span className="member-dot">{m.display_name.slice(0,1).toUpperCase()}</span><span><b>{m.display_name}</b>{role==="member"&&m.relationship==="self"?<small className="as-written">Household owner</small>:<small>{m.relationship}</small>}</span></button>)}{canManage&&<Link className="member-pill add" href="/family"><Icon name="plus"/> Add person</Link>}</div></section>;
@@ -123,7 +127,7 @@ export default function DashboardPage(){
     {!loading&&!!data?.reading&&<p className="summary-sub">{data.reading===1?"A document is":`${data.reading} documents are`} still being read. This page updates on its own when reading is done.</p>}
     {/* An insurer's notice that this person's policy lapsed, as printed (TE2 round 61 #2). */}
     {!loading&&!!data?.lapseNotices?.length&&<ul className="summary-sub home-lapse-notes" data-testid="home-lapse-notes">{data.lapseNotices.map(n=><li key={n.id}>{lapseNoticeLine(documentCardTitle(n),n)}</li>)}</ul>}
-    {loading&&!data?<HomeLoading/>:data?.error?null:personEmpty?<PersonNothingYet name={name??"This person"} paidFor={view.paidFor} waiting={isOwner?waitingForPerson(data?.unclaimed??[],active?.id,data?.family??[]):0} notRead={data?.personNotRead} canUpload={canManage}/>:covered.length?<div className="coverage-grid" data-testid="home-cards" data-cols={homeGridColumns(covered.length)}>{covered.map(c=>{const source=homeCardSource(c);return <Link href={`/coverage?member=${encodeURIComponent(active?.id??"")}&category=${encodeURIComponent(c.category)}`} className="coverage-card covered" data-card={coverCard(c.category)} key={c.category}><div className="coverage-top"><span className="coverage-icon"><Icon name={coverIcon(c.category)}/></span><div className="coverage-name">{c.category}</div></div>{source&&<span className="coverage-source" title={source}>{source}</span>}{c.startsText?<strong className="coverage-status" data-testid="home-cover-starts"><Icon name="clock"/>Starts {c.startsText}</strong>:<strong className="coverage-status"><Icon name="checkCircle"/>Covered</strong>}</Link>;})}</div>
+    {loading&&!data?<HomeLoading/>:data?.error?null:personEmpty?<PersonNothingYet name={name??"This person"} paidFor={view.paidFor} waiting={isOwner||role==="member"?waitingForPerson(data?.unclaimed??[],active?.id,data?.family??[]):0} owner={isOwner} named={isOwner||role==="member"?data?.namedWaiting:undefined} notRead={data?.personNotRead} canUpload={canManage}/>:covered.length?<div className="coverage-grid" data-testid="home-cards" data-cols={homeGridColumns(covered.length)}>{covered.map(c=>{const source=homeCardSource(c);return <Link href={`/coverage?member=${encodeURIComponent(active?.id??"")}&category=${encodeURIComponent(c.category)}`} className="coverage-card covered" data-card={coverCard(c.category)} key={c.category}><div className="coverage-top"><span className="coverage-icon"><Icon name={coverIcon(c.category)}/></span><div className="coverage-name">{c.category}</div></div>{source&&<span className="coverage-source" title={source}>{source}</span>}{c.startsText?<strong className="coverage-status" data-testid="home-cover-starts"><Icon name="clock"/>Starts {c.startsText}</strong>:<strong className="coverage-status"><Icon name="checkCircle"/>Covered</strong>}</Link>;})}</div>
      :<div className="empty-card" data-testid="home-no-cards">{(active?.policy_count??0)>0&&(active?.cover_count??0)>0&&(data?.lapseNotices?.filter(n=>n.document_role==="other").length??0)>=(active?.cover_count??0)?<>No cover card for {name??"this person"}: the only policy paper on file is the insurer’s notice above.{canManage&&<> <Link href="/policies" className="text-link">If it was reinstated, upload the insurer's letter</Link></>}</>:(active?.policy_count??0)>0&&active?.cover_count===0?(()=>{const l=notAPolicyLine(name??"This person",active.policy_count,role==="owner"&&active.relationship==="self",canManage);return <>{l.text}{l.upload&&<Link href="/policies" className="text-link">{l.upload}</Link>}</>;})():(active?.policy_count??0)>0?<>No cover card for {name??"this person"} yet. {documentsOnFile(active!.policy_count??0,role==="owner"&&active?.relationship==="self")} on file: <Link href={`/chat?member=${encodeURIComponent(active!.id)}`} className="text-link">ask DearPolicy what {active!.policy_count===1?"it covers":"they cover"}</Link> or <Link href="/policies" className="text-link">open Documents</Link>.</>:<>No document for {name??"this person"} is on file yet. <Link href="/policies" className="text-link">Upload a policy</Link></>}</div>}
     {/* Gaps (DC 17 Nov): the main kinds of cover with no card, once the person has a card and nothing is still being read,
         so a gap is never shown for a document DearPolicy has not finished. Never "not covered". */}
@@ -134,13 +138,13 @@ export default function DashboardPage(){
    {!data?.error&&<HomeAsk memberId={active?.id} name={name} viewerIsPerson={role==="owner"&&active?.relationship==="self"} kinds={covered.map(c=>c.category)} noDocuments={personEmpty}/>}
   </div>
   {/* Not for a member: choosing whose a document is is the owner's task, and a card they cannot act on is noise (TE2 round 42 #5). */}
-  {!!data?.unclaimed?.length&&role!=="member"&&<section className="section unclaimed-panel" id="whose-documents"><div className="section-heading"><div><Titled icon="person"><h2>Whose {data.unclaimed.length===1?"document is this":"documents are these"}?</h2></Titled></div></div>
+  {!!data&&!!unclaimedHere.length&&role!=="member"&&<section className="section unclaimed-panel" id="whose-documents"><div className="section-heading"><div><Titled icon="person"><h2>Whose {unclaimedHere.length===1?"document is this":"documents are these"}?</h2></Titled></div></div>
    {/* Owner and member wording waits for the server to confirm the role; until then (or if it can't be read) the lead
        says only what is true for everyone, so a member never reads "Choose..." (Test engineer, PR 830). */}
-   {/* Ask still reads an unlinked document (as linked to no one), so it is "not shown as anyone's cover", never "not used" (TE2 round 50 #4). */}<p className="unclaimed-lead">{role==="owner"?<>Choose who {data.unclaimed.length===1?"this document belongs":"these documents belong"} to. Until you do, {data.unclaimed.length===1?"it isn\u2019t":"they aren\u2019t"} shown as anyone&rsquo;s cover.</>:<>{data.unclaimed.length===1?"This document isn\u2019t":"These documents aren\u2019t"} linked to anyone yet, so {data.unclaimed.length===1?"it isn\u2019t":"they aren\u2019t"} shown as anyone&rsquo;s cover.</>}</p>
+   {/* Ask still reads an unlinked document (as linked to no one), so it is "not shown as anyone's cover", never "not used" (TE2 round 50 #4). */}<p className="unclaimed-lead">{role==="owner"?<>Choose who {unclaimedHere.length===1?"this document belongs":"these documents belong"} to. Until you do, {unclaimedHere.length===1?"it isn\u2019t":"they aren\u2019t"} shown as anyone&rsquo;s cover.</>:<>{unclaimedHere.length===1?"This document isn\u2019t":"These documents aren\u2019t"} linked to anyone yet, so {unclaimedHere.length===1?"it isn\u2019t":"they aren\u2019t"} shown as anyone&rsquo;s cover.</>}</p>
    {isOwner&&<p className="unclaimed-more">Covers several people? <Link href="/policies" className="text-link">Choose them on Documents →</Link></p>}
    {claimError&&<div className="alert error" role="alert">{claimError}</div>}
-   <div className="unclaimed-list">{data.unclaimed.map(doc=>{const chosen=uploadedFor({uploadChoice:doc.upload_choice,linkedIds:[]},data.family);
+   <div className="unclaimed-list">{unclaimedHere.map(doc=>{const chosen=uploadedFor({uploadChoice:doc.upload_choice,linkedIds:[]},data.family);
     // The person chosen at upload is offered first: the household already said who it is for (TE2 round 60 #2).
     const people=chosen?[chosen,...data.family.filter(m=>m.id!==chosen.id)]:data.family;
     const detail=[unclaimedRowDetail(documentCardTitle(doc),shownInsurer(doc.insurer),doc.document_role),chosen&&`Uploaded for ${chosen.display_name}`].filter(Boolean).join(" · ");
@@ -148,7 +152,7 @@ export default function DashboardPage(){
     <div><strong>{documentCardTitle(doc)}</strong>{detail?<span>{detail}</span>:null}</div>
     {canManage&&<div className="declare-owner">{people.map(m=><button key={m.id} type="button" className={`button ${m.id===chosen?.id?"primary":"secondary"}`} disabled={claiming===doc.id} onClick={()=>void claim(doc.id,m.id)}>{m.display_name}</button>)}</div>}
    </div>;})}</div></section>}
-  {returning&&<HomeAttention/>}
+  {returning&&<HomeAttention memberId={active?.id} family={data?.family??[]}/>}
   {/* One short upgrade line for an owner on Free, after what the household came for (components/plan-status.tsx). */}
   {returning&&<UpgradePrompt place="home"/>}
   </>}
@@ -159,7 +163,7 @@ export default function DashboardPage(){
 }
 
 /** One person with no document on file in a household that has some: what to upload for them, never "not covered". */
-function PersonNothingYet({name,paidFor,waiting,canUpload,notRead}:{name:string;paidFor:string[];waiting:number;canUpload:boolean;notRead?:{count:number;failed:number;locked?:number}}){
+function PersonNothingYet({name,paidFor,waiting,owner,named,canUpload,notRead}:{name:string;paidFor:string[];waiting:number;owner:boolean;named?:{count:number;documentId:string|null};canUpload:boolean;notRead?:{count:number;failed:number;locked?:number}}){
  const list=paidFor.length>1?`${paidFor.slice(0,-1).join(", ")} and ${paidFor[paidFor.length-1]}`:paidFor[0];
  /* Documents already uploaded but not yet given to anyone (the "Whose documents" panel further down) may be this
     person's: the next step is to choose whose they are, not to upload them again, so that is the button. On a phone the
@@ -170,10 +174,18 @@ function PersonNothingYet({name,paidFor,waiting,canUpload,notRead}:{name:string;
  if(unread)return <div className="empty-card" data-testid="person-nothing-yet" data-not-read="true"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>{unread.title}</strong>
   <p>{unread.step}</p>
   {canUpload&&(unread.locked?<Link href="/policies" className="button primary"><Icon name="documents"/>Open Documents</Link>:<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>)}</div>;
+ /* A household document prints a name that may be this person's and waits for the owner to say who it is (TE2 round 68 #3):
+    the owner confirms it there; a member is told it waits on the owner. Never says the document is theirs. Uploads waiting
+    for whose they are come first (their card below asks the owner to choose; Critic on PR 1143). */
+ if((named?.count??0)>0&&waiting===0)return <div className="empty-card" data-testid="person-nothing-yet" data-named="true"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>No policy document for {name} is on file yet.</strong>
+  <p>{named!.count===1?"A document names someone who may be":`${named!.count} documents name someone who may be`} {name}. {owner?`Confirm who ${named!.count===1?"it is":"they are"} so DearPolicy can show ${name}’s cover.`:`${named!.count===1?"It is":"They are"} waiting for the household owner to confirm who that is.`}</p>
+  {owner&&<Link href={named!.documentId?`/policies#doc-${named!.documentId}`:"/policies"} className="button primary"><Icon name="person"/>Confirm who it is</Link>}</div>;
  if(waiting>0)return <div className="empty-card" data-testid="person-nothing-yet" data-waiting="true"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>No policy document for {name} is on file yet.</strong>
-  <p>{waiting===1?"A document you uploaded is":`${waiting} documents you uploaded are`} waiting for you to say whose {waiting===1?"it is":"they are"}.</p>
+  {/* Only a confirmed owner chooses whose a document is; a confirmed member is told it waits on the household owner, with no
+      button (TE2 round 68 #3). While the role loads, waiting is 0 and neither is shown. */}
+  {owner?<><p>{waiting===1?"A document you uploaded is":`${waiting} documents you uploaded are`} waiting for you to say whose {waiting===1?"it is":"they are"}.</p>
   <a href="#whose-documents" className="button primary"><Icon name="person"/>Choose whose {waiting===1?"it is":"they are"}</a>
-  <Link href="/policies" className="text-link">Or upload another document</Link></div>;
+  <Link href="/policies" className="text-link">Or upload another document</Link></>:<p>{waiting===1?"A document is":`${waiting} documents are`} waiting for the household owner to say whose {waiting===1?"it is":"they are"}.</p>}</div>;
  return <div className="empty-card" data-testid="person-nothing-yet"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>No policy document for {name} is on file yet.</strong>
   {/* Uploading is the household owner's (components/household-role): a member is told who can, with no button (TE2 round 31). */}
   <p>{paidFor.length?<>DearPolicy found a premium for {list}, so {name} may hold cover it has not read. {canUpload?"Upload":"The household owner can upload"} {paidFor.length>1?"their":"its"} policy schedule or certificate to see what {paidFor.length>1?"they cover":"it covers"}.</>:<>{canUpload?"Upload":"The household owner can upload"} a policy schedule or certificate that names {name} to see what it covers.</>}</p>

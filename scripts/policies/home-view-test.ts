@@ -64,7 +64,10 @@ test("an empty household whose uploads could not be read is told so, whoever eac
 test("A person with nothing on file, while uploaded documents wait for an owner, is sent to choose whose they are", () => {
   const home = readFileSync("app/page.tsx", "utf8");
   const note = home.slice(home.indexOf("function PersonNothingYet"), home.indexOf("function EmptyPortfolio"));
-  assert.match(home, /waiting=\{isOwner\?waitingForPerson\(data\?\.unclaimed\?\?\[\],active\?\.id,data\?\.family\?\?\[\]\):0\}/, "only a confirmed owner is sent there, never a member while the role loads; only uploads that could be this person's (TE2 r64 #4)");
+  assert.match(home, /waiting=\{isOwner\|\|role==="member"\?waitingForPerson\(data\?\.unclaimed\?\?\[\],active\?\.id,data\?\.family\?\?\[\]\):0\} owner=\{isOwner\}/, "only a confirmed owner or member, never while the role loads; only uploads that could be this person's (TE2 r64 #4)");
+  // A confirmed member is told the document waits on the household owner, with no button (TE2 round 68 #3).
+  assert.match(note, /\{owner\?<><p>\{waiting===1\?"A document you uploaded is"/, "the choose button only for a confirmed owner");
+  assert.match(note, /:<p>\{waiting===1\?"A document is":`\$\{waiting\} documents are`\} waiting for the household owner to say whose \{waiting===1\?"it is":"they are"\}\.<\/p>\}<\/div>;/, "member wording, no button");
   assert.match(home, /const isOwner=useIsHouseholdOwner\(\);/);
   assert.match(note, /waiting for you to say whose \{waiting===1\?"it is":"they are"\}/, "singular and plural");
   assert.match(home, /className="section unclaimed-panel" id="whose-documents"/);
@@ -88,9 +91,9 @@ test("The waiting panel speaks to an owner or a member only once the server conf
   const lead = home.slice(home.indexOf('<p className="unclaimed-lead">'), home.indexOf("</p>", home.indexOf('<p className="unclaimed-lead">')));
   assert.match(lead, /^<p className="unclaimed-lead">\{role==="owner"\?<>Choose who/, "owner wording only for a confirmed owner");
   // A member never sees the panel: choosing whose a document is is the owner's task (TE2 round 42 #5).
-  assert.match(home, /\{!!data\?\.unclaimed\?\.length&&role!=="member"&&<section className="section unclaimed-panel"/, "no panel for a member");
+  assert.match(home, /\{!!data&&!!unclaimedHere\.length&&role!=="member"&&<section className="section unclaimed-panel"/, "no panel for a member");
   assert.doesNotMatch(lead, /The household owner can choose/, "no member wording left");
-  assert.match(lead, /linked to anyone yet, so \{data\.unclaimed\.length===1\?"it isn\\u2019t":"they aren\\u2019t"\} shown as anyone&rsquo;s cover/, "while the role loads or can't be read: words true for everyone");
+  assert.match(lead, /linked to anyone yet, so \{unclaimedHere\.length===1\?"it isn\\u2019t":"they aren\\u2019t"\} shown as anyone&rsquo;s cover/, "while the role loads or can't be read: words true for everyone");
   // Ask reads an unlinked document too (lib/simple-chat/library.ts LINKED_TO_NOBODY): never "DearPolicy doesn't use it" (TE2 round 50 #4).
   assert.doesNotMatch(lead, /doesn&rsquo;t use/);
   assert.doesNotMatch(lead, /canManage/);

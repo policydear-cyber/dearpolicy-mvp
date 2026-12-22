@@ -32,6 +32,9 @@ type PolicyRow = {
   linked_people: { id: string; name: string; relationship: string; source: string; planTier: string | null }[];
   insured_hints: { name: string | null; hint: string | null }[] | null;
   detected_people: { name: string; matchedFamilyMemberId: string | null }[]; created_at: Date;
+  /** Family members whose full name the document's pages print, with the few characters before it (a title such as "Mr"),
+   * only while a printed name on it is still unmatched: what an initial ("Mr S. Nkosi") may be offered as. */
+  named_on_pages: { id: string; before: string }[];
   /** Printed names the household marked "Not in my family" on this document. */
   dismissed_names: string[];
   /** The person chosen at upload, as chosen (null when "Not sure", or uploaded before this was kept). */
@@ -82,6 +85,17 @@ export async function GET(request: NextRequest) {
          -- back after its notice is gone (TE2 new-household round 24). Empty before the dismissals table exists.
          ${notDismissed ? `COALESCE((SELECT json_agg(DISTINCT nd.detected_name) FROM policy_name_dismissals nd WHERE nd.policy_id=p.id AND nd.account_id=p.account_id
            AND EXISTS(SELECT 1 FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id AND ${nameKeySql("pd.detected_name")}=nd.name_key)),'[]'::json)` : "'[]'::json"} AS dismissed_names,
+         -- TE2 round 71 #4: who the pages print in full, for an unmatched name with an initial (lib/family/name-words.ts).
+         CASE WHEN EXISTS(SELECT 1 FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id AND pd.matched_family_member_id IS NULL)
+         THEN (SELECT COALESCE(json_agg(json_build_object('id',x.id,'before',x.before)),'[]'::json) FROM (
+           SELECT DISTINCT ON (f.id) f.id, substring(t.flat FROM greatest(1,t.at-12) FOR t.at-greatest(1,t.at-12)) AS before
+             FROM family_members f
+             CROSS JOIN LATERAL (SELECT regexp_replace(lower(pg.text),'[[:space:]]+',' ','g') AS flat FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id) pgt
+             CROSS JOIN LATERAL (SELECT pgt.flat, lower(regexp_replace(trim(f.display_name),'[[:space:]]+',' ','g')) AS name) n
+             CROSS JOIN LATERAL (SELECT n.flat, n.name, position(n.name IN n.flat) AS at) t
+            WHERE f.account_id=p.account_id AND ${activePredicate("f")} AND length(t.name)>=5 AND t.at>0
+              AND substring(t.flat FROM t.at+length(t.name) FOR 1) !~ '[[:alpha:]]' AND (t.at=1 OR substring(t.flat FROM t.at-1 FOR 1) !~ '[[:alpha:]]')
+            ORDER BY f.id) x) ELSE '[]'::json END AS named_on_pages,
          -- TE2 round 54 #1: a document that starts on "Page 2 of 4" is part of one (lib/documents/partial-upload.ts).
          (SELECT regexp_match(pg.text,'${PAGE_MARK_SQL}','i') FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id ORDER BY pg.page_number LIMIT 1) AS first_page_mark,
          -- TE2 round 63 #3: the last stored page prints "Page 1 of 2", so later pages were never uploaded.
