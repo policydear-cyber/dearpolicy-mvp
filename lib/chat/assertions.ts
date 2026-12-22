@@ -231,15 +231,21 @@ type Occurrence = { value: number; unit: string | null; period: Period | null; c
 const CURRENCY_BEFORE: [RegExp, string][] = [
   [/(?:\bS\$|\bSG\$|\bSGD)\s?$/i, "SGD"], [/(?:\bUS\$|\bUSD)\s?$/i, "USD"], [/(?:\bRM|\bMYR)\s?$/i, "MYR"], [/(?:\bHK\$|\bHKD)\s?$/i, "HKD"],
   [/(?:\bA\$|\bAU\$|\bAUD)\s?$/i, "AUD"], [/(?:€|\bEUR)\s?$/i, "EUR"], [/(?:£|\bGBP)\s?$/i, "GBP"], [/(?:¥|\bJPY)\s?$/i, "JPY"], [/(?:₱|\bPHP)\s?$/i, "PHP"],
+  // The marks and codes the answer checker reads a figure in (answer-verification.ts FIGURE): a page printing "₹24,500" or
+  // "THB 62,400" prints that figure in that currency, never bare (TE2 r69/r70: the checker cut a rupee premium line).
+  [/(?:₹|\bRs\.?|\bINR)\s?$/, "INR"], [/(?:฿|\bTHB)\s?$/, "THB"], [/(?:₩|\bKRW)\s?$/, "KRW"], [/(?:\bNZ\$|\bNZD)\s?$/, "NZD"],
+  [/\bCNY\s?$/, "CNY"], [/\bIDR\s?$/, "IDR"], [/\bCHF\s?$/, "CHF"],
 ];
-const CURRENCY_AFTER: [RegExp, string][] = [[/^\s?SGD\b/i, "SGD"], [/^\s?USD\b/i, "USD"], [/^\s?MYR\b/i, "MYR"], [/^\s?HKD\b/i, "HKD"], [/^\s?AUD\b/i, "AUD"], [/^\s?EUR\b/i, "EUR"], [/^\s?GBP\b/i, "GBP"]];
+const CURRENCY_AFTER: [RegExp, string][] = [[/^\s?SGD\b/i, "SGD"], [/^\s?USD\b/i, "USD"], [/^\s?MYR\b/i, "MYR"], [/^\s?HKD\b/i, "HKD"], [/^\s?AUD\b/i, "AUD"], [/^\s?EUR\b/i, "EUR"], [/^\s?GBP\b/i, "GBP"],
+  ...["JPY", "PHP", "CNY", "IDR", "THB", "INR", "KRW", "NZD", "CHF"].map((c): [RegExp, string] => [new RegExp("^\\s?" + c + "\\b"), c])];
 /** Every number in `text` with the unit, period and currency printed beside it. */
 function occurrences(text: string): Occurrence[] {
   const out: Occurrence[] = [];
   // A figure after the peso mark "P" ("P150,000", "P 1,500.00"): its start, read beside the mark (peso-mark.ts).
   const peso = new Map<number, string>();
   for (const m of text.matchAll(PESO_FIGURE)) peso.set(m.index! + m[0].length - m[1].length, m[1]);
-  const plain = [...text.matchAll(/(?<![\w.])\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![\w.,])\d+(?:\.\d+)?/g)].map((m) => ({ at: m.index!, raw: m[0] }));
+  // Lakh/crore grouping ("5,00,000", "12,34,567") is one figure, as the answer checker reads it.
+  const plain = [...text.matchAll(/(?<![\w.])\d{1,2}(?:,\d{2})+,\d{3}(?![\d,])(?:\.\d+)?|(?<![\w.])\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![\w.,])\d+(?:\.\d+)?/g)].map((m) => ({ at: m.index!, raw: m[0] }));
   const figures = [...plain, ...[...peso].filter(([at]) => !plain.some((p) => p.at === at)).map(([at, raw]) => ({ at, raw }))].sort((a, b) => a.at - b.at);
   for (const m of figures) {
     const at = m.at, end = at + m.raw.length;

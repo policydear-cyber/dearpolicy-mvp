@@ -31,7 +31,7 @@ import { cleanScannedLine, looksScanned, ocrNoiseShare } from "./scanned-text";
 import { replacedFigures } from "@/lib/policies/amendments";
 import { bindPassageFact, citeLine, citePageLines, PREMIUM_ROW as VERIFIED_PREMIUM_ROW } from "./answer-verification";
 import type { ChatAnswer, ChatCitation, PolicyStatedLimit } from "@/types";
-import { applyReinstatements, supersedePassedGrace, printedPeriodStart, printedReinstatement, countdownLine, daysBetween, longDate, printedPeriodEnd, printedStatus, statusSentence, todayIso, type PrintedStatus } from "./policy-status";
+import { applyReinstatements, supersedePassedGrace, printedPeriodStart, printedReinstatement, countdownLine, daysBetween, lapsedWords, longDate, printedPeriodEnd, printedStatus, statusSentence, todayIso, type PrintedStatus } from "./policy-status";
 
 // ---------------------------------------------------------------------------
 // Topics
@@ -1168,7 +1168,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
       if (onlyEnded && st.state !== "lapsed") continue;
       // Round 7 (port): reinstated -- said from the reinstatement letter, cited there (once for both documents).
       if (st.state === "reinstated" && st.byDocId && st.byDocId !== docId) continue;
-      const text = st.state === "reinstated" ? "Reinstated with effect from " + st.printed + "; in force" : st.state === "lapsed" ? "Lapsed on " + st.printed : st.state === "grace" ? "Grace period ends: " + st.printed : st.state === "grace_passed" ? "Grace period ended: " + st.printed + "; payment since not shown" : st.line.replace(/\t+/g, ": ").replace(/^(period of insurance|policy term)\s+/i, (m, x: string) => x + ": ");
+      const text = st.state === "reinstated" ? "Reinstated with effect from " + st.printed + "; in force" : st.state === "lapsed" ? (st.printed ? "Lapsed on " + st.printed : "Lapsed (no date printed)") : st.state === "grace" ? "Grace period ends: " + st.printed : st.state === "grace_passed" ? "Grace period ended: " + st.printed + "; payment since not shown" : st.line.replace(/\t+/g, ": ").replace(/^(period of insurance|policy term)\s+/i, (m, x: string) => x + ": ");
       for (const ownerId of speaksFor.get(docId) ?? []) candidates.push({ id: "status:" + docId, source: "row", topic: "status", title: "Status", ownerName: personName(ownerId),
         kind: "policy_fact", subjectId: ownerId, policyId: docId, documentHash: docs.get(docId)?.file_hash ?? null, page: st.page, text, amount: null, currency: null, quote: st.line, start: null, end: null });
     }
@@ -1403,14 +1403,20 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   if (!candidates.length) candidates.push(...proseFor());
   if (!candidates.length || candidates.every((c) => c.id.startsWith("notice:"))) {
     // The only document for the plan asked about is a premium notice: say so, with its page.
+    // Never "the only document on file for it is a premium notice" while the same plan's schedule or certificate is on file
+    // (same policy number, or the same plan name; TE2 on PR 1150: an Indian floater's schedule and its premium notice).
+    const key = (v: string | null | undefined) => (v ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const samePlanOnFile = (id: string) => { const d = docs.get(id); const n = key(d?.policy_number), name = key(d?.product_name);
+      return [...docs.values()].some((o) => o.id !== id && !paymentOnly(o.id) && ((n.length >= 5 && key(o.policy_number) === n) || (name.length >= 4 && key(o.product_name) === name))); };
     const billing = [...docs.keys()].filter((id) => paymentOnly(id) && (namedDocs.includes(id) || topics.some((t) => kindsOf(id).includes(t.key)) || (!topics.length && general && args.people.length === 1)));
     if (billing.length && /\bhow much\b|\bamount\b|\bwhen\b|\bdue\b/i.test(askedText) && !/\bpays?\b|\bbenefits?\b|\bcover/i.test(askedText)) {
       for (const id of billing) for (const page of read.get(id) ?? []) for (const row of [...page.premiums, ...page.meta.filter((m) => /due date/i.test(m.label))])
         for (const ownerId of speaksFor.get(id) ?? []) candidates.push({ id: "notice:" + id + ":" + row.page + ":" + row.index, source: "premium", topic: "premium", title: row.label, ownerName: personName(ownerId),
           kind: "policy_fact", subjectId: ownerId, policyId: id, documentHash: docs.get(id)?.file_hash ?? null, page: row.page, text: row.label + ": " + row.value, amount: null, currency: null, quote: row.line, start: null, end: null });
     }
-    if (billing.length && !candidates.length) {
-      const id = billing[0];
+    const onlyNotice = billing.filter((id) => !samePlanOnFile(id));
+    if (onlyNotice.length && !candidates.length) {
+      const id = onlyNotice[0];
       const page = (read.get(id) ?? []).find((p) => p.premiums.length || p.meta.length);
       const at = page?.premiums[0] ?? page?.meta[0];
       const whose = args.people.length === 1 && !isSelf(args.people[0].id) ? personName(args.people[0].id) + "’s" : "your";
@@ -1618,7 +1624,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   const line = (a: Candidate) => {
     const dated = dateOf(a.policyId), who = args.people.length > 1 ? a.ownerName + " · " : "";
     const st = statusOf.get(a.policyId);
-    const status = a.source === "expiry" ? "" : st?.state === "lapsed" ? "; lapsed on " + st.printed : "";
+    const status = a.source === "expiry" ? "" : st?.state === "lapsed" ? "; " + lapsedWords(st) : "";
     // A value printed in one column of a table names its column after the benefit ("Deductible (Non-panel provider): ...").
     // A column called just "Value" or "Amount" names nothing the household needs told.
     const labelled = a.tierLabel && !/^(?:values?|amounts?|limits?|benefits?|details?|description|sum insured|s\$)$/i.test(a.tierLabel.trim()) ? (a.text.startsWith(a.title) ? a.title + " (" + a.tierLabel + ")" + a.text.slice(a.title.length) : a.text + " (" + a.tierLabel + ")") : a.text;

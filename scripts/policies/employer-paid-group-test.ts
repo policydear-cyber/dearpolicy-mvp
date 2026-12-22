@@ -40,14 +40,14 @@ async function main() {
       currency: "SGD", premiumCurrency: null, premiumNote: null, firstYearPremium: null, firstYearFrom: null, startDate: null, endDate: null, documentPeriodFrom: null, documentPeriodTo: null,
       documentKind: "personal_proof" as const, source: { documentId, document: "Certificate", page: 1, excerpt: "" }, premiumSource: null, ended: null });
     const today = Math.floor(Date.parse("2026-12-17") / 86_400_000);
-    for (const p of [ana, ben]) await test(`${p.display_name}: employer-paid, said once, no upload ask, never "no premium is printed"`, async () => {
+    for (const p of [ana, ben]) await test(`${p.display_name}: employer-paid, said once, no upload ask, never "no premium could be confirmed"`, async () => {
       const s = await summarisePremiums(id, p, { covers: [cover(paid, "GH-4410")] as never, today });
       assert.deepEqual(s.missing, [], JSON.stringify(s.missing));
-      assert.doesNotMatch(s.note ?? "", /no premium is printed/, s.note ?? "");
+      assert.doesNotMatch(s.note ?? "", /no premium could be confirmed/, s.note ?? "");
       assert.equal(s.employerPaidOnly, true, JSON.stringify(s));
       assert.equal(s.uploadCanHelp, false);
     });
-    // The same certificate without the employer line is still "no premium is printed", with the upload ask.
+    // The same certificate without the employer line is still "no premium could be confirmed", with the upload ask.
     const plain = await cert("GH-5520", "GROUP HOSPITAL AND SURGICAL CERTIFICATE\nPolicy no. GH-5520\nInsured: Ana Reed, Ben Reed\nRoom and board: up to S$300 a day");
     await test("without the employer line: still asked to upload", async () => {
       const s = await summarisePremiums(id, ana, { covers: [cover(paid, "GH-4410"), cover(plain, "GH-5520")] as never, today });

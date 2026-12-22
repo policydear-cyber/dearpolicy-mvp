@@ -1,6 +1,7 @@
 /** A group long-term disability certificate printing "Premium: paid in full by the employer." with no benefit table on
- * file (the summary is read without table covers) is employer-paid, never "no premium is printed" with an upload ask
- * (TE2 round 63). Runs the real summarisePremiums against a real, disposable PostgreSQL. No model call; no paid call.
+ * file (the summary is read without table covers) is employer-paid, never "no premium could be confirmed" with an upload ask
+ * (TE2 round 63). Beside premiums of
+ * their own, an employer-paid plan is one plain line, not part of the left-out note (TE2 round 73 #4). Runs the real summarisePremiums against a real, disposable PostgreSQL. No model call; no paid call.
  *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run -s policies:employer-paid-fallback-test */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -35,10 +36,10 @@ async function main() {
       return pid;
     };
     await cert("LTD-7731", "GROUP LONG TERM DISABILITY CERTIFICATE\nPolicy no. LTD-7731\nInsured member: Kai Moreno\nMonthly benefit: 75% of monthly salary\nPremium: paid in full by the employer.");
-    await test("no table: employer-paid, no upload ask, never \"no premium is printed\"", async () => {
+    await test("no table: employer-paid, no upload ask, never \"no premium could be confirmed\"", async () => {
       const s = await summarisePremiums(id, kai);
       assert.deepEqual(s.missing, [], JSON.stringify(s.missing));
-      assert.doesNotMatch(s.note ?? "", /no premium is printed/, s.note ?? "");
+      assert.doesNotMatch(s.note ?? "", /no premium could be confirmed/, s.note ?? "");
       assert.equal(s.employerPaidOnly, true, JSON.stringify(s));
       assert.equal(s.uploadCanHelp, false);
     });
@@ -46,6 +47,45 @@ async function main() {
     await test("no table, without the employer line: still asked to upload", async () => {
       const s = await summarisePremiums(id, kai);
       assert.ok(s.missing.length === 1 && s.employerPaidOnly !== true, JSON.stringify({ missing: s.missing, note: s.note }));
+    });
+    // TE2 round 66 #1: a school's cover printing "Premium: paid by the school." names the school, with no upload ask.
+    const isla = { ...kai, id: (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Isla Moreno','child') RETURNING id", [id])).rows[0].id, display_name: "Isla Moreno" };
+    const sid = randomUUID();
+    await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
+      VALUES($1,$2,$3,'School Personal Accident','Example Mutual','SPA-2210','Personal Accident',$4,$4,'ready','scan_clean',true,'certificate',95)`, [sid, id, isla.id, `${sid}.pdf`]);
+    await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [sid, isla.id, id]);
+    await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, sid, "SCHOOL PERSONAL ACCIDENT CERTIFICATE\nPolicy no. SPA-2210\nInsured pupil: Isla Moreno\nAccidental death: 10,000\nPremium: paid by the school."]);
+    await test("no table: a school-paid premium names the school, no upload ask", async () => {
+      const s = await summarisePremiums(id, isla);
+      assert.deepEqual(s.missing, [], JSON.stringify(s.missing));
+      assert.equal(s.employerPaidOnly, true, JSON.stringify(s));
+      assert.match(s.employerPaidLine ?? s.note ?? "", /The school pays the premium for /, JSON.stringify(s));
+      assert.doesNotMatch(s.employerPaidLine ?? "", /employer/);
+    });
+    // TE2 round 73 #4: beside a premium of their own, an employer-paid plan is said in the same plain line, never folded under
+    // "Not counted in the total" (nor raised on Home as a premium missing from the total).
+    const noor = { ...kai, id: (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Noor Moreno','spouse') RETURNING id", [id])).rows[0].id, display_name: "Noor Moreno" };
+    const own = randomUUID(), grp = randomUUID();
+    for (const [pid, product, number, page] of [[own, "Term Life Plus", "TLP-5501", "TERM LIFE PLUS SCHEDULE\nPolicy no. TLP-5501\nLife insured: Noor Moreno\nMonthly premium: S$120.00"],
+      [grp, "Group Hospital Plan", "GHP-3300", "GROUP HOSPITAL PLAN CERTIFICATE\nPolicy no. GHP-3300\nInsured member: Noor Moreno\nPremium: paid in full by the employer."]] as const) {
+      await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
+        VALUES($1,$2,$3,$4,'Example Life',$5,'Life',$6,$6,'ready','scan_clean',true,'personal_schedule',95)`, [pid, id, noor.id, product, number, `${pid}.pdf`]);
+      await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, noor.id, id]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, page]);
+    }
+    await query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,source_document_id,notes)
+      VALUES($1,$2,$3,'Example Life','Term Life Plus','TLP-5501',120,'SGD','monthly',$2,'Extracted current premium from personalised policy document')`, [id, own, noor.id]);
+    await test("beside a premium of their own, the employer-paid plan is one plain line, not in the left-out note", async () => {
+      const s = await summarisePremiums(id, noor);
+      assert.equal(s.items.length, 1, JSON.stringify(s.items));
+      assert.equal(s.paidByOthersLine, "The employer pays the premium for Group Hospital Plan, as its document prints.", JSON.stringify(s));
+      assert.doesNotMatch(s.note ?? "", /employer/, s.note ?? "");
+      assert.equal(s.employerPaidOnly, undefined);
+      assert.equal(s.complete, true, "an employer-paid plan never makes the total \"so far\"");
+    });
+    await test("a person whose only premium the employer pays keeps the one headline line, as before", async () => {
+      const s = await summarisePremiums(id, kai);
+      assert.equal(s.paidByOthersLine, undefined);
     });
   } finally {
     for (const t of ["premium_records", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);
