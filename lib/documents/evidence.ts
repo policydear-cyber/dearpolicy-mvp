@@ -296,9 +296,23 @@ function isoFrom(rawYear: number, m: number, d: number) {
   if (date.getUTCMonth() !== m - 1) return null;
   return date.toISOString().slice(0, 10);
 }
+/** A year printed in a named era: Japan's Reiwa (Reiwa 1 = 2019), Heisei (1989) and Showa (1926), and the Republic of
+ * China's Minguo year (ROC 1 = 1912), in Latin or Chinese characters; "元" / "gannen" is the era's first year. Only its
+ * common-era date is ever used or shown (TE2 round 74: "Maturity date: 1 May Reiwa 15" was never read). */
+const ERA_BASE: [RegExp, number][] = [[/^(?:reiwa|令和)$/, 2018], [/^(?:heisei|平成)$/, 1988], [/^(?:sh[oō]u?wa|昭和)$/, 1925], [/^(?:roc|r\.o\.c\.|民國|民国)$/, 1911]];
+const ERA_LATIN = String.raw`(?:[Rr]eiwa|REIWA|[Hh]eisei|HEISEI|[Ss]h[oō]u?wa|SH[OŌ]U?WA)`;
+const ERA_HAN = String.raw`(?:令和|平成|昭和|民國|民国)`;
+function eraYear(era: string, n: string): number | null {
+  const base = ERA_BASE.find(([re]) => re.test(era.toLowerCase().replace(/\s+/g, "")))?.[1];
+  const y = /^(?:元|gannen)$/i.test(n) ? 1 : Number(n);
+  return base != null && Number.isInteger(y) && y >= 1 && y <= 120 ? base + y : null;
+}
 /** Parses one printed date: 2025-01-31, 31/01/2025 (day first, as printed in
- * Singapore), 31 January 2025, 31 Jan 2025, January 31, 2025. */
+ * Singapore), 31 January 2025, 31 Jan 2025, January 31, 2025, and a date in a named era ("1 May Reiwa 15", "令和15年5月1日",
+ * "ROC 112/05/01"). */
 export function parsePrintedDate(raw: string): string | null {
+  const era = parseEraDate(raw.trim());
+  if (era !== undefined) return era;
   const s = raw.trim().toLowerCase().replace(/,/g, " ").replace(/\s+/g, " ");
   let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
   if (m) return isoFrom(+m[1], +m[2], +m[3]);
@@ -310,7 +324,21 @@ export function parsePrintedDate(raw: string): string | null {
   if (m) { const month = MONTHS.findIndex((x) => x.startsWith(m![1].slice(0, 3))); return month >= 0 ? isoFrom(+m[3], month + 1, +m[2]) : null; }
   return null;
 }
-const DATE_TEXT = String.raw`(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4})`;
+/** A date printed in a named era (see ERA_BASE): undefined when `raw` is not one, null when it is one but no real date. */
+function parseEraDate(raw: string): string | null | undefined {
+  const s = raw.replace(/,/g, " ").replace(/\s+/g, " ").trim();
+  let m = new RegExp(String.raw`^(\d{1,2})(?:st|nd|rd|th)? ([A-Za-z]{3,9}) (${ERA_LATIN}) (\d{1,3}|[Gg]annen)$`).exec(s);
+  if (m) { const month = MONTHS.findIndex((x) => x.startsWith(m![2].toLowerCase().slice(0, 3))); const y = eraYear(m[3], m[4]); return month >= 0 && y ? isoFrom(y, month + 1, +m[1]) : null; }
+  m = new RegExp(String.raw`^([A-Za-z]{3,9}) (\d{1,2})(?:st|nd|rd|th)? (${ERA_LATIN}) (\d{1,3}|[Gg]annen)$`).exec(s);
+  if (m) { const month = MONTHS.findIndex((x) => x.startsWith(m![1].toLowerCase().slice(0, 3))); const y = eraYear(m[3], m[4]); return month >= 0 && y ? isoFrom(y, month + 1, +m[2]) : null; }
+  m = new RegExp(String.raw`^(${ERA_HAN}) ?(\d{1,3}|元) ?年 ?(\d{1,2}) ?月 ?(\d{1,2}) ?日$`).exec(s);
+  if (m) { const y = eraYear(m[1], m[2]); return y ? isoFrom(y, +m[3], +m[4]) : null; }
+  m = /^(ROC|R\.O\.C\.) ?(\d{2,3})[/.-](\d{1,2})[/.-](\d{1,2})$/i.exec(s);
+  if (m) { const y = eraYear(m[1], m[2]); return y ? isoFrom(y, +m[3], +m[4]) : null; }
+  return undefined;
+}
+const ERA_DATE_TEXT = String.raw`\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+${ERA_LATIN}\s+(?:\d{1,3}|[Gg]annen)\b|[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+${ERA_LATIN}\s+(?:\d{1,3}|[Gg]annen)\b|${ERA_HAN}\s?(?:\d{1,3}|元)\s?年\s?\d{1,2}\s?月\s?\d{1,2}\s?日|(?:ROC|R\.O\.C\.)\s?\d{2,3}[/.-]\d{1,2}[/.-]\d{1,2}`;
+const DATE_TEXT = String.raw`(${ERA_DATE_TEXT}|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4})`;
 /** Every date printed in the text, as ISO dates. */
 export function printedDates(text: string): string[] {
   return [...String(text ?? "").matchAll(new RegExp(DATE_TEXT, "g"))].map((m) => parsePrintedDate(m[1])).filter((d): d is string => !!d);
