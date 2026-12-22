@@ -216,6 +216,8 @@ jobs:
         run: npm run policies:folder-view-test
       - name: Policy dates (end dates, proof of renewal)
         run: npm run policies:dates-test
+      - name: A cover that has not started yet says when it starts, never Covered
+        run: npm run coverage:not-started-test
       - name: Home view (nothing on file, waiting documents, never not covered)
         run: npm run policies:home-view-test
       - name: Life stages
