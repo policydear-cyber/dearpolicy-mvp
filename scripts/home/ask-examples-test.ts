@@ -5,13 +5,14 @@ import { test } from "node:test";
 import { askExamples } from "@/lib/home/ask-examples";
 
 test("first person only for the viewer's own Home, or with no person", () => {
-  assert.deepEqual(askExamples("Lee Wei Ming", true), ["What can I claim for a broken arm?", "Am I covered if I'm hospitalised overseas?", "What do I do after a car accident?"]);
+  assert.deepEqual(askExamples("Lee Wei Ming", true), ["What does my cover pay for?"]);
+  assert.deepEqual(askExamples("Lee Wei Ming", true, ["Personal Accident"]), ["What can I claim for a broken arm?"]);
   assert.deepEqual(askExamples(null, false), askExamples("Lee Wei Ming", true));
   assert.deepEqual(askExamples("  ", false), askExamples("Lee Wei Ming", true));
 });
 
 test("anyone else by name, with no 'I'", () => {
-  const q = askExamples("Tan Ah Kow", false);
+  const q = askExamples("Tan Ah Kow", false, ["Personal Accident", "Hospitalisation", "Motor"]);
   assert.deepEqual(q, ["What can Tan Ah Kow claim for a broken arm?", "Is Tan Ah Kow covered if hospitalised overseas?", "What should Tan Ah Kow do after a car accident?"]);
   for (const x of q) assert.doesNotMatch(x, /\bI\b|\bI'm\b|\bme\b|\bmy\b/i);
 });
@@ -33,7 +34,11 @@ test("examples come from the kinds of cover held, never one the person doesn't h
   assert.deepEqual(askExamples("Nur", false, ["Travel"]), ["What does Nur’s travel cover pay for?"]);
   assert.deepEqual(askExamples("Nur", true, ["Travel"]), ["What does my travel cover pay for?"]);
   assert.deepEqual(askExamples("Nur", false, ["Savings"]), ["What does Nur’s cover pay for?"], "no matching example: one general question about their cover");
-  assert.deepEqual(askExamples("Nur", false, []), askExamples("Nur", false), "no cover known yet: the three general ones");
+  // No cover known yet (a floater's dependant whose cover Home can't place): one question about their cover, never a
+  // car accident or a broken arm they may hold no cover for (TE2 round 69 #5).
+  assert.deepEqual(askExamples("Nur", false, []), ["What does Nur’s cover pay for?"]);
+  assert.deepEqual(askExamples("Nur", false), ["What does Nur’s cover pay for?"]);
+  for (const x of askExamples("Nur", false, [])) assert.doesNotMatch(x, /car accident|broken arm|hospitalised/);
   for (const k of ["Personal Accident", "Hospitalisation", "Critical Illness", "Outpatient", "Travel", "Motor", "Death", "Total Permanent Disability"])
     for (const x of askExamples("Tan Ah Kow", false, [k])) assert.doesNotMatch(x, /\bI\b|\bI'm\b|\bme\b|\bmy\b/i, x);
 });
