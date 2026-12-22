@@ -553,6 +553,9 @@ async function registryAnswerInner(args: { accountId: string; question: string; 
       // A national scheme or a group plan runs on without a period of its own: the other answers explain it, as before.
       // A page with a period word whose date is on another line or in a form not read: pointed to, never said to print none
       // (Critic on #1162).
+      // A national scheme or a group plan runs on without a period of its own: the other answers explain it, as before.
+      const runsOn = /national scheme|\bgroup\b|employee benefits|careshield|eldershield|medishield/i.test([d.insurer, d.kind, d.product, d.role].join(" "));
+      if (!where && runsOn) return null;
       const periodPage = !where ? pageRows.find((r) => r.text.split(/\n/).some((l) => PERIOD.test(l) && !NOT_PLAN_PERIOD.test(l))) : undefined;
       if (periodPage) return { summary: "DearPolicy couldn’t confirm when " + whose.replace(/^Your /, "your ") + d.title + " " + (starting ? "started" : "ends") + " from " + (owner && !isSelf(owner) ? "their" : "your") + " documents" + ". Page " + periodPage.page_number + " prints its period; check the dates there.",
         details: [], citations: [{ ...cite(d), chunkId: "page:" + d.id + ":" + periodPage.page_number, pageStart: periodPage.page_number, pageEnd: periodPage.page_number }], personId: null, topic: d.product ?? undefined, keepTopic: true };
