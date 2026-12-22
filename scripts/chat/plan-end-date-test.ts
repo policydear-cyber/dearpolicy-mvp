@@ -76,6 +76,7 @@ async function main() {
     };
     await add("Lotus Family Health", "LF-2569-0042", "Health", "2026-04-01", "2027-03-31", "Period of insurance: 01/04/2569 - 31/03/2570 (B.E.)");
     await add("Golden Lotus Whole Life 99/20", "GL-2563-1150", "Life", "2020-06-15", null, "Date of issue: 15 June 2563");
+    await add("Lotus CI Care", "LC-2569-0310", "Critical Illness", "2026-01-01", "2026-12-31", "Period: 01/01/2569 - 31/12/2569");
     await test("a plan named by more of its words than the others sharing one: its own end date", async () => {
       for (const q of ["When does the Lotus Family plan end?", "When does Lotus Family Health end?", "lotus family health expiry date when?"]) {
         const r = await registryAnswer({ accountId: three.account, question: q, family: three.family, people: three.family });
@@ -102,6 +103,18 @@ async function main() {
       assert.ok(r);
       assert.match(r!.summary, /Lotus Family Health runs until 31 March 2027/, r!.summary);
       assert.match(r!.summary, /DearPolicy couldn’t confirm when Golden Lotus Whole Life 99\/20 ends from your documents\./, r!.summary);
+    });
+    await test("a plan named by a short or kind word of its own is never left out (TE2 on #1162)", async () => {
+      const one = await registryAnswer({ accountId: three.account, question: "When does Lotus CI Care end?", family: three.family, people: three.family });
+      assert.ok(one);
+      assert.match(one!.summary, /^Lotus CI Care runs until 31 December 2026, as page 1 prints it\.$/, one!.summary);
+      for (const q of ["When do Lotus Family, Lotus Motor and Lotus CI Care end?", "When do Lotus CI Care and Lotus Motor end?"]) {
+        const r = await registryAnswer({ accountId: three.account, question: q, family: three.family, people: three.family });
+        assert.ok(r, q);
+        assert.match(r!.summary, /Lotus CI Care runs until 31 December 2026/, q + ": " + r!.summary);
+        assert.match(r!.summary, /Lotus Motor Type 1 runs until 12 September 2027/, q + ": " + r!.summary);
+        assert.equal(/Lotus Family Health/.test(r!.summary), /Family/.test(q), q + ": " + r!.summary);
+      }
     });
     await test("two plans named equally are both answered, not narrowed to one", async () => {
       const r = await registryAnswer({ accountId: three.account, question: "When do Lotus Motor and Golden Lotus end?", family: three.family, people: three.family });

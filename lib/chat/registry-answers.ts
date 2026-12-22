@@ -99,6 +99,7 @@ const KINDS: { asked: RegExp; doc: RegExp; label: string }[] = [
   { asked: /\bmotor\b|\bcar\b|\bvehicle\b/i, doc: /motor|car\b|vehicle/i, label: "motor insurance" },
   { asked: /\blife\b|\bterm\b|\bwhole life\b/i, doc: /\blife\b|\bterm\b/i, label: "life policy" },
 ];
+const NAME_FILLER = /^(?:plan|plans|policy|policies|insurance|cover|the|and|of|to|for|my|our|your|in|on|at|by|an|or|is|do|does)$/i;
 const COMMON = /^(?:plan|policy|policies|insurance|integrated|personal|annual|whole|life|shield|care|cover|term|the|and|plus|pro|group|employee|benefits?|single|trip|multi|worldwide|accident|critical|illness|early|rider|health|outpatient|dental|universal|joint|protect\w*|secure\w*|assurance|insurer|ltd|pte|berhad|branch|singapore|general|mutual|international)$/i;
 
 async function loadDocs(accountId: string): Promise<Doc[]> {
@@ -501,7 +502,10 @@ async function registryAnswerInner(args: { accountId: string; question: string; 
     // share only "Lotus") is the one asked about (TE2 #1156 follow-up: it got a generic quote of three title lines).
     if (pointed && pool.length > 1) {
       const asked = new Set(text.toLowerCase().split(/[^\p{L}\p{N}]+/u));
-      const hits = (d: Doc) => new Set((d.product ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !COMMON.test(w) && asked.has(w)));
+      // Every word of the plan's name the question repeats, short ones and kind words included ("Lotus CI Care": "ci" and
+      // "care" tell it from "Lotus Family Health"), but never a word any plan is called ("plan", "policy") or a joining word
+      // (TE2 on #1162: Lotus CI Care was left out of "When do Lotus Family, Lotus Motor and Lotus CI Care end?").
+      const hits = (d: Doc) => new Set((d.product ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2 && !NAME_FILLER.test(w) && asked.has(w)));
       const best = pool.map(hits).reduce((a, b) => (b.size > a.size ? b : a));
       // A plan is set aside only when every word naming it also names the best one ("Lotus" inside "Lotus Family"): two
       // plans each named by a word of its own ("PRULife Vital Care and AIA Pro Achiever") are both asked about (Critic #1162).
