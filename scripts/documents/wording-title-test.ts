@@ -45,4 +45,8 @@ check("Chinese data page keeps its role", plausibleRole("personal_schedule", dat
 // A schedule "subject to" the provisions names no wording; "Welcome to your Policy Schedule" is still a schedule (Critic on PR 1107).
 check("subject to provisions", [...titleRoles(page("Policy Schedule\nSubject to the Policy Provisions\nInsured: Mei Tan"), [])], ["personal_schedule"]);
 check("welcome to your schedule", titleRoles(page("Welcome to your Policy Schedule\nPolicy No. EG-2290417"), []).has("personal_schedule"), true);
+// The pointer sentence wrapped across lines by the layout (Critic on PR 1107).
+check("wrapped pointer", titleRoles(page("Policy Data Page\nThis page forms part of your\nPolicy Provisions\nIssued by Harbourview Life"), []).has("policy_wording"), false);
+check("wrapped pointer 2", titleRoles(page("Policy Data Page\nThis Policy Data Page forms part of the\nPolicy Provisions\nand should be read with your certificate"), []).has("policy_wording"), false);
+check("title after a heading still counts", titleRoles(page("Harbourview Life Assurance\nPolicy Provisions"), []).has("policy_wording"), true);
 console.log(`wording title: ${n} passed`);

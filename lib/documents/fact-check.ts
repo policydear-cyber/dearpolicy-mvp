@@ -350,7 +350,13 @@ export function titleRoles(pages: Page[], productNames: (string | null | undefin
   // "Policy Provisions" / "保單條款" name a wording only as a heading: a personal page says it "forms part of the Policy
   // Provisions" or is to be "read with" them (TE2 on PR 1107: a policy data page lost its kind, cover and premium).
   const POINTS_TO = /\b(?:forms?\s+(?:a\s+)?part\s+of|read\s+(?:it\s+)?(?:with|together|in\s+conjunction)|subject\s+to|refer\s+to|together\s+with|attached\s+to|according\s+to)\b|請|请|參閱|参阅|連同|连同|一併|一并/i;
-  const headingLines = title.split("\n").map((l) => l.trim()).filter((l) => l && !/[.。;；]\s*$/.test(l) && !POINTS_TO.test(l)).join("\n");
+  // A pointer sentence wrapped onto the next line ("…forms part of the" / "Policy Provisions") takes that line with it, as
+  // does any line after one that ends on a joining word (Critic on PR 1107).
+  const headingLines = title.split("\n").map((l) => l.trim()).filter((l, i, all) => {
+    const prev = i > 0 ? all[i - 1] : "";
+    const wrapped = !!prev && !/[.。;；:：]\s*$/.test(prev) && (POINTS_TO.test(prev) || /\b(?:of|the|your|this|its|to|with|a|an|and|or|in|on|by|under|for)$/i.test(prev));
+    return l && !wrapped && !/[.。;；]\s*$/.test(l) && !POINTS_TO.test(l);
+  }).join("\n");
   if (/\bcertificate\s+of\s+renewal\b|\brenewal\s+certificate\b/i.test(t)) out.add("certificate");
   else if (ROLE_WORDS.renewal_statement!.test(t)) out.add("renewal_statement");
   for (const role of ["certificate", "endorsement", "premium_receipt", "annual_statement", "product_summary", "benefit_guide", "brochure", "policy_illustration", "claim_form", "policy_wording"] as const)
