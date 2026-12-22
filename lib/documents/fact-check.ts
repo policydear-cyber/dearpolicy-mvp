@@ -34,9 +34,9 @@ const nameKey = (value: string) => norm(value).replace(/[^a-z0-9]+/g, " ").trim(
  * touching the figure, never as a code elsewhere on the line: "CAD" is also coronary artery disease, "SAR" Hong Kong's
  * Special Administrative Region or search and rescue, "AED" a defibrillator, "INR" a blood test (Critic #1137). "Baht" is
  * the word Thai policies print after the figure ("62,400.00 Baht"; TE2 round 70 #1), and "円" the sign Japanese policies print
- * ("3280円"; TE2 round 74 #1), and "원" the sign Korean policies print ("38,500원"; TE2 round 75 #2). The word "yen" has its
- * own rule below (yenWordPrinted). */
-const MORE_CODES = "CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL|Baht|BAHT|baht|円|원";
+ * ("3280円"; TE2 round 74 #1). The word "yen" and the Korean sign 원 have their own rules below (yenWordPrinted,
+ * wonPrinted). */
+const MORE_CODES = "CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL|Baht|BAHT|baht|円";
 /** Codes that are also medical or legal acronyms: they vouch only for a money-shaped figure (grouped thousands or two
  * decimals), never one in brackets. */
 const ACRONYM_CODES = /^(?:CAD|SAR|AED|INR)$/;
@@ -123,6 +123,14 @@ function moreCodePrinted(text: string, body: string, after: string): boolean {
 function yenWordPrinted(text: string, body: string): boolean {
   return new RegExp(String.raw`(?<![\d.,(])(?:` + body + String.raw`)(?![\d]|[.,]\d)[ \u00a0]?(?:yen|Yen|YEN)(?![A-Za-z)\-])(?![ \u00a0]*(?:[A-Z\d(]))`).test(String(text ?? ""));
 }
+/** A figure with the Korean sign 원 right after it ("월 보험료: 52,300원"; TE2 round 75 #2). Only after the figure: many Korean
+ * words end in 원 ("입원 3일", "병원 2곳"), so 원 before a figure vouches for nothing (TE2 on #1173). A Hangul syllable run on
+ * after 원 makes another word ("제1원칙"), so only a particle or ending may follow it ("52,300원입니다", "10,000원씩"); any
+ * other run-on syllable is left unconfirmed. */
+const WON_TAIL = String.raw`(?:입니다|이며|이고|이다|으로|부터|까지|이상|이하|미만|초과|이|은|을|의|에|씩|정|과|와)`;
+function wonPrinted(text: string, body: string): boolean {
+  return new RegExp(String.raw`(?<![\d.,(])(?:` + body + String.raw`)(?![\d]|[.,]\d)[ \u00a0]?원(?!` + String.raw`[가-힣])|(?<![\d.,(])(?:` + body + String.raw`)(?![\d]|[.,]\d)[ \u00a0]?원` + WON_TAIL + String.raw`(?![가-힣])`).test(String(text ?? ""));
+}
 /** A rupee mark right before the figure: ₹, "Rs" or "Rs.", never inside a word ("hrs"). */
 const RUPEE_MARK = String.raw`(?:₹|(?<![A-Za-z])Rs(?![A-Za-z])\.?)[ \u00a0]?`;
 /** INR keeps the rule for codes that are also acronyms (INR is a blood test): capitals, and only a money-shaped figure,
@@ -188,6 +196,7 @@ function moneyPrintedExact(text: string, value: number): boolean {
   if (new RegExp(PESO_P + body + after).test(text)) return true;
   if (moreCodePrinted(text, body, after)) return true;
   if (yenWordPrinted(text, body)) return true;
+  if (wonPrinted(text, body)) return true;
   if (rupeePrinted(text, value, after)) return true;
   if (randPrinted(text, value, after)) return true;
   const bare = new RegExp(String.raw`(?<![\d.,/-])(?<![\d][,.]?[OoIl|]+[,.]?)` + body + String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|]|${MULTIPLIER})`, "i");
@@ -752,7 +761,9 @@ const feePremiumLine = (line: string, amount?: number) => {
   const fee = FEE_WITH_FIGURE.exec(line);
   return !!fee && (amount == null || moneyPrinted(fee[0], amount));
 };
-const PAYING_LINE = /premium|contribution|payable|payment|paid|total|amount\s+due|giro|instal/i;
+/** Also the premium words Korean, Japanese and Chinese policies print (보험료, 납입 "payment", 保険料, 保费/保費; TE2 on #1173:
+ * "월 보험료: 52,300원" was left out). */
+const PAYING_LINE = /premium|contribution|payable|payment|paid|total|amount\s+due|giro|instal|보험료|납입|保険料|保费|保費/i;
 /** A line of a premium table whose heading alone says "premium" ("Premium table (annual):" then "Basic plan BasicCare: SGD
  * 310"; TE2 #954). The heading is within the three lines above, prints no figure, ends with a colon or is short (eight words
  * at most), and is not about a waiver, a rate or a benefit ("Premium Waiver Benefit", "Premium rates"); every line between

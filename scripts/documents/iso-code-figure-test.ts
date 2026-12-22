@@ -78,6 +78,13 @@ test("I6 Korean won: the 원 sign after the figure, as Korean policies print it 
     assert.equal(moneyPrinted(text, value), false, text);
 });
 
+test("I7 Korean won: 원 vouches only after the figure, never as the end of a word before one (TE2 on #1173)", () => {
+  for (const [text, value] of [["보험료는 52,300원입니다", 52300], ["매월 10,000원씩 납입", 10000], ["30,000원 이상", 30000]] as const)
+    assert.equal(moneyPrinted(text, value), true, text);
+  for (const [text, value] of [["입원 3일 이상", 3], ["병원 2곳", 2], ["입원 3", 3], ["원 3,000", 3000], ["제1원칙", 1], ["1원인", 1]] as const)
+    assert.equal(moneyPrinted(text, value), false, text);
+});
+
 for (const f of failures) console.error("FAIL", f);
 console.log(`iso code figure: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
