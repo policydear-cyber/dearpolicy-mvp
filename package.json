@@ -440,6 +440,7 @@
     "documents:letterhead-insurer-test": "node --import tsx scripts/documents/letterhead-insurer-test.ts",
     "chat:older-document-in-force-test": "node --import tsx scripts/chat/older-document-in-force-test.ts",
     "chat:notice-not-only-document-test": "node --import tsx scripts/chat/notice-not-only-document-test.ts",
+    "chat:scanned-text-test": "node --import tsx scripts/chat/scanned-text-test.ts",
     "claims:home-country-test": "node --import tsx scripts/claims/home-country-test.ts",
     "policies:premium-elsewhere-test": "node --import tsx scripts/policies/premium-counted-elsewhere-test.ts",
     "policies:lapsed-record-premium-test": "node --import tsx scripts/policies/lapsed-record-premium-test.ts",

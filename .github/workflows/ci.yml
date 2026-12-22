@@ -262,6 +262,8 @@ jobs:
         run: npm run documents:wording-title-test
       - name: The chat checker reads a figure after the peso mark P as pesos
         run: npm run chat:peso-mark-chat-test
+      - name: A printed line with any currency or a tax rate is never taken for scanner noise
+        run: npm run chat:scanned-text-test
       - name: A shared link shows the large preview image
         run: npm run public-site:share-preview-test
       - name: The terms of use are ready and stay unpublished with the privacy notice
