@@ -284,7 +284,13 @@ export function evidenceFor(args: { pageText: string | null | undefined; quote: 
 // Printed dates and policy numbers
 // ---------------------------------------------------------------------------
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-function isoFrom(y: number, m: number, d: number) {
+/** A Buddhist-era year (Thailand prints "31/03/2570 (B.E.)", "15 June 2563") is 543 years ahead of the common era. No
+ * document prints a common-era year of 2400 or later, so such a year is always read as Buddhist era, and only its
+ * common-era date is ever used or shown (TE2 round 70 #2). */
+const BUDDHIST_ERA_OFFSET = 543;
+const commonEraYear = (y: number) => (y >= 2400 && y < 2800 ? y - BUDDHIST_ERA_OFFSET : y);
+function isoFrom(rawYear: number, m: number, d: number) {
+  const y = commonEraYear(rawYear);
   if (!(y > 1900 && y < 2200 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
   const date = new Date(Date.UTC(y, m - 1, d));
   if (date.getUTCMonth() !== m - 1) return null;

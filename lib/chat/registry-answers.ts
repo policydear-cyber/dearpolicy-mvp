@@ -30,7 +30,7 @@ import { inactiveDocuments, lapsedWords } from "./policy-status";
 import { replacedFigures } from "@/lib/policies/amendments";
 import { formatMoney, statedCurrencyCode } from "@/lib/format/currency";
 import { amountAppears, namesBenefit, verifyAssertion, type AssertionDocument } from "./assertions";
-import { nameAppears } from "@/lib/documents/evidence";
+import { nameAppears, printedDates } from "@/lib/documents/evidence";
 import { linePeriodWords, printedLinePeriod } from "@/lib/coverage/line-period";
 import { attachOperand, bindFigure, boundOperand, citeAnswerLines, printedRowFor, rowBenefit, sumOperands } from "./answer-verification";
 
@@ -504,17 +504,28 @@ async function registryAnswerInner(args: { accountId: string; question: string; 
     }
     const ds = ps[0], d = lead(ds);
     const iso = starting ? d.start : ds.map((x) => x.end).filter((x): x is string => !!x).sort().at(-1) ?? null;
-    if (!iso) return null;
-    const printed = longDate(iso), short = String(Number(iso.slice(8, 10))).padStart(2, "0") + " " + MONTHS[Number(iso.slice(5, 7)) - 1].slice(0, 3) + " " + iso.slice(0, 4);
-    const page = (await query<{ page_number: number; text: string }>("SELECT page_number, text FROM policy_pages WHERE account_id=$1 AND policy_id=$2 ORDER BY page_number", [args.accountId, d.id]).catch(() => ({ rows: [] }))).rows
-      .map((r) => ({ page: r.page_number, line: r.text.split(/\n/).find((l) => l.toLowerCase().includes(printed.toLowerCase()) || l.toLowerCase().includes(short.toLowerCase())) }))
-      .find((x) => !!x.line);
-    const verb = starting ? "started on" : /endowment|saving/i.test((d.kind ?? "") + " " + (d.product ?? "")) || /\bmatur/i.test(text) ? "matures on" : /\brenew/i.test(text) ? "is due for renewal after" : "runs until";
-    const st = ds.map((x) => inactive.get(x.id)).find((x) => !!x);
     // Whose plan it is, said: the person asked about, or the plan's one insured person.
     const ownerIds = coveredBy(ds);
     const owner = people.length === 1 ? people[0] : ownerIds.length === 1 ? family.find((p) => p.id === ownerIds[0]) : undefined;
     const whose = owner ? (isSelf(owner) ? "Your " : personName(owner) + "’s ") : "";
+    const pageRows = (await query<{ page_number: number; text: string }>("SELECT page_number, text FROM policy_pages WHERE account_id=$1 AND policy_id=$2 ORDER BY page_number", [args.accountId, d.id]).catch(() => ({ rows: [] }))).rows;
+    if (!iso) {
+      // One plan asked about, and no date of that kind confirmed from it: said, with the page that prints its period, never
+      // a request to name a benefit (TE2 round 70 #4: "When does Malee's car insurance end?" got "Tell me the benefit…").
+      const PERIOD = starting ? /\b(?:start\w*|commenc\w*|effective|inception|period\s+of\s+(?:insurance|cover)|policy\s+period|cover\s+period)\b/i : /\b(?:expir\w*|end\s+date|matur\w*|period\s+of\s+(?:insurance|cover)|policy\s+period|cover\s+period|valid\s+(?:until|till|to))\b/i;
+      const where = pageRows.map((r) => ({ page: r.page_number, line: r.text.split(/\n/).find((l) => PERIOD.test(l) && printedDates(l).length > 0) })).find((x) => !!x.line);
+      // Only where a page prints the period: a plan that prints none (a lifelong scheme) is the other answers' to explain.
+      if (!where) return null;
+      return { summary: "DearPolicy couldn’t confirm when " + whose.replace(/^Your /, "your ") + d.title + " " + (starting ? "started" : "ends") + " from " + (owner && !isSelf(owner) ? "their" : "your") + " documents" + ". Page " + where.page + " prints its period; check the dates there.",
+        details: [], citations: [{ ...cite(d), chunkId: "page:" + d.id + ":" + where.page, pageStart: where.page, pageEnd: where.page }], personId: null, topic: d.product ?? undefined, keepTopic: true };
+    }
+    const printed = longDate(iso), short = String(Number(iso.slice(8, 10))).padStart(2, "0") + " " + MONTHS[Number(iso.slice(5, 7)) - 1].slice(0, 3) + " " + iso.slice(0, 4);
+    // The line that prints the date, in any form it is printed in ("31/03/2027", "31 March 2027", a Buddhist-era "31/03/2570").
+    const page = pageRows
+      .map((r) => ({ page: r.page_number, line: r.text.split(/\n/).find((l) => l.toLowerCase().includes(printed.toLowerCase()) || l.toLowerCase().includes(short.toLowerCase()) || printedDates(l).includes(iso)) }))
+      .find((x) => !!x.line);
+    const verb = starting ? "started on" : /endowment|saving/i.test((d.kind ?? "") + " " + (d.product ?? "")) || /\bmatur/i.test(text) ? "matures on" : /\brenew/i.test(text) ? "is due for renewal after" : "runs until";
+    const st = ds.map((x) => inactive.get(x.id)).find((x) => !!x);
     return { summary: whose + d.title + " " + verb + " " + printed + (st?.state === "lapsed" ? " — it " + (st.printed ? "lapsed on " + st.printed : "is printed as lapsed") + ", so it is not in force now" : "") + (page ? ", as page " + page.page + " prints it." : "."),
       details: page?.line ? ["“" + page.line.replace(/\t+/g, " · ").replace(/\s+/g, " ").trim() + "” (page " + page.page + ")."] : [],
       citations: [{ ...cite(d), chunkId: "page:" + d.id + ":" + (page?.page ?? 1), pageStart: page?.page ?? 1, pageEnd: page?.page ?? 1 }], personId: null, topic: d.product ?? undefined, keepTopic: true };
