@@ -75,7 +75,7 @@ export default function TermsPage() {
       <section className="section">
         <h2>No warranty</h2>
         <p>
-          DearPolicy is a beta and still changing. We provide it as it is, without any promise that it is complete, error-free or always available.
+          DearPolicy is a beta and still changing. We provide it as it is, without any promise that it is complete, error-free or always available.{" "}
           <ToConfirm>the limit on our liability, as the applicable law allows.</ToConfirm>
         </p>
       </section>

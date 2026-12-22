@@ -49,5 +49,13 @@ t("search engines see them only once published", () => {
   }
 });
 
+t("signed out, terms opens like privacy: no app navigation, no household line, its own tab title", () => {
+  const appShell = readFileSync("components/AppShell.tsx", "utf8");
+  assert.match(appShell, /NO_NAV_PATHS = new Set\(\[[^\]]*"\/terms"/);
+  assert.match(appShell, /SIGNED_OUT_PATHS = new Set\(\[[^\]]*"\/terms"/);
+  assert.match(appShell, /"\/terms": "Terms of use"/);
+  assert.doesNotMatch(page, /available\.\n\s*<ToConfirm>/);
+});
+
 console.log(`terms: ${passed} passed${failed.length ? `, ${failed.length} failed` : ""}`);
 if (failed.length) process.exit(1);
