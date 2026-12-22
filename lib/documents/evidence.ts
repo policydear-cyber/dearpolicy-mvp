@@ -339,7 +339,7 @@ function parseEraDate(raw: string): string | null | undefined {
   if (m) { const y = eraYear(m[1], m[2]); return y ? isoFrom(y, +m[3], +m[4]) : null; }
   return undefined;
 }
-const ERA_DATE_TEXT = String.raw`\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+${ERA_LATIN}\s+(?:\d{1,3}|[Gg]annen)\b|[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+${ERA_LATIN}\s+(?:\d{1,3}|[Gg]annen)\b|${ERA_HAN}\s?(?:\d{1,3}|元)\s?年\s?\d{1,2}\s?月\s?\d{1,2}\s?日|(?:ROC|R\.O\.C\.)\s?\d{2,3}[/.-]\d{1,2}[/.-]\d{1,2}`;
+const ERA_DATE_TEXT = String.raw`\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+${ERA_LATIN}\s+(?:\d{1,3}|[Gg]annen)\b|[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+${ERA_LATIN}\s+(?:\d{1,3}|[Gg]annen)\b|${ERA_HAN}\s?(?:\d{1,3}|元)\s?年\s?\d{1,2}\s?月\s?\d{1,2}\s?日|(?:ROC|R\.O\.C\.)\s?\d{2,3}[/.-]\d{1,2}[/.-]\d{1,2}(?![/.-]?\d)`;
 const DATE_TEXT = String.raw`(${ERA_DATE_TEXT}|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4})`;
 /** Every date printed in the text, as ISO dates. */
 export function printedDates(text: string): string[] {

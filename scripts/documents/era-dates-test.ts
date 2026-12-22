@@ -33,4 +33,7 @@ assert.equal(parsePrintedDate("平成31年4月30日"), "2019-04-30");
 assert.equal(parsePrintedDate("昭和64年1月7日"), "1989-01-07");
 assert.equal(parsePrintedDate("1 May Heisei 40"), null);
 assert.equal(parsePrintedDate("昭和70年1月1日"), null);
+// A reference shaped like an ROC date that runs on ("ROC 112/05/01-778", a policy number) is not a date (TE2 on #1170).
+assert.deepEqual(printedDates("Policy number: ROC 112/05/01-778"), []);
+assert.deepEqual(printedDates("Issued ROC 112/05/01."), ["2023-05-01"]);
 console.log("era-dates-test: pass");
