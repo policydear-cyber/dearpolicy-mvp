@@ -324,6 +324,7 @@
     "policies:life-stages-test": "node --import tsx scripts/policies/life-stages-test.ts",
     "policies:schedule-jump-test": "node --import tsx scripts/policies/schedule-jump-test.ts",
     "policies:dates-test": "node --import tsx scripts/policies/policy-dates-test.ts",
+    "policies:lifetime-term-test": "node --import tsx scripts/policies/lifetime-term-test.ts",
     "coverage:not-started-test": "node --import tsx scripts/coverage/not-started-test.ts",
     "policies:not-renewed-test": "node --import tsx scripts/policy-not-renewed-regressions.ts",
     "coverage:cover-summary-test": "node --import tsx scripts/coverage/cover-summary-test.ts",

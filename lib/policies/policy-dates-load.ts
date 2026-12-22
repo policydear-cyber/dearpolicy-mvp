@@ -6,6 +6,7 @@ import { singaporeDay } from "@/lib/benefit-table/dates";
 import { dayOf, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
 import type { PersonCover, TableRow } from "@/lib/benefit-table/assemble";
+import { printedLifetimeTerm } from "@/lib/policies/lifetime-term";
 import { notRenewedKey, notRenewedReady, notRenewedRows } from "@/lib/policies/not-renewed";
 import { inForceDocumentIds, inForceForDates, withoutEarlierSchedules } from "@/lib/policies/renewed-earlier";
 
@@ -67,6 +68,19 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
   // A renewal's earlier schedule is the same policy as its latest one: listed once (value audit, 16 Dec).
   const policies = withoutEarlierSchedules(householdPolicyDates(contracts.map((c) => ({ ...c, renewalPapers: renewalPapersOf(c, inventory.documents) })), covers, payments, today, answers), datedCovers).map((p) => ({ ...p, key: pageKey(p.key),
     ...(shared.has(p.key) || p.documentIds.some((id) => (numbersOn.get(id)?.size ?? 0) > 1) ? { severalPolicies: true } : {}) }));
+  // A policy printing no end date may print its term in words ("Cover: whole life"): said as printed, never "no date found"
+  // with an upload ask (TE2 round 74 #3). One query, only when some policy prints no end date.
+  const undatedIds = [...new Set(policies.filter((p) => p.state === "no_date").flatMap((p) => p.documentIds))];
+  if (undatedIds.length) {
+    const pages = (await query<{ policy_id: string; text: string }>(
+      "SELECT policy_id::text AS policy_id,text FROM policy_pages WHERE account_id=$1 AND policy_id = ANY($2::uuid[]) AND text ~* '(whole[[:space:]-]+(of[[:space:]-]+)?life|lifetime|for[[:space:]]+life)'",
+      [accountId, undatedIds]).catch(() => ({ rows: [] as { policy_id: string; text: string }[] }))).rows;
+    for (const p of policies) {
+      if (p.state !== "no_date") continue;
+      const term = printedLifetimeTerm(pages.filter((r) => p.documentIds.includes(r.policy_id)).map((r) => r.text));
+      if (term) p.lifeTerm = term;
+    }
+  }
   return { memberId: member.id, policies, answersReady: await notRenewedReady(), contractKeys, table, inForceDoc: inForceDocumentIds(table?.covers, datedCovers),
     name: member.preferred_name?.trim() || member.display_name, displayName: member.display_name, dateOfBirth: member.date_of_birth ?? null };
 }

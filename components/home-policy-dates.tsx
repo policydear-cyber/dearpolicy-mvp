@@ -57,14 +57,16 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
     history.replaceState(history.state, "", window.location.pathname + window.location.search);
   }, [shown]);
   if (!list?.length) return null;
-  const undated = undatedNames(list), undatedCount = list.filter((p) => p.state === "no_date").length;
+  // A policy printing its term in words ("Cover: whole life") is not one printing no date: it has its own row (TE2 round 74 #3).
+  const noDate = (p: PolicyDate) => p.state === "no_date" && !p.lifeTerm;
+  const undated = undatedNames(list.filter(noDate)), undatedCount = list.filter(noDate).length;
   return <section className="home-dates" id="policy-dates" data-testid="home-policy-dates" aria-labelledby="home-dates-title">
     <div className="home-dates-head"><h2 id="home-dates-title">Policy dates</h2><Link href={`/life-stages?member=${encodeURIComponent(memberId ?? "")}`} className="text-link">Life stages →</Link></div>
     {error && <p className="home-dates-error" role="alert">{error}</p>}
-    <ul>{list.map((p, i) => p.state === "no_date"
+    <ul>{list.map((p, i) => noDate(p)
       // Policies printing no end date share one row, where the first of them stood: the same chip is not repeated per policy;
       // each name on its own line (a name may hold a comma or semicolon, so names are never joined into one sentence).
-      ? (list.findIndex((x) => x.state === "no_date") === i && undatedCount > 1
+      ? (list.findIndex(noDate) === i && undatedCount > 1
         ? <li key="undated" className="home-date no_date" data-state="no_date" data-testid="home-dates-undated">
           <div className="home-date-head"><strong>{undatedCount} policies</strong><DateChip p={p} /></div>
           <ul className="home-dates-names">{undated.map((n) => <li key={n}>{n}</li>)}</ul>
@@ -88,6 +90,7 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
 function DateChip({ p }: { p: PolicyDate }) {
   if (p.state === "renewal_due") return <span className="home-date-chip warn">{p.shortTerm ? "Ended?" : "Renewed?"}</span>;
   if (p.state === "renewed") return <span className="home-date-chip good">Renewed</span>;
+  if (p.state === "no_date" && p.lifeTerm) return <span className="home-date-chip info" data-testid="home-date-life-term">{p.lifeTerm}, as printed</span>;
   if (p.state === "no_date") return <span className="home-date-chip unresolved">End date not printed</span>;
   if (p.state === "not_renewed") return <span className="home-date-chip info">{p.shortTerm ? "Ended" : "Not renewed"}</span>;
   return null;
