@@ -48,36 +48,51 @@ export function onlyTheirWords(printedName: string, member: FamilyCandidate): bo
  * of them printed), then -- #530, where the preferred name became required -- a lone candidate found only through their
  * preferred name is dropped when the printed name has a word that is none of theirs ("Alex Chen" for Alex Tan who goes by
  * Alex, "Mary Tan Ah Moi" for one who goes by Mary Tan). Never a match main did not make; two or more stay two or more. */
-/** The given name of a patronymic name, the words before "bin", "binti", "a/l", "s/o" and the like ("Ahmad Faizal bin
- * Rahman" -> "Ahmad Faizal"), when it is two words or more; otherwise null. */
+/** Where a patronymic name's joining word ("bin", "binti", "a/l", "s/o" and the like) stands, when it has name words
+ * both before and after it ("Zhang Wei Bin" ends on a given name and joins nothing); otherwise -1. */
 const JOINER = /(?<![\p{L}])(?:bin|binti|binte|bte|bt|[sd]\s*\/\s*o|a\s*\/\s*[lp])(?![\p{L}])/iu;
+const joinerAt = (n: string) => {
+  const m = JOINER.exec(n);
+  if (!m || m.index <= 0) return -1;
+  return nameWords(n.slice(0, m.index)).length && nameWords(n.slice(m.index + m[0].length)).length ? m.index : -1;
+};
+/** The given name of a patronymic name, the words before its joining word ("Ahmad Faizal bin Rahman" -> "Ahmad Faizal"),
+ * when it is two words or more; otherwise null. */
 const givenPart = (n: string) => {
-  const at = n.search(JOINER);
-  if (at <= 0) return null;
+  const at = joinerAt(n);
+  if (at < 0) return null;
   const words = nameWords(n.slice(0, at));
   return words.length >= 2 ? words.join(" ") : null;
 };
 /** The same person's name with or without its joining word or father's name (TE2 round 68 #2): "Yusof Hassan" is
  * "Yusof bin Hassan", and "Ahmad Faizal" is "Ahmad Faizal bin Rahman". A given name only stands for the whole name when the
- * other side prints no father's name at all: "Ahmad Faizal bin Ali" is never "Ahmad Faizal bin Rahman". */
+ * other side prints no father's name at all: "Ahmad Faizal bin Ali" is never "Ahmad Faizal bin Rahman". Only ever a
+ * partial match ("Bin" is also a Chinese given name; Critic on PR 1140), never one over a name printed as it is. */
 export function sameNameWithoutJoiner(a: string, b: string): boolean {
   const fa = nameWords(a).join(" "), fb = nameWords(b).join(" ");
   if (!fa || !fb) return false;
-  if (fa === fb) return JOINER.test(a) !== JOINER.test(b);
+  if (fa === fb) return (joinerAt(a) >= 0) !== (joinerAt(b) >= 0);
   const ga = givenPart(a), gb = givenPart(b);
-  return (!!ga && !JOINER.test(b) && ga === fb) || (!!gb && !JOINER.test(a) && gb === fa);
+  return (!!ga && joinerAt(b) < 0 && ga === fb) || (!!gb && joinerAt(a) < 0 && gb === fa);
 }
 
 function candidates<T extends FamilyCandidate>(name: string, family: T[]): { members: T[]; exact: boolean } {
   const normalized = normalizePersonName(name);
   if (!normalized) return { members: [], exact: false };
-  const exact = family.filter((member) => memberNames(member).some((n) => normalizePersonName(n) === normalized || sameNameWithoutJoiner(name, n)));
+  const exact = family.filter((member) => memberNames(member).some((n) => normalizePersonName(n) === normalized));
   const printed = new Set(normalized.split(" "));
-  const fits = (n: string | null | undefined) => { const words = normalizePersonName(n ?? "").split(" ").filter((w) => w.length >= 2); return words.length > 0 && words.every((w) => printed.has(w)); };
-  const found = exact.length ? exact : family.filter((member) => memberNames(member).some(fits));
+  const fitsIn = (set: Set<string>) => (n: string | null | undefined) => { const words = normalizePersonName(n ?? "").split(" ").filter((w) => w.length >= 2); return words.length > 0 && words.every((w) => set.has(w)); };
+  const fits = fitsIn(printed);
+  // A name printed as it is wins; only with none is the same name with or without "bin ..." looked for, as a partial match.
+  // A patronymic name is first matched by its own given name: "Aiman Faizal bin Ahmad Faizal" is Aiman Faizal, not the father
+  // whose name follows "bin" (Critic on PR 1140); only when no one fits that way is the whole printed name used.
+  const fitting = (fit: (n: string | null | undefined) => boolean) => family.filter((member) => memberNames(member).some((n) => fit(n) || sameNameWithoutJoiner(name, n)));
+  const at = joinerAt(name);
+  const byGiven = at >= 0 ? fitting(fitsIn(new Set(normalizePersonName(name.slice(0, at)).split(" ")))) : [];
+  const found = exact.length ? exact : byGiven.length ? byGiven : fitting(fits);
   if (found.length !== 1) return { members: found, exact: exact.length > 0 };
   const only = found[0];
-  const byFullName = exact.length ? normalizePersonName(only.display_name) === normalized || sameNameWithoutJoiner(name, only.display_name) : fits(only.display_name);
+  const byFullName = exact.length ? normalizePersonName(only.display_name) === normalized : fits(only.display_name) || sameNameWithoutJoiner(name, only.display_name);
   return byFullName || onlyTheirWords(name, only) ? { members: found, exact: exact.length > 0 } : { members: [], exact: false };
 }
 
