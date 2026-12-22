@@ -1433,6 +1433,13 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
 /** A row's section and benefit together: "Simple Fracture or Other Fracture: Arm, Elbow, Wrist or Ribs (Other Fracture)". */
 const fullName = (r: ChatRow) => [r.section, r.benefit].filter(Boolean).join(": ");
 /** A fracture row's name without its kind: the closing bracket and a leading "... Fracture ...:" heading go. */
+/** A section heading that numbers or names the cover, not the bones: "BENEFIT 2", "Section A", "GROUP PERSONAL ACCIDENT". */
+const sectionHeading = (p: string) => {
+  const letters = p.replace(/[^A-Za-z]/g, "");
+  return /^\s*(?:benefit|section|part)\s*[\dA-Z]{1,3}\b/i.test(p) || (letters.length >= 4 && letters === letters.toUpperCase());
+};
+/** A name without the list letter or number printed before it ("E. Arm" -> "Arm", "3) Hip" -> "Hip"). */
+const unlisted = (p: string) => p.replace(/^\s*(?:[A-Za-z]|\d{1,2})[.)]\s+/, "");
 const bareNameOf = (r: ChatRow, pageHeaded = false) => {
   // A row whose kind its page prints above its table (kindAbove): its section is the page's heading, not its bones; only a
   // part of it that names a fracture of its own ("Fracture of Leg") stays with the row's own name.
@@ -1444,8 +1451,12 @@ const bareNameOf = (r: ChatRow, pageHeaded = false) => {
   // of Leg: Simple Fracture: Lump sum" and "Fracture of Arm: Other Fracture: Lump sum" stay apart (Critic on #520, NEW-HIGH 2).
   let k = -1;
   parts.forEach((p, i) => { if (i < parts.length - 1 && namedKinds(p).size) k = i; });
-  const kept = k < 0 ? [fullName(r).replace(/\s*\([^()]*\)\s*$/, "").replace(/^[^:]*\bfractures?\b[^:]*:\s*/i, "")]
-    : [...parts.slice(0, k).filter((p) => /\bfractures?\b/i.test(p)), ...parts.slice(k + 1)];
+  // With no kind heading, a numbered or capitalised section above the row ("BENEFIT 2", "GROUP PERSONAL ACCIDENT") is not
+  // its bones either, nor is a list letter before its name ("E. Arm, Elbow, Wrist or Ribs (Other Fracture)"): launch pass
+  // 22 Dec, where the Benefit Summary's other-fracture row and the Product Summary's simple-fracture row for the same bones
+  // never met, so neither kind was asked about or ruled out.
+  const kept = k < 0 ? [parts.filter((p, i) => i === parts.length - 1 || !sectionHeading(p)).map(unlisted).join(": ").replace(/^[^:]*\bfractures?\b[^:]*:\s*/i, "")]
+    : [...parts.slice(0, k).filter((p) => /\bfractures?\b/i.test(p)), ...parts.slice(k + 1).map(unlisted)];
   return kept.join(": ").trim() || r.benefit;
 };
 /** The bones a fracture row pays for, compared without case or punctuation. */

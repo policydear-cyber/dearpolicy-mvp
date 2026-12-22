@@ -66,6 +66,16 @@ t("live recheck 22 Dec: a worked amount capped on each document's own page, unde
   const how = (h: string) => ({ kind: "worked_out", amount: 400000, currency: "SGD", how: h, capped: true });
   assert.equal(foldCopiedRows([row({ ...a, figure: how("100% of S$1,000,000, up to S$400,000 per life (printed with it on p4)") }), row({ ...b, figure: how("100% of S$1,000,000, up to S$400,000 per event (printed with it on p5)") })]).length, 2);
 });
+t("live recheck 22 Dec, as stored: a list letter before one copy's name and an adult's child note do not keep copies apart", () => {
+  const capped = (page: number) => ({ kind: "worked_out", amount: 400000, currency: "SGD", how: `100% of S$1,000,000 is more than the most it pays, so up to S$400,000 (printed with it on p${page})`, capped: true });
+  const at = { product: "Example Scheme", cover: "Group Term Life", coverKey: "group term life" };
+  const bs = row({ ...at, source: src("benefit-summary", 4), figure: capped(4), benefit: "C. Advance Payment Benefit", section: "BENEFIT 1: GROUP TERM LIFE", conditions: withTerms.conditions });
+  const ps = row({ ...at, figure: capped(5), section: "Group Term Life", childNote: { adult: true, age: null, days: ["2026-12-22"] } });
+  assert.deepEqual(shown(foldCopiedRows([ps, bs])), ["benefit-summary:4 (also product-summary:5)"]);
+  // A child note the person's line does not settle, or another benefit letter's name, keeps both.
+  assert.equal(foldCopiedRows([row({ ...ps, childNote: { adult: false, age: 18, days: [] } }), bs]).length, 2);
+  assert.equal(foldCopiedRows([ps, row({ ...bs, benefit: "C. Advance Payment Benefit (Child)" })]).length, 2);
+});
 t("a heading printed on only one copy does not keep them apart; repeated years are kept", () => {
   const out = foldCopiedRows([row({ section: null, repeatedAt: [2] }), withTerms]);
   assert.deepEqual(shown(out), ["benefit-summary:4 (also product-summary:5)"]);

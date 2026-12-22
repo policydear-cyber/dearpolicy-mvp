@@ -24,9 +24,14 @@ type Rowish = {
 const words = (s: string | null | undefined) => (s ?? "").toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
 
 /** Everything a household reads about the row except where it is printed and its conditions. */
-const identity = (r: Rowish) => JSON.stringify([r.personId, r.coverKey, r.holding ?? null, words(r.benefit), r.pays ?? null, figureRead(r.figure),
+/** A benefit's name without the list letter or number one document prints before it ("C. Advance Payment Benefit"). */
+const nameRead = (benefit: string) => words(benefit.replace(/^\s*(?:[A-Za-z]|\d{1,2})[.)]\s+/, ""));
+/** A child note on a row whose person the cover proves is an adult changes nothing they are paid (assemble.ts childNote). */
+const childNoteRead = (n: unknown) => (n && typeof n === "object" && (n as { adult?: unknown }).adult === true ? null : n ?? null);
+
+const identity = (r: Rowish) => JSON.stringify([r.personId, r.coverKey, r.holding ?? null, nameRead(r.benefit), r.pays ?? null, figureRead(r.figure),
   r.fromDay ?? null, r.maxDays ?? null, words(r.qualifier), words(r.perUnit), r.percent ?? null, r.base ?? null, r.percentOf ?? null,
-  r.notInForce ?? null, r.childLimit ?? null, r.childNote ?? null, r.valueAt ?? null, r.combinedLimit ?? false, r.fromSettings ?? false]);
+  r.notInForce ?? null, r.childLimit ?? null, childNoteRead(r.childNote), r.valueAt ?? null, r.combinedLimit ?? false, r.fromSettings ?? false]);
 
 /** The figure as the household reads it: a worked amount's `how` also says where it was printed ("printed with it on p4"),
  * which two copies never share (live recheck 22 Dec: the fold did nothing), and its share and base are compared on their own. */
