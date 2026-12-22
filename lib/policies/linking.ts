@@ -29,20 +29,8 @@ function memberNames(member: FamilyCandidate) {
   return [member.display_name, member.preferred_name].filter((n): n is string => !!n && !!n.trim());
 }
 
-/** Words that join a name or address a person and say nothing about who it is ("binte", "Mr"; "s/o", "d/o", "a/l", "a/p"
- * are taken out whole first, so a single letter is otherwise always a word of the name). */
-const NAME_FILLERS = new Set(["bin", "binte", "bte", "bt", "binti", "mr", "mrs", "ms", "miss", "mdm", "madam", "dr"]);
-const nameWords = (n: string | null | undefined) => normalizePersonName((n ?? "").replace(/(?<![\p{L}])(?:[sd]\s*\/\s*o|a\s*\/\s*[lp])(?![\p{L}])/giu, " "))
-  .split(" ").filter((w) => w && !NAME_FILLERS.has(w));
-
-/** Every word of a printed name is one of this person's own: a word of their full or preferred name, or the initial of a
- * word of their full name the printed name leaves out. "Alex Chen" is not Alex Tan who goes by Alex; "Kevin Tan W J" is
- * Tan Wei Jie who goes by Kevin. */
-export function onlyTheirWords(printedName: string, member: FamilyCandidate): boolean {
-  const printed = nameWords(printedName), full = nameWords(member.display_name);
-  const mine = new Set([...full, ...nameWords(member.preferred_name)]);
-  return printed.length > 0 && printed.every((w) => mine.has(w) || (w.length === 1 && full.some((f) => f.length > 1 && f[0] === w && !printed.includes(f))));
-}
+import { nameWords, onlyTheirWords } from "@/lib/family/name-words";
+export { onlyTheirWords };
 
 /** The family's candidates for a printed name by main's rule (exact on the full or preferred name; else every word of one
  * of them printed), then -- #530, where the preferred name became required -- a lone candidate found only through their
