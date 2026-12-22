@@ -35,4 +35,14 @@ check("your policy schedule", titleRoles(page("Your Policy Schedule\nPolicy No. 
 const filledIn = provisions + "\nPolicy No. EG-2290417\nLife Insured: Chan Mei Ling\nDate of Birth: 3 May 1983";
 check("particulars refuse reference role", plausibleRole("policy_wording", filledIn, page(filledIn), ["Evergreen Shield"], ["Chan Mei Ling"]), null);
 
+// A personal page that points to the provisions is no wording: it keeps its kind, cover and premium (TE2 on PR 1107).
+const dataPage = ["Harbourview Life Assurance", "Policy Data Page", "This Policy Data Page forms part of the Policy Provisions.", "Life Insured: CHAN Mei Ling", "Policy No. EG-2290417", "Sum Assured: HK$1,500,000"].join("\n");
+check("data page title is no wording", titleRoles(page(dataPage), []).has("policy_wording"), false);
+check("data page keeps its role", plausibleRole("personal_schedule", dataPage, page(dataPage), [], ["Chan Mei Ling"]), "personal_schedule");
+const dataPageZh = ["Harbourview Life Assurance", "保單資料頁 Policy Data Page", "請連同保單條款一併閱讀 Read with the policy provisions", "Life Insured: CHAN Mei Ling", "Policy No. EG-2290417", "Sum Assured: HK$1,500,000"].join("\n");
+check("Chinese data page title is no wording", titleRoles(page(dataPageZh), []).has("policy_wording"), false);
+check("Chinese data page keeps its role", plausibleRole("personal_schedule", dataPageZh, page(dataPageZh), [], ["Chan Mei Ling"]), "personal_schedule");
+// A schedule "subject to" the provisions names no wording; "Welcome to your Policy Schedule" is still a schedule (Critic on PR 1107).
+check("subject to provisions", [...titleRoles(page("Policy Schedule\nSubject to the Policy Provisions\nInsured: Mei Tan"), [])], ["personal_schedule"]);
+check("welcome to your schedule", titleRoles(page("Welcome to your Policy Schedule\nPolicy No. EG-2290417"), []).has("personal_schedule"), true);
 console.log(`wording title: ${n} passed`);
