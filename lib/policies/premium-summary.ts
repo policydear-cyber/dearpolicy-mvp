@@ -87,7 +87,10 @@ export type PremiumSummary = { monthly: number; annual: number; cashAnnual: numb
   employerPaidOnly?: boolean;
   /** With employerPaidOnly and nothing else to say: the one line Premiums shows in place of "no total yet" and the folded
    * note (TE2 round 40 #5). */
-  employerPaidLine?: string };
+  employerPaidLine?: string;
+  /** Beside premiums of their own: "The employer pays the premium for X, as its document prints." (paidByOthersLine), said
+   * once and left out of `note` (TE2 round 73 #4). */
+  paidByOthersLine?: string };
 
 // "S$1,050.00 is payable from MediSave" (amount first) or "MediSave
 // deduction S$1,050" (amount after). The amount-first form is tried first so
@@ -1088,8 +1091,10 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     ? (elsewhereNames.length === 1 ? "The premium for " + elsewhereNames[0] + " is" : "The premiums for " + (elsewhereNames.length > 4 ? firstFourAndMore(elsewhereNames) : andList(elsewhereNames)) + " are") +
       " on file under " + andList(owners) + ", so " + (elsewhereNames.length === 1 ? "it is" : "they are") + " counted in " + (owners.length === 1 ? owners[0] + "’s total" : andList(owners.map((o) => o + "’s")) + " totals") + ", not again here."
     : null;
+  // "Confirmed", never "printed": a premium the document prints but the checker could not tie to its page lands here too
+  // (TE2 round 69 #3: three rupee premiums, all printed, were said to print none).
   const missingNote = missing.length
-    ? "The total leaves out " + firstFourAndMore(missing) + ": no premium is printed in the documents on file for " + (missing.length === 1 ? "it" : "them") + "."
+    ? "The total leaves out " + firstFourAndMore(missing) + ": no premium could be confirmed from the documents on file for " + (missing.length === 1 ? "it" : "them") + "."
     : null;
   const shortNote = shortPeriod.length
     ? "The total " + (missingNote ? "also " : "") + "leaves out " + firstFourAndMore(shortPeriod.map((i) => { const [start, end] = coverPeriod(i); return (i.product_name ?? i.insurer ?? "a policy") + " (" + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + " for " + longDate(start!) + " to " + longDate(end!) + ")"; })) +
@@ -1099,12 +1104,16 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     ? "The total " + (missingNote || shortNote ? "also " : "") + "leaves out " + firstFourAndMore(unclear.map((i) => (i.product_name ?? i.insurer ?? "a policy") + " (" + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + ", \u201c" + (i.frequency ?? "").trim() + "\u201d)")) +
       ": how often " + (unclear.length === 1 ? "it is" : "they are") + " paid is not plain, so " + (unclear.length === 1 ? "it is" : "they are") + " not counted as a recurring cost."
     : null;
-  const tableNote = tableLeftOutNote(tableLeftOut, unsaid, !!(missingNote || shortNote || unclearNote));
+  // A premium an employer (or school, club …) pays is not the household's cost: beside premiums of their own it is said in one
+  // plain line, as for a person whose only premium is paid that way, never folded under "Not counted in the total" or raised on
+  // Home as a premium missing from the total (TE2 round 73 #4).
+  const paidByOthers = items.length || oneOff.length ? tableLeftOut.filter((x) => x.why === "employer_paid") : [];
+  const tableNote = tableLeftOutNote(tableLeftOut.filter((x) => !paidByOthers.includes(x)), unsaid, !!(missingNote || shortNote || unclearNote));
   const upcoming = [...summariseRecords(upcomingRows), ...tableUpcoming];
   const upcomingNote = upcoming.length ? "The total " + (missingNote || shortNote || unclearNote || tableNote ? "also " : "") + "leaves out "
     + firstFourAndMore(upcoming.map((i) => (i.product_name ?? i.insurer ?? "a policy") + " at " + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + paidEvery(i.frequency) + " from " + longDate(startOfRecord(i)!)))
     + ": " + (upcoming.length === 1 ? "that premium starts" : "those premiums start") + " after today." : null;
   const note = [missingNote, shortNote, unclearNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;
-  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, lapsed: summariseRecords(lapsedRows), ...(upcoming.length ? { upcoming } : {}), shortPeriod, unclear, missing, countedElsewhere, ...(elsewhereNote ? { elsewhereNote } : {}), complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, note, uploadCanHelp: uploadCanHelp(missingOnPremiumPaper ? 0 : missing.length, unclear.length, tableLeftOut),
+  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, lapsed: summariseRecords(lapsedRows), ...(upcoming.length ? { upcoming } : {}), shortPeriod, unclear, missing, countedElsewhere, ...(elsewhereNote ? { elsewhereNote } : {}), complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, ...(paidByOthers.length ? { paidByOthersLine: paidByOthersLine(paidByOthers) } : {}), note, uploadCanHelp: uploadCanHelp(missingOnPremiumPaper ? 0 : missing.length, unclear.length, tableLeftOut),
     ...(tableLeftOut.length && tableLeftOut.every((x) => x.why === "employer_paid") && !missing.length && !unclear.length && !items.length && !oneOff.length ? { employerPaidOnly: true, ...(note === tableNote ? { employerPaidLine: paidByOthersLine(tableLeftOut) } : {}) } : {}) };
 }

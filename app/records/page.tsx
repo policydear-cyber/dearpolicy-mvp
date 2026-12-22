@@ -13,7 +13,7 @@ import { asksToUpload } from "@/lib/policies/left-out-upload";
 import { personNotRead } from "@/lib/format/home-view";
 import { recordWhen, singaporeToday } from "@/lib/policies/record-when";
 import { shownInsurer } from "@/lib/policies/insurer-name";
-import { noteParts } from "@/lib/format/premium-note";
+import { noteParts, partsWithoutTotal } from "@/lib/format/premium-note";
 import { sharedElsewhereHeadline, sharedWith, sharedWithLine } from "@/lib/policies/shared-premium-lines";
 
 type RecordRow = { id: string; family_member_name: string | null; covered_names?: string | null; insurer: string | null; product_name: string | null; policy_number: string | null; amount: string; currency: string; frequency: string | null; payment_date: string | null; period_start: string | null; starts_on?: string | null; notes: string | null };
@@ -49,11 +49,11 @@ function PersonTotal({ p }: { p: CountedPremiums }) {
   </div>;
 }
 
-function LeftOutNote({ note }: { note: string }) {
+function LeftOutNote({ note, total }: { note: string; total: boolean }) {
   // Folded (DC 15 Dec: "UI still looks very cluttered"): the heading says a total leaves something out; which and why open on a tap.
   return <details className="premium-left-out" data-testid="premium-left-out">
-    <summary className="premium-left-out-title"><Icon name="receipt"/>Not counted in the total</summary>
-    <ul>{noteParts(note).map((x, i) => <li key={i}>{x.lead}{x.names ? <strong>{x.names}</strong> : null}{x.rest}</li>)}</ul>
+    <summary className="premium-left-out-title"><Icon name="receipt"/>{total?"Not counted in the total":"Premiums left out"}</summary>
+    <ul>{(total?noteParts(note):partsWithoutTotal(noteParts(note))).map((x, i) => <li key={i}>{x.lead}{x.names ? <strong>{x.names}</strong> : null}{x.rest}</li>)}</ul>
   </details>;
 }
 
@@ -78,6 +78,7 @@ function PersonPremiums({ person, step, people }: { person: Person; step: "owner
       {!p.totals.length&&!leftOutOnly&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":sharedHeadline?sharedElsewhereHeadline(person.display_name,p.countedElsewhere!,p.missing.length>0||p.oneOff.length>0):p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.employerPaidLine?p.employerPaidLine:"No premium found yet."}</p>}</div></div>
     {p.totals.length>0&&<PersonTotal p={p}/>}
     {shared&&<p className="note" data-testid="premium-shared-with">{shared}</p>}
+    {p.paidByOthersLine&&<p className="note" data-testid="premium-paid-by-others">{p.paidByOthersLine}</p>}
     <div className="premium-breakdown-list">
       {p.items.map(i=><PremiumRow item={i} key={i.id}/>)}
       {p.oneOff.map(i=><PremiumRow item={i} once key={i.id}/>)}
@@ -85,7 +86,7 @@ function PersonPremiums({ person, step, people }: { person: Person; step: "owner
       {asksToUpload(p)&&step&&(waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>)}
     </div>
     {/* An employer-paid premium said in the line above is not said again, folded, below (TE2 round 40 #5). */}
-    {note&&!(p.employerPaidLine&&!p.totals.length)&&<LeftOutNote note={note}/>}
+    {note&&!(p.employerPaidLine&&!p.totals.length)&&<LeftOutNote note={note} total={p.totals.length>0}/>}
   </section>;
 }
 

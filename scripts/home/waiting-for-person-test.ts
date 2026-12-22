@@ -11,5 +11,5 @@ t("upload chosen for Fiadh is not on Seán's page", () => assert.equal(waitingFo
 t("upload chosen for Fiadh is on Fiadh's page", () => assert.equal(waitingForPerson([docs[0]], "fiadh", family), 1));
 t("upload chosen for no one, or someone no longer here, could be anyone's", () => assert.equal(waitingForPerson(docs.slice(1), "sean", family), 3));
 t("mixed list on Seán's page", () => assert.equal(waitingForPerson(docs, "sean", family), 3));
-t("Home passes the person's own count", () => assert.match(readFileSync("app/page.tsx", "utf8"), /waiting=\{isOwner\?waitingForPerson\(data\?\.unclaimed\?\?\[\],active\?\.id,data\?\.family\?\?\[\]\):0\}/));
+t("Home passes the person's own count", () => assert.match(readFileSync("app/page.tsx", "utf8"), /waiting=\{isOwner\|\|role==="member"\?waitingForPerson\(data\?\.unclaimed\?\?\[\],active\?\.id,data\?\.family\?\?\[\]\):0\}/));
 console.log(`waiting for person: ${passed} passed`);
