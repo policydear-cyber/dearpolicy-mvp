@@ -88,9 +88,33 @@ async function main() {
       const r = await registryAnswer({ accountId: three.account, question: "When does the Lotus plan end?", family: three.family, people: three.family });
       assert.ok(!r || !/runs until|couldn’t confirm/.test(r.summary), r?.summary);
     });
+    await test("two plans each named by a word of its own are both asked about, never narrowed to one (Critic #1162)", async () => {
+      for (const q of ["When do Lotus Family Health and Lotus Motor Type 1 end?", "When do the Lotus Family plan and the Lotus Motor Type 1 policy end?"]) {
+        const r = await registryAnswer({ accountId: three.account, question: q, family: three.family, people: three.family });
+        assert.ok(!r || !/runs until|couldn’t confirm/.test(r.summary), q + ": " + r?.summary);
+      }
+    });
     await test("two plans named equally are not narrowed to one", async () => {
       const r = await registryAnswer({ accountId: three.account, question: "When do Lotus Motor and Golden Lotus end?", family: three.family, people: three.family });
       assert.ok(!r || !/runs until|couldn’t confirm/.test(r.summary), r?.summary);
+    });
+    // The page prints a date that is not the plan's period, or the cover ends at an age (Critic #1156 LOWs).
+    const page = async (text: string) => {
+      const h = await household(null, null);
+      await query("UPDATE policy_pages SET text=$2 WHERE account_id=$1", [h.account, text]);
+      return h;
+    };
+    await test("a rate-change or premium date is never pointed to as the plan's period", async () => {
+      const h = await page("Lotus Motor Type 1 - Policy schedule\nPolicy number LM-2569-7781\nInsured: Mrs. Malee Wongsakul\nEffective date of rate change: 01/01/2027\nPremium due date: 12/09/2026");
+      for (const q of ["When did Malee's car insurance start?", "When does Malee's car insurance end?"]) {
+        const r = await registryAnswer({ accountId: h.account, question: q, family: h.family, people: h.family });
+        assert.ok(!r || !/couldn’t confirm|Page 1 prints its period/.test(r.summary), q + ": " + r?.summary);
+      }
+    });
+    await test("a plan whose cover ends at an age is left to the answers that say that age", async () => {
+      const h = await page("Lotus Motor Type 1 - Policy schedule\nPolicy number LM-2569-7781\nInsured: Mrs. Malee Wongsakul\nPeriod of insurance: 12/09/2569 onwards\nCover ends at age 65");
+      const r = await registryAnswer({ accountId: h.account, question: "When does Malee's car insurance end?", family: h.family, people: h.family });
+      assert.ok(!r || !/couldn’t confirm/.test(r.summary), r?.summary);
     });
   } finally {
     for (const a of accounts) await query("DELETE FROM accounts WHERE id=$1", [a]).catch(() => undefined);

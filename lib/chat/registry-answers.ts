@@ -500,9 +500,11 @@ async function registryAnswerInner(args: { accountId: string; question: string; 
     // share only "Lotus") is the one asked about (TE2 #1156 follow-up: it got a generic quote of three title lines).
     if (pointed && pool.length > 1) {
       const asked = new Set(text.toLowerCase().split(/[^\p{L}\p{N}]+/u));
-      const hits = (d: Doc) => new Set((d.product ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !COMMON.test(w) && asked.has(w))).size;
-      const most = Math.max(...pool.map(hits));
-      if (most >= 2) pool = pool.filter((d) => hits(d) === most);
+      const hits = (d: Doc) => new Set((d.product ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !COMMON.test(w) && asked.has(w)));
+      const best = pool.map(hits).reduce((a, b) => (b.size > a.size ? b : a));
+      // A plan is set aside only when every word naming it also names the best one ("Lotus" inside "Lotus Family"): two
+      // plans each named by a word of its own ("PRULife Vital Care and AIA Pro Achiever") are both asked about (Critic #1162).
+      if (best.size >= 2) pool = pool.filter((d) => { const h = hits(d); return h.size === best.size || [...h].some((w) => !best.has(w)); });
     }
     if (people.length) pool = pool.filter((d) => d.owners.some((o) => people.some((p) => p.id === o)));
     else if (!pointed && args.people.length === 1) pool = pool.filter((d) => d.owners.includes(args.people[0].id));
@@ -521,9 +523,15 @@ async function registryAnswerInner(args: { accountId: string; question: string; 
       // One plan asked about, and no date of that kind confirmed from it: said, with the page that prints its period, never
       // a request to name a benefit (TE2 round 70 #4: "When does Malee's car insurance end?" got "Tell me the benefit…").
       const PERIOD = starting ? /\b(?:start\w*|commenc\w*|effective|inception|period\s+of\s+(?:insurance|cover)|policy\s+period|cover\s+period)\b/i : /\b(?:expir\w*|end\s+date|matur\w*|period\s+of\s+(?:insurance|cover)|policy\s+period|cover\s+period|valid\s+(?:until|till|to))\b/i;
-      const where = pageRows.map((r) => ({ page: r.page_number, line: r.text.split(/\n/).find((l) => PERIOD.test(l) && printedDates(l).length > 0) })).find((x) => !!x.line);
+      // A date that belongs to something else on the plan ("Effective date of rate change", "premium revision", a claim or
+      // a payment) is not its period (Critic #1156 LOW).
+      const NOT_PLAN_PERIOD = /\b(?:rate|rates|premiums?|contributions?|revision|revised|change|changes|amendment|endorsement|claims?|payments?|paid|receipt|due|grace|birth|born|issued?\s+on|printed|letter)\b/i;
+      const where = pageRows.map((r) => ({ page: r.page_number, line: r.text.split(/\n/).find((l) => PERIOD.test(l) && !NOT_PLAN_PERIOD.test(l) && printedDates(l).length > 0) })).find((x) => !!x.line);
       // Only where a page prints the period: a plan that prints none (a lifelong scheme) is the other answers' to explain.
       if (!where) return null;
+      // A plan whose cover ends at an age ("cover ends at age 65", "expiry age 75") is the later answers' to explain, with
+      // that age (Critic #1156 LOW: the period line would otherwise stand in for it).
+      if (!starting && pageRows.some((r) => /\b(?:expiry|maturity|termination|cover(?:age)?\s+(?:end|ends|expires?|terminates?|ceases?))\s+(?:at\s+)?age\b|\b(?:until|till|up\s+to|to)\s+(?:the\s+)?age\s+(?:of\s+)?\d{2,3}\b|\bage\s+\d{2,3}\s*(?:\(?(?:ANB|ALB|next\s+birthday|last\s+birthday)\)?\s*)?(?:expiry|maturity)\b/i.test(r.text))) return null;
       return { summary: "DearPolicy couldn’t confirm when " + whose.replace(/^Your /, "your ") + d.title + " " + (starting ? "started" : "ends") + " from " + (owner && !isSelf(owner) ? "their" : "your") + " documents" + ". Page " + where.page + " prints its period; check the dates there.",
         details: [], citations: [{ ...cite(d), chunkId: "page:" + d.id + ":" + where.page, pageStart: where.page, pageEnd: where.page }], personId: null, topic: d.product ?? undefined, keepTopic: true };
     }
