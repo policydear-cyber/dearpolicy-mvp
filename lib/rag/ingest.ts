@@ -2,7 +2,7 @@ import { unverifiedPrinted as unverifiedPrintedOf } from "@/lib/documents/worked
 import { POLICY_PROCESSING_FAILED_MESSAGE, recordProcessingFailure } from "@/lib/diagnostics/processing-failures";
 import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementHoldsCover, bundleSegments, mendOcrRows, printedOrder, printsPolicyNumber, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
 import { DOCUMENT_READ_IN_PART_MESSAGE, DOCUMENT_READ_IN_PART_FINAL_MESSAGE, DOCUMENT_READING_FAILED_MESSAGE, INCOMPLETE_PDF_MESSAGE, UNREADABLE_PHOTO_MESSAGE, DOCUMENT_READING_RETRY_MESSAGE, DOCUMENT_READING_SERVICE_MESSAGE, TemporaryProcessingError, isQuotaOrSpendStop, noPagesProblem, quotaStopReason, UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_DOCUMENT_MESSAGE, USER_ACTIONABLE_PROCESSING_ERRORS, UserActionableProcessingError, unreadablePagesNote, notReadPagesNote, withPageNotes } from "@/lib/documents/processing-errors";
-import { documentDateFrom, ensureEvidenceSchema, evidenceColumnsReady, policyNumberAppears, printedDateAppears, printedDates } from "@/lib/documents/evidence";
+import { documentDateFrom, ensureEvidenceSchema, evidenceColumnsReady, policyNumberAppears, printedDateAppears, printedDateMatches, printedDates } from "@/lib/documents/evidence";
 import { annotateCoverageEvidence, annotateLedgerEvidence, isCopyOf, markConflicts } from "@/lib/documents/evidence-store";
 import { classifyPipelineError } from "@/lib/jobs/pipeline-worker";
 import { createHash, randomUUID } from "node:crypto";
@@ -179,21 +179,83 @@ export function premiumPrinted(amount: number | null, currency: string | null, t
   // A Singapore-dollar document that prints its figures without a sign
   // ("Annual premium  1,936.50"): the bare figure counts, unless the document
   // also deals in US dollars.
-  return bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp("(?<![\\d.,])" + digits + tail + "(?![\\d])").test(flat);
+  // Never the tail of a space-grouped figure: a reading of 245.80 is not printed by "R1 245,80" (TE2 on #1157). A figure
+  // after another figure with cents ("31.44 181.44", lines of a premium table run together) is not a group's tail.
+  if (bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp("(?<![\\d.,])(?<!(?<![\\d.,])\\d{1,3} )" + digits + tail + "(?![\\d])").test(flat)) return true;
+  // Thousands grouped by spaces ("R1 245,80", "R 4 380.00", "1 245,80 EUR"; TE2 on #1157): right after a currency mark that
+  // is the premium's own currency (never "USD 1 245,80" or "S$1 245,80" for another currency's premium: round 7), or, as a
+  // bare figure under the same rule as above, after a colon, "=" or "(" or at the start; never after a word or a number
+  // ("Plan 1 245,80" is not 1,245.80), and never with more digits after it.
+  const groups = String(whole).match(/\d{1,3}(?=(?:\d{3})*$)/g) ?? [];
+  if (groups.length < 2) return false;
+  const want = printedCurrencyCode(currency) ?? "SGD";
+  const spaced = groups.join(" ") + tail + String.raw`(?![\d]| \d{3}(?!\d)|[.,]\d)`;
+  const markCode = (mark: string): string[] => {
+    const m = mark.trim().toUpperCase().replace(/\s+/g, "");
+    const known: Record<string, string[]> = { "US$": ["USD"], "S$": ["SGD"], "SG$": ["SGD"], "$": ["SGD"], "A$": ["AUD"], "HK$": ["HKD"], "NZ$": ["NZD"], "C$": ["CAD"],
+      R: ["ZAR"], RS: ["INR"], "RS.": ["INR"], "₹": ["INR"], RM: ["MYR"], RP: ["IDR"], "€": ["EUR"], "£": ["GBP"], "¥": ["JPY", "CNY"], "₱": ["PHP"], "฿": ["THB"], "₩": ["KRW"] };
+    return known[m] ?? (/^[A-Z]{3}$/.test(m) ? [m] : []);
+  };
+  for (const hit of flat.matchAll(new RegExp(String.raw`(?<![A-Za-z$])(US ?\$|[A-Z]{1,2}\$|\$|R|Rs\.?|RM|Rp|[A-Z]{3}|[€£¥₹₱฿₩]) ?` + spaced, "g")))
+    if (markCode(hit[1]).includes(want)) return true;
+  return bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp(String.raw`(?:^|[:=(]) ?` + spaced).test(flat);
 }
 /** Why a document's own printed premium is the household's current premium, or null when it is not one.
  * "personal": a personal schedule or certificate that confirms the insured's cover.
  * "rider": a rider filed as its own document (role "rider", so never personal proof of cover) that prints, under a policy
  * number printed on it, its own premium for exactly one household member it names (TE2 round 36: a separate co-pay rider's
  * S$310 a year was never counted and had no note, because only personal proof wrote a premium). A rider's wording names
- * no member and prints no policy number of the household's, so it never qualifies. The amount must be printed, as always. */
+ * no member and prints no policy number of the household's, so it never qualifies. The amount must be printed, as always.
+ * "renewal": a renewal notice or statement that prints, under a policy number printed on it, the premium for exactly one
+ * household member it names (TE2 round 72 #1: "New monthly premium from 15/03/2027: NZ$96.40" was never stored, because a
+ * renewal notice is not personal proof of cover). Only when the date the new premium starts is printed beside it
+ * (renewalPremiumStart); the record carries that date as its period start, so Premiums keeps today's premium and names the
+ * new one with its start while it has not begun (premium-summary.ts startsAfter). */
 export function currentPremiumBasis(extraction: Pick<PolicyExtraction, "documentRole" | "personalCoverageConfirmed" | "premium" | "paymentRecords" | "policyNumber">,
-  printedText: string, matchedMembers: string[]): "personal" | "rider" | null {
+  printedText: string, matchedMembers: string[]): "personal" | "rider" | "renewal" | null {
   if (extraction.premium.amount == null || extraction.paymentRecords.length > 0 || !premiumPrinted(extraction.premium.amount, extraction.premium.currency, printedText)) return null;
   if (extraction.personalCoverageConfirmed) return "personal";
   if (extraction.documentRole === "rider" && !!extraction.policyNumber?.trim() && new Set(matchedMembers).size === 1) return "rider";
+  if (RENEWAL_ROLES.has(extraction.documentRole ?? "") && !!extraction.policyNumber?.trim() && new Set(matchedMembers).size === 1
+    && renewalPremiumStart(printedText, extraction.premium.amount, extraction.premium.currency)) return "renewal";
   return null;
 }
+const RENEWAL_ROLES = new Set(["renewal_statement"]);
+/** The words that print when a renewal notice's premium starts, right before its date ("from 15/03/2027", "with effect
+ * from", "w.e.f.", "effective", "starting", "on renewal", "renews on", "renewal date:"). A policy's first start
+ * ("Commencement date", "Policy start date") is never one. */
+const NEW_PREMIUM_STARTS = /(?:\bfrom|\bw\.?\s?e\.?\s?f\.?|\beffective(?:\s+(?:from|on|date))?|\bstarting(?:\s+(?:from|on))?|\bon\s+renewal(?:\s+on)?|\brenews\s+on|\brenewal\s+date)\s*[:\-\u2013]?\s*(?:on\s+)?$/i;
+const FIRST_START_BEFORE = /\b(?:policy|commencement|inception|original|first|issue)\b/i;
+const FIRST_START_AFTER = /^\s*\(?\s*(?:policy\s+start|commenc|inception|original)/i;
+/** The date a renewal notice's new premium starts, as printed beside it (Critic on #1163: the notice's own start is often
+ * the policy's first commencement, so it never says when the new premium begins). On the premium's own line, else the
+ * nearest of the two lines above it that speaks of the premium or the renewal; a start word must stand right before the
+ * date, and never one that names the policy's first start ("Policy effective date", "(policy start)"). Two different dates there, or none,
+ * gives null, and the premium is not recorded. ISO date. */
+export function renewalPremiumStart(text: string, amount: number | null, currency: string | null): string | null {
+  if (amount == null) return null;
+  const lines = String(text ?? "").split("\n");
+  const startsOn = (line: string) => [...new Set(printedDateMatches(line).filter((d) => {
+    const before = line.slice(Math.max(0, d.index - 40), d.index), word = NEW_PREMIUM_STARTS.exec(before);
+    if (!word) return false;
+    // "Policy effective date", "First premium from 15/03/2019", "Effective from 15/03/2019 (policy start)": the policy's
+    // first start, not the new premium's (a veto word anywhere in the 40 characters before, unless the start word is "renew").
+    if (!/renew/i.test(word[0]) && FIRST_START_BEFORE.test(before.slice(0, word.index))) return false;
+    return !FIRST_START_AFTER.test(line.slice(d.index + d.length));
+  }).map((d) => d.iso))];
+  for (let i = 0; i < lines.length; i++) {
+    if (!premiumPrinted(amount, currency, lines[i])) continue;
+    for (const j of [i, i - 1, i - 2]) {
+      // A line above counts only when it speaks of the premium or the renewal; a bare header is never the new start.
+      if (j < 0 || (j < i && !/premium|renew/i.test(lines[j]))) continue;
+      const found = startsOn(lines[j]);
+      if (found.length === 1) return found[0];
+      if (found.length > 1) return null;
+    }
+  }
+  return null;
+}
+export const RENEWAL_PREMIUM_NOTE = "Premium printed on the renewal notice";
 const policyNumberKey = (n: string | null | undefined) => (n ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^0+/, "");
 /** A rider's own premium (RIDER_OWN_PREMIUM_NOTE) is counted once (TE2 #954): when another document of the same policy
  * number prints that amount with its currency and already counts it (a record of that amount, or a printed total of a
@@ -1018,16 +1080,16 @@ export async function processPolicy(args: ProcessPolicyArgs) {
         printedCurrencyCode(extraction.premium.currency), extraction.premium.frequency,
       ]);
       await query(
-        `INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,source_document_id,notes,dedupe_key)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+        `INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,source_document_id,notes,dedupe_key,period_start)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
          ON CONFLICT (source_document_id,dedupe_key) WHERE dedupe_key IS NOT NULL DO UPDATE SET
            family_member_id=EXCLUDED.family_member_id, insurer=EXCLUDED.insurer, product_name=EXCLUDED.product_name,
            policy_number=EXCLUDED.policy_number, amount=EXCLUDED.amount, currency=EXCLUDED.currency, frequency=EXCLUDED.frequency,
-           notes=EXCLUDED.notes`,
+           notes=EXCLUDED.notes, period_start=EXCLUDED.period_start`,
         [args.accountId, args.policyId, target, extraction.insurer, extraction.productName, extraction.policyNumber, extraction.premium.amount,
           printedCurrencyCode(extraction.premium.currency), extraction.premium.frequency, args.policyId,
-          [premiumBasis === "rider" ? RIDER_OWN_PREMIUM_NOTE : target ? "Extracted current premium from personalised policy document" : "Shared/aggregate premium across linked insured people", table.split].filter(Boolean).join(" · "),
-          dedupeKey],
+          [premiumBasis === "rider" ? RIDER_OWN_PREMIUM_NOTE : premiumBasis === "renewal" ? RENEWAL_PREMIUM_NOTE : target ? "Extracted current premium from personalised policy document" : "Shared/aggregate premium across linked insured people", table.split].filter(Boolean).join(" · "),
+          dedupeKey, premiumBasis === "renewal" ? renewalPremiumStart(printedText, extraction.premium.amount, extraction.premium.currency) : null],
       );
     }
 

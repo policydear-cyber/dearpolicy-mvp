@@ -26,6 +26,7 @@ import { CONFIRM_READ_AGAIN, LONG_WAIT_MINUTES, documentReadLabel, isReadingFini
 import type { ReadingDocument } from "@/components/reading-status";
 import { coverSheet, documentFoundLabels, documentTableKinds, OTHER_LABEL, type KindRow } from "@/components/cover-kinds";
 import { NOT_FAMILY_KEY } from "@/components/device-memory";
+import { initialSuggestion } from "@/lib/family/name-words";
 import { coversPlanPrompt } from "@/lib/policies/plan-choice";
 import { documentCardTitle, sameName, shownMatchedName } from "@/lib/policies/document-name";
 import { PRODUCT_INFO, authorityLabel, coverageSavedNotice, cardKindLabel, documentFilter, documentRoleLabel, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
@@ -73,6 +74,7 @@ type Policy = {
   processing_stalled?: boolean;
   linked_people: LinkedPerson[];
   detected_people: DetectedPerson[];
+  named_on_pages?: { id: string; before: string }[];
   /** Printed names the household marked "Not in my family" on it (GET /api/policies); optional from an older server. */
   dismissed_names?: string[];
   /** Only an earlier schedule of a renewal on file (GET /api/policies, lib/policies/replaced-schedules.ts). */
@@ -164,6 +166,16 @@ function sizeRefusal(f: File): string | null {
   if (f.size <= 0) return "That file is empty. Choose another.";
   if (f.size > MAX_UPLOAD_BYTES) return `Files must be ${MAX_UPLOAD_LABEL} or smaller. Split the document or export it at a lower resolution, then upload it again.`;
   return null;
+}
+
+/** Who the document names in full: its matched printed names, and family members its pages print in full with the word
+ * printed before them (a title), so an initial ("Mr S. Nkosi") can be offered as one of them (TE2 round 71 #4). */
+function namedOnDocument(policy: Policy, family: { id: string; display_name: string }[]) {
+  const onPages = (policy.named_on_pages ?? []).flatMap((n) => {
+    const member = family.find((m) => m.id === n.id);
+    return member ? [{ name: `${(n.before ?? "").trim().split(" ").pop() ?? ""} ${member.display_name}`.trim(), memberId: member.id }] : [];
+  });
+  return [...policy.detected_people.map((p) => ({ name: p.name, memberId: p.matchedFamilyMemberId })), ...onPages];
 }
 
 export default function PoliciesPage() {
@@ -794,6 +806,8 @@ export default function PoliciesPage() {
             {!!unmatched.length && !canManage && <p className="document-names">Named in it: {unmatched.map((p) => p.name).join(", ")}. The household owner can choose who {unmatched.length === 1 ? "this is" : "these are"}.</p>}
             {!!unmatched.length && canManage && <div className="detected-block">{unmatched.map((person) => <div className="detected-row" key={person.name}>
               <label htmlFor={`who-${policy.id}-${person.name}`}>&ldquo;{person.name}&rdquo; is named in it. Who is this?</label>
+              {/* An initial ("Mr S. Nkosi") that fits one person only is offered, never linked on its own (TE2 round 71 #4). */}
+              {(() => { const suggested = initialSuggestion(person.name, family, namedOnDocument(policy, family)); return suggested ? <button type="button" className="button secondary" data-testid="initial-suggestion" onClick={() => void linkPerson(policy.id, person.name, suggested.id)}>It&rsquo;s {suggested.display_name}</button> : null; })()}
               <select id={`who-${policy.id}-${person.name}`} defaultValue="" onChange={(e) => { const select = e.target; if (select.value === "__not_family") void markNotFamily(policy.id, person.name).then((taken) => { if (!taken) select.value = ""; }); else if (select.value) void linkPerson(policy.id, person.name, select.value); }}><option value="">Choose a family member…</option>{family.map((m) => <option key={m.id} value={m.id}>{m.display_name}</option>)}<option value="__not_family">Not in my family</option></select>
             </div>)}<small className="muted">Until you choose, nothing in it is used for that person.</small></div>}
           </> : !processing && policy.processing_status === "ready" ? <CoversPicker policy={policy} family={family} planChoice={planChoice} readOnly={!canManage} onSave={(a) => saveCoverage(policy, a)} referenceLinks={referenceLinks.map((p) => p.name)} /> : null}

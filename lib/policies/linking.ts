@@ -29,20 +29,8 @@ function memberNames(member: FamilyCandidate) {
   return [member.display_name, member.preferred_name].filter((n): n is string => !!n && !!n.trim());
 }
 
-/** Words that join a name or address a person and say nothing about who it is ("binte", "Mr"; "s/o", "d/o", "a/l", "a/p"
- * are taken out whole first, so a single letter is otherwise always a word of the name). */
-const NAME_FILLERS = new Set(["bin", "binte", "bte", "bt", "binti", "mr", "mrs", "ms", "miss", "mdm", "madam", "dr"]);
-const nameWords = (n: string | null | undefined) => normalizePersonName((n ?? "").replace(/(?<![\p{L}])(?:[sd]\s*\/\s*o|a\s*\/\s*[lp])(?![\p{L}])/giu, " "))
-  .split(" ").filter((w) => w && !NAME_FILLERS.has(w));
-
-/** Every word of a printed name is one of this person's own: a word of their full or preferred name, or the initial of a
- * word of their full name the printed name leaves out. "Alex Chen" is not Alex Tan who goes by Alex; "Kevin Tan W J" is
- * Tan Wei Jie who goes by Kevin. */
-export function onlyTheirWords(printedName: string, member: FamilyCandidate): boolean {
-  const printed = nameWords(printedName), full = nameWords(member.display_name);
-  const mine = new Set([...full, ...nameWords(member.preferred_name)]);
-  return printed.length > 0 && printed.every((w) => mine.has(w) || (w.length === 1 && full.some((f) => f.length > 1 && f[0] === w && !printed.includes(f))));
-}
+import { nameWords, onlyTheirWords } from "@/lib/family/name-words";
+export { onlyTheirWords };
 
 /** The family's candidates for a printed name by main's rule (exact on the full or preferred name; else every word of one
  * of them printed), then -- #530, where the preferred name became required -- a lone candidate found only through their
@@ -53,6 +41,7 @@ export function onlyTheirWords(printedName: string, member: FamilyCandidate): bo
 /** "bin" only when written lower-case ("Yusof bin Hassan"): a capitalised or all-capitals "Bin" may be a Chinese given
  * name ("Lee Bin Wei"; Critic on PR 1140). The others are joiners however they are written. */
 const JOINER = /(?<![\p{L}])(?:bin(?![\p{L}])|(?:binti|binte|bte|bt|[sd]\s*\/\s*o|a\s*\/\s*[lp])(?![\p{L}]))/u;
+const JOINER_ANY_CASE_WITH_BIN = /(?<![\p{L}])(?:bin|binti|binte|bte|bt|[sd]\s*\/\s*o|a\s*\/\s*[lp])(?![\p{L}])/iu;
 const JOINER_ANY_CASE = /(?<![\p{L}])(?:binti|binte|bte|bt|[sd]\s*\/\s*o|a\s*\/\s*[lp])(?![\p{L}])/iu;
 const joinerAt = (n: string) => {
   const found = [JOINER.exec(n), JOINER_ANY_CASE.exec(n)].filter((x): x is RegExpExecArray => !!x).sort((a, b) => a.index - b.index);
@@ -80,7 +69,36 @@ export function sameNameWithoutJoiner(a: string, b: string): boolean {
   return (!!ga && joinerAt(b) < 0 && ga === fb) || (!!gb && joinerAt(a) < 0 && gb === fa);
 }
 
-function candidates<T extends FamilyCandidate>(name: string, family: T[]): { members: T[]; exact: boolean } {
+/** A patronymic name's given part and father's part, around a joiner written in any case that joins name words on both
+ * sides; otherwise null. */
+const patronymicParts = (n: string) => {
+  const m = JOINER_ANY_CASE_WITH_BIN.exec(n);
+  if (!m || m.index <= 0) return null;
+  const given = normalizePersonName(n.slice(0, m.index)).split(" ").filter(Boolean), father = normalizePersonName(n.slice(m.index + m[0].length)).split(" ").filter(Boolean);
+  return given.length && father.length ? { given, father } : null;
+};
+/** Two patronymic names whose given and father's names are swapped are two people: "Hassan bin Yusof" is Yusof bin
+ * Hassan's son, and "Muthu a/l Ravi" is not "Ravi a/l Muthu" (TE2 on PR 1143). A swap is a given name that shares no word
+ * with the other's given name and is all inside the other's father's name, so a title before the given name ("Haji Yusof
+ * bin Hassan", "Puan Siti Aminah binti Yusof") is never one (Critic on PR 1145). Word order is otherwise free ("Kai Wen
+ * Ong" is "Ong Kai Wen"). */
+const TITLES = new Set(["haji", "hajjah", "hj", "hjh", "encik", "en", "puan", "pn", "cik", "dato", "datuk", "datin", "tan", "sri", "tun", "tuan", "mr", "mrs", "ms", "miss", "mdm", "madam", "dr"]);
+const untitled = (words: string[]) => words.filter((w) => !TITLES.has(w)).sort();
+export function swappedPatronymic(a: string, b: string): boolean {
+  const pa = patronymicParts(a), pb = patronymicParts(b);
+  if (!pa || !pb) return false;
+  const swapped = (x: { given: string[]; father: string[] }, y: { given: string[]; father: string[] }) =>
+    !x.given.some((w) => y.given.includes(w)) && x.given.every((w) => y.father.includes(w));
+  // Or each side's given name is the other's father's name, word for word without titles, even when both share a
+  // "Muhammad" (TE2 on PR 1145: "Muhammad Hassan bin Muhammad Ali" is Muhammad Ali bin Muhammad Hassan's son).
+  const same = (x: string[], y: string[]) => { const a = untitled(x), b = untitled(y); return a.length > 0 && a.join(" ") === b.join(" "); };
+  const crossed = same(pa.given, pb.father) && same(pa.father, pb.given) && !same(pa.given, pb.given);
+  return crossed || swapped(pa, pb) || swapped(pb, pa);
+}
+
+function candidates<T extends FamilyCandidate>(name: string, family0: T[]): { members: T[]; exact: boolean } {
+  // A household profile whose patronymic name has another given name than the printed one is never this person.
+  const family = family0.filter((member) => !swappedPatronymic(name, member.display_name));
   const normalized = normalizePersonName(name);
   if (!normalized) return { members: [], exact: false };
   const exact = family.filter((member) => memberNames(member).some((n) => normalizePersonName(n) === normalized));
@@ -93,7 +111,20 @@ function candidates<T extends FamilyCandidate>(name: string, family: T[]): { mem
   const fitting = (fit: (n: string | null | undefined) => boolean) => family.filter((member) => memberNames(member).some((n) => fit(n) || sameNameWithoutJoiner(name, n)));
   const at = joinerAt(name);
   const byGiven = at >= 0 ? fitting(fitsIn(new Set(normalizePersonName(name.slice(0, at)).split(" ")))) : [];
-  const found = exact.length ? exact : byGiven.length ? byGiven : fitting(fits);
+  let found = exact.length ? exact : byGiven.length ? byGiven : fitting(fits);
+  // A tie-breaker that never makes a match from nothing (Critic on PR 1143): when the whole printed name fits two or more
+  // people and exactly one of them fits the words before a "bin", "binti", "a/l", "s/o" written in any case ("AIMAN FAIZAL
+  // BIN AHMAD FAIZAL" fits the son and the father who goes by Ahmad), it is that one; the others are only named after it.
+  if (!exact.length && found.length >= 2) {
+    const joiner = JOINER_ANY_CASE_WITH_BIN.exec(name);
+    // The joiner must join: a name word on both sides ("TAN WEI BIN" ends on a given name; Critic on PR 1143).
+    const after = joiner ? normalizePersonName(name.slice(joiner.index + joiner[0].length)) : "";
+    const before = joiner && joiner.index > 0 && after ? normalizePersonName(name.slice(0, joiner.index)) : "";
+    if (before) {
+      const one = found.filter((member) => memberNames(member).some(fitsIn(new Set(before.split(" ")))));
+      if (one.length === 1) found = one;
+    }
+  }
   if (found.length !== 1) return { members: found, exact: exact.length > 0 };
   const only = found[0];
   const byFullName = exact.length ? normalizePersonName(only.display_name) === normalized : fits(only.display_name) || sameNameWithoutJoiner(name, only.display_name);
