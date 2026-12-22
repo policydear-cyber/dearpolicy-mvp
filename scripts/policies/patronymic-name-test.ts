@@ -48,5 +48,18 @@ check("C4 the son's patronymic is the son, not the father it names", () => {
   assert.equal(who("Tan Bin Wei", [p("w", "Wei")]), "w:partial", "no one fits the given name: the whole printed name is used, as before");
 });
 
+// TE2 on PR 1143: a patronymic name with its given name and father's name swapped is another person (father and son).
+check("S1 a swapped patronymic is never the profile", () => {
+  assert.equal(who("HASSAN BIN YUSOF", [p("dad", "Yusof bin Hassan", "Yusof")]), null);
+  assert.equal(who("Hassan bin Yusof", [p("dad", "Yusof bin Hassan")]), null);
+  assert.equal(who("Muthu a/l Ravi", [p("r", "Ravi a/l Muthu")]), null);
+  assert.equal(who("HASSAN BIN YUSOF", [p("dad", "Yusof bin Hassan", "Yusof"), p("son", "Hassan bin Yusof", "Hassan")]), "son:exact");
+});
+check("S2 free word order is kept where nothing is swapped", () => {
+  assert.equal(who("Ming Wei Tan", [p("t", "Tan Wei Ming")]), "t:exact");
+  assert.equal(who("YUSOF BIN HASSAN", [p("dad", "Yusof bin Hassan")]), "dad:exact");
+  assert.equal(who("Faizal Ahmad bin Rahman", [p("f", "Ahmad Faizal bin Rahman")]), "f:exact", "the given name's own words in another order");
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

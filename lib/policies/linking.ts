@@ -81,7 +81,23 @@ export function sameNameWithoutJoiner(a: string, b: string): boolean {
   return (!!ga && joinerAt(b) < 0 && ga === fb) || (!!gb && joinerAt(a) < 0 && gb === fa);
 }
 
-function candidates<T extends FamilyCandidate>(name: string, family: T[]): { members: T[]; exact: boolean } {
+/** The given name before a joiner written in any case, when it joins name words on both sides; otherwise null. */
+const givenBeforeAnyJoiner = (n: string) => {
+  const m = JOINER_ANY_CASE_WITH_BIN.exec(n);
+  if (!m || m.index <= 0 || !normalizePersonName(n.slice(m.index + m[0].length))) return null;
+  return normalizePersonName(n.slice(0, m.index)) || null;
+};
+/** Two patronymic names with the same words but another given name are two people: "Hassan bin Yusof" is Yusof bin
+ * Hassan's son, and "Muthu a/l Ravi" is not "Ravi a/l Muthu" (TE2 on PR 1143). Word order is otherwise free ("Kai Wen Ong" is
+ * "Ong Kai Wen"). */
+export function swappedPatronymic(a: string, b: string): boolean {
+  const ga = givenBeforeAnyJoiner(a), gb = givenBeforeAnyJoiner(b);
+  return !!ga && !!gb && ga !== gb;
+}
+
+function candidates<T extends FamilyCandidate>(name: string, family0: T[]): { members: T[]; exact: boolean } {
+  // A household profile whose patronymic name has another given name than the printed one is never this person.
+  const family = family0.filter((member) => !swappedPatronymic(name, member.display_name));
   const normalized = normalizePersonName(name);
   if (!normalized) return { members: [], exact: false };
   const exact = family.filter((member) => memberNames(member).some((n) => normalizePersonName(n) === normalized));
