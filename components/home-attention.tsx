@@ -9,11 +9,13 @@ import { documentCardTitle } from "@/lib/policies/document-name";
 import { waitsForPassword } from "@/lib/documents/upload-problems";
 import { INCOMPLETE_PDF_MESSAGE } from "@/lib/documents/processing-errors";
 import { askExamples } from "@/lib/home/ask-examples";
+import { documentTodoHere, householdTodosHere } from "@/lib/home/unclaimed-here";
 
 
 type Policy = {
   id: string; product_name: string | null; original_filename: string | null; insurer?: string | null; document_role?: string | null; policy_number?: string | null; processing_status: string; processing_error?: string | null; created_at?: string | null;
   personal_coverage_confirmed: boolean; detected_people: { name: string; matchedFamilyMemberId: string | null }[];
+  upload_choice?: string | null; linked_people?: { id: string }[];
 };
 type Claim = { id: string; family_member_id: string; conversation_id?: string | null; event_summary: string | null; updated_at: string;
   display?: { label: string; tone: "info" | "waiting" | "ready"; requestedDocuments: string[] } | null };
@@ -59,7 +61,7 @@ export function HomeAsk({ memberId, name, viewerIsPerson = false, kinds = [], no
 /** What needs the household on Home, under the cards: a document that couldn't be read, a name to confirm, a claim waiting
  * on them. Nothing when nothing needs them (DC 16 Nov: Home only shows what matters). Built only from GET /api/policies and
  * GET /api/claims, the same data the Documents and Claims pages show. */
-export function HomeAttention() {
+export function HomeAttention({ memberId, family = [] }: { memberId?: string; family?: { id: string; policy_count: number }[] } = {}) {
   const canManage = useCanManageHousehold();
   const [policies, setPolicies] = useState<Policy[] | null>(null);
   const [claims, setClaims] = useState<Claim[] | null>(null);
@@ -72,7 +74,10 @@ export function HomeAttention() {
   }, []);
 
   const items: Item[] = [];
-  const all = policies ?? [];
+  // The household's own to-dos once, on the Home it opens on; a claim's also on its person's Home.
+  const here = householdTodosHere(family, memberId);
+  // A document's own to-do is also listed on its person's Home (the one it was uploaded for or is linked to).
+  const all = (policies ?? []).filter((p) => here || documentTodoHere(p, memberId));
   // A locked PDF only waits for its password: that is its step, never "try again or upload a clearer copy" (TE2 round 31 #2).
   const locked = all.filter((p) => waitsForPassword(p));
   const failed = all.filter((p) => p.processing_status === "failed" && !waitsForPassword(p));
@@ -88,13 +93,14 @@ export function HomeAttention() {
       : failed.length === 1
       ? `Answers can’t use it until it is read. ${canManage ? "You can" : "The household owner can"} try again or upload a clearer copy.`
       : `Answers can’t use them until they are read. ${canManage ? "You can" : "The household owner can"} try again or upload clearer copies.` });
-  const names = all.filter((p) => p.personal_coverage_confirmed && p.processing_status === "ready")
+  const names = (here ? all : []).filter((p) => p.personal_coverage_confirmed && p.processing_status === "ready")
     .flatMap((p) => p.detected_people.filter((n) => !n.matchedFamilyMemberId && !notFamily.includes(`${p.id}:${n.name}`)).map((n) => ({ policy: p, name: n.name })));
   // Saying who a printed name is belongs to the household owner (components/household-role): not a member's to-do.
   if (names.length && canManage) items.push({ key: "names", tone: "info", href: `/policies#doc-${names[0].policy.id}`, action: "Confirm",
     title: names.length === 1 ? `Who is “${names[0].name}”?` : `${names.length} names to confirm`,
     detail: names.length === 1 ? `Named in ${docName(names[0].policy)}. DearPolicy won’t use this document for that person until you say who they are.` : "Named in your documents. DearPolicy won’t use those documents for these people until you say who they are." });
   for (const c of claims ?? []) {
+    if (!here && c.family_member_id !== memberId) continue;
     const tone = c.display?.tone;
     if (tone === "waiting" && c.display?.requestedDocuments.length) items.push({ key: `c-${c.id}`, tone: "info", href: `/claims/${c.id}`, action: "Send",
       title: `${plural(c.display.requestedDocuments.length, "document", "documents")} to send`, detail: c.event_summary ?? "For a claim" });

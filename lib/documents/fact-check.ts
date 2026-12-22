@@ -32,8 +32,9 @@ const nameKey = (value: string) => norm(value).replace(/[^a-z0-9]+/g, " ").trim(
 /** Further ISO codes a policy prints right beside a figure ("Monthly premium: CAD 42.15", "500,000 NZD"; TE2 round 67 #1: a
  * Canadian term plan's "CAD 42.15" was never confirmed). Unlike the marks above they are matched in capitals only and only
  * touching the figure, never as a code elsewhere on the line: "CAD" is also coronary artery disease, "SAR" Hong Kong's
- * Special Administrative Region or search and rescue, "AED" a defibrillator, "INR" a blood test (Critic #1137). */
-const MORE_CODES = "CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL";
+ * Special Administrative Region or search and rescue, "AED" a defibrillator, "INR" a blood test (Critic #1137). "Baht" is
+ * the word Thai policies print after the figure ("62,400.00 Baht"; TE2 round 70 #1). */
+const MORE_CODES = "CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL|Baht|BAHT|baht";
 /** Codes that are also medical or legal acronyms: they vouch only for a money-shaped figure (grouped thousands or two
  * decimals), never one in brackets. */
 const ACRONYM_CODES = /^(?:CAD|SAR|AED|INR)$/;
@@ -96,14 +97,20 @@ function commaDecimalPrinted(text: string, value: number): boolean {
 /** Currencies whose markets print decimals with a comma. Never beside S$, SGD, RM or US$: there "S$1.500" is a scan's
  * slip, left unconfirmed (lib/documents/currency-misread.ts), and three-decimal currencies ("KWD 1.500") are excluded. */
 const COMMA_DECIMAL_CURRENCY = /€|(?<![A-Za-z])(?:EUR|IDR|Rp\.?|BRL|VND|DKK|SEK|NOK|PLN|CZK|HUF|TRY|ARS|CLP|COP|RON)(?![A-Za-z])|R\$|₫/;
-/** A figure with one of MORE_CODES touching it, before or after, in capitals and outside brackets. */
+/** A count or a year right after a code ("30 days", "1 life", "2569"): not an amount, so the code is not its. */
+const COUNT_AFTER_CODE = new RegExp(String.raw`^[ \u00a0]?(?:\d[\d,.]*\s*(?:days?|nights?|visits?|times|months?|years?|weeks?|lives|life|persons?|people)\b|(?:19|20|25)\d\d(?![\d,.]))`);
+/** A figure with one of MORE_CODES touching it, before or after, in capitals and outside brackets. A code between two
+ * figures ("Age 65 Baht 500": a flattened table row) vouches for the one before only when that one is money-shaped
+ * itself or the one after is a count or a year ("4,000 Baht 30 days", "62,400 THB 2569"; Critic and TE2 on #1154). */
 function moreCodePrinted(text: string, body: string, after: string): boolean {
   const before = new RegExp(String.raw`(?<![A-Za-z(])(${MORE_CODES})(?![A-Za-z)])[ \u00a0]?(` + body + ")" + after, "g");
   const behind = new RegExp(String.raw`(?<![\d.,])(` + body + String.raw`)(?![\d]|[.,]\d)[ \u00a0]?(${MORE_CODES})(?![A-Za-z)])`, "g");
   const moneyShaped = (figure: string) => /\d[,\s]\d{3}|\.\d{2}$/.test(figure);
   for (const m of String(text ?? "").matchAll(before)) if (!ACRONYM_CODES.test(m[1]) || moneyShaped(m[2])) return true;
   for (const m of String(text ?? "").matchAll(behind)) {
-    if (text[(m.index ?? 0) + m[0].length] === ")") continue;
+    const rest = text.slice((m.index ?? 0) + m[0].length);
+    if (rest.startsWith(")")) continue;
+    if (/^[ \u00a0]?\d/.test(rest) && !moneyShaped(m[1]) && !COUNT_AFTER_CODE.test(rest)) continue;
     if (!ACRONYM_CODES.test(m[2]) || moneyShaped(m[1])) return true;
   }
   return false;
@@ -140,6 +147,24 @@ function rupeePrinted(text: string, value: number, after: string): boolean {
   }
   return false;
 }
+/** A rand figure (TE2 round 71 #1): a capital "R" right before it, not inside a word or a code ("ZAR", "R2D2"), and only a
+ * money-shaped figure, because a bare "R" is also a label ("Room R 12", "Plan R1"): thousands grouped by spaces or commas
+ * ("R30 000", "R2 500 000", "R 12,500") or two decimals, by a point or the South African comma ("R412.50", "R1 245,80").
+ * Never a figure with more digits after it ("R1 245,80" is not 1,245) or a multiplier word ("R2 million" is not 2). */
+function randPrinted(text: string, value: number, after: string): boolean {
+  const whole = Math.trunc(Math.abs(value)), cents = Math.round((Math.abs(value) - whole) * 100);
+  const digits = String(whole), groups: string[] = [];
+  for (let end = digits.length; end > 0; end -= 3) groups.unshift(digits.slice(Math.max(0, end - 3), end));
+  const cc = String(cents).padStart(2, "0");
+  const forms: string[] = [];
+  if (groups.length > 1) {
+    forms.push(groups.join("[ \u00a0]") + (cents ? `[.,]${cc}` : "(?:[.,]00)?"));
+    forms.push(groups.join(",") + (cents ? String.raw`\.${cc}` : String.raw`(?:\.00)?`));
+  }
+  forms.push(digits + `[.,]${cc}`);
+  const mark = String.raw`(?<![A-Za-z0-9])R(?![A-Za-z])[ \u00a0]?`;
+  return new RegExp(mark + "(?:" + forms.join("|") + ")" + String.raw`(?![ \u00a0]\d{3}(?!\d))(?!-(?!00)\d{2}(?!\d))` + after).test(String(text ?? ""));
+}
 /** A multiplier word after a figure ("S$1.5 million", "₹10 lakh", "S$500k"): the figure alone is never the amount. */
 // In any case, also where a pattern is matched case-sensitively ("₹2 Cr", "₹2 Lacs"; TE2 on PR 1147), and with the
 // short forms ("mil") and Malay "juta" (million).
@@ -155,6 +180,7 @@ function moneyPrintedExact(text: string, value: number): boolean {
   if (new RegExp(PESO_P + body + after).test(text)) return true;
   if (moreCodePrinted(text, body, after)) return true;
   if (rupeePrinted(text, value, after)) return true;
+  if (randPrinted(text, value, after)) return true;
   const bare = new RegExp(String.raw`(?<![\d.,/-])(?<![\d][,.]?[OoIl|]+[,.]?)` + body + String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|]|${MULTIPLIER})`, "i");
   return String(text ?? "").split("\n").some((line) => (new RegExp(CURRENCY_MARK, "i").test(line) || new RegExp(GLUED_MARK).test(line)) && bare.test(line));
 }
