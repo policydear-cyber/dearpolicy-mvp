@@ -199,7 +199,11 @@ export function printedStatus(pages: Page[], expiryIso: string | null, today: st
     // PR 1142).
     const own = r && /\b(?:(?:this|the|your)\s+(?:policy|plan|cover(?:age)?|contract)|it)\b(?:(?!\bpolicies\b)[^.])*\breinstated\b/i.test(r.line);
     const conditional = !!r && /\b(?:if|unless|when|should|once)\b[^.]*\breinstated\b/i.test(r.line);
-    if (r && own && !conditional && r.iso <= today && (!st.date || r.iso >= st.date)) return { state: "reinstated", date: r.iso, printed: r.printed, page: r.page, line: r.line, lapsedPrinted: st.printed, lapsedPage: st.page };
+    // A reinstatement sentence that prints a policy number other than the document's own is another policy's (TE2 on PR 1142).
+    const ID = /\b(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]{4,}\b/g, key = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const ownNumbers = new Set(lines(pages).filter((x) => /\b(?:policy|certificate|contract)\s*(?:no\.?|number|#)/i.test(x.l)).flatMap((x) => (x.l.match(ID) ?? []).map(key)));
+    const otherPolicy = !!r && (r.line.match(ID) ?? []).some((t) => !ownNumbers.has(key(t)));
+    if (r && own && !conditional && !otherPolicy && r.iso <= today && (!st.date || r.iso >= st.date)) return { state: "reinstated", date: r.iso, printed: r.printed, page: r.page, line: r.line, lapsedPrinted: st.printed, lapsedPage: st.page };
   }
   return st;
 }
