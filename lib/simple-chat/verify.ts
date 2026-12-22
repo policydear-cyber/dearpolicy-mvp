@@ -1811,8 +1811,25 @@ function shareRowLabel(doc: HouseholdDocument, found: Found, value: number): str
   const page = doc.pages.find((p) => p.page === found.page);
   if (!page) return null;
   const row = rowLine(page.text, found.offset).text;
+  const label = () => lineLabel(row, value).replace(/(?:[A-Z]{1,3}\$|R\$|Rp\.?|RM|€|£|¥|₹|₩|₱|฿|₫|Fr\.|kr\.?|\$|\b[A-Z]{3})?[\s:;,=–—-]*$/u, "").trim();
+  // The share named right after the figure ("Emergency room US$250 copay"; TE2 on PR 1124): the row's label with that word.
+  const after = shareAfterFigure(row, value);
+  if (after && !shareOfBill({ evidenceText: row, amount: value })) return [label(), after].filter(Boolean).join(" ");
   if (!shareOfBill({ evidenceText: row, amount: value })) return null;
   return lineLabel(row, value).replace(/(?:[A-Z]{1,3}\$|R\$|Rp\.?|RM|€|£|¥|₹|₩|₱|฿|₫|Fr\.|kr\.?|\$|\b[A-Z]{3})?[\s:;,=–—-]*$/u, "").trim();
+}
+/** A share of the bill printed right after the figure ("US$250 copay", "$500 deductible applies", "S$100 excess each claim"),
+ * never a cover named for it ("US$500 excess waiver", "excess protection", "deductible refund"). The share's word as printed,
+ * or null. Every printing of the figure on the row must be followed by one. */
+// The share word sits directly after the figure (or after a "per visit" unit, never "a day") and names nothing after it: a share word followed by its own figure or
+// percent ("US$500,000 deductible US$1,500", "US$8,000 co-insurance 10%"), "applies" or "of" ("excess of loss") says
+// the figure is a benefit with a share beside it (Critic on PR 1135), so that row stays as on main.
+const SHARE_AFTER = /^\s*(?:(?:per|each)\s+\w+\s+)?(co-?pay(?:ments?|s)?|deductibles?|excess(?:es)?|co-?insurance|out[\s-]of[\s-]pocket(?:\s+(?:maximum|max|limit|costs?))?)\b(?!\s*(?:waiver|protection|cover(?:age)?|benefit|refund|reimburse\w*|buy[\s-]?back|insurance|is\s+waived|waived|applies|apply|of\b))(?![^.;\n]{0,24}?(?:\d|%))/i;
+function shareAfterFigure(row: string, value: number): string | null {
+  const at = moneyFiguresIn(row).filter((f) => f.value === value);
+  if (!at.length) return null;
+  const words = at.map((f) => row.slice(row.indexOf(f.raw) + f.raw.length).match(SHARE_AFTER)?.[1] ?? null);
+  return words.every(Boolean) ? words[0]! : null;
 }
 /** "Up to " when the quoted words print the figure as a limit ("Up to S$500 per incident", "up to maximum of $500",
  * "funeral expenses of up to $2,000"): a cap is never shown as a plain amount (Evidence Reviewer, 21 Oct: B1, C2, D1, H10). */

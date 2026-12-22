@@ -57,3 +57,20 @@ test("one policy: every record of it, even with a second labelled number on the 
   assert.equal(lapseIsFor(l, { number: "EX-1001", product: "CarePlan" }, [{ number: "EX-1001", product: "CarePlan Rider" }]), true);
   assert.equal(lapseIsFor(l, { product: "CarePlan" }), true, "a record with no number of a one-product document");
 });
+
+test("a form's bare status line (TE2 round 68 #1)", () => {
+  for (const t of ["Senior Hospital & Surgical\nPolicy no. SH-7781\nStatus: Lapsed on 15 October 2026 (premium not paid within the grace period).\nAnnual premium: RM3,600.00",
+    "Status: Lapsed on 15 October 2026", "Status - lapsed on 15 October 2026."]) assert.equal(one(t)?.date, "2026-10-15", t);
+  for (const t of [
+    // A rider's block, or more than one status line: not the policy's own.
+    "Rider: Critical Illness Booster\nSum assured: RM50,000\nStatus: Lapsed on 15 October 2026",
+    "Hospital Rider\n\nStatus: Lapsed on 15 October 2026",
+    "SUPPLEMENTARY BENEFITS\n\nCritical Illness Booster\nSum assured RM50,000\n\nStatus: Lapsed on 15 October 2026",
+    "Status: Lapsed on 15 October 2026 (rider premium not paid)",
+    "Basic plan\nStatus: In force\n\nHospital rider\nStatus: Lapsed on 15 October 2026",
+    "Status: Lapsed on 15 October 2026\nStatus: Reinstated",
+    // Not at the start of its line, a condition, or still in force.
+    "Rider Status: Lapsed on 15 October 2026", "Payment status: Lapsed on 15 October 2026", "If status: lapsed on 15 October 2026 you must reapply.",
+    "Status: Lapsed on 15 October 2026.\nThe policy remains in force for the basic plan.",
+    "Status: Lapsed on 15 October 2026.\nYour policy has been reinstated with effect from 1 November 2026."]) assert.equal(one(t), null, t);
+});

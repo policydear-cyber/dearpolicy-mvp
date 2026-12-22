@@ -880,8 +880,25 @@ function ageAlternatives(readings: CheckedReading[]): (r: CheckedReading, b: Che
 }
 /** `age`: the person's age from the date of birth the household entered, or null when it entered none. `ageTier`: the row's
  * benefit is printed for two or more age groups side by side (ageAlternatives); otherwise an age in it is a condition. */
-export function tierProblem(b: Pick<CheckedBenefit, "benefit" | "column">, ownWords: string, age: number | null = null, ageTier = true): string | null {
-  const label = `${b.benefit} ${b.column ?? ""}`;
+/** A column or a condition that only says the row is for an adult ("Adult", "for each adult", "an adult"), or only for a
+ * child ("for each child", "a child"): its whole words, never a benefit's name ("Accompanying adult's accommodation" is paid
+ * for a child's stay). TE2 round 65 #3: a product summary's "Accidental death up to $250,000 (an adult)" was shown to a
+ * child of 7 beside her own $50,000. */
+// "Adult", "an adult", "for each adult", "per adult", "adult only": never a count ("for one adult", "two adults"). A benefit paid
+// for a parent or companion staying with the person is theirs whatever its words say (WITH_THE_PERSON; Critic on PR 1130).
+const ONLY_ADULT = /^(?:(?:for|per)\s+)?(?:(?:each|an?|every)\s+)?adults?(?:\s+(?:only|insured|insured\s+persons?|members?))?\.?$/i;
+/** A benefit paid for someone with the insured person: an accompanying parent's stay is the child's benefit. */
+const WITH_THE_PERSON = /\b(?:accompany\w*|parents?|guardians?|companions?|escorts?|visitors?|carers?|caregivers?|family\s+member)\b/i;
+const ONLY_CHILD = /^(?:(?:for|per)\s+)?(?:(?:each|a|every|one)\s+)?child(?:ren)?(?:\s+(?:only|insured|insured\s+persons?|members?))?\.?$/i;
+export function tierProblem(b: Pick<CheckedBenefit, "benefit" | "column"> & { conditions?: string[] }, ownWords: string, age: number | null = null, ageTier = true): string | null {
+  const tiers = [b.column ?? "", ...(b.conditions ?? [])].map((x) => x.trim().replace(/^\(|\)$/g, "").trim());
+  // A row only for adults is not a child's, by the date of birth on the Family page (under 18 is a child under every plan).
+  if (age != null && age < 18 && !WITH_THE_PERSON.test(b.benefit) && tiers.some((x) => ONLY_ADULT.test(x))) return "printed for an adult; the person is a child (by the date of birth on the Family page)";
+  // A condition only saying "for each child" is a child tier like the row's own words; a "Child" column is left as on main.
+  // A person under 18 by the Family page is a child: such a condition is theirs (TE2 on PR 1130).
+  // With no date of birth, such a condition is left to the row as on main (TE2 on PR 1130): only an adult by age loses it.
+  const adultByAge = age != null && age >= 18;
+  const label = `${b.benefit} ${b.column ?? ""} ${!adultByAge ? "" : tiers.slice(1).filter((x) => ONLY_CHILD.test(x)).map(() => "for each child").join(" ")}`;
   if (FAMILY_TIER.test(label) && !/\bfamily\b/i.test(ownWords)) return "printed for a family plan; the person's own documents do not say their plan is a family plan";
   if (CHILD_TIER.test(label) && !/\bchild(?:ren)?\b/i.test(ownWords)) return "printed for a child; the person's own documents do not say they are insured as a child";
   const band = ageTier ? ageBand(label) : null;
@@ -1755,18 +1772,26 @@ const alikeNames = (a: string[], b: string[]) => { const [few, many] = a.length 
  * name first: "Mei Ling" for "Tan Mei Ling"), never the whole name (otherLifeColumn reads full names), and fit no other
  * life the document names: a family name shared by two lives ("Lee") or a given name two lives share is nobody's. Only a
  * heading of letters and spaces: no figure, plan word or bracket. */
-export function givenNameLife(column: string | null, names: string[], sectionColumns?: (string | null)[]): string | null {
+export function givenNameLife(column: string | null, names: string[], sectionColumns: (string | null)[] = []): string | null {
   // Every column heading of its table must be such a heading, each of a different life: a plan column beside a person who
-  // happens to share its word ("Gold | Silver" with a life named Gold Tan) is never reassigned (Critic on PR 1127).
-  if (sectionColumns) {
-    const heads = [...new Set(sectionColumns.filter((c): c is string => !!c && !!c.trim()).map((c) => c.trim()))];
-    const lifeOf = heads.map((h) => givenNameLife(h, names));
-    // Two or more headings: a table's one column headed with a word some person's name shares ("Gold" beside Gold Tan) is
-    // not told apart from a plan's (Critic LOW on PR 1127).
-    if (heads.length < 2 || lifeOf.some((x) => !x) || new Set(lifeOf).size !== lifeOf.length) return null;
-  }
-  if (!column || !/^[\p{L}' .-]+$/u.test(column.trim()) || /\b(?:plans?|options?|tiers?|class|room|ward|adults?|child(?:ren)?|employee|spouse|member)\b/i.test(column)) return null;
-  const head = lifeWords(column);
+  // happens to share its word ("Gold | Silver" with a life named Gold Tan) is never reassigned (Critic on PR 1127). Two or
+  // more headings: a table's one column headed with a word some person's name shares is not told apart from a plan's (Critic
+  // LOW on PR 1127). With no columns given, nothing is read as a life (fails closed).
+  const heads = [...new Set(sectionColumns.filter((c): c is string => !!c && !!c.trim()).map((c) => c.trim()))];
+  const lifeOf = heads.map((h) => givenNameHead(h, names));
+  if (heads.length < 2 || lifeOf.some((x) => !x) || new Set(lifeOf).size !== lifeOf.length) return null;
+  return givenNameHead(column, names);
+}
+/** Titles printed before a given name in a heading ("Mr Thanh", "Miss Mai"). A closed list. */
+const NAME_TITLE = /^(?:mr|mrs|ms|miss|mdm|madam|mdme|dr|master|encik|puan|cik|mx)\.?\s+/i;
+/** One heading's life (see givenNameLife): a bracketed note after the name ("Thanh (Policyholder)", "Mai (Child)") and a
+ * title before it ("Mr Thanh") are not part of it (TE2 on PR 1127). */
+function givenNameHead(column: string | null, names: string[]): string | null {
+  // A bracket that names a plan, option, tier or class is never stripped (Critic LOW: "Gold (Plan A)").
+  if (/[(\[][^)\]]*\b(?:plans?|options?|tiers?|class|levels?|packages?)\b/i.test(column ?? "")) return null;
+  const bare = (column ?? "").replace(/\([^()]*\)|\[[^\[\]]*\]/g, " ").replace(/\s+/g, " ").trim().replace(NAME_TITLE, "").trim();
+  if (!bare || !/^[\p{L}' .-]+$/u.test(bare) || /\b(?:plans?|options?|tiers?|class|room|ward|adults?|child(?:ren)?|employee|spouse|member)\b/i.test(bare)) return null;
+  const head = lifeWords(bare);
   if (!head.length || head.length > 2) return null;
   const lives = [...new Map(names.map((n) => [lifeWords(n).join(" "), lifeWords(n)] as const)).values()].filter((w) => w.length >= 2);
   const fits = (w: string[]) => head.length < w.length && (head.every((x, i) => w[i] === x) || head.every((x, i) => w[w.length - head.length + i] === x));
@@ -2229,7 +2254,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       // A family plan's cap set as a multiple of each person's own limit stays with each person's row as its condition.
       const capNotes = everyNamed ? (r.capNotes ?? []).filter((n) => !b.conditions.includes(n)) : [];
       const tier = r.documentId === c.source.documentId && !everyNamed ? null
-        : tierProblem(everyNamed ? { benefit: `${b.benefit} ${b.section ?? ""}`, column: b.column } : b, ownTierWords(c, readings), ageOn(family.find((m) => m.id === p.id)?.date_of_birth, singaporeDay(now)), everyNamed || isAgeTier(r, b));
+        : tierProblem(everyNamed ? { benefit: `${b.benefit} ${b.section ?? ""}`, column: b.column, conditions: b.conditions } : b, ownTierWords(c, readings), ageOn(family.find((m) => m.id === p.id)?.date_of_birth, singaporeDay(now)), everyNamed || isAgeTier(r, b));
       // A row for another tier stays on the table with no amount and the reason, so nothing is lost without a word.
       if (tier) notForPerson.push({ personId: p.id, benefit: b.benefit, section: b.section, column: b.column, why: tier, source: b.source });
       // A cover the person's own schedule prints as not covered shows no amount from another document (a wording's figure

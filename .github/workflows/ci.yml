@@ -215,6 +215,8 @@ jobs:
         run: npm run policies:dates-test
       - name: A policy status field that says lapsed is read by chat
         run: npm run chat:status-field-lapse-test
+      - name: A cover that has not started yet says when it starts, never Covered
+        run: npm run coverage:not-started-test
       - name: Home view (nothing on file, waiting documents, never not covered)
         run: npm run policies:home-view-test
       - name: Life stages
@@ -467,6 +469,8 @@ jobs:
         run: npm run benefit-table:field-line-sum-test
       - name: On a schedule with one column per person, no person is shown a row from another named person's column
         run: npm run benefit-table:life-column-test
+      - name: A row only for adults is not shown as a child's amount (by date of birth)
+        run: npm run benefit-table:adult-row-child-test
       - name: Room, ward and network columns are kinds of stay under one plan, never other plans
         run: npm run benefit-table:kind-columns-test
       - name: A row whose label names another insured person of its document is never shown under someone else
