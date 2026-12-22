@@ -124,3 +124,28 @@ export function kindSettled(messages: string[], members: string[] = []): { kind:
   }
   return kind ? { kind, whose } : null;
 }
+
+/** The one kind of fracture the row's own page prints as the heading of its table, when the row's name prints none: a
+ * Product Summary's "• Simple Fracture due to Accident" / "Simple Fracture Benefit Limit: S$5,000" above "Arm , Elbow, Wrist
+ * or Ribs 25%" (launch pass 22 Dec: that row was shown beside the Benefit Summary's "(Other Fracture)" S$120,000 as the same
+ * benefit, unnamed, and stayed after the household said "It was a simple fracture"). Read from the nearest line above the
+ * row, within a few lines, that names a kind: exactly one kind there, else none (a definition naming two kinds, "Other
+ * Fracture means a fracture that is not a Simple Fracture", settles nothing). Another table's row that names its own kind
+ * in brackets ("Hip (Other Fracture) 30%") is not a heading and is passed over; a line naming fractures with no kind
+ * ends the search. Any insurer's wording; pure. */
+export function kindAbove(pageText: string, excerpt: string): string | null {
+  const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").replace(/\s+([,.;:])/g, "$1").trim();
+  const first = excerpt.split("\n").map(norm).find((l) => l && !/^[#*^†\s]*$/.test(l));
+  if (!first) return null;
+  const lines = pageText.split("\n");
+  const at = lines.findIndex((l) => norm(l).includes(first));
+  if (at < 0) return null;
+  for (let i = at - 1; i >= Math.max(0, at - 12); i--) {
+    const l = lines[i];
+    if (/\(\s*[A-Za-z-]+(?:\s+fractures?)?\s*\)/i.test(l) && rowFractureKind(l.replace(/\t.*$/, "")) ) continue;
+    const kinds = namedKinds(l);
+    if (kinds.size) return kinds.size === 1 ? [...kinds][0] : null;
+    if (/\bfractures?\b/i.test(l)) return null;
+  }
+  return null;
+}
