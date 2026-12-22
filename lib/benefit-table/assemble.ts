@@ -1674,7 +1674,7 @@ export const NOT_TOLD_WHY = "printed for more than one person on this document, 
  * only the one whose life the row's column or section heading is (headingIsLife; never its own line, which may name a payee);
  * when no one life is the heading, those whose own sum printed on that document is the row's figure; otherwise no one (an empty set). Never by page or position. A row that prints
  * no figure of its own, or one worked out on each person's own sum insured, is every holder's. */
-function whoseRows(documentId: string, b: CheckedBenefit, coverKey: string, covers: PersonCover[], family: FamilyMember[], perPerson: false | "column" | "plain" = false, roleHolders: Set<string> | null = null, sectionColumns: (string | null)[] = [b.column]): Set<string> | undefined {
+function whoseRows(documentId: string, b: CheckedBenefit, coverKey: string, covers: PersonCover[], family: FamilyMember[], perPerson: false | "column" | "plain" = false, roleHolders: Set<string> | null = null, sectionColumns: (string | null)[] = []): Set<string> | undefined {
   // A block or column heading that is a holder's life (Critic #406 X1, J1): only that holder, wherever the document prints
   // covers or none (a benefit summary with one column per person).
   const holders = [...new Set(covers.filter((c) => c.coverKey === coverKey).map((c) => c.personId))];
@@ -1749,7 +1749,9 @@ export function givenNameLife(column: string | null, names: string[], sectionCol
   if (sectionColumns) {
     const heads = [...new Set(sectionColumns.filter((c): c is string => !!c && !!c.trim()).map((c) => c.trim()))];
     const lifeOf = heads.map((h) => givenNameLife(h, names));
-    if (!heads.length || lifeOf.some((x) => !x) || new Set(lifeOf).size !== lifeOf.length) return null;
+    // Two or more headings: a table's one column headed with a word some person's name shares ("Gold" beside Gold Tan) is
+    // not told apart from a plan's (Critic LOW on PR 1127).
+    if (heads.length < 2 || lifeOf.some((x) => !x) || new Set(lifeOf).size !== lifeOf.length) return null;
   }
   if (!column || !/^[\p{L}' .-]+$/u.test(column.trim()) || /\b(?:plans?|options?|tiers?|class|room|ward|adults?|child(?:ren)?|employee|spouse|member)\b/i.test(column)) return null;
   const head = lifeWords(column);
@@ -1775,7 +1777,7 @@ export function otherLifeColumn(column: string | null, person: string, names: st
   const headed = names.filter(isHead);
   // A column headed with a named life's given name alone: that life's, never anyone else's (TE2 round 65 #1).
   if (!headed.length) {
-    const life = givenNameLife(column, names, sectionColumns ?? [column]);
+    const life = givenNameLife(column, names, sectionColumns);
     if (!life || alikeNames(lifeWords(life), own)) return null;
     return `printed in the column headed "${column.trim()}", another person on this document`;
   }

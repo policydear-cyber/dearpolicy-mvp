@@ -112,7 +112,9 @@ test("a plan or tier column is never a life's because a person shares its word (
   assert.equal(otherLifeColumn("Gold", "Mei Lim", names, ["Gold", "Silver"]), null, "Mei keeps the Gold plan's rows");
   assert.equal(givenNameLife("Gold", names, ["Gold", "Mei"]), "gold tan", "every column a life's: the heading is Gold Tan's");
   assert.equal(givenNameLife("Ruby", ["Ruby Tan", "Ruby Lim"], ["Ruby", "Mei"]), null, "a given name two lives share");
-  assert.equal(givenNameLife("Ann", [ANN, CY], ["Ann", "Ann"]), "ann lee", "the same heading twice is still one life");
+  assert.equal(givenNameLife("Ann", [ANN, CY], ["Ann", "Ann"]), null, "one heading only: not told apart from a plan's (Critic LOW)");
+  assert.equal(givenNameLife("Gold", names, ["Gold"]), null);
+  assert.equal(otherLifeColumn("Gold", "Mei Lim", names, ["Gold"]), null);
   assert.equal(givenNameLife("Ann", [ANN, CY], ["Ann", "Cy", "Total"]), null, "a column that is no life beside them");
 });
 test("columns that name no life are untouched: the table is the same with plan or plain headings as before", () => {
