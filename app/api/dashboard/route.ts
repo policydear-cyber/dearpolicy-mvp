@@ -30,7 +30,7 @@ import { lineBenefit } from "@/lib/coverage/line-benefit";
 import { homeCardShowsAmount, pickCoverByName, readablePolicyName } from "@/lib/coverage/home-card";
 import { notRenewedDocumentIds } from "@/lib/policies/policy-dates-load";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
-import { noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments } from "@/lib/coverage/not-started";
+import { datedStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 /** The document's own naming fields, read beside an on-file line or wording (documentName). */
 type OnFileDoc={doc_product:string|null;original_filename:string;doc_insurer:string|null;document_role:string|null;policy_number:string|null;doc_type:string|null};
@@ -258,8 +258,12 @@ export async function GET(request:NextRequest){
   const oneConfirmed=(category:string,row:{count:number;parts?:unknown[];policyNames:string[]}|undefined)=>partial(category)&&!!row&&homeCardShowsAmount({count:row.count,parts:row.parts??null,policyNames:row.policyNames,reviewRequired:conflictCategories.has(category)});
   // A cover whose every document prints a start after today says when it starts, never "Covered" (TE2 round 67 #2).
   const tileDocIds=[...new Set([...tileDocs.docs.values()].flatMap(s=>[...s]))];
-  const startRows=tileDocIds.length?await query<{id:string;effective_date:string|null}>(`SELECT id::text,effective_date::text FROM policies WHERE account_id=$1 AND id=ANY($2::uuid[]) AND ${activePredicate()}`,[accountId,tileDocIds]):{rows:[]};
-  const notStarted=notStartedCategories(tileDocs,new Map(startRows.rows.map(r=>[r.id,r.effective_date])),singaporeDay(new Date()));
+  const today=singaporeDay(new Date());
+  const startRows=tileDocIds.length?await query<StartDocument>(`SELECT id::text,document_role,effective_date::text,policy_number FROM policies WHERE account_id=$1 AND id=ANY($2::uuid[]) AND ${activePredicate()}`,[accountId,tileDocIds]):{rows:[] as StartDocument[]};
+  // Every document of the same printed numbers, superseded ones too: today's schedule superseded by an early renewal still started.
+  const numberKeys=[...new Set(startRows.rows.map(r=>(r.policy_number??"").toLowerCase().replace(/[^a-z0-9]/g,"")).filter(Boolean))];
+  const siblingRows=numberKeys.length?await query<StartDocument>(`SELECT id::text,document_role,effective_date::text,policy_number FROM policies WHERE account_id=$1 AND ${activePredicate()} AND regexp_replace(lower(coalesce(policy_number,'')),'[^a-z0-9]','','g')=ANY($2::text[])`,[accountId,numberKeys]):{rows:[] as StartDocument[]};
+  const notStarted=notStartedCategories(tileDocs,datedStarts(startRows.rows,siblingRows.rows,today),today);
   const categories=COVERAGE_CATEGORIES.map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,sources:statusOf(category)==="covered"?[...(sources.get(category)?.values()??[])]:[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
 
   // The premiums Home counts, from the same computation Payments shows (lib/policies/counted-premiums.ts).

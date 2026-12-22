@@ -7,7 +7,7 @@ for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$|PROXY/i.te
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments } from "@/lib/coverage/not-started";
+import { datedStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
 import { policyDates, type DatedContract } from "@/lib/policies/policy-dates";
 
 let passed = 0; const failures: string[] = [];
@@ -45,10 +45,29 @@ test("N6 Policy dates: a printed start after today is said; a started one is not
   assert.equal(policyDates(c("2027-01-01"), [], [], TODAY).startsText, "1 Jan 2027");
   assert.equal(policyDates(c("2026-12-22"), [], [], TODAY).startsText, undefined);
 });
+test("N8 an early renewal that supersedes today's schedule (same number): Covered (Critic on PR 1136, MED)", () => {
+  const renewal: StartDocument = { id: "r", document_role: "personal_schedule", effective_date: "2027-01-01", policy_number: "HL-4471" };
+  const current: StartDocument = { id: "c", document_role: "personal_schedule", effective_date: "2026-01-01", policy_number: "hl 4471" };
+  const t = tileDocuments(); noteTileDocument(t, "Hospitalisation", "r");
+  assert.equal(notStartedCategories(t, datedStarts([renewal], [renewal, current], TODAY), TODAY).size, 0);
+  const undatedSibling: StartDocument = { ...current, effective_date: null };
+  assert.equal(notStartedCategories(t, datedStarts([renewal], [renewal, undatedSibling], TODAY), TODAY).size, 0, "a sibling with no printed start may be current");
+  const nextYear: StartDocument = { ...current, id: "n", effective_date: "2027-01-01" };
+  assert.equal(notStartedCategories(t, datedStarts([renewal], [renewal, nextYear], TODAY), TODAY).get("Hospitalisation"), "1 Jan 2027", "only future siblings: Starts");
+  const other: StartDocument = { ...current, policy_number: "HL-9999" };
+  assert.equal(notStartedCategories(t, datedStarts([renewal], [renewal, other], TODAY), TODAY).get("Hospitalisation"), "1 Jan 2027", "another number is another policy");
+});
+test("N9 only a schedule or certificate dates the cover (Critic on PR 1136, LOW)", () => {
+  const t = tileDocuments(); noteTileDocument(t, "Travel", "w");
+  for (const role of ["policy_wording", "product_summary", "renewal_notice", null])
+    assert.equal(notStartedCategories(t, datedStarts([{ id: "w", document_role: role, effective_date: "2027-01-01", policy_number: null }], [], TODAY), TODAY).size, 0, String(role));
+  assert.equal(notStartedCategories(t, datedStarts([{ id: "w", document_role: "certificate", effective_date: "2027-01-01", policy_number: null }], [], TODAY), TODAY).get("Travel"), "1 Jan 2027");
+});
 test("N7 source pins: the dashboard notes every tile's documents and sends startsText; Home shows Starts", () => {
   const route = readFileSync("app/api/dashboard/route.ts", "utf8"), page = readFileSync("app/page.tsx", "utf8"), dates = readFileSync("components/home-policy-dates.tsx", "utf8");
   assert.match(route, /const docSource=\(category:string,documentId:string\|null\|undefined,\.\.\.names:\(string\|null\|undefined\)\[\]\)=>\{noteTileDocument\(tileDocs,category,documentId\);/);
   assert.match(route, /for\(const r of rows\)noteTileDocument\(tileDocs,category,/);
+  assert.match(route, /const notStarted=notStartedCategories\(tileDocs,datedStarts\(startRows\.rows,siblingRows\.rows,today\),today\);/);
   assert.match(route, /statusOf\(category\)==="covered"&&notStarted\.has\(category\)\?\{startsText:notStarted\.get\(category\)\}/);
   assert.match(page, /c\.startsText\?<strong className="coverage-status" data-testid="home-cover-starts"><Icon name="clock"\/>Starts \{c\.startsText\}/);
   assert.match(dates, /p\.startsText \? <>Cover from <b>\{p\.startsText\}<\/b> until/);

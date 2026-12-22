@@ -35,3 +35,23 @@ export function notStartedCategories(t: TileDocuments, starts: ReadonlyMap<strin
   }
   return out;
 }
+
+/** The roles whose printed start dates the cover itself: a schedule or certificate. A wording, summary, notice or receipt
+ * prints dates of its own (Critic on PR 1136, LOW), so it never makes a cover not yet started. */
+const DATING_ROLES: ReadonlySet<string> = new Set(["personal_schedule", "schedule", "certificate"]);
+export type StartDocument = { id: string; document_role: string | null; effective_date: string | null; policy_number: string | null };
+const numberKey = (n: string | null) => (n ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** Each tile document's printed start, or null where it cannot say the cover has not started: a role that does not date the
+ * cover, or another document of the same printed policy number (a superseded schedule included) that has started or prints
+ * no start. An early renewal schedule that supersedes today's is not cover that starts later (Critic on PR 1136, MED). `others`:
+ * the household's documents sharing a policy number with the tile documents, superseded ones too. */
+export function datedStarts(docs: StartDocument[], others: StartDocument[], today: number): Map<string, string | null> {
+  const out = new Map<string, string | null>();
+  for (const d of docs) {
+    const key = numberKey(d.policy_number);
+    const startedSibling = !!key && others.some((o) => o.id !== d.id && numberKey(o.policy_number) === key && ((dayOf(o.effective_date) ?? -Infinity) <= today));
+    out.set(d.id, DATING_ROLES.has(d.document_role ?? "") && !startedSibling ? d.effective_date : null);
+  }
+  return out;
+}
