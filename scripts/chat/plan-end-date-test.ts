@@ -149,6 +149,12 @@ async function main() {
       const r = await registryAnswer({ accountId: h.account, question: "When does Malee's car insurance end?", family: h.family, people: h.family });
       assert.ok(!r || !/couldn’t confirm/.test(r.summary), r?.summary);
     });
+    await test("a period label whose date is on the next line is pointed to, never said to print none (Critic on #1162)", async () => {
+      const h = await page("Lotus Motor Type 1 - Policy schedule\nPolicy number LM-2569-7781\nInsured: Mrs. Malee Wongsakul\nPeriod of insurance\n12/09/69 to 12/09/70");
+      const r = await registryAnswer({ accountId: h.account, question: "When does Malee's car insurance end?", family: h.family, people: h.family });
+      assert.ok(r);
+      assert.match(r!.summary, /couldn’t confirm when Malee Wongsakul’s Lotus Motor Type 1 ends from their documents\. Page 1 prints its period; check the dates there\./, r!.summary);
+    });
   } finally {
     for (const a of accounts) await query("DELETE FROM accounts WHERE id=$1", [a]).catch(() => undefined);
   }

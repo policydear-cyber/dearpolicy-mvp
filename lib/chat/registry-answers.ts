@@ -502,10 +502,10 @@ async function registryAnswerInner(args: { accountId: string; question: string; 
     // share only "Lotus") is the one asked about (TE2 #1156 follow-up: it got a generic quote of three title lines).
     if (pointed && pool.length > 1) {
       const asked = new Set(text.toLowerCase().split(/[^\p{L}\p{N}]+/u));
-      // Every word of the plan's name the question repeats, short ones and kind words included ("Lotus CI Care": "ci" and
-      // "care" tell it from "Lotus Family Health"), but never a word any plan is called ("plan", "policy") or a joining word
-      // (TE2 on #1162: Lotus CI Care was left out of "When do Lotus Family, Lotus Motor and Lotus CI Care end?").
-      const hits = (d: Doc) => new Set((d.product ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2 && !NAME_FILLER.test(w) && asked.has(w)));
+      // Every word of the plan's name the question repeats, short ones included ("Lotus CI Care": "ci" tells it from "Lotus
+      // Family Health"; TE2 on #1162), but never a kind word ("critical", "life": a plan of that kind named by fewer of them
+      // would be left out; Critic on #1162), a word any plan is called ("plan", "policy") or a joining word.
+      const hits = (d: Doc) => new Set((d.product ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2 && !NAME_FILLER.test(w) && !COMMON.test(w) && asked.has(w)));
       const best = pool.map(hits).reduce((a, b) => (b.size > a.size ? b : a));
       // A plan is set aside only when every word naming it also names the best one ("Lotus" inside "Lotus Family"): two
       // plans each named by a word of its own ("PRULife Vital Care and AIA Pro Achiever") are both asked about (Critic #1162).
@@ -551,6 +551,11 @@ async function registryAnswerInner(args: { accountId: string; question: string; 
       // No page prints a period (a whole-life plan): said plainly, never the plan's title quoted back as if it answered
       // (TE2 on #1162: "When does Golden Lotus end?" got its title lines). Its pages are not read as saying it never ends.
       // A national scheme or a group plan runs on without a period of its own: the other answers explain it, as before.
+      // A page with a period word whose date is on another line or in a form not read: pointed to, never said to print none
+      // (Critic on #1162).
+      const periodPage = !where ? pageRows.find((r) => r.text.split(/\n/).some((l) => PERIOD.test(l) && !NOT_PLAN_PERIOD.test(l))) : undefined;
+      if (periodPage) return { summary: "DearPolicy couldn’t confirm when " + whose.replace(/^Your /, "your ") + d.title + " " + (starting ? "started" : "ends") + " from " + (owner && !isSelf(owner) ? "their" : "your") + " documents" + ". Page " + periodPage.page_number + " prints its period; check the dates there.",
+        details: [], citations: [{ ...cite(d), chunkId: "page:" + d.id + ":" + periodPage.page_number, pageStart: periodPage.page_number, pageEnd: periodPage.page_number }], personId: null, topic: d.product ?? undefined, keepTopic: true };
       if (!where) return pageRows.length && !/national scheme|\bgroup\b|employee benefits|careshield|eldershield|medishield/i.test([d.insurer, d.kind, d.product, d.role].join(" ")) ? { summary: "DearPolicy couldn’t find " + (starting ? "a start" : "an end") + " date printed for " + whose.replace(/^Your /, "your ") + d.title + " in " + (owner && !isSelf(owner) ? "their" : "your") + " documents.",
         details: [], citations: [], personId: null, topic: d.product ?? undefined, keepTopic: true } : null;
       return { summary: "DearPolicy couldn’t confirm when " + whose.replace(/^Your /, "your ") + d.title + " " + (starting ? "started" : "ends") + " from " + (owner && !isSelf(owner) ? "their" : "your") + " documents" + ". Page " + where.page + " prints its period; check the dates there.",
