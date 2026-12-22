@@ -813,6 +813,8 @@ jobs:
 
       - name: Printed figures rows shown as a table with the page's own headings; no cell moved
         run: npm run simple:printed-table-test
+      - name: A deductible or out-of-pocket maximum in chat is the household's share, never what the plan pays
+        run: npm run simple:share-of-bill-test
 
       - name: "A premium answer to 'how much a year' gets each person's yearly total as Payments counts it (never the model's sum)"
         run: npm run simple:premium-total-test

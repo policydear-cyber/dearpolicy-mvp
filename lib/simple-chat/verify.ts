@@ -37,6 +37,7 @@ import { HOUSEHOLD_CURRENCY_NOTE, householdCurrencyPages } from "@/lib/documents
 import { documentCardTitle } from "@/lib/policies/document-name";
 import { COVER_NOTE, COVER_NOTE_ID, coverNotePattern, isCoverNote, isOldCoverNote } from "@/lib/chat/cover-note";
 import { GENERIC_QUESTION_WHY } from "./plain";
+import { lineLabel, shareOfBill } from "@/lib/coverage/benefit-sum-line";
 
 export const LEFT_OUT_AMOUNT = "I left out an amount I couldn’t find printed in your documents.";
 export const LEFT_OUT_FACT = "I left out a point I couldn’t find in your documents.";
@@ -1798,6 +1799,17 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
   const own = !cur.resolved && printed.currency === "$" && !moneyFiguresIn(found.excerpt).some((f) => f.currency !== "$") ? householdCurrencyFor(household, doc, found.page, value, st.person ?? null) : null;
   if (own) return { ok: true, amount: { value, text: upTo(found.excerpt, printed.raw ? found.excerpt.indexOf(printed.raw) : -1) + formatMoney(SIGN[own] ?? own + " ", value), currencyResolved: true, illustration: false, fromSettings: true } };
   return { ok: true, amount: { value, text: upTo(found.excerpt, printed.raw ? found.excerpt.indexOf(printed.raw) : -1) + formatMoney(cur.sign, value), currencyResolved: cur.resolved, illustration: false } };
+}
+/** Words that already say a figure is the household's own share of a bill. */
+const SAYS_SHARE = /\b(?:deductibles?|excess(?:es)?|co-?pay(?:ments?)?|co-?insurance|out[\s-]of[\s-]pocket|OOP|stop[\s-]loss|you\s+(?:pay|would\s+pay|must\s+pay|have\s+to\s+pay)|your\s+(?:own\s+)?share)\b/i;
+/** The label of the row a figure sits on when that row is the household's own share of a bill, "" when it is one with no
+ * label of its own, and null when it is not one. */
+function shareRowLabel(doc: HouseholdDocument, found: Found, value: number): string | null {
+  const page = doc.pages.find((p) => p.page === found.page);
+  if (!page) return null;
+  const row = rowLine(page.text, found.offset).text;
+  if (!shareOfBill({ evidenceText: row, amount: value })) return null;
+  return lineLabel(row, value).replace(/(?:[A-Z]{1,3}\$|R\$|Rp\.?|RM|€|£|¥|₹|₩|₱|฿|₫|Fr\.|kr\.?|\$|\b[A-Z]{3})?[\s:;,=–—-]*$/u, "").trim();
 }
 /** "Up to " when the quoted words print the figure as a limit ("Up to S$500 per incident", "up to maximum of $500",
  * "funeral expenses of up to $2,000"): a cap is never shown as a plain amount (Evidence Reviewer, 21 Oct: B1, C2, D1, H10). */
@@ -3820,6 +3832,7 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
     const said = `${billPhrase(c.uncovered)} you gave is not shown to be covered by ${c.person}'s documents; only the insurer can confirm.`;
     statements.push({ id: `s${i + 1}-bill`, kind: "not_found", text: said, fullText: said, personName: c.person, amount: null, basis: null, conditions: [], asOf: null, source: null, group: null });
   };
+  const shareCards = new Set<string>();
   checked.forEach((c, i) => {
     if (c.found && !c.amount) {
       const key = `${c.found.docIndex}:${c.found.page}:${squash(c.found.excerpt).text}`;
@@ -3838,6 +3851,15 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
     // A finding left with no words (its only sentence stated money) still shows the bill it says is uncovered (TE #91 Q8).
     if (!text) { uncoveredCard(c, i); return; }
     const conditions = (c.conditions ?? []).map((x) => withoutMoney(withoutQuestions(x, report.questionsLeftOut), report.sentencesLeftOut, read)).filter(Boolean);
+    // A figure on a row that is the household's own share of a bill (a deductible, excess, co-payment or out-of-pocket
+    // maximum, lib/coverage/benefit-sum-line.ts, the rule Coverage uses) is what they pay, never what the plan pays: it
+    // gets no "Up to", and words that do not say it is their share give way to the row's own label (TE2 round 63 #2).
+    const share = c.amount && !c.amount.illustration && doc && c.found ? shareRowLabel(doc, c.found, c.amount.value) : null;
+    if (share != null && c.amount) {
+      shareCards.add(`s${i + 1}`);
+      c.amount = { ...c.amount, text: c.amount.text.replace(/^Up to /, "") };
+      if (!SAYS_SHARE.test(text)) text = share ? `${share}: your own share of the bill, not what the plan pays.` : "Your own share of the bill, not what the plan pays.";
+    }
     let source: AnswerStatement["source"] = null;
     if (c.found && doc) {
       const chunkId = `simple-${doc.policyId}-p${c.found.page}-${i + 1}`;
@@ -3981,7 +4003,7 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
     const forWhom = first?.personName ? ` for ${first.personName}` : "";
     const said = first && !first.text.includes("prints: “") ? ` ${first.text.replace(/\s+$/, "")}` : "";
     bottomLine = first
-      ? `Your documents list ${shownAmounts > 1 ? "these benefits" : "this benefit"}${forWhom}.${said ? said.replace(/([^.!?])$/, "$1.") : ""} ${shownAmounts > 1 ? "The amounts are shown below." : "The amount is shown below."}`
+      ? `Your documents list ${statements.some((x) => x.amount && shareCards.has(x.id)) ? (shownAmounts > 1 ? "these figures" : "this figure") : shownAmounts > 1 ? "these benefits" : "this benefit"}${forWhom}.${said ? said.replace(/([^.!?])$/, "$1.") : ""} ${shownAmounts > 1 ? "The amounts are shown below." : "The amount is shown below."}`
       : statements.length ? "Here is what your documents say." : NO_ANSWER;
   }
   const questions: ChatQuestion[] = question ? [{ id: "simple_question", text: question, type: "text", why: GENERIC_QUESTION_WHY }] : [];
