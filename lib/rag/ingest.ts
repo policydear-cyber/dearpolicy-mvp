@@ -179,7 +179,8 @@ export function premiumPrinted(amount: number | null, currency: string | null, t
   // A Singapore-dollar document that prints its figures without a sign
   // ("Annual premium  1,936.50"): the bare figure counts, unless the document
   // also deals in US dollars.
-  if (bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp("(?<![\\d.,])" + digits + tail + "(?![\\d])").test(flat)) return true;
+  // Never the tail of a space-grouped figure: a reading of 245.80 is not printed by "R1 245,80" (TE2 on #1157).
+  if (bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp("(?<![\\d.,])(?<!\\d )" + digits + tail + "(?![\\d])").test(flat)) return true;
   // Thousands grouped by spaces ("R1 245,80", "R 4 380.00", "1 245,80 EUR"; TE2 on #1157): right after a currency mark that
   // is the premium's own currency (never "USD 1 245,80" or "S$1 245,80" for another currency's premium: round 7), or, as a
   // bare figure under the same rule as above, after a colon, "=" or "(" or at the start; never after a word or a number

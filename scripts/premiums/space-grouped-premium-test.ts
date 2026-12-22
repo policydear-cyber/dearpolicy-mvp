@@ -24,7 +24,9 @@ test("SG2 never after a word or a number, never part of a longer figure, never a
     ["Cover R2 500 000", 2500, "ZAR"], ["Cover R2 500 000", 500000, "ZAR"], ["Premium: R1 245,80", 124580, "ZAR"], ["Policy 12 345 678", 345678, "ZAR"],
     // Another currency's mark, or a bare figure where the document deals in US dollars (round 7; Critic #1157).
     ["Annual premium USD 1 245,80", 1245.8, "SGD"], ["Annual premium: 1 245,80 (all amounts in US$)", 1245.8, "SGD"], ["Premium S$1 245,80", 1245.8, "USD"],
-    ["Premium R1 245,80", 1245.8, "SGD"], ["Premium €1 200", 1200, "ZAR"]] as const)
+    ["Premium R1 245,80", 1245.8, "SGD"], ["Premium €1 200", 1200, "ZAR"],
+    // A reading that dropped the leading group is not the printed figure (TE2 on #1157).
+    ["Contribution R1 245,80", 245.8, "ZAR"], ["Premium: 1 245,80", 245.8, "EUR"]] as const)
     assert.equal(premiumPrinted(amount, currency, text), false, text);
 });
 
