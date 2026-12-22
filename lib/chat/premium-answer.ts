@@ -354,7 +354,7 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
       }
     }
     const missingText = focusMissing.map(({ p, m }) => (args.people.length > 1 ? personName(p.person) + "’s " : "") + m);
-    if (missingText.length) lines.push("No premium could be confirmed from the documents on file for " + (missingText.length > 1 ? missingText.slice(0, -1).join(", ") + " and " + missingText.at(-1) : missingText[0]) +
+    if (missingText.length) lines.push("DearPolicy couldn’t find a confirmed premium in the documents on file for " + (missingText.length > 1 ? missingText.slice(0, -1).join(", ") + " and " + missingText.at(-1) : missingText[0]) +
       ", so DearPolicy can’t say what it costs. The insurer’s premium notice or a statement that shows the premium would.");
     return { summary: lines.join(" "), details, citations, handled: true };
   }
@@ -370,7 +370,7 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
   // A kind of plan asked about that no document on file is ("Jia Hui's ILP"
   // when its statement could not be read): say so, not the household total.
   const askedKind = KIND_WORDS.find(([asks]) => asks.test(args.question));
-  if (!RANKED.test(args.question) && askedKind) return { summary: "No premium for that plan could be confirmed from the documents on file" + (args.people.length === 1 ? " for " + (isSelfP(args.people[0]) ? "you" : personName(args.people[0])) : "") + ", so DearPolicy can’t say what it costs.", details: [] as string[], citations: [] as ChatCitation[], handled: true };
+  if (!RANKED.test(args.question) && askedKind) return { summary: "DearPolicy couldn’t find a confirmed premium for that plan in the documents on file" + (args.people.length === 1 ? " for " + (isSelfP(args.people[0]) ? "you" : personName(args.people[0])) : "") + ", so it can’t say what it costs.", details: [] as string[], citations: [] as ChatCitation[], handled: true };
   const withPremiums = perPerson.filter((p) => p.lines.length);
   const citations: ChatCitation[] = [];
   const details: string[] = [];
@@ -431,9 +431,9 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
     return { summary: (isSelf(args.people[0]) ? "You have" : personName(args.people[0]) + " has") + " no separate premium. " + elsewhereText!.charAt(0).toUpperCase() + elsewhereText!.slice(1) + " Ask about " + elsewhere[0].owner + "’s premiums to see the amount.", details, citations, handled: true };
   }
   if (!withPremiums.length) {
-    summary = family ? "No premium amounts could be confirmed from the documents on file for your household, so DearPolicy can’t total them. A renewal notice or premium receipt shows the premium; upload one and ask again."
+    summary = family ? "DearPolicy couldn’t find confirmed premium amounts in the documents on file for your household, so it can’t total them. A renewal notice or premium receipt shows the premium; upload one and ask again."
       // Round 11: which policy has no premium printed is named ("Kai Ting's PA Guardian"), not only whose.
-      : "No premium amount could be confirmed from the documents on file for " + (isSelf(args.people[0]) ? "you" : personName(args.people[0])) + ((perPerson[0]?.missing ?? []).length ? (isSelf(args.people[0]) ? "r " : "’s ") + [...new Set(perPerson[0].missing)].join(" or ") : "") + ". A renewal notice or premium receipt shows it; upload one and ask again.";
+      : "DearPolicy couldn’t find a confirmed premium amount in the documents on file for " + (isSelf(args.people[0]) ? "you" : personName(args.people[0])) + ((perPerson[0]?.missing ?? []).length ? (isSelf(args.people[0]) ? "r " : "’s ") + [...new Set(perPerson[0].missing)].join(" or ") : "") + ". A renewal notice or premium receipt shows it; upload one and ask again.";
   } else if (!family) {
     const p = withPremiums[0];
     for (const l of p.lines) { details.push(itemText(l)); cite(l); }

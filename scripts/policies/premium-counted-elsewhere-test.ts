@@ -91,7 +91,7 @@ async function main() {
     await test("chat names it as a premium that could not be confirmed, never 'none is printed' (TE2 round 69: a printed premium the checker could not tie to its page lands here too)", async () => {
       const a = await premiumAnswer({ accountId: au.id, people: [child], question: "How much is the premium for the Junior Savings Bond?" });
       const all = a.summary + " " + a.details.join(" ");
-      assert.match(all, /could be confirmed from the documents on file/, all);
+      assert.match(all, /couldn’t find a confirmed premium(?: amount)? in the documents on file/, all);
       assert.doesNotMatch(all, /\bis printed in the documents on file|are printed in the documents on file/, all);
     });
     await test("the policyholder's own total is unchanged", async () => {
