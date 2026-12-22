@@ -1758,6 +1758,8 @@ const NAME_TITLE = /^(?:mr|mrs|ms|miss|mdm|madam|mdme|dr|master|encik|puan|cik|m
 /** One heading's life (see givenNameLife): a bracketed note after the name ("Thanh (Policyholder)", "Mai (Child)") and a
  * title before it ("Mr Thanh") are not part of it (TE2 on PR 1127). */
 function givenNameHead(column: string | null, names: string[]): string | null {
+  // A bracket that names a plan, option, tier or class is never stripped (Critic LOW: "Gold (Plan A)").
+  if (/[(\[][^)\]]*\b(?:plans?|options?|tiers?|class|levels?|packages?)\b/i.test(column ?? "")) return null;
   const bare = (column ?? "").replace(/\([^()]*\)|\[[^\[\]]*\]/g, " ").replace(/\s+/g, " ").trim().replace(NAME_TITLE, "").trim();
   if (!bare || !/^[\p{L}' .-]+$/u.test(bare) || /\b(?:plans?|options?|tiers?|class|room|ward|adults?|child(?:ren)?|employee|spouse|member)\b/i.test(bare)) return null;
   const head = lifeWords(bare);

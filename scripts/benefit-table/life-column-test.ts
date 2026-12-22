@@ -113,6 +113,7 @@ test("given names with a title or a bracketed note are the same lives (TE2 on PR
   assert.equal(givenNameLife("Cy (Child)", [ANN, CY], cols), "cy lee");
   assert.equal(givenNameLife("Ann (Policyholder)", [ANN, CY], ["Ann (Policyholder)", "Cy"]), "ann lee");
   assert.equal(givenNameLife("Dr Lee", [ANN, CY], ["Dr Lee", "Cy"]), null, "a shared family name after a title is nobody's");
+  assert.equal(givenNameLife("Gold (Plan A)", ["Gold Tan", "Silver Lim"], ["Gold (Plan A)", "Silver (Plan B)"]), null, "a bracket naming a plan is kept (Critic LOW)");
   for (const [sign, heads] of [["A$", ["Mr Ann", "Miss Cy"]], ["S$", ["Ann (Policyholder)", "Cy (Child)"]]] as [string, [string, string]][]) {
     const { t } = schedule(sign, heads);
     assert.deepEqual(rows(t, "p1"), [`Accidental death [${heads[0]}] 300000`, `Medical expenses due to accident [${heads[0]}] 3000`], rows(t, "p1").join(" | "));
