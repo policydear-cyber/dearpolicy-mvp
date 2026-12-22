@@ -21,6 +21,11 @@ test("I2 never a percentage, a count, part of a longer figure, or letters inside
   for (const [text, value] of [
     ["Co-insurance CAD 20%", 20], ["Waiting period 30 days (CAD plan)", 30], ["Premium CAD 42.155", 42.15],
     ["Arcade 12", 12], ["Cadence 12 months", 12], ["Monthly premium: 42.15", 42.15],
+    // Acronyms that share a code's letters, and a code elsewhere on the line, never vouch for a figure (Critic #1137).
+    ["Coronary artery disease (CAD) requiring angioplasty: 10% of sum assured, up to 25,000", 25000],
+    ["Insurer registered in Hong Kong SAR. Sum insured 500,000", 500000], ["Sum insured 500,000 (Hong Kong SAR)", 500000],
+    ["Search and rescue (SAR) up to 50,000", 50000], ["CAD 2 vessels narrowed", 2], ["Hong Kong SAR 2023", 2023],
+    ["Use of an AED 1 time", 1], ["INR 3.5 or above", 3.5], ["Cad 100", 100], ["Premium 42.15 cad", 42.15],
   ] as const) assert.equal(moneyPrinted(text, value), false, text);
 });
 
