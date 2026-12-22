@@ -17,7 +17,7 @@ import { type ServerFigure, LEFT_OUT_AMOUNT, LEFT_OUT_FACT, docLabel, childrenSa
 import { CAP_WORDS, POLICY_START } from "./check";
 import { noteMultiple, sameNote, type Multiplier, type RowFacts } from "./multiplier";
 import { withoutChildLimit } from "./child-limit";
-import { kindSettled, kindsForInjury, namedKinds, rowFractureKind } from "./fracture-kind";
+import { KIND_WORDS, kindAbove, kindSettled, kindsForInjury, namedKinds, rowFractureKind } from "./fracture-kind";
 import { dayText, printedDay, singaporeDay } from "./dates";
 import { moneyFiguresIn } from "@/lib/chat/answer-verification";
 import { MONEY_SIGN, anyMoneyFigures, statedCurrencyCode } from "@/lib/format/currency";
@@ -1017,6 +1017,22 @@ const POLICY_ONLY_WORDS = new Set(("what what's whats how much many is are does 
  * person the document is linked to and the table holds a row for is named, never only the one the model picked (live
  * 637c547: a group scheme's hospital cash named one of the two insured people). Each card is that person's own row. */
 export function amountsFromRows(json: unknown, rows: ChatRow[], household: Household, now: Date = new Date(), question = "", earlier: string[] = [], forNobody = false, withheld: WithheldRow[] = []): { json: unknown; report: RowReport } {
+  // A row's kind of fracture: its own name's, else the one its page prints as its table's heading (kindAbove).
+  const kindCache = new Map<string, string | null>();
+  const fractureKindOf = (r: ChatRow): string | null => {
+    if (!kindCache.has(r.id)) {
+      const page = household.documents[r.docIndex]?.pages.find((p) => p.page === r.source.page)?.text;
+      // Only when the row's excerpt is its own line, printing the first word of its name: a page's heading is never read
+      // for a row quoted from elsewhere.
+      const first = /\p{L}{2,}/u.exec(r.benefit)?.[0]?.toLowerCase();
+      const ownLine = !!first && new RegExp(String.raw`(?<!\p{L})${first}(?!\p{L})`, "iu").test(r.source.excerpt);
+      kindCache.set(r.id, rowFractureKind(fullName(r)) ?? (ownLine && /\bfractures?\b/i.test(page ?? "") ? kindAbove(page!, r.source.excerpt) : null));
+    }
+    return kindCache.get(r.id)!;
+  };
+  const pageHeaded = (r: ChatRow) => !rowFractureKind(fullName(r)) && !!fractureKindOf(r);
+  const bones = (r: ChatRow) => bonesOf(r, pageHeaded(r));
+  const bareName = (r: ChatRow) => bareNameOf(r, pageHeaded(r));
   const report: RowReport = { dropped: [], labels: [], days: {}, conditionPoints: [], cards: {} };
   // A condition said as a point of its own, for the rows whose cards it belongs to (dropConditionsOnCards).
   const pointFor = (text: string, condition: string, row: ChatRow) => {
@@ -1132,13 +1148,13 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
     // kind it was (live walk 17 Nov: "broke his arm" led with S$120,000 for an "Other Fracture" alone, while the
     // simple-fracture row for the same bones paid far less). The other kinds' rows for the same bones come with it even
     // when the model gave only one. A kind the household said rules the others out: theirs get no amount.
-    const kind = rowFractureKind(fullName(row));
+    const kind = fractureKindOf((row));
     if (kind) {
       const told = [...earlier].reverse().concat(question);
       const said = kindsForInjury(told), settled = kindSettled(told, household.members.map((m) => m.name));
       // The kinds printed for the same bones: the row's own name's, and the person's other rows for those bones.
       const others = new Set([...namedKinds(fullName(row)), ...rows.filter((o) => o.personId === row.personId && bones(o) === bones(row))
-        .map((o) => rowFractureKind(fullName(o))).filter((k): k is string => !!k)]);
+        .map((o) => fractureKindOf((o))).filter((k): k is string => !!k)]);
       others.delete(kind);
       const who = baseName(row.person);
       // Only a kind the documents print counts as said: "it was compound" says nothing about "Simple" or "Other Fracture".
@@ -1164,7 +1180,7 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
         // them: every kind when none was said, else only the kind said (live 17 Nov: the simple row, printed in the
         // Product Summary, never came beside the Benefit Summary's "Other Fracture" card).
         for (const o of rows) {
-          const k = rowFractureKind(fullName(o));
+          const k = fractureKindOf((o));
           if (!k || k === kind || (settledKind && k !== settledKind) || o.personId !== row.personId || !samePolicy(o, row) || given.has(o.id) || ruledOut.has(o.id) || bones(o) !== bones(row)) continue;
           if (pointed.some((x) => x && x.kind === "amount" && typeof x.row === "string" && x.row.trim().toUpperCase() === o.id)) continue;
           pointed.push({ ...raw, text: o.benefit, row: o.id, rowBenefit: o.benefit, quote: null, conditions: [], multiplierNote: "", alternativeGroup: group });
@@ -1228,7 +1244,7 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
     const companions = rows.filter((o) => o.id !== row.id && !given.has(o.id) && !ruledOut.has(o.id) && o.personId === row.personId && samePolicy(o, row)
       && o.source.documentId !== row.source.documentId && o.qualifier === row.qualifier && sameBenefit(o.benefit, row.benefit)
       // Another kind of fracture is not the same benefit: the kinds are shown, or ruled out, by the fracture rule above.
-      && !(rowFractureKind(fullName(o)) && rowFractureKind(fullName(row)) && rowFractureKind(fullName(o)) !== rowFractureKind(fullName(row)))
+      && !(fractureKindOf((o)) && fractureKindOf((row)) && fractureKindOf((o)) !== fractureKindOf((row)))
       // The same figure printed again adds nothing.
       && !sameFigure(o.figure, row.figure));
     const group = companions.length ? (typeof raw.alternativeGroup === "string" && raw.alternativeGroup.trim() ? raw.alternativeGroup : `same benefit ${row.id}`) : raw.alternativeGroup;
@@ -1408,12 +1424,19 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
   if (alsoIn.length) report.alsoIn = alsoIn;
   const lapsedOfKind = alsoInDocuments(rows, (json as { statements: Record<string, unknown>[] }).statements, new Set(Object.keys(report.cards!)), new Set(ruledOut.keys()), true);
   if (lapsedOfKind.length) report.lapsedOfKind = lapsedOfKind.map((x) => ({ ...x, status: x.status ?? "" }));
-  return { json: { ...(json as object), statements, ...(ask && !(typeof asked === "string" && asked.trim()) ? { question: ask } : {}) }, report };
+  // The kind of fracture decides between the amounts shown, so its question wins over another one the model asked (launch
+  // pass 22 Dec: "when did it happen, was an ambulance used?" was asked while S$1,250 and S$120,000 waited on the kind),
+  // unless the model's own question already asks about the kind.
+  const asksKind = typeof asked === "string" && new RegExp(String.raw`\b(?:${KIND_WORDS})\b`, "i").test(asked) && /\bfractur|\bbreak|\bbroken\b/i.test(asked);
+  return { json: { ...(json as object), statements, ...(ask && !asksKind ? { question: ask } : {}) }, report };
 }
 /** A row's section and benefit together: "Simple Fracture or Other Fracture: Arm, Elbow, Wrist or Ribs (Other Fracture)". */
 const fullName = (r: ChatRow) => [r.section, r.benefit].filter(Boolean).join(": ");
 /** A fracture row's name without its kind: the closing bracket and a leading "... Fracture ...:" heading go. */
-const bareName = (r: ChatRow) => {
+const bareNameOf = (r: ChatRow, pageHeaded = false) => {
+  // A row whose kind its page prints above its table (kindAbove): its section is the page's heading, not its bones; only a
+  // part of it that names a fracture of its own ("Fracture of Leg") stays with the row's own name.
+  if (pageHeaded) return [...(r.section ?? "").split(/\s*:\s*/).filter((p) => /\bfractures?\b/i.test(p)), r.benefit.replace(/\s*\([^()]*\)\s*$/, "")].join(": ").trim() || r.benefit;
   const parts = fullName(r).replace(/\s*\([^()]*\)\s*$/, "").split(/\s*:\s*/);
   // The last part that names a kind ("E. Simple Fracture or Other Fracture", "Simple Fracture due to Accident") is a heading:
   // the bones are what follows it, with any earlier heading that names a fracture of its own ("Fracture of Leg"), never a
@@ -1426,7 +1449,7 @@ const bareName = (r: ChatRow) => {
   return kept.join(": ").trim() || r.benefit;
 };
 /** The bones a fracture row pays for, compared without case or punctuation. */
-const bones = (r: ChatRow) => bareName(r).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const bonesOf = (r: ChatRow, pageHeaded = false) => bareNameOf(r, pageHeaded).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 /** A kind of fracture as the policy names it: "Simple Fracture", "Other Fracture", in quotes. */
 const kindName = (kind: string) => `"${kind.charAt(0).toUpperCase()}${kind.slice(1)} Fracture"`;
 
