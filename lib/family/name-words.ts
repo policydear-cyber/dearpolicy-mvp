@@ -28,15 +28,16 @@ const titleGroup = (n: string) => {
  * round 71 #4: "Mr S. Nkosi" beside "Policyholder: Mr Sipho Nkosi"). Only someone this same document already names in full
  * and has matched: an initial and a surname is how a relative outside the household is usually printed ("Mr S. Nkosi",
  * the father, in a household with only the son Sibusiso; Critic #1159). The printed name has at least one initial and at
- * least one whole word, every word is that person's own or the initial of a word of theirs it leaves out, nobody else the
- * document names fits, and its title is not the other group's from the one the document prints for them ("Mrs S. Nkosi" is
+ * least one whole word, every word is that person's own or the initial of a word of theirs it leaves out, nobody else in
+ * the family fits, and its title is not the other group's from the one the document prints for them ("Mrs S. Nkosi" is
  * never "Mr Sipho Nkosi"). Otherwise null: two who fit, or a name of initials only ("S. N."), is never guessed. */
 export function initialSuggestion<T extends Named & { id: string }>(printedName: string, family: T[], named: { name: string; memberId: string | null }[]): T | null {
   const words = nameWords(printedName);
   if (!words.some((w) => w.length === 1) || !words.some((w) => w.length > 1)) return null;
   const others = named.filter((n) => n.name !== printedName && !!n.memberId);
-  const fit = family.filter((m) => others.some((n) => n.memberId === m.id) && onlyTheirWords(printedName, m));
-  if (fit.length !== 1) return null;
+  // The only one in the whole family it fits (a father and a son both fit "S. Nkosi"; Critic #1159), and named on the document.
+  const fit = family.filter((m) => onlyTheirWords(printedName, m));
+  if (fit.length !== 1 || !others.some((n) => n.memberId === fit[0].id)) return null;
   const member = fit[0];
   const onDocument = others.filter((n) => n.memberId === member.id);
   const mine = titleGroup(printedName);

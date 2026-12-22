@@ -26,7 +26,7 @@ async function main() {
   await query("INSERT INTO accounts(id,name) VALUES($1,$2)", [ACCOUNT, "Test household ZAR"]);
   await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [ACCOUNT, USER]);
   const P: Record<string, string> = {};
-  for (const [name, rel] of [["Sipho Nkosi", "self"], ["Thandi Nkosi", "spouse"], ["Sibusiso Nkosi", "child"]])
+  for (const [name, rel] of [["Sipho Nkosi", "self"], ["Thandi Nkosi", "spouse"], ["Lwazi Nkosi", "child"]])
     P[name] = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,$3) RETURNING id", [ACCOUNT, name, rel])).rows[0].id;
   async function doc(text: string, named: [string, string | null][]) {
     const id = randomUUID();
@@ -38,7 +38,7 @@ async function main() {
   }
   try {
     const funeral = await doc("FUNERAL PLAN\nPolicyholder:  Mr   Sipho Nkosi\nMain member: Mr S. Nkosi\nSpouse: Mrs Thandi Nkosi", [["Mr S. Nkosi", null], ["Mrs Thandi Nkosi", P["Thandi Nkosi"]]]);
-    const father = await doc("FUNERAL PLAN\nMain member: Mr S. Nkosi\nSpouse: Mrs Thandi Nkosi\nChild: Sibusisos Nkosi", [["Mr S. Nkosi", null], ["Mrs Thandi Nkosi", P["Thandi Nkosi"]]]);
+    const father = await doc("FUNERAL PLAN\nMain member: Mr S. Nkosi\nSpouse: Mrs Thandi Nkosi\nChild: Lwazi Nkosiwe", [["Mr S. Nkosi", null], ["Mrs Thandi Nkosi", P["Thandi Nkosi"]]]);
     const allMatched = await doc("Policyholder: Mr Sipho Nkosi", [["Mr Sipho Nkosi", P["Sipho Nkosi"]]]);
     const res = await list(new NextRequest("http://localhost/api/policies"));
     assert.equal(res.status, 200);

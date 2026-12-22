@@ -18,7 +18,7 @@ test("I1 an initial and a surname that fit one person only are offered as that p
 });
 test("I2 never a guess: two who fit, initials only, no initial, or a word that is not theirs", () => {
   assert.equal(initialSuggestion("Mr S. Nkosi", [sipho, { id: "x", display_name: "Sibusiso Nkosi" }], [...all, { name: "Sibusiso Nkosi", memberId: "x" }]), null, "two the document names fit");
-  assert.equal(initialSuggestion("Mr S. Nkosi", [sipho, { id: "x", display_name: "Sibusiso Nkosi" }], all)?.id, "s", "only Sipho is named on the document");
+  assert.equal(initialSuggestion("S. Nkosi", [sipho, { id: "x", display_name: "Sibusiso Nkosi" }], [{ name: "Sipho Nkosi", memberId: "s" }]), null, "a son who fits too: never the father, even if the document names only him (Critic #1159)");
   assert.equal(initialSuggestion("S. N.", [sipho], all), null);
   assert.equal(initialSuggestion("Nkosi", [sipho], all), null, "a surname alone is not an initial match");
   assert.equal(initialSuggestion("Sipho Nkosi", [sipho], all), null, "a whole name is the matcher's, not a suggestion");
