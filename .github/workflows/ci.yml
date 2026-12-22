@@ -463,6 +463,8 @@ jobs:
         run: npm run benefit-table:field-line-sum-test
       - name: On a schedule with one column per person, no person is shown a row from another named person's column
         run: npm run benefit-table:life-column-test
+      - name: A row only for adults is not shown as a child's amount (by date of birth)
+        run: npm run benefit-table:adult-row-child-test
       - name: A row whose label names another insured person of its document is never shown under someone else
         run: npm run benefit-table:dismissed-name-rows-test
       - name: Two policies of one product each list only their own rows on Coverage
