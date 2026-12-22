@@ -27,3 +27,11 @@ export function householdTodosHere<M extends { id: string; policy_count: number 
   const opening = openingPerson(family)?.id ?? null;
   return !opening || activeId === opening;
 }
+
+/** A document's own to-do (its password, or that it couldn't be read) is also listed on the Home of the person it was
+ * uploaded for or is linked to, besides the opening Home: it is theirs to see first (TE2 round 72 #4: a locked file chosen
+ * for Sarah showed only on Wiremu's opening Home). */
+export function documentTodoHere(doc: { upload_choice?: string | null; linked_people?: { id: string }[] }, activeId: string | null | undefined): boolean {
+  if (!activeId) return false;
+  return doc.upload_choice === activeId || (doc.linked_people ?? []).some((l) => l.id === activeId);
+}

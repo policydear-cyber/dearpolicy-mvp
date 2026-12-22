@@ -9,12 +9,13 @@ import { documentCardTitle } from "@/lib/policies/document-name";
 import { waitsForPassword } from "@/lib/documents/upload-problems";
 import { INCOMPLETE_PDF_MESSAGE } from "@/lib/documents/processing-errors";
 import { askExamples } from "@/lib/home/ask-examples";
-import { householdTodosHere } from "@/lib/home/unclaimed-here";
+import { documentTodoHere, householdTodosHere } from "@/lib/home/unclaimed-here";
 
 
 type Policy = {
   id: string; product_name: string | null; original_filename: string | null; insurer?: string | null; document_role?: string | null; policy_number?: string | null; processing_status: string; processing_error?: string | null; created_at?: string | null;
   personal_coverage_confirmed: boolean; detected_people: { name: string; matchedFamilyMemberId: string | null }[];
+  upload_choice?: string | null; linked_people?: { id: string }[];
 };
 type Claim = { id: string; family_member_id: string; conversation_id?: string | null; event_summary: string | null; updated_at: string;
   display?: { label: string; tone: "info" | "waiting" | "ready"; requestedDocuments: string[] } | null };
@@ -75,7 +76,8 @@ export function HomeAttention({ memberId, family = [] }: { memberId?: string; fa
   const items: Item[] = [];
   // The household's own to-dos once, on the Home it opens on; a claim's also on its person's Home.
   const here = householdTodosHere(family, memberId);
-  const all = here ? policies ?? [] : [];
+  // A document's own to-do is also listed on its person's Home (the one it was uploaded for or is linked to).
+  const all = (policies ?? []).filter((p) => here || documentTodoHere(p, memberId));
   // A locked PDF only waits for its password: that is its step, never "try again or upload a clearer copy" (TE2 round 31 #2).
   const locked = all.filter((p) => waitsForPassword(p));
   const failed = all.filter((p) => p.processing_status === "failed" && !waitsForPassword(p));
@@ -91,7 +93,7 @@ export function HomeAttention({ memberId, family = [] }: { memberId?: string; fa
       : failed.length === 1
       ? `Answers can’t use it until it is read. ${canManage ? "You can" : "The household owner can"} try again or upload a clearer copy.`
       : `Answers can’t use them until they are read. ${canManage ? "You can" : "The household owner can"} try again or upload clearer copies.` });
-  const names = all.filter((p) => p.personal_coverage_confirmed && p.processing_status === "ready")
+  const names = (here ? all : []).filter((p) => p.personal_coverage_confirmed && p.processing_status === "ready")
     .flatMap((p) => p.detected_people.filter((n) => !n.matchedFamilyMemberId && !notFamily.includes(`${p.id}:${n.name}`)).map((n) => ({ policy: p, name: n.name })));
   // Saying who a printed name is belongs to the household owner (components/household-role): not a member's to-do.
   if (names.length && canManage) items.push({ key: "names", tone: "info", href: `/policies#doc-${names[0].policy.id}`, action: "Confirm",

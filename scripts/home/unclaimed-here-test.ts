@@ -2,7 +2,7 @@
  * Made-up people. Run: node --import tsx scripts/home/unclaimed-here-test.ts */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { householdTodosHere, unclaimedOnHome } from "@/lib/home/unclaimed-here";
+import { documentTodoHere, householdTodosHere, unclaimedOnHome } from "@/lib/home/unclaimed-here";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -48,8 +48,17 @@ test("U6 the household's to-dos (passwords, unread documents, names to confirm) 
   const page = readFileSync("app/page.tsx", "utf8");
   assert.match(page, /<HomeAttention memberId=\{active\?\.id\} family=\{data\?\.family\?\?\[\]\}\/>/);
   const box = readFileSync("components/home-attention.tsx", "utf8");
-  assert.match(box, /const all = here \? policies \?\? \[\] : \[\];/);
+  assert.match(box, /const all = \(policies \?\? \[\]\)\.filter\(\(p\) => here \|\| documentTodoHere\(p, memberId\)\);/);
+  assert.match(box, /const names = \(here \? all : \[\]\)\.filter\(/);
   assert.match(box, /if \(!here && c\.family_member_id !== memberId\) continue;/);
+});
+
+test("U7 a document's own to-do is also on its person's Home: uploaded for them or linked to them (TE2 round 72 #4)", () => {
+  assert.equal(documentTodoHere({ upload_choice: "s" }, "s"), true);
+  assert.equal(documentTodoHere({ upload_choice: null, linked_people: [{ id: "s" }] }, "s"), true);
+  assert.equal(documentTodoHere({ upload_choice: "s" }, "c"), false);
+  assert.equal(documentTodoHere({ upload_choice: "not_sure" }, "c"), false);
+  assert.equal(documentTodoHere({ upload_choice: "s" }, null), false);
 });
 
 for (const f of failures) console.error("FAIL", f);
