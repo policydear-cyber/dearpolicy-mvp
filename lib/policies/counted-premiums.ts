@@ -26,6 +26,8 @@ export type CountedPremiums = { monthly: number | null; annual: number | null; c
   employerPaidOnly?: boolean;
   /** The one line Premiums shows for a person whose only premiums the employer pays (premium-summary.ts employerPaidLine). */
   employerPaidLine?: string;
+  /** Beside premiums of their own, the plain line for premiums an employer (or school …) pays (premium-summary.ts). */
+  paidByOthersLine?: string;
   /** Premiums whose document starts after today (PremiumSummary.upcoming): never in the totals; the chat names each as the
    * next premium (lib/simple-chat/current-premium.ts). */
   upcoming?: CountedPremium[] };
@@ -68,6 +70,7 @@ export async function countedPremiums(accountId: string, member: ClaimPerson, ta
   return { monthly: one?.monthly ?? (none ? 0 : null), annual: one?.annual ?? (none ? 0 : null), currency: one?.currency ?? null, totals: list, items, oneOff: summary.oneOff.map((i) => ({ ...i, source: premiumSourceKind(i) })),
     ...(summary.upcoming?.length ? { upcoming: summary.upcoming.map((i) => ({ ...i, source: premiumSourceKind(i) })) } : {}),
     cashAnnual: summary.cashAnnual, medisaveAnnual: summary.medisaveAnnual, missing: summary.missing, countedElsewhere: summary.countedElsewhere ?? [], ...(summary.elsewhereNote ? { elsewhereNote: summary.elsewhereNote } : {}), complete: summary.complete && !unstated.length,
+    ...(summary.paidByOthersLine ? { paidByOthersLine: summary.paidByOthersLine } : {}),
     note: [summary.note, unstatedNote].filter(Boolean).join(" ") || null, uploadCanHelp: summary.uploadCanHelp === true,
     ...(summary.employerPaidOnly ? { employerPaidOnly: true } : {}), ...(summary.employerPaidLine && !unstatedNote ? { employerPaidLine: summary.employerPaidLine } : {}) };
 }
