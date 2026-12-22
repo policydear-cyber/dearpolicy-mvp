@@ -17,7 +17,8 @@ test("I1 an initial and a surname that fit one person only are offered as that p
   assert.equal(initialSuggestion("Tan W J", [{ id: "w", display_name: "Tan Wei Jie" }], all)?.id, "w");
 });
 test("I2 never a guess: two who fit, initials only, no initial, or a word that is not theirs", () => {
-  assert.equal(initialSuggestion("Mr S. Nkosi", [sipho, { id: "x", display_name: "Sibusiso Nkosi" }], all), null);
+  assert.equal(initialSuggestion("Mr S. Nkosi", [sipho, { id: "x", display_name: "Sibusiso Nkosi" }], [...all, { name: "Sibusiso Nkosi", memberId: "x" }]), null, "two the document names fit");
+  assert.equal(initialSuggestion("Mr S. Nkosi", [sipho, { id: "x", display_name: "Sibusiso Nkosi" }], all)?.id, "s", "only Sipho is named on the document");
   assert.equal(initialSuggestion("S. N.", [sipho], all), null);
   assert.equal(initialSuggestion("Nkosi", [sipho], all), null, "a surname alone is not an initial match");
   assert.equal(initialSuggestion("Sipho Nkosi", [sipho], all), null, "a whole name is the matcher's, not a suggestion");
@@ -36,7 +37,8 @@ test("I4 only someone the document already names in full and has matched, never 
 });
 test("I3 Documents offers it beside the choice and links only when tapped", () => {
   const page = readFileSync("app/policies/page.tsx", "utf8");
-  assert.match(page, /const suggested = initialSuggestion\(person\.name, family, policy\.detected_people\.map\(\(p\) => \(\{ name: p\.name, memberId: p\.matchedFamilyMemberId \}\)\)\); return suggested \? <button type="button" className="button secondary" data-testid="initial-suggestion" onClick=\{\(\) => void linkPerson\(policy\.id, person\.name, suggested\.id\)\}>/);
+  assert.match(page, /return \[\.\.\.policy\.detected_people\.map\(\(p\) => \(\{ name: p\.name, memberId: p\.matchedFamilyMemberId \}\)\), \.\.\.onPages\];/);
+  assert.match(page, /const suggested = initialSuggestion\(person\.name, family, namedOnDocument\(policy, family\)\); return suggested \? <button type="button" className="button secondary" data-testid="initial-suggestion" onClick=\{\(\) => void linkPerson\(policy\.id, person\.name, suggested\.id\)\}>/);
 });
 
 for (const f of failures) console.error("FAIL", f);
