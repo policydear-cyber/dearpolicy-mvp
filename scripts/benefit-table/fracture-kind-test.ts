@@ -143,6 +143,9 @@ test("kindAbove: the nearest heading naming one kind; two kinds, a bare fracture
   assert.equal(kindAbove(["Simple Fracture Benefit Limit: S$5,000", "Arm 25%", "Dislocation Benefit Limit: S$3,000", "Shoulder 20%"].join("\n"), "Shoulder 20%"), null);
   assert.equal(kindAbove(["Simple Fracture Benefit Limit: S$5,000", "Arm 25%", "Dislocation Benefit Limit: S$3,000", "Shoulder 20%"].join("\n"), "Arm 25%"), "simple");
   assert.equal(kindAbove(["Simple Fracture\t5,000", "Other Fracture\t120,000", "Arm, Elbow\t25%"].join("\n"), "Arm, Elbow\t25%"), null);
+  // TE2 on #1110: another treatment's heading ends it; a grouping of body parts does not.
+  assert.equal(kindAbove(["Simple Fracture Benefit Limit: S$5,000", "Arm 25%", "Outpatient Treatment", "Physiotherapy 10%"].join("\n"), "Physiotherapy 10%"), null);
+  assert.equal(kindAbove(["Simple Fracture Benefit Limit: S$5,000", "Upper limbs", "Arm 25%"].join("\n"), "Arm 25%"), "simple");
 });
 test("a settled kind is for this injury and person only, and is taken back by any doubt or other kind (Critic on #520)", () => {
   const M = ["Rowan Hartley", "Amy Hartley-Lim", "Charmaine Ong", "Desmond Tan"];

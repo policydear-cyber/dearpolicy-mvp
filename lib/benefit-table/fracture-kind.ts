@@ -148,6 +148,7 @@ export function kindAbove(pageText: string, excerpt: string): string | null {
 /** The kind the nearest heading above line `at` names (kindAbove). A line naming another benefit or limit ("Dislocation
  * Benefit Limit: S$3,000") ends the search; so does a kind printed with its own figure and no heading word ("Simple
  * Fracture 5,000", a list of kinds, not a heading). */
+const TREATMENT = /\b(?:outpatient|inpatient|treatments?|physiotherap\w*|dental|hospital\w*|surg\w*|ambulance|burns?|dislocat\w*|death|disab\w*|disablement|medical|expenses?|cash|allowance|reimburse\w*|recuperat\w*|rehabilitat\w*|funeral|education|transport\w*|therap\w*|consultation|clinic)\b/i;
 function headingKind(lines: string[], at: number): string | null {
   for (let i = at - 1; i >= Math.max(0, at - 12); i--) {
     const l = lines[i];
@@ -158,6 +159,9 @@ function headingKind(lines: string[], at: number): string | null {
     if (kinds.size) return kinds.size === 1 && headingWord ? [...kinds][0] : null;
     if (/\bfractures?\b/i.test(l)) return null;
     if (/\b(?:benefits?|limits?)\b/i.test(l)) return null;
+    // A figure-less heading naming another treatment or benefit ("Outpatient Treatment", "Burns") starts another table
+    // (TE2 on #1110); a grouping of body parts ("Upper limbs") does not.
+    if (!/\d/.test(l) && TREATMENT.test(l)) return null;
   }
   return null;
 }
