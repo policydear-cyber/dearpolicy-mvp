@@ -312,10 +312,10 @@ const SELF_PAYS_ANY = /\b(?:own\s+(?:cost|expense|account)|your\s+(?:cost|expens
  * "Surgical fees up to S$5,000" says nothing about who pays the premium. */
 const PASSED_ON = /\b(?:reimburs\w*|refund\w*|recharg\w*|recover\w*|recoup\w*|dues|levy|levies|subscriptions?|bill\w*|charged\s+to|passed\s+on|on\s+behalf|included\s+in|parents?|students?|members')(?![\w'])/i;
 /** Fees, tuition and charges pass the premium on only in a sentence about the premium itself or naming the payer: "The cost
- * of hospital fees is covered" is a benefit (second Critic #1131). */
+ * of hospital fees is covered" and "Lost school fees: up to £500 a term" are benefits (Critic, TE2 #1131). */
 const PASSED_ON_FEES = /\b(?:fees?|tuition|charge[sd]?)\b/i;
 const PREMIUM_WORDS = /\b(?:premiums?|contributions?)\b/i;
-const PREMIUM_OR_COST = /\b(?:premiums?|contributions?|cost)\b/i;
+const PREMIUM_OR_COST = /\b(?:premiums?|contributions?)\b|\b(?:the|this|its)\s+cost\b/i; // never "up to cost", "at cost"
 /** A premium amount anywhere else in the document (PDF tables split label and figure across lines): "Premium for dependants:
  * S$420 a year", "Dependant cover: S$35 per month", "Top-up premium S$200 is deducted via GIRO" (TE2 #956). */
 // Any lettered or symbol currency, not only Singapore's: a UK school's "Dependant cover: £35 per month" vetoes too (TE2 round 66).
@@ -367,7 +367,7 @@ export function premiumPayer(text: string): string | null {
   // The premium passed back to the household, in a sentence about the premium or its cost, or one naming a payer.
   const payerWords = new Set(lines.map((s) => EMPLOYER_PAYS.exec(s)?.[1]?.toLowerCase().split(/\s+/).pop()).filter((x): x is string => !!x));
   const namesPayer = (s: string) => [...payerWords].some((w) => new RegExp(`\\b${w}\\b`, "i").test(s));
-  if (lines.some((s) => ((PREMIUM_OR_COST.test(s) || namesPayer(s)) && PASSED_ON.test(s)) || ((PREMIUM_WORDS.test(s) || namesPayer(s)) && PASSED_ON_FEES.test(s)))) return null;
+  if (lines.some((s) => ((PREMIUM_OR_COST.test(s) || namesPayer(s)) && PASSED_ON.test(s)) || (PREMIUM_WORDS.test(s) && PASSED_ON_FEES.test(s)))) return null;
   // Every line that names a payer names the same one: two payers on one document is not said plainly.
   const payers = new Set(lines.map((s) => EMPLOYER_PAYS.exec(s)?.[1]).filter((x): x is string => !!x).map((x) => x.toLowerCase().replace(/\s+/g, " ").replace(/^(?:plan|scheme) sponsor$/, "scheme sponsor").replace(/^sponsor$/, "scheme sponsor").replace(/^trade union$/, "union")));
   return payers.size === 1 ? [...payers][0] : null;
