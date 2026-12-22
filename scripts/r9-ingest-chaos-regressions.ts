@@ -154,6 +154,7 @@ async function unitControls() {
   assert.equal(FC.dateFitsRole(ageEnd("Child cover to age 25 (14 June 2040)"), "2040-06-14", "end"), false, "a child's cover age is not the policy's end (Critic, PR 1126)");
   assert.equal(FC.dateFitsRole(ageEnd("Spouse cover until age 65 (14 June 2052)"), "2052-06-14", "end"), false, "nor a spouse's");
   assert.equal(FC.dateFitsRole(ageEnd("Pays till age 65 (14 June 2052)"), "2052-06-14", "end"), false, "a pay term in other words");
+  assert.equal(FC.dateFitsRole(ageEnd("Income payable to age 65 (14 June 2052)"), "2052-06-14", "end"), true, "income payable to age 65 (TE2 on PR 1126)");
   assert.equal(FC.onlyPrintedAsGroupNumber(pages, "GP-88123"), true);
   assert.equal(FC.namePrinted("NOTICE OF LAPSE - ASSURETERM 65", "NOTICE OF LAPSE - ASSURETE"), false, "a cut-off word is not the printed name");
   assert.equal(FC.namePrinted("SAFEGUARD JUNIOR PERSONAL ACCIDENT - POLICY SCHEDULE", "SafeGuard Junior PA"), true, "an abbreviation the page spells out");

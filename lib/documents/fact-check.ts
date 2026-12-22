@@ -204,7 +204,7 @@ const DATE_LABELS: [Exclude<PrintedDateKind, "unlabelled">, RegExp][] = [
  * age a cover or its benefit ends at is part of its end label, never a date-of-birth label. Only after an end word (or "to"
  * right after a cover, policy, term or benefit word), and never on a premium's own term ("Premium payable to age 65",
  * "Pay term: until age 65"): TE2 round 64, accuracy loop #1123 cases. "Child covered to age 25 (date)" is not an end. */
-const AGE_AT_END = /(\b(?:ends?|ending|expir\w*|until|till|(?:cover|policy|term|benefits?(?:\s+payable)?)\s*:?\s*to)\b(?:\s*:)?[^.;:\n]{0,24}?)\bage\s+\d{1,3}\b/gi;
+const AGE_AT_END = /(\b(?:ends?|ending|expir\w*|until|till|(?:cover|policy|term|(?:benefits?|income)(?:\s+payable)?)\s*:?\s*to)\b(?:\s*:)?[^.;:\n]{0,24}?)\bage\s+\d{1,3}\b/gi;
 const PREMIUM_TERM = /\b(?:premiums?|contributions?|payments?|pay(?:ing)?\s+term|pays?)\b/i;
 /** A child's, dependant's or spouse's own cover age ("Child cover to age 25 (date)") is not the policy's end (Critic, PR 1126). */
 const OTHER_LIFE_TERM = /\b(?:child(?:ren)?|kids?|dependants?|dependents?|spouses?|partners?)\b/i;
