@@ -58,8 +58,15 @@ test("L4c a rider's status line, with or without a blank line between, on its ow
 });
 test("L4d TE2 on PR 1142: a possibility or condition is not a lapse; a reinstatement in the same document wins", () => {
   for (const text of ["Your policy may be lapsed on 15/10/2026 if the premium remains unpaid.", HEAD + "Policy status: Lapsed on 15/10/2026 if the premium is not paid\n",
-    "The policy will be lapsed on 15 October 2026 unless the premium is paid.", HEAD + "Benefit limit: RM 50,000 per year\nStatus: Lapsed on 15 October 2026\n"])
+    "The policy will be lapsed on 15 October 2026 unless the premium is paid."])
     assert.notEqual(st(text).state, "lapsed", text);
+  // The policy's own benefit rows above a bare status are its schedule, not a part's: lapsed, as the pages say
+  // (printedPolicyLapse, PR 1146). A benefit heading with no figure ("Hospital Income Benefit") is still that benefit's.
+  assert.equal(st(HEAD + "Benefit limit: RM 50,000 per year\nStatus: Lapsed on 15 October 2026\n").state, "lapsed");
+  assert.notEqual(st(HEAD + "Hospital Income Benefit\nDaily benefit RM200\nStatus: Lapsed on 15 October 2026\n").state, "lapsed");
+  // An optional or additional benefit's row, with its figure, is that benefit's status (TE2 on PR 1167).
+  for (const row of ["Optional benefit: Hospital Cash RM 100 a day", "Additional Benefit: Accidental death RM 100,000", "Optional Benefit: Waiver of premium"])
+    assert.notEqual(st(HEAD + row + "\nStatus: Lapsed on 15 October 2026\n").state, "lapsed", row);
   const r = st("Your policy lapsed on 15 October 2026.\nThe policy was reinstated with effect from 1 December 2026.");
   assert.equal(r.state, "reinstated"); assert.equal(r.lapsedPrinted, "15 October 2026");
   assert.equal(st("Your policy lapsed on 15 October 2026.\nPolicies reinstated on 1 January 2027 need a health form.").state, "lapsed", "terms for policies in general (Critic)");
