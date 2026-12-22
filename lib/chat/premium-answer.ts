@@ -324,7 +324,7 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
   };
   // Round 7: "What premium do we pay for Jia Hui's ILP?", "LifeShield premium
   // now", "careshield premium how much" ask about ONE plan. Answer that plan
-  // -- or say plainly that no premium is printed for it -- instead of the
+  // -- or say plainly that no premium could be confirmed for it (printed but not tied to its page counts too: TE2 round 69) -- instead of the
   // household's whole bill with other people's premiums in it.
   const missingTypes = new Map<string, string | null>();
   const allMissing = [...new Set(perPerson.flatMap((p) => p.missing))];
@@ -354,7 +354,7 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
       }
     }
     const missingText = focusMissing.map(({ p, m }) => (args.people.length > 1 ? personName(p.person) + "’s " : "") + m);
-    if (missingText.length) lines.push("No premium is printed in the documents on file for " + (missingText.length > 1 ? missingText.slice(0, -1).join(", ") + " and " + missingText.at(-1) : missingText[0]) +
+    if (missingText.length) lines.push("No premium could be confirmed from the documents on file for " + (missingText.length > 1 ? missingText.slice(0, -1).join(", ") + " and " + missingText.at(-1) : missingText[0]) +
       ", so DearPolicy can’t say what it costs. The insurer’s premium notice or a statement that shows the premium would.");
     return { summary: lines.join(" "), details, citations, handled: true };
   }
@@ -370,7 +370,7 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
   // A kind of plan asked about that no document on file is ("Jia Hui's ILP"
   // when its statement could not be read): say so, not the household total.
   const askedKind = KIND_WORDS.find(([asks]) => asks.test(args.question));
-  if (!RANKED.test(args.question) && askedKind) return { summary: "No premium for that plan is printed in the documents on file" + (args.people.length === 1 ? " for " + (isSelfP(args.people[0]) ? "you" : personName(args.people[0])) : "") + ", so DearPolicy can’t say what it costs.", details: [] as string[], citations: [] as ChatCitation[], handled: true };
+  if (!RANKED.test(args.question) && askedKind) return { summary: "No premium for that plan could be confirmed from the documents on file" + (args.people.length === 1 ? " for " + (isSelfP(args.people[0]) ? "you" : personName(args.people[0])) : "") + ", so DearPolicy can’t say what it costs.", details: [] as string[], citations: [] as ChatCitation[], handled: true };
   const withPremiums = perPerson.filter((p) => p.lines.length);
   const citations: ChatCitation[] = [];
   const details: string[] = [];
@@ -410,7 +410,7 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
     const label = (x: { p: (typeof perPerson)[number]; l: Line }) => (x.l.item.product_name ?? x.l.docName ?? "A policy") + (family ? " (" + personName(x.p.person) + ")" : "");
     for (const x of sorted) { details.push((family ? personName(x.p.person) + " · " : "") + itemText(x.l)); cite(x.l); }
     // Round 10: none of the plans asked about prints a premium (or none is theirs): said, never a crash.
-    summary = !top ? "None of the plans you asked about has a premium printed in " + (family ? "your household’s" : isSelf(args.people[0]) ? "your" : personName(args.people[0]) + "’s") + " documents, so they can’t be compared."
+    summary = !top ? "None of the plans you asked about has a premium confirmed from " + (family ? "your household’s" : isSelf(args.people[0]) ? "your" : personName(args.people[0]) + "’s") + " documents, so they can’t be compared."
       : "Of the premiums printed in " + (family ? "your household’s" : isSelf(args.people[0]) ? "your" : personName(args.people[0]) + "’s") + " documents, the " + (most ? "highest" : "lowest") + " is " + label(top) + " at " + money(top.l.item.annual, top.l.item.currency) + " a year.";
     if (notCounted.length) details.push("Not compared: " + notCounted.join("; ") + ".");
     return { summary, details, citations, handled: true };
@@ -431,9 +431,9 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
     return { summary: (isSelf(args.people[0]) ? "You have" : personName(args.people[0]) + " has") + " no separate premium. " + elsewhereText!.charAt(0).toUpperCase() + elsewhereText!.slice(1) + " Ask about " + elsewhere[0].owner + "’s premiums to see the amount.", details, citations, handled: true };
   }
   if (!withPremiums.length) {
-    summary = family ? "No premium amounts are printed in the documents on file for your household, so DearPolicy can’t total them. A renewal notice or premium receipt shows the premium; upload one and ask again."
+    summary = family ? "No premium amounts could be confirmed from the documents on file for your household, so DearPolicy can’t total them. A renewal notice or premium receipt shows the premium; upload one and ask again."
       // Round 11: which policy has no premium printed is named ("Kai Ting's PA Guardian"), not only whose.
-      : "No premium amount is printed in the documents on file for " + (isSelf(args.people[0]) ? "you" : personName(args.people[0])) + ((perPerson[0]?.missing ?? []).length ? (isSelf(args.people[0]) ? "r " : "’s ") + [...new Set(perPerson[0].missing)].join(" or ") : "") + ". A renewal notice or premium receipt shows it; upload one and ask again.";
+      : "No premium amount could be confirmed from the documents on file for " + (isSelf(args.people[0]) ? "you" : personName(args.people[0])) + ((perPerson[0]?.missing ?? []).length ? (isSelf(args.people[0]) ? "r " : "’s ") + [...new Set(perPerson[0].missing)].join(" or ") : "") + ". A renewal notice or premium receipt shows it; upload one and ask again.";
   } else if (!family) {
     const p = withPremiums[0];
     for (const l of p.lines) { details.push(itemText(l)); cite(l); }
@@ -468,7 +468,7 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
   const counted = new Set(withPremiums.flatMap((p) => p.lines.map((l) => l.item.product_name ?? l.docName ?? "")));
   const missing = [...new Set(perPerson.flatMap((p) => p.missing))].filter((m) => !counted.has(m) && !notCounted.some((n) => n.startsWith(m + " — ")));
   if (notCounted.length && withPremiums.length) details.push("Not included: " + [...new Set(notCounted)].join("; ") + ".");
-  if (missing.length && withPremiums.length) details.push("Not included: " + missing.slice(0, 4).join(", ") + (missing.length > 4 ? " and " + (missing.length - 4) + " more" : "") + " — no premium is printed in the documents on file for " + (missing.length === 1 ? "it" : "them") + ".");
+  if (missing.length && withPremiums.length) details.push("Not included: " + missing.slice(0, 4).join(", ") + (missing.length > 4 ? " and " + (missing.length - 4) + " more" : "") + " — no premium could be confirmed from the documents on file for " + (missing.length === 1 ? "it" : "them") + ".");
   if (elsewhereText && withPremiums.length && !family) details.push(elsewhereText.charAt(0).toUpperCase() + elsewhereText.slice(1));
   return { summary, details, citations, handled: true };
 }

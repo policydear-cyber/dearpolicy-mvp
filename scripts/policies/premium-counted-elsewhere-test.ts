@@ -88,6 +88,12 @@ async function main() {
       const s = await summarisePremiums(au.id, child);
       assert.deepEqual(s.missing, ["Junior Savings Bond"]);
     });
+    await test("chat names it as a premium that could not be confirmed, never 'none is printed' (TE2 round 69: a printed premium the checker could not tie to its page lands here too)", async () => {
+      const a = await premiumAnswer({ accountId: au.id, people: [child], question: "How much is the premium for the Junior Savings Bond?" });
+      const all = a.summary + " " + a.details.join(" ");
+      assert.match(all, /could be confirmed from the documents on file/, all);
+      assert.doesNotMatch(all, /\bis printed in the documents on file|are printed in the documents on file/, all);
+    });
     await test("the policyholder's own total is unchanged", async () => {
       const s = await summarisePremiums(au.id, mum);
       assert.equal(Math.round(s.annual * 100) / 100, 4953.6);
@@ -171,7 +177,7 @@ async function main() {
     await test("the chat answer for the child says whose policy pays, never that no premium is printed", async () => {
       const a = await premiumAnswer({ accountId: gb.id, people: [son], question: "How much do we pay for Tobi's insurance?" });
       assert.match(a.summary, /Tobi Okafor has no separate premium\. Family Health Plan is paid under Amara Okafor’s policy/);
-      assert.doesNotMatch(a.summary, /No premium amount is printed/);
+      assert.doesNotMatch(a.summary, /No premium amount (?:is printed|could be confirmed)/);
     });
     // TE pr721: every note that lists left-out premiums counts those beyond the fourth, at its own call site.
     const big = await household("Test household many left-out premiums");
