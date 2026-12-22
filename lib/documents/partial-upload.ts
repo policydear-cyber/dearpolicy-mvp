@@ -20,3 +20,25 @@ export function partialPageLine(p: PartialPage, canManage: boolean): string {
   const which = `This is page ${p.page} of ${p.of} of a document.`;
   return canManage ? `${which} Upload the whole document so its cover can be shown.` : `${which} The household owner can upload the whole document so its cover can be shown.`;
 }
+
+/** The other end: the last stored page prints "Page 1 of 2", so the pages after it were never uploaded (TE2 round 63 #3:
+ * an accident schedule's page 1 showed as the whole plan, while its schedule of losses on page 2 was missing). Shown for
+ * any document, a person's own included, since the missing pages may list more of their cover. Pure. */
+export type MissingPages = { last: number; of: number } | { continued: true };
+/** Postgres pattern (with '~*') for a page that says it goes on ("Continued on page 2", "continued overleaf", "continued on
+ * the next page"): on the LAST stored page, the next one was never uploaded. */
+export const CONTINUED_SQL = "\\mcontinued[ \\t]+(?:on[ \\t]+(?:the[ \\t]+)?(?:next[ \\t]+page|page[ \\t]+\\d{1,3}|reverse(?:[ \\t]+side)?|back)|overleaf)\\M";
+export function missingLaterPages(mark: readonly (string | null)[] | null | undefined, storedPages: number | null | undefined, continued = false): MissingPages | null {
+  if (!mark || mark.length < 2) return continued ? { continued: true } : null;
+  const last = Number(mark[0]), of = Number(mark[1]);
+  if (!Number.isInteger(last) || !Number.isInteger(of) || last < 1 || of <= last || of > 999) return null;
+  // The printed page number must be the last stored page's own, so a re-paginated pack ("Page 1 of 2" on the 5th of 5 pages
+  // of a bundle) never claims pages are missing.
+  if (storedPages != null && storedPages !== last) return null;
+  return { last, of };
+}
+
+export function missingLaterPagesLine(p: MissingPages, canManage: boolean): string {
+  const which = "continued" in p ? "This copy stops before the document ends; later pages may list more cover." : `This copy stops at page ${p.last} of ${p.of}; later pages may list more cover.`;
+  return canManage ? `${which} Upload the whole document.` : `${which} The household owner can upload the whole document.`;
+}
