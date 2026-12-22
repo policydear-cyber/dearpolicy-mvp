@@ -29,6 +29,11 @@ const nameKey = (value: string) => norm(value).replace(/[^a-z0-9]+/g, " ").trim(
 // Figures
 // ---------------------------------------------------------------------------
 const CURRENCY_MARK = String.raw`(?:S\$|SG\$|US\$|HK\$|A\$|(?<![A-Za-z])(?:SGD|USD|HKD|AUD|RM|MYR|PHP|EUR|GBP)(?![A-Za-z])|₱|€|£|\$)`;
+/** The everyday Philippine peso mark, a capital "P" right before a figure ("P150,000", "P 1,500.00"; TE2 on PR 1101:
+ * an HMO certificate's cover was never confirmed). Case-sensitive, never inside a word or a number, and only before a
+ * figure grouped in thousands or printed with centavos, so "P1", "P.12" or "Plan 2" (a page, a part, a plan) is never one, nor a P labelled by the word before it ("Page P1,000",
+ * "Part P 1,500.00"; Critic on PR 1104). */
+const PESO_P = String.raw`(?<![A-Za-z0-9.,])(?<!\b(?:[Pp]age|[Pp]art|[Ss]ection|[Pp]lan|[Ll]evel|[Oo]ption|[Cc]lause|[Ii]tem|[Tt]able|[Cc]lass|PAGE|PART|SECTION|PLAN|LEVEL|OPTION|CLAUSE|ITEM|TABLE|CLASS)[ \u00a0]+)P(?=[ \u00a0]?(?:\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+\.\d{2})(?![\d,]))[ \u00a0]?`;
 /** A capital code run on from a lower-case word, with its figure right after: the space a PDF's text layer lost between
  * two table cells ("Sum InsuredSGD 100,000"). Matched case-sensitively, so a word that merely ends in a code's letters
  * ("Term 20", "TERM 20", "fraud 10") is never one (Critic #421 (1)). */
@@ -277,7 +282,8 @@ const MEMBER_NUMBER_PRINTED = /\b(?:membership|member)\s+(?:no\.?|number)[ \t]*[
 /** An employer scheme or plan number printed with its value: "Scheme no. GLS-2207", "Plan No: 77-1203". On a group
  * certificate it may be the only number printed beside the member's name (TE2 round 58 #1). It is shared by every member,
  * and an illustration or a guide may print a plan number, so it keeps a personal kind and never takes a reference kind away. */
-const SCHEME_NUMBER_PRINTED = /\b(?:scheme|plan)\s+(?:no\.?|number)[ \t]*[:#.]?[ \t]*(?=[A-Z0-9/-]*\d)[A-Z0-9]/i;
+// A group or HMO card numbers it as a contract or a card: "Group contract no. VHP-G-20931", "Card no. 8812-0041" (TE2 round 61 #1).
+const SCHEME_NUMBER_PRINTED = /\b(?:scheme|plan|contract|card)\s+(?:no\.?|number)[ \t]*[:#.]?[ \t]*(?=[A-Z0-9/-]*\d)[A-Z0-9]/i;
 const PERSONAL_WORDS = /\b(?:insured\s+person|life\s+assured|name\s+of\s+(?:the\s+)?insured|policyholder|policy\s+owner|insured(?:\s+(?:child|spouse|life|member|employee))?\s*:|particulars\s+of\s+insured|named\s+driver|insured\s+helper|employee\s+name|member\s+name)(?![a-z])/i;
 /** An employer or scheme certificate names its person as "Employee: Mei Tan" / "MEMBER: TAN MEI LING" (TE2 round 40 #2: the
  * certificate lost its role, and Home its hospital cover). Such a label counts only when what follows it is one of the

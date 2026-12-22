@@ -20,6 +20,12 @@ test("member Home: a password or unreadable item has no link to Documents, where
   assert.match(css, /\.home-attention-list a, \.home-attention-row \{/, "the row looks like the linked rows");
 });
 
+test("Home tells a cut-off download to be downloaded again, never 'upload a clearer copy' (TE2 round 61 #6)", () => {
+  const src = readFileSync("components/home-attention.tsx", "utf8");
+  assert.match(src, /failed\.every\(\(p\) => p\.processing_error === INCOMPLETE_PDF_MESSAGE\)\s*\? `Answers can’t use \$\{[^`]*download \$\{failed\.length === 1 \? "it" : "them"\} again from the insurer and upload the new/);
+  assert.match(src, /import \{ INCOMPLETE_PDF_MESSAGE \} from "@\/lib\/documents\/processing-errors";/);
+});
+
 test("a folder asking 'Are these all the documents?' offers one way to add, not two (TE2 round 36 #10)", () => {
   const src = readFileSync("components/policy-folders.tsx", "utf8");
   assert.match(src, /\{\(folder\.complete \|\| folder\.documents\.length === 0 \|\| !asks\) && <button type="button" className="mini-button" disabled=\{busy\} onClick=\{\(\) => setAdding\(true\)\} data-testid="folder-add">/);
