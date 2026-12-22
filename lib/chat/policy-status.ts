@@ -192,7 +192,11 @@ export function printedStatus(pages: Page[], expiryIso: string | null, today: st
   // (TE2 on PR 1142).
   if (st.state === "lapsed") {
     const r = printedReinstatement(pages);
-    if (r && (!st.date || r.iso >= st.date)) return { state: "reinstated", date: r.iso, printed: r.printed, page: r.page, line: r.line, lapsedPrinted: st.printed, lapsedPage: st.page };
+    // Only this policy's own reinstatement, already in effect: "your policy was reinstated with effect from ...", never terms
+    // for policies in general ("Policies reinstated on 1 January 2027 need a health form") or a date after today (Critic on
+    // PR 1142).
+    const own = r && /\b(?:(?:this|the|your)\s+(?:policy|plan|cover(?:age)?|contract)|it)\b(?:(?!\bpolicies\b)[^.])*\breinstated\b/i.test(r.line);
+    if (r && own && r.iso <= today && (!st.date || r.iso >= st.date)) return { state: "reinstated", date: r.iso, printed: r.printed, page: r.page, line: r.line, lapsedPrinted: st.printed, lapsedPage: st.page };
   }
   return st;
 }

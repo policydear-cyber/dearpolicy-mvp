@@ -62,6 +62,8 @@ test("L4d TE2 on PR 1142: a possibility or condition is not a lapse; a reinstate
     assert.notEqual(st(text).state, "lapsed", text);
   const r = st("Your policy lapsed on 15 October 2026.\nThe policy was reinstated with effect from 1 December 2026.");
   assert.equal(r.state, "reinstated"); assert.equal(r.lapsedPrinted, "15 October 2026");
+  assert.equal(st("Your policy lapsed on 15 October 2026.\nPolicies reinstated on 1 January 2027 need a health form.").state, "lapsed", "terms for policies in general (Critic)");
+  assert.equal(st("Your policy lapsed on 15 October 2026.\nYour policy will be reinstated with effect from 1 February 2027 once the form is received.").state, "lapsed", "a date after today");
 });
 test("L5 the long-date sentence is read as before", () => {
   const s = st("Your policy lapsed on 17 March 2026.");
