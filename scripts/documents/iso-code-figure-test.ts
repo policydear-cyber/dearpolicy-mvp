@@ -69,6 +69,15 @@ test("I5 Japanese yen: the word or the 円 sign after the figure, as Japanese po
     assert.equal(moneyPrinted(text, value), false, text);
 });
 
+test("I6 Korean won: the 원 sign after the figure, as Korean policies print it (TE2 round 75 #2)", () => {
+  for (const [text, value] of [["Monthly premium: 38,500원", 38500], ["월 보험료: 52,300원", 52300], ["Annual premium: 845,000 원", 845000],
+    ["Monthly premium: ₩126,000", 126000], ["Annual premium: KRW 845,000", 845000]] as const)
+    assert.equal(moneyPrinted(text, value), true, text);
+  // A count of 만 (ten thousand) or 억 (hundred million) before 원 never vouches for the bare figure.
+  for (const [text, value] of [["Death benefit: 1억원", 1], ["Sum assured: 5천만원", 5], ["Sum assured: 3,000만원", 3000], ["Monthly premium: 38,500원", 3850]] as const)
+    assert.equal(moneyPrinted(text, value), false, text);
+});
+
 for (const f of failures) console.error("FAIL", f);
 console.log(`iso code figure: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
