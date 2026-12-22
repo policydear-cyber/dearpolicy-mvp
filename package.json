@@ -205,6 +205,7 @@
     "documents:peso-mark-test": "node --import tsx scripts/documents/peso-mark-test.ts",
     "documents:wording-title-test": "node --import tsx scripts/documents/wording-title-test.ts",
     "chat:peso-mark-chat-test": "node --import tsx scripts/chat/peso-mark-chat-test.ts",
+    "chat:currency-marks-chat-test": "node --import tsx scripts/chat/currency-marks-chat-test.ts",
     "public-site:share-preview-test": "node --import tsx scripts/public-site/share-preview-test.ts",
     "privacy:terms-test": "node --import tsx scripts/privacy/terms-test.ts",
     "policies:home-view-test": "node --import tsx scripts/policies/home-view-test.ts",
