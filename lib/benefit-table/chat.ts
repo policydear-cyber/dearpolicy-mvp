@@ -1433,10 +1433,15 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
 /** A row's section and benefit together: "Simple Fracture or Other Fracture: Arm, Elbow, Wrist or Ribs (Other Fracture)". */
 const fullName = (r: ChatRow) => [r.section, r.benefit].filter(Boolean).join(": ");
 /** A fracture row's name without its kind: the closing bracket and a leading "... Fracture ...:" heading go. */
-/** A section heading that numbers or names the cover, not the bones: "BENEFIT 2", "Section A", "GROUP PERSONAL ACCIDENT". */
-const sectionHeading = (p: string) => {
+/** A section heading that numbers or names the cover, not the bones: "BENEFIT 2", "Section A", "GROUP PERSONAL ACCIDENT" (a
+ * capitalised heading only when it names a cover, never a body heading such as "UPPER LIMB" or "SKULL"; TE2 on #1114). */
+const COVER_WORDS = /\b(?:benefits?|accident(?:al)?|insurance|cover(?:age)?|group|personal|life|plan|section|part|scheme|policy|term|health|medical)\b/i;
+const sectionHeading = (p: string, r?: { cover?: string; product?: string }) => {
+  if (/^\s*(?:benefit|section|part)\s*[\dA-Z]{1,3}\b/i.test(p)) return true;
   const letters = p.replace(/[^A-Za-z]/g, "");
-  return /^\s*(?:benefit|section|part)\s*[\dA-Z]{1,3}\b/i.test(p) || (letters.length >= 4 && letters === letters.toUpperCase());
+  if (letters.length < 4 || letters !== letters.toUpperCase()) return false;
+  const w = (x: string | undefined) => (x ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  return COVER_WORDS.test(p) || (!!w(p) && [r?.cover, r?.product].some((c) => w(c) === w(p.replace(/^\s*(?:[A-Za-z]|\d{1,2})[.)]\s+/, ""))));
 };
 /** A name without the list letter or number printed before it ("E. Arm" -> "Arm", "3) Hip" -> "Hip"). */
 const unlisted = (p: string) => p.replace(/^\s*(?:[A-Za-z]|\d{1,2})[.)]\s+/, "");
@@ -1455,7 +1460,7 @@ const bareNameOf = (r: ChatRow, pageHeaded = false) => {
   // its bones either, nor is a list letter before its name ("E. Arm, Elbow, Wrist or Ribs (Other Fracture)"): launch pass
   // 22 Dec, where the Benefit Summary's other-fracture row and the Product Summary's simple-fracture row for the same bones
   // never met, so neither kind was asked about or ruled out.
-  const kept = k < 0 ? [parts.filter((p, i) => i === parts.length - 1 || !sectionHeading(p)).map(unlisted).join(": ").replace(/^[^:]*\bfractures?\b[^:]*:\s*/i, "")]
+  const kept = k < 0 ? [parts.filter((p, i) => i === parts.length - 1 || !sectionHeading(p, r)).map(unlisted).join(": ").replace(/^[^:]*\bfractures?\b[^:]*:\s*/i, "")]
     : [...parts.slice(0, k).filter((p) => /\bfractures?\b/i.test(p)), ...parts.slice(k + 1).map(unlisted)];
   return kept.join(": ").trim() || r.benefit;
 };

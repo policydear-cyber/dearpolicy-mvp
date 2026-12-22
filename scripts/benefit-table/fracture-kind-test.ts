@@ -122,6 +122,17 @@ test("launch pass 22 Dec, as stored: a list letter and the numbered cover headin
     assert.deepEqual(said.amounts, ["S$1,250"]);
   }
 });
+test("a capitalised body heading stays part of the bones (TE2 on #1114)", () => {
+  const h = twoDocuments(false, false, false, true);
+  const base = h.rows.find((r) => /Other Fracture\)/.test(r.benefit))!;
+  const mk = (id: string, section: string, benefit: string, amount: number) => ({ ...base, id, section, benefit, figure: { kind: "printed", amount, currency: "SGD", unit: "lump_sum" } }) as typeof base;
+  const rows = [mk("U1", "SKULL", "Vault (Other Fracture)", 9000), mk("L1", "PELVIS", "Vault (Simple Fracture)", 1000)];
+  const statements = [{ kind: "amount", text: "x", person: NAME, document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null,
+    row: "U1", rowBenefit: "Vault (Other Fracture)", eventFit: "on_list", waiting: null, period: { from: "", to: "", eventOn: "" }, multiplierNote: "" }];
+  const out = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements }, rows, h.house, NOW, "It was a simple fracture.", ["Rowan broke his arm."], false);
+  // The lower limb's simple row is never brought in as the upper limb's alternative, and the upper limb's row is not ruled out by it.
+  assert.ok(!Object.keys(out.report.cards ?? {}).includes("L1"), JSON.stringify(out.report.cards));
+});
 test("launch pass 22 Dec: a row whose name prints no kind takes the kind its page prints above its table", () => {
   const h = twoDocuments(false, false, true);
   const arm = h.rows.find((r) => r.benefit === "Arm, Elbow, Wrist or Ribs" && r.section === "Insurance Benefits (continued)");
