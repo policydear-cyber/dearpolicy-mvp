@@ -122,6 +122,31 @@ test("launch pass 22 Dec, as stored: a list letter and the numbered cover headin
     assert.deepEqual(said.amounts, ["S$1,250"]);
   }
 });
+test("once the kind is settled, a model point weighing the kinds is left out; before, it stays (live recheck 22 Dec, C5)", () => {
+  const h = twoDocuments(false, false, false, true);
+  const other = h.rows.find((r) => /Other Fracture\)/.test(r.benefit))!;
+  const card = { kind: "amount", text: "x", person: NAME, document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null,
+    row: other.id, rowBenefit: other.benefit, eventFit: "on_list", waiting: null, period: { from: "", to: "", eventOn: "" }, multiplierNote: "" };
+  const point = (text: string, kind = "uncertainty") => ({ ...card, kind, text, row: null, rowBenefit: "", eventFit: null });
+  const doubt = ["The Benefit Summary lists it as a simple or other fracture on the full sum insured. The two figures differ and the insurer confirms which applies.",
+    "Which one applies depends on the case: an other fracture pays more."];
+  const keep = ["Recuperation is paid after a 24-hour stay.", "The fracture must be confirmed by X-ray.",
+    // TE2 on #1119: a second injury's open question, how the insurer decides the kind, a neutral "differ".
+    "For the hip fracture, it depends on the case whether it counts as a simple or other fracture.",
+    "The insurer decides from the medical report whether it is a simple or other fracture.",
+    "Fracture amounts differ by bone, as the table shows.", "As a simple fracture, the insurer confirms which bone category applies."];
+  const texts = (question: string, earlier: string[]) => ((amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [card, ...doubt.map((t) => point(t)), ...keep.map((t) => point(t, "fact"))] },
+    h.rows, h.house, NOW, question, earlier, false).json as { statements: { text: string }[] }).statements.map((x) => x.text));
+  const first = "Rowan broke his arm. What can he claim?";
+  const before = texts(first, []);
+  for (const t of [...doubt, ...keep]) assert.ok(before.includes(t), t);
+  const after = texts("It was a simple fracture.", [first]);
+  for (const t of doubt) assert.ok(!after.includes(t), t);
+  for (const t of keep) assert.ok(after.includes(t), t);
+  // A general caveat stays (Critic LOW on #1119).
+  assert.ok(((amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [card, point("Whether a fracture benefit is paid depends on the case; the insurer decides.")] },
+    h.rows, h.house, NOW, "It was a simple fracture.", [first], false).json as { statements: { text: string }[] }).statements.some((x) => /depends on the case/.test(x.text))));
+});
 test("a capitalised body heading stays part of the bones (TE2 on #1114)", () => {
   const h = twoDocuments(false, false, false, true);
   const base = h.rows.find((r) => /Other Fracture\)/.test(r.benefit))!;
