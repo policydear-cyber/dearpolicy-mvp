@@ -606,6 +606,7 @@
     "rag2:live-reconstruct-test": "node --import tsx scripts/rag2-live/reconstruct-run-record-regressions.ts",
     "identity:mask-test": "node --import tsx scripts/identity-mask-regressions.ts",
     "chat:policy-status-test": "node --import tsx scripts/policy-status-regressions.ts",
+    "chat:status-field-lapse-test": "node --import tsx scripts/chat/status-field-lapse-test.ts",
     "premium:table-test": "node --import tsx scripts/table-premium-regressions.ts",
     "premium:source-caption-test": "node --import tsx scripts/premium-source-caption-regressions.ts",
     "ledger:schedule-lines-test": "node --import tsx scripts/ledger/schedule-lines-test.ts",
