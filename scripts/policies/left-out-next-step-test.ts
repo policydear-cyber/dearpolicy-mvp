@@ -13,7 +13,7 @@ function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) 
 const page = readFileSync("app/records/page.tsx", "utf8");
 const left = (...why: LeftOutWhy[]) => why.map((w) => ({ why: w }));
 
-test("an upload can help when no premium is printed, the frequency is unclear, or the document is old or unread", () => {
+test("an upload can help when no premium could be confirmed, the frequency is unclear, or the document is old or unread", () => {
   assert.equal(uploadCanHelp(1, 0, []), true);
   assert.equal(uploadCanHelp(0, 1, []), true);
   // A premium its certificate says the employer pays: no document to upload (TE2 round 36 #2).
@@ -42,7 +42,7 @@ test("a person's section asks for an upload only when nothing is on file or the 
 });
 test("the server sets the flag from what it left out; a short period and a record with no currency never set it", () => {
   const summary = readFileSync("lib/policies/premium-summary.ts", "utf8"), counted = readFileSync("lib/policies/counted-premiums.ts", "utf8");
-  assert.match(summary, /uploadCanHelp: uploadCanHelp\(missing\.length, unclear\.length, tableLeftOut\),\n    \.\.\.\(tableLeftOut\.length && tableLeftOut\.every\(\(x\) => x\.why === "employer_paid"\) && !missing\.length && !unclear\.length && !items\.length && !oneOff\.length \? \{ employerPaidOnly: true, \.\.\.\(note === tableNote \? \{ employerPaidLine: employerPaidLine\(tableLeftOut\.map\(\(x\) => x\.name\)\) \} : \{\}\) \} : \{\}\) \};/);
+  assert.match(summary, /uploadCanHelp: uploadCanHelp\(missing\.length, unclear\.length, tableLeftOut\),\n    \.\.\.\(tableLeftOut\.length && tableLeftOut\.every\(\(x\) => x\.why === "employer_paid"\) && !missing\.length && !unclear\.length && !items\.length && !oneOff\.length \? \{ employerPaidOnly: true, \.\.\.\(note === tableNote \? \{ employerPaidLine: paidByOthersLine\(tableLeftOut\) \} : \{\}\) \} : \{\}\) \};/);
   assert.match(counted, /uploadCanHelp: summary\.uploadCanHelp === true,\n    \.\.\.\(summary\.employerPaidOnly \? \{ employerPaidOnly: true \} : \{\}\), \.\.\.\(summary\.employerPaidLine && !unstatedNote \? \{ employerPaidLine: summary\.employerPaidLine \} : \{\}\) \};/);
 });
 test("the next step is said once for the page, to the owner only, on the server's flag, and links to Documents", () => {
@@ -98,7 +98,9 @@ test("Payments' empty states tell only a confirmed owner to upload, and a confir
 });
 
 test("left-out reasons and payment records fold behind their headings; loading, failure and 'none yet' stay in view (DC 15 Dec: cluttered)", () => {
-  assert.match(page, /<details className="premium-left-out" data-testid="premium-left-out">\s*<summary className="premium-left-out-title"><Icon name="receipt"\/>Not counted in the total<\/summary>/);
+  assert.match(page, /<details className="premium-left-out" data-testid="premium-left-out">\s*<summary className="premium-left-out-title"><Icon name="receipt"\/>\{total\?"Not counted in the total":"Premiums left out"\}<\/summary>/);
+  // With no total shown, the heading never points at one (TE2 round 69 #3).
+  assert.match(page, /<LeftOutNote note=\{note\} total=\{p\.totals\.length>0\}\/>/);
   assert.match(page, /\{records&&records\.length>0\?<details className="payment-records"/);
   const after = page.slice(page.indexOf("</details>:<div className=\"section-heading\">"));
   assert.ok(after.length > 0 && /Your payments could not be loaded/.test(after) && /Loading your payments/.test(after) && /No payment records yet\./.test(after), "status lines sit outside the fold");
