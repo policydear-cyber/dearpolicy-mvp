@@ -81,18 +81,25 @@ export function sameNameWithoutJoiner(a: string, b: string): boolean {
   return (!!ga && joinerAt(b) < 0 && ga === fb) || (!!gb && joinerAt(a) < 0 && gb === fa);
 }
 
-/** The given name before a joiner written in any case, when it joins name words on both sides; otherwise null. */
-const givenBeforeAnyJoiner = (n: string) => {
+/** A patronymic name's given part and father's part, around a joiner written in any case that joins name words on both
+ * sides; otherwise null. */
+const patronymicParts = (n: string) => {
   const m = JOINER_ANY_CASE_WITH_BIN.exec(n);
-  if (!m || m.index <= 0 || !normalizePersonName(n.slice(m.index + m[0].length))) return null;
-  return normalizePersonName(n.slice(0, m.index)) || null;
+  if (!m || m.index <= 0) return null;
+  const given = normalizePersonName(n.slice(0, m.index)).split(" ").filter(Boolean), father = normalizePersonName(n.slice(m.index + m[0].length)).split(" ").filter(Boolean);
+  return given.length && father.length ? { given, father } : null;
 };
-/** Two patronymic names with the same words but another given name are two people: "Hassan bin Yusof" is Yusof bin
- * Hassan's son, and "Muthu a/l Ravi" is not "Ravi a/l Muthu" (TE2 on PR 1143). Word order is otherwise free ("Kai Wen Ong" is
- * "Ong Kai Wen"). */
+/** Two patronymic names whose given and father's names are swapped are two people: "Hassan bin Yusof" is Yusof bin
+ * Hassan's son, and "Muthu a/l Ravi" is not "Ravi a/l Muthu" (TE2 on PR 1143). A swap is a given name that shares no word
+ * with the other's given name and is all inside the other's father's name, so a title before the given name ("Haji Yusof
+ * bin Hassan", "Puan Siti Aminah binti Yusof") is never one (Critic on PR 1145). Word order is otherwise free ("Kai Wen
+ * Ong" is "Ong Kai Wen"). */
 export function swappedPatronymic(a: string, b: string): boolean {
-  const ga = givenBeforeAnyJoiner(a), gb = givenBeforeAnyJoiner(b);
-  return !!ga && !!gb && ga !== gb;
+  const pa = patronymicParts(a), pb = patronymicParts(b);
+  if (!pa || !pb) return false;
+  const swapped = (x: { given: string[]; father: string[] }, y: { given: string[]; father: string[] }) =>
+    !x.given.some((w) => y.given.includes(w)) && x.given.every((w) => y.father.includes(w));
+  return swapped(pa, pb) || swapped(pb, pa);
 }
 
 function candidates<T extends FamilyCandidate>(name: string, family0: T[]): { members: T[]; exact: boolean } {
