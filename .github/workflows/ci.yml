@@ -253,6 +253,9 @@ jobs:
       - name: Home does not ask whose a document is when nobody named in it is family
         run: npm run policies:whose-dismissed-test
 
+      - name: A figure printed with a capital P peso mark is printed money
+        run: npm run documents:peso-mark-test
+
       - name: A renewal's earlier schedule is not listed as a second policy
         run: npm run policies:renewed-earlier-test
       - name: Documents says which schedule a renewal replaced
