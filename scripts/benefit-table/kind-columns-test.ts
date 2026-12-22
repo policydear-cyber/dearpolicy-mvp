@@ -47,6 +47,13 @@ test("a plan column beside them, or plan columns, are refused as before", () => 
   assert.ok(shown(table("A$", ["Private room", "Silver"], "Gold")).length === 0, "a mix of a kind and a plan column is refused");
   assert.ok(shown(table("A$", ["Private room", "Plan B"], null)).length === 0);
 });
+test("a plan that is a ward class, room or network sees only its own column (Critic and TE2 on PR 1129)", () => {
+  for (const [plan, heads, own] of [["Class B1", ["Class A", "Class B1"], "120"], ["Plan B1", ["Class A", "Class B1"], "120"], ["B1", ["Ward Class A", "Ward Class B1"], "120"],
+    ["Shared room", ["Private room", "Shared room"], "120"], ["Private hospital", ["Private hospital", "Public hospital"], "250"]] as [string, [string, string], string][]) {
+    const rows = shown(table("A$", heads, plan));
+    assert.ok(rows.every((x) => x.startsWith(own)), `${plan}: ${rows.join(" | ")}`);
+  }
+});
 test("the rule: the whole heading is a kind of room, ward, network or hospital", () => {
   for (const h of ["Private room", "shared rooms", "Semi-private ward", "Ward class A", "Class B1", "Class C ward", "Ward B2", "In-network", "Out of network", "Public hospital", "2-bed ward"]) assert.ok(kindColumn(h), h);
   for (const h of [null, "", "Gold", "Plan A", "Private room plan", "Class A plan", "Premier private room", "Adult", "Thanh", "Private", "Hospital"]) assert.ok(!kindColumn(h), String(h));

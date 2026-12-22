@@ -2072,7 +2072,12 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       && !types.some((t) => t.plan && within(headingWords(t.plan), headingWords(section.column)));
     // A section whose columns are all kinds of room, ward, network or hospital (kindColumn) is one plan's, each row kept with
     // its column as a condition (TE2 round 65 #2).
-    const kindOnly = kindColumn(section.column) && kindColumnsOnly(readings.find((r) => r.documentId === docOf.get(section.key)), section.section);
+    // Not when the cover's plan is itself a ward, room or network, or one of the columns names it ("Class B1" against "Class A
+    // | Class B1"): then the columns are plans' entitlements, and the plan check applies as before (Critic and TE2 on PR 1129).
+    const kindReading = readings.find((r) => r.documentId === docOf.get(section.key));
+    const kindOnly = kindColumn(section.column) && kindColumnsOnly(kindReading, section.section)
+      && !(type?.plan && (kindColumn(type.plan) || kindReading!.benefits.some((x) => norm(x.section) === norm(section.section) && headingWords(x.column)
+        && (within(headingWords(type!.plan), headingWords(x.column)) || within(headingWords(x.column), headingWords(type!.plan))))));
     const problem = type && !seriesColumn && !kindOnly && !(type && roleColumnOn(docOf.get(section.key) ?? "", section, type.key)) ? columnProblem(section.column, type, plansOf.get(docOf.get(section.key) ?? "") ?? new Set(), (columnsOn.get(docOf.get(section.key) ?? "")?.size ?? 0) === 1
       && ownProof(docOf.get(section.key) ?? "", type.key)) : null;
     if (problem) { refusedLinks.push({ link: l, why: problem }); continue; }
