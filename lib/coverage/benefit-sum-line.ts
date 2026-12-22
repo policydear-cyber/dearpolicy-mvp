@@ -20,6 +20,13 @@ import { PRINTED_FIGURE, FIGURE_END, printedNumber, groupsInLakhs } from "@/lib/
  *
  * A closed list in English, Malay, Indonesian, French, German and Chinese.
  */
+/** The person's own share of a bill, and the cap on what they pay in a year ("out-of-pocket maximum US$6,000", "OOP",
+ * "stop-loss"): what the household spends, never what the plan pays (TE2 round 63). */
+const SHARE_TERM = [
+  String.raw`\bdeductibles?`, String.raw`\bdeduktibel`, String.raw`\bexcess`, String.raw`\bco-?(?:payments?|pay|insurance)`, String.raw`\brisiko\s+sendiri`,
+  String.raw`\bfranchise`, String.raw`selbstbeteiligung`, String.raw`selbstbehalt`,
+  String.raw`\bout[\s-]of[\s-]pocket(?:\s+(?:expenses?|costs?|spending))?`, String.raw`\bOOP`, String.raw`\bstop[\s-]loss`,
+];
 const NOT_A_SUM_TERM = [
   // A premium or contribution the person pays (Takaful "contribution", Malay "caruman", French "cotisation").
   String.raw`\bpremi(?:um|ums|a)?`, String.raw`\bcontributions?`, String.raw`\bcaruman`, String.raw`\biuran`, String.raw`\bcotisations?`,
@@ -34,12 +41,12 @@ const NOT_A_SUM_TERM = [
   String.raw`\b(?:policy|admin(?:istration)?|surrender|management|service|processing)\s+(?:fees?|charges?)`, String.raw`\bstamp\s+duty`,
   String.raw`\b(?:gst|vat|sst)`, String.raw`\blev(?:y|ies)`,
   // The person's own share of a bill.
-  String.raw`\bdeductibles?`, String.raw`\bdeduktibel`, String.raw`\bexcess`, String.raw`\bco-?(?:payments?|pay|insurance)`, String.raw`\brisiko\s+sendiri`,
-  String.raw`\bfranchise`, String.raw`selbstbeteiligung`, String.raw`selbstbehalt`,
+  ...SHARE_TERM,
 ];
 /** Words that may follow the term and still leave it the head's end ("Premium payable", "Co-insurance cap", "Prime annuelle"). */
-const TRAILER = String.raw`(?:\s+(?:amount|payable|due|cap|max(?:imum)?|outstanding|total|p\.?\s?a\.?|yearly|annual(?:ly)?|monthly|quarterly|tahunan|bulanan|annuelle|mensuelle|jährlich))*`;
+const TRAILER = String.raw`(?:\s+(?:amount|payable|due|cap|max(?:imum)?|limit|outstanding|total|p\.?\s?a\.?|yearly|annual(?:ly)?|monthly|quarterly|tahunan|bulanan|annuelle|mensuelle|jährlich))*`;
 const ENDS_NOT_A_SUM = new RegExp("(?:" + NOT_A_SUM_TERM.join("|") + ")" + TRAILER + "$", "iu");
+const ENDS_ON_SHARE = new RegExp("(?:" + SHARE_TERM.join("|") + ")" + TRAILER + "$", "iu");
 /** A cover that pays the person's excess or a rental car's excess: a benefit, though its head ends in "excess". */
 const EXCESS_COVER = /\b(?:rental\s+(?:vehicle|car)|car\s+rental|vehicle|motor|car|hire\s+car)\s+excess\b/i;
 /** A payout of the premiums paid back ("Return of Premium S$20,000", "Pengembalian premi"): a sum the policy pays. */
@@ -61,16 +68,23 @@ function spaceGrouped(raw: string, before: string, after: string): number | null
 
 /** The words a line prints before the stored amount's own figure, back to the start of its row. "" when the figure is not printed. */
 export function lineLabel(evidenceText: string | null | undefined, amount: number | null | undefined): string {
+  return lineLabels(evidenceText, amount)[0] ?? "";
+}
+
+/** The label before EVERY place the line prints the stored amount's figure ("Choice PPO 1500 …: deductible US$1,500" prints
+ * 1,500 twice: once in the plan's name, once as its deductible). [] when the figure is not printed. */
+function lineLabels(evidenceText: string | null | undefined, amount: number | null | undefined): string[] {
   const text = String(evidenceText ?? "");
-  if (!text.trim() || amount == null) return "";
+  if (!text.trim() || amount == null) return [];
   const lakh = groupsInLakhs(text);
-  const at = [...text.matchAll(new RegExp("(?<![\\d.,'’])" + PRINTED_FIGURE + FIGURE_END, "g"))]
-    .find((m) => (printedNumber(m[0], null, { lakh }) ?? spaceGrouped(m[0], text.slice(0, m.index), text.slice(m.index! + m[0].length))) === amount);
-  if (!at) return "";
-  const before = text.slice(0, at.index);
-  // The label runs back to the start of its own line or row, never into the row before ("…S$500,000\nPremium S$1,200").
-  const start = Math.max(before.lastIndexOf("\n"), before.lastIndexOf(";"), before.lastIndexOf("|"));
-  return before.slice(start + 1).trim();
+  return [...text.matchAll(new RegExp("(?<![\\d.,'’])" + PRINTED_FIGURE + FIGURE_END, "g"))]
+    .filter((m) => (printedNumber(m[0], null, { lakh }) ?? spaceGrouped(m[0], text.slice(0, m.index), text.slice(m.index! + m[0].length))) === amount)
+    .map((at) => {
+      const before = text.slice(0, at.index);
+      // The label runs back to the start of its own line or row, never into the row before ("…S$500,000\nPremium S$1,200").
+      const start = Math.max(before.lastIndexOf("\n"), before.lastIndexOf(";"), before.lastIndexOf("|"));
+      return before.slice(start + 1).trim();
+    });
 }
 
 /** A unit a benefit's limit is counted by. A person, a life, a policy or the insured event itself is not one: "S$100,000 per life", "per accident" and "per trip" may be the sum. */
@@ -130,12 +144,18 @@ function trimmedLabel(label: string): string {
 }
 
 /** The noun phrase directly before the figure (see above), or "" when the figure stands on its own. */
+const CLAUSE_BREAK = /\s*[,:;—–\/]\s*|\s+-\s+/u;
+
 export function labelHead(label: string): string {
   let s = trimmedLabel(label);
   // A figure after a comma stands on its own: the comma ends the phrase before it ("Hospital & Surgical, 10% co-insurance, up to").
   if (/[,;]$/.test(s) || !s) return "";
   // Qualifiers and dates never decide ("Annual limit after deductible", "Fund value as at 30 Sep 2026").
-  s = s.replace(QUALIFIER, "").replace(WHEN, "").replace(/[\s,:;—–\/-]+$/u, "").trim();
+  // Taken off the last clause only, so "per person" or "for each member" before a colon never takes the clause after it.
+  const lastClause = (t: string) => t.split(CLAUSE_BREAK).pop() ?? "";
+  if (lastClause(s.replace(QUALIFIER, "").replace(WHEN, "")).trim() === "" || !/[,:;—–\/]|\s-\s/.test(s)) s = s.replace(QUALIFIER, "").replace(WHEN, "");
+  else { const cut = s.length - lastClause(s).length; s = s.slice(0, cut) + lastClause(s).replace(QUALIFIER, "").replace(WHEN, ""); }
+  s = s.replace(/[\s,:;—–\/-]+$/u, "").trim();
   // The last clause: after the last separator, or after an earlier figure on the same row ("Life Cover S$500,000 Premium").
   const clauses = s.split(/\s*[,:;—–\/]\s*|\s+-\s+|\s*(?:[A-Z]{1,3}\$|(?:(?<![A-Za-z])|(?<=[a-z])(?=[A-Z]{2,3}\s?\d))(?:RM|Rp\.?)|€|£)?\s?\d[\d.,'’ ]*\s?(?:%|€|£)?\s+/u);
   return (clauses.pop() ?? "").trim();
@@ -185,7 +205,14 @@ export type BenefitSumKind = "sum" | "not_a_sum" | "withhold";
  * "sum": the figure is the cover's sum. Anything doubtful is kept as a cover, never dropped on a guess.
  */
 export function benefitSumKind(line: { evidenceText?: string | null; amount?: number | null }): BenefitSumKind {
-  const label = line.amount == null ? labelWithoutFigure(line.evidenceText) : lineLabel(line.evidenceText, line.amount);
+  // A figure printed more than once on its line is read at every place: if any place names it a premium, value or share,
+  // that decides, never the friendliest reading (TE2 round 63: "Choice PPO 1500 …: deductible US$1,500" stored 1,500).
+  const labels = line.amount == null ? [labelWithoutFigure(line.evidenceText)] : lineLabels(line.evidenceText, line.amount);
+  const kinds = labels.map((label) => labelKind(line, label));
+  return kinds.includes("not_a_sum") ? "not_a_sum" : kinds.includes("withhold") ? "withhold" : "sum";
+}
+
+function labelKind(line: { evidenceText?: string | null; amount?: number | null }, label: string): BenefitSumKind {
   if (!label) return "sum";
   // A line with no figure that is a waiver of premium by its first words pays nothing out: it is no cover of the category
   // it is stored under, in any of the closed languages ("Waiver of Premium Rider (Critical Illness)", "Payor Benefit").
@@ -214,6 +241,21 @@ function bracketNamesNotASum(label: string): boolean {
   return false;
 }
 
+function lastAlternative(alternatives: string[]): string {
+  return (alternatives.pop() ?? "").replace(/[.\s]+$/, "").replace(OF_THE_POLICY, "");
+}
+
+/** The line is no cover because its label ends on the person's own share of a bill ("Deductible US$1,500", "OOP max US$6,000"). */
+function shareOfBill(line: { evidenceText?: string | null; amount?: number | null }): boolean {
+  if (benefitSumKind(line) !== "not_a_sum") return false;
+  const labels = line.amount == null ? [labelWithoutFigure(line.evidenceText)] : lineLabels(line.evidenceText, line.amount);
+  return labels.some((label) => {
+    if (labelKind(line, label) !== "not_a_sum") return false;
+    const head = labelHead(label);
+    return !!head && ENDS_ON_SHARE.test(lastAlternative(head.split(/\s+(?:or|atau|ou|oder)\s+|或/iu)));
+  });
+}
+
 function kindOfLabel(label: string): BenefitSumKind {
   const head = labelHead(label);
   if (!head) {
@@ -227,7 +269,7 @@ function kindOfLabel(label: string): BenefitSumKind {
   // cover, never the person's share of a bill; its figure (if any) is withheld (TE2 round 59 #1: a hospital cover was hidden).
   if (NO_SHARE.test(head)) return "withhold";
   const alternatives = head.split(/\s+(?:or|atau|ou|oder)\s+|或/iu);
-  const last = (alternatives.pop() ?? "").replace(/[.\s]+$/, "").replace(OF_THE_POLICY, "");
+  const last = lastAlternative(alternatives);
   const ends = ENDS_NOT_A_SUM.test(last);
   // A sum named as the other choice ("higher of sum assured or fund value"): the cover stays, the figure is withheld.
   if (alternatives.some((a) => NAMES_A_SUM.test(a))) return ends || HOLDS_NOT_A_SUM.test(last) ? "withhold" : "sum";
@@ -248,4 +290,28 @@ export function asBenefitLine<T extends { amount: string | number | null }>(row:
   const kind = benefitSumKind({ evidenceText, amount: row.amount == null ? null : Number(row.amount) });
   if (kind === "not_a_sum") return null;
   return kind === "withhold" ? { ...row, amount: null } : row;
+}
+
+/**
+ * asBenefitLine over one person's stored lines. A share of a bill stored under a cover ("Family medical: deductible US$1,500;
+ * OOP US$6,000" under Hospitalisation) says that cover is held: when it is the only line its document gives that cover, it
+ * stays as the cover with no figure, so the plan is never shown as no cover (TE2 round 63). Its figure is never shown.
+ * Lines are grouped by document and stored category; a row without either groups on what it has.
+ */
+export function asBenefitLines<T extends { amount: string | number | null; policy_id?: string | null; category?: string | null }>(
+  rows: T[], evidenceOf: (row: T) => string | null | undefined,
+): T[] {
+  const key = (r: T) => `${r.policy_id ?? ""}|${r.category ?? ""}`;
+  const kept = rows.map((r) => asBenefitLine(r, evidenceOf(r)));
+  const covered = new Set(rows.filter((_, i) => kept[i]).map(key));
+  const out: T[] = [];
+  rows.forEach((r, i) => {
+    const line = kept[i];
+    if (line) { out.push(line); return; }
+    const k = key(r);
+    if (covered.has(k) || !shareOfBill({ evidenceText: evidenceOf(r), amount: r.amount == null ? null : Number(r.amount) })) return;
+    covered.add(k);
+    out.push({ ...r, amount: null });
+  });
+  return out;
 }

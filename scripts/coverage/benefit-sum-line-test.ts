@@ -18,7 +18,7 @@ const failed: string[] = [];
 const t = (name: string, fn: () => void) => { try { fn(); passed++; console.log("  ok  " + name); } catch (e) { failed.push(name); console.error("  FAIL " + name + ": " + (e instanceof Error ? e.message.split("\n")[0] : String(e))); } };
 
 async function main() {
-  const { notABenefitSum, lineLabel, benefitSumKind, asBenefitLine, perUnitLimitLine } = await import("@/lib/coverage/benefit-sum-line");
+  const { notABenefitSum, lineLabel, benefitSumKind, asBenefitLine, asBenefitLines, perUnitLimitLine } = await import("@/lib/coverage/benefit-sum-line");
   const { coverageForBenefit } = await import("@/lib/policies/benefit-catalog");
   const kind = (evidenceText: string, amount: number) => benefitSumKind({ evidenceText, amount });
   const held = (evidenceText: string, amount: number) => assert.equal(kind(evidenceText, amount), "withhold", `«${evidenceText}» ${amount}: the cover stays, its figure is withheld`);
@@ -164,7 +164,7 @@ async function main() {
   });
   t("every reader of stored schedule lines leaves such a line out", () => {
     for (const f of ["lib/coverage/facts.ts", "app/api/dashboard/route.ts", "app/api/coverage/route.ts", "lib/rag/chat.ts"])
-      assert.match(readFileSync(f, "utf8"), /asBenefitLine\(/, f + " applies the rule");
+      assert.match(readFileSync(f, "utf8"), /asBenefitLines?\(/, f + " applies the rule");
   });
   t("a figure someone in the household pays as their share is never the cover's sum (TE2 on PR 1089, 1092)", () => {
     for (const [e, a] of [["Deductible waived for children; adults pay $1,000.", 1000], ["Adults pay $1,000 excess", 1000], ["Hospital: you pay A$250 co-payment per admission", 250],
@@ -190,6 +190,29 @@ async function main() {
   });
   t("no request left this machine", () => assert.equal(fetches, 0));
 
+  t("an out-of-pocket maximum or stop-loss is what the household pays, never a sum (TE2 round 63)", () => {
+    not("Out-of-pocket maximum US$6,000", 6000); not("Family medical: deductible US$1,500; OOP US$6,000", 6000); not("OOP max $6,000", 6000);
+    not("Out of pocket limit: US$3,000 per person", 3000); not("Stop-loss US$4,000", 4000);
+    whole("Out-of-network hospital benefit US$250,000", 250000); whole("Lifetime maximum benefit US$2,000,000", 2000000);
+  });
+  t("a figure printed twice is read at both places: a plan name's number never makes a deductible a sum (TE2 round 63)", () => {
+    not("Choice PPO 1500 per person: deductible US$1,500; OOP US$6,000", 1500);
+    whole("Gold 500 Plan: hospital benefit US$500 per day", 500 * 1000 / 1000) ;
+  });
+  t("a plan whose only line for a cover is its deductible or cap keeps that cover, with no figure (TE2 round 63)", () => {
+    const ev = "Choice PPO 1500 per person: deductible US$1,500; OOP US$6,000";
+    const only = [{ policy_id: "ppo", category: "Hospitalisation", amount: "1500", evidence_text: ev }, { policy_id: "ppo", category: "Hospitalisation", amount: "6000", evidence_text: ev }];
+    assert.deepEqual(asBenefitLines(only, (r) => r.evidence_text).map((r) => [r.category, r.amount]), [["Hospitalisation", null]], "one cover, no figure");
+    // Beside a real sum of the same document and cover, the share line goes as before.
+    const withSum = [{ policy_id: "ppo", category: "Hospitalisation", amount: "1000000", evidence_text: "Annual limit US$1,000,000" }, ...only];
+    assert.deepEqual(asBenefitLines(withSum, (r) => r.evidence_text).map((r) => r.amount), ["1000000"]);
+    // Another document's sum does not stand for this one; this one keeps its own cover with no figure.
+    const otherDoc = [{ policy_id: "hmo", category: "Hospitalisation", amount: "50000", evidence_text: "Hospital benefit US$50,000" }, ...only];
+    assert.deepEqual(asBenefitLines(otherDoc, (r) => r.evidence_text).map((r) => [r.policy_id, r.amount]), [["hmo", "50000"], ["ppo", null]]);
+    // A premium, waiver or value line still names no cover.
+    for (const evidence_text of ["Term Life Premium S$1,204.50 yearly", "TPD Premium Waiver S$3,000", "Fund Value RM45,000"])
+      assert.deepEqual(asBenefitLines([{ policy_id: "x", category: "Death", amount: String(Number(evidence_text.replace(/[^\d.]/g, "").replace(/^\./, ""))), evidence_text }], (r) => r.evidence_text), [], evidence_text);
+  });
   console.log(`\nbenefit sum line: ${passed} passed, ${failed.length} failed`);
   if (failed.length) process.exit(1);
 }

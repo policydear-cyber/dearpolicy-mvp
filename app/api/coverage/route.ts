@@ -3,7 +3,7 @@ import { trustedPolicyStatePredicate } from "@/lib/policies/trusted";
 import { lineFigure } from "@/lib/coverage/line-period";
 import { isUuid } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
-import { asBenefitLine } from "@/lib/coverage/benefit-sum-line";
+import { asBenefitLines } from "@/lib/coverage/benefit-sum-line";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { createUserSupabaseClient } from "@/lib/db/authz-client";
@@ -57,7 +57,7 @@ export async function GET(request:NextRequest){
     // A line whose own label names a premium, waiver, fund or surrender value or the person's own share is no benefit sum
     // (lib/coverage/benefit-sum-line.ts): it is not this cover's amount, nor the owner a wording is read for. A cover whose
     // figure may be a waived premium or a value stays, with no figure.
-    const benefitLines=<T extends {evidence_text:string|null;amount:string|null}>(rows:T[])=>rows.flatMap(r=>{const line=asBenefitLine(r,r.evidence_text);return line?[line]:[];});
+    const benefitLines=<T extends {evidence_text:string|null;amount:string|null;policy_id?:string|null;category?:string|null}>(rows:T[])=>asBenefitLines(rows,r=>r.evidence_text);
     const confirmedRows=benefitLines(confirmed.rows as {evidence_text:string|null;amount:string|null}[]),ownedRows=benefitLines(owned.rows);
     const derived:any[]=[];
     // Home's rule (lib/coverage/cover-verdict.ts): a plan's wording adds its benefit only where no proven line gives the cover.
