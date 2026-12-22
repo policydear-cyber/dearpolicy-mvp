@@ -600,6 +600,10 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   if (startDropped && !startDate) startDate = labelledDate(pages, "start");
   if (endDropped && !renewalOrExpiryDate) renewalOrExpiryDate = labelledDate(pages, "end");
   if (startDate && renewalOrExpiryDate && iso(startDate)! > iso(renewalOrExpiryDate)!) { startDate = null; renewalOrExpiryDate = null; }
+  // A date is kept in its common-era form: a reading that copied a Buddhist-era year ("2570-03-31") is stored as 2027-03-31,
+  // never shown as 2570 (TE2 round 70 #2; lib/documents/evidence commonEraYear).
+  if (startDate && iso(startDate)) startDate = iso(startDate);
+  if (renewalOrExpiryDate && iso(renewalOrExpiryDate)) renewalOrExpiryDate = iso(renewalOrExpiryDate);
   // Round 13: sanity bounds. Cover does not start more than a year after the document itself was
   // written (a renewal notice or a schedule is issued shortly before its period, never years ahead).
   const written = documentDateFrom(pages);
