@@ -55,6 +55,7 @@ test("RB6 no printed start beside the premium (or only the first commencement, o
   assert.equal(renewalPremiumStart("New premium NZ$96.40 from 15/03/2027 (effective 01/04/2027)", 96.4, "NZD"), null, "two different starts");
   assert.equal(renewalPremiumStart("Policy effective date: 15/03/2019\nRenewal premium: NZ$96.40 monthly", 96.4, "NZD"), null, "the policy's effective date");
   assert.equal(renewalPremiumStart("Effective from 15/03/2019 (policy start)\nNew premium NZ$96.40", 96.4, "NZD"), null, "(policy start)");
+  assert.equal(renewalPremiumStart("First premium from 15/03/2019\nRenewal premium NZ$96.40", 96.4, "NZD"), null, "first premium from");
   assert.equal(renewalPremiumStart("Starting from 15/03/2019\nLife insured: Ari\nNew premium NZ$96.40", 96.4, "NZD"), null, "a line above that is not about the premium");
   assert.equal(renewalPremiumStart("Policy effective date: 15/03/2019\nRenewal date: 15/03/2027\nNew premium NZ$96.40", 96.4, "NZD"), "2027-03-15");
   assert.equal(renewalPremiumStart("New premium from 15/03/2027: NZ$96.40\n\n\n\nOther", 69.4, "NZD"), null, "an amount it does not print");

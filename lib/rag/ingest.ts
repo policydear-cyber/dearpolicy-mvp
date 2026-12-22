@@ -206,7 +206,7 @@ const RENEWAL_ROLES = new Set(["renewal_statement"]);
  * from", "w.e.f.", "effective", "starting", "on renewal", "renews on", "renewal date:"). A policy's first start
  * ("Commencement date", "Policy start date") is never one. */
 const NEW_PREMIUM_STARTS = /(?:\bfrom|\bw\.?\s?e\.?\s?f\.?|\beffective(?:\s+(?:from|on|date))?|\bstarting(?:\s+(?:from|on))?|\bon\s+renewal(?:\s+on)?|\brenews\s+on|\brenewal\s+date)\s*[:\-\u2013]?\s*(?:on\s+)?$/i;
-const FIRST_START_BEFORE = /\b(?:policy|commencement|inception|original|first|issue)\s*$/i;
+const FIRST_START_BEFORE = /\b(?:policy|commencement|inception|original|first|issue)\b/i;
 const FIRST_START_AFTER = /^\s*\(?\s*(?:policy\s+start|commenc|inception|original)/i;
 /** The date a renewal notice's new premium starts, as printed beside it (Critic on #1163: the notice's own start is often
  * the policy's first commencement, so it never says when the new premium begins). On the premium's own line, else the
@@ -219,7 +219,8 @@ export function renewalPremiumStart(text: string, amount: number | null, currenc
   const startsOn = (line: string) => [...new Set(printedDateMatches(line).filter((d) => {
     const before = line.slice(Math.max(0, d.index - 40), d.index), word = NEW_PREMIUM_STARTS.exec(before);
     if (!word) return false;
-    // "Policy effective date", "Effective from 15/03/2019 (policy start)": the policy's first start, not the new premium's.
+    // "Policy effective date", "First premium from 15/03/2019", "Effective from 15/03/2019 (policy start)": the policy's
+    // first start, not the new premium's (a veto word anywhere in the 40 characters before, unless the start word is "renew").
     if (!/renew/i.test(word[0]) && FIRST_START_BEFORE.test(before.slice(0, word.index))) return false;
     return !FIRST_START_AFTER.test(line.slice(d.index + d.length));
   }).map((d) => d.iso))];
