@@ -70,4 +70,9 @@ check("kind rules: data page", deterministicDocumentRole(page(dataPage), "person
 // "Terms and conditions apply" under a schedule title is no wording title.
 const tcApply = ["Harbourview Life Assurance", "Evergreen Shield", "Terms and conditions apply", "Policy Schedule", "Policy No. EG-2290417", "Life Insured: Chan Mei Ling"].join("\n");
 check("kind rules: T&C apply", deterministicDocumentRole(page(tcApply), "personal_schedule"), "personal_schedule");
+// A policy page headed "Policy Provisions" that fills in its own number, life insured, sum and premium is that policy's
+// (Critic on PR 1107): the kind rules leave it to the reader, as before.
+const filledProvisions = ["Acme Whole Life", "Policy Provisions", "Policy Number: W123456", "Life Insured: Jo Tan", "Sum Assured: S$100,000", "Premium: S$1,200 yearly", "Policy Owner: Jo Tan"].join("\n");
+check("kind rules: filled-in provisions page", deterministicDocumentRole(page(filledProvisions), "personal_schedule"), "personal_schedule");
+check("kind rules: filled-in provisions page, no model role", deterministicDocumentRole(page(filledProvisions), null), null);
 console.log(`wording title: ${n} passed`);

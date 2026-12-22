@@ -31,6 +31,16 @@ const PERSONAL_HEADING = /\b(?:policy\s+)?schedule\b(?!\s+of\s+benefits)|\bcerti
  * that goes on ("Terms and conditions apply") is not one. */
 const ENDS_ON_WORDING = /(?:\bpolicy\s+(?:wording|provisions)|\bterms\s+and\s+conditions)(?:\s+\p{Script=Han}+)?\s*$|(?:保單條款|保单条款)\s*$/iu;
 
+/** A page that fills in one policy's own fields ("Policy Number: W123456" with "Life Insured: Jo Tan" or "Sum Assured:
+ * S$100,000") is that policy's, whatever its heading: a wording names those things only in sentences ("the Sum Assured
+ * is …"; Critic on PR 1107). */
+export function printsParticulars(text: string): boolean {
+  const numbered = /^[ \t]*(?:policy|certificate|contract)\s+(?:no\.?|number)[ \t]*[:#.]?[ \t]*[A-Z0-9/-]*\d/im.test(text);
+  const filled = /^[ \t]*(?:(?:life\s+)?(?:insured|assured)(?:\s+person)?|person\s+insured|policy\s*(?:owner|holder)|policyholder)[ \t]*:[ \t]*\p{Lu}/imu.test(text)
+    || /^[ \t]*(?:sum\s+(?:assured|insured)|(?:annual|monthly|yearly|modal)?\s*premium)[ \t]*:[ \t]*\D{0,4}\d/im.test(text);
+  return numbered && filled;
+}
+
 /** The opening heading names a wording, and no heading anywhere in the document names a personal one: a medical card
  * that opens on its "TERMS AND CONDITIONS" and prints its "POLICY SCHEDULE" on the last page is the schedule
  * (role-unchecked-pages-test 2a). */
