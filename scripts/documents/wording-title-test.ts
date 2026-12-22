@@ -75,4 +75,16 @@ check("kind rules: T&C apply", deterministicDocumentRole(page(tcApply), "persona
 const filledProvisions = ["Acme Whole Life", "Policy Provisions", "Policy Number: W123456", "Life Insured: Jo Tan", "Sum Assured: S$100,000", "Premium: S$1,200 yearly", "Policy Owner: Jo Tan"].join("\n");
 check("kind rules: filled-in provisions page", deterministicDocumentRole(page(filledProvisions), "personal_schedule"), "personal_schedule");
 check("kind rules: filled-in provisions page, no model role", deterministicDocumentRole(page(filledProvisions), null), null);
+// The same fields without a colon: label and value spaced, an OCR'd table's pipes or tabs, or Chinese labels (Critic).
+for (const [label, lines] of [
+  ["spaced", ["Policy Provisions", "Policy No W123456", "Insured Jo Tan", "Sum Assured S$100,000"]],
+  ["pipe table", ["Policy Provisions", "Policy No. | W123456", "Life Assured | Jo Tan", "Basic Sum Assured | SGD 100,000"]],
+  ["tab table", ["Policy Provisions", "Policy Number\tW123456", "Life Assured\tJO TAN", "Sum Assured\tSGD 100,000"]],
+  ["Chinese labels", ["保單條款", "保單編號: 12345678", "受保人: 陳大文", "保額: HK$100,000"]],
+] as const) check(`kind rules: filled-in provisions page, ${label}`, deterministicDocumentRole(page(lines.join("\n")), "personal_schedule"), "personal_schedule");
+// A wording that only defines those fields stays a wording.
+const definesFields = ["Policy Provisions", "Policy Number means the number shown in the Policy Schedule.", "Insured Person means the person named in the Policy Schedule.", "Insured: the person named in the schedule", "Sum Assured means the amount shown in the Policy Schedule."].join("\n");
+check("kind rules: a wording that defines the fields", deterministicDocumentRole(page(definesFields), "personal_schedule"), "policy_wording");
+const definesNumbered = ["Policy Provisions", "Policy No. 3 of these provisions applies.", "Insured Person Means The Person Named", "Premium means the amount shown."].join("\n");
+check("kind rules: a wording clause numbered like a field", deterministicDocumentRole(page(definesNumbered), "personal_schedule"), "policy_wording");
 console.log(`wording title: ${n} passed`);

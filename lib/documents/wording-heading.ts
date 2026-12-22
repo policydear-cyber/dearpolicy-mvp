@@ -35,9 +35,26 @@ const ENDS_ON_WORDING = /(?:\bpolicy\s+(?:wording|provisions)|\bterms\s+and\s+co
  * S$100,000") is that policy's, whatever its heading: a wording names those things only in sentences ("the Sum Assured
  * is …"; Critic on PR 1107). */
 export function printsParticulars(text: string): boolean {
-  const numbered = /^[ \t]*(?:policy|certificate|contract)\s+(?:no\.?|number)[ \t]*[:#.]?[ \t]*[A-Z0-9/-]*\d/im.test(text);
-  const filled = /^[ \t]*(?:(?:life\s+)?(?:insured|assured)(?:\s+person)?|person\s+insured|policy\s*(?:owner|holder)|policyholder)[ \t]*:[ \t]*\p{Lu}/imu.test(text)
-    || /^[ \t]*(?:sum\s+(?:assured|insured)|(?:annual|monthly|yearly|modal)?\s*premium)[ \t]*:[ \t]*\D{0,4}\d/im.test(text);
+  // Label and value: a colon, a pipe or tab of an OCR'd table, or a gap of two spaces (Critic on PR 1107: "Policy No. |
+  // W123456", "Sum Assured  S$100,000").
+  const SEP = String.raw`(?:[ \t]*[:：|\t][ \t|]*|[ \t]{2,}|[ \t]+)`;
+  const ZH_NUMBER = "保單編號|保单编号|保單號碼|保单号码", ZH_INSURED = "受保人|被保險人|被保险人|保單持有人|保单持有人", ZH_SUM = "保額|保额|保險金額|保险金额";
+  const numbered = new RegExp(String.raw`^[ \t]*(?:(?:policy|certificate|contract)\s+(?:no\.?|number)[ \t]*[:：#.|]?[ \t|]*[A-Z0-9/-]*\d|(?:${ZH_NUMBER})[ \t]*[:：|]?[ \t|]*[A-Z0-9/-]*\d)`, "im").test(text);
+  // A filled name is a person's name: capitalised words to the end of the line ("Jo Tan", "LIM WEI JIE"), read case by
+  // case (an "i" flag would let \p{Lu} take lower case), so a sentence that begins with the label ("Insured Person means
+  // the person named …") is not one; a Chinese name follows a Chinese label.
+  const PERSON = new RegExp(String.raw`^[ \t]*(?:(?:life\s+)?(?:insured|assured)(?:\s+person)?|person\s+insured|policy\s*(?:owner|holder)|policyholder)`, "i");
+  const NAME = new RegExp(String.raw`^(?:[ \t]*[:：|\t][ \t|]*|[ \t]+)\p{Lu}[\p{L}'.-]*(?:[ \t]+\p{Lu}[\p{L}'.-]*)*[ \t]*$`, "u");
+  const NOT_A_NAME = /\b(?:means|shall|is|are|will|named|shown|refers?)\b/i;
+  const filled = text.split(/\n/).some((line) => {
+    const label = PERSON.exec(line);
+    if (!label) return false;
+    const rest = line.slice(label[0].length);
+    // One capitalised word after a colon is enough ("Insured: Madonna"); without a colon, two ("Insured Jo Tan").
+    return NAME.test(rest) && !NOT_A_NAME.test(rest) && (/^[ \t]*[:：|\t]/.test(rest) || /\p{Lu}[\p{L}'.-]*[ \t]+\p{Lu}/u.test(rest));
+  })
+    || new RegExp(String.raw`^[ \t]*(?:${ZH_INSURED})[ \t]*[:：|]?[ \t|]*\p{Script=Han}{2,4}[ \t]*$`, "mu").test(text)
+    || new RegExp(String.raw`^[ \t]*(?:(?:basic\s+)?sum\s+(?:assured|insured)|(?:annual|monthly|yearly|modal)?\s*premium|${ZH_SUM})${SEP}?\D{0,4}\d`, "imu").test(text);
   return numbered && filled;
 }
 
