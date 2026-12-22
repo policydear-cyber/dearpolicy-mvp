@@ -68,7 +68,7 @@ function answer(h: ReturnType<typeof household>, question: string, rowsAsked: Re
 /** The live shape (17 Nov): the "Other Fracture" row in the certificate's Benefit Summary, under a numbered section heading,
  * and the simple-fracture row in a separate Product Summary, as a share of the table's own printed limit that the reading
  * left unsettled. */
-function twoDocuments(live = false, marked = false, unnamed = false) {
+function twoDocuments(live = false, marked = false, unnamed = false, stored = false) {
   const product = "Group Personal Accident", DOC2 = "eeeeeeee-0000-4000-8000-000000000092";
   const otherLine = "Arm, Elbow, Wrist or Ribs (Other Fracture)\t20%";
   const certPages = [`Kestrel Assurance Ltd\n${product.toUpperCase()} - CERTIFICATE\nInsured person\tSum Insured\n${NAME}\tS$600,000`,
@@ -86,7 +86,8 @@ function twoDocuments(live = false, marked = false, unnamed = false) {
   const a = checkReading({ id: DOC, name: cert.name, readable: true, pages: cert.pages }, { document: { kind: "personal_proof", ...meta },
     covers: [{ person: NAME, product, cover: product, plan: null, riderOf: null, policyNumber: null, premium: null, premiumFrequency: null, asOf: null,
       startDate: null, endDate: null, page: 1, sumInsured: 600000, quote: `${NAME}\tS$600,000` }],
-    benefits: [ben(live ? { section: "BENEFIT 2: GROUP PERSONAL ACCIDENT", benefit: "E. Simple Fracture or Other Fracture: Arm, Elbow, Wrist or Ribs (Other Fracture)", pays: "percent", value: 20, percentOf: "sum_insured", quote: otherLine }
+    benefits: [ben(stored ? { section: "BENEFIT 2: GROUP PERSONAL ACCIDENT", benefit: "E. Arm, Elbow, Wrist or Ribs (Other Fracture)", pays: "percent", value: 20, percentOf: "sum_insured", quote: otherLine }
+      : live ? { section: "BENEFIT 2: GROUP PERSONAL ACCIDENT", benefit: "E. Simple Fracture or Other Fracture: Arm, Elbow, Wrist or Ribs (Other Fracture)", pays: "percent", value: 20, percentOf: "sum_insured", quote: otherLine }
       : { section: "BENEFIT 2: GROUP PERSONAL ACCIDENT: E. Simple Fracture or Other Fracture", benefit: "Arm, Elbow, Wrist or Ribs (Other Fracture)", pays: "percent", value: 20, percentOf: "sum_insured", quote: otherLine })] } as never);
   const b = checkReading({ id: DOC2, name: ps.name, readable: true, pages: ps.pages }, { document: { kind: "scheme_terms", ...meta, namedPeople: [] }, covers: [],
     benefits: [ben(unnamed ? { section: "Insurance Benefits (continued)", benefit: "Arm, Elbow, Wrist or Ribs", pays: "percent", value: 25, percentOf: "fixed_amount", baseAmount: 5000, baseQuote: "% of S$5,000", quote: armLine }
@@ -108,6 +109,34 @@ test("live shape: the two documents' kinds side by side, S$1,250 worked out from
   const said = answer(h, "It was a simple fracture.", [/Other Fracture\)/], null, ["Rowan broke his arm in an accident and was in hospital for 5 days. What can he claim?"]);
   assert.deepEqual(said.amounts, ["S$1,250"]);
   assert.doesNotMatch(said.question, /Which kind/);
+});
+test("launch pass 22 Dec, as stored: a list letter and the numbered cover heading above the other-fracture row are not its bones", () => {
+  const h = twoDocuments(false, false, false, true);
+  const first = "Desmond broke his arm. He was in hospital for 5 days. What can he claim?".replace("Desmond", "Rowan");
+  const a = answer(h, first, [/Other Fracture\)/], "When did the accident happen, and was an ambulance used?");
+  assert.deepEqual(a.amounts, ["S$1,250", "S$120,000"]);
+  assert.ok(a.points.some((p) => /^Arm, Elbow, Wrist or Ribs: this amount is for what the policy calls "Simple Fracture"/.test(p)), a.points.join(" | "));
+  assert.match(a.question, /Which kind of fracture did Rowan Hartley have: "Simple Fracture" or "Other Fracture"\?/);
+  for (const rowsGiven of [[/Other Fracture\)/], [/Other Fracture\)/, /^Simple Fracture due to Accident: Arm/]]) {
+    const said = answer(h, "It was a simple fracture.", rowsGiven, null, [first]);
+    assert.deepEqual(said.amounts, ["S$1,250"]);
+  }
+});
+test("a capitalised body heading stays part of the bones (TE2 on #1114)", () => {
+  const h = twoDocuments(false, false, false, true);
+  const base = h.rows.find((r) => /Other Fracture\)/.test(r.benefit))!;
+  const mk = (id: string, section: string, benefit: string, amount: number) => ({ ...base, id, section, benefit, figure: { kind: "printed", amount, currency: "SGD", unit: "lump_sum" } }) as typeof base;
+  const rows = [mk("U1", "SKULL", "Vault (Other Fracture)", 9000), mk("L1", "PELVIS", "Vault (Simple Fracture)", 1000)];
+  const statements = [{ kind: "amount", text: "x", person: NAME, document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null,
+    row: "U1", rowBenefit: "Vault (Other Fracture)", eventFit: "on_list", waiting: null, period: { from: "", to: "", eventOn: "" }, multiplierNote: "" }];
+  const out = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements }, rows, h.house, NOW, "It was a simple fracture.", ["Rowan broke his arm."], false);
+  // The lower limb's simple row is never brought in as the upper limb's alternative, and the upper limb's row is not ruled out by it.
+  assert.ok(!Object.keys(out.report.cards ?? {}).includes("L1"), JSON.stringify(out.report.cards));
+  // Critic on #1114: a generic row name under capitalised body headings ("SKULL: Fracture (Simple Fracture)", "FOOT: Fracture
+  // (Other Fracture)") is two bones; after "it was simple" the foot's row is never pulled in or ruled out for the skull.
+  const two = [mk("S1", "SKULL", "Fracture (Simple Fracture)", 1000), mk("F1", "FOOT", "Fracture (Other Fracture)", 9000)];
+  const foot = amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [{ ...statements[0], row: "F1", rowBenefit: "Fracture (Other Fracture)" }] }, two, h.house, NOW, "It was a simple fracture.", ["Rowan broke his foot."], false);
+  assert.deepEqual(Object.keys(foot.report.cards ?? {}), ["F1"], JSON.stringify(foot.report));
 });
 test("launch pass 22 Dec: a row whose name prints no kind takes the kind its page prints above its table", () => {
   const h = twoDocuments(false, false, true);
