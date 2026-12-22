@@ -84,7 +84,7 @@ function commaDecimalPrinted(text: string, value: number): boolean {
   const pre = String.raw`(?<![\d.,])(?<!\d[ \u00a0])`;
   // The currency is right beside the figure, before or after it: a comma-decimal currency elsewhere on the line ("S$1.500
   // (EUR equivalent on request)") never vouches for another currency's figure (Critic on PR 1071).
-  const after = String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|])`;
+  const after = String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|]|${MULTIPLIER})`;
   const mark = COMMA_DECIMAL_CURRENCY.source;
   const markFirst = String.raw`(?:${mark})[ \t\u00a0]?` + pre + "(?:" + dotted + (spaced ? "|" + spaced : "") + ")" + after;
   // Never a figure whose nearest currency before it is S$, US$, SGD or RM, spaces allowed ("S$ 1.500 EUR"; Critic on PR 1071).
@@ -108,16 +108,18 @@ function moreCodePrinted(text: string, body: string, after: string): boolean {
   }
   return false;
 }
+/** A multiplier word after a figure ("S$1.5 million", "₹10 lakh", "S$500k"): the figure alone is never the amount. */
+const MULTIPLIER = String.raw`\s*(?:lakhs?|lacs?|crores?|cr|thousand|k|hundred|million|mn|m|billion|bn)\b`;
 function moneyPrintedExact(text: string, value: number): boolean {
   const body = digitsPattern(value);
   // Round 10: never part of a figure a scan printed unclearly ("S$5O,000" is not S$5).
   // A digit right after the figure means it is part of a longer one ("S$935.542" is not S$935.54; Baidu run, 14 Nov).
-  const after = String.raw`(?!\d|[\d.,]\d|\s*%|\s*per\s*cent|[,.]?[OoIl|])`;
+  const after = String.raw`(?!\d|[\d.,]\d|\s*%|\s*per\s*cent|[,.]?[OoIl|]|${MULTIPLIER})`;
   const marked = new RegExp(CURRENCY_MARK + String.raw`\s?` + body + after, "i");
   if (marked.test(text) || new RegExp(GLUED_MARK + String.raw`\s?` + body + after).test(text)) return true;
   if (new RegExp(PESO_P + body + after).test(text)) return true;
   if (moreCodePrinted(text, body, after)) return true;
-  const bare = new RegExp(String.raw`(?<![\d.,/-])(?<![\d][,.]?[OoIl|]+[,.]?)` + body + String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|])`, "i");
+  const bare = new RegExp(String.raw`(?<![\d.,/-])(?<![\d][,.]?[OoIl|]+[,.]?)` + body + String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|]|${MULTIPLIER})`, "i");
   return String(text ?? "").split("\n").some((line) => (new RegExp(CURRENCY_MARK, "i").test(line) || new RegExp(GLUED_MARK).test(line)) && bare.test(line));
 }
 /** A per-day (or per-night) rate: the figure is followed by "per day", "a day", "daily", "per night" in its line. */
