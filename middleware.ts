@@ -27,6 +27,7 @@ const OPEN_PATHS = new Set([
   "/signup",
   "/reset-password",
   "/privacy",
+  "/terms",
   "/api/auth/signup",
   "/api/auth/signin",
   "/api/auth/callback",

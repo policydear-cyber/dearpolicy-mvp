@@ -260,6 +260,8 @@ jobs:
         run: npm run documents:wording-title-test
       - name: The chat checker reads a figure after the peso mark P as pesos
         run: npm run chat:peso-mark-chat-test
+      - name: The terms of use are ready and stay unpublished with the privacy notice
+        run: npm run privacy:terms-test
       - name: A renewal's earlier schedule is not listed as a second policy
         run: npm run policies:renewed-earlier-test
       - name: Documents says which schedule a renewal replaced

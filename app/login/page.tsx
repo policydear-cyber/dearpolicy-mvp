@@ -136,7 +136,7 @@ function LoginForm() {
       </p>
       {PRIVACY_NOTICE_FINAL ? (
         <p className="field-hint">
-          <Link href="/privacy">How we handle your information</Link>
+          <Link href="/privacy">How we handle your information</Link> · <Link href="/terms">Terms of use</Link>
         </p>
       ) : null}
     </div>
