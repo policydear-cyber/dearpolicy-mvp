@@ -20,9 +20,11 @@ const NOISE_CHARS = /[|“”‘’"'`~^_=*°«»<>{}\\]/g;
 // per annum (inclusive of GST @18%)" was called a scan and cleaned to "Premium: per annum (inclusive of", and "RM 1,200" lost its RM).
 const CURRENCY = String.raw`(?:[A-Z]{1,3}\$|\p{Sc}|RM|Rs\.?|${ISO_CODES})`;
 const MONEY_TOKEN = new RegExp(String.raw`^${CURRENCY}?\d[\d,]*(?:\.\d+)?%?$`, "u");
-const CURRENCY_TOKEN = new RegExp(String.raw`^${CURRENCY}$`, "u");
+// On its own, only a currency written with letters ("RM", "Rs.", "INR", "S$"): a lone "$", "€" or "@" is text only beside a
+// figure, which cleanScannedLine keeps (Critic on PR 1152: "Waiting period 30 days $ $ @" is still a scan).
+const CURRENCY_TOKEN = new RegExp(String.raw`^(?:[A-Z]{1,3}\$|RM|Rs\.?|${ISO_CODES})$`, "u");
 const TAX_TOKEN = /^(?:[CSI]?GST|SST|VAT|HST|PST|QST)$/;
-const RATE_TOKEN = /^@?\d+(?:\.\d+)?%$|^@$/;
+const RATE_TOKEN = /^@?\d+(?:\.\d+)?%$/;
 
 function tokenOk(token: string): boolean {
   const t = token.replace(/^[(\[]+|[)\],.;:!?]+$/g, "");
@@ -50,10 +52,13 @@ export function ocrNoiseShare(text: string): number {
 export function cleanScannedLine(text: string): string | null {
   let t = text.replace(/(^|[\s(])(?:\$\$|5\$|S5|SS)(?=\d)/g, "$1S$").replace(/(S\$\d{1,3}(?:,\d{3})*),(\d{2})(?![\d,])/g, "$1.$2").replace(/:\s*\./g, ": ").replace(/([A-Za-z])'(\d{4})\b/g, "$1 $2");
   // (Punctuation on its own -- " - ", " ; " -- is neither a word nor noise.)
-  const tokens = t.replace(NOISE_CHARS, " ").split(/\s+/).filter((tok) => tok && /[\p{L}\p{N}]/u.test(tok));
-  const kept = tokens.filter((tok) => tokenOk(tok));
+  const raw = t.replace(NOISE_CHARS, " ").split(/\s+/).filter(Boolean);
+  // A currency mark standing alone right before a figure ("₹ 5,00,000") is the figure's: kept with it, never left as a bare
+  // amount (Critic on PR 1152). Any other token with no letter or digit is punctuation.
+  const tokens = raw.flatMap((tok, i) => /[\p{L}\p{N}]/u.test(tok) ? [tok] : /^\p{Sc}$/u.test(tok) && /^\d/.test(raw[i + 1] ?? "") ? [tok + "\u0000"] : []);
+  const kept = tokens.filter((tok) => tok.endsWith("\u0000") || tokenOk(tok));
   if (kept.length < 2 || kept.length / Math.max(1, tokens.length) < 0.5) return null;
-  t = kept.join(" ").replace(/\s+([,.;:)])/g, "$1").replace(/^[,.;:\-\s]+|[,;:\-\s]+$/g, "").replace(/(?:\s+(?:[A-Za-z]|\d))+$/, "").trim();
+  t = kept.join(" ").replace(/\u0000 /g, "").replace(/\s+([,.;:)])/g, "$1").replace(/^[,.;:\-\s]+|[,;:\-\s]+$/g, "").replace(/(?:\s+(?:[A-Za-z]|\d))+$/, "").trim();
   return t.length >= 6 ? t : null;
 }
 
