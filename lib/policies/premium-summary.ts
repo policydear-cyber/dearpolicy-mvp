@@ -317,6 +317,8 @@ const PASSED_ON_FEES = /\b(?:fees?|tuition|charge[sd]?)\b/i;
 const PREMIUM_WORDS = /\b(?:premiums?|contributions?)\b/i;
 /** A sentence about paying for the cover itself, not a benefit: "this cover", "this policy", "the cover's cost" ("The school
  * charges each family for this cover"). "The policy covers hospital fees" is a benefit and is not one. */
+/** A sentence that says what the cover pays ("This policy pays hospital charges up to S$200 a day") is a benefit, not its price. */
+const PAYS_BENEFIT = /\b(?:pays|paid\s+out|covers|reimburs\w*|up\s+to|limit\w*)\b/i;
 const THIS_COVER = /\bthis\s+(?:cover|coverage|insurance|policy|plan|scheme)\b|\b(?:cover|policy|plan|insurance)'s\b/i;
 const PREMIUM_OR_COST = /\b(?:premiums?|contributions?)\b|\b(?:the|this|its)\s+cost\b/i; // never "up to cost", "at cost"
 /** A premium amount anywhere else in the document (PDF tables split label and figure across lines): "Premium for dependants:
@@ -370,7 +372,7 @@ export function premiumPayer(text: string): string | null {
   // The premium passed back to the household, in a sentence about the premium or its cost, or one naming a payer.
   const payerWords = new Set(lines.map((s) => EMPLOYER_PAYS.exec(s)?.[1]?.toLowerCase().split(/\s+/).pop()).filter((x): x is string => !!x));
   const namesPayer = (s: string) => [...payerWords].some((w) => new RegExp(`\\b${w}\\b`, "i").test(s));
-  if (lines.some((s) => ((PREMIUM_OR_COST.test(s) || namesPayer(s)) && PASSED_ON.test(s)) || ((PREMIUM_WORDS.test(s) || THIS_COVER.test(s)) && PASSED_ON_FEES.test(s)))) return null;
+  if (lines.some((s) => ((PREMIUM_OR_COST.test(s) || namesPayer(s)) && PASSED_ON.test(s)) || ((PREMIUM_WORDS.test(s) || (THIS_COVER.test(s) && !PAYS_BENEFIT.test(s))) && PASSED_ON_FEES.test(s)))) return null;
   // Every line that names a payer names the same one: two payers on one document is not said plainly.
   const payers = new Set(lines.map((s) => EMPLOYER_PAYS.exec(s)?.[1]).filter((x): x is string => !!x).map((x) => x.toLowerCase().replace(/\s+/g, " ").replace(/^(?:plan|scheme) sponsor$/, "scheme sponsor").replace(/^sponsor$/, "scheme sponsor").replace(/^trade union$/, "union")));
   return payers.size === 1 ? [...payers][0] : null;
