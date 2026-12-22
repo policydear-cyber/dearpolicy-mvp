@@ -42,15 +42,32 @@ t("the reinstatement wording forms it accepts", () => {
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, true, s);
   assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, "Reinstatement is not available for this plan.")))?.mayReinstate, false);
 });
+t("a termination, surrender or cancellation of the policy itself, as printed (TE2 PR 1103 LOW)", () => {
+  const notice = (s: string) => lapseNoticeOf(page("Mabini Life Assurance\nNOTICE OF TERMINATION\nPolicy No.: GY-2210-4471\n" + s));
+  assert.deepEqual(notice("We wish to inform you that your policy was terminated on 15 August 2026 for non-payment of premium."), { printed: "15 August 2026", mayReinstate: false, kind: "terminated" });
+  assert.deepEqual(notice("As requested, your policy has been surrendered and cancelled with effect from 1 July 2026. The surrender value has been paid."), { printed: "1 July 2026", mayReinstate: false, kind: "surrendered" });
+  assert.equal(notice("This plan was cancelled effective August 15, 2026.")?.kind, "cancelled");
+  assert.equal(notice("Your policy was terminated on 15/08/2026. You may apply for reinstatement within 2 years.")?.mayReinstate, true);
+  assert.equal(lapseNoticeLine("Golden Years Life Plan", notice("Your policy was terminated on 15 August 2026.")!), "Golden Years Life Plan was terminated on 15 August 2026, as printed in the insurer's notice.");
+  for (const s of [
+    "Your policy will be terminated on 15 August 2026 unless the premium is paid.",
+    "If the policy is terminated on 15 August 2026 no benefit is payable.",
+    "The Hospital Rider was terminated on 15 August 2026.",
+    "Your policy was terminated on 15 August 2026. It was reinstated with effect from 1 October 2026.",
+    "The Accident Benefit was cancelled on 1 July 2026. Your policy remains in force.",
+    "Your policy terminates on the policy anniversary after age 85.",
+  ]) assert.equal(notice(s), null, s);
+});
 t("Home and the dashboard: notices of the person, the line above the cards, and no 'ask what it covers' when the notice is the only policy paper", () => {
   const home = readFileSync("app/page.tsx", "utf8");
   assert.match(home, /data-testid="home-lapse-notes">\{data\.lapseNotices\.map\(n=><li key=\{n\.id\}>\{lapseNoticeLine\(documentCardTitle\(n\),n\)\}<\/li>\)\}<\/ul>/);
-  assert.match(home, /\(data\?\.lapseNotices\?\.length\?\?0\)>=\(active\?\.cover_count\?\?0\)\?<>No cover card for \{name\?\?"this person"\}: the only policy paper on file is the lapse notice above\./);
+  // Only a notice ("other") counts toward cover_count; an insurer's letter does not, so it never stands in for a schedule.
+  assert.match(home, /\(data\?\.lapseNotices\?\.filter\(n=>n\.document_role==="other"\)\.length\?\?0\)>=\(active\?\.cover_count\?\?0\)\?<>No cover card for \{name\?\?"this person"\}: the only policy paper on file is the insurer\u2019s notice above\./);
   const route = readFileSync("app/api/dashboard/route.ts", "utf8");
   assert.match(route, /const lapseNotices=await lapseNoticesFor\(accountId,active\.id\);/);
   assert.match(route, /gapsPending:notRead\.coverUnknown>0,lapseNotices,/);
   const load = readFileSync("lib/policies/lapse-notice.ts", "utf8");
-  assert.match(load, /p\.document_role='other'[^`]*p\.superseded_at IS NULL AND \$\{activePredicate\("p"\)\}/);
+  assert.match(load, /p\.document_role IN \('other','insurer_letter'\)[^`]*p\.superseded_at IS NULL AND \$\{activePredicate\("p"\)\}/);
   assert.match(load, /pm\.family_member_id=\$2 AND pm\.source<>'scheme_reference_match'/);
 });
 console.log(`lapse notice: ${passed} passed`);

@@ -12,22 +12,46 @@ import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
 /** "You may apply to reinstate it", "can be reinstated", "apply for reinstatement": the notice says a way back exists. */
 const MAY_REINSTATE = /\b(?:may|can|could)\s+(?:(?:still\s+)?(?:apply|ask)\s+(?:to|for)\s+)?(?:reinstate\w*|revive|revival)\b|\b(?:may|can|could)\s+be\s+(?:reinstated|revived)\b|\bapply\s+(?:to\s+reinstate|for\s+(?:its\s+|the\s+)?reinstatement)\b/i;
 
-/** The lapse a notice prints, or null. Pure. */
+/** A printed date: "15 August 2026", "15 Aug 2026", "August 15, 2026", "15/08/2026". */
+const DATE = String.raw`(\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`;
+/** The policy itself ended by the insurer's act or the holder's surrender, as a fact on a date: "your policy was
+ * terminated on 15 August 2026", "this plan has been surrendered and cancelled with effect from 1 July 2026". Never a
+ * future or conditional end ("will be terminated", "If the policy is terminated on…"), a rider's or benefit's end, or a
+ * notice that also says the policy is in force or was reinstated (TE2 PR 1103 LOW: many insurers say "terminated"). */
+const ENDED = new RegExp(String.raw`\b(?:this|the|your)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:has\s+been\s+|had\s+been\s+|was\s+)?(terminated|surrendered(?:\s+and\s+cancelled)?|cancelled|canceled)\s+(?:on|with\s+effect\s+from|effective(?:\s+from)?)\s+` + DATE, "i");
+const CONDITIONAL = /\b(?:if|when|whenever|once|should|unless|in\s+the\s+event)\b/i;
+const PART_OF_POLICY = /\b(?:riders?|benefits?|supplementary|add-?on)\b/i;
+const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
+const REINSTATED = /\b(?:was|has\s+been|is\s+now)\s+reinstated\b|\breinstated\s+with\s+effect\b/i;
+
+/** What a notice prints about the policy itself ending, or null: a lapse (printedPolicyLapse), else a termination,
+ * surrender or cancellation as above. Pure. */
 export function lapseNoticeOf(pages: { page: number; text: string }[]): LapseNotice | null {
+  const flat = pages.map((p) => p.text.replace(/\s+/g, " "));
+  const mayReinstate = flat.some((t) => MAY_REINSTATE.test(t));
   const lapse = printedPolicyLapse(pages);
-  if (!lapse?.printed) return null;
-  return { printed: lapse.printed, mayReinstate: pages.some((p) => MAY_REINSTATE.test(p.text.replace(/\s+/g, " "))) };
+  if (lapse?.printed) return { printed: lapse.printed, mayReinstate };
+  if (flat.some((t) => STILL_IN_FORCE.test(t) || REINSTATED.test(t))) return null;
+  for (const sentence of flat.flatMap((t) => t.split(/(?<=[.!?])\s+/))) {
+    const m = ENDED.exec(sentence);
+    if (!m) continue;
+    const before = sentence.slice(0, m.index);
+    if (CONDITIONAL.test(before) || PART_OF_POLICY.test(before)) continue;
+    const word = m[1].toLowerCase();
+    return { printed: m[2].replace(/\s+/g, " ").trim(), mayReinstate, kind: word.startsWith("surrender") ? "surrendered" : word.startsWith("terminat") ? "terminated" : "cancelled" };
+  }
+  return null;
 }
 
 import type { LapseNotice, LapseNoticeDoc } from "@/lib/policies/lapse-notice-line";
 export type { LapseNotice, LapseNoticeDoc };
 
-/** The person's own notices (role "other", linked to them, current) that print a lapse. Notices are short: only the
+/** The person's own notices (a notice or an insurer's letter, linked to them, current) that print the policy lapsed or ended. Notices are short: only the
  * first three pages are read. */
 export async function lapseNoticesFor(accountId: string, familyMemberId: string): Promise<LapseNoticeDoc[]> {
   const docs = await query<Omit<LapseNoticeDoc, keyof LapseNotice>>(
     `SELECT p.id::text AS id,p.product_name,p.original_filename,p.insurer,p.document_role,p.policy_number FROM policies p
-      WHERE p.account_id=$1 AND p.document_role='other' AND p.processing_status='ready' AND p.superseded_at IS NULL AND ${activePredicate("p")}
+      WHERE p.account_id=$1 AND p.document_role IN ('other','insurer_letter') AND p.processing_status='ready' AND p.superseded_at IS NULL AND ${activePredicate("p")}
         AND EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.family_member_id=$2 AND pm.source<>'scheme_reference_match')
       ORDER BY p.created_at DESC LIMIT 12`, [accountId, familyMemberId]);
   if (!docs.rows.length) return [];
