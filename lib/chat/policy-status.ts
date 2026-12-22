@@ -134,6 +134,9 @@ export const HYPOTHETICAL = /\b(?:for example|for instance|e\.g\.|example|illust
  * ("on", "w.e.f.", "with effect from", "since", or in brackets); with none, the state is lapsed with no date. */
 const STATUS_FIELD = /^(?:(?:policy|plan|contract|cover(?:age)?)\s+status|status\s+of\s+(?:the\s+)?(?:policy|plan|contract|cover(?:age)?)|(status))\s*[:\-–]?\s*lapsed\b(.*)$/i;
 const POLICY_PART = /\b(?:riders?|benefits?|supplementary|add-?on)\b/i;
+/** The policy's own benefit row ("Benefit limit: RM 50,000"), its name under a label ("Plan: Family Benefit Plan") or its
+ * benefits table heading ("Benefits", "Schedule of benefits"), as printed-lapse.ts bareStatusLine excuses them. */
+const OWN_BENEFIT_ROW = /:[^:]*\d|^\s*(?:plan|product|policy|contract)(?:\s+name)?\s*[:\-–]|^\s*(?:(?:schedule|table|summary)\s+of\s+)?benefits?(?:\s+(?:schedule|table|summary))?\s*:?\s*$/i;
 /** What may follow "lapsed" in the field: nothing, or its date (after "on", "w.e.f.", "since"... or in brackets), and at most
  * one bracketed note; never more words ("Lapsed, reinstated on ...", "Lapsed policies may be ...", "Lapsed / In force"). */
 const FIELD_REST = new RegExp("^\\s*(?:(?:(?:on|w\\.?e\\.?f\\.?|with effect from|effective(?:\\s+from)?|since|from)\\s*[:\\-–,]?\\s*|[:\\-–,]\\s*)?" + ANY_DATE + "|\\(\\s*" + ANY_DATE + "\\s*\\))?\\s*(?:\\([^()]*\\))?\\s*\\.?\\s*$", "i");
@@ -154,7 +157,11 @@ function partLapse(all: { page: number; i: number; l: string }[], x: { page: num
     const y = all.find((z) => z.page === x.page && z.i === j);
     if (!y) break;
     if (!y.l) { if (j < x.i - 1) break; continue; }
-    if (POLICY_PART.test(y.l)) return true;
+    // A rider, supplementary or add-on above it makes it that part's; "benefit" only as a heading, never in the policy's own
+    // benefit rows ("Benefit limit: RM 50,000"), its name under a label or its benefits table heading -- the rule
+    // printedPolicyLapse keeps for the pages (bareStatusLine, PR 1146), so chat and the pages agree.
+    if (/\b(?:riders?|supplementary|add-?on)\b/i.test(y.l)) return true;
+    if (POLICY_PART.test(y.l) && !OWN_BENEFIT_ROW.test(y.l)) return true;
   }
   return false;
 }
