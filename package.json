@@ -621,6 +621,7 @@
     "simple:folder-whole-sum-test": "node --import tsx scripts/simple-answer/folder-whole-sum-test.ts",
     "documents:code-in-word-test": "node --import tsx scripts/documents/code-in-word-test.ts",
     "documents:iso-code-figure-test": "node --import tsx scripts/documents/iso-code-figure-test.ts",
+    "documents:rupee-figure-test": "node --import tsx scripts/documents/rupee-figure-test.ts",
     "policies:catalog-whole-read-test": "node --import tsx scripts/policies/catalog-whole-read-test.ts",
     "public-site:auth-boundary-test": "node --import tsx --test scripts/public-site/auth-boundary-test.ts",
     "policies:records-shown-currency-test": "tsx --test scripts/policies/records-shown-currency-test.ts",
