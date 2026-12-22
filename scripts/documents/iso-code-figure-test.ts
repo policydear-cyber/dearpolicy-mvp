@@ -44,7 +44,9 @@ test("I4 Thai baht: the word after or before the figure, as Thai policies print 
     // A count or a year after the code is not money: the code stays the earlier figure's (TE2 on #1154).
     ["Room and board: 4,000 Baht 30 days per year", 4000], ["ICU 8,000 Baht 15 days", 8000], ["Daily cash 1,000 Baht 365 days", 1000],
     ["Sum assured: 500,000 THB 1 life assured", 500000], ["Premium 62,400 THB 2569", 62400], ["Premium: 42.15 CAD 12 months", 42.15], ["Premium THB 45,600", 45600], ["Premium ฿45,600", 45600],
-    ["Outpatient 500 Baht 30 days", 500], ["Visit 500 Baht 2569", 500]] as const)
+    ["Outpatient 500 Baht 30 days", 500], ["Visit 500 Baht 2569", 500],
+    // A flattened two-column row: each money-shaped figure keeps its own code (TE2 on #1154).
+    ["Benefit: 1,000.00 Baht 2,000.00 Baht", 1000], ["Sum 1,000,000 Baht 1,500 Baht OPD", 1000000]] as const)
     assert.equal(moneyPrinted(text, value), true, text);
   for (const [text, value] of [["Sum insured: 1 million Baht", 1], ["Sum insured: 1,000,000 Bahts", 1000000], ["Bahtiar 500", 500],
     ["Premium 62,400.00 Baht", 6240], ["Room 12 (Baht plan)", 12], ["Sum insured: 2 lakh Baht", 2],
