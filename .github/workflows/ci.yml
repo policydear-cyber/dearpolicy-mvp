@@ -881,6 +881,8 @@ jobs:
 
       - name: "A rider filed as its own document records its own printed premium (one named member, printed policy number)"
         run: npm run premiums:rider-own-premium-test
+      - name: A premium pointed to a page not on file names that page
+        run: npm run premiums:premium-page-missing-test
       - name: A renewal notice printed premium for one member is recorded with its start
         run: npm run premiums:renewal-premium-basis-test
       - name: Premiums - a receipt for a premium the schedule prints is counted once
