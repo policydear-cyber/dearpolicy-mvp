@@ -65,6 +65,33 @@ async function main() {
       assert.ok(r);
       assert.match(r!.summary, /couldn’t confirm when Malee Wongsakul’s Lotus Motor Type 1 started/, r!.summary);
     });
+    // Three plans that share a word ("Lotus"); the question names one by more of its words.
+    const three = await household("2026-09-12", "2027-09-12");
+    const add = async (product: string, number: string, kind: string, start: string, end: string | null, period: string) => {
+      const id = randomUUID();
+      await query(`INSERT INTO policies(id,account_id,family_member_id,insurer,product_name,policy_number,policy_type,document_role,personal_coverage_confirmed,document_authority,processing_status,original_filename,storage_key,effective_date,renewal_or_expiry_date,quarantine_status,file_hash)
+        VALUES($1,$2,$3,'Lotus Insurance (fictitious)',$4,$5,$6,'personal_schedule',true,95,'ready',$7,$7,$8,$9,'scan_clean',$10)`, [id, three.account, three.family[0].id, product, number, kind, `${id}.pdf`, start, end, "sha256:" + id]);
+      for (const p of three.family) await query("INSERT INTO policy_members(policy_id,family_member_id,account_id) VALUES($1,$2,$3)", [id, p.id, three.account]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [three.account, id, product + " - Certificate\nPolicy number " + number + "\n" + period]);
+    };
+    await add("Lotus Family Health", "LF-2569-0042", "Health", "2026-04-01", "2027-03-31", "Period of insurance: 01/04/2569 - 31/03/2570 (B.E.)");
+    await add("Golden Lotus Whole Life 99/20", "GL-2563-1150", "Life", "2020-06-15", null, "Date of issue: 15 June 2563");
+    await test("a plan named by more of its words than the others sharing one: its own end date", async () => {
+      for (const q of ["When does the Lotus Family plan end?", "When does Lotus Family Health end?", "lotus family health expiry date when?"]) {
+        const r = await registryAnswer({ accountId: three.account, question: q, family: three.family, people: three.family });
+        assert.ok(r, q + ": answered");
+        assert.match(r!.summary, /^Lotus Family Health runs until 31 March 2027, as page 1 prints it\.$/, q + ": " + r!.summary);
+        assert.doesNotMatch(flat(r!), /Lotus Motor|Golden Lotus/, q);
+      }
+    });
+    await test("a word every plan shares picks none of them", async () => {
+      const r = await registryAnswer({ accountId: three.account, question: "When does the Lotus plan end?", family: three.family, people: three.family });
+      assert.ok(!r || !/runs until|couldn’t confirm/.test(r.summary), r?.summary);
+    });
+    await test("two plans named equally are not narrowed to one", async () => {
+      const r = await registryAnswer({ accountId: three.account, question: "When do Lotus Motor and Golden Lotus end?", family: three.family, people: three.family });
+      assert.ok(!r || !/runs until|couldn’t confirm/.test(r.summary), r?.summary);
+    });
   } finally {
     for (const a of accounts) await query("DELETE FROM accounts WHERE id=$1", [a]).catch(() => undefined);
   }

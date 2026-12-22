@@ -496,6 +496,14 @@ async function registryAnswerInner(args: { accountId: string; question: string; 
   if (dateAsked) {
     const starting = /\b(?:start\w*|begin\w*|commenc\w*)\b/i.test(text);
     let pool = (pointed ?? docs).filter((d) => !isPaper(d));
+    // A plan named by more of its words than the others ("the Lotus Family plan" beside Lotus Motor and Golden Lotus, which
+    // share only "Lotus") is the one asked about (TE2 #1156 follow-up: it got a generic quote of three title lines).
+    if (pointed && pool.length > 1) {
+      const asked = new Set(text.toLowerCase().split(/[^\p{L}\p{N}]+/u));
+      const hits = (d: Doc) => new Set((d.product ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !COMMON.test(w) && asked.has(w))).size;
+      const most = Math.max(...pool.map(hits));
+      if (most >= 2) pool = pool.filter((d) => hits(d) === most);
+    }
     if (people.length) pool = pool.filter((d) => d.owners.some((o) => people.some((p) => p.id === o)));
     else if (!pointed && args.people.length === 1) pool = pool.filter((d) => d.owners.includes(args.people[0].id));
     const ps = [...new Map(pool.map((d) => [policyKey(d), policies.get(policyKey(d)) ?? [d]])).values()];
