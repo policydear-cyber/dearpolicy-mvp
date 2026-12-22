@@ -15,11 +15,11 @@ const date = (key: string, name: string, extra: Partial<PolicyDate> = {}): Polic
   endsOn: null, endsText: null, source: null, daysLeft: null, startedOn: null, sooner: [], renewal: null, ...extra });
 
 test("LT1 a labelled whole-life or lifetime term on its own line is read", () => {
-  for (const t of ["Cover: whole life", "Policy term: Whole of life", "Coverage period - lifetime", "Term: Whole Life.", "Schedule\nCover: whole life\nSum assured: ¥5,000,000"])
+  for (const t of ["Cover: whole life", "Policy term: Whole of life", "Coverage period - lifetime", "Term: Whole Life.", "Insurance period: lifetime", "Coverage duration: for life", "Schedule\nCover: whole life\nSum assured: ¥5,000,000"])
     assert.equal(printedLifetimeTerm([t]), "Whole life", t);
 });
 test("LT2 never a product name, prose, a mixed line or the premium term", () => {
-  for (const t of ["Product: Whole Life Plus", "This whole life plan pays on death", "Cover: whole life and critical illness", "Premium term: whole life", "Premium payment term: to age 65", "Cover: to age 99"])
+  for (const t of ["Product: Whole Life Plus", "This whole life plan pays on death", "Cover: whole life and critical illness", "Premium term: whole life", "Premium payment term: to age 65", "Cover: to age 99", "Benefit period: Lifetime", "Benefit Period - Lifetime", "Benefit duration: for life", "Period: lifetime", "Duration: for life"])
     assert.equal(printedLifetimeTerm([t]), null, t);
 });
 test("LT3 Life stages says it as printed, keeps it in place in every stage, and never as 'end not printed'", () => {

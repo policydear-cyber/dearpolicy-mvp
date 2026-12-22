@@ -2,7 +2,7 @@
  * "Coverage period: lifetime" (TE2 round 74 #3: a whole-life plan was told "End date not printed … a schedule or renewal
  * notice that prints the date would show it here", though no such date exists). Only a labelled term on its own line is
  * read; a product name or wording that merely mentions whole life is never one. Pure; imports nothing, so pages can use it. */
-const LABEL = String.raw`(?:cover(?:age)?|policy|benefit|insurance)?\s*(?:term|period|duration)|cover(?:age)?|term`;
+const LABEL = String.raw`(?:cover(?:age)?|policy|insurance)\s*(?:term|period|duration)|cover(?:age)?|term`;
 const LIFE = String.raw`whole[\s-]+(?:of[\s-]+)?life|lifetime|for\s+life`;
 const TERM_LINE = new RegExp(String.raw`^\s*(?:${LABEL})\s*[:\-–]\s*(?:${LIFE})\s*\.?\s*$`, "im");
 
