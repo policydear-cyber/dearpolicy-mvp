@@ -15,9 +15,9 @@ test("U1 a document chosen for no one is asked on the Home the household opens o
   assert.deepEqual(unclaimedOnHome([photo, notSure], family, "o"), [photo, notSure]);
   assert.deepEqual(unclaimedOnHome([photo, notSure], family, "s"), []);
 });
-test("U2 a document chosen at upload for someone is asked on that person's Home only", () => {
+test("U2 a document chosen at upload for someone is asked on that person's Home and on the opening Home", () => {
   assert.deepEqual(unclaimedOnHome([forSpouse], family, "s"), [forSpouse]);
-  assert.deepEqual(unclaimedOnHome([forSpouse], family, "o"), []);
+  assert.deepEqual(unclaimedOnHome([forSpouse], family, "o"), [forSpouse], "the owner lands on the opening Home: it is asked there too");
   assert.deepEqual(unclaimedOnHome([forSpouse], family, "c", true), [], "an empty person is not asked about a document chosen for someone else");
 });
 test("U3 an empty person is asked about documents chosen for no one: their 'Choose whose it is' button leads here", () => {
