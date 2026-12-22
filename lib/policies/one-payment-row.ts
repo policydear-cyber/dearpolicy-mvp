@@ -45,7 +45,7 @@ function paidInPeriod(stated: PaymentRow, paidOn: string, today: string): boolea
 }
 
 export function foldStatedPremiums<T extends PaymentRow>(allRows: T[], today: string): T[] {
-  const rows = sameStatedOnce(allRows);
+  const rows = sameStatedOnce(allRows, today);
   const drop = new Set<string>();
   const named = new Map<string, { id: string | null; name: string }>();
   for (const receipt of rows) {
@@ -79,19 +79,30 @@ const wordsKey = (s: string | null | undefined) => (s ?? "").toLowerCase().repla
  * #2: "BL-88123 · US$1,200 · Annual" listed twice): two rows with no paid date, the same policy number (4+ letters and
  * digits), person, product, amount, currency, frequency and printed start are one premium, listed once (the first, newest).
  * Paid rows are never merged here: two receipts are two payments. Pure. */
-export function sameStatedOnce<T extends PaymentRow>(rows: T[]): T[] {
+export function sameStatedOnce<T extends PaymentRow>(rows: T[], today?: string): T[] {
   const seen = new Set<string>();
-  return rows.filter((r) => {
-    if (r.payment_date) return true;
-    const number = numberKey(r.policy_number);
-    const start = (r.starts_on ?? r.period_start ?? "").slice(0, 10);
+  const startOf = (r: PaymentRow) => (r.starts_on ?? r.period_start ?? "").slice(0, 10);
+  const dated = (r: PaymentRow) => /^\d{4}-\d{2}-\d{2}$/.test(startOf(r));
+  // Critic on PR 1075: another insurer, another period end, or a rider's own premium beside a total is another premium.
+  const keyOf = (r: PaymentRow, start: string) => [numberKey(r.policy_number), r.family_member_id ?? "", r.family_member_name ?? "", wordsKey(r.product_name), Number(r.amount), (r.currency ?? "").toUpperCase(), often(r.frequency), start,
+    wordsKey(r.insurer), (r.period_end ?? "").slice(0, 10), isRiderOwnPremium(r.notes) ? "rider" : ""].join("|");
+  const stated = (r: PaymentRow) => !r.payment_date && numberKey(r.policy_number).length >= 4 && r.amount != null;
+  const once = rows.filter((r) => {
     // With no printed start, two stated premiums may be two years' (one receipt stands for one of them): never merged.
-    if (number.length < 4 || r.amount == null || !/^\d{4}-\d{2}-\d{2}$/.test(start)) return true;
-    const key = [number, r.family_member_id ?? "", r.family_member_name ?? "", wordsKey(r.product_name), Number(r.amount), (r.currency ?? "").toUpperCase(), often(r.frequency), start,
-      // Critic on PR 1075: another insurer, another period end, or a rider's own premium beside a total is another premium.
-      wordsKey(r.insurer), (r.period_end ?? "").slice(0, 10), isRiderOwnPremium(r.notes) ? "rider" : ""].join("|");
+    if (!stated(r) || !dated(r)) return true;
+    const key = keyOf(r, startOf(r));
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
+  });
+  // A stated premium whose document prints no dates at all (an annual statement's page) beside the one dated stated premium
+  // that matches it on everything else is that premium again (TE2 round 68 #4: "LifeShield 25 · MYR 310.00 Monthly" listed
+  // from the schedule and from the statement). Two or more dated ones it could be, or another dateless one, stay apart.
+  const undated = (r: PaymentRow) => keyOf({ ...r, period_end: null }, "");
+  // Only a premium already started stands for it: a renewal notice's next premium (a later start, the same amount) never
+  // takes the current one's place (Critic on PR 1144). Without today, nothing folds this way.
+  return once.filter((r) => {
+    if (!today || !stated(r) || dated(r) || r.period_end) return true;
+    return once.filter((d) => d !== r && stated(d) && dated(d) && startOf(d) <= today && undated(d) === undated(r)).length !== 1;
   });
 }

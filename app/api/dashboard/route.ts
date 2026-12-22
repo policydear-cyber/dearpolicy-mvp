@@ -30,6 +30,8 @@ import { lineBenefit } from "@/lib/coverage/line-benefit";
 import { homeCardShowsAmount, pickCoverByName, readablePolicyName } from "@/lib/coverage/home-card";
 import { notRenewedDocumentIds } from "@/lib/policies/policy-dates-load";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
+import { namedWaitingFor } from "@/lib/home/named-waiting";
+import { familyMembersForAccount } from "@/lib/policies/linking";
 import { datedStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 /** The document's own naming fields, read beside an on-file line or wording (documentName). */
@@ -270,6 +272,10 @@ export async function GET(request:NextRequest){
   const premiums=await countedPremiums(accountId,{id:active.id,display_name:active.display_name,preferred_name:null,relationship:active.relationship},tableCovers);
   const premiumItems=premiums.items;
 
+  // A name printed on a household document that may be this person's and waits for the owner to say who it is (TE2 round
+  // 68 #3): their empty page says so, never "nothing on file". Only a count and the document's id leave the server.
+  const unmatchedNames=await query<{policy_id:string;detected_name:string}>(`SELECT DISTINCT pd.policy_id::text AS policy_id,pd.detected_name FROM policy_detected_people pd JOIN policies p ON p.id=pd.policy_id AND p.account_id=pd.account_id AND ${activePredicate("p")} WHERE pd.account_id=$1 AND pd.matched_family_member_id IS NULL AND p.personal_coverage_confirmed=true AND p.processing_status='ready'${await notDismissedClause("pd")}`,[accountId]);
+  const namedWaiting=unmatchedNames.rows.length?namedWaitingFor(unmatchedNames.rows,await familyMembersForAccount(accountId),active.id):{count:0,documentId:null};
   const unmatched=await query<{count:number}>(`SELECT count(*)::int AS count FROM policy_detected_people pd JOIN policies p ON p.id=pd.policy_id AND ${activePredicate("p")} WHERE pd.account_id=$1 AND pd.matched_family_member_id IS NULL AND p.personal_coverage_confirmed=true${await notDismissedClause("pd")}`,[accountId]);
   const quality=await query<{needs_review:number;reference_docs:number;personal_docs:number}>(`SELECT count(*) FILTER(WHERE p.needs_review)::int AS needs_review,count(*) FILTER(WHERE p.personal_coverage_confirmed=false)::int AS reference_docs,count(*) FILTER(WHERE p.personal_coverage_confirmed=true)::int AS personal_docs FROM policies p JOIN policy_members pm ON pm.policy_id=p.id AND pm.account_id=p.account_id WHERE p.account_id=$1 AND ${activePredicate("p")} AND pm.family_member_id=$2`,[accountId,active.id]);
   const q=quality.rows[0]??{needs_review:0,reference_docs:0,personal_docs:0};
@@ -326,7 +332,7 @@ export async function GET(request:NextRequest){
   const uploadsNotRead=empty?(await householdNotFullyRead(accountId,tableDocuments)).ids.filter((id)=>!claimable.has(id)).length:unowned;
 
   // ID numbers in document names and notes are masked as chat masks them; ids are left as stored.
-  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,gapsPending:notRead.coverUnknown>0,lapseNotices,unclaimed:unclaimed.rows,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
+  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,gapsPending:notRead.coverUnknown>0,lapseNotices,unclaimed:unclaimed.rows,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
  }catch(error){
   const authResponse=routeErrorResponse(error);
   if(authResponse.status===500)return NextResponse.json({error:"Dashboard error"},{status:500});

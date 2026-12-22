@@ -7,3 +7,7 @@ export function noteParts(note: string): { lead: string; names: string; rest: st
     return m ? { lead: m[1], names: m[2], rest: m[3] } : { lead: sentence, names: "", rest: "" };
   });
 }
+/** With no total shown, a part never points at one: "The total leaves out X: why" is drawn as "X: why" (Critic #1148). */
+export function partsWithoutTotal(parts: { lead: string; names: string; rest: string }[]) {
+  return parts.map((x) => x.names && /^(?:The total (?:also )?|It also )leaves out $/.test(x.lead) ? { lead: "", names: x.names, rest: x.rest } : x);
+}
