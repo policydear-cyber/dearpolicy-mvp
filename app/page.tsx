@@ -152,7 +152,7 @@ export default function DashboardPage(){
     <div><strong>{documentCardTitle(doc)}</strong>{detail?<span>{detail}</span>:null}</div>
     {canManage&&<div className="declare-owner">{people.map(m=><button key={m.id} type="button" className={`button ${m.id===chosen?.id?"primary":"secondary"}`} disabled={claiming===doc.id} onClick={()=>void claim(doc.id,m.id)}>{m.display_name}</button>)}</div>}
    </div>;})}</div></section>}
-  {returning&&<HomeAttention/>}
+  {returning&&<HomeAttention memberId={active?.id} family={data?.family??[]}/>}
   {/* One short upgrade line for an owner on Free, after what the household came for (components/plan-status.tsx). */}
   {returning&&<UpgradePrompt place="home"/>}
   </>}

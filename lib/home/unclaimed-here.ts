@@ -17,3 +17,13 @@ export function unclaimedOnHome<D extends { upload_choice?: string | null }, M e
     return chosen ? chosen.id === activeId || activeId === opening : activeId === opening || activeHasNothing;
   });
 }
+
+/** The household's to-dos on Home (a PDF's password, a document that couldn't be read, names to confirm) are listed on the
+ * Home the household opens on, where the owner lands, never again on every other person's Home (TE2 round 71 #5: "2 names
+ * to confirm" on all four). A claim's to-do is listed there and on its own person's Home. With no person shown, or no
+ * person yet, everywhere. Every one stays on Documents and Claims. */
+export function householdTodosHere<M extends { id: string; policy_count: number }>(family: M[], activeId: string | null | undefined): boolean {
+  if (!activeId) return true;
+  const opening = openingPerson(family)?.id ?? null;
+  return !opening || activeId === opening;
+}

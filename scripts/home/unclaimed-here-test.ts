@@ -2,7 +2,7 @@
  * Made-up people. Run: node --import tsx scripts/home/unclaimed-here-test.ts */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { unclaimedOnHome } from "@/lib/home/unclaimed-here";
+import { householdTodosHere, unclaimedOnHome } from "@/lib/home/unclaimed-here";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -36,6 +36,20 @@ test("U5 Home draws the panel from the filtered list", () => {
   assert.match(page, /<div className="unclaimed-list">\{unclaimedHere\.map\(doc=>/);
   const panel = page.slice(page.indexOf('id="whose-documents"'), page.indexOf("</section>}", page.indexOf('id="whose-documents"')));
   assert.doesNotMatch(panel, /data\.unclaimed/);
+});
+
+test("U6 the household's to-dos (passwords, unread documents, names to confirm) are listed once, on the opening Home (TE2 round 71 #5)", () => {
+  assert.equal(householdTodosHere(family, "o"), true);
+  assert.equal(householdTodosHere(family, "s"), false);
+  assert.equal(householdTodosHere(family, "c"), false);
+  assert.equal(householdTodosHere([{ id: "o", policy_count: 0 }, { id: "s", policy_count: 1 }], "s"), true, "an owner with nothing opens on the first person with a document");
+  assert.equal(householdTodosHere(family, null), true, "no person shown");
+  assert.equal(householdTodosHere([], "o"), true, "no person yet");
+  const page = readFileSync("app/page.tsx", "utf8");
+  assert.match(page, /<HomeAttention memberId=\{active\?\.id\} family=\{data\?\.family\?\?\[\]\}\/>/);
+  const box = readFileSync("components/home-attention.tsx", "utf8");
+  assert.match(box, /const all = here \? policies \?\? \[\] : \[\];/);
+  assert.match(box, /if \(!here && c\.family_member_id !== memberId\) continue;/);
 });
 
 for (const f of failures) console.error("FAIL", f);

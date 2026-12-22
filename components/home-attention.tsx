@@ -9,6 +9,7 @@ import { documentCardTitle } from "@/lib/policies/document-name";
 import { waitsForPassword } from "@/lib/documents/upload-problems";
 import { INCOMPLETE_PDF_MESSAGE } from "@/lib/documents/processing-errors";
 import { askExamples } from "@/lib/home/ask-examples";
+import { householdTodosHere } from "@/lib/home/unclaimed-here";
 
 
 type Policy = {
@@ -59,7 +60,7 @@ export function HomeAsk({ memberId, name, viewerIsPerson = false, kinds = [], no
 /** What needs the household on Home, under the cards: a document that couldn't be read, a name to confirm, a claim waiting
  * on them. Nothing when nothing needs them (DC 16 Nov: Home only shows what matters). Built only from GET /api/policies and
  * GET /api/claims, the same data the Documents and Claims pages show. */
-export function HomeAttention() {
+export function HomeAttention({ memberId, family = [] }: { memberId?: string; family?: { id: string; policy_count: number }[] } = {}) {
   const canManage = useCanManageHousehold();
   const [policies, setPolicies] = useState<Policy[] | null>(null);
   const [claims, setClaims] = useState<Claim[] | null>(null);
@@ -72,7 +73,9 @@ export function HomeAttention() {
   }, []);
 
   const items: Item[] = [];
-  const all = policies ?? [];
+  // The household's own to-dos once, on the Home it opens on; a claim's also on its person's Home.
+  const here = householdTodosHere(family, memberId);
+  const all = here ? policies ?? [] : [];
   // A locked PDF only waits for its password: that is its step, never "try again or upload a clearer copy" (TE2 round 31 #2).
   const locked = all.filter((p) => waitsForPassword(p));
   const failed = all.filter((p) => p.processing_status === "failed" && !waitsForPassword(p));
@@ -95,6 +98,7 @@ export function HomeAttention() {
     title: names.length === 1 ? `Who is “${names[0].name}”?` : `${names.length} names to confirm`,
     detail: names.length === 1 ? `Named in ${docName(names[0].policy)}. DearPolicy won’t use this document for that person until you say who they are.` : "Named in your documents. DearPolicy won’t use those documents for these people until you say who they are." });
   for (const c of claims ?? []) {
+    if (!here && c.family_member_id !== memberId) continue;
     const tone = c.display?.tone;
     if (tone === "waiting" && c.display?.requestedDocuments.length) items.push({ key: `c-${c.id}`, tone: "info", href: `/claims/${c.id}`, action: "Send",
       title: `${plural(c.display.requestedDocuments.length, "document", "documents")} to send`, detail: c.event_summary ?? "For a claim" });
