@@ -159,7 +159,7 @@ function randPrinted(text: string, value: number, after: string): boolean {
   const forms: string[] = [];
   if (groups.length > 1) {
     forms.push(groups.join("[ \u00a0]") + (cents ? `[.,]${cc}` : "(?:[.,]00)?"));
-    forms.push(groups.join(",") + (cents ? `\.${cc}` : "(?:\.00)?"));
+    forms.push(groups.join(",") + (cents ? String.raw`\.${cc}` : String.raw`(?:\.00)?`));
   }
   forms.push(digits + `[.,]${cc}`);
   const mark = String.raw`(?<![A-Za-z0-9])R(?![A-Za-z])[ \u00a0]?`;
