@@ -41,6 +41,21 @@ test("L4 not the policy lapsing: a rider's or benefit's status, a list of status
     "If the policy lapsed on 15/10/2026 you may apply to reinstate it.", HEAD + "Status: Active\n", HEAD + "Policy status: In force\n"])
     assert.notEqual(st(text).state, "lapsed", text);
 });
+test("L4b Critic on PR 1142: a named cover's status, a reinstatement, prose, a form template and an explicit in-force line", () => {
+  for (const text of [HEAD + "Critical Illness Cover S$100,000\nStatus: Lapsed\n", HEAD + "Critical Illness Cover\nStatus: Lapsed\n",
+    HEAD + "Policy status: Lapsed, reinstated on 1 Nov 2026\n", HEAD + "Policy status: Lapsed policies may be reinstated within 2 years\n",
+    HEAD + "Status: Lapsed / In force / Terminated (tick one)\n", HEAD + "Policy status: In force\n\nStatus: Lapsed\n",
+    HEAD + "Policy status: LAPSED (15/10/2026)\nThe policy was reinstated with effect from 1 December 2026.\n"])
+    assert.notEqual(st(text).state, "lapsed", text);
+  assert.equal(st(HEAD + "Policy status: Lapsed (premium not paid)\n").state, "lapsed", "a bracketed note after the value");
+});
+test("L4c a rider's status line, with or without a blank line between, on its own line or before lapsed (layman loop on PR 1142)", () => {
+  for (const text of [HEAD + "Hospital Rider\n\nStatus: Lapsed on 15 October 2026\n", HEAD + "Hospital Rider\nStatus: Lapsed on 15/10/2026\n",
+    HEAD + "Hospital Rider\n\nStatus: Lapsed\n", HEAD + "Waiver add-on status: Lapsed (01/05/2026)\n", "Rider lapsed on 1 May 2026. The basic plan remains in force.",
+    HEAD + "Supplementary benefit lapsed on 15/10/2026\n"])
+    assert.notEqual(st(text).state, "lapsed", text);
+  assert.equal(st("Your policy lapsed on 17 March 2026, and all benefits ceased.").state, "lapsed", "a part named after lapsed is its effect");
+});
 test("L5 the long-date sentence is read as before", () => {
   const s = st("Your policy lapsed on 17 March 2026.");
   assert.equal(s.state, "lapsed"); assert.equal(s.printed, "17 March 2026");

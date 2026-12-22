@@ -134,18 +134,48 @@ export const HYPOTHETICAL = /\b(?:for example|for instance|e\.g\.|example|illust
  * ("on", "w.e.f.", "with effect from", "since", or in brackets); with none, the state is lapsed with no date. */
 const STATUS_FIELD = /^(?:(?:policy|plan|contract|cover(?:age)?)\s+status|status\s+of\s+(?:the\s+)?(?:policy|plan|contract|cover(?:age)?)|(status))\s*[:\-–]?\s*lapsed\b(.*)$/i;
 const POLICY_PART = /\b(?:riders?|benefits?|supplementary|add-?on)\b/i;
+/** What may follow "lapsed" in the field: nothing, or its date (after "on", "w.e.f.", "since"... or in brackets), and at most
+ * one bracketed note; never more words ("Lapsed, reinstated on ...", "Lapsed policies may be ...", "Lapsed / In force"). */
+const FIELD_REST = new RegExp("^\\s*(?:(?:(?:on|w\\.?e\\.?f\\.?|with effect from|effective(?:\\s+from)?|since|from)\\s*[:\\-–,]?\\s*|[:\\-–,]\\s*)" + ANY_DATE + "|\\(\\s*" + ANY_DATE + "\\s*\\))?\\s*(?:\\([^()]*\\))?\\s*\\.?\\s*$", "i");
+/** A field line of the policy's own particulars, which may stand above a bare "Status:" in its block. */
+const IDENTITY_LINE = /^(?:policy|certificate|contract|plan|member)\s*(?:no\.?|number|#)|^(?:life|person)\s+(?:insured|assured|covered)|^(?:insured|assured)(?:\s+person)?\s*[:\-–]|^policy\s*(?:holder|owner)|^(?:name|nric|id|passport|date of birth|dob)\b|^(?:commencement|effective|issue|start|inception|policy)\s+date|^(?:plan|product)(?:\s+name)?\s*[:\-–]|^(?:insurer|issued by)\b/i;
+const OTHER_STATUS_IN_FORCE = /^(?:(?:policy|plan|contract|cover(?:age)?)\s+)?status(?:\s+of\s+(?:the\s+)?(?:policy|plan|contract|cover(?:age)?))?\s*[:\-–]?\s*(?:in[\s-]+force|active|current|inforce)\b/i;
+/** Whether a lapse line is a part's, not the policy's: a rider, benefit, supplementary or add-on word before "lapsed" on the
+ * line, or, for a bare "Status:" line, in the lines of its block above (the rule printedPolicyLapse keeps for the pages;
+ * layman loop on PR 1142: "Hospital Rider / Status: Lapsed on 15 October 2026" is the rider's). */
+function partLapse(all: { page: number; i: number; l: string }[], x: { page: number; i: number; l: string }): boolean {
+  const at = x.l.search(/lapsed/i);
+  if (POLICY_PART.test(x.l.slice(0, at < 0 ? x.l.length : at))) return true;
+  if (!/^status\s*[:\-–]/i.test(x.l)) return false;
+  for (let j = x.i - 1; j >= 0; j--) {
+    const y = all.find((z) => z.page === x.page && z.i === j);
+    if (!y) break;
+    if (!y.l) { if (j < x.i - 1) break; continue; }
+    if (POLICY_PART.test(y.l)) return true;
+  }
+  return false;
+}
 function statusFieldLapse(all: { page: number; i: number; l: string }[]): PrintedStatus | null {
+  // A document that prints a reinstatement, or that says elsewhere its status is in force, is not read from a field.
+  if (all.some((x) => /\breinstat\w*/i.test(x.l) || OTHER_STATUS_IN_FORCE.test(x.l))) return null;
   const bareCount = all.filter((x) => /^status\s*[:\-–]/i.test(x.l)).length;
   for (const x of all) {
     const m = x.l.match(STATUS_FIELD);
-    if (!m || POLICY_PART.test(m[2])) continue;
+    if (!m || POLICY_PART.test(m[2]) || !FIELD_REST.test(m[2]) || partLapse(all, x)) continue;
     if (m[1]) {
+      // A bare status: the document's only one, and its block above holds nothing but the policy's own particulars (a cover
+      // named above it, with or without a sum, is that cover's status; Critic on PR 1142). The page's first line (its
+      // heading) may stand there too.
       if (bareCount !== 1) continue;
-      let partAbove = false;
-      for (let j = x.i - 1; j >= 0; j--) { const y = all.find((z) => z.page === x.page && z.i === j); if (!y || !y.l) break; if (POLICY_PART.test(y.l)) { partAbove = true; break; } }
-      if (partAbove) continue;
+      let ok = true;
+      for (let j = x.i - 1; j >= 0; j--) {
+        const y = all.find((z) => z.page === x.page && z.i === j);
+        if (!y || !y.l) break;
+        if (!IDENTITY_LINE.test(y.l) && !(j === 0 && !/\d/.test(y.l))) { ok = false; break; }
+      }
+      if (!ok) continue;
     }
-    const d = m[2].match(new RegExp("^\\s*(?:on|w\\.?e\\.?f\\.?|with effect from|effective(?:\\s+from)?|since|from)?\\s*[(:\\-–,]?\\s*" + ANY_DATE, "i"));
+    const d = m[2].match(new RegExp("^\\s*(?:(?:on|w\\.?e\\.?f\\.?|with effect from|effective(?:\\s+from)?|since|from)\\s*[:\\-–,]?\\s*|[:\\-–,]\\s*|\\(\\s*)?" + ANY_DATE, "i"));
     const iso = d ? isoOfAny(d, 1) : null;
     const printed = d && iso ? d[0].slice(d[0].search(new RegExp(ANY_DATE, "i"))) : null;
     return { state: "lapsed", date: iso, printed, page: x.page, line: x.l };
@@ -158,14 +188,14 @@ export function printedStatus(pages: Page[], expiryIso: string | null, today: st
   // A lapse the document states.
   for (const x of all) {
     const m = x.l.match(new RegExp("\\b(?:policy|cover|plan)?\\s*(?:has\\s+)?lapsed\\s+on\\s+" + DATE, "i"));
-    if (m) return { state: "lapsed", date: isoOf(m[1], m[2], m[3]), printed: m[1] + " " + m[2] + " " + m[3], page: x.page, line: sentenceAt(pages, x.page, /lapsed\s+on/i) ?? x.l };
+    if (m && !partLapse(all, x)) return { state: "lapsed", date: isoOf(m[1], m[2], m[3]), printed: m[1] + " " + m[2] + " " + m[3], page: x.page, line: sentenceAt(pages, x.page, /lapsed\s+on/i) ?? x.l };
   }
   // "Lapsed on 15/10/2026": the same sentence with a date printed in figures (day first).
   for (const x of all) {
     if (HYPOTHETICAL.test(x.l) || /^\s*(?:if|when|should|unless)\b/i.test(x.l)) continue;
     const m = x.l.match(new RegExp("\\b(?:policy|cover|plan)?\\s*(?:has\\s+)?lapsed\\s+on\\s+" + ANY_DATE, "i"));
     const iso = m ? isoOfAny(m, 1) : null;
-    if (m && iso) return { state: "lapsed", date: iso, printed: m[0].slice(m[0].search(new RegExp(ANY_DATE, "i"))), page: x.page, line: sentenceAt(pages, x.page, /lapsed\s+on/i) ?? x.l };
+    if (m && iso && !partLapse(all, x)) return { state: "lapsed", date: iso, printed: m[0].slice(m[0].search(new RegExp(ANY_DATE, "i"))), page: x.page, line: sentenceAt(pages, x.page, /lapsed\s+on/i) ?? x.l };
   }
   // A status field that says the policy lapsed (TE2 round 68: "Policy status: LAPSED (15/10/2026)", a bare "Status: Lapsed").
   const field = statusFieldLapse(all);
