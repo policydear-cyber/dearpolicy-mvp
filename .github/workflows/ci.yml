@@ -187,6 +187,8 @@ jobs:
         run: npm run family:undo-not-family-test
       - name: Removing someone still on a document names it and links to it
         run: npm run family:remove-linked-test
+      - name: Honorific is not part of a name
+        run: npm run family:honorific-test
       - name: A cover its schedule marks not in force says so on Coverage and in chat, and is not counted on Home or in the Payments total
         run: npm run benefit-table:not-in-force-test
       - name: Coverage says a person's document is still being read, not that no cover is shown

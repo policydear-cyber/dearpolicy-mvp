@@ -286,6 +286,7 @@
     "family:opening-person-test": "node --import tsx scripts/family/opening-person-test.ts",
     "family:undo-not-family-test": "node --import tsx scripts/family/undo-not-family-test.ts",
     "family:remove-linked-test": "node --import tsx scripts/family/remove-linked-test.ts",
+    "family:honorific-test": "node --import tsx scripts/family/honorific-test.ts",
     "benefit-table:not-in-force-test": "node --import tsx scripts/benefit-table/not-in-force-test.ts",
     "benefit-table:person-reading-test": "node --import tsx scripts/benefit-table/person-reading-test.ts",
     "benefit-table:person-reading-db-test": "node --import tsx scripts/benefit-table/person-reading-db-test.ts",

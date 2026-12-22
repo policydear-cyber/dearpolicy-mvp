@@ -1,3 +1,4 @@
+import { withoutLeadingHonorific } from "@/lib/family/honorific";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 /** How DearPolicy names a document for a household, everywhere it is shown: in sentences, on the Documents page and in
  * citations. Pure (no db, no server imports) so client components can use it; lib/policies/inventory.ts re-exports it. */
@@ -135,5 +136,6 @@ export function sameName(a:string,b:string):boolean {
  * reads the same on every document; any other printed name (a fuller name, a different one, no match) stays as printed. */
 export function shownMatchedName(printed:string,memberName:string|null|undefined):string {
   const saved=memberName?.trim();
-  return saved&&sameName(saved,printed)?saved:printed;
+  // A courtesy title before it ("Mr. Rohan Mehta") is not part of the name (TE2 round 69 #4).
+  return saved&&(sameName(saved,printed)||sameName(saved,withoutLeadingHonorific(printed)))?saved:printed;
 }

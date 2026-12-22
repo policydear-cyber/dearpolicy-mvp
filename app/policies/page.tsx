@@ -1,5 +1,6 @@
 "use client";
 
+import { withoutLeadingHonorific } from "@/lib/family/honorific";
 import { BENEFITS_NOTE_KEY, reviewNotes } from "@/lib/documents/review-note";
 import { missingLaterPagesLine, partialPageLine, type MissingPages, type PartialPage } from "@/lib/documents/partial-upload";
 import { copyOfLine } from "@/lib/documents/copy-of";
@@ -866,7 +867,7 @@ function nameWords(name: string): string[] {
 /** Matched the way the reader matches part of a name: every word of the person's name is in the printed one, which
  * has more. A name the household chose by hand fits no such pattern and gets no hint. */
 function matchedByPart(memberName: string, printed: string): boolean {
-  const own = nameWords(memberName), words = new Set(nameWords(printed));
+  const own = nameWords(memberName), words = new Set(nameWords(withoutLeadingHonorific(printed)));
   return own.length > 0 && own.every((w) => words.has(w)) && words.size > new Set(own).size;
 }
 
@@ -891,7 +892,7 @@ function MatchedNames({ policy, family, onMove, readOnly = false, forNames = [] 
     {override && <p className="document-override" data-testid="upload-override">{override}</p>}
     {namedAsFor(policy, family, forNames) ? <p className="document-for" data-testid="document-for-named"><b>For</b> {forNames.join(", ")}{" "}
       {!readOnly && <button type="button" className="text-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Done" : "Change"}</button>}</p>
-    : <p className="document-names">Named in it: {shown.map((p, i) => <span key={p.name}>{i ? ", " : ""}{shownMatchedName(p.name, p.member?.display_name)}{(() => { const who = p.member?.display_name ?? "matched", same = sameName(who, p.name); return same && !p.byPart ? "" : ` (${same ? "matched" : who}${p.byPart ? ", matched by part of the name" : ""})`; })()}</span>)}{" "}
+    : <p className="document-names">Named in it: {shown.map((p, i) => <span key={p.name}>{i ? ", " : ""}{shownMatchedName(p.name, p.member?.display_name)}{(() => { const who = p.member?.display_name ?? "matched", same = sameName(who, withoutLeadingHonorific(p.name)); return same && !p.byPart ? "" : ` (${same ? "matched" : who}${p.byPart ? ", matched by part of the name" : ""})`; })()}</span>)}{" "}
       {!readOnly && <button type="button" className="text-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Done" : anyByPart ? "Not them? Change" : "Change"}</button>}</p>}
     {open && !readOnly && <div className="detected-block">{shown.map((p) => <div className="detected-row" key={p.name}>
       <label htmlFor={`is-${policy.id}-${p.name}`}>&ldquo;{p.name}&rdquo; is</label>
