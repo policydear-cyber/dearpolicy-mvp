@@ -16,7 +16,7 @@ const HEAD = "SENIOR HOSPITAL & SURGICAL PLAN\nPolicy No: KH-SH-55120\nLife Insu
 
 test("L1 a status field with a date in brackets or after it: lapsed on that date, as printed", () => {
   for (const [line, iso, printed] of [["Policy status: LAPSED (15/10/2026)", "2026-10-15", "15/10/2026"], ["Status of policy - Lapsed w.e.f. 15 Oct 2026", "2026-10-15", "15 Oct 2026"],
-    ["Plan Status: Lapsed since 1 March 2026", "2026-03-01", "1 March 2026"], ["Status: Lapsed on 15 October 2026 (premium not paid within the grace period).", "2026-10-15", "15 October 2026"]] as const) {
+    ["Plan Status: Lapsed since 1 March 2026", "2026-03-01", "1 March 2026"], ["Policy status: Lapsed 15 Oct 2026", "2026-10-15", "15 Oct 2026"], ["Status: Lapsed on 15 October 2026 (premium not paid within the grace period).", "2026-10-15", "15 October 2026"]] as const) {
     const s = st(HEAD + line + "\n");
     assert.equal(s.state, "lapsed", line); assert.equal(s.date, iso, line); assert.equal(s.printed, printed, line); assert.equal(s.page, 2);
   }

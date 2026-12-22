@@ -136,7 +136,7 @@ const STATUS_FIELD = /^(?:(?:policy|plan|contract|cover(?:age)?)\s+status|status
 const POLICY_PART = /\b(?:riders?|benefits?|supplementary|add-?on)\b/i;
 /** What may follow "lapsed" in the field: nothing, or its date (after "on", "w.e.f.", "since"... or in brackets), and at most
  * one bracketed note; never more words ("Lapsed, reinstated on ...", "Lapsed policies may be ...", "Lapsed / In force"). */
-const FIELD_REST = new RegExp("^\\s*(?:(?:(?:on|w\\.?e\\.?f\\.?|with effect from|effective(?:\\s+from)?|since|from)\\s*[:\\-–,]?\\s*|[:\\-–,]\\s*)" + ANY_DATE + "|\\(\\s*" + ANY_DATE + "\\s*\\))?\\s*(?:\\([^()]*\\))?\\s*\\.?\\s*$", "i");
+const FIELD_REST = new RegExp("^\\s*(?:(?:(?:on|w\\.?e\\.?f\\.?|with effect from|effective(?:\\s+from)?|since|from)\\s*[:\\-–,]?\\s*|[:\\-–,]\\s*)?" + ANY_DATE + "|\\(\\s*" + ANY_DATE + "\\s*\\))?\\s*(?:\\([^()]*\\))?\\s*\\.?\\s*$", "i");
 /** A field line of the policy's own particulars, which may stand above a bare "Status:" in its block. */
 const IDENTITY_LINE = /^(?:policy|certificate|contract|plan|member)\s*(?:no\.?|number|#)|^(?:life|person)\s+(?:insured|assured|covered)|^(?:insured|assured)(?:\s+person)?\s*[:\-–]|^policy\s*(?:holder|owner)|^(?:name|nric|id|passport|date of birth|dob)\b|^(?:commencement|effective|issue|start|inception|policy)\s+date|^(?:plan|product)(?:\s+name)?\s*[:\-–]|^(?:insurer|issued by)\b/i;
 const OTHER_STATUS_IN_FORCE = /^(?:(?:policy|plan|contract|cover(?:age)?)\s+)?status(?:\s+of\s+(?:the\s+)?(?:policy|plan|contract|cover(?:age)?))?\s*[:\-–]?\s*(?:in[\s-]+force|active|current|inforce)\b/i;
