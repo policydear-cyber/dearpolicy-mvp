@@ -100,7 +100,9 @@ function candidates<T extends FamilyCandidate>(name: string, family: T[]): { mem
   // BIN AHMAD FAIZAL" fits the son and the father who goes by Ahmad), it is that one; the others are only named after it.
   if (!exact.length && found.length >= 2) {
     const joiner = JOINER_ANY_CASE_WITH_BIN.exec(name);
-    const before = joiner && joiner.index > 0 ? normalizePersonName(name.slice(0, joiner.index)) : "";
+    // The joiner must join: a name word on both sides ("TAN WEI BIN" ends on a given name; Critic on PR 1143).
+    const after = joiner ? normalizePersonName(name.slice(joiner.index + joiner[0].length)) : "";
+    const before = joiner && joiner.index > 0 && after ? normalizePersonName(name.slice(0, joiner.index)) : "";
     if (before) {
       const one = found.filter((member) => memberNames(member).some(fitsIn(new Set(before.split(" ")))));
       if (one.length === 1) found = one;
