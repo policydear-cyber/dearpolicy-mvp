@@ -629,18 +629,20 @@ export default function PoliciesPage() {
   const onlyBenefitsReading = (p: Policy) => benefitsBeingRead(p) && foldable({ ...p, needs_review: !!p.needs_review && reviewNotes(p.review_reason).some((note) => note.key !== BENEFITS_NOTE_KEY) }, family, notFamily, planChoice, false);
   const needsALook = (p: Policy) => !isProcessing(p) && !foldable(p, family, notFamily, planChoice, !!benefitReading[p.id]) && !onlyBenefitsReading(p);
   const attentionCount = forPerson.filter(needsALook).length;
-  // When the last such document is settled while this filter is on, the page shows everything again, not an empty list.
-  const view: Filter = filter === "attention" && attentionCount === 0 ? "all" : filter;
-  // And the choice itself goes back to All, so a document that needs a look later never narrows the list on its own (Critic, TE #682).
-  useEffect(() => { if (filter === "attention" && attentionCount === 0) setFilter("all"); }, [filter, attentionCount]);
-  const shown = forPerson.filter((p) => view === "all" || view === "personal" && documentFilter(p) === "personal" || view === "reference" && documentFilter(p) === "reference" || view === "attention" && needsALook(p) || false);
-  // The first card shown that says "Read in part": it carries the whole next step; later ones carry the part that differs.
-  const firstReadInPartId = shown.find((p) => p.processing_status === "ready" && !isProcessing(p) && readInPartAdvice(p.processing_message))?.id ?? null;
   const counts = {
     personal: forPerson.filter((p) => documentFilter(p) === "personal").length,
     reference: forPerson.filter((p) => documentFilter(p) === "reference").length,
     attention: attentionCount,
   };
+  // A filter with nothing in it is not offered (TE2 round 63: "Product info 0"); when the last document of the chosen one
+  // goes, the page shows everything again, not an empty list.
+  const chosenEmpty = filter !== "all" && counts[filter] === 0;
+  const view: Filter = chosenEmpty ? "all" : filter;
+  // And the choice itself goes back to All, so a document that comes later never narrows the list on its own (Critic, TE #682).
+  useEffect(() => { if (chosenEmpty) setFilter("all"); }, [chosenEmpty]);
+  const shown = forPerson.filter((p) => view === "all" || view === "personal" && documentFilter(p) === "personal" || view === "reference" && documentFilter(p) === "reference" || view === "attention" && needsALook(p) || false);
+  // The first card shown that says "Read in part": it carries the whole next step; later ones carry the part that differs.
+  const firstReadInPartId = shown.find((p) => p.processing_status === "ready" && !isProcessing(p) && readInPartAdvice(p.processing_message))?.id ?? null;
 
 
   return <div className="page">
@@ -691,7 +693,7 @@ export default function PoliciesPage() {
 
     <section className="section">
       <div className="section-heading"><div className="icon-heading"><span className="title-icon"><Icon name="documents"/></span><h2>Documents on file</h2></div></div>
-      {forPerson.length > 0 && <div className="filter-pills" onFocus={(e) => (e.target as HTMLElement).scrollIntoView?.({ block: "nearest", inline: "nearest" })}><button className={view === "all" ? "active" : ""} onClick={() => setFilter("all")}>All <b>{forPerson.length}</b></button><button className={view === "personal" ? "active" : ""} onClick={() => setFilter("personal")}>Personal policies <b>{counts.personal}</b></button><button className={view === "reference" ? "active" : ""} onClick={() => setFilter("reference")}>{PRODUCT_INFO} <b>{counts.reference}</b></button>{counts.attention > 0 && <button className={view === "attention" ? "active" : ""} data-testid="filter-needs-a-look" onClick={() => setFilter("attention")}>Needs a look <b>{counts.attention}</b></button>}</div>}
+      {forPerson.length > 0 && <div className="filter-pills" onFocus={(e) => (e.target as HTMLElement).scrollIntoView?.({ block: "nearest", inline: "nearest" })}><button className={view === "all" ? "active" : ""} onClick={() => setFilter("all")}>All <b>{forPerson.length}</b></button>{counts.personal > 0 && <button className={view === "personal" ? "active" : ""} onClick={() => setFilter("personal")}>Personal policies <b>{counts.personal}</b></button>}{counts.reference > 0 && <button className={view === "reference" ? "active" : ""} onClick={() => setFilter("reference")}>{PRODUCT_INFO} <b>{counts.reference}</b></button>}{counts.attention > 0 && <button className={view === "attention" ? "active" : ""} data-testid="filter-needs-a-look" onClick={() => setFilter("attention")}>Needs a look <b>{counts.attention}</b></button>}</div>}
       {personId && <p className="document-person-filter" data-testid="person-filter">Showing documents linked to <b>{family.find((m) => m.id === personId)?.display_name ?? "one person"}</b>. <button type="button" className="text-link" onClick={() => { setPersonId(null); window.history.replaceState(null, "", "/policies"); }}>Show all documents</button></p>}
 
       {libraryNotice && <div className="upload-status library-notice" role="status" data-testid="library-notice">{libraryNotice}{undoNotFamily?.notice === libraryNotice && <button type="button" className="mini-button" onClick={undoMarkNotFamily}>Undo</button>}<button type="button" className="mini-button" onClick={() => { setLibraryNotice(""); setUndoNotFamily(null); }} aria-label="Dismiss">✕</button></div>}
