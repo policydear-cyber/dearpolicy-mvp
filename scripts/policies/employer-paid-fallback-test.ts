@@ -47,6 +47,20 @@ async function main() {
       const s = await summarisePremiums(id, kai);
       assert.ok(s.missing.length === 1 && s.employerPaidOnly !== true, JSON.stringify({ missing: s.missing, note: s.note }));
     });
+    // TE2 round 66 #1: a school's cover printing "Premium: paid by the school." names the school, with no upload ask.
+    const isla = { ...kai, id: (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Isla Moreno','child') RETURNING id", [id])).rows[0].id, display_name: "Isla Moreno" };
+    const sid = randomUUID();
+    await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
+      VALUES($1,$2,$3,'School Personal Accident','Example Mutual','SPA-2210','Personal Accident',$4,$4,'ready','scan_clean',true,'certificate',95)`, [sid, id, isla.id, `${sid}.pdf`]);
+    await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [sid, isla.id, id]);
+    await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, sid, "SCHOOL PERSONAL ACCIDENT CERTIFICATE\nPolicy no. SPA-2210\nInsured pupil: Isla Moreno\nAccidental death: 10,000\nPremium: paid by the school."]);
+    await test("no table: a school-paid premium names the school, no upload ask", async () => {
+      const s = await summarisePremiums(id, isla);
+      assert.deepEqual(s.missing, [], JSON.stringify(s.missing));
+      assert.equal(s.employerPaidOnly, true, JSON.stringify(s));
+      assert.match(s.employerPaidLine ?? s.note ?? "", /The school pays the premium for /, JSON.stringify(s));
+      assert.doesNotMatch(s.employerPaidLine ?? "", /employer/);
+    });
   } finally {
     for (const t of ["premium_records", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);
     await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined);

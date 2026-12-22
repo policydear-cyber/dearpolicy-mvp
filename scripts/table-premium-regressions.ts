@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { employerPaidLine, employerPaysPremium, leftOutKeepsTotal, firstFourAndMore, premiumsPerYear, tableLeftOutNote, tablePremiumItems, unreadPremiumCovers, type TablePremiumCover, type TablePremiumDocument } from "@/lib/policies/premium-summary";
+import { employerPaidLine, employerPaysPremium, paidByOthersLine, premiumPayer, leftOutKeepsTotal, firstFourAndMore, premiumsPerYear, tableLeftOutNote, tablePremiumItems, unreadPremiumCovers, type TablePremiumCover, type TablePremiumDocument } from "@/lib/policies/premium-summary";
 import { checkReading, stackedPremiumLines } from "@/lib/benefit-table/check";
 import { printedDay } from "@/lib/benefit-table/dates";
 
@@ -698,4 +698,34 @@ test("an employer-paid or lapsed cover left out does not make the total \"so far
   assert.equal(leftOutKeepsTotal("lapsed"), true);
   for (const why of ["unread", "unread_old", "maybe_counted", "not_current"] as const) assert.equal(leftOutKeepsTotal(why), false, why);
   assert.ok(readFileSync("lib/policies/premium-summary.ts", "utf8").includes("tableLeftOut.every((x) => leftOutKeepsTotal(x.why))"), "complete uses it");
+});
+
+test("a premium a school, sponsor or union pays is named with that payer, never as no premium printed (TE2 round 66 #1)", () => {
+  for (const [text, payer] of [
+    ["School Personal Accident\nInsured: Isla Morgan (pupil)\nPremium: paid by the school.", "school"],
+    ["Group Life\nPremiums are paid by the scheme sponsor.", "scheme sponsor"],
+    ["Member Accident Cover\nThe premium is fully funded by your union.", "union"],
+    ["Student Health Plan\nPremium: paid in full by the University.", "university"],
+    ["Group Term Life\nPremium is paid by the employer.", "employer"],
+  ] as const) assert.equal(premiumPayer(text), payer, text);
+  // Controls: the household, a hedge, an amount in any currency, or two different payers keep the usual line.
+  for (const no of [
+    "School Personal Accident\nPremium: paid by the parent.",
+    "School Personal Accident\nPremium: paid by the school.\nOptional sibling cover: £35 per month.",
+    "School Personal Accident\nPremium: paid by the school.\nDependant cover: €12 a month.",
+    "School Personal Accident\nPremium is paid by the school unless the pupil leaves.",
+    "Group Life\nPremium: paid by the school.\nRider premium is paid by the union.",
+    "School Personal Accident\nPremium is not paid by the school.",
+  ]) assert.equal(premiumPayer(no), null, no);
+  // A payer outside the closed list is never guessed at.
+  assert.equal(premiumPayer("Premium: paid by Riverside Academy Trust."), null);
+  const none = { premium: null, premiumFrequency: null, premiumCurrency: null };
+  const docs = new Map<string, TablePremiumDocument>([["sch", { insurer: "Harbour Mutual", lapsedOrEnded: false, employerPaid: true, payer: "school" }], ["grp", { insurer: "Meridian", lapsedOrEnded: false, employerPaid: true }]]);
+  assert.deepEqual(unreadPremiumCovers([cover({ ...none, doc: "sch", product: "School Personal Accident" })], [], docs, new Set(), TODAY), [{ name: "School Personal Accident", why: "employer_paid", payer: "school" }]);
+  // Each document's cover keeps its own payer.
+  assert.deepEqual(unreadPremiumCovers([cover({ ...none, doc: "sch", product: "School Accident" }), cover({ ...none, doc: "grp", product: "Group Life" })], [], docs, new Set(), TODAY).map((x) => x.payer ?? "employer"), ["school", "employer"]);
+  assert.equal(tableLeftOutNote([{ name: "School Personal Accident", why: "employer_paid", payer: "school" }, { name: "Group Life", why: "employer_paid" }], new Map(), false),
+    "The total leaves out School Personal Accident: its document prints that the school pays the premium. It also leaves out Group Life: its document prints that the employer pays the premium.");
+  assert.equal(paidByOthersLine([{ name: "School Personal Accident", why: "employer_paid", payer: "school" }]), "The school pays the premium for School Personal Accident, as its document prints.");
+  assert.equal(paidByOthersLine([{ name: "A", why: "employer_paid" }, { name: "B", why: "employer_paid", payer: "union" }]), "The employer pays the premium for A, as its document prints. The union pays the premium for B, as its document prints.");
 });
