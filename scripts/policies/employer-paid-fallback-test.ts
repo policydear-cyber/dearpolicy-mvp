@@ -1,5 +1,5 @@
 /** A group long-term disability certificate printing "Premium: paid in full by the employer." with no benefit table on
- * file (the summary is read without table covers) is employer-paid, never "no premium is printed" with an upload ask
+ * file (the summary is read without table covers) is employer-paid, never "no premium could be confirmed" with an upload ask
  * (TE2 round 63). Runs the real summarisePremiums against a real, disposable PostgreSQL. No model call; no paid call.
  *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run -s policies:employer-paid-fallback-test */
 import assert from "node:assert/strict";
@@ -35,10 +35,10 @@ async function main() {
       return pid;
     };
     await cert("LTD-7731", "GROUP LONG TERM DISABILITY CERTIFICATE\nPolicy no. LTD-7731\nInsured member: Kai Moreno\nMonthly benefit: 75% of monthly salary\nPremium: paid in full by the employer.");
-    await test("no table: employer-paid, no upload ask, never \"no premium is printed\"", async () => {
+    await test("no table: employer-paid, no upload ask, never \"no premium could be confirmed\"", async () => {
       const s = await summarisePremiums(id, kai);
       assert.deepEqual(s.missing, [], JSON.stringify(s.missing));
-      assert.doesNotMatch(s.note ?? "", /no premium is printed/, s.note ?? "");
+      assert.doesNotMatch(s.note ?? "", /no premium could be confirmed/, s.note ?? "");
       assert.equal(s.employerPaidOnly, true, JSON.stringify(s));
       assert.equal(s.uploadCanHelp, false);
     });
