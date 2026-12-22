@@ -38,6 +38,24 @@ test("I3 a figure with a multiplier word after it is never the amount on its own
   for (const [text, value] of [["Premium S$500 monthly", 500], ["Premium S$1,200 meets the minimum", 1200], ["Cover S$5,000 kept", 5000]] as const)
     assert.equal(moneyPrinted(text, value), true, text);
 });
+test("I4 Thai baht: the word after or before the figure, as Thai policies print it (TE2 round 70 #1)", () => {
+  for (const [text, value] of [["Sum insured: 1,000,000 Baht", 1000000], ["Annual premium 62,400.00 Baht", 62400], ["Premium: BAHT 45,600", 45600],
+    ["Premium 18,500 baht per year", 18500], ["Age 65 Baht 10,000", 10000], ["100 Baht per visit", 100],
+    // A count or a year after the code is not money: the code stays the earlier figure's (TE2 on #1154).
+    ["Room and board: 4,000 Baht 30 days per year", 4000], ["ICU 8,000 Baht 15 days", 8000], ["Daily cash 1,000 Baht 365 days", 1000],
+    ["Sum assured: 500,000 THB 1 life assured", 500000], ["Premium 62,400 THB 2569", 62400], ["Premium: 42.15 CAD 12 months", 42.15], ["Premium THB 45,600", 45600], ["Premium ฿45,600", 45600],
+    ["Outpatient 500 Baht 30 days", 500], ["Visit 500 Baht 2569", 500],
+    // A flattened two-column row: each money-shaped figure keeps its own code (TE2 on #1154).
+    ["Benefit: 1,000.00 Baht 2,000.00 Baht", 1000], ["Sum 1,000,000 Baht 1,500 Baht OPD", 1000000]] as const)
+    assert.equal(moneyPrinted(text, value), true, text);
+  for (const [text, value] of [["Sum insured: 1 million Baht", 1], ["Sum insured: 1,000,000 Bahts", 1000000], ["Bahtiar 500", 500],
+    ["Premium 62,400.00 Baht", 6240], ["Room 12 (Baht plan)", 12], ["Sum insured: 2 lakh Baht", 2],
+    // A code between two figures is the later one's: a plan number or age in a flattened row is never money (Critic #1154).
+    ["Age 65 Baht 10,000", 65], ["Plan 2 THB 500,000", 2], ["Age 65 THB 10,000", 65], ["Plan 2 Baht 500,000", 2],
+    // ...and so is a plain later figure: the earlier one must be money-shaped itself (Critic #1154).
+    ["Age 65 Baht 500", 65], ["Age 65 Baht 10000", 65], ["Age 65 Baht 10 000", 65], ["Plan 3 Baht 1.5 million", 3]] as const)
+    assert.equal(moneyPrinted(text, value), false, text);
+});
 
 for (const f of failures) console.error("FAIL", f);
 console.log(`iso code figure: ${passed} passed, ${failures.length} failed`);
