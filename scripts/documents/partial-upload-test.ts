@@ -32,8 +32,9 @@ async function main() {
     assert.deepEqual(missingLaterPages(null, 1, true), { continued: true }, "'Continued on page 2' on the last page");
     assert.equal(missingLaterPagesLine({ last: 1, of: 2 }, true), "This copy stops at page 1 of 2; later pages may list more cover. Upload the whole document.");
     assert.match(missingLaterPagesLine({ continued: true }, false), /^This copy stops before the document ends; .* The household owner can upload the whole document\.$/);
-    // A statement's or receipt's later pages list payments, not cover (TE2 round 68 #5); a schedule's may list cover.
-    assert.equal(missingLaterPagesLine({ last: 1, of: 3 }, true, "annual_statement"), "This copy stops at page 1 of 3. Upload the whole document.");
+    // A receipt's later pages list payments; a statement's may list cover or payments (TE2 round 68 #5, Critic on PR 1141).
+    assert.equal(missingLaterPagesLine({ last: 1, of: 3 }, true, "annual_statement"), "This copy stops at page 1 of 3; later pages may list more cover or payments. Upload the whole document.");
+    assert.equal(missingLaterPagesLine({ last: 1, of: 3 }, true, "renewal_statement"), "This copy stops at page 1 of 3; later pages may list more cover or payments. Upload the whole document.");
     assert.equal(missingLaterPagesLine({ continued: true }, false, "premium_receipt"), "This copy stops before the document ends. The household owner can upload the whole document.");
     assert.equal(missingLaterPagesLine({ last: 1, of: 2 }, true, "personal_schedule"), "This copy stops at page 1 of 2; later pages may list more cover. Upload the whole document.");
     const route = readFileSync("app/api/policies/route.ts", "utf8");
