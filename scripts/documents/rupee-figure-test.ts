@@ -1,0 +1,17 @@
+/** TE2 round 69 #1/#2: rupee figures, grouped in lakhs and crores or the international way, with "Rs.", "Rs", "INR" or ₹
+ * right before them, "/-" after, or in words ("₹10 lakh"). Never a bare Indian-grouped figure, another value's digits, or a
+ * mark inside a word. Pure; no I/O. */
+import assert from "node:assert/strict";
+import { moneyPrinted } from "../../lib/documents/fact-check";
+
+let pass = 0, fail = 0;
+const check = (label: string, fn: () => void) => { try { fn(); pass++; } catch (e) { fail++; console.log(`FAIL ${label}: ${(e as Error).message}`); } };
+const yes: [string, number][] = [["Sum insured ₹10,00,000", 1000000], ["Premium ₹6,40,000", 640000], ["INR 10,00,000", 1000000], ["Rs. 1,00,00,000", 10000000],
+  ["₹1,18,250", 118250], ["Rs. 18,250", 18250], ["Rs 24,500", 24500], ["INR24500", 24500], ["Rs. 18,250/-", 18250], ["Annual premium Rs.18,250.50", 18250.5],
+  ["₹10 lakh", 1000000], ["Rs 1 crore", 10000000], ["Rs 1.5 crore", 15000000], ["Sum Insured: ₹ 5 Lakhs", 500000]];
+const no: [string, number][] = [["10,00,000", 1000000], ["₹10,00,000", 100000], ["hrs 24,500", 24500], ["Rs. 18,250", 1825], ["₹1,18,250", 11825],
+  ["10 lakh", 1000000], ["₹10 lakh", 100000], ["Rs. 18,250.50", 18250], ["Members 24,500", 24500], ["RS 24,500", 24500]];
+check("R1 rupee figures are printed money", () => { for (const [t, v] of yes) assert.equal(moneyPrinted(t, v), true, `${t} = ${v}`); });
+check("R2 never another figure or a bare one", () => { for (const [t, v] of no) assert.equal(moneyPrinted(t, v), false, `${t} != ${v}`); });
+console.log(`rupee figure: ${pass} passed, ${fail} failed`);
+if (fail) process.exit(1);

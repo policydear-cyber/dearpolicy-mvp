@@ -198,6 +198,9 @@ jobs:
         run: npm run documents:household-currency-test
       - name: ISO currency code figures
         run: npm run documents:iso-code-figure-test
+
+      - name: Rupee figure suite (lakh and crore grouping, Rs. and INR beside the figure)
+        run: npm run documents:rupee-figure-test
       - name: A premium printed under a table heading that says "premium" is kept by the fact check
         run: npm run documents:premium-heading-test
       - name: A letterhead insurer is never a line of a table, or a person's label such as "Life Assured:"
