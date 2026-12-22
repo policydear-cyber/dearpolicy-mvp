@@ -29,12 +29,16 @@ const nameKey = (value: string) => norm(value).replace(/[^a-z0-9]+/g, " ").trim(
 // ---------------------------------------------------------------------------
 // Figures
 // ---------------------------------------------------------------------------
-const CURRENCY_MARK = String.raw`(?:S\$|SG\$|US\$|HK\$|A\$|(?<![A-Za-z])(?:SGD|USD|HKD|AUD|RM|MYR|PHP|EUR|GBP)(?![A-Za-z])|₱|€|£|\$)`;
+/** ISO codes a policy prints beside a figure ("Monthly premium: CAD 42.15", "500,000 NZD"), besides the market's own marks:
+ * every currency, not only Singapore's neighbours (TE2 round 67 #1: a Canadian term plan's "CAD 42.15" was never
+ * confirmed). Only codes that are no English word, as the mark is matched without regard to case ("try", "won" are not). */
+const ISO_CODES = "SGD|USD|HKD|AUD|RM|MYR|PHP|EUR|GBP|CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL";
+const CURRENCY_MARK = String.raw`(?:S\$|SG\$|US\$|HK\$|A\$|(?<![A-Za-z])(?:${ISO_CODES})(?![A-Za-z])|₱|€|£|¥|₹|₩|฿|\$)`;
 /** A capital code run on from a lower-case word, with its figure right after: the space a PDF's text layer lost between
  * two table cells ("Sum InsuredSGD 100,000"). Matched case-sensitively, so a word that merely ends in a code's letters
  * ("Term 20", "TERM 20", "fraud 10") is never one (Critic #421 (1)). */
 const GLUED_CODE = (codes: string) => String.raw`(?<=[a-z])(?:${codes})(?=\s?\d)`;
-const GLUED_MARK = GLUED_CODE("SGD|USD|HKD|AUD|RM|MYR|PHP|EUR|GBP");
+const GLUED_MARK = GLUED_CODE(ISO_CODES);
 function digitsPattern(value: number) {
   const whole = Math.trunc(Math.abs(value)), cents = Math.round((Math.abs(value) - whole) * 100);
   const digits = String(whole), groups: string[] = [];
