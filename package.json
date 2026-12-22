@@ -201,6 +201,7 @@
     "policies:premium-needs-password-test": "node --import tsx scripts/policies/premium-needs-password-test.ts",
     "policies:whose-dismissed-test": "node --import tsx scripts/policies/whose-dismissed-test.ts",
     "documents:peso-mark-test": "node --import tsx scripts/documents/peso-mark-test.ts",
+    "chat:peso-mark-chat-test": "node --import tsx scripts/chat/peso-mark-chat-test.ts",
     "policies:home-view-test": "node --import tsx scripts/policies/home-view-test.ts",
     "claims:test": "node --import tsx scripts/claim-smoke.ts",
     "claims:table-test": "node --import tsx scripts/claim-table-benefits-regressions.ts",

@@ -40,6 +40,7 @@
  */
 import { cleanScannedLine, looksScanned } from "./scanned-text";
 import { currenciesStatedIn, currencyStatedIn } from "@/lib/claims/currency-evidence";
+import { PESO_FIGURE } from "@/lib/documents/peso-mark";
 
 export type Assertion = {
   kind: "policy_fact" | "possible_benefit" | "indicative_estimate";
@@ -235,14 +236,19 @@ const CURRENCY_AFTER: [RegExp, string][] = [[/^\s?SGD\b/i, "SGD"], [/^\s?USD\b/i
 /** Every number in `text` with the unit, period and currency printed beside it. */
 function occurrences(text: string): Occurrence[] {
   const out: Occurrence[] = [];
-  for (const m of text.matchAll(/(?<![\w.])\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![\w.,])\d+(?:\.\d+)?/g)) {
-    const at = m.index!, end = at + m[0].length;
-    const value = Number(m[0].replace(/,/g, ""));
+  // A figure after the peso mark "P" ("P150,000", "P 1,500.00"): its start, read beside the mark (peso-mark.ts).
+  const peso = new Map<number, string>();
+  for (const m of text.matchAll(PESO_FIGURE)) peso.set(m.index! + m[0].length - m[1].length, m[1]);
+  const plain = [...text.matchAll(/(?<![\w.])\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![\w.,])\d+(?:\.\d+)?/g)].map((m) => ({ at: m.index!, raw: m[0] }));
+  const figures = [...plain, ...[...peso].filter(([at]) => !plain.some((p) => p.at === at)).map(([at, raw]) => ({ at, raw }))].sort((a, b) => a.at - b.at);
+  for (const m of figures) {
+    const at = m.at, end = at + m.raw.length;
+    const value = Number(m.raw.replace(/,/g, ""));
     const before = text.slice(Math.max(0, at - 40), at), after = text.slice(end, end + 48);
     const unit = UNIT_AFTER.find(([re]) => re.test(after))?.[1] ?? null;
     const afterClause = after.split(/[;\n]|\.\s/)[0];
     const period = (PERIOD_AFTER.find(([re]) => re.test(afterClause))?.[1] ?? PERIOD_BEFORE.find(([re]) => re.test(before.split(/[;\n]|\.\s/).at(-1) ?? ""))?.[1]) ?? null;
-    const currency = CURRENCY_BEFORE.find(([re]) => re.test(before))?.[1] ?? CURRENCY_AFTER.find(([re]) => re.test(after))?.[1] ?? null;
+    const currency = CURRENCY_BEFORE.find(([re]) => re.test(before))?.[1] ?? (peso.has(at) ? "PHP" : null) ?? CURRENCY_AFTER.find(([re]) => re.test(after))?.[1] ?? null;
     out.push({ value, unit, period: unit && unit !== "%" ? null : period, currency, at });
   }
   return out;
