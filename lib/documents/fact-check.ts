@@ -154,6 +154,24 @@ function rupeePrinted(text: string, value: number, after: string): boolean {
   }
   return false;
 }
+/** A won or yen amount written with Korean or Japanese counting units before its sign (TE2 round 75 #3): "1억원"
+ * (100,000,000), "5천만원" (50,000,000), "3,000만원" (30,000,000), "1억 5,000만원", "500万円", "1億2,000万円". Each part is
+ * a count and a unit, units in falling order (억/億, 천만/千万, 백만/百万, 만/万, 천/千), and the sign 원 or 円 right after
+ * the last; the parts' sum must equal the figure. A bare count before a unit is never its own amount (see MORE_CODES). */
+const EAST_ASIAN_UNITS: [RegExp, number][] = [[/^(?:억|億)$/, 1e8], [/^(?:천만|千万)$/, 1e7], [/^(?:백만|百万)$/, 1e6], [/^(?:만|万)$/, 1e4], [/^(?:천|千)$/, 1e3]];
+function eastAsianUnitsPrinted(text: string, value: number): boolean {
+  const part = String.raw`\d[\d,]*(?:\.\d+)?[ \u00a0]?(?:억|億|천만|千万|백만|百万|만|万|천|千)[ \u00a0]?`;
+  for (const m of String(text ?? "").matchAll(new RegExp(String.raw`(?<![\d.,])((?:` + part + String.raw`)+)(?:원|円)`, "g"))) {
+    let total = 0, last = Infinity, ok = true;
+    for (const p of m[1].matchAll(/(\d[\d,]*(?:\.\d+)?)[ \u00a0]?(억|億|천만|千万|백만|百万|만|万|천|千)/g)) {
+      const unit = EAST_ASIAN_UNITS.find(([re]) => re.test(p[2]))![1];
+      if (unit >= last) { ok = false; break; }
+      last = unit; total += Number(p[1].replace(/,/g, "")) * unit;
+    }
+    if (ok && Math.round(total * 100) === Math.round(Math.abs(value) * 100)) return true;
+  }
+  return false;
+}
 /** A rand figure (TE2 round 71 #1): a capital "R" right before it, not inside a word or a code ("ZAR", "R2D2"), and only a
  * money-shaped figure, because a bare "R" is also a label ("Room R 12", "Plan R1"): thousands grouped by spaces or commas
  * ("R30 000", "R2 500 000", "R 12,500") or two decimals, by a point or the South African comma ("R412.50", "R1 245,80").
@@ -189,6 +207,7 @@ function moneyPrintedExact(text: string, value: number): boolean {
   if (yenWordPrinted(text, body)) return true;
   if (rupeePrinted(text, value, after)) return true;
   if (randPrinted(text, value, after)) return true;
+  if (eastAsianUnitsPrinted(text, value)) return true;
   const bare = new RegExp(String.raw`(?<![\d.,/-])(?<![\d][,.]?[OoIl|]+[,.]?)` + body + String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|]|${MULTIPLIER})`, "i");
   return String(text ?? "").split("\n").some((line) => (new RegExp(CURRENCY_MARK, "i").test(line) || new RegExp(GLUED_MARK).test(line)) && bare.test(line));
 }

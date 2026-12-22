@@ -212,6 +212,8 @@ jobs:
         run: npm run documents:rupee-figure-test
       - name: Rand figure suite (a capital R beside a grouped or two-decimal figure)
         run: npm run documents:rand-figure-test
+      - name: Money - won and yen counted in 억, 만, 万 are printed amounts
+        run: npm run documents:east-asian-units-test
       - name: A premium with thousands grouped by spaces is printed
         run: npm run premiums:space-grouped-premium-test
       - name: A premium printed under a table heading that says "premium" is kept by the fact check
