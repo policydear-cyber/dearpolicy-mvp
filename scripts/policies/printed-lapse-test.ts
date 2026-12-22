@@ -60,11 +60,17 @@ test("one policy: every record of it, even with a second labelled number on the 
 
 test("a form's bare status line (TE2 round 68 #1)", () => {
   for (const t of ["Senior Hospital & Surgical\nPolicy no. SH-7781\nStatus: Lapsed on 15 October 2026 (premium not paid within the grace period).\nAnnual premium: RM3,600.00",
-    "Status: Lapsed on 15 October 2026", "Status - lapsed on 15 October 2026."]) assert.equal(one(t)?.date, "2026-10-15", t);
+    "Status: Lapsed on 15 October 2026", "Status - lapsed on 15 October 2026.",
+    // The policy's own benefit rows above it (TE2 on PR 1139).
+    "Senior Hospital & Surgical\nBenefit limit: RM 50,000 per year\nStatus: Lapsed on 15 October 2026",
+    "Life Plan\nSum assured (death benefit): RM 200,000\n\nStatus: Lapsed on 15 October 2026",
+    "Benefits\nRoom and board: RM 200 a day\nSurgical fees: as charged\nPolicy no. SH-7781\nStatus: Lapsed on 15 October 2026"]) assert.equal(one(t)?.date, "2026-10-15", t);
   for (const t of [
     // A rider's block, or more than one status line: not the policy's own.
     "Rider: Critical Illness Booster\nSum assured: RM50,000\nStatus: Lapsed on 15 October 2026",
     "Hospital Rider\n\nStatus: Lapsed on 15 October 2026",
+    "Waiver of Premium Benefit\nStatus: Lapsed on 15 October 2026",
+    "Waiver of Premium Benefit\n\nStatus: Lapsed on 15 October 2026",
     "SUPPLEMENTARY BENEFITS\n\nCritical Illness Booster\nSum assured RM50,000\n\nStatus: Lapsed on 15 October 2026",
     "Status: Lapsed on 15 October 2026 (rider premium not paid)",
     "Basic plan\nStatus: In force\n\nHospital rider\nStatus: Lapsed on 15 October 2026",

@@ -25,6 +25,7 @@ const STATUS_LAPSED = /(?:^|[\n.;]\s*)(?:(?:policy|plan|contract|cover(?:age)?)\
 const BARE_STATUS = /^[ \t]*status\s*[:\-–]?\s*lapsed\b/i;
 const BARE_STATUS_ANY = /^[ \t]*status\b\s*[:\-–]/gim;
 const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
+const RIDER_PART = /\b(?:riders?|supplementary|add-?on)\b/i;
 const PART_OF_POLICY = /\b(?:riders?|benefits?|supplementary|add-?on)\b/i;
 const PART_AFTER = /\b(?:in\s+respect\s+of|for|as\s+(?:regards|to)|only|in\s+relation\s+to)\s+(?:(?:the|its|your|this|any|each)\s+)?(?:(?!and\b)[\w'-]+\s+){0,3}?(?:riders?|benefits?|supplementary|add-?on)\b/i;
 const CONDITIONAL = /\b(?:if|when|whenever|once|should|unless|in\s+the\s+event)\b/i;
@@ -118,7 +119,12 @@ function bareStatusLine(pages: { page: number; text: string }[], bare: RegExp): 
     if (i < 0) continue;
     // Every line above it on its page, blank lines included (a rider's heading over a blank line is still its heading),
     // and the status line's own words ("(rider premium not paid)"): any rider, benefit, supplementary or add-on refuses it.
-    if (PART_OF_POLICY.test(lines[i]) || lines.slice(0, i).some((l) => PART_OF_POLICY.test(l))) return undefined;
+    // A benefit row above it ("Benefit limit: RM 50,000", "Sum assured (death benefit): RM 200,000") is the policy's own
+    // schedule, not a part's status (TE2 on PR 1139): "benefit" refuses it only on the status line itself or as the heading
+    // right above it (no figure, no label colon: "Waiver of Premium Benefit"). A rider, supplementary or add-on anywhere
+    // above still refuses it.
+    const above = lines.slice(0, i), heading = [...above].reverse().find((l) => l.trim());
+    if (PART_OF_POLICY.test(lines[i]) || above.some((l) => RIDER_PART.test(l)) || (!!heading && PART_OF_POLICY.test(heading) && !/[\d:]/.test(heading))) return undefined;
     return lines[i];
   }
   return undefined;
