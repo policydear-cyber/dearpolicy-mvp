@@ -22,8 +22,12 @@ t("readable before signing in, static, on the privacy notice's switch", () => {
   assert.doesNotMatch(page, /from "@\/lib\/(?:db|supabase|household|auth)|fetch\(|process\.env/);
   assert.match(page, /if \(!privacyNoticeVisible\(\)\) notFound\(\);/);
 });
+t("promises only controls the app has: the owner decides who joins (no per-member view setting), deleting is the household", () => {
+  assert.doesNotMatch(page, /what they can see/);
+  assert.match(page, /<h2>Deleting your household<\/h2>/);
+});
 t("says what a household needs: not advice, the insurer decides, uploads stay theirs, deleting, no warranty", () => {
-  for (const w of [/It is not financial advice\./, /It does not decide claims\.<\/strong> Your insurer decides what is paid/, /What you upload stays yours/, /delete the whole household from the app/, /without any promise that it is complete, error-free or always available/]) assert.match(page, w, String(w));
+  for (const w of [/It is not financial advice\./, /It does not decide claims\.<\/strong> Your insurer decides what is paid/, /What you upload stays yours/, /household owner can delete the whole household from the app/, /<ToConfirm>how to ask us to close it/, /without any promise that it is complete, error-free or always available/]) assert.match(page, w, String(w));
 });
 t("the law, the operator and the contact stay To confirm while unpublished", () => {
   for (const w of [/<ToConfirm>which law governs these terms/, /<ToConfirm>the name of the business or person operating DearPolicy/, /<ToConfirm>a contact email address/]) assert.match(page, w, String(w));

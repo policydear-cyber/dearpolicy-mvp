@@ -57,17 +57,18 @@ export default function TermsPage() {
       <section className="section">
         <h2>Your account</h2>
         <ul>
-          <li>Keep your sign-in to yourself. The household owner decides who joins the household and what they can see.</li>
+          <li>Keep your sign-in to yourself. The household owner decides who joins the household. People who join can see the household&rsquo;s documents and ask questions about them.</li>
           <li>Do not try to reach another household&rsquo;s information, overload the service, or use it to break the law.</li>
           <li>We may pause or close an account that does.</li>
         </ul>
       </section>
 
       <section className="section">
-        <h2>Deleting your account</h2>
+        <h2>Deleting your household</h2>
         <p>
-          The owner can delete the whole household from the app at any time, and download a copy first.
-          How deletion works, and what is kept afterwards, is set out in the <Link href="/privacy">privacy notice</Link>.
+          The household owner can delete the whole household from the app at any time, and download a copy first.
+          How deletion works, and what is kept afterwards, is set out in the <Link href="/privacy">privacy notice</Link>.{" "}
+          To close your own sign-in, <ToConfirm>how to ask us to close it.</ToConfirm>
         </p>
       </section>
 
