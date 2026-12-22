@@ -299,13 +299,15 @@ function isoFrom(rawYear: number, m: number, d: number) {
 /** A year printed in a named era: Japan's Reiwa (Reiwa 1 = 2019), Heisei (1989) and Showa (1926), and the Republic of
  * China's Minguo year (ROC 1 = 1912), in Latin or Chinese characters; "元" / "gannen" is the era's first year. Only its
  * common-era date is ever used or shown (TE2 round 74: "Maturity date: 1 May Reiwa 15" was never read). */
-const ERA_BASE: [RegExp, number][] = [[/^(?:reiwa|令和)$/, 2018], [/^(?:heisei|平成)$/, 1988], [/^(?:sh[oō]u?wa|昭和)$/, 1925], [/^(?:roc|r\.o\.c\.|民國|民国)$/, 1911]];
+// Each era's base year and its last year (an ended era: Heisei 31 = 2019, Showa 64 = 1989), so a year past its era's end
+// is a misprint, never a date (Critic on #1170).
+const ERA_BASE: [RegExp, number, number][] = [[/^(?:reiwa|令和)$/, 2018, 120], [/^(?:heisei|平成)$/, 1988, 31], [/^(?:sh[oō]u?wa|昭和)$/, 1925, 64], [/^(?:roc|r\.o\.c\.|民國|民国)$/, 1911, 120]];
 const ERA_LATIN = String.raw`(?:[Rr]eiwa|REIWA|[Hh]eisei|HEISEI|[Ss]h[oō]u?wa|SH[OŌ]U?WA)`;
 const ERA_HAN = String.raw`(?:令和|平成|昭和|民國|民国)`;
 function eraYear(era: string, n: string): number | null {
-  const base = ERA_BASE.find(([re]) => re.test(era.toLowerCase().replace(/\s+/g, "")))?.[1];
+  const e = ERA_BASE.find(([re]) => re.test(era.toLowerCase().replace(/\s+/g, "")));
   const y = /^(?:元|gannen)$/i.test(n) ? 1 : Number(n);
-  return base != null && Number.isInteger(y) && y >= 1 && y <= 120 ? base + y : null;
+  return e && Number.isInteger(y) && y >= 1 && y <= e[2] ? e[1] + y : null;
 }
 /** Parses one printed date: 2025-01-31, 31/01/2025 (day first, as printed in
  * Singapore), 31 January 2025, 31 Jan 2025, January 31, 2025, and a date in a named era ("1 May Reiwa 15", "令和15年5月1日",

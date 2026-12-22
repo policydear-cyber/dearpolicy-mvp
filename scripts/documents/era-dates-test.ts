@@ -28,4 +28,9 @@ assert.equal(parsePrintedDate("1 May Reiwa 15"), "2033-05-01");
 const page = (text: string) => [{ pageNumber: 1, text }] as unknown as Parameters<typeof printedDateKinds>[0];
 assert.ok(printedDateKinds(page("Contract date: 1 May 2021\nMaturity date: 1 May Reiwa 15"), "2033-05-01").includes("maturity"));
 assert.ok(printedDateKinds(page("契約日：令和3年5月1日\n満期日：令和15年5月1日\nContract date: 1 May Reiwa 3"), "2021-05-01").length > 0);
+// A year past its era's end is a misprint, never a date (Critic on #1170): Heisei ended in its 31st year, Showa in its 64th.
+assert.equal(parsePrintedDate("平成31年4月30日"), "2019-04-30");
+assert.equal(parsePrintedDate("昭和64年1月7日"), "1989-01-07");
+assert.equal(parsePrintedDate("1 May Heisei 40"), null);
+assert.equal(parsePrintedDate("昭和70年1月1日"), null);
 console.log("era-dates-test: pass");
