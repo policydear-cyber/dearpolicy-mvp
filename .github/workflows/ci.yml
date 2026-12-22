@@ -467,6 +467,8 @@ jobs:
         run: npm run benefit-table:field-line-sum-test
       - name: On a schedule with one column per person, no person is shown a row from another named person's column
         run: npm run benefit-table:life-column-test
+      - name: Room, ward and network columns are kinds of stay under one plan, never other plans
+        run: npm run benefit-table:kind-columns-test
       - name: A row whose label names another insured person of its document is never shown under someone else
         run: npm run benefit-table:dismissed-name-rows-test
       - name: Two policies of one product each list only their own rows on Coverage

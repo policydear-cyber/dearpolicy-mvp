@@ -105,7 +105,9 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
       .map((v): LifeValue => ({ benefit: v.benefit, amount: v.amount, currency: currencyOfValue(v), projected: v.kind === "projected", basis: v.kind === "projected" ? (v.basis ?? "illustrated") : null,
         age: v.age ?? null, policyYear: v.policyYear ?? null, rate: v.rate ?? null, repeatedAt: [...new Set((v.repeatedAt ?? []).filter((n) => Number.isInteger(n) && n > (v.policyYear ?? v.age ?? 0)))].sort((a, b) => a - b), repeatedAxis: v.policyYear != null ? "policy year" : "age", document: v.document, page: v.page }))
       .sort((a, b) => (a.policyYear ?? a.age ?? 0) - (b.policyYear ?? b.age ?? 0) || Number(a.projected) - Number(b.projected));
-    return { key: p.key, name: p.name, insurer: p.insurer, state: p.state, endsOn: end != null ? isoOf(end) : null, endsText: end != null ? dayText(end) : null, endAge: end != null ? ageOn(born, end) : null, ...(onFile && end != null ? { renewalOnFile: true as const } : {}),
+    return { key: p.key, name: p.name, insurer: p.insurer, state: p.state, endsOn: end != null ? isoOf(end) : null, endsText: end != null ? dayText(end) : null, // A plan printed for a year or less at a time (home, car, travel, a yearly health plan) ends a period, not a stage of
+      // life: its end is said by date alone, with no age (TE2 round 66 #5: "Home and Contents · Until 2 Jun 2027 (age 40)").
+      endAge: end != null && !p.periodTerm ? ageOn(born, end) : null, ...(onFile && end != null ? { renewalOnFile: true as const } : {}),
       premiumsEnd: premiumDay != null ? at(premiumDay) : null, premiumTerm: premiumDay == null && terms.length === 1 ? terms[0] : null,
       matures: maturityDay != null ? at(maturityDay) : null, values };
   });
