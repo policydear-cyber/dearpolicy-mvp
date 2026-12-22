@@ -158,5 +158,32 @@ test("a renewal on file runs the bar to its end and says so beside it; a payment
   assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /p\.renewalOnFile \? ", from the renewal on file" : ""/);
 });
 
+test("a plan printed for a year or less is not placed in a stage: no 'cover ends' event and no stage after it (TE2 round 62 #2)", () => {
+  const dates = [
+    date("vhis", "VHIS Standard Plan", ["v1"], { endsOn: "2027-06-30", endsText: "30 Jun 2027", periodTerm: true }),
+    date("pa", "Commuter Accident Plan", ["v2"], { endsOn: "2027-02-28", endsText: "28 Feb 2027", periodTerm: true }),
+    date("life", "Term Protector", ["d1"], { endsOn: "2060-03-01", endsText: "1 Mar 2060" }),
+  ];
+  const r = lifeStages({ dates, covers: [cover("d1", "life", { premiumEndDate: "01/03/2045" })], values: [], dateOfBirth: "1983-05-03", today: TODAY });
+  assert.deepEqual(r.periodOnly, ["VHIS Standard Plan", "Commuter Accident Plan"]);
+  assert.deepEqual(r.policies.map((p) => p.name), ["VHIS Standard Plan", "Commuter Accident Plan", "Term Protector"], "their cards stay");
+  assert.ok(r.policies.find((p) => p.name === "VHIS Standard Plan")?.endsText === "30 Jun 2027", "the card keeps its printed date");
+  const events = r.stages.flatMap((s) => s.events.map((e) => e.policy));
+  assert.ok(!events.includes("VHIS Standard Plan") && !events.includes("Commuter Accident Plan"));
+  assert.ok(r.stages.every((s) => !s.inPlace.includes("VHIS Standard Plan")));
+  assert.ok(r.stages.every((s) => s.inPlace.length > 0 || s.to === null && s.events.length > 0), "no stage of None made by a period end");
+  // Only yearly plans: no stages to tell apart.
+  const only = lifeStages({ dates: dates.slice(0, 2), covers: [], values: [], dateOfBirth: "1983-05-03", today: TODAY });
+  assert.equal(only.stages.length, 1); assert.deepEqual(only.stages[0].events, []);
+  // A long plan whose schedule prints only the current policy year keeps its premiums-stop and maturity stages (Critic on PR 1109).
+  const endow = lifeStages({ dates: [date("end", "Endowment Plan", ["e1"], { endsOn: "2027-06-30", endsText: "30 Jun 2027", periodTerm: true }), dates[2]],
+    covers: [cover("e1", "end", { premiumEndDate: "01/07/2040", maturityDate: "01/07/2045" }), cover("d1", "life", { premiumEndDate: "01/03/2045" })], values: [], dateOfBirth: "1983-05-03", today: TODAY });
+  assert.deepEqual(endow.periodOnly, []);
+  const endowEvents = endow.stages.flatMap((s) => s.events).filter((e) => e.policy === "Endowment Plan").map((e) => e.kind);
+  assert.ok(endowEvents.includes("premiums_end") && endowEvents.includes("matures"), endowEvents.join());
+  const page = readFileSync("app/life-stages/page.tsx", "utf8");
+  assert.ok(page.includes("{policies.length - periodOnly.length > 1 && <section"), "the stage table counts staged policies only");
+  assert.ok(page.includes('data-testid="life-period-only"'));
+});
 console.log(`life-stages: ${passed} passed${failures.length ? `, ${failures.length} failed\n${failures.join("\n")}` : ""}`);
 if (failures.length) process.exit(1);
