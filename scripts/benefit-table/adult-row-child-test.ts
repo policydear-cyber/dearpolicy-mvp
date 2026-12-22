@@ -54,15 +54,22 @@ test("controls: an adult, and a person with no date of birth, see the adult rows
 });
 test("the rule: only a column or condition whose whole words say adult; under 18 only", () => {
   const b = (column: string | null, conditions: string[] = [], benefit = "Accidental death") => ({ benefit, column, conditions });
-  for (const t of [b("Adult"), b("Adults"), b(null, ["an adult"]), b(null, ["for each adult"]), b(null, ["(per adult)"]), b(null, ["Adult only"]), b(null, ["adult insured"])])
+  for (const t of [b("Adult"), b("Adults"), b(null, ["an adult"]), b(null, ["(an adult)"]), b(null, ["for each adult"]), b(null, ["(per adult)"]), b(null, ["Adult only"]), b(null, ["adult insured"])])
     assert.match(tierProblem(t, "", 7) ?? "", /printed for an adult/, JSON.stringify(t));
-  for (const t of [b(null, ["accompanying adult"]), b(null, ["an adult must accompany the child"]), b(null, [], "Adult vaccination"), b("Adult & Child")])
+  for (const t of [b(null, ["accompanying adult"]), b(null, ["an adult must accompany the child"]), b(null, [], "Adult vaccination"), b("Adult & Child"),
+    // Counts of adults and benefits paid for someone staying with the child (Critic on PR 1130): the child's own benefits.
+    b(null, ["per adult"], "Accompanying parent accommodation"), b(null, ["for one adult"], "Accompanying parent accommodation"), b(null, ["per adult"], "Parent accommodation per night"),
+    b("Adult", [], "Accompanying adult accommodation"), b(null, ["an adult"], "Guardian's stay"), b(null, ["for one adult"])])
     assert.equal(tierProblem(t, "", 7), null, JSON.stringify(t));
   assert.equal(tierProblem(b("Adult"), "", 18), null);
   assert.equal(tierProblem(b("Adult"), "", null), null);
   // A condition only saying "child" is a child tier, like the row's own words ("for each child"): an adult whose own
   // documents never say they are insured as a child does not get it.
   assert.match(tierProblem(b(null, ["for each child"]), "", 42) ?? "", /printed for a child/);
+  assert.match(tierProblem(b(null, ["for each child"], "Funeral expenses"), "", 40) ?? "", /printed for a child/, "a per-child row on another document, for an adult (Critic LOW: intended)");
+  // A person under 18 by the Family page is a child: a child-only condition is theirs (TE2 on PR 1130).
+  assert.equal(tierProblem(b(null, ["for each child"]), "", 7), null);
+  assert.equal(tierProblem(b(null, ["a child"]), "", 7), null);
 });
 
 console.log(`benefit-table adult row for a child: ${passed} passed, ${failures.length} failed`);

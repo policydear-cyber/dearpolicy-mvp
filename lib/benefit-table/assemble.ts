@@ -869,14 +869,20 @@ function ageAlternatives(readings: CheckedReading[]): (r: CheckedReading, b: Che
  * child ("for each child", "a child"): its whole words, never a benefit's name ("Accompanying adult's accommodation" is paid
  * for a child's stay). TE2 round 65 #3: a product summary's "Accidental death up to $250,000 (an adult)" was shown to a
  * child of 7 beside her own $50,000. */
-const ONLY_ADULT = /^(?:(?:for|per)\s+)?(?:(?:each|an?|every|one)\s+)?adults?(?:\s+(?:only|insured|insured\s+persons?|members?))?\.?$/i;
+// "Adult", "an adult", "for each adult", "per adult", "adult only": never a count ("for one adult", "two adults"). A benefit paid
+// for a parent or companion staying with the person is theirs whatever its words say (WITH_THE_PERSON; Critic on PR 1130).
+const ONLY_ADULT = /^(?:(?:for|per)\s+)?(?:(?:each|an?|every)\s+)?adults?(?:\s+(?:only|insured|insured\s+persons?|members?))?\.?$/i;
+/** A benefit paid for someone with the insured person: an accompanying parent's stay is the child's benefit. */
+const WITH_THE_PERSON = /\b(?:accompany\w*|parents?|guardians?|companions?|escorts?|visitors?|carers?|caregivers?|family\s+member)\b/i;
 const ONLY_CHILD = /^(?:(?:for|per)\s+)?(?:(?:each|a|every|one)\s+)?child(?:ren)?(?:\s+(?:only|insured|insured\s+persons?|members?))?\.?$/i;
 export function tierProblem(b: Pick<CheckedBenefit, "benefit" | "column"> & { conditions?: string[] }, ownWords: string, age: number | null = null, ageTier = true): string | null {
   const tiers = [b.column ?? "", ...(b.conditions ?? [])].map((x) => x.trim().replace(/^\(|\)$/g, "").trim());
   // A row only for adults is not a child's, by the date of birth on the Family page (under 18 is a child under every plan).
-  if (age != null && age < 18 && tiers.some((x) => ONLY_ADULT.test(x))) return "printed for an adult; the person is a child (by the date of birth on the Family page)";
+  if (age != null && age < 18 && !WITH_THE_PERSON.test(b.benefit) && tiers.some((x) => ONLY_ADULT.test(x))) return "printed for an adult; the person is a child (by the date of birth on the Family page)";
   // A condition only saying "for each child" is a child tier like the row's own words; a "Child" column is left as on main.
-  const label = `${b.benefit} ${b.column ?? ""} ${tiers.slice(1).filter((x) => ONLY_CHILD.test(x)).map(() => "for each child").join(" ")}`;
+  // A person under 18 by the Family page is a child: such a condition is theirs (TE2 on PR 1130).
+  const childByAge = age != null && age < 18;
+  const label = `${b.benefit} ${b.column ?? ""} ${childByAge ? "" : tiers.slice(1).filter((x) => ONLY_CHILD.test(x)).map(() => "for each child").join(" ")}`;
   if (FAMILY_TIER.test(label) && !/\bfamily\b/i.test(ownWords)) return "printed for a family plan; the person's own documents do not say their plan is a family plan";
   if (CHILD_TIER.test(label) && !/\bchild(?:ren)?\b/i.test(ownWords)) return "printed for a child; the person's own documents do not say they are insured as a child";
   const band = ageTier ? ageBand(label) : null;
