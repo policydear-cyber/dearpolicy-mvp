@@ -296,13 +296,20 @@ const PERSONAL_WORDS = /\b(?:insured\s+person|life\s+assured|name\s+of\s+(?:the\
  * certificate lost its role, and Home its hospital cover). Such a label counts only when what follows it is one of the
  * document's own insured people (as read and checked as printed), never a class of staff or a cover ("Employee: Full Time
  * Staff", "Member: Ward Class B1", Critic and TE2 on PR 986), and only for a personal role: a guide keeps its reference role. */
-const LABELLED_PERSON = /\b(?:employee|member|staff)(?:\s+name)?\s*:[ \t]*([^\t\n]{2,80})/gi;
+// A medical scheme's member lines (South Africa: "Principal member: Mrs Thandi Nkosi - hospital cover: unlimited", "Dependant:
+// Lwazi Nkosi - …") name the person, then the cover after a separator; the person's title is not part of the name (TE2 round
+// 71 #2: the certificate lost its role, its cards, its contribution and its dates).
+const LABELLED_PERSON = /\b(?:employee|member|staff|dependants?|dependents?)(?:\s+name)?\s*:[ \t]*([^\t\n]{2,80})/gi;
+const AFTER_NAME = /\s[-–—|]\s|[,;(|\t]/;
+const TITLE_WORD = /^(?:mr|mrs|ms|miss|mx|dr|prof|master|mstr|madam|mdm|sir|dame|rev|smt|shri|sri|encik|puan|tuan|cik)$/;
 function labelledInsured(fullText: string, insuredNames: string[]): boolean {
   const words = (s: string) => s.normalize("NFKC").toLowerCase().split(/[^\p{L}\p{N}'’]+/u).filter(Boolean);
-  const names = insuredNames.map(words).filter((w) => w.length >= 2);
+  const untitled = (w: string[]) => { const out = [...w]; while (out.length > 2 && TITLE_WORD.test(out[0])) out.shift(); return out; };
+  const names = insuredNames.map((n) => untitled(words(n))).filter((w) => w.length >= 2);
   if (!names.length) return false;
   for (const m of fullText.matchAll(LABELLED_PERSON)) {
-    const value = words(m[1]);
+    const value = words(m[1].split(AFTER_NAME)[0]);
+    while (value.length > 2 && TITLE_WORD.test(value[0])) value.shift();
     if (names.some((n) => n.length <= value.length && n.every((w, i) => value[i] === w) && (value.length === n.length || !/^[a-z]/.test(value[n.length]) || /^(?:nric|id|no|number|certificate|member|policy|date)$/.test(value[n.length])))) return true;
   }
   return false;

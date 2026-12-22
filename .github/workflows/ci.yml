@@ -201,6 +201,8 @@ jobs:
         run: npm run documents:household-currency-test
       - name: A premium printed under a table heading that says "premium" is kept by the fact check
         run: npm run documents:premium-heading-test
+      - name: A medical scheme's member lines with a title and a cover after the name keep the certificate
+        run: npm run documents:scheme-member-role-test
       - name: A letterhead insurer is never a line of a table, or a person's label such as "Life Assured:"
         run: npm run documents:letterhead-insurer-test
       - name: Plans (Free, Plus, Family) limits, Stripe webhook and pricing section (PGlite, fake Stripe)
