@@ -328,6 +328,9 @@ jobs:
         run: npm run format:premium-each-payment-test
       - name: Home counts waiting uploads per person
         run: npm run home:waiting-for-person-test
+
+      - name: Named waiting suite (a name that may be this person's, waiting on the owner, is said on their empty Home)
+        run: npm run home:named-waiting-test
       - name: Benefits page Try again says what it did
         run: npm run schedule:retry-outcome-test
       - name: Documents Read again shows when the card asks for it
