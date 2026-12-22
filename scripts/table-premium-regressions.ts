@@ -713,6 +713,7 @@ test("a premium a school, sponsor or union pays is named with that payer, never 
     "School Personal Accident\nPremium: paid by the parent.",
     "School Personal Accident\nPremium: paid by the school.\nOptional sibling cover: £35 per month.",
     "School Personal Accident\nPremium: paid by the school.\nDependant cover: €12 a month.",
+    "School Personal Accident\nPremium: paid by the school.\nSibling cover: CHF 12 a month.",
     "School Personal Accident\nPremium is paid by the school unless the pupil leaves.",
     "Group Life\nPremium: paid by the school.\nRider premium is paid by the union.",
     "School Personal Accident\nPremium is not paid by the school.",
@@ -721,7 +722,17 @@ test("a premium a school, sponsor or union pays is named with that payer, never 
     "School Personal Accident\nPremium is paid by the school and included in your fees.",
     "School Personal Accident\nPremium: paid by the school. Parents reimburse the school each term.",
     "Club Accident Cover\nPremium: paid by the association members through their dues.",
+    // A comma does not close the payer; the cost passed on to parents or members is the household's (second Critic #1131).
+    "School Accident\nPremium is paid by the school, and charged to parents in the term bill.",
+    "School Accident\nPremium is paid by the school, which recovers it from parents.",
+    "School Accident\nPremium: paid by the school, then billed to parents.",
+    "Club Accident\nPremium: paid by the club, recouped through membership subscriptions.",
+    "Member Accident\nPremium is paid by the union, out of members' subscriptions.",
+    "School Accident\nPremium: paid by the school\nThe cost is passed on to parents.",
+    "School Accident\nPremium: paid by the school, college or university.",
   ]) assert.equal(premiumPayer(no), null, no);
+  // Fees elsewhere in the document, not about the premium, do not veto.
+  assert.equal(premiumPayer("Group Hospital\nSurgical fees up to S$5,000\nPremium: paid by the employer."), "employer");
   // A payer outside the closed list is never guessed at.
   assert.equal(premiumPayer("Premium: paid by Riverside Academy Trust."), null);
   const none = { premium: null, premiumFrequency: null, premiumCurrency: null };

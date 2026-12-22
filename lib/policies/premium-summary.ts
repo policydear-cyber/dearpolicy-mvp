@@ -294,7 +294,7 @@ export type TablePremiumDocument = { insurer: string | null; policyNumber?: stri
  * parents", "by the association members through their dues" are not; Critic #1131): an employer, or a school, college, university,
  * scheme sponsor, union, association or club (TE2 round 66 #1: "Premium: paid by the school."). A closed list: any other
  * payer keeps the usual line. */
-const PAYER = String.raw`(?:the\s+|your\s+)?((?:scheme\s+|plan\s+)?sponsor|employer|school|college|university|(?:trade\s+)?union|association|club)\b\s*(?=[.;,\n]|$)`;
+const PAYER = String.raw`(?:the\s+|your\s+)?((?:scheme\s+|plan\s+)?sponsor|employer|school|college|university|(?:trade\s+)?union|association|club)\b\s*(?=[.;\n]|$)`;
 const EMPLOYER_PAYS = new RegExp(String.raw`(?:\bpremiums?\b[^.;\n]{0,40}?\b(?:is|are)\s+|(?:^|\n)\s*premiums?\s*[:\-\u2013]\s*)(?:(?:fully|entirely|wholly)\s+)?(?:paid|borne|funded)\s+(?:in\s+full\s+|fully\s+|entirely\s+|wholly\s+)?by\s+${PAYER}`, "i");
 /** The same statement inside a run of joined text, where a table's lines run together: only to skip it in the payer vetoes,
  * never to decide that the employer pays. */
@@ -305,11 +305,17 @@ const EMPLOYER_HEDGE = /\b(?:not|no|unless|if|except|partly|partially|part|porti
  * for everyone on it: no employer-paid reason at all (TE2 #956). */
 const SELF_PAYS_PARTY = /\b(?:members?|member's|insured|life\s+assured|participants?|employees?|dependa?ents?|spouses?|child(?:ren)?|family|salary|payroll|insured\s+person|policyholder|you|your)\b/i;
 const PREMIUM_WORD = /\b(?:premiums?|costs?|contributions?|charges?)\b/i;
-const SELF_PAYS_ANY = /\b(?:own\s+(?:cost|expense|account)|your\s+(?:cost|expense)|deducted\s+from|payroll\s+deduction|salary\s+deduction|self-?funded|employee-?paid|voluntary|reimburs\w*|refund\w*|recharg\w*|fees?|dues|levy|levies|tuition|on\s+behalf)\b/i;
+const SELF_PAYS_ANY = /\b(?:own\s+(?:cost|expense|account)|your\s+(?:cost|expense)|deducted\s+from|payroll\s+deduction|salary\s+deduction|self-?funded|employee-?paid|voluntary)\b/i;
+/** Words that say a premium another party pays is passed back to the household: through fees, dues or subscriptions, billed
+ * or charged to parents, students or members, recovered, reimbursed ("paid by the school, which recovers it from parents";
+ * Critics #1131). Read only in a sentence about the premium or its cost, or one naming the payer, never document-wide:
+ * "Surgical fees up to S$5,000" says nothing about who pays the premium. */
+const PASSED_ON = /\b(?:reimburs\w*|refund\w*|recharg\w*|recover\w*|recoup\w*|fees?|dues|levy|levies|tuition|subscriptions?|billed|charged\s+to|passed\s+on|on\s+behalf|parents?|students?|members')(?![\w'])/i;
+const PREMIUM_OR_COST = /\b(?:premiums?|contributions?|cost)\b/i;
 /** A premium amount anywhere else in the document (PDF tables split label and figure across lines): "Premium for dependants:
  * S$420 a year", "Dependant cover: S$35 per month", "Top-up premium S$200 is deducted via GIRO" (TE2 #956). */
 // Any lettered or symbol currency, not only Singapore's: a UK school's "Dependant cover: £35 per month" vetoes too (TE2 round 66).
-const MONEY = String.raw`(?:[A-Z]{0,2}\$|RM|Rp|MYR|SGD|USD|GBP|EUR|AUD|NZD|HKD|CAD|INR|PHP|IDR|\u00a3|\u20ac|\u20b9|\u20b1|\u00a5)\s?\d`;
+const MONEY = String.raw`(?:[A-Z]{0,2}\$|RM|Rp|MYR|SGD|USD|GBP|EUR|AUD|NZD|HKD|CAD|INR|PHP|IDR|CHF|JPY|SEK|NOK|DKK|ZAR|KRW|THB|\u00a3|\u20ac|\u20b9|\u20b1|\u00a5)\s?\d`;
 const PREMIUM_AMOUNT = new RegExp(String.raw`\b(?:premiums?|contributions?|giro|deducted|payable|instal(?:l)?ments?)\b[^.;]{0,60}?${MONEY}`, "i");
 /** A figure followed by a premium word on its own line ("S$200 premium deducted"): never across lines, where the next
  * line's heading is a different thing. */
@@ -354,6 +360,9 @@ export function premiumPayer(text: string): string | null {
   const lines = text.split(/(?<=[.;])\s+|\n+/);
   if (lines.some((s) => !EMPLOYER_PAYS.test(s) && OTHER_PREMIUM_TALK.test(s))) return null;
   if (!lines.some((s) => EMPLOYER_PAYS.test(s) && !EMPLOYER_HEDGE.test(s))) return null;
+  // The premium passed back to the household, in a sentence about the premium or its cost, or one naming a payer.
+  const payerWords = new Set(lines.map((s) => EMPLOYER_PAYS.exec(s)?.[1]?.toLowerCase().split(/\s+/).pop()).filter((x): x is string => !!x));
+  if (lines.some((s) => (PREMIUM_OR_COST.test(s) || [...payerWords].some((w) => new RegExp(`\\b${w}\\b`, "i").test(s))) && PASSED_ON.test(s))) return null;
   // Every line that names a payer names the same one: two payers on one document is not said plainly.
   const payers = new Set(lines.map((s) => EMPLOYER_PAYS.exec(s)?.[1]).filter((x): x is string => !!x).map((x) => x.toLowerCase().replace(/\s+/g, " ").replace(/^(?:plan|scheme) sponsor$/, "scheme sponsor").replace(/^sponsor$/, "scheme sponsor").replace(/^trade union$/, "union")));
   return payers.size === 1 ? [...payers][0] : null;
