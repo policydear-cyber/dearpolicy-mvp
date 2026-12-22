@@ -908,6 +908,13 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   try {
     const inventory = await loadPolicyInventory(accountId, [member]);
     inventoryDocumentIds = new Set(inventory.contracts.flatMap((c) => [...c.documents, ...c.references].map((d) => d.id)));
+    // The employer-paid reason for a policy whose documents the benefit table did not read (no table, or a document outside
+    // it): its own pages decide, the same rule as the table path (TE2 round 63: a group LTD printing "Premium: paid in full by
+    // the employer" was told "no premium is printed").
+    const unreadIds = [...new Set(inventory.contracts.flatMap((c) => c.documents.map((d) => d.id)).filter((id) => !documents.has(id)))];
+    const ownPages = unreadIds.length ? await query<{ policy_id: string; text: string }>(`SELECT policy_id::text AS policy_id,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) ORDER BY policy_id,page_number`, [accountId, unreadIds]) : { rows: [] };
+    const employerPaidOwn = new Set(unreadIds.filter((id) => employerPaysPremium(ownPages.rows.filter((p) => p.policy_id === id).map((p) => p.text).join("\n"))));
+    const employerPays = (id: string) => documents.has(id) ? !!documents.get(id)?.employerPaid : employerPaidOwn.has(id);
     // A premium the benefit table read from a document but could not count (no printed currency or frequency, maybe
     // counted already, or not current) is printed: the note on what was left out says why, never "no premium is printed"
     // (live test 10 Nov: two schedules printing their premium with no currency were said to print none).
@@ -926,7 +933,12 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
       if (sharedElsewhere.some((row) => row.policy_id && ids.has(row.policy_id))) return false;
       // A policy whose every document read says the employer pays its premium has none to print: it is named once as
       // employer-paid (tablePremiumItems), after a premium filed under someone else (Critic #1006), never "no premium is printed" with an upload ask (TE2 round 44 #3).
-      if (c.documents.length && c.documents.every((d) => documents.get(d.id)?.employerPaid)) { for (const d of c.documents) employerPaidIds.add(d.id); return false; }
+      if (c.documents.length && c.documents.every((d) => employerPays(d.id))) {
+        for (const d of c.documents) employerPaidIds.add(d.id);
+        // Named once as employer-paid; the table path names its own covers (unreadPremiumCovers).
+        if (c.documents.every((d) => !documents.has(d.id)) && !tableLeftOut.some((x) => x.name === c.name)) tableLeftOut.push({ name: c.name, why: "employer_paid" });
+        return false;
+      }
       return !all.some((i) => (i.policy_id && ids.has(i.policy_id)) || (normalizedIdentifier(i.policy_number) && numbers.has(normalizedIdentifier(i.policy_number))));
     });
     // A policy whose premium is filed under another family member (a family plan's one premium, read from the
