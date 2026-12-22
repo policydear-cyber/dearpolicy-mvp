@@ -32,23 +32,35 @@ const identity = (r: Rowish) => JSON.stringify([r.personId, r.coverKey, r.holdin
  * which two copies never share (live recheck 22 Dec: the fold did nothing), and its share and base are compared on their own. */
 function figureRead(figure: unknown): unknown {
   if (!figure || typeof figure !== "object" || (figure as { kind?: unknown }).kind !== "worked_out") return figure;
-  const { how: _how, ...rest } = figure as Record<string, unknown>;
-  return rest;
+  const f = figure as Record<string, unknown>;
+  // Only the "(printed with it on p4)" / "(…, Benefit Summary p1)" place marks go; every other word of the working stays.
+  return { ...f, how: String(f.how ?? "").replace(/\s*\([^()]*\bp\d+\)/g, "") };
 }
 
-/** Words of a section heading that place a row: not its cover's or product's own words, numbering or stock words. */
-const STOCK = new Set(["benefit", "benefits", "section", "part", "schedule", "summary", "table", "of", "the", "and", "insurance", "cover", "coverage", "continued", "plan"]);
-const placeWords = (r: Rowish, k: "section" | "column") => {
+/** Words of a section heading that place a row: not its cover's or product's own words, benefit numbering or stock words;
+ * a letter or number after "Section", "Part", "Option" or "Plan" is kept with it ("section a"). */
+const STOCK = new Set(["benefit", "benefits", "schedule", "summary", "table", "of", "the", "and", "insurance", "cover", "coverage", "continued"]);
+const NAMES_A_PLACE = new Set(["section", "part", "option", "plan"]);
+const placeWords = (r: Rowish) => {
   const own = new Set(words(`${r.product ?? ""} ${r.cover ?? ""} ${r.coverKey}`).split(" "));
-  return new Set(words(r[k]).split(" ").filter((w) => w && !own.has(w) && !STOCK.has(w) && !/^(?:\d+|[a-z])$/.test(w)));
+  const ws = words(r.section).split(" ").filter(Boolean);
+  const out = new Set<string>();
+  ws.forEach((w, i) => {
+    if (NAMES_A_PLACE.has(w)) { const next = ws[i + 1]; out.add(next && /^(?:\d+|[a-z])$/.test(next) ? `${w} ${next}` : w); return; }
+    if (NAMES_A_PLACE.has(ws[i - 1] ?? "") && /^(?:\d+|[a-z])$/.test(w)) return;
+    if (!own.has(w) && !STOCK.has(w) && !/^(?:\d+|[a-z])$/.test(w)) out.add(w);
+  });
+  return out;
 };
-/** Two printed headings that place the row differently ("Inpatient" and "Accident") may be two benefits of one name: never
- * one row. Headings that only name the cover itself ("BENEFIT 1: GROUP TERM LIFE", "Group Term Life") place nothing; a
- * plan column always counts. */
+/** Two copies stand in the same place when their headings place them alike: the same placing words, or none on either
+ * ("BENEFIT 1: GROUP TERM LIFE" and "Group Term Life"). "due to Accident" and "due to Illness", "Accident" and "Infectious
+ * Disease Extension", "Section A" and "Section B" are two places, so two benefits of one name (TE2 on #1112). A copy whose
+ * reading kept no heading at all says nothing about its place. A plan column always counts. */
 const samePlace = (a: Rowish, b: Rowish) => {
   if (a.column && b.column && words(a.column) !== words(b.column)) return false;
-  const x = placeWords(a, "section"), y = placeWords(b, "section");
-  return !x.size || !y.size || [...x].some((w) => y.has(w));
+  if (!words(a.section) || !words(b.section)) return true;
+  const x = placeWords(a), y = placeWords(b);
+  return x.size === y.size && [...x].every((w) => y.has(w));
 };
 
 export function foldCopiedRows<R extends Rowish>(rows: R[]): (R & { alsoPrintedIn?: Source[] })[] {

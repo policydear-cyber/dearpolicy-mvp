@@ -59,6 +59,12 @@ t("live recheck 22 Dec: a worked amount capped on each document's own page, unde
   assert.equal(foldCopiedRows([a, row({ ...b, figure: { ...capped(5), amount: 300000 } })]).length, 2);
   assert.equal(foldCopiedRows([row({ ...a, section: "Terminal Illness" }), row({ ...b, section: "Accident" })]).length, 2);
   assert.equal(foldCopiedRows([row({ ...a, section: "Group Term Life: Terminal Illness" }), row({ ...b, section: "Terminal Illness Benefit" })]).length, 1);
+  // TE2 on #1112: two places that share a word, a cover-only heading against a placing one, two lettered sections.
+  for (const [x, y] of [["Hospitalisation due to Accident", "Hospitalisation due to Illness"], ["Group Term Life", "Infectious Disease Extension"], ["Section A", "Section B"], ["Plan 1", "Plan 2"]])
+    assert.equal(foldCopiedRows([row({ ...a, section: x }), row({ ...b, section: y })]).length, 2, `${x} / ${y}`);
+  // Only the place mark leaves the working: "per life" and "per event" stay apart.
+  const how = (h: string) => ({ kind: "worked_out", amount: 400000, currency: "SGD", how: h, capped: true });
+  assert.equal(foldCopiedRows([row({ ...a, figure: how("100% of S$1,000,000, up to S$400,000 per life (printed with it on p4)") }), row({ ...b, figure: how("100% of S$1,000,000, up to S$400,000 per event (printed with it on p5)") })]).length, 2);
 });
 t("a heading printed on only one copy does not keep them apart; repeated years are kept", () => {
   const out = foldCopiedRows([row({ section: null, repeatedAt: [2] }), withTerms]);
