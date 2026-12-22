@@ -58,7 +58,8 @@ test("the rule: only a heading that is another named life's, and only for a pers
   for (const heading of [null, "", "Amount", "Plan A", "Child", `Payee: ${CY}`, `Beneficiary ${CY}`, "Ann", `${ANN} and ${CY}`, "Someone Else", "Lee"]) assert.equal(otherLifeColumn(heading, ANN, names), null, String(heading));
   // A given name alone that is exactly one named life's is that life's column (TE2 round 65 #1; this changes the pin of
   // #674, which withheld nothing on a given name).
-  assert.match(otherLifeColumn("Cy", ANN, names)!, /another person on this document/);
+  assert.match(otherLifeColumn("Cy", ANN, names, ["Ann", "Cy"])!, /another person on this document/);
+  assert.equal(otherLifeColumn("Cy", ANN, names), null, "no table columns given: fails closed (Critic LOW on PR 1127)");
   assert.equal(otherLifeColumn(CY, "Ann", names), null, "a given name alone withholds nothing");
 });
 test("a heading that may be this person's own name spelt another way withholds nothing (Critic on #674)", () => {
@@ -98,13 +99,26 @@ test("columns headed with given names alone (TE2 round 65 #1): each person gets 
   }
 });
 test("a given-name heading is a life's only when it fits exactly one named life", () => {
-  assert.equal(givenNameLife("Cy", [ANN, CY]), "cy lee");
-  assert.equal(givenNameLife("Mei Ling", ["Tan Mei Ling", "Tan Wei Jie"]), "tan mei ling", "a name printed family name first");
-  assert.match(otherLifeColumn("Wei Jie", "Tan Mei Ling", ["Tan Mei Ling", "Tan Wei Jie"])!, /another person/);
-  assert.equal(otherLifeColumn("Mei Ling", "Tan Mei Ling", ["Tan Mei Ling", "Tan Wei Jie"]), null, "their own column");
+  assert.equal(givenNameLife("Cy", [ANN, CY], ["Ann", "Cy"]), "cy lee");
+  assert.equal(givenNameLife("Mei Ling", ["Tan Mei Ling", "Tan Wei Jie"], ["Mei Ling", "Wei Jie"]), "tan mei ling", "a name printed family name first");
+  assert.match(otherLifeColumn("Wei Jie", "Tan Mei Ling", ["Tan Mei Ling", "Tan Wei Jie"], ["Mei Ling", "Wei Jie"])!, /another person/);
+  assert.equal(otherLifeColumn("Mei Ling", "Tan Mei Ling", ["Tan Mei Ling", "Tan Wei Jie"], ["Mei Ling", "Wei Jie"]), null, "their own column");
   for (const [h, names] of [["Lee", [ANN, CY]], ["Tan", ["Tan Mei Ling", "Tan Wei Jie"]], ["Ann", [ANN, "Ann Tan"]], ["Gold", [ANN, CY]], ["Cy Lee", [ANN, CY]],
     ["Plan Cy", [ANN, CY]], ["Cy 2", [ANN, CY]], ["Child", ["Child Lee", ANN]], ["Adult", [ANN, CY]], ["Cy", ["Cy"]]] as [string, string[]][])
     assert.equal(givenNameLife(h, names), null, `${h} / ${names.join(", ")}`);
+});
+test("given names with a title or a bracketed note are the same lives (TE2 on PR 1127)", () => {
+  const cols = ["Mr Ann", "Cy (Child)"];
+  assert.equal(givenNameLife("Mr Ann", [ANN, CY], cols), "ann lee");
+  assert.equal(givenNameLife("Cy (Child)", [ANN, CY], cols), "cy lee");
+  assert.equal(givenNameLife("Ann (Policyholder)", [ANN, CY], ["Ann (Policyholder)", "Cy"]), "ann lee");
+  assert.equal(givenNameLife("Dr Lee", [ANN, CY], ["Dr Lee", "Cy"]), null, "a shared family name after a title is nobody's");
+  assert.equal(givenNameLife("Gold (Plan A)", ["Gold Tan", "Silver Lim"], ["Gold (Plan A)", "Silver (Plan B)"]), null, "a bracket naming a plan is kept (Critic LOW)");
+  for (const [sign, heads] of [["A$", ["Mr Ann", "Miss Cy"]], ["S$", ["Ann (Policyholder)", "Cy (Child)"]]] as [string, [string, string]][]) {
+    const { t } = schedule(sign, heads);
+    assert.deepEqual(rows(t, "p1"), [`Accidental death [${heads[0]}] 300000`, `Medical expenses due to accident [${heads[0]}] 3000`], rows(t, "p1").join(" | "));
+    assert.deepEqual(rows(t, "p2"), [`Accidental death [${heads[1]}] 100000`, `Medical expenses due to accident [${heads[1]}] 1500`], rows(t, "p2").join(" | "));
+  }
 });
 test("a plan or tier column is never a life's because a person shares its word (Critic on PR 1127)", () => {
   const names = ["Gold Tan", "Mei Lim"];
