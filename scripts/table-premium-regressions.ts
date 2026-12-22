@@ -730,9 +730,12 @@ test("a premium a school, sponsor or union pays is named with that payer, never 
     "Member Accident\nPremium is paid by the union, out of members' subscriptions.",
     "School Accident\nPremium: paid by the school\nThe cost is passed on to parents.",
     "School Accident\nPremium: paid by the school, college or university.",
+    "School Accident\nPremium: paid by the school.\nThe school bills each family for this cover.",
+    "School Accident\nPremium: paid by the school.\nThis cover is included in the annual school charges.",
   ]) assert.equal(premiumPayer(no), null, no);
   // Fees elsewhere in the document, not about the premium, do not veto.
   assert.equal(premiumPayer("Group Hospital\nSurgical fees up to S$5,000\nPremium: paid by the employer."), "employer");
+  assert.equal(premiumPayer("Group Hospital\nPremium: paid by the employer.\nThe cost of hospital fees is covered."), "employer");
   // A payer outside the closed list is never guessed at.
   assert.equal(premiumPayer("Premium: paid by Riverside Academy Trust."), null);
   const none = { premium: null, premiumFrequency: null, premiumCurrency: null };
