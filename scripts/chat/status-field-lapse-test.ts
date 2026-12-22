@@ -56,6 +56,13 @@ test("L4c a rider's status line, with or without a blank line between, on its ow
     assert.notEqual(st(text).state, "lapsed", text);
   assert.equal(st("Your policy lapsed on 17 March 2026, and all benefits ceased.").state, "lapsed", "a part named after lapsed is its effect");
 });
+test("L4d TE2 on PR 1142: a possibility or condition is not a lapse; a reinstatement in the same document wins", () => {
+  for (const text of ["Your policy may be lapsed on 15/10/2026 if the premium remains unpaid.", HEAD + "Policy status: Lapsed on 15/10/2026 if the premium is not paid\n",
+    "The policy will be lapsed on 15 October 2026 unless the premium is paid.", HEAD + "Benefit limit: RM 50,000 per year\nStatus: Lapsed on 15 October 2026\n"])
+    assert.notEqual(st(text).state, "lapsed", text);
+  const r = st("Your policy lapsed on 15 October 2026.\nThe policy was reinstated with effect from 1 December 2026.");
+  assert.equal(r.state, "reinstated"); assert.equal(r.lapsedPrinted, "15 October 2026");
+});
 test("L5 the long-date sentence is read as before", () => {
   const s = st("Your policy lapsed on 17 March 2026.");
   assert.equal(s.state, "lapsed"); assert.equal(s.printed, "17 March 2026");

@@ -145,7 +145,10 @@ const OTHER_STATUS_IN_FORCE = /^(?:(?:policy|plan|contract|cover(?:age)?)\s+)?st
  * layman loop on PR 1142: "Hospital Rider / Status: Lapsed on 15 October 2026" is the rider's). */
 function partLapse(all: { page: number; i: number; l: string }[], x: { page: number; i: number; l: string }): boolean {
   const at = x.l.search(/lapsed/i);
-  if (POLICY_PART.test(x.l.slice(0, at < 0 ? x.l.length : at))) return true;
+  const before = x.l.slice(0, at < 0 ? x.l.length : at), after = at < 0 ? "" : x.l.slice(at).split(/[.;](?:\s|$)/)[0];
+  if (POLICY_PART.test(before)) return true;
+  // A condition or a possibility, not a fact: "may be lapsed on ... if the premium remains unpaid" (TE2 on PR 1142).
+  if (/\b(?:if|unless)\b/i.test(before) || /\b(?:may|might|will|would|could|can|shall|should)(?:\s+(?:not|be|have|been|become))*\s*$/i.test(before) || /\b(?:if|unless)\b/i.test(after)) return true;
   if (!/^status\s*[:\-–]/i.test(x.l)) return false;
   for (let j = x.i - 1; j >= 0; j--) {
     const y = all.find((z) => z.page === x.page && z.i === j);
@@ -184,6 +187,16 @@ function statusFieldLapse(all: { page: number; i: number; l: string }[]): Printe
 }
 
 export function printedStatus(pages: Page[], expiryIso: string | null, today: string): PrintedStatus {
+  const st = printedStatusRaw(pages, expiryIso, today);
+  // The same document printing a reinstatement on or after the lapse: reinstated, as applyReinstatements says across documents
+  // (TE2 on PR 1142).
+  if (st.state === "lapsed") {
+    const r = printedReinstatement(pages);
+    if (r && (!st.date || r.iso >= st.date)) return { state: "reinstated", date: r.iso, printed: r.printed, page: r.page, line: r.line, lapsedPrinted: st.printed, lapsedPage: st.page };
+  }
+  return st;
+}
+function printedStatusRaw(pages: Page[], expiryIso: string | null, today: string): PrintedStatus {
   const all = lines(pages);
   // A lapse the document states.
   for (const x of all) {
