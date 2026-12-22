@@ -231,10 +231,10 @@ test("the public pages reach no database, session, household, document, chat or 
   }
 });
 
-test("robots.txt lets crawlers read only the landing page and Learn; the sitemap lists only public pages", async () => {
+test("robots.txt lets crawlers read only the landing page, Learn and the share image; the sitemap lists only public pages", async () => {
   const robots = (await import("../../app/robots")).default();
   const rule = Array.isArray(robots.rules) ? robots.rules[0] : robots.rules;
-  assert.deepEqual(rule.allow, ["/$", "/learn", "/_next/static/", "/dearpolicy-logo.png", "/icon.png"]);
+  assert.deepEqual(rule.allow, ["/$", "/learn", "/_next/static/", "/dearpolicy-logo.png", "/icon.png", "/opengraph-image.png", "/twitter-image.png"]);
   assert.deepEqual(rule.disallow, ["/"]);
   assert.equal(robots.sitemap, "https://dearpolicy-mvp.vercel.app/sitemap.xml");
   const urls = (await import("../../app/sitemap")).default().map((e) => new URL(e.url).pathname);

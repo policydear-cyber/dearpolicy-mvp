@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { PolicySheet } from "@/components/policy-sheet";
-import { SITE_DESCRIPTION } from "@/lib/public-site/site";
+import { SHARE_IMAGE, SITE_DESCRIPTION } from "@/lib/public-site/site";
 import { PricingSection } from "@/components/public/pricing-section";
 import { LandingDemo } from "@/components/public/landing-demo";
 import { LandingReveal } from "@/components/public/landing-reveal";
@@ -20,7 +20,9 @@ export const metadata: Metadata = {
   title: "DearPolicy · Know what your insurance actually covers",
   description: SITE_DESCRIPTION,
   alternates: { canonical: "/" },
-  openGraph: { title: "DearPolicy · Know what your insurance actually covers", description: SITE_DESCRIPTION, url: "/", siteName: "DearPolicy", type: "website" },
+  openGraph: { title: "DearPolicy · Know what your insurance actually covers", description: SITE_DESCRIPTION, url: "/", siteName: "DearPolicy", type: "website", images: [SHARE_IMAGE] },
+  // A shared link shows the large preview (SHARE_IMAGE: logo and line on the page colour).
+  twitter: { card: "summary_large_image", title: "DearPolicy · Know what your insurance actually covers", description: SITE_DESCRIPTION, images: [SHARE_IMAGE] },
 };
 
 // The page sells what changes for a family, not features (DC, 15 Dec: "sells the outcomes and feelings, rather than

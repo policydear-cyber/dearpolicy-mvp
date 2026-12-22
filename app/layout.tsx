@@ -12,6 +12,10 @@ export const metadata: Metadata = {
   // The page title is set per page by components/AppShell.tsx (signed in) or by each public page's own metadata.
   metadataBase: new URL(siteUrl()),
   description: SITE_DESCRIPTION,
+  // Every public page shares with the site's name and the large preview image (app/opengraph-image.png); pages set their
+  // own title and description.
+  openGraph: { siteName: "DearPolicy", type: "website" },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {
