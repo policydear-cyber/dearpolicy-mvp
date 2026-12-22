@@ -97,11 +97,15 @@ function commaDecimalPrinted(text: string, value: number): boolean {
 /** Currencies whose markets print decimals with a comma. Never beside S$, SGD, RM or US$: there "S$1.500" is a scan's
  * slip, left unconfirmed (lib/documents/currency-misread.ts), and three-decimal currencies ("KWD 1.500") are excluded. */
 const COMMA_DECIMAL_CURRENCY = /€|(?<![A-Za-z])(?:EUR|IDR|Rp\.?|BRL|VND|DKK|SEK|NOK|PLN|CZK|HUF|TRY|ARS|CLP|COP|RON)(?![A-Za-z])|R\$|₫/;
+/** A money-shaped figure (grouped thousands or two decimals) right after a code, and not a count ("30 days", "1 life"):
+ * the code is that figure's. */
+const MONEY_AFTER_CODE = String.raw`[ \u00a0]?(?:\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+\.\d{2})(?![\d,.])(?!\s*(?:days?|nights?|visits?|times|months?|years?|weeks?|lives|life|persons?|people)\b)`;
 /** A figure with one of MORE_CODES touching it, before or after, in capitals and outside brackets. A code between two
- * figures belongs to the one after it ("Age 65 Baht 10,000": a flattened table row), never the one before (Critic #1154). */
+ * figures belongs to the money-shaped one after it ("Age 65 Baht 10,000": a flattened table row), never the one before
+ * (Critic #1154); before a count or a year ("4,000 Baht 30 days", "62,400 THB 2569") it stays the earlier one's (TE2). */
 function moreCodePrinted(text: string, body: string, after: string): boolean {
   const before = new RegExp(String.raw`(?<![A-Za-z(])(${MORE_CODES})(?![A-Za-z)])[ \u00a0]?(` + body + ")" + after, "g");
-  const behind = new RegExp(String.raw`(?<![\d.,])(` + body + String.raw`)(?![\d]|[.,]\d)[ \u00a0]?(${MORE_CODES})(?![A-Za-z)])(?![ \u00a0]?\d)`, "g");
+  const behind = new RegExp(String.raw`(?<![\d.,])(` + body + String.raw`)(?![\d]|[.,]\d)[ \u00a0]?(${MORE_CODES})(?![A-Za-z)])(?!${MONEY_AFTER_CODE})`, "g");
   const moneyShaped = (figure: string) => /\d[,\s]\d{3}|\.\d{2}$/.test(figure);
   for (const m of String(text ?? "").matchAll(before)) if (!ACRONYM_CODES.test(m[1]) || moneyShaped(m[2])) return true;
   for (const m of String(text ?? "").matchAll(behind)) {
