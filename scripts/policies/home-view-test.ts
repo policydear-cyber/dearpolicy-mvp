@@ -88,9 +88,9 @@ test("The waiting panel speaks to an owner or a member only once the server conf
   const lead = home.slice(home.indexOf('<p className="unclaimed-lead">'), home.indexOf("</p>", home.indexOf('<p className="unclaimed-lead">')));
   assert.match(lead, /^<p className="unclaimed-lead">\{role==="owner"\?<>Choose who/, "owner wording only for a confirmed owner");
   // A member never sees the panel: choosing whose a document is is the owner's task (TE2 round 42 #5).
-  assert.match(home, /\{!!data\?\.unclaimed\?\.length&&role!=="member"&&<section className="section unclaimed-panel"/, "no panel for a member");
+  assert.match(home, /\{!!data&&!!unclaimedHere\.length&&role!=="member"&&<section className="section unclaimed-panel"/, "no panel for a member");
   assert.doesNotMatch(lead, /The household owner can choose/, "no member wording left");
-  assert.match(lead, /linked to anyone yet, so \{data\.unclaimed\.length===1\?"it isn\\u2019t":"they aren\\u2019t"\} shown as anyone&rsquo;s cover/, "while the role loads or can't be read: words true for everyone");
+  assert.match(lead, /linked to anyone yet, so \{unclaimedHere\.length===1\?"it isn\\u2019t":"they aren\\u2019t"\} shown as anyone&rsquo;s cover/, "while the role loads or can't be read: words true for everyone");
   // Ask reads an unlinked document too (lib/simple-chat/library.ts LINKED_TO_NOBODY): never "DearPolicy doesn't use it" (TE2 round 50 #4).
   assert.doesNotMatch(lead, /doesn&rsquo;t use/);
   assert.doesNotMatch(lead, /canManage/);

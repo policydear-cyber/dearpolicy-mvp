@@ -1,0 +1,43 @@
+/** "Whose document is this?" is asked once, not on every person's Home (lib/home/unclaimed-here.ts; TE2 round 70 #5).
+ * Made-up people. Run: node --import tsx scripts/home/unclaimed-here-test.ts */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { unclaimedOnHome } from "@/lib/home/unclaimed-here";
+
+let passed = 0; const failures: string[] = [];
+function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
+
+const owner = { id: "o", policy_count: 2 }, spouse = { id: "s", policy_count: 1 }, child = { id: "c", policy_count: 0 };
+const family = [owner, spouse, child];
+const photo = { id: "d1", upload_choice: null }, forSpouse = { id: "d2", upload_choice: "s" }, notSure = { id: "d3", upload_choice: "not_sure" };
+
+test("U1 a document chosen for no one is asked on the Home the household opens on, not on another person's", () => {
+  assert.deepEqual(unclaimedOnHome([photo, notSure], family, "o"), [photo, notSure]);
+  assert.deepEqual(unclaimedOnHome([photo, notSure], family, "s"), []);
+});
+test("U2 a document chosen at upload for someone is asked on that person's Home only", () => {
+  assert.deepEqual(unclaimedOnHome([forSpouse], family, "s"), [forSpouse]);
+  assert.deepEqual(unclaimedOnHome([forSpouse], family, "o"), []);
+  assert.deepEqual(unclaimedOnHome([forSpouse], family, "c", true), [], "an empty person is not asked about a document chosen for someone else");
+});
+test("U3 an empty person is asked about documents chosen for no one: their 'Choose whose it is' button leads here", () => {
+  assert.deepEqual(unclaimedOnHome([photo, forSpouse], family, "c", true), [photo]);
+});
+test("U4 the opening person follows Family's rule: an owner with nothing opens on the first person with a document", () => {
+  const fam = [{ id: "o", policy_count: 0 }, { id: "s", policy_count: 1 }];
+  assert.deepEqual(unclaimedOnHome([photo], fam, "s"), [photo]);
+  assert.deepEqual(unclaimedOnHome([photo], fam, "o"), []);
+  assert.deepEqual(unclaimedOnHome([photo], fam, null), [photo], "no person shown: all of them");
+});
+test("U5 Home draws the panel from the filtered list", () => {
+  const page = readFileSync("app/page.tsx", "utf8");
+  assert.match(page, /const unclaimedHere=unclaimedOnHome\(data\?\.unclaimed\?\?\[\],data\?\.family\?\?\[\],active\?\.id,personEmpty\);/);
+  assert.match(page, /\{!!data&&!!unclaimedHere\.length&&role!=="member"&&<section className="section unclaimed-panel" id="whose-documents">/);
+  assert.match(page, /<div className="unclaimed-list">\{unclaimedHere\.map\(doc=>/);
+  const panel = page.slice(page.indexOf('id="whose-documents"'), page.indexOf("</section>}", page.indexOf('id="whose-documents"')));
+  assert.doesNotMatch(panel, /data\.unclaimed/);
+});
+
+for (const f of failures) console.error("FAIL", f);
+console.log(`unclaimed here: ${passed} passed, ${failures.length} failed`);
+if (failures.length) process.exit(1);

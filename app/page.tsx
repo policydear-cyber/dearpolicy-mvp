@@ -1,4 +1,5 @@
 "use client";
+import { unclaimedOnHome } from "@/lib/home/unclaimed-here";
 import Link from "next/link";
 import { useEffect,useMemo,useRef,useState } from "react";
 import { customerError } from "@/components/customer-text";
@@ -95,6 +96,9 @@ export default function DashboardPage(){
   if(watch())return()=>io?.disconnect();let tries=0;const t=window.setInterval(()=>{if(watch()||++tries>=20)window.clearInterval(t);},500);return()=>{window.clearInterval(t);io?.disconnect();};},[emptyPortfolio]);
  const returning=!!data&&!data.error&&!view.empty;
  const personEmpty=returning&&view.personEmpty;
+ // Asked once, on the Home of the person it was uploaded for, or else the Home the household opens on, and on an empty
+ // person's Home, where it may be theirs (TE2 round 70 #5).
+ const unclaimedHere=unclaimedOnHome(data?.unclaimed??[],data?.family??[],active?.id,personEmpty);
  const name=active?.display_name??null;
  const covered=(data?.coverages??[]).filter(c=>c.status==="covered");
  const people=<section className="member-strip"><div className="member-pills" role="group" aria-label="Whose cover">{data?.family?.map((m,i)=><button key={m.id} data-person={i%4} aria-pressed={m.id===(active?.id??activeId)} className={`member-pill ${m.id===(active?.id??activeId)?"active":""}`} onClick={()=>choose(m.id)}><span className="member-dot">{m.display_name.slice(0,1).toUpperCase()}</span><span><b>{m.display_name}</b>{role==="member"&&m.relationship==="self"?<small className="as-written">Household owner</small>:<small>{m.relationship}</small>}</span></button>)}{canManage&&<Link className="member-pill add" href="/family"><Icon name="plus"/> Add person</Link>}</div></section>;
@@ -134,13 +138,13 @@ export default function DashboardPage(){
    {!data?.error&&<HomeAsk memberId={active?.id} name={name} viewerIsPerson={role==="owner"&&active?.relationship==="self"} kinds={covered.map(c=>c.category)} noDocuments={personEmpty}/>}
   </div>
   {/* Not for a member: choosing whose a document is is the owner's task, and a card they cannot act on is noise (TE2 round 42 #5). */}
-  {!!data?.unclaimed?.length&&role!=="member"&&<section className="section unclaimed-panel" id="whose-documents"><div className="section-heading"><div><Titled icon="person"><h2>Whose {data.unclaimed.length===1?"document is this":"documents are these"}?</h2></Titled></div></div>
+  {!!data&&!!unclaimedHere.length&&role!=="member"&&<section className="section unclaimed-panel" id="whose-documents"><div className="section-heading"><div><Titled icon="person"><h2>Whose {unclaimedHere.length===1?"document is this":"documents are these"}?</h2></Titled></div></div>
    {/* Owner and member wording waits for the server to confirm the role; until then (or if it can't be read) the lead
        says only what is true for everyone, so a member never reads "Choose..." (Test engineer, PR 830). */}
-   {/* Ask still reads an unlinked document (as linked to no one), so it is "not shown as anyone's cover", never "not used" (TE2 round 50 #4). */}<p className="unclaimed-lead">{role==="owner"?<>Choose who {data.unclaimed.length===1?"this document belongs":"these documents belong"} to. Until you do, {data.unclaimed.length===1?"it isn\u2019t":"they aren\u2019t"} shown as anyone&rsquo;s cover.</>:<>{data.unclaimed.length===1?"This document isn\u2019t":"These documents aren\u2019t"} linked to anyone yet, so {data.unclaimed.length===1?"it isn\u2019t":"they aren\u2019t"} shown as anyone&rsquo;s cover.</>}</p>
+   {/* Ask still reads an unlinked document (as linked to no one), so it is "not shown as anyone's cover", never "not used" (TE2 round 50 #4). */}<p className="unclaimed-lead">{role==="owner"?<>Choose who {unclaimedHere.length===1?"this document belongs":"these documents belong"} to. Until you do, {unclaimedHere.length===1?"it isn\u2019t":"they aren\u2019t"} shown as anyone&rsquo;s cover.</>:<>{unclaimedHere.length===1?"This document isn\u2019t":"These documents aren\u2019t"} linked to anyone yet, so {unclaimedHere.length===1?"it isn\u2019t":"they aren\u2019t"} shown as anyone&rsquo;s cover.</>}</p>
    {isOwner&&<p className="unclaimed-more">Covers several people? <Link href="/policies" className="text-link">Choose them on Documents →</Link></p>}
    {claimError&&<div className="alert error" role="alert">{claimError}</div>}
-   <div className="unclaimed-list">{data.unclaimed.map(doc=>{const chosen=uploadedFor({uploadChoice:doc.upload_choice,linkedIds:[]},data.family);
+   <div className="unclaimed-list">{unclaimedHere.map(doc=>{const chosen=uploadedFor({uploadChoice:doc.upload_choice,linkedIds:[]},data.family);
     // The person chosen at upload is offered first: the household already said who it is for (TE2 round 60 #2).
     const people=chosen?[chosen,...data.family.filter(m=>m.id!==chosen.id)]:data.family;
     const detail=[unclaimedRowDetail(documentCardTitle(doc),shownInsurer(doc.insurer),doc.document_role),chosen&&`Uploaded for ${chosen.display_name}`].filter(Boolean).join(" · ");
