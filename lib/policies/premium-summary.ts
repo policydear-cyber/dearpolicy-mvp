@@ -692,7 +692,18 @@ type FiledPremium = { member_id: string; doc_id: string | null; policy_id_text: 
 /** A document's printed lapse, with every premium record of the account read from that document (all people's, so a
  * family statement's lapse is matched against the whole file, not one person's share of it: TE2 #965). */
 type DocumentLapse = { lapse: PrintedLapse; records: { id: string; number: string | null; page: number | null; product: string | null }[] };
-export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]>; lapsed?: Promise<Map<string, DocumentLapse>> };
+export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]>; lapsed?: Promise<Map<string, DocumentLapse>>; employerPaid?: Promise<Set<string>> };
+/** The household's documents whose own pages say the employer pays the premium (employerPaysPremium over each document's
+ * whole text). One query for the household, whoever is asked about; only documents that mention an employer are read. */
+async function employerPaidDocuments(accountId: string): Promise<Set<string>> {
+  const pages = await query<{ policy_id: string; text: string }>(
+    `SELECT policy_id::text AS policy_id,text FROM policy_pages
+      WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND text ILIKE '%employer%')
+      ORDER BY policy_id,page_number`, [accountId]);
+  const byDoc = new Map<string, string[]>();
+  for (const p of pages.rows) byDoc.set(p.policy_id, [...(byDoc.get(p.policy_id) ?? []), p.text]);
+  return new Set([...byDoc].filter(([, texts]) => employerPaysPremium(texts.join("\n"))).map(([id]) => id));
+}
 /** Every premium on file under an active family member who still holds its active document (linked to it, or it is
  * theirs and linked to no one): a member removed from the policy is not who pays for it now. */
 function filedPremiums(accountId: string): Promise<FiledPremium[]> {
@@ -908,6 +919,19 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   try {
     const inventory = await loadPolicyInventory(accountId, [member]);
     inventoryDocumentIds = new Set(inventory.contracts.flatMap((c) => [...c.documents, ...c.references].map((d) => d.id)));
+    // The employer-paid reason for a policy whose documents the benefit table did not read (no table, or a document outside
+    // it): its own pages decide, the same rule as the table path (TE2 round 63: a group LTD printing "Premium: paid in full by
+    // the employer" was told "no premium is printed").
+    // Only a policy with no premium on file can be said to be missing one, so pages are read only when such a policy has a
+    // document the table did not read: one query for the household (memo), none when every policy has a premium (r10 budget).
+    const hasPremium = (c: (typeof inventory.contracts)[number]) => {
+      const ids = new Set([...c.documents, ...c.references].map((d) => d.id));
+      const numbers = new Set(c.documents.map((d) => normalizedIdentifier(d.policy_number)).filter(Boolean));
+      return all.some((i) => (i.policy_id && ids.has(i.policy_id)) || (normalizedIdentifier(i.policy_number) && numbers.has(normalizedIdentifier(i.policy_number))));
+    };
+    const unreadIds = [...new Set(inventory.contracts.filter((c) => !hasPremium(c)).flatMap((c) => c.documents.map((d) => d.id)).filter((id) => !documents.has(id)))];
+    const employerPaidOwn = unreadIds.length ? await (memo ? (memo.employerPaid ??= employerPaidDocuments(accountId)) : employerPaidDocuments(accountId)) : new Set<string>();
+    const employerPays = (id: string) => documents.has(id) ? !!documents.get(id)?.employerPaid : employerPaidOwn.has(id);
     // A premium the benefit table read from a document but could not count (no printed currency or frequency, maybe
     // counted already, or not current) is printed: the note on what was left out says why, never "no premium is printed"
     // (live test 10 Nov: two schedules printing their premium with no currency were said to print none).
@@ -926,7 +950,12 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
       if (sharedElsewhere.some((row) => row.policy_id && ids.has(row.policy_id))) return false;
       // A policy whose every document read says the employer pays its premium has none to print: it is named once as
       // employer-paid (tablePremiumItems), after a premium filed under someone else (Critic #1006), never "no premium is printed" with an upload ask (TE2 round 44 #3).
-      if (c.documents.length && c.documents.every((d) => documents.get(d.id)?.employerPaid)) { for (const d of c.documents) employerPaidIds.add(d.id); return false; }
+      if (c.documents.length && c.documents.every((d) => employerPays(d.id))) {
+        for (const d of c.documents) employerPaidIds.add(d.id);
+        // Named once as employer-paid; the table path names its own covers (unreadPremiumCovers).
+        if (c.documents.every((d) => !documents.has(d.id)) && !tableLeftOut.some((x) => x.name === c.name)) tableLeftOut.push({ name: c.name, why: "employer_paid" });
+        return false;
+      }
       return !all.some((i) => (i.policy_id && ids.has(i.policy_id)) || (normalizedIdentifier(i.policy_number) && numbers.has(normalizedIdentifier(i.policy_number))));
     });
     // A policy whose premium is filed under another family member (a family plan's one premium, read from the

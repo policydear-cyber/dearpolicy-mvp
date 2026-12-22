@@ -1,0 +1,58 @@
+/** A group long-term disability certificate printing "Premium: paid in full by the employer." with no benefit table on
+ * file (the summary is read without table covers) is employer-paid, never "no premium is printed" with an upload ask
+ * (TE2 round 63). Runs the real summarisePremiums against a real, disposable PostgreSQL. No model call; no paid call.
+ *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run -s policies:employer-paid-fallback-test */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+
+const url = process.env.DATABASE_URL ?? "";
+if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
+  console.log("employer-paid fallback: skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL to run)");
+  process.exit(0);
+}
+delete process.env.DEARPOLICY_BENEFIT_TABLE;
+for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
+
+let passed = 0; const failures: string[] = [];
+async function test(name: string, fn: () => Promise<void>) {
+  try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); }
+}
+
+async function main() {
+  const { query } = await import("@/lib/db/client");
+  const { summarisePremiums } = await import("@/lib/policies/premium-summary");
+  const id = randomUUID();
+  try {
+    await query("INSERT INTO accounts(id,name) VALUES($1,'Test household employer-paid fallback')", [id]);
+    const kai = { id: (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Kai Moreno','self') RETURNING id", [id])).rows[0].id, display_name: "Kai Moreno", preferred_name: null, relationship: "self" };
+    const cert = async (number: string, page: string) => {
+      const pid = randomUUID();
+      await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
+        VALUES($1,$2,$3,'Group Long Term Disability','Example Group Co',$4,'Disability',$5,$5,'ready','scan_clean',true,'personal_schedule',95)`, [pid, id, kai.id, number, `${pid}.pdf`]);
+      await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, kai.id, id]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, page]);
+      return pid;
+    };
+    await cert("LTD-7731", "GROUP LONG TERM DISABILITY CERTIFICATE\nPolicy no. LTD-7731\nInsured member: Kai Moreno\nMonthly benefit: 75% of monthly salary\nPremium: paid in full by the employer.");
+    await test("no table: employer-paid, no upload ask, never \"no premium is printed\"", async () => {
+      const s = await summarisePremiums(id, kai);
+      assert.deepEqual(s.missing, [], JSON.stringify(s.missing));
+      assert.doesNotMatch(s.note ?? "", /no premium is printed/, s.note ?? "");
+      assert.equal(s.employerPaidOnly, true, JSON.stringify(s));
+      assert.equal(s.uploadCanHelp, false);
+    });
+    await cert("LTD-8842", "GROUP LONG TERM DISABILITY CERTIFICATE\nPolicy no. LTD-8842\nInsured member: Kai Moreno\nMonthly benefit: 60% of monthly salary");
+    await test("no table, without the employer line: still asked to upload", async () => {
+      const s = await summarisePremiums(id, kai);
+      assert.ok(s.missing.length === 1 && s.employerPaidOnly !== true, JSON.stringify({ missing: s.missing, note: s.note }));
+    });
+  } finally {
+    for (const t of ["premium_records", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);
+    await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined);
+  }
+  console.log(`employer-paid fallback: ${passed} passed, ${failures.length} failed`);
+  if (failures.length) { for (const f of failures) console.error(" - " + f); process.exit(1); }
+  process.exit(0);
+}
+void main();
