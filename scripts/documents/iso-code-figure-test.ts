@@ -1,0 +1,44 @@
+/**
+ * A figure printed beside any ISO currency code, before or after it, is money the document prints: "CAD 42.15",
+ * "42.15 CAD", "NZD 500,000", "CHF 1,200", "ZAR 3,500" (TE2 round 67 #1: a Canadian term plan's premium was never
+ * confirmed, so Premiums said no premium was printed). Never a word that merely holds a code's letters, never a
+ * percentage or a count. Made-up text only. Run: node --import tsx scripts/documents/iso-code-figure-test.ts
+ */
+import assert from "node:assert/strict";
+import { moneyPrinted } from "@/lib/documents/fact-check";
+
+let passed = 0; const failures: string[] = [];
+function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
+
+test("I1 a code before or after the figure confirms it", () => {
+  for (const [text, value] of [
+    ["Monthly premium: CAD 42.15.", 42.15], ["Face amount: CAD 500,000.", 500000], ["Monthly premium: 42.15 CAD", 42.15],
+    ["Sum insured NZD 250,000", 250000], ["Annual premium CHF 1,200", 1200], ["Hospital cash ZAR 3,500 per claim", 3500],
+    ["Premium: JPY 12,000 a month", 12000], ["Sum assured INR 1,000,000", 1000000], ["Premium ¥12,000", 12000], ["Cover ₹500,000", 500000],
+  ] as const) assert.equal(moneyPrinted(text, value), true, text);
+});
+test("I2 never a percentage, a count, part of a longer figure, or letters inside a word", () => {
+  for (const [text, value] of [
+    ["Co-insurance CAD 20%", 20], ["Waiting period 30 days (CAD plan)", 30], ["Premium CAD 42.155", 42.15],
+    ["Arcade 12", 12], ["Cadence 12 months", 12], ["Monthly premium: 42.15", 42.15],
+    // Acronyms that share a code's letters, and a code elsewhere on the line, never vouch for a figure (Critic #1137).
+    ["Coronary artery disease (CAD) requiring angioplasty: 10% of sum assured, up to 25,000", 25000],
+    ["Insurer registered in Hong Kong SAR. Sum insured 500,000", 500000], ["Sum insured 500,000 (Hong Kong SAR)", 500000],
+    ["Search and rescue (SAR) up to 50,000", 50000], ["CAD 2 vessels narrowed", 2], ["Hong Kong SAR 2023", 2023],
+    ["Use of an AED 1 time", 1], ["INR 3.5 or above", 3.5], ["Cad 100", 100], ["Premium 42.15 cad", 42.15],
+  ] as const) assert.equal(moneyPrinted(text, value), false, text);
+});
+test("I3 a figure with a multiplier word after it is never the amount on its own (Critic #1147)", () => {
+  for (const [text, value] of [
+    ["Sum assured S$1.5 million", 1.5], ["US$2 mn limit", 2], ["S$500k cover", 500], ["Cover ₹10 lakh", 10], ["Cover ₹10 thousand", 10],
+    ["Sum insured INR 10 lakh", 10], ["Sum insured 2 lakh EUR 3", 2], ["Limit S$3 bn", 3], ["Limit 1.500 m EUR", 1.5], ["Limit 1.500 EUR m", 9],
+    ["Cover CAD 2 million", 2], ["Cover S$5 K", 5], ["Cover S$10 crores", 10], ["Cover S$4 hundred", 4],
+  ] as const) assert.equal(moneyPrinted(text, value), false, text);
+  // Words that only start with a multiplier's letters still confirm the figure.
+  for (const [text, value] of [["Premium S$500 monthly", 500], ["Premium S$1,200 meets the minimum", 1200], ["Cover S$5,000 kept", 5000]] as const)
+    assert.equal(moneyPrinted(text, value), true, text);
+});
+
+for (const f of failures) console.error("FAIL", f);
+console.log(`iso code figure: ${passed} passed, ${failures.length} failed`);
+if (failures.length) process.exit(1);
