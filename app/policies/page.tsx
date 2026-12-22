@@ -3,7 +3,7 @@
 import { BENEFITS_NOTE_KEY, reviewNotes } from "@/lib/documents/review-note";
 import { missingLaterPagesLine, partialPageLine, type MissingPages, type PartialPage } from "@/lib/documents/partial-upload";
 import { copyOfLine } from "@/lib/documents/copy-of";
-import { isMatchedWording, referenceLinkLine } from "@/lib/policies/reference-link-note";
+import { isMatchedWording, matchedKind, referenceLinkLine } from "@/lib/policies/reference-link-note";
 import { asksReread } from "@/lib/documents/asks-reread";
 import { Icon } from "@/components/icons";
 import Link from "next/link";
@@ -982,7 +982,7 @@ function CoversPicker({ policy, family, planChoice, onSave, referenceLinks, read
     {covered.length
       ? <span><b>Applies to</b> {summary}{planMissing && <small className="covers-plan-missing"> · plan not chosen yet</small>}</span>
       : referenceLinks.length
-        ? <span><b>Used for</b> {referenceLinks.join(", ")}{isMatchedWording(policy.document_role) && <small className="covers-plan-note"> · as the wording for their plan</small>}</span>
+        ? <span><b>Used for</b> {referenceLinks.join(", ")}{isMatchedWording(policy.document_role) && <small className="covers-plan-note"> · as {matchedKind(policy.document_role) === "wording" ? "the wording" : "product information"} for their plan</small>}</span>
         : chosen
           // Chosen at upload but not linked (a wording or brochure is never linked by that alone): one tap applies it (TE2 round 60 #2).
           ? <span><b>Applies to</b> nobody yet<small className="covers-plan-missing"> · uploaded for {chosen.display_name}{readOnly ? "; the household owner can apply it" : ""}</small></span>
