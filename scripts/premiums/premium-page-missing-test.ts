@@ -1,0 +1,36 @@
+/** A schedule whose page on file points to its premium on a page that is not on file says which page to bring (TE2 round 73
+ * #2: "Premium and payment details: see page 3" and "Page 1 of 3", only page 1 uploaded, was told only that no premium was
+ * found). Pure; no database or model.
+ *   npm run -s premiums:premium-page-missing-test */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { missingPageParts, premiumOnMissingPage } from "../../lib/policies/premium-page-missing";
+
+let passed = 0; const failures: string[] = [];
+function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
+const page = (n: number, text: string) => ({ page_number: n, text });
+const P1 = "HOME PLUS SCHEDULE\nPolicy no. HP-20019\nBuilding sum insured: AED 1,200,000\nPremium and payment details: see page 3\nPage 1 of 3";
+
+test("PM1 a premium pointed to a page not on file names that page", () => {
+  assert.equal(premiumOnMissingPage([page(1, P1)]), 3);
+  assert.equal(premiumOnMissingPage([page(1, P1), page(2, "Page 2 of 3\nExclusions")]), 3);
+  assert.equal(premiumOnMissingPage([page(1, "Your premium details are on page 2.\nPage 1 of 2")]), 2);
+  assert.equal(premiumOnMissingPage([page(1, "Annual premium (page 4)\nPage 1 of 4")]), 4);
+});
+test("PM2 never when that page is on file, with no page count, past the count, or two pages pointed to", () => {
+  assert.equal(premiumOnMissingPage([page(1, P1), page(3, "Page 3 of 3\nAnnual premium AED 2,140.00")]), null);
+  assert.equal(premiumOnMissingPage([page(1, "Premium and payment details: see page 3")]), null, "no Page x of N");
+  assert.equal(premiumOnMissingPage([page(1, "Premium: see page 5\nPage 1 of 3")]), null, "past the count");
+  assert.equal(premiumOnMissingPage([page(1, "Premium: see page 2\nPremium tax: see page 3\nPage 1 of 3")]), null, "two pages");
+  assert.equal(premiumOnMissingPage([page(1, "Claims: see page 3\nPage 1 of 3")]), null, "not about the premium");
+});
+test("PM3 the note says it plainly, and the summary uses it", () => {
+  assert.deepEqual(missingPageParts([{ name: "Home Plus", page: 3 }]), ["Home Plus: its premium is printed on page 3, which is not on file"]);
+  const summary = readFileSync("lib/policies/premium-summary.ts", "utf8");
+  assert.match(summary, /premiumOnMissingPage\(pages\.rows\.filter/);
+  assert.match(summary, /const unconfirmed = missing\.filter\(\(name\) => !missingPage\.has\(name\)\)/);
+});
+
+for (const f of failures) console.error("FAIL", f);
+console.log(`premium page missing: ${passed} passed, ${failures.length} failed`);
+if (failures.length) process.exit(1);
