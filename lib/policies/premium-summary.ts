@@ -1076,12 +1076,14 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
         if (page != null && !missingPage.has(d.name)) missingPage.set(d.name, page);
       }
       // A copy that stops short of its own page count, with no pointer, says which pages are on file (TE2 round 74 #5).
-      const rest = missingDocs.filter((d) => !missingPage.has(d.name));
+      // Only for a policy whose one document is that copy (Critic on #1171: a complete schedule beside a partial renewal
+      // notice is not "only page 1 of 2 on file" for the policy).
+      const rest = missingDocs.filter((d) => !missingPage.has(d.name) && missingDocs.filter((o) => o.name === d.name).length === 1);
       if (rest.length) {
         const counted = await (memo ? (memo.pageCounts ??= printedPageCounts(accountId)) : printedPageCounts(accountId)).catch(() => new Map<string, { page_number: number; text: string }[]>());
         for (const d of rest) {
           const part = counted.has(d.id) ? partialCopy(counted.get(d.id)!) : null;
-          if (part && !missingPart.has(d.name)) missingPart.set(d.name, part);
+          if (part) missingPart.set(d.name, part);
         }
       }
     }

@@ -54,6 +54,14 @@ async function main() {
       assert.match(s.note ?? "", /no premium could be confirmed from the documents on file for them\./, s.note ?? "");
       assert.doesNotMatch(s.note ?? "", /only page|is not on file/, s.note ?? "");
     });
+    const dev = await person("Dev Ferreira", "parent");
+    await doc(dev, "Motor Cover", "MC-3301", ["MOTOR COVER SCHEDULE\nPolicy no. MC-3301\nInsured: Dev Ferreira\nPage 1 of 2", "Vehicle details\nPage 2 of 2"]);
+    await doc(dev, "Motor Cover", "MC-3301", ["MOTOR COVER RENEWAL NOTICE\nPolicy no. MC-3301\nInsured: Dev Ferreira\nPage 1 of 2"]);
+    await test("a complete schedule beside a partial notice of the same policy: the plain line (Critic on #1171)", async () => {
+      const s = await summarisePremiums(id, dev);
+      assert.match(s.note ?? "", /no premium could be confirmed from the documents on file for it\./, s.note ?? "");
+      assert.doesNotMatch(s.note ?? "", /only page/, s.note ?? "");
+    });
   } finally {
     for (const t of ["premium_records", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);
     await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined);
