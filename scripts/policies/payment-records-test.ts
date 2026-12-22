@@ -3,6 +3,7 @@
  * payment" while Home said the document is not used until the owner says who that person is).
  * Runs the real query against a real, disposable PostgreSQL for a made-up household. No model call; no paid call.
  *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run -s policies:payment-records-test */
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
@@ -61,6 +62,17 @@ async function main() {
       const rows = (await query<{ id: string; starts_on: string | null }>(PAYMENT_RECORDS_SQL, [id])).rows;
       assert.equal(rows.find((r) => r.id === own)?.starts_on, "2027-01-01");
       assert.equal(rows.find((r) => r.id === byHand)?.starts_on, null, "no document, no period: nothing");
+    });
+    await test("a family plan's record filed under no one names the people its document covers (TE2 round 63 #4)", async () => {
+      const kid = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Ari Reed','child') RETURNING id", [id])).rows[0].id;
+      const family = await record("PPO-4410938", await doc("PPO-4410938", [member, kid, gone]), null);
+      const rows = (await query<{ id: string; covered_names: string | null; family_member_name: string | null }>(PAYMENT_RECORDS_SQL, [id])).rows;
+      assert.equal(rows.find((r) => r.id === family)?.covered_names, "Ari Reed, Sam Reed", "active members only, once each");
+      assert.equal(rows.find((r) => r.id === own)?.covered_names, null, "a person's own record keeps its own name");
+      assert.equal(rows.find((r) => r.id === own)?.family_member_name, "Sam Reed");
+      assert.equal(rows.find((r) => r.id === byHand)?.covered_names, null, "entered by hand: nobody to name");
+      const page = readFileSync("app/records/page.tsx", "utf8");
+      assert.match(page, /\[r\.family_member_name\?\?r\.covered_names,r\.policy_number\]\.filter\(Boolean\)\.join\(" · "\)/);
     });
   } finally {
     for (const t of ["premium_records", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);
