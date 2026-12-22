@@ -194,7 +194,14 @@ export function policyDates(contract: DatedContract, covers: DatedCover[], payme
   // while another of the policy's dated documents has started (TE2 round 52 #1, the path with no benefit table).
   const startedDated = dating.some((d) => dayOf(d.renewal_or_expiry_date) != null && (dayOf(d.effective_date) ?? Infinity) <= today);
   if (!ends.length) for (const d of dating) { const day = dayOf(d.renewal_or_expiry_date); if (day != null && !(startedDated && (dayOf(d.effective_date) ?? -Infinity) > today)) ends.push({ day, name: contract.name, documentId: d.id, page: null }); }
-  if (!ends.length) for (const d of papers) { const day = dayOf(d.renewal_or_expiry_date); if (day != null) ends.push({ day, name: contract.name, documentId: d.id, page: null }); }
+  // A renewal paper printing a next period that starts after today (TE2 round 72 #5: "15/03/2027 for the year to 14/03/2028"
+  // beside a schedule printing no end) dates today's cover to the day before that period starts; its own end is the next
+  // period's, named beside it as the renewal (nextTerm), never "Cover until" today.
+  if (!ends.length) for (const d of papers) {
+    const day = dayOf(d.renewal_or_expiry_date), from = dayOf(d.effective_date);
+    if (day == null) continue;
+    ends.push({ day: from != null && from > today && day > from ? from - 1 : day, name: contract.name, documentId: d.id, page: null });
+  }
   const starts = [...own.map((c) => dayOf(c.startDate)), ...dating.map((d) => dayOf(d.effective_date))].filter((d): d is number => d != null);
   const startedOn = starts.length ? isoOf(Math.min(...starts)) : null;
   const base = { key: contract.id, name: contract.name, insurer: contract.insurer, documentIds: contract.documents.map((d) => d.id), startedOn };
