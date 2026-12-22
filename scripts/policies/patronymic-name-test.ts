@@ -36,7 +36,9 @@ check("C1 a capitalised or all-capitals Bin is a name word, not a joiner", () =>
   assert.equal(who("Lee Wei", [p("bro", "Lee Bin Wei")]), null);
   assert.equal(who("Lee Wei", [p("bro", "Lee Bin Wei"), p("m", "Lee Wei Ming")]), null);
   assert.equal(who("LEE BIN WEI", [p("l", "Lee Wei")]), "l:partial", "as main");
-  assert.equal(who("AIMAN FAIZAL BIN AHMAD FAIZAL", malay), null, "as main: all-capitals BIN is not read as a joiner");
+  assert.equal(who("AIMAN FAIZAL BIN AHMAD FAIZAL", malay), "son:partial", "a tie (the son, and the father by his preferred name) is broken by the words before BIN (Critic on PR 1143)");
+  assert.equal(who("LEE BIN WEI", [p("a", "Lee Wei"), p("b", "Bin Wei")]), null, "a tie no one breaks by the words before Bin stays unguessed");
+  assert.equal(who("TAN WEI BIN", [p("a", "Tan Wei"), p("b", "Tan Bin")]), null, "a trailing BIN joins nothing: the tie stays");
   assert.equal(who("NUR AISYAH BINTI AHMAD", [p("d", "Nur Aisyah")]), "d:partial", "binti is a joiner in any case");
 });
 check("C2 a trailing Bin joins nothing", () => assert.equal(who("Zhang Wei Bin", [p("z", "Zhang Wei")]), "z:partial"));

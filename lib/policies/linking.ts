@@ -41,6 +41,7 @@ export { onlyTheirWords };
 /** "bin" only when written lower-case ("Yusof bin Hassan"): a capitalised or all-capitals "Bin" may be a Chinese given
  * name ("Lee Bin Wei"; Critic on PR 1140). The others are joiners however they are written. */
 const JOINER = /(?<![\p{L}])(?:bin(?![\p{L}])|(?:binti|binte|bte|bt|[sd]\s*\/\s*o|a\s*\/\s*[lp])(?![\p{L}]))/u;
+const JOINER_ANY_CASE_WITH_BIN = /(?<![\p{L}])(?:bin|binti|binte|bte|bt|[sd]\s*\/\s*o|a\s*\/\s*[lp])(?![\p{L}])/iu;
 const JOINER_ANY_CASE = /(?<![\p{L}])(?:binti|binte|bte|bt|[sd]\s*\/\s*o|a\s*\/\s*[lp])(?![\p{L}])/iu;
 const joinerAt = (n: string) => {
   const found = [JOINER.exec(n), JOINER_ANY_CASE.exec(n)].filter((x): x is RegExpExecArray => !!x).sort((a, b) => a.index - b.index);
@@ -81,7 +82,20 @@ function candidates<T extends FamilyCandidate>(name: string, family: T[]): { mem
   const fitting = (fit: (n: string | null | undefined) => boolean) => family.filter((member) => memberNames(member).some((n) => fit(n) || sameNameWithoutJoiner(name, n)));
   const at = joinerAt(name);
   const byGiven = at >= 0 ? fitting(fitsIn(new Set(normalizePersonName(name.slice(0, at)).split(" ")))) : [];
-  const found = exact.length ? exact : byGiven.length ? byGiven : fitting(fits);
+  let found = exact.length ? exact : byGiven.length ? byGiven : fitting(fits);
+  // A tie-breaker that never makes a match from nothing (Critic on PR 1143): when the whole printed name fits two or more
+  // people and exactly one of them fits the words before a "bin", "binti", "a/l", "s/o" written in any case ("AIMAN FAIZAL
+  // BIN AHMAD FAIZAL" fits the son and the father who goes by Ahmad), it is that one; the others are only named after it.
+  if (!exact.length && found.length >= 2) {
+    const joiner = JOINER_ANY_CASE_WITH_BIN.exec(name);
+    // The joiner must join: a name word on both sides ("TAN WEI BIN" ends on a given name; Critic on PR 1143).
+    const after = joiner ? normalizePersonName(name.slice(joiner.index + joiner[0].length)) : "";
+    const before = joiner && joiner.index > 0 && after ? normalizePersonName(name.slice(0, joiner.index)) : "";
+    if (before) {
+      const one = found.filter((member) => memberNames(member).some(fitsIn(new Set(before.split(" ")))));
+      if (one.length === 1) found = one;
+    }
+  }
   if (found.length !== 1) return { members: found, exact: exact.length > 0 };
   const only = found[0];
   const byFullName = exact.length ? normalizePersonName(only.display_name) === normalized : fits(only.display_name) || sameNameWithoutJoiner(name, only.display_name);
