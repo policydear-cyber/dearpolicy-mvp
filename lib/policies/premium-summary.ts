@@ -747,7 +747,19 @@ type FiledPremium = { member_id: string; doc_id: string | null; policy_id_text: 
 /** A document's printed lapse, with every premium record of the account read from that document (all people's, so a
  * family statement's lapse is matched against the whole file, not one person's share of it: TE2 #965). */
 type DocumentLapse = { lapse: PrintedLapse; records: { id: string; number: string | null; page: number | null; product: string | null }[] };
-export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]>; lapsed?: Promise<Map<string, DocumentLapse>>; employerPaid?: Promise<Map<string, string>> };
+export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]>; lapsed?: Promise<Map<string, DocumentLapse>>; employerPaid?: Promise<Map<string, string>>;
+  pointedPages?: Promise<Map<string, { page_number: number; text: string }[]>> };
+/** The pages of the household's documents that point to a page for the premium ("Premium …: see page 3"; TE2 round 73 #2),
+ * every page of each, by document: one query for the household. */
+async function premiumPointerPages(accountId: string): Promise<Map<string, { page_number: number; text: string }[]>> {
+  const pages = await query<{ policy_id: string; page_number: number; text: string }>(
+    `SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages
+      WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* 'premium[^\\n]{0,60}(see\\s+page|on\\s+page|\\(\\s*page)')
+      ORDER BY policy_id,page_number`, [accountId]);
+  const byDoc = new Map<string, { page_number: number; text: string }[]>();
+  for (const p of pages.rows) byDoc.set(p.policy_id, [...(byDoc.get(p.policy_id) ?? []), { page_number: p.page_number, text: p.text }]);
+  return byDoc;
+}
 /** The household's documents whose own pages say the employer pays the premium (employerPaysPremium over each document's
  * whole text). One query for the household, whoever is asked about; only documents that mention an employer are read. */
 async function employerPaidDocuments(accountId: string): Promise<Map<string, string>> {
@@ -1038,14 +1050,12 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     const paidElsewhere = new Set(unpaid.filter((c) => ownerOf(c)));
     missing = unpaid.filter((c) => !paidElsewhere.has(c)).map((c) => c.name);
     // A policy whose stored pages point to a page that is not on file for its premium ("see page 3", "Page 1 of 3") is told
-    // which page to bring (TE2 round 73 #2). One query, only when a policy is missing its premium.
+    // which page to bring (TE2 round 73 #2). One query for the household (memo), only when a policy is missing its premium.
     const missingDocs = unpaid.filter((c) => !paidElsewhere.has(c)).flatMap((c) => c.documents.map((d) => ({ name: c.name, id: d.id })));
     if (missingDocs.length) {
-      const pages = await query<{ policy_id: string; page_number: number; text: string }>(
-        "SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id = ANY($2::uuid[]) ORDER BY policy_id,page_number",
-        [accountId, missingDocs.map((d) => d.id)]).catch(() => ({ rows: [] as { policy_id: string; page_number: number; text: string }[] }));
+      const pointed = await (memo ? (memo.pointedPages ??= premiumPointerPages(accountId)) : premiumPointerPages(accountId)).catch(() => new Map<string, { page_number: number; text: string }[]>());
       for (const d of missingDocs) {
-        const page = premiumOnMissingPage(pages.rows.filter((r) => r.policy_id === d.id));
+        const page = premiumOnMissingPage(pointed.get(d.id) ?? []);
         if (page != null && !missingPage.has(d.name)) missingPage.set(d.name, page);
       }
     }

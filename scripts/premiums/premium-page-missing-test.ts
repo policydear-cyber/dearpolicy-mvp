@@ -35,7 +35,7 @@ test("PM2 never when that page is on file, with no page count, past the count, o
 test("PM3 the note says it plainly, and the summary uses it", () => {
   assert.deepEqual(missingPageParts([{ name: "Home Plus", page: 3 }]), ["Home Plus: its premium is printed on page 3, which is not on file"]);
   const summary = readFileSync("lib/policies/premium-summary.ts", "utf8");
-  assert.match(summary, /premiumOnMissingPage\(pages\.rows\.filter/);
+  assert.match(summary, /memo\.pointedPages \?\?= premiumPointerPages\(accountId\)/);
   assert.match(summary, /const unconfirmed = missing\.filter\(\(name\) => !missingPage\.has\(name\)\)/);
 });
 
