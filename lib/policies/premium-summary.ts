@@ -1002,8 +1002,10 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     ? (elsewhereNames.length === 1 ? "The premium for " + elsewhereNames[0] + " is" : "The premiums for " + (elsewhereNames.length > 4 ? firstFourAndMore(elsewhereNames) : andList(elsewhereNames)) + " are") +
       " on file under " + andList(owners) + ", so " + (elsewhereNames.length === 1 ? "it is" : "they are") + " counted in " + (owners.length === 1 ? owners[0] + "’s total" : andList(owners.map((o) => o + "’s")) + " totals") + ", not again here."
     : null;
+  // "Confirmed", never "printed": a premium the document prints but the checker could not tie to its page lands here too
+  // (TE2 round 69 #3: three rupee premiums, all printed, were said to print none).
   const missingNote = missing.length
-    ? "The total leaves out " + firstFourAndMore(missing) + ": no premium is printed in the documents on file for " + (missing.length === 1 ? "it" : "them") + "."
+    ? "The total leaves out " + firstFourAndMore(missing) + ": no premium could be confirmed from the documents on file for " + (missing.length === 1 ? "it" : "them") + "."
     : null;
   const shortNote = shortPeriod.length
     ? "The total " + (missingNote ? "also " : "") + "leaves out " + firstFourAndMore(shortPeriod.map((i) => { const [start, end] = coverPeriod(i); return (i.product_name ?? i.insurer ?? "a policy") + " (" + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + " for " + longDate(start!) + " to " + longDate(end!) + ")"; })) +

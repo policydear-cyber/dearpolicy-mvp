@@ -49,10 +49,10 @@ function PersonTotal({ p }: { p: CountedPremiums }) {
   </div>;
 }
 
-function LeftOutNote({ note }: { note: string }) {
+function LeftOutNote({ note, total }: { note: string; total: boolean }) {
   // Folded (DC 15 Dec: "UI still looks very cluttered"): the heading says a total leaves something out; which and why open on a tap.
   return <details className="premium-left-out" data-testid="premium-left-out">
-    <summary className="premium-left-out-title"><Icon name="receipt"/>Not counted in the total</summary>
+    <summary className="premium-left-out-title"><Icon name="receipt"/>{total?"Not counted in the total":"Premiums left out"}</summary>
     <ul>{noteParts(note).map((x, i) => <li key={i}>{x.lead}{x.names ? <strong>{x.names}</strong> : null}{x.rest}</li>)}</ul>
   </details>;
 }
@@ -85,7 +85,7 @@ function PersonPremiums({ person, step, people }: { person: Person; step: "owner
       {asksToUpload(p)&&step&&(waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>)}
     </div>
     {/* An employer-paid premium said in the line above is not said again, folded, below (TE2 round 40 #5). */}
-    {note&&!(p.employerPaidLine&&!p.totals.length)&&<LeftOutNote note={note}/>}
+    {note&&!(p.employerPaidLine&&!p.totals.length)&&<LeftOutNote note={note} total={p.totals.length>0}/>}
   </section>;
 }
 
