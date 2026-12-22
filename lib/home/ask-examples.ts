@@ -5,7 +5,9 @@
  *
  * Drawn from the kinds of cover the person holds, so an example never asks about cover they don't have (value audit,
  * 16 Dec: a household with only critical illness cover was shown a broken arm, an overseas stay and a car accident). With
- * no cover known yet, the three general ones. At most three. */
+ * no cover known yet (documents on file whose cover Home can't place yet, such as a family floater's dependants), one
+ * question about their cover: a general broken arm or car accident invites a "not found", and asked a 9-year-old about a car
+ * accident (TE2 round 69 #5). At most three. */
 type Ask = [me: string, them: (who: string) => string];
 const BY_KIND: Record<string, Ask> = {
   "Personal Accident": ["What can I claim for a broken arm?", (w) => `What can ${w} claim for a broken arm?`],
@@ -20,12 +22,11 @@ const BY_KIND: Record<string, Ask> = {
   Death: ["What does my cover pay on death?", (w) => `What does ${w}’s cover pay on death?`],
   "Total Permanent Disability": ["What do I get if I can't work again?", (w) => `What does ${w} get if unable to work again?`],
 };
-const GENERAL: Ask[] = [BY_KIND["Personal Accident"], BY_KIND.Hospitalisation, BY_KIND.Motor];
 const ANY_COVER: Ask = ["What does my cover pay for?", (w) => `What does ${w}’s cover pay for?`];
 
 export function askExamples(name: string | null | undefined, viewerIsPerson: boolean, kinds: string[] = []): string[] {
   const who = (name ?? "").trim();
   const held = [...new Map(kinds.map((k) => BY_KIND[k]).filter((a): a is Ask => !!a).map((a) => [a[0], a] as const)).values()];
-  const asks = !kinds.length ? GENERAL : held.length ? held.slice(0, 3) : [ANY_COVER];
+  const asks = held.length ? held.slice(0, 3) : [ANY_COVER];
   return asks.map(([me, them]) => (!who || viewerIsPerson ? me : them(who)));
 }
