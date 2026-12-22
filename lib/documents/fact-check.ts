@@ -332,7 +332,8 @@ const ROLE_WORDS: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, 
   // "Annual Premium Statement", "Premium Statement" name it too (TE2 #977 MED: the role, and with it the premium, was lost).
   // A super or pension fund's yearly "Annual Member Statement" / "Annual Benefit Statement" (TE2 round 59 #2).
   annual_statement: /\b(?:annual|yearly)\s+(?:policy\s+|premium\s+|member(?:ship)?\s+|benefits?\s+)?statement\b|\b(?:policy|premium)\s+statement\b|\bstatement\s+of\s+(?:account|premiums?)\b/i,
-  policy_wording: /\bpolicy\s+(?:wording|conditions|contract\s+terms)\b|\bterms\s+and\s+conditions\b|\bgeneral\s+(?:provisions|conditions|exclusions)\b|\bdefinitions\b/i,
+  // A wording titled "Policy Provisions" or, in Chinese, "保單條款" (policy terms) names itself too (TE2 round 62 #1).
+  policy_wording: /\bpolicy\s+(?:wording|conditions|provisions|contract\s+terms)\b|\bterms\s+and\s+conditions\b|\bgeneral\s+(?:provisions|conditions|exclusions)\b|\bdefinitions\b|保單條款|保单条款/i,
   product_summary: /\bproduct\s+summar(?:y|ies)\b/i,
   benefit_guide: /\bbenefits?\s+(?:guide|booklet|summary|schedule|table|highlights)\b|\b(?:summary|schedule|table)\s+of\s+benefits\b|\bhighlights\s+of\s+cover\b|\bemployee\s+benefits\b/i,
   brochure: /\bbrochure\b|\bleaflet\b|\bwhy\s+choose\b|\bapply\s+(?:now|today)\b/i,
@@ -347,11 +348,13 @@ export function titleRoles(pages: Page[], productNames: (string | null | undefin
   let title = linesWithoutContents(pages).slice(0, 6).join("\n");
   for (const name of [...productNames, titleProductName(pages)]) if (name && name.trim().length >= 4) title = title.split(new RegExp(name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi")).join(" ");
   const out = new Set<string>();
-  const t = title.replace(/\s+/g, " ");
+  // A sentence that points to the schedule ("the person named in the Policy Schedule", "as shown in your Schedule") names
+  // another document, not this one: a short wording's first lines often hold such a clause (TE2 round 62 #1).
+  const t = title.replace(/\s+/g, " ").replace(/\b(?:in|on|under|per|see|to|with|from|by)\s+(?:the|your|this|that|its)\s+(?:policy\s+)?schedule\b/gi, " ");
   if (/\bcertificate\s+of\s+renewal\b|\brenewal\s+certificate\b/i.test(t)) out.add("certificate");
   else if (ROLE_WORDS.renewal_statement!.test(t)) out.add("renewal_statement");
   for (const role of ["certificate", "endorsement", "premium_receipt", "annual_statement", "product_summary", "benefit_guide", "brochure", "policy_illustration", "claim_form", "policy_wording"] as const)
-    if (ROLE_WORDS[role]!.test(t) && !(role === "policy_wording" && !/\bpolicy\s+wording\b|\bterms\s+and\s+conditions\b/i.test(t))) out.add(role);
+    if (ROLE_WORDS[role]!.test(t) && !(role === "policy_wording" && !/\bpolicy\s+(?:wording|provisions)\b|\bterms\s+and\s+conditions\b|保單條款|保单条款/i.test(t))) out.add(role);
   // "CERTIFICATE AND SCHEDULE" is a certificate (its schedule is part of it).
   if (/\b(?:policy\s+)?schedule\b(?!\s+of\s+benefits)|\bpolicy\s+(?:information\s+page|contract)\b/i.test(t.replace(/\bcertificate\s+and\s+schedule\b/gi, "certificate"))) out.add("personal_schedule");
   return out;
