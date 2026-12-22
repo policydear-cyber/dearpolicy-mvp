@@ -134,14 +134,17 @@ function rupeePrinted(text: string, value: number, after: string): boolean {
   if (figure.test(text)) return true;
   if (forms.length > 1 && new RegExp(INR_MARK + forms[1] + after).test(text)) return true;
   // In words: lakh (100,000) and crore (10,000,000), a whole or decimal count of them.
-  for (const m of String(text ?? "").matchAll(new RegExp("(?:" + RUPEE_MARK + "|" + INR_MARK + ")" + String.raw`(\d+(?:\.\d{1,2})?)\s*([Ll]akhs?|[Ll]acs?|[Cc]rores?|LAKHS?|LACS?|CRORES?)\b` + MORE_AMOUNT, "g"))) {
-    const unit = /^c/i.test(m[2]) ? 1e7 : 1e5;
+  for (const m of String(text ?? "").matchAll(new RegExp("(?:" + RUPEE_MARK + "|" + INR_MARK + ")" + String.raw`(\d+(?:\.\d{1,2})?)\s*([Ll]akhs?|[Ll]acs?|[Cc]rores?|LAKHS?|LACS?|CRORES?|C[Rr]\b\.?)(?:\b|(?<=\.))` + MORE_AMOUNT, "g"))) {
+    const unit = /^c/i.test(m[2]) ? 1e7 : 1e5; // crore and "Cr" 10,000,000; lakh and "Lac" 100,000
     if (Math.round(Number(m[1]) * unit * 100) === Math.round(Math.abs(value) * 100)) return true;
   }
   return false;
 }
 /** A multiplier word after a figure ("S$1.5 million", "₹10 lakh", "S$500k"): the figure alone is never the amount. */
-const MULTIPLIER = String.raw`\s*(?:lakhs?|lacs?|crores?|cr|thousand|k|hundred|million|mn|m|billion|bn)\b`;
+// In any case, also where a pattern is matched case-sensitively ("₹2 Cr", "₹2 Lacs"; TE2 on PR 1147), and with the
+// short forms ("mil") and Malay "juta" (million).
+const anyCase = (word: string) => word.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
+const MULTIPLIER = String.raw`\s*(?:` + ["lakhs?", "lacs?", "lakh", "crores?", "cr", "thousand", "k", "hundred", "million", "mil", "mn", "m", "billion", "bn", "juta"].map(anyCase).join("|") + String.raw`)\b`;
 function moneyPrintedExact(text: string, value: number): boolean {
   const body = digitsPattern(value);
   // Round 10: never part of a figure a scan printed unclearly ("S$5O,000" is not S$5).
