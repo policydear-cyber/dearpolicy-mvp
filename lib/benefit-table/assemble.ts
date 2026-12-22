@@ -788,6 +788,18 @@ export function illustrationSeries(readings: CheckedReading[]): Set<string> {
   }
   return out;
 }
+/** A column heading that says where or how a figure is paid, never which plan: a room or ward type ("Private room", "Shared
+ * room", "Ward class A", "Class B1"), a network ("In-network", "Out-of-network") or a kind of hospital ("Public hospital").
+ * A closed list in English; the whole heading must be one of these. TE2 round 65 #2: ward tiers were refused as plans. */
+const KIND_COLUMN = /^(?:(?:private|shared|single|semi[\s-]?private|standard|twin|multi[\s-]?bed(?:ded)?|\d[\s-]?bed(?:ded)?)\s+(?:rooms?|wards?)|(?:ward\s+)?class\s+[a-c]\d?(?:\s+wards?)?|wards?\s+[a-c]\d?|(?:in|out[\s-]of)[\s-]network|(?:public|private)\s+hospitals?)$/i;
+export const kindColumn = (column: string | null) => KIND_COLUMN.test((column ?? "").trim().replace(/\s+/g, " "));
+/** Whether a section of a document prints only such kind columns, at least two side by side: its rows are each a kind of
+ * stay or provider for the same plan, never another plan's (kindColumn). */
+function kindColumnsOnly(r: CheckedReading | undefined, section: string | null): boolean {
+  if (!r) return false;
+  const columns = [...new Set(r.benefits.filter((b) => norm(b.section) === norm(section)).map((b) => norm(b.column)))];
+  return columns.length >= 2 && columns.every((c) => kindColumn(c));
+}
 function columnProblem(column: string | null, cover: CoverType, plans: Set<string>, soleColumn = false): string | null {
   const words = headingWords(column);
   if (!words) return null;
@@ -2075,7 +2087,15 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     // A series column of an illustration is not another plan (illustrationSeries), unless its heading says or names a plan.
     const seriesColumn = !!type && series.has(l.section) && illustratesCover(docOf.get(l.section) ?? "", type) && !/\b(?:plans?|options?)\b/i.test(section.column ?? "")
       && !types.some((t) => t.plan && within(headingWords(t.plan), headingWords(section.column)));
-    const problem = type && !seriesColumn && !(type && roleColumnOn(docOf.get(section.key) ?? "", section, type.key)) ? columnProblem(section.column, type, plansOf.get(docOf.get(section.key) ?? "") ?? new Set(), (columnsOn.get(docOf.get(section.key) ?? "")?.size ?? 0) === 1
+    // A section whose columns are all kinds of room, ward, network or hospital (kindColumn) is one plan's, each row kept with
+    // its column as a condition (TE2 round 65 #2).
+    // Not when the cover's plan is itself a ward, room or network, or one of the columns names it ("Class B1" against "Class A
+    // | Class B1"): then the columns are plans' entitlements, and the plan check applies as before (Critic and TE2 on PR 1129).
+    const kindReading = readings.find((r) => r.documentId === docOf.get(section.key));
+    const kindOnly = kindColumn(section.column) && kindColumnsOnly(kindReading, section.section)
+      && !(type?.plan && (kindColumn(type.plan) || kindReading!.benefits.some((x) => norm(x.section) === norm(section.section) && headingWords(x.column)
+        && (within(headingWords(type!.plan), headingWords(x.column)) || within(headingWords(x.column), headingWords(type!.plan))))));
+    const problem = type && !seriesColumn && !kindOnly && !(type && roleColumnOn(docOf.get(section.key) ?? "", section, type.key)) ? columnProblem(section.column, type, plansOf.get(docOf.get(section.key) ?? "") ?? new Set(), (columnsOn.get(docOf.get(section.key) ?? "")?.size ?? 0) === 1
       && ownProof(docOf.get(section.key) ?? "", type.key)) : null;
     if (problem) { refusedLinks.push({ link: l, why: problem }); continue; }
     linkOf.set(l.section, l);
@@ -2199,7 +2219,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       const figure: Figure = atYearFigure(printedFigure, at);
       p.rows.push({ ...(Object.keys(at).length ? { valueAt: at } : {}), personId: p.id, person: p.name, coverKey: c.coverKey, coverSource: c.source, product: c.product, cover: c.cover, plan: c.plan, benefit: b.benefit,
         section: b.section, column: b.column, pays: b.pays, figure, fromDay: b.fromDay, maxDays: b.maxDays,
-        conditions: [...(b.limitsHeading && belowSumInsured(figure, c) && !b.conditions.includes(b.source.excerpt) ? [...b.conditions, b.source.excerpt] : b.conditions), ...capNotes], source: b.source, baseSource: named ? named.cover.source : b.percentOf === "sum_insured" ? c.source : b.baseSource, linkWhy: l.why, qualifier: qualifierOf(b.column), ...(b.fromSettings ? { fromSettings: true as const } : {}),
+        conditions: [...(kindColumn(b.column) && !b.conditions.some((x) => norm(x).includes(norm(b.column))) ? [b.column!.trim()] : []), ...(b.limitsHeading && belowSumInsured(figure, c) && !b.conditions.includes(b.source.excerpt) ? [...b.conditions, b.source.excerpt] : b.conditions), ...capNotes], source: b.source, baseSource: named ? named.cover.source : b.percentOf === "sum_insured" ? c.source : b.baseSource, linkWhy: l.why, qualifier: qualifierOf(b.column), ...(b.fromSettings ? { fromSettings: true as const } : {}),
         ...perUnitOf(b.rowText ?? b.source.excerpt, figure, b.conditions, b.benefit),
         percent: b.pays !== "percent" ? null : b.childLimit && figure.kind === "worked_out" && childStatusOf(b, named ? named.cover : c, singaporeDay(now)) === "child" ? b.childLimit.percent : b.value,
         ...(b.childLimit && b.pays === "percent" ? { childLimit: { ...b.childLimit, own: b.value!, status: childStatusOf(b, named ? named.cover : c, singaporeDay(now)),
