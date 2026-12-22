@@ -2,7 +2,7 @@ import { unverifiedPrinted as unverifiedPrintedOf } from "@/lib/documents/worked
 import { POLICY_PROCESSING_FAILED_MESSAGE, recordProcessingFailure } from "@/lib/diagnostics/processing-failures";
 import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementHoldsCover, bundleSegments, mendOcrRows, printedOrder, printsPolicyNumber, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
 import { DOCUMENT_READ_IN_PART_MESSAGE, DOCUMENT_READ_IN_PART_FINAL_MESSAGE, DOCUMENT_READING_FAILED_MESSAGE, INCOMPLETE_PDF_MESSAGE, UNREADABLE_PHOTO_MESSAGE, DOCUMENT_READING_RETRY_MESSAGE, DOCUMENT_READING_SERVICE_MESSAGE, TemporaryProcessingError, isQuotaOrSpendStop, noPagesProblem, quotaStopReason, UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_DOCUMENT_MESSAGE, USER_ACTIONABLE_PROCESSING_ERRORS, UserActionableProcessingError, unreadablePagesNote, notReadPagesNote, withPageNotes } from "@/lib/documents/processing-errors";
-import { documentDateFrom, ensureEvidenceSchema, evidenceColumnsReady, policyNumberAppears, printedDateAppears, printedDates } from "@/lib/documents/evidence";
+import { documentDateFrom, ensureEvidenceSchema, evidenceColumnsReady, policyNumberAppears, printedDateAppears, printedDateMatches, printedDates } from "@/lib/documents/evidence";
 import { annotateCoverageEvidence, annotateLedgerEvidence, isCopyOf, markConflicts } from "@/lib/documents/evidence-store";
 import { classifyPipelineError } from "@/lib/jobs/pipeline-worker";
 import { createHash, randomUUID } from "node:crypto";
@@ -189,17 +189,42 @@ export function premiumPrinted(amount: number | null, currency: string | null, t
  * no member and prints no policy number of the household's, so it never qualifies. The amount must be printed, as always.
  * "renewal": a renewal notice or statement that prints, under a policy number printed on it, the premium for exactly one
  * household member it names (TE2 round 72 #1: "New monthly premium from 15/03/2027: NZ$96.40" was never stored, because a
- * renewal notice is not personal proof of cover). Its record carries the notice's own start, so Premiums keeps today's
- * premium and names the new one with its start while it has not begun (premium-summary.ts startsAfter). */
+ * renewal notice is not personal proof of cover). Only when the date the new premium starts is printed beside it
+ * (renewalPremiumStart); the record carries that date as its period start, so Premiums keeps today's premium and names the
+ * new one with its start while it has not begun (premium-summary.ts startsAfter). */
 export function currentPremiumBasis(extraction: Pick<PolicyExtraction, "documentRole" | "personalCoverageConfirmed" | "premium" | "paymentRecords" | "policyNumber">,
   printedText: string, matchedMembers: string[]): "personal" | "rider" | "renewal" | null {
   if (extraction.premium.amount == null || extraction.paymentRecords.length > 0 || !premiumPrinted(extraction.premium.amount, extraction.premium.currency, printedText)) return null;
   if (extraction.personalCoverageConfirmed) return "personal";
   if (extraction.documentRole === "rider" && !!extraction.policyNumber?.trim() && new Set(matchedMembers).size === 1) return "rider";
-  if (RENEWAL_ROLES.has(extraction.documentRole ?? "") && !!extraction.policyNumber?.trim() && new Set(matchedMembers).size === 1) return "renewal";
+  if (RENEWAL_ROLES.has(extraction.documentRole ?? "") && !!extraction.policyNumber?.trim() && new Set(matchedMembers).size === 1
+    && renewalPremiumStart(printedText, extraction.premium.amount, extraction.premium.currency)) return "renewal";
   return null;
 }
 const RENEWAL_ROLES = new Set(["renewal_statement"]);
+/** The words that print when a renewal notice's premium starts, right before its date ("from 15/03/2027", "with effect
+ * from", "w.e.f.", "effective", "starting", "on renewal", "renews on", "renewal date:"). A policy's first start
+ * ("Commencement date", "Policy start date") is never one. */
+const NEW_PREMIUM_STARTS = /(?:\bfrom|\bw\.?\s?e\.?\s?f\.?|\beffective(?:\s+(?:from|on|date))?|\bstarting(?:\s+(?:from|on))?|\bon\s+renewal(?:\s+on)?|\brenews\s+on|\brenewal\s+date)\s*[:\-\u2013]?\s*(?:on\s+)?$/i;
+/** The date a renewal notice's new premium starts, as printed beside it (Critic on #1163: the notice's own start is often
+ * the policy's first commencement, so it never says when the new premium begins). On the premium's own line, else the
+ * nearest of the two lines above it; a start word must stand right before the date. Two different dates there, or none,
+ * gives null, and the premium is not recorded. ISO date. */
+export function renewalPremiumStart(text: string, amount: number | null, currency: string | null): string | null {
+  if (amount == null) return null;
+  const lines = String(text ?? "").split("\n");
+  const startsOn = (line: string) => [...new Set(printedDateMatches(line).filter((d) => NEW_PREMIUM_STARTS.test(line.slice(Math.max(0, d.index - 40), d.index))).map((d) => d.iso))];
+  for (let i = 0; i < lines.length; i++) {
+    if (!premiumPrinted(amount, currency, lines[i])) continue;
+    for (const j of [i, i - 1, i - 2]) {
+      if (j < 0) continue;
+      const found = startsOn(lines[j]);
+      if (found.length === 1) return found[0];
+      if (found.length > 1) return null;
+    }
+  }
+  return null;
+}
 export const RENEWAL_PREMIUM_NOTE = "Premium printed on the renewal notice";
 const policyNumberKey = (n: string | null | undefined) => (n ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^0+/, "");
 /** A rider's own premium (RIDER_OWN_PREMIUM_NOTE) is counted once (TE2 #954): when another document of the same policy
@@ -1025,16 +1050,16 @@ export async function processPolicy(args: ProcessPolicyArgs) {
         printedCurrencyCode(extraction.premium.currency), extraction.premium.frequency,
       ]);
       await query(
-        `INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,source_document_id,notes,dedupe_key)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+        `INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,source_document_id,notes,dedupe_key,period_start)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
          ON CONFLICT (source_document_id,dedupe_key) WHERE dedupe_key IS NOT NULL DO UPDATE SET
            family_member_id=EXCLUDED.family_member_id, insurer=EXCLUDED.insurer, product_name=EXCLUDED.product_name,
            policy_number=EXCLUDED.policy_number, amount=EXCLUDED.amount, currency=EXCLUDED.currency, frequency=EXCLUDED.frequency,
-           notes=EXCLUDED.notes`,
+           notes=EXCLUDED.notes, period_start=EXCLUDED.period_start`,
         [args.accountId, args.policyId, target, extraction.insurer, extraction.productName, extraction.policyNumber, extraction.premium.amount,
           printedCurrencyCode(extraction.premium.currency), extraction.premium.frequency, args.policyId,
           [premiumBasis === "rider" ? RIDER_OWN_PREMIUM_NOTE : premiumBasis === "renewal" ? RENEWAL_PREMIUM_NOTE : target ? "Extracted current premium from personalised policy document" : "Shared/aggregate premium across linked insured people", table.split].filter(Boolean).join(" · "),
-          dedupeKey],
+          dedupeKey, premiumBasis === "renewal" ? renewalPremiumStart(printedText, extraction.premium.amount, extraction.premium.currency) : null],
       );
     }
 
