@@ -20,7 +20,8 @@ const POLICY_LAPSED = /\b(?:this|the|your)\s+(?:policy|plan|contract|cover(?:age
 const STATUS_LAPSED = /(?:^|[\n.;]\s*)(?:(?:policy|plan|contract|cover(?:age)?)\s+status|status\s+of\s+(?:the\s+)?(?:policy|plan|contract|cover(?:age)?))\s*[:\-–]?\s*lapsed\b/i;
 /** A form's bare "Status: Lapsed on <date>" (TE2 round 68 #1), with no word of whose status it is. It is the policy's only
  * when it starts its own line, it is the only bare status line the document prints (a list of riders each with a status
- * line is not the policy lapsing), and the lines of its block above it name no rider, benefit, supplementary or add-on. */
+ * line is not the policy lapsing), and neither it nor any line above it on its page names a rider, benefit, supplementary
+ * or add-on (Critic on PR 1139; a plan whose name ends "Benefit" fails closed). */
 const BARE_STATUS = /^[ \t]*status\s*[:\-–]?\s*lapsed\b/i;
 const BARE_STATUS_ANY = /^[ \t]*status\b\s*[:\-–]/gim;
 const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
@@ -115,8 +116,9 @@ function bareStatusLine(pages: { page: number; text: string }[], bare: RegExp): 
     const lines = joined(p.text).split("\n");
     const i = lines.findIndex((l) => bare.test(l));
     if (i < 0) continue;
-    let j = i - 1;
-    while (j >= 0 && lines[j].trim()) { if (PART_OF_POLICY.test(lines[j])) return undefined; j--; }
+    // Every line above it on its page, blank lines included (a rider's heading over a blank line is still its heading),
+    // and the status line's own words ("(rider premium not paid)"): any rider, benefit, supplementary or add-on refuses it.
+    if (PART_OF_POLICY.test(lines[i]) || lines.slice(0, i).some((l) => PART_OF_POLICY.test(l))) return undefined;
     return lines[i];
   }
   return undefined;

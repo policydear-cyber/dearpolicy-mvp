@@ -64,6 +64,9 @@ test("a form's bare status line (TE2 round 68 #1)", () => {
   for (const t of [
     // A rider's block, or more than one status line: not the policy's own.
     "Rider: Critical Illness Booster\nSum assured: RM50,000\nStatus: Lapsed on 15 October 2026",
+    "Hospital Rider\n\nStatus: Lapsed on 15 October 2026",
+    "SUPPLEMENTARY BENEFITS\n\nCritical Illness Booster\nSum assured RM50,000\n\nStatus: Lapsed on 15 October 2026",
+    "Status: Lapsed on 15 October 2026 (rider premium not paid)",
     "Basic plan\nStatus: In force\n\nHospital rider\nStatus: Lapsed on 15 October 2026",
     "Status: Lapsed on 15 October 2026\nStatus: Reinstated",
     // Not at the start of its line, a condition, or still in force.
