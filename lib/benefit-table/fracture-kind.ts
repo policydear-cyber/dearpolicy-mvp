@@ -124,3 +124,44 @@ export function kindSettled(messages: string[], members: string[] = []): { kind:
   }
   return kind ? { kind, whose } : null;
 }
+
+/** The one kind of fracture the row's own page prints as the heading of its table, when the row's name prints none: a
+ * Product Summary's "• Simple Fracture due to Accident" / "Simple Fracture Benefit Limit: S$5,000" above "Arm , Elbow, Wrist
+ * or Ribs 25%" (launch pass 22 Dec: that row was shown beside the Benefit Summary's "(Other Fracture)" S$120,000 as the same
+ * benefit, unnamed, and stayed after the household said "It was a simple fracture"). Read from the nearest line above the
+ * row, within a few lines, that names a kind: exactly one kind there, else none (a definition naming two kinds, "Other
+ * Fracture means a fracture that is not a Simple Fracture", settles nothing). Another table's row that names its own kind
+ * in brackets ("Hip (Other Fracture) 30%") is not a heading and is passed over; a line naming fractures with no kind
+ * ends the search. Any insurer's wording; pure. */
+export function kindAbove(pageText: string, excerpt: string): string | null {
+  const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").replace(/\s+([,.;:])/g, "$1").trim();
+  const first = excerpt.split("\n").map(norm).find((l) => l && !/^[#*^\u2020\s]*$/.test(l));
+  if (!first) return null;
+  const lines = pageText.split("\n");
+  // Every line the excerpt could be: the same bone line printed under two tables ("Arm 25%" under Simple and under Other)
+  // gives a kind only when every copy sits under the same one (Critic and TE2 on #1110).
+  const at = lines.flatMap((l, i) => (norm(l).includes(first) ? [i] : []));
+  if (!at.length) return null;
+  const kinds = new Set(at.map((i) => headingKind(lines, i)));
+  return kinds.size === 1 ? [...kinds][0] : null;
+}
+/** The kind the nearest heading above line `at` names (kindAbove). A line naming another benefit or limit ("Dislocation
+ * Benefit Limit: S$3,000") ends the search; so does a kind printed with its own figure and no heading word ("Simple
+ * Fracture 5,000", a list of kinds, not a heading). */
+const TREATMENT = /\b(?:outpatient|inpatient|treatments?|physiotherap\w*|dental|hospital\w*|surg\w*|ambulance|burns?|dislocat\w*|death|disab\w*|disablement|medical|expenses?|cash|allowance|reimburse\w*|recuperat\w*|rehabilitat\w*|funeral|education|transport\w*|therap\w*|consultation|clinic)\b/i;
+function headingKind(lines: string[], at: number): string | null {
+  for (let i = at - 1; i >= Math.max(0, at - 12); i--) {
+    const l = lines[i];
+    if (/\(\s*[A-Za-z-]+(?:\s+fractures?)?\s*\)/i.test(l) && rowFractureKind(l.replace(/\t.*$/, ""))) continue;
+    const kinds = namedKinds(l);
+    const figure = /\d/.test(l.replace(/^\s*[\p{L}]?\d{0,2}[.)]\s+/u, ""));
+    const headingWord = /\b(?:benefits?|limits?|due\s+to|sustains?|compensation|schedule|table)\b/i.test(l) || !figure;
+    if (kinds.size) return kinds.size === 1 && headingWord ? [...kinds][0] : null;
+    if (/\bfractures?\b/i.test(l)) return null;
+    if (/\b(?:benefits?|limits?)\b/i.test(l)) return null;
+    // A figure-less heading naming another treatment or benefit ("Outpatient Treatment", "Burns") starts another table
+    // (TE2 on #1110); a grouping of body parts ("Upper limbs") does not.
+    if (!/\d/.test(l) && TREATMENT.test(l)) return null;
+  }
+  return null;
+}

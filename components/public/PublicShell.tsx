@@ -1,5 +1,7 @@
 import Link from "next/link";
 import "./public-site.css";
+import { PRIVACY_NOTICE_FINAL } from "@/lib/privacy/published";
+import { CONTACT_EMAIL } from "@/lib/public-site/contact";
 
 /** The one line every public page ends with (marketing plan, section 3): what DearPolicy is and is not. */
 export const PUBLIC_FOOTER_LINE =
@@ -40,6 +42,17 @@ export default function PublicShell({ children, onLearn, authPage = false, theme
             <Link className="text-link" href="/login">Sign in</Link>
             <span aria-hidden="true"> · </span>
             <Link className="text-link" href="/signup">Create an account</Link>
+          </>}
+          {/* The privacy notice and terms are linked only once published, and Contact only once its address is set. */}
+          {PRIVACY_NOTICE_FINAL && <>
+            <span aria-hidden="true"> · </span>
+            <Link className="text-link" href="/privacy" data-testid="public-footer-privacy">Privacy</Link>
+            <span aria-hidden="true"> · </span>
+            <Link className="text-link" href="/terms" data-testid="public-footer-terms">Terms</Link>
+            {CONTACT_EMAIL && <>
+              <span aria-hidden="true"> · </span>
+              <a className="text-link" href={`mailto:${CONTACT_EMAIL}`} data-testid="public-footer-contact">Contact</a>
+            </>}
           </>}
         </p>
       </footer>

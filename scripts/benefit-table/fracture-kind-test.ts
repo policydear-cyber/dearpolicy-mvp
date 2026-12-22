@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { assembleTable, coverKeyOf, sectionKeyOf, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, type SourceDoc } from "@/lib/benefit-table/check";
 import { amountsFromRows, chatRows, keepLabelledAmounts } from "@/lib/benefit-table/chat";
-import { kindSettled, kindsForInjury, kindsSaid, rowFractureKind } from "@/lib/benefit-table/fracture-kind";
+import { kindAbove, kindSettled, kindsForInjury, kindsSaid, rowFractureKind } from "@/lib/benefit-table/fracture-kind";
 import type { Household } from "@/lib/simple-chat/library";
 import { readModelAnswer, verifyAnswer } from "@/lib/simple-chat/verify";
 
@@ -68,7 +68,7 @@ function answer(h: ReturnType<typeof household>, question: string, rowsAsked: Re
 /** The live shape (17 Nov): the "Other Fracture" row in the certificate's Benefit Summary, under a numbered section heading,
  * and the simple-fracture row in a separate Product Summary, as a share of the table's own printed limit that the reading
  * left unsettled. */
-function twoDocuments(live = false, marked = false) {
+function twoDocuments(live = false, marked = false, unnamed = false) {
   const product = "Group Personal Accident", DOC2 = "eeeeeeee-0000-4000-8000-000000000092";
   const otherLine = "Arm, Elbow, Wrist or Ribs (Other Fracture)\t20%";
   const certPages = [`Kestrel Assurance Ltd\n${product.toUpperCase()} - CERTIFICATE\nInsured person\tSum Insured\n${NAME}\tS$600,000`,
@@ -89,7 +89,8 @@ function twoDocuments(live = false, marked = false) {
     benefits: [ben(live ? { section: "BENEFIT 2: GROUP PERSONAL ACCIDENT", benefit: "E. Simple Fracture or Other Fracture: Arm, Elbow, Wrist or Ribs (Other Fracture)", pays: "percent", value: 20, percentOf: "sum_insured", quote: otherLine }
       : { section: "BENEFIT 2: GROUP PERSONAL ACCIDENT: E. Simple Fracture or Other Fracture", benefit: "Arm, Elbow, Wrist or Ribs (Other Fracture)", pays: "percent", value: 20, percentOf: "sum_insured", quote: otherLine })] } as never);
   const b = checkReading({ id: DOC2, name: ps.name, readable: true, pages: ps.pages }, { document: { kind: "scheme_terms", ...meta, namedPeople: [] }, covers: [],
-    benefits: [ben(live ? { section: "Group Personal Accident", benefit: "Simple Fracture due to Accident: Arm, Elbow, Wrist or Ribs", pays: "percent", value: 25, percentOf: "fixed_amount", baseAmount: 5000, baseQuote: "% of S$5,000", quote: marked ? "#\nArm , Elbow, Wrist or Ribs 25%" : armLine }
+    benefits: [ben(unnamed ? { section: "Insurance Benefits (continued)", benefit: "Arm, Elbow, Wrist or Ribs", pays: "percent", value: 25, percentOf: "fixed_amount", baseAmount: 5000, baseQuote: "% of S$5,000", quote: armLine }
+      : live ? { section: "Group Personal Accident", benefit: "Simple Fracture due to Accident: Arm, Elbow, Wrist or Ribs", pays: "percent", value: 25, percentOf: "fixed_amount", baseAmount: 5000, baseQuote: "% of S$5,000", quote: marked ? "#\nArm , Elbow, Wrist or Ribs 25%" : armLine }
       : { section: "Simple Fracture due to Accident", benefit: "Arm, Elbow, Wrist or Ribs", pays: "percent", value: 25, percentOf: "other", quote: armLine })] } as never);
   const key = coverKeyOf({ product, cover: product, plan: null, riderOf: null });
   const links = [...a.benefits.map((x) => sectionKeyOf(DOC, x)), ...b.benefits.map((x) => sectionKeyOf(DOC2, x))].map((section) => ({ section, cover: key, why: "the scheme's benefits" }));
@@ -107,6 +108,44 @@ test("live shape: the two documents' kinds side by side, S$1,250 worked out from
   const said = answer(h, "It was a simple fracture.", [/Other Fracture\)/], null, ["Rowan broke his arm in an accident and was in hospital for 5 days. What can he claim?"]);
   assert.deepEqual(said.amounts, ["S$1,250"]);
   assert.doesNotMatch(said.question, /Which kind/);
+});
+test("launch pass 22 Dec: a row whose name prints no kind takes the kind its page prints above its table", () => {
+  const h = twoDocuments(false, false, true);
+  const arm = h.rows.find((r) => r.benefit === "Arm, Elbow, Wrist or Ribs" && r.section === "Insurance Benefits (continued)");
+  assert.ok(arm, h.rows.map((r) => `${r.section}: ${r.benefit}`).join(" | "));
+  const first = "Rowan broke his arm in an accident and was in hospital for 5 days. What can he claim?";
+  const a = answer(h, first, [/Other Fracture\)/], "When did the accident happen, and was an ambulance used?");
+  assert.deepEqual(a.amounts, ["S$1,250", "S$120,000"]);
+  assert.ok(a.points.some((p) => /Arm, Elbow, Wrist or Ribs: this amount is for what the policy calls "Simple Fracture"/.test(p)), a.points.join(" | "));
+  assert.match(a.question, /Which kind of fracture did Rowan Hartley have: "Simple Fracture" or "Other Fracture"\?/);
+  for (const reply of ["It was a simple fracture.", "Simple"]) {
+    const said = answer(h, reply, [/Other Fracture\)/, /^Insurance Benefits \(continued\): Arm/], null, [first]);
+    assert.deepEqual(said.amounts, ["S$1,250"], reply);
+  }
+  const other = answer(h, "It was an other fracture.", [/Other Fracture\)/, /^Insurance Benefits \(continued\): Arm/], null, [first]);
+  assert.deepEqual(other.amounts, ["S$120,000"]);
+});
+test("kindAbove: the nearest heading naming one kind; two kinds, a bare fracture line or no line settle nothing", () => {
+  const page = (above: string[]) => [...above, "Schedule\tCompensation", "Hip\t75%", "Arm , Elbow, Wrist or Ribs\t25%"].join("\n");
+  assert.equal(kindAbove(page(["Simple Fracture Benefit Limit: S$5,000"]), "Arm , Elbow, Wrist or Ribs\t25%"), "simple");
+  assert.equal(kindAbove(page(["\u2022\tCompound Fracture due to Accident"]), "#\nArm, Elbow, Wrist or Ribs 25%"), "compound");
+  assert.equal(kindAbove(page(["Simple Fracture due to Accident", "Other Fracture means a fracture that is not a Simple Fracture."]), "Arm , Elbow, Wrist or Ribs\t25%"), null);
+  assert.equal(kindAbove(page(["Simple Fracture due to Accident", "Fracture Benefit"]), "Arm , Elbow, Wrist or Ribs\t25%"), null);
+  assert.equal(kindAbove(page(["Simple Fracture due to Accident", "Hip (Other Fracture)\t30%"]), "Arm , Elbow, Wrist or Ribs\t25%"), "simple");
+  assert.equal(kindAbove(page(["Simple Fracture due to Accident", ...Array(12).fill("Wording line")]), "Arm , Elbow, Wrist or Ribs\t25%"), null);
+  assert.equal(kindAbove(page(["Simple Fracture due to Accident"]), "Leg 40%"), null);
+  // The same bone line under two tables (Critic MED, TE2 HIGH on #1110): no kind, in either order.
+  for (const tables of [["\u2022 Simple Fracture due to Accident", "Arm 25%", "\u2022 Other Fracture", "Arm 25%"], ["Other Fracture Benefit Limit: S$120,000", "Skull 25%", "Simple Fracture Benefit Limit: S$5,000", "Skull 25%"]]) {
+    assert.equal(kindAbove(tables.join("\n"), tables[1]), null, tables.join(" / "));
+    assert.equal(kindAbove(tables.join("\n"), "Arm , Elbow"), null);
+  }
+  // Another benefit's heading ends the search (TE2 MED); a list of kinds with their own figures is not a heading (Critic LOW).
+  assert.equal(kindAbove(["Simple Fracture Benefit Limit: S$5,000", "Arm 25%", "Dislocation Benefit Limit: S$3,000", "Shoulder 20%"].join("\n"), "Shoulder 20%"), null);
+  assert.equal(kindAbove(["Simple Fracture Benefit Limit: S$5,000", "Arm 25%", "Dislocation Benefit Limit: S$3,000", "Shoulder 20%"].join("\n"), "Arm 25%"), "simple");
+  assert.equal(kindAbove(["Simple Fracture\t5,000", "Other Fracture\t120,000", "Arm, Elbow\t25%"].join("\n"), "Arm, Elbow\t25%"), null);
+  // TE2 on #1110: another treatment's heading ends it; a grouping of body parts does not.
+  assert.equal(kindAbove(["Simple Fracture Benefit Limit: S$5,000", "Arm 25%", "Outpatient Treatment", "Physiotherapy 10%"].join("\n"), "Physiotherapy 10%"), null);
+  assert.equal(kindAbove(["Simple Fracture Benefit Limit: S$5,000", "Upper limbs", "Arm 25%"].join("\n"), "Arm 25%"), "simple");
 });
 test("a settled kind is for this injury and person only, and is taken back by any doubt or other kind (Critic on #520)", () => {
   const M = ["Rowan Hartley", "Amy Hartley-Lim", "Charmaine Ong", "Desmond Tan"];
@@ -266,9 +305,15 @@ test("one kind printed only: the amount as before", () => {
   const h = household([OTHER.replace("(Other Fracture)", "")], [ben({ section: "Fracture", benefit: "Arm, Elbow, Wrist or Ribs", pays: "percent", value: 20, percentOf: "sum_insured", quote: OTHER.replace("(Other Fracture)", "") })]);
   assert.deepEqual(answer(h, "Rowan broke his arm. What can he claim?", [/Arm/]).amounts, ["S$120,000"]);
 });
-test("the model's own question is kept", () => {
+test("the kind of fracture is asked before another question (launch pass 22 Dec); a model question about the kind is kept", () => {
+  // Was (until 22 Dec): the model's own question was kept. The kind decides between the amounts shown, so it is asked first.
   const a = answer(both(), "Rowan broke his arm in an accident. What can he claim?", [/Other Fracture/], "Was Rowan admitted to hospital?");
-  assert.match(a.question, /admitted/);
+  assert.match(a.question, /^Which kind of fracture did Rowan Hartley have/);
+  const own = answer(both(), "Rowan broke his arm in an accident. What can he claim?", [/Other Fracture/], "Was Rowan's fracture simple, or another kind?");
+  assert.equal(own.question, "Was Rowan's fracture simple, or another kind?");
+  // No kinds waiting: the model's question stands.
+  const settled = answer(both(), "It was a simple fracture.", [/Other Fracture/], "Was Rowan admitted to hospital?", ["Rowan broke his arm in an accident. What can he claim?"]);
+  assert.match(settled.question, /admitted/);
 });
 
 console.log(`fracture-kind: ${passed} passed, ${failures.length} failed`);

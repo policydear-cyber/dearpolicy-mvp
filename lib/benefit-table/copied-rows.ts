@@ -18,18 +18,50 @@ type Rowish = {
   fromDay?: number | null; maxDays?: number | null; qualifier?: string | null; perUnit?: string; percent?: number | null;
   base?: number | null; percentOf?: string | null; holding?: string; coverLine?: boolean; notInForce?: string;
   childLimit?: unknown; childNote?: unknown; valueAt?: unknown; combinedLimit?: boolean; fromSettings?: boolean;
-  section?: string | null; column?: string | null; repeatedAt?: number[]; source: Source;
+  section?: string | null; column?: string | null; repeatedAt?: number[]; product?: string; cover?: string; source: Source;
 };
 
 const words = (s: string | null | undefined) => (s ?? "").toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
 
 /** Everything a household reads about the row except where it is printed and its conditions. */
-const identity = (r: Rowish) => JSON.stringify([r.personId, r.coverKey, r.holding ?? null, words(r.benefit), r.pays ?? null, r.figure,
+const identity = (r: Rowish) => JSON.stringify([r.personId, r.coverKey, r.holding ?? null, words(r.benefit), r.pays ?? null, figureRead(r.figure),
   r.fromDay ?? null, r.maxDays ?? null, words(r.qualifier), words(r.perUnit), r.percent ?? null, r.base ?? null, r.percentOf ?? null,
   r.notInForce ?? null, r.childLimit ?? null, r.childNote ?? null, r.valueAt ?? null, r.combinedLimit ?? false, r.fromSettings ?? false]);
 
-/** Two printed headings that differ ("Inpatient" and "Accident") may be two benefits of one name: never one row. */
-const samePlace = (a: Rowish, b: Rowish) => (['section', 'column'] as const).every((k) => !a[k] || !b[k] || words(a[k]) === words(b[k]));
+/** The figure as the household reads it: a worked amount's `how` also says where it was printed ("printed with it on p4"),
+ * which two copies never share (live recheck 22 Dec: the fold did nothing), and its share and base are compared on their own. */
+function figureRead(figure: unknown): unknown {
+  if (!figure || typeof figure !== "object" || (figure as { kind?: unknown }).kind !== "worked_out") return figure;
+  const f = figure as Record<string, unknown>;
+  // Only the "(printed with it on p4)" / "(…, Benefit Summary p1)" place marks go; every other word of the working stays.
+  return { ...f, how: String(f.how ?? "").replace(/\s*\([^()]*\bp\d+\)/g, "") };
+}
+
+/** Words of a section heading that place a row: not its cover's or product's own words, benefit numbering or stock words;
+ * a letter or number after "Section", "Part", "Option" or "Plan" is kept with it ("section a"). */
+const STOCK = new Set(["benefit", "benefits", "schedule", "summary", "table", "of", "the", "and", "insurance", "cover", "coverage", "continued"]);
+const NAMES_A_PLACE = new Set(["section", "part", "option", "plan"]);
+const placeWords = (r: Rowish) => {
+  const own = new Set(words(`${r.product ?? ""} ${r.cover ?? ""} ${r.coverKey}`).split(" "));
+  const ws = words(r.section).split(" ").filter(Boolean);
+  const out = new Set<string>();
+  ws.forEach((w, i) => {
+    if (NAMES_A_PLACE.has(w)) { const next = ws[i + 1]; out.add(next && /^(?:\d+|[a-z])$/.test(next) ? `${w} ${next}` : w); return; }
+    if (NAMES_A_PLACE.has(ws[i - 1] ?? "") && /^(?:\d+|[a-z])$/.test(w)) return;
+    if (!own.has(w) && !STOCK.has(w) && !/^(?:\d+|[a-z])$/.test(w)) out.add(w);
+  });
+  return out;
+};
+/** Two copies stand in the same place when their headings place them alike: the same placing words, or none on either
+ * ("BENEFIT 1: GROUP TERM LIFE" and "Group Term Life"). "due to Accident" and "due to Illness", "Accident" and "Infectious
+ * Disease Extension", "Section A" and "Section B" are two places, so two benefits of one name (TE2 on #1112). A copy whose
+ * reading kept no heading at all says nothing about its place. A plan column always counts. */
+const samePlace = (a: Rowish, b: Rowish) => {
+  if (a.column && b.column && words(a.column) !== words(b.column)) return false;
+  if (!words(a.section) || !words(b.section)) return true;
+  const x = placeWords(a), y = placeWords(b);
+  return x.size === y.size && [...x].every((w) => y.has(w));
+};
 
 export function foldCopiedRows<R extends Rowish>(rows: R[]): (R & { alsoPrintedIn?: Source[] })[] {
   // Each group of rows that read alike is decided once, over every row, whatever order they were read in.

@@ -52,7 +52,7 @@ function apiRoutes(): string[] {
   return out.sort();
 }
 
-const SIGN_IN_PAGES = new Set(["/login", "/signup", "/reset-password", "/privacy",
+const SIGN_IN_PAGES = new Set(["/login", "/signup", "/reset-password", "/privacy", "/terms",
   // 18 Nov: the emailed-link page (lib/auth/email-link.ts); it signs the visitor in as its first step, like the callback.
   "/confirm"]);
 const PUBLIC_PAGES = ["/", "/learn", "/learn/making-a-claim", "/learn/sg-medishield-life", "/learn/terms", "/learn/no-such-guide"];

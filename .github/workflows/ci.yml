@@ -256,10 +256,14 @@ jobs:
       - name: A figure printed with a capital P peso mark is printed money
         run: npm run documents:peso-mark-test
 
+      - name: A wording titled Policy Provisions is not filed as a schedule
+        run: npm run documents:wording-title-test
       - name: The chat checker reads a figure after the peso mark P as pesos
         run: npm run chat:peso-mark-chat-test
       - name: A shared link shows the large preview image
         run: npm run public-site:share-preview-test
+      - name: The terms of use are ready and stay unpublished with the privacy notice
+        run: npm run privacy:terms-test
       - name: A renewal's earlier schedule is not listed as a second policy
         run: npm run policies:renewed-earlier-test
       - name: Documents says which schedule a renewal replaced
@@ -285,6 +289,8 @@ jobs:
         run: npm run benefit-table:checked-store-test
       - name: A table printed again or a flat running total is one row (negative controls)
         run: npm run benefit-table:repeated-rows-test
+      - name: A fracture row's kind, from its name or the heading above its table, decides its amount
+        run: npm run benefit-table:fracture-kind-test
       - name: One benefit printed again in another document of the same cover is one row
         run: npm run benefit-table:copied-rows-test
       - name: A cover's age for waiting periods comes from a printed start date, never an as-of date; a recent start on any copy still holds it

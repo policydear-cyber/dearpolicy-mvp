@@ -46,11 +46,11 @@ const operatorNav: NavItem[] = [
 ];
 
 /** Pages a signed-out person uses; no sign-out control there. */
-// /privacy is public and read before signing in, so it gets no app navigation and no Sign out button.
+// /privacy and /terms are public and read before signing in, so it gets no app navigation and no Sign out button.
 // /confirm is where an emailed link lands, before this browser is signed in (lib/auth/email-link.ts).
-const SIGNED_OUT_PATHS = new Set(["/login", "/signup", "/reset-password", "/privacy", "/confirm"]);
+const SIGNED_OUT_PATHS = new Set(["/login", "/signup", "/reset-password", "/privacy", "/terms", "/confirm"]);
 /** Signed in, but with no household to navigate. */
-const NO_NAV_PATHS = new Set(["/household/deleted", "/privacy"]);
+const NO_NAV_PATHS = new Set(["/household/deleted", "/privacy", "/terms"]);
 
 /** Ends the Supabase session on the server (which clears the session
  * cookie), then leaves for the sign-in page. Navigates even if the request
@@ -97,7 +97,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
   const publicView = !signedIn && isPublicView(pathname);
   // Signed out on sign-in, sign-up or reset password: the landing page's top bar, not an empty sidebar. Frame only,
   // like publicView: middleware.ts still decides who may open the page.
-  const authFrame = !signedIn && SIGNED_OUT_PATHS.has(pathname) && pathname !== "/privacy";
+  const authFrame = !signedIn && SIGNED_OUT_PATHS.has(pathname) && pathname !== "/privacy" && pathname !== "/terms";
   // Light is the brand default. The person's choice is kept in this browser
   // and applied before first paint by the small script in layout.tsx.
   const [theme, setTheme] = useState<Theme>("light");
@@ -157,7 +157,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
   const titled = [...items].sort((a, b) => b.href.length - a.href.length).find((item) => item.href !== "/" && isActive(item.href))
     ?? (pathname === "/" && items.length ? items[0] : null);
   // Pages reached through another menu item still name themselves in the browser tab.
-  const ownTitles: Record<string, string> = { "/login": "Sign in", "/signup": "Create your account", "/reset-password": "Reset password", "/privacy": "Privacy", "/confirm": "Confirm",
+  const ownTitles: Record<string, string> = { "/login": "Sign in", "/signup": "Create your account", "/reset-password": "Reset password", "/privacy": "Privacy", "/terms": "Terms of use", "/confirm": "Confirm",
     "/ledger": "Coverage", "/schedule": "Benefits", "/coverage": "Coverage", "/family": "People", "/usage": "Plan usage", "/claims": "Past events" };
   const pageName = ownTitles[pathname] ?? titled?.label;
   const pageTitle = pageName ? `${pageName} · DearPolicy` : "DearPolicy";

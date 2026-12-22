@@ -1,4 +1,5 @@
 import type { PdfPage } from "@/lib/documents/pdf";
+import { printsParticulars, wordingTitled, withoutSchedulePointers } from "@/lib/documents/wording-heading";
 import type { PolicyExtraction } from "@/lib/ai/extract-policy";
 import { OWN_FIGURE_CHECKS, specimenPage } from "@/lib/documents/own-figure";
 import { NON_COVER_ROLES, correspondenceRole, schedulePage, statusNotice, statusNoticeRole } from "@/lib/documents/messy";
@@ -248,7 +249,10 @@ export function deterministicDocumentRole(pages: PdfPage[], modelRole: PolicyExt
   // person's name is a schedule (personalDocumentTitle, above).
   const summary = summaryTitle(pages);
   if (summary) return summary;
-  if (/policy schedule|schedule of insurance/.test(text) && /(policy number|sum assured|premium|insured)/.test(text)) return "personal_schedule" as const;
+  // A wording whose own heading says so ("Policy Provisions 保單條款") is the wording, though its clauses name "the person
+  // named in the Policy Schedule"; a schedule mentioned only from inside a sentence names another document (TE2 on PR 1107).
+  if (wordingTitled(fullText(pages, 1).split(/\n/).slice(0, 8), fullText(pages).split(/\n/)) && !printsParticulars(fullText(pages))) return "policy_wording" as const;
+  if (/policy schedule|schedule of insurance/.test(withoutSchedulePointers(text)) && /(policy number|sum assured|premium|insured)/.test(text)) return "personal_schedule" as const;
   // A policy pack (cover letter, then "SCHEDULE PAGE" with the policy number and the life insured, then the contract and
   // its endorsement clauses) is the policy: the word "endorsement" in its wording does not make it one.
   if (schedulePage(pages) != null) return "personal_schedule" as const;
