@@ -198,6 +198,8 @@ jobs:
         run: npm run documents:household-currency-test
       - name: A premium printed under a table heading that says "premium" is kept by the fact check
         run: npm run documents:premium-heading-test
+      - name: An end date printed after the age the cover runs to ("Cover ends at age 65 (14 June 2052)") is kept
+        run: npm run documents:end-at-age-test
       - name: A letterhead insurer is never a line of a table, or a person's label such as "Life Assured:"
         run: npm run documents:letterhead-insurer-test
       - name: Plans (Free, Plus, Family) limits, Stripe webhook and pricing section (PGlite, fake Stripe)
