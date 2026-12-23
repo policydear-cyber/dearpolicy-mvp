@@ -558,6 +558,8 @@ jobs:
         run: npm run policies:named-as-for-test
       - name: A plain life cover label is Death cover; "care" is never motor cover
         run: npm run policies:life-category-test
+      - name: An accident-only medical benefit is personal accident cover, never Outpatient
+        run: npm run policies:accident-not-outpatient-test
       - name: A named person's policy of the wrong kind ("Ann's accident policy pays S$400,000") is refused like "your"
         run: npm run chat:named-kind-gate-test
       - name: Phone tap targets (Coverage tabs and rows, Learn chips, Yearly/Monthly toggle are 44px)

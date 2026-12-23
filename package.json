@@ -187,6 +187,7 @@
     "policies:report": "node --import tsx scripts/policy-linkage-report.ts",
     "policies:amendment-title-test": "node --import tsx scripts/policies/amendment-title-test.ts",
     "policies:cut-name-test": "node --import tsx scripts/policies/cut-name-test.ts",
+    "policies:accident-not-outpatient-test": "node --import tsx scripts/policies/accident-not-outpatient-test.ts",
     "policies:life-category-test": "node --import tsx scripts/policies/life-category-test.ts",
     "policies:model-row-shape-test": "node --import tsx scripts/policies/model-row-shape-test.ts",
     "policies:paid-monthly-test": "node --import tsx scripts/policies/paid-monthly-test.ts",
