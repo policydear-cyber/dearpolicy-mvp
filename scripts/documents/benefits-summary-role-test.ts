@@ -28,6 +28,6 @@ const GUIDE = "\nYour flexible benefits explained\nPersonal Accident: up to S$10
 assert.equal(role("Flexible Benefits Summary 2026", "certificate", GUIDE), "benefit_guide", "no particulars: no certificate, the guide its title names"); n++;
 assert.equal(role("Flexible Benefits Summary 2026", "benefit_guide", GUIDE), "benefit_guide", "a guide stays a guide"); n++;
 // TE2 round 85 #1 pin: a guide, booklet or highlights title with particulars keeps no personal kind.
-for (const title of ["Employee Benefits Guide", "Flexible Benefits Booklet", "Benefits Highlights 2026", "Benefits Summary Guide"]) { assert.ok(!["certificate", "personal_schedule"].includes(String(role(title))), title); n++; }
+for (const title of ["Employee Benefits Guide", "Flexible Benefits Booklet", "Benefits Highlights 2026", "Benefits Summary Guide", "Annual Benefit Summary", "Annual Benefits Summary 2025", "Group Policy Benefits Summary"]) { assert.ok(!["certificate", "personal_schedule"].includes(String(role(title))), title); n++; }
 for (const title of ["Benefits Summary - Premium Receipt", "Benefits Summary - Renewal Notice", "Benefits Summary - Endorsement"]) { assert.equal(role(title), null, title); n++; }
 console.log(`benefits-summary-role-test: ${n} passed`);

@@ -632,9 +632,10 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   // and a personal reading stands (TE2 round 121 #1, as r85 #1: the person's accident cover was lost with the role).
   // Only the benefits-summary kind; a receipt, renewal, endorsement, product summary, brochure or wording title still decides.
   // Only a summary ("Flexible Benefits Summary", "Summary of Benefits"): a guide, booklet, highlights or table titled so with
-  // a person's particulars stays refused (TE2 round 85 #1 pins "Employee Benefits Guide").
+  // a person's particulars stays refused (TE2 round 85 #1 pins "Employee Benefits Guide"), and so do a yearly summary (a
+  // statement) and a group or master policy's summary, whose plan amounts are no one member's (Critic on PR 1302).
   const summaryTitle = (() => { const head = linesWithoutContents(docPages).slice(0, 6).join("\n");
-    return /\bbenefits?\s+summar(?:y|ies)\b|\bsummary\s+of\s+benefits\b/i.test(head) && !/\b(?:guide|booklet|highlights|brochure|handbook|table|schedule\s+of\s+benefits)\b/i.test(head); })();
+    return /\bbenefits?\s+summar(?:y|ies)\b|\bsummary\s+of\s+benefits\b/i.test(head) && !/\b(?:guide|booklet|highlights|brochure|handbook|table|schedule\s+of\s+benefits|annual|yearly|group\s+policy|master\s+policy)\b/i.test(head); })();
   const personSummary = PERSONAL_ROLES.has(role) && titled.has("benefit_guide") && summaryTitle
     && (particulars || (coverNumbered && (labelledInsured(fullText, insuredNames) || takafulNamed(fullText, insuredNames, false))));
   if (personSummary) titled.delete("benefit_guide");
