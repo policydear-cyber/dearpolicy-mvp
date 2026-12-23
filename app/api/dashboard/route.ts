@@ -163,7 +163,7 @@ export async function GET(request:NextRequest){
       for(const category of COVERAGE_CATEGORIES){
         const rows=tileRows(categoryRows(category,person?.rows??[],person?.name));
         const printedLines=selected.filter(x=>x.category===category).map(x=>({name:x.productName??"Policy",benefit:x.benefit,amount:x.amount,currency:x.currency,documentIds:coverageRows.rows.filter(r=>r.policy_key===x.policyKey&&normalizeCoverageCategory(r.category)===category).map(r=>r.policy_id)}));
-        const lines=printedLines.filter(l=>!lineNotInForce(category,l.documentIds,person?.rows??[],person?.name));
+        const lines=printedLines.filter(l=>!lineNotInForce(category,l.documentIds,person?.rows??[],person?.name,l.amount,l.currency));
         // Every schedule line of this kind is for cover the schedule marks not in force, and no row in force is of this kind:
         // the tile built from those lines above is taken back (TE pr725 F3: the person's only cover of a kind, lapsed, still
         // showed as covered with its sum). A whole-policy kind held by another cover in force is still added below (Critic).

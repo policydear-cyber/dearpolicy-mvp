@@ -449,10 +449,24 @@ export function tileWithoutLeftOut<P extends { name: string }>(tile: { parts?: P
 /** Whether a schedule line of this category is for cover the person's table marks not in force: its documents hold table
  * rows of the category, and every one of them is of a cover whose own schedule row prints such a status. A line whose
  * document also holds a cover of the category in force, or no table row of it at all, still counts (TE pr725 F1a). */
-export function lineNotInForce<T extends SummaryRow & CoverNames & { source?: { documentId?: string | null } | null }>(category: string, documentIds: (string | null)[], rows: T[], who?: string | null): boolean {
+export function lineNotInForce<T extends SummaryRow & CoverNames & { source?: { documentId?: string | null } | null }>(category: string, documentIds: (string | null)[], rows: T[], who?: string | null, amount?: number | null, currency?: string | null): boolean {
   const docs = new Set(documentIds.filter(Boolean));
-  const own = categoryRowsPrinted(category, rows, who).filter((r) => !!r.source?.documentId && docs.has(r.source.documentId));
-  return own.length > 0 && own.every((r) => !!r.notInForce);
+  const onDocs = (r: T) => !!r.source?.documentId && docs.has(r.source.documentId);
+  const own = categoryRowsPrinted(category, rows, who).filter(onDocs);
+  if (own.length > 0 && own.every((r) => !!r.notInForce)) return true;
+  // A line's own figure, when the table rows of its documents that print that figure, of any kind, are all of a cover
+  // marked not in force: it is that cover's line (a lapsed rider's own sum on a plan whose base is in force), so it is left
+  // out too (live check 23 Dec: a "Manual Lapse" rider still named and counted on Home and its cover page). Only where every
+  // row of the line's kind on those documents is either marked or in force with another printed figure: a base whose row
+  // prints a multiple, a share or no figure, or holds no row of the kind, may be the line's own cover, and a figure in
+  // another currency is another figure (Critic, PR 1218).
+  if (amount == null || !Number.isFinite(amount) || amount <= 0) return false;
+  const known = (r: T) => r.figure.kind === "printed" || r.figure.kind === "worked_out";
+  const sameCurrency = (r: T) => !currency || !(r.figure as { currency?: string | null }).currency || (r.figure as { currency?: string | null }).currency === currency;
+  const isLine = (r: T) => known(r) && Math.abs((r.figure as { amount: number }).amount - amount) < 0.005 && sameCurrency(r);
+  const same = rows.filter((r) => onDocs(r) && isLine(r));
+  if (!same.length || !same.every((r) => !!r.notInForce)) return false;
+  return own.length > 0 && own.every((r) => !!r.notInForce || (known(r) && !isLine(r)));
 }
 
 /** The names a row carries of the cover it belongs to. Travel cover is a whole policy, not a benefit name: trip
