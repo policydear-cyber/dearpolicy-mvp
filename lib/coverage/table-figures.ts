@@ -449,7 +449,7 @@ export function tileWithoutLeftOut<P extends { name: string }>(tile: { parts?: P
 /** Whether a schedule line of this category is for cover the person's table marks not in force: its documents hold table
  * rows of the category, and every one of them is of a cover whose own schedule row prints such a status. A line whose
  * document also holds a cover of the category in force, or no table row of it at all, still counts (TE pr725 F1a). */
-export function lineNotInForce<T extends SummaryRow & CoverNames & { source?: { documentId?: string | null } | null }>(category: string, documentIds: (string | null)[], rows: T[], who?: string | null, amount?: number | null, currency?: string | null): boolean {
+export function lineNotInForce<T extends SummaryRow & CoverNames & { source?: { documentId?: string | null; excerpt?: string | null } | null }>(category: string, documentIds: (string | null)[], rows: T[], who?: string | null, amount?: number | null, currency?: string | null, evidence?: string | null): boolean {
   const docs = new Set(documentIds.filter(Boolean));
   const onDocs = (r: T) => !!r.source?.documentId && docs.has(r.source.documentId);
   const own = categoryRowsPrinted(category, rows, who).filter(onDocs);
@@ -466,6 +466,16 @@ export function lineNotInForce<T extends SummaryRow & CoverNames & { source?: { 
   const isLine = (r: T) => known(r) && Math.abs((r.figure as { amount: number }).amount - amount) < 0.005 && sameCurrency(r);
   const same = rows.filter((r) => onDocs(r) && isLine(r));
   if (!same.length || !same.every((r) => !!r.notInForce)) return false;
+  // The line was read from that very row: its printed words, figure included, are the marked row's own words on the page
+  // ("AccidentDeath&DismembermentIII  Manual Lapse  10,000.00"). Then it is that cover's line whatever kind the table
+  // read the row under (live recheck 23 Dec of PR 1218: a rider name with no spaces was read under no kind, so its line
+  // stayed counted and named on Home and its cover page).
+  const words = (t: string | null | undefined) => (t ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  const said = words(evidence);
+  if (said.length >= 12 && /\d/.test(said)) {
+    const tied = rows.filter((r) => onDocs(r) && words(r.source?.excerpt).includes(said));
+    if (tied.length && tied.every((r) => !!r.notInForce && isLine(r))) return true;
+  }
   return own.length > 0 && own.every((r) => !!r.notInForce || (known(r) && !isLine(r)));
 }
 
