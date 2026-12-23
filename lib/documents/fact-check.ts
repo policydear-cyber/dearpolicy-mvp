@@ -818,7 +818,14 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   });
 
   let documentRole = opts.roleFromReader ? plausibleRole(raw.documentRole, fullText, pages, [insurer, productName, ...productsMentioned], people.map((p) => p.name)) : raw.documentRole;
-  if (documentRole !== raw.documentRole) {
+  // The two personal kinds are close: a group "Benefit Statement", "Confirmation of Cover" or "Enrolment Confirmation" read
+  // as a certificate, or a "Certificate of Insurance" read as a schedule, failed its kind and lost every cover (TE2 round 85
+  // #1). The other personal kind is taken when its own wording supports it; never a reference or payment kind here.
+  const OTHER_PERSONAL: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, NonNullable<PolicyExtraction["documentRole"]>>> = { certificate: "personal_schedule", personal_schedule: "certificate" };
+  const otherPersonal = raw.documentRole ? OTHER_PERSONAL[raw.documentRole] : undefined;
+  if (opts.roleFromReader && documentRole == null && otherPersonal
+    && plausibleRole(otherPersonal, fullText, pages, [insurer, productName, ...productsMentioned], people.map((p) => p.name)) === otherPersonal) documentRole = otherPersonal;
+  if (documentRole !== raw.documentRole && !(otherPersonal && documentRole === otherPersonal)) {
     dropped.push("a document type its own wording does not support");
     // Round 13: replaced only by the one kind of REFERENCE document its title names ("Employee Benefits
     // Booklet"): a role that never confers personal cover. A personal role is never assigned here.

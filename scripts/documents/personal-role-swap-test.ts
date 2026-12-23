@@ -1,0 +1,34 @@
+/** TE2 round 85 #1: a group "Benefit Statement", "Confirmation of Cover", "Member Benefit Statement" or "Enrolment
+ * Confirmation" the reader called a certificate, and a "Certificate of Insurance" it called a schedule, failed that kind,
+ * so the document lost its role and every cover (a group life of 36 x salary got no tile). When one personal kind fails and
+ * the other personal kind's own wording supports it, the other is kept. Never a payment or reference kind, and never when
+ * neither personal kind fits. Made-up text; pure.
+ *   node --import tsx scripts/documents/personal-role-swap-test.ts */
+import assert from "node:assert/strict";
+import { factCheckExtraction } from "@/lib/documents/fact-check";
+import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
+
+const reading = (role: "certificate" | "personal_schedule") => PolicyExtractionSchema.parse({
+  documentType: null, documentRole: role, documentNotes: [], insurer: "Harbourline Insurance (fictitious)", productName: null, productsMentioned: [],
+  policyNumber: "GTL-22071", groupPolicyNumber: null, policyType: "Life", policyholder: null, personalCoverageConfirmed: true, startDate: null, renewalOrExpiryDate: null,
+  insuredPeople: [], referenceCoverages: [], premium: { amount: null, currency: null, frequency: null }, paymentRecords: [], keyExclusions: [], waitingPeriods: [], deductiblesAndCoinsurance: [], riders: [],
+});
+const BODY = "\nPolicy No: GTL-22071\nInsured Person: Benjamin Wong\nDeath benefit: 36 x monthly salary, capped at S$500,000";
+const role = (title: string, read: "certificate" | "personal_schedule") => {
+  const out = factCheckExtraction(reading(read), [{ pageNumber: 1, text: "Harbourline Insurance (fictitious)\n" + title + BODY }], { roleFromReader: true });
+  return [out.extraction.documentRole, out.dropped.includes("a document type its own wording does not support")];
+};
+let n = 0;
+for (const title of ["Group Term Life - Benefit Statement", "Confirmation of Cover", "Member Benefit Statement", "Flexible Benefits - Enrolment Confirmation"]) {
+  assert.deepEqual(role(title, "certificate"), ["personal_schedule", false], title); n++;
+}
+assert.deepEqual(role("Group Term Life - Certificate of Insurance", "personal_schedule"), ["certificate", false]); n++;
+// Unchanged: a kind that fits stays; a receipt or a guide never becomes a personal kind.
+assert.deepEqual(role("Group Term Life - Certificate of Insurance", "certificate"), ["certificate", false]); n++;
+assert.deepEqual(role("Group Term Life - Premium Receipt", "certificate"), [null, true]); n++;
+assert.deepEqual(role("Employee Benefits Guide", "certificate"), [null, true]); n++;
+assert.deepEqual(role("Employee Benefits Guide", "personal_schedule"), [null, true]); n++;
+// With no particulars printed, neither personal kind fits.
+const bare = factCheckExtraction(reading("certificate"), [{ pageNumber: 1, text: "Harbourline Insurance (fictitious)\nConfirmation of Cover\nDeath benefit: 36 x monthly salary" }], { roleFromReader: true });
+assert.equal(bare.extraction.documentRole, null); n++;
+console.log(`personal-role-swap-test: ${n} passed`);

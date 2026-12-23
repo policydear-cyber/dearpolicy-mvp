@@ -292,6 +292,8 @@ jobs:
         run: npm run policies:shared-premium-lines-test
       - name: A takaful certificate is a personal certificate
         run: npm run documents:takaful-labels-test
+      - name: A personal document that fails one personal kind keeps the other when its wording supports it
+        run: npm run documents:personal-role-swap-test
       - name: Reading failure reason said once reads plural
         run: npm run format:reason-plural-test
       - name: A document that starts on page 2 of 4 says it is part of one
