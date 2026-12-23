@@ -39,6 +39,12 @@ async function main() {
     assert.equal(rolePremiumPayer(cert("Jason Lim Wei (employee): up to S$40,000 a year"), ["Jason Lim Wei"]), "employer");
     assert.equal(rolePremiumPayer(cert("Jason Lim Wei (employee): up to S$40,000 a year"), ["Michelle Tan Hui"]), null, "the spouse row is no employee");
   });
+  await test("P9 a dependant printed as the insured member, or a table row with two people, is never the employee (Critic, PR 1296)", () => {
+    const lines = "Employee premium: paid by the employer\nSpouse premium: S$612 a year";
+    assert.equal(rolePremiumPayer(`Insured Member: Amy Lim\nRelationship to employee: Spouse\n${lines}`, ["Amy Lim"]), null);
+    assert.equal(rolePremiumPayer(`Jason Lim  Employee\tAmy Lim  Member (Dependant)\n${lines}`, ["Amy Lim"]), null);
+    assert.equal(rolePremiumPayer(`Insured Member: Amy Lim (Spouse)\n${lines}`, ["Amy Lim"]), null);
+  });
   await test("P7 member and staff labels too", () => assert.equal(rolePremiumPayer("Member: Ana Reed\nMember premium: fully borne by your employer.\nChild premium: S$90 a year", ["Ana Reed"]), "employer"));
 
   const url = process.env.DATABASE_URL ?? "";

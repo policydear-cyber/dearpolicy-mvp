@@ -16,16 +16,22 @@ const ROLE_PREMIUM_LINE = new RegExp(String.raw`^[^\S\n]*(?:the[^\S\n]+)?${ROLE}
 const ROLE_EMPLOYER_LINE = new RegExp(String.raw`^[^\S\n]*(?:the[^\S\n]+)?${ROLE}(?:['’]s)?[^\S\n]+(?:own[^\S\n]+)?premium[^\S\n]*(?:[:\-\u2013]|[^\S\n]+is)[^\S\n]*(?:(?:fully|entirely|wholly)[^\S\n]+)?(?:paid|borne|funded)[^\S\n]+(?:in[^\S\n]+full[^\S\n]+|fully[^\S\n]+)?by[^\S\n]+(?:the[^\S\n]+|your[^\S\n]+)?(?:employer|company)[^\S\n]*\.?[^\S\n]*$`, "i");
 const HEDGED_EMPLOYER = /\b(?:employer|company)\b[^\n]{0,80}?\b(?:pays?|paid|bears?|borne|funds?|funded|covers?)\b|\b(?:pays?|paid|borne|funded)\b[^\n]{0,40}?\bby\s+(?:the\s+|your\s+)?(?:employer|company)\b/i;
 const EMPLOYER_HEDGE_WORD = /\b(?:only|first|until|till|probation\w*|subject|during|unless|except|partly|partially|part|portion|share[sd]?|when|if|while|provided|years?|months?|not|half|percent|per\s+cent|up\s+to|caps?|capped|maximum|max)\b|\d\s*%/i;
-const ROLE_LABEL = new RegExp(String.raw`(?:^|\n|\t| {2})[^\S\n]*(?:insured[^\S\n]+)?${ROLE}(?:[^\S\n]+name)?[^\S\n]*[:\-\u2013]?[^\S\n]*(\p{Lu}[^\t\n]{1,80})`, "giu");
+const ROLE_LABEL = new RegExp(String.raw`(?:^|\n|\t| {2})[^\S\n\t]*(?:insured[^\S\n\t]+)?${ROLE}(?:[^\S\n\t]+name)?[^\S\n\t]*[:\-\u2013]?[^\S\n\t]*(\p{Lu}[^\t\n]{1,80})`, "giu");
+/** A relationship printed with an entry ("Amy Lim (Spouse)", "Relationship to employee: Spouse" on the next line) says that
+ * entry is a dependant, not the employee (Critic, PR 1296). */
+const DEPENDANT_WORD = /\b(?:spouse|wife|husband|partner|child(?:ren)?|son|daughter|dependa?ents?|relationship)\b/i;
 
 const ROLE_AFTER_NAME = new RegExp(String.raw`(?:^|\n|\t| {2})[^\S\n]*(\p{Lu}[^()\t\n:]{1,60}?)[^\S\n]*\((?:the[^\S\n]+)?${ROLE}\)`, "giu");
 const words = (s: string) => s.normalize("NFKC").toLowerCase().split(/[^\p{L}\p{N}'’]+/u).filter(Boolean);
 const TITLE = /^(?:mr|mrs|ms|miss|mdm|madam|dr|mx)$/;
 
 /** The people a document prints as the employee: the words after the label, titles dropped. */
-function printedAsRole(text: string): string[][] {
+function printedAsRole(text: string): string[][] | null {
   const out: string[][] = [];
   for (const m of text.matchAll(ROLE_LABEL)) {
+    // A relationship in the entry or on its next line: a dependant printed as the member, so who the employee is is unclear.
+    const next = text.slice((m.index ?? 0) + m[0].length).split("\n")[1] ?? "";
+    if (DEPENDANT_WORD.test(m[1]) || /^[^\S\n]*relationship\b/i.test(next)) return null;
     const value = words(m[1].split(/\s[-–—|]\s|[,;(|\t]| {2}/)[0]);
     while (value.length > 2 && TITLE.test(value[0])) value.shift();
     if (value.length >= 2 && value[0] !== "premium") out.push(value);
@@ -48,6 +54,7 @@ export function rolePremiumPayer(text: string, personNames: string[]): "employer
   // qualifier on that line: nothing is said (Critic LOW, PR 1296).
   if (lines.some((l) => l !== priced[0] && HEDGED_EMPLOYER.test(l) && EMPLOYER_HEDGE_WORD.test(l))) return null;
   const printed = printedAsRole(String(text ?? ""));
+  if (!printed) return null;
   const named = (names: string[]) => names.map(words).filter((n) => n.length >= 2)
     .some((n) => printed.some((v) => v.length >= n.length && n.every((w, i) => v[i] === w) && (v.length === n.length || /^(?:nric|id|no|number|staff|member)$/.test(v[n.length]))));
   if (!named(personNames)) return null;
