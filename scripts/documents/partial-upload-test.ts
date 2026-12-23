@@ -4,12 +4,30 @@
  *   node --import tsx scripts/documents/partial-upload-test.ts */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CONTINUED_SQL, PAGE_MARK_SQL, missingLaterPages, missingLaterPagesLine, partialPage, partialPageLine } from "../../lib/documents/partial-upload";
+import { CONTINUED_SQL, PAGE_MARK_SQL, missingLaterPages, missingLaterPagesLine, pagesOnFileElsewhere, partialPage, partialPageLine } from "../../lib/documents/partial-upload";
 
 let passed = 0; const failures: string[] = [];
 const test = async (name: string, fn: () => void | Promise<void>) => { try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${(e as Error).message}`); } };
 
 async function main() {
+  // A schedule uploaded as two files (TE2 round 117 #1): together they are the whole document, so neither asks for it.
+  await test("a document uploaded in parts: neither part asks for the whole document", async () => {
+    const u = (id: string, first: [number, number] | null, last: [number, number] | null, policy_number: string | null = "OLA-ST-8820416", insurer: string | null = "Orchid Life") =>
+      ({ id, policy_number, insurer, first: first ? { page: first[0], of: first[1] } : null, last: last ? { last: last[0], of: last[1] } : null });
+    assert.deepEqual([...pagesOnFileElsewhere([u("p1", null, [1, 2]), u("p2", [2, 2], [2, 2])])].sort(), ["p1", "p2"]);
+    assert.equal(pagesOnFileElsewhere([u("p1", null, [1, 3]), u("p2", [2, 3], [2, 3])]).size, 0, "page 3 of 3 is still missing");
+    assert.deepEqual([...pagesOnFileElsewhere([u("p1", null, [1, 3]), u("p2", [2, 3], [2, 3]), u("p3", [3, 3], [3, 3])])].sort(), ["p1", "p2", "p3"]);
+    assert.equal(pagesOnFileElsewhere([u("p1", null, [1, 2]), u("p2", [2, 2], [2, 2], "OLA-ST-8820417")]).size, 0, "another policy number");
+    assert.equal(pagesOnFileElsewhere([u("p1", null, [1, 2]), u("p2", [2, 2], [2, 2], "OLA-ST-8820416", "Harbour Mutual")]).size, 0, "another insurer");
+    assert.equal(pagesOnFileElsewhere([u("p1", null, [1, 2], "AB12"), u("p2", [2, 2], [2, 2], "AB12")]).size, 0, "a number too short to name one policy");
+    assert.equal(pagesOnFileElsewhere([u("p1", null, [1, 2], null), u("p2", [2, 2], [2, 2], null)]).size, 0, "no number");
+    assert.equal(pagesOnFileElsewhere([u("p1", null, [1, 2]), u("p2", [2, 4], [2, 4])]).size, 0, "different page counts are different documents");
+    assert.equal(pagesOnFileElsewhere([u("p1", null, [1, 2])]).size, 0, "one part alone");
+    assert.deepEqual([...pagesOnFileElsewhere([u("p1", null, [1, 2]), u("p2", [2, 2], [2, 2], "ola st 8820416", "ORCHID LIFE")])].sort(), ["p1", "p2"], "spacing and case of the number and insurer");
+    const route = readFileSync("app/api/policies/route.ts", "utf8");
+    assert.ok(route.includes("const wholeInParts = pagesOnFileElsewhere(marks);") && route.includes("partial_page: inParts ? null :") && route.includes("missing_pages: inParts ? null :"));
+    assert.ok(route.includes("policy_number: sure ? r.policy_number : null"), "a last mark the page rule set aside is left out");
+  });
   await test("page 2 of 4, nobody's cover: part of a document", () => {
     assert.deepEqual(partialPage(["2", "4"], false), { page: 2, of: 4 });
   });
@@ -51,14 +69,14 @@ async function main() {
     assert.equal(missingLaterPagesLine({ last: 1, of: 2 }, true, "personal_schedule"), "This copy stops at page 1 of 2; later pages may list more cover. Upload the whole document.");
     const route = readFileSync("app/api/policies/route.ts", "utf8");
     assert.match(route, /ORDER BY pg\.page_number DESC LIMIT 1\) AS last_page_mark/);
-    assert.match(route, /missing_pages: missingLaterPages\(last_page_mark, stored_page_count, last_page_continued === true\)/);
+    assert.match(route, /missing_pages: inParts \? null : missingLaterPages\(last_page_mark, stored_page_count, last_page_continued === true\)/);
     const page = readFileSync("app/policies/page.tsx", "utf8");
     assert.match(page, /!policy\.partial_page && policy\.missing_pages && policy\.processing_status === "ready" && !processing && <div className="accuracy-warning compact partial" data-testid="missing-pages">/);
   });
   await test("the route reads the first stored page's mark and the card shows the line", () => {
     const route = readFileSync("app/api/policies/route.ts", "utf8");
     assert.match(route, /regexp_match\(pg\.text,'\$\{PAGE_MARK_SQL\}','i'\) FROM policy_pages pg WHERE pg\.policy_id=p\.id AND pg\.account_id=p\.account_id ORDER BY pg\.page_number LIMIT 1\) AS first_page_mark/);
-    assert.match(route, /partial_page: partialPage\(first_page_mark, rest\.personal_coverage_confirmed\)/);
+    assert.match(route, /partial_page: inParts \? null : partialPage\(first_page_mark, rest\.personal_coverage_confirmed\)/);
     const page = readFileSync("app/policies/page.tsx", "utf8");
     assert.match(page, /policy\.partial_page && policy\.processing_status === "ready" && !processing && <div className="accuracy-warning compact partial" data-testid="partial-page"><span>\{partialPageLine\(policy\.partial_page, canManage\)\}/);
   });

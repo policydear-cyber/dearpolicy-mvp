@@ -17,7 +17,7 @@ import { maskIdentityText } from "@/lib/chat/identity-numbers";
 import { readingCacheReady } from "@/lib/policies/read-failures";
 import { CHOSEN_KEY } from "@/lib/policies/upload-owner";
 import { replacedSchedules } from "@/lib/policies/replaced-schedules";
-import { CONTINUED_SQL, PAGE_MARK_SQL, missingLaterPages, partialPage } from "@/lib/documents/partial-upload";
+import { CONTINUED_SQL, PAGE_MARK_SQL, missingLaterPages, pagesOnFileElsewhere, partialPage } from "@/lib/documents/partial-upload";
 import { COPY_OF_SQL } from "@/lib/documents/copy-of";
 import { APPLICATION_PAPER_SQL } from "@/lib/documents/application-paper";
 import { earlierScheduleSql, oneEachPeriod } from "@/lib/policies/earlier-schedules";
@@ -135,8 +135,19 @@ export async function GET(request: NextRequest) {
         overlays.set(row.policy_id, entry);
       }
       const tableTiers = await loadTableTiers(client, ctx.householdId, result.rows.map((r) => r.id));
+      // A document uploaded in parts ("Page 1 of 2" and "Page 2 of 2" as two files of the same policy): together they are the
+      // whole document, so neither is told to upload it (TE2 round 117 #1). Read from the printed marks, as each part's own note.
+      const marks = result.rows.map((r) => {
+        const first = partialPage(r.first_page_mark, false), last = missingLaterPages(r.last_page_mark, r.stored_page_count, r.last_page_continued === true);
+        const lastMark = r.last_page_mark?.length === 2 && Number(r.last_page_mark[0]) >= 1 && Number(r.last_page_mark[1]) >= Number(r.last_page_mark[0]) ? { last: Number(r.last_page_mark[0]), of: Number(r.last_page_mark[1]) } : null;
+        // A last mark the page rule set aside (a re-paginated pack, a "continued" page) says nothing sure: that upload is left out.
+        const sure = !!lastMark && (lastMark.last === lastMark.of || (!!last && !("continued" in last) && last.last === lastMark.last));
+        return { id: r.id, policy_number: sure ? r.policy_number : null, insurer: r.insurer, first, last: lastMark };
+      });
+      const wholeInParts = pagesOnFileElsewhere(marks);
       return result.rows.map(({ insured_hints, first_page_mark, last_page_mark, last_page_continued, stored_page_count, ...rest }) => {
-        const base = { ...rest, partial_page: partialPage(first_page_mark, rest.personal_coverage_confirmed), missing_pages: missingLaterPages(last_page_mark, stored_page_count, last_page_continued === true) };
+        const inParts = wholeInParts.has(rest.id);
+        const base = { ...rest, partial_page: inParts ? null : partialPage(first_page_mark, rest.personal_coverage_confirmed), missing_pages: inParts ? null : missingLaterPages(last_page_mark, stored_page_count, last_page_continued === true) };
         const columns = tableTiers.get(base.id) ?? [];
         const tierOptions = tierOptionsForDocument({ hints: (insured_hints ?? []).map((h) => h.hint), groupPolicyNumber: base.group_policy_number, policyType: base.policy_type, tableTiers: columns });
         // Who the document names, and as which tier -- used to pre-select.
