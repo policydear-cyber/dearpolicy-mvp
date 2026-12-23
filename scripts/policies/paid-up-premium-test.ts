@@ -22,6 +22,13 @@ for (const t of ["Once premiums are completed, no further premiums are payable."
   "Thank you. Your premium is paid up.", "Your premium payment is now fully paid up. Receipt No 123", "Your account is fully paid up.", "Instalment 3 of 12 is now fully paid up",
   "Payment status: Fully paid", "Policy is now fully paid-up. Rider premium of S$120 a year continues.", "Policy is fully paid-up.\nRider ADB premium: S$96.00 a year",
   "Policy is fully paid-up. Premiums continue to be payable for the Waiver rider.", "Policy is now fully paid-up.\nAmount due: S$96.00", "No premium is payable during the waiver period."]) assert.equal(paid(t), false, t);
+// TE2 round 95 #1: a premium end printed with its date, once past, is no current premium; a coming one still is.
+const TODAY = Date.parse("2026-12-23T00:00:00Z");
+const ended = (text: string) => !!printedPaidUp([{ page: 1, text }], TODAY);
+for (const t of ["Premium term: payable until 15 June 2021 (age 60)", "Paid-up date: 15 June 2021", "Premiums payable until the policy anniversary on 1 May 2025 (age 67).",
+  "Premium payments ceased on 1 March 2020.", "Premium end date: 01/05/2025"]) assert.equal(ended(t), true, t);
+for (const t of ["Premiums payable until 15 June 2031 (age 70)", "Premium end date: 01/05/2030", "Premiums payable until age 65", "Rider premiums payable until 1 May 2025.",
+  "If you stop paying, premiums are payable until 1 May 2025", "Premiums payable until 1 May 2025.\nNext premium due: 1 Jan 2027", "Payment of S$120 paid until 1 May 2025"]) assert.equal(ended(t), false, t);
 assert.equal(leftOutKeepsTotal("paid_up"), true);
 assert.equal(uploadCanHelp(0, 0, [{ why: "paid_up" }]), false);
 assert.equal(tableLeftOutNote([{ name: "Endowment 1976", why: "paid_up" }], new Map(), false), "The total leaves out Endowment 1976: its document prints that it is paid up, with no further premiums due.");

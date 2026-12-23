@@ -11,6 +11,7 @@
  */
 import { printedReinstatement, printedStatus } from "@/lib/chat/policy-status";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
+import { printedDateMatches } from "@/lib/documents/evidence";
 
 const POLICY_LAPSED = /\b(?:this|the|your)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:has\s+)?lapsed\b/i;
 /** A schedule's status field for the policy itself: "Policy status: Lapsed", "Status of policy - Lapsed", "Plan status Lapsed"
@@ -178,15 +179,36 @@ const STILL_DUE = new RegExp([
   String.raw`\bpremiums?\b[^\n.]{0,40}\b(?:continues?|remains?)\b`, String.raw`\bcontinues?\s+to\s+be\s+(?:payable|due|paid)\b`,
   String.raw`\b(?:riders?|supplementary|add-?on)\b[^\n.]{0,60}\bpremium\b[^\n.]{0,30}(?:S\$|\$|\b\d[\d,]*\.\d{2}\b)`,
 ].join("|"), "i");
-export function printedPaidUp(pages: { page: number; text: string }[]): PrintedLapse | null {
+// A premium end printed with its date (TE2 round 95 #1: "Premiums payable until 15 June 2021 (age 60)", "Paid-up date: 15
+// June 2021", "Premiums payable until the policy anniversary on 1 May 2025"): once that day is past, no premium is due now.
+// The date is the first one printed within 60 characters after the words; a premium term with no date says nothing here.
+const PREMIUM_END_DATED = /\b(?:premiums?(?:\s+(?:payments?|term|paying\s+term|payment\s+term))?\s*:?\s*(?:is\s+|are\s+)?(?:payable|paid|due)\s+(?:until|till|up\s+to)|premiums?(?:\s+(?:payments?|term|paying\s+term|payment\s+term))?\s+(?:ends?|ended|stops?|stopped|ceases?|ceased)(?:\s+on)?|(?:premium\s+)?paid[- ]up\s+date\s*:?|premium\s+(?:end|cessation|expiry)\s+date\s*:?)/i;
+function premiumEndedOn(sentence: string, today: number): boolean {
+  const m = PREMIUM_END_DATED.exec(sentence);
+  if (!m) return false;
+  const after = sentence.slice(m.index + m[0].length, m.index + m[0].length + 60);
+  const first = printedDateMatches(after)[0];
+  if (!first) return false;
+  const day = Date.parse(first.iso + "T00:00:00Z");
+  return Number.isFinite(day) && day < today;
+}
+const withoutDates = (text: string) => { let out = text; for (const d of printedDateMatches(text).reverse()) out = out.slice(0, d.index) + " " + out.slice(d.index + d.length); return out; };
+const DATED_NOT_A_FACT = /\b(?:if|when|whenever|once|unless|provided|will|would|may|can|could|should|option|request|elect\w*|during|while|whilst)\b/i;
+export function printedPaidUp(pages: { page: number; text: string }[], today: number = Date.now()): PrintedLapse | null {
   if (pages.some((p) => STILL_DUE.test(p.text))) return null;
   for (const p of pages) {
     for (const sentence of p.text.replace(/[^\S\n]+/g, " ").split(/\n|(?<=[.!?;])\s+/)) {
+      // A printed date's month is never a word of the sentence ("1 May 2025" is no "may").
+      const words = withoutDates(sentence);
+      const dated = PREMIUM_END_DATED.exec(sentence);
+      if (dated && premiumEndedOn(sentence, today) && !DATED_NOT_A_FACT.test(words) && !PART_OF_POLICY.test(sentence.slice(0, dated.index))
+        && !PART_AFTER.test(sentence.slice(dated.index)) && !PAYMENT_SUBJECT.test(sentence.slice(0, dated.index).trim().split(/\s+/).slice(-4).join(" ")))
+        return { date: null, printed: null, page: p.page, pageText: p.text };
       for (const form of PAID_UP_FORMS) {
         const m = form.re.exec(sentence);
         if (!m) continue;
         const before = sentence.slice(0, m.index), near = before.trim().split(/\s+/).slice(-4).join(" ");
-        if (NOT_A_FACT.test(sentence) || PART_OF_POLICY.test(before) || PART_AFTER.test(sentence.slice(m.index + m[0].length))) continue;
+        if (NOT_A_FACT.test(words) || PART_OF_POLICY.test(before) || PART_AFTER.test(sentence.slice(m.index + m[0].length))) continue;
         if (PAYMENT_SUBJECT.test(near) || (form.policySubject && !POLICY_SUBJECT.test(near))) continue;
         return { date: null, printed: null, page: p.page, pageText: p.text };
       }
