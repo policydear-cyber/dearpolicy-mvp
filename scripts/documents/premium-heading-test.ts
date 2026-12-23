@@ -133,4 +133,7 @@ test("a bonus, dividend or interest row under a premium heading is no premium", 
   // The same words inside a plan's or rider's name are its name (Critic on #1248).
   for (const row of ["Bonus plan premium S$745.20", "Maturity Plan: S$745.20", "Dividend Saver Plan S$745.20", "Coupon Saver Plan S$745.20", "Interest-free plan premium S$300", "Interest Rider S$50", "Rebate rider S$50"])
     assert.equal(underPremiumHeading(["Premium table (annual):", row], 1), true, row);
+  // Only a plan word straight after it makes it a name: "Bonus paid on policy anniversary" is still a bonus.
+  for (const row of ["Bonus paid on policy anniversary S$300", "Interest on premiums S$30", "Bonus on plan S$300"])
+    assert.equal(underPremiumHeading(["Premium table (annual):", row], 1), false, row);
 });
