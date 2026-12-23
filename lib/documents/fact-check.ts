@@ -36,10 +36,11 @@ const nameKey = (value: string) => norm(value).replace(/[^a-z0-9]+/g, " ").trim(
  * the word Thai policies print after the figure ("62,400.00 Baht"; TE2 round 70 #1), and "円" the sign Japanese policies print
  * ("3280円"; TE2 round 74 #1). The word "yen" and the Korean sign 원 have their own rules below (yenWordPrinted,
  * wonPrinted). */
-const MORE_CODES = "CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL|Baht|BAHT|baht|円";
+const MORE_CODES = "CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL|TRY|PLN|RUB|TL|₺|Baht|BAHT|baht|円";
 /** Codes that are also medical or legal acronyms: they vouch only for a money-shaped figure (grouped thousands or two
  * decimals), never one in brackets. */
-const ACRONYM_CODES = /^(?:CAD|SAR|AED|INR)$/;
+// "TL" (the Turkish lira as Turkish policies print it: "18.450,00 TL") is also an abbreviation ("TL 5" a team or a level).
+const ACRONYM_CODES = /^(?:CAD|SAR|AED|INR|TL)$/;
 const CURRENCY_MARK = String.raw`(?:S\$|SG\$|US\$|HK\$|A\$|(?<![A-Za-z])(?:SGD|USD|HKD|AUD|RM|MYR|PHP|EUR|GBP)(?![A-Za-z])|₱|€|£|¥|₹|₩|฿|\$)`;
 /** A capital code run on from a lower-case word, with its figure right after: the space a PDF's text layer lost between
  * two table cells ("Sum InsuredSGD 100,000"). Matched case-sensitively, so a word that merely ends in a code's letters
@@ -98,7 +99,7 @@ function commaDecimalPrinted(text: string, value: number): boolean {
 }
 /** Currencies whose markets print decimals with a comma. Never beside S$, SGD, RM or US$: there "S$1.500" is a scan's
  * slip, left unconfirmed (lib/documents/currency-misread.ts), and three-decimal currencies ("KWD 1.500") are excluded. */
-const COMMA_DECIMAL_CURRENCY = /€|(?<![A-Za-z])(?:EUR|IDR|Rp\.?|BRL|VND|DKK|SEK|NOK|PLN|CZK|HUF|TRY|ARS|CLP|COP|RON)(?![A-Za-z])|R\$|₫/;
+const COMMA_DECIMAL_CURRENCY = /€|(?<![A-Za-z])(?:EUR|IDR|Rp\.?|BRL|VND|DKK|SEK|NOK|PLN|CZK|HUF|TRY|TL|ARS|CLP|COP|RON)(?![A-Za-z])|R\$|₫|₺/;
 /** A count or a year right after a code ("30 days", "1 life", "2569"): not an amount, so the code is not its. */
 const COUNT_AFTER_CODE = new RegExp(String.raw`^[ \u00a0]?(?:\d[\d,.]*\s*(?:days?|nights?|visits?|times|months?|years?|weeks?|lives|life|persons?|people)\b|(?:19|20|25)\d\d(?![\d,.]))`);
 /** A figure with one of MORE_CODES touching it, before or after, in capitals and outside brackets. A code between two
@@ -802,7 +803,7 @@ const feePremiumLine = (line: string, amount?: number) => {
  * survival payout), "Leistungsprämie", "Eigenbeitrag" (own share), "Beitragsbefreiung" (waiver of premium) and
  * "Beitragsrückerstattung" (premium refund), and their Swiss and Austrian forms "Prämienbefreiung", "Prämienrückerstattung"
  * (Critic and TE2 on #1178). */
-const PAYING_LINE = /premium|contribution|payable|payment|paid|total|amount\s+due|giro|instal|보험료|납입|保険料|保费|保費|pr[êé]mio(?!\s+(?:por|de)\s+sobreviv)|premio(?!\s+(?:por|de)\s+sobreviv)|\bprimas?(?:\s+(?:mensual|anual|neta|total|semestral|trimestral|[úu]nica|a\s+pagar)\b|\s*:)|mensalidade|cotisation|(?<!leistungs)pr[äa]mie(?!n?(?:befreiung|r[üu]ckerstattung|frei))|(?<!eigen)beitrag(?!s?befreiung|s?r[üu]ckerstattung|sfrei)/i;
+const PAYING_LINE = /premium|contribution|payable|payment|paid|total|amount\s+due|giro|instal|보험료|납입|保険料|保费|保費|pr[êé]mio(?!\s+(?:por|de)\s+sobreviv)|premio(?!\s+(?:por|de)\s+sobreviv)|\bprimas?(?:\s+(?:mensual|anual|neta|total|semestral|trimestral|[úu]nica|a\s+pagar)\b|\s*:)|mensalidade|cotisation|\bprim(?:i|ler|leri)?\b|sk[łl]adk|ph[íi]\s+b[ảa]o\s+hi[ểe]m|ασφ[άα]λιστρ|страхов(?:ая|ой|ую)\s+преми|страховой\s+взнос|(?<!leistungs)pr[äa]mie(?!n?(?:befreiung|r[üu]ckerstattung|frei))|(?<!eigen)beitrag(?!s?befreiung|s?r[üu]ckerstattung|sfrei)/i;
 /** A line of a premium table whose heading alone says "premium" ("Premium table (annual):" then "Basic plan BasicCare: SGD
  * 310"; TE2 #954). The heading is within the three lines above, prints no figure, ends with a colon or is short (eight words
  * at most), and is not about a waiver, a rate or a benefit ("Premium Waiver Benefit", "Premium rates"); every line between
