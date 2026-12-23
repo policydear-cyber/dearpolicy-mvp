@@ -435,10 +435,11 @@ export function printedTermYears(fullText: string): number | null {
   // (TE2 round 82 #1).
   const m = [...fullText.matchAll(/\b(?:policy\s+|plan\s+|benefit\s+|coverage\s+|cover\s+)?term\s*(?:of\s*)?[:\-\t ]\s*(\d{1,2})\s*years?\b/gi)]
     .find((x) => {
-      // Only a premium word on the term's own line, right before an unqualified "term", and never a line that also labels
-      // the policy term ("Policy term and premium payment term: 20 years"); "Premium Plan Term" is a plan's term (Critic #1205).
+      // Only a premium word on the term's own line, right before an unqualified "term", and never a label joining the policy
+      // term to it ("Policy term and premium payment term: 20 years"; a policy term with its own value earlier on the line
+      // does not, Critic #1210); "Premium Plan Term" is a plan's term (Critic #1205).
       const before = fullText.slice(0, x.index!).split("\n").pop()!;
-      if (/^(?:policy|plan|benefit|coverage|cover)\b/i.test(x[0]) || /\b(?:policy|plan|benefit|coverage|cover)\s+term\b/i.test(before)) return true;
+      if (/^(?:policy|plan|benefit|coverage|cover)\b/i.test(x[0]) || /\b(?:policy|plan|benefit|coverage|cover)\s+term\s*(?:and|&|\/)\s*(?:premium|payment|paying|contribution)\w*(?:\s+(?:payment|paying))?\s+$/i.test(before)) return true;
       return !/\b(?:premiums?|payments?|paying|contributions?)\s+(?:(?:payment|paying)\s+)?$/i.test(before);
     })
     ?? fullText.match(/\b(\d{1,2})[-\s]year\s+(?:policy\s+)?(?:term|policy|plan|endowment|cover)\b/i);

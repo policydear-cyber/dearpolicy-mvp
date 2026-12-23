@@ -25,5 +25,7 @@ assert.equal(end("Policy Term: 25 years"), null, "a 15-year date against a print
 assert.equal(printedTermYears("Premium Term: 10 years\nTerm: 15 years"), 15); n++;
 // Critic LOWs on #1205: a plan called "Premium …" and a line labelling both terms keep their policy term; a premium word on
 // the line above is not this term's.
-for (const [text, years] of [["Premium Plan Term: 20 years", 20], ["Premium Plan\nTerm: 20 years", 20], ["Policy term and premium payment term: 20 years", 20]] as const) { assert.equal(printedTermYears(text), years, text); n++; }
+for (const [text, years] of [["Premium Plan Term: 20 years", 20], ["Premium Plan\nTerm: 20 years", 20], ["Policy term and premium payment term: 20 years", 20], ["Policy term / premium term: 20 years", 20], ["Policy term: 30 years | Premium payment term: 20 years", 30]] as const) { assert.equal(printedTermYears(text), years, text); n++; }
+// A policy term printed with its own words earlier on the line never lends its label to the premium term (Critic #1210).
+for (const text of ["Policy term: To age 99 | Premium payment term: 20 years", "Coverage term: whole life. Premium paying term: 10 years"]) { assert.equal(printedTermYears(text), null, text); n++; }
 console.log(`premium-term-not-policy-term-test: ${n} passed`);
