@@ -434,7 +434,13 @@ export function printedTermYears(fullText: string): number | null {
   // long premiums are paid, never how long the policy runs: a limited-pay endowment kept its maturity date only by luck
   // (TE2 round 82 #1).
   const m = [...fullText.matchAll(/\b(?:policy\s+|plan\s+|benefit\s+|coverage\s+|cover\s+)?term\s*(?:of\s*)?[:\-\t ]\s*(\d{1,2})\s*years?\b/gi)]
-    .find((x) => !/\b(?:premiums?|payments?|paying|contributions?)\s+(?:(?:payment|paying)\s+)?$/i.test(fullText.slice(Math.max(0, x.index! - 30), x.index!)))
+    .find((x) => {
+      // Only a premium word on the term's own line, right before an unqualified "term", and never a line that also labels
+      // the policy term ("Policy term and premium payment term: 20 years"); "Premium Plan Term" is a plan's term (Critic #1205).
+      const before = fullText.slice(0, x.index!).split("\n").pop()!;
+      if (/^(?:policy|plan|benefit|coverage|cover)\b/i.test(x[0]) || /\b(?:policy|plan|benefit|coverage|cover)\s+term\b/i.test(before)) return true;
+      return !/\b(?:premiums?|payments?|paying|contributions?)\s+(?:(?:payment|paying)\s+)?$/i.test(before);
+    })
     ?? fullText.match(/\b(\d{1,2})[-\s]year\s+(?:policy\s+)?(?:term|policy|plan|endowment|cover)\b/i);
   const n = m ? Number(m[1]) : NaN;
   return Number.isFinite(n) && n >= 1 && n <= 99 ? n : null;

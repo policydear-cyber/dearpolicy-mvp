@@ -96,16 +96,23 @@ export function printedPremiumTable(text: string, amount: number | null): { tota
   // Parts are kept with their line, and a pair is a MediSave line and a cash line at most two lines apart (one premium
   // block), so two members' or two plans' parts never mix (Critic on #1203). Balances, bonuses, values, accounts,
   // refunds, savings and limits are never premium parts.
+  // What a part line names before its part word, generic words left out: "Plan A annual premium MediSave: …" names Plan A.
+  // Two part lines that name different plans or people are not one premium's parts (Critic LOW on #1203).
+  const GENERIC = /\b(?:annual|yearly|monthly|premiums?|payable|paid|pays|by|in|from|via|using|less|amount|portion|part|the|of|to|be|is|s\$|sgd)\b|[^\p{L}\p{N}\s]/giu;
+  const ownLabel = (line: string, word: string) => {
+    const at = line.search(new RegExp(String.raw`\b${word}\b`, "i"));
+    return at < 0 ? "" : line.slice(0, at).replace(GENERIC, " ").replace(/\s+/g, " ").trim().toLowerCase();
+  };
   const parts = (word: string, extra: string) => {
     const n = String.raw`(?:S\$|SGD)\s?(\d[\d,]*(?:\.\d{1,2})?)`;
     const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?[^0-9$]{0,25}?` + n, "gi");
     const before = new RegExp(n + String.raw`[^0-9$]{0,30}?\b(?:from|by|via|using|through|in)\s+${word}\b`, "gi");
-    const found: { v: number; at: number }[] = [];
+    const found: { v: number; at: number; label: string }[] = [];
     lines.forEach((l, at) => {
       if (/\bcannot\b|\brider\b|\blimits?\b|\bup to\b|\bmaximum\b|\bwithdrawals?\b|\bclaims?\b|\bclaimable\b|\bbalances?\b|\bbonus(?:es)?\b|\bvalues?\b|\baccounts?\b|\bbenefits?\b|\brefunds?\b|\binterest\b|\bsavings\b/i.test(l)) return;
       for (const re of [before, after]) for (const m of l.matchAll(re)) {
         const v = Number(m[1].replace(/,/g, ""));
-        if (!found.some((f) => f.v === v && f.at === at)) found.push({ v, at });
+        if (!found.some((f) => f.v === v && f.at === at)) found.push({ v, at, label: ownLabel(l, word) });
       }
     });
     return found;
@@ -115,7 +122,7 @@ export function printedPremiumTable(text: string, amount: number | null): { tota
   const headingBetween = (a: number, b: number) => lines.slice(Math.min(a, b) + 1, Math.max(a, b)).some((l) => !/(?:S\$|SGD)\s?\d/i.test(l));
   const adjacent: { m: number; c: number }[] = [];
   for (const m of medisaves) for (const c of cashes)
-    if (m.v > 0 && c.v > 0 && m.v !== c.v && Math.abs(m.at - c.at) <= 2 && !headingBetween(m.at, c.at) && !adjacent.some((p) => p.m === m.v && p.c === c.v)) adjacent.push({ m: m.v, c: c.v });
+    if (m.v > 0 && c.v > 0 && m.v !== c.v && Math.abs(m.at - c.at) <= 2 && !headingBetween(m.at, c.at) && (m.at === c.at || !m.label || !c.label || m.label === c.label) && !adjacent.some((p) => p.m === m.v && p.c === c.v)) adjacent.push({ m: m.v, c: c.v });
   // The one block pair that adds up to the figure; none when two blocks would.
   const pairOf = (base: number | null) => {
     if (base == null) return null;

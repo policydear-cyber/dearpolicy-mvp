@@ -41,6 +41,7 @@ const none: [string, string, number][] = [
   ["two members, Lim's cash read", "Tan Ah Kow\nPremium\nMediSave S$1,230.00\nCash S$416.50\nLim Mei Ling\nPremium\nMediSave S$800.00\nCash S$200.00", 200],
   ["two plans", "Plan A annual premium\nMediSave: S$1,230.00\nPlan B annual premium\nCash: S$416.50", 416.5],
   ["MediSave balance", "Premium\nMediSave balance S$1,230.00\nCash: S$416.50", 416.5],
+  ["two plans, each line named", "Plan A annual premium MediSave: S$1,230.00\nPlan B annual premium Cash: S$416.50", 416.5],
   ["cash bonus", "Premium\nCash bonus: S$416.50\nMediSave: S$1,230.00", 416.5],
   ["two blocks add up alike", "Premium\nMediSave: S$1,230.00\nCash: S$416.50\nRenewal premium\nMediSave: S$1,246.50\nCash: S$400.00\nTotal annual premium S$1,646.50", 1646.5],
 ];
