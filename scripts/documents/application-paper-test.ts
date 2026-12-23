@@ -31,6 +31,12 @@ const CASES: [string, boolean][] = [
   ["Receipt of application fee S$20", false],
   ["If your cover has not started, we will refund the premium.", false],
   ["Your cover has not started renewal processing.", false],
+  // Critic on PR 1234, second pass: under an application heading, a printed start is proposed or conditional: still an
+  // application, never a policy.
+  ...[" Your cover has not started. Once accepted, cover begins on 1 January 2027. We will send your policy schedule.", " If accepted, it will start on 01/01/2027 subject to payment.",
+    " Proposed commencement date: 01/01/2027.", " Requested effective date: 01/01/2027. Cover is not in force until the policy is issued.",
+    " Your cover has not started. Premiums start on 1 January 2027 after approval.", " Travel dates: trip starts on 14 March 2027. Your cover has not started.",
+    " Cover will not start until we accept; if cover starts on 1 January 2027 you will be notified."].map((t): [string, boolean] => ["Acknowledgement of Application\nApplicant: Mei Tan." + t, true]),
 ];
 const failures: string[] = []; let passed = 0;
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
