@@ -154,6 +154,8 @@ async function main() {
     // The footer is read by members too, who upload nothing (TE2 round 84 #5).
     assert.match(chat, /answers only from household documents\. Your insurer decides any claim\./);
     assert.ok(!/answers only from your uploaded documents/.test(chat));
+    // With nothing uploaded and no chat open, no composer or footer under the welcome (TE2 round 88 #1).
+    assert.match(chat, /\{library\?\.total===0&&!messages\.length&&!busy\?null:<>\n    <form className="chat-composer"/);
   });
   await test("household roster: names, no sole-owner Leave; dates in Singapore format", async () => {
     // The roster moved from the Household page to People (Account settings), as this shared component.
