@@ -132,6 +132,16 @@ async function main() {
       });
     }
     {
+      // A payment record for a coming period (start and end printed) that is the policy's only premium is still counted.
+      const h = await household("Gus"); accounts.push(h.id);
+      const pid = await doc(h, { product: "Example Home Plan", number: "HM-70043", role: "premium_receipt", start: PAST, amount: 20 });
+      await query("UPDATE premium_records SET period_start=$2, period_end=$3 WHERE policy_id=$1", [pid, FUTURE, "2100-01-31"]);
+      await test("a payment record for a coming period, the policy's only premium, is counted as before (Critic on #1265)", async () => {
+        const s = await summarisePremiums(h.id, h.member);
+        assert.deepEqual(s.items.map((i) => i.amount), [20], JSON.stringify(s.items.map((i) => i.amount)));
+      });
+    }
+    {
       const h = await household("Bo"); accounts.push(h.id);
       await doc(h, { product: "Example CI Plan", number: "CI-88001", role: "personal_schedule", start: "2019-02-01", amount: 85 });
       await doc(h, { product: "Example CI Plan", number: "CI-88001", role: "renewal_statement", start: PAST, amount: 90 });

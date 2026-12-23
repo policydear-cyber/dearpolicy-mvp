@@ -1056,7 +1056,8 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   // premiumStartOnRecord), so the policy's premium today is simply not on file (TE2 round 101: a renewal notice alone,
   // "New premium from 01/02/2027: S$612.00", counted S$612 a year today). A document's own later start (a policy not
   // started yet) still keeps its only premium, as above.
-  const ownLaterStart = (row: PremiumRecordRow) => !row.payment_date && !!row.period_start && row.period_start.slice(0, 10) > todayIso;
+  // A payment record (an invoice for a coming period) prints its period's end too; it keeps the rule above (Critic on #1265).
+  const ownLaterStart = (row: PremiumRecordRow) => !row.payment_date && !row.period_end && !!row.period_start && row.period_start.slice(0, 10) > todayIso;
   const upcomingRows = later.filter((row) => { const n = normalizedIdentifier(row.policy_number); return (!!n && startedNumbers.has(n)) || ownLaterStart(row); });
   if (upcomingRows.length) r.rows = r.rows.filter((row) => !upcomingRows.includes(row));
   let fromTable: PremiumItem[] = [], tableUpcoming: PremiumItem[] = [], tableLeftOut: TableLeftOut[] = [], unsaid = new Map<string, Unsaid>();
