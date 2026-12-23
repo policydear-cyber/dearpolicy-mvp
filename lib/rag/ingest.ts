@@ -167,6 +167,7 @@ async function scheduleDeferredRead(args: ProcessPolicyArgs): Promise<boolean> {
  * ("S$48,750 a year"), or a US-dollar premium relabelled S$, never becomes the
  * household's premium. OCR's usual misreadings of "S$" ("$$", "5$", "SS") and
  * a decimal comma count as printed. */
+const NOT_A_COUNT = String.raw`(?!\s?(?:x\b|×|times\b|vezes\b|parcelas?\b|presta[çc](?:ão|ões)\b|cuotas?\b|pagos\b|instal(?:l)?ments?\b|months?\b|meses\b|mes\b|years?\b|anos?\b|años?\b|days?\b|dias?\b|días?\b|%))`;
 export function premiumPrinted(amount: number | null, currency: string | null, text: string, bareFigure = true): boolean {
   if (amount == null || !Number.isFinite(amount) || amount <= 0) return false;
   const flat = text.replace(/\s+/g, " ");
@@ -181,7 +182,9 @@ export function premiumPrinted(amount: number | null, currency: string | null, t
   // also deals in US dollars.
   // Never the tail of a space-grouped figure: a reading of 245.80 is not printed by "R1 245,80" (TE2 on #1157). A figure
   // after another figure with cents ("31.44 181.44", lines of a premium table run together) is not a group's tail.
-  if (bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp("(?<![\\d.,])(?<!(?<![\\d.,])\\d{1,3} )" + digits + tail + "(?![\\d])").test(flat)) return true;
+  // A bare figure is never a count: of instalments ("em 10x de R$ 241,80", "12 parcelas", "6 cuotas"), of times, months,
+  // years or days, or a percentage (TE2 round 76: "10x" vouched for a premium of 10).
+  if (bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp("(?<![\\d.,])(?<!(?<![\\d.,])\\d{1,3} )" + digits + tail + "(?![\\d])" + NOT_A_COUNT, "i").test(flat)) return true;
   // Thousands grouped by spaces ("R1 245,80", "R 4 380.00", "1 245,80 EUR"; TE2 on #1157): right after a currency mark that
   // is the premium's own currency (never "USD 1 245,80" or "S$1 245,80" for another currency's premium: round 7), or, as a
   // bare figure under the same rule as above, after a colon, "=" or "(" or at the start; never after a word or a number
@@ -198,7 +201,7 @@ export function premiumPrinted(amount: number | null, currency: string | null, t
   };
   for (const hit of flat.matchAll(new RegExp(String.raw`(?<![A-Za-z$])(US ?\$|[A-Z]{1,2}\$|\$|R|Rs\.?|RM|Rp|[A-Z]{3}|[€£¥₹₱฿₩]) ?` + spaced, "g")))
     if (markCode(hit[1]).includes(want)) return true;
-  return bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp(String.raw`(?:^|[:=(]) ?` + spaced).test(flat);
+  return bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp(String.raw`(?:^|[:=(]) ?` + spaced + NOT_A_COUNT, "i").test(flat);
 }
 /** Why a document's own printed premium is the household's current premium, or null when it is not one.
  * "personal": a personal schedule or certificate that confirms the insured's cover.
