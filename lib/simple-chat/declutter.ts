@@ -84,6 +84,25 @@ type Declutterable = { summary?: string; bottomLine?: string | null; details?: s
  * a claim form" or a quoted line to say on the phone is the household's own step (TE2 #891 D1). */
 export const ASKS_DEARPOLICY = /^\s*(?:please\s+)?(?:(?:tell|let|give|show|send)\s+me\b|share\b[^.!?“”\"]*\bwith\s+me\b)/i;
 
+/** A step asking whether a cover is still in force ("Ask Prudential whether her accident cover is still in force before
+ * claiming on it"). Every policy on file is taken as in force unless its own schedule prints otherwise (DC, 31 Oct), and a
+ * cover its schedule marks so is already named as not counted, so the step only adds doubt (live pass 23 Dec). */
+export const IN_FORCE_CHECK_STEP = /^\s*(?:please\s+)?(?:ask|check|confirm|verify|contact|call)\b[^.!?,;:]*?\b(?:whether|if)\b[^.!?,;:]*\b(?:is|are|remains?)\s+(?:still\s+)?(?:in force|active)(?:\s+before\s+(?:claiming(?:\s+on\s+(?:it|them))?|you\s+claim|making\s+a\s+claim))?\s*[.!?]?\s*$/i;
+/** A sentence that answers what happens if a cover is not in force ("Otherwise the claim fails."): the step before it stays. */
+const FOLLOWS_UP = /^\s*(?:otherwise|if not|if it is not|if it isn['’]t|else)\b/i;
+/** A step that carries a figure, a time limit or a condition is never taken out, whatever it asks (Critic #1251). */
+const CARRIES_TERMS = /\d|[$£€¥₹]|\b(?:S\$|US\$|SGD|within|days?|weeks?|months?|years?|only|must|unless|before the|after the)\b/i;
+/** A question about a policy's status, where such a step is part of the answer. */
+const ASKS_STATUS = /\b(?:in force|laps(?:e[ds]?|ing)|active|valid|still (?:covered|current)|ended|expired?|grace period|reinstat\w*|cancel+ed|terminated|renew\w*|overdue|unpaid|arrears?|not (?:been )?paid|missed (?:a |my |the |our |his |her )?(?:payment|premium|instalment)s?|(?:stopped|stop) paying|late (?:payment|premium)s?)\b/i;
+/** Takes such steps out of an answer in place, unless the question asks about status. Returns the sentences taken out. */
+export function withoutInForceCheck(answer: { nextSteps?: string[] }, message: string): string[] {
+  if (!answer.nextSteps?.length || ASKS_STATUS.test(message)) return [];
+  const removed: string[] = [];
+  answer.nextSteps = answer.nextSteps.map((n) => { const all = sentencesOf(n); return all.filter((x, i) => { const hit = IN_FORCE_CHECK_STEP.test(x) && !CARRIES_TERMS.test(x) && !FOLLOWS_UP.test(all[i + 1] ?? ""); if (hit) removed.push(x); return !hit; }).join(" "); })
+    .filter((d) => d.trim());
+  return removed;
+}
+
 /** Takes the narration out of an answer in place. Returns the sentences taken out (for the turn's report). */
 export function declutterAnswer(answer: Declutterable): string[] {
   const removed: string[] = [];

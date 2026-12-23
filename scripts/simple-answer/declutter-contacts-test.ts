@@ -11,7 +11,7 @@
  *   node --import tsx scripts/simple-answer/declutter-contacts-test.ts
  */
 import assert from "node:assert/strict";
-import { CONFIRM_AMOUNT_STEP, CONFIRM_OTHER_AMOUNT_STEP, declutterAnswer, withoutNarration } from "@/lib/simple-chat/declutter";
+import { CONFIRM_AMOUNT_STEP, CONFIRM_OTHER_AMOUNT_STEP, declutterAnswer, withoutInForceCheck, withoutNarration } from "@/lib/simple-chat/declutter";
 import { contactsHelp, contactsOnPage, insurerContactsFor } from "@/lib/simple-chat/insurer-contacts";
 import { LEFT_OUT_AMOUNT, LEFT_OUT_FACT } from "@/lib/simple-chat/verify";
 import { NARROWED_PAGES_NOTE } from "@/lib/benefit-table/chat";
@@ -27,6 +27,8 @@ async function t(name: string, fn: () => Promise<void> | void) { try { await fn(
 const SEPARATE = "These are separate covers. The pages I used don't say whether one affects the other, so the insurer decides. They are not added up.";
 const point = (id: string, text: string, extra: Partial<AnswerStatement> = {}): AnswerStatement => ({ id, kind: "uncertainty", text, fullText: text, conditions: [], ...extra });
 const card = (id: string, text: string): AnswerStatement => ({ id, kind: "benefit_terms", text, fullText: text, conditions: ["Only if admitted for at least 24 hours."], personName: "Grace", amount: { text: "S$5,000", currencyResolved: true, illustration: false } });
+
+const INFORCE = "Ask Harbourline Assurance whether Grace's accident cover is still in force before claiming on it.";
 
 async function main() {
   // ------------------------------------------------------------------ part 1: declutter
@@ -252,6 +254,39 @@ async function main() {
     assert.deepEqual(insurerContactsFor(HOUSE, { citations: [] }, label), []);
   });
 
+  await t("a step asking whether a cover is still in force goes, unless the question asks about status (live pass 23 Dec)", () => {
+    const a = { nextSteps: [INFORCE, "Keep the hospital bill. Check with Harbourline whether her plan is active before you claim.", "Call the claims line within 30 days."] };
+    assert.deepEqual(withoutInForceCheck(a, "Grace broke her arm in an accident. What do we get?"), [INFORCE, "Check with Harbourline whether her plan is active before you claim."]);
+    assert.deepEqual(a.nextSteps, ["Keep the hospital bill.", "Call the claims line within 30 days."]);
+    for (const q of ["Is Grace's accident policy still in force?", "Has her plan lapsed?", "Is it still active?", "Did my policy renew?",
+      "My premium is overdue, can I still claim for my surgery?", "I missed a payment, can I claim my hospital bill?", "We stopped paying last year. Can we claim?", "The premium was not paid in March; can I claim?"]) {
+      const b = { nextSteps: [INFORCE] };
+      assert.deepEqual(withoutInForceCheck(b, q), [], q);
+      assert.deepEqual(b.nextSteps, [INFORCE], q);
+    }
+    // A sentence that carries a condition, a time limit, a figure or a real action stays (Critic #1251).
+    const kept = ["Your claim is payable only if the policy is in force on the date of the accident.",
+      "If the policy is active at the time of diagnosis, send the claim form within 30 days.",
+      "If the cover is in force, the benefit is S$10,000 less any prior payment.",
+      "Make sure the premiums are paid so that the policy remains in force.",
+      "Claims are paid if the policy is in force. Send the form within 30 days.",
+      "Ask the insurer whether the policy is in force within 30 days of the accident.",
+      "Check whether the policy is in force, and send the claim form.",
+      "Check whether the policy is in force and send the claim form.",
+      "Check whether the policy is in force and the premium is paid up to date.",
+      "Ask whether the policy is in force and if the claim is covered.",
+      "Ask whether your policy is in force or whether the rider was cancelled.",
+      "Contact the insurer to ask if the rider is still active and send the form",
+      "Check whether the policy is still in force. Otherwise the claim fails."];
+    const d = { nextSteps: [...kept] };
+    assert.deepEqual(withoutInForceCheck(d, "Can I claim for my broken arm?"), []);
+    assert.deepEqual(d.nextSteps, kept);
+    // Steps that only name a status word stay.
+    const c = { nextSteps: ["Ask the insurer which riders are attached to the plan.", "Keep the policy in force by paying the premium on time."] };
+    assert.deepEqual(withoutInForceCheck(c, "What do we get?"), []);
+    assert.equal(c.nextSteps.length, 2);
+  });
+
   // ------------------------------------------------------------------ part 3: the app's chat turn
   await t("in the app's chat turn: the separate-covers point is not saved, contacts are saved from the pages, and the model's own numbers are not used", async () => {
     const H = { accountId: "44444444-4444-4444-4444-444444444444", members: [{ name: "Grace Tan", relationship: "self" }], documents: [
@@ -260,7 +295,7 @@ async function main() {
     ] } as unknown as Household;
     const model: SimpleModel = { choice: { provider: "anthropic", model: "test" }, async call() {
       return { json: { bottomLine: "Grace's personal accident policy pays an accidental death benefit.", question: null,
-        nextSteps: ["Notify Harbourline Assurance within 30 days of the accident."],
+        nextSteps: ["Notify Harbourline Assurance within 30 days of the accident.", INFORCE],
         statements: [
           { kind: "fact", text: "Grace's personal accident policy pays an accidental death benefit.", person: "Grace Tan", document: "D1", quote: "Accidental death benefit", amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null },
           { kind: "uncertainty", text: SEPARATE, person: null, document: null, quote: null, amount: null, percentOf: null, conditions: [], alternativeGroup: null, perDay: null, ofBill: null },
@@ -274,6 +309,8 @@ async function main() {
     const answer = saved[0].answer;
     assert.ok(!JSON.stringify(answer).includes("These are separate covers"), JSON.stringify(answer.statements));
     assert.ok(saved[0].state.simpleChat.turns[0].report.sentencesLeftOut.some((s) => s.includes("These are separate covers")), "kept in the report");
+    assert.deepEqual(answer.nextSteps, ["Notify Harbourline Assurance within 30 days of the accident."]);
+    assert.ok(saved[0].state.simpleChat.turns[0].report.sentencesLeftOut.includes(INFORCE), "the in-force step is in the report");
     assert.deepEqual(answer.insurerContacts, [{ insurer: "Harbourline Assurance plc", items: [{ kind: "phone", label: "Claims", value: "0800 000 0000", source: { policyName: (answer.insurerContacts as { items: { source: { policyName: string } }[] }[])[0].items[0].source.policyName, page: 2 } }] }]);
     // The answer returned is the answer saved.
     assert.deepEqual(JSON.parse(JSON.stringify(out.answer)), JSON.parse(JSON.stringify(answer)));
