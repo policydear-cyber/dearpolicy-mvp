@@ -86,7 +86,7 @@ export function documentReadLabel(doc: { processing_status: string; processing_m
  * unread pages (or says how many documents when there are several), so "ready" is never said of a document with a page
  * missing. `name` gives a document's household name. A problem is said straight away: an opening "Finished." read as
  * success (Test engineer walk-through, 14 Dec). */
-export function readingFinishedSummary<T extends { processing_status: string; processing_message: string | null; processing_error?: string | null }>(docs: T[], name: (doc: T) => string): { text: string; problem: boolean } {
+export function readingFinishedSummary<T extends { processing_status: string; processing_message: string | null; processing_error?: string | null }>(docs: T[], name: (doc: T) => string, setAside = 0): { text: string; problem: boolean } {
   const locked = docs.filter(waitsForPassword).length;
   const failed = docs.filter((d) => d.processing_status === "failed").length - locked;
   const partly = docs.filter((d) => d.processing_status === "ready" && !documentReadLabel(d).fullyRead);
@@ -100,8 +100,11 @@ export function readingFinishedSummary<T extends { processing_status: string; pr
       : readInPartAdvice(partly[0].processing_message) ? `${name(partly[0])} was read, but some amounts on it aren't used yet.`
       : `${name(partly[0])} wasn't fully read yet.`);
   } else if (partly.length > 1) parts.push(`${partly.length} documents weren't fully read yet.`);
-  if (!parts.length) return { text: "Your documents are ready. Home has been updated.", problem: false };
-  return { text: `${parts.join(" ")}${READING_FINISHED_TAIL}`, problem: true };
+  // An upload set aside once read (the same policy as a document already on file: lib/rag/ingest.ts) is said, so the
+  // household knows it worked and doesn't upload it again (TE2 round 93 #2).
+  const aside = setAside > 0 ? `${setAside === 1 ? "One upload matched a document" : `${setAside} uploads matched documents`} already on file for the same policy, so answers use ${setAside === 1 ? "that one" : "those"}.` : "";
+  if (!parts.length) return { text: aside ? `${aside} Home has been updated.` : "Your documents are ready. Home has been updated.", problem: false };
+  return { text: `${aside ? `${aside} ` : ""}${parts.join(" ")}${READING_FINISHED_TAIL}`, problem: true };
 }
 const READING_FINISHED_TAIL = " See below for what to do.";
 /** Whether an upload-box line is that end-of-reading summary, not a refused upload: it never gets "Not uploaded." */

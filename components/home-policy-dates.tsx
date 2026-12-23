@@ -59,7 +59,7 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
   }, [shown]);
   if (!list?.length) return null;
   // A policy printing its term in words ("Cover: whole life") is not one printing no date: it has its own row (TE2 round 74 #3).
-  const noDate = (p: PolicyDate) => p.state === "no_date" && !p.lifeTerm && !p.renewsYearly && !p.lapsed;
+  const noDate = (p: PolicyDate) => p.state === "no_date" && !p.lifeTerm && !p.renewsYearly && !p.lapsed && !p.pagesOnFile;
   const undated = undatedNames(list.filter(noDate)), undatedCount = list.filter(noDate).length;
   return <section className="home-dates" id="policy-dates" data-testid="home-policy-dates" aria-labelledby="home-dates-title">
     <div className="home-dates-head"><h2 id="home-dates-title">Policy dates</h2><Link href={`/life-stages?member=${encodeURIComponent(memberId ?? "")}`} className="text-link">Life stages →</Link></div>
@@ -88,12 +88,20 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
   </section>;
 }
 
+/** "End date not on page 1 of 3", "End date not on pages 1 and 2 of 4". */
+export function pagesOnFileChip(part: { have: number[]; total: number }): string {
+  const list = part.have.length === 1 ? String(part.have[0]) : `${part.have.slice(0, -1).join(", ")} and ${part.have[part.have.length - 1]}`;
+  return `End date not on ${part.have.length === 1 ? "page" : "pages"} ${list} of ${part.total}`;
+}
+
 function DateChip({ p }: { p: PolicyDate }) {
   if (p.state === "renewal_due") return <span className="home-date-chip warn">{p.shortTerm ? "Ended?" : "Renewed?"}</span>;
   if (p.state === "renewed") return <span className="home-date-chip good">Renewed</span>;
   if (p.state === "no_date" && p.lapsed) return <span className="home-date-chip warn" data-testid="home-date-lapsed">{p.lapsed}, as printed</span>;
   if (p.state === "no_date" && p.lifeTerm) return <span className="home-date-chip info" data-testid="home-date-life-term">{p.lifeTerm}, as printed</span>;
   if (p.state === "no_date" && p.renewsYearly) return <span className="home-date-chip info" data-testid="home-date-renews-yearly">{p.renewsYearly}, as printed</span>;
+  // Only some pages of its one document are on file: the date may be on another (TE2 round 93 #5).
+  if (p.state === "no_date" && p.pagesOnFile) return <span className="home-date-chip unresolved" data-testid="home-date-pages-on-file">{pagesOnFileChip(p.pagesOnFile)}</span>;
   if (p.state === "no_date") return <span className="home-date-chip unresolved">End date not printed</span>;
   if (p.state === "not_renewed") return <span className="home-date-chip info">{p.shortTerm ? "Ended" : "Not renewed"}</span>;
   return null;

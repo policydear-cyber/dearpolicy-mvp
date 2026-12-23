@@ -428,7 +428,9 @@ export default function PoliciesPage() {
   useEffect(() => {
     if (previousActiveCount.current > 0 && activeCount === 0) {
       const finished = policies.filter((p) => wasActive.current.has(p.id));
-      const summary = readingFinishedSummary(finished.length ? finished : policies, documentName);
+      // One being read that is no longer listed was set aside once read: the same policy as one already on file.
+      const setAside = policies.length ? [...wasActive.current].filter((id) => !policies.some((p) => p.id === id)).length : 0;
+      const summary = readingFinishedSummary(finished.length ? finished : policies, documentName, setAside);
       setStatusIsError(summary.problem);
       setAtDocumentLimit(false);
       setStatus(summary.text);
@@ -618,6 +620,8 @@ export default function PoliciesPage() {
       const response = await fetch(`/api/policies/${policy.id}`, { method: "DELETE" });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Could not delete document");
+      // A document deleted while it was being read was not set aside as a copy: it is no longer counted as one.
+      wasActive.current.delete(policy.id);
       setLibraryNotice(`Deleted ${label}. It is no longer used in answers, and Home has been updated.`);
       await refresh();
       if (plan.status?.upgrade) plan.refresh();

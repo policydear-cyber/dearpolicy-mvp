@@ -196,6 +196,8 @@ jobs:
         run: npm run home:unclaimed-here-test
       - name: Honorific is not part of a name
         run: npm run family:honorific-test
+      - name: Family age in words
+        run: npm run family:age-words-test
       - name: A cover its schedule marks not in force says so on Coverage and in chat, and is not counted on Home or in the Payments total
         run: npm run benefit-table:not-in-force-test
       - name: Coverage says a person's document is still being read, not that no cover is shown
@@ -218,6 +220,8 @@ jobs:
         run: npm run premiums:space-grouped-premium-test
       - name: A printed MediSave and cash split is read in any common wording, whichever part was read, only when it adds up
         run: npm run premiums:medisave-split-wordings-test
+      - name: A cost printed only in points is said as printed, with no upload ask
+        run: npm run policies:points-cost-test
       - name: A premium printed under a table heading that says "premium" is kept by the fact check
         run: npm run documents:premium-heading-test
       - name: A locked or unreadable document with no known name is not listed as "Document."
@@ -279,6 +283,8 @@ jobs:
         run: npm run policies:lifetime-term-test
       - name: A policy printing no end date but its own lapse says so on Home and Life stages
         run: npm run policies:lapsed-policy-date-test
+      - name: A partial copy is not told its end date is not printed
+        run: npm run policies:dates-pages-on-file-test
       - name: A policy status field that says lapsed is read by chat
         run: npm run chat:status-field-lapse-test
       - name: A cover that has not started yet says when it starts, never Covered
