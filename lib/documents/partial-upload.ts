@@ -36,8 +36,10 @@ export function missingLaterPages(mark: readonly (string | null)[] | null | unde
   const last = Number(mark[0]), of = Number(mark[1]);
   if (!Number.isInteger(last) || !Number.isInteger(of) || last < 1 || of <= last || of > 999) return null;
   // The printed page number must be the last stored page's own, so a re-paginated pack ("Page 1 of 2" on the 5th of 5 pages
-  // of a bundle) never claims pages are missing.
-  if (storedPages != null && storedPages !== last) return null;
+  // of a bundle) never claims pages are missing. Two exceptions say the same page is not the end: a single stored page (a
+  // lone "Page 2 of 3" is no pack), and a last page that prints "Continued on page 3" (TE2 round 100 #2: a person's own
+  // schedule, page 2 of 3 only, said nothing).
+  if (storedPages != null && storedPages !== last && storedPages !== 1 && !continued) return null;
   return { last, of };
 }
 
