@@ -669,7 +669,9 @@ export type FactCheckResult = { extraction: PolicyExtraction; dropped: string[] 
  * Confirmation" for a schedule; "Certificate of Insurance" or "Certificate of Cover" for a certificate. Never a quotation,
  * proposal, application, declined, cancelled, claim, decision, sample, specimen, draft, illustration or statement of
  * account anywhere in the text: a paper that is not cover in force keeps no personal kind (Critic, PR 1215). Pure. */
-const SWAP_NEVER = /\b(?:quotations?|quote|proposals?|applications?|declin\w*|cancel\w*|claims?|decisions?|samples?|specimens?|drafts?|illustrations?|statements?\s+of\s+account)\b/i;
+const SWAP_NEVER = /\b(?:quotations?|quote|proposals?|applications?|declin\w*|cancel\w*|claims?|decisions?|samples?|specimens?|drafts?|illustrations?|statements?\s+of\s+account|retirement|pensions?|provident)\b/i;
+const SWAP_SENTENCE = String.raw`\b(?:is|are|was|were|has|have|will|enclosed|attached|please|we|you|your|here)\b`;
+const SENTENCE_WORDS = new RegExp(SWAP_SENTENCE, "i");
 const SWAP_HEADING: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
   personal_schedule: /\b(?:benefits?\s+statement|confirmation\s+of\s+cover(?:age)?|enrol?ment\s+confirmation)\b/i,
   certificate: /\bcertificate\s+of\s+(?:insurance|cover(?:age)?)\b/i,
@@ -678,7 +680,9 @@ export function swapHeadingSays(pages: { text: string }[], to: NonNullable<Polic
   const want = SWAP_HEADING[to];
   if (!want || pages.some((p) => SWAP_NEVER.test(p.text))) return false;
   const heading = (pages[0]?.text ?? "").split(/\n+/).map((l) => l.trim()).filter(Boolean).slice(0, 6);
-  return heading.some((l) => want.test(l) && !/\bannual\b/i.test(l));
+  // A title line, not a sentence about the document: "Your Confirmation of Cover is enclosed" under "Welcome Letter" is a
+  // letter (Critic LOW, PR 1215).
+  return heading.some((l) => want.test(l) && !/\bannual\b/i.test(l) && l.split(/\s+/).length <= 8 && !SENTENCE_WORDS.test(l));
 }
 
 export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: { roleFromReader?: boolean; documentTitle?: string | null; householdCurrency?: Map<number, HouseholdPageCurrency> } = {}): FactCheckResult {

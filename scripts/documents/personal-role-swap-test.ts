@@ -34,6 +34,10 @@ for (const title of ["Quotation", "Proposal Form", "Application Form", "Underwri
   "Annual Benefit Statement", "Benefit Statement (specimen)"]) { assert.deepEqual(role(title, "certificate"), [null, true], title); n++; }
 assert.deepEqual(role("Specimen Certificate of Insurance (sample only)", "personal_schedule"), [null, true]); n++;
 assert.deepEqual(role("Draft Certificate of Insurance", "personal_schedule"), [null, true]); n++;
+// Critic LOWs on PR 1215: a sentence naming the kind under a letter's heading, and a pension statement, swap nothing.
+assert.deepEqual(role("Welcome Letter\nYour Confirmation of Cover is enclosed", "certificate"), [null, true]); n++;
+assert.deepEqual(role("Retirement Benefit Statement", "certificate"), [null, true]); n++;
+assert.deepEqual(role("Provident Fund - Member Benefit Statement", "certificate"), [null, true]); n++;
 // With no particulars printed, neither personal kind fits.
 const bare = factCheckExtraction(reading("certificate"), [{ pageNumber: 1, text: "Harbourline Insurance (fictitious)\nConfirmation of Cover\nDeath benefit: 36 x monthly salary" }], { roleFromReader: true });
 assert.equal(bare.extraction.documentRole, null); n++;
