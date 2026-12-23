@@ -1,4 +1,5 @@
 "use client";
+import { rememberedPerson } from "@/components/device-memory";
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -21,16 +22,20 @@ const DAY = 86_400_000;
 const dayMs = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 
 function LifeStagesContent() {
-  const member = useSearchParams().get("member") ?? "";
+  const asked = useSearchParams().get("member") ?? "";
   const [data, setData] = useState<Payload | null>(null), [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true; setData(null); setFailed(false);
-    fetch(`/api/policies/life-stages${member ? `?member=${encodeURIComponent(member)}` : ""}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+    // With no person asked for, the person last chosen on Home on this device (TE2 round 97 #1); one that is no longer in
+    // the household finds nobody, so the household's opening person is asked for instead.
+    const last = asked ? "" : rememberedPerson() ?? "";
+    const get = (member: string) => fetch(`/api/policies/life-stages${member ? `?member=${encodeURIComponent(member)}` : ""}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))) as Promise<Payload>;
+    get(asked || last).then((p) => (last && !p.member ? get("") : p))
       .then((p: Payload) => { if (live) setData(p); })
       .catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [member]);
+  }, [asked]);
   const name = data?.member?.name ?? "";
   // Adding people is the household owner's (components/household-role): a member is told who adds them (TE2 round 32).
   const canManage = useCanManageHousehold();
@@ -44,7 +49,7 @@ function LifeStagesContent() {
     </div><div className="hero-actions"><Link href={home} className="button secondary">← Home</Link></div></header>
     {failed ? <div className="alert error" role="alert">DearPolicy couldn&rsquo;t load this page just now. Your documents are safe. Please refresh in a moment.</div>
       : !data ? <section className="section"><div className="empty-card" role="status">Loading life stages…</div></section>
-      : !data.member ? <section className="section"><div className="empty-card" data-testid="life-stages-no-person">{member ? <>This person isn&rsquo;t in your household. <Link href="/family">See who is in Family</Link></>
+      : !data.member ? <section className="section"><div className="empty-card" data-testid="life-stages-no-person">{asked ? <>This person isn&rsquo;t in your household. <Link href="/family">See who is in Family</Link></>
         // No person asked for and none found: the household has nobody in it yet (new-household score, 15 Dec).
         : canManage ? <>Add the people your policies cover in Family first. Each person&rsquo;s policy dates then show here. <Link href="/family">Open Family</Link></>
         : <>No one has been added to the household yet. Each person&rsquo;s policy dates show here once the household owner adds them.</>}</div></section>
