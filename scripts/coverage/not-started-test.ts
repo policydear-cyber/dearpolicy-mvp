@@ -7,8 +7,9 @@ for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$|PROXY/i.te
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { datedStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
+import { datedStarts, namesWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
 import { policyDates, type DatedContract } from "@/lib/policies/policy-dates";
+import { homeCardSource, homePolicyName } from "@/lib/coverage/home-card";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -63,11 +64,33 @@ test("N9 only a schedule or certificate dates the cover (Critic on PR 1136, LOW)
     assert.equal(notStartedCategories(t, datedStarts([{ id: "w", document_role: role, effective_date: "2027-01-01", policy_number: null }], [], TODAY), TODAY).size, 0, String(role));
   assert.equal(notStartedCategories(t, datedStarts([{ id: "w", document_role: "certificate", effective_date: "2027-01-01", policy_number: null }], [], TODAY), TODAY).get("Travel"), "1 Jan 2027");
 });
+test("N8 a tile's names: a policy that starts later is named with its start beside one in force (TE2 round 100 #3)", () => {
+  const names = new Map([["mum", "MumAndBaby Care"], ["shield", "CareShield Prime A"]]);
+  const docs = new Map<string, Set<string | null>>([["mum", new Set(["visit"])], ["shield", new Set(["now"])]]);
+  assert.deepEqual(namesWithStarts(names, docs, starts, TODAY), ["CareShield Prime A", "MumAndBaby Care (starts 1 Jan 2027)"], "the policy in force first");
+  // TE2 on #1257: Home's card keeps the start, never stripped as a trailing code; with one name's room, the one in force.
+  assert.equal(homePolicyName("MumAndBaby Care (starts 15 Jan 2027)"), "MumAndBaby Care (starts 15 Jan 2027)");
+  assert.equal(homePolicyName("PruFlexiCash Protection Plus (7th Series) (EJ7) (starts 15 Jan 2027)"), "PruFlexiCash Protection Plus (starts 15 Jan 2027)");
+  assert.equal(homeCardSource({ sources: namesWithStarts(names, docs, starts, TODAY), count: 2 } as never), "CareShield Prime A +\u00a01\u00a0more");
+  assert.equal(homeCardSource({ sources: namesWithStarts(new Map([["mum", "Mum Care"]]), docs, starts, TODAY), count: 1 } as never), "Mum Care (starts 1 Jan 2027)");
+  // A name with a started, undated, unknown or untied document beside it stays as it is.
+  for (const other of ["now", "undated", "missing", null]) {
+    const d = new Map<string, Set<string | null>>([["mum", new Set(["visit", other])], ["shield", new Set(["now"])]]);
+    assert.deepEqual(namesWithStarts(names, d, starts, TODAY), ["MumAndBaby Care", "CareShield Prime A"], String(other));
+  }
+  // No documents noted for a name: as it is. The whole tile not started: its own "Starts" line says it.
+  assert.deepEqual(namesWithStarts(names, new Map(), starts, TODAY), ["MumAndBaby Care", "CareShield Prime A"]);
+  assert.deepEqual(namesWithStarts(names, docs, starts, TODAY, true), ["MumAndBaby Care", "CareShield Prime A"]);
+  assert.deepEqual(namesWithStarts(undefined, docs, starts, TODAY), []);
+});
 test("N7 source pins: the dashboard notes every tile's documents and sends startsText; Home shows Starts", () => {
   const route = readFileSync("app/api/dashboard/route.ts", "utf8"), page = readFileSync("app/page.tsx", "utf8"), dates = readFileSync("components/home-policy-dates.tsx", "utf8");
   assert.match(route, /const docSource=\(category:string,documentId:string\|null\|undefined,\.\.\.names:\(string\|null\|undefined\)\[\]\)=>\{noteTileDocument\(tileDocs,category,documentId\);/);
   assert.match(route, /for\(const r of rows\)noteTileDocument\(tileDocs,category,/);
-  assert.match(route, /const notStarted=notStartedCategories\(tileDocs,datedStarts\(startRows\.rows,siblingRows\.rows,today\),today\);/);
+  assert.match(route, /const starts=datedStarts\(startRows\.rows,siblingRows\.rows,today\);\s*const notStarted=notStartedCategories\(tileDocs,starts,today\);/);
+  // TE2 round 100 #3: the names the card shows carry a later start.
+  assert.match(route, /sources:statusOf\(category\)==="covered"\?namesWithStarts\(sources\.get\(category\),sourceDocs\.get\(category\),starts,today,notStarted\.has\(category\)\):\[\]/);
+  assert.match(route, /noteSourceDoc\(category,addSource\(category,d\?\.key\?\?null,d\?\.product,\.\.\.names,d\?\.insurer\),documentId\)/);
   assert.match(route, /statusOf\(category\)==="covered"&&notStarted\.has\(category\)\?\{startsText:notStarted\.get\(category\)\}/);
   assert.match(page, /c\.startsText\?<strong className="coverage-status" data-testid="home-cover-starts"><Icon name="clock"\/>Starts \{c\.startsText\}/);
   assert.match(dates, /p\.startsText \? <>Cover from <b>\{p\.startsText\}<\/b> until/);

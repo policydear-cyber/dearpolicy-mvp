@@ -36,6 +36,23 @@ export function notStartedCategories(t: TileDocuments, starts: ReadonlyMap<strin
   return out;
 }
 
+/** A tile's policy names, each named with its start where every document behind it prints a start after today
+ * ("MumAndBaby Care (starts 15 Jan 2027)"), beside a policy in force on the same tile (TE2 round 100 #3). A name with any
+ * document not known, not dated or started, and every name of a tile that has not started at all (its own "Starts" line
+ * says it), stay as they are. */
+export function namesWithStarts(names: ReadonlyMap<string, string> | undefined, docs: ReadonlyMap<string, ReadonlySet<string | null>> | undefined,
+  starts: ReadonlyMap<string, string | null>, today: number, wholeTileLater = false): string[] {
+  // A policy in force is named first, so a card with room for one name names what covers now.
+  const out = [...(names ?? new Map<string, string>()).entries()].map(([key, name]) => {
+    const ids = docs?.get(key);
+    if (wholeTileLater || !ids?.size || [...ids].some((id) => !id)) return name;
+    const days = [...ids].map((id) => dayOf(starts.get(id!) ?? null));
+    if (days.some((d) => d == null || d <= today)) return name;
+    return `${name} (starts ${dayText(Math.min(...(days as number[])))})`;
+  });
+  return [...out.filter((n) => !/ \(starts [^()]+\)$/.test(n)), ...out.filter((n) => / \(starts [^()]+\)$/.test(n))];
+}
+
 /** The roles whose printed start dates the cover itself: a schedule or certificate. A wording, summary, notice or receipt
  * prints dates of its own (Critic on PR 1136, LOW), so it never makes a cover not yet started. */
 const DATING_ROLES: ReadonlySet<string> = new Set(["personal_schedule", "schedule", "certificate"]);

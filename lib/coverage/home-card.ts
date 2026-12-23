@@ -72,6 +72,9 @@ const titleWord = (w: string, first: boolean): string => {
  * Plus (7th Series) (EJ7)" -> "PruFlexiCash Protection Plus"), so it fits two lines and is never cut mid-name. A name
  * in mixed case keeps the insurer's own capitals. */
 export function homePolicyName(name: string): string {
+  // A start the dashboard adds ("MumAndBaby Care (starts 15 Jan 2027)") is never taken for a trailing code.
+  const startsAt = clean(name).search(/\s*\(starts [^()]+\)$/);
+  if (startsAt > 0) return `${homePolicyName(clean(name).slice(0, startsAt))} ${clean(name).slice(startsAt).trim()}`;
   let n = clean(name);
   if (n.length > 26) { const bare = n.replace(/(?:\s*\([^()]*\))+\s*$/, "").trim(); if (bare.length >= 4) n = bare; }
   if (/\p{Lu}{2}/u.test(n) && !/\p{Ll}/u.test(n)) {
