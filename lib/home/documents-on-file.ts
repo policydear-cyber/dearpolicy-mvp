@@ -5,6 +5,14 @@ export function documentsOnFile(count: number, viewerIsPerson: boolean): string 
   return count === 1 ? whose + " document is" : whose + " " + count + " documents are";
 }
 
+// Home's line for a person whose only papers that could hold cover are applications whose cover has not started (TE2
+// round 91 #3: a baby's acknowledgement of application read as "Their document is on file: ask DearPolicy what it covers").
+export function applicationLine(name: string, count: number, viewerIsPerson: boolean): string {
+  const whose = viewerIsPerson ? "Your" : name + "\u2019s";
+  return (count === 1 ? whose + " document is an application" : whose + " documents are applications")
+    + ", and cover has not started. Cover shows here once the insurer issues a policy schedule or certificate.";
+}
+
 // Home's line for a person whose only papers are not policies (a claim letter, a receipt, a renewal notice): says so once,
 // and only the owner is asked to upload (members cannot; TE2 PR 1082).
 export function notAPolicyLine(name: string, count: number, viewerIsPerson: boolean, canUpload: boolean): { text: string; upload: string | null } {

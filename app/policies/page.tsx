@@ -58,6 +58,8 @@ type Policy = {
   document_role: string | null;
   personal_coverage_confirmed: boolean;
   document_authority: number;
+  /** An application whose cover has not started (lib/documents/application-paper.ts). */
+  application_paper?: boolean | null;
   document_authority_label: string | null;
   reading_policy?: boolean;
   needs_review: boolean;
@@ -729,13 +731,13 @@ export default function PoliciesPage() {
         const referenceLinks = policy.linked_people.filter((p) => p.source === "scheme_reference_match");
         const personalLinks = policy.linked_people.filter((p) => p.source !== "scheme_reference_match");
         const pct = Math.max(0, Math.min(100, Number(policy.processing_progress ?? 0)));
-        const numbers = [policy.policy_number && `Policy ${policy.policy_number}`, policy.group_policy_number && `Group ${policy.group_policy_number}`].filter((n): n is string => !!n);
+        const numbers = [policy.policy_number && `${policy.application_paper ? "Application" : "Policy"} ${policy.policy_number}`, policy.group_policy_number && `Group ${policy.group_policy_number}`].filter((n): n is string => !!n);
         return <div className={`document-card ${policy.needs_review ? "needs-review" : ""} ${processing ? "processing" : ""}`} key={policy.id} id={`doc-${policy.id}`} data-policy-id={policy.id} onClickCapture={() => pinCard(policy.id)} onChangeCapture={() => pinCard(policy.id)}>
           {/* One document per row: what it is, whose it is and what was found on the left; its actions on the right (phone: underneath). */}
           <div className="document-main">
           <div className="document-head">
             <div className="policy-logo" data-card={coverSheet(documentName(policy), documentName(policy)).card}>{(shownInsurer(policy.insurer) ?? documentName(policy)).slice(0, 2).toUpperCase()}</div>
-            <div className="document-title"><strong>{documentName(policy)}</strong>{(policy.processing_status === "failed" && !processing) || (processing && policy.processing_stalled) ? null : <span>{processing ? readingWaitCopy(policy.processing_stage, waitedMinutes).eta : [shownInsurer(policy.insurer) ?? "Insurer not known yet", cardKindLabel(readAsPolicyDocument(policy) ? "Policy document" : roleLabel(policy.document_role), authorityLabel(policy, !canManage)), authorityLabel(policy, !canManage), ...numbers].filter(Boolean).join(" · ")}</span>}
+            <div className="document-title"><strong>{documentName(policy)}</strong>{(policy.processing_status === "failed" && !processing) || (processing && policy.processing_stalled) ? null : <span>{processing ? readingWaitCopy(policy.processing_stage, waitedMinutes).eta : [shownInsurer(policy.insurer) ?? "Insurer not known yet", cardKindLabel(policy.application_paper ? "Application" : readAsPolicyDocument(policy) ? "Policy document" : roleLabel(policy.document_role), authorityLabel(policy, !canManage)), authorityLabel(policy, !canManage), ...numbers].filter(Boolean).join(" · ")}</span>}
               {/* Its numbers sit with what it is, so the actions stand alone. */}
               {!!numbers.length && (processing || policy.processing_status === "failed") && <small className="document-numbers">{numbers.join(" · ")}</small>}</div>
               {!processing && !quarantineHeld && !scanRejected && (() => {
