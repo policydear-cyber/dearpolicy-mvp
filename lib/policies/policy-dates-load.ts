@@ -182,6 +182,16 @@ export async function notRenewedDocumentIds(accountId: string, memberId: string)
   const { policies } = await loadPolicyDates(accountId, memberId);
   return new Set(policies.filter((p) => p.state === "not_renewed" || p.state === "ended").flatMap((p) => p.documentIds));
 }
+/** The household's people with a document whose page may say a policy ended or matured (printedPolicyEnd decides): one
+ * read for the household, so Premiums reads further only for them (r10 query budget). */
+export async function printedEndMembers(accountId: string): Promise<Set<string>> {
+  const r = await query<{ m: string }>(
+    `SELECT DISTINCT coalesce(pm.family_member_id,d.family_member_id)::text AS m FROM policies d
+       LEFT JOIN policy_members pm ON pm.policy_id=d.id AND pm.account_id=d.account_id
+      WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL
+        AND EXISTS (SELECT 1 FROM policy_pages pg WHERE pg.policy_id=d.id AND pg.account_id=d.account_id AND pg.text ~* $2)`, [accountId, PRINTED_END_SQL]);
+  return new Set(r.rows.map((x) => x.m).filter(Boolean));
+}
 /** Whether any of the person's documents has a page that may say a policy ended or matured (printedPolicyEnd decides). */
 async function printedEndOnFile(accountId: string, memberId: string): Promise<boolean> {
   const r = await query<{ x: number }>(

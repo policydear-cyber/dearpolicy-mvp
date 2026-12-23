@@ -832,7 +832,9 @@ export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]>; lapsed?: Pro
   pointedPages?: Promise<Map<string, { page_number: number; text: string }[]>>; premiumPapers?: Promise<{ id: string; policy_number: string | null; insurer: string | null }[]>;
   pageCounts?: Promise<Map<string, { page_number: number; text: string }[]>>;
   /** The household's "I didn't renew it" answers, every person's: one read for the household. */
-  notRenewed?: Promise<import("@/lib/policies/not-renewed").NotRenewedRow[]> };
+  notRenewed?: Promise<import("@/lib/policies/not-renewed").NotRenewedRow[]>;
+  /** The household's people with a page that may say a policy ended or matured: one read for the household. */
+  printedEnd?: Promise<Set<string>> };
 /** The pages of the household's documents that point to a page for the premium ("Premium …: see page 3"; TE2 round 73 #2),
  * every page of each, by document: one query for the household. */
 /** Each page's printed "Page x of N" of the household's documents that print one (only those lines, not the page text), by
@@ -1024,8 +1026,11 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const ended = await (async () => {
     const { notRenewedRows } = await import("@/lib/policies/not-renewed");
     const answers = await (memo ? (memo.notRenewed ??= notRenewedRows(accountId)) : notRenewedRows(accountId, [member.id]));
-    if (!answers.some((a) => a.family_member_id === member.id)) return new Set<string>();
-    return (await import("@/lib/policies/policy-dates-load")).notRenewedDocumentIds(accountId, member.id);
+    const dates = await import("@/lib/policies/policy-dates-load");
+    // Or the insurer's own page may say a policy of theirs ended or matured (state "ended", printed-ended.ts).
+    if (!answers.some((a) => a.family_member_id === member.id)
+      && !(await (memo ? (memo.printedEnd ??= dates.printedEndMembers(accountId)) : dates.printedEndMembers(accountId))).has(member.id)) return new Set<string>();
+    return dates.notRenewedDocumentIds(accountId, member.id);
   })().catch(() => new Set<string>());
   const table = tableIn && ended.size ? { ...tableIn, covers: tableIn.covers.filter((c) => !ended.has(c.source.documentId)) } : tableIn;
   const r = await query<PremiumRecordRow>(

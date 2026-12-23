@@ -274,6 +274,14 @@ async function main() {
       const { notRenewedDocumentIds } = await import("@/lib/policies/policy-dates-load");
       assert.ok((await notRenewedDocumentIds(A, john)).has(johnPa));
       assert.notEqual((await tiles()).get("Death"), "covered", "the ended policy's cover is not current cover");
+      // Premiums leave its premium out too, with no "I didn't renew it" answer on file (Critic on #1282/#1284).
+      const rec = await pool.query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,period_start)
+        VALUES($1,$2,$3,'Bluewater General','Bluewater Family PA','BW-3003',240,'SGD','annual','2025-10-01') RETURNING id`, [A, johnPa, john]);
+      try {
+        const { summarisePremiums } = await import("@/lib/policies/premium-summary");
+        const s = await summarisePremiums(A, { id: john, display_name: "John Doe", preferred_name: null, relationship: "spouse" }, undefined, {});
+        assert.equal(s.annual, 0, JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
+      } finally { await pool.query(`DELETE FROM premium_records WHERE id=$1`, [(rec.rows[0] as { id: string }).id]); }
       // Jane's policies are unchanged by John's letter.
       assert.equal(byName((await dates(A, jane)).policies, "Bluewater Term Life")?.state, "until");
       // The household can't answer for it: it is the insurer's word.
