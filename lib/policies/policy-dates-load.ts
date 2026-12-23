@@ -121,21 +121,23 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
     }
   }
   // A last date the page prints as the maturity date ("Maturity Date: 1 July 2034"): the plan matures then, as printed
-  // (TE2 round 98 #2). One query, only for policies with a printed end still to come.
-  const datedIds = [...new Set(policies.filter((p) => p.endsOn && (p.state === "until" || p.state === "ends_soon")).flatMap((p) => p.documentIds))];
+  // (TE2 round 98 #2). One query, only for policies with a printed end still to come, or one passed that the household is
+  // asked about (or answered): a matured endowment is asked whether it matured, never whether it was renewed (TE2 round 107 #3).
+  const maturable = (p: PolicyDate) => !!p.endsOn && (p.state === "until" || p.state === "ends_soon" || p.state === "renewal_due" || p.state === "not_renewed");
+  const datedIds = [...new Set(policies.filter(maturable).flatMap((p) => p.documentIds))];
   if (datedIds.length) {
     const pages = (await query<{ policy_id: string; text: string }>(
       "SELECT policy_id::text AS policy_id,text FROM policy_pages WHERE account_id=$1 AND policy_id = ANY($2::uuid[]) AND text ~* 'matur'",
       [accountId, datedIds]).catch(() => ({ rows: [] as { policy_id: string; text: string }[] }))).rows;
     for (const p of policies) {
-      if (!p.endsOn || (p.state !== "until" && p.state !== "ends_soon")) continue;
+      if (!maturable(p)) continue;
       if (printedMaturityOn(pages.filter((r) => p.documentIds.includes(r.policy_id)).map((r) => r.text), p.endsOn)) p.maturesOnEnd = true;
     }
   }
   // Or a cover of the policy has its checked maturity date on that last day: Life stages says it matures then, so Home does.
   const maturing = (table?.covers ?? []).map((c) => ({ documentId: c.source.documentId, maturityDate: c.maturityDate ?? null }));
   for (const p of policies) {
-    if (p.maturesOnEnd || !p.endsOn || (p.state !== "until" && p.state !== "ends_soon")) continue;
+    if (p.maturesOnEnd || !maturable(p)) continue;
     if (coverMaturesOn(maturing, p.documentIds, p.endsOn, dayOf)) p.maturesOnEnd = true;
   }
   return { memberId: member.id, policies, answersReady: await notRenewedReady(), contractKeys, table, inForceDoc: inForceDocumentIds(table?.covers, datedCovers),
