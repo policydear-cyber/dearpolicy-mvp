@@ -6,7 +6,7 @@ import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useHouseholdRole } from "@/components/household-role";
-import { UnreadUploadsLine, noPremiumConfirmedLine, useUploadCounts } from "@/components/unread-uploads";
+import { UnreadUploadsLine, noPremiumConfirmedLine, stillReadingUploadsLine, useUploadCounts } from "@/components/unread-uploads";
 import { formatMoney } from "@/lib/format/currency";
 import { premiumRowDetail } from "@/lib/format/premium-source";
 import type { CountedPremium, CountedPremiums } from "@/lib/policies/counted-premiums";
@@ -122,6 +122,8 @@ export default function RecordsPage() {
   // Documents were read and none of them confirmed a premium: said so, never "nothing shows here" because of the unread
   // ones, and never an upload ask (TE2 round 78 #3).
   const readDocs = counts?.read ?? 0;
+  // Uploads still being read, with none read or left unread: said so, never an upload ask (TE2 round 109 #2).
+  const readingDocs = counts?.reading ?? 0;
   // The premiums are added up on the server, which takes longer for a household with many documents: after a few seconds the
   // page says it is still working, so a long wait never looks frozen (Live tester 28 Nov: a blank wait of 14 seconds).
   const [slow,setSlow] = useState(false);
@@ -149,8 +151,8 @@ export default function RecordsPage() {
           heading per person each saying "No premium found yet." (Live sweep, 15 Dec). Never says anyone has no cover. */}
       {allEmpty&&<div className="empty-card premiums-nothing-yet" data-testid="no-premiums-yet"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="payments"/></span><strong>No premium found yet{people!.length>1?" for anyone in your household":` for ${people![0].display_name}`}.</strong>
         {/* The next step waits for the unread count, like the button below, so it never says "Upload…" and then swaps (Test engineer, PR 848). */}
-        {role&&unread!==undefined&&<p data-testid="no-premiums-next-step">{readDocs?noPremiumConfirmedLine(readDocs,unread??0,!isOwner):unread?<UnreadUploadsLine count={unread} member={!isOwner}/>:role==="owner"?<>Upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}
-        {isOwner&&unread!==undefined&&!unread&&!readDocs&&<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>}</div>}
+        {role&&unread!==undefined&&<p data-testid="no-premiums-next-step">{readDocs?noPremiumConfirmedLine(readDocs,unread??0,!isOwner):unread?<UnreadUploadsLine count={unread} member={!isOwner}/>:readingDocs?<span data-testid="premiums-still-reading">{stillReadingUploadsLine(readingDocs,!isOwner)}</span>:role==="owner"?<>Upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}
+        {isOwner&&unread!==undefined&&!unread&&!readDocs&&!readingDocs&&<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>}</div>}
       {/* Said once for the page, not under each person: what the household can do about a premium a total leaves out (Live tester 12 Dec: the notes gave no next step). */}
       {!allEmpty&&!!people?.length&&!!unread&&<p className="note" data-testid="premiums-unread-note">{unread===1?`One of ${isOwner?"your":"the household’s"} uploads hasn’t`:`${unread} of ${isOwner?"your":"the household’s"} uploads haven’t`} been read yet, so a premium in {unread===1?"it":"them"} isn’t counted here. {isOwner?<>Documents shows what to do for {unread===1?"it":"each one"}. <Link href="/policies" className="text-link">Open Documents</Link></>:<>The household owner can see what to do on Documents.</>}</p>}
       {/* Not when every premium an upload can get counted already has its own "Upload a policy schedule…" row under its person:

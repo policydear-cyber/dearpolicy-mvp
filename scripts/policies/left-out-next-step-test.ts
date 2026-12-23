@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { asksToUpload, receiptsCanHelp, uploadCanHelp, type LeftOutWhy } from "../../lib/policies/left-out-upload";
+import { stillReadingUpload, stillReadingUploadsLine } from "../../lib/documents/still-reading-upload";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -87,8 +88,8 @@ test("Payments' empty states tell only a confirmed owner to upload, and a confir
   assert.ok(page.includes("{!allEmpty&&people?.map((person)=><PersonPremiums person={person} step={role} people={people} unownedLocked={unownedLocked} key={person.id}/>)}"), "a new household gets one card, not a heading per person");
   assert.match(page, /for anyone in your household":` for \$\{people!\[0\]\.display_name\}`/);
   assert.match(page, /people!\.length>1\?" for anyone in your household"/, "several people: no one is named; one person: named");
-  assert.ok(page.includes('{role&&unread!==undefined&&<p data-testid="no-premiums-next-step">{readDocs?noPremiumConfirmedLine(readDocs,unread??0,!isOwner):unread?<UnreadUploadsLine count={unread} member={!isOwner}/>:role==="owner"?<>Upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}'));
-  assert.ok(page.includes('{isOwner&&unread!==undefined&&!unread&&!readDocs&&<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>}'), "the upload button only for a confirmed owner with nothing unread (unread uploads get the way to Documents instead), and not before the count is known, so it never flashes and is then swapped out (Test engineer, PR 836)");
+  assert.ok(page.includes('{role&&unread!==undefined&&<p data-testid="no-premiums-next-step">{readDocs?noPremiumConfirmedLine(readDocs,unread??0,!isOwner):unread?<UnreadUploadsLine count={unread} member={!isOwner}/>:readingDocs?<span data-testid="premiums-still-reading">{stillReadingUploadsLine(readingDocs,!isOwner)}</span>:role==="owner"?<>Upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}'));
+  assert.ok(page.includes('{isOwner&&unread!==undefined&&!unread&&!readDocs&&!readingDocs&&<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>}'), "the upload button only for a confirmed owner with nothing unread (unread uploads get the way to Documents instead), and not before the count is known, so it never flashes and is then swapped out (Test engineer, PR 836)");
   const hook = readFileSync("components/unread-uploads.tsx", "utf8");
   const unreadHook = hook.slice(hook.indexOf("export function useUnreadUploads"), hook.indexOf("export function", hook.indexOf("export function useUnreadUploads") + 10));
   assert.match(unreadHook, /useState<number \| null \| undefined>\(undefined\)/, "unknown until loaded");
@@ -119,6 +120,26 @@ test("left-out reasons and payment records fold behind their headings; loading, 
   assert.match(page, /\{records&&records\.length>0\?<details className="payment-records"/);
   const after = page.slice(page.indexOf("</details>:<div className=\"section-heading\">"));
   assert.ok(after.length > 0 && /Your payments could not be loaded/.test(after) && /Loading your payments/.test(after) && /No payment records yet\./.test(after), "status lines sit outside the fold");
+});
+
+// Uploads still being read (TE2 round 109 #2/#4): the empty Premiums page says so instead of asking for an upload, and
+// Home's empty card drops "ask DearPolicy what it covers" while documents are being read.
+test("uploads still being read are said, not asked for again", () => {
+  assert.equal(stillReadingUpload({ processing_status: "queued" }), true);
+  assert.equal(stillReadingUpload({ processing_status: "extracting" }), true);
+  assert.equal(stillReadingUpload({ processing_status: "indexing", processing_stalled: false }), true);
+  assert.equal(stillReadingUpload({ processing_status: "indexing", processing_stalled: true }), false, "a stalled read is not said to be under way");
+  assert.equal(stillReadingUpload({ processing_status: "ready" }), false);
+  assert.equal(stillReadingUpload({ processing_status: "failed" }), false);
+  assert.equal(stillReadingUploadsLine(1, false), "Your upload is still being read, so nothing shows here yet.");
+  assert.equal(stillReadingUploadsLine(3, false), "3 of your uploads are still being read, so nothing shows here yet.");
+  assert.equal(stillReadingUploadsLine(1, true), "The household’s upload is still being read, so nothing shows here yet.");
+  assert.equal(stillReadingUploadsLine(2, true), "2 of the household’s uploads are still being read, so nothing shows here yet.");
+  const page = readFileSync("app/records/page.tsx", "utf8"), hook = readFileSync("components/unread-uploads.tsx", "utf8"), home = readFileSync("app/page.tsx", "utf8");
+  assert.ok(hook.includes("reading: d.policies.filter(stillReadingUpload).length"));
+  assert.ok(page.includes("const readingDocs = counts?.reading ?? 0;"));
+  assert.ok(page.indexOf(":readingDocs?<span") > page.indexOf(":unread?<UnreadUploadsLine") && page.indexOf(":readingDocs?<span") < page.indexOf(':role==="owner"?<>Upload a policy schedule, renewal notice or receipt'), "after unread uploads, before the upload ask");
+  assert.ok(home.includes(':(active?.policy_count??0)>0&&data?.reading?<>No cover card for {name??"this person"} yet.</>:(active?.policy_count??0)>0?<>No cover card'));
 });
 
 console.log(`left-out-next-step: ${passed} passed, ${failures.length} failed`);

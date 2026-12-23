@@ -51,7 +51,7 @@ async function main() {
   await test("the pages use them before any unread or upload line, and the upload button waits for no read document", () => {
     const records = readFileSync("app/records/page.tsx", "utf8"), life = readFileSync("app/life-stages/page.tsx", "utf8"), route = readFileSync("app/api/policies/life-stages/route.ts", "utf8");
     assert.ok(records.includes('<p data-testid="no-premiums-next-step">{readDocs?noPremiumConfirmedLine(readDocs,unread??0,!isOwner):unread?<UnreadUploadsLine'));
-    assert.ok(records.includes('{isOwner&&unread!==undefined&&!unread&&!readDocs&&<Link href="/policies" className="button primary">'));
+    assert.ok(records.includes('{isOwner&&unread!==undefined&&!unread&&!readDocs&&!readingDocs&&<Link href="/policies" className="button primary">'));
     assert.ok(life.includes(': data.onFile ? <span data-testid="life-read-no-dates">{readButNoDatesLine(data.member!.name ?? "This person", data.onFile)}</span> : unread ?'));
     assert.ok(life.indexOf("data.onFile ?") < life.indexOf("No policies on file for"), "before the upload ask");
     assert.match(route, /const onFile = loaded\.memberId && !stages\.policies\.length \? await personDocumentsRead\(ctx\.householdId, loaded\.memberId\) : 0;/);
