@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { assembleTable, coverKeyOf, sectionKeyOf, type FamilyMember } from "@/lib/benefit-table/assemble";
 import { checkReading, type CheckedBenefit, type CheckedCover, type CheckedReading, type SourceDoc } from "@/lib/benefit-table/check";
-import { categoryRows, lineNotInForce, partsStillHeld, personKinds, tileWithoutLeftOut } from "@/lib/coverage/table-figures";
+import { categoryRows, lineNotInForce, partsStillHeld, personKinds, sourcesWithoutLeftOut, tileWithoutLeftOut } from "@/lib/coverage/table-figures";
 import { kindsOfTable } from "@/components/cover-kinds";
 import { tablePremiumItems, tableLeftOutNote, type TablePremiumCover } from "@/lib/policies/premium-summary";
 import { amountsFromRows, chatRows, notInForceNote, type ChatRow } from "@/lib/benefit-table/chat";
@@ -230,7 +230,19 @@ test("a schedule with every row in force is unchanged: no status, no note, all p
     tileWithoutLeftOut(two, [{ name: "Cash Plan Doc" }, { name: "Cash Rider Doc" }], [{ name: "Cash Plan Doc" }], true);
     assert.deepEqual(two, { parts: [parts[0]], policyNames: ["Cash Plan Doc"], count: 1, displayAmount: null });
     const src = readFileSync("app/api/dashboard/route.ts", "utf8");
-    assert.match(src, /else if\(lines\.length<printedLines\.length&&!LUMP_SUM_CATEGORIES\.has\(category\)\)\{const cur=coverageMap\.get\(category\);if\(cur\)tileWithoutLeftOut\(cur,printedLines,lines,rows\.length>0\);\}/);
+    assert.match(src, /else if\(lines\.length<printedLines\.length&&!LUMP_SUM_CATEGORIES\.has\(category\)\)\{const cur=coverageMap\.get\(category\);if\(cur\)tileWithoutLeftOut\(cur,printedLines,lines,rows\.length>0\);/);
+    // Live recheck, 23 Dec: the left-out line's plan was still named on the card ("Lantern Cash Plus + 1 more").
+    assert.match(src, /sourcesWithoutLeftOut\(sources\.get\(category\),printedLines\.filter\(l=>!lines\.includes\(l\)\)\.flatMap\(keysOf\),\[\.\.\.lines\.flatMap\(keysOf\),\.\.\.rowKeys\]\)/);
+  });
+  test("Home card names: a left-out line's policy is no longer named, unless a kept line or a row in force is on it", () => {
+    const names = () => new Map([["pol-519", "Lantern Cash Plus"], ["pol-755", "Harbour Link Protector"]]);
+    const gone = names(); sourcesWithoutLeftOut(gone, ["pol-519"], ["pol-755"]);
+    assert.deepEqual([...gone.values()], ["Harbour Link Protector"]);
+    const shared = names(); sourcesWithoutLeftOut(shared, ["pol-519"], ["pol-755", "pol-519"]);
+    assert.deepEqual([...shared.values()], ["Lantern Cash Plus", "Harbour Link Protector"]);
+    const none = names(); sourcesWithoutLeftOut(none, [], ["pol-755"]);
+    assert.equal(none.size, 2);
+    sourcesWithoutLeftOut(undefined, ["pol-519"], []);
   });
   test("Payments: its premium is left out of the total and named; with no status both are counted", () => {
     const run = (status: string | null) => tablePremiumItems(person(status).covers as unknown as TablePremiumCover[], [], { id: "p1" }, Date.UTC(2026, 11, 13));

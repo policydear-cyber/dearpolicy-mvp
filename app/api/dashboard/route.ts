@@ -16,7 +16,7 @@ import { NO_COVER_READING_ROLES, noCoverReadingSql } from "@/lib/documents/messy
 import type { TablePremiumCover } from "@/lib/policies/premium-summary";
 import { countedPremiums } from "@/lib/policies/counted-premiums";
 import { notDismissedClause, notDismissedCondition } from "@/lib/policies/name-dismissals";
-import { categoryRows, lineNotInForce, tileWithoutLeftOut, confirmedTotalComplete, coverWords, LUMP_SUM_CATEGORIES, lumpSumParts, partName, referenceCover, REFERENCE_DOCUMENT_ROLES, personKinds, tableDisplay, tileRows, wordingDescribes, type KnownSum, type TilePart } from "@/lib/coverage/table-figures";
+import { categoryRows, lineNotInForce, sourcesWithoutLeftOut, tileWithoutLeftOut, confirmedTotalComplete, coverWords, LUMP_SUM_CATEGORIES, lumpSumParts, partName, referenceCover, REFERENCE_DOCUMENT_ROLES, personKinds, tableDisplay, tileRows, wordingDescribes, type KnownSum, type TilePart } from "@/lib/coverage/table-figures";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { asBenefitLine, asBenefitLines } from "@/lib/coverage/benefit-sum-line";
 import { OWNED_BY_MEMBER, householdNotFullyRead, notFullyRead, notFullyReadNote, unownedNotFullyRead } from "@/lib/policies/not-fully-read";
@@ -169,7 +169,11 @@ export async function GET(request:NextRequest){
         // showed as covered with its sum). A whole-policy kind held by another cover in force is still added below (Critic).
         if(printedLines.length&&!lines.length&&!rows.length){coverageMap.delete(category);sources.delete(category);}
         // Some lines of a kind that is not a lump sum were left out: the tile built from all of them above no longer names those.
-        else if(lines.length<printedLines.length&&!LUMP_SUM_CATEGORIES.has(category)){const cur=coverageMap.get(category);if(cur)tileWithoutLeftOut(cur,printedLines,lines,rows.length>0);}
+        else if(lines.length<printedLines.length&&!LUMP_SUM_CATEGORIES.has(category)){const cur=coverageMap.get(category);if(cur)tileWithoutLeftOut(cur,printedLines,lines,rows.length>0);
+          // The card's policy names follow: a left-out line's policy is no longer named, unless a kept line or a row in force is on it.
+          const keysOf=(l:{name:string;documentIds:(string|null)[]})=>l.documentIds.length?l.documentIds.map(id=>(id?docNames.get(id)?.key:null)??l.name.toLowerCase()):[l.name.toLowerCase()];
+          const rowKeys=rows.map(r=>{const id=(person?.covers??[]).find(c=>!!r.coverKey&&c.coverKey===r.coverKey)?.source?.documentId;return id?docNames.get(id)?.key??null:null;}).filter((k):k is string=>!!k);
+          sourcesWithoutLeftOut(sources.get(category),printedLines.filter(l=>!lines.includes(l)).flatMap(keysOf),[...lines.flatMap(keysOf),...rowKeys]);}
         // A lump-sum category gives each policy's sum and adds them up: a schedule line, and any cover only the table knows
         // (a scheme's sum only its summary prints). A policy whose sum is not read is named with no amount, and there is
         // then no total, never a part sum (DC 27 Oct).
