@@ -130,4 +130,7 @@ test("a bonus, dividend or interest row under a premium heading is no premium", 
   for (const row of ["Reversionary bonus: S$1,240.00", "Cash dividend SGD 320", "Interest credited: S$45.10", "Premium rebate S$50.00", "Annual coupon S$600", "Maturity amount: S$20,000"])
     for (const head of ["Premium table (annual):", "Premiums paid in 2026:"]) assert.equal(underPremiumHeading([head, row], 1), false, `${head} / ${row}`);
   assert.equal(underPremiumHeading(["Premiums paid in 2026:", "Basic plan EduSaver: S$1,200.00"], 1), true);
+  // The same words inside a plan's or rider's name are its name (Critic on #1248).
+  for (const row of ["Bonus plan premium S$745.20", "Maturity Plan: S$745.20", "Dividend Saver Plan S$745.20", "Coupon Saver Plan S$745.20", "Interest-free plan premium S$300", "Interest Rider S$50", "Rebate rider S$50"])
+    assert.equal(underPremiumHeading(["Premium table (annual):", row], 1), true, row);
 });
