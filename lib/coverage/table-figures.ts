@@ -449,10 +449,18 @@ export function tileWithoutLeftOut<P extends { name: string }>(tile: { parts?: P
 /** Whether a schedule line of this category is for cover the person's table marks not in force: its documents hold table
  * rows of the category, and every one of them is of a cover whose own schedule row prints such a status. A line whose
  * document also holds a cover of the category in force, or no table row of it at all, still counts (TE pr725 F1a). */
-export function lineNotInForce<T extends SummaryRow & CoverNames & { source?: { documentId?: string | null } | null }>(category: string, documentIds: (string | null)[], rows: T[], who?: string | null): boolean {
+export function lineNotInForce<T extends SummaryRow & CoverNames & { source?: { documentId?: string | null } | null }>(category: string, documentIds: (string | null)[], rows: T[], who?: string | null, amount?: number | null): boolean {
   const docs = new Set(documentIds.filter(Boolean));
-  const own = categoryRowsPrinted(category, rows, who).filter((r) => !!r.source?.documentId && docs.has(r.source.documentId));
-  return own.length > 0 && own.every((r) => !!r.notInForce);
+  const onDocs = (r: T) => !!r.source?.documentId && docs.has(r.source.documentId);
+  const own = categoryRowsPrinted(category, rows, who).filter(onDocs);
+  if (own.length > 0 && own.every((r) => !!r.notInForce)) return true;
+  // A line's own figure, when every table row of its documents that prints that figure, of any kind, is of a cover marked not
+  // in force: it is that cover's line (a lapsed rider's own sum on a plan whose base is in force), so it is left out too
+  // (live check 23 Dec: a "Manual Lapse" rider still named and counted on Home and its cover page). A figure that a row in
+  // force also prints, or that no row prints, says nothing.
+  if (amount == null || !Number.isFinite(amount) || amount <= 0) return false;
+  const same = rows.filter((r) => onDocs(r) && (r.figure.kind === "printed" || r.figure.kind === "worked_out") && Math.abs(r.figure.amount - amount) < 0.005);
+  return same.length > 0 && same.every((r) => !!r.notInForce);
 }
 
 /** The names a row carries of the cover it belongs to. Travel cover is a whole policy, not a benefit name: trip

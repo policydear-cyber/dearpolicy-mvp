@@ -7,7 +7,7 @@ import { asBenefitLines } from "@/lib/coverage/benefit-sum-line";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { createUserSupabaseClient } from "@/lib/db/authz-client";
-import { categoryRows, personKinds, wordingDescribes, type KindEntry } from "@/lib/coverage/table-figures";
+import { categoryRows, lineNotInForce, personKinds, wordingDescribes, type KindEntry } from "@/lib/coverage/table-figures";
 import { rowDetail, shortFigure } from "@/lib/benefit-table/headline";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { sameName } from "@/lib/policies/shared-policy";
@@ -21,7 +21,7 @@ export const runtime="nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 /** The person's benefit-table rows for this category, each with the figure and page its document prints: the same rows
  * the Family page and the chat use. Empty where the benefit table is off or names nothing for the category. */
-async function tableRows(accountId:string,member:string,category:string,seen:{documents:{id:string;state:string}[];kind?:KindEntry|null}={documents:[]}){
+async function tableRows(accountId:string,member:string,category:string,seen:{documents:{id:string;state:string}[];kind?:KindEntry|null;lineGone?:(documentId:string,amount:number|null)=>boolean}={documents:[]}){
   try{
     const { benefitTableLive,appDb }=await import("@/lib/benefit-table/app");
     if(!(await benefitTableLive(accountId)))return [];
@@ -29,6 +29,8 @@ async function tableRows(accountId:string,member:string,category:string,seen:{do
     const { table,documents }=await tableFor(appDb,accountId);seen.documents=documents;const person=table.people.find(p=>p.id===member);
     // The whole-policy kind (travel, savings, investment) by the rule Home uses, so both pages say the same.
     seen.kind=personKinds(person?.covers??[],person?.rows??[]).get(category)??null;
+    // Home's rule for a schedule line of cover its table marks not in force (lineNotInForce), so this page lists the same.
+    seen.lineGone=(documentId,amount)=>lineNotInForce(category,[documentId],person?.rows??[],person?.name,amount);
     // The source document is named as its Documents card names it, never by a machine-made file name (TE P179 F1).
     const name=(id:string,fallback:string)=>documentCardTitle(documents.find(d=>d.id===id)?.file??{product_name:null,original_filename:fallback});
     // A document that also covers other people in the household (a group certificate, a family plan): who else, and this
@@ -48,7 +50,7 @@ export async function GET(request:NextRequest){
   const ctx = await requireHouseholdContext(request);
   const url=new URL(request.url);const member=url.searchParams.get("familyMemberId");const category=normalizeCoverageCategory(url.searchParams.get("category")??"");if(!member||!category)return NextResponse.json({error:"familyMemberId and category are required"},{status:400});if(!isUuid(member))return NextResponse.json({error:"Family member not found"},{status:404});
   const accountId = ctx.householdId;
-  const seen:{documents:{id:string;state:string}[];kind?:KindEntry|null}={documents:[]};
+  const seen:{documents:{id:string;state:string}[];kind?:KindEntry|null;lineGone?:(documentId:string,amount:number|null)=>boolean}={documents:[]};
   const payload = await createUserSupabaseClient(ctx.userId, async (client) => {
     const memberRow=await client.query<{display_name:string}>(`SELECT display_name FROM family_members WHERE id=$1 AND account_id=$2 AND ${activePredicate()}`,[member,accountId]);if(!memberRow.rows[0])return null;
     const confirmed=await client.query(`SELECT pc.id,pc.amount::text,pc.currency,pc.product_name AS coverage_product_name,pc.notes,pc.source_page,pc.evidence_text,pc.evidence_verified,pc.confirmed,p.id AS policy_id,p.insurer,p.product_name,p.policy_number,p.group_policy_number,p.document_role,p.document_authority_label,p.effective_date::text,p.original_filename FROM policy_coverages pc JOIN policies p ON p.id=pc.policy_id AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} WHERE pc.account_id=$1 AND pc.family_member_id=$2 AND pc.category=$3 ORDER BY pc.confirmed DESC,pc.evidence_verified DESC,p.document_authority DESC,p.effective_date DESC NULLS LAST,p.created_at DESC`,[accountId,member,category]);
@@ -58,7 +60,9 @@ export async function GET(request:NextRequest){
     // (lib/coverage/benefit-sum-line.ts): it is not this cover's amount, nor the owner a wording is read for. A cover whose
     // figure may be a waived premium or a value stays, with no figure.
     const benefitLines=<T extends {evidence_text:string|null;amount:string|null;policy_id?:string|null;category?:string|null}>(rows:T[])=>asBenefitLines(rows,r=>r.evidence_text);
-    const confirmedRows=benefitLines(confirmed.rows as {evidence_text:string|null;amount:string|null}[]),ownedRows=benefitLines(owned.rows);
+    const table=await tableRows(accountId,member,category,seen);
+    // A line of cover its schedule marks not in force is not listed among what pays, as Home leaves it out (live check 23 Dec).
+    const confirmedRows=benefitLines(confirmed.rows as {evidence_text:string|null;amount:string|null;policy_id:string}[]).filter(r=>!seen.lineGone?.(r.policy_id,r.amount==null?null:Number(r.amount))),ownedRows=benefitLines(owned.rows);
     const derived:any[]=[];
     // Home's rule (lib/coverage/cover-verdict.ts): a plan's wording adds its benefit only where no proven line gives the cover.
     if(!confirmedRows.some(r=>provenLine(r as {confirmed?:boolean|null;evidence_verified?:boolean|null}))&&reference.rows.length){
@@ -68,7 +72,7 @@ export async function GET(request:NextRequest){
     // (lib/coverage/held-line.ts, the rule Home uses).
     const unproven=(confirmedRows as unknown as {confirmed?:boolean|null;evidence_verified?:boolean|null;policy_id:string;source_page:number|null;evidence_text:string|null}[]).filter(r=>!provenLine(r));
     const held=(await heldLines(client.query.bind(client) as never,accountId,member,unproven)).filter(Boolean).length;
-    return {held,member:{id:member,name:memberRow.rows[0].display_name},category,confirmed:confirmedRows,derived,reference:reference.rows.map((r:any)=>({...r,document_name:documentCardTitle({product_name:r.document_product,original_filename:r.original_filename,insurer:r.insurer,document_role:r.document_role,policy_number:r.policy_number})})),table:await tableRows(accountId,member,category,seen)};
+    return {held,member:{id:member,name:memberRow.rows[0].display_name},category,confirmed:confirmedRows,derived,reference:reference.rows.map((r:any)=>({...r,document_name:documentCardTitle({product_name:r.document_product,original_filename:r.original_filename,insurer:r.insurer,document_role:r.document_role,policy_number:r.policy_number})})),table};
   });
   if(!payload) return NextResponse.json({error:"Family member not found"},{status:404});
   // A failed or partly read document of this person may hold this cover: "not found" says so (see lib/policies/not-fully-read).
