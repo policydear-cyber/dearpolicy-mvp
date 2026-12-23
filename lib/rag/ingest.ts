@@ -164,10 +164,10 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
   const bracketed = new RegExp(String.raw`\(\s*medisave\s*(?:pays|payable|portion|deduction|part|amount|share)?\s*:?\s*` + NUM + String.raw`\s*\)`, "i");
   const baseLine = base == null ? -1 : lines.findIndex((l) => figure(l) === base);
   // Only the premium's own line, or the line right after it when that line names no rider, other person or other plan and
-  // prints no other premium: an "of which" under a spouse's or a rider's premium is never this premium's part (Critic on
+  // prints no other premium, and opens with "of which" (Critic LOW: "Mary Lim: of which …"): an "of which" under a spouse's or a rider's premium is never this premium's part (Critic on
   // #1255; the older "of which S$x … from MediSave" form had the same leak).
   const OTHER = /\b(?:riders?|spouse|husband|wife|partner|dependants?|child(?:ren)?|son|daughter|parents?|plan\s+[A-Z0-9]|supplementary|add-?on)\b/i;
-  const ownLines = baseLine < 0 ? [] : [lines[baseLine], ...(lines[baseLine + 1] != null && !OTHER.test(lines[baseLine + 1]) && !/\bpremium\b/i.test(lines[baseLine + 1]) ? [lines[baseLine + 1]] : [])];
+  const ownLines = baseLine < 0 ? [] : [lines[baseLine], ...(lines[baseLine + 1] != null && /^\s*[,;(]?\s*of which\b/i.test(lines[baseLine + 1]) && !OTHER.test(lines[baseLine + 1]) && !/\bpremium\b/i.test(lines[baseLine + 1]) ? [lines[baseLine + 1]] : [])];
   const ofWhich = !pair && base != null ? (ownLines.map((l) => l.match(/\bof which\s+(?:S\$|SGD)\s?(\d[\d,]*(?:\.\d{1,2})?)[^0-9$]{0,30}?\b(?:from|by|via|using|through)\s+medisave\b/i) ?? l.match(ofWhichFirst)).find(Boolean)
     ?? (baseLine >= 0 && !cashes.length && medisaves.length === 1 ? lines[baseLine].match(bracketed) : null)) : null;
   const ofWhichM = ofWhich ? Number(ofWhich[1].replace(/,/g, "")) : null;

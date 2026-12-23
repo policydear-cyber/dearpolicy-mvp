@@ -95,6 +95,7 @@ const firstNone: [string, string][] = [
   // Critic on #1255: an "of which" printed under another person's or a rider's premium, either wording.
   ["a spouse's of which", "Annual premium S$612.00\nSpouse Mary Lim annual premium S$800.00, of which MediSave pays S$300.00"],
   ["a rider's of which", "Basic plan annual premium S$612.00\nRider premium S$200.00, of which MediSave pays S$50.00"],
+  ["a next line naming someone", "Annual premium S$612.00\nMary Lim: of which MediSave pays S$300.00"],
   ["a rider's of which, figure first", "Basic plan annual premium S$612.00\nRider premium S$200.00, of which S$50.00 is paid from MediSave"],
 ];
 for (const [name, text] of firstNone) assert.equal(printedPremiumTable(text, 612).split, null, name);
