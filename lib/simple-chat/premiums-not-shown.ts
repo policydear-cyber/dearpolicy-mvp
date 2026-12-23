@@ -11,6 +11,18 @@ export const PREMIUMS_NOT_SHOWN_ID = "premiums-not-shown";
  * "Pay", "paid" and "cost" count only when the household is the payer ("do we pay", "have I paid", "what do our
  * policies cost", "cost us a month"), never a payout or a treatment's cost ("it pays", "will I be paid", "has my
  * claim been paid", "what would surgery cost me") (TE2 #1061). */
+/** "What does Ben pay?", "How much does my wife pay a month?", "Is she paying too much?": a household member by name, a
+ * relative or a pronoun as the payer (TE2 LOW on #1061). Never an insurer, policy, plan or cover as the payer ("does
+ * Prudential pay for surgery", "what does my policy pay"), and never a payout ("pay out"). */
+const PAYER = String.raw`(?:(?:my|our)\s+(?!(?:policy|policies|plan|plans|insurer|insurers|insurance|cover|coverage|company|employer)\b)[a-z-]+|he|she|they|NAME)`;
+const PERSON_PAYS = String.raw`\b(?:does|did|is|was)\s+PAYER\s+(?:still\s+|currently\s+|really\s+)?(?:pay|paying|spend|spending)\b(?!\s+out\b)`;
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function askPremiums(message: string, memberNames: readonly string[] = []): boolean {
+  if (ASKS_PREMIUMS.test(message)) return true;
+  const names = memberNames.flatMap((n) => n.split(/\s+/)).filter((w) => w.length >= 2).map(escapeRe);
+  const payer = PAYER.replace("NAME", names.length ? names.join("|") : "(?!)");
+  return new RegExp(PERSON_PAYS.replace("PAYER", payer), "iu").test(message);
+}
 export const ASKS_PREMIUMS = new RegExp([
   String.raw`\b(?:premiums?|contributions?)\b`,
   String.raw`\b(?:we|i)\s+(?:(?:still|currently|actually|really|now|also|ever|all|each)\s+)?(?:pay|paying|paid|spend|spending)\b`,

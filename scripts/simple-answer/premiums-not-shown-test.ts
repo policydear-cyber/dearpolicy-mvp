@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { ChatRow } from "@/lib/benefit-table/chat";
-import { ASKS_PREMIUMS, premiumsNotShown, premiumsNotShownNote } from "@/lib/simple-chat/premiums-not-shown";
+import { ASKS_PREMIUMS, askPremiums, premiumsNotShown, premiumsNotShownNote } from "@/lib/simple-chat/premiums-not-shown";
 import { NOT_STARTED } from "@/lib/simple-chat/current-premium";
 
 let passed = 0;
@@ -101,7 +101,13 @@ test("the people asked about count even with no card of theirs; one plan's row f
   for (const q of ["How much does it pay if I'm hospitalised?", "What does the policy pay for a broken arm?", "How much will I be paid for 3 days in hospital?",
     "Has my claim been paid?", "What would surgery cost me?", "Will they pay for physiotherapy?", "Does the plan cover the cost of an MRI?"])
     assert.ok(!ASKS_PREMIUMS.test(q), q);
-  assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /!ASKS_PREMIUMS\.test\(message\) \? null : subjects\.people \?\? \(context\.conversation\.family_member_id/);
+  // A household member, a relative or a pronoun as the payer counts; an insurer, a policy or a payout never does (TE2 LOW on #1061).
+  const members = ["Ben Tan", "Mei Lim"];
+  for (const q of ["What does Ben pay?", "How much does Mei pay a month?", "How much does my wife pay for insurance?", "Is she paying too much?", "What did Ben spend this year?"])
+    assert.ok(askPremiums(q, members), q);
+  for (const q of ["Does Prudential pay for surgery?", "What does my policy pay for a broken arm?", "How much does it pay?", "Does Ben pay out if I die?", "Is Ben covered?", "Does the insurer pay?"])
+    assert.ok(!askPremiums(q, members), q);
+  assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /!askPremiums\(message, household\.members\.map\(\(m\) => m\.name\)\) \? null : subjects\.people \?\? \(context\.conversation\.family_member_id/);
 });
 test("the chat wires it after the row notes, only for cards still shown, never for a one-plan question", () => {
   const hook = readFileSync("lib/simple-chat/hook.ts", "utf8");
