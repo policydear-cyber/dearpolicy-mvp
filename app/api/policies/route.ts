@@ -19,6 +19,7 @@ import { CHOSEN_KEY } from "@/lib/policies/upload-owner";
 import { replacedSchedules } from "@/lib/policies/replaced-schedules";
 import { CONTINUED_SQL, PAGE_MARK_SQL, missingLaterPages, partialPage } from "@/lib/documents/partial-upload";
 import { COPY_OF_SQL } from "@/lib/documents/copy-of";
+import { APPLICATION_PAPER_SQL } from "@/lib/documents/application-paper";
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 
@@ -104,6 +105,8 @@ export async function GET(request: NextRequest) {
          (SELECT count(*)::int FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id) AS stored_page_count,
          -- TE2 round 56 #2: a re-scan of a document already on file (lib/documents/copy-of.ts).
          ${COPY_OF_SQL} AS copy_of,
+         -- TE2 round 91 #2: an acknowledgement of application whose cover has not started (lib/documents/application-paper.ts).
+         ${APPLICATION_PAPER_SQL("p")} AS application_paper,
          -- Round 5: the people the document names and the tier each is covered
          -- as (employee / spouse / child), for the "who does this cover" picker.
          CASE WHEN jsonb_typeof(p.extracted_json->'insuredPeople')='array' THEN

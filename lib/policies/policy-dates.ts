@@ -70,7 +70,7 @@ export type PolicyDate = {
   /** The last printed end date of the policy's covers (ISO), and its document and page. */
   endsOn: string | null; endsText: string | null; source: { documentId: string; page: number | null } | null;
   /** A policy printing no end date whose term is printed in words instead ("Cover: whole life"; lifetime-term.ts). */
-  lifeTerm?: "Whole life";
+  lifeTerm?: import("@/lib/policies/lifetime-term").LifetimeTerm;
   /** A policy printing no end date but a yearly renewal day ("renews yearly on 1 August"; lifetime-term.ts), said as printed:
    * "Renews each year on 1 Aug". */
   renewsYearly?: string;

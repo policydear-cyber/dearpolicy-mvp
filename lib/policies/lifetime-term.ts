@@ -6,10 +6,34 @@ const LABEL = String.raw`(?:cover(?:age)?|policy|insurance)\s*(?:term|period|dur
 const LIFE = String.raw`whole[\s-]+(?:of[\s-]+)?life|lifetime|for\s+life`;
 const TERM_LINE = new RegExp(String.raw`^\s*(?:${LABEL})\s*[:\-–]\s*(?:${LIFE})\s*\.?\s*$`, "im");
 
-/** "Whole life" when a page prints the policy's term as whole life (or lifetime), else null. */
-export function printedLifetimeTerm(texts: string[]): "Whole life" | null {
-  return texts.some((t) => TERM_LINE.test(String(t ?? ""))) ? "Whole life" : null;
+/** A benefit the policy prints as paid for the rest of a life: "Benefit payable for life while the disability lasts",
+ * "Pays a monthly income for life", "lifetime income", "for as long as the annuitant lives" (TE2 rounds 90 #3 and 95: a
+ * long-term care supplement and an income annuity were grouped under "End date not printed"). Said as printed ("Pays for
+ * life"), never as a date (coordinator, 23 Dec). Never a premium payable for life, nor "life insurance", "life cover" and the
+ * like after "for life". */
+const PAYS = String.raw`\b(?:benefits?|income|payouts?|annuit(?:y|ies)|payments?|pays?|paid|payable)\b`;
+const FOR_LIFE = String.raw`\bfor\s+(?:the\s+rest\s+of\s+(?:your|his|her|their|the\s+[\w-]+(?:['’]s)?)\s+)?life(?:time)?(?![-\w])(?!\s*(?:insurance|assurance|cover|policy|plan|insured|assured|stage|event|of|or|to|only)\b)`;
+const PAYS_FOR_LIFE = new RegExp(String.raw`${PAYS}[^.\n]{0,40}?${FOR_LIFE}|\blifetime\s+(?:income|annuity|payouts?|monthly\s+income)\b|${PAYS}[^.\n]{0,40}?\bfor\s+as\s+long\s+as\s+(?:you|he|she|they|the\s+(?:life\s+)?(?:insured|assured|annuitant))\s+(?:live|lives|is\s+alive|remains?\s+alive)\b`, "i");
+// Never a conditional or limited one either: "once TPD is admitted", "or until age 65, whichever is earlier", "if the policy
+// is surrendered", "can apply for the proceeds to be paid as income for life", "available under a separate product"
+// (Critic on PR 1236).
+const NOT_PAYS = /\b(?:premiums?|contributions?|if|once|upon|when|after|unless|whichever|until|separate|available|apply|can|could|may|option(?:al)?|choose|elect\w*|surrender\w*|not|never|no\s+longer)\b/i;
+const BARE_LABEL = /^\s*[\w\s()/-]{0,40}[:\-\u2013]\s*(?:for\s+life|lifetime)\s*\.?\s*$/i;
+function paysForLife(text: string): boolean {
+  for (const sentence of String(text ?? "").replace(/[^\S\n]+/g, " ").split(/\n|(?<=[.!?;])\s+/)) {
+    // A bare label ("Benefit duration: for life", "Benefit period: Lifetime") is a health plan's limit period as often as a
+    // benefit paid for life: only a sentence that says it pays is read.
+    if (PAYS_FOR_LIFE.test(sentence) && !NOT_PAYS.test(sentence) && !BARE_LABEL.test(sentence)) return true;
+  }
+  return false;
 }
+/** "Whole life" when a page prints the policy's term as whole life (or lifetime); else "Pays for life" when it prints a
+ * benefit paid for life (paysForLife); else null. */
+export function printedLifetimeTerm(texts: string[]): LifetimeTerm | null {
+  if (texts.some((t) => TERM_LINE.test(String(t ?? "")))) return "Whole life";
+  return texts.some(paysForLife) ? "Pays for life" : null;
+}
+export type LifetimeTerm = "Whole life" | "Pays for life";
 
 /** A yearly renewal day printed without a year: "renews yearly on 1 August", "Renewal date: 1 August each year", "renewable
  * annually on the 1st of August" (TE2 round 84 #2: a critical illness schedule was told "End date not printed" and sent to

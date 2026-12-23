@@ -22,6 +22,31 @@ test("LT2 never a product name, prose, a mixed line or the premium term", () => 
   for (const t of ["Product: Whole Life Plus", "This whole life plan pays on death", "Cover: whole life and critical illness", "Premium term: whole life", "Premium payment term: to age 65", "Cover: to age 99", "Benefit period: Lifetime", "Benefit Period - Lifetime", "Benefit duration: for life", "Period: lifetime", "Duration: for life"])
     assert.equal(printedLifetimeTerm([t]), null, t);
 });
+test("LT6 a benefit printed as paid for life is said as printed, never as a date (TE2 rounds 90 #3 and 95)", () => {
+  for (const t of ["Benefit payable for life while the disability lasts.", "LifeIncome Plus pays you a guaranteed monthly income for life.", "Lifetime income of S$800 a month",
+    "Payments continue for as long as the annuitant lives.", "The monthly benefit is paid for the rest of your life."])
+    assert.equal(printedLifetimeTerm([t]), "Pays for life", t);
+  for (const t of ["Premiums are payable for life.", "Premium Term: payable until age 67", "This benefit is paid for life insurance claims only.", "You may choose to receive the payout for life.",
+    "Death benefit payable on the death of the life assured.", "The benefit is not payable for life.", "Benefit duration: for life", "Benefit period: Lifetime limit applies",
+    // Critic and TE2 on PR 1236: a conditional, limited or other-policy mention, "life-threatening", and "for life of the
+    // policy" are no benefit paid for life.
+    "Total Permanent Disability: a monthly benefit is payable for life once TPD is admitted.", "The monthly benefit is payable for life or until age 65, whichever is earlier.",
+    "Payable for life or 5 years, whichever is shorter.", "Income benefit is payable for 5 years, or for life if the policy is surrendered.",
+    "Claims paid for life of this policy while in force", "Room and board paid for life of the plan up to 100 days", "Benefit: Income for life of the insured to age 65 only.",
+    "Term cover ends at age 65. The beneficiary can apply for the proceeds to be paid as income for life.",
+    "Lifetime income is available at retirement under a separate annuity product.", "Lump sum paid for life-threatening illnesses",
+    "Pays 100% of the sum assured for life-threatening conditions", "Benefits are payable for life of the policy (term of 20 years)",
+    "Hospital cash benefit payable for lifetime of this policy only"])
+    assert.equal(printedLifetimeTerm([t]), null, t);
+  assert.equal(printedLifetimeTerm(["Cover: whole life", "Benefit payable for life."]), "Whole life", "a printed whole-life term comes first");
+  // Critic on PR 1236: only a whole-life term is cover running on at every later stage; a benefit paid for life is said as
+  // printed, and its cover is not counted as in place.
+  const life = readFileSync("lib/policies/life-stages.ts", "utf8"), page = readFileSync("app/life-stages/page.tsx", "utf8");
+  assert.ok(life.includes('(e == null && p.lifeTerm === "Whole life"); }).map((p) => p.name);'));
+  assert.ok(page.includes('cover: policies.some((p) => p.endsOn != null || p.lifeTerm === "Whole life"),') && page.includes('end == null && p.lifeTerm !== "Whole life" ? " open" : ""'));
+  const home = readFileSync("components/home-policy-dates.tsx", "utf8");
+  assert.match(home, /\{p\.lifeTerm\}, as printed/);
+});
 test("LT3 Life stages says it as printed, keeps it in place in every stage, and never as 'end not printed'", () => {
   const r = lifeStages({ dates: [date("wl", "Sakura Whole Life", { lifeTerm: "Whole life" }), date("ci", "Crisis Cover")], covers: [], values: [], dateOfBirth: "1980-01-01", today: day("2026-12-22") });
   assert.deepEqual(r.policies.map((p) => p.name), ["Sakura Whole Life"]);
