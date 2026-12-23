@@ -238,8 +238,9 @@ const CURRENCY_BEFORE: [RegExp, string][] = [
 ];
 const CURRENCY_AFTER: [RegExp, string][] = [[/^\s?SGD\b/i, "SGD"], [/^\s?USD\b/i, "USD"], [/^\s?MYR\b/i, "MYR"], [/^\s?HKD\b/i, "HKD"], [/^\s?AUD\b/i, "AUD"], [/^\s?EUR\b/i, "EUR"], [/^\s?GBP\b/i, "GBP"],
   ...["JPY", "PHP", "CNY", "IDR", "THB", "INR", "KRW", "NZD", "CHF"].map((c): [RegExp, string] => [new RegExp("^\\s?" + c + "\\b"), c]),
-  // The signs Korean, Japanese and Chinese policies print after the figure ("38,500원", "3280円", "500元"; TE2 round 75 #2).
-  [/^\s?원/, "KRW"], [/^\s?円/, "JPY"], [/^\s?元/, "CNY"]];
+  // The signs Korean and Japanese policies print after the figure ("38,500원", "3280円"; TE2 round 75 #2). Never 元: it is
+  // also the Taiwan and Hong Kong dollar's unit ("新台币5,000元"), so it names no one currency (Critic on #1176).
+  [/^\s?원/, "KRW"], [/^\s?円/, "JPY"]];
 /** Every number in `text` with the unit, period and currency printed beside it. */
 function occurrences(text: string): Occurrence[] {
   const out: Occurrence[] = [];

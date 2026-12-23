@@ -1,7 +1,7 @@
 /**
  * Round 75 follow-up (beside #1173 and #1175): amounts in Chinese large units with the yuan sign ("50万元", "1亿元") are
- * confirmed as printed, and chat's answer check reads the sign after a figure (38,500원, 3280円, 1,200元) as its currency,
- * never as a bare figure. A figure that is only part of one of them is never vouched for.
+ * confirmed as printed, and chat's answer check reads the sign after a figure (38,500원, 3280円) as its currency, never
+ * as a bare figure; 元 names no one currency (Taiwan and Hong Kong use it too). A figure that is only part of one of them is never vouched for.
  */
 import assert from "node:assert/strict";
 import { moneyPrinted } from "@/lib/documents/fact-check";
@@ -13,6 +13,8 @@ for (const [t, v] of yes) assert.equal(moneyPrinted(t, v), true, `${t} prints ${
 for (const [t, v] of no) assert.equal(moneyPrinted(t, v), false, `${t} does not print ${v}`);
 assert.equal(amountPrintedWith(38500, "KRW", "Monthly premium: 38,500원"), "match");
 assert.equal(amountPrintedWith(3280, "JPY", "Monthly premium: 3280円"), "match");
-assert.equal(amountPrintedWith(1200, "CNY", "Premium: 1,200元"), "match");
+// 元 is also the Taiwan and Hong Kong dollar's unit: it names no one currency (Critic on #1176).
+assert.equal(amountPrintedWith(1200, "CNY", "Premium: 1,200元"), "bare");
+assert.equal(amountPrintedWith(5000, "TWD", "保额 新台币5,000元"), "bare");
 assert.equal(amountPrintedWith(38500, "SGD", "Monthly premium: 38,500원"), "other");
-console.log(`yuan-units-chat-signs-test: ${yes.length + no.length + 4} passed`);
+console.log(`yuan-units-chat-signs-test: ${yes.length + no.length + 5} passed`);
