@@ -23,6 +23,11 @@ const today = Math.floor(Date.parse("2026-12-23") / 86_400_000);
 const lapsed = lifeStages({ dates: [date({ lapsed: "Lapsed on 3 Sep 2026" })], covers: [], values: [], dateOfBirth: null, today });
 assert.equal(lapsed.policies[0]?.lapsed, "Lapsed on 3 Sep 2026"); assert.deepEqual(lapsed.noDates, []); n++;
 const plain = lifeStages({ dates: [date({})], covers: [], values: [], dateOfBirth: null, today });
+// Beside a dated policy (so stages are drawn), it is never listed as a policy whose end is not printed.
+const dated = date({ key: "d", name: "DatedPlan", state: "until", endsOn: "2040-01-01", endsText: "1 Jan 2040", documentIds: ["d2"], premiumsEnd: undefined } as never);
+const notPrinted = (extra: Partial<PolicyDate>) => lifeStages({ dates: [date(extra), dated], covers: [{ documentId: "d1", coverKey: "c1", name: "c1", page: 1, premiumEndDate: "2035-01-01" } as never], values: [], dateOfBirth: null, today }).stages.flatMap((st) => st.endNotPrinted);
+assert.ok(notPrinted({}).includes("TermSure 20"), "control: no lapse printed"); n++;
+assert.ok(!notPrinted({ lapsed: "Lapsed on 3 Sep 2026" }).includes("TermSure 20")); n++;
 assert.deepEqual(plain.noDates, ["TermSure 20"], "control: no lapse printed"); n++;
 
 const loader = readFileSync("lib/policies/policy-dates-load.ts", "utf8");
@@ -33,4 +38,8 @@ const home = readFileSync("components/home-policy-dates.tsx", "utf8");
 assert.ok(home.includes('const noDate = (p: PolicyDate) => p.state === "no_date" && !p.lifeTerm && !p.renewsYearly && !p.lapsed;')); n++;
 assert.ok(home.includes('data-testid="home-date-lapsed">{p.lapsed}, as printed</span>')); n++;
 assert.ok(readFileSync("app/life-stages/page.tsx", "utf8").includes("if (!p.endsOn && p.lapsed) return `${p.lapsed}, as printed`;")); n++;
+const pageSrc = readFileSync("app/life-stages/page.tsx", "utf8");
+assert.ok(pageSrc.includes("open: policies.some((p) => p.endsOn == null && !p.lifeTerm && !p.lapsed),")); n++;
+assert.ok(pageSrc.includes("{!(end == null && p.lapsed) && <span className={`life-bar")); n++;
+assert.ok(pageSrc.includes("(p.premiumsEnd || p.premiumTerm || (!p.endsOn && !p.lapsed))")); n++;
 console.log(`lapsed-policy-date-test: ${n} passed`);
