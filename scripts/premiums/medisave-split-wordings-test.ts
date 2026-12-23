@@ -37,6 +37,12 @@ const none: [string, string, number][] = [
   ["parts do not add up", "Total annual premium S$1,646.50\nMediSave: S$1,000.00\nCash: S$416.50", 1646.5],
   ["a bill, not a premium", "Hospital bill\nMediSave: S$1,230.00\nCash: S$416.50", 416.5],
   ["MediSave claim", "Total annual premium S$1,646.50\nMediSave claimable up to S$1,230.00\nCash: S$416.50", 1646.5],
+  // Critic on #1203: parts of two members or two plans never pair, and a balance or a bonus is not a part.
+  ["two members, Lim's cash read", "Tan Ah Kow\nPremium\nMediSave S$1,230.00\nCash S$416.50\nLim Mei Ling\nPremium\nMediSave S$800.00\nCash S$200.00", 200],
+  ["two plans", "Plan A annual premium\nMediSave: S$1,230.00\nPlan B annual premium\nCash: S$416.50", 416.5],
+  ["MediSave balance", "Premium\nMediSave balance S$1,230.00\nCash: S$416.50", 416.5],
+  ["cash bonus", "Premium\nCash bonus: S$416.50\nMediSave: S$1,230.00", 416.5],
+  ["two blocks add up alike", "Premium\nMediSave: S$1,230.00\nCash: S$416.50\nRenewal premium\nMediSave: S$1,246.50\nCash: S$400.00\nTotal annual premium S$1,646.50", 1646.5],
 ];
 for (const [name, text, read] of none) {
   const t = printedPremiumTable(text, read);

@@ -93,22 +93,34 @@ export function printedPremiumTable(text: string, amount: number | null): { tota
   // "MediSave: S$x" / "Cash: S$y", "Payable by MediSave S$x and cash S$y", "of which S$x is payable from MediSave",
   // "MediSave deduction S$x" / "Cash payable S$y"), whichever figure the reading took. A pair counts only when it adds up to
   // the printed total or to the reading, so a MediSave withdrawal limit or another plan's cash line never becomes a split.
+  // Parts are kept with their line, and a pair is a MediSave line and a cash line at most two lines apart (one premium
+  // block), so two members' or two plans' parts never mix (Critic on #1203). Balances, bonuses, values, accounts,
+  // refunds, savings and limits are never premium parts.
   const parts = (word: string, extra: string) => {
     const n = String.raw`(?:S\$|SGD)\s?(\d[\d,]*(?:\.\d{1,2})?)`;
     const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?[^0-9$]{0,25}?` + n, "gi");
     const before = new RegExp(n + String.raw`[^0-9$]{0,30}?\b(?:from|by|via|using|through|in)\s+${word}\b`, "gi");
-    const found: number[] = [];
-    for (const l of lines) {
-      if (/\bcannot\b|\brider\b|\blimits?\b|\bup to\b|\bmaximum\b|\bwithdrawal\b|\bclaims?\b/i.test(l)) continue;
-      for (const re of [before, after]) for (const m of l.matchAll(re)) found.push(Number(m[1].replace(/,/g, "")));
-    }
-    return [...new Set(found)];
+    const found: { v: number; at: number }[] = [];
+    lines.forEach((l, at) => {
+      if (/\bcannot\b|\brider\b|\blimits?\b|\bup to\b|\bmaximum\b|\bwithdrawals?\b|\bclaims?\b|\bclaimable\b|\bbalances?\b|\bbonus(?:es)?\b|\bvalues?\b|\baccounts?\b|\bbenefits?\b|\brefunds?\b|\binterest\b|\bsavings\b/i.test(l)) return;
+      for (const re of [before, after]) for (const m of l.matchAll(re)) {
+        const v = Number(m[1].replace(/,/g, ""));
+        if (!found.some((f) => f.v === v && f.at === at)) found.push({ v, at });
+      }
+    });
+    return found;
   };
   const medisaves = parts("medisave", "deduction|portion|component|part|amount|payable|pays|paid"), cashes = parts("cash", "portion|component|part|amount|payable|top-?up");
+  // A line between the two parts that prints no S$ figure is a heading (a member's name, another plan): a new block.
+  const headingBetween = (a: number, b: number) => lines.slice(Math.min(a, b) + 1, Math.max(a, b)).some((l) => !/(?:S\$|SGD)\s?\d/i.test(l));
+  const adjacent: { m: number; c: number }[] = [];
+  for (const m of medisaves) for (const c of cashes)
+    if (m.v > 0 && c.v > 0 && m.v !== c.v && Math.abs(m.at - c.at) <= 2 && !headingBetween(m.at, c.at) && !adjacent.some((p) => p.m === m.v && p.c === c.v)) adjacent.push({ m: m.v, c: c.v });
+  // The one block pair that adds up to the figure; none when two blocks would.
   const pairOf = (base: number | null) => {
     if (base == null) return null;
-    for (const m of medisaves) for (const c of cashes) if (m > 0 && c > 0 && m !== c && Math.abs(m + c - base) < 0.01) return { m, c };
-    return null;
+    const fits = adjacent.filter((p) => Math.abs(p.m + p.c - base) < 0.01);
+    return fits.length === 1 ? fits[0] : null;
   };
   const base = usedTotal ?? (total != null && amount != null && Math.abs(total - amount) < 0.01 ? total : amount);
   let pair = pairOf(base);
@@ -121,11 +133,12 @@ export function printedPremiumTable(text: string, amount: number | null): { tota
   // No total printed, and the reading took one part: the premium is the two printed parts together, when the parts are
   // printed as a premium's ("Premium" on a part line or within the two lines above the first part).
   let summed: number | null = null;
-  if (!pair && total == null && amount != null) {
-    for (const m of medisaves) for (const c of cashes) {
-      if (pair || !(m > 0 && c > 0) || (Math.abs(c - amount) >= 0.01 && Math.abs(m - amount) >= 0.01) || m === c) continue;
-      const at = lines.findIndex((l) => /\bmedisave\b|\bcash\b/i.test(l));
-      if (at >= 0 && lines.slice(Math.max(0, at - 2), at + 2).some((l) => /\bpremiums?\b/i.test(l))) { pair = { m, c }; summed = Math.round((m + c) * 100) / 100; }
+  // Only when the page prints exactly one MediSave part and one cash part, in one block.
+  if (!pair && total == null && amount != null && medisaves.length === 1 && cashes.length === 1 && adjacent.length === 1) {
+    const p = adjacent[0];
+    const at = Math.min(medisaves[0].at, cashes[0].at);
+    if ((Math.abs(p.c - amount) < 0.01 || Math.abs(p.m - amount) < 0.01) && lines.slice(Math.max(0, at - 2), Math.max(medisaves[0].at, cashes[0].at) + 1).some((l) => /\bpremiums?\b/i.test(l))) {
+      pair = p; summed = Math.round((p.m + p.c) * 100) / 100;
     }
   }
   const money = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2 });
