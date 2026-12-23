@@ -187,9 +187,11 @@ async function main() {
     assert.match(page, /aria-describedby=\{newShows\("sex"\) \? "fm-new-sex-error fm-new-sex-note" : "fm-new-sex-note"\}/);
     assert.match(page, /fm-\$\{member\.id\}-sex-error fm-\$\{member\.id\}-sex-note/);
     // The line above the people stays short: one reason for the full name, nothing about the other fields.
-    const intro = page.match(/<p data-testid="family-intro">([^<]*)<\/p>/)?.[1] ?? "";
-    assert.match(intro, /full name as their documents print it, so DearPolicy can match each document to them\.$/);
-    assert.ok(intro.split(/\s+/).length <= 30, "intro is at most 30 words");
+    const intro = page.match(/<p data-testid="family-intro">(.*?)<\/p>/)?.[1] ?? "";
+    assert.match(intro, /full name as their documents print it, so DearPolicy can match each document to them\.<\/>:null\}$/);
+    // How to add someone is said only to the owner, who can (TE2 round 88 #2).
+    assert.match(intro, /^The people your policies cover\.\{canManage===true\?<> Use each person/);
+    assert.ok(intro.replace(/\{canManage===true\?<>|<\/>:null\}/g, "").split(/\s+/).length <= 30, "intro is at most 30 words");
     assert.match(page, /const SEXES[^\n]*"Prefer not to say"/);
   });
   await test("locked PDFs: password entered on the card; a wrong password is named as such", () => {

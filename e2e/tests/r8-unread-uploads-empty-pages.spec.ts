@@ -75,15 +75,18 @@ test("Premiums: unread uploads are said once, with the way to Documents; with no
   const note = page.getByTestId("no-premiums-next-step");
   await expect(note.getByTestId("unread-uploads-line")).toContainText("2 of your uploads haven’t been read yet, so nothing shows here.");
   await expect(note).not.toContainText("Upload a policy schedule");
-  // The payment records card doesn't repeat an upload ask beside it (new-household score round 6).
-  await expect(page.locator("main")).toContainText("No payment records yet.");
+  // Nothing found for anyone and no records: the empty card above says it, so there is no payment records block repeating it
+  // (TE2 round 88 #4), and no receipt ask beside it (new-household score round 6).
+  await expect(page.getByTestId("no-premiums-yet")).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("Payment records");
+  await expect(page.locator("main")).not.toContainText("No payment records yet.");
   await expect(page.locator("main")).not.toContainText("Upload the latest receipt");
   await page.unroute("**/api/**");
   await mock(page, { table: false, policies: [] });
   await page.goto("/records");
   await expect(page.getByTestId("no-premiums-next-step")).toContainText("Upload a policy schedule, renewal notice or receipt");
-  // The upload ask is said once, in the card above; payment records don't repeat it (TE2 round 44 #4).
-  await expect(page.locator("main")).toContainText("No payment records yet.");
+  // The upload ask is said once, in the card above (TE2 round 44 #4); no payment records block repeats the empty state (TE2 round 88 #4).
+  await expect(page.locator("main")).not.toContainText("No payment records yet.");
   await expect(page.locator("main")).not.toContainText("Upload the latest receipt");
   await expect(page.getByTestId("unread-uploads-line")).toHaveCount(0);
 });
