@@ -12,7 +12,7 @@ import type { CountedPremium, CountedPremiums } from "@/lib/policies/counted-pre
 import { asksToUpload, mayBeLockedUnowned } from "@/lib/policies/left-out-upload";
 import { noPremiumInDocumentsLine } from "@/lib/format/read-no-dates";
 import { lockedUnownedLine, personNotRead } from "@/lib/format/home-view";
-import { medisaveLine } from "@/lib/format/premium-medisave";
+import { medisaveLine, personMedisaveLine } from "@/lib/format/premium-medisave";
 import { recordWhen, singaporeToday } from "@/lib/policies/record-when";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { noteParts, partsWithoutTotal } from "@/lib/format/premium-note";
@@ -48,6 +48,8 @@ function PersonTotal({ p }: { p: CountedPremiums }) {
     {/* No "N premiums from your policy schedules": each card below names its source (TE2 round 30 #11). */}
     {/* How a yearly premium enters the monthly figure is said once for the page, not under each person (round 41 #4). */}
     {p.totals.length>1?<p>Each currency is totalled separately.</p>:null}
+    {/* The total is not all cash: how much MediSave pays, once, beside it (TE2 on #1206). */}
+    {personMedisaveLine(p)&&<p data-testid="premium-total-medisave">{personMedisaveLine(p)}</p>}
   </div>;
 }
 
