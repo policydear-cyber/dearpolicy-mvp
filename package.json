@@ -494,6 +494,7 @@
     "documents:moneda-nacional-test": "node --import tsx scripts/documents/moneda-nacional-test.ts",
     "documents:accented-names-test": "node --import tsx scripts/documents/accented-names-test.ts",
     "documents:date-labels-other-languages-test": "node --import tsx scripts/documents/date-labels-other-languages-test.ts",
+    "documents:relation-row-person-test": "node --import tsx scripts/documents/relation-row-person-test.ts",
     "documents:scheme-member-role-test": "node --import tsx scripts/documents/scheme-member-role-test.ts",
     "chat:failed-document-test": "node --import tsx scripts/chat-failed-document-regressions.ts",
     "chat:doc-label-test": "node --import tsx scripts/chat/doc-label-test.ts",
