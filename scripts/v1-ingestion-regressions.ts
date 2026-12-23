@@ -279,8 +279,18 @@ async function partB() {
       assert.equal(p.needs_review, true); assert.match(p.review_reason, /not linked to a family profile/);
     });
     const image = await ingest("accident-jpeg", a, bob, true);
-    await t("D1: a non-personal (reference) document is never linked by upload profile", async () => {
-      assert.deepEqual(await rows(`SELECT source FROM policy_members WHERE policy_id=$1`, [image]), []);
+    // Coordinator decision, 23 Dec (TE2 round 99 #2): a terms paper naming nobody stays with the person it was uploaded for, as
+    // terms only. It is linked by upload profile, never as proof of cover: no personal authority and no cover rows of its own.
+    await t("D1: a reference document naming nobody stays with its upload profile as terms only, never as cover", async () => {
+      const [p] = await rows(`SELECT document_role,personal_coverage_confirmed FROM policies WHERE id=$1`, [image]);
+      assert.ok(["policy_wording", "product_summary", "benefit_guide", "brochure", "policy_illustration", "claim_form", "welcome_letter"].includes(p.document_role), String(p.document_role));
+      assert.equal(p.personal_coverage_confirmed, false);
+      assert.deepEqual(await rows(`SELECT family_member_id,source FROM policy_members WHERE policy_id=$1`, [image]), [{ family_member_id: bob, source: "upload_hint" }]);
+      assert.deepEqual(await rows(`SELECT family_member_id FROM policy_coverages WHERE policy_id=$1 AND family_member_id IS NOT NULL`, [image]), []);
+    });
+    const imageNoHint = await ingest("accident-jpeg", a, bob, false);
+    await t("D1: a reference document with no upload profile chosen is not linked", async () => {
+      assert.deepEqual(await rows(`SELECT source FROM policy_members WHERE policy_id=$1`, [imageNoHint]), []);
     });
     await t("D1: re-reading once the name matches replaces the upload_hint (no stale link)", async () => {
       await rename(josephine, "Josephine");
