@@ -9,3 +9,9 @@ export function stillReadingUploadsLine(count: number, member: boolean): string 
   const whose = member ? "the household’s" : "your";
   return (count === 1 ? (member ? "The household’s upload is" : "Your upload is") : `${count} of ${whose} uploads are`) + " still being read, so nothing shows here yet.";
 }
+
+/** Premiums for a person whose every policy is still being read (PremiumSummary.reading): said in place of the upload row. */
+export function readingPremiumLine(name: string, count: number): string {
+  return count === 1 ? `${name}’s policy is still being read, so its premium isn’t shown yet.`
+    : `${name}’s ${count} policies are still being read, so their premiums aren’t shown yet.`;
+}

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { waitsForPassword } from "@/lib/documents/upload-problems";
 import { mayPrintPremium } from "@/lib/documents/paper-kinds";
 import { stillReadingUpload } from "@/lib/documents/still-reading-upload";
-export { stillReadingUploadsLine } from "@/lib/documents/still-reading-upload";
+export { stillReadingUploadsLine, readingPremiumLine } from "@/lib/documents/still-reading-upload";
 
 /** How many of the household's uploads finished without being read (a blank scan, a locked PDF waiting for its
  * password): processing_status "failed" in the document list, the same rule Ask's empty screen uses. undefined while

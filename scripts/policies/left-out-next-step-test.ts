@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { asksToUpload, receiptsCanHelp, uploadCanHelp, type LeftOutWhy } from "../../lib/policies/left-out-upload";
-import { stillReadingUpload, stillReadingUploadsLine } from "../../lib/documents/still-reading-upload";
+import { readingPremiumLine, stillReadingUpload, stillReadingUploadsLine } from "../../lib/documents/still-reading-upload";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -79,7 +79,7 @@ test("Payments' empty states tell only a confirmed owner to upload, and a confir
   // A person with no premium on file, where someone else has one: "No premium found yet." is already said above the row,
   // so the row only adds the step, and adds nothing while the role is unknown.
   // A person whose only unread document waits for its password gets that step in the same place (TE2 round 60 #3).
-  assert.ok(page.includes('const uploadRow=asksToUpload(p)?(lockedUnowned?<div className="empty-row" data-testid="premium-locked-unowned">{lockedUnowned.text} {lockedUnowned.step}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:null}</div>:waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>):null;'))
+  assert.ok(page.includes('const uploadRow=asksToUpload(p)?(p.reading?<div className="empty-row" data-testid="premium-still-reading">{readingPremiumLine(person.display_name,p.reading)}</div>:lockedUnowned?<div className="empty-row" data-testid="premium-locked-unowned">{lockedUnowned.text} {lockedUnowned.step}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:null}</div>:waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>):null;'))
   // Shown once: in the list when there is no left-out note, after the note when there is one (TE2 round 79 #5).
   assert.ok(page.includes("{!noteShown&&step&&uploadRow}") && page.includes("{noteShown&&step&&uploadRow}"));
   assert.ok(page.indexOf("{noteShown&&<LeftOutNote") < page.indexOf("{noteShown&&step&&uploadRow}"), "the note, then the step");;
@@ -88,7 +88,7 @@ test("Payments' empty states tell only a confirmed owner to upload, and a confir
   assert.ok(page.includes("{!allEmpty&&people?.map((person)=><PersonPremiums person={person} step={role} people={people} unownedLocked={unownedLocked} key={person.id}/>)}"), "a new household gets one card, not a heading per person");
   assert.match(page, /for anyone in your household":` for \$\{people!\[0\]\.display_name\}`/);
   assert.match(page, /people!\.length>1\?" for anyone in your household"/, "several people: no one is named; one person: named");
-  assert.ok(page.includes('{role&&unread!==undefined&&<p data-testid="no-premiums-next-step">{readDocs?noPremiumConfirmedLine(readDocs,unread??0,!isOwner):unread?<UnreadUploadsLine count={unread} member={!isOwner}/>:readingDocs?<span data-testid="premiums-still-reading">{stillReadingUploadsLine(readingDocs,!isOwner)}</span>:role==="owner"?<>Upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}'));
+  assert.ok(page.includes('{role&&unread!==undefined&&<p data-testid="no-premiums-next-step">{heldReading?<span data-testid="premiums-still-reading">{stillReadingUploadsLine(readingDocs,!isOwner)}</span>:readDocs?noPremiumConfirmedLine(readDocs,unread??0,!isOwner):unread?<UnreadUploadsLine count={unread} member={!isOwner}/>:readingDocs?<span data-testid="premiums-still-reading">{stillReadingUploadsLine(readingDocs,!isOwner)}</span>:role==="owner"?<>Upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}'));
   assert.ok(page.includes('{isOwner&&unread!==undefined&&!unread&&!readDocs&&!readingDocs&&<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>}'), "the upload button only for a confirmed owner with nothing unread (unread uploads get the way to Documents instead), and not before the count is known, so it never flashes and is then swapped out (Test engineer, PR 836)");
   const hook = readFileSync("components/unread-uploads.tsx", "utf8");
   const unreadHook = hook.slice(hook.indexOf("export function useUnreadUploads"), hook.indexOf("export function", hook.indexOf("export function useUnreadUploads") + 10));
@@ -107,7 +107,7 @@ test("Payments' empty states tell only a confirmed owner to upload, and a confir
   // No people in the household.
   assert.ok(page.includes('data-testid="no-people">{role==="owner"?<>Add the people your policies cover in <Link href="/family" className="text-link">Family</Link> first, then upload their documents.</>:<>No one has been added to this household yet.{role==="member"?" The household owner adds people and uploads their documents.":null}</>}'));
   // No payment records.
-  assert.ok(page.includes('<div className="empty-card">No payment records yet.{unread||unread===undefined||allEmpty||(people&&!receiptsCanHelp(people))?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}'));
+  assert.ok(page.includes('<div className="empty-card">No payment records yet.{unread||unread===undefined||allEmpty||readingDocs||(people&&!receiptsCanHelp(people))?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}'));
   // Every "upload" instruction on the page sits behind a confirmed owner.
   for (const line of page.split("\n").filter((l) => /[Uu]pload (a|the|their)/.test(l) && !l.trim().startsWith("//") && !l.includes("{/*")))
     assert.match(line, /(role|step)==="owner"\?|isOwner&&/, line.slice(0, 80));
@@ -137,9 +137,24 @@ test("uploads still being read are said, not asked for again", () => {
   assert.equal(stillReadingUploadsLine(2, true), "2 of the household’s uploads are still being read, so nothing shows here yet.");
   const page = readFileSync("app/records/page.tsx", "utf8"), hook = readFileSync("components/unread-uploads.tsx", "utf8"), home = readFileSync("app/page.tsx", "utf8");
   assert.ok(hook.includes("reading: d.policies.filter(stillReadingUpload).length"));
-  assert.ok(page.includes("const readingDocs = counts?.reading ?? 0;"));
+  assert.ok(page.includes("const readingDocs = (counts?.reading ?? 0) || heldReading;"));
   assert.ok(page.indexOf(":readingDocs?<span") > page.indexOf(":unread?<UnreadUploadsLine") && page.indexOf(":readingDocs?<span") < page.indexOf(':role==="owner"?<>Upload a policy schedule, renewal notice or receipt'), "after unread uploads, before the upload ask");
   assert.ok(home.includes(':(active?.policy_count??0)>0&&data?.reading?<>No cover card for {name??"this person"} yet.</>:(active?.policy_count??0)>0?<>No cover card'));
+});
+
+// A policy whose every document is still being read (the benefit table's "waiting") is held back on the server and said
+// to be being read, never "no premium could be confirmed" with an upload ask (TE2 on #1288).
+test("policies still being read are held back by the server and said to be being read", () => {
+  assert.equal(readingPremiumLine("Jonathan", 1), "Jonathan’s policy is still being read, so its premium isn’t shown yet.");
+  assert.equal(readingPremiumLine("Jonathan", 2), "Jonathan’s 2 policies are still being read, so their premiums aren’t shown yet.");
+  const summary = readFileSync("lib/policies/premium-summary.ts", "utf8"), counted = readFileSync("lib/policies/counted-premiums.ts", "utf8"), route = readFileSync("app/api/premiums/summary/route.ts", "utf8"), page = readFileSync("app/records/page.tsx", "utf8");
+  assert.ok(summary.includes("if (unpaidHere && table?.waiting && c.documents.length && c.documents.every((d) => table.waiting!.has(d.id))) { reading++; return false; }"), "only a policy with no premium, and only when every document of it is waiting");
+  assert.ok(summary.includes("...(reading ? { reading } : {})"));
+  assert.ok(counted.includes("if (waiting) for (const d of loaded.documents) if (STILL_READING.has(d.state)) waiting.add(d.id);"));
+  assert.ok(counted.includes("...(waiting ? { waiting } : {})") && counted.includes("...(summary.reading ? { reading: summary.reading } : {})"));
+  assert.ok(route.includes("covers = await tableCoversByMember(accountId, marks, waiting);") && route.includes("covers ? covers.get(m.id) ?? [] : null, memo, waiting);"));
+  assert.ok(page.includes("person.read&&asksToUpload(p)&&!p.reading?noPremiumInDocumentsLine("), "never 'no premium could be confirmed in X's documents' while they are being read");
+  assert.ok(page.indexOf("p.reading?<div") < page.indexOf("data-testid=\"no-premium-on-file\""), "the reading line stands in for the upload row");
 });
 
 console.log(`left-out-next-step: ${passed} passed, ${failures.length} failed`);
