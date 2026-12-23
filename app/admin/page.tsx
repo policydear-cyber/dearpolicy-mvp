@@ -185,7 +185,7 @@ export default async function AdminOverviewPage() {
               Questions and spend are for {month}.{" "}
               {!h.questionsAvailable ? "Questions aren’t available: the table they come from isn’t set up yet." : h.questionsSource === "kept_count" ? "Questions are the counted questions plan limits use." : "Questions are the ones still on file (plan limits are off, so nothing is counted yet)."}
               {h.truncated ? " Only the newest 500 households are listed." : ""}
-              {h.spendAvailable && h.spendUnattributedUsd > 0 ? ` ${usd(h.spendUnattributedUsd)} of this month’s spend isn’t tied to a listed household (deleted households or test accounts${h.truncated ? ", or households beyond the list" : ""}).` : ""}
+              {h.spendAvailable && h.spendUnattributedUsd > 0 ? ` ${usd(h.spendUnattributedUsd)} of this month’s spend isn’t tied to a current household (deleted households, test accounts or background calls${h.truncated ? ", or households beyond the list" : ""}).` : ""}
             </p>
           </>
         )}
