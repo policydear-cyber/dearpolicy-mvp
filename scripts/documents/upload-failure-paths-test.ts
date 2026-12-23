@@ -565,3 +565,19 @@ test("a locked PDF is said to need its password, never \"could not be read\" (ne
   assert.equal(documentReadLabel({ processing_status: "ready", processing_message: null, processing_error: errors.PDF_PASSWORD_REQUIRED_MESSAGE }).label, "Ready");
   assert.equal(documentReadLabel({ processing_status: "failed", processing_message: errors.PDF_PASSWORD_REQUIRED_MESSAGE }).label, "Could not be read");
 });
+
+test("an upload set aside as the same policy as one on file is said once reading ends (TE2 round 93 #2)", () => {
+  const ready = { processing_status: "ready", processing_message: null };
+  const name = () => "StarShield A";
+  assert.deepEqual(readingFinishedSummary([ready], name, 1), { text: "One upload matched a document already on file for the same policy, so answers use that one. Home has been updated.", problem: false });
+  assert.equal(readingFinishedSummary([ready], name, 2).text, "2 uploads matched documents already on file for the same policy, so answers use those. Home has been updated.");
+  assert.deepEqual(readingFinishedSummary([ready], name), { text: "Your documents are ready. Home has been updated.", problem: false }, "nothing set aside: unchanged");
+  const failed = readingFinishedSummary([{ processing_status: "failed", processing_message: "Analysis stopped" }], name, 1);
+  assert.equal(failed.problem, true);
+  assert.match(failed.text, /^One upload matched a document already on file for the same policy, so answers use that one\. One document could not be read\./);
+  const page = readFileSync("app/policies/page.tsx", "utf8");
+  assert.match(page, /const setAside = policies\.length \? \[\.\.\.wasActive\.current\]\.filter\(\(id\) => !policies\.some\(\(p\) => p\.id === id\)\)\.length : 0;/);
+  assert.match(page, /readingFinishedSummary\(finished\.length \? finished : policies, documentName, setAside\)/);
+  // Only uploads that weren't deleted: a document deleted while being read leaves wasActive (Critic, PR 1233).
+  assert.match(page, /if \(!response\.ok\) throw new Error\(payload\.error \|\| "Could not delete document"\);\n(?:\s*\/\/[^\n]*\n)*\s*wasActive\.current\.delete\(policy\.id\);/);
+});

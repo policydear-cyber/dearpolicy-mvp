@@ -169,7 +169,8 @@ export default function FamilyPage() {
     <div className="page">
       <header className="page-header compact"><div><h1><span className="title-icon"><Icon name="family"/></span>Account settings</h1></div></header>
       <AccountTabs />
-      <div className="section-heading"><div><h2>Your family</h2><p data-testid="family-intro">The people your policies cover. Use each person&rsquo;s full name as their documents print it, so DearPolicy can match each document to them.</p></div></div>
+      {/* How to add someone is said only to the one who can (TE2 round 88 #2). */}
+      <div className="section-heading"><div><h2>Your family</h2><p data-testid="family-intro">The people your policies cover.{canManage===true?<> Use each person&rsquo;s full name as their documents print it, so DearPolicy can match each document to them.</>:null}</p></div></div>
 
       <section className="section">
         <div className="profile-list">

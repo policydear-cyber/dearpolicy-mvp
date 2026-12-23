@@ -157,7 +157,9 @@ export default function RecordsPage() {
       {isOwner&&!allEmpty&&people?.some((person)=>person.premiums?.uploadCanHelp===true&&!asksToUpload(person.premiums))&&<p className="note" data-testid="left-out-next-step">To have a premium that is left out counted, upload a document that prints its amount and how often it is paid, such as the latest renewal notice or receipt, on <Link href="/policies" className="text-link">Documents</Link>.</p>}
       {people && !people.length && <div className="empty-card" data-testid="no-people">{role==="owner"?<>Add the people your policies cover in <Link href="/family" className="text-link">Family</Link> first, then upload their documents.</>:<>No one has been added to this household yet.{role==="member"?" The household owner adds people and uploads their documents.":null}</>}</div>}
       {/* Payment records wait until the premiums above have loaded (or failed): they arrive after the page does and would push this section down (Live tester, 26 Nov: layout shift 0.48 on Records). */}
-      {(people||peopleFailed)&&<section className="section">
+      {/* Not when the card above already says no premium was found for anyone, or that no one has been added yet, and there
+          are no records either: the same empty state twice (TE2 round 88 #4). */}
+      {(people||peopleFailed)&&!((allEmpty||people?.length===0)&&records&&!records.length)&&<section className="section">
         {/* Folded when there are records (DC 15 Dec: cluttered): each premium is already listed above under its person; the
             records open on a tap. Loading, failure and "none yet" stay in view. */}
         {records&&records.length>0?<details className="payment-records" data-testid="payment-records">
