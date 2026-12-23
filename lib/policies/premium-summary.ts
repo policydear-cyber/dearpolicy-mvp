@@ -1301,7 +1301,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const readingList = [...new Set(readingNames)];
   const readingNote = readingList.length && (items.length || oneOff.length) ? "The total " + (missingNote || shortNote || unclearNote ? "also " : "") + "leaves out "
     + firstFourAndMore(readingList) + ": " + (readingList.length === 1 ? "it is" : "they are") + " still being read." : null;
-  const note = [missingNote, readingNote, shortNote, unclearNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;
+  const note = [missingNote, shortNote, unclearNote, readingNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;
   return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, lapsed: summariseRecords(lapsedRows), ...(reading ? { reading } : {}), ...(upcoming.length ? { upcoming } : {}), shortPeriod, unclear, missing, countedElsewhere, ...(elsewhereNote ? { elsewhereNote } : {}), complete: missing.length === 0 && reading === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, ...(paidByOthers.length ? { paidByOthersLine: paidByOthersLine(paidByOthers) } : {}), note, uploadCanHelp: uploadCanHelp(missingOnPremiumPaper ? 0 : missing.length, unclear.length, tableLeftOut),
     ...(tableLeftOut.length && tableLeftOut.every((x) => x.why === "employer_paid") && !missing.length && !unclear.length && !items.length && !oneOff.length ? { employerPaidOnly: true, ...(note === tableNote ? { employerPaidLine: paidByOthersLine(tableLeftOut) } : {}) } : {}) };
 }

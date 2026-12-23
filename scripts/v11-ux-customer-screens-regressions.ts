@@ -308,7 +308,7 @@ test("Payments summary counts each person at once, in the family's order, sharin
   const route = read("app/api/premiums/summary/route.ts");
   assert.match(route, /await Promise\.all\(family\.rows\.map\(async \(m\) =>/);
   assert.ok(!/for \(const m of family\.rows\)/.test(route), "no one-after-another loop");
-  assert.match(route, /countedPremiums\(accountId, \{ id: m\.id[^\n]*covers \? covers\.get\(m\.id\) \?\? \[\] : null, memo\)/);
+  assert.match(route, /countedPremiums\(accountId, \{ id: m\.id[^\n]*covers \? covers\.get\(m\.id\) \?\? \[\] : null, memo, waiting\)/);
   assert.match(read("lib/policies/premium-summary.ts"), /memo\.filed \?\?= filedPremiums\(accountId\)/, "the shared read is a promise stored before any await");
 });
 
