@@ -322,7 +322,7 @@ test("life cover names are Death; a name with any other word is left where it wa
   // Home and the cover page pass the person's name with their rows.
   const fs = { readFileSync };
   assert.match(fs.readFileSync("app/api/dashboard/route.ts", "utf8"), /categoryRows\(category,person\?\.rows\?\?\[\],person\?\.name\)/);
-  assert.match(fs.readFileSync("app/api/dashboard/route.ts", "utf8"), /lineNotInForce\(category,l\.documentIds,person\?\.rows\?\?\[\],person\?\.name,l\.amount\)/);
+  assert.match(fs.readFileSync("app/api/dashboard/route.ts", "utf8"), /lineNotInForce\(category,l\.documentIds,person\?\.rows\?\?\[\],person\?\.name,l\.amount,l\.currency\)/);
   assert.match(fs.readFileSync("app/api/coverage/route.ts", "utf8"), /categoryRows\(category,person\?\.rows\?\?\[\],person\?\.name\)/);
 });
 

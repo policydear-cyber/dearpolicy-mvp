@@ -141,7 +141,7 @@ test("a schedule with every row in force is unchanged: no status, no note, all p
   });
   test("Home route: a tile built only from schedule lines of marked cover is taken back (TE pr725 F3; source pin, the route needs a database)", () => {
     const src = readFileSync("app/api/dashboard/route.ts", "utf8");
-    assert.match(src, /const lines=printedLines\.filter\(l=>!lineNotInForce\(category,l\.documentIds,person\?\.rows\?\?\[\],person\?\.name,l\.amount\)\);/);
+    assert.match(src, /const lines=printedLines\.filter\(l=>!lineNotInForce\(category,l\.documentIds,person\?\.rows\?\?\[\],person\?\.name,l\.amount,l\.currency\)\);/);
     assert.match(src, /if\(printedLines\.length&&!lines\.length&&!rows\.length\)\{coverageMap\.delete\(category\);sources\.delete\(category\);\}/);
     assert.match(src, /const held=\(person\?\.covers\?\?\[\]\)\.filter\(c=>!c\.notInForce\)\.map\(/);
   });
@@ -159,13 +159,25 @@ test("a schedule with every row in force is unchanged: no status, no note, all p
     // The same figure printed by a row in force too, of any kind: still counted.
     const twice = [...rows, row("Outpatient Benefit", 10000)];
     assert.equal(lineNotInForce("Personal Accident", ["flexi"], twice, null, 10000), false);
-    // The rider's row read under another kind than the line's still decides by its figure.
+    // The rider's row read under another kind than the line's: the line's kind holds no row on the document, so its own
+    // cover may be one the table did not read, and it stays (Critic, PR 1218; fail-closed).
     const otherKind = [row("Accidental Death Benefit", 50000), row("Medical Reimbursement III", 1000, "Manual Lapse")];
-    assert.equal(lineNotInForce("Outpatient", ["flexi"], otherKind, null, 1000), true);
-    assert.equal(lineNotInForce("Outpatient", ["flexi"], otherKind.map((r) => ({ ...(r as object), notInForce: undefined })) as never, null, 1000), false, "control: no status");
+    assert.equal(lineNotInForce("Outpatient", ["flexi"], otherKind, null, 1000), false);
+    const outpatient = [row("Outpatient Benefit", 500), row("Outpatient Benefit (rider)", 1000, "Manual Lapse")];
+    assert.equal(lineNotInForce("Outpatient", ["flexi"], outpatient, null, 1000), true, "the rider's row of the line's kind, beside a base row printing another figure");
+    assert.equal(lineNotInForce("Outpatient", ["flexi"], outpatient.map((r) => ({ ...(r as object), notInForce: undefined })) as never, null, 1000), false, "control: no status");
+    // Critic, PR 1218: a base whose row prints no amount (a multiple of salary), or holds no row of the kind, may be the
+    // line's own cover; a figure in another currency is another figure. Each keeps the line.
+    const multiple = { ...(row("Death Benefit", 1) as object), figure: { kind: "none", why: "36 x monthly salary" } } as never;
+    const riderDeath = row("Accidental Death and Dismemberment", 100000, "Manual Lapse");
+    assert.equal(lineNotInForce("Death", ["flexi"], [multiple, row("Death Benefit (rider)", 100000, "Lapsed")], null, 100000), false, "base as a multiple");
+    assert.equal(lineNotInForce("Personal Accident", ["flexi"], [row("Hospital cash", 100, undefined), riderDeath], null, 100000, "SGD"), true, "the base holds another kind only, the rider is the kind's only row: as before");
+    assert.equal(lineNotInForce("Death", ["flexi"], [row("Total Permanent Disability", 100000), riderDeath], null, 100000), false, "an in-force row of another kind prints it too");
+    assert.equal(lineNotInForce("Personal Accident", ["flexi"], [row("Accidental Death Benefit", 50000), riderDeath], null, 100000, "USD"), false, "another currency");
+    assert.equal(lineNotInForce("Personal Accident", ["flexi"], [row("Accidental Death Benefit", 50000), riderDeath], null, 100000, "SGD"), true, "same currency");
     const page = readFileSync("app/api/coverage/route.ts", "utf8");
-    assert.match(page, /seen\.lineGone=\(documentId,amount\)=>lineNotInForce\(category,\[documentId\],person\?\.rows\?\?\[\],person\?\.name,amount\);/);
-    assert.match(page, /\.filter\(r=>!seen\.lineGone\?\.\(r\.policy_id,r\.amount==null\?null:Number\(r\.amount\)\)\)/);
+    assert.match(page, /seen\.lineGone=\(documentId,amount,currency\)=>lineNotInForce\(category,\[documentId\],person\?\.rows\?\?\[\],person\?\.name,amount,currency\);/);
+    assert.match(page, /\.filter\(r=>!seen\.lineGone\?\.\(r\.policy_id,r\.amount==null\?null:Number\(r\.amount\),r\.currency\)\)/);
   });
   test("Home: a tile's parts no longer name a document whose line was left out; a name a kept line carries stays (TE pr725 LOW2)", () => {
     const parts = [{ name: "Cash Plan Doc", amount: 100 }, { name: "Cash Rider Doc", amount: null }];
