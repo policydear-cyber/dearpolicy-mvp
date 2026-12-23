@@ -1406,7 +1406,12 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
     // the whole opening.
     const j = json as { bottomLine?: unknown };
     if (typeof j.bottomLine === "string") {
-      const listsApart = (t: string) => /\bfractur/i.test(t) && /\b(?:differently|differ|differs|different\s+(?:amounts?|figures?))\b/i.test(t)
+      // Allow-list: the documents, policies or insurers (or "they") list, print or show the amount differently, or their
+      // amounts differ; no figure, no currency and no condition word (Critic on #1267: "differs by plan: S$1,250 under Plan A",
+      // "differs if the injury needs surgery", "for children under 12" carry a document's own terms and stay).
+      const listsApart = (t: string) => /\bfractur/i.test(t)
+        && /\b(?:documents?|policies|policy|insurers?|schedules?|summaries|they)\b[^.!?]*\b(?:list|lists|listed|print|prints|printed|show|shows|shown|state|states|stated|give|gives)\b[^.!?]*\b(?:differently|different\s+(?:amounts?|figures?))\b|\b(?:documents?|policies|schedules?)['\u2019]?\s+(?:fracture\s+)?(?:amounts?|figures?)\s+differ\b/i.test(t)
+        && !/\d|[$\u00a3\u20ac\u00a5]|\b(?:if|when|unless|by|for|under|depending|depends|because|so|instead|between|than|from|per|each|only|except)\b/i.test(t)
         && [...namedKinds(t)].every((k) => settled.has(k))
         && !membersNamedIn({ ...household, members: household.members.filter((m) => others.includes(m.name)) }, t).length;
       const parts = j.bottomLine.split(/(?<=[.!?])\s+/);

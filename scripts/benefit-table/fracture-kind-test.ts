@@ -62,7 +62,7 @@ function answer(h: ReturnType<typeof household>, question: string, rowsAsked: Re
   const fromRows = amountsFromRows(raw, h.rows, h.house, NOW, question, [...earlier].reverse(), false);
   const { answer: a } = verifyAnswer(h.house, readModelAnswer(fromRows.json)!, [question], new Set(fromRows.report.labels), fromRows.report.figures ?? []);
   const { kept } = keepLabelledAmounts(a.statements ?? [], fromRows.report);
-  return { bottom: a.summary, amounts: kept.filter((s) => s.amount).map((s) => s.amount!.text), points: kept.filter((s) => !s.amount).map((s) => s.text), question: a.questions?.map((q) => q.text).join(" ") ?? "", report: fromRows.report };
+  return { bottom: a.summary, rawBottom: String((fromRows.json as { bottomLine?: unknown }).bottomLine ?? ""), amounts: kept.filter((s) => s.amount).map((s) => s.amount!.text), points: kept.filter((s) => !s.amount).map((s) => s.text), question: a.questions?.map((q) => q.text).join(" ") ?? "", report: fromRows.report };
 }
 
 /** The live shape (17 Nov): the "Other Fracture" row in the certificate's Benefit Summary, under a numbered section heading,
@@ -252,6 +252,17 @@ test("once the kind is settled, the opening never says the documents list the am
   assert.deepEqual(a.amounts, ["S$1,250"]);
   assert.doesNotMatch(a.bottom, /differently/, a.bottom);
   assert.match(a.bottom, /covered by the fracture benefit/);
+  // Critic on #1267: a sentence carrying a figure, a condition or a real distinction stays.
+  for (const keep of ["The fracture benefit differs by plan: S$1,250 under Plan A and S$2,500 under Plan B.", "The fracture amount differs if the injury needs surgery: S$2,000 instead of S$1,250.",
+    "The fracture amount differs for children under 12.", "A fracture of the skull is paid differently from one of the arm.", "Different amounts apply to a fracture caused by an accident and one caused by illness.",
+    "Fracture amounts differ between the two policies, so the higher one applies once you claim from both.", "The two documents list the fracture amount differently for children."]) {
+    const k = answer(both(), "It was a simple fracture.", [/Other Fracture/], null, told, `${keep} Rowan's broken arm is covered by the fracture benefit.`);
+    assert.ok(k.rawBottom.includes(keep), keep);
+  }
+  for (const drop of ["The two policies print the fracture amount differently.", "The documents' fracture amounts differ.", "They show the fracture amount differently."]) {
+    const d = answer(both(), "It was a simple fracture.", [/Other Fracture/], null, told, `${drop} Rowan's broken arm is covered by the fracture benefit.`);
+    assert.ok(!d.rawBottom.includes(drop), drop);
+  }
   // Unsettled: the opening stays as written, both amounts shown.
   const b = answer(both(), "Rowan broke his arm in an accident. What can he claim?", [/Other Fracture/], null, [], open);
   assert.match(b.bottom, /differently/);
