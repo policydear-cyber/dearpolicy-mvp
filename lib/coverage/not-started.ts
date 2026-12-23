@@ -42,13 +42,15 @@ export function notStartedCategories(t: TileDocuments, starts: ReadonlyMap<strin
  * says it), stay as they are. */
 export function namesWithStarts(names: ReadonlyMap<string, string> | undefined, docs: ReadonlyMap<string, ReadonlySet<string | null>> | undefined,
   starts: ReadonlyMap<string, string | null>, today: number, wholeTileLater = false): string[] {
-  return [...(names ?? new Map<string, string>()).entries()].map(([key, name]) => {
+  // A policy in force is named first, so a card with room for one name names what covers now.
+  const out = [...(names ?? new Map<string, string>()).entries()].map(([key, name]) => {
     const ids = docs?.get(key);
     if (wholeTileLater || !ids?.size || [...ids].some((id) => !id)) return name;
     const days = [...ids].map((id) => dayOf(starts.get(id!) ?? null));
     if (days.some((d) => d == null || d <= today)) return name;
     return `${name} (starts ${dayText(Math.min(...(days as number[])))})`;
   });
+  return [...out.filter((n) => !/ \(starts [^()]+\)$/.test(n)), ...out.filter((n) => / \(starts [^()]+\)$/.test(n))];
 }
 
 /** The roles whose printed start dates the cover itself: a schedule or certificate. A wording, summary, notice or receipt

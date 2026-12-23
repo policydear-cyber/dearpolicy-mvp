@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { datedStarts, namesWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
 import { policyDates, type DatedContract } from "@/lib/policies/policy-dates";
+import { homeCardSource, homePolicyName } from "@/lib/coverage/home-card";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -66,7 +67,12 @@ test("N9 only a schedule or certificate dates the cover (Critic on PR 1136, LOW)
 test("N8 a tile's names: a policy that starts later is named with its start beside one in force (TE2 round 100 #3)", () => {
   const names = new Map([["mum", "MumAndBaby Care"], ["shield", "CareShield Prime A"]]);
   const docs = new Map<string, Set<string | null>>([["mum", new Set(["visit"])], ["shield", new Set(["now"])]]);
-  assert.deepEqual(namesWithStarts(names, docs, starts, TODAY), ["MumAndBaby Care (starts 1 Jan 2027)", "CareShield Prime A"]);
+  assert.deepEqual(namesWithStarts(names, docs, starts, TODAY), ["CareShield Prime A", "MumAndBaby Care (starts 1 Jan 2027)"], "the policy in force first");
+  // TE2 on #1257: Home's card keeps the start, never stripped as a trailing code; with one name's room, the one in force.
+  assert.equal(homePolicyName("MumAndBaby Care (starts 15 Jan 2027)"), "MumAndBaby Care (starts 15 Jan 2027)");
+  assert.equal(homePolicyName("PruFlexiCash Protection Plus (7th Series) (EJ7) (starts 15 Jan 2027)"), "PruFlexiCash Protection Plus (starts 15 Jan 2027)");
+  assert.equal(homeCardSource({ sources: namesWithStarts(names, docs, starts, TODAY), count: 2 } as never), "CareShield Prime A +\u00a01\u00a0more");
+  assert.equal(homeCardSource({ sources: namesWithStarts(new Map([["mum", "Mum Care"]]), docs, starts, TODAY), count: 1 } as never), "Mum Care (starts 1 Jan 2027)");
   // A name with a started, undated, unknown or untied document beside it stays as it is.
   for (const other of ["now", "undated", "missing", null]) {
     const d = new Map<string, Set<string | null>>([["mum", new Set(["visit", other])], ["shield", new Set(["now"])]]);
