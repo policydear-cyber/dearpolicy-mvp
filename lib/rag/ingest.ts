@@ -998,7 +998,11 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     const isPaymentDocument = PAYMENT_ROLES.has(extraction.documentRole ?? "");
     // Payment papers are never read for cover, except a statement that holds it (above).
     const skipCover = (isPaymentDocument && !holdsCover) || noCover;
-    if (args.linkUploadMember && (isPaymentDocument || noCover || readInPart || (namedNobodyPrinted && !linkedByPrintedName)) && !extraction.personalCoverageConfirmed) {
+    // A policy wording or other terms paper that names nobody stays with the person it was uploaded for, as their terms
+    // only: never proof of cover (it holds no personal authority), and Home no longer asks whose it is (coordinator decision,
+    // TE2 round 99 #2).
+    const termsNamingNobody = REFERENCE_ROLES.has(extraction.documentRole ?? "") && extraction.insuredPeople.length === 0;
+    if (args.linkUploadMember && (isPaymentDocument || noCover || readInPart || termsNamingNobody || (namedNobodyPrinted && !linkedByPrintedName)) && !extraction.personalCoverageConfirmed) {
       const { notExcludedClause } = await import("@/lib/policies/member-exclusions");
       await query(
         `INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence)
