@@ -82,9 +82,10 @@ export async function countedPremiums(accountId: string, member: ClaimPerson, ta
   const unstatedNote = unstatedCurrencyNote(unstated, !!summary.note);
   return { ...(summary.reading ? { reading: summary.reading } : {}), monthly: one?.monthly ?? (none ? 0 : null), annual: one?.annual ?? (none ? 0 : null), currency: one?.currency ?? null, totals: list, items, oneOff: summary.oneOff.map((i) => ({ ...withPayer(i), source: premiumSourceKind(i) })),
     ...(summary.upcoming?.length ? { upcoming: summary.upcoming.map((i) => ({ ...i, source: premiumSourceKind(i) })) } : {}),
+    ...(summary.recordCurrencies ? { recordCurrencies: summary.recordCurrencies } : {}),
     cashAnnual: summary.cashAnnual, medisaveAnnual: summary.medisaveAnnual, missing: summary.missing, countedElsewhere: summary.countedElsewhere ?? [], ...(summary.elsewhereNote ? { elsewhereNote: summary.elsewhereNote } : {}), complete: summary.complete && !unstated.length,
     ...(summary.paidByOthersLine ? { paidByOthersLine: summary.paidByOthersLine } : {}),
-    note: [summary.note, unstatedNote].filter(Boolean).join(" ") || null, uploadCanHelp: summary.uploadCanHelp === true, ...(summary.recordCurrencies ? { recordCurrencies: summary.recordCurrencies } : {}),
+    note: [summary.note, unstatedNote].filter(Boolean).join(" ") || null, uploadCanHelp: summary.uploadCanHelp === true,
     ...(summary.employerPaidOnly ? { employerPaidOnly: true } : {}), ...(summary.employerPaidLine && !unstatedNote ? { employerPaidLine: summary.employerPaidLine } : {}) };
 }
 
