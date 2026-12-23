@@ -78,7 +78,7 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
       : <li key={p.key} className={`home-date ${p.state}`} data-state={p.state}>
       <div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div>
       <DateLine p={p} owner={canAnswer} role={role} />
-      {!!p.sooner.length && p.state !== "renewal_due" && p.state !== "not_renewed" && <small>{p.sooner.length === 1 ? "One cover ends sooner" : "Some covers end sooner"}: {p.sooner.map((s) => `${s.name} ${s.ended ? "was until" : "until"} ${s.endsText}${s.ended ? ", as printed" : ""}`).join("; ")}.</small>}
+      {!!p.sooner.length && p.state !== "renewal_due" && p.state !== "not_renewed" && p.state !== "ended" && <small>{p.sooner.length === 1 ? "One cover ends sooner" : "Some covers end sooner"}: {p.sooner.map((s) => `${s.name} ${s.ended ? "was until" : "until"} ${s.endsText}${s.ended ? ", as printed" : ""}`).join("; ")}.</small>}
       {p.state === "renewal_due" && (canUpload || (canAnswer && !p.severalPolicies)) && <div className="home-date-actions">
         {canUpload && <Link href="/policies" className="button secondary compact" data-testid="home-dates-upload">{p.shortTerm ? "Upload the new certificate" : "Upload proof of renewal"}</Link>}
         {canAnswer && !p.severalPolicies && <button type="button" className="home-date-link" disabled={busy === p.key} onClick={() => void answer(p, true)}>{p.shortTerm ? <>It has ended</> : <>I didn&rsquo;t renew it</>}</button>}
@@ -104,6 +104,7 @@ function DateChip({ p }: { p: PolicyDate }) {
   if (p.state === "no_date" && p.pagesOnFile) return <span className="home-date-chip unresolved" data-testid="home-date-pages-on-file">{pagesOnFileChip(p.pagesOnFile)}</span>;
   if (p.state === "no_date") return <span className="home-date-chip unresolved">End date not printed</span>;
   if (p.state === "not_renewed") return <span className="home-date-chip info">{p.shortTerm ? "Ended" : "Not renewed"}</span>;
+  if (p.state === "ended") return <span className="home-date-chip info" data-testid="home-date-ended">{p.endedPrinted?.matured ? "Matured" : "Ended"}</span>;
   return null;
 }
 
@@ -115,6 +116,8 @@ function DateLine({ p, owner, role }: { p: PolicyDate; owner: boolean; role: "ow
   // A renewal notice on file is named, never taken as the renewal itself: only a payment shows it was renewed (Critic #1081).
   if (p.state === "renewal_due" && p.nextTerm) return <p>Cover was until <b>{p.endsText}</b>, as printed. A renewal for <b>{p.nextTerm.fromText}</b> to <b>{p.nextTerm.untilText}</b> is on file.{role === "owner" ? " If you renewed it, upload the receipt." : role === "member" ? " If it was renewed, the household owner can upload the receipt." : null}</p>;
   if (p.state === "renewal_due") return <p>Cover was until <b>{p.endsText}</b>, as printed.{role === "owner" ? " If you renewed it, upload the receipt, renewal notice or new schedule." : role === "member" ? " If it was renewed, the household owner can upload the receipt, renewal notice or new schedule." : null}</p>;
+  // The insurer's own page says it ended or matured: quoted as printed, never the household's word (TE2 round 107 #2).
+  if (p.state === "ended") return <p data-testid="home-date-ended-line">Cover was until <b>{p.endsText}</b>, as printed. The insurer&rsquo;s letter says: &ldquo;{p.endedPrinted?.sentences.join(" ")}&rdquo; So it isn&rsquo;t shown as current cover.</p>;
   if (p.state === "not_renewed") return <p>{owner ? <>You said you didn&rsquo;t renew it.</> : <>The household said it wasn&rsquo;t renewed.</>} Cover was until <b>{p.endsText}</b>, as printed, so it isn&rsquo;t shown as current cover.</p>;
   if (p.state === "renewed") return <p>Cover was until {p.endsText}. Renewed{p.renewal?.paidText ? <>: premium paid <b>{p.renewal.paidText}</b></> : null}{p.renewal?.untilText ? <> · cover until <b>{p.renewal.untilText}</b>, from the receipt</> : null}.</p>;
   const days = p.daysLeft ?? 0;

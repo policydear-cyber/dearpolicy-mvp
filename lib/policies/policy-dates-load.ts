@@ -12,6 +12,7 @@ import { printedLifetimeTerm, printedYearlyRenewal } from "@/lib/policies/lifeti
 import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
 import { OF_SEP, PAGE_END, PAGE_WORD } from "@/lib/documents/page-of";
 import { partialCopy } from "@/lib/policies/premium-page-missing";
+import { printedPolicyEnd, PRINTED_END_SQL } from "@/lib/policies/printed-ended";
 import { notRenewedKey, notRenewedReady, notRenewedRows } from "@/lib/policies/not-renewed";
 import { inForceDocumentIds, inForceForDates, withoutEarlierSchedules } from "@/lib/policies/renewed-earlier";
 
@@ -75,6 +76,35 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
   // A renewal's earlier schedule is the same policy as its latest one: listed once (value audit, 16 Dec).
   const policies = withoutEarlierSchedules(householdPolicyDates(contracts.map((c) => ({ ...c, renewalPapers: renewalPapersOf(c, inventory.documents) })), covers, payments, today, answers), datedCovers).map((p) => ({ ...p, key: pageKey(p.key),
     ...(shared.has(p.key) || p.documentIds.some((id) => (numbersOn.get(id)?.size ?? 0) > 1) ? { severalPolicies: true } : {}) }));
+  // After its printed end date, the insurer's own page on file saying the policy has ended or matured ends it (TE2 round
+  // 107 #2: a maturity letter, "The policy has now ended.", while Home showed Death "Covered" and asked "Renewed?"). It is
+  // quoted as printed and taken off current cover as "I didn't renew it" is. Only the policy's own documents, or a
+  // document of this person printing its number and no other policy's; never a policy several documents share.
+  const passed = policies.filter((p) => (p.state === "renewal_due" || p.state === "not_renewed") && !p.severalPolicies);
+  if (passed.length) {
+    const rows = (await query<{ id: string; policy_number: string | null; page_number: number; text: string }>(
+      `SELECT d.id::text AS id,d.policy_number,pg.page_number,pg.text FROM policies d JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
+        WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL
+          AND (d.family_member_id=$2 OR EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=d.id AND pm.account_id=d.account_id AND pm.family_member_id=$2))
+          AND d.id IN (SELECT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* $3)
+        ORDER BY d.id,pg.page_number`, [accountId, member.id, PRINTED_END_SQL]).catch(() => ({ rows: [] as { id: string; policy_number: string | null; page_number: number; text: string }[] }))).rows;
+    const numbersOf = (c: (typeof contracts)[number] | undefined) => new Set((c?.documents ?? []).map((d) => normalizedIdentifier(d.policy_number)).filter((n): n is string => !!n && n.length >= 5));
+    const allNumbers = contracts.map(numbersOf);
+    for (const p of passed) {
+      const own = numbersOf(contracts.find((c) => c.id === contractKeys.get(p.key)));
+      const ids = [...new Set(rows.map((r) => r.id))].filter((id) => {
+        if (p.documentIds.includes(id)) return true;
+        const n = normalizedIdentifier(rows.find((r) => r.id === id)?.policy_number ?? null);
+        return !!n && own.has(n) && allNumbers.filter((set) => set.has(n)).length === 1;
+      });
+      for (const id of ids) {
+        const end = printedPolicyEnd(rows.filter((r) => r.id === id).map((r) => ({ page: r.page_number, text: r.text ?? "" })));
+        if (!end) continue;
+        p.state = "ended"; p.endedPrinted = { ...end, documentId: id };
+        break;
+      }
+    }
+  }
   // A policy printing no end date may print its term in words ("Cover: whole life"): said as printed, never "no date found"
   // with an upload ask (TE2 round 74 #3). One query, only when some policy prints no end date.
   const undatedIds = [...new Set(policies.filter((p) => p.state === "no_date").flatMap((p) => p.documentIds))];
@@ -143,10 +173,18 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
 }
 
 /** The documents of a person's policies the household said it did not renew (still with no renewal evidence after that
- * date): Home's cards leave them out of current cover. Empty, with no further reads, when the household has said so of none
- * of this person's policies. */
+ * date), or that the insurer's own page says have ended or matured (state "ended"): Home's cards and Premiums leave them
+ * out of current cover and cost. Empty, with no further reads, when neither is on file for this person. */
 export async function notRenewedDocumentIds(accountId: string, memberId: string): Promise<Set<string>> {
-  if (!(await notRenewedRows(accountId, [memberId])).length) return new Set();
+  if (!(await notRenewedRows(accountId, [memberId])).length && !(await printedEndOnFile(accountId, memberId))) return new Set();
   const { policies } = await loadPolicyDates(accountId, memberId);
-  return new Set(policies.filter((p) => p.state === "not_renewed").flatMap((p) => p.documentIds));
+  return new Set(policies.filter((p) => p.state === "not_renewed" || p.state === "ended").flatMap((p) => p.documentIds));
+}
+/** Whether any of the person's documents has a page that may say a policy ended or matured (printedPolicyEnd decides). */
+async function printedEndOnFile(accountId: string, memberId: string): Promise<boolean> {
+  const r = await query<{ x: number }>(
+    `SELECT 1 AS x FROM policies d WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL
+        AND (d.family_member_id=$2 OR EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=d.id AND pm.account_id=d.account_id AND pm.family_member_id=$2))
+        AND EXISTS (SELECT 1 FROM policy_pages pg WHERE pg.policy_id=d.id AND pg.account_id=d.account_id AND pg.text ~* $3) LIMIT 1`, [accountId, memberId, PRINTED_END_SQL]);
+  return r.rows.length > 0;
 }
