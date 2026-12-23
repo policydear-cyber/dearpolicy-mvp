@@ -508,9 +508,12 @@ export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" 
   /** With employer_paid: who the document prints pays ("school"); "employer" when not given. */
   payer?: string };
 
-/** A list in a Payments note: the first four, and how many more there are ("A, B, C, D and 2 more"). Nothing a total
- * leaves out is dropped from its note without being counted (TE, #719). */
-export const firstFourAndMore = (parts: string[]) => parts.slice(0, 4).join(", ") + (parts.length > 4 ? " and " + (parts.length - 4) + " more" : "");
+/** A list in a Payments note: up to four with "and" before the last ("A, B and C"), else the first four and how many more
+ * there are ("A, B, C, D and 2 more"). Nothing a total leaves out is dropped from its note without being counted (TE, #719);
+ * a short list never reads "A, B" without its "and" (TE2 round 108 #5). */
+export const firstFourAndMore = (parts: string[]) => parts.length > 4
+  ? parts.slice(0, 4).join(", ") + " and " + (parts.length - 4) + " more"
+  : parts.length < 2 ? parts.join("") : parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1];
 
 /** A cover left out of a total that still leaves it whole: a lapsed policy is no longer paid, and one the employer pays is
  * never paid by the household, so neither makes the total "so far" (TE2 #984 LOW). */
