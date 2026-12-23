@@ -265,6 +265,28 @@ export function summariseRecords(rows: PremiumRecordRow[]): PremiumItem[] {
     if (riders.length && group.some((r) => riders.some((x) => x !== r && !sameRiderName(x.product_name, r.product_name)))) continue;
     for (const row of group.slice(1)) dropped.add(row);
   }
+  // The same premium printed once with its policy number (a receipt, a schedule) and once without (an annual statement that
+  // lists each policy by name only) is one premium, counted once (TE2 PR 1245: a statement's S$1,060.80 a year beside the
+  // receipt's S$88.40 a month for the same plan doubled the total). Only when it is certain: the same member and payer, the
+  // same insurer and plan name, exactly one of the two numbered, two documents each carrying one row of that plan for the
+  // person, neither a rider's own record, the same currency, and the same yearly cost from a payment period both print.
+  // Two numbered rows are never folded here, and two different amounts stay two premiums. The numbered row is kept.
+  const plainName = (v: string | null | undefined) => (v ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const realNumber = (row: PremiumRecordRow) => { const n = normalizedIdentifier(row.policy_number); return !!n && n.length >= 6 && /\d/.test(n); };
+  const yearly = (row: PremiumRecordRow) => { const per = paymentsPerYear(row.frequency); return per == null ? null : Math.round(Number(row.amount) * per * 100); };
+  const kept = [...latest.values()].filter((row) => !dropped.has(row));
+  const samePlan = (a: PremiumRecordRow, b: PremiumRecordRow) => a.family_member_id != null && a.family_member_id === b.family_member_id && (a.payer_id ?? null) === (b.payer_id ?? null)
+    && !!plainName(a.insurer) && plainName(a.insurer) === plainName(b.insurer) && !!plainName(a.product_name) && plainName(a.product_name) === plainName(b.product_name);
+  for (const unnumbered of kept) {
+    if (realNumber(unnumbered) || !unnumbered.policy_id || isRiderOwnPremium(unnumbered.notes) || yearly(unnumbered) == null) continue;
+    const twins = kept.filter((r) => r !== unnumbered && samePlan(r, unnumbered));
+    const sameDoc = twins.filter((r) => r.policy_id === unnumbered.policy_id);
+    const numbered = twins.filter((r) => realNumber(r) && r.policy_id && r.policy_id !== unnumbered.policy_id);
+    if (sameDoc.length || numbered.length !== 1 || twins.length !== 1) continue;
+    const other = numbered[0];
+    if (isRiderOwnPremium(other.notes) || (other.currency ?? "").toUpperCase() !== (unnumbered.currency ?? "").toUpperCase() || yearly(other) !== yearly(unnumbered)) continue;
+    dropped.add(unnumbered);
+  }
   const once = [...latest.values()].filter((row) => !dropped.has(row));
   return once.map((row) => {
     const amount = Number(row.amount), split = premiumSplit(amount, row.notes);
