@@ -39,7 +39,7 @@ for (const [text, want] of [
   ["Premium: 80 benefit credits (deducted from your flex allowance)\nPersonal accident: S$50,000", POINTS_PAYER],
 ] as const) assert.equal(premiumPayer(text), want, text);
 assert.equal(employerPaidLine(["Accident Shield"], POINTS_PAYER), "The cost of Accident Shield is printed in points, not money.");
-assert.equal(employerPaidLine(["A", "B"], POINTS_PAYER), "The costs of A, B are printed in points, not money.");
+assert.equal(employerPaidLine(["A", "B"], POINTS_PAYER), "The costs of A and B are printed in points, not money.");
 assert.equal(tableLeftOutNote([{ name: "Accident Shield", why: "employer_paid", payer: POINTS_PAYER }, { name: "GTL", why: "employer_paid" }], new Map(), false),
   "The total leaves out Accident Shield: its document prints its cost in points, not money. It also leaves out GTL: its document prints that the employer pays the premium.");
 console.log("points cost: pure cases passed");
