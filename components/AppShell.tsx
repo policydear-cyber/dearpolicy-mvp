@@ -143,7 +143,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
   // after a household is deleted get no app navigation: every link would
   // only bounce to sign-in or fail for want of a household.
   const noNav = signedOutPage || NO_NAV_PATHS.has(pathname);
-  const items: NavItem[] = noNav || adminArea ? [] : reviewerArea ? [{ href: "/reviewer", label: "Assigned reviews", icon: "claims" }] : operatorArea ? operatorNav : nav;
+  const items: NavItem[] = noNav ? [] : adminArea ? [] : reviewerArea ? [{ href: "/reviewer", label: "Assigned reviews", icon: "claims" }] : operatorArea ? operatorNav : nav;
   const under = (href: string) => pathname === href || pathname.startsWith(href + "/");
   const isActive = (href: string) => {
     const item = items.find((i) => i.href === href);
