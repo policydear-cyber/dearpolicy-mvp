@@ -26,6 +26,16 @@ export function normalizePersonName(value: string) {
     .join(" ");
 }
 
+/** A cover line's category, from the reader's category and the line's own words: a medical benefit paid only after an
+ * accident ("Accident medical expenses: up to S$3,000 per accident") is personal accident cover, never Outpatient, which
+ * Home reads as GP and clinic visits for illness (TE2 round 110 #1). A line that also names outpatient, a clinic, a GP, a
+ * specialist, dental care, illness or sickness keeps the reader's category. */
+export function lineCoverageCategory(category: string, ...texts: (string | null | undefined)[]) {
+  const c = normalizeCoverageCategory(category);
+  if (c !== "Outpatient") return c;
+  const t = texts.filter(Boolean).join(" ");
+  return /\b(?:accident(?:al|s)?|injur(?:y|ies))\b/i.test(t) && !/\b(?:out-?\s?patient|clinics?|gp|general\s+practitioners?|specialists?|consultations?|dental|illness(?:es)?|sickness)\b/i.test(t) ? "Personal Accident" : c;
+}
 export function normalizeCoverageCategory(value: string) {
   const v = value.toLowerCase();
   if (/hospital.*cash|daily.*hospital.*cash|cash.*hospital/.test(v)) return "Hospital Cash";

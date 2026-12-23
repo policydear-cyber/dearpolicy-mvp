@@ -6,7 +6,7 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { FAMILY_WITH_COUNTS_SQL, openingPerson } from "@/lib/family/opening-person";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
-import { COVERAGE_CATEGORIES,normalizeCoverageCategory } from "@/lib/insurance";
+import { COVERAGE_CATEGORIES,normalizeCoverageCategory,lineCoverageCategory } from "@/lib/insurance";
 import { formatMoney, statedCurrencyCode } from "@/lib/format/currency";
 import { PERIODIC_CATEGORIES, lineFigure, linePeriodWords, type LinePeriod } from "@/lib/coverage/line-period";
 /** The period each chosen schedule line prints for its figure (lib/coverage/line-period.ts), by line. */
@@ -87,7 +87,7 @@ export async function GET(request:NextRequest){
   const notRenewed=await notRenewedDocumentIds(accountId,active.id).catch(()=>new Set<string>());
   coverageRows.rows=asBenefitLines(coverageRows.rows.filter(row=>!notRenewed.has(row.policy_id)),row=>row.evidence_text);
   for(const row of coverageRows.rows){
-    const category=normalizeCoverageCategory(row.category);
+    const category=lineCoverageCategory(row.category,row.coverage_product_name,row.notes,row.evidence_text);
     const key=`${row.policy_key}|${category}`; const list=byPolicyCategory.get(key)??[];
     // A figure paid per day, week or month carries its printed period; a periodic cover's figure with none is not shown
     // (lib/coverage/line-period.ts).
