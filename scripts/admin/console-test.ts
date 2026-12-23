@@ -233,7 +233,11 @@ test("Test engineer findings on #553: id case, members without an account row, d
   const { ensureProvenanceSchema } = await import("@/lib/ai/provenance");
   await ensureProvenanceSchema();
   await db.query(`INSERT INTO model_executions(correlation_id,attempt_group_id,operation,role,household_ref,requested_provider,requested_model,requested_capability,requested_at,resolved_provider,status,cost_usd)
-    VALUES('c',gen_random_uuid(),'chat_reply','chat',$1,'anthropic','m','text',now(),'anthropic','succeeded',0.5)`, [pseudonymizeId(A)]);
+    VALUES('c',gen_random_uuid(),'chat_reply','chat',$1,'anthropic','m','text',now(),'anthropic','succeeded',0.25)`, [pseudonymizeId(A)]);
+  // Money comes from the cost ledger (model_usage), which every priced call writes; the provenance row above (call
+  // records, near-empty on production: US$0.005 against US$55 in the ledger, 23 Dec) must not be added to it.
+  await db.query(`INSERT INTO model_usage(account_id,role,provider,model,input_tokens,output_tokens,cached_tokens,cost_usd,priced,duration_ms,ok)
+    VALUES($1,'chat','anthropic','m',10,10,0,0.3,true,5,true),($1,'reading','anthropic','m',10,10,0,0.2,true,5,true)`, [A]);
 
   // An upper-case id in the address still finds the household's spend (F3).
   process.env.ADMIN_EMAILS = "dev@localhost";
@@ -363,13 +367,13 @@ test("Test engineer findings on #556: spend and errors show — when their table
   const { householdsCsv } = await import("@/app/admin/_components/households-table");
   const { ensureProvenanceSchema } = await import("@/lib/ai/provenance");
   await ensureProvenanceSchema();
-  await db.exec("ALTER TABLE model_executions RENAME TO model_executions_moved");
+  await db.exec("ALTER TABLE model_usage RENAME TO model_usage_moved");
   try {
     const l = await C.readHouseholds();
     assert.ok(l.ok && !l.data.spendAvailable && l.data.rows.every((h) => h.spendUsd === null && h.modelCalls === null), "spend is unknown, not 0");
     if (l.ok) assert.ok(!householdsCsv(l.data.rows).includes("0.0000"), "the download leaves spend blank, not 0");
   } finally {
-    await db.exec("ALTER TABLE model_executions_moved RENAME TO model_executions");
+    await db.exec("ALTER TABLE model_usage_moved RENAME TO model_usage");
   }
   const l = await C.readHouseholds();
   assert.ok(l.ok && l.data.spendAvailable);
