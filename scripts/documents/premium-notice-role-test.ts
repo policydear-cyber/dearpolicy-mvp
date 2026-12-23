@@ -46,7 +46,11 @@ test("no title, but the premium was deducted: a receipt", () => assert.equal(rec
 test("a premium charged to a card is a receipt; one that will be charged is not", () => {
   const confirm = (line: string) => `Your policy is confirmed\nPelican Life\nPureTerm 30\nLife Assured: Daniel Ong Wei Han\nPolicy No: PL-TM-880231\n${line}`;
   assert.equal(receipt(confirm("First month's premium of S$31.20 was charged to your card ending 4417 on 10/09/2025")), "premium_receipt");
-  assert.equal(receipt(confirm("Premium charged: S$31.20 on 10/09/2025 to your Visa card")), "premium_receipt");
+  assert.equal(receipt(confirm("Your premium of S$31.20 has been charged to your credit card on 10/09/2025")), "premium_receipt");
+  // Critic on #1280: a bare "Premium charged:" label is schedule, quotation and brochure wording, never a receipt.
+  for (const [title, line] of [["POLICY SCHEDULE", "Premium charged: S$1,200.00 annually"], ["PRODUCT BROCHURE", "Premium charged: S$25.00 quarterly"],
+    ["QUOTATION", "Premium charged: S$1,200.00 at age 35"], ["POLICY SCHEDULE", "Premium charged: S$1,200.00 on 01/01/2026"]])
+    assert.equal(receipt(`${title}\nPelican Life\nPureTerm 30\nLife Assured: Daniel Ong Wei Han\nPolicy No: PL-TM-880231\n${line}`), null, line);
   for (const line of ["Your premium of S$31.20 will be charged to your card on the 10th of each month", "Premiums are charged to your card monthly: S$31.20", "If a premium was charged in error, S$31.20 is refunded"])
     assert.equal(receipt(confirm(line)), null, line);
 });
