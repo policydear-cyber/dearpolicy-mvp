@@ -15,7 +15,7 @@ assert.equal(pagesOnFileChip({ have: [1], total: 3 }), "End date not on page 1 o
 assert.equal(pagesOnFileChip({ have: [1, 2], total: 4 }), "End date not on pages 1 and 2 of 4");
 assert.equal(pagesOnFileChip({ have: [1, 2, 4], total: 5 }), "End date not on pages 1, 2 and 4 of 5");
 const component = readFileSync("components/home-policy-dates.tsx", "utf8");
-assert.match(component, /const noDate = \(p: PolicyDate\) => p\.state === "no_date" && !p\.lifeTerm && !p\.renewsYearly && !p\.pagesOnFile;/);
+assert.match(component, /const noDate = \(p: PolicyDate\) => p\.state === "no_date" && !p\.lifeTerm && !p\.renewsYearly && !p\.lapsed && !p\.pagesOnFile;/);
 assert.match(component, /if \(p\.state === "no_date" && p\.pagesOnFile\) return <span className="home-date-chip unresolved" data-testid="home-date-pages-on-file">\{pagesOnFileChip\(p\.pagesOnFile\)\}<\/span>;/);
 
 const url = process.env.DATABASE_URL ?? "";

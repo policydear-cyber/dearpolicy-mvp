@@ -14,6 +14,7 @@ import { categoryRows, lineNotInForce, partsStillHeld, personKinds, tileWithoutL
 import { kindsOfTable } from "@/components/cover-kinds";
 import { tablePremiumItems, tableLeftOutNote, type TablePremiumCover } from "@/lib/policies/premium-summary";
 import { amountsFromRows, chatRows, notInForceNote, type ChatRow } from "@/lib/benefit-table/chat";
+import { printsInForceRow } from "@/lib/benefit-table/row-status";
 import type { Household } from "@/lib/simple-chat/library";
 
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|GEMINI|_API_KEY/i.test(k)) delete process.env[k];
@@ -241,6 +242,47 @@ test("a schedule with every row in force is unchanged: no status, no note, all p
     assert.deepEqual(plain.leftOut, []);
   });
 }
+
+{
+  // Live check, 23 Dec: the reader tied a lapsed rider's benefit row to the plan (in force), with no cover of its own. The
+  // row's own line prints "Manual Lapse", so the row is not counted as cover; the plan's own row and a rider in force are.
+  const page = [...HEAD, PLAN, "Medical Reimbursement III\tManual Lapse\t1,000.00\t2.13\t0.00", LIVE].join("\n");
+  const ben = (name: string, value: number, quote: string) => ({ section: null, column: null, benefit: name, pays: "amount", value, period: null, basis: null, asOf: null, percentOf: null, baseAmount: null,
+    baseQuote: null, cap: null, capQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote });
+  const reading = { document: { kind: "personal_proof", product: "Lantern Cash Plus", insurer: "Lantern Life", namedPeople: [A], plan: null, periodFrom: null, periodTo: null },
+    covers: [cover("Lantern Cash Plus", 13500, 101.95, PLAN)],
+    benefits: [ben("Medical Reimbursement III Sum Assured", 1000, "Medical Reimbursement III\tManual Lapse\t1,000.00"), ben("Medical Refund rider Sum Assured", 1000, LIVE)] };
+  const checked = checkReading({ id: DOC, name: "Lantern Cash Plus.pdf", readable: true, pages: [{ page: 1, text: page }], people: [A] } as SourceDoc, reading as never);
+  const links = checked.benefits.map((b) => ({ section: sectionKeyOf(DOC, b), cover: coverKeyOf({ product: "Lantern Cash Plus", cover: "Lantern Cash Plus", plan: null }), why: "test" }));
+  const table = assembleTable([checked], family, links, []);
+  const rows = table.people.flatMap((p) => p.rows);
+  test("a benefit row whose own line prints a lapse is not in force, whatever cover the reader tied it to", () => {
+    const by = (b: string) => rows.find((r) => r.benefit === b);
+    assert.ok(by("Medical Reimbursement III Sum Assured"), JSON.stringify(rows.map((r) => r.benefit)));
+    assert.equal(by("Medical Reimbursement III Sum Assured")!.notInForce, "Manual Lapse");
+    assert.equal(by("Medical Refund rider Sum Assured")?.notInForce ?? null, null);
+    assert.equal(table.people[0].covers.find((c) => c.cover === "Lantern Cash Plus")?.notInForce ?? null, null, "the plan stays in force");
+    // Home's tile rows leave it out; the row in force stays.
+    const kept = categoryRows("Outpatient", rows, A).concat(categoryRows("Hospitalisation", rows, A)).map((r) => r.benefit);
+    assert.ok(!kept.includes("Medical Reimbursement III Sum Assured"), kept.join(", "));
+  });
+  test("a wording's table whose condition cell names a lapse or a cancellation is no status (Critic on PR 1247)", () => {
+    const wording = ["SCHEDULE OF FEES AND REFUNDS", "Item\tWhen\tAmount", "Reinstatement fee\tLapsed (within 12 months)\tS$500.00", "Refund of premium\tCancelled (within 14 days)\tS$500.00"].join("\n");
+    const r = { ...reading, covers: [], benefits: [ben("Reinstatement fee", 500, "Reinstatement fee\tLapsed (within 12 months)\tS$500.00"), ben("Refund of premium", 500, "Refund of premium\tCancelled (within 14 days)\tS$500.00")] };
+    const c = checkReading({ id: DOC, name: "Fees.pdf", readable: true, pages: [{ page: 1, text: wording }], people: [A] } as SourceDoc, r as never);
+    assert.ok(c.benefits.length === 2, JSON.stringify(c.benefits.map((b) => b.benefit)));
+    assert.deepEqual(c.benefits.map((b) => b.notInForce ?? null), [null, null]);
+  });
+}
+
+test("a page prints its rows' own status only by an In Force / Active cell, or a spaced one under a Status heading (Critic on PR 1247)", () => {
+  const cases: [string, boolean][] = [
+    ["Plan\tIn Force\t13,500.00\nRider\tManual Lapse\t1,000.00", true], ["Plan\tActive\t500.00", true],
+    ["Benefit Status Sum\nLantern Plan In Force 13,500.00", true], ["Lantern Plan In Force 13,500.00", false],
+    ["Death benefit\tPolicy in force\tS$100,000", false], ["Benefits while the policy is in force 5,000.00", false],
+    ["Status\nBenefit applies if in force 10,000.00", false]];
+  for (const [t, want] of cases) assert.equal(printsInForceRow(t), want, t);
+});
 
 console.log(`benefit-table not in force: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);

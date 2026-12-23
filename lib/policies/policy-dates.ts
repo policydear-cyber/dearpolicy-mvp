@@ -77,6 +77,9 @@ export type PolicyDate = {
   /** Its last printed date is printed as its maturity date (an endowment or savings plan; maturity-date.ts): Home says it
    * matures then, as printed, not only that cover runs until then (TE2 round 98 #2). */
   maturesOnEnd?: true;
+  /** A policy printing no end date whose own document prints that it lapsed ("Status: Lapsed on 3 September 2026";
+   * printed-lapse.ts printedPolicyLapse): "Lapsed on 3 Sep 2026", said as printed (TE2 round 86 #1). */
+  lapsed?: string;
   /** A policy printing no end date whose one document is a copy stopping short of its own printed "Page x of N"
    * (premium-page-missing.ts partialCopy): the date may be on a page not on file, so it is never "not printed" (TE2 round 93 #5). */
   pagesOnFile?: { have: number[]; total: number };
