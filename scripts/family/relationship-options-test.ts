@@ -22,7 +22,13 @@ for (const r of options) {
   n++;
 }
 for (const r of ["helper", "grandchild", "parent-in-law", "son-in-law", "daughter-in-law"]) assert.ok(options.includes(r), `${r} offered`);
-assert.match(page, /r === "helper" \? "Domestic helper"/);
-// Labels: first letter capitalised, so "Daughter-in-law"; never the raw "other" for a grandchild.
-assert.match(page, /r\.charAt\(0\)\.toUpperCase\(\) \+ r\.slice\(1\)/);
+import("../../lib/family/relationship-label").then(({ relationshipLabel }) => {
+  // One label everywhere: Family, Home's person list and the upload picker (TE2 on #1273, #1276).
+  assert.equal(relationshipLabel("helper"), "Domestic helper"); assert.equal(relationshipLabel("daughter-in-law"), "Daughter-in-law");
+  assert.equal(relationshipLabel("self"), "Me"); assert.equal(relationshipLabel("self", true), "Household owner"); assert.equal(relationshipLabel("grandchild"), "Grandchild");
+  for (const f of ["app/page.tsx", "app/policies/page.tsx", "app/family/page.tsx"]) assert.match(readFileSync(f, "utf8"), /import \{ relationshipLabel \} from "@\/lib\/family\/relationship-label";/, f);
+  assert.match(readFileSync("app/page.tsx", "utf8"), /<small className="as-written">\{relationshipLabel\(m\.relationship,role==="member"\)\}<\/small>/);
+  assert.match(readFileSync("app/policies/page.tsx", "utf8"), /\{m\.display_name\} · \{relationshipLabel\(m\.relationship\)\}<\/option>/);
+  console.log("relationship labels: shared by Family, Home and the upload picker");
+});
 console.log(`relationship options: ${n} checked`);
