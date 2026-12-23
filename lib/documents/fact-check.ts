@@ -417,11 +417,14 @@ const SCHEME_NUMBER_PRINTED = /\b(?:scheme|plan|contract|card)\s+(?:no\.?|number
  * colon or a capitalised name ("Titular Rafael Oliveira: R$ 500.000,00 hospital", "Segurado: Juliana Souza", "Asegurado:
  * Ana Ruiz", "Versicherte Person: Jonas Weber", "Assuré : Marie Dubois"; TE2 round 76 #1: a Brazilian health certificate
  * was nobody's cover). Never in running text ("o segurado deverá…"), where a wording explains them. */
-const PERSONAL_LABEL_OTHER = /(?:^|\t| {2})[ \t]*(?:titular|segurad[oa]|benefici[aá]ri[oa]\s+titular|dependentes?|asegurad[oa]|tomador(?:a)?\s+(?:do|del)\s+seguro|assicurat[oa]|contraente|versicherte\s+person|versicherungsnehmer(?:in)?|assur[ée]e?|souscripteur|preneur\s+d['’]assurance|verzekerde|verzekeringnemer|tertanggung|pemegang\s+polis)(?:\s*:|[ \t]+(?=\p{Lu}))/imu;
+const PERSONAL_LABEL_OTHER = /(?:^|\t| {2})[ \t]*(?:titular|segurad[oa]|benefici[aá]ri[oa]\s+titular|dependentes?|asegurad[oa]|tomador(?:a)?\s+(?:do|del)\s+seguro|assicurat[oa]|contraente|versicherte\s+person|versicherungsnehmer(?:in)?|assur[ée]e?|souscripteur|preneur\s+d['’]assurance|verzekerde|verzekeringnemer|tertanggung|pemegang\s+polis)(\s*:|[ \t]+(?=\p{L}))/gimu;
 /** A policy or certificate number labelled in another language, with its value: "Apólice nº FO-2026-4471", "Póliza núm. 77",
  * "Número da apólice: 4471", "Certificado n.º 0099", "Polizza n. 123", "Police n° 55", "Polisnummer 88". */
 const NUMBER_LABEL_OTHER = /\b(?:ap[óo]lice|p[óo]liza|polizza|police|polis|certificado|certificat|contrato|contrat)\s*(?:n\.?\s?[º°o]\.?|n\.|nr\.?|n[úu]m(?:ero)?\.?)[ \t]*:?[ \t]*(?=[A-Z0-9/-]*\d)[A-Z0-9]|\bn[úu]mero\s+d[ae]\s+(?:ap[óo]lice|p[óo]liza|certificado)[ \t]*:?[ \t]*(?=[A-Z0-9/-]*\d)[A-Z0-9]|\b(?:polisnummer|policennummer|versicherungsnummer|nomor\s+polis)[ \t]*:?[ \t]*(?=[A-Z0-9/-]*\d)[A-Z0-9]/iu;
-const personalWords = (text: string) => PERSONAL_WORDS.test(text) || PERSONAL_LABEL_OTHER.test(text);
+/** A label then a colon, or a name that starts with a capital letter, matched case-sensitively: a wrapped wording line that
+ * starts with the word ("segurado deverá comunicar…") is never a label (Critic on #1181). */
+const personalLabelOther = (text: string) => [...text.matchAll(PERSONAL_LABEL_OTHER)].some((m) => m[1].includes(":") || /^\p{Lu}/u.test(text.slice((m.index ?? 0) + m[0].length)));
+const personalWords = (text: string) => PERSONAL_WORDS.test(text) || personalLabelOther(text);
 const PERSONAL_WORDS = /\b(?:insured\s+person|life\s+assured|name\s+of\s+(?:the\s+)?insured|policyholder|policy\s+owner|insured(?:\s+(?:child|spouse|life|member|employee))?\s*:|particulars\s+of\s+insured|named\s+driver|insured\s+helper|employee\s+name|member\s+name)(?![a-z])/i;
 /** An employer or scheme certificate names its person as "Employee: Mei Tan" / "MEMBER: TAN MEI LING" (TE2 round 40 #2: the
  * certificate lost its role, and Home its hospital cover). Such a label counts only when what follows it is one of the

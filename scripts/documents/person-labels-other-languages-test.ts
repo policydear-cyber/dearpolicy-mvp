@@ -25,6 +25,9 @@ const wording = "Policy Wording — Condições Gerais\nApólice nº 0001\nO seg
 // (A wording that names its people as a label would print one person's particulars, so it is still read as theirs.)
 assert.equal(plausibleRole("policy_wording", wording), "policy_wording");
 assert.equal(plausibleRole("personal_schedule", "Condições Gerais\nO segurado deverá comunicar o sinistro ao titular da apólice."), null);
+// A wrapped wording line that starts with the word, lower case after it, is not a label (Critic on #1181).
+for (const line of ["segurado deverá comunicar o sinistro", "titular do cartão", "Verzekerde heeft recht op", "tertanggung wajib melapor"])
+  assert.equal(plausibleRole("personal_schedule", "Apólice nº 123456\n" + line), null, line);
 // A label with no number printed anywhere is not enough.
 assert.equal(plausibleRole("personal_schedule", "Segurado: Juliana Souza\nCobertura: Vida"), null);
-console.log(`person-labels-other-languages-test: ${personal.length + 4} passed`);
+console.log(`person-labels-other-languages-test: ${personal.length + 8} passed`);
