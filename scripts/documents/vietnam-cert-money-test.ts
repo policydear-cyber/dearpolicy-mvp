@@ -45,4 +45,15 @@ assert.equal(kept(car, 10200000), null);
 // With no total printed, a premium line is still kept, whatever it says about tax.
 assert.equal(kept("Số hợp đồng: XCG-2026-1188\nNgười được bảo hiểm: Nguyễn Văn Hùng\nPhí bảo hiểm (chưa VAT): 10.200.000 VND", 10200000), 10200000);
 assert.equal(kept("Policy number XCG-1\nInsured person: Hùng\nPremium (before GST): S$100.00\nTotal premium payable: S$109.00", 100), null);
-console.log(`vietnam-cert-money-test: ${3 + 1 + money.length + 4} passed`);
+// Only a paying total counts: a total sum insured, a number of members, a benefits limit or premiums paid to date never
+// hides the page's only premium (TE2 and Critic on #1195).
+const sg = (line: string) => `Policy number XCG-1\nInsured person: Hùng\nAnnual premium (before GST): S$1,000.00\n${line}`;
+for (const other of ["Total sum insured: S$500,000.00", "Total benefits limit: S$500,000", "Total number of members: 12", "Total premium paid to date: S$3,000.00"])
+  assert.equal(kept(sg(other), 1000), 1000, other);
+assert.equal(kept("Versicherungsnummer: 55-1\nVersicherte Person: Jonas Weber\nJahresbeitrag zzgl. Versicherungsteuer: 1.000,00 EUR\nGesamt Versicherungssumme: 500.000,00 EUR", 1000), 1000);
+assert.equal(kept(sg("GST 9%: S$90.00\nTotal premium: S$1,090.00"), 1090), 1090);
+assert.equal(kept(sg("GST 9%: S$90.00\nTotal premium: S$1,090.00"), 1000), null);
+// "đồng ý" is "agree", not a sum in đồng; a birth or medical certificate is not insurance.
+assert.equal(moneyPrinted("12.345 đồng ý", 12345), false);
+for (const h of ["Giấy chứng nhận khai sinh", "Giấy chứng nhận y tế"]) assert.equal(plausibleRole("certificate", `${h}\n${particulars}`), null, h);
+console.log(`vietnam-cert-money-test: ${3 + 1 + money.length + 13} passed`);
