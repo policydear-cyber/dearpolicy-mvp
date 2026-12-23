@@ -321,11 +321,12 @@ test("a renewal on file printing the next period carries the dates on (TE2 round
   // A policy's own schedule that starts later is not a renewal: it keeps its printed period.
   const firstSchedule = policyDates(contract("k9", [doc("s9", { effective_date: "2027-03-01", renewal_or_expiry_date: "2028-02-29", document_role: "personal_schedule" })]), [], [], TODAY);
   assert.equal(firstSchedule.endsOn, "2028-02-29"); assert.equal(firstSchedule.startsText, "1 Mar 2027");
-  // The Home line names both, and Life stages runs to the renewal's end.
+  // The Home line names both, and Life stages names the renewal beside the cover's own end; only a payment runs it on (TE2
+  // round 86 #2: an unpaid notice is no proof of cover; life-stages-test pins the behaviour).
   const home = readFileSync("components/home-policy-dates.tsx", "utf8");
   assert.match(home, /renewal on file to <b>\{p\.nextTerm\.untilText\}<\/b>/);
   assert.match(home, /A renewal for <b>\{p\.nextTerm\.fromText\}<\/b> to <b>\{p\.nextTerm\.untilText\}<\/b> is on file\./);
-  assert.match(readFileSync("lib/policies/life-stages.ts", "utf8"), /p\.state === "until" \|\| p\.state === "ends_soon" \? p\.nextTerm\?\.until \?\? null : null;[\s\S]*dayOf\(onFile \?\? p\.endsOn\)/);
+  assert.match(readFileSync("lib/policies/life-stages.ts", "utf8"), /p\.state === "until" \|\| p\.state === "ends_soon" \? p\.nextTerm \?\? null : null;\n\s*const end = p\.state === "renewed" \? dayOf\(p\.renewal\?\.until \?\? null\) : dayOf\(p\.endsOn\);/);
 });
 
 test("a yearly statement's period never dates the cover (TE2 #1090 MED: super cover asked \"Renewed?\")", () => {

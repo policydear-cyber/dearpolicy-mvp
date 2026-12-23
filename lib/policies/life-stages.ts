@@ -34,6 +34,8 @@ export type LifePolicy = {
   /** The term the policy prints in words instead of an end date ("Cover: whole life"; TE2 round 74 #3): its cover runs past
    * every stage, as printed. */
   lifeTerm?: "Whole life";
+  /** No end date, but a yearly renewal day as printed ("Renews each year on 1 Aug"; TE2 round 84 #2). */
+  renewsYearly?: string;
   /** When premiums stop, as printed (the latest of its covers), and the premium term in its own words when no date is. */
   premiumsEnd: { on: string; onText: string; age: number | null } | null; premiumTerm: string | null;
   matures: { on: string; onText: string; age: number | null } | null;
@@ -112,13 +114,13 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
       .sort((a, b) => (a.policyYear ?? a.age ?? 0) - (b.policyYear ?? b.age ?? 0) || Number(a.projected) - Number(b.projected));
     return { key: p.key, name: p.name, insurer: p.insurer, state: p.state, endsOn: end != null ? isoOf(end) : null, endsText: end != null ? dayText(end) : null, // A plan printed for a year or less at a time (home, car, travel, a yearly health plan) ends a period, not a stage of
       // life: its end is said by date alone, with no age (TE2 round 66 #5: "Home and Contents · Until 2 Jun 2027 (age 40)").
-      endAge: end != null && !p.periodTerm ? ageOn(born, end) : null, ...(onFile && end != null && dayOf(onFile.until) != null && dayOf(onFile.until)! > end ? { renewalOnFile: { untilText: onFile.untilText } } : {}), ...(end == null && p.lifeTerm ? { lifeTerm: p.lifeTerm } : {}),
+      endAge: end != null && !p.periodTerm ? ageOn(born, end) : null, ...(onFile && end != null && dayOf(onFile.until) != null && dayOf(onFile.until)! > end ? { renewalOnFile: { untilText: onFile.untilText } } : {}), ...(end == null && p.lifeTerm ? { lifeTerm: p.lifeTerm } : {}), ...(end == null && !p.lifeTerm && p.renewsYearly ? { renewsYearly: p.renewsYearly } : {}),
       premiumsEnd: premiumDay != null ? at(premiumDay) : null, premiumTerm: premiumDay == null && terms.length === 1 ? terms[0] : null,
       matures: maturityDay != null ? at(maturityDay) : null, values };
   });
 
   // A policy that prints no date, term or value says nothing about any stage: named once, not in every stage.
-  const undated = (p: LifePolicy) => !p.endsOn && !p.lifeTerm && !p.premiumsEnd && !p.matures && !p.premiumTerm && !p.values.length && p.state !== "renewed";
+  const undated = (p: LifePolicy) => !p.endsOn && !p.lifeTerm && !p.renewsYearly && !p.premiumsEnd && !p.matures && !p.premiumTerm && !p.values.length && p.state !== "renewed";
   const policies = all.filter((p) => !undated(p));
   const noDates = all.filter(undated).map((p) => p.name);
 
@@ -147,7 +149,7 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
     const to = bounds[i] ?? null;
     const inPlace = staged.filter((p) => { const e = endDay(p); return (e != null && e > from) || (e == null && !!p.lifeTerm); }).map((p) => p.name);
     const renewedNoEnd = i === 0 ? staged.filter((p) => endDay(p) == null && p.state === "renewed").map((p) => p.name) : [];
-    const endNotPrinted = staged.filter((p) => endDay(p) == null && p.state !== "renewed" && !p.lifeTerm).map((p) => p.name);
+    const endNotPrinted = staged.filter((p) => endDay(p) == null && p.state !== "renewed" && !p.lifeTerm && !p.renewsYearly).map((p) => p.name);
     const paying = staged.filter((p) => { const d = dayOf(p.premiumsEnd?.on ?? null); return d != null && d > from && (endDay(p) == null || endDay(p)! > from); }).map((p) => p.name);
     return { from: at(from), to: to != null ? at(to) : null, inPlace, renewedNoEnd, endNotPrinted, paying,
       events: i === 0 ? [] : events.filter((e) => e.day === from).map(({ day: _day, ...e }) => e) };
