@@ -484,6 +484,7 @@
     "documents:era-dates-test": "node --import tsx scripts/documents/era-dates-test.ts",
     "documents:person-labels-more-languages-test": "node --import tsx scripts/documents/person-labels-more-languages-test.ts",
     "documents:person-labels-other-languages-test": "node --import tsx scripts/documents/person-labels-other-languages-test.ts",
+    "documents:date-other-labels-test": "node --import tsx scripts/documents/date-other-labels-test.ts",
     "documents:moneda-nacional-test": "node --import tsx scripts/documents/moneda-nacional-test.ts",
     "documents:accented-names-test": "node --import tsx scripts/documents/accented-names-test.ts",
     "documents:date-labels-other-languages-test": "node --import tsx scripts/documents/date-labels-other-languages-test.ts",

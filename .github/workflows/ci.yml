@@ -234,6 +234,8 @@ jobs:
         run: npm run documents:moneda-nacional-test
       - name: Portuguese, Spanish and German period labels and joins (Início/Fim de vigência, a, até, hasta, bis) are read; Vencimento is never an expiry
         run: npm run documents:date-labels-other-languages-test
+      - name: A birth, issue, waiting-period, paid-to or customer-since date in any language is never the policy's start or end
+        run: npm run documents:date-other-labels-test
       - name: A bare count on a premium line (10x, 12 parcelas, 6 cuotas, 12 months) is never the premium
         run: npm run policies:premium-not-a-count-test
       - name: Person and policy-number labels of other languages (Titular, Segurado, Asegurado, Apólice nº) keep a schedule personal

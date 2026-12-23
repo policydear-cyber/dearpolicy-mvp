@@ -313,8 +313,12 @@ export function onlyPrintedAsGroupNumber(pages: Page[], number: string) {
  */
 export type PrintedDateKind = "start" | "issue" | "expiry" | "end" | "due" | "maturity" | "renewal" | "other" | "period" | "unlabelled";
 const DATE_LABELS: [Exclude<PrintedDateKind, "unlabelled">, RegExp][] = [
+  // Birth dates, a paid-to date and a customer-since date in other languages too (TE2 on #1188): "Data de nascimento",
+  // "Fecha de nacimiento", "Geburtsdatum", "Date de naissance", "Doğum tarihi", "Data urodzenia", "Ngày sinh", "Дата
+  // рождения", "Pago hasta", "Pago até", "Bezahlt bis", "Cliente desde", "Kunde seit".
+  ["other", /(?<![\p{L}])(?:data\s+(?:de\s+)?nascimento|(?:nascimento|nacimiento)(?=\s*:?\s*$)|nascid[oa]\s+em|fecha\s+de\s+nacimiento|nacid[oa]\s+el|geburtsdatum|geboren|date\s+de\s+naissance|n[ée]e?\s+le|do[ğg]um\s+tarihi|data\s+urodzenia|ng[àa]y\s+sinh|ημερομην[ίι]α\s+γ[έε]ννησης|дата\s+рождения|pag[oa](?:d[oa])?\s+(?:at[ée]|hasta)|bezahlt\s+bis|pay[ée]\s+jusqu|clientes?\s+desde|kunde\s+seit|client\s+depuis|car[êe]ncia|carencia|wartezeit|d[ée]lai\s+de\s+carence)(?![\p{L}])/giu],
   ["other", /\b(?:date\s+of\s+birth|birth\s*date|born|d\.?o\.?b\.?|tarikh\s+lahir|age|valuation|bid\s+price|nav|as\s+at|receipt|date\s+of\s+payment|payment\s+(?:received|date)|paid(?:\s+on)?|statement\s+date|tarikh\s+penyata|claim|date\s+of\s+(?:accident|loss|admission|discharge|event)|admitted|discharged|letter|printed|^\s*date)/gi],
-  ["issue", /\b(?:date\s+of\s+issue|issue\s+date|issued(?:\s+on)?|date\s+issued)\b/gi],
+  ["issue", /\b(?:date\s+of\s+issue|issue\s+date|issued(?:\s+on)?|date\s+issued)\b|(?<![\p{L}])(?:data\s+de\s+emiss[ãa]o|emitid[oa](?:\s+em)?|fecha\s+de\s+emisi[óo]n|ausstellungsdatum|date\s+d['’][ée]mission|tanzim\s+tarihi|data\s+wystawienia)(?![\p{L}])/giu],
   ["maturity", /\b(?:matur\w*)\b|만기|満期|满期|滿期/gi],
   ["start", /\b(?:start\w*|commenc\w*|effective|inception|from|begin\w*|valid\s+from|cover\s+start|mula|policy\s+date|in\s+force\s+since|contract\s+date|date\s+of\s+contract|in[íi]cio(?:\s+d[aeo]\s+(?:vig[êe]ncia|cobertura|seguro))?|data\s+de\s+in[íi]cio|vig[êe]ncia\s+desde|desde|fecha\s+de\s+(?:inicio|efecto)|versicherungsbeginn|date\s+d['’]effet)(?![a-z])|계약일|契約日|合同生效日/gi],
   // A renewal date both ends one period and starts the next.
@@ -324,7 +328,7 @@ const DATE_LABELS: [Exclude<PrintedDateKind, "unlabelled">, RegExp][] = [
   ["due", /\b(?:lapse\w*|grace|due|vencimento|vencimiento)\b/gi],
   // Portuguese, Spanish, German and French end labels ("Fim de vigência", "Término", "Fin de vigencia", "Versicherungsende",
   // "Date d'échéance"; TE2 round 76).
-  ["expiry", /\b(?:expir\w*|end\s+date|ends?|ended|fim\s+d[aeo]\s+(?:vig[êe]ncia|cobertura|seguro)|t[ée]rmino(?:\s+d[aeo]\s+(?:vig[êe]ncia|vigencia|cobertura))?|fin\s+de\s+(?:vigencia|cobertura|contrat)|fecha\s+de\s+(?:t[ée]rmino|fin)|versicherungsende|ablaufdatum|date\s+d['’][ée]ch[ée]ance)(?![a-z])/gi],
+  ["expiry", /\b(?:expir\w*|end\s+date|ends?|ended|fim\s+d[aeo]\s+(?:vig[êe]ncia|cobertura|seguro)|t[ée]rmino(?:\s+d[aeo]\s+(?:vig[êe]ncia|vigencia|cobertura|seguro|contrato)|(?=\s*:))|fin\s+de\s+(?:vigencia|cobertura|contrat)|fecha\s+de\s+(?:t[ée]rmino|fin)|versicherungsende|ablaufdatum|date\s+d['’][ée]ch[ée]ance)(?![a-z])/gi],
   ["end", /\b(?:until|till|through|valid\s+(?:till|until|to)|to|at[ée]|hasta|bis)(?![a-zé])/gi],
   ["period", /\b(?:period\s+of\s+(?:insurance|cover)|cover\s+period|policy\s+period|insured\s+period|period)\b|보험기간|保险期间|保險期間|保険期間/gi],
 ];
@@ -358,11 +362,19 @@ export function printedDateKinds(pages: Page[], iso: string): PrintedDateKind[] 
         if (m.iso !== iso) return;
         const prev = found[k - 1], next = found[k + 1];
         // A period's join in other languages too: "01/03/2026 a 28/02/2027", "até", "hasta", "al", "bis", "au", "s.d.".
-        const RANGE = /^\s*(?:to|until|till|through|-|–|—|~|～|〜|hingga|sehingga|a|at[ée]|hasta|al|bis|au|s\.?\s?d\.?|sampai(?:\s+dengan)?)\s*$/i;
-        if (next && RANGE.test(line.slice(m.index + m.length, next.index))) { out.push("start"); return; }
-        if (prev && RANGE.test(line.slice(prev.index + prev.length, m.index))) { out.push("expiry"); return; }
+        const RANGE = /^\s*(?:to|until|till|through|-|–|—|~|～|〜|hingga|sehingga|a|at[ée]|hasta|al|bis|au|s\.?\s?d\.?|sampai(?:\s+dengan)?|đến|tới)\s*$/i;
+        // A pair joined as a period is a start and an expiry, unless the first date's own label says it is something else
+        // ("Data de emissão 10/02/2026 a 01/03/2026", "Nascimento 03/04/1980 al 01/03/2026"; Critic on #1188).
+        const labelBefore = (k2: number) => { const at = found[k2], before = found[k2 - 1]; const text = line.slice(before ? before.index + before.length : 0, at.index).slice(-80); const kind = labelKind(text); return kind === "issue" && PERIOD_WORD.test(text) ? "period" : kind; };
+        // A period word in the label keeps the pair a period ("Data de emissão e vigência: X a Y"; Critic on #1194).
+        const notPeriod = (kind: PrintedDateKind) => kind === "other" || kind === "due" || kind === "issue";
+        const PERIOD_WORD = /vig[êe]ncia|vigencia|per[íi]od|period|cobertura|coverage|cover\b/i;
+        if (next && RANGE.test(line.slice(m.index + m.length, next.index)) && !notPeriod(labelBefore(k))) { out.push("start"); return; }
+        if (prev && RANGE.test(line.slice(prev.index + prev.length, m.index)) && !notPeriod(labelBefore(k - 1))) { out.push("expiry"); return; }
         let label = line.slice(prev ? prev.index + prev.length : 0, m.index);
-        if (!/[a-z]{2}/i.test(label)) label = (lines[i - 1] ?? "").slice(-80) + " " + label;
+        // A bare join ("đến") borrows the previous line's label, never one that ends in its own date ("Ngày sinh: 12/05/1980";
+        // TE2 on #1194).
+        if (!/[a-z]{2}/i.test(label) && !/\d\s*$/.test(lines[i - 1] ?? "")) label = (lines[i - 1] ?? "").slice(-80) + " " + label;
         out.push(labelKind(label.slice(-80)));
       });
     });
