@@ -24,6 +24,7 @@ import { untitledPartTitle } from "@/lib/benefit-table/unplaced-title";
 import { coverSheet } from "@/components/cover-kinds";
 import { isoDateWords } from "@/lib/format/detail-date";
 import { riderNamesNumber } from "@/lib/benefit-table/rider-number";
+import { namedList } from "@/lib/documents/bare-name";
 
 /** Coverage from the benefit table (lib/benefit-table), as a summary to read, with nothing to confirm: for each person,
  * one card per cover with its sum insured, premium and a few key benefits, and every other benefit in a collapsed list
@@ -355,9 +356,9 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
       <span>{tableUnread.map(d=>d.name).join(", ")}. You can use Read again on the <Link className="text-link" href="/policies">Documents page</Link>.</span></div></div>:null}
     {readInPart.length?<div className="unread-documents partial" role="status" data-testid="table-read-in-part"><div><strong>{readInPart.length===1?"One document was":`${readInPart.length} documents were`} read only in part.</strong>
       <span>{readInPart.map(d=>`${d.name} (${pagesWord(d.unreadPages??[])} not read)`).join(", ")}. Benefits on {readInPart.length===1&&(readInPart[0].unreadPages??[]).length===1?"that page aren’t":"those pages aren’t"} shown here. You can use Read again on the <Link className="text-link" href="/policies">Documents page</Link>.</span></div></div>:null}
-    {cantRead.length?<div className="unread-documents stalled" role="status" data-testid="table-not-readable"><div><strong>{cantRead.length===1?"One document":"Some documents"} could not be read.</strong><span>{cantRead.map(d=>d.name).join(", ")}. {canUpload?<><Link className="text-link" href="/policies">Documents</Link> shows what to do.</>:<>The household owner can see what to do on <Link className="text-link" href="/policies">Documents</Link>.</>}</span></div></div>:null}
+    {cantRead.length?<div className="unread-documents stalled" role="status" data-testid="table-not-readable"><div><strong>{cantRead.length===1?"One document":"Some documents"} could not be read.</strong><span>{namedList(cantRead.map(d=>d.name))?`${namedList(cantRead.map(d=>d.name))}. `:""}{canUpload?<><Link className="text-link" href="/policies">Documents</Link> shows what to do.</>:<>The household owner can see what to do on <Link className="text-link" href="/policies">Documents</Link>.</>}</span></div></div>:null}
     {locked.length?<div className="unread-documents stalled" role="status" data-testid="table-locked"><div><strong>{locked.length===1?"One PDF needs its password":`${locked.length} PDFs need their passwords`} before {locked.length===1?"it":"they"} can be read.</strong>
-      <span>{locked.map(d=>d.name).join(", ")}. {canUpload?"You":"The household owner"} can enter {locked.length===1?"it":"them"} on the <Link className="text-link" href="/policies">Documents page</Link>.</span></div></div>:null}
+      <span>{namedList(locked.map(d=>d.name))?`${namedList(locked.map(d=>d.name))}. `:""}{canUpload?"You":"The household owner"} can enter {locked.length===1?"it":"them"} on the <Link className="text-link" href="/policies">Documents page</Link>.</span></div></div>:null}
     {data.figureChecks?.length?<FigureChecks checks={data.figureChecks} reload={reload}/>:null}
     {noTable.length?<p className="muted" data-testid="table-not-shown">{noTable.map(d=>d.name).join(", ")} {noTable.length===1?"isn’t shown on this page. You can still ask about it in chat.":"aren’t shown on this page. You can still ask about them in chat."}</p>:null}
     {/* "Upload one" only when nothing that could hold cover is on file: a household whose schedule is uploaded but not yet
