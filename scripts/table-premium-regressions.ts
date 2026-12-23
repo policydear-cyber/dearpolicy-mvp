@@ -623,7 +623,7 @@ test("a person whose premium is counted under someone else is told where once, n
   assert.ok(!page.includes("Shared family payment") && !page.includes("Not linked to a person"));
   const summary = readFileSync("lib/policies/premium-summary.ts", "utf8");
   assert.ok(summary.includes("...(elsewhereNote ? { elsewhereNote } : {})"), "the summary sends that sentence");
-  assert.ok(summary.includes('const note = [missingNote, shortNote, unclearNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;'), "and it is the note's own sentence, word for word");
+  assert.ok(summary.includes('const note = [missingNote, readingNote, shortNote, unclearNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;'), "and it is the note's own sentence, word for word");
 });
 
 test("a premium paid once is explained once for the page, not under each person (TE2 round 53 #4)", () => {

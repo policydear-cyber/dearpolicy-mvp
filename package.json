@@ -690,6 +690,7 @@
     "policies:employer-paid-group-test": "node --import tsx scripts/policies/employer-paid-group-test.ts",
     "policies:employer-paid-fallback-test": "node --import tsx scripts/policies/employer-paid-fallback-test.ts",
     "policies:upload-ask-on-file-test": "node --import tsx scripts/policies/upload-ask-on-file-test.ts",
+    "policies:still-reading-premium-test": "node --import tsx scripts/policies/still-reading-premium-test.ts",
     "policies:payment-records-test": "node --import tsx scripts/policies/payment-records-test.ts",
     "chat:left-out-plain-test": "tsx scripts/chat/left-out-plain-test.ts",
     "policies:joint-premium-test": "node --import tsx scripts/policies/joint-premium-test.ts"

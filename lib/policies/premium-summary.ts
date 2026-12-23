@@ -1128,7 +1128,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const medisaveAnnual = items.some((i) => i.medisaveAnnual != null) ? items.reduce((sum, i) => sum + (i.medisaveAnnual ?? 0), 0) : null;
   // Which of this person's policies have no premium evidence at all.
   let missing: string[] = [], inventoryDocumentIds = new Set<string>();
-  let reading = 0;
+  let reading = 0; const readingNames: string[] = [];
   const employerPaidIds = new Set<string>();
   const countedElsewhere: { name: string; owner: string }[] = [];
   let missingOnPremiumPaper = false;
@@ -1189,7 +1189,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
       const unpaidHere = !all.some((i) => (i.policy_id && ids.has(i.policy_id)) || (normalizedIdentifier(i.policy_number) && numbers.has(normalizedIdentifier(i.policy_number))));
       // Every document of it is still being read (the benefit table's "waiting", lib/benefit-table/person-reading.ts): it is
       // said to be being read, never "no premium could be confirmed" with an upload ask (TE2 on #1288).
-      if (unpaidHere && table?.waiting && c.documents.length && c.documents.every((d) => table.waiting!.has(d.id))) { reading++; return false; }
+      if (unpaidHere && table?.waiting && c.documents.length && c.documents.every((d) => table.waiting!.has(d.id))) { reading++; readingNames.push(c.name); return false; }
       return unpaidHere;
     });
     // A policy whose premium is filed under another family member (a family plan's one premium, read from the
@@ -1296,7 +1296,12 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const upcomingNote = upcoming.length ? "The total " + (missingNote || shortNote || unclearNote || tableNote ? "also " : "") + "leaves out "
     + firstFourAndMore(upcoming.map((i) => (i.product_name ?? i.insurer ?? "a policy") + " at " + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + paidEvery(i.frequency) + " from " + longDate(startOfRecord(i)!)))
     + ": " + (upcoming.length === 1 ? "that premium starts" : "those premiums start") + " after today." : null;
-  const note = [missingNote, shortNote, unclearNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;
-  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, lapsed: summariseRecords(lapsedRows), ...(reading ? { reading } : {}), ...(upcoming.length ? { upcoming } : {}), shortPeriod, unclear, missing, countedElsewhere, ...(elsewhereNote ? { elsewhereNote } : {}), complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, ...(paidByOthers.length ? { paidByOthersLine: paidByOthersLine(paidByOthers) } : {}), note, uploadCanHelp: uploadCanHelp(missingOnPremiumPaper ? 0 : missing.length, unclear.length, tableLeftOut),
+  // Beside a counted premium, a policy still being read is named, so "Total so far" says why (Critic on #1288). With nothing
+  // counted, the page's own "still being read" row says it instead.
+  const readingList = [...new Set(readingNames)];
+  const readingNote = readingList.length && (items.length || oneOff.length) ? "The total " + (missingNote || shortNote || unclearNote ? "also " : "") + "leaves out "
+    + firstFourAndMore(readingList) + ": " + (readingList.length === 1 ? "it is" : "they are") + " still being read." : null;
+  const note = [missingNote, readingNote, shortNote, unclearNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;
+  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, lapsed: summariseRecords(lapsedRows), ...(reading ? { reading } : {}), ...(upcoming.length ? { upcoming } : {}), shortPeriod, unclear, missing, countedElsewhere, ...(elsewhereNote ? { elsewhereNote } : {}), complete: missing.length === 0 && reading === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, ...(paidByOthers.length ? { paidByOthersLine: paidByOthersLine(paidByOthers) } : {}), note, uploadCanHelp: uploadCanHelp(missingOnPremiumPaper ? 0 : missing.length, unclear.length, tableLeftOut),
     ...(tableLeftOut.length && tableLeftOut.every((x) => x.why === "employer_paid") && !missing.length && !unclear.length && !items.length && !oneOff.length ? { employerPaidOnly: true, ...(note === tableNote ? { employerPaidLine: paidByOthersLine(tableLeftOut) } : {}) } : {}) };
 }

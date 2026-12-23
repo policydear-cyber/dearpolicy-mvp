@@ -967,6 +967,8 @@ jobs:
         run: npm run format:minor-unit-test
       - name: Premiums - a page not on file or a copy that stops short is said in the left-out note (runs with a disposable database)
         run: npm run premiums:premium-page-missing-db-test
+      - name: Premiums - a policy still being read is said to be, never "no premium could be confirmed" (runs with a disposable database)
+        run: npm run policies:still-reading-premium-test
       - name: A renewal notice printed premium for one member is recorded with its start
         run: npm run premiums:renewal-premium-basis-test
       - name: Premiums - a receipt for a premium the schedule prints is counted once

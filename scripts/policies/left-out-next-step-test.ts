@@ -148,7 +148,7 @@ test("policies still being read are held back by the server and said to be being
   assert.equal(readingPremiumLine("Jonathan", 1), "Jonathan’s policy is still being read, so its premium isn’t shown yet.");
   assert.equal(readingPremiumLine("Jonathan", 2), "Jonathan’s 2 policies are still being read, so their premiums aren’t shown yet.");
   const summary = readFileSync("lib/policies/premium-summary.ts", "utf8"), counted = readFileSync("lib/policies/counted-premiums.ts", "utf8"), route = readFileSync("app/api/premiums/summary/route.ts", "utf8"), page = readFileSync("app/records/page.tsx", "utf8");
-  assert.ok(summary.includes("if (unpaidHere && table?.waiting && c.documents.length && c.documents.every((d) => table.waiting!.has(d.id))) { reading++; return false; }"), "only a policy with no premium, and only when every document of it is waiting");
+  assert.ok(summary.includes("if (unpaidHere && table?.waiting && c.documents.length && c.documents.every((d) => table.waiting!.has(d.id))) { reading++; readingNames.push(c.name); return false; }"), "only a policy with no premium, and only when every document of it is waiting");
   assert.ok(summary.includes("...(reading ? { reading } : {})"));
   assert.ok(counted.includes("if (waiting) for (const d of loaded.documents) if (STILL_READING.has(d.state)) waiting.add(d.id);"));
   assert.ok(counted.includes("...(waiting ? { waiting } : {})") && counted.includes("...(summary.reading ? { reading: summary.reading } : {})"));
