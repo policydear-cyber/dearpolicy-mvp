@@ -8,3 +8,6 @@ export const OF_WORD = "(?:of|de|sur|von|di|dari|van|z)";
 /** Between the two figures: one of those words, or a slash ("Page 1 / 3", "Sayfa 1/3"). Always after a page word, so a
  * bare "1/3" (a date, a share) is never a page count. */
 export const OF_SEP = String.raw`(?:\s+${OF_WORD}\s+|\s*/\s*)`;
+/** After the count's second figure: no date or figure goes on ("Page 1/3/2026", "Page 1 of 3.5"), so a date printed after
+ * a page word is never a page count (Critic on #1190). For JavaScript and Postgres alike. */
+export const PAGE_END = String.raw`(?![/.-]?\d)`;

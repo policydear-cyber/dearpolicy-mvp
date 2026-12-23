@@ -74,6 +74,12 @@ async function main() {
       const s = await summarisePremiums(id, elf);
       assert.match(s.note ?? "", /The total leaves out Okul Güvence: no premium could be confirmed, and only page 1 of 3 is on file\./, s.note ?? "");
     });
+    const fen = await person("Fen Ferreira", "child");
+    await doc(fen, "Home Shield", "HS-7710", ["HOME SHIELD SCHEDULE\nPolicy no. HS-7710\nInsured: Fen Ferreira\nPage 1/3/2026 issue"]);
+    await test("a date printed after a page word is not a page count (Critic on #1190)", async () => {
+      const s = await summarisePremiums(id, fen);
+      assert.doesNotMatch(s.note ?? "", /only page/, s.note ?? "");
+    });
   } finally {
     for (const t of ["premium_records", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);
     await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined);

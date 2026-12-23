@@ -14,7 +14,7 @@
 import { uploadCanHelp } from "./left-out-upload";
 /** Papers whose whole purpose is the premium: one on file means another upload of the same kind adds nothing. */
 const PREMIUM_PAPER_ROLES = new Set(["premium_receipt", "renewal_notice", "renewal_statement"]);
-import { OF_SEP, PAGE_WORD } from "@/lib/documents/page-of";
+import { OF_SEP, PAGE_END, PAGE_WORD } from "@/lib/documents/page-of";
 import { missingPageParts, partialCopy, partialCopyParts, premiumOnMissingPage } from "@/lib/policies/premium-page-missing";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
@@ -763,9 +763,9 @@ export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]>; lapsed?: Pro
 async function printedPageCounts(accountId: string): Promise<Map<string, { page_number: number; text: string }[]>> {
   const pages = await query<{ policy_id: string; page_number: number; text: string }>(
     `SELECT policy_id::text AS policy_id,page_number,
-            array_to_string(ARRAY(SELECT 'Page '||m[1]||' of '||m[2] FROM regexp_matches(text,'\\m${PAGE_WORD}\\s+(\\d{1,3})${OF_SEP}(\\d{1,3})','gi') AS m),E'\\n') AS text
+            array_to_string(ARRAY(SELECT 'Page '||m[1]||' of '||m[2] FROM regexp_matches(text,'\\m${PAGE_WORD}\\s+(\\d{1,3})${OF_SEP}(\\d{1,3})${PAGE_END}','gi') AS m),E'\\n') AS text
        FROM policy_pages
-      WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* '\\m${PAGE_WORD}\\s+\\d{1,3}${OF_SEP}\\d{1,3}')
+      WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* '\\m${PAGE_WORD}\\s+\\d{1,3}${OF_SEP}\\d{1,3}${PAGE_END}')
       ORDER BY policy_id,page_number`, [accountId]);
   const byDoc = new Map<string, { page_number: number; text: string }[]>();
   for (const p of pages.rows) byDoc.set(p.policy_id, [...(byDoc.get(p.policy_id) ?? []), { page_number: p.page_number, text: p.text }]);
@@ -800,7 +800,7 @@ async function premiumPapers(accountId: string): Promise<{ id: string; policy_nu
       GROUP BY p.id,p.policy_number,p.insurer`, [accountId, [...PREMIUM_PAPER_ROLES]])).rows;
   return rows.filter((r) => {
     const texts = r.texts ?? [];
-    const printedTotal = Math.max(0, ...texts.flatMap((t) => [...t.matchAll(new RegExp(String.raw`\b${PAGE_WORD}\s+\d{1,3}${OF_SEP}(\d{1,3})\b`, "gi"))].map((m) => Number(m[1]))));
+    const printedTotal = Math.max(0, ...texts.flatMap((t) => [...t.matchAll(new RegExp(String.raw`\b${PAGE_WORD}\s+\d{1,3}${OF_SEP}(\d{1,3})\b${PAGE_END}`, "gi"))].map((m) => Number(m[1]))));
     return printedTotal <= texts.length;
   }).map(({ id, policy_number, insurer }) => ({ id, policy_number, insurer }));
 }
