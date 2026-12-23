@@ -25,6 +25,9 @@ import { PLAN_COLUMNS_NOTE,conditionsWithPlan,planCellRun,planColumnFigure,type 
 import { maskShownText,sentName } from "@/lib/chat/identity-numbers";
 import { documentKinds,type DocumentKind } from "@/lib/coverage/table-figures";
 import { REFERENCE_ROLES } from "@/lib/documents/intelligence";
+import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
+import { trustedPolicyStatePredicate } from "@/lib/policies/trusted";
+import { notListedDocuments } from "@/lib/policies/benefits-not-listed";
 
 export const runtime="nodejs";
 
@@ -315,6 +318,22 @@ export async function GET(request:NextRequest){
         alternatives:alternativesFor(row),
       };
     });
+    // A policy document with cover on file that gives no row here is named, so a whole policy is never left out of
+    // this page without a word (lib/policies/benefits-not-listed.ts). Its own person's view only, as the rows are.
+    let notListed:{id:string;name:string}[]=[];
+    try{
+      const candidates=await query<{id:string;product_name:string|null;original_filename:string;insurer:string|null;document_role:string|null;policy_number:string|null}>(
+        `SELECT p.id::text,p.product_name,p.original_filename,p.insurer,p.document_role,p.policy_number FROM policies p
+          WHERE p.account_id=$1 AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} AND p.processing_status='ready' AND p.superseded_at IS NULL
+            AND NOT (coalesce(p.document_role,'')=ANY($2::text[]))
+            AND EXISTS (SELECT 1 FROM policy_coverages pc WHERE pc.policy_id=p.id AND pc.account_id=p.account_id AND pc.confirmed=true AND pc.evidence_verified=true
+                  AND ($3::uuid IS NULL OR pc.family_member_id=$3::uuid))
+          ORDER BY p.created_at`,[accountId,[...REFERENCE_ROLES,...NO_COVER_READING_ROLES],member||null]);
+      const listedIds=new Set(benefits.map(b=>b.policyId));
+      notListed=notListedDocuments(
+        candidates.rows.map(d=>({id:d.id,policyNumber:d.policy_number,name:documentNames.get(d.id)??documentName({product_name:d.product_name,original_filename:d.original_filename,insurer:d.insurer,document_role:d.document_role,policy_number:d.policy_number})})),
+        rows.rows.filter(r=>listedIds.has(r.policy_id)).map(r=>({id:r.policy_id,policyNumber:r.document_policy_number})));
+    }catch{/* Nothing named: the page reads as before. */}
     // The other half of every document: what these covers do NOT pay. Shown on
     // the same screen and for the same reason -- a condition read wrongly takes
     // money off an answer, so it has to be visible before a claim happens.
@@ -351,6 +370,7 @@ export async function GET(request:NextRequest){
     timings.push(`total;dur=${(performance.now()-started).toFixed(0)}`);
     return NextResponse.json(maskShownText({
       benefits,
+      notListed,
       conditions,
       documentKinds:documentKindsById,
       summary:{
