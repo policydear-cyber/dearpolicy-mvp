@@ -294,6 +294,8 @@ jobs:
         run: npm run chat:peso-mark-chat-test
       - name: Chat currency marks test
         run: npm run chat:currency-marks-chat-test
+      - name: Yuan amounts in 万/亿 units are read as printed, and chat reads 원, 円 and 元 after a figure as its currency
+        run: npm run documents:yuan-units-chat-signs-test
       - name: A printed line with any currency or a tax rate is never taken for scanner noise
         run: npm run chat:scanned-text-test
       - name: A shared link shows the large preview image

@@ -127,7 +127,7 @@ function yenWordPrinted(text: string, body: string): boolean {
  * words end in 원 ("입원 3일", "병원 2곳"), so 원 before a figure vouches for nothing (TE2 on #1173). A Hangul syllable run on
  * after 원 makes another word ("제1원칙"), so only a particle or ending may follow it ("52,300원입니다", "10,000원씩"); any
  * other run-on syllable is left unconfirmed. */
-const WON_TAIL = String.raw`(?:입니다|이며|이고|이다|으로|부터|까지|이상|이하|미만|초과|이|은|을|의|에|씩|정|과|와)`;
+export const WON_TAIL = String.raw`(?:입니다|이며|이고|이다|으로|부터|까지|이상|이하|미만|초과|이|은|을|의|에|씩|정|과|와)`;
 function wonPrinted(text: string, body: string): boolean {
   return new RegExp(String.raw`(?<![\d.,(])(?:` + body + String.raw`)(?![\d]|[.,]\d)[ \u00a0]?원(?!` + String.raw`[가-힣])|(?<![\d.,(])(?:` + body + String.raw`)(?![\d]|[.,]\d)[ \u00a0]?원` + WON_TAIL + String.raw`(?![가-힣])`).test(String(text ?? ""));
 }
@@ -166,13 +166,13 @@ function rupeePrinted(text: string, value: number, after: string): boolean {
 /** A won or yen amount written with Korean or Japanese counting units before its sign (TE2 round 75 #3): "1억원"
  * (100,000,000), "5천만원" (50,000,000), "3,000만원" (30,000,000), "1억 5,000만원", "500万円", "1億2,000万円". Each part is
  * a count and a unit, units in falling order (억/億, 천만/千万, 백만/百万, 만/万, 천/千), and the sign 원 or 円 right after
- * the last; the parts' sum must equal the figure. A bare count before a unit is never its own amount (see MORE_CODES). */
-const EAST_ASIAN_UNITS: [RegExp, number][] = [[/^(?:억|億)$/, 1e8], [/^(?:천만|千万)$/, 1e7], [/^(?:백만|百万)$/, 1e6], [/^(?:만|万)$/, 1e4], [/^(?:천|千)$/, 1e3]];
+ * the last (or 元, the yuan's, with 亿 for 億: "50万元", "1亿元"); the parts' sum must equal the figure. A bare count before a unit is never its own amount (see MORE_CODES). */
+const EAST_ASIAN_UNITS: [RegExp, number][] = [[/^(?:억|億|亿)$/, 1e8], [/^(?:천만|千万)$/, 1e7], [/^(?:백만|百万)$/, 1e6], [/^(?:만|万)$/, 1e4], [/^(?:천|千)$/, 1e3]];
 function eastAsianUnitsPrinted(text: string, value: number): boolean {
-  const part = String.raw`\d[\d,]*(?:\.\d+)?[ \u00a0]?(?:억|億|천만|千万|백만|百万|만|万|천|千)[ \u00a0]?`;
-  for (const m of String(text ?? "").matchAll(new RegExp(String.raw`(?<![\d.,])((?:` + part + String.raw`)+)(?:원|円)`, "g"))) {
+  const part = String.raw`\d[\d,]*(?:\.\d+)?[ \u00a0]?(?:억|億|亿|천만|千万|백만|百万|만|万|천|千)[ \u00a0]?`;
+  for (const m of String(text ?? "").matchAll(new RegExp(String.raw`(?<![\d.,])((?:` + part + String.raw`)+)(?:원|円|元)`, "g"))) {
     let total = 0, last = Infinity, ok = true;
-    for (const p of m[1].matchAll(/(\d[\d,]*(?:\.\d+)?)[ \u00a0]?(억|億|천만|千万|백만|百万|만|万|천|千)/g)) {
+    for (const p of m[1].matchAll(/(\d[\d,]*(?:\.\d+)?)[ \u00a0]?(억|億|亿|천만|千万|백만|百万|만|万|천|千)/g)) {
       const unit = EAST_ASIAN_UNITS.find(([re]) => re.test(p[2]))![1];
       if (unit >= last) { ok = false; break; }
       last = unit; total += Number(p[1].replace(/,/g, "")) * unit;
