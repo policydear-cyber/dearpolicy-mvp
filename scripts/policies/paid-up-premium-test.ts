@@ -36,7 +36,8 @@ for (const t of ["Premiums payable until 15 June 2031 (age 70)", "Premium end da
 // TE2 round 120 #2: the age the policy's own premiums stop at, printed once for the policy itself.
 for (const [t, want] of [["WITH PROFITS. PREMIUMS PAYABLE TO AGE 65.", 65], ["Premium term: to age 65", 65], ["Premiums cease at age 70", 70], ["Premium paying term: up to age 99", 99],
   ["Rider premiums payable to age 60", null], ["Premiums payable to age 65\nRider: premiums payable to age 60", null], ["If you elect, premiums payable to age 65", null],
-  ["Premiums payable until age 65. Next premium due 1 Mar 2027", null], ["Premiums payable to age 65.\nPremiums payable to age 70.", null], ["Entry age 41. Annual premium S$286.50", null]] as const)
+  ["Premiums payable until age 65. Next premium due 1 Mar 2027", null], ["Premium payable to age 65\nPremium due: S$300 on 01/05/2026", null],
+  ["Premiums payable to age 65 for the Life Assured. Premium for the Policyholder payable until age 70", null], ["Premiums payable to age 65, then S$900 a year until age 99", null], ["Premiums payable to age 65.\nPremiums payable to age 70.", null], ["Entry age 41. Annual premium S$286.50", null]] as const)
   assert.equal(premiumAgeEnd([{ page: 1, text: t }]), want, t);
 assert.equal(leftOutKeepsTotal("paid_up"), true);
 assert.equal(uploadCanHelp(0, 0, [{ why: "paid_up" }]), false);
@@ -104,6 +105,20 @@ async function main() {
     });
     await test("A2 CONTROLS: not yet 65, or no date of birth on record: still counted", async () => {
       for (const who of [lim, ong]) { const s = await summarisePremiums(id, who); assert.equal(Math.round(s.annual * 100) / 100, 286.5, who.display_name); }
+    });
+    // Critic on PR 1300: the same when the premium comes from the benefit table, not a premium record.
+    const tablePid = randomUUID();
+    await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
+      VALUES($1,$2,$3,'Endowment 1975','Example Life','EN-7500001','Life',$4,$4,'ready','scan_clean',true,'personal_schedule',95)`, [tablePid, id, moi.id, `${tablePid}.pdf`]);
+    await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [tablePid, moi.id, id]);
+    await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, tablePid, "POLICY SCHEDULE\nPOLICY NO. EN-7500001\nPREMIUMS PAYABLE TO AGE 65.\nANNUAL PREMIUM: S$500.00"]);
+    const cover = { product: "Endowment 1975", cover: "Endowment 1975", plan: null, policyNumber: "EN-7500001", premium: 500, premiumFrequency: "annual", currency: "SGD", premiumCurrency: "SGD",
+      premiumNote: null, firstYearPremium: null, firstYearFrom: null, startDate: null, endDate: null, documentPeriodFrom: null, documentPeriodTo: null, documentKind: "personal_proof",
+      source: { documentId: tablePid, page: 1, quote: "ANNUAL PREMIUM: S$500.00" }, premiumSource: { documentId: tablePid, page: 1, quote: "ANNUAL PREMIUM: S$500.00" }, ended: false } as unknown as import("@/lib/policies/premium-summary").TablePremiumCover;
+    await test("A3 the same from the benefit table: the age-passed policy's table premium is left out", async () => {
+      const s = await summarisePremiums(id, moi, { covers: [cover], today: Math.floor(Date.now() / 86_400_000) });
+      assert.ok(!s.items.some((i) => i.product_name === "Endowment 1975"), JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
+      assert.match(s.note ?? "", /Endowment 1975/, s.note ?? "");
     });
   } finally {
     for (const t of ["premium_records", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);

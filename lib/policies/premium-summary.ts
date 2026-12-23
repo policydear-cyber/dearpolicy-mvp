@@ -970,6 +970,22 @@ async function paidUpRecordDocuments(accountId: string, rows: PremiumRecordRow[]
 // Every page printedPaidUp can take: its paid-up forms and its dated premium ends (TE2 on PR 1230: "Premiums payable until
 // the policy anniversary on 1 May 2025" alone was never read).
 const PAID_UP_PAGE = "paid[- ]up|no[[:space:]]+further[[:space:]]+premium|premium[- ](paying[[:space:]]+)?(term|period)|payable[[:space:]]+(until|till|up[[:space:]]+to)|premiums?([[:space:]]+payments?)?[[:space:]]+(end|ends|ended|stop|stops|stopped|cease|ceases|ceased)|premium[[:space:]]+(end|cessation|expiry)[[:space:]]+date|premium[^\n]{0,50}[[:space:]]age[[:space:]]+[0-9]{2}";
+/** "Premiums payable to age 65" (TE2 round 120 #2): of these documents (id -> printed premium age), the ones whose premiums
+ * have stopped: every person the document is linked to has a date of birth on record and is past that age. Anyone linked
+ * with no date of birth, or not yet past it, keeps it counted. One query, only when a document prints such an age. */
+async function premiumAgePassed(accountId: string, ages: Map<string, number>): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!ages.size) return out;
+  const people = await query<{ policy_id: string; date_of_birth: string | null }>(`SELECT p.id::text AS policy_id,fm.date_of_birth::text AS date_of_birth FROM policies p
+      JOIN family_members fm ON fm.account_id=p.account_id AND (fm.id=p.family_member_id OR EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.family_member_id=fm.id))
+     WHERE p.account_id=$1 AND ${activePredicate("p")} AND p.id::text=ANY($2::text[])`, [accountId, [...ages.keys()]]).catch(() => ({ rows: [] as { policy_id: string; date_of_birth: string | null }[] }));
+  const today = Math.floor(Date.now() / 86_400_000);
+  for (const [id, age] of ages) {
+    const linked = people.rows.filter((r) => r.policy_id === id);
+    if (linked.length && linked.every((r) => { const a = ageOn(dayOf(r.date_of_birth), today); return a != null && a > age; })) out.add(id);
+  }
+  return out;
+}
 async function paidUpDocuments(accountId: string, ids: string[] | null): Promise<Map<string, DocumentLapse>> {
   const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND ($2::text[] IS NULL OR policy_id::text=ANY($2::text[])) AND text ~* $3) ORDER BY policy_id,page_number`, [accountId, ids, PAID_UP_PAGE]).catch(() => ({ rows: [] as { policy_id: string; page_number: number; text: string }[] }));
   const found = new Map<string, PrintedLapse>();
@@ -981,20 +997,8 @@ async function paidUpDocuments(accountId: string, ids: string[] | null): Promise
     const age = premiumAgeEnd(own);
     if (age != null) byAge.set(id, { age, page: own.find((p) => /\bage\s+\d/i.test(p.text)) ?? own[0]! });
   }
-  // "Premiums payable to age 65" (TE2 round 120 #2): the premiums have stopped once every person the document is linked to,
-  // with a date of birth on record, is past that age. Anyone linked with no date of birth, or not yet past it, keeps it
-  // counted. One more query, only when a document prints such an age.
-  if (byAge.size) {
-    const people = await query<{ policy_id: string; date_of_birth: string | null }>(`SELECT p.id::text AS policy_id,fm.date_of_birth::text AS date_of_birth FROM policies p
-        JOIN family_members fm ON fm.account_id=p.account_id AND (fm.id=p.family_member_id OR EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.family_member_id=fm.id))
-       WHERE p.account_id=$1 AND ${activePredicate("p")} AND p.id::text=ANY($2::text[])`, [accountId, [...byAge.keys()]]).catch(() => ({ rows: [] as { policy_id: string; date_of_birth: string | null }[] }));
-    const today = Math.floor(Date.now() / 86_400_000);
-    for (const [id, { age, page }] of byAge) {
-      const linked = people.rows.filter((r) => r.policy_id === id);
-      const ages = linked.map((r) => ageOn(dayOf(r.date_of_birth), today));
-      if (linked.length && ages.every((a) => a != null && a > age)) found.set(id, { date: null, printed: null, page: page.page, pageText: page.text });
-    }
-  }
+  const past = await premiumAgePassed(accountId, new Map([...byAge].map(([id, v]) => [id, v.age])));
+  for (const [id, { page }] of byAge) if (past.has(id)) found.set(id, { date: null, printed: null, page: page.page, pageText: page.text });
   return withRecords(accountId, found);
 }
 /** Every premium record of the account read from a lapsed document, whoever it is filed under. One query, and only when
@@ -1106,10 +1110,13 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     // Only current documents: a premium from a deleted or superseded one is never counted (no row, so it is left out below).
     const docs = await query<{ id: string; insurer: string | null; policy_number: string | null; expiry: string | null; document_role: string | null }>(`SELECT p.id::text AS id,p.insurer,p.policy_number,p.renewal_or_expiry_date::text AS expiry,p.document_role FROM policies p WHERE p.account_id=$1 AND p.id::text=ANY($2::text[]) AND ${activePredicate("p")} AND p.superseded_at IS NULL`, [accountId, ids]);
     const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) ORDER BY page_number`, [accountId, ids]);
+    // A policy printing the age its premiums stop at, once every linked person is past it, is paid up here too (Critic on PR 1300).
+    const tableAges = new Map(docs.rows.map((d) => [d.id, premiumAgeEnd(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text })))] as const).filter((x): x is readonly [string, number] => x[1] != null));
+    const agePast = await premiumAgePassed(accountId, new Map(tableAges));
     documents = new Map(docs.rows.map((d) => [d.id, { insurer: d.insurer, policyNumber: d.policy_number, role: d.document_role,
       ...payerOf(premiumPayer(pages.rows.filter((p) => p.policy_id === d.id).map((p) => p.text).join("\n"))),
       endedPages: pages.rows.filter((p) => p.policy_id === d.id && ENDED_WORDS.test(p.text)).map((p) => p.page_number),
-      ...(printedPaidUp(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text }))) ? { paidUp: true } : {}),
+      ...(agePast.has(d.id) || printedPaidUp(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text }))) ? { paidUp: true } : {}),
       lapsedOrEnded: ["lapsed"].includes(printedStatus(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text })), d.expiry, todayIso).state) }]));
     ({ items: fromTable, leftOut: tableLeftOut, unsaid, upcoming: tableUpcoming } = tablePremiumItems(table.covers.filter((c) => documents.has(c.source.documentId)), r.rows, member, table.today, documents));
   }
