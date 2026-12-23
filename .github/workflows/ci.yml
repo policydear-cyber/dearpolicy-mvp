@@ -309,6 +309,8 @@ jobs:
         run: npm run policies:life-stages-test
       - name: Policies named alike
         run: npm run policies:same-name-test
+      - name: Policy dates wait for a document still being read (round 109)
+        run: npm run policies:dates-while-reading-test
       - name: Family relationship choices
         run: npm run family:relationship-options-test
       - name: An end printed as the maturity date is said as maturing (round 98)
