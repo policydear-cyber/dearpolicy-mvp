@@ -93,7 +93,7 @@ const FOLLOWS_UP = /^\s*(?:otherwise|if not|if it is not|if it isn['’]t|else)\
 /** A step that carries a figure, a time limit or a condition is never taken out, whatever it asks (Critic #1251). */
 const CARRIES_TERMS = /\d|[$£€¥₹]|\b(?:S\$|US\$|SGD|within|days?|weeks?|months?|years?|only|must|unless|before the|after the)\b/i;
 /** A question about a policy's status, where such a step is part of the answer. */
-const ASKS_STATUS = /\b(?:in force|laps(?:e[ds]?|ing)|active|valid|still (?:covered|current)|ended|expired?|grace period|reinstat\w*|cancel+ed|terminated|renew\w*)\b/i;
+const ASKS_STATUS = /\b(?:in force|laps(?:e[ds]?|ing)|active|valid|still (?:covered|current)|ended|expired?|grace period|reinstat\w*|cancel+ed|terminated|renew\w*|overdue|unpaid|arrears?|not (?:been )?paid|missed (?:a |my |the |our |his |her )?(?:payment|premium|instalment)s?|(?:stopped|stop) paying|late (?:payment|premium)s?)\b/i;
 /** Takes such steps out of an answer in place, unless the question asks about status. Returns the sentences taken out. */
 export function withoutInForceCheck(answer: { nextSteps?: string[] }, message: string): string[] {
   if (!answer.nextSteps?.length || ASKS_STATUS.test(message)) return [];

@@ -258,7 +258,8 @@ async function main() {
     const a = { nextSteps: [INFORCE, "Keep the hospital bill. Check with Harbourline whether her plan is active before you claim.", "Call the claims line within 30 days."] };
     assert.deepEqual(withoutInForceCheck(a, "Grace broke her arm in an accident. What do we get?"), [INFORCE, "Check with Harbourline whether her plan is active before you claim."]);
     assert.deepEqual(a.nextSteps, ["Keep the hospital bill.", "Call the claims line within 30 days."]);
-    for (const q of ["Is Grace's accident policy still in force?", "Has her plan lapsed?", "Is it still active?", "Did my policy renew?"]) {
+    for (const q of ["Is Grace's accident policy still in force?", "Has her plan lapsed?", "Is it still active?", "Did my policy renew?",
+      "My premium is overdue, can I still claim for my surgery?", "I missed a payment, can I claim my hospital bill?", "We stopped paying last year. Can we claim?", "The premium was not paid in March; can I claim?"]) {
       const b = { nextSteps: [INFORCE] };
       assert.deepEqual(withoutInForceCheck(b, q), [], q);
       assert.deepEqual(b.nextSteps, [INFORCE], q);
