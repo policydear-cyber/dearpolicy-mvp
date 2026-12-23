@@ -948,8 +948,8 @@ function LockedPdf({ policy, wrong, rereading = false, onUnlock }: { policy: Pol
   return <div className="row-error processing-error locked-pdf" data-testid="document-locked">
     <strong>{wrong ? "The password didn’t work" : "This PDF is password-protected"}</strong>
     <span>{wrong ? "DearPolicy tried the password you gave, but the PDF did not open. Check it (passwords are case-sensitive) and try again."
-      : rereading ? "To read it again, enter the password your insurer gave you for this PDF. Until then, it stays as it is."
-      : "Enter the password your insurer gave you for this PDF and DearPolicy will read it."}</span>
+      : rereading ? "To read it again, enter the PDF’s password. The email it came with usually says what it is. Until then, it stays as it is."
+      : "Enter the PDF’s password and DearPolicy will read it. The email it came with usually says what it is."}</span>
     <form onSubmit={submit} className="unlock-form">
       <label htmlFor={id}>PDF password</label>
       <input id={id} type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} />

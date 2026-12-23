@@ -225,6 +225,7 @@ test("Benefits and Coverage pages: what documents establish, source collapsed, n
   }
   assert.match(read("app/globals.css"), /\.schedule-more summary,\n\.schedule-held summary \{[^}]*min-height: 44px/);
   assert.match(read("app/globals.css"), /\.schedule-held summary \{[^}]*var\(--brand-ink\)[^}]*min-height: 44px/);
+  assert.match(read("app/policies/page.tsx"), /Enter the PDF’s password and DearPolicy will read it\. The email it came with usually says what it is\./, "Documents: a locked PDF says where its password usually is (round 106)");
   assert.match(read("app/policies/page.tsx"), /same = sameName\(who, p\.name\)[^\n]*same && !p\.byPart \? ""/, "Documents: a name matched to a person of the same name is shown once, never 'Name (Name)' (Live tester 28 Nov)");
   assert.ok(sameName("Tan Yi Chuen, Desmond", "Tan Yi Chuen Desmond") && sameName("ONG PEI LIN CHARMAINE", "Ong Pei Lin Charmaine") && sameName(" José  Garcia ", "jose garcia".replace("jose", "josé")));
   // Different people never collapse: accents, joined words, digits, width forms and an empty name are all different names (TE #650).
