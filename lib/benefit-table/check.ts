@@ -575,7 +575,9 @@ export const cellsApart = (row: string) => row.replace(SPLIT_FIGURE, "$1 ");
 export function termDates(c: { premiumEndDate?: unknown; premiumTerm?: unknown; maturityDate?: unknown }, quote: string, page: string): { premiumEndDate?: string; premiumTerm?: string; maturityDate?: string } {
   const s = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
   const lined = (date: string | null, label: RegExp) => !date ? null : dateOnPage(date, quote) ?? (page.split("\n").some((l) => label.test(l) && dateOnPage(date, l) != null) ? date : null);
-  const premiumEndDate = lined(s(c.premiumEndDate), /premium/i), maturityDate = lined(s(c.maturityDate), /matur/i);
+  // A maturity line that says there is none ("No maturity benefit is payable on 27 Jun 2112", "Maturity: not applicable")
+  // gives no maturity date (Critic on #1260; the same words maturity-date.ts never takes).
+  const premiumEndDate = lined(s(c.premiumEndDate), /premium/i), maturityDate = lined(s(c.maturityDate), /^(?!.*(?:\b(?:no|nil|not|without|none|n\/a)\b|n't\b)).*matur/i);
   const term = s(c.premiumTerm), premiumTerm = term && squashed(page).includes(squashed(term)) ? term : null;
   return { ...(premiumEndDate ? { premiumEndDate } : {}), ...(premiumTerm ? { premiumTerm } : {}), ...(maturityDate ? { maturityDate } : {}) };
 }
