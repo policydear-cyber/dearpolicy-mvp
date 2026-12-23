@@ -305,7 +305,9 @@ const PAYER = String.raw`(?:the\s+|your\s+)?((?:scheme\s+|plan\s+)?sponsor|emplo
 const EMPLOYER_PAYS = new RegExp(String.raw`(?:\bpremiums?\b[^.;\n]{0,40}?\b(?:is|are)\s+|(?:^|\n)\s*premiums?\s*[:\-\u2013]\s*)(?:(?:fully|entirely|wholly)\s+)?(?:paid|borne|funded)\s+(?:in\s+full\s+|fully\s+|entirely\s+|wholly\s+)?by\s+${PAYER}`, "i");
 /** The same statement inside a run of joined text, where a table's lines run together: only to skip it in the payer vetoes,
  * never to decide that the employer pays. */
-const EMPLOYER_PAYS_IN_RUN = new RegExp(String.raw`(?:\bpremiums?\b[^.;\n]{0,40}?\b(?:is|are)\s+|\bpremiums?\s*[:\-\u2013]\s*)(?:(?:fully|entirely|wholly)\s+)?(?:paid|borne|funded)\s+(?:in\s+full\s+|fully\s+|entirely\s+|wholly\s+)?by\s+${PAYER}`, "i");
+// The joined run keeps a line break as U+2028, so a payer at the end of its own line ("Premium: paid by the school" over
+// "Claims: within 30 days") still closes its clause (TE2 round 84 #1: table-style certificates print no full stop).
+const EMPLOYER_PAYS_IN_RUN = new RegExp(String.raw`(?:\bpremiums?\b[^.;\n\u2028]{0,40}?\b(?:is|are)\s+|\bpremiums?\s*[:\-\u2013]\s*)(?:(?:fully|entirely|wholly)\s+)?(?:paid|borne|funded)\s+(?:in\s+full\s+|fully\s+|entirely\s+|wholly\s+)?by\s+${PAYER.replace("(?=[.;\\n]|$)", "(?=\\s*[.;\\n\\u2028]|$)")}`, "i");
 const EMPLOYER_HEDGE = /\b(?:not|no|unless|if|except|partly|partially|part|portion|share|shared|contribut\w*|co-?pay\w*|until|when|whether|may|might|only|first|years?|staff|grades?|employees?|dependan?ts?|dependents?|additional|optional|riders?|extra|top-?up|spouse|child(?:ren)?|family|eligible|category|class|level|above|below)\b/i;
 /** Any sentence that puts a premium or its cost on someone other than the employer ("premium for dependants is paid by the
  * employee", "deducted from your salary", "optional at your own cost") means the document does not say the employer pays
@@ -365,7 +367,7 @@ export function employerPaysPremium(text: string): boolean {
  * not say so plainly, or names two different payers. */
 export function premiumPayer(text: string): string | null {
   // Veto checks read the document as one run of text, so a label and its figure on separate lines are seen together.
-  const joined = text.replace(/\s+/g, " ");
+  const joined = text.replace(/[^\S\n]*\n\s*/g, " \u2028 ").replace(/[^\S\u2028]+/g, " ");
   const runs = joined.split(/(?<=[.;])\s+/);
   // A recurring figure vetoes unless its line is a benefit limit ("Hospital: up to S$20,000 a year for Ana Reed (employee)")
   // naming no cost (TE2 #1006: group certificates print yearly limits). A line with no limit word ("Outpatient: S$500 per
