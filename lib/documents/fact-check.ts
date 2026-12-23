@@ -127,7 +127,7 @@ function yenWordPrinted(text: string, body: string): boolean {
  * words end in 원 ("입원 3일", "병원 2곳"), so 원 before a figure vouches for nothing (TE2 on #1173). A Hangul syllable run on
  * after 원 makes another word ("제1원칙"), so only a particle or ending may follow it ("52,300원입니다", "10,000원씩"); any
  * other run-on syllable is left unconfirmed. */
-const WON_TAIL = String.raw`(?:입니다|이며|이고|이다|으로|부터|까지|이상|이하|미만|초과|이|은|을|의|에|씩|정|과|와)`;
+export const WON_TAIL = String.raw`(?:입니다|이며|이고|이다|으로|부터|까지|이상|이하|미만|초과|이|은|을|의|에|씩|정|과|와)`;
 function wonPrinted(text: string, body: string): boolean {
   return new RegExp(String.raw`(?<![\d.,(])(?:` + body + String.raw`)(?![\d]|[.,]\d)[ \u00a0]?원(?!` + String.raw`[가-힣])|(?<![\d.,(])(?:` + body + String.raw`)(?![\d]|[.,]\d)[ \u00a0]?원` + WON_TAIL + String.raw`(?![가-힣])`).test(String(text ?? ""));
 }
@@ -166,13 +166,13 @@ function rupeePrinted(text: string, value: number, after: string): boolean {
 /** A won or yen amount written with Korean or Japanese counting units before its sign (TE2 round 75 #3): "1억원"
  * (100,000,000), "5천만원" (50,000,000), "3,000만원" (30,000,000), "1억 5,000만원", "500万円", "1億2,000万円". Each part is
  * a count and a unit, units in falling order (억/億, 천만/千万, 백만/百万, 만/万, 천/千), and the sign 원 or 円 right after
- * the last; the parts' sum must equal the figure. A bare count before a unit is never its own amount (see MORE_CODES). */
-const EAST_ASIAN_UNITS: [RegExp, number][] = [[/^(?:억|億)$/, 1e8], [/^(?:천만|千万)$/, 1e7], [/^(?:백만|百万)$/, 1e6], [/^(?:만|万)$/, 1e4], [/^(?:천|千)$/, 1e3]];
+ * the last (or 元, the yuan's, with 亿 for 億: "50万元", "1亿元"); the parts' sum must equal the figure. A bare count before a unit is never its own amount (see MORE_CODES). */
+const EAST_ASIAN_UNITS: [RegExp, number][] = [[/^(?:억|億|亿)$/, 1e8], [/^(?:천만|千万)$/, 1e7], [/^(?:백만|百万)$/, 1e6], [/^(?:만|万)$/, 1e4], [/^(?:천|千)$/, 1e3]];
 function eastAsianUnitsPrinted(text: string, value: number): boolean {
-  const part = String.raw`\d[\d,]*(?:\.\d+)?[ \u00a0]?(?:억|億|천만|千万|백만|百万|만|万|천|千)[ \u00a0]?`;
-  for (const m of String(text ?? "").matchAll(new RegExp(String.raw`(?<![\d.,])((?:` + part + String.raw`)+)(?:원|円)`, "g"))) {
+  const part = String.raw`\d[\d,]*(?:\.\d+)?[ \u00a0]?(?:억|億|亿|천만|千万|백만|百万|만|万|천|千)[ \u00a0]?`;
+  for (const m of String(text ?? "").matchAll(new RegExp(String.raw`(?<![\d.,])((?:` + part + String.raw`)+)(?:원|円|元)`, "g"))) {
     let total = 0, last = Infinity, ok = true;
-    for (const p of m[1].matchAll(/(\d[\d,]*(?:\.\d+)?)[ \u00a0]?(억|億|천만|千万|백만|百万|만|万|천|千)/g)) {
+    for (const p of m[1].matchAll(/(\d[\d,]*(?:\.\d+)?)[ \u00a0]?(억|億|亿|천만|千万|백만|百万|만|万|천|千)/g)) {
       const unit = EAST_ASIAN_UNITS.find(([re]) => re.test(p[2]))![1];
       if (unit >= last) { ok = false; break; }
       last = unit; total += Number(p[1].replace(/,/g, "")) * unit;
@@ -312,15 +312,15 @@ export type PrintedDateKind = "start" | "issue" | "expiry" | "end" | "due" | "ma
 const DATE_LABELS: [Exclude<PrintedDateKind, "unlabelled">, RegExp][] = [
   ["other", /\b(?:date\s+of\s+birth|birth\s*date|born|d\.?o\.?b\.?|tarikh\s+lahir|age|valuation|bid\s+price|nav|as\s+at|receipt|date\s+of\s+payment|payment\s+(?:received|date)|paid(?:\s+on)?|statement\s+date|tarikh\s+penyata|claim|date\s+of\s+(?:accident|loss|admission|discharge|event)|admitted|discharged|letter|printed|^\s*date)/gi],
   ["issue", /\b(?:date\s+of\s+issue|issue\s+date|issued(?:\s+on)?|date\s+issued)\b/gi],
-  ["maturity", /\b(?:matur\w*)\b/gi],
-  ["start", /\b(?:start\w*|commenc\w*|effective|inception|from|begin\w*|valid\s+from|cover\s+start|mula|policy\s+date|in\s+force\s+since)\b/gi],
+  ["maturity", /\b(?:matur\w*)\b|만기|満期|满期|滿期/gi],
+  ["start", /\b(?:start\w*|commenc\w*|effective|inception|from|begin\w*|valid\s+from|cover\s+start|mula|policy\s+date|in\s+force\s+since|contract\s+date|date\s+of\s+contract)\b|계약일|契約日|合同生效日/gi],
   // A renewal date both ends one period and starts the next.
   ["renewal", /\b(?:renew\w*)\b/gi],
   // A payment due date, a grace period's end or a lapse: an end of sorts, never the expiry a reader can be corrected to.
   ["due", /\b(?:lapse\w*|grace|due)\b/gi],
   ["expiry", /\b(?:expir\w*|end\s+date|ends?|ended)\b/gi],
   ["end", /\b(?:until|till|through|valid\s+(?:till|until|to)|to)\b/gi],
-  ["period", /\b(?:period\s+of\s+(?:insurance|cover)|cover\s+period|policy\s+period|insured\s+period|period)\b/gi],
+  ["period", /\b(?:period\s+of\s+(?:insurance|cover)|cover\s+period|policy\s+period|insured\s+period|period)\b|보험기간|保险期间|保險期間|保険期間/gi],
 ];
 /** "Cover ends at age 65 (14 June 2052)", "Expiry: at age 70, …", "Cover to age 65 - …", "Benefit payable to age 65 (…)": the
  * age a cover or its benefit ends at is part of its end label, never a date-of-birth label. Only after an end word (or "to"
@@ -351,7 +351,7 @@ export function printedDateKinds(pages: Page[], iso: string): PrintedDateKind[] 
       found.forEach((m, k) => {
         if (m.iso !== iso) return;
         const prev = found[k - 1], next = found[k + 1];
-        const RANGE = /^\s*(?:to|until|till|through|-|–|—|hingga|sehingga)\s*$/i;
+        const RANGE = /^\s*(?:to|until|till|through|-|–|—|~|～|〜|hingga|sehingga)\s*$/i;
         if (next && RANGE.test(line.slice(m.index + m.length, next.index))) { out.push("start"); return; }
         if (prev && RANGE.test(line.slice(prev.index + prev.length, m.index))) { out.push("expiry"); return; }
         let label = line.slice(prev ? prev.index + prev.length : 0, m.index);
