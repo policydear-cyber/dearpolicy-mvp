@@ -5,6 +5,7 @@ for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$|PROXY/i.te
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { timelineHow, timelineWorthDrawing } from "@/lib/policies/timeline-shown";
 import { ageOn, currencyOfValue, lifeStages, type LifeCover, type LifeValueRow } from "@/lib/policies/life-stages";
 import type { PolicyDate } from "@/lib/policies/policy-dates";
 
@@ -144,7 +145,28 @@ test("the page's stage table never reads as contradicting itself, and the timeli
   assert.match(page, /<\/li>\)\}<\/ul> : "No change printed"\}<\/td>/);
   assert.doesNotMatch(page, /: "—"\}<\/td>/);
   // The bars and the numbers under them are explained; ages are named only when the person's age is known.
-  assert.match(page, /<p className="muted" data-testid="life-timeline-how">A dashed bar has no end printed\.\{age != null \? " Ages along the bottom\." : ""\}<\/p>/);
+  assert.match(page, /\{!!timelineHow\(drawn\.open, age != null\) && <p className="muted" data-testid="life-timeline-how">\{timelineHow\(drawn\.open, age != null\)\}<\/p>\}/);
+  assert.equal(timelineHow(true, true), "A dashed bar has no end printed. Ages along the bottom.");
+  assert.equal(timelineHow(true, false), "A dashed bar has no end printed.");
+  // No dashed bar drawn: never a sentence about one (TE2 round 81 #2).
+  assert.equal(timelineHow(false, true), "Ages along the bottom.");
+  assert.equal(timelineHow(false, false), "");
+});
+
+test("the timeline is drawn only when a bar reaches past two years or has no printed end (TE2 round 81 #2)", () => {
+  const now = Date.parse("2026-12-23T00:00:00Z");
+  const p = (endsOn: string | null, extra: Partial<{ lifeTerm: "Whole life"; premiumsEnd: { on: string; onText: string; age: null }; matures: { on: string; onText: string; age: null } }> = {}) => ({ endsOn, premiumsEnd: null, matures: null, ...extra });
+  // Three one-year covers: slivers on a ten-year scale; the cards give each date.
+  assert.equal(timelineWorthDrawing([p("2027-06-30"), p("2027-11-30"), p("2027-12-31")], now), false);
+  assert.equal(timelineWorthDrawing([p("2028-12-01")], now), false);
+  assert.equal(timelineWorthDrawing([p("2027-06-30"), p("2029-01-31")], now), true);
+  // A cover with no printed end runs to the edge; whole life is drawn; a later premium end or maturity counts.
+  assert.equal(timelineWorthDrawing([p("2027-06-30"), p(null)], now), true);
+  assert.equal(timelineWorthDrawing([p(null, { lifeTerm: "Whole life" })], now), true);
+  assert.equal(timelineWorthDrawing([p("2027-06-30", { matures: { on: "2040-01-01", onText: "1 Jan 2040", age: null } })], now), true);
+  assert.equal(timelineWorthDrawing([p("2027-06-30", { premiumsEnd: { on: "2035-01-01", onText: "1 Jan 2035", age: null } })], now), true);
+  const page = readFileSync("app/life-stages/page.tsx", "utf8");
+  assert.ok(page.includes("{(!anyDate || timelineWorthDrawing(policies, Date.now())) && <section className=\"section life-section\" aria-labelledby=\"life-timeline-title\">"));
 });
 
 test("a renewal on file runs the bar to its end and says so beside it; a payment or the printed end does not (TE2 #1081 LOW)", () => {
