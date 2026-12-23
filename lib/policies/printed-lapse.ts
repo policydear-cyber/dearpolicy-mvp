@@ -11,6 +11,7 @@
  */
 import { printedReinstatement, printedStatus } from "@/lib/chat/policy-status";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
+import { printedDateMatches } from "@/lib/documents/evidence";
 
 const POLICY_LAPSED = /\b(?:this|the|your)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:has\s+)?lapsed\b/i;
 /** A schedule's status field for the policy itself: "Policy status: Lapsed", "Status of policy - Lapsed", "Plan status Lapsed"
@@ -142,4 +143,83 @@ function bareStatusLine(pages: { page: number; text: string }[], bare: RegExp): 
     return lines[i];
   }
   return undefined;
+}
+
+
+/** A policy whose own document prints that its premiums have ended now: "Policy is now fully paid-up", "Status: Paid-up",
+ * "no further premiums are due", "premium-paying term ended 3rd March 2014" (TE2 round 89 #1: a 1976 whole-life policy
+ * printing that it is fully paid-up still counted S$186.50 a year). A sentence of the terms ("Once premiums are completed,
+ * no further premiums are payable", "if the policy becomes paid-up") is no such fact, and nor is a rider's or a benefit's
+ * premium ending; a page printing a premium still due ("next premium due") takes it back. Returns the page that says it,
+ * for telling whose it is in a file of several policies (lapseIsFor). Pure. */
+// "Paid up" is also "paid up to" a limit ("a non-panel specialist is paid up to the MOH fee benchmark"): never followed by
+// such a word or a figure.
+const NOT_PAID_UP_TAIL = String.raw`(?!\s*(?:(?:to|until|till|for|by|in|at|on|with|within|as|from|under)(?![\w-])|[$\d]|S\$))`;
+// Each form, and whether the policy must be its subject: "is paid up" of a payment, an account or an instalment is that
+// payment made ("Thank you. Your premium is paid up.", "Instalment 3 of 12 is now fully paid up"; Critic, PR 1230).
+const PAID_UP_FORMS: { re: RegExp; policySubject?: boolean }[] = [
+  { re: new RegExp(String.raw`\b(?:is|now|has\s+become|became)\s+(?:now\s+)?(?:a\s+)?(?:fully\s+)?paid[- ]up` + NOT_PAID_UP_TAIL, "i"), policySubject: true },
+  { re: new RegExp(String.raw`\bstatus\s*:?\s*(?:fully\s+paid(?:[- ]up)?|paid[- ]up)` + NOT_PAID_UP_TAIL, "i") },
+  { re: new RegExp(String.raw`\bpremiums?\s+(?:have\s+been|were|has\s+been|was)\s+(?:fully\s+)?paid[- ]up` + NOT_PAID_UP_TAIL, "i") },
+  { re: new RegExp(String.raw`\bpaid[- ]up\s+since\b`, "i") },
+  { re: /\bno\s+(?:further\s+)?premiums?\s+(?:is|are)\s+(?:now\s+)?(?:due|payable|required)\b/i },
+  { re: /\bpremiums?\s*:\s*nil\b/i },
+  { re: /\bpremium[- ](?:paying\s+)?(?:term|period)\s+(?:has\s+)?ended\b/i },
+  { re: /\bpremium(?:s|\s+payments)\s+(?:were\s+|have\s+)?(?:ceased|ended|stopped)\b/i },
+];
+const POLICY_SUBJECT = /\b(?:policy|plan|contract|cover(?:age)?|assurance|insurance|it|this)\b/i;
+const PAYMENT_SUBJECT = /\b(?:payments?|accounts?|instal(?:l)?ments?|amounts?|bills?|fees?|invoices?|balances?|receipts?|loans?|arrears)\b/i;
+const NOT_A_FACT = /\b(?:if|when|whenever|once|after|upon|until|unless|provided|will|would|may|can|could|should|option|request|elect\w*|during|while|whilst)\b/i;
+// A premium still to pay takes it back: one due ("Next premium due", "Amount due: S$96.00", never "Amount due: S$0.00"), or
+// one that goes on for a rider or a benefit ("Rider premium of S$120 a year continues", "Rider ADB premium: S$96.00 a year";
+// Critic, PR 1230: the whole document's premiums, the rider's too, were left out).
+const STILL_DUE = new RegExp([
+  String.raw`\bnext\s+premium\s+(?:is\s+)?due\b`, String.raw`\bpremium\s+due\s+(?:date|on)\b`,
+  String.raw`\bamount\s+due\b(?!\s*:?\s*(?:S\$|\$|SGD)?\s*0(?:\.0+)?(?![\d.,]))`,
+  String.raw`\bpremiums?\b[^\n.]{0,40}\b(?:continues?|remains?)\b`, String.raw`\bcontinues?\s+to\s+be\s+(?:payable|due|paid)\b`,
+  String.raw`\b(?:riders?|supplementary|add-?on)\b[^\n.]{0,60}\bpremium\b[^\n.]{0,30}(?:S\$|\$|\b\d[\d,]*\.\d{2}\b)`,
+].join("|"), "i");
+// A premium end printed with its date (TE2 round 95 #1: "Premiums payable until 15 June 2021 (age 60)", "Paid-up date: 15
+// June 2021", "Premiums payable until the policy anniversary on 1 May 2025"): once that day is past, no premium is due now.
+// The date is the first one printed within 60 characters after the words; a premium term with no date says nothing here.
+// Only "payable until" says when premiums stop: "paid until" / "paid up to" / "due until" is a paid-to date, after which a
+// premium is due again (Critic on PR 1230: a premium still owed was hidden). Two premium ends in one sentence ("payable
+// until 15/06/2021 : ... payable until age 65") say nothing.
+const PREMIUM_END_DATED = /\b(?:premiums?(?:\s+(?:payments?|term|paying\s+term|payment\s+term))?\s*:?\s*(?:is\s+|are\s+)?payable\s+(?:until|till|up\s+to)|premiums?(?:\s+(?:payments?|term|paying\s+term|payment\s+term))?\s+(?:ends?|ended|stops?|stopped|ceases?|ceased)(?:\s+on)?|(?:premium\s+)?paid[- ]up\s+date\s*:?|premium\s+(?:end|cessation|expiry)\s+date\s*:?)/i;
+function premiumEndedOn(sentence: string, today: number): boolean {
+  const m = PREMIUM_END_DATED.exec(sentence);
+  if (!m) return false;
+  const rest = sentence.slice(m.index + m[0].length);
+  if (PREMIUM_END_DATED.test(rest) || /\bpayable\s+(?:until|till|up\s+to|to\s+age)\b/i.test(rest)) return false;
+  const after = sentence.slice(m.index + m[0].length, m.index + m[0].length + 60);
+  const first = printedDateMatches(after)[0];
+  if (!first) return false;
+  const day = Date.parse(first.iso + "T00:00:00Z");
+  return Number.isFinite(day) && day < today;
+}
+const withoutDates = (text: string) => { let out = text; for (const d of printedDateMatches(text).reverse()) out = out.slice(0, d.index) + " " + out.slice(d.index + d.length); return out; };
+const DATED_NOT_A_FACT = /\b(?:if|when|whenever|once|unless|provided|will|would|may|can|could|should|option|request|elect\w*|during|while|whilst)\b/i;
+export function printedPaidUp(pages: { page: number; text: string }[], today: number = Date.now()): PrintedLapse | null {
+  if (pages.some((p) => STILL_DUE.test(p.text))) return null;
+  for (const p of pages) {
+    for (const sentence of p.text.replace(/[^\S\n]+/g, " ").split(/\n|(?<=[.!?;])\s+/)) {
+      // A printed date's month is never a word of the sentence ("1 May 2025" is no "may").
+      const words = withoutDates(sentence);
+      const dated = PREMIUM_END_DATED.exec(sentence);
+      if (dated && premiumEndedOn(sentence, today) && !DATED_NOT_A_FACT.test(words) && !PART_OF_POLICY.test(sentence.slice(0, dated.index))
+        && !PART_AFTER.test(sentence.slice(dated.index)) && !PAYMENT_SUBJECT.test(sentence.slice(0, dated.index).trim().split(/\s+/).slice(-4).join(" ")))
+        return { date: null, printed: null, page: p.page, pageText: p.text };
+      for (const form of PAID_UP_FORMS) {
+        const m = form.re.exec(sentence);
+        if (!m) continue;
+        const before = sentence.slice(0, m.index), near = before.trim().split(/\s+/).slice(-4).join(" ");
+        if (NOT_A_FACT.test(words) || PART_OF_POLICY.test(before) || PART_AFTER.test(sentence.slice(m.index + m[0].length))) continue;
+        if (PAYMENT_SUBJECT.test(near) || (form.policySubject && !POLICY_SUBJECT.test(near))) continue;
+        // One year's or month's premium paid ("Your policy premium for 2026 is now fully paid-up") is a payment, not a paid-up policy.
+        if (/\bpremiums?\s+for\s+(?:\d{4}\b|the\s+(?:current\s+)?(?:year|month|quarter|period))/i.test(before)) continue;
+        return { date: null, printed: null, page: p.page, pageText: p.text };
+      }
+    }
+  }
+  return null;
 }
