@@ -54,6 +54,10 @@ test("PM6 the page count in other languages is a page count too (TE2 round 77 #3
   assert.equal(partialCopy([page(1, "Page 1/3/2026")]), null, "a date after a page word (Critic on #1190)");
   assert.equal(partialCopy([page(1, "Sayfa 1/3.2026")]), null);
   assert.deepEqual(partialCopy([page(1, "Page 1/3.")]), { have: [1], total: 3 }, "a full stop after the count still counts");
+  // TE2 round 79 #4 (and the carried Finnish LOW).
+  assert.deepEqual(partialCopy([page(1, "BẢO HIỂM SỨC KHỎE\nTrang 1/3")]), { have: [1], total: 3 });
+  assert.deepEqual(partialCopy([page(1, "Sivu 1 / 2")]), { have: [1], total: 2 });
+  assert.equal(partialCopy([page(1, "Trang bị 1/3 xe")]), null, "a word that only starts like the page word");
 });
 test("PM5 never when every page is on file, with no count, two different counts, or a one-page document", () => {
   assert.equal(partialCopy([page(1, "Page 1 of 2"), page(2, "Page 2 of 2")]), null);

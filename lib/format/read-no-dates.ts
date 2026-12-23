@@ -4,3 +4,8 @@ export function readButNoDatesLine(name: string, count: number): string {
     ? `${name}’s document is on file, but no end, premium or maturity date in it could be confirmed yet.`
     : `${name}’s ${count} documents are on file, but no end, premium or maturity date in them could be confirmed yet.`;
 }
+
+/** Premiums' line for a person whose read documents confirmed no premium (TE2 round 79 #5). Pure. */
+export function noPremiumInDocumentsLine(name: string, count: number): string {
+  return count === 1 ? `No premium could be confirmed in ${name}’s document.` : `No premium could be confirmed in ${name}’s ${count} documents.`;
+}

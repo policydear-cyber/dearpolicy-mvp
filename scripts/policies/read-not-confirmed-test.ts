@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { noPremiumConfirmedLine } from "@/components/unread-uploads";
-import { readButNoDatesLine } from "@/lib/format/read-no-dates";
-import { CORRESPONDENCE_ROLES, PAYMENT_PAPER_ROLES, REFERENCE_PAPER_ROLES, mayPrintPolicyDates, mayPrintPremium } from "@/lib/documents/paper-kinds";
+import { noPremiumInDocumentsLine, readButNoDatesLine } from "@/lib/format/read-no-dates";
+import { CORRESPONDENCE_ROLES, NO_PREMIUM_ROLES, PAYMENT_PAPER_ROLES, REFERENCE_PAPER_ROLES, mayPrintPolicyDates, mayPrintPremium } from "@/lib/documents/paper-kinds";
 import { NON_COVER_ROLES, PAYMENT_ROLES } from "@/lib/documents/messy";
 
 let passed = 0; const failures: string[] = [];
@@ -39,6 +39,14 @@ async function main() {
     for (const role of [null, undefined, "personal_schedule", "certificate"]) { assert.equal(mayPrintPolicyDates(role), true); assert.equal(mayPrintPremium(role), true); }
     for (const role of ["policy_wording", "product_summary", "brochure", "claim_decision", "insurer_letter", "claim_form"]) { assert.equal(mayPrintPolicyDates(role), false, role); assert.equal(mayPrintPremium(role), false, role); }
     assert.equal(mayPrintPremium("premium_receipt"), true); assert.equal(mayPrintPolicyDates("premium_receipt"), false);
+  });
+  await test("Premiums, one person: read documents that confirmed no premium are named, not 'No premium found yet' (TE2 round 79 #5)", () => {
+    assert.equal(noPremiumInDocumentsLine("Minh Anh", 2), "No premium could be confirmed in Minh Anh’s 2 documents.");
+    assert.equal(noPremiumInDocumentsLine("Hoa", 1), "No premium could be confirmed in Hoa’s document.");
+    const route = readFileSync("app/api/premiums/summary/route.ts", "utf8");
+    assert.match(route, /const read = asksToUpload\(premiums\) \? await personDocumentsRead\(accountId, m\.id, NO_PREMIUM_ROLES\)\.catch\(\(\) => 0\) : 0;/);
+    for (const role of NO_PREMIUM_ROLES) assert.equal(mayPrintPremium(role), false, role);
+    assert.ok(!NO_PREMIUM_ROLES.includes("premium_receipt"));
   });
   await test("the pages use them before any unread or upload line, and the upload button waits for no read document", () => {
     const records = readFileSync("app/records/page.tsx", "utf8"), life = readFileSync("app/life-stages/page.tsx", "utf8"), route = readFileSync("app/api/policies/life-stages/route.ts", "utf8");
@@ -72,6 +80,8 @@ async function main() {
         assert.equal(await personDocumentsRead(id, a), 2);
         assert.equal(await personDocumentsRead(id, b), 0, "a document not linked to them is not theirs");
         assert.equal(await personDocumentsRead(id, c), 0, "only a wording, summary and receipt: they keep the upload ask");
+        assert.equal(await personDocumentsRead(id, c, NO_PREMIUM_ROLES), 1, "for Premiums the receipt counts; the wording and summary don't");
+        assert.equal(await personDocumentsRead(id, a, NO_PREMIUM_ROLES), 2, "the claim receipt never counts");
       });
     } finally {
       await query("DELETE FROM policy_members WHERE account_id=$1", [id]).catch(() => undefined);
