@@ -21,3 +21,10 @@ export function asksToUpload(p: { items: readonly unknown[]; oneOff: readonly un
   const nothingCounted = !p.items.length && !p.oneOff.length && !(p.countedElsewhere?.length && !p.missing.length);
   return nothingCounted && !p.employerPaidOnly && (!p.note || p.uploadCanHelp);
 }
+
+/** Payments: a person whose upload row would show with nothing of theirs on file at all: no premium note, no read document
+ * that could print one, and no unread document of their own. A PDF uploaded for no one that waits for its password may be
+ * theirs, so the row says so, as Home does (TE2 round 81 #4). */
+export function mayBeLockedUnowned(x: { premiums: Parameters<typeof asksToUpload>[0]; notRead?: { count: number } | null; read?: number | null }): boolean {
+  return asksToUpload(x.premiums) && !x.premiums.note && !(x.notRead?.count) && !x.read;
+}

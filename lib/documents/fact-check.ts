@@ -36,7 +36,7 @@ const nameKey = (value: string) => norm(value).replace(/[^a-z0-9]+/g, " ").trim(
  * the word Thai policies print after the figure ("62,400.00 Baht"; TE2 round 70 #1), and "円" the sign Japanese policies print
  * ("3280円"; TE2 round 74 #1). The word "yen" and the Korean sign 원 have their own rules below (yenWordPrinted,
  * wonPrinted). */
-const MORE_CODES = "CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL|TRY|PLN|RUB|TL|₺|₽|zł|руб|Baht|BAHT|baht|円";
+const MORE_CODES = "CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL|TRY|PLN|RUB|TL|₺|₽|zł|руб|VNĐ|Baht|BAHT|baht|円";
 /** Codes that are also medical or legal acronyms: they vouch only for a money-shaped figure (grouped thousands or two
  * decimals), never one in brackets. */
 // "TL" (the Turkish lira as Turkish policies print it: "18.450,00 TL") is also an abbreviation ("TL 5" a team or a level);
@@ -100,7 +100,7 @@ function commaDecimalPrinted(text: string, value: number): boolean {
 }
 /** Currencies whose markets print decimals with a comma. Never beside S$, SGD, RM or US$: there "S$1.500" is a scan's
  * slip, left unconfirmed (lib/documents/currency-misread.ts), and three-decimal currencies ("KWD 1.500") are excluded. */
-const COMMA_DECIMAL_CURRENCY = /€|(?<![A-Za-z])(?:EUR|IDR|Rp\.?|BRL|VND|DKK|SEK|NOK|PLN|CZK|HUF|TRY|TL|RUB|ARS|CLP|COP|RON)(?![A-Za-z])|R\$|₫|₺|₽|(?<![A-Za-z])z[łl](?![A-Za-z])|(?<![А-Яа-яЁё])руб(?:\.|л(?:ей|я|ь))?(?![А-Яа-яЁё])/;
+const COMMA_DECIMAL_CURRENCY = /€|(?<![A-Za-z])(?:EUR|IDR|Rp\.?|BRL|VND|DKK|SEK|NOK|PLN|CZK|HUF|TRY|TL|RUB|ARS|CLP|COP|RON|VN[ĐD])(?![A-Za-z])|R\$|₫|₺|₽|(?<![A-Za-zÀ-ỹ])(?:đồng(?!\s+ý)|đ)(?![A-Za-zÀ-ỹ])|(?<![A-Za-z])z[łl](?![A-Za-z])|(?<![А-Яа-яЁё])руб(?:\.|л(?:ей|я|ь))?(?![А-Яа-яЁё])/;
 /** A count or a year right after a code ("30 days", "1 life", "2569"): not an amount, so the code is not its. */
 const COUNT_AFTER_CODE = new RegExp(String.raw`^[ \u00a0]?(?:\d[\d,.]*\s*(?:days?|nights?|visits?|times|months?|years?|weeks?|lives|life|persons?|people)\b|(?:19|20|25)\d\d(?![\d,.]))`);
 /** A figure with one of MORE_CODES touching it, before or after, in capitals and outside brackets. A code between two
@@ -206,7 +206,10 @@ function randPrinted(text: string, value: number, after: string): boolean {
 // short forms ("mil") and Malay "juta" (million).
 const anyCase = (word: string) => word.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
 // "M.N." after a Mexican figure is moneda nacional, the currency, never "million" ("$5,000,000.00 M.N."; TE2 round 77 #2).
-const MULTIPLIER = String.raw`\s*(?:` + ["lakhs?", "lacs?", "lakh", "crores?", "cr", "thousand", "k", "hundred", "million", "mil", "mn", "billion", "bn", "juta"].map(anyCase).join("|") + String.raw`|[mM](?!\.\s?[nN]\.?(?![A-Za-z])))\b`;
+// Every scale word after a figure, abbreviated too: "trillion"/"tn", "mill.", "millions", and the German, Dutch, Polish and
+// Russian forms ("100 Mio. EUR", "2 Mrd.", "1,5 mln", "1,5 mld", "10 Tsd.", "5 млн"; TE2 round 80 #2: a liability cover of
+// EUR 100 million was confirmed as EUR 100). The figure alone is then never the amount.
+const MULTIPLIER = String.raw`\s*(?:(?:` + ["lakhs?", "lacs?", "lakh", "crores?", "cr", "thousands?", "k", "hundreds?", "millions?", "mill", "mil", "mn", "billions?", "bn", "trillions?", "tn", "juta", "mio", "mrd", "mln", "mld", "bio", "tsd"].map(anyCase).join("|") + String.raw`|[mM](?!\.\s?[nN]\.?(?![A-Za-z])))\b|(?:млн|млрд|тыс)(?![А-Яа-яЁё]))`;
 function moneyPrintedExact(text: string, value: number): boolean {
   const body = digitsPattern(value);
   // Round 10: never part of a figure a scan printed unclearly ("S$5O,000" is not S$5).
@@ -313,8 +316,12 @@ export function onlyPrintedAsGroupNumber(pages: Page[], number: string) {
  */
 export type PrintedDateKind = "start" | "issue" | "expiry" | "end" | "due" | "maturity" | "renewal" | "other" | "period" | "unlabelled";
 const DATE_LABELS: [Exclude<PrintedDateKind, "unlabelled">, RegExp][] = [
+  // Birth dates, a paid-to date and a customer-since date in other languages too (TE2 on #1188): "Data de nascimento",
+  // "Fecha de nacimiento", "Geburtsdatum", "Date de naissance", "Doğum tarihi", "Data urodzenia", "Ngày sinh", "Дата
+  // рождения", "Pago hasta", "Pago até", "Bezahlt bis", "Cliente desde", "Kunde seit".
+  ["other", /(?<![\p{L}])(?:data\s+(?:de\s+)?nascimento|(?:nascimento|nacimiento)(?=\s*:?\s*$)|nascid[oa]\s+em|fecha\s+de\s+nacimiento|nacid[oa]\s+el|geburtsdatum|geboren|date\s+de\s+naissance|n[ée]e?\s+le|do[ğg]um\s+tarihi|data\s+urodzenia|ng[àa]y\s+sinh|ημερομην[ίι]α\s+γ[έε]ννησης|дата\s+рождения|pag[oa](?:d[oa])?\s+(?:at[ée]|hasta)|bezahlt\s+bis|pay[ée]\s+jusqu|clientes?\s+desde|kunde\s+seit|client\s+depuis|car[êe]ncia|carencia|wartezeit|d[ée]lai\s+de\s+carence)(?![\p{L}])/giu],
   ["other", /\b(?:date\s+of\s+birth|birth\s*date|born|d\.?o\.?b\.?|tarikh\s+lahir|age|valuation|bid\s+price|nav|as\s+at|receipt|date\s+of\s+payment|payment\s+(?:received|date)|paid(?:\s+on)?|statement\s+date|tarikh\s+penyata|claim|date\s+of\s+(?:accident|loss|admission|discharge|event)|admitted|discharged|letter|printed|^\s*date)/gi],
-  ["issue", /\b(?:date\s+of\s+issue|issue\s+date|issued(?:\s+on)?|date\s+issued)\b/gi],
+  ["issue", /\b(?:date\s+of\s+issue|issue\s+date|issued(?:\s+on)?|date\s+issued)\b|(?<![\p{L}])(?:data\s+de\s+emiss[ãa]o|emitid[oa](?:\s+em)?|fecha\s+de\s+emisi[óo]n|ausstellungsdatum|date\s+d['’][ée]mission|tanzim\s+tarihi|data\s+wystawienia)(?![\p{L}])/giu],
   ["maturity", /\b(?:matur\w*)\b|만기|満期|满期|滿期/gi],
   ["start", /\b(?:start\w*|commenc\w*|effective|inception|from|begin\w*|valid\s+from|cover\s+start|mula|policy\s+date|in\s+force\s+since|contract\s+date|date\s+of\s+contract|in[íi]cio(?:\s+d[aeo]\s+(?:vig[êe]ncia|cobertura|seguro))?|data\s+de\s+in[íi]cio|vig[êe]ncia\s+desde|desde|fecha\s+de\s+(?:inicio|efecto)|versicherungsbeginn|date\s+d['’]effet)(?![a-z])|계약일|契約日|合同生效日/gi],
   // A renewal date both ends one period and starts the next.
@@ -324,7 +331,7 @@ const DATE_LABELS: [Exclude<PrintedDateKind, "unlabelled">, RegExp][] = [
   ["due", /\b(?:lapse\w*|grace|due|vencimento|vencimiento)\b/gi],
   // Portuguese, Spanish, German and French end labels ("Fim de vigência", "Término", "Fin de vigencia", "Versicherungsende",
   // "Date d'échéance"; TE2 round 76).
-  ["expiry", /\b(?:expir\w*|end\s+date|ends?|ended|fim\s+d[aeo]\s+(?:vig[êe]ncia|cobertura|seguro)|t[ée]rmino(?:\s+d[aeo]\s+(?:vig[êe]ncia|vigencia|cobertura))?|fin\s+de\s+(?:vigencia|cobertura|contrat)|fecha\s+de\s+(?:t[ée]rmino|fin)|versicherungsende|ablaufdatum|date\s+d['’][ée]ch[ée]ance)(?![a-z])/gi],
+  ["expiry", /\b(?:expir\w*|end\s+date|ends?|ended|fim\s+d[aeo]\s+(?:vig[êe]ncia|cobertura|seguro)|t[ée]rmino(?:\s+d[aeo]\s+(?:vig[êe]ncia|vigencia|cobertura|seguro|contrato)|(?=\s*:))|fin\s+de\s+(?:vigencia|cobertura|contrat)|fecha\s+de\s+(?:t[ée]rmino|fin)|versicherungsende|ablaufdatum|date\s+d['’][ée]ch[ée]ance)(?![a-z])/gi],
   ["end", /\b(?:until|till|through|valid\s+(?:till|until|to)|to|at[ée]|hasta|bis)(?![a-zé])/gi],
   ["period", /\b(?:period\s+of\s+(?:insurance|cover)|cover\s+period|policy\s+period|insured\s+period|period)\b|보험기간|保险期间|保險期間|保険期間/gi],
 ];
@@ -358,11 +365,19 @@ export function printedDateKinds(pages: Page[], iso: string): PrintedDateKind[] 
         if (m.iso !== iso) return;
         const prev = found[k - 1], next = found[k + 1];
         // A period's join in other languages too: "01/03/2026 a 28/02/2027", "até", "hasta", "al", "bis", "au", "s.d.".
-        const RANGE = /^\s*(?:to|until|till|through|-|–|—|~|～|〜|hingga|sehingga|a|at[ée]|hasta|al|bis|au|s\.?\s?d\.?|sampai(?:\s+dengan)?)\s*$/i;
-        if (next && RANGE.test(line.slice(m.index + m.length, next.index))) { out.push("start"); return; }
-        if (prev && RANGE.test(line.slice(prev.index + prev.length, m.index))) { out.push("expiry"); return; }
+        const RANGE = /^\s*(?:to|until|till|through|-|–|—|~|～|〜|hingga|sehingga|a|at[ée]|hasta|al|bis|au|s\.?\s?d\.?|sampai(?:\s+dengan)?|đến|tới)\s*$/i;
+        // A pair joined as a period is a start and an expiry, unless the first date's own label says it is something else
+        // ("Data de emissão 10/02/2026 a 01/03/2026", "Nascimento 03/04/1980 al 01/03/2026"; Critic on #1188).
+        const labelBefore = (k2: number) => { const at = found[k2], before = found[k2 - 1]; const text = line.slice(before ? before.index + before.length : 0, at.index).slice(-80); const kind = labelKind(text); return kind === "issue" && PERIOD_WORD.test(text) ? "period" : kind; };
+        // A period word in the label keeps the pair a period ("Data de emissão e vigência: X a Y"; Critic on #1194).
+        const notPeriod = (kind: PrintedDateKind) => kind === "other" || kind === "due" || kind === "issue";
+        const PERIOD_WORD = /vig[êe]ncia|vigencia|per[íi]od|period|cobertura|coverage|cover\b/i;
+        if (next && RANGE.test(line.slice(m.index + m.length, next.index)) && !notPeriod(labelBefore(k))) { out.push("start"); return; }
+        if (prev && RANGE.test(line.slice(prev.index + prev.length, m.index)) && !notPeriod(labelBefore(k - 1))) { out.push("expiry"); return; }
         let label = line.slice(prev ? prev.index + prev.length : 0, m.index);
-        if (!/[a-z]{2}/i.test(label)) label = (lines[i - 1] ?? "").slice(-80) + " " + label;
+        // A bare join ("đến") borrows the previous line's label, never one that ends in its own date ("Ngày sinh: 12/05/1980";
+        // TE2 on #1194).
+        if (!/[a-z]{2}/i.test(label) && !/\d\s*$/.test(lines[i - 1] ?? "")) label = (lines[i - 1] ?? "").slice(-80) + " " + label;
         out.push(labelKind(label.slice(-80)));
       });
     });
@@ -524,7 +539,7 @@ export function titleRoles(pages: Page[], productNames: (string | null | undefin
   return out;
 }
 const SUMMARY_SHEET = /\b(?:insurance\s+)?product\s+information\s+document\b|\bkey\s+(?:facts|information\s+document)\b|\bproduct\s+disclosure\s+(?:sheet|statement)\b/i;
-const CERTIFICATE_HEADING = /(?<!\b(?:medical|birth|death|marriage|doctor['’]?s?|discharge|vaccination|completion|tax|share|stock|training|attendance|warranty|ownership|registration)[\s-]+)\bcertificate\b(?!\s+(?:of\s+(?:incapacity|attendance|completion|origin|title|registration)))|\bcertificad[oa]\s+(?:de|do)\s+(?:seguro|cobertura)\b|\bcertificat\s+d['’]assurance\b|\bcertificato\s+(?:di\s+)?assicura\w*|\bversicherungs(?:schein|zertifikat)\b|\bsertifikat\s+(?:asuransi|takaful)\b|(?<![\p{L}])(?:s[iİ]gorta\s+sert[iİ]f[iİ]kas[ıi]|s[iİ]gortas[ıi]\s*[-–—:]\s*sert[iİ]f[iİ]ka|sert[iİ]f[iİ]ka\s+s[iİ]gorta|certyfikat\s+ubezpieczenia|gi[ấa]y\s+ch[ứu]ng\s+nh[ậa]n\s+b[ảa]o\s+hi[ểe]m|πιστοποιητικ[όο]\s+ασφ[άα]λισης|страховой\s+сертификат|сертификат\s+страхования)(?![\p{L}])/iu;
+const CERTIFICATE_HEADING = /(?<!\b(?:medical|birth|death|marriage|doctor['’]?s?|discharge|vaccination|completion|tax|share|stock|training|attendance|warranty|ownership|registration)[\s-]+)\bcertificate\b(?!\s+(?:of\s+(?:incapacity|attendance|completion|origin|title|registration)))|\bcertificad[oa]\s+(?:de|do)\s+(?:seguro|cobertura)\b|\bcertificat\s+d['’]assurance\b|\bcertificato\s+(?:di\s+)?assicura\w*|\bversicherungs(?:schein|zertifikat)\b|\bsertifikat\s+(?:asuransi|takaful)\b|(?<![\p{L}])(?:s[iİ]gorta\s+sert[iİ]f[iİ]kas[ıi]|s[iİ]gortas[ıi]\s*[-–—:]\s*sert[iİ]f[iİ]ka|sert[iİ]f[iİ]ka\s+s[iİ]gorta|certyfikat\s+ubezpieczenia|gi[ấa]y\s+ch[ứu]ng\s+nh[ậa]n\s+b[ảa]o\s+hi[ểe]m|πιστοποιητικ[όο]\s+ασφ[άα]λισης|страховой\s+сертификат|сертификат\s+страхования)(?![\p{L}])|(?<![\p{L}])gi[ấa]y\s+ch[ứu]ng\s+nh[ậa]n(?![\p{L}])(?!\s+(?:quy[ềe]n|đăng\s+k[ýy]|t[ốo]t\s+nghi[ệe]p|k[ếe]t\s+h[ôo]n|khai\s+sinh|khai\s+t[ửu]|t[ửu]\s+vong|y\s+t[ếe]|th[ươu]ơng\s+t[íi]ch|s[ứu]c\s+kh[ỏo]e\s+(?:đ[ủu]|kh[áa]m)))/iu;
 // Other languages' insurance certificates ("Certificado de Seguro", "Certificat d'assurance", "Versicherungsschein"; TE2
 // round 76 #1), never their medical or other certificates.
 /** A role the reader chose that the document's own wording cannot carry is not kept. */
@@ -733,7 +748,10 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   }
 
   // Premiums: printed as money on a line about paying, with printed dates.
-  const premiumLine = (text: string, amount: number) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && (PAYING_LINE.test(line) || feePremiumLine(line, amount) || underPremiumHeading(lines, i))); };
+  // A premium printed before tax ("Phí bảo hiểm (chưa VAT)", "Premium before GST") is not what is paid when the document
+  // also prints a total: only the total vouches then (TE2 round 79 #3: a pre-VAT figure was confirmed as the premium).
+  const totalPrinted = pages.some((p) => p.text.split("\n").some((line) => TOTAL_LINE.test(line) && /\d/.test(line) && !EXCL_TAX.test(line)));
+  const premiumLine = (text: string, amount: number) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && !(totalPrinted && EXCL_TAX.test(line)) && (PAYING_LINE.test(line) || feePremiumLine(line, amount) || underPremiumHeading(lines, i))); };
   let premium = raw.premium;
   if (premium.amount != null && !pages.some((p) => premiumLine(p.text, premium.amount!))) { premium = { amount: null, currency: null, frequency: null }; dropped.push("a premium that is not printed in this document"); }
   if (premium.frequency && frequencyContradicted(fullText, premium.frequency)) premium = { ...premium, frequency: null };
@@ -814,7 +832,14 @@ const feePremiumLine = (line: string, amount?: number) => {
  * survival payout), "Leistungsprämie", "Eigenbeitrag" (own share), "Beitragsbefreiung" (waiver of premium) and
  * "Beitragsrückerstattung" (premium refund), and their Swiss and Austrian forms "Prämienbefreiung", "Prämienrückerstattung"
  * (Critic and TE2 on #1178). */
-const PAYING_LINE = /premium|contribution|payable|payment|paid|total|amount\s+due|giro|instal|보험료|납입|保険料|保费|保費|pr[êé]mio(?!\s+(?:por|de)\s+sobreviv)|premio(?!\s+(?:por|de)\s+sobreviv)|\bprimas?(?:\s+(?:mensual|anual|neta|total|semestral|trimestral|[úu]nica|a\s+pagar)\b|\s*:)|mensalidade|cotisation|(?:y[ıi]ll[ıi]k|ayl[ıi]k|toplam|net|br[üu]t|[öo]denecek|pe[şs]in|taksit)\s+prim(?:i|ler[ıi]?)?\b(?!\s+(?:iade|muafiyet|indirim))|\bprim(?:i|ler[ıi]?)?\s*(?::|tutar[ıi]|bedel[ıi])|sk[łl]adk|ph[íi]\s+b[ảa]o\s+hi[ểe]m|ασφ[άα]λιστρ|страхов(?:ая|ой|ую)\s+преми|страховой\s+взнос|(?<!leistungs)pr[äa]mie(?!n?(?:befreiung|r[üu]ckerstattung|frei))|(?<!eigen)beitrag(?!s?befreiung|s?r[üu]ckerstattung|sfrei)/i;
+/** A figure printed before tax, in several languages. */
+const EXCL_TAX = /ch[ưu]a\s+(?:bao\s+g[ồo]m\s+)?(?:VAT|thu[ếe])|excl(?:uding|usive\s+of|\.)?\s*(?:of\s+)?(?:VAT|GST|tax)|before\s+(?:VAT|GST|tax)|pre-?(?:VAT|GST|tax)|net\s+of\s+(?:VAT|GST|tax)|sin\s+IVA|sem\s+(?:IVA|impostos)|hors\s+taxes?|ohne\s+(?:MwSt|Steuer)|zzgl\.?|KDV\s+hari[çc]/i;
+/** A line that prints a total. */
+// Only a paying total: a total word with a premium or payable word on the same line ("Total premium payable", "Tổng phí
+// thanh toán", "Gesamtbeitrag"). Never a total sum insured, number of members, benefits limit or premiums paid to date
+// (TE2 and Critic on #1195: a page's only premium was hidden by "Total sum insured").
+const TOTAL_LINE = /^(?=.*(?:total|t[ổo]ng|toplam|gesamt|итог|razem|σ[ύυ]νολο))(?=.*(?:premium|contribution|payable|amount\s+due|ph[íi]|\bprim|beitrag|pr[äa]mie|sk[łl]adk|страхов|к\s+оплате|ασφ[άα]λιστρ|pr[êe]mio|prima))(?!.*(?:sum\s+(?:insured|assured)|versicherungssumme|paid\s+to\s+date|to\s+date|premiums?\s+paid|paid\s+(?:so\s+far|since)|number\s+of|benefits?\s+limit|s[ốo]\s+ti[ềe]n\s+b[ảa]o\s+hi[ểe]m|total\s+(?:gst|vat|tax)\b|(?:gst|vat|tax)\s+(?:payable|total|amount)|all\s+premiums|for\s+\d+\s+years|over\s+\d+\s+years)).*$/im;
+const PAYING_LINE = /premium|contribution|payable|payment|paid|total|amount\s+due|giro|instal|보험료|납입|保険料|保费|保費|pr[êé]mio(?!\s+(?:por|de)\s+sobreviv)|premio(?!\s+(?:por|de)\s+sobreviv)|\bprimas?(?:\s+(?:mensual|anual|neta|total|semestral|trimestral|[úu]nica|a\s+pagar)\b|\s*:)|mensalidade|cotisation|(?:y[ıi]ll[ıi]k|ayl[ıi]k|toplam|net|br[üu]t|[öo]denecek|pe[şs]in|taksit)\s+prim(?:i|ler[ıi]?)?\b(?!\s+(?:iade|muafiyet|indirim))|\bprim(?:i|ler[ıi]?)?\s*(?::|tutar[ıi]|bedel[ıi])|sk[łl]adk|ph[íi]\s+b[ảa]o\s+hi[ểe]m|t[ổo]ng\s+ph[íi]|ph[íi]\s+thanh\s+to[áa]n|s[ốo]\s+ti[ềe]n\s+thanh\s+to[áa]n|ασφ[άα]λιστρ|страхов(?:ая|ой|ую)\s+преми|страховой\s+взнос|(?<!leistungs)pr[äa]mie(?!n?(?:befreiung|r[üu]ckerstattung|frei))|(?<!eigen)beitrag(?!s?befreiung|s?r[üu]ckerstattung|sfrei)/i;
 /** A line of a premium table whose heading alone says "premium" ("Premium table (annual):" then "Basic plan BasicCare: SGD
  * 310"; TE2 #954). The heading is within the three lines above, prints no figure, ends with a colon or is short (eight words
  * at most), and is not about a waiver, a rate or a benefit ("Premium Waiver Benefit", "Premium rates"); every line between

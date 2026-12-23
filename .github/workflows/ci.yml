@@ -226,6 +226,8 @@ jobs:
         run: npm run documents:index-unit-test
       - name: Buddhist-era dates are read as their common-era dates
         run: npm run documents:buddhist-era-dates-test
+      - name: A scale word after a figure (trillion, tn, mill., Mio., Mrd., mln) makes the bare figure never the amount
+        run: npm run documents:scale-words-test
       - name: Japanese and Minguo era dates are read as their common-era dates
         run: npm run documents:era-dates-test
       - name: Year-first dates (2026.04.01, 2026년 5월 10일) and periods written with "~" are read as printed
@@ -236,6 +238,8 @@ jobs:
         run: npm run documents:moneda-nacional-test
       - name: Portuguese, Spanish and German period labels and joins (Início/Fim de vigência, a, até, hasta, bis) are read; Vencimento is never an expiry
         run: npm run documents:date-labels-other-languages-test
+      - name: A birth, issue, waiting-period, paid-to or customer-since date in any language is never the policy's start or end
+        run: npm run documents:date-other-labels-test
       - name: A bare count on a premium line (10x, 12 parcelas, 6 cuotas, 12 months) is never the premium
         run: npm run policies:premium-not-a-count-test
       - name: Person and policy-number labels of other languages (Titular, Segurado, Asegurado, Apólice nº) keep a schedule personal
@@ -248,6 +252,8 @@ jobs:
         run: npm run documents:accented-names-test
       - name: Turkish lira (TL, ₺, TRY), złoty and ruble amounts are money, and prim, składka and премия are premium words
         run: npm run documents:turkish-lira-test
+      - name: Vietnamese certificate headings, đồng/VNĐ/đ amounts, and a total payable over a before-tax premium
+        run: npm run documents:vietnam-cert-money-test
       - name: Plans (Free, Plus, Family) limits, Stripe webhook and pricing section (PGlite, fake Stripe)
         run: npm run billing:plans-test
       - name: Admin console (allow-list only, every household read-only, no contents, file names or raw errors; PGlite)

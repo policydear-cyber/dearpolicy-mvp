@@ -9,9 +9,9 @@ import { UnreadUploadsLine, noPremiumConfirmedLine, useUploadCounts } from "@/co
 import { formatMoney } from "@/lib/format/currency";
 import { premiumRowDetail } from "@/lib/format/premium-source";
 import type { CountedPremium, CountedPremiums } from "@/lib/policies/counted-premiums";
-import { asksToUpload } from "@/lib/policies/left-out-upload";
+import { asksToUpload, mayBeLockedUnowned } from "@/lib/policies/left-out-upload";
 import { noPremiumInDocumentsLine } from "@/lib/format/read-no-dates";
-import { personNotRead } from "@/lib/format/home-view";
+import { lockedUnownedLine, personNotRead } from "@/lib/format/home-view";
 import { recordWhen, singaporeToday } from "@/lib/policies/record-when";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { noteParts, partsWithoutTotal } from "@/lib/format/premium-note";
@@ -61,7 +61,7 @@ function LeftOutNote({ note, total }: { note: string; total: boolean }) {
 /** A person with no premium on file (nothing counted, nothing paid once, not paid under another person's policy). */
 const noPremium=(p:CountedPremiums)=>!p.items.length&&!p.oneOff.length&&!(p.countedElsewhere?.length&&!p.missing.length);
 
-function PersonPremiums({ person, step, people }: { person: Person; step: "owner" | "member" | null; people: Person[] }) {
+function PersonPremiums({ person, step, people, unownedLocked }: { person: Person; step: "owner" | "member" | null; people: Person[]; unownedLocked: number }) {
   const p=person.premiums;
   // A premium that also covers other people (a shared certificate) is counted once, here: the line says so (TE2 round 21).
   const shared=p.totals.length?sharedWithLine(sharedWith(person,people)):null;
@@ -74,7 +74,9 @@ function PersonPremiums({ person, step, people }: { person: Person; step: "owner
   // Every unread document of theirs waits only for its password: that is the step, not another upload (TE2 round 60 #3).
   const waitsForPassword=person.notRead&&person.notRead.locked>=person.notRead.count?personNotRead(person.display_name,person.notRead.count,person.notRead.locked,person.notRead.locked,step==="owner"):null;
   const noteShown=!!note&&!(p.employerPaidLine&&!p.totals.length);
-  const uploadRow=asksToUpload(p)?(waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>):null;
+  // Nothing of theirs on file while a PDF uploaded for no one waits for its password: it may be theirs, as Home says (TE2 round 81 #4).
+  const lockedUnowned=mayBeLockedUnowned(person)?lockedUnownedLine(person.display_name,unownedLocked,step==="owner"):null;
+  const uploadRow=asksToUpload(p)?(lockedUnowned?<div className="empty-row" data-testid="premium-locked-unowned">{lockedUnowned.text} {lockedUnowned.step}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:null}</div>:waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>):null;
   return <section className="section premium-breakdown-panel">
     <div className="section-heading"><div><h2>{person.display_name}</h2>
       {/* Premiums left out with a reason get no line here: "Not counted in the total" right below says it (TE2 round 44 #4). */}
@@ -98,7 +100,7 @@ function PersonPremiums({ person, step, people }: { person: Person; step: "owner
 export default function RecordsPage() {
   const today = singaporeToday();
   const [records,setRecords] = useState<RecordRow[]|null>(null); const [failed,setFailed] = useState(false);
-  const [people,setPeople] = useState<Person[]|null>(null); const [peopleFailed,setPeopleFailed] = useState(false);
+  const [people,setPeople] = useState<Person[]|null>(null); const [unownedLocked,setUnownedLocked] = useState(0); const [peopleFailed,setPeopleFailed] = useState(false);
   // Only the household owner can add a document, so only a confirmed owner is told to upload one: a confirmed member is
   // told the owner can, and until the role is known the page says neither.
   const role = useHouseholdRole(), isOwner = role === "owner";
@@ -123,7 +125,7 @@ export default function RecordsPage() {
 
   // Nothing is said about payments until they have loaded: "No payments found yet" before the list arrives is wrong.
   useEffect(()=>{
-    void fetch("/api/premiums/summary",typeof AbortSignal!=="undefined"&&typeof AbortSignal.timeout==="function"?{signal:AbortSignal.timeout(20000)}:undefined).then((x)=>{ if(!x.ok) throw new Error(); return x.json(); }).then((r)=>setPeople(r.people ?? [])).catch(()=>setPeopleFailed(true));
+    void fetch("/api/premiums/summary",typeof AbortSignal!=="undefined"&&typeof AbortSignal.timeout==="function"?{signal:AbortSignal.timeout(20000)}:undefined).then((x)=>{ if(!x.ok) throw new Error(); return x.json(); }).then((r)=>{setPeople(r.people ?? []);setUnownedLocked(Number(r.unownedLocked)||0);}).catch(()=>setPeopleFailed(true));
     void fetch("/api/premiums").then((x)=>{ if(!x.ok) throw new Error(); return x.json(); }).then((r)=>setRecords(r.records ?? [])).catch(()=>setFailed(true));
   },[]);
 
@@ -132,7 +134,7 @@ export default function RecordsPage() {
       <header className="page-header compact"><div><h1><span className="title-icon"><Icon name="payments"/></span>Premiums</h1><p className="lead">What each person&apos;s cover costs.</p></div></header>
       {peopleFailed && <div className="alert error" role="alert">What your cover costs could not be loaded. Please refresh the page in a moment.</div>}
       {!people && !peopleFailed && <div className="empty-card" role="status">Loading what your cover costs…{slow?" Still working. This is taking longer than usual.":""}</div>}
-      {!allEmpty&&people?.map((person)=><PersonPremiums person={person} step={role} people={people} key={person.id}/>)}
+      {!allEmpty&&people?.map((person)=><PersonPremiums person={person} step={role} people={people} unownedLocked={unownedLocked} key={person.id}/>)}
       {/* Said once for the page, not under each person with a premium paid once (TE2 round 53 #4). */}
       {!allEmpty&&people?.some(person=>person.premiums.oneOff.length>0)&&<p className="note" data-testid="premiums-once-note">A premium paid once is listed but not counted in the monthly or yearly cost.</p>}
       {!allEmpty&&people?.some(person=>spreadsOverYear(person.premiums))&&<p className="note" data-testid="premiums-spread-note">Premiums not paid monthly are spread over 12 months in the monthly total.</p>}
