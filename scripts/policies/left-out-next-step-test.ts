@@ -73,8 +73,8 @@ test("Payments' empty states tell only a confirmed owner to upload, and a confir
   assert.ok(page.includes("{!allEmpty&&people?.map((person)=><PersonPremiums person={person} step={role} people={people} key={person.id}/>)}"), "a new household gets one card, not a heading per person");
   assert.match(page, /for anyone in your household":` for \$\{people!\[0\]\.display_name\}`/);
   assert.match(page, /people!\.length>1\?" for anyone in your household"/, "several people: no one is named; one person: named");
-  assert.ok(page.includes('{role&&unread!==undefined&&<p data-testid="no-premiums-next-step">{unread?<UnreadUploadsLine count={unread} member={!isOwner}/>:role==="owner"?<>Upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}'));
-  assert.ok(page.includes('{isOwner&&unread!==undefined&&!unread&&<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>}'), "the upload button only for a confirmed owner with nothing unread (unread uploads get the way to Documents instead), and not before the count is known, so it never flashes and is then swapped out (Test engineer, PR 836)");
+  assert.ok(page.includes('{role&&unread!==undefined&&<p data-testid="no-premiums-next-step">{readDocs?noPremiumConfirmedLine(readDocs,unread??0,!isOwner):unread?<UnreadUploadsLine count={unread} member={!isOwner}/>:role==="owner"?<>Upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}'));
+  assert.ok(page.includes('{isOwner&&unread!==undefined&&!unread&&!readDocs&&<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>}'), "the upload button only for a confirmed owner with nothing unread (unread uploads get the way to Documents instead), and not before the count is known, so it never flashes and is then swapped out (Test engineer, PR 836)");
   const hook = readFileSync("components/unread-uploads.tsx", "utf8");
   const unreadHook = hook.slice(hook.indexOf("export function useUnreadUploads"), hook.indexOf("export function", hook.indexOf("export function useUnreadUploads") + 10));
   assert.match(unreadHook, /useState<number \| null \| undefined>\(undefined\)/, "unknown until loaded");
@@ -84,7 +84,8 @@ test("Payments' empty states tell only a confirmed owner to upload, and a confir
   assert.match(page, /\{allEmpty&&<div className="empty-card premiums-nothing-yet" data-testid="no-premiums-yet">/);
   assert.equal(page.split('data-testid="no-premiums-next-step"').length - 1, 1);
   // Uploads that were not read are said instead, to a confirmed owner or member (asked only once the role is known, on an empty page).
-  assert.ok(page.includes("const unread = useUnreadUploads(role !== null && (!!people || peopleFailed));"));
+  assert.ok(page.includes("const counts = useUploadCounts(role !== null && (!!people || peopleFailed));"));
+  assert.ok(page.includes("const unread = counts === undefined || counts === null ? counts : counts.unread;"));
   // A total shown while an upload is unread says once that a premium in it isn't counted (new-household score round 10).
   assert.ok(page.includes('{!allEmpty&&!!people?.length&&!!unread&&<p className="note" data-testid="premiums-unread-note">'));
   assert.ok(page.includes("been read yet, so a premium in {unread===1?\"it\":\"them\"} isn’t counted here."));
