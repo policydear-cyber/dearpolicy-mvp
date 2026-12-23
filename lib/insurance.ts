@@ -27,18 +27,20 @@ export function normalizePersonName(value: string) {
 }
 
 /** A cover line's category, from the reader's category and the line's own printed words (its evidence and notes, never
- * the product's name): a medical benefit the line itself ties to an accident ("Accident medical expenses: up to S$3,000
- * per accident", "medical expenses resulting from an accident") is personal accident cover, never Outpatient, which Home
- * reads as GP and clinic visits for illness (TE2 round 110 #1). A line that also names illness, disease, a doctor, clinic,
- * emergency, or any other outpatient care keeps the reader's category (Critic on #1289: a real outpatient benefit hidden
- * is as bad as a wrong amount). */
+ * the product's name): a benefit the line itself ties to an accident ("Accident medical expenses: up to S$3,000 per
+ * accident", "Outpatient treatment following an accident", "Dental treatment due to accident") is personal accident
+ * cover, never Outpatient, which Home reads as GP and clinic visits for illness (TE2 round 110 #1 and on #1289). Where the
+ * care is given (a clinic, a GP, A&E) does not change that; any word of illness does ("for illness or accident",
+ * "injury or disease"), and a line with no accident tie keeps the reader's category (Critic on #1289: a real outpatient
+ * benefit, or a plan merely named "Accident...", is never moved). "Accident and emergency" names a department, not a tie. */
 const ACCIDENT_TIED = /\bper\s+accident\b|\baccident(?:al)?\s+medical\b|\b(?:resulting\s+from|caused\s+by|arising\s+(?:out\s+)?(?:of|from)|due\s+to|following)\s+(?:an?\s+|the\s+)?(?:accident(?:al)?(?:\s+injur(?:y|ies))?|injur(?:y|ies))\b/i;
-const OUTPATIENT_CARE = /\b(?:out-?\s?patient|clinics?|gp|general\s+practitioners?|doctors?|physicians?|specialists?|consult\w*|dental|dentists?|opticians?|optometr\w*|illness(?:es)?|sickness|disease|medical\s+condition|emergency|a\s*&\s*e|physio\w*|tcm|chiropract\w*|medication|medicines?|telemedicine|tele-?consult\w*|vaccin\w*|screening|health\s+check|maternity|mental|psychiatr\w*|optical)\b/i;
+const A_AND_E = /\baccident\s*(?:and|&)\s*emergency\b/gi;
+const ILLNESS = /\b(?:illness(?:es)?|sickness|sick|disease|medical\s+conditions?|ailments?|maternity|pregnan\w*|mental|psychiatr\w*|vaccin\w*|screening|health\s+checks?)\b/i;
 export function lineCoverageCategory(category: string, ...lineTexts: (string | null | undefined)[]) {
   const c = normalizeCoverageCategory(category);
   if (c !== "Outpatient") return c;
-  const t = lineTexts.filter(Boolean).join(" ");
-  return ACCIDENT_TIED.test(t) && !OUTPATIENT_CARE.test(t) ? "Personal Accident" : c;
+  const t = lineTexts.filter(Boolean).join(" ").replace(A_AND_E, "A&E");
+  return ACCIDENT_TIED.test(t) && !ILLNESS.test(t) ? "Personal Accident" : c;
 }
 export function normalizeCoverageCategory(value: string) {
   const v = value.toLowerCase();
