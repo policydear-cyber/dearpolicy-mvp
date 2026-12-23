@@ -32,6 +32,16 @@ test("a premium on a line that says premium in Korean, Japanese or Chinese is ke
   assert.equal(kept(head(["保険料 3,280円"]), 3280), 3280);
   assert.equal(kept(head(["입원 일당 52,300원"]), 52300), null, "a daily hospital benefit is not the premium");
 });
+test("a premium on a line that says premium in Portuguese, Spanish, French or German is kept (TE2 round 76 #2)", () => {
+  assert.equal(kept(head(["Prêmio mensal: R$ 89,50"]), 89.5), 89.5);
+  assert.equal(kept(head(["Prémio anual: EUR 412,00"]), 412), 412);
+  assert.equal(kept(head(["Mensalidade: R$ 640,00"]), 640), 640);
+  assert.equal(kept(head(["Prima mensual: USD 45.00"]), 45), 45);
+  assert.equal(kept(head(["Cotisation annuelle : EUR 380,00"]), 380), 380);
+  assert.equal(kept(head(["Monatsbeitrag: EUR 52,40"]), 52.4), 52.4);
+  assert.equal(kept(head(["Indenização por morte: R$ 89,50"]), 89.5), null, "a death benefit is not the premium");
+  assert.equal(kept(head(["Primary care visit: USD 45.00"]), 45), null, "'primary' is not 'prima'");
+});
 test("control: the plain premium line is kept as before", () => {
   assert.equal(kept(head(["Annual premium for the basic plan BasicCare: SGD 310"])), 310);
 });
