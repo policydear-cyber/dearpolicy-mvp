@@ -255,9 +255,9 @@ async function main() {
     // Said in full, one item per sentence (lib/format/premium-note.ts noteParts keeps every word: format:premium-note-test).
     // (Only an employer-paid premium already said in the person's own line is not said again, folded: TE2 round 40 #5.)
     assert.match(payments, /const noteShown=!!note&&!\(p\.employerPaidLine&&!p\.totals\.length\);/, "what the total leaves out is said, as on Home");
-    assert.match(payments, /\{noteShown&&<LeftOutNote note=\{note\} total=\{p\.totals\.length>0\}\/>\}/);
+    assert.match(payments, /\{noteShown&&<LeftOutNote note=\{note\} total=\{p\.totals\.length>0\} elsewhere=\{p\.elsewhereNote\}\/>\}/);
     assert.match(payments, /:p\.employerPaidLine\?p\.employerPaidLine:person\.read&&asksToUpload\(p\)\?noPremiumInDocumentsLine\(person\.display_name,person\.read\):"No premium found yet\."/, "the employer-paid line stands in the person's own line");
-    assert.match(payments, /\{\(total\?noteParts\(note\):partsWithoutTotal\(noteParts\(note\)\)\)\.map\(\(x, i\) => <li key=\{i\}>\{x\.lead\}\{x\.names \? <strong>\{x\.names\}<\/strong> : null\}\{x\.rest\}<\/li>\)\}/, "every part of the note is drawn");
+    assert.match(payments, /\{\(total\?noteParts\(note,elsewhere\):partsWithoutTotal\(noteParts\(note,elsewhere\)\)\)\.map\(\(x, i\) => <li key=\{i\}>\{x\.lead\}\{x\.names \? <strong>\{x\.names\}<\/strong> : null\}\{x\.rest\}<\/li>\)\}/, "every part of the note is drawn");
     // Tester feedback 19 Nov: each person's total stands out under their name, per month and per year, one line per
     // stated currency; "so far" while a premium is missing; no "Home shows the same cost" (Home lists none) or "Newest first".
     assert.match(payments, /\{p\.totals\.length>0&&<PersonTotal p=\{p\}\/>\}/, "the total sits under the person's name");

@@ -609,7 +609,7 @@ test("a person whose only premiums the employer pays is told so in one line (TE2
   const page = readFileSync("app/records/page.tsx", "utf8");
   assert.ok(page.includes(':p.employerPaidLine?p.employerPaidLine:person.read&&asksToUpload(p)?noPremiumInDocumentsLine(person.display_name,person.read):"No premium found yet."'), "the line stands in for 'no total yet'");
   assert.ok(page.includes("&&!p.oneOff.length&&!p.employerPaidLine;"), "and it is never dropped as a left-out-only line");
-  assert.ok(page.includes("const noteShown=!!note&&!(p.employerPaidLine&&!p.totals.length);") && page.includes("{noteShown&&<LeftOutNote note={note} total={p.totals.length>0}/>}"), "and the folded note does not say it again");
+  assert.ok(page.includes("const noteShown=!!note&&!(p.employerPaidLine&&!p.totals.length);") && page.includes("{noteShown&&<LeftOutNote note={note} total={p.totals.length>0} elsewhere={p.elsewhereNote}/>}"), "and the folded note does not say it again");
 });
 
 test("a person whose premium is counted under someone else is told where once, not again in the folded note (TE2 round 50 #3)", () => {

@@ -50,11 +50,11 @@ function PersonTotal({ p }: { p: CountedPremiums }) {
   </div>;
 }
 
-function LeftOutNote({ note, total }: { note: string; total: boolean }) {
+function LeftOutNote({ note, total, elsewhere }: { note: string; total: boolean; elsewhere?: string }) {
   // Folded (DC 15 Dec: "UI still looks very cluttered"): the heading says a total leaves something out; which and why open on a tap.
   return <details className="premium-left-out" data-testid="premium-left-out">
     <summary className="premium-left-out-title"><Icon name="receipt"/>{total?"Not counted in the total":"Premiums left out"}</summary>
-    <ul>{(total?noteParts(note):partsWithoutTotal(noteParts(note))).map((x, i) => <li key={i}>{x.lead}{x.names ? <strong>{x.names}</strong> : null}{x.rest}</li>)}</ul>
+    <ul>{(total?noteParts(note,elsewhere):partsWithoutTotal(noteParts(note,elsewhere))).map((x, i) => <li key={i}>{x.lead}{x.names ? <strong>{x.names}</strong> : null}{x.rest}</li>)}</ul>
   </details>;
 }
 
@@ -91,7 +91,7 @@ function PersonPremiums({ person, step, people, unownedLocked }: { person: Perso
       {!noteShown&&step&&uploadRow}
     </div>
     {/* An employer-paid premium said in the line above is not said again, folded, below (TE2 round 40 #5). */}
-    {noteShown&&<LeftOutNote note={note} total={p.totals.length>0}/>}
+    {noteShown&&<LeftOutNote note={note} total={p.totals.length>0} elsewhere={p.elsewhereNote}/>}
     {/* After the note that says which policy is left out and why: the specific line first, then the step (TE2 round 79 #5). */}
     {noteShown&&step&&uploadRow}
   </section>;
