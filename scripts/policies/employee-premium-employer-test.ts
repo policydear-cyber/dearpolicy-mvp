@@ -34,7 +34,10 @@ async function main() {
   await test("P6 two employees printed: nothing", () => assert.equal(rolePremiumPayer(PAGE(BOTH).replace("Spouse: Michelle Tan Hui", "Employee: Ravi Kumar"), ["Jason Lim Wei"]), null));
   await test("P8 \"Insured Member\" / \"Insured Employee\" labels and \"<name> (employee)\" rows (TE2 on PR 1296)", () => {
     const cert = (who: string) => `GROUP HOSPITAL CERTIFICATE\nPolicy no. GHP-1\n${who}\nMichelle Tan Hui (spouse): up to S$40,000 a year\n${BOTH}`;
-    assert.equal(rolePremiumPayer(cert("Insured Member: Jason Lim Wei"), ["Jason Lim Wei"]), "employer");
+    // An "Insured Member" entry alone can be any family member, so it never matches an "Employee premium" line (Critic);
+    // TE2's certificate also prints the "(employee)" row, which does.
+    assert.equal(rolePremiumPayer(cert("Insured Member: Jason Lim Wei"), ["Jason Lim Wei"]), null);
+    assert.equal(rolePremiumPayer(cert("Insured Member: Jason Lim Wei\nJason Lim Wei (employee): up to S$40,000 a year"), ["Jason Lim Wei"]), "employer");
     assert.equal(rolePremiumPayer(cert("Insured Employee: Jason Lim Wei"), ["Jason Lim Wei"]), "employer");
     assert.equal(rolePremiumPayer(cert("Jason Lim Wei (employee): up to S$40,000 a year"), ["Jason Lim Wei"]), "employer");
     assert.equal(rolePremiumPayer(cert("Jason Lim Wei (employee): up to S$40,000 a year"), ["Michelle Tan Hui"]), null, "the spouse row is no employee");
@@ -44,6 +47,14 @@ async function main() {
     assert.equal(rolePremiumPayer(`Insured Member: Amy Lim\nRelationship to employee: Spouse\n${lines}`, ["Amy Lim"]), null);
     assert.equal(rolePremiumPayer(`Jason Lim  Employee\tAmy Lim  Member (Dependant)\n${lines}`, ["Amy Lim"]), null);
     assert.equal(rolePremiumPayer(`Insured Member: Amy Lim (Spouse)\n${lines}`, ["Amy Lim"]), null);
+  });
+  await test("P10 an \"Insured Member\" entry never stands in for the employee of an \"Employee premium\" line (Critic, PR 1296)", () => {
+    const lines = "Employee premium: paid by the employer\nSpouse premium: S$612 a year";
+    for (const detail of ["DOB 01/01/1990\nRelationship: Wife", "DOB 01/01/1990", "Category: Dependant", "Plan: Spouse cover", "Spouse of Jason Lim"]) {
+      assert.equal(rolePremiumPayer(`Insured Member: Amy Lim\n${detail}\n${lines}`, ["Amy Lim"]), null, detail);
+    }
+    assert.equal(rolePremiumPayer("Insured Member: Jason Lim\nMember premium: paid by the employer", ["Jason Lim"]), "employer");
+    assert.equal(rolePremiumPayer("Member: Amy Lim\nDOB 01/01/1990\nCategory: Dependant\nMember premium: paid by the employer", ["Amy Lim"]), null);
   });
   await test("P7 member and staff labels too", () => assert.equal(rolePremiumPayer("Member: Ana Reed\nMember premium: fully borne by your employer.\nChild premium: S$90 a year", ["Ana Reed"]), "employer"));
 
