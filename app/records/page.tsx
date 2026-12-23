@@ -14,7 +14,7 @@ import { asksToUpload, mayBeLockedUnowned, receiptsCanHelp } from "@/lib/policie
 import { noPremiumInDocumentsLine } from "@/lib/format/read-no-dates";
 import { lockedUnownedLine, personNotRead } from "@/lib/format/home-view";
 import { medisaveLine, personMedisaveLine } from "@/lib/format/premium-medisave";
-import { recordWhen, singaporeToday } from "@/lib/policies/record-when";
+import { recordWhen, recordsNeedingStart, singaporeToday } from "@/lib/policies/record-when";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { noteParts, partsWithoutTotal } from "@/lib/format/premium-note";
 import { sharedElsewhereHeadline, sharedWith, sharedWithLine } from "@/lib/policies/shared-premium-lines";
@@ -104,6 +104,8 @@ function PersonPremiums({ person, step, people, unownedLocked }: { person: Perso
 export default function RecordsPage() {
   const today = singaporeToday();
   const [records,setRecords] = useState<RecordRow[]|null>(null); const [failed,setFailed] = useState(false);
+  // Several records of one policy (its yearly schedules) say their start, so last year's never reads as current (TE2 round 113 #1).
+  const datedRecords = recordsNeedingStart(records ?? []);
   const [people,setPeople] = useState<Person[]|null>(null); const [unownedLocked,setUnownedLocked] = useState(0); const [peopleFailed,setPeopleFailed] = useState(false);
   // Only the household owner can add a document, so only a confirmed owner is told to upload one: a confirmed member is
   // told the owner can, and until the role is known the page says neither.
@@ -166,7 +168,7 @@ export default function RecordsPage() {
         {records&&records.length>0?<details className="payment-records" data-testid="payment-records">
         <summary className="section-heading"><div className="icon-heading"><span className="title-icon"><Icon name="receipt"/></span><h2>Payment records</h2><span className="payment-records-count">{records.length} {records.length===1?"record":"records"}</span></div></summary>
         <div className="payment-list">
-          {records.map((r)=><div className="payment-row" key={r.id}><div className="payment-brand">{(shownInsurer(r.insurer)??"IN").slice(0,2).toUpperCase()}</div><div className="payment-main"><strong>{r.product_name??shownInsurer(r.insurer)??"Insurance payment"}</strong><span>{/* A record linked to no one person (a family plan's one premium) names the people its document covers (TE2 round 63 #4). */}{[r.family_member_name??r.covered_names,r.policy_number].filter(Boolean).join(" · ")}</span></div><div className="payment-amount"><strong>{money(r.amount,shownCurrency.get(r.id)??r.currency)}</strong><span data-testid="payment-frequency">{recordWhen(r,today)}</span></div></div>)}
+          {records.map((r)=><div className="payment-row" key={r.id}><div className="payment-brand">{(shownInsurer(r.insurer)??"IN").slice(0,2).toUpperCase()}</div><div className="payment-main"><strong>{r.product_name??shownInsurer(r.insurer)??"Insurance payment"}</strong><span>{/* A record linked to no one person (a family plan's one premium) names the people its document covers (TE2 round 63 #4). */}{[r.family_member_name??r.covered_names,r.policy_number].filter(Boolean).join(" · ")}</span></div><div className="payment-amount"><strong>{money(r.amount,shownCurrency.get(r.id)??r.currency)}</strong><span data-testid="payment-frequency">{recordWhen(r,today,datedRecords.has(r.id))}</span></div></div>)}
         </div>
         </details>:<div className="section-heading"><div><div className="icon-heading"><span className="title-icon"><Icon name="receipt"/></span><h2>Payment records</h2></div></div></div>}
         <div className="payment-list">
