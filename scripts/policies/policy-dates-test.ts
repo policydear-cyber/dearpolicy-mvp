@@ -224,8 +224,8 @@ test("policies printing no end date fold into one line on Home: each name once, 
   assert.doesNotMatch(ui, /undated\.join\(/, "names are never joined into one run-on line");
   // "End date not printed" says what it means and what would change it, for one policy and for several (Live tester 12 Dec);
   // it never says a policy has no end, is in force, or is for life.
-  assert.match(ui, /const UNDATED_MEANING_ONE = "No calendar end date was found in its documents, so DearPolicy can’t say when it ends\. A schedule or renewal notice that prints the date would show it here\.";/);
-  assert.match(ui, /const UNDATED_MEANING_MANY = "No calendar end date was found in their documents, so DearPolicy can’t say when they end\. A schedule or renewal notice that prints the date would show it here\.";/);
+  assert.match(ui, /const UNDATED_MEANING_ONE = "A schedule or renewal notice that prints the end date would show it here\.";/);
+  assert.match(ui, /const UNDATED_MEANING_MANY = "A schedule or renewal notice that prints their end dates would show them here\.";/);
   assert.match(ui, /<div className="home-date-head"><strong>\{undatedCount\} policies<\/strong><DateChip p=\{p\} \/><\/div>\s*<ul className="home-dates-names">\{undated\.map[^\n]*<\/ul>\s*\{\/\*[^\n]*\*\/\}\s*<details className="home-date-why"><summary>Why no date\?<\/summary><p data-testid="home-dates-undated-meaning">\{UNDATED_MEANING_MANY\}<\/p><\/details>/, "several undated: count, chip and names in view; the meaning on a tap");
   assert.match(ui, /<DateChip p=\{p\} \/><\/div><details className="home-date-why"><summary>Why no date\?<\/summary><p data-testid="home-dates-undated-meaning">\{UNDATED_MEANING_ONE\}<\/p><\/details><\/li>\)/, "a single undated policy's own row: chip in view, meaning on a tap");
   assert.equal((ui.match(/data-testid="home-dates-undated-meaning"/g) ?? []).length, 2);
