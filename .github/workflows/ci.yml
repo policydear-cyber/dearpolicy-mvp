@@ -303,6 +303,8 @@ jobs:
         run: npm run policies:home-view-test
       - name: Life stages
         run: npm run policies:life-stages-test
+      - name: Policies named alike
+        run: npm run policies:same-name-test
       - name: An end printed as the maturity date is said as maturing (round 98)
         run: npm run policies:maturity-date-test
       - name: Benefits jump list test

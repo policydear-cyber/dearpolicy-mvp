@@ -6,6 +6,7 @@ import { loadPolicyInventory } from "@/lib/policies/inventory";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
+import { namesToldApart } from "@/lib/policies/same-name";
 import type { PersonCover, TableRow } from "@/lib/benefit-table/assemble";
 import { printedLifetimeTerm, printedYearlyRenewal } from "@/lib/policies/lifetime-term";
 import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
@@ -68,6 +69,8 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
     const first = c.documents[0] as unknown as Parameters<typeof documentName>[0] | undefined;
     c.name = printed ?? (first ? documentName({ ...first, original_filename: "" }) : c.name);
   }
+  // Two policies named alike are each named with their own printed policy number (TE2 round 102 #1).
+  namesToldApart(contracts.map((c) => ({ name: c.name, numbers: c.documents.map((d) => d.policy_number) }))).forEach((name, i) => { contracts[i].name = name; });
   const datedCovers = inForceForDates(table?.covers, today, dayOf);
   // A renewal's earlier schedule is the same policy as its latest one: listed once (value audit, 16 Dec).
   const policies = withoutEarlierSchedules(householdPolicyDates(contracts.map((c) => ({ ...c, renewalPapers: renewalPapersOf(c, inventory.documents) })), covers, payments, today, answers), datedCovers).map((p) => ({ ...p, key: pageKey(p.key),
