@@ -481,6 +481,7 @@
     "documents:buddhist-era-dates-test": "node --import tsx scripts/documents/buddhist-era-dates-test.ts",
     "documents:year-first-dates-test": "node --import tsx scripts/documents/year-first-dates-test.ts",
     "documents:era-dates-test": "node --import tsx scripts/documents/era-dates-test.ts",
+    "documents:person-labels-more-languages-test": "node --import tsx scripts/documents/person-labels-more-languages-test.ts",
     "documents:person-labels-other-languages-test": "node --import tsx scripts/documents/person-labels-other-languages-test.ts",
     "documents:date-labels-other-languages-test": "node --import tsx scripts/documents/date-labels-other-languages-test.ts",
     "documents:scheme-member-role-test": "node --import tsx scripts/documents/scheme-member-role-test.ts",
