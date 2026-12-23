@@ -83,7 +83,13 @@ export function distinctDocumentNames<D extends {id:string;file:Parameters<typeo
     if(same.length<2){out.set(same[0].id,name);continue;}
     for(const d of same){
       const kind=documentKind(d.file.document_role),sameKind=same.filter(x=>documentKind(x.file.document_role)===kind);
-      out.set(d.id,`${name} (${kind}${sameKind.length>1?` ${sameKind.indexOf(d)+1} of ${sameKind.length}`:""})`);
+      // Two of one kind that print different policy numbers are two policies, never "1 of 2" of one: each is told by its
+      // number's ending, when every one of them prints one and the endings differ (TE2 round 102: a PA schedule and a trip
+      // schedule, both "Larkspur Shield", read as two schedules of one policy).
+      const endingOf=(x:D)=>{const n=normalizedIdentifier(x.file.policy_number);return /\d/.test(n)?n.slice(-4):"";};
+      const endings=sameKind.map(endingOf),byNumber=sameKind.length>1&&endings.every(Boolean)&&new Set(endings).size===endings.length
+        &&new Set(sameKind.map(x=>normalizedIdentifier(x.file.policy_number))).size===sameKind.length;
+      out.set(d.id,`${name} (${kind}${sameKind.length<2?"":byNumber?`, ending ${endingOf(d)}`:` ${sameKind.indexOf(d)+1} of ${sameKind.length}`})`);
     }
   }
   return out;
