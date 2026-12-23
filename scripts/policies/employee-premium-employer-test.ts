@@ -24,7 +24,7 @@ async function main() {
       assert.equal(rolePremiumPayer(PAGE(line + "\nSpouse premium: S$612.00 a year"), ["Jason Lim Wei"]), null, line);
   });
   await test("P3b a condition on another line about the employer paying: nothing (Critic LOW)", () => {
-    for (const note of ["Note: the employer pays the employee premium for the first year only", "Premiums are paid by the employer during probation", "The company covers the employee premium until 31/12/2027"])
+    for (const note of ["Note: the employer pays the employee premium for the first year only", "Premiums are paid by the employer during probation", "The company covers the employee premium until 31/12/2027", "The employer pays 50% of the employee premium", "The employer pays half the employee premium", "Employer pays the premium up to S$300"])
       assert.equal(rolePremiumPayer(PAGE(BOTH + "\n" + note), ["Jason Lim Wei"]), null, note);
   });
   await test("P4 two employee premium lines: nothing", () => assert.equal(rolePremiumPayer(PAGE(BOTH + "\nEmployee premium (top-up): S$120 a year"), ["Jason Lim Wei"]), null));
