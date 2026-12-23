@@ -11,7 +11,19 @@ export type FolderView = {
   documents: { policyId: string; slot: FolderSlot | null }[];
   /** Documents a newer copy replaced, with that copy, offered as "Add it" (lib/policies/folders.ts). */
   replacements?: { policyId: string; slot: FolderSlot | null; by: string }[];
+  /** Its documents no longer in the library (deleted or replaced). */
+  gone?: number;
 };
+
+/** A folder left with nothing in it once its documents were deleted or replaced by a later schedule, which the household
+ * never named, offers nothing to add and is not one the household is still filling: it is not listed (TE2 round 103 #1:
+ * "Policy for Chloe Ong · No documents in it yet" after a renewal; "Policy · Not linked to anyone yet" after a policy and
+ * its person were deleted). A folder the household named, one offering a newer copy to add, and a new folder with its
+ * people chosen and no documents yet stay. Nothing is deleted. */
+export function folderShown(f: Pick<FolderView, "name" | "people" | "documents" | "replacements" | "gone">): boolean {
+  if (f.documents.length || f.name?.trim() || f.replacements?.length) return true;
+  return f.people.length > 0 && !f.gone;
+}
 export type FolderDoc = {
   id: string;
   product_name: string | null;
