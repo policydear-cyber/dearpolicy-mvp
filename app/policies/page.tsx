@@ -620,6 +620,8 @@ export default function PoliciesPage() {
       const response = await fetch(`/api/policies/${policy.id}`, { method: "DELETE" });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Could not delete document");
+      // A document deleted while it was being read was not set aside as a copy: it is no longer counted as one.
+      wasActive.current.delete(policy.id);
       setLibraryNotice(`Deleted ${label}. It is no longer used in answers, and Home has been updated.`);
       await refresh();
       if (plan.status?.upgrade) plan.refresh();

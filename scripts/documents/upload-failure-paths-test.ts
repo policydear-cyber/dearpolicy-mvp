@@ -578,4 +578,6 @@ test("an upload set aside as the same policy as one on file is said once reading
   const page = readFileSync("app/policies/page.tsx", "utf8");
   assert.match(page, /const setAside = policies\.length \? \[\.\.\.wasActive\.current\]\.filter\(\(id\) => !policies\.some\(\(p\) => p\.id === id\)\)\.length : 0;/);
   assert.match(page, /readingFinishedSummary\(finished\.length \? finished : policies, documentName, setAside\)/);
+  // Only uploads that weren't deleted: a document deleted while being read leaves wasActive (Critic, PR 1233).
+  assert.match(page, /if \(!response\.ok\) throw new Error\(payload\.error \|\| "Could not delete document"\);\n(?:\s*\/\/[^\n]*\n)*\s*wasActive\.current\.delete\(policy\.id\);/);
 });
