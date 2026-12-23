@@ -13,7 +13,7 @@ import type { CountedPremium, CountedPremiums } from "@/lib/policies/counted-pre
 import { asksToUpload, mayBeLockedUnowned, receiptsCanHelp } from "@/lib/policies/left-out-upload";
 import { noPremiumInDocumentsLine } from "@/lib/format/read-no-dates";
 import { lockedUnownedLine, personNotRead } from "@/lib/format/home-view";
-import { medisaveLine, personMedisaveLine } from "@/lib/format/premium-medisave";
+import { allFromMedisave, medisaveLine, personMedisaveLine } from "@/lib/format/premium-medisave";
 import { recordWhen, singaporeToday } from "@/lib/policies/record-when";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { noteParts, partsWithoutTotal } from "@/lib/format/premium-note";
@@ -40,7 +40,8 @@ const spreadsOverYear=(p:CountedPremiums)=>p.totals.length>0&&p.items.some(i=>i.
 /** Each person's total, the first thing under their name: per month and per year, one line per stated currency (premiums
  * in two currencies are never added), and "so far" while a policy's premium is still missing. */
 function PersonTotal({ p }: { p: CountedPremiums }) {
-  const label=p.complete?"Total":"Total so far";
+  // MediSave pays all of it: the figures are what MediSave pays, never a cash total to pay (TE2 round 108 #3).
+  const label=allFromMedisave(p)?(p.complete?"Paid from MediSave":"Paid from MediSave so far"):p.complete?"Total":"Total so far";
   return <div className="premium-person-total">
     <div className="premium-person-figures">
       <div><small>{label} each month</small>{p.totals.map(t=><strong key={t.currency}>{formatMoney(t.monthly,t.currency)}</strong>)}</div>

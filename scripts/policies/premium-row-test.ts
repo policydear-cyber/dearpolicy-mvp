@@ -4,7 +4,7 @@
  *   node --import tsx scripts/policies/premium-row-test.ts */
 import assert from "node:assert/strict";
 import { premiumRowDetail, premiumSourceCaption, premiumSourceKind } from "@/lib/format/premium-source";
-import { medisaveLine, personMedisaveLine } from "@/lib/format/premium-medisave";
+import { allFromMedisave, medisaveLine, personMedisaveLine } from "@/lib/format/premium-medisave";
 import { readFileSync } from "node:fs";
 
 let passed = 0; const failures: string[] = [];
@@ -60,8 +60,20 @@ test("the part paid from MediSave is said under the row, only when the document'
   assert.equal(personMedisaveLine({ totals: [{ currency: "SGD" }, { currency: "USD" }], medisaveAnnual: 1230, items: [shield] }), null, "two totals: never one figure beside both");
   assert.equal(personMedisaveLine({ totals: [{ currency: "USD" }], medisaveAnnual: 1230, items: [shield] }), null, "a split in another currency than the total");
   assert.equal(personMedisaveLine({ totals: [{ currency: "SGD" }], medisaveAnnual: 1230, items: [{ ...shield, currencyStated: false }] }), null);
+  // MediSave pays the whole total (TE2 round 108 #3): said so, and the figures are labelled as MediSave's.
+  const all = { totals: [{ currency: "SGD", annual: 620 }], medisaveAnnual: 620, complete: true, items: [{ medisaveAnnual: 620, currency: "SGD", currencyStated: true }] };
+  assert.equal(personMedisaveLine(all), "All of it is paid from MediSave, so nothing is paid in cash.");
+  // A premium still missing (or in no stated currency) may be paid in cash: no cash claim, the old line (Critic #1286).
+  assert.equal(personMedisaveLine({ ...all, complete: false }), "Includes S$620.00 a year paid from MediSave.");
+  assert.equal(personMedisaveLine({ ...all, complete: undefined }), "Includes S$620.00 a year paid from MediSave.");
+  assert.equal(allFromMedisave(all), true);
+  assert.equal(personMedisaveLine({ ...all, totals: [{ currency: "SGD", annual: 2180 }], medisaveAnnual: 1000 }), "Includes S$1,000 a year paid from MediSave.", "part MediSave: the cash part stays in the total");
+  assert.equal(allFromMedisave({ ...all, totals: [{ currency: "SGD", annual: 620.01 }] }), false, "a cent paid in cash is not all MediSave");
+  assert.equal(allFromMedisave({ ...all, totals: [{ currency: "SGD", annual: 620 }, { currency: "USD", annual: 100 }] }), false, "two totals: never");
+  assert.equal(allFromMedisave({ ...all, totals: [{ currency: "SGD" }] }), false, "no total figure: never");
   const page = readFileSync("app/records/page.tsx", "utf8");
   assert.ok(page.includes('{personMedisaveLine(p)&&<p data-testid="premium-total-medisave">{personMedisaveLine(p)}</p>}'));
+  assert.ok(page.includes('const label=allFromMedisave(p)?(p.complete?"Paid from MediSave":"Paid from MediSave so far"):p.complete?"Total":"Total so far";'));
   assert.ok(page.includes('{!once&&medisaveLine(item)&&<span data-testid="premium-medisave">{medisaveLine(item)}</span>}'));
 });
 test("the table's premiums carry their document's role", () => {
