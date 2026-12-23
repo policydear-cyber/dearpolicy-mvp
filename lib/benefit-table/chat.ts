@@ -1443,9 +1443,9 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
   // not "considered", so it can still be named (live 15 Dec: a S$100,000 accident cover left out of an accidental-death
   // answer without a word, because the model said its list was not shown).
   const unweighed = new Set([...ruledOut].filter(([, why]) => why.endsWith(NOT_A_LIST)).map(([id]) => id));
-  const alsoIn = alsoInDocuments(rows, (json as { statements: Record<string, unknown>[] }).statements, new Set(Object.keys(report.cards!)), new Set([...ruledOut.keys()].filter((id) => !unweighed.has(id))), false, unweighed);
+  const alsoIn = alsoInDocuments(rows, (json as { statements: Record<string, unknown>[] }).statements, new Set(Object.keys(report.cards!)), new Set([...ruledOut.keys()].filter((id) => !unweighed.has(id))), false, unweighed, household.documents.map((d) => d.productName));
   if (alsoIn.length) report.alsoIn = alsoIn;
-  const lapsedOfKind = alsoInDocuments(rows, (json as { statements: Record<string, unknown>[] }).statements, new Set(Object.keys(report.cards!)), new Set(ruledOut.keys()), true);
+  const lapsedOfKind = alsoInDocuments(rows, (json as { statements: Record<string, unknown>[] }).statements, new Set(Object.keys(report.cards!)), new Set(ruledOut.keys()), true, new Set(), household.documents.map((d) => d.productName));
   if (lapsedOfKind.length) report.lapsedOfKind = lapsedOfKind.map((x) => ({ ...x, status: x.status ?? "" }));
   // The kind of fracture decides between the amounts shown, so its question wins over another one the model asked (launch
   // pass 22 Dec: "when did it happen, was an ambulance used?" was asked while S$1,250 and S$120,000 waited on the kind),
@@ -2654,7 +2654,7 @@ function rowKind(r: ChatRow): string {
  * accidental death question left out a "Manual Lapse" accident rider without a word). */
 /** `unweighed`: rows the answer pointed at but that were ruled out without being weighed for the event; pointing at them
  * does not count as mentioning their cover. */
-export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unknown>[] | undefined, carded: Set<string>, ruled: Set<string>, lapsed = false, unweighed: Set<string> = new Set()): { cover: string; people: string[]; status?: string }[] {
+export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unknown>[] | undefined, carded: Set<string>, ruled: Set<string>, lapsed = false, unweighed: Set<string> = new Set(), docProducts: (string | null | undefined)[] = []): { cover: string; people: string[]; status?: string }[] {
   const list = (statements ?? []).filter((x) => x && typeof x === "object");
   if (!list.some((x) => x.kind === "amount" && typeof x.eventFit === "string" && x.eventFit !== "no_event")) return [];
   const byId = new Map(rows.map((r) => [r.id, r]));
@@ -2734,8 +2734,11 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
     const raw = (r.cover || r.product || "").trim();
     // A cover whose own name is only generic words that its product's name holds ("Business" of "Business Single Trip") is
     // named by the product: the note names a policy a person can find, never only a word of it (live pass 23 Dec).
-    const product = (r.product ?? "").trim();
-    const name = coverDisplayName(!readablePolicyName(raw) && readablePolicyName(product) && namedIn(raw, product.toLowerCase(), true) ? product : raw);
+    // The row's product, else its document's own product name (a travel cover read as plan "Business" of product "Travel
+    // insurance", on a schedule titled "Business Single Trip": live recheck 23 Dec of #1250).
+    const fuller = readablePolicyName(raw) ? undefined : [r.product, docProducts[r.docIndex]].map((x) => (x ?? "").trim())
+      .find((x) => readablePolicyName(x) && namedIn(raw, x.toLowerCase(), true));
+    const name = coverDisplayName(fuller ?? raw);
     if (!name) continue;
     let text = saidFor(who);
     for (const longer of longerNames.get(raw.toLowerCase()) ?? []) text = text.split(longer).join(" ");
