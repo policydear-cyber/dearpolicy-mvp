@@ -12,11 +12,16 @@ import { leftOutKeepsTotal, tableLeftOutNote } from "@/lib/policies/premium-summ
 import { uploadCanHelp } from "@/lib/policies/left-out-upload";
 
 const paid = (text: string) => !!printedPaidUp([{ page: 1, text }]);
-for (const t of ["Endorsement: The premium-paying term ended 3rd March 2014. Policy is now fully paid-up; no further premiums are due.", "Policy status: Paid-up",
+for (const t of ["Endorsement: The premium-paying term ended 3rd March 2014. Policy is now fully paid-up; no further premiums are due.", "Policy status: Paid-up", "Premium Status: Fully Paid", "Premiums ceased on 3 March 2014.", "Paid-up since 2014.", "Premiums: Nil (policy fully paid)",
+  "No premium is payable.", "This is a fully paid-up policy.", "Policy is now fully paid-up.\nAmount due: S$0.00",
   "This policy has become paid-up.", "No further premiums are payable."]) assert.equal(paid(t), true, t);
 for (const t of ["Once premiums are completed, no further premiums are payable.", "If the policy becomes paid-up, the sum assured is reduced.", "The rider is now fully paid-up.",
   "Policy is now fully paid-up.\nNext premium due: 1 May 2027", "Premium: S$186.50 yearly", "You may request that the policy be made paid-up.", "Premium term: 20 years",
-  "Treatment by a non-panel specialist is paid up to the MOH fee benchmark.", "Premiums are paid up to 1 May 2027.", "Each claim is paid up S$500 a day."]) assert.equal(paid(t), false, t);
+  "Treatment by a non-panel specialist is paid up to the MOH fee benchmark.", "Premiums are paid up to 1 May 2027.", "Each claim is paid up S$500 a day.",
+  // Critic, PR 1230: a payment, account or instalment paid up is a payment made; a rider's premium that goes on keeps them all.
+  "Thank you. Your premium is paid up.", "Your premium payment is now fully paid up. Receipt No 123", "Your account is fully paid up.", "Instalment 3 of 12 is now fully paid up",
+  "Payment status: Fully paid", "Policy is now fully paid-up. Rider premium of S$120 a year continues.", "Policy is fully paid-up.\nRider ADB premium: S$96.00 a year",
+  "Policy is fully paid-up. Premiums continue to be payable for the Waiver rider.", "Policy is now fully paid-up.\nAmount due: S$96.00", "No premium is payable during the waiver period."]) assert.equal(paid(t), false, t);
 assert.equal(leftOutKeepsTotal("paid_up"), true);
 assert.equal(uploadCanHelp(0, 0, [{ why: "paid_up" }]), false);
 assert.equal(tableLeftOutNote([{ name: "Endowment 1976", why: "paid_up" }], new Map(), false), "The total leaves out Endowment 1976: its document prints that it is paid up, with no further premiums due.");
