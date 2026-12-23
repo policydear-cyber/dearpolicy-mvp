@@ -201,6 +201,11 @@ test("a schedule with every row in force is unchanged: no status, no note, all p
     // The same words on a row in force too (a base and a rider printed alike): kept.
     const alike = [...rows, row("AccidentDeath&DismembermentIII Base", 10000, "AccidentDeath&DismembermentIII Manual Lapse 10,000.00 (base)")];
     assert.equal(lineNotInForce("Personal Accident", ["flexi"], alike, null, 10000, "SGD", pa), false);
+    // Critic, PR 1231: an excerpt spanning the lines around the rider holds the base line above it; the base line's words
+    // never carry the rider's status, so the base line stays, with or without the base row read.
+    const wide = [row("AccidentDeath&DismembermentIII Sum Assured", 100000, "Accidental Death Benefit 100,000.00\nAccidentDeath&DismembermentIII Manual Lapse 100,000.00", "Manual Lapse")];
+    assert.equal(lineNotInForce("Personal Accident", ["flexi"], wide, null, 100000, "SGD", "Accidental Death Benefit 100,000.00"), false, "base line inside the rider's excerpt");
+    assert.equal(lineNotInForce("Personal Accident", ["flexi"], wide, null, 100000, "SGD", "AccidentDeath&DismembermentIII Manual Lapse 100,000.00"), true, "the rider's own line");
     // A line quoting the plan's own in-force row: kept.
     assert.equal(lineNotInForce("Death", ["flexi"], rows, null, 13500, "SGD", "Harbour Flexi Protect\tIn Force\t13,500.00"), false);
   });

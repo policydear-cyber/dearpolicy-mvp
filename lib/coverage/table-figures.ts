@@ -474,7 +474,10 @@ export function lineNotInForce<T extends SummaryRow & CoverNames & { source?: { 
   const said = words(evidence);
   if (said.length >= 12 && /\d/.test(said)) {
     const tied = rows.filter((r) => onDocs(r) && words(r.source?.excerpt).includes(said));
-    if (tied.length && tied.every((r) => !!r.notInForce && isLine(r))) return true;
+    // The line's own words carry the marked row's status ("Manual Lapse"): an excerpt can span the lines around a row, so
+    // an in-force base line printed right above a lapsed rider is in the rider's excerpt too, but never carries its status
+    // (Critic, PR 1231).
+    if (tied.length && tied.every((r) => !!r.notInForce && isLine(r) && said.includes(words(r.notInForce)))) return true;
   }
   return own.length > 0 && own.every((r) => !!r.notInForce || (known(r) && !isLine(r)));
 }
