@@ -173,6 +173,7 @@ function termWords(t: string): string {
 }
 function endWords(p: LifePolicy): string {
   if (!p.endsOn && p.lifeTerm) return `${p.lifeTerm}, as printed`;
+  if (!p.endsOn && p.renewsYearly) return `${p.renewsYearly}, as printed`;
   if (!p.endsOn) return p.state === "renewed" ? "Renewed; new end date not printed" : "End not printed";
   return `Until ${p.endsText}${p.endAge != null ? ` (age ${p.endAge})` : ""}${p.state === "renewed" ? ", from the renewal receipt" : p.renewalOnFile ? ", from the renewal on file" : ""}`;
 }
