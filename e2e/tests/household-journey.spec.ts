@@ -147,9 +147,14 @@ test.describe.serial("synthetic household journey", () => {
       // The card renders after the page loads; wait for its picker line before deciding it is already open.
       await c.getByTestId("covers-picker").waitFor({ timeout: 10_000 }).catch(() => {});
       if (await opener.isVisible()) await opener.click();
-      await c.getByRole("button", { name: who, exact: true }).click();
-      // The confirmation is shown with the library it changed (the library notice), not under the upload form.
-      await expect(page.getByTestId("library-notice")).toContainText("Saved");
+      // A wording that names nobody, uploaded for this person, is already kept with them as terms only (round 99, decided
+      // 23 Dec): its chip is pressed. Otherwise the person is chosen here and the library says it was saved.
+      const pressed = c.locator(".declare-owner button[aria-pressed=true]").filter({ hasText: who });
+      if (!(await pressed.isVisible())) {
+        await c.getByRole("button", { name: who, exact: true }).click();
+        // The confirmation is shown with the library it changed (the library notice), not under the upload form.
+        await expect(page.getByTestId("library-notice")).toContainText("Saved");
+      }
       // PR #65: the tick is a mark beside the name (aria-hidden), so the chip's state is read from aria-pressed.
       // Was: await expect(c.getByRole("button", { name: `${who} ✓` })).toBeVisible();
       await expect(c.locator(".declare-owner button[aria-pressed=true]").filter({ hasText: who })).toBeVisible();
