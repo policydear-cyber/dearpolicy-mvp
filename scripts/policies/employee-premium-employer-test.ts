@@ -32,6 +32,13 @@ async function main() {
     assert.equal(rolePremiumPayer(PAGE(BOTH), ["Jason Lim"]), null, "first two of three words still match the start, but a different person may share them");
   });
   await test("P6 two employees printed: nothing", () => assert.equal(rolePremiumPayer(PAGE(BOTH).replace("Spouse: Michelle Tan Hui", "Employee: Ravi Kumar"), ["Jason Lim Wei"]), null));
+  await test("P8 \"Insured Member\" / \"Insured Employee\" labels and \"<name> (employee)\" rows (TE2 on PR 1296)", () => {
+    const cert = (who: string) => `GROUP HOSPITAL CERTIFICATE\nPolicy no. GHP-1\n${who}\nMichelle Tan Hui (spouse): up to S$40,000 a year\n${BOTH}`;
+    assert.equal(rolePremiumPayer(cert("Insured Member: Jason Lim Wei"), ["Jason Lim Wei"]), "employer");
+    assert.equal(rolePremiumPayer(cert("Insured Employee: Jason Lim Wei"), ["Jason Lim Wei"]), "employer");
+    assert.equal(rolePremiumPayer(cert("Jason Lim Wei (employee): up to S$40,000 a year"), ["Jason Lim Wei"]), "employer");
+    assert.equal(rolePremiumPayer(cert("Jason Lim Wei (employee): up to S$40,000 a year"), ["Michelle Tan Hui"]), null, "the spouse row is no employee");
+  });
   await test("P7 member and staff labels too", () => assert.equal(rolePremiumPayer("Member: Ana Reed\nMember premium: fully borne by your employer.\nChild premium: S$90 a year", ["Ana Reed"]), "employer"));
 
   const url = process.env.DATABASE_URL ?? "";

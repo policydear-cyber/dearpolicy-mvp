@@ -6,7 +6,8 @@
  * The employer pays THIS person's premium only when:
  * - one line, and only one line, prices the employee's (member's, staff's) own premium, and it says plainly that the employer
  *   or company pays it in full, with nothing after the payer (no "except", "until", "partly", figure or second clause);
- * - the document prints this person as that employee ("Employee: Jason Lim", "Employee name Jason Lim"), by their whole name;
+ * - the document prints this person as that employee ("Employee: Jason Lim", "Insured Member: Jason Lim", "Jason Lim (employee)"),
+ *   by their whole name;
  * - no one else is printed as the employee.
  * Another role's line (a spouse's or child's premium, its figure or salary deduction) is that person's and never decides
  * the employee's. Pure; any insurer, any names. */
@@ -15,8 +16,9 @@ const ROLE_PREMIUM_LINE = new RegExp(String.raw`^[^\S\n]*(?:the[^\S\n]+)?${ROLE}
 const ROLE_EMPLOYER_LINE = new RegExp(String.raw`^[^\S\n]*(?:the[^\S\n]+)?${ROLE}(?:['’]s)?[^\S\n]+(?:own[^\S\n]+)?premium[^\S\n]*(?:[:\-\u2013]|[^\S\n]+is)[^\S\n]*(?:(?:fully|entirely|wholly)[^\S\n]+)?(?:paid|borne|funded)[^\S\n]+(?:in[^\S\n]+full[^\S\n]+|fully[^\S\n]+)?by[^\S\n]+(?:the[^\S\n]+|your[^\S\n]+)?(?:employer|company)[^\S\n]*\.?[^\S\n]*$`, "i");
 const HEDGED_EMPLOYER = /\b(?:employer|company)\b[^\n]{0,80}?\b(?:pays?|paid|bears?|borne|funds?|funded|covers?)\b|\b(?:pays?|paid|borne|funded)\b[^\n]{0,40}?\bby\s+(?:the\s+|your\s+)?(?:employer|company)\b/i;
 const EMPLOYER_HEDGE_WORD = /\b(?:only|first|until|till|probation\w*|subject|during|unless|except|partly|partially|part|portion|share[sd]?|when|if|while|provided|years?|months?|not|half|percent|per\s+cent|up\s+to|caps?|capped|maximum|max)\b|\d\s*%/i;
-const ROLE_LABEL = new RegExp(String.raw`(?:^|\n|\t| {2})[^\S\n]*${ROLE}(?:[^\S\n]+name)?[^\S\n]*[:\-\u2013]?[^\S\n]*(\p{Lu}[^\t\n]{1,80})`, "giu");
+const ROLE_LABEL = new RegExp(String.raw`(?:^|\n|\t| {2})[^\S\n]*(?:insured[^\S\n]+)?${ROLE}(?:[^\S\n]+name)?[^\S\n]*[:\-\u2013]?[^\S\n]*(\p{Lu}[^\t\n]{1,80})`, "giu");
 
+const ROLE_AFTER_NAME = new RegExp(String.raw`(?:^|\n|\t| {2})[^\S\n]*(\p{Lu}[^()\t\n:]{1,60}?)[^\S\n]*\((?:the[^\S\n]+)?${ROLE}\)`, "giu");
 const words = (s: string) => s.normalize("NFKC").toLowerCase().split(/[^\p{L}\p{N}'’]+/u).filter(Boolean);
 const TITLE = /^(?:mr|mrs|ms|miss|mdm|madam|dr|mx)$/;
 
@@ -27,6 +29,12 @@ function printedAsRole(text: string): string[][] {
     const value = words(m[1].split(/\s[-–—|]\s|[,;(|\t]| {2}/)[0]);
     while (value.length > 2 && TITLE.test(value[0])) value.shift();
     if (value.length >= 2 && value[0] !== "premium") out.push(value);
+  }
+  // "Jason Teo Kai Wen (employee): up to S$40,000" (TE2 on PR 1296).
+  for (const m of text.matchAll(ROLE_AFTER_NAME)) {
+    const value = words(m[1]);
+    while (value.length > 2 && TITLE.test(value[0])) value.shift();
+    if (value.length >= 2) out.push(value);
   }
   return out;
 }
