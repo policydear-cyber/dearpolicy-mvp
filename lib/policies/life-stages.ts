@@ -147,7 +147,7 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
   const endDay = (p: LifePolicy) => dayOf(p.endsOn);
   const stages: LifeStage[] = starts.map((from, i) => {
     const to = bounds[i] ?? null;
-    const inPlace = staged.filter((p) => { const e = endDay(p); return (e != null && e > from) || (e == null && !!p.lifeTerm); }).map((p) => p.name);
+    const inPlace = staged.filter((p) => { const e = endDay(p); return (e != null && e > from) || (e == null && p.lifeTerm === "Whole life"); }).map((p) => p.name);
     const renewedNoEnd = i === 0 ? staged.filter((p) => endDay(p) == null && p.state === "renewed").map((p) => p.name) : [];
     const endNotPrinted = staged.filter((p) => endDay(p) == null && p.state !== "renewed" && !p.lifeTerm && !p.renewsYearly).map((p) => p.name);
     const paying = staged.filter((p) => { const d = dayOf(p.premiumsEnd?.on ?? null); return d != null && d > from && (endDay(p) == null || endDay(p)! > from); }).map((p) => p.name);

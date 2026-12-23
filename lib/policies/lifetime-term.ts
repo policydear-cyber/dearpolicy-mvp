@@ -12,9 +12,12 @@ const TERM_LINE = new RegExp(String.raw`^\s*(?:${LABEL})\s*[:\-–]\s*(?:${LIFE}
  * life"), never as a date (coordinator, 23 Dec). Never a premium payable for life, nor "life insurance", "life cover" and the
  * like after "for life". */
 const PAYS = String.raw`\b(?:benefits?|income|payouts?|annuit(?:y|ies)|payments?|pays?|paid|payable)\b`;
-const FOR_LIFE = String.raw`\bfor\s+(?:the\s+rest\s+of\s+(?:your|his|her|their|the\s+[\w-]+(?:['’]s)?)\s+)?life(?:time)?\b(?!\s*(?:insurance|assurance|cover|policy|plan|insured|assured|stage|event))`;
+const FOR_LIFE = String.raw`\bfor\s+(?:the\s+rest\s+of\s+(?:your|his|her|their|the\s+[\w-]+(?:['’]s)?)\s+)?life(?:time)?(?![-\w])(?!\s*(?:insurance|assurance|cover|policy|plan|insured|assured|stage|event|of|or|to|only)\b)`;
 const PAYS_FOR_LIFE = new RegExp(String.raw`${PAYS}[^.\n]{0,40}?${FOR_LIFE}|\blifetime\s+(?:income|annuity|payouts?|monthly\s+income)\b|${PAYS}[^.\n]{0,40}?\bfor\s+as\s+long\s+as\s+(?:you|he|she|they|the\s+(?:life\s+)?(?:insured|assured|annuitant))\s+(?:live|lives|is\s+alive|remains?\s+alive)\b`, "i");
-const NOT_PAYS = /\b(?:premiums?|contributions?|if\s+you\s+choose|option(?:al)?|may\s+choose|not|never|no\s+longer)\b/i;
+// Never a conditional or limited one either: "once TPD is admitted", "or until age 65, whichever is earlier", "if the policy
+// is surrendered", "can apply for the proceeds to be paid as income for life", "available under a separate product"
+// (Critic on PR 1236).
+const NOT_PAYS = /\b(?:premiums?|contributions?|if|once|upon|when|after|unless|whichever|until|separate|available|apply|can|could|may|option(?:al)?|choose|elect\w*|surrender\w*|not|never|no\s+longer)\b/i;
 const BARE_LABEL = /^\s*[\w\s()/-]{0,40}[:\-\u2013]\s*(?:for\s+life|lifetime)\s*\.?\s*$/i;
 function paysForLife(text: string): boolean {
   for (const sentence of String(text ?? "").replace(/[^\S\n]+/g, " ").split(/\n|(?<=[.!?;])\s+/)) {
