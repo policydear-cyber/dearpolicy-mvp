@@ -76,7 +76,7 @@ async function main() {
       for (const t of ["Exclusiones: véase página 3 de 12", "Ver página 3 de 12 de su póliza", "Voir page 3 sur 12", "Siehe Seite 3 von 12", "Lihat halaman 3 dari 12"])
         assert.equal(await mark(t), null, t);
       // TE2 round 78 #4: Turkish "Sayfa 1 / 3", Polish "Strona 1 z 3" and the slash form after a page word.
-      for (const [t, want] of [["Okul Güvence\nSayfa 1 / 3", ["1", "3"]], ["SAYFA 2/3", ["2", "3"]], ["Strona 1 z 3", ["1", "3"]], ["Page 1 / 3", ["1", "3"]]] as const)
+      for (const [t, want] of [["Okul Güvence\nSayfa 1 / 3", ["1", "3"]], ["SAYFA 2/3", ["2", "3"]], ["Strona 1 z 3", ["1", "3"]], ["Page 1 / 3", ["1", "3"]], ["Trang 1/3", ["1", "3"]], ["Sivu 2 / 3", ["2", "3"]]] as const)
         assert.deepEqual(await mark(t), [...want], t);
       for (const t of ["Bkz. sayfa 3 / 12", "Ayrıntılar için bakınız sayfa 3/12", "Patrz strona 3 z 12", "Zob. strona 3 z 12", "Issued 1/3/2026", "Share 1 / 3 of the sum"])
         assert.equal(await mark(t), null, t);
