@@ -64,7 +64,8 @@ export function missingLaterPagesLine(p: MissingPages, canManage: boolean, role?
 /** One upload's place in its document, for pagesOnFileElsewhere: its policy number and insurer as printed, and the
  * first and last "Page N of M" its stored pages print (null when none). */
 export type UploadPages = { id: string; policy_number: string | null; insurer: string | null; first: PartialPage | null; last: { last: number; of: number } | null;
-  /** Whose upload it is, its document role and its printed start: parts of one document share all three (null only with null). */
+  /** Whose upload it is and its document role, which parts of one document share (null only with null), and its printed
+   * start: a later part rarely repeats the period, so a part with none joins the one start its group prints. */
   member?: string | null; role?: string | null; start?: string | null };
 
 /** The uploads whose missing pages are on file as another upload of the same document (TE2 round 117 #1: a schedule
@@ -75,9 +76,10 @@ export function pagesOnFileElsewhere(uploads: readonly UploadPages[]): Set<strin
   const key = (u: UploadPages) => {
     const number = (u.policy_number ?? "").replace(/[^a-z0-9]/gi, "").toUpperCase(), insurer = (u.insurer ?? "").replace(/[^a-z0-9]/gi, "").toLowerCase();
     // Last year's schedule and this year's renewal share number, insurer and layout, and two people's certificates share a
-    // group number: whose upload, its role and its printed start keep those apart (Critic on #1295). Where no start is
-    // printed, these and the no-overlap check below are the floor.
-    return number.length >= 5 && insurer ? [number, insurer, u.member ?? "", u.role ?? "", u.start ?? ""].join("|") : null;
+    // group number: whose upload and its role keep those apart, and a group printing two different starts is two
+    // documents (Critic on #1295). A part with no printed start (page 2 rarely repeats the period, TE2 on #1295) joins
+    // the group's one start. Where no start is printed at all, member, role and the no-overlap check are the floor.
+    return number.length >= 5 && insurer ? [number, insurer, u.member ?? "", u.role ?? ""].join("|") : null;
   };
   const span = (u: UploadPages): { from: number; to: number; of: number } | null => {
     const of = u.first?.of ?? u.last?.of;
@@ -85,16 +87,16 @@ export function pagesOnFileElsewhere(uploads: readonly UploadPages[]): Set<strin
     const from = u.first?.page ?? 1, to = u.last?.last ?? of;
     return from <= to ? { from, to, of } : null;
   };
-  const groups = new Map<string, { id: string; from: number; to: number }[]>();
+  const groups = new Map<string, { id: string; from: number; to: number; start: string | null }[]>();
   for (const u of uploads) {
     const k = key(u), s = span(u);
     if (!k || !s) continue;
     const g = k + "|" + s.of;
-    groups.set(g, [...(groups.get(g) ?? []), { id: u.id, from: s.from, to: s.to }]);
+    groups.set(g, [...(groups.get(g) ?? []), { id: u.id, from: s.from, to: s.to, start: u.start ?? null }]);
   }
   const whole = new Set<string>();
   for (const [g, parts] of groups) {
-    if (parts.length < 2) continue;
+    if (parts.length < 2 || new Set(parts.flatMap((p) => (p.start ? [p.start] : []))).size > 1) continue;
     const of = Number(g.split("|").pop());
     const pages = parts.flatMap((p) => Array.from({ length: p.to - p.from + 1 }, (_, i) => p.from + i)), held = new Set(pages);
     // A true split holds each page once: two uploads holding the same page are two copies, never parts of one.
