@@ -266,6 +266,7 @@ async function main() {
     const f = (await folders.listFolders(A))[0];
     assert.deepEqual(f.documents.map((d) => d.policyId), [sched, wording]);
     assert.equal(f.complete, false, "a document confirmed as part of it has gone, so the household is asked again");
+    assert.equal(f.gone, 2, "the replaced schedule and the deleted rider are counted as gone (TE2 round 103 #1)");
     const h = await household(A);
     assert.deepEqual(h.folders![0].documents, [sched, wording]);
     assert.equal(h.folders![0].complete, false, "chat is not told all documents are there");
