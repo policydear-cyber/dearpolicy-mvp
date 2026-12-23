@@ -14,7 +14,7 @@ export function medisaveLine(item: { medisaveAnnual?: number | null; annual: num
 /** Beside a person's total: how much of it is paid from MediSave, so the total is not read as all cash (TE2 on #1206).
  * Only with one total, and only when every premium with a MediSave part is in that total's currency and stated; the
  * figure is the server's own sum of those parts. */
-type PersonPremiums = { totals: readonly { currency: string; annual?: number }[]; medisaveAnnual?: number | null;
+type PersonPremiums = { totals: readonly { currency: string; annual?: number }[]; medisaveAnnual?: number | null; complete?: boolean;
   items: readonly { medisaveAnnual?: number | null; currency: string; currencyStated?: boolean | null }[] };
 export function personMedisaveLine(p: PersonPremiums): string | null {
   const m = p.medisaveAnnual;
@@ -22,8 +22,9 @@ export function personMedisaveLine(p: PersonPremiums): string | null {
   const currency = p.totals[0].currency;
   const split = p.items.filter((i) => (i.medisaveAnnual ?? 0) > 0);
   if (!split.length || split.some((i) => i.currency !== currency || i.currencyStated === false)) return null;
-  // MediSave pays the whole total: said plainly, so the total is never read as a cash bill (TE2 round 108 #3).
-  if (allFromMedisave(p)) return "All of it is paid from MediSave, so nothing is paid in cash.";
+  // MediSave pays the whole total: said plainly, so the total is never read as a cash bill (TE2 round 108 #3). Only when
+  // every premium is counted: a policy whose premium is missing, or in no stated currency, may be paid in cash (Critic #1286).
+  if (allFromMedisave(p) && p.complete === true) return "All of it is paid from MediSave, so nothing is paid in cash.";
   return `Includes ${formatMoney(m, currency)} a year paid from MediSave.`;
 }
 
