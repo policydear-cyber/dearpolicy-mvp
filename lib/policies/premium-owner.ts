@@ -8,7 +8,7 @@ import { activePredicate } from "@/lib/lifecycle/scopes";
  * name that is exactly a family member's name (spacing and case aside), and only one such name on the document: never a
  * guess, never a company, never the insured person themselves. Pure apart from premiumPaidBy's one query.
  */
-const OWNER_LABEL = /^[ \t]*(?:name[ \t]+of[ \t]+)?(?:policy[ \t]*owner|policy[ \t]*holder|policyholder|proposer|payor|payer)(?:['’]s)?(?:[ \t]+name)?(?:[ \t]*\((?:payer|payor)\))?[ \t]*[:：][ \t]*([^\n]+)$/gim;
+const OWNER_LABEL = /^[ \t]*(?:name[ \t]+of[ \t]+)?(?:policy[ \t]*owner|policy[ \t]*holder|policyholder|proposer|payor|payer)(?:['’]s)?(?:[ \t]+(?:and|&)[ \t]+(?:payer|payor))?(?:[ \t]+name)?(?:[ \t]*\((?:payer|payor)\))?[ \t]*[:：][ \t]*([^\n]+)$/gim;
 const NAME = /^[A-Za-z][A-Za-z.'’-]*(?: [A-Za-z][A-Za-z.'’-]*){1,5}$/;
 const key = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
 
