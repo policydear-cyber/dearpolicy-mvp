@@ -32,7 +32,7 @@ import { notRenewedDocumentIds } from "@/lib/policies/policy-dates-load";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { namedWaitingFor } from "@/lib/home/named-waiting";
 import { familyMembersForAccount } from "@/lib/policies/linking";
-import { FIRST_DEATH_SQL, SECOND_DEATH_SQL, firstDeathDocuments, jointTileNote, type JointDocument } from "@/lib/coverage/joint-cover";
+import { DEATH_BENEFIT_SQL, FIRST_DEATH_SQL, OTHER_BENEFIT_SQL, SECOND_DEATH_SQL, SENTENCE_SPLIT_SQL, firstDeathDocuments, jointTileNote, type JointDocument } from "@/lib/coverage/joint-cover";
 import { datedStarts, namesWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 /** The document's own naming fields, read beside an on-file line or wording (documentName). */
@@ -271,10 +271,10 @@ export async function GET(request:NextRequest){
   const today=singaporeDay(new Date());
   // Same read: whether a document pays once on the first death of the people linked to it (lib/coverage/joint-cover.ts).
   const startRows=tileDocIds.length?await query<StartDocument&JointDocument>(`SELECT p.id::text,p.document_role,p.effective_date::text,p.policy_number,
-      EXISTS(SELECT 1 FROM policy_pages pp WHERE pp.policy_id=p.id AND pp.account_id=p.account_id AND pp.text ~* $3)
+      EXISTS(SELECT 1 FROM policy_pages pp, regexp_split_to_table(pp.text,$7) l(s) WHERE pp.policy_id=p.id AND pp.account_id=p.account_id AND l.s ~* $3 AND l.s ~* $5 AND l.s !~* $6)
         AND NOT EXISTS(SELECT 1 FROM policy_pages pp WHERE pp.policy_id=p.id AND pp.account_id=p.account_id AND pp.text ~* $4) joint_first_death,
       (SELECT count(*) FROM (SELECT pm.family_member_id m FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id UNION SELECT p.family_member_id) x WHERE x.m IS NOT NULL) people
-    FROM policies p WHERE p.account_id=$1 AND p.id=ANY($2::uuid[]) AND ${activePredicate("p")}`,[accountId,tileDocIds,FIRST_DEATH_SQL,SECOND_DEATH_SQL]):{rows:[] as (StartDocument&JointDocument)[]};
+    FROM policies p WHERE p.account_id=$1 AND p.id=ANY($2::uuid[]) AND ${activePredicate("p")}`,[accountId,tileDocIds,FIRST_DEATH_SQL,SECOND_DEATH_SQL,DEATH_BENEFIT_SQL,OTHER_BENEFIT_SQL,SENTENCE_SPLIT_SQL]):{rows:[] as (StartDocument&JointDocument)[]};
   const jointDocs=firstDeathDocuments(startRows.rows);
   // Every document of the same printed numbers, superseded ones too: today's schedule superseded by an early renewal still started.
   const numberKeys=[...new Set(startRows.rows.map(r=>(r.policy_number??"").toLowerCase().replace(/[^a-z0-9]/g,"")).filter(Boolean))];

@@ -80,6 +80,14 @@ async function db() {
     const ken = await person("Ken Ong", "self"), may = await person("May Ong", "spouse");
     await doc("LegacyTwo", [ken, may], sched("Ken Ong and May Ong", "Joint life, second death (last survivor). Payable once, not on the first death."));
     await test("D4 CONTROL: a second-death (last survivor) policy is never called first death", async () => assert.equal((await deathTile(ken)).jointNote ?? null, null));
+    const joe = await person("Joe Tan", "self"), eva = await person("Eva Tan", "spouse");
+    await doc("FamilyCare Plus", [joe, eva], `POLICY SCHEDULE\nLives assured\tJoe Tan and Eva Tan\nDeath benefit\tS$300,000 each\nChild Support Benefit\nOn the first death of either parent, the Child Support Benefit of S$2,000 a month is payable.\nPremium waiver: premiums are waived on the first death of the parents.\nClaims: notify us on the first death of an insured person.`);
+    await test("D6 CONTROL (Critic): first-death words about a child support benefit, a waiver or a claim say nothing", async () => {
+      for (const m of [joe, eva]) assert.equal((await deathTile(m)).jointNote ?? null, null);
+    });
+    const raj = await person("Raj Nair", "self"), uma = await person("Uma Nair", "spouse");
+    await doc("DuoTerm 20", [raj, uma], `POLICY SCHEDULE\nLives insured\tRaj Nair and Uma Nair\nThe sum assured of S$300,000 is payable on the first death of either life insured, after which the policy ends.`);
+    await test("D7 a death-benefit sentence with the first-death basis: the note", async () => assert.equal((await deathTile(raj)).jointNote, "Joint: pays once, on the first death"));
     await doc("Heritage Whole Life", [ben], sched("Benjamin Goh Wei Lun", "Single life"));
     await test("D5 a second Death policy on the tile: the line names the joint one", async () => {
       assert.equal((await deathTile(ben)).jointNote, "SecureJoint 25 is joint: pays once, on the first death");
