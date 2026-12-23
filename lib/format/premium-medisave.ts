@@ -14,12 +14,23 @@ export function medisaveLine(item: { medisaveAnnual?: number | null; annual: num
 /** Beside a person's total: how much of it is paid from MediSave, so the total is not read as all cash (TE2 on #1206).
  * Only with one total, and only when every premium with a MediSave part is in that total's currency and stated; the
  * figure is the server's own sum of those parts. */
-export function personMedisaveLine(p: { totals: readonly { currency: string }[]; medisaveAnnual?: number | null;
-  items: readonly { medisaveAnnual?: number | null; currency: string; currencyStated?: boolean | null }[] }): string | null {
+type PersonPremiums = { totals: readonly { currency: string; annual?: number }[]; medisaveAnnual?: number | null;
+  items: readonly { medisaveAnnual?: number | null; currency: string; currencyStated?: boolean | null }[] };
+export function personMedisaveLine(p: PersonPremiums): string | null {
   const m = p.medisaveAnnual;
   if (m == null || !(m > 0) || p.totals.length !== 1) return null;
   const currency = p.totals[0].currency;
   const split = p.items.filter((i) => (i.medisaveAnnual ?? 0) > 0);
   if (!split.length || split.some((i) => i.currency !== currency || i.currencyStated === false)) return null;
+  // MediSave pays the whole total: said plainly, so the total is never read as a cash bill (TE2 round 108 #3).
+  if (allFromMedisave(p)) return "All of it is paid from MediSave, so nothing is paid in cash.";
   return `Includes ${formatMoney(m, currency)} a year paid from MediSave.`;
+}
+
+/** Whether MediSave pays a person's whole total: one total, and the server's MediSave sum is that total to the cent. Its
+ * figures are then labelled as paid from MediSave, never as a total to pay (TE2 round 108 #3: a Shield plan paid fully
+ * from MediSave read "Total each month S$51.67"). */
+export function allFromMedisave(p: PersonPremiums): boolean {
+  const m = p.medisaveAnnual, t = p.totals.length === 1 ? p.totals[0].annual : undefined;
+  return m != null && m > 0 && t != null && Math.abs(m - t) < 0.005;
 }
