@@ -13,6 +13,8 @@
 const ROLE = String.raw`(?:employee|member|staff|principal\s+member|main\s+member)`;
 const ROLE_PREMIUM_LINE = new RegExp(String.raw`^[^\S\n]*(?:the[^\S\n]+)?${ROLE}(?:['’]s)?[^\S\n]+(?:own[^\S\n]+)?premium\b`, "i");
 const ROLE_EMPLOYER_LINE = new RegExp(String.raw`^[^\S\n]*(?:the[^\S\n]+)?${ROLE}(?:['’]s)?[^\S\n]+(?:own[^\S\n]+)?premium[^\S\n]*(?:[:\-\u2013]|[^\S\n]+is)[^\S\n]*(?:(?:fully|entirely|wholly)[^\S\n]+)?(?:paid|borne|funded)[^\S\n]+(?:in[^\S\n]+full[^\S\n]+|fully[^\S\n]+)?by[^\S\n]+(?:the[^\S\n]+|your[^\S\n]+)?(?:employer|company)[^\S\n]*\.?[^\S\n]*$`, "i");
+const HEDGED_EMPLOYER = /\b(?:employer|company)\b[^\n]{0,80}?\b(?:pays?|paid|bears?|borne|funds?|funded|covers?)\b|\b(?:pays?|paid|borne|funded)\b[^\n]{0,40}?\bby\s+(?:the\s+|your\s+)?(?:employer|company)\b/i;
+const EMPLOYER_HEDGE_WORD = /\b(?:only|first|until|till|probation\w*|subject|during|unless|except|partly|partially|part|portion|share[sd]?|when|if|while|provided|years?|months?|not)\b/i;
 const ROLE_LABEL = new RegExp(String.raw`(?:^|\n|\t| {2})[^\S\n]*${ROLE}(?:[^\S\n]+name)?[^\S\n]*[:\-\u2013]?[^\S\n]*(\p{Lu}[^\t\n]{1,80})`, "giu");
 
 const words = (s: string) => s.normalize("NFKC").toLowerCase().split(/[^\p{L}\p{N}'’]+/u).filter(Boolean);
@@ -34,6 +36,9 @@ export function rolePremiumPayer(text: string, personNames: string[]): "employer
   const lines = String(text ?? "").split(/\n+/);
   const priced = lines.filter((l) => ROLE_PREMIUM_LINE.test(l));
   if (priced.length !== 1 || !ROLE_EMPLOYER_LINE.test(priced[0])) return null;
+  // A condition written on another line ("The employer pays the employee premium for the first year only") is a
+  // qualifier on that line: nothing is said (Critic LOW, PR 1296).
+  if (lines.some((l) => l !== priced[0] && HEDGED_EMPLOYER.test(l) && EMPLOYER_HEDGE_WORD.test(l))) return null;
   const printed = printedAsRole(String(text ?? ""));
   const named = (names: string[]) => names.map(words).filter((n) => n.length >= 2)
     .some((n) => printed.some((v) => v.length >= n.length && n.every((w, i) => v[i] === w) && (v.length === n.length || /^(?:nric|id|no|number|staff|member)$/.test(v[n.length]))));
