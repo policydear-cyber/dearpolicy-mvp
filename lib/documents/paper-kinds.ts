@@ -21,3 +21,5 @@ export function mayPrintPremium(role: string | null | undefined): boolean {
 }
 /** The roles that can't print a person's policy dates, for SQL. */
 export const NO_POLICY_DATES_ROLES: readonly string[] = [...new Set([...CORRESPONDENCE_ROLES, ...PAYMENT_PAPER_ROLES, ...REFERENCE_PAPER_ROLES])];
+/** The roles that can't print a premium, for SQL. */
+export const NO_PREMIUM_ROLES: readonly string[] = [...new Set([...CORRESPONDENCE_ROLES, ...REFERENCE_PAPER_ROLES])];

@@ -7,6 +7,8 @@ import { countedPremiums, tableCoversByMember } from "@/lib/policies/counted-pre
 import { notFullyRead } from "@/lib/policies/not-fully-read";
 import { asksToUpload } from "@/lib/policies/left-out-upload";
 
+import { personDocumentsRead } from "@/lib/policies/person-documents-read";
+import { NO_PREMIUM_ROLES } from "@/lib/documents/paper-kinds";
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 export const maxDuration = 60;
@@ -44,7 +46,10 @@ export async function GET(request: NextRequest) {
       // A person whose only unread documents wait for their password is told that, not "Upload a policy schedule…" (TE2 r60 #3).
       // Asked only where that upload row would show, so a person with premiums costs no extra query (Critic, PR 1096).
       const notRead = asksToUpload(premiums) ? await notFullyRead(accountId, m.id).then((r) => ({ count: r.count, locked: r.locked ?? 0 })).catch(() => ({ count: 0, locked: 0 })) : { count: 0, locked: 0 };
-      return { id: m.id, display_name: m.display_name, relationship: m.relationship, premiums, notRead };
+      // Their read documents that could print a premium, where that row would show: the page says none of them confirmed
+      // one, instead of "No premium found yet" beside documents on file (TE2 round 79 #5).
+      const read = asksToUpload(premiums) ? await personDocumentsRead(accountId, m.id, NO_PREMIUM_ROLES).catch(() => 0) : 0;
+      return { id: m.id, display_name: m.display_name, relationship: m.relationship, premiums, notRead, read };
     }));
     const done = Date.now();
     // Where the time goes, for whoever measures the page (read from the response's Server-Timing header). Numbers only:
