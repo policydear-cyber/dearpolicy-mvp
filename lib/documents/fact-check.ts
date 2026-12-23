@@ -203,7 +203,8 @@ function randPrinted(text: string, value: number, after: string): boolean {
 // In any case, also where a pattern is matched case-sensitively ("₹2 Cr", "₹2 Lacs"; TE2 on PR 1147), and with the
 // short forms ("mil") and Malay "juta" (million).
 const anyCase = (word: string) => word.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
-const MULTIPLIER = String.raw`\s*(?:` + ["lakhs?", "lacs?", "lakh", "crores?", "cr", "thousand", "k", "hundred", "million", "mil", "mn", "m", "billion", "bn", "juta"].map(anyCase).join("|") + String.raw`)\b`;
+// "M.N." after a Mexican figure is moneda nacional, the currency, never "million" ("$5,000,000.00 M.N."; TE2 round 77 #2).
+const MULTIPLIER = String.raw`\s*(?:` + ["lakhs?", "lacs?", "lakh", "crores?", "cr", "thousand", "k", "hundred", "million", "mil", "mn", "billion", "bn", "juta"].map(anyCase).join("|") + String.raw`|[mM](?!\.\s?[nN]\.?(?![A-Za-z])))\b`;
 function moneyPrintedExact(text: string, value: number): boolean {
   const body = digitsPattern(value);
   // Round 10: never part of a figure a scan printed unclearly ("S$5O,000" is not S$5).
