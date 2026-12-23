@@ -206,7 +206,10 @@ function randPrinted(text: string, value: number, after: string): boolean {
 // short forms ("mil") and Malay "juta" (million).
 const anyCase = (word: string) => word.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
 // "M.N." after a Mexican figure is moneda nacional, the currency, never "million" ("$5,000,000.00 M.N."; TE2 round 77 #2).
-const MULTIPLIER = String.raw`\s*(?:` + ["lakhs?", "lacs?", "lakh", "crores?", "cr", "thousand", "k", "hundred", "million", "mil", "mn", "billion", "bn", "juta"].map(anyCase).join("|") + String.raw`|[mM](?!\.\s?[nN]\.?(?![A-Za-z])))\b`;
+// Every scale word after a figure, abbreviated too: "trillion"/"tn", "mill.", "millions", and the German, Dutch, Polish and
+// Russian forms ("100 Mio. EUR", "2 Mrd.", "1,5 mln", "1,5 mld", "10 Tsd.", "5 млн"; TE2 round 80 #2: a liability cover of
+// EUR 100 million was confirmed as EUR 100). The figure alone is then never the amount.
+const MULTIPLIER = String.raw`\s*(?:(?:` + ["lakhs?", "lacs?", "lakh", "crores?", "cr", "thousands?", "k", "hundreds?", "millions?", "mill", "mil", "mn", "billions?", "bn", "trillions?", "tn", "juta", "mio", "mrd", "mln", "mld", "bio", "tsd"].map(anyCase).join("|") + String.raw`|[mM](?!\.\s?[nN]\.?(?![A-Za-z])))\b|(?:млн|млрд|тыс)(?![А-Яа-яЁё]))`;
 function moneyPrintedExact(text: string, value: number): boolean {
   const body = digitsPattern(value);
   // Round 10: never part of a figure a scan printed unclearly ("S$5O,000" is not S$5).

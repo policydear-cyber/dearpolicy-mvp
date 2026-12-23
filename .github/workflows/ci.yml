@@ -224,6 +224,8 @@ jobs:
         run: npm run documents:index-unit-test
       - name: Buddhist-era dates are read as their common-era dates
         run: npm run documents:buddhist-era-dates-test
+      - name: A scale word after a figure (trillion, tn, mill., Mio., Mrd., mln) makes the bare figure never the amount
+        run: npm run documents:scale-words-test
       - name: Japanese and Minguo era dates are read as their common-era dates
         run: npm run documents:era-dates-test
       - name: Year-first dates (2026.04.01, 2026년 5월 10일) and periods written with "~" are read as printed
