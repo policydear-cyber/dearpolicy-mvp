@@ -74,3 +74,12 @@ test("covers that all end within two years: no timeline of slivers, the cards gi
   await expect(page.getByTestId("life-legend")).toHaveCount(0);
   await expect(page.locator(".life-policy").first()).toContainText("Until 1 Jan 2027");
 });
+
+test("whole life only: a bar to the edge, never \"None of these policies prints an end\" (TE2 on #1198)", async ({ page }) => {
+  await mock(page, [{ ...policy("w", "Example Whole Life", "", ""), endsOn: null, endsText: null, endAge: null, lifeTerm: "Whole life" }], [stage(["Example Whole Life"])]);
+  await page.goto("/life-stages?member=m1");
+  await expect(page.getByRole("heading", { name: "Timeline" })).toBeVisible();
+  await expect(page.getByTestId("life-legend")).toHaveText("Cover period, as printed");
+  await expect(page.locator("main")).not.toContainText("prints an end, premium end or maturity date");
+  await expect(page.locator("main")).not.toContainText("dashed");
+});
