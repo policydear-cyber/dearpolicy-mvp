@@ -52,13 +52,25 @@ test("two policies: the stage table stays", async ({ page }) => {
 });
 
 test("the timeline legend names only what is drawn: a lone cover bar gets only its own key", async ({ page }) => {
-  await mock(page, [policy("a", "Example Group Term", "2027-01-01", "1 Jan 2027")], [stage(["Example Group Term"])]);
+  await mock(page, [policy("a", "Example Group Term", "2032-01-01", "1 Jan 2032")], [stage(["Example Group Term"])]);
   await page.goto("/life-stages?member=m1");
   const legend = page.getByTestId("life-legend");
   await expect(legend).toHaveText("Cover period, as printed");
+  // No dashed bar drawn: no sentence about one (TE2 round 81 #2).
+  await expect(page.locator("main")).not.toContainText("dashed");
   await page.unroute("**/api/**");
   const paying = { ...policy("b", "Example Endowment", "2040-01-01", "1 Jan 2040"), premiumsEnd: at("2035-01-01", "1 Jan 2035", 48), matures: at("2040-01-01", "1 Jan 2040", 53) };
   await mock(page, [paying, { ...policy("c", "Example Whole Life", "", ""), endsOn: null, endsText: null }], [stage(["Example Endowment", "Example Whole Life"])]);
   await page.goto("/life-stages?member=m1");
   await expect(page.getByTestId("life-legend")).toHaveText("Premiums, as printedCover period, as printedEnd not printedMatures");
+});
+
+test("covers that all end within two years: no timeline of slivers, the cards give each date (TE2 round 81 #2)", async ({ page }) => {
+  const two = [policy("a", "Example Group Term", "2027-01-01", "1 Jan 2027"), policy("b", "Example Shield", "2027-06-30", "30 Jun 2027")];
+  await mock(page, two, [stage(["Example Group Term", "Example Shield"])]);
+  await page.goto("/life-stages?member=m1");
+  await expect(page.getByRole("heading", { name: "Each policy" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Timeline" })).toHaveCount(0);
+  await expect(page.getByTestId("life-legend")).toHaveCount(0);
+  await expect(page.locator(".life-policy").first()).toContainText("Until 1 Jan 2027");
 });
