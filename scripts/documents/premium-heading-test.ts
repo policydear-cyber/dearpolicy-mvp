@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { factCheckExtraction, underPremiumHeading } from "@/lib/documents/fact-check";
 import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
+import { summariseRecords, type PremiumRecordRow } from "@/lib/policies/premium-summary";
 
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$/i.test(k)) delete process.env[k];
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
@@ -102,4 +103,23 @@ test("underPremiumHeading reads only the lines above", () => {
   assert.equal(underPremiumHeading(["Premium table:", "Plan SGD 310"], 1), true);
   assert.equal(underPremiumHeading(["Plan SGD 310", "Premium table:"], 0), false);
   assert.equal(underPremiumHeading(["Premium table:", "", "Plan SGD 310"], 2), false, "a blank line ends the table");
+});
+
+// TE2 PR 1245: once the statement's rows are kept, the same plan arrives twice, from the statement (no number, yearly) and
+// from a receipt (numbered, monthly). It is one premium; two numbered plans, or two different costs, stay two.
+test("a statement's unnumbered premium and a receipt's numbered one for the same plan are counted once", () => {
+  const rec = (id: string, policy: string, extra: Partial<PremiumRecordRow>): PremiumRecordRow => ({ id, policy_id: policy, family_member_id: "jiahui", insurer: "Harbourline Life", product_name: "CI Protect 65",
+    policy_number: null, amount: "1060.80", currency: "SGD", frequency: "yearly", payment_date: null, period_start: null, created_at: "2026-12-16", notes: null, ...extra }) as PremiumRecordRow;
+  const statement = rec("s", "doc-statement", {}), receipt = rec("r", "doc-receipt", { policy_number: "HL-CP-5507218", amount: "88.40", frequency: "monthly" });
+  const once = summariseRecords([receipt, statement]);
+  assert.deepEqual(once.map((i) => [i.policy_number, i.annual]), [["HL-CP-5507218", 88.4 * 12]]);
+  assert.equal(summariseRecords([statement, receipt]).length, 1, "either order");
+  // Controls: a different yearly cost, another person, another insurer, another plan name, or two numbered rows stay two.
+  assert.equal(summariseRecords([receipt, rec("s", "doc-statement", { amount: "1200.00" })]).length, 2, "different cost");
+  assert.equal(summariseRecords([receipt, rec("s", "doc-statement", { family_member_id: "daniel" })]).length, 2, "another person");
+  assert.equal(summariseRecords([receipt, rec("s", "doc-statement", { insurer: "Coral Assurance" })]).length, 2, "another insurer");
+  assert.equal(summariseRecords([receipt, rec("s", "doc-statement", { product_name: "CI Protect 75" })]).length, 2, "another plan");
+  assert.equal(summariseRecords([receipt, rec("s", "doc-statement", { policy_number: "HL-CP-5507999" })]).length, 2, "two numbers");
+  // Two unnumbered rows of the plan on the statement (a plan and its rider under one name): nothing is folded.
+  assert.equal(summariseRecords([receipt, statement, rec("s2", "doc-statement2", {})]).length, 3, "not certain which");
 });
