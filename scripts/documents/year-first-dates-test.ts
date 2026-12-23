@@ -17,7 +17,7 @@ for (const [raw, iso] of parse) assert.equal(parsePrintedDate(raw), iso, raw);
 assert.deepEqual(printedDates("Period of insurance: 2026.04.01 ~ 2027.03.31"), ["2026-04-01", "2027-03-31"]);
 assert.deepEqual(printedDates("Period: 2026년 5월 10일 ~ 2027년 5월 10일"), ["2026-05-10", "2027-05-10"]);
 // Never part of a longer figure or a version number.
-assert.deepEqual(printedDates("Version 1.2026.04.01; Ref 12026.04.01; 2026.04.015"), []);
+assert.deepEqual(printedDates("Version 1.2026.04.01; Ref 12026.04.01; 2026.04.015; Version 2026.04.01-beta; Sum 1,2026.04.01; Ref 2026/04/01-77"), []);
 const page = (text: string) => [{ pageNumber: 1, text }] as unknown as Parameters<typeof printedDateKinds>[0];
 // The end of a period written with "~" is its expiry, in English or Korean labels.
 for (const [text, iso] of [["Period of insurance: 2026.04.01 ~ 2027.03.31", "2027-03-31"], ["Period: 2026년 5월 10일 ~ 2027년 5월 10일", "2027-05-10"], ["보험기간: 2026.04.01 ~ 2027.03.31", "2027-03-31"], ["Period of insurance: 01/04/2026 ~ 31/03/2027", "2027-03-31"]] as const)

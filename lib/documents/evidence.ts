@@ -346,7 +346,7 @@ function parseEraDate(raw: string): string | null | undefined {
   return undefined;
 }
 const ERA_DATE_TEXT = String.raw`\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+${ERA_LATIN}\s+(?:\d{1,3}|[Gg]annen)\b|[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+${ERA_LATIN}\s+(?:\d{1,3}|[Gg]annen)\b|${ERA_HAN}\s?(?:\d{1,3}|元)\s?年\s?\d{1,2}\s?月\s?\d{1,2}\s?日|(?:ROC|R\.O\.C\.)\s?\d{2,3}[/.-]\d{1,2}[/.-]\d{1,2}(?![/.-]?\d)`;
-const DATE_TEXT = String.raw`(${ERA_DATE_TEXT}|(?<![\d.])\d{4}\.\s?\d{1,2}\.\s?\d{1,2}\.?(?![\d]|\.\d)|(?<![\d/])\d{4}\/\d{1,2}\/\d{1,2}(?![\d/])|\d{4}\s?[년年]\s?\d{1,2}\s?[월月]\s?\d{1,2}\s?[일日]|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4})`;
+const DATE_TEXT = String.raw`(${ERA_DATE_TEXT}|(?<![\d.,])\d{4}\.\s?\d{1,2}\.\s?\d{1,2}\.?(?![\d]|\.\d|-\w)|(?<![\d/,])\d{4}\/\d{1,2}\/\d{1,2}(?![\d/]|-\w)|\d{4}\s?[년年]\s?\d{1,2}\s?[월月]\s?\d{1,2}\s?[일日]|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4})`;
 /** Every date printed in the text, as ISO dates. */
 export function printedDates(text: string): string[] {
   return [...String(text ?? "").matchAll(new RegExp(DATE_TEXT, "g"))].map((m) => parsePrintedDate(m[1])).filter((d): d is string => !!d);
