@@ -56,7 +56,8 @@ function Body({ data }: { data: Payload }) {
   const { policies, stages, renewalDue, notRenewed, noDates } = data;
   const periodOnly = data.periodOnly ?? [];
   const home = `/?familyMemberId=${encodeURIComponent(data.member!.id)}`;
-  const anyDate = policies.some((p) => p.endsOn || p.premiumsEnd || p.matures);
+  // Whole life, as printed, is a printed term: drawn to the edge, never "None of these policies prints an end" (TE2 on #1198).
+  const anyDate = policies.some((p) => p.endsOn || p.premiumsEnd || p.matures || p.lifeTerm);
   const anyPaying = stages.some((s) => s.paying.length > 0);
   // Nothing on file for this person: an owner whose uploads were not read is told so, with the way to Documents,
   // not asked to upload as if nothing was (new-household score round 3, 15 Dec).

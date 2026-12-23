@@ -68,7 +68,26 @@ export function moneyPrinted(text: string, value: number): boolean {
   if (!Number.isFinite(value) || value < 0) return false;
   const repaired = repairScannedMoney(text);
   if (repaired !== text && moneyPrintedExact(repaired, value)) return true;
-  return moneyPrintedExact(text, value) || commaDecimalPrinted(text, value);
+  return moneyPrintedExact(text, value) || commaDecimalPrinted(text, value) || scaledPrinted(text, value);
+}
+/** A figure with a currency mark before it and an English scale word after it is that many thousands, lakhs, millions,
+ * crores or billions: "Sum insured: S$1 million" is 1,000,000, "up to S$5m" 5,000,000, "S$2.5 million annual limit"
+ * 2,500,000, "S$50 thousand" 50,000 (TE2 on #1199: a Shield plan's annual limit and a motor cover were dropped, hiding a
+ * documented benefit). Only the full value: the bare figure stays refused (MULTIPLIER). "M.N." is a currency, never millions,
+ * a compound figure ("₹2 Cr 50 Lakh") is never its first part alone, and "mil" is never a scale: it is a thousand in
+ * Portuguese and Spanish ("R$ 500 mil" is R$500,000; Critic on #1201). */
+const SCALES: [RegExp, number][] = [
+  [/^(?:thousands?|k)$/i, 1e3], [/^(?:lakhs?|lacs?)$/i, 1e5], [/^(?:millions?|mill\.?|mn|m)$/i, 1e6],
+  [/^(?:crores?|cr)$/i, 1e7], [/^(?:billions?|bn)$/i, 1e9],
+];
+function scaledPrinted(text: string, value: number): boolean {
+  if (!(value >= 1000)) return false;
+  const figure = new RegExp(CURRENCY_MARK + String.raw`[ \u00a0]?(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)[ \u00a0]?(thousands?|lakhs?|lacs?|millions?|mill\.|mn|crores?|cr|billions?|bn|k|m)(?![A-Za-z])(?!\.?\s?[nN]\.)(?!\.?\s*(?:and\s+)?\d)`, "gi");
+  for (const m of String(text ?? "").matchAll(figure)) {
+    const scale = SCALES.find(([re]) => re.test(m[m.length - 1]))?.[1];
+    if (scale && Math.abs(Number(m[m.length - 2].replace(/,/g, "")) * scale - value) < 0.5) return true;
+  }
+  return false;
 }
 /** The amount printed the European way, thousands by dots or spaces and decimals by a comma ("Monthly premium: 84,50
  * EUR", "1.500,00 EUR", "1 234,56 €"; TE2 round 55 #1: a EUR certificate's premium and cover were never confirmed).
@@ -411,7 +430,11 @@ export function labelledDate(pages: Page[], role: "start" | "end"): string | nul
 }
 /** Round 13: the policy term a document prints, in years ("Policy term 18 years", "a 20-year plan"). */
 export function printedTermYears(fullText: string): number | null {
-  const m = fullText.match(/\b(?:policy\s+|plan\s+|benefit\s+|coverage\s+|cover\s+)?term\s*(?:of\s*)?[:\-\t ]\s*(\d{1,2})\s*years?\b/i)
+  // A premium or payment term ("Premium Term: 12 years", "Premium Payment Term", "Payment term", "Premium paying term") is how
+  // long premiums are paid, never how long the policy runs: a limited-pay endowment kept its maturity date only by luck
+  // (TE2 round 82 #1).
+  const m = [...fullText.matchAll(/\b(?:policy\s+|plan\s+|benefit\s+|coverage\s+|cover\s+)?term\s*(?:of\s*)?[:\-\t ]\s*(\d{1,2})\s*years?\b/gi)]
+    .find((x) => !/\b(?:premiums?|payments?|paying|contributions?)\s+(?:(?:payment|paying)\s+)?$/i.test(fullText.slice(Math.max(0, x.index! - 30), x.index!)))
     ?? fullText.match(/\b(\d{1,2})[-\s]year\s+(?:policy\s+)?(?:term|policy|plan|endowment|cover)\b/i);
   const n = m ? Number(m[1]) : NaN;
   return Number.isFinite(n) && n >= 1 && n <= 99 ? n : null;
