@@ -27,7 +27,8 @@ export function partialPageLine(p: PartialPage, canManage: boolean): string {
 /** The other end: the last stored page prints "Page 1 of 2", so the pages after it were never uploaded (TE2 round 63 #3:
  * an accident schedule's page 1 showed as the whole plan, while its schedule of losses on page 2 was missing). Shown for
  * any document, a person's own included, since the missing pages may list more of their cover. Pure. */
-export type MissingPages = { last: number; of: number } | { continued: true };
+/** alone: the one stored page is not page 1 ("Page 2 of 3" uploaded alone), so pages before it are missing too. */
+export type MissingPages = { last: number; of: number; alone?: true } | { continued: true };
 /** Postgres pattern (with '~*') for a page that says it goes on ("Continued on page 2", "continued overleaf", "continued on
  * the next page"): on the LAST stored page, the next one was never uploaded. */
 export const CONTINUED_SQL = "\\mcontinued[ \\t]+(?:on[ \\t]+(?:the[ \\t]+)?(?:next[ \\t]+page|page[ \\t]+\\d{1,3}|reverse(?:[ \\t]+side)?|back)|overleaf)\\M";
@@ -40,7 +41,8 @@ export function missingLaterPages(mark: readonly (string | null)[] | null | unde
   // lone "Page 2 of 3" is no pack), and a last page that prints "Continued on page 3" (TE2 round 100 #2: a person's own
   // schedule, page 2 of 3 only, said nothing).
   if (storedPages != null && storedPages !== last && storedPages !== 1 && !continued) return null;
-  return { last, of };
+  // A lone page that is not page 1 is no copy that "stops at page 2": page 1 is missing too (TE2 on PR 1258).
+  return storedPages === 1 && last > 1 ? { last, of, alone: true } : { last, of };
 }
 
 /** What a paper's missing later pages may list (TE2 round 68 #5: page 1 of 3 of an annual statement was told only "later
@@ -51,6 +53,8 @@ const laterPagesList = (role: string | null | undefined) =>
 
 export function missingLaterPagesLine(p: MissingPages, canManage: boolean, role?: string | null): string {
   const more = laterPagesList(role);
-  const which = "continued" in p ? `This copy stops before the document ends${more}.` : `This copy stops at page ${p.last} of ${p.of}${more}.`;
+  const which = "continued" in p ? `This copy stops before the document ends${more}.`
+    : p.alone ? `This is only page ${p.last} of ${p.of}${more.replace("later pages", "the other pages")}.`
+    : `This copy stops at page ${p.last} of ${p.of}${more}.`;
   return canManage ? `${which} Upload the whole document.` : `${which} The household owner can upload the whole document.`;
 }
