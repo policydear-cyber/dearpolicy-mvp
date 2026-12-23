@@ -15,6 +15,19 @@ const cases: [number, string, string, boolean][] = [
   [12, "SGD", "Annual premium 1,936.50 payable in 12 months", false],
   [12, "SGD", "Premium: 12 instalments", false],
   [5, "SGD", "Premium loading 5%", false],
+  // An amount times a count keeps the amount, never the count (TE2 on #1183).
+  [89.5, "BRL", "Prêmio: R$ 89,50 x 12", true],
+  [12, "BRL", "Prêmio: R$ 89,50 x 12", false],
+  [450, "SGD", "Premium: 450 × 12", true],
+  [12, "SGD", "Premium: 450 × 12", false],
+  [450, "SGD", "Monthly premium 450 x 12 months = 5,400", true],
+  [241.8, "BRL", "Prêmio 241,80 x 12", true],
+  // A count printed with decimals is still a count (Critic on #1183).
+  [12, "SGD", "Premium 12.00 months", false],
+  [10, "BRL", "em 10,00x de R$ 241,80", false],
+  [500, "SGD", "Premium: 500.00 months", false],
+  // A word ending in x is not a multiplier.
+  [150, "SGD", "Tax 150", true],
   // Unchanged: a bare figure on a Singapore-dollar schedule is its premium.
   [1936.5, "SGD", "Annual premium  1,936.50", true],
   [150, "SGD", "Annual premium 150", true],

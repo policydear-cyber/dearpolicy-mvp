@@ -167,7 +167,12 @@ async function scheduleDeferredRead(args: ProcessPolicyArgs): Promise<boolean> {
  * ("S$48,750 a year"), or a US-dollar premium relabelled S$, never becomes the
  * household's premium. OCR's usual misreadings of "S$" ("$$", "5$", "SS") and
  * a decimal comma count as printed. */
-const NOT_A_COUNT = String.raw`(?!\s?(?:x\b|×|times\b|vezes\b|parcelas?\b|presta[çc](?:ão|ões)\b|cuotas?\b|pagos\b|instal(?:l)?ments?\b|months?\b|meses\b|mes\b|years?\b|anos?\b|años?\b|days?\b|dias?\b|días?\b|%))`;
+// A figure then "x" is a count only when another money figure follows ("10x de R$ 241,80", "10 x R$ 241,80"); before a bare
+// count ("R$ 89,50 x 12", "450 × 12") the figure is the amount (TE2 on #1183). The figure must end first: "12.00 months" is
+// a count too (Critic on #1183).
+/** The number after a multiplier ("x 12", "× 12") is a count, never the amount. */
+const AFTER_MULTIPLIER = String.raw`(?<![\s\d][x×]\s?)`;
+const NOT_A_COUNT = String.raw`(?![.,]\d)(?!\s?(?:[x×]\s?(?:de\s+|of\s+)?(?:R\$|S\$|US\$|\$|€|£|¥|₹|[A-Z]{3}\b)|times\b|vezes\b|parcelas?\b|presta[çc](?:ão|ões)\b|cuotas?\b|pagos\b|instal(?:l)?ments?\b|months?\b|meses\b|mes\b|years?\b|anos?\b|años?\b|days?\b|dias?\b|días?\b|%))`;
 export function premiumPrinted(amount: number | null, currency: string | null, text: string, bareFigure = true): boolean {
   if (amount == null || !Number.isFinite(amount) || amount <= 0) return false;
   const flat = text.replace(/\s+/g, " ");
@@ -184,7 +189,7 @@ export function premiumPrinted(amount: number | null, currency: string | null, t
   // after another figure with cents ("31.44 181.44", lines of a premium table run together) is not a group's tail.
   // A bare figure is never a count: of instalments ("em 10x de R$ 241,80", "12 parcelas", "6 cuotas"), of times, months,
   // years or days, or a percentage (TE2 round 76: "10x" vouched for a premium of 10).
-  if (bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp("(?<![\\d.,])(?<!(?<![\\d.,])\\d{1,3} )" + digits + tail + "(?![\\d])" + NOT_A_COUNT, "i").test(flat)) return true;
+  if (bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp("(?<![\\d.,])(?<!(?<![\\d.,])\\d{1,3} )" + AFTER_MULTIPLIER + digits + tail + "(?![\\d])" + NOT_A_COUNT, "i").test(flat)) return true;
   // Thousands grouped by spaces ("R1 245,80", "R 4 380.00", "1 245,80 EUR"; TE2 on #1157): right after a currency mark that
   // is the premium's own currency (never "USD 1 245,80" or "S$1 245,80" for another currency's premium: round 7), or, as a
   // bare figure under the same rule as above, after a colon, "=" or "(" or at the start; never after a word or a number
