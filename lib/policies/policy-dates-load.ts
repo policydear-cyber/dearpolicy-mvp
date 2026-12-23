@@ -3,10 +3,11 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { loadPolicyInventory } from "@/lib/policies/inventory";
 import { singaporeDay } from "@/lib/benefit-table/dates";
-import { dayOf, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
+import { dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
 import type { PersonCover, TableRow } from "@/lib/benefit-table/assemble";
 import { printedLifetimeTerm, printedYearlyRenewal } from "@/lib/policies/lifetime-term";
+import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
 import { OF_SEP, PAGE_END, PAGE_WORD } from "@/lib/documents/page-of";
 import { partialCopy } from "@/lib/policies/premium-page-missing";
 import { notRenewedKey, notRenewedReady, notRenewedRows } from "@/lib/policies/not-renewed";
@@ -77,6 +78,11 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
     const pages = (await query<{ policy_id: string; text: string }>(
       "SELECT policy_id::text AS policy_id,text FROM policy_pages WHERE account_id=$1 AND policy_id = ANY($2::uuid[]) AND text ~* '(whole[[:space:]-]+(of[[:space:]-]+)?life|lifetime|for[[:space:]]+life|for[[:space:]]+the[[:space:]]+rest[[:space:]]+of|for[[:space:]]+as[[:space:]]+long[[:space:]]+as|renew|anniversary)'",
       [accountId, undatedIds]).catch(() => ({ rows: [] as { policy_id: string; text: string }[] }))).rows;
+    // Every page of a document that prints a lapse anywhere: printedPolicyLapse also reads its other pages (a page saying it
+    // is still in force, or was reinstated, takes the lapse back).
+    const lapsePages = (await query<{ policy_id: string; page_number: number; text: string }>(
+      "SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND policy_id = ANY($2::uuid[]) AND text ~* 'laps') ORDER BY policy_id,page_number",
+      [accountId, undatedIds]).catch(() => ({ rows: [] as { policy_id: string; page_number: number; text: string }[] }))).rows;
     for (const p of policies) {
       if (p.state !== "no_date") continue;
       const term = printedLifetimeTerm(pages.filter((r) => p.documentIds.includes(r.policy_id)).map((r) => r.text));
@@ -84,6 +90,14 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
       // Or a yearly renewal day with no year ("renews yearly on 1 August"; TE2 round 84 #2), said as printed.
       const yearly = term ? null : printedYearlyRenewal(pages.filter((r) => p.documentIds.includes(r.policy_id)).map((r) => r.text));
       if (yearly) p.renewsYearly = yearly;
+      // Or its own document prints that it lapsed ("Status: Lapsed on 3 September 2026"; TE2 round 86 #1), as Premiums
+      // reads it: said as printed, never "End date not printed". Each document read on its own, and only a document of
+      // this one policy (a file of several policies may print another's lapse).
+      if (!p.severalPolicies) {
+        const lapses = p.documentIds.map((id) => printedPolicyLapse(lapsePages.filter((r) => r.policy_id === id).map((r) => ({ page: r.page_number, text: r.text }))));
+        const days = [...new Set(lapses.map((l) => l?.date ?? null).filter((d): d is string => !!d))];
+        if (lapses.some(Boolean) && days.length === 1) { p.lapsed = `Lapsed on ${dayText(Math.floor(Date.parse(days[0]) / 86_400_000))}`; delete p.lifeTerm; delete p.renewsYearly; }
+      }
     }
   }
   // A policy still printing no date (no term in words either) whose one document stops short of its own "Page x of N":

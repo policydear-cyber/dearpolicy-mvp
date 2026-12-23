@@ -120,7 +120,7 @@ function Timeline({ policies, age }: { policies: LifePolicy[]; age: number | nul
     paying: policies.some((p) => p.premiumsEnd != null && dayMs(p.premiumsEnd.on) > now),
     // Only a whole-life term is cover running on; a benefit printed as paid for life says when it pays, not that cover runs.
     cover: policies.some((p) => p.endsOn != null || p.lifeTerm === "Whole life"),
-    open: policies.some((p) => p.endsOn == null && p.lifeTerm !== "Whole life"),
+    open: policies.some((p) => p.endsOn == null && p.lifeTerm !== "Whole life" && !p.lapsed),
     mark: policies.some((p) => p.matures != null && dayMs(p.matures.on) > now),
   };
   return <div className="life-timeline">
@@ -131,7 +131,8 @@ function Timeline({ policies, age }: { policies: LifePolicy[]; age: number | nul
       return <li key={p.key}>
         <span className="life-bar-name">{p.name}<small>{endWords(p)}</small></span>
         <span className="life-bar-track" aria-hidden="true">
-          <span className={`life-bar${end == null && p.lifeTerm !== "Whole life" ? " open" : ""}`} style={{ width: end == null ? "100%" : pos(end) }} />
+          {/* A policy printed as lapsed draws no bar: a dashed one to the edge would read as cover still running (TE2 on PR 1224). */}
+          {!(end == null && p.lapsed) && <span className={`life-bar${end == null && p.lifeTerm !== "Whole life" ? " open" : ""}`} style={{ width: end == null ? "100%" : pos(end) }} />}
           {premium != null && premium > now && <span className="life-bar paying" style={{ width: pos(Math.min(premium, end ?? premium)) }} />}
           {matures != null && matures > now && <span className="life-mark" style={{ left: pos(matures) }} />}
         </span>
@@ -156,7 +157,7 @@ function PolicyCard({ p }: { p: LifePolicy }) {
       <div><dt>Cover</dt><dd>{endWords(p)}</dd></div>
       {/* With the cover's end printed and no premium end, premiums can't run past it: "End not printed" adds nothing there
           (TE2 round 48 #7: one-year and employer-paid policies). Without a cover end it stays. */}
-      {(p.premiumsEnd || p.premiumTerm || !p.endsOn) && <div><dt>Premiums</dt><dd>{p.premiumsEnd ? `Stop ${p.premiumsEnd.onText}${p.premiumsEnd.age != null ? ` (age ${p.premiumsEnd.age})` : ""}` : p.premiumTerm ? termWords(p.premiumTerm) : "End not printed"}</dd></div>}
+      {(p.premiumsEnd || p.premiumTerm || (!p.endsOn && !p.lapsed)) && <div><dt>Premiums</dt><dd>{p.premiumsEnd ? `Stop ${p.premiumsEnd.onText}${p.premiumsEnd.age != null ? ` (age ${p.premiumsEnd.age})` : ""}` : p.premiumTerm ? termWords(p.premiumTerm) : "End not printed"}</dd></div>}
       {p.matures && <div><dt>Matures</dt><dd>{p.matures.onText}{p.matures.age != null ? ` (age ${p.matures.age})` : ""}</dd></div>}
     </dl>
     {!!p.values.length && <details className="life-values"><summary>Values the documents print ({p.values.length})</summary><div className="life-table-wrap"><table className="life-table values">
@@ -173,6 +174,7 @@ function termWords(t: string): string {
   return /^\d+$/.test(t.trim()) ? `Term: ${t.trim()} (the document gives no unit)` : `Term as printed: ${t}`;
 }
 function endWords(p: LifePolicy): string {
+  if (!p.endsOn && p.lapsed) return `${p.lapsed}, as printed`;
   if (!p.endsOn && p.lifeTerm) return `${p.lifeTerm}, as printed`;
   if (!p.endsOn && p.renewsYearly) return `${p.renewsYearly}, as printed`;
   if (!p.endsOn) return p.state === "renewed" ? "Renewed; new end date not printed" : "End not printed";
