@@ -3,11 +3,11 @@
  * which page to bring, never only that no premium was found. Pure; no database or model. */
 
 /** A premium line pointing to another page: "Premium …: see page 3", "premium details are on page 3", "premium (page 3)". */
-import { OF_WORD, PAGE_WORD } from "@/lib/documents/page-of";
+import { OF_SEP, PAGE_WORD } from "@/lib/documents/page-of";
 
 const POINTS_TO = /\bpremium[^\n]{0,60}?(?:\bsee\s+page|\bon\s+page|\(\s*page)\s+(\d{1,3})\b(?!\s*(?:of\s+(?:the|your)\s+\w|in\s+the\b))/i;
 /** The document's own count of its pages: "Page 1 of 3", "Página 1 de 3", "Seite 1 von 3" (lib/documents/page-of.ts). */
-const PAGE_OF = new RegExp(String.raw`\b${PAGE_WORD}\s+(\d{1,3})\s+${OF_WORD}\s+(\d{1,3})\b`, "gi");
+const PAGE_OF = new RegExp(String.raw`\b${PAGE_WORD}\s+(\d{1,3})${OF_SEP}(\d{1,3})\b`, "gi");
 
 /** The page number the premium is printed on, when the stored pages point to it, it is not among them, and the document's
  * own "Page x of N" says it has that many pages. Null otherwise (one rule fails closed: no page count, no pointer, the page

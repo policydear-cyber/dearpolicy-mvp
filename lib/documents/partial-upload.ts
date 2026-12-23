@@ -10,7 +10,7 @@ export type PartialPage = { page: number; of: number };
  * regexp_match(..., 'i')): it ends its line ("Marlowe Shield Plus | Page 2 of 4"), and the line is no contents entry or
  * cross-reference ("Definitions ........ Page 5 of 40", "see page 3 of 12", "véase página 3 de 12"; Critic on PR 1065). Page and
  * "of" in the languages of lib/documents/page-of.ts ("Página 2 de 4", "Seite 2 von 4"; TE2 round 77 #3). */
-export const PAGE_MARK_SQL = "(?:^|\\n)(?![^\\n]*(?:\\.\\.|\\m(?:see|read|refer|contents|continued|ver|v[ée]ase|consulte|voir|siehe|vedi|lihat|zie)\\M))[^\\n]*?\\m" + PAGE_WORD + "[ \\t]+(\\d{1,3})[ \\t]*(?:" + OF_WORD + "|/)[ \\t]*(\\d{1,3})[ \\t\\r]*(?:\\n|$)";
+export const PAGE_MARK_SQL = "(?:^|\\n)(?![^\\n]*(?:\\.\\.|\\m(?:see|read|refer|contents|continued|ver|v[ée]ase|consulte|voir|siehe|vedi|lihat|zie|bkz|bak[ıi]n[ıi]z|patrz|zob)\\M))[^\\n]*?\\m" + PAGE_WORD + "[ \\t]+(\\d{1,3})[ \\t]*(?:" + OF_WORD + "|/)[ \\t]*(\\d{1,3})[ \\t\\r]*(?:\\n|$)";
 
 export function partialPage(mark: readonly (string | null)[] | null | undefined, personalCoverConfirmed: boolean): PartialPage | null {
   if (personalCoverConfirmed || !mark || mark.length < 2) return null;

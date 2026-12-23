@@ -68,6 +68,12 @@ async function main() {
       const s = await summarisePremiums(id, eli);
       assert.match(s.note ?? "", /The total leaves out Escolar Seguro: no premium could be confirmed, and only page 1 of 3 is on file\./, s.note ?? "");
     });
+    const elf = await person("Elf Ferreira", "child");
+    await doc(elf, "Okul Güvence", "OG-2210", ["OKUL GÜVENCE\nPoliçe no: OG-2210\nSigortalı: Elf Ferreira\nSayfa 1 / 3"]);
+    await test("a Turkish copy that stops at page 1 of 3 (slash form) says which page is on file (TE2 round 78 #4)", async () => {
+      const s = await summarisePremiums(id, elf);
+      assert.match(s.note ?? "", /The total leaves out Okul Güvence: no premium could be confirmed, and only page 1 of 3 is on file\./, s.note ?? "");
+    });
   } finally {
     for (const t of ["premium_records", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);
     await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined);
