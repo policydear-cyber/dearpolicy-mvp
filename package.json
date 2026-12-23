@@ -437,6 +437,7 @@
     "benefits:plan-limit-route-test": "node --import tsx scripts/benefits/plan-limit-route-test.ts",
     "benefits:shared-row-owners-route-test": "node --import tsx scripts/benefits/shared-row-owners-route-test.ts",
     "benefits:condition-owners-route-test": "node --import tsx scripts/benefits/condition-owners-route-test.ts",
+    "benefits:not-listed-route-test": "node --import tsx scripts/benefits/not-listed-route-test.ts",
     "documents:role-on-reread-test": "node --import tsx scripts/documents/role-on-reread-test.ts",
     "policies:plan-cell-name-test": "node --import tsx scripts/policies/plan-cell-name-test.ts",
     "claims:injury-compatibility-test": "node --import tsx scripts/injury-compatibility-regressions.ts",

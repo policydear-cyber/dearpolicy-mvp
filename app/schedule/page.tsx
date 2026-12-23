@@ -8,6 +8,7 @@ import Link from "next/link";
 import { benefitGroupKey,groupHeading } from "@/lib/policies/group-heading";
 import { isCodeName } from "@/lib/policies/document-name";
 import { scheduleGroupId,scheduleJumpEntries } from "@/lib/policies/schedule-jump";
+import { namesInWords } from "@/lib/policies/benefits-not-listed";
 import { useEffect,useMemo,useState } from "react";
 import { StuckDocuments,stuckDocuments,stuckTitle,type ReadingDocument } from "@/components/reading-status";
 import { customerError } from "@/components/customer-text";
@@ -85,6 +86,8 @@ export default function BenefitsPage(){
   const [stillReading,setStillReading]=useState(false);
   /** How many read documents the household has: an empty page with documents on file never asks for an upload. */
   const [readyDocs,setReadyDocs]=useState(0);
+  /** Policy documents with cover on file that give no row on this page: named, so no policy is left out silently. */
+  const [notListed,setNotListed]=useState<{id:string;name:string}[]>([]);
   // Uploads that finished without being read, for the owner's empty page (components/unread-uploads.tsx).
   const unreadUploads=useUnreadUploads((isOwner||!canManageList)&&!loading&&!benefits.length&&!stillReading&&readyDocs===0);
   /** Unread documents that did not get read after a while of waiting: shown
@@ -108,7 +111,7 @@ export default function BenefitsPage(){
       const response=await fetch(`/api/benefits${query}`,{cache:"no-store"});
       const payload=await response.json().catch(()=>({}));
       if(!response.ok||payload.error)throw new Error("load");
-      setBenefits(payload.benefits??[]);setConditions(payload.conditions??[]);setDocKinds(payload.documentKinds??{});setError(false);
+      setBenefits(payload.benefits??[]);setNotListed(Array.isArray(payload.notListed)?payload.notListed:[]);setConditions(payload.conditions??[]);setDocKinds(payload.documentKinds??{});setError(false);
     }catch{setError(true);}
     finally{setLoading(false);}
   }
@@ -202,6 +205,9 @@ export default function BenefitsPage(){
     {(()=>{const jump=loading?[]:scheduleJumpEntries(groups.map(([product,rows])=>({insurer:shownInsurer(rows[0].insurer)??null,heading:groupHeading(groups,product)})),search.trim()!=="");
       return jump.length?<details className="schedule-jump" data-testid="schedule-jump"><summary>Jump to a policy ({jump.length})</summary>
         <ul>{jump.map(j=><li key={j.id}><a className="text-link" href={`#${j.id}`}>{j.insurer?`${j.insurer}: `:""}{j.heading}</a></li>)}</ul></details>:null;})()}
+
+    {!loading&&benefits.length>0&&!search.trim()&&notListed.length>0&&<p className="schedule-not-listed" data-testid="schedule-not-listed">
+      Not listed here: {namesInWords(notListed.map(d=>d.name))}. {notListed.length===1?"Its":"Their"} cover is on <Link className="text-link" href="/ledger">Coverage</Link>, and you can ask about {notListed.length===1?"it":"them"} in Ask DearPolicy.</p>}
 
     {loading?<div className="empty-card" role="status">Loading your benefits…</div>
       :!benefits.length?<div className="empty-card">{stillReading?((readStalled||stuck.length)&&!retrying?"No benefits to show yet.":"Your documents are still being read. You can already ask a question in Ask DearPolicy."):readyDocs>0?<>No benefit details have been listed from your documents yet. <Link className="text-link" href="/coverage">Coverage</Link> shows the cover found in them, and you can ask about any policy in Ask DearPolicy.</>:isOwner&&unreadUploads?<UnreadUploadsLine count={unreadUploads}/>:!canManageList&&unreadUploads?<UnreadUploadsLine count={unreadUploads} member/>:(isOwner||!canManageList)&&unreadUploads===undefined?<>No benefits yet.</>:isOwner?<>No benefits yet. Upload a policy schedule or certificate on <Link className="text-link" href="/policies">Documents</Link>.</>:!canManageList?<>No benefits yet. The household owner can upload a policy schedule or certificate.</>:<>No benefits yet.</>}</div>

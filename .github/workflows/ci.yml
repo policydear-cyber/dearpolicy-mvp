@@ -387,6 +387,8 @@ jobs:
         run: npm run policies:not-fully-read-note-test
       - name: Read again on a locked PDF (refused before anything changes; refused presses don't use the read allowance; PGlite)
         run: npm run documents:reread-locked-test
+      - name: Benefits names a policy with cover on file that gives no benefit row, never leaving it out silently (PGlite)
+        run: npm run benefits:not-listed-route-test
       - name: '"I didn''t renew it" (owner only, own household, refused before the date passes, Home cards and chat follow, Undo; PGlite)'
         run: npm run policies:not-renewed-test
       - name: Premium end dates, maturity dates and illustrated values kept only where printed
