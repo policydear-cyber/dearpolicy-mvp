@@ -118,8 +118,9 @@ function Timeline({ policies, age }: { policies: LifePolicy[]; age: number | nul
   // The same tests as the bars below, so the legend names exactly what is drawn.
   const drawn = {
     paying: policies.some((p) => p.premiumsEnd != null && dayMs(p.premiumsEnd.on) > now),
-    cover: policies.some((p) => p.endsOn != null || !!p.lifeTerm),
-    open: policies.some((p) => p.endsOn == null && !p.lifeTerm),
+    // Only a whole-life term is cover running on; a benefit printed as paid for life says when it pays, not that cover runs.
+    cover: policies.some((p) => p.endsOn != null || p.lifeTerm === "Whole life"),
+    open: policies.some((p) => p.endsOn == null && p.lifeTerm !== "Whole life"),
     mark: policies.some((p) => p.matures != null && dayMs(p.matures.on) > now),
   };
   return <div className="life-timeline">
@@ -130,7 +131,7 @@ function Timeline({ policies, age }: { policies: LifePolicy[]; age: number | nul
       return <li key={p.key}>
         <span className="life-bar-name">{p.name}<small>{endWords(p)}</small></span>
         <span className="life-bar-track" aria-hidden="true">
-          <span className={`life-bar${end == null && !p.lifeTerm ? " open" : ""}`} style={{ width: end == null ? "100%" : pos(end) }} />
+          <span className={`life-bar${end == null && p.lifeTerm !== "Whole life" ? " open" : ""}`} style={{ width: end == null ? "100%" : pos(end) }} />
           {premium != null && premium > now && <span className="life-bar paying" style={{ width: pos(Math.min(premium, end ?? premium)) }} />}
           {matures != null && matures > now && <span className="life-mark" style={{ left: pos(matures) }} />}
         </span>

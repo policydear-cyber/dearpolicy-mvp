@@ -10,6 +10,7 @@ import { waitsForPassword } from "@/lib/documents/upload-problems";
 import { INCOMPLETE_PDF_MESSAGE } from "@/lib/documents/processing-errors";
 import { askExamples } from "@/lib/home/ask-examples";
 import { documentTodoHere, householdTodosHere } from "@/lib/home/unclaimed-here";
+import { uploadedForSomeoneElse } from "@/lib/policies/uploaded-for";
 
 
 type Policy = {
@@ -61,7 +62,7 @@ export function HomeAsk({ memberId, name, viewerIsPerson = false, kinds = [], no
 /** What needs the household on Home, under the cards: a document that couldn't be read, a name to confirm, a claim waiting
  * on them. Nothing when nothing needs them (DC 16 Nov: Home only shows what matters). Built only from GET /api/policies and
  * GET /api/claims, the same data the Documents and Claims pages show. */
-export function HomeAttention({ memberId, family = [] }: { memberId?: string; family?: { id: string; policy_count: number }[] } = {}) {
+export function HomeAttention({ memberId, family = [] }: { memberId?: string; family?: { id: string; policy_count: number; display_name?: string }[] } = {}) {
   const canManage = useCanManageHousehold();
   const [policies, setPolicies] = useState<Policy[] | null>(null);
   const [claims, setClaims] = useState<Claim[] | null>(null);
@@ -81,9 +82,12 @@ export function HomeAttention({ memberId, family = [] }: { memberId?: string; fa
   // A locked PDF only waits for its password: that is its step, never "try again or upload a clearer copy" (TE2 round 31 #2).
   const locked = all.filter((p) => waitsForPassword(p));
   const failed = all.filter((p) => p.processing_status === "failed" && !waitsForPassword(p));
+  // A nameless locked PDF shown on another person's Home (the one the household opens on) says whom it was uploaded for, as
+  // chosen at upload, so it is not read as this person's (TE2 round 90 #4). Never a guess: only the upload's own choice.
+  const lockedFor = locked.length === 1 ? uploadedForSomeoneElse(locked[0], family, memberId) : null;
   // A member can do nothing on Documents for these: the line stays, the link does not (TE2 round 60 #5).
   if (locked.length) items.push({ key: "locked", tone: "warn", href: !canManage ? null : locked.length === 1 ? `/policies#doc-${locked[0].id}` : "/policies", action: "Open",
-    title: locked.length === 1 ? (!locked[0].product_name?.trim() && !locked[0].insurer?.trim() ? "One PDF needs its password" : `“${docName(locked[0])}” needs its password`) : `${locked.length} PDFs need their passwords`,
+    title: locked.length === 1 ? (!locked[0].product_name?.trim() && !locked[0].insurer?.trim() ? `One PDF${lockedFor ? ` uploaded for ${lockedFor}` : ""} needs its password` : `“${docName(locked[0])}” needs its password`) : `${locked.length} PDFs need their passwords`,
     detail: `Answers can’t use ${locked.length === 1 ? "it" : "them"} until ${canManage ? "you enter" : "the household owner enters"} ${locked.length === 1 ? "it" : "them"} on Documents.` });
   if (failed.length) items.push({ key: "failed", tone: "warn", href: !canManage ? null : failed.length === 1 ? `/policies#doc-${failed[0].id}` : "/policies", action: "Open",
     title: failed.length === 1 ? (!failed[0].product_name?.trim() && !failed[0].insurer?.trim() ? `One of ${canManage ? "your" : "the household’s"} documents couldn’t be read` : `“${docName(failed[0])}” couldn’t be read`) : `${failed.length} of ${canManage ? "your" : "the household’s"} documents couldn’t be read`,
