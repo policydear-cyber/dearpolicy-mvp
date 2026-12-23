@@ -827,7 +827,7 @@ async function premiumPointerPages(accountId: string): Promise<Map<string, { pag
 async function employerPaidDocuments(accountId: string): Promise<Map<string, string>> {
   const pages = await query<{ policy_id: string; text: string }>(
     `SELECT policy_id::text AS policy_id,text FROM policy_pages
-      WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* '\\m(employers?|schools?|colleges?|universit(y|ies)|sponsors?|unions?|associations?|clubs?)\\M')
+      WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* '\\m(employers?|schools?|colleges?|universit(y|ies)|sponsors?|unions?|associations?|clubs?|points|credits)\\M')
       ORDER BY policy_id,page_number`, [accountId]);
   const byDoc = new Map<string, string[]>();
   for (const p of pages.rows) byDoc.set(p.policy_id, [...(byDoc.get(p.policy_id) ?? []), p.text]);

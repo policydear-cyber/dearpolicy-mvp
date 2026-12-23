@@ -86,6 +86,13 @@ async function main() {
       assert.equal(s.employerPaidLine, "The cost of Group Hospital and Surgical is printed in points, not money.", JSON.stringify(s));
       assert.equal(s.uploadCanHelp, false);
     });
+    // TE2 on PR 1216: a document the table holds no cover of is read through employerPaidDocuments, whose page prefilter
+    // must find a points page that never says "employer".
+    await test("a points document with no table cover: no upload ask either", async () => {
+      const s = await summarisePremiums(id, ben, { covers: [] as never, today });
+      assert.deepEqual(s.missing, [], JSON.stringify({ missing: s.missing, note: s.note }));
+      assert.equal(s.employerPaidOnly, true, JSON.stringify(s));
+    });
     const topUp = await cert("FB-8820", "FLEXIBLE BENEFITS - ENROLMENT CONFIRMATION\nPolicy no. FB-8820\nInsured: Ana Reed, Ben Reed\nCost: 120 flex points\nAny cost above your points is paid in cash");
     await test("a cost also paid in cash: still asked to upload", async () => {
       const s = await summarisePremiums(id, ana, { covers: [cover(flex, "FB-7710"), cover(topUp, "FB-8820")] as never, today });
