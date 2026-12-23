@@ -157,7 +157,14 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
   const money = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2 });
   // "S$1,646.50, of which S$1,230.00 is payable from MediSave" with no cash line: only the MediSave part is printed; the
   // Premiums page works out the cash part from the premium (premiumSplit), never this note.
-  const ofWhich = !pair && base != null ? lines.map((l) => l.match(/\bof which\s+(?:S\$|SGD)\s?(\d[\d,]*(?:\.\d{1,2})?)[^0-9$]{0,30}?\b(?:from|by|via|using|through)\s+medisave\b/i)).find(Boolean) : null;
+  // MediSave named first: "of which MediSave pays S$410.00", "of which MediSave payable S$410.00", or a bracket on the
+  // premium's own line, "S$612.00 (MediSave: S$410.00)", with no cash part printed (TE2 round 100 #1).
+  const NUM = String.raw`(?:S\$|SGD)\s?(\d[\d,]*(?:\.\d{1,2})?)`;
+  const ofWhichFirst = new RegExp(String.raw`\bof which\s+(?:the\s+)?medisave\b(?:\s+(?:pays|payable|paid|portion|deduction|part|amount|share|component))?(?:\s+is)?\s*:?\s*` + NUM, "i");
+  const bracketed = new RegExp(String.raw`\(\s*medisave\s*(?:pays|payable|portion|deduction|part|amount|share)?\s*:?\s*` + NUM + String.raw`\s*\)`, "i");
+  const baseLine = base == null ? -1 : lines.findIndex((l) => figure(l) === base);
+  const ofWhich = !pair && base != null ? (lines.map((l) => l.match(/\bof which\s+(?:S\$|SGD)\s?(\d[\d,]*(?:\.\d{1,2})?)[^0-9$]{0,30}?\b(?:from|by|via|using|through)\s+medisave\b/i) ?? l.match(ofWhichFirst)).find(Boolean)
+    ?? (baseLine >= 0 && !cashes.length && medisaves.length === 1 ? lines[baseLine].match(bracketed) : null)) : null;
   const ofWhichM = ofWhich ? Number(ofWhich[1].replace(/,/g, "")) : null;
   // "Paid in full from your MediSave Account" printed with no figure, within two lines of the premium's own figure: MediSave
   // pays all of it (TE2 round 90 #1). Only with no other MediSave or cash part printed.
