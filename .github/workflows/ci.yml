@@ -326,6 +326,8 @@ jobs:
         run: npm run documents:takaful-labels-test
       - name: A personal document that fails one personal kind keeps the other when its wording supports it
         run: npm run documents:personal-role-swap-test
+      - name: A cover's benefit card (dental, medical, panel) read as a certificate keeps that kind
+        run: npm run documents:benefit-card-role-test
       - name: Reading failure reason said once reads plural
         run: npm run format:reason-plural-test
       - name: A document that starts on page 2 of 4 says it is part of one
@@ -387,8 +389,12 @@ jobs:
         run: npm run policies:not-fully-read-note-test
       - name: Read again on a locked PDF (refused before anything changes; refused presses don't use the read allowance; PGlite)
         run: npm run documents:reread-locked-test
+      - name: Benefits names a policy with cover on file that gives no benefit row, never leaving it out silently (PGlite)
+        run: npm run benefits:not-listed-route-test
       - name: '"I didn''t renew it" (owner only, own household, refused before the date passes, Home cards and chat follow, Undo; PGlite)'
         run: npm run policies:not-renewed-test
+      - name: An insurer page saying the policy has ended or matured ends it, as printed; a future, conditional or rider end never does
+        run: npm run policies:printed-ended-test
       - name: Premium end dates, maturity dates and illustrated values kept only where printed
         run: npm run benefit-table:term-dates-test
       - name: A document's checked reading is kept in the database, used only for the same reading, pages, names and deploy, and the load works without it

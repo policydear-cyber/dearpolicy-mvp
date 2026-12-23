@@ -69,7 +69,7 @@ function Body({ data }: { data: Payload }) {
   const anyPaying = stages.some((s) => s.paying.length > 0);
   // Nothing on file for this person: an owner whose uploads were not read is told so, with the way to Documents,
   // not asked to upload as if nothing was (new-household score round 3, 15 Dec).
-  const nothingOnFile = !policies.length && !noDates.length && !renewalDue.length && !notRenewed.length;
+  const nothingOnFile = !policies.length && !noDates.length && !renewalDue.length && !notRenewed.length && !(data.ended ?? []).length;
   const role = useHouseholdRole();
   const unread = useUnreadUploads(role !== null && nothingOnFile, { noneRead: true });
   return <>
@@ -78,6 +78,8 @@ function Body({ data }: { data: Payload }) {
       <strong>{i ? "Ended?" : "Renewed?"}</strong> The printed end date of {listOfNames(names)} has passed, so {names.length === 1 ? "it isn't" : "they aren't"} shown here. <Link href={`${home}#policy-dates`}>Answer under Policy dates on Home</Link>
     </div>)}
     {!!notRenewedNames.length && <p className="muted">Not shown: {listOfNames(notRenewedNames)}, which the household said wasn&rsquo;t renewed.</p>}
+    {/* The insurer's own page says it ended or matured (TE2 round 107 #2). */}
+    {(data.ended ?? []).map((e) => <p key={e.name} className="muted" data-testid="life-ended">Not shown: {e.name}, which the insurer&rsquo;s letter says has {e.matured ? "matured" : "ended"}.</p>)}
     {!!endedNames.length && <p className="muted">Not shown: {listOfNames(endedNames)}, which the household said {endedNames.length === 1 ? "has" : "have"} ended.</p>}
     {data.age == null && !!policies.length && <p className="muted">Add {data.member!.name ? `${data.member!.name}’s` : "a"} date of birth in <Link href="/family">Family</Link> to see ages here.</p>}
     {/* Several fold to one line, their names open on a tap (DC 15 Dec: "UI still looks very cluttered"); one stays a line. */}

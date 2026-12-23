@@ -586,6 +586,7 @@ export function titleRoles(pages: Page[], productNames: (string | null | undefin
   if (/\b(?:policy\s+)?schedule\b(?!\s+of\s+benefits)|\bpolicy\s+(?:information\s+page|contract)\b/i.test(t.replace(/\bcertificate\s+and\s+schedule\b/gi, "certificate"))) out.add("personal_schedule");
   return out;
 }
+const COVER_CARD_TITLE = /^(?:[\p{Lu}\d][\p{L}\d&'’.-]*\s+){0,4}?(?:medical|dental|health|healthcare|insurance|takaful|outpatient|out-patient|inpatient|in-patient|hospital(?:isation|ization)?|panel|clinic|gp|specialist|optical|vision|maternity|benefits?|membership)\s+(?:panel\s+)?card(?:\s*[-–—:]\s*[^.!?]{0,40})?$/iu;
 const SUMMARY_SHEET = /\b(?:insurance\s+)?product\s+information\s+document\b|\bkey\s+(?:facts|information\s+document)\b|\bproduct\s+disclosure\s+(?:sheet|statement)\b/i;
 const CERTIFICATE_HEADING = /(?<!\b(?:medical|birth|death|marriage|doctor['’]?s?|discharge|vaccination|completion|tax|share|stock|training|attendance|warranty|ownership|registration)[\s-]+)\bcertificate\b(?!\s+(?:of\s+(?:incapacity|attendance|completion|origin|title|registration)))|\bcertificad[oa]\s+(?:de|do)\s+(?:seguro|cobertura)\b|\bcertificat\s+d['’]assurance\b|\bcertificato\s+(?:di\s+)?assicura\w*|\bversicherungs(?:schein|zertifikat)\b|\bsertifikat\s+(?:asuransi|takaful)\b|(?<![\p{L}])(?:s[iİ]gorta\s+sert[iİ]f[iİ]kas[ıi]|s[iİ]gortas[ıi]\s*[-–—:]\s*sert[iİ]f[iİ]ka|sert[iİ]f[iİ]ka\s+s[iİ]gorta|certyfikat\s+ubezpieczenia|gi[ấa]y\s+ch[ứu]ng\s+nh[ậa]n\s+b[ảa]o\s+hi[ểe]m|πιστοποιητικ[όο]\s+ασφ[άα]λισης|страховой\s+сертификат|сертификат\s+страхования)(?![\p{L}])|(?<![\p{L}])gi[ấa]y\s+ch[ứu]ng\s+nh[ậa]n(?![\p{L}])(?!\s+(?:quy[ềe]n|đăng\s+k[ýy]|t[ốo]t\s+nghi[ệe]p|k[ếe]t\s+h[ôo]n|khai\s+sinh|khai\s+t[ửu]|t[ửu]\s+vong|y\s+t[ếe]|th[ươu]ơng\s+t[íi]ch|s[ứu]c\s+kh[ỏo]e\s+(?:đ[ủu]|kh[áa]m)))/iu;
 // Other languages' insurance certificates ("Certificado de Seguro", "Certificat d'assurance", "Versicherungsschein"; TE2
@@ -640,6 +641,11 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
     const otherKind = [...titled].some((r) => r !== "certificate" && r !== "personal_schedule")
       || (["premium_receipt", "renewal_statement", "annual_statement"] as const).some((r) => ROLE_WORDS[r]!.test(heading));
     if (!otherKind && CERTIFICATE_HEADING.test(heading)) return role;
+    // An employer's or insurer's benefit card ("Group Dental Card", "Medical Card", "Outpatient Panel Card") is the member's
+    // certificate of cover (TE2 round 116 #1: a dental card lost its kind and its Dental tile). Only a short title line that
+    // is the card's name, never a sentence about a card ("Your medical card is enclosed"), and only to keep a certificate
+    // reading: a schedule never loses its kind to it (Critic, PR 1294).
+    if (!otherKind && heading.split("\n").some((l) => COVER_CARD_TITLE.test(l.trim()))) return role;
   }
   const words = ROLE_WORDS[role];
   if (!words) return role;
@@ -685,13 +691,22 @@ export type FactCheckResult = { extraction: PolicyExtraction; dropped: string[] 
  * account anywhere in the text: a paper that is not cover in force keeps no personal kind (Critic, PR 1215). Pure. */
 const SWAP_NEVER = /\b(?:quotations?|quote|proposals?|applications?|declin\w*|cancel\w*|claims?|decisions?|samples?|specimens?|drafts?|illustrations?|statements?\s+of\s+account)\b/i;
 /** A heading naming a retirement, pension or provident-fund statement: not an insurance schedule (Critic LOW, PR 1215).
+ * Nor a request, form, checklist, template, terms, endorsement, replacement, reissue or fee paper, or a "how to" guide,
+ * that names a certificate (Critic LOW, PR 1291).
  * Read on the title line only, so a group life page that mentions a retirement age still swaps (Critic LOW, PR 1227). */
-const SWAP_NEVER_HEADING = /\b(?:retirement|pensions?|provident)\b/i;
+const SWAP_NEVER_HEADING = /\b(?:retirement|pensions?|provident|requests?|forms?|checklists?|templates?|terms|endorsements?|replacements?|reissue[ds]?|fees?|how\s+to)\b/i;
 const SWAP_SENTENCE = String.raw`\b(?:is|are|was|were|has|have|will|enclosed|attached|please|we|you|here)\b`;
 const SENTENCE_WORDS = new RegExp(SWAP_SENTENCE, "i");
 const SWAP_HEADING: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
   personal_schedule: /\b(?:benefits?\s+statement|confirmation\s+of\s+cover(?:age)?|enrol?ment\s+confirmation)\b/i,
-  certificate: /\bcertificate\s+of\s+(?:insurance|cover(?:age)?)\b/i,
+  // "Certificate of Insurance", "Certificate of Travel Insurance", "Travel Insurance Certificate" (TE2 round 112 #1).
+  certificate: /\bcertificate\s+of\s+(?:[a-z-]+\s+){0,2}?(?:insurance|cover(?:age)?|assurance)\b|\b(?:insurance|assurance)\s+certificate\b/i,
+};
+/** "Annual" vetoes a heading only where it names a yearly statement: an annual benefit statement is no schedule of cover
+ * in force, but "Certificate of Insurance - Annual Travel" is an annual multi-trip policy's certificate (TE2 round 112 #1). */
+const SWAP_ANNUAL: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
+  personal_schedule: /\bannual\b/i,
+  certificate: /\bannual\s+(?:benefits?\s+)?(?:statements?|summary|summaries|reports?|reviews?)\b/i,
 };
 export function swapHeadingSays(pages: { text: string }[], to: NonNullable<PolicyExtraction["documentRole"]>): boolean {
   const want = SWAP_HEADING[to];
@@ -699,7 +714,7 @@ export function swapHeadingSays(pages: { text: string }[], to: NonNullable<Polic
   const heading = (pages[0]?.text ?? "").split(/\n+/).map((l) => l.trim()).filter(Boolean).slice(0, 6);
   // A title line, not a sentence about the document: "Your Confirmation of Cover is enclosed" under "Welcome Letter" is a
   // letter (Critic LOW, PR 1215).
-  return heading.some((l) => want.test(l) && !/\bannual\b/i.test(l) && !SWAP_NEVER_HEADING.test(l) && l.split(/\s+/).length <= 12 && !SENTENCE_WORDS.test(l));
+  return heading.some((l) => want.test(l) && !(SWAP_ANNUAL[to]?.test(l) ?? false) && !SWAP_NEVER_HEADING.test(l) && l.split(/\s+/).length <= 12 && !SENTENCE_WORDS.test(l));
 }
 
 export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: { roleFromReader?: boolean; documentTitle?: string | null; householdCurrency?: Map<number, HouseholdPageCurrency> } = {}): FactCheckResult {
