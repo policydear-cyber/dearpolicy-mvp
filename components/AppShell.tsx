@@ -136,11 +136,14 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
   const reviewerArea = pathname.startsWith("/reviewer");
   const signedOutPage = SIGNED_OUT_PATHS.has(pathname);
   const operatorArea = pathname === "/operator" || pathname.startsWith("/operator/");
+  // The admin console (/admin) draws its own navigation after its allow-list check (app/admin/layout.tsx), so a visitor
+  // who isn't an admin sees no admin links; it is never part of a household, so no household menu, plan or currency.
+  const adminArea = pathname === "/admin" || pathname.startsWith("/admin/");
   // Signed-out pages (sign-in, sign-up, password reset) and the page shown
   // after a household is deleted get no app navigation: every link would
   // only bounce to sign-in or fail for want of a household.
   const noNav = signedOutPage || NO_NAV_PATHS.has(pathname);
-  const items: NavItem[] = noNav ? [] : reviewerArea ? [{ href: "/reviewer", label: "Assigned reviews", icon: "claims" }] : operatorArea ? operatorNav : nav;
+  const items: NavItem[] = noNav ? [] : adminArea ? [] : reviewerArea ? [{ href: "/reviewer", label: "Assigned reviews", icon: "claims" }] : operatorArea ? operatorNav : nav;
   const under = (href: string) => pathname === href || pathname.startsWith(href + "/");
   const isActive = (href: string) => {
     const item = items.find((i) => i.href === href);
@@ -174,16 +177,16 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
   if (publicView) return <PublicShell onLearn={pathname.startsWith("/learn")} themeToggle={publicThemeToggle}>{children}</PublicShell>;
   if (authFrame) return <PublicShell onLearn={false} authPage themeToggle={publicThemeToggle}><title>{pageTitle}</title><div className="auth-frame">{children}</div></PublicShell>;
   // The household's plan beside the light/dark switch (components/plan-status.tsx): household pages only.
-  const householdPage = !noNav && !reviewerArea && !operatorArea;
+  const householdPage = !noNav && !reviewerArea && !operatorArea && !adminArea;
   return (
     <PlanProvider enabled={householdPage}>
-    <div className={`app-shell${noNav ? " no-nav" : ""}`}>
+    <div className={`app-shell${noNav || adminArea ? " no-nav" : ""}${adminArea ? " admin-shell" : ""}`}>
       <title>{pageTitle}</title>
       <aside className="sidebar">
         <Link className="brand" href="/" aria-label="DearPolicy home">
           <img className="brand-logo" src="/dearpolicy-logo.png" alt="DearPolicy" width={827} height={161} />
         </Link>
-        <nav className={`nav${noNav ? " nav-empty" : ""}${tabbed ? " nav-tabbed" : ""}`} aria-hidden={noNav || undefined}>
+        <nav className={`nav${noNav || adminArea ? " nav-empty" : ""}${tabbed ? " nav-tabbed" : ""}`} aria-hidden={noNav || adminArea || undefined}>
           {reviewerArea && <div className="eyebrow">Reviewer area</div>}
           {operatorArea && <div className="eyebrow">Operator area</div>}
           {items.map((item) => {
@@ -220,9 +223,9 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
               <p>DearPolicy can&rsquo;t be reached right now. Check your connection, then refresh the page.</p>
             </div>
           )}
-          <div className="privacy-pill" data-tip={hosted ? "Only people in your household can see your documents and questions in DearPolicy." : "Your documents and questions stay on this computer."} tabIndex={0}
+          {!adminArea && <div className="privacy-pill" data-tip={hosted ? "Only people in your household can see your documents and questions in DearPolicy." : "Your documents and questions stay on this computer."} tabIndex={0}
             aria-label={hosted ? "Private to your household. Only people in your household can see your documents and questions in DearPolicy." : "Local-first. Your documents and questions stay on this computer."}>
-            <Icon name="lock" />{hosted ? "Private to your household" : "Local-first"}</div>
+            <Icon name="lock" />{hosted ? "Private to your household" : "Local-first"}</div>}
         </div>
       </aside>
       <main className="main-content">
@@ -235,9 +238,9 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
           </div>
         </div>
         {/* Household pages only; Account settings has its own currency section. */}
-        {!noNav && !reviewerArea && !operatorArea && pathname !== "/household" && <HouseholdCurrencyPrompt key={pathname} />}
+        {householdPage && pathname !== "/household" && <HouseholdCurrencyPrompt key={pathname} />}
         {children}
-        {!noNav && <p className="trust-line mobile-privacy" data-testid="mobile-privacy"><Icon name="lock" />{hosted ? "Private to your household." : "Stays on this computer."}</p>}
+        {!noNav && !adminArea && <p className="trust-line mobile-privacy" data-testid="mobile-privacy"><Icon name="lock" />{hosted ? "Private to your household." : "Stays on this computer."}</p>}
       </main>
     </div>
     </PlanProvider>

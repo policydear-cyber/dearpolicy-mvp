@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { requireAdminOrNotFound } from "@/lib/admin/access";
 import { planAccountDeletion } from "@/lib/admin/account-deletion";
 import { plural, when } from "@/lib/admin/format";
@@ -18,7 +17,6 @@ export default async function AdminAccountsPage({ searchParams }: { searchParams
   return (
     <div className="page admin" data-testid="admin-accounts">
       <header className="page-header compact"><div>
-        <div className="eyebrow"><Link className="text-link" href="/admin">Admin console</Link> · Delete an account</div>
         <h1>Delete an account</h1>
         <p className="lead">Removes the sign-in and every household it owns alone, with their people, documents, readings, chats and stored files.</p>
       </div></header>

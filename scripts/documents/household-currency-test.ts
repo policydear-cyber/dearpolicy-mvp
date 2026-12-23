@@ -230,7 +230,9 @@ async function main() {
     assert.match(prompt, /!data\.activeHouseholdCurrency/);
     assert.doesNotMatch(prompt, /localStorage|sessionStorage|Not now|onDismiss|Remind me/i);
     const shell = read("components/AppShell.tsx");
-    assert.match(shell, /!noNav && !reviewerArea && !operatorArea && pathname !== "\/household" && <HouseholdCurrencyPrompt/);
+    // Household pages only: never the sign-in, reviewer, operator or admin areas, and not Account settings (its own section).
+    assert.match(shell, /const householdPage = !noNav && !reviewerArea && !operatorArea && !adminArea;/);
+    assert.match(shell, /\{householdPage && pathname !== "\/household" && <HouseholdCurrencyPrompt/);
   });
 
   // Test engineer F1: glued, dotted and header forms name the currency; "Premium $500" stays a bare dollar.

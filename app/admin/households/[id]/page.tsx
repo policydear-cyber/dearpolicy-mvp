@@ -52,7 +52,7 @@ export default async function AdminHouseholdPage({ params }: { params: Promise<{
   return (
     <div className="page admin" data-testid="admin-household">
       <header className="page-header compact"><div>
-        <div className="eyebrow"><Link className="text-link" href="/admin">Admin console</Link> · Household {shortId(household.id)}</div>
+        <div className="eyebrow"><Link className="text-link" href="/admin">Overview</Link> · Household {shortId(household.id)}</div>
         <h1>{household.name || "Unnamed household"}</h1>
         <p className="lead">Created {when(household.createdAt)}. Document contents, file names and chats are not shown here.</p>
       </div></header>
