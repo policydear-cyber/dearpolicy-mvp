@@ -38,6 +38,10 @@ assert.deepEqual(role("Draft Certificate of Insurance", "personal_schedule"), [n
 assert.deepEqual(role("Welcome Letter\nYour Confirmation of Cover is enclosed", "certificate"), [null, true]); n++;
 assert.deepEqual(role("Retirement Benefit Statement", "certificate"), [null, true]); n++;
 assert.deepEqual(role("Provident Fund - Member Benefit Statement", "certificate"), [null, true]); n++;
+// Critic LOWs on PR 1227: "Your Benefit Statement" is a title, and a retirement age in the body is no pension statement.
+assert.deepEqual(role("Your Benefit Statement", "certificate"), ["personal_schedule", false]); n++;
+{ const out = factCheckExtraction(reading("certificate"), [{ pageNumber: 1, text: "Harbourline Insurance (fictitious)\nGroup Term Life - Benefit Statement" + BODY + "\nCover ceases at the normal retirement age of 65." }], { roleFromReader: true });
+  assert.equal(out.extraction.documentRole, "personal_schedule"); n++; }
 // With no particulars printed, neither personal kind fits.
 const bare = factCheckExtraction(reading("certificate"), [{ pageNumber: 1, text: "Harbourline Insurance (fictitious)\nConfirmation of Cover\nDeath benefit: 36 x monthly salary" }], { roleFromReader: true });
 assert.equal(bare.extraction.documentRole, null); n++;
