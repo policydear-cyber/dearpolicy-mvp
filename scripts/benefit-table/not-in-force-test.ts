@@ -141,7 +141,7 @@ test("a schedule with every row in force is unchanged: no status, no note, all p
   });
   test("Home route: a tile built only from schedule lines of marked cover is taken back (TE pr725 F3; source pin, the route needs a database)", () => {
     const src = readFileSync("app/api/dashboard/route.ts", "utf8");
-    assert.match(src, /const lines=printedLines\.filter\(l=>!lineNotInForce\(category,l\.documentIds,person\?\.rows\?\?\[\],person\?\.name,l\.amount,l\.currency\)\);/);
+    assert.match(src, /const lines=printedLines\.filter\(l=>!lineNotInForce\(category,l\.documentIds,person\?\.rows\?\?\[\],person\?\.name,l\.amount,l\.currency,l\.evidence\)\);/);
     assert.match(src, /if\(printedLines\.length&&!lines\.length&&!rows\.length\)\{coverageMap\.delete\(category\);sources\.delete\(category\);\}/);
     assert.match(src, /const held=\(person\?\.covers\?\?\[\]\)\.filter\(c=>!c\.notInForce\)\.map\(/);
   });
@@ -176,8 +176,38 @@ test("a schedule with every row in force is unchanged: no status, no note, all p
     assert.equal(lineNotInForce("Personal Accident", ["flexi"], [row("Accidental Death Benefit", 50000), riderDeath], null, 100000, "USD"), false, "another currency");
     assert.equal(lineNotInForce("Personal Accident", ["flexi"], [row("Accidental Death Benefit", 50000), riderDeath], null, 100000, "SGD"), true, "same currency");
     const page = readFileSync("app/api/coverage/route.ts", "utf8");
-    assert.match(page, /seen\.lineGone=\(documentId,amount,currency\)=>lineNotInForce\(category,\[documentId\],person\?\.rows\?\?\[\],person\?\.name,amount,currency\);/);
-    assert.match(page, /\.filter\(r=>!seen\.lineGone\?\.\(r\.policy_id,r\.amount==null\?null:Number\(r\.amount\),r\.currency\)\)/);
+    assert.match(page, /seen\.lineGone=\(documentId,amount,currency,evidence\)=>lineNotInForce\(category,\[documentId\],person\?\.rows\?\?\[\],person\?\.name,amount,currency,evidence\);/);
+    assert.match(page, /\.filter\(r=>!seen\.lineGone\?\.\(r\.policy_id,r\.amount==null\?null:Number\(r\.amount\),r\.currency,r\.evidence_text\)\)/);
+  });
+  test("Home and its cover page: a line read from a marked row's own printed words is left out, whatever kind the row was read under (live recheck 23 Dec, PR 1218)", () => {
+    // One schedule: the plan in force, and two riders printed "Manual Lapse" whose names carry no spaces or no kind word,
+    // so the table reads them under no kind; the stored lines quote their rows.
+    const row = (benefit: string, amount: number, excerpt: string, notInForce?: string) => ({ benefit, section: null, pays: "amount", figure: { kind: "printed", amount, unit: "lump_sum" },
+      qualifier: null, fromDay: null, maxDays: null, conditions: [], product: "Harbour Flexi Protect", cover: benefit, plan: null,
+      source: { documentId: "flexi", excerpt }, ...(notInForce ? { notInForce } : {}) }) as never;
+    const rows = [row("Harbour Flexi Protect Sum Assured", 13500, "Harbour Flexi Protect In Force 13,500.00 101.95 0.00"),
+      row("AccidentDeath&DismembermentIII Sum Assured", 10000, "AccidentDeath&DismembermentIII Manual Lapse 10,000.00 1.53 23-Nov-2013 23-Nov-2038", "Manual Lapse"),
+      row("Medical Reimbursement III Sum Assured", 1000, "Medical Reimbursement III Manual Lapse 1,000.00 2.13 23-Nov-2013 23-Nov-2038", "Manual Lapse")];
+    const pa = "AccidentDeath&DismembermentIII\tManual Lapse\t10,000.00", op = "Medical Reimbursement III\tManual Lapse\t1,000.00";
+    assert.equal(lineNotInForce("Personal Accident", ["flexi"], rows, null, 10000, "SGD"), false, "control: without its words, the fail-closed rule keeps it");
+    assert.equal(lineNotInForce("Personal Accident", ["flexi"], rows, null, 10000, "SGD", pa), true);
+    assert.equal(lineNotInForce("Outpatient", ["flexi"], rows, null, 1000, "SGD", op), true);
+    // Never when the quoted row is in force, the figure differs, the words are another document's, or too short to tie.
+    const plain = rows.map((r) => ({ ...(r as object), notInForce: undefined })) as never[];
+    assert.equal(lineNotInForce("Personal Accident", ["flexi"], plain, null, 10000, "SGD", pa), false, "no status");
+    assert.equal(lineNotInForce("Personal Accident", ["flexi"], rows, null, 20000, "SGD", pa), false, "another figure");
+    assert.equal(lineNotInForce("Personal Accident", ["other"], rows, null, 10000, "SGD", pa), false, "another document");
+    assert.equal(lineNotInForce("Personal Accident", ["flexi"], rows, null, 10000, "SGD", "10,000.00"), false, "too short to tie");
+    // The same words on a row in force too (a base and a rider printed alike): kept.
+    const alike = [...rows, row("AccidentDeath&DismembermentIII Base", 10000, "AccidentDeath&DismembermentIII Manual Lapse 10,000.00 (base)")];
+    assert.equal(lineNotInForce("Personal Accident", ["flexi"], alike, null, 10000, "SGD", pa), false);
+    // Critic, PR 1231: an excerpt spanning the lines around the rider holds the base line above it; the base line's words
+    // never carry the rider's status, so the base line stays, with or without the base row read.
+    const wide = [row("AccidentDeath&DismembermentIII Sum Assured", 100000, "Accidental Death Benefit 100,000.00\nAccidentDeath&DismembermentIII Manual Lapse 100,000.00", "Manual Lapse")];
+    assert.equal(lineNotInForce("Personal Accident", ["flexi"], wide, null, 100000, "SGD", "Accidental Death Benefit 100,000.00"), false, "base line inside the rider's excerpt");
+    assert.equal(lineNotInForce("Personal Accident", ["flexi"], wide, null, 100000, "SGD", "AccidentDeath&DismembermentIII Manual Lapse 100,000.00"), true, "the rider's own line");
+    // A line quoting the plan's own in-force row: kept.
+    assert.equal(lineNotInForce("Death", ["flexi"], rows, null, 13500, "SGD", "Harbour Flexi Protect\tIn Force\t13,500.00"), false);
   });
   test("Home: a tile's parts no longer name a document whose line was left out; a name a kept line carries stays (TE pr725 LOW2)", () => {
     const parts = [{ name: "Cash Plan Doc", amount: 100 }, { name: "Cash Rider Doc", amount: null }];

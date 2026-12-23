@@ -464,6 +464,7 @@
     "policies:bare-dollar-premium-test": "node --import tsx scripts/policies/bare-dollar-premium-test.ts",
     "policies:renewal-paper-date-test": "node --import tsx scripts/policies/renewal-paper-date-test.ts",
     "policies:premium-paid-by-test": "node --import tsx scripts/policies/premium-paid-by-test.ts",
+    "policies:dates-pages-on-file-test": "node --import tsx scripts/policies/dates-pages-on-file-test.ts",
     "documents:no-guessed-cover-test": "node --import tsx scripts/documents/no-guessed-cover-test.ts",
     "documents:found-line-table-test": "node --import tsx scripts/documents/found-line-table-test.ts",
     "chat:deferred-period-test": "node --import tsx scripts/chat/deferred-period-test.ts",
