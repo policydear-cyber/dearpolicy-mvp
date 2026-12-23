@@ -228,6 +228,7 @@
     "home:waiting-for-person-test": "node --import tsx scripts/home/waiting-for-person-test.ts",
     "home:named-waiting-test": "node --import tsx scripts/home/named-waiting-test.ts",
     "schedule:retry-outcome-test": "node --import tsx scripts/schedule/retry-outcome-test.ts",
+    "schedule:read-again-owner-only-test": "node --import tsx scripts/schedule/read-again-owner-only-test.ts",
     "documents:review-note-test": "node --import tsx scripts/documents/review-note-test.ts",
     "documents:printed-insurer-test": "node --import tsx scripts/documents/printed-insurer-test.ts",
     "documents:asks-reread-test": "node --import tsx scripts/documents/asks-reread-test.ts",

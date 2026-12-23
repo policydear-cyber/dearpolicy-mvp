@@ -423,6 +423,8 @@ jobs:
         run: npm run home:named-waiting-test
       - name: Benefits page Try again says what it did
         run: npm run schedule:retry-outcome-test
+      - name: Reading a document's benefits again is the household owner's (a member gets 403)
+        run: npm run schedule:read-again-owner-only-test
       - name: Documents Read again shows when the card asks for it
         run: npm run documents:asks-reread-test
 
