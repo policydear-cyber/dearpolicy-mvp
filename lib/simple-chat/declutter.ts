@@ -84,6 +84,21 @@ type Declutterable = { summary?: string; bottomLine?: string | null; details?: s
  * a claim form" or a quoted line to say on the phone is the household's own step (TE2 #891 D1). */
 export const ASKS_DEARPOLICY = /^\s*(?:please\s+)?(?:(?:tell|let|give|show|send)\s+me\b|share\b[^.!?“”\"]*\bwith\s+me\b)/i;
 
+/** A step asking whether a cover is still in force ("Ask Prudential whether her accident cover is still in force before
+ * claiming on it"). Every policy on file is taken as in force unless its own schedule prints otherwise (DC, 31 Oct), and a
+ * cover its schedule marks so is already named as not counted, so the step only adds doubt (live pass 23 Dec). */
+export const IN_FORCE_CHECK_STEP = /\b(?:whether|if|that)\b[^.!?]*\b(?:is|are|remains?|was|were)\s+(?:still\s+)?(?:in force|active)\b/i;
+/** A question about a policy's status, where such a step is part of the answer. */
+const ASKS_STATUS = /\b(?:in force|laps(?:e[ds]?|ing)|active|valid|still (?:covered|current)|ended|expired?|grace period|reinstat\w*|cancel+ed|terminated|renew\w*)\b/i;
+/** Takes such steps out of an answer in place, unless the question asks about status. Returns the sentences taken out. */
+export function withoutInForceCheck(answer: { nextSteps?: string[] }, message: string): string[] {
+  if (!answer.nextSteps?.length || ASKS_STATUS.test(message)) return [];
+  const removed: string[] = [];
+  answer.nextSteps = answer.nextSteps.map((n) => sentencesOf(n).filter((x) => { const hit = IN_FORCE_CHECK_STEP.test(x); if (hit) removed.push(x); return !hit; }).join(" "))
+    .filter((d) => d.trim());
+  return removed;
+}
+
 /** Takes the narration out of an answer in place. Returns the sentences taken out (for the turn's report). */
 export function declutterAnswer(answer: Declutterable): string[] {
   const removed: string[] = [];

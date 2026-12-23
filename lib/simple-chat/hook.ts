@@ -37,7 +37,7 @@ import { randomUUID } from "node:crypto";
 import { SUPERSEDED_NOTICE, supersededAnswerIds } from "@/lib/chat/stale-answers";
 import { resolveSubjects, subjectsNote, supersededBy, unknownPersonAnswer, type Subjects } from "./subjects";
 import { docLabel, matchMember, membersNamedIn, stayDaysSaid } from "./verify";
-import { declutterAnswer } from "./declutter";
+import { declutterAnswer, withoutInForceCheck } from "./declutter";
 import { dropQuoteFragments, tablesFromPrintedRows } from "./printed-table";
 import { listFromBottomLine } from "./lead-list";
 import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
@@ -593,6 +593,7 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
   // introduction to nothing (Critic #546 LOW-3; the same rule as after the checks).
   if (fragments.length && !(answer.statements ?? []).length && INTRODUCES.test(answer.bottomLine ?? answer.summary ?? "")) answer.statements = [{ id: "nothing-shown", kind: "uncertainty", text: NOTHING_SHOWN, fullText: NOTHING_SHOWN, conditions: [] }];
   report.sentencesLeftOut.push(...declutterAnswer(answer));
+  report.sentencesLeftOut.push(...withoutInForceCheck(answer, message));
   mark("tidy");
   // An overview's bottom line that names three or more things becomes its subject and a list (DC, 18 Nov 2026).
   report.sentencesLeftOut.push(...listFromBottomLine(answer, { names: household.members.map((m) => m.name), aboutDocuments: aboutLibrary(message),
