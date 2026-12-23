@@ -1400,6 +1400,19 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
       const st = statements[i] as { kind?: unknown; text?: unknown; row?: unknown };
       if ((st.kind === "fact" || st.kind === "uncertainty") && !(typeof st.row === "string" && st.row.trim()) && typeof st.text === "string" && weighs(st.text)) statements.splice(i, 1);
     }
+    // The opening too: a sentence that says the documents print the fracture amount differently, naming no kind but the one
+    // settled and no other member, brings the settled doubt back above the one amount shown (live recheck 23 Dec of #1261:
+    // "The two Singlife documents list the fracture amount differently." above S$1,250 alone). Only that sentence; never
+    // the whole opening.
+    const j = json as { bottomLine?: unknown };
+    if (typeof j.bottomLine === "string") {
+      const listsApart = (t: string) => /\bfractur/i.test(t) && /\b(?:differently|differ|differs|different\s+(?:amounts?|figures?))\b/i.test(t)
+        && [...namedKinds(t)].every((k) => settled.has(k))
+        && !membersNamedIn({ ...household, members: household.members.filter((m) => others.includes(m.name)) }, t).length;
+      const parts = j.bottomLine.split(/(?<=[.!?])\s+/);
+      const kept = parts.filter((t) => !listsApart(t));
+      if (kept.length && kept.length < parts.length) j.bottomLine = kept.join(" ");
+    }
   }
   if (kindRows.size) {
     const cardRow = new Map<unknown, ChatRow>();
