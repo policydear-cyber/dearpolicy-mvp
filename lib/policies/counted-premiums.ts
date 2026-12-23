@@ -5,6 +5,7 @@
  * Totals are per stated currency (a ringgit premium is not Singapore dollars; RM + £ is no total), and a premium whose
  * record does not state its currency is listed but left out of every total, with a note naming it. No model call.
  */
+import { STILL_READING } from "@/lib/benefit-table/person-reading";
 import { premiumPaidBy } from "@/lib/policies/premium-owner";
 import { firstFourAndMore, summarisePremiums, type PremiumItem, type PremiumSummaryMemo, type TablePremiumCover } from "@/lib/policies/premium-summary";
 import { singaporeDay } from "@/lib/benefit-table/dates";
@@ -13,6 +14,8 @@ import type { ClaimPerson } from "@/lib/claims/person";
 
 export type CountedPremium = PremiumItem & { source: PremiumSourceKind | null };
 export type CountedPremiums = { monthly: number | null; annual: number | null; currency: string | null;
+  /** Policies left out while every document of theirs is still being read (PremiumSummary.reading). */
+  reading?: number;
   totals: { currency: string; monthly: number; annual: number }[]; items: CountedPremium[];
   /** Premiums the record says are paid once (a single trip): listed with their source, never in the monthly or yearly cost. */
   oneOff: CountedPremium[];
@@ -35,7 +38,8 @@ export type CountedPremiums = { monthly: number | null; annual: number | null; c
 
 /** Each person's covers in the household's benefit table (by family member id), or null when the table is not live here. */
 /** `marks`, when given, is filled with where the time went in milliseconds by step (numbers only). */
-export async function tableCoversByMember(accountId: string, marks?: Record<string, number>): Promise<Map<string, TablePremiumCover[]> | null> {
+/** `waiting`, when given, is filled with the ids of documents still being read (person-reading.ts STILL_READING). */
+export async function tableCoversByMember(accountId: string, marks?: Record<string, number>, waiting?: Set<string>): Promise<Map<string, TablePremiumCover[]> | null> {
   let lap = Date.now();
   const mark = (step: string) => { if (marks) { const now = Date.now(); marks[step] = now - lap; lap = now; } };
   const { benefitTableLive, appDb } = await import("@/lib/benefit-table/app");
@@ -45,16 +49,17 @@ export async function tableCoversByMember(accountId: string, marks?: Record<stri
   const { tableFor } = await import("@/lib/benefit-table/service");
   mark("importService");
   const loaded = await tableFor(appDb, accountId, marks);
+  if (waiting) for (const d of loaded.documents) if (STILL_READING.has(d.state)) waiting.add(d.id);
   return new Map(loaded.table.people.map((p) => [p.id, p.covers]));
 }
 
 /** The premiums counted for one person. `tableCovers` is that person's benefit-table covers, or null when the table is not live. */
 /** `memo`, shared across one household's people, reads what they share once. */
-export async function countedPremiums(accountId: string, member: ClaimPerson, tableCovers: TablePremiumCover[] | null, memo?: PremiumSummaryMemo): Promise<CountedPremiums> {
+export async function countedPremiums(accountId: string, member: ClaimPerson, tableCovers: TablePremiumCover[] | null, memo?: PremiumSummaryMemo, waiting?: ReadonlySet<string>): Promise<CountedPremiums> {
   // Every premium component (plan and rider under one policy number), with the MediSave portion added back where the
   // evidence prints it, and the policies with no premium evidence named -- never the rider alone. A policy with no
   // premium record is counted from the premium its own document prints (the benefit table's checked line).
-  const summary = await summarisePremiums(accountId, member, tableCovers ? { covers: tableCovers, today: singaporeDay(new Date()) } : undefined, memo);
+  const summary = await summarisePremiums(accountId, member, tableCovers ? { covers: tableCovers, today: singaporeDay(new Date()), ...(waiting ? { waiting } : {}) } : undefined, memo);
   // Each counted premium says where it was read (a policy schedule, or a payment record by its source document's role;
   // null when not known), so the page names the real source or the neutral "from your documents".
   // Who pays, when the document prints another family member as its policy owner (TE2 round 98 #3); a failed read says nothing.
@@ -73,7 +78,7 @@ export async function countedPremiums(accountId: string, member: ClaimPerson, ta
   // Nothing on file is 0; premiums in two currencies, or none with a stated currency, have no one figure (null).
   const none = !items.length;
   const unstatedNote = unstatedCurrencyNote(unstated, !!summary.note);
-  return { monthly: one?.monthly ?? (none ? 0 : null), annual: one?.annual ?? (none ? 0 : null), currency: one?.currency ?? null, totals: list, items, oneOff: summary.oneOff.map((i) => ({ ...withPayer(i), source: premiumSourceKind(i) })),
+  return { ...(summary.reading ? { reading: summary.reading } : {}), monthly: one?.monthly ?? (none ? 0 : null), annual: one?.annual ?? (none ? 0 : null), currency: one?.currency ?? null, totals: list, items, oneOff: summary.oneOff.map((i) => ({ ...withPayer(i), source: premiumSourceKind(i) })),
     ...(summary.upcoming?.length ? { upcoming: summary.upcoming.map((i) => ({ ...i, source: premiumSourceKind(i) })) } : {}),
     cashAnnual: summary.cashAnnual, medisaveAnnual: summary.medisaveAnnual, missing: summary.missing, countedElsewhere: summary.countedElsewhere ?? [], ...(summary.elsewhereNote ? { elsewhereNote: summary.elsewhereNote } : {}), complete: summary.complete && !unstated.length,
     ...(summary.paidByOthersLine ? { paidByOthersLine: summary.paidByOthersLine } : {}),

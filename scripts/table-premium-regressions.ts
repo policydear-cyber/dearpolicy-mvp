@@ -608,7 +608,7 @@ test("a person whose only premiums the employer pays is told so in one line (TE2
   assert.equal(employerPaidLine(["Group policy no. KG-4410"]), "The employer pays the premium for Group policy no. KG-4410, as its document prints.");
   assert.equal(employerPaidLine(["A", "B", "A"]), "The employer pays the premiums for A and B, as their documents print.");
   const page = readFileSync("app/records/page.tsx", "utf8");
-  assert.ok(page.includes(':p.employerPaidLine?p.employerPaidLine:person.read&&asksToUpload(p)?noPremiumInDocumentsLine(person.display_name,person.read):"No premium found yet."'), "the line stands in for 'no total yet'");
+  assert.ok(page.includes(':p.employerPaidLine?p.employerPaidLine:person.read&&asksToUpload(p)&&!p.reading?noPremiumInDocumentsLine(person.display_name,person.read):"No premium found yet."'), "the line stands in for 'no total yet'");
   assert.ok(page.includes("&&!p.oneOff.length&&!p.employerPaidLine;"), "and it is never dropped as a left-out-only line");
   assert.ok(page.includes("const noteShown=!!note&&!(p.employerPaidLine&&!p.totals.length);") && page.includes("{noteShown&&<LeftOutNote note={note} total={p.totals.length>0} elsewhere={p.elsewhereNote}/>}"), "and the folded note does not say it again");
 });
@@ -623,7 +623,7 @@ test("a person whose premium is counted under someone else is told where once, n
   assert.ok(!page.includes("Shared family payment") && !page.includes("Not linked to a person"));
   const summary = readFileSync("lib/policies/premium-summary.ts", "utf8");
   assert.ok(summary.includes("...(elsewhereNote ? { elsewhereNote } : {})"), "the summary sends that sentence");
-  assert.ok(summary.includes('const note = [missingNote, shortNote, unclearNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;'), "and it is the note's own sentence, word for word");
+  assert.ok(summary.includes('const note = [missingNote, shortNote, unclearNote, readingNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;'), "and it is the note's own sentence, word for word");
 });
 
 test("a premium paid once is explained once for the page, not under each person (TE2 round 53 #4)", () => {
