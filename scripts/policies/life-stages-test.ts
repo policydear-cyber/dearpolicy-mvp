@@ -140,7 +140,7 @@ test("the page's stage table never reads as contradicting itself, and the timeli
   assert.match(page, /const anyPaying = stages\.some\(\(s\) => s\.paying\.length > 0\);/);
   assert.match(page, /\{anyPaying && <th scope="col">Premiums<\/th>\}/);
   assert.match(page, /\{anyPaying && <td data-label="Premiums">/);
-  assert.match(page, /\{\(p\.premiumsEnd \|\| p\.premiumTerm \|\| !p\.endsOn\) && <div><dt>Premiums<\/dt>/);
+  assert.match(page, /\{\(p\.premiumsEnd \|\| p\.premiumTerm \|\| \(!p\.endsOn && !p\.lapsed\)\) && <div><dt>Premiums<\/dt>/);
   // No bare dash for a stage where nothing changes.
   assert.match(page, /<\/li>\)\}<\/ul> : "No change printed"\}<\/td>/);
   assert.doesNotMatch(page, /: "—"\}<\/td>/);
