@@ -4,6 +4,7 @@
  *   node --import tsx scripts/policies/premium-row-test.ts */
 import assert from "node:assert/strict";
 import { premiumRowDetail, premiumSourceCaption, premiumSourceKind } from "@/lib/format/premium-source";
+import { medisaveLine } from "@/lib/format/premium-medisave";
 import { readFileSync } from "node:fs";
 
 let passed = 0; const failures: string[] = [];
@@ -30,6 +31,16 @@ test("a premium read off a certificate says certificate (TE2 r56 #4)", () => {
   assert.equal(premiumSourceKind({ source_role: "premium_receipt", payment_date: "2026-01-02" }), "payment_record");
   assert.equal(premiumSourceCaption(["certificate", "policy_schedule"]), "from your policy schedule and certificate");
   assert.equal(premiumSourceCaption(["certificate", "certificate"]), "from your certificates");
+});
+test("the part paid from MediSave is said under the row, only when the document's split was read (TE2 round 81 #1)", () => {
+  assert.equal(medisaveLine({ medisaveAnnual: 1230, currency: "SGD", currencyStated: true }), "S$1,230 a year of this is paid from MediSave.");
+  assert.equal(medisaveLine({ medisaveAnnual: 1230.5, currency: "SGD", currencyStated: true }), "S$1,230.50 a year of this is paid from MediSave.");
+  assert.equal(medisaveLine({ medisaveAnnual: null, currency: "SGD", currencyStated: true }), null);
+  assert.equal(medisaveLine({ medisaveAnnual: 0, currency: "SGD", currencyStated: true }), null);
+  // A bare "$" is no currency: no figure is said.
+  assert.equal(medisaveLine({ medisaveAnnual: 1230, currency: "SGD", currencyStated: false }), null);
+  const page = readFileSync("app/records/page.tsx", "utf8");
+  assert.ok(page.includes('{!once&&medisaveLine(item)&&<span data-testid="premium-medisave">{medisaveLine(item)}</span>}'));
 });
 test("the table's premiums carry their document's role", () => {
   const src = readFileSync("lib/policies/premium-summary.ts", "utf8");
