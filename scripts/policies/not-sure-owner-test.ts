@@ -85,7 +85,7 @@ test("the upload writes the note only for 'Not sure', parts of a 'Not sure' file
   const dashboard = readFileSync("app/api/dashboard/route.ts", "utf8");
   assert.match(dashboard, /OWNED_BY_MEMBER\("\$2",await readingCacheReady\(\)\)\} AND p\.needs_review/);
   // Home names unowned unfinished uploads once, leaving out those already in "Say whose" (ready, nobody linked).
-  assert.match(dashboard, /unownedNotFullyRead\(accountId,tableDocuments\)\)\.ids\.filter\(\(id\)=>!claimable\.has\(id\)\)/);
+  assert.match(dashboard, /const unownedRead=await unownedNotFullyRead\(accountId,tableDocuments\);\n\s*const unowned=unownedRead\.ids\.filter\(\(id\)=>!claimable\.has\(id\)\)/);
   const notRead = readFileSync("lib/policies/not-fully-read.ts", "utf8");
   assert.match(notRead, /OWNED_BY_MEMBER\("\$2", cache\)/);
 });
