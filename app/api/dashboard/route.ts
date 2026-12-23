@@ -64,7 +64,7 @@ export async function GET(request:NextRequest){
       await seedLedger(accountId);
     }catch(error){console.warn("Background coverage-ledger read failed:",error instanceof Error?error.message:error);}
   });
-  const familyResult=await query<{id:string;display_name:string;relationship:string;policy_count:number;cover_count:number;application_count:number}>(FAMILY_WITH_COUNTS_SQL(),[accountId]);
+  const familyResult=await query<{id:string;display_name:string;preferred_name:string|null;relationship:string;policy_count:number;cover_count:number;application_count:number}>(FAMILY_WITH_COUNTS_SQL(),[accountId]);
   const requested=url.searchParams.get("familyMemberId");
   // With no person asked for, Home opens on the owner, unless the owner has no document on file and someone else does:
   // then on the first person with one, so a household whose papers cover only a spouse or parent does not open on
@@ -273,7 +273,7 @@ export async function GET(request:NextRequest){
   const categories=COVERAGE_CATEGORIES.map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,sources:statusOf(category)==="covered"?[...(sources.get(category)?.values()??[])]:[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
 
   // The premiums Home counts, from the same computation Payments shows (lib/policies/counted-premiums.ts).
-  const premiums=await countedPremiums(accountId,{id:active.id,display_name:active.display_name,preferred_name:null,relationship:active.relationship},tableCovers);
+  const premiums=await countedPremiums(accountId,{id:active.id,display_name:active.display_name,preferred_name:active.preferred_name,relationship:active.relationship},tableCovers);
   const premiumItems=premiums.items;
 
   // A name printed on a household document that may be this person's and waits for the owner to say who it is (TE2 round

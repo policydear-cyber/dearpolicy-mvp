@@ -64,3 +64,10 @@ test("the first steps don't assume a family (TE2 round 99 #1)", () => {
   assert.doesNotMatch(signup, /Your family shares one household/);
   assert.match(signup, /or your own name\. You can change it later\./);
 });
+
+test("Home names the person shown by the name they go by (TE2 round 100 #4: \"Muthu Krishnan s/o Ramasamy's protection\" with \"Muthu\" set)", () => {
+  const home = readFileSync("app/page.tsx", "utf8");
+  assert.match(home, /const name=active\?\(active\.preferred_name\?\.trim\(\)\|\|active\.display_name\):null;/);
+  assert.match(readFileSync("lib/family/opening-person.ts", "utf8"), /SELECT f\.id,f\.display_name,f\.preferred_name,f\.relationship,/);
+  assert.match(home, /<b>\{m\.display_name\}<\/b>/, "the person picker keeps the full name");
+});
