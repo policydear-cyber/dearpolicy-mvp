@@ -138,8 +138,10 @@ export default function RecordsPage() {
       {peopleFailed && <div className="alert error" role="alert">What your cover costs could not be loaded. Please refresh the page in a moment.</div>}
       {!people && !peopleFailed && <div className="empty-card" role="status">Loading what your cover costs…{slow?" Still working. This is taking longer than usual.":""}</div>}
       {!allEmpty&&people?.map((person)=><PersonPremiums person={person} step={role} people={people} unownedLocked={unownedLocked} key={person.id}/>)}
-      {/* Said once for the page, not under each person with a premium paid once (TE2 round 53 #4). */}
-      {!allEmpty&&people?.some(person=>person.premiums.oneOff.length>0)&&<p className="note" data-testid="premiums-once-note">A premium paid once is listed but not counted in the monthly or yearly cost.</p>}
+      {/* Said once for the page, not under each person with a premium paid once (TE2 round 53 #4). A person whose only
+          premiums are paid once is told so in their own line ("No monthly or yearly total: …"), so the page note is for a
+          one-off listed beside premiums that are counted (TE2 round 86 #4: two lines saying the same). */}
+      {!allEmpty&&people?.some(person=>person.premiums.oneOff.length>0&&(person.premiums.totals.length>0||person.premiums.items.length>0||!!person.premiums.countedElsewhere?.length))&&<p className="note" data-testid="premiums-once-note">A premium paid once is listed but not counted in the monthly or yearly cost.</p>}
       {!allEmpty&&people?.some(person=>spreadsOverYear(person.premiums))&&<p className="note" data-testid="premiums-spread-note">Premiums not paid monthly are spread over 12 months in the monthly total.</p>}
       {/* Nobody has a premium on file yet (a new household): the next step is said once, not under each person. */}
       {/* Nobody has a premium on file yet (a new household): one card says so and gives the next step once, instead of a

@@ -115,7 +115,7 @@ test("The waiting panel speaks to an owner or a member only once the server conf
   // Ask reads an unlinked document too (lib/simple-chat/library.ts LINKED_TO_NOBODY): never "DearPolicy doesn't use it" (TE2 round 50 #4).
   assert.doesNotMatch(lead, /doesn&rsquo;t use/);
   assert.doesNotMatch(lead, /canManage/);
-  assert.match(home, /\{isOwner&&<p className="unclaimed-more">/, "the Documents hint only for a confirmed owner");
+  assert.match(home, /\{isOwner&&\(data\?\.family\?\.length\?\?0\)>1&&<p className="unclaimed-more">/, "the Documents hint only for a confirmed owner, and only with more than one person to choose (TE2 round 87 #1)");
 });
 
 test("A member reads who can upload for a person with nothing on file, with no upload button (TE2 round 31)", () => {
