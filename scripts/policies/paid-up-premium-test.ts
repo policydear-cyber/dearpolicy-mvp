@@ -100,8 +100,16 @@ async function main() {
     await policy("Whole Life With Profits", "SM-7704421", old("SM-7704421"), 286.5, ong);
     await test("A1 premiums payable to age 65, the life assured is 90: left out and said to be", async () => {
       const s = await summarisePremiums(id, moi);
-      assert.equal(s.annual, 0, JSON.stringify(s.items.map((i) => i.amount)));
-      assert.match(s.note ?? "", /Whole Life With Profits.*paid up/, s.note ?? "");
+      assert.ok(!s.items.some((i) => i.product_name === "Whole Life With Profits"), JSON.stringify(s.items.map((i) => i.product_name)));
+      assert.match(s.note ?? "", /Whole Life With Profits: its premiums stopped at the age its document prints/, s.note ?? "");
+      assert.equal(s.recordCurrencies && Object.values(s.recordCurrencies)[0], "SGD", "Payment records keeps the left-out record's currency");
+    });
+    // A policy linked to two people, one past 65 and one not: whose age is meant is not known, so it is still counted.
+    const two = await policy("Whole Life With Profits Joint", "SM-7704422", old("SM-7704422"), 286.5, moi);
+    await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [two, lim.id, id]);
+    await test("A2b CONTROL: two people linked, one under the age: still counted", async () => {
+      const s = await summarisePremiums(id, moi);
+      assert.ok(s.items.some((i) => i.product_name === "Whole Life With Profits Joint"), JSON.stringify(s.items.map((i) => i.product_name)));
     });
     await test("A2 CONTROLS: not yet 65, or no date of birth on record: still counted", async () => {
       for (const who of [lim, ong]) { const s = await summarisePremiums(id, who); assert.equal(Math.round(s.annual * 100) / 100, 286.5, who.display_name); }
