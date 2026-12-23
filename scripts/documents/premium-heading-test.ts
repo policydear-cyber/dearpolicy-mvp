@@ -123,3 +123,22 @@ test("a statement's unnumbered premium and a receipt's numbered one for the same
   // Two unnumbered rows of the plan on the statement (a plan and its rider under one name): nothing is folded.
   assert.equal(summariseRecords([receipt, statement, rec("s2", "doc-statement2", {})]).length, 3, "not certain which");
 });
+
+// Critic on #1245: what the policy pays out (a bonus, dividend, interest, rebate, coupon, maturity amount) is never a premium
+// row under a premium heading; the plan's own premium row still is.
+test("a bonus, dividend or interest row under a premium heading is no premium", () => {
+  for (const row of ["Reversionary bonus: S$1,240.00", "Cash dividend SGD 320", "Interest credited: S$45.10", "Premium rebate S$50.00", "Annual coupon S$600", "Maturity amount: S$20,000"])
+    for (const head of ["Premium table (annual):", "Premiums paid in 2026:"]) assert.equal(underPremiumHeading([head, row], 1), false, `${head} / ${row}`);
+  assert.equal(underPremiumHeading(["Premiums paid in 2026:", "Basic plan EduSaver: S$1,200.00"], 1), true);
+  // The same words inside a plan's or rider's name are its name (Critic on #1248).
+  for (const row of ["Bonus plan premium S$745.20", "Maturity Plan: S$745.20", "Dividend Saver Plan S$745.20", "Coupon Saver Plan S$745.20", "Interest-free plan premium S$300", "Interest Rider S$50", "Rebate rider S$50"])
+    assert.equal(underPremiumHeading(["Premium table (annual):", row], 1), true, row);
+  // Only a plan word straight after it makes it a name: "Bonus paid on policy anniversary" is still a bonus.
+  for (const row of ["Bonus paid on policy anniversary S$300", "Interest on premiums S$30", "Bonus on plan S$300"])
+    assert.equal(underPremiumHeading(["Premium table (annual):", row], 1), false, row);
+  // TE2 on #1248: a plan named with such a word is a plan, and a payout row does not end the table for the rows after it.
+  for (const row of ["Maturity Plus Saver: S$1,200.00", "Bonus Builder 10: S$900.00", "Dividend Life S$640.00", "Heron Endowment 20 (after loyalty rebate): S$1,960.00"])
+    assert.equal(underPremiumHeading(["Premiums paid in 2026:", row], 1), true, row);
+  assert.equal(underPremiumHeading(["Premiums paid in 2026:", "Reversionary bonus: S$1,180.00", "Heron Saver 15, Ong Jia Hui: S$1,960.00"], 2), true, "the row after a bonus row");
+  assert.equal(underPremiumHeading(["Premiums paid in 2026:", "Reversionary bonus: S$1,180.00", "Heron Saver 15, Ong Jia Hui: S$1,960.00"], 1), false, "the bonus row itself");
+});
