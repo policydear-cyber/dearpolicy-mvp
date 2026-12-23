@@ -80,6 +80,7 @@ const first: [string, string][] = [
   ["of which MediSave payable", "Annual premium S$612.00, of which MediSave payable S$410.00"],
   ["bracket on the premium's line", "Annual premium: S$612.00 (MediSave: S$410.00)"],
   ["the control", "Annual premium S$612.00, of which S$410.00 is paid from MediSave"],
+  ["of which on the next line", "Annual premium S$612.00\nof which MediSave pays S$410.00"],
 ];
 for (const [name, text] of first) {
   const p = premiums(text, 612);
@@ -91,6 +92,10 @@ const firstNone: [string, string][] = [
   ["a MediSave limit after of which", "Annual premium S$612.00, of which MediSave withdrawal limit S$300.00"],
   ["a bracket beside a cash part", "Annual premium: S$612.00 (MediSave: S$410.00)\nCash: S$100.00"],
   ["MediSave pays more than the premium", "Annual premium S$612.00, of which MediSave pays S$700.00"],
+  // Critic on #1255: an "of which" printed under another person's or a rider's premium, either wording.
+  ["a spouse's of which", "Annual premium S$612.00\nSpouse Mary Lim annual premium S$800.00, of which MediSave pays S$300.00"],
+  ["a rider's of which", "Basic plan annual premium S$612.00\nRider premium S$200.00, of which MediSave pays S$50.00"],
+  ["a rider's of which, figure first", "Basic plan annual premium S$612.00\nRider premium S$200.00, of which S$50.00 is paid from MediSave"],
 ];
 for (const [name, text] of firstNone) assert.equal(printedPremiumTable(text, 612).split, null, name);
 console.log(`medisave-split-wordings-test: ${split.length + none.length + whole.length + stillNone.length + first.length + firstNone.length} passed`);
