@@ -265,6 +265,13 @@ test("a schedule with every row in force is unchanged: no status, no note, all p
     const kept = categoryRows("Outpatient", rows, A).concat(categoryRows("Hospitalisation", rows, A)).map((r) => r.benefit);
     assert.ok(!kept.includes("Medical Reimbursement III Sum Assured"), kept.join(", "));
   });
+  test("a wording's table whose condition cell names a lapse or a cancellation is no status (Critic on PR 1247)", () => {
+    const wording = ["SCHEDULE OF FEES AND REFUNDS", "Item\tWhen\tAmount", "Reinstatement fee\tLapsed (within 12 months)\tS$500.00", "Refund of premium\tCancelled (within 14 days)\tS$500.00"].join("\n");
+    const r = { ...reading, covers: [], benefits: [ben("Reinstatement fee", 500, "Reinstatement fee\tLapsed (within 12 months)\tS$500.00"), ben("Refund of premium", 500, "Refund of premium\tCancelled (within 14 days)\tS$500.00")] };
+    const c = checkReading({ id: DOC, name: "Fees.pdf", readable: true, pages: [{ page: 1, text: wording }], people: [A] } as SourceDoc, r as never);
+    assert.ok(c.benefits.length === 2, JSON.stringify(c.benefits.map((b) => b.benefit)));
+    assert.deepEqual(c.benefits.map((b) => b.notInForce ?? null), [null, null]);
+  });
 }
 
 console.log(`benefit-table not in force: ${passed} passed, ${failures.length} failed`);

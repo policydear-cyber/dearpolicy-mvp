@@ -27,7 +27,7 @@ import { CAPPED, ORDINAL_DAY, locateQuote, pageCurrency, scheduleFigure, type Fo
 import type { Household, HouseholdDocument } from "@/lib/simple-chat/library";
 import { moneyCapPrinted, ownRowText, printedOnlyAsCount } from "./own-row";
 import { BASES, DOCUMENT_KINDS, PAYS, PERCENT_OF, PERIODS, type ReadBenefit, type ReadCover, type Reading } from "./reading";
-import { notInForceOnPage } from "./row-status";
+import { notInForceOnPage, printsInForceRow } from "./row-status";
 import { lapseIsFor, lapsedStatus, printedPolicyLapse } from "@/lib/policies/printed-lapse";
 import { rowSectionCode, rowSectionNumber } from "./section-id";
 
@@ -2726,7 +2726,9 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     })() : null;
     const columnMarks = str(b.column) ? headingMarks(pageText(source.page), str(b.column)!) : [];
     const kind = limitKind({ benefit, section: str(b.section), quote: source.excerpt, sentence: at ? quoteSentence(pageText(source.page), at.start, at.end) : null });
-    const rowStatus = notInForceOnPage(pageText(source.page), source.excerpt, [benefit]);
+    // Only on a page whose rows print their own status, as another row's "In Force" shows: a condition cell of a wording's
+    // table ("Lapsed (within 12 months)", "Cancelled (within 14 days)") is never a benefit's status (Critic on PR 1247).
+    const rowStatus = printsInForceRow(pageText(source.page)) ? notInForceOnPage(pageText(source.page), source.excerpt, [benefit]) : null;
     out.benefits.push({ section: str(b.section), column: str(b.column), benefit, pays, value, period, basis, ...(rowStatus ? { notInForce: rowStatus } : {}), asOf: dateOnPage(str(b.asOf), pageText(source.page)),
       percentOf, baseAmount, baseQuote: str(b.baseQuote), cap, capQuote: cap != null ? str(b.capQuote) : null,
       fromDay, maxDays, conditions: kind === "benefit_cap" && !conditions.includes(source.excerpt) ? [...conditions, source.excerpt] : conditions,
