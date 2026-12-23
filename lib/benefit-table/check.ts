@@ -256,6 +256,10 @@ const plainPremiumLineCount = (text: string, takaful: boolean) =>
 /** capSource: where the percentage's printed cap is, next to the row. capUnread: the row's words say it is capped ("up to",
  * "whichever is lesser") but no cap was read and checked, so no amount is worked out for it. */
 export type CheckedBenefit = ReadBenefit & { source: Source; currency: string | null; /** As CheckedCover.fromSettings. */ fromSettings?: boolean; baseSource: Source | null; capSource: Source | null; capUnread: boolean; droppedConditions: string[];
+  /** The words this benefit's own row prints to say it is not in force, read from the page like a cover's (row-status.ts):
+   * a schedule that lists a rider's benefit on a row of its own under an in-force plan ("Medical Reimbursement III  Manual
+   * Lapse  1,000.00", live check 23 Dec) prints that rider's status there, whatever cover the reader tied the row to. */
+  notInForce?: string;
   /** The row is the most paid for several benefits' or policies' claims in total (combinedLimit below), not a benefit. */
   combinedLimit?: boolean;
   /** The row is printed under a heading that names the limits of compensation (LIMITS_HEADING). */
@@ -2722,7 +2726,8 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     })() : null;
     const columnMarks = str(b.column) ? headingMarks(pageText(source.page), str(b.column)!) : [];
     const kind = limitKind({ benefit, section: str(b.section), quote: source.excerpt, sentence: at ? quoteSentence(pageText(source.page), at.start, at.end) : null });
-    out.benefits.push({ section: str(b.section), column: str(b.column), benefit, pays, value, period, basis, asOf: dateOnPage(str(b.asOf), pageText(source.page)),
+    const rowStatus = notInForceOnPage(pageText(source.page), source.excerpt, [benefit]);
+    out.benefits.push({ section: str(b.section), column: str(b.column), benefit, pays, value, period, basis, ...(rowStatus ? { notInForce: rowStatus } : {}), asOf: dateOnPage(str(b.asOf), pageText(source.page)),
       percentOf, baseAmount, baseQuote: str(b.baseQuote), cap, capQuote: cap != null ? str(b.capQuote) : null,
       fromDay, maxDays, conditions: kind === "benefit_cap" && !conditions.includes(source.excerpt) ? [...conditions, source.excerpt] : conditions,
       page: source.page, quote, source, currency, baseSource, capSource, capUnread, droppedConditions, combinedLimit: kind === "combined",
