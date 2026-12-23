@@ -2787,7 +2787,7 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .admin-chips { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 .admin-chips li { padding: 2px var(--sp-2); border-radius: 999px; background: var(--bg-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .admin-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-4); }
-.admin-settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--sp-3); }
+.admin-settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: var(--sp-3); }
 .admin-setting p { margin: var(--sp-1) 0 0; }
 .admin-setting .admin-panel-head { align-items: flex-start; gap: var(--sp-2); }
 .admin-invite-form .admin-note { flex-basis: 100%; margin-top: calc(-1 * var(--sp-2)); }

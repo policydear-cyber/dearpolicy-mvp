@@ -14,6 +14,8 @@ export default async function AdminInvitesPage() {
   const view = await readInvites().catch(() => null);
   const current = view?.invites.filter((i) => !i.removedAt) ?? [];
   const removed = view?.invites.filter((i) => i.removedAt) ?? [];
+  // Sign-ins can't be read on a database without Supabase Auth: then the column is left out rather than "can't tell" on every row.
+  const knowsSignups = current.some((i) => i.accounts != null);
 
   return (
     <div className="page admin" data-testid="admin-invites">
@@ -43,21 +45,21 @@ export default async function AdminInvitesPage() {
             <section className="section" aria-labelledby="list-h">
               <div className="section-heading"><h2 id="list-h">Invited</h2><span className="admin-count">{plural(current.length, "invite")}</span></div>
               <div className="admin-panel admin-table-panel"><div className="admin-table-scroll"><table className="admin-table admin-invite-table" data-testid="admin-invite-list">
-                <thead><tr><th>Invited</th><th>Signed up?</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                <thead><tr><th>Invited</th>{knowsSignups && <th>Signed up?</th>}<th><span className="sr-only">Actions</span></th></tr></thead>
                 <tbody>
                   {current.map((i) => (
                     <tr key={i.entry}>
                       <td className="admin-email">{i.domain ? <>Everyone at <b>{i.entry.slice(1)}</b></> : i.entry}<span className="admin-sub">Invited {when(i.addedAt)}</span></td>
-                      <td className="admin-signed">
+                      {knowsSignups && <td className="admin-signed">
                         {i.accounts == null ? <span className="muted">Can&rsquo;t tell</span>
                           : i.domain ? (i.accounts ? <span className="admin-flag good">{plural(i.accounts, "account")}</span> : <span className="admin-flag info">No one yet</span>)
                           : i.householdId ? <Link className="admin-row-link" href={`/admin/households/${i.householdId}`}>Yes · {shortId(i.householdId)}</Link>
                           : i.accounts ? <span className="admin-flag good">Yes</span> : <span className="admin-flag info">Not yet</span>}
-                      </td>
+                      </td>}
                       <td><RemoveInviteButton entry={i.entry} /></td>
                     </tr>
                   ))}
-                  {!current.length && <tr><td colSpan={3} className="admin-empty-row">No one is invited here yet.</td></tr>}
+                  {!current.length && <tr><td colSpan={knowsSignups ? 3 : 2} className="admin-empty-row">No one is invited here yet.</td></tr>}
                 </tbody>
               </table></div></div>
               <p className="admin-note">Removing an invite stops a new sign-up. Someone who already has an account keeps it; delete the account to remove them.</p>
