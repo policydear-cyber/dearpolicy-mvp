@@ -1,6 +1,7 @@
 "use client";
 
 import { eachPaymentPeriod } from "@/lib/format/premium-each-payment";
+import { oneOffPeriodWords } from "@/lib/format/one-off-period";
 import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -27,7 +28,7 @@ const premiumMoney=(i:CountedPremium,v:number)=>formatMoney(v,i.currencyStated==
 
 function PremiumRow({ item, once }: { item: CountedPremium; once?: boolean }) {
   return <div className="premium-breakdown-row"><div className="payment-brand">{(shownInsurer(item.insurer)??"IN").slice(0,2).toUpperCase()}</div><div><strong>{item.product_name??shownInsurer(item.insurer)??"Insurance policy"}</strong><span>{premiumRowDetail(item)}</span>{!once&&medisaveLine(item)&&<span data-testid="premium-medisave">{medisaveLine(item)}</span>}{item.paidBy&&<span data-testid="premium-paid-by">{item.paidBy}</span>}</div>
-    <div className="premium-breakdown-value">{once?<><strong>{premiumMoney(item,item.amount)}</strong><span>paid once</span></>:eachPaymentPeriod(item)?<><strong>{premiumMoney(item,item.total)}<small> {eachPaymentPeriod(item)}</small></strong><span>{premiumMoney(item,item.annual)} / year</span></>:<><strong>{premiumMoney(item,item.monthly)}<small>/mo</small></strong><span>{premiumMoney(item,item.annual)} / year</span></>}</div></div>;
+    <div className="premium-breakdown-value">{once?<><strong>{premiumMoney(item,item.amount)}</strong><span data-testid="premium-once">{oneOffPeriodWords(item)?`paid once, ${oneOffPeriodWords(item)}`:"paid once"}</span></>:eachPaymentPeriod(item)?<><strong>{premiumMoney(item,item.total)}<small> {eachPaymentPeriod(item)}</small></strong><span>{premiumMoney(item,item.annual)} / year</span></>:<><strong>{premiumMoney(item,item.monthly)}<small>/mo</small></strong><span>{premiumMoney(item,item.annual)} / year</span></>}</div></div>;
 }
 
 // A premium paid monthly gives an exact monthly figure; one paid yearly, quarterly or half-yearly gives its year's

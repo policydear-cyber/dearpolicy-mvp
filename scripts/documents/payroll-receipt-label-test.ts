@@ -43,6 +43,17 @@ ok(() => assert.deepEqual(kept("certificate", cert("Daily room & board S$32.00")
 const receipt = (line: string) => `Harbourline Insurance (fictitious)\nOFFICIAL RECEIPT\nPolicy No: GHS-2207-118\n${line}\nThank you.`;
 for (const line of ["Amount received: S$98.00 on 20 November 2026", "Received with thanks: S$98.00", "Amount: S$98.00 (received 20 November 2026)", "Amount collected: S$98.00", "Amount charged to your card: S$98.00"])
   ok(() => assert.deepEqual(kept("premium_receipt", receipt(line), 98), [98, 1], line));
+// TE2 round 103: a receipt that starts with the taking, or names the money taken, keeps its payment.
+for (const line of ["Received S$98.00 on 02/03/2026 for 01/03/2026 to 28/02/2027", "We have received S$98.00 for your policy.", "Received from Marcus Ong the sum of S$98.00",
+  "Sum received: S$98.00", "S$98.00 received on 02/03/2026", "SGD 98.00 was received on 02/03/2026"])
+  ok(() => assert.deepEqual(kept("premium_receipt", receipt(line), 98), [98, 1], line));
+// The same wording about a claim, a refund, a bill, a fee or a sum insured is still never the premium.
+for (const [line, v] of [["Received your claim for S$98.00", 98], ["Received refund of S$98.00", 98], ["S$4,200.00 hospital bill received", 4200],
+  ["Received: sum assured S$100,000", 100000], ["We have received the admin fee of S$25.00", 25], ["Received S$500.00 excess", 500],
+  ["Received S$5,000.00 on maturity from the insurer", 5000], ["Received S$98.00 as a deposit towards a future policy", 98], ["Received S$98.00 top-up of cash value", 98],
+  ["Received from Marcus Ong the sum of S$100,000.00 assured", 100000], ["Received S$98.00 cheque returned", 98], ["Received S$98.00 bounced", 98], ["Received S$98.00 cheque dishonoured", 98],
+  ["Received S$5,000.00 partial withdrawal", 5000], ["Received S$1,200.00 towards policy loan", 1200], ["Received S$300.00 reinstatement interest", 300]] as const)
+  ok(() => assert.deepEqual(kept("premium_receipt", receipt(line), v), [null, 0], line));
 // Never on a claim letter, never a claim or refund line, even on a receipt.
 ok(() => assert.deepEqual(kept("insurer_letter", "Harbourline Insurance (fictitious)\nClaim outcome\nClaim amount received: S$98.00", 98), [null, 0]));
 ok(() => assert.deepEqual(kept("premium_receipt", receipt("Refund received: S$98.00"), 98), [null, 0]));

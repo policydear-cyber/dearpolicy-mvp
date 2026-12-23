@@ -228,6 +228,8 @@ jobs:
         run: npm run policies:earlier-schedules-test
       - name: A premium printed under a table heading that says "premium" is kept by the fact check
         run: npm run documents:premium-heading-test
+      - name: A premium paid once says the period it is for
+        run: npm run policies:one-off-period-test
       - name: A locked or unreadable document with no known name is not listed as "Document."
         run: npm run documents:bare-name-test
       - name: Inflation-linked unit note
@@ -307,6 +309,8 @@ jobs:
         run: npm run policies:life-stages-test
       - name: Policies named alike
         run: npm run policies:same-name-test
+      - name: Family relationship choices
+        run: npm run family:relationship-options-test
       - name: An end printed as the maturity date is said as maturing (round 98)
         run: npm run policies:maturity-date-test
       - name: Benefits jump list test

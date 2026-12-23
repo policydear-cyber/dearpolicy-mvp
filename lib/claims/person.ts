@@ -321,8 +321,8 @@ export function outsideHouseholdSubject(text: string, family: ClaimPerson[]): { 
 // ---------------------------------------------------------------------------------------------------------------
 export type MemberRelation = "self" | "spouse" | "child" | "step_child" | "child_in_law" | "parent" | "step_parent" | "parent_in_law" | "sibling" | "sibling_in_law" | "grandparent" | "grandchild" | "helper" | "dependant" | "other";
 export type MemberGender = "f" | "m" | null;
-const FEMALE_WORD = /\b(?:mother|mum|mom|wife|daughter|sister|grandmother|grandma|aunt|niece|female|girl|woman)\b/i;
-const MALE_WORD = /\b(?:father|dad|husband|son|brother|grandfather|grandpa|uncle|nephew|male|boy|man)\b/i;
+const FEMALE_WORD = /\b(?:mother|mum|mom|wife|daughter|sister|grandmother|grandma|granddaughter|aunt|niece|female|girl|woman)\b/i;
+const MALE_WORD = /\b(?:father|dad|husband|son|brother|grandfather|grandpa|grandson|uncle|nephew|male|boy|man)\b/i;
 /** The fine relation of a stored member: relationship plus what their notes say ("mother-in-law", "stepson", "helper"). */
 export function memberRelation(relationship: string | null | undefined, notesIn: string | null | undefined, sex?: string | null): { relation: MemberRelation; gender: MemberGender } {
   const rel = (relationship ?? "").toLowerCase().trim(), notes = (notesIn ?? "").toLowerCase();
@@ -344,7 +344,7 @@ export function memberRelation(relationship: string | null | undefined, notesIn:
     if (rel === "parent" || /\bstep[- ]?(?:mother|father|mum|dad|parent)/.test(both)) return { relation: "step_parent", gender: g };
     return { relation: "step_child", gender: g };
   }
-  const map: Record<string, MemberRelation> = { self: "self", spouse: "spouse", wife: "spouse", husband: "spouse", partner: "spouse", child: "child", son: "child", daughter: "child", parent: "parent", mother: "parent", father: "parent", sibling: "sibling", brother: "sibling", sister: "sibling", grandparent: "grandparent", dependant: "dependant", dependent: "dependant" };
+  const map: Record<string, MemberRelation> = { self: "self", spouse: "spouse", wife: "spouse", husband: "spouse", partner: "spouse", child: "child", son: "child", daughter: "child", parent: "parent", mother: "parent", father: "parent", sibling: "sibling", brother: "sibling", sister: "sibling", grandparent: "grandparent", grandmother: "grandparent", grandfather: "grandparent", grandchild: "grandchild", grandson: "grandchild", granddaughter: "grandchild", dependant: "dependant", dependent: "dependant" };
   return { relation: map[rel] ?? "other", gender: g };
 }
 const MEMBER_RELATION_NOUN: Record<MemberRelation, string> = { self: "you", spouse: "spouse", child: "child", step_child: "stepchild", child_in_law: "child-in-law", parent: "parent", step_parent: "step-parent", parent_in_law: "parent-in-law", sibling: "sibling", sibling_in_law: "sibling-in-law", grandparent: "grandparent", grandchild: "grandchild", helper: "helper", dependant: "dependant", other: "household member" };
