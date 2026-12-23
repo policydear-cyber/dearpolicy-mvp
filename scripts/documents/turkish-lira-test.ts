@@ -23,6 +23,12 @@ const money: [string, number, boolean][] = [
   ["Składka roczna: 2 340,00 PLN", 2340, true],
   ["Premium PLN 2,340.00", 2340, true],
   ["Страховая премия: 15 000 RUB", 15000, true],
+  ["Składka: 450,00 zł", 450, true],
+  ["Страховая премия: 15 000 ₽", 15000, true],
+  ["Премия 1.500.000 руб.", 1500000, true],
+  ["1.500.000 RUB", 1500000, true],
+  ["PRESS TRY 5", 5, false],
+  ["5 TRY", 5, false],
   ["Level TL 5", 5, false],
   ["5 TL", 5, false],
 ];
@@ -40,6 +46,11 @@ const page = (line: string) => `Poliçe No: TSS-2026-88412\nSigortalı: ${PERSON
 assert.equal(kept(page("Yıllık prim: 18.450,00 TL"), 18450), 18450);
 assert.equal(kept(page("Toplam Primi: ₺18.450,00"), 18450), 18450);
 assert.equal(kept(page("Składka roczna: 2 340,00 PLN"), 2340, "PLN"), 2340);
+assert.equal(kept(page("Prim tutarı: 18.450,00 TL"), 18450), 18450);
+// Turkish "prim" counts only as a label: Italian "primi" (first) and an English "prim" are never a premium line (Critic on #1192).
+assert.equal(kept(page("Massimale € 50.000 nei primi 12 mesi"), 50000, "EUR"), null);
+assert.equal(kept(page("Primi 3 anni: € 900,00"), 900, "EUR"), null);
+assert.equal(kept(page("Prim Street office fee 300.00 EUR"), 300, "EUR"), null);
 // A lira amount that is cover, not a premium, is not kept as the premium.
 assert.equal(kept(page("Teminat limiti: 18.450,00 TL"), 18450), null);
-console.log(`turkish-lira-test: ${money.length + 4} passed`);
+console.log(`turkish-lira-test: ${money.length + 8} passed`);
