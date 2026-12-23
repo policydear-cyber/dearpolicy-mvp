@@ -238,8 +238,12 @@ jobs:
         run: npm run policies:premium-not-a-count-test
       - name: Person and policy-number labels of other languages (Titular, Segurado, Asegurado, Apólice nº) keep a schedule personal
         run: npm run documents:person-labels-other-languages-test
+      - name: Turkish, Polish, Vietnamese, Greek and Russian policy-number and person labels keep a schedule personal
+        run: npm run documents:person-labels-more-languages-test
       - name: A letterhead insurer is never a line of a table, or a person's label such as "Life Assured:"
         run: npm run documents:letterhead-insurer-test
+      - name: A name in any script, accents included (José Hernández García, Nguyễn Văn Đức, Иван Петров), is a person's name
+        run: npm run documents:accented-names-test
       - name: Plans (Free, Plus, Family) limits, Stripe webhook and pricing section (PGlite, fake Stripe)
         run: npm run billing:plans-test
       - name: Admin console (allow-list only, every household read-only, no contents, file names or raw errors; PGlite)
