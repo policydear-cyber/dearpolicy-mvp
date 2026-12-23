@@ -1,0 +1,58 @@
+/** Pure cases for printedPolicyEnd (lib/policies/printed-ended.ts): an insurer's page stating, as a fact, that the policy
+ * itself has ended or matured (TE2 round 107 #2), and the wordings that must never be read so.
+ *   npm run -s policies:printed-ended-test */
+import assert from "node:assert/strict";
+import { printedPolicyEnd } from "@/lib/policies/printed-ended";
+
+const one = (text: string) => printedPolicyEnd([{ page: 1, text }]);
+let passed = 0;
+const failures: string[] = [];
+const check = (name: string, fn: () => void) => { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } };
+
+check("maturity letter: payout paid and policy ended", () => {
+  const r = one("Maturity Letter\nPolicy Number: OLA-GE-0412207\nDear Lim Boon Huat,\nThe maturity payout of S$38,450.00 was paid to you on 01/03/2016. The policy has now ended.\nNo further premiums are due and no cover continues.");
+  assert.deepEqual(r, { sentences: ["The maturity payout of S$38,450.00 was paid to you on 01/03/2016.", "The policy has now ended."], matured: true });
+});
+check("plan matured on a date", () => assert.equal(one("We are pleased to confirm that your plan matured on 1 July 2024.")?.matured, true));
+check("payout credited on a date, any currency", () => assert.ok(one("Your maturity benefit of RM 12,000.00 has been credited into your bank account on 3 June 2025.")));
+check("guaranteed maturity value paid on a date", () => assert.ok(one("The guaranteed maturity value of S$30,000 was paid on 01/03/2016.")));
+check("the policy ended on a date", () => assert.ok(one("This policy ended on 31 Dec 2020.")));
+check("terminated wording without ended/matured is left to the lapse notice", () => assert.equal(one("Your policy was terminated on 1 May 2026."), null));
+for (const [name, text] of [
+  ["future", "The policy will end on 1 March 2036."],
+  ["conditional", "If the policy has matured, the maturity value will be paid to you."],
+  ["upon maturity", "Upon maturity the maturity benefit has been paid in full to the policyholder."],
+  ["projection", "The maturity value may be paid at the end of the term."],
+  ["rider", "The Critical Illness Rider has ended. Your basic plan is unaffected."],
+  ["rider in sentence", "The plan's rider has matured."],
+  ["rider heading", "Supplementary Benefit Notice\nThe policy has now ended."],
+  ["someone else's", "Your son's plan under this policy has ended."],
+  ["still in force", "The policy has now ended its premium term. The policy remains in force until 2040."],
+  ["reinstated", "The policy has ended. It was reinstated with effect from 1 June 2026."],
+  ["schedule term", "Maturity date: 29/02/2016\nSum assured: S$30,000"],
+  ["question", "Has the policy matured? Call us to find out"],
+  ["still active", "Your plan has matured. Your Term Life policy remains active."],
+  ["will renew", "The policy has ended. Your plan will renew automatically."],
+  ["condition with a lead-in", "If you surrender it before 2030, the policy has ended."],
+  // Critic on #1284: something else ending, a value, a rollover, an illustration.
+  ["premium term", "Your policy has ended its premium payment term."],
+  ["premium term, coverage continues", "Your policy has ended its premium payment term; coverage continues for life."],
+  ["lock-in", "This policy has ended its lock-in period of 3 years."],
+  ["first year", "The policy has ended its first policy year; the second year premium is S$1,200."],
+  ["current term", "Your policy has ended its current term. Premium for the next term is S$900."],
+  ["waiting period", "Your policy has ended the waiting period."],
+  ["value", "Your plan matured in value to S$12,000 as at 01/03/2026."],
+  ["ended and reinstated", "Your policy was ended on 5 Jan 2025 and reinstated on 20 Feb 2025."],
+  ["rollover", "The policy has matured. A new policy PL-77 has been issued with effect from 01/03/2026."],
+  ["whole life", "This plan has matured\nCover: Whole life"],
+  ["payout under the old plan", "The maturity benefit was paid to the policyholder in 2016 under the old plan."],
+  ["illustration", "Illustration: The policy matured at age 65 and the maturity value was paid."],
+  ["illustration, dated", "Illustration: the maturity value was paid on 1 March 2040."],
+  ["payout with no date", "The maturity payout of S$38,450.00 was paid to you."],
+  // TE2 on #1284: one person off a family plan.
+  ["for one person", "We confirm that the policy has ended for Imran bin Yusof. Cover for the other insured persons continues."],
+  ["in respect of one person", "The policy has ended in respect of the second life assured."],
+] as const) check(`not an end: ${name}`, () => assert.equal(one(text), null, text));
+
+if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
+console.log(`printed-ended: ${passed} passed`);

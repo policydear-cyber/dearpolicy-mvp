@@ -341,6 +341,7 @@
     "policies:lifetime-term-test": "node --import tsx scripts/policies/lifetime-term-test.ts",
     "coverage:not-started-test": "node --import tsx scripts/coverage/not-started-test.ts",
     "policies:not-renewed-test": "node --import tsx scripts/policy-not-renewed-regressions.ts",
+    "policies:printed-ended-test": "node --import tsx scripts/policies/printed-ended-test.ts",
     "coverage:cover-summary-test": "node --import tsx scripts/coverage/cover-summary-test.ts",
     "coverage:line-benefit-test": "node --import tsx scripts/coverage/line-benefit-test.ts",
     "format:home-not-found-test": "node --import tsx scripts/format/home-not-found-test.ts",
