@@ -827,7 +827,9 @@ type FiledPremium = { member_id: string; doc_id: string | null; policy_id_text: 
 type DocumentLapse = { lapse: PrintedLapse; records: { id: string; number: string | null; page: number | null; product: string | null }[] };
 export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]>; lapsed?: Promise<Map<string, DocumentLapse>>; paidUp?: Promise<Map<string, DocumentLapse>>; employerPaid?: Promise<Map<string, string>>;
   pointedPages?: Promise<Map<string, { page_number: number; text: string }[]>>; premiumPapers?: Promise<{ id: string; policy_number: string | null; insurer: string | null }[]>;
-  pageCounts?: Promise<Map<string, { page_number: number; text: string }[]>> };
+  pageCounts?: Promise<Map<string, { page_number: number; text: string }[]>>;
+  /** The household's "I didn't renew it" answers, every person's: one read for the household. */
+  notRenewed?: Promise<import("@/lib/policies/not-renewed").NotRenewedRow[]> };
 /** The pages of the household's documents that point to a page for the premium ("Premium …: see page 3"; TE2 round 73 #2),
  * every page of each, by document: one query for the household. */
 /** Each page's printed "Page x of N" of the household's documents that print one (only those lines, not the page text), by
@@ -1015,7 +1017,13 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   // A policy the household said it didn't renew (Home's "I didn't renew it", DC 19 Nov) has ended: its premium is no longer
   // a cost, as Home and Life stages already drop its cover (TE2 round 107 #1: an endowment that matured in 2016 still
   // counted S$1,200 a year). Its premium records stay listed under Payment records.
-  const ended = await import("@/lib/policies/policy-dates-load").then((m) => m.notRenewedDocumentIds(accountId, member.id)).catch(() => new Set<string>());
+  // The household's answers are read once (memo); a person with none needs no further read (r10 query budget).
+  const ended = await (async () => {
+    const { notRenewedRows } = await import("@/lib/policies/not-renewed");
+    const answers = await (memo ? (memo.notRenewed ??= notRenewedRows(accountId)) : notRenewedRows(accountId, [member.id]));
+    if (!answers.some((a) => a.family_member_id === member.id)) return new Set<string>();
+    return (await import("@/lib/policies/policy-dates-load")).notRenewedDocumentIds(accountId, member.id);
+  })().catch(() => new Set<string>());
   const table = tableIn && ended.size ? { ...tableIn, covers: tableIn.covers.filter((c) => !ended.has(c.source.documentId)) } : tableIn;
   const r = await query<PremiumRecordRow>(
     `SELECT pr.id,pr.policy_id,pr.family_member_id,pr.insurer,pr.product_name,pr.policy_number,pr.amount::text,pr.currency,pr.frequency,pr.payment_date::text,pr.period_start::text,pr.period_end::text,pr.created_at::text,pr.notes,sd.document_role AS source_role,
