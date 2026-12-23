@@ -13,10 +13,10 @@ const fam = (...counts: number[]) => counts.map((policy_count) => ({ policy_coun
 test("a PDF uploaded for no one and waiting for its password may be this person's, never said to be (TE2 round 76 #5)", () => {
   assert.equal(lockedUnownedLine("Lucas Oliveira", 0), null);
   const one = lockedUnownedLine("Lucas Oliveira", 1)!;
-  assert.equal(one.text, "One PDF not linked to anyone needs its password, so DearPolicy can’t tell yet whose it is. It may be Lucas Oliveira’s.");
+  assert.equal(one.text, "One PDF on file needs its password. It may be Lucas Oliveira’s.");
   assert.equal(one.step, "Enter it on Documents.");
   const two = lockedUnownedLine("Aiko", 2, false)!;
-  assert.equal(two.text, "2 PDFs not linked to anyone need their passwords, so DearPolicy can’t tell yet whose they are. They may be Aiko’s.");
+  assert.equal(two.text, "2 PDFs on file need their passwords. They may be Aiko’s.");
   assert.equal(two.step, "The household owner can enter them on Documents.");
   // Home shows it only after its own document's unread state, named documents and uploads waiting to be assigned.
   const page = readFileSync("app/page.tsx", "utf8");
