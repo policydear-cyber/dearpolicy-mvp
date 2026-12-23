@@ -7,6 +7,8 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { noPremiumConfirmedLine } from "@/components/unread-uploads";
 import { readButNoDatesLine } from "@/lib/format/read-no-dates";
+import { CORRESPONDENCE_ROLES, PAYMENT_PAPER_ROLES, REFERENCE_PAPER_ROLES, mayPrintPolicyDates, mayPrintPremium } from "@/lib/documents/paper-kinds";
+import { NON_COVER_ROLES, PAYMENT_ROLES } from "@/lib/documents/messy";
 
 let passed = 0; const failures: string[] = [];
 async function test(name: string, fn: () => void | Promise<void>) {
@@ -24,6 +26,19 @@ async function main() {
   await test("Life stages: a person whose read documents gave no dates", () => {
     assert.equal(readButNoDatesLine("Mehmet", 2), "Mehmet’s 2 documents are on file, but no end, premium or maturity date in them could be confirmed yet.");
     assert.equal(readButNoDatesLine("Elif", 1), "Elif’s document is on file, but no end, premium or maturity date in it could be confirmed yet.");
+  });
+  await test("which read papers count: never a letter, claim paper or wording; payment papers only for premiums (Critic on #1189)", async () => {
+    assert.deepEqual([...PAYMENT_PAPER_ROLES].sort(), [...PAYMENT_ROLES].sort());
+    for (const role of NON_COVER_ROLES) assert.ok(CORRESPONDENCE_ROLES.includes(role), role);
+    const { NOT_A_POLICY_ROLES } = await import("@/lib/family/opening-person");
+    for (const role of NOT_A_POLICY_ROLES) assert.equal(mayPrintPolicyDates(role), false, role);
+    const fact = readFileSync("lib/documents/fact-check.ts", "utf8");
+    const reference = JSON.parse("[" + (/const REFERENCE_ROLE_SET = new Set\(\[([^\]]*)\]\)/.exec(fact)?.[1] ?? "") + "]") as string[];
+    assert.ok(reference.length > 3);
+    assert.deepEqual([...REFERENCE_PAPER_ROLES].sort(), reference.sort());
+    for (const role of [null, undefined, "personal_schedule", "certificate"]) { assert.equal(mayPrintPolicyDates(role), true); assert.equal(mayPrintPremium(role), true); }
+    for (const role of ["policy_wording", "product_summary", "brochure", "claim_decision", "insurer_letter", "claim_form"]) { assert.equal(mayPrintPolicyDates(role), false, role); assert.equal(mayPrintPremium(role), false, role); }
+    assert.equal(mayPrintPremium("premium_receipt"), true); assert.equal(mayPrintPolicyDates("premium_receipt"), false);
   });
   await test("the pages use them before any unread or upload line, and the upload button waits for no read document", () => {
     const records = readFileSync("app/records/page.tsx", "utf8"), life = readFileSync("app/life-stages/page.tsx", "utf8"), route = readFileSync("app/api/policies/life-stages/route.ts", "utf8");
@@ -51,9 +66,12 @@ async function main() {
       const a = await person("Person A"), b = await person("Person B");
       await doc(a, "ready", null); await doc(a, "ready", "personal_schedule"); await doc(a, "failed", null); await doc(a, "ready", "claim_receipt"); await doc(a, "processing", null);
       await doc(b, "ready", null, false);
+      const c = await person("Person C");
+      await doc(c, "ready", "policy_wording"); await doc(c, "ready", "product_summary"); await doc(c, "ready", "premium_receipt");
       await test("only the person's own read documents that can hold cover are counted", async () => {
         assert.equal(await personDocumentsRead(id, a), 2);
         assert.equal(await personDocumentsRead(id, b), 0, "a document not linked to them is not theirs");
+        assert.equal(await personDocumentsRead(id, c), 0, "only a wording, summary and receipt: they keep the upload ask");
       });
     } finally {
       await query("DELETE FROM policy_members WHERE account_id=$1", [id]).catch(() => undefined);

@@ -175,3 +175,11 @@ test("Life stages: a person whose read documents gave no dates is told that, not
   await expect(page.locator("main")).not.toContainText("No policies on file");
   await expect(page.locator("main")).not.toContainText("Upload a policy schedule");
 });
+
+test("Premiums: a household whose only read papers are a claim letter and a wording keeps the upload ask (Critic on #1189)", async ({ page }) => {
+  await mock(page, { table: false, policies: [{ ...ready("l"), document_role: "claim_decision" }, { ...ready("w"), document_role: "policy_wording" }] });
+  await page.goto("/records");
+  await expect(page.getByTestId("no-premiums-next-step")).toContainText("Upload a policy schedule, renewal notice or receipt");
+  await expect(page.getByRole("link", { name: "Upload a document" })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("could be confirmed");
+});
