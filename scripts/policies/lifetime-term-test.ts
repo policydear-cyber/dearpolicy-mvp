@@ -31,10 +31,12 @@ test("LT3 Life stages says it as printed, keeps it in place in every stage, and 
   assert.deepEqual(r.stages[0].inPlace, ["Sakura Whole Life"]);
 });
 test("LT5 a yearly renewal day with no year is said as printed (TE2 round 84 #2)", () => {
-  for (const t of ["This policy renews yearly on 1 August.", "Renewal date: 1 August each year", "Renewable annually on the 1st of August", "The policy renews on 1 August every year", "Policy Date: 1 August 2021\nThis plan renews yearly on 1 Aug."])
+  for (const t of ["This policy renews yearly on 1 August. The rider renews yearly on 1 March.", "This policy renews yearly on 1 August.", "Your cover renews each year on 1 August.", "Renews yearly on 1 August", "Renewal date: 1 August each year", "Renewable annually on the 1st of August", "The policy renews on 1 August every year", "Policy Date: 1 August 2021\nThis plan renews yearly on 1 Aug."])
     assert.equal(printedYearlyRenewal([t]), "Renews each year on 1 Aug", t);
   // Never a dated renewal (read as a date elsewhere), a premium due day, a policy date, or two different days.
-  for (const t of ["Renewal date: 1 August 2027", "Renews yearly on 1 August 2027", "Policy Date: 1 August 2021", "Premium due yearly on 1 August", "Renews yearly on 1 August. Rider renews yearly on 1 March.", "Renews on 1 August"])
+  for (const t of ["Your annual limit renews each year on 1 January", "Annual deductible renews each year on 1 January", "The no claim discount renews annually on 1 August",
+    "Wallet balance renews every year on 1 Jan", "Dependants' cover renews yearly on 1 August", "Policy anniversary: 1 August each year", "The rider renews yearly on 1 August", "Renews yearly on 31 Feb",
+    "Renewal date: 1 August 2027", "Renews yearly on 1 August 2027", "Policy Date: 1 August 2021", "Premium due yearly on 1 August", "This policy renews yearly on 1 August. This plan renews yearly on 1 March.", "Renews on 1 August"])
     assert.equal(printedYearlyRenewal([t]), null, t);
   const r = lifeStages({ dates: [date("ci", "Koh CI Cover", { renewsYearly: "Renews each year on 1 Aug" }), date("x", "Crisis Cover")], covers: [], values: [], dateOfBirth: "1980-01-01", today: day("2026-12-22") });
   assert.deepEqual(r.policies.map((p) => p.name), ["Koh CI Cover"], "shown, never hidden as printing nothing");

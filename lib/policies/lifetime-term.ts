@@ -19,14 +19,25 @@ const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "
 const MONTH = String.raw`(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
 const DAY = String.raw`(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?${MONTH}\.?(?!\s*,?\s*\d{2,4})(?![a-z])`;
 const EVERY_YEAR = String.raw`(?:yearly|annually|each\s+year|every\s+year|every\s+12\s+months)`;
-const RENEWS = String.raw`(?:renew(?:s|ed|able)?|renewal(?:\s+date)?|policy\s+anniversary(?:\s+date)?)`;
+const RENEWS = String.raw`(?:renew(?:s|ed|able)?|renewal(?:\s+date)?)`;
+/** What renews must be the policy: a "Renewal date:" label, a sentence starting with the renew word, or one whose subject
+ * is the policy, plan or cover. A limit, deductible, discount, wallet, dependant's cover or rider renewing yearly is not the
+ * policy renewing (Critic #1213: "Your annual limit renews each year on 1 January" was shown as the policy's renewal). */
+const NOT_THE_POLICY = /\b(?:limits?|sub-?limits?|deductibles?|excess(?:es)?|discounts?|ncd|bonus(?:es)?|balances?|allowances?|wallets?|benefits?|premiums?|rates?|dependa\w*|riders?|claims?|points?|credits?|entitlements?)\b/i;
+const DAYS_IN = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const YEARLY_BEFORE = new RegExp(String.raw`\b${RENEWS}\b[^.\n]{0,25}?\b${EVERY_YEAR}\b[^.\n\d]{0,12}?\bon\s+${DAY}`, "gi");
 const YEARLY_AFTER = new RegExp(String.raw`\b${RENEWS}\b(?:\s+on|\s*[:\-–])\s*${DAY}[^.\n\d]{0,12}?\b${EVERY_YEAR}\b`, "gi");
 export function printedYearlyRenewal(texts: string[]): string | null {
   const days = new Set<string>();
   for (const t of texts) for (const re of [YEARLY_BEFORE, YEARLY_AFTER]) for (const m of String(t ?? "").matchAll(re)) {
+    const text = String(t ?? "");
+    const start = Math.max(text.lastIndexOf(".", m.index!) , text.lastIndexOf("\n", m.index!)) + 1;
+    const before = text.slice(start, m.index!).trim();
+    const sentence = text.slice(start, m.index! + m[0].length);
+    if (NOT_THE_POLICY.test(sentence)) continue;
+    if (before && !/\b(?:policy|plan|cover|coverage|insurance|contract|certificate|this|it)\b/i.test(before)) continue;
     const d = Number(m[1]), mon = MONTHS.indexOf(m[2].slice(0, 3).toLowerCase());
-    if (d >= 1 && d <= 31 && mon >= 0) days.add(`${d} ${m[2].slice(0, 1).toUpperCase()}${MONTHS[mon].slice(1)}`);
+    if (mon >= 0 && d >= 1 && d <= DAYS_IN[mon]) days.add(`${d} ${m[2].slice(0, 1).toUpperCase()}${MONTHS[mon].slice(1)}`);
   }
   return days.size === 1 ? `Renews each year on ${[...days][0]}` : null;
 }
