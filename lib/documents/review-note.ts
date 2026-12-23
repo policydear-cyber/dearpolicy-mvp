@@ -18,11 +18,19 @@ const PAGE_NOT_FOUND: ReviewNote = {
   what: "DearPolicy couldn’t find the page some details in this document came from, so it doesn’t use those details in answers yet.",
 };
 
+/** Cover amounts not source-verified: the page was found, the figure on it didn't match word for word (TE2 round 80 #5:
+ * "couldn't find the page" was said of a page that was there). Same key, so it is never said twice with the fallback. */
+const NOT_CHECKED_WORD_FOR_WORD: ReviewNote = {
+  key: "source",
+  title: "Some details not used yet",
+  what: "Some cover amounts in it couldn’t be checked word for word against its pages, so they aren’t used in answers yet.",
+};
+
 // Each part as ingest writes it, whole (`whole`), so what is left once every known part is taken out is a part this file
 // does not know: that keeps the old sentence too (Test engineer, PR 842).
 const PARTS: { whole: RegExp; note: ReviewNote | null }[] = [
   // "extracted " and "to a family profile" are left out by the recount after a name is linked (lib/policies/name-dismissals.ts).
-  { whole: /\d+ (?:extracted )?coverage items? could not be source-verified/gi, note: PAGE_NOT_FOUND },
+  { whole: /\d+ (?:extracted )?coverage items? could not be source-verified/gi, note: NOT_CHECKED_WORD_FOR_WORD },
   { whole: /The name on this document does not match a family profile, so it was linked to the profile it was uploaded to:.*?Check this is the right person/gis, note: {
     key: "uploaded-for", title: "Check who this is for",
     what: "The name in this document doesn’t match anyone in Family, so it was kept with the person it was uploaded for. Check that’s the right person.",
