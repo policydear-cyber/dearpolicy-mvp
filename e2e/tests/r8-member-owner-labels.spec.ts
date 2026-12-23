@@ -47,7 +47,8 @@ test("owner: Family keeps 'Me' and Home's chip keeps its relationship", async ({
   await expect(page.locator("main")).toContainText("Me");
   await expect(page.locator("main")).not.toContainText("Household owner");
   await page.goto("/");
-  await expect(page.locator(".member-pill").first()).toContainText("self");
+  // The same label as Family's ("Me"), never the stored word "self" (TE2 on #1273/#1276: one label everywhere).
+  expect(await page.locator(".member-pill small").first().evaluate((el) => (el as HTMLElement).innerText)).toBe("Me");
 });
 
 test("Documents: a member's note says what happened and who can read it again; the owner keeps the step", async ({ page }) => {

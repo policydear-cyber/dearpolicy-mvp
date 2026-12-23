@@ -1,5 +1,6 @@
 "use client";
 
+import { relationshipLabel } from "@/lib/family/relationship-label";
 import { withoutLeadingHonorific } from "@/lib/family/honorific";
 import { BENEFITS_NOTE_KEY, reviewNotes } from "@/lib/documents/review-note";
 import { missingLaterPagesLine, partialPageLine, type MissingPages, type PartialPage } from "@/lib/documents/partial-upload";
@@ -704,7 +705,7 @@ export default function PoliciesPage() {
               : <><span className="upload-drop-cta"><Icon name="camera"/> Choose a file or take a photo</span><span className="upload-drop-drag" aria-hidden="true">or drag it here</span><span className="upload-drop-hint">A PDF, Word (.docx), scan or photo, up to {MAX_UPLOAD_LABEL}. One file at a time.</span></>}
           </label>
         </div>
-        <div className="field"><label htmlFor="up-profile">Who is this for? <span>(optional)</span></label><select id="up-profile" value={memberId} onChange={(e) => setMemberId(e.target.value)}><option value="">Not sure: match by name</option>{family.map((m) => <option value={m.id} key={m.id}>{m.display_name} · {m.relationship}</option>)}</select></div>
+        <div className="field"><label htmlFor="up-profile">Who is this for? <span>(optional)</span></label><select id="up-profile" value={memberId} onChange={(e) => setMemberId(e.target.value)}><option value="">Not sure: match by name</option>{family.map((m) => <option value={m.id} key={m.id}>{m.display_name} · {relationshipLabel(m.relationship)}</option>)}</select></div>
         {file && isPdf(file) ? <div className="field"><label htmlFor="up-password">PDF password <span>(only if it asks for one)</span></label><input id="up-password" type="password" autoComplete="off" value={pdfPassword} onChange={(e) => setPdfPassword(e.target.value)} placeholder="Leave blank if not required" aria-describedby="up-password-note"/><small id="up-password-note" className="field-note">Used only to read this file, and not stored.</small></div> : null}
         <button disabled={busy || !file} className="button primary" type="submit">{busy ? "Uploading…" : <><Icon name="upload"/>Upload and read</>}</button>
         {!file && !busy && !status ? <small className="field-note" data-testid="upload-next-note">Long documents can take many minutes. You can leave this page.</small> : null}

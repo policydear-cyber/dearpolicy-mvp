@@ -620,7 +620,7 @@ test("Documents: a long reading never promises a minute, keeps checking for an h
   assert.match(family, /RELATIONSHIPS\.map\(\(r\) => <option key=\{r\} value=\{r\}>\{relationshipLabel\(r\)\}/);
   assert.match(family, /\["dob", !dob\], \["sex", sexField && !sex\], \["preferred", !preferred\.trim\(\)\]/);
   assert.match(family, /If they have no other name, use their full name again\./);
-  assert.match(family, /r === "spouse" \? "Spouse or partner"/);
+  assert.match(read("lib/family/relationship-label.ts"), /r === "spouse" \? "Spouse or partner"/);
   assert.match(family, /id="fm-new-dob" type="date"[^\n]*? required /);
   assert.match(family, /id="fm-new-preferred"[^\n]*? required /);
   assert.match(family, /\{family\.length \? <h3>Add a family member<\/h3> : loaded && listKnown \? <p className="field-note" data-testid="family-start-note">Start with yourself\. One person is enough to upload your first document, and you can add the rest of your family any time\.<\/p> : null\}/);

@@ -1,4 +1,5 @@
 "use client";
+import { relationshipLabel } from "@/lib/family/relationship-label";
 import { planNotCover } from "@/lib/coverage/plan-not-cover";
 import { rememberPerson, rememberedPerson } from "@/components/device-memory";
 import { unclaimedOnHome } from "@/lib/home/unclaimed-here";
@@ -106,7 +107,7 @@ export default function DashboardPage(){
  // The name the household calls them (Family "goes by"), as Life stages and chat do; the person picker keeps the full name (TE2 round 100 #4).
  const name=active?(active.preferred_name?.trim()||active.display_name):null;
  const covered=(data?.coverages??[]).filter(c=>c.status==="covered");
- const people=<section className="member-strip"><div className="member-pills" role="group" aria-label="Whose cover">{data?.family?.map((m,i)=><button key={m.id} data-person={i%4} aria-pressed={m.id===(active?.id??activeId)} className={`member-pill ${m.id===(active?.id??activeId)?"active":""}`} onClick={()=>choose(m.id)}><span className="member-dot">{m.display_name.slice(0,1).toUpperCase()}</span><span><b>{m.display_name}</b>{role==="member"&&m.relationship==="self"?<small className="as-written">Household owner</small>:<small>{m.relationship}</small>}</span></button>)}{canManage&&<Link className="member-pill add" href="/family"><Icon name="plus"/> Add person</Link>}</div></section>;
+ const people=<section className="member-strip"><div className="member-pills" role="group" aria-label="Whose cover">{data?.family?.map((m,i)=><button key={m.id} data-person={i%4} aria-pressed={m.id===(active?.id??activeId)} className={`member-pill ${m.id===(active?.id??activeId)?"active":""}`} onClick={()=>choose(m.id)}><span className="member-dot">{m.display_name.slice(0,1).toUpperCase()}</span><span><b>{m.display_name}</b><small className="as-written">{relationshipLabel(m.relationship,role==="member")}</small></span></button>)}{canManage&&<Link className="member-pill add" href="/family"><Icon name="plus"/> Add person</Link>}</div></section>;
  // Uploads made but none read: the note and steps below say what to do, so the hero doesn't ask for a third upload (new-household score round 6).
  const heroLead=(data?.uploadsNotRead??0)>0?"Once DearPolicy can read one of your documents, it shows who is covered for what and answers your questions with the page each answer comes from.":<>Upload your family&rsquo;s insurance documents. DearPolicy shows who is covered for what, and answers your questions with the page each answer comes from.</>;
  return <div className="page dashboard-page">
