@@ -1959,6 +1959,15 @@ test("in an answer about an event, a cover of the same kind the answer never men
   assert.deepEqual(got.alsoIn, [{ cover: "EARLY CRISIS COVER", people: ["Lim Ah Kow"] }], "one entry for the cover's two rows; Tan Mei Ling has no card");
   assert.equal(alsoInNote(got.alsoIn!), "Also in your documents, not part of this answer: EARLY CRISIS COVER (Lim Ah Kow). Ask about it by name to see what it pays and whether it applies.");
   assert.doesNotMatch(alsoInNote(got.alsoIn!), /\d/, "no amount");
+  // Live pass, 23 Dec: a travel cover read as "Business" was named only that; its product's name is the policy's name.
+  const trip = mk("R984", "Business", "Critical Illness Benefit", { product: "Business Single Trip", coverKey: coverKeyOf({ product: "Business Single Trip", cover: "Business", plan: null }) });
+  assert.deepEqual(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...all, trip], HOUSE, new Date("2026-12-14T08:00:00Z"), "What do I get if diagnosed with a critical illness?").report.alsoIn,
+    [{ cover: "EARLY CRISIS COVER", people: ["Lim Ah Kow"] }, { cover: "Business Single Trip", people: ["Lim Ah Kow"] }]);
+  // A cover's own readable name stays its name, and a generic cover the product's name does not hold keeps its own.
+  const own = mk("R985", "Harbour Shield", "Critical Illness Benefit", { product: "Business Single Trip", coverKey: coverKeyOf({ product: "Business Single Trip", cover: "Harbour Shield", plan: null }) });
+  const other = mk("R986", "Accident", "Critical Illness Benefit", { product: "Harbour Shield", coverKey: coverKeyOf({ product: "Harbour Shield", cover: "Accident", plan: null }) });
+  assert.deepEqual(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...all, own, other], HOUSE, new Date("2026-12-14T08:00:00Z"), "What do I get if diagnosed with a critical illness?").report.alsoIn?.map((x) => x.cover),
+    ["EARLY CRISIS COVER", "Harbour Shield", "Accident"]);
   const noted = noteAlsoInDocuments([{ id: "a", kind: "amount", text: "x" }], got, (id, text) => ({ id, kind: "uncertainty", text }));
   assert.equal(noted.length, 2);
   assert.equal(noteAlsoInDocuments(noted, got, (id, text) => ({ id, kind: "uncertainty", text })).length, 2, "once");
