@@ -228,6 +228,8 @@ jobs:
         run: npm run documents:year-first-dates-test
       - name: A medical scheme's member lines with a title and a cover after the name keep the certificate
         run: npm run documents:scheme-member-role-test
+      - name: A name in any script, accents included (José Hernández García, Nguyễn Văn Đức, Иван Петров), is a person's name
+        run: npm run documents:accented-names-test
       - name: Person and policy-number labels of other languages (Titular, Segurado, Asegurado, Apólice nº) keep a schedule personal
         run: npm run documents:person-labels-other-languages-test
       - name: A letterhead insurer is never a line of a table, or a person's label such as "Life Assured:"

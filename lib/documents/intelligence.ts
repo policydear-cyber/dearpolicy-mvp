@@ -46,7 +46,9 @@ export function looksLikeActualPersonName(value: string) {
   if (/\d{3,}/.test(name)) return false;
   const words = name.split(/[ ,]+/).filter(Boolean);
   if (words.length < 2) return false;
-  return words.some((w) => /^[A-Za-z][A-Za-z.'-]{1,}$/.test(w));
+  // A word of letters in any script, accents and marks included ("José Hernández García", "Nguyễn Văn Đức", "Søren
+  // Østergård", "Иван Петров"; TE2 round 77 #1: a man was dropped from his own car and health plans as "not a person").
+  return words.some((w) => /^\p{L}[\p{L}\p{M}.'’-]{1,}$/u.test(w));
 }
 
 function fullText(pages: PdfPage[], maxPages = 8) {
