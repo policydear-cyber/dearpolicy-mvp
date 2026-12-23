@@ -47,6 +47,7 @@ export type PremiumRecordRow = { id: string; policy_id: string | null; family_me
   /** The page of that document the premium was read from. */
   source_page?: number | null;
   /** Another family member the document prints as its policy owner (premium-owner.ts): "Paid by X" under the row. */
+  /** Under the row: "Policy owner: X", or "Paid by X" where the document labels X the payer (lib/policies/premium-owner.ts). */
   paidBy?: string | null };
 export type PremiumItem = Omit<PremiumRecordRow, "amount" | "currency"> & { amount: number; currency: string; shared: boolean;
   /** Round 16: the record states its currency (false: `currency` is only this summary's display default, never a fact to total or show). */

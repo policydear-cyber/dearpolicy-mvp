@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { paidByName, printedPolicyOwner } from "@/lib/policies/premium-owner";
+import { ownerLine, paidByName, printedOwnerOrPayer, printedPolicyOwner } from "@/lib/policies/premium-owner";
 
 let passed = 0;
 const t = (name: string, fn: () => void) => { fn(); passed++; };
@@ -35,9 +35,19 @@ t("paid by: only another family member, exactly by name", () => {
   assert.equal(paidByName(null, family, "k"), null);
   assert.equal(paidByName("sam reed", [...family, { id: "x", display_name: "Sam  Reed" }], "k"), null, "two people with that name: no guess");
 });
+t("an owner is not said to pay: only a Payer or Payor label says \"Paid by\" (Layman Critic on PR 1240)", () => {
+  assert.deepEqual(printedOwnerOrPayer(["Policy Owner: Sam Reed"]), { name: "sam reed", payer: false });
+  assert.deepEqual(printedOwnerOrPayer(["Proposer: Sam Reed"]), { name: "sam reed", payer: false });
+  assert.deepEqual(printedOwnerOrPayer(["Payer: Sam Reed (Father)"]), { name: "sam reed", payer: true });
+  assert.deepEqual(printedOwnerOrPayer(["Name of Payor: Sam Reed"]), { name: "sam reed", payer: true });
+  assert.deepEqual(printedOwnerOrPayer(["Policy Owner: Sam Reed", "Payer: SAM REED"]), { name: "sam reed", payer: true }, "same person printed as both");
+  assert.equal(printedOwnerOrPayer(["Policy Owner: Sam Reed", "Payer: Lee Reed"]), null, "owner and a different payer: no guess");
+  assert.equal(ownerLine("Sam", false), "Policy owner: Sam");
+  assert.equal(ownerLine("Sam", true), "Paid by Sam");
+});
 t("Premiums shows it under the row", () => {
   const page = readFileSync("app/records/page.tsx", "utf8");
-  assert.match(page, /\{item\.paidBy&&<span data-testid="premium-paid-by">Paid by \{item\.paidBy\}<\/span>\}/);
+  assert.match(page, /\{item\.paidBy&&<span data-testid="premium-paid-by">\{item\.paidBy\}<\/span>\}/);
   const counted = readFileSync("lib/policies/counted-premiums.ts", "utf8");
   assert.match(counted, /const items = summary\.items\.map\(\(i\) => \(\{ \.\.\.withPayer\(i\), source: premiumSourceKind\(i\) \}\)\);/);
   assert.match(counted, /oneOff: summary\.oneOff\.map\(\(i\) => \(\{ \.\.\.withPayer\(i\), source: premiumSourceKind\(i\) \}\)\)/);
@@ -64,7 +74,7 @@ async function db() {
     const self = await doc("Policy Schedule\nPolicy Owner: Ava Reed\nPremium: S$50.00 monthly");
     const none = await doc("Policy Schedule\nLife Assured: Ava Reed");
     const m = await premiumPaidBy(acct, [owned, self, none], kid);
-    assert.deepEqual([...m], [[owned, "Sam Reed"]]);
+    assert.deepEqual([...m], [[owned, "Policy owner: Sam Reed"]]);
     assert.equal((await premiumPaidBy(acct, [owned], dad)).size, 0, "on the owner's own section nothing is said");
     passed++;
   } finally {

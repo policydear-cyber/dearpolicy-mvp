@@ -14,14 +14,28 @@ const key = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
 
 /** The one policy owner a document's pages print by label, or null (none, several different, or not a name). */
 export function printedPolicyOwner(pages: readonly string[]): string | null {
+  return printedOwnerOrPayer(pages)?.name ?? null;
+}
+
+/** The one name a document prints as its owner or payer, and whether a label calls that person the payer ("Payer",
+ * "Payor"): an owner, policyholder or proposer owns the policy, which is not the same as paying for it (Layman Critic on
+ * PR 1240). */
+export function printedOwnerOrPayer(pages: readonly string[]): { name: string; payer: boolean } | null {
   const names = new Set<string>();
+  let payer = false;
   for (const text of pages) for (const m of String(text ?? "").matchAll(OWNER_LABEL)) {
     // A table row runs on after two or more spaces or a tab ("Policy Owner: Sam Reed   Policy No: …").
     const name = m[1].split(/\s{2,}|\t|[|(,;]/)[0].trim();
     if (!NAME.test(name)) return null;
     names.add(key(name));
+    if (/pay(?:er|or)/i.test(m[0].split(/[:：]/)[0])) payer = true;
   }
-  return names.size === 1 ? [...names][0] : null;
+  return names.size === 1 ? { name: [...names][0], payer } : null;
+}
+
+/** The line under a premium: "Paid by X" only where a label says payer, otherwise "Policy owner: X". */
+export function ownerLine(name: string, payer: boolean): string {
+  return payer ? `Paid by ${name}` : `Policy owner: ${name}`;
 }
 
 /** The family member a printed owner is, when it is someone other than `memberId`: their preferred name, else full name. */
@@ -32,7 +46,7 @@ export function paidByName(owner: string | null, family: readonly { id: string; 
   return who[0].preferred_name?.trim() || who[0].display_name;
 }
 
-/** "Paid by X" for each of `documentIds` whose pages print a policy owner who is another family member: one query for the
+/** "Paid by X" or "Policy owner: X" for each of `documentIds` whose pages print an owner or payer who is another family member: one query for the
  * pages that print an owner label, one for the household's people. */
 export async function premiumPaidBy(accountId: string, documentIds: readonly string[], memberId: string): Promise<Map<string, string>> {
   const out = new Map<string, string>();
@@ -44,8 +58,9 @@ export async function premiumPaidBy(accountId: string, documentIds: readonly str
   const family = (await query<{ id: string; display_name: string; preferred_name: string | null }>(
     `SELECT id::text AS id,display_name,preferred_name FROM family_members WHERE account_id=$1 AND ${activePredicate()}`, [accountId])).rows;
   for (const id of new Set(pages.map((p) => p.policy_id))) {
-    const name = paidByName(printedPolicyOwner(pages.filter((p) => p.policy_id === id).map((p) => p.text)), family, memberId);
-    if (name) out.set(id, name);
+    const printed = printedOwnerOrPayer(pages.filter((p) => p.policy_id === id).map((p) => p.text));
+    const name = paidByName(printed?.name ?? null, family, memberId);
+    if (name) out.set(id, ownerLine(name, printed!.payer));
   }
   return out;
 }
