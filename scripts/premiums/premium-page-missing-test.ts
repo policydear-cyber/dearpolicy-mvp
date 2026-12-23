@@ -46,6 +46,14 @@ test("PM6 the page count in other languages is a page count too (TE2 round 77 #3
   assert.deepEqual(partialCopy([page(1, "Page 1 sur 2")]), { have: [1], total: 2 });
   assert.equal(partialCopy([page(1, "Página 1 de 2"), page(2, "Página 2 de 2")]), null, "every page on file");
   assert.equal(partialCopy([page(1, "Plan de 3 años, edad 1 de 3 hijos")]), null, "no page word");
+  // TE2 round 78 #4.
+  assert.deepEqual(partialCopy([page(1, "OKUL GÜVENCE\nSayfa 1 / 3")]), { have: [1], total: 3 });
+  assert.deepEqual(partialCopy([page(1, "Strona 1 z 2")]), { have: [1], total: 2 });
+  assert.deepEqual(partialCopy([page(1, "Page 1/2")]), { have: [1], total: 2 });
+  assert.equal(partialCopy([page(1, "Poliçe tarihi 1/3/2026, 1 / 3 pay")]), null, "a slash with no page word");
+  assert.equal(partialCopy([page(1, "Page 1/3/2026")]), null, "a date after a page word (Critic on #1190)");
+  assert.equal(partialCopy([page(1, "Sayfa 1/3.2026")]), null);
+  assert.deepEqual(partialCopy([page(1, "Page 1/3.")]), { have: [1], total: 3 }, "a full stop after the count still counts");
 });
 test("PM5 never when every page is on file, with no count, two different counts, or a one-page document", () => {
   assert.equal(partialCopy([page(1, "Page 1 of 2"), page(2, "Page 2 of 2")]), null);
