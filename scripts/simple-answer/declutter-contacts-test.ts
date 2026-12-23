@@ -263,6 +263,17 @@ async function main() {
       assert.deepEqual(withoutInForceCheck(b, q), [], q);
       assert.deepEqual(b.nextSteps, [INFORCE], q);
     }
+    // A sentence that carries a condition, a time limit, a figure or a real action stays (Critic #1251).
+    const kept = ["Your claim is payable only if the policy is in force on the date of the accident.",
+      "If the policy is active at the time of diagnosis, send the claim form within 30 days.",
+      "If the cover is in force, the benefit is S$10,000 less any prior payment.",
+      "Make sure the premiums are paid so that the policy remains in force.",
+      "Claims are paid if the policy is in force. Send the form within 30 days.",
+      "Ask the insurer whether the policy is in force within 30 days of the accident.",
+      "Check whether the policy is in force, and send the claim form."];
+    const d = { nextSteps: [...kept] };
+    assert.deepEqual(withoutInForceCheck(d, "Can I claim for my broken arm?"), []);
+    assert.deepEqual(d.nextSteps, kept);
     // Steps that only name a status word stay.
     const c = { nextSteps: ["Ask the insurer which riders are attached to the plan.", "Keep the policy in force by paying the premium on time."] };
     assert.deepEqual(withoutInForceCheck(c, "What do we get?"), []);

@@ -87,14 +87,16 @@ export const ASKS_DEARPOLICY = /^\s*(?:please\s+)?(?:(?:tell|let|give|show|send)
 /** A step asking whether a cover is still in force ("Ask Prudential whether her accident cover is still in force before
  * claiming on it"). Every policy on file is taken as in force unless its own schedule prints otherwise (DC, 31 Oct), and a
  * cover its schedule marks so is already named as not counted, so the step only adds doubt (live pass 23 Dec). */
-export const IN_FORCE_CHECK_STEP = /\b(?:whether|if|that)\b[^.!?]*\b(?:is|are|remains?|was|were)\s+(?:still\s+)?(?:in force|active)\b/i;
+export const IN_FORCE_CHECK_STEP = /^\s*(?:please\s+)?(?:ask|check|confirm|verify|contact|call)\b[^.!?,;:]*?\b(?:whether|if)\b[^.!?,;:]*\b(?:is|are|remains?)\s+(?:still\s+)?(?:in force|active)\b[^,;:]*[.!?]?\s*$/i;
+/** A step that carries a figure, a time limit or a condition is never taken out, whatever it asks (Critic #1251). */
+const CARRIES_TERMS = /\d|[$£€¥₹]|\b(?:S\$|US\$|SGD|within|days?|weeks?|months?|years?|only|must|unless|before the|after the)\b/i;
 /** A question about a policy's status, where such a step is part of the answer. */
 const ASKS_STATUS = /\b(?:in force|laps(?:e[ds]?|ing)|active|valid|still (?:covered|current)|ended|expired?|grace period|reinstat\w*|cancel+ed|terminated|renew\w*)\b/i;
 /** Takes such steps out of an answer in place, unless the question asks about status. Returns the sentences taken out. */
 export function withoutInForceCheck(answer: { nextSteps?: string[] }, message: string): string[] {
   if (!answer.nextSteps?.length || ASKS_STATUS.test(message)) return [];
   const removed: string[] = [];
-  answer.nextSteps = answer.nextSteps.map((n) => sentencesOf(n).filter((x) => { const hit = IN_FORCE_CHECK_STEP.test(x); if (hit) removed.push(x); return !hit; }).join(" "))
+  answer.nextSteps = answer.nextSteps.map((n) => sentencesOf(n).filter((x) => { const hit = IN_FORCE_CHECK_STEP.test(x) && !CARRIES_TERMS.test(x); if (hit) removed.push(x); return !hit; }).join(" "))
     .filter((d) => d.trim());
   return removed;
 }
