@@ -196,6 +196,8 @@ jobs:
         run: npm run home:unclaimed-here-test
       - name: Honorific is not part of a name
         run: npm run family:honorific-test
+      - name: Family age in words
+        run: npm run family:age-words-test
       - name: A cover its schedule marks not in force says so on Coverage and in chat, and is not counted on Home or in the Payments total
         run: npm run benefit-table:not-in-force-test
       - name: Coverage says a person's document is still being read, not that no cover is shown
