@@ -32,7 +32,7 @@ import { notRenewedDocumentIds } from "@/lib/policies/policy-dates-load";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { namedWaitingFor } from "@/lib/home/named-waiting";
 import { familyMembersForAccount } from "@/lib/policies/linking";
-import { datedStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
+import { datedStarts, namesWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 /** The document's own naming fields, read beside an on-file line or wording (documentName). */
 type OnFileDoc={doc_product:string|null;original_filename:string;doc_insurer:string|null;document_role:string|null;policy_number:string|null;doc_type:string|null};
@@ -110,10 +110,13 @@ export async function GET(request:NextRequest){
   const docNames=new Map<string,{product:string|null;insurer:string|null;key:string}>();
   for(const r of coverageRows.rows)docNames.set(r.policy_id,{product:r.document_product_name,insurer:r.insurer,key:r.policy_key});
   const sources=new Map<string,Map<string,string>>();
-  const addSource=(category:string,key:string|null,...names:(string|null|undefined)[])=>{const n=names.map(x=>(x??"").replace(/\s+/g," ").trim()).find(readablePolicyName);if(!n)return;const m=sources.get(category)??sources.set(category,new Map()).get(category)!;const k=key??n.toLowerCase();if(!m.has(k))m.set(k,n);};
+  const addSource=(category:string,key:string|null,...names:(string|null|undefined)[]):string|null=>{const n=names.map(x=>(x??"").replace(/\s+/g," ").trim()).find(readablePolicyName);if(!n)return null;const m=sources.get(category)??sources.set(category,new Map()).get(category)!;const k=key??n.toLowerCase();if(!m.has(k))m.set(k,n);return k;};
   // The documents behind each tile, so a cover whose every document starts after today says when it starts (lib/coverage/not-started.ts).
   const tileDocs=tileDocuments();
-  const docSource=(category:string,documentId:string|null|undefined,...names:(string|null|undefined)[])=>{noteTileDocument(tileDocs,category,documentId);const d=documentId?docNames.get(documentId):undefined;addSource(category,d?.key??null,d?.product,...names,d?.insurer);};
+  // The documents behind each name of a tile, so a policy that has not started yet is named with its start (TE2 round 100 #3).
+  const sourceDocs=new Map<string,Map<string,Set<string|null>>>();
+  const noteSourceDoc=(category:string,key:string|null,documentId:string|null|undefined)=>{if(!key)return;const m=sourceDocs.get(category)??sourceDocs.set(category,new Map()).get(category)!;(m.get(key)??m.set(key,new Set()).get(key)!).add(documentId??null);};
+  const docSource=(category:string,documentId:string|null|undefined,...names:(string|null|undefined)[])=>{noteTileDocument(tileDocs,category,documentId);const d=documentId?docNames.get(documentId):undefined;noteSourceDoc(category,addSource(category,d?.key??null,d?.product,...names,d?.insurer),documentId);};
   for(const x of selected)docSource(x.category,x.policyId,x.productName);
   const coverageMap=new Map<string,{total:number|null;currency:string|null;count:number;policyNames:string[];displayAmount:string|null;derived:boolean;fromTable?:boolean;parts?:TilePart[];known?:KnownSum|null;planNote?:string|null}>();
   for(const category of new Set(selected.map(x=>x.category))){
@@ -256,7 +259,7 @@ export async function GET(request:NextRequest){
   const benefitUnmatched=unmatchedRows.rows.filter(r=>!notRenewed.has(r.policy_id)&&asBenefitLine(r,r.evidence_text));
   const held=await heldLines(query,accountId,active.id,benefitUnmatched);
   const heldCategories=new Map<string,number>();
-  benefitUnmatched.forEach((r,i)=>{const c=normalizeCoverageCategory(r.category);unmatchedLines.set(c,(unmatchedLines.get(c)??0)+1);noteDoc(c,r);if(held[i]){heldCategories.set(c,(heldCategories.get(c)??0)+1);noteTileDocument(tileDocs,c,r.policy_id);if(!coverageMap.has(c))addSource(c,r.policy_number??r.policy_id,r.doc_product,r.doc_insurer,ownFileName(r.original_filename));}});
+  benefitUnmatched.forEach((r,i)=>{const c=normalizeCoverageCategory(r.category);unmatchedLines.set(c,(unmatchedLines.get(c)??0)+1);noteDoc(c,r);if(held[i]){heldCategories.set(c,(heldCategories.get(c)??0)+1);noteTileDocument(tileDocs,c,r.policy_id);if(!coverageMap.has(c))noteSourceDoc(c,addSource(c,r.policy_number??r.policy_id,r.doc_product,r.doc_insurer,ownFileName(r.original_filename)),r.policy_id);}});
   const statusOf=(category:string)=>({covered:"covered",on_file:"on_file",not_found:"not_covered"} as const)[coverVerdict({proven:coverageMap.has(category)?1:0,unmatchedLines:unmatchedLines.get(category)??0,referenceOnly:referenceOnly.get(category)??0,held:heldCategories.get(category)??0})];
   const partial=(category:string)=>(unmatchedLines.get(category)??0)>0;
   // A partly confirmed cover's figure is sent only when it is one policy's one confirmed line: row.total can add policies
@@ -269,8 +272,9 @@ export async function GET(request:NextRequest){
   // Every document of the same printed numbers, superseded ones too: today's schedule superseded by an early renewal still started.
   const numberKeys=[...new Set(startRows.rows.map(r=>(r.policy_number??"").toLowerCase().replace(/[^a-z0-9]/g,"")).filter(Boolean))];
   const siblingRows=numberKeys.length?await query<StartDocument>(`SELECT id::text,document_role,effective_date::text,policy_number FROM policies WHERE account_id=$1 AND ${activePredicate()} AND regexp_replace(lower(coalesce(policy_number,'')),'[^a-z0-9]','','g')=ANY($2::text[])`,[accountId,numberKeys]):{rows:[] as StartDocument[]};
-  const notStarted=notStartedCategories(tileDocs,datedStarts(startRows.rows,siblingRows.rows,today),today);
-  const categories=COVERAGE_CATEGORIES.map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,sources:statusOf(category)==="covered"?[...(sources.get(category)?.values()??[])]:[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
+  const starts=datedStarts(startRows.rows,siblingRows.rows,today);
+  const notStarted=notStartedCategories(tileDocs,starts,today);
+  const categories=COVERAGE_CATEGORIES.map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,sources:statusOf(category)==="covered"?namesWithStarts(sources.get(category),sourceDocs.get(category),starts,today,notStarted.has(category)):[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
 
   // The premiums Home counts, from the same computation Payments shows (lib/policies/counted-premiums.ts).
   const premiums=await countedPremiums(accountId,{id:active.id,display_name:active.display_name,preferred_name:null,relationship:active.relationship},tableCovers);
