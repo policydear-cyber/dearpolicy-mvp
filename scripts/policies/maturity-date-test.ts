@@ -19,7 +19,10 @@ test("a maturity label before the date, in any common wording", () => {
   for (const t of ["Maturity Date: 1 July 2034", "Maturity Benefit: S$60,000 on 1 July 2034", "Date of Maturity\n01/07/2034", "This plan matures on 1 July 2034.", "MATURITY DATE  01-07-2034"]) assert.equal(on(t), true, t);
 });
 test("an expiry or end date, a different date, or a sentence about maturity in general is not the maturity", () => {
-  for (const t of ["Policy expiry date: 1 July 2034", "Cover ends on 1 July 2034", "Maturity Date: 1 July 2038", "If you surrender before the maturity date of 1 July 2034, you may get back less.", "Maturity Date: 1 July 2034"]) {
+  for (const t of ["Policy expiry date: 1 July 2034", "Cover ends on 1 July 2034", "Maturity Date: 1 July 2038", "If you surrender before the maturity date of 1 July 2034, you may get back less.", "Maturity Date: 1 July 2034",
+    // Critic on PR 1243: a term plan that says it has no maturity value is no maturity.
+    "Term life. No maturity value. Cover ends 1 July 2034", "Maturity value is not guaranteed. Policy end date 1 July 2034", "No maturity benefit is payable on 1 July 2034",
+    "Maturity value: nil. Expiry date: 1 July 2034"]) {
     const iso = t.includes("2038") ? "2034-07-01" : t.startsWith("Maturity Date: 1 July 2034") ? "2034-07-02" : "2034-07-01";
     assert.equal(on(t, iso), false, t);
   }

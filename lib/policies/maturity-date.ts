@@ -4,9 +4,12 @@
  * maturity label that is conditional, past-tense of another plan, or names a different date is not taken. Pure. */
 import { printedDateMatches } from "@/lib/documents/evidence";
 
-const MATURITY_LABEL = /\b(?:maturity(?:\s+(?:date|benefit|value|payout|amount|sum))?|date\s+of\s+maturity|matures?(?:\s+on)?)\b[^\n]{0,60}$/i;
-/** A sentence that only explains maturity, not this plan's own date. */
-const NOT_THIS_PLAN = /\b(?:if|when|unless|before|early|surrender|example|illustrat\w*|may|would|could)\b/i;
+/** The label right before the date: "Maturity Date:", "Date of maturity", "matures on", or a maturity benefit's figure then
+ * "on" ("Maturity Benefit: S$60,000 on"). Nothing else may stand between the label and the date (Critic on PR 1243: "No
+ * maturity value. Cover ends 1 July 2034" was read as a maturity). */
+const MATURITY_LABEL = /\b(?:(?:maturity|matured?)(?:\s+(?:date|day))?|date\s+of\s+maturity|matures?(?:\s+on)?|maturity\s+(?:benefit|value|payout|amount|sum)\s*[:\-\u2013]?\s*(?:S\$|SGD|\$|US\$)?\s*\d[\d,]*(?:\.\d{1,2})?\s+(?:on|at))\s*[:\-\u2013]?\s*(?:on\s*)?$/i;
+/** A sentence that only explains maturity, or says there is none, not this plan's own date. */
+const NOT_THIS_PLAN = /\b(?:if|when|unless|before|early|surrender|example|illustrat\w*|may|would|could|no|nil|not|without|zero|n\/a|none)\b/i;
 
 export function printedMaturityOn(texts: string[], iso: string | null | undefined): boolean {
   if (!iso) return false;
@@ -16,7 +19,8 @@ export function printedMaturityOn(texts: string[], iso: string | null | undefine
       for (const d of printedDateMatches(line)) {
         if (d.iso !== iso) continue;
         // The label before the date on its line, or on the line above when the date starts its own line.
-        const lead = line.slice(0, d.index).trim() ? line.slice(Math.max(0, d.index - 80), d.index) : (lines[i - 1] ?? "");
+        // Only the sentence the date is in (an earlier sentence on the line never leads).
+        const lead = (line.slice(0, d.index).trim() ? line.slice(Math.max(0, d.index - 80), d.index) : (lines[i - 1] ?? "")).split(/[.;!?](?=\s)/).pop() ?? "";
         if (MATURITY_LABEL.test(lead) && !NOT_THIS_PLAN.test(lead)) return true;
       }
     }
