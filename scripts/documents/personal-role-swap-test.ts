@@ -40,6 +40,7 @@ assert.deepEqual(role("Retirement Benefit Statement", "certificate"), [null, tru
 assert.deepEqual(role("Provident Fund - Member Benefit Statement", "certificate"), [null, true]); n++;
 // Critic LOWs on PR 1227: "Your Benefit Statement" is a title, and a retirement age in the body is no pension statement.
 assert.deepEqual(role("Your Benefit Statement", "certificate"), ["personal_schedule", false]); n++;
+assert.deepEqual(role("Harbourline Group Hospital & Surgical Insurance - Benefit Statement", "certificate"), ["personal_schedule", false]); n++;
 { const out = factCheckExtraction(reading("certificate"), [{ pageNumber: 1, text: "Harbourline Insurance (fictitious)\nGroup Term Life - Benefit Statement" + BODY + "\nCover ceases at the normal retirement age of 65." }], { roleFromReader: true });
   assert.equal(out.extraction.documentRole, "personal_schedule"); n++; }
 // With no particulars printed, neither personal kind fits.

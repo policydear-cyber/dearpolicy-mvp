@@ -685,7 +685,7 @@ export function swapHeadingSays(pages: { text: string }[], to: NonNullable<Polic
   const heading = (pages[0]?.text ?? "").split(/\n+/).map((l) => l.trim()).filter(Boolean).slice(0, 6);
   // A title line, not a sentence about the document: "Your Confirmation of Cover is enclosed" under "Welcome Letter" is a
   // letter (Critic LOW, PR 1215).
-  return heading.some((l) => want.test(l) && !/\bannual\b/i.test(l) && !SWAP_NEVER_HEADING.test(l) && l.split(/\s+/).length <= 8 && !SENTENCE_WORDS.test(l));
+  return heading.some((l) => want.test(l) && !/\bannual\b/i.test(l) && !SWAP_NEVER_HEADING.test(l) && l.split(/\s+/).length <= 12 && !SENTENCE_WORDS.test(l));
 }
 
 export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: { roleFromReader?: boolean; documentTitle?: string | null; householdCurrency?: Map<number, HouseholdPageCurrency> } = {}): FactCheckResult {
