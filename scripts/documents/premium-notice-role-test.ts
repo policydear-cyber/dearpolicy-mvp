@@ -35,5 +35,14 @@ test("a period is no premium start when the premium line names a renewal, two pe
   assert.equal(renewalPremiumStart("Cover period: 01/10/2027 to 30/09/2026\nPremium due: S$250.00", 250, "SGD"), null);
   assert.equal(renewalPremiumStart("Cover period: 01/10/2026\nPremium due: S$250.00", 250, "SGD"), null, "one date is no range");
 });
+// Critic on PR 1232: a renewal notice prints the current period while its premium is for the next one; the renewal word sits
+// in the title or another line. A coming premium anywhere on the notice gives no start (as before: nothing stored).
+test("a renewal or coming premium anywhere on the notice gives no period start", () => {
+  for (const t of ["Renewal Notice\nPolicy period: 15/01/2026 to 14/01/2027\nAnnual premium: S$238.50\nPlease pay by 15/01/2027",
+    "Renewal Premium Notice\nPolicy period: 15/01/2026 to 14/01/2027\nPremium: S$238.50",
+    "Policy period: 15/01/2026 to 14/01/2027\nPremium for the coming year: S$238.50",
+    "Period of insurance: 01/01/2026 to 31/12/2026\nYour premium will increase to S$238.50",
+    "Previous period: 01/10/2025 to 30/09/2026\nCover period: 01/10/2026 to 30/09/2027\nPremium due: S$238.50"]) assert.equal(renewalPremiumStart(t, 238.5, "SGD"), null, t);
+});
 console.log(`premium notice role: ${passed} passed, ${failures.length} failed`);
 if (failures.length) { for (const f of failures) console.error(" - " + f); process.exit(1); }
