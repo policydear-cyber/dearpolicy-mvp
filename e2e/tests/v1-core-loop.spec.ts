@@ -17,6 +17,7 @@
  * unset so the global teardown does not remove B before phase A). Phase A
  * (default) then checks that nothing of B's appears on A's pages or APIs.
  */
+import { relationshipLabel } from "../../lib/family/relationship-label";
 import { test, expect, type Page } from "@playwright/test";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -280,7 +281,7 @@ const PEOPLE = [["Josephine", "spouse"], ["Marcus", "self"]] as const;
 async function uploadAll(page: Page, fx: Fixture[], people: Record<string, { relationship: string }>, timings: unknown[], outFile: string) {
   const records: UploadRecord[] = [];
   for (const f of fx) {
-    const label = `${f.owner} · ${people[f.owner].relationship}`;
+    const label = `${f.owner} · ${relationshipLabel(people[f.owner].relationship)}`;
     const rec = await uploadAndWait(page, f, label, f.owner);
     records.push(rec);
     timings.push({ household: f.household, key: f.key, role: f.role, file: rec.file, format: rec.format, owner: f.owner, msToReady: rec.msToReady, status: `${rec.quarantine}/${rec.finalStatus}`, retries: rec.retries, standIn: f.expected.standIn });
