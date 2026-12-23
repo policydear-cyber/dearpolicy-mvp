@@ -61,7 +61,8 @@ export type LifeStages = { age: number | null; policies: LifePolicy[];
   /** Policies printed for one period of a year or less: their end is a renewal, not a stage, so they are not placed in the
    * stages (TE2 round 62 #2: "cover ends", then a stage of "None", for a yearly health plan). Their own card keeps the date. */
   periodOnly: string[]; /** Policies that print no date, term or value at all: named once, never drawn or repeated in every stage. */ noDates: string[]; stages: LifeStage[]; renewalDue: string[]; notRenewed: string[];
-  /** Of renewalDue and notRenewed, the one-off covers (a single trip): Home asks "Ended?" of these, never "Renewed?" (TE2 round 101 #3). */
+  /** Of renewalDue and notRenewed, the one-off covers (a single trip) and plans past their printed maturity date: never
+   * asked "Renewed?" (TE2 round 101 #3, round 107 #3). */
   oneOff: string[] };
 
 const isoOf = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
@@ -162,5 +163,5 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
   return { age: ageOn(born, input.today), policies, periodOnly, noDates, stages,
     renewalDue: input.dates.filter((p) => p.state === "renewal_due").map((p) => p.name),
     notRenewed: input.dates.filter((p) => p.state === "not_renewed").map((p) => p.name),
-    oneOff: input.dates.filter((p) => (p.state === "renewal_due" || p.state === "not_renewed") && p.shortTerm).map((p) => p.name) };
+    oneOff: input.dates.filter((p) => (p.state === "renewal_due" || p.state === "not_renewed") && (p.shortTerm || p.maturesOnEnd)).map((p) => p.name) };
 }
