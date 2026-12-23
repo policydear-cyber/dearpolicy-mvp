@@ -374,6 +374,10 @@ export function premiumPayer(text: string): string | null {
   // year", "Dental: S$12 a month") still vetoes: it may be a price (Critic #1006).
   const recurring = text.split(/\n+/).some((l) => RECURRING_AMOUNT.test(l) && !(BENEFIT_LIMIT_LINE.test(l) && !COST_LINE.test(l) && !TWO_RECURRING.test(l)));
   if (SELF_PAYS_ANY.test(joined) || PREMIUM_AMOUNT.test(joined) || AMOUNT_THEN_PREMIUM.test(text) || recurring) return null;
+  // A cost printed only in points or credits ("Cost: 120 flex points", "Premium: 80 benefit credits"), with no money premium
+  // and nothing on a cost line paid another way (cash, salary, a top-up), is not money the household pays: it is said as
+  // printed, never "no premium could be confirmed" with an upload ask (TE2 round 85 #3).
+  if (POINTS_COST.test(text) && !EMPLOYER_PAYS.test(text) && !text.split(/\n+/).some((l) => COST_WORD.test(l) && PAID_OTHERWISE.test(l))) return POINTS_PAYER;
   if (runs.some((s) => PREMIUM_WORD.test(s) && !EMPLOYER_PAYS_IN_RUN.test(s) && /\b(?:paid|payable|borne|funded|deducted)\b/i.test(s) && SELF_PAYS_PARTY.test(s))) return null;
   // Any premium said to be paid by or from someone who is not the employer ("payable by the member", "borne by Mr Tan").
   if (runs.some((s) => OTHER_PAYER.test(s) || EXTRA_COVER.test(s))) return null;
@@ -390,6 +394,12 @@ export function premiumPayer(text: string): string | null {
   const payers = new Set(lines.map((s) => EMPLOYER_PAYS.exec(s)?.[1]).filter((x): x is string => !!x).map((x) => x.toLowerCase().replace(/\s+/g, " ").replace(/^(?:plan|scheme) sponsor$/, "scheme sponsor").replace(/^sponsor$/, "scheme sponsor").replace(/^trade union$/, "union")));
   return payers.size === 1 ? [...payers][0] : null;
 }
+/** premiumPayer's answer for a cost printed only in points or credits. */
+export const POINTS_PAYER = "points";
+const POINTS_COST = /(?:^|\n)[^\S\n]*(?:[A-Za-z][A-Za-z ]{0,30}?[^\S\n])?(?:costs?|premiums?|prices?|contributions?)\b[^\S\n]*(?:\([^)\n]*\)[^\S\n]*)?[:\-\u2013][^\S\n]*\d[\d,]*(?:\.\d+)?[^\S\n]+(?:(?:flex(?:ible)?|benefits?|wellness)[^\S\n]+)?(?:points|credits)\b/i;
+const COST_WORD = /\b(?:costs?|premiums?|prices?|contributions?|pa(?:y|id|yable|yment))\b/i;
+const PAID_OTHERWISE_WORD = /\b(?:cash|salary|payroll|top-?up|card|giro|out[- ]of[- ]pocket|balance)\b|[$\u00a3\u20ac\u00a5\u20b9]/i;
+const PAID_OTHERWISE = { test: (l: string) => PAID_OTHERWISE_WORD.test(l) || /\b[A-Z]{3}\s?\d/.test(l) };
 /** Words that say a policy has ended, said of it rather than of what may happen: "terminated with effect from", "cancelled
  * your policy", "surrendered on", "void from inception", "no longer in force", an undated "has lapsed" (Critic R293 H1). */
 export const ENDED_WORDS = /\b(?:terminated|cancell?ed|surrendered)\b|\bvoid\s+(?:from|ab\s+initio)\b|\bno\s+longer\s+in\s+force\b|\b(?:has|had|have)\s+(?:been\s+)?lapsed\b|\blapsed\s+on\b/i;
@@ -457,6 +467,7 @@ export function leftOutKeepsTotal(why: TableLeftOut["why"]): boolean {
  * employer is told that in one line, not "no total yet" with the reason folded away (TE2 round 40 #5). Pure. */
 export function employerPaidLine(names: string[], payer = "employer"): string {
   const list = [...new Set(names)];
+  if (payer === POINTS_PAYER) return list.length === 1 ? `The cost of ${list[0]} is printed in points, not money.` : `The costs of ${firstFourAndMore(list)} are printed in points, not money.`;
   return list.length === 1 ? `The ${payer} pays the premium for ${list[0]}, as its document prints.` : `The ${payer} pays the premiums for ${firstFourAndMore(list)}, as their documents print.`;
 }
 /** employerPaidLine for each payer named ("The school pays… The employer pays…"). Pure. */
@@ -478,6 +489,7 @@ export function tableLeftOutNote(tableLeftOut: TableLeftOut[], unsaid: Map<strin
     lapsed: ["its document prints that the policy lapsed", "their documents print that the policies lapsed"],
     unread_old: ["no premium could be read from its documents, which may not show the policy as it is now", "no premium could be read from their documents, which may not show the policies as they are now"],
   };
+  const POINTS_WHY: [string, string] = ["its document prints its cost in points, not money", "their documents print their costs in points, not money"];
   // A premium left out for one plain reason says that reason: "does not say how often", never "how often, or in what
   // currency" beside a chat answer that shows the currency (live check, 12 Dec).
   const UNSAID: Record<Unsaid, [string, string]> = {
@@ -489,7 +501,7 @@ export function tableLeftOutNote(tableLeftOut: TableLeftOut[], unsaid: Map<strin
   const part = (names: string[], words: [string, string]) => names.length ? firstFourAndMore(names) + ": " + words[names.length === 1 ? 0 : 1] : null;
   return (Object.keys(WHY) as TableLeftOut["why"][]).flatMap((why) => {
     const of = tableLeftOut.filter((x) => x.why === why);
-    if (why === "employer_paid") return [...new Set(of.map((x) => x.payer ?? "employer"))].map((p) => part(namesOf(of.filter((x) => (x.payer ?? "employer") === p)), WHY[why].map((w) => w.replace("the employer", "the " + p)) as [string, string]));
+    if (why === "employer_paid") return [...new Set(of.map((x) => x.payer ?? "employer"))].map((p) => part(namesOf(of.filter((x) => (x.payer ?? "employer") === p)), (p === POINTS_PAYER ? POINTS_WHY : WHY[why].map((w) => w.replace("the employer", "the " + p))) as [string, string]));
     if (why !== "unclear") return [part(namesOf(of), WHY[why])];
     return [part(namesOf(of.filter((x) => !unsaid.has(x.name))), WHY.unclear), ...(Object.keys(UNSAID) as Unsaid[]).map((u) => part(namesOf(of.filter((x) => unsaid.get(x.name) === u)), UNSAID[u]))];
   }).filter(Boolean).map((part, i) => (i === 0 ? "The total " + (also ? "also " : "") + "leaves out " : "It also leaves out ") + part + ".").join(" ") || null;
