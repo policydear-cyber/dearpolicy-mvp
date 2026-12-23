@@ -1959,6 +1959,16 @@ test("in an answer about an event, a cover of the same kind the answer never men
   assert.deepEqual(got.alsoIn, [{ cover: "EARLY CRISIS COVER", people: ["Lim Ah Kow"] }], "one entry for the cover's two rows; Tan Mei Ling has no card");
   assert.equal(alsoInNote(got.alsoIn!), "Also in your documents, not part of this answer: EARLY CRISIS COVER (Lim Ah Kow). Ask about it by name to see what it pays and whether it applies.");
   assert.doesNotMatch(alsoInNote(got.alsoIn!), /\d/, "no amount");
+  // Live recheck, 23 Dec of #1250: the travel cover was read as plan "Business" of product "Travel insurance"; its own
+  // schedule is titled "Business Single Trip", which names it. A generic product name never stands in for it.
+  const tripDoc = { ...HOUSE.documents[amb.docIndex], policyId: "trip-doc", productName: "Business Single Trip" };
+  const TRIP_HOUSE = { ...HOUSE, documents: [...HOUSE.documents, tripDoc] } as Household;
+  const tripRow = mk("R987", "Business", "Critical Illness Benefit", { product: "Travel insurance", plan: "Business", docIndex: HOUSE.documents.length,
+    coverKey: coverKeyOf({ product: "Travel insurance", cover: "Business", plan: "Business" }) });
+  const ask = (house: Household) => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...all, tripRow], house, new Date("2026-12-14T08:00:00Z"), "What do I get if diagnosed with a critical illness?").report.alsoIn?.map((x) => x.cover);
+  assert.deepEqual(ask(TRIP_HOUSE), ["EARLY CRISIS COVER", "Business Single Trip"]);
+  const plainDoc = { ...tripDoc, productName: "Travel Insurance" };
+  assert.deepEqual(ask({ ...HOUSE, documents: [...HOUSE.documents, plainDoc] } as Household), ["EARLY CRISIS COVER", "Business"]);
   // Live pass, 23 Dec: a travel cover read as "Business" was named only that; its product's name is the policy's name.
   const trip = mk("R984", "Business", "Critical Illness Benefit", { product: "Business Single Trip", coverKey: coverKeyOf({ product: "Business Single Trip", cover: "Business", plan: null }) });
   assert.deepEqual(amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...all, trip], HOUSE, new Date("2026-12-14T08:00:00Z"), "What do I get if diagnosed with a critical illness?").report.alsoIn,
