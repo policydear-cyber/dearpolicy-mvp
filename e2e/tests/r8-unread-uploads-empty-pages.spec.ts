@@ -12,13 +12,13 @@ const failed = (id: string) => ({ id, original_filename: `${id}.pdf`, processing
 
 const NO_PREMIUM = { items: [], oneOff: [], missing: [], countedElsewhere: [], totals: [] };
 
-async function mock(page: Page, opts: { table: boolean; policies: unknown[]; role?: "owner" | "member" }) {
+async function mock(page: Page, opts: { table: boolean; policies: unknown[]; role?: "owner" | "member"; onFile?: number }) {
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: opts.role ?? "owner" }] });
     if (p === "/api/premiums/summary") return json(route, { people: [{ id: "m1", display_name: "Wei Ming", premiums: NO_PREMIUM }] });
     if (p === "/api/premiums") return json(route, { records: [] });
-    if (p === "/api/policies/life-stages") return json(route, { member: { id: "m1", name: "Wei Ming" }, policies: [], stages: [], renewalDue: [], notRenewed: [], noDates: [], age: 41 });
+    if (p === "/api/policies/life-stages") return json(route, { member: { id: "m1", name: "Wei Ming" }, policies: [], stages: [], renewalDue: [], notRenewed: [], noDates: [], age: 41, ...(opts.onFile ? { onFile: opts.onFile } : {}) });
     if (p === "/api/policies") return json(route, { policies: opts.policies });
     if (p === "/api/benefit-table") return opts.table
       ? json(route, { enabled: true, people: [], documents: opts.policies.map((d) => ({ id: (d as { id: string }).id, name: "Uploaded document", state: "not_readable" })), unmatchedCovers: [], illustrationCovers: [], unlinkedSections: [] })
@@ -155,4 +155,23 @@ test("Coverage (benefit table): a PDF waiting for its password is said to need i
   await page.goto("/coverage");
   await expect(page.getByTestId("table-locked")).toBeVisible();
   await expect(page.getByTestId("table-not-readable")).toHaveCount(0);
+});
+
+const ready = (id: string) => ({ id, original_filename: `${id}.pdf`, processing_status: "ready", quarantine_status: "scan_clean" });
+
+test("Premiums: read documents with no confirmed premium are said, not blamed on the unread ones, and no upload ask (TE2 round 78 #3)", async ({ page }) => {
+  await mock(page, { table: false, policies: [ready("r1"), ready("r2"), failed("a")] });
+  await page.goto("/records");
+  const note = page.getByTestId("no-premiums-next-step");
+  await expect(note).toHaveText("No premium could be confirmed in the 2 documents read so far, and 1 upload hasn’t been read yet. Documents shows what to do for it.");
+  await expect(page.locator("main")).not.toContainText("nothing shows here");
+  await expect(page.getByRole("link", { name: "Upload a document" })).toHaveCount(0);
+});
+
+test("Life stages: a person whose read documents gave no dates is told that, not asked to upload (TE2 round 78 #3)", async ({ page }) => {
+  await mock(page, { table: false, policies: [ready("r1"), ready("r2")], onFile: 2 });
+  await page.goto("/life-stages");
+  await expect(page.getByTestId("life-read-no-dates")).toHaveText("Wei Ming’s 2 documents are on file, but no end, premium or maturity date in them could be confirmed yet.");
+  await expect(page.locator("main")).not.toContainText("No policies on file");
+  await expect(page.locator("main")).not.toContainText("Upload a policy schedule");
 });

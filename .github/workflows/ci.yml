@@ -440,6 +440,8 @@ jobs:
         run: npm run policies:schedule-repeats-test
       - name: Payments says once what to do about a premium a total leaves out
         run: npm run policies:left-out-next-step-test
+      - name: Premiums and Life stages say when read documents confirmed nothing
+        run: npm run policies:read-not-confirmed-test
       - name: Payments frequency shown in one case
         run: npm run policies:shown-frequency-test
 
