@@ -17,6 +17,23 @@ for (const [text, want] of [
   ["Points balance: 380\nLoyalty points earned: 120", null],
   ["Sum insured: 120 points", null],
   ["Cost: 120 flex points\nPremium is paid by the employer.", "employer"],
+  // TE2 on PR 1216: the round 85 line, its points taken from the flex allowance.
+  ["Flexible Benefits - Enrolment Confirmation\nCost: 120 flex points (deducted from your flex allowance)", POINTS_PAYER],
+  ["Cost: 120 flex points, deducted from your flex allowance", POINTS_PAYER],
+  ["Cost: 120 flex points (from your flex allowance)\nDeath benefit payable: S$50,000", POINTS_PAYER],
+  ["Cost: 120 flex points or S$12.00 cash", null],
+  ["Cost: 120 flex points\nAny shortfall is deducted from salary", null],
+  // Critic on PR 1216: another cost line beside the points line is money the household may pay.
+  ["Cost: 120 points\nDependants: premium payable by the employee", null],
+  ["Cost: 120 points\nSpouse cover premium is paid by the spouse", null],
+  ["Premium: 80 credits\nPremium for dependants: borne by the member", null],
+  ["Cost: 120 points\nExtra units: member pays the premium monthly", null],
+  ["Plan A cost: 120 points\nPlan B premium: 300", null],
+  ["Cost: 120 points\nTotal premium: 1,200", null],
+  ["Cost: 120 points\nCost beyond points: charged to your payslip", null],
+  ["Cost: 120 points\nExcess points are charged at 1 point = 1 dollar", null],
+  ["Loyalty programme\nPremium: 5000 points to redeem", null],
+  ["Points: 120 points earned\nCost: 120 points", null],
 ] as const) assert.equal(premiumPayer(text), want, text);
 assert.equal(employerPaidLine(["Accident Shield"], POINTS_PAYER), "The cost of Accident Shield is printed in points, not money.");
 assert.equal(employerPaidLine(["A", "B"], POINTS_PAYER), "The costs of A, B are printed in points, not money.");

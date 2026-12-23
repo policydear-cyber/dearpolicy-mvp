@@ -366,6 +366,7 @@ export function employerPaysPremium(text: string): boolean {
 /** Who the document says pays the premium ("employer", "school", "scheme sponsor"), by the rules above; null when it does
  * not say so plainly, or names two different payers. */
 export function premiumPayer(text: string): string | null {
+  if (pointsOnlyCost(text)) return POINTS_PAYER;
   // Veto checks read the document as one run of text, so a label and its figure on separate lines are seen together.
   const joined = text.replace(/[^\S\n]*\n\s*/g, " \u2028 ").replace(/[^\S\u2028]+/g, " ");
   const runs = joined.split(/(?<=[.;])\s+/);
@@ -374,10 +375,6 @@ export function premiumPayer(text: string): string | null {
   // year", "Dental: S$12 a month") still vetoes: it may be a price (Critic #1006).
   const recurring = text.split(/\n+/).some((l) => RECURRING_AMOUNT.test(l) && !(BENEFIT_LIMIT_LINE.test(l) && !COST_LINE.test(l) && !TWO_RECURRING.test(l)));
   if (SELF_PAYS_ANY.test(joined) || PREMIUM_AMOUNT.test(joined) || AMOUNT_THEN_PREMIUM.test(text) || recurring) return null;
-  // A cost printed only in points or credits ("Cost: 120 flex points", "Premium: 80 benefit credits"), with no money premium
-  // and nothing on a cost line paid another way (cash, salary, a top-up), is not money the household pays: it is said as
-  // printed, never "no premium could be confirmed" with an upload ask (TE2 round 85 #3).
-  if (POINTS_COST.test(text) && !EMPLOYER_PAYS.test(text) && !text.split(/\n+/).some((l) => COST_WORD.test(l) && PAID_OTHERWISE.test(l))) return POINTS_PAYER;
   if (runs.some((s) => PREMIUM_WORD.test(s) && !EMPLOYER_PAYS_IN_RUN.test(s) && /\b(?:paid|payable|borne|funded|deducted)\b/i.test(s) && SELF_PAYS_PARTY.test(s))) return null;
   // Any premium said to be paid by or from someone who is not the employer ("payable by the member", "borne by Mr Tan").
   if (runs.some((s) => OTHER_PAYER.test(s) || EXTRA_COVER.test(s))) return null;
@@ -396,10 +393,32 @@ export function premiumPayer(text: string): string | null {
 }
 /** premiumPayer's answer for a cost printed only in points or credits. */
 export const POINTS_PAYER = "points";
-const POINTS_COST = /(?:^|\n)[^\S\n]*(?:[A-Za-z][A-Za-z ]{0,30}?[^\S\n])?(?:costs?|premiums?|prices?|contributions?)\b[^\S\n]*(?:\([^)\n]*\)[^\S\n]*)?[:\-\u2013][^\S\n]*\d[\d,]*(?:\.\d+)?[^\S\n]+(?:(?:flex(?:ible)?|benefits?|wellness)[^\S\n]+)?(?:points|credits)\b/i;
-const COST_WORD = /\b(?:costs?|premiums?|prices?|contributions?|pa(?:y|id|yable|yment))\b/i;
-const PAID_OTHERWISE_WORD = /\b(?:cash|salary|payroll|top-?up|card|giro|out[- ]of[- ]pocket|balance)\b|[$\u00a3\u20ac\u00a5\u20b9]/i;
-const PAID_OTHERWISE = { test: (l: string) => PAID_OTHERWISE_WORD.test(l) || /\b[A-Z]{3}\s?\d/.test(l) };
+const POINTS_COST = /^[^\S\n]*(?:[A-Za-z][A-Za-z ]{0,30}?[^\S\n])?(?:costs?|premiums?|prices?|contributions?)\b[^\S\n]*(?:\((?:yearly|annual|monthly|per\s+\w+)\)[^\S\n]*)?[:\-\u2013][^\S\n]*\d[\d,]*(?:\.\d+)?[^\S\n]+(?:(?:flex(?:ible)?|benefits?|wellness)[^\S\n]+)?(?:points|credits)\b/i;
+/** "(deducted from your flex allowance)", ", from your flex points": where the points come from, never money. */
+const POINTS_SOURCE = /[,(]?\s*(?:deducted\s+|taken\s+|paid\s+)?from\s+(?:your\s+|the\s+)?(?:flex(?:ible)?\s+)?(?:benefits?\s+)?(?:points|credits|allowance|wallet|account)(?:\s+(?:balance|allowance|wallet))?\s*\)?\s*\.?$/i;
+/** A line about what is paid for the cover: a cost, premium, price, contribution, charge, deduction or payer word, but not
+ * a benefit that is payable ("Death benefit payable: …"). */
+const COST_LINE_WORD = /\b(?:costs?|premiums?|prices?|contributions?|charge[sd]?|charging|deduct\w*|borne|billed|fees?)\b/i;
+const PAY_WORD = /\bpa(?:y|ys|id|yable|yment|ying)\b/i;
+const BENEFIT_PAYABLE = /\b(?:benefits?|sum\s+(?:insured|assured)|limits?|claims?)\b/i;
+const REWARDS = /\b(?:earn\w*|redeem\w*|redemption|loyalty|rewards?|miles)\b/i;
+/** Whether every line that says what is paid for the cover prints a cost in points or credits only ("Cost: 120 flex points
+ * (deducted from your flex allowance)"), with nothing else on it: no money, no other figure, no payer, charge or top-up
+ * (Critic, PR 1216: "Dependants: premium payable by the employee", "Total premium: 1,200", "Excess points are charged at 1
+ * point = 1 dollar" beside a points line are money the household may pay). Never on a rewards page, and never where the
+ * document says the employer pays the premium (that line is said instead). Pure. */
+export function pointsOnlyCost(text: string): boolean {
+  if (EMPLOYER_PAYS.test(text) || REWARDS.test(text)) return false;
+  const lines = text.split(/\n+|;\s*/).map((l) => l.trim()).filter(Boolean);
+  const costLines = lines.filter((l) => COST_LINE_WORD.test(l) || (PAY_WORD.test(l) && !BENEFIT_PAYABLE.test(l)));
+  const pointsLine = (l: string) => {
+    const m = POINTS_COST.exec(l);
+    if (!m) return false;
+    const rest = l.slice(m[0].length).replace(POINTS_SOURCE, "");
+    return !/\d|[$\u00a3\u20ac\u00a5\u20b9]/.test(rest) && !/\b(?:cash|salary|payroll|top-?up|card|giro|out[- ]of[- ]pocket|balance|shortfall|excess|beyond|above|charge\w*|payable|pays?|paid|borne|member|employee|spouse|dependan?ts?)\b/i.test(rest);
+  };
+  return costLines.length > 0 && costLines.every(pointsLine);
+}
 /** Words that say a policy has ended, said of it rather than of what may happen: "terminated with effect from", "cancelled
  * your policy", "surrendered on", "void from inception", "no longer in force", an undated "has lapsed" (Critic R293 H1). */
 export const ENDED_WORDS = /\b(?:terminated|cancell?ed|surrendered)\b|\bvoid\s+(?:from|ab\s+initio)\b|\bno\s+longer\s+in\s+force\b|\b(?:has|had|have)\s+(?:been\s+)?lapsed\b|\blapsed\s+on\b/i;
