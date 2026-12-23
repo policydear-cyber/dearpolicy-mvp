@@ -9,7 +9,7 @@ import { UnreadUploadsLine, noPremiumConfirmedLine, useUploadCounts } from "@/co
 import { formatMoney } from "@/lib/format/currency";
 import { premiumRowDetail } from "@/lib/format/premium-source";
 import type { CountedPremium, CountedPremiums } from "@/lib/policies/counted-premiums";
-import { asksToUpload, mayBeLockedUnowned } from "@/lib/policies/left-out-upload";
+import { asksToUpload, mayBeLockedUnowned, receiptsCanHelp } from "@/lib/policies/left-out-upload";
 import { noPremiumInDocumentsLine } from "@/lib/format/read-no-dates";
 import { lockedUnownedLine, personNotRead } from "@/lib/format/home-view";
 import { medisaveLine, personMedisaveLine } from "@/lib/format/premium-medisave";
@@ -168,7 +168,7 @@ export default function RecordsPage() {
           {failed && <div className="alert error" role="alert">Your payments could not be loaded. Please refresh the page in a moment.</div>}
           {!records && !failed && <div className="empty-card" role="status">Loading your payments…</div>}
           {/* No upload ask here when the card above already gives it (TE2 round 44 #4). */}
-          {records && !records.length && <div className="empty-card">No payment records yet.{unread||unread===undefined||allEmpty?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}</div>}
+          {records && !records.length && <div className="empty-card">No payment records yet.{unread||unread===undefined||allEmpty||(people&&!receiptsCanHelp(people))?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}</div>}
         </div>
       </section>}
     </div>
