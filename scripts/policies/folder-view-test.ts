@@ -5,7 +5,7 @@
  *   npm run -s policies:folder-view-test */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cardFolderNames, folderSuggestions, folderTitle, policyStarters, sameNumberSchedules, slotForRole, type FolderDoc, type FolderView } from "@/lib/policies/folder-view";
+import { cardFolderNames, folderShown, folderSuggestions, folderTitle, policyStarters, sameNumberSchedules, slotForRole, type FolderDoc, type FolderView } from "@/lib/policies/folder-view";
 
 let passed = 0;
 const failures: string[] = [];
@@ -236,6 +236,16 @@ test("R5 the earlier schedule in a folder says it was replaced, and the offer na
   assert.ok(src.includes("!d.replaced_by_later && folder.documents.some((x) => docs.get(x.policyId)?.replaced_by_later) ? <>A later schedule of this policy, {name(d)}, is on file. Add it here?</>"));
   // The page's documents carry the flag the server sets (lib/policies/replaced-schedules.ts).
   assert.ok(readFileSync("app/api/policies/route.ts", "utf8").includes("replaced_by_later: true"));
+});
+test("T-gone a folder emptied by deletions or a later schedule, never named, offering nothing, is not listed (TE2 round 103 #1)", () => {
+  assert.equal(folderShown(f({ gone: 1 })), false, "its only schedule was replaced");
+  assert.equal(folderShown(f({ people: [], gone: 1 })), false, "its policy and its person were deleted");
+  assert.equal(folderShown(f({ people: [], gone: 0 })), false, "nothing left at all");
+  assert.equal(folderShown(f({ gone: 0 })), true, "a new folder with its person chosen and no documents yet");
+  assert.equal(folderShown(f({ gone: 1, name: "Jane's CI" })), true, "the household named it");
+  assert.equal(folderShown(f({ gone: 1, replacements: [{ policyId: "old", slot: "schedule", by: "new" }] })), true, "it offers the newer copy to add");
+  assert.equal(folderShown(f({ gone: 3, documents: [{ policyId: "s", slot: "schedule" }] })), true, "it still holds a document");
+  assert.match(readFileSync("components/policy-folders.tsx", "utf8"), /setFolders\(\(r\?\.folders \?\? \[\]\)\.filter\(folderShown\)\)/);
 });
 if (failures.length) { console.error(failures.join("\n")); console.error(`${passed} passed, ${failures.length} failed`); process.exit(1); }
 console.log(`folder-view: ${passed} passed, 0 failed`);
