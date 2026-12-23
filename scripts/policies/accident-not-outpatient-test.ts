@@ -15,7 +15,7 @@ t("a line tying its care to an accident, read as Outpatient, is personal acciden
     "Medical reimbursement due to accidental injury: S$1,500", "Treatment costs arising from an injury",
     "Outpatient treatment following an accident: up to S$2,000", "Medical expenses due to accidental injury, including GP and specialist visits: S$3,000",
     "Accidental medical reimbursement (clinic, A&E and physiotherapy): S$2,500 per accident", "Dental treatment due to accident: up to S$500",
-    "Physiotherapy following an accident", "Per accident: dentist and optician fees"])
+    "Physiotherapy following an accident", "Per accident: dentist and optician fees", "Medical expenses following an accident or injury, per accident"])
     assert.equal(lineCoverageCategory("Outpatient", line), "Personal Accident", line);
 });
 t("a line with no accident tie keeps Outpatient, whatever the product is called", () => {
@@ -25,7 +25,11 @@ t("a line with no accident tie keeps Outpatient, whatever the product is called"
 });
 t("a line naming illness, sickness or disease keeps Outpatient, even beside an accident", () => {
   for (const line of ["Outpatient treatment for illness or accident", "Outpatient treatment following an accident or illness", "Accident & sickness medical expenses per accident",
-    "Medical expenses reimbursement for injury or disease, per accident", "Accident and emergency visits for any medical condition, per accident"])
+    "Medical expenses reimbursement for injury or disease, per accident", "Accident and emergency visits for any medical condition, per accident",
+    // The accident joined to another cause (Critic on #1289): never only accident cover.
+    "Medical expenses for treatment following an injury or flu, S$50 per visit", "Medical expenses due to an accident or infection",
+    "Medical treatment following an injury or cancer diagnosis", "Treatment following an accident or an attack of asthma",
+    "Medical expenses arising from injury or sprain, e.g. a clinic visit for a cold", "Clinic visits for flu or injury, per accident"])
     assert.equal(lineCoverageCategory("Outpatient", line), "Outpatient", line);
 });
 t("other categories are never moved", () => {

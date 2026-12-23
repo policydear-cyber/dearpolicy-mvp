@@ -36,11 +36,14 @@ export function normalizePersonName(value: string) {
 const ACCIDENT_TIED = /\bper\s+accident\b|\baccident(?:al)?\s+medical\b|\b(?:resulting\s+from|caused\s+by|arising\s+(?:out\s+)?(?:of|from)|due\s+to|following)\s+(?:an?\s+|the\s+)?(?:accident(?:al)?(?:\s+injur(?:y|ies))?|injur(?:y|ies))\b/i;
 const A_AND_E = /\baccident\s*(?:and|&)\s*emergency\b/gi;
 const ILLNESS = /\b(?:illness(?:es)?|sickness|sick|disease|medical\s+conditions?|ailments?|maternity|pregnan\w*|mental|psychiatr\w*|vaccin\w*|screening|health\s+checks?)\b/i;
+/** The accident joined to another cause ("injury or flu", "an accident or infection", "flu or injury"): the line may pay for
+ * that cause too, so it stays where the reader put it (Critic on #1289; fail-safe: the line is still shown, under Outpatient). */
+const OTHER_CAUSE = /\b(?:accident(?:al)?(?:\s+injur(?:y|ies))?|injur(?:y|ies))\s*(?:or|and|\/|&)\s*(?!(?:an?\s+|the\s+)?(?:accident|injur))\w|\b(?!(?:accident|injur|an?|the)\b)\w+\s*(?:or|\/)\s*(?:an?\s+|the\s+)?(?:accident|injur)/i;
 export function lineCoverageCategory(category: string, ...lineTexts: (string | null | undefined)[]) {
   const c = normalizeCoverageCategory(category);
   if (c !== "Outpatient") return c;
   const t = lineTexts.filter(Boolean).join(" ").replace(A_AND_E, "A&E");
-  return ACCIDENT_TIED.test(t) && !ILLNESS.test(t) ? "Personal Accident" : c;
+  return ACCIDENT_TIED.test(t) && !ILLNESS.test(t) && !OTHER_CAUSE.test(t) ? "Personal Accident" : c;
 }
 export function normalizeCoverageCategory(value: string) {
   const v = value.toLowerCase();
