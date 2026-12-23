@@ -63,7 +63,9 @@ export function missingLaterPagesLine(p: MissingPages, canManage: boolean, role?
 
 /** One upload's place in its document, for pagesOnFileElsewhere: its policy number and insurer as printed, and the
  * first and last "Page N of M" its stored pages print (null when none). */
-export type UploadPages = { id: string; policy_number: string | null; insurer: string | null; first: PartialPage | null; last: { last: number; of: number } | null };
+export type UploadPages = { id: string; policy_number: string | null; insurer: string | null; first: PartialPage | null; last: { last: number; of: number } | null;
+  /** Whose upload it is, its document role and its printed start: parts of one document share all three (null only with null). */
+  member?: string | null; role?: string | null; start?: string | null };
 
 /** The uploads whose missing pages are on file as another upload of the same document (TE2 round 117 #1: a schedule
  * uploaded as two files, "Page 1 of 2" and "Page 2 of 2", each told to upload the whole document). Only the same printed
@@ -72,7 +74,10 @@ export type UploadPages = { id: string; policy_number: string | null; insurer: s
 export function pagesOnFileElsewhere(uploads: readonly UploadPages[]): Set<string> {
   const key = (u: UploadPages) => {
     const number = (u.policy_number ?? "").replace(/[^a-z0-9]/gi, "").toUpperCase(), insurer = (u.insurer ?? "").replace(/[^a-z0-9]/gi, "").toLowerCase();
-    return number.length >= 5 && insurer ? number + "|" + insurer : null;
+    // Last year's schedule and this year's renewal share number, insurer and layout, and two people's certificates share a
+    // group number: whose upload, its role and its printed start keep those apart (Critic on #1295). Where no start is
+    // printed, these and the no-overlap check below are the floor.
+    return number.length >= 5 && insurer ? [number, insurer, u.member ?? "", u.role ?? "", u.start ?? ""].join("|") : null;
   };
   const span = (u: UploadPages): { from: number; to: number; of: number } | null => {
     const of = u.first?.of ?? u.last?.of;
@@ -91,7 +96,9 @@ export function pagesOnFileElsewhere(uploads: readonly UploadPages[]): Set<strin
   for (const [g, parts] of groups) {
     if (parts.length < 2) continue;
     const of = Number(g.split("|").pop());
-    const held = new Set(parts.flatMap((p) => Array.from({ length: p.to - p.from + 1 }, (_, i) => p.from + i)));
+    const pages = parts.flatMap((p) => Array.from({ length: p.to - p.from + 1 }, (_, i) => p.from + i)), held = new Set(pages);
+    // A true split holds each page once: two uploads holding the same page are two copies, never parts of one.
+    if (held.size !== pages.length) continue;
     if (Array.from({ length: of }, (_, i) => i + 1).every((n) => held.has(n))) for (const p of parts) whole.add(p.id);
   }
   return whole;

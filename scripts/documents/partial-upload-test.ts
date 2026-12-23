@@ -24,7 +24,20 @@ async function main() {
     assert.equal(pagesOnFileElsewhere([u("p1", null, [1, 2]), u("p2", [2, 4], [2, 4])]).size, 0, "different page counts are different documents");
     assert.equal(pagesOnFileElsewhere([u("p1", null, [1, 2])]).size, 0, "one part alone");
     assert.deepEqual([...pagesOnFileElsewhere([u("p1", null, [1, 2]), u("p2", [2, 2], [2, 2], "ola st 8820416", "ORCHID LIFE")])].sort(), ["p1", "p2"], "spacing and case of the number and insurer");
+    // Critic on #1295: another year's renewal, another person's certificate, another role, or overlapping parts.
+    const w = (id: string, first: [number, number] | null, last: [number, number] | null, extra: { member?: string | null; role?: string | null; start?: string | null }) => ({ ...u(id, first, last), ...extra });
+    assert.equal(pagesOnFileElsewhere([w("y1", null, [1, 2], { member: "m1", role: "personal_schedule", start: "2025-04-01" }), w("y2", [2, 2], [2, 2], { member: "m1", role: "personal_schedule", start: "2026-04-01" })]).size, 0, "last year's page 1 and this year's page 2: each still misses a page");
+    assert.equal(pagesOnFileElsewhere([w("a", null, [1, 2], { member: "m1", role: "group_certificate" }), w("b", [2, 2], [2, 2], { member: "m2", role: "group_certificate" })]).size, 0, "two people's certificates under one group number");
+    assert.equal(pagesOnFileElsewhere([w("a", null, [1, 2], { member: "m1", role: "personal_schedule" }), w("b", [2, 2], [2, 2], { member: "m1", role: "premium_receipt" })]).size, 0, "a schedule's page 1 and a receipt's page 2");
+    assert.equal(pagesOnFileElsewhere([w("a", null, [1, 2], { member: "m1", role: "personal_schedule", start: "2026-04-01" }), w("b", [2, 2], [2, 2], { member: "m1", role: "personal_schedule", start: null })]).size, 0, "a printed start only matches the same start; none only matches none");
+    assert.deepEqual([...pagesOnFileElsewhere([w("a", null, [1, 2], { member: "m1", role: "personal_schedule", start: "2026-04-01" }), w("b", [2, 2], [2, 2], { member: "m1", role: "personal_schedule", start: "2026-04-01" })])].sort(), ["a", "b"], "same person, role and start: one document in parts");
+    assert.equal(pagesOnFileElsewhere([u("a", null, [2, 2]), u("b", [2, 2], [2, 2])]).size, 0, "overlapping parts are two copies, never one document");
+    assert.equal(pagesOnFileElsewhere([u("a", null, [1, 2]), u("b", null, [1, 2]), u("c", [2, 2], [2, 2])]).size, 0, "two copies of page 1 beside page 2: left as they are");
+    // An upload whose first stored page prints no page mark (first null) counts from page 1: its first page is page 1 or
+    // carries no number at all; partialPage gives a mark for any first page printing "Page N of M" with N >= 2.
+    assert.equal(partialPage(["2", "2"], false)?.page, 2, "a first page printing Page 2 of 2 is never counted from page 1");
     const route = readFileSync("app/api/policies/route.ts", "utf8");
+    assert.ok(route.includes("member: r.family_member_id ?? null, role: r.document_role, start: r.doc_start") && route.includes("doc_start: _docStart, ...rest"), "the response keeps its shape");
     assert.ok(route.includes("const wholeInParts = pagesOnFileElsewhere(marks);") && route.includes("partial_page: inParts ? null :") && route.includes("missing_pages: inParts ? null :"));
     assert.ok(route.includes("policy_number: sure ? r.policy_number : null"), "a last mark the page rule set aside is left out");
   });

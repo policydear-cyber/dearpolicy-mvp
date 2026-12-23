@@ -45,6 +45,8 @@ type PolicyRow = {
   upload_choice: string | null;
   /** The first "Page N of M" the document's first stored page prints, as [N, M] (lib/documents/partial-upload.ts). */
   first_page_mark: string[] | null;
+  /** The document's printed start (effective date), only to tell apart uploads of one policy from different years. */
+  doc_start: string | null;
   last_page_mark: string[] | null;
   last_page_continued: boolean | null;
   stored_page_count: number | null;
@@ -102,6 +104,7 @@ export async function GET(request: NextRequest) {
             ORDER BY f.id) x) ELSE '[]'::json END AS named_on_pages,
          -- TE2 round 54 #1: a document that starts on "Page 2 of 4" is part of one (lib/documents/partial-upload.ts).
          (SELECT regexp_match(pg.text,'${PAGE_MARK_SQL}','i') FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id ORDER BY pg.page_number LIMIT 1) AS first_page_mark,
+         p.effective_date::text AS doc_start,
          -- TE2 round 63 #3: the last stored page prints "Page 1 of 2", so later pages were never uploaded.
          (SELECT regexp_match(pg.text,'${PAGE_MARK_SQL}','i') FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id ORDER BY pg.page_number DESC LIMIT 1) AS last_page_mark,
          (SELECT pg.text ~* '${CONTINUED_SQL}' FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id ORDER BY pg.page_number DESC LIMIT 1) AS last_page_continued,
@@ -142,10 +145,10 @@ export async function GET(request: NextRequest) {
         const lastMark = r.last_page_mark?.length === 2 && Number(r.last_page_mark[0]) >= 1 && Number(r.last_page_mark[1]) >= Number(r.last_page_mark[0]) ? { last: Number(r.last_page_mark[0]), of: Number(r.last_page_mark[1]) } : null;
         // A last mark the page rule set aside (a re-paginated pack, a "continued" page) says nothing sure: that upload is left out.
         const sure = !!lastMark && (lastMark.last === lastMark.of || (!!last && !("continued" in last) && last.last === lastMark.last));
-        return { id: r.id, policy_number: sure ? r.policy_number : null, insurer: r.insurer, first, last: lastMark };
+        return { id: r.id, policy_number: sure ? r.policy_number : null, insurer: r.insurer, member: r.family_member_id ?? null, role: r.document_role, start: r.doc_start, first, last: lastMark };
       });
       const wholeInParts = pagesOnFileElsewhere(marks);
-      return result.rows.map(({ insured_hints, first_page_mark, last_page_mark, last_page_continued, stored_page_count, ...rest }) => {
+      return result.rows.map(({ insured_hints, first_page_mark, last_page_mark, last_page_continued, stored_page_count, doc_start: _docStart, ...rest }) => {
         const inParts = wholeInParts.has(rest.id);
         const base = { ...rest, partial_page: inParts ? null : partialPage(first_page_mark, rest.personal_coverage_confirmed), missing_pages: inParts ? null : missingLaterPages(last_page_mark, stored_page_count, last_page_continued === true) };
         const columns = tableTiers.get(base.id) ?? [];
