@@ -54,6 +54,14 @@ async function partA() {
     assert.equal(memberRelation("child", "son", "unspecified").gender, "m", "prefer not to say: the words");
     assert.equal(memberRelation("child", null, "female").relation, "child", "sex never changes the relation");
   });
+  await check("a grandchild (Family's grandchild choice, #1273) is a grandchild, never 'other'; grandson and granddaughter give the gender", () => {
+    assert.deepEqual(memberRelation("grandchild", null), { relation: "grandchild", gender: null });
+    assert.deepEqual(memberRelation("Grandchild", null, "female"), { relation: "grandchild", gender: "f" });
+    assert.deepEqual(memberRelation("grandson", null), { relation: "grandchild", gender: "m" });
+    assert.deepEqual(memberRelation("granddaughter", null), { relation: "grandchild", gender: "f" });
+    assert.deepEqual(memberRelation("grandmother", null), { relation: "grandparent", gender: "f" });
+    assert.equal(memberRelation("grandparent", null).relation, "grandparent");
+  });
 
   const limit18 = { belowAge: 18 }, ageless = { belowAge: null };
   const blank = { birth: null, relationship: null };

@@ -305,6 +305,8 @@ jobs:
         run: npm run policies:life-stages-test
       - name: Policies named alike
         run: npm run policies:same-name-test
+      - name: Family relationship choices
+        run: npm run family:relationship-options-test
       - name: An end printed as the maturity date is said as maturing (round 98)
         run: npm run policies:maturity-date-test
       - name: Benefits jump list test

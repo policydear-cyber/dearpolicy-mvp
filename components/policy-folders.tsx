@@ -6,7 +6,7 @@ import { coverSheet } from "@/components/cover-kinds";
 import { customerError } from "@/components/customer-text";
 import { uploadPolicyDocument } from "@/components/upload-document";
 import { documentReadLabel } from "@/lib/documents/upload-problems";
-import { folderSuggestions, folderTitle, policyStarters, sameNumberSchedules, slotForRole, SLOT_HINTS, SLOT_LABELS, type FolderDoc, type FolderSuggestion, type FolderView } from "@/lib/policies/folder-view";
+import { folderShown, folderSuggestions, folderTitle, policyStarters, sameNumberSchedules, slotForRole, SLOT_HINTS, SLOT_LABELS, type FolderDoc, type FolderSuggestion, type FolderView } from "@/lib/policies/folder-view";
 import type { FolderSlot } from "@/lib/policies/folders";
 
 /* Policy folders on the Documents page (sql/policy-folders.sql, app/api/policies/folders). The household puts the documents
@@ -86,7 +86,7 @@ export function PolicyFolders({ documents, family, name, onLibraryChanged, onFol
     setReady(r?.ready === true);
     setCanManage(r?.canManage === true);
     setAuto({ on: r?.auto === true, handled: new Set(r?.handled ?? []) });
-    setFolders(r?.folders ?? []);
+    setFolders((r?.folders ?? []).filter(folderShown));
   }, []);
   // Folders are read again whenever a document joins or leaves the library (an upload, a delete), so a card's "In …"
   // line and the folder list never describe a document that is gone (Test engineer #772). Polling that only changes a
