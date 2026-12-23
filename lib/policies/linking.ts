@@ -2,7 +2,7 @@ import { query } from "@/lib/db/client";
 import type { ScopedDbClient } from "@/lib/db/authz-client";
 const queryPool: ScopedDbClient["query"] = (text, params) => query(text, params);
 import { activePredicate } from "@/lib/lifecycle/scopes";
-import { normalizeCoverageCategory, normalizePersonName } from "@/lib/insurance";
+import { lineCoverageCategory, normalizePersonName } from "@/lib/insurance";
 import type { PolicyExtraction } from "@/lib/ai/extract-policy";
 import { normalizeCurrencyCode } from "@/lib/format/currency";
 import { isExcluded, notExcludedClause } from "@/lib/policies/member-exclusions";
@@ -302,7 +302,7 @@ export async function syncInsuredPersonToMember(args: { accountId:string; source
 
   if (args.extraction.personalCoverageConfirmed) {
     for (const coverage of people.flatMap((p) => p.coverages)) {
-      const category=normalizeCoverageCategory(coverage.category||coverage.productName||"Other");
+      const category=lineCoverageCategory(coverage.category||coverage.productName||"Other",coverage.notes,coverage.evidenceText);
       const verified=Boolean(coverage.sourcePage && coverage.evidenceText && coverage.evidenceVerified);
       await query(`INSERT INTO policy_coverages(account_id,policy_id,family_member_id,category,amount,currency,product_name,notes,source_page,authority,confirmed,evidence_text,evidence_verified)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'personal_document',$10,$11,$12)`,[

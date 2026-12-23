@@ -6,14 +6,14 @@ import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useHouseholdRole } from "@/components/household-role";
-import { UnreadUploadsLine, noPremiumConfirmedLine, useUploadCounts } from "@/components/unread-uploads";
+import { UnreadUploadsLine, noPremiumConfirmedLine, readingPremiumLine, stillReadingUploadsLine, useUploadCounts } from "@/components/unread-uploads";
 import { formatMoney } from "@/lib/format/currency";
 import { premiumRowDetail } from "@/lib/format/premium-source";
 import type { CountedPremium, CountedPremiums } from "@/lib/policies/counted-premiums";
 import { asksToUpload, mayBeLockedUnowned, receiptsCanHelp } from "@/lib/policies/left-out-upload";
 import { noPremiumInDocumentsLine } from "@/lib/format/read-no-dates";
 import { lockedUnownedLine, personNotRead } from "@/lib/format/home-view";
-import { medisaveLine, personMedisaveLine } from "@/lib/format/premium-medisave";
+import { allFromMedisave, medisaveLine, personMedisaveLine } from "@/lib/format/premium-medisave";
 import { recordWhen, recordsNeedingStart, singaporeToday } from "@/lib/policies/record-when";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { noteParts, partsWithoutTotal } from "@/lib/format/premium-note";
@@ -40,7 +40,8 @@ const spreadsOverYear=(p:CountedPremiums)=>p.totals.length>0&&p.items.some(i=>i.
 /** Each person's total, the first thing under their name: per month and per year, one line per stated currency (premiums
  * in two currencies are never added), and "so far" while a policy's premium is still missing. */
 function PersonTotal({ p }: { p: CountedPremiums }) {
-  const label=p.complete?"Total":"Total so far";
+  // MediSave pays all of it: the figures are what MediSave pays, never a cash total to pay (TE2 round 108 #3).
+  const label=allFromMedisave(p)?(p.complete?"Paid from MediSave":"Paid from MediSave so far"):p.complete?"Total":"Total so far";
   return <div className="premium-person-total">
     <div className="premium-person-figures">
       <div><small>{label} each month</small>{p.totals.map(t=><strong key={t.currency}>{formatMoney(t.monthly,t.currency)}</strong>)}</div>
@@ -80,11 +81,11 @@ function PersonPremiums({ person, step, people, unownedLocked }: { person: Perso
   const noteShown=!!note&&!(p.employerPaidLine&&!p.totals.length);
   // Nothing of theirs on file while a PDF uploaded for no one waits for its password: it may be theirs, as Home says (TE2 round 81 #4).
   const lockedUnowned=mayBeLockedUnowned(person)?lockedUnownedLine(person.display_name,unownedLocked,step==="owner"):null;
-  const uploadRow=asksToUpload(p)?(lockedUnowned?<div className="empty-row" data-testid="premium-locked-unowned">{lockedUnowned.text} {lockedUnowned.step}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:null}</div>:waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>):null;
+  const uploadRow=asksToUpload(p)?(p.reading?<div className="empty-row" data-testid="premium-still-reading">{readingPremiumLine(person.display_name,p.reading)}</div>:lockedUnowned?<div className="empty-row" data-testid="premium-locked-unowned">{lockedUnowned.text} {lockedUnowned.step}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:null}</div>:waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>):null;
   return <section className="section premium-breakdown-panel">
     <div className="section-heading"><div><h2>{person.display_name}</h2>
       {/* Premiums left out with a reason get no line here: "Not counted in the total" right below says it (TE2 round 44 #4). */}
-      {!p.totals.length&&!leftOutOnly&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":sharedHeadline?sharedElsewhereHeadline(person.display_name,p.countedElsewhere!,p.missing.length>0||p.oneOff.length>0):p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.employerPaidLine?p.employerPaidLine:person.read&&asksToUpload(p)?noPremiumInDocumentsLine(person.display_name,person.read):"No premium found yet."}</p>}</div></div>
+      {!p.totals.length&&!leftOutOnly&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":sharedHeadline?sharedElsewhereHeadline(person.display_name,p.countedElsewhere!,p.missing.length>0||p.oneOff.length>0):p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.employerPaidLine?p.employerPaidLine:person.read&&asksToUpload(p)&&!p.reading?noPremiumInDocumentsLine(person.display_name,person.read):"No premium found yet."}</p>}</div></div>
     {p.totals.length>0&&<PersonTotal p={p}/>}
     {shared&&<p className="note" data-testid="premium-shared-with">{shared}</p>}
     {p.paidByOthersLine&&<p className="note" data-testid="premium-paid-by-others">{p.paidByOthersLine}</p>}
@@ -124,6 +125,10 @@ export default function RecordsPage() {
   // Documents were read and none of them confirmed a premium: said so, never "nothing shows here" because of the unread
   // ones, and never an upload ask (TE2 round 78 #3).
   const readDocs = counts?.read ?? 0;
+  // Uploads still being read, with none read or left unread: said so, never an upload ask (TE2 round 109 #2).
+  // Counts uploads being read, or policies whose every document is (the server's reading count, TE2 on #1288).
+  const heldReading = (people ?? []).reduce((n, person) => n + (person.premiums.reading ?? 0), 0);
+  const readingDocs = (counts?.reading ?? 0) || heldReading;
   // The premiums are added up on the server, which takes longer for a household with many documents: after a few seconds the
   // page says it is still working, so a long wait never looks frozen (Live tester 28 Nov: a blank wait of 14 seconds).
   const [slow,setSlow] = useState(false);
@@ -151,8 +156,8 @@ export default function RecordsPage() {
           heading per person each saying "No premium found yet." (Live sweep, 15 Dec). Never says anyone has no cover. */}
       {allEmpty&&<div className="empty-card premiums-nothing-yet" data-testid="no-premiums-yet"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="payments"/></span><strong>No premium found yet{people!.length>1?" for anyone in your household":` for ${people![0].display_name}`}.</strong>
         {/* The next step waits for the unread count, like the button below, so it never says "Upload…" and then swaps (Test engineer, PR 848). */}
-        {role&&unread!==undefined&&<p data-testid="no-premiums-next-step">{readDocs?noPremiumConfirmedLine(readDocs,unread??0,!isOwner):unread?<UnreadUploadsLine count={unread} member={!isOwner}/>:role==="owner"?<>Upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}
-        {isOwner&&unread!==undefined&&!unread&&!readDocs&&<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>}</div>}
+        {role&&unread!==undefined&&<p data-testid="no-premiums-next-step">{heldReading?<span data-testid="premiums-still-reading">{stillReadingUploadsLine(readingDocs,!isOwner)}</span>:readDocs?noPremiumConfirmedLine(readDocs,unread??0,!isOwner):unread?<UnreadUploadsLine count={unread} member={!isOwner}/>:readingDocs?<span data-testid="premiums-still-reading">{stillReadingUploadsLine(readingDocs,!isOwner)}</span>:role==="owner"?<>Upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}
+        {isOwner&&unread!==undefined&&!unread&&!readDocs&&!readingDocs&&<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>}</div>}
       {/* Said once for the page, not under each person: what the household can do about a premium a total leaves out (Live tester 12 Dec: the notes gave no next step). */}
       {!allEmpty&&!!people?.length&&!!unread&&<p className="note" data-testid="premiums-unread-note">{unread===1?`One of ${isOwner?"your":"the household’s"} uploads hasn’t`:`${unread} of ${isOwner?"your":"the household’s"} uploads haven’t`} been read yet, so a premium in {unread===1?"it":"them"} isn’t counted here. {isOwner?<>Documents shows what to do for {unread===1?"it":"each one"}. <Link href="/policies" className="text-link">Open Documents</Link></>:<>The household owner can see what to do on Documents.</>}</p>}
       {/* Not when every premium an upload can get counted already has its own "Upload a policy schedule…" row under its person:
@@ -175,7 +180,7 @@ export default function RecordsPage() {
           {failed && <div className="alert error" role="alert">Your payments could not be loaded. Please refresh the page in a moment.</div>}
           {!records && !failed && <div className="empty-card" role="status">Loading your payments…</div>}
           {/* No upload ask here when the card above already gives it (TE2 round 44 #4). */}
-          {records && !records.length && <div className="empty-card">No payment records yet.{unread||unread===undefined||allEmpty||(people&&!receiptsCanHelp(people))?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}</div>}
+          {records && !records.length && <div className="empty-card">No payment records yet.{unread||unread===undefined||allEmpty||readingDocs||(people&&!receiptsCanHelp(people))?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}</div>}
         </div>
       </section>}
     </div>
