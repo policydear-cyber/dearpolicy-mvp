@@ -191,6 +191,8 @@ export default function PoliciesPage() {
   // keeps the file picker, as before, and the upload route still refuses a household with no people.
   const [familyKnown, setFamilyKnown] = useState(false);
   const [policies, setPolicies] = useState<Policy[]>([]);
+  /** Last year's schedules of renewed policies, read-only (lib/policies/earlier-schedules.ts). */
+  const [earlier, setEarlier] = useState<EarlierSchedule[]>([]);
   // "malware_scan" (default) or "not_scanned_prototype" -- reported by the
   // policies API so held documents never show malware-scan language when
   // scanning is intentionally disabled in this prototype build.
@@ -381,6 +383,7 @@ export default function PoliciesPage() {
     setFamily(f?.family ?? []);
     setFamilyKnown(!!f && Array.isArray(f.family));
     setPolicies(p.policies ?? []);
+    setEarlier(Array.isArray(p.earlier) ? p.earlier : []);
     setPlanChoice(p.planChoice !== false);
     setLoaded(true);
     if (p.documentSafetyMode === "not_scanned_prototype" || p.documentSafetyMode === "malware_scan") setDocumentSafetyMode(p.documentSafetyMode);
@@ -865,10 +868,27 @@ export default function PoliciesPage() {
       // A card the household acted on inside the fold that now asks something (Read again, a plan to choose) moves out of it: say where it went.
       for (const id of leftTheFold(first, (p) => p.id, (id) => cardPlace.current.get(id))) { cardPlace.current.set(id, "first"); movedCard.current = id; }
       return <>{first.map(card)}{rest.length > 0 && <details className="documents-more" data-testid="documents-more"><summary>{rest.length === 1 ? "1 more document" : `${rest.length} more documents`}</summary><div className="document-list rows">{rest.map(card)}</div></details>}</>; })()}{!shown.length && <div className="empty-card">{!loaded ? "Loading your documents…" : policies.length ? "No documents in this view." : !canManage || (familyKnown && !family.length) ? "No documents yet." : "No documents yet. Upload a policy schedule, certificate, renewal notice or benefits booklet above, and DearPolicy reads it for you."}</div>}</div>
+      {loaded && earlier.length > 0 && <EarlierSchedules items={earlier}/>}
       {/* After the list: the folders load a few seconds after the page and grow, so above the list they pushed the pills and every row down (Live tester, 26 Nov: layout shift 0.89 on Documents). */}
       {loaded && familyKnown && family.length > 0 && <PolicyFolders documents={policies} family={family} name={documentName} onLibraryChanged={async () => { await refresh(); }} onFolders={onFolders}/>}
     </section>
   </div>;
+}
+
+type EarlierSchedule = { id: string; name: string; from: string | null; to: string | null; original_filename: string; canOpen: boolean };
+
+/** Last year's schedules after a renewal: the newer schedule replaced each one for answers and totals, but a claim for
+ * something that happened then needs the terms that applied then (TE2 round 103 #3). Read-only: open it, nothing else. */
+function EarlierSchedules({ items }: { items: EarlierSchedule[] }) {
+  const period = (e: EarlierSchedule) => { const from = isoDateWords(e.from), to = isoDateWords(e.to); return from && to ? `${from} to ${to}` : to ? `Ended ${to}` : ""; };
+  return <details className="documents-more" data-testid="documents-earlier">
+    <summary>{items.length === 1 ? "1 earlier schedule" : `${items.length} earlier schedules`}</summary>
+    <p className="field-note">Earlier schedules of these policies, kept so you can check what applied then.</p>
+    <div className="document-list rows">{items.map((e) => <article className="document-card" key={e.id} data-testid="earlier-schedule">
+      <div className="document-main"><b>{e.name}</b>{period(e) && <small className="document-for">{period(e)}</small>}</div>
+      {e.canOpen && <PreviewLink policy={{ id: e.id, original_filename: e.original_filename, product_name: e.name, insurer: null, document_role: null, policy_number: null }}/>}
+    </article>)}</div>
+  </details>;
 }
 
 /** Opens the stored file itself, so a person can see which document this is when its file name says nothing. The
@@ -948,8 +968,8 @@ function LockedPdf({ policy, wrong, rereading = false, onUnlock }: { policy: Pol
   return <div className="row-error processing-error locked-pdf" data-testid="document-locked">
     <strong>{wrong ? "The password didn’t work" : "This PDF is password-protected"}</strong>
     <span>{wrong ? "DearPolicy tried the password you gave, but the PDF did not open. Check it (passwords are case-sensitive) and try again."
-      : rereading ? "To read it again, enter the password your insurer gave you for this PDF. Until then, it stays as it is."
-      : "Enter the password your insurer gave you for this PDF and DearPolicy will read it."}</span>
+      : rereading ? "To read it again, enter the PDF’s password. The email it came with usually says what it is. Until then, it stays as it is."
+      : "Enter the PDF’s password and DearPolicy will read it. The email it came with usually says what it is."}</span>
     <form onSubmit={submit} className="unlock-form">
       <label htmlFor={id}>PDF password</label>
       <input id={id} type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} />

@@ -80,8 +80,8 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
       <DateLine p={p} owner={canAnswer} role={role} />
       {!!p.sooner.length && p.state !== "renewal_due" && p.state !== "not_renewed" && p.state !== "ended" && <small>{p.sooner.length === 1 ? "One cover ends sooner" : "Some covers end sooner"}: {p.sooner.map((s) => `${s.name} ${s.ended ? "was until" : "until"} ${s.endsText}${s.ended ? ", as printed" : ""}`).join("; ")}.</small>}
       {p.state === "renewal_due" && (canUpload || (canAnswer && !p.severalPolicies)) && <div className="home-date-actions">
-        {canUpload && <Link href="/policies" className="button secondary compact" data-testid="home-dates-upload">{p.shortTerm ? "Upload the new certificate" : "Upload proof of renewal"}</Link>}
-        {canAnswer && !p.severalPolicies && <button type="button" className="home-date-link" disabled={busy === p.key} onClick={() => void answer(p, true)}>{p.shortTerm ? <>It has ended</> : <>I didn&rsquo;t renew it</>}</button>}
+        {canUpload && !p.maturesOnEnd && <Link href="/policies" className="button secondary compact" data-testid="home-dates-upload">{p.shortTerm ? "Upload the new certificate" : "Upload proof of renewal"}</Link>}
+        {canAnswer && !p.severalPolicies && <button type="button" className="home-date-link" disabled={busy === p.key} onClick={() => void answer(p, true)}>{p.maturesOnEnd ? <>It has matured</> : p.shortTerm ? <>It has ended</> : <>I didn&rsquo;t renew it</>}</button>}
       </div>}
       {p.state === "not_renewed" && canAnswer && <div className="home-date-actions"><button type="button" className="home-date-link" disabled={busy === p.key} onClick={() => void answer(p, false)}>Undo</button></div>}
     </li>)}</ul>
@@ -95,7 +95,7 @@ export function pagesOnFileChip(part: { have: number[]; total: number }): string
 }
 
 function DateChip({ p }: { p: PolicyDate }) {
-  if (p.state === "renewal_due") return <span className="home-date-chip warn">{p.shortTerm ? "Ended?" : "Renewed?"}</span>;
+  if (p.state === "renewal_due") return <span className="home-date-chip warn">{p.maturesOnEnd ? "Matured?" : p.shortTerm ? "Ended?" : "Renewed?"}</span>;
   if (p.state === "renewed") return <span className="home-date-chip good">Renewed</span>;
   if (p.state === "no_date" && p.lapsed) return <span className="home-date-chip warn" data-testid="home-date-lapsed">{p.lapsed}, as printed</span>;
   if (p.state === "no_date" && p.lifeTerm) return <span className="home-date-chip info" data-testid="home-date-life-term">{p.lifeTerm}, as printed</span>;
@@ -103,13 +103,17 @@ function DateChip({ p }: { p: PolicyDate }) {
   // Only some pages of its one document are on file: the date may be on another (TE2 round 93 #5).
   if (p.state === "no_date" && p.pagesOnFile) return <span className="home-date-chip unresolved" data-testid="home-date-pages-on-file">{pagesOnFileChip(p.pagesOnFile)}</span>;
   if (p.state === "no_date") return <span className="home-date-chip unresolved">End date not printed</span>;
-  if (p.state === "not_renewed") return <span className="home-date-chip info">{p.shortTerm ? "Ended" : "Not renewed"}</span>;
+  if (p.state === "not_renewed") return <span className="home-date-chip info">{p.maturesOnEnd ? "Matured" : p.shortTerm ? "Ended" : "Not renewed"}</span>;
   if (p.state === "ended") return <span className="home-date-chip info" data-testid="home-date-ended">{p.endedPrinted?.matured ? "Matured" : "Ended"}</span>;
   return null;
 }
 
 function DateLine({ p, owner, role }: { p: PolicyDate; owner: boolean; role: "owner" | "member" | null }) {
   if (p.state === "no_date") return null;
+  // A plan whose last date is printed as its maturity date matures then, so it is asked whether it matured, never whether
+  // it was renewed; it stays shown as cover until the household answers (DC 31 Oct; TE2 round 107 #3).
+  if (p.state === "renewal_due" && p.maturesOnEnd) return <p>Its maturity date, <b>{p.endsText}</b>, has passed, as printed.</p>;
+  if (p.state === "not_renewed" && p.maturesOnEnd) return <p>{owner ? <>You said it has matured.</> : <>The household said it has matured.</>} Its maturity date was <b>{p.endsText}</b>, as printed, so it isn&rsquo;t shown as current cover.</p>;
   // A single trip's cover is not renewed: the household is asked whether it ended or was extended (TE2 round 53 #2).
   if (p.state === "renewal_due" && p.shortTerm) return <p>Cover was for <b>{p.startedText}</b> to <b>{p.endsText}</b>, as printed.{role === "owner" ? " If it was extended, upload the new certificate or receipt." : role === "member" ? " If it was extended, the household owner can upload the new certificate or receipt." : null}</p>;
   if (p.state === "not_renewed" && p.shortTerm) return <p>{owner ? <>You said it has ended.</> : <>The household said it has ended.</>} Cover was until <b>{p.endsText}</b>, as printed, so it isn&rsquo;t shown as current cover.</p>;
