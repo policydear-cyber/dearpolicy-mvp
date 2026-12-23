@@ -287,6 +287,8 @@ jobs:
         run: npm run policies:dates-test
       - name: A whole-life term printed in words is said as printed, not as a missing end date
         run: npm run policies:lifetime-term-test
+      - name: Premiums say who pays when the document prints another family member as owner
+        run: npm run policies:premium-paid-by-test
       - name: A policy printing no end date but its own lapse says so on Home and Life stages
         run: npm run policies:lapsed-policy-date-test
       - name: A partial copy is not told its end date is not printed

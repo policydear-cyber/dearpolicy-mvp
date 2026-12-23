@@ -5,6 +5,7 @@
  * Totals are per stated currency (a ringgit premium is not Singapore dollars; RM + £ is no total), and a premium whose
  * record does not state its currency is listed but left out of every total, with a note naming it. No model call.
  */
+import { premiumPaidBy } from "@/lib/policies/premium-owner";
 import { firstFourAndMore, summarisePremiums, type PremiumItem, type PremiumSummaryMemo, type TablePremiumCover } from "@/lib/policies/premium-summary";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { premiumSourceKind, type PremiumSourceKind } from "@/lib/format/premium-source";
@@ -56,7 +57,12 @@ export async function countedPremiums(accountId: string, member: ClaimPerson, ta
   const summary = await summarisePremiums(accountId, member, tableCovers ? { covers: tableCovers, today: singaporeDay(new Date()) } : undefined, memo);
   // Each counted premium says where it was read (a policy schedule, or a payment record by its source document's role;
   // null when not known), so the page names the real source or the neutral "from your documents".
-  const items = summary.items.map((i) => ({ ...i, source: premiumSourceKind(i) }));
+  // Who pays, when the document prints another family member as its policy owner (TE2 round 98 #3); a failed read says nothing.
+  const docOf = (i: { record_doc_id?: string | null; policy_id: string | null }) => i.record_doc_id ?? i.policy_id ?? null;
+  const ownerDocs = [...new Set([...summary.items, ...summary.oneOff].map(docOf).filter((x): x is string => !!x && /^[0-9a-f-]{36}$/i.test(x)))];
+  const paidBy = await premiumPaidBy(accountId, ownerDocs, member.id).catch(() => new Map<string, string>());
+  const withPayer = <T extends { record_doc_id?: string | null; policy_id: string | null }>(i: T) => { const p = docOf(i) ? paidBy.get(docOf(i)!) : undefined; return p ? { ...i, paidBy: p } : i; };
+  const items = summary.items.map((i) => ({ ...withPayer(i), source: premiumSourceKind(i) }));
   const totals = new Map<string, { currency: string; monthly: number; annual: number }>(), unstated: string[] = [];
   for (const i of items) {
     if (!i.currencyStated) { unstated.push(i.product_name ?? i.insurer ?? "One policy"); continue; }
@@ -67,7 +73,7 @@ export async function countedPremiums(accountId: string, member: ClaimPerson, ta
   // Nothing on file is 0; premiums in two currencies, or none with a stated currency, have no one figure (null).
   const none = !items.length;
   const unstatedNote = unstatedCurrencyNote(unstated, !!summary.note);
-  return { monthly: one?.monthly ?? (none ? 0 : null), annual: one?.annual ?? (none ? 0 : null), currency: one?.currency ?? null, totals: list, items, oneOff: summary.oneOff.map((i) => ({ ...i, source: premiumSourceKind(i) })),
+  return { monthly: one?.monthly ?? (none ? 0 : null), annual: one?.annual ?? (none ? 0 : null), currency: one?.currency ?? null, totals: list, items, oneOff: summary.oneOff.map((i) => ({ ...withPayer(i), source: premiumSourceKind(i) })),
     ...(summary.upcoming?.length ? { upcoming: summary.upcoming.map((i) => ({ ...i, source: premiumSourceKind(i) })) } : {}),
     cashAnnual: summary.cashAnnual, medisaveAnnual: summary.medisaveAnnual, missing: summary.missing, countedElsewhere: summary.countedElsewhere ?? [], ...(summary.elsewhereNote ? { elsewhereNote: summary.elsewhereNote } : {}), complete: summary.complete && !unstated.length,
     ...(summary.paidByOthersLine ? { paidByOthersLine: summary.paidByOthersLine } : {}),
