@@ -297,6 +297,7 @@
     "family:remove-linked-test": "node --import tsx scripts/family/remove-linked-test.ts",
     "home:unclaimed-here-test": "node --import tsx scripts/home/unclaimed-here-test.ts",
     "family:honorific-test": "node --import tsx scripts/family/honorific-test.ts",
+    "family:remember-person-test": "node --import tsx scripts/family/remember-person-test.ts",
     "family:age-words-test": "node --import tsx scripts/family/age-words-test.ts",
     "benefit-table:not-in-force-test": "node --import tsx scripts/benefit-table/not-in-force-test.ts",
     "benefit-table:person-reading-test": "node --import tsx scripts/benefit-table/person-reading-test.ts",

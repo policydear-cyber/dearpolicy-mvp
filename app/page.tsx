@@ -1,4 +1,5 @@
 "use client";
+import { rememberPerson, rememberedPerson } from "@/components/device-memory";
 import { unclaimedOnHome } from "@/lib/home/unclaimed-here";
 import Link from "next/link";
 import { useEffect,useMemo,useRef,useState } from "react";
@@ -49,7 +50,9 @@ export default function DashboardPage(){
   }catch{payload={error:"unavailable"} as Dashboard;}
   if(n!==seq.current)return;
   // A quiet fetch (the reading poll, coming back to the tab) that fails keeps the page as it was; only a fetch the person asked for shows the error.
-  setData(prev=>quiet&&payload.error&&prev&&!prev.error?{...prev}:payload); /* a new object, so the reading poll arms again */if(!want.current&&payload.activeMember?.id)want.current=payload.activeMember.id;if(!activeId&&payload.activeMember?.id)setActiveId(payload.activeMember.id);setLoading(false);} useEffect(()=>{void load();},[]); // eslint-disable-line react-hooks/exhaustive-deps
+  setData(prev=>quiet&&payload.error&&prev&&!prev.error?{...prev}:payload); /* a new object, so the reading poll arms again */if(!want.current&&payload.activeMember?.id)want.current=payload.activeMember.id;if(!activeId&&payload.activeMember?.id)setActiveId(payload.activeMember.id);setLoading(false);}
+ // Opens on the person last chosen on this device (TE2 round 97 #1); the server falls back to its opening person for an id that is no one in the household.
+ useEffect(()=>{const last=rememberedPerson()??undefined;if(last)want.current=last;void load(last);},[]); // eslint-disable-line react-hooks/exhaustive-deps
  // The tiles follow the documents: while one is still being read, fetch again quietly until its cover shows (for at most
  // ten minutes), and fetch again whenever the page comes back into view, so a policy uploaded elsewhere shows here.
  const readingSince=useRef<number|null>(null);
@@ -83,7 +86,7 @@ export default function DashboardPage(){
   }catch(error){setClaimError(customerError(error,"Could not link that document. Please try again in a moment."));}
   finally{setClaiming("");}
  }
- async function choose(id:string){want.current=id;setActiveId(id);await load(id);} const confirmed=useMemo(()=>data?.coverages?.filter(c=>c.status==="covered")??[],[data]);const active=data?.activeMember;
+ async function choose(id:string){want.current=id;setActiveId(id);rememberPerson(id);await load(id);} const confirmed=useMemo(()=>data?.coverages?.filter(c=>c.status==="covered")??[],[data]);const active=data?.activeMember;
  // Nothing uploaded yet: no cost, no "everything looks current", no
  // per-person protection grid -- just the next step.
  const documentCount=(data?.quality?.personalDocs??0)+(data?.quality?.referenceDocs??0)+(data?.unclaimed?.length??0);
