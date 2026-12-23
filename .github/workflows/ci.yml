@@ -220,6 +220,8 @@ jobs:
         run: npm run premiums:space-grouped-premium-test
       - name: A printed MediSave and cash split is read in any common wording, whichever part was read, only when it adds up
         run: npm run premiums:medisave-split-wordings-test
+      - name: A cost printed only in points is said as printed, with no upload ask
+        run: npm run policies:points-cost-test
       - name: A premium printed under a table heading that says "premium" is kept by the fact check
         run: npm run documents:premium-heading-test
       - name: A locked or unreadable document with no known name is not listed as "Document."
