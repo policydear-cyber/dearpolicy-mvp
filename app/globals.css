@@ -2762,3 +2762,41 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
     :is(.home-gaps-why, .home-date-why, .life-nodates, .access-what, .premium-left-out, .payment-records)::details-content { content-visibility: visible; display: block; }
   }
 }
+
+/* Admin console frame (PR: admin console you can run the site from): its own menu, attention list, invites, settings. */
+.admin-frame { min-width: 0; }
+.admin-topbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); max-width: 1760px; margin: 0 auto; padding: var(--sp-4) clamp(16px, 3vw, 56px) 0; }
+.admin-badge { padding: 2px var(--sp-2); border-radius: 999px; background: var(--ink); color: var(--surface); font-size: var(--fs-xs); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.admin-nav { flex: 0 1 auto; }
+.admin-exit { margin-left: auto; font-size: var(--fs-sm); }
+.admin-attention { margin-bottom: var(--sp-4); }
+.admin-attention .admin-panel-head h2 { font-size: var(--fs-lg); margin: 0; }
+.admin-attention-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.admin-attention-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.admin-attention-list li > span:nth-child(2) { flex: 1 1 240px; }
+.admin-dot.warn { background: var(--warn); }
+.admin-callout { padding: var(--sp-3); border-radius: var(--r-md); border: 1px solid; margin-bottom: var(--sp-4); max-width: 80ch; }
+.admin-callout.good { background: var(--good-tint); color: var(--good-text); border-color: var(--good-line); }
+.admin-callout.info { background: var(--info-tint); color: var(--info-text); border-color: var(--info-line); }
+.admin-invite-panel .admin-panel-head h2, .admin-version .admin-panel-head h2 { font-size: var(--fs-lg); margin: 0; }
+.admin-invite-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-3); }
+.admin-invite-form .field { flex: 1 1 320px; max-width: 520px; margin: 0; }
+.admin-invite-form .alert { flex-basis: 100%; margin: 0; }
+.admin-inline-confirm { display: inline-flex; gap: var(--sp-2); }
+.admin-btn-sm { min-height: 36px; padding: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); }
+.admin-chips { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.admin-chips li { padding: 2px var(--sp-2); border-radius: 999px; background: var(--bg-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.admin-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.admin-settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--sp-3); }
+.admin-setting p { margin: var(--sp-1) 0 0; }
+.admin-setting .admin-panel-head { align-items: flex-start; gap: var(--sp-2); }
+.admin-invite-form .admin-note { flex-basis: 100%; margin-top: calc(-1 * var(--sp-2)); }
+.admin-sub { display: block; color: var(--muted); font-size: var(--fs-xs); margin-top: 2px; }
+@media (max-width: 600px) {
+  /* Invites on a phone: each invite stacks (address, date, signed up, Remove) so Remove never scrolls out of view. */
+  .admin-invite-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .admin-invite-table tr { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-1) var(--sp-2); padding: var(--sp-3); border-bottom: 1px solid var(--line); }
+  .admin-invite-table td { display: block; padding: 0 !important; border: 0 !important; white-space: normal; min-width: 0; }
+  .admin-invite-table td.admin-email { grid-column: 1 / -1; }
+  .admin-invite-table td.admin-signed::before { content: "Signed up? "; color: var(--muted); }
+}

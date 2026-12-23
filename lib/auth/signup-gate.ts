@@ -5,6 +5,8 @@
  * DEARPOLICY_SIGNUP_MODE=invite, a NEW household is created only for an email that is invited:
  *   - listed in DEARPOLICY_INVITED_EMAILS (comma, semicolon, space or newline separated; an entry "@example.com" invites
  *     every address at that domain), or
+ *   - on the invited list kept in the database and managed from the admin console (/admin/invites, sql/signup-invites.sql;
+ *     same entry forms), or
  *   - holding a pending household invitation (not accepted, not revoked, not expired) sent from inside the app.
  *
  * The gate sits where a household is created (lib/household/repo.ts ensureDefaultHousehold), not only on the sign-up
@@ -121,10 +123,31 @@ async function isInvited(email: string | null | undefined, client: Pick<ScopedDb
   if (!e) return false;
   if (onInvitedList(e, env)) return true;
   if (!client) return false;
+  if (await onStoredInviteList(e, client)) return true;
   try {
     const { rows } = await client.query(
       `select 1 from household_invitations where lower(email) = $1 and accepted_at is null and revoked_at is null and expires_at > now() limit 1`,
       [e],
+    );
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The invited list kept in the database (sql/signup-invites.sql), managed from the admin console (/admin/invites): an
+ * entry that isn't removed, for this exact address or "@" + its domain. The table is looked up first, so a database
+ * without it never runs a failing statement (inside the household transaction a failed statement would abort the rest).
+ * Any error is a no.
+ */
+async function onStoredInviteList(e: string, client: Pick<ScopedDbClient, "query">): Promise<boolean> {
+  try {
+    const present = await client.query<{ present: boolean }>(`select to_regclass('public.signup_invites') is not null as present`, []);
+    if (present.rows[0]?.present !== true) return false;
+    const { rows } = await client.query(
+      `select 1 from signup_invites where removed_at is null and (entry = $1 or entry = $2) limit 1`,
+      [e, e.slice(e.lastIndexOf("@"))],
     );
     return rows.length > 0;
   } catch {

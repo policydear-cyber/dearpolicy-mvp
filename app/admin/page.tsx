@@ -6,6 +6,7 @@ import {
 } from "@/lib/admin/console";
 import { plural, shortId, usd, when } from "@/lib/admin/format";
 import { PLANS, PLAN_ORDER } from "@/lib/plans/catalogue";
+import { signupMode } from "@/lib/auth/signup-gate";
 import { HouseholdsTable } from "./_components/households-table";
 import { TrendChart } from "./_components/trend-chart";
 
@@ -68,12 +69,32 @@ export default async function AdminOverviewPage() {
   const planTotal = planCounts.reduce((n, p) => n + p.n, 0);
   const whenLabels = Object.fromEntries((h?.rows ?? []).map((r) => [r.id, { created: when(r.createdAt), lastSignIn: when(r.lastSignInAt) }]));
 
+  // "Needs your attention": only things the owner can act on, each with where to go. Nothing listed means nothing to do.
+  const unconfirmed = recent.ok && recent.data ? recent.data.filter((u) => !u.confirmed).length : 0;
+  const attention: { tone: "critical" | "warn" | "info"; text: string; href: string; action: string }[] = [];
+  if (t?.documentsUnreadable) attention.push({ tone: "critical", text: `${plural(t.documentsUnreadable, "document")} couldn’t be read.`, href: "#households", action: "See which households" });
+  if (errorsKnown && errorCount) attention.push({ tone: "warn", text: `${errorCount.toLocaleString()}${failuresCapped ? "+" : ""} ${errorCount === 1 && !failuresCapped ? "error" : "errors"} in the ${ERROR_WINDOW_LABEL}.`, href: "#errors", action: "See what failed" });
+  if (!errorsKnown) attention.push({ tone: "warn", text: "Some error lists can’t be read, so the error count may be low.", href: "#errors", action: "See which" });
+  if (unconfirmed) attention.push({ tone: "info", text: `${plural(unconfirmed, "new account")} ${unconfirmed === 1 ? "hasn’t" : "haven’t"} confirmed ${unconfirmed === 1 ? "its" : "their"} email yet.`, href: "#accounts", action: "See accounts" });
+  if (signupMode() === "open") attention.push({ tone: "info", text: "Sign-up is open to anyone.", href: "/admin/settings", action: "Site settings" });
+
   return (
     <div className="page admin" data-testid="admin-overview">
       <header className="page-header compact"><div>
         <h1>Admin console</h1>
-        <p className="lead">Everything across DearPolicy&rsquo;s households, at a glance. View only. Times are Singapore time.</p>
+        <p className="lead">Everything across DearPolicy&rsquo;s households, at a glance. Times are Singapore time.</p>
       </div></header>
+
+      <section className="admin-panel admin-attention" aria-labelledby="attn-h" data-testid="admin-attention">
+        <header className="admin-panel-head"><h2 id="attn-h">Needs your attention</h2></header>
+        {attention.length ? (
+          <ul className="admin-attention-list">
+            {attention.map((a) => (
+              <li key={a.text}><span className={`admin-dot ${a.tone}`} aria-hidden="true" /><span>{a.text}</span><a className="admin-row-link" href={a.href}>{a.action}</a></li>
+            ))}
+          </ul>
+        ) : <p className="admin-ok">Nothing needs you right now.</p>}
+      </section>
 
       <nav className="admin-seg admin-jump" aria-label="Sections">
         <a className="admin-seg-item" href="#trends">Trends</a>
@@ -171,7 +192,7 @@ export default async function AdminOverviewPage() {
       </section>
 
       <section id="accounts" className="section" aria-labelledby="acc-h">
-        <div className="section-heading"><h2 id="acc-h">Newest accounts</h2><Link className="admin-row-link" href="/admin/accounts">Delete an account</Link></div>
+        <div className="section-heading"><h2 id="acc-h">Newest accounts</h2><Link className="admin-row-link" href="/admin/invites">Invite someone</Link></div>
         <Unavailable s={recent} />
         {recent.ok && !recent.data && <p className="admin-unavailable">Newest accounts aren&rsquo;t available: Supabase Auth&rsquo;s user list can&rsquo;t be read from this database.</p>}
         {recent.ok && recent.data && (
