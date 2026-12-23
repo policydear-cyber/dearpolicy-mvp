@@ -1,0 +1,76 @@
+/** TE2 round 89 #1: a 1976 whole-life policy whose endorsement prints "The premium-paying term ended 3rd March 2014. Policy is
+ * now fully paid-up; no further premiums are due." still counted its S$186.50 a year in the father's total. A policy whose own
+ * document prints it paid up now has no current premium: it is left out of the total and said to be, with no upload ask. A
+ * sentence of the terms ("Once premiums are completed…", "If the policy becomes paid-up…"), a rider's premium ending, or a
+ * page still printing a premium due keeps the premium. The pure cases always run; the summarisePremiums cases run against a
+ * real, disposable PostgreSQL for a made-up household. No model call; no paid call.
+ *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run -s policies:paid-up-premium-test */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { printedPaidUp } from "@/lib/policies/printed-lapse";
+import { leftOutKeepsTotal, tableLeftOutNote } from "@/lib/policies/premium-summary";
+import { uploadCanHelp } from "@/lib/policies/left-out-upload";
+
+const paid = (text: string) => !!printedPaidUp([{ page: 1, text }]);
+for (const t of ["Endorsement: The premium-paying term ended 3rd March 2014. Policy is now fully paid-up; no further premiums are due.", "Policy status: Paid-up",
+  "This policy has become paid-up.", "No further premiums are payable."]) assert.equal(paid(t), true, t);
+for (const t of ["Once premiums are completed, no further premiums are payable.", "If the policy becomes paid-up, the sum assured is reduced.", "The rider is now fully paid-up.",
+  "Policy is now fully paid-up.\nNext premium due: 1 May 2027", "Premium: S$186.50 yearly", "You may request that the policy be made paid-up.", "Premium term: 20 years",
+  "Treatment by a non-panel specialist is paid up to the MOH fee benchmark.", "Premiums are paid up to 1 May 2027.", "Each claim is paid up S$500 a day."]) assert.equal(paid(t), false, t);
+assert.equal(leftOutKeepsTotal("paid_up"), true);
+assert.equal(uploadCanHelp(0, 0, [{ why: "paid_up" }]), false);
+assert.equal(tableLeftOutNote([{ name: "Endowment 1976", why: "paid_up" }], new Map(), false), "The total leaves out Endowment 1976: its document prints that it is paid up, with no further premiums due.");
+console.log("paid-up premium: pure cases passed");
+
+const url = process.env.DATABASE_URL ?? "";
+if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
+  console.log("paid-up premium: database cases skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL to run)");
+  process.exit(0);
+}
+delete process.env.DEARPOLICY_BENEFIT_TABLE;
+for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
+let passed = 0; const failures: string[] = [];
+async function test(name: string, fn: () => Promise<void>) { try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
+
+async function main() {
+  const { query } = await import("@/lib/db/client");
+  const { summarisePremiums } = await import("@/lib/policies/premium-summary");
+  const id = randomUUID();
+  try {
+    await query("INSERT INTO accounts(id,name) VALUES($1,'Test household paid-up premium')", [id]);
+    const tan = { id: (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Tan Ah Kow','parent') RETURNING id", [id])).rows[0].id, display_name: "Tan Ah Kow", preferred_name: null, relationship: "parent" };
+    const policy = async (product: string, number: string, page: string, amount: number) => {
+      const pid = randomUUID();
+      await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
+        VALUES($1,$2,$3,$4,'Example Life',$5,'Life',$6,$6,'ready','scan_clean',true,'personal_schedule',95)`, [pid, id, tan.id, product, number, `${pid}.pdf`]);
+      await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, tan.id, id]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, page]);
+      await query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,source_document_id,notes)
+        VALUES($1,$2,$3,'Example Life',$4,$5,$6,'SGD','yearly',$2,'Extracted current premium from personalised policy document')`, [id, pid, tan.id, product, number, amount]);
+      return pid;
+    };
+    await policy("Whole Life 1976", "WL-197601", "WHOLE LIFE POLICY\nPolicy No: WL-197601\nLife Assured: Tan Ah Kow\nAnnual premium: S$186.50\nEndorsement: The premium-paying term ended 3rd March 2014. Policy is now fully paid-up; no further premiums are due.", 186.5);
+    await policy("Shield Plan", "SH-88120", "SHIELD PLAN SCHEDULE\nPolicy No: SH-88120\nInsured: Tan Ah Kow\nAnnual premium: S$1,284.00\nOnce premiums are completed, no further premiums are payable.", 1284);
+    await test("the paid-up policy is left out of the total and said to be; the other is counted", async () => {
+      const s = await summarisePremiums(id, tan);
+      assert.equal(Math.round(s.annual * 100) / 100, 1284, JSON.stringify({ annual: s.annual, items: s.items.map((i) => i.product_name) }));
+      assert.match(s.note ?? "", /Whole Life 1976: its document prints that it is paid up/, s.note ?? "");
+      assert.equal(s.uploadCanHelp, false);
+      assert.deepEqual(s.missing, []);
+    });
+    await test("the same with a household memo (one paid-up read per household)", async () => {
+      const memo = {};
+      const s = await summarisePremiums(id, tan, undefined, memo);
+      assert.equal(Math.round(s.annual * 100) / 100, 1284);
+      assert.match(s.note ?? "", /Whole Life 1976: its document prints that it is paid up/);
+    });
+  } finally {
+    for (const t of ["premium_records", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);
+    await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined);
+  }
+  console.log(`paid-up premium: ${passed} passed, ${failures.length} failed`);
+  if (failures.length) { for (const f of failures) console.error(" - " + f); process.exit(1); }
+  process.exit(0);
+}
+void main();

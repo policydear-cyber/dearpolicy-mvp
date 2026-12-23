@@ -143,3 +143,36 @@ function bareStatusLine(pages: { page: number; text: string }[], bare: RegExp): 
   }
   return undefined;
 }
+
+
+/** A policy whose own document prints that its premiums have ended now: "Policy is now fully paid-up", "Status: Paid-up",
+ * "no further premiums are due", "premium-paying term ended 3rd March 2014" (TE2 round 89 #1: a 1976 whole-life policy
+ * printing that it is fully paid-up still counted S$186.50 a year). A sentence of the terms ("Once premiums are completed,
+ * no further premiums are payable", "if the policy becomes paid-up") is no such fact, and nor is a rider's or a benefit's
+ * premium ending; a page printing a premium still due ("next premium due") takes it back. Returns the page that says it,
+ * for telling whose it is in a file of several policies (lapseIsFor). Pure. */
+// "Paid up" is also "paid up to" a limit ("a non-panel specialist is paid up to the MOH fee benchmark"): never followed by
+// such a word or a figure.
+const NOT_PAID_UP_TAIL = String.raw`(?!\s*(?:(?:to|until|till|for|by|in|at|on|with|within|as|from|under)(?![\w-])|[$\d]|S\$))`;
+const PAID_UP_NOW = new RegExp([
+  String.raw`\b(?:is|now|has\s+become|became)\s+(?:now\s+)?(?:fully\s+)?paid[- ]up` + NOT_PAID_UP_TAIL,
+  String.raw`\bstatus\s*:?\s*(?:fully\s+)?paid[- ]up` + NOT_PAID_UP_TAIL,
+  String.raw`\bpremiums?\s+(?:have\s+been|were|has\s+been|was)\s+(?:fully\s+)?paid[- ]up` + NOT_PAID_UP_TAIL,
+  String.raw`\bno\s+further\s+premiums?\s+(?:is|are)\s+(?:now\s+)?(?:due|payable|required)\b`,
+  String.raw`\bpremium[- ](?:paying\s+)?(?:term|period)\s+(?:has\s+)?ended\b`,
+].join("|"), "i");
+const NOT_A_FACT = /\b(?:if|when|whenever|once|after|upon|until|unless|provided|will|would|may|can|could|should|option|request|elect\w*)\b/i;
+const STILL_DUE = /\bnext\s+premium\s+(?:is\s+)?due\b|\bpremium\s+due\s+(?:date|on)\b|\bamount\s+due\b/i;
+export function printedPaidUp(pages: { page: number; text: string }[]): PrintedLapse | null {
+  if (pages.some((p) => STILL_DUE.test(p.text))) return null;
+  for (const p of pages) {
+    for (const sentence of p.text.replace(/[^\S\n]+/g, " ").split(/\n|(?<=[.!?;])\s+/)) {
+      const m = PAID_UP_NOW.exec(sentence);
+      if (!m) continue;
+      const before = sentence.slice(0, m.index);
+      if (NOT_A_FACT.test(sentence) || PART_OF_POLICY.test(before) || PART_AFTER.test(sentence.slice(m.index + m[0].length))) continue;
+      return { date: null, printed: null, page: p.page, pageText: p.text };
+    }
+  }
+  return null;
+}
