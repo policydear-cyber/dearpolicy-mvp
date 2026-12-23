@@ -127,7 +127,7 @@ function yenWordPrinted(text: string, body: string): boolean {
  * words end in 원 ("입원 3일", "병원 2곳"), so 원 before a figure vouches for nothing (TE2 on #1173). A Hangul syllable run on
  * after 원 makes another word ("제1원칙"), so only a particle or ending may follow it ("52,300원입니다", "10,000원씩"); any
  * other run-on syllable is left unconfirmed. */
-const WON_TAIL = String.raw`(?:입니다|이며|이고|이다|으로|부터|까지|이상|이하|미만|초과|이|은|을|의|에|씩|정|과|와)`;
+export const WON_TAIL = String.raw`(?:입니다|이며|이고|이다|으로|부터|까지|이상|이하|미만|초과|이|은|을|의|에|씩|정|과|와)`;
 function wonPrinted(text: string, body: string): boolean {
   return new RegExp(String.raw`(?<![\d.,(])(?:` + body + String.raw`)(?![\d]|[.,]\d)[ \u00a0]?원(?!` + String.raw`[가-힣])|(?<![\d.,(])(?:` + body + String.raw`)(?![\d]|[.,]\d)[ \u00a0]?원` + WON_TAIL + String.raw`(?![가-힣])`).test(String(text ?? ""));
 }

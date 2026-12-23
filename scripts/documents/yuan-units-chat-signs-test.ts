@@ -17,4 +17,7 @@ assert.equal(amountPrintedWith(3280, "JPY", "Monthly premium: 3280円"), "match"
 assert.equal(amountPrintedWith(1200, "CNY", "Premium: 1,200元"), "bare");
 assert.equal(amountPrintedWith(5000, "TWD", "保额 新台币5,000元"), "bare");
 assert.equal(amountPrintedWith(38500, "SGD", "Monthly premium: 38,500원"), "other");
-console.log(`yuan-units-chat-signs-test: ${yes.length + no.length + 5} passed`);
+// 원 as the first syllable of a word is never the won (TE2 on #1176): "제1원칙", "1원인 질환", "3원화 지급", "제3원 보장" stay bare.
+for (const [n, line] of [[1, "제1원칙에 따라"], [1, "1원인 질환"], [3, "3원화 지급"]] as const) assert.notEqual(amountPrintedWith(n, "KRW", line), "match", line);
+assert.equal(amountPrintedWith(38500, "KRW", "월 보험료는 38,500원입니다"), "match");
+console.log(`yuan-units-chat-signs-test: ${yes.length + no.length + 9} passed`);

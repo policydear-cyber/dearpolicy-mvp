@@ -41,6 +41,7 @@
 import { cleanScannedLine, looksScanned } from "./scanned-text";
 import { currenciesStatedIn, currencyStatedIn } from "@/lib/claims/currency-evidence";
 import { PESO_FIGURE } from "@/lib/documents/peso-mark";
+import { WON_TAIL } from "@/lib/documents/fact-check";
 
 export type Assertion = {
   kind: "policy_fact" | "possible_benefit" | "indicative_estimate";
@@ -240,7 +241,8 @@ const CURRENCY_AFTER: [RegExp, string][] = [[/^\s?SGD\b/i, "SGD"], [/^\s?USD\b/i
   ...["JPY", "PHP", "CNY", "IDR", "THB", "INR", "KRW", "NZD", "CHF"].map((c): [RegExp, string] => [new RegExp("^\\s?" + c + "\\b"), c]),
   // The signs Korean and Japanese policies print after the figure ("38,500원", "3280円"; TE2 round 75 #2). Never 元: it is
   // also the Taiwan and Hong Kong dollar's unit ("新台币5,000元"), so it names no one currency (Critic on #1176).
-  [/^\s?원/, "KRW"], [/^\s?円/, "JPY"]];
+  // 원 only as the sign, never the first syllable of a word ("제1원칙", "1원인"): the fact check's rule (#1173).
+  [new RegExp(String.raw`^\s?원(?:${WON_TAIL})?(?![가-힣])`), "KRW"], [/^\s?円/, "JPY"]];
 /** Every number in `text` with the unit, period and currency printed beside it. */
 function occurrences(text: string): Occurrence[] {
   const out: Occurrence[] = [];
