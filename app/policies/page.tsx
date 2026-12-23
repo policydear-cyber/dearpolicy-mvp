@@ -428,7 +428,9 @@ export default function PoliciesPage() {
   useEffect(() => {
     if (previousActiveCount.current > 0 && activeCount === 0) {
       const finished = policies.filter((p) => wasActive.current.has(p.id));
-      const summary = readingFinishedSummary(finished.length ? finished : policies, documentName);
+      // One being read that is no longer listed was set aside once read: the same policy as one already on file.
+      const setAside = policies.length ? [...wasActive.current].filter((id) => !policies.some((p) => p.id === id)).length : 0;
+      const summary = readingFinishedSummary(finished.length ? finished : policies, documentName, setAside);
       setStatusIsError(summary.problem);
       setAtDocumentLimit(false);
       setStatus(summary.text);
