@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { stillBeingRead } from "../../lib/policies/policy-dates-load";
+import { readingDatesLine } from "../../lib/format/read-no-dates";
 
 const waiting = new Set(["d1", "d2"]);
 assert.equal(stillBeingRead({ state: "no_date", documentIds: ["d1"] }, waiting), true);
@@ -17,5 +18,12 @@ assert.equal(stillBeingRead({ state: "no_date", documentIds: [] }, waiting), fal
 assert.equal(stillBeingRead({ state: "no_date", documentIds: ["d1"] }, new Set()), false);
 const load = readFileSync("lib/policies/policy-dates-load.ts", "utf8");
 assert.ok(load.includes("for (const d of built.documents ?? []) if (STILL_READING.has(d.state)) waiting.add(d.id);"));
-assert.ok(load.includes(".filter((p) => !stillBeingRead(p, waiting));"));
-console.log("dates while reading: 9 checks passed");
+assert.ok(load.includes("const policies = dated.filter((p) => !stillBeingRead(p, waiting));"));
+// Life stages says the policies are being read, never "No policies on file… Upload" (TE2 on #1287).
+assert.ok(load.includes("const reading = dated.length - policies.length;"));
+assert.equal(readingDatesLine("Jonathan", 1), "Jonathan’s policy is still being read. Its dates show here once it is read.");
+assert.equal(readingDatesLine("Jonathan", 2), "Jonathan’s 2 policies are still being read. Their dates show here once they are read.");
+const route = readFileSync("app/api/policies/life-stages/route.ts", "utf8"), page = readFileSync("app/life-stages/page.tsx", "utf8");
+assert.ok(route.includes("const reading = !stages.policies.length ? loaded.reading ?? 0 : 0;") && route.includes("...stages, onFile, reading }"));
+assert.ok(page.includes(': data.reading ? <span data-testid="life-still-reading">{readingDatesLine(data.member!.name ?? "This person", data.reading)}</span> : data.onFile ?'));
+console.log("dates while reading: 14 checks passed");
