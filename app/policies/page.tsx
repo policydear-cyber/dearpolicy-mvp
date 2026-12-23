@@ -106,6 +106,9 @@ function asksTheOwner(policy: Policy, family: Member[], notFamily: string[]) {
 }
 /** A card behind the fold has nothing to answer (lib/policies/fold-documents.ts): read, placed, plan settled, benefits read. */
 function foldable(policy: Policy, family: Member[], notFamily: string[], planChoice: boolean, benefitState: boolean) {
+  // A card that says "Looks like a copy of the earlier … If it is, delete this one." asks the owner to act: it stays in view
+  // and is counted under "Needs a look" (TE2 round 87 #3).
+  if (policy.copy_of && policy.processing_status === "ready") return false;
   const covered = policy.linked_people.filter((p) => p.source !== "scheme_reference_match");
   const referenceLinkCount = policy.linked_people.length - covered.length;
   return canFold({
