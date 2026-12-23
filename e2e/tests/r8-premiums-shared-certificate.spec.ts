@@ -46,9 +46,17 @@ test("nothing shared: no shared line", async ({ page }) => {
 
 test("a premium partly paid from MediSave says how much under its row; one without a split says nothing (TE2 round 81 #1)", async ({ page }) => {
   const shield = { ...item, id: "p2", product_name: "Example Shield Plan", amount: 1646.5, total: 1646.5, annual: 1646.5, monthly: 137.21, frequency: "yearly", shared: false, cash: 416.5, medisave: 1230, cashAnnual: 416.5, medisaveAnnual: 1230 };
-  const withShield = { ...payer, premiums: { ...payer.premiums, items: [item, shield] } };
+  const withShield = { ...payer, premiums: { ...payer.premiums, items: [item, shield], medisaveAnnual: 1230, monthly: 192.21, annual: 2306.5, totals: [{ currency: "SGD", monthly: 192.21, annual: 2306.5 }] } };
   await mock(page, [withShield]);
   await page.goto("/records");
   await expect(page.getByTestId("premium-medisave")).toHaveCount(1);
-  await expect(page.getByTestId("premium-medisave")).toHaveText("S$1,230 a year of this is paid from MediSave.");
+  await expect(page.getByTestId("premium-medisave")).toHaveText("MediSave pays S$1,230 of the S$1,646.50 a year.");
+  await expect(page.getByTestId("premium-total-medisave")).toHaveText("Includes S$1,230 a year paid from MediSave.");
+});
+
+test("no MediSave part: no line beside the total", async ({ page }) => {
+  await mock(page, [payer]);
+  await page.goto("/records");
+  await expect(page.getByText("S$55.00").first()).toBeVisible();
+  await expect(page.getByTestId("premium-total-medisave")).toHaveCount(0);
 });
