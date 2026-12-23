@@ -1011,7 +1011,12 @@ async function countedScheduleRecords(accountId: string): Promise<(ReceiptRecord
     return !doc || !lapseIsFor(doc.lapse, { number: row.policy_number, page: row.source_page ?? null, product: row.product_name }, doc.records.filter((o) => o.id !== String(row.id)));
   });
 }
-export async function summarisePremiums(accountId: string, member: ClaimPerson, table?: { covers: TablePremiumCover[]; today: number }, memo?: PremiumSummaryMemo): Promise<PremiumSummary> {
+export async function summarisePremiums(accountId: string, member: ClaimPerson, tableIn?: { covers: TablePremiumCover[]; today: number }, memo?: PremiumSummaryMemo): Promise<PremiumSummary> {
+  // A policy the household said it didn't renew (Home's "I didn't renew it", DC 19 Nov) has ended: its premium is no longer
+  // a cost, as Home and Life stages already drop its cover (TE2 round 107 #1: an endowment that matured in 2016 still
+  // counted S$1,200 a year). Its premium records stay listed under Payment records.
+  const ended = await import("@/lib/policies/policy-dates-load").then((m) => m.notRenewedDocumentIds(accountId, member.id)).catch(() => new Set<string>());
+  const table = tableIn && ended.size ? { ...tableIn, covers: tableIn.covers.filter((c) => !ended.has(c.source.documentId)) } : tableIn;
   const r = await query<PremiumRecordRow>(
     `SELECT pr.id,pr.policy_id,pr.family_member_id,pr.insurer,pr.product_name,pr.policy_number,pr.amount::text,pr.currency,pr.frequency,pr.payment_date::text,pr.period_start::text,pr.period_end::text,pr.created_at::text,pr.notes,sd.document_role AS source_role,
             pd.effective_date::text AS document_start,pd.renewal_or_expiry_date::text AS document_end,coalesce(pr.source_document_id,pr.policy_id)::text AS record_doc_id,pr.source_page,
@@ -1032,6 +1037,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
         -- The table path already reads only current documents; Payment records still list every record as read.
         AND NOT EXISTS (SELECT 1 FROM policies old WHERE old.id=coalesce(pr.source_document_id,pr.policy_id) AND old.account_id=pr.account_id AND ${activePredicate("old")} AND old.superseded_at IS NOT NULL)
       ORDER BY COALESCE(pr.payment_date,pr.period_start,pr.created_at::date) DESC,pr.created_at DESC`, [accountId, member.id]);
+  if (ended.size) r.rows = r.rows.filter((row) => !ended.has(row.record_doc_id ?? "") && !(row.policy_id && ended.has(row.policy_id)));
   // A premium printed with a bare "$" or no currency is read in the household's own currency, by the same page rule
   // Coverage uses (DC 22 Nov; TE2 round 37 #2: Coverage showed "Premium USD 85 monthly" while Premiums said "currency
   // unknown" and added nothing up).
@@ -1155,6 +1161,8 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     const paidUpOwn = await paidUpRecordDocuments(accountId, inventory.contracts.flatMap((c) => c.documents.map((d) => ({ record_doc_id: d.id, policy_id: null }) as unknown as PremiumRecordRow)), memo);
     const unpaid = inventory.contracts.filter((c) => {
       const ids = new Set([...c.documents, ...c.references].map((d) => d.id));
+      // A policy the household said it didn't renew has no premium to find now (round 107 #1).
+      if (c.documents.some((d) => ended.has(d.id))) return false;
       if (c.documents.length && c.documents.some((d) => paidUpOwn.has(d.id) && new Set(paidUpOwn.get(d.id)!.records.map((x) => normalizedIdentifier(x.number)).filter(Boolean)).size <= 1) && new Set(c.documents.map((d) => normalizedIdentifier(d.policy_number)).filter(Boolean)).size <= 1) {
         if (!tableLeftOut.some((x) => x.name === c.name)) tableLeftOut.push({ name: c.name, why: "paid_up" });
         return false;
