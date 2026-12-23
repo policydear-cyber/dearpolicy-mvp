@@ -434,7 +434,14 @@ export function printedTermYears(fullText: string): number | null {
   // long premiums are paid, never how long the policy runs: a limited-pay endowment kept its maturity date only by luck
   // (TE2 round 82 #1).
   const m = [...fullText.matchAll(/\b(?:policy\s+|plan\s+|benefit\s+|coverage\s+|cover\s+)?term\s*(?:of\s*)?[:\-\t ]\s*(\d{1,2})\s*years?\b/gi)]
-    .find((x) => !/\b(?:premiums?|payments?|paying|contributions?)\s+(?:(?:payment|paying)\s+)?$/i.test(fullText.slice(Math.max(0, x.index! - 30), x.index!)))
+    .find((x) => {
+      // Only a premium word on the term's own line, right before an unqualified "term", and never a label joining the policy
+      // term to it ("Policy term and premium payment term: 20 years"; a policy term with its own value earlier on the line
+      // does not, Critic #1210); "Premium Plan Term" is a plan's term (Critic #1205).
+      const before = fullText.slice(0, x.index!).split("\n").pop()!;
+      if (/^(?:policy|plan|benefit|coverage|cover)\b/i.test(x[0]) || /\b(?:policy|plan|benefit|coverage|cover)\s+term\s*(?:and|&|\/)\s*(?:premium|payment|paying|contribution)\w*(?:\s+(?:payment|paying))?\s+$/i.test(before)) return true;
+      return !/\b(?:premiums?|payments?|paying|contributions?)\s+(?:(?:payment|paying)\s+)?$/i.test(before);
+    })
     ?? fullText.match(/\b(\d{1,2})[-\s]year\s+(?:policy\s+)?(?:term|policy|plan|endowment|cover)\b/i);
   const n = m ? Number(m[1]) : NaN;
   return Number.isFinite(n) && n >= 1 && n <= 99 ? n : null;
@@ -484,6 +491,10 @@ const PERSONAL_WORDS = /\b(?:insured\s+person|life\s+assured|name\s+of\s+(?:the\
 // Lwazi Nkosi - …") name the person, then the cover after a separator; the person's title is not part of the name (TE2 round
 // 71 #2: the certificate lost its role, its cards, its contribution and its dates).
 const LABELLED_PERSON = /\b(?:employee|member|staff|dependants?|dependents?)(?:\s+name)?\s*:[ \t]*([^\t\n]{2,80})/gi;
+// A group certificate's lines may print the label with no colon: "Employee Michelle Ong - Room & Board: S$200 per day",
+// "Dependant Daniel Tan Kok Wei (Spouse) - ..." (TE2 round 83 #1: the certificate lost its role, and both people their cover).
+// With no colon the name must start with a capital, and, as with the colon, be one of the document's own insured people.
+const LABELLED_PERSON_BARE = /(?<!\p{L})(?:[Ee]mployee|EMPLOYEE|[Mm]ember|MEMBER|[Ss]taff|STAFF|[Dd]ependants?|DEPENDANTS?|[Dd]ependents?|DEPENDENTS?|[Ii]nsured|INSURED)[ \t]+(?=\p{Lu})([^\t\n]{2,80})/gu;
 const AFTER_NAME = /\s[-–—|]\s|[,;(|\t]/;
 const TITLE_WORD = /^(?:mr|mrs|ms|miss|mx|dr|prof|master|mstr|madam|mdm|sir|dame|rev|smt|shri|sri|encik|puan|tuan|cik)$/;
 function labelledInsured(fullText: string, insuredNames: string[]): boolean {
@@ -491,7 +502,7 @@ function labelledInsured(fullText: string, insuredNames: string[]): boolean {
   const untitled = (w: string[]) => { const out = [...w]; while (out.length > 2 && TITLE_WORD.test(out[0])) out.shift(); return out; };
   const names = insuredNames.map((n) => untitled(words(n))).filter((w) => w.length >= 2);
   if (!names.length) return false;
-  for (const m of fullText.matchAll(LABELLED_PERSON)) {
+  for (const m of [...fullText.matchAll(LABELLED_PERSON), ...fullText.matchAll(LABELLED_PERSON_BARE)]) {
     const value = words(m[1].split(AFTER_NAME)[0]);
     while (value.length > 2 && TITLE_WORD.test(value[0])) value.shift();
     if (names.some((n) => n.length <= value.length && n.every((w, i) => value[i] === w) && (value.length === n.length || !/^[a-z]/.test(value[n.length]) || /^(?:nric|id|no|number|certificate|member|policy|date)$/.test(value[n.length])))) return true;
@@ -774,7 +785,12 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   // A premium printed before tax ("Phí bảo hiểm (chưa VAT)", "Premium before GST") is not what is paid when the document
   // also prints a total: only the total vouches then (TE2 round 79 #3: a pre-VAT figure was confirmed as the premium).
   const totalPrinted = pages.some((p) => p.text.split("\n").some((line) => TOTAL_LINE.test(line) && /\d/.test(line) && !EXCL_TAX.test(line)));
-  const premiumLine = (text: string, amount: number) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && !(totalPrinted && EXCL_TAX.test(line)) && (PAYING_LINE.test(line) || feePremiumLine(line, amount) || underPremiumHeading(lines, i))); };
+  // A receipt says what it took as "Amount received", "Received with thanks", "Amount collected" or "Amount charged to your
+  // card" (TE2 round 82: a receipt lost its premium and its payment). Only on a receipt, and never a claim or refund line,
+  // so "claim amount received" on a claim letter is still not a premium.
+  const receiptDoc = contentLines(pages).some((l) => RECEIPT_HEADING.test(l)) || (raw.documentRole === "premium_receipt" && /\breceipt\b/i.test(fullText));
+  const receiptLine = (line: string) => receiptDoc && RECEIPT_PAYING.test(line) && !NOT_A_PREMIUM_RECEIPT.test(line);
+  const premiumLine = (text: string, amount: number) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && !(totalPrinted && EXCL_TAX.test(line)) && (PAYING_LINE.test(line) || receiptLine(line) || feePremiumLine(line, amount) || underPremiumHeading(lines, i))); };
   let premium = raw.premium;
   if (premium.amount != null && !pages.some((p) => premiumLine(p.text, premium.amount!))) { premium = { amount: null, currency: null, frequency: null }; dropped.push("a premium that is not printed in this document"); }
   if (premium.frequency && frequencyContradicted(fullText, premium.frequency)) premium = { ...premium, frequency: null };
@@ -862,7 +878,15 @@ const EXCL_TAX = /ch[ưu]a\s+(?:bao\s+g[ồo]m\s+)?(?:VAT|thu[ếe])|excl(?:udin
 // thanh toán", "Gesamtbeitrag"). Never a total sum insured, number of members, benefits limit or premiums paid to date
 // (TE2 and Critic on #1195: a page's only premium was hidden by "Total sum insured").
 const TOTAL_LINE = /^(?=.*(?:total|t[ổo]ng|toplam|gesamt|итог|razem|σ[ύυ]νολο))(?=.*(?:premium|contribution|payable|amount\s+due|ph[íi]|\bprim|beitrag|pr[äa]mie|sk[łl]adk|страхов|к\s+оплате|ασφ[άα]λιστρ|pr[êe]mio|prima))(?!.*(?:sum\s+(?:insured|assured)|versicherungssumme|paid\s+to\s+date|to\s+date|premiums?\s+paid|paid\s+(?:so\s+far|since)|number\s+of|benefits?\s+limit|s[ốo]\s+ti[ềe]n\s+b[ảa]o\s+hi[ểe]m|total\s+(?:gst|vat|tax)\b|(?:gst|vat|tax)\s+(?:payable|total|amount)|all\s+premiums|for\s+\d+\s+years|over\s+\d+\s+years)).*$/im;
-const PAYING_LINE = /premium|contribution|payable|payment|paid|total|amount\s+due|giro|instal|보험료|납입|保険料|保费|保費|pr[êé]mio(?!\s+(?:por|de)\s+sobreviv)|premio(?!\s+(?:por|de)\s+sobreviv)|\bprimas?(?:\s+(?:mensual|anual|neta|total|semestral|trimestral|[úu]nica|a\s+pagar)\b|\s*:)|mensalidade|cotisation|(?:y[ıi]ll[ıi]k|ayl[ıi]k|toplam|net|br[üu]t|[öo]denecek|pe[şs]in|taksit)\s+prim(?:i|ler[ıi]?)?\b(?!\s+(?:iade|muafiyet|indirim))|\bprim(?:i|ler[ıi]?)?\s*(?::|tutar[ıi]|bedel[ıi])|sk[łl]adk|ph[íi]\s+b[ảa]o\s+hi[ểe]m|t[ổo]ng\s+ph[íi]|ph[íi]\s+thanh\s+to[áa]n|s[ốo]\s+ti[ềe]n\s+thanh\s+to[áa]n|ασφ[άα]λιστρ|страхов(?:ая|ой|ую)\s+преми|страховой\s+взнос|(?<!leistungs)pr[äa]mie(?!n?(?:befreiung|r[üu]ckerstattung|frei))|(?<!eigen)beitrag(?!s?befreiung|s?r[üu]ckerstattung|sfrei)/i;
+/** A receipt's own heading: a short line ("OFFICIAL RECEIPT", "Premium Receipt", "Receipt No: 88213"), never a sentence
+ * that starts with the word ("Receipt of this certificate…", Critic on #1209). */
+const RECEIPT_HEADING_WORDS = /^(?:official\s+|premium\s+|payment\s+|tax\s+|e-?)?receipt\b(?!\s+(?:of|for)\b)/i;
+const RECEIPT_HEADING = { test: (l: string) => RECEIPT_HEADING_WORDS.test(l) && l.trim().split(/\s+/).length <= 6 };
+// The line must say what was taken (an amount, a payment, a premium, a total) or thank for it, and never be a fee, a tax, an
+// excess, a bill or a cover (Critic on #1209: "GST charged: S$8.00" and "Excess charged" were vouched as the premium).
+const RECEIPT_PAYING = /^\W*(?:(?:the\s+)?(?:amount|payment|premium|total)\b[^\n]*\b(?:received|collected|charged)\b|(?:received|collected)\s+with\s+thanks\b)|\b(?:received|collected)\s+with\s+thanks\b/i;
+const NOT_A_PREMIUM_RECEIPT = /\b(?:claims?|refund(?:ed)?|payouts?|reimburs\w*|benefits?|settlement|fees?|gst|vat|tax(?:es)?|excess|deductibles?|co-?pay\w*|co-?insurance|bills?|charges|sum|cover(?:age)?|limit)\b/i;
+const PAYING_LINE = /premium|contribution|payable|payment|paid|total|amount\s+due|giro|instal|deducted\s+from\s+(?:your\s+|the\s+employee'?s?\s+)?(?:salary|pay|payroll|wages)|(?:salary|payroll|wage)\s+deductions?|보험료|납입|保険料|保费|保費|pr[êé]mio(?!\s+(?:por|de)\s+sobreviv)|premio(?!\s+(?:por|de)\s+sobreviv)|\bprimas?(?:\s+(?:mensual|anual|neta|total|semestral|trimestral|[úu]nica|a\s+pagar)\b|\s*:)|mensalidade|cotisation|(?:y[ıi]ll[ıi]k|ayl[ıi]k|toplam|net|br[üu]t|[öo]denecek|pe[şs]in|taksit)\s+prim(?:i|ler[ıi]?)?\b(?!\s+(?:iade|muafiyet|indirim))|\bprim(?:i|ler[ıi]?)?\s*(?::|tutar[ıi]|bedel[ıi])|sk[łl]adk|ph[íi]\s+b[ảa]o\s+hi[ểe]m|t[ổo]ng\s+ph[íi]|ph[íi]\s+thanh\s+to[áa]n|s[ốo]\s+ti[ềe]n\s+thanh\s+to[áa]n|ασφ[άα]λιστρ|страхов(?:ая|ой|ую)\s+преми|страховой\s+взнос|(?<!leistungs)pr[äa]mie(?!n?(?:befreiung|r[üu]ckerstattung|frei))|(?<!eigen)beitrag(?!s?befreiung|s?r[üu]ckerstattung|sfrei)/i;
 /** A line of a premium table whose heading alone says "premium" ("Premium table (annual):" then "Basic plan BasicCare: SGD
  * 310"; TE2 #954). The heading is within the three lines above, prints no figure, ends with a colon or is short (eight words
  * at most), and is not about a waiver, a rate or a benefit ("Premium Waiver Benefit", "Premium rates"); every line between

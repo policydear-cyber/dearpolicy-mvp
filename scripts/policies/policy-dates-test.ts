@@ -298,9 +298,29 @@ test("a renewal on file printing the next period carries the dates on (TE2 round
   // Once the notice's period has started it still does not date the cover: with no payment the household is asked.
   const started = policyDates(grouped[0], [], [], day("2027-03-10"));
   assert.equal(started.endsOn, "2027-02-28"); assert.equal(started.state, "renewal_due"); assert.equal(started.nextTerm?.until, "2028-02-29");
-  // A policy with only its renewal paper on file is still dated by it.
+  // A policy with only its renewal paper on file is still dated by it. While the paper's coming period has not started,
+  // today's cover runs to the day before it and the period is the renewal on file (TE2 round 82 #2: Home said "Cover from
+  // 15 Jan 2027 until 14 Jan 2028", as if there were no cover until January); once it has started, its end dates the cover.
   const alone = buildContracts([inv("n2", "renewal_statement", "2027-03-01", "2028-02-29")], [{ id: "p1", display_name: "Budi" } as never], []);
-  assert.equal(policyDates(alone[0], [], [], TODAY).endsOn, "2028-02-29");
+  const aloneNow = policyDates(alone[0], [], [], TODAY);
+  assert.equal(aloneNow.endsOn, "2027-02-28"); assert.equal(aloneNow.state, "until"); assert.equal(aloneNow.startsText, undefined);
+  assert.deepEqual(aloneNow.nextTerm && [aloneNow.nextTerm.from, aloneNow.nextTerm.until, aloneNow.nextTerm.documentId], ["2027-03-01", "2028-02-29", "n2"]);
+  assert.equal(policyDates(alone[0], [], [], day("2027-03-10")).endsOn, "2028-02-29");
+  // A renewal notice's cover lines printed with the coming period never date today's cover either.
+  assert.equal(policyDates(alone[0], [cover("n2", "Home contents", "29/02/2028", "01/03/2027")], [], TODAY).endsOn, "2027-02-28");
+  // Two coming notices: cover runs to the day before the earliest, which is the renewal on file (Critic #1207 LOW).
+  const two = buildContracts([inv("n2", "renewal_statement", "2027-03-01", "2028-02-29"), inv("n3", "renewal_notice", "2028-03-01", "2029-02-28")], [{ id: "p1", display_name: "Budi" } as never], []);
+  assert.equal(two.length, 1, "both notices group into the policy by its number");
+  {
+    const both = policyDates(two[0], [], [], TODAY);
+    assert.equal(both.endsOn, "2027-02-28"); assert.equal(both.nextTerm?.documentId, "n2");
+  }
+  // A coming period years away (a misread year) is not a renewal: the old dating stands.
+  const far = buildContracts([inv("n4", "renewal_statement", "2036-03-01", "2037-02-28")], [{ id: "p1", display_name: "Budi" } as never], []);
+  assert.equal(policyDates(far[0], [], [], TODAY).nextTerm, undefined);
+  // A policy's own schedule that starts later is not a renewal: it keeps its printed period.
+  const firstSchedule = policyDates(contract("k9", [doc("s9", { effective_date: "2027-03-01", renewal_or_expiry_date: "2028-02-29", document_role: "personal_schedule" })]), [], [], TODAY);
+  assert.equal(firstSchedule.endsOn, "2028-02-29"); assert.equal(firstSchedule.startsText, "1 Mar 2027");
   // The Home line names both, and Life stages runs to the renewal's end.
   const home = readFileSync("components/home-policy-dates.tsx", "utf8");
   assert.match(home, /renewal on file to <b>\{p\.nextTerm\.untilText\}<\/b>/);

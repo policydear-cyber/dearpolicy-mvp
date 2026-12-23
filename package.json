@@ -490,6 +490,7 @@
     "documents:vietnam-cert-money-test": "node --import tsx scripts/documents/vietnam-cert-money-test.ts",
     "documents:person-labels-other-languages-test": "node --import tsx scripts/documents/person-labels-other-languages-test.ts",
     "documents:date-other-labels-test": "node --import tsx scripts/documents/date-other-labels-test.ts",
+    "documents:payroll-receipt-label-test": "node --import tsx scripts/documents/payroll-receipt-label-test.ts",
     "documents:moneda-nacional-test": "node --import tsx scripts/documents/moneda-nacional-test.ts",
     "documents:accented-names-test": "node --import tsx scripts/documents/accented-names-test.ts",
     "documents:date-labels-other-languages-test": "node --import tsx scripts/documents/date-labels-other-languages-test.ts",

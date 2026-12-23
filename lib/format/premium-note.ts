@@ -1,7 +1,14 @@
 /** The note on what a total leaves out, one item per sentence so each left-out policy and its reason can be read on its
  * own (Live tester, 14 Dec: one dense block of long plan names). Every word of the server's note is kept, in order: the
  * names a sentence leaves out are only drawn bold. */
-export function noteParts(note: string): { lead: string; names: string; rest: string }[] {
+export function noteParts(note: string, elsewhere?: string | null): { lead: string; names: string; rest: string }[] {
+  // The last sentence, "X: its premium is counted in Y's total." (TE2 round 82 #3), is split off as the server wrote it: its
+  // names are drawn bold, and nothing else in the note is read as that sentence.
+  if (elsewhere && (note === elsewhere || note.endsWith(" " + elsewhere))) {
+    const m = /^(.+?)(: (?:its premium is|their premiums are) counted in .*)$/s.exec(elsewhere);
+    const before = note.slice(0, note.length - elsewhere.length).trim();
+    return [...(before ? noteParts(before) : []), m ? { lead: "", names: m[1], rest: m[2] } : { lead: elsewhere, names: "", rest: "" }];
+  }
   return note.split(/(?<=\.)\s+(?=(?:The total|It also|The premiums? for)\b)/).map((sentence) => {
     const m = /^((?:The total (?:also )?|It also )leaves out )(.+?)(: .*)$/s.exec(sentence);
     return m ? { lead: m[1], names: m[2], rest: m[3] } : { lead: sentence, names: "", rest: "" };

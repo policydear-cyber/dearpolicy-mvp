@@ -11,7 +11,7 @@ const json = (route: Route, body: unknown) => route.fulfill({ status: 200, conte
 const EMPTY = { monthly: null, annual: null, currency: null, totals: [], items: [], oneOff: [], cashAnnual: null, medisaveAnnual: null, missing: [], countedElsewhere: [], complete: false, note: null, uploadCanHelp: false };
 const item = { id: "p1", product_name: "Critical Illness Cover", insurer: "Example Life", amount: 55, currency: "SGD", currencyStated: true, frequency: "monthly", shared: true, cash: null, medisave: null, total: 55, annual: 660, monthly: 55, cashAnnual: null, medisaveAnnual: null, oneOff: false, shortPeriod: false, source: "schedule" };
 const payer = { id: "m1", display_name: "Tan Ah Kow", relationship: "self", premiums: { ...EMPTY, monthly: 55, annual: 660, currency: "SGD", totals: [{ currency: "SGD", monthly: 55, annual: 660 }], items: [item], complete: true } };
-const other = { id: "m2", display_name: "Ong Bee Lian", relationship: "spouse", premiums: { ...EMPTY, countedElsewhere: [{ name: "Critical Illness Cover", owner: "Tan Ah Kow" }], note: "The premium for Critical Illness Cover is on file under Tan Ah Kow, so it is counted in Tan Ah Kow’s total, not again here." } };
+const other = { id: "m2", display_name: "Ong Bee Lian", relationship: "spouse", premiums: { ...EMPTY, countedElsewhere: [{ name: "Critical Illness Cover", owner: "Tan Ah Kow" }], note: "Critical Illness Cover: its premium is counted in Tan Ah Kow’s total." } };
 const alone = { id: "m3", display_name: "Tan Mei", relationship: "child", premiums: { ...EMPTY, missing: ["Shield Plan"] } };
 
 async function mock(page: Page, people: unknown[]) {
@@ -46,9 +46,17 @@ test("nothing shared: no shared line", async ({ page }) => {
 
 test("a premium partly paid from MediSave says how much under its row; one without a split says nothing (TE2 round 81 #1)", async ({ page }) => {
   const shield = { ...item, id: "p2", product_name: "Example Shield Plan", amount: 1646.5, total: 1646.5, annual: 1646.5, monthly: 137.21, frequency: "yearly", shared: false, cash: 416.5, medisave: 1230, cashAnnual: 416.5, medisaveAnnual: 1230 };
-  const withShield = { ...payer, premiums: { ...payer.premiums, items: [item, shield] } };
+  const withShield = { ...payer, premiums: { ...payer.premiums, items: [item, shield], medisaveAnnual: 1230, monthly: 192.21, annual: 2306.5, totals: [{ currency: "SGD", monthly: 192.21, annual: 2306.5 }] } };
   await mock(page, [withShield]);
   await page.goto("/records");
   await expect(page.getByTestId("premium-medisave")).toHaveCount(1);
-  await expect(page.getByTestId("premium-medisave")).toHaveText("S$1,230 a year of this is paid from MediSave.");
+  await expect(page.getByTestId("premium-medisave")).toHaveText("MediSave pays S$1,230 of the S$1,646.50 a year.");
+  await expect(page.getByTestId("premium-total-medisave")).toHaveText("Includes S$1,230 a year paid from MediSave.");
+});
+
+test("no MediSave part: no line beside the total", async ({ page }) => {
+  await mock(page, [payer]);
+  await page.goto("/records");
+  await expect(page.getByText("S$55.00").first()).toBeVisible();
+  await expect(page.getByTestId("premium-total-medisave")).toHaveCount(0);
 });

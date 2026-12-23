@@ -4,7 +4,7 @@
  *   node --import tsx scripts/policies/premium-row-test.ts */
 import assert from "node:assert/strict";
 import { premiumRowDetail, premiumSourceCaption, premiumSourceKind } from "@/lib/format/premium-source";
-import { medisaveLine } from "@/lib/format/premium-medisave";
+import { medisaveLine, personMedisaveLine } from "@/lib/format/premium-medisave";
 import { readFileSync } from "node:fs";
 
 let passed = 0; const failures: string[] = [];
@@ -32,14 +32,31 @@ test("a premium read off a certificate says certificate (TE2 r56 #4)", () => {
   assert.equal(premiumSourceCaption(["certificate", "policy_schedule"]), "from your policy schedule and certificate");
   assert.equal(premiumSourceCaption(["certificate", "certificate"]), "from your certificates");
 });
+test("a premium read off a renewal notice says so, dated or not (TE2 round 82 #4)", () => {
+  assert.equal(premiumSourceKind({ source_role: "renewal_statement" }), "renewal_notice");
+  assert.equal(premiumSourceKind({ source_role: "renewal_statement", period_start: "2027-01-15" }), "renewal_notice");
+  assert.equal(premiumSourceKind({ fromTable: true, source_role: "renewal_statement" }), "renewal_notice");
+  assert.equal(premiumRowDetail({ source: "renewal_notice", insurer: "Harbourline" }), "From the renewal notice · Harbourline");
+  assert.equal(premiumSourceCaption(["policy_schedule", "renewal_notice"]), "from your policy schedule and renewal notice");
+  // A receipt and an annual statement with a date stay payment records.
+  assert.equal(premiumSourceKind({ source_role: "annual_statement", period_end: "2026-12-31" }), "payment_record");
+});
 test("the part paid from MediSave is said under the row, only when the document's split was read (TE2 round 81 #1)", () => {
-  assert.equal(medisaveLine({ medisaveAnnual: 1230, currency: "SGD", currencyStated: true }), "S$1,230 a year of this is paid from MediSave.");
-  assert.equal(medisaveLine({ medisaveAnnual: 1230.5, currency: "SGD", currencyStated: true }), "S$1,230.50 a year of this is paid from MediSave.");
-  assert.equal(medisaveLine({ medisaveAnnual: null, currency: "SGD", currencyStated: true }), null);
-  assert.equal(medisaveLine({ medisaveAnnual: 0, currency: "SGD", currencyStated: true }), null);
+  assert.equal(medisaveLine({ medisaveAnnual: 1230, annual: 1646.5, currency: "SGD", currencyStated: true }), "MediSave pays S$1,230 of the S$1,646.50 a year.");
+  assert.equal(medisaveLine({ medisaveAnnual: 1230.5, annual: 1646.5, currency: "SGD", currencyStated: true }), "MediSave pays S$1,230.50 of the S$1,646.50 a year.");
+  assert.equal(medisaveLine({ medisaveAnnual: null, annual: 100, currency: "SGD", currencyStated: true }), null);
+  assert.equal(medisaveLine({ medisaveAnnual: 0, annual: 100, currency: "SGD", currencyStated: true }), null);
   // A bare "$" is no currency: no figure is said.
-  assert.equal(medisaveLine({ medisaveAnnual: 1230, currency: "SGD", currencyStated: false }), null);
+  assert.equal(medisaveLine({ medisaveAnnual: 1230, annual: 1646.5, currency: "SGD", currencyStated: false }), null);
+  // Beside the person's total: one total, every split in its currency.
+  const shield = { medisaveAnnual: 1230, currency: "SGD", currencyStated: true }, plain = { medisaveAnnual: null, currency: "SGD", currencyStated: true };
+  assert.equal(personMedisaveLine({ totals: [{ currency: "SGD" }], medisaveAnnual: 1230, items: [shield, plain] }), "Includes S$1,230 a year paid from MediSave.");
+  assert.equal(personMedisaveLine({ totals: [{ currency: "SGD" }], medisaveAnnual: null, items: [plain] }), null);
+  assert.equal(personMedisaveLine({ totals: [{ currency: "SGD" }, { currency: "USD" }], medisaveAnnual: 1230, items: [shield] }), null, "two totals: never one figure beside both");
+  assert.equal(personMedisaveLine({ totals: [{ currency: "USD" }], medisaveAnnual: 1230, items: [shield] }), null, "a split in another currency than the total");
+  assert.equal(personMedisaveLine({ totals: [{ currency: "SGD" }], medisaveAnnual: 1230, items: [{ ...shield, currencyStated: false }] }), null);
   const page = readFileSync("app/records/page.tsx", "utf8");
+  assert.ok(page.includes('{personMedisaveLine(p)&&<p data-testid="premium-total-medisave">{personMedisaveLine(p)}</p>}'));
   assert.ok(page.includes('{!once&&medisaveLine(item)&&<span data-testid="premium-medisave">{medisaveLine(item)}</span>}'));
 });
 test("the table's premiums carry their document's role", () => {

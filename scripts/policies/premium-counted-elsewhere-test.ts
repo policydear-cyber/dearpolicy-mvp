@@ -80,7 +80,7 @@ async function main() {
       const s = await summarisePremiums(au.id, child);
       assert.ok(!s.missing.includes("Gold Hospital and Top Extras"), JSON.stringify(s.missing));
       assert.deepEqual(s.countedElsewhere, [{ name: "Gold Hospital and Top Extras", owner: "Linh Nguyen" }]);
-      assert.match(s.note ?? "", /Gold Hospital and Top Extras is on file under Linh Nguyen, so it is counted in Linh Nguyen’s total/);
+      assert.match(s.note ?? "", /Gold Hospital and Top Extras: its premium is counted in Linh Nguyen’s total\./);
       assert.doesNotMatch(s.note ?? "", /Gold Hospital and Top Extras[^.]*no premium could be confirmed/);
       assert.equal(s.annual, 0, "never counted twice");
     });
@@ -153,7 +153,7 @@ async function main() {
       assert.equal(a.annual, 0, "never again in Ana's total");
       assert.deepEqual(a.countedElsewhere, [{ name: "Joint Life Cover", owner: "Ben Duarte" }]);
       assert.deepEqual(a.missing, [], "not called missing either");
-      assert.match(a.note ?? "", /Joint Life Cover is on file under Ben Duarte, so it is counted in Ben Duarte’s total, not again here/);
+      assert.match(a.note ?? "", /^.*Joint Life Cover: its premium is counted in Ben Duarte’s total\.$/);
     });
     await test("a shared premium whose holder is not a member is counted under its first-linked member only (CA$)", async () => {
       const l = await summarisePremiums(joint.id, lea), b = await summarisePremiums(joint.id, ben);

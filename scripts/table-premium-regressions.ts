@@ -609,7 +609,7 @@ test("a person whose only premiums the employer pays is told so in one line (TE2
   const page = readFileSync("app/records/page.tsx", "utf8");
   assert.ok(page.includes(':p.employerPaidLine?p.employerPaidLine:person.read&&asksToUpload(p)?noPremiumInDocumentsLine(person.display_name,person.read):"No premium found yet."'), "the line stands in for 'no total yet'");
   assert.ok(page.includes("&&!p.oneOff.length&&!p.employerPaidLine;"), "and it is never dropped as a left-out-only line");
-  assert.ok(page.includes("const noteShown=!!note&&!(p.employerPaidLine&&!p.totals.length);") && page.includes("{noteShown&&<LeftOutNote note={note} total={p.totals.length>0}/>}"), "and the folded note does not say it again");
+  assert.ok(page.includes("const noteShown=!!note&&!(p.employerPaidLine&&!p.totals.length);") && page.includes("{noteShown&&<LeftOutNote note={note} total={p.totals.length>0} elsewhere={p.elsewhereNote}/>}"), "and the folded note does not say it again");
 });
 
 test("a person whose premium is counted under someone else is told where once, not again in the folded note (TE2 round 50 #3)", () => {
@@ -743,6 +743,16 @@ test("a premium a school, sponsor or union pays is named with that payer, never 
   ]) assert.equal(premiumPayer(no), null, no);
   // Fees elsewhere in the document, not about the premium, do not veto.
   assert.equal(premiumPayer("Group Hospital\nSurgical fees up to S$5,000\nPremium: paid by the employer."), "employer");
+  // TE2 round 84 #1: a table-style certificate prints the payer line with no full stop and more lines after it.
+  for (const [text, payer] of [
+    ["Lakeview Secondary School (fictitious)\nStudent Personal Accident - Certificate\nInsured student: Koh Jia Hui\nPremium: paid by the school\nClaims: within 30 days", "school"],
+    ["Student Personal Accident\nInsured student: Koh Jia Hui\nPremium: paid by the school\nPeriod: 1 Jan 2026 to 31 Dec 2026", "school"],
+    ["Group Term Life\nInsured member: Koh Wei Ming\nPremium: paid by the employer\nClaims: within 30 days", "employer"],
+  ] as const) assert.equal(premiumPayer(text), payer, text);
+  // Still never when the payer runs on into more words, or when the line passes the premium on.
+  for (const no of ["Student PA\nInsured student: Koh Jia Hui\nPremium: paid by the school on behalf of parents\nClaims: within 30 days",
+    "Student PA\nInsured student: Koh Jia Hui\nPremium: included in school fees and paid by the school\nClaims: within 30 days",
+    "Group Term Life\nInsured member: Koh Wei Ming\nPremium: paid by the employer\nDependant premium: paid by the member"]) assert.equal(premiumPayer(no), null, no);
   assert.equal(premiumPayer("Group Hospital\nPremium: paid by the employer.\nThe cost of hospital fees is covered."), "employer");
   // Benefit lines that print fees or reimbursement leave the payer (Critic + TE2 on 1131's second head).
   for (const benefit of ["Legal fees are not covered.", "Administration fee: nil", "Ambulance fees reimbursed up to cost", "Hospital fees: as charged", "GP consultation: reimbursement of fees up to S$40 per visit", "The policy covers hospital fees in full.", "This policy pays hospital charges up to S$200 a day.", "This policy pays hospital charges in full."])
