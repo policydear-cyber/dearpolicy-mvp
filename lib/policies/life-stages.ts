@@ -33,7 +33,7 @@ export type LifePolicy = {
   renewalOnFile?: { untilText: string };
   /** The term the policy prints in words instead of an end date ("Cover: whole life"; TE2 round 74 #3): its cover runs past
    * every stage, as printed. */
-  lifeTerm?: "Whole life";
+  lifeTerm?: import("@/lib/policies/lifetime-term").LifetimeTerm;
   /** No end date, but a yearly renewal day as printed ("Renews each year on 1 Aug"; TE2 round 84 #2). */
   renewsYearly?: string;
   /** When premiums stop, as printed (the latest of its covers), and the premium term in its own words when no date is. */

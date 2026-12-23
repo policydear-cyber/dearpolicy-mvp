@@ -22,6 +22,17 @@ test("LT2 never a product name, prose, a mixed line or the premium term", () => 
   for (const t of ["Product: Whole Life Plus", "This whole life plan pays on death", "Cover: whole life and critical illness", "Premium term: whole life", "Premium payment term: to age 65", "Cover: to age 99", "Benefit period: Lifetime", "Benefit Period - Lifetime", "Benefit duration: for life", "Period: lifetime", "Duration: for life"])
     assert.equal(printedLifetimeTerm([t]), null, t);
 });
+test("LT6 a benefit printed as paid for life is said as printed, never as a date (TE2 rounds 90 #3 and 95)", () => {
+  for (const t of ["Benefit payable for life while the disability lasts.", "LifeIncome Plus pays you a guaranteed monthly income for life.", "Lifetime income of S$800 a month",
+    "Payments continue for as long as the annuitant lives.", "The monthly benefit is paid for the rest of your life."])
+    assert.equal(printedLifetimeTerm([t]), "Pays for life", t);
+  for (const t of ["Premiums are payable for life.", "Premium Term: payable until age 67", "This benefit is paid for life insurance claims only.", "You may choose to receive the payout for life.",
+    "Death benefit payable on the death of the life assured.", "The benefit is not payable for life.", "Benefit duration: for life", "Benefit period: Lifetime limit applies"])
+    assert.equal(printedLifetimeTerm([t]), null, t);
+  assert.equal(printedLifetimeTerm(["Cover: whole life", "Benefit payable for life."]), "Whole life", "a printed whole-life term comes first");
+  const home = readFileSync("components/home-policy-dates.tsx", "utf8");
+  assert.match(home, /\{p\.lifeTerm\}, as printed/);
+});
 test("LT3 Life stages says it as printed, keeps it in place in every stage, and never as 'end not printed'", () => {
   const r = lifeStages({ dates: [date("wl", "Sakura Whole Life", { lifeTerm: "Whole life" }), date("ci", "Crisis Cover")], covers: [], values: [], dateOfBirth: "1980-01-01", today: day("2026-12-22") });
   assert.deepEqual(r.policies.map((p) => p.name), ["Sakura Whole Life"]);
