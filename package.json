@@ -495,6 +495,7 @@
     "documents:accented-names-test": "node --import tsx scripts/documents/accented-names-test.ts",
     "documents:date-labels-other-languages-test": "node --import tsx scripts/documents/date-labels-other-languages-test.ts",
     "documents:personal-role-swap-test": "node --import tsx scripts/documents/personal-role-swap-test.ts",
+    "documents:premium-notice-role-test": "node --import tsx scripts/documents/premium-notice-role-test.ts",
     "documents:scheme-member-role-test": "node --import tsx scripts/documents/scheme-member-role-test.ts",
     "chat:failed-document-test": "node --import tsx scripts/chat-failed-document-regressions.ts",
     "chat:doc-label-test": "node --import tsx scripts/chat/doc-label-test.ts",

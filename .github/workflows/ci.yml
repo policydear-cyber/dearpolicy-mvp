@@ -238,6 +238,8 @@ jobs:
         run: npm run documents:year-first-dates-test
       - name: A medical scheme's member lines with a title and a cover after the name keep the certificate
         run: npm run documents:scheme-member-role-test
+      - name: A premium notice keeps its payment role
+        run: npm run documents:premium-notice-role-test
       - name: 'An M.N. after a figure (moneda nacional) is the currency, never "million"'
         run: npm run documents:moneda-nacional-test
       - name: Employee or Dependant with no colon, salary deductions and receipt words keep a printed cover, premium and payment
