@@ -475,6 +475,7 @@
     "documents:waiver-rider-test": "node --import tsx scripts/documents/waiver-rider-test.ts",
     "documents:premium-heading-test": "node --import tsx scripts/documents/premium-heading-test.ts",
     "documents:bare-name-test": "node --import tsx scripts/documents/bare-name-test.ts",
+    "documents:index-unit-test": "node --import tsx scripts/documents/index-unit-test.ts",
     "documents:buddhist-era-dates-test": "node --import tsx scripts/documents/buddhist-era-dates-test.ts",
     "documents:year-first-dates-test": "node --import tsx scripts/documents/year-first-dates-test.ts",
     "documents:era-dates-test": "node --import tsx scripts/documents/era-dates-test.ts",

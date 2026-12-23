@@ -1,4 +1,5 @@
 import { unverifiedPrinted as unverifiedPrintedOf } from "@/lib/documents/worked-out-share";
+import { indexUnitOf, indexUnitSentence } from "@/lib/documents/index-unit";
 import { POLICY_PROCESSING_FAILED_MESSAGE, recordProcessingFailure } from "@/lib/diagnostics/processing-failures";
 import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementHoldsCover, bundleSegments, mendOcrRows, printedOrder, printsPolicyNumber, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
 import { DOCUMENT_READ_IN_PART_MESSAGE, DOCUMENT_READ_IN_PART_FINAL_MESSAGE, DOCUMENT_READING_FAILED_MESSAGE, INCOMPLETE_PDF_MESSAGE, UNREADABLE_PHOTO_MESSAGE, DOCUMENT_READING_RETRY_MESSAGE, DOCUMENT_READING_SERVICE_MESSAGE, TemporaryProcessingError, isQuotaOrSpendStop, noPagesProblem, quotaStopReason, UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_DOCUMENT_MESSAGE, USER_ACTIONABLE_PROCESSING_ERRORS, UserActionableProcessingError, unreadablePagesNote, notReadPagesNote, withPageNotes } from "@/lib/documents/processing-errors";
@@ -1106,6 +1107,11 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // flag the document "Some details not used yet" (lib/documents/worked-out-share.ts): the message, the review flag and
     // its reason count only amounts a page should print. The line itself stays unconfirmed, as before.
     const unverifiedPrinted = unverifiedPrintedOf(extraction.insuredPeople.flatMap((p) => p.coverages));
+    // An amount printed in an inflation-linked unit (UDIs, UF, UVR, UVA) is printed plainly, just not in money: it stays
+    // unconfirmed, but the household is told that, not that it "could not be checked" with a re-read that cannot help
+    // (lib/documents/index-unit.ts).
+    const indexUnits = extraction.insuredPeople.flatMap((p) => p.coverages).filter((c) => !c.evidenceVerified).map((c) => indexUnitOf(c)).filter((u): u is string => Boolean(u));
+    const uncheckable = Math.max(0, unverifiedPrinted - indexUnits.length);
     const unmatched = detected.filter((d) => !d.matchedMemberId && !dismissed.has(nameKey(d.name))).length;
     const unchecked = pages.filter((p) => p.unchecked).map((p) => p.pageNumber), partChecked = pages.filter((p) => p.partChecked).map((p) => p.pageNumber);
     const needsReview = Boolean((extraction.personalCoverageConfirmed && (unmatched > 0 || unverifiedPrinted > 0 || uploadProfileLinks.length > 0)) || namedNobodyPrinted || unchecked.length || partChecked.length);
@@ -1275,7 +1281,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       [args.policyId, args.accountId, readInPart
         ? withPageNotes(retryScheduled ? DOCUMENT_READ_IN_PART_MESSAGE : DOCUMENT_READ_IN_PART_FINAL_MESSAGE, [uncheckedPagesNote(pages.filter((p) => p.unchecked).map((p) => p.pageNumber), pages.filter((p) => p.partChecked).map((p) => p.pageNumber)), unreadableNote, readyNote(extraction, pages, messyNotes)])
         : [uncheckedPagesNote(pages.filter((p) => p.unchecked).map((p) => p.pageNumber), pages.filter((p) => p.partChecked).map((p) => p.pageNumber)) ?? (extraction.personalCoverageConfirmed && unverifiedPrinted
-        ? `Read in part. ${unverifiedPrinted} cover amount${unverifiedPrinted === 1 ? "" : "s"} could not be checked word for word against the document's pages, so ${unverifiedPrinted === 1 ? "it is" : "they are"} not shown as confirmed.` : "Ready."), unreadableNote, readyNote(extraction, pages, messyNotes)].filter(Boolean).join(" ")],
+        ? ["Read in part.", uncheckable ? `${uncheckable} cover amount${uncheckable === 1 ? "" : "s"} could not be checked word for word against the document's pages, so ${uncheckable === 1 ? "it is" : "they are"} not shown as confirmed.` : null, indexUnits.length ? indexUnitSentence(indexUnits.length, indexUnits) : null].filter(Boolean).join(" ") : "Ready."), unreadableNote, readyNote(extraction, pages, messyNotes)].filter(Boolean).join(" ")],
     );
     if (readInPart) {
       await query(
