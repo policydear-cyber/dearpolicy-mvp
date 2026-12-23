@@ -452,6 +452,7 @@
     "chat:notice-not-only-document-test": "node --import tsx scripts/chat/notice-not-only-document-test.ts",
     "chat:scanned-text-test": "node --import tsx scripts/chat/scanned-text-test.ts",
     "claims:home-country-test": "node --import tsx scripts/claims/home-country-test.ts",
+    "policies:premium-not-a-count-test": "node --import tsx scripts/policies/premium-not-a-count-test.ts",
     "policies:premium-elsewhere-test": "node --import tsx scripts/policies/premium-counted-elsewhere-test.ts",
     "policies:lapsed-record-premium-test": "node --import tsx scripts/policies/lapsed-record-premium-test.ts",
     "policies:upcoming-premium-test": "node --import tsx scripts/policies/upcoming-premium-test.ts",
