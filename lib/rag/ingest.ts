@@ -310,6 +310,22 @@ export function currentPremiumBasis(extraction: Pick<PolicyExtraction, "document
   return null;
 }
 const RENEWAL_ROLES = new Set(["renewal_statement"]);
+/** The start written on a current-premium record. A renewal notice's premium always carries its printed start. Any other
+ * basis carries it only while it is still to come (Singapore's today): a renewal notice read as personal proof prints next
+ * year's premium, which must never count as today's (TE2 round 101: "New premium from 01/02/2027: S$612.00" counted now,
+ * S$540 being the current premium). A start already passed is never written there: a schedule's own period start would
+ * make a short trip's premium read as yearly (Critic on #1262; premium-summary.ts coverPeriod). */
+export function premiumStartOnRecord(basis: "personal" | "rider" | "renewal" | null, start: string | null, now: Date, text: string): string | null {
+  if (!start) return null;
+  if (basis === "renewal") return start;
+  // And only on a page that speaks of a new premium: a schedule of a trip still to come prints its period's start, which is
+  // no later premium (its premium stays short-period: a record's start never pairs with the document's end).
+  const today = new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
+  return start > today && NEW_PREMIUM_WORDS.test(text) ? start : null;
+}
+/** Words that name a premium still to come: "New premium", "Revised annual premium", "Renewal premium", "Next premium",
+ * "premium will be". */
+const NEW_PREMIUM_WORDS = /\b(?:new|next|revised|renewal|upcoming|adjusted|increased)\s+(?:(?:annual|yearly|monthly|quarterly|half-yearly)\s+)?premiums?\b|\bpremiums?\s+will\s+(?:be|change|increase|rise)\b/i;
 /** The words that print when a renewal notice's premium starts, right before its date ("from 15/03/2027", "with effect
  * from", "w.e.f.", "effective", "starting", "on renewal", "renews on", "renewal date:"). A policy's first start
  * ("Commencement date", "Policy start date") is never one. */
@@ -1209,10 +1225,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
         [args.accountId, args.policyId, target, extraction.insurer, extraction.productName, extraction.policyNumber, extraction.premium.amount,
           printedCurrencyCode(extraction.premium.currency), extraction.premium.frequency, args.policyId,
           [premiumBasis === "rider" ? RIDER_OWN_PREMIUM_NOTE : premiumBasis === "renewal" ? RENEWAL_PREMIUM_NOTE : target ? "Extracted current premium from personalised policy document" : "Shared/aggregate premium across linked insured people", table.split].filter(Boolean).join(" · "),
-          // The date the premium starts, when printed right beside it ("New premium from 01/02/2027: S$612.00"), whatever
-          // basis recorded it: a renewal notice read as personal proof prints next year's premium, which must never count as
-          // today's (TE2 round 101: S$612 a year counted now; S$540 was the current premium). A start in the past changes nothing.
-          dedupeKey, renewalPremiumStart(printedText, extraction.premium.amount, extraction.premium.currency)],
+          dedupeKey, premiumStartOnRecord(premiumBasis, renewalPremiumStart(printedText, extraction.premium.amount, extraction.premium.currency), new Date(), printedText)],
       );
     }
 
