@@ -72,9 +72,9 @@ test("M6 every animation and entrance sits inside prefers-reduced-motion: no-pre
 test("M7 the demo pile keeps one height per screen size (no jump when another question is picked) and its front document sits in the flow, clear of the answer", () => {
   assert.match(css, /\.landing-pile \{ grid-area: pile; position: relative; padding-bottom: 72px; \}/);
   assert.match(css, /\.landing-doc\[data-place="front"\] \{ position: relative;/);
-  assert.match(css, /\n\.landing-pile \{ min-height: 452px; \}/);
-  assert.match(css, /@media \(max-width: 720px\) \{ \.landing-pile \{ padding-bottom: 104px; min-height: 410px; \} \}/);
-  assert.match(css, /@media \(max-width: 371px\) \{ \.landing-pile \{ min-height: 470px; \} \}/);
+  assert.match(css, /\n\.landing-pile \{ min-height: 424px; margin-inline-start: var\(--sp-2\); \}/, "the back document stays inside the example card (DC 23 Dec: nothing on the landing page may look broken)");
+  assert.match(css, /@media \(max-width: 720px\) \{ \.landing-pile \{ padding-bottom: 104px; min-height: 404px; margin-inline-start: var\(--sp-3\); \} \.landing-doc\[data-place="back"\] \{ rotate: -3deg; \} \}/);
+  assert.match(css, /@media \(max-width: 371px\) \{ \.landing-pile \{ min-height: 484px; \} \}/);
   assert.doesNotMatch(css, /\.landing-fan \.policy-sheet-head \{ white-space: nowrap/, "the closing fan's titles may wrap: one line cuts \"Hospital stay\" on a 320px phone");
 });
 
@@ -90,7 +90,7 @@ test("M9 the scroll story: decoration beside the outcomes in words, the finished
   assert.match(page, /<div className="landing-story" data-testid="landing-story">\s*<LandingStoryStage \/>\s*<ul className="landing-steps" role="list">/);
   assert.match(page, /<LandingStory \/>/);
   assert.match(story, /<div className="landing-story-stage" aria-hidden="true">/, "the drawn scene is decoration; the outcomes say it in words");
-  assert.match(story, /<span className="landing-story-madeup">Made-up family<\/span>/, "the scene says its family is made up");
+  assert.doesNotMatch(story, /landing-story-madeup|Made-up family/, "no \"made-up\" tag on the scene (DC 23 Dec: it reads as a demo on the page that sells the product)");
   assert.match(story, /if \(!story \|\| window\.matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches\) return;[\s\S]*story\.dataset\.story = "on";/, "the story plays only when motion is allowed");
   const a = story.match(/<div className="landing-story-a">\s*<p>([\s\S]*?)<\/p>/)?.[1] ?? "";
   assert.match(a, /\blists\b[\s\S]*up to[\s\S]*S\$2,000[\s\S]*per accident, for an injury caused by an accident\./, a);

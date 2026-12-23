@@ -37,7 +37,6 @@ const OUTCOMES: Array<{ title: string; text: string }> = [
 // footer also says it is not financial advice and that the insurer decides what is paid).
 const FINE_PRINT: Array<{ text: string }> = [
   { text: "Amounts keep the currency your document prints. If it shows only \u201c$\u201d, DearPolicy reads it in the currency you choose when you sign up." },
-  { text: "Pages it couldn\u2019t read are named, so you know where to look." },
 ];
 
 export default function WelcomePage() {
@@ -57,8 +56,7 @@ export default function WelcomePage() {
           <p className="landing-start-note">Every account starts on Free, with no card needed.</p>
         </div>
         {/* The live thing: questions about a made-up family and insurer, answered from the drawn document they come from. */}
-        <figure className="landing-example" aria-label="Example questions and answers, using a made-up family and insurer">
-          <figcaption>Made-up family and insurer</figcaption>
+        <figure className="landing-example" aria-label="Example questions and answers">
           <LandingDemo />
         </figure>
       </section>

@@ -44,8 +44,6 @@
 /* The demo panel: questions to pick, the pile of documents, and the answer. */
 .landing-example { margin: 0; background: var(--surface); border-radius: var(--r-lg); padding: var(--sp-4); display: grid; gap: var(--sp-3); box-shadow: var(--sheet-shadow); }
 :root[data-theme="dark"] .landing-example { background: var(--surface-2); box-shadow: var(--shadow-float); }
-/* "Made-up family and insurer" is the honesty cue for the example: readable, drawn as a dashed pill. */
-.landing-example figcaption { justify-self: start; padding: 3px var(--sp-2); border: 1px dashed var(--unresolved-line); border-radius: 999px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); }
 .landing-demo { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); grid-template-areas: "picks picks" "pile chat"; gap: var(--sp-4) var(--sp-4); }
 .landing-demo-picks { grid-area: picks; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .landing-pick { min-height: 40px; padding: 0 var(--sp-3); border: 0; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); font: inherit; font-size: var(--fs-sm); font-weight: 650; cursor: pointer;
@@ -61,7 +59,7 @@
 .landing-pile { grid-area: pile; position: relative; padding-bottom: 72px; }
 /* The pile keeps one height whichever question is picked, so nothing below it moves: tall enough for the longest
    document (measured by the Test engineer on PR 847). The padding keeps any taller one clear of the answer. */
-.landing-pile { min-height: 452px; }
+.landing-pile { min-height: 424px; margin-inline-start: var(--sp-2); }
 .landing-doc { --cover: var(--cover-other); position: absolute; left: 0; top: 0; width: 84%; background: var(--paper); color: var(--ink); border-radius: 6px 0 14px 14px; overflow: hidden;
   box-shadow: var(--sheet-shadow), 0 0 0 1px var(--paper-line); transform-origin: 30% 100%;
   transition: translate var(--t-move) var(--ease), rotate var(--t-move) var(--ease), z-index 0s linear calc(var(--t-move) / 3), filter var(--t-move) var(--ease); }
@@ -115,8 +113,6 @@
 .landing-story { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: clamp(24px, 5vw, 72px); align-items: start; }
 .landing-story-stage { position: relative; container-type: size; aspect-ratio: 1; border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
 :root[data-theme="dark"] .landing-story-stage { background: var(--surface-2); }
-.landing-story-madeup { position: absolute; right: 3cqw; top: 3cqh; z-index: 9; padding: 2px var(--sp-2); border: 1px dashed var(--unresolved-line); border-radius: 999px; font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); background: var(--surface); }
-:root[data-theme="dark"] .landing-story-madeup { background: var(--surface-2); }
 /* "All in one place": the tray the pile is gathered into. */
 /* It is only part of the playing story, so the still picture leaves it out. */
 .landing-story-tray { display: none; position: absolute; left: 5cqw; right: 5cqw; top: 9cqh; bottom: 12cqh; border-radius: var(--r-md); background: var(--bg-2); align-items: flex-end; justify-content: space-between; gap: var(--sp-2);
@@ -230,8 +226,8 @@
 /* A narrow phone: the headline keeps to three lines. */
 @media (max-width: 400px) { .landing h1 { font-size: 34px; } }
 /* On a phone the rows wrap, so a longer document behind a short one hangs lower: leave it room above the question. */
-@media (max-width: 720px) { .landing-pile { padding-bottom: 104px; min-height: 410px; } }
-@media (max-width: 371px) { .landing-pile { min-height: 470px; } }
+@media (max-width: 720px) { .landing-pile { padding-bottom: 104px; min-height: 404px; margin-inline-start: var(--sp-3); } .landing-doc[data-place="back"] { rotate: -3deg; } }
+@media (max-width: 371px) { .landing-pile { min-height: 484px; } }
 
 /* ---- Motion ----
    The signature move: on arrival the documents are dealt onto the table one after another, then the question and its
