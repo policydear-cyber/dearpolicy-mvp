@@ -4,12 +4,26 @@
  *   node --import tsx scripts/policies/home-view-test.ts */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { homeView, personNotRead } from "@/lib/format/home-view";
+import { homeView, lockedUnownedLine, personNotRead } from "@/lib/format/home-view";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
 const fam = (...counts: number[]) => counts.map((policy_count) => ({ policy_count }));
 
+test("a PDF uploaded for no one and waiting for its password may be this person's, never said to be (TE2 round 76 #5)", () => {
+  assert.equal(lockedUnownedLine("Lucas Oliveira", 0), null);
+  const one = lockedUnownedLine("Lucas Oliveira", 1)!;
+  assert.equal(one.text, "One PDF not linked to anyone needs its password, so DearPolicy can’t tell yet whose it is. It may be Lucas Oliveira’s.");
+  assert.equal(one.step, "Enter it on Documents.");
+  const two = lockedUnownedLine("Aiko", 2, false)!;
+  assert.equal(two.text, "2 PDFs not linked to anyone need their passwords, so DearPolicy can’t tell yet whose they are. They may be Aiko’s.");
+  assert.equal(two.step, "The household owner can enter them on Documents.");
+  // Home shows it only after its own document's unread state, named documents and uploads waiting to be assigned.
+  const page = readFileSync("app/page.tsx", "utf8");
+  const at = (s: string) => page.indexOf(s);
+  assert.ok(at("const locked=lockedUnownedLine(") > at('data-waiting="true"'), "after the waiting branch");
+  assert.ok(at("const locked=lockedUnownedLine(") > at("const unread=personNotRead("), "after the person's own unread documents");
+});
 test("a household with nothing on file gets the welcome", () => {
   assert.deepEqual(homeView({ covered: 0, personDocs: 0, family: fam(0, 0), unclaimed: 0, premiums: [] }), { empty: true, personEmpty: false, paidFor: [] });
   assert.equal(homeView({ covered: 0, personDocs: 0, family: [], unclaimed: 0, premiums: [] }).empty, true, "no members yet");
@@ -53,7 +67,11 @@ test("an empty household whose uploads could not be read is told so, whoever eac
   const route = readFileSync("app/api/dashboard/route.ts", "utf8");
   const home = readFileSync("app/page.tsx", "utf8");
   // The same count Home's attention list uses for unread "Not sure" uploads (claimable ones excluded).
-  assert.match(route, /const unowned=\(await unownedNotFullyRead\(accountId,tableDocuments\)\)\.ids\.filter\(\(id\)=>!claimable\.has\(id\)\)\.length;/);
+  assert.match(route, /const unownedRead=await unownedNotFullyRead\(accountId,tableDocuments\);\n\s*const unowned=unownedRead\.ids\.filter\(\(id\)=>!claimable\.has\(id\)\)\.length;/);
+  // Of those, the ones waiting only for their password, said on an empty person's Home (TE2 round 76 #5).
+  assert.match(route, /const unownedLocked=Math\.min\(unownedRead\.locked\?\?0,unowned\);/);
+  assert.match(route, /unclaimed:unclaimed\.rows,unownedLocked,/);
+  assert.match(home, /lockedUnowned=\{data\?\.unownedLocked\?\?0\}/);
   // Empty: every upload of the household not fully read (one made for a person too; Test engineer, PR 820).
   assert.match(route, /const uploadsNotRead=empty\?\(await householdNotFullyRead\(accountId,tableDocuments\)\)\.ids\.filter\(\(id\)=>!claimable\.has\(id\)\)\.length:unowned;/);
   assert.match(route, /uploadsNotRead,gapsPending/);
