@@ -64,8 +64,8 @@ test("the part paid from MediSave is said under the row, only when the document'
   const all = { totals: [{ currency: "SGD", annual: 620 }], medisaveAnnual: 620, complete: true, items: [{ medisaveAnnual: 620, currency: "SGD", currencyStated: true }] };
   assert.equal(personMedisaveLine(all), "All of it is paid from MediSave, so nothing is paid in cash.");
   // A premium still missing (or in no stated currency) may be paid in cash: no cash claim, the old line (Critic #1286).
-  assert.equal(personMedisaveLine({ ...all, complete: false }), "Includes S$620 a year paid from MediSave.");
-  assert.equal(personMedisaveLine({ ...all, complete: undefined }), "Includes S$620 a year paid from MediSave.");
+  assert.equal(personMedisaveLine({ ...all, complete: false }), "Includes S$620.00 a year paid from MediSave.");
+  assert.equal(personMedisaveLine({ ...all, complete: undefined }), "Includes S$620.00 a year paid from MediSave.");
   assert.equal(allFromMedisave(all), true);
   assert.equal(personMedisaveLine({ ...all, totals: [{ currency: "SGD", annual: 2180 }], medisaveAnnual: 1000 }), "Includes S$1,000 a year paid from MediSave.", "part MediSave: the cash part stays in the total");
   assert.equal(allFromMedisave({ ...all, totals: [{ currency: "SGD", annual: 620.01 }] }), false, "a cent paid in cash is not all MediSave");
