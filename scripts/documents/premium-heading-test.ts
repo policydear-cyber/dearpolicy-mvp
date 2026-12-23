@@ -123,3 +123,11 @@ test("a statement's unnumbered premium and a receipt's numbered one for the same
   // Two unnumbered rows of the plan on the statement (a plan and its rider under one name): nothing is folded.
   assert.equal(summariseRecords([receipt, statement, rec("s2", "doc-statement2", {})]).length, 3, "not certain which");
 });
+
+// Critic on #1245: what the policy pays out (a bonus, dividend, interest, rebate, coupon, maturity amount) is never a premium
+// row under a premium heading; the plan's own premium row still is.
+test("a bonus, dividend or interest row under a premium heading is no premium", () => {
+  for (const row of ["Reversionary bonus: S$1,240.00", "Cash dividend SGD 320", "Interest credited: S$45.10", "Premium rebate S$50.00", "Annual coupon S$600", "Maturity amount: S$20,000"])
+    for (const head of ["Premium table (annual):", "Premiums paid in 2026:"]) assert.equal(underPremiumHeading([head, row], 1), false, `${head} / ${row}`);
+  assert.equal(underPremiumHeading(["Premiums paid in 2026:", "Basic plan EduSaver: S$1,200.00"], 1), true);
+});

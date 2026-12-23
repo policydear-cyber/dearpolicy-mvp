@@ -938,7 +938,8 @@ export function underPremiumHeading(lines: readonly string[], at: number): boole
   // or a cover is what the policy pays, never the premium (Critic #964: "Sum Assured SGD 100,000" under "Premium Summary").
   // A rider's row in a premium table is named after what it covers ("Critical Illness Rider", "Ward Rider", "Co-pay Rider"):
   // a cover word in that name is allowed, but a sum, limit, value, benefit or death is never a premium.
-  const AMOUNT_WORD = /\b(?:sums?|insured|assured|limits?|maximum|cash|surrender|value|payouts?|claims?|deductible|excess|benefits?|death)\b/i;
+  // A bonus, dividend, interest, rebate, coupon or maturity amount is paid to the household, never a premium (Critic on #1245).
+  const AMOUNT_WORD = /\b(?:sums?|insured|assured|limits?|maximum|cash|surrender|value|payouts?|claims?|deductible|excess|benefits?|death|bonus(?:es)?|dividends?|interest|rebates?|coupons?|maturity)\b/i;
   const COVER_WORD = /\b(?:cover(?:age|ed)?|tpd|disabilit\w*|critical|illness|hospital\w*|co-?\s?(?:pay\w*|insurance)|room|board|ward|surg\w*|outpatient|inpatient|treatment|expenses?|accident\w*)\b/i;
   // The cover word is part of the rider's name only when it comes before "rider" ("Critical Illness Rider", Critic #964).
   const RIDER_NAMED = /\b(?:cover(?:age|ed)?|tpd|disabilit\w*|critical|illness|hospital\w*|co-?\s?(?:pay\w*|insurance)|room|board|ward|surg\w*|outpatient|inpatient|treatment|accident\w*)\b[^:\d]*?\b(?:riders?|supplement(?:ary)?|add-?on)\b/i;
