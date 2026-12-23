@@ -102,10 +102,15 @@ test("the people asked about count even with no card of theirs; one plan's row f
     "Has my claim been paid?", "What would surgery cost me?", "Will they pay for physiotherapy?", "Does the plan cover the cost of an MRI?"])
     assert.ok(!ASKS_PREMIUMS.test(q), q);
   // A household member, a relative or a pronoun as the payer counts; an insurer, a policy or a payout never does (TE2 LOW on #1061).
-  const members = ["Ben Tan", "Mei Lim"];
-  for (const q of ["What does Ben pay?", "How much does Mei pay a month?", "How much does my wife pay for insurance?", "Is she paying too much?", "What did Ben spend this year?"])
+  const members = ["Ben Tan", "Mei Ling", "Ethan Lee"];
+  for (const q of ["What does Ben pay?", "How much does Mei pay a month?", "How much does my wife pay for insurance?", "Is she paying too much?", "How much does Mei Ling pay per year?", "What does Ben Tan pay?", "How much does Ben pay for his health insurance?", "What does Ethan pay in total?"])
     assert.ok(askPremiums(q, members), q);
-  for (const q of ["Does Prudential pay for surgery?", "What does my policy pay for a broken arm?", "How much does it pay?", "Does Ben pay out if I die?", "Is Ben covered?", "Does the insurer pay?"])
+  for (const q of ["Does Prudential pay for surgery?", "What does my policy pay for a broken arm?", "How much does it pay?", "Does Ben pay out if I die?", "Is Ben covered?", "Does the insurer pay?",
+    // A claim's own cost is not a premium question (Critic and TE2 on #1197).
+    "Does my rider pay for dental?", "Does my Shield pay for a private ward?", "Does my deductible pay anything?", "Does my mother-in-law pay for dental?",
+    "Did Ben pay the excess at the hospital?", "Does he pay the bill first and claim later?", "Is Ethan paying the A&E fee?", "Does my husband pay tax on payouts?",
+    "Does she pay anything for a hospital stay?", "What does my husband pay at the clinic?", "How much does Ethan pay for a ward upgrade if hospitalised?",
+    "Does Ben pay the deductible?", "Is my wife paying the co-payment?"])
     assert.ok(!askPremiums(q, members), q);
   assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /!askPremiums\(message, household\.members\.map\(\(m\) => m\.name\)\) \? null : subjects\.people \?\? \(context\.conversation\.family_member_id/);
 });

@@ -11,17 +11,19 @@ export const PREMIUMS_NOT_SHOWN_ID = "premiums-not-shown";
  * "Pay", "paid" and "cost" count only when the household is the payer ("do we pay", "have I paid", "what do our
  * policies cost", "cost us a month"), never a payout or a treatment's cost ("it pays", "will I be paid", "has my
  * claim been paid", "what would surgery cost me") (TE2 #1061). */
-/** "What does Ben pay?", "How much does my wife pay a month?", "Is she paying too much?": a household member by name, a
- * relative or a pronoun as the payer (TE2 LOW on #1061). Never an insurer, policy, plan or cover as the payer ("does
- * Prudential pay for surgery", "what does my policy pay"), and never a payout ("pay out"). */
-const PAYER = String.raw`(?:(?:my|our)\s+(?!(?:policy|policies|plan|plans|insurer|insurers|insurance|cover|coverage|company|employer)\b)[a-z-]+|he|she|they|NAME)`;
-const PERSON_PAYS = String.raw`\b(?:does|did|is|was)\s+PAYER\s+(?:still\s+|currently\s+|really\s+)?(?:pay|paying|spend|spending)\b(?!\s+out\b)`;
+/** "What does Ben pay?", "How much does my wife pay a month?", "Is she paying too much?": a household member by name (in
+ * full or first name), a family member or a pronoun as the payer (TE2 LOW on #1061). The ask ends at "pay", or goes on with
+ * a premium's words (a month, in total, too much, for the policy); never a claim's own cost ("for dental", "the excess", "at
+ * the clinic", "if hospitalised"), never an insurer, plan or rider as the payer, never a payout (Critic and TE2 on #1197). */
+const RELATIVE = String.raw`(?:my|our)\s+(?:wife|husband|partner|spouse|son|daughter|child|kids?|children|mum|mom|mother|dad|father|parents?|brother|sister|grand(?:mother|father|ma|pa)|(?:mother|father|son|daughter|brother|sister)-in-law)`;
+const PREMIUM_TAIL = String.raw`(?:\s*(?:[?.!]|$)|\s+(?:(?:each|per|a|every)\s+(?:month|year)|monthly|yearly|annually|in\s+total|altogether|in\s+premiums?|too\s+much|so\s+much|a\s+lot|more|less|now|for\s+(?:(?:his|her|their|the|our|my|this|that|all|each)\s+)?(?:[\w'-]+\s+){0,3}?(?:insurance|insurances|policy|policies|plan|plans|cover|premiums?))\s*(?:[?.!]|$|,))`;
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export function askPremiums(message: string, memberNames: readonly string[] = []): boolean {
   if (ASKS_PREMIUMS.test(message)) return true;
-  const names = memberNames.flatMap((n) => n.split(/\s+/)).filter((w) => w.length >= 2).map(escapeRe);
-  const payer = PAYER.replace("NAME", names.length ? names.join("|") : "(?!)");
-  return new RegExp(PERSON_PAYS.replace("PAYER", payer), "iu").test(message);
+  const names = memberNames.flatMap((n) => { const words = n.trim().split(/\s+/).filter((w) => w.length >= 2); return words.length ? [words.map(escapeRe).join("\\s+"), escapeRe(words[0])] : []; });
+  const payer = `(?:${RELATIVE}|he|she|they${names.length ? "|" + names.join("|") : ""})`;
+  const ask = new RegExp(String.raw`\b(?:does|did|is|was)\s+` + payer + String.raw`\s+(?:still\s+|currently\s+|really\s+)?(?:pay|paying|spend|spending)` + PREMIUM_TAIL, "iu");
+  return ask.test(message);
 }
 export const ASKS_PREMIUMS = new RegExp([
   String.raw`\b(?:premiums?|contributions?)\b`,
