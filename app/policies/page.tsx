@@ -883,7 +883,7 @@ function EarlierSchedules({ items }: { items: EarlierSchedule[] }) {
   const period = (e: EarlierSchedule) => { const from = isoDateWords(e.from), to = isoDateWords(e.to); return from && to ? `${from} to ${to}` : to ? `Ended ${to}` : ""; };
   return <details className="documents-more" data-testid="documents-earlier">
     <summary>{items.length === 1 ? "1 earlier schedule" : `${items.length} earlier schedules`}</summary>
-    <p className="field-note">Replaced by a renewal. Kept so you can check what applied then.</p>
+    <p className="field-note">Earlier schedules of these policies, kept so you can check what applied then.</p>
     <div className="document-list rows">{items.map((e) => <article className="document-card" key={e.id} data-testid="earlier-schedule">
       <div className="document-main"><b>{e.name}</b>{period(e) && <small className="document-for">{period(e)}</small>}</div>
       {e.canOpen && <PreviewLink policy={{ id: e.id, original_filename: e.original_filename, product_name: e.name, insurer: null, document_role: null, policy_number: null }}/>}
