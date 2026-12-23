@@ -828,7 +828,9 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   // so "claim amount received" on a claim letter is still not a premium.
   const receiptDoc = contentLines(pages).some((l) => RECEIPT_HEADING.test(l)) || (raw.documentRole === "premium_receipt" && /\breceipt\b/i.test(fullText));
   const receiptLine = (line: string) => receiptDoc && RECEIPT_PAYING.test(line) && !NOT_A_PREMIUM_RECEIPT.test(line);
-  const premiumLine = (text: string, amount: number) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && !(totalPrinted && EXCL_TAX.test(line)) && (PAYING_LINE.test(line) || receiptLine(line) || feePremiumLine(line, amount) || underPremiumHeading(lines, i))); };
+  // A payment is never vouched by a line saying it was not paid: a cheque returned, dishonoured or bounced, a payment
+  // reversed, a premium unpaid (TE2 on #1272: "Received S$468.00 cheque returned unpaid" would be stored as paid).
+  const premiumLine = (text: string, amount: number, payment = false) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && !(totalPrinted && EXCL_TAX.test(line)) && !(payment && NOT_PAID.test(line)) && (PAYING_LINE.test(line) || receiptLine(line) || feePremiumLine(line, amount) || underPremiumHeading(lines, i))); };
   let premium = raw.premium;
   if (premium.amount != null && !pages.some((p) => premiumLine(p.text, premium.amount!))) { premium = { amount: null, currency: null, frequency: null }; dropped.push("a premium that is not printed in this document"); }
   if (premium.frequency && frequencyContradicted(fullText, premium.frequency)) premium = { ...premium, frequency: null };
@@ -836,9 +838,9 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   const paymentRecords = raw.paymentRecords.flatMap((p) => {
     const where = p.sourcePage != null ? pageText.get(p.sourcePage) ?? "" : fullText;
     let sourcePage = p.sourcePage;
-    if (p.amount != null && !premiumLine(where, p.amount)) {
+    if (p.amount != null && !premiumLine(where, p.amount, true)) {
       // The page cited does not print it: the page that does, if any, is the source; otherwise it is not kept.
-      const printedOn = pages.find((page) => premiumLine(page.text, p.amount!));
+      const printedOn = pages.find((page) => premiumLine(page.text, p.amount!, true));
       if (!printedOn) { dropped.push("a payment that is not printed in this document"); return []; }
       sourcePage = printedOn.pageNumber;
     }
@@ -931,7 +933,9 @@ const RECEIPT_HEADING = { test: (l: string) => RECEIPT_HEADING_WORDS.test(l) && 
 // excess, a bill or a cover (Critic on #1209: "GST charged: S$8.00" and "Excess charged" were vouched as the premium).
 const RECEIPT_PAYING = /^\W*(?:(?:the\s+)?(?:amount|payment|premium|total)\b[^\n]*\b(?:received|collected|charged)\b|(?:received|collected)\s+with\s+thanks\b)|\b(?:received|collected)\s+with\s+thanks\b/i;
 const NOT_A_PREMIUM_RECEIPT = /\b(?:claims?|refund(?:ed)?|payouts?|reimburs\w*|benefits?|settlement|fees?|gst|vat|tax(?:es)?|excess|deductibles?|co-?pay\w*|co-?insurance|bills?|charges|sum|cover(?:age)?|limit)\b/i;
-const PAYING_LINE = /premium|contribution|payable|payment|paid|total|amount\s+due|giro|instal|deducted\s+from\s+(?:your\s+|the\s+employee'?s?\s+)?(?:salary|pay|payroll|wages)|(?:salary|payroll|wage)\s+deductions?|보험료|납입|保険料|保费|保費|pr[êé]mio(?!\s+(?:por|de)\s+sobreviv)|premio(?!\s+(?:por|de)\s+sobreviv)|\bprimas?(?:\s+(?:mensual|anual|neta|total|semestral|trimestral|[úu]nica|a\s+pagar)\b|\s*:)|mensalidade|cotisation|(?:y[ıi]ll[ıi]k|ayl[ıi]k|toplam|net|br[üu]t|[öo]denecek|pe[şs]in|taksit)\s+prim(?:i|ler[ıi]?)?\b(?!\s+(?:iade|muafiyet|indirim))|\bprim(?:i|ler[ıi]?)?\s*(?::|tutar[ıi]|bedel[ıi])|sk[łl]adk|ph[íi]\s+b[ảa]o\s+hi[ểe]m|t[ổo]ng\s+ph[íi]|ph[íi]\s+thanh\s+to[áa]n|s[ốo]\s+ti[ềe]n\s+thanh\s+to[áa]n|ασφ[άα]λιστρ|страхов(?:ая|ой|ую)\s+преми|страховой\s+взнос|(?<!leistungs)pr[äa]mie(?!n?(?:befreiung|r[üu]ckerstattung|frei))|(?<!eigen)beitrag(?!s?befreiung|s?r[üu]ckerstattung|sfrei)/i;
+const NOT_PAID = /\b(?:unpaid|not\s+(?:been\s+)?paid|returned|dishono(?:u)?red|bounced|reversed|rejected|declined)\b/i;
+// "payment"/"paid" as words: "repayment" (a policy loan repaid) and "unpaid" never make a line about paying a premium.
+const PAYING_LINE = /premium|contribution|payable|(?<![a-z])payments?|(?<![a-z])(?:pre)?paid(?![a-z])|total|amount\s+due|giro|instal|deducted\s+from\s+(?:your\s+|the\s+employee'?s?\s+)?(?:salary|pay|payroll|wages)|(?:salary|payroll|wage)\s+deductions?|보험료|납입|保険料|保费|保費|pr[êé]mio(?!\s+(?:por|de)\s+sobreviv)|premio(?!\s+(?:por|de)\s+sobreviv)|\bprimas?(?:\s+(?:mensual|anual|neta|total|semestral|trimestral|[úu]nica|a\s+pagar)\b|\s*:)|mensalidade|cotisation|(?:y[ıi]ll[ıi]k|ayl[ıi]k|toplam|net|br[üu]t|[öo]denecek|pe[şs]in|taksit)\s+prim(?:i|ler[ıi]?)?\b(?!\s+(?:iade|muafiyet|indirim))|\bprim(?:i|ler[ıi]?)?\s*(?::|tutar[ıi]|bedel[ıi])|sk[łl]adk|ph[íi]\s+b[ảa]o\s+hi[ểe]m|t[ổo]ng\s+ph[íi]|ph[íi]\s+thanh\s+to[áa]n|s[ốo]\s+ti[ềe]n\s+thanh\s+to[áa]n|ασφ[άα]λιστρ|страхов(?:ая|ой|ую)\s+преми|страховой\s+взнос|(?<!leistungs)pr[äa]mie(?!n?(?:befreiung|r[üu]ckerstattung|frei))|(?<!eigen)beitrag(?!s?befreiung|s?r[üu]ckerstattung|sfrei)/i;
 /** A line of a premium table whose heading alone says "premium" ("Premium table (annual):" then "Basic plan BasicCare: SGD
  * 310"; TE2 #954). The heading is within the three lines above, prints no figure, ends with a colon or is short (eight words
  * at most), and is not about a waiver, a rate or a benefit ("Premium Waiver Benefit", "Premium rates"); every line between

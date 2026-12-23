@@ -54,4 +54,12 @@ for (const [line, v] of [["GST charged: S$8.00", 8], ["Excess charged: S$500.00"
   ok(() => assert.deepEqual(kept("premium_receipt", receipt(line), v), [null, 0], line));
 ok(() => assert.deepEqual(kept("certificate", "Harbourline Insurance (fictitious)\nReceipt of this certificate confirms your enrolment.\nAdmin fee charged: S$25.00", 25), [null, 0]));
 ok(() => assert.deepEqual(kept("certificate", "Harbourline Insurance (fictitious)\nReceipt of this certificate confirms your enrolment.\nAmount received: S$98.00", 98), [null, 0]));
+// TE2 on #1272: "payment" and "paid" are words. A loan repayment is not a premium; a payment returned, dishonoured, bounced
+// or unpaid is never stored as a payment, while the premium it names still is; a paid premium is kept as before.
+ok(() => assert.deepEqual(kept("certificate", cert("Policy loan repayment: S$1,200.00"), 1200), [null, 0]));
+ok(() => assert.deepEqual(kept("certificate", cert("Amount unpaid: S$98.00"), 98), [null, 0]));
+for (const line of ["Premium cheque returned unpaid: S$98.00", "Premium payment of S$98.00 was dishonoured", "Premium S$98.00 GIRO payment rejected"])
+  ok(() => assert.deepEqual(kept("certificate", cert(line), 98), [98, 0], line));
+for (const line of ["Premium paid: S$98.00", "Payment: S$98.00 on 2 March 2026", "Amount paid S$98.00", "Prepaid: S$98.00", "Payments received: S$98.00"])
+  ok(() => assert.deepEqual(kept("certificate", cert(line), 98), [98, 1], line));
 console.log(`payroll-receipt-label-test: ${n} passed`);
