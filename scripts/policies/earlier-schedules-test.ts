@@ -13,7 +13,7 @@ const ok = (fn: () => void) => { fn(); passed++; };
 
 // Source pins: the list, the file route and the page all use the one rule.
 const route = readFileSync("app/api/policies/route.ts", "utf8");
-ok(() => assert.match(route, /FROM policies p WHERE p\.account_id=\$1 AND \$\{earlierScheduleSql\("p"\)\} \$\{memberClause\}/));
+ok(() => assert.match(route, /FROM policies p WHERE p\.account_id=\$1 AND \$\{activePredicate\("p"\)\} AND \$\{earlierScheduleSql\("p"\)\} \$\{memberClause\}/));
 ok(() => assert.match(route, /FROM policies p WHERE p\.account_id=\$1 AND p\.superseded_at IS NULL AND p\.lifecycle_state='active'/, "the main list still leaves superseded documents out"));
 const file = readFileSync("app/api/policies/[id]/file/route.ts", "utf8");
 ok(() => assert.match(file, /AND \(superseded_at IS NULL OR \$\{earlierScheduleSql\("policies"\)\}\)/));
@@ -59,18 +59,20 @@ async function main() {
   const other = await doc(h, { number: "KS-9900112", from: "2025-07-01", to: "2026-06-30", superseded: true });
   const deleted = await doc(h, { number: "HS-4410021", from: "2023-03-01", to: "2024-02-28", superseded: true, state: "soft_deleted" });
   const receipt = await doc(h, { number: "HS-4410021", role: "premium_receipt", from: "2025-03-01", to: "2026-02-28", superseded: true });
+  // One that was never read (TE2 on #1274: a mutant without the read check survived).
+  const unread = await doc(h, { number: "HS-4410021", from: "2022-03-01", to: "2023-02-28", superseded: true, status: "failed" });
 
   const ids = await listed(h);
   ok(() => assert.equal(ids.length, 2, "last year's and the year before, once each"));
   ok(() => assert.ok(ids[0] === last || ids[0] === lastCopy, "latest first"));
   ok(() => assert.equal(ids[1], twoAgo));
-  for (const x of [now, copyNow, other, deleted, receipt]) ok(() => assert.ok(!ids.includes(x)));
+  for (const x of [now, copyNow, other, deleted, receipt, unread]) ok(() => assert.ok(!ids.includes(x)));
   // Another household never sees or opens them.
   const g = await household();
   const gList = await listed(g), gOpens = await opens(g, last);
   ok(() => assert.deepEqual(gList, []));
   ok(() => assert.equal(gOpens, false));
-  for (const [x, want] of [[now, true], [last, true], [twoAgo, true], [copyNow, false], [other, false], [deleted, false]] as const) { const got = await opens(h, x); ok(() => assert.equal(got, want, x)); }
+  for (const [x, want] of [[now, true], [last, true], [twoAgo, true], [copyNow, false], [other, false], [deleted, false], [unread, false]] as const) { const got = await opens(h, x); ok(() => assert.equal(got, want, x)); }
   console.log(`earlier-schedules-test: ${passed} passed`);
   process.exit(0);
 }
