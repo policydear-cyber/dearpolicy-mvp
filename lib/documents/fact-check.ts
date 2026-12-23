@@ -34,8 +34,8 @@ const nameKey = (value: string) => norm(value).replace(/[^a-z0-9]+/g, " ").trim(
  * touching the figure, never as a code elsewhere on the line: "CAD" is also coronary artery disease, "SAR" Hong Kong's
  * Special Administrative Region or search and rescue, "AED" a defibrillator, "INR" a blood test (Critic #1137). "Baht" is
  * the word Thai policies print after the figure ("62,400.00 Baht"; TE2 round 70 #1), and "円" the sign Japanese policies print
- * ("3280円"; TE2 round 74 #1), "원" the sign Korean policies print ("38,500원"; TE2 round 75 #2) and "元" the Chinese yuan's. The word "yen" has its own rule below (yenWordPrinted). */
-const MORE_CODES = "CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL|Baht|BAHT|baht|円|원|元";
+ * ("3280円"; TE2 round 74 #1). The word "yen" has its own rule below (yenWordPrinted). */
+const MORE_CODES = "CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL|Baht|BAHT|baht|円";
 /** Codes that are also medical or legal acronyms: they vouch only for a money-shaped figure (grouped thousands or two
  * decimals), never one in brackets. */
 const ACRONYM_CODES = /^(?:CAD|SAR|AED|INR)$/;
@@ -154,6 +154,24 @@ function rupeePrinted(text: string, value: number, after: string): boolean {
   }
   return false;
 }
+/** A won or yen amount written with Korean or Japanese counting units before its sign (TE2 round 75 #3): "1억원"
+ * (100,000,000), "5천만원" (50,000,000), "3,000만원" (30,000,000), "1억 5,000만원", "500万円", "1億2,000万円". Each part is
+ * a count and a unit, units in falling order (억/億, 천만/千万, 백만/百万, 만/万, 천/千), and the sign 원 or 円 right after
+ * the last (or 元, the yuan's, with 亿 for 億: "50万元", "1亿元"); the parts' sum must equal the figure. A bare count before a unit is never its own amount (see MORE_CODES). */
+const EAST_ASIAN_UNITS: [RegExp, number][] = [[/^(?:억|億|亿)$/, 1e8], [/^(?:천만|千万)$/, 1e7], [/^(?:백만|百万)$/, 1e6], [/^(?:만|万)$/, 1e4], [/^(?:천|千)$/, 1e3]];
+function eastAsianUnitsPrinted(text: string, value: number): boolean {
+  const part = String.raw`\d[\d,]*(?:\.\d+)?[ \u00a0]?(?:억|億|亿|천만|千万|백만|百万|만|万|천|千)[ \u00a0]?`;
+  for (const m of String(text ?? "").matchAll(new RegExp(String.raw`(?<![\d.,])((?:` + part + String.raw`)+)(?:원|円|元)`, "g"))) {
+    let total = 0, last = Infinity, ok = true;
+    for (const p of m[1].matchAll(/(\d[\d,]*(?:\.\d+)?)[ \u00a0]?(억|億|亿|천만|千万|백만|百万|만|万|천|千)/g)) {
+      const unit = EAST_ASIAN_UNITS.find(([re]) => re.test(p[2]))![1];
+      if (unit >= last) { ok = false; break; }
+      last = unit; total += Number(p[1].replace(/,/g, "")) * unit;
+    }
+    if (ok && Math.round(total * 100) === Math.round(Math.abs(value) * 100)) return true;
+  }
+  return false;
+}
 /** A rand figure (TE2 round 71 #1): a capital "R" right before it, not inside a word or a code ("ZAR", "R2D2"), and only a
  * money-shaped figure, because a bare "R" is also a label ("Room R 12", "Plan R1"): thousands grouped by spaces or commas
  * ("R30 000", "R2 500 000", "R 12,500") or two decimals, by a point or the South African comma ("R412.50", "R1 245,80").
@@ -172,29 +190,6 @@ function randPrinted(text: string, value: number, after: string): boolean {
   const mark = String.raw`(?<![A-Za-z0-9])R(?![A-Za-z])[ \u00a0]?`;
   return new RegExp(mark + "(?:" + forms.join("|") + ")" + String.raw`(?![ \u00a0]\d{3}(?!\d))(?!-(?!00)\d{2}(?!\d))` + after).test(String(text ?? ""));
 }
-/** Korean and Chinese large units: 조 (10^12), 억/亿/億 (10^8), 천만 (10^7), 백만 (10^6), 십만 (10^5), 만/万/萬 (10^4), 천 (10^3). */
-const CJK_UNITS: [RegExp, number][] = [[/^조$/, 1e12], [/^(?:억|亿|億)$/, 1e8], [/^천만$/, 1e7], [/^백만$/, 1e6], [/^십만$/, 1e5], [/^(?:만|万|萬)$/, 1e4], [/^천$/, 1e3]];
-const CJK_UNIT = "조|억|亿|億|천만|백만|십만|만|万|萬|천";
-/** An amount written in Korean or Chinese large units, with the won or yuan sign after it or a won or yuan mark before it
- * ("Death benefit: 1억원", "5천만원", "3,000만원", "1억 5,000만원", "₩2억", "50万元"; TE2 round 75 #3: a Korean death
- * benefit was hidden as unconfirmed). At least one unit, and nothing but units and figures between the first figure and
- * the sign; a figure run on from another ("21억원" is never 1억) is not it. */
-function cjkUnitsPrinted(text: string, value: number): boolean {
-  const part = String.raw`\d[\d,]*(?:\.\d+)?[ \u00a0]?(?:${CJK_UNIT})`;
-  const run = String.raw`((?:${part}[ \u00a0]?)+(?:\d[\d,]*(?![\d,]))?)`;
-  const re = new RegExp(String.raw`(?<![\d.,])` + run + String.raw`[ \u00a0]?(?:원|元|圓)|(?:₩|KRW|CNY|RMB|¥)[ \u00a0]?` + run + String.raw`(?![ \u00a0]?(?:\d|${CJK_UNIT}))`, "g");
-  for (const m of String(text ?? "").matchAll(re)) {
-    const amount = (m[1] ?? m[2]).trim();
-    let total = 0;
-    for (const t of amount.matchAll(new RegExp(String.raw`(\d[\d,]*(?:\.\d+)?)[ \u00a0]?(${CJK_UNIT})?`, "g"))) {
-      const n = Number(t[1].replace(/,/g, ""));
-      if (!Number.isFinite(n)) { total = NaN; break; }
-      total += n * (t[2] ? CJK_UNITS.find(([u]) => u.test(t[2]))![1] : 1);
-    }
-    if (Math.round(total * 100) === Math.round(Math.abs(value) * 100)) return true;
-  }
-  return false;
-}
 /** A multiplier word after a figure ("S$1.5 million", "₹10 lakh", "S$500k"): the figure alone is never the amount. */
 // In any case, also where a pattern is matched case-sensitively ("₹2 Cr", "₹2 Lacs"; TE2 on PR 1147), and with the
 // short forms ("mil") and Malay "juta" (million).
@@ -212,7 +207,7 @@ function moneyPrintedExact(text: string, value: number): boolean {
   if (yenWordPrinted(text, body)) return true;
   if (rupeePrinted(text, value, after)) return true;
   if (randPrinted(text, value, after)) return true;
-  if (cjkUnitsPrinted(text, value)) return true;
+  if (eastAsianUnitsPrinted(text, value)) return true;
   const bare = new RegExp(String.raw`(?<![\d.,/-])(?<![\d][,.]?[OoIl|]+[,.]?)` + body + String.raw`(?![\d]|[.,]\d|\s*(?:%|per\s*cent|days?|nights?|years?|months?|hours?|weeks?|x\b|times)|[/-]\d|[,.]?[OoIl|]|${MULTIPLIER})`, "i");
   return String(text ?? "").split("\n").some((line) => (new RegExp(CURRENCY_MARK, "i").test(line) || new RegExp(GLUED_MARK).test(line)) && bare.test(line));
 }

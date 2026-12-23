@@ -212,12 +212,16 @@ jobs:
         run: npm run documents:rupee-figure-test
       - name: Rand figure suite (a capital R beside a grouped or two-decimal figure)
         run: npm run documents:rand-figure-test
+      - name: Money - won and yen counted in 억, 만, 万 are printed amounts
+        run: npm run documents:east-asian-units-test
       - name: A premium with thousands grouped by spaces is printed
         run: npm run premiums:space-grouped-premium-test
       - name: A premium printed under a table heading that says "premium" is kept by the fact check
         run: npm run documents:premium-heading-test
       - name: Buddhist-era dates are read as their common-era dates
         run: npm run documents:buddhist-era-dates-test
+      - name: Japanese and Minguo era dates are read as their common-era dates
+        run: npm run documents:era-dates-test
       - name: A medical scheme's member lines with a title and a cover after the name keep the certificate
         run: npm run documents:scheme-member-role-test
       - name: A letterhead insurer is never a line of a table, or a person's label such as "Life Assured:"
@@ -290,8 +294,8 @@ jobs:
         run: npm run chat:peso-mark-chat-test
       - name: Chat currency marks test
         run: npm run chat:currency-marks-chat-test
-      - name: Won and yuan signs after a figure, and Korean and Chinese large units (억, 만, 万), are read as printed
-        run: npm run documents:korean-money-test
+      - name: Yuan amounts in 万/亿 units are read as printed, and chat reads 원, 円 and 元 after a figure as its currency
+        run: npm run documents:yuan-units-chat-signs-test
       - name: A printed line with any currency or a tax rate is never taken for scanner noise
         run: npm run chat:scanned-text-test
       - name: A shared link shows the large preview image
@@ -887,6 +891,8 @@ jobs:
         run: npm run premiums:rider-own-premium-test
       - name: A premium pointed to a page not on file names that page
         run: npm run premiums:premium-page-missing-test
+      - name: Premiums - a page not on file or a copy that stops short is said in the left-out note (runs with a disposable database)
+        run: npm run premiums:premium-page-missing-db-test
       - name: A renewal notice printed premium for one member is recorded with its start
         run: npm run premiums:renewal-premium-basis-test
       - name: Premiums - a receipt for a premium the schedule prints is counted once

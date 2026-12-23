@@ -26,3 +26,23 @@ export function premiumOnMissingPage(pages: { page_number: number; text: string 
 export function missingPageParts(named: { name: string; page: number }[]): string[] {
   return named.map((x) => `${x.name}: its premium is printed on page ${x.page}, which is not on file`);
 }
+
+/** The pages on file of a copy that stops short (TE2 round 74 #5: a schedule printing "Page 1 of 2" with only page 1
+ * uploaded, and no pointer to the premium's page): `have` are the printed page numbers on file, `total` the document's own
+ * count. Null when the pages print no count, print two different counts (an attachment's own numbering), or every page is
+ * on file. A stored page that prints no count stands for its upload position, as above. Pure. */
+export function partialCopy(pages: { page_number: number; text: string }[]): { have: number[]; total: number } | null {
+  const counts = pages.map((p) => [...String(p.text ?? "").matchAll(PAGE_OF)].map((m) => [Number(m[1]), Number(m[2])] as const));
+  const totals = new Set(counts.flat().map(([, of]) => of));
+  if (totals.size !== 1) return null;
+  const total = [...totals][0];
+  if (total < 2 || pages.length >= total) return null;
+  const have = [...new Set(pages.flatMap((p, i) => counts[i].length ? counts[i].map(([n]) => n) : [p.page_number]))].filter((n) => n >= 1 && n <= total).sort((a, b) => a - b);
+  return have.length && have.length < total ? { have, total } : null;
+}
+
+/** "Home Guard: no premium could be confirmed, and only page 1 of 2 is on file". */
+export function partialCopyParts(named: { name: string; have: number[]; total: number }[]): string[] {
+  const list = (xs: number[]) => xs.length === 1 ? String(xs[0]) : xs.slice(0, -1).join(", ") + " and " + xs.at(-1);
+  return named.map((x) => `${x.name}: no premium could be confirmed, and only ${x.have.length === 1 ? "page" : "pages"} ${list(x.have)} of ${x.total} ${x.have.length === 1 ? "is" : "are"} on file`);
+}
