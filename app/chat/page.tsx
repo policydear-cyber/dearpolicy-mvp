@@ -609,7 +609,8 @@ function ChatContent(){
       <small id="chat-length" className={"chat-length"+(question.length>=MAX_QUESTION_LENGTH*0.9?" near-limit":"")+(question.length>=MAX_QUESTION_LENGTH*0.8?" visible":"")} aria-live="polite">{question.length.toLocaleString()} / {MAX_QUESTION_LENGTH.toLocaleString()}{question.length>=MAX_QUESTION_LENGTH?" — that’s the limit for one message. Split a longer story into two messages.":""}</small>
       {busy&&question.trim()?<small className="chat-wait-hint" role="status">You can send this once the answer above arrives.</small>:null}
       <button disabled={busy||!question.trim()} className="button primary" type="submit">Send<Icon name="arrowRight"/></button></form>
-    <p className="chat-disclaimer">DearPolicy answers only from your uploaded documents. Your insurer decides any claim.</p>
+    {/* Said to owner and member alike: a member uploads nothing (TE2 round 84 #5). */}
+    <p className="chat-disclaimer" data-testid="chat-disclaimer">DearPolicy answers only from household documents. Your insurer decides any claim.</p>
   </div>;
 }
 export default function ChatPage(){return <Suspense fallback={<div className="page">Loading…</div>}><ChatContent/></Suspense>;}
