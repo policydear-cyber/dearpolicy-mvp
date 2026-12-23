@@ -11,7 +11,7 @@ const json = (route: Route, body: unknown) => route.fulfill({ status: 200, conte
 const EMPTY = { monthly: null, annual: null, currency: null, totals: [], items: [], oneOff: [], cashAnnual: null, medisaveAnnual: null, missing: [], countedElsewhere: [], complete: false, note: null, uploadCanHelp: false };
 const item = { id: "p1", product_name: "Critical Illness Cover", insurer: "Example Life", amount: 55, currency: "SGD", currencyStated: true, frequency: "monthly", shared: true, cash: null, medisave: null, total: 55, annual: 660, monthly: 55, cashAnnual: null, medisaveAnnual: null, oneOff: false, shortPeriod: false, source: "schedule" };
 const payer = { id: "m1", display_name: "Tan Ah Kow", relationship: "self", premiums: { ...EMPTY, monthly: 55, annual: 660, currency: "SGD", totals: [{ currency: "SGD", monthly: 55, annual: 660 }], items: [item], complete: true } };
-const other = { id: "m2", display_name: "Ong Bee Lian", relationship: "spouse", premiums: { ...EMPTY, countedElsewhere: [{ name: "Critical Illness Cover", owner: "Tan Ah Kow" }], note: "The premium for Critical Illness Cover is on file under Tan Ah Kow, so it is counted in Tan Ah Kow’s total, not again here." } };
+const other = { id: "m2", display_name: "Ong Bee Lian", relationship: "spouse", premiums: { ...EMPTY, countedElsewhere: [{ name: "Critical Illness Cover", owner: "Tan Ah Kow" }], note: "Critical Illness Cover: its premium is counted in Tan Ah Kow’s total." } };
 const alone = { id: "m3", display_name: "Tan Mei", relationship: "child", premiums: { ...EMPTY, missing: ["Shield Plan"] } };
 
 async function mock(page: Page, people: unknown[]) {

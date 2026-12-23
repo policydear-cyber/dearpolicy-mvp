@@ -104,7 +104,7 @@ test("Payments' empty states tell only a confirmed owner to upload, and a confir
 test("left-out reasons and payment records fold behind their headings; loading, failure and 'none yet' stay in view (DC 15 Dec: cluttered)", () => {
   assert.match(page, /<details className="premium-left-out" data-testid="premium-left-out">\s*<summary className="premium-left-out-title"><Icon name="receipt"\/>\{total\?"Not counted in the total":"Premiums left out"\}<\/summary>/);
   // With no total shown, the heading never points at one (TE2 round 69 #3).
-  assert.match(page, /<LeftOutNote note=\{note\} total=\{p\.totals\.length>0\}\/>/);
+  assert.match(page, /<LeftOutNote note=\{note\} total=\{p\.totals\.length>0\} elsewhere=\{p\.elsewhereNote\}\/>/);
   assert.match(page, /\{records&&records\.length>0\?<details className="payment-records"/);
   const after = page.slice(page.indexOf("</details>:<div className=\"section-heading\">"));
   assert.ok(after.length > 0 && /Your payments could not be loaded/.test(after) && /Loading your payments/.test(after) && /No payment records yet\./.test(after), "status lines sit outside the fold");

@@ -1139,8 +1139,9 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const andList = (xs: string[]) => xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs.at(-1);
   const elsewhereNames = [...new Set(countedElsewhere.map((c) => c.name))];
   const elsewhereNote = countedElsewhere.length
-    ? (elsewhereNames.length === 1 ? "The premium for " + elsewhereNames[0] + " is" : "The premiums for " + (elsewhereNames.length > 4 ? firstFourAndMore(elsewhereNames) : andList(elsewhereNames)) + " are") +
-      " on file under " + andList(owners) + ", so " + (elsewhereNames.length === 1 ? "it is" : "they are") + " counted in " + (owners.length === 1 ? owners[0] + "’s total" : andList(owners.map((o) => o + "’s")) + " totals") + ", not again here."
+    // Ten words, not thirty: the person's name once, never "on file under X, so … X's total, not again here" (TE2 round 82 #3).
+    ? (elsewhereNames.length === 1 ? elsewhereNames[0] + ": its premium is" : (elsewhereNames.length > 4 ? firstFourAndMore(elsewhereNames) : andList(elsewhereNames)) + ": their premiums are") +
+      " counted in " + (owners.length === 1 ? owners[0] + "’s total" : andList(owners.map((o) => o + "’s")) + " totals") + "."
     : null;
   // "Confirmed", never "printed": a premium the document prints but the checker could not tie to its page lands here too
   // (TE2 round 69 #3: three rupee premiums, all printed, were said to print none).
