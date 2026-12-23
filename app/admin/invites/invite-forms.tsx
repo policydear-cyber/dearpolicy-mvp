@@ -15,7 +15,7 @@ export function AddInviteForm({ disabled }: { disabled: boolean }) {
           aria-describedby="entries-hint" key={r?.ok ? r.message : "entries"} />
       </div>
       <button type="submit" className="button primary" disabled={pending || disabled}>{pending ? "Inviting…" : "Invite"}</button>
-      <p id="entries-hint" className="admin-note">Separate several with commas. Use @company.com to invite everyone at that company.</p>
+      <p id="entries-hint" className="admin-note">Separate several with commas. Use @company.com to invite everyone at a company (not @gmail.com and other public email).</p>
       {r && <p className={r.ok ? "alert success" : "alert error"} role={r.ok ? "status" : "alert"}>{r.ok ? r.message : r.reason}</p>}
     </form>
   );

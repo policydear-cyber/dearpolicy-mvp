@@ -53,11 +53,16 @@ test("add, re-add and remove; removed entries stay listed as removed", async () 
   assert.deepEqual(added, { ok: true, message: "2 invited." }, "duplicates collapse");
   const refused = await I.addInvites("good@example.com, nope", ADMIN);
   assert.equal(refused.ok, false, "one bad entry refuses the whole batch");
+  for (const open of ["@gmail.com", "@GMAIL.com", "@mail.yahoo.com", "@yahoo.co.uk", "@hotmail.sg", "@icloud.com"]) {
+    const r = await I.addInvites(open, ADMIN);
+    assert.equal(r.ok, false, `${open} is refused: it would invite anyone`);
+  }
+  assert.equal((await I.addInvites("friend@gmail.com", ADMIN)).ok, true, "a full address at a public service is fine");
   let view = await I.readInvites({ DEARPOLICY_SIGNUP_MODE: "invite", DEARPOLICY_INVITED_EMAILS: "Old@Example.org" });
   assert.equal(view.stored, true);
   assert.equal(view.mode, "invite");
   assert.deepEqual(view.vercelEntries, ["old@example.org"]);
-  assert.deepEqual(view.invites.filter((i) => !i.removedAt).map((i) => i.entry).sort(), ["@acme-insure.com", "aunt.may@example.com"]);
+  assert.deepEqual(view.invites.filter((i) => !i.removedAt).map((i) => i.entry).sort(), ["@acme-insure.com", "aunt.may@example.com", "friend@gmail.com"]);
   assert.equal(view.invites.every((i) => i.accounts === null), true, "no auth.users here: 'can't tell', never a made-up 'not yet'");
   assert.deepEqual(await I.removeInvite("AUNT.MAY@example.com", ADMIN), { ok: true, message: "aunt.may@example.com is no longer invited." });
   assert.equal((await I.removeInvite("aunt.may@example.com", ADMIN)).ok, false, "removing twice says it isn't on the list");
@@ -81,6 +86,9 @@ test("the sign-up gate reads the stored list in invite mode only; removed entrie
   assert.equal(await householdGate("anyone@acme-insure.com", true, c, invite), "ok", "an @domain entry covers its addresses");
   assert.equal(await householdGate("anyone@sub.acme-insure.com", true, c, invite), "not_invited", "not a sub-domain");
   assert.equal(await householdGate("stranger@example.com", true, c, invite), "not_invited");
+  await db.query("INSERT INTO signup_invites(entry) VALUES ('@gmail.com')");
+  assert.equal(await householdGate("anyone@gmail.com", true, c, invite), "not_invited", "a public mail domain in the table never opens sign-up");
+  assert.equal(await householdGate("friend@gmail.com", true, c, invite), "ok", "its invited full address still works");
   await I.removeInvite("cousin@example.com", ADMIN);
   assert.equal(await householdGate("cousin@example.com", true, c, invite), "not_invited", "a removed invite stops sign-up");
   assert.equal(await householdGate("stranger@example.com", false, c, {}), "ok", "open mode is unchanged");

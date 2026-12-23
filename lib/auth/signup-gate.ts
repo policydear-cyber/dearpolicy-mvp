@@ -136,6 +136,22 @@ async function isInvited(email: string | null | undefined, client: Pick<ScopedDb
 }
 
 /**
+ * Free, public mail providers: an "@domain" invite for one of these would let anyone in, so it is refused when added
+ * (lib/admin/invites.ts) and never matched by the stored list here. Lower-case; a domain matches itself and its sub-domains.
+ */
+export const PUBLIC_MAIL_DOMAINS = [
+  "gmail.com", "googlemail.com", "yahoo.com", "yahoo.com.sg", "ymail.com", "rocketmail.com", "hotmail.com", "hotmail.sg", "outlook.com", "outlook.sg",
+  "live.com", "live.com.sg", "msn.com", "icloud.com", "me.com", "mac.com", "aol.com", "proton.me", "protonmail.com", "pm.me", "gmx.com", "gmx.net",
+  "mail.com", "yandex.com", "zoho.com", "qq.com", "163.com", "126.com", "fastmail.com", "tutanota.com", "hey.com", "singnet.com.sg", "pacific.net.sg",
+];
+/** True for "@gmail.com", "gmail.com" and the like (also sub-domains, and any yahoo./hotmail./outlook./live. country domain). */
+export function isPublicMailDomain(domain: string): boolean {
+  const d = domain.trim().toLowerCase().replace(/^@/, "");
+  if (/^(yahoo|hotmail|outlook|live|gmx|yandex)\.[a-z.]+$/.test(d)) return true;
+  return PUBLIC_MAIL_DOMAINS.some((p) => d === p || d.endsWith("." + p));
+}
+
+/**
  * The invited list kept in the database (sql/signup-invites.sql), managed from the admin console (/admin/invites): an
  * entry that isn't removed, for this exact address or "@" + its domain. The table is looked up first, so a database
  * without it never runs a failing statement (inside the household transaction a failed statement would abort the rest).
@@ -145,9 +161,11 @@ async function onStoredInviteList(e: string, client: Pick<ScopedDbClient, "query
   try {
     const present = await client.query<{ present: boolean }>(`select to_regclass('public.signup_invites') is not null as present`, []);
     if (present.rows[0]?.present !== true) return false;
+    const domain = e.slice(e.lastIndexOf("@"));
+    // A public mail domain never counts as an "@domain" invite, even if one got into the table some other way.
     const { rows } = await client.query(
       `select 1 from signup_invites where removed_at is null and (entry = $1 or entry = $2) limit 1`,
-      [e, e.slice(e.lastIndexOf("@"))],
+      [e, isPublicMailDomain(domain) ? e : domain],
     );
     return rows.length > 0;
   } catch {

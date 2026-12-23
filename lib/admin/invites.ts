@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
-import { invitedEntries, signupMode, type SignupMode } from "@/lib/auth/signup-gate";
+import { invitedEntries, isPublicMailDomain, signupMode, type SignupMode } from "@/lib/auth/signup-gate";
 import { pseudonymizeId, recordEvent } from "@/lib/telemetry";
 import type { AdminUser } from "@/lib/admin/access";
 
@@ -80,6 +80,8 @@ export async function addInvites(raw: string, admin: AdminUser): Promise<InviteC
   const entries = parts.map(normaliseInviteEntry);
   const bad = parts.filter((_, i) => !entries[i]);
   if (bad.length) return { ok: false, reason: `Not an email address: ${bad.slice(0, 3).join(", ")}${bad.length > 3 ? "…" : ""}` };
+  const open = (entries as string[]).filter((e) => e.startsWith("@") && isPublicMailDomain(e));
+  if (open.length) return { ok: false, reason: `${open[0]} is a public email service, so inviting it would let anyone in. Invite the person’s full address instead.` };
   if (!(await tablePresent().catch(() => false))) return { ok: false, reason: "The invite list isn’t set up in the database yet." };
   const unique = [...new Set(entries as string[])];
   try {
