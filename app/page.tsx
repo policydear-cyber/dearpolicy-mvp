@@ -1,5 +1,6 @@
 "use client";
 import { planNotCover } from "@/lib/coverage/plan-not-cover";
+import { rememberPerson, rememberedPerson } from "@/components/device-memory";
 import { unclaimedOnHome } from "@/lib/home/unclaimed-here";
 import Link from "next/link";
 import { useEffect,useMemo,useRef,useState } from "react";
@@ -50,7 +51,9 @@ export default function DashboardPage(){
   }catch{payload={error:"unavailable"} as Dashboard;}
   if(n!==seq.current)return;
   // A quiet fetch (the reading poll, coming back to the tab) that fails keeps the page as it was; only a fetch the person asked for shows the error.
-  setData(prev=>quiet&&payload.error&&prev&&!prev.error?{...prev}:payload); /* a new object, so the reading poll arms again */if(!want.current&&payload.activeMember?.id)want.current=payload.activeMember.id;if(!activeId&&payload.activeMember?.id)setActiveId(payload.activeMember.id);setLoading(false);} useEffect(()=>{void load();},[]); // eslint-disable-line react-hooks/exhaustive-deps
+  setData(prev=>quiet&&payload.error&&prev&&!prev.error?{...prev}:payload); /* a new object, so the reading poll arms again */if(!want.current&&payload.activeMember?.id)want.current=payload.activeMember.id;if(!activeId&&payload.activeMember?.id)setActiveId(payload.activeMember.id);setLoading(false);}
+ // Opens on the person last chosen on this device (TE2 round 97 #1); the server falls back to its opening person for an id that is no one in the household.
+ useEffect(()=>{const last=rememberedPerson()??undefined;if(last)want.current=last;void load(last);},[]); // eslint-disable-line react-hooks/exhaustive-deps
  // The tiles follow the documents: while one is still being read, fetch again quietly until its cover shows (for at most
  // ten minutes), and fetch again whenever the page comes back into view, so a policy uploaded elsewhere shows here.
  const readingSince=useRef<number|null>(null);
@@ -84,7 +87,7 @@ export default function DashboardPage(){
   }catch(error){setClaimError(customerError(error,"Could not link that document. Please try again in a moment."));}
   finally{setClaiming("");}
  }
- async function choose(id:string){want.current=id;setActiveId(id);await load(id);} const confirmed=useMemo(()=>data?.coverages?.filter(c=>c.status==="covered")??[],[data]);const active=data?.activeMember;
+ async function choose(id:string){want.current=id;setActiveId(id);rememberPerson(id);await load(id);} const confirmed=useMemo(()=>data?.coverages?.filter(c=>c.status==="covered")??[],[data]);const active=data?.activeMember;
  // Nothing uploaded yet: no cost, no "everything looks current", no
  // per-person protection grid -- just the next step.
  const documentCount=(data?.quality?.personalDocs??0)+(data?.quality?.referenceDocs??0)+(data?.unclaimed?.length??0);
@@ -228,11 +231,11 @@ function EmptyPortfolio({hasFamily,notRead=0}:{hasFamily:boolean;notRead?:number
       unsaid: the owner is told and sent to Documents, where each one's next step is (new-household score, 15 Dec). */}
   {notRead>0&&<div className="empty-card" data-testid="home-uploads-not-read"><strong>{notRead===1?"Your upload hasn\u2019t been read yet.":`${notRead} of your uploads haven\u2019t been read yet.`}</strong>{locked>0?<> {locked===notRead?(notRead===1?"It needs its password.":"They need their passwords."):locked===1?"One needs its password.":`${locked} need their passwords.`}</>:null} <Link href="/policies" className="text-link">Open Documents</Link></div>}
   <ol className="getting-started">
-   <li className={state(1)}><span className="step-mark" aria-hidden="true">{hasFamily?<Icon name="check"/>:"1"}</span><div><strong><Icon name={hasFamily?"checkCircle":"family"}/>{hasFamily?"Family added":"Add the people in your family"}</strong><span>So DearPolicy knows whose cover is whose.</span>{!hasFamily&&<Link href="/family" className="button primary">Add family members</Link>}</div></li>
+   <li className={state(1)}><span className="step-mark" aria-hidden="true">{hasFamily?<Icon name="check"/>:"1"}</span><div><strong><Icon name={hasFamily?"checkCircle":"family"}/>{hasFamily?"Family added":"Add the people your policies cover"}</strong><span>Yourself is enough to start.</span>{!hasFamily&&<Link href="/family" className="button primary">Add family members</Link>}</div></li>
    {/* Uploads made but none read yet: the step says what will work, never "Upload a policy document" as if nothing
        happened (new-household score round 2, 15 Dec). */}
    <li className={state(2)}><span className="step-mark" aria-hidden="true">2</span><div><strong><Icon name="upload"/>{notRead>0?"Upload a document DearPolicy can read":"Upload a policy document"}</strong><span>{notRead>0?"The insurer\u2019s original PDF, or a clear scan or photo of each page, reads best.":"A policy schedule, certificate, renewal notice or benefits booklet. A PDF, a scan or a photo is fine."}</span>{hasFamily&&<Link href="/policies" className="button primary">{notRead>0?"Upload another document":"Upload a document"}</Link>}</div></li>
-   <li className={state(3)}><span className="step-mark" aria-hidden="true">3</span><div><strong><Icon name="ask"/>Ask a question</strong><span>In your own words. For example, &ldquo;Is my son covered if he breaks his arm?&rdquo; or &ldquo;What should I do after a car accident?&rdquo;</span></div></li>
+   <li className={state(3)}><span className="step-mark" aria-hidden="true">3</span><div><strong><Icon name="ask"/>Ask a question</strong><span>In your own words. For example, &ldquo;What should I do after a car accident?&rdquo;</span></div></li>
   </ol>
  </section>;
 }

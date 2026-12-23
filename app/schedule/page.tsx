@@ -136,6 +136,10 @@ export default function BenefitsPage(){
     const id=setInterval(()=>{void checkUnread().then(unread=>{if(!unread){clearInterval(id);void load();}else if(++checks>=10){clearInterval(id);setReadStalled(true);}});},6000);
     return ()=>clearInterval(id);
   },[stillReading,readStalled,retrying]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Reading again is the household owner's (DC: one owner; members view and ask only), as on Documents: a member is told
+  // who can, with no button; until the role is known neither shows.
+  const retryStep=(it:string)=>isOwner?<button type="button" className="button secondary compact" onClick={()=>void retryReading()}>Try again</button>
+    :!canManageList?<small className="retry-owner" data-testid="retry-owner-only">The household owner can try reading {it} again.</small>:null;
   async function retryReading(){
     setRetrying(true);setReadStalled(false);setRetried(null);
     let started=false;
@@ -178,9 +182,9 @@ export default function BenefitsPage(){
 
     {error&&<div className="alert error" role="alert"><strong>Your benefits couldn&rsquo;t be loaded.</strong><span> Your documents are safe. Refresh the page in a moment.</span></div>}
     {stillReading&&(stuck.length&&!retrying
-      ?<div className="unread-documents stalled" role="status"><div><strong>{stuckTitle(stuck,"this page")}</strong><StuckDocuments stuck={stuck}/><span>{stuck.length===1?"Its":"Their"} benefits are missing below. You can still ask about {stuck.length===1?"it":"them"} in Ask DearPolicy.</span>{retried?<small className="retry-result" data-testid="retry-result">{retryOutcomeText(retried,stuck.length)}</small>:null}</div><button type="button" className="button secondary compact" onClick={()=>void retryReading()}>Try again</button></div>
+      ?<div className="unread-documents stalled" role="status"><div><strong>{stuckTitle(stuck,"this page")}</strong><StuckDocuments stuck={stuck}/><span>{stuck.length===1?"Its":"Their"} benefits are missing below. You can still ask about {stuck.length===1?"it":"them"} in Ask DearPolicy.</span>{retried?<small className="retry-result" data-testid="retry-result">{retryOutcomeText(retried,stuck.length)}</small>:null}</div>{retryStep(stuck.length===1?"it":"them")}</div>
       :readStalled&&!retrying
-      ?<div className="unread-documents stalled" role="status"><div><strong>Some documents couldn&rsquo;t be read for this page yet.</strong><span>Their benefits are missing below. You can still ask about them in Ask DearPolicy.</span>{retried?<small className="retry-result" data-testid="retry-result">{retryOutcomeText(retried,0)}</small>:null}</div><button type="button" className="button secondary compact" onClick={()=>void retryReading()}>Try again</button></div>
+      ?<div className="unread-documents stalled" role="status"><div><strong>Some documents couldn&rsquo;t be read for this page yet.</strong><span>Their benefits are missing below. You can still ask about them in Ask DearPolicy.</span>{retried?<small className="retry-result" data-testid="retry-result">{retryOutcomeText(retried,0)}</small>:null}</div>{retryStep("them")}</div>
       :<div className="unread-documents" role="status"><div><strong>{retrying?"Reading your documents again…":"Some of your documents are still being read."}</strong><span>Their benefits will appear here when they are ready.</span></div></div>)}
 
     {!nothingListed&&<section className="schedule-controls">

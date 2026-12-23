@@ -196,6 +196,8 @@ jobs:
         run: npm run home:unclaimed-here-test
       - name: Honorific is not part of a name
         run: npm run family:honorific-test
+      - name: Home remembers the person last chosen on this device
+        run: npm run family:remember-person-test
       - name: Family age in words
         run: npm run family:age-words-test
       - name: A cover its schedule marks not in force says so on Coverage and in chat, and is not counted on Home or in the Payments total
@@ -423,6 +425,8 @@ jobs:
         run: npm run home:named-waiting-test
       - name: Benefits page Try again says what it did
         run: npm run schedule:retry-outcome-test
+      - name: Reading a document's benefits again is the household owner's (a member gets 403)
+        run: npm run schedule:read-again-owner-only-test
       - name: Documents Read again shows when the card asks for it
         run: npm run documents:asks-reread-test
 
