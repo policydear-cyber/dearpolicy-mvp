@@ -31,6 +31,15 @@ test("a premium read off a certificate says certificate (TE2 r56 #4)", () => {
   assert.equal(premiumSourceCaption(["certificate", "policy_schedule"]), "from your policy schedule and certificate");
   assert.equal(premiumSourceCaption(["certificate", "certificate"]), "from your certificates");
 });
+test("a premium read off a renewal notice says so, dated or not (TE2 round 82 #4)", () => {
+  assert.equal(premiumSourceKind({ source_role: "renewal_statement" }), "renewal_notice");
+  assert.equal(premiumSourceKind({ source_role: "renewal_statement", period_start: "2027-01-15" }), "renewal_notice");
+  assert.equal(premiumSourceKind({ fromTable: true, source_role: "renewal_statement" }), "renewal_notice");
+  assert.equal(premiumRowDetail({ source: "renewal_notice", insurer: "Harbourline" }), "From the renewal notice · Harbourline");
+  assert.equal(premiumSourceCaption(["policy_schedule", "renewal_notice"]), "from your policy schedule and renewal notice");
+  // A receipt and an annual statement with a date stay payment records.
+  assert.equal(premiumSourceKind({ source_role: "annual_statement", period_end: "2026-12-31" }), "payment_record");
+});
 test("the table's premiums carry their document's role", () => {
   const src = readFileSync("lib/policies/premium-summary.ts", "utf8");
   assert.equal(src.match(/fromTable: true, source_role: doc\?\.role \?\? null/g)?.length, 2);

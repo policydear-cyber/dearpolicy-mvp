@@ -72,11 +72,13 @@ test("a premium record read off the household's own policy schedule names the sc
   // A dated row from the schedule's own payment table (lib/policies/linking.ts) is still the schedule, not a receipt.
   assert.equal(caption(summariseRecords([record("s3", "Tan Mei Ling Term Guard", "personal_schedule", "2026-03-01")])), "from your policy schedule");
 });
-test("a receipt, renewal statement or annual statement with a payment date names a payment record", () => {
+test("a receipt or annual statement with a payment date names a payment record; a renewal notice names itself (TE2 round 82 #4)", () => {
   assert.equal(caption(summariseRecords([record("r1", "Example Hospital Plan", "premium_receipt")])), "from your payment record");
-  assert.equal(caption(summariseRecords([record("r2", "Example Hospital Plan", "renewal_statement"), record("r3", "Example Home Cover", "annual_statement")])), "from your payment records");
-  const periodOnly = { ...record("r4", "Example Hospital Plan", "renewal_statement", null), period_start: "2026-01-01", period_end: "2026-12-31" };
+  assert.equal(caption(summariseRecords([record("r2", "Example Hospital Plan", "renewal_statement"), record("r3", "Example Home Cover", "annual_statement")])), "from your renewal notice and payment record");
+  const periodOnly = { ...record("r4", "Example Hospital Plan", "annual_statement", null), period_start: "2026-01-01", period_end: "2026-12-31" };
   assert.equal(caption(summariseRecords([periodOnly])), "from your payment record");
+  const renewalUndated = record("r5", "Example Home Cover", "renewal_statement", null);
+  assert.equal(caption(summariseRecords([renewalUndated])), "from your renewal notice");
 });
 test("schedule records together with schedule table premiums never say payment record", () => {
   const fromSchedule = summariseRecords([record("s4", "Lim Ah Kow Critical Shield", "personal_schedule", null, "Extracted current premium from personalised policy document")]);
