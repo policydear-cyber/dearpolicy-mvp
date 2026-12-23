@@ -893,7 +893,9 @@ async function paidUpRecordDocuments(accountId: string, rows: PremiumRecordRow[]
   if (memo) return memo.paidUp ??= paidUpDocuments(accountId, null);
   return paidUpDocuments(accountId, ids);
 }
-const PAID_UP_PAGE = "paid[- ]up|no[[:space:]]+further[[:space:]]+premium|premium[- ](paying[[:space:]]+)?(term|period)";
+// Every page printedPaidUp can take: its paid-up forms and its dated premium ends (TE2 on PR 1230: "Premiums payable until
+// the policy anniversary on 1 May 2025" alone was never read).
+const PAID_UP_PAGE = "paid[- ]up|no[[:space:]]+further[[:space:]]+premium|premium[- ](paying[[:space:]]+)?(term|period)|payable[[:space:]]+(until|till|up[[:space:]]+to)|premiums?([[:space:]]+payments?)?[[:space:]]+(end|ends|ended|stop|stops|stopped|cease|ceases|ceased)|premium[[:space:]]+(end|cessation|expiry)[[:space:]]+date";
 async function paidUpDocuments(accountId: string, ids: string[] | null): Promise<Map<string, DocumentLapse>> {
   const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND ($2::text[] IS NULL OR policy_id::text=ANY($2::text[])) AND text ~* $3) ORDER BY policy_id,page_number`, [accountId, ids, PAID_UP_PAGE]).catch(() => ({ rows: [] as { policy_id: string; page_number: number; text: string }[] }));
   const found = new Map<string, PrintedLapse>();

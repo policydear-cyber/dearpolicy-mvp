@@ -28,7 +28,11 @@ const ended = (text: string) => !!printedPaidUp([{ page: 1, text }], TODAY);
 for (const t of ["Premium term: payable until 15 June 2021 (age 60)", "Paid-up date: 15 June 2021", "Premiums payable until the policy anniversary on 1 May 2025 (age 67).",
   "Premium payments ceased on 1 March 2020.", "Premium end date: 01/05/2025"]) assert.equal(ended(t), true, t);
 for (const t of ["Premiums payable until 15 June 2031 (age 70)", "Premium end date: 01/05/2030", "Premiums payable until age 65", "Rider premiums payable until 1 May 2025.",
-  "If you stop paying, premiums are payable until 1 May 2025", "Premiums payable until 1 May 2025.\nNext premium due: 1 Jan 2027", "Payment of S$120 paid until 1 May 2025"]) assert.equal(ended(t), false, t);
+  "If you stop paying, premiums are payable until 1 May 2025", "Premiums payable until 1 May 2025.\nNext premium due: 1 Jan 2027", "Payment of S$120 paid until 1 May 2025",
+  // Critic on PR 1230: a paid-to date is no end of premiums; two premium ends in one sentence say nothing; one year paid is a payment.
+  "Premium paid up to 30 September 2025.", "Premium paid until: 30/09/2025", "Policy status: In force. Premium paid until 30 Sep 2025. Outstanding premium S$480.",
+  "Your premiums are paid until 31 December 2025 by GIRO.", "Premium due until 30 September 2025 (monthly, S$40)", "Premium paid until 15 June 2021 (last payment received).",
+  "Premium payable until 15/06/2021 : Annual premium S$3,590 payable until age 65.", "Your policy premium for 2026 is now fully paid-up."]) assert.equal(ended(t), false, t);
 assert.equal(leftOutKeepsTotal("paid_up"), true);
 assert.equal(uploadCanHelp(0, 0, [{ why: "paid_up" }]), false);
 assert.equal(tableLeftOutNote([{ name: "Endowment 1976", why: "paid_up" }], new Map(), false), "The total leaves out Endowment 1976: its document prints that it is paid up, with no further premiums due.");
@@ -64,10 +68,13 @@ async function main() {
     };
     await policy("Whole Life 1976", "WL-197601", "WHOLE LIFE POLICY\nPolicy No: WL-197601\nLife Assured: Tan Ah Kow\nAnnual premium: S$186.50\nEndorsement: The premium-paying term ended 3rd March 2014. Policy is now fully paid-up; no further premiums are due.", 186.5);
     await policy("Shield Plan", "SH-88120", "SHIELD PLAN SCHEDULE\nPolicy No: SH-88120\nInsured: Tan Ah Kow\nAnnual premium: S$1,284.00\nOnce premiums are completed, no further premiums are payable.", 1284);
+    // TE2 on PR 1230: a page whose only premium end is "payable until <past date>" is read too (the page prefilter).
+    await policy("ElderGuard Supplement", "EG-25001", "ELDERGUARD SUPPLEMENT SCHEDULE\nPolicy No: EG-25001\nInsured: Tan Ah Kow\nAnnual Premium: S$1,180.00\nPremiums payable until the policy anniversary on 1 May 2025 (age 67).", 1180);
     await test("the paid-up policy is left out of the total and said to be; the other is counted", async () => {
       const s = await summarisePremiums(id, tan);
       assert.equal(Math.round(s.annual * 100) / 100, 1284, JSON.stringify({ annual: s.annual, items: s.items.map((i) => i.product_name) }));
-      assert.match(s.note ?? "", /Whole Life 1976: its document prints that it is paid up/, s.note ?? "");
+      assert.match(s.note ?? "", /Whole Life 1976/, s.note ?? "");
+      assert.match(s.note ?? "", /ElderGuard Supplement/, s.note ?? "");
       assert.equal(s.uploadCanHelp, false);
       assert.deepEqual(s.missing, []);
     });
@@ -75,7 +82,7 @@ async function main() {
       const memo = {};
       const s = await summarisePremiums(id, tan, undefined, memo);
       assert.equal(Math.round(s.annual * 100) / 100, 1284);
-      assert.match(s.note ?? "", /Whole Life 1976: its document prints that it is paid up/);
+      assert.match(s.note ?? "", /Whole Life 1976/); assert.match(s.note ?? "", /ElderGuard Supplement/); assert.match(s.note ?? "", /paid up/);
     });
   } finally {
     for (const t of ["premium_records", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);
