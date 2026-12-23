@@ -691,7 +691,14 @@ const SWAP_SENTENCE = String.raw`\b(?:is|are|was|were|has|have|will|enclosed|att
 const SENTENCE_WORDS = new RegExp(SWAP_SENTENCE, "i");
 const SWAP_HEADING: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
   personal_schedule: /\b(?:benefits?\s+statement|confirmation\s+of\s+cover(?:age)?|enrol?ment\s+confirmation)\b/i,
-  certificate: /\bcertificate\s+of\s+(?:insurance|cover(?:age)?)\b/i,
+  // "Certificate of Insurance", "Certificate of Travel Insurance", "Travel Insurance Certificate" (TE2 round 112 #1).
+  certificate: /\bcertificate\s+of\s+(?:[a-z-]+\s+){0,2}?(?:insurance|cover(?:age)?|assurance)\b|\b(?:insurance|assurance)\s+certificate\b/i,
+};
+/** "Annual" vetoes a heading only where it names a yearly statement: an annual benefit statement is no schedule of cover
+ * in force, but "Certificate of Insurance - Annual Travel" is an annual multi-trip policy's certificate (TE2 round 112 #1). */
+const SWAP_ANNUAL: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
+  personal_schedule: /\bannual\b/i,
+  certificate: /\bannual\s+(?:benefits?\s+)?(?:statements?|summary|summaries|reports?|reviews?)\b/i,
 };
 export function swapHeadingSays(pages: { text: string }[], to: NonNullable<PolicyExtraction["documentRole"]>): boolean {
   const want = SWAP_HEADING[to];
@@ -699,7 +706,7 @@ export function swapHeadingSays(pages: { text: string }[], to: NonNullable<Polic
   const heading = (pages[0]?.text ?? "").split(/\n+/).map((l) => l.trim()).filter(Boolean).slice(0, 6);
   // A title line, not a sentence about the document: "Your Confirmation of Cover is enclosed" under "Welcome Letter" is a
   // letter (Critic LOW, PR 1215).
-  return heading.some((l) => want.test(l) && !/\bannual\b/i.test(l) && !SWAP_NEVER_HEADING.test(l) && l.split(/\s+/).length <= 12 && !SENTENCE_WORDS.test(l));
+  return heading.some((l) => want.test(l) && !(SWAP_ANNUAL[to]?.test(l) ?? false) && !SWAP_NEVER_HEADING.test(l) && l.split(/\s+/).length <= 12 && !SENTENCE_WORDS.test(l));
 }
 
 export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: { roleFromReader?: boolean; documentTitle?: string | null; householdCurrency?: Map<number, HouseholdPageCurrency> } = {}): FactCheckResult {
