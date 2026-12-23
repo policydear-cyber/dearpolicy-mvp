@@ -69,6 +69,12 @@ async function main() {
       // TE2 on PR 1065: "continued on page 2 of 4" on a first page points ahead; it is not this page's number.
       assert.equal(await mark("Benefits continued on page 2 of 4"), null);
       assert.deepEqual(await mark("Continued from page 1\nRoom and board S$1,000\nPage 2 of 4"), ["2", "4"], "the page's own footer still counts");
+      // TE2 round 77 #3: the page count in the languages policies are printed in.
+      for (const [t, want] of [["Escolar Seguro\nPágina 2 de 3", ["2", "3"]], ["PÁGINA 2 DE 3", ["2", "3"]], ["Page 2 sur 4", ["2", "4"]], ["Seite 3 von 5", ["3", "5"]],
+        ["Pagina 2 di 3", ["2", "3"]], ["Pagina 2 van 3", ["2", "3"]], ["Halaman 2 dari 3", ["2", "3"]]] as const)
+        assert.deepEqual(await mark(t), [...want], t);
+      for (const t of ["Exclusiones: véase página 3 de 12", "Ver página 3 de 12 de su póliza", "Voir page 3 sur 12", "Siehe Seite 3 von 12", "Lihat halaman 3 dari 12"])
+        assert.equal(await mark(t), null, t);
     });
     await test("the Postgres 'continued' pattern", async () => {
       const goesOn = async (text: string) => (await client.query<{ c: boolean }>("SELECT $1 ~* $2 AS c", [text, CONTINUED_SQL])).rows[0].c;
