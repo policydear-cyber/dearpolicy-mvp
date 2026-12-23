@@ -685,8 +685,10 @@ export type FactCheckResult = { extraction: PolicyExtraction; dropped: string[] 
  * account anywhere in the text: a paper that is not cover in force keeps no personal kind (Critic, PR 1215). Pure. */
 const SWAP_NEVER = /\b(?:quotations?|quote|proposals?|applications?|declin\w*|cancel\w*|claims?|decisions?|samples?|specimens?|drafts?|illustrations?|statements?\s+of\s+account)\b/i;
 /** A heading naming a retirement, pension or provident-fund statement: not an insurance schedule (Critic LOW, PR 1215).
+ * Nor a request, form, checklist, template, terms, endorsement, replacement, reissue or fee paper, or a "how to" guide,
+ * that names a certificate (Critic LOW, PR 1291).
  * Read on the title line only, so a group life page that mentions a retirement age still swaps (Critic LOW, PR 1227). */
-const SWAP_NEVER_HEADING = /\b(?:retirement|pensions?|provident)\b/i;
+const SWAP_NEVER_HEADING = /\b(?:retirement|pensions?|provident|requests?|forms?|checklists?|templates?|terms|endorsements?|replacements?|reissue[ds]?|fees?|how\s+to)\b/i;
 const SWAP_SENTENCE = String.raw`\b(?:is|are|was|were|has|have|will|enclosed|attached|please|we|you|here)\b`;
 const SENTENCE_WORDS = new RegExp(SWAP_SENTENCE, "i");
 const SWAP_HEADING: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {

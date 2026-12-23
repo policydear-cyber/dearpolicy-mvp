@@ -29,6 +29,11 @@ for (const title of ["Certificate of Insurance - Annual Travel", "Travel Insuran
 }
 // (A "Certificate of Travel Insurance" the reader called a schedule already keeps that personal kind: its cover stays.)
 assert.notEqual(role("Certificate of Travel Insurance", "personal_schedule")[0], null); n++;
+// Critic LOW on PR 1291: a paper about a certificate is not one.
+for (const title of ["Certificate of Insurance Request Form", "Insurance Certificate Checklist", "Certificate of Insurance Template", "Certificate of Cover Endorsement",
+  "Life Insurance Certificate Replacement Request", "Insurance Certificate Reissue Fee", "How to get your insurance certificate", "Insurance Certificate Terms"]) {
+  assert.deepEqual(role(title, "personal_schedule"), [null, true], title); n++;
+}
 // ...but a yearly statement, a sentence or a sample still swaps nothing.
 for (const title of ["Certificate of Insurance - Annual Statement", "Annual Benefit Summary - Certificate of Insurance", "Your Travel Insurance Certificate is attached", "Sample Travel Insurance Certificate"]) {
   assert.deepEqual(role(title, "personal_schedule"), [null, true], title); n++;
