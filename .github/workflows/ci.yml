@@ -238,6 +238,8 @@ jobs:
         run: npm run documents:person-labels-other-languages-test
       - name: Turkish, Polish, Vietnamese, Greek and Russian policy-number and person labels keep a schedule personal
         run: npm run documents:person-labels-more-languages-test
+      - name: Turkish lira (TL, ₺, TRY), złoty and ruble amounts are money, and prim, składka and премия are premium words
+        run: npm run documents:turkish-lira-test
       - name: A letterhead insurer is never a line of a table, or a person's label such as "Life Assured:"
         run: npm run documents:letterhead-insurer-test
       - name: Plans (Free, Plus, Family) limits, Stripe webhook and pricing section (PGlite, fake Stripe)
