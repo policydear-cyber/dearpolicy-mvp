@@ -22,7 +22,7 @@ t("a line naming any outpatient care, illness or emergency keeps Outpatient (Cri
   for (const line of ["Outpatient treatment for accident and illness", "Clinic visits following an accident", "GP consultation per accident",
     "Specialist visits following injury", "Accidental dental treatment", "Accident & sickness medical expenses", "Accident and emergency treatment, S$500 per visit",
     "Medical expenses reimbursement for injury or disease, per accident", "Medical expenses incurred at a physician or hospital per accident",
-    "Doctor visits resulting from an accident", "Physiotherapy following an accident", "TCM treatment per accident", "Medication due to injury"])
+    "Doctor visits resulting from an accident", "Physiotherapy following an accident", "TCM treatment per accident", "Medication due to injury", "Per accident: dentist and optician fees"])
     assert.equal(lineCoverageCategory("Outpatient", line), "Outpatient", line);
 });
 t("other categories are never moved", () => {

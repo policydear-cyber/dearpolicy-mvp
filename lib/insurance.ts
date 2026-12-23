@@ -33,7 +33,7 @@ export function normalizePersonName(value: string) {
  * emergency, or any other outpatient care keeps the reader's category (Critic on #1289: a real outpatient benefit hidden
  * is as bad as a wrong amount). */
 const ACCIDENT_TIED = /\bper\s+accident\b|\baccident(?:al)?\s+medical\b|\b(?:resulting\s+from|caused\s+by|arising\s+(?:out\s+)?(?:of|from)|due\s+to|following)\s+(?:an?\s+|the\s+)?(?:accident(?:al)?(?:\s+injur(?:y|ies))?|injur(?:y|ies))\b/i;
-const OUTPATIENT_CARE = /\b(?:out-?\s?patient|clinics?|gp|general\s+practitioners?|doctors?|physicians?|specialists?|consult\w*|dental|illness(?:es)?|sickness|disease|medical\s+condition|emergency|a\s*&\s*e|physio\w*|tcm|chiropract\w*|medication|medicines?|telemedicine|tele-?consult\w*|vaccin\w*|screening|health\s+check|maternity|mental|psychiatr\w*|optical)\b/i;
+const OUTPATIENT_CARE = /\b(?:out-?\s?patient|clinics?|gp|general\s+practitioners?|doctors?|physicians?|specialists?|consult\w*|dental|dentists?|opticians?|optometr\w*|illness(?:es)?|sickness|disease|medical\s+condition|emergency|a\s*&\s*e|physio\w*|tcm|chiropract\w*|medication|medicines?|telemedicine|tele-?consult\w*|vaccin\w*|screening|health\s+check|maternity|mental|psychiatr\w*|optical)\b/i;
 export function lineCoverageCategory(category: string, ...lineTexts: (string | null | undefined)[]) {
   const c = normalizeCoverageCategory(category);
   if (c !== "Outpatient") return c;
