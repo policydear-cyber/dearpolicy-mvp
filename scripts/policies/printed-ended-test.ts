@@ -31,6 +31,8 @@ for (const [name, text] of [
   ["reinstated", "The policy has ended. It was reinstated with effect from 1 June 2026."],
   ["schedule term", "Maturity date: 29/02/2016\nSum assured: S$30,000"],
   ["question", "Has the policy matured? Call us to find out"],
+  ["still active", "Your plan has matured. Your Term Life policy remains active."],
+  ["will renew", "The policy has ended. Your plan will renew automatically."],
   ["condition with a lead-in", "If you surrender it before 2030, the policy has ended."],
   // Critic on #1284: something else ending, a value, a rollover, an illustration.
   ["premium term", "Your policy has ended its premium payment term."],
