@@ -242,6 +242,8 @@ jobs:
         run: npm run documents:turkish-lira-test
       - name: A letterhead insurer is never a line of a table, or a person's label such as "Life Assured:"
         run: npm run documents:letterhead-insurer-test
+      - name: Vietnamese certificate headings, đồng/VNĐ/đ amounts, and a total payable over a before-tax premium
+        run: npm run documents:vietnam-cert-money-test
       - name: Plans (Free, Plus, Family) limits, Stripe webhook and pricing section (PGlite, fake Stripe)
         run: npm run billing:plans-test
       - name: Admin console (allow-list only, every household read-only, no contents, file names or raw errors; PGlite)
