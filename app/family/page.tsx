@@ -1,5 +1,6 @@
 "use client";
 
+import { ageWords } from "@/lib/family/age-words";
 import { removeLinkedWarning, type LinkedDocument } from "@/lib/family/remove-linked";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -26,13 +27,6 @@ const RELATIONSHIPS = ["self","spouse","parent","child","sibling","grandparent",
 const relationshipLabel = (r: string, member = false) => r === "self" ? (member ? "Household owner" : "Me") : r === "spouse" ? "Spouse or partner" : r.charAt(0).toUpperCase() + r.slice(1);
 const SEXES: [string, string][] = [["female", "Female"], ["male", "Male"], ["unspecified", "Prefer not to say"]];
 const sexLabel = (s: string | null | undefined) => SEXES.find(([v]) => v === s)?.[1] ?? null;
-/** Whole years old today, from a YYYY-MM-DD date of birth (null when there is none). */
-function ageToday(dob: string | null, today: string | undefined): number | null {
-  if (!dob || !today) return null;
-  const [y, m, d] = dob.split("-").map(Number), [Y, M, D] = today.split("-").map(Number);
-  const age = Y - y - (M < m || (M === m && D < d) ? 1 : 0);
-  return age >= 0 && age < 130 ? age : null;
-}
 /** "a, b and c" */
 function listWords(words: string[]) { return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`; }
 
@@ -185,7 +179,7 @@ export default function FamilyPage() {
               <div className="profile-summary">
                 <div className="avatar profile-avatar">{(baseline[member.id]?.display_name ?? member.display_name).slice(0,1).toUpperCase()}</div>
                 <div><strong><a className="profile-name" href={`/ledger?member=${member.id}`} data-testid="family-see-cover" aria-label={`See cover for ${baseline[member.id]?.display_name ?? member.display_name}`}>{baseline[member.id]?.display_name ?? member.display_name}<span className="profile-name-go" aria-hidden="true">See cover →</span></a></strong><small>{[relationshipLabel(baseline[member.id]?.relationship ?? member.relationship, !canManage),
-                  ((a) => a == null ? null : `${a} ${a === 1 ? "year" : "years"} old`)(ageToday(baseline[member.id]?.date_of_birth ?? null, today)),
+                  ageWords(baseline[member.id]?.date_of_birth ?? null, today),
                   baseline[member.id]?.sex === "unspecified" ? null : sexLabel(baseline[member.id]?.sex),
                   baseline[member.id]?.preferred_name ? `goes by ${baseline[member.id]?.preferred_name}` : null].filter(Boolean).join(" · ")}</small></div>
               </div>
