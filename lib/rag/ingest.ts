@@ -105,11 +105,15 @@ export function printedPremiumTable(text: string, amount: number | null): { tota
   };
   const parts = (word: string, extra: string) => {
     const n = String.raw`(?:S\$|SGD)\s?(\d[\d,]*(?:\.\d{1,2})?)`;
-    const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?[^0-9$]{0,25}?` + n, "gi");
+    // A bracketed note of whose account pays may stand between ("MediSave (Policy Owner's account): S$1,800.00").
+const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0-9$]{0,40}\))?[^0-9$]{0,25}?` + n, "gi");
     const before = new RegExp(n + String.raw`[^0-9$]{0,30}?\b(?:from|by|via|using|through|in)\s+${word}\b`, "gi");
     const found: { v: number; at: number; label: string }[] = [];
     lines.forEach((l, at) => {
-      if (/\bcannot\b|\brider\b|\blimits?\b|\bup to\b|\bmaximum\b|\bwithdrawals?\b|\bclaims?\b|\bclaimable\b|\bbalances?\b|\bbonus(?:es)?\b|\bvalues?\b|\baccounts?\b|\bbenefits?\b|\brefunds?\b|\binterest\b|\bsavings\b/i.test(l)) return;
+      if (/\bcannot\b|\brider\b|\blimits?\b|\bup to\b|\bmaximum\b|\bwithdrawals?\b|\bclaims?\b|\bclaimable\b|\bbalances?\b|\bbonus(?:es)?\b|\bvalues?\b|\bbenefits?\b|\brefunds?\b|\binterest\b|\bsavings\b/i.test(l)) return;
+      // "account" on a line is a balance or a statement, unless it only says whose MediSave pays the premium ("Payable by
+      // MediSave (Policy Owner's account): S$1,800.00"; TE2 round 93 #1).
+      if (/\baccounts?\b/i.test(l) && !(/\bmedisave\b/i.test(l) && /\b(?:payable|paid|pays|deduct\w*)\b/i.test(l))) return;
       for (const re of [before, after]) for (const m of l.matchAll(re)) {
         const v = Number(m[1].replace(/,/g, ""));
         if (!found.some((f) => f.v === v && f.at === at)) found.push({ v, at, label: ownLabel(l, word) });
@@ -122,7 +126,8 @@ export function printedPremiumTable(text: string, amount: number | null): { tota
   const headingBetween = (a: number, b: number) => lines.slice(Math.min(a, b) + 1, Math.max(a, b)).some((l) => !/(?:S\$|SGD)\s?\d/i.test(l));
   const adjacent: { m: number; c: number }[] = [];
   for (const m of medisaves) for (const c of cashes)
-    if (m.v > 0 && c.v > 0 && m.v !== c.v && Math.abs(m.at - c.at) <= 2 && !headingBetween(m.at, c.at) && (m.at === c.at || !m.label || !c.label || m.label === c.label) && !adjacent.some((p) => p.m === m.v && p.c === c.v)) adjacent.push({ m: m.v, c: c.v });
+    // A cash part of S$0.00 is printed when MediSave pays it all ("MediSave: S$612.00 (Cash: S$0.00)"; TE2 round 91 #1).
+    if (m.v > 0 && c.v >= 0 && m.v !== c.v && Math.abs(m.at - c.at) <= 2 && !headingBetween(m.at, c.at) && (m.at === c.at || !m.label || !c.label || m.label === c.label) && !adjacent.some((p) => p.m === m.v && p.c === c.v)) adjacent.push({ m: m.v, c: c.v });
   // The one block pair that adds up to the figure; none when two blocks would.
   const pairOf = (base: number | null) => {
     if (base == null) return null;
@@ -153,7 +158,19 @@ export function printedPremiumTable(text: string, amount: number | null): { tota
   // Premiums page works out the cash part from the premium (premiumSplit), never this note.
   const ofWhich = !pair && base != null ? lines.map((l) => l.match(/\bof which\s+(?:S\$|SGD)\s?(\d[\d,]*(?:\.\d{1,2})?)[^0-9$]{0,30}?\b(?:from|by|via|using|through)\s+medisave\b/i)).find(Boolean) : null;
   const ofWhichM = ofWhich ? Number(ofWhich[1].replace(/,/g, "")) : null;
+  // "Paid in full from your MediSave Account" printed with no figure, within two lines of the premium's own figure: MediSave
+  // pays all of it (TE2 round 90 #1). Only with no other MediSave or cash part printed.
+  const baseAt = base == null ? -1 : lines.findIndex((l) => figure(l) === base);
+  const inFull = !pair && !ofWhich && base != null && baseAt >= 0 && !medisaves.length && !cashes.length
+    // On the premium's own line or the line right after it, naming no rider, other person or other plan, with no other
+    // premium figure printed beside it (Critic on PR 1241: "Rider paid in full from MediSave" under the basic premium).
+    && [lines[baseAt], lines[baseAt + 1] ?? ""].some((l) => /\b(?:paid|payable|deducted)\s+(?:in\s+full\s+|fully\s+)(?:from|by|via|using)\s+(?:your\s+|the\s+[\w'’ ]{0,30}?)?medisave\b/i.test(l)
+      && !/\b(?:may|can|could|if|when|unless|option\w*|choose|elect\w*)\b/i.test(l)
+      && !/\b(?:riders?|spouse|husband|wife|partner|dependants?|child(?:ren)?|son|daughter|parents?|plan\s+[A-Z0-9]|supplementary|add-?on)\b/i.test(l)
+      && (l === lines[baseAt] || figure(l) == null))
+    && !lines.slice(Math.max(0, baseAt - 2), baseAt + 3).some((l, k) => k !== Math.min(2, baseAt) && /\bpremium\b/i.test(l) && figure(l) != null && figure(l) !== base);
   const split = pair ? "of which MediSave pays S$" + money(pair.m) + " and cash S$" + money(pair.c)
+    : inFull && base != null ? "of which MediSave pays S$" + money(base) + " and cash S$" + money(0)
     : ofWhichM != null && base != null && ofWhichM > 0 && ofWhichM < base ? "of which MediSave pays S$" + money(ofWhichM) : null;
   const usedOrSummed = usedTotal ?? partOfTotal ?? summed;
   const riders: { name: string; amount: number }[] = [];
