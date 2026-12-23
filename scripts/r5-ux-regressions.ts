@@ -152,7 +152,7 @@ async function main() {
     assert.match(chat, /rememberConversation\(data\.conversationId/);
     assert.ok(!/Josephine|endowment/.test(chat), "no other family's names or products in the starter prompts");
     // The footer is read by members too, who upload nothing (TE2 round 84 #5).
-    assert.match(chat, /answers only from the household&rsquo;s documents\. Your insurer decides any claim\./);
+    assert.match(chat, /answers only from household documents\. Your insurer decides any claim\./);
     assert.ok(!/answers only from your uploaded documents/.test(chat));
   });
   await test("household roster: names, no sole-owner Leave; dates in Singapore format", async () => {
