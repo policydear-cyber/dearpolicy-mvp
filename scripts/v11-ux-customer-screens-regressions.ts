@@ -380,7 +380,8 @@ test("'not found in the uploaded documents' never becomes 'not covered' on house
 
 test("the empty Ask screen shows how to say what happened, and counts only documents already read", () => {
   const page = read("app/chat/page.tsx");
-  assert.match(page, /If something happened, say who and what, for example &ldquo;my daughter was admitted to hospital last night&rdquo;\./);
+  assert.match(page, /If something happened, say who and what, for example &ldquo;I was admitted to hospital last night&rdquo;\./);
+  assert.doesNotMatch(page, /my daughter was admitted/, "the example fits any household, with or without children (TE2 round 114 #3)");
   // Ready means finished reading AND a clean scan result, the same two statuses /api/policies uses for "clean".
   assert.match(page, /const READABLE_SCANS=new Set\(\["scan_clean","not_scanned_prototype"\]\)/);
   assert.match(page, /ready:policies\.filter\(p=>p\.processing_status==="ready"&&READABLE_SCANS\.has\(p\.quarantine_status\?\?""\)\)\.length/);
