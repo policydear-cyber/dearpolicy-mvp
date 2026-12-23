@@ -148,6 +148,8 @@ test("a household member never reads 'your' on a card that is mostly the owner's
 test("Home's whose-documents row names the kind in Documents' words, never twice (TE2 round 60 #4)", () => {
   assert.equal(documentRoleLabel("personal_schedule"), "Policy schedule");
   assert.equal(documentRoleLabel("policy_wording"), "Policy wording");
+  assert.equal(documentRoleLabel("renewal_statement"), "Renewal notice", "TE2 round 82 #5: a household never calls it a statement");
+  assert.equal(documentRoleLabel("renewal_notice"), "Renewal notice");
   assert.equal(unclaimedRowDetail("Flexi Medical Plan", "Peak Assurance", "personal_schedule"), "Peak Assurance · Policy schedule");
   assert.equal(unclaimedRowDetail("Policy wording", null, "policy_wording"), "", "the title already says it");
   assert.equal(unclaimedRowDetail("Peak Assurance policy wording", "Peak Assurance", "policy_wording"), "Peak Assurance");
