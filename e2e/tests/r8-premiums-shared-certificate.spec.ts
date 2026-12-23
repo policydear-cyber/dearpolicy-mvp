@@ -43,3 +43,12 @@ test("nothing shared: no shared line", async ({ page }) => {
   await expect(page.getByText("S$55.00").first()).toBeVisible();
   await expect(page.getByTestId("premium-shared-with")).toHaveCount(0);
 });
+
+test("a premium partly paid from MediSave says how much under its row; one without a split says nothing (TE2 round 81 #1)", async ({ page }) => {
+  const shield = { ...item, id: "p2", product_name: "Example Shield Plan", amount: 1646.5, total: 1646.5, annual: 1646.5, monthly: 137.21, frequency: "yearly", shared: false, cash: 416.5, medisave: 1230, cashAnnual: 416.5, medisaveAnnual: 1230 };
+  const withShield = { ...payer, premiums: { ...payer.premiums, items: [item, shield] } };
+  await mock(page, [withShield]);
+  await page.goto("/records");
+  await expect(page.getByTestId("premium-medisave")).toHaveCount(1);
+  await expect(page.getByTestId("premium-medisave")).toHaveText("S$1,230 a year of this is paid from MediSave.");
+});
