@@ -430,7 +430,11 @@ export function labelledDate(pages: Page[], role: "start" | "end"): string | nul
 }
 /** Round 13: the policy term a document prints, in years ("Policy term 18 years", "a 20-year plan"). */
 export function printedTermYears(fullText: string): number | null {
-  const m = fullText.match(/\b(?:policy\s+|plan\s+|benefit\s+|coverage\s+|cover\s+)?term\s*(?:of\s*)?[:\-\t ]\s*(\d{1,2})\s*years?\b/i)
+  // A premium or payment term ("Premium Term: 12 years", "Premium Payment Term", "Payment term", "Premium paying term") is how
+  // long premiums are paid, never how long the policy runs: a limited-pay endowment kept its maturity date only by luck
+  // (TE2 round 82 #1).
+  const m = [...fullText.matchAll(/\b(?:policy\s+|plan\s+|benefit\s+|coverage\s+|cover\s+)?term\s*(?:of\s*)?[:\-\t ]\s*(\d{1,2})\s*years?\b/gi)]
+    .find((x) => !/\b(?:premiums?|payments?|paying|contributions?)\s+(?:(?:payment|paying)\s+)?$/i.test(fullText.slice(Math.max(0, x.index! - 30), x.index!)))
     ?? fullText.match(/\b(\d{1,2})[-\s]year\s+(?:policy\s+)?(?:term|policy|plan|endowment|cover)\b/i);
   const n = m ? Number(m[1]) : NaN;
   return Number.isFinite(n) && n >= 1 && n <= 99 ? n : null;
