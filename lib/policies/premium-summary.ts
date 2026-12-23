@@ -368,14 +368,14 @@ export function employerPaysPremium(text: string): boolean {
 /** Who the document says pays the premium ("employer", "school", "scheme sponsor"), by the rules above; null when it does
  * not say so plainly, or names two different payers. */
 export function premiumPayer(text: string): string | null {
+  // A cost printed in points alone (pointsOnlyCost) still meets every money veto below, read without its points lines
+  // (pointsOnlyCost found them money-free, "deducted from your flex allowance" included): a priced plan beside it ("Plan B: S$40 a month") is money
+  // (Critic, PR 1216).
+  if (pointsOnlyCost(text)) return moneyVetoes(text.split("\n").filter((l) => !POINTS_COST.test(l.trim())).join("\n")) ? null : POINTS_PAYER;
   // Veto checks read the document as one run of text, so a label and its figure on separate lines are seen together.
-  const joined = text.replace(/[^\S\n]*\n\s*/g, " \u2028 ").replace(/[^\S\u2028]+/g, " ");
+  const joined = joinedRun(text);
   const runs = joined.split(/(?<=[.;])\s+/);
-  // A recurring figure vetoes unless its line is a benefit limit ("Hospital: up to S$20,000 a year for Ana Reed (employee)")
-  // naming no cost (TE2 #1006: group certificates print yearly limits). A line with no limit word ("Outpatient: S$500 per
-  // year", "Dental: S$12 a month") still vetoes: it may be a price (Critic #1006).
-  const recurring = text.split(/\n+/).some((l) => RECURRING_AMOUNT.test(l) && !(BENEFIT_LIMIT_LINE.test(l) && !COST_LINE.test(l) && !TWO_RECURRING.test(l)));
-  if (SELF_PAYS_ANY.test(joined) || PREMIUM_AMOUNT.test(joined) || AMOUNT_THEN_PREMIUM.test(text) || recurring) return null;
+  if (moneyVetoes(text)) return null;
   if (runs.some((s) => PREMIUM_WORD.test(s) && !EMPLOYER_PAYS_IN_RUN.test(s) && /\b(?:paid|payable|borne|funded|deducted)\b/i.test(s) && SELF_PAYS_PARTY.test(s))) return null;
   // Any premium said to be paid by or from someone who is not the employer ("payable by the member", "borne by Mr Tan").
   if (runs.some((s) => OTHER_PAYER.test(s) || EXTRA_COVER.test(s))) return null;
@@ -391,6 +391,44 @@ export function premiumPayer(text: string): string | null {
   // Every line that names a payer names the same one: two payers on one document is not said plainly.
   const payers = new Set(lines.map((s) => EMPLOYER_PAYS.exec(s)?.[1]).filter((x): x is string => !!x).map((x) => x.toLowerCase().replace(/\s+/g, " ").replace(/^(?:plan|scheme) sponsor$/, "scheme sponsor").replace(/^sponsor$/, "scheme sponsor").replace(/^trade union$/, "union")));
   return payers.size === 1 ? [...payers][0] : null;
+}
+const joinedRun = (text: string) => text.replace(/[^\S\n]*\n\s*/g, " \u2028 ").replace(/[^\S\u2028]+/g, " ");
+/** premiumPayer's money vetoes: a member pays, a premium with a money figure, or a recurring figure that is not a benefit
+ * limit. A recurring figure vetoes unless its line is a benefit limit ("Hospital: up to S$20,000 a year for Ana Reed
+ * (employee)") naming no cost (TE2 #1006: group certificates print yearly limits). A line with no limit word ("Outpatient:
+ * S$500 per year", "Dental: S$12 a month") still vetoes: it may be a price (Critic #1006). */
+function moneyVetoes(text: string): boolean {
+  const joined = joinedRun(text);
+  const recurring = text.split(/\n+/).some((l) => RECURRING_AMOUNT.test(l) && !(BENEFIT_LIMIT_LINE.test(l) && !COST_LINE.test(l) && !TWO_RECURRING.test(l)));
+  return SELF_PAYS_ANY.test(joined) || PREMIUM_AMOUNT.test(joined) || AMOUNT_THEN_PREMIUM.test(text) || recurring;
+}
+/** premiumPayer's answer for a cost printed only in points or credits. */
+export const POINTS_PAYER = "points";
+const POINTS_COST = /^[^\S\n]*(?:[A-Za-z][A-Za-z ]{0,30}?[^\S\n])?(?:costs?|premiums?|prices?|contributions?)\b[^\S\n]*(?:\((?:yearly|annual|monthly|per\s+\w+)\)[^\S\n]*)?[:\-\u2013][^\S\n]*\d[\d,]*(?:\.\d+)?[^\S\n]+(?:(?:flex(?:ible)?|benefits?|wellness)[^\S\n]+)?(?:points|credits)\b/i;
+/** "(deducted from your flex allowance)", ", from your flex points": where the points come from, never money. */
+const POINTS_SOURCE = /[,(]?\s*(?:deducted\s+|taken\s+|paid\s+)?from\s+(?:your\s+|the\s+)?(?:flex(?:ible)?\s+)?(?:benefits?\s+)?(?:points|credits|allowance|wallet|account)(?:\s+(?:balance|allowance|wallet))?\s*\)?\s*\.?$/i;
+/** A line about what is paid for the cover: a cost, premium, price, contribution, charge, deduction or payer word, but not
+ * a benefit that is payable ("Death benefit payable: …"). */
+const COST_LINE_WORD = /\b(?:costs?|premiums?|prices?|contributions?|charge[sd]?|charging|deduct\w*|borne|billed|fees?)\b/i;
+const PAY_WORD = /\bpa(?:y|ys|id|yable|yment|ying)\b/i;
+const BENEFIT_PAYABLE = /\b(?:benefits?|sum\s+(?:insured|assured)|limits?|claims?)\b/i;
+const REWARDS = /\b(?:earn\w*|redeem\w*|redemption|loyalty|rewards?|miles)\b/i;
+/** Whether every line that says what is paid for the cover prints a cost in points or credits only ("Cost: 120 flex points
+ * (deducted from your flex allowance)"), with nothing else on it: no money, no other figure, no payer, charge or top-up
+ * (Critic, PR 1216: "Dependants: premium payable by the employee", "Total premium: 1,200", "Excess points are charged at 1
+ * point = 1 dollar" beside a points line are money the household may pay). Never on a rewards page, and never where the
+ * document says the employer pays the premium (that line is said instead). Pure. */
+export function pointsOnlyCost(text: string): boolean {
+  if (EMPLOYER_PAYS.test(text) || REWARDS.test(text)) return false;
+  const lines = text.split(/\n+|;\s*/).map((l) => l.trim()).filter(Boolean);
+  const costLines = lines.filter((l) => COST_LINE_WORD.test(l) || (PAY_WORD.test(l) && !BENEFIT_PAYABLE.test(l)));
+  const pointsLine = (l: string) => {
+    const m = POINTS_COST.exec(l);
+    if (!m) return false;
+    const rest = l.slice(m[0].length).replace(POINTS_SOURCE, "");
+    return !/\d|[$\u00a3\u20ac\u00a5\u20b9]/.test(rest) && !/\b(?:cash|salary|payroll|top-?up|card|giro|out[- ]of[- ]pocket|balance|shortfall|excess|beyond|above|charge\w*|payable|pays?|paid|borne|member|employee|spouse|dependan?ts?)\b/i.test(rest);
+  };
+  return costLines.length > 0 && costLines.every(pointsLine);
 }
 /** Words that say a policy has ended, said of it rather than of what may happen: "terminated with effect from", "cancelled
  * your policy", "surrendered on", "void from inception", "no longer in force", an undated "has lapsed" (Critic R293 H1). */
@@ -459,6 +497,7 @@ export function leftOutKeepsTotal(why: TableLeftOut["why"]): boolean {
  * employer is told that in one line, not "no total yet" with the reason folded away (TE2 round 40 #5). Pure. */
 export function employerPaidLine(names: string[], payer = "employer"): string {
   const list = [...new Set(names)];
+  if (payer === POINTS_PAYER) return list.length === 1 ? `The cost of ${list[0]} is printed in points, not money.` : `The costs of ${firstFourAndMore(list)} are printed in points, not money.`;
   return list.length === 1 ? `The ${payer} pays the premium for ${list[0]}, as its document prints.` : `The ${payer} pays the premiums for ${firstFourAndMore(list)}, as their documents print.`;
 }
 /** employerPaidLine for each payer named ("The school pays… The employer pays…"). Pure. */
@@ -481,6 +520,7 @@ export function tableLeftOutNote(tableLeftOut: TableLeftOut[], unsaid: Map<strin
     paid_up: ["its document prints that it is paid up, with no further premiums due", "their documents print that they are paid up, with no further premiums due"],
     unread_old: ["no premium could be read from its documents, which may not show the policy as it is now", "no premium could be read from their documents, which may not show the policies as they are now"],
   };
+  const POINTS_WHY: [string, string] = ["its document prints its cost in points, not money", "their documents print their costs in points, not money"];
   // A premium left out for one plain reason says that reason: "does not say how often", never "how often, or in what
   // currency" beside a chat answer that shows the currency (live check, 12 Dec).
   const UNSAID: Record<Unsaid, [string, string]> = {
@@ -492,7 +532,7 @@ export function tableLeftOutNote(tableLeftOut: TableLeftOut[], unsaid: Map<strin
   const part = (names: string[], words: [string, string]) => names.length ? firstFourAndMore(names) + ": " + words[names.length === 1 ? 0 : 1] : null;
   return (Object.keys(WHY) as TableLeftOut["why"][]).flatMap((why) => {
     const of = tableLeftOut.filter((x) => x.why === why);
-    if (why === "employer_paid") return [...new Set(of.map((x) => x.payer ?? "employer"))].map((p) => part(namesOf(of.filter((x) => (x.payer ?? "employer") === p)), WHY[why].map((w) => w.replace("the employer", "the " + p)) as [string, string]));
+    if (why === "employer_paid") return [...new Set(of.map((x) => x.payer ?? "employer"))].map((p) => part(namesOf(of.filter((x) => (x.payer ?? "employer") === p)), (p === POINTS_PAYER ? POINTS_WHY : WHY[why].map((w) => w.replace("the employer", "the " + p))) as [string, string]));
     if (why !== "unclear") return [part(namesOf(of), WHY[why])];
     return [part(namesOf(of.filter((x) => !unsaid.has(x.name))), WHY.unclear), ...(Object.keys(UNSAID) as Unsaid[]).map((u) => part(namesOf(of.filter((x) => unsaid.get(x.name) === u)), UNSAID[u]))];
   }).filter(Boolean).map((part, i) => (i === 0 ? "The total " + (also ? "also " : "") + "leaves out " : "It also leaves out ") + part + ".").join(" ") || null;
@@ -792,7 +832,7 @@ async function premiumPointerPages(accountId: string): Promise<Map<string, { pag
 async function employerPaidDocuments(accountId: string): Promise<Map<string, string>> {
   const pages = await query<{ policy_id: string; text: string }>(
     `SELECT policy_id::text AS policy_id,text FROM policy_pages
-      WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* '\\m(employers?|schools?|colleges?|universit(y|ies)|sponsors?|unions?|associations?|clubs?)\\M')
+      WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* '\\m(employers?|schools?|colleges?|universit(y|ies)|sponsors?|unions?|associations?|clubs?|points|credits)\\M')
       ORDER BY policy_id,page_number`, [accountId]);
   const byDoc = new Map<string, string[]>();
   for (const p of pages.rows) byDoc.set(p.policy_id, [...(byDoc.get(p.policy_id) ?? []), p.text]);

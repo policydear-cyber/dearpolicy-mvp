@@ -605,12 +605,17 @@ function ChatContent(){
         <AnswerWait label={progress} stageId={stageId} detail={progressDetail} elapsed={elapsed} queued={queued}/></div>:null}
       {error?<div className="alert error" role="alert"><strong>Something went wrong.</strong><span> {error}</span></div>:null}<div ref={end} className="chat-end"/>
     </div>
+    {/* Nothing uploaded yet: the welcome above says so and what happens next; a box that can only be answered from nothing,
+        and the footer repeating the welcome's "answers only from…" line, are left out until a document is on file (TE2
+        round 88 #1). Never while a chat is open. */}
+    {library?.total===0&&!messages.length&&!busy?null:<>
     <form className="chat-composer" onSubmit={ask}><textarea ref={composer} aria-label="Message to DearPolicy" aria-describedby="chat-length" value={question} maxLength={MAX_QUESTION_LENGTH} onChange={e=>setQuestion(e.target.value.slice(0,MAX_QUESTION_LENGTH))} onKeyDown={sendOnEnter} placeholder="Ask anything about your policies…" rows={2}/>
       <small id="chat-length" className={"chat-length"+(question.length>=MAX_QUESTION_LENGTH*0.9?" near-limit":"")+(question.length>=MAX_QUESTION_LENGTH*0.8?" visible":"")} aria-live="polite">{question.length.toLocaleString()} / {MAX_QUESTION_LENGTH.toLocaleString()}{question.length>=MAX_QUESTION_LENGTH?" — that’s the limit for one message. Split a longer story into two messages.":""}</small>
       {busy&&question.trim()?<small className="chat-wait-hint" role="status">You can send this once the answer above arrives.</small>:null}
       <button disabled={busy||!question.trim()} className="button primary" type="submit">Send<Icon name="arrowRight"/></button></form>
     {/* Said to owner and member alike: a member uploads nothing (TE2 round 84 #5). */}
     <p className="chat-disclaimer" data-testid="chat-disclaimer">DearPolicy answers only from household documents. Your insurer decides any claim.</p>
+    </>}
   </div>;
 }
 export default function ChatPage(){return <Suspense fallback={<div className="page">Loading…</div>}><ChatContent/></Suspense>;}

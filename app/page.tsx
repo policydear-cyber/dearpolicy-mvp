@@ -142,7 +142,8 @@ export default function DashboardPage(){
    {/* Owner and member wording waits for the server to confirm the role; until then (or if it can't be read) the lead
        says only what is true for everyone, so a member never reads "Choose..." (Test engineer, PR 830). */}
    {/* Ask still reads an unlinked document (as linked to no one), so it is "not shown as anyone's cover", never "not used" (TE2 round 50 #4). */}<p className="unclaimed-lead">{role==="owner"?<>Choose who {unclaimedHere.length===1?"this document belongs":"these documents belong"} to. Until you do, {unclaimedHere.length===1?"it isn\u2019t":"they aren\u2019t"} shown as anyone&rsquo;s cover.</>:<>{unclaimedHere.length===1?"This document isn\u2019t":"These documents aren\u2019t"} linked to anyone yet, so {unclaimedHere.length===1?"it isn\u2019t":"they aren\u2019t"} shown as anyone&rsquo;s cover.</>}</p>
-   {isOwner&&<p className="unclaimed-more">Covers several people? <Link href="/policies" className="text-link">Choose them on Documents →</Link></p>}
+   {/* Only when there is more than one person to choose (TE2 round 87 #1). */}
+   {isOwner&&(data?.family?.length??0)>1&&<p className="unclaimed-more">Covers several people? <Link href="/policies" className="text-link">Choose them on Documents →</Link></p>}
    {claimError&&<div className="alert error" role="alert">{claimError}</div>}
    <div className="unclaimed-list">{unclaimedHere.map(doc=>{const chosen=uploadedFor({uploadChoice:doc.upload_choice,linkedIds:[]},data.family);
     // The person chosen at upload is offered first: the household already said who it is for (TE2 round 60 #2).

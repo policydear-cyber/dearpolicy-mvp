@@ -30,7 +30,7 @@ export type LifePolicy = {
   /** The last day of cover as printed, or as the renewal receipt prints it; null when no end is printed. */
   endsOn: string | null; endsText: string | null; endAge: number | null;
   /** The end comes from a renewal notice or statement on file, not from a payment: said beside it (TE2 #1081 LOW). */
-  renewalOnFile?: true;
+  renewalOnFile?: { untilText: string };
   /** The term the policy prints in words instead of an end date ("Cover: whole life"; TE2 round 74 #3): its cover runs past
    * every stage, as printed. */
   lifeTerm?: "Whole life";
@@ -99,10 +99,12 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
   const all: LifePolicy[] = shown.map((p) => {
     const docs = new Set(p.documentIds);
     const covers = input.covers.filter((c) => docs.has(c.documentId));
-    // A renewal on file printing the next period carries the cover on to its end while the old end has not passed (TE2
-    // round 57 #1); once it has, only a payment shows the renewal (Critic #1081), so an unanswered policy keeps its end.
-    const onFile = p.state === "until" || p.state === "ends_soon" ? p.nextTerm?.until ?? null : null;
-    const end = p.state === "renewed" ? dayOf(p.renewal?.until ?? null) : dayOf(onFile ?? p.endsOn);
+    // A renewal notice on file printing the next period is named beside the cover's own end, as Home names it ("renewal on
+    // file to 14 Jan 2028"), while the old end has not passed (TE2 round 57 #1). It never carries the cover on to its end:
+    // a notice asks for payment, so only a payment shows the renewal (TE2 round 86 #2: "Until 14 Jan 2028" from an unpaid
+    // notice saying "Pay by 14/01/2027 to keep your cover"; Critic #1081).
+    const onFile = p.state === "until" || p.state === "ends_soon" ? p.nextTerm ?? null : null;
+    const end = p.state === "renewed" ? dayOf(p.renewal?.until ?? null) : dayOf(p.endsOn);
     const premiumDay = latest(covers.map((c) => c.premiumEndDate));
     const terms = [...new Set(covers.map((c) => c.premiumTerm?.trim()).filter((t): t is string => !!t))];
     const maturityDay = latest(covers.map((c) => c.maturityDate));
@@ -112,7 +114,7 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
       .sort((a, b) => (a.policyYear ?? a.age ?? 0) - (b.policyYear ?? b.age ?? 0) || Number(a.projected) - Number(b.projected));
     return { key: p.key, name: p.name, insurer: p.insurer, state: p.state, endsOn: end != null ? isoOf(end) : null, endsText: end != null ? dayText(end) : null, // A plan printed for a year or less at a time (home, car, travel, a yearly health plan) ends a period, not a stage of
       // life: its end is said by date alone, with no age (TE2 round 66 #5: "Home and Contents · Until 2 Jun 2027 (age 40)").
-      endAge: end != null && !p.periodTerm ? ageOn(born, end) : null, ...(onFile && end != null ? { renewalOnFile: true as const } : {}), ...(end == null && p.lifeTerm ? { lifeTerm: p.lifeTerm } : {}), ...(end == null && !p.lifeTerm && p.renewsYearly ? { renewsYearly: p.renewsYearly } : {}),
+      endAge: end != null && !p.periodTerm ? ageOn(born, end) : null, ...(onFile && end != null && dayOf(onFile.until) != null && dayOf(onFile.until)! > end ? { renewalOnFile: { untilText: onFile.untilText } } : {}), ...(end == null && p.lifeTerm ? { lifeTerm: p.lifeTerm } : {}), ...(end == null && !p.lifeTerm && p.renewsYearly ? { renewsYearly: p.renewsYearly } : {}),
       premiumsEnd: premiumDay != null ? at(premiumDay) : null, premiumTerm: premiumDay == null && terms.length === 1 ? terms[0] : null,
       matures: maturityDay != null ? at(maturityDay) : null, values };
   });
