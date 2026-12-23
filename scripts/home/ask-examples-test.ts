@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { askExamples } from "@/lib/home/ask-examples";
+import { askExamples, askWhose } from "@/lib/home/ask-examples";
 
 test("first person only for the viewer's own Home, or with no person", () => {
   assert.deepEqual(askExamples("Lee Wei Ming", true), ["What does my cover pay for?"]);
@@ -47,4 +47,20 @@ test("a person with no document on file gets no example questions (TE2 round 49 
   const c = readFileSync("components/home-attention.tsx", "utf8");
   assert.match(c, /const examples = noDocuments \? \[\] : askExamples\(name, viewerIsPerson, kinds\);/);
   assert.match(c, /\{examples\.length > 0 && <ul className="home-ask-examples"/);
+});
+
+test("the ask box says \"your cover\" on the signed-in person's own Home (TE2 round 99 #3)", () => {
+  assert.equal(askWhose("Lee Wei Ming", true), "your");
+  assert.equal(askWhose("Lee Wei Ming", false), "Lee Wei Ming’s");
+  assert.equal(askWhose(null, false), "your family’s");
+  assert.match(readFileSync("components/home-attention.tsx", "utf8"), /<p>Ask about \{askWhose\(name, viewerIsPerson\)\} cover or a claim\.<\/p>/);
+});
+
+test("the first steps don't assume a family (TE2 round 99 #1)", () => {
+  const home = readFileSync("app/page.tsx", "utf8");
+  assert.match(home, /"Add the people your policies cover"\}<\/strong><span>Yourself is enough to start\.<\/span>/);
+  assert.doesNotMatch(home, /Is my son covered/);
+  const signup = readFileSync("app/signup/SignupForm.tsx", "utf8");
+  assert.doesNotMatch(signup, /Your family shares one household/);
+  assert.match(signup, /or your own name\. You can change it later\./);
 });

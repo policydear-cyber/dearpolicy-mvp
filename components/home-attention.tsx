@@ -8,7 +8,7 @@ import { useCanManageHousehold } from "@/components/household-role";
 import { documentCardTitle } from "@/lib/policies/document-name";
 import { waitsForPassword } from "@/lib/documents/upload-problems";
 import { INCOMPLETE_PDF_MESSAGE } from "@/lib/documents/processing-errors";
-import { askExamples } from "@/lib/home/ask-examples";
+import { askExamples, askWhose } from "@/lib/home/ask-examples";
 import { documentTodoHere, householdTodosHere } from "@/lib/home/unclaimed-here";
 
 
@@ -46,7 +46,7 @@ export function HomeAsk({ memberId, name, viewerIsPerson = false, kinds = [], no
   const examples = noDocuments ? [] : askExamples(name, viewerIsPerson, kinds);
   return <section className="home-ask-panel" id="ask" data-testid="home-ask" aria-labelledby="home-ask-title">
     <h2 id="home-ask-title"><span className="title-icon"><Icon name="ask" /></span>Ask DearPolicy</h2>
-    <p>Ask about {name ? `${name}’s` : "your family’s"} cover or a claim.</p>
+    <p>Ask about {askWhose(name, viewerIsPerson)} cover or a claim.</p>
     <form className="home-ask" onSubmit={ask} role="search" aria-label="Ask DearPolicy">
       <label htmlFor="home-ask-input" className="sr-only">Your question</label>
       <textarea id="home-ask-input" value={question} maxLength={2000} rows={3} onChange={(e) => setQuestion(e.target.value)}

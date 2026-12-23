@@ -82,7 +82,7 @@ export default function SignupForm({ inviteOnly = false, footer = null }: { invi
       {inviteOnly ? <p className="alert" role="note" data-testid="signup-invite-only">{INVITE_ONLY_NOTE}</p> : null}
       <form onSubmit={submit} className="field">
         <label htmlFor="su-household">Household name (optional)</label>
-        <p className="field-hint" style={{ marginTop: 0 }}>Your family shares one household. For example, &ldquo;The Tan family&rdquo;. You can change it later.</p>
+        <p className="field-hint" style={{ marginTop: 0 }}>For example, &ldquo;The Tan family&rdquo; or your own name. You can change it later.</p>
         <input id="su-household" suppressHydrationWarning type="text" value={householdName} onChange={(e) => setHouseholdName(e.target.value)} />
         <label htmlFor="su-currency" style={{ marginTop: 12 }}>Policy currency</label>
         <p id="su-currency-hint" className="field-hint" style={{ marginTop: 0 }}>Used only for amounts a document prints without a currency. A currency the document prints always comes first. You can change it later in Account settings.</p>
