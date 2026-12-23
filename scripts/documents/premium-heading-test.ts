@@ -44,10 +44,11 @@ test("a premium on a line that says premium in Portuguese, Spanish, French or Ge
 });
 test("benefits and refunds that share a premium word are not premium lines (Critic and TE2 on #1178)", () => {
   for (const line of ["Prima diagnosi di tumore: EUR 50.000,00", "Indennità prima del ricovero: EUR 50.000,00", "Prêmio por sobrevivência: R$ 50.000,00",
-    "Leistungsprämie: EUR 50.000,00", "Eigenbeitrag: EUR 50.000,00", "Beitragsbefreiung bis EUR 50.000,00", "Beitragsrückerstattung: EUR 50.000,00"])
+    "Leistungsprämie: EUR 50.000,00", "Prämienbefreiung bis EUR 50.000,00", "Prämienrückerstattung: EUR 50.000,00", "Premio por sobrevivencia: R$ 50.000,00", "Eigenbeitrag: EUR 50.000,00", "Beitragsbefreiung bis EUR 50.000,00", "Beitragsrückerstattung: EUR 50.000,00"])
     assert.equal(kept(head([line]), 50000), null, line);
   assert.equal(kept(head(["Premio annuo: EUR 50.000,00"]), 50000), 50000, "Italian premio still is");
   assert.equal(kept(head(["Beitrag monatlich: EUR 50.000,00"]), 50000), 50000, "Beitrag still is");
+  assert.equal(kept(head(["Jahresprämie: EUR 50.000,00"]), 50000), 50000, "Jahresprämie still is");
   assert.equal(kept(head(["Prima: USD 50,000.00"]), 50000), 50000, "Spanish 'Prima:' still is");
   assert.equal(kept(head(["Prima total a pagar USD 50,000.00"]), 50000), 50000, "Spanish 'Prima total' still is");
 });

@@ -786,8 +786,9 @@ const feePremiumLine = (line: string, amount?: number) => {
  * benefits and refunds that share those words: Spanish "prima" counts only as "Prima:" or "Prima mensual/anual/neta/total…",
  * never Italian "prima" ("first", "before": "Prima diagnosi", "prima del ricovero"), "Prêmio por sobrevivência" (a
  * survival payout), "Leistungsprämie", "Eigenbeitrag" (own share), "Beitragsbefreiung" (waiver of premium) and
- * "Beitragsrückerstattung" (premium refund) (Critic and TE2 on #1178). */
-const PAYING_LINE = /premium|contribution|payable|payment|paid|total|amount\s+due|giro|instal|보험료|납입|保険料|保费|保費|pr[êé]mio(?!\s+(?:por|de)\s+sobreviv)|premio|\bprimas?(?:\s+(?:mensual|anual|neta|total|semestral|trimestral|[úu]nica|a\s+pagar)\b|\s*:)|mensalidade|cotisation|(?<!leistungs)pr[äa]mie|(?<!eigen)beitrag(?!s?befreiung|s?r[üu]ckerstattung|sfrei)/i;
+ * "Beitragsrückerstattung" (premium refund), and their Swiss and Austrian forms "Prämienbefreiung", "Prämienrückerstattung"
+ * (Critic and TE2 on #1178). */
+const PAYING_LINE = /premium|contribution|payable|payment|paid|total|amount\s+due|giro|instal|보험료|납입|保険料|保费|保費|pr[êé]mio(?!\s+(?:por|de)\s+sobreviv)|premio(?!\s+(?:por|de)\s+sobreviv)|\bprimas?(?:\s+(?:mensual|anual|neta|total|semestral|trimestral|[úu]nica|a\s+pagar)\b|\s*:)|mensalidade|cotisation|(?<!leistungs)pr[äa]mie(?!n?(?:befreiung|r[üu]ckerstattung|frei))|(?<!eigen)beitrag(?!s?befreiung|s?r[üu]ckerstattung|sfrei)/i;
 /** A line of a premium table whose heading alone says "premium" ("Premium table (annual):" then "Basic plan BasicCare: SGD
  * 310"; TE2 #954). The heading is within the three lines above, prints no figure, ends with a colon or is short (eight words
  * at most), and is not about a waiver, a rate or a benefit ("Premium Waiver Benefit", "Premium rates"); every line between
