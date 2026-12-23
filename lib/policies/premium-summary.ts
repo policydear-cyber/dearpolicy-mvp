@@ -29,6 +29,7 @@ import { loadPolicyInventory, normalizedIdentifier } from "@/lib/policies/invent
 import { householdCurrencyOf } from "@/lib/household/currency";
 import { HOUSEHOLD_CURRENCY_NOTE, currenciesNamed, householdCurrencyPages } from "@/lib/documents/household-currency";
 import type { ClaimPerson } from "@/lib/claims/person";
+import { rolePremiumPayer } from "@/lib/policies/role-premium-payer";
 import { isPaymentRecord, receiptsOfSchedulePremiums, type ReceiptRecord } from "@/lib/policies/receipt-premium";
 
 export type PremiumRecordRow = { id: string; policy_id: string | null; family_member_id: string | null; insurer: string | null; product_name: string | null; policy_number: string | null;
@@ -830,7 +831,7 @@ type FiledPremium = { member_id: string; doc_id: string | null; policy_id_text: 
 /** A document's printed lapse, with every premium record of the account read from that document (all people's, so a
  * family statement's lapse is matched against the whole file, not one person's share of it: TE2 #965). */
 type DocumentLapse = { lapse: PrintedLapse; records: { id: string; number: string | null; page: number | null; product: string | null }[] };
-export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]>; lapsed?: Promise<Map<string, DocumentLapse>>; paidUp?: Promise<Map<string, DocumentLapse>>; employerPaid?: Promise<Map<string, string>>;
+export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]>; lapsed?: Promise<Map<string, DocumentLapse>>; paidUp?: Promise<Map<string, DocumentLapse>>; employerPaid?: Promise<Map<string, string>>; rolePriced?: Promise<Map<string, string>>;
   pointedPages?: Promise<Map<string, { page_number: number; text: string }[]>>; premiumPapers?: Promise<{ id: string; policy_number: string | null; insurer: string | null }[]>;
   pageCounts?: Promise<Map<string, { page_number: number; text: string }[]>>;
   /** The household's "I didn't renew it" answers, every person's: one read for the household. */
@@ -869,6 +870,17 @@ async function employerPaidDocuments(accountId: string): Promise<Map<string, str
   const byDoc = new Map<string, string[]>();
   for (const p of pages.rows) byDoc.set(p.policy_id, [...(byDoc.get(p.policy_id) ?? []), p.text]);
   return new Map([...byDoc].map(([id, texts]) => [id, premiumPayer(texts.join("\n"))] as const).filter((x): x is [string, string] => !!x[1]));
+}
+/** The household's documents with a line pricing the employee's (member's, staff's) own premium, each with its whole text:
+ * rolePremiumPayer reads them for the person asked about. One query for the household. */
+async function rolePricedDocuments(accountId: string): Promise<Map<string, string>> {
+  const pages = await query<{ policy_id: string; text: string }>(
+    `SELECT policy_id::text AS policy_id,text FROM policy_pages
+      WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* '(employee|member|staff)(''s)?[[:space:]]+(own[[:space:]]+)?premium')
+      ORDER BY policy_id,page_number`, [accountId]);
+  const byDoc = new Map<string, string[]>();
+  for (const p of pages.rows) byDoc.set(p.policy_id, [...(byDoc.get(p.policy_id) ?? []), p.text]);
+  return new Map([...byDoc].map(([id, texts]) => [id, texts.join("\n")] as const));
 }
 /** The household's whole premium papers (receipts, renewal notices and statements), each with every page on file. */
 async function premiumPapers(accountId: string): Promise<{ id: string; policy_number: string | null; insurer: string | null }[]> {
@@ -1019,6 +1031,10 @@ async function countedScheduleRecords(accountId: string): Promise<(ReceiptRecord
   });
 }
 export async function summarisePremiums(accountId: string, member: ClaimPerson, tableIn?: { covers: TablePremiumCover[]; today: number; waiting?: ReadonlySet<string> }, memo?: PremiumSummaryMemo): Promise<PremiumSummary> {
+  // Who a document says pays the premium; or, on a certificate pricing each role on its own line, that the employer pays this
+  // person's own premium as the employee (lib/policies/role-premium-payer.ts, TE2 round 116 #2).
+  const ownNames = [member.display_name, member.preferred_name].filter((n): n is string => !!n?.trim());
+  const payerFor = (text: string) => premiumPayer(text) ?? rolePremiumPayer(text, ownNames);
   // A policy the household said it didn't renew (Home's "I didn't renew it", DC 19 Nov) has ended: its premium is no longer
   // a cost, as Home and Life stages already drop its cover (TE2 round 107 #1: an endowment that matured in 2016 still
   // counted S$1,200 a year). Its premium records stay listed under Payment records.
@@ -1087,7 +1103,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     const docs = await query<{ id: string; insurer: string | null; policy_number: string | null; expiry: string | null; document_role: string | null }>(`SELECT p.id::text AS id,p.insurer,p.policy_number,p.renewal_or_expiry_date::text AS expiry,p.document_role FROM policies p WHERE p.account_id=$1 AND p.id::text=ANY($2::text[]) AND ${activePredicate("p")} AND p.superseded_at IS NULL`, [accountId, ids]);
     const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) ORDER BY page_number`, [accountId, ids]);
     documents = new Map(docs.rows.map((d) => [d.id, { insurer: d.insurer, policyNumber: d.policy_number, role: d.document_role,
-      ...payerOf(premiumPayer(pages.rows.filter((p) => p.policy_id === d.id).map((p) => p.text).join("\n"))),
+      ...payerOf(payerFor(pages.rows.filter((p) => p.policy_id === d.id).map((p) => p.text).join("\n"))),
       endedPages: pages.rows.filter((p) => p.policy_id === d.id && ENDED_WORDS.test(p.text)).map((p) => p.page_number),
       ...(printedPaidUp(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text }))) ? { paidUp: true } : {}),
       lapsedOrEnded: ["lapsed"].includes(printedStatus(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text })), d.expiry, todayIso).state) }]));
@@ -1163,7 +1179,10 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
       return all.some((i) => (i.policy_id && ids.has(i.policy_id)) || (normalizedIdentifier(i.policy_number) && numbers.has(normalizedIdentifier(i.policy_number))));
     };
     const unreadIds = [...new Set(inventory.contracts.filter((c) => !hasPremium(c)).flatMap((c) => c.documents.map((d) => d.id)).filter((id) => !documents.has(id)))];
-    const employerPaidOwn = unreadIds.length ? await (memo ? (memo.employerPaid ??= employerPaidDocuments(accountId)) : employerPaidDocuments(accountId)) : new Map<string, string>();
+    const employerPaidOwn = unreadIds.length ? new Map(await (memo ? (memo.employerPaid ??= employerPaidDocuments(accountId)) : employerPaidDocuments(accountId))) : new Map<string, string>();
+    // ...and the documents that price the employee's own premium on its own line, read for this person (one household read).
+    if (unreadIds.length) for (const [id, text] of await (memo ? (memo.rolePriced ??= rolePricedDocuments(accountId)) : rolePricedDocuments(accountId)))
+      if (!employerPaidOwn.has(id) && rolePremiumPayer(text, ownNames)) employerPaidOwn.set(id, "employer");
     const employerPays = (id: string) => documents.has(id) ? !!documents.get(id)?.employerPaid : employerPaidOwn.has(id);
     const payerOfDoc = (id: string) => documents.has(id) ? documents.get(id)?.payer ?? "employer" : employerPaidOwn.get(id) ?? "employer";
     // A premium the benefit table read from a document but could not count (no printed currency or frequency, maybe
