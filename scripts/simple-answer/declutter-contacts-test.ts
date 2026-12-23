@@ -270,7 +270,13 @@ async function main() {
       "Make sure the premiums are paid so that the policy remains in force.",
       "Claims are paid if the policy is in force. Send the form within 30 days.",
       "Ask the insurer whether the policy is in force within 30 days of the accident.",
-      "Check whether the policy is in force, and send the claim form."];
+      "Check whether the policy is in force, and send the claim form.",
+      "Check whether the policy is in force and send the claim form.",
+      "Check whether the policy is in force and the premium is paid up to date.",
+      "Ask whether the policy is in force and if the claim is covered.",
+      "Ask whether your policy is in force or whether the rider was cancelled.",
+      "Contact the insurer to ask if the rider is still active and send the form",
+      "Check whether the policy is still in force. Otherwise the claim fails."];
     const d = { nextSteps: [...kept] };
     assert.deepEqual(withoutInForceCheck(d, "Can I claim for my broken arm?"), []);
     assert.deepEqual(d.nextSteps, kept);
