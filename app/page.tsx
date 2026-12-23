@@ -23,7 +23,7 @@ import { uploadedFor } from "@/lib/policies/uploaded-for";
 import { waitingForPerson } from "@/lib/home/waiting-for-person";
 import { useLockedUploads } from "@/components/unread-uploads";
 
-type Member={id:string;display_name:string;relationship:string;policy_count:number;cover_count?:number;application_count?:number};
+type Member={id:string;display_name:string;preferred_name?:string|null;relationship:string;policy_count:number;cover_count?:number;application_count?:number};
 type Coverage={category:string;status:"covered"|"on_file"|"not_covered";startsText?:string;reviewRequired:boolean;amount:number|null;displayAmount:string|null;currency:string|null;count:number;policyNames:string[];sources?:string[];derived:boolean;parts?:TilePart[]|null;known?:KnownSum|null;planNote?:string|null;onFileDocuments?:string[]};
 type TilePart={name:string;amount:number|null;currency:string|null;accelerates?:boolean;conditional?:boolean;period?:string|null;noFigure?:boolean};
 type KnownSum={amount:number;currency:string;without:string[];otherTile?:string[]};
@@ -103,7 +103,8 @@ export default function DashboardPage(){
  // Asked once, on the Home of the person it was uploaded for, or else the Home the household opens on, and on an empty
  // person's Home, where it may be theirs (TE2 round 70 #5).
  const unclaimedHere=unclaimedOnHome(data?.unclaimed??[],data?.family??[],active?.id,personEmpty);
- const name=active?.display_name??null;
+ // The name the household calls them (Family "goes by"), as Life stages and chat do; the person picker keeps the full name (TE2 round 100 #4).
+ const name=active?(active.preferred_name?.trim()||active.display_name):null;
  const covered=(data?.coverages??[]).filter(c=>c.status==="covered");
  const people=<section className="member-strip"><div className="member-pills" role="group" aria-label="Whose cover">{data?.family?.map((m,i)=><button key={m.id} data-person={i%4} aria-pressed={m.id===(active?.id??activeId)} className={`member-pill ${m.id===(active?.id??activeId)?"active":""}`} onClick={()=>choose(m.id)}><span className="member-dot">{m.display_name.slice(0,1).toUpperCase()}</span><span><b>{m.display_name}</b>{role==="member"&&m.relationship==="self"?<small className="as-written">Household owner</small>:<small>{m.relationship}</small>}</span></button>)}{canManage&&<Link className="member-pill add" href="/family"><Icon name="plus"/> Add person</Link>}</div></section>;
  // Uploads made but none read: the note and steps below say what to do, so the hero doesn't ask for a third upload (new-household score round 6).
