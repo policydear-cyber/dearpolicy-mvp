@@ -172,6 +172,7 @@ function termWords(t: string): string {
   return /^\d+$/.test(t.trim()) ? `Term: ${t.trim()} (the document gives no unit)` : `Term as printed: ${t}`;
 }
 function endWords(p: LifePolicy): string {
+  if (!p.endsOn && p.lapsed) return `${p.lapsed}, as printed`;
   if (!p.endsOn && p.lifeTerm) return `${p.lifeTerm}, as printed`;
   if (!p.endsOn && p.renewsYearly) return `${p.renewsYearly}, as printed`;
   if (!p.endsOn) return p.state === "renewed" ? "Renewed; new end date not printed" : "End not printed";
