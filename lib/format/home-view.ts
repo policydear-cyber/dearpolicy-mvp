@@ -40,3 +40,12 @@ export function personNotRead(name: string, count: number, failed: number, locke
   return { locked: false, title: `${docs} ${failed >= count ? "couldn’t be read" : one ? "wasn’t fully read" : "weren’t fully read"}.`,
     step: `${canManage ? "Upload" : "The household owner can upload"} a clearer copy, or another policy schedule or certificate that names ${name}.` };
 }
+
+/** One person's empty Home while PDFs uploaded for no one wait for their password: whose they are can't be told until they
+ * are read, so they may be this person's (TE2 round 76 #5). Never says they are. Null when none. */
+export function lockedUnownedLine(name: string, locked: number, canManage = true): { text: string; step: string } | null {
+  if (!(locked > 0)) return null;
+  const one = locked === 1;
+  return { text: `${one ? "One PDF" : `${locked} PDFs`} on file ${one ? "needs its password" : "need their passwords"}. ${one ? "It" : "They"} may be ${name}’s.`,
+    step: `${canManage ? "Enter" : "The household owner can enter"} ${one ? "it" : "them"} on Documents.` };
+}

@@ -311,7 +311,11 @@ export async function GET(request:NextRequest){
   // A "Not sure" upload nobody is linked to is no one's, so no person's count holds it. One whose reading failed or
   // stalled is not in "Say whose" (ready documents only) either: name it once for the household so it never vanishes.
   const claimable=new Set(unclaimedRows.rows.map((r)=>String(r.id)));
-  const unowned=(await unownedNotFullyRead(accountId,tableDocuments)).ids.filter((id)=>!claimable.has(id)).length;
+  const unownedRead=await unownedNotFullyRead(accountId,tableDocuments);
+  const unowned=unownedRead.ids.filter((id)=>!claimable.has(id)).length;
+  // Of those, PDFs waiting only for their password (never claimable: their reading failed). A person with nothing on file
+  // is told one may be theirs, never "No policy document… Upload" alone (TE2 round 76 #5).
+  const unownedLocked=Math.min(unownedRead.locked??0,unowned);
   if(unowned>0)reminders.push({kind:"coverage",title:unowned===1?"An upload was not fully read":"Some uploads were not fully read",detail:`${unowned===1?"One document":`${unowned} documents`} you uploaded without choosing a person could not be fully read, so nothing in ${unowned===1?"it":"them"} is used yet. Documents shows what to do.`,href:"/policies"});
   // Documents with details not matched to their page, in the words Documents uses. One already named as not fully read is not named twice.
   const unconfirmed=Number(q.needs_review)>0?(await query<{id:string}>(`SELECT DISTINCT p.id::text AS id FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND p.superseded_at IS NULL AND ${OWNED_BY_MEMBER("$2",await readingCacheReady())} AND p.needs_review`,[accountId,active.id])).rows.filter((r)=>!notRead.ids.includes(r.id)).length:0;
@@ -332,7 +336,7 @@ export async function GET(request:NextRequest){
   const uploadsNotRead=empty?(await householdNotFullyRead(accountId,tableDocuments)).ids.filter((id)=>!claimable.has(id)).length:unowned;
 
   // ID numbers in document names and notes are masked as chat masks them; ids are left as stored.
-  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,gapsPending:notRead.coverUnknown>0,lapseNotices,unclaimed:unclaimed.rows,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
+  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,gapsPending:notRead.coverUnknown>0,lapseNotices,unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
  }catch(error){
   const authResponse=routeErrorResponse(error);
   if(authResponse.status===500)return NextResponse.json({error:"Dashboard error"},{status:500});
