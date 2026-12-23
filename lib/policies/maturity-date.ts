@@ -28,3 +28,14 @@ export function printedMaturityOn(texts: string[], iso: string | null | undefine
   }
   return false;
 }
+
+/** Whether a cover read from one of a policy's documents has its maturity date, as checked against the page (check.ts
+ * termDates: on the cover's own quote or on a page line naming maturity), on the policy's printed last day. Life stages
+ * already says such a plan "matures" then, so Home says the same, never "Cover until" beside it (live recheck 23 Dec of
+ * #1243: one plan said "Matures on" on Home, another that Life stages showed maturing said "Cover until"). `dayOf` reads
+ * a printed date as a day count. Pure. */
+export function coverMaturesOn(covers: { documentId: string; maturityDate?: string | null }[], documentIds: string[], iso: string | null | undefined,
+  dayOf: (text: string | null | undefined) => number | null): boolean {
+  const end = dayOf(iso);
+  return end != null && covers.some((c) => documentIds.includes(c.documentId) && !!c.maturityDate && dayOf(c.maturityDate) === end);
+}

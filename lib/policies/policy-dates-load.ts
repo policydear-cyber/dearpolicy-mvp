@@ -1,4 +1,4 @@
-import { printedMaturityOn } from "@/lib/policies/maturity-date";
+import { coverMaturesOn, printedMaturityOn } from "@/lib/policies/maturity-date";
 import { createHash } from "node:crypto";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
@@ -128,6 +128,12 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
       if (!p.endsOn || (p.state !== "until" && p.state !== "ends_soon")) continue;
       if (printedMaturityOn(pages.filter((r) => p.documentIds.includes(r.policy_id)).map((r) => r.text), p.endsOn)) p.maturesOnEnd = true;
     }
+  }
+  // Or a cover of the policy has its checked maturity date on that last day: Life stages says it matures then, so Home does.
+  const maturing = (table?.covers ?? []).map((c) => ({ documentId: c.source.documentId, maturityDate: c.maturityDate ?? null }));
+  for (const p of policies) {
+    if (p.maturesOnEnd || !p.endsOn || (p.state !== "until" && p.state !== "ends_soon")) continue;
+    if (coverMaturesOn(maturing, p.documentIds, p.endsOn, dayOf)) p.maturesOnEnd = true;
   }
   return { memberId: member.id, policies, answersReady: await notRenewedReady(), contractKeys, table, inForceDoc: inForceDocumentIds(table?.covers, datedCovers),
     name: member.preferred_name?.trim() || member.display_name, displayName: member.display_name, dateOfBirth: member.date_of_birth ?? null };
