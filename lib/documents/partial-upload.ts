@@ -2,12 +2,15 @@
  * policy number and no one's cover, and nothing told the household why (TE2 round 54 #1: Aiko's shield limit showed
  * nowhere). The card says once which part it is and to upload the whole document. Only for a document that is nobody's
  * own cover: a complete schedule that starts on its own page 1 never says this. Pure. */
+import { OF_WORD, PAGE_WORD } from "@/lib/documents/page-of";
+
 export type PartialPage = { page: number; of: number };
 
 /** Postgres pattern for the first page footer or header "Page N of M" / "Page N/M" a page prints (used with
  * regexp_match(..., 'i')): it ends its line ("Marlowe Shield Plus | Page 2 of 4"), and the line is no contents entry or
- * cross-reference ("Definitions ........ Page 5 of 40", "see page 3 of 12"; Critic on PR 1065). */
-export const PAGE_MARK_SQL = "(?:^|\\n)(?![^\\n]*(?:\\.\\.|\\m(?:see|read|refer|contents|continued)\\M))[^\\n]*?\\mpage[ \\t]+(\\d{1,3})[ \\t]*(?:of|/)[ \\t]*(\\d{1,3})[ \\t\\r]*(?:\\n|$)";
+ * cross-reference ("Definitions ........ Page 5 of 40", "see page 3 of 12", "véase página 3 de 12"; Critic on PR 1065). Page and
+ * "of" in the languages of lib/documents/page-of.ts ("Página 2 de 4", "Seite 2 von 4"; TE2 round 77 #3). */
+export const PAGE_MARK_SQL = "(?:^|\\n)(?![^\\n]*(?:\\.\\.|\\m(?:see|read|refer|contents|continued|ver|v[ée]ase|consulte|voir|siehe|vedi|lihat|zie)\\M))[^\\n]*?\\m" + PAGE_WORD + "[ \\t]+(\\d{1,3})[ \\t]*(?:" + OF_WORD + "|/)[ \\t]*(\\d{1,3})[ \\t\\r]*(?:\\n|$)";
 
 export function partialPage(mark: readonly (string | null)[] | null | undefined, personalCoverConfirmed: boolean): PartialPage | null {
   if (personalCoverConfirmed || !mark || mark.length < 2) return null;

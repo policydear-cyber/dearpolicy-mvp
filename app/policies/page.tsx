@@ -655,7 +655,7 @@ export default function PoliciesPage() {
   useEffect(() => { if (chosenEmpty) setFilter("all"); }, [chosenEmpty]);
   const shown = forPerson.filter((p) => view === "all" || view === "personal" && documentFilter(p) === "personal" || view === "reference" && documentFilter(p) === "reference" || view === "attention" && needsALook(p) || false);
   // The first card shown that says "Read in part": it carries the whole next step; later ones carry the part that differs.
-  const firstReadInPartId = shown.find((p) => p.processing_status === "ready" && !isProcessing(p) && readInPartAdvice(p.processing_message))?.id ?? null;
+  const firstReadInPartId = shown.find((p) => p.processing_status === "ready" && !isProcessing(p) && readInPartAdvice(p.processing_message)?.next)?.id ?? null;
 
 
   return <div className="page">
@@ -785,7 +785,7 @@ export default function PoliciesPage() {
             return <>
               {missing && <div className="accuracy-warning" data-testid="pages-not-read"><b>{missing.title}</b><span>{missing.what}</span><small>{canManage ? missing.next : OWNER_NEXT}</small>{readAgainButton}</div>}
               {unread && <div className="accuracy-warning" data-testid="pages-not-read-yet"><b>{unread.title}</b><span>{unread.what}</span><small>{canManage ? unread.next : OWNER_NEXT}</small>{!missing && readAgainButton}</div>}
-              {part && <div className="accuracy-warning compact partial" data-testid="read-in-part"><span>{part.what}</span><details className="warning-next" open={policy.id === firstReadInPartId}><summary>What can I do?</summary><small>{canManage ? (policy.id === firstReadInPartId ? part.next : part.again) : OWNER_NEXT}</small></details></div>}
+              {part && <div className="accuracy-warning compact partial" data-testid="read-in-part"><span>{part.what}</span>{part.next && <details className="warning-next" open={policy.id === firstReadInPartId}><summary>What can I do?</summary><small>{canManage ? (policy.id === firstReadInPartId ? part.next : part.again) : OWNER_NEXT}</small></details>}</div>}
               {(() => { const original = policy.copy_of && policy.processing_status === "ready" && !processing ? policies.find((p) => p.id === policy.copy_of) : null; if (!original) return null; const line = copyOfLine(canManage);
                 return <div className="accuracy-warning compact" data-testid="copy-of"><span>{line.before}<a href={`#doc-${original.id}`}>{documentName(original)}</a>{line.after}</span></div>; })()}
               {!policy.personal_coverage_confirmed && policy.partial_page && policy.processing_status === "ready" && !processing && <div className="accuracy-warning compact partial" data-testid="partial-page"><span>{partialPageLine(policy.partial_page, canManage)}</span></div>}

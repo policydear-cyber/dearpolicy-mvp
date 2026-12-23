@@ -219,7 +219,7 @@ test("Benefits and Coverage pages: what documents establish, source collapsed, n
     assert.ok(!advice.again.includes("Everything else in it is used"));
     assert.match(advice.again, /upload it, and once it shows as read, delete this one\.$/, "a later card still names the next step that can work");
     const policies = read("app/policies/page.tsx");
-    assert.match(policies, /const firstReadInPartId = shown\.find\(\(p\) => p\.processing_status === "ready" && !isProcessing\(p\) && readInPartAdvice\(p\.processing_message\)\)\?\.id \?\? null;/);
+    assert.match(policies, /const firstReadInPartId = shown\.find\(\(p\) => p\.processing_status === "ready" && !isProcessing\(p\) && readInPartAdvice\(p\.processing_message\)\?\.next\)\?\.id \?\? null;/, "the first card that has a next step");
     assert.match(policies, /\{canManage \? \(policy\.id === firstReadInPartId \? part\.next : part\.again\) : OWNER_NEXT\}/);
     assert.match(policies, /<details className="warning-next" open=\{policy\.id === firstReadInPartId\}><summary>What can I do\?/, "the first card shows the next step open; later cards keep it one tap away");
   }

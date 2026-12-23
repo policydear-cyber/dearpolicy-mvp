@@ -1,4 +1,5 @@
 import { unverifiedPrinted as unverifiedPrintedOf } from "@/lib/documents/worked-out-share";
+import { indexUnitOf, indexUnitSentence } from "@/lib/documents/index-unit";
 import { POLICY_PROCESSING_FAILED_MESSAGE, recordProcessingFailure } from "@/lib/diagnostics/processing-failures";
 import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementHoldsCover, bundleSegments, mendOcrRows, printedOrder, printsPolicyNumber, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
 import { DOCUMENT_READ_IN_PART_MESSAGE, DOCUMENT_READ_IN_PART_FINAL_MESSAGE, DOCUMENT_READING_FAILED_MESSAGE, INCOMPLETE_PDF_MESSAGE, UNREADABLE_PHOTO_MESSAGE, DOCUMENT_READING_RETRY_MESSAGE, DOCUMENT_READING_SERVICE_MESSAGE, TemporaryProcessingError, isQuotaOrSpendStop, noPagesProblem, quotaStopReason, UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_DOCUMENT_MESSAGE, USER_ACTIONABLE_PROCESSING_ERRORS, UserActionableProcessingError, unreadablePagesNote, notReadPagesNote, withPageNotes } from "@/lib/documents/processing-errors";
@@ -167,6 +168,12 @@ async function scheduleDeferredRead(args: ProcessPolicyArgs): Promise<boolean> {
  * ("S$48,750 a year"), or a US-dollar premium relabelled S$, never becomes the
  * household's premium. OCR's usual misreadings of "S$" ("$$", "5$", "SS") and
  * a decimal comma count as printed. */
+// A figure then "x" is a count only when another money figure follows ("10x de R$ 241,80", "10 x R$ 241,80"); before a bare
+// count ("R$ 89,50 x 12", "450 × 12") the figure is the amount (TE2 on #1183). The figure must end first: "12.00 months" is
+// a count too (Critic on #1183).
+/** The number after a multiplier ("x 12", "× 12") is a count, never the amount. */
+const AFTER_MULTIPLIER = String.raw`(?<![\s\d][x×]\s?)`;
+const NOT_A_COUNT = String.raw`(?![.,]\d)(?!\s?(?:[x×]\s?(?:de\s+|of\s+)?(?:R\$|S\$|US\$|\$|€|£|¥|₹|[A-Z]{3}\b)|times\b|vezes\b|parcelas?\b|presta[çc](?:ão|ões)\b|cuotas?\b|pagos\b|instal(?:l)?ments?\b|months?\b|meses\b|mes\b|years?\b|anos?\b|años?\b|days?\b|dias?\b|días?\b|%))`;
 export function premiumPrinted(amount: number | null, currency: string | null, text: string, bareFigure = true): boolean {
   if (amount == null || !Number.isFinite(amount) || amount <= 0) return false;
   const flat = text.replace(/\s+/g, " ");
@@ -181,7 +188,9 @@ export function premiumPrinted(amount: number | null, currency: string | null, t
   // also deals in US dollars.
   // Never the tail of a space-grouped figure: a reading of 245.80 is not printed by "R1 245,80" (TE2 on #1157). A figure
   // after another figure with cents ("31.44 181.44", lines of a premium table run together) is not a group's tail.
-  if (bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp("(?<![\\d.,])(?<!(?<![\\d.,])\\d{1,3} )" + digits + tail + "(?![\\d])").test(flat)) return true;
+  // A bare figure is never a count: of instalments ("em 10x de R$ 241,80", "12 parcelas", "6 cuotas"), of times, months,
+  // years or days, or a percentage (TE2 round 76: "10x" vouched for a premium of 10).
+  if (bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp("(?<![\\d.,])(?<!(?<![\\d.,])\\d{1,3} )" + AFTER_MULTIPLIER + digits + tail + "(?![\\d])" + NOT_A_COUNT, "i").test(flat)) return true;
   // Thousands grouped by spaces ("R1 245,80", "R 4 380.00", "1 245,80 EUR"; TE2 on #1157): right after a currency mark that
   // is the premium's own currency (never "USD 1 245,80" or "S$1 245,80" for another currency's premium: round 7), or, as a
   // bare figure under the same rule as above, after a colon, "=" or "(" or at the start; never after a word or a number
@@ -198,7 +207,7 @@ export function premiumPrinted(amount: number | null, currency: string | null, t
   };
   for (const hit of flat.matchAll(new RegExp(String.raw`(?<![A-Za-z$])(US ?\$|[A-Z]{1,2}\$|\$|R|Rs\.?|RM|Rp|[A-Z]{3}|[€£¥₹₱฿₩]) ?` + spaced, "g")))
     if (markCode(hit[1]).includes(want)) return true;
-  return bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp(String.raw`(?:^|[:=(]) ?` + spaced).test(flat);
+  return bareFigure && !usd && !/\bUS\$|\bUSD\b/i.test(flat) && new RegExp(String.raw`(?:^|[:=(]) ?` + spaced + NOT_A_COUNT, "i").test(flat);
 }
 /** Why a document's own printed premium is the household's current premium, or null when it is not one.
  * "personal": a personal schedule or certificate that confirms the insured's cover.
@@ -1106,6 +1115,11 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // flag the document "Some details not used yet" (lib/documents/worked-out-share.ts): the message, the review flag and
     // its reason count only amounts a page should print. The line itself stays unconfirmed, as before.
     const unverifiedPrinted = unverifiedPrintedOf(extraction.insuredPeople.flatMap((p) => p.coverages));
+    // An amount printed in an inflation-linked unit (UDIs, UF, UVR, UVA) is printed plainly, just not in money: it stays
+    // unconfirmed, but the household is told that, not that it "could not be checked" with a re-read that cannot help
+    // (lib/documents/index-unit.ts).
+    const indexUnits = extraction.insuredPeople.flatMap((p) => p.coverages).filter((c) => !c.evidenceVerified).map((c) => indexUnitOf(c)).filter((u): u is string => Boolean(u));
+    const uncheckable = Math.max(0, unverifiedPrinted - indexUnits.length);
     const unmatched = detected.filter((d) => !d.matchedMemberId && !dismissed.has(nameKey(d.name))).length;
     const unchecked = pages.filter((p) => p.unchecked).map((p) => p.pageNumber), partChecked = pages.filter((p) => p.partChecked).map((p) => p.pageNumber);
     const needsReview = Boolean((extraction.personalCoverageConfirmed && (unmatched > 0 || unverifiedPrinted > 0 || uploadProfileLinks.length > 0)) || namedNobodyPrinted || unchecked.length || partChecked.length);
@@ -1275,7 +1289,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       [args.policyId, args.accountId, readInPart
         ? withPageNotes(retryScheduled ? DOCUMENT_READ_IN_PART_MESSAGE : DOCUMENT_READ_IN_PART_FINAL_MESSAGE, [uncheckedPagesNote(pages.filter((p) => p.unchecked).map((p) => p.pageNumber), pages.filter((p) => p.partChecked).map((p) => p.pageNumber)), unreadableNote, readyNote(extraction, pages, messyNotes)])
         : [uncheckedPagesNote(pages.filter((p) => p.unchecked).map((p) => p.pageNumber), pages.filter((p) => p.partChecked).map((p) => p.pageNumber)) ?? (extraction.personalCoverageConfirmed && unverifiedPrinted
-        ? `Read in part. ${unverifiedPrinted} cover amount${unverifiedPrinted === 1 ? "" : "s"} could not be checked word for word against the document's pages, so ${unverifiedPrinted === 1 ? "it is" : "they are"} not shown as confirmed.` : "Ready."), unreadableNote, readyNote(extraction, pages, messyNotes)].filter(Boolean).join(" ")],
+        ? ["Read in part.", uncheckable ? `${uncheckable} cover amount${uncheckable === 1 ? "" : "s"} could not be checked word for word against the document's pages, so ${uncheckable === 1 ? "it is" : "they are"} not shown as confirmed.` : null, indexUnits.length ? indexUnitSentence(indexUnits.length, indexUnits) : null].filter(Boolean).join(" ") : "Ready."), unreadableNote, readyNote(extraction, pages, messyNotes)].filter(Boolean).join(" ")],
     );
     if (readInPart) {
       await query(

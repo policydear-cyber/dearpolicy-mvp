@@ -25,7 +25,8 @@ export function asksReread(card: RereadCard): boolean {
   const message = card.processing_message;
   const pending = coverReadingPending(message);
   if (unreadablePagesAdvice(message) || notReadPagesAdvice(message) || (pending && /Read again/.test(pending.next))) return false;
-  if (readInPartAdvice(message)) return true;
+  // Amounts printed in an inflation-linked unit have no next step: reading again cannot change the unit (r77 #4).
+  if (readInPartAdvice(message)?.next) return true;
   const b = card.benefits;
   const benefitsEnded = !!b && (b.state === "failed" || b.state === "backed_off");
   if (benefitsEnded && !!b.reason && /Read again/.test(b.reason)) return true;
