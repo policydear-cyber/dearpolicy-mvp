@@ -220,6 +220,8 @@ jobs:
         run: npm run documents:premium-heading-test
       - name: A locked or unreadable document with no known name is not listed as "Document."
         run: npm run documents:bare-name-test
+      - name: Inflation-linked unit note
+        run: npm run documents:index-unit-test
       - name: Buddhist-era dates are read as their common-era dates
         run: npm run documents:buddhist-era-dates-test
       - name: Japanese and Minguo era dates are read as their common-era dates

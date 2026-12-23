@@ -130,6 +130,8 @@ const NUMBERS = String.raw`\d{1,4}(?:(?:, | and )\d{1,4})*`;
 const WHOLE = new RegExp(String.raw`^Pages? ${NUMBERS} could not be checked: a second reading from the page image did not agree with (?:its|their) text, so no amount on (?:it|them) is used\.$`);
 /** The note a document read before page checks existed carries (lib/rag/ingest.ts): how many cover amounts, no pages. */
 const COUNT = new RegExp(String.raw`^\d{1,4} cover amounts? could not be checked word for word against the document's pages, so (?:it is|they are) not shown as confirmed\.$`);
+/** Cover amounts printed in an inflation-linked unit (lib/documents/index-unit.ts indexUnitSentence): nothing to fix. */
+const UNIT_NOTE = /^\d{1,4} cover amounts? (?:is|are) printed in (?:UDIs|UF|UVR|UVA)(?: and (?:UDIs|UF|UVR|UVA))*, an inflation-linked unit rather than a currency, so (?:it is|they are) not shown as (?:an amount|amounts)\.$/;
 const PART = new RegExp(String.raw`^Some amounts on pages? ${NUMBERS} could not be checked against the page image, so they are shown as not checked and not used; the rest of (?:that page|those pages) agreed and is used\.$`);
 /** The notes above are written in the reader's words ("the page image"); a household is shown them in its own: which
  * amounts are confirmed against the page itself and which are left out. Same facts, same pages, no other change. */
@@ -145,9 +147,12 @@ export function readInPartAdvice(message: string | null | undefined): ReadInPart
   if (!/^Read in part\b/.test(text)) return null;
   // The note leads the stored message; other notes may follow it (an unreadable page, sideways pages), and are shown
   // elsewhere. Only the leading sentences that are this note, word for word, are shown (TE pr217 B1-B5).
-  const sentences = text.replace(/^Read in part\.\s*/, "").split(/(?<=\.)\s+(?=\p{Lu})/u).filter(Boolean);
+  const sentences = text.replace(/^Read in part\.\s*/, "").split(/(?<=\.)\s+(?=[\p{Lu}\d])/u).filter(Boolean);
   const known: string[] = [];
-  for (const sentence of sentences) { if (!WHOLE.test(sentence) && !PART.test(sentence) && !COUNT.test(sentence)) break; if (!known.includes(sentence)) known.push(sentence); }
+  for (const sentence of sentences) { if (!WHOLE.test(sentence) && !PART.test(sentence) && !COUNT.test(sentence) && !UNIT_NOTE.test(sentence)) break; if (!known.includes(sentence)) known.push(sentence); }
+  // Only amounts printed in an inflation-linked unit: the page is read; reading again or another copy cannot change the
+  // unit, so there is no next step to offer (r77 #4).
+  if (known.length && known.every((sentence) => UNIT_NOTE.test(sentence))) return { what: known.join(" "), next: "", again: "" };
   return {
     what: known.length ? known.map(inYourWords).join(" ") : "Some amounts in it could not be checked against the page they came from, so they are not used.",
     next: READ_IN_PART_USED + READ_IN_PART_AGAIN,
