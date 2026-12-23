@@ -162,7 +162,13 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
   // pays all of it (TE2 round 90 #1). Only with no other MediSave or cash part printed.
   const baseAt = base == null ? -1 : lines.findIndex((l) => figure(l) === base);
   const inFull = !pair && !ofWhich && base != null && baseAt >= 0 && !medisaves.length && !cashes.length
-    && lines.slice(Math.max(0, baseAt - 2), baseAt + 3).some((l) => /\b(?:paid|payable|deducted)\s+(?:in\s+full\s+|fully\s+)(?:from|by|via|using)\s+(?:your\s+|the\s+[\w'’ ]{0,30}?)?medisave\b/i.test(l) && !/\b(?:may|can|could|if|when|unless|option\w*|choose|elect\w*)\b/i.test(l));
+    // On the premium's own line or the line right after it, naming no rider, other person or other plan, with no other
+    // premium figure printed beside it (Critic on PR 1241: "Rider paid in full from MediSave" under the basic premium).
+    && [lines[baseAt], lines[baseAt + 1] ?? ""].some((l) => /\b(?:paid|payable|deducted)\s+(?:in\s+full\s+|fully\s+)(?:from|by|via|using)\s+(?:your\s+|the\s+[\w'’ ]{0,30}?)?medisave\b/i.test(l)
+      && !/\b(?:may|can|could|if|when|unless|option\w*|choose|elect\w*)\b/i.test(l)
+      && !/\b(?:riders?|spouse|husband|wife|partner|dependants?|child(?:ren)?|son|daughter|parents?|plan\s+[A-Z0-9]|supplementary|add-?on)\b/i.test(l)
+      && (l === lines[baseAt] || figure(l) == null))
+    && !lines.slice(Math.max(0, baseAt - 2), baseAt + 3).some((l, k) => k !== Math.min(2, baseAt) && /\bpremium\b/i.test(l) && figure(l) != null && figure(l) !== base);
   const split = pair ? "of which MediSave pays S$" + money(pair.m) + " and cash S$" + money(pair.c)
     : inFull && base != null ? "of which MediSave pays S$" + money(base) + " and cash S$" + money(0)
     : ofWhichM != null && base != null && ofWhichM > 0 && ofWhichM < base ? "of which MediSave pays S$" + money(ofWhichM) : null;

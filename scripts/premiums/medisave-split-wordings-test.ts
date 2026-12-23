@@ -67,6 +67,11 @@ const stillNone: [string, string, number][] = [
   ["paid in full, far from the premium", "Annual premium S$612.00\nA\nB\nC\nPaid in full from your MediSave Account", 612],
   ["in full, but a cash part printed", "Annual premium S$612.00\nPaid in full from MediSave\nCash: S$100.00", 612],
   ["MediSave may pay", "Annual premium S$612.00\nPremiums may be paid in full from MediSave", 612],
+  // Critic on PR 1241: "paid in full" said of a rider, another plan or another person is not this premium's split.
+  ["a rider paid in full", "Basic premium: S$612.00\nRider premium: S$150.00\nRider paid in full from MediSave", 612],
+  ["another plan paid in full", "Plan A annual premium S$612.00\nPlan B annual premium S$900.00\nPlan B paid in full from your MediSave", 612],
+  ["a spouse's premium", "Annual premium S$612.00\nSpouse's premium paid in full from MediSave", 612],
+  ["two lines below", "Annual premium S$612.00\nPolicy No: X1\nPaid in full from MediSave", 612],
 ];
 for (const [name, text, read] of stillNone) assert.equal(printedPremiumTable(text, read).split, null, name);
 console.log(`medisave-split-wordings-test: ${split.length + none.length + whole.length + stillNone.length} passed`);
