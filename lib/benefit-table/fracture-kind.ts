@@ -100,22 +100,36 @@ export function kindSettled(messages: string[], members: string[] = []): { kind:
   let whose: Set<string> | null = told.length ? namedIn(told[0], members) : null;
   if (whose && !whose.size) whose = null;
   let kind: string | null = null;
-  for (const m of told) {
-    const a = KIND_ANSWER.exec(m);
-    if (a) { kind = a[1].toLowerCase(); continue; }
-    if (!kind) continue;
+  // The people a message moves the injury to, when it only does that, else null. A swap names the new person and takes the
+  // old one back ("not Desmond", "instead of Desmond"), or is only "I meant Amy"; "too", "as well", "also", "both", "and"
+  // add a person, whose kind is not told (Critic on #520).
+  const swappedTo = (m: string): Set<string> | null => {
     const named = namedIn(m, members);
-    const kindWord = new RegExp(String.raw`\b(?:${KIND_WORDS})\b`, "i").test(m);
     const fresh = [...named].filter((n) => !whose?.has(n));
-    // A swap names the new person and takes the old one back ("not Desmond", "instead of Desmond"), or is only "I meant
-    // Amy"; "too", "as well", "also", "both", "and" add a person, whose kind is not told (Critic on #520).
     const oldNamed = [...named].filter((n) => whose?.has(n));
+    const kindWord = new RegExp(String.raw`\b(?:${KIND_WORDS})\b`, "i").test(m);
     const swap = fresh.length && !kindWord && !/\b(?:unsure|sure|maybe|perhaps|possibly|probably|could|might|think|thought|too|also|both|and|as\s+well|plus|with)\b|\?/i.test(m)
       && !/\bnot\s+(?:just|only|merely|simply)\b/i.test(m)
       && (oldNamed.some((n) => takesBack(m, n, members)) || /^\s*(?:sorry,?\s*)?(?:i\s+)?meant\s+[\p{L}' -]+[.!]?\s*$/iu.test(m)
         || (!whose && SWAP.test(m)));
-    if (swap) {
-      whose = new Set(fresh); continue;
+    return swap ? new Set(fresh) : null;
+  };
+  for (const m of told) {
+    const a = KIND_ANSWER.exec(m);
+    if (a) { kind = a[1].toLowerCase(); continue; }
+    // A swap and then the kind alone, in one message: "Sorry, actually it was Charmaine, not Desmond. It was a simple
+    // fracture." The injury moves, then the kind is settled for the new person (live recheck 23 Dec: the kind was asked
+    // again). Only when the message is exactly those two parts, each passing its own test alone.
+    const parts = m.split(/(?<=[.!])\s+/).filter((x) => x.trim());
+    const last = parts.length > 1 ? KIND_ANSWER.exec(parts[parts.length - 1]) : null;
+    const lead = last ? swappedTo(parts.slice(0, -1).join(" ")) : null;
+    if (last && lead) { whose = lead; kind = last[1].toLowerCase(); continue; }
+    if (!kind) continue;
+    const named = namedIn(m, members);
+    const kindWord = new RegExp(String.raw`\b(?:${KIND_WORDS})\b`, "i").test(m);
+    const to = swappedTo(m);
+    if (to) {
+      whose = to; continue;
     }
     if (kindWord || TAKE_BACK.test(m)) { kind = null; continue; }
     // A person named only now, when the injury was told of no one by name, may be someone added: whose kind it was is
