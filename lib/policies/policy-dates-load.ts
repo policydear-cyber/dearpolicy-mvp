@@ -75,7 +75,7 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
   const undatedIds = [...new Set(policies.filter((p) => p.state === "no_date").flatMap((p) => p.documentIds))];
   if (undatedIds.length) {
     const pages = (await query<{ policy_id: string; text: string }>(
-      "SELECT policy_id::text AS policy_id,text FROM policy_pages WHERE account_id=$1 AND policy_id = ANY($2::uuid[]) AND text ~* '(whole[[:space:]-]+(of[[:space:]-]+)?life|lifetime|for[[:space:]]+life|renew|anniversary)'",
+      "SELECT policy_id::text AS policy_id,text FROM policy_pages WHERE account_id=$1 AND policy_id = ANY($2::uuid[]) AND text ~* '(whole[[:space:]-]+(of[[:space:]-]+)?life|lifetime|for[[:space:]]+life|for[[:space:]]+the[[:space:]]+rest[[:space:]]+of|for[[:space:]]+as[[:space:]]+long[[:space:]]+as|renew|anniversary)'",
       [accountId, undatedIds]).catch(() => ({ rows: [] as { policy_id: string; text: string }[] }))).rows;
     for (const p of policies) {
       if (p.state !== "no_date") continue;
