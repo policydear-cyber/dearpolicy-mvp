@@ -33,7 +33,6 @@ export function LandingStoryStage() {
   return (
     <div className="landing-story-pin">
       <div className="landing-story-stage" aria-hidden="true">
-        <span className="landing-story-madeup">Made-up family</span>
         <div className="landing-story-tray"><b>The Tan family</b><small>6 policies</small></div>
         {PEOPLE.map((p) => <b key={p.name} className="landing-story-name" data-person={p.person} style={{ left: `${p.x}%` }}>{p.name}</b>)}
         {SHEETS.map((s, i) => (

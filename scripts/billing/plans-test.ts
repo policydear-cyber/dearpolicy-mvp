@@ -23,10 +23,10 @@ const pid = (n: number) => "62000000-0000-4000-8000-" + String(n).padStart(12, "
 test("the approved plans (DC, 18 Nov 2026)", () => {
   assert.deepEqual([PLANS.free.documents, PLANS.free.questionsPerMonth, PLANS.free.priceMonthlySgd], [5, 10, 0]);
   assert.deepEqual([PLANS.plus.documents, PLANS.plus.questionsPerMonth, PLANS.plus.priceMonthlySgd, PLANS.plus.priceYearlySgd], [20, 60, 7.9, 79]);
-  assert.deepEqual([PLANS.family.unlimitedDocuments, PLANS.family.documents, PLANS.family.questionsPerMonth, PLANS.family.priceMonthlySgd, PLANS.family.priceYearlySgd], [true, 100, 150, 14.9, 149]);
+  assert.deepEqual([PLANS.family.unlimitedDocuments, PLANS.family.documents, PLANS.family.questionsPerMonth, PLANS.family.priceMonthlySgd, PLANS.family.priceYearlySgd], [false, 100, 150, 14.9, 149]);
   assert.equal(formatSgd(7.9), "S$7.90");
   assert.equal(formatSgd(149), "S$149");
-  assert.equal(documentsLabel(PLANS.family), "Unlimited documents");
+  assert.equal(documentsLabel(PLANS.family), "100 documents", "said as the number it is (DC 23 Dec via coordinator: \"Unlimited\" beside \"fair use of 100\" read as a contradiction)");
   assert.equal(questionsResetLabel(new Date("2026-11-30T23:59:00Z")), "1 December");
   assert.equal(questionsResetLabel(new Date("2026-12-05T00:00:00Z")), "1 January");
 });
@@ -430,7 +430,7 @@ test("plan badge and upgrade prompts: owner on Free with payments on only; every
   const owner = planStatus({ planId: "free", isOwner: true, billingEnabled: true, documentsKept: 3, questionsThisMonth: 7 });
   assert.deepEqual(owner, { plan: "free", name: "Free", upgrade: true, owner: true, documentsKept: 3, questionsThisMonth: 7 });
   // The words.
-  assert.deepEqual(upgradeLine("home", owner), { lead: "Upgrade to Family.", detail: "Unlimited documents and 150 questions a month.", plan: "family" });
+  assert.deepEqual(upgradeLine("home", owner), { lead: "Upgrade to Family.", detail: "100 documents and 150 questions a month.", plan: "family" });
   assert.deepEqual(upgradeLine("documents", owner), { lead: "3 of 5 documents on Free.", detail: "Plus keeps 20.", plan: "plus" });
   assert.equal(upgradeLine("documents", { ...owner, documentsKept: 9 })?.lead, "5 of 5 documents on Free.", "never more than the plan holds");
   assert.equal(upgradeLine("documents", { ...owner, documentsKept: undefined }), null, "no count, no line");
