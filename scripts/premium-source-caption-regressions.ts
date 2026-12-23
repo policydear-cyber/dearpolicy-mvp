@@ -87,8 +87,10 @@ test("schedule records together with schedule table premiums never say payment r
   assert.doesNotMatch(text, /payment record/);
 });
 test("a record whose source role is unknown, missing or not payment evidence gives the neutral caption", () => {
-  for (const role of [null, "other", "insurer_letter", "endorsement", "policy_wording", "toString", "Premium_Receipt"])
+  for (const role of [null, "other", "insurer_letter", "claim_form", "policy_wording", "toString", "Premium_Receipt", "Endorsement"])
     assert.equal(caption(summariseRecords([record("u-" + role, "Example Hospital Plan", role)])), "from your documents", String(role));
+  // An endorsement is named as one, as a renewal notice is (TE2 round 86 #5): it is the paper that added the premium.
+  assert.equal(caption(summariseRecords([record("u-end", "Example Hospital Plan", "endorsement")])), "from your endorsement");
   // A payment-evidence role with no payment date or period: not shown as a payment record either.
   assert.equal(caption(summariseRecords([record("u-nodate", "Example Hospital Plan", "premium_receipt", null)])), "from your documents");
   // A role-less record mixed with a schedule premium does not borrow either name.

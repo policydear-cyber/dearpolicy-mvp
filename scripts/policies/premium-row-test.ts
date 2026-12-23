@@ -38,6 +38,11 @@ test("a premium read off a renewal notice says so, dated or not (TE2 round 82 #4
   assert.equal(premiumSourceKind({ fromTable: true, source_role: "renewal_statement" }), "renewal_notice");
   assert.equal(premiumRowDetail({ source: "renewal_notice", insurer: "Harbourline" }), "From the renewal notice · Harbourline");
   assert.equal(premiumSourceCaption(["policy_schedule", "renewal_notice"]), "from your policy schedule and renewal notice");
+  // An endorsement that adds a premium (a newborn added mid-year) is named as one (TE2 round 86 #5).
+  assert.equal(premiumSourceKind({ source_role: "endorsement" }), "endorsement");
+  assert.equal(premiumSourceKind({ fromTable: true, source_role: "endorsement" }), "endorsement");
+  assert.equal(premiumRowDetail({ source: "endorsement", insurer: "Harbourline" }), "From the endorsement · Harbourline");
+  assert.equal(premiumSourceCaption(["policy_schedule", "endorsement"]), "from your policy schedule and endorsement");
   // A receipt and an annual statement with a date stay payment records.
   assert.equal(premiumSourceKind({ source_role: "annual_statement", period_end: "2026-12-31" }), "payment_record");
 });
