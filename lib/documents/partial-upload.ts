@@ -35,7 +35,9 @@ export const CONTINUED_SQL = "\\mcontinued[ \\t]+(?:on[ \\t]+(?:the[ \\t]+)?(?:n
 export function missingLaterPages(mark: readonly (string | null)[] | null | undefined, storedPages: number | null | undefined, continued = false): MissingPages | null {
   if (!mark || mark.length < 2) return continued ? { continued: true } : null;
   const last = Number(mark[0]), of = Number(mark[1]);
-  if (!Number.isInteger(last) || !Number.isInteger(of) || last < 1 || of <= last || of > 999) return null;
+  if (!Number.isInteger(last) || !Number.isInteger(of) || last < 1 || of < last || of > 999) return null;
+  // The last page alone ("Page 3 of 3", one stored page): nothing later is missing, but the pages before it are (TE2 round 102 #2).
+  if (of === last) return storedPages === 1 && last > 1 ? { last, of, alone: true } : null;
   // The printed page number must be the last stored page's own, so a re-paginated pack ("Page 1 of 2" on the 5th of 5 pages
   // of a bundle) never claims pages are missing. Two exceptions say the same page is not the end: a single stored page (a
   // lone "Page 2 of 3" is no pack), and a last page that prints "Continued on page 3" (TE2 round 100 #2: a person's own

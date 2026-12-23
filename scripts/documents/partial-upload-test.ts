@@ -35,7 +35,11 @@ async function main() {
     assert.equal(missingLaterPagesLine({ last: 1, of: 3 }, true), "This copy stops at page 1 of 3; later pages may list more cover. Upload the whole document.");
     assert.deepEqual(missingLaterPages(["1", "3"], 1), { last: 1, of: 3 }, "a lone page 1 is the start of the copy");
     assert.deepEqual(missingLaterPages(["1", "2"], 5, true), { last: 1, of: 2 }, "a pack's last page that says it continues is not the end either");
-    assert.equal(missingLaterPages(["3", "3"], 1), null, "a lone last page: nothing later is missing");
+    assert.deepEqual(missingLaterPages(["3", "3"], 1), { last: 3, of: 3, alone: true }, "a lone last page: the pages before it are missing (TE2 round 102 #2)");
+    assert.equal(missingLaterPagesLine({ last: 3, of: 3, alone: true }, true), "This is only page 3 of 3; the other pages may list more cover. Upload the whole document.");
+    assert.equal(missingLaterPages(["3", "3"], 3), null, "a whole copy ending on its own last page");
+    assert.equal(missingLaterPages(["1", "1"], 1), null, "a one-page document");
+    assert.equal(missingLaterPages(["2", "2"], 5), null, "a pack's last page printing its own last page");
     assert.equal(missingLaterPages(null, 1), null);
     assert.deepEqual(missingLaterPages(null, 1, true), { continued: true }, "'Continued on page 2' on the last page");
     assert.equal(missingLaterPagesLine({ last: 1, of: 2 }, true), "This copy stops at page 1 of 2; later pages may list more cover. Upload the whole document.");
