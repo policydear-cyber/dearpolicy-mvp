@@ -467,6 +467,7 @@
     "policies:paid-up-premium-test": "node --import tsx scripts/policies/paid-up-premium-test.ts",
     "policies:lapsed-record-premium-test": "node --import tsx scripts/policies/lapsed-record-premium-test.ts",
     "policies:upcoming-premium-test": "node --import tsx scripts/policies/upcoming-premium-test.ts",
+    "policies:one-off-period-test": "node --import tsx scripts/policies/one-off-period-test.ts",
     "policies:superseded-premium-test": "node --import tsx scripts/policies/superseded-premium-test.ts",
     "policies:bare-dollar-premium-test": "node --import tsx scripts/policies/bare-dollar-premium-test.ts",
     "policies:renewal-paper-date-test": "node --import tsx scripts/policies/renewal-paper-date-test.ts",

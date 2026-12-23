@@ -226,6 +226,8 @@ jobs:
         run: npm run policies:points-cost-test
       - name: A premium printed under a table heading that says "premium" is kept by the fact check
         run: npm run documents:premium-heading-test
+      - name: A premium paid once says the period it is for
+        run: npm run policies:one-off-period-test
       - name: A locked or unreadable document with no known name is not listed as "Document."
         run: npm run documents:bare-name-test
       - name: Inflation-linked unit note
