@@ -136,4 +136,9 @@ test("a bonus, dividend or interest row under a premium heading is no premium", 
   // Only a plan word straight after it makes it a name: "Bonus paid on policy anniversary" is still a bonus.
   for (const row of ["Bonus paid on policy anniversary S$300", "Interest on premiums S$30", "Bonus on plan S$300"])
     assert.equal(underPremiumHeading(["Premium table (annual):", row], 1), false, row);
+  // TE2 on #1248: a plan named with such a word is a plan, and a payout row does not end the table for the rows after it.
+  for (const row of ["Maturity Plus Saver: S$1,200.00", "Bonus Builder 10: S$900.00", "Dividend Life S$640.00", "Heron Endowment 20 (after loyalty rebate): S$1,960.00"])
+    assert.equal(underPremiumHeading(["Premiums paid in 2026:", row], 1), true, row);
+  assert.equal(underPremiumHeading(["Premiums paid in 2026:", "Reversionary bonus: S$1,180.00", "Heron Saver 15, Ong Jia Hui: S$1,960.00"], 2), true, "the row after a bonus row");
+  assert.equal(underPremiumHeading(["Premiums paid in 2026:", "Reversionary bonus: S$1,180.00", "Heron Saver 15, Ong Jia Hui: S$1,960.00"], 1), false, "the bonus row itself");
 });

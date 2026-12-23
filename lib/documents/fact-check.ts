@@ -938,15 +938,19 @@ export function underPremiumHeading(lines: readonly string[], at: number): boole
   // or a cover is what the policy pays, never the premium (Critic #964: "Sum Assured SGD 100,000" under "Premium Summary").
   // A rider's row in a premium table is named after what it covers ("Critical Illness Rider", "Ward Rider", "Co-pay Rider"):
   // a cover word in that name is allowed, but a sum, limit, value, benefit or death is never a premium.
-  // A bonus, dividend, interest, rebate, coupon or maturity amount is paid to the household, never a premium (Critic on #1245);
-  // the word inside a plan's or rider's name ("Dividend Saver Plan", "Maturity Plan", "Interest Rider") is the plan's name,
-  // and its premium row still counts (Critic on #1248).
-  const AMOUNT_WORD = /\b(?:sums?|insured|assured|limits?|maximum|cash|surrender|value|payouts?|claims?|deductible|excess|benefits?|death)\b|\b(?:bonus(?:es)?|dividends?|interest|rebates?|coupons?|maturity)\b(?![\s-]+(?:(?!(?:paid|on|of|for|to|in|at)\b)[a-z]+[\s-]+)?(?:plans?|riders?|savers?|premiums?|protect\w*|policy|feature|free)\b)/i;
+  const AMOUNT_WORD = /\b(?:sums?|insured|assured|limits?|maximum|cash|surrender|value|payouts?|claims?|deductible|excess|benefits?|death)\b/i;
+  // A row whose label names a bonus, dividend, interest, rebate, coupon or maturity amount is paid to the household, never a
+  // premium (Critic on #1245): the word ends the label ("Reversionary bonus:", "Cash dividend", "Premium rebate") or says
+  // what was done with it ("Interest credited", "Bonus paid on…", "Interest on premiums"). A plan named with it ("Bonus
+  // Builder 10", "Dividend Life", "Maturity Plus Saver", "… (after loyalty rebate)") is a plan (TE2 on #1248). Such a row is
+  // left out on its own; the rows after it under the same heading are still read (it does not end the table).
+  const payoutRow = (line: string) => /\b(?:bonus(?:es)?|dividends?|interest|rebates?|coupons?|maturity)(?:\s+(?:paid|credited|declared|payable|amount|payout|on|of|for)\b.*)?$/i
+    .test(line.replace(/\([^)]*\)/g, " ").split(/:|S\$|SGD|US\$|\$|\d/)[0].trim());
   const COVER_WORD = /\b(?:cover(?:age|ed)?|tpd|disabilit\w*|critical|illness|hospital\w*|co-?\s?(?:pay\w*|insurance)|room|board|ward|surg\w*|outpatient|inpatient|treatment|expenses?|accident\w*)\b/i;
   // The cover word is part of the rider's name only when it comes before "rider" ("Critical Illness Rider", Critic #964).
   const RIDER_NAMED = /\b(?:cover(?:age|ed)?|tpd|disabilit\w*|critical|illness|hospital\w*|co-?\s?(?:pay\w*|insurance)|room|board|ward|surg\w*|outpatient|inpatient|treatment|accident\w*)\b[^:\d]*?\b(?:riders?|supplement(?:ary)?|add-?on)\b/i;
   const pays = (line: string) => AMOUNT_WORD.test(line) || (COVER_WORD.test(line) && !(RIDER_NAMED.test(line) && !COVER_WORD.test(line.replace(RIDER_NAMED, ""))));
-  if (pays(lines[at] ?? "")) return false;
+  if (pays(lines[at] ?? "") || payoutRow(lines[at] ?? "")) return false;
   for (let j = at - 1; j >= Math.max(0, at - 3); j--) {
     const line = lines[j].trim();
     if (!line) return false;
