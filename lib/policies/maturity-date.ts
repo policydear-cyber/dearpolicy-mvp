@@ -21,7 +21,8 @@ export function printedMaturityOn(texts: string[], iso: string | null | undefine
         // The label before the date on its line, or on the line above when the date starts its own line.
         // Only the sentence the date is in (an earlier sentence on the line never leads).
         const lead = (line.slice(0, d.index).trim() ? line.slice(Math.max(0, d.index - 80), d.index) : (lines[i - 1] ?? "")).split(/[.;!?](?=\s)/).pop() ?? "";
-        if (MATURITY_LABEL.test(lead) && !NOT_THIS_PLAN.test(lead)) return true;
+        // A maturity figure of zero is none ("Maturity benefit S$0 on <date>"; Critic LOW).
+        if (MATURITY_LABEL.test(lead) && !NOT_THIS_PLAN.test(lead) && !/(?<![\d,.])0(?:\.0+)?\s+(?:on|at)\s*$/i.test(lead)) return true;
       }
     }
   }
