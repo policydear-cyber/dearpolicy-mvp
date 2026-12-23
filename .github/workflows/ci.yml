@@ -222,6 +222,8 @@ jobs:
         run: npm run documents:buddhist-era-dates-test
       - name: Japanese and Minguo era dates are read as their common-era dates
         run: npm run documents:era-dates-test
+      - name: Year-first dates (2026.04.01, 2026년 5월 10일) and periods written with "~" are read as printed
+        run: npm run documents:year-first-dates-test
       - name: A medical scheme's member lines with a title and a cover after the name keep the certificate
         run: npm run documents:scheme-member-role-test
       - name: A letterhead insurer is never a line of a table, or a person's label such as "Life Assured:"

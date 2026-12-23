@@ -312,15 +312,15 @@ export type PrintedDateKind = "start" | "issue" | "expiry" | "end" | "due" | "ma
 const DATE_LABELS: [Exclude<PrintedDateKind, "unlabelled">, RegExp][] = [
   ["other", /\b(?:date\s+of\s+birth|birth\s*date|born|d\.?o\.?b\.?|tarikh\s+lahir|age|valuation|bid\s+price|nav|as\s+at|receipt|date\s+of\s+payment|payment\s+(?:received|date)|paid(?:\s+on)?|statement\s+date|tarikh\s+penyata|claim|date\s+of\s+(?:accident|loss|admission|discharge|event)|admitted|discharged|letter|printed|^\s*date)/gi],
   ["issue", /\b(?:date\s+of\s+issue|issue\s+date|issued(?:\s+on)?|date\s+issued)\b/gi],
-  ["maturity", /\b(?:matur\w*)\b/gi],
-  ["start", /\b(?:start\w*|commenc\w*|effective|inception|from|begin\w*|valid\s+from|cover\s+start|mula|policy\s+date|in\s+force\s+since)\b/gi],
+  ["maturity", /\b(?:matur\w*)\b|만기|満期|满期|滿期/gi],
+  ["start", /\b(?:start\w*|commenc\w*|effective|inception|from|begin\w*|valid\s+from|cover\s+start|mula|policy\s+date|in\s+force\s+since|contract\s+date|date\s+of\s+contract)\b|계약일|契約日|合同生效日/gi],
   // A renewal date both ends one period and starts the next.
   ["renewal", /\b(?:renew\w*)\b/gi],
   // A payment due date, a grace period's end or a lapse: an end of sorts, never the expiry a reader can be corrected to.
   ["due", /\b(?:lapse\w*|grace|due)\b/gi],
   ["expiry", /\b(?:expir\w*|end\s+date|ends?|ended)\b/gi],
   ["end", /\b(?:until|till|through|valid\s+(?:till|until|to)|to)\b/gi],
-  ["period", /\b(?:period\s+of\s+(?:insurance|cover)|cover\s+period|policy\s+period|insured\s+period|period)\b/gi],
+  ["period", /\b(?:period\s+of\s+(?:insurance|cover)|cover\s+period|policy\s+period|insured\s+period|period)\b|보험기간|保险期间|保險期間|保険期間/gi],
 ];
 /** "Cover ends at age 65 (14 June 2052)", "Expiry: at age 70, …", "Cover to age 65 - …", "Benefit payable to age 65 (…)": the
  * age a cover or its benefit ends at is part of its end label, never a date-of-birth label. Only after an end word (or "to"
@@ -351,7 +351,7 @@ export function printedDateKinds(pages: Page[], iso: string): PrintedDateKind[] 
       found.forEach((m, k) => {
         if (m.iso !== iso) return;
         const prev = found[k - 1], next = found[k + 1];
-        const RANGE = /^\s*(?:to|until|till|through|-|–|—|hingga|sehingga)\s*$/i;
+        const RANGE = /^\s*(?:to|until|till|through|-|–|—|~|～|〜|hingga|sehingga)\s*$/i;
         if (next && RANGE.test(line.slice(m.index + m.length, next.index))) { out.push("start"); return; }
         if (prev && RANGE.test(line.slice(prev.index + prev.length, m.index))) { out.push("expiry"); return; }
         let label = line.slice(prev ? prev.index + prev.length : 0, m.index);
