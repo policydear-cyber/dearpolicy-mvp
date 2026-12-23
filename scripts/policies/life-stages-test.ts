@@ -166,6 +166,7 @@ test("the timeline is drawn only when a bar reaches past two years or has no pri
   assert.equal(timelineWorthDrawing([p("2027-06-30", { matures: { on: "2040-01-01", onText: "1 Jan 2040", age: null } })], now), true);
   assert.equal(timelineWorthDrawing([p("2027-06-30", { premiumsEnd: { on: "2035-01-01", onText: "1 Jan 2035", age: null } })], now), true);
   const page = readFileSync("app/life-stages/page.tsx", "utf8");
+  assert.ok(page.includes("const anyDate = policies.some((p) => p.endsOn || p.premiumsEnd || p.matures || p.lifeTerm);"), "whole life counts as a printed term");
   assert.ok(page.includes("{(!anyDate || timelineWorthDrawing(policies, Date.now())) && <section className=\"section life-section\" aria-labelledby=\"life-timeline-title\">"));
 });
 
