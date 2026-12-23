@@ -39,6 +39,14 @@ test("PM4 a copy that stops short of its own page count says which pages are on 
   assert.deepEqual(partialCopyParts([{ name: "Home Guard", have: [1], total: 2 }]), ["Home Guard: no premium could be confirmed, and only page 1 of 2 is on file"]);
   assert.deepEqual(partialCopyParts([{ name: "Home Guard", have: [1, 3], total: 4 }]), ["Home Guard: no premium could be confirmed, and only pages 1 and 3 of 4 are on file"]);
 });
+test("PM6 the page count in other languages is a page count too (TE2 round 77 #3)", () => {
+  assert.deepEqual(partialCopy([page(1, "ESCOLAR SEGURO\nPágina 1 de 3")]), { have: [1], total: 3 });
+  assert.deepEqual(partialCopy([page(1, "Seite 1 von 2")]), { have: [1], total: 2 });
+  assert.deepEqual(partialCopy([page(1, "Halaman 1 dari 2")]), { have: [1], total: 2 });
+  assert.deepEqual(partialCopy([page(1, "Page 1 sur 2")]), { have: [1], total: 2 });
+  assert.equal(partialCopy([page(1, "Página 1 de 2"), page(2, "Página 2 de 2")]), null, "every page on file");
+  assert.equal(partialCopy([page(1, "Plan de 3 años, edad 1 de 3 hijos")]), null, "no page word");
+});
 test("PM5 never when every page is on file, with no count, two different counts, or a one-page document", () => {
   assert.equal(partialCopy([page(1, "Page 1 of 2"), page(2, "Page 2 of 2")]), null);
   assert.equal(partialCopy([page(1, "Page 1 of 2\nPage 2 of 2")]), null, "both printed on one stored page");
