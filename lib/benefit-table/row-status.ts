@@ -57,8 +57,16 @@ export const hasStatusColumn = (pageText: string | null | undefined) => (pageTex
 /** Whether the page prints, on another row, that a cover is in force ("Lantern Plan  In Force  13,500.00"): the sign that
  * its rows carry a status of their own. A "Status" heading alone is not enough for a benefit row (Critic on PR 1247): a
  * wording's table can print "Lapsed (within 12 months)" or "Cancelled (within 14 days)" as a condition of a benefit. */
-export const printsInForceRow = (pageText: string | null | undefined) => (pageText ?? "").split("\n").some((l) =>
-  !!beforeFigure(l.trim(), SPACED_IN_FORCE) || cellsOf(l).slice(1).some((c) => /^(?:in\s?-?\s?force|active)$/i.test(c)));
+export const printsInForceRow = (pageText: string | null | undefined) => {
+  const lines = (pageText ?? "").split("\n");
+  // A whole cell "In Force" / "Active" on a row of three or more cells; or, where the page heads a "Status" column, the
+  // spaced form. Words in prose ("while the policy is in force 5,000.00", "Policy in force") never open it (Critic LOW).
+  return lines.some((l) => { const cells = cellsOf(l); return cells.length >= 3 && cells.slice(1).some((c) => /^(?:in\s?-?\s?force|active)$/i.test(c)); })
+    || (lines.some((l) => STATUS_HEADING.test(l)) && lines.some((l) => !!beforeFigure(l.trim(), SPACED_IN_FORCE_CELL)));
+};
+/** The spaced form, only as the plain status word itself: "in force" with nothing but the cover's name before it on the
+ * line's run of words is not checked here; prose words ("policy is in force", "if in force") are refused. */
+const SPACED_IN_FORCE_CELL = /\S(?<!\b(?:is|if|while|remains?|policy|be|stays?|still|are|was|were))\s+(?:in\s?-?\s?force|active)\s+(?=\S)/i;
 /** The cells of one printed row: split by tabs, or by runs of two or more spaces when the row has no tab. Letters of
  * another script printed beside the English status ("失效 Lapsed") are set aside: documents are read in English. */
 const cellsOf = (line: string) => (line.includes("\t") ? line.split("\t") : line.split(/\s{2,}/)).map((c) => c.replace(/[^\x00-\x7F]+/g, " ").trim()).filter(Boolean);

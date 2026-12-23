@@ -14,6 +14,7 @@ import { categoryRows, lineNotInForce, partsStillHeld, personKinds, tileWithoutL
 import { kindsOfTable } from "@/components/cover-kinds";
 import { tablePremiumItems, tableLeftOutNote, type TablePremiumCover } from "@/lib/policies/premium-summary";
 import { amountsFromRows, chatRows, notInForceNote, type ChatRow } from "@/lib/benefit-table/chat";
+import { printsInForceRow } from "@/lib/benefit-table/row-status";
 import type { Household } from "@/lib/simple-chat/library";
 
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|GEMINI|_API_KEY/i.test(k)) delete process.env[k];
@@ -273,6 +274,15 @@ test("a schedule with every row in force is unchanged: no status, no note, all p
     assert.deepEqual(c.benefits.map((b) => b.notInForce ?? null), [null, null]);
   });
 }
+
+test("a page prints its rows' own status only by an In Force / Active cell, or a spaced one under a Status heading (Critic on PR 1247)", () => {
+  const cases: [string, boolean][] = [
+    ["Plan\tIn Force\t13,500.00\nRider\tManual Lapse\t1,000.00", true], ["Plan\tActive\t500.00", true],
+    ["Benefit Status Sum\nLantern Plan In Force 13,500.00", true], ["Lantern Plan In Force 13,500.00", false],
+    ["Death benefit\tPolicy in force\tS$100,000", false], ["Benefits while the policy is in force 5,000.00", false],
+    ["Status\nBenefit applies if in force 10,000.00", false]];
+  for (const [t, want] of cases) assert.equal(printsInForceRow(t), want, t);
+});
 
 console.log(`benefit-table not in force: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);
