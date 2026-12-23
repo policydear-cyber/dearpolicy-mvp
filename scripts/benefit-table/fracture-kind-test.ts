@@ -259,11 +259,12 @@ test("once the kind is settled, the opening never says the documents list the am
     "The two documents print the fracture amount differently in the first policy year.", "The policies list the fracture amount differently after the waiting period.",
     "The schedules show the fracture amount differently once you are admitted to hospital.", "The policies state the fracture amount differently at older ages.",
     "The documents list the fracture amount differently while abroad.", "Your policy lists the fracture amount differently in a car accident.",
-    "In the first year, the documents list the fracture amount differently."]) {
+    "In the first year, the documents list the fracture amount differently.", "Abroad the documents list the fracture amount differently.",
+    "Overseas policies list the fracture amount differently.", "In hospital the policies list the fracture amount differently.", "Children's policies list the fracture amount differently."]) {
     const k = answer(both(), "It was a simple fracture.", [/Other Fracture/], null, told, `${keep} Rowan's broken arm is covered by the fracture benefit.`);
     assert.ok(k.rawBottom.includes(keep), keep);
   }
-  for (const drop of ["The two Singlife documents list the fracture amount differently.", "The two policies print the fracture amount differently.", "The documents' fracture amounts differ.", "They show the fracture amount differently."]) {
+  for (const drop of ["The two Kestrel documents list the fracture amount differently.", "Kestrel Assurance documents list the fracture amount differently.", "The two policies print the fracture amount differently.", "The documents' fracture amounts differ.", "They show the fracture amount differently."]) {
     const d = answer(both(), "It was a simple fracture.", [/Other Fracture/], null, told, `${drop} Rowan's broken arm is covered by the fracture benefit.`);
     assert.ok(!d.rawBottom.includes(drop), drop);
   }

@@ -1413,7 +1413,14 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
       // show "the fracture amount" differently, or their fracture amounts differ, and the sentence ends there. Anything
       // before or after ("in the first policy year", "after the waiting period", "for children") keeps it, as does any
       // figure (Critic on #1267).
-      const listsApart = (t: string) => /\bfractur/i.test(t) && (LISTS_APART.test(t.trim()) || AMOUNTS_DIFFER.test(t.trim())) && !/\d|[$\u00a3\u20ac\u00a5]/.test(t)
+      // A capitalised word before "documents"/"policies" must be a word of a household insurer's name ("Singlife"), never a
+      // qualifier that only starts the sentence ("Overseas policies list …"; Critic on #1267).
+      const insurerWords = new Set(household.documents.flatMap((d) => (d.insurer ?? "").toLowerCase().split(/[^\p{L}&]+/u)).filter(Boolean));
+      const namesInsurers = (t: string) => {
+        const head = /^(.*?)\b(?:[Dd]ocuments?|[Pp]olicies|[Pp]olicy|[Ii]nsurers?|[Ss]chedules?|[Ss]ummaries)\b/u.exec(t.trim())?.[1] ?? "";
+        return head.split(/\s+/).filter((w) => w && !/^(?:the|your|both|these|those|two|all|and|&)$/i.test(w)).every((w) => insurerWords.has(w.toLowerCase().replace(/[^\p{L}&]+/gu, "")));
+      };
+      const listsApart = (t: string) => /\bfractur/i.test(t) && (LISTS_APART.test(t.trim()) || AMOUNTS_DIFFER.test(t.trim())) && namesInsurers(t) && !/\d|[$\u00a3\u20ac\u00a5]/.test(t)
         && [...namedKinds(t)].every((k) => settled.has(k))
         && !membersNamedIn({ ...household, members: household.members.filter((m) => others.includes(m.name)) }, t).length;
       const parts = j.bottomLine.split(/(?<=[.!?])\s+/);
@@ -2801,9 +2808,11 @@ export function statusWords(status: string): string {
 }
 /** An opening sentence that only says the documents list the fracture amount differently, and nothing else (chat.ts,
  * settled fracture kind): "The two Singlife documents list the fracture amount differently." */
-const APART_SUBJECT = String.raw`(?:(?:the|your|both|these|those|two|all)\s+){0,2}(?:\p{Lu}[\p{L}&'.-]*\s+){0,3}(?:documents?|policies|policy|insurers?|schedules?|summaries)`;
-const LISTS_APART = new RegExp(String.raw`^(?:${APART_SUBJECT}|they)\s+(?:list|lists|listed|print|prints|printed|show|shows|shown|state|states|stated|give|gives)\s+(?:the\s+|their\s+|its\s+)?(?:fracture\s+)?(?:amounts?|figures?|benefits?)(?:\s+for\s+(?:the\s+|a\s+)?fractures?)?\s+(?:differently|as\s+different\s+(?:amounts?|figures?))(?:\s+to\s+each\s+other)?\s*[.!]?$`, "iu");
-const AMOUNTS_DIFFER = new RegExp(String.raw`^${APART_SUBJECT}['\u2019]?\s+(?:fracture\s+)?(?:amounts?|figures?)\s+differ(?:\s+from\s+each\s+other)?\s*[.!]?$`, "iu");
+// Case-sensitive: an insurer's name words must start with a capital, so a lowercase qualifier ("Abroad the documents",
+// "overseas policies") is never taken for one (Critic on #1267). The sentence's own first word may be capitalised.
+const APART_SUBJECT = String.raw`(?:(?:[Tt]he|[Yy]our|[Bb]oth|[Tt]hese|[Tt]hose|[Tt]wo|[Aa]ll|two|both)\s+){0,2}(?:(?:\p{Lu}[\p{L}&'.-]*|and|&)\s+){0,3}(?:[Dd]ocuments?|[Pp]olicies|[Pp]olicy|[Ii]nsurers?|[Ss]chedules?|[Ss]ummaries)`;
+const LISTS_APART = new RegExp(String.raw`^(?:${APART_SUBJECT}|[Tt]hey)\s+(?:list|lists|listed|print|prints|printed|show|shows|shown|state|states|stated|give|gives)\s+(?:the\s+|their\s+|its\s+)?(?:fracture\s+)?(?:amounts?|figures?|benefits?)(?:\s+for\s+(?:the\s+|a\s+)?fractures?)?\s+(?:differently|as\s+different\s+(?:amounts?|figures?))(?:\s+to\s+each\s+other)?\s*[.!]?$`, "u");
+const AMOUNTS_DIFFER = new RegExp(String.raw`^${APART_SUBJECT}['\u2019]?\s+(?:fracture\s+)?(?:amounts?|figures?)\s+differ(?:\s+from\s+each\s+other)?\s*[.!]?$`, "u");
 /** The end of the reason a row is ruled out when the model placed it on a list it does not have. */
 const NOT_A_LIST = " does not pay from a list of conditions";
 /** A cover's name as shown in a note: any number taken out, with its sign and a k/m, so no figure is ever shown (TE #808,
