@@ -21,11 +21,11 @@ type Member = {
 };
 
 // In-law values are stored with their words ("daughter-in-law"), so the chat's memberRelation reads them as in-laws.
-const RELATIONSHIPS = ["self","spouse","parent","child","sibling","grandparent","grandchild","parent-in-law","son-in-law","daughter-in-law","dependant","other"];
+const RELATIONSHIPS = ["self","spouse","parent","child","sibling","grandparent","grandchild","parent-in-law","son-in-law","daughter-in-law","helper","dependant","other"];
 /** How a relationship reads on screen ("self" is the person using DearPolicy). */
 // Relationships are the owner's: "self" is the owner, so an invited member reads "Household owner", never "Me"
 // (new-household score round 8).
-const relationshipLabel = (r: string, member = false) => r === "self" ? (member ? "Household owner" : "Me") : r === "spouse" ? "Spouse or partner" : r.charAt(0).toUpperCase() + r.slice(1);
+const relationshipLabel = (r: string, member = false) => r === "self" ? (member ? "Household owner" : "Me") : r === "spouse" ? "Spouse or partner" : r === "helper" ? "Domestic helper" : r.charAt(0).toUpperCase() + r.slice(1);
 const SEXES: [string, string][] = [["female", "Female"], ["male", "Male"], ["unspecified", "Prefer not to say"]];
 const sexLabel = (s: string | null | undefined) => SEXES.find(([v]) => v === s)?.[1] ?? null;
 /** "a, b and c" */
