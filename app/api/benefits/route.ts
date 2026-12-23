@@ -325,6 +325,8 @@ export async function GET(request:NextRequest){
       const candidates=await query<{id:string;product_name:string|null;original_filename:string;insurer:string|null;document_role:string|null;policy_number:string|null}>(
         `SELECT p.id::text,p.product_name,p.original_filename,p.insurer,p.document_role,p.policy_number FROM policies p
           WHERE p.account_id=$1 AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} AND p.processing_status='ready' AND p.superseded_at IS NULL
+            -- A document not read for this page yet is in the "still being read" or "couldn't be read" box instead (TE2 LOW).
+            AND p.benefits_indexed_at IS NOT NULL
             AND NOT (coalesce(p.document_role,'')=ANY($2::text[]))
             AND EXISTS (SELECT 1 FROM policy_coverages pc WHERE pc.policy_id=p.id AND pc.account_id=p.account_id AND pc.confirmed=true AND pc.evidence_verified=true
                   AND ($3::uuid IS NULL OR pc.family_member_id=$3::uuid))

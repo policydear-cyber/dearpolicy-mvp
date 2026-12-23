@@ -66,8 +66,8 @@ async function main() {
     P[name] = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,$3) RETURNING id", [ACCOUNT, name, rel])).rows[0].id;
   const doc = async (product: string | null, role: string, person: string, number: string | null) => {
     const id = randomUUID();
-    await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,original_filename,storage_key,processing_status,processing_stage,quarantine_status,personal_coverage_confirmed,document_role,insurer,policy_number,extracted_json,document_authority)
-      VALUES($1,$2,$3,$4,$5,$6,'ready','ready','scan_clean',true,$7,'Example Mutual',$8,'{}'::jsonb,90)`,
+    await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,original_filename,storage_key,processing_status,processing_stage,quarantine_status,personal_coverage_confirmed,document_role,insurer,policy_number,extracted_json,document_authority,benefits_indexed_at)
+      VALUES($1,$2,$3,$4,$5,$6,'ready','ready','scan_clean',true,$7,'Example Mutual',$8,'{}'::jsonb,90,now())`,
       [id, ACCOUNT, P[person], product, `${id}.pdf`, `test/${id}`, role, number]);
     await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence) VALUES($1,$2,$3,'ai_name_match',0.95) ON CONFLICT DO NOTHING", [id, P[person], ACCOUNT]);
     return id;
@@ -87,13 +87,22 @@ async function main() {
     await cover(unlisted, "Tomas Berg", "Critical Illness", "Crisis Cover");
     const receipt = await doc("Lighthouse Protector Plus", "premium_receipt", "Tomas Berg", "RC-445566");
     await cover(receipt, "Tomas Berg", "Death", "Lighthouse Protector Plus");
+    // One unlisted contract on two documents (a certificate and a schedule): named once (TE2 LOW).
+    const pairCert = await doc("Kestrel Accident Plan", "certificate", "Tomas Berg", "KA-909090");
+    await cover(pairCert, "Tomas Berg", "Personal Accident", "Kestrel Accident Plan");
+    const pairSched = await doc("Kestrel Accident Plan", "personal_schedule", "Tomas Berg", "ka 909090");
+    await cover(pairSched, "Tomas Berg", "Personal Accident", "Kestrel Accident Plan");
+    // A document not read for this page yet is in the "still being read" box, never named here (TE2 LOW).
+    const unread = await doc("Osprey Health", "personal_schedule", "Tomas Berg", "OH-121212");
+    await cover(unread, "Tomas Berg", "Hospitalisation", "Osprey Health");
+    await query("UPDATE policies SET benefits_indexed_at=NULL WHERE id=$1", [unread]);
     const unconfirmed = await doc("Seabird Term", "personal_schedule", "Tomas Berg", "ST-112233");
     await cover(unconfirmed, "Tomas Berg", "Death", "Seabird Term", false);
     type Body = { benefits: { policyId: string }[]; notListed?: { id: string; name: string }[] };
     const get = async (who?: string) => { const r = await GET(new NextRequest(`http://localhost/api/benefits${who ? `?familyMemberId=${P[who]}` : ""}`)); assert.equal(r.status, 200); return (await r.json()) as Body; };
     const all = await get(), lena = await get("Lena Okafor"), tomas = await get("Tomas Berg");
     await test("L1 a policy with cover on file and no benefit row is named, so it is not left out silently", async () => {
-      assert.deepEqual(all.notListed?.map((d) => [d.id, d.name]), [[unlisted, "Lighthouse Protector Plus"]]);
+      assert.deepEqual(all.notListed?.map((d) => [d.id, d.name]), [[unlisted, "Lighthouse Protector Plus"], [pairCert, "Kestrel Accident Plan"]]);
     });
     await test("L2 another document of a listed contract (same number, spacing aside) is not named: its benefits are listed", async () => {
       assert.ok(all.benefits.some((b) => b.policyId === listed));
@@ -104,10 +113,10 @@ async function main() {
     });
     await test("L4 a person's view names only that person's documents", async () => {
       assert.deepEqual(lena.notListed ?? [], []);
-      assert.deepEqual(tomas.notListed?.map((d) => d.id), [unlisted]);
+      assert.deepEqual(tomas.notListed?.map((d) => d.id), [unlisted, pairCert]);
     });
     await test("L5 a removed document is not named", async () => {
-      await query("UPDATE policies SET lifecycle_state='soft_deleted' WHERE id=$1", [unlisted]);
+      await query("UPDATE policies SET lifecycle_state='soft_deleted' WHERE id=ANY($1::uuid[])", [[unlisted, pairCert, pairSched]]);
       assert.deepEqual((await get()).notListed ?? [], []);
     });
   } finally {
