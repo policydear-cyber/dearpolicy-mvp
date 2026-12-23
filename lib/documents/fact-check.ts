@@ -672,6 +672,23 @@ export type FactCheckResult = { extraction: PolicyExtraction; dropped: string[] 
  * `roleFromReader`: the role was the reader's choice (no wording rule decided it), so it must be plausible. */
 /** `householdCurrency`: the pages whose bare figures may be read in the household's own currency
  * (lib/documents/household-currency householdCurrencyPages, decided on the whole document). */
+/** Whether the document's own heading (its first six lines) names the other personal kind outright, for the swap above
+ * (TE2 round 85 #1): "Benefit Statement" (not annual, sample or specimen), "Confirmation of Cover" or "Enrolment
+ * Confirmation" for a schedule; "Certificate of Insurance" or "Certificate of Cover" for a certificate. Never a quotation,
+ * proposal, application, declined, cancelled, claim, decision, sample, specimen, draft, illustration or statement of
+ * account anywhere in the text: a paper that is not cover in force keeps no personal kind (Critic, PR 1215). Pure. */
+const SWAP_NEVER = /\b(?:quotations?|quote|proposals?|applications?|declin\w*|cancel\w*|claims?|decisions?|samples?|specimens?|drafts?|illustrations?|statements?\s+of\s+account)\b/i;
+const SWAP_HEADING: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
+  personal_schedule: /\b(?:benefits?\s+statement|confirmation\s+of\s+cover(?:age)?|enrol?ment\s+confirmation)\b/i,
+  certificate: /\bcertificate\s+of\s+(?:insurance|cover(?:age)?)\b/i,
+};
+export function swapHeadingSays(pages: { text: string }[], to: NonNullable<PolicyExtraction["documentRole"]>): boolean {
+  const want = SWAP_HEADING[to];
+  if (!want || pages.some((p) => SWAP_NEVER.test(p.text))) return false;
+  const heading = (pages[0]?.text ?? "").split(/\n+/).map((l) => l.trim()).filter(Boolean).slice(0, 6);
+  return heading.some((l) => want.test(l) && !/\bannual\b/i.test(l));
+}
+
 export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: { roleFromReader?: boolean; documentTitle?: string | null; householdCurrency?: Map<number, HouseholdPageCurrency> } = {}): FactCheckResult {
   const fullText = pages.map((p) => p.text).join("\n");
   const pageText = new Map(pages.map((p) => [p.pageNumber, p.text]));
@@ -826,7 +843,14 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   });
 
   let documentRole = opts.roleFromReader ? plausibleRole(raw.documentRole, fullText, pages, [insurer, productName, ...productsMentioned], people.map((p) => p.name)) : raw.documentRole;
-  if (documentRole !== raw.documentRole) {
+  // The two personal kinds are close: a group "Benefit Statement", "Confirmation of Cover" or "Enrolment Confirmation" read
+  // as a certificate, or a "Certificate of Insurance" read as a schedule, failed its kind and lost every cover (TE2 round 85
+  // #1). The other personal kind is taken when its own wording supports it; never a reference or payment kind here.
+  const OTHER_PERSONAL: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, NonNullable<PolicyExtraction["documentRole"]>>> = { certificate: "personal_schedule", personal_schedule: "certificate" };
+  const otherPersonal = raw.documentRole ? OTHER_PERSONAL[raw.documentRole] : undefined;
+  if (opts.roleFromReader && documentRole == null && otherPersonal && swapHeadingSays(pages, otherPersonal)
+    && plausibleRole(otherPersonal, fullText, pages, [insurer, productName, ...productsMentioned], people.map((p) => p.name)) === otherPersonal) documentRole = otherPersonal;
+  if (documentRole !== raw.documentRole && !(otherPersonal && documentRole === otherPersonal)) {
     dropped.push("a document type its own wording does not support");
     // Round 13: replaced only by the one kind of REFERENCE document its title names ("Employee Benefits
     // Booklet"): a role that never confers personal cover. A personal role is never assigned here.

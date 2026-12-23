@@ -4,7 +4,7 @@
  *   npm run -s policies:lifetime-term-test */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { printedLifetimeTerm } from "@/lib/policies/lifetime-term";
+import { printedLifetimeTerm, printedYearlyRenewal } from "@/lib/policies/lifetime-term";
 import { lifeStages } from "@/lib/policies/life-stages";
 import type { PolicyDate } from "@/lib/policies/policy-dates";
 
@@ -30,9 +30,27 @@ test("LT3 Life stages says it as printed, keeps it in place in every stage, and 
   assert.deepEqual(r.stages[0].endNotPrinted, []);
   assert.deepEqual(r.stages[0].inPlace, ["Sakura Whole Life"]);
 });
+test("LT5 a yearly renewal day with no year is said as printed (TE2 round 84 #2)", () => {
+  for (const t of ["This policy renews yearly on 1 August. The rider renews yearly on 1 March.", "This policy renews yearly on 1 August.", "Your cover renews each year on 1 August.", "Renews yearly on 1 August", "Renewal date: 1 August each year", "Renewable annually on the 1st of August", "The policy renews on 1 August every year", "Policy Date: 1 August 2021\nThis plan renews yearly on 1 Aug."])
+    assert.equal(printedYearlyRenewal([t]), "Renews each year on 1 Aug", t);
+  // Never a dated renewal (read as a date elsewhere), a premium due day, a policy date, or two different days.
+  for (const t of ["Your annual limit renews each year on 1 January", "Annual deductible renews each year on 1 January", "The no claim discount renews annually on 1 August",
+    "Wallet balance renews every year on 1 Jan", "Dependants' cover renews yearly on 1 August", "Policy anniversary: 1 August each year", "The rider renews yearly on 1 August", "Renews yearly on 31 Feb",
+    "Renewal date: 1 August 2027", "Renews yearly on 1 August 2027", "Policy Date: 1 August 2021", "Premium due yearly on 1 August", "This policy renews yearly on 1 August. This plan renews yearly on 1 March.", "Renews on 1 August"])
+    assert.equal(printedYearlyRenewal([t]), null, t);
+  const r = lifeStages({ dates: [date("ci", "Koh CI Cover", { renewsYearly: "Renews each year on 1 Aug" }), date("x", "Crisis Cover")], covers: [], values: [], dateOfBirth: "1980-01-01", today: day("2026-12-22") });
+  assert.deepEqual(r.policies.map((p) => p.name), ["Koh CI Cover"], "shown, never hidden as printing nothing");
+  assert.equal(r.policies[0].renewsYearly, "Renews each year on 1 Aug");
+  assert.deepEqual(r.stages[0].endNotPrinted, []);
+  const home = readFileSync("components/home-policy-dates.tsx", "utf8");
+  assert.match(home, /const noDate = \(p: PolicyDate\) => p\.state === "no_date" && !p\.lifeTerm && !p\.renewsYearly;/);
+  assert.match(home, /\{p\.renewsYearly\}, as printed/);
+  assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /if \(!p\.endsOn && p\.renewsYearly\) return `\$\{p\.renewsYearly\}, as printed`;/);
+  assert.match(readFileSync("lib/policies/policy-dates-load.ts", "utf8"), /printedYearlyRenewal\(pages\.filter/);
+});
 test("LT4 Home gives it its own row and chip; the page reads the term only for policies with no date", () => {
   const home = readFileSync("components/home-policy-dates.tsx", "utf8");
-  assert.match(home, /const noDate = \(p: PolicyDate\) => p\.state === "no_date" && !p\.lifeTerm;/);
+  assert.match(home, /const noDate = \(p: PolicyDate\) => p\.state === "no_date" && !p\.lifeTerm && !p\.renewsYearly;/);
   assert.match(home, /\{p\.lifeTerm\}, as printed/);
   assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /if \(!p\.endsOn && p\.lifeTerm\) return `\$\{p\.lifeTerm\}, as printed`;/);
   assert.match(readFileSync("lib/policies/policy-dates-load.ts", "utf8"), /policies\.filter\(\(p\) => p\.state === "no_date"\)\.flatMap/);

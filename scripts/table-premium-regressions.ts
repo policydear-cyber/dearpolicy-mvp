@@ -628,7 +628,8 @@ test("a person whose premium is counted under someone else is told where once, n
 test("a premium paid once is explained once for the page, not under each person (TE2 round 53 #4)", () => {
   const page = readFileSync("app/records/page.tsx", "utf8");
   assert.equal(page.split("is listed but not counted in the monthly or yearly cost").length - 1, 1);
-  assert.ok(page.includes('{!allEmpty&&people?.some(person=>person.premiums.oneOff.length>0)&&<p className="note" data-testid="premiums-once-note">'));
+  // Only beside counted premiums: a person whose only premiums are paid once is told in their own line (TE2 round 86 #4).
+  assert.ok(page.includes('{!allEmpty&&people?.some(person=>person.premiums.oneOff.length>0&&(person.premiums.totals.length>0||person.premiums.items.length>0||!!person.premiums.countedElsewhere?.length))&&<p className="note" data-testid="premiums-once-note">'));
   const personSection = page.slice(page.indexOf("function PersonPremiums"), page.indexOf("export default"));
   assert.doesNotMatch(personSection, /premiums-once-note|is listed but not counted/);
 });

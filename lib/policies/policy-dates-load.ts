@@ -6,7 +6,7 @@ import { singaporeDay } from "@/lib/benefit-table/dates";
 import { dayOf, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
 import type { PersonCover, TableRow } from "@/lib/benefit-table/assemble";
-import { printedLifetimeTerm } from "@/lib/policies/lifetime-term";
+import { printedLifetimeTerm, printedYearlyRenewal } from "@/lib/policies/lifetime-term";
 import { notRenewedKey, notRenewedReady, notRenewedRows } from "@/lib/policies/not-renewed";
 import { inForceDocumentIds, inForceForDates, withoutEarlierSchedules } from "@/lib/policies/renewed-earlier";
 
@@ -73,12 +73,15 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
   const undatedIds = [...new Set(policies.filter((p) => p.state === "no_date").flatMap((p) => p.documentIds))];
   if (undatedIds.length) {
     const pages = (await query<{ policy_id: string; text: string }>(
-      "SELECT policy_id::text AS policy_id,text FROM policy_pages WHERE account_id=$1 AND policy_id = ANY($2::uuid[]) AND text ~* '(whole[[:space:]-]+(of[[:space:]-]+)?life|lifetime|for[[:space:]]+life)'",
+      "SELECT policy_id::text AS policy_id,text FROM policy_pages WHERE account_id=$1 AND policy_id = ANY($2::uuid[]) AND text ~* '(whole[[:space:]-]+(of[[:space:]-]+)?life|lifetime|for[[:space:]]+life|renew|anniversary)'",
       [accountId, undatedIds]).catch(() => ({ rows: [] as { policy_id: string; text: string }[] }))).rows;
     for (const p of policies) {
       if (p.state !== "no_date") continue;
       const term = printedLifetimeTerm(pages.filter((r) => p.documentIds.includes(r.policy_id)).map((r) => r.text));
       if (term) p.lifeTerm = term;
+      // Or a yearly renewal day with no year ("renews yearly on 1 August"; TE2 round 84 #2), said as printed.
+      const yearly = term ? null : printedYearlyRenewal(pages.filter((r) => p.documentIds.includes(r.policy_id)).map((r) => r.text));
+      if (yearly) p.renewsYearly = yearly;
     }
   }
   return { memberId: member.id, policies, answersReady: await notRenewedReady(), contractKeys, table, inForceDoc: inForceDocumentIds(table?.covers, datedCovers),
