@@ -15,6 +15,7 @@ const kept: [string, number][] = [
 for (const [text, value] of kept) assert.equal(moneyPrinted(text, value), true, `${text} → ${value}`);
 const refused: [string, number][] = [
   ["Sum insured: S$1 million", 1], ["Sum insured: S$5 million", 5e7], ["Plan 5 million members", 5e6], ["$5 M.N.", 5e6], ["S$5 monthly", 5e6], ["S$5 Mill Road", 5e6], ["₹2 Cr 50 Lakh", 2e7], ["S$1 million and 500 thousand", 1e6],
+  ["Cobertura: R$ 500 mil", 5e8], ["Suma asegurada: € 5 mil", 5e6], ["Suma asegurada $50 mil", 5e7], ["Deductible R$ 5 mil por evento", 5e6],
 ];
 for (const [text, value] of refused) assert.equal(moneyPrinted(text, value), false, `${text} → ${value}`);
 console.log(`scaled-full-value-test: ${kept.length + refused.length} passed`);

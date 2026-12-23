@@ -74,14 +74,15 @@ export function moneyPrinted(text: string, value: number): boolean {
  * crores or billions: "Sum insured: S$1 million" is 1,000,000, "up to S$5m" 5,000,000, "S$2.5 million annual limit"
  * 2,500,000, "S$50 thousand" 50,000 (TE2 on #1199: a Shield plan's annual limit and a motor cover were dropped, hiding a
  * documented benefit). Only the full value: the bare figure stays refused (MULTIPLIER). "M.N." is a currency, never millions,
- * and a compound figure ("₹2 Cr 50 Lakh") is never its first part alone. */
+ * a compound figure ("₹2 Cr 50 Lakh") is never its first part alone, and "mil" is never a scale: it is a thousand in
+ * Portuguese and Spanish ("R$ 500 mil" is R$500,000; Critic on #1201). */
 const SCALES: [RegExp, number][] = [
-  [/^(?:thousands?|k)$/i, 1e3], [/^(?:lakhs?|lacs?)$/i, 1e5], [/^(?:millions?|mill\.?|mil|mn|m)$/i, 1e6],
+  [/^(?:thousands?|k)$/i, 1e3], [/^(?:lakhs?|lacs?)$/i, 1e5], [/^(?:millions?|mill\.?|mn|m)$/i, 1e6],
   [/^(?:crores?|cr)$/i, 1e7], [/^(?:billions?|bn)$/i, 1e9],
 ];
 function scaledPrinted(text: string, value: number): boolean {
   if (!(value >= 1000)) return false;
-  const figure = new RegExp(CURRENCY_MARK + String.raw`[ \u00a0]?(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)[ \u00a0]?(thousands?|lakhs?|lacs?|millions?|mill\.|mil|mn|crores?|cr|billions?|bn|k|m)(?![A-Za-z])(?!\.?\s?[nN]\.)(?!\.?\s*(?:and\s+)?\d)`, "gi");
+  const figure = new RegExp(CURRENCY_MARK + String.raw`[ \u00a0]?(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)[ \u00a0]?(thousands?|lakhs?|lacs?|millions?|mill\.|mn|crores?|cr|billions?|bn|k|m)(?![A-Za-z])(?!\.?\s?[nN]\.)(?!\.?\s*(?:and\s+)?\d)`, "gi");
   for (const m of String(text ?? "").matchAll(figure)) {
     const scale = SCALES.find(([re]) => re.test(m[m.length - 1]))?.[1];
     if (scale && Math.abs(Number(m[m.length - 2].replace(/,/g, "")) * scale - value) < 0.5) return true;
