@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { waitsForPassword } from "@/lib/documents/upload-problems";
+import { mayPrintPremium } from "@/lib/documents/paper-kinds";
 
 /** How many of the household's uploads finished without being read (a blank scan, a locked PDF waiting for its
  * password): processing_status "failed" in the document list, the same rule Ask's empty screen uses. undefined while
@@ -27,6 +28,34 @@ export function useUnreadUploads(enabled: boolean, opts?: { noneRead?: boolean }
     return () => { live = false; };
   }, [enabled, noneRead]);
   return count;
+}
+
+/** How many of the household's uploads were read (processing_status "ready") as papers that could print a premium (not
+ * a letter, claim paper or wording: Critic on #1189) and how many finished without being read ("failed"), from one
+ * document list. undefined while loading, null when the list can't be read. A page that is empty
+ * although documents were read says that, not "nothing shows here" because of the unread ones (TE2 round 78 #3). */
+export function useUploadCounts(enabled: boolean): { unread: number; read: number } | null | undefined {
+  const [counts, setCounts] = useState<{ unread: number; read: number } | null | undefined>(undefined);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    fetch("/api/policies", { cache: "no-store", ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(10000) } : {}) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { policies?: { processing_status?: string; document_role?: string | null }[] } | null) => {
+        if (!live) return;
+        setCounts(d?.policies ? { unread: d.policies.filter((p) => p.processing_status === "failed").length, read: d.policies.filter((p) => p.processing_status === "ready" && mayPrintPremium(p.document_role)).length } : null);
+      })
+      .catch(() => { if (live) setCounts(null); });
+    return () => { live = false; };
+  }, [enabled]);
+  return counts;
+}
+
+/** Premiums with nothing found although documents were read: what was read, and the unread ones' step after it. */
+export function noPremiumConfirmedLine(read: number, unread: number, member: boolean): string {
+  const first = `No premium could be confirmed in the ${read === 1 ? "document" : `${read} documents`} read so far`;
+  if (!unread) return first + ".";
+  return `${first}, and ${unread === 1 ? "1 upload hasn’t" : `${unread} uploads haven’t`} been read yet. ${member ? "The household owner can see what to do for" : "Documents shows what to do for"} ${unread === 1 ? "it" : "each one"}.`;
 }
 
 /** The empty Coverage, benefits, Premiums and Life stages pages, for an owner whose uploads were not read: said there too, with the way to
