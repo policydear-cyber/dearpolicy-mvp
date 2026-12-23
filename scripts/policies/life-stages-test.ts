@@ -170,15 +170,15 @@ test("the timeline is drawn only when a bar reaches past two years or has no pri
   assert.ok(page.includes("{(!anyDate || timelineWorthDrawing(policies, Date.now())) && <section className=\"section life-section\" aria-labelledby=\"life-timeline-title\">"));
 });
 
-test("a renewal on file runs the bar to its end and says so beside it; a payment or the printed end does not (TE2 #1081 LOW)", () => {
+test("a renewal notice on file is named beside the cover's own end, never carries it on; a payment does (TE2 #1081 LOW, round 86 #2)", () => {
   const next = { from: "2027-03-01", fromText: "1 Mar 2027", until: "2028-02-29", untilText: "29 Feb 2028", documentId: "n1" };
   const r = lifeStages({ dates: [date("g", "Garuda Sehat", ["g1"], { endsOn: "2027-02-28", endsText: "28 Feb 2027", nextTerm: next }), date("p", "Plain Plan", ["p1"], { endsOn: "2027-02-28", endsText: "28 Feb 2027" })], covers: [], values: [], dateOfBirth: "1985-03-01", today: TODAY });
   const g = r.policies.find((p) => p.key === "g")!, plain = r.policies.find((p) => p.key === "p")!;
-  assert.equal(g.endsOn, "2028-02-29"); assert.equal(g.renewalOnFile, true);
+  assert.equal(g.endsOn, "2027-02-28"); assert.deepEqual(g.renewalOnFile, { untilText: "29 Feb 2028" });
   assert.equal(plain.endsOn, "2027-02-28"); assert.equal(plain.renewalOnFile, undefined);
   const paid = lifeStages({ dates: [date("g", "Garuda Sehat", ["g1"], { state: "renewed", endsOn: "2027-02-28", nextTerm: next, renewal: { paidOn: "2027-02-20", paidText: "20 Feb 2027", until: "2028-02-29", untilText: "29 Feb 2028", documentId: "r1" } })], covers: [], values: [], dateOfBirth: null, today: TODAY });
-  assert.equal(paid.policies[0].renewalOnFile, undefined);
-  assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /p\.renewalOnFile \? ", from the renewal on file" : ""/);
+  assert.equal(paid.policies[0].renewalOnFile, undefined); assert.equal(paid.policies[0].endsOn, "2028-02-29");
+  assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /p\.renewalOnFile \? `, renewal on file to \$\{p\.renewalOnFile\.untilText\}` : ""/);
 });
 
 test("a plan printed for a year or less is not placed in a stage: no 'cover ends' event and no stage after it (TE2 round 62 #2)", () => {

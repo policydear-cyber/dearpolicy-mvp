@@ -12,11 +12,11 @@ const failed = (id: string) => ({ id, original_filename: `${id}.pdf`, processing
 
 const NO_PREMIUM = { items: [], oneOff: [], missing: [], countedElsewhere: [], totals: [] };
 
-async function mock(page: Page, opts: { table: boolean; policies: unknown[]; role?: "owner" | "member"; onFile?: number }) {
+async function mock(page: Page, opts: { table: boolean; policies: unknown[]; role?: "owner" | "member"; onFile?: number; noPeople?: boolean }) {
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: opts.role ?? "owner" }] });
-    if (p === "/api/premiums/summary") return json(route, { people: [{ id: "m1", display_name: "Wei Ming", premiums: NO_PREMIUM }] });
+    if (p === "/api/premiums/summary") return json(route, { people: opts.noPeople ? [] : [{ id: "m1", display_name: "Wei Ming", premiums: NO_PREMIUM }] });
     if (p === "/api/premiums") return json(route, { records: [] });
     if (p === "/api/policies/life-stages") return json(route, { member: { id: "m1", name: "Wei Ming" }, policies: [], stages: [], renewalDue: [], notRenewed: [], noDates: [], age: 41, ...(opts.onFile ? { onFile: opts.onFile } : {}) });
     if (p === "/api/policies") return json(route, { policies: opts.policies });
@@ -75,15 +75,18 @@ test("Premiums: unread uploads are said once, with the way to Documents; with no
   const note = page.getByTestId("no-premiums-next-step");
   await expect(note.getByTestId("unread-uploads-line")).toContainText("2 of your uploads haven’t been read yet, so nothing shows here.");
   await expect(note).not.toContainText("Upload a policy schedule");
-  // The payment records card doesn't repeat an upload ask beside it (new-household score round 6).
-  await expect(page.locator("main")).toContainText("No payment records yet.");
+  // Nothing found for anyone and no records: the empty card above says it, so there is no payment records block repeating it
+  // (TE2 round 88 #4), and no receipt ask beside it (new-household score round 6).
+  await expect(page.getByTestId("no-premiums-yet")).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("Payment records");
+  await expect(page.locator("main")).not.toContainText("No payment records yet.");
   await expect(page.locator("main")).not.toContainText("Upload the latest receipt");
   await page.unroute("**/api/**");
   await mock(page, { table: false, policies: [] });
   await page.goto("/records");
   await expect(page.getByTestId("no-premiums-next-step")).toContainText("Upload a policy schedule, renewal notice or receipt");
-  // The upload ask is said once, in the card above; payment records don't repeat it (TE2 round 44 #4).
-  await expect(page.locator("main")).toContainText("No payment records yet.");
+  // The upload ask is said once, in the card above (TE2 round 44 #4); no payment records block repeats the empty state (TE2 round 88 #4).
+  await expect(page.locator("main")).not.toContainText("No payment records yet.");
   await expect(page.locator("main")).not.toContainText("Upload the latest receipt");
   await expect(page.getByTestId("unread-uploads-line")).toHaveCount(0);
 });
@@ -182,4 +185,12 @@ test("Premiums: a household whose only read papers are a claim letter and a word
   await expect(page.getByTestId("no-premiums-next-step")).toContainText("Upload a policy schedule, renewal notice or receipt");
   await expect(page.getByRole("link", { name: "Upload a document" })).toBeVisible();
   await expect(page.locator("main")).not.toContainText("could be confirmed");
+});
+
+test("Premiums with no one added yet: no payment records block under the empty card (TE2 round 88 #4)", async ({ page }) => {
+  await mock(page, { table: false, policies: [], noPeople: true });
+  await page.goto("/records");
+  await expect(page.getByTestId("no-people")).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("No payment records yet.");
+  await expect(page.locator("main")).not.toContainText("Payment records");
 });

@@ -77,7 +77,7 @@ export async function GET(request:NextRequest){
     unclaimed:[],quality:{needsReview:0,referenceDocs:0,personalDocs:0},empty:true});
 
   const coverageRows=await query<{id:string;policy_id:string;category:string;amount:string|null;currency:string|null;coverage_product_name:string|null;policy_key:string;document_product_name:string|null;insurer:string|null;group_policy_number:string|null;document_authority:number;effective_date:string|null;created_at:string;evidence_text:string|null;notes:string|null}>(`SELECT pc.id,p.id::text AS policy_id,pc.category,pc.amount::text,pc.currency,pc.evidence_text,pc.notes,pc.product_name AS coverage_product_name,coalesce(p.policy_number,p.id::text) AS policy_key,p.product_name AS document_product_name,p.insurer,p.group_policy_number,p.document_authority,p.effective_date::text,p.created_at::text FROM policy_coverages pc JOIN policies p ON p.id=pc.policy_id AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} WHERE pc.account_id=$1 AND pc.family_member_id=$2 AND pc.confirmed=true AND pc.evidence_verified=true`,[accountId,active.id]);
-  type Chosen={policyId:string;category:string;amount:number|null;currency:string|null;policyKey:string;productName:string|null;benefit:string|null;insurer:string|null;groupPolicyNumber:string|null;authority:number;effectiveDate:string|null;createdAt:string};
+  type Chosen={policyId:string;category:string;amount:number|null;currency:string|null;evidence?:string|null;policyKey:string;productName:string|null;benefit:string|null;insurer:string|null;groupPolicyNumber:string|null;authority:number;effectiveDate:string|null;createdAt:string};
   const byPolicyCategory=new Map<string,Chosen[]>();
   // A line whose own label names a premium, waiver, fund or surrender value or the person's own share of a bill is no
   // tile and no part of a total (a "TPD Premium Waiver" line is stored under TPD); a cover whose figure may be a waived
@@ -92,7 +92,7 @@ export async function GET(request:NextRequest){
     // A figure paid per day, week or month carries its printed period; a periodic cover's figure with none is not shown
     // (lib/coverage/line-period.ts).
     const figure=lineFigure(category,row.amount==null?null:Number(row.amount),row.evidence_text);
-    const chosen:Chosen={policyId:row.policy_id,category,amount:figure.amount,currency:statedCurrencyCode(row.currency),policyKey:row.policy_key,productName:row.coverage_product_name??row.document_product_name,benefit:lineBenefit(row.notes,row.coverage_product_name),insurer:row.insurer,groupPolicyNumber:row.group_policy_number,authority:Number(row.document_authority),effectiveDate:row.effective_date,createdAt:row.created_at}; linePeriods.set(chosen,figure.period); list.push(chosen);
+    const chosen:Chosen={policyId:row.policy_id,category,amount:figure.amount,currency:statedCurrencyCode(row.currency),evidence:row.evidence_text,policyKey:row.policy_key,productName:row.coverage_product_name??row.document_product_name,benefit:lineBenefit(row.notes,row.coverage_product_name),insurer:row.insurer,groupPolicyNumber:row.group_policy_number,authority:Number(row.document_authority),effectiveDate:row.effective_date,createdAt:row.created_at}; linePeriods.set(chosen,figure.period); list.push(chosen);
     byPolicyCategory.set(key,list);
   }
   const selected:Chosen[]=[]; const conflictCategories=new Set<string>();
@@ -162,8 +162,8 @@ export async function GET(request:NextRequest){
       const kinds=personKinds(person?.covers??[],person?.rows??[]);
       for(const category of COVERAGE_CATEGORIES){
         const rows=tileRows(categoryRows(category,person?.rows??[],person?.name));
-        const printedLines=selected.filter(x=>x.category===category).map(x=>({name:x.productName??"Policy",benefit:x.benefit,amount:x.amount,currency:x.currency,documentIds:coverageRows.rows.filter(r=>r.policy_key===x.policyKey&&normalizeCoverageCategory(r.category)===category).map(r=>r.policy_id)}));
-        const lines=printedLines.filter(l=>!lineNotInForce(category,l.documentIds,person?.rows??[],person?.name,l.amount,l.currency));
+        const printedLines=selected.filter(x=>x.category===category).map(x=>({name:x.productName??"Policy",benefit:x.benefit,amount:x.amount,currency:x.currency,evidence:x.evidence??null,documentIds:coverageRows.rows.filter(r=>r.policy_key===x.policyKey&&normalizeCoverageCategory(r.category)===category).map(r=>r.policy_id)}));
+        const lines=printedLines.filter(l=>!lineNotInForce(category,l.documentIds,person?.rows??[],person?.name,l.amount,l.currency,l.evidence));
         // Every schedule line of this kind is for cover the schedule marks not in force, and no row in force is of this kind:
         // the tile built from those lines above is taken back (TE pr725 F3: the person's only cover of a kind, lapsed, still
         // showed as covered with its sum). A whole-policy kind held by another cover in force is still added below (Critic).
