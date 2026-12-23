@@ -28,6 +28,12 @@ assert.deepEqual(role("Group Term Life - Certificate of Insurance", "certificate
 assert.deepEqual(role("Group Term Life - Premium Receipt", "certificate"), [null, true]); n++;
 assert.deepEqual(role("Employee Benefits Guide", "certificate"), [null, true]); n++;
 assert.deepEqual(role("Employee Benefits Guide", "personal_schedule"), [null, true]); n++;
+// Critic, PR 1215: a paper whose heading names neither kind outright, or that is not cover in force, keeps no personal kind.
+for (const title of ["Quotation", "Proposal Form", "Application Form", "Underwriting Decision", "Letter of Declinature", "Notice of Cancellation", "Claim Outcome Letter",
+  "Statement of Account", "Medical Report", "Welcome Letter", "Group Master Policy", "Terms of Cover", "Coverage Summary", "Your Benefits at a Glance", "Sample Benefit Statement",
+  "Annual Benefit Statement", "Benefit Statement (specimen)"]) { assert.deepEqual(role(title, "certificate"), [null, true], title); n++; }
+assert.deepEqual(role("Specimen Certificate of Insurance (sample only)", "personal_schedule"), [null, true]); n++;
+assert.deepEqual(role("Draft Certificate of Insurance", "personal_schedule"), [null, true]); n++;
 // With no particulars printed, neither personal kind fits.
 const bare = factCheckExtraction(reading("certificate"), [{ pageNumber: 1, text: "Harbourline Insurance (fictitious)\nConfirmation of Cover\nDeath benefit: 36 x monthly salary" }], { roleFromReader: true });
 assert.equal(bare.extraction.documentRole, null); n++;
