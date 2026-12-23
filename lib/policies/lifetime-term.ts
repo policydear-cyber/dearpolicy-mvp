@@ -19,11 +19,17 @@ const PAYS_FOR_LIFE = new RegExp(String.raw`${PAYS}[^.\n]{0,40}?${FOR_LIFE}|\bli
 // (Critic on PR 1236).
 const NOT_PAYS = /\b(?:premiums?|contributions?|if|once|upon|when|after|unless|whichever|until|separate|available|apply|can|could|may|option(?:al)?|choose|elect\w*|surrender\w*|not|never|no\s+longer)\b/i;
 const BARE_LABEL = /^\s*[\w\s()/-]{0,40}[:\-\u2013]\s*(?:for\s+life|lifetime)\s*\.?\s*$/i;
+/** The sentence with every printed date blanked ("1 May 2024", "May 1, 2024", "May 2024"). Kept here, not imported: this
+ * file imports nothing, so pages can use it. */
+function withoutDates(sentence: string): string {
+  return sentence.replace(/\b\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?may\b\.?(?:,?\s*\d{2,4})?|\bmay\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s*\d{2,4})?\b|\bmay\s+\d{4}\b/gi, " ");
+}
 function paysForLife(text: string): boolean {
   for (const sentence of String(text ?? "").replace(/[^\S\n]+/g, " ").split(/\n|(?<=[.!?;])\s+/)) {
     // A bare label ("Benefit duration: for life", "Benefit period: Lifetime") is a health plan's limit period as often as a
     // benefit paid for life: only a sentence that says it pays is read.
-    if (PAYS_FOR_LIFE.test(sentence) && !NOT_PAYS.test(sentence) && !BARE_LABEL.test(sentence)) return true;
+    // A printed date's month is never a word of the sentence ("payable for life from 1 May 2024" is no "may"; TE2 on PR 1236).
+    if (PAYS_FOR_LIFE.test(sentence) && !NOT_PAYS.test(withoutDates(sentence)) && !BARE_LABEL.test(sentence)) return true;
   }
   return false;
 }
