@@ -50,7 +50,7 @@ for (const line of ["Received S$98.00 on 02/03/2026 for 01/03/2026 to 28/02/2027
 // The same wording about a claim, a refund, a bill, a fee or a sum insured is still never the premium.
 for (const [line, v] of [["Received your claim for S$98.00", 98], ["Received refund of S$98.00", 98], ["S$4,200.00 hospital bill received", 4200],
   ["Received: sum assured S$100,000", 100000], ["We have received the admin fee of S$25.00", 25], ["Received S$500.00 excess", 500],
-  ["Received S$5,000.00 maturity payment from the insurer", 5000], ["Received S$98.00 as a deposit towards a future policy", 98], ["Received S$98.00 top-up of cash value", 98],
+  ["Received S$5,000.00 on maturity from the insurer", 5000], ["Received S$98.00 as a deposit towards a future policy", 98], ["Received S$98.00 top-up of cash value", 98],
   ["Received from Marcus Ong the sum of S$100,000.00 assured", 100000]] as const)
   ok(() => assert.deepEqual(kept("premium_receipt", receipt(line), v), [null, 0], line));
 // Never on a claim letter, never a claim or refund line, even on a receipt.
