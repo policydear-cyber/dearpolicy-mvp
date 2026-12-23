@@ -187,6 +187,7 @@
     "policies:report": "node --import tsx scripts/policy-linkage-report.ts",
     "policies:amendment-title-test": "node --import tsx scripts/policies/amendment-title-test.ts",
     "policies:cut-name-test": "node --import tsx scripts/policies/cut-name-test.ts",
+    "policies:accident-not-outpatient-test": "node --import tsx scripts/policies/accident-not-outpatient-test.ts",
     "policies:life-category-test": "node --import tsx scripts/policies/life-category-test.ts",
     "policies:model-row-shape-test": "node --import tsx scripts/policies/model-row-shape-test.ts",
     "policies:paid-monthly-test": "node --import tsx scripts/policies/paid-monthly-test.ts",
@@ -333,6 +334,7 @@
     "policies:lapsed-policy-date-test": "node --import tsx scripts/policies/lapsed-policy-date-test.ts",
     "policies:life-stages-test": "node --import tsx scripts/policies/life-stages-test.ts",
     "policies:same-name-test": "node --import tsx scripts/policies/same-name-test.ts",
+    "policies:dates-while-reading-test": "node --import tsx scripts/policies/dates-while-reading-test.ts",
     "family:relationship-options-test": "node --import tsx scripts/family/relationship-options-test.ts",
     "policies:schedule-jump-test": "node --import tsx scripts/policies/schedule-jump-test.ts",
     "policies:dates-test": "node --import tsx scripts/policies/policy-dates-test.ts",
@@ -691,6 +693,7 @@
     "policies:employer-paid-group-test": "node --import tsx scripts/policies/employer-paid-group-test.ts",
     "policies:employer-paid-fallback-test": "node --import tsx scripts/policies/employer-paid-fallback-test.ts",
     "policies:upload-ask-on-file-test": "node --import tsx scripts/policies/upload-ask-on-file-test.ts",
+    "policies:still-reading-premium-test": "node --import tsx scripts/policies/still-reading-premium-test.ts",
     "policies:payment-records-test": "node --import tsx scripts/policies/payment-records-test.ts",
     "chat:left-out-plain-test": "tsx scripts/chat/left-out-plain-test.ts",
     "policies:joint-premium-test": "node --import tsx scripts/policies/joint-premium-test.ts"

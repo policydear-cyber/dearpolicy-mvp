@@ -308,7 +308,7 @@ test("Payments summary counts each person at once, in the family's order, sharin
   const route = read("app/api/premiums/summary/route.ts");
   assert.match(route, /await Promise\.all\(family\.rows\.map\(async \(m\) =>/);
   assert.ok(!/for \(const m of family\.rows\)/.test(route), "no one-after-another loop");
-  assert.match(route, /countedPremiums\(accountId, \{ id: m\.id[^\n]*covers \? covers\.get\(m\.id\) \?\? \[\] : null, memo\)/);
+  assert.match(route, /countedPremiums\(accountId, \{ id: m\.id[^\n]*covers \? covers\.get\(m\.id\) \?\? \[\] : null, memo, waiting\)/);
   assert.match(read("lib/policies/premium-summary.ts"), /memo\.filed \?\?= filedPremiums\(accountId\)/, "the shared read is a promise stored before any await");
 });
 
@@ -620,7 +620,7 @@ test("Documents: a long reading never promises a minute, keeps checking for an h
   assert.match(family, /RELATIONSHIPS\.map\(\(r\) => <option key=\{r\} value=\{r\}>\{relationshipLabel\(r\)\}/);
   assert.match(family, /\["dob", !dob\], \["sex", sexField && !sex\], \["preferred", !preferred\.trim\(\)\]/);
   assert.match(family, /If they have no other name, use their full name again\./);
-  assert.match(family, /r === "spouse" \? "Spouse or partner"/);
+  assert.match(read("lib/family/relationship-label.ts"), /r === "spouse" \? "Spouse or partner"/);
   assert.match(family, /id="fm-new-dob" type="date"[^\n]*? required /);
   assert.match(family, /id="fm-new-preferred"[^\n]*? required /);
   assert.match(family, /\{family\.length \? <h3>Add a family member<\/h3> : loaded && listKnown \? <p className="field-note" data-testid="family-start-note">Start with yourself\. One person is enough to upload your first document, and you can add the rest of your family any time\.<\/p> : null\}/);

@@ -93,10 +93,10 @@ test.describe.serial("synthetic household journey", () => {
     const before = await (await fetch(`${FAKE}/__stats`)).json();
     await page.goto("/policies");
     const uploads: [string, string, Buffer][] = [
-      [files.a, `${parent} · parent`, await syntheticWordingPdf("wording-A")],
-      [files.b, `${child} · child`, await syntheticWordingPdf("wording-B", ["Second synthetic document for the child profile."])],
-      [files.bad, `${parent} · parent`, await syntheticWordingPdf("flagged", [SYNTHETIC_MALWARE_MARKER])],
-      [files.pending, `${parent} · parent`, await syntheticWordingPdf("scan-pending", [SYNTHETIC_PENDING_MARKER])],
+      [files.a, `${parent} · Parent`, await syntheticWordingPdf("wording-A")],
+      [files.b, `${child} · Child`, await syntheticWordingPdf("wording-B", ["Second synthetic document for the child profile."])],
+      [files.bad, `${parent} · Parent`, await syntheticWordingPdf("flagged", [SYNTHETIC_MALWARE_MARKER])],
+      [files.pending, `${parent} · Parent`, await syntheticWordingPdf("scan-pending", [SYNTHETIC_PENDING_MARKER])],
     ];
     for (const [file, profile, buffer] of uploads) {
       await page.locator(".upload-form select").selectOption({ label: profile });

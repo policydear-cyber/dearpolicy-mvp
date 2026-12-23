@@ -35,14 +35,16 @@ export async function GET(request: NextRequest) {
     let covers: Awaited<ReturnType<typeof tableCoversByMember>> = null;
     // The table step broken down (import, live check, and each part of the load), to find what a cold answer still waits for.
     const marks: Record<string, number> = {};
-    try { covers = await tableCoversByMember(accountId, marks); }
+    // Documents still being read: their policies are said to be being read, not "no premium could be confirmed" (TE2 on #1288).
+    const waiting = new Set<string>();
+    try { covers = await tableCoversByMember(accountId, marks, waiting); }
     catch (error) { console.warn("Benefit table unavailable for premiums:", error instanceof Error ? error.message : error); }
     const afterTable = Date.now();
     // Each person is counted at once (Promise.all keeps the family's order); the shared memo holds promises, so what they
     // share is still read once.
     const memo = {};
     const people = await Promise.all(family.rows.map(async (m) => {
-      const premiums = await countedPremiums(accountId, { id: m.id, display_name: m.display_name, preferred_name: null, relationship: m.relationship }, covers ? covers.get(m.id) ?? [] : null, memo);
+      const premiums = await countedPremiums(accountId, { id: m.id, display_name: m.display_name, preferred_name: null, relationship: m.relationship }, covers ? covers.get(m.id) ?? [] : null, memo, waiting);
       // A person whose only unread documents wait for their password is told that, not "Upload a policy schedule…" (TE2 r60 #3).
       // Asked only where that upload row would show, so a person with premiums costs no extra query (Critic, PR 1096).
       const notRead = asksToUpload(premiums) ? await notFullyRead(accountId, m.id).then((r) => ({ count: r.count, locked: r.locked ?? 0 })).catch(() => ({ count: 0, locked: 0 })) : { count: 0, locked: 0 };

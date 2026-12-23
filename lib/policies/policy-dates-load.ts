@@ -1,4 +1,5 @@
 import { coverMaturesOn, printedMaturityOn } from "@/lib/policies/maturity-date";
+import { STILL_READING } from "@/lib/benefit-table/person-reading";
 import { createHash } from "node:crypto";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
@@ -22,7 +23,7 @@ import { inForceDocumentIds, inForceForDates, withoutEarlierSchedules } from "@/
  * mask can never change it). `contractKeys` maps it back on the server. */
 export const pageKey = (contractKey: string) => createHash("sha256").update(contractKey).digest("hex").slice(0, 24);
 type TablePerson = { covers: PersonCover[]; rows: TableRow[] };
-export async function loadPolicyDates(accountId: string, memberId: string | null): Promise<{ memberId: string | null; policies: PolicyDate[]; answersReady: boolean; contractKeys: Map<string, string>;
+export async function loadPolicyDates(accountId: string, memberId: string | null): Promise<{ memberId: string | null; policies: PolicyDate[]; /** Policies left out because every document is still being read. */ reading?: number; answersReady: boolean; contractKeys: Map<string, string>;
   /** The person's own benefit-table covers and rows, when the table is live (the Life stages page reads these too). */
   table: TablePerson | null; /** A not-yet-started renewal's document -> the schedule in force (inForceForDates). */ inForceDoc?: Map<string, string>; name: string | null; displayName: string | null; dateOfBirth: string | null }> {
   const people = (await query<{ id: string; display_name: string; preferred_name: string | null; relationship: string; date_of_birth: string | null }>(
@@ -33,12 +34,17 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
   const contracts = inventory.contracts.filter((c) => c.ownerId === member.id);
   // The person's own cover lines and their printed dates, from the benefit table when it is live.
   let covers: DatedCover[] = [], table: TablePerson | null = null;
+  // Documents still being read (the Coverage page's "still being read", lib/benefit-table/person-reading.ts).
+  const waiting = new Set<string>();
+
   const today = singaporeDay(new Date());
   try {
     const { benefitTableLive, appDb } = await import("@/lib/benefit-table/app");
     if (await benefitTableLive(accountId)) {
       const { tableFor } = await import("@/lib/benefit-table/service");
-      const person = (await tableFor(appDb, accountId)).table.people.find((p) => p.id === member.id);
+      const built = await tableFor(appDb, accountId);
+      const person = built.table.people.find((p) => p.id === member.id);
+      for (const d of built.documents ?? []) if (STILL_READING.has(d.state)) waiting.add(d.id);
       table = person ? { covers: person.covers, rows: person.rows } : null;
       // A renewal that has not started yet dates the policy by the schedule in force (TE2 round 52 #1).
       covers = inForceForDates(person?.covers, today, dayOf).map((c) => ({ documentId: c.source.documentId, name: c.cover || c.product || "", startDate: c.startDate ?? null, endDate: c.endDate ?? null, page: c.source.page ?? null }));
@@ -74,8 +80,15 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
   namesToldApart(contracts.map((c) => ({ name: c.name, numbers: c.documents.map((d) => d.policy_number) }))).forEach((name, i) => { contracts[i].name = name; });
   const datedCovers = inForceForDates(table?.covers, today, dayOf);
   // A renewal's earlier schedule is the same policy as its latest one: listed once (value audit, 16 Dec).
-  const policies = withoutEarlierSchedules(householdPolicyDates(contracts.map((c) => ({ ...c, renewalPapers: renewalPapersOf(c, inventory.documents) })), covers, payments, today, answers), datedCovers).map((p) => ({ ...p, key: pageKey(p.key),
-    ...(shared.has(p.key) || p.documentIds.some((id) => (numbersOn.get(id)?.size ?? 0) > 1) ? { severalPolicies: true } : {}) }));
+  const dated = withoutEarlierSchedules(householdPolicyDates(contracts.map((c) => ({ ...c, renewalPapers: renewalPapersOf(c, inventory.documents) })), covers, payments, today, answers), datedCovers).map((p) => ({ ...p, key: pageKey(p.key),
+    ...(shared.has(p.key) || p.documentIds.some((id) => (numbersOn.get(id)?.size ?? 0) > 1) ? { severalPolicies: true } : {}) }))
+    // A policy whose every document is still being read has had nothing looked for yet: it is never "End date not printed"
+    // on Home or "No end, premium or maturity date was found" on Life stages (TE2 round 109 #1, #3). Documents says it is
+    // being read, and Life stages' unread-uploads note takes over when it is all there is.
+;
+  const policies = dated.filter((p) => !stillBeingRead(p, waiting));
+  // How many are left out for that: Life stages says they are being read, never "No policies on file" (TE2 on #1287).
+  const reading = dated.length - policies.length;
   // After its printed end date, the insurer's own page on file saying the policy has ended or matured ends it (TE2 round
   // 107 #2: a maturity letter, "The policy has now ended.", while Home showed Death "Covered" and asked "Renewed?"). It is
   // quoted as printed and taken off current cover as "I didn't renew it" is. Only the policy's own documents, or a
@@ -170,7 +183,7 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
     if (p.maturesOnEnd || !maturable(p)) continue;
     if (coverMaturesOn(maturing, p.documentIds, p.endsOn, dayOf)) p.maturesOnEnd = true;
   }
-  return { memberId: member.id, policies, answersReady: await notRenewedReady(), contractKeys, table, inForceDoc: inForceDocumentIds(table?.covers, datedCovers),
+  return { memberId: member.id, policies, reading, answersReady: await notRenewedReady(), contractKeys, table, inForceDoc: inForceDocumentIds(table?.covers, datedCovers),
     name: member.preferred_name?.trim() || member.display_name, displayName: member.display_name, dateOfBirth: member.date_of_birth ?? null };
 }
 
@@ -200,4 +213,9 @@ async function printedEndOnFile(accountId: string, memberId: string): Promise<bo
         AND (d.family_member_id=$2 OR EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=d.id AND pm.account_id=d.account_id AND pm.family_member_id=$2))
         AND EXISTS (SELECT 1 FROM policy_pages pg WHERE pg.policy_id=d.id AND pg.account_id=d.account_id AND pg.text ~* $3) LIMIT 1`, [accountId, memberId, PRINTED_END_SQL]);
   return r.rows.length > 0;
+}
+
+/** A policy printing no date whose every document is still being read: nothing has been looked for in it yet. Pure. */
+export function stillBeingRead(p: Pick<PolicyDate, "state" | "documentIds">, waiting: ReadonlySet<string>): boolean {
+  return p.state === "no_date" && p.documentIds.length > 0 && p.documentIds.every((id) => waiting.has(id));
 }

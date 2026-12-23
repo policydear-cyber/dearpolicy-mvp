@@ -1,5 +1,6 @@
 "use client";
 
+import { relationshipLabel } from "@/lib/family/relationship-label";
 import { ageWords } from "@/lib/family/age-words";
 import { removeLinkedWarning, type LinkedDocument } from "@/lib/family/remove-linked";
 import { FormEvent, useEffect, useRef, useState } from "react";
@@ -25,7 +26,6 @@ const RELATIONSHIPS = ["self","spouse","parent","child","sibling","grandparent",
 /** How a relationship reads on screen ("self" is the person using DearPolicy). */
 // Relationships are the owner's: "self" is the owner, so an invited member reads "Household owner", never "Me"
 // (new-household score round 8).
-const relationshipLabel = (r: string, member = false) => r === "self" ? (member ? "Household owner" : "Me") : r === "spouse" ? "Spouse or partner" : r === "helper" ? "Domestic helper" : r.charAt(0).toUpperCase() + r.slice(1);
 const SEXES: [string, string][] = [["female", "Female"], ["male", "Male"], ["unspecified", "Prefer not to say"]];
 const sexLabel = (s: string | null | undefined) => SEXES.find(([v]) => v === s)?.[1] ?? null;
 /** "a, b and c" */

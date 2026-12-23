@@ -85,7 +85,7 @@ test.describe.serial("removing a person from a document", () => {
     expect(Object.keys(ids)).toHaveLength(2);
 
     await page.goto("/policies");
-    await page.locator(".upload-form select").first().selectOption({ label: `${owner} · spouse` }).catch(async () => {
+    await page.locator(".upload-form select").first().selectOption({ label: `${owner} · Spouse or partner` }).catch(async () => {
       const opt = (await page.locator(".upload-form select").first().locator("option").allTextContents()).find((t) => t.includes(owner));
       if (opt) await page.locator(".upload-form select").first().selectOption({ label: opt });
     });
