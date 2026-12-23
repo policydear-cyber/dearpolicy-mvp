@@ -86,6 +86,11 @@ for (const [name, text] of first) {
   const p = premiums(text, 612);
   assert.deepEqual({ total: p.total, medisave: p.medisave, cash: p.cash }, { total: 612, medisave: 410, cash: 202 }, name);
 }
+// TE2 LOW on #1255: MediSave pays all of it.
+for (const text of ["Annual premium S$612.00, of which MediSave pays S$612.00", "Annual premium S$612.00, of which S$612.00 is paid from MediSave"]) {
+  const p = premiums(text, 612);
+  assert.deepEqual({ total: p.total, medisave: p.medisave, cash: p.cash }, { total: 612, medisave: 612, cash: 0 }, text);
+}
 // Never from a MediSave line that is not this premium's part.
 const firstNone: [string, string][] = [
   ["a bracket on another line", "Annual premium: S$612.00\nRider premium S$90.00 (MediSave: S$410.00)"],
