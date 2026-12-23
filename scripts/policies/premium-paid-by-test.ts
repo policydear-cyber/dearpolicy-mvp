@@ -1,0 +1,75 @@
+/** Premiums: "Paid by X" under a premium whose document prints another family member as its policy owner (TE2 round 98 #3;
+ * coordinator 23 Dec). Pure rules always; the loader against a disposable PostgreSQL when one is given. Made-up names only.
+ *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run -s policies:premium-paid-by-test */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { paidByName, printedPolicyOwner } from "@/lib/policies/premium-owner";
+
+let passed = 0;
+const t = (name: string, fn: () => void) => { fn(); passed++; };
+const family = [{ id: "p", display_name: "Sam Reed", preferred_name: "Sam" }, { id: "k", display_name: "Ava Reed", preferred_name: null }, { id: "q", display_name: "Lee Reed", preferred_name: "" }];
+
+t("a labelled policy owner line is read", () => {
+  assert.equal(printedPolicyOwner(["Policy Owner: Sam Reed\nLife Assured: Ava Reed"]), "sam reed");
+  assert.equal(printedPolicyOwner(["POLICYHOLDER : SAM REED"]), "sam reed");
+  assert.equal(printedPolicyOwner(["Name of Policy Owner: Sam Reed"]), "sam reed");
+  assert.equal(printedPolicyOwner(["Policy Owner: Sam  Reed"]), null, "two spaces end the cell: one word left, refused");
+  assert.equal(printedPolicyOwner(["Proposer’s Name: Sam Reed   Policy No: EX-100"]), "sam reed", "a table row runs on after spaces");
+  assert.equal(printedPolicyOwner(["Payer: Sam Reed (Father)"]), "sam reed");
+});
+t("nothing for no label, an unlabelled mention, two different owners, or not a name", () => {
+  assert.equal(printedPolicyOwner(["Life Assured: Ava Reed"]), null);
+  assert.equal(printedPolicyOwner(["The policy owner may change the nominee."]), null, "no colon: prose, not a label");
+  assert.equal(printedPolicyOwner(["Policy Owner: Sam Reed", "Policy Owner: Lee Reed"]), null);
+  assert.equal(printedPolicyOwner(["Policy Owner: Sam Reed", "Policy Owner: SAM REED"]), "sam reed", "the same name twice is one");
+  assert.equal(printedPolicyOwner(["Policy Owner: S1234567A"]), null);
+  assert.equal(printedPolicyOwner(["Policy Owner: Sam"]), null, "one word is not a full name");
+});
+t("paid by: only another family member, exactly by name", () => {
+  assert.equal(paidByName("sam reed", family, "k"), "Sam", "preferred name");
+  assert.equal(paidByName("lee reed", family, "k"), "Lee Reed", "empty preferred name: full name");
+  assert.equal(paidByName("ava reed", family, "k"), null, "the insured person themselves");
+  assert.equal(paidByName("sam reede", family, "k"), null, "not exactly a family name");
+  assert.equal(paidByName("acme pte ltd", family, "k"), null, "a company");
+  assert.equal(paidByName(null, family, "k"), null);
+  assert.equal(paidByName("sam reed", [...family, { id: "x", display_name: "Sam  Reed" }], "k"), null, "two people with that name: no guess");
+});
+t("Premiums shows it under the row", () => {
+  const page = readFileSync("app/records/page.tsx", "utf8");
+  assert.match(page, /\{item\.paidBy&&<span data-testid="premium-paid-by">Paid by \{item\.paidBy\}<\/span>\}/);
+  const counted = readFileSync("lib/policies/counted-premiums.ts", "utf8");
+  assert.match(counted, /const items = summary\.items\.map\(\(i\) => \(\{ \.\.\.withPayer\(i\), source: premiumSourceKind\(i\) \}\)\);/);
+  assert.match(counted, /oneOff: summary\.oneOff\.map\(\(i\) => \(\{ \.\.\.withPayer\(i\), source: premiumSourceKind\(i\) \}\)\)/);
+});
+
+async function db() {
+  const url = process.env.DATABASE_URL ?? "";
+  if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) { console.log("premium paid by: DB part skipped"); return; }
+  const { query } = await import("@/lib/db/client");
+  const { premiumPaidBy } = await import("@/lib/policies/premium-owner");
+  const acct = randomUUID();
+  try {
+    await query("INSERT INTO accounts(id,name) VALUES($1,'Test household paid by')", [acct]);
+    const add = async (name: string, rel: string) => (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,$3) RETURNING id", [acct, name, rel])).rows[0].id;
+    const dad = await add("Sam Reed", "self"), kid = await add("Ava Reed", "child");
+    const doc = async (text: string) => {
+      const id = randomUUID();
+      await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
+        VALUES($1,$2,$3,'Example Saver','Example Life Co','ES-1','Savings',$4,$4,'ready','scan_clean',true,'personal_schedule',95)`, [id, acct, kid, `${id}.pdf`]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [acct, id, text]);
+      return id;
+    };
+    const owned = await doc("Policy Schedule\nPolicy Owner: Sam Reed\nLife Assured: Ava Reed\nPremium: S$120.00 monthly");
+    const self = await doc("Policy Schedule\nPolicy Owner: Ava Reed\nPremium: S$50.00 monthly");
+    const none = await doc("Policy Schedule\nLife Assured: Ava Reed");
+    const m = await premiumPaidBy(acct, [owned, self, none], kid);
+    assert.deepEqual([...m], [[owned, "Sam Reed"]]);
+    assert.equal((await premiumPaidBy(acct, [owned], dad)).size, 0, "on the owner's own section nothing is said");
+    passed++;
+  } finally {
+    for (const tbl of ["policy_pages", "policies", "family_members"]) await query(`DELETE FROM ${tbl} WHERE account_id=$1`, [acct]).catch(() => undefined);
+    await query("DELETE FROM accounts WHERE id=$1", [acct]).catch(() => undefined);
+  }
+}
+void db().then(() => { console.log(`premium paid by: ${passed} passed`); process.exit(0); }, (e) => { console.error(e); process.exit(1); });

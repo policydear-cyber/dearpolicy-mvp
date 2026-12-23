@@ -45,7 +45,9 @@ export type PremiumRecordRow = { id: string; policy_id: string | null; family_me
   /** The document the record was read from (its source document, else its policy), for the lapse check below. */
   record_doc_id?: string | null;
   /** The page of that document the premium was read from. */
-  source_page?: number | null };
+  source_page?: number | null;
+  /** Another family member the document prints as its policy owner (premium-owner.ts): "Paid by X" under the row. */
+  paidBy?: string | null };
 export type PremiumItem = Omit<PremiumRecordRow, "amount" | "currency"> & { amount: number; currency: string; shared: boolean;
   /** Round 16: the record states its currency (false: `currency` is only this summary's display default, never a fact to total or show). */
   currencyStated: boolean;
