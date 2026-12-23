@@ -627,7 +627,7 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   const docPages = pages ?? [{ pageNumber: 1, text: fullText }];
   const titled = titleRoles(docPages, productNames);
   // A benefits summary that prints one person's particulars and a policy number ("Flexible Benefits Summary 2026" over
-  // "Employee: Rachel Lim", "Policy No. FB-2026-0042", "Personal Accident: S$100,000") is that person's own statement of
+  // "Employee: <name>", "Policy No. FB-2026-0042", "Personal Accident: S$100,000") is that person's own statement of
   // cover, not a guide: such a guide is never kept with those particulars (above), so the title's guide reading gives way
   // and a personal reading stands (TE2 round 121 #1, as r85 #1: the person's accident cover was lost with the role).
   // Only the benefits-summary kind; a receipt, renewal, endorsement, product summary, brochure or wording title still decides.
