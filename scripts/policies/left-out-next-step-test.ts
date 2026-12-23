@@ -6,7 +6,7 @@
  *   node --import tsx scripts/policies/left-out-next-step-test.ts */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { asksToUpload, uploadCanHelp, type LeftOutWhy } from "../../lib/policies/left-out-upload";
+import { asksToUpload, receiptsCanHelp, uploadCanHelp, type LeftOutWhy } from "../../lib/policies/left-out-upload";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -39,6 +39,17 @@ test("a person's section asks for an upload only when nothing is on file or the 
   assert.equal(asksToUpload({ ...none, items: [{}] }), false, "something counted: no ask");
   assert.equal(asksToUpload({ ...none, oneOff: [{}] }), false);
   assert.equal(asksToUpload({ ...none, countedElsewhere: [{}] }), false, "counted under another person");
+});
+test("the empty payment-records card asks for a receipt only when someone pays a premium or a section asks for an upload (TE2 round 85 #4)", () => {
+  const none = { items: [], oneOff: [], missing: [], note: null, uploadCanHelp: false };
+  const employer = { ...none, note: "Paid by the employer.", employerPaidOnly: true };
+  const own = { ...none, items: [{}] };
+  assert.equal(receiptsCanHelp([{ premiums: employer }, { premiums: employer }]), false, "every premium paid by an employer: no receipt to upload");
+  assert.equal(receiptsCanHelp([{ premiums: { ...none, note: "Counted under another plan.", uploadCanHelp: false } }]), false);
+  assert.equal(receiptsCanHelp([{ premiums: employer }, { premiums: own }]), true, "someone pays their own premium");
+  assert.equal(receiptsCanHelp([{ premiums: employer }, { premiums: none }]), true, "someone with nothing on file is asked to upload");
+  assert.equal(receiptsCanHelp([{ premiums: { ...none, oneOff: [{}] } }]), true);
+  assert.equal(receiptsCanHelp([]), false);
 });
 test("the server sets the flag from what it left out; a short period and a record with no currency never set it", () => {
   const summary = readFileSync("lib/policies/premium-summary.ts", "utf8"), counted = readFileSync("lib/policies/counted-premiums.ts", "utf8");
@@ -95,7 +106,7 @@ test("Payments' empty states tell only a confirmed owner to upload, and a confir
   // No people in the household.
   assert.ok(page.includes('data-testid="no-people">{role==="owner"?<>Add the people your policies cover in <Link href="/family" className="text-link">Family</Link> first, then upload their documents.</>:<>No one has been added to this household yet.{role==="member"?" The household owner adds people and uploads their documents.":null}</>}'));
   // No payment records.
-  assert.ok(page.includes('<div className="empty-card">No payment records yet.{unread||unread===undefined||allEmpty?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}'));
+  assert.ok(page.includes('<div className="empty-card">No payment records yet.{unread||unread===undefined||allEmpty||(people&&!receiptsCanHelp(people))?null:role==="owner"?<> Upload the latest receipt or renewal notice from an insurer on <Link href="/policies" className="text-link">Documents</Link>.</>:role==="member"?" The household owner can upload the latest receipt or renewal notice from an insurer.":null}'));
   // Every "upload" instruction on the page sits behind a confirmed owner.
   for (const line of page.split("\n").filter((l) => /[Uu]pload (a|the|their)/.test(l) && !l.trim().startsWith("//") && !l.includes("{/*")))
     assert.match(line, /(role|step)==="owner"\?|isOwner&&/, line.slice(0, 80));

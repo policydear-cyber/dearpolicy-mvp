@@ -28,3 +28,10 @@ export function asksToUpload(p: { items: readonly unknown[]; oneOff: readonly un
 export function mayBeLockedUnowned(x: { premiums: Parameters<typeof asksToUpload>[0]; notRead?: { count: number } | null; read?: number | null }): boolean {
   return asksToUpload(x.premiums) && !x.premiums.note && !(x.notRead?.count) && !x.read;
 }
+
+/** Payments: does the empty payment-records card ask for a receipt? Only when someone pays a premium of their own (it is
+ * counted for them) or someone's section asks for an upload. A household whose premiums are all paid by an employer or a
+ * scheme, or left out for a reason a document cannot fix, has no receipt to upload (TE2 round 85 #4). */
+export function receiptsCanHelp(people: readonly { premiums: Parameters<typeof asksToUpload>[0] }[]): boolean {
+  return people.some(({ premiums: p }) => p.items.length > 0 || p.oneOff.length > 0 || asksToUpload(p));
+}
