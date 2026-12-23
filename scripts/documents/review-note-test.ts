@@ -39,8 +39,13 @@ test("a search index that failed says so, never that a page wasn't found", () =>
   assert.deepEqual(keys(SEARCH), ["search"]);
   assert.match(reviewNotes(SEARCH)[0].what, /exact words/);
 });
-test("amounts not source-verified keep the page-not-found sentence", () => {
+test("amounts not source-verified say the figure couldn't be checked word for word, never that the page wasn't found (TE2 round 80 #5)", () => {
   assert.deepEqual(keys("2 extracted coverage items could not be source-verified"), ["source"]);
+  const [note] = reviewNotes("1 coverage item could not be source-verified");
+  assert.equal(note.what, "Some cover amounts in it couldn’t be checked word for word against its pages, so they aren’t used in answers yet.");
+  assert.doesNotMatch(note.what, /find the page/);
+  // With an unknown part beside it, still one note.
+  assert.equal(reviewNotes("1 coverage item could not be source-verified; Something new went wrong").length, 1);
 });
 test("kept with the uploaded-for person: asks to check the person, even with names joined by '; '", () => {
   assert.deepEqual(keys("The name on this document does not match a family profile, so it was linked to the profile it was uploaded to: Tan Wei Ming; Lee Mei Ling. Check this is the right person"), ["uploaded-for"]);
