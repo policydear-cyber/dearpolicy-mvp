@@ -340,7 +340,9 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
     const lines: string[] = [];
     for (const { p, l } of focusLines) {
       const i = l.item, name = i.product_name ?? l.docName ?? "the policy";
-      const split = i.medisaveAnnual != null && i.cashAnnual != null ? " (" + money(i.medisaveAnnual, i.currency) + " from MediSave and " + money(i.cashAnnual, i.currency) + " in cash)" : "";
+      // MediSave pays it all: said so, never "S$0 in cash" (TE2 round 91 #1).
+      const split = i.medisaveAnnual != null && i.cashAnnual === 0 ? " (all of it from MediSave)"
+        : i.medisaveAnnual != null && i.cashAnnual != null ? " (" + money(i.medisaveAnnual, i.currency) + " from MediSave and " + money(i.cashAnnual, i.currency) + " in cash)" : "";
       const said = (args.people.length > 1 ? personName(p.person) + "’s " : "") + name + " premium is " + money(i.annual, i.currency) + " a year" + split;
       lines.push(said + (l.page && allPrintedOn(said, l.pageText) ? " (page " + l.page + ")" : "") + ".");
       if (l.docId && l.page && !citations.some((c) => c.policyId === l.docId && c.pageStart === l.page))
@@ -386,7 +388,8 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
   };
   const itemText = (l: Line) => {
     const i = l.item, name = i.product_name ?? l.docName ?? "A policy";
-    const split = i.medisaveAnnual != null && i.cashAnnual != null ? " — " + money(i.medisaveAnnual, i.currency) + " from MediSave and " + money(i.cashAnnual, i.currency) + " in cash"
+    const split = i.medisaveAnnual != null && i.cashAnnual === 0 ? " — all of it from MediSave"
+      : i.medisaveAnnual != null && i.cashAnnual != null ? " — " + money(i.medisaveAnnual, i.currency) + " from MediSave and " + money(i.cashAnnual, i.currency) + " in cash"
       : i.cashAnnual != null ? " in cash" : "";
     const where = l.page ? " (" + (/renewal/.test(l.role ?? "") ? "renewal notice, " : "") + "page " + l.page + ")" : "";
     const from = i.period_start && i.period_start.slice(0, 10) > new Date().toISOString().slice(0, 10) ? ", from " + new Date(i.period_start.slice(0, 10) + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "";
@@ -449,7 +452,8 @@ async function premiumAnswerInner(args: { accountId: string; people: ClaimPerson
     ops.push(sumOperands(sgdLines.map((l) => l.ops ? l.ops.cashAnnual ?? l.ops.annual : null)), sumOperands(sgdLines.filter((l) => l.item.medisaveAnnual != null).map((l) => l.ops?.medisaveAnnual ?? null)));
     summary = (future ? "From " + future + ", " : "") + (isSelf(p.person) ? (future ? "you pay" : "You pay") : personName(p.person) + " pays") + " " + moneyList(amounts) + " a year in premiums" +
 " — about " + moneyList(amounts, 12) + " a month" + (mixed ? " (each currency as printed; they are not added together)" : "") + "." +
-      (p.cash != null && p.medisave != null ? (mixed ? " Of the Singapore-dollar premiums, " : " Of that, ") + money(p.cash, "SGD") + " is paid in cash and " + money(p.medisave, "SGD") + " from MediSave." : "");
+      (p.cash === 0 && p.medisave ? (mixed ? " The Singapore-dollar premiums are" : " All of it is") + " paid from MediSave."
+        : p.cash != null && p.medisave != null ? (mixed ? " Of the Singapore-dollar premiums, " : " Of that, ") + money(p.cash, "SGD") + " is paid in cash and " + money(p.medisave, "SGD") + " from MediSave." : "");
   } else {
     // Round 7: a joint policy's one premium is listed under each person it
     // covers but counted ONCE in the household's total.

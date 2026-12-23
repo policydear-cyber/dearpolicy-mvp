@@ -50,4 +50,23 @@ for (const [name, text, read] of none) {
   assert.equal(t.split, null, name);
   assert.equal(t.total, null, name);
 }
-console.log(`medisave-split-wordings-test: ${split.length + none.length} passed`);
+// TE2 rounds 90 #1, 91 #1 and 93 #1: MediSave pays it all (a cash part of S$0.00, or "paid in full from your MediSave
+// Account"), or the MediSave line names whose account pays: the split is said, never a premium read as all cash.
+const whole: [string, string, number, { total: number; medisave: number; cash: number }][] = [
+  ["cash S$0.00 beside", "Annual Premium: S$612.00\nMediSave: S$612.00 (Cash: S$0.00)", 612, { total: 612, medisave: 612, cash: 0 }],
+  ["cash S$0.00 below", "Annual premium S$612.00\nPayable by MediSave: S$612.00\nPayable in cash: S$0.00", 612, { total: 612, medisave: 612, cash: 0 }],
+  ["paid in full, no figure", "Cover period: 01/10/2026 to 30/09/2027\nPremium due: S$238.50\nPaid in full from your MediSave Account on 01/10/2026", 238.5, { total: 238.5, medisave: 238.5, cash: 0 }],
+  ["whose account", "Annual Premium: S$2,140.00\nPayable by MediSave (Policy Owner's account): S$1,800.00\nPayable by Cash: S$340.00", 2140, { total: 2140, medisave: 1800, cash: 340 }],
+];
+for (const [name, text, read, want] of whole) {
+  const p = premiums(text, read);
+  assert.deepEqual({ total: p.total, medisave: p.medisave, cash: p.cash }, want, name);
+}
+const stillNone: [string, string, number][] = [
+  ["MediSave account balance", "Annual premium S$612.00\nMediSave account balance: S$612.00\nCash: S$0.00", 612],
+  ["paid in full, far from the premium", "Annual premium S$612.00\nA\nB\nC\nPaid in full from your MediSave Account", 612],
+  ["in full, but a cash part printed", "Annual premium S$612.00\nPaid in full from MediSave\nCash: S$100.00", 612],
+  ["MediSave may pay", "Annual premium S$612.00\nPremiums may be paid in full from MediSave", 612],
+];
+for (const [name, text, read] of stillNone) assert.equal(printedPremiumTable(text, read).split, null, name);
+console.log(`medisave-split-wordings-test: ${split.length + none.length + whole.length + stillNone.length} passed`);
