@@ -1,4 +1,5 @@
 import { unverifiedPrinted as unverifiedPrintedOf } from "@/lib/documents/worked-out-share";
+import { referenceRoles } from "@/lib/policies/inventory";
 import { indexUnitOf, indexUnitSentence } from "@/lib/documents/index-unit";
 import { POLICY_PROCESSING_FAILED_MESSAGE, recordProcessingFailure } from "@/lib/diagnostics/processing-failures";
 import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementHoldsCover, bundleSegments, mendOcrRows, printedOrder, printsPolicyNumber, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
@@ -1001,7 +1002,9 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // A policy wording or other terms paper that names nobody stays with the person it was uploaded for, as their terms
     // only: never proof of cover (it holds no personal authority), and Home no longer asks whose it is (coordinator decision,
     // TE2 round 99 #2).
-    const termsNamingNobody = REFERENCE_ROLES.has(extraction.documentRole ?? "") && extraction.insuredPeople.length === 0;
+    // Terms only: a wording, summary, guide or rider paper (the roles chat reads as terms, inventory.ts referenceRoles). A
+    // brochure, illustration, claim form or welcome letter is no terms paper and is not kept with the person this way (Critic LOW).
+    const termsNamingNobody = referenceRoles.has(extraction.documentRole ?? "") && extraction.insuredPeople.length === 0;
     if (args.linkUploadMember && (isPaymentDocument || noCover || readInPart || termsNamingNobody || (namedNobodyPrinted && !linkedByPrintedName)) && !extraction.personalCoverageConfirmed) {
       const { notExcludedClause } = await import("@/lib/policies/member-exclusions");
       await query(
