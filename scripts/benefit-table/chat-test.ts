@@ -1967,6 +1967,14 @@ test("in an answer about an event, a cover of the same kind the answer never men
     coverKey: coverKeyOf({ product: "Travel insurance", cover: "Business", plan: "Business" }) });
   const ask = (house: Household) => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...all, tripRow], house, new Date("2026-12-14T08:00:00Z"), "What do I get if diagnosed with a critical illness?").report.alsoIn?.map((x) => x.cover);
   assert.deepEqual(ask(TRIP_HOUSE), ["EARLY CRISIS COVER", "Business Single Trip"]);
+  // Live recheck, 23 Dec of #1254: the rows came from the travel wording (no product name), placed under the cover read
+  // from the schedule. The cover's own document names it.
+  const wordingDoc = { ...HOUSE.documents[amb.docIndex], policyId: "trip-wording", productName: null };
+  const WORDING_HOUSE = { ...HOUSE, documents: [...HOUSE.documents, tripDoc, wordingDoc] } as Household;
+  const wordingRow = { ...tripRow, docIndex: HOUSE.documents.length + 1, coverSource: { page: 1, excerpt: "Plan name : Business", document: "s.pdf", documentId: "trip-doc" } } as typeof tripRow;
+  const askRow = (house: Household, row: typeof tripRow) => amountsFromRows({ bottomLine: "q", nextSteps: [], question: null, statements: [st("R980")] }, [...all, row], house, new Date("2026-12-14T08:00:00Z"), "What do I get if diagnosed with a critical illness?").report.alsoIn?.map((x) => x.cover);
+  assert.deepEqual(askRow(WORDING_HOUSE, wordingRow), ["EARLY CRISIS COVER", "Business Single Trip"], "the cover's schedule names a wording row");
+  assert.deepEqual(askRow(WORDING_HOUSE, { ...wordingRow, coverSource: undefined } as typeof tripRow), ["EARLY CRISIS COVER", "Business"], "no cover document: the row's own (unnamed) document only");
   const plainDoc = { ...tripDoc, productName: "Travel Insurance" };
   assert.deepEqual(ask({ ...HOUSE, documents: [...HOUSE.documents, plainDoc] } as Household), ["EARLY CRISIS COVER", "Business"]);
   // Live pass, 23 Dec: a travel cover read as "Business" was named only that; its product's name is the policy's name.
