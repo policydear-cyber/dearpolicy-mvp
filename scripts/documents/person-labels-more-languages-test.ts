@@ -34,5 +34,7 @@ for (const text of [
   "Ogólne warunki ubezpieczenia\nubezpieczony ma obowiązek zgłosić szkodę",
   "Полис действует 2 года\nЗастрахованное лицо: Иван Петров",
   "Poliçe No: 55120\nsigortalı olan kişi: bildirir",
+  "Apólice nº 123456\nSegurado deverá comunicar: o sinistro em 30 dias",
+  "Polisa nr 0091\nUbezpieczony musi zgłosić: szkodę",
 ]) assert.equal(plausibleRole("personal_schedule", text), null, text);
-console.log(`person-labels-more-languages-test: ${personal.length + 12} passed`);
+console.log(`person-labels-more-languages-test: ${personal.length + 14} passed`);

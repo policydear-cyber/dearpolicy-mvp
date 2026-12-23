@@ -424,9 +424,10 @@ const NUMBER_LABEL_OTHER = /\b(?:ap[óo]lice|p[óo]liza|polizza|police|polis|cer
 /** A label then a colon, or a name that starts with a capital letter, matched case-sensitively: a wrapped wording line that
  * starts with the word ("segurado deverá comunicar…") is never a label (Critic on #1181). */
 // A qualifier before the colon ("Sigortalı öğrenci:", "Ubezpieczone dziecko:"; TE2 on #1191) counts only on a label that
-// starts with a capital: a lower-case wording line ("sigortalı olan kişi: …") is never one.
+// starts with a capital and is followed by a capitalised name or a figure: a wording line ("sigortalı olan kişi: …",
+// "Segurado deverá comunicar: o sinistro") is never one (Critic on #1191).
 const personalLabelOther = (text: string) => [...text.matchAll(PERSONAL_LABEL_OTHER)].some((m) => m[1].includes(":")
-  ? (/^\s*:/.test(m[1]) || /^\P{L}*\p{Lu}/u.test(m[0]))
+  ? (/^\s*:/.test(m[1]) || (/^\P{L}*\p{Lu}/u.test(m[0]) && /^[ \t]*[\p{Lu}\d]/u.test(text.slice((m.index ?? 0) + m[0].length))))
   : /^\p{Lu}/u.test(text.slice((m.index ?? 0) + m[0].length)));
 const personalWords = (text: string) => PERSONAL_WORDS.test(text) || personalLabelOther(text);
 const PERSONAL_WORDS = /\b(?:insured\s+person|life\s+assured|name\s+of\s+(?:the\s+)?insured|policyholder|policy\s+owner|insured(?:\s+(?:child|spouse|life|member|employee))?\s*:|particulars\s+of\s+insured|named\s+driver|insured\s+helper|employee\s+name|member\s+name)(?![a-z])/i;
