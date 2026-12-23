@@ -82,7 +82,7 @@ function PersonPremiums({ person, step, people, unownedLocked }: { person: Perso
   // Nothing of theirs on file while a PDF uploaded for no one waits for its password: it may be theirs, as Home says (TE2 round 81 #4).
   const lockedUnowned=mayBeLockedUnowned(person)?lockedUnownedLine(person.display_name,unownedLocked,step==="owner"):null;
   // Their only papers that could print a premium are applications whose cover has not started: said once, no upload ask (TE2 round 121 #3).
-  const applicationOnly=asksToUpload(p)&&!!person.applications&&person.applications>=(person.read??0)&&!person.notRead?.count&&!p.reading;
+  const applicationOnly=asksToUpload(p)&&!!person.applications&&!person.notRead?.count&&!p.reading;
   const uploadRow=asksToUpload(p)&&!applicationOnly?(p.reading?<div className="empty-row" data-testid="premium-still-reading">{readingPremiumLine(person.display_name,p.reading)}</div>:lockedUnowned?<div className="empty-row" data-testid="premium-locked-unowned">{lockedUnowned.text} {lockedUnowned.step}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:null}</div>:waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>):null;
   return <section className="section premium-breakdown-panel">
     <div className="section-heading"><div><h2>{person.display_name}</h2>

@@ -977,6 +977,8 @@ jobs:
         run: npm run premiums:premium-page-missing-db-test
       - name: Premiums - a policy still being read is said to be, never "no premium could be confirmed" (runs with a disposable database)
         run: npm run policies:still-reading-premium-test
+      - name: Premiums application-only line (disposable DB)
+        run: npm run policies:application-premium-db-test
       - name: A renewal notice printed premium for one member is recorded with its start
         run: npm run premiums:renewal-premium-basis-test
       - name: Premiums - a receipt for a premium the schedule prints is counted once

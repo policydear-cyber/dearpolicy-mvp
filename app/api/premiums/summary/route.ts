@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
       // one, instead of "No premium found yet" beside documents on file (TE2 round 79 #5).
       const read = asksToUpload(premiums) ? await personDocumentsRead(accountId, m.id, NO_PREMIUM_ROLES).catch(() => 0) : 0;
       // Their applications whose cover has not started: the page says there is no premium yet, never asks for an upload (TE2 round 121 #3).
-      const applications = asksToUpload(premiums) ? await personApplications(accountId, m.id).catch(() => 0) : 0;
+      const applications = asksToUpload(premiums) ? await personApplications(accountId, m.id, NO_PREMIUM_ROLES).catch(() => 0) : 0;
       return { id: m.id, display_name: m.display_name, relationship: m.relationship, premiums, notRead, read, ...(applications ? { applications } : {}) };
     }));
     // PDFs uploaded for no one that wait for their password: a person with nothing of theirs on file is told one may be

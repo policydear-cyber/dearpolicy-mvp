@@ -160,12 +160,11 @@ test("policies still being read are held back by the server and said to be being
 
 test("a person whose only papers are applications is told cover has not started, with no upload ask (TE2 round 121 #3)", () => {
   const page = readFileSync("app/records/page.tsx", "utf8");
-  assert.ok(page.includes("const applicationOnly=asksToUpload(p)&&!!person.applications&&person.applications>=(person.read??0)&&!person.notRead?.count&&!p.reading;"));
+  assert.ok(page.includes("const applicationOnly=asksToUpload(p)&&!!person.applications&&!person.notRead?.count&&!p.reading;"));
   assert.equal(applicationPremiumLine("Kai", 1), "Kai’s application is on file, but cover has not started, so there is no premium yet.");
   assert.equal(applicationPremiumLine("Kai", 2), "Kai’s 2 applications are on file, but cover has not started, so there is no premium yet.");
   const route = readFileSync("app/api/premiums/summary/route.ts", "utf8");
-  assert.ok(route.includes("const applications = asksToUpload(premiums) ? await personApplications(accountId, m.id).catch(() => 0) : 0;"));
-  assert.ok(readFileSync("lib/policies/person-documents-read.ts", "utf8").includes("p.processing_status='ready' AND ${APPLICATION_PAPER_SQL(\"p\")}"), "the same application test Home uses");
+  assert.ok(route.includes("const applications = asksToUpload(premiums) ? await personApplications(accountId, m.id, NO_PREMIUM_ROLES).catch(() => 0) : 0;"));
 });
 console.log(`left-out-next-step: ${passed} passed, ${failures.length} failed`);
 if (failures.length) { for (const f of failures) console.error("  FAIL " + f); process.exit(1); }
