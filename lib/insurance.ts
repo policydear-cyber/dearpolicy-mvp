@@ -26,15 +26,19 @@ export function normalizePersonName(value: string) {
     .join(" ");
 }
 
-/** A cover line's category, from the reader's category and the line's own words: a medical benefit paid only after an
- * accident ("Accident medical expenses: up to S$3,000 per accident") is personal accident cover, never Outpatient, which
- * Home reads as GP and clinic visits for illness (TE2 round 110 #1). A line that also names outpatient, a clinic, a GP, a
- * specialist, dental care, illness or sickness keeps the reader's category. */
-export function lineCoverageCategory(category: string, ...texts: (string | null | undefined)[]) {
+/** A cover line's category, from the reader's category and the line's own printed words (its evidence and notes, never
+ * the product's name): a medical benefit the line itself ties to an accident ("Accident medical expenses: up to S$3,000
+ * per accident", "medical expenses resulting from an accident") is personal accident cover, never Outpatient, which Home
+ * reads as GP and clinic visits for illness (TE2 round 110 #1). A line that also names illness, disease, a doctor, clinic,
+ * emergency, or any other outpatient care keeps the reader's category (Critic on #1289: a real outpatient benefit hidden
+ * is as bad as a wrong amount). */
+const ACCIDENT_TIED = /\bper\s+accident\b|\baccident(?:al)?\s+medical\b|\b(?:resulting\s+from|caused\s+by|arising\s+(?:out\s+)?(?:of|from)|due\s+to|following)\s+(?:an?\s+|the\s+)?(?:accident(?:al)?(?:\s+injur(?:y|ies))?|injur(?:y|ies))\b/i;
+const OUTPATIENT_CARE = /\b(?:out-?\s?patient|clinics?|gp|general\s+practitioners?|doctors?|physicians?|specialists?|consult\w*|dental|illness(?:es)?|sickness|disease|medical\s+condition|emergency|a\s*&\s*e|physio\w*|tcm|chiropract\w*|medication|medicines?|telemedicine|tele-?consult\w*|vaccin\w*|screening|health\s+check|maternity|mental|psychiatr\w*|optical)\b/i;
+export function lineCoverageCategory(category: string, ...lineTexts: (string | null | undefined)[]) {
   const c = normalizeCoverageCategory(category);
   if (c !== "Outpatient") return c;
-  const t = texts.filter(Boolean).join(" ");
-  return /\b(?:accident(?:al|s)?|injur(?:y|ies))\b/i.test(t) && !/\b(?:out-?\s?patient|clinics?|gp|general\s+practitioners?|specialists?|consultations?|dental|illness(?:es)?|sickness)\b/i.test(t) ? "Personal Accident" : c;
+  const t = lineTexts.filter(Boolean).join(" ");
+  return ACCIDENT_TIED.test(t) && !OUTPATIENT_CARE.test(t) ? "Personal Accident" : c;
 }
 export function normalizeCoverageCategory(value: string) {
   const v = value.toLowerCase();

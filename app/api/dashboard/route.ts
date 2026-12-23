@@ -87,7 +87,7 @@ export async function GET(request:NextRequest){
   const notRenewed=await notRenewedDocumentIds(accountId,active.id).catch(()=>new Set<string>());
   coverageRows.rows=asBenefitLines(coverageRows.rows.filter(row=>!notRenewed.has(row.policy_id)),row=>row.evidence_text);
   for(const row of coverageRows.rows){
-    const category=lineCoverageCategory(row.category,row.coverage_product_name,row.notes,row.evidence_text);
+    const category=lineCoverageCategory(row.category,row.evidence_text);
     const key=`${row.policy_key}|${category}`; const list=byPolicyCategory.get(key)??[];
     // A figure paid per day, week or month carries its printed period; a periodic cover's figure with none is not shown
     // (lib/coverage/line-period.ts).
