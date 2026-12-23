@@ -63,7 +63,34 @@ async function main() {
       assert.deepEqual(of(owner).notRead, { count: 0, locked: 0 });
       assert.equal(line(owner), null);
     });
+    // A PDF uploaded for no one ("Not sure") waits for its password: a person with nothing on file is told it may be
+    // theirs, as Home says; a person with their own unread document keeps that step (TE2 round 81 #4).
+    const { mayBeLockedUnowned } = await import("@/lib/policies/left-out-upload");
+    const { lockedUnownedLine } = await import("@/lib/format/home-view");
+    await test("before any unowned PDF: the count is 0 and the owner is still asked to upload", () => {
+      assert.equal((pay as unknown as { unownedLocked: number }).unownedLocked, 0);
+      assert.equal(lockedUnownedLine(of(owner).display_name, 0), null);
+    });
+    const unowned = randomUUID();
+    await query(`INSERT INTO policies(id,account_id,family_member_id,insurer,product_name,original_filename,storage_key,processing_status,processing_stage,processing_error,quarantine_status,document_role,reading_cache)
+      VALUES($1,$2,$3,NULL,NULL,'locked.pdf',$4,'failed','failed',$5,'scan_clean','unknown',jsonb_build_object('upload_owner_unsure',true))`, [unowned, ACCOUNT, owner, `test/${unowned}`, PDF_PASSWORD_REQUIRED_MESSAGE]);
+    const pay2 = await (await summary(new NextRequest("http://localhost/api/premiums/summary"))).json() as typeof pay & { unownedLocked: number };
+    const of2 = (id: string) => pay2.people.find((p) => p.id === id)!;
+    await test("an unowned PDF waiting for its password: the person with nothing on file is told it may be theirs", () => {
+      assert.equal(pay2.unownedLocked, 1);
+      assert.ok(mayBeLockedUnowned(of2(owner)));
+      const l = lockedUnownedLine(of2(owner).display_name, pay2.unownedLocked)!;
+      assert.equal(`${l.text} ${l.step}`, "One PDF on file needs its password. It may be Chan Tai Man’s. Enter it on Documents.");
+    });
+    await test("a person with an unread document of their own keeps their own step", () => {
+      assert.ok(!mayBeLockedUnowned(of2(mother)), "her own document waits for its password");
+      assert.ok(!mayBeLockedUnowned(of2(son)), "his own document could not be read");
+    });
     const page = (await import("node:fs")).readFileSync("app/records/page.tsx", "utf8");
+    await test("the page shows the may-be-theirs line in place of the upload row", () => {
+      assert.ok(page.includes("const lockedUnowned=mayBeLockedUnowned(person)?lockedUnownedLine(person.display_name,unownedLocked,step===\"owner\"):null;"));
+      assert.ok(page.includes("asksToUpload(p)?(lockedUnowned?<div className=\"empty-row\" data-testid=\"premium-locked-unowned\">"));
+    });
     await test("the page shows the password step in place of the upload row", () => {
       assert.match(page, /waitsForPassword\?<div className="empty-row" data-testid="premium-needs-password">/);
       assert.match(page, /person\.notRead\.locked>=person\.notRead\.count\?personNotRead\(/);
