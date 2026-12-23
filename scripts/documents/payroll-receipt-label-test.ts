@@ -47,4 +47,11 @@ for (const line of ["Amount received: S$98.00 on 20 November 2026", "Received wi
 ok(() => assert.deepEqual(kept("insurer_letter", "Harbourline Insurance (fictitious)\nClaim outcome\nClaim amount received: S$98.00", 98), [null, 0]));
 ok(() => assert.deepEqual(kept("premium_receipt", receipt("Refund received: S$98.00"), 98), [null, 0]));
 ok(() => assert.deepEqual(kept("premium_receipt", receipt("Claim payout received: S$98.00"), 98), [null, 0]));
+// Critic on #1209: a fee, a tax, an excess, a bill or a cover on a receipt is never the premium, and a sentence starting
+// "Receipt of this certificate" does not make a document a receipt.
+for (const [line, v] of [["GST charged: S$8.00", 8], ["Excess charged: S$500.00", 500], ["Sum assured: S$100,000 received", 100000], ["Hospital bill received: S$4,200.00", 4200],
+  ["Hospital charges charged to patient: S$4,200.00", 4200], ["Amount of GST charged: S$8.00", 8]] as const)
+  ok(() => assert.deepEqual(kept("premium_receipt", receipt(line), v), [null, 0], line));
+ok(() => assert.deepEqual(kept("certificate", "Harbourline Insurance (fictitious)\nReceipt of this certificate confirms your enrolment.\nAdmin fee charged: S$25.00", 25), [null, 0]));
+ok(() => assert.deepEqual(kept("certificate", "Harbourline Insurance (fictitious)\nReceipt of this certificate confirms your enrolment.\nAmount received: S$98.00", 98), [null, 0]));
 console.log(`payroll-receipt-label-test: ${n} passed`);

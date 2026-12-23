@@ -871,9 +871,14 @@ const EXCL_TAX = /ch[ưu]a\s+(?:bao\s+g[ồo]m\s+)?(?:VAT|thu[ếe])|excl(?:udin
 // thanh toán", "Gesamtbeitrag"). Never a total sum insured, number of members, benefits limit or premiums paid to date
 // (TE2 and Critic on #1195: a page's only premium was hidden by "Total sum insured").
 const TOTAL_LINE = /^(?=.*(?:total|t[ổo]ng|toplam|gesamt|итог|razem|σ[ύυ]νολο))(?=.*(?:premium|contribution|payable|amount\s+due|ph[íi]|\bprim|beitrag|pr[äa]mie|sk[łl]adk|страхов|к\s+оплате|ασφ[άα]λιστρ|pr[êe]mio|prima))(?!.*(?:sum\s+(?:insured|assured)|versicherungssumme|paid\s+to\s+date|to\s+date|premiums?\s+paid|paid\s+(?:so\s+far|since)|number\s+of|benefits?\s+limit|s[ốo]\s+ti[ềe]n\s+b[ảa]o\s+hi[ểe]m|total\s+(?:gst|vat|tax)\b|(?:gst|vat|tax)\s+(?:payable|total|amount)|all\s+premiums|for\s+\d+\s+years|over\s+\d+\s+years)).*$/im;
-const RECEIPT_HEADING = /^(?:official\s+|premium\s+|payment\s+|tax\s+|e-?)?receipt\b/i;
-const RECEIPT_PAYING = /\b(?:received|collected|charged)\b/i;
-const NOT_A_PREMIUM_RECEIPT = /\b(?:claims?|refund(?:ed)?|payouts?|reimburs\w*|benefits?|settlement)\b/i;
+/** A receipt's own heading: a short line ("OFFICIAL RECEIPT", "Premium Receipt", "Receipt No: 88213"), never a sentence
+ * that starts with the word ("Receipt of this certificate…", Critic on #1209). */
+const RECEIPT_HEADING_WORDS = /^(?:official\s+|premium\s+|payment\s+|tax\s+|e-?)?receipt\b(?!\s+(?:of|for)\b)/i;
+const RECEIPT_HEADING = { test: (l: string) => RECEIPT_HEADING_WORDS.test(l) && l.trim().split(/\s+/).length <= 6 };
+// The line must say what was taken (an amount, a payment, a premium, a total) or thank for it, and never be a fee, a tax, an
+// excess, a bill or a cover (Critic on #1209: "GST charged: S$8.00" and "Excess charged" were vouched as the premium).
+const RECEIPT_PAYING = /^\W*(?:(?:the\s+)?(?:amount|payment|premium|total)\b[^\n]*\b(?:received|collected|charged)\b|(?:received|collected)\s+with\s+thanks\b)|\b(?:received|collected)\s+with\s+thanks\b/i;
+const NOT_A_PREMIUM_RECEIPT = /\b(?:claims?|refund(?:ed)?|payouts?|reimburs\w*|benefits?|settlement|fees?|gst|vat|tax(?:es)?|excess|deductibles?|co-?pay\w*|co-?insurance|bills?|charges|sum|cover(?:age)?|limit)\b/i;
 const PAYING_LINE = /premium|contribution|payable|payment|paid|total|amount\s+due|giro|instal|deducted\s+from\s+(?:your\s+|the\s+employee'?s?\s+)?(?:salary|pay|payroll|wages)|(?:salary|payroll|wage)\s+deductions?|보험료|납입|保険料|保费|保費|pr[êé]mio(?!\s+(?:por|de)\s+sobreviv)|premio(?!\s+(?:por|de)\s+sobreviv)|\bprimas?(?:\s+(?:mensual|anual|neta|total|semestral|trimestral|[úu]nica|a\s+pagar)\b|\s*:)|mensalidade|cotisation|(?:y[ıi]ll[ıi]k|ayl[ıi]k|toplam|net|br[üu]t|[öo]denecek|pe[şs]in|taksit)\s+prim(?:i|ler[ıi]?)?\b(?!\s+(?:iade|muafiyet|indirim))|\bprim(?:i|ler[ıi]?)?\s*(?::|tutar[ıi]|bedel[ıi])|sk[łl]adk|ph[íi]\s+b[ảa]o\s+hi[ểe]m|t[ổo]ng\s+ph[íi]|ph[íi]\s+thanh\s+to[áa]n|s[ốo]\s+ti[ềe]n\s+thanh\s+to[áa]n|ασφ[άα]λιστρ|страхов(?:ая|ой|ую)\s+преми|страховой\s+взнос|(?<!leistungs)pr[äa]mie(?!n?(?:befreiung|r[üu]ckerstattung|frei))|(?<!eigen)beitrag(?!s?befreiung|s?r[üu]ckerstattung|sfrei)/i;
 /** A line of a premium table whose heading alone says "premium" ("Premium table (annual):" then "Basic plan BasicCare: SGD
  * 310"; TE2 #954). The heading is within the three lines above, prints no figure, ends with a colon or is short (eight words
