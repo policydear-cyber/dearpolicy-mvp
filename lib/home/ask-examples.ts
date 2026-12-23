@@ -30,3 +30,10 @@ export function askExamples(name: string | null | undefined, viewerIsPerson: boo
   const asks = held.length ? held.slice(0, 3) : [ANY_COVER];
   return asks.map(([me, them]) => (!who || viewerIsPerson ? me : them(who)));
 }
+
+/** Whose cover Home's ask box is about: "your" when the person shown is the one asking, as the examples beside it say
+ * "my" (TE2 round 99 #3: "Ask about Ethan Lim Jia Le's cover" on the signed-in person's own Home). */
+export function askWhose(name: string | null | undefined, viewerIsPerson: boolean): string {
+  if (viewerIsPerson) return "your";
+  return name ? `${name}’s` : "your family’s";
+}
