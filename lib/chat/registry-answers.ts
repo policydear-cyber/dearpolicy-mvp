@@ -99,6 +99,7 @@ const KINDS: { asked: RegExp; doc: RegExp; label: string }[] = [
   { asked: /\bmotor\b|\bcar\b|\bvehicle\b/i, doc: /motor|car\b|vehicle/i, label: "motor insurance" },
   { asked: /\blife\b|\bterm\b|\bwhole life\b/i, doc: /\blife\b|\bterm\b/i, label: "life policy" },
 ];
+const NAME_FILLER = /^(?:plan|plans|policy|policies|insurance|cover|the|and|of|to|for|my|our|your|in|on|at|by|an|or|is|do|does)$/i;
 const COMMON = /^(?:plan|policy|policies|insurance|integrated|personal|annual|whole|life|shield|care|cover|term|the|and|plus|pro|group|employee|benefits?|single|trip|multi|worldwide|accident|critical|illness|early|rider|health|outpatient|dental|universal|joint|protect\w*|secure\w*|assurance|insurer|ltd|pte|berhad|branch|singapore|general|mutual|international)$/i;
 
 async function loadDocs(accountId: string): Promise<Doc[]> {
@@ -496,13 +497,39 @@ async function registryAnswerInner(args: { accountId: string; question: string; 
   if (dateAsked) {
     const starting = /\b(?:start\w*|begin\w*|commenc\w*)\b/i.test(text);
     let pool = (pointed ?? docs).filter((d) => !isPaper(d));
+    let namedApart = false;
+    // A plan named by more of its words than the others ("the Lotus Family plan" beside Lotus Motor and Golden Lotus, which
+    // share only "Lotus") is the one asked about (TE2 #1156 follow-up: it got a generic quote of three title lines).
+    if (pointed && pool.length > 1) {
+      const asked = new Set(text.toLowerCase().split(/[^\p{L}\p{N}]+/u));
+      // Every word of the plan's name the question repeats, short ones included ("Lotus CI Care": "ci" tells it from "Lotus
+      // Family Health"; TE2 on #1162), but never a kind word ("critical", "life": a plan of that kind named by fewer of them
+      // would be left out; Critic on #1162), a word any plan is called ("plan", "policy") or a joining word.
+      const hits = (d: Doc) => new Set((d.product ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2 && !NAME_FILLER.test(w) && !COMMON.test(w) && asked.has(w)));
+      const best = pool.map(hits).reduce((a, b) => (b.size > a.size ? b : a));
+      // A plan is set aside only when every word naming it also names the best one ("Lotus" inside "Lotus Family"): two
+      // plans each named by a word of its own ("PRULife Vital Care and AIA Pro Achiever") are both asked about (Critic #1162).
+      namedApart = best.size >= 2;
+      if (best.size >= 2) pool = pool.filter((d) => { const h = hits(d); return h.size === best.size || [...h].some((w) => !best.has(w)); });
+    }
     if (people.length) pool = pool.filter((d) => d.owners.some((o) => people.some((p) => p.id === o)));
     else if (!pointed && args.people.length === 1) pool = pool.filter((d) => d.owners.includes(args.people[0].id));
     const ps = [...new Map(pool.map((d) => [policyKey(d), policies.get(policyKey(d)) ?? [d]])).values()];
-    if (ps.length !== 1 || !pointed && !people.length) {
-      if (ps.length !== 1) return null;
+    // Two to four plans named in the question, each by a word of its own ("When do Lotus Family and Lotus Motor end?"):
+    // each one's answer, in the order they are on file, so no plan asked about is left out (TE2 on #1162). A word every
+    // plan shares ("the Lotus plan") names none of them apart, and stays a question of which.
+    if (ps.length >= 2 && ps.length <= 4 && pointed && namedApart) {
+      const each = await Promise.all(ps.map((x) => oneDate(x)));
+      const missing = ps.filter((_, i) => !each[i]).map((x) => lead(x).title);
+      const said = each.filter((a): a is NonNullable<typeof a> => !!a);
+      if (!said.length) return null;
+      return { summary: [...said.map((a) => a.summary), ...(missing.length ? ["DearPolicy couldn’t confirm when " + listOf(missing) + (starting ? " started" : missing.length > 1 ? " end" : " ends") + " from your documents."] : [])].join(" "),
+        details: said.flatMap((a) => a.details), citations: said.flatMap((a) => a.citations), personId: null };
     }
-    const ds = ps[0], d = lead(ds);
+    if (ps.length !== 1) return null;
+    return oneDate(ps[0]);
+    async function oneDate(ds: Doc[]) {
+    const d = lead(ds);
     const iso = starting ? d.start : ds.map((x) => x.end).filter((x): x is string => !!x).sort().at(-1) ?? null;
     // Whose plan it is, said: the person asked about, or the plan's one insured person.
     const ownerIds = coveredBy(ds);
@@ -513,9 +540,27 @@ async function registryAnswerInner(args: { accountId: string; question: string; 
       // One plan asked about, and no date of that kind confirmed from it: said, with the page that prints its period, never
       // a request to name a benefit (TE2 round 70 #4: "When does Malee's car insurance end?" got "Tell me the benefit…").
       const PERIOD = starting ? /\b(?:start\w*|commenc\w*|effective|inception|period\s+of\s+(?:insurance|cover)|policy\s+period|cover\s+period)\b/i : /\b(?:expir\w*|end\s+date|matur\w*|period\s+of\s+(?:insurance|cover)|policy\s+period|cover\s+period|valid\s+(?:until|till|to))\b/i;
-      const where = pageRows.map((r) => ({ page: r.page_number, line: r.text.split(/\n/).find((l) => PERIOD.test(l) && printedDates(l).length > 0) })).find((x) => !!x.line);
-      // Only where a page prints the period: a plan that prints none (a lifelong scheme) is the other answers' to explain.
-      if (!where) return null;
+      // A date that belongs to something else on the plan ("Effective date of rate change", "premium revision", a claim or
+      // a payment) is not its period (Critic #1156 LOW).
+      const NOT_PLAN_PERIOD = /\b(?:rate|rates|premiums?|contributions?|revision|revised|change|changes|amendment|endorsement|claims?|payments?|paid|receipt|due|grace|birth|born|issued?\s+on|printed|letter)\b/i;
+      const where = pageRows.map((r) => ({ page: r.page_number, line: r.text.split(/\n/).find((l) => PERIOD.test(l) && !NOT_PLAN_PERIOD.test(l) && printedDates(l).length > 0) })).find((x) => !!x.line);
+      // A plan whose cover ends at an age ("cover ends at age 65", "expiry age 75") is the later answers' to explain, with
+      // that age (Critic #1156 LOW: the period line would otherwise stand in for it).
+      const endsAtAge = !starting && pageRows.some((r) => /\b(?:expiry|maturity|termination|cover(?:age)?\s+(?:end|ends|expires?|terminates?|ceases?))\s+(?:at\s+)?age\b|\b(?:until|till|up\s+to|to)\s+(?:the\s+)?age\s+(?:of\s+)?\d{2,3}\b|\bage\s+\d{2,3}\s*(?:\(?(?:ANB|ALB|next\s+birthday|last\s+birthday)\)?\s*)?(?:expiry|maturity)\b/i.test(r.text));
+      if (endsAtAge) return null;
+      // No page prints a period (a whole-life plan): said plainly, never the plan's title quoted back as if it answered
+      // (TE2 on #1162: "When does Golden Lotus end?" got its title lines). Its pages are not read as saying it never ends.
+      // A national scheme or a group plan runs on without a period of its own: the other answers explain it, as before.
+      // A page with a period word whose date is on another line or in a form not read: pointed to, never said to print none
+      // (Critic on #1162).
+      // A national scheme or a group plan runs on without a period of its own: the other answers explain it, as before.
+      const runsOn = /national scheme|\bgroup\b|employee benefits|careshield|eldershield|medishield/i.test([d.insurer, d.kind, d.product, d.role].join(" "));
+      if (!where && runsOn) return null;
+      const periodPage = !where ? pageRows.find((r) => r.text.split(/\n/).some((l) => PERIOD.test(l) && !NOT_PLAN_PERIOD.test(l))) : undefined;
+      if (periodPage) return { summary: "DearPolicy couldn’t confirm when " + whose.replace(/^Your /, "your ") + d.title + " " + (starting ? "started" : "ends") + " from " + (owner && !isSelf(owner) ? "their" : "your") + " documents" + ". Page " + periodPage.page_number + " prints its period; check the dates there.",
+        details: [], citations: [{ ...cite(d), chunkId: "page:" + d.id + ":" + periodPage.page_number, pageStart: periodPage.page_number, pageEnd: periodPage.page_number }], personId: null, topic: d.product ?? undefined, keepTopic: true };
+      if (!where) return pageRows.length && !/national scheme|\bgroup\b|employee benefits|careshield|eldershield|medishield/i.test([d.insurer, d.kind, d.product, d.role].join(" ")) ? { summary: "DearPolicy couldn’t find " + (starting ? "a start" : "an end") + " date printed for " + whose.replace(/^Your /, "your ") + d.title + " in " + (owner && !isSelf(owner) ? "their" : "your") + " documents.",
+        details: [], citations: [], personId: null, topic: d.product ?? undefined, keepTopic: true } : null;
       return { summary: "DearPolicy couldn’t confirm when " + whose.replace(/^Your /, "your ") + d.title + " " + (starting ? "started" : "ends") + " from " + (owner && !isSelf(owner) ? "their" : "your") + " documents" + ". Page " + where.page + " prints its period; check the dates there.",
         details: [], citations: [{ ...cite(d), chunkId: "page:" + d.id + ":" + where.page, pageStart: where.page, pageEnd: where.page }], personId: null, topic: d.product ?? undefined, keepTopic: true };
     }
@@ -529,6 +574,7 @@ async function registryAnswerInner(args: { accountId: string; question: string; 
     return { summary: whose + d.title + " " + verb + " " + printed + (st?.state === "lapsed" ? " — it " + (st.printed ? "lapsed on " + st.printed : "is printed as lapsed") + ", so it is not in force now" : "") + (page ? ", as page " + page.page + " prints it." : "."),
       details: page?.line ? ["“" + page.line.replace(/\t+/g, " · ").replace(/\s+/g, " ").trim() + "” (page " + page.page + ")."] : [],
       citations: [{ ...cite(d), chunkId: "page:" + d.id + ":" + (page?.page ?? 1), pageStart: page?.page ?? 1, pageEnd: page?.page ?? 1 }], personId: null, topic: d.product ?? undefined, keepTopic: true };
+    }
   }
 
   // ---------------------------------------------------------------- payments and receipts
