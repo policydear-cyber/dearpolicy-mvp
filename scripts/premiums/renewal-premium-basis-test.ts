@@ -30,6 +30,16 @@ test("RB2 never without a policy number, for no one or for two people, or an amo
 test("RB3 a letter (a premium revision) or an annual statement is not a renewal notice", () => {
   for (const role of ["insurer_letter", "annual_statement", "premium_receipt", "policy_wording"]) assert.equal(currentPremiumBasis(notice({ documentRole: role }), PAGE, ["m-ari"]), null, role);
 });
+test("RB4b the printed start is kept on the record whatever the basis (TE2 round 101: a renewal notice read as personal proof)", () => {
+  const ingest = readFileSync("lib/rag/ingest.ts", "utf8");
+  assert.ok(ingest.includes("dedupeKey, renewalPremiumStart(printedText, extraction.premium.amount, extraction.premium.currency)],"));
+  assert.ok(!ingest.includes('premiumBasis === "renewal" ? renewalPremiumStart('), "never only for the renewal basis");
+  const page = "Kingfisher Life\nCritiCare 70 renewal notice\nPolicy number: KL-70-0042\nCurrent premium: S$540.00 per year\nNew premium from 01/02/2027: S$612.00 per year";
+  assert.equal(currentPremiumBasis(notice({ personalCoverageConfirmed: true, premium: { amount: 612, currency: "SGD", frequency: "yearly" } }), page, ["m-faizal"]), "personal");
+  assert.equal(renewalPremiumStart(page, 612, "SGD"), "2027-02-01");
+  assert.equal(renewalPremiumStart(page, 540, "SGD"), null, "today's premium has no start");
+  assert.equal(startsAfter({ period_start: "2027-02-01", document_start: null, payment_date: null } as never, "2026-12-23"), true, "Premiums names it, never counts it, until 1 Feb 2027");
+});
 test("RB4 the record says where it came from", () => {
   const ingest = readFileSync("lib/rag/ingest.ts", "utf8");
   assert.match(ingest, /premiumBasis === "renewal" \? RENEWAL_PREMIUM_NOTE/);
@@ -62,7 +72,8 @@ test("RB6 no printed start beside the premium (or only the first commencement, o
 });
 test("RB7 the record's period start decides: a later start is not today's premium, a start already passed is", () => {
   const ingest = readFileSync("lib/rag/ingest.ts", "utf8");
-  assert.match(ingest, /premiumBasis === "renewal" \? renewalPremiumStart\(printedText/);
+  // The start is written for every basis now (RB4b), the renewal basis included.
+  assert.match(ingest, /dedupeKey, renewalPremiumStart\(printedText/);
   assert.match(ingest, /notes=EXCLUDED\.notes, period_start=EXCLUDED\.period_start/);
   assert.equal(startsAfter({ period_start: "2027-03-15", document_start: "2019-03-15", payment_date: null }, "2026-12-22"), true);
   assert.equal(startsAfter({ period_start: "2026-03-15", document_start: "2019-03-15", payment_date: null }, "2026-12-22"), false);

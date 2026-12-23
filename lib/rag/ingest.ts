@@ -1209,7 +1209,10 @@ export async function processPolicy(args: ProcessPolicyArgs) {
         [args.accountId, args.policyId, target, extraction.insurer, extraction.productName, extraction.policyNumber, extraction.premium.amount,
           printedCurrencyCode(extraction.premium.currency), extraction.premium.frequency, args.policyId,
           [premiumBasis === "rider" ? RIDER_OWN_PREMIUM_NOTE : premiumBasis === "renewal" ? RENEWAL_PREMIUM_NOTE : target ? "Extracted current premium from personalised policy document" : "Shared/aggregate premium across linked insured people", table.split].filter(Boolean).join(" · "),
-          dedupeKey, premiumBasis === "renewal" ? renewalPremiumStart(printedText, extraction.premium.amount, extraction.premium.currency) : null],
+          // The date the premium starts, when printed right beside it ("New premium from 01/02/2027: S$612.00"), whatever
+          // basis recorded it: a renewal notice read as personal proof prints next year's premium, which must never count as
+          // today's (TE2 round 101: S$612 a year counted now; S$540 was the current premium). A start in the past changes nothing.
+          dedupeKey, renewalPremiumStart(printedText, extraction.premium.amount, extraction.premium.currency)],
       );
     }
 
