@@ -26,6 +26,12 @@ test("a premium under a 'premium' heading is kept", () => {
   assert.equal(kept(head(["Annual Premiums", "Basic plan BasicCare\tSGD 1,240.00", "Ward Rider\tSGD 310.00"])), 310, "a later row of the same table");
   assert.equal(kept(head(["Monthly premium:", "BasicCare  S$310"])), 310);
 });
+test("a premium on a line that says premium in Korean, Japanese or Chinese is kept (TE2 on #1173)", () => {
+  assert.equal(kept(head(["월 보험료: 52,300원"]), 52300), 52300);
+  assert.equal(kept(head(["납입 금액 52,300원"]), 52300), 52300);
+  assert.equal(kept(head(["保険料 3,280円"]), 3280), 3280);
+  assert.equal(kept(head(["입원 일당 52,300원"]), 52300), null, "a daily hospital benefit is not the premium");
+});
 test("control: the plain premium line is kept as before", () => {
   assert.equal(kept(head(["Annual premium for the basic plan BasicCare: SGD 310"])), 310);
 });

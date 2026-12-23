@@ -12,6 +12,8 @@
  * as missing rather than silently counted as zero.
  */
 import { uploadCanHelp } from "./left-out-upload";
+/** Papers whose whole purpose is the premium: one on file means another upload of the same kind adds nothing. */
+const PREMIUM_PAPER_ROLES = new Set(["premium_receipt", "renewal_notice", "renewal_statement"]);
 import { missingPageParts, partialCopy, partialCopyParts, premiumOnMissingPage } from "@/lib/policies/premium-page-missing";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
@@ -751,7 +753,8 @@ type FiledPremium = { member_id: string; doc_id: string | null; policy_id_text: 
  * family statement's lapse is matched against the whole file, not one person's share of it: TE2 #965). */
 type DocumentLapse = { lapse: PrintedLapse; records: { id: string; number: string | null; page: number | null; product: string | null }[] };
 export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]>; lapsed?: Promise<Map<string, DocumentLapse>>; employerPaid?: Promise<Map<string, string>>;
-  pointedPages?: Promise<Map<string, { page_number: number; text: string }[]>>; pageCounts?: Promise<Map<string, { page_number: number; text: string }[]>> };
+  pointedPages?: Promise<Map<string, { page_number: number; text: string }[]>>; premiumPapers?: Promise<{ id: string; policy_number: string | null; insurer: string | null }[]>;
+  pageCounts?: Promise<Map<string, { page_number: number; text: string }[]>> };
 /** The pages of the household's documents that point to a page for the premium ("Premium …: see page 3"; TE2 round 73 #2),
  * every page of each, by document: one query for the household. */
 /** Each page's printed "Page x of N" of the household's documents that print one (only those lines, not the page text), by
@@ -786,6 +789,19 @@ async function employerPaidDocuments(accountId: string): Promise<Map<string, str
   const byDoc = new Map<string, string[]>();
   for (const p of pages.rows) byDoc.set(p.policy_id, [...(byDoc.get(p.policy_id) ?? []), p.text]);
   return new Map([...byDoc].map(([id, texts]) => [id, premiumPayer(texts.join("\n"))] as const).filter((x): x is [string, string] => !!x[1]));
+}
+/** The household's whole premium papers (receipts, renewal notices and statements), each with every page on file. */
+async function premiumPapers(accountId: string): Promise<{ id: string; policy_number: string | null; insurer: string | null }[]> {
+  const rows = (await query<{ id: string; policy_number: string | null; insurer: string | null; texts: string[] | null }>(
+    `SELECT p.id::text AS id,p.policy_number,p.insurer,array_agg(pp.text ORDER BY pp.page_number) FILTER (WHERE pp.text IS NOT NULL) AS texts
+       FROM policies p LEFT JOIN policy_pages pp ON pp.policy_id=p.id AND pp.account_id=p.account_id
+      WHERE p.account_id=$1 AND ${activePredicate("p")} AND p.document_role = ANY($2::text[])
+      GROUP BY p.id,p.policy_number,p.insurer`, [accountId, [...PREMIUM_PAPER_ROLES]])).rows;
+  return rows.filter((r) => {
+    const texts = r.texts ?? [];
+    const printedTotal = Math.max(0, ...texts.flatMap((t) => [...t.matchAll(/\bpage\s+\d{1,3}\s+of\s+(\d{1,3})\b/gi)].map((m) => Number(m[1]))));
+    return printedTotal <= texts.length;
+  }).map(({ id, policy_number, insurer }) => ({ id, policy_number, insurer }));
 }
 /** Every premium on file under an active family member who still holds its active document (linked to it, or it is
  * theirs and linked to no one): a member removed from the policy is not who pays for it now. */
@@ -998,6 +1014,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   let missing: string[] = [], inventoryDocumentIds = new Set<string>();
   const employerPaidIds = new Set<string>();
   const countedElsewhere: { name: string; owner: string }[] = [];
+  let missingOnPremiumPaper = false;
   let missingPolicies: { policy_number: string | null; product_name: string | null; insurer: string | null }[] = [];
   const missingPage = new Map<string, number>();
   const missingPart = new Map<string, { have: number[]; total: number }>();
@@ -1066,6 +1083,18 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     for (const c of unpaid) { const owner = ownerOf(c); if (owner) countedElsewhere.push({ name: c.name, owner }); }
     const paidElsewhere = new Set(unpaid.filter((c) => ownerOf(c)));
     missing = unpaid.filter((c) => !paidElsewhere.has(c)).map((c) => c.name);
+    // A policy whose premium receipt or renewal notice is already on file: those papers exist to print the premium, so
+    // uploading another of them will not get it counted; the note says why it is left out (TE2 on PR 1148).
+    // The paper may be filed under the payer only (a family plan's receipt is linked to who paid it): the same plan's paper
+    // anywhere in the household counts, by its number (5 or more characters) and insurer, as for a premium filed elsewhere.
+    // A paper whose pages are not all on file ("Page 1 of 2") does not: the rest of it may print the premium (TE2 on #1153).
+    const left = unpaid.filter((c) => !paidElsewhere.has(c));
+    if (left.length) {
+      const papers = await (memo ? (memo.premiumPapers ??= premiumPapers(accountId)) : premiumPapers(accountId));
+      missingOnPremiumPaper = left.every((c) => c.documents.some((d) => papers.some((p) => p.id === d.id
+        || ((normalizedIdentifier(p.policy_number) ?? "").length >= 5 && normalizedIdentifier(p.policy_number) === normalizedIdentifier(d.policy_number)
+          && !!insurerKey(p.insurer) && insurerKey(p.insurer) === insurerKey(d.insurer)))));
+    }
     // A policy whose stored pages point to a page that is not on file for its premium ("see page 3", "Page 1 of 3") is told
     // which page to bring (TE2 round 73 #2). One query for the household (memo), only when a policy is missing its premium.
     const missingDocs = unpaid.filter((c) => !paidElsewhere.has(c)).flatMap((c) => c.documents.map((d) => ({ name: c.name, id: d.id })));
@@ -1139,6 +1168,6 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     + firstFourAndMore(upcoming.map((i) => (i.product_name ?? i.insurer ?? "a policy") + " at " + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + paidEvery(i.frequency) + " from " + longDate(startOfRecord(i)!)))
     + ": " + (upcoming.length === 1 ? "that premium starts" : "those premiums start") + " after today." : null;
   const note = [missingNote, shortNote, unclearNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;
-  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, lapsed: summariseRecords(lapsedRows), ...(upcoming.length ? { upcoming } : {}), shortPeriod, unclear, missing, countedElsewhere, ...(elsewhereNote ? { elsewhereNote } : {}), complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, ...(paidByOthers.length ? { paidByOthersLine: paidByOthersLine(paidByOthers) } : {}), note, uploadCanHelp: uploadCanHelp(missing.length, unclear.length, tableLeftOut),
+  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, oneOff, lapsed: summariseRecords(lapsedRows), ...(upcoming.length ? { upcoming } : {}), shortPeriod, unclear, missing, countedElsewhere, ...(elsewhereNote ? { elsewhereNote } : {}), complete: missing.length === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, ...(paidByOthers.length ? { paidByOthersLine: paidByOthersLine(paidByOthers) } : {}), note, uploadCanHelp: uploadCanHelp(missingOnPremiumPaper ? 0 : missing.length, unclear.length, tableLeftOut),
     ...(tableLeftOut.length && tableLeftOut.every((x) => x.why === "employer_paid") && !missing.length && !unclear.length && !items.length && !oneOff.length ? { employerPaidOnly: true, ...(note === tableNote ? { employerPaidLine: paidByOthersLine(tableLeftOut) } : {}) } : {}) };
 }
