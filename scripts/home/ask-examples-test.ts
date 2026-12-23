@@ -19,7 +19,7 @@ test("anyone else by name, with no 'I'", () => {
 
 test("Home passes who is asking: the owner on their own (self) person only", () => {
   const page = readFileSync("app/page.tsx", "utf8");
-  assert.match(page, /<HomeAsk memberId=\{active\?\.id\} name=\{name\} viewerIsPerson=\{role==="owner"&&active\?\.relationship==="self"\} kinds=\{covered\.map\(c=>c\.category\)\} noDocuments=\{personEmpty\}\/>/);
+  assert.match(page, /<HomeAsk memberId=\{active\?\.id\} name=\{name\} viewerIsPerson=\{role==="owner"&&active\?\.relationship==="self"\} kinds=\{covered\.map\(c=>c\.category\)\} noDocuments=\{personEmpty\|\|\(!covered\.length&&active\?\.cover_count===0\)\}\/>/);
   assert.match(readFileSync("components/home-attention.tsx", "utf8"), /const examples = noDocuments \? \[\] : askExamples\(name, viewerIsPerson, kinds\);/);
 });
 

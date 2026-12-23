@@ -498,6 +498,7 @@
     "documents:moneda-nacional-test": "node --import tsx scripts/documents/moneda-nacional-test.ts",
     "documents:accented-names-test": "node --import tsx scripts/documents/accented-names-test.ts",
     "documents:date-labels-other-languages-test": "node --import tsx scripts/documents/date-labels-other-languages-test.ts",
+    "documents:application-paper-test": "node --import tsx scripts/documents/application-paper-test.ts",
     "documents:relation-row-person-test": "node --import tsx scripts/documents/relation-row-person-test.ts",
     "documents:personal-role-swap-test": "node --import tsx scripts/documents/personal-role-swap-test.ts",
     "documents:premium-notice-role-test": "node --import tsx scripts/documents/premium-notice-role-test.ts",
