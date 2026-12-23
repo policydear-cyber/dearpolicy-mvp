@@ -537,7 +537,9 @@ const REFERENCE_ROLE_SET = new Set(["policy_wording", "product_summary", "benefi
 const ROLE_WORDS: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
   certificate: /\bcertificate\s+(?:of\s+(?:insurance|renewal|cover|entitlement)|and\s+schedule)|\b(?:insurance|renewal)\s+certificate\b|\bcertificate\s+(?:no\.?|number)\b/i,
   endorsement: /\bendorsement\b|\b(?:policy\s+)?amendment\b/i,
-  premium_receipt: /\breceipt\b|\bpayment\s+(?:received|acknowledg\w*)|\bpremium\s+(?:due\s+|payment\s+)?notice\b|\bnotice\s+of\s+premium(?:\s+due)?\b|\bamount\s+received\b|\btax\s+invoice\b/i,
+  // A GIRO or bank "Premium Payment Advice" / "Debit Advice" / "Deduction Advice", or a line saying the premium was deducted
+  // or debited, records a premium taken, as a receipt does (TE2 round 96 #1: its S$745.20 premium was never stored).
+  premium_receipt: /\breceipt\b|\bpayment\s+(?:received|acknowledg\w*)|\b(?:premium\s+)?payment\s+advice\b|\b(?:giro|debit|deduction|direct\s+debit)\s+advice\b|\b(?:premium|amount)s?\s+(?:deducted|debited)\b|\bpremiums?\b[^\n]{0,40}?\b(?:was|were|has\s+been|have\s+been)\s+(?:deducted|debited)\b|\bpremium\s+(?:due\s+|payment\s+)?notice\b|\bnotice\s+of\s+premium(?:\s+due)?\b|\bamount\s+received\b|\btax\s+invoice\b/i,
   // A national scheme's or a Shield plan's "Premium Notice" / "Premium Due Notice" is the bill for the coming year's premium,
   // as a renewal notice is (TE2 round 90 #1: its S$238.50 MediSave premium was left off Premiums when the role was dropped).
   renewal_statement: /\brenewal\s+(?:notice|statement|invitation|premium|advice)\b|\bnotice\s+of\s+renewal\b|\bdue\s+for\s+renewal\b|\bpremium\s+(?:due\s+|payment\s+)?notice\b|\bnotice\s+of\s+premium(?:\s+due)?\b/i,

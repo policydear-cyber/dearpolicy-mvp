@@ -35,5 +35,16 @@ test("a period is no premium start when the premium line names a renewal, two pe
   assert.equal(renewalPremiumStart("Cover period: 01/10/2027 to 30/09/2026\nPremium due: S$250.00", 250, "SGD"), null);
   assert.equal(renewalPremiumStart("Cover period: 01/10/2026\nPremium due: S$250.00", 250, "SGD"), null, "one date is no range");
 });
+// TE2 round 96 #1: a GIRO "Premium Payment Advice" ("Annual premium deducted: S$745.20") lost its receipt role, so its
+// premium was never stored. A payment advice, a debit or deduction advice, or a premium printed as deducted is a receipt.
+const ADVICE = (title: string, line = "Annual premium deducted: S$745.20 on 15 August 2026") => `${title}\nPelican Life\nPureTerm 30\nLife Assured: Daniel Ong Wei Han\nPolicy No: PL-TM-880231\n${line}\nPayment mode: GIRO`;
+const receipt = (text: string) => plausibleRole("premium_receipt" as never, text, [{ pageNumber: 1, text }] as never, ["PureTerm 30", "Pelican Life"], ["Daniel Ong Wei Han"]);
+for (const title of ["Premium Payment Advice", "GIRO Debit Advice", "Deduction Advice", "Payment Advice"]) test(`${title}: the receipt role is kept`, () => assert.equal(receipt(ADVICE(title)), "premium_receipt"));
+test("no title, but the premium was deducted: a receipt", () => assert.equal(receipt(ADVICE("Pelican Life", "Premium of S$745.20 was deducted on 15 August 2026")), "premium_receipt"));
+test("a schedule saying premiums will be deducted is no receipt", () => {
+  const text = "POLICY SCHEDULE\nPelican Life\nPureTerm 30\nLife Assured: Daniel Ong Wei Han\nPolicy No: PL-TM-880231\nAnnual premium: S$745.20\nPremiums will be deducted by GIRO each year.";
+  assert.equal(receipt(text), null);
+  assert.equal(plausibleRole("personal_schedule" as never, text, [{ pageNumber: 1, text }] as never, ["PureTerm 30", "Pelican Life"], ["Daniel Ong Wei Han"]), "personal_schedule");
+});
 console.log(`premium notice role: ${passed} passed, ${failures.length} failed`);
 if (failures.length) { for (const f of failures) console.error(" - " + f); process.exit(1); }
