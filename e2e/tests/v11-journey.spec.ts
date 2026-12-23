@@ -38,6 +38,7 @@ import {
   api, emailFor, newPassword, recordHousehold, hardenNavigation, hideDevOverlay, outboxLink, authUserId, adminCreateUser,
   signUpThroughUi, signInThroughUi, signOutThroughUi, syntheticMemo, operator, reviewerAdmin, INDICATIVE_NOTICE,
 } from "../support/journey";
+import { relationshipLabel } from "../../lib/family/relationship-label";
 import { renderDataset, PEOPLE, PREFIX, UPLOAD_ORDER, V11_QUESTIONS, type RenderedDoc, type EvalQuestion } from "../support/v11-dataset";
 
 const OUT = path.resolve("e2e-results/v11-journey");
@@ -264,7 +265,7 @@ test.describe.serial("V1.1 release journey", () => {
       const d = docs.find((x) => x.key === key)!;
       if (d.household !== "A") continue;
       const person = d.person ?? "marcus";
-      const label = `${PEOPLE[person].fullName} · ${PEOPLE[person].relationship}`;
+      const label = `${PEOPLE[person].fullName} · ${relationshipLabel(PEOPLE[person].relationship)}`;
       const r = await timed(`upload ${d.format} ${d.key}`, () => uploadDoc(owner, d, label, d.supersedes ? ids[`policy:${d.supersedes}`] : undefined));
       if (r.p) ids[`policy:${d.key}`] = r.p.id;
       const expectedTerminal = d.lifecycle === "unreadable" ? "failed" : "ready";
@@ -513,7 +514,7 @@ test.describe.serial("V1.1 release journey", () => {
       const famB = (await api<{ family: { id: string; display_name: string }[] }>(other, "/api/family")).body.family;
       journey["member:josephineB"] = famB[0]?.id;
       const d = docs.find((x) => x.key === "otherHouseholdAccident")!;
-      const r = await uploadDoc(other, d, `${p.fullName} · ${p.relationship}`);
+      const r = await uploadDoc(other, d, `${p.fullName} · ${relationshipLabel(p.relationship)}`);
       soft(r.p?.processing_status === "ready", `household B upload ended ${r.p?.processing_status}`);
       (journey.uploads as unknown[]).push({ key: d.key, format: d.format, file: d.fileName, ms: r.ms, states: r.states, attempts: r.attempts, status: r.p?.processing_status, household: "B" });
       await newChat(other);

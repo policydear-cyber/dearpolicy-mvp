@@ -31,7 +31,9 @@ export async function GET(request: NextRequest) {
     // Nothing to show although this person's documents were read: the page says that, not "No policies on file… Upload"
     // (TE2 round 78 #3). Counted only when the page would be empty.
     const onFile = loaded.memberId && !stages.policies.length ? await personDocumentsRead(ctx.householdId, loaded.memberId) : 0;
-    return NextResponse.json(maskShownText({ member: loaded.memberId ? { id: loaded.memberId, name: loaded.name } : null, ...stages, onFile }));
+    // Every document of theirs still being read: the page says so, never "No policies on file… Upload" (TE2 on #1287).
+    const reading = !stages.policies.length ? loaded.reading ?? 0 : 0;
+    return NextResponse.json(maskShownText({ member: loaded.memberId ? { id: loaded.memberId, name: loaded.name } : null, ...stages, onFile, reading }));
   } catch (error) {
     const response = routeErrorResponse(error);
     if (response.status === 500) return NextResponse.json({ error: "Life stages are unavailable" }, { status: 500 });
