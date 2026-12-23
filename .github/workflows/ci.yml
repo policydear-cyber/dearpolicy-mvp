@@ -328,6 +328,8 @@ jobs:
         run: npm run documents:personal-role-swap-test
       - name: A cover's benefit card (dental, medical, panel) read as a certificate keeps that kind
         run: npm run documents:benefit-card-role-test
+      - name: A benefits summary with a person's particulars keeps its personal kind
+        run: npm run documents:benefits-summary-role-test
       - name: Reading failure reason said once reads plural
         run: npm run format:reason-plural-test
       - name: A document that starts on page 2 of 4 says it is part of one
