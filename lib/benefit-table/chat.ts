@@ -22,6 +22,7 @@ import { dayText, printedDay, singaporeDay } from "./dates";
 import { moneyFiguresIn } from "@/lib/chat/answer-verification";
 import { MONEY_SIGN, anyMoneyFigures, statedCurrencyCode } from "@/lib/format/currency";
 import { PREMIUM } from "@/lib/coverage/table-figures";
+import { readablePolicyName } from "@/lib/coverage/home-card";
 /** Every benefit name the reading of a row's document named (assemble.ts benefitNamesRead), also rows no person's table
  * shows: what a row multiple's case may not name (multipleFacts). Kept beside the rows, never on them. */
 const READ_NAMES = new WeakMap<object, string[]>();
@@ -2731,7 +2732,10 @@ export function alsoInDocuments(rows: ChatRow[], statements: Record<string, unkn
     // Matched on the name as printed ("Gold 65" said is not "Gold 70"), with any longer cover name of the household's that
     // holds it taken out first ("LIVING CARE PLUS" said is not "LIVING CARE"; TE #810 MED-LOW).
     const raw = (r.cover || r.product || "").trim();
-    const name = coverDisplayName(raw);
+    // A cover whose own name is only generic words that its product's name holds ("Business" of "Business Single Trip") is
+    // named by the product: the note names a policy a person can find, never only a word of it (live pass 23 Dec).
+    const product = (r.product ?? "").trim();
+    const name = coverDisplayName(!readablePolicyName(raw) && readablePolicyName(product) && namedIn(raw, product.toLowerCase(), true) ? product : raw);
     if (!name) continue;
     let text = saidFor(who);
     for (const longer of longerNames.get(raw.toLowerCase()) ?? []) text = text.split(longer).join(" ");

@@ -446,6 +446,14 @@ export function tileWithoutLeftOut<P extends { name: string }>(tile: { parts?: P
   if (!kept.length) tile.displayAmount = null;
   tile.count = kept.length || (rowsInForce ? 1 : 0);
 }
+/** A tile's policy names (each kept under its document's key) without those of left-out lines: a document that a kept line
+ * or a row in force also stands on keeps its name (live recheck 23 Dec: a lapsed rider's line was left out of the tile, but
+ * its plan was still named on the card). */
+export function sourcesWithoutLeftOut(names: Map<string, string> | undefined, leftOutKeys: string[], keptKeys: string[]): void {
+  if (!names) return;
+  const kept = new Set(keptKeys);
+  for (const k of leftOutKeys) if (!kept.has(k)) names.delete(k);
+}
 /** Whether a schedule line of this category is for cover the person's table marks not in force: its documents hold table
  * rows of the category, and every one of them is of a cover whose own schedule row prints such a status. A line whose
  * document also holds a cover of the category in force, or no table row of it at all, still counts (TE pr725 F1a). */

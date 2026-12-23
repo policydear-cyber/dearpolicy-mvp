@@ -33,8 +33,10 @@ export function isOwnDocument(p: { personal_coverage_confirmed: boolean; documen
 /** Which filter chip a document is counted under on Documents. An upload that could not be read (failed, or locked and
  * waiting for its password) is nobody's policy yet: what it is was never read, so it is counted only under All and
  * "Needs a look" until it is read, never as one of "Personal policies" (Test engineer new-household score, 15 Dec). */
-export function documentFilter(p: Parameters<typeof isOwnDocument>[0] & { processing_status: string }): "personal" | "reference" | null {
+export function documentFilter(p: Parameters<typeof isOwnDocument>[0] & { processing_status: string; application_paper?: boolean | null }): "personal" | "reference" | null {
   if (p.processing_status === "failed") return null;
+  // An application whose cover has not started is nobody's policy yet: counted only under All (TE2 round 91 #2).
+  if (p.application_paper) return null;
   return isOwnDocument(p) ? "personal" : "reference";
 }
 
@@ -44,12 +46,14 @@ export function documentFilter(p: Parameters<typeof isOwnDocument>[0] & { proces
  * jargon to a new household (Live tester everyday score, 15 Dec). */
 export const PRODUCT_INFO = "Product info";
 const GENERAL_LABELS = new Set(["Reference", "Contract wording", "Reference information", "Supporting document"]);
-export function authorityLabel(policy: Parameters<typeof isOwnDocument>[0] & { document_authority_label: string | null; reading_policy?: boolean | null; linked_people: { source: string }[] }, member = false): string {
+export function authorityLabel(policy: Parameters<typeof isOwnDocument>[0] & { document_authority_label: string | null; reading_policy?: boolean | null; linked_people: { source: string }[]; application_paper?: boolean | null }, member = false): string {
   const label = ownerAuthorityLabel(policy);
   return member ? forMember(label) : label;
 }
 function ownerAuthorityLabel(policy: Parameters<typeof authorityLabel>[0]): string {
   if (!isOwnDocument(policy)) return PRODUCT_INFO;
+  // Never "Linked to your cover" for an application: its cover has not started (TE2 round 91 #2).
+  if (policy.application_paper) return COVER_NOT_STARTED;
   const label = readAsPolicyDocument(policy) ? null : policy.document_authority_label ?? (policy.personal_coverage_confirmed ? "Personal proof" : null);
   if (label === "Personal proof") return PERSONAL_POLICY;
   if (label && !GENERAL_LABELS.has(label)) return plainAuthority(label) ?? label;
@@ -59,6 +63,7 @@ function ownerAuthorityLabel(policy: Parameters<typeof authorityLabel>[0]): stri
 /** A household's own policy, as against product info. Not "Your own policy": the owner's card for a spouse's or a
  * parent's certificate read as the owner's own (new-household score round 13), and a member read it as theirs (round 9). */
 export const PERSONAL_POLICY = "Personal policy";
+export const COVER_NOT_STARTED = "Cover not started";
 /** The Details panel shows the stored reading label; the household sees these words, not the internal ones (Live tester, 27 Nov). */
 const PLAIN_AUTHORITY: Record<string, string> = {
   "Personal proof": PERSONAL_POLICY,

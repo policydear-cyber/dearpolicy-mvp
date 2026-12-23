@@ -545,8 +545,14 @@ const REFERENCE_ROLE_SET = new Set(["policy_wording", "product_summary", "benefi
 const ROLE_WORDS: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
   certificate: /\bcertificate\s+(?:of\s+(?:insurance|renewal|cover|entitlement)|and\s+schedule)|\b(?:insurance|renewal)\s+certificate\b|\bcertificate\s+(?:no\.?|number)\b/i,
   endorsement: /\bendorsement\b|\b(?:policy\s+)?amendment\b/i,
-  premium_receipt: /\breceipt\b|\bpayment\s+(?:received|acknowledg\w*)|\bpremium\s+notice\b|\bamount\s+received\b|\btax\s+invoice\b/i,
-  renewal_statement: /\brenewal\s+(?:notice|statement|invitation|premium|advice)\b|\bnotice\s+of\s+renewal\b|\bdue\s+for\s+renewal\b/i,
+  // A GIRO or bank "Premium Payment Advice" / "Debit Advice" / "Deduction Advice" (never a claim's payment advice), or a line
+  // saying the premium was deducted or debited with its amount or date printed after it, records a premium taken, as a
+  // receipt does (TE2 round 96 #1: its S$745.20 premium was never stored). A line that only describes how premiums are paid
+  // ("deducted via GIRO each year", "if a premium has been deducted in error", "amount deducted depends on") is none (Critic).
+  premium_receipt: /\breceipt\b|\bpayment\s+(?:received|acknowledg\w*)|(?<!\bclaims?\s)\b(?:premium\s+)?payment\s+advice\b|\b(?:giro|debit|deduction|direct\s+debit)\s+advice\b|(?:^|\n)(?![^\n]*\b(?:if|when|in\s+error|twice|will|shall|each|every|depends|monthly|yearly)\b)[^\n]*?(?:\b(?:premium|amount)s?\s+(?:deducted|debited)\b|\bpremiums?\b[^\n]{0,40}?\b(?:was|were|has\s+been|have\s+been)\s+(?:deducted|debited)\b)[^\n]{0,40}?(?:S\$|SGD|\$|\b\d{1,2}[\s/.-](?:\d{1,2}|[A-Za-z]{3,9})[\s/.-]\d{2,4}\b)|\bpremium\s+(?:due\s+|payment\s+)?notice\b|\bnotice\s+of\s+premium(?:\s+due)?\b|\bamount\s+received\b|\btax\s+invoice\b/i,
+  // A national scheme's or a Shield plan's "Premium Notice" / "Premium Due Notice" is the bill for the coming year's premium,
+  // as a renewal notice is (TE2 round 90 #1: its S$238.50 MediSave premium was left off Premiums when the role was dropped).
+  renewal_statement: /\brenewal\s+(?:notice|statement|invitation|premium|advice)\b|\bnotice\s+of\s+renewal\b|\bdue\s+for\s+renewal\b|\bpremium\s+(?:due\s+|payment\s+)?notice\b|\bnotice\s+of\s+premium(?:\s+due)?\b/i,
   // "Annual Premium Statement", "Premium Statement" name it too (TE2 #977 MED: the role, and with it the premium, was lost).
   // A super or pension fund's yearly "Annual Member Statement" / "Annual Benefit Statement" (TE2 round 59 #2).
   annual_statement: /\b(?:annual|yearly)\s+(?:policy\s+|premium\s+|member(?:ship)?\s+|benefits?\s+)?statement\b|\b(?:policy|premium)\s+statement\b|\bstatement\s+of\s+(?:account|premiums?)\b/i,
@@ -678,6 +684,11 @@ export type FactCheckResult = { extraction: PolicyExtraction; dropped: string[] 
  * proposal, application, declined, cancelled, claim, decision, sample, specimen, draft, illustration or statement of
  * account anywhere in the text: a paper that is not cover in force keeps no personal kind (Critic, PR 1215). Pure. */
 const SWAP_NEVER = /\b(?:quotations?|quote|proposals?|applications?|declin\w*|cancel\w*|claims?|decisions?|samples?|specimens?|drafts?|illustrations?|statements?\s+of\s+account)\b/i;
+/** A heading naming a retirement, pension or provident-fund statement: not an insurance schedule (Critic LOW, PR 1215).
+ * Read on the title line only, so a group life page that mentions a retirement age still swaps (Critic LOW, PR 1227). */
+const SWAP_NEVER_HEADING = /\b(?:retirement|pensions?|provident)\b/i;
+const SWAP_SENTENCE = String.raw`\b(?:is|are|was|were|has|have|will|enclosed|attached|please|we|you|here)\b`;
+const SENTENCE_WORDS = new RegExp(SWAP_SENTENCE, "i");
 const SWAP_HEADING: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
   personal_schedule: /\b(?:benefits?\s+statement|confirmation\s+of\s+cover(?:age)?|enrol?ment\s+confirmation)\b/i,
   certificate: /\bcertificate\s+of\s+(?:insurance|cover(?:age)?)\b/i,
@@ -686,7 +697,9 @@ export function swapHeadingSays(pages: { text: string }[], to: NonNullable<Polic
   const want = SWAP_HEADING[to];
   if (!want || pages.some((p) => SWAP_NEVER.test(p.text))) return false;
   const heading = (pages[0]?.text ?? "").split(/\n+/).map((l) => l.trim()).filter(Boolean).slice(0, 6);
-  return heading.some((l) => want.test(l) && !/\bannual\b/i.test(l));
+  // A title line, not a sentence about the document: "Your Confirmation of Cover is enclosed" under "Welcome Letter" is a
+  // letter (Critic LOW, PR 1215).
+  return heading.some((l) => want.test(l) && !/\bannual\b/i.test(l) && !SWAP_NEVER_HEADING.test(l) && l.split(/\s+/).length <= 12 && !SENTENCE_WORDS.test(l));
 }
 
 export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: { roleFromReader?: boolean; documentTitle?: string | null; householdCurrency?: Map<number, HouseholdPageCurrency> } = {}): FactCheckResult {
@@ -930,17 +943,26 @@ export function underPremiumHeading(lines: readonly string[], at: number): boole
   // A rider's row in a premium table is named after what it covers ("Critical Illness Rider", "Ward Rider", "Co-pay Rider"):
   // a cover word in that name is allowed, but a sum, limit, value, benefit or death is never a premium.
   const AMOUNT_WORD = /\b(?:sums?|insured|assured|limits?|maximum|cash|surrender|value|payouts?|claims?|deductible|excess|benefits?|death)\b/i;
+  // A row whose label names a bonus, dividend, interest, rebate, coupon or maturity amount is paid to the household, never a
+  // premium (Critic on #1245): the word ends the label ("Reversionary bonus:", "Cash dividend", "Premium rebate") or says
+  // what was done with it ("Interest credited", "Bonus paid on…", "Interest on premiums"). A plan named with it ("Bonus
+  // Builder 10", "Dividend Life", "Maturity Plus Saver", "… (after loyalty rebate)") is a plan (TE2 on #1248). Such a row is
+  // left out on its own; the rows after it under the same heading are still read (it does not end the table).
+  const payoutRow = (line: string) => /\b(?:bonus(?:es)?|dividends?|interest|rebates?|coupons?|maturity)(?:\s+(?:paid|credited|declared|payable|amount|payout|on|of|for)\b.*)?$/i
+    .test(line.replace(/\([^)]*\)/g, " ").split(/:|S\$|SGD|US\$|\$|\d/)[0].trim());
   const COVER_WORD = /\b(?:cover(?:age|ed)?|tpd|disabilit\w*|critical|illness|hospital\w*|co-?\s?(?:pay\w*|insurance)|room|board|ward|surg\w*|outpatient|inpatient|treatment|expenses?|accident\w*)\b/i;
   // The cover word is part of the rider's name only when it comes before "rider" ("Critical Illness Rider", Critic #964).
   const RIDER_NAMED = /\b(?:cover(?:age|ed)?|tpd|disabilit\w*|critical|illness|hospital\w*|co-?\s?(?:pay\w*|insurance)|room|board|ward|surg\w*|outpatient|inpatient|treatment|accident\w*)\b[^:\d]*?\b(?:riders?|supplement(?:ary)?|add-?on)\b/i;
   const pays = (line: string) => AMOUNT_WORD.test(line) || (COVER_WORD.test(line) && !(RIDER_NAMED.test(line) && !COVER_WORD.test(line.replace(RIDER_NAMED, ""))));
-  if (pays(lines[at] ?? "")) return false;
+  if (pays(lines[at] ?? "") || payoutRow(lines[at] ?? "")) return false;
   for (let j = at - 1; j >= Math.max(0, at - 3); j--) {
     const line = lines[j].trim();
     if (!line) return false;
-    if (money.test(line.replace(/\([^)]*\)/g, ""))) { if (pays(line)) return false; continue; }
+    // A year is no money ("Premiums paid in 2026:"; TE2 round 96 #2).
+    if (money.test(line.replace(/\([^)]*\)/g, "").replace(/\b(?:19|20)\d{2}\b/g, ""))) { if (pays(line)) return false; continue; }
     // A heading of a premium table: "premium" and a table or period word ("Premium table (annual):", "Annual Premiums").
-    return /\b(?:premiums?|contributions?)\b/i.test(line) && /\b(?:table|annual(?:ly)?|monthly|yearly|quarterly|half[\s-]?yearly|schedule|payable)\b|\(\s*(?:annual|monthly|yearly|p\.?\s?a\.?)\s*\)/i.test(line)
+    // Or premiums paid in a year ("Premiums paid in 2026:", "Premiums paid this year").
+    return /\b(?:premiums?|contributions?)\b/i.test(line) && /\b(?:table|annual(?:ly)?|monthly|yearly|quarterly|half[\s-]?yearly|schedule|payable)\b|\bpaid\s+(?:in\s+(?:19|20)\d{2}|this\s+year|for\s+(?:19|20)\d{2})\b|\(\s*(?:annual|monthly|yearly|p\.?\s?a\.?)\s*\)/i.test(line)
       && !/\b(?:waiv\w*|rates?|benefits?|refund\w*|return\w*|holiday|loan|summary)\b/i.test(line)
       && (/:\s*$/.test(line) || line.split(/\s+/).length <= 8);
   }

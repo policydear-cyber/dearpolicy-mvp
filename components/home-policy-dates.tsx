@@ -59,7 +59,7 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
   }, [shown]);
   if (!list?.length) return null;
   // A policy printing its term in words ("Cover: whole life") is not one printing no date: it has its own row (TE2 round 74 #3).
-  const noDate = (p: PolicyDate) => p.state === "no_date" && !p.lifeTerm && !p.renewsYearly && !p.pagesOnFile;
+  const noDate = (p: PolicyDate) => p.state === "no_date" && !p.lifeTerm && !p.renewsYearly && !p.lapsed && !p.pagesOnFile;
   const undated = undatedNames(list.filter(noDate)), undatedCount = list.filter(noDate).length;
   return <section className="home-dates" id="policy-dates" data-testid="home-policy-dates" aria-labelledby="home-dates-title">
     <div className="home-dates-head"><h2 id="home-dates-title">Policy dates</h2><Link href={`/life-stages?member=${encodeURIComponent(memberId ?? "")}`} className="text-link">Life stages →</Link></div>
@@ -97,6 +97,7 @@ export function pagesOnFileChip(part: { have: number[]; total: number }): string
 function DateChip({ p }: { p: PolicyDate }) {
   if (p.state === "renewal_due") return <span className="home-date-chip warn">{p.shortTerm ? "Ended?" : "Renewed?"}</span>;
   if (p.state === "renewed") return <span className="home-date-chip good">Renewed</span>;
+  if (p.state === "no_date" && p.lapsed) return <span className="home-date-chip warn" data-testid="home-date-lapsed">{p.lapsed}, as printed</span>;
   if (p.state === "no_date" && p.lifeTerm) return <span className="home-date-chip info" data-testid="home-date-life-term">{p.lifeTerm}, as printed</span>;
   if (p.state === "no_date" && p.renewsYearly) return <span className="home-date-chip info" data-testid="home-date-renews-yearly">{p.renewsYearly}, as printed</span>;
   // Only some pages of its one document are on file: the date may be on another (TE2 round 93 #5).

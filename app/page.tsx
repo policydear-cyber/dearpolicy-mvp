@@ -1,4 +1,5 @@
 "use client";
+import { rememberPerson, rememberedPerson } from "@/components/device-memory";
 import { unclaimedOnHome } from "@/lib/home/unclaimed-here";
 import Link from "next/link";
 import { useEffect,useMemo,useRef,useState } from "react";
@@ -15,13 +16,13 @@ import { homeCardSource, homeGridColumns } from "@/lib/coverage/home-card";
 import { UpgradePrompt } from "@/components/plan-status";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { unclaimedRowDetail } from "@/lib/policies/document-filter";
-import { documentsOnFile, notAPolicyLine } from "@/lib/home/documents-on-file";
+import { documentsOnFile, notAPolicyLine, applicationLine } from "@/lib/home/documents-on-file";
 import { lapseNoticeLine, type LapseNoticeDoc } from "@/lib/policies/lapse-notice-line";
 import { uploadedFor } from "@/lib/policies/uploaded-for";
 import { waitingForPerson } from "@/lib/home/waiting-for-person";
 import { useLockedUploads } from "@/components/unread-uploads";
 
-type Member={id:string;display_name:string;relationship:string;policy_count:number;cover_count?:number};
+type Member={id:string;display_name:string;relationship:string;policy_count:number;cover_count?:number;application_count?:number};
 type Coverage={category:string;status:"covered"|"on_file"|"not_covered";startsText?:string;reviewRequired:boolean;amount:number|null;displayAmount:string|null;currency:string|null;count:number;policyNames:string[];sources?:string[];derived:boolean;parts?:TilePart[]|null;known?:KnownSum|null;planNote?:string|null;onFileDocuments?:string[]};
 type TilePart={name:string;amount:number|null;currency:string|null;accelerates?:boolean;conditional?:boolean;period?:string|null;noFigure?:boolean};
 type KnownSum={amount:number;currency:string;without:string[];otherTile?:string[]};
@@ -49,7 +50,9 @@ export default function DashboardPage(){
   }catch{payload={error:"unavailable"} as Dashboard;}
   if(n!==seq.current)return;
   // A quiet fetch (the reading poll, coming back to the tab) that fails keeps the page as it was; only a fetch the person asked for shows the error.
-  setData(prev=>quiet&&payload.error&&prev&&!prev.error?{...prev}:payload); /* a new object, so the reading poll arms again */if(!want.current&&payload.activeMember?.id)want.current=payload.activeMember.id;if(!activeId&&payload.activeMember?.id)setActiveId(payload.activeMember.id);setLoading(false);} useEffect(()=>{void load();},[]); // eslint-disable-line react-hooks/exhaustive-deps
+  setData(prev=>quiet&&payload.error&&prev&&!prev.error?{...prev}:payload); /* a new object, so the reading poll arms again */if(!want.current&&payload.activeMember?.id)want.current=payload.activeMember.id;if(!activeId&&payload.activeMember?.id)setActiveId(payload.activeMember.id);setLoading(false);}
+ // Opens on the person last chosen on this device (TE2 round 97 #1); the server falls back to its opening person for an id that is no one in the household.
+ useEffect(()=>{const last=rememberedPerson()??undefined;if(last)want.current=last;void load(last);},[]); // eslint-disable-line react-hooks/exhaustive-deps
  // The tiles follow the documents: while one is still being read, fetch again quietly until its cover shows (for at most
  // ten minutes), and fetch again whenever the page comes back into view, so a policy uploaded elsewhere shows here.
  const readingSince=useRef<number|null>(null);
@@ -83,7 +86,7 @@ export default function DashboardPage(){
   }catch(error){setClaimError(customerError(error,"Could not link that document. Please try again in a moment."));}
   finally{setClaiming("");}
  }
- async function choose(id:string){want.current=id;setActiveId(id);await load(id);} const confirmed=useMemo(()=>data?.coverages?.filter(c=>c.status==="covered")??[],[data]);const active=data?.activeMember;
+ async function choose(id:string){want.current=id;setActiveId(id);rememberPerson(id);await load(id);} const confirmed=useMemo(()=>data?.coverages?.filter(c=>c.status==="covered")??[],[data]);const active=data?.activeMember;
  // Nothing uploaded yet: no cost, no "everything looks current", no
  // per-person protection grid -- just the next step.
  const documentCount=(data?.quality?.personalDocs??0)+(data?.quality?.referenceDocs??0)+(data?.unclaimed?.length??0);
@@ -128,14 +131,14 @@ export default function DashboardPage(){
     {/* An insurer's notice that this person's policy lapsed, as printed (TE2 round 61 #2). */}
     {!loading&&!!data?.lapseNotices?.length&&<ul className="summary-sub home-lapse-notes" data-testid="home-lapse-notes">{data.lapseNotices.map(n=><li key={n.id}>{lapseNoticeLine(documentCardTitle(n),n)}</li>)}</ul>}
     {loading&&!data?<HomeLoading/>:data?.error?null:personEmpty?<PersonNothingYet name={name??"This person"} paidFor={view.paidFor} waiting={isOwner||role==="member"?waitingForPerson(data?.unclaimed??[],active?.id,data?.family??[]):0} owner={isOwner} named={isOwner||role==="member"?data?.namedWaiting:undefined} notRead={data?.personNotRead} lockedUnowned={data?.unownedLocked??0} canUpload={canManage}/>:covered.length?<div className="coverage-grid" data-testid="home-cards" data-cols={homeGridColumns(covered.length)}>{covered.map(c=>{const source=homeCardSource(c);return <Link href={`/coverage?member=${encodeURIComponent(active?.id??"")}&category=${encodeURIComponent(c.category)}`} className="coverage-card covered" data-card={coverCard(c.category)} key={c.category}><div className="coverage-top"><span className="coverage-icon"><Icon name={coverIcon(c.category)}/></span><div className="coverage-name">{c.category}</div></div>{source&&<span className="coverage-source" title={source}>{source}</span>}{c.startsText?<strong className="coverage-status" data-testid="home-cover-starts"><Icon name="clock"/>Starts {c.startsText}</strong>:<strong className="coverage-status"><Icon name="checkCircle"/>Covered</strong>}</Link>;})}</div>
-     :<div className="empty-card" data-testid="home-no-cards">{(active?.policy_count??0)>0&&(active?.cover_count??0)>0&&(data?.lapseNotices?.filter(n=>n.document_role==="other").length??0)>=(active?.cover_count??0)?<>No cover card for {name??"this person"}: the only policy paper on file is the insurer’s notice above.{canManage&&<> <Link href="/policies" className="text-link">If it was reinstated, upload the insurer's letter</Link></>}</>:(active?.policy_count??0)>0&&active?.cover_count===0?(()=>{const l=notAPolicyLine(name??"This person",active.policy_count,role==="owner"&&active.relationship==="self",canManage);return <>{l.text}{l.upload&&<Link href="/policies" className="text-link">{l.upload}</Link>}</>;})():(active?.policy_count??0)>0?<>No cover card for {name??"this person"} yet. {documentsOnFile(active!.policy_count??0,role==="owner"&&active?.relationship==="self")} on file: <Link href={`/chat?member=${encodeURIComponent(active!.id)}`} className="text-link">ask DearPolicy what {active!.policy_count===1?"it covers":"they cover"}</Link> or <Link href="/policies" className="text-link">open Documents</Link>.</>:<>No document for {name??"this person"} is on file yet. <Link href="/policies" className="text-link">Upload a policy</Link></>}</div>}
+     :<div className="empty-card" data-testid="home-no-cards">{(active?.policy_count??0)>0&&(active?.cover_count??0)>0&&(data?.lapseNotices?.filter(n=>n.document_role==="other").length??0)>=(active?.cover_count??0)?<>No cover card for {name??"this person"}: the only policy paper on file is the insurer’s notice above.{canManage&&<> <Link href="/policies" className="text-link">If it was reinstated, upload the insurer's letter</Link></>}</>:(active?.policy_count??0)>0&&active?.cover_count===0&&(active?.application_count??0)>0?<>{applicationLine(name??"This person",active.application_count??0,role==="owner"&&active.relationship==="self")}</>:(active?.policy_count??0)>0&&active?.cover_count===0?(()=>{const l=notAPolicyLine(name??"This person",active.policy_count,role==="owner"&&active.relationship==="self",canManage);return <>{l.text}{l.upload&&<Link href="/policies" className="text-link">{l.upload}</Link>}</>;})():(active?.policy_count??0)>0?<>No cover card for {name??"this person"} yet. {documentsOnFile(active!.policy_count??0,role==="owner"&&active?.relationship==="self")} on file: <Link href={`/chat?member=${encodeURIComponent(active!.id)}`} className="text-link">ask DearPolicy what {active!.policy_count===1?"it covers":"they cover"}</Link> or <Link href="/policies" className="text-link">open Documents</Link>.</>:<>No document for {name??"this person"} is on file yet. <Link href="/policies" className="text-link">Upload a policy</Link></>}</div>}
     {/* Gaps (DC 17 Nov): the main kinds of cover with no card, once the person has a card and nothing is still being read,
         so a gap is never shown for a document DearPolicy has not finished. Never "not covered". */}
     {!loading&&!personEmpty&&covered.length>0&&!data?.reading&&<HomeNotFound {...homeGaps(data?.coverages??[],active?.relationship)} memberId={active?.id??""} name={name} note={data?.notFullyRead} pending={data?.gapsPending===true}/>}
     {/* When each policy ends, as printed; a passed date asks for proof of renewal (DC 19 Nov). */}
     {!loading&&!personEmpty&&returning&&<HomePolicyDates memberId={active?.id} onChanged={()=>void load(want.current,true)}/>}
    </section>
-   {!data?.error&&<HomeAsk memberId={active?.id} name={name} viewerIsPerson={role==="owner"&&active?.relationship==="self"} kinds={covered.map(c=>c.category)} noDocuments={personEmpty}/>}
+   {!data?.error&&<HomeAsk memberId={active?.id} name={name} viewerIsPerson={role==="owner"&&active?.relationship==="self"} kinds={covered.map(c=>c.category)} noDocuments={personEmpty||(!covered.length&&active?.cover_count===0)}/>}
   </div>
   {/* Not for a member: choosing whose a document is is the owner's task, and a card they cannot act on is noise (TE2 round 42 #5). */}
   {!!data&&!!unclaimedHere.length&&role!=="member"&&<section className="section unclaimed-panel" id="whose-documents"><div className="section-heading"><div><Titled icon="person"><h2>Whose {unclaimedHere.length===1?"document is this":"documents are these"}?</h2></Titled></div></div>
@@ -227,11 +230,11 @@ function EmptyPortfolio({hasFamily,notRead=0}:{hasFamily:boolean;notRead?:number
       unsaid: the owner is told and sent to Documents, where each one's next step is (new-household score, 15 Dec). */}
   {notRead>0&&<div className="empty-card" data-testid="home-uploads-not-read"><strong>{notRead===1?"Your upload hasn\u2019t been read yet.":`${notRead} of your uploads haven\u2019t been read yet.`}</strong>{locked>0?<> {locked===notRead?(notRead===1?"It needs its password.":"They need their passwords."):locked===1?"One needs its password.":`${locked} need their passwords.`}</>:null} <Link href="/policies" className="text-link">Open Documents</Link></div>}
   <ol className="getting-started">
-   <li className={state(1)}><span className="step-mark" aria-hidden="true">{hasFamily?<Icon name="check"/>:"1"}</span><div><strong><Icon name={hasFamily?"checkCircle":"family"}/>{hasFamily?"Family added":"Add the people in your family"}</strong><span>So DearPolicy knows whose cover is whose.</span>{!hasFamily&&<Link href="/family" className="button primary">Add family members</Link>}</div></li>
+   <li className={state(1)}><span className="step-mark" aria-hidden="true">{hasFamily?<Icon name="check"/>:"1"}</span><div><strong><Icon name={hasFamily?"checkCircle":"family"}/>{hasFamily?"Family added":"Add the people your policies cover"}</strong><span>Yourself is enough to start.</span>{!hasFamily&&<Link href="/family" className="button primary">Add family members</Link>}</div></li>
    {/* Uploads made but none read yet: the step says what will work, never "Upload a policy document" as if nothing
        happened (new-household score round 2, 15 Dec). */}
    <li className={state(2)}><span className="step-mark" aria-hidden="true">2</span><div><strong><Icon name="upload"/>{notRead>0?"Upload a document DearPolicy can read":"Upload a policy document"}</strong><span>{notRead>0?"The insurer\u2019s original PDF, or a clear scan or photo of each page, reads best.":"A policy schedule, certificate, renewal notice or benefits booklet. A PDF, a scan or a photo is fine."}</span>{hasFamily&&<Link href="/policies" className="button primary">{notRead>0?"Upload another document":"Upload a document"}</Link>}</div></li>
-   <li className={state(3)}><span className="step-mark" aria-hidden="true">3</span><div><strong><Icon name="ask"/>Ask a question</strong><span>In your own words. For example, &ldquo;Is my son covered if he breaks his arm?&rdquo; or &ldquo;What should I do after a car accident?&rdquo;</span></div></li>
+   <li className={state(3)}><span className="step-mark" aria-hidden="true">3</span><div><strong><Icon name="ask"/>Ask a question</strong><span>In your own words. For example, &ldquo;What should I do after a car accident?&rdquo;</span></div></li>
   </ol>
  </section>;
 }

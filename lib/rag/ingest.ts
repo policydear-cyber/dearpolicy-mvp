@@ -1,4 +1,5 @@
 import { unverifiedPrinted as unverifiedPrintedOf } from "@/lib/documents/worked-out-share";
+import { referenceRoles } from "@/lib/policies/inventory";
 import { indexUnitOf, indexUnitSentence } from "@/lib/documents/index-unit";
 import { POLICY_PROCESSING_FAILED_MESSAGE, recordProcessingFailure } from "@/lib/diagnostics/processing-failures";
 import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementHoldsCover, bundleSegments, mendOcrRows, printedOrder, printsPolicyNumber, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
@@ -105,11 +106,15 @@ export function printedPremiumTable(text: string, amount: number | null): { tota
   };
   const parts = (word: string, extra: string) => {
     const n = String.raw`(?:S\$|SGD)\s?(\d[\d,]*(?:\.\d{1,2})?)`;
-    const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?[^0-9$]{0,25}?` + n, "gi");
+    // A bracketed note of whose account pays may stand between ("MediSave (Policy Owner's account): S$1,800.00").
+const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0-9$]{0,40}\))?[^0-9$]{0,25}?` + n, "gi");
     const before = new RegExp(n + String.raw`[^0-9$]{0,30}?\b(?:from|by|via|using|through|in)\s+${word}\b`, "gi");
     const found: { v: number; at: number; label: string }[] = [];
     lines.forEach((l, at) => {
-      if (/\bcannot\b|\brider\b|\blimits?\b|\bup to\b|\bmaximum\b|\bwithdrawals?\b|\bclaims?\b|\bclaimable\b|\bbalances?\b|\bbonus(?:es)?\b|\bvalues?\b|\baccounts?\b|\bbenefits?\b|\brefunds?\b|\binterest\b|\bsavings\b/i.test(l)) return;
+      if (/\bcannot\b|\brider\b|\blimits?\b|\bup to\b|\bmaximum\b|\bwithdrawals?\b|\bclaims?\b|\bclaimable\b|\bbalances?\b|\bbonus(?:es)?\b|\bvalues?\b|\bbenefits?\b|\brefunds?\b|\binterest\b|\bsavings\b/i.test(l)) return;
+      // "account" on a line is a balance or a statement, unless it only says whose MediSave pays the premium ("Payable by
+      // MediSave (Policy Owner's account): S$1,800.00"; TE2 round 93 #1).
+      if (/\baccounts?\b/i.test(l) && !(/\bmedisave\b/i.test(l) && /\b(?:payable|paid|pays|deduct\w*)\b/i.test(l))) return;
       for (const re of [before, after]) for (const m of l.matchAll(re)) {
         const v = Number(m[1].replace(/,/g, ""));
         if (!found.some((f) => f.v === v && f.at === at)) found.push({ v, at, label: ownLabel(l, word) });
@@ -122,7 +127,8 @@ export function printedPremiumTable(text: string, amount: number | null): { tota
   const headingBetween = (a: number, b: number) => lines.slice(Math.min(a, b) + 1, Math.max(a, b)).some((l) => !/(?:S\$|SGD)\s?\d/i.test(l));
   const adjacent: { m: number; c: number }[] = [];
   for (const m of medisaves) for (const c of cashes)
-    if (m.v > 0 && c.v > 0 && m.v !== c.v && Math.abs(m.at - c.at) <= 2 && !headingBetween(m.at, c.at) && (m.at === c.at || !m.label || !c.label || m.label === c.label) && !adjacent.some((p) => p.m === m.v && p.c === c.v)) adjacent.push({ m: m.v, c: c.v });
+    // A cash part of S$0.00 is printed when MediSave pays it all ("MediSave: S$612.00 (Cash: S$0.00)"; TE2 round 91 #1).
+    if (m.v > 0 && c.v >= 0 && m.v !== c.v && Math.abs(m.at - c.at) <= 2 && !headingBetween(m.at, c.at) && (m.at === c.at || !m.label || !c.label || m.label === c.label) && !adjacent.some((p) => p.m === m.v && p.c === c.v)) adjacent.push({ m: m.v, c: c.v });
   // The one block pair that adds up to the figure; none when two blocks would.
   const pairOf = (base: number | null) => {
     if (base == null) return null;
@@ -153,7 +159,19 @@ export function printedPremiumTable(text: string, amount: number | null): { tota
   // Premiums page works out the cash part from the premium (premiumSplit), never this note.
   const ofWhich = !pair && base != null ? lines.map((l) => l.match(/\bof which\s+(?:S\$|SGD)\s?(\d[\d,]*(?:\.\d{1,2})?)[^0-9$]{0,30}?\b(?:from|by|via|using|through)\s+medisave\b/i)).find(Boolean) : null;
   const ofWhichM = ofWhich ? Number(ofWhich[1].replace(/,/g, "")) : null;
+  // "Paid in full from your MediSave Account" printed with no figure, within two lines of the premium's own figure: MediSave
+  // pays all of it (TE2 round 90 #1). Only with no other MediSave or cash part printed.
+  const baseAt = base == null ? -1 : lines.findIndex((l) => figure(l) === base);
+  const inFull = !pair && !ofWhich && base != null && baseAt >= 0 && !medisaves.length && !cashes.length
+    // On the premium's own line or the line right after it, naming no rider, other person or other plan, with no other
+    // premium figure printed beside it (Critic on PR 1241: "Rider paid in full from MediSave" under the basic premium).
+    && [lines[baseAt], lines[baseAt + 1] ?? ""].some((l) => /\b(?:paid|payable|deducted)\s+(?:in\s+full\s+|fully\s+)(?:from|by|via|using)\s+(?:your\s+|the\s+[\w'’ ]{0,30}?)?medisave\b/i.test(l)
+      && !/\b(?:may|can|could|if|when|unless|option\w*|choose|elect\w*)\b/i.test(l)
+      && !/\b(?:riders?|spouse|husband|wife|partner|dependants?|child(?:ren)?|son|daughter|parents?|plan\s+[A-Z0-9]|supplementary|add-?on)\b/i.test(l)
+      && (l === lines[baseAt] || figure(l) == null))
+    && !lines.slice(Math.max(0, baseAt - 2), baseAt + 3).some((l, k) => k !== Math.min(2, baseAt) && /\bpremium\b/i.test(l) && figure(l) != null && figure(l) !== base);
   const split = pair ? "of which MediSave pays S$" + money(pair.m) + " and cash S$" + money(pair.c)
+    : inFull && base != null ? "of which MediSave pays S$" + money(base) + " and cash S$" + money(0)
     : ofWhichM != null && base != null && ofWhichM > 0 && ofWhichM < base ? "of which MediSave pays S$" + money(ofWhichM) : null;
   const usedOrSummed = usedTotal ?? partOfTotal ?? summed;
   const riders: { name: string; amount: number }[] = [];
@@ -318,13 +336,38 @@ export function renewalPremiumStart(text: string, amount: number | null, currenc
     if (!premiumPrinted(amount, currency, lines[i])) continue;
     for (const j of [i, i - 1, i - 2]) {
       // A line above counts only when it speaks of the premium or the renewal; a bare header is never the new start.
-      if (j < 0 || (j < i && !/premium|renew/i.test(lines[j]))) continue;
+      if (j < 0 || (j < i && !/premium|renew/i.test(lines[j]) && !PERIOD_LABEL.test(lines[j]))) continue;
       const found = startsOn(lines[j]);
       if (found.length === 1) return found[0];
       if (found.length > 1) return null;
+      // The period the premium is for, printed as a range under its own label ("Cover period: 01/10/2026 to 30/09/2027"):
+      // its first day is when the premium starts (TE2 on PR 1232: a scheme's premium notice printed no start word, so its
+      // premium was never stored).
+      // Only where the notice prints one such period, and the premium's own line names no renewal or next premium: a
+      // renewal notice that prints this year's period above next year's "Renewal premium" says nothing of when that starts.
+      const period = periodStart(lines[j]);
+      // Only on a notice that nowhere speaks of a coming premium: a renewal notice prints the current period, and its premium
+      // is for the next one (Critic on PR 1232). "Previous period" ranges count as periods too.
+      if (period && !COMING_PREMIUM.test(text) && lines.filter((l) => periodStart(l) || /\bprevious\s+period\b/i.test(l)).length === 1) return period;
     }
   }
   return null;
+}
+/** A label naming the period a premium or a cover is for: "Cover period", "Period of insurance", "Policy period", "for the
+ * period". */
+/** Words that say a notice's premium is for a period still to come, anywhere on it. */
+const COMING_PREMIUM = /\brenew\w*|\b(?:up)?coming\b|\bnext\b|\bnew\s+premium|\brevised\b|\bincreas\w*|\bdecreas\w*|\bchang\w*|\bwill\s+be\b|\bpay\s+by\b|\bfrom\s+\d{1,2}[\s/.-]/i;
+const PERIOD_LABEL = /\b(?:cover(?:age)?\s+period|period\s+of\s+(?:insurance|cover(?:age)?)|policy\s+period|insurance\s+period|premium\s+period|for\s+the\s+period)\b/i;
+/** The first day of a labelled period printed as a range on one line ("Cover period: 01/10/2026 to 30/09/2027"): exactly
+ * two dates joined by "to", "until" or a dash, the later after the earlier. ISO date, or null. */
+function periodStart(line: string): string | null {
+  const label = PERIOD_LABEL.exec(line);
+  if (!label) return null;
+  const dates = printedDateMatches(line).filter((d) => d.index > label.index);
+  if (dates.length !== 2) return null;
+  const between = line.slice(dates[0].index + dates[0].length, dates[1].index);
+  if (!/^\s*(?:to|until|till|-|\u2013|\u2014)\s*$/i.test(between)) return null;
+  return dates[0].iso < dates[1].iso ? dates[0].iso : null;
 }
 export const RENEWAL_PREMIUM_NOTE = "Premium printed on the renewal notice";
 const policyNumberKey = (n: string | null | undefined) => (n ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^0+/, "");
@@ -998,7 +1041,13 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     const isPaymentDocument = PAYMENT_ROLES.has(extraction.documentRole ?? "");
     // Payment papers are never read for cover, except a statement that holds it (above).
     const skipCover = (isPaymentDocument && !holdsCover) || noCover;
-    if (args.linkUploadMember && (isPaymentDocument || noCover || readInPart || (namedNobodyPrinted && !linkedByPrintedName)) && !extraction.personalCoverageConfirmed) {
+    // A policy wording or other terms paper that names nobody stays with the person it was uploaded for, as their terms
+    // only: never proof of cover (it holds no personal authority), and Home no longer asks whose it is (coordinator decision,
+    // TE2 round 99 #2).
+    // Terms only: a wording, summary, guide or rider paper (the roles chat reads as terms, inventory.ts referenceRoles). A
+    // brochure, illustration, claim form or welcome letter is no terms paper and is not kept with the person this way (Critic LOW).
+    const termsNamingNobody = referenceRoles.has(extraction.documentRole ?? "") && extraction.insuredPeople.length === 0;
+    if (args.linkUploadMember && (isPaymentDocument || noCover || readInPart || termsNamingNobody || (namedNobodyPrinted && !linkedByPrintedName)) && !extraction.personalCoverageConfirmed) {
       const { notExcludedClause } = await import("@/lib/policies/member-exclusions");
       await query(
         `INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence)

@@ -1,4 +1,5 @@
 "use client";
+import { rememberedPerson } from "@/components/device-memory";
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -21,16 +22,20 @@ const DAY = 86_400_000;
 const dayMs = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 
 function LifeStagesContent() {
-  const member = useSearchParams().get("member") ?? "";
+  const asked = useSearchParams().get("member") ?? "";
   const [data, setData] = useState<Payload | null>(null), [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true; setData(null); setFailed(false);
-    fetch(`/api/policies/life-stages${member ? `?member=${encodeURIComponent(member)}` : ""}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+    // With no person asked for, the person last chosen on Home on this device (TE2 round 97 #1); one that is no longer in
+    // the household finds nobody, so the household's opening person is asked for instead.
+    const last = asked ? "" : rememberedPerson() ?? "";
+    const get = (member: string) => fetch(`/api/policies/life-stages${member ? `?member=${encodeURIComponent(member)}` : ""}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))) as Promise<Payload>;
+    get(asked || last).then((p) => (last && !p.member ? get("") : p))
       .then((p: Payload) => { if (live) setData(p); })
       .catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [member]);
+  }, [asked]);
   const name = data?.member?.name ?? "";
   // Adding people is the household owner's (components/household-role): a member is told who adds them (TE2 round 32).
   const canManage = useCanManageHousehold();
@@ -44,7 +49,7 @@ function LifeStagesContent() {
     </div><div className="hero-actions"><Link href={home} className="button secondary">← Home</Link></div></header>
     {failed ? <div className="alert error" role="alert">DearPolicy couldn&rsquo;t load this page just now. Your documents are safe. Please refresh in a moment.</div>
       : !data ? <section className="section"><div className="empty-card" role="status">Loading life stages…</div></section>
-      : !data.member ? <section className="section"><div className="empty-card" data-testid="life-stages-no-person">{member ? <>This person isn&rsquo;t in your household. <Link href="/family">See who is in Family</Link></>
+      : !data.member ? <section className="section"><div className="empty-card" data-testid="life-stages-no-person">{asked ? <>This person isn&rsquo;t in your household. <Link href="/family">See who is in Family</Link></>
         // No person asked for and none found: the household has nobody in it yet (new-household score, 15 Dec).
         : canManage ? <>Add the people your policies cover in Family first. Each person&rsquo;s policy dates then show here. <Link href="/family">Open Family</Link></>
         : <>No one has been added to the household yet. Each person&rsquo;s policy dates show here once the household owner adds them.</>}</div></section>
@@ -118,8 +123,9 @@ function Timeline({ policies, age }: { policies: LifePolicy[]; age: number | nul
   // The same tests as the bars below, so the legend names exactly what is drawn.
   const drawn = {
     paying: policies.some((p) => p.premiumsEnd != null && dayMs(p.premiumsEnd.on) > now),
-    cover: policies.some((p) => p.endsOn != null || !!p.lifeTerm),
-    open: policies.some((p) => p.endsOn == null && !p.lifeTerm),
+    // Only a whole-life term is cover running on; a benefit printed as paid for life says when it pays, not that cover runs.
+    cover: policies.some((p) => p.endsOn != null || p.lifeTerm === "Whole life"),
+    open: policies.some((p) => p.endsOn == null && p.lifeTerm !== "Whole life" && !p.lapsed),
     mark: policies.some((p) => p.matures != null && dayMs(p.matures.on) > now),
   };
   return <div className="life-timeline">
@@ -130,7 +136,8 @@ function Timeline({ policies, age }: { policies: LifePolicy[]; age: number | nul
       return <li key={p.key}>
         <span className="life-bar-name">{p.name}<small>{endWords(p)}</small></span>
         <span className="life-bar-track" aria-hidden="true">
-          <span className={`life-bar${end == null && !p.lifeTerm ? " open" : ""}`} style={{ width: end == null ? "100%" : pos(end) }} />
+          {/* A policy printed as lapsed draws no bar: a dashed one to the edge would read as cover still running (TE2 on PR 1224). */}
+          {!(end == null && p.lapsed) && <span className={`life-bar${end == null && p.lifeTerm !== "Whole life" ? " open" : ""}`} style={{ width: end == null ? "100%" : pos(end) }} />}
           {premium != null && premium > now && <span className="life-bar paying" style={{ width: pos(Math.min(premium, end ?? premium)) }} />}
           {matures != null && matures > now && <span className="life-mark" style={{ left: pos(matures) }} />}
         </span>
@@ -155,7 +162,7 @@ function PolicyCard({ p }: { p: LifePolicy }) {
       <div><dt>Cover</dt><dd>{endWords(p)}</dd></div>
       {/* With the cover's end printed and no premium end, premiums can't run past it: "End not printed" adds nothing there
           (TE2 round 48 #7: one-year and employer-paid policies). Without a cover end it stays. */}
-      {(p.premiumsEnd || p.premiumTerm || !p.endsOn) && <div><dt>Premiums</dt><dd>{p.premiumsEnd ? `Stop ${p.premiumsEnd.onText}${p.premiumsEnd.age != null ? ` (age ${p.premiumsEnd.age})` : ""}` : p.premiumTerm ? termWords(p.premiumTerm) : "End not printed"}</dd></div>}
+      {(p.premiumsEnd || p.premiumTerm || (!p.endsOn && !p.lapsed)) && <div><dt>Premiums</dt><dd>{p.premiumsEnd ? `Stop ${p.premiumsEnd.onText}${p.premiumsEnd.age != null ? ` (age ${p.premiumsEnd.age})` : ""}` : p.premiumTerm ? termWords(p.premiumTerm) : "End not printed"}</dd></div>}
       {p.matures && <div><dt>Matures</dt><dd>{p.matures.onText}{p.matures.age != null ? ` (age ${p.matures.age})` : ""}</dd></div>}
     </dl>
     {!!p.values.length && <details className="life-values"><summary>Values the documents print ({p.values.length})</summary><div className="life-table-wrap"><table className="life-table values">
@@ -172,6 +179,7 @@ function termWords(t: string): string {
   return /^\d+$/.test(t.trim()) ? `Term: ${t.trim()} (the document gives no unit)` : `Term as printed: ${t}`;
 }
 function endWords(p: LifePolicy): string {
+  if (!p.endsOn && p.lapsed) return `${p.lapsed}, as printed`;
   if (!p.endsOn && p.lifeTerm) return `${p.lifeTerm}, as printed`;
   if (!p.endsOn && p.renewsYearly) return `${p.renewsYearly}, as printed`;
   if (!p.endsOn) return p.state === "renewed" ? "Renewed; new end date not printed" : "End not printed";

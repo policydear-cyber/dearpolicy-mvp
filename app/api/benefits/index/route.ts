@@ -111,9 +111,10 @@ const Schema=z.object({policyId:z.string().uuid().optional(),
 export async function POST(request:NextRequest){
   try{
     const body=Schema.parse(await request.json().catch(()=>({})));
-    // Finishing a document still unread (no policyId: the next pending one) is what "Try again" on Benefits does, for
-    // anyone in the household: it reads what the owner uploaded. Reading a chosen document again is the owner's.
-    const ctx=body.policyId?await requireHouseholdOwnerContext(request):await requireHouseholdContext(request),accountId=ctx.householdId;
+    // Reading a document (the next unread one: "Try again" on Benefits; or a chosen one) is the household owner's, as
+    // every other change to household data is (one owner per household). A member is shown no Try again and is refused
+    // here too (coordinator, 23 Dec).
+    const ctx=await requireHouseholdOwnerContext(request),accountId=ctx.householdId;
     await ensureBenefitSchema();
     // The conditions table carries the column the query below filters on.
     await ensureConditionSchema().catch(()=>{});
