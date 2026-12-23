@@ -66,7 +66,8 @@ test("one count for the reader and for the recount after a name is linked or dis
   assert.equal(unverifiedPrinted([]), 0);
   const reader = readFileSync("lib/rag/ingest.ts", "utf8"), link = readFileSync("app/api/policies/link-person/route.ts", "utf8");
   assert.match(reader, /const unverifiedPrinted = unverifiedPrintedOf\(extraction\.insuredPeople\.flatMap\(\(p\) => p\.coverages\)\);/);
-  assert.match(reader, /personalCoverageConfirmed && unverifiedPrinted\s*\n?\s*\? `Read in part\. \$\{unverifiedPrinted\} cover amount\$\{unverifiedPrinted === 1 \? "" : "s"\}/);
+  assert.match(reader, /personalCoverageConfirmed && unverifiedPrinted\s*\n?\s*\? \["Read in part\.", uncheckable \? `\$\{uncheckable\} cover amount\$\{uncheckable === 1 \? "" : "s"\}/);
+  assert.match(reader, /const uncheckable = Math\.max\(0, unverifiedPrinted - indexUnits\.length\);/);
   assert.match(reader, /unmatched > 0 \|\| unverifiedPrinted > 0 \|\| uploadProfileLinks\.length > 0/);
   assert.match(reader, /unverifiedPrinted \? `\$\{unverifiedPrinted\} extracted coverage item/);
   assert.doesNotMatch(reader, /unverified > 0|\$\{unverified\} (?:cover amount|extracted coverage)/);
