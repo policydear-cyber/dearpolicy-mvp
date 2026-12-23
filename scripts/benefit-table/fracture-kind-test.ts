@@ -217,6 +217,14 @@ test("a settled kind is for this injury and person only, and is taken back by an
   }
   assert.deepEqual([...kindSettled(["Rowan broke his arm.", "Simple", "I meant Amy."], M)!.whose!], ["Amy Hartley-Lim"]);
   assert.deepEqual([...kindSettled(["Rowan broke his arm.", "Simple", "It was Amy instead of Rowan."], M)!.whose!], ["Amy Hartley-Lim"]);
+  // Live recheck 23 Dec: the swap and the kind in one message settle the kind for the new person.
+  const one = kindSettled(["Desmond broke his arm.", "Sorry, actually it was Charmaine, not Desmond. It was a simple fracture."], M);
+  assert.equal(one?.kind, "simple"); assert.deepEqual([...one!.whose!], ["Charmaine Ong"]);
+  assert.deepEqual([...kindSettled(["Rowan broke his arm.", "I meant Amy. Simple."], M)!.whose!], ["Amy Hartley-Lim"]);
+  // Never when either part fails alone: a person added, a doubt, a question, or another sentence.
+  for (const m of ["Amy was there too. It was a simple fracture.", "Maybe it was Charmaine, not Desmond. It was a simple fracture.",
+    "It was Charmaine, not Desmond. Was it a simple fracture?", "It was Charmaine, not Desmond. Not sure. It was a simple fracture."])
+    assert.equal(kindSettled(["Desmond broke his arm.", m], M), null, m);
   // A person added later is not settled: the kind stays the told person's.
   assert.deepEqual([...kindSettled(["Amy broke her arm.", "Simple", "Rowan was in the same accident."], M)!.whose!], ["Amy Hartley-Lim"]);
 });
@@ -226,6 +234,16 @@ test("a settled kind leaves another person's amounts alone", () => {
   assert.match(a.question, /Which kind/);
   const b = answer(both(), "Rowan was in the same accident.", [/Other Fracture/], null, ["Amy broke her arm.", "Simple"]);
   assert.deepEqual(b.amounts, ["S$1,250", "S$120,000"]);
+});
+test("a swap and the kind in one message settle the kind for the new person: no second ask (live recheck 23 Dec)", () => {
+  const h = both();
+  const two = { ...h, house: { ...h.house, members: [...h.house.members, { name: "Amy Hartley-Lim", relationship: "spouse" }] } } as typeof h;
+  const a = answer(two, "Sorry, actually it was Rowan, not Amy. It was a simple fracture.", [/Other Fracture/], null, ["Amy broke her arm in an accident. What can she claim?"]);
+  assert.deepEqual(a.amounts, ["S$1,250"]);
+  assert.doesNotMatch(a.question, /Which kind/);
+  // A doubt in the same message settles nothing: both amounts and the question stay.
+  const b = answer(two, "Maybe it was Rowan, not Amy. It was a simple fracture.", [/Other Fracture/], null, ["Amy broke her arm in an accident. What can she claim?"]);
+  assert.ok(b.amounts.includes("S$120,000"), b.amounts.join());
 });
 test("bones under different headings stay apart: a leg's simple fracture is never the arm's (Critic on #520, NEW-HIGH 2)", () => {
   const h = household(["Fracture of Leg: Simple Fracture: Lump sum\tS$2,000", "Fracture of Arm: Other Fracture: Lump sum\t20% of the Sum Insured"], [
