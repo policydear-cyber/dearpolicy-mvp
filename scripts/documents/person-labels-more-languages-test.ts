@@ -17,9 +17,14 @@ const personal: string[] = [
   "Số hợp đồng: 0099123\nNgười được bảo hiểm: Nguyễn Văn Đức\nBên mua bảo hiểm: Trần Thị Hồng",
   "Αριθμός συμβολαίου: 4471-22\nΑσφαλισμένος: Γιώργος Παπαδόπουλος",
   "Номер полиса: 001-77231\nЗастрахованное лицо: Иван Петров\nСтрахователь: Иван Петров",
+  // A qualifier before the colon, like English "Insured child:" (TE2 on #1191).
+  "Sertifika No: 0042\nSigortalı öğrenci: Elif Yılmaz",
+  "Polisa nr 0091\nUbezpieczone dziecko: Zofia Kowalska",
+  "Ασφαλιστήριο αρ. 77-1209\nΑσφαλισμένη: Μαρία Παπαδοπούλου",
+  "Αριθμός ασφαλιστηρίου: 4471\nΑσφαλισμένος: Νίκος Γεωργίου",
 ];
 for (const text of personal) assert.equal(plausibleRole("personal_schedule", text), "personal_schedule", text);
-for (const heading of ["Sigorta Sertifikası", "Certyfikat ubezpieczenia", "Giấy chứng nhận bảo hiểm", "Πιστοποιητικό ασφάλισης", "Страховой сертификат"])
+for (const heading of ["Sigorta Sertifikası", "Okul Ferdi Kaza Sigortası - Sertifika", "Certyfikat ubezpieczenia", "Giấy chứng nhận bảo hiểm", "Πιστοποιητικό ασφάλισης", "Страховой сертификат"])
   assert.equal(plausibleRole("certificate", `${heading}\nSertifika No: 0042\nSigortalı: Elif Demir`), "certificate", heading);
 // Running text that explains the words, a lower-case wrapped line and a label with no number stay as they were.
 for (const text of [
@@ -28,5 +33,6 @@ for (const text of [
   "Sigortalı: Ayşe Yılmaz\nTeminat: Hayat",
   "Ogólne warunki ubezpieczenia\nubezpieczony ma obowiązek zgłosić szkodę",
   "Полис действует 2 года\nЗастрахованное лицо: Иван Петров",
+  "Poliçe No: 55120\nsigortalı olan kişi: bildirir",
 ]) assert.equal(plausibleRole("personal_schedule", text), null, text);
-console.log(`person-labels-more-languages-test: ${personal.length + 10} passed`);
+console.log(`person-labels-more-languages-test: ${personal.length + 12} passed`);
