@@ -328,13 +328,17 @@ export function renewalPremiumStart(text: string, amount: number | null, currenc
       // Only where the notice prints one such period, and the premium's own line names no renewal or next premium: a
       // renewal notice that prints this year's period above next year's "Renewal premium" says nothing of when that starts.
       const period = periodStart(lines[j]);
-      if (period && !/renew|\bnew\b|\bnext\b|revised/i.test(lines[i]) && lines.filter((l) => periodStart(l)).length === 1) return period;
+      // Only on a notice that nowhere speaks of a coming premium: a renewal notice prints the current period, and its premium
+      // is for the next one (Critic on PR 1232). "Previous period" ranges count as periods too.
+      if (period && !COMING_PREMIUM.test(text) && lines.filter((l) => periodStart(l) || /\bprevious\s+period\b/i.test(l)).length === 1) return period;
     }
   }
   return null;
 }
 /** A label naming the period a premium or a cover is for: "Cover period", "Period of insurance", "Policy period", "for the
  * period". */
+/** Words that say a notice's premium is for a period still to come, anywhere on it. */
+const COMING_PREMIUM = /\brenew\w*|\b(?:up)?coming\b|\bnext\b|\bnew\s+premium|\brevised\b|\bincreas\w*|\bdecreas\w*|\bchang\w*|\bwill\s+be\b|\bpay\s+by\b|\bfrom\s+\d{1,2}[\s/.-]/i;
 const PERIOD_LABEL = /\b(?:cover(?:age)?\s+period|period\s+of\s+(?:insurance|cover(?:age)?)|policy\s+period|insurance\s+period|premium\s+period|for\s+the\s+period)\b/i;
 /** The first day of a labelled period printed as a range on one line ("Cover period: 01/10/2026 to 30/09/2027"): exactly
  * two dates joined by "to", "until" or a dash, the later after the earlier. ISO date, or null. */

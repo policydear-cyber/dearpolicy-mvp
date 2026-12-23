@@ -224,8 +224,8 @@ test("policies printing no end date fold into one line on Home: each name once, 
   assert.doesNotMatch(ui, /undated\.join\(/, "names are never joined into one run-on line");
   // "End date not printed" says what it means and what would change it, for one policy and for several (Live tester 12 Dec);
   // it never says a policy has no end, is in force, or is for life.
-  assert.match(ui, /const UNDATED_MEANING_ONE = "No calendar end date was found in its documents, so DearPolicy can’t say when it ends\. A schedule or renewal notice that prints the date would show it here\.";/);
-  assert.match(ui, /const UNDATED_MEANING_MANY = "No calendar end date was found in their documents, so DearPolicy can’t say when they end\. A schedule or renewal notice that prints the date would show it here\.";/);
+  assert.match(ui, /const UNDATED_MEANING_ONE = "A schedule or renewal notice that prints the end date would show it here\.";/);
+  assert.match(ui, /const UNDATED_MEANING_MANY = "A schedule or renewal notice that prints their end dates would show them here\.";/);
   assert.match(ui, /<div className="home-date-head"><strong>\{undatedCount\} policies<\/strong><DateChip p=\{p\} \/><\/div>\s*<ul className="home-dates-names">\{undated\.map[^\n]*<\/ul>\s*\{\/\*[^\n]*\*\/\}\s*<details className="home-date-why"><summary>Why no date\?<\/summary><p data-testid="home-dates-undated-meaning">\{UNDATED_MEANING_MANY\}<\/p><\/details>/, "several undated: count, chip and names in view; the meaning on a tap");
   assert.match(ui, /<DateChip p=\{p\} \/><\/div><details className="home-date-why"><summary>Why no date\?<\/summary><p data-testid="home-dates-undated-meaning">\{UNDATED_MEANING_ONE\}<\/p><\/details><\/li>\)/, "a single undated policy's own row: chip in view, meaning on a tap");
   assert.equal((ui.match(/data-testid="home-dates-undated-meaning"/g) ?? []).length, 2);
@@ -321,11 +321,12 @@ test("a renewal on file printing the next period carries the dates on (TE2 round
   // A policy's own schedule that starts later is not a renewal: it keeps its printed period.
   const firstSchedule = policyDates(contract("k9", [doc("s9", { effective_date: "2027-03-01", renewal_or_expiry_date: "2028-02-29", document_role: "personal_schedule" })]), [], [], TODAY);
   assert.equal(firstSchedule.endsOn, "2028-02-29"); assert.equal(firstSchedule.startsText, "1 Mar 2027");
-  // The Home line names both, and Life stages runs to the renewal's end.
+  // The Home line names both, and Life stages names the renewal beside the cover's own end; only a payment runs it on (TE2
+  // round 86 #2: an unpaid notice is no proof of cover; life-stages-test pins the behaviour).
   const home = readFileSync("components/home-policy-dates.tsx", "utf8");
   assert.match(home, /renewal on file to <b>\{p\.nextTerm\.untilText\}<\/b>/);
   assert.match(home, /A renewal for <b>\{p\.nextTerm\.fromText\}<\/b> to <b>\{p\.nextTerm\.untilText\}<\/b> is on file\./);
-  assert.match(readFileSync("lib/policies/life-stages.ts", "utf8"), /p\.state === "until" \|\| p\.state === "ends_soon" \? p\.nextTerm\?\.until \?\? null : null;[\s\S]*dayOf\(onFile \?\? p\.endsOn\)/);
+  assert.match(readFileSync("lib/policies/life-stages.ts", "utf8"), /p\.state === "until" \|\| p\.state === "ends_soon" \? p\.nextTerm \?\? null : null;\n\s*const end = p\.state === "renewed" \? dayOf\(p\.renewal\?\.until \?\? null\) : dayOf\(p\.endsOn\);/);
 });
 
 test("a yearly statement's period never dates the cover (TE2 #1090 MED: super cover asked \"Renewed?\")", () => {

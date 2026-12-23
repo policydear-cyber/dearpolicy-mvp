@@ -46,5 +46,22 @@ test("a schedule saying premiums will be deducted is no receipt", () => {
   assert.equal(receipt(text), null);
   assert.equal(plausibleRole("personal_schedule" as never, text, [{ pageNumber: 1, text }] as never, ["PureTerm 30", "Pelican Life"], ["Daniel Ong Wei Han"]), "personal_schedule");
 });
+// Critic on PR 1237: a line that describes how premiums are paid, or a claim's payment advice, is no receipt.
+test("a payment-mode description, an error clause or a claim payment advice keeps no receipt role", () => {
+  for (const t of ["Policy Schedule details\nPolicy No: PL-1\nName: Daniel Ong\nSum insured S$100,000\nPremium: S$745.20 yearly. Premium deducted via GIRO each year.",
+    "The premium is deducted from your CPF account. Amount deducted depends on your age.",
+    "If a premium has been deducted in error we will refund it. Amount debited in excess is returned.",
+    "If your premium has been deducted twice, contact us.",
+    "Claim Payment Advice\nAmount paid to you: S$1,200.00"]) assert.equal(receipt(t), null, t);
+});
+// Critic on PR 1232: a renewal notice prints the current period while its premium is for the next one; the renewal word sits
+// in the title or another line. A coming premium anywhere on the notice gives no start (as before: nothing stored).
+test("a renewal or coming premium anywhere on the notice gives no period start", () => {
+  for (const t of ["Renewal Notice\nPolicy period: 15/01/2026 to 14/01/2027\nAnnual premium: S$238.50\nPlease pay by 15/01/2027",
+    "Renewal Premium Notice\nPolicy period: 15/01/2026 to 14/01/2027\nPremium: S$238.50",
+    "Policy period: 15/01/2026 to 14/01/2027\nPremium for the coming year: S$238.50",
+    "Period of insurance: 01/01/2026 to 31/12/2026\nYour premium will increase to S$238.50",
+    "Previous period: 01/10/2025 to 30/09/2026\nCover period: 01/10/2026 to 30/09/2027\nPremium due: S$238.50"]) assert.equal(renewalPremiumStart(t, 238.5, "SGD"), null, t);
+});
 console.log(`premium notice role: ${passed} passed, ${failures.length} failed`);
 if (failures.length) { for (const f of failures) console.error(" - " + f); process.exit(1); }

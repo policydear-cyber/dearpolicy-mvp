@@ -497,6 +497,10 @@ const LABELLED_PERSON = /\b(?:employee|member|staff|dependants?|dependents?)(?:\
 const LABELLED_PERSON_BARE = /(?<!\p{L})(?:[Ee]mployee|EMPLOYEE|[Mm]ember|MEMBER|[Ss]taff|STAFF|[Dd]ependants?|DEPENDANTS?|[Dd]ependents?|DEPENDENTS?|[Ii]nsured|INSURED)[ \t]+(?=\p{Lu})([^\t\n]{2,80})/gu;
 const AFTER_NAME = /\s[-–—|]\s|[,;(|\t]/;
 const TITLE_WORD = /^(?:mr|mrs|ms|miss|mx|dr|prof|master|mstr|madam|mdm|sir|dame|rev|smt|shri|sri|encik|puan|tuan|cik)$/;
+/** A benefit row that opens with the person and their relationship in brackets, then a dash or colon and the cover:
+ * "Ethan Wong (Child) - Accidental Death & Disablement: S$50,000" (TE2 on PR 1215: a flex enrolment's only insured line).
+ * Counts only when the name is exactly one of the document's insured people (labelledInsured). */
+const RELATION_ROW = /^[ \t]*(\p{Lu}[^\t\n()]{1,60}?)[ \t]*\((?:[Cc]hild|CHILD|[Ss]on|SON|[Dd]aughter|DAUGHTER|[Ss]pouse|SPOUSE|[Hh]usband|HUSBAND|[Ww]ife|WIFE|[Ee]mployee|EMPLOYEE|[Ss]elf|SELF|[Dd]ependan?ts?|DEPENDAN?TS?|[Pp]arent|PARENT|[Mm]other|MOTHER|[Ff]ather|FATHER|[Pp]artner|PARTNER)\)[ \t]*[-\u2013\u2014:][ \t]*\p{L}/gmu;
 function labelledInsured(fullText: string, insuredNames: string[]): boolean {
   const words = (s: string) => s.normalize("NFKC").toLowerCase().split(/[^\p{L}\p{N}'’]+/u).filter(Boolean);
   const untitled = (w: string[]) => { const out = [...w]; while (out.length > 2 && TITLE_WORD.test(out[0])) out.shift(); return out; };
@@ -506,6 +510,10 @@ function labelledInsured(fullText: string, insuredNames: string[]): boolean {
     const value = words(m[1].split(AFTER_NAME)[0]);
     while (value.length > 2 && TITLE_WORD.test(value[0])) value.shift();
     if (names.some((n) => n.length <= value.length && n.every((w, i) => value[i] === w) && (value.length === n.length || !/^[a-z]/.test(value[n.length]) || /^(?:nric|id|no|number|certificate|member|policy|date)$/.test(value[n.length])))) return true;
+  }
+  for (const m of fullText.matchAll(RELATION_ROW)) {
+    const value = untitled(words(m[1]));
+    if (names.some((n) => n.length === value.length && n.every((w, i) => value[i] === w))) return true;
   }
   return false;
 }
@@ -537,9 +545,11 @@ const REFERENCE_ROLE_SET = new Set(["policy_wording", "product_summary", "benefi
 const ROLE_WORDS: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
   certificate: /\bcertificate\s+(?:of\s+(?:insurance|renewal|cover|entitlement)|and\s+schedule)|\b(?:insurance|renewal)\s+certificate\b|\bcertificate\s+(?:no\.?|number)\b/i,
   endorsement: /\bendorsement\b|\b(?:policy\s+)?amendment\b/i,
-  // A GIRO or bank "Premium Payment Advice" / "Debit Advice" / "Deduction Advice", or a line saying the premium was deducted
-  // or debited, records a premium taken, as a receipt does (TE2 round 96 #1: its S$745.20 premium was never stored).
-  premium_receipt: /\breceipt\b|\bpayment\s+(?:received|acknowledg\w*)|\b(?:premium\s+)?payment\s+advice\b|\b(?:giro|debit|deduction|direct\s+debit)\s+advice\b|\b(?:premium|amount)s?\s+(?:deducted|debited)\b|\bpremiums?\b[^\n]{0,40}?\b(?:was|were|has\s+been|have\s+been)\s+(?:deducted|debited)\b|\bpremium\s+(?:due\s+|payment\s+)?notice\b|\bnotice\s+of\s+premium(?:\s+due)?\b|\bamount\s+received\b|\btax\s+invoice\b/i,
+  // A GIRO or bank "Premium Payment Advice" / "Debit Advice" / "Deduction Advice" (never a claim's payment advice), or a line
+  // saying the premium was deducted or debited with its amount or date printed after it, records a premium taken, as a
+  // receipt does (TE2 round 96 #1: its S$745.20 premium was never stored). A line that only describes how premiums are paid
+  // ("deducted via GIRO each year", "if a premium has been deducted in error", "amount deducted depends on") is none (Critic).
+  premium_receipt: /\breceipt\b|\bpayment\s+(?:received|acknowledg\w*)|(?<!\bclaims?\s)\b(?:premium\s+)?payment\s+advice\b|\b(?:giro|debit|deduction|direct\s+debit)\s+advice\b|(?:^|\n)(?![^\n]*\b(?:if|when|in\s+error|twice|will|shall|each|every|depends|monthly|yearly)\b)[^\n]*?(?:\b(?:premium|amount)s?\s+(?:deducted|debited)\b|\bpremiums?\b[^\n]{0,40}?\b(?:was|were|has\s+been|have\s+been)\s+(?:deducted|debited)\b)[^\n]{0,40}?(?:S\$|SGD|\$|\b\d{1,2}[\s/.-](?:\d{1,2}|[A-Za-z]{3,9})[\s/.-]\d{2,4}\b)|\bpremium\s+(?:due\s+|payment\s+)?notice\b|\bnotice\s+of\s+premium(?:\s+due)?\b|\bamount\s+received\b|\btax\s+invoice\b/i,
   // A national scheme's or a Shield plan's "Premium Notice" / "Premium Due Notice" is the bill for the coming year's premium,
   // as a renewal notice is (TE2 round 90 #1: its S$238.50 MediSave premium was left off Premiums when the role was dropped).
   renewal_statement: /\brenewal\s+(?:notice|statement|invitation|premium|advice)\b|\bnotice\s+of\s+renewal\b|\bdue\s+for\s+renewal\b|\bpremium\s+(?:due\s+|payment\s+)?notice\b|\bnotice\s+of\s+premium(?:\s+due)?\b/i,
