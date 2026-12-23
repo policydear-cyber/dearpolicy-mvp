@@ -20,6 +20,17 @@ const CASES: [string, boolean][] = [
   ["Confirmation of application\nYour cover has now started.", false],
   ["POLICY SCHEDULE\nApplication No: A123\nInsured: X\nCover will not start until the first premium is paid.", false],
   ["CERTIFICATE OF INSURANCE\nInsured: Mei\nPolicy No: C-77\nSum insured S$100,000", false],
+  // Critic on PR 1234: a schedule or certificate with no role that prints its later start, or a condition, is a policy; a
+  // letter about another application (a claim, a change, a fee) is no application paper; a terms sentence says nothing.
+  ["Policy Schedule\nInsured: Mei\nCover has not yet started; it begins on 1 January 2027.", false],
+  ["Certificate\nInsured: Mei\nYour plan is not yet in force until the first premium is received.", false],
+  ["Welcome pack\nYour cover has not started yet.\nCommencement date: 01/01/2027", false],
+  ["Claim Acknowledgement\nYour claim application received on 3 March.", false],
+  ["Confirmation of your application for a change of address", false],
+  ["Confirmation of application for endorsement: nominee change", false],
+  ["Receipt of application fee S$20", false],
+  ["If your cover has not started, we will refund the premium.", false],
+  ["Your cover has not started renewal processing.", false],
 ];
 const failures: string[] = []; let passed = 0;
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }

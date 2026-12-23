@@ -9,9 +9,11 @@
  *
  * One pattern for SQL (PostgreSQL ARE, case-insensitive; \m and \M are word edges) and for pure code (`applicationPrinted`),
  * so a page reads the same in both. */
-export const APPLICATION_SQL = String.raw`\m(?:acknowledge?ment|receipt|confirmation)\s+of\s+(?:your\s+)?(?:insurance\s+)?(?:application|proposal)\M|\mapplication\s+(?:acknowledge?ment|received)\M|\mcover(?:age)?\s+has\s+not\s+(?:yet\s+)?(?:started|commenced|begun|taken\s+effect)\M|\m(?:policy|cover(?:age)?|plan)\s+(?:is|are)\s+not\s+yet\s+in\s+force\M`;
+export const APPLICATION_SQL = String.raw`\m(?:acknowledge?ment|receipt|confirmation)\s+of\s+(?:your\s+)?(?:insurance\s+)?(?:application|proposal)\M(?!\s+(?:fee|for\s+(?:a\s+|an\s+|the\s+)?(?:change|endorsement|alteration|withdrawal|surrender|claim|loan|nominee)))|(?<!claim\s)(?<!claims\s)\mapplication\s+(?:acknowledge?ment|received)\M|(?<!if\s)(?<!if\syour\s)(?<!if\sthe\s)(?<!when\s)(?<!when\syour\s)(?<!unless\s)(?<!unless\syour\s)\mcover(?:age)?\s+has\s+not\s+(?:yet\s+)?(?:started|commenced|begun|taken\s+effect)\M(?!\s+(?:renewal|processing))|(?<!if\s)(?<!if\syour\s)(?<!if\sthe\s)(?<!when\s)(?<!when\syour\s)\m(?:policy|cover(?:age)?|plan)\s+(?:is|are)\s+not\s+yet\s+in\s+force\M(?!\s+until)`;
 /** Cover that exists now: "is (now) in force", "has (now) started/commenced/begun/taken effect", "is now effective". */
-export const IN_FORCE_NOW_SQL = String.raw`\m(?:is|are)\s+(?:now\s+)?in\s+force\M|\mhas\s+(?:now\s+)?(?:started|commenced|begun|taken\s+effect)\M|\m(?:is|are)\s+now\s+effective\M`;
+// Also a page that prints when its cover starts ("it begins on 1 January 2027", "Commencement date: 01/01/2027"): a policy,
+// shown with its start (Critic on PR 1234: a schedule with no role was hidden as an application).
+export const IN_FORCE_NOW_SQL = String.raw`\m(?:is|are)\s+(?:now\s+)?in\s+force\M|\mhas\s+(?:now\s+)?(?:started|commenced|begun|taken\s+effect)\M|\m(?:is|are)\s+now\s+effective\M|\m(?:begins?|starts?|commences?|effective|takes\s+effect)\s+(?:on|from)\s+(?:\d|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s)|\m(?:start|commencement|effective|inception)\s+date\s*:?\s*\d`;
 
 const js = (pattern: string) => new RegExp(pattern.replace(/\\m/g, "\\b").replace(/\\M/g, "\\b"), "i");
 const APPLICATION = js(APPLICATION_SQL), IN_FORCE_NOW = js(IN_FORCE_NOW_SQL);
