@@ -1,3 +1,4 @@
+import { printedMaturityOn } from "@/lib/policies/maturity-date";
 import { createHash } from "node:crypto";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
@@ -114,6 +115,18 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
       const pages = marks.filter((r) => r.policy_id === p.documentIds[0]);
       const part = pages.length ? partialCopy(pages) : null;
       if (part) p.pagesOnFile = part;
+    }
+  }
+  // A last date the page prints as the maturity date ("Maturity Date: 1 July 2034"): the plan matures then, as printed
+  // (TE2 round 98 #2). One query, only for policies with a printed end still to come.
+  const datedIds = [...new Set(policies.filter((p) => p.endsOn && (p.state === "until" || p.state === "ends_soon")).flatMap((p) => p.documentIds))];
+  if (datedIds.length) {
+    const pages = (await query<{ policy_id: string; text: string }>(
+      "SELECT policy_id::text AS policy_id,text FROM policy_pages WHERE account_id=$1 AND policy_id = ANY($2::uuid[]) AND text ~* 'matur'",
+      [accountId, datedIds]).catch(() => ({ rows: [] as { policy_id: string; text: string }[] }))).rows;
+    for (const p of policies) {
+      if (!p.endsOn || (p.state !== "until" && p.state !== "ends_soon")) continue;
+      if (printedMaturityOn(pages.filter((r) => p.documentIds.includes(r.policy_id)).map((r) => r.text), p.endsOn)) p.maturesOnEnd = true;
     }
   }
   return { memberId: member.id, policies, answersReady: await notRenewedReady(), contractKeys, table, inForceDoc: inForceDocumentIds(table?.covers, datedCovers),

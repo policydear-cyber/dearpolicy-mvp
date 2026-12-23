@@ -118,7 +118,8 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
       // life: its end is said by date alone, with no age (TE2 round 66 #5: "Home and Contents · Until 2 Jun 2027 (age 40)").
       endAge: end != null && !p.periodTerm ? ageOn(born, end) : null, ...(onFile && end != null && dayOf(onFile.until) != null && dayOf(onFile.until)! > end ? { renewalOnFile: { untilText: onFile.untilText } } : {}), ...(end == null && p.lifeTerm ? { lifeTerm: p.lifeTerm } : {}), ...(end == null && !p.lifeTerm && p.renewsYearly ? { renewsYearly: p.renewsYearly } : {}), ...(end == null && p.lapsed ? { lapsed: p.lapsed } : {}),
       premiumsEnd: premiumDay != null ? at(premiumDay) : null, premiumTerm: premiumDay == null && terms.length === 1 ? terms[0] : null,
-      matures: maturityDay != null ? at(maturityDay) : null, values };
+      // Else its last printed date, when the page prints it as the maturity date (TE2 round 98 #2: no "Matures" row).
+      matures: maturityDay != null ? at(maturityDay) : p.maturesOnEnd && end != null && p.state !== "renewed" ? at(end) : null, values };
   });
 
   // A policy that prints no date, term or value says nothing about any stage: named once, not in every stage.

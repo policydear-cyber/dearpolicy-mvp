@@ -74,6 +74,9 @@ export type PolicyDate = {
   /** A policy printing no end date but a yearly renewal day ("renews yearly on 1 August"; lifetime-term.ts), said as printed:
    * "Renews each year on 1 Aug". */
   renewsYearly?: string;
+  /** Its last printed date is printed as its maturity date (an endowment or savings plan; maturity-date.ts): Home says it
+   * matures then, as printed, not only that cover runs until then (TE2 round 98 #2). */
+  maturesOnEnd?: true;
   /** A policy printing no end date whose own document prints that it lapsed ("Status: Lapsed on 3 September 2026";
    * printed-lapse.ts printedPolicyLapse): "Lapsed on 3 Sep 2026", said as printed (TE2 round 86 #1). */
   lapsed?: string;

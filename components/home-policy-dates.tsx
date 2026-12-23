@@ -118,5 +118,7 @@ function DateLine({ p, owner, role }: { p: PolicyDate; owner: boolean; role: "ow
   if (p.state === "not_renewed") return <p>{owner ? <>You said you didn&rsquo;t renew it.</> : <>The household said it wasn&rsquo;t renewed.</>} Cover was until <b>{p.endsText}</b>, as printed, so it isn&rsquo;t shown as current cover.</p>;
   if (p.state === "renewed") return <p>Cover was until {p.endsText}. Renewed{p.renewal?.paidText ? <>: premium paid <b>{p.renewal.paidText}</b></> : null}{p.renewal?.untilText ? <> · cover until <b>{p.renewal.untilText}</b>, from the receipt</> : null}.</p>;
   const days = p.daysLeft ?? 0;
+  // An endowment or savings plan whose last date is printed as its maturity date matures then (TE2 round 98 #2).
+  if (p.maturesOnEnd) return <p>Matures on <b>{p.endsText}</b>, as printed{p.state === "ends_soon" ? (days === 0 ? " · today" : days === 1 ? " · tomorrow" : ` · in ${days} days`) : null}.</p>;
   return <p>{p.startsText ? <>Cover from <b>{p.startsText}</b> until <b>{p.endsText}</b></> : <>Cover until <b>{p.endsText}</b></>}{p.state === "ends_soon" ? (days === 0 ? " · ends today" : days === 1 ? " · tomorrow" : ` · in ${days} days`) : null}{p.nextTerm ? <> · renewal on file to <b>{p.nextTerm.untilText}</b></> : null}</p>;
 }

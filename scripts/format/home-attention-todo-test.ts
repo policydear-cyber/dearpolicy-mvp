@@ -17,11 +17,12 @@ test("Home has no To-do list, no all-clear line and no last-visit line", () => {
   assert.doesNotMatch(component, /AllClear|Nothing needs you|home-since|Since your last visit/);
 });
 test("the cards come first and the ask box sits beside them, before anything else on Home", () => {
+  // A person with only an application on file (no cover yet) gets no cover examples in the ask box (PR 1234).
   const top = page.indexOf('<div className="home-top"');
   assert.ok(top > 0, "Home has a top block");
   for (const later of ["unclaimed-panel", "<HomeAttention memberId="]) assert.ok(page.indexOf(later) > top, `${later} comes after the cards`);
   const block = page.slice(top, page.indexOf("unclaimed-panel"));
-  assert.match(block, /<section className="home-cards"/); assert.match(block, /<HomeAsk memberId=\{active\?\.id\} name=\{name\} viewerIsPerson=\{role==="owner"&&active\?\.relationship==="self"\} kinds=\{covered\.map\(c=>c\.category\)\} noDocuments=\{personEmpty\}\/>/);
+  assert.match(block, /<section className="home-cards"/); assert.match(block, /<HomeAsk memberId=\{active\?\.id\} name=\{name\} viewerIsPerson=\{role==="owner"&&active\?\.relationship==="self"\} kinds=\{covered\.map\(c=>c\.category\)\} noDocuments=\{personEmpty\|\|\(!covered\.length&&active\?\.cover_count===0\)\}\/>/);
 });
 test("the ask box opens the chat with the question and the person chosen on Home", () => {
   assert.match(component, /export function HomeAsk\(/);
