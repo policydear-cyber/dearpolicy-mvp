@@ -20,7 +20,8 @@ type Member = {
   sex?: string | null;
 };
 
-const RELATIONSHIPS = ["self","spouse","parent","child","sibling","grandparent","dependant","other"];
+// In-law values are stored with their words ("daughter-in-law"), so the chat's memberRelation reads them as in-laws.
+const RELATIONSHIPS = ["self","spouse","parent","child","sibling","grandparent","grandchild","parent-in-law","son-in-law","daughter-in-law","dependant","other"];
 /** How a relationship reads on screen ("self" is the person using DearPolicy). */
 // Relationships are the owner's: "self" is the owner, so an invited member reads "Household owner", never "Me"
 // (new-household score round 8).
