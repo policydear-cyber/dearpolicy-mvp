@@ -118,6 +118,20 @@ async function main() {
       });
     }
     {
+      // TE2 round 101: a renewal notice alone, its record carrying the printed later start of its new premium. That premium
+      // is next year's; today's is not on file, so nothing of it is counted now, and it is named with its start.
+      const h = await household("Faye"); accounts.push(h.id);
+      const pid = await doc(h, { product: "Example CI Care", number: "CI-70042", role: "renewal_statement", start: PAST, amount: 51 });
+      await query("UPDATE premium_records SET period_start=$2 WHERE policy_id=$1", [pid, FUTURE]);
+      await test("a renewal notice alone: its later premium is named with its start, never counted today", async () => {
+        const s = await summarisePremiums(h.id, h.member);
+        assert.deepEqual(s.items.map((i) => i.amount), [], JSON.stringify(s.items.map((i) => i.amount)));
+        assert.equal(Math.round(s.annual), 0);
+        assert.deepEqual((s.upcoming ?? []).map((i) => i.amount), [51]);
+        assert.ok(s.note && noteParts(s.note).some((p) => p.names === "Example CI Care at S$51.00 a month from 1 February 2099" && /starts after today/.test(p.rest)), String(s.note));
+      });
+    }
+    {
       const h = await household("Bo"); accounts.push(h.id);
       await doc(h, { product: "Example CI Plan", number: "CI-88001", role: "personal_schedule", start: "2019-02-01", amount: 85 });
       await doc(h, { product: "Example CI Plan", number: "CI-88001", role: "renewal_statement", start: PAST, amount: 90 });
