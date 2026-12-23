@@ -76,6 +76,9 @@ test("Ask with nothing uploaded: a member is told who uploads, with no upload bu
   const welcome = page.getByTestId("chat-welcome");
   await expect(welcome.getByTestId("chat-member-nothing-yet")).toContainText("The household owner adds them");
   await expect(welcome.getByRole("link", { name: "Upload a document" })).toHaveCount(0);
+  // No box that can only be answered from nothing, and the welcome's "answers only from…" line is not repeated below it (TE2 round 88 #1).
+  await expect(page.getByLabel("Message to DearPolicy")).toHaveCount(0);
+  await expect(page.getByTestId("chat-disclaimer")).toHaveCount(0);
 });
 
 test("Ask with nothing uploaded: the owner keeps the upload button", async ({ page }) => {
@@ -84,6 +87,8 @@ test("Ask with nothing uploaded: the owner keeps the upload button", async ({ pa
   const welcome = page.getByTestId("chat-welcome");
   await expect(welcome).toContainText("Upload a policy first");
   await expect(welcome.getByRole("link", { name: "Upload a document" })).toHaveAttribute("href", "/policies");
+  await expect(page.getByLabel("Message to DearPolicy")).toHaveCount(0);
+  await expect(page.getByTestId("chat-disclaimer")).toHaveCount(0);
 });
 
 test("Ask with nothing uploaded, role not known yet or not readable: no instruction to upload", async ({ page }) => {

@@ -167,10 +167,13 @@ export default function BenefitsPage(){
     return [...map.entries()];
   },[visible]);
 
+  // Nothing listed for anyone and nothing typed: the person picker, the search and "See by person" can only lead to the same
+  // empty card (TE2 round 88 #3). Kept once a person is chosen or a search typed, so the household can go back.
+  const nothingListed=!loading&&!error&&!benefits.length&&!memberId&&!search.trim();
   return <div className="page schedule-page">
     <header className="page-header compact"><div>
       <h1><span className="title-icon"><Icon name="benefits"/></span>What your policies pay</h1>
-      <p className="lead">Each benefit as printed, with its page and conditions. <Link className="text-link" href="/ledger">See by person →</Link></p>
+      <p className="lead">Each benefit as printed, with its page and conditions.{nothingListed?null:<> <Link className="text-link" href="/ledger">See by person →</Link></>}</p>
     </div></header>
 
     {error&&<div className="alert error" role="alert"><strong>Your benefits couldn&rsquo;t be loaded.</strong><span> Your documents are safe. Refresh the page in a moment.</span></div>}
@@ -180,7 +183,7 @@ export default function BenefitsPage(){
       ?<div className="unread-documents stalled" role="status"><div><strong>Some documents couldn&rsquo;t be read for this page yet.</strong><span>Their benefits are missing below. You can still ask about them in Ask DearPolicy.</span>{retried?<small className="retry-result" data-testid="retry-result">{retryOutcomeText(retried,0)}</small>:null}</div><button type="button" className="button secondary compact" onClick={()=>void retryReading()}>Try again</button></div>
       :<div className="unread-documents" role="status"><div><strong>{retrying?"Reading your documents again…":"Some of your documents are still being read."}</strong><span>Their benefits will appear here when they are ready.</span></div></div>)}
 
-    <section className="schedule-controls">
+    {!nothingListed&&<section className="schedule-controls">
       <div className="field"><label htmlFor="schedule-person">Person</label>
         <select id="schedule-person" value={memberId} onChange={e=>{setMemberId(e.target.value);void load(e.target.value);}}>
           <option value="">Everyone in the household</option>
@@ -188,7 +191,7 @@ export default function BenefitsPage(){
         </select></div>
       <div className="field"><label htmlFor="schedule-search">Find a benefit</label>
         <input id="schedule-search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="For example, fracture or hospital cash" /></div>
-    </section>
+    </section>}
 
     {status&&<div className="schedule-status" role="status">{status}</div>}
 
