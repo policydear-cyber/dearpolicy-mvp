@@ -543,7 +543,10 @@ const REFERENCE_ROLE_SET = new Set(["policy_wording", "product_summary", "benefi
 /** Round 13: the wording that names each kind of document. A role other than the generic ones
  * ("personal_schedule", "other") is kept only when the document prints its name. */
 const ROLE_WORDS: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
-  certificate: /\bcertificate\s+(?:of\s+(?:insurance|renewal|cover|entitlement)|and\s+schedule)|\b(?:insurance|renewal)\s+certificate\b|\bcertificate\s+(?:no\.?|number)\b/i,
+  // An employer's or insurer's benefit card ("Group Dental Card", "Medical Card", "Outpatient Panel Card") is the member's
+  // certificate of cover (TE2 round 116 #1: a dental card lost its kind and its Dental tile). Only a cover's card, never a
+  // credit, debit, payment, gift or loyalty card; the particulars are still needed as for any certificate.
+  certificate: /\bcertificate\s+(?:of\s+(?:insurance|renewal|cover|entitlement)|and\s+schedule)|\b(?:insurance|renewal)\s+certificate\b|\bcertificate\s+(?:no\.?|number)\b|\b(?:medical|dental|health|healthcare|insurance|takaful|outpatient|out-patient|inpatient|in-patient|hospital(?:isation|ization)?|panel|clinic|gp|specialist|optical|vision|maternity|benefits?|membership)\s+(?:panel\s+)?card\b/i,
   endorsement: /\bendorsement\b|\b(?:policy\s+)?amendment\b/i,
   // A GIRO or bank "Premium Payment Advice" / "Debit Advice" / "Deduction Advice" (never a claim's payment advice), or a line
   // saying the premium was deducted or debited with its amount or date printed after it, records a premium taken, as a
