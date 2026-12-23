@@ -26,6 +26,19 @@ test("two of one kind under one title are numbered within that kind; a third of 
   assert.deepEqual(list.map((d) => n.get(d.id)), ["Harbour Shield (certificate 1 of 2)", "Harbour Shield (certificate 2 of 2)", "Harbour Shield (renewal statement)", "Harbour Shield (document)"]);
 });
 
+test("two of one kind under one title that print different policy numbers are told by their numbers (TE2 round 102)", () => {
+  const num = (id: string, n: string | null) => ({ id, file: { product_name: "Larkspur Shield", original_filename: "scan.pdf", insurer: "Example Mutual", document_role: "personal_schedule", policy_number: n } });
+  const n = distinctDocumentNames([num("a", "LA-SH-1100452"), num("b", "LA-SH-T8821")]);
+  assert.deepEqual([n.get("a"), n.get("b")], ["Larkspur Shield (policy schedule, ending 0452)", "Larkspur Shield (policy schedule, ending 8821)"]);
+  // One number missing, the same number, or endings that read the same: numbered by place, as before.
+  const m = distinctDocumentNames([num("a", "LA-SH-1100452"), num("b", null)]);
+  assert.deepEqual([m.get("a"), m.get("b")], ["Larkspur Shield (policy schedule 1 of 2)", "Larkspur Shield (policy schedule 2 of 2)"]);
+  const same = distinctDocumentNames([num("a", "LA-SH-1100452"), num("b", "LA SH 1100452")]);
+  assert.deepEqual([same.get("a"), same.get("b")], ["Larkspur Shield (policy schedule 1 of 2)", "Larkspur Shield (policy schedule 2 of 2)"]);
+  const ends = distinctDocumentNames([num("a", "AA-0452"), num("b", "BB-0452")]);
+  assert.deepEqual([ends.get("a"), ends.get("b")], ["Larkspur Shield (policy schedule 1 of 2)", "Larkspur Shield (policy schedule 2 of 2)"]);
+});
+
 test("an empty list and a one-document list are unchanged", () => {
   assert.equal(distinctDocumentNames([]).size, 0);
   assert.equal(distinctDocumentNames([doc("x", "Orion Saver", "policy_wording")]).get("x"), "Orion Saver");
