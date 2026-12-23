@@ -22,7 +22,9 @@ import { SHORT_TERM_DAYS, samePolicyNumber, type PersonCover } from "@/lib/benef
 import { isRiderOwnPremium, sameRiderName } from "@/lib/policies/rider-premium";
 import { printedDay, singaporeDay } from "@/lib/benefit-table/dates";
 import { longDate, printedStatus } from "@/lib/chat/policy-status";
-import { lapseIsFor, printedPaidUp, printedPolicyLapse, type PrintedLapse } from "@/lib/policies/printed-lapse";
+import { lapseIsFor, premiumAgeEnd, printedPaidUp, printedPolicyLapse, type PrintedLapse } from "@/lib/policies/printed-lapse";
+import { ageOn } from "@/lib/policies/life-stages";
+import { dayOf } from "@/lib/policies/policy-dates";
 import { canonicalDeathInsurer } from "@/lib/claims/death-evidence";
 import { formatMoney, normalizeCurrencyCode, statedCurrencyCode } from "@/lib/format/currency";
 import { loadPolicyInventory, normalizedIdentifier } from "@/lib/policies/inventory";
@@ -967,13 +969,31 @@ async function paidUpRecordDocuments(accountId: string, rows: PremiumRecordRow[]
 }
 // Every page printedPaidUp can take: its paid-up forms and its dated premium ends (TE2 on PR 1230: "Premiums payable until
 // the policy anniversary on 1 May 2025" alone was never read).
-const PAID_UP_PAGE = "paid[- ]up|no[[:space:]]+further[[:space:]]+premium|premium[- ](paying[[:space:]]+)?(term|period)|payable[[:space:]]+(until|till|up[[:space:]]+to)|premiums?([[:space:]]+payments?)?[[:space:]]+(end|ends|ended|stop|stops|stopped|cease|ceases|ceased)|premium[[:space:]]+(end|cessation|expiry)[[:space:]]+date";
+const PAID_UP_PAGE = "paid[- ]up|no[[:space:]]+further[[:space:]]+premium|premium[- ](paying[[:space:]]+)?(term|period)|payable[[:space:]]+(until|till|up[[:space:]]+to)|premiums?([[:space:]]+payments?)?[[:space:]]+(end|ends|ended|stop|stops|stopped|cease|ceases|ceased)|premium[[:space:]]+(end|cessation|expiry)[[:space:]]+date|premium[^\n]{0,50}[[:space:]]age[[:space:]]+[0-9]{2}";
 async function paidUpDocuments(accountId: string, ids: string[] | null): Promise<Map<string, DocumentLapse>> {
   const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND ($2::text[] IS NULL OR policy_id::text=ANY($2::text[])) AND text ~* $3) ORDER BY policy_id,page_number`, [accountId, ids, PAID_UP_PAGE]).catch(() => ({ rows: [] as { policy_id: string; page_number: number; text: string }[] }));
   const found = new Map<string, PrintedLapse>();
+  const byAge = new Map<string, { age: number; page: { page: number; text: string } }>();
   for (const id of new Set(pages.rows.map((p) => p.policy_id))) {
-    const paid = printedPaidUp(pages.rows.filter((p) => p.policy_id === id).map((p) => ({ page: p.page_number, text: p.text })));
-    if (paid) found.set(id, paid);
+    const own = pages.rows.filter((p) => p.policy_id === id).map((p) => ({ page: p.page_number, text: p.text }));
+    const paid = printedPaidUp(own);
+    if (paid) { found.set(id, paid); continue; }
+    const age = premiumAgeEnd(own);
+    if (age != null) byAge.set(id, { age, page: own.find((p) => /\bage\s+\d/i.test(p.text)) ?? own[0]! });
+  }
+  // "Premiums payable to age 65" (TE2 round 120 #2): the premiums have stopped once every person the document is linked to,
+  // with a date of birth on record, is past that age. Anyone linked with no date of birth, or not yet past it, keeps it
+  // counted. One more query, only when a document prints such an age.
+  if (byAge.size) {
+    const people = await query<{ policy_id: string; date_of_birth: string | null }>(`SELECT p.id::text AS policy_id,fm.date_of_birth::text AS date_of_birth FROM policies p
+        JOIN family_members fm ON fm.account_id=p.account_id AND (fm.id=p.family_member_id OR EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.family_member_id=fm.id))
+       WHERE p.account_id=$1 AND ${activePredicate("p")} AND p.id::text=ANY($2::text[])`, [accountId, [...byAge.keys()]]).catch(() => ({ rows: [] as { policy_id: string; date_of_birth: string | null }[] }));
+    const today = Math.floor(Date.now() / 86_400_000);
+    for (const [id, { age, page }] of byAge) {
+      const linked = people.rows.filter((r) => r.policy_id === id);
+      const ages = linked.map((r) => ageOn(dayOf(r.date_of_birth), today));
+      if (linked.length && ages.every((a) => a != null && a > age)) found.set(id, { date: null, printed: null, page: page.page, pageText: page.text });
+    }
   }
   return withRecords(accountId, found);
 }

@@ -223,3 +223,25 @@ export function printedPaidUp(pages: { page: number; text: string }[], today: nu
   }
   return null;
 }
+
+/** The age the policy's own premiums stop at, as printed ("PREMIUMS PAYABLE TO AGE 65", "Premium term: to age 65",
+ * "Premiums cease at age 65"; TE2 round 120 #2: a 1977 whole life policy of a 90-year-old still counted S$286.50 a year).
+ * Only one age, printed for the policy itself: a rider's or a benefit's premium age, a conditional sentence ("if you elect
+ * premiums payable to age 65"), a premium still due, or two different ages say nothing. Whose age it is, and whether it has
+ * passed, is the caller's to tell from the people the document covers. Pure. */
+const PREMIUM_AGE_END = /\bpremiums?(?:\s+(?:payments?|term|paying\s+term|payment\s+term|period))?\s*:?\s*(?:(?:are|is)\s+)?(?:(?:payable|paid|due)\s+)?(?:(?:up\s+)?to|until|till|up\s+to|ceas(?:e|es|ing)\s+at|end(?:s|ing)?\s+at|stop(?:s|ping)?\s+at)\s+(?:the\s+)?(?:life\s+assured['’]s\s+|insured['’]s\s+)?age\s+(\d{2,3})\b/i;
+export function premiumAgeEnd(pages: { page: number; text: string }[]): number | null {
+  if (pages.some((p) => STILL_DUE.test(p.text))) return null;
+  const ages = new Set<number>();
+  for (const p of pages) {
+    for (const sentence of p.text.replace(/[^\S\n]+/g, " ").split(/\n|(?<=[.!?;])\s+/)) {
+      const m = PREMIUM_AGE_END.exec(sentence);
+      if (!m) continue;
+      if (DATED_NOT_A_FACT.test(sentence) || PART_OF_POLICY.test(sentence.slice(0, m.index)) || PART_AFTER.test(sentence.slice(m.index))) return null;
+      const n = Number(m[1]);
+      if (n >= 18 && n <= 120) ages.add(n);
+    }
+  }
+  return ages.size === 1 ? [...ages][0]! : null;
+}
+
