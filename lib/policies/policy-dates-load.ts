@@ -186,9 +186,10 @@ export async function notRenewedDocumentIds(accountId: string, memberId: string)
  * read for the household, so Premiums reads further only for them (r10 query budget). */
 export async function printedEndMembers(accountId: string): Promise<Set<string>> {
   const r = await query<{ m: string }>(
-    `SELECT DISTINCT coalesce(pm.family_member_id,d.family_member_id)::text AS m FROM policies d
-       LEFT JOIN policy_members pm ON pm.policy_id=d.id AND pm.account_id=d.account_id
-      WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL
+    `SELECT m FROM (SELECT d.id,d.family_member_id::text AS m FROM policies d WHERE d.account_id=$1 AND d.family_member_id IS NOT NULL
+         UNION SELECT pm.policy_id,pm.family_member_id::text FROM policy_members pm WHERE pm.account_id=$1) x
+       JOIN policies d ON d.id=x.id AND d.account_id=$1
+      WHERE ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL
         AND EXISTS (SELECT 1 FROM policy_pages pg WHERE pg.policy_id=d.id AND pg.account_id=d.account_id AND pg.text ~* $2)`, [accountId, PRINTED_END_SQL]);
   return new Set(r.rows.map((x) => x.m).filter(Boolean));
 }
