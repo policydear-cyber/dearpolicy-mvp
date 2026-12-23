@@ -76,7 +76,7 @@ test("an empty household whose uploads could not be read is told so, whoever eac
   assert.match(route, /const uploadsNotRead=empty\?\(await householdNotFullyRead\(accountId,tableDocuments\)\)\.ids\.filter\(\(id\)=>!claimable\.has\(id\)\)\.length:unowned;/);
   assert.match(route, /uploadsNotRead,gapsPending/);
   assert.match(route, /const empty=Number\(q\.personal_docs\)===0&&!premiumItems\.length;/);
-  assert.match(home, /<EmptyPortfolio hasFamily=\{!!data\?\.family\?\.length\} notRead=\{data\?\.uploadsNotRead\?\?0\}\/>/);
+  assert.match(home, /<EmptyPortfolio hasFamily=\{!!data\?\.family\?\.length\} people=\{data\?\.family\?\.length\?\?0\} notRead=\{data\?\.uploadsNotRead\?\?0\}\/>/);
 });
 
 test("A person with nothing on file, while uploaded documents wait for an owner, is sent to choose whose they are", () => {

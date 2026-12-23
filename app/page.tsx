@@ -119,7 +119,7 @@ export default function DashboardPage(){
     {/* Drawn sheets (docs/brand.md): decoration only, no household figure; shown beside the title on wide screens. */}
     <div className="chat-fan hero-fan" aria-hidden="true"><PolicySheet card="hospital" icon="documents" title="Policy"/><PolicySheet card="ci" icon="documents" title="Schedule"/><PolicySheet card="accident" icon="documents" title="Wording"/></div></header>
    {!!data?.family?.length&&people}
-   {role==="owner"&&<EmptyPortfolio hasFamily={!!data?.family?.length} notRead={data?.uploadsNotRead??0}/>}
+   {role==="owner"&&<EmptyPortfolio hasFamily={!!data?.family?.length} people={data?.family?.length??0} notRead={data?.uploadsNotRead??0}/>}
   </>:<>
   {/* The person's protection cards come first, with the ask box beside them (DC 16 Nov): what each person has, and the
       main feature, before anything else. Each card is covered, with its amount only when the amount is confirmed, and
@@ -220,7 +220,7 @@ function MemberNothingYet({notRead=0}:{notRead?:number}){
 }
 
 /** The portfolio before anything is uploaded: what to do first, in order. */
-function EmptyPortfolio({hasFamily,notRead=0}:{hasFamily:boolean;notRead?:number}){
+function EmptyPortfolio({hasFamily,people=0,notRead=0}:{hasFamily:boolean;people?:number;notRead?:number}){
  // The step to do now is a white sheet with the page's one button; a step done is ticked; a step still to come is an
  // empty dashed slot, like a sheet not yet in the wallet.
  const state=(n:number)=>n<(hasFamily?2:1)?"done":n===(hasFamily?2:1)?"current":"later";
@@ -232,7 +232,7 @@ function EmptyPortfolio({hasFamily,notRead=0}:{hasFamily:boolean;notRead?:number
       unsaid: the owner is told and sent to Documents, where each one's next step is (new-household score, 15 Dec). */}
   {notRead>0&&<div className="empty-card" data-testid="home-uploads-not-read"><strong>{notRead===1?"Your upload hasn\u2019t been read yet.":`${notRead} of your uploads haven\u2019t been read yet.`}</strong>{locked>0?<> {locked===notRead?(notRead===1?"It needs its password.":"They need their passwords."):locked===1?"One needs its password.":`${locked} need their passwords.`}</>:null} <Link href="/policies" className="text-link">Open Documents</Link></div>}
   <ol className="getting-started">
-   <li className={state(1)}><span className="step-mark" aria-hidden="true">{hasFamily?<Icon name="check"/>:"1"}</span><div><strong><Icon name={hasFamily?"checkCircle":"family"}/>{hasFamily?"Family added":"Add the people your policies cover"}</strong><span>Yourself is enough to start.</span>{!hasFamily&&<Link href="/family" className="button primary">Add family members</Link>}</div></li>
+   <li className={state(1)}><span className="step-mark" aria-hidden="true">{hasFamily?<Icon name="check"/>:"1"}</span><div><strong><Icon name={hasFamily?"checkCircle":"family"}/>{hasFamily?(people===1?"1 person added":`${people} people added`):"Add the people your policies cover"}</strong>{!hasFamily&&<span>Yourself is enough to start.</span>}{!hasFamily&&<Link href="/family" className="button primary">Add family members</Link>}</div></li>
    {/* Uploads made but none read yet: the step says what will work, never "Upload a policy document" as if nothing
        happened (new-household score round 2, 15 Dec). */}
    <li className={state(2)}><span className="step-mark" aria-hidden="true">2</span><div><strong><Icon name="upload"/>{notRead>0?"Upload a document DearPolicy can read":"Upload a policy document"}</strong><span>{notRead>0?"The insurer\u2019s original PDF, or a clear scan or photo of each page, reads best.":"A policy schedule, certificate, renewal notice or benefits booklet. A PDF, a scan or a photo is fine."}</span>{hasFamily&&<Link href="/policies" className="button primary">{notRead>0?"Upload another document":"Upload a document"}</Link>}</div></li>

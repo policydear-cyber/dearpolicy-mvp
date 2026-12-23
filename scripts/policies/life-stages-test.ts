@@ -22,7 +22,7 @@ const DATES = [
   date("life", "Term Protector", ["d1"], { endsOn: "2060-03-01", endsText: "1 Mar 2060" }),
   date("save", "Saver 20", ["d2"], { endsOn: "2050-03-01", endsText: "1 Mar 2050" }),
   date("ci", "Crisis Cover", ["d3"], { state: "no_date" }),
-  date("trip", "Single Trip", ["d4"], { state: "renewal_due", endsOn: "2026-10-04" }),
+  date("trip", "Single Trip", ["d4"], { state: "renewal_due", endsOn: "2026-10-04", shortTerm: true }),
   date("gone", "Old Hospital", ["d5"], { state: "not_renewed", endsOn: "2026-01-01" }),
 ];
 const COVERS = [cover("d1", "life", { premiumEndDate: "01/03/2045" }), cover("d2", "save", { premiumEndDate: "1-Mar-2036", maturityDate: "01 Mar 2050" }), cover("d3", "ci", { premiumTerm: "to age 65" })];
@@ -37,6 +37,8 @@ test("policies the household must answer, or said it did not renew, are left out
   const r = lifeStages({ dates: DATES, covers: COVERS, values: [], dateOfBirth: "1985-03-01", today: TODAY });
   assert.deepEqual(r.policies.map((p) => p.name), ["Term Protector", "Saver 20", "Crisis Cover"]);
   assert.deepEqual(r.renewalDue, ["Single Trip"]); assert.deepEqual(r.notRenewed, ["Old Hospital"]);
+  // TE2 round 101 #3: the trip is a one-off, asked "Ended?" on Life stages as on Home; the hospital plan is not.
+  assert.deepEqual(r.oneOff, ["Single Trip"]);
   assert.equal(r.age, 41);
 });
 

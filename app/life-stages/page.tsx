@@ -60,6 +60,9 @@ function LifeStagesContent() {
 function Body({ data }: { data: Payload }) {
   const { policies, stages, renewalDue, notRenewed, noDates } = data;
   const periodOnly = data.periodOnly ?? [];
+  const oneOff = new Set(data.oneOff ?? []);
+  const renewDue = renewalDue.filter((n) => !oneOff.has(n)), endedDue = renewalDue.filter((n) => oneOff.has(n));
+  const notRenewedNames = notRenewed.filter((n) => !oneOff.has(n)), endedNames = notRenewed.filter((n) => oneOff.has(n));
   const home = `/?familyMemberId=${encodeURIComponent(data.member!.id)}`;
   // Whole life, as printed, is a printed term: drawn to the edge, never "None of these policies prints an end" (TE2 on #1198).
   const anyDate = policies.some((p) => p.endsOn || p.premiumsEnd || p.matures || p.lifeTerm);
@@ -70,10 +73,12 @@ function Body({ data }: { data: Payload }) {
   const role = useHouseholdRole();
   const unread = useUnreadUploads(role !== null && nothingOnFile, { noneRead: true });
   return <>
-    {!!renewalDue.length && <div className="life-note warn" role="status">
-      <strong>Renewed?</strong> The printed end date of {listOfNames(renewalDue)} has passed, so {renewalDue.length === 1 ? "it isn't" : "they aren't"} shown here. <Link href={`${home}#policy-dates`}>Answer under Policy dates on Home</Link>
-    </div>}
-    {!!notRenewed.length && <p className="muted">Not shown: {listOfNames(notRenewed)}, which the household said wasn&rsquo;t renewed.</p>}
+    {/* A one-off cover (a single trip) is asked "Ended?", as on Home, never "Renewed?" (TE2 round 101 #3). */}
+    {[renewDue, endedDue].map((names, i) => !!names.length && <div key={i} className="life-note warn" role="status">
+      <strong>{i ? "Ended?" : "Renewed?"}</strong> The printed end date of {listOfNames(names)} has passed, so {names.length === 1 ? "it isn't" : "they aren't"} shown here. <Link href={`${home}#policy-dates`}>Answer under Policy dates on Home</Link>
+    </div>)}
+    {!!notRenewedNames.length && <p className="muted">Not shown: {listOfNames(notRenewedNames)}, which the household said wasn&rsquo;t renewed.</p>}
+    {!!endedNames.length && <p className="muted">Not shown: {listOfNames(endedNames)}, which the household said {endedNames.length === 1 ? "has" : "have"} ended.</p>}
     {data.age == null && !!policies.length && <p className="muted">Add {data.member!.name ? `${data.member!.name}’s` : "a"} date of birth in <Link href="/family">Family</Link> to see ages here.</p>}
     {/* Several fold to one line, their names open on a tap (DC 15 Dec: "UI still looks very cluttered"); one stays a line. */}
     {/* With nothing else to show, the empty card below names them once (TE2 round 61 #5). */}

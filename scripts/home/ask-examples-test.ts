@@ -58,7 +58,10 @@ test("the ask box says \"your cover\" on the signed-in person's own Home (TE2 ro
 
 test("the first steps don't assume a family (TE2 round 99 #1)", () => {
   const home = readFileSync("app/page.tsx", "utf8");
-  assert.match(home, /"Add the people your policies cover"\}<\/strong><span>Yourself is enough to start\.<\/span>/);
+  assert.match(home, /"Add the people your policies cover"\}<\/strong>\{!hasFamily&&<span>Yourself is enough to start\.<\/span>\}/);
+  // One person added is no family (TE2 round 101 #4).
+  assert.match(home, /people===1\?"1 person added":`\$\{people\} people added`/);
+  assert.doesNotMatch(home, /"Family added"/);
   assert.doesNotMatch(home, /Is my son covered/);
   const signup = readFileSync("app/signup/SignupForm.tsx", "utf8");
   assert.doesNotMatch(signup, /Your family shares one household/);

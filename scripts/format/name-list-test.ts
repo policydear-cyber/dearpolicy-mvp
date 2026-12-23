@@ -28,8 +28,9 @@ t("titles that look the same merge; a blank title never leaves a gap", () => {
 t("Life stages names its document lists with listOfNames", () => {
   const page = readFileSync("app/life-stages/page.tsx", "utf8");
   assert.match(page, /found in \{listOfNames\(noDates\)\}/);
-  assert.match(page, /end date of \{listOfNames\(renewalDue\)\}/);
-  assert.match(page, /Not shown: \{listOfNames\(notRenewed\)\}/);
+  assert.match(page, /end date of \{listOfNames\(names\)\}/);
+  assert.match(page, /Not shown: \{listOfNames\(notRenewedNames\)\}/);
+  assert.match(page, /Not shown: \{listOfNames\(endedNames\)\}/);
   assert.match(page, /End date not printed: \{listOfNames\(stages\[0\]\.endNotPrinted\)\}/);
   // Several undated policies fold to a count; their names open on a tap (DC 15 Dec: cluttered); one stays a plain line.
   assert.match(page, /\{!!policies\.length && noDates\.length > 1 && <details className="life-nodates" data-testid="life-nodates"><summary>\{noDates\.length\} policies aren’t shown below<\/summary><p className="muted">No end, premium or maturity date was found in \{listOfNames\(noDates\)\}/);
