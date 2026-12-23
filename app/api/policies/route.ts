@@ -20,6 +20,9 @@ import { replacedSchedules } from "@/lib/policies/replaced-schedules";
 import { CONTINUED_SQL, PAGE_MARK_SQL, missingLaterPages, partialPage } from "@/lib/documents/partial-upload";
 import { COPY_OF_SQL } from "@/lib/documents/copy-of";
 import { APPLICATION_PAPER_SQL } from "@/lib/documents/application-paper";
+import { earlierScheduleSql, oneEachPeriod } from "@/lib/policies/earlier-schedules";
+import { documentName } from "@/lib/policies/document-name";
+import { isPolicyProcessingAllowed } from "@/lib/policies/quarantine/store";
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 
@@ -197,9 +200,25 @@ export async function GET(request: NextRequest) {
         replaced = replacedSchedules((await tableFor(appDb, ctx.householdId)).table);
       } catch (error) { console.warn("Replaced schedules unavailable:", error instanceof Error ? error.message : error); }
     }
+    // Last year's schedule after a renewal: listed apart, read-only, with its period (lib/policies/earlier-schedules.ts).
+    const earlier = await createUserSupabaseClient(ctx.userId, async (client) => {
+      const params: unknown[] = [ctx.householdId];
+      let memberClause = "";
+      if (familyMemberId) {
+        params.push(familyMemberId);
+        memberClause = ` AND EXISTS (SELECT 1 FROM policy_members x WHERE x.policy_id=p.id AND x.account_id=p.account_id AND x.family_member_id=$${params.length})`;
+      }
+      const rows = await client.query<{ id: string; product_name: string | null; original_filename: string; insurer: string | null; document_role: string | null; policy_number: string | null; effective_date: string | null; renewal_or_expiry_date: string | null; quarantine_status: string }>(
+        `SELECT p.id::text,p.product_name,p.original_filename,p.insurer,p.document_role,p.policy_number,p.effective_date::text AS effective_date,
+                p.renewal_or_expiry_date::text AS renewal_or_expiry_date,p.quarantine_status
+           FROM policies p WHERE p.account_id=$1 AND ${earlierScheduleSql("p")} ${memberClause}`, params);
+      return oneEachPeriod(rows.rows);
+    }).catch((error) => { console.warn("Earlier schedules unavailable:", error instanceof Error ? error.message : error); return []; });
     return NextResponse.json({
       documentSafetyMode,
       planChoice,
+      earlier: earlier.map((e) => ({ id: e.id, name: maskIdentityText(documentName(e)), from: e.effective_date, to: e.renewal_or_expiry_date,
+        original_filename: maskIdentityText(e.original_filename ?? ""), canOpen: isPolicyProcessingAllowed({ quarantine_status: e.quarantine_status ?? "" }) })),
       policies: policies.map((p) => ({
         ...p,
         // The names and notes a card shows, with ID numbers masked as on every other screen (lib/chat/identity-numbers.ts).
