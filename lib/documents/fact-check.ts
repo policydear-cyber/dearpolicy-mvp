@@ -545,8 +545,10 @@ const REFERENCE_ROLE_SET = new Set(["policy_wording", "product_summary", "benefi
 const ROLE_WORDS: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
   certificate: /\bcertificate\s+(?:of\s+(?:insurance|renewal|cover|entitlement)|and\s+schedule)|\b(?:insurance|renewal)\s+certificate\b|\bcertificate\s+(?:no\.?|number)\b/i,
   endorsement: /\bendorsement\b|\b(?:policy\s+)?amendment\b/i,
-  premium_receipt: /\breceipt\b|\bpayment\s+(?:received|acknowledg\w*)|\bpremium\s+notice\b|\bamount\s+received\b|\btax\s+invoice\b/i,
-  renewal_statement: /\brenewal\s+(?:notice|statement|invitation|premium|advice)\b|\bnotice\s+of\s+renewal\b|\bdue\s+for\s+renewal\b/i,
+  premium_receipt: /\breceipt\b|\bpayment\s+(?:received|acknowledg\w*)|\bpremium\s+(?:due\s+|payment\s+)?notice\b|\bnotice\s+of\s+premium(?:\s+due)?\b|\bamount\s+received\b|\btax\s+invoice\b/i,
+  // A national scheme's or a Shield plan's "Premium Notice" / "Premium Due Notice" is the bill for the coming year's premium,
+  // as a renewal notice is (TE2 round 90 #1: its S$238.50 MediSave premium was left off Premiums when the role was dropped).
+  renewal_statement: /\brenewal\s+(?:notice|statement|invitation|premium|advice)\b|\bnotice\s+of\s+renewal\b|\bdue\s+for\s+renewal\b|\bpremium\s+(?:due\s+|payment\s+)?notice\b|\bnotice\s+of\s+premium(?:\s+due)?\b/i,
   // "Annual Premium Statement", "Premium Statement" name it too (TE2 #977 MED: the role, and with it the premium, was lost).
   // A super or pension fund's yearly "Annual Member Statement" / "Annual Benefit Statement" (TE2 round 59 #2).
   annual_statement: /\b(?:annual|yearly)\s+(?:policy\s+|premium\s+|member(?:ship)?\s+|benefits?\s+)?statement\b|\b(?:policy|premium)\s+statement\b|\bstatement\s+of\s+(?:account|premiums?)\b/i,
@@ -678,6 +680,11 @@ export type FactCheckResult = { extraction: PolicyExtraction; dropped: string[] 
  * proposal, application, declined, cancelled, claim, decision, sample, specimen, draft, illustration or statement of
  * account anywhere in the text: a paper that is not cover in force keeps no personal kind (Critic, PR 1215). Pure. */
 const SWAP_NEVER = /\b(?:quotations?|quote|proposals?|applications?|declin\w*|cancel\w*|claims?|decisions?|samples?|specimens?|drafts?|illustrations?|statements?\s+of\s+account)\b/i;
+/** A heading naming a retirement, pension or provident-fund statement: not an insurance schedule (Critic LOW, PR 1215).
+ * Read on the title line only, so a group life page that mentions a retirement age still swaps (Critic LOW, PR 1227). */
+const SWAP_NEVER_HEADING = /\b(?:retirement|pensions?|provident)\b/i;
+const SWAP_SENTENCE = String.raw`\b(?:is|are|was|were|has|have|will|enclosed|attached|please|we|you|here)\b`;
+const SENTENCE_WORDS = new RegExp(SWAP_SENTENCE, "i");
 const SWAP_HEADING: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
   personal_schedule: /\b(?:benefits?\s+statement|confirmation\s+of\s+cover(?:age)?|enrol?ment\s+confirmation)\b/i,
   certificate: /\bcertificate\s+of\s+(?:insurance|cover(?:age)?)\b/i,
@@ -686,7 +693,9 @@ export function swapHeadingSays(pages: { text: string }[], to: NonNullable<Polic
   const want = SWAP_HEADING[to];
   if (!want || pages.some((p) => SWAP_NEVER.test(p.text))) return false;
   const heading = (pages[0]?.text ?? "").split(/\n+/).map((l) => l.trim()).filter(Boolean).slice(0, 6);
-  return heading.some((l) => want.test(l) && !/\bannual\b/i.test(l));
+  // A title line, not a sentence about the document: "Your Confirmation of Cover is enclosed" under "Welcome Letter" is a
+  // letter (Critic LOW, PR 1215).
+  return heading.some((l) => want.test(l) && !/\bannual\b/i.test(l) && !SWAP_NEVER_HEADING.test(l) && l.split(/\s+/).length <= 12 && !SENTENCE_WORDS.test(l));
 }
 
 export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: { roleFromReader?: boolean; documentTitle?: string | null; householdCurrency?: Map<number, HouseholdPageCurrency> } = {}): FactCheckResult {

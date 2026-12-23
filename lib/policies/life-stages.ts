@@ -33,7 +33,7 @@ export type LifePolicy = {
   renewalOnFile?: { untilText: string };
   /** The term the policy prints in words instead of an end date ("Cover: whole life"; TE2 round 74 #3): its cover runs past
    * every stage, as printed. */
-  lifeTerm?: "Whole life";
+  lifeTerm?: import("@/lib/policies/lifetime-term").LifetimeTerm;
   /** No end date, but a yearly renewal day as printed ("Renews each year on 1 Aug"; TE2 round 84 #2). */
   renewsYearly?: string;
   /** With no end printed: "Lapsed on 3 Sep 2026", as its document prints (PolicyDate.lapsed). */
@@ -149,7 +149,7 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
   const endDay = (p: LifePolicy) => dayOf(p.endsOn);
   const stages: LifeStage[] = starts.map((from, i) => {
     const to = bounds[i] ?? null;
-    const inPlace = staged.filter((p) => { const e = endDay(p); return (e != null && e > from) || (e == null && !!p.lifeTerm); }).map((p) => p.name);
+    const inPlace = staged.filter((p) => { const e = endDay(p); return (e != null && e > from) || (e == null && p.lifeTerm === "Whole life"); }).map((p) => p.name);
     const renewedNoEnd = i === 0 ? staged.filter((p) => endDay(p) == null && p.state === "renewed").map((p) => p.name) : [];
     const endNotPrinted = staged.filter((p) => endDay(p) == null && p.state !== "renewed" && !p.lifeTerm && !p.renewsYearly && !p.lapsed).map((p) => p.name);
     const paying = staged.filter((p) => { const d = dayOf(p.premiumsEnd?.on ?? null); return d != null && d > from && (endDay(p) == null || endDay(p)! > from); }).map((p) => p.name);

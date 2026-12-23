@@ -39,7 +39,7 @@ assert.ok(home.includes('const noDate = (p: PolicyDate) => p.state === "no_date"
 assert.ok(home.includes('data-testid="home-date-lapsed">{p.lapsed}, as printed</span>')); n++;
 assert.ok(readFileSync("app/life-stages/page.tsx", "utf8").includes("if (!p.endsOn && p.lapsed) return `${p.lapsed}, as printed`;")); n++;
 const pageSrc = readFileSync("app/life-stages/page.tsx", "utf8");
-assert.ok(pageSrc.includes("open: policies.some((p) => p.endsOn == null && !p.lifeTerm && !p.lapsed),")); n++;
+assert.ok(pageSrc.includes("open: policies.some((p) => p.endsOn == null && p.lifeTerm !== \"Whole life\" && !p.lapsed),")); n++;
 assert.ok(pageSrc.includes("{!(end == null && p.lapsed) && <span className={`life-bar")); n++;
 assert.ok(pageSrc.includes("(p.premiumsEnd || p.premiumTerm || (!p.endsOn && !p.lapsed))")); n++;
 console.log(`lapsed-policy-date-test: ${n} passed`);

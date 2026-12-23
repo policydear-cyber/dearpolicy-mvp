@@ -318,13 +318,38 @@ export function renewalPremiumStart(text: string, amount: number | null, currenc
     if (!premiumPrinted(amount, currency, lines[i])) continue;
     for (const j of [i, i - 1, i - 2]) {
       // A line above counts only when it speaks of the premium or the renewal; a bare header is never the new start.
-      if (j < 0 || (j < i && !/premium|renew/i.test(lines[j]))) continue;
+      if (j < 0 || (j < i && !/premium|renew/i.test(lines[j]) && !PERIOD_LABEL.test(lines[j]))) continue;
       const found = startsOn(lines[j]);
       if (found.length === 1) return found[0];
       if (found.length > 1) return null;
+      // The period the premium is for, printed as a range under its own label ("Cover period: 01/10/2026 to 30/09/2027"):
+      // its first day is when the premium starts (TE2 on PR 1232: a scheme's premium notice printed no start word, so its
+      // premium was never stored).
+      // Only where the notice prints one such period, and the premium's own line names no renewal or next premium: a
+      // renewal notice that prints this year's period above next year's "Renewal premium" says nothing of when that starts.
+      const period = periodStart(lines[j]);
+      // Only on a notice that nowhere speaks of a coming premium: a renewal notice prints the current period, and its premium
+      // is for the next one (Critic on PR 1232). "Previous period" ranges count as periods too.
+      if (period && !COMING_PREMIUM.test(text) && lines.filter((l) => periodStart(l) || /\bprevious\s+period\b/i.test(l)).length === 1) return period;
     }
   }
   return null;
+}
+/** A label naming the period a premium or a cover is for: "Cover period", "Period of insurance", "Policy period", "for the
+ * period". */
+/** Words that say a notice's premium is for a period still to come, anywhere on it. */
+const COMING_PREMIUM = /\brenew\w*|\b(?:up)?coming\b|\bnext\b|\bnew\s+premium|\brevised\b|\bincreas\w*|\bdecreas\w*|\bchang\w*|\bwill\s+be\b|\bpay\s+by\b|\bfrom\s+\d{1,2}[\s/.-]/i;
+const PERIOD_LABEL = /\b(?:cover(?:age)?\s+period|period\s+of\s+(?:insurance|cover(?:age)?)|policy\s+period|insurance\s+period|premium\s+period|for\s+the\s+period)\b/i;
+/** The first day of a labelled period printed as a range on one line ("Cover period: 01/10/2026 to 30/09/2027"): exactly
+ * two dates joined by "to", "until" or a dash, the later after the earlier. ISO date, or null. */
+function periodStart(line: string): string | null {
+  const label = PERIOD_LABEL.exec(line);
+  if (!label) return null;
+  const dates = printedDateMatches(line).filter((d) => d.index > label.index);
+  if (dates.length !== 2) return null;
+  const between = line.slice(dates[0].index + dates[0].length, dates[1].index);
+  if (!/^\s*(?:to|until|till|-|\u2013|\u2014)\s*$/i.test(between)) return null;
+  return dates[0].iso < dates[1].iso ? dates[0].iso : null;
 }
 export const RENEWAL_PREMIUM_NOTE = "Premium printed on the renewal notice";
 const policyNumberKey = (n: string | null | undefined) => (n ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^0+/, "");
