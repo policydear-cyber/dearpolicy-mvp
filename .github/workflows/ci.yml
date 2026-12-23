@@ -230,6 +230,8 @@ jobs:
         run: npm run documents:year-first-dates-test
       - name: A medical scheme's member lines with a title and a cover after the name keep the certificate
         run: npm run documents:scheme-member-role-test
+      - name: 'An M.N. after a figure (moneda nacional) is the currency, never "million"'
+        run: npm run documents:moneda-nacional-test
       - name: Portuguese, Spanish and German period labels and joins (Início/Fim de vigência, a, até, hasta, bis) are read; Vencimento is never an expiry
         run: npm run documents:date-labels-other-languages-test
       - name: A birth, issue, waiting-period, paid-to or customer-since date in any language is never the policy's start or end
@@ -244,6 +246,8 @@ jobs:
         run: npm run documents:letterhead-insurer-test
       - name: A name in any script, accents included (José Hernández García, Nguyễn Văn Đức, Иван Петров), is a person's name
         run: npm run documents:accented-names-test
+      - name: Turkish lira (TL, ₺, TRY), złoty and ruble amounts are money, and prim, składka and премия are premium words
+        run: npm run documents:turkish-lira-test
       - name: Plans (Free, Plus, Family) limits, Stripe webhook and pricing section (PGlite, fake Stripe)
         run: npm run billing:plans-test
       - name: Admin console (allow-list only, every household read-only, no contents, file names or raw errors; PGlite)
