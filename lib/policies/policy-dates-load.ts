@@ -7,6 +7,8 @@ import { dayOf, householdPolicyDates, printedProductName, renewalPapersOf, shari
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
 import type { PersonCover, TableRow } from "@/lib/benefit-table/assemble";
 import { printedLifetimeTerm, printedYearlyRenewal } from "@/lib/policies/lifetime-term";
+import { OF_SEP, PAGE_END, PAGE_WORD } from "@/lib/documents/page-of";
+import { partialCopy } from "@/lib/policies/premium-page-missing";
 import { notRenewedKey, notRenewedReady, notRenewedRows } from "@/lib/policies/not-renewed";
 import { inForceDocumentIds, inForceForDates, withoutEarlierSchedules } from "@/lib/policies/renewed-earlier";
 
@@ -82,6 +84,22 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
       // Or a yearly renewal day with no year ("renews yearly on 1 August"; TE2 round 84 #2), said as printed.
       const yearly = term ? null : printedYearlyRenewal(pages.filter((r) => p.documentIds.includes(r.policy_id)).map((r) => r.text));
       if (yearly) p.renewsYearly = yearly;
+    }
+  }
+  // A policy still printing no date (no term in words either) whose one document stops short of its own "Page x of N":
+  // the date may be on a page not on file, so it says which pages are, never "End date not printed" (TE2 round 93 #5).
+  const shortIds = policies.filter((p) => p.state === "no_date" && !p.lifeTerm && !p.renewsYearly && p.documentIds.length === 1).map((p) => p.documentIds[0]);
+  if (shortIds.length) {
+    const marks = (await query<{ policy_id: string; page_number: number; text: string }>(
+      `SELECT policy_id::text AS policy_id,page_number,
+              array_to_string(ARRAY(SELECT 'Page '||m[1]||' of '||m[2] FROM regexp_matches(text,'\\m${PAGE_WORD}\\s+(\\d{1,3})${OF_SEP}(\\d{1,3})${PAGE_END}','gi') AS m),E'\\n') AS text
+         FROM policy_pages WHERE account_id=$1 AND policy_id = ANY($2::uuid[]) ORDER BY policy_id,page_number`,
+      [accountId, shortIds]).catch(() => ({ rows: [] as { policy_id: string; page_number: number; text: string }[] }))).rows;
+    for (const p of policies) {
+      if (p.state !== "no_date" || p.lifeTerm || p.renewsYearly || p.documentIds.length !== 1) continue;
+      const pages = marks.filter((r) => r.policy_id === p.documentIds[0]);
+      const part = pages.length ? partialCopy(pages) : null;
+      if (part) p.pagesOnFile = part;
     }
   }
   return { memberId: member.id, policies, answersReady: await notRenewedReady(), contractKeys, table, inForceDoc: inForceDocumentIds(table?.covers, datedCovers),

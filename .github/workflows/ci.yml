@@ -275,6 +275,8 @@ jobs:
         run: npm run policies:dates-test
       - name: A whole-life term printed in words is said as printed, not as a missing end date
         run: npm run policies:lifetime-term-test
+      - name: A partial copy is not told its end date is not printed
+        run: npm run policies:dates-pages-on-file-test
       - name: A policy status field that says lapsed is read by chat
         run: npm run chat:status-field-lapse-test
       - name: A cover that has not started yet says when it starts, never Covered
