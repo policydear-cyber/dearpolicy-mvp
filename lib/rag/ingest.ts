@@ -89,11 +89,53 @@ export function printedPremiumTable(text: string, amount: number | null): { tota
   const total = totalLine ? figure(totalLine) : null;
   const component = amount != null && lines.some((l) => /\bpremium\b/i.test(l) && l !== totalLine && figure(l) === amount);
   const usedTotal = total != null && amount != null && total > amount && component ? total : null;
-  const medisave = lines.find((l) => /\b(?:payable )?(?:from|by|via|using) medisave\b/i.test(l) && !/\bcannot\b|\brider\b/i.test(l));
-  const cash = lines.find((l) => /\bpayable in cash\b|\bcash portion\b/i.test(l) && !/\brider\b|\btotal\b/i.test(l));
-  const m = medisave ? figure(medisave) : null, c = cash ? figure(cash) : null;
-  const split = usedTotal != null && m != null && c != null && Math.abs(m + c - usedTotal) < 0.01
-    ? "of which MediSave pays S$" + m.toLocaleString("en-US", { minimumFractionDigits: 2 }) + " and cash S$" + c.toLocaleString("en-US", { minimumFractionDigits: 2 }) : null;
+  // Round 81: the MediSave and cash parts in any common wording ("Paid by MediSave: S$1,230.00" / "Paid in cash: S$416.50",
+  // "MediSave: S$x" / "Cash: S$y", "Payable by MediSave S$x and cash S$y", "of which S$x is payable from MediSave",
+  // "MediSave deduction S$x" / "Cash payable S$y"), whichever figure the reading took. A pair counts only when it adds up to
+  // the printed total or to the reading, so a MediSave withdrawal limit or another plan's cash line never becomes a split.
+  const parts = (word: string, extra: string) => {
+    const n = String.raw`(?:S\$|SGD)\s?(\d[\d,]*(?:\.\d{1,2})?)`;
+    const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?[^0-9$]{0,25}?` + n, "gi");
+    const before = new RegExp(n + String.raw`[^0-9$]{0,30}?\b(?:from|by|via|using|through|in)\s+${word}\b`, "gi");
+    const found: number[] = [];
+    for (const l of lines) {
+      if (/\bcannot\b|\brider\b|\blimits?\b|\bup to\b|\bmaximum\b|\bwithdrawal\b|\bclaims?\b/i.test(l)) continue;
+      for (const re of [before, after]) for (const m of l.matchAll(re)) found.push(Number(m[1].replace(/,/g, "")));
+    }
+    return [...new Set(found)];
+  };
+  const medisaves = parts("medisave", "deduction|portion|component|part|amount|payable|pays|paid"), cashes = parts("cash", "portion|component|part|amount|payable|top-?up");
+  const pairOf = (base: number | null) => {
+    if (base == null) return null;
+    for (const m of medisaves) for (const c of cashes) if (m > 0 && c > 0 && m !== c && Math.abs(m + c - base) < 0.01) return { m, c };
+    return null;
+  };
+  const base = usedTotal ?? (total != null && amount != null && Math.abs(total - amount) < 0.01 ? total : amount);
+  let pair = pairOf(base);
+  // The reading took one part ("Cash: S$416.50") and the page prints the total its two parts add up to: the total is the premium.
+  let partOfTotal: number | null = null;
+  if (!pair && usedTotal == null && total != null && amount != null && total > amount) {
+    const p = pairOf(total);
+    if (p && (Math.abs(p.c - amount) < 0.01 || Math.abs(p.m - amount) < 0.01)) { pair = p; partOfTotal = total; }
+  }
+  // No total printed, and the reading took one part: the premium is the two printed parts together, when the parts are
+  // printed as a premium's ("Premium" on a part line or within the two lines above the first part).
+  let summed: number | null = null;
+  if (!pair && total == null && amount != null) {
+    for (const m of medisaves) for (const c of cashes) {
+      if (pair || !(m > 0 && c > 0) || (Math.abs(c - amount) >= 0.01 && Math.abs(m - amount) >= 0.01) || m === c) continue;
+      const at = lines.findIndex((l) => /\bmedisave\b|\bcash\b/i.test(l));
+      if (at >= 0 && lines.slice(Math.max(0, at - 2), at + 2).some((l) => /\bpremiums?\b/i.test(l))) { pair = { m, c }; summed = Math.round((m + c) * 100) / 100; }
+    }
+  }
+  const money = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2 });
+  // "S$1,646.50, of which S$1,230.00 is payable from MediSave" with no cash line: only the MediSave part is printed; the
+  // Premiums page works out the cash part from the premium (premiumSplit), never this note.
+  const ofWhich = !pair && base != null ? lines.map((l) => l.match(/\bof which\s+(?:S\$|SGD)\s?(\d[\d,]*(?:\.\d{1,2})?)[^0-9$]{0,30}?\b(?:from|by|via|using|through)\s+medisave\b/i)).find(Boolean) : null;
+  const ofWhichM = ofWhich ? Number(ofWhich[1].replace(/,/g, "")) : null;
+  const split = pair ? "of which MediSave pays S$" + money(pair.m) + " and cash S$" + money(pair.c)
+    : ofWhichM != null && base != null && ofWhichM > 0 && ofWhichM < base ? "of which MediSave pays S$" + money(ofWhichM) : null;
+  const usedOrSummed = usedTotal ?? partOfTotal ?? summed;
   const riders: { name: string; amount: number }[] = [];
   for (const l of lines) {
     if (!/\brider\b[^$]{0,80}\bpremium\b/i.test(l) || /\btotal\b/i.test(l)) continue;
@@ -102,7 +144,7 @@ export function printedPremiumTable(text: string, amount: number | null): { tota
     const name = l.replace(/\s*\bpremium\b.*$/i, "").replace(/[:\s]+$/, "").trim();
     if (name.length >= 4 && !riders.some((r) => r.name === name)) riders.push({ name, amount: v });
   }
-  return { total: usedTotal, split, riders: usedTotal != null || riders.length ? riders : [] };
+  return { total: usedOrSummed, split, riders: usedTotal != null || riders.length ? riders : [] };
 }
 export function paymentSplitNote(text: string): string | null {
   const amountOn = (pattern: RegExp) => {
