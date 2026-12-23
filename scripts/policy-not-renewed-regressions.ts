@@ -171,6 +171,19 @@ async function main() {
     assert.notEqual(status.get("Travel"), "covered");
     assert.equal(status.get("Death"), "covered");
   });
+  await test("A5b Premiums leave the not-renewed policy's premium out of the totals; the other policy's stays (TE2 round 107 #1)", async () => {
+    const recs = await pool.query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,period_start)
+      VALUES($1,$2,$4,'Bluewater General','Bluewater Single Trip','BW-1001',1200,'SGD','annual','2025-10-05'),($1,$3,$4,'Bluewater General','Bluewater Term Life','BW-2002',980,'SGD','annual','2025-06-30') RETURNING id`, [A, trip, life, jane]);
+    try {
+      const { summarisePremiums } = await import("@/lib/policies/premium-summary");
+      const s = await summarisePremiums(A, { id: jane, display_name: "Jane Doe", preferred_name: null, relationship: "self" });
+      assert.equal(s.annual, 980, JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
+      assert.deepEqual(s.items.map((i) => i.product_name), ["Bluewater Term Life"], "the not-renewed policy is not a counted premium");
+      assert.ok(!s.missing.some((m) => /Single Trip/.test(m)) && !/Single Trip/.test(s.note ?? ""), `an ended policy is never "no premium found": ${JSON.stringify([s.missing, s.note])}`);
+    } finally {
+      await pool.query(`DELETE FROM premium_records WHERE id = ANY($1::uuid[])`, [(recs.rows as { id: string }[]).map((r) => r.id)]);
+    }
+  });
   await test("A6 the library sent to chat marks the policy's document as the household's own statement, and only that one", async () => {
     const h = await loadHousehold(A);
     const said = new Map(h.documents.map((d) => [d.policyId, d.householdSaid ?? null]));
