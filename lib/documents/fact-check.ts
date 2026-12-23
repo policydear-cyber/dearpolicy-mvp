@@ -938,9 +938,11 @@ export function underPremiumHeading(lines: readonly string[], at: number): boole
   for (let j = at - 1; j >= Math.max(0, at - 3); j--) {
     const line = lines[j].trim();
     if (!line) return false;
-    if (money.test(line.replace(/\([^)]*\)/g, ""))) { if (pays(line)) return false; continue; }
+    // A year is no money ("Premiums paid in 2026:"; TE2 round 96 #2).
+    if (money.test(line.replace(/\([^)]*\)/g, "").replace(/\b(?:19|20)\d{2}\b/g, ""))) { if (pays(line)) return false; continue; }
     // A heading of a premium table: "premium" and a table or period word ("Premium table (annual):", "Annual Premiums").
-    return /\b(?:premiums?|contributions?)\b/i.test(line) && /\b(?:table|annual(?:ly)?|monthly|yearly|quarterly|half[\s-]?yearly|schedule|payable)\b|\(\s*(?:annual|monthly|yearly|p\.?\s?a\.?)\s*\)/i.test(line)
+    // Or premiums paid in a year ("Premiums paid in 2026:", "Premiums paid this year").
+    return /\b(?:premiums?|contributions?)\b/i.test(line) && /\b(?:table|annual(?:ly)?|monthly|yearly|quarterly|half[\s-]?yearly|schedule|payable)\b|\bpaid\s+(?:in\s+(?:19|20)\d{2}|this\s+year|for\s+(?:19|20)\d{2})\b|\(\s*(?:annual|monthly|yearly|p\.?\s?a\.?)\s*\)/i.test(line)
       && !/\b(?:waiv\w*|rates?|benefits?|refund\w*|return\w*|holiday|loan|summary)\b/i.test(line)
       && (/:\s*$/.test(line) || line.split(/\s+/).length <= 8);
   }

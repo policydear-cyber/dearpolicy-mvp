@@ -88,6 +88,16 @@ test("a sum, benefit or cover row under a premium heading is never the premium (
   for (const row of ["Death Rider benefit: SGD 100,000", "Rider: death benefit SGD 100,000", "Rider: critical illness SGD 100,000", "Critical Illness Rider: hospital SGD 300", "Benefit Rider: SGD 310"])
     assert.equal(underPremiumHeading(["Annual premium:", row], 1), false, row);
 });
+// TE2 round 96 #2: an annual statement lists each policy's premium under "Premiums paid in 2026:"; the year read as money and
+// the heading had no table or period word, so every printed premium was dropped.
+test("rows under a heading of premiums paid in a year", () => {
+  const rows = ["Premiums paid in 2026:", "CI Protect 65, Ong Jia Hui: S$1,060.80", "HospiCare Plus, Daniel Ong Wei Han: S$412.00"];
+  assert.equal(underPremiumHeading(rows, 1), true); assert.equal(underPremiumHeading(rows, 2), true);
+  assert.equal(underPremiumHeading(["Premiums paid this year", "PureTerm 30: S$745.20"], 1), true);
+  assert.equal(underPremiumHeading(["Premiums paid in 2026:", "Sum assured: S$100,000"], 1), false, "a sum is never a premium");
+  assert.equal(underPremiumHeading(["Claims paid in 2026:", "Plan A: S$412.00"], 1), false, "no premium word");
+  assert.equal(underPremiumHeading(["Premium refunds paid in 2026:", "Plan A: S$412.00"], 1), false, "a refund heading");
+});
 test("underPremiumHeading reads only the lines above", () => {
   assert.equal(underPremiumHeading(["Premium table:", "Plan SGD 310"], 1), true);
   assert.equal(underPremiumHeading(["Plan SGD 310", "Premium table:"], 0), false);
