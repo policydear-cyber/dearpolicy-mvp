@@ -6,6 +6,13 @@ export function readButNoDatesLine(name: string, count: number): string {
 }
 
 /** Premiums' line for a person whose read documents confirmed no premium (TE2 round 79 #5). Pure. */
+/** Premiums' line for a person whose only papers that could print a premium are applications whose cover has not started
+ * (TE2 round 121 #3: a newborn's pending application was asked for "a policy schedule, renewal notice or receipt" while
+ * Home said cover had not started). Pure. */
+export function applicationPremiumLine(name: string, count: number): string {
+  return (count === 1 ? `${name}’s application is on file` : `${name}’s ${count} applications are on file`) + ", but cover has not started, so there is no premium yet.";
+}
+
 export function noPremiumInDocumentsLine(name: string, count: number): string {
   return count === 1 ? `No premium could be confirmed in ${name}’s document.` : `No premium could be confirmed in ${name}’s ${count} documents.`;
 }

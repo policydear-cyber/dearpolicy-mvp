@@ -7,7 +7,7 @@ import { countedPremiums, tableCoversByMember } from "@/lib/policies/counted-pre
 import { notFullyRead, unownedNotFullyRead } from "@/lib/policies/not-fully-read";
 import { asksToUpload, mayBeLockedUnowned } from "@/lib/policies/left-out-upload";
 
-import { personDocumentsRead } from "@/lib/policies/person-documents-read";
+import { personApplications, personDocumentsRead } from "@/lib/policies/person-documents-read";
 import { NO_PREMIUM_ROLES } from "@/lib/documents/paper-kinds";
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -51,7 +51,9 @@ export async function GET(request: NextRequest) {
       // Their read documents that could print a premium, where that row would show: the page says none of them confirmed
       // one, instead of "No premium found yet" beside documents on file (TE2 round 79 #5).
       const read = asksToUpload(premiums) ? await personDocumentsRead(accountId, m.id, NO_PREMIUM_ROLES).catch(() => 0) : 0;
-      return { id: m.id, display_name: m.display_name, relationship: m.relationship, premiums, notRead, read };
+      // Their applications whose cover has not started: the page says there is no premium yet, never asks for an upload (TE2 round 121 #3).
+      const applications = asksToUpload(premiums) ? await personApplications(accountId, m.id).catch(() => 0) : 0;
+      return { id: m.id, display_name: m.display_name, relationship: m.relationship, premiums, notRead, read, ...(applications ? { applications } : {}) };
     }));
     // PDFs uploaded for no one that wait for their password: a person with nothing of theirs on file is told one may be
     // theirs, as Home says, never only "Upload a policy schedule…" (TE2 round 81 #4). Asked only where that row would show.
