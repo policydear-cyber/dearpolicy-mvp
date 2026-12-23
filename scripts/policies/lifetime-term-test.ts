@@ -23,7 +23,8 @@ test("LT2 never a product name, prose, a mixed line or the premium term", () => 
     assert.equal(printedLifetimeTerm([t]), null, t);
 });
 test("LT6 a benefit printed as paid for life is said as printed, never as a date (TE2 rounds 90 #3 and 95)", () => {
-  for (const t of ["Benefit payable for life while the disability lasts.", "LifeIncome Plus pays you a guaranteed monthly income for life.", "Lifetime income of S$800 a month",
+  for (const t of ["Benefit payable for life while the disability lasts.", "LifeIncome Plus pays you a guaranteed monthly income for life.", "Monthly Annuity Payout: S$720, payable for life from 1 May 2024",
+    "Monthly income payable for life from May 1, 2024.", "Lifetime income of S$800 a month",
     "Payments continue for as long as the annuitant lives.", "The monthly benefit is paid for the rest of your life."])
     assert.equal(printedLifetimeTerm([t]), "Pays for life", t);
   for (const t of ["Premiums are payable for life.", "Premium Term: payable until age 67", "This benefit is paid for life insurance claims only.", "You may choose to receive the payout for life.",
