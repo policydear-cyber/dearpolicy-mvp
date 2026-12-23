@@ -20,7 +20,7 @@ for (const [text, want] of [
   // TE2 on PR 1216: the round 85 line, its points taken from the flex allowance.
   ["Flexible Benefits - Enrolment Confirmation\nCost: 120 flex points (deducted from your flex allowance)", POINTS_PAYER],
   ["Cost: 120 flex points, deducted from your flex allowance", POINTS_PAYER],
-  ["Cost: 120 flex points (from your flex allowance)\nDeath benefit payable: S$50,000", POINTS_PAYER],
+  ["Cost: 120 flex points (from your flex allowance)\nDeath benefit: S$50,000", POINTS_PAYER],
   ["Cost: 120 flex points or S$12.00 cash", null],
   ["Cost: 120 flex points\nAny shortfall is deducted from salary", null],
   // Critic on PR 1216: another cost line beside the points line is money the household may pay.
@@ -34,6 +34,9 @@ for (const [text, want] of [
   ["Cost: 120 points\nExcess points are charged at 1 point = 1 dollar", null],
   ["Loyalty programme\nPremium: 5000 points to redeem", null],
   ["Points: 120 points earned\nCost: 120 points", null],
+  ["Cost: 120 points\nPlan B: S$40 a month", null],
+  ["Cost: 120 points\nPlan B: S$40 per year", null],
+  ["Premium: 80 benefit credits (deducted from your flex allowance)\nPersonal accident: S$50,000", POINTS_PAYER],
 ] as const) assert.equal(premiumPayer(text), want, text);
 assert.equal(employerPaidLine(["Accident Shield"], POINTS_PAYER), "The cost of Accident Shield is printed in points, not money.");
 assert.equal(employerPaidLine(["A", "B"], POINTS_PAYER), "The costs of A, B are printed in points, not money.");

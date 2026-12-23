@@ -366,15 +366,14 @@ export function employerPaysPremium(text: string): boolean {
 /** Who the document says pays the premium ("employer", "school", "scheme sponsor"), by the rules above; null when it does
  * not say so plainly, or names two different payers. */
 export function premiumPayer(text: string): string | null {
-  if (pointsOnlyCost(text)) return POINTS_PAYER;
+  // A cost printed in points alone (pointsOnlyCost) still meets every money veto below, read without its points lines
+  // (pointsOnlyCost found them money-free, "deducted from your flex allowance" included): a priced plan beside it ("Plan B: S$40 a month") is money
+  // (Critic, PR 1216).
+  if (pointsOnlyCost(text)) return moneyVetoes(text.split("\n").filter((l) => !POINTS_COST.test(l.trim())).join("\n")) ? null : POINTS_PAYER;
   // Veto checks read the document as one run of text, so a label and its figure on separate lines are seen together.
-  const joined = text.replace(/[^\S\n]*\n\s*/g, " \u2028 ").replace(/[^\S\u2028]+/g, " ");
+  const joined = joinedRun(text);
   const runs = joined.split(/(?<=[.;])\s+/);
-  // A recurring figure vetoes unless its line is a benefit limit ("Hospital: up to S$20,000 a year for Ana Reed (employee)")
-  // naming no cost (TE2 #1006: group certificates print yearly limits). A line with no limit word ("Outpatient: S$500 per
-  // year", "Dental: S$12 a month") still vetoes: it may be a price (Critic #1006).
-  const recurring = text.split(/\n+/).some((l) => RECURRING_AMOUNT.test(l) && !(BENEFIT_LIMIT_LINE.test(l) && !COST_LINE.test(l) && !TWO_RECURRING.test(l)));
-  if (SELF_PAYS_ANY.test(joined) || PREMIUM_AMOUNT.test(joined) || AMOUNT_THEN_PREMIUM.test(text) || recurring) return null;
+  if (moneyVetoes(text)) return null;
   if (runs.some((s) => PREMIUM_WORD.test(s) && !EMPLOYER_PAYS_IN_RUN.test(s) && /\b(?:paid|payable|borne|funded|deducted)\b/i.test(s) && SELF_PAYS_PARTY.test(s))) return null;
   // Any premium said to be paid by or from someone who is not the employer ("payable by the member", "borne by Mr Tan").
   if (runs.some((s) => OTHER_PAYER.test(s) || EXTRA_COVER.test(s))) return null;
@@ -390,6 +389,16 @@ export function premiumPayer(text: string): string | null {
   // Every line that names a payer names the same one: two payers on one document is not said plainly.
   const payers = new Set(lines.map((s) => EMPLOYER_PAYS.exec(s)?.[1]).filter((x): x is string => !!x).map((x) => x.toLowerCase().replace(/\s+/g, " ").replace(/^(?:plan|scheme) sponsor$/, "scheme sponsor").replace(/^sponsor$/, "scheme sponsor").replace(/^trade union$/, "union")));
   return payers.size === 1 ? [...payers][0] : null;
+}
+const joinedRun = (text: string) => text.replace(/[^\S\n]*\n\s*/g, " \u2028 ").replace(/[^\S\u2028]+/g, " ");
+/** premiumPayer's money vetoes: a member pays, a premium with a money figure, or a recurring figure that is not a benefit
+ * limit. A recurring figure vetoes unless its line is a benefit limit ("Hospital: up to S$20,000 a year for Ana Reed
+ * (employee)") naming no cost (TE2 #1006: group certificates print yearly limits). A line with no limit word ("Outpatient:
+ * S$500 per year", "Dental: S$12 a month") still vetoes: it may be a price (Critic #1006). */
+function moneyVetoes(text: string): boolean {
+  const joined = joinedRun(text);
+  const recurring = text.split(/\n+/).some((l) => RECURRING_AMOUNT.test(l) && !(BENEFIT_LIMIT_LINE.test(l) && !COST_LINE.test(l) && !TWO_RECURRING.test(l)));
+  return SELF_PAYS_ANY.test(joined) || PREMIUM_AMOUNT.test(joined) || AMOUNT_THEN_PREMIUM.test(text) || recurring;
 }
 /** premiumPayer's answer for a cost printed only in points or credits. */
 export const POINTS_PAYER = "points";
