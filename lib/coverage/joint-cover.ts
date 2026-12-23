@@ -12,8 +12,8 @@
 /** PostgreSQL (ARE) patterns, used with ~* on policy_pages.text. */
 export const FIRST_DEATH_SQL = String.raw`\mfirst[[:space:]-]+(death|to die)\M|\mdeath of the first\M`;
 /** A first-death sentence counts only with a word of the death benefit or its basis, and none of another benefit's. */
-export const DEATH_BENEFIT_SQL = String.raw`\m(death benefit|sum assured|sum insured|life cover|payable|pays?|joint|basis)\M`;
-export const OTHER_BENEFIT_SQL = String.raw`\m(riders?|waive[ds]?|waiver|child|children|parents?|support|income|premiums?|notify|notice|claims?|accident\w*)\M`;
+export const DEATH_BENEFIT_SQL = String.raw`\m(death benefit|sum assured|sum insured|life cover|joint|basis)\M`;
+export const OTHER_BENEFIT_SQL = String.raw`\m(riders?|waive[ds]?|waiver|child|children|parents?|support|income|premiums?|notify|notice|claims?|accident\w*|funeral|bonus\w*|supplementary|additional|lump|cash|terminal|illness|critical)\M`;
 /** Sentences and lines of a page. */
 export const SENTENCE_SPLIT_SQL = String.raw`[\n.;]+`;
 export const SECOND_DEATH_SQL = String.raw`\m(second|last)[[:space:]-]+(death|to die|survivor)\M|\msurvivorship\M`;
