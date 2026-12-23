@@ -180,7 +180,17 @@ export function policyDates(contract: DatedContract, covers: DatedCover[], payme
   // never proof that the policy runs to it: while another of the policy's own documents is there, it dates nothing and is
   // read as a renewal paper (TE2 #1081: the r57 notice sat among the policy's own documents, so it was never looked at).
   const ownPapers = contract.documents.filter((d) => RENEWAL_PAPER_ROLES.has(d.document_role ?? ""));
-  const paperIds = ownPapers.length < contract.documents.length ? new Set(ownPapers.map((d) => d.id)) : new Set<string>();
+  // A policy with only its renewal papers on file, each printing a coming period that has not started (TE2 round 82 #2:
+  // "Current period: 15/01/2026 to 14/01/2027" above the renewal "15/01/2027 to 14/01/2028"), is dated like a renewal paper
+  // beside the policy's own documents: today's cover runs to the day before that period, which is named as the renewal.
+  // Never "Cover from 15 Jan 2027 until 14 Jan 2028", which reads as no cover until January. Only a period starting within
+  // about a year is a renewal; one further off (a misread year) dates nothing this way.
+  const onlyComing = ownPapers.length > 0 && ownPapers.length === contract.documents.length
+    && ownPapers.every((d) => { const from = dayOf(d.effective_date), until = dayOf(d.renewal_or_expiry_date); return from != null && until != null && from > today && until > from; })
+    && Math.min(...ownPapers.map((d) => dayOf(d.effective_date)!)) - today <= 400;
+  // Two coming notices (this year's and next year's): today's cover runs to the day before the earliest (Critic #1207).
+  const firstComing = onlyComing ? Math.min(...ownPapers.map((d) => dayOf(d.effective_date)!)) : null;
+  const paperIds = ownPapers.length < contract.documents.length || onlyComing ? new Set(ownPapers.map((d) => d.id)) : new Set<string>();
   const papers: DatedDocument[] = [...(contract.renewalPapers ?? []), ...contract.documents.filter((d) => paperIds.has(d.id))];
   // A yearly statement's dates are the statement's own period, not when cover ends: a super fund's member statement for
   // 1 Jul 2025 to 30 Jun 2026 asked "Renewed? Cover was until 30 Jun 2026" of cover that runs on (TE2 #1090 MED). It
@@ -201,7 +211,7 @@ export function policyDates(contract: DatedContract, covers: DatedCover[], payme
   // period's, named beside it as the renewal (nextTerm), never "Cover until" today.
   if (!ends.length) for (const d of papers) {
     const day = dayOf(d.renewal_or_expiry_date), from = dayOf(d.effective_date);
-    if (day == null) continue;
+    if (day == null || (firstComing != null && from !== firstComing)) continue;
     ends.push({ day: from != null && from > today && day > from ? from - 1 : day, name: contract.name, documentId: d.id, page: null });
   }
   const starts = [...own.map((c) => dayOf(c.startDate)), ...dating.map((d) => dayOf(d.effective_date))].filter((d): d is number => d != null);

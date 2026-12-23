@@ -95,6 +95,8 @@ export function cardKindLabel(kind: string, badge: string): string | null {
 /** A document's kind in a household's words, as Documents shows it; the stored role name is internal ("personal_schedule"). */
 export function documentRoleLabel(role: string | null | undefined): string {
   if (role === "personal_schedule" || role === "schedule") return "Policy schedule";
+  // A household calls the paper that says the next period's premium a renewal notice, never a "statement" (TE2 round 82 #5).
+  if (role === "renewal_statement" || role === "renewal_notice") return "Renewal notice";
   if (!role || role === "unknown") return "Document";
   const t = role.replaceAll("_", " "); return t.charAt(0).toUpperCase() + t.slice(1);
 }
