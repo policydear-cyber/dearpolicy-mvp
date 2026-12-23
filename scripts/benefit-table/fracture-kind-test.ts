@@ -255,11 +255,15 @@ test("once the kind is settled, the opening never says the documents list the am
   // Critic on #1267: a sentence carrying a figure, a condition or a real distinction stays.
   for (const keep of ["The fracture benefit differs by plan: S$1,250 under Plan A and S$2,500 under Plan B.", "The fracture amount differs if the injury needs surgery: S$2,000 instead of S$1,250.",
     "The fracture amount differs for children under 12.", "A fracture of the skull is paid differently from one of the arm.", "Different amounts apply to a fracture caused by an accident and one caused by illness.",
-    "Fracture amounts differ between the two policies, so the higher one applies once you claim from both.", "The two documents list the fracture amount differently for children."]) {
+    "Fracture amounts differ between the two policies, so the higher one applies once you claim from both.", "The two documents list the fracture amount differently for children.",
+    "The two documents print the fracture amount differently in the first policy year.", "The policies list the fracture amount differently after the waiting period.",
+    "The schedules show the fracture amount differently once you are admitted to hospital.", "The policies state the fracture amount differently at older ages.",
+    "The documents list the fracture amount differently while abroad.", "Your policy lists the fracture amount differently in a car accident.",
+    "In the first year, the documents list the fracture amount differently."]) {
     const k = answer(both(), "It was a simple fracture.", [/Other Fracture/], null, told, `${keep} Rowan's broken arm is covered by the fracture benefit.`);
     assert.ok(k.rawBottom.includes(keep), keep);
   }
-  for (const drop of ["The two policies print the fracture amount differently.", "The documents' fracture amounts differ.", "They show the fracture amount differently."]) {
+  for (const drop of ["The two Singlife documents list the fracture amount differently.", "The two policies print the fracture amount differently.", "The documents' fracture amounts differ.", "They show the fracture amount differently."]) {
     const d = answer(both(), "It was a simple fracture.", [/Other Fracture/], null, told, `${drop} Rowan's broken arm is covered by the fracture benefit.`);
     assert.ok(!d.rawBottom.includes(drop), drop);
   }

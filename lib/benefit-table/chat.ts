@@ -1409,9 +1409,11 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
       // Allow-list: the documents, policies or insurers (or "they") list, print or show the amount differently, or their
       // amounts differ; no figure, no currency and no condition word (Critic on #1267: "differs by plan: S$1,250 under Plan A",
       // "differs if the injury needs surgery", "for children under 12" carry a document's own terms and stay).
-      const listsApart = (t: string) => /\bfractur/i.test(t)
-        && /\b(?:documents?|policies|policy|insurers?|schedules?|summaries|they)\b[^.!?]*\b(?:list|lists|listed|print|prints|printed|show|shows|shown|state|states|stated|give|gives)\b[^.!?]*\b(?:differently|different\s+(?:amounts?|figures?))\b|\b(?:documents?|policies|schedules?)['\u2019]?\s+(?:fracture\s+)?(?:amounts?|figures?)\s+differ\b/i.test(t)
-        && !/\d|[$\u00a3\u20ac\u00a5]|\b(?:if|when|unless|by|for|under|depending|depends|because|so|instead|between|than|from|per|each|only|except)\b/i.test(t)
+      // Anchored at both ends: the documents (by any insurer's name), the policies, the insurers or "they" list, print or
+      // show "the fracture amount" differently, or their fracture amounts differ, and the sentence ends there. Anything
+      // before or after ("in the first policy year", "after the waiting period", "for children") keeps it, as does any
+      // figure (Critic on #1267).
+      const listsApart = (t: string) => /\bfractur/i.test(t) && (LISTS_APART.test(t.trim()) || AMOUNTS_DIFFER.test(t.trim())) && !/\d|[$\u00a3\u20ac\u00a5]/.test(t)
         && [...namedKinds(t)].every((k) => settled.has(k))
         && !membersNamedIn({ ...household, members: household.members.filter((m) => others.includes(m.name)) }, t).length;
       const parts = j.bottomLine.split(/(?<=[.!?])\s+/);
@@ -2797,6 +2799,11 @@ export function statusWords(status: string): string {
   // Nor a status with a currency in it, whatever its digits look like ("Terminated - SGD 12.30.10"; TE #872 LOW).
   return /\d/.test(noDates) || new RegExp(MONEY_SIGN, "i").test(s) ? "" : s;
 }
+/** An opening sentence that only says the documents list the fracture amount differently, and nothing else (chat.ts,
+ * settled fracture kind): "The two Singlife documents list the fracture amount differently." */
+const APART_SUBJECT = String.raw`(?:(?:the|your|both|these|those|two|all)\s+){0,2}(?:\p{Lu}[\p{L}&'.-]*\s+){0,3}(?:documents?|policies|policy|insurers?|schedules?|summaries)`;
+const LISTS_APART = new RegExp(String.raw`^(?:${APART_SUBJECT}|they)\s+(?:list|lists|listed|print|prints|printed|show|shows|shown|state|states|stated|give|gives)\s+(?:the\s+|their\s+|its\s+)?(?:fracture\s+)?(?:amounts?|figures?|benefits?)(?:\s+for\s+(?:the\s+|a\s+)?fractures?)?\s+(?:differently|as\s+different\s+(?:amounts?|figures?))(?:\s+to\s+each\s+other)?\s*[.!]?$`, "iu");
+const AMOUNTS_DIFFER = new RegExp(String.raw`^${APART_SUBJECT}['\u2019]?\s+(?:fracture\s+)?(?:amounts?|figures?)\s+differ(?:\s+from\s+each\s+other)?\s*[.!]?$`, "iu");
 /** The end of the reason a row is ruled out when the model placed it on a list it does not have. */
 const NOT_A_LIST = " does not pay from a list of conditions";
 /** A cover's name as shown in a note: any number taken out, with its sign and a k/m, so no figure is ever shown (TE #808,
