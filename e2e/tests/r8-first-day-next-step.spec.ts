@@ -70,6 +70,10 @@ test("Benefits with nothing uploaded: an invited member is told who can upload, 
   const empty = page.locator(".empty-card");
   await expect(empty).toContainText("The household owner can upload a policy schedule or certificate");
   await expect(empty.getByRole("link")).toHaveCount(0);
+  // Nothing listed for anyone: no person picker, search or "See by person" over the empty card (TE2 round 88 #3).
+  await expect(page.getByLabel("Find a benefit")).toHaveCount(0);
+  await expect(page.getByLabel("Person")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /See by person/ })).toHaveCount(0);
 });
 
 test("Family: the first-day step goes once its person is deleted", async ({ page }) => {

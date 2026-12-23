@@ -20,6 +20,8 @@ await test("the line names what matches and who can act", () => {
 await test("the route sends it and Documents shows it", () => {
   assert.match(readFileSync("app/api/policies/route.ts", "utf8"), /\$\{COPY_OF_SQL\} AS copy_of/);
   assert.match(readFileSync("app/policies/page.tsx", "utf8"), /data-testid="copy-of"/);
+  // The copy line asks the owner to act, so the card is never folded away and counts under "Needs a look" (TE2 round 87 #3).
+  assert.match(readFileSync("app/policies/page.tsx", "utf8"), /function foldable\([^)]*\) \{\n(?:  \/\/[^\n]*\n)*  if \(policy\.copy_of && policy\.processing_status === "ready"\) return false;/);
 });
 
 if (process.env.DEARPOLICY_DISPOSABLE_DB === "1" && process.env.DATABASE_URL) {

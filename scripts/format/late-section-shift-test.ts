@@ -22,7 +22,7 @@ test("S2 Documents: folders still wait for the family and documents to load", ()
   assert.match(policies, /\{loaded && familyKnown && family\.length > 0 && <PolicyFolders documents=\{policies\}/);
 });
 test("S3 Records: Payment records wait for the premiums above to load or fail", () => {
-  assert.match(records, /\{\(people\|\|peopleFailed\)&&<section className="section">/);
+  assert.match(records, /\{\(people\|\|peopleFailed\)&&!\(\(allEmpty\|\|people\?\.length===0\)&&records&&!records\.length\)&&<section className="section">/);
   assert.ok(records.indexOf("(people||peopleFailed)") > records.indexOf("people?.map"), "after the people");
   assert.match(records, /<\/section>\}\n    <\/div>/);
 });
