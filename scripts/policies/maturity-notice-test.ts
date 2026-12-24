@@ -5,7 +5,7 @@
  * maturity, a past maturity and a notice printing two dates give nothing. Made-up notices, no database, no model.
  */
 import assert from "node:assert/strict";
-import { maturityNoticeOf } from "@/lib/policies/maturity-notice";
+import { maturityNoticeOf, stillComing } from "@/lib/policies/maturity-notice";
 
 let n = 0;
 const of = (text: string) => maturityNoticeOf([{ page: 1, text }]);
@@ -42,4 +42,12 @@ const b = of("Your policy will mature on 15 January 2027.\nIf you surrender earl
 assert.deepEqual(b?.payout, ["Maturity value: S$58,420.00"]); n++;
 // No payout printed: the date alone.
 assert.deepEqual(of("Your policy will mature on 15 January 2027.")?.payout, []); n++;
+// A notice whose maturity date has passed ("matures on" a past date) is a maturity already paid: never listed as coming.
+const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000;
+const pastNotice = of("Your policy matures on 15 June 2025.");
+assert.equal(pastNotice?.on, "2025-06-15"); n++;
+assert.equal(stillComing(pastNotice!.on, day("2026-12-24")), false); n++;
+assert.equal(stillComing("2026-12-24", day("2026-12-24")), true); n++;
+assert.equal(stillComing("2027-01-15", day("2026-12-24")), true); n++;
+assert.equal(stillComing("not a date", day("2026-12-24")), false); n++;
 console.log(`maturity-notice-test: ${n} passed`);

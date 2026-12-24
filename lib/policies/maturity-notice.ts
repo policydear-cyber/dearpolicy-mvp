@@ -44,6 +44,13 @@ export function maturityNoticeOf(pages: { page: number; text: string }[]): Matur
 
 export type MaturityNoticeDoc = MaturityNotice & { id: string; product_name: string | null; insurer: string | null; policy_number: string | null };
 
+/** A notice's maturity date (ISO) is today or later (`today` in whole days since 1970): a date that has passed is a
+ * maturity already paid, and Life stages never lists it as coming (TE2 on PR 1349). */
+export function stillComing(on: string, today: number): boolean {
+  const day = Date.parse(`${on}T00:00:00Z`) / 86_400_000;
+  return Number.isFinite(day) && day >= today;
+}
+
 /** The person's own insurer letters and notices (linked to them, current, read) that print a maturity date from `today`
  * on (a Singapore day number). Notices are short: only the first three pages are read. */
 export async function maturityNoticesFor(accountId: string, familyMemberId: string, today: number): Promise<MaturityNoticeDoc[]> {
@@ -59,6 +66,6 @@ export async function maturityNoticesFor(accountId: string, familyMemberId: stri
     [accountId, docs.rows.map((d) => d.id)]);
   return docs.rows.flatMap((d) => {
     const n = maturityNoticeOf(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text ?? "" })));
-    return n && Date.parse(`${n.on}T00:00:00Z`) / 86_400_000 >= today ? [{ ...d, ...n }] : [];
+    return n && stillComing(n.on, today) ? [{ ...d, ...n }] : [];
   });
 }
