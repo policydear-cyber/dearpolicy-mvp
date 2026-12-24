@@ -403,6 +403,8 @@ jobs:
         run: npm run policies:not-renewed-test
       - name: An insurer page saying the policy has ended or matured ends it, as printed; a future, conditional or rider end never does
         run: npm run policies:printed-ended-test
+      - name: An unpaid-premium notice gives the date the policy lapses
+        run: npm run policies:lapse-warning-test
       - name: Premium end dates, maturity dates and illustrated values kept only where printed
         run: npm run benefit-table:term-dates-test
       - name: A document's checked reading is kept in the database, used only for the same reading, pages, names and deploy, and the load works without it
