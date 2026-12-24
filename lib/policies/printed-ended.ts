@@ -14,8 +14,9 @@
  * Pure; no I/O. The sentences found are returned as printed, so a card can quote them.
  */
 export type PrintedEnd = { sentences: string[]; matured: boolean; /** The insurer printed it cancelled (from the start, or
- * on a date): it ends the policy whatever end date its schedule prints (TE2 round 128: a term life cancelled in its
- * free-look period still showed Covered until 2056 and counted in Premiums). */ cancelled?: boolean };
+ * on a date) or surrendered on a date: it ends the policy whatever end date its schedule prints (TE2 round 128: a term
+ * life cancelled in its free-look period still showed Covered until 2056 and counted in Premiums). */ cancelled?: boolean;
+  /** The end was a surrender (TE2 round 144 A1/A2): said as one, never as "cancelled". */ surrendered?: boolean };
 
 /** A printed date: "1 March 2016", "1 Mar 2016", "March 1, 2016", "01/03/2016". */
 const DATE = String.raw`(?:\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`;
@@ -32,6 +33,11 @@ const PAID = new RegExp(String.raw`\b(?:the|your)\s+(?:guaranteed\s+|total\s+)?m
  * a date, and "and is not / no longer in force" may follow (an allow-list: "cancelled due to non-payment", "cancelled at
  * your request if…" and "terminated for the rider" never end it here). */
 const CANCELLED = new RegExp(String.raw`\b(?:this|the|your)\s+(?:policy|plan|contract)\s+(?:was|has\s+(?:now\s+)?been|had\s+been|is\s+now)\s+(?:cancell?ed|voided|rescinded)(?:\s+(?:from\s+(?:the\s+start|inception|(?:its|the)\s+(?:start|commencement|issue)(?:\s+date)?)|ab\s+initio))?(?:\s+(?:on|as\s+at|with\s+effect\s+from|w\.?e\.?f\.?|since|effective)\s+${DATE})?(?:\s*,?\s+and\s+(?:is|was)\s+(?:not|no\s+longer)\s+in\s+force)?\s*[.!]?\s*$`, "i");
+/** "Your policy was surrendered on 02/11/2026.", "The plan has been surrendered and cancelled with effect from 1 July 2026,
+ * and the cash value was paid to you." A surrender ends the whole policy for good, as a fact on a date (TE2 round 144
+ * A1/A2: a surrendered whole life still counted on Home's Death tile and in Premiums). Never "partially surrendered",
+ * units or a rider surrendered, a surrender value quoted, or one that will or may happen (CONDITIONAL, PART below). */
+const SURRENDERED = new RegExp(String.raw`\b(?:this|the|your)\s+(?:policy|plan|contract)\s+(?:was|has\s+(?:now\s+)?been|had\s+been)\s+(?:fully\s+)?surrendered(?:\s+and\s+cancell?ed)?\s+(?:on|as\s+at|with\s+effect\s+from|w\.?e\.?f\.?|effective(?:\s+from)?)\s+${DATE}\b`, "i");
 const CONDITIONAL = /\b(?:if|when|whenever|once|should|unless|upon|until|in\s+the\s+event|will|would|shall|may|might|can|could|expected)\b/i;
 /** A terms page's standing rule ("Where premiums are unpaid, the policy is cancelled", "in case of fraud the policy may be
  * voided") is not a letter saying this policy was cancelled (Critic, PR 1311). */
@@ -41,21 +47,26 @@ const PART = /\b(?:riders?|supplementary|add-?on|optional\s+benefits?|additional
 /** The page says cover goes on, or the policy came back or rolled into another: never an end. */
 const STILL_ON = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b|\bcover(?:age)?\b[^.]{0,80}?\b(?:continues?|remains?|stays?)\b|\breinstat\w*|\bnew\s+(?:policy|plan|contract)\b|\brolled?\s+over\b|\b(?:has\s+been|was|is)\s+renewed\b|\bwhole[\s-]+(?:of[\s-]+)?life\b|\blifetime\s+cover|\b(?:remains?|is\s+still|stays?)\s+active\b|\bwill\s+(?:be\s+)?renew|\b(?:restored|reactivated|revived|resumed|reissued)\b|\bno\s+longer\s+(?:cancell?ed|void(?:ed)?|rescinded)\b/i;
 /** "no cover continues", "no further coverage continues": the policy ended, said the other way round. */
+const WHOLE_LIFE = /\bwhole[\s-]+(?:of[\s-]+)?life\b|\blifetime\s+cover/gi;
 const NO_COVER_ON = /\bno\s+(?:further\s+)?cover(?:age)?\s+continues\b/gi;
 
 export function printedPolicyEnd(pages: { page: number; text: string }[]): PrintedEnd | null {
   const flat = pages.map((p) => p.text.replace(/\s+/g, " "));
-  if (flat.some((t) => STILL_ON.test(t.replace(NO_COVER_ON, " ")))) return null;
+  // A whole-life plan's name ("Kestrel Whole Life Classic") says nothing against its surrender or cancellation: there the
+  // whole-life words alone do not keep it on (TE2 round 144); every other "still on" word still does.
+  if (flat.some((t) => STILL_ON.test(t.replace(NO_COVER_ON, " ").replace(WHOLE_LIFE, " ")))) return null;
+  const wholeLifeOnly = flat.some((t) => STILL_ON.test(t.replace(NO_COVER_ON, " ")));
   // A page headed for a rider or an add-on is about that part, whatever its sentence calls it.
   const heading = (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
   if (heading.some((l) => PART.test(l))) return null;
   // Lines are cut apart (a heading or a "Policy No.:" line is never part of a sentence), except a line wrapped mid-sentence.
   const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
   const found: string[] = [];
-  let matured = false, cancelled = false;
+  let matured = false, cancelled = false, surrendered = false;
   for (const sentence of sentences) {
-    const c = CANCELLED.exec(sentence);
-    const m = ENDED.exec(sentence) ?? PAID.exec(sentence) ?? c;
+    const c = CANCELLED.exec(sentence), sur = SURRENDERED.exec(sentence);
+    // On a page whose only "still on" words are a whole-life name, only a cancellation or surrender ends it.
+    const m = (wholeLifeOnly ? null : ENDED.exec(sentence) ?? PAID.exec(sentence)) ?? c ?? sur;
     if (!m) continue;
     const before = sentence.slice(0, m.index).trim();
     // The policy (or its maturity payout) is the subject: nothing before it but a lead-in ending in "that", a comma or a
@@ -67,9 +78,10 @@ export function printedPolicyEnd(pages: { page: number; text: string }[]): Print
     found.push(sentence);
     if (/matur/i.test(m[0])) matured = true;
     if (m === c) cancelled = true;
+    if (m === sur) { cancelled = true; surrendered = true; }
   }
-  return found.length ? { sentences: [...new Set(found)], matured, ...(cancelled ? { cancelled: true } : {}) } : null;
+  return found.length ? { sentences: [...new Set(found)], matured, ...(cancelled ? { cancelled: true } : {}), ...(surrendered ? { surrendered: true } : {}) } : null;
 }
 
 /** For SQL: pages worth reading with printedPolicyEnd (a cheap first pass; the rule above decides). */
-export const PRINTED_END_SQL = "(policy|plan|contract)[[:space:]]+(has[[:space:]]+|had[[:space:]]+|was[[:space:]]+|is[[:space:]]+now[[:space:]]+)?(now[[:space:]]+)?(been[[:space:]]+)?(fully[[:space:]]+)?(ended|matured)|maturity[[:space:]]+(payout|pay-?out|benefit|value|proceeds|amount|sum|claim)|(policy|plan|contract)[[:space:]]+(was|has[[:space:]]+(now[[:space:]]+)?been|had[[:space:]]+been|is[[:space:]]+now|is)[[:space:]]+(cancell?ed|voided|rescinded)";
+export const PRINTED_END_SQL = "(policy|plan|contract)[[:space:]]+(has[[:space:]]+|had[[:space:]]+|was[[:space:]]+|is[[:space:]]+now[[:space:]]+)?(now[[:space:]]+)?(been[[:space:]]+)?(fully[[:space:]]+)?(ended|matured)|maturity[[:space:]]+(payout|pay-?out|benefit|value|proceeds|amount|sum|claim)|(policy|plan|contract)[[:space:]]+(was|has[[:space:]]+(now[[:space:]]+)?been|had[[:space:]]+been|is[[:space:]]+now|is)[[:space:]]+(cancell?ed|voided|rescinded)|(policy|plan|contract)[[:space:]]+(was|has[[:space:]]+(now[[:space:]]+)?been|had[[:space:]]+been)[[:space:]]+(fully[[:space:]]+)?surrendered";

@@ -327,6 +327,37 @@ async function main() {
       await pool.query(`DELETE FROM policies WHERE id=$1`, [letter]);
     }
   });
+  await test("E2b the insurer's letter saying a whole-life-named policy was surrendered ends it: Home and Premiums leave it out, said as surrendered (TE2 round 144 A1/A2)", async () => {
+    asUser(ownerA);
+    const letter = id("f9900000", 92);
+    assert.equal(byName((await dates(A, jane)).policies, "Bluewater Term Life")?.state, "until", "before the letter: in force to 2061");
+    await pool.query(`INSERT INTO policies(id,account_id,family_member_id,policy_number,processing_status,original_filename,storage_key,file_hash,quarantine_status,document_role)
+      VALUES($1,$2,$3,'BW-2002','ready','Letter.pdf','k',$4,'scan_clean','insurer_letter')`, [letter, A, jane, "sha256:" + letter]);
+    await pool.query(`INSERT INTO policy_members(policy_id,family_member_id,account_id) VALUES($1,$2,$3)`, [letter, jane, A]);
+    // The plan's own name holds "Whole Life": that is no word that the policy goes on.
+    await pool.query(`INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)`, [A, letter,
+      "Bluewater General\nCONFIRMATION OF SURRENDER\nPolicy Number: BW-2002 (Bluewater Whole Life Classic)\nDear Jane Doe,\nYour policy was surrendered on 02/11/2026.\nCash value paid: S$7,812.40\nAll cover under this policy has ended. No further premiums are payable."]);
+    const rec = await pool.query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,period_start)
+      VALUES($1,$2,$3,'Bluewater General','Bluewater Term Life','BW-2002',980,'SGD','annual','2025-06-30') RETURNING id`, [A, life, jane]);
+    try {
+      const after = byName((await dates(A, jane)).policies, "Bluewater Term Life") as unknown as { state: string; endedPrinted?: { sentences: string[]; cancelled?: boolean; surrendered?: boolean } };
+      assert.equal(after.state, "ended", JSON.stringify(after));
+      assert.equal(after.endedPrinted?.surrendered, true);
+      const { notRenewedDocumentIds } = await import("@/lib/policies/policy-dates-load");
+      assert.ok((await notRenewedDocumentIds(A, jane)).has(life), "Home's cover lines leave it out");
+      const { summarisePremiums } = await import("@/lib/policies/premium-summary");
+      const s = await summarisePremiums(A, { id: jane, display_name: "Jane Doe", preferred_name: null, relationship: "self" }, undefined, {});
+      assert.ok(!s.items.some((i) => i.product_name === "Bluewater Term Life"), JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
+      assert.match(JSON.stringify(s), /Bluewater Term Life[^"]*the insurer's letter says it was surrendered/, JSON.stringify(s));
+      const { uploadCanHelp } = await import("@/lib/policies/left-out-upload");
+      assert.equal(uploadCanHelp(0, 0, [{ why: "surrendered" }]), false);
+    } finally {
+      await pool.query(`DELETE FROM premium_records WHERE id=$1`, [(rec.rows[0] as { id: string }).id]);
+      await pool.query(`DELETE FROM policy_pages WHERE policy_id=$1`, [letter]);
+      await pool.query(`DELETE FROM policy_members WHERE policy_id=$1`, [letter]);
+      await pool.query(`DELETE FROM policies WHERE id=$1`, [letter]);
+    }
+  });
   await test("E3 the same cancelled sentence on a policy wording (not a letter) leaves the in-force policy as it is (Critic, PR 1311)", async () => {
     asUser(ownerA);
     const wording = id("f9900000", 92);
