@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { lapseNoticeOf, reinstatedSince } from "@/lib/policies/lapse-notice";
+import { lapseNoticeOf, reinstatedSince, coverGoesOn, lapseNoticeSentence } from "@/lib/policies/lapse-notice";
 import { lapseNoticeLine, lapseWarningLine, printedDayShown } from "@/lib/policies/lapse-notice-line";
 
 let passed = 0;
@@ -128,6 +128,28 @@ t("an opening clause's own \"not\" does not hide the offer after its comma (TE2 
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, true, s);
   for (const s of ["If you have not paid, you cannot apply to reinstate it.", "Unless paid, no one can apply to reinstate it.", "You have not paid, so you may apply to reinstate it.", "While reinstatement may be possible for some plans, this policy cannot be reinstated.", "Although reinstatement is possible in some cases, it is not available for this plan.", "If reinstatement is possible, we will write to you.", "As the premium was not paid, you can no longer reinstate it.", "You may still not reinstate it."])
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, false, s);
+});
+t("a notice that says cover goes on never ends the policy; an offer or a missed payment is not that (Critic on #1363)", () => {
+  const on = (x: string) => coverGoesOn([{ page: 1, text: "NOTICE\nPolicy Number: GY-118204\nYour policy lapsed on 15 August 2026.\n" + x }]);
+  for (const x of ["We have since received your payment and your policy is now in force.", "It was converted to a reduced paid-up policy.", "It continues as extended term insurance until 2030.",
+    "Your paid-up cover of S$10,000 continues.", "Premiums resumed in 2021.", "Your policy has been reinstated.", "Your payment has now been received.", "We received your premium on 20 August 2026.", "The policy is back in force.", "Cover remains in force for the basic plan.", "An automatic premium loan has kept your policy active.", "The policy was reinstated.", "Cover has been restored.",
+    // TE2 and the Critic on #1363, the other direction: a stated fact beside a look-ahead, and more ways to say it.
+    "Your policy has since been reinstated and will continue on the same terms.", "Your policy has been reinstated without any change to your premium.",
+    "The policy remains in force under the automatic premium loan; you must repay the loan to avoid a future lapse.", "Your death cover remains in place at a reduced amount.", "You are still covered for death until 2030.",
+    "Your policy is active.", "Reinstatement of your policy was completed on 1 September 2026.", "Your policy now provides a reduced sum assured of S$20,000."])
+    assert.equal(on(x), true, x);
+  for (const x of ["You may apply to reinstate it within 3 years.", "It is no longer in force.", "We have not received your payment.", "The premium was not received by the due date.", "Reinstatement is subject to our approval.",
+    "No benefit is payable from that date.", "We have not yet received your premium.", "Please contact us to apply for reinstatement.", "No cover continues after that date.", "No further cover continues.",
+    // TE2 on #1363: offers and conditions are no facts.
+    "The policy may be reinstated within 2 years of the lapse date, subject to evidence of health.", "To have your policy reinstated, please complete the form.", "To keep your cover, you must pay S$212.40 by 31/12/2026.",
+    "If payment is received within 30 days, cover will be restored.", "Premiums cannot be resumed without a reinstatement application.", "Interest continues to accrue on your outstanding policy loan.",
+    "No benefits are payable while the policy is lapsed.", "This policy has no paid-up value.", "The cash value will be used to keep your cover.", "Has your policy been reinstated?",
+    "Your cover has not been reinstated.", "Your policy is no longer in force and has not been restored.", "Your application to have the policy reinstated was declined.", "Cover was not resumed.",
+    "Once the policy has been reinstated, cover continues.", "Your policy is no longer active.", "The policy isn't in force again until payment is made."])
+    assert.equal(on(x), false, x);
+  // A question is never the sentence that ends a policy.
+  assert.equal(lapseNoticeSentence([{ page: 1, text: "Has your policy lapsed on 15 August 2026?\nContact us." }], "15 August 2026"), null);
+  assert.equal(lapseNoticeSentence([{ page: 1, text: "Your policy lapsed on 15 August 2026." }], "15 August 2026"), "Your policy lapsed on 15 August 2026.");
 });
 t("Home says an insurer's grace-period warning: the date to pay by, as printed, never an amount (TE2 round 146 #1)", () => {
   assert.equal(lapseWarningLine("Kestrel Term 20", "14/01/2027"), "Kestrel Term 20 lapses on 14 Jan 2027 unless the unpaid premium is paid, as printed in the insurer's notice.");

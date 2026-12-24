@@ -96,6 +96,39 @@ export function reinstatedSince(pages: { page: number; text: string }[], lapsed:
   }));
 }
 
+/** The notice's own sentence saying the policy lapsed or ended on the date it prints, to quote on Home's policy row; null
+ * when no one sentence of at most 240 characters holds both. Pure. */
+export function lapseNoticeSentence(pages: { page: number; text: string }[], printed: string): string | null {
+  const on = printed.replace(/\s+/g, " ").trim();
+  const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim());
+  return sentences.find((x) => x.length <= 240 && !x.endsWith("?") && x.includes(on) && /\b(?:lapsed|terminated|surrendered|cancell?ed)\b/i.test(x) && /\b(?:policy|plan|contract|cover(?:age)?|status)\b/i.test(x)) ?? null;
+}
+
+/** The notice itself says cover goes on after the lapse it prints: back in force, payment since received, converted to
+ * paid-up or extended term cover, premiums resumed, reinstated (with or without a date), each stated as a fact in its own sentence. Such a notice still shows its
+ * line on Home, but never ends the policy: the household still has cover, reduced or not (Critic on #1363). An offer
+ * ("you may reinstate", "no longer in force", "we have not received your payment") is not that. Pure. */
+const COVER_GOES_ON = [
+  /\b(?:now|again|back|still)\s+in\s+force\b|\bin\s+force\s+(?:again|once\s+more)\b|\b(?:remains?|continues?|stays?|kept)\s+in\s+force\b/i,
+  /(?<!\bno\s)(?<!\bwithout\s(?:a\s|any\s)?)\bpaid[\s-]*up\b|\bextended\s+term\b|\bconverted\b|\bcontinues\s+(?:as|in|to\s+(?:be|cover|protect|apply))\b|(?<!\bno\s(?:further\s|more\s)?)\b(?:cover(?:age)?|policy|plan|protection|insurance)\s+(?:of\s+\S+\s+)?(?:still\s+)?continues\b/i,
+  /\b(?:premiums?|payments?|cover(?:age)?|policy|plan)\s+(?:was\s+|were\s+|has\s+been\s+|have\s+been\s+)?resumed\b|\b(?:was|were|been|is\s+now|are\s+now|now)\s+(?:reinstated|restored|revived)\b/i,
+  /(?<!\bnot\s)(?<!\bnot\syet\s)(?<!\bnever\s)\breceived\s+(?:your|the|a|full)\s+(?:outstanding\s+|overdue\s+)?(?:payment|premium)\b|\bsince\s+received\b|\b(?:payment|premium)\s+(?:has\s+(?:now\s+|since\s+)?been|was)\s+received\b/i,
+  /\b(?:kept|keeps|remains?|stays?|is\s+still)\s+(?:your\s+|the\s+)?(?:policy\s+|cover(?:age)?\s+|plan\s+)?active\b/i,
+];
+/** A sentence that sets a condition states no fact anywhere in it ("If payment is received within 30 days, cover will be
+ * restored", "Once the policy has been reinstated, cover continues"). */
+const CONDITION = /\b(?:if|once|when|whenever|unless|provided|upon|after|as\s+soon\s+as|in\s+the\s+event|should\s+(?:you|the|your|we))\b|\?\s*$/i;
+/** A clause that offers, asks, denies or looks ahead states no fact itself: "may be reinstated within 2 years", "To have
+ * your policy reinstated", "has not been restored", "you must repay the loan" (TE2 on #1363, both directions: the offer
+ * must still end the policy; "has since been reinstated and will continue" must not). Judged clause by clause. */
+const NO_FACT_CLAUSE = /\b(?:may|might|can|cannot|could|would|will|shall|must|should|need(?:s|ed)?\s+to|ha(?:s|ve)\s+to|to\s+(?:have|keep|get|make|reinstate|restore|revive|resume|continue)|in\s+order\s+to|please|apply|application|subject\s+to|not|never|no\s+longer|declined|refused|rejected|unable)\b|\bcan['’]t\b|n['’]t\b/i;
+const MORE_FACTS = /\b(?:remains?|is|are|stays?)\s+(?:still\s+|now\s+)?(?:in\s+place|active)\b|\bstill\s+covered\b|\bnow\s+provides\b|\breinstatement\b[^.]{0,40}\b(?:was|has\s+been|is)\s+(?:completed|approved|accepted)\b/i;
+export function coverGoesOn(pages: { page: number; text: string }[]): boolean {
+  const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim());
+  return sentences.some((x) => !CONDITION.test(x) && x.split(/[,;:]|\s(?:and|but|however|although|though|while|so)\s/i)
+    .some((clause) => !NO_FACT_CLAUSE.test(clause) && (COVER_GOES_ON.some((re) => re.test(clause)) || MORE_FACTS.test(clause))));
+}
+
 import type { LapseNotice, LapseNoticeDoc } from "@/lib/policies/lapse-notice-line";
 export type { LapseNotice, LapseNoticeDoc };
 
@@ -113,7 +146,11 @@ export async function lapseNoticesFor(accountId: string, familyMemberId: string)
     [accountId, docs.rows.map((d) => d.id)]);
   const notices = docs.rows.flatMap((d) => {
     const notice = lapseNoticeOf(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text ?? "" })));
-    return notice ? [{ ...d, ...notice }] : [];
+    if (!notice) return [];
+    const mine = pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text ?? "" }));
+    // The sentence is what ends the policy on Home and Premiums (policy-dates-load.ts): none when the notice says cover goes on.
+    const sentence = coverGoesOn(mine) ? null : lapseNoticeSentence(mine, notice.printed);
+    return [{ ...d, ...notice, ...(sentence ? { sentence } : {}) }];
   });
   // A later paper of theirs for the same policy (its printed number, and its insurer when both print one) that says it was
   // reinstated undoes the notice, whatever role it was read as (TE2 round 139 #2: a "Confirmation of Reinstatement" stored
