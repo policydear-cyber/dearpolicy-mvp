@@ -197,11 +197,20 @@ async function main() {
     const w = { subtype: "Widget", fieldType: "Tx", fieldValue: "S$300,000", rect: [280, 502, 500, 516], defaultAppearanceData: { fontSize: 9 } };
     assert.equal(formFieldItems([w], [{ x: 72, y: 500, w: 80, text: "TPD Benefit:" }, { x: 72, y: 524, w: 80, text: "Death Benefit:" }])[0].stored[5], 500);
     const tall = { subtype: "Widget", fieldType: "Tx", fieldValue: "S$30.00", rect: [100, 300, 116, 420] };
+    // A box taller than wide: beside one line of the page it stands on that line; beside several it keeps its own place.
     const alone = formFieldItems([tall])[0].stored[5];
-    assert.equal(formFieldItems([tall], [{ x: 40, y: 303, w: 40, text: "Premium" }])[0].stored[5], alone);
+    assert.equal(formFieldItems([tall], [{ x: 40, y: 400, w: 40, text: "Sum Assured:" }, { x: 40, y: 260, w: 40, text: "Premium:" }])[0].stored[5], 400);
+    assert.equal(formFieldItems([tall], [{ x: 40, y: 400, w: 40, text: "Row one" }, { x: 40, y: 360, w: 40, text: "Row two" }, { x: 40, y: 320, w: 40, text: "Row three" }])[0].stored[5], alone);
     // A box marked as turned but lying along the line stands on its label's line like any other (TE2 on #1361).
     const turned = { subtype: "Widget", fieldType: "Tx", fieldValue: "S$640,000", rect: [100, 500, 300, 518], rotation: 90 };
     assert.equal(formFieldItems([turned], [{ x: 40, y: 504, w: 50, text: "Sum Assured:" }])[0].stored[5], 504);
+    // Words printed across the box's own width, just under it, are another row: the value is not set on their line.
+    const under = { subtype: "Widget", fieldType: "Tx", fieldValue: "100000.50", rect: [100, 491, 150, 499] };
+    const own = formFieldItems([under])[0].stored[5];
+    assert.equal(formFieldItems([under], [{ x: 100, y: 500, w: 20, text: "L000" }, { x: 100, y: 490, w: 20, text: "L001" }])[0].stored[5], own);
+    // Where the page's rows put another row's words on the value's own line, the value starts clear of them.
+    const clear = formFieldItems([under], [{ x: 100, y: own + 1, w: 20, text: "L001" }])[0];
+    assert.ok(clear.stored[4] >= 100 + 20 + 8, "never read as one token with the words printed there");
     // A line through the box comes before one just under its foot.
     const tight = { subtype: "Widget", fieldType: "Tx", fieldValue: "100000.50", rect: [100, 500, 300, 508] };
     assert.equal(formFieldItems([tight], [{ x: 40, y: 502, w: 30, text: "L001" }, { x: 40, y: 497.5, w: 30, text: "L002" }])[0].stored[5], 502);

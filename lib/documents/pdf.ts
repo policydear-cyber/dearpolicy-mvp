@@ -154,16 +154,29 @@ export function formFieldItems(annotations: unknown[], printed: readonly Printed
     // The line the box stands on: page text whose own line runs through the box (its label, the next column), also when
     // the box starts a little above that line's foot. A box taller than wide runs up the page:
     // no line of the page is its line, and it keeps its own place (Test engineer: a turned table lost four amounts).
-    // Only the box's shape says so: a box marked as turned but lying along the line still stands on its label's line
-    // (Test engineer: marked /R 90 beside "Sum Assured:", its value left the label).
-    const sideways = height > x2 - x1;
-    const nearest = (low: number) => words.filter((t) => t.y >= low && t.y <= y2 - size * 0.3).sort((p, q) => Math.abs(p.y - guess) - Math.abs(q.y - guess))[0];
+    // Text beside the box, never over or under it: a line printed across the box's own width is another row's words,
+    // and a value set on it was glued to them (Test engineer 2: "L00100000.50" on a tightly set page).
+    const besideBox = words.filter((t) => t.x + Math.max(t.w ?? 0, 0) <= x1 + 1 || t.x >= x2 - 1);
+    const nearest = (low: number) => besideBox.filter((t) => t.y >= low && t.y <= y2 - size * 0.3).sort((p, q) => Math.abs(p.y - guess) - Math.abs(q.y - guess))[0];
+    // A box taller than wide runs up the page. With one line of the page beside it, that is its line ("Sum Assured:"
+    // beside a turned box); beside several lines (a table on a turned page) no one line is its own and it keeps its place.
+    const tall = height > x2 - x1;
+    const through = tall ? besideBox.filter((t) => t.y >= y1 - 1 && t.y <= y2) : [];
+    const oneLine = through.length > 0 && through.every((t) => Math.abs(t.y - through[0].y) <= 2);
     // A line that runs through the box comes first; one just under the box's foot only when none does, so on a tightly
     // set page a value is never moved to the row below.
-    const beside = lines.length === 1 && !sideways ? nearest(y1 - 1) ?? nearest(y1 - size * 0.7) : undefined;
+    const beside = lines.length !== 1 ? undefined : tall ? (oneLine ? through[0] : undefined) : nearest(y1 - 1) ?? nearest(y1 - size * 0.7);
     lines.forEach((text, index) => {
       const y = lines.length > 1 ? y2 - size * 1.2 * (index + 1) : beside ? beside.y : guess;
-      out.push({ text, stored: [1, 0, 0, 1, lines.length > 1 ? x1 + 2 : afterHint, y], w: Math.min(x2 - x1, text.length * size * 0.5) });
+      let x = lines.length > 1 ? x1 + 2 : afterHint;
+      // Page text that the page's rows would put on this same line, printed where the value starts (another row's label
+      // on a tightly set page): the value starts clear of it, so the two are never read as one token ("L0010" + "0000.50").
+      const row = (at: number) => Math.round(at / 4) * 4;
+      for (const t of words) {
+        const end = t.x + Math.max(t.w ?? 0, 0);
+        if (row(t.y) === row(y) && t.x <= x + 1 && end > x - 8) x = Math.max(x, end + 8);
+      }
+      out.push({ text, stored: [1, 0, 0, 1, x, y], w: Math.min(x2 - x1, text.length * size * 0.5) });
     });
   }
   return out;
