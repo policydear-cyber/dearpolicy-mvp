@@ -458,6 +458,40 @@ const TWO_COLUMN_LABEL=/^(?:benefits?|items?|features?|description|cover(?:age)?
 const TWO_COLUMN_VALUE=/^(?:limits?|amounts?|benefits?|sum (?:insured|assured)|values?|details?|coverage|maximum(?: limit)?|limit of liability|what we pay)$/i;
 /** Headings of a column of benefit NAMES. A person's name, a plan, a tier or a value heading never is one. */
 const LABEL_HEADING=/^(?:(?:type\s+of\s+)?benefits?(?:\s+(?:type|name|description|details))?|(?:schedule|table|summary)\s+of\s+benefits|items?|features?|descriptions?|cover(?:age)?(?:\s+type)?|type\s+of\s+cover(?:age)?|particulars|benefit\s*\(.*\))$/i;
+/** A second table printed straight under the first, with no line between them ("Benefit | Plan A | Plan B" and its
+ * rows, then "Insured person | Cover | Sum insured" and its rows). Read as rows of the first table, each person's sum
+ * insured took a plan name that is printed nowhere near it. The line at `at` heads a new table when it reads as a
+ * heading (three or more cells, no value) and either repeats the first heading's label cell, or a column changes kind
+ * under it: amounts above and words below, or words above and amounts below. A dash, an empty cell and a row of words
+ * alone ("Ward type | Private | Class A") change nothing, so the table goes on. */
+function headsNextTable(lines:PageLine[],head:number,at:number,header:string[]){
+  const cellsOf=(index:number)=>lines[index].rawCells??lines[index].cells;
+  const candidate=cellsOf(at);
+  if(candidate.filter(Boolean).length<3||candidate.some(cell=>cell&&valueLike(cell)))return false;
+  const below:string[][]=[];
+  for(let k=at+1;k<lines.length;k++){
+    const cells=cellsOf(k);
+    if(cells.length<2||cells.length>candidate.length||cells.filter(Boolean).length<2)break;
+    if(!cells.some(cell=>cell&&valueLike(cell)))break;
+    below.push(cells);
+  }
+  if(!below.length)return false;
+  const same=(a:string,b:string)=>a.replace(/\s+/g," ").trim().toLowerCase()===b.replace(/\s+/g," ").trim().toLowerCase();
+  const labelCol=header.findIndex(Boolean);
+  if(labelCol>=0&&candidate[labelCol]&&same(candidate[labelCol],header[labelCol]))return true;
+  const above=Array.from({length:at-head-1},(_,k)=>cellsOf(head+1+k));
+  const kind=(rows:string[][],col:number)=>{
+    const filled=rows.map(cells=>(cells[col]??"").trim()).filter(cell=>cell&&!/^[-\u2013\u2014]$/.test(cell));
+    const valued=filled.filter(valueLike).length;
+    if(!filled.length)return null;
+    return valued*2>filled.length?"amounts":valued===0?"words":null;
+  };
+  for(let col=1;col<Math.max(header.length,candidate.length);col++){
+    const before=kind(above,col),after=kind(below,col);
+    if(before&&after&&before!==after)return true;
+  }
+  return false;
+}
 type TableShape={header:string[];labelCol:number;rowNumberCol:number;valueCols:number[];from:number;to:number};
 /** Finds tables: a heading line of three or more cells with no amount in it,
  * followed by rows with the same number of column slots, at least one of
@@ -477,6 +511,7 @@ function findTables(lines:PageLine[]):TableShape[]{
       const cells=lines[j].rawCells??lines[j].cells;
       if(cells.length<2||cells.length>head.length)break;
       if(cells.filter(Boolean).length<2)break;
+      if(j>i+1&&headsNextTable(lines,i,j,head))break;
       j++;
     }
     if(j-i<2)continue;
