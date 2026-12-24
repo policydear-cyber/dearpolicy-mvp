@@ -24,7 +24,7 @@ import { uploadedFor } from "@/lib/policies/uploaded-for";
 import { waitingForPerson } from "@/lib/home/waiting-for-person";
 import { useLockedUploads } from "@/components/unread-uploads";
 
-type Member={id:string;display_name:string;preferred_name?:string|null;relationship:string;policy_count:number;cover_count?:number;application_count?:number};
+type Member={id:string;display_name:string;preferred_name?:string|null;relationship:string;under_18?:boolean;policy_count:number;cover_count?:number;application_count?:number};
 type Coverage={category:string;status:"covered"|"on_file"|"not_covered";startsText?:string;reviewRequired:boolean;amount:number|null;displayAmount:string|null;currency:string|null;count:number;policyNames:string[];sources?:string[];derived:boolean;parts?:TilePart[]|null;known?:KnownSum|null;planNote?:string|null;jointNote?:string|null;gapNote?:string|null;onFileDocuments?:string[]};
 type TilePart={name:string;amount:number|null;currency:string|null;accelerates?:boolean;conditional?:boolean;period?:string|null;noFigure?:boolean};
 type KnownSum={amount:number;currency:string;without:string[];otherTile?:string[]};
@@ -141,7 +141,7 @@ export default function DashboardPage(){
     {/* When each policy ends, as printed; a passed date asks for proof of renewal (DC 19 Nov). */}
     {!loading&&!personEmpty&&returning&&<HomePolicyDates memberId={active?.id} onChanged={()=>void load(want.current,true)}/>}
    </section>
-   {!data?.error&&<HomeAsk memberId={active?.id} name={name} viewerIsPerson={role==="owner"&&active?.relationship==="self"} kinds={covered.map(c=>c.category)} noDocuments={personEmpty||(!covered.length&&active?.cover_count===0)}/>}
+   {!data?.error&&<HomeAsk memberId={active?.id} name={name} viewerIsPerson={role==="owner"&&active?.relationship==="self"} kinds={covered.map(c=>c.category)} under18={active?.under_18===true} noDocuments={personEmpty||(!covered.length&&active?.cover_count===0)}/>}
   </div>
   {/* Not for a member: choosing whose a document is is the owner's task, and a card they cannot act on is noise (TE2 round 42 #5). */}
   {!!data&&!!unclaimedHere.length&&role!=="member"&&<section className="section unclaimed-panel" id="whose-documents"><div className="section-heading"><div><Titled icon="person"><h2>Whose {unclaimedHere.length===1?"document is this":"documents are these"}?</h2></Titled></div></div>
