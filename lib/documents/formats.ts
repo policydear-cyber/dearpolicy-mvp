@@ -282,6 +282,9 @@ export async function imageToPdf(bytes: Uint8Array, format: SupportedUploadForma
     const embedded = await pdf.embedPng(png);
     const page = pdf.addPage([embedded.width, embedded.height]);
     page.drawImage(embedded, { x: 0, y: 0, width: embedded.width, height: embedded.height });
+    // Written into the PDF now, so this page's decoded pixels are let go before the next page is opened. Held until
+    // save(), a 100-page fax took 1.6 GB (Test engineer on #1368: 247 MB with this line, same output).
+    await embedded.embed();
   }
   return pdf.save();
 }

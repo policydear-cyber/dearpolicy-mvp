@@ -3,18 +3,18 @@
  * than is read from one image file is refused whole, with the reason and the way round it; it is never read in part.
  *   npm run -s documents:long-scan-pages-test */
 import assert from "node:assert/strict";
-import { PDFDocument } from "pdf-lib";
+import { PDFDict, PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
 
 let passed = 0; const failures: string[] = [];
 async function test(name: string, fn: () => unknown) {
   try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); }
 }
 
-async function tiff(pages: number, width = 240, height = 320): Promise<Uint8Array> {
+async function tiff(pages: number, width = 240, height = 320, first = 0): Promise<Uint8Array> {
   const sharp = (await import("sharp")).default;
   const frame = (i: number) => sharp({ create: { width, height, channels: 3, background: { r: 255, g: 255, b: 255 } } })
     .composite([{ input: Buffer.from(`<svg width="${width}" height="${height}"><rect x="20" y="${20 + (i % 12) * 20}" width="${40 + (i % 7) * 20}" height="10"/></svg>`) }]).png().toBuffer();
-  const frames = await Promise.all(Array.from({ length: pages }, (_, i) => frame(i)));
+  const frames = await Promise.all(Array.from({ length: pages }, (_, i) => frame(first + i)));
   return new Uint8Array(await (frames.length === 1 ? sharp(frames[0]) : sharp(frames, { join: { animated: true } })).tiff({ compression: "lzw" }).toBuffer());
 }
 
@@ -51,6 +51,20 @@ async function main() {
     assert.equal(await pagesOf(await tiff(1), { maxBytes: 10 }), 1);
     const png = new Uint8Array(await sharp({ create: { width: 300, height: 300, channels: 3, background: "#fff" } }).png().toBuffer());
     assert.equal((await PDFDocument.load(await imageToPdf(png, "png", { maxBytes: 10, maxPages: 0 }))).getPageCount(), 1);
+  });
+  await test("L7 page N of the scan is page N of what is read: no page moved or repeated (Test engineer)", async () => {
+    const pictures = async (bytes: Uint8Array) => {
+      const pdf = await PDFDocument.load(await imageToPdf(bytes, "tiff"));
+      return pdf.getPages().map((page) => {
+        const objects = page.node.Resources()!.lookup(PDFName.of("XObject"), PDFDict);
+        const stream = pdf.context.lookup(objects.values()[0]);
+        assert.ok(stream instanceof PDFRawStream);
+        return Buffer.from(stream.contents).toString("base64");
+      });
+    };
+    const whole = await pictures(await tiff(25));
+    assert.equal(new Set(whole).size, 25, "every page is its own picture");
+    for (const n of [0, 13, 21, 24]) assert.equal(whole[n], (await pictures(await tiff(1, 240, 320, n)))[0], `page ${n + 1}`);
   });
   await test("L6 the refusal has its own card and chat words: why, and a step that can work (never 'Try reading it again')", () => {
     assert.ok(USER_ACTIONABLE_PROCESSING_ERRORS.has(SCAN_TOO_LONG_MESSAGE));
