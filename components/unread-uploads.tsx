@@ -1,10 +1,25 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { waitsForPassword } from "@/lib/documents/upload-problems";
 import { mayPrintPremium } from "@/lib/documents/paper-kinds";
 import { stillReadingUpload } from "@/lib/documents/still-reading-upload";
 export { stillReadingUploadsLine, readingPremiumLine } from "@/lib/documents/still-reading-upload";
+
+// How many of the unread uploads only wait for their PDF password, kept beside the count the hooks below return, so
+// UnreadUploadsLine can say "couldn't be read" for broken files without every page passing it on. Set from the same
+// document list and before the count, so the line never shows one wording and then the other. undefined until a list arrived.
+let lockedUnread: number | undefined;
+const lockedListeners = new Set<() => void>();
+function setLockedUnread(policies: { processing_status?: string; processing_error?: string | null }[]): void {
+  const next = policies.filter((p) => p.processing_status === "failed" && waitsForPassword({ processing_status: "failed", processing_error: p.processing_error ?? null })).length;
+  if (next === lockedUnread) return;
+  lockedUnread = next;
+  lockedListeners.forEach((l) => l());
+}
+function useLockedUnread(): number | undefined {
+  return useSyncExternalStore((l) => { lockedListeners.add(l); return () => { lockedListeners.delete(l); }; }, () => lockedUnread, () => undefined);
+}
 
 /** How many of the household's uploads finished without being read (a blank scan, a locked PDF waiting for its
  * password): processing_status "failed" in the document list, the same rule Ask's empty screen uses. undefined while
@@ -21,9 +36,10 @@ export function useUnreadUploads(enabled: boolean, opts?: { noneRead?: boolean }
     // A list that never arrives counts as unreadable after 10 seconds, so a page waiting on it shows what it said before.
     fetch("/api/policies", { cache: "no-store", ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(10000) } : {}) })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { policies?: { processing_status?: string }[] } | null) => {
+      .then((d: { policies?: { processing_status?: string; processing_error?: string | null }[] } | null) => {
         if (!live) return;
         if (!d?.policies) { setCount(null); return; }
+        setLockedUnread(d.policies);
         setCount(noneRead && d.policies.some((p) => p.processing_status === "ready") ? 0 : d.policies.filter((p) => p.processing_status === "failed").length);
       })
       .catch(() => { if (live) setCount(null); });
@@ -45,6 +61,7 @@ export function useUploadCounts(enabled: boolean): { unread: number; read: numbe
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { policies?: { processing_status?: string; processing_stalled?: boolean; document_role?: string | null; processing_error?: string | null }[] } | null) => {
         if (!live) return;
+        if (d?.policies) setLockedUnread(d.policies);
         // locked: unread ones that only wait for their PDF password, so a page can say the rest couldn't be read (TE2 round 142 #1).
         setCounts(d?.policies ? { unread: d.policies.filter((p) => p.processing_status === "failed").length, locked: d.policies.filter((p) => p.processing_status === "failed" && waitsForPassword({ processing_status: "failed", processing_error: p.processing_error ?? null })).length, read: d.policies.filter((p) => p.processing_status === "ready" && mayPrintPremium(p.document_role)).length, reading: d.policies.filter(stillReadingUpload).length } : null);
       })
@@ -74,9 +91,18 @@ export function noPremiumConfirmedLine(read: number, unread: number, member: boo
  * 15 Dec). Home and Ask say the same. */
 // A member can't upload or unlock anything, so their line says whose uploads they are and who acts on them
 // (new-household score round 7: members were told nothing had been uploaded).
+// When none of them only waits for its PDF password the line says "couldn't be read", as Documents and Premiums do
+// (notReadWords); until that is known, or while one waits for a password, "hasn't been read yet".
 export function UnreadUploadsLine({ count, member = false }: { count: number; member?: boolean }) {
-  if (member) return <span className="unread-uploads-line" data-testid="unread-uploads-line">{count === 1 ? "The household’s upload hasn’t been read yet" : `${count} of the household’s uploads haven’t been read yet`}, so nothing shows here. The household owner can see what to do for {count === 1 ? "it" : "each one"} on Documents. <Link className="text-link" href="/policies">Open Documents</Link></span>;
-  return <span className="unread-uploads-line" data-testid="unread-uploads-line">{count === 1 ? "Your upload hasn’t been read yet" : `${count} of your uploads haven’t been read yet`}, so nothing shows here. Documents shows what to do for {count === 1 ? "it" : "each one"}. <Link className="text-link" href="/policies">Open Documents</Link></span>;
+  const locked = useLockedUnread();
+  return <span className="unread-uploads-line" data-testid="unread-uploads-line">{unreadUploadsWords(count, member, locked ?? count)}, so nothing shows here. {member ? <>The household owner can see what to do for {count === 1 ? "it" : "each one"} on Documents.</> : <>Documents shows what to do for {count === 1 ? "it" : "each one"}.</>} <Link className="text-link" href="/policies">Open Documents</Link></span>;
+}
+
+/** "Your upload hasn't been read yet" / "2 of the household's uploads couldn't be read": the opening of UnreadUploadsLine. */
+export function unreadUploadsWords(count: number, member: boolean, locked: number): string {
+  const whose = member ? "the household’s" : "your";
+  const first = count === 1 ? `${whose} upload` : `${count} of ${whose} uploads`;
+  return `${first[0].toUpperCase()}${first.slice(1)} ${notReadWords(count, locked)}`;
 }
 
 /** The ids of the household's uploads that wait for their PDF password (lib/documents/upload-problems.ts waitsForPassword,
