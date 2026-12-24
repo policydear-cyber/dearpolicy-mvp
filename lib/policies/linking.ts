@@ -219,9 +219,11 @@ export async function linkRelatedReferenceDocuments(accountId: string, policyId:
     `INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence)
      SELECT x.policy_id,x.family_member_id,$1,'scheme_reference_match',x.confidence
        FROM unnest($2::uuid[],$3::uuid[],$4::numeric[]) AS x(policy_id,family_member_id,confidence)
-     ON CONFLICT(policy_id,family_member_id) DO UPDATE SET source='scheme_reference_match',confidence=EXCLUDED.confidence
-       -- a person the household ticked stays ticked (the picker hides matching-wording links)
-       WHERE policy_members.source<>'user_declared'`,
+     ON CONFLICT(policy_id,family_member_id) DO UPDATE SET confidence=EXCLUDED.confidence
+       -- A match by plan never replaces a link of another kind: the household's tick, the reading's printed name, or the
+       -- person the paper was uploaded for (TE2 on #1338: a lapse notice uploaded for its person, whose schedule was on
+       -- file, became a plan match, so Home never said it had lapsed). It only refreshes an earlier plan match.
+       WHERE policy_members.source='scheme_reference_match'`,
     [accountId, keep.map((k) => k.policy_id), keep.map((k) => k.family_member_id), keep.map((k) => Number(k.confidence))],
   );
 }
