@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { noPremiumConfirmedLine, notReadWords } from "@/components/unread-uploads";
+import { noPremiumConfirmedLine, notReadWords, unreadUploadsWords } from "@/components/unread-uploads";
 import { laterPremiumOnlyLine, noPremiumInDocumentsLine, readButNoDatesLine } from "@/lib/format/read-no-dates";
 import { CORRESPONDENCE_ROLES, NO_PREMIUM_ROLES, PAYMENT_PAPER_ROLES, REFERENCE_PAPER_ROLES, mayPrintPolicyDates, mayPrintPremium } from "@/lib/documents/paper-kinds";
 import { NON_COVER_ROLES, PAYMENT_ROLES } from "@/lib/documents/messy";
@@ -34,6 +34,16 @@ async function main() {
     assert.equal(notReadWords(1, 0), "couldn’t be read");
     assert.equal(notReadWords(1, 1), "hasn’t been read yet");
     assert.equal(notReadWords(3, 1), "haven’t been read yet");
+    // The empty Coverage, benefits, Premiums and Life stages line says the same of broken files.
+    assert.equal(unreadUploadsWords(1, false, 0), "Your upload couldn’t be read");
+    assert.equal(unreadUploadsWords(2, false, 0), "2 of your uploads couldn’t be read");
+    assert.equal(unreadUploadsWords(1, true, 0), "The household’s upload couldn’t be read");
+    assert.equal(unreadUploadsWords(3, true, 0), "3 of the household’s uploads couldn’t be read");
+    assert.equal(unreadUploadsWords(1, false, 1), "Your upload hasn’t been read yet");
+    assert.equal(unreadUploadsWords(2, true, 1), "2 of the household’s uploads haven’t been read yet", "one waiting for its password keeps 'haven't been read yet'");
+    const lineSource = readFileSync("components/unread-uploads.tsx", "utf8");
+    assert.ok(lineSource.includes("{unreadUploadsWords(count, member, locked ?? count)}"), "until the list says how many wait for a password, the line keeps 'hasn't been read yet'");
+    assert.ok(lineSource.indexOf("setLockedUnread(d.policies);") < lineSource.indexOf("setCount(noneRead"), "set before the count, so the line never swaps its wording");
     for (const line of [noPremiumConfirmedLine(4, 2, false), noPremiumConfirmedLine(4, 0, true)]) assert.doesNotMatch(line, /nothing shows here|Upload/);
   });
   await test("Life stages: a person whose read documents gave no dates", () => {
