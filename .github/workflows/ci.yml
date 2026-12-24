@@ -79,6 +79,8 @@ jobs:
 
       - name: Page check suite (rows wrapped or split by either reading are confirmed only word for word)
         run: npm run documents:layout-wrapped-labels-test
+      - name: Stacked tables (a second table never takes the first table's plan names)
+        run: npm run documents:stacked-tables-test
 
       - name: Shared policy note suites (who else is on a policy, whose a figure may be)
         run: npm run policies:shared-policy-test && npm run benefit-table:shared-cover-test && npm run benefit-table:rider-number-test && npm run home:round36-lines-test && npm run policies:member-empty-documents-test
