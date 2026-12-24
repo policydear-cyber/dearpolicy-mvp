@@ -232,6 +232,8 @@ jobs:
         run: npm run documents:premium-heading-test
       - name: A premium paid once says the period it is for
         run: npm run policies:one-off-period-test
+      - name: Upcoming premium replaces a counted one
+        run: npm run policies:upcoming-replaces-test
       - name: A locked or unreadable document with no known name is not listed as "Document."
         run: npm run documents:bare-name-test
       - name: Inflation-linked unit note

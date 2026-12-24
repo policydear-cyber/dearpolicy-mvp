@@ -72,7 +72,7 @@ async function main() {
         assert.deepEqual(s.items.map((i) => [i.amount, Math.round(i.annual)]), [[85, 1020]], JSON.stringify(s.items.map((i) => [i.amount, i.source_role])));
         assert.equal(Math.round(s.annual), 1020);
         assert.deepEqual((s.upcoming ?? []).map((i) => i.amount), [90]);
-        assert.ok(s.note && noteParts(s.note).some((p) => p.names === "Example CI Plan at S$90.00 a month from 1 February 2099" && /starts after today/.test(p.rest)), String(s.note));
+        assert.ok(s.note && noteParts(s.note).some((p) => p.names === "Example CI Plan at S$90.00 a month from 1 February 2099" && /^: it replaces the current premium from then\.$/.test(p.rest)), String(s.note));
         assert.deepEqual(s.missing, []);
       });
       await test(`chat's total is today's premium and names next year's with its start, bound to its page (${order})`, async () => {
