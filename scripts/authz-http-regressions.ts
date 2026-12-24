@@ -267,11 +267,25 @@ async function main() {
       assert.deepEqual(list.households.map((h: any) => [h.name, h.role]).sort(), [["Household A", "member"], ["Member Own Household", "owner"]]);
       assert.equal(list.activeHouseholdId, accountA);
 
+      // "Something on file" is an ACTIVE person or an ACTIVE document (Test engineer, PR 1367: neither half was pinned).
+      // A person who was deleted does not count: the family's household still opens.
+      const gone = "10000000-0000-4000-8000-00000000c002";
+      await db.query("INSERT INTO family_members(id,account_id,display_name,preferred_name,relationship,lifecycle_state) VALUES($1,$2,'Dan Deleted','Dan','self','soft_deleted')", [gone, ownEmpty]);
+      const deletedOnly = await (await getHousehold(requestFor("http://localhost/api/household"))).json();
+      assert.equal(deletedOnly.activeHouseholdId, accountA, "a deleted person is not something on file");
+      // A deleted document does not count either; a document on file does, even with no person shown.
+      await db.query("INSERT INTO policies(id,account_id,family_member_id,original_filename,storage_key,lifecycle_state) VALUES($1,$2,$3,'made-up.pdf','k/deleted','soft_deleted')", ["20000000-0000-4000-8000-00000000c001", ownEmpty, gone]);
+      assert.equal((await (await getHousehold(requestFor("http://localhost/api/household"))).json()).activeHouseholdId, accountA, "a deleted document is not something on file");
+      await db.query("INSERT INTO policies(id,account_id,family_member_id,original_filename,storage_key) VALUES($1,$2,$3,'made-up.pdf','k/active')", ["20000000-0000-4000-8000-00000000c002", ownEmpty, gone]);
+      assert.equal((await (await getHousehold(requestFor("http://localhost/api/household"))).json()).activeHouseholdId, ownEmpty, "a document on file counts: the oldest household with something opens");
+      await db.query("DELETE FROM policies WHERE account_id=$1", [ownEmpty]);
+
       // Once they add a person to their own household, both hold something: the oldest (their own) opens.
       await db.query("INSERT INTO family_members(id,account_id,display_name,preferred_name,relationship) VALUES($1,$2,'Carol Own-Household','Carol','self')", ["10000000-0000-4000-8000-00000000c001", ownEmpty]);
       const both = await (await getLedger(requestFor("http://localhost/api/ledger"))).json();
       assert.ok(both.family.some((p: any) => p.display_name === "Carol Own-Household"));
     } finally {
+      await db.query("DELETE FROM policies WHERE account_id=$1", [ownEmpty]);
       await db.query("DELETE FROM family_members WHERE account_id=$1", [ownEmpty]);
       await db.query("DELETE FROM household_members WHERE household_id=$1", [ownEmpty]);
       await db.query("DELETE FROM accounts WHERE id=$1", [ownEmpty]);

@@ -60,7 +60,8 @@ export async function resolveActiveMembership(userId: string, requestedHousehold
   if (memberships.length === 0) return null;
   const requested = requestedHouseholdId ? memberships.find((m) => m.householdId === requestedHouseholdId) : undefined;
   if (requested || memberships.length === 1) return requested ?? memberships[0];
-  // More than one household and none remembered: one extra read, only in this case. If it fails, the oldest, as before.
+  // More than one household and none remembered: one extra read, only in this case. If it fails, the rule runs with
+  // nothing known to be on file: the household they most recently joined as a member, else their oldest. Always one of their own.
   const withContent = await householdsWithContent(userId, memberships.map((m) => m.householdId), poolOverride).catch(() => new Set<string>());
   return defaultMembership(memberships, withContent);
 }
