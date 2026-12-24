@@ -307,6 +307,8 @@ jobs:
         run: npm run coverage:not-started-test
       - name: Home Death tile says a joint first-death policy pays once
         run: npm run coverage:joint-first-death-test
+      - name: A reinstated policy's Home tile repeats the window its letter prints as not covered
+        run: npm run coverage:reinstatement-gap-test
       - name: Home view (nothing on file, waiting documents, never not covered)
         run: npm run policies:home-view-test
       - name: Life stages
