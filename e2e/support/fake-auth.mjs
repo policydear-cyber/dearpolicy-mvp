@@ -23,6 +23,7 @@
  * email lives in this process's memory and disappears when it exits.
  *
  * Endpoints (GoTrue-compatible subset under /auth/v1):
+ *   PUT /user (change own password),
  *   POST /signup, GET /verify, POST /token?grant_type=password|pkce|refresh_token,
  *   GET /user, POST /logout, POST /recover,
  *   POST|GET /admin/users, GET|DELETE /admin/users/:id   (service key only)
@@ -281,6 +282,18 @@ const server = http.createServer((req, res) => {
       return send(res, 200, publicUser(r.user));
     }
 
+    // A signed-in person changing their own password (supabase.auth.updateUser), as GoTrue answers it.
+    if (route === "/user" && req.method === "PUT") {
+      const r = sessionFromAccess(req);
+      if (r.error) return authError(res, r.error === "user_not_found" ? 403 : 401, r.error, "Auth session missing!");
+      if (typeof body.password === "string") {
+        if (body.password.length < MIN_PASSWORD) return authError(res, 422, "weak_password", "Password should be at least 8 characters.");
+        if (passwordMatches(r.user, body.password)) return authError(res, 422, "same_password", "New password should be different from the old password.");
+        r.user.password_hash = createHash("sha256").update(`${r.user.email}\0${body.password}`).digest("hex");
+      }
+      return send(res, 200, publicUser(r.user));
+    }
+
     if (route === "/logout" && req.method === "POST") {
       const r = sessionFromAccess(req);
       if (!r.error) {
@@ -298,7 +311,15 @@ const server = http.createServer((req, res) => {
 
     if (route === "/recover" && req.method === "POST") {
       const email = String(body.email ?? "").trim().toLowerCase();
-      if (findByEmail(email)) outbox.push({ email, type: "recovery", at: new Date().toISOString(), link: `${PUBLIC_URL}/auth/v1/verify?type=recovery` });
+      const u = findByEmail(email);
+      if (u) {
+        // A real reset link: single use, bound to the PKCE challenge of the browser that asked, like the sign-up link above.
+        const token = b64url(randomBytes(18));
+        const redirectTo = url.searchParams.get("redirect_to") ?? "";
+        confirmTokens.set(token, { userId: u.id, challenge: body.code_challenge ?? null, method: body.code_challenge_method ?? null, redirectTo, used: false });
+        outbox.push({ email, type: "recovery", at: new Date().toISOString(),
+          link: `${PUBLIC_URL}/auth/v1/verify?token=${encodeURIComponent(token)}&type=recovery&redirect_to=${encodeURIComponent(redirectTo)}` });
+      }
       return send(res, 200, {});
     }
 

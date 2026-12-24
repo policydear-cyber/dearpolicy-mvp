@@ -401,6 +401,7 @@
     "household-export:cleanup": "node --import tsx scripts/household-export-cleanup.ts",
     "auth:email-link-test": "node --import tsx scripts/auth/email-link-test.ts",
     "auth:invite-return-test": "node --import tsx --test scripts/auth/invite-return-test.ts",
+    "auth:set-password-pass-test": "node --import tsx --test scripts/auth/set-password-pass-test.ts",
     "household:default-test": "node --import tsx --test scripts/household/default-household-test.ts",
     "auth:sign-out-scope-test": "node --import tsx scripts/auth/sign-out-scope-test.ts",
     "auth:signup-gate-test": "node --import tsx scripts/auth/signup-gate-test.ts",

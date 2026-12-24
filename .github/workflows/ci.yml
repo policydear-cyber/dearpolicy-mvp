@@ -863,6 +863,9 @@ jobs:
       - name: Invitation link survives sign-in and sign-up; pending invitations show their expiry
         run: npm run auth:invite-return-test
 
+      - name: Changing a password needs the current one unless an emailed link issued the pass
+        run: npm run auth:set-password-pass-test
+
       - name: An invited member with no remembered household opens the one they joined, not their own empty one
         run: npm run household:default-test
 
