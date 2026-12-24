@@ -251,8 +251,11 @@ export async function probeImageDecodes(bytes: Uint8Array, format: SupportedUplo
  * be cut to its first 20 with no word: the later pages' benefits were simply absent. Every page is read now, up to this
  * many; a longer scan is refused with the reason and the way round it, never read in part without saying so. */
 export const MAX_IMAGE_PAGES = 100;
-/** The most the pages may weigh together once prepared for reading, so one very long colour scan cannot exhaust memory. */
+/** The most the pages may weigh together once prepared for reading, so one very long colour scan cannot exhaust memory.
+ * Only a scan longer than ALWAYS_READ_PAGES is weighed: a scan of that many pages or fewer was always read whole,
+ * whatever it weighs, and still is (Critic #1368). */
 const MAX_IMAGE_BYTES = 200 * 1024 * 1024;
+const ALWAYS_READ_PAGES = 20;
 const MAX_IMAGE_DIMENSION = 2600; // px -- plenty for OCR, bounded for memory.
 
 /** Wraps one image upload (possibly multi-frame TIFF) into a PDF, one page
@@ -275,7 +278,7 @@ export async function imageToPdf(bytes: Uint8Array, format: SupportedUploadForma
       .png()
       .toBuffer();
     prepared += png.length;
-    if (frameCount > 1 && prepared > (limits.maxBytes ?? MAX_IMAGE_BYTES)) throw await tooLong();
+    if (frameCount > ALWAYS_READ_PAGES && prepared > (limits.maxBytes ?? MAX_IMAGE_BYTES)) throw await tooLong();
     const embedded = await pdf.embedPng(png);
     const page = pdf.addPage([embedded.width, embedded.height]);
     page.drawImage(embedded, { x: 0, y: 0, width: embedded.width, height: embedded.height });

@@ -43,7 +43,11 @@ async function main() {
     await assert.rejects(async () => imageToPdf(await tiff(MAX_IMAGE_PAGES + 1, 40, 40), "tiff"), (e) => e instanceof UserActionableProcessingError && e.message === SCAN_TOO_LONG_MESSAGE);
   });
   await test("L5 pages that weigh too much together are refused whole, never read in part; one heavy single photo is not refused", async () => {
-    await assert.rejects(() => imageToPdf(tiff7, "tiff", { maxBytes: 600 }), (e) => e instanceof UserActionableProcessingError && e.message === SCAN_TOO_LONG_MESSAGE);
+    await assert.rejects(async () => imageToPdf(await tiff(21), "tiff", { maxBytes: 600 }), (e) => e instanceof UserActionableProcessingError && e.message === SCAN_TOO_LONG_MESSAGE);
+    // A scan of 20 pages or fewer was always read whole, however heavy: it still is (Critic #1368).
+    assert.equal(await pagesOf(tiff7, { maxBytes: 600 }), 7);
+    assert.equal(await pagesOf(await tiff(12), { maxBytes: 10 }), 12);
+    assert.equal(await pagesOf(await tiff(20), { maxBytes: 10 }), 20);
     assert.equal(await pagesOf(await tiff(1), { maxBytes: 10 }), 1);
     const png = new Uint8Array(await sharp({ create: { width: 300, height: 300, channels: 3, background: "#fff" } }).png().toBuffer());
     assert.equal((await PDFDocument.load(await imageToPdf(png, "png", { maxBytes: 10, maxPages: 0 }))).getPageCount(), 1);
