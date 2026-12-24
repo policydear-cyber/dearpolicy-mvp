@@ -99,7 +99,7 @@ function LoginForm() {
             yet, so the page says they are invited and puts creating an account first. */}
         <h1>{inviteNext ? "You\u2019re invited" : "Welcome back"}</h1>
         {inviteNext
-          ? <p className="lead" data-testid="login-invited-lead">Sign in to join the household you were invited to. Use the email address your invitation was sent to.</p>
+          ? <p className="lead" data-testid="login-invited-lead">Sign in or create an account to join the household you were invited to. Use the email address your invitation was sent to.</p>
           : <p className="lead">Sign in to see your family&rsquo;s policies and ask about them.</p>}
       </div>
       {inviteNext ? <p className="auth-links invited-new" data-testid="login-invited-new">New to DearPolicy? <Link className="button secondary" href={`/signup?next=${encodeURIComponent(inviteNext)}`}>Create an account</Link></p> : null}

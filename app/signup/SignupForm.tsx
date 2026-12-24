@@ -125,6 +125,9 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
             {error}
           </div>
         ) : null}
+        {/* An invitation that has expired, or was sent to another address, can't be used here, and this form asks for no
+            household details: the way to an account of their own is one tap away (Critic 2, PR 1371). */}
+        {error && inviteNext ? <p className="auth-links" data-testid="signup-without-invitation"><a href="/signup">Create an account without this invitation</a></p> : null}
         {notice ? (
           <div className="alert" role="status">
             {notice}
