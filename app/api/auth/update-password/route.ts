@@ -3,6 +3,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireCurrentUser, UnauthenticatedError, type SessionUser } from "@/lib/auth/session";
 import { currentPasswordIsRight, CURRENT_PASSWORD_WRONG_MESSAGE } from "@/lib/auth/current-password";
 
+import { createDbRateLimiter } from "@/lib/http/db-rate-limit";
+
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "authenticated" as const;
 
@@ -17,6 +19,9 @@ export const ROUTE_AUTH = "authenticated" as const;
  * Account settings sends `currentPassword` as well; it is then checked first
  * (lib/auth/current-password.ts) and a wrong one changes nothing. A recovery
  * session has no current password to give, so the field stays optional here. */
+// Guesses at the current password, per signed-in person (the Auth service only sees the server's address).
+const currentPasswordAttempts = createDbRateLimiter({ name: "current-password", windowMs: 15 * 60 * 1000, max: 10 });
+
 export async function POST(request: Request) {
   let user: SessionUser;
   try {
@@ -35,6 +40,13 @@ export async function POST(request: Request) {
   }
 
   if (body.currentPassword !== undefined) {
+    const attempt = await currentPasswordAttempts.attempt(user.id);
+    if (!attempt.allowed) {
+      return NextResponse.json(
+        { error: "Too many attempts. Try again later." },
+        { status: 429, headers: { "Retry-After": String(Math.ceil(attempt.retryAfterMs / 1000)) } },
+      );
+    }
     const current = typeof body.currentPassword === "string" ? body.currentPassword : "";
     if (!user.email || !(await currentPasswordIsRight(user.email, current))) {
       return NextResponse.json({ error: CURRENT_PASSWORD_WRONG_MESSAGE }, { status: 400 });

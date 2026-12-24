@@ -174,6 +174,7 @@ test.describe("a signed-in person changes their password from Account settings",
     await signIn.getByRole("link", { name: "Change password" }).click();
     await page.waitForURL((u) => u.pathname === "/update-password");
     await expect(page.getByTestId("update-password-back")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Change your password");
 
     // Without the current password nothing can be saved; a wrong one changes nothing.
     await page.locator("#up-password").fill(second);
@@ -207,6 +208,26 @@ test.describe("a signed-in person changes their password from Account settings",
     await page.locator("#dp-password").fill(first);
     await clickSignInOnce(page);
     await expect(page.locator(".alert.error")).toContainText("Incorrect email or password.");
+    await page.locator("#dp-password").fill(second);
+    await clickSignInOnce(page);
+    await expectSignedInAt(page, "/");
+
+    // Guessing the current password through the route stops: wrong guesses are refused, then limited (10 in 15 minutes
+    // per person, 3 used above), and the password is still the one they chose.
+    const statuses = await page.evaluate(async (guess) => {
+      const seen: number[] = [];
+      for (let i = 0; i < 9; i++) {
+        const r = await fetch("/api/auth/update-password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: guess + "-new", currentPassword: guess + i }) });
+        seen.push(r.status);
+      }
+      return seen;
+    }, first);
+    expect(statuses.slice(0, 7)).toEqual([400, 400, 400, 400, 400, 400, 400]);
+    expect(statuses.slice(7)).toEqual([429, 429]);
+    await context.clearCookies();
+    await page.goto("/login");
+    await waitInteractive(page);
+    await page.locator("#dp-email").fill(email);
     await page.locator("#dp-password").fill(second);
     await clickSignInOnce(page);
     await expectSignedInAt(page, "/");

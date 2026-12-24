@@ -49,7 +49,7 @@ export default function UpdatePasswordPage() {
 
   return (
     <div className="page" style={{ maxWidth: 420, paddingTop: 96 }}>
-      <div className="folder-face"><span className="folder-tab" aria-hidden="true">Your family&rsquo;s policies</span><h1>Set a new password</h1></div>
+      <div className="folder-face"><span className="folder-tab" aria-hidden="true">Your family&rsquo;s policies</span><h1>{fromSettings ? "Change your password" : "Set a new password"}</h1></div>
       <form onSubmit={submit} className="field">
         {fromSettings && (
           <>
