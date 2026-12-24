@@ -52,6 +52,9 @@ test("the part paid from MediSave is said under the row, only when the document'
   assert.equal(medisaveLine({ medisaveAnnual: 600, annual: 1104, currency: "SGD", currencyStated: true }), "MediSave pays S$600 of the S$1,104 a year.", "two whole figures in one style (TE2 round 127 #1)");
   assert.equal(medisaveLine({ medisaveAnnual: 600, annual: 900, currency: "SGD", currencyStated: true }), "MediSave pays S$600 of the S$900 a year.");
   assert.equal(medisaveLine({ medisaveAnnual: 600.4, annual: 1104, currency: "SGD", currencyStated: true }), "MediSave pays S$600.40 of the S$1,104.00 a year.", "real cents kept, and the figure beside them shows its cents");
+  assert.equal(medisaveLine({ medisaveAnnual: 1850, annual: 1850, currency: "SGD", currencyStated: true }), "All of the S$1,850 a year is paid from MediSave.", "all MediSave (TE2 round 129 #3)");
+  assert.equal(medisaveLine({ medisaveAnnual: 612, annual: 612, currency: "SGD", currencyStated: true }), "All of the S$612 a year is paid from MediSave.");
+  assert.equal(medisaveLine({ medisaveAnnual: 1850, annual: 1850.5, currency: "SGD", currencyStated: true }), "MediSave pays S$1,850.00 of the S$1,850.50 a year.", "not all of it, one money style");
   assert.equal(medisaveLine({ medisaveAnnual: null, annual: 100, currency: "SGD", currencyStated: true }), null);
   assert.equal(medisaveLine({ medisaveAnnual: 0, annual: 100, currency: "SGD", currencyStated: true }), null);
   // A bare "$" is no currency: no figure is said.

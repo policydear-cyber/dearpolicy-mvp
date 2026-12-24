@@ -232,6 +232,8 @@ jobs:
         run: npm run documents:premium-heading-test
       - name: A premium paid once says the period it is for
         run: npm run policies:one-off-period-test
+      - name: Folder offer names a renewal notice or endorsement by its kind
+        run: npm run policies:folder-offer-test
       - name: Upcoming premium replaces a counted one
         run: npm run policies:upcoming-replaces-test
       - name: A locked or unreadable document with no known name is not listed as "Document."
@@ -262,6 +264,8 @@ jobs:
         run: npm run documents:payroll-receipt-label-test
       - name: A benefit row opening with an insured person and their relationship names that person
         run: npm run documents:relation-row-person-test
+      - name: A pet a policy covers is never one of its insured people
+        run: npm run documents:non-person-insured-test
       - name: Portuguese, Spanish and German period labels and joins (Início/Fim de vigência, a, até, hasta, bis) are read; Vencimento is never an expiry
         run: npm run documents:date-labels-other-languages-test
       - name: A birth, issue, waiting-period, paid-to or customer-since date in any language is never the policy's start or end

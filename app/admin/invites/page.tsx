@@ -36,41 +36,39 @@ export default async function AdminInvitesPage() {
 
           <section className="admin-panel admin-invite-panel" aria-labelledby="add-h">
             <header className="admin-panel-head"><h2 id="add-h">Invite someone</h2><CopyLink url={SIGNUP_URL} /></header>
-            {!view.stored && <p className="admin-unavailable" role="status">The invite list isn&rsquo;t set up in the database yet, so invites can&rsquo;t be added here. Addresses in Vercel still work.</p>}
-            <AddInviteForm disabled={!view.stored} />
+            <AddInviteForm disabled={false} />
             <p className="admin-note">DearPolicy doesn&rsquo;t email them. Send them the sign-up link yourself; they must sign up with the invited address.</p>
           </section>
 
-          {view.stored && (
-            <section className="section" aria-labelledby="list-h">
-              <div className="section-heading"><h2 id="list-h">Invited</h2><span className="admin-count">{plural(current.length, "invite")}</span></div>
-              <div className="admin-panel admin-table-panel"><div className="admin-table-scroll"><table className="admin-table admin-invite-table" data-testid="admin-invite-list">
-                <thead><tr><th>Invited</th>{knowsSignups && <th>Signed up?</th>}<th><span className="sr-only">Actions</span></th></tr></thead>
-                <tbody>
-                  {current.map((i) => (
-                    <tr key={i.entry}>
-                      <td className="admin-email">{i.domain ? <>Everyone at <b>{i.entry.slice(1)}</b></> : i.entry}<span className="admin-sub">Invited {when(i.addedAt)}</span></td>
-                      {knowsSignups && <td className="admin-signed">
-                        {i.accounts == null ? <span className="muted">Can&rsquo;t tell</span>
-                          : i.domain ? (i.accounts ? <span className="admin-flag good">{plural(i.accounts, "account")}</span> : <span className="admin-flag info">No one yet</span>)
-                          : i.householdId ? <Link className="admin-row-link" href={`/admin/households/${i.householdId}`}>Yes · {shortId(i.householdId)}</Link>
-                          : i.accounts ? <span className="admin-flag good">Yes</span> : <span className="admin-flag info">Not yet</span>}
-                      </td>}
-                      <td><RemoveInviteButton entry={i.entry} /></td>
-                    </tr>
-                  ))}
-                  {!current.length && <tr><td colSpan={knowsSignups ? 3 : 2} className="admin-empty-row">No one is invited here yet.</td></tr>}
-                </tbody>
-              </table></div></div>
-              <p className="admin-note">Removing an invite stops a new sign-up. Someone who already has an account keeps it; delete the account to remove them.</p>
-              {removed.length > 0 && (
-                <details className="admin-chart-table">
-                  <summary>Removed ({removed.length})</summary>
-                  <table className="admin-table"><tbody>{removed.map((i) => <tr key={i.entry}><td className="admin-email">{i.entry}</td><td>Removed {when(i.removedAt)}</td></tr>)}</tbody></table>
-                </details>
-              )}
-            </section>
-          )}
+          <section className="section" aria-labelledby="list-h">
+            <div className="section-heading"><h2 id="list-h">Invited</h2><span className="admin-count">{plural(view.activeTotal, "invite")}</span></div>
+            <div className="admin-panel admin-table-panel"><div className="admin-table-scroll"><table className="admin-table admin-invite-table" data-testid="admin-invite-list">
+              <thead><tr><th>Invited</th>{knowsSignups && <th>Signed up?</th>}<th><span className="sr-only">Actions</span></th></tr></thead>
+              <tbody>
+                {current.map((i) => (
+                  <tr key={i.entry}>
+                    <td className="admin-email">{i.domain ? <>Everyone at <b>{i.entry.slice(1)}</b></> : i.entry}<span className="admin-sub">Invited {when(i.addedAt)}</span></td>
+                    {knowsSignups && <td className="admin-signed">
+                      {i.accounts == null ? <span className="muted">Can&rsquo;t tell</span>
+                        : i.domain ? (i.accounts ? <span className="admin-flag good">{plural(i.accounts, "account")}</span> : <span className="admin-flag info">No one yet</span>)
+                        : i.householdId ? <Link className="admin-row-link" href={`/admin/households/${i.householdId}`}>Yes · {shortId(i.householdId)}</Link>
+                        : i.accounts ? <span className="admin-flag good">Yes</span> : <span className="admin-flag info">Not yet</span>}
+                    </td>}
+                    <td><RemoveInviteButton entry={i.entry} /></td>
+                  </tr>
+                ))}
+                {!current.length && <tr><td colSpan={knowsSignups ? 3 : 2} className="admin-empty-row">No one is invited here yet.</td></tr>}
+              </tbody>
+            </table></div></div>
+            {view.activeTotal > current.length && <p className="admin-note">Showing the newest {current.length.toLocaleString("en-GB")}. Everyone on the list can sign up.</p>}
+            <p className="admin-note">Removing an invite stops a new sign-up. Someone who already has an account keeps it; delete the account to remove them.</p>
+            {removed.length > 0 && (
+              <details className="admin-chart-table">
+                <summary>Removed ({removed.length})</summary>
+                <table className="admin-table"><tbody>{removed.map((i) => <tr key={i.entry}><td className="admin-email">{i.entry}</td><td>Removed {when(i.removedAt)}</td></tr>)}</tbody></table>
+              </details>
+            )}
+          </section>
 
           <section className="section" aria-labelledby="vercel-h">
             <div className="section-heading"><h2 id="vercel-h">Also invited in Vercel</h2><span className="admin-count">{plural(view.vercelEntries.length, "entry", "entries")}</span></div>

@@ -104,5 +104,12 @@ test("a note's read-again step is the owner's: a member reads who can act; the n
   assert.equal(stepBesideLink("One of Ann’s documents was not fully read, so cover in it may be missing here. Documents shows which and what to do.", false), "One of Ann’s documents was not fully read, so cover in it may be missing here. The household owner can see which and what to do on Documents.");
 });
 
+test("an animal's policy says why its cover is nobody's own, never \"couldn't find the page\" (TE2 on #1331)", () => {
+  const pet = "This document insures an animal, not a person, so its cover is not shown as anyone's own. It was kept with the profile it was uploaded to";
+  assert.deepEqual(reviewNotes(pet).map((n) => n.key), ["animal"]);
+  assert.ok(!reviewNotes(pet).some((n) => /couldn.t find the page/.test(n.what)));
+  assert.deepEqual(reviewNotes("2 coverage items could not be source-verified; " + pet).map((n) => n.key), ["source", "animal"]);
+});
+
 if (failures.length) { console.error(failures.join("\n")); console.error(`review-note: ${passed} passed, ${failures.length} failed`); process.exit(1); }
 console.log(`review-note: ${passed} passed`);

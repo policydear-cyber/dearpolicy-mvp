@@ -27,6 +27,8 @@ export function medisaveLine(item: { medisaveAnnual?: number | null; annual: num
   // Both figures in one style: two whole amounts drop the cents together, so a sentence never reads "S$600.00 of the
   // S$1,104" (TE2 round 127 #1). A real cent amount is always kept.
   const shown = oneStyle([m, item.annual], item.currency);
+  // MediSave pays all of it: said plainly, as on the person's line, not "S$1,850 of the S$1,850" (TE2 round 129 #3).
+  if (Math.abs(m - item.annual) < 0.005) return `All of the ${shown(item.annual)} a year is paid from MediSave.`;
   return `MediSave pays ${shown(m)} of the ${shown(item.annual)} a year.`;
 }
 

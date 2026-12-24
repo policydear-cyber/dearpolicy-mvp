@@ -25,6 +25,7 @@ import { deletePolicyPassages, indexPolicyPassages, pineconeEnabled } from "@/li
 import { buildCodeOnlyExtraction, extractPolicyStructure, detectHighConfidenceReferenceRole, type PolicyExtraction } from "@/lib/ai/extract-policy";
 import { REFERENCE_ROLES, deterministicDocumentRole, formNameExact, documentAuthority, looksLikeActualPersonName, printedDocumentRole, roleOnReread, sanitizePolicyExtraction } from "@/lib/documents/intelligence";
 import { factCheckExtraction, personPrinted } from "@/lib/documents/fact-check";
+import { nonPersonInsured } from "@/lib/documents/non-person-insured";
 import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { familyMembersForAccount, findFamilyMatchWithKind, householdNameMatches, onlyTheirWords, linkRelatedReferenceDocuments, preferHouseholdMatch, printedCurrencyCode, syncInsuredPersonToMember } from "@/lib/policies/linking";
@@ -171,14 +172,29 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
   const ofWhich = !pair && base != null ? (ownLines.map((l) => l.match(/\bof which\s+(?:S\$|SGD)\s?(\d[\d,]*(?:\.\d{1,2})?)[^0-9$]{0,30}?\b(?:from|by|via|using|through)\s+medisave\b/i) ?? l.match(ofWhichFirst)).find(Boolean)
     ?? (baseLine >= 0 && !cashes.length && medisaves.length === 1 ? lines[baseLine].match(bracketed) : null)) : null;
   const ofWhichM = ofWhich ? Number(ofWhich[1].replace(/,/g, "")) : null;
-  // "Paid in full from your MediSave Account" printed with no figure, within two lines of the premium's own figure: MediSave
-  // pays all of it (TE2 round 90 #1). Only with no other MediSave or cash part printed.
+  // MediSave named as what pays the premium, with no figure of its own, on the premium's own line or the line right after it:
+  // "Paid in full from your MediSave Account" (TE2 round 90 #1), "paid from the policyholder's MediSave", "Payable by
+  // MediSave", "Deducted from your MediSave Account" (TE2 round 132 #1). With nothing else named as paying (no cash, no
+  // part, no limit), MediSave pays all of it. Only with no other MediSave or cash part printed.
   const baseAt = base == null ? -1 : lines.findIndex((l) => figure(l) === base);
-  const inFull = !pair && !ofWhich && base != null && baseAt >= 0 && !medisaves.length && !cashes.length
+  // The premium's own line naming MediSave as its payer reads as one MediSave part of the same figure ("S$180.00 per year, paid
+  // in full from MediSave"): that is this case, not a second part.
+  const inFull = !pair && !ofWhich && base != null && baseAt >= 0 && !cashes.length
+    && (!medisaves.length || (medisaves.length === 1 && medisaves[0].at === baseAt && Math.abs(medisaves[0].v - base) < 0.005))
     // On the premium's own line or the line right after it, naming no rider, other person or other plan, with no other
     // premium figure printed beside it (Critic on PR 1241: "Rider paid in full from MediSave" under the basic premium).
-    && [lines[baseAt], lines[baseAt + 1] ?? ""].some((l) => /\b(?:paid|payable|deducted)\s+(?:in\s+full\s+|fully\s+)(?:from|by|via|using)\s+(?:your\s+|the\s+[\w'’ ]{0,30}?)?medisave\b/i.test(l)
+    && [lines[baseAt], lines[baseAt + 1] ?? ""].some((l, i) => /\b(?:paid|payable|deducted|charged)\s+(?:in\s+full\s+|fully\s+|wholly\s+|entirely\s+)?(?:from|by|via|using|through|to)\s+(?:(?:your|his|her|their|the)\s+)?(?:[\w'’ ]{0,30}?['’]s?\s+)?medisave\b/i.test(l)
       && !/\b(?:may|can|could|if|when|unless|option\w*|choose|elect\w*)\b/i.test(l)
+      // Another payer or only a share: "MediSave and cash", "partly", "up to", "withdrawal limit", "balance".
+      && !/\b(?:cash|cheque|giro|card|and\/or|or|partly|partially|part|portion|balance|up\s+to|limit|limits|withdrawal|excess|top-?up|remaining|rest)\b/i.test(l)
+      // A refusal ("Not payable by MediSave", "is not allowed", "(declined)") is the reverse of MediSave paying it (Critic on #1323).
+      && !/\b(?:not|no|never|cannot|can['’]t|unable|ineligible|disallowed|allowed|declined|rejected|refused|excluded)\b/i.test(l)
+      // A condition or a time limit after the payer words ("to the extent available", "where sufficient", "for the first year")
+      // makes it a share at most. Only the words from the payer on: "S$180.00 per year, paid from MediSave" is still all of it.
+      && !/\b(?:extent|sufficient|insufficient|available|availability|where|wherever|subject|shortfall|until|only|first|years?|thereafter|initially|except|provided|pending|renewals?|this|month|request|upon|(?:in|for|during)\s+20\d\d)\b/i.test(l.slice(Math.max(0, l.search(/\b(?:paid|payable|deducted|charged)\b/i))))
+      // The line after the premium says only who pays, nothing of its own before the payer words: "Premium for MediShield Life
+      // paid by MediSave" names one component's premium, not this one (TE2 LOW on #1323).
+      && (i === 0 || !l.slice(0, Math.max(0, l.search(/\b(?:paid|payable|deducted|charged)\b/i))).replace(/\b(?:the|this|your|annual|yearly|premiums?|is|are|to|be|will)\b|[^\p{L}\p{N}]/giu, "").trim())
       && !/\b(?:riders?|spouse|husband|wife|partner|dependants?|child(?:ren)?|son|daughter|parents?|plan\s+[A-Z0-9]|supplementary|add-?on)\b/i.test(l)
       && (l === lines[baseAt] || figure(l) == null))
     && !lines.slice(Math.max(0, baseAt - 2), baseAt + 3).some((l, k) => k !== Math.min(2, baseAt) && /\bpremium\b/i.test(l) && figure(l) != null && figure(l) !== base);
@@ -324,6 +340,14 @@ export function currentPremiumBasis(extraction: Pick<PolicyExtraction, "document
   return null;
 }
 const RENEWAL_ROLES = new Set(["renewal_statement"]);
+/** The household's own pet policy (every insured an animal): its premium is read as a personal policy's, but only from the
+ * household's own kinds of paper with a policy number printed. A pet plan's brochure, illustration, wording or quote
+ * ("Estimated premium S$396.00") never sets a premium (Critic on #1331). */
+const OWN_PET_PAPER_ROLES = new Set(["personal_schedule", "certificate", "endorsement"]);
+export function premiumBasisFor(extraction: Parameters<typeof currentPremiumBasis>[0], printedText: string, matchedMembers: string[], petOnly: boolean) {
+  const ownPet = petOnly && OWN_PET_PAPER_ROLES.has(extraction.documentRole ?? "") && !!extraction.policyNumber?.trim();
+  return currentPremiumBasis(ownPet ? { ...extraction, personalCoverageConfirmed: true } : extraction, printedText, matchedMembers);
+}
 /** The start written on a current-premium record. A renewal notice's premium always carries its printed start. Any other
  * basis carries it only while it is still to come (Singapore's today): a renewal notice read as personal proof prints next
  * year's premium, which must never count as today's (TE2 round 101: "New premium from 01/02/2027: S$612.00" counted now,
@@ -1027,7 +1051,11 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // The reading named people, and none of them is printed in the document:
     // nobody is linked by name. Like a reading that could not finish, the
     // document stays with the profile it was uploaded to, for review.
-    const namedNobodyPrinted = raw.insuredPeople.some((p) => looksLikeActualPersonName(p.name)) && extraction.insuredPeople.length === 0
+    // Every insured the reading named is an animal (a pet policy): no person is insured, so no one's cover is written, but the
+    // document stays with the person it was uploaded for and its premium is theirs to pay (TE2 round 136 #1, TE2 on #1331).
+    const petText = pages.map((p) => p.text).join("\n");
+    const petOnly = raw.insuredPeople.length > 0 && extraction.insuredPeople.length === 0 && raw.insuredPeople.every((p) => nonPersonInsured(p.name, petText));
+    const namedNobodyPrinted = !petOnly && raw.insuredPeople.some((p) => looksLikeActualPersonName(p.name)) && extraction.insuredPeople.length === 0
       && !REFERENCE_ROLES.has(extraction.documentRole ?? "");
     // Deterministic cross-check of names against the household: when exactly
     // one family member's full name is printed in the document, that is who
@@ -1077,7 +1105,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // Terms only: a wording, summary, guide or rider paper (the roles chat reads as terms, inventory.ts referenceRoles). A
     // brochure, illustration, claim form or welcome letter is no terms paper and is not kept with the person this way (Critic LOW).
     const termsNamingNobody = referenceRoles.has(extraction.documentRole ?? "") && extraction.insuredPeople.length === 0;
-    if (args.linkUploadMember && (isPaymentDocument || noCover || readInPart || termsNamingNobody || (namedNobodyPrinted && !linkedByPrintedName)) && !extraction.personalCoverageConfirmed) {
+    if (args.linkUploadMember && (isPaymentDocument || noCover || readInPart || termsNamingNobody || petOnly || (namedNobodyPrinted && !linkedByPrintedName)) && !extraction.personalCoverageConfirmed) {
       const { notExcludedClause } = await import("@/lib/policies/member-exclusions");
       await query(
         `INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence)
@@ -1210,9 +1238,10 @@ export async function processPolicy(args: ProcessPolicyArgs) {
         );
       }
     }
-    const premiumBasis = currentPremiumBasis(extraction, printedText, matchedIds);
+    // A pet policy's premium is read as a personal policy's, for the person it was uploaded for.
+    const premiumBasis = premiumBasisFor(extraction, printedText, matchedIds, petOnly);
     if (premiumBasis && extraction.premium.amount != null) {
-      const target = matchedIds.length === 1 ? matchedIds[0] : null;
+      const target = matchedIds.length === 1 ? matchedIds[0] : petOnly && args.linkUploadMember ? args.familyMemberId : null;
       // Round 15: the printed total, its MediSave / cash split, and each rider's own premium (printedPremiumTable).
       const table = printedCurrencyCode(extraction.premium.currency) === "SGD" ? printedPremiumTable(printedText, extraction.premium.amount) : { total: null, split: null, riders: [] };
       if (table.total != null) extraction.premium.amount = table.total;
@@ -1263,7 +1292,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     const uncheckable = Math.max(0, unverifiedPrinted - indexUnits.length);
     const unmatched = detected.filter((d) => !d.matchedMemberId && !dismissed.has(nameKey(d.name))).length;
     const unchecked = pages.filter((p) => p.unchecked).map((p) => p.pageNumber), partChecked = pages.filter((p) => p.partChecked).map((p) => p.pageNumber);
-    const needsReview = Boolean((extraction.personalCoverageConfirmed && (unmatched > 0 || unverifiedPrinted > 0 || uploadProfileLinks.length > 0)) || namedNobodyPrinted || unchecked.length || partChecked.length);
+    const needsReview = Boolean((extraction.personalCoverageConfirmed && (unmatched > 0 || unverifiedPrinted > 0 || uploadProfileLinks.length > 0)) || namedNobodyPrinted || petOnly || unchecked.length || partChecked.length);
     const reasons = [
       unmatched ? `${unmatched} named insured ${unmatched === 1 ? "person is" : "people are"} not linked to a family profile` : null,
       uploadProfileLinks.length ? `The name on this document does not match a family profile, so it was linked to the profile it was uploaded to: ${uploadProfileLinks.join("; ")}. Check this is the right person` : null,
@@ -1272,6 +1301,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       partChecked.length ? `Some amounts on ${partChecked.length === 1 ? "page" : "pages"} ${partChecked.join(", ")} could not be checked against the page image` : null,
       namedNobodyPrinted ? (linkedByPrintedName ? "The people this document was read as covering are not named in it; it was linked to the one family member whose name it prints. Check this is the right person"
         : "The people this document was read as covering are not named in it, so it was kept with the profile it was uploaded to. Check this is the right person") : null,
+      petOnly ? "This document insures an animal, not a person, so its cover is not shown as anyone's own. It was kept with the profile it was uploaded to" : null,
     ].filter(Boolean).join("; ");
     await query(`UPDATE policies SET needs_review=$1,review_reason=$2 WHERE id=$3 AND account_id=$4`, [needsReview, reasons || null, args.policyId, args.accountId]);
 
