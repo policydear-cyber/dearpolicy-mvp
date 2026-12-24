@@ -19,8 +19,8 @@ test("anyone else by name, with no 'I'", () => {
 
 test("Home passes who is asking: the owner on their own (self) person only", () => {
   const page = readFileSync("app/page.tsx", "utf8");
-  assert.match(page, /<HomeAsk memberId=\{active\?\.id\} name=\{name\} viewerIsPerson=\{role==="owner"&&active\?\.relationship==="self"\} kinds=\{covered\.map\(c=>c\.category\)\} noDocuments=\{personEmpty\|\|\(!covered\.length&&active\?\.cover_count===0\)\}\/>/);
-  assert.match(readFileSync("components/home-attention.tsx", "utf8"), /const examples = noDocuments \? \[\] : askExamples\(name, viewerIsPerson, kinds\);/);
+  assert.match(page, /<HomeAsk memberId=\{active\?\.id\} name=\{name\} viewerIsPerson=\{role==="owner"&&active\?\.relationship==="self"\} kinds=\{covered\.map\(c=>c\.category\)\} under18=\{active\?\.under_18===true\} noDocuments=\{personEmpty\|\|\(!covered\.length&&active\?\.cover_count===0\)\}\/>/);
+  assert.match(readFileSync("components/home-attention.tsx", "utf8"), /const examples = noDocuments \? \[\] : askExamples\(name, viewerIsPerson, kinds, under18\);/);
 });
 
 test("examples come from the kinds of cover held, never one the person doesn't have (value audit, 16 Dec)", () => {
@@ -45,7 +45,7 @@ test("examples come from the kinds of cover held, never one the person doesn't h
 
 test("a person with no document on file gets no example questions (TE2 round 49 #6)", () => {
   const c = readFileSync("components/home-attention.tsx", "utf8");
-  assert.match(c, /const examples = noDocuments \? \[\] : askExamples\(name, viewerIsPerson, kinds\);/);
+  assert.match(c, /const examples = noDocuments \? \[\] : askExamples\(name, viewerIsPerson, kinds, under18\);/);
   assert.match(c, /\{examples\.length > 0 && <ul className="home-ask-examples"/);
 });
 
@@ -73,4 +73,15 @@ test("Home names the person shown by the name they go by (TE2 round 100 #4: \"Mu
   assert.match(home, /const name=active\?\(active\.preferred_name\?\.trim\(\)\|\|active\.display_name\):null;/);
   assert.match(readFileSync("lib/family/opening-person.ts", "utf8"), /SELECT f\.id,f\.display_name,f\.preferred_name,f\.relationship,/);
   assert.match(home, /<b>\{m\.display_name\}<\/b>/, "the person picker keeps the full name");
+});
+
+test("no death or disability example for someone under 18 by date of birth (TE2 round 132 #2)", () => {
+  const kinds = ["Death", "Total Permanent Disability", "Personal Accident"];
+  assert.deepEqual(askExamples("Noah", false, kinds, true), ["What can Noah claim for a broken arm?"]);
+  assert.deepEqual(askExamples("Noah", false, ["Death"], true), ["What does Noah’s cover pay for?"], "only death cover: the general question");
+  assert.deepEqual(askExamples("Noah", false, kinds), ["What does Noah’s cover pay on death?", "What does Noah get if unable to work again?", "What can Noah claim for a broken arm?"], "no date of birth: nothing held back");
+  const sql = readFileSync("lib/family/opening-person.ts", "utf8");
+  assert.match(sql, /\(f\.date_of_birth IS NOT NULL AND f\.date_of_birth > current_date - interval '18 years'\) AS under_18/);
+  assert.match(readFileSync("app/page.tsx", "utf8"), /under18=\{active\?\.under_18===true\}/);
+  assert.match(readFileSync("components/home-attention.tsx", "utf8"), /askExamples\(name, viewerIsPerson, kinds, under18\)/);
 });

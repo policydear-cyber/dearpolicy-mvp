@@ -818,13 +818,21 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
     const LABEL = /(policyholder|policy owner|proposer|payer|paid by|premium payer|owner|life assured|insured(?: person| child| spouse| member)?|name of (?:the )?insured|member|employee|dependants?|spouse|child(?:ren)?|insured lives?)\s*[:\-]?\s*$/i;
     const payerOnly = (name: string) => {
       const re = new RegExp(name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"), "gi");
-      const labels = [...flat.matchAll(re)].map((m) => flat.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0).match(LABEL)?.[1]?.toLowerCase() ?? null);
+      // A second name joined to the first under one label ("Policyholder: <first name> and <second name>") has
+      // that label too (TE2 rounds 128 #3 and 131 #1: the joint holder after "and" read as unlabelled, so the first was
+      // dropped as a payer and a joint contents policy moved to one spouse).
+      const labelOf = (before: string) => before.match(LABEL)?.[1] ?? before.replace(/\s*(?:,|&|\band\b)\s*$/i, "").replace(/[A-Z][A-Za-z'’.-]+(?:\s+[A-Z][A-Za-z'’.-]+){0,5}\s*$/, "").match(LABEL)?.[1] ?? null;
+      const labels = [...flat.matchAll(re)].map((m) => {
+        const before = flat.slice(Math.max(0, (m.index ?? 0) - 90), m.index ?? 0);
+        return (/(?:,|&|\band)\s*$/i.test(before) ? labelOf(before) : before.slice(-40).match(LABEL)?.[1])?.toLowerCase() ?? null;
+      });
       return labels.length > 0 && labels.every((l) => !!l && /^(?:policyholder|policy owner|proposer|payer|paid by|premium payer|owner)$/.test(l));
     };
     // Someone else is printed as the insured ("Life assured: TEO HUI MIN GRACE"): the payer is not.
     const insuredElsewhere = (name: string) => [...flat.matchAll(/\b(?:life assured|insured(?: person| child| spouse)?|name of (?:the )?insured)\s*[:\-]\s*([A-Z][A-Za-z'’.-]+(?:\s+[A-Z][A-Za-z'’.-]+){0,4})/g)]
       .some((m) => !m[1].toLowerCase().startsWith(name.trim().toLowerCase().split(/\s+/)[0]));
-    const keep = people.filter((p) => !(payerOnly(p.name) && (people.length > 1 || insuredElsewhere(p.name))));
+    // Only when someone else on it is not a payer: joint policyholders of a home, contents or motor policy are its insured.
+    const keep = people.filter((p) => !(payerOnly(p.name) && (people.some((o) => o !== p && !payerOnly(o.name)) || insuredElsewhere(p.name))));
     if (keep.length < people.length) { dropped.push("a policyholder named as insured"); people.splice(0, people.length, ...keep); }
   }
   // A document whose own wording names no type (the reader named it): a person it prints only inside a sentence (a
