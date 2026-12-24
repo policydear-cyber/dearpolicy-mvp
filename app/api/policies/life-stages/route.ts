@@ -8,6 +8,8 @@ import { lifeStages, type LifeCover, type LifeValueRow } from "@/lib/policies/li
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { personDocumentsRead } from "@/lib/policies/person-documents-read";
+import { maturityNoticesFor } from "@/lib/policies/maturity-notice";
+import { dayOf, dayText } from "@/lib/policies/policy-dates";
 
 /** One person's policies across the stages of their life (lib/policies/life-stages.ts), for the Life stages page. Read from
  * stored documents, readings and premium records only: no model call. Members may view it (DC 18 Nov). */
@@ -27,13 +29,20 @@ export async function GET(request: NextRequest) {
     const values: LifeValueRow[] = (loaded.table?.rows ?? []).flatMap((r) => r.valueAt && (r.figure.kind === "value" || r.figure.kind === "projected")
       ? [{ coverKey: r.coverKey, benefit: r.benefit, column: r.column, amount: r.figure.amount, currency: r.figure.currency, kind: r.figure.kind, basis: r.figure.kind === "projected" ? r.figure.basis : undefined,
           age: r.valueAt.age, policyYear: r.valueAt.policyYear, rate: r.valueAt.rate, repeatedAt: r.repeatedAt, documentId: r.source.documentId, document: r.source.document, page: r.source.page }] : []);
-    const stages = lifeStages({ dates: loaded.policies, covers, values, dateOfBirth: loaded.dateOfBirth, today: singaporeDay(new Date()) });
+    const today = singaporeDay(new Date());
+    const stages = lifeStages({ dates: loaded.policies, covers, values, dateOfBirth: loaded.dateOfBirth, today });
+    // A coming maturity printed only on the insurer's notice (TE2 round 143 #1): its date and its own payout lines, as
+    // printed. One a policy above already matures on is not said twice.
+    const shownMaturity = new Set(stages.policies.flatMap((p) => (p.matures ? [dayOf(p.matures.on)] : [])));
+    const maturing = loaded.memberId ? (await maturityNoticesFor(ctx.householdId, loaded.memberId, today).catch(() => []))
+      .filter((n) => !shownMaturity.has(dayOf(n.on)))
+      .map((n) => ({ name: n.product_name?.trim() || null, insurer: n.insurer, on: n.on, onText: dayText(dayOf(n.on)!), payout: n.payout })) : [];
     // Nothing to show although this person's documents were read: the page says that, not "No policies on file… Upload"
     // (TE2 round 78 #3). Counted only when the page would be empty.
     const onFile = loaded.memberId && !stages.policies.length ? await personDocumentsRead(ctx.householdId, loaded.memberId) : 0;
     // Every document of theirs still being read: the page says so, never "No policies on file… Upload" (TE2 on #1287).
     const reading = !stages.policies.length ? loaded.reading ?? 0 : 0;
-    return NextResponse.json(maskShownText({ member: loaded.memberId ? { id: loaded.memberId, name: loaded.name } : null, ...stages, onFile, reading }));
+    return NextResponse.json(maskShownText({ member: loaded.memberId ? { id: loaded.memberId, name: loaded.name } : null, maturing, ...stages, onFile, reading }));
   } catch (error) {
     const response = routeErrorResponse(error);
     if (response.status === 500) return NextResponse.json({ error: "Life stages are unavailable" }, { status: 500 });

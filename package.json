@@ -337,6 +337,7 @@
     "policies:maturity-date-test": "node --import tsx scripts/policies/maturity-date-test.ts",
     "policies:lapsed-policy-date-test": "node --import tsx scripts/policies/lapsed-policy-date-test.ts",
     "policies:life-stages-test": "node --import tsx scripts/policies/life-stages-test.ts",
+    "policies:maturity-notice-test": "node --import tsx scripts/policies/maturity-notice-test.ts",
     "policies:same-name-test": "node --import tsx scripts/policies/same-name-test.ts",
     "policies:dates-while-reading-test": "node --import tsx scripts/policies/dates-while-reading-test.ts",
     "family:relationship-options-test": "node --import tsx scripts/family/relationship-options-test.ts",

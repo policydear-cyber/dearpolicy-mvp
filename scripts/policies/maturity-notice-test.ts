@@ -1,0 +1,45 @@
+/**
+ * TE2 round 143 #1: an endowment's maturity date and payout were printed only on the insurer's maturity notice (filed as a
+ * letter from the insurer), so Life stages never showed it. maturityNoticeOf reads the date the notice says the policy
+ * will mature on and quotes its own payout lines with every qualifier. Rules, examples, other people's or a rider's
+ * maturity, a past maturity and a notice printing two dates give nothing. Made-up notices, no database, no model.
+ */
+import assert from "node:assert/strict";
+import { maturityNoticeOf } from "@/lib/policies/maturity-notice";
+
+let n = 0;
+const of = (text: string) => maturityNoticeOf([{ page: 1, text }]);
+const NOTICE = "Example Life\nMATURITY NOTICE\nDear Member A,\nPolicy No. EX-55012345 Example Harvest Endowment\n"
+  + "We are pleased to inform you that your policy will mature on 15 January 2027.\n"
+  + "Guaranteed maturity value: S$48,550.00\nNon-guaranteed bonus: S$9,870.00\nTotal maturity value: S$58,420.00\n"
+  + "The non-guaranteed bonus is not guaranteed and may change.\nPlease submit the discharge form before the maturity date.\nYours sincerely";
+
+const a = of(NOTICE);
+assert.equal(a?.on, "2027-01-15"); n++;
+assert.ok(a!.payout.includes("Guaranteed maturity value: S$48,550.00")); n++;
+assert.ok(a!.payout.includes("Non-guaranteed bonus: S$9,870.00"), "the non-guaranteed part is never dropped"); n++;
+assert.ok(a!.payout.includes("Total maturity value: S$58,420.00")); n++;
+// Labelled layouts and other date styles.
+for (const [line, iso] of [["Maturity Date: 15/01/2027", "2027-01-15"], ["Date of maturity: 1 Mar 2030", "2030-03-01"], ["Your plan is due to mature on 2028-06-30.", "2028-06-30"],
+  ["The policy matures on 1 July 2034.", "2034-07-01"]] as const) {
+  assert.equal(of(`Example Life\nMaturity notice\n${line}\nMaturity value: S$10,000.00`)?.on, iso, line); n++;
+}
+// One line holding the total with its qualifier is quoted whole.
+assert.deepEqual(of("Your policy will mature on 15 January 2027.\nMaturity value S$58,420 including S$9,870 non-guaranteed")?.payout, ["Maturity value S$58,420 including S$9,870 non-guaranteed"]); n++;
+// None: matured already, a rule, an example, another person's, a rider's, two dates, or a maturity said not to happen.
+for (const text of [
+  "Your policy matured on 15 January 2026. The maturity value of S$58,420 has been paid.",
+  "If your policy matures on 15 January 2027, we will pay the maturity value.",
+  "For example, a policy that will mature on 15 January 2027 pays S$10,000.",
+  "Your spouse's policy will mature on 15 January 2027.",
+  "Your rider will mature on 15 January 2027.",
+  "Your policy will mature on 15 January 2027.\nMaturity date: 15 January 2028",
+  "This illustration shows a policy that will mature on 15 January 2027.",
+  "There is no maturity date: the policy will not mature on 15 January 2027.",
+]) { assert.equal(of(text), null, text); n++; }
+// Payout lines that are rules, examples or surrender values are not quoted.
+const b = of("Your policy will mature on 15 January 2027.\nIf you surrender early, the surrender value is S$40,000.\nMaturity value would be S$60,000 if bonuses continue.\nMaturity value: S$58,420.00");
+assert.deepEqual(b?.payout, ["Maturity value: S$58,420.00"]); n++;
+// No payout printed: the date alone.
+assert.deepEqual(of("Your policy will mature on 15 January 2027.")?.payout, []); n++;
+console.log(`maturity-notice-test: ${n} passed`);
