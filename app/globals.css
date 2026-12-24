@@ -207,6 +207,9 @@ table { font-variant-numeric: tabular-nums; }
    Controls
    -------------------------------------------------------------------------- */
 .auth-links a { display: inline-flex; align-items: center; min-height: 44px; }
+/* Sign in from an invitation link: creating an account comes first, as a button, since most invited people have none. */
+.auth-links.invited-new { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: var(--sp-3) 0 var(--sp-2); }
+.auth-links.invited-new .button { min-height: 44px; }
 .button { border: 1px solid transparent; border-radius: 999px; padding: var(--sp-2) var(--sp-3); font-weight: 650; font-size: var(--fs-md); display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: 44px; transition: background var(--t-hover) var(--ease), border-color var(--t-hover) var(--ease); }
 .button.primary { background: var(--accent); color: var(--accent-ink); }
 .button.primary:hover { background: var(--accent-hover); }

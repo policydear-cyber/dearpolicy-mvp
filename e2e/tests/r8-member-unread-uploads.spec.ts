@@ -59,7 +59,7 @@ test("Coverage (ledger), benefits, Premiums and Life stages: a member gets the h
     await mock(page, { role: "member", policies: [failed("a"), failed("b")] });
     await page.goto(path);
     const line = page.getByTestId("unread-uploads-line");
-    await expect(line, path).toContainText("2 of the household’s uploads haven’t been read yet, so nothing shows here. The household owner can see what to do for each one on Documents.");
+    await expect(line, path).toContainText("2 of the household’s uploads couldn’t be read, so nothing shows here. The household owner can see what to do for each one on Documents.");
     await expect(line.getByRole("link", { name: "Open Documents" }), path).toHaveAttribute("href", "/policies");
     await expect(page.locator("main"), path).not.toContainText(/Upload a policy schedule|The household owner can upload/);
     await page.unrouteAll({ behavior: "ignoreErrors" });

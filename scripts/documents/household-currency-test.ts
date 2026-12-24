@@ -210,13 +210,16 @@ async function main() {
     const form = read("app/signup/SignupForm.tsx");
     assert.match(form, /const \[currency, setCurrency\] = useState\(""\)/);
     assert.match(form, /<option value="" disabled>Choose a currency/);
-    assert.match(form, /password\.length < 8 \|\| !currency/);
+    // Only a person who came from an invitation link (joining someone else's household) is not asked.
+    assert.match(form, /password\.length < 8 \|\| \(!inviteNext && !currency\)/);
     assert.match(form, /JSON\.stringify\(\{[^}]*currency/);
   });
   await test("R the sign-up route refuses a missing or unknown currency and stores the choice with the new household", () => {
     const route = read("app/api/auth/signup/route.ts");
     assert.match(route, /parseHouseholdCurrencySetting\(body\.currency\)/);
-    assert.match(route, /if \(!currency\) return NextResponse\.json\(\{ error: "Choose the currency your policies are in\." \}, \{ status: 400 \}\)/);
+    // Refused unless the sign-up comes from an invitation the route itself has checked was issued to this address
+    // (scripts/authz-http-regressions.ts scenario 12 runs that check against a database).
+    assert.match(route, /if \(!currency\) \{[\s\S]{0,900}if \(!invitedNext\) return NextResponse\.json\(\{ error: "Choose the currency your policies are in\." \}, \{ status: 400 \}\);\s*const invited = await invitationIsFor\([^\n]*\.catch\(\(\) => false\);\s*if \(!invited\) return NextResponse\.json\(/);
     assert.match(route, /ensureDefaultHousehold\([\s\S]*currency,\s*\}\)/);
     assert.match(read("lib/household/repo.ts"), /insert into accounts\(id, name, currency\)/);
   });
@@ -232,7 +235,8 @@ async function main() {
     const shell = read("components/AppShell.tsx");
     // Household pages only: never the sign-in, reviewer, operator or admin areas, and not Account settings (its own section).
     assert.match(shell, /const householdPage = !noNav && !reviewerArea && !operatorArea && !adminArea;/);
-    assert.match(shell, /\{householdPage && pathname !== "\/household" && <HouseholdCurrencyPrompt/);
+    // Nor the join page: an invited person is about to join a household whose owner chose its currency.
+    assert.match(shell, /\{householdPage && pathname !== "\/household" && pathname !== "\/invite" && <HouseholdCurrencyPrompt/);
   });
 
   // Test engineer F1: glued, dotted and header forms name the currency; "Premium $500" stays a bare dollar.

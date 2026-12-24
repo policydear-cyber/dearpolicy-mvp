@@ -44,7 +44,7 @@ test("Coverage (ledger view): one unread upload is said, with the way to Documen
   await mock(page, { table: false, policies: [failed("a")] });
   await page.goto("/coverage");
   const line = page.getByTestId("unread-uploads-line");
-  await expect(line).toContainText("Your upload hasn’t been read yet, so nothing shows here.");
+  await expect(line).toContainText("Your upload couldn’t be read, so nothing shows here.");
   await expect(line.getByRole("link", { name: "Open Documents" })).toHaveAttribute("href", "/policies");
   await expect(page.getByTestId("coverage-upload-first")).toHaveCount(0);
 });
@@ -52,7 +52,7 @@ test("Coverage (ledger view): one unread upload is said, with the way to Documen
 test("Benefits page: two unread uploads are said; with no uploads the invitation stays", async ({ page }) => {
   await mock(page, { table: false, policies: [failed("a"), failed("b")] });
   await page.goto("/schedule");
-  await expect(page.getByTestId("unread-uploads-line")).toContainText("2 of your uploads haven’t been read yet, so nothing shows here.");
+  await expect(page.getByTestId("unread-uploads-line")).toContainText("2 of your uploads couldn’t be read, so nothing shows here.");
   await page.unroute("**/api/**");
   await mock(page, { table: false, policies: [] });
   await page.goto("/schedule");
@@ -73,7 +73,7 @@ test("Premiums: unread uploads are said once, with the way to Documents; with no
   await mock(page, { table: false, policies: [failed("a"), failed("b")] });
   await page.goto("/records");
   const note = page.getByTestId("no-premiums-next-step");
-  await expect(note.getByTestId("unread-uploads-line")).toContainText("2 of your uploads haven’t been read yet, so nothing shows here.");
+  await expect(note.getByTestId("unread-uploads-line")).toContainText("2 of your uploads couldn’t be read, so nothing shows here.");
   await expect(note).not.toContainText("Upload a policy schedule");
   // Nothing found for anyone and no records: the empty card above says it, so there is no payment records block repeating it
   // (TE2 round 88 #4), and no receipt ask beside it (new-household score round 6).
@@ -95,15 +95,30 @@ test("Life stages: a person with nothing on file and an unread upload is told so
   await mock(page, { table: false, policies: [failed("a")] });
   await page.goto("/life-stages");
   const line = page.getByTestId("unread-uploads-line");
-  await expect(line).toContainText("Your upload hasn’t been read yet, so nothing shows here.");
+  await expect(line).toContainText("Your upload couldn’t be read, so nothing shows here.");
   await expect(line.getByRole("link", { name: "Open Documents" })).toHaveAttribute("href", "/policies");
   await expect(page.locator("main")).not.toContainText("No policies on file for Wei Ming yet.");
   await page.unroute("**/api/**");
   // A member is told too, in the household's words with the owner acting (new-household score round 7).
   await mock(page, { table: false, policies: [failed("a")], role: "member" });
   await page.goto("/life-stages");
-  await expect(page.getByTestId("unread-uploads-line")).toContainText("The household’s upload hasn’t been read yet, so nothing shows here. The household owner can see what to do for it on Documents.");
+  await expect(page.getByTestId("unread-uploads-line")).toContainText("The household’s upload couldn’t be read, so nothing shows here. The household owner can see what to do for it on Documents.");
   await expect(page.locator("main")).not.toContainText("Upload a policy schedule");
+});
+
+test("a PDF waiting for its password keeps 'hasn't been read yet' on the empty pages: a password still lets it be read", async ({ page }) => {
+  const waiting = { ...failed("l"), processing_error: "This PDF is password protected and was uploaded without its password." };
+  for (const path of ["/life-stages", "/schedule", "/records"]) {
+    await mock(page, { table: false, policies: [waiting] });
+    await page.goto(path);
+    await expect(page.getByTestId("unread-uploads-line"), path).toContainText("Your upload hasn’t been read yet, so nothing shows here. Documents shows what to do for it.");
+    await page.unroute("**/api/**");
+    // One broken file beside it: still "haven't been read yet", since one of the two can be.
+    await mock(page, { table: false, policies: [waiting, failed("a")] });
+    await page.goto(path);
+    await expect(page.getByTestId("unread-uploads-line"), path).toContainText("2 of your uploads haven’t been read yet, so nothing shows here.");
+    await page.unroute("**/api/**");
+  }
 });
 
 test("on a phone, the Premiums line's Open Documents link stays inside its sentence", async ({ page }) => {

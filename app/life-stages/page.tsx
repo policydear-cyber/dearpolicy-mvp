@@ -9,7 +9,7 @@ import { shownInsurer } from "@/lib/policies/insurer-name";
 import { listOfNames } from "@/lib/format/name-list";
 import { useCanManageHousehold, useHouseholdRole } from "@/components/household-role";
 import { UnreadUploadsLine, useUnreadUploads } from "@/components/unread-uploads";
-import { readButNoDatesLine, readingDatesLine } from "@/lib/format/read-no-dates";
+import { readButNoDatesLine, readingDatesLine, moreBeingReadLine } from "@/lib/format/read-no-dates";
 import { timelineHow, timelineWorthDrawing } from "@/lib/policies/timeline-shown";
 
 /** Life stages: one person's policies from now on, as their documents print them (lib/policies/life-stages.ts). A timeline
@@ -51,9 +51,9 @@ function LifeStagesContent() {
     </div><div className="hero-actions"><Link href={home} className="button secondary">← Home</Link></div></header>
     {failed ? <div className="alert error" role="alert">DearPolicy couldn&rsquo;t load this page just now. Your documents are safe. Please refresh in a moment.</div>
       : !data ? <section className="section"><div className="empty-card" role="status">Loading life stages…</div></section>
-      : !data.member ? <section className="section"><div className="empty-card" data-testid="life-stages-no-person">{asked ? <>This person isn&rsquo;t in your household. <Link href="/family">See who is in Family</Link></>
+      : !data.member ? <section className="section"><div className="empty-card" data-testid="life-stages-no-person">{asked ? <>This person isn&rsquo;t in your household. <Link href="/family" className="text-link">See who is in Family</Link></>
         // No person asked for and none found: the household has nobody in it yet (new-household score, 15 Dec).
-        : canManage ? <>Add the people your policies cover in Family first. Each person&rsquo;s policy dates then show here. <Link href="/family">Open Family</Link></>
+        : canManage ? <>Add the people your policies cover in Family first. Each person&rsquo;s policy dates then show here. <Link href="/family" className="text-link">Open Family</Link></>
         : <>No one has been added to the household yet. Each person&rsquo;s policy dates show here once the household owner adds them.</>}</div></section>
       : <Body data={data} />}
   </div>;
@@ -89,6 +89,8 @@ function Body({ data }: { data: Payload }) {
     {/* With nothing else to show, the empty card below names them once (TE2 round 61 #5). */}
     {!!policies.length && noDates.length === 1 && <p className="muted">No end, premium or maturity date was found in {listOfNames(noDates)}, so it isn’t shown below.</p>}
     {!!policies.length && noDates.length > 1 && <details className="life-nodates" data-testid="life-nodates"><summary>{noDates.length} policies aren’t shown below</summary><p className="muted">No end, premium or maturity date was found in {listOfNames(noDates)}, so they aren’t shown below.</p></details>}
+    {/* Beside the policies shown or named, others are still being read: said once, so the page is not read as complete (TE2 round 147 #4). */}
+    {!!data.reading && (!!policies.length || !!noDates.length || !!maturing.length) && <p className="muted" data-testid="life-more-reading">{moreBeingReadLine(data.member!.name ?? "this person", data.reading)}</p>}
     {/* A maturity the insurer's notice prints, with no schedule on file that dates it (TE2 round 143 #1): as printed. */}
     {!!maturing.length && <section className="section life-section" aria-labelledby="life-maturing-title" data-testid="life-maturing">
       <h2 id="life-maturing-title">{maturing.length === 1 ? "Maturity notice" : "Maturity notices"}</h2>
@@ -98,7 +100,7 @@ function Body({ data }: { data: Payload }) {
         {!!m.payout.length && <ul className="muted">{m.payout.map((line) => <li key={line}>&ldquo;{line}&rdquo;</li>)}</ul>}
       </li>)}</ul>
     </section>}
-    {!policies.length ? maturing.length ? null : <section className="section"><div className="empty-card">{noDates.length ? <>No end, premium or maturity date was found in {listOfNames(noDates)}.</> : renewalDue.length || notRenewed.length ? <>No other policies to show for {data.member!.name ?? "this person"}.</> : data.reading ? <span data-testid="life-still-reading">{readingDatesLine(data.member!.name ?? "This person", data.reading)}</span> : data.onFile ? <span data-testid="life-read-no-dates">{readButNoDatesLine(data.member!.name ?? "This person", data.onFile)}</span> : unread ? <UnreadUploadsLine count={unread} member={role === "member"}/> : role === null || unread === undefined ? <>No policies on file for {data.member!.name ?? "this person"} yet.</> : role === "member" ? <>No policies on file for {data.member!.name ?? "this person"} yet. The household owner can upload a policy schedule, and its dates show here.</> : <>No policies on file for {data.member!.name ?? "this person"} yet. <Link href="/policies">Upload a policy schedule</Link> to see its dates here.</>}</div></section> : <>
+    {!policies.length ? maturing.length ? null : <section className="section"><div className="empty-card">{noDates.length ? <>No end, premium or maturity date was found in {listOfNames(noDates)}.</> : data.reading ? <span data-testid="life-still-reading">{renewalDue.length || notRenewed.length ? moreBeingReadLine(data.member!.name ?? "this person", data.reading) : readingDatesLine(data.member!.name ?? "This person", data.reading)}</span> : renewalDue.length || notRenewed.length ? <>No other policies to show for {data.member!.name ?? "this person"}.</> : data.onFile ? <span data-testid="life-read-no-dates">{readButNoDatesLine(data.member!.name ?? "This person", data.onFile)}</span> : unread ? <UnreadUploadsLine count={unread} member={role === "member"}/> : role === null || unread === undefined ? <>No policies on file for {data.member!.name ?? "this person"} yet.</> : role === "member" ? <>No policies on file for {data.member!.name ?? "this person"} yet. The household owner can upload a policy schedule, and its dates show here.</> : <>No policies on file for {data.member!.name ?? "this person"} yet. <Link href="/policies">Upload a policy schedule</Link> to see its dates here.</>}</div></section> : <>
       {/* Bars that all end within two years are slivers on a ten-year scale; the cards below give each date (TE2 round 81 #2). */}
       {(!anyDate || timelineWorthDrawing(policies, Date.now())) && <section className="section life-section" aria-labelledby="life-timeline-title">
         <h2 id="life-timeline-title">Timeline</h2>
