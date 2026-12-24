@@ -331,6 +331,7 @@ function moneyTable(pageText: string, offset: number): { perVisit: boolean; plan
  * any line that is not a row of cells once the table's rows have begun, or a line naming a scale or unit). `plans` is how many plan columns the table's heading row names, when every value column is a
  * plan ("Plan A	Plan B	Child Plan"); 0 otherwise, so a count beside a limit is never read as money (R72-1). */
 const SAID_CURRENCY = new RegExp(String.raw`\b(?:amounts?|figures?|limits?|sums?)\b[^.\n\t]{0,40}?\b(?:are\s+|shown\s+|stated\s+|expressed\s+|quoted\s+)*in\s+(?:${CURRENCY_NAMES.map(([code, name, sign]) => `(?<${code}>${name}${sign ? `|${sign}` : ""})`).join("|")})(?![A-Za-z])`, "i");
+const SAID_SCALE = /\bthousands?\b|['’‘`]\s?000\b|\b000s\b|\bmillions?\b|\bin\s+k\b|\$\s?k\b|\bmn\b|\bm(?:il)?ns?\b/i;
 function saidCurrencyTable(pageText: string, offset: number): { code: string; plans: number } | null {
   const lines = (pageText ?? "").slice(0, offset).split("\n");
   lines.pop();
@@ -340,7 +341,9 @@ function saidCurrencyTable(pageText: string, offset: number): { code: string; pl
     const m = tabbed ? null : SAID_CURRENCY.exec(l);
     if (m && !/\b(?:unless|otherwise|except)\b/i.test(l.slice(m.index, m.index + m[0].length + 60))) {
       const code = Object.entries(m.groups ?? {}).find(([, v]) => v != null)?.[0];
-      table = code ? { code, plans: 0, headed: false } : null;
+      // The words may carry a scale themselves ("amounts in S$'000", "in thousands of Singapore dollars"): then a figure
+      // under them is not a whole amount, and the words give no currency to it.
+      table = code && !SAID_SCALE.test(l) ? { code, plans: 0, headed: false } : null;
       continue;
     }
     if (!table) continue;
@@ -349,7 +352,10 @@ function saidCurrencyTable(pageText: string, offset: number): { code: string; pl
     // short line may stand between (a heading wrapped onto "person)"). A line that names a scale or a unit ("in thousands",
     // "Rate per 1,000", "Units", "Points", "%") ends it wherever it is: figures past it may not be whole amounts of money.
     if (/^[ \t]*\([^)]{1,15}\)[ \t]*$/.test(l) || /\((?:days?|%|months?|years?|weeks?|times|visits?|sessions?)\)/i.test(l) || (!tabbed && (table.headed || l.trim().length > 90 || /[.:]\s*$/.test(l)))
-      || /\bthousands?\b|['’]000\b|\bmillions?\b|\bunits?\b|\brates?\b|\bper\s+1,000\b|\bpoints?\b|%/i.test(l)) { table = null; continue; }
+      || SAID_SCALE.test(l) || /\bunits?\b|\brates?\b|\bper\s+1,000\b|\bpoints?\b|%/i.test(l)) { table = null; continue; }
+    // A row of cells with no figure in any value cell is a heading row: past the table's own, it starts another table
+    // ("Age band	Loading", "Fund	Holding"), whatever its columns are called, and the words do not reach it.
+    if (tabbed && table.headed && !l.split("\t").slice(1).some((c) => /\d/.test(c))) { table = null; continue; }
     // The first row of cells under the words is the table's heading row.
     if (tabbed && !table.headed) {
       const cells = l.split("\t").slice(1).map((c) => c.trim()).filter(Boolean);
