@@ -17,6 +17,22 @@ check("plan matured on a date", () => assert.equal(one("We are pleased to confir
 check("payout credited on a date, any currency", () => assert.ok(one("Your maturity benefit of RM 12,000.00 has been credited into your bank account on 3 June 2025.")));
 check("guaranteed maturity value paid on a date", () => assert.ok(one("The guaranteed maturity value of S$30,000 was paid on 01/03/2016.")));
 check("the policy ended on a date", () => assert.ok(one("This policy ended on 31 Dec 2020.")));
+// TE2 round 128: a policy cancelled in its free-look period, from the start, whatever end date its schedule prints.
+check("cancelled from the start, not in force", () => {
+  const r = one("Free-look cancellation\nPolicy No: PT-30-118842\nDear Mr Lim,\nYour policy was cancelled from the start on 05/12/2026 and is not in force. We have refunded the premium of S$1,036.80.");
+  assert.deepEqual(r, { sentences: ["Your policy was cancelled from the start on 05/12/2026 and is not in force."], matured: false, cancelled: true });
+});
+check("cancelled with effect from a date", () => assert.equal(one("The policy has been cancelled with effect from 1 March 2026.")?.cancelled, true));
+check("voided from inception", () => assert.equal(one("This contract was voided from inception.")?.cancelled, true));
+for (const [name, text] of [
+  ["future cancellation", "Your policy will be cancelled on 1 March 2027."],
+  ["conditional cancellation", "If you return it within 14 days, the policy is cancelled from the start."],
+  ["cancelled with a reason after it", "Your policy has been cancelled due to non-payment of premium."],
+  ["rider cancelled", "The Critical Illness Rider has been cancelled. Your basic plan remains in force."],
+  ["cancellation then reinstated", "Your policy was cancelled on 1 May 2026. It was reinstated with effect from 1 June 2026."],
+  ["someone else's", "Your daughter's plan under this policy was cancelled from the start."],
+  ["request only", "We have received your request. The policy is cancelled once we receive the signed form."],
+] as const) check(`CONTROL ${name}`, () => assert.equal(one(text), null, text));
 check("terminated wording without ended/matured is left to the lapse notice", () => assert.equal(one("Your policy was terminated on 1 May 2026."), null));
 for (const [name, text] of [
   ["future", "The policy will end on 1 March 2036."],

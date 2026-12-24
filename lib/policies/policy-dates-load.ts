@@ -93,7 +93,10 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
   // 107 #2: a maturity letter, "The policy has now ended.", while Home showed Death "Covered" and asked "Renewed?"). It is
   // quoted as printed and taken off current cover as "I didn't renew it" is. Only the policy's own documents, or a
   // document of this person printing its number and no other policy's; never a policy several documents share.
-  const passed = policies.filter((p) => (p.state === "renewal_due" || p.state === "not_renewed") && !p.severalPolicies);
+  // A page saying the policy was cancelled (from the start, or on a date) ends it whatever end date its schedule prints, so
+  // every policy is looked at for that; only a passed one ends on "has ended / matured" (TE2 round 128).
+  const passed = policies.filter((p) => !p.severalPolicies && p.state !== "ended");
+  const endPassed = (p: (typeof policies)[number]) => p.state === "renewal_due" || p.state === "not_renewed";
   if (passed.length) {
     const rows = (await query<{ id: string; policy_number: string | null; page_number: number; text: string }>(
       `SELECT d.id::text AS id,d.policy_number,pg.page_number,pg.text FROM policies d JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
@@ -112,7 +115,7 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
       });
       for (const id of ids) {
         const end = printedPolicyEnd(rows.filter((r) => r.id === id).map((r) => ({ page: r.page_number, text: r.text ?? "" })));
-        if (!end) continue;
+        if (!end || (!endPassed(p) && !end.cancelled)) continue;
         p.state = "ended"; p.endedPrinted = { ...end, documentId: id };
         break;
       }
