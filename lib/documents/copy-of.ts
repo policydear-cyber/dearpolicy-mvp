@@ -28,3 +28,18 @@ export const COPY_OF_SQL = `CASE WHEN p.document_role IN ('personal_schedule','c
 export function copyOfLine(canManage: boolean): { before: string; after: string } {
   return { before: "Looks like a copy of the earlier ", after: ": same policy number, dates and premium. " + (canManage ? "If it is, delete this one." : "The household owner can delete it if it is.") };
 }
+
+/** How many uploads of this same schedule reading set aside as copies (lib/rag/ingest.ts files the older one as superseded
+ * and writes on this one "“<file>” is a copy of this schedule."). Counted only while that copy is still on file, not
+ * deleted, so a deleted copy is never said (TE2 round 146 #2: 8 files uploaded, "All 7", and no word why). `p` is the
+ * outer query's policies alias. */
+export const COPIES_KEPT_SQL = `(SELECT count(*)::int FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(p.extracted_json->'documentNotes')='array'
+    THEN p.extracted_json->'documentNotes' ELSE '[]'::jsonb END) n(note)
+  WHERE n.note LIKE '% is a copy of this schedule.' AND EXISTS(SELECT 1 FROM policies c WHERE c.account_id=p.account_id AND c.id<>p.id
+    AND c.superseded_at IS NOT NULL AND ${activePredicate("c")}
+    AND n.note = '“' || coalesce(c.original_filename,'an earlier upload') || '” is a copy of this schedule.'))`;
+
+/** Documents' line on the schedule kept when the same schedule was uploaded again: no file name, nothing to do. */
+export function copiesKeptLine(n: number): string {
+  return n === 1 ? "This schedule was uploaded twice; only one is listed." : `This schedule was uploaded ${n + 1} times; only one is listed.`;
+}

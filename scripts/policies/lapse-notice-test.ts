@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { lapseNoticeOf, reinstatedSince, coverGoesOn, lapseNoticeSentence } from "@/lib/policies/lapse-notice";
-import { lapseNoticeLine, printedDayShown } from "@/lib/policies/lapse-notice-line";
+import { lapseNoticeLine, lapseWarningLine, printedDayShown } from "@/lib/policies/lapse-notice-line";
 
 let passed = 0;
 function t(name: string, fn: () => void) { fn(); passed++; console.log("  ok  " + name); }
@@ -132,13 +132,22 @@ t("an opening clause's own \"not\" does not hide the offer after its comma (TE2 
 t("a notice that says cover goes on never ends the policy; an offer or a missed payment is not that (Critic on #1363)", () => {
   const on = (x: string) => coverGoesOn([{ page: 1, text: "NOTICE\nPolicy Number: GY-118204\nYour policy lapsed on 15 August 2026.\n" + x }]);
   for (const x of ["We have since received your payment and your policy is now in force.", "It was converted to a reduced paid-up policy.", "It continues as extended term insurance until 2030.",
-    "Your paid-up cover of S$10,000 continues.", "Premiums resumed in 2021.", "Your policy has been reinstated.", "Your payment has now been received.", "We received your premium on 20 August 2026.", "The policy is back in force.", "Cover remains in force for the basic plan."])
+    "Your paid-up cover of S$10,000 continues.", "Premiums resumed in 2021.", "Your policy has been reinstated.", "Your payment has now been received.", "We received your premium on 20 August 2026.", "The policy is back in force.", "Cover remains in force for the basic plan.", "An automatic premium loan has kept your policy active.", "The cash value will be used to keep your cover."])
     assert.equal(on(x), true, x);
   for (const x of ["You may apply to reinstate it within 3 years.", "It is no longer in force.", "We have not received your payment.", "The premium was not received by the due date.", "Reinstatement is subject to our approval.",
-    "No benefit is payable from that date.", "We have not yet received your premium.", "Please contact us to apply for reinstatement."])
+    "No benefit is payable from that date.", "We have not yet received your premium.", "Please contact us to apply for reinstatement.", "No cover continues after that date.", "No further cover continues."])
     assert.equal(on(x), false, x);
   // A question is never the sentence that ends a policy.
   assert.equal(lapseNoticeSentence([{ page: 1, text: "Has your policy lapsed on 15 August 2026?\nContact us." }], "15 August 2026"), null);
   assert.equal(lapseNoticeSentence([{ page: 1, text: "Your policy lapsed on 15 August 2026." }], "15 August 2026"), "Your policy lapsed on 15 August 2026.");
+});
+t("Home says an insurer's grace-period warning: the date to pay by, as printed, never an amount (TE2 round 146 #1)", () => {
+  assert.equal(lapseWarningLine("Kestrel Term 20", "14/01/2027"), "Kestrel Term 20 lapses on 14 Jan 2027 unless the unpaid premium is paid, as printed in the insurer's notice.");
+  assert.equal(lapseWarningLine(null, "01/02/2027"), "A policy lapses on 01/02/2027 unless the unpaid premium is paid, as printed in the insurer's notice.", "an ambiguous day stays as printed");
+  assert.doesNotMatch(lapseWarningLine("Plan", "31 December 2026"), /[$€£]|\d+\.\d{2}/);
+  const home = readFileSync("app/page.tsx", "utf8");
+  assert.match(home, /\{!loading&&!!data\?\.lapseWarnings\?\.length&&<ul className="summary-sub home-lapse-notes" data-testid="home-lapse-warnings">\{data\.lapseWarnings\.map\(w=><li key=\{w\.documentId\}>\{lapseWarningLine\(w\.productName,w\.lapsesOn\)\}<\/li>\)\}<\/ul>\}/);
+  const route = readFileSync("app/api/dashboard/route.ts", "utf8");
+  assert.match(route, /lapseWarnings,/, "the dashboard sends them");
 });
 console.log(`lapse notice: ${passed} passed`);

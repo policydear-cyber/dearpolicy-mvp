@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { noPremiumConfirmedLine } from "@/components/unread-uploads";
+import { noPremiumConfirmedLine, notReadWords } from "@/components/unread-uploads";
 import { laterPremiumOnlyLine, noPremiumInDocumentsLine, readButNoDatesLine } from "@/lib/format/read-no-dates";
 import { CORRESPONDENCE_ROLES, NO_PREMIUM_ROLES, PAYMENT_PAPER_ROLES, REFERENCE_PAPER_ROLES, mayPrintPolicyDates, mayPrintPremium } from "@/lib/documents/paper-kinds";
 import { NON_COVER_ROLES, PAYMENT_ROLES } from "@/lib/documents/messy";
@@ -27,6 +27,13 @@ async function main() {
     assert.equal(noPremiumConfirmedLine(1, 0, true), "No premium could be confirmed in the document read so far.");
     assert.equal(noPremiumConfirmedLine(4, 2, false), "No premium could be confirmed in the 4 documents read so far, and 2 uploads haven’t been read yet. Documents shows what to do for each one.");
     assert.equal(noPremiumConfirmedLine(1, 1, true), "No premium could be confirmed in the document read so far, and 1 upload hasn’t been read yet. The household owner can see what to do for it.");
+    // Unread uploads none of which waits for a password couldn't be read, as Documents says (TE2 round 142 #1).
+    assert.equal(noPremiumConfirmedLine(1, 1, false, 0), "No premium could be confirmed in the document read so far, and 1 upload couldn’t be read. Documents shows what to do for it.");
+    assert.equal(noPremiumConfirmedLine(4, 2, true, 0), "No premium could be confirmed in the 4 documents read so far, and 2 uploads couldn’t be read. The household owner can see what to do for each one.");
+    assert.equal(noPremiumConfirmedLine(4, 2, false, 1), noPremiumConfirmedLine(4, 2, false), "one waiting for its password keeps 'hasn't been read yet'");
+    assert.equal(notReadWords(1, 0), "couldn’t be read");
+    assert.equal(notReadWords(1, 1), "hasn’t been read yet");
+    assert.equal(notReadWords(3, 1), "haven’t been read yet");
     for (const line of [noPremiumConfirmedLine(4, 2, false), noPremiumConfirmedLine(4, 0, true)]) assert.doesNotMatch(line, /nothing shows here|Upload/);
   });
   await test("Life stages: a person whose read documents gave no dates", () => {
@@ -56,7 +63,7 @@ async function main() {
   });
   await test("the pages use them before any unread or upload line, and the upload button waits for no read document", () => {
     const records = readFileSync("app/records/page.tsx", "utf8"), life = readFileSync("app/life-stages/page.tsx", "utf8"), route = readFileSync("app/api/policies/life-stages/route.ts", "utf8");
-    assert.ok(records.includes('<p data-testid="no-premiums-next-step">{heldReading?<span data-testid="premiums-still-reading">{stillReadingUploadsLine(readingDocs,!isOwner)}</span>:readDocs?noPremiumConfirmedLine(readDocs,unread??0,!isOwner):unread?<UnreadUploadsLine'));
+    assert.ok(records.includes('<p data-testid="no-premiums-next-step">{heldReading?<span data-testid="premiums-still-reading">{stillReadingUploadsLine(readingDocs,!isOwner)}</span>:readDocs?noPremiumConfirmedLine(readDocs,unread??0,!isOwner,counts?.locked??unread??0):unread?<UnreadUploadsLine'));
     assert.ok(records.includes('{isOwner&&unread!==undefined&&!unread&&!readDocs&&!readingDocs&&<Link href="/policies" className="button primary">'));
     assert.ok(life.includes(': data.onFile ? <span data-testid="life-read-no-dates">{readButNoDatesLine(data.member!.name ?? "This person", data.onFile)}</span> : unread ?'));
     assert.ok(life.indexOf("data.onFile ?") < life.indexOf("No policies on file for"), "before the upload ask");

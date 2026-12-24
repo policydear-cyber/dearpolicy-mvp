@@ -110,12 +110,13 @@ export function lapseNoticeSentence(pages: { page: number; text: string }[], pri
  * ("you may reinstate", "no longer in force", "we have not received your payment") is not that. Pure. */
 const COVER_GOES_ON = [
   /\b(?:now|again|back|still)\s+in\s+force\b|\bin\s+force\s+(?:again|once\s+more)\b|\b(?:remains?|continues?|stays?|kept)\s+in\s+force\b/i,
-  /\bpaid[\s-]*up\b|\bextended\s+term\b|\bconverted\b|\bcontinues\b|\bresumed?\b|\breinstated\b|\brestored\b|\brevived\b/i,
+  /\bpaid[\s-]*up\b|\bextended\s+term\b|\bconverted\b|(?<!\bno\s(?:further\s)?cover(?:age)?\s)\bcontinues\b|\bresumed?\b|\breinstated\b|\brestored\b|\brevived\b/i,
   /(?<!\bnot\s)(?<!\bnot\syet\s)(?<!\bnever\s)\breceived\s+(?:your|the|a|full)\s+(?:outstanding\s+|overdue\s+)?(?:payment|premium)\b|\bsince\s+received\b|\b(?:payment|premium)\s+(?:has\s+(?:now\s+|since\s+)?been|was)\s+received\b/i,
 ];
+const KEPT_ON = /\b(?:kept|keeps?|remains?|stays?|is\s+still)\s+(?:your\s+|the\s+)?(?:policy\s+|cover(?:age)?\s+|plan\s+)?active\b|\b(?:to\s+)?keep(?:s|ing)?\s+(?:your|the)\s+(?:cover(?:age)?|policy|plan)\b(?!\s+(?:in\s+force|active)?,?\s*(?:please|you\s+(?:must|need|should)))/i;
 export function coverGoesOn(pages: { page: number; text: string }[]): boolean {
   const text = pages.map((p) => p.text).join("\n").replace(/\s+/g, " ");
-  return COVER_GOES_ON.some((re) => re.test(text));
+  return COVER_GOES_ON.some((re) => re.test(text)) || KEPT_ON.test(text);
 }
 
 import type { LapseNotice, LapseNoticeDoc } from "@/lib/policies/lapse-notice-line";
