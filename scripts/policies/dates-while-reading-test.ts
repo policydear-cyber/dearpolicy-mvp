@@ -34,4 +34,9 @@ assert.ok(page.includes(': data.reading ? <span data-testid="life-still-reading"
 assert.ok(page.indexOf('data-testid="life-still-reading"') < page.indexOf("No other policies to show for"));
 // Beside policies that are shown or named, the rest still being read is said once.
 assert.ok(page.includes('{!!data.reading && (!!policies.length || !!noDates.length || !!maturing.length) && <p className="muted" data-testid="life-more-reading">{moreBeingReadLine(data.member!.name ?? "this person", data.reading)}</p>}'));
-console.log("dates while reading: 19 checks passed");
+// A policy still being read is checked for the insurer's letter (surrendered, cancelled) BEFORE it is left out as unread:
+// its premium must not count while its schedule is read (TE2 on PR 1351). An ended policy is never "still being read".
+assert.ok(load.includes('const passed = dated.filter((p) => !p.severalPolicies && p.state !== "ended");'));
+assert.ok(load.indexOf('p.state = "ended"; p.endedPrinted') > 0 && load.indexOf('p.state = "ended"; p.endedPrinted') < load.indexOf("const policies = dated.filter((p) => !stillBeingRead(p, waiting));"));
+assert.equal(stillBeingRead({ state: "ended", documentIds: ["d1"] }, waiting), false);
+console.log("dates while reading: 22 checks passed");

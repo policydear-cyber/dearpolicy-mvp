@@ -836,7 +836,9 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
       return labels.length > 0 && labels.every((l) => !!l && /^(?:policyholder|policy owner|proposer|payer|paid by|premium payer|owner)$/.test(l));
     };
     // Someone else is printed as the insured ("Life assured: TEO HUI MIN GRACE"): the payer is not.
-    const insuredElsewhere = (name: string) => [...flat.matchAll(/\b(?:life assured|insured(?: person| child| spouse)?|name of (?:the )?insured)\s*[:\-]\s*([A-Z][A-Za-z'’.-]+(?:\s+[A-Z][A-Za-z'’.-]+){0,4})/g)]
+    // An amount's label ("Sum insured: RM68,000", "Amount insured: SGD 50,000") names no one, nor does a currency code after any label: its currency code is not a
+    // person (TE2 round 145 #2: a policyholder-only motor schedule lost its cover and premium to "RM").
+    const insuredElsewhere = (name: string) => [...flat.matchAll(/\b(?<!\b(?:sum|amount)\s)(?:life assured|insured(?: person| child| spouse)?|name of (?:the )?insured)\s*[:\-]\s*([A-Z][A-Za-z'’.-]+(?:\s+[A-Z][A-Za-z'’.-]+){0,4})(?![\w$\u00a3\u20ac\u00a5\u20b9]|\s*[\d$\u00a3\u20ac\u00a5\u20b9])/g)]
       .some((m) => !m[1].toLowerCase().startsWith(name.trim().toLowerCase().split(/\s+/)[0]));
     // Only when someone else on it is not a payer: joint policyholders of a home, contents or motor policy are its insured.
     const keep = people.filter((p) => !(payerOnly(p.name) && (people.some((o) => o !== p && !payerOnly(o.name)) || insuredElsewhere(p.name))));
