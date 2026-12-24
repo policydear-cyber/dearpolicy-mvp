@@ -332,6 +332,7 @@ function moneyTable(pageText: string, offset: number): { perVisit: boolean; plan
  * plan ("Plan A	Plan B	Child Plan"); 0 otherwise, so a count beside a limit is never read as money (R72-1). */
 const SAID_CURRENCY = new RegExp(String.raw`\b(?:amounts?|figures?|limits?|sums?)\b[^.\n\t]{0,40}?\b(?:are\s+|shown\s+|stated\s+|expressed\s+|quoted\s+)*in\s+(?:${CURRENCY_NAMES.map(([code, name, sign]) => `(?<${code}>${name}${sign ? `|${sign}` : ""})`).join("|")})(?![A-Za-z])`, "i");
 const SAID_SCALE = /\bthousands?\b|['’‘`]\s?000\b|\b000s\b|\bmillions?\b|\bin\s+k\b|\$\s?k\b|\bmn\b|\bm(?:il)?ns?\b/i;
+const SAID_VALUE_CELL = /^\s*(?:(?:up\s+to|max(?:imum)?\.?(?:\s+of)?|limited\s+to|not\s+exceeding)\s+)?(?:[A-Z]{0,3}\$|RM|€|£|¥)?\s?\d/i;
 function saidCurrencyTable(pageText: string, offset: number): { code: string; plans: number } | null {
   const lines = (pageText ?? "").slice(0, offset).split("\n");
   lines.pop();
@@ -355,7 +356,9 @@ function saidCurrencyTable(pageText: string, offset: number): { code: string; pl
       || SAID_SCALE.test(l) || /\bunits?\b|\brates?\b|\bper\s+1,000\b|\bpoints?\b|%/i.test(l)) { table = null; continue; }
     // A row of cells with no figure in any value cell is a heading row: past the table's own, it starts another table
     // ("Age band	Loading", "Fund	Holding"), whatever its columns are called, and the words do not reach it.
-    if (tabbed && table.headed && !l.split("\t").slice(1).some((c) => /\d/.test(c))) { table = null; continue; }
+    // A value cell of the table's own rows starts with its figure, after at most a currency sign or a limit word ("up to
+    // 1,000", "S$500", "200 per week"): a cell that starts with words is a heading's, even with a digit in it ("Loading 2026").
+    if (tabbed && table.headed && !l.split("\t").slice(1).some((c) => SAID_VALUE_CELL.test(c))) { table = null; continue; }
     // The first row of cells under the words is the table's heading row.
     if (tabbed && !table.headed) {
       const cells = l.split("\t").slice(1).map((c) => c.trim()).filter(Boolean);
@@ -1801,7 +1804,10 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
     // column. A second figure under any other heading ("Limit	Points") may be a count, so nothing on that row is money.
     const saidRowPriced = !said || rows.split("\n").every((line) => {
       const figures = line.includes("\t") ? line.split("\t").slice(1).filter((c) => /\d/.test(c)).length : numbersIn(line).length;
-      return figures <= 1 || (said.plans > 1 && figures === said.plans);
+      // A run of years across the columns ("2,026	2,027") is a row of years, not of amounts.
+      const values = line.includes("\t") ? line.split("\t").slice(1).flatMap((c) => numbersIn(c).slice(0, 1)) : [];
+      const years = values.length > 1 && values.every((v, i) => Number.isInteger(v) && v >= 1900 && v <= 2100 && (i === 0 || v === values[i - 1] + 1));
+      return !years && (figures <= 1 || (said.plans > 1 && figures === said.plans));
     });
     // A document that prints no currency anywhere (a schedule of plain figures, no sign, code or currency field on any page):
     // a printed amount is still the document's amount, shown as printed with its currency said to be not stated, never

@@ -75,6 +75,12 @@ test("N16 the words carry a scale themselves: S$'000", () => hidden(ask("Mira Ca
 test("N17 \"in thousands of Singapore dollars\"", () => hidden(ask("Mira Castell", [J, "Amounts are in thousands of Singapore dollars.", "Benefit\tAmount", "Death benefit\t1,200"], "Death benefit\t1,200", "S$1,200")));
 test("N18 a second heading row of cells with no figure, whatever its columns are called (loading)", () => hidden(ask("Mira Castell", [J, "BENEFITS (amounts in S$)", "Benefit\tAmount", "Death benefit\t120,000", "Age band\tLoading", "30 to 39\t1.25"], "30 to 39\t1.25", "S$1.25")));
 test("N19 a second heading row of cells with no figure (holding)", () => hidden(ask("Mira Castell", [J, "BENEFITS (amounts in S$)", "Benefit\tAmount", "Death benefit\t120,000", "Fund\tHolding", "Global Equity Fund\t4,250.00"], "Global Equity Fund\t4,250.00", "S$4,250")));
+test("N20 a second heading row whose cell carries a digit (\"Loading 2026\")", () => hidden(ask("Mira Castell", [J, "BENEFITS (amounts in S$)", "Benefit\tAmount", "Death benefit\t120,000", "Age band\tLoading 2026", "30 to 39\t1.25"], "30 to 39\t1.25", "S$1.25")));
+test("N21 a run of years under numbered plan columns is not money", () => hidden(ask("Mira Castell", [J, "BENEFITS (amounts in S$)", "Benefit\tPlan 1\tPlan 2", "Renewal year\t2,026\t2,027"], "Renewal year\t2,026\t2,027", "S$2,027")));
+test("P9 equal or unlike figures in the year range are still amounts (2,000 / 2,000; 2,000 / 2,500)", () => {
+  shown(ask("Mira Castell", [J, "BENEFITS (amounts in S$)", "Benefit\tPlan 1\tPlan 2", "Medical expenses\t2,000\t2,000"], "Medical expenses\t2,000\t2,000", "S$2,000"), "S$2,000");
+  shown(ask("Mira Castell", [J, "BENEFITS (amounts in S$)", "Benefit\tPlan 1\tPlan 2", "Medical expenses\t2,000\t2,500"], "Medical expenses\t2,000\t2,500", "S$2,500"), "S$2,500");
+});
 test("P8 the rows of the words' own table are still shown past its first row", () => shown(ask("Mira Castell", [J, "Amounts are in Singapore dollars.", "Benefit\tAmount", "Death benefit\t120,000", "Funeral expenses\t3,500", "PREMIUM RATES", "Age band\tRate per 1,000"], "Funeral expenses\t3,500", "S$3,500"), "S$3,500"));
 test("N9 no words about the currency anywhere: the figure is shown as printed, with no currency added (as before)", () => {
   const r = ask("Mira Castell", one("Insured: Mira Castell."), "Death benefit\t120,000", "S$120,000");
