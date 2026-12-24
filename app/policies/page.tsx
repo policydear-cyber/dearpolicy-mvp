@@ -4,7 +4,7 @@ import { relationshipLabel } from "@/lib/family/relationship-label";
 import { withoutLeadingHonorific } from "@/lib/family/honorific";
 import { BENEFITS_NOTE_KEY, reviewNotes } from "@/lib/documents/review-note";
 import { missingLaterPagesLine, partialPageLine, type MissingPages, type PartialPage } from "@/lib/documents/partial-upload";
-import { copyOfLine } from "@/lib/documents/copy-of";
+import { copiesKeptLine, copyOfLine } from "@/lib/documents/copy-of";
 import { isMatchedWording, matchedKind, referenceLinkLine } from "@/lib/policies/reference-link-note";
 import { asksReread } from "@/lib/documents/asks-reread";
 import { Icon } from "@/components/icons";
@@ -90,6 +90,7 @@ type Policy = {
   missing_pages?: MissingPages | null;
   /** The earlier document this one looks like a re-scan of (lib/documents/copy-of.ts). */
   copy_of?: string | null;
+  copies_kept?: number;
   /** Cover tiers the document describes (e.g. Employee / Spouse / Child). */
   tier_options?: string[];
   /** Who the document names, and as which tier. */
@@ -801,6 +802,7 @@ export default function PoliciesPage() {
               {part && <div className="accuracy-warning compact partial" data-testid="read-in-part"><span>{part.what}</span>{part.next && <details className="warning-next" open={policy.id === firstReadInPartId}><summary>What can I do?</summary><small>{canManage ? (policy.id === firstReadInPartId ? part.next : part.again) : OWNER_NEXT}</small></details>}</div>}
               {(() => { const original = policy.copy_of && policy.processing_status === "ready" && !processing ? policies.find((p) => p.id === policy.copy_of) : null; if (!original) return null; const line = copyOfLine(canManage);
                 return <div className="accuracy-warning compact" data-testid="copy-of"><span>{line.before}<a href={`#doc-${original.id}`}>{documentName(original)}</a>{line.after}</span></div>; })()}
+              {!!policy.copies_kept && policy.processing_status === "ready" && !processing && <p className="document-found" data-testid="copies-kept">{copiesKeptLine(policy.copies_kept)}</p>}
               {!policy.personal_coverage_confirmed && policy.partial_page && policy.processing_status === "ready" && !processing && <div className="accuracy-warning compact partial" data-testid="partial-page"><span>{partialPageLine(policy.partial_page, canManage)}</span></div>}
               {!policy.partial_page && policy.missing_pages && policy.processing_status === "ready" && !processing && <div className="accuracy-warning compact partial" data-testid="missing-pages"><span>{missingLaterPagesLine(policy.missing_pages, canManage, policy.document_role)}</span></div>}
               {pending && <div className="accuracy-warning" data-testid="cover-reading-pending"><b>Not fully read yet</b><span>{pending.what}</span><small>{canManage ? pending.next : OWNER_NEXT}</small>{!missing && !unread && /Read again/.test(pending.next) && readAgainButton}</div>}

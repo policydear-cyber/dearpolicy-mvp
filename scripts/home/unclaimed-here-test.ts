@@ -2,7 +2,7 @@
  * Made-up people. Run: node --import tsx scripts/home/unclaimed-here-test.ts */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { documentTodoHere, householdTodosHere, unclaimedOnHome } from "@/lib/home/unclaimed-here";
+import { documentTodoHere, householdTodosHere, unclaimedForHome, unclaimedOnHome } from "@/lib/home/unclaimed-here";
 import { waitingForPerson } from "@/lib/home/waiting-for-person";
 
 let passed = 0; const failures: string[] = [];
@@ -40,6 +40,15 @@ test("U6 a brochure or benefit illustration is never asked about on Home: it may
   assert.deepEqual(unclaimedOnHome([brochure, schedule], family, "c", true), [schedule], "nor on an empty person's Home");
   assert.deepEqual(unclaimedOnHome([brochure, schedule], family, null), [schedule], "nor with no person shown");
   assert.equal(waitingForPerson([brochure, illustration, schedule], "s", family), 1, "an empty Home doesn't count it as waiting");
+});
+test("U7 the list Home is sent keeps real papers ahead of sales papers, so brochures never push one off (Critic on #1345)", () => {
+  const brochures = Array.from({ length: 12 }, (_, i) => ({ id: `b${i}`, document_role: "brochure" }));
+  const schedule = { id: "s1", document_role: "personal_schedule" }, unread = { id: "s2", document_role: null };
+  const sent = unclaimedForHome([...brochures, schedule, unread]);
+  assert.equal(sent.length, 12);
+  assert.deepEqual(sent.slice(0, 2), [schedule, unread], "asked-about papers first, in the order given");
+  assert.deepEqual(unclaimedForHome([schedule, brochures[0], unread]), [schedule, unread, brochures[0]]);
+  assert.match(readFileSync("app/api/dashboard/route.ts", "utf8"), /const unclaimed=\{rows:unclaimedForHome\(unclaimedRows\.rows\.filter\(\(r\)=>!r\.nobody_here\)\)\.map\(/);
 });
 test("U5 Home draws the panel from the filtered list", () => {
   const page = readFileSync("app/page.tsx", "utf8");
