@@ -46,12 +46,13 @@ async function main() {
       await doc(h, { number: "gy 118204", role: "personal_schedule", text: "Confirmation of Reinstatement\nYour policy has been reinstated with effect from 15/10/2026." });
       assert.deepEqual(await lapseNoticesFor(h.id, h.memberId), []);
     });
-    await test("another policy's reinstatement, another insurer's, or an earlier one keeps the line", async () => {
+    await test("another policy's reinstatement, another insurer's, an earlier one or an undated one keeps the line", async () => {
       const h = await household("Odile");
       await doc(h, { number: "GY-118204", role: "other", text: NOTICE });
       await doc(h, { number: "GY-555000", role: "insurer_letter", text: "Your policy has been reinstated with effect from 15/10/2026." });
       await doc(h, { number: "GY-118204", role: "insurer_letter", insurer: "Bayleaf Assurance", text: "Your policy has been reinstated with effect from 15/10/2026." });
       await doc(h, { number: "GY-118204", role: "personal_schedule", text: "The policy was reinstated on 15/03/2025." });
+      await doc(h, { number: "GY-118204", role: "insurer_letter", text: "Confirmation of Reinstatement\nYour policy has been reinstated." });
       assert.deepEqual((await lapseNoticesFor(h.id, h.memberId)).map((n) => n.printed), ["01/09/2026"]);
     });
   } finally {

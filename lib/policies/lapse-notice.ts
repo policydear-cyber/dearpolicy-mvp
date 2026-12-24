@@ -75,15 +75,15 @@ export function lapseNoticeOf(pages: { page: number; text: string }[]): LapseNot
 const REINSTATED_ON = new RegExp(String.raw`\b(?:was|has\s+been|had\s+been|is\s+now)\s+reinstated\b(?:\s+(?:with\s+effect\s+from|effective(?:\s+from)?|on|from)\s+` + DATE + ")?", "i");
 
 /** Whether a paper prints the policy reinstated on or after `lapsed` (a printed date): a later letter undoes a lapse notice,
- * so Home never says a reinstated policy lapsed (TE2 round 139 #2). A reinstatement with no date, or a lapse date that
- * can't be read, counts as after it. Pure. */
+ * so Home never says a reinstated policy lapsed (TE2 round 139 #2). Only when both dates are read: an undated letter may be
+ * from an earlier lapse, and hiding a real lapse is worse than showing a stale one (Critic on #1338). Pure. */
 export function reinstatedSince(pages: { page: number; text: string }[], lapsed: string): boolean {
   const lapsedDay = printedDay(lapsed.replace(/\s+/g, " ").trim());
   return pages.some((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/).some((x) => {
     const sentence = x.replace(/\s+/g, " ").trim(), m = REINSTATED_ON.exec(sentence);
     if (!m || CONDITIONAL.test(sentence.slice(0, m.index))) return false;
     const day = m[1] ? printedDay(m[1].replace(/,/g, "").replace(/\s+/g, " ").trim()) : null;
-    return day == null || lapsedDay == null || day >= lapsedDay;
+    return day != null && lapsedDay != null && day >= lapsedDay;
   }));
 }
 
