@@ -37,4 +37,12 @@ for (const sum of ["Sum insured: RM68,000", "Sum insured: SGD 68,000", "Sum Insu
 assert.deepEqual(kept("POLICY SCHEDULE\nPolicyholder: Hafiz Ismail\nInsured: Ramli Yusof\nSum insured: RM68,000", [["Hafiz Ismail", false], ["Ramli Yusof", true]]), ["Ramli Yusof"]); n++;
 // A real label printed after another word still names the insured (Critic on PR 1354).
 assert.deepEqual(kept("POLICY SCHEDULE\nPolicyholder: Goh Boon Hock\nAgreed value insured: Teo Hui Min Grace\nSum assured: S$200,000", [["Goh Boon Hock", false], ["Teo Hui Min Grace", true]]), ["Teo Hui Min Grace"]); n++;
+// Labels as schedules print them, in title or capital case (TE2 on PR 1354): a payer beside them is still no insured.
+for (const label of ["Life Assured: Nurul Ain Rosli 19/01/1990", "Insured Person: Nurul Ain Rosli", "INSURED: NURUL AIN ROSLI", "Name of Insured: Mdm Nurul Ain Rosli"])
+  { assert.deepEqual(kept(`POLICY SCHEDULE\nPolicyholder: Hafiz Ismail\n${label}\nSum assured: RM120,000`, [["Hafiz Ismail", true], ["Nurul Ain Rosli", true]]), ["Nurul Ain Rosli"], label); n++; }
+// ...when the payer alone was read (the reader listed only the payer), the payer still is not kept as insured.
+assert.deepEqual(kept("POLICY SCHEDULE\nPolicyholder: Hafiz Ismail\nLife Assured: Nurul Ain Rosli\nSum assured: RM120,000", [["Hafiz Ismail", true]]), []); n++;
+// A label pointing back to the holder, a title before the holder's own name, or a yes/no is no one else.
+for (const label of ["Life Assured: Same as Policyholder", "Insured: Self", "Insured Person: Yes", "Name of Insured: Mr Hafiz Ismail", "LIFE ASSURED: N/A"])
+  { assert.deepEqual(kept(`POLICY SCHEDULE\nPolicyholder: Hafiz Ismail\n${label}\nSum insured: RM68,000`, [["Hafiz Ismail", true]]), ["Hafiz Ismail"], label); n++; }
 console.log(`joint-policyholders-test: ${n} passed`);
