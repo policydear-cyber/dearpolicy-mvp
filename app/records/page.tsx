@@ -11,7 +11,7 @@ import { formatMoney } from "@/lib/format/currency";
 import { premiumRowDetail } from "@/lib/format/premium-source";
 import type { CountedPremium, CountedPremiums } from "@/lib/policies/counted-premiums";
 import { asksToUpload, mayBeLockedUnowned, receiptsCanHelp } from "@/lib/policies/left-out-upload";
-import { noPremiumInDocumentsLine } from "@/lib/format/read-no-dates";
+import { applicationPremiumLine, noPremiumInDocumentsLine } from "@/lib/format/read-no-dates";
 import { lockedUnownedLine, personNotRead } from "@/lib/format/home-view";
 import { allFromMedisave, medisaveLine, personMedisaveLine } from "@/lib/format/premium-medisave";
 import { recordWhen, recordsNeedingStart, singaporeToday } from "@/lib/policies/record-when";
@@ -20,7 +20,7 @@ import { noteParts, partsWithoutTotal } from "@/lib/format/premium-note";
 import { sharedElsewhereHeadline, sharedWith, sharedWithLine } from "@/lib/policies/shared-premium-lines";
 
 type RecordRow = { id: string; family_member_name: string | null; covered_names?: string | null; insurer: string | null; product_name: string | null; policy_number: string | null; amount: string; currency: string; frequency: string | null; payment_date: string | null; period_start: string | null; starts_on?: string | null; notes: string | null };
-type Person = { id: string; display_name: string; relationship: string; premiums: CountedPremiums; notRead?: { count: number; locked: number }; read?: number };
+type Person = { id: string; display_name: string; relationship: string; premiums: CountedPremiums; notRead?: { count: number; locked: number }; read?: number; applications?: number };
 
 function money(amount: string, currency: string) { return formatMoney(amount,currency); }
 // A premium is shown in its record's currency only when the record states one; premiums in two currencies are never added.
@@ -81,11 +81,13 @@ function PersonPremiums({ person, step, people, unownedLocked }: { person: Perso
   const noteShown=!!note&&!(p.employerPaidLine&&!p.totals.length);
   // Nothing of theirs on file while a PDF uploaded for no one waits for its password: it may be theirs, as Home says (TE2 round 81 #4).
   const lockedUnowned=mayBeLockedUnowned(person)?lockedUnownedLine(person.display_name,unownedLocked,step==="owner"):null;
-  const uploadRow=asksToUpload(p)?(p.reading?<div className="empty-row" data-testid="premium-still-reading">{readingPremiumLine(person.display_name,p.reading)}</div>:lockedUnowned?<div className="empty-row" data-testid="premium-locked-unowned">{lockedUnowned.text} {lockedUnowned.step}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:null}</div>:waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>):null;
+  // Their only papers that could print a premium are applications whose cover has not started: said once, no upload ask (TE2 round 121 #3).
+  const applicationOnly=asksToUpload(p)&&!!person.applications&&!person.notRead?.count&&!p.reading;
+  const uploadRow=asksToUpload(p)&&!applicationOnly?(p.reading?<div className="empty-row" data-testid="premium-still-reading">{readingPremiumLine(person.display_name,p.reading)}</div>:lockedUnowned?<div className="empty-row" data-testid="premium-locked-unowned">{lockedUnowned.text} {lockedUnowned.step}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:null}</div>:waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>):null;
   return <section className="section premium-breakdown-panel">
     <div className="section-heading"><div><h2>{person.display_name}</h2>
       {/* Premiums left out with a reason get no line here: "Not counted in the total" right below says it (TE2 round 44 #4). */}
-      {!p.totals.length&&!leftOutOnly&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":sharedHeadline?sharedElsewhereHeadline(person.display_name,p.countedElsewhere!,p.missing.length>0||p.oneOff.length>0):p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.employerPaidLine?p.employerPaidLine:person.read&&asksToUpload(p)&&!p.reading?noPremiumInDocumentsLine(person.display_name,person.read):"No premium found yet."}</p>}</div></div>
+      {!p.totals.length&&!leftOutOnly&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":sharedHeadline?sharedElsewhereHeadline(person.display_name,p.countedElsewhere!,p.missing.length>0||p.oneOff.length>0):p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.employerPaidLine?p.employerPaidLine:applicationOnly?applicationPremiumLine(person.display_name,person.applications!):person.read&&asksToUpload(p)&&!p.reading?noPremiumInDocumentsLine(person.display_name,person.read):"No premium found yet."}</p>}</div></div>
     {p.totals.length>0&&<PersonTotal p={p}/>}
     {shared&&<p className="note" data-testid="premium-shared-with">{shared}</p>}
     {p.paidByOthersLine&&<p className="note" data-testid="premium-paid-by-others">{p.paidByOthersLine}</p>}

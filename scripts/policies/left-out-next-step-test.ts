@@ -6,6 +6,7 @@
  *   node --import tsx scripts/policies/left-out-next-step-test.ts */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { applicationPremiumLine } from "../../lib/format/read-no-dates";
 import { asksToUpload, receiptsCanHelp, uploadCanHelp, type LeftOutWhy } from "../../lib/policies/left-out-upload";
 import { readingPremiumLine, stillReadingUpload, stillReadingUploadsLine } from "../../lib/documents/still-reading-upload";
 
@@ -79,7 +80,7 @@ test("Payments' empty states tell only a confirmed owner to upload, and a confir
   // A person with no premium on file, where someone else has one: "No premium found yet." is already said above the row,
   // so the row only adds the step, and adds nothing while the role is unknown.
   // A person whose only unread document waits for its password gets that step in the same place (TE2 round 60 #3).
-  assert.ok(page.includes('const uploadRow=asksToUpload(p)?(p.reading?<div className="empty-row" data-testid="premium-still-reading">{readingPremiumLine(person.display_name,p.reading)}</div>:lockedUnowned?<div className="empty-row" data-testid="premium-locked-unowned">{lockedUnowned.text} {lockedUnowned.step}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:null}</div>:waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>):null;'))
+  assert.ok(page.includes('const uploadRow=asksToUpload(p)&&!applicationOnly?(p.reading?<div className="empty-row" data-testid="premium-still-reading">{readingPremiumLine(person.display_name,p.reading)}</div>:lockedUnowned?<div className="empty-row" data-testid="premium-locked-unowned">{lockedUnowned.text} {lockedUnowned.step}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:null}</div>:waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>):null;'))
   // Shown once: in the list when there is no left-out note, after the note when there is one (TE2 round 79 #5).
   assert.ok(page.includes("{!noteShown&&step&&uploadRow}") && page.includes("{noteShown&&step&&uploadRow}"));
   assert.ok(page.indexOf("{noteShown&&<LeftOutNote") < page.indexOf("{noteShown&&step&&uploadRow}"), "the note, then the step");;
@@ -157,5 +158,13 @@ test("policies still being read are held back by the server and said to be being
   assert.ok(page.indexOf("p.reading?<div") < page.indexOf("data-testid=\"no-premium-on-file\""), "the reading line stands in for the upload row");
 });
 
+test("a person whose only papers are applications is told cover has not started, with no upload ask (TE2 round 121 #3)", () => {
+  const page = readFileSync("app/records/page.tsx", "utf8");
+  assert.ok(page.includes("const applicationOnly=asksToUpload(p)&&!!person.applications&&!person.notRead?.count&&!p.reading;"));
+  assert.equal(applicationPremiumLine("Kai", 1), "Kai’s application is on file, but cover has not started, so there is no premium yet.");
+  assert.equal(applicationPremiumLine("Kai", 2), "Kai’s 2 applications are on file, but cover has not started, so there is no premium yet.");
+  const route = readFileSync("app/api/premiums/summary/route.ts", "utf8");
+  assert.ok(route.includes("const applications = asksToUpload(premiums) ? await personApplications(accountId, m.id, NO_PREMIUM_ROLES).catch(() => 0) : 0;"));
+});
 console.log(`left-out-next-step: ${passed} passed, ${failures.length} failed`);
 if (failures.length) { for (const f of failures) console.error("  FAIL " + f); process.exit(1); }
