@@ -91,7 +91,9 @@ function namedRiders(lines: string[]): string[] {
     const m = l.match(/^\s*(?:attached\s+)?riders?(?:\s+name)?\s*[:\-–]\s*(.+)$/i);
     if (!m || /\bpremium\b/i.test(l.slice(0, m.index! + m[0].indexOf(m[1])))) continue;
     const value = m[1].split(/\s+[-–—]\s+|\s*\(|\s+(?:S\$|SGD)|\s{2,}|[:;]/)[0].trim();
-    if (value.length >= 4 && /\p{L}{3}/u.test(value) && !/^(?:none|nil|n\/a|not\s+applicable|no)\b/i.test(value)) out.push(value);
+    // A rider's name names itself a rider ("Bayleaf Co-pay Rider"): "Not selected", "Waived", "Details below" are no name, and
+    // a list ("Hospital Cash Rider, Co-pay Rider") is no one rider (Critic on #1332).
+    if (/\brider\b/i.test(value) && !/,|&|\/|\band\b|\bor\b/i.test(value) && !/^(?:none|nil|n\/a|not|no)\b/i.test(value)) out.push(value);
   }
   return out;
 }
@@ -201,17 +203,23 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
     : ofWhichM != null && base != null && Math.abs(ofWhichM - base) < 0.005 ? "of which MediSave pays S$" + money(base) + " and cash S$" + money(0) : null;
   const usedOrSummed = usedTotal ?? partOfTotal ?? summed;
   const riders: { name: string; amount: number }[] = [];
-  for (const l of lines) {
-    if (!/\brider\b[^$]{0,80}\bpremium\b/i.test(l) || /\btotal\b/i.test(l)) continue;
+  const riderLines = lines.flatMap((l) => {
+    if (!/\brider\b[^$]{0,80}\bpremium\b/i.test(l) || /\btotal\b/i.test(l)) return [];
     const v = figure(l);
-    if (v == null || v === amount || v === total) continue;
-    let name = l.replace(/\s*\bpremium\b.*$/i, "").replace(/[:\s]+$/, "").trim();
-    // A label that names no rider ("Rider premium: S$420.00", "Annual rider premium") takes the one rider the page names
-    // ("Rider: Bayleaf Co-pay Rider"), else "Rider of <plan>": a row titled "Rider" says nothing (TE2 round 137 #1).
-    if (!name.replace(/\b(?:riders?|annual|yearly|monthly|the|total|s\$|sgd)\b|[^\p{L}\p{N}]/giu, "").trim()) {
-      const named = [...new Set(namedRiders(lines).map((r) => r.toLowerCase()))];
-      name = named.length === 1 ? namedRiders(lines).find((r) => r.toLowerCase() === named[0])! : planName?.trim() ? "Rider of " + planName.trim() : name;
-    }
+    if (v == null || v === amount || v === total) return [];
+    const label = l.replace(/\s*\bpremium\b.*$/i, "").replace(/[:\s]+$/, "").trim();
+    return [{ v, label, unnamed: !label.replace(/\b(?:riders?|annual|yearly|monthly|the|total|s\$|sgd)\b|[^\p{L}\p{N}]/giu, "").trim() }];
+  });
+  // A label that names no rider ("Rider premium: S$420.00", "Annual rider premium") takes the one rider the page names
+  // ("Rider: Bayleaf Co-pay Rider") only when it is the page's one such line; else "Rider of <plan>", with its figure when
+  // there are several, so each stays a row of its own (TE2 round 137 #1; Critic on #1332). A row titled "Rider" says nothing.
+  const unnamedCount = riderLines.filter((r) => r.unnamed).length;
+  const named = namedRiders(lines);
+  const oneNamed = [...new Set(named.map((r) => r.toLowerCase()))].length === 1 ? named[0] : null;
+  for (const { v, label, unnamed } of riderLines) {
+    let name = label;
+    if (unnamed) name = unnamedCount === 1 && oneNamed ? oneNamed
+      : planName?.trim() ? "Rider of " + planName.trim() + (unnamedCount > 1 ? " (S$" + v.toFixed(2) + ")" : "") : label;
     if (name.length >= 4 && !riders.some((r) => r.name === name)) riders.push({ name, amount: v });
   }
   return { total: usedOrSummed, split, riders: usedTotal != null || riders.length ? riders : [] };
