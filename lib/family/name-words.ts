@@ -19,7 +19,9 @@ const printedOrderWords = (n: string | null | undefined) => (n ?? "").split(/[^\
 export function sameWhenJoined(a: string | null | undefined, b: string | null | undefined): boolean {
   let long = printedOrderWords(a), short = printedOrderWords(b);
   if (long.length < short.length) [long, short] = [short, long];
-  if (!short.length || long.length === short.length || long.some((w) => w.length < 2)) return false;
+  // No person's name runs to more than eight words; past that the search below grows without bound on a repetitive
+  // printing (Test engineer on #1372: a 67-character name took over a minute).
+  if (!short.length || long.length === short.length || long.length > 8 || long.some((w) => w.length < 2)) return false;
   if (!short.some((w) => long.includes(w))) return false;
   const used = new Array<boolean>(long.length).fill(false);
   const place = (at: number): boolean => {

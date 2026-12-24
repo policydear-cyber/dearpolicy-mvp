@@ -32,7 +32,42 @@ async function main() {
   await test("A2 and the other way: an accented printing is the profile typed without accents", () => {
     assert.equal(match("Zoë O’Brien", "Zoe O'Brien"), "Zoe O'Brien (exact)");
     assert.equal(match("José García", "Jose Garcia"), "Jose Garcia (exact)");
-    assert.equal(match("José García", "Jose García"), "Jose García (exact)", "a profile typed with only some of its accents");
+    // A profile typed with only some of its accents says its plain word is plain: it is not linked on its own (Test
+    // engineer on #1372; the cost of never linking "Nguyễn Thị Lân" to "Nguyễn Thị Lan").
+    assert.equal(match("José García", "Jose García"), null, "a profile typed with only some of its accents is asked about");
+  });
+  await test("A9 a level-tone word is not its accented neighbour, either way round (Test engineer)", () => {
+    for (const [x, y] of [["Nguyễn Thị Lan", "Nguyễn Thị Lân"], ["Trần Văn An", "Trần Văn Ân"], ["Lê Thị Anh", "Lê Thị Ánh"], ["Phạm Thị Hoa", "Phạm Thị Hòa"], ["Nguyễn Thị Thu", "Nguyễn Thị Thư"]]) {
+      assert.equal(match(x, y), null, `${x} on a document, profile ${y}`);
+      assert.equal(match(y, x), null, `${y} on a document, profile ${x}`);
+    }
+    assert.equal(match("Nguyễn Thị Lân Anh", "Nguyễn Thị Lan"), null, "nor as part of a longer name");
+    assert.equal(match("Trần Văn Mính", "Trần Văn Minh", "Trần Văn Mịnh"), null, "neither profile is the printed name");
+    assert.equal(match("Lê Hạnh", ["Le Hanh", "Hành"]), null, "the name they go by carries another accent");
+  });
+  await test("A10 one schedule naming two people who differ by an accent: each keeps her own cover (Test engineer)", async () => {
+    const { syncInsuredPersonToMember } = await import("@/lib/policies/linking");
+    const cover = (amount: number) => [{ category: "Life", amount, currency: "SGD", productName: "Made-Up Term", notes: null, sourcePage: 1, evidenceText: `Sum assured S$${amount}`, evidenceVerified: true }];
+    for (const [first, second] of [["Nguyễn Thị Thu", "Nguyễn Thị Thư"], ["Lê Hạnh", "Lê Hành"]]) {
+      const extraction = { personalCoverageConfirmed: true, insuredPeople: [{ name: first, coverages: cover(100000) }, { name: second, coverages: cover(900000) }], paymentRecords: [] } as never;
+      for (const [name, amount] of [[first, 100000], [second, 900000]] as const) {
+        const stored: unknown[] = [];
+        const db = { query: async (sql: string, params: unknown[]) => { if (/INSERT INTO policy_coverages/.test(sql)) stored.push(params[4]); return { rows: [], rowCount: 0 }; } } as never;
+        await syncInsuredPersonToMember({ accountId: "a", sourcePolicyId: "p", familyMemberId: "m", detectedName: name, extraction, householdChoice: true, db });
+        assert.deepEqual(stored, [amount], `${name} is given ${amount}`);
+      }
+    }
+  });
+  await test("A11 a profile that also carries the name in another script is still the Latin printing (Test engineer)", () => {
+    assert.equal(match("TAN WEI LING", "Tan Wei Ling 陳慧玲"), "Tan Wei Ling 陳慧玲 (exact)");
+    assert.equal(match("陳慧玲", "Tan Wei Ling 陳慧玲"), "Tan Wei Ling 陳慧玲 (exact)");
+    assert.equal(match("TAN WEI LING", "Tan Wei Lin 陳慧玲"), null, "the Latin words must still be the same");
+    assert.equal(match("陳大文", "Tan Wei Ling 陳慧玲"), null);
+  });
+  await test("J3 a long repetitive printing is answered at once", () => {
+    const started = Date.now();
+    assert.equal(match("Tan " + "ab ".repeat(21).trim(), "Tan " + "abab ".repeat(10).trim()), null);
+    assert.ok(Date.now() - started < 500, `took ${Date.now() - started} ms`);
   });
   await test("A3 two different names are never one person because their accented letters were dropped", () => {
     assert.equal(match("Trần Thị Hằng", "Trần Thị Hồng"), null);
@@ -43,15 +78,18 @@ async function main() {
     assert.equal(match("Trần Thị Hằng", "Trần Thị Hồng", "Trần Thị Hằng"), "Trần Thị Hằng (exact)", "each sister gets her own");
   });
   await test("A4 names that differ only by accent are two people when both are printed with accents; printed plain, both fit and no one is guessed", () => {
-    assert.equal(nameAccentsConflict("Nguyễn Thu", "Nguyễn Thư"), false, "accented on one side only");
+    assert.equal(nameAccentsConflict("Nguyễn Thu", "Nguyễn Thư"), true, "a plain word beside accented words is plain on purpose");
+    assert.equal(nameAccentsConflict("NGUYEN THU", "Nguyễn Thư"), false, "a printing with no accent at all says nothing");
     assert.equal(nameAccentsConflict("Lê Hạnh", "Lê Hành"), true);
-    assert.equal(match("Nguyễn Thư", "Nguyễn Thu"), "Nguyễn Thu (exact)", "the profile was typed plain: the usual unaccented form");
+    assert.equal(match("Nguyễn Thư", "Nguyễn Thu"), null, "the profile's Thu is written beside an accented word: another name");
+    assert.equal(match("Nguyễn Thư", "Nguyen Thu"), "Nguyen Thu (exact)", "the profile was typed plain throughout: the usual unaccented form");
     assert.equal(match("Lê Hạnh", "Lê Hành"), null);
     assert.equal(match("Lê Hạnh", "Lê Hành", "Lê Hạnh"), "Lê Hạnh (exact)");
     assert.equal(match("LE HANH", "Lê Hành", "Lê Hạnh"), null);
     assert.equal(familyNameCandidates("LE HANH", fam("Lê Hành", "Lê Hạnh")).members.length, 2);
     assert.equal(nameAccentsConflict("JOSE GARCIA", "José García"), false);
-    assert.equal(nameAccentsConflict("José García", "José Garcia"), false);
+    assert.equal(nameAccentsConflict("José García", "José Garcia"), true, "one word plain beside an accented one");
+    assert.equal(nameAccentsConflict("José García", "JOSE GARCIA"), false);
     assert.equal(nameAccentsConflict("Tan Wei Ling", "Tan Wei Ling"), false);
   });
   await test("A5 a name in its own script matches its own profile, and only it", () => {

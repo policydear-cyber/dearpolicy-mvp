@@ -62,24 +62,41 @@ export function normalizePersonName(value: string) {
 }
 
 /** Whether two printings of a name carry different accents on the same word: "Thu" and "Thư", "Hạnh" and "Hành" are
- * different names that print alike once their accents are taken off. A word accented on one side only ("JOSE" for
- * "José") is the usual unaccented printing and is no conflict. */
+ * different names that print alike once their accents are taken off. A word accented on one side only is the usual
+ * unaccented printing ("JOSE GARCIA" for "José García") only when that whole side is printed without any accent. Beside
+ * accented words of its own, a plain word is plain on purpose: in "Nguyễn Thị Lan" the "Lan" is not "Lân" (Test engineer
+ * on #1372: such a name was linked, as an exact match, to the profile of someone else). */
 export function nameAccentsConflict(a: string, b: string): boolean {
-  const accented = (value: string) => {
+  const read = (value: string) => {
     const words = new Map<string, Set<string>>();
+    let accents = false;
     for (const word of value.normalize("NFC").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean)) {
       const plain = normalizePersonName(word);
-      if (plain.normalize("NFC") === word) continue;
+      if (!plain) continue;
+      if (plain.normalize("NFC") !== word) accents = true;
       words.set(plain, (words.get(plain) ?? new Set()).add(word));
     }
-    return words;
+    return { words, accents };
   };
-  const wa = accented(a), wb = accented(b);
-  for (const [plain, forms] of wa) {
-    const other = wb.get(plain);
+  const ra = read(a), rb = read(b);
+  // A side with no accent anywhere says nothing about accents.
+  if (!ra.accents || !rb.accents) return false;
+  for (const [plain, forms] of ra.words) {
+    const other = rb.words.get(plain);
     if (other && ![...forms].some((form) => other.has(form))) return true;
   }
   return false;
+}
+
+/** Two printed names that are one person's: written the same once case and spacing are set aside, or the same name once
+ * accents are off with no accent of one contradicting the other. Used to pick a person among those one document names:
+ * "Nguyễn Thị Thu" and "Nguyễn Thị Thư" on one schedule are two people, each with her own cover (Test engineer on #1372). */
+export function samePrintedPerson(a: string, b: string): boolean {
+  return normalizePersonName(a) === normalizePersonName(b) && !nameAccentsConflict(a, b);
+}
+/** A printed name as it is written: case, spacing and word order set aside, accents kept. */
+export function nameAsWritten(value: string): string {
+  return value.normalize("NFC").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean).sort().join(" ");
 }
 
 /** A cover line's category, from the reader's category and the line's own printed words (its evidence and notes, never
