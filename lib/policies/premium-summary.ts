@@ -1418,7 +1418,9 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   // A premium an employer (or school, club …) pays is not the household's cost: beside premiums of their own it is said in one
   // plain line, as for a person whose only premium is paid that way, never folded under "Not counted in the total" or raised on
   // Home as a premium missing from the total (TE2 round 73 #4).
-  const paidByOthers = items.length || oneOff.length ? tableLeftOut.filter((x) => x.why === "employer_paid") : [];
+  // Beside a premium of their own, or one counted in another member's total (a family plan; TE2 round 140 #3), an
+  // employer-paid plan is its own plain line, not folded under "Premiums left out" below a headline about the other plan.
+  const paidByOthers = items.length || oneOff.length || countedElsewhere.length ? tableLeftOut.filter((x) => x.why === "employer_paid") : [];
   const tableNote = tableLeftOutNote(tableLeftOut.filter((x) => !paidByOthers.includes(x)), unsaid, !!(missingNote || shortNote || unclearNote));
   const upcoming = [...summariseRecords(upcomingRows), ...tableUpcoming];
   const upcomingNote = upcoming.length ? "The total " + (missingNote || shortNote || unclearNote || tableNote ? "also " : "") + "leaves out "
