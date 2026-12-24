@@ -475,10 +475,17 @@ function docxBodyLines(xml: string): DocxBody {
   // the reader is inside.
   let span = 1;
   let fallbackDepth = 0;
-  const token = /<(\/?)(w:tbl|w:tr|w:tc|w:p|w:t|w:tab|w:br|w:cr|w:lastRenderedPageBreak|w:gridSpan|w:txbxContent|w:sectPr|mc:Fallback)(?=[\s/>])([^>]*?)(\/?)>|<[^>]*>|([^<]+)/g;
+  // Words the page does not state: text moved away from here by a tracked change (its new place is read), text set as
+  // hidden, and text struck through. Read as printed, "Sum assured: S$50,000 S$80,000" gave a cancelled amount beside
+  // the amount in force, and a hidden draft figure was read as the document's own. A deleted run is saved as
+  // <w:delText>, which was never read. The setting counts only on the run itself: a paragraph mark's own, and the
+  // former settings a tracked change keeps (<w:rPrChange>), say nothing about the words.
+  let inRun = false, runUnstated = false, movedAway = 0, formerSettings = 0;
+  const on = (attrs: string) => !/w:val="(?:0|false|off)"/.test(attrs);
+  const token = /<(\/?)(w:tbl|w:tr|w:tc|w:p|w:r|w:t|w:tab|w:br|w:cr|w:lastRenderedPageBreak|w:gridSpan|w:txbxContent|w:sectPr|mc:Fallback|w:moveFrom|w:rPrChange|w:vanish|w:strike|w:dstrike)(?=[\s/>])([^>]*?)(\/?)>|<[^>]*>|([^<]+)/g;
   for (let m = token.exec(body); m; m = token.exec(body)) {
     const [, closing, tag, attrs, selfClosing, text] = m;
-    if (text !== undefined) { if (inText && !fallbackDepth) paragraph += decodeXmlText(text); continue; }
+    if (text !== undefined) { if (inText && !fallbackDepth && !runUnstated && !movedAway) paragraph += decodeXmlText(text); continue; }
     if (!tag) continue;
     const open = !closing;
     // A text box is saved twice, once for newer and once for older versions of Word (the "fallback"): the same words,
@@ -501,6 +508,10 @@ function docxBodyLines(xml: string): DocxBody {
         }
         break;
       case "w:gridSpan": { const n = /w:val="(\d+)"/.exec(attrs); if (open && tableDepth === 1 && n) span = Math.min(Math.max(Number(n[1]), 1), 60); break; }
+      case "w:r": if (!selfClosing) { inRun = open; runUnstated = false; } break;
+      case "w:moveFrom": if (!selfClosing) movedAway = Math.max(0, movedAway + (open ? 1 : -1)); break;
+      case "w:rPrChange": if (!selfClosing) formerSettings = Math.max(0, formerSettings + (open ? 1 : -1)); break;
+      case "w:vanish": case "w:strike": case "w:dstrike": if (open && inRun && !formerSettings && on(attrs)) runUnstated = true; break;
       case "w:t": inText = open && !selfClosing; break;
       // A run's <w:tab/> is a printed tab; a <w:tab w:val=… w:pos=…/> inside
       // paragraph properties is only a tab-stop definition.
