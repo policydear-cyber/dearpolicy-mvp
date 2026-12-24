@@ -694,6 +694,7 @@
     "chat:bill-question-test": "tsx scripts/chat/bill-question-test.ts",
     "policies:employer-paid-group-test": "node --import tsx scripts/policies/employer-paid-group-test.ts",
     "policies:employer-paid-fallback-test": "node --import tsx scripts/policies/employer-paid-fallback-test.ts",
+    "policies:employee-premium-employer-test": "node --import tsx scripts/policies/employee-premium-employer-test.ts",
     "policies:upload-ask-on-file-test": "node --import tsx scripts/policies/upload-ask-on-file-test.ts",
     "policies:still-reading-premium-test": "node --import tsx scripts/policies/still-reading-premium-test.ts",
     "policies:application-premium-db-test": "node --import tsx scripts/policies/application-premium-db-test.ts",

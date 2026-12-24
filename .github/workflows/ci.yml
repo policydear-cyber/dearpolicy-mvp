@@ -224,6 +224,8 @@ jobs:
         run: npm run premiums:medisave-split-wordings-test
       - name: A cost printed only in points is said as printed, with no upload ask
         run: npm run policies:points-cost-test
+      - name: A group certificate's employee premium paid by the employer makes the employee printed on it employer-paid, never the spouse
+        run: npm run policies:employee-premium-employer-test
       - name: Last year's schedule after a renewal is listed apart, read-only, and opens
         run: npm run policies:earlier-schedules-test
       - name: A premium printed under a table heading that says "premium" is kept by the fact check
