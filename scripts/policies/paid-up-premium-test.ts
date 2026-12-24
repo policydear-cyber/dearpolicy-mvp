@@ -39,6 +39,11 @@ for (const [t, want] of [["WITH PROFITS. PREMIUMS PAYABLE TO AGE 65.", 65], ["Pr
   ["Premium: S$38.20 per month, payable until age 67", 67], ["Annual premium RM1,200.00 payable to age 70", 70], ["Premium S$38.20 monthly (payable until age 67)", 67], ["Premium: US$420 a year, payable up to age 65", 65],
   ["Rider premium: S$38.20 per month, payable until age 67", null], ["Premium: S$38.20 per month, payable until age 67, then S$50 until age 85", null], ["Premium: S$38.20 per month for the first year, payable until age 67", null],
   ["Premium: S$38.20 per month, payable until age 67 if you choose the limited pay option", null],
+  // Critic on #1364: a premium that changes at an age, an age band, or another life's premium is not one that stops.
+  ["Premium: S$38.20 per month until age 40, then S$60.00 per month", null], ["Premium: S$38.20 per month to age 45; S$52.00 per month to age 55", null],
+  ["Premium S$38.20 monthly up to age 30 (age band 26-30)", null], ["Premium: S$500 a year - to age 85 sum assured S$100,000", null],
+  ["Premium: S$38.20 per month, payable to age 45; S$52.00 per month payable to age 55", null], ["Premium: S$38.20 per month, payable until age 67 and thereafter at the rate then in force", null],
+  ["Premium: S$38.20 per month, payable until age 67, renewable at the then rate", null], ["Spouse premium: S$38.20 per month, payable until age 67", null], ["Premium: S$38.20 per month, payable until age 21 of the child", null],
   ["Rider premiums payable to age 60", null], ["Premiums payable to age 65\nRider: premiums payable to age 60", null], ["If you elect, premiums payable to age 65", null],
   ["Premiums payable until age 65. Next premium due 1 Mar 2027", null], ["Premium payable to age 65\nPremium due: S$300 on 01/05/2026", null],
   ["Premiums payable to age 65 for the Life Assured. Premium for the Policyholder payable until age 70", null], ["Premiums payable to age 65, then S$900 a year until age 99", null], ["Premiums payable to age 65.\nPremiums payable to age 70.", null], ["Entry age 41. Annual premium S$286.50", null]] as const)

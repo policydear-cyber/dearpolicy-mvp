@@ -238,9 +238,19 @@ export function premiumAgeEnd(pages: { page: number; text: string }[]): number |
   if (pages.some((p) => STILL_DUE.test(p.text))) return null;
   const ages = new Set<number>();
   for (const p of pages) {
-    for (const sentence of p.text.replace(/[^\S\n]+/g, " ").split(/\n|(?<=[.!?;])\s+/)) {
+    for (const line of p.text.replace(/[^\S\n]+/g, " ").split("\n")) for (const sentence of line.split(/(?<=[.!?;])\s+/)) {
       const m = PREMIUM_AGE_END.exec(sentence);
       if (!m) continue;
+      // With the premium's figure in between, only the explicit "payable/paid/due until age N" is an end: a bare "S$X per
+      // month until age 40" is a rate band of a premium that goes on ("then S$60.00", "to age 55", "(age band 26-30)").
+      // Nothing may follow on its line that continues it: another figure or age, "then", "thereafter", "and", a band, a
+      // rise or a renewal; and it is no spouse's, child's or dependant's premium (Critic on #1364).
+      if (/\d/.test(m[0].replace(/\d{2,3}$/, ""))) {
+        const rest = line.slice(line.indexOf(sentence) + m.index + m[0].length);
+        if (!/\b(?:payable|paid|due)\s+(?:(?:up\s+)?to|until|till)\b/i.test(m[0])) continue;
+        if (/\d|\b(?:then|thereafter|after\s+which|afterwards|from\s+age|and|band|next|increas\w*|ris(?:e|es|ing)|renew\w*|step\w*)\b/i.test(rest)) return null;
+        if (/\b(?:spouse|wife|husband|partner|child(?:ren)?|dependa?nts?|son|daughter)(?:'s|’s)?\b/i.test(line)) return null;
+      }
       if (DATED_NOT_A_FACT.test(sentence) || PART_OF_POLICY.test(sentence.slice(0, m.index)) || PART_AFTER.test(sentence.slice(m.index))) return null;
       const n = Number(m[1]);
       if (n >= 18 && n <= 120) ages.add(n);
