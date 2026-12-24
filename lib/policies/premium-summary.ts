@@ -192,24 +192,26 @@ type FrequencyReading = "recurring" | "one_off" | "unclear" | "none";
 const LENGTH_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fourteen: 14, eighteen: 18, twenty: 20 };
 /** A cover's length printed with its count ("for 26 months", "for the 26-month period", "covering 2 years"). */
 const COVER_LENGTH = new RegExp(String.raw`\b(?:(?:for|covering|covers?|over)\s+(?:the\s+|a\s+|an\s+)?)?(\d{1,3}|${Object.keys(LENGTH_WORDS).join("|")})[- ]?(weeks?|months?|years?)\b(?:\s+(?:period|term|cover(?:age)?|policy|duration|contract))?`, "gi");
-/** Lengths, in weeks, that are themselves one payment period (PAYMENTS_PER_YEAR): a single payment for one of them may be
- * one instalment of a recurring premium, so it stays unclear ("Single payment, 1 year cover", "Once-off for a 2 week trip"). */
-const PERIOD_LENGTH_WEEKS = new Set([1, 2, 4 * 1, 4 * 2, 4 * 3, 4 * 6, 4 * 12]);
-/** A plain one-off word whose only recurring word is the cover's length, and that length is no payment period: "One-time
+/** Lengths that are themselves one payment period (PAYMENTS_PER_YEAR), by unit: a single payment for one of them may be one
+ * instalment of a recurring premium, so it stays unclear ("Single payment, 1 year cover", "Once-off for a 2 week trip"). */
+const PERIOD_LENGTHS: Record<string, number[]> = { week: [1, 2, 4, 8, 13, 26, 52], month: [1, 2, 3, 6, 12], year: [1] };
+/** The only words that may stand beside the one-off word and the cover length: a closed list, so an instalment count,
+ * "payments", a balance, a renewal or "limited pay" leaves it unclear (Critic on #1325). */
+const ONE_OFF_LENGTH_NOISE = /\b(?:premium|paid|payable|payment|for|the|a|an|of|cover|covering|covers|period|term|policy|plan|insurance|gst|incl|inclusive|including|tax|sgd|s)\b/g;
+/** A plain one-off word whose only other words are the cover's length, and that length is no payment period: "One-time
  * premium for the 26-month period", "Single premium for 26 months" (a domestic helper's plan for 14 or 26 months; TE2 round
  * 133 #1). Paid once. The length must be introduced by for/covering/over or named as a period or term. */
 function oneOffForCoverLength(f: string): boolean {
-  let introduced = true;
-  const lengths: number[] = [];
+  let introduced = true, periodLength = false, lengths = 0;
   const rest = f.replace(COVER_LENGTH, (whole, n: string, unit: string) => {
     if (!/^(?:for|covering|covers?|over)\b/i.test(whole) && !/(?:period|term|cover(?:age)?|policy|duration|contract)$/i.test(whole)) introduced = false;
     const count = /^\d/.test(n) ? Number(n) : LENGTH_WORDS[n.toLowerCase()];
-    lengths.push(/^week/i.test(unit) ? count : /^month/i.test(unit) ? count * 4 : count * 48);
+    if (!(count > 0) || PERIOD_LENGTHS[unit.toLowerCase().replace(/s$/, "")].includes(count)) periodLength = true;
+    lengths++;
     return " ";
   });
-  if (!lengths.length || !introduced) return false;
-  if (lengths.some((w) => w <= 0 || PERIOD_LENGTH_WEEKS.has(w))) return false;
-  return !RECURRING.test(rest) && paymentsPerYear(rest) == null;
+  if (lengths !== 1 || !introduced || periodLength) return false;
+  return !rest.replace(ONE_OFF_STRONG, " ").toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(ONE_OFF_LENGTH_NOISE, " ").trim();
 }
 /** A printed frequency read against closed lists, failing closed:
  * - none printed: "none" (yearly, unless its cover period is short: isShortPeriodPremium);

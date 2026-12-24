@@ -27,6 +27,13 @@ const unclear = [
   "One-time premium, 26 monthly payments",
   // The length is not introduced as the cover's (for/covering/over, or a period/term word).
   "Single premium 26 months",
+  // Critic on #1325: instalments, payments, a balance, a renewal or limited pay is not one payment.
+  "Single premium paid in 5 instalments over 5 years", "Single premium, 5 payments over 5 years", "Single premium in 3 instalments over 24 months",
+  "Single premium paid over 3 installments for 26 months", "one-time premium in 2 payments for 26 months", "Lump sum for 2 years instalments",
+  "One-off payment of first premium, balance over 24 months", "Single premium; premiums payable for 10 years", "Limited pay for 5 years, single premium",
+  "Single premium for 26 months, renewable for 26 months", "One-time premium for 3 years cover, auto-renew",
+  // A length that is one payment period in weeks.
+  "Single premium for 52 weeks", "Single premium for 13 weeks", "Single premium for 26 weeks",
   // Weak one-off words stay as they were.
   "Single, covers 12 months", "Paid once for a 6 month term",
 ];
