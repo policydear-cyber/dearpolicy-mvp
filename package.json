@@ -476,6 +476,7 @@
     "policies:upcoming-premium-test": "node --import tsx scripts/policies/upcoming-premium-test.ts",
     "policies:earlier-schedules-test": "node --import tsx scripts/policies/earlier-schedules-test.ts",
     "policies:one-off-period-test": "node --import tsx scripts/policies/one-off-period-test.ts",
+    "policies:paper-type-name-test": "node --import tsx scripts/policies/paper-type-name-test.ts",
     "policies:superseded-premium-test": "node --import tsx scripts/policies/superseded-premium-test.ts",
     "policies:bare-dollar-premium-test": "node --import tsx scripts/policies/bare-dollar-premium-test.ts",
     "policies:renewal-paper-date-test": "node --import tsx scripts/policies/renewal-paper-date-test.ts",

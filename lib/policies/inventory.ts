@@ -6,7 +6,7 @@ import { canonicalProduct, confirmedOwnedCoverages, type OwnedCoverage } from "@
 import { pineconeEnabled,searchPolicyPassages } from "@/lib/rag/pinecone";
 import type { ClaimPerson } from "@/lib/claims/person";
 import type { PolicySource } from "@/lib/chat/types";
-import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
+import { documentName, isCodeName, isPaperTypeName, normalizedIdentifier } from "@/lib/policies/document-name";
 
 // The naming rule lives in a pure module so client pages (the Documents list) name a document exactly as sentences do.
 export { documentName, insurerShortName, isMachineFilename, normalizedIdentifier, prettifyFilename } from "@/lib/policies/document-name";
@@ -136,6 +136,12 @@ export function buildContracts(documents:InventoryDocument[],people:ClaimPerson[
     }
     contract.coverages=[...byProduct.values()];
     contract.references=documents.filter(reference=>!contract.documents.some(d=>d.id===reference.id)&&contract.documents.some(owner=>referenceMatches(owner,reference)));
+    // A policy whose own paper only names its kind ("Certificate of Insurance") takes the one scheme name its related papers
+    // print (the product summary of the same group number), never a guess between two.
+    if(isPaperTypeName(contract.documents.find(d=>d.product_name?.trim())?.product_name??null)){
+      const names=[...new Set(contract.references.map(r=>r.product_name?.trim()).filter((n):n is string=>!!n&&!isPaperTypeName(n)&&!isCodeName(n)))];
+      if(names.length===1)contract.name=names[0];
+    }
     contract.effectiveDate=contract.documents[0]?.effective_date??null;
   }
   // A booklet the household claimed for someone whose own certificate already reads it as wording is that

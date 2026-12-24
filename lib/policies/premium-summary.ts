@@ -11,6 +11,7 @@
  * and MediSave split shown; and a policy with no premium evidence is named
  * as missing rather than silently counted as zero.
  */
+import { isPaperTypeName } from "@/lib/policies/document-name";
 import { uploadCanHelp } from "./left-out-upload";
 /** Papers whose whole purpose is the premium: one on file means another upload of the same kind adds nothing. */
 const PREMIUM_PAPER_ROLES = new Set(["premium_receipt", "renewal_notice", "renewal_statement"]);
@@ -618,7 +619,7 @@ export function tablePremiumItems(covers: TablePremiumCover[], records: RecordKe
     const documentId = c.source?.documentId;
     if (!documentId) continue;
     const doc = documents.get(documentId);
-    const name = c.product?.trim() || (doc?.insurer ? doc.insurer + " policy" : "one policy");
+    const name = (isPaperTypeName(c.product) ? "" : c.product?.trim()) || (doc?.insurer ? doc.insurer + " policy" : "one policy");
     const amounts = [c.premium, c.firstYearPremium].filter((x): x is number => x != null);
     const hint = { number: c.policyNumber ?? doc?.policyNumber ?? null, product: c.product, amounts, insurer: doc?.insurer ?? null };
     // A record from this document, or with this policy's number, is this premium: it is already counted. One that may be
@@ -1344,7 +1345,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     const filedHere = unread.length ? (await (memo ? (memo.filed ??= filedPremiums(accountId)) : filedPremiums(accountId))).filter((e) => e.member_id !== member.id) : [];
     const ownerOn = (documentId: string) => filedHere.find((e) => e.doc_id === documentId || e.policy_id_text === documentId)?.owner ?? null;
     const heldElsewhere = new Set<TablePremiumCover>();
-    for (const c of unread) { const owner = ownerOn(c.source.documentId); if (owner) { heldElsewhere.add(c); countedElsewhere.push({ name: c.product?.trim() || c.cover?.trim() || "a shared policy", owner }); } }
+    for (const c of unread) { const owner = ownerOn(c.source.documentId); if (owner) { heldElsewhere.add(c); countedElsewhere.push({ name: (isPaperTypeName(c.product) ? "" : c.product?.trim()) || c.cover?.trim() || "a shared policy", owner }); } }
     tableLeftOut.push(...unreadPremiumCovers(table.covers.filter((c) => !heldElsewhere.has(c)), all, documents, new Set([...inventoryDocumentIds].filter((id) => !employerPaidIds.has(id))), table.today, missingPolicies));
   }
   if (countedElsewhere.length) { const names = new Set(countedElsewhere.map((c) => c.name)); tableLeftOut = tableLeftOut.filter((x) => !names.has(x.name)); }

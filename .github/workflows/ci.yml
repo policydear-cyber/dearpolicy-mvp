@@ -232,6 +232,8 @@ jobs:
         run: npm run documents:premium-heading-test
       - name: A premium paid once says the period it is for
         run: npm run policies:one-off-period-test
+      - name: A paper-type product name is not a name
+        run: npm run policies:paper-type-name-test
       - name: A locked or unreadable document with no known name is not listed as "Document."
         run: npm run documents:bare-name-test
       - name: Inflation-linked unit note
