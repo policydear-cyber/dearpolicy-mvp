@@ -26,6 +26,16 @@ const PART = /\b(?:riders?|supplementary|add-?on)\b/i;
 export type LapseWarning = { /** The printed date the policy lapses if the premium stays unpaid, as printed. */ lapsesOn: string; sentence: string };
 
 /** What a notice prints about an unpaid premium and the date the policy lapses, or null. Pure. */
+/** The lapse date itself: a date straight after "lapse(s) on/by", "ends/expires on", or a pay-by word ("receive the
+ * premium by", "before", "no later than", "on or before"), never after "due", "from", "after", "as at" or "within N days"
+ * (Critic on #1317: "within 30 days from 01/11/2026" is the due date, "As at 05/12/2026" the notice's date). */
+const LAPSE_DATE = new RegExp(String.raw`(?:\blapses?\s+(?:on|by)|\b(?:ends|expires|end|expire)\s+on|(?<!\bdue\s)(?<!\bdue\s\s)\b(?:by|before|no\s+later\s+than|on\s+or\s+before))\s+` + DATE, "gi");
+/** A clause word that makes what follows a rule, not a fact ("If your premium has not been received…"). */
+const CONDITION = /\b(?:if|unless|should|whether|in\s+case|where|wherever|when|whenever|once|provided)\b/i;
+/** Whether the sentence states, as a fact, that the premium is unpaid: the match has no condition word before it. */
+const unpaidFact = (sentence: string) => { const m = UNPAID.exec(sentence); return !!m && !CONDITION.test(sentence.slice(0, m.index)); };
+
+/** What a notice prints about an unpaid premium and the date the policy lapses, or null. Pure. */
 export function lapseWarningOf(pages: { page: number; text: string }[]): LapseWarning | null {
   const flat = pages.map((p) => p.text.replace(/\s+/g, " ")).join(" ");
   if (!UNPAID.test(flat) || SETTLED.test(flat)) return null;
@@ -35,17 +45,12 @@ export function lapseWarningOf(pages: { page: number; text: string }[]): LapseWa
   if (heading.some((l) => PART.test(l))) return null;
   const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
   const dated: LapseWarning[] = [];
-  for (const sentence of sentences) {
-    if (!LAPSE_SENTENCE.test(sentence) || NOT_A_FACT.test(sentence) || PART.test(sentence) || sentence.length > 260) continue;
-    const dates = [...sentence.matchAll(new RegExp(DATE, "g"))].map((m) => m[1]).filter((d) => dayOf(d) != null);
-    // One date only: "by 31/12/2026, the policy will lapse". Two dates ("due on 01/11 … lapse on 31/12") read as which is
-    // which only when the lapse words come right before the later one.
-    if (dates.length === 1) dated.push({ lapsesOn: dates[0], sentence });
-    else if (dates.length > 1) {
-      const m = new RegExp(String.raw`\b(?:lapse|lapses|ends|expires|end|expire)\s+(?:on|by)\s+` + DATE, "i").exec(sentence);
-      if (m) dated.push({ lapsesOn: m[1], sentence });
-    }
-  }
+  sentences.forEach((sentence, i) => {
+    if (!LAPSE_SENTENCE.test(sentence) || NOT_A_FACT.test(sentence) || PART.test(sentence) || sentence.length > 260) return;
+    // The unpaid fact is in this sentence or one of the two just before it, never only somewhere else on the page.
+    if (![sentence, sentences[i - 1] ?? "", sentences[i - 2] ?? ""].some(unpaidFact)) return;
+    for (const m of sentence.matchAll(LAPSE_DATE)) if (dayOf(m[1]) != null) dated.push({ lapsesOn: m[1], sentence });
+  });
   // Two different lapse dates on one notice: which one stands is not known, so none is said.
   const days = new Set(dated.map((d) => dayOf(d.lapsesOn)));
   return dated.length && days.size === 1 ? dated[0] : null;

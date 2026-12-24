@@ -32,6 +32,14 @@ async function pure() {
     ["no date", "Your premium has not been received. If it is not paid, the policy will lapse."],
     ["two lapse dates", "Your premium has not been received.\nThe policy will lapse on 31/12/2026.\nThe grace period ends on 15/01/2027."],
     ["an example", "Your premium has not been received. Example: the policy will lapse on 31/12/2026."],
+    // Critic on #1317: a date that is not the lapse date, and an unpaid "fact" inside a condition or far from the date.
+    ["within N days from the due date", "Your premium has not been received. The policy will lapse if payment is not made within 30 days from 01/11/2026."],
+    ["as at the notice date", "Your premium has not been received. As at 05/12/2026 your policy will lapse unless the premium is paid."],
+    ["due date before lapse words", "Your premium has not been received. The premium due on 01/11/2026 must be paid before your policy lapses."],
+    ["days after the due date", "Your premium has not been received. The grace period ends 30 days after 01/11/2026."],
+    ["unpaid only inside an if", "If your premium has not been received by the due date, your policy will lapse on 31/12/2026."],
+    ["unpaid fact far from the date", "Policy A: the premium has not been received.\nPlease read the enclosed terms.\nYour contact details are on file.\nPolicy B: the policy will lapse on 31/12/2026."],
+    ["due by date in the condition", "Your premium has not been received. If your premium due by 01/11/2026 is not received, the policy will lapse."],
   ] as const) await test(`CONTROL ${name}`, () => assert.equal(one(text), null, text));
 }
 
