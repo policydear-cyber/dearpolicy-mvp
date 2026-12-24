@@ -58,6 +58,39 @@ async function main() {
       }
     }
   });
+  await test("A12 a payment printed without accents that fits two listed people is written to neither; one it fits alone is still theirs (Test engineer)", async () => {
+    const { syncInsuredPersonToMember } = await import("@/lib/policies/linking");
+    const run = async (people: string[], detected: string, payer: string) => {
+      const extraction = { personalCoverageConfirmed: false, insuredPeople: people.map((name) => ({ name, coverages: [] })), paymentRecords: [{ amount: 555, currency: "SGD", insuredPersonName: payer }] } as never;
+      const stored: unknown[] = [];
+      const db = { query: async (sql: string, params: unknown[]) => { if (/INSERT INTO premium_records/.test(sql)) stored.push(params[6]); return { rows: [], rowCount: 0 }; } } as never;
+      await syncInsuredPersonToMember({ accountId: "a", sourcePolicyId: "p", familyMemberId: "m", detectedName: detected, extraction, householdChoice: true, db });
+      return stored;
+    };
+    const sisters = ["Nguyễn Thị Thu", "Nguyễn Thị Thư"];
+    for (const who of sisters) assert.deepEqual(await run(sisters, who, "NGUYEN THI THU"), [], `${who}: the stripped name fits both`);
+    assert.deepEqual(await run(sisters, sisters[1], "Nguyễn Thị Thư"), [555]);
+    assert.deepEqual(await run(sisters, sisters[0], "Nguyễn Thị Thư"), []);
+    assert.deepEqual(await run(["José García", "Ana García"], "José García", "JOSE GARCIA"), [555], "it fits one person alone");
+  });
+  await test("A13 a page that prints one sister's name is not about the other (Test engineer)", async () => {
+    const { nameOnPage, otherLife } = await import("@/lib/benefit-table/lives");
+    const page = "Life assured: Nguyễn Thị Thư\nSum assured\tS$200,000\nAnnual premium\tS$2,480";
+    assert.equal(nameOnPage("Nguyễn Thị Thư", page), true);
+    assert.equal(nameOnPage("Nguyễn Thị Thu", page), false);
+    assert.equal(nameOnPage("Trần Văn An", "Life assured: Trần Văn Ân"), false);
+    assert.equal(nameOnPage("Nguyen Thi Thu", page), true, "a profile typed without accents says nothing about them");
+    assert.equal(nameOnPage("Nguyễn Thị Thu", "Life assured: NGUYEN THI THU"), true, "nor does a page printed without them");
+    assert.equal(nameOnPage("José García", "Insured: García, José"), true);
+    assert.equal(nameOnPage("Tan Wei Ling", "Insured: TAN WEI LING"), true);
+    assert.equal(otherLife(page, "Nguyễn Thị Thu", ["Nguyễn Thị Thu", "Nguyễn Thị Thư"]), true, "the sister named on the page is another life");
+    assert.equal(otherLife(page, "Nguyễn Thị Thư", ["Nguyễn Thị Thư"]), false);
+  });
+  await test("J4 a joined printing with another accent is not that person (Test engineer)", () => {
+    assert.equal(match("Nguyễn Thịlân", "Nguyễn Thị Lan"), null);
+    assert.equal(match("Nguyễn Thịlan", "Nguyễn Thị Lan"), "Nguyễn Thị Lan (partial)");
+    assert.equal(match("NGUYEN THILAN", "Nguyễn Thị Lan"), "Nguyễn Thị Lan (partial)");
+  });
   await test("A11 a profile that also carries the name in another script is still the Latin printing (Test engineer)", () => {
     assert.equal(match("TAN WEI LING", "Tan Wei Ling 陳慧玲"), "Tan Wei Ling 陳慧玲 (exact)");
     assert.equal(match("陳慧玲", "Tan Wei Ling 陳慧玲"), "Tan Wei Ling 陳慧玲 (exact)");

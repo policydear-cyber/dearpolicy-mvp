@@ -146,7 +146,10 @@ function candidates<T extends FamilyCandidate>(name: string, family0: T[]): { me
   // Only when no one fits any other way: the one person whose full name is the printed name with a given name written as
   // one word or as its syllables ("Tan Weiling" for Tan Wei Ling). A partial match; two who fit are never guessed between.
   if (!found.length) {
-    const joined = family.filter((member) => sameWhenJoined(name, member.display_name));
+    // With accents printed on both sides the letters must be the same letters: "Nguyễn Thịlân" is not Nguyễn Thị Lan.
+    const letters = (n: string) => [...n.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "")].sort().join("");
+    const accented = (n: string) => letters(n) !== [...normalizePersonName(n).replace(/\s+/g, "")].sort().join("");
+    const joined = family.filter((member) => sameWhenJoined(name, member.display_name) && !(accented(name) && accented(member.display_name) && letters(name) !== letters(member.display_name)));
     return { members: joined, exact: false };
   }
   if (found.length !== 1) return { members: found, exact: exact.length > 0 };
@@ -319,6 +322,15 @@ export async function syncInsuredPersonToMember(args: { accountId:string; source
   // name with no accent of its own against it. Two who differ only by an accent ("Thu", "Thư") each keep their own cover;
   // picked by the accent-free name alone, the second took the first one's amount (Test engineer on #1372).
   const listed = (name: string) => args.extraction.insuredPeople.find((p) => nameAsWritten(p.name) === nameAsWritten(name)) ?? args.extraction.insuredPeople.find((p) => samePrintedPerson(p.name, name));
+  // Whose payment a payment line is: the listed person written the same; else the ONE listed person it fits. A name
+  // printed without accents that fits two listed people ("NGUYEN THI THU" beside Thu and Thư) is nobody's on its own:
+  // it was written to both (Test engineer on #1372).
+  const paidFor = (name: string) => {
+    const same = args.extraction.insuredPeople.find((p) => nameAsWritten(p.name) === nameAsWritten(name));
+    if (same) return same;
+    const fits = args.extraction.insuredPeople.filter((p) => samePrintedPerson(p.name, name));
+    return fits.length === 1 ? fits[0] : undefined;
+  };
   // One entry per printed name, as before when there is one name (a reading that lists a name twice is read once).
   const people = [...new Set([args.detectedName, ...(args.alsoNames ?? [])].map(listed))].filter((p): p is NonNullable<typeof p> => !!p);
   const person = listed(args.detectedName) ?? (args.alsoNames?.length ? people[0] : undefined);
@@ -351,7 +363,7 @@ export async function syncInsuredPersonToMember(args: { accountId:string; source
   }
 
   for (const payment of args.extraction.paymentRecords.filter((p)=>p.amount!=null)) {
-    if (!payment.insuredPersonName || !people.some((p)=>nameAsWritten(payment.insuredPersonName!)===nameAsWritten(p.name)||(samePrintedPerson(payment.insuredPersonName!,p.name)&&!args.extraction.insuredPeople.some((o)=>o!==p&&nameAsWritten(o.name)===nameAsWritten(payment.insuredPersonName!))))) continue;
+    if (!payment.insuredPersonName || !people.some((p)=>paidFor(payment.insuredPersonName!)===p)) continue;
     const targetPolicyId=await resolveTargetPolicyId(args.accountId,args.sourcePolicyId,payment.policyNumber??args.extraction.policyNumber,query);
     await query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,payment_date,period_start,period_end,source_document_id,source_page,notes)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,[
