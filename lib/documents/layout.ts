@@ -115,7 +115,15 @@ export function assembleTables(lines:PageLine[]):PageLine[]{
     for(const line of block){
       const cells=new Array(cols.length).fill("");
       line.cells.forEach((cell,index)=>{const col=columnOf(line.xs![index],cols);cells[col]=joinWrapped(cells[col],cell);});
-      if(current&&wraps&&lastY-line.y<=smallest*1.15){
+      // A wrapped line carries on a row: it fills only some of the columns, or the row so far does. A line that fills
+      // every column under a row that already does is the next row, however close it sits: two tables set one under
+      // the other have the same two spacings (between rows, between tables) as a table of wrapped rows, and each
+      // table was read as one row ("Benefit Death Total and permanent disability | Plan A S$100,000 S$100,000").
+      // Unless every cell after the first plainly runs on from the one above ("up to 30 days", "per policy year", a
+      // lower-case word): then the whole row wrapped.
+      const full=(row:string[])=>row.every(cell=>cell);
+      const runsOn=(row:string[])=>row.slice(1).every(cell=>CONNECTOR_START.test(cell)||/^\p{Ll}/u.test(cell.trim()));
+      if(current&&wraps&&lastY-line.y<=smallest*1.15&&!(full(cells)&&full(current)&&!runsOn(cells))){
         cells.forEach((cell,col)=>{if(cell)current![col]=joinWrapped(current![col],cell);});
       }else{flush();current=cells;currentY=line.y;}
       lastY=line.y;
