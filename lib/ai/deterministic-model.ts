@@ -42,6 +42,12 @@ export const DETERMINISTIC_MODEL_ID = "dearpolicy-deterministic-e2e-v1";
 export const SYNTHETIC_EXTRACTION_MARKER = "DPTEST-EXTRACTION:";
 /** Ends a synthetic extraction that a PDF wraps over several text lines. */
 export const SYNTHETIC_EXTRACTION_END = ":DPTEST-END";
+/** The benefit list a synthetic test PAGE carries for the per-page catalogue prompt, the way DPTEST-EXTRACTION carries a
+ * document's extraction: "DPTEST-CATALOG:<base64 JSON>:DPTEST-END" on that page. Without it the stand-in had no answer
+ * for that prompt, so every synthetic wording's benefit reading failed a moment after the document turned ready, and
+ * a browser check of the card raced that failure (household-journey step 5-6: "Ready" or "Benefits not read yet"
+ * depending on timing). A page without the marker still fails like an unavailable model. */
+export const SYNTHETIC_CATALOG_MARKER = "DPTEST-CATALOG:";
 
 export function deterministicModelRequested(env: NodeJS.ProcessEnv = process.env): boolean {
   return (env[DETERMINISTIC_MODEL_FLAG] ?? "").trim() !== "";
@@ -228,9 +234,16 @@ export function deterministicReading(user: { question?: string; sources?: { id: 
 /** The synthetic extraction the synthetic document carries on its own page;
  * null for anything else. */
 export function syntheticExtractionFrom(text: string): unknown | null {
-  const at = text.indexOf(SYNTHETIC_EXTRACTION_MARKER);
+  return syntheticBlockFrom(text, SYNTHETIC_EXTRACTION_MARKER);
+}
+/** The catalogue answer a synthetic page carries (SYNTHETIC_CATALOG_MARKER), or null. */
+export function syntheticCatalogFrom(text: string): unknown | null {
+  return syntheticBlockFrom(text, SYNTHETIC_CATALOG_MARKER);
+}
+function syntheticBlockFrom(text: string, marker: string): unknown | null {
+  const at = text.indexOf(marker);
   if (at < 0) return null;
-  const rest = text.slice(at + SYNTHETIC_EXTRACTION_MARKER.length);
+  const rest = text.slice(at + marker.length);
   const end = rest.indexOf(SYNTHETIC_EXTRACTION_END);
   // A real PDF wraps a long line, so the payload may span several text lines
   // up to the end marker; whitespace between chunks is dropped. Anything that
@@ -369,8 +382,8 @@ function syntheticHostedReply(args: { system: string; user: string }): HostedRep
     // pipeline. A document without the marker yields nothing.
     value = syntheticExtractionFrom(args.user) ?? readingOracle?.(args.user) ?? null;
     if (value == null) throw new DeterministicModelUnavailableError("policy extraction of a document without a synthetic extraction");
-  } else if (catalogOracle && args.system.startsWith("List the insurance benefits stated in this policy page")) {
-    value = catalogOracle(payload as { page?: number; text?: string });
+  } else if (args.system.startsWith("List the insurance benefits stated in this policy page") && (catalogOracle || syntheticCatalogFrom(String(payload.text ?? "")) != null)) {
+    value = catalogOracle?.(payload as { page?: number; text?: string }) ?? syntheticCatalogFrom(String(payload.text ?? ""));
     if (value == null) throw new DeterministicModelUnavailableError("this page");
   } else if (typeof payload.summary === "string" && "benefitCount" in payload || typeof payload.whatTheyTold === "string") {
     value = { summary: String(payload.summary ?? "").slice(0, 900), details: [] };
