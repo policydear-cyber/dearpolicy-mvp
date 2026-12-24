@@ -291,7 +291,22 @@ export async function docxToPages(bytes: Uint8Array): Promise<PdfPage[]> {
     const JSZip = (await import("jszip")).default;
     const zip = await JSZip.loadAsync(Buffer.from(bytes));
     const xml = await zip.file("word/document.xml")?.async("string");
-    if (xml) structured = docxXmlToPageLines(xml);
+    if (xml) {
+      structured = docxXmlToPageLines(xml);
+      // What Word prints at the top and bottom of every page (often the insurer, the policy number, the insured person)
+      // is kept in files of its own: read once, at the start and the end of the first page.
+      const margins = async (kind: "header" | "footer") => {
+        const names = Object.keys(zip.files).filter((n) => new RegExp(`^word/${kind}\\d*\\.xml$`).test(n)).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+        const lines: string[] = [];
+        for (const name of names) lines.push(...docxMarginLines((await zip.file(name)?.async("string")) ?? ""));
+        return lines;
+      };
+      const first = structured[0] ?? (structured[0] = []);
+      const seen = new Set(structured.flat().map(marginKey));
+      const fresh = (lines: string[]) => lines.filter((line) => { const key = marginKey(line); if (seen.has(key)) return false; seen.add(key); return true; });
+      first.unshift(...fresh(await margins("header")));
+      first.push(...fresh(await margins("footer")));
+    }
   } catch {
     structured = null;
   }
@@ -301,7 +316,7 @@ export async function docxToPages(bytes: Uint8Array): Promise<PdfPage[]> {
     const result = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
     structured = [result.value.split(/\n+/)];
   }
-  const printedPages = structured.map((lines) => lines.map((l) => l.replace(/[ \u00a0]+/g, " ").trim()).filter(Boolean)).filter((lines) => lines.length);
+  const printedPages = structured.map((lines) => lines.map((l) => l.replace(/[ \u00a0]+/g, " ").replace(/^ +|\s+$/g, "")).filter((l) => l.trim())).filter((lines) => lines.length);
   if (printedPages.length > 1) {
     return printedPages.map((lines, index) => ({ pageNumber: index + 1, text: lines.join("\n"), imageCount: 0, extractionMethod: "native" as const }));
   }
@@ -322,6 +337,16 @@ export async function docxToPages(bytes: Uint8Array): Promise<PdfPage[]> {
   }
   flush();
   return pages;
+}
+
+const marginKey = (line: string) => line.replace(/\s+/g, " ").trim().toLowerCase();
+
+/** The lines of one Word header or footer file, without its page counter ("Page 2 of 6", "3"). A first-page, an
+ * odd-page and an even-page header usually print the same words: the caller keeps each line once. Exported for tests. */
+export function docxMarginLines(xml: string): string[] {
+  return docxXmlToPageLines(xml).flat()
+    .map((line) => line.replace(/[ \u00a0]+/g, " ").trim())
+    .filter((line) => line && !/^(?:page\s*)?\d*(?:\s*(?:of|\/)\s*\d*)?$/i.test(line));
 }
 
 function decodeXmlText(value: string) {
@@ -348,13 +373,31 @@ export function docxXmlToPageLines(xml: string): string[][] {
   let cell = "";
   let cells: string[] = [];
   let inText = false;
-  const token = /<(\/?)(w:tbl|w:tr|w:tc|w:p|w:t|w:tab|w:br|w:cr|w:lastRenderedPageBreak)(?=[\s/>])([^>]*?)(\/?)>|<[^>]*>|([^<]+)/g;
+  // How many columns the cell being read covers (a cell merged across columns), and how many shapes' fallback copies
+  // the reader is inside.
+  let span = 1;
+  let fallbackDepth = 0;
+  const token = /<(\/?)(w:tbl|w:tr|w:tc|w:p|w:t|w:tab|w:br|w:cr|w:lastRenderedPageBreak|w:gridSpan|w:txbxContent|mc:Fallback)(?=[\s/>])([^>]*?)(\/?)>|<[^>]*>|([^<]+)/g;
   for (let m = token.exec(body); m; m = token.exec(body)) {
     const [, closing, tag, attrs, selfClosing, text] = m;
-    if (text !== undefined) { if (inText) paragraph += decodeXmlText(text); continue; }
+    if (text !== undefined) { if (inText && !fallbackDepth) paragraph += decodeXmlText(text); continue; }
     if (!tag) continue;
     const open = !closing;
+    // A text box is saved twice, once for newer and once for older versions of Word (the "fallback"): the same words,
+    // so only the first copy is read.
+    if (tag === "mc:Fallback") { if (!selfClosing) fallbackDepth = Math.max(0, fallbackDepth + (open ? 1 : -1)); continue; }
+    if (fallbackDepth) continue;
     switch (tag) {
+      // A text box sits inside a paragraph and holds paragraphs of its own: what the paragraph printed before the box is
+      // kept (it was wiped when the box's first paragraph began), then the box's lines follow.
+      case "w:txbxContent":
+        if (open && !selfClosing && paragraph.trim()) {
+          if (tableDepth) cell += (cell ? " " : "") + paragraph.trim();
+          else emit(paragraph);
+          paragraph = "";
+        }
+        break;
+      case "w:gridSpan": { const n = /w:val="(\d+)"/.exec(attrs); if (open && tableDepth === 1 && n) span = Math.min(Math.max(Number(n[1]), 1), 60); break; }
       case "w:t": inText = open && !selfClosing; break;
       // A run's <w:tab/> is a printed tab; a <w:tab w:val=… w:pos=…/> inside
       // paragraph properties is only a tab-stop definition.
@@ -378,8 +421,15 @@ export function docxXmlToPageLines(xml: string): string[][] {
         break;
       // Only the outermost table's rows and cells are structure; a table
       // nested inside a cell flows into that cell's text.
-      case "w:tc": if (tableDepth !== 1) break; if (open) cell = ""; else cells.push(cell.trim()); break;
-      case "w:tr": if (tableDepth !== 1) break; if (open) cells = []; else emit(cells.filter(Boolean).join("\t")); break;
+      // A cell printed empty keeps its place as an empty slot, as the PDF reader stores it (lib/documents/layout.ts):
+      // dropped, every value after it moved one column left, under another plan's or another person's heading. A cell
+      // merged across columns takes as many slots as it covers; one merged down from the row above is an empty slot.
+      case "w:tc":
+        if (tableDepth !== 1) break;
+        if (open) { cell = ""; span = 1; }
+        else if (!selfClosing) { cells.push(cell.trim()); for (let i = 1; i < span; i++) cells.push(""); }
+        break;
+      case "w:tr": if (tableDepth !== 1) break; if (open) cells = []; else emit(cells.join("\t").replace(/\t+$/, "")); break;
       case "w:tbl": tableDepth += open ? 1 : -1; if (tableDepth < 0) tableDepth = 0; break;
     }
   }
