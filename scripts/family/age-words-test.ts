@@ -14,7 +14,7 @@ t("a baby in days, weeks or months", () => {
   assert.equal(ageWords("2026-11-02", "2026-12-23"), "7 weeks old");
   assert.equal(ageWords("2026-12-16", "2026-12-23"), "1 week old");
   assert.equal(ageWords("2026-12-22", "2026-12-23"), "1 day old");
-  assert.equal(ageWords("2026-12-23", "2026-12-23"), "0 days old");
+  assert.equal(ageWords("2026-12-23", "2026-12-23"), "Born today");
   assert.equal(ageWords("2026-07-10", "2026-12-23"), "5 months old");
   assert.equal(ageWords("2026-10-23", "2026-12-23"), "2 months old");
   assert.equal(ageWords("2026-10-24", "2026-12-23"), "8 weeks old", "a day short of two months");
