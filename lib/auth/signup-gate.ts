@@ -24,8 +24,12 @@
  * is proven, the password set before the proof is replaced and every other session is signed out, then the owner sets
  * their own password. If either step fails, no household is made.
  *
+ * The mode itself is switched from the admin console (/admin/settings) and kept in the database (sql/site-settings.sql,
+ * key signup_mode); DEARPOLICY_SIGNUP_MODE is the fallback while nothing is stored there (effectiveSignupMode).
+ *
  * It fails closed: in invite mode, no email, an unproven email, an unreadable setting or an error while checking
- * invitations means no new household. Any value of DEARPOLICY_SIGNUP_MODE other than unset/"open" counts as invite-only.
+ * invitations means no new household. Any value of DEARPOLICY_SIGNUP_MODE other than unset/"open" counts as invite-only,
+ * and so does a stored switch that can't be read.
  */
 import type { ScopedDbClient } from "@/lib/db/authz-client";
 
@@ -75,6 +79,38 @@ export function signupMode(env: Record<string, string | undefined> = process.env
   return "invite";
 }
 
+export type SignupModeSource = "admin" | "vercel";
+type QueryClient = Pick<ScopedDbClient, "query">;
+
+/**
+ * The switch set in the admin console: "open", "invite", null when none is stored (no table or no row), or "unreadable"
+ * when the database couldn't be asked. The table is looked up first, so a database without it never runs a failing
+ * statement (inside the household transaction a failed statement would abort the rest).
+ */
+export async function storedSignupMode(client: QueryClient): Promise<SignupMode | null | "unreadable"> {
+  try {
+    const present = await client.query<{ present: boolean }>(`select to_regclass('public.site_settings') is not null as present`, []);
+    if (present.rows[0]?.present !== true) return null;
+    const { rows } = await client.query<{ value: string }>(`select value from site_settings where key = 'signup_mode' limit 1`, []);
+    if (!rows.length) return null;
+    return rows[0].value === "open" ? "open" : "invite";
+  } catch {
+    return "unreadable";
+  }
+}
+
+/**
+ * The mode that applies now, and where it comes from. A switch stored from the admin console wins; with none stored,
+ * DEARPOLICY_SIGNUP_MODE decides, as before. A stored switch that can't be read is invite only (fails closed). With no
+ * database client only the Vercel setting can be read.
+ */
+export async function effectiveSignupMode(client: QueryClient | null, env: Record<string, string | undefined> = process.env): Promise<{ mode: SignupMode; source: SignupModeSource }> {
+  const stored = client ? await storedSignupMode(client) : null;
+  if (stored === "unreadable") return { mode: "invite", source: "admin" };
+  if (stored) return { mode: stored, source: "admin" };
+  return { mode: signupMode(env), source: "vercel" };
+}
+
 /** The invited addresses and "@domain" entries, lower-cased. */
 export function invitedEntries(env: Record<string, string | undefined> = process.env): string[] {
   return String(env.DEARPOLICY_INVITED_EMAILS ?? "").split(/[\s,;]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
@@ -112,7 +148,7 @@ export async function householdGate(
   client: Pick<ScopedDbClient, "query"> | null,
   env: Record<string, string | undefined> = process.env,
 ): Promise<"ok" | "not_invited" | "unproven"> {
-  if (signupMode(env) === "open") return "ok";
+  if ((await effectiveSignupMode(client, env)).mode === "open") return "ok";
   const invited = await isInvited(email, client, env);
   if (!invited) return "not_invited";
   return proven === true ? "ok" : "unproven";

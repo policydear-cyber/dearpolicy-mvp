@@ -201,7 +201,10 @@ async function main() {
     assert.equal(await invitedToSignUp("someone@example.com", fakePool({ invitationError: true }).pool as never), false);
     assert.equal(await invitedToSignUp("invited@example.com", fakePool({ invitation: true }).pool as never), true);
     setEnv(undefined);
-    assert.equal(await invitedToSignUp("anyone@example.com", broken as never), true, "open mode checks nothing, as before");
+    // The mode can now be switched from the admin console and is stored in the database, so with the database out of
+    // reach it can't be known whether sign-up was switched to invite only: that is a no too (stricter than before).
+    assert.equal(await invitedToSignUp("anyone@example.com", broken as never), false, "open in Vercel, but the stored switch can't be read: no");
+    assert.equal(await invitedToSignUp("anyone@example.com", fakePool({}).pool as never), true, "open, and nothing stored: anyone, as before");
   });
   await t("no request left this machine", () => assert.equal(fetches, 0));
 

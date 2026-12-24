@@ -290,6 +290,8 @@ jobs:
         run: npm run admin:console-test
       - name: Admin invites and site settings (admin only, public mail domains refused, gate honours the stored list in invite mode only, no secret values; PGlite)
         run: npm run admin:invites-test
+      - name: Admin sign-up switch (stored switch wins over DEARPOLICY_SIGNUP_MODE both ways, fails closed, table made on first switch, admin only; PGlite)
+        run: npm run admin:site-switches-test
 
       - name: Admin account deletion (admin only, own and allow-listed accounts refused, no orphans, other households untouched, audit without emails; PGlite)
         run: npm run admin:account-deletion-test
