@@ -8,13 +8,20 @@
  *
  * Pure and dependency-free apart from the fixed advice readers, so the client page and offline tests import it. */
 import { coverReadingPending, notReadPagesAdvice, readInPartAdvice, unreadablePagesAdvice } from "@/lib/documents/failure-advice";
-import { PDF_PASSWORD_INCORRECT_MESSAGE, PDF_PASSWORD_REQUIRED_MESSAGE } from "@/lib/documents/processing-errors";
+import { DOCUMENT_READING_SERVICE_MESSAGE, PDF_PASSWORD_INCORRECT_MESSAGE, PDF_PASSWORD_REQUIRED_MESSAGE, READING_LIMIT_REACHED_MESSAGE } from "@/lib/documents/processing-errors";
 
 /** A failed document that only waits for its PDF password (none given, or a wrong one): nothing is wrong with the file,
  * so it is never called "could not be read" (new-household score, 15 Dec). The reason is in processing_error: the worker
  * stores processing_message "Analysis stopped" for every failure (lib/rag/ingest.ts; Test engineer, PR 822). */
 export function waitsForPassword(doc: { processing_status: string; processing_error?: string | null }): boolean {
   return doc.processing_status === "failed" && (doc.processing_error === PDF_PASSWORD_REQUIRED_MESSAGE || doc.processing_error === PDF_PASSWORD_INCORRECT_MESSAGE);
+}
+
+/** A failed document with nothing wrong with the file itself: it waits for its PDF password, or the reading stopped on
+ * DearPolicy's side (the reading service failed, or the month's reading limit was reached) and Read again can still read
+ * it. Pages say such an upload "hasn't been read yet"; only the others "couldn't be read" (Critic on PR 1378). */
+export function mayStillBeRead(doc: { processing_status: string; processing_error?: string | null }): boolean {
+  return waitsForPassword(doc) || (doc.processing_status === "failed" && (doc.processing_error === DOCUMENT_READING_SERVICE_MESSAGE || doc.processing_error === READING_LIMIT_REACHED_MESSAGE));
 }
 
 /** Which step of an upload went wrong (components/upload-document.ts). */

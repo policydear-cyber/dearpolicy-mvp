@@ -47,6 +47,15 @@ test("Home: a member is told the household's uploads haven't been read, not that
   await expect(page.getByTestId("empty-portfolio")).toHaveCount(0);
 });
 
+test("Home: a member is told the household's uploads couldn't be read when none of them can still be read", async ({ page }) => {
+  await mock(page, { role: "member", policies: [failed("a"), failed("b")] });
+  await page.route("**/api/dashboard", (route) => json(route, { ...emptyHome(2), uploadsBroken: true }));
+  await page.goto("/");
+  const note = page.getByTestId("member-nothing-yet");
+  await expect(note).toContainText("2 of the household’s uploads couldn’t be read. The household owner can see what to do for each one on Documents.");
+  await expect(note).not.toContainText("haven’t been read yet");
+});
+
 test("Home: a member with nothing uploaded keeps 'Nothing has been uploaded yet.'", async ({ page }) => {
   await mock(page, { role: "member", policies: [] });
   await page.goto("/");

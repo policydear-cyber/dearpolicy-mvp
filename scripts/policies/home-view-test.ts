@@ -73,10 +73,13 @@ test("an empty household whose uploads could not be read is told so, whoever eac
   assert.match(route, /unclaimed:unclaimed\.rows,unownedLocked,/);
   assert.match(home, /lockedUnowned=\{data\?\.unownedLocked\?\?0\}/);
   // Empty: every upload of the household not fully read (one made for a person too; Test engineer, PR 820).
-  assert.match(route, /const uploadsNotRead=empty\?\(await householdNotFullyRead\(accountId,tableDocuments\)\)\.ids\.filter\(\(id\)=>!claimable\.has\(id\)\)\.length:unowned;/);
-  assert.match(route, /uploadsNotRead,gapsPending/);
+  assert.ok(route.includes("const householdUnread=empty?await householdNotFullyRead(accountId,tableDocuments):null,unreadIds=householdUnread?householdUnread.ids.filter((id)=>!claimable.has(id)):[];"));
+  assert.ok(route.includes("const uploadsNotRead=householdUnread?unreadIds.length:unowned;"));
+  // "couldn't be read" only when every one of them is a file that can't be read as it is.
+  assert.ok(route.includes("const uploadsBroken=unreadIds.length>0&&unreadIds.every((id)=>householdUnread!.brokenIds?.includes(id)===true);"));
+  assert.match(route, /uploadsNotRead,uploadsBroken,gapsPending/);
   assert.match(route, /const empty=Number\(q\.personal_docs\)===0&&!premiumItems\.length;/);
-  assert.match(home, /<EmptyPortfolio hasFamily=\{!!data\?\.family\?\.length\} people=\{data\?\.family\?\.length\?\?0\} notRead=\{data\?\.uploadsNotRead\?\?0\}\/>/);
+  assert.match(home, /<EmptyPortfolio hasFamily=\{!!data\?\.family\?\.length\} people=\{data\?\.family\?\.length\?\?0\} notRead=\{data\?\.uploadsNotRead\?\?0\} broken=\{data\?\.uploadsBroken===true\}\/>/);
 });
 
 test("A person with nothing on file, while uploaded documents wait for an owner, is sent to choose whose they are", () => {

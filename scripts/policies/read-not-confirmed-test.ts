@@ -5,7 +5,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { noPremiumConfirmedLine, notReadWords, unreadUploadsWords } from "@/components/unread-uploads";
+import { mayStillBeRead } from "@/lib/documents/upload-problems";
+import * as E from "@/lib/documents/processing-errors";
+import { noPremiumConfirmedLine, notReadWords, stillReadableCount, unreadUploadsWords } from "@/components/unread-uploads";
 import { laterPremiumOnlyLine, noPremiumInDocumentsLine, readButNoDatesLine } from "@/lib/format/read-no-dates";
 import { CORRESPONDENCE_ROLES, NO_PREMIUM_ROLES, PAYMENT_PAPER_ROLES, REFERENCE_PAPER_ROLES, mayPrintPolicyDates, mayPrintPremium } from "@/lib/documents/paper-kinds";
 import { NON_COVER_ROLES, PAYMENT_ROLES } from "@/lib/documents/messy";
@@ -41,7 +43,14 @@ async function main() {
     assert.equal(unreadUploadsWords(3, true, 0), "3 of the household’s uploads couldn’t be read");
     assert.equal(unreadUploadsWords(1, false, 1), "Your upload hasn’t been read yet");
     assert.equal(unreadUploadsWords(2, true, 1), "2 of the household’s uploads haven’t been read yet", "one waiting for its password keeps 'haven't been read yet'");
+    // Which failed uploads can still be read: a PDF password, or a reading that stopped on DearPolicy's side.
+    for (const e of [E.PDF_PASSWORD_REQUIRED_MESSAGE, E.PDF_PASSWORD_INCORRECT_MESSAGE, E.DOCUMENT_READING_SERVICE_MESSAGE, E.READING_LIMIT_REACHED_MESSAGE]) assert.equal(mayStillBeRead({ processing_status: "failed", processing_error: e }), true, e);
+    for (const e of [E.INCOMPLETE_PDF_MESSAGE, E.UNOPENABLE_DOCUMENT_MESSAGE, E.UNREADABLE_DOCUMENT_MESSAGE, E.UNREADABLE_PHOTO_MESSAGE, E.DOCUMENT_READING_FAILED_MESSAGE, "Analysis stopped", null, undefined]) assert.equal(mayStillBeRead({ processing_status: "failed", processing_error: e }), false, String(e));
+    assert.equal(mayStillBeRead({ processing_status: "ready", processing_error: E.READING_LIMIT_REACHED_MESSAGE }), false, "only a failed document");
+    assert.equal(stillReadableCount([{ processing_status: "failed", processing_error: null }, { processing_status: "failed", processing_error: E.INCOMPLETE_PDF_MESSAGE }, { processing_status: "ready" }]), 0, "broken files are not counted as still readable (TE2 on PR 1378)");
+    assert.equal(stillReadableCount([{ processing_status: "failed", processing_error: E.PDF_PASSWORD_REQUIRED_MESSAGE }, { processing_status: "failed", processing_error: E.READING_LIMIT_REACHED_MESSAGE }, { processing_status: "failed" }, { processing_status: "ready", processing_error: E.PDF_PASSWORD_REQUIRED_MESSAGE }]), 2);
     const lineSource = readFileSync("components/unread-uploads.tsx", "utf8");
+    assert.ok(lineSource.includes("const next = stillReadableCount(policies);") && lineSource.includes("locked: stillReadableCount(d.policies), read:"), "the line and the Premiums note count the same uploads");
     assert.ok(lineSource.includes("{unreadUploadsWords(count, member, locked ?? count)}"), "until the list says how many wait for a password, the line keeps 'hasn't been read yet'");
     assert.ok(lineSource.indexOf("setLockedUnread(d.policies);") < lineSource.indexOf("setCount(noneRead"), "set before the count, so the line never swaps its wording");
     for (const line of [noPremiumConfirmedLine(4, 2, false), noPremiumConfirmedLine(4, 0, true)]) assert.doesNotMatch(line, /nothing shows here|Upload/);

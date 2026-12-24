@@ -107,5 +107,22 @@ test("only a person's failed, partly read or cover-stopped documents count, and 
   assert.equal(notFullyReadNote({ count: 1 }, "Ben", true), "One of Ben’s documents was not fully read.");
   assert.equal(notFullyReadNote(ada, "Ada", true), "4 of Ada’s documents were not fully read.");
   assert.match(notFullyReadNote(ada, "Ada") ?? "", /^4 of Ada’s documents were not fully read, so cover in them may be missing here\. Documents shows which and what to do\. Some amounts in one other document couldn’t be confirmed against the page itself\./);
+
+  // Home says "couldn't be read" only of files that can't be read as they are: a PDF waiting for its password, and a
+  // reading that stopped on DearPolicy's side (service, monthly limit), can still be read, so they are not "broken".
+  const { householdNotFullyRead } = await import("@/lib/policies/not-fully-read");
+  const E = await import("@/lib/documents/processing-errors");
+  const THIRD = "00000000-0000-0000-0000-0000000f0003", EVE = "70000000-0000-4000-8000-000000000006";
+  await db.query("INSERT INTO accounts(id,name) VALUES($1,'Third household')", [THIRD]);
+  await db.query("INSERT INTO family_members(id,account_id,display_name,relationship) VALUES($1,$2,'Eve Mbeki','self')", [EVE, THIRD]);
+  const failedWith = async (error: string | null) => { const pid = await add({ account: THIRD, member: EVE, status: "failed", message: "Analysis stopped" }); await db.query("UPDATE policies SET processing_error=$2 WHERE id=$1", [pid, error]); return pid; };
+  const cutOff = await failedWith(E.INCOMPLETE_PDF_MESSAGE), noText = await failedWith(E.UNREADABLE_DOCUMENT_MESSAGE), plain = await failedWith(null);
+  const lockedPdf = await failedWith(E.PDF_PASSWORD_REQUIRED_MESSAGE), wrongPassword = await failedWith(E.PDF_PASSWORD_INCORRECT_MESSAGE), service = await failedWith(E.DOCUMENT_READING_SERVICE_MESSAGE), limit = await failedWith(E.READING_LIMIT_REACHED_MESSAGE);
+  const stalled = await add({ account: THIRD, member: EVE, status: "queued", age: "2 days" });
+  const third = await householdNotFullyRead(THIRD);
+  assert.equal(third.count, 8, JSON.stringify(third));
+  assert.deepEqual([...(third.brokenIds ?? [])].sort(), [cutOff, noText, plain].sort(), "only files that can't be read as they are");
+  for (const id of [lockedPdf, wrongPassword, service, limit, stalled]) assert.ok(third.ids.includes(id) && !third.brokenIds!.includes(id));
+  assert.equal(third.locked, 2, "locked still counts only the password ones");
   await db.close();
 });
