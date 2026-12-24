@@ -262,6 +262,8 @@ jobs:
         run: npm run documents:payroll-receipt-label-test
       - name: A benefit row opening with an insured person and their relationship names that person
         run: npm run documents:relation-row-person-test
+      - name: A pet a policy covers is never one of its insured people
+        run: npm run documents:non-person-insured-test
       - name: Portuguese, Spanish and German period labels and joins (Início/Fim de vigência, a, até, hasta, bis) are read; Vencimento is never an expiry
         run: npm run documents:date-labels-other-languages-test
       - name: A birth, issue, waiting-period, paid-to or customer-since date in any language is never the policy's start or end
@@ -309,6 +311,8 @@ jobs:
         run: npm run coverage:not-started-test
       - name: Home Death tile says a joint first-death policy pays once
         run: npm run coverage:joint-first-death-test
+      - name: A confirmed benefit of a kind Home has no tile for still gets its card
+        run: npm run coverage:unlisted-kind-card-test
       - name: A reinstated policy's Home tile repeats the window its letter prints as not covered
         run: npm run coverage:reinstatement-gap-test
       - name: Home view (nothing on file, waiting documents, never not covered)
@@ -338,6 +342,8 @@ jobs:
         run: npm run documents:benefit-card-role-test
       - name: A benefits summary with a person's particulars keeps its personal kind
         run: npm run documents:benefits-summary-role-test
+      - name: Joint policyholders on one label both stay on the policy
+        run: npm run documents:joint-policyholders-test
       - name: A claim decision titled so keeps its kind with no letter salutation or amount
         run: npm run documents:claim-decision-title-test
       - name: Reading failure reason said once reads plural
@@ -407,6 +413,8 @@ jobs:
         run: npm run policies:not-renewed-test
       - name: An insurer page saying the policy has ended or matured ends it, as printed; a future, conditional or rider end never does
         run: npm run policies:printed-ended-test
+      - name: An unpaid-premium notice gives the date the policy lapses
+        run: npm run policies:lapse-warning-test
       - name: Premium end dates, maturity dates and illustrated values kept only where printed
         run: npm run benefit-table:term-dates-test
       - name: A document's checked reading is kept in the database, used only for the same reading, pages, names and deploy, and the load works without it

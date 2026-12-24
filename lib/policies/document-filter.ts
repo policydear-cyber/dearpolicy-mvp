@@ -102,7 +102,11 @@ export function documentRoleLabel(role: string | null | undefined): string {
   if (role === "personal_schedule" || role === "schedule") return "Policy schedule";
   // A household calls the paper that says the next period's premium a renewal notice, never a "statement" (TE2 round 82 #5).
   if (role === "renewal_statement" || role === "renewal_notice") return "Renewal notice";
-  if (!role || role === "unknown") return "Document";
+  // "Other" says nothing to a household (TE2 round 135 #4: a lapse notice read "Other · Linked to your cover"). It is the
+  // reader's catch-all as well as a status notice's role (statusNoticeRole), so it is called a document, never a notice
+  // (Critic on #1329: a form or a leaflet is not a notice).
+  if (!role || role === "unknown" || role === "other") return "Document";
+  if (role === "insurer_letter") return "Letter from the insurer";
   const t = role.replaceAll("_", " "); return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
