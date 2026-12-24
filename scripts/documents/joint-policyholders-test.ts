@@ -1,0 +1,32 @@
+/** TE2 rounds 128 #3 and 131 #1: a joint contents policy printing "Policyholder: Marcus Tan Jun Hao and Emily Tan Hui
+ * Ling", uploaded for Marcus, was moved to Emily only. The fact check dropped Marcus as "a policyholder named as insured":
+ * the second name, after "and", read as unlabelled, so Marcus looked like a payer beside an insured person. A name joined to
+ * the first under one label now carries that label, and a policyholder is dropped only beside someone who is not a payer.
+ * Made-up text; pure.
+ *   node --import tsx scripts/documents/joint-policyholders-test.ts */
+import assert from "node:assert/strict";
+import { factCheckExtraction } from "@/lib/documents/fact-check";
+import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
+
+const person = (name: string, cover = false) => ({ name, relationshipHint: null, coverages: cover ? [{ category: "Home", productName: null, policyNumber: null, amount: 50000, currency: "SGD", sourcePage: 1, evidenceText: "Contents sum insured: S$50,000", notes: null }] : [] });
+const reading = (names: [string, boolean][]) => PolicyExtractionSchema.parse({
+  documentType: null, documentRole: "personal_schedule", documentNotes: [], insurer: "Harbourline General (fictitious)", productName: "HomeGuard Contents", productsMentioned: [],
+  policyNumber: "HG-7712093", groupPolicyNumber: null, policyType: "Home", policyholder: null, personalCoverageConfirmed: true, startDate: null, renewalOrExpiryDate: null,
+  insuredPeople: names.map(([n, c]) => person(n, c)), referenceCoverages: [], premium: { amount: null, currency: null, frequency: null }, paymentRecords: [], keyExclusions: [], waitingPeriods: [], deductiblesAndCoinsurance: [], riders: [],
+});
+const kept = (text: string, names: [string, boolean][]) => factCheckExtraction(reading(names), [{ pageNumber: 1, text }]).extraction.insuredPeople.map((p) => p.name);
+const SCHED = (holder: string, extra = "") => `Harbourline General (fictitious)\nPOLICY SCHEDULE\nHomeGuard Contents\nPolicy No: HG-7712093\n${holder}\n${extra}Insured address: 12 Example Road #05-01\nContents sum insured: S$50,000`;
+let n = 0;
+for (const [holder, a, b] of [
+  ["Policyholder: Marcus Tan Jun Hao and Emily Tan Hui Ling", "Marcus Tan Jun Hao", "Emily Tan Hui Ling"],
+  ["Policyholders: Ali Rahman & Siti Rahman", "Ali Rahman", "Siti Rahman"],
+  ["Policy owner: Wei Ming Lee, Grace Lee Hui Min", "Wei Ming Lee", "Grace Lee Hui Min"],
+] as const) {
+  assert.deepEqual(kept(SCHED(holder), [[a, true], [b, false]]), [a, b], holder); n++;
+  assert.deepEqual(kept(SCHED(holder), [[a, false], [b, true]]), [a, b], holder + " (cover on the second)"); n++;
+}
+// CONTROLS (round 7 pin): a payer beside a printed insured person is still not insured.
+assert.deepEqual(kept("POLICY SCHEDULE\nPolicyholder: Goh Boon Hock\nLife assured: Teo Hui Min Grace\nSum assured: S$200,000", [["Goh Boon Hock", false], ["Teo Hui Min Grace", true]]), ["Teo Hui Min Grace"]); n++;
+assert.deepEqual(kept("POLICY SCHEDULE\nPolicyholder: Goh Boon Hock and Teo Hui Min Grace\nLife assured: Tan Wei Jie\nSum assured: S$200,000", [["Goh Boon Hock", false], ["Teo Hui Min Grace", false], ["Tan Wei Jie", true]]), ["Tan Wei Jie"], "joint payers beside an insured child"); n++;
+assert.deepEqual(kept("POLICY SCHEDULE\nPolicyholder: Goh Boon Hock\nInsured person: Goh Boon Hock\nSum assured: S$200,000", [["Goh Boon Hock", true]]), ["Goh Boon Hock"], "one person both"); n++;
+console.log(`joint-policyholders-test: ${n} passed`);

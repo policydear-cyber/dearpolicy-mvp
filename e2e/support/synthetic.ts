@@ -26,6 +26,13 @@ export function syntheticCatalogLines(benefits: { name: string; quote: string; f
 /** A small synthetic "policy wording" PDF. The wording/terms-and-conditions
  * phrasing makes DearPolicy classify it deterministically (no model call);
  * every line is invented. */
+/** The coverage-ledger answer a synthetic page carries for the ledger reading prompt ("DPTEST-LEDGER:<base64 JSON>:
+ * DPTEST-END", lib/ai/deterministic-model.ts), in short lines a page can hold. */
+export function syntheticLedgerLines(rows: Record<string, unknown>[]): string[] {
+  const encoded = Buffer.from(JSON.stringify({ rows }), "utf8").toString("base64");
+  return ["DPTEST-LEDGER:", ...(encoded.match(/.{1,72}/g) ?? []), ":DPTEST-END"];
+}
+
 export async function syntheticWordingPdf(label: string, extraLines: string[] = []): Promise<Buffer> {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
@@ -36,7 +43,9 @@ export async function syntheticWordingPdf(label: string, extraLines: string[] = 
     ["Section 1 - Hospitalisation Benefit", hospital, "Section 2 - Critical Illness Benefit", critical, `Reference: ${name(label)}`, ...syntheticCatalogLines([
       { name: "Hospitalisation Benefit", quote: hospital, formulaKind: "none", formulaValue: null },
       { name: "Critical Illness Benefit", quote: critical, formulaKind: "sum_insured", formulaValue: 1 },
-    ])],
+    ]),
+    // No payout rule beyond the two benefits the catalogue already holds (the ledger is seeded from those).
+    ...syntheticLedgerLines([])],
   ];
   for (const lines of pages) {
     const page = doc.addPage([595, 842]);

@@ -309,6 +309,8 @@ jobs:
         run: npm run coverage:not-started-test
       - name: Home Death tile says a joint first-death policy pays once
         run: npm run coverage:joint-first-death-test
+      - name: A confirmed benefit of a kind Home has no tile for still gets its card
+        run: npm run coverage:unlisted-kind-card-test
       - name: A reinstated policy's Home tile repeats the window its letter prints as not covered
         run: npm run coverage:reinstatement-gap-test
       - name: Home view (nothing on file, waiting documents, never not covered)
@@ -338,6 +340,8 @@ jobs:
         run: npm run documents:benefit-card-role-test
       - name: A benefits summary with a person's particulars keeps its personal kind
         run: npm run documents:benefits-summary-role-test
+      - name: Joint policyholders on one label both stay on the policy
+        run: npm run documents:joint-policyholders-test
       - name: A claim decision titled so keeps its kind with no letter salutation or amount
         run: npm run documents:claim-decision-title-test
       - name: Reading failure reason said once reads plural
@@ -407,6 +411,8 @@ jobs:
         run: npm run policies:not-renewed-test
       - name: An insurer page saying the policy has ended or matured ends it, as printed; a future, conditional or rider end never does
         run: npm run policies:printed-ended-test
+      - name: An unpaid-premium notice gives the date the policy lapses
+        run: npm run policies:lapse-warning-test
       - name: Premium end dates, maturity dates and illustrated values kept only where printed
         run: npm run benefit-table:term-dates-test
       - name: A document's checked reading is kept in the database, used only for the same reading, pages, names and deploy, and the load works without it
@@ -750,6 +756,8 @@ jobs:
         run: npm run security:deterministic-model-guard-test
       - name: "Synthetic wordings carry the stand-in's benefit catalogue answer, so browser cards never race a failed benefit read"
         run: npm run ai:synthetic-catalog-test
+      - name: Deterministic stand-in answers the ledger reading prompt only for a synthetic page that carries its answer
+        run: npm run ai:synthetic-ledger-test
 
       - name: Indicative estimate only after reviewer decision; currencies separate; stale answers invalidated
         run: npm run claims:indicative-estimate-test
