@@ -4,7 +4,7 @@
  *   node --import tsx scripts/policies/premium-row-test.ts */
 import assert from "node:assert/strict";
 import { premiumRowDetail, premiumSourceCaption, premiumSourceKind } from "@/lib/format/premium-source";
-import { allFromMedisave, medisaveLine, personMedisaveLine } from "@/lib/format/premium-medisave";
+import { allFromMedisave, medisaveLine, oneStyle, personMedisaveLine } from "@/lib/format/premium-medisave";
 import { readFileSync } from "node:fs";
 
 let passed = 0; const failures: string[] = [];
@@ -47,14 +47,14 @@ test("a premium read off a renewal notice says so, dated or not (TE2 round 82 #4
   assert.equal(premiumSourceKind({ source_role: "annual_statement", period_end: "2026-12-31" }), "payment_record");
 });
 test("the part paid from MediSave is said under the row, only when the document's split was read (TE2 round 81 #1)", () => {
-  assert.equal(medisaveLine({ medisaveAnnual: 1230, annual: 1646.5, currency: "SGD", currencyStated: true }), "MediSave pays S$1,230 of the S$1,646.50 a year.");
+  assert.equal(medisaveLine({ medisaveAnnual: 1230, annual: 1646.5, currency: "SGD", currencyStated: true }), "MediSave pays S$1,230.00 of the S$1,646.50 a year.", "beside a cent figure, a whole one over 1,000 shows its cents too");
   assert.equal(medisaveLine({ medisaveAnnual: 1230.5, annual: 1646.5, currency: "SGD", currencyStated: true }), "MediSave pays S$1,230.50 of the S$1,646.50 a year.");
   assert.equal(medisaveLine({ medisaveAnnual: 600, annual: 1104, currency: "SGD", currencyStated: true }), "MediSave pays S$600 of the S$1,104 a year.", "two whole figures in one style (TE2 round 127 #1)");
   assert.equal(medisaveLine({ medisaveAnnual: 600, annual: 900, currency: "SGD", currencyStated: true }), "MediSave pays S$600 of the S$900 a year.");
-  assert.equal(medisaveLine({ medisaveAnnual: 600.4, annual: 1104, currency: "SGD", currencyStated: true }), "MediSave pays S$600.40 of the S$1,104 a year.", "real cents kept");
+  assert.equal(medisaveLine({ medisaveAnnual: 600.4, annual: 1104, currency: "SGD", currencyStated: true }), "MediSave pays S$600.40 of the S$1,104.00 a year.", "real cents kept, and the figure beside them shows its cents");
   assert.equal(medisaveLine({ medisaveAnnual: 1850, annual: 1850, currency: "SGD", currencyStated: true }), "All of the S$1,850 a year is paid from MediSave.", "all MediSave (TE2 round 129 #3)");
   assert.equal(medisaveLine({ medisaveAnnual: 612, annual: 612, currency: "SGD", currencyStated: true }), "All of the S$612 a year is paid from MediSave.");
-  assert.equal(medisaveLine({ medisaveAnnual: 1850, annual: 1850.5, currency: "SGD", currencyStated: true }), "MediSave pays S$1,850 of the S$1,850.50 a year.", "not all of it");
+  assert.equal(medisaveLine({ medisaveAnnual: 1850, annual: 1850.5, currency: "SGD", currencyStated: true }), "MediSave pays S$1,850.00 of the S$1,850.50 a year.", "not all of it, one money style");
   assert.equal(medisaveLine({ medisaveAnnual: null, annual: 100, currency: "SGD", currencyStated: true }), null);
   assert.equal(medisaveLine({ medisaveAnnual: 0, annual: 100, currency: "SGD", currencyStated: true }), null);
   // A bare "$" is no currency: no figure is said.
@@ -90,6 +90,28 @@ test("the table's premiums carry their document's role", () => {
   const src = readFileSync("lib/policies/premium-summary.ts", "utf8");
   assert.equal(src.match(/fromTable: true, source_role: doc\?\.role \?\? null/g)?.length, 2);
   assert.match(src, /policyNumber: d\.policy_number, role: d\.document_role,/);
+});
+
+test("a row's month and year figures share one money style (TE2 round 132 #3)", () => {
+  const f = oneStyle([250, 3000], "SGD");
+  assert.equal(`${f(250)}/mo · ${f(3000)} / year`, "S$250/mo · S$3,000 / year");
+  const g = oneStyle([75.83, 910], "SGD");
+  assert.equal(g(75.83), "S$75.83", "a real cent amount is kept");
+  assert.equal(g(910), "S$910.00", "and the other figure keeps its cents beside it");
+  const k = oneStyle([120.83, 1450], "SGD");
+  assert.equal(`${k(120.83)} · ${k(1450)}`, "S$120.83 · S$1,450.00", "a whole figure over 1,000 beside a cent figure shows .00 (TE2 on #1321)");
+  const u = oneStyle([75.83, 910], null);
+  assert.equal(`${u(75.83)} | ${u(910)}`.replace(/ \(.*?\)/g, ""), "75.83 | 910.00", "no stated currency: same rule");
+  const w = oneStyle([1000, 12000], "KRW");
+  assert.equal(`${w(1000)} | ${w(12000)}`, "₩1,000 | ₩12,000", "a currency with no minor unit is never given cents");
+  const h = oneStyle([910, 10920], "SGD");
+  assert.equal(`${h(910)} · ${h(10920)}`, "S$910 · S$10,920");
+  const page = readFileSync("app/records/page.tsx", "utf8");
+  assert.match(page, /const rowMoney=\(i:CountedPremium,a:number,b:number\)=>oneStyle\(\[a,b\],i\.currencyStated===false\?null:i\.currency\);/);
+  assert.match(page, /rowMoney\(item,item\.monthly,item\.annual\)\(item\.monthly\)/);
+  assert.match(page, /rowMoney\(item,item\.total,item\.annual\)\(item\.total\)/);
+  assert.match(page, /oneStyle\(\[t\.monthly,t\.annual\],t\.currency\)\(t\.monthly\)/);
+  assert.doesNotMatch(page, /premiumMoney\(item,item\.(monthly|annual)\)/, "no row figure formatted on its own");
 });
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
