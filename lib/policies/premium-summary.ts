@@ -11,6 +11,7 @@
  * and MediSave split shown; and a policy with no premium evidence is named
  * as missing rather than silently counted as zero.
  */
+import { isPaperTypeName } from "@/lib/policies/document-name";
 import { replacesCounted } from "@/lib/policies/upcoming-replaces";
 import { uploadCanHelp } from "./left-out-upload";
 /** Papers whose whole purpose is the premium: one on file means another upload of the same kind adds nothing. */
@@ -28,6 +29,7 @@ import { ageOn } from "@/lib/policies/life-stages";
 import { dayOf } from "@/lib/policies/policy-dates";
 import { canonicalDeathInsurer } from "@/lib/claims/death-evidence";
 import { formatMoney, normalizeCurrencyCode, statedCurrencyCode } from "@/lib/format/currency";
+import { upcomingFigure } from "@/lib/format/premium-medisave";
 import { loadPolicyInventory, normalizedIdentifier } from "@/lib/policies/inventory";
 import { householdCurrencyOf } from "@/lib/household/currency";
 import { HOUSEHOLD_CURRENCY_NOTE, currenciesNamed, householdCurrencyPages } from "@/lib/documents/household-currency";
@@ -52,7 +54,10 @@ export type PremiumRecordRow = { id: string; policy_id: string | null; family_me
   source_page?: number | null;
   /** Another family member the document prints as its policy owner (premium-owner.ts): "Paid by X" under the row. */
   /** Under the row: "Policy owner: X", or "Paid by X" where the document labels X the payer (lib/policies/premium-owner.ts). */
-  paidBy?: string | null };
+  paidBy?: string | null;
+  /** Under the row: "Deducted from salary. The employer pays the rest.", as the premium's own document prints it
+   * (lib/policies/premium-salary-share.ts). */
+  salaryShare?: string | null };
 export type PremiumItem = Omit<PremiumRecordRow, "amount" | "currency"> & { amount: number; currency: string; shared: boolean;
   /** Round 16: the record states its currency (false: `currency` is only this summary's display default, never a fact to total or show). */
   currencyStated: boolean;
@@ -550,7 +555,7 @@ function samePolicy(a: PolicyHint, b: PolicyHint): "same" | "maybe" | "different
  * premium is already counted, two documents give it a premium, or how often or in what currency it is paid is not plain. */
 /** What a left-out premium's document does not say, when it is exactly one thing. */
 export type Unsaid = "frequency" | "currency";
-export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" | "two_documents" | "unclear" | "unread" | "unread_old" | "employer_paid" | "lapsed" | "paid_up" | "premium_age" | "cancelled";
+export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" | "two_documents" | "unclear" | "unread" | "unread_old" | "employer_paid" | "lapsed" | "paid_up" | "premium_age" | "cancelled" | "surrendered";
   /** With employer_paid: who the document prints pays ("school"); "employer" when not given. */
   payer?: string };
 
@@ -564,7 +569,7 @@ export const firstFourAndMore = (parts: string[]) => parts.length > 4
 /** A cover left out of a total that still leaves it whole: a lapsed policy is no longer paid, and one the employer pays is
  * never paid by the household, so neither makes the total "so far" (TE2 #984 LOW). */
 export function leftOutKeepsTotal(why: TableLeftOut["why"]): boolean {
-  return why === "lapsed" || why === "employer_paid" || why === "paid_up" || why === "premium_age" || why === "cancelled";
+  return why === "lapsed" || why === "employer_paid" || why === "paid_up" || why === "premium_age" || why === "cancelled" || why === "surrendered";
 }
 
 /** "The employer pays the premium for <name>, as its document prints.": a person whose only premiums are paid by an
@@ -595,6 +600,7 @@ export function tableLeftOutNote(tableLeftOut: TableLeftOut[], unsaid: Map<strin
     // TE2 on PR 1300: "PREMIUMS PAYABLE TO AGE 65" is not "paid up" in the page's words.
     premium_age: ["its premiums stopped at the age its document prints", "their premiums stopped at the ages their documents print"],
     cancelled: ["the insurer's letter says it was cancelled", "the insurer's letters say they were cancelled"],
+    surrendered: ["the insurer's letter says it was surrendered", "the insurer's letters say they were surrendered"],
     unread_old: ["no premium could be read from its documents, which may not show the policy as it is now", "no premium could be read from their documents, which may not show the policies as they are now"],
   };
   const POINTS_WHY: [string, string] = ["its document prints its cost in points, not money", "their documents print their costs in points, not money"];
@@ -655,7 +661,7 @@ export function tablePremiumItems(covers: TablePremiumCover[], records: RecordKe
     const documentId = c.source?.documentId;
     if (!documentId) continue;
     const doc = documents.get(documentId);
-    const name = c.product?.trim() || (doc?.insurer ? doc.insurer + " policy" : "one policy");
+    const name = (isPaperTypeName(c.product) ? "" : c.product?.trim()) || (doc?.insurer ? doc.insurer + " policy" : "one policy");
     const amounts = [c.premium, c.firstYearPremium].filter((x): x is number => x != null);
     const hint = { number: c.policyNumber ?? doc?.policyNumber ?? null, product: c.product, amounts, insurer: doc?.insurer ?? null };
     // A record from this document, or with this policy's number, is this premium: it is already counted. One that may be
@@ -1117,7 +1123,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     const dates = await import("@/lib/policies/policy-dates-load");
     // Or the insurer's own page may say a policy of theirs ended or matured (state "ended", printed-ended.ts).
     if (!answers.some((a) => a.family_member_id === member.id)
-      && !(await (memo ? (memo.printedEnd ??= dates.printedEndMembers(accountId)) : dates.printedEndMembers(accountId))).has(member.id)) return { ids: new Set<string>(), cancelled: new Set<string>() };
+      && !(await (memo ? (memo.printedEnd ??= dates.printedEndMembers(accountId)) : dates.printedEndMembers(accountId))).has(member.id)) return { ids: new Set<string>(), cancelled: new Set<string>() } as Awaited<ReturnType<typeof dates.endedDocuments>>;
     return dates.endedDocuments(accountId, member.id);
   })().catch(() => ({ ids: new Set<string>(), cancelled: new Set<string>() }));
   const endedIds = ended.ids;
@@ -1144,10 +1150,13 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
       ORDER BY COALESCE(pr.payment_date,pr.period_start,pr.created_at::date) DESC,pr.created_at DESC`, [accountId, member.id]);
   // A premium of a policy the insurer printed was cancelled is named under "not counted", with that reason (TE2 on PR 1311).
   const inDocs = (row: PremiumRecordRow, ids: Set<string>) => ids.has(row.record_doc_id ?? "") || (!!row.policy_id && ids.has(row.policy_id));
-  const cancelledNames = [...new Set([
-    ...r.rows.filter((row) => inDocs(row, ended.cancelled)).map((row) => row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy")),
-    ...(tableIn?.covers ?? []).filter((c) => ended.cancelled.has(c.source.documentId) && c.premium != null && c.premium > 0).map((c) => (c.product || c.cover || "").trim()).filter(Boolean),
+  const endedNames = (ids: Set<string>) => [...new Set([
+    ...r.rows.filter((row) => inDocs(row, ids)).map((row) => row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy")),
+    ...(tableIn?.covers ?? []).filter((c) => ids.has(c.source.documentId) && c.premium != null && c.premium > 0).map((c) => (c.product || c.cover || "").trim()).filter(Boolean),
   ])];
+  const cancelledNames = endedNames(ended.cancelled);
+  // ... and a surrendered one with that reason (TE2 round 144 A2).
+  const surrenderedNames = endedNames(("surrendered" in ended ? ended.surrendered : undefined) ?? new Set<string>());
   if (endedIds.size) r.rows = r.rows.filter((row) => !inDocs(row, endedIds));
   // A premium printed with a bare "$" or no currency is read in the household's own currency, by the same page rule
   // Coverage uses (DC 22 Nov; TE2 round 37 #2: Coverage showed "Premium USD 85 monthly" while Premiums said "currency
@@ -1220,6 +1229,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   });
   for (const name of new Set(lapsedRows.map((row) => row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy")))) if (!tableLeftOut.some((x) => x.name === name)) tableLeftOut.push({ name, why: "lapsed" });
   for (const name of cancelledNames) if (!tableLeftOut.some((x) => x.name === name)) tableLeftOut.push({ name, why: "cancelled" });
+  for (const name of surrenderedNames) if (!tableLeftOut.some((x) => x.name === name)) tableLeftOut.push({ name, why: "surrendered" });
   // A premium of a policy whose own document prints it paid up ("Policy is now fully paid-up; no further premiums are
   // due") is no current cost: left out and said to be (TE2 round 89 #1), read from the record's document and the policy's.
   const paidUpDocs = await paidUpRecordDocuments(accountId, r.rows.filter((row) => !lapsedRows.includes(row)), memo);
@@ -1389,7 +1399,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     const filedHere = unread.length ? (await (memo ? (memo.filed ??= filedPremiums(accountId)) : filedPremiums(accountId))).filter((e) => e.member_id !== member.id) : [];
     const ownerOn = (documentId: string) => filedHere.find((e) => e.doc_id === documentId || e.policy_id_text === documentId)?.owner ?? null;
     const heldElsewhere = new Set<TablePremiumCover>();
-    for (const c of unread) { const owner = ownerOn(c.source.documentId); if (owner) { heldElsewhere.add(c); countedElsewhere.push({ name: c.product?.trim() || c.cover?.trim() || "a shared policy", owner }); } }
+    for (const c of unread) { const owner = ownerOn(c.source.documentId); if (owner) { heldElsewhere.add(c); countedElsewhere.push({ name: (isPaperTypeName(c.product) ? "" : c.product?.trim()) || c.cover?.trim() || "a shared policy", owner }); } }
     tableLeftOut.push(...unreadPremiumCovers(table.covers.filter((c) => !heldElsewhere.has(c)), all, documents, new Set([...inventoryDocumentIds].filter((id) => !employerPaidIds.has(id))), table.today, missingPolicies));
   }
   if (countedElsewhere.length) { const names = new Set(countedElsewhere.map((c) => c.name)); tableLeftOut = tableLeftOut.filter((x) => !names.has(x.name)); }
@@ -1427,7 +1437,8 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const tableNote = tableLeftOutNote(tableLeftOut.filter((x) => !paidByOthers.includes(x)), unsaid, !!(missingNote || shortNote || unclearNote));
   const upcoming = [...summariseRecords(upcomingRows), ...tableUpcoming];
   const upcomingNote = upcoming.length ? "The total " + (missingNote || shortNote || unclearNote || tableNote ? "also " : "") + "leaves out "
-    + firstFourAndMore(upcoming.map((i) => (i.product_name ?? i.insurer ?? "a policy") + " at " + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + paidEvery(i.frequency) + " from " + longDate(startOfRecord(i)!)))
+    // The MediSave part its notice prints stays beside the figure (TE2 round 143 #5).
+    + firstFourAndMore(upcoming.map((i) => { const f = upcomingFigure(i); return (i.product_name ?? i.insurer ?? "a policy") + " at " + f.figure + paidEvery(i.frequency) + " from " + longDate(startOfRecord(i)!) + f.split; }))
     // Each one the next premium of a policy counted above: said to replace it, never read as an extra cost (TE2 round 129 #2).
     + ": " + (upcoming.every((u) => replacesCounted(u, items)) ? (upcoming.length === 1 ? "it replaces the current premium from then" : "they replace the current premiums from then")
       : (upcoming.length === 1 ? "that premium starts" : "those premiums start") + " after today") + "." : null;

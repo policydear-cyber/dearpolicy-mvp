@@ -67,7 +67,7 @@ async function main() {
     // would only email another link: say to open it in the browser that asked for it.
     assert.equal(otherBrowserDestination("/", "invite"), "/login?error=other_browser");
     assert.equal(otherBrowserDestination("/update-password", "invite"), "/reset-password?error=other_browser");
-    assert.match(readFileSync("app/api/auth/callback/route.ts", "utf8"), /otherBrowserDestination\(next, signupMode\(\)\)/);
+    assert.match(readFileSync("app/api/auth/callback/route.ts", "utf8"), /otherBrowserDestination\(next, \(await currentSignupMode\(\)\)\.mode\)/);
     const cb = readFileSync("app/api/auth/callback/route.ts", "utf8");
     assert.ok(cb.indexOf("isMissingCodeVerifier(error)") > 0 && cb.indexOf("isMissingCodeVerifier(error)") < cb.indexOf('"/login?error=invalid_or_expired_link", url.origin));\n  }'), "checked before the generic expired message");
     // Critic LOW-1: any ?code= opened in a fresh browser lands here, so the notice claims nothing it cannot know.

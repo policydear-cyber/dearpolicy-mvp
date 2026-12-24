@@ -178,9 +178,17 @@ const REFERENCE_PHRASES = [
   new RegExp(String.raw`\bas\s+(?:shown|stated|set\s+out)\s+in\s+(?:your|the)\s+` + DOC_NAME + String.raw`\s*,`, "gi"),
   // "The cover in your policy schedule ended on 1 March 2026."
   new RegExp(String.raw`\b(?:cover|benefits?)\s+(?:in|under)\s+(?:your|the)\s+` + DOC_NAME + REFERENCE_END, "gi"),
+  // "Your cover continues on the terms of your policy schedule." (TE2 round 139 #1: a reinstatement letter was filed as
+  // the schedule it points to.)
+  new RegExp(String.raw`\b(?:on|under|in\s+accordance\s+with|subject\s+to)\s+the\s+(?:same\s+|existing\s+)?terms(?:\s+and\s+conditions)?\s+(?:of|in|set\s+out\s+in|shown\s+in)\s+(?:your|the)\s+(?:existing\s+|current\s+)?` + DOC_NAME + REFERENCE_END, "gi"),
 ];
 const DOCUMENT_ITSELF = /\b(?:policy schedule|schedule of (?:insurance|benefits)|schedule page|certificate of (?:group )?insurance|certificate (?:no\.?|number)|insurance certificate|renewal certificate|certificate of renewal|policy certificate|policy contract|policy wording|policy information page|endorsement|serves as)\b|(?<!\b(?:payment|premium|instalment)\s)\bschedule\b/im;
 const NOTICE_TITLE = String.raw`^(?:(?:final|first|second|overdue)\s+)?(?:notice of (?:policy\s+)?(?:lapse|reinstatement|renewal|termination)|(?:policy\s+)?lapse (?:notice|notification)|premium (?:reminder|notice|due notice)|(?:reminder\s*:\s*)?premium overdue|grace period (?:reminder|notice)|renewal notice|reinstatement(?: notice| of (?:your |the )?policy)?|notis peringatan premium|notis luput(?: polisi)?|official receipt|premium receipt|payment receipt|payment acknowledge?ment)`;
+// "Confirmation of Reinstatement" heads a page the insurer prints about the policy's status (TE2 round 139 #1, on #1339: the
+// headed page with the policy's fields and no greeting was filed as the schedule). Only a page that greets no one: a
+// letter so headed ("Dear …") is left to the letter rules and the reader, as before (r7: the reader's "letter from the
+// insurer" became a notice listed among the policies).
+const UNGREETED_NOTICE_TITLE = /^(?:confirmation of (?:policy\s+)?reinstatement|(?:policy\s+)?reinstatement confirmation)(?:\s*[-–—:/]\s*(?:(?:policy\s+(?:no\.?|number)\s*:?\s*)?[A-Z0-9-]*\d{4}[A-Z0-9-]*|\d{1,2}[\s/-]\w+[\s/-]\d{2,4}))?$/i;
 const NOTICE_TITLE_LINE = new RegExp(NOTICE_TITLE + String.raw`(?:\s*[-–—:/]\s*[^.;]{0,60})?$`, "i");
 // Beside a page of policy particulars only a bare title, or one followed by a policy number or a date, is a title: a
 // field line ("Premium Reminder - by email and SMS") is not (TE #184 S11). A bilingual title ("NOTIS PERINGATAN PREMIUM /
@@ -240,8 +248,9 @@ export function statusNotice(pages: Pick<PdfPage, "text">[]): boolean {
   const own = new Set(figuresOf(pages[0].text));
   if (!pages.slice(1).every((p) => noticePage(p.text, own))) return false;
   const head = printedLines(pages[0].text).slice(0, 12);
-  if (policyParticulars(pages[0].text)) return head.some((l) => NOTICE_TITLE_STRICT.test(l));
-  if (head.some((l) => NOTICE_TITLE_LINE.test(l))) return true;
+  const ungreetedTitle = (l: string) => UNGREETED_NOTICE_TITLE.test(l) && !/^\s*dear\b/im.test(text);
+  if (policyParticulars(pages[0].text)) return head.some((l) => NOTICE_TITLE_STRICT.test(l) || ungreetedTitle(l));
+  if (head.some((l) => NOTICE_TITLE_LINE.test(l) || ungreetedTitle(l))) return true;
   // A letter without a notice title that sends something with it ("attached", "enclosed", "overleaf") may send the schedule.
   if (/\benclos\w*|\battach\w*|\boverleaf\b|\bherewith\b|\bfollows?\b|\bbelow\b/i.test(text)) return false;
   return noticeLetter(text) && STATUS_EVENT.test(text);

@@ -5,8 +5,8 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { lapseNoticeOf } from "@/lib/policies/lapse-notice";
-import { lapseNoticeLine, printedDayShown } from "@/lib/policies/lapse-notice-line";
+import { lapseNoticeOf, reinstatedSince } from "@/lib/policies/lapse-notice";
+import { lapseNoticeLine, lapseWarningLine, printedDayShown } from "@/lib/policies/lapse-notice-line";
 
 let passed = 0;
 function t(name: string, fn: () => void) { fn(); passed++; console.log("  ok  " + name); }
@@ -110,11 +110,32 @@ t("the lapse date in Home's style, never a guess between day and month (TE2 roun
   assert.equal(printedDayShown("1 Sept 2025"), "1 Sep 2025");
   assert.equal(lapseNoticeLine("Plan X", { printed: "01/03/2025", mayReinstate: false }), "Plan X lapsed on 01/03/2025, as printed in the insurer's notice.");
 });
+t("a later letter that prints the policy reinstated undoes the lapse notice (TE2 round 139 #2)", () => {
+  const letter = (x: string) => [{ page: 1, text: "Confirmation of Reinstatement\nPolicy No.: GY-118204\n" + x }];
+  for (const x of ["We are pleased to confirm that your policy has been reinstated with effect from 15/10/2026.", "The policy was reinstated on 15 October 2026.", "Your policy is now reinstated with effect from 1 September 2026."])
+    assert.equal(reinstatedSince(letter(x), "01/09/2026"), true, x);
+  for (const x of ["Once your policy has been reinstated, cover continues.", "If the policy is reinstated, we will write to you.", "Your policy will be reinstated on receipt of payment.", "The policy was reinstated on 15 March 2025.", "You may apply to reinstate the policy.", "Your policy has been reinstated."])
+    assert.equal(reinstatedSince(letter(x), "01/09/2026"), false, x);
+  // Fails closed: an unreadable lapse date keeps the lapse line (Critic on #1338).
+  assert.equal(reinstatedSince(letter("Your policy has been reinstated with effect from 15/10/2026."), "September 1, 2026"), false);
+  const load = readFileSync("lib/policies/lapse-notice.ts", "utf8");
+  assert.ok(load.includes("normalizedIdentifier(o.policy_number) === normalizedIdentifier(n.policy_number) && sameInsurer(o.insurer, n.insurer)"), "same printed number and insurer only");
+  assert.ok(load.includes("o.id !== n.id"), "never the notice itself");
+});
 
 t("an opening clause's own \"not\" does not hide the offer after its comma (TE2 on #1327)", () => {
   for (const s of ["If you have not paid yet, you may still apply to reinstate the policy within 2 years.", "Although the premium was not received, you can apply for reinstatement within 3 years.", "If you have not paid yet, you may still reinstate the policy within 2 years.", "You may still reinstate the policy within 2 years.", "Even though the premium was not received, you can apply to reinstate the policy.", "As the premium was not paid, you may apply to reinstate it within 2 years.", "Because you did not pay, you can still reinstate it.", "Given that no premium was received, the policy can still be reinstated within 2 years."])
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, true, s);
   for (const s of ["If you have not paid, you cannot apply to reinstate it.", "Unless paid, no one can apply to reinstate it.", "You have not paid, so you may apply to reinstate it.", "While reinstatement may be possible for some plans, this policy cannot be reinstated.", "Although reinstatement is possible in some cases, it is not available for this plan.", "If reinstatement is possible, we will write to you.", "As the premium was not paid, you can no longer reinstate it.", "You may still not reinstate it."])
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, false, s);
+});
+t("Home says an insurer's grace-period warning: the date to pay by, as printed, never an amount (TE2 round 146 #1)", () => {
+  assert.equal(lapseWarningLine("Kestrel Term 20", "14/01/2027"), "Kestrel Term 20 lapses on 14 Jan 2027 unless the unpaid premium is paid, as printed in the insurer's notice.");
+  assert.equal(lapseWarningLine(null, "01/02/2027"), "A policy lapses on 01/02/2027 unless the unpaid premium is paid, as printed in the insurer's notice.", "an ambiguous day stays as printed");
+  assert.doesNotMatch(lapseWarningLine("Plan", "31 December 2026"), /[$€£]|\d+\.\d{2}/);
+  const home = readFileSync("app/page.tsx", "utf8");
+  assert.match(home, /\{!loading&&!!data\?\.lapseWarnings\?\.length&&<ul className="summary-sub home-lapse-notes" data-testid="home-lapse-warnings">\{data\.lapseWarnings\.map\(w=><li key=\{w\.documentId\}>\{lapseWarningLine\(w\.productName,w\.lapsesOn\)\}<\/li>\)\}<\/ul>\}/);
+  const route = readFileSync("app/api/dashboard/route.ts", "utf8");
+  assert.match(route, /lapseWarnings,/, "the dashboard sends them");
 });
 console.log(`lapse notice: ${passed} passed`);

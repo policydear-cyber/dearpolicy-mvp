@@ -55,6 +55,10 @@ test("kept with the uploaded-for person: asks to check the person, even with nam
   assert.match(unnamed[0].what, /doesn’t say who it covers/);
   assert.doesNotMatch(unnamed[0].what, /doesn’t match anyone/);
   assert.deepEqual(keys("The people this document was read as covering are not named in it; it was linked to the one family member whose name it prints. Check this is the right person"), ["printed-name"]);
+  // It prints a family member's name, so the note never says the people "aren't named" (TE2 round 145 #2).
+  const printed = reviewNotes("The people this document was read as covering are not named in it; it was linked to the one family member whose name it prints. Check this is the right person");
+  assert.equal(printed[0].what, "This document doesn’t say who it covers, so it was linked to the one person in Family whose name it prints. Check that’s the right person.");
+  assert.doesNotMatch(printed[0].what, /aren’t named/);
 });
 test("parts said elsewhere on the card add nothing; several parts each say theirs once", () => {
   assert.deepEqual(keys("1 named insured person is not linked to a family profile"), []);
