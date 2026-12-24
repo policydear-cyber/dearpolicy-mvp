@@ -59,6 +59,12 @@ for (const [name, text] of [
   ["reactivated", "Your policy was cancelled on 1 May 2026. It was reactivated on 3 June 2026."],
   ["revived", "This contract was voided from inception.\nThe contract has since been revived."],
 ] as const) check(`CONTROL ${name}`, () => assert.equal(one(text), null, text));
+// Critic on PR 1351: a condition, a part or someone else's surrender after the date never ends the policy.
+for (const text of ["Your policy has been surrendered on 02/11/2026 subject to receipt of the original policy document.",
+  "Your policy was surrendered on 02/11/2026 for 3 units.", "Your policy was surrendered on 02/11/2026, pending the return of the policy contract.",
+  "The policy was surrendered on 1 Jan 2020 by the previous owner and later transferred to you."])
+  check(`surrender not whole: ${text}`, () => assert.equal(one(text), null, text));
+check("surrender then the cash value was paid still ends", () => assert.equal(one("Your policy was surrendered on 02/11/2026 and the cash value of S$7,812.40 was paid to you.")?.surrendered, true));
 check("terminated wording without ended/matured is left to the lapse notice", () => assert.equal(one("Your policy was terminated on 1 May 2026."), null));
 for (const [name, text] of [
   ["future", "The policy will end on 1 March 2036."],

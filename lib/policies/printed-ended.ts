@@ -38,6 +38,10 @@ const CANCELLED = new RegExp(String.raw`\b(?:this|the|your)\s+(?:policy|plan|con
  * A1/A2: a surrendered whole life still counted on Home's Death tile and in Premiums). Never "partially surrendered",
  * units or a rider surrendered, a surrender value quoted, or one that will or may happen (CONDITIONAL, PART below). */
 const SURRENDERED = new RegExp(String.raw`\b(?:this|the|your)\s+(?:policy|plan|contract)\s+(?:was|has\s+(?:now\s+)?been|had\s+been)\s+(?:fully\s+)?surrendered(?:\s+and\s+cancell?ed)?\s+(?:on|as\s+at|with\s+effect\s+from|w\.?e\.?f\.?|effective(?:\s+from)?)\s+${DATE}\b`, "i");
+/** After a surrender's date, words that make it a part, a condition or someone else's (Critic on PR 1351: "surrendered on
+ * 02/11/2026 subject to receipt of the original policy", "... for 3 units", "... by the previous owner and later transferred
+ * to you"). "and the cash value was paid to you" is an ordinary close and still ends it. */
+const SURRENDER_NOT_WHOLE = /\b(?:subject\s+to|pending|provided|conditional\w*|units?|portion|partial\w*|part\s+of|withdraw\w*|transferr?ed|assigned|assignment|previous\s+(?:owner|policyholder)|former\s+(?:owner|policyholder))\b/i;
 const CONDITIONAL = /\b(?:if|when|whenever|once|should|unless|upon|until|in\s+the\s+event|will|would|shall|may|might|can|could|expected)\b/i;
 /** A terms page's standing rule ("Where premiums are unpaid, the policy is cancelled", "in case of fraud the policy may be
  * voided") is not a letter saying this policy was cancelled (Critic, PR 1311). */
@@ -75,6 +79,7 @@ export function printedPolicyEnd(pages: { page: number; text: string }[]): Print
     if (CONDITIONAL.test(sentence) || NOT_A_FACT.test(sentence) || PART.test(sentence)) continue;
     if (sentence.length > 240) continue;
     if (m === c && CANCEL_RULE.test(sentence)) continue;
+    if (m === sur && SURRENDER_NOT_WHOLE.test(sentence.slice(m.index))) continue;
     found.push(sentence);
     if (/matur/i.test(m[0])) matured = true;
     if (m === c) cancelled = true;
