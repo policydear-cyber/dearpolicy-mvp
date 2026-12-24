@@ -201,14 +201,20 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
 export function paymentSplitNote(text: string): string | null {
   const MONEY = String.raw`(?:S\$|SGD\s?)\s?\d[\d,]*(?:\.\d{1,2})?`;
   // The figure tied to the label ("cash payable S$780.00", "Cash payable: S$780.00"), or straight before it ("S$780.00
-  // cash payable"); never another figure on the line ("MediSave pays S$600.00 and cash payable S$780.00" read
+  // cash payable"), or the line's only figure; never the first of several ("MediSave pays S$600.00 and cash payable S$780.00" read
   // S$600.00; Critic on #1334).
   const amountOn = (pattern: RegExp, label: string) => {
-    for (const line of text.split(/\n/)) {
+    const lines = text.split(/\n/);
+    for (const [i, line] of lines.entries()) {
       if (!pattern.test(line)) continue;
       const tied = line.match(new RegExp(String.raw`${label}\s*(?:\([^()0-9$]{0,40}\))?\s*[:\-–=]?\s*(${MONEY})`, "i"))?.[1];
       const before = line.match(new RegExp(String.raw`(${MONEY})\s*(?:is\s+)?${label}`, "i"))?.[1];
-      const amount = tied ?? before;
+      // Else the line's only figure ("Cash payable per year S$780.00"), or a figure alone on the next line.
+      const figures = line.match(new RegExp(MONEY, "gi")) ?? [];
+      const next = !figures.length ? lines[i + 1]?.trim().match(new RegExp(String.raw`^(${MONEY})\s*$`, "i"))?.[1] : undefined;
+      // The only figure counts when it comes after the label: "Premium S$1,380.00, cash payable after MediSave" names no cash.
+      const afterLabel = line.slice((line.match(new RegExp(label, "i"))?.index ?? line.length));
+      const amount = tied ?? before ?? (figures.length === 1 && new RegExp(MONEY, "i").test(afterLabel) ? figures[0] : next);
       if (amount) return amount.replace(/\s+/g, "");
     }
     return null;
@@ -226,6 +232,8 @@ export function paymentSplitNote(text: string): string | null {
       if ((/\b(?:limits?|withdrawal|up\s+to|maximum)\b/i.test(line) || /\b(?:account|medisave|available|current)\s+balances?\b|\bbalances?\s+(?:in|of|on)\s+(?:your\s+|the\s+)?(?:medisave|account|a\/c)\b/i.test(line))
         && !/\b(?:deduction|deducted|less)\b/i.test(line)) continue;
       // A refusal anywhere on the line ("Not payable by MediSave S$600.00", "MediSave declined S$600.00") is no MediSave part.
+      // A cash line that names MediSave ("Cash payable after MediSave S$780.00") gives the cash, not MediSave's part.
+      if (/\bcash\s+payable\b.*\bmedisave\b/i.test(line)) continue;
       // Only in MediSave's own clause: "MediSave pays S$600.00; no GST" keeps its figure (Critic LOW on #1334).
       const clause = line.split(/[;()]|,\s/).find((c) => /\bmedisave\b/i.test(c)) ?? line;
       if (/\b(?:not|no|never|cannot|unable|ineligible|excluded|declined|refused|rejected|unavailable|disallowed)\b/i.test(clause)) continue;
@@ -243,7 +251,7 @@ export function paymentSplitNote(text: string): string | null {
     // choice or a limit (Critic on #1334). A line with two figures ("S$1,380.00 …, of which MediSave pays S$600.00") never
     // falls back to its first one.
     for (const line of text.split(/\n/)) {
-      if (!/\bmedisave\b/i.test(line)) continue;
+      if (!/\bmedisave\b/i.test(line) || /\bcash\s+payable\b.*\bmedisave\b/i.test(line)) continue;
       const figures = line.match(new RegExp(MONEY, "gi")) ?? [];
       if (figures.length !== 1) continue;
       if (/\b(?:may|can|could|if|option\w*|choose|limits?|balances?|withdrawal|up\s+to|maximum|part|partly|partially|portion|some|share|remaining|rest|cash|giro|cheque|card|not|no|never|cannot|unable|ineligible|excluded|declined|refused|rejected|unavailable|disallowed|and\s*\/\s*or)\b/i.test(line)) continue;

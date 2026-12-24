@@ -145,7 +145,18 @@ for (const [name, text] of firstNone) assert.equal(printedPremiumTable(text, 612
   assert.equal(paymentSplitNote("S$780.00 cash payable"), "As printed: cash payable S$780.00");
   assert.equal(paymentSplitNote("Cash payable (after MediSave): S$780.00"), "As printed: cash payable S$780.00");
   assert.equal(paymentSplitNote("Premium S$1,380.00, cash payable after MediSave"), null);
+  // ... and a cash line's only figure, or a figure alone on the next line, is still the cash (Critic on #1334).
+  for (const c of ["Cash payable is S$780.00", "Cash payable per year S$780.00", "Cash payable by giro S$780.00", "Cash payable (S$780.00)",
+    "Cash payable on renewal S$780.00", "Cash payable\nS$780.00"]) {
+    const note = paymentSplitNote("MediSave pays S$600.00\n" + c);
+    assert.equal(note, "As printed: MediSave pays S$600.00; cash payable S$780.00", c);
+    assert.deepEqual(premiumSplit(780, note), { total: 1380, cash: 780, medisave: 600 }, c);
+  }
+  // A cash line that names MediSave is the cash, never MediSave's part.
+  for (const t of ["Cash payable after MediSave S$780.00", "Cash payable upon MediSave deduction S$780.00"]) {
+    assert.equal(paymentSplitNote(t), "As printed: cash payable S$780.00", t);
+  }
 }
 // Premiums never takes a MediSave part larger than the row's own premium (a renewal's plan figure copied onto a cash-only rider).
 assert.deepEqual(premiumSplit(468, "As printed: MediSave pays S$600.00"), { total: 468, cash: null, medisave: null });
-console.log(`medisave-split-wordings-test: ${41 + split.length + none.length + whole.length + stillNone.length + first.length + firstNone.length} passed`);
+console.log(`medisave-split-wordings-test: ${55 + split.length + none.length + whole.length + stillNone.length + first.length + firstNone.length} passed`);
