@@ -18,5 +18,5 @@ export function ageWords(dob: string | null | undefined, today: string | null | 
   const weeks = Math.floor(days / 7);
   if (weeks >= 1) return `${weeks} ${weeks === 1 ? "week" : "weeks"} old`;
   // Born today is said as that, never "0 days old".
-  return days === 0 ? "Born today" : `${days} ${days === 1 ? "day" : "days"} old`;
+  return days === 0 ? "born today" : `${days} ${days === 1 ? "day" : "days"} old`;
 }
