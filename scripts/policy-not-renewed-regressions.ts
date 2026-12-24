@@ -383,6 +383,24 @@ async function main() {
       const s = await summarisePremiums(A, who, undefined, {});
       assert.ok(!s.items.some((i) => i.product_name === "Bluewater Term Life"), JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
       assert.match(JSON.stringify(s), /Bluewater Term Life[^"]*the insurer's notice says it lapsed/, JSON.stringify(s));
+      // John is insured on the same policy; its premium is filed under Jane. Before the notice his note said it is counted
+      // in Jane's total; now her total leaves it out, so his says why, never "counted in Jane Doe's total" (TE2 on #1363).
+      await pool.query(`INSERT INTO policy_members(policy_id,family_member_id,account_id) VALUES($1,$2,$3)`, [life, john, A]);
+      try {
+        const him = { id: john, display_name: "John Doe", preferred_name: null, relationship: "spouse" };
+        for (const memo of [undefined, {}]) {
+          const js = await summarisePremiums(A, him, undefined, memo);
+          assert.ok(!(js.countedElsewhere ?? []).some((c) => c.name === "Bluewater Term Life"), JSON.stringify(js.countedElsewhere));
+          assert.doesNotMatch(JSON.stringify(js), /counted in Jane Doe/, JSON.stringify(js));
+          assert.match(JSON.stringify(js), /Bluewater Term Life[^"]*the insurer's notice says it lapsed/, JSON.stringify(js));
+          assert.ok(!js.missing.includes("Bluewater Term Life"), "not asked for as a missing premium either");
+        }
+        // Control: with the notice set aside, his note says where it is counted, as before.
+        await pool.query(`UPDATE policy_pages SET text=replace(text,'Your policy lapsed on 15 August 2026 because the premium was not paid.','Thank you for your payment.') WHERE policy_id=$1`, [notice]);
+        const before = await summarisePremiums(A, him, undefined, {});
+        assert.ok((before.countedElsewhere ?? []).some((c) => c.name === "Bluewater Term Life" && c.owner === "Jane Doe"), JSON.stringify(before));
+        await pool.query(`UPDATE policy_pages SET text=replace(text,'Thank you for your payment.','Your policy lapsed on 15 August 2026 because the premium was not paid.') WHERE policy_id=$1`, [notice]);
+      } finally { await pool.query(`DELETE FROM policy_members WHERE policy_id=$1 AND family_member_id=$2`, [life, john]); }
       // Anything of the policy dated after the lapse keeps it in force, however the way back was worded: a payment made
       // after it, or a schedule that starts after it (Critic on #1363). The notice's Home line is not this test's subject.
       const state = async () => byName((await dates(A, jane)).policies, "Bluewater Term Life")?.state;

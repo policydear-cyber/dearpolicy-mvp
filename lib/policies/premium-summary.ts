@@ -889,7 +889,10 @@ export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]>; lapsed?: Pro
   /** The household's "I didn't renew it" answers, every person's: one read for the household. */
   notRenewed?: Promise<import("@/lib/policies/not-renewed").NotRenewedRow[]>;
   /** The household's people with a page that may say a policy ended or matured: one read for the household. */
-  printedEnd?: Promise<Set<string>> };
+  printedEnd?: Promise<Set<string>>;
+  /** Each person's ended documents (endedFor), read once per person for the household. */
+  endedBy?: Map<string, Promise<EndedDocuments>> };
+type EndedDocuments = { ids: Set<string>; cancelled: Set<string>; surrendered?: Set<string>; lapsed?: Set<string> };
 /** The pages of the household's documents that point to a page for the premium ("Premium …: see page 3"; TE2 round 73 #2),
  * every page of each, by document: one query for the household. */
 /** Each page's printed "Page x of N" of the household's documents that print one (only those lines, not the page text), by
@@ -1117,15 +1120,22 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   // a cost, as Home and Life stages already drop its cover (TE2 round 107 #1: an endowment that matured in 2016 still
   // counted S$1,200 a year). Its premium records stay listed under Payment records.
   // The household's answers are read once (memo); a person with none needs no further read (r10 query budget).
-  const ended = await (async () => {
-    const { notRenewedRows } = await import("@/lib/policies/not-renewed");
-    const answers = await (memo ? (memo.notRenewed ??= notRenewedRows(accountId)) : notRenewedRows(accountId, [member.id]));
-    const dates = await import("@/lib/policies/policy-dates-load");
-    // Or the insurer's own page may say a policy of theirs ended or matured (state "ended", printed-ended.ts).
-    if (!answers.some((a) => a.family_member_id === member.id)
-      && !(await (memo ? (memo.printedEnd ??= dates.printedEndMembers(accountId)) : dates.printedEndMembers(accountId))).has(member.id)) return { ids: new Set<string>(), cancelled: new Set<string>() } as Awaited<ReturnType<typeof dates.endedDocuments>>;
-    return dates.endedDocuments(accountId, member.id);
-  })().catch(() => ({ ids: new Set<string>(), cancelled: new Set<string>() }));
+  const endedFor = (memberId: string): Promise<EndedDocuments> => {
+    const read = (async (): Promise<EndedDocuments> => {
+      const { notRenewedRows } = await import("@/lib/policies/not-renewed");
+      const answers = await (memo ? (memo.notRenewed ??= notRenewedRows(accountId)) : notRenewedRows(accountId, [memberId]));
+      const dates = await import("@/lib/policies/policy-dates-load");
+      // Or the insurer's own page may say a policy of theirs ended or matured (state "ended", printed-ended.ts).
+      if (!answers.some((a) => a.family_member_id === memberId)
+        && !(await (memo ? (memo.printedEnd ??= dates.printedEndMembers(accountId)) : dates.printedEndMembers(accountId))).has(memberId)) return { ids: new Set<string>(), cancelled: new Set<string>() };
+      return dates.endedDocuments(accountId, memberId);
+    })().catch((): EndedDocuments => ({ ids: new Set<string>(), cancelled: new Set<string>() }));
+    if (!memo) return read;
+    const by = (memo.endedBy ??= new Map<string, Promise<EndedDocuments>>());
+    if (!by.has(memberId)) by.set(memberId, read);
+    return by.get(memberId)!;
+  };
+  const ended = await endedFor(member.id);
   const endedIds = ended.ids;
   const table = tableIn && endedIds.size ? { ...tableIn, covers: tableIn.covers.filter((c) => !endedIds.has(c.source.documentId)) } : tableIn;
   const r = await query<PremiumRecordRow>(
@@ -1270,6 +1280,14 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   let reading = 0; const readingNames: string[] = [];
   const employerPaidIds = new Set<string>();
   const countedElsewhere: { name: string; owner: string }[] = [];
+  // Whose total each of those is counted in, and the documents it was matched by: a policy that person's own total leaves
+  // out because the insurer said it ended is not "counted in their total" (TE2 on PR 1363).
+  const elsewhereRefs: { entry: { name: string; owner: string }; memberId: string; ids: string[] }[] = [];
+  const elsewhere = (name: string, owner: string, memberId: string | null | undefined, ids: (string | null | undefined)[]) => {
+    const entry = { name, owner };
+    countedElsewhere.push(entry);
+    if (memberId) elsewhereRefs.push({ entry, memberId, ids: ids.filter((x): x is string => !!x) });
+  };
   let missingOnPremiumPaper = false;
   let missingPolicies: { policy_number: string | null; product_name: string | null; insurer: string | null }[] = [];
   const missingPage = new Map<string, number>();
@@ -1342,17 +1360,18 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     const unpaidNumbers = unpaid.flatMap((c) => c.documents.map((d) => normalizedIdentifier(d.policy_number)).filter(Boolean)) as string[];
     // Read once per household when the caller shares a memo (a household question asks for every person in turn).
     const filed = unpaidIds.length || unpaidNumbers.length ? await (memo ? (memo.filed ??= filedPremiums(accountId)) : filedPremiums(accountId)) : [];
-    const elsewhere = filed.filter((e) => e.member_id !== member.id && ((e.policy_id_text && unpaidIds.includes(e.policy_id_text)) || (e.source_id && unpaidIds.includes(e.source_id)) || e.policy_number != null));
-    const ownerOf = (c: (typeof unpaid)[number]) => {
+    const filedElsewhere = filed.filter((e) => e.member_id !== member.id && ((e.policy_id_text && unpaidIds.includes(e.policy_id_text)) || (e.source_id && unpaidIds.includes(e.source_id)) || e.policy_number != null));
+    const filedFor = (c: (typeof unpaid)[number]) => {
       const ids = new Set([...c.documents, ...c.references].map((d) => d.id));
       const numbers = new Set(c.documents.map((d) => normalizedIdentifier(d.policy_number)).filter(Boolean));
       // A policy number alone can be another insurer's: it matches only with the same insurer, and only a number long
       // enough to name one policy (Critic, 31 Oct).
       const insurers = new Set(c.documents.map((d) => insurerKey(d.insurer)).filter(Boolean));
-      return elsewhere.find((e) => (e.doc_id && ids.has(e.doc_id)) || (e.policy_id_text && ids.has(e.policy_id_text))
-        || ((normalizedIdentifier(e.policy_number) ?? "").length >= 5 && numbers.has(normalizedIdentifier(e.policy_number)) && !!insurerKey(e.insurer) && insurers.has(insurerKey(e.insurer))))?.owner ?? null;
+      return filedElsewhere.find((e) => (e.doc_id && ids.has(e.doc_id)) || (e.policy_id_text && ids.has(e.policy_id_text))
+        || ((normalizedIdentifier(e.policy_number) ?? "").length >= 5 && numbers.has(normalizedIdentifier(e.policy_number)) && !!insurerKey(e.insurer) && insurers.has(insurerKey(e.insurer)))) ?? null;
     };
-    for (const c of unpaid) { const owner = ownerOf(c); if (owner) countedElsewhere.push({ name: c.name, owner }); }
+    const ownerOf = (c: (typeof unpaid)[number]) => filedFor(c)?.owner ?? null;
+    for (const c of unpaid) { const e = filedFor(c); if (e?.owner) elsewhere(c.name, e.owner, e.member_id, [e.doc_id, e.policy_id_text, e.source_id, ...c.documents.map((d) => d.id), ...c.references.map((d) => d.id)]); }
     const paidElsewhere = new Set(unpaid.filter((c) => ownerOf(c)));
     missing = unpaid.filter((c) => !paidElsewhere.has(c)).map((c) => c.name);
     // A policy whose premium receipt or renewal notice is already on file: those papers exist to print the premium, so
@@ -1390,7 +1409,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     }
     missingPolicies = unpaid.filter((c) => !paidElsewhere.has(c)).flatMap((c) => c.documents.map((d) => ({ policy_number: d.policy_number, product_name: d.product_name ?? c.name, insurer: d.insurer })));
   } catch { missing = []; }
-  for (const row of sharedElsewhere) countedElsewhere.push({ name: row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "a shared policy"), owner: row.payer_name ?? "another family member" });
+  for (const row of sharedElsewhere) elsewhere(row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "a shared policy"), row.payer_name ?? "another family member", row.payer_id, [row.record_doc_id, row.policy_id]);
   missing = [...new Set(missing)];
   // A table policy the inventory does not list (an unconfirmed schedule) with no premium read is named too, never silent;
   // when the inventory could not be read, every such policy is named rather than none (Critic R300 L2).
@@ -1400,10 +1419,25 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     const unread = table.covers.filter((c) => !(c.premium != null && c.premium > 0) && !!c.source?.documentId && documents.has(c.source.documentId) && !inventoryDocumentIds.has(c.source.documentId)
       && !all.some((i) => i.policy_id === c.source.documentId));
     const filedHere = unread.length ? (await (memo ? (memo.filed ??= filedPremiums(accountId)) : filedPremiums(accountId))).filter((e) => e.member_id !== member.id) : [];
-    const ownerOn = (documentId: string) => filedHere.find((e) => e.doc_id === documentId || e.policy_id_text === documentId)?.owner ?? null;
+    const filedOn = (documentId: string) => filedHere.find((e) => e.doc_id === documentId || e.policy_id_text === documentId) ?? null;
     const heldElsewhere = new Set<TablePremiumCover>();
-    for (const c of unread) { const owner = ownerOn(c.source.documentId); if (owner) { heldElsewhere.add(c); countedElsewhere.push({ name: c.product?.trim() || c.cover?.trim() || "a shared policy", owner }); } }
+    for (const c of unread) { const e = filedOn(c.source.documentId); if (e?.owner) { heldElsewhere.add(c); elsewhere(c.product?.trim() || c.cover?.trim() || "a shared policy", e.owner, e.member_id, [e.doc_id, e.policy_id_text, e.source_id, c.source.documentId]); } }
     tableLeftOut.push(...unreadPremiumCovers(table.covers.filter((c) => !heldElsewhere.has(c)), all, documents, new Set([...inventoryDocumentIds].filter((id) => !employerPaidIds.has(id))), table.today, missingPolicies));
+  }
+  // The insurer said that person's policy was cancelled, surrendered or lapsed, so their total leaves it out: said here
+  // with that reason, never "counted in their total". Only the insurer's printed word; an answer the household gave for
+  // one person ("I didn't renew it") is not carried over to another.
+  for (const memberId of new Set(elsewhereRefs.map((x) => x.memberId))) {
+    const theirs = await endedFor(memberId);
+    for (const ref of elsewhereRefs.filter((x) => x.memberId === memberId)) {
+      const within = (set?: Set<string>) => !!set && ref.ids.some((id) => set.has(id));
+      const why = within(theirs.surrendered) ? "surrendered" as const : within(theirs.lapsed) ? "lapse_notice" as const : within(theirs.cancelled) ? "cancelled" as const : null;
+      if (!why) continue;
+      const at = countedElsewhere.indexOf(ref.entry);
+      if (at >= 0) countedElsewhere.splice(at, 1);
+      tableLeftOut = tableLeftOut.filter((x) => x.name !== ref.entry.name);
+      tableLeftOut.push({ name: ref.entry.name, why });
+    }
   }
   if (countedElsewhere.length) { const names = new Set(countedElsewhere.map((c) => c.name)); tableLeftOut = tableLeftOut.filter((x) => !names.has(x.name)); }
   const owners = [...new Set(countedElsewhere.map((c) => c.owner))];
