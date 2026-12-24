@@ -48,6 +48,12 @@ export const SYNTHETIC_EXTRACTION_END = ":DPTEST-END";
  * a browser check of the card raced that failure (household-journey step 5-6: "Ready" or "Benefits not read yet"
  * depending on timing). A page without the marker still fails like an unavailable model. */
 export const SYNTHETIC_CATALOG_MARKER = "DPTEST-CATALOG:";
+/** The coverage-ledger answer a synthetic page carries for the ledger reading prompt ("DPTEST-LEDGER:<base64 JSON>:
+ * DPTEST-END"). Without it that prompt failed for every synthetic wording ("Ledger reading failed … does not implement
+ * this prompt"), the document got its "could not finish reading" note a moment after turning ready, and the browser
+ * journey's "Ready" check raced it again (household-journey step 5-6 on PR 1313, after #1307 answered the catalogue). A
+ * document with no such page still fails like an unavailable model. */
+export const SYNTHETIC_LEDGER_MARKER = "DPTEST-LEDGER:";
 
 export function deterministicModelRequested(env: NodeJS.ProcessEnv = process.env): boolean {
   return (env[DETERMINISTIC_MODEL_FLAG] ?? "").trim() !== "";
@@ -240,6 +246,11 @@ export function syntheticExtractionFrom(text: string): unknown | null {
 export function syntheticCatalogFrom(text: string): unknown | null {
   return syntheticBlockFrom(text, SYNTHETIC_CATALOG_MARKER);
 }
+/** The ledger answer one of the read pages carries (SYNTHETIC_LEDGER_MARKER), or null. */
+export function syntheticLedgerFrom(pages: { text?: unknown }[]): unknown | null {
+  for (const page of pages) { const value = syntheticBlockFrom(String(page?.text ?? ""), SYNTHETIC_LEDGER_MARKER); if (value != null) return value; }
+  return null;
+}
 function syntheticBlockFrom(text: string, marker: string): unknown | null {
   const at = text.indexOf(marker);
   if (at < 0) return null;
@@ -385,6 +396,8 @@ function syntheticHostedReply(args: { system: string; user: string }): HostedRep
   } else if (args.system.startsWith("List the insurance benefits stated in this policy page") && (catalogOracle || syntheticCatalogFrom(String(payload.text ?? "")) != null)) {
     value = catalogOracle?.(payload as { page?: number; text?: string }) ?? syntheticCatalogFrom(String(payload.text ?? ""));
     if (value == null) throw new DeterministicModelUnavailableError("this page");
+  } else if (args.system.startsWith("Build the coverage ledger for an insurance document") && syntheticLedgerFrom(Array.isArray(payload.pages) ? payload.pages as { text?: unknown }[] : []) != null) {
+    value = syntheticLedgerFrom(payload.pages as { text?: unknown }[]);
   } else if (typeof payload.summary === "string" && "benefitCount" in payload || typeof payload.whatTheyTold === "string") {
     value = { summary: String(payload.summary ?? "").slice(0, 900), details: [] };
   } else throw new DeterministicModelUnavailableError("this prompt");
