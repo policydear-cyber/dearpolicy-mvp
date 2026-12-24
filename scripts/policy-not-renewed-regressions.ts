@@ -383,6 +383,24 @@ async function main() {
       const s = await summarisePremiums(A, who, undefined, {});
       assert.ok(!s.items.some((i) => i.product_name === "Bluewater Term Life"), JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
       assert.match(JSON.stringify(s), /Bluewater Term Life[^"]*the insurer's notice says it lapsed/, JSON.stringify(s));
+      // Anything of the policy dated after the lapse keeps it in force, however the way back was worded: a payment made
+      // after it, or a schedule that starts after it (Critic on #1363). The notice's Home line is not this test's subject.
+      const state = async () => byName((await dates(A, jane)).policies, "Bluewater Term Life")?.state;
+      const paid = await pool.query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,payment_date)
+        VALUES($1,$2,$3,'Bluewater General','Bluewater Term Life','BW-2002',980,'SGD','annual','2026-09-02') RETURNING id`, [A, life, jane]);
+      assert.equal(await state(), "until", "a payment after the lapse: not ended");
+      await pool.query(`DELETE FROM premium_records WHERE id=$1`, [(paid.rows[0] as { id: string }).id]);
+      assert.equal(await state(), "ended");
+      const was = (await pool.query(`SELECT effective_date::text AS d FROM policies WHERE id=$1`, [life])).rows[0] as { d: string | null };
+      await pool.query(`UPDATE policies SET effective_date='2026-10-01' WHERE id=$1`, [life]);
+      assert.equal(await state(), "until", "a schedule that starts after the lapse: not ended");
+      await pool.query(`UPDATE policies SET effective_date=$2 WHERE id=$1`, [life, was.d]);
+      assert.equal(await state(), "ended");
+      // The notice itself saying cover goes on ends nothing.
+      await pool.query(`UPDATE policy_pages SET text=text || E'\nWe have since received your payment and your policy is now in force.' WHERE policy_id=$1`, [notice]);
+      assert.equal(await state(), "until", "the notice says it is in force again: not ended");
+      await pool.query(`UPDATE policy_pages SET text=replace(text, E'\nWe have since received your payment and your policy is now in force.', '') WHERE policy_id=$1`, [notice]);
+      assert.equal(await state(), "ended");
       // A later letter saying it was reinstated on or after the lapse undoes the notice: in force and counted again.
       await mk(back, "insurer_letter", "Bluewater General\nDear Jane Doe,\nPolicy Number: BW-2002\nWe are pleased to confirm that your policy has been reinstated with effect from 1 September 2026.");
       assert.equal(byName((await dates(A, jane)).policies, "Bluewater Term Life")?.state, "until", "reinstated: in force again");

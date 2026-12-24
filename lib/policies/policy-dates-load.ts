@@ -1,3 +1,4 @@
+import { printedDay } from "@/lib/benefit-table/dates";
 import { coverMaturesOn, printedMaturityOn } from "@/lib/policies/maturity-date";
 import { STILL_READING } from "@/lib/benefit-table/person-reading";
 import { createHash } from "node:crypto";
@@ -140,6 +141,17 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
       if (!num || num.length < 5 || allNumbers.filter((set) => set.has(num)).length !== 1) continue;
       const hit = open.filter((p) => p.state !== "ended" && numbersOf(contracts.find((x) => x.id === contractKeys.get(p.key))).has(num));
       if (hit.length !== 1) continue;
+      // Nothing of this policy may be dated after the lapse: a later schedule, renewal or payment says it came back,
+      // however that was worded, and an old notice kept on file never hides a policy in force (Critic on #1363). A lapse
+      // date that can't be read as one day proves nothing here: the Home line stays, the policy is not ended.
+      const lapsedDay = printedDay(n.printed.replace(/,/g, "").replace(/\s+/g, " ").trim());
+      if (lapsedDay == null) continue;
+      const after = (iso: string | null | undefined) => { const d = iso ? printedDay(iso.slice(0, 10)) : null; return d != null && d > lapsedDay; };
+      const ownIds = new Set(hit[0].documentIds);
+      const sameNumber = inventory.documents.filter((d) => d.id !== n.id && (ownIds.has(d.id) || normalizedIdentifier(d.policy_number) === num));
+      if (sameNumber.some((d) => after(d.effective_date))) continue;
+      if (payments.some((r) => ((r.policy_id && ownIds.has(r.policy_id)) || (r.source_document_id && ownIds.has(r.source_document_id)) || normalizedIdentifier(r.policy_number) === num || sameNumber.some((d) => d.id === r.policy_id || d.id === r.source_document_id))
+        && (after(r.payment_date) || after(r.period_start)))) continue;
       hit[0].state = "ended";
       hit[0].endedPrinted = { sentences: [n.sentence], matured: false, cancelled: true, ...(n.kind === "surrendered" ? { surrendered: true } : n.kind ? {} : { lapsed: true }), documentId: n.id };
     }

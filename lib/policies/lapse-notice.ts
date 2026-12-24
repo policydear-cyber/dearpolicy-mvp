@@ -101,7 +101,21 @@ export function reinstatedSince(pages: { page: number; text: string }[], lapsed:
 export function lapseNoticeSentence(pages: { page: number; text: string }[], printed: string): string | null {
   const on = printed.replace(/\s+/g, " ").trim();
   const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim());
-  return sentences.find((x) => x.length <= 240 && x.includes(on) && /\b(?:lapsed|terminated|surrendered|cancell?ed)\b/i.test(x) && /\b(?:policy|plan|contract|cover(?:age)?|status)\b/i.test(x)) ?? null;
+  return sentences.find((x) => x.length <= 240 && !x.endsWith("?") && x.includes(on) && /\b(?:lapsed|terminated|surrendered|cancell?ed)\b/i.test(x) && /\b(?:policy|plan|contract|cover(?:age)?|status)\b/i.test(x)) ?? null;
+}
+
+/** The notice itself says cover goes on after the lapse it prints: back in force, payment since received, converted to
+ * paid-up or extended term cover, premiums resumed, reinstated (with or without a date). Such a notice still shows its
+ * line on Home, but never ends the policy: the household still has cover, reduced or not (Critic on #1363). An offer
+ * ("you may reinstate", "no longer in force", "we have not received your payment") is not that. Pure. */
+const COVER_GOES_ON = [
+  /\b(?:now|again|back|still)\s+in\s+force\b|\bin\s+force\s+(?:again|once\s+more)\b|\b(?:remains?|continues?|stays?|kept)\s+in\s+force\b/i,
+  /\bpaid[\s-]*up\b|\bextended\s+term\b|\bconverted\b|\bcontinues\b|\bresumed?\b|\breinstated\b|\brestored\b|\brevived\b/i,
+  /(?<!\bnot\s)(?<!\bnot\syet\s)(?<!\bnever\s)\breceived\s+(?:your|the|a|full)\s+(?:outstanding\s+|overdue\s+)?(?:payment|premium)\b|\bsince\s+received\b|\b(?:payment|premium)\s+(?:has\s+(?:now\s+|since\s+)?been|was)\s+received\b/i,
+];
+export function coverGoesOn(pages: { page: number; text: string }[]): boolean {
+  const text = pages.map((p) => p.text).join("\n").replace(/\s+/g, " ");
+  return COVER_GOES_ON.some((re) => re.test(text));
 }
 
 import type { LapseNotice, LapseNoticeDoc } from "@/lib/policies/lapse-notice-line";
@@ -123,7 +137,8 @@ export async function lapseNoticesFor(accountId: string, familyMemberId: string)
     const notice = lapseNoticeOf(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text ?? "" })));
     if (!notice) return [];
     const mine = pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text ?? "" }));
-    const sentence = lapseNoticeSentence(mine, notice.printed);
+    // The sentence is what ends the policy on Home and Premiums (policy-dates-load.ts): none when the notice says cover goes on.
+    const sentence = coverGoesOn(mine) ? null : lapseNoticeSentence(mine, notice.printed);
     return [{ ...d, ...notice, ...(sentence ? { sentence } : {}) }];
   });
   // A later paper of theirs for the same policy (its printed number, and its insurer when both print one) that says it was

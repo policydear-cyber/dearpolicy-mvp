@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { lapseNoticeOf, reinstatedSince } from "@/lib/policies/lapse-notice";
+import { lapseNoticeOf, reinstatedSince, coverGoesOn, lapseNoticeSentence } from "@/lib/policies/lapse-notice";
 import { lapseNoticeLine, printedDayShown } from "@/lib/policies/lapse-notice-line";
 
 let passed = 0;
@@ -128,5 +128,17 @@ t("an opening clause's own \"not\" does not hide the offer after its comma (TE2 
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, true, s);
   for (const s of ["If you have not paid, you cannot apply to reinstate it.", "Unless paid, no one can apply to reinstate it.", "You have not paid, so you may apply to reinstate it.", "While reinstatement may be possible for some plans, this policy cannot be reinstated.", "Although reinstatement is possible in some cases, it is not available for this plan.", "If reinstatement is possible, we will write to you.", "As the premium was not paid, you can no longer reinstate it.", "You may still not reinstate it."])
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, false, s);
+});
+t("a notice that says cover goes on never ends the policy; an offer or a missed payment is not that (Critic on #1363)", () => {
+  const on = (x: string) => coverGoesOn([{ page: 1, text: "NOTICE\nPolicy Number: GY-118204\nYour policy lapsed on 15 August 2026.\n" + x }]);
+  for (const x of ["We have since received your payment and your policy is now in force.", "It was converted to a reduced paid-up policy.", "It continues as extended term insurance until 2030.",
+    "Your paid-up cover of S$10,000 continues.", "Premiums resumed in 2021.", "Your policy has been reinstated.", "Your payment has now been received.", "We received your premium on 20 August 2026.", "The policy is back in force.", "Cover remains in force for the basic plan."])
+    assert.equal(on(x), true, x);
+  for (const x of ["You may apply to reinstate it within 3 years.", "It is no longer in force.", "We have not received your payment.", "The premium was not received by the due date.", "Reinstatement is subject to our approval.",
+    "No benefit is payable from that date.", "We have not yet received your premium.", "Please contact us to apply for reinstatement."])
+    assert.equal(on(x), false, x);
+  // A question is never the sentence that ends a policy.
+  assert.equal(lapseNoticeSentence([{ page: 1, text: "Has your policy lapsed on 15 August 2026?\nContact us." }], "15 August 2026"), null);
+  assert.equal(lapseNoticeSentence([{ page: 1, text: "Your policy lapsed on 15 August 2026." }], "15 August 2026"), "Your policy lapsed on 15 August 2026.");
 });
 console.log(`lapse notice: ${passed} passed`);
