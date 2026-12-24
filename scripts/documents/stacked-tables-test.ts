@@ -93,5 +93,42 @@ test("S16 a rider sub-heading inside a plan table keeps the plans (Test engineer
 });
 test("S8 a single table reads as before", () => assert.deepEqual(rows(PLANS), PLAN_ROWS));
 
+// A second table of another kind under a plan table reads exactly as it does printed alone, and the plan rows above it
+// are untouched (Test engineer on #1380: a premium, a deductible and a payment each came out as a Plan A or Plan B amount).
+const UNDER: Record<string, string[]> = {
+  "people with their plan": ["Name of insured\tPlan\tSum assured", "Tan Wei Ming\tPlan A\tS$100,000", "Siti Rahman\tPlan B\tS$200,000"],
+  "premiums by period": ["Premium\tMonthly\tAnnual", "Adult\t£12.00\t£140.00", "Child\t£6.00\t£70.00"],
+  "limit and deductible": ["Coverage\tLimit\tDeductible", "Contents\tUS$50,000\tUS$500", "Building\tUS$300,000\tUS$1,000"],
+  "section, sum insured and excess": ["Section\tSum insured\tExcess", "Contents\tRM50,000\tRM500", "Liability\tRM1,000,000\tNil"],
+  "payments due": ["Due date\tAmount\tMethod", "01/01/2027\tA$140.00\tDirect debit", "01/02/2027\tA$140.00\tDirect debit"],
+  "policy years": ["Policy year\tPremium paid\tSurrender value", "1\tS$1,200\tS$0", "2\tS$2,400\tS$900"],
+  "fund units": ["Fund\tUnits\tValue", "Global Equity\t1,200.50\tHK$3,400.00", "Asia Bond\t310.00\tHK$900.00"],
+  "premium and when it is due": ["Payment frequency\tPremium\tDue", "Monthly\tS$45.00\t1st of month"],
+};
+for (const [name, second] of Object.entries(UNDER)) {
+  test(`S20 ${name}: under a plan table it reads as it does alone`, () => {
+    const got = rows([...PLANS, ...second]);
+    assert.deepEqual(got.slice(0, 4), PLAN_ROWS);
+    assert.deepEqual(got.slice(4), rows(second));
+    for (const row of got.slice(4)) assert.doesNotMatch(row, /\|Plan [AB]$/, row);
+  });
+}
+test("S21 a benefit is never named by a bare amount", () => {
+  const got = rows(["Policy year\tPremium paid\tSurrender value", "1\tS$1,200\tS$0", "2\tS$2,400\tS$900"]);
+  assert.ok(got.every((row) => !/^S\$[\d,]+\|/.test(row)), got.join("\n"));
+});
+test("S22 rows of plan words that could pass for headings stay rows of the one table", () => {
+  for (const worded of ["Benefit level\tStandard\tPremium", "Tier\tPremium\tMaximum", "Payment mode\tMonthly\tAnnual", "Cover\tLimit\tLimit", "Basis\tValue\tValue", "Name of plan\tSilver\tGold"]) {
+    const got = rows(["Benefit\tPlan A\tPlan B", "Accidental death\tS$100,000\tS$200,000", worded, "Dental\tS$500\tS$900", "Optical\tS$150\tS$300"]);
+    assert.ok(got.includes("Dental|S$500|Plan A") && got.includes("Optical|S$300|Plan B"), `${worded}\n${got.join("\n")}`);
+  }
+});
+test("S23 a worded value is a whole word: 'Name', 'National' and 'Included meals' are not 'N/A', 'Nil' or 'Included'", () => {
+  const named = rows(["Benefit\tPlan A\tPlan B", "Death\tS$100,000\tS$200,000", "Name of insured\tCover\tSum assured", "Aroha Ngata\tLife\tS$100,000"]);
+  assert.ok(named.every((row) => !row.startsWith("Name of insured|") && !/Ngata.*\|Plan [AB]$/.test(row)), named.join("\n"));
+  const still = rows(["Benefit\tPlan A\tPlan B", "Death\tS$100,000\tS$200,000", "Optical\tN/A\tS$300", "Dental\tNil\tIncluded"]);
+  assert.ok(still.includes("Optical|S$300|Plan B") && still.includes("Dental|Included|Plan B"), still.join("\n"));
+});
+
 console.log(`stacked tables: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
