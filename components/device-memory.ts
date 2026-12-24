@@ -17,13 +17,14 @@ export function rememberedPerson(): string | null {
  * getting-started steps, so while it loads the page must not show the returning household's heading and buttons and
  * then swap them out. Only a flag; it decides nothing but what the loading state looks like. */
 export const HOME_SEEN_KEY = "dearpolicy.homeSeen";
+/** The same flag on <html>, where CSS can read it before the first paint (app/layout.tsx copies it there on load). */
+export const HOME_SEEN_ATTRIBUTE = "data-home-seen";
 export function rememberHomeSeen() {
   try { localStorage.setItem(HOME_SEEN_KEY, "1"); } catch { /* storage unavailable */ }
-}
-export function homeSeenBefore(): boolean {
-  try { return localStorage.getItem(HOME_SEEN_KEY) === "1"; } catch { return false; }
+  try { document.documentElement.setAttribute(HOME_SEEN_ATTRIBUTE, "1"); } catch { /* no document */ }
 }
 
 export function clearHouseholdDeviceMemory() {
   try { localStorage.removeItem(NOT_FAMILY_KEY); localStorage.removeItem(LAST_PERSON_KEY); localStorage.removeItem(HOME_SEEN_KEY); } catch { /* storage unavailable */ }
+  try { document.documentElement.removeAttribute(HOME_SEEN_ATTRIBUTE); } catch { /* no document */ }
 }

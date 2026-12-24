@@ -97,9 +97,9 @@ test("A new household's first Home shows only the loading card, never the return
   const release = await slowHome(page, EMPTY);
   await page.goto("/");
   await expect(page.getByTestId("home-loading")).toHaveText("Loading your cover…");
-  await expect(page.getByText("Your family’s protection")).toHaveCount(0);
-  await expect(page.locator(".member-pill.add")).toHaveCount(0);
-  await expect(page.locator(".home-cards-head")).toHaveCount(0);
+  await expect(page.getByText("Your family’s protection")).toBeHidden();
+  await expect(page.locator(".member-pill.add:visible")).toHaveCount(0);
+  await expect(page.locator(".home-cards-head")).toBeHidden();
   // The page still has one heading for a screen reader while it loads.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Home");
   release();
@@ -111,16 +111,28 @@ test("Once this browser has shown the household's cover, a later load keeps the 
   await page.setViewportSize({ width: 390, height: 844 });
   let release = await slowHome(page, FILLED);
   await page.goto("/");
-  await expect(page.locator(".home-cards-head")).toHaveCount(0);
+  await expect(page.getByTestId("home-loading")).toBeVisible();
+  await expect(page.locator(".home-cards-head")).toBeHidden();
   release();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ah Kow’s protection");
   expect(await page.evaluate(() => localStorage.getItem("dearpolicy.homeSeen"))).toBe("1");
 
+  // The heading, people and Upload are in place from the first paint, so nothing moves when the page wakes up
+  // (Test engineer, PR 1375: they used to appear late and push the loading card down, layout shift 0.159).
+  await page.addInitScript(() => {
+    const w = window as unknown as { __shift: number };
+    w.__shift = 0;
+    new PerformanceObserver((list) => { for (const e of list.getEntries()) w.__shift += (e as unknown as { value: number }).value; }).observe({ type: "layout-shift", buffered: true });
+  });
   release = await slowHome(page, FILLED);
   await page.reload();
   await expect(page.getByTestId("home-loading")).toHaveText("Loading your cover…");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your family’s protection");
-  await expect(page.getByTestId("home-first-load")).toHaveCount(0);
+  await expect(page.getByTestId("home-first-load")).toBeHidden();
+  await expect(page.locator(".member-pill.add")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.getAttribute("data-home-seen"))).toBe("1");
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => (window as unknown as { __shift: number }).__shift)).toBeLessThan(0.02);
   release();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ah Kow’s protection");
 
@@ -128,6 +140,8 @@ test("Once this browser has shown the household's cover, a later load keeps the 
   await page.evaluate(() => localStorage.removeItem("dearpolicy.homeSeen"));
   release = await slowHome(page, EMPTY);
   await page.reload();
+  await expect(page.getByTestId("home-loading")).toBeVisible();
+  await expect(page.locator(".home-cards-head")).toBeHidden();
   release();
   await expect(page.getByTestId("empty-portfolio")).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("dearpolicy.homeSeen"))).toBeNull();

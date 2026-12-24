@@ -1,5 +1,5 @@
 "use client";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import { customerMessage } from "@/components/customer-text";
 import { sgDate } from "@/components/format-date";
@@ -9,6 +9,12 @@ type Invitation = { id: string; householdId: string; email: string; role: "owner
 
 /** Who can sign in to this household, and (for its owner) invitations. Lives on the People page next to the
  * family profiles, so "the people in my household" is one place, not a Family page and a Household > Members list. */
+/** A long address may wrap before "@" and after each ".", so a small phone breaks it there and not in the middle of a
+    word (Test engineer, PR 1375). The text itself is unchanged: <wbr> adds no character. */
+function breakableEmail(email: string) {
+  return email.split(/(?=@)|(?<=\.)/).map((part, index) => <Fragment key={index}>{index > 0 && <wbr />}{part}</Fragment>);
+}
+
 export function HouseholdAccess() {
   const [callerUserId, setCallerUserId] = useState<string | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
@@ -154,7 +160,7 @@ export function HouseholdAccess() {
                 <div className="avatar profile-avatar" aria-hidden="true">{(member.email ?? "?").slice(0, 1).toUpperCase()}</div>
                 <div className="profile-fields">
                   {/* "Member" headed every row, the owner's too, beside "Role: Owner" (TE2 round 51 #5): the row says what it shows. */}
-                  <div className="field access-who"><label>{member.email ? "Email" : "Who"}</label><span>{who}{isSelf && member.email ? " (you)" : ""}</span></div>
+                  <div className="field access-who"><label>{member.email ? "Email" : "Who"}</label><span>{member.email ? breakableEmail(member.email) : who}{isSelf && member.email ? " (you)" : ""}</span></div>
                   <div className="field"><label>Role</label><span>{member.role === "owner" ? "Owner" : "Member"}</span></div>
                   <div className="field"><label>Joined</label><span>{sgDate(member.createdAt)}</span></div>
                 </div>
@@ -207,7 +213,7 @@ export function HouseholdAccess() {
                 <div className="profile-card" key={invitation.id}>
                   <div className="avatar profile-avatar">{invitation.email.slice(0, 1).toUpperCase()}</div>
                   <div className="profile-fields">
-                    <div className="field access-who"><label>Email</label><span>{invitation.email}</span></div>
+                    <div className="field access-who"><label>Email</label><span>{breakableEmail(invitation.email)}</span></div>
                     <div className="field"><label>Role</label><span>Member</span></div>
                     <div className="field"><label>Expires</label><span>{sgDate(invitation.expiresAt)}</span></div>
                   </div>

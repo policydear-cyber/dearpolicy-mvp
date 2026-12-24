@@ -1,10 +1,10 @@
 "use client";
 import { relationshipLabel } from "@/lib/family/relationship-label";
 import { planNotCover } from "@/lib/coverage/plan-not-cover";
-import { rememberPerson, rememberedPerson, rememberHomeSeen, homeSeenBefore } from "@/components/device-memory";
+import { rememberPerson, rememberedPerson, rememberHomeSeen } from "@/components/device-memory";
 import { unclaimedOnHome } from "@/lib/home/unclaimed-here";
 import Link from "next/link";
-import { useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
+import { useEffect,useMemo,useRef,useState } from "react";
 import { customerError } from "@/components/customer-text";
 import { useCanManageHousehold, useHouseholdRole, useIsHouseholdOwner } from "@/components/household-role";
 import { documentCardTitle } from "@/lib/policies/document-name";
@@ -104,10 +104,12 @@ export default function DashboardPage(){
  // the first load shows only the loading card: not "Your family's protection" with Add person and Upload, which then
  // swapped to the steps a moment later (first-use phone walk, 24 Dec). Read before the first paint, so a returning
  // household's heading never blinks.
- const [seenCover,setSeenCover]=useState(false);
- useLayoutEffect(()=>{setSeenCover(homeSeenBefore());},[]);
- useEffect(()=>{if(returning){rememberHomeSeen();setSeenCover(true);}},[returning]);
- const firstLoad=loading&&!data&&!seenCover;
+ useEffect(()=>{if(returning)rememberHomeSeen();},[returning]);
+ // While Home loads with nothing to show yet, both openings are in the page and CSS picks one BEFORE the first paint,
+ // from the flag app/layout.tsx copies onto <html> (data-home-seen): a browser that has shown this household's cover
+ // keeps the heading, people and Upload in place (no jump when the page wakes up: Test engineer, PR 1375); any other
+ // sees only the loading card, so a new household never gets the returning page for a moment.
+ const pending=loading&&!data;
  const personEmpty=returning&&view.personEmpty;
  // Asked once, on the Home of the person it was uploaded for, or else the Home the household opens on, and on an empty
  // person's Home, where it may be theirs (TE2 round 70 #5).
@@ -135,9 +137,10 @@ export default function DashboardPage(){
       names what pays, so a card with no single amount is never an empty box (DC 17 Nov); the evidence and every figure
       are one tap away on Coverage. A cover no document gives this person has no card. */}
   <div className="home-top" data-loading={loading&&!data?"true":undefined}>
-   <section className="home-cards" aria-labelledby="home-cards-title">
-    {firstLoad?<h1 id="home-cards-title" className="sr-only" data-testid="home-first-load">Home</h1>:<div className="home-cards-head"><h1 id="home-cards-title">{name?`${name}\u2019s protection`:"Your family\u2019s protection"}</h1>{canManage&&<Link href="/policies" className="text-link"><Icon name="upload"/>Upload</Link>}</div>}
-    {!firstLoad&&people}
+   <section className="home-cards" aria-labelledby={pending?undefined:"home-cards-title"}>
+    {pending&&<h1 className="sr-only home-first-only" data-testid="home-first-load">Home</h1>}
+    <div className={`home-cards-head${pending?" home-seen-only":""}`}><h1 id="home-cards-title">{name?`${name}\u2019s protection`:"Your family\u2019s protection"}</h1>{canManage&&<Link href="/policies" className="text-link"><Icon name="upload"/>Upload</Link>}</div>
+    {pending?<div className="home-seen-wrap">{people}</div>:people}
     {!loading&&!!data?.reading&&<p className="summary-sub">{data.reading===1?"A document is":`${data.reading} documents are`} still being read. This page updates on its own when reading is done.</p>}
     {/* An insurer's notice that this person's policy lapsed, as printed (TE2 round 61 #2). */}
     {!loading&&!!data?.lapseNotices?.length&&<ul className="summary-sub home-lapse-notes" data-testid="home-lapse-notes">{data.lapseNotices.map(n=><li key={n.id}>{lapseNoticeLine(documentCardTitle(n),n)}</li>)}</ul>}

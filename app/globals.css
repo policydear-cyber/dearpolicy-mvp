@@ -1577,6 +1577,9 @@ div.answer-point { display: grid; gap: var(--sp-1); }
 .profile-add-panel > h3 { margin: 0 0 var(--sp-3); font-size: 1rem; }
 .family-next-step { margin: var(--sp-3) 0 0; display: grid; gap: var(--sp-2); justify-items: start; }
 /* A member's Family page: the "only the owner can" note sat against the last person's card. */
+/* Home while it loads (app/page.tsx): which opening shows is decided before the first paint from <html data-home-seen>. */
+html:not([data-home-seen]) .home-seen-only, html:not([data-home-seen]) .home-seen-wrap, html[data-home-seen] .home-first-only { display: none; }
+.home-seen-wrap { display: contents; }
 .section + .owner-only-note { margin-top: var(--sp-3); }
 /* The next step's button and the heading of the form under it are separate things: room between them. */
 .family-next-step + h3 { margin-top: var(--sp-5); }
