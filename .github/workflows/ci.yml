@@ -1,9 +1,17 @@
 name: CI
 
+# Every pull request runs the whole suite once, on its pull_request run (drafts too). A push runs it only on main, so a
+# merge is always tested there; a push to a pull request branch no longer starts a second, identical run.
 on:
   push:
-    branches: ["**"]
+    branches: ["main"]
   pull_request:
+
+# A new push to a branch or pull request replaces the run still going for the older commit, so the queue holds only the
+# newest. Never on main: each commit there keeps its own run (its group is its commit), so nothing on main is cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.sha || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   test:
@@ -311,6 +319,8 @@ jobs:
         run: npm run policies:lifetime-term-test
       - name: Premiums say who pays when the document prints another family member as owner
         run: npm run policies:premium-paid-by-test
+      - name: Premiums say a group plan premium is the employee share deducted from salary only as its certificate prints (round 144)
+        run: npm run policies:salary-share-test
       - name: A policy printing no end date but its own lapse says so on Home and Life stages
         run: npm run policies:lapsed-policy-date-test
       - name: A partial copy is not told its end date is not printed

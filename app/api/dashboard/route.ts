@@ -29,6 +29,7 @@ import { onFileDocumentName } from "@/lib/coverage/on-file-note";
 import { lineBenefit } from "@/lib/coverage/line-benefit";
 import { homeCardShowsAmount, pickCoverByName, readablePolicyName } from "@/lib/coverage/home-card";
 import { notRenewedDocumentIds } from "@/lib/policies/policy-dates-load";
+import { unclaimedForHome } from "@/lib/home/unclaimed-here";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { lapseWarningsFor } from "@/lib/policies/lapse-warning";
 import { namedWaitingFor } from "@/lib/home/named-waiting";
@@ -328,7 +329,7 @@ export async function GET(request:NextRequest){
         AND NOT EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id)
       ORDER BY p.created_at DESC LIMIT 200`,[accountId]);
   // Twelve shown, counted after the filter, so documents left out never push older ones off the list (Critic, PR 1095).
-  const unclaimed={rows:unclaimedRows.rows.filter((r)=>!r.nobody_here).slice(0,12).map(({nobody_here:_,...r})=>r)};
+  const unclaimed={rows:unclaimedForHome(unclaimedRows.rows.filter((r)=>!r.nobody_here)).map(({nobody_here:_,...r})=>r)};
   const reminders:{kind:string;title:string;detail:string;href:string}[]=[];
   if(!premiumItems.length)reminders.push({kind:"payment",title:"Add your latest premium record",detail:"Upload a renewal notice or premium receipt so DearPolicy can track whether the cover is still being paid for.",href:"/records"});
   else{const now=Date.now();const staleMonthly=premiumItems.find((p)=>/month/i.test(p.frequency??"")&&now-new Date(p.payment_date||p.period_start||p.created_at).getTime()>45*86400000);const staleAnnual=premiumItems.find((p)=>/year|annual/i.test(p.frequency??"")&&now-new Date(p.payment_date||p.period_start||p.created_at).getTime()>330*86400000);if(staleMonthly)reminders.push({kind:"payment",title:"Upload this month's premium record",detail:`${staleMonthly.product_name??staleMonthly.insurer??"A monthly policy"} has no recent payment record.`,href:"/records"});else if(staleAnnual)reminders.push({kind:"payment",title:"Upload the latest annual renewal",detail:`${staleAnnual.product_name??staleAnnual.insurer??"An annual policy"} may have a newer premium or renewal notice.`,href:"/records"});}
