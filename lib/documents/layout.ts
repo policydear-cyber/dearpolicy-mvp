@@ -96,6 +96,8 @@ function slotted(cells:string[]):PageLine{
   const kept=rawCells.filter(Boolean);
   return {cells:kept,rawCells,text:rawCells.join("\t").replace(/\t+$/,""),y:0};
 }
+/** A cell that stops mid-phrase: the line under it finishes it. */
+const UNFINISHED_END=/(?:\b(?:for|of|in|any|per|to|and|or|the|a|an|at|by|with|up to|each|every)|,)\s*$/i;
 export function assembleTables(lines:PageLine[]):PageLine[]{
   const out:PageLine[]=[];
   let i=0;
@@ -119,11 +121,16 @@ export function assembleTables(lines:PageLine[]):PageLine[]{
       // every column under a row that already does is the next row, however close it sits: two tables set one under
       // the other have the same two spacings (between rows, between tables) as a table of wrapped rows, and each
       // table was read as one row ("Benefit Death Total and permanent disability | Plan A S$100,000 S$100,000").
-      // Unless every cell after the first plainly runs on from the one above ("up to 30 days", "per policy year", a
-      // lower-case word): then the whole row wrapped.
+      // Unless every cell after the first plainly runs on from the one above: it starts with a connecting word, a
+      // lower-case word or an opening bracket ("up to 30 days", "per policy year", "(Class B1 ward)"), or the cell above
+      // it stops unfinished ("S$100 a day for", "S$500 in any", a trailing comma). Then the whole row wrapped, and its
+      // limit stays with its amount (Critic 2 on #1396).
+      // A line that names a row and brings an amount of its own, under a row that fills every column, is the next row
+      // too, with a cell left empty or not ("TPD | S$100,000 | ").
       const full=(row:string[])=>row.every(cell=>cell);
-      const runsOn=(row:string[])=>row.slice(1).every(cell=>CONNECTOR_START.test(cell)||/^\p{Ll}/u.test(cell.trim()));
-      if(current&&wraps&&lastY-line.y<=smallest*1.15&&!(full(cells)&&full(current)&&!runsOn(cells))){
+      const runsOn=(row:string[],above:string[])=>row.slice(1).every((cell,k)=>!cell||CONNECTOR_START.test(cell)||/^[\p{Ll}(\[]/u.test(cell.trim())||UNFINISHED_END.test(above[k+1]??""));
+      const nextRow=!!current&&full(current)&&!!cells[0]&&!runsOn(cells,current)&&(full(cells)||cells.slice(1).some(cell=>cell&&isValueCell(cell)));
+      if(current&&wraps&&lastY-line.y<=smallest*1.15&&!nextRow){
         cells.forEach((cell,col)=>{if(cell)current![col]=joinWrapped(current![col],cell);});
       }else{flush();current=cells;currentY=line.y;}
       lastY=line.y;

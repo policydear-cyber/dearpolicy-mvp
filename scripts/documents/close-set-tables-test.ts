@@ -75,6 +75,30 @@ test("C7 a row of words set close under a row of amounts is its own row, not the
   const got = lines(rows);
   assert.ok(got.includes("Death\tS$100,000\tS$200,000") && got.includes("Ward type\tPrivate\tClass A") && got.includes("Dental\tS$500\tS$900"), got.join("\n"));
 });
+test("C8 a wrapped row whose second line is in brackets keeps its qualifier with its amount (Critic 2)", () => {
+  const rows: Row[] = [
+    { y: 700, cells: ["Benefit payable under this policy", "Plan A", "Plan B"] },
+    { y: 680, cells: ["Room and board", "S$300", "S$500"] }, { y: 670, cells: ["(each day)", "(Class B1 ward)", "(Class A ward)"] },
+    { y: 650, cells: ["Intensive care unit", "S$600", "S$900"] }, { y: 640, cells: ["(each day)", "(any ward)", "(any ward)"] },
+  ];
+  assert.deepEqual(lines(rows), ["Benefit payable under this policy\tPlan A\tPlan B", "Room and board (each day)\tS$300 (Class B1 ward)\tS$500 (Class A ward)", "Intensive care unit (each day)\tS$600 (any ward)\tS$900 (any ward)"]);
+});
+test("C9 an amount that stops unfinished is finished by the line under it, digits or capitals (Critic 2)", () => {
+  const rows: Row[] = [
+    { y: 700, cells: ["Benefit payable under this policy", "Plan A", "Plan B"] },
+    { y: 680, cells: ["Hospital cash for", "S$100 a day for", "S$200 a day for"] }, { y: 670, cells: ["each admission", "30 days at most", "60 days at most"] },
+    { y: 650, cells: ["Dental treatment", "S$500 in any", "S$900 in any"] }, { y: 640, cells: ["after an accident", "1 policy year", "1 policy year"] },
+  ];
+  assert.deepEqual(lines(rows), ["Benefit payable under this policy\tPlan A\tPlan B", "Hospital cash for each admission\tS$100 a day for 30 days at most\tS$200 a day for 60 days at most", "Dental treatment after an accident\tS$500 in any 1 policy year\tS$900 in any 1 policy year"]);
+});
+test("C10 two tables where a row leaves a plan empty: still every row its own line", () => {
+  const rows: Row[] = [
+    { y: 723, cells: ["Benefit payable under this policy", "Plan A", "Plan B"] }, { y: 705, cells: ["Death", "S$100,000", "S$200,000"] }, { y: 687, cells: ["Total and permanent disability", "S$100,000", null] },
+    { y: 655, cells: ["Benefit payable under this policy", "Plan A", "Plan B"] }, { y: 637, cells: ["Dental", "S$500", "S$900"] }, { y: 619, cells: ["Optical", null, "S$300"] },
+  ];
+  const got = lines(rows);
+  for (const want of ["Death\tS$100,000\tS$200,000", "Total and permanent disability\tS$100,000", "Dental\tS$500\tS$900", "Optical\t\tS$300"]) assert.ok(got.includes(want), `${want}\n${got.join("\n")}`);
+});
 
 console.log(`close-set tables: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
