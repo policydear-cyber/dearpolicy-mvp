@@ -13,7 +13,7 @@ import type { CountedPremium, CountedPremiums } from "@/lib/policies/counted-pre
 import { asksToUpload, mayBeLockedUnowned, receiptsCanHelp } from "@/lib/policies/left-out-upload";
 import { applicationPremiumLine, noPremiumInDocumentsLine, laterPremiumOnlyLine } from "@/lib/format/read-no-dates";
 import { lockedUnownedLine, personNotRead } from "@/lib/format/home-view";
-import { allFromMedisave, medisaveLine, personMedisaveLine, oneStyle } from "@/lib/format/premium-medisave";
+import { allFromMedisave, medisaveLine, personMedisaveLine, oneStyle, recordAmountsShown } from "@/lib/format/premium-medisave";
 import { recordWhen, recordsNeedingStart, singaporeToday } from "@/lib/policies/record-when";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { noteParts, partsWithoutTotal } from "@/lib/format/premium-note";
@@ -22,7 +22,6 @@ import { sharedElsewhereHeadline, sharedWith, sharedWithLine } from "@/lib/polic
 type RecordRow = { id: string; family_member_name: string | null; covered_names?: string | null; insurer: string | null; product_name: string | null; policy_number: string | null; amount: string; currency: string; frequency: string | null; payment_date: string | null; period_start: string | null; starts_on?: string | null; notes: string | null };
 type Person = { id: string; display_name: string; relationship: string; premiums: CountedPremiums; notRead?: { count: number; locked: number }; read?: number; applications?: number };
 
-function money(amount: string, currency: string) { return formatMoney(amount,currency); }
 // A premium is shown in its record's currency only when the record states one; premiums in two currencies are never added.
 const premiumMoney=(i:CountedPremium,v:number)=>formatMoney(v,i.currencyStated===false?null:i.currency);
 // A row's figures in one style: "S$250/mo · S$3,000 / year", never "S$250.00/mo · S$3,000" (TE2 round 132 #3).
@@ -128,6 +127,7 @@ export default function RecordsPage() {
   const shownCurrency = new Map<string, string>((people ?? []).flatMap((person) => [...person.premiums.items, ...person.premiums.oneOff].filter((i) => i.currencyStated !== false).map((i) => [i.id, i.currency] as [string, string])));
   // Records left out of the total (paid up, lapsed) keep the currency the summary resolved for them too (TE2 on PR 1300).
   for (const person of people ?? []) for (const [id, c] of Object.entries(person.premiums.recordCurrencies ?? {})) if (!shownCurrency.has(id)) shownCurrency.set(id, c);
+  const recordAmounts = recordAmountsShown((records ?? []).map((r) => ({ id: r.id, amount: r.amount, currency: shownCurrency.get(r.id) ?? r.currency })));
   const allEmpty = !!people?.length && people.every((person) => noPremium(person.premiums) && !person.premiums.note && !person.premiums.missing.length);
   // An owner whose uploads were not read is told so, with the way to Documents, not asked to upload as if nothing was (new-household score round 3).
   // Asked once the premiums have loaded, empty or not: a total shown while an upload is unread may leave out a premium in it,
@@ -185,7 +185,7 @@ export default function RecordsPage() {
         {records&&records.length>0?<details className="payment-records" data-testid="payment-records">
         <summary className="section-heading"><div className="icon-heading"><span className="title-icon"><Icon name="receipt"/></span><h2>Payment records</h2><span className="payment-records-count">{records.length} {records.length===1?"record":"records"}</span></div></summary>
         <div className="payment-list">
-          {records.map((r)=><div className="payment-row" key={r.id}><div className="payment-brand">{(shownInsurer(r.insurer)??"IN").slice(0,2).toUpperCase()}</div><div className="payment-main"><strong>{r.product_name??shownInsurer(r.insurer)??"Insurance payment"}</strong><span>{/* A record linked to no one person (a family plan's one premium) names the people its document covers (TE2 round 63 #4). */}{[r.family_member_name??r.covered_names,r.policy_number].filter(Boolean).join(" · ")}</span></div><div className="payment-amount"><strong>{money(r.amount,shownCurrency.get(r.id)??r.currency)}</strong><span data-testid="payment-frequency">{recordWhen(r,today,datedRecords.has(r.id))}</span></div></div>)}
+          {records.map((r)=><div className="payment-row" key={r.id}><div className="payment-brand">{(shownInsurer(r.insurer)??"IN").slice(0,2).toUpperCase()}</div><div className="payment-main"><strong>{r.product_name??shownInsurer(r.insurer)??"Insurance payment"}</strong><span>{/* A record linked to no one person (a family plan's one premium) names the people its document covers (TE2 round 63 #4). */}{[r.family_member_name??r.covered_names,r.policy_number].filter(Boolean).join(" · ")}</span></div><div className="payment-amount"><strong>{recordAmounts.get(r.id)}</strong><span data-testid="payment-frequency">{recordWhen(r,today,datedRecords.has(r.id))}</span></div></div>)}
         </div>
         </details>:<div className="section-heading"><div><div className="icon-heading"><span className="title-icon"><Icon name="receipt"/></span><h2>Payment records</h2></div></div></div>}
         <div className="payment-list">

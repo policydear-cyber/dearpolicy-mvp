@@ -4,7 +4,7 @@
  *   node --import tsx scripts/policies/premium-row-test.ts */
 import assert from "node:assert/strict";
 import { premiumRowDetail, premiumSourceCaption, premiumSourceKind } from "@/lib/format/premium-source";
-import { allFromMedisave, medisaveLine, oneStyle, personMedisaveLine } from "@/lib/format/premium-medisave";
+import { allFromMedisave, medisaveLine, oneStyle, personMedisaveLine, recordAmountsShown } from "@/lib/format/premium-medisave";
 import { readFileSync } from "node:fs";
 
 let passed = 0; const failures: string[] = [];
@@ -115,4 +115,16 @@ test("a row's month and year figures share one money style (TE2 round 132 #3)", 
 });
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
+test("Payment records amounts in one currency share one money style; another currency keeps its own (Critic on #1321)", () => {
+  const shown = recordAmountsShown([
+    { id: "a", amount: "1450", currency: "SGD" }, { id: "b", amount: "120.83", currency: "SGD" },
+    { id: "c", amount: "2000", currency: "USD" }, { id: "d", amount: "600", currency: "USD" },
+  ]);
+  assert.equal(shown.get("a"), "S$1,450.00"); assert.equal(shown.get("b"), "S$120.83");
+  assert.equal(shown.get("c"), "US$2,000"); assert.equal(shown.get("d"), "US$600");
+  const page = readFileSync("app/records/page.tsx", "utf8");
+  assert.match(page, /recordAmountsShown\(\(records \?\? \[\]\)\.map\(\(r\) => \(\{ id: r\.id, amount: r\.amount, currency: shownCurrency\.get\(r\.id\) \?\? r\.currency \}\)\)\)/);
+  assert.match(page, /<div className="payment-amount"><strong>\{recordAmounts\.get\(r\.id\)\}<\/strong>/);
+});
+
 console.log(`premium row: ${passed} passed`);
