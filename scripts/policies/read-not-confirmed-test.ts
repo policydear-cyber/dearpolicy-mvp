@@ -19,7 +19,7 @@ async function main() {
   await test("Premiums: a person whose only premium on file starts after today is told no current one was found (TE2 round 138 #1)", () => {
     assert.equal(laterPremiumOnlyLine("Wren"), "No current premium could be confirmed in Wren’s documents.");
     const page = readFileSync("app/records/page.tsx", "utf8");
-    assert.ok(page.includes("const laterOnly=leftOutOnly&&!!p.upcoming?.length&&!p.missing.length&&!p.countedElsewhere?.length&&!p.reading;"), "only when every premium left out starts later");
+    assert.ok(page.includes("const laterOnly=leftOutOnly&&p.laterOnly===true;"), "only when every premium left out starts later");
     assert.ok(page.includes('{laterOnly&&<p className="note premium-cost-line" data-testid="premium-later-only">{laterPremiumOnlyLine(person.display_name)}</p>}'));
   });
   await test("Premiums: read documents with no confirmed premium, alone and beside unread uploads", () => {

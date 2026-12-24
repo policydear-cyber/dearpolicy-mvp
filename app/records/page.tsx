@@ -76,7 +76,7 @@ function PersonPremiums({ person, step, people, unownedLocked }: { person: Perso
   const sharedHeadline=!p.totals.length&&!p.items.length&&!!p.countedElsewhere?.length&&(!p.missing.length||(!p.oneOff.length&&!p.employerPaidLine));
   const leftOutOnly=!sharedHeadline&&!!p.note&&!p.items.length&&!(p.countedElsewhere?.length&&!p.missing.length)&&!p.oneOff.length&&!p.employerPaidLine;
   // No premium for now is on file, only one that starts after today: said, so the folded note's later premium never reads as all there is (TE2 round 138 #1).
-  const laterOnly=leftOutOnly&&!!p.upcoming?.length&&!p.missing.length&&!p.countedElsewhere?.length&&!p.reading;
+  const laterOnly=leftOutOnly&&p.laterOnly===true;
   const note=sharedHeadline&&p.elsewhereNote&&p.note?p.note.replace(p.elsewhereNote,"").trim()||null:p.note;
   // Every unread document of theirs waits only for its password: that is the step, not another upload (TE2 round 60 #3).
   const waitsForPassword=person.notRead&&person.notRead.locked>=person.notRead.count?personNotRead(person.display_name,person.notRead.count,person.notRead.locked,person.notRead.locked,step==="owner"):null;

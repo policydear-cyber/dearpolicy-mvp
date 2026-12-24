@@ -36,7 +36,9 @@ export type CountedPremiums = { monthly: number | null; annual: number | null; c
   paidByOthersLine?: string;
   /** Premiums whose document starts after today (PremiumSummary.upcoming): never in the totals; the chat names each as the
    * next premium (lib/simple-chat/current-premium.ts). */
-  upcoming?: CountedPremium[] };
+  upcoming?: CountedPremium[];
+  /** PremiumSummary.laterOnly: every premium on file starts after today. */
+  laterOnly?: true };
 
 /** Each person's covers in the household's benefit table (by family member id), or null when the table is not live here. */
 /** `marks`, when given, is filled with where the time went in milliseconds by step (numbers only). */
@@ -81,6 +83,7 @@ export async function countedPremiums(accountId: string, member: ClaimPerson, ta
   const none = !items.length;
   const unstatedNote = unstatedCurrencyNote(unstated, !!summary.note);
   return { ...(summary.reading ? { reading: summary.reading } : {}), monthly: one?.monthly ?? (none ? 0 : null), annual: one?.annual ?? (none ? 0 : null), currency: one?.currency ?? null, totals: list, items, oneOff: summary.oneOff.map((i) => ({ ...withPayer(i), source: premiumSourceKind(i) })),
+    ...(summary.laterOnly ? { laterOnly: true as const } : {}),
     ...(summary.upcoming?.length ? { upcoming: summary.upcoming.map((i) => ({ ...i, source: premiumSourceKind(i) })) } : {}),
     ...(summary.recordCurrencies ? { recordCurrencies: summary.recordCurrencies } : {}),
     cashAnnual: summary.cashAnnual, medisaveAnnual: summary.medisaveAnnual, missing: summary.missing, countedElsewhere: summary.countedElsewhere ?? [], ...(summary.elsewhereNote ? { elsewhereNote: summary.elsewhereNote } : {}), complete: summary.complete && !unstated.length,
