@@ -43,6 +43,12 @@ const PARTS: { whole: RegExp; note: ReviewNote | null }[] = [
     key: "printed-name", title: "Check who this is for",
     what: "The people this document covers aren’t named in it, so it was linked to the family member whose name it prints. Check that’s the right person.",
   } },
+  // A pet or other animal policy (lib/documents/non-person-insured.ts): its cover is nobody's own (TE2 on #1331: the card said
+  // "couldn't find the page some details … came from", the wrong reason).
+  { whole: /This document insures an animal, not a person, so its cover is not shown as anyone's own\. It was kept with the profile it was uploaded to/gi, note: {
+    key: "animal", title: "Cover for an animal",
+    what: "This document insures an animal, not a person, so its cover isn’t shown as anyone’s own. It was kept with the person it was uploaded for.",
+  } },
   { whole: /Semantic search could not be built for this document[^;]*/gi, note: {
     key: "search", title: "Search for this document is limited",
     what: "Answers about it match its exact words for now.", step: "Reading it again can fix this.",

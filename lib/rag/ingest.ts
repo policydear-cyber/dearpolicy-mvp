@@ -25,6 +25,7 @@ import { deletePolicyPassages, indexPolicyPassages, pineconeEnabled } from "@/li
 import { buildCodeOnlyExtraction, extractPolicyStructure, detectHighConfidenceReferenceRole, type PolicyExtraction } from "@/lib/ai/extract-policy";
 import { REFERENCE_ROLES, deterministicDocumentRole, formNameExact, documentAuthority, looksLikeActualPersonName, printedDocumentRole, roleOnReread, sanitizePolicyExtraction } from "@/lib/documents/intelligence";
 import { factCheckExtraction, personPrinted } from "@/lib/documents/fact-check";
+import { nonPersonInsured } from "@/lib/documents/non-person-insured";
 import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { familyMembersForAccount, findFamilyMatchWithKind, householdNameMatches, onlyTheirWords, linkRelatedReferenceDocuments, preferHouseholdMatch, printedCurrencyCode, syncInsuredPersonToMember } from "@/lib/policies/linking";
@@ -339,6 +340,14 @@ export function currentPremiumBasis(extraction: Pick<PolicyExtraction, "document
   return null;
 }
 const RENEWAL_ROLES = new Set(["renewal_statement"]);
+/** The household's own pet policy (every insured an animal): its premium is read as a personal policy's, but only from the
+ * household's own kinds of paper with a policy number printed. A pet plan's brochure, illustration, wording or quote
+ * ("Estimated premium S$396.00") never sets a premium (Critic on #1331). */
+const OWN_PET_PAPER_ROLES = new Set(["personal_schedule", "certificate", "endorsement"]);
+export function premiumBasisFor(extraction: Parameters<typeof currentPremiumBasis>[0], printedText: string, matchedMembers: string[], petOnly: boolean) {
+  const ownPet = petOnly && OWN_PET_PAPER_ROLES.has(extraction.documentRole ?? "") && !!extraction.policyNumber?.trim();
+  return currentPremiumBasis(ownPet ? { ...extraction, personalCoverageConfirmed: true } : extraction, printedText, matchedMembers);
+}
 /** The start written on a current-premium record. A renewal notice's premium always carries its printed start. Any other
  * basis carries it only while it is still to come (Singapore's today): a renewal notice read as personal proof prints next
  * year's premium, which must never count as today's (TE2 round 101: "New premium from 01/02/2027: S$612.00" counted now,
@@ -1042,7 +1051,11 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // The reading named people, and none of them is printed in the document:
     // nobody is linked by name. Like a reading that could not finish, the
     // document stays with the profile it was uploaded to, for review.
-    const namedNobodyPrinted = raw.insuredPeople.some((p) => looksLikeActualPersonName(p.name)) && extraction.insuredPeople.length === 0
+    // Every insured the reading named is an animal (a pet policy): no person is insured, so no one's cover is written, but the
+    // document stays with the person it was uploaded for and its premium is theirs to pay (TE2 round 136 #1, TE2 on #1331).
+    const petText = pages.map((p) => p.text).join("\n");
+    const petOnly = raw.insuredPeople.length > 0 && extraction.insuredPeople.length === 0 && raw.insuredPeople.every((p) => nonPersonInsured(p.name, petText));
+    const namedNobodyPrinted = !petOnly && raw.insuredPeople.some((p) => looksLikeActualPersonName(p.name)) && extraction.insuredPeople.length === 0
       && !REFERENCE_ROLES.has(extraction.documentRole ?? "");
     // Deterministic cross-check of names against the household: when exactly
     // one family member's full name is printed in the document, that is who
@@ -1092,7 +1105,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // Terms only: a wording, summary, guide or rider paper (the roles chat reads as terms, inventory.ts referenceRoles). A
     // brochure, illustration, claim form or welcome letter is no terms paper and is not kept with the person this way (Critic LOW).
     const termsNamingNobody = referenceRoles.has(extraction.documentRole ?? "") && extraction.insuredPeople.length === 0;
-    if (args.linkUploadMember && (isPaymentDocument || noCover || readInPart || termsNamingNobody || (namedNobodyPrinted && !linkedByPrintedName)) && !extraction.personalCoverageConfirmed) {
+    if (args.linkUploadMember && (isPaymentDocument || noCover || readInPart || termsNamingNobody || petOnly || (namedNobodyPrinted && !linkedByPrintedName)) && !extraction.personalCoverageConfirmed) {
       const { notExcludedClause } = await import("@/lib/policies/member-exclusions");
       await query(
         `INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence)
@@ -1225,9 +1238,10 @@ export async function processPolicy(args: ProcessPolicyArgs) {
         );
       }
     }
-    const premiumBasis = currentPremiumBasis(extraction, printedText, matchedIds);
+    // A pet policy's premium is read as a personal policy's, for the person it was uploaded for.
+    const premiumBasis = premiumBasisFor(extraction, printedText, matchedIds, petOnly);
     if (premiumBasis && extraction.premium.amount != null) {
-      const target = matchedIds.length === 1 ? matchedIds[0] : null;
+      const target = matchedIds.length === 1 ? matchedIds[0] : petOnly && args.linkUploadMember ? args.familyMemberId : null;
       // Round 15: the printed total, its MediSave / cash split, and each rider's own premium (printedPremiumTable).
       const table = printedCurrencyCode(extraction.premium.currency) === "SGD" ? printedPremiumTable(printedText, extraction.premium.amount) : { total: null, split: null, riders: [] };
       if (table.total != null) extraction.premium.amount = table.total;
@@ -1278,7 +1292,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     const uncheckable = Math.max(0, unverifiedPrinted - indexUnits.length);
     const unmatched = detected.filter((d) => !d.matchedMemberId && !dismissed.has(nameKey(d.name))).length;
     const unchecked = pages.filter((p) => p.unchecked).map((p) => p.pageNumber), partChecked = pages.filter((p) => p.partChecked).map((p) => p.pageNumber);
-    const needsReview = Boolean((extraction.personalCoverageConfirmed && (unmatched > 0 || unverifiedPrinted > 0 || uploadProfileLinks.length > 0)) || namedNobodyPrinted || unchecked.length || partChecked.length);
+    const needsReview = Boolean((extraction.personalCoverageConfirmed && (unmatched > 0 || unverifiedPrinted > 0 || uploadProfileLinks.length > 0)) || namedNobodyPrinted || petOnly || unchecked.length || partChecked.length);
     const reasons = [
       unmatched ? `${unmatched} named insured ${unmatched === 1 ? "person is" : "people are"} not linked to a family profile` : null,
       uploadProfileLinks.length ? `The name on this document does not match a family profile, so it was linked to the profile it was uploaded to: ${uploadProfileLinks.join("; ")}. Check this is the right person` : null,
@@ -1287,6 +1301,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       partChecked.length ? `Some amounts on ${partChecked.length === 1 ? "page" : "pages"} ${partChecked.join(", ")} could not be checked against the page image` : null,
       namedNobodyPrinted ? (linkedByPrintedName ? "The people this document was read as covering are not named in it; it was linked to the one family member whose name it prints. Check this is the right person"
         : "The people this document was read as covering are not named in it, so it was kept with the profile it was uploaded to. Check this is the right person") : null,
+      petOnly ? "This document insures an animal, not a person, so its cover is not shown as anyone's own. It was kept with the profile it was uploaded to" : null,
     ].filter(Boolean).join("; ");
     await query(`UPDATE policies SET needs_review=$1,review_reason=$2 WHERE id=$3 AND account_id=$4`, [needsReview, reasons || null, args.policyId, args.accountId]);
 
