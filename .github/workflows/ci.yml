@@ -462,6 +462,8 @@ jobs:
         run: npm run documents:brochure-title-test
       - name: An insurer's lapse notice is shown on Home as printed
         run: npm run policies:lapse-notice-test
+      - name: A later reinstatement letter undoes a lapse notice on Home
+        run: npm run policies:lapse-reinstated-db-test
       - name: Documents card says what was flagged
         run: npm run documents:review-note-test
       - name: Printed insurer (no fixed list)
@@ -540,6 +542,8 @@ jobs:
         run: npm run policies:left-out-next-step-test
       - name: Premiums and Life stages say when read documents confirmed nothing
         run: npm run policies:read-not-confirmed-test
+      - name: Premiums lists the household currency first in a person's totals
+        run: npm run policies:home-currency-first-test
       - name: Payments frequency shown in one case
         run: npm run policies:shown-frequency-test
       - name: Paid-up policy premium left out

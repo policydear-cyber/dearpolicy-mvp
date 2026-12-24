@@ -50,14 +50,14 @@ async function main() {
     const memberId = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,'spouse') RETURNING id", [id, name])).rows[0].id;
     return { id, member: { id: memberId, display_name: name, preferred_name: null, relationship: "spouse" } };
   }
-  async function doc(h: { id: string; member: { id: string } }, o: { product: string; number: string; role: string; start: string; amount: number }) {
+  async function doc(h: { id: string; member: { id: string } }, o: { product: string; number: string; role: string; start: string; amount: number; notes?: string }) {
     const pid = randomUUID();
     await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority,effective_date,file_hash)
       VALUES($1,$2,$3,$4,'Example Life Co',$5,'Critical illness',$6,$6,'ready','scan_clean',true,$7,95,$8,$9)`, [pid, h.id, h.member.id, o.product, o.number, `${pid}.pdf`, o.role, o.start, "sha256:" + pid]);
     await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, h.member.id, h.id]);
     await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [h.id, pid, `${o.product}\nPolicy no. ${o.number}\nPremium: S$${o.amount.toFixed(2)} monthly`]);
-    await query("INSERT INTO premium_records(account_id,policy_id,family_member_id,amount,currency,frequency,source_document_id,source_page,policy_number,product_name,insurer) VALUES($1,$2,$3,$4,'SGD','Monthly',$2,1,$5,$6,'Example Life Co')",
-      [h.id, pid, h.member.id, o.amount, o.number, o.product]);
+    await query("INSERT INTO premium_records(account_id,policy_id,family_member_id,amount,currency,frequency,source_document_id,source_page,policy_number,product_name,insurer,notes) VALUES($1,$2,$3,$4,'SGD','Monthly',$2,1,$5,$6,'Example Life Co',$7)",
+      [h.id, pid, h.member.id, o.amount, o.number, o.product, o.notes ?? null]);
     return pid;
   }
   const accounts: string[] = [];
@@ -90,6 +90,16 @@ async function main() {
         assert.match(text, /Example CI Plan premium is S\$1,020 a year/, text);
         assert.match(text, /From 1 February 2099 its premium is S\$90(?:\.00)? a month/, text);
         assert.ok(bound.some(([v, sentence]) => v === 90 && /From 1 February 2099 its premium is/.test(String(sentence))), JSON.stringify(bound));
+      });
+    }
+    {
+      // TE2 round 143 #5: the next premium keeps the MediSave part its notice prints, so it is not read as all cash.
+      const h = await household("Mei"); accounts.push(h.id);
+      await doc(h, { product: "Example Care Plan", number: "CI-44120", role: "personal_schedule", start: PAST, amount: 85 });
+      await doc(h, { product: "Example Care Plan", number: "CI-44120", role: "renewal_statement", start: FUTURE, amount: 90, notes: "Renewal premium S$90.00, of which MediSave pays S$40.00" });
+      await test("a next premium's MediSave part stays beside it in the note (round 143 #5)", async () => {
+        const s = await summarisePremiums(h.id, h.member);
+        assert.ok(s.note && noteParts(s.note).some((p) => p.names === "Example Care Plan at S$90 a month from 1 February 2099 (of which MediSave pays S$40)"), String(s.note) + JSON.stringify([s.items.map((i) => [i.amount, i.product_name]), (s.upcoming ?? []).map((i) => [i.amount, i.medisave])]));
       });
     }
     {
@@ -145,7 +155,7 @@ async function main() {
       // TE2 round 124 #4: a renewal notice alone that prints its coming period's end too ("1 Jan to 31 Dec") is still next
       // year's premium, never today's.
       const h = await household("Hal"); accounts.push(h.id);
-      const pid = await doc(h, { product: "Example Shield Plan", number: "SH-70044", role: "renewal_statement", start: PAST, amount: 60 });
+      const pid = await doc(h, { product: "Example Care Plan", number: "SH-70044", role: "renewal_statement", start: PAST, amount: 60 });
       await query("UPDATE premium_records SET period_start=$2, period_end=$3, payment_date=NULL WHERE policy_id=$1", [pid, FUTURE, "2100-01-31"]);
       await test("a renewal notice alone printing its coming period's start and end: named with its start, never counted today", async () => {
         const s = await summarisePremiums(h.id, h.member);
@@ -157,7 +167,7 @@ async function main() {
       // TE2 on #1306 (the real path): the reader stores only amount, currency and frequency, so the renewal notice's record
       // has no period; the notice's own document starts after today. Next year's premium, never today's.
       const h = await household("Jo"); accounts.push(h.id);
-      await doc(h, { product: "Example Shield Plan", number: "SH-70046", role: "renewal_statement", start: FUTURE, amount: 65 });
+      await doc(h, { product: "Example Care Plan", number: "SH-70046", role: "renewal_statement", start: FUTURE, amount: 65 });
       await test("a renewal notice alone whose record prints no period and whose document starts after today: named, never counted", async () => {
         const s = await summarisePremiums(h.id, h.member);
         assert.deepEqual(s.items.map((i) => i.amount), [], JSON.stringify(s.items.map((i) => i.amount)));
@@ -168,11 +178,11 @@ async function main() {
       // Critic on #1306: the usual Shield pair, a schedule in force whose premium is only its printed line (no record) and a
       // renewal notice of the same number for the coming period. The schedule's premium is counted; the renewal is named.
       const h = await household("Ida"); accounts.push(h.id);
-      const sid = await doc(h, { product: "Example Shield Plan", number: "SH-70045", role: "personal_schedule", start: PAST, amount: 70 });
+      const sid = await doc(h, { product: "Example Care Plan", number: "SH-70045", role: "personal_schedule", start: PAST, amount: 70 });
       await query("DELETE FROM premium_records WHERE policy_id=$1", [sid]);
-      const rid = await doc(h, { product: "Example Shield Plan", number: "SH-70045", role: "renewal_statement", start: PAST, amount: 75 });
+      const rid = await doc(h, { product: "Example Care Plan", number: "SH-70045", role: "renewal_statement", start: PAST, amount: 75 });
       await query("UPDATE premium_records SET period_start=$2, period_end=$3 WHERE policy_id=$1", [rid, FUTURE, "2100-01-31"]);
-      const cover = { product: "Example Shield Plan", cover: "Example Shield Plan", plan: null, policyNumber: "SH-70045", premium: 70, premiumFrequency: "Monthly", currency: "SGD", premiumCurrency: "SGD",
+      const cover = { product: "Example Care Plan", cover: "Example Care Plan", plan: null, policyNumber: "SH-70045", premium: 70, premiumFrequency: "Monthly", currency: "SGD", premiumCurrency: "SGD",
         premiumNote: null, firstYearPremium: null, firstYearFrom: null, startDate: PAST, endDate: null, documentPeriodFrom: PAST, documentPeriodTo: null, documentKind: "personal_proof",
         source: { documentId: sid, page: 1 }, premiumSource: null, ended: false };
       await test("a schedule in force (printed line only) beside a renewal notice of the same number: the schedule counts, the renewal is named", async () => {
