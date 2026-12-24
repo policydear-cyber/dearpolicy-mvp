@@ -36,3 +36,10 @@ export function lapseNoticeLine(title: string, notice: LapseNotice): string {
   const ended = notice.kind ? `was ${notice.kind} on` : "lapsed on";
   return `${title} ${ended} ${printedDayShown(notice.printed)}, as printed in the insurer's notice.${notice.mayReinstate ? " The notice says it may be reinstated." : ""}`;
 }
+
+/** An insurer's warning that a premium is unpaid and the policy lapses on a printed date still ahead
+ * (lib/policies/lapse-warning.ts): the policy is in force, so this is a date to act by, said as printed, never an amount
+ * (TE2 round 146 #1: a grace-period letter showed nowhere while Home said "Covered"). Pure. */
+export function lapseWarningLine(title: string | null, lapsesOn: string): string {
+  return `${title ?? "A policy"} lapses on ${printedDayShown(lapsesOn)} unless the unpaid premium is paid, as printed in the insurer's notice.`;
+}

@@ -41,7 +41,8 @@ const PARTS: { whole: RegExp; note: ReviewNote | null }[] = [
   } },
   { whole: /The people this document was read as covering are not named in it; it was linked to the one family member whose name it prints\. Check this is the right person/gi, note: {
     key: "printed-name", title: "Check who this is for",
-    what: "The people this document covers aren’t named in it, so it was linked to the family member whose name it prints. Check that’s the right person.",
+    // It prints one family member's name but not as the insured, so "aren't named" read as a contradiction (TE2 round 145 #2).
+    what: "This document doesn’t say who it covers, so it was linked to the one person in Family whose name it prints. Check that’s the right person.",
   } },
   // A pet or other animal policy (lib/documents/non-person-insured.ts): its cover is nobody's own (TE2 on #1331: the card said
   // "couldn't find the page some details … came from", the wrong reason).

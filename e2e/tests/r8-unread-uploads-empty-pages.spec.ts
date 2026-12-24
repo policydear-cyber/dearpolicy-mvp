@@ -166,7 +166,7 @@ test("Premiums: read documents with no confirmed premium are said, not blamed on
   await mock(page, { table: false, policies: [ready("r1"), ready("r2"), failed("a")] });
   await page.goto("/records");
   const note = page.getByTestId("no-premiums-next-step");
-  await expect(note).toHaveText("No premium could be confirmed in the 2 documents read so far, and 1 upload hasn’t been read yet. Documents shows what to do for it.");
+  await expect(note).toHaveText("No premium could be confirmed in the 2 documents read so far, and 1 upload couldn’t be read. Documents shows what to do for it.");
   await expect(page.locator("main")).not.toContainText("nothing shows here");
   await expect(page.getByRole("link", { name: "Upload a document" })).toHaveCount(0);
 });

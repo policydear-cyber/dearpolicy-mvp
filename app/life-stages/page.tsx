@@ -16,7 +16,9 @@ import { timelineHow, timelineWorthDrawing } from "@/lib/policies/timeline-shown
  * shows each policy to its printed end, when premiums stop and when it matures; a table shows what stays in place at each
  * stage; and each policy's values printed for an age or policy year are listed as printed, a projection always said to be
  * one. Nothing is added up or worked out. Members may view it. */
-type Payload = LifeStages & { member: { id: string; name: string | null } | null; onFile?: number; reading?: number; error?: string };
+/** A coming maturity printed only on the insurer's notice (lib/policies/maturity-notice.ts): its date and its own payout lines. */
+type Maturing = { name: string | null; insurer: string | null; on: string; onText: string; payout: string[] };
+type Payload = LifeStages & { member: { id: string; name: string | null } | null; maturing?: Maturing[]; onFile?: number; reading?: number; error?: string };
 
 const DAY = 86_400_000;
 const dayMs = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
@@ -69,7 +71,8 @@ function Body({ data }: { data: Payload }) {
   const anyPaying = stages.some((s) => s.paying.length > 0);
   // Nothing on file for this person: an owner whose uploads were not read is told so, with the way to Documents,
   // not asked to upload as if nothing was (new-household score round 3, 15 Dec).
-  const nothingOnFile = !policies.length && !noDates.length && !renewalDue.length && !notRenewed.length && !(data.ended ?? []).length;
+  const maturing = data.maturing ?? [];
+  const nothingOnFile = !policies.length && !noDates.length && !renewalDue.length && !notRenewed.length && !(data.ended ?? []).length && !maturing.length;
   const role = useHouseholdRole();
   const unread = useUnreadUploads(role !== null && nothingOnFile, { noneRead: true });
   return <>
@@ -86,7 +89,16 @@ function Body({ data }: { data: Payload }) {
     {/* With nothing else to show, the empty card below names them once (TE2 round 61 #5). */}
     {!!policies.length && noDates.length === 1 && <p className="muted">No end, premium or maturity date was found in {listOfNames(noDates)}, so it isn’t shown below.</p>}
     {!!policies.length && noDates.length > 1 && <details className="life-nodates" data-testid="life-nodates"><summary>{noDates.length} policies aren’t shown below</summary><p className="muted">No end, premium or maturity date was found in {listOfNames(noDates)}, so they aren’t shown below.</p></details>}
-    {!policies.length ? <section className="section"><div className="empty-card">{noDates.length ? <>No end, premium or maturity date was found in {listOfNames(noDates)}.</> : renewalDue.length || notRenewed.length ? <>No other policies to show for {data.member!.name ?? "this person"}.</> : data.reading ? <span data-testid="life-still-reading">{readingDatesLine(data.member!.name ?? "This person", data.reading)}</span> : data.onFile ? <span data-testid="life-read-no-dates">{readButNoDatesLine(data.member!.name ?? "This person", data.onFile)}</span> : unread ? <UnreadUploadsLine count={unread} member={role === "member"}/> : role === null || unread === undefined ? <>No policies on file for {data.member!.name ?? "this person"} yet.</> : role === "member" ? <>No policies on file for {data.member!.name ?? "this person"} yet. The household owner can upload a policy schedule, and its dates show here.</> : <>No policies on file for {data.member!.name ?? "this person"} yet. <Link href="/policies">Upload a policy schedule</Link> to see its dates here.</>}</div></section> : <>
+    {/* A maturity the insurer's notice prints, with no schedule on file that dates it (TE2 round 143 #1): as printed. */}
+    {!!maturing.length && <section className="section life-section" aria-labelledby="life-maturing-title" data-testid="life-maturing">
+      <h2 id="life-maturing-title">{maturing.length === 1 ? "Maturity notice" : "Maturity notices"}</h2>
+      <ul className="life-policies">{maturing.map((m) => <li key={`${m.name}-${m.on}`} className="life-policy">
+        <div className="life-policy-head"><strong>{m.name ?? "A policy"}</strong>{shownInsurer(m.insurer) ? <span className="muted">{shownInsurer(m.insurer)}</span> : null}</div>
+        <p>Matures on {m.onText}, as the insurer&rsquo;s notice prints it.</p>
+        {!!m.payout.length && <ul className="muted">{m.payout.map((line) => <li key={line}>&ldquo;{line}&rdquo;</li>)}</ul>}
+      </li>)}</ul>
+    </section>}
+    {!policies.length ? maturing.length ? null : <section className="section"><div className="empty-card">{noDates.length ? <>No end, premium or maturity date was found in {listOfNames(noDates)}.</> : renewalDue.length || notRenewed.length ? <>No other policies to show for {data.member!.name ?? "this person"}.</> : data.reading ? <span data-testid="life-still-reading">{readingDatesLine(data.member!.name ?? "This person", data.reading)}</span> : data.onFile ? <span data-testid="life-read-no-dates">{readButNoDatesLine(data.member!.name ?? "This person", data.onFile)}</span> : unread ? <UnreadUploadsLine count={unread} member={role === "member"}/> : role === null || unread === undefined ? <>No policies on file for {data.member!.name ?? "this person"} yet.</> : role === "member" ? <>No policies on file for {data.member!.name ?? "this person"} yet. The household owner can upload a policy schedule, and its dates show here.</> : <>No policies on file for {data.member!.name ?? "this person"} yet. <Link href="/policies">Upload a policy schedule</Link> to see its dates here.</>}</div></section> : <>
       {/* Bars that all end within two years are slivers on a ten-year scale; the cards below give each date (TE2 round 81 #2). */}
       {(!anyDate || timelineWorthDrawing(policies, Date.now())) && <section className="section life-section" aria-labelledby="life-timeline-title">
         <h2 id="life-timeline-title">Timeline</h2>
