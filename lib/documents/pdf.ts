@@ -54,6 +54,35 @@ export type PdfPage = {
   lines?: PageLine[];
 };
 
+type FormFieldAnnotation = { subtype?: string; fieldType?: string; fieldValue?: unknown; rect?: number[]; hidden?: boolean; noView?: boolean; password?: boolean; multiLine?: boolean; defaultAppearanceData?: { fontSize?: number } };
+
+/** The filled-in text and drop-down fields of one page, as text placed where each field is printed (stored page
+ * coordinates, y up). Only what a person sees typed in the field: a hidden or password field, an empty one, and a
+ * tick box or option button (whose stored value is an internal name such as "Yes" or "Off", not printed words) are
+ * left out. Exported for tests. */
+export function formFieldItems(annotations: unknown[]): { text: string; stored: number[]; w: number }[] {
+  const out: { text: string; stored: number[]; w: number }[] = [];
+  for (const raw of annotations) {
+    const a = raw as FormFieldAnnotation;
+    if (a?.subtype !== "Widget" || (a.fieldType !== "Tx" && a.fieldType !== "Ch")) continue;
+    if (a.hidden || a.noView || a.password) continue;
+    const rect = a.rect;
+    if (!Array.isArray(rect) || rect.length < 4 || !rect.every((n) => Number.isFinite(n))) continue;
+    const value = (Array.isArray(a.fieldValue) ? a.fieldValue : [a.fieldValue]).filter((v): v is string => typeof v === "string").join(", ");
+    const lines = value.split(/\r\n?|\n/).map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean);
+    if (!lines.length) continue;
+    const [x1, y1, x2, y2] = [Math.min(rect[0], rect[2]), Math.min(rect[1], rect[3]), Math.max(rect[0], rect[2]), Math.max(rect[1], rect[3])];
+    const height = y2 - y1;
+    // A box of several typed lines prints them from its top, one line height apart; a one-line box prints on its middle.
+    const size = Math.min(Math.max(a.defaultAppearanceData?.fontSize || (lines.length > 1 ? 10 : height * 0.6), 4), 14);
+    lines.forEach((text, index) => {
+      const y = lines.length > 1 ? y2 - size * 1.2 * (index + 1) : y1 + (height - size) / 2 + size * 0.2;
+      out.push({ text, stored: [1, 0, 0, 1, x1 + 2, y], w: Math.min(x2 - x1, text.length * size * 0.5) });
+    });
+  }
+  return out;
+}
+
 export async function extractPdfPages(
   bytes: Uint8Array,
   password?: string,
@@ -97,6 +126,11 @@ export async function extractPdfPages(
       const viewport = page.getViewport({ scale: 1 });
       const items = content.items.flatMap((item) => "str" in item && String(item.str).trim()
         ? [{ text: String(item.str), stored: (item.transform ?? [1, 0, 0, 1, 0, 0]) as number[], w: Number(item.width ?? 0) }] : []);
+      // A fillable form (a certificate the insurer's system filled in and never flattened) prints its labels as page text
+      // and keeps every value -- the policy number, the insured person, the sums insured -- in form fields, which are not
+      // page text: the page read as a list of labels with nothing beside them. Each filled field is read where it is
+      // printed, so its value lands beside its own label.
+      items.push(...formFieldItems(await page.getAnnotations().catch(() => [])));
       const shownOf = (t: number[]) => pdfjs.Util.transform(viewport.transform, t) as number[];
       // Left to right on the shown page: its baseline runs along +x (a > 0) and barely rises or falls (|b| small).
       const readsAcross = (t: number[]) => t[0] > 0 && Math.abs(t[1]) <= Math.abs(t[0]) * 0.1;

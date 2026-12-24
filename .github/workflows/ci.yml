@@ -407,6 +407,8 @@ jobs:
 
       - name: No-amount reason suite (why a benefit shows no amount, including a yearly rate)
         run: npm run policies:unread-amount-line-test
+      - name: A fillable PDF form's typed values are read beside their labels (hidden, password and tick-box fields are not)
+        run: npm run documents:form-field-values-test
       - name: Locked PDFs (read with their password; Read again without it is refused before anything changes)
         run: npm run documents:locked-pdf-test
       - name: A scan made of several pictures, or inside a form, is put together and read (negative controls)
