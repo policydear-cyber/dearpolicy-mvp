@@ -144,3 +144,58 @@ test.describe("sign-in works on the first click", () => {
     await shot(page, "wrong-password");
   });
 });
+
+// 24 Dec 2026 (new-household phone walk): Account settings had no way to change a password; the only
+// route was "Forgot your password?" by email. Its own synthetic user, so the scenarios above keep theirs.
+test.describe("a signed-in person changes their password from Account settings", () => {
+  test.setTimeout(300_000);
+  const email = emailFor("ux-change-password");
+  const first = newPassword();
+  const second = newPassword();
+
+  test.beforeAll(async () => {
+    try { await adminCreateUser(email, first); }
+    catch (error) { if (!/already|exists|registered/i.test(String(error))) throw error; }
+  });
+
+  test("the new password signs in, the old one no longer does, and they are told it changed", async ({ page, context }) => {
+    hardenNavigation(page);
+    await context.clearCookies();
+    await page.goto("/login?next=%2Fhousehold");
+    await waitInteractive(page);
+    await page.locator("#dp-email").fill(email);
+    await page.locator("#dp-password").fill(first);
+    await clickSignInOnce(page);
+    await expectSignedInAt(page, "/household");
+
+    const signIn = page.getByTestId("account-sign-in");
+    await expect(signIn).toContainText(`You're signed in as ${email}.`);
+    await expect(page.getByTestId("password-changed")).toHaveCount(0);
+    await signIn.getByRole("link", { name: "Change password" }).click();
+    await page.waitForURL((u) => u.pathname === "/update-password");
+    await expect(page.getByTestId("update-password-back")).toBeVisible();
+
+    // The same password again is refused in plain words, and the person stays on the form.
+    await page.locator("#up-password").fill(first);
+    await page.getByRole("button", { name: "Save new password" }).click();
+    await expect(page.locator(".alert.error")).toContainText("New password should be different from the old password.");
+    expect(new URL(page.url()).pathname).toBe("/update-password");
+
+    await page.locator("#up-password").fill(second);
+    await page.getByRole("button", { name: "Save new password" }).click();
+    await page.waitForURL((u) => u.pathname === "/household");
+    await expect(page.getByTestId("password-changed")).toHaveText("Your password has been changed.");
+    await shot(page, "password-changed");
+
+    await context.clearCookies();
+    await page.goto("/login");
+    await waitInteractive(page);
+    await page.locator("#dp-email").fill(email);
+    await page.locator("#dp-password").fill(first);
+    await clickSignInOnce(page);
+    await expect(page.locator(".alert.error")).toContainText("Incorrect email or password.");
+    await page.locator("#dp-password").fill(second);
+    await clickSignInOnce(page);
+    await expectSignedInAt(page, "/");
+  });
+});

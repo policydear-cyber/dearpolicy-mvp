@@ -21,6 +21,9 @@ export default function HouseholdPage() {
   const [currencySaved, setCurrencySaved] = useState("");
   const [currencyInput, setCurrencyInput] = useState("");
   const [currencyStatus, setCurrencyStatus] = useState("");
+  // Set when the person has just come back from changing their password (app/update-password/page.tsx).
+  const [passwordChanged, setPasswordChanged] = useState(false);
+  useEffect(() => { setPasswordChanged(new URLSearchParams(window.location.search).get("password") === "changed"); }, []);
 
 
 
@@ -55,6 +58,7 @@ export default function HouseholdPage() {
   useEffect(() => { void refresh(); }, []);
 
   const isOwner = members.find((m) => m.userId === callerUserId)?.role === "owner";
+  const selfEmail = members.find((m) => m.isSelf || m.userId === callerUserId)?.email ?? null;
 
   async function saveName(event: FormEvent) {
     event.preventDefault();
@@ -179,6 +183,14 @@ export default function HouseholdPage() {
           )}
         </>
       )}
+
+      {/* The person's own sign-in, whichever household is open and whatever their role in it. */}
+      <section className="section" data-testid="account-sign-in">
+        <div className="section-heading"><div><h2>Your sign-in</h2></div></div>
+        {selfEmail && <p className="lead">You&apos;re signed in as <strong style={{ overflowWrap: "anywhere" }}>{selfEmail}</strong>.</p>}
+        {passwordChanged && <div className="upload-status" role="status" data-testid="password-changed">Your password has been changed.</div>}
+        <p style={{ marginTop: 12 }}><Link className="button secondary" href="/update-password?from=settings">Change password</Link></p>
+      </section>
     </div>
   );
 }

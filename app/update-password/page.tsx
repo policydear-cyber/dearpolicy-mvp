@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { customerMessage } from "@/components/customer-text";
 import { safeInviteNext } from "@/lib/auth/invite-return";
@@ -9,6 +10,9 @@ export default function UpdatePasswordPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Opened from Account settings by someone already signed in (not from an emailed link): they go back there afterwards.
+  const [fromSettings, setFromSettings] = useState(false);
+  useEffect(() => { setFromSettings(new URLSearchParams(window.location.search).get("from") === "settings"); }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,12 +26,13 @@ export default function UpdatePasswordPage() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(customerMessage(data.error, "We couldn't change your password. The link may have expired. Ask for a new one from “Forgot your password?” on the sign-in page."));
+        setError(customerMessage(data.error, fromSettings ? "We couldn't change your password. Sign out, sign in again, then try once more." : "We couldn't change your password. The link may have expired. Ask for a new one from “Forgot your password?” on the sign-in page."));
         return;
       }
       // An invited person setting their first password goes on to join (lib/auth/invite-return.ts); anyone else, home.
       let next: string | null = null;
       try { next = safeInviteNext(new URLSearchParams(window.location.search).get("next")); } catch { /* home */ }
+      if (!next && fromSettings) next = "/household?password=changed";
       router.push(next ?? "/");
       router.refresh();
     } catch {
@@ -59,6 +64,7 @@ export default function UpdatePasswordPage() {
         <button className="button primary" type="submit" disabled={busy || password.length < 8} style={{ marginTop: 10 }}>
           {busy ? "Saving…" : "Save new password"}
         </button>
+        {fromSettings && <p className="auth-links" data-testid="update-password-back"><Link href="/household">Back to Account settings</Link></p>}
       </form>
     </div>
   );

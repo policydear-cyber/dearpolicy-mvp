@@ -23,6 +23,7 @@
  * email lives in this process's memory and disappears when it exits.
  *
  * Endpoints (GoTrue-compatible subset under /auth/v1):
+ *   PUT /user (change own password),
  *   POST /signup, GET /verify, POST /token?grant_type=password|pkce|refresh_token,
  *   GET /user, POST /logout, POST /recover,
  *   POST|GET /admin/users, GET|DELETE /admin/users/:id   (service key only)
@@ -278,6 +279,18 @@ const server = http.createServer((req, res) => {
     if (route === "/user" && req.method === "GET") {
       const r = sessionFromAccess(req);
       if (r.error) return authError(res, r.error === "user_not_found" ? 403 : 401, r.error, r.expired ? "invalid JWT: unable to parse or verify signature, token has invalid claims: token is expired" : "Auth session missing!");
+      return send(res, 200, publicUser(r.user));
+    }
+
+    // A signed-in person changing their own password (supabase.auth.updateUser), as GoTrue answers it.
+    if (route === "/user" && req.method === "PUT") {
+      const r = sessionFromAccess(req);
+      if (r.error) return authError(res, r.error === "user_not_found" ? 403 : 401, r.error, "Auth session missing!");
+      if (typeof body.password === "string") {
+        if (body.password.length < MIN_PASSWORD) return authError(res, 422, "weak_password", "Password should be at least 8 characters.");
+        if (passwordMatches(r.user, body.password)) return authError(res, 422, "same_password", "New password should be different from the old password.");
+        r.user.password_hash = createHash("sha256").update(`${r.user.email}\0${body.password}`).digest("hex");
+      }
       return send(res, 200, publicUser(r.user));
     }
 
