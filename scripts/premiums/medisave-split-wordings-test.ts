@@ -139,7 +139,13 @@ for (const [name, text] of firstNone) assert.equal(printedPremiumTable(text, 612
   assert.equal(paymentSplitNote("MediSave pays S$600.00; no GST"), "As printed: MediSave pays S$600.00");
   assert.equal(paymentSplitNote("MediSave pays S$600.00 (no cash needed)"), "As printed: MediSave pays S$600.00");
   assert.equal(paymentSplitNote("MediSave pays S$1,380.00, no cash payable"), "As printed: MediSave pays S$1,380.00");
+  // Critic on #1334 (also on main): the cash figure is the one tied to "cash payable", never the line's first.
+  assert.equal(paymentSplitNote("MediSave pays S$600.00 and cash payable S$780.00"), "As printed: MediSave pays S$600.00; cash payable S$780.00");
+  assert.equal(paymentSplitNote("Premium S$1,380.00: MediSave S$600.00, cash payable S$780.00"), "As printed: MediSave pays S$600.00; cash payable S$780.00");
+  assert.equal(paymentSplitNote("S$780.00 cash payable"), "As printed: cash payable S$780.00");
+  assert.equal(paymentSplitNote("Cash payable (after MediSave): S$780.00"), "As printed: cash payable S$780.00");
+  assert.equal(paymentSplitNote("Premium S$1,380.00, cash payable after MediSave"), null);
 }
 // Premiums never takes a MediSave part larger than the row's own premium (a renewal's plan figure copied onto a cash-only rider).
 assert.deepEqual(premiumSplit(468, "As printed: MediSave pays S$600.00"), { total: 468, cash: null, medisave: null });
-console.log(`medisave-split-wordings-test: ${36 + split.length + none.length + whole.length + stillNone.length + first.length + firstNone.length} passed`);
+console.log(`medisave-split-wordings-test: ${41 + split.length + none.length + whole.length + stillNone.length + first.length + firstNone.length} passed`);

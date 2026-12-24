@@ -200,10 +200,15 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
 }
 export function paymentSplitNote(text: string): string | null {
   const MONEY = String.raw`(?:S\$|SGD\s?)\s?\d[\d,]*(?:\.\d{1,2})?`;
-  const amountOn = (pattern: RegExp) => {
+  // The figure tied to the label ("cash payable S$780.00", "Cash payable: S$780.00"), or straight before it ("S$780.00
+  // cash payable"); never another figure on the line ("MediSave pays S$600.00 and cash payable S$780.00" read
+  // S$600.00; Critic on #1334).
+  const amountOn = (pattern: RegExp, label: string) => {
     for (const line of text.split(/\n/)) {
       if (!pattern.test(line)) continue;
-      const amount = line.match(new RegExp(MONEY, "i"))?.[0];
+      const tied = line.match(new RegExp(String.raw`${label}\s*(?:\([^()0-9$]{0,40}\))?\s*[:\-–=]?\s*(${MONEY})`, "i"))?.[1];
+      const before = line.match(new RegExp(String.raw`(${MONEY})\s*(?:is\s+)?${label}`, "i"))?.[1];
+      const amount = tied ?? before;
       if (amount) return amount.replace(/\s+/g, "");
     }
     return null;
@@ -247,9 +252,9 @@ export function paymentSplitNote(text: string): string | null {
     return null;
   };
   const medisave = medisaveAmount();
-  const total = amountOn(/\btotal\s+cash\s+payable\b/i);
+  const total = amountOn(/\btotal\s+cash\s+payable\b/i, String.raw`\btotal\s+cash\s+payable\b`);
   // "no cash payable" is no cash figure: the line's figure is MediSave's (Critic LOW on #1334).
-  const cash = amountOn(/^(?!.*\btotal\b)(?!.*\bno\s+cash\b).*\bcash\s+payable\b/i);
+  const cash = amountOn(/^(?!.*\btotal\b)(?!.*\bno\s+cash\b).*\bcash\s+payable\b/i, String.raw`\bcash\s+payable\b`);
   const parts = [medisave ? "MediSave pays " + medisave : null, cash ? "cash payable " + cash : null, total ? "total cash payable " + total : null].filter(Boolean);
   return parts.length ? "As printed: " + parts.join("; ") : null;
 }
