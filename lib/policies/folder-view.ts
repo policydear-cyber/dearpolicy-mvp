@@ -154,7 +154,14 @@ export function sameNumberSchedules<D extends FolderDoc>(folder: FolderView, doc
   return docs.filter((d) => !filed.has(d.id) && !handled.has(d.id) && !!d.document_role && OFFERED_ROLES.has(d.document_role)
     && numbers.has(numberKey(d.policy_number))
     && (!insurers.size || !insurerKey(d.insurer) || insurers.has(insurerKey(d.insurer)))
-    && folder.people.every((p) => ownPeople(d).has(p.id)));
+    && (folder.people.every((p) => ownPeople(d).has(p.id)) || endorsesThisPolicy(d, insurers)));
+}
+/** An endorsement that adds someone to a policy (a newborn added to a maternity plan) names only the person it adds, so the
+ * people rule above never offers it into the folder of the policy it changes (TE2 round 134 #1). Offered on the policy
+ * number and the insurer alone, when both documents print the insurer: still only offered, never joined until the
+ * household taps. */
+function endorsesThisPolicy(d: FolderDoc, insurers: ReadonlySet<string>): boolean {
+  return d.document_role === "endorsement" && insurers.size > 0 && !!insurerKey(d.insurer) && insurers.has(insurerKey(d.insurer));
 }
 
 export type PolicyStarter = { scheduleId: string; documents: { policyId: string; slot: FolderSlot }[]; personIds: string[] };

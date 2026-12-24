@@ -6,7 +6,7 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { FAMILY_WITH_COUNTS_SQL, openingPerson } from "@/lib/family/opening-person";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
-import { COVERAGE_CATEGORIES,normalizeCoverageCategory,lineCoverageCategory } from "@/lib/insurance";
+import { COVERAGE_CATEGORIES,normalizeCoverageCategory,lineCoverageCategory,unlistedCoverKinds } from "@/lib/insurance";
 import { formatMoney, statedCurrencyCode } from "@/lib/format/currency";
 import { PERIODIC_CATEGORIES, lineFigure, linePeriodWords, type LinePeriod } from "@/lib/coverage/line-period";
 /** The period each chosen schedule line prints for its figure (lib/coverage/line-period.ts), by line. */
@@ -30,6 +30,7 @@ import { lineBenefit } from "@/lib/coverage/line-benefit";
 import { homeCardShowsAmount, pickCoverByName, readablePolicyName } from "@/lib/coverage/home-card";
 import { notRenewedDocumentIds } from "@/lib/policies/policy-dates-load";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
+import { lapseWarningsFor } from "@/lib/policies/lapse-warning";
 import { namedWaitingFor } from "@/lib/home/named-waiting";
 import { familyMembersForAccount } from "@/lib/policies/linking";
 import { GAP_SPLIT_SQL, NOT_COVERED_SQL, REINSTATED_SQL, gapTileNote, type GapDocument } from "@/lib/coverage/reinstatement-gap";
@@ -66,7 +67,7 @@ export async function GET(request:NextRequest){
       await seedLedger(accountId);
     }catch(error){console.warn("Background coverage-ledger read failed:",error instanceof Error?error.message:error);}
   });
-  const familyResult=await query<{id:string;display_name:string;preferred_name:string|null;relationship:string;policy_count:number;cover_count:number;application_count:number}>(FAMILY_WITH_COUNTS_SQL(),[accountId]);
+  const familyResult=await query<{id:string;display_name:string;preferred_name:string|null;relationship:string;under_18?:boolean;policy_count:number;cover_count:number;application_count:number}>(FAMILY_WITH_COUNTS_SQL(),[accountId]);
   const requested=url.searchParams.get("familyMemberId");
   // With no person asked for, Home opens on the owner, unless the owner has no document on file and someone else does:
   // then on the first person with one, so a household whose papers cover only a spouse or parent does not open on
@@ -119,10 +120,19 @@ export async function GET(request:NextRequest){
   const sourceDocs=new Map<string,Map<string,Set<string|null>>>();
   const noteSourceDoc=(category:string,key:string|null,documentId:string|null|undefined)=>{if(!key)return;const m=sourceDocs.get(category)??sourceDocs.set(category,new Map()).get(category)!;(m.get(key)??m.set(key,new Set()).get(key)!).add(documentId??null);};
   const docSource=(category:string,documentId:string|null|undefined,...names:(string|null|undefined)[])=>{noteTileDocument(tileDocs,category,documentId);const d=documentId?docNames.get(documentId):undefined;noteSourceDoc(category,addSource(category,d?.key??null,d?.product,...names,d?.insurer),documentId);};
-  for(const x of selected)docSource(x.category,x.policyId,x.productName);
+  // A confirmed, checked cover line of a kind Home has no tile for (a maternity plan, a retirement annuity) still gets its
+  // card under the kind its document names: hiding a documented benefit is as bad as a wrong amount (TE2 rounds 128 #2 and
+  // 129 #1). Only a policy's own kind: a benefit line of a policy that already has a listed tile ("Overseas medical" on a
+  // travel plan, "Terminal Illness" beside Death) is part of that tile, never a card of its own (TE2 on #1314). It goes
+  // through the same in-force checks below as every listed kind.
+  const listedKind=new Set<string>(COVERAGE_CATEGORIES);
+  const withListed=new Set(selected.filter(x=>listedKind.has(x.category)).map(x=>x.policyKey));
+  const benefitOnly=new Set(selected.filter(x=>!listedKind.has(x.category)&&withListed.has(x.policyKey)));
+  const unlistedKinds=unlistedCoverKinds(selected.filter(x=>!benefitOnly.has(x)).map(x=>x.category));
+  for(const x of selected)if(!benefitOnly.has(x))docSource(x.category,x.policyId,x.productName);
   const coverageMap=new Map<string,{total:number|null;currency:string|null;count:number;policyNames:string[];displayAmount:string|null;derived:boolean;fromTable?:boolean;parts?:TilePart[];known?:KnownSum|null;planNote?:string|null}>();
   for(const category of new Set(selected.map(x=>x.category))){
-    const rows=selected.filter(x=>x.category===category),priced=rows.filter(x=>x.amount!=null);
+    const rows=selected.filter(x=>x.category===category&&!benefitOnly.has(x)),priced=rows.filter(x=>x.amount!=null);
     const currencies=new Set(priced.map(x=>x.currency));
     const addable=priced.length<=1||(currencies.size===1&&!currencies.has(null));
     // Only lump sums are added up (Critic R246). A figure paid per period, or a limit of a cover that is not a lump sum,
@@ -165,9 +175,9 @@ export async function GET(request:NextRequest){
       const referenceDocs=new Set(loaded.documents.filter(d=>REFERENCE_DOCUMENT_ROLES.has(d.file?.document_role??"")).map(d=>d.id));
       const held=(person?.covers??[]).filter(c=>!c.notInForce).map(c=>({coverKey:c.coverKey,...(c.holding?{holding:c.holding}:{}),name:c.cover||c.product,documentId:c.source?.documentId??null,sumInsured:c.confirmation?.status==="corrected"?c.confirmation.sumInsured:c.sumInsured,currency:c.currency,notionalSum:c.notionalSum??null,policyNumber:c.policyNumber??null,...(c.copyNumbers?{copyNumbers:c.copyNumbers}:{}),...(c.copyDocuments?{copyDocumentIds:c.copyDocuments.map(x=>x.documentId)}:{}),...(referenceCover(c,referenceDocs)?{reference:true}:{}),...(c.riderOf?{words:coverWords(person?.rows??[],c.coverKey)}:{})}));
       const kinds=personKinds(person?.covers??[],person?.rows??[]);
-      for(const category of COVERAGE_CATEGORIES){
+      for(const category of [...COVERAGE_CATEGORIES,...unlistedKinds]){
         const rows=tileRows(categoryRows(category,person?.rows??[],person?.name));
-        const printedLines=selected.filter(x=>x.category===category).map(x=>({name:x.productName??"Policy",benefit:x.benefit,amount:x.amount,currency:x.currency,evidence:x.evidence??null,documentIds:coverageRows.rows.filter(r=>r.policy_key===x.policyKey&&normalizeCoverageCategory(r.category)===category).map(r=>r.policy_id)}));
+        const printedLines=selected.filter(x=>x.category===category&&!benefitOnly.has(x)).map(x=>({name:x.productName??"Policy",benefit:x.benefit,amount:x.amount,currency:x.currency,evidence:x.evidence??null,documentIds:coverageRows.rows.filter(r=>r.policy_key===x.policyKey&&normalizeCoverageCategory(r.category)===category).map(r=>r.policy_id)}));
         const lines=printedLines.filter(l=>!lineNotInForce(category,l.documentIds,person?.rows??[],person?.name,l.amount,l.currency,l.evidence));
         // Every schedule line of this kind is for cover the schedule marks not in force, and no row in force is of this kind:
         // the tile built from those lines above is taken back (TE pr725 F3: the person's only cover of a kind, lapsed, still
@@ -288,7 +298,7 @@ export async function GET(request:NextRequest){
   const gapNameOf=(category:string)=>(key:string)=>{const ids=[...(tileDocs.docs.get(category)??[])].filter(id=>(startRows.rows.find(r=>r.id===id)?.policy_number??"").toLowerCase().replace(/[^a-z0-9]/g,"")===key);const names=[...new Set(ids.map(id=>docNames.get(id)?.product?.trim()).filter((n):n is string=>!!n))];return names.length===1?names[0]:null;};
   const starts=datedStarts(startRows.rows,siblingRows.rows,today);
   const notStarted=notStartedCategories(tileDocs,starts,today);
-  const categories=COVERAGE_CATEGORIES.map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,...(statusOf(category)==="covered"&&category==="Death"&&jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)?{jointNote:jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)}:{}),...(statusOf(category)==="covered"&&gapTileNote(tileNumbers(category),siblingRows.rows,gapNameOf(category))?{gapNote:gapTileNote(tileNumbers(category),siblingRows.rows,gapNameOf(category))}:{}),sources:statusOf(category)==="covered"?namesWithStarts(sources.get(category),sourceDocs.get(category),starts,today,notStarted.has(category)):[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
+  const categories=[...COVERAGE_CATEGORIES,...unlistedKinds.filter(c=>coverageMap.has(c))].map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,...(statusOf(category)==="covered"&&category==="Death"&&jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)?{jointNote:jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)}:{}),...(statusOf(category)==="covered"&&gapTileNote(tileNumbers(category),siblingRows.rows,gapNameOf(category))?{gapNote:gapTileNote(tileNumbers(category),siblingRows.rows,gapNameOf(category))}:{}),sources:statusOf(category)==="covered"?namesWithStarts(sources.get(category),sourceDocs.get(category),starts,today,notStarted.has(category)):[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
 
   // The premiums Home counts, from the same computation Payments shows (lib/policies/counted-premiums.ts).
   const premiums=await countedPremiums(accountId,{id:active.id,display_name:active.display_name,preferred_name:active.preferred_name,relationship:active.relationship},tableCovers);
@@ -327,6 +337,9 @@ export async function GET(request:NextRequest){
   const notRead=await notFullyRead(accountId,active.id,tableDocuments);
   // An insurer's notice that this person's policy lapsed, shown on Home as printed (TE2 round 61 #2).
   const lapseNotices=await lapseNoticesFor(accountId,active.id);
+  // An insurer's notice that a premium is unpaid and the policy lapses on a printed date not yet passed (TE2 round 130 #1):
+  // the policy is still in force; the date is what the household must act on. Only the date and the policy, never an amount.
+  const lapseWarnings=(await lapseWarningsFor(accountId,active.id,today).catch(()=>[])).map(w=>({documentId:w.id,policyNumber:w.policy_number,productName:w.product_name,insurer:w.insurer,lapsesOn:w.lapsesOn,sentence:w.sentence}));
   // The whole note, with "so cover in them may be missing here" (design review 2: the short form dropped it).
   // Home lists each never-read upload under "Needs your attention" (components/home-attention.tsx), below this note.
   const notReadNote=notFullyReadNote(notRead,active.display_name,false,true);
@@ -358,7 +371,7 @@ export async function GET(request:NextRequest){
   const uploadsNotRead=empty?(await householdNotFullyRead(accountId,tableDocuments)).ids.filter((id)=>!claimable.has(id)).length:unowned;
 
   // ID numbers in document names and notes are masked as chat masks them; ids are left as stored.
-  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,gapsPending:notRead.coverUnknown>0,lapseNotices,unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
+  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,gapsPending:notRead.coverUnknown>0,lapseNotices,lapseWarnings,unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
  }catch(error){
   const authResponse=routeErrorResponse(error);
   if(authResponse.status===500)return NextResponse.json({error:"Dashboard error"},{status:500});

@@ -56,6 +56,13 @@ const whole: [string, string, number, { total: number; medisave: number; cash: n
   ["cash S$0.00 beside", "Annual Premium: S$612.00\nMediSave: S$612.00 (Cash: S$0.00)", 612, { total: 612, medisave: 612, cash: 0 }],
   ["cash S$0.00 below", "Annual premium S$612.00\nPayable by MediSave: S$612.00\nPayable in cash: S$0.00", 612, { total: 612, medisave: 612, cash: 0 }],
   ["paid in full, no figure", "Cover period: 01/10/2026 to 30/09/2027\nPremium due: S$238.50\nPaid in full from your MediSave Account on 01/10/2026", 238.5, { total: 238.5, medisave: 238.5, cash: 0 }],
+  // TE2 round 132 #1: MediSave named as the payer without "in full", on the premium's own line or the next.
+  ["policyholder's MediSave, same line", "Premium: S$180.00 per year, paid from the policyholder's MediSave", 180, { total: 180, medisave: 180, cash: 0 }],
+  ["your MediSave Account, next line", "Annual premium S$180.00\nPaid from your MediSave Account", 180, { total: 180, medisave: 180, cash: 0 }],
+  ["payable by MediSave, next line", "Annual premium S$180.00\nPayable by MediSave", 180, { total: 180, medisave: 180, cash: 0 }],
+  ["in full, same line", "Premium: S$180.00 per year, paid in full from MediSave", 180, { total: 180, medisave: 180, cash: 0 }],
+  ["the premium is paid", "Annual premium S$180.00\nThe premium is paid from your MediSave Account", 180, { total: 180, medisave: 180, cash: 0 }],
+  ["deducted from MediSave", "Annual premium S$180.00\nDeducted from your MediSave Account on 01/04/2026", 180, { total: 180, medisave: 180, cash: 0 }],
   ["whose account", "Annual Premium: S$2,140.00\nPayable by MediSave (Policy Owner's account): S$1,800.00\nPayable by Cash: S$340.00", 2140, { total: 2140, medisave: 1800, cash: 340 }],
 ];
 for (const [name, text, read, want] of whole) {
@@ -71,6 +78,26 @@ const stillNone: [string, string, number][] = [
   ["a rider paid in full", "Basic premium: S$612.00\nRider premium: S$150.00\nRider paid in full from MediSave", 612],
   ["another plan paid in full", "Plan A annual premium S$612.00\nPlan B annual premium S$900.00\nPlan B paid in full from your MediSave", 612],
   ["a spouse's premium", "Annual premium S$612.00\nSpouse's premium paid in full from MediSave", 612],
+  // Round 132 controls: MediSave with another payer, only a share or a limit, is not all of it.
+  ["MediSave and cash", "Annual premium S$612.00\nPayable by MediSave and cash", 612],
+  ["MediSave or cash", "Annual premium S$612.00\nPayable by MediSave or cash", 612],
+  ["partly from MediSave", "Annual premium S$612.00\nPaid partly from your MediSave Account", 612],
+  ["up to a limit", "Annual premium S$612.00\nPayable by MediSave up to the withdrawal limit", 612],
+  ["the rest from MediSave", "Annual premium S$612.00\nCash top-up required; remaining paid from MediSave", 612],
+  ["a child's MediSave line about another plan", "Annual premium S$612.00\nChild's premium paid from MediSave", 612],
+  // Critic on #1323: refused, conditional and time-limited MediSave lines are never all of it.
+  ["not payable by MediSave", "Annual premium S$180.00\nNot payable by MediSave", 180],
+  ["MediSave not allowed", "Annual premium S$180.00\nPremium payable by MediSave is not allowed for this plan", 180],
+  ["to the extent available", "Annual premium S$180.00\nPaid from MediSave Account to the extent available", 180],
+  ["where sufficient", "Annual premium S$180.00\nDeducted from your MediSave Account where sufficient", 180],
+  ["for the first year", "Annual premium S$180.00\nPaid from MediSave for the first year", 180],
+  ["declined", "Annual premium S$180.00\nPayable by MediSave (declined)", 180],
+  ["same line, then a time limit", "Premium: S$180.00 per year, paid from MediSave until age 70", 180],
+  // Critic + TE2 LOWs on #1323: a time or request qualifier, or a next line naming another premium.
+  ["on renewal", "Annual premium S$180.00\nPaid from MediSave on renewal", 180],
+  ["in a year", "Annual premium S$180.00\nPaid from MediSave in 2026", 180],
+  ["at a request", "Annual premium S$180.00\nPaid from MediSave at the policyholder's request", 180],
+  ["a component's premium", "Annual premium S$180.00\nPremium for MediShield Life paid by MediSave", 180],
   ["two lines below", "Annual premium S$612.00\nPolicy No: X1\nPaid in full from MediSave", 612],
 ];
 for (const [name, text, read] of stillNone) assert.equal(printedPremiumTable(text, read).split, null, name);
