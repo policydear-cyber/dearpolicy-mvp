@@ -10,10 +10,10 @@ import { activePredicate } from "@/lib/lifecycle/scopes";
  * Said only as the document prints it:
  * - the figure is the counted premium itself, on its own line or the line under its label, and that line is not another
  *   person's (a spouse's, child's or dependant's) and puts no choice beside the deduction ("or by GIRO");
- * - "Deducted from salary" only from a deduction phrase on the figure's line or the line after it;
- * - "The employer pays the rest" only from one plain sentence that the employer or company pays the balance (rest,
- *   remainder, remaining premium), with no condition in it ("until", "if", "up to", a percentage);
- * - "The employer pays a share too" only from an "Employer contribution" (or share) line printing a money figure.
+ * - "Deducted from salary" only from a deduction phrase on the figure's own line, or a line under it that begins with one;
+ * - "The employer pays the rest" only from a sentence that is exactly "The employer pays the balance (rest, remainder) of
+ *   the premium" or its mirror, with nothing else in it: any other word may be a condition, and a condition is never dropped;
+ * - "The employer pays a share too" only from a line that is exactly "Employer contribution: <money> <period>".
  * An employee's share with no employer line says nothing: "Employee contribution" alone does not say who else pays.
  * Pure apart from premiumSalaryShares' one query. Any insurer, any currency.
  */
@@ -21,10 +21,18 @@ const MONEY = /(?:[A-Z]{0,3}\$|RM|Rp|SGD|MYR|USD|GBP|EUR|AUD|HKD|\u00a3|\u20ac|\
 const SALARY = /\b(?:deducted\s+(?:monthly\s+)?(?:from|via|through)\s+(?:your\s+|the\s+employee['’]?s?\s+|monthly\s+)?(?:salary|pay(?:roll)?|wages?)|(?:salary|payroll)\s+deductions?|via\s+payroll)\b/i;
 const EMPLOYEE_SHARE = /\b(?:employee|staff|member)(?:['’]s)?\s+(?:share|contribution|portion)\b|\byour\s+(?:share|contribution)\b/i;
 const OTHER_PERSON = /\b(?:spouse|wife|husband|partner|child(?:ren)?|son|daughter|depend[ae]nts?|family)\b/i;
-const CHOICE = /\b(?:or|either|optional|if|unless|may|until|when)\b/i;
-const EMPLOYER_REST = /\b(?:employer|company)\b[^.\n]{0,60}?\b(?:pays?|contributes?|bears?|funds?|covers?)\s+(?:for\s+)?(?:the\s+)?(?:balance|rest|remainder|remaining\s+(?:premium|cost|amount|contribution))\b|\b(?:balance|rest|remainder)\b(?:\s+of\s+the\s+(?:premium|cost|contribution))?\s+(?:is\s+)?(?:paid|borne|funded|covered|met)\s+by\s+(?:the\s+|your\s+)?(?:employer|company)\b/i;
-const EMPLOYER_HEDGE = /\b(?:if|unless|until|till|may|might|only|except|not|partly|partially|up\s+to|subject|provided|during|first|years?|grades?|when|whether)\b|\d\s*%|per\s*cent/i;
+const CHOICE = /\b(?:or|either|optional|if|unless|may|until|when|while|apply|applies|grades?|only|for\s+(?:staff|employees|members)\b)\b/i;
+/** The employer's part, only from a sentence that is exactly one of these, with nothing before or after it: "The employer
+ * pays the balance of the premium.", "The remainder of the premium is paid by your company." Any other word ("no longer",
+ * "while you remain employed", "for permanent staff", "from 1 April 2027", "for the hospital rider") gives no employer part:
+ * a condition is never dropped (Critic on PR 1352). */
+const EMPLOYER_REST = /^(?:the\s+|your\s+)?(?:employer|company)\s+pays\s+the\s+(?:balance|rest|remainder)(?:\s+of\s+the\s+(?:premium|cost|contribution))?\.?$|^the\s+(?:balance|rest|remainder)(?:\s+of\s+the\s+(?:premium|cost|contribution))?\s+is\s+paid\s+by\s+(?:the\s+|your\s+)?(?:employer|company)\.?$/i;
+/** "Employer contribution: S$60.00 per month", and nothing else on the line. */
+const EMPLOYER_SHARE_EXACT = /^(?:the\s+)?(?:employer|company)(?:['’]s)?\s+(?:contribution|share|portion)\s*[:\-\u2013]?\s*(?:[A-Z]{0,3}\$|RM|SGD|MYR|USD|GBP|EUR|\u00a3|\u20ac)\s?[\d,]+(?:\.\d{1,2})?(?:\s*(?:per\s+month|a\s+month|monthly|per\s+year|a\s+year|yearly|annually|per\s+annum))?\.?$/i;
 const EMPLOYER_SHARE_LINE = /^\s*(?:the\s+)?(?:employer|company)(?:['’]s)?\s+(?:contribution|share|portion)\b/i;
+/** A deduction on the line under the figure counts only when that line begins with it ("deducted from salary"), never a
+ * sentence that mentions salary deductions for someone or something else (Critic on PR 1352). */
+const SALARY_LEAD = /^\s*(?:\(?\s*)?(?:deducted\s+(?:monthly\s+)?(?:from|via|through)\s+(?:your\s+|monthly\s+)?(?:salary|pay(?:roll)?|wages?)|(?:by\s+|via\s+)?(?:salary|payroll)\s+deduction|via\s+payroll)\b[\s).]*$/i;
 
 function figures(line: string): number[] {
   return [...line.matchAll(MONEY)].filter((m) => /[$\u00a3\u20ac\u20b9\u00a5]|RM|Rp|[A-Z]{3}/.test(m[0]) || /\.\d{2}$/.test(m[0]))
@@ -51,14 +59,14 @@ export function salaryShareLine(pages: readonly string[], amount: number): strin
       if (OTHER_PERSON.test(own) || EMPLOYER_SHARE_LINE.test(line)) return;
       seen = true;
       // A choice or condition on the deduction's own line ("or by GIRO", "if you opt in") says it may not be paid that way.
-      if ([line, next].some((l) => SALARY.test(l) && !CHOICE.test(l))) salary = true;
+      if ((SALARY.test(line) && !CHOICE.test(line)) || (!!next && SALARY_LEAD.test(next))) salary = true;
       if (EMPLOYEE_SHARE.test(label + "\n" + line)) share = true;
     });
   }
   if (!seen || (!salary && !share)) return null;
   const all = pages.join("\n");
-  const rest = clauses(all).some((c) => EMPLOYER_REST.test(c) && !EMPLOYER_HEDGE.test(c));
-  const also = !rest && all.split(/\r?\n/).some((l, i, ls) => EMPLOYER_SHARE_LINE.test(l) && !EMPLOYER_HEDGE.test(l) && (figures(l).length > 0 || (!!ls[i + 1] && figures(ls[i + 1]).length > 0)));
+  const rest = clauses(all).some((c) => EMPLOYER_REST.test(c));
+  const also = !rest && all.split(/\r?\n/).some((l) => EMPLOYER_SHARE_EXACT.test(l.trim()));
   const employer = rest ? "The employer pays the rest." : also ? "The employer pays a share too." : "";
   if (salary) return ["Deducted from salary.", employer].filter(Boolean).join(" ");
   return employer ? `The employee's share. ${employer}` : null;

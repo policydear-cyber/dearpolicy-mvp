@@ -43,5 +43,16 @@ check("percentage balance", salaryShareLine(CERT("Employee contribution: S$25.00
 check("conditional balance", salaryShareLine(CERT("Employee contribution: S$25.00 per month, deducted from salary\nIf eligible, the company pays the remainder."), 25),
   "Deducted from salary.");
 
+// Critic on PR 1352: any other word in the employer's sentence may be a condition or a reversal: no employer part.
+for (const tail of ["The employer no longer pays the balance of the premium.", "The employer pays the balance while you remain employed.",
+  "The employer pays the rest as long as you are in service.", "The employer pays the balance for staff on permanent contracts.",
+  "The employer pays the balance for senior management.", "The employer pays the rest for the hospital rider.",
+  "The employer pays the balance from 1 April 2027.", "The employer will pay the balance of the premium."])
+  check(`employer part not exact: ${tail}`, salaryShareLine(CERT(`Employee contribution: S$25.00 per month, deducted from salary\n${tail}`), 25), "Deducted from salary.");
+check("employer contribution line with more words", salaryShareLine(CERT("Employee contribution: S$25.00 per month, deducted from salary\nEmployer contribution: S$60.00 per month for permanent staff"), 25), "Deducted from salary.");
+// A deduction on the next line counts only when that line begins with it.
+check("next line about a grade", salaryShareLine(CERT("Premium: S$25.00 per month\nSalary deductions apply to employees on the Gold grade."), 25), null);
+check("same line about a grade", salaryShareLine(CERT("Premium: S$25.00 per month, salary deduction applies to Gold grade only"), 25), null);
+check("next line begins with the deduction", salaryShareLine(CERT("Employee contribution: S$25.00 per month\nDeducted from salary"), 25), "Deducted from salary.");
 console.log(`salary-share: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
