@@ -22,7 +22,7 @@ const DATE = /\b(?:\d{1,2}(?:st|nd|rd|th)?[ /.-](?:\d{1,2}|[A-Za-z]{3,9}\.?)[ /.
 const EVENT = /\b(?:diagnos\w*|illness(?:es)?|sickness(?:es)?|diseases?|conditions?|injur(?:y|ies)|accidents?|events?|symptoms?|claims?|hospitali[sz]ations?|treatments?)\b/i;
 const PREDICATE_ONLY = /^\s*(?:(?:are|is|will|shall)\s+(?:not|never)\s+(?:be\s+)?(?:covered|payable|paid|claimable)|(?:are|is|will\s+be|shall\s+be)\s+excluded(?:\s+from\s+(?:cover|this\s+policy|the\s+policy))?)(?:\s+under\s+(?:this|the|your)\s+(?:policy|plan|contract))?\s*[.!]?\s*$/i;
 /** A subject that carries its own condition or another verdict: never repeated as a plain window. */
-const LEAD_VETO = /\b(?:covered|payable|paid|reinstat\w*|unless|until|if|when|except|only|provided|subject|no\s+longer|other|overseas)\b/i;
+const LEAD_VETO = /\b(?:covered|payable|paid|reinstat\w*|unless|until|if|when|except|only|provided|subject|no\s+longer|other|overseas|dependa[nt]\w*|spouse\w*|child\w*|parents?|wife|husband|son|daughter)\b|\bof\s+(?:the|a|an|your)\b/i;
 const NOT_COVERED = /\b(?:not|never)\s+(?:be\s+)?(?:covered|payable|paid|claimable)\b|\bexcluded\b/i;
 
 export type ReinstatementGap = { what: string; from: number; to: number };

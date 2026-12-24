@@ -49,6 +49,8 @@ async function pure() {
       "Illnesses first diagnosed between 01/06/2026 and 31/08/2026 are covered; any claim made after 31/08/2026 is not covered",
       "Overseas claims between 01/06/2026 and 31/08/2026 are not covered",
       "Claims other than hospitalisation between 01/06/2026 and 31/08/2026 are not covered",
+      "The hospitalisation of a dependant between 01/06/2026 and 31/08/2026 is not covered",
+      "A spouse's illness first diagnosed between 01/06/2026 and 31/08/2026 is not covered",
     ]) assert.equal(reinstatementGap(s), null, s);
   });
   await test("G3 the tile line: one window, named by the policy only when the tile has two", () => {
