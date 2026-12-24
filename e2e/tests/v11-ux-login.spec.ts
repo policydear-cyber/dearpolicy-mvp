@@ -17,7 +17,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { adminCreateUser, emailFor, newPassword, hardenNavigation } from "../support/journey";
+import { adminCreateUser, emailFor, newPassword, hardenNavigation, outboxLink } from "../support/journey";
 
 const SHOTS = path.resolve(process.env.V11_UX_SHOTS_DIR ?? "e2e-results/v11-ux-shots");
 mkdirSync(SHOTS, { recursive: true });
@@ -212,6 +212,24 @@ test.describe("a signed-in person changes their password from Account settings",
     await clickSignInOnce(page);
     await expectSignedInAt(page, "/");
 
+    // The server, not the page, requires the current password (Test engineer, PR 1379): the same signed-in session
+    // sending only a new password changes nothing, with or without the settings page in between.
+    const bare = await page.evaluate(async (pw) => {
+      const r = await fetch("/api/auth/update-password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: pw }) });
+      return { status: r.status, body: await r.json() };
+    }, first + "-bare");
+    expect(bare.status).toBe(400);
+    expect(bare.body.reasonCode).toBe("CURRENT_PASSWORD_REQUIRED");
+    // Opened by its address (no ?from=settings): the form asks for the current password as soon as the server does.
+    await page.goto("/update-password");
+    await expect(page.locator("#up-current")).toHaveCount(0);
+    await page.locator("#up-password").fill(first + "-bare");
+    await page.getByRole("button", { name: "Save new password" }).click();
+    await expect(page.locator(".alert.error")).toContainText("Enter your current password to change it.");
+    await expect(page.locator("#up-current")).toBeFocused();
+    await expect(page.getByRole("button", { name: "Save new password" })).toBeDisabled();
+    expect(new URL(page.url()).pathname).toBe("/update-password");
+
     // Guessing the current password through the route stops: wrong guesses are refused, then limited (10 in 15 minutes
     // per person, 3 used above), and the password is still the one they chose.
     const statuses = await page.evaluate(async (guess) => {
@@ -229,6 +247,65 @@ test.describe("a signed-in person changes their password from Account settings",
     await waitInteractive(page);
     await page.locator("#dp-email").fill(email);
     await page.locator("#dp-password").fill(second);
+    await clickSignInOnce(page);
+    await expectSignedInAt(page, "/");
+  });
+
+  test("a reset link from the email sets a new password without the current one, once, and only for that account", async ({ page, context }) => {
+    hardenNavigation(page);
+    const resetEmail = emailFor("ux-reset-password");
+    const old = newPassword();
+    const chosen = newPassword();
+    try { await adminCreateUser(resetEmail, old); }
+    catch (error) { if (!/already|exists|registered/i.test(String(error))) throw error; }
+    await context.clearCookies();
+    await page.goto("/reset-password");
+    await page.waitForLoadState("load");
+    await page.getByLabel("Email").fill(resetEmail);
+    await page.getByRole("button", { name: /send/i }).click();
+    await expect.poll(async () => { try { return /type=recovery/.test(await outboxLink(resetEmail)); } catch { return false; } }, { timeout: 30_000 }).toBe(true);
+    await page.goto(await outboxLink(resetEmail));
+    await page.waitForURL((u) => u.pathname === "/update-password");
+    // No current password is asked: the emailed link is the proof, and the server issued its pass with the redirect.
+    const pass = (await context.cookies()).find((c) => c.name === "dp_set_password");
+    expect(pass?.httpOnly).toBe(true);
+    await expect(page.locator("#up-current")).toHaveCount(0);
+    await page.locator("#up-password").fill(chosen);
+    await page.getByRole("button", { name: "Save new password" }).click();
+    await page.waitForURL((u) => u.pathname === "/");
+    // One use: the pass is gone, and the same session now needs the current password like any other.
+    expect((await context.cookies()).find((c) => c.name === "dp_set_password")).toBeUndefined();
+    const again = await page.evaluate(async (pw) => (await fetch("/api/auth/update-password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: pw }) })).status, chosen + "-again");
+    expect(again).toBe(400);
+
+    // The pass is bound to its account: copied into another signed-in account's browser, it lets nothing through.
+    await page.goto("/reset-password");
+    await context.clearCookies();
+    await page.goto("/reset-password");
+    await page.getByLabel("Email").fill(resetEmail);
+    const before = await outboxLink(resetEmail);
+    await page.getByRole("button", { name: /send/i }).click();
+    await expect.poll(async () => { try { return (await outboxLink(resetEmail)) !== before; } catch { return false; } }, { timeout: 30_000 }).toBe(true);
+    await page.goto(await outboxLink(resetEmail));
+    await page.waitForURL((u) => u.pathname === "/update-password");
+    const stolen = (await context.cookies()).find((c) => c.name === "dp_set_password")!;
+    await context.clearCookies();
+    await page.goto("/login");
+    await waitInteractive(page);
+    await page.locator("#dp-email").fill(email);
+    await page.locator("#dp-password").fill(second);
+    await clickSignInOnce(page);
+    await expectSignedInAt(page, "/");
+    await context.addCookies([{ name: stolen.name, value: stolen.value, domain: stolen.domain, path: "/", httpOnly: true }]);
+    const other = await page.evaluate(async (pw) => (await fetch("/api/auth/update-password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: pw }) })).status, chosen + "-other");
+    expect(other).toBe(400);
+
+    // And the password chosen from the link is the one that signs in.
+    await context.clearCookies();
+    await page.goto("/login");
+    await waitInteractive(page);
+    await page.locator("#dp-email").fill(resetEmail);
+    await page.locator("#dp-password").fill(chosen);
     await clickSignInOnce(page);
     await expectSignedInAt(page, "/");
   });

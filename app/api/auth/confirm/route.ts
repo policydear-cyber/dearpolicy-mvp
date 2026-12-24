@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { finishEmailLink } from "@/lib/auth/finish-email-link";
+import { withSetPasswordPass } from "@/lib/auth/set-password-pass";
 import { emailLinkNext, parseEmailLinkType, parseTokenHash } from "@/lib/auth/email-link";
 
 export const runtime = "nodejs";
@@ -35,5 +36,7 @@ export async function POST(request: Request) {
 
   // A reset link always goes on to choosing a new password, whatever `next` says.
   const next = reset ? "/update-password" : rawNext ?? "/";
-  return go(await finishEmailLink(supabase.auth, data.user, next, rawNext));
+  const destination = await finishEmailLink(supabase.auth, data.user, next, rawNext);
+  // A link that goes on to choosing a password carries the pass that lets it be set without the current one.
+  return withSetPasswordPass(go(destination), destination, data.user.id);
 }

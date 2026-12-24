@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { customerMessage } from "@/components/customer-text";
@@ -14,6 +14,12 @@ export default function UpdatePasswordPage() {
   // Opened from Account settings by someone already signed in (not from an emailed link): they go back there afterwards.
   const [fromSettings, setFromSettings] = useState(false);
   useEffect(() => { setFromSettings(new URLSearchParams(window.location.search).get("from") === "settings"); }, []);
+  // The server decides who must give their current password (app/api/auth/update-password): anyone not arriving from
+  // an emailed link. From settings the field is there from the start; otherwise it appears when the server asks.
+  const [serverAsksCurrent, setServerAsksCurrent] = useState(false);
+  const askCurrent = fromSettings || serverAsksCurrent;
+  const currentRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (askCurrent) currentRef.current?.focus(); }, [askCurrent]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,10 +29,11 @@ export default function UpdatePasswordPage() {
       const response = await fetch("/api/auth/update-password", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(fromSettings ? { password, currentPassword } : { password }),
+        body: JSON.stringify(askCurrent ? { password, currentPassword } : { password }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
+        if (data.reasonCode === "CURRENT_PASSWORD_REQUIRED") setServerAsksCurrent(true);
         setError(customerMessage(data.error, fromSettings ? "We couldn't change your password. Sign out, sign in again, then try once more." : "We couldn't change your password. The link may have expired. Ask for a new one from “Forgot your password?” on the sign-in page."));
         return;
       }
@@ -51,10 +58,10 @@ export default function UpdatePasswordPage() {
     <div className="page" style={{ maxWidth: 420, paddingTop: 96 }}>
       <div className="folder-face"><span className="folder-tab" aria-hidden="true">Your family&rsquo;s policies</span><h1>{fromSettings ? "Change your password" : "Set a new password"}</h1></div>
       <form onSubmit={submit} className="field">
-        {fromSettings && (
+        {askCurrent && (
           <>
             <label htmlFor="up-current">Current password</label>
-            <input id="up-current" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} style={{ marginBottom: 12 }} />
+            <input id="up-current" ref={currentRef} type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} style={{ marginBottom: 12 }} />
           </>
         )}
         <label htmlFor="up-password">New password</label>
@@ -62,7 +69,7 @@ export default function UpdatePasswordPage() {
           id="up-password"
           type="password"
           autoComplete="new-password"
-          autoFocus={!fromSettings}
+          autoFocus
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
@@ -72,7 +79,7 @@ export default function UpdatePasswordPage() {
             {error}
           </div>
         ) : null}
-        <button className="button primary" type="submit" disabled={busy || password.length < 8 || (fromSettings && !currentPassword)} style={{ marginTop: 10 }}>
+        <button className="button primary" type="submit" disabled={busy || password.length < 8 || (askCurrent && !currentPassword)} style={{ marginTop: 10 }}>
           {busy ? "Saving…" : "Save new password"}
         </button>
         {fromSettings && <p className="auth-links" data-testid="update-password-back"><Link href="/household">Back to Account settings</Link></p>}

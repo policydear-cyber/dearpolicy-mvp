@@ -311,7 +311,15 @@ const server = http.createServer((req, res) => {
 
     if (route === "/recover" && req.method === "POST") {
       const email = String(body.email ?? "").trim().toLowerCase();
-      if (findByEmail(email)) outbox.push({ email, type: "recovery", at: new Date().toISOString(), link: `${PUBLIC_URL}/auth/v1/verify?type=recovery` });
+      const u = findByEmail(email);
+      if (u) {
+        // A real reset link: single use, bound to the PKCE challenge of the browser that asked, like the sign-up link above.
+        const token = b64url(randomBytes(18));
+        const redirectTo = url.searchParams.get("redirect_to") ?? "";
+        confirmTokens.set(token, { userId: u.id, challenge: body.code_challenge ?? null, method: body.code_challenge_method ?? null, redirectTo, used: false });
+        outbox.push({ email, type: "recovery", at: new Date().toISOString(),
+          link: `${PUBLIC_URL}/auth/v1/verify?token=${encodeURIComponent(token)}&type=recovery&redirect_to=${encodeURIComponent(redirectTo)}` });
+      }
       return send(res, 200, {});
     }
 
