@@ -94,7 +94,7 @@ t("Home and the dashboard: notices of the person, the line above the cards, and 
 t("more reinstatement wordings (TE2 round 135 #1), never a refusal", () => {
   for (const s of ["Reinstatement may be possible within 2 years.", "Reinstatement is possible within 24 months.", "To reinstate, please contact us within 2 years.", "Reinstatement is available within 3 years."])
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, true, s);
-  for (const s of ["Reinstatement is not possible for this plan.", "It is not possible to reinstate this plan.", "We are unable to reinstate it."])
+  for (const s of ["Reinstatement is not possible for this plan.", "It is not possible to reinstate this plan.", "We are unable to reinstate it.", "No reinstatement is possible for this plan.", "Not reinstatement is available."])
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, false, s);
 });
 t("the lapse date in Home's style, never a guess between day and month (TE2 round 135 #2)", () => {
@@ -105,6 +105,9 @@ t("the lapse date in Home's style, never a guess between day and month (TE2 roun
   assert.equal(printedDayShown("08/15/2026"), "15 Aug 2026");
   assert.equal(printedDayShown("01/03/2025"), "01/03/2025", "1 March or 3 January: kept as printed");
   assert.equal(printedDayShown("31/02/2026"), "31/02/2026");
+  assert.equal(printedDayShown("2025-03-01"), "1 Mar 2025");
+  assert.equal(printedDayShown("1 Marvel 2025"), "1 Marvel 2025", "only a real month word (Critic #1327)");
+  assert.equal(printedDayShown("1 Sept 2025"), "1 Sep 2025");
   assert.equal(lapseNoticeLine("Plan X", { printed: "01/03/2025", mayReinstate: false }), "Plan X lapsed on 01/03/2025, as printed in the insurer's notice.");
 });
 console.log(`lapse notice: ${passed} passed`);
