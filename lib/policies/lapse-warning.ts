@@ -22,6 +22,8 @@ const LAPSE_SENTENCE = /\b(?:policy|plan|contract|cover(?:age)?)\s+(?:will|shall
 const SETTLED = /\b(?:thank\s+you\s+for\s+your\s+(?:payment|premium)|(?:premium|payment)\s+(?:has\s+been|was)\s+received|(?:was|has\s+been|is\s+now)\s+reinstated)\b/i;
 const NOT_A_FACT = /\b(?:illustrat\w*|example|e\.g\.|sample|specimen|hypothetical)\b/i;
 const PART = /\b(?:riders?|supplementary|add-?on)\b/i;
+/** A lapse sentence about someone else's policy ("Your spouse's policy will lapse…") is not this policy's (Critic LOW on #1317). */
+const OTHER_SUBJECT = /\b(?:spouse|wife|husband|son|daughter|child|children|dependant|dependent|parent|mother|father)['’]s\b|\b(?:[Pp]olicy|[Pp]lan|[Cc]ontract)\s+[A-Z0-9]{1,3}\b\s*:/;
 
 export type LapseWarning = { /** The printed date the policy lapses if the premium stays unpaid, as printed. */ lapsesOn: string; sentence: string };
 
@@ -46,7 +48,7 @@ export function lapseWarningOf(pages: { page: number; text: string }[]): LapseWa
   const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
   const dated: LapseWarning[] = [];
   sentences.forEach((sentence, i) => {
-    if (!LAPSE_SENTENCE.test(sentence) || NOT_A_FACT.test(sentence) || PART.test(sentence) || sentence.length > 260) return;
+    if (!LAPSE_SENTENCE.test(sentence) || NOT_A_FACT.test(sentence) || PART.test(sentence) || OTHER_SUBJECT.test(sentence) || sentence.length > 260) return;
     // The unpaid fact is in this sentence or one of the two just before it, never only somewhere else on the page.
     if (![sentence, sentences[i - 1] ?? "", sentences[i - 2] ?? ""].some(unpaidFact)) return;
     for (const m of sentence.matchAll(LAPSE_DATE)) if (dayOf(m[1]) != null) dated.push({ lapsesOn: m[1], sentence });
@@ -65,7 +67,12 @@ export async function lapseWarningsFor(accountId: string, familyMemberId: string
   const docs = await query<Omit<LapseWarningDoc, keyof LapseWarning>>(
     `SELECT p.id::text AS id,p.product_name,p.original_filename,p.insurer,p.policy_number FROM policies p
       WHERE p.account_id=$1 AND p.document_role IN ('other','insurer_letter') AND p.processing_status='ready' AND p.superseded_at IS NULL AND ${activePredicate("p")}
-        AND EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.family_member_id=$2 AND pm.source<>'scheme_reference_match')
+        AND (EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.family_member_id=$2 AND pm.source<>'scheme_reference_match')
+          -- A reminder is often linked only by its printed policy number (TE2 on #1317): it counts when that number is the
+          -- number of a current document of the person's own, linked to them directly.
+          OR (length(regexp_replace(lower(coalesce(p.policy_number,'')),'[^a-z0-9]','','g'))>=5 AND EXISTS(SELECT 1 FROM policies own JOIN policy_members opm ON opm.policy_id=own.id AND opm.account_id=own.account_id
+                WHERE own.account_id=p.account_id AND own.id<>p.id AND ${activePredicate("own")} AND own.superseded_at IS NULL AND opm.family_member_id=$2 AND opm.source<>'scheme_reference_match'
+                  AND regexp_replace(lower(coalesce(own.policy_number,'')),'[^a-z0-9]','','g')=regexp_replace(lower(coalesce(p.policy_number,'')),'[^a-z0-9]','','g'))))
         AND EXISTS(SELECT 1 FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id AND pg.page_number<=3 AND pg.text ~* 'laps|grace')
       ORDER BY p.created_at DESC LIMIT 12`, [accountId, familyMemberId]);
   if (!docs.rows.length) return [];

@@ -39,6 +39,8 @@ async function pure() {
     ["days after the due date", "Your premium has not been received. The grace period ends 30 days after 01/11/2026."],
     ["unpaid only inside an if", "If your premium has not been received by the due date, your policy will lapse on 31/12/2026."],
     ["unpaid fact far from the date", "Policy A: the premium has not been received.\nPlease read the enclosed terms.\nYour contact details are on file.\nPolicy B: the policy will lapse on 31/12/2026."],
+    ["someone else's policy", "Your premium has not been received. Your spouse's policy will lapse on 31/12/2026."],
+    ["another policy named", "Policy A premium has not been received. Policy B: the policy will lapse on 31/12/2026."],
     ["due by date in the condition", "Your premium has not been received. If your premium due by 01/11/2026 is not received, the policy will lapse."],
   ] as const) await test(`CONTROL ${name}`, () => assert.equal(one(text), null, text));
 }
@@ -84,6 +86,20 @@ async function db() {
     await test("D1 the reminder's lapse date shows for its person", async () => {
       const w = await page(arj); assert.equal(w.length, 1, JSON.stringify(w)); assert.equal(w[0].documentId, id); assert.equal(w[0].lapsesOn, future(7)); assert.equal(w[0].policyNumber, "HL-DI-55210");
     });
+    const dan = await person("Dan Rao", "self");
+    const own = randomUUID();
+    await query(`INSERT INTO policies(id,account_id,family_member_id,insurer,policy_number,original_filename,storage_key,processing_status,processing_stage,quarantine_status,document_role)
+      VALUES($1,$2,$3,'Harbourline Assurance','HL-CI-90011','Schedule.pdf',$4,'ready','ready','scan_clean','personal_schedule')`, [own, ACCOUNT, dan, `test/${own}`]);
+    await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'user_declared')", [own, dan, ACCOUNT]);
+    const viaNumber = await notice(dan, "HL CI 90011", text(future(10)).replace("HL-DI-55210", "HL CI 90011"));
+    await query("UPDATE policy_members SET source='scheme_reference_match' WHERE policy_id=$1", [viaNumber]);
+    await test("D1b (TE2) a reminder linked only by its printed number shows for the person whose own policy has that number", async () => {
+      const w = await page(dan); assert.equal(w.length, 1, JSON.stringify(w)); assert.equal(w[0].documentId, viaNumber);
+    });
+    const eve = await person("Eve Rao", "spouse");
+    const other = await notice(eve, "HL-XX-1234", text(future(10)).replace("HL-DI-55210", "HL-XX-1234"));
+    await query("UPDATE policy_members SET source='scheme_reference_match' WHERE policy_id=$1", [other]);
+    await test("D1c CONTROL a reminder linked only by a scheme match, with no own policy of that number, shows nothing", async () => assert.deepEqual(await page(eve), []));
     const bea = await person("Bea Rao", "spouse");
     await notice(bea, "HL-PA-1", text(future(-3)));
     await test("D2 CONTROL a lapse date already passed is no warning", async () => assert.deepEqual(await page(bea), []));
