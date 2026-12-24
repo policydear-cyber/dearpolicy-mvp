@@ -114,7 +114,7 @@ t("the lapse date in Home's style, never a guess between day and month (TE2 roun
 t("an opening clause's own \"not\" does not hide the offer after its comma (TE2 on #1327)", () => {
   for (const s of ["If you have not paid yet, you may still apply to reinstate the policy within 2 years.", "Although the premium was not received, you can apply for reinstatement within 3 years."])
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, true, s);
-  for (const s of ["If you have not paid, you cannot apply to reinstate it.", "Unless paid, no one can apply to reinstate it.", "You have not paid, so you may apply to reinstate it."])
+  for (const s of ["If you have not paid, you cannot apply to reinstate it.", "Unless paid, no one can apply to reinstate it.", "You have not paid, so you may apply to reinstate it.", "While reinstatement may be possible for some plans, this policy cannot be reinstated.", "Although reinstatement is possible in some cases, it is not available for this plan.", "If reinstatement is possible, we will write to you."])
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, false, s);
 });
 console.log(`lapse notice: ${passed} passed`);

@@ -41,8 +41,12 @@ export function lapseNoticeOf(pages: { page: number; text: string }[]): LapseNot
     // A refusal earlier in the same sentence ("No further reinstatement is possible", "We cannot accept a request to
     // reinstate"): no way back is said. Fails closed (TE2 and Critic on #1327).
     if (!m) return false;
-    const upTo = sentence.slice(0, m.index + m[0].length), opening = OPENING_CLAUSE.exec(upTo);
-    return !REFUSAL.test(opening ? upTo.slice(opening[0].length) : upTo);
+    const opening = OPENING_CLAUSE.exec(sentence);
+    // Said inside the opening clause itself ("While reinstatement may be possible for some plans, this policy cannot…",
+    // "If reinstatement is possible, we will write to you"): a condition or a contrast, never an offer (Critic on #1333).
+    if (opening && m.index < opening[0].length) return false;
+    const upTo = sentence.slice(opening ? opening[0].length : 0, m.index + m[0].length);
+    return !REFUSAL.test(upTo);
   }));
   const lapse = printedPolicyLapse(pages);
   if (lapse?.printed) return { printed: lapse.printed, mayReinstate };
