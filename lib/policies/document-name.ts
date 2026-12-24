@@ -68,7 +68,9 @@ export function documentName(doc:{product_name:string|null;original_filename:str
   if(!paperOnly&&!isMachineFilename(doc.original_filename)&&!upperCode(doc.original_filename.replace(/\.[a-zA-Z0-9]{1,5}$/,""))&&!isCodeName(prettifyFilename(doc.original_filename)))return prettifyFilename(maskIdentityText(doc.original_filename));
   // A paper-type product still says what kind of paper it is: with no role stored, "Certificate" is "Testlife certificate",
   // never the vaguer "Testlife document" (benefit-table chat-test after #1318).
-  const roleKind=documentKind(doc.document_role),kind=roleKind==="document"&&paperOnly?paperTypeKind(product!):roleKind,insurer=shownInsurer(doc.insurer)?insurerShortName(shownInsurer(doc.insurer)!):"";
+  // A paper that calls itself a cover note is named one whatever role it was filed under: it is temporary cover, and no
+  // stored role says so. Filed as a schedule it read "Osprey General policy schedule" (TE2 on #1374).
+  const roleKind=documentKind(doc.document_role),paperKind=paperOnly?paperTypeKind(product!):null,kind=paperKind==="cover note"||(roleKind==="document"&&paperKind)?paperKind:roleKind,insurer=shownInsurer(doc.insurer)?insurerShortName(shownInsurer(doc.insurer)!):"";
   // Two policies named by insurer and kind alone are told apart by their numbers, whatever other documents are named with
   // them: code groups and matches documents by name (who is covered, which card's policy, a premium notice's plan), and
   // the same document gets the same name everywhere (Critic R285 H1, TE P159 G3).
