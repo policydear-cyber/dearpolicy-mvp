@@ -395,6 +395,10 @@ async function main() {
           assert.match(JSON.stringify(js), /Bluewater Term Life[^"]*the insurer's notice says it lapsed/, JSON.stringify(js));
           assert.ok(!js.missing.includes("Bluewater Term Life"), "not asked for as a missing premium either");
         }
+        // The match is by the filed premium's own documents and the policy's own, never by a reference paper two
+        // policies may share: another policy of Jane's that ended must not end this one (Critic on PR 1385).
+        const source = (await import("node:fs")).readFileSync("lib/policies/premium-summary.ts", "utf8");
+        assert.ok(source.includes("elsewhere(c.name, e.owner, e.member_id, [e.doc_id, e.policy_id_text, e.source_id, ...c.documents.map((d) => d.id)]); }"));
         // Control: with the notice set aside, his note says where it is counted, as before.
         await pool.query(`UPDATE policy_pages SET text=replace(text,'Your policy lapsed on 15 August 2026 because the premium was not paid.','Thank you for your payment.') WHERE policy_id=$1`, [notice]);
         const before = await summarisePremiums(A, him, undefined, {});

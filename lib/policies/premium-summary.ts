@@ -1282,6 +1282,8 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const countedElsewhere: { name: string; owner: string }[] = [];
   // Whose total each of those is counted in, and the documents it was matched by: a policy that person's own total leaves
   // out because the insurer said it ended is not "counted in their total" (TE2 on PR 1363).
+  // Never by a reference paper (a product wording two policies share): only the filed premium's own documents and the
+  // policy's own, so another policy of the payer's that ended does not end this one (Critic on PR 1385).
   const elsewhereRefs: { entry: { name: string; owner: string }; memberId: string; ids: string[] }[] = [];
   const elsewhere = (name: string, owner: string, memberId: string | null | undefined, ids: (string | null | undefined)[]) => {
     const entry = { name, owner };
@@ -1371,7 +1373,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
         || ((normalizedIdentifier(e.policy_number) ?? "").length >= 5 && numbers.has(normalizedIdentifier(e.policy_number)) && !!insurerKey(e.insurer) && insurers.has(insurerKey(e.insurer)))) ?? null;
     };
     const ownerOf = (c: (typeof unpaid)[number]) => filedFor(c)?.owner ?? null;
-    for (const c of unpaid) { const e = filedFor(c); if (e?.owner) elsewhere(c.name, e.owner, e.member_id, [e.doc_id, e.policy_id_text, e.source_id, ...c.documents.map((d) => d.id), ...c.references.map((d) => d.id)]); }
+    for (const c of unpaid) { const e = filedFor(c); if (e?.owner) elsewhere(c.name, e.owner, e.member_id, [e.doc_id, e.policy_id_text, e.source_id, ...c.documents.map((d) => d.id)]); }
     const paidElsewhere = new Set(unpaid.filter((c) => ownerOf(c)));
     missing = unpaid.filter((c) => !paidElsewhere.has(c)).map((c) => c.name);
     // A policy whose premium receipt or renewal notice is already on file: those papers exist to print the premium, so
@@ -1427,6 +1429,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   // The insurer said that person's policy was cancelled, surrendered or lapsed, so their total leaves it out: said here
   // with that reason, never "counted in their total". Only the insurer's printed word; an answer the household gave for
   // one person ("I didn't renew it") is not carried over to another.
+  const endedElsewhere = new Set<TableLeftOut>();
   for (const memberId of new Set(elsewhereRefs.map((x) => x.memberId))) {
     const theirs = await endedFor(memberId);
     for (const ref of elsewhereRefs.filter((x) => x.memberId === memberId)) {
@@ -1435,11 +1438,12 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
       if (!why) continue;
       const at = countedElsewhere.indexOf(ref.entry);
       if (at >= 0) countedElsewhere.splice(at, 1);
-      tableLeftOut = tableLeftOut.filter((x) => x.name !== ref.entry.name);
-      tableLeftOut.push({ name: ref.entry.name, why });
+      // Said once per policy name and reason, and kept when another policy of the same name is still counted elsewhere.
+      tableLeftOut = tableLeftOut.filter((x) => x.name !== ref.entry.name || endedElsewhere.has(x));
+      if (!tableLeftOut.some((x) => x.name === ref.entry.name && x.why === why)) { const said = { name: ref.entry.name, why }; endedElsewhere.add(said); tableLeftOut.push(said); }
     }
   }
-  if (countedElsewhere.length) { const names = new Set(countedElsewhere.map((c) => c.name)); tableLeftOut = tableLeftOut.filter((x) => !names.has(x.name)); }
+  if (countedElsewhere.length) { const names = new Set(countedElsewhere.map((c) => c.name)); tableLeftOut = tableLeftOut.filter((x) => !names.has(x.name) || endedElsewhere.has(x)); }
   const owners = [...new Set(countedElsewhere.map((c) => c.owner))];
   const andList = (xs: string[]) => xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs.at(-1);
   const elsewhereNames = [...new Set(countedElsewhere.map((c) => c.name))];
