@@ -47,13 +47,21 @@ async function pure() {
 
 async function titles() {
   await test("T1 a letter's heading is no policy name; a plan name is", () => {
-    for (const h of ["Premium Reminder", "Final Notice", "Lapse Warning Letter", "NOTICE OF PREMIUM DUE", "Reminder Letter"]) assert.equal(isNoticeHeading(h), true, h);
+    for (const h of ["Premium Reminder", "Final Notice", "Lapse Warning Letter", "NOTICE OF PREMIUM DUE", "Reminder Letter", "Premium Receipt", "Annual Statement"]) assert.equal(isNoticeHeading(h), true, h);
     for (const n of ["Harbourline Critical Care", "Kestrel Term 20", "NoticeBoard Shield", "Letterman Life", null, ""]) assert.equal(isNoticeHeading(n), false, String(n));
     assert.equal(lapseWarningTitle({ product_name: "Premium Reminder", policy_name: "Kestrel Term 20" }), "Kestrel Term 20");
     assert.equal(lapseWarningTitle({ product_name: "Kestrel Term", policy_name: "Kestrel Term 20" }), "Kestrel Term 20", "the policy's own paper wins");
     assert.equal(lapseWarningTitle({ product_name: "Kestrel Term 20", policy_name: null }), "Kestrel Term 20");
     assert.equal(lapseWarningTitle({ product_name: "Premium Reminder", policy_name: null }), null);
     assert.equal(lapseWarningTitle({ product_name: "  ", policy_name: " " }), null);
+    // (Critic) the own paper's name can itself be only a paper's name: that names no policy either.
+    for (const paper of ["Certificate of Insurance", "Policy Schedule", "Premium Receipt", "Annual Statement", "Renewal Notice"])
+      assert.equal(lapseWarningTitle({ product_name: "Premium Reminder", policy_name: paper }), null, paper);
+    assert.equal(lapseWarningTitle({ product_name: "Kestrel Term 20", policy_name: "Certificate of Insurance" }), "Kestrel Term 20");
+    // A number alone can be another insurer's: the own paper names the policy only when the insurers agree or one is blank.
+    assert.equal(lapseWarningTitle({ product_name: "Premium Reminder", policy_name: "Kestrel Term 20", insurer: "Harbourline Assurance", policy_name_insurer: "Northgate Life" }), null);
+    assert.equal(lapseWarningTitle({ product_name: "Premium Reminder", policy_name: "Kestrel Term 20", insurer: "Harbourline Assurance", policy_name_insurer: "HARBOURLINE ASSURANCE" }), "Kestrel Term 20");
+    assert.equal(lapseWarningTitle({ product_name: "Premium Reminder", policy_name: "Kestrel Term 20", insurer: "Harbourline Assurance", policy_name_insurer: null }), "Kestrel Term 20");
   });
 }
 
@@ -115,6 +123,16 @@ async function db() {
       // The schedule of that number names the policy.
       await query("UPDATE policies SET product_name='Harbourline Critical Care' WHERE id=$1", [own]);
       assert.equal((await page(dan))[0].productName, "Harbourline Critical Care");
+      // (Critic) a receipt newer than the schedule never takes the name from it.
+      const receipt = randomUUID();
+      await query(`INSERT INTO policies(id,account_id,family_member_id,insurer,policy_number,product_name,original_filename,storage_key,processing_status,processing_stage,quarantine_status,document_role,created_at)
+        VALUES($1,$2,$3,'Harbourline Assurance','HL-CI-90011','Harbourline Payment Slip','Paid.pdf',$4,'ready','ready','scan_clean','premium_receipt',now()+interval '1 hour')`, [receipt, ACCOUNT, dan, `test/${receipt}`]);
+      await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'user_declared')", [receipt, dan, ACCOUNT]);
+      assert.equal((await page(dan))[0].productName, "Harbourline Critical Care");
+      // A schedule whose stored name is only "Certificate of Insurance" names no policy: Home says "A policy".
+      await query("UPDATE policies SET product_name='Certificate of Insurance' WHERE id=$1", [own]);
+      assert.equal((await page(dan))[0].productName, null);
+      await query("UPDATE policies SET superseded_at=now() WHERE id=$1", [receipt]);
       // A reminder that prints the plan's name keeps it when no schedule names the policy.
       await query("UPDATE policies SET product_name=NULL WHERE id=$1", [own]);
       await query("UPDATE policies SET product_name='Harbourline CI Plan' WHERE id=$1", [viaNumber]);
