@@ -33,6 +33,30 @@ t("the note and the refusal tell the same story (invited email address)", () => 
   assert.match(INVITE_ONLY_NOTE, /email address your invitation was sent to/);
 });
 t("the form is still there in both modes", () => { for (const v of ["invite", undefined]) assert.ok(render(v).includes('id="su-email"'), String(v)); });
+// An invited person (arrived from an invitation link) joins someone else's household: the page says so and asks for an
+// email and a password only. Anyone else still names their household and must choose its currency.
+const INVITED = "/invite?token=" + "a".repeat(43);
+const invited = (mode: string | undefined, next: string | null) => {
+  if (mode === undefined) delete process.env.DEARPOLICY_SIGNUP_MODE; else process.env.DEARPOLICY_SIGNUP_MODE = mode;
+  return renderToStaticMarkup(signupPageView(signupMode(process.env), next));
+};
+t("invited: told they are invited, and not asked for a household name or a currency", () => {
+  for (const mode of [undefined, "invite"]) {
+    const html = invited(mode, INVITED);
+    assert.ok(html.includes("You\u2019re invited") && html.includes('data-testid="signup-invited-lead"'), String(mode));
+    assert.ok(!html.includes('id="su-household"') && !html.includes('id="su-currency"'), String(mode));
+    assert.ok(html.includes('id="su-email"') && html.includes('id="su-password"'), String(mode));
+    assert.ok(!html.includes(note), "the lead already says which address to use");
+    assert.ok(html.includes(`/login?next=${encodeURIComponent(INVITED)}`), "sign-in keeps the invitation");
+  }
+});
+t("not invited: the household name and the compulsory currency are still asked", () => {
+  for (const next of [null, "/invite", "/invite?token=short", "https://evil.example/invite?token=" + "a".repeat(43), "/household"]) {
+    const html = invited(undefined, next);
+    assert.ok(html.includes("Create your account") && !html.includes('data-testid="signup-invited-lead"'), String(next));
+    assert.ok(html.includes('id="su-household"') && /<select id="su-currency"[^>]*required/.test(html), String(next));
+  }
+});
 t("no network calls", () => assert.equal(fetches, 0));
 console.log(`\nsignup invite note: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

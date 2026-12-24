@@ -370,6 +370,36 @@ async function main() {
     },
   );
 
+  scenario("12. sign-up skips the household currency only for a live invitation issued to that address", async () => {
+    // app/api/auth/signup asks every new household for its currency, except a person joining someone else's household
+    // from an invitation link. That exception rests on this check alone, so it must say no to everything else.
+    const { invitationIsFor } = await import("@/lib/auth/signup-invited");
+    const { createHash } = await import("node:crypto");
+    const hash = (t: string) => createHash("sha256").update(t).digest("hex");
+    const add = (token: string, email: string, extra = "now()+interval '7 days', null, null") =>
+      db.query(`INSERT INTO household_invitations(household_id,email,role,token_hash,invited_by,expires_at,accepted_at,revoked_at) VALUES($1,$2,'member',$3,$4,${extra})`, [accountA, email, hash(token), ownerA]);
+    const live = "live-token-" + "a".repeat(32), expired = "expired-token-" + "b".repeat(32), used = "used-token-" + "c".repeat(32), revoked = "revoked-token-" + "d".repeat(32);
+    await add(live, "newcomer@example.com");
+    await add(expired, "late@example.com", "now()-interval '1 minute', null, null");
+    await add(used, "used@example.com", "now()+interval '7 days', now(), null");
+    await add(revoked, "revoked@example.com", "now()+interval '7 days', null, now()");
+
+    assert.equal(await invitationIsFor(live, "newcomer@example.com"), true);
+    assert.equal(await invitationIsFor(live, "  Newcomer@Example.com "), true, "the address is compared the way acceptInvitation() compares it");
+    assert.equal(await invitationIsFor(live, "someone-else@example.com"), false, "a real token with another address");
+    assert.equal(await invitationIsFor(live, ""), false);
+    assert.equal(await invitationIsFor("", "newcomer@example.com"), false);
+    assert.equal(await invitationIsFor("not-a-token-" + "z".repeat(32), "newcomer@example.com"), false, "a well-shaped token nobody issued");
+    assert.equal(await invitationIsFor(hash(live), "newcomer@example.com"), false, "the stored hash is not the token");
+    assert.equal(await invitationIsFor(expired, "late@example.com"), false);
+    assert.equal(await invitationIsFor(used, "used@example.com"), false);
+    assert.equal(await invitationIsFor(revoked, "revoked@example.com"), false);
+    // It only reads: the invitation is still there to be accepted.
+    const after = await db.query<{ accepted_at: string | null }>("SELECT accepted_at FROM household_invitations WHERE token_hash=$1", [hash(live)]);
+    assert.equal(after.rows[0].accepted_at, null);
+    await db.query("DELETE FROM household_invitations WHERE token_hash = ANY($1)", [[live, expired, used, revoked].map(hash)]);
+  });
+
   let failures = 0;
   for (const { name, run } of scenarios) {
     try {
