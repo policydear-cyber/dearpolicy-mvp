@@ -35,6 +35,10 @@ for (const t of ["Premiums payable until 15 June 2031 (age 70)", "Premium end da
   "Premium payable until 15/06/2021 : Annual premium S$3,590 payable until age 65.", "Your policy premium for 2026 is now fully paid-up."]) assert.equal(ended(t), false, t);
 // TE2 round 120 #2: the age the policy's own premiums stop at, printed once for the policy itself.
 for (const [t, want] of [["WITH PROFITS. PREMIUMS PAYABLE TO AGE 65.", 65], ["Premium term: to age 65", 65], ["Premiums cease at age 70", 70], ["Premium paying term: up to age 99", 99],
+  // TE2 round 147 #1: the premium's figure and frequency between "Premium" and "payable until age".
+  ["Premium: S$38.20 per month, payable until age 67", 67], ["Annual premium RM1,200.00 payable to age 70", 70], ["Premium S$38.20 monthly (payable until age 67)", 67], ["Premium: US$420 a year, payable up to age 65", 65],
+  ["Rider premium: S$38.20 per month, payable until age 67", null], ["Premium: S$38.20 per month, payable until age 67, then S$50 until age 85", null], ["Premium: S$38.20 per month for the first year, payable until age 67", null],
+  ["Premium: S$38.20 per month, payable until age 67 if you choose the limited pay option", null],
   ["Rider premiums payable to age 60", null], ["Premiums payable to age 65\nRider: premiums payable to age 60", null], ["If you elect, premiums payable to age 65", null],
   ["Premiums payable until age 65. Next premium due 1 Mar 2027", null], ["Premium payable to age 65\nPremium due: S$300 on 01/05/2026", null],
   ["Premiums payable to age 65 for the Life Assured. Premium for the Policyholder payable until age 70", null], ["Premiums payable to age 65, then S$900 a year until age 99", null], ["Premiums payable to age 65.\nPremiums payable to age 70.", null], ["Entry age 41. Annual premium S$286.50", null]] as const)
@@ -103,6 +107,13 @@ async function main() {
       assert.ok(!s.items.some((i) => i.product_name === "Whole Life With Profits"), JSON.stringify(s.items.map((i) => i.product_name)));
       assert.match(s.note ?? "", /Whole Life With Profits: its premiums stopped at the age its document prints/, s.note ?? "");
       assert.equal(s.recordCurrencies && Object.values(s.recordCurrencies)[0], "SGD", "Payment records keeps the left-out record's currency");
+    });
+    // TE2 round 147 #1: the figure between "Premium" and "payable until age 67"; the person is past 67.
+    await policy("Eldercare Plan", "EC-5501147", "POLICY SCHEDULE\nPolicy No. EC-5501147\nEldercare Plan\nPremium: S$38.20 per month, payable until age 67", 38.2, moi);
+    await test("A1b a premium printed with its figure, payable until age 67, of a person past it: left out and said to be", async () => {
+      const s = await summarisePremiums(id, moi);
+      assert.ok(!s.items.some((i) => i.product_name === "Eldercare Plan"), JSON.stringify(s.items.map((i) => i.product_name)));
+      assert.match(s.note ?? "", /Eldercare Plan[^.]*premiums stopped at the age/, s.note ?? "");
     });
     // A policy linked to two people, one past 65 and one not: whose age is meant is not known, so it is still counted.
     const two = await policy("Whole Life With Profits Joint", "SM-7704422", old("SM-7704422"), 286.5, moi);

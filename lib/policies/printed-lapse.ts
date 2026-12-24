@@ -229,7 +229,9 @@ export function printedPaidUp(pages: { page: number; text: string }[], today: nu
  * Only one age, printed for the policy itself: a rider's or a benefit's premium age, a conditional sentence ("if you elect
  * premiums payable to age 65"), a premium still due, or two different ages say nothing. Whose age it is, and whether it has
  * passed, is the caller's to tell from the people the document covers. Pure. */
-const PREMIUM_AGE_END = /\bpremiums?(?:\s+(?:payments?|term|paying\s+term|payment\s+term|period))?\s*:?\s*(?:(?:are|is)\s+)?(?:(?:payable|paid|due)\s+)?(?:(?:up\s+)?to|until|till|up\s+to|ceas(?:e|es|ing)\s+at|end(?:s|ing)?\s+at|stop(?:s|ping)?\s+at)\s+(?:the\s+)?(?:life\s+assured['’]s\s+|insured['’]s\s+)?age\s+(\d{2,3})\b/i;
+// The premium's own figure and how often may stand between ("Premium: S$38.20 per month, payable until age 67"; TE2 round
+// 147 #1): one money figure with at most a frequency, nothing else.
+const PREMIUM_AGE_END = /\bpremiums?(?:\s+(?:payments?|term|paying\s+term|payment\s+term|period))?\s*:?\s*(?:(?:of\s+)?(?:[A-Z]{0,3}\$|RM|SGD|MYR|USD|GBP|EUR|AUD|HKD|\u00a3|\u20ac)\s?\d[\d,]*(?:\.\d{1,2})?(?:\s*(?:\/|per|a|each|every)\s*(?:month|year|annum|quarter|half[- ]year)|\s+(?:monthly|yearly|annually|quarterly|half[- ]yearly))?\s*[,;(\-\u2013]?\s*)?(?:(?:are|is)\s+)?(?:(?:payable|paid|due)\s+)?(?:(?:up\s+)?to|until|till|up\s+to|ceas(?:e|es|ing)\s+at|end(?:s|ing)?\s+at|stop(?:s|ping)?\s+at)\s+(?:the\s+)?(?:life\s+assured['’]s\s+|insured['’]s\s+)?age\s+(\d{2,3})\b/i;
 const PREMIUM_DUE = /\bpremiums?\s+(?:is\s+|are\s+)?due\b(?!\s+(?:until|till|up\s+to|to\s+age))/i;
 const ANY_AGE = /\bage\s+(\d{2,3})\b/gi;
 export function premiumAgeEnd(pages: { page: number; text: string }[]): number | null {
