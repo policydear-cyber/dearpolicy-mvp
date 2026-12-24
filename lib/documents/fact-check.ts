@@ -583,8 +583,12 @@ export function titleRoles(pages: Page[], productNames: (string | null | undefin
   else if (ROLE_WORDS.renewal_statement!.test(t)) out.add("renewal_statement");
   for (const role of ["certificate", "endorsement", "premium_receipt", "annual_statement", "product_summary", "benefit_guide", "brochure", "policy_illustration", "claim_form", "policy_wording"] as const)
     if (ROLE_WORDS[role]!.test(t) && !(role === "policy_wording" && !(/\bpolicy\s+wording\b|\bterms\s+and\s+conditions\b/i.test(t) || /\bpolicy\s+provisions\b|保單條款|保单条款/i.test(heads)))) out.add(role);
-  // "CERTIFICATE AND SCHEDULE" is a certificate (its schedule is part of it).
-  if (/\b(?:policy\s+)?schedule\b(?!\s+of\s+benefits)|\bpolicy\s+(?:information\s+page|contract)\b/i.test(t.replace(/\bcertificate\s+and\s+schedule\b/gi, "certificate"))) out.add("personal_schedule");
+  // "CERTIFICATE AND SCHEDULE" names both personal kinds when it is the whole title: a reader that calls it a schedule keeps
+  // it, as one that calls it a certificate does (TE2 round 124 #1: a private-car "Certificate and Schedule" read as a
+  // schedule lost its kind, its Motor cover and its premium). With a receipt, renewal or other kind also in the title it
+  // stays a certificate only, so that kind still decides.
+  const combined = /\bcertificate\s+and\s+schedule\b(?!\s+of\s+benefits)/i.test(t) && [...out].every((r) => r === "certificate");
+  if (combined || /\b(?:policy\s+)?schedule\b(?!\s+of\s+benefits)|\bpolicy\s+(?:information\s+page|contract)\b/i.test(t.replace(/\bcertificate\s+and\s+schedule\b/gi, "certificate"))) out.add("personal_schedule");
   return out;
 }
 const COVER_CARD_TITLE = /^(?:[\p{Lu}\d][\p{L}\d&'’.-]*\s+){0,4}?(?:medical|dental|health|healthcare|insurance|takaful|outpatient|out-patient|inpatient|in-patient|hospital(?:isation|ization)?|panel|clinic|gp|specialist|optical|vision|maternity|benefits?|membership)\s+(?:panel\s+)?card(?:\s*[-–—:]\s*[^.!?]{0,40})?$/iu;
