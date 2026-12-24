@@ -59,6 +59,8 @@ test("the part paid from MediSave is said under the row, only when the document'
   // Beside the person's total: one total, every split in its currency.
   const shield = { medisaveAnnual: 1230, currency: "SGD", currencyStated: true }, plain = { medisaveAnnual: null, currency: "SGD", currencyStated: true };
   assert.equal(personMedisaveLine({ totals: [{ currency: "SGD" }], medisaveAnnual: 1230, items: [shield, plain] }), "Includes S$1,230 a year paid from MediSave.");
+  assert.equal(personMedisaveLine({ totals: [{ currency: "SGD", annual: 1393 }], medisaveAnnual: 600, items: [{ medisaveAnnual: 600, annual: 1104, currency: "SGD", currencyStated: true }] }), "Includes S$600 a year paid from MediSave.", "same style as the row's \"MediSave pays S$600 of the S$1,104\" (TE2 on #1309)");
+  assert.equal(personMedisaveLine({ totals: [{ currency: "SGD", annual: 1393 }], medisaveAnnual: 600, items: [{ medisaveAnnual: 600, annual: 1104.5, currency: "SGD", currencyStated: true }] }), "Includes S$600.00 a year paid from MediSave.", "the row keeps cents, so this does too");
   assert.equal(personMedisaveLine({ totals: [{ currency: "SGD" }], medisaveAnnual: null, items: [plain] }), null);
   assert.equal(personMedisaveLine({ totals: [{ currency: "SGD" }, { currency: "USD" }], medisaveAnnual: 1230, items: [shield] }), null, "two totals: never one figure beside both");
   assert.equal(personMedisaveLine({ totals: [{ currency: "USD" }], medisaveAnnual: 1230, items: [shield] }), null, "a split in another currency than the total");
@@ -67,8 +69,8 @@ test("the part paid from MediSave is said under the row, only when the document'
   const all = { totals: [{ currency: "SGD", annual: 620 }], medisaveAnnual: 620, complete: true, items: [{ medisaveAnnual: 620, currency: "SGD", currencyStated: true }] };
   assert.equal(personMedisaveLine(all), "All of it is paid from MediSave, so nothing is paid in cash.");
   // A premium still missing (or in no stated currency) may be paid in cash: no cash claim, the old line (Critic #1286).
-  assert.equal(personMedisaveLine({ ...all, complete: false }), "Includes S$620.00 a year paid from MediSave.");
-  assert.equal(personMedisaveLine({ ...all, complete: undefined }), "Includes S$620.00 a year paid from MediSave.");
+  assert.equal(personMedisaveLine({ ...all, complete: false }), "Includes S$620 a year paid from MediSave.");
+  assert.equal(personMedisaveLine({ ...all, complete: undefined }), "Includes S$620 a year paid from MediSave.");
   assert.equal(allFromMedisave(all), true);
   assert.equal(personMedisaveLine({ ...all, totals: [{ currency: "SGD", annual: 2180 }], medisaveAnnual: 1000 }), "Includes S$1,000 a year paid from MediSave.", "part MediSave: the cash part stays in the total");
   assert.equal(allFromMedisave({ ...all, totals: [{ currency: "SGD", annual: 620.01 }] }), false, "a cent paid in cash is not all MediSave");
