@@ -9,7 +9,9 @@ export function recordWhen(r: { frequency: string | null; payment_date: string |
   const printed = r.starts_on ?? r.period_start;
   const start = /^\d{4}-\d{2}-\d{2}/.test(printed ?? "") ? printed!.slice(0, 10) : null;
   const often = shownFrequency(r.frequency);
-  if (start && start > today) return (often ? often + " from " : "From ") + sgDate(start);
+  // The same "· from" as an earlier year's row below, so two rows of one policy never read "Annual from" and "Annual · from"
+  // (TE2 round 133 #3).
+  if (start && start > today) return (often ? often + " · from " : "From ") + sgDate(start);
   // A receipt's printed paid date is said as a date beside how often (TE2 round 54 #3: the receipt's 28 Mar 2026 was not shown).
   const paidOn = /^\d{4}-\d{2}-\d{2}/.test(r.payment_date ?? "") ? sgDate(r.payment_date!.slice(0, 10)) : null;
   if (paidOn) return often ? `${often} · paid ${paidOn}` : `Paid ${paidOn}`;
