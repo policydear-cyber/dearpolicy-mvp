@@ -1,6 +1,7 @@
 // An insured that is a pet is never one of a document's insured people, so its cover never becomes a family member's own
 // (TE2 round 136 #1: a dog's vet cover showed on Home as its owner's "Outpatient: Covered").
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { nonPersonInsured } from "@/lib/documents/non-person-insured";
 import { factCheckExtraction } from "@/lib/documents/fact-check";
 
@@ -32,7 +33,8 @@ ok(!nonPersonInsured("Sofia Fernandez", "Insured: Sofia Fernandez, owner of the 
 for (const [name, text] of [["Jane Bird", "Insured: Jane Bird"], ["Peter Horse", "Insured: Peter Horse"], ["Cat Tran", "Insured: Cat Tran"], ["Wei Ming Dog", "Insured: Wei Ming Dog"],
   ["Ng Pet Kee", "Insured: Ng Pet Kee"], ["Rabbit Lim", "Insured: Rabbit Lim"], ["Sarah Tan", "Insured: Sarah Tan, Cat owner"], ["Sarah Tan", "Insured: Sarah Tan - Dog walker, premium 120"],
   ["Tan Ah Kow", "Insured: Tan Ah Kow, Horse trainer cover"], ["Jane Bird", page.replace("Mochi (dog)", "Mochi (dog)\nPolicyholder: Jane Bird")], ["Cat Tran", "Insured: Cat Tran\nPet cover add-on: Breed not covered"],
-  ["Sarah Tan", "Pet owner: Sarah Tan"], ["Sarah Tan", "Name of pet owner: Sarah Tan"]] as const) ok(!nonPersonInsured(name, text), `${name} stays a person: ${text}`);
+  ["Sarah Tan", "Pet owner: Sarah Tan"], ["Ahmad bin Ismail", "Insured: Ahmad bin Ismail (cat. B employee)"], ["Jane Bird", "Life Assured: Jane Bird"],
+  ["Pet Lim", "Insured: Pet Lim"], ["Lucas Fernandez", "Insured: Lucas Fernandez - Pony Club member"], ["Ahmad bin Ismail (cat. B employee)", "Insured: Ahmad bin Ismail (cat. B employee)"], ["Sarah Tan", "Name of pet owner: Sarah Tan"]] as const) ok(!nonPersonInsured(name, text), `${name} stays a person: ${text}`);
 
 // Through the fact check: the pet leaves insuredPeople, the person stays.
 const raw = {
@@ -44,4 +46,10 @@ const raw = {
 const out = factCheckExtraction(raw, [{ pageNumber: 1, text: page }]);
 ok(out.extraction.insuredPeople.length === 0, "the pet is not an insured person");
 ok(out.extraction.personalCoverageConfirmed === false, "no person's cover is confirmed by a pet's schedule");
+// Ingest keeps a pet policy with its upload profile and its premium (TE2 on #1331: the S$396 premium was lost).
+{
+  const src = readFileSync("lib/rag/ingest.ts", "utf8");
+  ok(/termsNamingNobody \|\| petOnly \|\|/.test(src), "a pet policy is kept with the profile it was uploaded for");
+  ok(/currentPremiumBasis\(petOnly \? \{ \.\.\.extraction, personalCoverageConfirmed: true \}/.test(src) && /petOnly && args\.linkUploadMember \? args\.familyMemberId/.test(src), "its premium is kept for that person");
+}
 console.log(`non-person-insured-test: ${n} passed`);
