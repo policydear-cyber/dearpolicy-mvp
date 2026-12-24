@@ -312,6 +312,7 @@
     "benefit-table:person-reading-db-test": "node --import tsx scripts/benefit-table/person-reading-db-test.ts",
     "benefit-table:field-line-sum-test": "node --import tsx scripts/benefit-table/field-line-sum-test.ts",
     "benefit-table:life-column-test": "node --import tsx scripts/benefit-table/life-column-test.ts",
+    "benefit-table:plan-column-holders-test": "node --import tsx scripts/benefit-table/plan-column-holders-test.ts",
     "benefit-table:adult-row-child-test": "node --import tsx scripts/benefit-table/adult-row-child-test.ts",
     "benefit-table:kind-columns-test": "node --import tsx scripts/benefit-table/kind-columns-test.ts",
     "benefit-table:dismissed-name-rows-test": "node --import tsx scripts/benefit-table/dismissed-name-rows-test.ts",

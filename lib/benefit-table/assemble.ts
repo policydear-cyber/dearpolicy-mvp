@@ -2109,6 +2109,50 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       return roleFitsColumn(b.column, role) && columns.filter((x) => roleFitsColumn(x, role)).length === 1;
     }).map((c) => c.personId));
   };
+  /** The people a plan column's row is for, on a family schedule whose own lines print each person's plan and whose table
+   * has one column per plan ("Ana | Plan B", "Chidi | Plan B", "Leo | Child Plan" over "Benefit | Plan A | Plan B | Child
+   * Plan"): everyone this document prints with that plan, so two people on one plan are each shown their plan's figures
+   * (they were shown for no one: chat loop, 24 Dec). Null (the older rules decide) unless all of these hold:
+   * - the linked cover prints a plan, the row's column heading is exactly that plan, and no other column of its table is;
+   *   the table has two or more columns and every row of it is in one;
+   * - this document prints that cover for two or more people, each on a line of their own that prints the plan, under one
+   *   policy number;
+   * - the reader does not say the row is for some of them only, and the row prints a figure;
+   * - nothing may change a figure for some of the lives: no kind of life, age or figure-change word in the row's name,
+   *   section, conditions or footnote lines; no row of the table names a kind of life, and no row of the column names a person or is printed twice; no note off the rows
+   *   names a kind of life (a head line made only of the table's own column headings is no note); no line makes a figure
+   *   one limit shared by the lives (a premium line is no limit). */
+  const planColumnHolders = (r: CheckedReading, b: CheckedBenefit, coverKey: string): Set<string> | null => {
+    const type = types.find((t) => t.key === coverKey);
+    // The headings as printed, word for word: "Child Plan" and "Plan B" keep every word (headingWords drops unit words).
+    const pw = (x: string | null | undefined) => norm((x ?? "").replace(/\+/g, " plus "));
+    const plan = pw(type?.plan);
+    if (!plan || r.kind !== "personal_proof" || !b.column || pw(b.column) !== plan) return null;
+    if ((b.forWhom != null && b.forWhom !== "each_named_insured") || b.value == null || b.pays === "not_covered") return null;
+    const table = r.benefits.filter((x) => norm(x.section) === norm(b.section));
+    if (table.some((x) => !pw(x.column))) return null;
+    const columns = [...new Set(table.map((x) => pw(x.column)))];
+    if (columns.length < 2) return null;
+    const on = covers.filter((c) => c.coverKey === coverKey && c.source.documentId === r.documentId);
+    if (new Set(on.map((c) => c.personId)).size < 2 || new Set(r.covers.map((c) => norm(c.policyNumber ?? ""))).size > 1) return null;
+    // Each holder's own printed line: it names them and the plan, and no two holders share one line.
+    const lines = on.map((c) => norm(c.quote ?? ""));
+    if (new Set(lines).size !== lines.length || !on.every((c, i) => within(plan, pw(c.quote)) && norm(c.person).split(" ").filter(Boolean).every((w) => within(w, lines[i])))) return null;
+    const column = table.filter((x) => pw(x.column) === plan);
+    const people = [...r.namedPeople, ...r.covers.map((c) => c.person)];
+    const wordsOf = (x: CheckedBenefit) => `${x.benefit} ${x.section ?? ""} ${x.conditions.join(" ")}`;
+    // Any row of the table, in any column: a table that tells lives apart in one row may do so for the rows around it.
+    if (table.some((x) => KIND_OF_LIFE.test(wordsOf(x)) || FIGURE_CHANGE.test(wordsOf(x)) || SHARED_LIMIT.test(wordsOf(x)) || /\b(?:age[ds]?|years?\s+old|under\s+\d|over\s+\d)\b/i.test(wordsOf(x)))) return null;
+    if (column.some((x) => namesALife(x.benefit, people)) || contrastsTiers(column)) return null;
+    // One name twice, or one name and the same name with words after it ("Hospital cash", "Hospital cash for a child"),
+    // is a column printed per life.
+    const twice = (x: string, y: string) => { const p = labelWords(x).join(" "), q = labelWords(y).join(" "); return !!p && !!q && (p === q || p.startsWith(`${q} `) || q.startsWith(`${p} `)); };
+    if (column.some((x, i) => column.some((y, j) => j > i && twice(x.benefit, y.benefit)))) return null;
+    if (r.lifeNotes == null || r.sharedNotes == null) return null;
+    const headLine = (line: string) => { const cells = line.split("\t").map((c) => pw(c)).filter(Boolean); return cells.length > columns.length && columns.every((c) => cells.includes(c)) && cells.filter((c) => !columns.includes(c)).length === 1; };
+    if (r.lifeNotes.some((line) => !headLine(line)) || r.sharedNotes.some((line) => !PREMIUM.test(line))) return null;
+    return new Set(on.map((c) => c.personId));
+  };
   const linkOf = new Map<string, SectionLink>();
   const amendedDocInto = new Map<string, string>();
   for (const [k, v] of amended) { const d = k.split("\u0001")[2]; amendedDocInto.set(d, amendedDocInto.has(d) && amendedDocInto.get(d) !== v.into ? "" : v.into); }
@@ -2202,7 +2246,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     }
     // No holder fits: each was given the reason above, and the row is counted as told to no one, like whoseRows' empty set.
     if (byRole && !byRole.size) { notTold.add(sectionKeyOf(r.documentId, b)); notToldRows.push({ benefit: b.benefit, section: b.section, column: b.column, value: b.value, currency: b.currency, source: b.source }); continue; }
-    const who = l.line ? undefined : whoseRows(r.documentId, b, l.cover, covers, family, perPersonRow(r, b, l.cover), byRole, r.benefits.filter((x) => norm(x.section) === norm(b.section)).map((x) => x.column));
+    const who = l.line ? undefined : whoseRows(r.documentId, b, l.cover, covers, family, perPersonRow(r, b, l.cover), byRole ?? planColumnHolders(r, b, l.cover), r.benefits.filter((x) => norm(x.section) === norm(b.section)).map((x) => x.column));
     if (who && !who.size) { notTold.add(sectionKeyOf(r.documentId, b)); notToldRows.push({ benefit: b.benefit, section: b.section, column: b.column, value: b.value, currency: b.currency, source: b.source }); continue; }
     // A row on a person's own document is only for that document's own lives (documentLives).
     const about = livesOf.get(r.documentId) ?? null;
