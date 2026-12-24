@@ -52,8 +52,8 @@ test("a premium partly paid from MediSave says how much under its row; one witho
   await mock(page, [withShield]);
   await page.goto("/records");
   await expect(page.getByTestId("premium-medisave")).toHaveCount(1);
-  await expect(page.getByTestId("premium-medisave")).toHaveText("MediSave pays S$1,230 of the S$1,646.50 a year.");
-  await expect(page.getByTestId("premium-total-medisave")).toHaveText("Includes S$1,230 a year paid from MediSave.");
+  await expect(page.getByTestId("premium-medisave")).toHaveText("MediSave pays S$1,230.00 of the S$1,646.50 a year.");
+  await expect(page.getByTestId("premium-total-medisave")).toHaveText("Includes S$1,230.00 a year paid from MediSave.");
 });
 
 test("no MediSave part: no line beside the total", async ({ page }) => {
