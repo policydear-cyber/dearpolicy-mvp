@@ -2785,6 +2785,9 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .admin-invite-form .field { flex: 1 1 320px; max-width: 520px; margin: 0; }
 .admin-invite-form .alert { flex-basis: 100%; margin: 0; }
 .admin-inline-confirm { display: inline-flex; gap: var(--sp-2); }
+.admin-switch { display: grid; gap: var(--sp-2); justify-items: start; }
+.admin-switch .admin-inline-confirm { display: flex; flex-wrap: wrap; align-items: center; }
+.admin-switch .admin-inline-confirm .admin-note { flex-basis: 100%; margin: 0; }
 .admin-btn-sm { min-height: 36px; padding: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); }
 .admin-chips { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 .admin-chips li { padding: 2px var(--sp-2); border-radius: 999px; background: var(--bg-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }

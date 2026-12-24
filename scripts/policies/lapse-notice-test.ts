@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { lapseNoticeOf } from "@/lib/policies/lapse-notice";
+import { lapseNoticeOf, reinstatedSince } from "@/lib/policies/lapse-notice";
 import { lapseNoticeLine, printedDayShown } from "@/lib/policies/lapse-notice-line";
 
 let passed = 0;
@@ -94,7 +94,7 @@ t("Home and the dashboard: notices of the person, the line above the cards, and 
 t("more reinstatement wordings (TE2 round 135 #1), never a refusal", () => {
   for (const s of ["Reinstatement may be possible within 2 years.", "Reinstatement is possible within 24 months.", "To reinstate, please contact us within 2 years.", "Reinstatement is available within 3 years.", "You may apply to\nreinstate it within 2 years."])
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, true, s);
-  for (const s of ["Reinstatement is not possible for this plan.", "It is not possible to reinstate this plan.", "We are unable to reinstate it.", "No reinstatement is possible for this plan.", "No further reinstatement is possible.", "No  reinstatement is possible.", "Reinstatement is no longer available.", "We cannot accept an application to reinstate this policy."])
+  for (const s of ["Reinstatement is not possible for this plan.", "It is not possible to reinstate this plan.", "We are unable to reinstate it.", "No reinstatement is possible for this plan.", "No further reinstatement is possible.", "No  reinstatement is possible.", "Reinstatement is no longer available.", "We cannot accept an application to reinstate this policy.", "We can’t reinstate it; you can’t apply to reinstate it.", "If you wish, we cannot let you apply to reinstate it."])
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, false, s);
 });
 t("the lapse date in Home's style, never a guess between day and month (TE2 round 135 #2)", () => {
@@ -109,5 +109,24 @@ t("the lapse date in Home's style, never a guess between day and month (TE2 roun
   assert.equal(printedDayShown("1 Marvel 2025"), "1 Marvel 2025", "only a real month word (Critic #1327)");
   assert.equal(printedDayShown("1 Sept 2025"), "1 Sep 2025");
   assert.equal(lapseNoticeLine("Plan X", { printed: "01/03/2025", mayReinstate: false }), "Plan X lapsed on 01/03/2025, as printed in the insurer's notice.");
+});
+t("a later letter that prints the policy reinstated undoes the lapse notice (TE2 round 139 #2)", () => {
+  const letter = (x: string) => [{ page: 1, text: "Confirmation of Reinstatement\nPolicy No.: GY-118204\n" + x }];
+  for (const x of ["We are pleased to confirm that your policy has been reinstated with effect from 15/10/2026.", "The policy was reinstated on 15 October 2026.", "Your policy is now reinstated with effect from 1 September 2026."])
+    assert.equal(reinstatedSince(letter(x), "01/09/2026"), true, x);
+  for (const x of ["Once your policy has been reinstated, cover continues.", "If the policy is reinstated, we will write to you.", "Your policy will be reinstated on receipt of payment.", "The policy was reinstated on 15 March 2025.", "You may apply to reinstate the policy.", "Your policy has been reinstated."])
+    assert.equal(reinstatedSince(letter(x), "01/09/2026"), false, x);
+  // Fails closed: an unreadable lapse date keeps the lapse line (Critic on #1338).
+  assert.equal(reinstatedSince(letter("Your policy has been reinstated with effect from 15/10/2026."), "September 1, 2026"), false);
+  const load = readFileSync("lib/policies/lapse-notice.ts", "utf8");
+  assert.ok(load.includes("normalizedIdentifier(o.policy_number) === normalizedIdentifier(n.policy_number) && sameInsurer(o.insurer, n.insurer)"), "same printed number and insurer only");
+  assert.ok(load.includes("o.id !== n.id"), "never the notice itself");
+});
+
+t("an opening clause's own \"not\" does not hide the offer after its comma (TE2 on #1327)", () => {
+  for (const s of ["If you have not paid yet, you may still apply to reinstate the policy within 2 years.", "Although the premium was not received, you can apply for reinstatement within 3 years.", "If you have not paid yet, you may still reinstate the policy within 2 years.", "You may still reinstate the policy within 2 years.", "Even though the premium was not received, you can apply to reinstate the policy.", "As the premium was not paid, you may apply to reinstate it within 2 years.", "Because you did not pay, you can still reinstate it.", "Given that no premium was received, the policy can still be reinstated within 2 years."])
+    assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, true, s);
+  for (const s of ["If you have not paid, you cannot apply to reinstate it.", "Unless paid, no one can apply to reinstate it.", "You have not paid, so you may apply to reinstate it.", "While reinstatement may be possible for some plans, this policy cannot be reinstated.", "Although reinstatement is possible in some cases, it is not available for this plan.", "If reinstatement is possible, we will write to you.", "As the premium was not paid, you can no longer reinstate it.", "You may still not reinstate it."])
+    assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, false, s);
 });
 console.log(`lapse notice: ${passed} passed`);

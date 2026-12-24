@@ -20,9 +20,28 @@ const NOTICES: [string, string, string][] = [
   ["reminder", letter("PREMIUM REMINDER\nPolicy No. 77001234\nAs shown in your policy schedule, premium S$99.00 was due on 1 March 2026.\nGrace period ends 31 March 2026"), "other"],
   ["reinstated", letter("Your policy has been reinstated with effect from 6 January 2026.\nPolicy schedule: no change. Policy Number 77001234\nLife Assured: Ravi Kumar"), "other"],
   ["certificate mention", letter("PREMIUM REMINDER\nPolicy No. 77001234\nPlease keep this with your certificate of insurance.\nInsured person: Ravi Kumar"), "other"],
+  // TE2 round 139 #1: "continues on the terms of your policy schedule" points at the schedule; it is not one.
+  ["reinstatement confirmed", letter("CONFIRMATION OF REINSTATEMENT\nPolicy Number: GY-20871234\nPlan: Example CI Cover\nLife Assured: Ravi Kumar\nWe are pleased to confirm that your policy has been reinstated with effect from 15/10/2026.\nOutstanding premiums of S$289.50 have been received.\nYour cover continues on the terms of your policy schedule."), "other"],
+  // ... and the same letter headed, unsigned, with the policy's fields on page 1 (TE2 on #1339: the generator's layout).
+  ["reinstatement confirmed, headed and unsigned", "Confirmation of Reinstatement\nPolicy Number: CA-GY-7702215\nPolicyholder: Ravi Kumar\nLife Assured: Ravi Kumar\nYour policy has been reinstated with effect from 15/10/2026.\nOutstanding premiums of S$289.50 have been received.\nYour cover continues on the terms of your policy schedule.", "other"],
+  ["reinstated, subject to the terms", letter("Your policy has been reinstated with effect from 6 January 2026, subject to the terms and conditions of your existing policy schedule.\nPolicy Number 77001234\nLife Assured: Ravi Kumar"), "other"],
   ["renewal", letter("RENEWAL NOTICE\nPolicy Number 77001234\nYour renewal premium is S$99.00. Your policy schedule is unchanged."), "renewal_statement"],
   ["receipt", letter("OFFICIAL RECEIPT\nPolicy Number 77001234\nWe received S$99.00. Please keep this with your policy schedule."), "premium_receipt"],
 ];
+
+test("a letter headed Confirmation of Reinstatement, with the policy's fields, is left to the letter rules (r7 control)", async () => {
+  const { statusNotice } = await import("@/lib/documents/messy");
+  const letterPage = "Example Life\nCONFIRMATION OF REINSTATEMENT\nDate: 8 January 2026\nDear MEMBER A,\nPolicy: Example Whole Life Policy number: EX-WL-33019\n"
+    + "We are pleased to confirm that your policy has been REINSTATED with effect from\n6 January 2026 and is now in force.\nSum assured remains S$100,000.";
+  assert.equal(statusNotice([{ text: letterPage }] as never), false);
+  assert.equal(statusNotice([{ text: letterPage.replace("Dear MEMBER A,\n", "") }] as never), true);
+});
+
+test("a schedule that says its cover is on the terms of the policy schedule stays the schedule (round 139 control)", async () => {
+  const { deterministicDocumentRole } = await load();
+  const schedule = "POLICY SCHEDULE\nPolicy Number: GY-20871234\nLife Assured: Ravi Kumar\nSum Assured: S$100,000\nPremium: S$96.50 monthly\nCover is provided on the terms of the policy schedule and the policy wording.";
+  assert.equal(deterministicDocumentRole(pages(schedule), "personal_schedule" as never), "personal_schedule");
+});
 
 test("a status notice that mentions the policy schedule is never filed as the schedule", async () => {
   const { deterministicDocumentRole } = await load();

@@ -8,14 +8,19 @@
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
+import { printedDay } from "@/lib/benefit-table/dates";
+import { normalizedIdentifier } from "@/lib/policies/document-name";
 
 /** "You may apply to reinstate it", "can be reinstated", "apply for reinstatement", "Reinstatement may be possible within 2
  * years", a sentence opening "To reinstate, …" (TE2 round 135 #1): the notice says a way back exists. Never "Reinstatement
  * is not available". */
-const MAY_REINSTATE = /\b(?:may|can|could)\s+(?:(?:still\s+)?(?:apply|ask)\s+(?:to|for)\s+)?(?:reinstate\w*|revive|revival)\b|\b(?:may|can|could)\s+be\s+(?:reinstated|revived)\b|\bapply\s+(?:to\s+reinstate|for\s+(?:its\s+|the\s+)?reinstatement)\b|\breinstatement\s+(?:may\s+(?:still\s+)?be|is|will\s+be)\s+(?:possible|available)\b|(?:^|[.!?]\s+)to\s+reinstate\b/i;
+const MAY_REINSTATE = /\b(?:may|can|could)\s+(?:still\s+)?(?:(?:apply|ask)\s+(?:to|for)\s+)?(?:reinstate\w*|revive|revival)\b|\b(?:may|can|could)\s+(?:still\s+)?be\s+(?:reinstated|revived)\b|\bapply\s+(?:to\s+reinstate|for\s+(?:its\s+|the\s+)?reinstatement)\b|\breinstatement\s+(?:may\s+(?:still\s+)?be|is|will\s+be)\s+(?:possible|available)\b|(?:^|[.!?]\s+)to\s+reinstate\b/i;
 
 /** A word that turns a reinstatement sentence into a refusal. */
-const REFUSAL = /\b(?:no|not|cannot|can't|unable|never|longer)\b/i;
+const REFUSAL = /\b(?:no|not|cannot|can['’]t|unable|never|longer)\b/i;
+/** An opening clause before the main one ("If you have not paid yet, you may still reinstate…"): its own "not" does not
+ * refuse the reinstatement said after its comma (TE2 on #1327). Only a sentence that opens with one of these words. */
+const OPENING_CLAUSE = /^(?:if|when|once|unless|although|though|while|since|as|because|after|given\s+that|even\s+(?:if|though))\b[^,;:]*[,;:]\s*/i;
 
 /** A printed date: "15 August 2026", "15 Aug 2026", "August 15, 2026", "15/08/2026". */
 const DATE = String.raw`(\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`;
@@ -37,7 +42,13 @@ export function lapseNoticeOf(pages: { page: number; text: string }[]): LapseNot
     const sentence = x.replace(/\s+/g, " ").trim(), m = MAY_REINSTATE.exec(sentence);
     // A refusal earlier in the same sentence ("No further reinstatement is possible", "We cannot accept a request to
     // reinstate"): no way back is said. Fails closed (TE2 and Critic on #1327).
-    return !!m && !REFUSAL.test(sentence.slice(0, m.index + m[0].length));
+    if (!m) return false;
+    const opening = OPENING_CLAUSE.exec(sentence);
+    // Said inside the opening clause itself ("While reinstatement may be possible for some plans, this policy cannot…",
+    // "If reinstatement is possible, we will write to you"): a condition or a contrast, never an offer (Critic on #1333).
+    if (opening && m.index < opening[0].length) return false;
+    const upTo = sentence.slice(opening ? opening[0].length : 0, m.index + m[0].length);
+    return !REFUSAL.test(upTo);
   }));
   const lapse = printedPolicyLapse(pages);
   if (lapse?.printed) return { printed: lapse.printed, mayReinstate };
@@ -68,6 +79,23 @@ export function lapseNoticeOf(pages: { page: number; text: string }[]): LapseNot
   return null;
 }
 
+/** "Your policy has been reinstated with effect from 15/10/2026", "the policy was reinstated on 15 October 2026": a fact,
+ * never a condition ("Once your policy has been reinstated, …") or a future ("will be reinstated"). */
+const REINSTATED_ON = new RegExp(String.raw`\b(?:was|has\s+been|had\s+been|is\s+now)\s+reinstated\b(?:\s+(?:with\s+effect\s+from|effective(?:\s+from)?|on|from)\s+` + DATE + ")?", "i");
+
+/** Whether a paper prints the policy reinstated on or after `lapsed` (a printed date): a later letter undoes a lapse notice,
+ * so Home never says a reinstated policy lapsed (TE2 round 139 #2). Only when both dates are read: an undated letter may be
+ * from an earlier lapse, and hiding a real lapse is worse than showing a stale one (Critic on #1338). Pure. */
+export function reinstatedSince(pages: { page: number; text: string }[], lapsed: string): boolean {
+  const lapsedDay = printedDay(lapsed.replace(/\s+/g, " ").trim());
+  return pages.some((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/).some((x) => {
+    const sentence = x.replace(/\s+/g, " ").trim(), m = REINSTATED_ON.exec(sentence);
+    if (!m || CONDITIONAL.test(sentence.slice(0, m.index))) return false;
+    const day = m[1] ? printedDay(m[1].replace(/,/g, "").replace(/\s+/g, " ").trim()) : null;
+    return day != null && lapsedDay != null && day >= lapsedDay;
+  }));
+}
+
 import type { LapseNotice, LapseNoticeDoc } from "@/lib/policies/lapse-notice-line";
 export type { LapseNotice, LapseNoticeDoc };
 
@@ -83,8 +111,26 @@ export async function lapseNoticesFor(accountId: string, familyMemberId: string)
   const pages = await query<{ policy_id: string; page_number: number; text: string }>(
     `SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) AND page_number<=3 ORDER BY page_number`,
     [accountId, docs.rows.map((d) => d.id)]);
-  return docs.rows.flatMap((d) => {
+  const notices = docs.rows.flatMap((d) => {
     const notice = lapseNoticeOf(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text ?? "" })));
     return notice ? [{ ...d, ...notice }] : [];
   });
+  // A later paper of theirs for the same policy (its printed number, and its insurer when both print one) that says it was
+  // reinstated undoes the notice, whatever role it was read as (TE2 round 139 #2: a "Confirmation of Reinstatement" stored
+  // as a schedule beside the lapse notice).
+  const numbers = [...new Set(notices.map((n) => normalizedIdentifier(n.policy_number)).filter(Boolean))];
+  if (!numbers.length) return notices;
+  const others = await query<{ id: string; insurer: string | null; policy_number: string | null }>(
+    `SELECT p.id::text AS id,p.insurer,p.policy_number FROM policies p
+      WHERE p.account_id=$1 AND p.processing_status='ready' AND p.superseded_at IS NULL AND ${activePredicate("p")} AND p.policy_number IS NOT NULL
+        AND EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.family_member_id=$2 AND pm.source<>'scheme_reference_match')
+      ORDER BY p.created_at DESC LIMIT 40`, [accountId, familyMemberId]);
+  const same = others.rows.filter((o) => numbers.includes(normalizedIdentifier(o.policy_number)));
+  if (!same.length) return notices;
+  const otherPages = await query<{ policy_id: string; page_number: number; text: string }>(
+    `SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) AND page_number<=3 ORDER BY page_number`,
+    [accountId, same.map((o) => o.id)]);
+  const sameInsurer = (a: string | null, b: string | null) => !a || !b || a.trim().toLowerCase() === b.trim().toLowerCase();
+  return notices.filter((n) => !same.some((o) => o.id !== n.id && normalizedIdentifier(o.policy_number) === normalizedIdentifier(n.policy_number) && sameInsurer(o.insurer, n.insurer)
+    && reinstatedSince(otherPages.rows.filter((p) => p.policy_id === o.id).map((p) => ({ page: p.page_number, text: p.text ?? "" })), n.printed)));
 }

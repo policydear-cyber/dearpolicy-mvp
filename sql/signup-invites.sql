@@ -5,7 +5,7 @@
 -- entry: a lower-case email address, or "@domain" for every address at that domain (as in DEARPOLICY_INVITED_EMAILS).
 -- A removed entry keeps its row with removed_at set, so the list shows who was removed; adding it again clears it.
 -- added_by_ref is the pseudonymised admin id, never an email. Additive and idempotent; the app works without it
--- (the invites page then says the table isn't set up, and the gate reads only the Vercel list and household invitations).
+-- (the first invite added in /admin/invites creates it; until then the gate reads only the Vercel list and household invitations).
 CREATE TABLE IF NOT EXISTS signup_invites (
   entry text PRIMARY KEY CHECK (entry = lower(entry) AND entry ~ '^([^\s@,;]+)?@[^\s@,;]+\.[^\s@,;]+$'),
   added_at timestamptz NOT NULL DEFAULT now(),

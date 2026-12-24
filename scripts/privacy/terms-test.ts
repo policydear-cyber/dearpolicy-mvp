@@ -35,7 +35,7 @@ t("the law, the operator and the contact stay To confirm while unpublished", () 
 });
 t("linked from the footer, sign-up and sign-in only once published; Contact only with its address", () => {
   assert.match(shell, /\{PRIVACY_NOTICE_FINAL && <>[\s\S]{0,300}href="\/privacy"[\s\S]{0,200}href="\/terms"[\s\S]{0,120}\{CONTACT_EMAIL && <>[\s\S]{0,200}mailto:\$\{CONTACT_EMAIL\}/);
-  assert.match(readFileSync("app/signup/page.tsx", "utf8"), /\{PRIVACY_NOTICE_FINAL \? \([\s\S]{0,200}href="\/terms"/);
+  assert.match(readFileSync("app/signup/signup-view.tsx", "utf8"), /\{PRIVACY_NOTICE_FINAL \? \([\s\S]{0,200}href="\/terms"/);
   assert.match(readFileSync("app/login/page.tsx", "utf8"), /\{PRIVACY_NOTICE_FINAL \? \([\s\S]{0,200}href="\/terms"/);
   if (!PRIVACY_NOTICE_FINAL) assert.equal(CONTACT_EMAIL === null || typeof CONTACT_EMAIL === "string", true);
 });

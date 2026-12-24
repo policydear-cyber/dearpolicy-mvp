@@ -7,7 +7,7 @@ import { createDbRateLimiter } from "@/lib/http/db-rate-limit";
 import { safeInviteNext } from "@/lib/auth/invite-return";
 import { parseHouseholdCurrencySetting } from "@/lib/documents/household-currency-options";
 import { callerIp, TURNSTILE_FAILED_MESSAGE, turnstilePasses } from "@/lib/security/turnstile";
-import { CONFIRM_EMAIL_MESSAGE, signupMode, SIGNUP_CLOSED_MESSAGE, SignupClosedError } from "@/lib/auth/signup-gate";
+import { CONFIRM_EMAIL_MESSAGE, SIGNUP_CLOSED_MESSAGE, SignupClosedError } from "@/lib/auth/signup-gate";
 
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "public" as const;
@@ -49,9 +49,8 @@ export async function POST(request: Request) {
 
   // Invite-only sign-up (lib/auth/signup-gate.ts): checked before any account is made, so a person who is not invited
   // gets no account at all. Any error while checking is a no.
-  if (signupMode() === "invite") {
-    if (!(await invitedToSignUp(email).catch(() => false))) return NextResponse.json({ error: SIGNUP_CLOSED_MESSAGE }, { status: 403 });
-  }
+  // The mode (the admin console's switch, else DEARPOLICY_SIGNUP_MODE) is read inside that check; open mode is a yes.
+  if (!(await invitedToSignUp(email).catch(() => false))) return NextResponse.json({ error: SIGNUP_CLOSED_MESSAGE }, { status: 403 });
 
   const origin = new URL(request.url).origin;
   // An invited person signing up from the invitation link comes back to its join page after confirming their email.

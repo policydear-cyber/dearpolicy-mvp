@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { documentTodoHere, householdTodosHere, unclaimedOnHome } from "@/lib/home/unclaimed-here";
+import { waitingForPerson } from "@/lib/home/waiting-for-person";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -28,6 +29,17 @@ test("U4 the opening person follows Family's rule: an owner with nothing opens o
   assert.deepEqual(unclaimedOnHome([photo], fam, "s"), [photo]);
   assert.deepEqual(unclaimedOnHome([photo], fam, "o"), []);
   assert.deepEqual(unclaimedOnHome([photo], fam, null), [photo], "no person shown: all of them");
+});
+test("U6 a brochure or benefit illustration is never asked about on Home: it may be for a plan never bought", () => {
+  const brochure = { id: "b1", upload_choice: null, document_role: "brochure" };
+  const illustration = { id: "b2", upload_choice: "s", document_role: "policy_illustration" };
+  const schedule = { id: "b3", upload_choice: null, document_role: "personal_schedule" };
+  const unread = { id: "b4", upload_choice: null, document_role: null };
+  assert.deepEqual(unclaimedOnHome([brochure, illustration, schedule, unread], family, "o"), [schedule, unread]);
+  assert.deepEqual(unclaimedOnHome([illustration], family, "s"), [], "not on the person it was chosen for either");
+  assert.deepEqual(unclaimedOnHome([brochure, schedule], family, "c", true), [schedule], "nor on an empty person's Home");
+  assert.deepEqual(unclaimedOnHome([brochure, schedule], family, null), [schedule], "nor with no person shown");
+  assert.equal(waitingForPerson([brochure, illustration, schedule], "s", family), 1, "an empty Home doesn't count it as waiting");
 });
 test("U5 Home draws the panel from the filtered list", () => {
   const page = readFileSync("app/page.tsx", "utf8");

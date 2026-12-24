@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { noPremiumConfirmedLine, notReadWords } from "@/components/unread-uploads";
-import { noPremiumInDocumentsLine, readButNoDatesLine } from "@/lib/format/read-no-dates";
+import { laterPremiumOnlyLine, noPremiumInDocumentsLine, readButNoDatesLine } from "@/lib/format/read-no-dates";
 import { CORRESPONDENCE_ROLES, NO_PREMIUM_ROLES, PAYMENT_PAPER_ROLES, REFERENCE_PAPER_ROLES, mayPrintPolicyDates, mayPrintPremium } from "@/lib/documents/paper-kinds";
 import { NON_COVER_ROLES, PAYMENT_ROLES } from "@/lib/documents/messy";
 
@@ -16,6 +16,12 @@ async function test(name: string, fn: () => void | Promise<void>) {
 }
 
 async function main() {
+  await test("Premiums: a person whose only premium on file starts after today is told no current one was found (TE2 round 138 #1)", () => {
+    assert.equal(laterPremiumOnlyLine("Wren"), "No current premium could be confirmed in Wren’s documents.");
+    const page = readFileSync("app/records/page.tsx", "utf8");
+    assert.ok(page.includes("const laterOnly=leftOutOnly&&p.laterOnly===true;"), "only when every premium left out starts later");
+    assert.ok(page.includes('{laterOnly&&<p className="note premium-cost-line" data-testid="premium-later-only">{laterPremiumOnlyLine(person.display_name)}</p>}'));
+  });
   await test("Premiums: read documents with no confirmed premium, alone and beside unread uploads", () => {
     assert.equal(noPremiumConfirmedLine(4, 0, false), "No premium could be confirmed in the 4 documents read so far.");
     assert.equal(noPremiumConfirmedLine(1, 0, true), "No premium could be confirmed in the document read so far.");
