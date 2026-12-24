@@ -1,13 +1,14 @@
 /**
  * The admin console's "Site settings" page (/admin/settings): how the site is switched right now, in plain words, with
- * the Vercel setting that changes each one. Read-only: settings live in Vercel, and a change there needs a redeploy.
+ * the Vercel setting that changes each one. Sign-up mode is switched right here (lib/admin/site-switches.ts); the rest
+ * live in Vercel, and a change there needs a redeploy.
  *
  * Every status is worked out by the same functions the app itself uses, so the page can't disagree with what the site
  * does. A secret's value is never read or shown: only names, on/off, counts and, for the two allow-lists, the addresses.
  */
 import { randomUUID } from "node:crypto";
 import { adminEmails } from "@/lib/admin/access";
-import { invitedEntries, signupMode } from "@/lib/auth/signup-gate";
+import { invitedEntries, signupMode, type SignupMode, type SignupModeSource } from "@/lib/auth/signup-gate";
 import { billingConfig } from "@/lib/billing/stripe";
 import { planLimitsEnforced } from "@/lib/billing/household-plan";
 import { figureCheckMode } from "@/lib/benefit-table/guard-flag";
@@ -32,6 +33,8 @@ export type SettingRow = {
   settings: string[];
   /** Addresses on an allow-list, when the row has one. */
   list?: string[];
+  /** A switch the page offers in place, when the row has one. */
+  control?: { kind: "signup"; mode: SignupMode };
 };
 export type SettingGroup = { id: string; title: string; rows: SettingRow[] };
 export type LiveVersion = { commit: string | null; message: string | null; environment: string | null; branch: string | null };
@@ -49,8 +52,10 @@ export function liveVersion(env: Env = process.env): LiveVersion {
   };
 }
 
-export function siteSettings(env: Env = process.env): SettingGroup[] {
-  const mode = signupMode(env);
+/** `signup` is the mode in force (lib/auth/current-signup-mode.ts); without it only the Vercel setting is read. */
+export function siteSettings(env: Env = process.env, signup?: { mode: SignupMode; source: SignupModeSource }): SettingGroup[] {
+  const mode = signup?.mode ?? signupMode(env);
+  const setHere = signup?.source === "admin";
   const invited = invitedEntries(env);
   const admins = [...adminEmails(env)].sort();
   const payments = billingConfig(env) != null;
@@ -70,8 +75,9 @@ export function siteSettings(env: Env = process.env): SettingGroup[] {
           meaning: mode === "invite"
             ? "Only invited email addresses can create an account. People already in a household are not affected."
             : "Anyone with an email address can create an account and upload documents.",
-          change: mode === "invite" ? "To open sign-up to everyone, delete DEARPOLICY_SIGNUP_MODE in Vercel, then redeploy." : "To make it invite only, set DEARPOLICY_SIGNUP_MODE to invite in Vercel, then redeploy. Add people on the Invites page first.",
-          settings: ["DEARPOLICY_SIGNUP_MODE"],
+          change: (mode === "invite" ? "Use the switch below. It takes effect at once, with no redeploy." : "Use the switch below. It takes effect at once, with no redeploy. Invite people on the Invites page first.")
+            + (setHere ? " The Vercel setting DEARPOLICY_SIGNUP_MODE is ignored now that this switch has been used." : " Until you use it, the Vercel setting DEARPOLICY_SIGNUP_MODE decides."),
+          settings: ["DEARPOLICY_SIGNUP_MODE"], control: { kind: "signup", mode },
         },
         {
           id: "invited", label: "Invited in Vercel", tone: "neutral",

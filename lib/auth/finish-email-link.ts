@@ -6,7 +6,8 @@
 import type { User } from "@supabase/supabase-js";
 import { safeInviteNext } from "@/lib/auth/invite-return";
 import { ensureDefaultHousehold } from "@/lib/household/repo";
-import { secureFirstProof, signupMode, SignupClosedError, type ProofAuth } from "@/lib/auth/signup-gate";
+import { secureFirstProof, SignupClosedError, type ProofAuth } from "@/lib/auth/signup-gate";
+import { currentSignupMode } from "@/lib/auth/current-signup-mode";
 
 type LinkAuth = ProofAuth & { signOut(options?: { scope?: "global" | "local" | "others" }): Promise<{ error: unknown }> };
 
@@ -16,19 +17,21 @@ export async function finishEmailLink(auth: LinkAuth, user: User, next: string, 
   // accounts have no household yet).
   // Invite-only sign-up (lib/auth/signup-gate.ts): opening the link proves the person can read mail sent to this
   // address. Before a household is made for it, any password set before this proof is replaced and every other session
-  // signed out (someone may have pre-registered the address), and the owner then sets their own password.
-  const inviteOnly = signupMode() === "invite";
+  // signed out (someone may have pre-registered the address), and the owner then sets their own password. Whether that
+  // runs is decided by the gate itself, inside the household transaction (beforeInviteOnlyCreate), so the admin
+  // console's stored switch counts exactly as it does for the gate.
   let made = false;
+  let proofTried = false;
   try {
     await ensureDefaultHousehold(user.id, `${(user.email ?? "my").split("@")[0]}'s household`, undefined, {
       email: user.email,
       emailProven: true,
-      beforeCreate: inviteOnly ? async () => { await secureFirstProof(auth); made = true; } : undefined,
+      beforeInviteOnlyCreate: async () => { proofTried = true; await secureFirstProof(auth); made = true; },
     });
   } catch (e) {
     await auth.signOut().catch(() => {});
     if (e instanceof SignupClosedError) return "/login?error=invite_only";
-    if (inviteOnly) return "/login?error=invalid_or_expired_link";
+    if (proofTried || (await currentSignupMode().catch(() => null))?.mode !== "open") return "/login?error=invalid_or_expired_link";
     throw e;
   }
 

@@ -63,7 +63,7 @@ test("sign-in, sign-up, the emailed link and the first password all keep the inv
   // After sign-in the existing same-site `next` handling returns to /invite?token=... (unchanged).
   assert.match(login, /window\.location\.assign\(sameSitePath\(params\.get\("next"\)\)/);
   const page = read("app/signup/page.tsx"), form = read("app/signup/SignupForm.tsx");
-  assert.doesNotMatch(page, /searchParams/, "the page stays synchronous; the form reads the address itself");
+  assert.doesNotMatch(page, /searchParams/, "the page reads no searchParams; the form reads the address itself");
   assert.match(form, /setInviteNext\(safeInviteNext\(new URLSearchParams\(window\.location\.search\)\.get\("next"\)\)\)/);
   assert.match(form, /\.\.\.\(inviteNext \? \{ next: inviteNext \} : \{\}\)/);
   assert.match(form, /window\.location\.assign\(inviteNext \?\? "\/"\)/);
