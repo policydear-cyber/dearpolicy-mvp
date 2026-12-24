@@ -202,6 +202,41 @@ const CERTIFICATE_TITLE = /certificate of (?:group )?insurance\b/;
 const ENDORSEMENT_NUMBER = /\bendorsement\s+(?:no\.?|number)\s*\d/;
 const ENDORSEMENT_TITLE = /\bendorsement\s+(?:no\.?|number)\s*\d|^(?:policy\s+)?endorsement\b|\bpolicy alteration\b|\balteration (?:of|to) (?:the )?policy\b|\bpolicy amendment\b|\bamendment to (?:the )?policy\b/;
 
+/** The line that titles a page as a brochure, and the plan it names: "Product Brochure - Bloom Maternity Plan",
+ * "Bloom Maternity Plan Brochure", "BLOOM MATERNITY PLAN | PRODUCT BROCHURE" (TE2 round 140 #1). Only a short line among the
+ * first three that IS the title: "brochure" opens it (alone or before a dash, colon or bar) or ends it; a sentence that
+ * mentions one ("see the product brochure", "read with the Product Brochure", "Product Brochure and Policy Wording") never
+ * titles the page (Critic on PR 1343). */
+export function brochureTitle(text: string): { name: string | null } | null {
+  const lines = String(text ?? "").split("\n").map((l) => l.trim().replace(/\s+/g, " ")).filter(Boolean).slice(0, 3);
+  for (const line of lines) {
+    if (line.split(" ").length > 8 || /^(?:see|read|refer|please|attach|our|this|the|for|a)\b/i.test(line)) continue;
+    const lead = line.match(/^(?:product\s+|sales\s+)?brochure(?:\s*[-–—:|]\s*(.+))?$/i);
+    const tail = lead ? null : line.match(/^(.+?)\s*(?:[-–—:|]\s*)?(?:product\s+|sales\s+)?brochure$/i);
+    if (!lead && !tail) continue;
+    return { name: plausiblePlanName((lead?.[1] ?? tail?.[1] ?? "").trim().replace(/[.:;,|]+$/, "")) };
+  }
+  return null;
+}
+/** A plan name only when it has a word of its own: not only generic words, a year or a sentence (Critic on PR 1343:
+ * "Product", "Plan", "Terms and Conditions", "Premium Rates", "Singapore 2026" are no plan's name). Doubt gives null. */
+const GENERIC_NAME_WORD = /^(?:product|products|sales|plan|plans|terms|and|&|conditions|premium|premiums|rates?|benefits?|please|see|read|this|policy|wording|insurance|the|of|for|our|your|a|an|singapore|malaysia|hong|kong|guide|information|info|summary|overview|edition|version|update[sd]?)$/i;
+function plausiblePlanName(name: string): string | null {
+  // A title's words are capitalised; a sentence ("see the policy wording for full terms") is no name.
+  if (!name || !/^[\p{Lu}\d]/u.test(name) || /^(?:see|please|read|refer|for|the|this|our|your)\b/i.test(name) || /\bbrochure\b/i.test(name) || name.split(" ").length > 8) return null;
+  const own = name.split(/[\s\-–—/]+/).filter((w) => /^\p{L}[\p{L}'’.]{2,}$/u.test(w) && !GENERIC_NAME_WORD.test(w));
+  return own.length ? name : null;
+}
+/** A brochure titled as one is a brochure, though it points to "the policy wording for the full terms and conditions"
+ * (TE2 round 140 #1: filed as the wording). Never a page that prints a schedule, a certificate, a numbered policy or
+ * certificate, an insured person with a value, or a wording's definitions and general exclusions; a field printed with no
+ * value ("Policy Number: None", "Life assured: N/A") is no one's particulars. Lower-cased text. */
+const BROCHURE_NEVER_OVER = new Set<string>(["personal_schedule", "certificate", "endorsement", "policy_wording", "premium_receipt", "renewal_statement", "annual_statement", "claim_form", "benefit_guide", "product_summary", "policy_illustration", "welcome_letter"]);
+export function brochureTitled(text: string): boolean {
+  return brochureTitle(text) != null && !BROCHURE_VETO.test(String(text ?? "").toLowerCase());
+}
+const BROCHURE_VETO = /policy schedule|certificate of (?:group )?insurance|particulars of (?:the )?insured|^[ \t]*(?:\d+[.)]?[ \t]*)?(?:definitions|general exclusions)[ \t]*$|(?:life assured|insured person|insured name|name of (?:the )?insured|insured|policyholder|policy owner)[ \t]*:[ \t]*(?!none\b|n\/?a\b|nil\b|tba\b|tbc\b|to be\b|not\b|[-_.]*$)\S|(?:policy|certificate|member(?:ship)?)\s+(?:no\.?|number)\s*[:#]?[ \t]*[a-z]{0,6}[-\/ ]?\d/m;
+
 export function printedDocumentRole(pages: PdfPage[]): PolicyExtraction["documentRole"] | null {
   const correspondence = correspondenceRole(pages);
   if (correspondence) return correspondence;
@@ -251,6 +286,9 @@ export function deterministicDocumentRole(pages: PdfPage[], modelRole: PolicyExt
   // person's name is a schedule (personalDocumentTitle, above).
   const summary = summaryTitle(pages);
   if (summary) return summary;
+  // A page titled as a brochure is one, unless the reader took it for a personal paper or a wording: a title never
+  // overrides those (Critic on PR 1343).
+  if (!(modelRole && BROCHURE_NEVER_OVER.has(modelRole)) && brochureTitled(fullText(pages, 1))) return "brochure" as const;
   // A wording whose own heading says so ("Policy Provisions 保單條款") is the wording, though its clauses name "the person
   // named in the Policy Schedule"; a schedule mentioned only from inside a sentence names another document (TE2 on PR 1107).
   if (wordingTitled(fullText(pages, 1).split(/\n/).slice(0, 8), fullText(pages).split(/\n/)) && !printsParticulars(fullText(pages))) return "policy_wording" as const;

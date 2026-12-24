@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { uploadedFor, uploadedForName, uploadedForSomeoneElse } from "@/lib/policies/uploaded-for";
+import { offersOneTapApply, uploadedFor, uploadedForName, uploadedForSomeoneElse } from "@/lib/policies/uploaded-for";
 
 let passed = 0;
 function t(name: string, fn: () => void) { fn(); passed++; console.log("  ok  " + name); }
@@ -22,7 +22,7 @@ t("no offer once anyone is linked, for a 'Not sure' upload, or for someone no lo
 });
 t("Documents: the nobody-yet line names the upload choice and has a one-tap apply for the owner only", () => {
   const page = readFileSync("app/policies/page.tsx", "utf8");
-  assert.match(page, /const chosen = linked \? null : uploadedFor\(/);
+  assert.match(page, /const chosen = linked \|\| !offersOneTapApply\(policy\.document_role\) \? null : uploadedFor\(/);
   assert.match(page, /uploaded for \{chosen\.display_name\}/);
   assert.match(page, /\{!readOnly && chosen && <button[^>]*onClick=\{\(\) => toggle\(chosen\)\}>Apply to \{chosen\.display_name\}<\/button>\}/);
 });
@@ -51,5 +51,12 @@ t("Home: a nameless locked PDF on another person's Home says whom it was uploade
   // TE2 round 128 #4: a nameless document that couldn't be read says whom it was uploaded for too, not "your documents".
   assert.match(att, /const failedFor = failed\.length === 1 \? uploadedForName\(failed\[0\], family\) : null;/);
   assert.match(att, /failedFor \? `One document uploaded for \$\{failedFor\} couldn’t be read` : `One of \$\{canManage/);
+});
+t("a brochure or a benefit illustration gets no one-tap apply on Documents (TE2 round 140 #4); a wording still does", () => {
+  assert.equal(offersOneTapApply("brochure"), false);
+  assert.equal(offersOneTapApply("policy_illustration"), false);
+  for (const role of ["policy_wording", "product_summary", "benefit_guide", null]) assert.equal(offersOneTapApply(role), true, String(role));
+  const page = readFileSync("app/policies/page.tsx", "utf8");
+  assert.match(page, /const chosen = linked \|\| !offersOneTapApply\(policy\.document_role\) \? null : uploadedFor\(/);
 });
 console.log(`uploaded for: ${passed} passed`);

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { structuredCompletion } from "./llm";
 import type { PdfPage } from "@/lib/documents/pdf";
 import { UNTRUSTED_DOCUMENT_NOTICE, cachedReading, delimitDocument, readingModelIdentity } from "@/lib/documents/evidence";
-import { deterministicDocumentRole, personalDocumentTitle } from "@/lib/documents/intelligence";
+import { brochureTitle, brochureTitled, deterministicDocumentRole, personalDocumentTitle } from "@/lib/documents/intelligence";
 import { correspondenceRole } from "@/lib/documents/messy";
 import { letterheadInsurer } from "@/lib/documents/fact-check";
 
@@ -55,8 +55,11 @@ const REFERENCE_ROLE_PATTERNS: Array<{ role: NonNullable<PolicyExtraction["docum
   { role: "product_summary", test: (text) => /product summar(?:y|ies)/i.test(text) && /refer to (?:your )?certificate of insurance/i.test(text) },
   { role: "benefit_guide", test: (text) => /certificate of insurance\s*part\s*2|part\s*2\s*[:\-]?\s*(?:highlights|benefit)|highlights of cover/i.test(text) },
   { role: "benefit_guide", test: (text) => /benefit summary/i.test(text) && /(?:part\s*1|certificate|specific policy|sum insured)/i.test(text) },
+  // A brochure titled as one near its top is a brochure, though it points to "the policy wording for the full terms and
+  // conditions" (TE2 round 140 #1: "Product Brochure - Bloom Maternity Plan" was filed as the wording). Only a title: the
+  // word anywhere in the text ("see the product brochure") skipped the reader for a person's own schedule (Critic on PR 1343).
+  { role: "brochure", test: (text) => brochureTitled(text) },
   { role: "policy_wording", test: (text) => /policy wording|terms and conditions/i.test(text) && !/particulars of insured|certificate of insurance|policy schedule/i.test(text) },
-  { role: "brochure", test: (text) => /brochure|product brochure/i.test(text) && !/policy schedule|certificate of insurance/i.test(text) },
 ];
 
 function firstPagesText(pages: PdfPage[], count = 8) {
@@ -202,11 +205,17 @@ export function buildCodeOnlyExtraction(pages: PdfPage[]): PolicyExtraction {
   });
 }
 
+/** The plan a brochure names in its own title line: "Product Brochure - Bloom Maternity Plan", "Bloom Maternity Plan
+ * Brochure" or "Bloom Maternity Plan: Product Brochure" (TE2 round 140 #1: the card was titled from the file name). */
+export function brochureProductName(text: string): string | null {
+  return brochureTitle(text)?.name ?? null;
+}
+
 export function buildDeterministicReferenceExtraction(pages: PdfPage[], role: NonNullable<PolicyExtraction["documentRole"]>): PolicyExtraction {
   const text = pages.map((p) => p.text).join("\n");
-  const productName = inferProductName(text);
+  const productName = inferProductName(text) ?? (role === "brochure" ? brochureProductName(text) : null);
   return PolicyExtractionSchema.parse({
-    documentType: role === "product_summary" ? "Product Summary" : role === "benefit_guide" ? "Benefit Summary / Guide" : role === "policy_wording" ? "Policy Wording" : "Reference Document",
+    documentType: role === "product_summary" ? "Product Summary" : role === "benefit_guide" ? "Benefit Summary / Guide" : role === "policy_wording" ? "Policy Wording" : role === "brochure" ? "Product Brochure" : "Reference Document",
     documentRole: role,
     documentNotes: ["DearPolicy classified this as a generic reference document without using the local chat model.", "Generic reference documents do not establish personal policy ownership."],
     insurer: printedInsurer(pages),
