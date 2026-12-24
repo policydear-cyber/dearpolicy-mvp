@@ -10,7 +10,7 @@
  */
 import { PAYMENT_ROLES } from "@/lib/documents/messy";
 
-export type PremiumSourceKind = "policy_schedule" | "certificate" | "endorsement" | "renewal_notice" | "payment_record";
+export type PremiumSourceKind = "policy_schedule" | "certificate" | "endorsement" | "renewal_notice" | "annual_statement" | "payment_record";
 
 /** Roles of a household's own personalised policy document that print its premium. */
 const SCHEDULE_ROLES: ReadonlySet<string> = new Set(["personal_schedule", "certificate"]);
@@ -30,6 +30,10 @@ export function premiumSourceKind(item: { fromTable?: boolean | null; source_rol
   if (item.fromTable === true) return "policy_schedule";
   if (SCHEDULE_ROLES.has(role)) return "policy_schedule";
   if (PAYMENT_ROLES.has(role) && (item.payment_date || item.period_start || item.period_end)) return "payment_record";
+  // An annual statement that prints the premium without a payment date or period (an investment-linked plan's yearly
+  // statement: "Regular premium S$300 monthly") is named as one, so the household can find the paper (TE2 round 146 #5:
+  // "From your documents" beside "From the policy schedule"). One that records a payment stays a payment record, above.
+  if (role === "annual_statement") return "annual_statement";
   return null;
 }
 
@@ -38,9 +42,10 @@ const NAMES: Record<PremiumSourceKind, [string, string]> = {
   certificate: ["certificate", "certificates"],
   endorsement: ["endorsement", "endorsements"],
   renewal_notice: ["renewal notice", "renewal notices"],
+  annual_statement: ["annual statement", "annual statements"],
   payment_record: ["payment record", "payment records"],
 };
-const ORDER: PremiumSourceKind[] = ["policy_schedule", "certificate", "endorsement", "renewal_notice", "payment_record"];
+const ORDER: PremiumSourceKind[] = ["policy_schedule", "certificate", "endorsement", "renewal_notice", "annual_statement", "payment_record"];
 const NEUTRAL = "from your documents";
 
 /** "from your policy schedules", "from your payment record", "from your policy schedules and payment records"; any kind
@@ -54,7 +59,7 @@ export function premiumSourceCaption(kinds: ReadonlyArray<string | null | undefi
   return parts.length ? "from your " + parts.join(" and ") : NEUTRAL;
 }
 
-const ROW: Record<PremiumSourceKind, string> = { policy_schedule: "From the policy schedule", certificate: "From the certificate", endorsement: "From the endorsement", renewal_notice: "From the renewal notice", payment_record: "From a payment record" };
+const ROW: Record<PremiumSourceKind, string> = { policy_schedule: "From the policy schedule", certificate: "From the certificate", endorsement: "From the endorsement", renewal_notice: "From the renewal notice", payment_record: "From a payment record", annual_statement: "From the annual statement" };
 
 /** The line under one premium, the same on Home and Payments: where it was read, its insurer and any detail the summary
  * adds (a MediSave split, a rider). Whether a premium also covers other people is said once, by name, in the person's own

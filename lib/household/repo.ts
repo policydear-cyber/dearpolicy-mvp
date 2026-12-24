@@ -18,6 +18,8 @@ import { createUserSupabaseClient, withServiceTransaction, type ScopedDbClient }
 import { isUuid } from "@/lib/db/client";
 import { enqueueStoragePurge, householdStorageKeys, purgeSoon, type PurgeItem } from "@/lib/storage/purge";
 import { householdDecision, SignupClosedError } from "@/lib/auth/signup-gate";
+import { defaultMembership } from "@/lib/household/default-household";
+import { activePredicate } from "@/lib/lifecycle/scopes";
 
 export class ForbiddenError extends Error {}
 export class NotFoundError extends Error {}
@@ -43,9 +45,11 @@ export async function listMemberships(userId: string, poolOverride?: Pick<Pool, 
 /** Resolves the household id a request should operate against: the
  * requested id if the caller is genuinely still a member of it (checked via
  * the RLS-enforced client, so a stale/forged cookie can't grant access to a
- * household the caller was removed from), otherwise the caller's
- * oldest/first membership, otherwise null (no household yet). Never trusts
- * a client-supplied household id without this membership check. */
+ * household the caller was removed from), otherwise one of the caller's own
+ * memberships chosen by lib/household/default-household.ts (the one with
+ * something on file, so an invited member is not dropped into their own
+ * empty household on a new device), otherwise null (no household yet).
+ * Never trusts a client-supplied household id without this membership check. */
 export async function resolveActiveHouseholdId(userId: string, requestedHouseholdId: string | null, poolOverride?: Pick<Pool, "connect">): Promise<string | null> {
   return (await resolveActiveMembership(userId, requestedHouseholdId, poolOverride))?.householdId ?? null;
 }
@@ -54,7 +58,25 @@ export async function resolveActiveHouseholdId(userId: string, requestedHousehol
 export async function resolveActiveMembership(userId: string, requestedHouseholdId: string | null, poolOverride?: Pick<Pool, "connect">): Promise<Membership | null> {
   const memberships = await listMemberships(userId, poolOverride);
   if (memberships.length === 0) return null;
-  return (requestedHouseholdId ? memberships.find((m) => m.householdId === requestedHouseholdId) : undefined) ?? memberships[0];
+  const requested = requestedHouseholdId ? memberships.find((m) => m.householdId === requestedHouseholdId) : undefined;
+  if (requested || memberships.length === 1) return requested ?? memberships[0];
+  // More than one household and none remembered: one extra read, only in this case. If it fails, the oldest, as before.
+  const withContent = await householdsWithContent(userId, memberships.map((m) => m.householdId), poolOverride).catch(() => new Set<string>());
+  return defaultMembership(memberships, withContent);
+}
+
+/** Which of the caller's households hold a person or a document. Read through the RLS-enforced client, so a household the
+ * caller is not a member of can never count. */
+async function householdsWithContent(userId: string, householdIds: string[], poolOverride?: Pick<Pool, "connect">): Promise<Set<string>> {
+  return createUserSupabaseClient(userId, async (client) => {
+    const { rows } = await client.query<{ id: string }>(
+      `select h.id from unnest($1::uuid[]) as h(id)
+        where exists (select 1 from family_members f where f.account_id = h.id and ${activePredicate("f")})
+           or exists (select 1 from policies p where p.account_id = h.id and ${activePredicate("p")})`,
+      [householdIds],
+    );
+    return new Set(rows.map((r) => r.id));
+  }, poolOverride);
 }
 
 /** Guards an owner-only action (household export, invitations, rename/
