@@ -152,10 +152,15 @@ export function formFieldItems(annotations: unknown[], printed: readonly Printed
     const size = Math.min(Math.max(a.defaultAppearanceData?.fontSize || (lines.length > 1 ? 10 : height * 0.6), 4), 14);
     const guess = y1 + (height - size) / 2 + size * 0.2;
     // The line the box stands on: page text whose own line runs through the box (its label, the next column), also when
-    // the box starts a little above that line's foot. A box turned on its side, or taller than wide, runs up the page:
+    // the box starts a little above that line's foot. A box taller than wide runs up the page:
     // no line of the page is its line, and it keeps its own place (Test engineer: a turned table lost four amounts).
-    const sideways = ((a.rotation ?? 0) % 180 + 180) % 180 !== 0 || height > x2 - x1;
-    const beside = lines.length === 1 && !sideways ? words.filter((t) => t.y >= y1 - size * 0.7 && t.y <= y2 - size * 0.3).sort((p, q) => Math.abs(p.y - guess) - Math.abs(q.y - guess))[0] : undefined;
+    // Only the box's shape says so: a box marked as turned but lying along the line still stands on its label's line
+    // (Test engineer: marked /R 90 beside "Sum Assured:", its value left the label).
+    const sideways = height > x2 - x1;
+    const nearest = (low: number) => words.filter((t) => t.y >= low && t.y <= y2 - size * 0.3).sort((p, q) => Math.abs(p.y - guess) - Math.abs(q.y - guess))[0];
+    // A line that runs through the box comes first; one just under the box's foot only when none does, so on a tightly
+    // set page a value is never moved to the row below.
+    const beside = lines.length === 1 && !sideways ? nearest(y1 - 1) ?? nearest(y1 - size * 0.7) : undefined;
     lines.forEach((text, index) => {
       const y = lines.length > 1 ? y2 - size * 1.2 * (index + 1) : beside ? beside.y : guess;
       out.push({ text, stored: [1, 0, 0, 1, lines.length > 1 ? x1 + 2 : afterHint, y], w: Math.min(x2 - x1, text.length * size * 0.5) });

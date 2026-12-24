@@ -197,11 +197,14 @@ async function main() {
     const w = { subtype: "Widget", fieldType: "Tx", fieldValue: "S$300,000", rect: [280, 502, 500, 516], defaultAppearanceData: { fontSize: 9 } };
     assert.equal(formFieldItems([w], [{ x: 72, y: 500, w: 80, text: "TPD Benefit:" }, { x: 72, y: 524, w: 80, text: "Death Benefit:" }])[0].stored[5], 500);
     const tall = { subtype: "Widget", fieldType: "Tx", fieldValue: "S$30.00", rect: [100, 300, 116, 420] };
-    const turned = { subtype: "Widget", fieldType: "Tx", fieldValue: "S$30.00", rect: [100, 500, 300, 518], rotation: 90 };
-    for (const field of [tall, turned]) {
-      const alone = formFieldItems([field])[0].stored[5];
-      assert.equal(formFieldItems([field], [{ x: 40, y: field.rect[1] + 3, w: 40, text: "Premium" }])[0].stored[5], alone);
-    }
+    const alone = formFieldItems([tall])[0].stored[5];
+    assert.equal(formFieldItems([tall], [{ x: 40, y: 303, w: 40, text: "Premium" }])[0].stored[5], alone);
+    // A box marked as turned but lying along the line stands on its label's line like any other (TE2 on #1361).
+    const turned = { subtype: "Widget", fieldType: "Tx", fieldValue: "S$640,000", rect: [100, 500, 300, 518], rotation: 90 };
+    assert.equal(formFieldItems([turned], [{ x: 40, y: 504, w: 50, text: "Sum Assured:" }])[0].stored[5], 504);
+    // A line through the box comes before one just under its foot.
+    const tight = { subtype: "Widget", fieldType: "Tx", fieldValue: "100000.50", rect: [100, 500, 300, 508] };
+    assert.equal(formFieldItems([tight], [{ x: 40, y: 502, w: 30, text: "L001" }, { x: 40, y: 497.5, w: 30, text: "L002" }])[0].stored[5], 502);
   });
   await test("T5 a field too small to show, a field shown in another form than stored, and a line break in a one-line box (TE on #1361 F5, F7, F9)", () => {
     const w = (extra: Record<string, unknown>) => ({ subtype: "Widget", fieldType: "Tx", fieldValue: "S$999,010", rect: [100, 500, 300, 518], ...extra });
