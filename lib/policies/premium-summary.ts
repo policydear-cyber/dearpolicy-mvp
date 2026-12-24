@@ -52,7 +52,10 @@ export type PremiumRecordRow = { id: string; policy_id: string | null; family_me
   source_page?: number | null;
   /** Another family member the document prints as its policy owner (premium-owner.ts): "Paid by X" under the row. */
   /** Under the row: "Policy owner: X", or "Paid by X" where the document labels X the payer (lib/policies/premium-owner.ts). */
-  paidBy?: string | null };
+  paidBy?: string | null;
+  /** Under the row: "Deducted from salary. The employer pays the rest.", as the premium's own document prints it
+   * (lib/policies/premium-salary-share.ts). */
+  salaryShare?: string | null };
 export type PremiumItem = Omit<PremiumRecordRow, "amount" | "currency"> & { amount: number; currency: string; shared: boolean;
   /** Round 16: the record states its currency (false: `currency` is only this summary's display default, never a fact to total or show). */
   currencyStated: boolean;

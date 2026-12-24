@@ -307,6 +307,8 @@ jobs:
         run: npm run policies:lifetime-term-test
       - name: Premiums say who pays when the document prints another family member as owner
         run: npm run policies:premium-paid-by-test
+      - name: Premiums say a group plan premium is the employee share deducted from salary only as its certificate prints (round 144)
+        run: npm run policies:salary-share-test
       - name: A policy printing no end date but its own lapse says so on Home and Life stages
         run: npm run policies:lapsed-policy-date-test
       - name: A partial copy is not told its end date is not printed

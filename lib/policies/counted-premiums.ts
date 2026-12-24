@@ -6,6 +6,7 @@
  * record does not state its currency is listed but left out of every total, with a note naming it. No model call.
  */
 import { STILL_READING } from "@/lib/benefit-table/person-reading";
+import { premiumSalaryShares } from "@/lib/policies/premium-salary-share";
 import { premiumPaidBy } from "@/lib/policies/premium-owner";
 import { firstFourAndMore, summarisePremiums, type PremiumItem, type PremiumSummaryMemo, type TablePremiumCover } from "@/lib/policies/premium-summary";
 import { singaporeDay } from "@/lib/benefit-table/dates";
@@ -69,8 +70,16 @@ export async function countedPremiums(accountId: string, member: ClaimPerson, ta
   // Who pays, when the document prints another family member as its policy owner (TE2 round 98 #3); a failed read says nothing.
   const docOf = (i: { record_doc_id?: string | null; policy_id: string | null }) => i.record_doc_id ?? i.policy_id ?? null;
   const ownerDocs = [...new Set([...summary.items, ...summary.oneOff].map(docOf).filter((x): x is string => !!x && /^[0-9a-f-]{36}$/i.test(x)))];
-  const paidBy = await premiumPaidBy(accountId, ownerDocs, member.id).catch(() => new Map<string, string>());
-  const withPayer = <T extends { record_doc_id?: string | null; policy_id: string | null }>(i: T) => { const p = docOf(i) ? paidBy.get(docOf(i)!) : undefined; return p ? { ...i, paidBy: p } : i; };
+  // The employee's share of a group plan, paid from salary, as its own document prints it (TE2 round 144 #3).
+  const shareOf = new Map<string, number>();
+  for (const i of summary.items) { const d = docOf(i); if (d && /^[0-9a-f-]{36}$/i.test(d) && !shareOf.has(d)) shareOf.set(d, i.amount); }
+  const [paidBy, shares] = await Promise.all([premiumPaidBy(accountId, ownerDocs, member.id).catch(() => new Map<string, string>()),
+    premiumSalaryShares(accountId, shareOf).catch(() => new Map<string, string>())]);
+  // "Paid by X", and the employee's salary share where the premium's own page prints it (only for that same figure).
+  const withPayer = <T extends { record_doc_id?: string | null; policy_id: string | null; amount: number }>(i: T) => {
+    const d = docOf(i); const p = d ? paidBy.get(d) : undefined; const s = d && shareOf.get(d) === i.amount ? shares.get(d) : undefined;
+    return { ...i, ...(p ? { paidBy: p } : {}), ...(s ? { salaryShare: s } : {}) };
+  };
   const items = summary.items.map((i) => ({ ...withPayer(i), source: premiumSourceKind(i) }));
   const totals = new Map<string, { currency: string; monthly: number; annual: number }>(), unstated: string[] = [];
   for (const i of items) {
