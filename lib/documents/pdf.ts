@@ -14,6 +14,10 @@ function pdfjsDataDir(name: "cmaps" | "standard_fonts"): string | undefined {
   return existsSync(dir) ? dir + path.sep : undefined;
 }
 
+/** The scan bar (lib/documents/ocr.ts OCR_TEXT_BAR; a test holds the two equal): a page with a picture and fewer letters
+ * and digits of its own than this is read from its image. */
+export const SCAN_TEXT_BAR = 24;
+
 export type PdfPage = {
   pageNumber: number;
   text: string;
@@ -55,28 +59,42 @@ export type PdfPage = {
 };
 
 type FormFieldAnnotation = { subtype?: string; fieldType?: string; fieldValue?: unknown; rect?: number[]; hidden?: boolean; noView?: boolean; password?: boolean; multiLine?: boolean;
-  options?: { exportValue?: unknown; displayValue?: unknown }[]; defaultAppearanceData?: { fontSize?: number } };
+  options?: { exportValue?: unknown; displayValue?: unknown }[]; actions?: Record<string, unknown> | null; defaultAppearanceData?: { fontSize?: number } };
+/** One piece of page text: where it starts (stored page coordinates, y up), how wide it is, and its words. */
+export type PrintedItem = { x: number; y: number; w?: number; text?: string };
+
+/** A line to write on, a row of dots, a dash: printed inside a field's box to show where to type, not words of its own. */
+const FILL_LINE = /^[\s_.\-\u2013\u2014\u2026]*$/;
 
 /** The filled-in text and drop-down fields of one page, as text placed where each field is printed (stored page
- * coordinates, y up). Only what a person sees typed in the field: a hidden or password field, an empty one, and a
- * tick box or option button (whose stored value is an internal name such as "Yes" or "Off", not printed words) are
- * left out. A drop-down is read as the words it shows, never the value it stores for them ("x2"). A field with page
- * text already printed inside it is left out: the printed words are what the person sees, and reading both glued two
- * amounts into one ("S$210.00S$188.40", Critic #1361). `printed` is where each piece of page text starts; `pageBox` is
- * the page's own box, and a field outside it is not on the page. Exported for tests. */
-export function formFieldItems(annotations: unknown[], printed: readonly { x: number; y: number }[] = [], pageBox?: readonly number[] | null): { text: string; stored: number[]; w: number }[] {
+ * coordinates, y up). Only what a person sees typed in the field:
+ *  - a hidden or password field, an empty one, one too small to show anything, one outside the page, and a tick box or
+ *    option button (whose stored value is an internal name such as "Yes" or "Off", not printed words) are left out;
+ *  - a drop-down is read as the words it shows, never the value it stores for them ("x2");
+ *  - a field the form shows in another form than it stores (a format or a calculation: "0.05" shown as "5.00%",
+ *    "250000" shown as "S$250,000.00") is left out, because the stored characters are not what is printed;
+ *  - a field with page text printed across it is left out: the printed words are what the person sees, and reading both
+ *    glued two amounts into one ("S$210.00S$188.40", Critic #1361). A fill line or dots there are not words;
+ *  - a one-line field's text stands on the same line as the page text beside it (its label): its place is taken from
+ *    that text, never guessed, so a value is never read one line above its label (TE on #1361).
+ * `printed` is the page's own text; `pageBox` is the page's box. Exported for tests. */
+export function formFieldItems(annotations: unknown[], printed: readonly PrintedItem[] = [], pageBox?: readonly number[] | null): { text: string; stored: number[]; w: number }[] {
   const out: { text: string; stored: number[]; w: number }[] = [];
   const box = pageBox && pageBox.length >= 4 && pageBox.every((n) => Number.isFinite(n))
     ? [Math.min(pageBox[0], pageBox[2]), Math.min(pageBox[1], pageBox[3]), Math.max(pageBox[0], pageBox[2]), Math.max(pageBox[1], pageBox[3])] : null;
+  const words = printed.filter((t) => !FILL_LINE.test(t.text ?? "x"));
   for (const raw of annotations) {
     const a = raw as FormFieldAnnotation;
     if (a?.subtype !== "Widget" || (a.fieldType !== "Tx" && a.fieldType !== "Ch")) continue;
     if (a.hidden || a.noView || a.password) continue;
+    if (a.actions && ["Format", "Calculate"].some((k) => a.actions![k] != null)) continue;
     const rect = a.rect;
     if (!Array.isArray(rect) || rect.length < 4 || !rect.every((n) => Number.isFinite(n))) continue;
     const [x1, y1, x2, y2] = [Math.min(rect[0], rect[2]), Math.min(rect[1], rect[3]), Math.max(rect[0], rect[2]), Math.max(rect[1], rect[3])];
+    if (x2 - x1 < 3 || y2 - y1 < 3) continue;
     if (box && (x1 >= box[2] || x2 <= box[0] || y1 >= box[3] || y2 <= box[1])) continue;
-    if (printed.some((t) => t.x >= x1 - 2 && t.x <= x2 + 2 && t.y >= y1 - 2 && t.y <= y2 + 2)) continue;
+    // Page text across the box: it starts inside it, or starts to its left and runs into it.
+    if (words.some((t) => t.y >= y1 - 2 && t.y <= y2 + 2 && t.x <= x2 + 2 && t.x + Math.max(t.w ?? 0, 0) >= x1 - 2 && (t.x >= x1 - 2 || t.x + Math.max(t.w ?? 0, 0) > x1 + 1))) continue;
     let values = (Array.isArray(a.fieldValue) ? a.fieldValue : [a.fieldValue]).filter((v): v is string => typeof v === "string");
     if (a.fieldType === "Ch" && Array.isArray(a.options) && a.options.length) {
       // What the list shows for each stored value; a value the list does not hold shows nothing a person chose from it.
@@ -84,13 +102,18 @@ export function formFieldItems(annotations: unknown[], printed: readonly { x: nu
       if (shown.some((v) => typeof v !== "string")) continue;
       values = shown as string[];
     }
-    const lines = values.join(", ").split(/\r\n?|\n/).map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean);
+    const typed = values.join(", ");
+    // Only a box made for several lines prints several: a line break typed into a one-line box shows as one line.
+    const lines = (a.multiLine ? typed.split(/\r\n?|\n/) : [typed]).map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean);
     if (!lines.length) continue;
     const height = y2 - y1;
     // A box of several typed lines prints them from its top, one line height apart; a one-line box prints on its middle.
     const size = Math.min(Math.max(a.defaultAppearanceData?.fontSize || (lines.length > 1 ? 10 : height * 0.6), 4), 14);
+    const guess = y1 + (height - size) / 2 + size * 0.2;
+    // The line the box stands on: page text whose own line runs through the box (its label, the next column).
+    const beside = lines.length === 1 ? words.filter((t) => t.y >= y1 - 1 && t.y <= y2 - size * 0.3).sort((p, q) => Math.abs(p.y - guess) - Math.abs(q.y - guess))[0] : undefined;
     lines.forEach((text, index) => {
-      const y = lines.length > 1 ? y2 - size * 1.2 * (index + 1) : y1 + (height - size) / 2 + size * 0.2;
+      const y = lines.length > 1 ? y2 - size * 1.2 * (index + 1) : beside ? beside.y : guess;
       out.push({ text, stored: [1, 0, 0, 1, x1 + 2, y], w: Math.min(x2 - x1, text.length * size * 0.5) });
     });
   }
@@ -140,11 +163,29 @@ export async function extractPdfPages(
       const viewport = page.getViewport({ scale: 1 });
       const items = content.items.flatMap((item) => "str" in item && String(item.str).trim()
         ? [{ text: String(item.str), stored: (item.transform ?? [1, 0, 0, 1, 0, 0]) as number[], w: Number(item.width ?? 0) }] : []);
+      // A page with almost no text but one or more painted images is normally a
+      // scan. Remembering that signal lets the ingestion pipeline OCR only the
+      // affected pages instead of reprocessing an otherwise healthy PDF.
+      const operators = await page.getOperatorList();
+      const imageOperations = new Set([
+        pdfjs.OPS.paintImageXObject,
+        pdfjs.OPS.paintInlineImageXObject,
+        pdfjs.OPS.paintImageMaskXObject,
+      ]);
+      const imageCount = operators.fnArray.reduce(
+        (count, operation) => count + (imageOperations.has(operation) ? 1 : 0),
+        0,
+      );
       // A fillable form (a certificate the insurer's system filled in and never flattened) prints its labels as page text
       // and keeps every value -- the policy number, the insured person, the sums insured -- in form fields, which are not
       // page text: the page read as a list of labels with nothing beside them. Each filled field is read where it is
-      // printed, so its value lands beside its own label.
-      items.push(...formFieldItems(await page.getAnnotations().catch(() => []), items.map((i) => ({ x: Number(i.stored[4] ?? 0), y: Number(i.stored[5] ?? 0) })), page.view));
+      // printed, so its value lands beside its own label. Not on a scanned page (a picture with almost no text of its
+      // own): there the labels are in the picture, the page is read from its image as before, and the fields' text must
+      // not make it look already read (TE on #1361: bare amounts with no labels).
+      const printedCharacters = (items.map((i) => i.text).join("").match(/[\p{L}\p{N}]/gu) ?? []).length;
+      if (!(imageCount > 0 && printedCharacters < SCAN_TEXT_BAR)) {
+        items.push(...formFieldItems(await page.getAnnotations().catch(() => []), items.map((i) => ({ x: Number(i.stored[4] ?? 0), y: Number(i.stored[5] ?? 0), w: i.w, text: i.text })), page.view));
+      }
       const shownOf = (t: number[]) => pdfjs.Util.transform(viewport.transform, t) as number[];
       // Left to right on the shown page: its baseline runs along +x (a > 0) and barely rises or falls (|b| small).
       const readsAcross = (t: number[]) => t[0] > 0 && Math.abs(t[1]) <= Math.abs(t[0]) * 0.1;
@@ -162,19 +203,6 @@ export async function extractPdfPages(
       const extra = apart.length ? renderPageLayout(apart.map(asShown ? stored : shown), viewport.width) : null;
       const layout = extra ? { text: [main.text, extra.text].filter(Boolean).join("\n"), lines: [...main.lines, ...extra.lines] } : main;
       const text = layout.text || content.items.map((item) => ("str" in item ? String(item.str) : "")).join(" ").replace(/\s+/g, " ").trim();
-      // A page with almost no text but one or more painted images is normally a
-      // scan. Remembering that signal lets the ingestion pipeline OCR only the
-      // affected pages instead of reprocessing an otherwise healthy PDF.
-      const operators = await page.getOperatorList();
-      const imageOperations = new Set([
-        pdfjs.OPS.paintImageXObject,
-        pdfjs.OPS.paintInlineImageXObject,
-        pdfjs.OPS.paintImageMaskXObject,
-      ]);
-      const imageCount = operators.fnArray.reduce(
-        (count, operation) => count + (imageOperations.has(operation) ? 1 : 0),
-        0,
-      );
       // A NUL is a glyph the font maps to no character: a digit of an amount may be one ("S$ 15<NUL>,000"). Dropping it
       // would make another amount, and keeping it fails the upload (the database refuses it), so the page's text is not
       // used at all: the page is read from its image, or said to be not read (Critic #400).

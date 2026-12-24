@@ -17,13 +17,13 @@ async function test(name: string, fn: () => unknown) {
 type Row = { label: string; value?: string; kind?: "text" | "dropdown" | "checkbox" | "hidden" | "password" | "multiline" | "printed"; options?: string[]; /** Page text printed inside the field's box. */ over?: string };
 
 /** A one-page form: each row prints its label as page text at the left and keeps its value in a field at x=280. */
-async function formPdf(title: string, rows: Row[], opts: { flatten?: boolean; rotate?: number } = {}): Promise<Uint8Array> {
+async function formPdf(title: string, rows: Row[], opts: { flatten?: boolean; startY?: number; step?: number; fieldFont?: number } = {}): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const page = pdf.addPage([595, 842]);
   page.drawText(title, { x: 72, y: 790, size: 15, font });
   const form = pdf.getForm();
-  let y = 740;
+  let y = opts.startY ?? 740;
   rows.forEach((row, i) => {
     page.drawText(`${row.label}:`, { x: 72, y, size: 10, font });
     const box = { x: 280, y: y - 5, width: 230, height: row.kind === "multiline" ? 44 : 18, font };
@@ -37,8 +37,9 @@ async function formPdf(title: string, rows: Row[], opts: { flatten?: boolean; ro
       if (row.kind === "password") f.enablePassword();
       if (row.value) f.setText(row.value);
       f.addToPage(page, { ...box, hidden: row.kind === "hidden" });
+      if (opts.fieldFont) f.setFontSize(opts.fieldFont);
     }
-    y -= row.kind === "multiline" ? 60 : 28;
+    y -= row.kind === "multiline" ? 60 : opts.step ?? 28;
   });
   page.drawText("Subject to the terms and conditions of the policy.", { x: 72, y: y - 10, size: 9, font });
   if (opts.flatten) form.flatten();
@@ -119,6 +120,73 @@ async function main() {
     assert.deepEqual(formFieldItems([{ ...w, rect: [100, -60, 300, -42] }], [], page), []);
     assert.deepEqual(formFieldItems([w], [{ x: 104, y: 505 }], page), []);
     assert.equal(formFieldItems([w], [{ x: 72, y: 505 }, { x: 104, y: 530 }, { x: 310, y: 505 }], page).length, 1, "its label to the left, the row above, the next column");
+  });
+  await test("T1 a value is on its own label's line wherever the row stands on the page, at any type size (TE on #1361 F1)", async () => {
+    const rows: Row[] = [{ label: "Insured Person", value: "Farah Binte Osman" }, { label: "Accidental Death Sum Insured", value: "S$150,000" }, { label: "Permanent Disablement Sum Insured" },
+      { label: "Medical Expenses per Accident", value: "S$3,000" }, { label: "Hospital Income per Day" }, { label: "Annual Premium", value: "S$188.40" }];
+    const want = ["Insured Person:\tFarah Binte Osman", "Accidental Death Sum Insured:\tS$150,000", "Permanent Disablement Sum Insured:", "Medical Expenses per Accident:\tS$3,000", "Hospital Income per Day:", "Annual Premium:\tS$188.40"];
+    for (const fieldFont of [8, 9, 10, 12, undefined]) for (let quarter = 0; quarter < 16; quarter++) for (const step of [27, 22.5]) {
+      const lines = await read(await formPdf("Certificate of Insurance", rows, { startY: 740 + quarter / 4, step, fieldFont }));
+      assert.deepEqual(lines.slice(1, 7), want, `type ${fieldFont ?? "auto"}, first row at ${740 + quarter / 4}, rows ${step} apart`);
+    }
+  });
+  await test("T2 a table of fields, one person's left empty: each amount stays on its own person's row", async () => {
+    const pdf = await PDFDocument.create();
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    const page = pdf.addPage([595, 842]);
+    const cols = [200, 320, 440];
+    ["Death Benefit", "Critical Illness", "Premium"].forEach((h, c) => page.drawText(h, { x: cols[c], y: 742, size: 10, font }));
+    const people: [string, string[]][] = [["Aaron Lim", ["S$100,000", "S$40,000", "S$1,111.10"]], ["Bella Koh", ["", "", ""]], ["Chandra Raj", ["S$300,000", "S$60,000", "S$3,333.30"]]];
+    people.forEach(([name, values], r) => {
+      const y = 715 - r * 26;
+      page.drawText(name, { x: 72, y, size: 10, font });
+      values.forEach((v, c) => { const f = pdf.getForm().createTextField(`g${r}${c}`); if (v) f.setText(v); f.addToPage(page, { x: cols[c], y: y - 3, width: 100, height: 18, font }); f.setFontSize(10); });
+    });
+    const lines = await read(await pdf.save());
+    assert.deepEqual(lines, ["Death Benefit\tCritical Illness\tPremium", "Aaron Lim\tS$100,000\tS$40,000\tS$1,111.10", "Bella Koh", "Chandra Raj\tS$300,000\tS$60,000\tS$3,333.30"]);
+  });
+  await test("T3 a scanned form with fields laid over the picture is still read from its image: the fields alone are not its text (TE on #1361 F2)", async () => {
+    const sharp = (await import("sharp")).default;
+    const picture = await sharp({ create: { width: 595, height: 842, channels: 3, background: "#fff" } }).png().toBuffer();
+    const build = async (printed: string | null) => {
+      const pdf = await PDFDocument.create();
+      const font = await pdf.embedFont(StandardFonts.Helvetica);
+      const page = pdf.addPage([595, 842]);
+      page.drawImage(await pdf.embedPng(picture), { x: 0, y: 0, width: 595, height: 842 });
+      if (printed) page.drawText(printed, { x: 72, y: 780, size: 10, font });
+      ["KG-PA-5521877", "Farah Binte Osman", "S$150,000"].forEach((v, i) => { const f = pdf.getForm().createTextField(`s${i}`); f.setText(v); f.addToPage(page, { x: 280, y: 700 - i * 28, width: 220, height: 18, font }); });
+      return pdf.save();
+    };
+    const { pagesNeedingOcr, OCR_TEXT_BAR } = await import("@/lib/documents/ocr");
+    const { SCAN_TEXT_BAR } = await import("@/lib/documents/pdf");
+    assert.equal(SCAN_TEXT_BAR, OCR_TEXT_BAR, "one bar");
+    const scan = await extractPdfPages(await build(null));
+    assert.equal(scan[0].text, "", "labels are in the picture: no bare values");
+    assert.deepEqual(pagesNeedingOcr(scan), [1]);
+    const stamped = await extractPdfPages(await build("Ref 12"));
+    assert.equal(stamped[0].text, "Ref 12");
+    assert.deepEqual(pagesNeedingOcr(stamped), [1]);
+    // A page with a logo and its own printed labels is not a scan: its fields are read.
+    const withLogo = await extractPdfPages(await build("Certificate of Insurance issued by Kestrel General Insurance Limited"));
+    assert.ok(withLogo[0].text.includes("Farah Binte Osman") && withLogo[0].text.includes("S$150,000"), withLogo[0].text);
+    assert.deepEqual(pagesNeedingOcr(withLogo), []);
+  });
+  await test("T4 page text that runs into a field from its left wins too; a fill line or dots in the box are not words (TE on #1361 F3, F4)", () => {
+    const w = { subtype: "Widget", fieldType: "Tx", fieldValue: "S$250,000", rect: [280, 500, 500, 518] };
+    assert.deepEqual(formFieldItems([w], [{ x: 270, y: 505, w: 60, text: "S$250,000" }]), [], "starts left of the box and runs into it");
+    assert.deepEqual(formFieldItems([w], [{ x: 72, y: 505, w: 300, text: "Premium: S$120.00 yearly, payable in advance" }]), []);
+    assert.equal(formFieldItems([w], [{ x: 72, y: 505, w: 200, text: "Sum Assured:" }]).length, 1, "a label that ends before the box");
+    assert.equal(formFieldItems([w], [{ x: 284, y: 505, w: 150, text: "______________________" }]).length, 1);
+    assert.equal(formFieldItems([w], [{ x: 284, y: 505, w: 150, text: ". . . . . . . ." }, { x: 72, y: 505, w: 100, text: "Sum Assured" }])[0].stored[5], 505, "and the value stands on the label's line");
+    assert.deepEqual(formFieldItems([w], [{ x: 284, y: 505, w: 20, text: "S$" }]), [], "printed words in the box still win");
+  });
+  await test("T5 a field too small to show, a field shown in another form than stored, and a line break in a one-line box (TE on #1361 F5, F7, F9)", () => {
+    const w = (extra: Record<string, unknown>) => ({ subtype: "Widget", fieldType: "Tx", fieldValue: "S$999,010", rect: [100, 500, 300, 518], ...extra });
+    assert.deepEqual(formFieldItems([w({ rect: [100, 500, 100, 500] }), w({ rect: [100, 500, 101, 518] }), w({ rect: [100, 500, 300, 502] })]), []);
+    assert.deepEqual(formFieldItems([w({ fieldValue: "0.05", actions: { Format: ["AFPercent_Format(2, 0);"] } }), w({ fieldValue: "250000", actions: { Format: ["AFNumber_Format(2, 0, 0, 0, \"S$\", true);"], Keystroke: ["x"] } }), w({ actions: { Calculate: ["AFSimple_Calculate(\"SUM\", [\"a\"]);"] } })]), []);
+    assert.equal(formFieldItems([w({ actions: { Keystroke: ["x"] } }), w({ actions: {} }), w({ actions: null })]).length, 3, "a field with no other shown form is read");
+    assert.deepEqual(formFieldItems([w({ fieldValue: "Tan Ah Kow\nSum Assured: S$9,999,999" })]).map((i) => i.text), ["Tan Ah Kow Sum Assured: S$9,999,999"]);
+    assert.deepEqual(formFieldItems([w({ fieldValue: "12 Linden Crescent\nUnit 04-18", multiLine: true, rect: [100, 480, 300, 524] })]).map((i) => i.text), ["12 Linden Crescent", "Unit 04-18"]);
   });
   await test("F8 the field reader alone: only shown, filled text and drop-down fields; bad shapes are skipped", () => {
     const w = (extra: Record<string, unknown>) => ({ subtype: "Widget", fieldType: "Tx", fieldValue: "S$10,000", rect: [100, 500, 300, 518], ...extra });
