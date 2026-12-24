@@ -331,41 +331,63 @@ function moneyTable(pageText: string, offset: number): { perVisit: boolean; plan
  * any line that is not a row of cells once the table's rows have begun, or a line naming a scale or unit). `plans` is how many plan columns the table's heading row names, when every value column is a
  * plan ("Plan A	Plan B	Child Plan"); 0 otherwise, so a count beside a limit is never read as money (R72-1). */
 const SAID_CURRENCY = new RegExp(String.raw`\b(?:amounts?|figures?|limits?|sums?)\b[^.\n\t]{0,40}?\b(?:are\s+|shown\s+|stated\s+|expressed\s+|quoted\s+)*in\s+(?:${CURRENCY_NAMES.map(([code, name, sign]) => `(?<${code}>${name}${sign ? `|${sign}` : ""})`).join("|")})(?![A-Za-z])`, "i");
-const SAID_SCALE = /\bthousands?\b|['’‘`]\s?000\b|\b000s\b|\bmillions?\b|\bin\s+k\b|\$\s?k\b|\bmn\b|\bm(?:il)?ns?\b/i;
+const SAID_SCALE = /\bthousands?\b|['’‘`]\s?000\b|\b000s\b|\bmillions?\b|\bin\s+k\b|\$\s?k\b|\bmn\b|\bm(?:il)?ns?\b|\bmil\b|\$\s?m\b|\(\s*[km]\s*\)/i;
 const SAID_VALUE_CELL = /^\s*(?:(?:up\s+to|max(?:imum)?\.?(?:\s+of)?|limited\s+to|not\s+exceeding)\s+)?(?:[A-Z]{0,3}\$|RM|€|£|¥)?\s?\d/i;
+/** Words that stop a line from stating one currency for whole amounts: a denial, a choice of currencies, a hedge or a
+ * multiple ("not in S$", "US$ or RM equivalent", "as elected", "unless otherwise stated", "in hundreds"). */
+const SAID_UNSETTLED = /\b(?:not|no\s+longer|or|equivalent|elected|unless|otherwise|except|save|multiples?|hundreds?)\b/i;
+/** A column heading whose figures are a count, a time or a rate, never an amount of money ("Expiry age", "Years", "Max
+ * visits", "Rate", "Units"). */
+const SAID_COUNT_COLUMN = /\b(?:ages?|years?|yrs?|days?|nights?|months?|weeks?|visits?|sessions?|times|number|nos?\.?|term|period|count|units?|rates?|points?|dates?|expiry|ends?|quantity|qty|holdings?|loading)\b|%/i;
+/** A row label whose figure is a time or a count ("Cover ends", "Expiry age", "Policy term", "Maximum nights"): a
+ * count noun at the label's end counts only when it is not "per/each ... year" (a limit for each year is money). */
+const SAID_COUNT_LABEL = /\b(?:ends?|expir\w*|ages?|until|number\s+of|no\.?\s+of|term|dates?|duration|waiting\s+period)\b|(?<!\b(?:per|each|every|a|any\s+one)\s+(?:policy\s+|calendar\s+)?)\b(?:years?|days?|nights?|visits?|months?|weeks?)\s*$/i;
 function saidCurrencyTable(pageText: string, offset: number): { code: string; plans: number } | null {
   const lines = (pageText ?? "").slice(0, offset).split("\n");
   lines.pop();
-  let table: { code: string; plans: number; headed: boolean } | null = null;
+  let table: { code: string; plans: number; headed: boolean; open: boolean } | null = null;
   for (const l of lines) {
     const tabbed = l.includes("\t");
     const m = tabbed ? null : SAID_CURRENCY.exec(l);
-    if (m && !/\b(?:unless|otherwise|except)\b/i.test(l.slice(m.index, m.index + m[0].length + 60))) {
+    if (m) {
       const code = Object.entries(m.groups ?? {}).find(([, v]) => v != null)?.[0];
-      // The words may carry a scale themselves ("amounts in S$'000", "in thousands of Singapore dollars"): then a figure
-      // under them is not a whole amount, and the words give no currency to it.
-      table = code && !SAID_SCALE.test(l) ? { code, plans: 0, headed: false } : null;
+      const tail = l.slice(m.index + m[0].length);
+      // The words state the currency only when they end there ("in S$)", "in S$, for each insured person", "in SGD."):
+      // more after the currency may change it ("S$ (000)", "S$000", "US$ or RM equivalent", "sums in USD policies"), as
+      // may a scale, a digit, a denial or a hedge anywhere in the words ("not in S$", "S$ x 1,000", "in thousands of").
+      const plain = /^\s*(?:[),.;:]|$)/.test(tail) && !/\d/.test(l.slice(m.index)) && !SAID_SCALE.test(l) && !SAID_UNSETTLED.test(l);
+      table = code && plain ? { code, plans: 0, headed: false, open: (l.match(/\(/g) ?? []).length > (l.match(/\)/g) ?? []).length } : null;
       continue;
     }
     if (!table) continue;
-    // Once the table has its first row of cells, any line that is not a row of cells ends it ("PREMIUM RATES", "UNIT
-    // HOLDINGS", "SCHEDULE": the next table's title), so the words never reach the table after theirs; before it, only a
-    // short line may stand between (a heading wrapped onto "person)"). A line that names a scale or a unit ("in thousands",
-    // "Rate per 1,000", "Units", "Points", "%") ends it wherever it is: figures past it may not be whole amounts of money.
-    if (/^[ \t]*\([^)]{1,15}\)[ \t]*$/.test(l) || /\((?:days?|%|months?|years?|weeks?|times|visits?|sessions?)\)/i.test(l) || (!tabbed && (table.headed || l.trim().length > 90 || /[.:]\s*$/.test(l)))
-      || SAID_SCALE.test(l) || /\bunits?\b|\brates?\b|\bper\s+1,000\b|\bpoints?\b|%/i.test(l)) { table = null; continue; }
+    // Between the words and the table's first row of cells, only the rest of the words' own bracket may stand ("(amounts
+    // in S$, for each insured" / "person)"): any other line is another table's title or prose ("FUND HOLDINGS", "Waiting
+    // periods in days"), and the words do not reach past it. Once the table has its first row of cells, any line that is
+    // not a row of cells ends it ("PREMIUM RATES", a blank line).
+    if (!tabbed) {
+      if (!l.trim() && !table.headed) continue;
+      const closes = !table.headed && table.open && /^[^()]*\)\s*$/.test(l) && !/\d/.test(l) && !SAID_SCALE.test(l) && !SAID_UNSETTLED.test(l);
+      table = closes ? { ...table, open: false } : null;
+      continue;
+    }
+    // A row that names a scale or a unit ends it wherever it is ("Rate per 1,000", "Units", "Points", "%"): figures past it
+    // may not be whole amounts of money.
+    if (SAID_SCALE.test(l) || /\bunits?\b|\brates?\b|\bper\s+1,000\b|\bpoints?\b|%/i.test(l)) { table = null; continue; }
+    const values = l.split("\t").slice(1).map((c) => c.trim()).filter(Boolean);
     // A row of cells with no figure in any value cell is a heading row: past the table's own, it starts another table
-    // ("Age band	Loading", "Fund	Holding"), whatever its columns are called, and the words do not reach it.
-    // A value cell of the table's own rows starts with its figure, after at most a currency sign or a limit word ("up to
-    // 1,000", "S$500", "200 per week"): a cell that starts with words is a heading's, even with a digit in it ("Loading 2026").
-    if (tabbed && table.headed && !l.split("\t").slice(1).some((c) => SAID_VALUE_CELL.test(c))) { table = null; continue; }
-    // The first row of cells under the words is the table's heading row.
-    if (tabbed && !table.headed) {
-      const cells = l.split("\t").slice(1).map((c) => c.trim()).filter(Boolean);
-      table = { ...table, headed: true, plans: cells.length > 1 && cells.every((c) => /\bplan\b/i.test(c) && !/\d{2}/.test(c)) ? cells.length : 0 };
+    // ("Age band	Loading", "Fund	Holding"), whatever its columns are called, and the words do not reach it. A value
+    // cell of the table's own rows starts with its figure, after at most a currency sign or a limit word ("up to 1,000",
+    // "S$500", "200 per week"): a cell that starts with words is a heading's, even with a digit in it ("Loading 2026").
+    if (table.headed && !values.some((c) => SAID_VALUE_CELL.test(c))) { table = null; continue; }
+    // The first row of cells under the words is the table's heading row. A column it names as a count, a time or a rate
+    // ("Expiry age", "Years", "Days") holds no money, so nothing under these words is given their currency.
+    if (!table.headed) {
+      if (values.some((c) => !SAID_VALUE_CELL.test(c) && SAID_COUNT_COLUMN.test(c))) { table = null; continue; }
+      table = { ...table, headed: true, plans: values.length > 1 && values.every((c) => /\bplan\b/i.test(c) && !/\d{2}/.test(c)) ? values.length : 0 };
     }
   }
-  if (!table) return null;
+  // A bracket the words opened and never closed is not a heading read whole.
+  if (!table || table.open) return null;
   return pageCurrency(`${pageText}\nCurrency\t: ${table.code}`) === table.code ? { code: table.code, plans: table.plans } : null;
 }
 /** A figure printed without a sign but written as an amount: grouped thousands ("300,000.00", "1,000") or two decimals
@@ -1786,7 +1808,9 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
   if (!moneyFiguresIn(found.excerpt).some((f) => sameValue(f.value, value))) {
     const pageText = doc.pages.find((p) => p.page === found.page)?.text ?? "";
     const signTable = tableCurrency(pageText, found.offset);
-    const said = signTable ? null : saidCurrencyTable(pageText, found.offset);
+    // A page that already declares its currency ("All amounts are in Singapore dollars") is read as before: the words
+    // over a table matter only where nothing else on the page settles the currency.
+    const said = signTable || pageCurrency(pageText) ? null : saidCurrencyTable(pageText, found.offset);
     const table = signTable ?? said?.code ?? null;
     const declared = pageCurrency(pageText) ?? table;
     const columns = signTable ? moneyTable(pageText, found.offset)!.plans : said?.plans ?? 0;
@@ -1807,7 +1831,9 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
       // A run of years across the columns ("2,026	2,027") is a row of years, not of amounts.
       const values = line.includes("\t") ? line.split("\t").slice(1).flatMap((c) => numbersIn(c).slice(0, 1)) : [];
       const years = values.length > 1 && values.every((v, i) => Number.isInteger(v) && v >= 1900 && v <= 2100 && (i === 0 || v === values[i - 1] + 1));
-      return !years && (figures <= 1 || (said.plans > 1 && figures === said.plans));
+      // A label that names a time or a count ("Cover ends	2,049", "Expiry age	65") holds no money either.
+      const counted = line.includes("\t") && SAID_COUNT_LABEL.test(line.split("\t")[0].trim());
+      return !years && !counted && (figures <= 1 || (said.plans > 1 && figures === said.plans));
     });
     // A document that prints no currency anywhere (a schedule of plain figures, no sign, code or currency field on any page):
     // a printed amount is still the document's amount, shown as printed with its currency said to be not stated, never

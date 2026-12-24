@@ -19,11 +19,13 @@ function test(name: string, fn: () => void) {
 }
 type Doc = Household["documents"][number];
 type Card = { kind?: string; text: string; amount?: { text: string } | null };
-function ask(person: string, lines: string[], quote: string, amount: string, currency: string | null = null) {
+/** `more`: other pages of the same document (the row is on the last page given, `page`), or another document's page. */
+function ask(person: string, lines: string[], quote: string, amount: string, currency: string | null = null, more: { before?: string[]; otherDocument?: string[] } = {}) {
   const doc = { policyId: "p", name: "p.pdf", insurer: "Made-up Insurer", productName: "Made-up Plan", policyNumber: null, documentType: null, documentRole: "personal_schedule",
     effectiveDate: null, expiryDate: null, uploadedAt: "2026-12-01", uploadedFor: person, linkedPeople: [person], supersededAt: null, processingStatus: "ready",
-    pages: [{ page: 1, text: lines.join("\n") }] } as unknown as Doc;
-  const house = { accountId: "61616161-6161-4616-8616-616161616161", currency, members: [{ name: person, relationship: "self" }], documents: [doc] } as unknown as Household;
+    pages: more.before ? [{ page: 1, text: more.before.join("\n") }, { page: 2, text: lines.join("\n") }] : [{ page: 1, text: lines.join("\n") }] } as unknown as Doc;
+  const other = more.otherDocument ? [{ ...doc, policyId: "q", name: "q.pdf", productName: "Other Made-up Plan", pages: [{ page: 1, text: more.otherDocument.join("\n") }] } as unknown as Doc] : [];
+  const house = { accountId: "61616161-6161-4616-8616-616161616161", currency, members: [{ name: person, relationship: "self" }], documents: [doc, ...other] } as unknown as Household;
   const raw = { bottomLine: "Here is what it prints.", nextSteps: [], question: null, statements: [{ kind: "amount", text: "What the schedule prints.", person, document: "D1", quote, amount, percentOf: null, conditions: [], alternativeGroup: null }] };
   const { answer } = verifyAnswer(house, readModelAnswer(raw)!, ["How much is the cover?"]);
   const statements = (answer.statements ?? []) as Card[];
@@ -88,6 +90,54 @@ test("N9 no words about the currency anywhere: the figure is shown as printed, w
 });
 test("N10 a currency printed elsewhere on the page but no words for the table: stays out", () =>
   hidden(ask("Mira Castell", one("Insured: Mira Castell.", ["Yearly premium\tS$640.00"]), "Death benefit\t120,000", "S$120,000")));
+
+// The Test engineer's pages on PR 1370: words that look like a currency heading but do not state one for whole amounts.
+const H = "SCHEDULE (amounts in S$)";
+const under = (heading: string | string[], head: string, row: string, amount: string) => ask("Mira Castell", [J, ...[heading].flat(), head, row], row, amount);
+for (const [k, heading] of ["SCHEDULE (amounts in S$ (000))", "SCHEDULE (amounts in S$000)", "SCHEDULE (amounts in SGD 000)", "SCHEDULE (amounts in S$ x 1,000)", "SCHEDULE (amounts in S$ hundreds)", "Amounts are expressed in S$, in multiples of 1,000"].entries())
+  test(`N22.${k + 1} a scale after the currency: ${heading}`, () => hidden(under(heading, "Benefit\tAmount", "Death benefit\t1,250", "S$1,250")));
+for (const [k, head] of ["Benefit\tAmount (k)", "Benefit\tLimit (mil)", "Benefit\tLimit (S$m)"].entries())
+  test(`N23.${k + 1} a scale in the column heading: ${head.replace("\t", " | ")}`, () => hidden(under(H, head, "Death benefit\t1,250", "S$1,250")));
+for (const [k, [head, row, amount]] of [["Benefit\tExpiry age", "Death cover\t65", "S$65"], ["Benefit\tYears", "Death cover\t20", "S$20"], ["Benefit\tDays", "Hospital stay\t1,000", "S$1,000"], ["Benefit\tMaximum nights", "Hospital stay\t1,000", "S$1,000"], ["Benefit\tPremium term years", "Death cover\t1,000", "S$1,000"]].entries())
+  test(`N24.${k + 1} a column of counts or times is not money: ${head.replace("\t", " | ")}`, () => hidden(under(H, head, row, amount)));
+for (const [k, title] of ["Waiting periods in days", "Number of visits allowed", "FUND HOLDINGS"].entries())
+  test(`N25.${k + 1} a title between the words and the first row is another table's: ${title}`, () => hidden(under([H, title], "Item\tValue", "Equity cover\t4,000", "S$4,000")));
+for (const [k, heading] of ["Amounts are not in S$", "Amounts in US$ or RM equivalent", "Amounts in S$ or Thai Baht as elected", "Surcharge applies to sums in USD policies", "Amounts are no longer in S$"].entries())
+  test(`N26.${k + 1} words that do not state the currency: ${heading}`, () => hidden(under(heading, "Benefit\tAmount", "Death benefit\t120,000", /US/.test(heading) ? "US$120,000" : "S$120,000")));
+for (const [k, [head, row, amount]] of [["Benefit\tPlan A\tPlan B\tPlan C", "Cover ends\t2,026\t2,028\t2,030", "S$2,028"], ["Benefit\tPlan A\tPlan B", "Cover ends\t2,049\t2,049", "S$2,049"], ["Benefit\tAmount", "Cover ends\t2,049", "S$2,049"], ["Benefit\tAmount", "Expiry age\t1,000", "S$1,000"], ["Benefit\tAmount", "Maximum nights\t1,000", "S$1,000"]].entries())
+  test(`N27.${k + 1} a row whose label names a time or a count: ${row.replace(/\t/g, " | ")}`, () => hidden(under(H, head, row, amount)));
+test("P10 a limit for each policy year is still money", () => shown(under(H, "Benefit\tAmount", "Outpatient limit per policy year\t2,000", "S$2,000"), "S$2,000"));
+test("P11 a page that declares its currency is read as before: a sum assured beside its premium", () =>
+  shown(ask("Mira Castell", [J, "All amounts are in Singapore dollars", "Cover\tSum assured\tYearly premium", "Term life\t300,000.00\t1,012.00"], "Term life\t300,000.00\t1,012.00", "S$300,000"), "S$300,000"));
+test("P12 column headings that carry a figure but name no count are still shown (Tier 250, 2026 limit)", () => {
+  shown(under(H, "Benefit\tTier 250", "Death\t100,000", "S$100,000"), "S$100,000");
+  shown(under(H, "Benefit\t2026 limit", "Death benefit\t120,000", "S$120,000"), "S$120,000");
+});
+// Each rule on its own (the Test engineer's surviving mutants).
+test("N28 the words on an earlier page do not head a table on the next page", () =>
+  hidden(ask("Mira Castell", [J, "Benefit\tAmount", "Death benefit\t120,000"], "Death benefit\t120,000", "S$120,000", null, { before: [J, H, "Benefit\tAmount", "Funeral expenses\t3,500"] })));
+test("N29 the words in another document do not head this one's table", () =>
+  hidden(ask("Mira Castell", [J, "Benefit\tAmount", "Death benefit\t120,000", "Yearly premium\tS$640.00"], "Death benefit\t120,000", "S$120,000", null, { otherDocument: [J, H, "Benefit\tAmount", "Funeral expenses\t3,500"] })));
+test("N30 a sum beside a second figure under headings that are not plans (no rate, unit or count word anywhere)", () =>
+  hidden(under(H, "Cover\tSum assured\tYearly premium", "Term life\t300,000.00\t1,012.00", "S$300,000")));
+test("N31 the words in a cell of the heading row, one value column", () =>
+  hidden(ask("Mira Castell", [J, "Benefit\tAmounts in SGD", "Funeral expenses\t3,500", "Death benefit\t120,000"], "Death benefit\t120,000", "S$120,000")));
+test("N32 \"Plan 250 | Plan 500\" may be figures, not plan names: a row under them is not priced by column", () =>
+  hidden(under(H, "Benefit\tPlan 250\tPlan 500", "Death\t100,000\t250,000", "S$250,000")));
+test("N33 a title after the table's rows ends it, with nothing else on the next table to stop it", () =>
+  hidden(ask("Mira Castell", [J, H, "Benefit\tAmount", "Death benefit\t120,000", "OTHER DETAILS", "Reference value\t4,000"], "Reference value\t4,000", "S$4,000")));
+test("N34 a unit row inside the table ends it for the rows below", () =>
+  hidden(ask("Mira Castell", [J, H, "Benefit\tAmount", "Death benefit\t120,000", "Bonus units\t250", "Reference value\t4,000"], "Reference value\t4,000", "S$4,000")));
+test("N35 a scale row inside the table ends it for the rows below", () =>
+  hidden(ask("Mira Castell", [J, H, "Benefit\tAmount", "Death benefit\t120,000", "Figures below in thousands\t1", "Reference value\t4,000"], "Reference value\t4,000", "S$4,000")));
+test("N36 a wrapped heading that never closes its bracket heads nothing", () =>
+  hidden(ask("Mira Castell", [J, "SCHEDULE (amounts in S$, for each insured", "Benefit\tAmount", "Death benefit\t120,000"], "Death benefit\t120,000", "S$120,000")));
+test("N37 a multiple after a comma, with no scale word: \"S$, x 1,000\"", () => hidden(under("SCHEDULE (amounts in S$, x 1,000)", "Benefit\tAmount", "Death benefit\t1,250", "S$1,250")));
+test("N38 a scale after a comma: \"S$, in thousands\"", () => hidden(under("Amounts are in S$, in thousands", "Benefit\tAmount", "Death benefit\t1,250", "S$1,250")));
+test("N39 a scale on the heading's wrapped line", () => hidden(under(["SCHEDULE (amounts in S$, shown", "in thousands)"], "Benefit\tAmount", "Death benefit\t1,250", "S$1,250")));
+test("N40 a run of years under plan columns, whatever the row is called", () => hidden(under(H, "Benefit\tPlan 1\tPlan 2", "Bonus payable\t2,026\t2,027", "S$2,027")));
+test("P13 a table with no heading row: its first row is shown too", () => shown(ask("Mira Castell", [J, H, "Death benefit\t120,000"], "Death benefit\t120,000", "S$120,000"), "S$120,000"));
+test("N41 an unclosed bracket straight above the row", () => hidden(ask("Mira Castell", [J, "SCHEDULE (amounts in S$, for each insured", "Death benefit\t120,000"], "Death benefit\t120,000", "S$120,000")));
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`said-currency-table: ${passed} passed, ${failures.length} failed`);
