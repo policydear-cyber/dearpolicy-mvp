@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { pool, query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
-import { invitedEntries, isPublicMailDomain, signupMode, type SignupMode } from "@/lib/auth/signup-gate";
+import { invitedEntries, isPublicMailDomain, isPublicSuffixLike, signupMode, type SignupMode } from "@/lib/auth/signup-gate";
 import { pseudonymizeId, recordEvent } from "@/lib/telemetry";
 import type { AdminUser } from "@/lib/admin/access";
 
@@ -118,15 +118,20 @@ export async function addInvites(raw: string, admin: AdminUser): Promise<InviteC
   const parts = String(raw ?? "").split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
   if (!parts.length) return { ok: false, reason: "Type an email address." };
   // No limit on how many people can be invited; one paste is capped only so a single request stays small.
-  if (parts.length > MAX_PER_PASTE) return { ok: false, reason: `Paste up to ${MAX_PER_PASTE.toLocaleString()} addresses at a time, then add the rest.` };
+  if (parts.length > MAX_PER_PASTE) return { ok: false, reason: `Paste up to ${MAX_PER_PASTE.toLocaleString("en-GB")} addresses at a time, then add the rest.` };
   const entries = parts.map(normaliseInviteEntry);
   const bad = parts.filter((_, i) => !entries[i]);
   if (bad.length) return { ok: false, reason: `Not an email address: ${bad.slice(0, 3).join(", ")}${bad.length > 3 ? "…" : ""}` };
   const open = (entries as string[]).filter((e) => e.startsWith("@") && isPublicMailDomain(e));
   if (open.length) return { ok: false, reason: `${open[0]} is a public email service, so inviting it would let anyone in. Invite the person’s full address instead.` };
+  const shared = (entries as string[]).filter((e) => e.startsWith("@") && isPublicSuffixLike(e));
+  if (shared.length) return { ok: false, reason: `${shared[0]} isn’t one company’s domain, so inviting it would let too many people in. Use the company’s own domain, like @company.com.sg.` };
   const unique = [...new Set(entries as string[])];
+  let already = 0;
   try {
     if (!(await tablePresent())) await ensureInviteTable();
+    const { rows } = await query<{ n: string }>(`SELECT count(*)::text AS n FROM signup_invites WHERE removed_at IS NULL AND entry = ANY($1::text[])`, [unique]);
+    already = Number(rows[0]?.n ?? 0);
     await query(
       `INSERT INTO signup_invites(entry, added_by_ref) SELECT e, $2 FROM unnest($1::text[]) AS e
        ON CONFLICT (entry) DO UPDATE SET removed_at = NULL, added_at = CASE WHEN signup_invites.removed_at IS NULL THEN signup_invites.added_at ELSE now() END, added_by_ref = EXCLUDED.added_by_ref`,
@@ -136,7 +141,10 @@ export async function addInvites(raw: string, admin: AdminUser): Promise<InviteC
     return { ok: false, reason: "Couldn’t save just now. Try again." };
   }
   await audit(admin, "add_invite", "completed", unique.length);
-  return { ok: true, message: unique.length === 1 ? `${unique[0]} is invited.` : `${unique.length} invited.` };
+  const added = unique.length - already;
+  if (unique.length === 1) return { ok: true, message: already ? `${unique[0]} was already invited.` : `${unique[0]} is invited.` };
+  const tail = already ? ` ${already.toLocaleString("en-GB")} ${already === 1 ? "was" : "were"} already invited.` : "";
+  return { ok: true, message: `${added.toLocaleString("en-GB")} invited.${tail}` };
 }
 
 export async function removeInvite(raw: string, admin: AdminUser): Promise<InviteChange> {

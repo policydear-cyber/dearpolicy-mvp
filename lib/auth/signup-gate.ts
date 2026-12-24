@@ -151,6 +151,19 @@ export function isPublicMailDomain(domain: string): boolean {
   return PUBLIC_MAIL_DOMAINS.some((p) => d === p || d.endsWith("." + p));
 }
 
+/** Second-level labels that registries hand out under a country code (com.sg, co.uk, gov.au …). */
+const SHARED_SECOND_LEVEL = new Set(["com", "co", "net", "org", "gov", "edu", "ac", "or", "ne", "go", "gob", "mil", "nic", "per", "biz", "info", "ltd", "plc", "nom", "sch"]);
+
+/**
+ * True for a domain no single organisation owns: a bare top-level name ("com", "sg") or a country registry's shared
+ * level ("com.sg", "co.uk", "gov.au"). Inviting "@" + one of these would let a whole country in.
+ */
+export function isPublicSuffixLike(domain: string): boolean {
+  const labels = domain.trim().toLowerCase().replace(/^@/, "").split(".").filter(Boolean);
+  if (labels.length <= 1) return true;
+  return labels.length === 2 && /^[a-z]{2}$/.test(labels[1]) && SHARED_SECOND_LEVEL.has(labels[0]);
+}
+
 /**
  * The invited list kept in the database (sql/signup-invites.sql), managed from the admin console (/admin/invites): an
  * entry that isn't removed, for this exact address or "@" + its domain. The table is looked up first, so a database
@@ -162,10 +175,10 @@ async function onStoredInviteList(e: string, client: Pick<ScopedDbClient, "query
     const present = await client.query<{ present: boolean }>(`select to_regclass('public.signup_invites') is not null as present`, []);
     if (present.rows[0]?.present !== true) return false;
     const domain = e.slice(e.lastIndexOf("@"));
-    // A public mail domain never counts as an "@domain" invite, even if one got into the table some other way.
+    // A public mail domain or shared registry level never counts as an "@domain" invite, even if one got into the table some other way.
     const { rows } = await client.query(
       `select 1 from signup_invites where removed_at is null and (entry = $1 or entry = $2) limit 1`,
-      [e, isPublicMailDomain(domain) ? e : domain],
+      [e, isPublicMailDomain(domain) || isPublicSuffixLike(domain) ? e : domain],
     );
     return rows.length > 0;
   } catch {

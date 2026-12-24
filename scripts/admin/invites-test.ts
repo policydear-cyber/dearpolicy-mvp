@@ -89,6 +89,8 @@ test("the sign-up gate reads the stored list in invite mode only; removed entrie
   await db.query("INSERT INTO signup_invites(entry) VALUES ('@gmail.com')");
   assert.equal(await householdGate("anyone@gmail.com", true, c, invite), "not_invited", "a public mail domain in the table never opens sign-up");
   assert.equal(await householdGate("friend@gmail.com", true, c, invite), "ok", "its invited full address still works");
+  await db.query("INSERT INTO signup_invites(entry) VALUES ('@com.sg')");
+  assert.equal(await householdGate("anyone@com.sg", true, c, invite), "not_invited", "a registry level in the table never opens sign-up");
   await I.removeInvite("cousin@example.com", ADMIN);
   assert.equal(await householdGate("cousin@example.com", true, c, invite), "not_invited", "a removed invite stops sign-up");
   assert.equal(await householdGate("stranger@example.com", false, c, {}), "ok", "open mode is unchanged");
@@ -114,9 +116,17 @@ test("inviting needs no database step: the first invite creates the table, match
   assert.equal(before.stored, false, "a page view doesn't create it");
   assert.equal((await db.query<{ p: boolean }>("SELECT to_regclass('public.signup_invites') IS NOT NULL AS p")).rows[0].p, false);
   const many = Array.from({ length: 1500 }, (_, i) => `guest${i}@example.com`).join("\n");
-  assert.deepEqual(await I.addInvites(many, ADMIN), { ok: true, message: "1500 invited." }, "a long pasted list, one per line, all in one go");
+  assert.deepEqual(await I.addInvites(many, ADMIN), { ok: true, message: "1,500 invited." }, "a long pasted list, one per line, all in one go");
   const after = await I.readInvites({});
   assert.equal(after.stored, true);
+  assert.deepEqual(await I.addInvites("guest1@example.com, guest2@example.com, new.one@example.com", ADMIN), { ok: true, message: "1 invited. 2 were already invited." }, "the count is only new addresses");
+  assert.deepEqual(await I.addInvites("guest3@example.com", ADMIN), { ok: true, message: "guest3@example.com was already invited." });
+  for (const shared of ["@com.sg", "@co.uk", "@gov.au", "@sg", "@com"]) {
+    const r = await I.addInvites(`ok@example.com, ${shared}`, ADMIN);
+    assert.equal(r.ok, false, `${shared} is a registry level, not a company`);
+  }
+  assert.equal((await I.addInvites("@acme.com.sg, @nhs.uk", ADMIN)).ok, true, "a company's own domain under a country code is fine");
+  await db.exec("DELETE FROM signup_invites WHERE entry IN ('new.one@example.com', '@acme.com.sg', '@nhs.uk')");
   assert.equal(after.activeTotal, 1500, "the count is every invite, not just the rows shown");
   assert.equal(after.invites.length, 1000, "the page shows the newest 1,000");
   const rls = (await db.query<{ r: boolean }>("SELECT relrowsecurity AS r FROM pg_class WHERE relname = 'signup_invites'")).rows[0];
