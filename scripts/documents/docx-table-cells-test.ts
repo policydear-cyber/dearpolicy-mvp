@@ -97,6 +97,19 @@ async function main() {
     assert.deepEqual(docxMarginLines(footer), ["Insured: Priya Raman"]);
     for (const counter of ["Page 2 of 6", "3", "Page 4", "2 / 9", "Page of"]) assert.deepEqual(docxMarginLines(`<w:ftr>${p(counter)}</w:ftr>`), [], counter);
     assert.deepEqual(docxMarginLines(`<w:ftr>${p("Policy 2 of 3 held by this member")}</w:ftr>`), ["Policy 2 of 3 held by this member"]);
+    // The counter beside other words (Critic #1360 HIGH): the words are kept, the counter is not.
+    const tabbed = `<w:ftr><w:p><w:r><w:t>Form ABC-12</w:t><w:tab/><w:t>Page 1 of 6</w:t></w:r></w:p></w:ftr>`;
+    assert.deepEqual(docxMarginLines(tabbed), ["Form ABC-12"]);
+    assert.deepEqual(docxMarginLines(`<w:ftr>${p("Insurer Ltd | Page 3 of 6")}</w:ftr>`), ["Insurer Ltd"]);
+    assert.deepEqual(docxMarginLines(`<w:ftr>${p("Harbourline Insurance plc - Page 2")}${p("Policy No: HL-20931 (Page 1/4)")}${p("Ref 2026/04, 3 of 9")}</w:ftr>`), ["Harbourline Insurance plc", "Policy No: HL-20931", "Ref 2026/04, 3 of 9"]);
+    assert.deepEqual(docxMarginLines(`<w:ftr>${p("See page 4 for how to claim")}</w:ftr>`), ["See page 4 for how to claim"]);
+    const { PAGE_MARK_SQL } = await import("@/lib/documents/partial-upload");
+    const pageMark = new RegExp(PAGE_MARK_SQL.replace(/\\[mM]/g, "\\b"), "i");
+    assert.ok(pageMark.test("Schedule\nInsurer Ltd | Page 1 of 6"), "the stand-in for the stored-page mark finds a counter");
+    for (const foot of [tabbed, `<w:ftr>${p("Insurer Ltd | Page 1 of 6")}</w:ftr>`, footer]) {
+      const [only] = await docxToPages(await docxFile({ "word/document.xml": doc(p("Policy Schedule") + tbl(tr("Accidental death", "S$100,000"))), "word/footer1.xml": foot }));
+      assert.ok(!pageMark.test(only.text), `no page mark on the stored page:\n${only.text}`);
+    }
     const [page] = await docxToPages(await docxFile({ "word/document.xml": doc(p("Harbourline Insurance plc") + p("Certificate of Insurance")), "word/header1.xml": `<w:hdr>${p("Harbourline  Insurance plc")}</w:hdr>` }));
     assert.equal(page.text, "Harbourline Insurance plc\nCertificate of Insurance");
   });

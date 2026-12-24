@@ -341,12 +341,21 @@ export async function docxToPages(bytes: Uint8Array): Promise<PdfPage[]> {
 
 const marginKey = (line: string) => line.replace(/\s+/g, " ").trim().toLowerCase();
 
-/** The lines of one Word header or footer file, without its page counter ("Page 2 of 6", "3"). A first-page, an
- * odd-page and an even-page header usually print the same words: the caller keeps each line once. Exported for tests. */
+/** The lines of one Word header or footer file, without its page counter. Word keeps the counter as the page it last
+ * showed ("Page 3 of 6"), alone on its line or beside other words ("Form ABC-12 <tab> Page 1 of 6"): left on the first
+ * page it would read as that page's own mark, and a whole document would be told it "stops at page 1 of 6". The counter
+ * is taken off wherever it ends a cell of the line and the other words are kept. A first-page, an odd-page and an
+ * even-page header usually print the same words, and a document in sections (one per insured person, say) has a header
+ * for each: the caller keeps each different line once, all at the top of the first page. Exported for tests. */
 export function docxMarginLines(xml: string): string[] {
+  const counter = /(?:^|[\s,;:(\-\u2013\u2014])(?:page|pg\.?|p\.)\s*\d{0,3}(?:\s*(?:of|\/)\s*\d{0,3})?\)?\s*$/i;
+  const bare = /^\(?\d{1,3}(?:\s*(?:of|\/)\s*\d{1,3})?\)?$/i;
   return docxXmlToPageLines(xml).flat()
-    .map((line) => line.replace(/[ \u00a0]+/g, " ").trim())
-    .filter((line) => line && !/^(?:page\s*)?\d*(?:\s*(?:of|\/)\s*\d*)?$/i.test(line));
+    .map((line) => line.split(/\t|\s\|\s/)
+      .map((part) => part.replace(/[ \u00a0]+/g, " ").trim().replace(counter, "").replace(/[\s,;:(\-\u2013\u2014|]+$/, "").trim())
+      .filter((part) => part && !bare.test(part))
+      .join("\t"))
+    .filter(Boolean);
 }
 
 function decodeXmlText(value: string) {
