@@ -67,6 +67,7 @@
     "policies:points-cost-test": "node --import tsx scripts/policies/points-cost-test.ts",
     "premiums:medisave-split-wordings-test": "tsx scripts/premiums/medisave-split-wordings-test.ts",
     "premiums:rider-premium-name-test": "tsx scripts/premiums/rider-premium-name-test.ts",
+    "premiums:renewal-rider-name-test": "node --import tsx scripts/premiums/renewal-rider-name-test.ts",
     "premiums:rider-own-premium-test": "tsx scripts/premiums/rider-own-premium-test.ts",
     "premiums:premium-page-missing-test": "tsx scripts/premiums/premium-page-missing-test.ts",
     "premiums:premium-page-missing-db-test": "tsx scripts/premiums/premium-page-missing-db-test.ts",

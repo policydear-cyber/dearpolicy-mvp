@@ -98,7 +98,7 @@ function namedRiders(lines: string[]): string[] {
   }
   return out;
 }
-export function printedPremiumTable(text: string, amount: number | null, planName: string | null = null): { total: number | null; split: string | null; riders: { name: string; amount: number }[] } {
+export function printedPremiumTable(text: string, amount: number | null, planName: string | null = null): { total: number | null; split: string | null; riders: { name: string; amount: number; namedAfterPlan?: true }[] } {
   const figure = (line: string) => { const m = line.match(/(?:S\$|SGD\s?)\s?(\d[\d,]*(?:\.\d{1,2})?)/i); return m ? Number(m[1].replace(/,/g, "")) : null; };
   const lines = text.split(/\n/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
   const totalLine = lines.find((l) => /\btotal\b[^$]{0,80}\bpremium\b/i.test(l) && !/\bcash\b|\bmedisave\b|\brider\b|\bdependant/i.test(l) && figure(l) != null);
@@ -203,7 +203,7 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
     // MediSave pays it all ("of which MediSave pays S$612.00" of S$612.00; TE2 LOW on #1255): no cash part.
     : ofWhichM != null && base != null && Math.abs(ofWhichM - base) < 0.005 ? "of which MediSave pays S$" + money(base) + " and cash S$" + money(0) : null;
   const usedOrSummed = usedTotal ?? partOfTotal ?? summed;
-  const riders: { name: string; amount: number }[] = [];
+  const riders: { name: string; amount: number; namedAfterPlan?: true }[] = [];
   const riderLines = lines.flatMap((l) => {
     if (!/\brider\b[^$]{0,80}\bpremium\b/i.test(l) || /\btotal\b/i.test(l)) return [];
     const v = figure(l);
@@ -219,11 +219,36 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
   const oneNamed = [...new Set(named.map((r) => r.toLowerCase()))].length === 1 ? named[0] : null;
   for (const { v, label, unnamed } of riderLines) {
     let name = label;
+    const afterPlan = unnamed && !(unnamedCount === 1 && oneNamed) && !!planName?.trim();
     if (unnamed) name = unnamedCount === 1 && oneNamed ? oneNamed
       : planName?.trim() ? "Rider of " + planName.trim() + (unnamedCount > 1 ? " (S$" + v.toFixed(2) + ")" : "") : label;
-    if (name.length >= 4 && !riders.some((r) => r.name === name)) riders.push({ name, amount: v });
+    if (name.length >= 4 && !riders.some((r) => r.name === name)) riders.push(afterPlan ? { name, amount: v, namedAfterPlan: true } : { name, amount: v });
   }
   return { total: usedOrSummed, split, riders: usedTotal != null || riders.length ? riders : [] };
+}
+// A renewal notice that prints "Rider premium: S$468.00" with no rider name takes the rider name an earlier schedule of the
+// same policy printed, when that schedule named exactly one rider (TE2 LOW on #1332). Names that only say whose plan it is
+// ("Rider of <plan>") never count, and two different riders leave the plan name. Only a page with one such row reuses it.
+export function earlierRiderName(riders: { namedAfterPlan?: true }[], earlierNames: (string | null)[]): string | null {
+  if (riders.filter((r) => r.namedAfterPlan).length !== 1) return null;
+  const named = new Map<string, string>();
+  for (const n of earlierNames) {
+    const t = n?.replace(/\s+/g, " ").trim();
+    if (!t || /^rider\b/i.test(t) || !/\S\s+riders?\b/i.test(t)) continue;
+    if (!named.has(t.toLowerCase())) named.set(t.toLowerCase(), t);
+  }
+  return named.size === 1 ? [...named.values()][0] : null;
+}
+// The rider names this household's other live documents of the same policy number and insurer stored as rider premiums.
+export async function earlierRiderNames(accountId: string, policyId: string, policyNumber: string, insurer: string | null): Promise<(string | null)[]> {
+  const rows = await query<{ product_name: string | null }>(
+    `SELECT DISTINCT pr.product_name FROM premium_records pr JOIN policies p ON p.id = pr.source_document_id
+     WHERE pr.account_id=$1 AND p.account_id=$1 AND pr.source_document_id<>$2
+       AND regexp_replace(coalesce(pr.policy_number,''),'\\s','','g')=$3 AND lower(coalesce(pr.insurer,''))=lower(coalesce($4,''))
+       AND pr.notes LIKE 'Rider premium printed on the schedule of %' AND ${activePredicate("p")}`,
+    [accountId, policyId, policyNumber.replace(/\s+/g, ""), insurer],
+  ).catch(() => ({ rows: [] as { product_name: string | null }[] }));
+  return rows.rows.map((r) => r.product_name);
 }
 export function paymentSplitNote(text: string): string | null {
   const amountOn = (pattern: RegExp) => {
@@ -1243,6 +1268,12 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       // Round 15: the printed total, its MediSave / cash split, and each rider's own premium (printedPremiumTable).
       const table = printedCurrencyCode(extraction.premium.currency) === "SGD" ? printedPremiumTable(printedText, extraction.premium.amount, extraction.productName) : { total: null, split: null, riders: [] };
       if (table.total != null) extraction.premium.amount = table.total;
+      const policyNo = extraction.policyNumber?.replace(/\s+/g, "") ?? "";
+      if (table.riders.some((r) => r.namedAfterPlan) && policyNo.length >= 5) {
+        const earlier = await earlierRiderNames(args.accountId, args.policyId, policyNo, extraction.insurer ?? null);
+        const reused = earlierRiderName(table.riders, earlier);
+        if (reused) table.riders = table.riders.map((r) => (r.namedAfterPlan ? { name: reused, amount: r.amount } : r));
+      }
       for (const rider of table.riders) {
         await query(
           `INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,source_document_id,notes,dedupe_key)
