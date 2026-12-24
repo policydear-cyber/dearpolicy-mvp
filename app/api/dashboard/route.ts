@@ -6,7 +6,7 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { FAMILY_WITH_COUNTS_SQL, openingPerson } from "@/lib/family/opening-person";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
-import { COVERAGE_CATEGORIES,normalizeCoverageCategory,lineCoverageCategory } from "@/lib/insurance";
+import { COVERAGE_CATEGORIES,normalizeCoverageCategory,lineCoverageCategory,unlistedCoverKinds } from "@/lib/insurance";
 import { formatMoney, statedCurrencyCode } from "@/lib/format/currency";
 import { PERIODIC_CATEGORIES, lineFigure, linePeriodWords, type LinePeriod } from "@/lib/coverage/line-period";
 /** The period each chosen schedule line prints for its figure (lib/coverage/line-period.ts), by line. */
@@ -119,6 +119,10 @@ export async function GET(request:NextRequest){
   const noteSourceDoc=(category:string,key:string|null,documentId:string|null|undefined)=>{if(!key)return;const m=sourceDocs.get(category)??sourceDocs.set(category,new Map()).get(category)!;(m.get(key)??m.set(key,new Set()).get(key)!).add(documentId??null);};
   const docSource=(category:string,documentId:string|null|undefined,...names:(string|null|undefined)[])=>{noteTileDocument(tileDocs,category,documentId);const d=documentId?docNames.get(documentId):undefined;noteSourceDoc(category,addSource(category,d?.key??null,d?.product,...names,d?.insurer),documentId);};
   for(const x of selected)docSource(x.category,x.policyId,x.productName);
+  // A confirmed, checked cover line of a kind Home has no tile for (a maternity benefit, a retirement annuity) still gets
+  // its card under the kind its document names: hiding a documented benefit is as bad as a wrong amount (TE2 rounds 128 #2
+  // and 129 #1). It goes through the same in-force checks below as every listed kind.
+  const unlistedKinds=unlistedCoverKinds(selected.map(x=>x.category));
   const coverageMap=new Map<string,{total:number|null;currency:string|null;count:number;policyNames:string[];displayAmount:string|null;derived:boolean;fromTable?:boolean;parts?:TilePart[];known?:KnownSum|null;planNote?:string|null}>();
   for(const category of new Set(selected.map(x=>x.category))){
     const rows=selected.filter(x=>x.category===category),priced=rows.filter(x=>x.amount!=null);
@@ -164,7 +168,7 @@ export async function GET(request:NextRequest){
       const referenceDocs=new Set(loaded.documents.filter(d=>REFERENCE_DOCUMENT_ROLES.has(d.file?.document_role??"")).map(d=>d.id));
       const held=(person?.covers??[]).filter(c=>!c.notInForce).map(c=>({coverKey:c.coverKey,...(c.holding?{holding:c.holding}:{}),name:c.cover||c.product,documentId:c.source?.documentId??null,sumInsured:c.confirmation?.status==="corrected"?c.confirmation.sumInsured:c.sumInsured,currency:c.currency,notionalSum:c.notionalSum??null,policyNumber:c.policyNumber??null,...(c.copyNumbers?{copyNumbers:c.copyNumbers}:{}),...(c.copyDocuments?{copyDocumentIds:c.copyDocuments.map(x=>x.documentId)}:{}),...(referenceCover(c,referenceDocs)?{reference:true}:{}),...(c.riderOf?{words:coverWords(person?.rows??[],c.coverKey)}:{})}));
       const kinds=personKinds(person?.covers??[],person?.rows??[]);
-      for(const category of COVERAGE_CATEGORIES){
+      for(const category of [...COVERAGE_CATEGORIES,...unlistedKinds]){
         const rows=tileRows(categoryRows(category,person?.rows??[],person?.name));
         const printedLines=selected.filter(x=>x.category===category).map(x=>({name:x.productName??"Policy",benefit:x.benefit,amount:x.amount,currency:x.currency,evidence:x.evidence??null,documentIds:coverageRows.rows.filter(r=>r.policy_key===x.policyKey&&normalizeCoverageCategory(r.category)===category).map(r=>r.policy_id)}));
         const lines=printedLines.filter(l=>!lineNotInForce(category,l.documentIds,person?.rows??[],person?.name,l.amount,l.currency,l.evidence));
@@ -281,7 +285,7 @@ export async function GET(request:NextRequest){
   const siblingRows=numberKeys.length?await query<StartDocument>(`SELECT id::text,document_role,effective_date::text,policy_number FROM policies WHERE account_id=$1 AND ${activePredicate()} AND regexp_replace(lower(coalesce(policy_number,'')),'[^a-z0-9]','','g')=ANY($2::text[])`,[accountId,numberKeys]):{rows:[] as StartDocument[]};
   const starts=datedStarts(startRows.rows,siblingRows.rows,today);
   const notStarted=notStartedCategories(tileDocs,starts,today);
-  const categories=COVERAGE_CATEGORIES.map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,...(statusOf(category)==="covered"&&category==="Death"&&jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)?{jointNote:jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)}:{}),sources:statusOf(category)==="covered"?namesWithStarts(sources.get(category),sourceDocs.get(category),starts,today,notStarted.has(category)):[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
+  const categories=[...COVERAGE_CATEGORIES,...unlistedKinds.filter(c=>coverageMap.has(c))].map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,...(statusOf(category)==="covered"&&category==="Death"&&jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)?{jointNote:jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)}:{}),sources:statusOf(category)==="covered"?namesWithStarts(sources.get(category),sourceDocs.get(category),starts,today,notStarted.has(category)):[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
 
   // The premiums Home counts, from the same computation Payments shows (lib/policies/counted-premiums.ts).
   const premiums=await countedPremiums(accountId,{id:active.id,display_name:active.display_name,preferred_name:active.preferred_name,relationship:active.relationship},tableCovers);

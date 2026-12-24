@@ -16,6 +16,13 @@ export const COVERAGE_CATEGORIES = [
   "Investment",
 ] as const;
 
+/** Cover kinds a person's confirmed lines name that Home's list does not ("Maternity", "Annuity"): each gets its own card,
+ * in the order first seen. Only a kind written in letters; "Other" (a line with no kind) is never one. */
+export function unlistedCoverKinds(categories: string[]): string[] {
+  const listed = new Set<string>(COVERAGE_CATEGORIES);
+  return [...new Set(categories.map((c) => c.trim()))].filter((c) => !listed.has(c) && c !== "Other" && /^[A-Za-z][A-Za-z &'’/-]{1,40}$/.test(c));
+}
+
 export function normalizePersonName(value: string) {
   return value
     .toLowerCase()
