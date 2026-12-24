@@ -481,6 +481,7 @@
     "policies:earlier-schedules-test": "node --import tsx scripts/policies/earlier-schedules-test.ts",
     "policies:folder-offer-test": "node --import tsx scripts/policies/folder-offer-test.ts",
     "policies:one-off-period-test": "node --import tsx scripts/policies/one-off-period-test.ts",
+    "policies:one-off-cover-length-test": "node --import tsx scripts/policies/one-off-cover-length-test.ts",
     "policies:upcoming-replaces-test": "node --import tsx scripts/policies/upcoming-replaces-test.ts",
     "policies:superseded-premium-test": "node --import tsx scripts/policies/superseded-premium-test.ts",
     "policies:bare-dollar-premium-test": "node --import tsx scripts/policies/bare-dollar-premium-test.ts",

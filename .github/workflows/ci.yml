@@ -234,6 +234,8 @@ jobs:
         run: npm run documents:premium-heading-test
       - name: A premium paid once says the period it is for
         run: npm run policies:one-off-period-test
+      - name: A one-off premium for a cover length that is no payment period is paid once
+        run: npm run policies:one-off-cover-length-test
       - name: Folder offer names a renewal notice or endorsement by its kind
         run: npm run policies:folder-offer-test
       - name: Upcoming premium replaces a counted one
