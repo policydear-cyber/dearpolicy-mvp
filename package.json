@@ -520,6 +520,7 @@
     "documents:date-labels-other-languages-test": "node --import tsx scripts/documents/date-labels-other-languages-test.ts",
     "documents:application-paper-test": "node --import tsx scripts/documents/application-paper-test.ts",
     "documents:relation-row-person-test": "node --import tsx scripts/documents/relation-row-person-test.ts",
+    "documents:non-person-insured-test": "node --import tsx scripts/documents/non-person-insured-test.ts",
     "documents:personal-role-swap-test": "node --import tsx scripts/documents/personal-role-swap-test.ts",
     "documents:benefit-card-role-test": "node --import tsx scripts/documents/benefit-card-role-test.ts",
     "documents:benefits-summary-role-test": "node --import tsx scripts/documents/benefits-summary-role-test.ts",

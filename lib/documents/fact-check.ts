@@ -13,6 +13,7 @@ import { moneyShapedFigure } from "@/lib/documents/image-currency";
 import { HOUSEHOLD_CURRENCY_NOTE, type HouseholdPageCurrency } from "@/lib/documents/household-currency";
 import { OWN_FIGURE_CHECKS, amountOnlyInContext, figureContextWords, namePrinted as nameWordsOnLine, personOnlyInExample, specimenHeading, specimenPage } from "@/lib/documents/own-figure";
 import type { PolicyExtraction } from "@/lib/ai/extract-policy";
+import { nonPersonInsured } from "@/lib/documents/non-person-insured";
 import { NOTIONAL_SUM_NOTE, RIDER_NAME, printsNotionalSum } from "@/lib/documents/notional-sum";
 import { WAIVER_RIDER_NOTE, namesWaiverRider } from "@/lib/documents/waiver-rider";
 import { PERSONAL_AUTHORITY_ROLES, formNamePrinted, formNames } from "@/lib/documents/intelligence";
@@ -799,6 +800,8 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   const people: PolicyExtraction["insuredPeople"] = [];
   for (const person of raw.insuredPeople) {
     if (!personPrinted(fullText, person.name)) { dropped.push("a person who is not named in this document"); continue; }
+    // A pet a pet policy covers is not one of its insured people: its cover is never a family member's own (TE2 round 136 #1).
+    if (nonPersonInsured(person.name, fullText)) continue;
     const same = people.find((p) => nameKey(p.name) === nameKey(person.name));
     const hint = person.relationshipHint && hintNearName(pages, person.name, person.relationshipHint) ? person.relationshipHint : null;
     const coverages = person.coverages.map((c) => checkCoverage({ ...c,
