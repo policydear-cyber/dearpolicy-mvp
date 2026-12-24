@@ -27,3 +27,9 @@ export function uploadedForSomeoneElse(doc: { upload_choice?: string | null; lin
   const who = uploadedFor({ uploadChoice: doc.upload_choice, linkedIds: (doc.linked_people ?? []).map((l) => l.id) }, [...family]);
   return who && who.id !== activeId ? who.display_name?.trim() || null : null;
 }
+
+/** A brochure or a benefit illustration is sales material for a plan that may never have been bought: Documents offers no
+ * one-tap "Apply to <person>" for it (TE2 round 140 #4); "Choose" stays for a household that did buy the plan. */
+export function offersOneTapApply(role: string | null | undefined): boolean {
+  return role !== "brochure" && role !== "policy_illustration";
+}

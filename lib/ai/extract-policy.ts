@@ -55,6 +55,9 @@ const REFERENCE_ROLE_PATTERNS: Array<{ role: NonNullable<PolicyExtraction["docum
   { role: "product_summary", test: (text) => /product summar(?:y|ies)/i.test(text) && /refer to (?:your )?certificate of insurance/i.test(text) },
   { role: "benefit_guide", test: (text) => /certificate of insurance\s*part\s*2|part\s*2\s*[:\-]?\s*(?:highlights|benefit)|highlights of cover/i.test(text) },
   { role: "benefit_guide", test: (text) => /benefit summary/i.test(text) && /(?:part\s*1|certificate|specific policy|sum insured)/i.test(text) },
+  // A brochure titled as one near its top is a brochure, though it points to "the policy wording for the full terms and
+  // conditions" (TE2 round 140 #1: "Product Brochure - Bloom Maternity Plan" was filed as the wording).
+  { role: "brochure", test: (text) => /\bbrochure\b/i.test(text.split("\n").slice(0, 6).join("\n")) && !/policy schedule|certificate of insurance/i.test(text) },
   { role: "policy_wording", test: (text) => /policy wording|terms and conditions/i.test(text) && !/particulars of insured|certificate of insurance|policy schedule/i.test(text) },
   { role: "brochure", test: (text) => /brochure|product brochure/i.test(text) && !/policy schedule|certificate of insurance/i.test(text) },
 ];
@@ -202,11 +205,24 @@ export function buildCodeOnlyExtraction(pages: PdfPage[]): PolicyExtraction {
   });
 }
 
+/** The plan a brochure names in its own title line: "Product Brochure - Bloom Maternity Plan", "Bloom Maternity Plan
+ * Brochure" or "Bloom Maternity Plan: Product Brochure" (TE2 round 140 #1: the card was titled from the file name). */
+export function brochureProductName(text: string): string | null {
+  for (const raw of text.split("\n").slice(0, 6)) {
+    const line = raw.trim().replace(/\s+/g, " ");
+    if (line.length > 90 || !/\bbrochure\b/i.test(line)) continue;
+    const name = (line.match(/^(?:product\s+|sales\s+)?brochure\s*[-–—:|]\s*(.+)$/i)?.[1]
+      ?? line.match(/^(.+?)\s*(?:[-–—:|]\s*)?(?:product\s+|sales\s+)?brochure$/i)?.[1])?.trim().replace(/[.:;,]+$/, "");
+    if (name && /\p{L}{3}/u.test(name) && !/\bbrochure\b/i.test(name) && name.split(" ").length <= 8) return name;
+  }
+  return null;
+}
+
 export function buildDeterministicReferenceExtraction(pages: PdfPage[], role: NonNullable<PolicyExtraction["documentRole"]>): PolicyExtraction {
   const text = pages.map((p) => p.text).join("\n");
-  const productName = inferProductName(text);
+  const productName = inferProductName(text) ?? (role === "brochure" ? brochureProductName(text) : null);
   return PolicyExtractionSchema.parse({
-    documentType: role === "product_summary" ? "Product Summary" : role === "benefit_guide" ? "Benefit Summary / Guide" : role === "policy_wording" ? "Policy Wording" : "Reference Document",
+    documentType: role === "product_summary" ? "Product Summary" : role === "benefit_guide" ? "Benefit Summary / Guide" : role === "policy_wording" ? "Policy Wording" : role === "brochure" ? "Product Brochure" : "Reference Document",
     documentRole: role,
     documentNotes: ["DearPolicy classified this as a generic reference document without using the local chat model.", "Generic reference documents do not establish personal policy ownership."],
     insurer: printedInsurer(pages),

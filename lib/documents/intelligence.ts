@@ -202,6 +202,14 @@ const CERTIFICATE_TITLE = /certificate of (?:group )?insurance\b/;
 const ENDORSEMENT_NUMBER = /\bendorsement\s+(?:no\.?|number)\s*\d/;
 const ENDORSEMENT_TITLE = /\bendorsement\s+(?:no\.?|number)\s*\d|^(?:policy\s+)?endorsement\b|\bpolicy alteration\b|\balteration (?:of|to) (?:the )?policy\b|\bpolicy amendment\b|\bamendment to (?:the )?policy\b/;
 
+/** A brochure titled as one in its opening lines ("Product Brochure - Bloom Maternity Plan") is a brochure, though it
+ * points to "the policy wording for the full terms and conditions" (TE2 round 140 #1: filed as the wording). A page
+ * that prints an insured person's particulars, a schedule or a certificate is not one. Lower-cased text. */
+function brochureTitled(opening: string, text: string): boolean {
+  return /\bbrochure\b/.test(opening.split(/\n/).slice(0, 6).join("\n"))
+    && !/policy schedule|certificate of (?:group )?insurance|particulars of (?:the )?insured|life assured\s*:|insured person\s*:|policy\s+(?:no\.?|number)\s*[:#]/.test(text);
+}
+
 export function printedDocumentRole(pages: PdfPage[]): PolicyExtraction["documentRole"] | null {
   const correspondence = correspondenceRole(pages);
   if (correspondence) return correspondence;
@@ -217,6 +225,7 @@ export function printedDocumentRole(pages: PdfPage[]): PolicyExtraction["documen
   if (titleLine(opening, ENDORSEMENT_TITLE, ENDORSEMENT_NUMBER) && /(policy number|effective date|insured|life assured)/.test(text)) return "endorsement";
   const summary = summaryTitle(pages);
   if (summary) return summary;
+  if (brochureTitled(opening, text)) return "brochure" as const;
   if (titleLine(opening, /^policy wording$/) && !/\bthis endorsement\b/.test(opening)) return "policy_wording";
   if (schedulePage(pages) != null) return "personal_schedule";
   return null;
@@ -251,6 +260,7 @@ export function deterministicDocumentRole(pages: PdfPage[], modelRole: PolicyExt
   // person's name is a schedule (personalDocumentTitle, above).
   const summary = summaryTitle(pages);
   if (summary) return summary;
+  if (brochureTitled(opening, text)) return "brochure" as const;
   // A wording whose own heading says so ("Policy Provisions 保單條款") is the wording, though its clauses name "the person
   // named in the Policy Schedule"; a schedule mentioned only from inside a sentence names another document (TE2 on PR 1107).
   if (wordingTitled(fullText(pages, 1).split(/\n/).slice(0, 8), fullText(pages).split(/\n/)) && !printsParticulars(fullText(pages))) return "policy_wording" as const;
