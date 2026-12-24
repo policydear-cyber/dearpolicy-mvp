@@ -28,8 +28,10 @@ const premiumMoney=(i:CountedPremium,v:number)=>formatMoney(v,i.currencyStated==
 // A row's figures in one style: "S$250/mo · S$3,000 / year", never "S$250.00/mo · S$3,000" (TE2 round 132 #3).
 const rowMoney=(i:CountedPremium,a:number,b:number)=>oneStyle([a,b],i.currencyStated===false?null:i.currency);
 
-function PremiumRow({ item, once }: { item: CountedPremium; once?: boolean }) {
-  return <div className="premium-breakdown-row"><div className="payment-brand">{(shownInsurer(item.insurer)??"IN").slice(0,2).toUpperCase()}</div><div><strong>{item.product_name??shownInsurer(item.insurer)??"Insurance policy"}</strong><span>{premiumRowDetail(item)}</span>{!once&&medisaveLine(item)&&<span data-testid="premium-medisave">{medisaveLine(item)}</span>}{item.paidBy&&<span data-testid="premium-paid-by">{item.paidBy}</span>}{item.salaryShare&&<span data-testid="premium-salary-share">{item.salaryShare}</span>}</div>
+// saidAbove: the person's line already says MediSave pays all of it, so no row repeats "All of the S$X a year is paid from
+// MediSave" (TE2 round 141 #1).
+function PremiumRow({ item, once, saidAbove }: { item: CountedPremium; once?: boolean; saidAbove?: boolean }) {
+  return <div className="premium-breakdown-row"><div className="payment-brand">{(shownInsurer(item.insurer)??"IN").slice(0,2).toUpperCase()}</div><div><strong>{item.product_name??shownInsurer(item.insurer)??"Insurance policy"}</strong><span>{premiumRowDetail(item)}</span>{!once&&!saidAbove&&medisaveLine(item)&&<span data-testid="premium-medisave">{medisaveLine(item)}</span>}{item.paidBy&&<span data-testid="premium-paid-by">{item.paidBy}</span>}{item.salaryShare&&<span data-testid="premium-salary-share">{item.salaryShare}</span>}</div>
     <div className="premium-breakdown-value">{once?<><strong>{premiumMoney(item,item.amount)}</strong><span data-testid="premium-once">{oneOffPeriodWords(item)?`paid once, ${oneOffPeriodWords(item)}`:"paid once"}</span></>:eachPaymentPeriod(item)?<><strong>{rowMoney(item,item.total,item.annual)(item.total)}<small> {eachPaymentPeriod(item)}</small></strong><span>{rowMoney(item,item.total,item.annual)(item.annual)} / year</span></>:<><strong>{rowMoney(item,item.monthly,item.annual)(item.monthly)}<small>/mo</small></strong><span>{rowMoney(item,item.monthly,item.annual)(item.annual)} / year</span></>}</div></div>;
 }
 
@@ -98,7 +100,7 @@ function PersonPremiums({ person, step, people, unownedLocked }: { person: Perso
     {shared&&<p className="note" data-testid="premium-shared-with">{shared}</p>}
     {p.paidByOthersLine&&<p className="note" data-testid="premium-paid-by-others">{p.paidByOthersLine}</p>}
     <div className="premium-breakdown-list">
-      {p.items.map(i=><PremiumRow item={i} key={i.id}/>)}
+      {p.items.map(i=><PremiumRow item={i} saidAbove={allFromMedisave(p)&&p.complete===true} key={i.id}/>)}
       {p.oneOff.map(i=><PremiumRow item={i} once key={i.id}/>)}
       {/* No upload is asked for a premium that is on file but left out (lapsed, employer-paid, two documents that disagree): the note says why (TE2, PR 1017). */}
       {!noteShown&&step&&uploadRow}
