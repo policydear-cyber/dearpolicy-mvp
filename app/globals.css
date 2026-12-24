@@ -241,6 +241,9 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .alert:not(.error):not(.message-inline-error) { background: var(--info-tint); color: var(--info-text); border: 1px solid var(--info-line); }
 .alert .alert-retry { justify-self: start; margin-top: var(--sp-2); }
 .alert.error { background: var(--critical-tint); color: var(--critical); border: 1px solid var(--critical-line); }
+/* A sign-in that ended while the page was open (components/signed-out-notice.tsx): stays in view while the person scrolls. */
+.alert.signed-out-notice { position: sticky; top: var(--sp-2); margin: var(--sp-2) var(--sp-3) 0; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); box-shadow: var(--shadow-float); }
+.alert.signed-out-notice .button { flex: none; }
 .note { margin-top: var(--sp-3); color: var(--muted); font-size: var(--fs-xs); line-height: 1.5; }
 .field small.error { color: var(--critical); font-size: var(--fs-xs); }
 .field label .field-required { color: var(--critical); font-weight: 600; margin-left: 2px; }
