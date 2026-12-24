@@ -4,7 +4,7 @@
  *   node --import tsx scripts/policies/premium-row-test.ts */
 import assert from "node:assert/strict";
 import { premiumRowDetail, premiumSourceCaption, premiumSourceKind } from "@/lib/format/premium-source";
-import { allFromMedisave, medisaveLine, personMedisaveLine } from "@/lib/format/premium-medisave";
+import { allFromMedisave, medisaveLine, oneStyle, personMedisaveLine } from "@/lib/format/premium-medisave";
 import { readFileSync } from "node:fs";
 
 let passed = 0; const failures: string[] = [];
@@ -85,6 +85,21 @@ test("the table's premiums carry their document's role", () => {
   const src = readFileSync("lib/policies/premium-summary.ts", "utf8");
   assert.equal(src.match(/fromTable: true, source_role: doc\?\.role \?\? null/g)?.length, 2);
   assert.match(src, /policyNumber: d\.policy_number, role: d\.document_role,/);
+});
+
+test("a row's month and year figures share one money style (TE2 round 132 #3)", () => {
+  const f = oneStyle([250, 3000], "SGD");
+  assert.equal(`${f(250)}/mo · ${f(3000)} / year`, "S$250/mo · S$3,000 / year");
+  const g = oneStyle([75.83, 910], "SGD");
+  assert.equal(g(75.83), "S$75.83", "a real cent amount is kept");
+  assert.equal(g(910), "S$910.00", "and the other figure keeps its cents beside it");
+  const h = oneStyle([910, 10920], "SGD");
+  assert.equal(`${h(910)} · ${h(10920)}`, "S$910 · S$10,920");
+  const page = readFileSync("app/records/page.tsx", "utf8");
+  assert.match(page, /rowMoney\(item,item\.monthly,item\.annual\)\(item\.monthly\)/);
+  assert.match(page, /rowMoney\(item,item\.total,item\.annual\)\(item\.total\)/);
+  assert.match(page, /oneStyle\(\[t\.monthly,t\.annual\],t\.currency\)\(t\.monthly\)/);
+  assert.doesNotMatch(page, /premiumMoney\(item,item\.(monthly|annual)\)/, "no row figure formatted on its own");
 });
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }

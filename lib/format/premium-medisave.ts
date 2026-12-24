@@ -3,7 +3,7 @@ import { formatMoney } from "@/lib/format/currency";
 const whole = (v: number) => Math.round(v * 100) % 100 === 0;
 /** Formats figures that are read together in one style: when every one is whole, none shows ".00" (formatMoney keeps
  * cents below 1,000), so "S$600" at a person's total and "S$600" under the row match (TE2 round 127 #1, TE2 on #1309). */
-function oneStyle(figures: number[], currency: string) {
+export function oneStyle(figures: number[], currency: string | null | undefined) {
   const strip = figures.every(whole);
   return (v: number) => strip ? formatMoney(v, currency).replace(/\.00$/, "") : formatMoney(v, currency);
 }
