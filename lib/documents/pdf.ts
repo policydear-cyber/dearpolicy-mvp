@@ -59,7 +59,7 @@ export type PdfPage = {
 };
 
 type FormFieldAnnotation = { subtype?: string; fieldType?: string; fieldValue?: unknown; rect?: number[]; hidden?: boolean; noView?: boolean; password?: boolean; multiLine?: boolean;
-  options?: { exportValue?: unknown; displayValue?: unknown }[]; actions?: Record<string, unknown> | null; defaultAppearanceData?: { fontSize?: number } };
+  options?: { exportValue?: unknown; displayValue?: unknown }[]; actions?: Record<string, unknown> | null; defaultAppearanceData?: { fontSize?: number }; rotation?: number };
 /** One piece of page text: where it starts (stored page coordinates, y up), how wide it is, and its words. */
 export type PrintedItem = { x: number; y: number; w?: number; text?: string };
 
@@ -71,13 +71,39 @@ const FILL_LINE = /^[\s_.\-\u2013\u2014\u2026]*$/;
  *  - a hidden or password field, an empty one, one too small to show anything, one outside the page, and a tick box or
  *    option button (whose stored value is an internal name such as "Yes" or "Off", not printed words) are left out;
  *  - a drop-down is read as the words it shows, never the value it stores for them ("x2");
- *  - a field the form shows in another form than it stores (a format or a calculation: "0.05" shown as "5.00%",
- *    "250000" shown as "S$250,000.00") is left out, because the stored characters are not what is printed;
- *  - a field with page text printed across it is left out: the printed words are what the person sees, and reading both
- *    glued two amounts into one ("S$210.00S$188.40", Critic #1361). A fill line or dots there are not words;
+ *  - a number, date or fixed-shape format is read as the form shows it ("250000" as "S$250,000.00"); a percent format
+ *    or any other script, whose shown form cannot be worked out, is left out (shownFieldText);
+ *  - a field with a figure, or its own words, printed across it is left out: the printed words are what the person
+ *    sees, and reading both glued two amounts into one ("S$210.00S$188.40", Critic #1361). A fill line, dots or a hint
+ *    ("DD/MM/YYYY") there is not the value;
  *  - a one-line field's text stands on the same line as the page text beside it (its label): its place is taken from
  *    that text, never guessed, so a value is never read one line above its label (TE on #1361).
  * `printed` is the page's own text; `pageBox` is the page's box. Exported for tests. */
+/** A field's typed characters as the form shows them, or null when the form shows something this cannot work out.
+ * A number format prints the same figure with separators and a currency sign ("250000" as "S$250,000.00"); a date, time
+ * or fixed-shape format (postal code, phone) prints the characters as typed. Most forms put one of these on every amount
+ * and date, so leaving them out read the names and left every amount blank (Test engineer on #1361). A percent format
+ * shows another figure ("0.05" as "5.00%") and any other script may show anything: those are left out. */
+function shownFieldText(value: string, actions: Record<string, unknown> | null | undefined): string | null {
+  const format = actions?.Format;
+  const script = (Array.isArray(format) ? format : format == null ? [] : [format]).filter((part): part is string => typeof part === "string").join(";").trim();
+  if (!script) return value;
+  const number = /^AFNumber_Format\(\s*(\d+)\s*,\s*(\d+)\s*,\s*\d+\s*,\s*\d+\s*,\s*"((?:[^"\\]|\\.)*)"\s*,\s*(true|false)\s*\)\s*;?$/.exec(script);
+  if (number) {
+    const typed = value.replace(/\s+/g, "");
+    if (!/^-?\d+(?:\.\d+)?$/.test(typed)) return value;
+    const decimals = Math.min(Number(number[1]), 6), style = Number(number[2]);
+    const [whole, fraction = ""] = Math.abs(Number(typed)).toFixed(decimals).split(".");
+    const comma = style === 2 || style === 3, grouped = style === 0 || style === 2 ? whole.replace(/\B(?=(\d{3})+$)/g, comma ? "." : ",") : whole;
+    const figure = (typed.startsWith("-") ? "-" : "") + grouped + (fraction ? (comma ? "," : ".") + fraction : "");
+    const sign = number[3].replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+    if (!sign.trim() || sign.includes("\\")) return figure;
+    return number[4] === "true" ? sign + figure : figure + sign;
+  }
+  if (/^AF(?:Date|Time|Special)_Format(?:Ex)?\([^;]*\)\s*;?$/.test(script)) return value;
+  return null;
+}
+
 export function formFieldItems(annotations: unknown[], printed: readonly PrintedItem[] = [], pageBox?: readonly number[] | null): { text: string; stored: number[]; w: number }[] {
   const out: { text: string; stored: number[]; w: number }[] = [];
   const box = pageBox && pageBox.length >= 4 && pageBox.every((n) => Number.isFinite(n))
@@ -87,34 +113,52 @@ export function formFieldItems(annotations: unknown[], printed: readonly Printed
     const a = raw as FormFieldAnnotation;
     if (a?.subtype !== "Widget" || (a.fieldType !== "Tx" && a.fieldType !== "Ch")) continue;
     if (a.hidden || a.noView || a.password) continue;
-    if (a.actions && ["Format", "Calculate"].some((k) => a.actions![k] != null)) continue;
     const rect = a.rect;
     if (!Array.isArray(rect) || rect.length < 4 || !rect.every((n) => Number.isFinite(n))) continue;
     const [x1, y1, x2, y2] = [Math.min(rect[0], rect[2]), Math.min(rect[1], rect[3]), Math.max(rect[0], rect[2]), Math.max(rect[1], rect[3])];
     if (x2 - x1 < 3 || y2 - y1 < 3) continue;
     if (box && (x1 >= box[2] || x2 <= box[0] || y1 >= box[3] || y2 <= box[1])) continue;
-    // Page text across the box: it starts inside it, or starts to its left and runs into it.
-    if (words.some((t) => t.y >= y1 - 2 && t.y <= y2 + 2 && t.x <= x2 + 2 && t.x + Math.max(t.w ?? 0, 0) >= x1 - 2 && (t.x >= x1 - 2 || t.x + Math.max(t.w ?? 0, 0) > x1 + 1))) continue;
     let values = (Array.isArray(a.fieldValue) ? a.fieldValue : [a.fieldValue]).filter((v): v is string => typeof v === "string");
     if (a.fieldType === "Ch" && Array.isArray(a.options) && a.options.length) {
       // What the list shows for each stored value; a value the list does not hold shows nothing a person chose from it.
       const shown = values.map((v) => a.options!.find((o) => o?.exportValue === v)?.displayValue);
       if (shown.some((v) => typeof v !== "string")) continue;
       values = shown as string[];
+    } else if (a.fieldType === "Tx") {
+      const shown = values.map((v) => shownFieldText(v, a.actions));
+      if (shown.some((v) => v == null)) continue;
+      values = shown as string[];
     }
     const typed = values.join(", ");
     // Only a box made for several lines prints several: a line break typed into a one-line box shows as one line.
     const lines = (a.multiLine ? typed.split(/\r\n?|\n/) : [typed]).map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean);
     if (!lines.length) continue;
+    // Page text across the box: it starts inside it, or starts to its left and runs into it. A run that ends in a line
+    // to write on ("Policy No: ________") is counted only as far as its words go.
+    const plain = (text: string) => text.replace(/\s+/g, "").toLowerCase();
+    const across = words.flatMap((t) => {
+      // Text whose words are not known is taken for a figure: the field is left out, never read over it.
+      const text = t.text ?? "0", core = text.replace(/[\s_.\-\u2013\u2014\u2026]{3,}$/, "");
+      const end = t.x + Math.max(t.w ?? 0, 0) * (text.length ? core.length / text.length : 1);
+      return t.y >= y1 && t.y <= y2 && core.trim() && ((t.x >= x1 && t.x <= x2) || (t.x < x1 && end > x1 + 1)) ? [{ core, end, inside: t.x >= x1 }] : [];
+    });
+    // Printed there and itself the value (a figure, or the very words typed): the printed words are what is read, and
+    // reading both glued two amounts into one. A hint ("DD/MM/YYYY", "S$", "Enter name", a "%" or a "/") is not the
+    // value: the typed words are read after it (Test engineer on #1361: every such field lost what was typed).
+    if (across.some((t) => /\d/.test(t.core) || lines.some((line) => plain(line) === plain(t.core)))) continue;
+    const afterHint = Math.max(x1 + 2, ...across.filter((t) => t.inside).map((t) => t.end + 3));
     const height = y2 - y1;
     // A box of several typed lines prints them from its top, one line height apart; a one-line box prints on its middle.
     const size = Math.min(Math.max(a.defaultAppearanceData?.fontSize || (lines.length > 1 ? 10 : height * 0.6), 4), 14);
     const guess = y1 + (height - size) / 2 + size * 0.2;
-    // The line the box stands on: page text whose own line runs through the box (its label, the next column).
-    const beside = lines.length === 1 ? words.filter((t) => t.y >= y1 - 1 && t.y <= y2 - size * 0.3).sort((p, q) => Math.abs(p.y - guess) - Math.abs(q.y - guess))[0] : undefined;
+    // The line the box stands on: page text whose own line runs through the box (its label, the next column), also when
+    // the box starts a little above that line's foot. A box turned on its side, or taller than wide, runs up the page:
+    // no line of the page is its line, and it keeps its own place (Test engineer: a turned table lost four amounts).
+    const sideways = ((a.rotation ?? 0) % 180 + 180) % 180 !== 0 || height > x2 - x1;
+    const beside = lines.length === 1 && !sideways ? words.filter((t) => t.y >= y1 - size * 0.7 && t.y <= y2 - size * 0.3).sort((p, q) => Math.abs(p.y - guess) - Math.abs(q.y - guess))[0] : undefined;
     lines.forEach((text, index) => {
       const y = lines.length > 1 ? y2 - size * 1.2 * (index + 1) : beside ? beside.y : guess;
-      out.push({ text, stored: [1, 0, 0, 1, x1 + 2, y], w: Math.min(x2 - x1, text.length * size * 0.5) });
+      out.push({ text, stored: [1, 0, 0, 1, lines.length > 1 ? x1 + 2 : afterHint, y], w: Math.min(x2 - x1, text.length * size * 0.5) });
     });
   }
   return out;

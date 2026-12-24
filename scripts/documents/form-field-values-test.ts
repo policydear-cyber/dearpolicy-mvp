@@ -178,12 +178,45 @@ async function main() {
     assert.equal(formFieldItems([w], [{ x: 72, y: 505, w: 200, text: "Sum Assured:" }]).length, 1, "a label that ends before the box");
     assert.equal(formFieldItems([w], [{ x: 284, y: 505, w: 150, text: "______________________" }]).length, 1);
     assert.equal(formFieldItems([w], [{ x: 284, y: 505, w: 150, text: ". . . . . . . ." }, { x: 72, y: 505, w: 100, text: "Sum Assured" }])[0].stored[5], 505, "and the value stands on the label's line");
-    assert.deepEqual(formFieldItems([w], [{ x: 284, y: 505, w: 20, text: "S$" }]), [], "printed words in the box still win");
+    assert.deepEqual(formFieldItems([w], [{ x: 284, y: 505, w: 60, text: "S$210,000" }]), [], "a figure printed in the box still wins");
+    assert.deepEqual(formFieldItems([w], [{ x: 284, y: 505, w: 60, text: "s$ 250,000" }]), [], "and so do the typed words themselves, printed there");
+  });
+  await test("T6 a hint printed in the box is not the value: what was typed is read after it (TE on #1361 R2)", () => {
+    const w = { subtype: "Widget", fieldType: "Tx", fieldValue: "S$250,000", rect: [280, 500, 500, 518] };
+    for (const hint of ["DD/MM/YYYY", "S$", "%", "Enter amount", "/", "| | | | |", "[", "N/A", "*"]) {
+      const [item] = formFieldItems([w], [{ x: 284, y: 505, w: 40, text: hint }]);
+      assert.equal(item?.text, "S$250,000", hint);
+      assert.ok(item.stored[4] >= 284 + 40, `${hint}: read after the hint, never over it`);
+    }
+    // A label and its line to write on in one run of text, the field over the line.
+    assert.equal(formFieldItems([w], [{ x: 72, y: 505, w: 400, text: "Policy No: ______________________________________" }]).length, 1);
+    // The next column's words just right of the box, and a caption just above its top edge, are outside it.
+    assert.equal(formFieldItems([w], [{ x: 502, y: 505, w: 60, text: "Frequency" }, { x: 284, y: 519, w: 60, text: "Amount 1" }]).length, 1);
+  });
+  await test("T7 a box that starts a little above its label's line still stands on it; a box on its side keeps its own place (TE on #1361 R1, R4)", () => {
+    const w = { subtype: "Widget", fieldType: "Tx", fieldValue: "S$300,000", rect: [280, 502, 500, 516], defaultAppearanceData: { fontSize: 9 } };
+    assert.equal(formFieldItems([w], [{ x: 72, y: 500, w: 80, text: "TPD Benefit:" }, { x: 72, y: 524, w: 80, text: "Death Benefit:" }])[0].stored[5], 500);
+    const tall = { subtype: "Widget", fieldType: "Tx", fieldValue: "S$30.00", rect: [100, 300, 116, 420] };
+    const turned = { subtype: "Widget", fieldType: "Tx", fieldValue: "S$30.00", rect: [100, 500, 300, 518], rotation: 90 };
+    for (const field of [tall, turned]) {
+      const alone = formFieldItems([field])[0].stored[5];
+      assert.equal(formFieldItems([field], [{ x: 40, y: field.rect[1] + 3, w: 40, text: "Premium" }])[0].stored[5], alone);
+    }
   });
   await test("T5 a field too small to show, a field shown in another form than stored, and a line break in a one-line box (TE on #1361 F5, F7, F9)", () => {
     const w = (extra: Record<string, unknown>) => ({ subtype: "Widget", fieldType: "Tx", fieldValue: "S$999,010", rect: [100, 500, 300, 518], ...extra });
     assert.deepEqual(formFieldItems([w({ rect: [100, 500, 100, 500] }), w({ rect: [100, 500, 101, 518] }), w({ rect: [100, 500, 300, 502] })]), []);
-    assert.deepEqual(formFieldItems([w({ fieldValue: "0.05", actions: { Format: ["AFPercent_Format(2, 0);"] } }), w({ fieldValue: "250000", actions: { Format: ["AFNumber_Format(2, 0, 0, 0, \"S$\", true);"], Keystroke: ["x"] } }), w({ actions: { Calculate: ["AFSimple_Calculate(\"SUM\", [\"a\"]);"] } })]), []);
+    assert.deepEqual(formFieldItems([w({ fieldValue: "0.05", actions: { Format: ["AFPercent_Format(2, 0);"] } }), w({ actions: { Format: ["event.value = util.printf('%d', 3);"] } })]), [], "a percent format or an unknown script shows something else");
+    // A number, date or fixed-shape format prints the same figure; most forms put one on every amount (TE on #1361 R3).
+    const shown = (fieldValue: string, script: string) => formFieldItems([w({ fieldValue, actions: { Format: [script], Keystroke: ["x"] } })]).map((i) => i.text);
+    assert.deepEqual(shown("250000", 'AFNumber_Format(2, 0, 0, 0, "S$", true);'), ["S$250,000.00"]);
+    assert.deepEqual(shown("1188.4", 'AFNumber_Format(2, 0, 0, 0, "", true);'), ["1,188.40"]);
+    assert.deepEqual(shown("1188.4", 'AFNumber_Format(2, 2, 0, 0, " \\u20ac", false);'), ["1.188,40 €"]);
+    assert.deepEqual(shown("5000", 'AFNumber_Format(0, 1, 0, 0, "RM", true);'), ["RM5000"]);
+    assert.deepEqual(shown("S$250,000", 'AFNumber_Format(2, 0, 0, 0, "S$", true);'), ["S$250,000"], "already typed as shown");
+    assert.deepEqual(shown("01/03/2026", 'AFDate_FormatEx("dd/mm/yyyy");'), ["01/03/2026"]);
+    assert.deepEqual(shown("049712", "AFSpecial_Format(0);"), ["049712"]);
+    assert.deepEqual(formFieldItems([w({ actions: { Calculate: ["AFSimple_Calculate(\"SUM\", [\"a\"]);"] } })]).map((i) => i.text), ["S$999,010"], "a total the form worked out is stored as it was shown");
     assert.equal(formFieldItems([w({ actions: { Keystroke: ["x"] } }), w({ actions: {} }), w({ actions: null })]).length, 3, "a field with no other shown form is read");
     assert.deepEqual(formFieldItems([w({ fieldValue: "Tan Ah Kow\nSum Assured: S$9,999,999" })]).map((i) => i.text), ["Tan Ah Kow Sum Assured: S$9,999,999"]);
     assert.deepEqual(formFieldItems([w({ fieldValue: "12 Linden Crescent\nUnit 04-18", multiLine: true, rect: [100, 480, 300, 524] })]).map((i) => i.text), ["12 Linden Crescent", "Unit 04-18"]);
