@@ -29,4 +29,10 @@ for (const [holder, a, b] of [
 assert.deepEqual(kept("POLICY SCHEDULE\nPolicyholder: Goh Boon Hock\nLife assured: Teo Hui Min Grace\nSum assured: S$200,000", [["Goh Boon Hock", false], ["Teo Hui Min Grace", true]]), ["Teo Hui Min Grace"]); n++;
 assert.deepEqual(kept("POLICY SCHEDULE\nPolicyholder: Goh Boon Hock and Teo Hui Min Grace\nLife assured: Tan Wei Jie\nSum assured: S$200,000", [["Goh Boon Hock", false], ["Teo Hui Min Grace", false], ["Tan Wei Jie", true]]), ["Tan Wei Jie"], "joint payers beside an insured child"); n++;
 assert.deepEqual(kept("POLICY SCHEDULE\nPolicyholder: Goh Boon Hock\nInsured person: Goh Boon Hock\nSum assured: S$200,000", [["Goh Boon Hock", true]]), ["Goh Boon Hock"], "one person both"); n++;
+// TE2 round 145 #2: an amount's label is no insured person. A policyholder-only motor or home schedule keeps its holder,
+// whatever currency the sum insured is printed in.
+for (const sum of ["Sum insured: RM68,000", "Sum insured: SGD 68,000", "Sum Insured: MYR68,000.00", "Amount insured: USD 50,000", "Total sum insured: S$68,000", "Sum insured - HKD 68,000"])
+  { assert.deepEqual(kept(`Motor Policy Schedule\nPolicy Number: MG-MC-77100453\nPolicyholder: Hafiz Ismail\nVehicle: WXX 0000\n${sum}\nCover: comprehensive`, [["Hafiz Ismail", true]]), ["Hafiz Ismail"], sum); n++; }
+// ...while a currency-looking word that is a name still counts: "Insured: Ramli Yusof" beside the policyholder.
+assert.deepEqual(kept("POLICY SCHEDULE\nPolicyholder: Hafiz Ismail\nInsured: Ramli Yusof\nSum insured: RM68,000", [["Hafiz Ismail", false], ["Ramli Yusof", true]]), ["Ramli Yusof"]); n++;
 console.log(`joint-policyholders-test: ${n} passed`);
