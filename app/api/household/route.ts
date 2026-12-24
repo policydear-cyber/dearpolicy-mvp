@@ -43,7 +43,25 @@ export async function GET(request: NextRequest) {
     } catch {
       // No household yet -- memberships is simply [] in that case.
     }
-    return NextResponse.json({ memberships, activeHouseholdId, activeHouseholdName, activeHouseholdCurrency, currencySettingAvailable });
+    // Someone in more than one household (their own, and a family's they were invited to) is shown each by name, so
+    // they can open the other (app/household/page.tsx). Names are read through the RLS-enforced client: only the
+    // caller's own households come back. One household: no extra read.
+    let households: Array<{ householdId: string; name: string; role: "owner" | "member" }> = [];
+    if (memberships.length > 1) {
+      try {
+        const named = await createUserSupabaseClient(user.id, (client) =>
+          client.query<{ id: string; name: string }>(
+            `select id, name from accounts where id = any($1::uuid[]) and ${activePredicate()}`,
+            [memberships.map((m) => m.householdId)],
+          ),
+        );
+        const names = new Map(named.rows.map((r) => [r.id, r.name]));
+        households = memberships.filter((m) => names.has(m.householdId)).map((m) => ({ householdId: m.householdId, name: names.get(m.householdId)!, role: m.role }));
+      } catch {
+        // The page still works without the list.
+      }
+    }
+    return NextResponse.json({ memberships, activeHouseholdId, activeHouseholdName, activeHouseholdCurrency, currencySettingAvailable, households });
   } catch (error) {
     if (error instanceof UnauthenticatedError) return routeErrorResponse(error);
     return NextResponse.json({ error: "Database error" }, { status: 500 });

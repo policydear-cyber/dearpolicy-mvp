@@ -79,6 +79,8 @@ jobs:
 
       - name: Page check suite (rows wrapped or split by either reading are confirmed only word for word)
         run: npm run documents:layout-wrapped-labels-test
+      - name: Stacked tables (a second table never takes the first table's plan names)
+        run: npm run documents:stacked-tables-test
 
       - name: Shared policy note suites (who else is on a policy, whose a figure may be)
         run: npm run policies:shared-policy-test && npm run benefit-table:shared-cover-test && npm run benefit-table:rider-number-test && npm run home:round36-lines-test && npm run policies:member-empty-documents-test
@@ -319,6 +321,8 @@ jobs:
         run: npm run policies:lifetime-term-test
       - name: Premiums say who pays when the document prints another family member as owner
         run: npm run policies:premium-paid-by-test
+      - name: Premiums say a group plan premium is the employee share deducted from salary only as its certificate prints (round 144)
+        run: npm run policies:salary-share-test
       - name: A policy printing no end date but its own lapse says so on Home and Life stages
         run: npm run policies:lapsed-policy-date-test
       - name: A partial copy is not told its end date is not printed
@@ -354,6 +358,8 @@ jobs:
         run: npm run policies:paid-monthly-test
       - name: Premiums wording for a premium shared by two insured people
         run: npm run policies:shared-premium-lines-test
+      - name: Documents says on the card when the insurer's letter says the policy was surrendered, cancelled, matured or ended
+        run: npm run policies:ended-on-documents-test
       - name: A takaful certificate is a personal certificate
         run: npm run documents:takaful-labels-test
       - name: A personal document that fails one personal kind keeps the other when its wording supports it
@@ -421,6 +427,8 @@ jobs:
         run: npm run policies:unread-amount-line-test
       - name: Locked PDFs (read with their password; Read again without it is refused before anything changes)
         run: npm run documents:locked-pdf-test
+      - name: A long scan saved as one image file keeps every page; an over-long one is refused whole with its reason
+        run: npm run documents:long-scan-pages-test
       - name: A scan made of several pictures, or inside a form, is put together and read (negative controls)
         run: npm run documents:multi-image-page-test
       - name: An illustration's columns are series of its one plan, not other plans
@@ -850,6 +858,9 @@ jobs:
 
       - name: Invitation link survives sign-in and sign-up; pending invitations show their expiry
         run: npm run auth:invite-return-test
+
+      - name: An invited member with no remembered household opens the one they joined, not their own empty one
+        run: npm run household:default-test
 
       - name: Emailed sign-up and reset links work in any browser (opened in a mail app's browser too)
         run: npm run auth:email-link-test

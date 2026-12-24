@@ -18,6 +18,8 @@ import { createUserSupabaseClient, withServiceTransaction, type ScopedDbClient }
 import { isUuid } from "@/lib/db/client";
 import { enqueueStoragePurge, householdStorageKeys, purgeSoon, type PurgeItem } from "@/lib/storage/purge";
 import { householdDecision, SignupClosedError } from "@/lib/auth/signup-gate";
+import { defaultMembership } from "@/lib/household/default-household";
+import { activePredicate } from "@/lib/lifecycle/scopes";
 
 export class ForbiddenError extends Error {}
 export class NotFoundError extends Error {}
@@ -43,9 +45,11 @@ export async function listMemberships(userId: string, poolOverride?: Pick<Pool, 
 /** Resolves the household id a request should operate against: the
  * requested id if the caller is genuinely still a member of it (checked via
  * the RLS-enforced client, so a stale/forged cookie can't grant access to a
- * household the caller was removed from), otherwise the caller's
- * oldest/first membership, otherwise null (no household yet). Never trusts
- * a client-supplied household id without this membership check. */
+ * household the caller was removed from), otherwise one of the caller's own
+ * memberships chosen by lib/household/default-household.ts (the one with
+ * something on file, so an invited member is not dropped into their own
+ * empty household on a new device), otherwise null (no household yet).
+ * Never trusts a client-supplied household id without this membership check. */
 export async function resolveActiveHouseholdId(userId: string, requestedHouseholdId: string | null, poolOverride?: Pick<Pool, "connect">): Promise<string | null> {
   return (await resolveActiveMembership(userId, requestedHouseholdId, poolOverride))?.householdId ?? null;
 }
@@ -54,7 +58,27 @@ export async function resolveActiveHouseholdId(userId: string, requestedHousehol
 export async function resolveActiveMembership(userId: string, requestedHouseholdId: string | null, poolOverride?: Pick<Pool, "connect">): Promise<Membership | null> {
   const memberships = await listMemberships(userId, poolOverride);
   if (memberships.length === 0) return null;
-  return (requestedHouseholdId ? memberships.find((m) => m.householdId === requestedHouseholdId) : undefined) ?? memberships[0];
+  const requested = requestedHouseholdId ? memberships.find((m) => m.householdId === requestedHouseholdId) : undefined;
+  if (requested || memberships.length === 1) return requested ?? memberships[0];
+  // More than one household and none remembered: one extra read, only in this case. If it fails, the rule runs with
+  // nothing known to be on file: the household they most recently joined as a member, else their oldest. Always one of their own.
+  const withContent = await householdsWithContent(userId, memberships.map((m) => m.householdId), poolOverride).catch(() => new Set<string>());
+  return defaultMembership(memberships, withContent);
+}
+
+/** Which of the caller's households hold a person or a document. Read through the RLS-enforced client, so a household the
+ * caller is not a member of can never count. */
+async function householdsWithContent(userId: string, householdIds: string[], poolOverride?: Pick<Pool, "connect">): Promise<Set<string>> {
+  return createUserSupabaseClient(userId, async (client) => {
+    const { rows } = await client.query<{ id: string }>(
+      `select a.id from accounts a
+        where a.id = any($1::uuid[]) and ${activePredicate("a")}
+          and (exists (select 1 from family_members f where f.account_id = a.id and ${activePredicate("f")})
+            or exists (select 1 from policies p where p.account_id = a.id and ${activePredicate("p")}))`,
+      [householdIds],
+    );
+    return new Set(rows.map((r) => r.id));
+  }, poolOverride);
 }
 
 /** Guards an owner-only action (household export, invitations, rename/
@@ -445,6 +469,23 @@ export async function acceptInvitation(
       invitation.id,
     ]);
     return invitation.household_id;
+  }, poolOverride);
+}
+
+/** The household this account already joined with `token`, or null. Only for the very account that accepted the
+ * invitation and is still a member: pressing Join a second time (another tab, the link opened again) then lands them in
+ * the household instead of telling them the link is invalid (Test engineer, PR 1371). It answers nothing to anyone else
+ * holding the token, changes nothing, and never grants a membership. */
+export async function householdAlreadyJoined(token: string, userId: string, poolOverride?: Pick<Pool, "connect">): Promise<string | null> {
+  if (!token || !userId || !isUuid(userId)) return null;
+  return withServiceTransaction(async (client) => {
+    const { rows } = await client.query<{ household_id: string }>(
+      `select i.household_id from household_invitations i
+         join household_members m on m.household_id = i.household_id and m.user_id = i.accepted_by
+        where i.token_hash = $1 and i.accepted_at is not null and i.accepted_by = $2`,
+      [hashToken(token), userId],
+    );
+    return rows[0]?.household_id ?? null;
   }, poolOverride);
 }
 

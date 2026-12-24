@@ -17,7 +17,7 @@ import { allFromMedisave, medisaveLine, personMedisaveLine, oneStyle, recordAmou
 import { recordWhen, recordsNeedingStart, singaporeToday } from "@/lib/policies/record-when";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { noteParts, partsWithoutTotal } from "@/lib/format/premium-note";
-import { sharedElsewhereHeadline, sharedWith, sharedWithLine } from "@/lib/policies/shared-premium-lines";
+import { ownedForOthersLines, sharedElsewhereHeadline, sharedWith, sharedWithLine } from "@/lib/policies/shared-premium-lines";
 
 type RecordRow = { id: string; family_member_name: string | null; covered_names?: string | null; insurer: string | null; product_name: string | null; policy_number: string | null; amount: string; currency: string; frequency: string | null; payment_date: string | null; period_start: string | null; starts_on?: string | null; notes: string | null };
 type Person = { id: string; display_name: string; relationship: string; premiums: CountedPremiums; notRead?: { count: number; locked: number }; read?: number; applications?: number };
@@ -30,7 +30,7 @@ const rowMoney=(i:CountedPremium,a:number,b:number)=>oneStyle([a,b],i.currencySt
 // saidAbove: the person's line already says MediSave pays all of it, so no row repeats "All of the S$X a year is paid from
 // MediSave" (TE2 round 141 #1).
 function PremiumRow({ item, once, saidAbove }: { item: CountedPremium; once?: boolean; saidAbove?: boolean }) {
-  return <div className="premium-breakdown-row"><div className="payment-brand">{(shownInsurer(item.insurer)??"IN").slice(0,2).toUpperCase()}</div><div><strong>{item.product_name??shownInsurer(item.insurer)??"Insurance policy"}</strong><span>{premiumRowDetail(item)}</span>{!once&&!saidAbove&&medisaveLine(item)&&<span data-testid="premium-medisave">{medisaveLine(item)}</span>}{item.paidBy&&<span data-testid="premium-paid-by">{item.paidBy}</span>}</div>
+  return <div className="premium-breakdown-row"><div className="payment-brand">{(shownInsurer(item.insurer)??"IN").slice(0,2).toUpperCase()}</div><div><strong>{item.product_name??shownInsurer(item.insurer)??"Insurance policy"}</strong><span>{premiumRowDetail(item)}</span>{!once&&!saidAbove&&medisaveLine(item)&&<span data-testid="premium-medisave">{medisaveLine(item)}</span>}{item.paidBy&&<span data-testid="premium-paid-by">{item.paidBy}</span>}{item.salaryShare&&<span data-testid="premium-salary-share">{item.salaryShare}</span>}</div>
     <div className="premium-breakdown-value">{once?<><strong>{premiumMoney(item,item.amount)}</strong><span data-testid="premium-once">{oneOffPeriodWords(item)?`paid once, ${oneOffPeriodWords(item)}`:"paid once"}</span></>:eachPaymentPeriod(item)?<><strong>{rowMoney(item,item.total,item.annual)(item.total)}<small> {eachPaymentPeriod(item)}</small></strong><span>{rowMoney(item,item.total,item.annual)(item.annual)} / year</span></>:<><strong>{rowMoney(item,item.monthly,item.annual)(item.monthly)}<small>/mo</small></strong><span>{rowMoney(item,item.monthly,item.annual)(item.annual)} / year</span></>}</div></div>;
 }
 
@@ -90,6 +90,13 @@ function PersonPremiums({ person, step, people, unownedLocked }: { person: Perso
   // Their only papers that could print a premium are applications whose cover has not started: said once, no upload ask (TE2 round 121 #3).
   const applicationOnly=asksToUpload(p)&&!!person.applications&&!person.notRead?.count&&!p.reading;
   const uploadRow=asksToUpload(p)&&!applicationOnly?(p.reading?<div className="empty-row" data-testid="premium-still-reading">{readingPremiumLine(person.display_name,p.reading)}</div>:lockedUnowned?<div className="empty-row" data-testid="premium-locked-unowned">{lockedUnowned.text} {lockedUnowned.step}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:null}</div>:waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>):null;
+  // Nothing of their own on file at all, but a premium under someone else prints them as its policy owner or payer: that
+  // is said, in place of "No premium found yet. Upload a policy schedule…" (TE2 round 147 #2).
+  const owned=mayBeLockedUnowned(person)&&!lockedUnowned&&!p.reading&&!person.applications?ownedForOthersLines(person,people):[];
+  if(owned.length) return <section className="section premium-breakdown-panel">
+    <div className="section-heading"><div><h2>{person.display_name}</h2>
+      {owned.map(line=><p className="note premium-cost-line" data-testid="premium-owned-for-others" key={line}>{line}</p>)}</div></div>
+  </section>;
   return <section className="section premium-breakdown-panel">
     <div className="section-heading"><div><h2>{person.display_name}</h2>
       {/* Premiums left out with a reason get no line here: "Not counted in the total" right below says it (TE2 round 44 #4). */}

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireCurrentUser, UnauthenticatedError } from "@/lib/auth/session";
-import { acceptInvitation, ForbiddenError, NotFoundError } from "@/lib/household/repo";
+import { acceptInvitation, householdAlreadyJoined, ForbiddenError, NotFoundError } from "@/lib/household/repo";
 import { ACTIVE_HOUSEHOLD_COOKIE } from "@/lib/auth/request-context";
 import { clientKey } from "@/lib/http/rate-limit";
 import { createDbRateLimiter } from "@/lib/http/db-rate-limit";
@@ -45,7 +45,15 @@ export async function POST(request: Request) {
       // email-match check needs a real email to compare against.
       return NextResponse.json({ error: "Your account has no verified email." }, { status: 400 });
     }
-    const householdId = await acceptInvitation(token, user.id, user.email);
+    let householdId: string;
+    try {
+      householdId = await acceptInvitation(token, user.id, user.email);
+    } catch (error) {
+      // Pressed Join again after joining (a second tab, or the link opened again): they are in, so take them there.
+      const joined = error instanceof ForbiddenError ? await householdAlreadyJoined(token, user.id).catch(() => null) : null;
+      if (!joined) throw error;
+      householdId = joined;
+    }
     const response = NextResponse.json({ ok: true, householdId });
     response.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, householdId, {
       httpOnly: false,

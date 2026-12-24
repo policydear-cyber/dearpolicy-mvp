@@ -20,6 +20,17 @@ t("documentName drops a paper-type product", () => {
   assert.equal(documentName({ product_name: "Harbour Civil Service Group Insurance", original_filename: "scan_0001.pdf", insurer: "Example Life Ltd", document_role: "certificate", policy_number: null }), "Harbour Civil Service Group Insurance");
 });
 
+t("a paper titled Cover Note is named a cover note whatever role it was filed under", () => {
+  const named = (role: string | null, product = "Cover Note") => documentName({ product_name: product, original_filename: "scan_0002.pdf", insurer: "Osprey General Insurance Ltd", document_role: role, policy_number: "CN-118204" });
+  for (const role of ["personal_schedule", "certificate", "policy_schedule", null]) assert.match(named(role), /^Osprey General Insurance cover note \(ending 8204\)$/, String(role));
+  assert.match(named("personal_schedule", "COVER  NOTE"), /cover note/, "any case and spacing");
+  // Other paper-type names keep the stored role's word, as before.
+  assert.match(named("personal_schedule", "Certificate of Insurance"), /policy schedule/);
+  assert.match(named("certificate", "Policy Schedule"), /certificate/);
+  // A product that merely contains the words is a product name and is shown as it is.
+  assert.equal(named("personal_schedule", "Motor Cover Note Plus"), "Motor Cover Note Plus");
+});
+
 const doc = (o: Partial<InventoryDocument>): InventoryDocument => ({ id: "d", insurer: "Example Life Ltd", product_name: null, policy_number: null, group_policy_number: "G123456", policy_type: null,
   document_role: "certificate", personal_coverage_confirmed: true, document_authority: 80, needs_review: false, processing_status: "ready", original_filename: "scan_0001.pdf",
   updated_at: "2026-01-01", effective_date: null, renewal_or_expiry_date: null, member_ids: ["p1"], products: [], header: "", page_total: 1, chunk_total: 1, ...o });
@@ -47,5 +58,15 @@ t("a policy with one paper of its own name and one paper-type paper keeps its ow
 t("a certificate with its own product name keeps it", () => {
   const [c] = buildContracts([doc({ id: "c3", product_name: "Group Hospital Plan" }), summary], people, []);
   assert.equal(c.name, "Group Hospital Plan");
+});
+t("a paper-type product with no role stored keeps the kind of paper it names, never 'document'", () => {
+  const f = (product_name: string, document_role: string | null = null) => documentName({ product_name, original_filename: "scan.pdf", insurer: "Example Life Pte Ltd", document_role });
+  assert.equal(f("Certificate"), "Example Life certificate");
+  assert.equal(f("Certificate of Insurance"), "Example Life certificate");
+  assert.equal(f("Policy Schedule"), "Example Life policy schedule");
+  assert.equal(f("Cover Note"), "Example Life cover note");
+  assert.equal(f("Policy Document"), "Example Life policy");
+  assert.equal(f("Certificate of Insurance", "renewal_notice"), "Example Life renewal notice", "a stored role still names the kind");
+  assert.equal(documentName({ product_name: "Certificate", original_filename: "scan.pdf", insurer: null, document_role: null }), "Certificate");
 });
 console.log(`paper-type name: ${passed} passed`);

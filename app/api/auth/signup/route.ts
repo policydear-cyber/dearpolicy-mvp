@@ -1,13 +1,19 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureDefaultHousehold } from "@/lib/household/repo";
-import { invitedToSignUp } from "@/lib/auth/signup-invited";
+import { invitedToSignUp, invitationIsFor } from "@/lib/auth/signup-invited";
 import { clientKey } from "@/lib/http/rate-limit";
 import { createDbRateLimiter } from "@/lib/http/db-rate-limit";
 import { safeInviteNext } from "@/lib/auth/invite-return";
 import { parseHouseholdCurrencySetting } from "@/lib/documents/household-currency-options";
 import { callerIp, TURNSTILE_FAILED_MESSAGE, turnstilePasses } from "@/lib/security/turnstile";
 import { CONFIRM_EMAIL_MESSAGE, SIGNUP_CLOSED_MESSAGE, SignupClosedError } from "@/lib/auth/signup-gate";
+
+/** Sign-up from an invitation link with an address the invitation was not issued to, or after it expired or was used. */
+const INVITATION_NOT_FOR_EMAIL_MESSAGE = "This invitation was sent to a different email address, or it has expired. Use the address it was sent to, or ask the person who invited you for a new link.";
+
+/** Sign-up with an address that already has an account: what happened, then what to do. */
+const ALREADY_REGISTERED_MESSAGE = "This email already has an account. Sign in instead, or reset your password if you have forgotten it.";
 
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "public" as const;
@@ -45,7 +51,17 @@ export async function POST(request: Request) {
   // The household's policy currency is chosen at sign-up (DC 18 Nov: compulsory): the currency DearPolicy uses for a
   // document's amounts only when the document prints none (lib/documents/household-currency.ts).
   const currency = parseHouseholdCurrencySetting(body.currency);
-  if (!currency) return NextResponse.json({ error: "Choose the currency your policies are in." }, { status: 400 });
+  if (!currency) {
+    // The one exception: a person signing up from an invitation link that really was issued to this address joins
+    // someone else's household, whose owner set its currency, so they are not asked for one (the form shows no such
+    // field). Checked here against the stored invitation, never taken from the request's word. Their own household is
+    // then made with no currency, a state the app already handles: nothing is assumed, and its owner is asked to choose
+    // before using it (components/household-currency-prompt).
+    const invitedNext = safeInviteNext(body.next);
+    if (!invitedNext) return NextResponse.json({ error: "Choose the currency your policies are in." }, { status: 400 });
+    const invited = await invitationIsFor(invitedNext.slice(invitedNext.indexOf("token=") + 6), email).catch(() => false);
+    if (!invited) return NextResponse.json({ error: INVITATION_NOT_FOR_EMAIL_MESSAGE, reasonCode: "INVITATION_NOT_FOR_EMAIL" }, { status: 400 });
+  }
 
   // Invite-only sign-up (lib/auth/signup-gate.ts): checked before any account is made, so a person who is not invited
   // gets no account at all. Any error while checking is a no.
@@ -68,7 +84,9 @@ export async function POST(request: Request) {
     // Supabase's own message here (e.g. "User already registered") describes
     // only THIS attempt's outcome, not a separate lookup -- it doesn't leak
     // anything an attacker couldn't already infer from the attempt itself.
-    return NextResponse.json({ error: error.message }, { status: error.status && error.status < 500 ? error.status : 400 });
+    // Said in the household's words, with the next step (docs/copy.md), instead of the auth service's "User already registered".
+    const message = /already (?:been )?(?:registered|exists)/i.test(error.message) ? ALREADY_REGISTERED_MESSAGE : error.message;
+    return NextResponse.json({ error: message }, { status: error.status && error.status < 500 ? error.status : 400 });
   }
 
   // A household must exist before the person can do anything in the app.

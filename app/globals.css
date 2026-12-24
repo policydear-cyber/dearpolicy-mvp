@@ -207,6 +207,9 @@ table { font-variant-numeric: tabular-nums; }
    Controls
    -------------------------------------------------------------------------- */
 .auth-links a { display: inline-flex; align-items: center; min-height: 44px; }
+/* Sign in from an invitation link: creating an account comes first, as a button, since most invited people have none. */
+.auth-links.invited-new { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: var(--sp-3) 0 var(--sp-2); }
+.auth-links.invited-new .button { min-height: 44px; }
 .button { border: 1px solid transparent; border-radius: 999px; padding: var(--sp-2) var(--sp-3); font-weight: 650; font-size: var(--fs-md); display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: 44px; transition: background var(--t-hover) var(--ease), border-color var(--t-hover) var(--ease); }
 .button.primary { background: var(--accent); color: var(--accent-ink); }
 .button.primary:hover { background: var(--accent-hover); }
@@ -243,6 +246,8 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .field label .field-required { color: var(--critical); font-weight: 600; margin-left: 2px; }
 .field input[aria-invalid=true], .field select[aria-invalid=true] { border-color: var(--critical); }
 .empty-card, .empty-row { color: var(--muted); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-md); padding: var(--sp-4); font-size: var(--fs-sm); line-height: 1.5; }
+/* A button in an empty state sits on its own line under the sentence, never wedged into it (Coverage, new household, phone). */
+.empty-card > .button, .empty-row > .button { display: flex; width: fit-content; margin-top: var(--sp-3); }
 .status { border-radius: 999px; padding: 3px var(--sp-2); background: var(--bg-2); color: var(--ink-2); text-transform: capitalize; font-size: var(--fs-xs); font-weight: 600; }
 .status.ready { background: var(--good-tint); color: var(--good-text); }
 .status.failed { background: var(--critical-tint); color: var(--critical); }
@@ -400,6 +405,14 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .profile-add-grid .field.wide { grid-column: span 2; }
 .profile-add-why { grid-column: 1 / -1; margin: 0; font-size: var(--fs-sm); color: var(--muted); }
 .profile-add-grid .button { grid-column: 1 / -1; justify-self: start; }
+/* Account settings: each household this account is in, one row each, with the button to open the other. */
+.household-list { list-style: none; margin: var(--sp-3) 0 0; padding: 0; display: grid; gap: var(--sp-2); }
+.household-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.household-list li > span:first-child { display: grid; gap: var(--sp-1); min-width: 0; }
+.household-list strong { overflow-wrap: anywhere; }
+.household-list small, .household-open-now { color: var(--muted); font-size: var(--fs-sm); }
+.household-open-now { flex: none; font-weight: 600; }
+.household-list .button { flex: none; min-height: 44px; }
 .profile-missing { color: var(--ink-2); }
 .profile-missing button.text-link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-weight: 600; color: var(--brand-ink); text-decoration: underline; text-underline-offset: 3px; }
 .profile-list { display: grid; gap: var(--sp-3); }

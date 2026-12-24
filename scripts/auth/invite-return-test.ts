@@ -59,13 +59,26 @@ test("signed out, an invitation link goes to sign-in with the token kept in the 
 test("sign-in, sign-up, the emailed link and the first password all keep the invitation, through the same check", () => {
   const login = read("app/login/page.tsx");
   assert.match(login, /const inviteNext = safeInviteNext\(params\.get\("next"\)\);/);
-  assert.match(login, /href=\{inviteNext \? `\/signup\?next=\$\{encodeURIComponent\(inviteNext\)\}` : "\/signup"\}/);
+  // From an invitation link the sign-up link carries the invitation (and comes first, as a button); otherwise plain sign-up.
+  assert.match(login, /\{inviteNext \? <p className="auth-links invited-new"[^\n]*href=\{`\/signup\?next=\$\{encodeURIComponent\(inviteNext\)\}`\}/);
+  assert.match(login, /\{inviteNext \? null : <p className="auth-links">\s*New here\? <Link href="\/signup">/);
   // After sign-in the existing same-site `next` handling returns to /invite?token=... (unchanged).
   assert.match(login, /window\.location\.assign\(sameSitePath\(params\.get\("next"\)\)/);
   const page = read("app/signup/page.tsx"), form = read("app/signup/SignupForm.tsx");
-  assert.doesNotMatch(page, /searchParams/, "the page reads no searchParams; the form reads the address itself");
+  // The page hands the form the invitation through the same check, so an invited person's form is right from the first
+  // paint (no household name or currency asked); the form still reads the address itself as well.
+  assert.match(page, /signupPageView\(mode, safeInviteNext\(typeof next === "string" \? next : null\)\)/);
+  assert.equal((page.match(/searchParams/g) ?? []).length, 3, "searchParams is read for `next` only");
+  assert.match(form, /useState<string \| null>\(safeInviteNext\(invitedNext\)\)/);
   assert.match(form, /setInviteNext\(safeInviteNext\(new URLSearchParams\(window\.location\.search\)\.get\("next"\)\)\)/);
   assert.match(form, /\.\.\.\(inviteNext \? \{ next: inviteNext \} : \{\}\)/);
+  // An invited person joins someone else's household: no household name or currency is asked or sent, and the route
+  // lets the currency go only for that exact invitation shape.
+  assert.match(form, /\{!inviteNext && <>\s*<label htmlFor="su-household">/);
+  // The route skips the currency only for an invitation it has checked was issued to this address (never on the request's word).
+  const signupRoute = read("app/api/auth/signup/route.ts");
+  assert.match(signupRoute, /if \(!invitedNext\) return NextResponse\.json\(\{ error: "Choose the currency your policies are in\." \}, \{ status: 400 \}\);/);
+  assert.match(signupRoute, /const invited = await invitationIsFor\(invitedNext\.slice\(invitedNext\.indexOf\("token="\) \+ 6\), email\)\.catch\(\(\) => false\);\s*if \(!invited\) return NextResponse\.json\(\{ error: INVITATION_NOT_FOR_EMAIL_MESSAGE, reasonCode: "INVITATION_NOT_FOR_EMAIL" \}, \{ status: 400 \}\);/);
   assert.match(form, /window\.location\.assign\(inviteNext \?\? "\/"\)/);
   assert.match(form, /href=\{inviteNext \? `\/login\?next=\$\{encodeURIComponent\(inviteNext\)\}` : "\/login"\}/);
   const api = read("app/api/auth/signup/route.ts");

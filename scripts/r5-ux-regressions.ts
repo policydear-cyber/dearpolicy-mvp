@@ -284,6 +284,15 @@ async function main() {
     assert.match(shell, /const noNav = signedOutPage \|\| NO_NAV_PATHS\.has\(pathname\)/);
     assert.match(shell, /noNav \? \[\]/);
   });
+  await test("a menu tab whose full label is hidden on a phone still has a name for screen readers (24 Dec accessibility check)", () => {
+    const shell = read("components/AppShell.tsx");
+    // On a phone only the short label shows, and it is aria-hidden so the name is not read twice on a wide screen.
+    assert.match(shell, /<span className="nav-label-short" aria-hidden="true">\{item\.short\}<\/span>/);
+    // So the link itself must carry the full label, which also contains the visible short one.
+    assert.match(shell, /aria-current=\{active \? "page" : undefined\} aria-label=\{item\.short \? item\.label : undefined\}>/);
+    for (const m of shell.matchAll(/label: "([^"]+)", icon: "[a-z]+", tab: \d+, short: "([^"]+)"/g)) assert.ok(m[1].includes(m[2]), `${m[2]} is part of ${m[1]}`);
+    assert.match(shell, /label: "Ask DearPolicy", icon: "ask", tab: 3, short: "Ask"/);
+  });
 
   console.log(`Round 5 customer-experience regressions: ${passed} passed${process.exitCode ? ", some FAILED" : ""}.`);
 }

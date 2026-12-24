@@ -1,3 +1,4 @@
+import { printedDay } from "@/lib/benefit-table/dates";
 import { coverMaturesOn, printedMaturityOn } from "@/lib/policies/maturity-date";
 import { STILL_READING } from "@/lib/benefit-table/person-reading";
 import { createHash } from "node:crypto";
@@ -7,6 +8,7 @@ import { loadPolicyInventory } from "@/lib/policies/inventory";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
+import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { namesToldApart } from "@/lib/policies/same-name";
 import type { PersonCover, TableRow } from "@/lib/benefit-table/assemble";
 import { printedLifetimeTerm, printedYearlyRenewal } from "@/lib/policies/lifetime-term";
@@ -88,17 +90,18 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
     // on Home or "No end, premium or maturity date was found" on Life stages (TE2 round 109 #1, #3). Documents says it is
     // being read, and Life stages' unread-uploads note takes over when it is all there is.
 ;
-  const policies = dated.filter((p) => !stillBeingRead(p, waiting));
-  // How many are left out for that: Life stages says they are being read, never "No policies on file" (TE2 on #1287).
-  const reading = dated.length - policies.length;
   // After its printed end date, the insurer's own page on file saying the policy has ended or matured ends it (TE2 round
   // 107 #2: a maturity letter, "The policy has now ended.", while Home showed Death "Covered" and asked "Renewed?"). It is
   // quoted as printed and taken off current cover as "I didn't renew it" is. Only the policy's own documents, or a
   // document of this person printing its number and no other policy's; never a policy several documents share.
   // A page saying the policy was cancelled (from the start, or on a date) ends it whatever end date its schedule prints, so
   // every policy is looked at for that; only a passed one ends on "has ended / matured" (TE2 round 128).
-  const passed = policies.filter((p) => !p.severalPolicies && p.state !== "ended");
-  const endPassed = (p: (typeof policies)[number]) => p.state === "renewal_due" || p.state === "not_renewed";
+  // A policy still being read is looked at too: the insurer's letter saying it was surrendered or cancelled is already on
+  // file, and its premium must not count while its schedule is read (TE2 on PR 1351).
+  const passed = dated.filter((p) => !p.severalPolicies && p.state !== "ended");
+  const endPassed = (p: (typeof dated)[number]) => p.state === "renewal_due" || p.state === "not_renewed";
+  const numbersOf = (c: (typeof contracts)[number] | undefined) => new Set((c?.documents ?? []).map((d) => normalizedIdentifier(d.policy_number)).filter((n): n is string => !!n && n.length >= 5));
+  const allNumbers = contracts.map(numbersOf);
   if (passed.length) {
     const rows = (await query<{ id: string; policy_number: string | null; document_role: string | null; page_number: number; text: string }>(
       `SELECT d.id::text AS id,d.policy_number,d.document_role,pg.page_number,pg.text FROM policies d JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
@@ -106,8 +109,6 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
           AND (d.family_member_id=$2 OR EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=d.id AND pm.account_id=d.account_id AND pm.family_member_id=$2))
           AND d.id IN (SELECT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* $3)
         ORDER BY d.id,pg.page_number`, [accountId, member.id, PRINTED_END_SQL]).catch(() => ({ rows: [] as { id: string; policy_number: string | null; document_role: string | null; page_number: number; text: string }[] }))).rows;
-    const numbersOf = (c: (typeof contracts)[number] | undefined) => new Set((c?.documents ?? []).map((d) => normalizedIdentifier(d.policy_number)).filter((n): n is string => !!n && n.length >= 5));
-    const allNumbers = contracts.map(numbersOf);
     for (const p of passed) {
       const own = numbersOf(contracts.find((c) => c.id === contractKeys.get(p.key)));
       const ids = [...new Set(rows.map((r) => r.id))].filter((id) => {
@@ -127,6 +128,37 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
       }
     }
   }
+  // The insurer's own notice that the policy lapsed or was terminated (a separate letter, standing: no later paper says it
+  // was reinstated) ends it too, whatever end date its schedule prints: a lapsed policy is no current cover and no current
+  // cost (TE2 round 144: the premium kept counting and the tile said "Covered"). Only a notice printing the number of one
+  // policy of this person, and no other's; the notice proves only the lapse it prints.
+  const open = dated.filter((p) => !p.severalPolicies && p.state !== "ended");
+  if (open.length && await lapseNoticeOnFile(accountId, member.id)) {
+    for (const n of await lapseNoticesFor(accountId, member.id).catch(() => [])) {
+      const num = normalizedIdentifier(n.policy_number);
+      // Its own sentence is quoted on Home: with none found, nothing is ended.
+      if (!n.sentence) continue;
+      if (!num || num.length < 5 || allNumbers.filter((set) => set.has(num)).length !== 1) continue;
+      const hit = open.filter((p) => p.state !== "ended" && numbersOf(contracts.find((x) => x.id === contractKeys.get(p.key))).has(num));
+      if (hit.length !== 1) continue;
+      // Nothing of this policy may be dated after the lapse: a later schedule, renewal or payment says it came back,
+      // however that was worded, and an old notice kept on file never hides a policy in force (Critic on #1363). A lapse
+      // date that can't be read as one day proves nothing here: the Home line stays, the policy is not ended.
+      const lapsedDay = printedDay(n.printed.replace(/,/g, "").replace(/\s+/g, " ").trim());
+      if (lapsedDay == null) continue;
+      const after = (iso: string | null | undefined) => { const d = iso ? printedDay(iso.slice(0, 10)) : null; return d != null && d > lapsedDay; };
+      const ownIds = new Set(hit[0].documentIds);
+      const sameNumber = inventory.documents.filter((d) => d.id !== n.id && (ownIds.has(d.id) || normalizedIdentifier(d.policy_number) === num));
+      if (sameNumber.some((d) => after(d.effective_date))) continue;
+      if (payments.some((r) => ((r.policy_id && ownIds.has(r.policy_id)) || (r.source_document_id && ownIds.has(r.source_document_id)) || normalizedIdentifier(r.policy_number) === num || sameNumber.some((d) => d.id === r.policy_id || d.id === r.source_document_id))
+        && (after(r.payment_date) || after(r.period_start)))) continue;
+      hit[0].state = "ended";
+      hit[0].endedPrinted = { sentences: [n.sentence], matured: false, cancelled: true, ...(n.kind === "surrendered" ? { surrendered: true } : n.kind ? {} : { lapsed: true }), documentId: n.id };
+    }
+  }
+  const policies = dated.filter((p) => !stillBeingRead(p, waiting));
+  // How many are left out for that: Life stages says they are being read, never "No policies on file" (TE2 on #1287).
+  const reading = dated.length - policies.length;
   // A policy printing no end date may print its term in words ("Cover: whole life"): said as printed, never "no date found"
   // with an upload ask (TE2 round 74 #3). One query, only when some policy prints no end date.
   const undatedIds = [...new Set(policies.filter((p) => p.state === "no_date").flatMap((p) => p.documentIds))];
@@ -204,13 +236,14 @@ export async function notRenewedDocumentIds(accountId: string, memberId: string)
 }
 /** notRenewedDocumentIds, and which of those documents belong to a policy the insurer printed was cancelled: Premiums
  * says why its premium is left out, never "no premium could be confirmed" (TE2 on PR 1311). */
-export async function endedDocuments(accountId: string, memberId: string): Promise<{ ids: Set<string>; cancelled: Set<string>; surrendered?: Set<string> }> {
-  if (!(await notRenewedRows(accountId, [memberId])).length && !(await printedEndOnFile(accountId, memberId))) return { ids: new Set(), cancelled: new Set() };
+export async function endedDocuments(accountId: string, memberId: string): Promise<{ ids: Set<string>; cancelled: Set<string>; surrendered?: Set<string>; lapsed?: Set<string> }> {
+  if (!(await notRenewedRows(accountId, [memberId])).length && !(await printedEndOnFile(accountId, memberId)) && !(await lapseNoticeOnFile(accountId, memberId))) return { ids: new Set(), cancelled: new Set() };
   const { policies } = await loadPolicyDates(accountId, memberId);
   const gone = policies.filter((p) => p.state === "not_renewed" || p.state === "ended");
-  // A surrender is said as one (TE2 round 144), a cancellation as one.
-  const printed = (surrendered: boolean) => new Set(gone.filter((p) => p.state === "ended" && p.endedPrinted?.cancelled && !!p.endedPrinted.surrendered === surrendered).flatMap((p) => p.documentIds));
-  return { ids: new Set(gone.flatMap((p) => p.documentIds)), cancelled: printed(false), surrendered: printed(true) };
+  // A surrender is said as one (TE2 round 144), a lapse notice as one, a cancellation as one.
+  const printed = (kind: "cancelled" | "surrendered" | "lapsed") => new Set(gone.filter((p) => p.state === "ended" && p.endedPrinted?.cancelled
+    && (p.endedPrinted.surrendered ? "surrendered" : p.endedPrinted.lapsed ? "lapsed" : "cancelled") === kind).flatMap((p) => p.documentIds));
+  return { ids: new Set(gone.flatMap((p) => p.documentIds)), cancelled: printed("cancelled"), surrendered: printed("surrendered"), lapsed: printed("lapsed") };
 }
 /** The household's people with a document whose page may say a policy ended or matured (printedPolicyEnd decides): one
  * read for the household, so Premiums reads further only for them (r10 query budget). */
@@ -220,8 +253,19 @@ export async function printedEndMembers(accountId: string): Promise<Set<string>>
          UNION SELECT pm.policy_id,pm.family_member_id::text FROM policy_members pm WHERE pm.account_id=$1) x
        JOIN policies d ON d.id=x.id AND d.account_id=$1
       WHERE ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL
-        AND EXISTS (SELECT 1 FROM policy_pages pg WHERE pg.policy_id=d.id AND pg.account_id=d.account_id AND pg.text ~* $2)`, [accountId, PRINTED_END_SQL]);
+        AND EXISTS (SELECT 1 FROM policy_pages pg WHERE pg.policy_id=d.id AND pg.account_id=d.account_id
+              AND (pg.text ~* $2 OR (d.document_role IN ('other','insurer_letter') AND pg.page_number<=3 AND pg.text ~* $3)))`, [accountId, PRINTED_END_SQL, LAPSE_NOTICE_SQL]);
   return new Set(r.rows.map((x) => x.m).filter(Boolean));
+}
+/** For SQL: a notice or letter worth reading with lapseNoticeOf (a cheap first pass; the rule decides). */
+const LAPSE_NOTICE_SQL = "laps|terminated|surrendered|cancell?ed";
+/** Whether the person has a notice or an insurer's letter that may say a policy lapsed or was terminated. */
+async function lapseNoticeOnFile(accountId: string, memberId: string): Promise<boolean> {
+  const r = await query<{ x: number }>(
+    `SELECT 1 AS x FROM policies d WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL AND d.document_role IN ('other','insurer_letter')
+        AND EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=d.id AND pm.account_id=d.account_id AND pm.family_member_id=$2 AND pm.source<>'scheme_reference_match')
+        AND EXISTS (SELECT 1 FROM policy_pages pg WHERE pg.policy_id=d.id AND pg.account_id=d.account_id AND pg.page_number<=3 AND pg.text ~* $3) LIMIT 1`, [accountId, memberId, LAPSE_NOTICE_SQL]).catch(() => ({ rows: [] as { x: number }[] }));
+  return r.rows.length > 0;
 }
 /** Whether any of the person's documents has a page that may say a policy ended or matured (printedPolicyEnd decides). */
 async function printedEndOnFile(accountId: string, memberId: string): Promise<boolean> {
