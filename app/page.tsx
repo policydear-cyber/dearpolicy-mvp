@@ -22,7 +22,7 @@ import { documentsOnFile, notAPolicyLine, applicationLine } from "@/lib/home/doc
 import { lapseNoticeLine, lapseWarningLine, type LapseNoticeDoc } from "@/lib/policies/lapse-notice-line";
 import { uploadedFor } from "@/lib/policies/uploaded-for";
 import { waitingForPerson } from "@/lib/home/waiting-for-person";
-import { useLockedUploads } from "@/components/unread-uploads";
+import { unreadUploadsWords, useLockedUploads } from "@/components/unread-uploads";
 
 type Member={id:string;display_name:string;preferred_name?:string|null;relationship:string;under_18?:boolean;policy_count:number;cover_count?:number;application_count?:number};
 type Coverage={category:string;status:"covered"|"on_file"|"not_covered";startsText?:string;reviewRequired:boolean;amount:number|null;displayAmount:string|null;currency:string|null;count:number;policyNames:string[];sources?:string[];derived:boolean;parts?:TilePart[]|null;known?:KnownSum|null;planNote?:string|null;jointNote?:string|null;gapNote?:string|null;onFileDocuments?:string[]};
@@ -31,7 +31,7 @@ type KnownSum={amount:number;currency:string;without:string[];otherTile?:string[
 type PremiumItem={id:string;insurer:string|null;product_name:string|null;amount:number;currency:string;currencyStated?:boolean;frequency:string|null;annual:number;monthly:number;shared:boolean;fromTable?:boolean;detail?:string|null;source?:string|null};
 type Reminder={kind:string;title:string;detail:string;href:string};
 type Unclaimed={id:string;original_filename:string;product_name:string|null;insurer:string|null;document_role:string|null;upload_choice?:string|null};
-type Dashboard={family:Member[];activeMember:Member|null;coverages:Coverage[];reading?:number;premiums:{monthly:number|null;annual:number|null;currency?:string|null;note?:string|null;totals?:{currency:string;monthly:number;annual:number}[];items:PremiumItem[]};reminders:Reminder[];namedWaiting?:{count:number;documentId:string|null};unclaimed:Unclaimed[];quality:{needsReview:number;referenceDocs:number;personalDocs:number};notFullyRead?:string|null;personNotRead?:{count:number;failed:number;locked?:number};uploadsNotRead?:number;unownedLocked?:number;gapsPending?:boolean;lapseNotices?:LapseNoticeDoc[];lapseWarnings?:{documentId:string;productName:string|null;lapsesOn:string}[];error?:string};
+type Dashboard={family:Member[];activeMember:Member|null;coverages:Coverage[];reading?:number;premiums:{monthly:number|null;annual:number|null;currency?:string|null;note?:string|null;totals?:{currency:string;monthly:number;annual:number}[];items:PremiumItem[]};reminders:Reminder[];namedWaiting?:{count:number;documentId:string|null};unclaimed:Unclaimed[];quality:{needsReview:number;referenceDocs:number;personalDocs:number};notFullyRead?:string|null;personNotRead?:{count:number;failed:number;locked?:number};uploadsNotRead?:number;uploadsBroken?:boolean;unownedLocked?:number;gapsPending?:boolean;lapseNotices?:LapseNoticeDoc[];lapseWarnings?:{documentId:string;productName:string|null;lapsesOn:string}[];error?:string};
 // A card shows a figure only in the currency its document states, never a default (RM180 is not S$180).
 // A heading with its icon in front, in place of the uppercase label that used to sit above it.
 const Titled=({icon,children}:{icon:IconName;children:React.ReactNode})=><div className="icon-heading"><span className="title-icon"><Icon name={icon}/></span>{children}</div>;
@@ -116,11 +116,11 @@ export default function DashboardPage(){
   {emptyPortfolio?<>
    {/* A new household gets one thing to do at a time: the steps below carry the only button, so nothing on the page sends
        them to Ask before there is a document to ask about. */}
-   <header className="page-header portfolio-hero">{role==="owner"?<div><h1>Let&rsquo;s read your first policy.</h1><p className="lead" data-testid="home-hero-lead">{heroLead}</p></div>:role==="member"?<MemberNothingYet notRead={data?.uploadsNotRead??0}/>:<div><h1>Nothing has been read yet.</h1></div>}
+   <header className="page-header portfolio-hero">{role==="owner"?<div><h1>Let&rsquo;s read your first policy.</h1><p className="lead" data-testid="home-hero-lead">{heroLead}</p></div>:role==="member"?<MemberNothingYet notRead={data?.uploadsNotRead??0} broken={data?.uploadsBroken===true}/>:<div><h1>Nothing has been read yet.</h1></div>}
     {/* Drawn sheets (docs/brand.md): decoration only, no household figure; shown beside the title on wide screens. */}
     <div className="chat-fan hero-fan" aria-hidden="true"><PolicySheet card="hospital" icon="documents" title="Policy"/><PolicySheet card="ci" icon="documents" title="Schedule"/><PolicySheet card="accident" icon="documents" title="Wording"/></div></header>
    {!!data?.family?.length&&people}
-   {role==="owner"&&<EmptyPortfolio hasFamily={!!data?.family?.length} people={data?.family?.length??0} notRead={data?.uploadsNotRead??0}/>}
+   {role==="owner"&&<EmptyPortfolio hasFamily={!!data?.family?.length} people={data?.family?.length??0} notRead={data?.uploadsNotRead??0} broken={data?.uploadsBroken===true}/>}
   </>:<>
   {/* The person's protection cards come first, with the ask box beside them (DC 16 Nov): what each person has, and the
       main feature, before anything else. Each card is covered, with its amount only when the amount is confirmed, and
@@ -215,15 +215,15 @@ function HomeLoading(){
 }
 
 /** An invited member cannot add people or upload, so before anything is read they get what will happen, not the owner's steps. */
-function MemberNothingYet({notRead=0}:{notRead?:number}){
+function MemberNothingYet({notRead=0,broken=false}:{notRead?:number;broken?:boolean}){
  // Uploads made but none read: the member is told so, and who acts on them, never "Nothing has been uploaded yet"
  // (new-household score round 7).
- if(notRead>0)return <div data-testid="member-nothing-yet"><h1>Nothing has been read yet.</h1><p className="lead" data-testid="member-uploads-not-read">{notRead===1?"The household\u2019s upload hasn\u2019t":`${notRead} of the household\u2019s uploads haven\u2019t`} been read yet. The household owner can see what to do for {notRead===1?"it":"each one"} on Documents. Once DearPolicy has read a document, this page shows who is covered for what, and you can ask about it. <Link href="/policies" className="text-link">Open Documents</Link></p></div>;
+ if(notRead>0)return <div data-testid="member-nothing-yet"><h1>Nothing has been read yet.</h1><p className="lead" data-testid="member-uploads-not-read">{unreadUploadsWords(notRead,true,broken?0:notRead)}. The household owner can see what to do for {notRead===1?"it":"each one"} on Documents. Once DearPolicy has read a document, this page shows who is covered for what, and you can ask about it. <Link href="/policies" className="text-link">Open Documents</Link></p></div>;
  return <div data-testid="member-nothing-yet"><h1>Nothing has been uploaded yet.</h1><p className="lead">The household owner adds the insurance documents. Once DearPolicy has read them, this page shows who is covered for what, and you can ask about them.</p></div>;
 }
 
 /** The portfolio before anything is uploaded: what to do first, in order. */
-function EmptyPortfolio({hasFamily,people=0,notRead=0}:{hasFamily:boolean;people?:number;notRead?:number}){
+function EmptyPortfolio({hasFamily,people=0,notRead=0,broken=false}:{hasFamily:boolean;people?:number;notRead?:number;broken?:boolean}){
  // The step to do now is a white sheet with the page's one button; a step done is ticked; a step still to come is an
  // empty dashed slot, like a sheet not yet in the wallet.
  const state=(n:number)=>n<(hasFamily?2:1)?"done":n===(hasFamily?2:1)?"current":"later";
@@ -233,7 +233,7 @@ function EmptyPortfolio({hasFamily,people=0,notRead=0}:{hasFamily:boolean;people
   <h2 className="sr-only">Getting started</h2>
   {/* Uploads that could not be read (a blank scan, a locked PDF) leave the household "empty", but they are never left
       unsaid: the owner is told and sent to Documents, where each one's next step is (new-household score, 15 Dec). */}
-  {notRead>0&&<div className="empty-card" data-testid="home-uploads-not-read"><strong>{notRead===1?"Your upload hasn\u2019t been read yet.":`${notRead} of your uploads haven\u2019t been read yet.`}</strong>{locked>0?<> {locked===notRead?(notRead===1?"It needs its password.":"They need their passwords."):locked===1?"One needs its password.":`${locked} need their passwords.`}</>:null} <Link href="/policies" className="text-link">Open Documents</Link></div>}
+  {notRead>0&&<div className="empty-card" data-testid="home-uploads-not-read"><strong>{unreadUploadsWords(notRead,false,broken?0:notRead)}.</strong>{locked>0?<> {locked===notRead?(notRead===1?"It needs its password.":"They need their passwords."):locked===1?"One needs its password.":`${locked} need their passwords.`}</>:null} <Link href="/policies" className="text-link">Open Documents</Link></div>}
   <ol className="getting-started">
    <li className={state(1)}><span className="step-mark" aria-hidden="true">{hasFamily?<Icon name="check"/>:"1"}</span><div><strong><Icon name={hasFamily?"checkCircle":"family"}/>{hasFamily?(people===1?"1 person added":`${people} people added`):"Add the people your policies cover"}</strong>{!hasFamily&&<span>Yourself is enough to start.</span>}{!hasFamily&&<Link href="/family" className="button primary">Add family members</Link>}</div></li>
    {/* Uploads made but none read yet: the step says what will work, never "Upload a policy document" as if nothing

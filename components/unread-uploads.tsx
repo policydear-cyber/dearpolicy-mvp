@@ -1,18 +1,22 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { waitsForPassword } from "@/lib/documents/upload-problems";
+import { mayStillBeRead, waitsForPassword } from "@/lib/documents/upload-problems";
 import { mayPrintPremium } from "@/lib/documents/paper-kinds";
 import { stillReadingUpload } from "@/lib/documents/still-reading-upload";
 export { stillReadingUploadsLine, readingPremiumLine } from "@/lib/documents/still-reading-upload";
 
-// How many of the unread uploads only wait for their PDF password, kept beside the count the hooks below return, so
+// How many of the unread uploads can still be read (they wait for their PDF password, or the reading stopped on our side), kept beside the count the hooks below return, so
 // UnreadUploadsLine can say "couldn't be read" for broken files without every page passing it on. Set from the same
 // document list and before the count, so the line never shows one wording and then the other. undefined until a list arrived.
 let lockedUnread: number | undefined;
 const lockedListeners = new Set<() => void>();
+/** Of a document list, the unread uploads that can still be read (mayStillBeRead). */
+export function stillReadableCount(policies: { processing_status?: string; processing_error?: string | null }[]): number {
+  return policies.filter((p) => p.processing_status === "failed" && mayStillBeRead({ processing_status: "failed", processing_error: p.processing_error ?? null })).length;
+}
 function setLockedUnread(policies: { processing_status?: string; processing_error?: string | null }[]): void {
-  const next = policies.filter((p) => p.processing_status === "failed" && waitsForPassword({ processing_status: "failed", processing_error: p.processing_error ?? null })).length;
+  const next = stillReadableCount(policies);
   if (next === lockedUnread) return;
   lockedUnread = next;
   lockedListeners.forEach((l) => l());
@@ -62,8 +66,8 @@ export function useUploadCounts(enabled: boolean): { unread: number; read: numbe
       .then((d: { policies?: { processing_status?: string; processing_stalled?: boolean; document_role?: string | null; processing_error?: string | null }[] } | null) => {
         if (!live) return;
         if (d?.policies) setLockedUnread(d.policies);
-        // locked: unread ones that only wait for their PDF password, so a page can say the rest couldn't be read (TE2 round 142 #1).
-        setCounts(d?.policies ? { unread: d.policies.filter((p) => p.processing_status === "failed").length, locked: d.policies.filter((p) => p.processing_status === "failed" && waitsForPassword({ processing_status: "failed", processing_error: p.processing_error ?? null })).length, read: d.policies.filter((p) => p.processing_status === "ready" && mayPrintPremium(p.document_role)).length, reading: d.policies.filter(stillReadingUpload).length } : null);
+        // locked: unread ones that can still be read (a PDF password, or a reading that stopped on our side), so a page can say the rest couldn't be read (TE2 round 142 #1).
+        setCounts(d?.policies ? { unread: d.policies.filter((p) => p.processing_status === "failed").length, locked: stillReadableCount(d.policies), read: d.policies.filter((p) => p.processing_status === "ready" && mayPrintPremium(p.document_role)).length, reading: d.policies.filter(stillReadingUpload).length } : null);
       })
       .catch(() => { if (live) setCounts(null); });
     return () => { live = false; };
@@ -71,9 +75,9 @@ export function useUploadCounts(enabled: boolean): { unread: number; read: numbe
   return counts;
 }
 
-/** How uploads that finished without being read are described: "couldn't be read" when none of them only waits for its
- * PDF password, as Documents says "Could not be read" (TE2 round 142 #1); otherwise "hasn't been read yet", since a
- * password still lets it be read. */
+/** How uploads that finished without being read are described: "couldn't be read" when none of them can still be read
+ * (mayStillBeRead: a PDF waiting for its password, a reading that stopped on our side), as Documents says "Could not be
+ * read" (TE2 round 142 #1); otherwise "hasn't been read yet". `locked` counts those that can still be read. */
 export function notReadWords(unread: number, locked: number): string {
   if (!locked) return "couldn’t be read";
   return unread === 1 ? "hasn’t been read yet" : "haven’t been read yet";
