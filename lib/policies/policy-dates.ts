@@ -86,7 +86,7 @@ export type PolicyDate = {
    * (premium-page-missing.ts partialCopy): the date may be on a page not on file, so it is never "not printed" (TE2 round 93 #5). */
   pagesOnFile?: { have: number[]; total: number };
   /** State "ended": the sentences the insurer's page prints, and whether they say it matured (TE2 round 107 #2). */
-  endedPrinted?: { sentences: string[]; matured: boolean; cancelled?: boolean; documentId: string };
+  endedPrinted?: { sentences: string[]; matured: boolean; cancelled?: boolean; surrendered?: boolean; documentId: string };
   /** Days from today to endsOn (negative once it has passed). */
   daysLeft: number | null;
   startedOn: string | null;

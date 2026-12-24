@@ -28,7 +28,7 @@ test("owner: one unread upload is named under the totals, with the way to Docume
   await mock(page, "owner", [ready("a"), failed("b")]);
   await page.goto("/records");
   const note = page.getByTestId("premiums-unread-note");
-  await expect(note).toHaveText("One of your uploads hasn’t been read yet, so a premium in it isn’t counted here. Documents shows what to do for it. Open Documents");
+  await expect(note).toHaveText("One of your uploads couldn’t be read, so a premium in it isn’t counted here. Documents shows what to do for it. Open Documents");
   await expect(note.getByRole("link", { name: "Open Documents" })).toHaveAttribute("href", "/policies");
   await expect(page.getByTestId("no-premiums-yet")).toHaveCount(0);
 });
@@ -36,7 +36,13 @@ test("owner: one unread upload is named under the totals, with the way to Docume
 test("member: two unread uploads, and the owner acts on them", async ({ page }) => {
   await mock(page, "member", [failed("a"), failed("b"), ready("c")]);
   await page.goto("/records");
-  await expect(page.getByTestId("premiums-unread-note")).toHaveText("2 of the household’s uploads haven’t been read yet, so a premium in them isn’t counted here. The household owner can see what to do on Documents.");
+  await expect(page.getByTestId("premiums-unread-note")).toHaveText("2 of the household’s uploads couldn’t be read, so a premium in them isn’t counted here. The household owner can see what to do on Documents.");
+});
+
+test("one waiting for its PDF password keeps 'hasn't been read yet': a password still lets it be read", async ({ page }) => {
+  await mock(page, "owner", [ready("a"), { ...failed("b"), processing_error: "This PDF is password protected and was uploaded without its password." }]);
+  await page.goto("/records");
+  await expect(page.getByTestId("premiums-unread-note")).toContainText("One of your uploads hasn’t been read yet, so a premium in it isn’t counted here.");
 });
 
 test("nothing unread: no note, and the payment records line keeps its upload step", async ({ page }) => {

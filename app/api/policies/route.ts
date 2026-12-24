@@ -1,3 +1,5 @@
+import { endedOnDocuments } from "@/lib/policies/ended-on-documents";
+import type { EndedKind } from "@/lib/policies/ended-card-line";
 import { NextResponse, type NextRequest } from "next/server";
 import { isUuid,query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
@@ -18,7 +20,7 @@ import { readingCacheReady } from "@/lib/policies/read-failures";
 import { CHOSEN_KEY } from "@/lib/policies/upload-owner";
 import { replacedSchedules } from "@/lib/policies/replaced-schedules";
 import { CONTINUED_SQL, PAGE_MARK_SQL, missingLaterPages, pagesOnFileElsewhere, partialPage } from "@/lib/documents/partial-upload";
-import { COPY_OF_SQL } from "@/lib/documents/copy-of";
+import { COPIES_KEPT_SQL, COPY_OF_SQL } from "@/lib/documents/copy-of";
 import { APPLICATION_PAPER_SQL } from "@/lib/documents/application-paper";
 import { earlierScheduleSql, oneEachPeriod } from "@/lib/policies/earlier-schedules";
 import { documentName } from "@/lib/policies/document-name";
@@ -52,6 +54,7 @@ type PolicyRow = {
   stored_page_count: number | null;
   /** The earlier document this one looks like a re-scan of (lib/documents/copy-of.ts). */
   copy_of: string | null;
+  copies_kept: number;
 };
 
 export async function GET(request: NextRequest) {
@@ -111,6 +114,8 @@ export async function GET(request: NextRequest) {
          (SELECT count(*)::int FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id) AS stored_page_count,
          -- TE2 round 56 #2: a re-scan of a document already on file (lib/documents/copy-of.ts).
          ${COPY_OF_SQL} AS copy_of,
+         -- TE2 round 146 #2: the same schedule uploaded again and set aside as a copy is not listed; this one says so.
+         ${COPIES_KEPT_SQL} AS copies_kept,
          -- TE2 round 91 #2: an acknowledgement of application whose cover has not started (lib/documents/application-paper.ts).
          ${APPLICATION_PAPER_SQL("p")} AS application_paper,
          -- Round 5: the people the document names and the tier each is covered
@@ -214,6 +219,13 @@ export async function GET(request: NextRequest) {
         replaced = replacedSchedules((await tableFor(appDb, ctx.householdId)).table);
       } catch (error) { console.warn("Replaced schedules unavailable:", error instanceof Error ? error.message : error); }
     }
+    // A policy its insurer's page says was surrendered, cancelled, matured or ended: its documents' cards say so (TE2 round
+    // 144 #2). Not while a document is being read, as above; nothing when unknown.
+    let ended = new Map<string, EndedKind>();
+    if (policies.length > 1 && !inFlightIds.length) {
+      try { ended = await endedOnDocuments(ctx.householdId); }
+      catch (error) { console.warn("Ended policies unavailable:", error instanceof Error ? error.message : error); }
+    }
     // Last year's schedule after a renewal: listed apart, read-only, with its period (lib/policies/earlier-schedules.ts).
     const earlier = await createUserSupabaseClient(ctx.userId, async (client) => {
       const params: unknown[] = [ctx.householdId];
@@ -242,6 +254,7 @@ export async function GET(request: NextRequest) {
         scan_result_detail: userFacingScanResultDetail(p),
         processing_stalled: stalledIds.has(p.id),
         ...(replaced.has(p.id) ? { replaced_by_later: true } : {}),
+        ...(ended.has(p.id) ? { ended: ended.get(p.id) } : {}),
         processing_error: p.processing_error ? (USER_ACTIONABLE_PROCESSING_ERRORS.has(p.processing_error) ? p.processing_error : POLICY_PROCESSING_STOPPED_MESSAGE) : null,
       })),
     });
