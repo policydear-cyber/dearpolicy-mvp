@@ -359,6 +359,9 @@ export type CheckedReading = { documentId: string; document: string; pageCurrenc
   /** The lines printed over and inside the benefit table (its title, column headings and any sub-heading among its rows;
    * lifeNotesOf): an unmarked row is each named person's only when every one of them is plain (assemble.ts plainHeads). */
   tableHeads?: string[];
+  /** The lines lifeNotesOf passed as admin only by its word list (no word tied to the amounts), at most 40 and then a
+   * sentinel: a rule that must read every line holds each to a closed set of shapes (assemble.ts planColumnHolders). */
+  adminProse?: string[];
   /** The role the document prints beside each named person ("Employee: Ann Lee", "Ben Lee (spouse)"), by the name as
    * printed (lib/benefit-table/roles.ts printedRoles). Read by assemble.ts: a row in a role column ("Employee" beside
    * "Dependants") is kept from a person whose printed role the column is not for. */
@@ -1506,7 +1509,7 @@ function tiesInClauses(line: string): boolean {
   }
   return false;
 }
-export type DocumentNotes = { tieLines: string[]; capNotes: string[]; tiedNotes: string[]; lifeNotes: string[]; sharedNotes: string[]; footnotes: { mark: string; text: string }[]; plainBlockers: string[]; premiumFigures: number[]; tableHeads: string[] };
+export type DocumentNotes = { tieLines: string[]; capNotes: string[]; tiedNotes: string[]; lifeNotes: string[]; sharedNotes: string[]; footnotes: { mark: string; text: string }[]; plainBlockers: string[]; premiumFigures: number[]; tableHeads: string[]; adminProse: string[] };
 /** Words that change a figure for whoever a line names: a printed share, a cut or a rise (TE gate round 2, R2-M1: never "paid",
  * "only" or "limited", which ordinary lines about who may be insured print). */
 const STRICT_CHANGE = /\b(?:half|halved|halves|doubl\w*|reduc\w*|less|lower|instead|not\s+covered|exclud\w*|subsequent|benefits?|amounts?|limits?|rates?|maximum|pays?)\b|%|\bper\s*cent\b/i;
@@ -1524,7 +1527,7 @@ export function lifeNotesOf(pages: { text: string }[], reading: Pick<CheckedRead
   // Only a person's own schedule or certificate gives a row to each named insured person (assemble.ts perPersonRows needs
   // its own proof, plainTable a personal_proof): any other document's notes are never read, so its pages are not walked
   // (benefit-table:speed-test: a 360-page household of wordings went from about 0.5 s to 4.8 s when every line was).
-  if (reading.kind != null && reading.kind !== "personal_proof") return { tieLines: [], capNotes: [], tiedNotes: [], lifeNotes: [], sharedNotes: [], footnotes: [], plainBlockers: [], premiumFigures: [], tableHeads: [] };
+  if (reading.kind != null && reading.kind !== "personal_proof") return { tieLines: [], capNotes: [], tiedNotes: [], lifeNotes: [], sharedNotes: [], footnotes: [], plainBlockers: [], premiumFigures: [], tableHeads: [], adminProse: [] };
   // Invisible characters inside a word ("sha\u00ADred") are no character of it (gate round 23).
   pages = pages.map((p) => /[\u200B-\u200D\u2060\uFEFF\u00AD]/.test(p.text) ? { ...p, text: p.text.replace(INVISIBLE, "") } : p);
   // List items printed on their own lines under "The following (limits) are (not) shared [by <group>]:", each starting with
@@ -1573,7 +1576,7 @@ export function lifeNotesOf(pages: { text: string }[], reading: Pick<CheckedRead
   };
   /** A footnote line and the line that continues it (one starting in lower case). */
   const noteText = (lines: string[], i: number) => /^\s*[a-z]/.test(lines[i + 1] ?? "") ? `${lines[i].trim()} ${lines[i + 1].trim()}` : lines[i].trim();
-  const out: DocumentNotes = { tieLines: [], capNotes: [], tiedNotes: [], lifeNotes: [], sharedNotes: [], footnotes: [], plainBlockers: [], premiumFigures: [], tableHeads: [] };
+  const out: DocumentNotes = { tieLines: [], capNotes: [], tiedNotes: [], lifeNotes: [], sharedNotes: [], footnotes: [], plainBlockers: [], premiumFigures: [], tableHeads: [], adminProse: [] };
   const add = (list: string[], line: string) => { if (!list.includes(line.trim()) && list.length < 20) list.push(line.trim()); };
   const money = (line: string) => anyMoneyFigures(line).map((f) => f.value);
   const peopleWords = people.map((n) => ` ${n.replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ")} `);
@@ -1598,6 +1601,9 @@ export function lifeNotesOf(pages: { text: string }[], reading: Pick<CheckedRead
     if (/\b(?:premiums?|contributions?|instal?l?ments?|direct\s+debit)\b/i.test(line) && !named(l).length && !LIFE_NOTE.test(line.replace(ROLE_ONLY, " "))) out.premiumFigures.push(...money(line));
   };
   /** One of the closed set of lines a plain family schedule prints outside its benefit rows (assemble.ts plainTable). */
+  // The lines passed as admin by a word list: no word tied to the amounts (admin()), or a line naming an insured person. Kept, so a rule
+  // that must read every line can hold each to a closed set of shapes (assemble.ts planColumnHolders).
+  const noteProse = (line: string) => { if (out.adminProse.length < 40) out.adminProse.push(line.trim()); else if (out.adminProse.at(-1) !== "\u0000") out.adminProse.push("\u0000"); };
   const structural = (line: string, l: string, prevStructural: "admin" | "footnote" | null, full: string): "admin" | "footnote" | "other" | null => {
     if (/^\s*(?:page\s+)?\d{1,3}(?:\s*(?:of|\/)\s*\d{1,3})?\s*$/i.test(line)) return "admin";
     // Column headings: two or more cells, no figure, no kind of life, and only words that say what a column is.
@@ -1617,13 +1623,14 @@ export function lifeNotesOf(pages: { text: string }[], reading: Pick<CheckedRead
       const figs = anyMoneyFigures(rest);
       if (figs.some((f) => !sums.some((v) => Math.abs(v - f.value) < 0.005))) return null;
       for (const f of [...figs].reverse()) rest = rest.slice(0, f.index) + " " + rest.slice(f.index + f.length);
-      return words(rest).every((w) => PERSON_LINE_WORDS.has(w)) && !/\d/.test(rest) ? "admin" : null;
+      if (!(words(rest).every((w) => PERSON_LINE_WORDS.has(w)) && !/\d/.test(rest))) return null;
+      noteProse(line); return "admin";
     }
     // A footnote a row prints the mark of: read with that row, and its continuation.
     const mark = noteMarkOf(line);
     if (mark && referenced.has(mark)) return ownNote(mark, full) ? "footnote" : null;
     if (prevStructural === "footnote" && /^\s*[a-z]/.test(line)) return "footnote";
-    if (admin(line)) return "admin";
+    if (admin(line)) { noteProse(line); return "admin"; }
     // A few admin lines with words admin() refuses (TE gate round 3, LOW): a line saying every limit is each person's,
     // "Exclusions apply.", and a short field of the plan's kind ("Plan type: Family", "Cover level: Couple").
     if (/^\s*(?:all\s+|the\s+)?(?:limits|amounts|benefits|figures)(?:\s+shown)?\s+(?:are|apply)\s+(?:per|for\s+each|to\s+each)\s+insured\s+person\.?\s*$/i.test(line)) return "admin";
@@ -1631,7 +1638,7 @@ export function lifeNotesOf(pages: { text: string }[], reading: Pick<CheckedRead
     const field = /^\s*((?:plan|cover|coverage|policy)\s+(?:type|level|basis|category))\s*:\s*([A-Za-z][A-Za-z ]{0,20}?)\s*$/i.exec(line);
     if (field && !named(l).length && !LIFE_NOTE.test(field[2]) && field[2].split(/\s+/).every((x) => /^(?:family|couple|individual|single|joint|standard|annual|plan|cover)$/i.test(x))) return "admin";
     // The rest of a wrapped admin line ("of this policy: Pounds sterling (GBP)", "2025)").
-    if (prevStructural === "admin" && /^\s*[a-z(\d]/.test(line) && admin(line)) return "admin";
+    if (prevStructural === "admin" && /^\s*[a-z(\d]/.test(line) && admin(line)) { noteProse(line); return "admin"; }
     return null;
   };
   // Every page's lines in one run too, so a note sentence is read across a page break (gate round 8, R8-H1).

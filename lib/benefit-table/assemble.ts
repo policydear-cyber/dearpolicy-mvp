@@ -1699,6 +1699,8 @@ const PLAN_ROW_RISK = /\b(?:only|limited|reduc\w*|appl(?:y|ies|ied|icable)|class
  * one field of a closed list. */
 const PARTICULARS_FIELD = /^(?:(?:policy|certificate|schedule|contract|reference|member(?:ship)?)\s*(?:number|no\.?|#)|policy\s*holder|policy\s*owner|insurer|insured\s+by|period(?:\s+of\s+(?:insurance|cover))?|issue\s+date|date\s+of\s+issue|issued(?:\s+on)?|effective\s+date|start\s+date|commencement\s+date|expiry\s+date|end\s+date|renewal\s+date|currency|area|territory|agent|adviser|intermediary|branch)\s*:\s*\S[^:]*$/i;
 const particularsLine = (line: string) => { const cells = line.split(/\t|\s{3,}/).map((c) => c.trim()).filter(Boolean); return cells.length > 0 && cells.every((c) => PARTICULARS_FIELD.test(c)); };
+/** Whole lines a schedule prints that say nothing about any amount or person. A closed list of shapes. */
+const CLOSED_LINE = /^(?:page\s+\d{1,3}(?:\s+of\s+\d{1,3})?|e\s*&\s*o\s*e\.?|authori[sz]ed\s+signat(?:ure|ory)|(?:[a-z]{1,12}\.\s+)?(?:all\s+)?amounts\s+(?:are\s+)?(?:shown\s+)?in\s+[a-z ]{3,30}(?:\s*\([A-Z]{0,3}\$?\))?\.?|please\s+read\s+(?:this\s+schedule\s+)?(?:together\s+)?with\s+(?:the|your)\s+policy(?:\s+wording)?\.?|this\s+schedule\s+forms\s+part\s+of\s+(?:the|your)\s+policy\.?|thank\s+you\s+for\s+(?:insuring|choosing)\s+(?:with\s+)?us\.?|cover\s+(?:is|applies)\s+worldwide(?:,\s+24\s+hours\s+a\s+day)?\.?|issued\s+(?:in|at|on)\s+[A-Za-z ,]{0,40}?(?:\s*on\s+)?(?:\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4})?\.?|area(?:\s+of\s+cover)?\s*:\s*[A-Za-z ,]{3,40})$/i;
 /** The openings of a general line a schedule prints beside its table that is about every insured person alike: what is
  * not covered, how to claim, who to contact. A closed list. */
 const GENERAL_LINE = /^(?:we\s+(?:do|will)\s+not\s+(?:cover|pay)|this\s+(?:policy|plan|certificate|schedule)\s+does\s+not\s+cover|(?:general\s+)?exclusions?\b|not\s+covered\s*:|claims?\b|to\s+(?:make|file|submit)\s+a\s+claim|how\s+to\s+claim|contact\b|(?:customer|emergency|claims)\s+(?:service|assistance|hotline|helpline)|hotline\b|helpline\b|important\s*:|please\s+(?:read|keep|contact|call|check))/i;
@@ -2165,21 +2167,33 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     const twice = (x: string, y: string) => { const p = labelWords(x).join(" "), q = labelWords(y).join(" "); return !!p && !!q && (p === q || p.startsWith(`${q} `) || q.startsWith(`${p} `)); };
     if (column.some((x, i) => column.some((y, j) => j > i && twice(x.benefit, y.benefit)))) return null;
     const headLine = (line: string) => { const cells = line.split("\t").map((c) => pw(c)).filter(Boolean); return cells.length > columns.length && columns.every((c) => cells.includes(c)) && cells.filter((c) => !columns.includes(c)).length === 1; };
-    if (r.lifeNotes == null || r.sharedNotes == null || r.plainBlockers == null) return null;
-    // The row's own words and conditions print nothing that may make its figure some people's only (PLAN_ROW_RISK).
-    // The line under it counts as its words too, unless that line is another row or another row's own condition.
-    const under = b.nextLine && !table.some((x) => x !== b && (norm((x.rowText ?? x.source.excerpt).split("\n")[0]) === norm(b.nextLine!)
-      || x.conditions.some((c) => norm(c).includes(norm(b.nextLine!))))) ? b.nextLine : "";
-    if (PLAN_ROW_RISK.test(`${wordsOf(b)} ${under}`)) return null;
-    // Every other line the document prints outside its rows, cover lines and structural lines (check.ts plainBlockers) is
-    // one this rule can read: the table's own head line, a line of particulars fields, a row's own condition (held to the
-    // test above with its row), or a general line of a known opening (an exclusion, how to claim, a contact) that prints
-    // no figure and none of the risk words. Any other line may change a figure for some of the lives: no one (an
-    // allow-list; Critic and TE2 on #1376: "applies to the principal insured only", "Paid once for the family").
+    if (r.lifeNotes == null || r.sharedNotes == null || r.plainBlockers == null || r.adminProse == null || r.adminProse.includes("\u0000")) return null;
+    // A row that carries a condition of its own, or whose name or section prints a risk word, is held back: this rule
+    // gives only rows that print a figure and nothing about who or when (TE2 on #1376: "Paid to the earner alone").
+    if (b.conditions.some((c) => !norm(b.rowText ?? b.source.excerpt).includes(norm(c))) || PLAN_ROW_RISK.test(wordsOf(b))) return null;
+    // Every other line the document prints must be one this rule can read as about every insured person alike. Two
+    // lists hold them: check.ts plainBlockers (lines outside the closed set of structural lines) and adminProse (lines
+    // passed as structural only by a word list). Each line must be: the table's own head or title, a line of
+    // particulars fields, a row's own condition (its row is held back above), the document's title or insurer line, the
+    // tail of a wrapped line, a closed whole-line shape (CLOSED_LINE), or a general line of a known opening (what is not
+    // covered, how to claim, a contact) that prints no person, no risk word and no figure but a phone number or a
+    // number of days. Any other line may change a figure for some of the lives: no one (an allow-list; Critic and TE2
+    // on #1376: "Death benefit nil for retirees", "Outside Singapore 50,000", "Life assured: Ana Reyes").
     const conditionOf = (line: string) => table.some((x) => x.conditions.some((c) => { const a = norm(c), l = norm(line); return !!l && (a.includes(l) || l.includes(a)); }));
-    const readable = (line: string) => headLine(line) || (r.tableHeads ?? []).includes(line.trim()) && !/\d/.test(line) && !PLAN_ROW_RISK.test(line.replace(/\bfor\s+each\s+insured(?:\s+person)?\b|\bper\s+insured\s+person\b/gi, " "))
-      || particularsLine(line) || conditionOf(line) || (GENERAL_LINE.test(line.trim()) && !/\d|%/.test(line) && !PLAN_ROW_RISK.test(line) && !SHARED_LIMIT.test(line) && !KIND_OF_LIFE.test(line) && !FIGURE_CHANGE.test(line));
-    if (r.plainBlockers.some((line) => !readable(line))) return null;
+    const titleWords = new Set([...norm(r.product ?? "").split(" "), ..."policy schedule certificate of insurance cover note the and limited ltd pte plc berhad bhd company inc co".split(" ")].filter(Boolean));
+    const peopleWords = new Set(people.flatMap((n) => norm(n).split(" ")).filter((w) => w.length > 1));
+    const general = (line: string) => { const t = line.trim();
+      if (!GENERAL_LINE.test(t) || PLAN_ROW_RISK.test(t) || SHARED_LIMIT.test(t) || KIND_OF_LIFE.test(t) || FIGURE_CHANGE.test(t) || /\b(?:nil|nothing|none|zero)\b/i.test(t)) return false;
+      if (norm(t).split(" ").some((w) => peopleWords.has(w) && !titleWords.has(w))) return false;
+      return !/\d|%/.test(t.replace(/\b(?:within|in)\s+\d{1,3}\s+(?:days?|hours?|months?)\b/gi, " ").replace(/\b(?:hotline|helpline|tel(?:ephone)?|call|phone|fax)\s*:?\s*\+?[\d ()-]{6,}/gi, " ")); };
+    const tableTitle = (line: string) => (r.tableHeads ?? []).includes(line.trim()) && !/\d/.test(line) && !PLAN_ROW_RISK.test(line.replace(/\bfor\s+each\s+insured(?:\s+person)?\b|\bper\s+insured\s+person\b/gi, " "));
+    // The document's title (its product's words and paper words), or a company's name alone on its line.
+    const title = (line: string) => !/\d/.test(line) && (norm(line).split(" ").filter(Boolean).every((w) => titleWords.has(w))
+      || /^[A-Z][\p{L}&'.-]*(?:\s+[A-Z&][\p{L}&'.-]*){0,5}\s+(?:Limited|Ltd\.?|Berhad|Bhd\.?|Company|Co\.?|Inc\.?|PLC|Insurance|Assurance|Takaful|Mutual|International)$/u.test(line.trim()));
+    const tail = (line: string) => (/^[a-z]{1,12}[.)]{1,2}$/.test(line.trim()) && !PLAN_ROW_RISK.test(line)) || /^(?:to|until|from|and)?\s*(?:\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4})\.?$/.test(line.trim());
+    const readable = (line: string) => headLine(line) || tableTitle(line) || particularsLine(line) || conditionOf(line) || title(line) || tail(line) || CLOSED_LINE.test(line.trim()) || general(line);
+    if ([...r.plainBlockers, ...r.adminProse].some((line) => !readable(line))) return null;
+
     if (r.lifeNotes.some((line) => !headLine(line)) || r.sharedNotes.some((line) => !PREMIUM.test(line))) return null;
     return new Set(on.map((c) => c.personId));
   };

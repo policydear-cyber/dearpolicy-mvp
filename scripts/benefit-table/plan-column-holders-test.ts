@@ -83,6 +83,17 @@ nobody("a note gives children another figure", { notes: ["Note: for insured chil
 nobody("a note gives a spouse another figure", { notes: ["For the spouse, all benefits are half of the amounts shown."] });
 nobody("a note makes a figure one limit for the family", { notes: ["Limits are per family and shared by all insured persons."] });
 nobody("an aggregate limit under the policy", { notes: ["The most we will pay in total under this policy is S$500,000."] });
+test("the closed set of other lines changes nothing", () => {
+  const { rows } = schedule({ notes: ["Cover is worldwide, 24 hours a day.", "This schedule forms part of your policy.", "Thank you for insuring with us.", "Amounts are in Singapore dollars.", "Please read with the policy wording.",
+    "Issued in Singapore on 1 January 2027", "Page 2 of 2", "E&OE", "Authorised signature", "Hotline 6000 0000", "Claims: tell us within 30 days. Claims hotline 6200 0000.", "We do not cover injury from motor racing.", "Harbour General Insurance Limited"] });
+  for (const id of ["p1", "p2"]) assert.equal(rows(id).length, 3, id + ": " + rows(id).join(" | "));
+});
+test("a row that carries any condition of its own is held back; the rows without one stay (TE2: 'Paid to the earner alone')", () => {
+  const note = "Accidental death: Paid to the earner alone.";
+  const { rows, t } = schedule({ notes: [note], condition: note });
+  for (const id of ["p1", "p2"]) assert.deepEqual(rows(id), ["Accidental dental treatment [Plan B] 800", "Medical expenses for each accident [Plan B] 5000"], id);
+  assert.ok((t.notToldRows ?? []).some((x) => x.benefit === "Accidental death" && x.column === "Plan B"));
+});
 nobody("a row names a life", { names: ["Accidental death - spouse", "Medical expenses for each accident", "Accidental dental treatment"] });
 test("a condition printed right under the last row is that row's alone when the reader tied it to another row", () => {
   // The note under the third row is the first row's condition: the third row is not held back for it.
@@ -101,7 +112,11 @@ nobody("the plan is only part of a cell on the person's line", { plans: ["Essent
 // Critic and TE2 on #1376: a line beside the table that this rule cannot read as about everyone alike.
 for (const note of ["Accidental death applies to the principal insured only.", "Insured persons who are not gainfully employed are limited to S$50,000 for accidental death.", "Amounts shown apply to occupation class 1 and 2 only.",
   "Paid once for the family.", "Amounts shown apply to the policyholder only.", "Cover for the policyholder only unless an endorsement is attached.", "Only the first named insured is covered for Accidental death.",
-  "Dependants: see endorsement.", "Benefits differ for some insured persons as set out in the policy.", "The amounts above are before the adjustment in clause 4."])
+  "Dependants: see endorsement.", "Benefits differ for some insured persons as set out in the policy.", "The amounts above are before the adjustment in clause 4.",
+  // Final round: lines with no listed word at all. Only a closed set of lines is read; these are none of them.
+  "Death benefit nil for retirees.", "Retirees get nothing for accidental death.", "Insured persons outside Singapore get nothing for medical expenses.", "Outside Singapore 50,000", "Motorcycling 25,000",
+  "Hotline 6000 0000 for homemakers 50,000", "Page 2 of 2 Chidi 50,000", "Life assured: Ana Reyes", "The life insured is the person shown at the top of this schedule.", "We do not cover Chidi Okonkwo for dental treatment.",
+  "Claims: nothing is paid for the second person."])
   nobody(`a line beside the table: ${note}`, { notes: [note] });
 nobody("two policies printed together", { policyNumbers: ["HF-778812", "HF-990031", "HF-778812"] });
 
