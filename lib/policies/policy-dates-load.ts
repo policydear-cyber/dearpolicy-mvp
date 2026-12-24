@@ -200,9 +200,15 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
  * date), or that the insurer's own page says have ended or matured (state "ended"): Home's cards and Premiums leave them
  * out of current cover and cost. Empty, with no further reads, when neither is on file for this person. */
 export async function notRenewedDocumentIds(accountId: string, memberId: string): Promise<Set<string>> {
-  if (!(await notRenewedRows(accountId, [memberId])).length && !(await printedEndOnFile(accountId, memberId))) return new Set();
+  return (await endedDocuments(accountId, memberId)).ids;
+}
+/** notRenewedDocumentIds, and which of those documents belong to a policy the insurer printed was cancelled: Premiums
+ * says why its premium is left out, never "no premium could be confirmed" (TE2 on PR 1311). */
+export async function endedDocuments(accountId: string, memberId: string): Promise<{ ids: Set<string>; cancelled: Set<string> }> {
+  if (!(await notRenewedRows(accountId, [memberId])).length && !(await printedEndOnFile(accountId, memberId))) return { ids: new Set(), cancelled: new Set() };
   const { policies } = await loadPolicyDates(accountId, memberId);
-  return new Set(policies.filter((p) => p.state === "not_renewed" || p.state === "ended").flatMap((p) => p.documentIds));
+  const gone = policies.filter((p) => p.state === "not_renewed" || p.state === "ended");
+  return { ids: new Set(gone.flatMap((p) => p.documentIds)), cancelled: new Set(gone.filter((p) => p.state === "ended" && p.endedPrinted?.cancelled).flatMap((p) => p.documentIds)) };
 }
 /** The household's people with a document whose page may say a policy ended or matured (printedPolicyEnd decides): one
  * read for the household, so Premiums reads further only for them (r10 query budget). */

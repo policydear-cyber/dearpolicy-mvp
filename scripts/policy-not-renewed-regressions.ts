@@ -312,6 +312,12 @@ async function main() {
       const { summarisePremiums } = await import("@/lib/policies/premium-summary");
       const s = await summarisePremiums(A, { id: jane, display_name: "Jane Doe", preferred_name: null, relationship: "self" }, undefined, {});
       assert.ok(!s.items.some((i) => i.product_name === "Bluewater Term Life"), JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
+      // Named as left out because it was cancelled, with no upload ask (TE2 on PR 1311).
+      assert.match(JSON.stringify(s), /Bluewater Term Life[^"]*the insurer's letter says it was cancelled/, JSON.stringify(s));
+      // A person whose only premium is the cancelled one is not asked to upload a document they already have.
+      const { uploadCanHelp, asksToUpload } = await import("@/lib/policies/left-out-upload");
+      assert.equal(uploadCanHelp(0, 0, [{ why: "cancelled" }]), false);
+      assert.equal(asksToUpload({ items: [], oneOff: [], missing: [], note: "The total leaves out X: the insurer's letter says it was cancelled.", uploadCanHelp: false }), false);
       // John's policies are unchanged by Jane's letter.
       assert.notEqual(byName((await dates(A, john)).policies, "Bluewater Family PA")?.state, undefined);
     } finally {
