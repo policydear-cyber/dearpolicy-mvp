@@ -224,6 +224,8 @@ jobs:
         run: npm run premiums:medisave-split-wordings-test
       - name: A cost printed only in points is said as printed, with no upload ask
         run: npm run policies:points-cost-test
+      - name: A group certificate's employee premium paid by the employer makes the employee printed on it employer-paid, never the spouse
+        run: npm run policies:employee-premium-employer-test
       - name: Last year's schedule after a renewal is listed apart, read-only, and opens
         run: npm run policies:earlier-schedules-test
       - name: A premium printed under a table heading that says "premium" is kept by the fact check
@@ -303,6 +305,8 @@ jobs:
         run: npm run chat:status-field-lapse-test
       - name: A cover that has not started yet says when it starts, never Covered
         run: npm run coverage:not-started-test
+      - name: Home Death tile says a joint first-death policy pays once
+        run: npm run coverage:joint-first-death-test
       - name: Home view (nothing on file, waiting documents, never not covered)
         run: npm run policies:home-view-test
       - name: Life stages
@@ -740,6 +744,8 @@ jobs:
 
       - name: Deterministic model stand-in cannot run in production
         run: npm run security:deterministic-model-guard-test
+      - name: "Synthetic wordings carry the stand-in's benefit catalogue answer, so browser cards never race a failed benefit read"
+        run: npm run ai:synthetic-catalog-test
 
       - name: Indicative estimate only after reviewer decision; currencies separate; stale answers invalidated
         run: npm run claims:indicative-estimate-test
@@ -983,6 +989,8 @@ jobs:
         run: npm run premiums:premium-page-missing-db-test
       - name: Premiums - a policy still being read is said to be, never "no premium could be confirmed" (runs with a disposable database)
         run: npm run policies:still-reading-premium-test
+      - name: Premiums application-only line (disposable DB)
+        run: npm run policies:application-premium-db-test
       - name: A renewal notice printed premium for one member is recorded with its start
         run: npm run premiums:renewal-premium-basis-test
       - name: Premiums - a receipt for a premium the schedule prints is counted once

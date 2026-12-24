@@ -30,13 +30,17 @@ export function homeView(v: HomeViewInput): HomeView {
  * document is on file" (TE2 round 49 #3). `failed`: of `count`, those whose reading stopped (unreadable, locked); the rest
  * were read in part or stalled. `locked`: of `failed`, PDFs waiting only for their password, whose step is to enter it on
  * Documents, never a clearer copy (TE2, PR 1036). Null when none. */
-export function personNotRead(name: string, count: number, failed: number, locked = 0, canManage = true): { title: string; step: string; locked: boolean } | null {
+export function personNotRead(name: string, count: number, failed: number, locked = 0, canManage = true, failedStepBelow = false): { title: string; step: string; locked: boolean } | null {
   if (!count) return null;
   const one = count === 1;
   if (locked >= count) return { locked: true,
     title: one ? `${name}’s document needs its password.` : `${count} of ${name}’s documents need their passwords.`,
     step: `${canManage ? "Enter" : "The household owner can enter"} ${one ? "it" : "them"} on Documents.` };
   const docs = one ? `${name}’s document` : `${count} of ${name}’s documents`;
+  // `failedStepBelow`: on Home, each document that couldn't be read has its own step under "Needs your attention", from the
+  // same advice Documents gives (a cut-off download is downloaded again, a damaged file replaced): a second, generic step
+  // here would contradict it (TE2 round 123 #1).
+  if (failedStepBelow && failed >= count) return { locked: false, title: `${docs} couldn’t be read.`, step: "" };
   return { locked: false, title: `${docs} ${failed >= count ? "couldn’t be read" : one ? "wasn’t fully read" : "weren’t fully read"}.`,
     step: `${canManage ? "Upload" : "The household owner can upload"} a clearer copy, or another policy schedule or certificate that names ${name}.` };
 }

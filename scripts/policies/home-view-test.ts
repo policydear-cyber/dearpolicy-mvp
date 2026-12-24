@@ -136,6 +136,10 @@ test("a person whose only document could not be read is never told nothing is on
   assert.equal(title(1, 0), "Nils Lindqvist’s document wasn’t fully read.");
   assert.equal(title(2, 1), "2 of Nils Lindqvist’s documents weren’t fully read.");
   assert.equal(personNotRead("Aiko", 1, 1)?.step, "Upload a clearer copy, or another policy schedule or certificate that names Aiko.");
+  // TE2 round 123 #1: on Home every unread document's own step is under Needs your attention; none is repeated here.
+  assert.deepEqual(personNotRead("Aiko", 1, 1, 0, true, true), { locked: false, title: "Aiko’s document couldn’t be read.", step: "" });
+  assert.equal(personNotRead("Aiko", 2, 1, 0, true, true)?.step, "Upload a clearer copy, or another policy schedule or certificate that names Aiko.", "one read in part keeps the step");
+  assert.equal(personNotRead("Aiko", 1, 1, 1, true, true)?.step, "Enter it on Documents.", "a locked PDF keeps its password step");
   assert.equal(personNotRead("Aiko", 1, 1, 0, false)?.step, "The household owner can upload a clearer copy, or another policy schedule or certificate that names Aiko.");
   const route = readFileSync("app/api/dashboard/route.ts", "utf8");
   assert.match(route, /personNotRead:\{count:notRead\.count,failed:notRead\.neverRead\?\?0,locked:notRead\.locked\?\?0\}/, "the dashboard sends the person's unread documents");

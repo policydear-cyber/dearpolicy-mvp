@@ -1384,6 +1384,7 @@ div.answer-point { display: grid; gap: var(--sp-1); }
 .home-cards .coverage-card.covered .coverage-top { gap: var(--sp-3); margin-bottom: var(--sp-1); padding-right: var(--sp-3); }
 .home-cards .coverage-card.covered .coverage-icon { flex: none; width: 34px; height: 34px; border-radius: 10px; }
 .home-cards .coverage-card.covered .coverage-name { margin: 0; line-height: 1.25; overflow-wrap: break-word; min-width: 0; }
+.home-cards .coverage-joint { font-size: var(--fs-xs); line-height: 1.35; color: var(--on-cover-2); }
 .home-cards .coverage-source { font-size: var(--fs-xs); line-height: 1.35; color: var(--on-cover-2); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: break-word; }
 .home-cards .coverage-card.covered .coverage-amount { margin-top: auto; padding-top: var(--sp-2); font-size: clamp(16px, 12.5cqi, 26px); line-height: 1.15; }
 .home-cards .coverage-card.covered:not(:has(.coverage-amount)) .coverage-status { margin-top: auto; }

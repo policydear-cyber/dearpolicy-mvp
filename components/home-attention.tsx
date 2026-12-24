@@ -8,15 +8,16 @@ import { useCanManageHousehold } from "@/components/household-role";
 import { documentCardTitle } from "@/lib/policies/document-name";
 import { waitsForPassword } from "@/lib/documents/upload-problems";
 import { INCOMPLETE_PDF_MESSAGE } from "@/lib/documents/processing-errors";
+import { failedDocumentAdvice } from "@/lib/documents/failure-advice";
 import { askExamples, askWhose } from "@/lib/home/ask-examples";
 import { documentTodoHere, householdTodosHere } from "@/lib/home/unclaimed-here";
-import { uploadedForSomeoneElse } from "@/lib/policies/uploaded-for";
+import { uploadedForName } from "@/lib/policies/uploaded-for";
 
 
 type Policy = {
   id: string; product_name: string | null; original_filename: string | null; insurer?: string | null; document_role?: string | null; policy_number?: string | null; processing_status: string; processing_error?: string | null; created_at?: string | null;
   personal_coverage_confirmed: boolean; detected_people: { name: string; matchedFamilyMemberId: string | null }[];
-  upload_choice?: string | null; linked_people?: { id: string }[];
+  upload_choice?: string | null; linked_people?: { id: string }[]; page_count?: number | null;
 };
 type Claim = { id: string; family_member_id: string; conversation_id?: string | null; event_summary: string | null; updated_at: string;
   display?: { label: string; tone: "info" | "waiting" | "ready"; requestedDocuments: string[] } | null };
@@ -84,7 +85,7 @@ export function HomeAttention({ memberId, family = [] }: { memberId?: string; fa
   const failed = all.filter((p) => p.processing_status === "failed" && !waitsForPassword(p));
   // A nameless locked PDF shown on another person's Home (the one the household opens on) says whom it was uploaded for, as
   // chosen at upload, so it is not read as this person's (TE2 round 90 #4). Never a guess: only the upload's own choice.
-  const lockedFor = locked.length === 1 ? uploadedForSomeoneElse(locked[0], family, memberId) : null;
+  const lockedFor = locked.length === 1 ? uploadedForName(locked[0], family) : null;
   // A member can do nothing on Documents for these: the line stays, the link does not (TE2 round 60 #5).
   if (locked.length) items.push({ key: "locked", tone: "warn", href: !canManage ? null : locked.length === 1 ? `/policies#doc-${locked[0].id}` : "/policies", action: "Open",
     title: locked.length === 1 ? (!locked[0].product_name?.trim() && !locked[0].insurer?.trim() ? `One PDF${lockedFor ? ` uploaded for ${lockedFor}` : ""} needs its password` : `“${docName(locked[0])}” needs its password`) : `${locked.length} PDFs need their passwords`,
@@ -94,6 +95,10 @@ export function HomeAttention({ memberId, family = [] }: { memberId?: string; fa
     // A cut-off download is fixed by downloading it again, never by a clearer copy (TE2 round 61 #6).
     detail: failed.every((p) => p.processing_error === INCOMPLETE_PDF_MESSAGE)
       ? `Answers can’t use ${failed.length === 1 ? "it" : "them"} until ${failed.length === 1 ? "it is" : "they are"} read. ${canManage ? "You can" : "The household owner can"} download ${failed.length === 1 ? "it" : "them"} again from the insurer and upload the new ${failed.length === 1 ? "copy" : "copies"}.`
+      // A damaged file or an unreadable photo: Documents offers no Read again for it, so Home never says "try again" either
+      // (TE2 round 119 #1). The same advice Documents shows decides it.
+      : failed.every((p) => failedDocumentAdvice(p.processing_error, { hasPages: !!p.page_count }).nextStep === "upload_another")
+      ? `Answers can’t use ${failed.length === 1 ? "it" : "them"} until ${failed.length === 1 ? "it is" : "they are"} read. Reading ${failed.length === 1 ? "it" : "them"} again won’t help: ${canManage ? "you can" : "the household owner can"} upload another copy.`
       : failed.length === 1
       ? `Answers can’t use it until it is read. ${canManage ? "You can" : "The household owner can"} try again or upload a clearer copy.`
       : `Answers can’t use them until they are read. ${canManage ? "You can" : "The household owner can"} try again or upload clearer copies.` });
