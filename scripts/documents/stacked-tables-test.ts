@@ -137,6 +137,12 @@ test("S24 a row that prints what is paid in words is a row of its own table, not
   const three = rows(["Section\tSum insured\tExcess", "Contents\tS$50,000\tS$250", "Valuables\tSub-limit\tExcess", "Liability\tS$500,000\tS$0"]);
   assert.ok(three.includes("Liability|S$500,000|Sum insured") && three.includes("Liability|S$0|Excess"), three.join("\n"));
 });
+test("S25 a premium row that repeats one period across the plans is a row, not a premium table's heading (Test engineer)", () => {
+  const got = rows(["Benefit\tPlan A\tPlan B", "Death\tS$100,000\tS$200,000", "Premium\tMonthly\tMonthly", "Hospital cash per day\tS$100\tS$200"]);
+  assert.ok(got.includes("Hospital cash per day|S$100|Plan A") && got.includes("Hospital cash per day|S$200|Plan B"), got.join("\n"));
+  const three = rows(["Benefit\tBasic\tPlus\tPremier", "Death\t£50,000\t£100,000\t£200,000", "Premiums\tAnnual\tAnnual\tAnnual", "Dental\t£100\t£200\t£400"]);
+  assert.ok(three.includes("Dental|£400|Premier") && three.includes("Dental|£100|Basic"), three.join("\n"));
+});
 
 console.log(`stacked tables: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

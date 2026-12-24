@@ -533,7 +533,9 @@ function headsNextTable(lines:PageLine[],head:number,at:number,header:string[]){
   // The bare words are headings only where a column also changes kind under them ("Fund | Units | Value": amounts
   // above, a count of units below), since "Tier | Premium | Maximum" over more amounts is a row of plan names.
   if(!subHeading&&others.length>=2&&others.every(cell=>NEXT_TABLE_AMOUNTS.test(cell)||NEXT_TABLE_OTHER.test(cell)||NEXT_TABLE_BARE.test(cell))&&kindChanges())return true;
-  if(PREMIUM_HEADING.test(first)&&others.length>=2&&others.every(cell=>PERIOD_HEADING.test(cell)))return true;
+  // Not one period repeated across the plans ("Premium | Monthly | Monthly"): that row says how each plan is paid for
+  // (Test engineer on #1388: "Hospital cash per day" under it came out as S$100 Monthly, S$200 Monthly).
+  if(PREMIUM_HEADING.test(first)&&!subHeading&&others.length>=2&&others.every(cell=>PERIOD_HEADING.test(cell)))return true;
   if(!NEXT_TABLE_NAMES.test(first))return false;
   return kindChanges();
 }
