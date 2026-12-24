@@ -335,7 +335,7 @@ function moneyTable(pageText: string, offset: number): { perVisit: boolean; plan
 const SAID_CURRENCY = new RegExp(String.raw`\b(?:amounts?|figures?|limits?|sums?)(?:\s+(?:insured|assured|below|above|here|all|are|is|shown|stated|expressed|quoted|given))*\s+in\s+(?:${CURRENCY_NAMES.map(([code, name, sign]) => `(?<${code}>${name}${sign ? `|${sign}` : ""})`).join("|")})(?![A-Za-z])`, "i");
 /** A scale anywhere on a page ("in thousands", "S$'000", "(k)", "x 1,000", "in hundreds", "multiple of salary"): a plain
  * figure there may not be a whole amount. */
-const SAID_SCALE = /\bthousands?\b|['’‘`]\s?000\b|\b000s\b|\$\s?000\b|\bmillions?\b|\bin\s+k\b|\$\s?k\b|\bmn\b|\bm(?:il)?ns?\b|\bmil\b|\$\s?m\b|\(\s*[km]\s*\)|\bx\s?1,?000\b|\bhundreds?\b|\bmultiples?\b/i;
+const SAID_SCALE = /\bthousands?\b|['’‘`]\s?000\b|\b000s\b|\$\s?000\b|\bmillions?\b|\bin\s+k\b|\$\s?k\b|\bmn\b|\bm(?:il)?ns?\b|\bmil\b|\$\s?m\b|\(\s*[km]\s*\)|\bx\s?1,?000\b|\bhundreds?\b|\bmultiples?\s+of\b|\bin\s+multiples\b/i;
 const SAID_VALUE_CELL = /^\s*(?:(?:up\s+to|max(?:imum)?\.?(?:\s+of)?|limited\s+to|not\s+exceeding)\s+)?(?:[A-Z]{0,3}\$|RM|€|£|¥)?\s?\d/i;
 /** Words that stop a line from stating one currency: a denial, a choice of currencies or a hedge ("Not all amounts are
  * in S$", "unless otherwise stated"). */
@@ -346,33 +346,35 @@ const SAID_UNSETTLED = /\b(?:not|no\s+longer|never|or|equivalent|elected|unless|
 const SAID_FOR_WHOM = String.raw`(?:insured|assured|person|persons|member|members|life|adult|child|policy|year|accident)`;
 const SAID_TAIL = new RegExp(String.raw`^(?:\s*\((?:S\$|SGD)\))?(?:(?:,|\s+[-–])?\s+(?:for\s+each|per|each)(?:\s+${SAID_FOR_WHOM})*){0,2}\s*[).]{0,2}\s*$`, "i");
 const SAID_WRAPPED = new RegExp(String.raw`^\s*(?:${SAID_FOR_WHOM}\s*)*\)\s*$`, "i");
-/** What a column heading must say for its plain figures to be money: a money word, how a sum applies ("Per day"), or a
- * plan ("Sum insured", "Limit per policy year", "What we pay", "Plan B"); never with a unit, a share or a scale in it
- * ("Limit (days)", "Co-pay %"). A heading that names anything else ("Hours", "Shares", "Class") heads no money. */
-const SAID_MONEY_COLUMN = /\b(?:amounts?|limits?|sums?|benefits?|cash|income|premiums?|expenses|payable|pays?|paid|payout|cover(?:age)?|indemnity|compensation)\b|^(?:per|each|for\s+each)\b|\bplan\b/i;
+/** What a column heading must say for its plain figures to be money: its head word is a money word ("Sum insured",
+ * "Limit per policy year", "What we pay"), or it is a plan ("Plan B", "Child Plan"); never with a unit, a share or a
+ * count in it ("Limit (days)", "Co-pay %"). A heading whose head word is anything else ("Hours", "Shares", "Benefit
+ * duration", "Payout frequency", "Plan code") heads no money. */
+const SAID_MONEY_HEAD = /\b(?:amounts?|limits?|sums?|benefits?|cash|income|premiums?|expenses|allowance|assurance|payable|fees?|assured|insured|cover(?:age)?|payout|indemnity|compensation|pays?|paid)$/i;
+const SAID_PLAN_COLUMN = /^(?:[\w-]+\s+)?plan(?:\s+(?!no\b|id\b|ref\b)\w{1,3})?$/i;
+/** Whether the head of a label or a column heading is a money word: the words before any comma, bracket or "at/until/
+ * for/from/within/per/each ..." ("Death benefit, any age", "Lump sum at age 18", "Limit per
+ * policy year"; never "Benefit age", "Premium term years", "Sum assured multiplier", "Amount of claims"). */
+const saidMoneyHead = (text: string) => SAID_MONEY_HEAD.test(text.split(/[,;:(\[–]|\s-\s|\s(?:at|until|till|for|from|within|if|while|when|after|before|up\s+to|per|each|every)\s/i)[0].trim());
 const SAID_NOT_MONEY_COLUMN = /%|\((?!S\$\)|SGD\))[^)]*\)|\b(?:rates?|units?|points?|percent(?:age)?|per\s+cent|ages?|years?|yrs?|days?|nights?|months?|weeks?|hours?|visits?|sessions?|times|number|nos?\.?|term|period|count|dates?|expiry|ends?|quantity|qty|stay)\b/i;
 /** How often a sum applies, which is not what the column counts ("Limit per policy year", "Amount per night", "Long-term limit"). */
 const SAID_APPLIES = /\b(?:per|each|every|a|any\s+one)\s+(?:\w+\s+){0,2}?(?:year|day|night|week|month|visit|period(?:\s+of\s+insurance)?|annum)\b|\b(?:long|short)-term\b/gi;
-/** A row label that says its figure is money ("Death benefit", "Sum assured", "Hospital cash", "Annual limit"). */
-const SAID_MONEY_LABEL = /\b(?:benefits?|sums?|amounts?|limits?|cash|income|premiums?|expenses|allowance|assurance|payable|fees?)\b/i;
 /** A row label whose figure is never money, whatever else it names ("Benefit multiple", "Number of claims", "Policy no"). */
-const SAID_NEVER_MONEY_LABEL = /\b(?:number\s+of|no\.?\s+of|multiple|yield|factor|interest|discount|certificate|policy\s+no\.?|ref(?:erence)?|code)\b|^(?:plan|tier|option|class|level|benefits?|cover|item|description|section|year)$/i;
+const SAID_NEVER_MONEY_LABEL = /\b(?:number\s+of|no\.?\s+of|multiple\s+of|yield|factor|interest|discount|certificate|policy\s+no\.?|ref(?:erence)?|code|multiplier|ratio|instalments?|frequency|deferment|cycles?|ceases?|members?|mileage|id|shares?|capacity|distance|headcount|clinics?|hotline|account|postal|customer)\b|\bmultiple$|^(?:policy|schedule)$|%|^(?:plan|tier|option|class|level|benefits?|cover|item|description|section|year)$/i;
 /** A row label whose figure is a time or a count unless the label also names money ("Cover ends", "Expiry age", "Maximum
  * nights"; but "Expiry benefit", "Death benefit, any age"). A count noun at the label's end counts only when it is not
  * "per/each ... year" (a limit for each year is money). */
-const SAID_COUNT_LABEL = /\b(?:ends?|expir\w*|ages?|until|dates?|duration|waiting\s+period)\b|(?<!\b(?:per|each|every|a|any\s+one)\s+(?:policy\s+|calendar\s+)?)\b(?:years?|days?|nights?|visits?|months?|weeks?)\s*$/i;
+const SAID_COUNT_LABEL = /\b(?:ends?|expir\w*|ages?|until|dates?|duration|period|percent(?:age)?|cooling-off)\b|(?<!\b(?:per|each|every|a|any\s+one)\s+(?:policy\s+|calendar\s+)?)\b(?:years?|days?|nights?|visits?|months?|weeks?)\s*$/i;
 /** Whether a row of a table whose currency is said in words prices its figure, by its label: never a count or a time;
- * a small figure with no thousands in it ("10", "3.50") or a year-like one ("2,049") only when the label names money,
+ * a figure under 1,000 ("10", "365", "3.50") or a year-like one ("2,049") only when the label's head word is money,
  * unless each sits under a plan column. */
 function saidLabelPrices(label: string, cells: string[], plans: number): boolean {
   if (SAID_NEVER_MONEY_LABEL.test(label)) return false;
-  const money = SAID_MONEY_LABEL.test(label);
+  const money = saidMoneyHead(label);
   if (SAID_COUNT_LABEL.test(label) && !money) return false;
   const values = cells.flatMap((c) => numbersIn(c).slice(0, 1));
-  const small = values.some((v) => v < 100);
+  const small = values.some((v) => v < 1000);
   const year = values.length === 1 && Number.isInteger(values[0]) && values[0] >= 1900 && values[0] <= 2100;
-  // A year-like figure beside any word of time is a year, whatever money word is beside it ("Benefit year	2,026").
-  if (year && /\b(?:years?|dates?|ends?|expir\w*|until|ages?|anniversary|commence\w*|matur\w*|renew\w*)\b/i.test(label.replace(SAID_APPLIES, " "))) return false;
   return money || (!year && (!small || plans > 1));
 }
 function saidCurrencyTable(pageText: string, offset: number): { code: string; plans: number } | null {
@@ -416,7 +418,7 @@ function saidCurrencyTable(pageText: string, offset: number): { code: string; pl
       // The table's own heading row: every value column must be named as money or as a plan ("Amount", "Sum insured",
       // "Plan B"). A column named anything else ("Expiry age", "Hours", "Shares", "Class"), or no named column at all
       // ("FUND VALUE" in a cell of its own), holds figures that may not be money, so the words head nothing.
-      if (heading && !(values.length && values.every((c) => SAID_MONEY_COLUMN.test(c) && !SAID_NOT_MONEY_COLUMN.test(c.replace(SAID_APPLIES, " "))))) { table = null; continue; }
+      if (heading && !(values.length && values.every((c) => SAID_PLAN_COLUMN.test(c) || (saidMoneyHead(c) && !SAID_NOT_MONEY_COLUMN.test(c.replace(SAID_APPLIES, " ")))))) { table = null; continue; }
       table = { ...table, headed: true, plans: heading && values.length > 1 && values.every((c) => /\bplan\b/i.test(c) && !/\d{2}/.test(c)) ? values.length : 0 };
     }
   }

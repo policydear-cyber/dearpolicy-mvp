@@ -151,20 +151,37 @@ for (const [k, heading] of ["Amounts are never in S$", "Amounts aren't in S$", "
 test("N48 a heading row quoted as if it were a row of the table", () => hidden(ask("Mira Castell", [J, H, "Benefit\t250", "Death\t100,000"], "Benefit\t250", "S$250")));
 for (const [k, heading] of ["SCHEDULE (amounts in S$ for each insured person)", "Amounts are in Singapore dollars (S$).", "SCHEDULE (amounts in SGD.)", "All amounts in S$ for each life assured", "Figures in S$ - each insured", "Amounts in S$ per person per accident"].entries())
   test(`P14.${k + 1} the words may go on to say only whom each amount is for: ${heading}`, () => shown(under(heading, "Benefit\tAmount", "Death benefit\t120,000", "S$120,000"), "S$120,000"));
-for (const [k, head] of ["Limit per policy year", "Per year limit", "Per day", "Amount per night", "Long-term limit", "Sum insured", "What we pay", "Cover"].entries())
+for (const [k, head] of ["Limit per policy year", "Per year limit", "Amount per night", "Long-term limit", "Sum insured", "What we pay", "Cover"].entries())
   test(`P15.${k + 1} a column named as money, however often it applies: ${head}`, () => shown(under(H, `Benefit\t${head}`, "Hospital cover\t12,500", "S$12,500"), "S$12,500"));
 for (const [k, label] of ["Term life", "Expiry benefit", "Old age benefit", "Accidental death benefit, any age", "Child education lump sum at age 18", "Premium due date amount", "Mortgage term assurance", "Emergency dental"].entries())
   test(`P16.${k + 1} a money word in the label wins over a word of time: ${label}`, () => shown(under(H, "Benefit\tAmount", `${label}\t12,500`, "S$12,500"), "S$12,500"));
-test("P17 a small figure is money when its label says so, or when it stands at 100 or more", () => {
+test("P17 a figure under 1,000 is money when the head of its label says so; a plain label needs 1,000 or more", () => {
   shown(under(H, "Benefit\tAmount", "Ambulance fees\t50", "S$50"), "S$50");
-  shown(under(H, "Benefit\tAmount", "Accidental dental treatment\t500", "S$500"), "S$500");
   shown(under(H, "Benefit\tAmount", "Death benefit\t2,000", "S$2,000"), "S$2,000");
+  shown(under(H, "Benefit\tAmount", "Accidental death\t100,000", "S$100,000"), "S$100,000");
+  hidden(under(H, "Benefit\tAmount", "Accidental dental treatment\t500", "S$500"));
+  hidden(under(H, "Benefit\tAmount", "Room and board\t365", "S$365"));
+  hidden(under(H, "Benefit\tAmount", "Death\t100", "S$100"));
 });
+for (const [k, [row, amount]] of [["Shares\t1,000", "S$1,000"], ["Engine capacity\t1,600", "S$1,600"], ["Account\t118,204", "S$118,204"], ["Policy\t774,102", "S$774,102"], ["Benefit period\t1,095", "S$1,095"], ["Benefit multiple\t1,500", "S$1,500"]].entries())
+  test(`N54.${k + 1} a label that is never money, whatever the figure: ${row.replace("\t", " | ")}`, () => hidden(under(H, "Benefit\tAmount", row, amount)));
+for (const [k, head] of ["Limit (days)", "Co-pay %", "Benefit (weeks)"].entries())
+  test(`N56.${k + 1} a money column with a unit or a share in it: ${head}`, () => hidden(under(H, `Benefit\t${head}`, "Hospital cover\t1,250", "S$1,250")));
+test("N55 \"Plan no\" is not a plan column", () => hidden(under(H, "Benefit\tPlan no", "Hospital cover\t1,250", "S$1,250")));
+test("P20 a limit for each disability is a money column", () => shown(under(H, "Benefit\tLimit per disability", "Hospital cover\t12,500", "S$12,500"), "S$12,500"));
 test("N49 the words name one currency and a sign after them another", () => hidden(under("All figures are shown in US dollars (S$)", "Benefit\tAmount", "Death benefit\t120,000", "US$120,000")));
 test("N50 the wrapped line says more than whom each amount is for", () => hidden(under(["SCHEDULE (amounts in S$, for each", "bond held)"], "Benefit\tAmount", "Death benefit\t120,000", "S$120,000")));
 test("N51 a year-like figure with no money word in its label", () => hidden(under(H, "Benefit\tAmount", "Special bonus\t2,026", "S$2,026")));
 test("P18 a small figure under each plan column is that plan's amount", () =>
   shown(ask("Leo Okonkwo", [J, "SCHEDULE OF BENEFITS (amounts in S$)", "Benefit\tPlan A\tPlan B\tChild Plan", "Accidental dental treatment\t50\t80\t50"], "Accidental dental treatment\t50\t80\t50", "S$80"), "S$80"));
+// The Test engineer's third round: the money word must be the head of the label or heading.
+for (const [k, [row, amount]] of [["Benefit age\t65", "S$65"], ["Benefit days\t90", "S$90"], ["Benefit period\t24", "S$24"], ["Benefit %\t50", "S$50"], ["Premium paying years\t20", "S$20"], ["Premium term years\t20", "S$20"],
+  ["Sum assured multiplier\t3", "S$3"], ["Benefit age\t1,000", "S$1,000"], ["Deferment\t365", "S$365"], ["Insured members\t120", "S$120"], ["Customer id\t774,102", "S$774,102"]].entries())
+  test(`N52.${k + 1} a money word that is not the head of the label gives nothing: ${row.replace("\t", " | ")}`, () => hidden(under(H, "Benefit\tAmount", row, amount)));
+for (const [k, head] of ["Benefit duration", "Benefit factor", "Benefit ratio", "Limit multiplier", "Benefit instalments", "Payout frequency", "Amount of claims", "Plan code", "Per", "Each", "Per day"].entries())
+  test(`N53.${k + 1} a column whose head word is not money: ${head}`, () => hidden(under(H, `Benefit\t${head}`, "Hospital cover\t1,365", "S$1,365")));
+test("P19 a page that names an illness with \"multiple\" in it still shows its table", () =>
+  shown(ask("Mira Castell", [J, H, "Benefit\tAmount", "Multiple sclerosis benefit\t120,000"], "Multiple sclerosis benefit\t120,000", "S$120,000"), "S$120,000"));
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`said-currency-table: ${passed} passed, ${failures.length} failed`);
