@@ -45,6 +45,16 @@ test("a premium read off a renewal notice says so, dated or not (TE2 round 82 #4
   assert.equal(premiumSourceCaption(["policy_schedule", "endorsement"]), "from your policy schedule and endorsement");
   // A receipt and an annual statement with a date stay payment records.
   assert.equal(premiumSourceKind({ source_role: "annual_statement", period_end: "2026-12-31" }), "payment_record");
+  assert.equal(premiumSourceKind({ source_role: "annual_statement", payment_date: "2026-11-30" }), "payment_record");
+  // An annual statement that prints the premium with no payment date (an investment-linked plan's yearly statement) is
+  // named as one, not "From your documents" (TE2 round 146 #5). An undated receipt still has no kind.
+  assert.equal(premiumSourceKind({ source_role: "annual_statement" }), "annual_statement");
+  assert.equal(premiumSourceKind({ source_role: "annual_statement", payment_date: null, period_start: null, period_end: null }), "annual_statement");
+  assert.equal(premiumRowDetail({ source: "annual_statement", insurer: "Plover Life" }), "From the annual statement · Plover Life");
+  assert.equal(premiumSourceCaption(["policy_schedule", "annual_statement"]), "from your policy schedule and annual statement");
+  assert.equal(premiumSourceCaption(["annual_statement", "annual_statement"]), "from your annual statements");
+  assert.equal(premiumSourceKind({ source_role: "premium_receipt" }), null);
+  assert.equal(premiumSourceKind({ source_role: "insurer_letter" }), null);
 });
 test("the part paid from MediSave is said under the row, only when the document's split was read (TE2 round 81 #1)", () => {
   assert.equal(medisaveLine({ medisaveAnnual: 1230, annual: 1646.5, currency: "SGD", currencyStated: true }), "MediSave pays S$1,230.00 of the S$1,646.50 a year.", "beside a cent figure, a whole one over 1,000 shows its cents too");
