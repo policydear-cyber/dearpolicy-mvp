@@ -1,5 +1,6 @@
 "use client";
 
+import { folderOfferLine } from "@/lib/policies/folder-offer";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { coverSheet } from "@/components/cover-kinds";
@@ -192,7 +193,7 @@ function Folder({ folder, asks, title, allFolders, handled, titleOf, docs, docum
     </li>)}</ul> : <p className="muted" data-testid="folder-empty">No documents in it yet.</p>}
 
     {canManage && sameNumberSchedules(folder, documents, allFolders, handled).map((d) => <div className="folder-suggestion" key={d.id} data-testid="folder-same-number">
-      <span>{!d.replaced_by_later && folder.documents.some((x) => docs.get(x.policyId)?.replaced_by_later) ? <>A later schedule of this policy, {name(d)}, is on file. Add it here?</> : <>{name(d)} prints this policy&rsquo;s number. Add it here?</>}</span>
+      <span>{!d.replaced_by_later && folder.documents.some((x) => docs.get(x.policyId)?.replaced_by_later) ? <>A later schedule of this policy, {name(d)}, is on file. Add it here?</> : <>{folderOfferLine(name(d), d.document_role)}</>}</span>
       <button type="button" className="mini-button" disabled={busy} aria-label={`Add ${name(d)} to this policy`} onClick={() => void patch({ add: [{ policyId: d.id, slot: slotForRole(d.document_role) }] }, `Added ${name(d)} to ${title}.`)}>Add it</button>
     </div>)}
     {canManage && (folder.replacements ?? []).map((r) => { const copy = docs.get(r.by); return copy ? <div className="folder-suggestion" key={r.by} data-testid="folder-replacement">

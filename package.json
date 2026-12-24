@@ -478,6 +478,7 @@
     "policies:lapsed-record-premium-test": "node --import tsx scripts/policies/lapsed-record-premium-test.ts",
     "policies:upcoming-premium-test": "node --import tsx scripts/policies/upcoming-premium-test.ts",
     "policies:earlier-schedules-test": "node --import tsx scripts/policies/earlier-schedules-test.ts",
+    "policies:folder-offer-test": "node --import tsx scripts/policies/folder-offer-test.ts",
     "policies:one-off-period-test": "node --import tsx scripts/policies/one-off-period-test.ts",
     "policies:upcoming-replaces-test": "node --import tsx scripts/policies/upcoming-replaces-test.ts",
     "policies:superseded-premium-test": "node --import tsx scripts/policies/superseded-premium-test.ts",
