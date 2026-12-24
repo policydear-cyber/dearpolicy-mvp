@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { nonPersonInsured } from "@/lib/documents/non-person-insured";
 import { factCheckExtraction } from "@/lib/documents/fact-check";
+import { premiumBasisFor } from "@/lib/rag/ingest";
 
 let n = 0;
 const ok = (c: boolean, m: string) => { assert.ok(c, m); n++; };
@@ -46,10 +47,19 @@ const raw = {
 const out = factCheckExtraction(raw, [{ pageNumber: 1, text: page }]);
 ok(out.extraction.insuredPeople.length === 0, "the pet is not an insured person");
 ok(out.extraction.personalCoverageConfirmed === false, "no person's cover is confirmed by a pet's schedule");
-// Ingest keeps a pet policy with its upload profile and its premium (TE2 on #1331: the S$396 premium was lost).
+// Ingest keeps a pet policy with its upload profile and, from the household's own schedule only, its premium (TE2 on #1331:
+// the S$396 premium was lost; Critic on #1331: a pet plan's brochure or quote never sets one).
 {
   const src = readFileSync("lib/rag/ingest.ts", "utf8");
   ok(/termsNamingNobody \|\| petOnly \|\|/.test(src), "a pet policy is kept with the profile it was uploaded for");
-  ok(/currentPremiumBasis\(petOnly \? \{ \.\.\.extraction, personalCoverageConfirmed: true \}/.test(src) && /petOnly && args\.linkUploadMember \? args\.familyMemberId/.test(src), "its premium is kept for that person");
+  ok(/premiumBasisFor\(extraction, printedText, matchedIds, petOnly\)/.test(src) && /petOnly && args\.linkUploadMember \? args\.familyMemberId/.test(src), "ingest reads its premium for that person");
+  const ex = (documentRole: string | null, policyNumber: string | null = "PS-2026-88412") => ({ documentRole, policyNumber, personalCoverageConfirmed: false,
+    premium: { amount: 396, currency: "SGD", frequency: "yearly" }, paymentRecords: [] }) as unknown as Parameters<typeof premiumBasisFor>[0];
+  const text = page + "\nAnnual premium: S$396.00";
+  ok(premiumBasisFor(ex("personal_schedule"), text, [], true) === "personal", "the pet's own schedule: its premium");
+  ok(premiumBasisFor(ex("certificate"), text, [], true) === "personal", "the pet's own certificate: its premium");
+  for (const role of ["brochure", "policy_illustration", "policy_wording", "product_summary", "claim_form", null]) ok(premiumBasisFor(ex(role), text, [], true) === null, `a pet ${role} sets no premium`);
+  ok(premiumBasisFor(ex("personal_schedule", null), text, [], true) === null, "no policy number printed: no premium");
+  ok(premiumBasisFor(ex("personal_schedule"), text, [], false) === null, "not a pet policy: the gate as before");
 }
 console.log(`non-person-insured-test: ${n} passed`);

@@ -325,6 +325,14 @@ export function currentPremiumBasis(extraction: Pick<PolicyExtraction, "document
   return null;
 }
 const RENEWAL_ROLES = new Set(["renewal_statement"]);
+/** The household's own pet policy (every insured an animal): its premium is read as a personal policy's, but only from the
+ * household's own kinds of paper with a policy number printed. A pet plan's brochure, illustration, wording or quote
+ * ("Estimated premium S$396.00") never sets a premium (Critic on #1331). */
+const OWN_PET_PAPER_ROLES = new Set(["personal_schedule", "certificate", "endorsement"]);
+export function premiumBasisFor(extraction: Parameters<typeof currentPremiumBasis>[0], printedText: string, matchedMembers: string[], petOnly: boolean) {
+  const ownPet = petOnly && OWN_PET_PAPER_ROLES.has(extraction.documentRole ?? "") && !!extraction.policyNumber?.trim();
+  return currentPremiumBasis(ownPet ? { ...extraction, personalCoverageConfirmed: true } : extraction, printedText, matchedMembers);
+}
 /** The start written on a current-premium record. A renewal notice's premium always carries its printed start. Any other
  * basis carries it only while it is still to come (Singapore's today): a renewal notice read as personal proof prints next
  * year's premium, which must never count as today's (TE2 round 101: "New premium from 01/02/2027: S$612.00" counted now,
@@ -1216,7 +1224,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       }
     }
     // A pet policy's premium is read as a personal policy's, for the person it was uploaded for.
-    const premiumBasis = currentPremiumBasis(petOnly ? { ...extraction, personalCoverageConfirmed: true } : extraction, printedText, matchedIds);
+    const premiumBasis = premiumBasisFor(extraction, printedText, matchedIds, petOnly);
     if (premiumBasis && extraction.premium.amount != null) {
       const target = matchedIds.length === 1 ? matchedIds[0] : petOnly && args.linkUploadMember ? args.familyMemberId : null;
       // Round 15: the printed total, its MediSave / cash split, and each rider's own premium (printedPremiumTable).
