@@ -246,6 +246,8 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .field label .field-required { color: var(--critical); font-weight: 600; margin-left: 2px; }
 .field input[aria-invalid=true], .field select[aria-invalid=true] { border-color: var(--critical); }
 .empty-card, .empty-row { color: var(--muted); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-md); padding: var(--sp-4); font-size: var(--fs-sm); line-height: 1.5; }
+/* A button in an empty state sits on its own line under the sentence, never wedged into it (Coverage, new household, phone). */
+.empty-card > .button, .empty-row > .button { display: flex; width: fit-content; margin-top: var(--sp-3); }
 .status { border-radius: 999px; padding: 3px var(--sp-2); background: var(--bg-2); color: var(--ink-2); text-transform: capitalize; font-size: var(--fs-xs); font-weight: 600; }
 .status.ready { background: var(--good-tint); color: var(--good-text); }
 .status.failed { background: var(--critical-tint); color: var(--critical); }

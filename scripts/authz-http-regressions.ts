@@ -267,11 +267,25 @@ async function main() {
       assert.deepEqual(list.households.map((h: any) => [h.name, h.role]).sort(), [["Household A", "member"], ["Member Own Household", "owner"]]);
       assert.equal(list.activeHouseholdId, accountA);
 
+      // "Something on file" is an ACTIVE person or an ACTIVE document (Test engineer, PR 1367: neither half was pinned).
+      // A person who was deleted does not count: the family's household still opens.
+      const gone = "10000000-0000-4000-8000-00000000c002";
+      await db.query("INSERT INTO family_members(id,account_id,display_name,preferred_name,relationship,lifecycle_state) VALUES($1,$2,'Dan Deleted','Dan','self','soft_deleted')", [gone, ownEmpty]);
+      const deletedOnly = await (await getHousehold(requestFor("http://localhost/api/household"))).json();
+      assert.equal(deletedOnly.activeHouseholdId, accountA, "a deleted person is not something on file");
+      // A deleted document does not count either; a document on file does, even with no person shown.
+      await db.query("INSERT INTO policies(id,account_id,family_member_id,original_filename,storage_key,lifecycle_state) VALUES($1,$2,$3,'made-up.pdf','k/deleted','soft_deleted')", ["20000000-0000-4000-8000-00000000c001", ownEmpty, gone]);
+      assert.equal((await (await getHousehold(requestFor("http://localhost/api/household"))).json()).activeHouseholdId, accountA, "a deleted document is not something on file");
+      await db.query("INSERT INTO policies(id,account_id,family_member_id,original_filename,storage_key) VALUES($1,$2,$3,'made-up.pdf','k/active')", ["20000000-0000-4000-8000-00000000c002", ownEmpty, gone]);
+      assert.equal((await (await getHousehold(requestFor("http://localhost/api/household"))).json()).activeHouseholdId, ownEmpty, "a document on file counts: the oldest household with something opens");
+      await db.query("DELETE FROM policies WHERE account_id=$1", [ownEmpty]);
+
       // Once they add a person to their own household, both hold something: the oldest (their own) opens.
       await db.query("INSERT INTO family_members(id,account_id,display_name,preferred_name,relationship) VALUES($1,$2,'Carol Own-Household','Carol','self')", ["10000000-0000-4000-8000-00000000c001", ownEmpty]);
       const both = await (await getLedger(requestFor("http://localhost/api/ledger"))).json();
       assert.ok(both.family.some((p: any) => p.display_name === "Carol Own-Household"));
     } finally {
+      await db.query("DELETE FROM policies WHERE account_id=$1", [ownEmpty]);
       await db.query("DELETE FROM family_members WHERE account_id=$1", [ownEmpty]);
       await db.query("DELETE FROM household_members WHERE household_id=$1", [ownEmpty]);
       await db.query("DELETE FROM accounts WHERE id=$1", [ownEmpty]);
@@ -438,10 +452,55 @@ async function main() {
     assert.equal(await invitationIsFor(expired, "late@example.com"), false);
     assert.equal(await invitationIsFor(used, "used@example.com"), false);
     assert.equal(await invitationIsFor(revoked, "revoked@example.com"), false);
+    // An invitation to a household that has since been deleted cannot be joined, so it does not skip the currency either.
+    await db.query("UPDATE accounts SET lifecycle_state='soft_deleted' WHERE id=$1", [accountA]);
+    try { assert.equal(await invitationIsFor(live, "newcomer@example.com"), false, "the inviting household is gone"); }
+    finally { await db.query("UPDATE accounts SET lifecycle_state='active' WHERE id=$1", [accountA]); }
+    assert.equal(await invitationIsFor(live, "newcomer@example.com"), true);
     // It only reads: the invitation is still there to be accepted.
     const after = await db.query<{ accepted_at: string | null }>("SELECT accepted_at FROM household_invitations WHERE token_hash=$1", [hash(live)]);
     assert.equal(after.rows[0].accepted_at, null);
     await db.query("DELETE FROM household_invitations WHERE token_hash = ANY($1)", [[live, expired, used, revoked].map(hash)]);
+  });
+
+  scenario("13. pressing Join again after joining lands that same account in the household, and tells nobody else anything", async () => {
+    const { acceptInvitation, householdAlreadyJoined, ForbiddenError: Forbidden } = await import("@/lib/household/repo");
+    const { createHash } = await import("node:crypto");
+    const token = "join-twice-" + "e".repeat(32);
+    const hash = createHash("sha256").update(token).digest("hex");
+    await db.query("INSERT INTO household_invitations(household_id,email,role,token_hash,invited_by,expires_at) VALUES($1,'joiner@example.com','member',$2,$3,now()+interval '7 days')", [accountA, hash, ownerA]);
+    try {
+      assert.equal(await householdAlreadyJoined(token, ownerB), null, "not joined yet: nothing to say");
+      assert.equal(await acceptInvitation(token, ownerB, "joiner@example.com"), accountA);
+      // A second acceptance is still refused by acceptInvitation itself; nothing is granted twice.
+      await assert.rejects(() => acceptInvitation(token, ownerB, "joiner@example.com"), Forbidden);
+      assert.equal(await householdAlreadyJoined(token, ownerB), accountA, "the account that joined is taken to the household");
+      assert.equal(await householdAlreadyJoined(token, ownerA), null, "another account holding the token learns nothing");
+      assert.equal(await householdAlreadyJoined(hash, ownerB), null, "the stored hash is not the token");
+      assert.equal(await householdAlreadyJoined("", ownerB), null);
+      assert.equal(await householdAlreadyJoined(token, "not-a-user-id"), null);
+      const members = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM household_members WHERE household_id=$1 AND user_id=$2", [accountA, ownerB]);
+      assert.equal(members.rows[0].n, 1, "one membership, however many times Join is pressed");
+
+      // The route answers the second press like the first: ok, with the household to open.
+      const { POST: accept } = await import("@/app/api/household/invitations/accept/route");
+      asUser(ownerB);
+      const again = await accept(new Request("http://localhost/api/household/invitations/accept", { method: "POST", headers: { "content-type": "application/json", origin: "http://localhost" }, body: JSON.stringify({ token }) }));
+      assert.equal(again.status, 200);
+      assert.equal((await again.json()).householdId, accountA);
+      // Someone else with the same link still gets the one generic refusal.
+      asUser(ownerA);
+      const other = await accept(new Request("http://localhost/api/household/invitations/accept", { method: "POST", headers: { "content-type": "application/json", origin: "http://localhost" }, body: JSON.stringify({ token }) }));
+      assert.equal(other.status, 400);
+      assert.match((await other.json()).error, /invalid or has expired/);
+
+      // Removed from the household afterwards: the old link no longer takes them anywhere.
+      await db.query("DELETE FROM household_members WHERE household_id=$1 AND user_id=$2", [accountA, ownerB]);
+      assert.equal(await householdAlreadyJoined(token, ownerB), null, "a removed member is not let back in by the old link");
+    } finally {
+      await db.query("DELETE FROM household_members WHERE household_id=$1 AND user_id=$2", [accountA, ownerB]);
+      await db.query("DELETE FROM household_invitations WHERE token_hash=$1", [hash]);
+    }
   });
 
   let failures = 0;

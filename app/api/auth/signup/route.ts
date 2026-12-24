@@ -60,7 +60,7 @@ export async function POST(request: Request) {
     const invitedNext = safeInviteNext(body.next);
     if (!invitedNext) return NextResponse.json({ error: "Choose the currency your policies are in." }, { status: 400 });
     const invited = await invitationIsFor(invitedNext.slice(invitedNext.indexOf("token=") + 6), email).catch(() => false);
-    if (!invited) return NextResponse.json({ error: INVITATION_NOT_FOR_EMAIL_MESSAGE }, { status: 400 });
+    if (!invited) return NextResponse.json({ error: INVITATION_NOT_FOR_EMAIL_MESSAGE, reasonCode: "INVITATION_NOT_FOR_EMAIL" }, { status: 400 });
   }
 
   // Invite-only sign-up (lib/auth/signup-gate.ts): checked before any account is made, so a person who is not invited

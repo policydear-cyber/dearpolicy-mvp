@@ -30,6 +30,8 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
   // Compulsory (DC 18 Nov): nothing is chosen for the person.
   const [currency, setCurrency] = useState("");
   const [error, setError] = useState("");
+  // The server said this invitation can't be used with this address (not any other failure, such as a short password).
+  const [invitationRefused, setInvitationRefused] = useState(false);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   // The button stays disabled until the form can be sent; these lines say
@@ -42,6 +44,7 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
     e.preventDefault();
     setBusy(true);
     setError("");
+    setInvitationRefused(false);
     setNotice("");
     try {
       // Bot check (off unless the site key is set): a fresh single-use token, fetched when the form is sent.
@@ -59,6 +62,7 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         setError(customerMessage(data.error, "We couldn't create your account. Please try again."));
+        setInvitationRefused(data.reasonCode === "INVITATION_NOT_FOR_EMAIL");
         return;
       }
       if (data.needsEmailConfirmation) {
@@ -127,7 +131,7 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
         ) : null}
         {/* An invitation that has expired, or was sent to another address, can't be used here, and this form asks for no
             household details: the way to an account of their own is one tap away (Critic 2, PR 1371). */}
-        {error && inviteNext ? <p className="auth-links" data-testid="signup-without-invitation"><a href="/signup">Create an account without this invitation</a></p> : null}
+        {error && inviteNext && invitationRefused ? <p className="auth-links" data-testid="signup-without-invitation"><a href="/signup">Create an account without this invitation</a></p> : null}
         {notice ? (
           <div className="alert" role="status">
             {notice}

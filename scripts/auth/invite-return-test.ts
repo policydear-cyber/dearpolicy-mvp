@@ -78,7 +78,7 @@ test("sign-in, sign-up, the emailed link and the first password all keep the inv
   // The route skips the currency only for an invitation it has checked was issued to this address (never on the request's word).
   const signupRoute = read("app/api/auth/signup/route.ts");
   assert.match(signupRoute, /if \(!invitedNext\) return NextResponse\.json\(\{ error: "Choose the currency your policies are in\." \}, \{ status: 400 \}\);/);
-  assert.match(signupRoute, /const invited = await invitationIsFor\(invitedNext\.slice\(invitedNext\.indexOf\("token="\) \+ 6\), email\)\.catch\(\(\) => false\);\s*if \(!invited\) return NextResponse\.json\(\{ error: INVITATION_NOT_FOR_EMAIL_MESSAGE \}, \{ status: 400 \}\);/);
+  assert.match(signupRoute, /const invited = await invitationIsFor\(invitedNext\.slice\(invitedNext\.indexOf\("token="\) \+ 6\), email\)\.catch\(\(\) => false\);\s*if \(!invited\) return NextResponse\.json\(\{ error: INVITATION_NOT_FOR_EMAIL_MESSAGE, reasonCode: "INVITATION_NOT_FOR_EMAIL" \}, \{ status: 400 \}\);/);
   assert.match(form, /window\.location\.assign\(inviteNext \?\? "\/"\)/);
   assert.match(form, /href=\{inviteNext \? `\/login\?next=\$\{encodeURIComponent\(inviteNext\)\}` : "\/login"\}/);
   const api = read("app/api/auth/signup/route.ts");
