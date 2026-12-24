@@ -154,7 +154,7 @@ export function HouseholdAccess() {
                 <div className="avatar profile-avatar" aria-hidden="true">{(member.email ?? "?").slice(0, 1).toUpperCase()}</div>
                 <div className="profile-fields">
                   {/* "Member" headed every row, the owner's too, beside "Role: Owner" (TE2 round 51 #5): the row says what it shows. */}
-                  <div className="field"><label>{member.email ? "Email" : "Who"}</label><span>{who}{isSelf && member.email ? " (you)" : ""}</span></div>
+                  <div className="field access-who"><label>{member.email ? "Email" : "Who"}</label><span>{who}{isSelf && member.email ? " (you)" : ""}</span></div>
                   <div className="field"><label>Role</label><span>{member.role === "owner" ? "Owner" : "Member"}</span></div>
                   <div className="field"><label>Joined</label><span>{sgDate(member.createdAt)}</span></div>
                 </div>
@@ -207,7 +207,7 @@ export function HouseholdAccess() {
                 <div className="profile-card" key={invitation.id}>
                   <div className="avatar profile-avatar">{invitation.email.slice(0, 1).toUpperCase()}</div>
                   <div className="profile-fields">
-                    <div className="field"><label>Email</label><span>{invitation.email}</span></div>
+                    <div className="field access-who"><label>Email</label><span>{invitation.email}</span></div>
                     <div className="field"><label>Role</label><span>Member</span></div>
                     <div className="field"><label>Expires</label><span>{sgDate(invitation.expiresAt)}</span></div>
                   </div>
