@@ -217,9 +217,15 @@ export function paymentSplitNote(text: string): string | null {
       if (!/\bmedisave\b/i.test(line) || /\b(?:may|can|could|if|option\w*|choose)\b/i.test(line)) continue;
       // A limit or a balance is no part of a premium, unless the line deducts it ("Less: MediSave deduction (Additional
       // Withdrawal Limit) S$1,050.00").
-      if (/\b(?:limits?|balances?|withdrawal|up\s+to|maximum)\b/i.test(line) && !/\b(?:deduction|deducted|less)\b/i.test(line)) continue;
+      // "Balance" counts only as an account's balance; "balance S$780.00 by cash" is the rest of the premium.
+      if ((/\b(?:limits?|withdrawal|up\s+to|maximum)\b/i.test(line) || /\b(?:account|medisave|available|current)\s+balances?\b|\bbalances?\s+(?:in|of|on)\s+(?:your\s+|the\s+)?(?:medisave|account|a\/c)\b/i.test(line))
+        && !/\b(?:deduction|deducted|less)\b/i.test(line)) continue;
       const after = line.match(new RegExp(String.raw`\bmedisave\b(?:\s+(?:account|a\/c))?(?:\s+(?:pays|deduction|portion|component|part|amount|payable|paid))?(?:\s*\([^()0-9$]{0,60}\))?\s*[:\-–]?\s*(${MONEY})`, "i"))?.[1];
-      const before = line.match(new RegExp(String.raw`(${MONEY})[^0-9$]{0,30}?\b(?:from|by|via|using|through)\s+(?:your\s+|the\s+)?medisave\b`, "i"))?.[1];
+      // Before "by MediSave", the figure is MediSave's only when nothing says it pays a part of it ("partly paid by
+      // MediSave", "paid by MediSave and cash"): then the figure is the whole premium, not MediSave's share.
+      const beforeMatch = line.match(new RegExp(String.raw`(${MONEY})([^0-9$]{0,30}?)\b(?:from|by|via|using|through)\s+(?:your\s+|the\s+)?medisave\b(?:\s+account)?(.*)$`, "i"));
+      const before = beforeMatch && !/\b(?:part|partly|partially|portion|some|share|balance|remaining|rest)\b/i.test(beforeMatch[2])
+        && !/^\s*(?:and|or|\/|&|plus|with)\b|^\s*(?:and|or|\/|&)\s*(?:\/\s*or\s*)?cash/i.test(beforeMatch[3]) ? beforeMatch[1] : undefined;
       const amount = after ?? before;
       if (amount) return amount.replace(/\s+/g, "");
     }

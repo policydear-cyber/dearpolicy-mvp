@@ -112,7 +112,15 @@ for (const [name, text] of firstNone) assert.equal(printedPremiumTable(text, 612
   assert.equal(paymentSplitNote("S$600.00 payable from MediSave"), "As printed: MediSave pays S$600.00");
   assert.equal(paymentSplitNote("MediSave withdrawal limit S$300.00 per policy year"), null);
   assert.equal(paymentSplitNote("Premium S$1,250.00, may be paid by MediSave"), null, "MediSave named with no figure of its own");
+  // Critic/self-probe on #1334: a figure before "partly paid by MediSave" or "paid by MediSave and cash" is the whole premium.
+  for (const t of ["Premium payable: S$412.00 per year (partly paid by MediSave)", "Premium: S$1,380.00 per year paid by MediSave and cash",
+    "Premium: S$1,380.00 per year paid by MediSave / cash", "Premium: S$1,380.00, part paid by MediSave", "MediSave balance: S$12,000.00",
+    "Balance in your MediSave account: S$12,000.00"]) assert.equal(paymentSplitNote(t), null, t);
+  // "Balance" as the rest of the premium never hides MediSave's own figure.
+  assert.equal(paymentSplitNote("S$600.00 payable from MediSave; balance S$780.00 by cash"), "As printed: MediSave pays S$600.00");
+  assert.equal(paymentSplitNote("Premium S$1,380.00. MediSave pays S$600.00, balance S$780.00 in cash"), "As printed: MediSave pays S$600.00");
+  assert.equal(paymentSplitNote("Premium payable: S$412.00 per year (paid by MediSave)"), "As printed: MediSave pays S$412.00");
 }
 // Premiums never takes a MediSave part larger than the row's own premium (a renewal's plan figure copied onto a cash-only rider).
 assert.deepEqual(premiumSplit(468, "As printed: MediSave pays S$600.00"), { total: 468, cash: null, medisave: null });
-console.log(`medisave-split-wordings-test: ${7 + split.length + none.length + whole.length + stillNone.length + first.length + firstNone.length} passed`);
+console.log(`medisave-split-wordings-test: ${16 + split.length + none.length + whole.length + stillNone.length + first.length + firstNone.length} passed`);
