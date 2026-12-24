@@ -232,6 +232,8 @@ jobs:
         run: npm run documents:premium-heading-test
       - name: A premium paid once says the period it is for
         run: npm run policies:one-off-period-test
+      - name: Upcoming premium replaces a counted one
+        run: npm run policies:upcoming-replaces-test
       - name: A locked or unreadable document with no known name is not listed as "Document."
         run: npm run documents:bare-name-test
       - name: Inflation-linked unit note
@@ -336,6 +338,8 @@ jobs:
         run: npm run documents:benefit-card-role-test
       - name: A benefits summary with a person's particulars keeps its personal kind
         run: npm run documents:benefits-summary-role-test
+      - name: A claim decision titled so keeps its kind with no letter salutation or amount
+        run: npm run documents:claim-decision-title-test
       - name: Reading failure reason said once reads plural
         run: npm run format:reason-plural-test
       - name: A document that starts on page 2 of 4 says it is part of one
@@ -746,6 +750,8 @@ jobs:
         run: npm run security:deterministic-model-guard-test
       - name: "Synthetic wordings carry the stand-in's benefit catalogue answer, so browser cards never race a failed benefit read"
         run: npm run ai:synthetic-catalog-test
+      - name: Deterministic stand-in answers the ledger reading prompt only for a synthetic page that carries its answer
+        run: npm run ai:synthetic-ledger-test
 
       - name: Indicative estimate only after reviewer decision; currencies separate; stale answers invalidated
         run: npm run claims:indicative-estimate-test

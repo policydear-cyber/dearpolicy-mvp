@@ -89,7 +89,7 @@ async function main() {
     const page = (await import("node:fs")).readFileSync("app/records/page.tsx", "utf8");
     await test("the page shows the may-be-theirs line in place of the upload row", () => {
       assert.ok(page.includes("const lockedUnowned=mayBeLockedUnowned(person)?lockedUnownedLine(person.display_name,unownedLocked,step===\"owner\"):null;"));
-      assert.ok(page.includes("asksToUpload(p)?(p.reading?<div className=\"empty-row\" data-testid=\"premium-still-reading\">{readingPremiumLine(person.display_name,p.reading)}</div>:lockedUnowned?<div className=\"empty-row\" data-testid=\"premium-locked-unowned\">"));
+      assert.ok(page.includes("asksToUpload(p)&&!applicationOnly?(p.reading?<div className=\"empty-row\" data-testid=\"premium-still-reading\">{readingPremiumLine(person.display_name,p.reading)}</div>:lockedUnowned?<div className=\"empty-row\" data-testid=\"premium-locked-unowned\">"));
     });
     await test("the page shows the password step in place of the upload row", () => {
       assert.match(page, /waitsForPassword\?<div className="empty-row" data-testid="premium-needs-password">/);

@@ -13,7 +13,9 @@
  *   continues, it was reinstated, renewed or rolled into a new policy, or that it is whole-life cover.
  * Pure; no I/O. The sentences found are returned as printed, so a card can quote them.
  */
-export type PrintedEnd = { sentences: string[]; matured: boolean };
+export type PrintedEnd = { sentences: string[]; matured: boolean; /** The insurer printed it cancelled (from the start, or
+ * on a date): it ends the policy whatever end date its schedule prints (TE2 round 128: a term life cancelled in its
+ * free-look period still showed Covered until 2056 and counted in Premiums). */ cancelled?: boolean };
 
 /** A printed date: "1 March 2016", "1 Mar 2016", "March 1, 2016", "01/03/2016". */
 const DATE = String.raw`(?:\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`;
@@ -25,11 +27,19 @@ const ENDED = new RegExp(String.raw`\b(?:this|the|your)\s+(?:policy|plan|contrac
 /** The policy's own maturity payout printed as paid on a date, and nothing after it: "The maturity payout of S$38,450.00
  * was paid to you on 01/03/2016." Never a payout with no date, or under another plan. */
 const PAID = new RegExp(String.raw`\b(?:the|your)\s+(?:guaranteed\s+|total\s+)?maturity\s+(?:payout|pay-?out|benefit|value|proceeds|amount|sum)(?:\s+of\s+${MONEY})?\s+(?:was|has\s+been)\s+(?:paid|credited|disbursed)(?:\s+(?:to\s+you|into\s+your\s+(?:\w+\s+){0,2}account))?\s+on\s+${DATE}\s*[.!]?\s*$`, "i");
+/** "Your policy was cancelled from the start on 05/12/2026 and is not in force.", "The policy has been cancelled with
+ * effect from 1 March 2026." Only cancelled, voided or rescinded as a fact (a termination is a lapse notice's, printed-lapse.ts); only "from the start / inception",
+ * a date, and "and is not / no longer in force" may follow (an allow-list: "cancelled due to non-payment", "cancelled at
+ * your request if…" and "terminated for the rider" never end it here). */
+const CANCELLED = new RegExp(String.raw`\b(?:this|the|your)\s+(?:policy|plan|contract)\s+(?:was|has\s+(?:now\s+)?been|had\s+been|is\s+now)\s+(?:cancell?ed|voided|rescinded)(?:\s+(?:from\s+(?:the\s+start|inception|(?:its|the)\s+(?:start|commencement|issue)(?:\s+date)?)|ab\s+initio))?(?:\s+(?:on|as\s+at|with\s+effect\s+from|w\.?e\.?f\.?|since|effective)\s+${DATE})?(?:\s*,?\s+and\s+(?:is|was)\s+(?:not|no\s+longer)\s+in\s+force)?\s*[.!]?\s*$`, "i");
 const CONDITIONAL = /\b(?:if|when|whenever|once|should|unless|upon|until|in\s+the\s+event|will|would|shall|may|might|can|could|expected)\b/i;
+/** A terms page's standing rule ("Where premiums are unpaid, the policy is cancelled", "in case of fraud the policy may be
+ * voided") is not a letter saying this policy was cancelled (Critic, PR 1311). */
+const CANCEL_RULE = /\b(?:where|wherever|in\s+case|provided|event|whether|upon|may\s+be)\b/i;
 const NOT_A_FACT = /\b(?:illustrat\w*|example|projected|projection|assum\w*|hypothetical|e\.g\.)/i;
 const PART = /\b(?:riders?|supplementary|add-?on|optional\s+benefits?|additional\s+benefits?)\b/i;
 /** The page says cover goes on, or the policy came back or rolled into another: never an end. */
-const STILL_ON = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b|\bcover(?:age)?\b[^.]{0,80}?\b(?:continues?|remains?|stays?)\b|\breinstat\w*|\bnew\s+(?:policy|plan|contract)\b|\brolled?\s+over\b|\b(?:has\s+been|was|is)\s+renewed\b|\bwhole[\s-]+(?:of[\s-]+)?life\b|\blifetime\s+cover|\b(?:remains?|is\s+still|stays?)\s+active\b|\bwill\s+(?:be\s+)?renew/i;
+const STILL_ON = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b|\bcover(?:age)?\b[^.]{0,80}?\b(?:continues?|remains?|stays?)\b|\breinstat\w*|\bnew\s+(?:policy|plan|contract)\b|\brolled?\s+over\b|\b(?:has\s+been|was|is)\s+renewed\b|\bwhole[\s-]+(?:of[\s-]+)?life\b|\blifetime\s+cover|\b(?:remains?|is\s+still|stays?)\s+active\b|\bwill\s+(?:be\s+)?renew|\b(?:restored|reactivated|revived|resumed|reissued)\b|\bno\s+longer\s+(?:cancell?ed|void(?:ed)?|rescinded)\b/i;
 /** "no cover continues", "no further coverage continues": the policy ended, said the other way round. */
 const NO_COVER_ON = /\bno\s+(?:further\s+)?cover(?:age)?\s+continues\b/gi;
 
@@ -42,9 +52,10 @@ export function printedPolicyEnd(pages: { page: number; text: string }[]): Print
   // Lines are cut apart (a heading or a "Policy No.:" line is never part of a sentence), except a line wrapped mid-sentence.
   const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
   const found: string[] = [];
-  let matured = false;
+  let matured = false, cancelled = false;
   for (const sentence of sentences) {
-    const m = ENDED.exec(sentence) ?? PAID.exec(sentence);
+    const c = CANCELLED.exec(sentence);
+    const m = ENDED.exec(sentence) ?? PAID.exec(sentence) ?? c;
     if (!m) continue;
     const before = sentence.slice(0, m.index).trim();
     // The policy (or its maturity payout) is the subject: nothing before it but a lead-in ending in "that", a comma or a
@@ -52,11 +63,13 @@ export function printedPolicyEnd(pages: { page: number; text: string }[]): Print
     if (before && !/(?:\bthat|[,:])$/i.test(before)) continue;
     if (CONDITIONAL.test(sentence) || NOT_A_FACT.test(sentence) || PART.test(sentence)) continue;
     if (sentence.length > 240) continue;
+    if (m === c && CANCEL_RULE.test(sentence)) continue;
     found.push(sentence);
     if (/matur/i.test(m[0])) matured = true;
+    if (m === c) cancelled = true;
   }
-  return found.length ? { sentences: [...new Set(found)], matured } : null;
+  return found.length ? { sentences: [...new Set(found)], matured, ...(cancelled ? { cancelled: true } : {}) } : null;
 }
 
 /** For SQL: pages worth reading with printedPolicyEnd (a cheap first pass; the rule above decides). */
-export const PRINTED_END_SQL = "(policy|plan|contract)[[:space:]]+(has[[:space:]]+|had[[:space:]]+|was[[:space:]]+|is[[:space:]]+now[[:space:]]+)?(now[[:space:]]+)?(been[[:space:]]+)?(fully[[:space:]]+)?(ended|matured)|maturity[[:space:]]+(payout|pay-?out|benefit|value|proceeds|amount|sum|claim)";
+export const PRINTED_END_SQL = "(policy|plan|contract)[[:space:]]+(has[[:space:]]+|had[[:space:]]+|was[[:space:]]+|is[[:space:]]+now[[:space:]]+)?(now[[:space:]]+)?(been[[:space:]]+)?(fully[[:space:]]+)?(ended|matured)|maturity[[:space:]]+(payout|pay-?out|benefit|value|proceeds|amount|sum|claim)|(policy|plan|contract)[[:space:]]+(was|has[[:space:]]+(now[[:space:]]+)?been|had[[:space:]]+been|is[[:space:]]+now|is)[[:space:]]+(cancell?ed|voided|rescinded)";
