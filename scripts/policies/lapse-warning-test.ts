@@ -1,0 +1,122 @@
+/** TE2 round 130 #1: an insurer's reminder that a premium is unpaid and the policy lapses on 31/12/2026 was filed as a
+ * notice and showed nowhere. lapseWarningOf reads the unpaid premium and the one lapse date; the dashboard returns it as
+ * lapseWarnings while the date has not passed and no payment settles it. Pure checks, then the real GET /api/dashboard
+ * on a disposable PostgreSQL; made-up households, no model call.
+ *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run -s policies:lapse-warning-test */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { NextRequest } from "next/server";
+import { lapseWarningOf } from "@/lib/policies/lapse-warning";
+
+let passed = 0; const failures: string[] = [];
+async function test(name: string, fn: () => Promise<void> | void) {
+  try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); }
+}
+const one = (text: string) => lapseWarningOf([{ page: 1, text }]);
+const NOTICE = "Premium Reminder\nPolicy Number: HL-DI-55210\nDear Mr Rao,\nYour premium of S$1,560.00 due on 01/11/2026 has not been received. Your policy stays in force during the grace period.\nIf we do not receive the premium by 31/12/2026, the policy will lapse.\nYours sincerely,";
+
+async function pure() {
+  await test("W1 unpaid premium and one lapse date: the date, as printed", () => assert.equal(one(NOTICE)?.lapsesOn, "31/12/2026"));
+  await test("W2 other wordings", () => {
+    assert.equal(one("Outstanding premium notice\nThe premium for your plan remains unpaid.\nThe grace period ends on 15 January 2027.")?.lapsesOn, "15 January 2027");
+    assert.equal(one("We have not received your premium.\nYour policy lapses on 2027-02-01 unless payment is made.")?.lapsesOn, "2027-02-01");
+    assert.equal(one("Your contribution has not been paid. Please pay before your policy lapses on 5 Mar 2027.")?.lapsesOn, "5 Mar 2027");
+    assert.equal(one("Your premium due on 01/11/2026 is overdue. The policy will lapse on 31/12/2026 if it stays unpaid.")?.lapsesOn, "31/12/2026");
+  });
+  for (const [name, text] of [
+    ["no unpaid premium (a wording's rule)", "If a premium is not paid within the grace period of 60 days, the policy will lapse on the day after it ends."],
+    ["paid after all", NOTICE + "\nThank you for your payment received on 20/11/2026."],
+    ["already lapsed", "Your premium has not been received. Your policy lapsed on 31/12/2026."],
+    ["reinstated", NOTICE + "\nYour policy has been reinstated."],
+    ["rider", "Rider premium notice\nThe premium for your rider has not been received.\nThe rider will lapse on 31/12/2026."],
+    ["no date", "Your premium has not been received. If it is not paid, the policy will lapse."],
+    ["two lapse dates", "Your premium has not been received.\nThe policy will lapse on 31/12/2026.\nThe grace period ends on 15/01/2027."],
+    ["an example", "Your premium has not been received. Example: the policy will lapse on 31/12/2026."],
+    // Critic on #1317: a date that is not the lapse date, and an unpaid "fact" inside a condition or far from the date.
+    ["within N days from the due date", "Your premium has not been received. The policy will lapse if payment is not made within 30 days from 01/11/2026."],
+    ["as at the notice date", "Your premium has not been received. As at 05/12/2026 your policy will lapse unless the premium is paid."],
+    ["due date before lapse words", "Your premium has not been received. The premium due on 01/11/2026 must be paid before your policy lapses."],
+    ["days after the due date", "Your premium has not been received. The grace period ends 30 days after 01/11/2026."],
+    ["unpaid only inside an if", "If your premium has not been received by the due date, your policy will lapse on 31/12/2026."],
+    ["unpaid fact far from the date", "Policy A: the premium has not been received.\nPlease read the enclosed terms.\nYour contact details are on file.\nPolicy B: the policy will lapse on 31/12/2026."],
+    ["someone else's policy", "Your premium has not been received. Your spouse's policy will lapse on 31/12/2026."],
+    ["another policy named", "Policy A premium has not been received. Policy B: the policy will lapse on 31/12/2026."],
+    ["due by date in the condition", "Your premium has not been received. If your premium due by 01/11/2026 is not received, the policy will lapse."],
+  ] as const) await test(`CONTROL ${name}`, () => assert.equal(one(text), null, text));
+}
+
+async function db() {
+  const url = process.env.DATABASE_URL ?? "";
+  if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
+    console.log("lapse warning: database part skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)"); return;
+  }
+  const ACCOUNT = randomUUID(), USER = randomUUID();
+  Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEV_ACCOUNT_ID: USER });
+  delete process.env.DEARPOLICY_BENEFIT_TABLE;
+  for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC_KEY|OPENAI_KEY/i.test(k)) delete process.env[k];
+  const localFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const u = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (!/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(u)) throw new Error("no network");
+    return localFetch(input, init);
+  }) as typeof fetch;
+  const { query } = await import("@/lib/db/client");
+  const { GET: home } = await import("@/app/api/dashboard/route");
+  await query("INSERT INTO accounts(id,name) VALUES($1,'Lapse warning household')", [ACCOUNT]);
+  await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [ACCOUNT, USER]);
+  const person = async (name: string, rel: string) => (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,$3) RETURNING id", [ACCOUNT, name, rel])).rows[0].id;
+  const page = async (member: string) => {
+    const res = await home(new NextRequest(`http://localhost/api/dashboard?poll=1&familyMemberId=${member}`));
+    const body = await res.json() as { lapseWarnings?: { documentId: string; lapsesOn: string; policyNumber: string | null }[] }; assert.equal(res.status, 200, JSON.stringify(body));
+    return body.lapseWarnings ?? [];
+  };
+  const notice = async (member: string, number: string, text: string) => {
+    const id = randomUUID();
+    await query(`INSERT INTO policies(id,account_id,family_member_id,insurer,policy_number,original_filename,storage_key,processing_status,processing_stage,quarantine_status,document_role)
+      VALUES($1,$2,$3,'Harbourline Assurance',$4,'Reminder.pdf',$5,'ready','ready','scan_clean','other')`, [id, ACCOUNT, member, number, `test/${id}`]);
+    await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [ACCOUNT, id, text]);
+    await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'user_declared')", [id, member, ACCOUNT]);
+    return id;
+  };
+  const future = (days: number) => { const d = new Date(Date.now() + days * 86_400_000); return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`; };
+  try {
+    const arj = await person("Arun Rao", "self");
+    const text = (d: string) => `Premium Reminder\nPolicy Number: HL-DI-55210\nYour premium of S$1,560.00 has not been received.\nIf we do not receive the premium by ${d}, the policy will lapse.`;
+    const id = await notice(arj, "HL-DI-55210", text(future(7)));
+    await test("D1 the reminder's lapse date shows for its person", async () => {
+      const w = await page(arj); assert.equal(w.length, 1, JSON.stringify(w)); assert.equal(w[0].documentId, id); assert.equal(w[0].lapsesOn, future(7)); assert.equal(w[0].policyNumber, "HL-DI-55210");
+    });
+    const dan = await person("Dan Rao", "self");
+    const own = randomUUID();
+    await query(`INSERT INTO policies(id,account_id,family_member_id,insurer,policy_number,original_filename,storage_key,processing_status,processing_stage,quarantine_status,document_role)
+      VALUES($1,$2,$3,'Harbourline Assurance','HL-CI-90011','Schedule.pdf',$4,'ready','ready','scan_clean','personal_schedule')`, [own, ACCOUNT, dan, `test/${own}`]);
+    await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'user_declared')", [own, dan, ACCOUNT]);
+    const viaNumber = await notice(dan, "HL CI 90011", text(future(10)).replace("HL-DI-55210", "HL CI 90011"));
+    await query("UPDATE policy_members SET source='scheme_reference_match' WHERE policy_id=$1", [viaNumber]);
+    await test("D1b (TE2) a reminder linked only by its printed number shows for the person whose own policy has that number", async () => {
+      const w = await page(dan); assert.equal(w.length, 1, JSON.stringify(w)); assert.equal(w[0].documentId, viaNumber);
+    });
+    const eve = await person("Eve Rao", "spouse");
+    const other = await notice(eve, "HL-XX-1234", text(future(10)).replace("HL-DI-55210", "HL-XX-1234"));
+    await query("UPDATE policy_members SET source='scheme_reference_match' WHERE policy_id=$1", [other]);
+    await test("D1c CONTROL a reminder linked only by a scheme match, with no own policy of that number, shows nothing", async () => assert.deepEqual(await page(eve), []));
+    const bea = await person("Bea Rao", "spouse");
+    await notice(bea, "HL-PA-1", text(future(-3)));
+    await test("D2 CONTROL a lapse date already passed is no warning", async () => assert.deepEqual(await page(bea), []));
+    const cal = await person("Cal Rao", "child");
+    await notice(cal, "HL-HS-777", text(future(20)).replace("HL-DI-55210", "HL-HS-777"));
+    await query(`INSERT INTO premium_records(account_id,family_member_id,insurer,policy_number,amount,currency,frequency,payment_date) VALUES($1,$2,'Harbourline Assurance','HL-HS-777',120,'SGD','annual',$3::date)`, [ACCOUNT, cal, new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10)]);
+    await test("D3 CONTROL a premium paid since settles the warning", async () => assert.deepEqual(await page(cal), []));
+  } finally {
+    for (const t of ["premium_records", "policy_members", "policy_pages", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [ACCOUNT]);
+    await query("DELETE FROM household_members WHERE household_id=$1", [ACCOUNT]);
+    await query("DELETE FROM accounts WHERE id=$1", [ACCOUNT]);
+  }
+}
+
+async function main() {
+  await pure(); await db();
+  if (failures.length) { console.error(failures.join("\n")); console.error(`lapse warning: ${passed} passed, ${failures.length} failed`); process.exit(1); }
+  console.log(`lapse warning: ${passed} passed, 0 failed`); process.exit(0);
+}
+void main();

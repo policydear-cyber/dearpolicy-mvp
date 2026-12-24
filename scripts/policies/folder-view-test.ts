@@ -223,6 +223,22 @@ test("R5 a renewal notice or an endorsement uploaded after the folder was made i
   assert.deepEqual(policyStarters([old, notice], [folder]), []);
   assert.deepEqual(folderSuggestions([old, notice], [folder]), []);
 });
+test("R6 an endorsement adding a newborn names only the newborn: offered on number and insurer (TE2 round 134 #1)", () => {
+  const old = d("old", { policy_number: "MCM-4400128", insurer: "Example Life Ltd", document_role: "personal_schedule" });
+  const folder = f({ documents: [{ policyId: "old", slot: "schedule" }] });
+  const offer = (x: FolderDoc) => sameNumberSchedules(folder, [old, x], [folder]).map((y) => y.id);
+  assert.deepEqual(offer(d("nb", { policy_number: "MCM 4400128", insurer: "Example Life Ltd", document_role: "endorsement", linked_people: [{ id: "baby" }] })), ["nb"]);
+  assert.deepEqual(offer(d("nb0", { policy_number: "MCM-4400128", insurer: "Example Life", document_role: "endorsement", linked_people: [] })), ["nb0"]);
+  // Never: an endorsement with no insurer printed, another insurer's, another number, or a renewal notice for someone else.
+  assert.deepEqual(offer(d("ni", { policy_number: "MCM-4400128", document_role: "endorsement", linked_people: [{ id: "baby" }] })), []);
+  assert.deepEqual(offer(d("oi", { policy_number: "MCM-4400128", insurer: "Osprey Life", document_role: "endorsement", linked_people: [{ id: "baby" }] })), []);
+  assert.deepEqual(offer(d("on", { policy_number: "MCM-4400199", insurer: "Example Life Ltd", document_role: "endorsement", linked_people: [{ id: "baby" }] })), []);
+  assert.deepEqual(offer(d("rn", { policy_number: "MCM-4400128", insurer: "Example Life Ltd", document_role: "renewal_notice", linked_people: [{ id: "baby" }] })), []);
+  // A folder whose documents print no insurer offers it only by the people rule, as before.
+  const bare = d("bare", { policy_number: "MCM-4400128", document_role: "personal_schedule" });
+  const bareFolder = f({ documents: [{ policyId: "bare", slot: "schedule" }] });
+  assert.deepEqual(sameNumberSchedules(bareFolder, [bare, d("nb2", { policy_number: "MCM-4400128", insurer: "Example Life Ltd", document_role: "endorsement", linked_people: [{ id: "baby" }] })], [bareFolder]), []);
+});
 test("R4 the folder card offers it with Add it, into the slot for its kind; the suggestion row knows what was taken out", () => {
   const src = readFileSync("components/policy-folders.tsx", "utf8");
   assert.ok(src.includes('sameNumberSchedules(folder, documents, allFolders, handled).map((d) => <div className="folder-suggestion" key={d.id} data-testid="folder-same-number">'));

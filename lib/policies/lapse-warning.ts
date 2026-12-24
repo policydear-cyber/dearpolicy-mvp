@@ -1,0 +1,94 @@
+/**
+ * An insurer's warning that a premium is unpaid and the policy will lapse on a printed date unless it is paid ("Your
+ * premium of S$1,560.00 due on 01/11/2026 has not been received… If we do not receive the premium by 31/12/2026, the
+ * policy will lapse."). Reading files it as a notice ("other", lib/documents/messy.ts statusNoticeRole), never as cover,
+ * so the one deadline a household must act on showed nowhere (TE2 round 130 #1). The policy is still in force: this is
+ * a date to pay by, never a lapse, never cover, and never an amount (the notice proves only the date it prints).
+ */
+import { query } from "@/lib/db/client";
+import { activePredicate } from "@/lib/lifecycle/scopes";
+import { dayOf } from "@/lib/policies/policy-dates";
+import { normalizedIdentifier } from "@/lib/policies/document-name";
+import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
+
+/** A printed date: "31 December 2026", "31 Dec 2026", "31/12/2026", "31-12-2026", "2026-12-31". */
+const DATE = String.raw`(\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}-\d{2}-\d{2})`;
+/** The premium is said to be unpaid, as a fact. */
+const UNPAID = /\b(?:premium|contribution|payment)s?\b(?:[^.]|\.\d|\d\.){0,120}?\b(?:has|have)\s+not\s+(?:yet\s+)?been\s+(?:received|paid)\b|\b(?:premium|contribution)s?\b(?:[^.]|\.\d|\d\.){0,80}?\b(?:is|are|remains?)\s+(?:still\s+)?(?:unpaid|outstanding|overdue)\b|\b(?:unpaid|outstanding|overdue)\s+(?:premium|contribution)s?\b|\bwe\s+have\s+not\s+(?:yet\s+)?received\s+(?:your|the)\s+(?:premium|contribution|payment)/i;
+/** The sentence that says when the policy lapses: "the policy will lapse", "your policy lapses on", "before your policy
+ * lapses", "the grace period ends on". The date is taken from this sentence only. */
+const LAPSE_SENTENCE = /\b(?:policy|plan|contract|cover(?:age)?)\s+(?:will|shall|would)\s+lapse\b|\b(?:policy|plan|contract)\s+lapses\s+on\b|\bbefore\s+(?:your|the|this)\s+(?:policy|plan|contract)\s+lapses\b|\bgrace\s+period\s+(?:ends|expires|will\s+end|will\s+expire)\b|\b(?:policy|plan|contract)\s+will\s+be\s+(?:terminated|cancelled)\s+if\b/i;
+/** The page says the premium was paid after all, or the policy came back: no warning stands. */
+const SETTLED = /\b(?:thank\s+you\s+for\s+your\s+(?:payment|premium)|(?:premium|payment)\s+(?:has\s+been|was)\s+received|(?:was|has\s+been|is\s+now)\s+reinstated)\b/i;
+const NOT_A_FACT = /\b(?:illustrat\w*|example|e\.g\.|sample|specimen|hypothetical)\b/i;
+const PART = /\b(?:riders?|supplementary|add-?on)\b/i;
+/** A lapse sentence about someone else's policy ("Your spouse's policy will lapse…") is not this policy's (Critic LOW on #1317). */
+const OTHER_SUBJECT = /\b(?:spouse|wife|husband|son|daughter|child|children|dependant|dependent|parent|mother|father)['’]s\b|\b(?:[Pp]olicy|[Pp]lan|[Cc]ontract)\s+[A-Z0-9]{1,3}\b\s*:/;
+
+export type LapseWarning = { /** The printed date the policy lapses if the premium stays unpaid, as printed. */ lapsesOn: string; sentence: string };
+
+/** What a notice prints about an unpaid premium and the date the policy lapses, or null. Pure. */
+/** The lapse date itself: a date straight after "lapse(s) on/by", "ends/expires on", or a pay-by word ("receive the
+ * premium by", "before", "no later than", "on or before"), never after "due", "from", "after", "as at" or "within N days"
+ * (Critic on #1317: "within 30 days from 01/11/2026" is the due date, "As at 05/12/2026" the notice's date). */
+const LAPSE_DATE = new RegExp(String.raw`(?:\blapses?\s+(?:on|by)|\b(?:ends|expires|end|expire)\s+on|(?<!\bdue\s)(?<!\bdue\s\s)\b(?:by|before|no\s+later\s+than|on\s+or\s+before))\s+` + DATE, "gi");
+/** A clause word that makes what follows a rule, not a fact ("If your premium has not been received…"). */
+const CONDITION = /\b(?:if|unless|should|whether|in\s+case|where|wherever|when|whenever|once|provided)\b/i;
+/** Whether the sentence states, as a fact, that the premium is unpaid: the match has no condition word before it. */
+const unpaidFact = (sentence: string) => { const m = UNPAID.exec(sentence); return !!m && !CONDITION.test(sentence.slice(0, m.index)); };
+
+/** What a notice prints about an unpaid premium and the date the policy lapses, or null. Pure. */
+export function lapseWarningOf(pages: { page: number; text: string }[]): LapseWarning | null {
+  const flat = pages.map((p) => p.text.replace(/\s+/g, " ")).join(" ");
+  if (!UNPAID.test(flat) || SETTLED.test(flat)) return null;
+  // A notice that the policy has already lapsed is a lapse notice (lib/policies/lapse-notice.ts), not a warning.
+  if (printedPolicyLapse(pages)?.printed) return null;
+  const heading = (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
+  if (heading.some((l) => PART.test(l))) return null;
+  const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const dated: LapseWarning[] = [];
+  sentences.forEach((sentence, i) => {
+    if (!LAPSE_SENTENCE.test(sentence) || NOT_A_FACT.test(sentence) || PART.test(sentence) || OTHER_SUBJECT.test(sentence) || sentence.length > 260) return;
+    // The unpaid fact is in this sentence or one of the two just before it, never only somewhere else on the page.
+    if (![sentence, sentences[i - 1] ?? "", sentences[i - 2] ?? ""].some(unpaidFact)) return;
+    for (const m of sentence.matchAll(LAPSE_DATE)) if (dayOf(m[1]) != null) dated.push({ lapsesOn: m[1], sentence });
+  });
+  // Two different lapse dates on one notice: which one stands is not known, so none is said.
+  const days = new Set(dated.map((d) => dayOf(d.lapsesOn)));
+  return dated.length && days.size === 1 ? dated[0] : null;
+}
+
+export type LapseWarningDoc = LapseWarning & { id: string; product_name: string | null; insurer: string | null; policy_number: string | null; original_filename: string | null };
+
+/** The person's own notices (a notice or an insurer's letter, linked to them, current) that warn a premium is unpaid and
+ * the policy lapses on a date not yet passed. A warning whose policy has a premium paid on or after 92 days before that
+ * date (the grace period it is about) is settled and left out. Notices are short: only the first three pages are read. */
+export async function lapseWarningsFor(accountId: string, familyMemberId: string, today: number): Promise<LapseWarningDoc[]> {
+  const docs = await query<Omit<LapseWarningDoc, keyof LapseWarning>>(
+    `SELECT p.id::text AS id,p.product_name,p.original_filename,p.insurer,p.policy_number FROM policies p
+      WHERE p.account_id=$1 AND p.document_role IN ('other','insurer_letter') AND p.processing_status='ready' AND p.superseded_at IS NULL AND ${activePredicate("p")}
+        AND (EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.family_member_id=$2 AND pm.source<>'scheme_reference_match')
+          -- A reminder is often linked only by its printed policy number (TE2 on #1317): it counts when that number is the
+          -- number of a current document of the person's own, linked to them directly.
+          OR (length(regexp_replace(lower(coalesce(p.policy_number,'')),'[^a-z0-9]','','g'))>=5 AND EXISTS(SELECT 1 FROM policies own JOIN policy_members opm ON opm.policy_id=own.id AND opm.account_id=own.account_id
+                WHERE own.account_id=p.account_id AND own.id<>p.id AND ${activePredicate("own")} AND own.superseded_at IS NULL AND opm.family_member_id=$2 AND opm.source<>'scheme_reference_match'
+                  AND regexp_replace(lower(coalesce(own.policy_number,'')),'[^a-z0-9]','','g')=regexp_replace(lower(coalesce(p.policy_number,'')),'[^a-z0-9]','','g'))))
+        AND EXISTS(SELECT 1 FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id AND pg.page_number<=3 AND pg.text ~* 'laps|grace')
+      ORDER BY p.created_at DESC LIMIT 12`, [accountId, familyMemberId]);
+  if (!docs.rows.length) return [];
+  const pages = await query<{ policy_id: string; page_number: number; text: string }>(
+    `SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) AND page_number<=3 ORDER BY page_number`,
+    [accountId, docs.rows.map((d) => d.id)]);
+  const found = docs.rows.flatMap((d) => {
+    const w = lapseWarningOf(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text ?? "" })));
+    const day = w ? dayOf(w.lapsesOn) : null;
+    return w && day != null && day >= today ? [{ ...d, ...w }] : [];
+  });
+  if (!found.length) return [];
+  const paid = await query<{ policy_number: string | null; payment_date: string }>(
+    `SELECT policy_number,payment_date::text AS payment_date FROM premium_records WHERE account_id=$1 AND payment_date IS NOT NULL AND policy_number IS NOT NULL`, [accountId]);
+  return found.filter((w) => {
+    const n = normalizedIdentifier(w.policy_number), day = dayOf(w.lapsesOn)!;
+    return !n || !paid.rows.some((r) => normalizedIdentifier(r.policy_number) === n && (dayOf(r.payment_date) ?? -1) >= day - 92);
+  });
+}

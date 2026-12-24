@@ -9,6 +9,8 @@ import { oneOffPeriodWords } from "@/lib/format/one-off-period";
 let n = 0;
 const ok = (fn: () => void) => { fn(); n++; };
 ok(() => assert.equal(oneOffPeriodWords({ period_start: "2026-02-01", period_end: "2028-03-31" }), "for 1 February 2026 to 31 March 2028"));
+ok(() => assert.equal(oneOffPeriodWords({ payment_date: "2015-03-01" }), "on 1 March 2015", "no period: the date it was paid (TE2 round 129 #4)"));
+ok(() => assert.equal(oneOffPeriodWords({ period_start: "2026-02-01", payment_date: "2015-03-01" }), null, "one period end printed: no date mixed in"));
 ok(() => assert.equal(oneOffPeriodWords({ document_start: "2026-02-01", document_end: "2028-03-31" }), "for 1 February 2026 to 31 March 2028", "the document's cover period when the record prints none"));
 ok(() => assert.equal(oneOffPeriodWords({ period_start: "2026-02-01", period_end: "2026-02-14", document_start: "2026-01-01", document_end: "2028-03-31" }), "for 1 February 2026 to 14 February 2026", "the record's own period wins"));
 ok(() => assert.equal(oneOffPeriodWords({ period_start: "2026-02-01", document_start: "2026-01-01", document_end: "2028-03-31" }), null, "never one end from the record and one from the document"));
