@@ -40,8 +40,9 @@ export async function GET(request: NextRequest) {
     // Nothing to show although this person's documents were read: the page says that, not "No policies on file… Upload"
     // (TE2 round 78 #3). Counted only when the page would be empty.
     const onFile = loaded.memberId && !stages.policies.length ? await personDocumentsRead(ctx.householdId, loaded.memberId) : 0;
-    // Every document of theirs still being read: the page says so, never "No policies on file… Upload" (TE2 on #1287).
-    const reading = !stages.policies.length ? loaded.reading ?? 0 : 0;
+    // Policies of theirs still being read: the page says so, never "No policies on file… Upload" (TE2 on #1287), and never
+    // nothing at all beside the policies it does show (TE2 round 147 #4: a whole life policy missing with no word).
+    const reading = loaded.reading ?? 0;
     return NextResponse.json(maskShownText({ member: loaded.memberId ? { id: loaded.memberId, name: loaded.name } : null, maturing, ...stages, onFile, reading }));
   } catch (error) {
     const response = routeErrorResponse(error);
