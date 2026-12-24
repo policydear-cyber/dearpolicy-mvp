@@ -59,7 +59,7 @@ export function premiumSourceCaption(kinds: ReadonlyArray<string | null | undefi
   return parts.length ? "from your " + parts.join(" and ") : NEUTRAL;
 }
 
-const ROW: Record<PremiumSourceKind, string> = { policy_schedule: "From the policy schedule", certificate: "From the certificate", endorsement: "From the endorsement", renewal_notice: "From the renewal notice", annual_statement: "From the annual statement", payment_record: "From a payment record" };
+const ROW: Record<PremiumSourceKind, string> = { policy_schedule: "From the policy schedule", certificate: "From the certificate", endorsement: "From the endorsement", renewal_notice: "From the renewal notice", payment_record: "From a payment record", annual_statement: "From the annual statement" };
 
 /** The line under one premium, the same on Home and Payments: where it was read, its insurer and any detail the summary
  * adds (a MediSave split, a rider). Whether a premium also covers other people is said once, by name, in the person's own
