@@ -1515,7 +1515,7 @@ const ROLE_ONLY = /\b(?:policy\s*holders?|proposers?)\b/gi;
 /** Words a plain schedule's own admin lines never print (TE gate round 2: "for you and your family", "one limit applies to
  * everyone", "the policy as a whole", "regardless of the number of insured persons"). A line with any of them is not an
  * admin line. Used only as part of the closed set of structural lines (plainLine), never on its own to give a row. */
-const ADMIN_SCOPE = /\b(?:amounts?|limits?|most|maximum|max|each|every|everyone|everybody|all|family|families|household|per|one|once|whole|regardless|however|many|together|share[ds]?|aggregate[ds]?|combined|total|same|half|halved|halves|reduc\w*|doubl\w*|second|subsequent|those|only|less|lower|up\s+to|apply|applies|applied|you|your|yours|we|us|our|instead|except|unless|but|rates?|pays?|payable|covered|cover)\b|%/i;
+const ADMIN_SCOPE = /\b(?:amounts?|limits?|most|maximum|max|each|every|everyone|everybody|all|family|families|household|per|one|once|whole|regardless|however|many|together|share[ds]?|aggregate[ds]?|combined|total|same|half|halved|halves|reduc\w*|doubl\w*|second|subsequent|those|only|less|lower|up\s+to|apply|applies|applied|you|your|yours|we|us|our|instead|except|unless|but|rates?|pays?|payable|covered|cover|differ\w*|some|certain|var(?:y|ies|ied|ious|iable)|adjust\w*|depend(?:s|ing)?|according|different)\b|%/i;
 /** Words an insured persons line prints beside a name: a relationship or role, a date of birth, a sum (TE gate round 2). */
 const PERSON_LINE_WORDS = new Set(("policyholder policy holder spouse partner husband wife child son daughter insured person persons main joint life assured " +
   "relationship dependant dependent principal member mr mrs ms miss dr and date of birth dob sum name").split(" "));

@@ -22,7 +22,7 @@ const PRODUCT = "Harbour Family Accident";
 type Opts = {
   sign?: string; plans?: [string, string, string]; people?: [string, string][]; forWhom?: string | null;
   /** Lines added below the table. */ notes?: string[]; /** Replaces the insured persons block. */ insured?: (people: [string, string][]) => { text: string; quoteOf: (name: string, plan: string) => string };
-  /** Benefit names of the three rows. */ names?: [string, string, string]; /** A condition on the first row. */ condition?: string; policyNumbers?: (string | null)[];
+  /** Benefit names of the three rows. */ names?: [string, string, string]; /** A condition on the first row. */ condition?: string; /** A condition on the third row. */ condition2?: string; policyNumbers?: (string | null)[];
 };
 function schedule(o: Opts = {}) {
   const sign = o.sign ?? "S$", plans = o.plans ?? ["Plan A", "Plan B", "Child Plan"];
@@ -38,7 +38,7 @@ function schedule(o: Opts = {}) {
   const cover = ([person, plan]: [string, string], i: number) => ({ person, product: PRODUCT, cover: PRODUCT, plan, riderOf: null, policyNumber: o.policyNumbers ? o.policyNumbers[i] : "HF-778812", premium: null, premiumFrequency: null,
     asOf: null, startDate: null, endDate: null, page: 1, sumInsured: null, quote: insured.quoteOf(person, plan) });
   const row = (i: number, c: number) => ({ section: "SCHEDULE OF BENEFITS", column: plans[c], benefit: names[i], pays: "amount", value: figures[i][c], period: null, basis: null, asOf: null, percentOf: null, baseAmount: null,
-    baseQuote: null, cap: null, capQuote: null, fromDay: null, maxDays: null, conditions: i === 0 && o.condition ? [o.condition] : [], page: 2, quote: line(i), ...(o.forWhom === null ? {} : { forWhom: o.forWhom ?? "each_named_insured" }) });
+    baseQuote: null, cap: null, capQuote: null, fromDay: null, maxDays: null, conditions: i === 0 && o.condition ? [o.condition] : i === 2 && o.condition2 ? [o.condition2] : [], page: 2, quote: line(i), ...(o.forWhom === null ? {} : { forWhom: o.forWhom ?? "each_named_insured" }) });
   const r = checkReading(doc, { document: { kind: "personal_proof", product: PRODUCT, insurer: null, namedPeople: people.map(([n]) => n), plan: null, periodFrom: null, periodTo: null }, covers: people.map(cover),
     benefits: [0, 1, 2].flatMap((i) => [0, 1, 2].map((c) => row(i, c))) });
   const held = new Set(people.map(([, p]) => p));
@@ -66,12 +66,17 @@ test("three people on one plan, and a reader that left forWhom out: the same", (
   for (const id of ["p1", "p2", "p3"]) assert.deepEqual(rows(id), ["Accidental death [Plan B] 250000", "Accidental dental treatment [Plan B] 800", "Medical expenses for each accident [Plan B] 5000"], id);
 });
 
+test("an exclusion, a claims line and a particulars line beside the table change nothing; a row whose own condition limits it is the only one held back", () => {
+  const { rows, t } = schedule({ notes: ["We do not cover injury from professional sport or motor racing.", "Claims: tell us as soon as you can.", "Accidental dental treatment is paid only for an insured person in paid work."], condition2: "Accidental dental treatment is paid only for an insured person in paid work." });
+  for (const id of ["p1", "p2"]) assert.deepEqual(rows(id), ["Accidental death [Plan B] 250000", "Medical expenses for each accident [Plan B] 5000"], id);
+  assert.ok((t.notToldRows ?? []).some((x) => x.benefit === "Accidental dental treatment" && x.column === "Plan B"), "the held-back row is kept as not placed");
+});
 /** Anything that may change a figure for some of the lives keeps the two people's column shown for no one. The one person
  * on the third plan is not this rule's subject. */
 const nobody = (name: string, o: Opts) => test(`shown for no one: ${name}`, () => {
   const { rows, t } = schedule(o);
   assert.deepEqual([rows("p1"), rows("p2")], [[], []], JSON.stringify([rows("p1"), rows("p2")]));
-  assert.ok((t.notToldRows ?? []).some((x) => x.column === (o.plans ?? ["", "Plan B"])[1]), "kept as rows not placed, never dropped silently");
+  assert.ok((t.notToldRows ?? []).some((x) => x.column === (o.people?.[0][1] ?? (o.plans ?? ["", "Plan B"])[1])), "kept as rows not placed, never dropped silently");
 });
 nobody("the reader says the rows are for some of the insured people", { forWhom: "some_insured" });
 nobody("a note gives children another figure", { notes: ["Note: for insured children the limits are 50% of those shown."] });
@@ -82,6 +87,16 @@ nobody("a row names a life", { names: ["Accidental death - spouse", "Medical exp
 nobody("a row is printed again with words after it", { names: ["Hospital cash", "Hospital cash for a child", "Accidental dental treatment"] });
 nobody("a row's condition changes the figure for some", { condition: "reduced by half for an insured person aged 70 or over", notes: ["Accidental death: reduced by half for an insured person aged 70 or over"] });
 nobody("the people share one line that prints no plan of their own", { insured: (people) => ({ text: `Insured persons: ${people.map(([n]) => n).join(", ")}\nPlans: Plan B, Child Plan`, quoteOf: () => `Insured persons: ${people.map(([n]) => n).join(", ")}` }) });
+// Critic on #1376: the person's own line prints a longer plan that holds the linked plan's words.
+nobody("a person's line prints the longer plan of another column", { plans: ["Plan A", "Plan B", "Plan B Plus"], people: [["Ana Reyes", "Plan B"], ["Chidi Okonkwo", "Plan B"], ["Leo Okonkwo", "Plan B Plus"]],
+  insured: (people) => ({ text: `Insured person\tPlan\n${people.map(([n], i) => `${n}\t${i === 1 ? "Plan B Plus" : people[i][1]}`).join("\n")}`, quoteOf: (n, p) => `${n}\t${n.startsWith("Chidi") ? "Plan B Plus" : p}` }) });
+nobody("the plan is only part of a cell on the person's line", { plans: ["Essential", "Essential Plus", "Premier"], people: [["Ana Reyes", "Essential"], ["Chidi Okonkwo", "Essential"], ["Leo Okonkwo", "Premier"]],
+  insured: (people) => ({ text: `Insured person\tPlan\n${people.map(([n, p]) => `${n}\t${p === "Essential" ? "Essential Plus" : p}`).join("\n")}`, quoteOf: (n, p) => `${n}\t${p === "Essential" ? "Essential Plus" : p}` }) });
+// Critic and TE2 on #1376: a line beside the table that this rule cannot read as about everyone alike.
+for (const note of ["Accidental death applies to the principal insured only.", "Insured persons who are not gainfully employed are limited to S$50,000 for accidental death.", "Amounts shown apply to occupation class 1 and 2 only.",
+  "Paid once for the family.", "Amounts shown apply to the policyholder only.", "Cover for the policyholder only unless an endorsement is attached.", "Only the first named insured is covered for Accidental death.",
+  "Dependants: see endorsement.", "Benefits differ for some insured persons as set out in the policy.", "The amounts above are before the adjustment in clause 4."])
+  nobody(`a line beside the table: ${note}`, { notes: [note] });
 nobody("two policies printed together", { policyNumbers: ["HF-778812", "HF-990031", "HF-778812"] });
 
 if (failures.length) { console.error(failures.map((f) => `  FAIL ${f}`).join("\n")); console.error(`plan column holders: ${passed} passed, ${failures.length} failed`); process.exit(1); }
