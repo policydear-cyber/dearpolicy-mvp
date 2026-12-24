@@ -11,7 +11,7 @@ import { INCOMPLETE_PDF_MESSAGE } from "@/lib/documents/processing-errors";
 import { failedDocumentAdvice } from "@/lib/documents/failure-advice";
 import { askExamples, askWhose } from "@/lib/home/ask-examples";
 import { documentTodoHere, householdTodosHere } from "@/lib/home/unclaimed-here";
-import { uploadedForSomeoneElse } from "@/lib/policies/uploaded-for";
+import { uploadedForName } from "@/lib/policies/uploaded-for";
 
 
 type Policy = {
@@ -85,7 +85,7 @@ export function HomeAttention({ memberId, family = [] }: { memberId?: string; fa
   const failed = all.filter((p) => p.processing_status === "failed" && !waitsForPassword(p));
   // A nameless locked PDF shown on another person's Home (the one the household opens on) says whom it was uploaded for, as
   // chosen at upload, so it is not read as this person's (TE2 round 90 #4). Never a guess: only the upload's own choice.
-  const lockedFor = locked.length === 1 ? uploadedForSomeoneElse(locked[0], family, memberId) : null;
+  const lockedFor = locked.length === 1 ? uploadedForName(locked[0], family) : null;
   // A member can do nothing on Documents for these: the line stays, the link does not (TE2 round 60 #5).
   if (locked.length) items.push({ key: "locked", tone: "warn", href: !canManage ? null : locked.length === 1 ? `/policies#doc-${locked[0].id}` : "/policies", action: "Open",
     title: locked.length === 1 ? (!locked[0].product_name?.trim() && !locked[0].insurer?.trim() ? `One PDF${lockedFor ? ` uploaded for ${lockedFor}` : ""} needs its password` : `“${docName(locked[0])}” needs its password`) : `${locked.length} PDFs need their passwords`,
