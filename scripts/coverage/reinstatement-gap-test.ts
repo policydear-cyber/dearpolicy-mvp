@@ -18,6 +18,7 @@ async function pure() {
     assert.deepEqual(reinstatementGap("Illnesses first diagnosed between 01/06/2026 and 31/08/2026 are not covered"), { what: "illnesses first diagnosed", from: 20605, to: 20696 });
     assert.equal(reinstatementGap("Please note: any critical illness first diagnosed between 1 June 2026 and\n31 August 2026 will not be covered under this policy")?.what, "critical illness first diagnosed");
     assert.equal(reinstatementGap("Accidents occurring from 1 Jun 2026 to 31 Aug 2026 are excluded")?.what, "accidents occurring");
+    assert.equal(reinstatementGap("Any illness first diagnosed between 01/06/2026 and 31/08/2026 will not be covered under this policy.")?.what, "illness first diagnosed");
   });
   await test("G2 CONTROLS: nothing unclear is repeated", () => {
     for (const s of [
@@ -29,6 +30,25 @@ async function pure() {
       "Illnesses first diagnosed on 01/06/2026 are not covered",
       "The premiums due between 01/06/2026 and 31/08/2026 were not paid",
       "Not covered: illnesses first diagnosed between 01/06/2026 and 31/08/2026",
+      // Critic on PR 1308: a negated exclusion, a covered window, another clause's verdict, past or resolved wording, a
+      // condition or a narrower exclusion after the window, a qualifier inside it.
+      "Illnesses first diagnosed between 01/06/2026 and 31/08/2026 are not excluded",
+      "Illnesses first diagnosed between 01/06/2026 and 31/08/2026 will not be excluded from cover",
+      "Illnesses first diagnosed between 01/06/2026 and 31/08/2026 are covered and not excluded",
+      "Illnesses first diagnosed between 01/06/2026 and 31/08/2026 are covered, but pre-existing conditions are not covered",
+      "Hospitalisation between 01/06/2026 and 31/08/2026 is payable, however other treatments are not covered",
+      "Events between 01/06/2026 and 31/08/2026 were not covered under your lapsed policy but are covered now",
+      "Claims between 01/06/2026 and 31/08/2026 are not payable as the policy had lapsed, and this has now been reinstated",
+      "Claims for events between 01/06/2026 and 31/08/2026 are not covered unless the reinstatement fee is paid",
+      "Claims for events between 01/06/2026 and 31/08/2026 are not covered until we receive the premium",
+      "Claims between 01/06/2026 and 31/08/2026 will not be paid unless you pay the overdue premium",
+      "Illnesses diagnosed between 01/06/2026 and 31/08/2026 are not covered during the waiting period only",
+      "Illnesses diagnosed between 01/06/2026 and 31/08/2026 are not covered for the first 90 days only",
+      "Claims for accidents between 1 Jan 2026 and 31 Dec 2026 are not covered for overseas treatment",
+      "Injuries from 01/06/2026 to 31/08/2026 caused by self-inflicted acts are excluded",
+      "Illnesses first diagnosed between 01/06/2026 and 31/08/2026 are covered; any claim made after 31/08/2026 is not covered",
+      "Overseas claims between 01/06/2026 and 31/08/2026 are not covered",
+      "Claims other than hospitalisation between 01/06/2026 and 31/08/2026 are not covered",
     ]) assert.equal(reinstatementGap(s), null, s);
   });
   await test("G3 the tile line: one window, named by the policy only when the tile has two", () => {

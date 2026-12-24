@@ -20,6 +20,9 @@ export const GAP_SPLIT_SQL = String.raw`[.;][[:space:]]+|\n[[:space:]]*\n`;
 
 const DATE = /\b(?:\d{1,2}(?:st|nd|rd|th)?[ /.-](?:\d{1,2}|[A-Za-z]{3,9}\.?)[ /.-]\d{4}|\d{4}-\d{2}-\d{2})\b/g;
 const EVENT = /\b(?:diagnos\w*|illness(?:es)?|sickness(?:es)?|diseases?|conditions?|injur(?:y|ies)|accidents?|events?|symptoms?|claims?|hospitali[sz]ations?|treatments?)\b/i;
+const PREDICATE_ONLY = /^\s*(?:(?:are|is|will|shall)\s+(?:not|never)\s+(?:be\s+)?(?:covered|payable|paid|claimable)|(?:are|is|will\s+be|shall\s+be)\s+excluded(?:\s+from\s+(?:cover|this\s+policy|the\s+policy))?)(?:\s+under\s+(?:this|the|your)\s+(?:policy|plan|contract))?\s*[.!]?\s*$/i;
+/** A subject that carries its own condition or another verdict: never repeated as a plain window. */
+const LEAD_VETO = /\b(?:covered|payable|paid|reinstat\w*|unless|until|if|when|except|only|provided|subject|no\s+longer|other|overseas)\b/i;
 const NOT_COVERED = /\b(?:not|never)\s+(?:be\s+)?(?:covered|payable|paid|claimable)\b|\bexcluded\b/i;
 
 export type ReinstatementGap = { what: string; from: number; to: number };
@@ -40,7 +43,12 @@ export function reinstatementGap(sentence: string): ReinstatementGap | null {
   const what = lead.replace(/^(?:however|please\s+note|note)\s*[:,]?\s*/i, "").replace(/^(?:any|all)\s+/i, "").trim().replace(/[,:]$/, "");
   // What is not covered is the sentence's subject, and the sentence says it is not covered after the dates.
   if (!what || what.length > 60 || !EVENT.test(what) || NOT_COVERED.test(what) || !/^[A-Za-z]/.test(what)) return null;
-  if (!NOT_COVERED.test(s.slice(dates[1].index! + dates[1][0].length))) return null;
+  // Nothing but the verdict follows the window: "are not covered", "will not be covered under this policy", "are
+  // excluded". A clause after it ("unless the fee is paid", "for overseas treatment", "but are covered now"), past wording
+  // ("were not covered") or a negated exclusion ("are not excluded") is a condition or another claim, never repeated
+  // without it (Critic, PR 1308).
+  if (!PREDICATE_ONLY.test(s.slice(dates[1].index! + dates[1][0].length))) return null;
+  if (LEAD_VETO.test(what)) return null;
   return { what: /^[A-Z][a-z]/.test(what) ? what[0].toLowerCase() + what.slice(1) : what, from, to };
 }
 
