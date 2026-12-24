@@ -9,6 +9,8 @@ import { asksToUpload, mayBeLockedUnowned } from "@/lib/policies/left-out-upload
 
 import { personApplications, personDocumentsRead } from "@/lib/policies/person-documents-read";
 import { NO_PREMIUM_ROLES } from "@/lib/documents/paper-kinds";
+import { householdCurrencyOf } from "@/lib/household/currency";
+import { homeCurrencyFirst } from "@/lib/policies/home-currency-first";
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 export const maxDuration = 60;
@@ -57,13 +59,16 @@ export async function GET(request: NextRequest) {
     }));
     // PDFs uploaded for no one that wait for their password: a person with nothing of theirs on file is told one may be
     // theirs, as Home says, never only "Upload a policy schedule…" (TE2 round 81 #4). Asked only where that row would show.
+    // Totals in two or more currencies list the household's own first (TE2 round 142 #2); asked only when someone has two.
+    const home = people.some((x) => x.premiums.totals.length > 1) ? await householdCurrencyOf(accountId) : null;
+    const shown = home ? people.map((x) => ({ ...x, premiums: { ...x.premiums, totals: homeCurrencyFirst(x.premiums.totals, home) } })) : people;
     const unownedLocked = people.some((x) => mayBeLockedUnowned(x)) ? await unownedNotFullyRead(accountId).then((r) => r.locked ?? 0).catch(() => 0) : 0;
     const done = Date.now();
     // Where the time goes, for whoever measures the page (read from the response's Server-Timing header). Numbers only:
     // no name, figure or household id is written here.
     const timing = `auth;dur=${afterAuth - started}, family;dur=${afterFamily - afterAuth}, table;dur=${afterTable - afterFamily}, people;dur=${done - afterTable}, total;dur=${done - started}, ${first ? "cold" : "warm"};dur=0${Object.entries(marks).map(([step, ms]) => `, ${COUNT_MARK.test(step) ? "n" : "t"}_${step};dur=${Number(ms) || 0}`).join("")}`;
     console.info(`premiums/summary ${timing} people=${people.length}`);
-    return NextResponse.json(maskShownText({ people, unownedLocked }), { headers: { "Server-Timing": timing } });
+    return NextResponse.json(maskShownText({ people: shown, unownedLocked }), { headers: { "Server-Timing": timing } });
   } catch (error) {
     return routeErrorResponse(error);
   }
