@@ -6,7 +6,7 @@ import {
 } from "@/lib/admin/console";
 import { plural, shortId, usd, when } from "@/lib/admin/format";
 import { PLANS, PLAN_ORDER } from "@/lib/plans/catalogue";
-import { signupMode } from "@/lib/auth/signup-gate";
+import { currentSignupMode } from "@/lib/auth/current-signup-mode";
 import { HouseholdsTable } from "./_components/households-table";
 import { TrendChart } from "./_components/trend-chart";
 
@@ -76,7 +76,7 @@ export default async function AdminOverviewPage() {
   if (errorsKnown && errorCount) attention.push({ tone: "warn", text: `${errorCount.toLocaleString()}${failuresCapped ? "+" : ""} ${errorCount === 1 && !failuresCapped ? "error" : "errors"} in the ${ERROR_WINDOW_LABEL}.`, href: "#errors", action: "See what failed" });
   if (!errorsKnown) attention.push({ tone: "warn", text: "Some error lists can’t be read, so the error count may be low.", href: "#errors", action: "See which" });
   if (unconfirmed) attention.push({ tone: "info", text: `${plural(unconfirmed, "new account")} ${unconfirmed === 1 ? "hasn’t" : "haven’t"} confirmed ${unconfirmed === 1 ? "its" : "their"} email yet.`, href: "#accounts", action: "See accounts" });
-  if (signupMode() === "open") attention.push({ tone: "info", text: "Sign-up is open to anyone.", href: "/admin/settings", action: "Site settings" });
+  if ((await currentSignupMode().catch(() => null))?.mode === "open") attention.push({ tone: "info", text: "Sign-up is open to anyone.", href: "/admin/settings", action: "Site settings" });
 
   return (
     <div className="page admin" data-testid="admin-overview">

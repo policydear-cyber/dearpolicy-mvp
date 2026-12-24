@@ -9,7 +9,8 @@
 import { randomUUID } from "node:crypto";
 import { pool, query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
-import { invitedEntries, isPublicMailDomain, isPublicSuffixLike, signupMode, type SignupMode } from "@/lib/auth/signup-gate";
+import { currentSignupMode } from "@/lib/auth/current-signup-mode";
+import { invitedEntries, isPublicMailDomain, isPublicSuffixLike, type SignupMode } from "@/lib/auth/signup-gate";
 import { pseudonymizeId, recordEvent } from "@/lib/telemetry";
 import type { AdminUser } from "@/lib/admin/access";
 
@@ -90,7 +91,7 @@ async function authUsersPresent(): Promise<boolean> {
 }
 
 export async function readInvites(env: Record<string, string | undefined> = process.env): Promise<InvitesView> {
-  const view: InvitesView = { mode: signupMode(env), vercelEntries: invitedEntries(env), stored: false, invites: [], activeTotal: 0 };
+  const view: InvitesView = { mode: (await currentSignupMode(env)).mode, vercelEntries: invitedEntries(env), stored: false, invites: [], activeTotal: 0 };
   if (!(await tablePresent())) return view;
   view.stored = true;
   const total = await query<{ n: string }>(`SELECT count(*)::text AS n FROM signup_invites WHERE removed_at IS NULL`);
@@ -160,7 +161,7 @@ export async function removeInvite(raw: string, admin: AdminUser): Promise<Invit
   }
 }
 
-async function audit(admin: AdminUser, action: string, outcome: string, count: number) {
+export async function audit(admin: AdminUser, action: string, outcome: string, count: number) {
   const adminRef = pseudonymizeId(admin.id);
   await recordEvent({
     name: `admin.${action}`, correlationId: randomUUID(), status: outcome === "completed" ? "success" : outcome === "refused" ? "cancelled" : "failure",

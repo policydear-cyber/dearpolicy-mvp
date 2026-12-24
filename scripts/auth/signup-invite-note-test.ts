@@ -5,11 +5,10 @@ for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$/i.test(k))
 let fetches = 0;
 globalThis.fetch = (async () => { fetches++; throw new Error("no network"); }) as typeof fetch;
 import assert from "node:assert/strict";
-import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import SignupPage from "@/app/signup/page";
+import { signupPageView } from "@/app/signup/signup-view";
 import { INVITE_ONLY_NOTE } from "@/app/signup/SignupForm";
-import { SIGNUP_CLOSED_MESSAGE } from "@/lib/auth/signup-gate";
+import { SIGNUP_CLOSED_MESSAGE, signupMode } from "@/lib/auth/signup-gate";
 
 let pass = 0, fail = 0;
 function t(name: string, fn: () => void) {
@@ -17,7 +16,9 @@ function t(name: string, fn: () => void) {
 }
 const render = (mode: string | undefined) => {
   if (mode === undefined) delete process.env.DEARPOLICY_SIGNUP_MODE; else process.env.DEARPOLICY_SIGNUP_MODE = mode;
-  return renderToStaticMarkup(createElement(SignupPage));
+  // The page reads the admin console's stored switch first (lib/auth/current-signup-mode.ts, covered by
+  // scripts/admin/site-switches-test.ts); with nothing stored the Vercel setting decides, which is what this renders.
+  return renderToStaticMarkup(signupPageView(signupMode(process.env)));
 };
 const note = 'data-testid="signup-invite-only"';
 t("invite-only: the note is shown above the form", () => {

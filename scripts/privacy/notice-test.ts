@@ -17,7 +17,7 @@ t("readable before signing in: /privacy is an open path, and the page reads no d
   assert.doesNotMatch(page, /from "@\/lib\/(?:db|supabase|household|auth)|fetch\(|process\.env/);
 });
 t("linked where a person signs up and signs in, once published", () => {
-  for (const f of ["app/signup/page.tsx", "app/login/page.tsx"]) assert.match(readFileSync(f, "utf8"), /\{PRIVACY_NOTICE_FINAL \? \([\s\S]{0,200}href="\/privacy"/, f);
+  for (const f of ["app/signup/signup-view.tsx", "app/login/page.tsx"]) assert.match(readFileSync(f, "utf8"), /\{PRIVACY_NOTICE_FINAL \? \([\s\S]{0,200}href="\/privacy"/, f);
 });
 t("a draft never goes live: while unpublished the page is 'not found' (unless the preview is on) and nothing links to it", () => {
   assert.match(page, /if \(!privacyNoticeVisible\(\)\) notFound\(\);/);

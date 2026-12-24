@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { lapseNoticeOf } from "@/lib/policies/lapse-notice";
+import { lapseNoticeOf, reinstatedSince } from "@/lib/policies/lapse-notice";
 import { lapseNoticeLine, printedDayShown } from "@/lib/policies/lapse-notice-line";
 
 let passed = 0;
@@ -109,6 +109,18 @@ t("the lapse date in Home's style, never a guess between day and month (TE2 roun
   assert.equal(printedDayShown("1 Marvel 2025"), "1 Marvel 2025", "only a real month word (Critic #1327)");
   assert.equal(printedDayShown("1 Sept 2025"), "1 Sep 2025");
   assert.equal(lapseNoticeLine("Plan X", { printed: "01/03/2025", mayReinstate: false }), "Plan X lapsed on 01/03/2025, as printed in the insurer's notice.");
+});
+t("a later letter that prints the policy reinstated undoes the lapse notice (TE2 round 139 #2)", () => {
+  const letter = (x: string) => [{ page: 1, text: "Confirmation of Reinstatement\nPolicy No.: GY-118204\n" + x }];
+  for (const x of ["We are pleased to confirm that your policy has been reinstated with effect from 15/10/2026.", "The policy was reinstated on 15 October 2026.", "Your policy is now reinstated with effect from 1 September 2026."])
+    assert.equal(reinstatedSince(letter(x), "01/09/2026"), true, x);
+  for (const x of ["Once your policy has been reinstated, cover continues.", "If the policy is reinstated, we will write to you.", "Your policy will be reinstated on receipt of payment.", "The policy was reinstated on 15 March 2025.", "You may apply to reinstate the policy.", "Your policy has been reinstated."])
+    assert.equal(reinstatedSince(letter(x), "01/09/2026"), false, x);
+  // Fails closed: an unreadable lapse date keeps the lapse line (Critic on #1338).
+  assert.equal(reinstatedSince(letter("Your policy has been reinstated with effect from 15/10/2026."), "September 1, 2026"), false);
+  const load = readFileSync("lib/policies/lapse-notice.ts", "utf8");
+  assert.ok(load.includes("normalizedIdentifier(o.policy_number) === normalizedIdentifier(n.policy_number) && sameInsurer(o.insurer, n.insurer)"), "same printed number and insurer only");
+  assert.ok(load.includes("o.id !== n.id"), "never the notice itself");
 });
 
 t("an opening clause's own \"not\" does not hide the offer after its comma (TE2 on #1327)", () => {

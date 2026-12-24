@@ -1,19 +1,22 @@
 import { requireAdminOrNotFound } from "@/lib/admin/access";
+import { currentSignupMode } from "@/lib/auth/current-signup-mode";
+import { SignupSwitch } from "./signup-switch";
 import { REPO_URL, VERCEL_DEPLOYMENTS_URL, VERCEL_ENV_URL, liveVersion, siteSettings } from "@/lib/admin/settings";
 
 export const dynamic = "force-dynamic";
 
-/** How the site is switched right now, in plain words, and where each switch is changed. Read-only. */
+/** How the site is switched right now, in plain words, and where each switch is changed. Sign-up is switched here. */
 export default async function AdminSettingsPage() {
   await requireAdminOrNotFound();
-  const groups = siteSettings();
+  const signup = await currentSignupMode().catch(() => undefined);
+  const groups = siteSettings(process.env, signup);
   const live = liveVersion();
 
   return (
     <div className="page admin" data-testid="admin-settings">
       <header className="page-header compact"><div>
         <h1>Site settings</h1>
-        <p className="lead">How DearPolicy is switched right now. Settings are changed in Vercel and take effect after a redeploy.</p>
+        <p className="lead">How DearPolicy is switched right now. Sign-up is switched here and changes at once; the rest are changed in Vercel and take effect after a redeploy.</p>
       </div></header>
 
       <div className="admin-actions">
@@ -39,6 +42,7 @@ export default async function AdminSettingsPage() {
                 <p>{r.meaning}</p>
                 {r.list && r.list.length > 0 && <ul className="admin-chips">{r.list.map((e) => <li key={e}>{e}</li>)}</ul>}
                 <p className="admin-note"><b>To change:</b> {r.change}</p>
+                {r.control?.kind === "signup" && <SignupSwitch mode={r.control.mode} />}
               </article>
             ))}
           </div>
