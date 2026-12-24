@@ -111,7 +111,8 @@ async function main() {
       // Round 5: one more fixed sentence -- a reading SERVICE that is still failing is not an unreadable document (DOCUMENT_READING_SERVICE_MESSAGE, internals-free).
       // Round 10: two more -- a photo too blurred to read says how to take it again (UNREADABLE_PHOTO_MESSAGE), and a PDF cut off part-way says to download it again (INCOMPLETE_PDF_MESSAGE); both fixed and internals-free.
       // Cap advice: one more -- a reading stopped by the household's monthly limit says so and that nothing is wrong with the file (READING_LIMIT_REACHED_MESSAGE); fixed, internals-free, no amount, plan or owner.
-      assert.equal(USER_ACTIONABLE_PROCESSING_ERRORS.size, 9, "the allowlist stays deliberate and small");
+      // Long scans: one more -- a multi-page image file with more pages than are read from one such file says so and how to get it read (SCAN_TOO_LONG_MESSAGE); fixed, internals-free, no count.
+      assert.equal(USER_ACTIONABLE_PROCESSING_ERRORS.size, 10, "the allowlist stays deliberate and small");
       assert.ok(new UserActionableProcessingError(PDF_PASSWORD_REQUIRED_MESSAGE) instanceof Error);
       assert.match(ingest, /instanceof UserActionableProcessingError && USER_ACTIONABLE_PROCESSING_ERRORS\.has\(error\.message\)/);
       assert.match(ingest, /\[userReason \?\? POLICY_PROCESSING_FAILED_MESSAGE, args\.policyId, args\.accountId\]/);

@@ -425,6 +425,8 @@ jobs:
         run: npm run policies:unread-amount-line-test
       - name: Locked PDFs (read with their password; Read again without it is refused before anything changes)
         run: npm run documents:locked-pdf-test
+      - name: A long scan saved as one image file keeps every page; an over-long one is refused whole with its reason
+        run: npm run documents:long-scan-pages-test
       - name: A scan made of several pictures, or inside a form, is put together and read (negative controls)
         run: npm run documents:multi-image-page-test
       - name: An illustration's columns are series of its one plan, not other plans

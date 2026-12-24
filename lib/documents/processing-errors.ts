@@ -37,6 +37,9 @@ export const UNREADABLE_PHOTO_MESSAGE =
 /** Round 10: a PDF that stops part-way (cut off while downloading or copying). */
 export const INCOMPLETE_PDF_MESSAGE =
   "This PDF is incomplete — the file stops part-way, as happens when a download or copy is cut off, so none of its contents could be opened. Download it again from the insurer’s email or website (or ask the insurer for a fresh copy) and upload the new file.";
+/** A scan saved as one image file (a multi-page TIFF) with more pages than are read from one such file. */
+export const SCAN_TOO_LONG_MESSAGE =
+  "This scan has more pages than DearPolicy reads from one image file, so none of it has been read. Save it as a PDF, or split it into shorter files, and upload that.";
 export const DOCUMENT_READING_FAILED_MESSAGE =
   "DearPolicy could not finish reading this document, so the insured people, benefits and amounts in it are not available.";
 /** Round 5: the reading SERVICE failed (a provider outage, a timeout), not
@@ -72,6 +75,7 @@ export const USER_ACTIONABLE_PROCESSING_ERRORS: ReadonlySet<string> = new Set([
   UNOPENABLE_DOCUMENT_MESSAGE,
   UNREADABLE_PHOTO_MESSAGE,
   INCOMPLETE_PDF_MESSAGE,
+  SCAN_TOO_LONG_MESSAGE,
   DOCUMENT_READING_FAILED_MESSAGE,
   DOCUMENT_READING_SERVICE_MESSAGE,
   READING_LIMIT_REACHED_MESSAGE,
