@@ -220,12 +220,14 @@ export function paymentSplitNote(text: string): string | null {
       // "Balance" counts only as an account's balance; "balance S$780.00 by cash" is the rest of the premium.
       if ((/\b(?:limits?|withdrawal|up\s+to|maximum)\b/i.test(line) || /\b(?:account|medisave|available|current)\s+balances?\b|\bbalances?\s+(?:in|of|on)\s+(?:your\s+|the\s+)?(?:medisave|account|a\/c)\b/i.test(line))
         && !/\b(?:deduction|deducted|less)\b/i.test(line)) continue;
+      // A refusal anywhere on the line ("Not payable by MediSave S$600.00", "MediSave declined S$600.00") is no MediSave part.
+      if (/\b(?:not|no|never|cannot|unable|ineligible|excluded|declined|refused|rejected|unavailable|disallowed)\b/i.test(line)) continue;
       const after = line.match(new RegExp(String.raw`\bmedisave\b(?:\s+(?:account|a\/c))?(?:\s+(?:pays|deduction|portion|component|part|amount|payable|paid))?(?:\s*\([^()0-9$]{0,60}\))?\s*[:\-–]?\s*(${MONEY})`, "i"))?.[1];
       // Before "by MediSave", the figure is MediSave's only when nothing says it pays a part of it ("partly paid by
       // MediSave", "paid by MediSave and cash"): then the figure is the whole premium, not MediSave's share.
       const beforeMatch = line.match(new RegExp(String.raw`(${MONEY})([^0-9$]{0,30}?)\b(?:from|by|via|using|through)\s+(?:your\s+|the\s+)?medisave\b(?:\s+account)?(.*)$`, "i"));
       const before = beforeMatch && !/\b(?:part|partly|partially|portion|some|share|balance|remaining|rest|not|no|never|cannot|unable|ineligible|excluded)\b/i.test(beforeMatch[2])
-        && !/^\s*(?:and|or|\/|&|plus|with)\b|^\s*(?:and|or|\/|&)\s*(?:\/\s*or\s*)?cash/i.test(beforeMatch[3]) ? beforeMatch[1] : undefined;
+        && !(/^\s*(?:and|or|\/|&|plus|with)(?:\b|\s)/i.test(beforeMatch[3]) && !new RegExp(MONEY, "i").test(beforeMatch[3])) ? beforeMatch[1] : undefined;
       const amount = after ?? before;
       if (amount) return amount.replace(/\s+/g, "");
     }
@@ -237,7 +239,7 @@ export function paymentSplitNote(text: string): string | null {
       if (!/\bmedisave\b/i.test(line)) continue;
       const figures = line.match(new RegExp(MONEY, "gi")) ?? [];
       if (figures.length !== 1) continue;
-      if (/\b(?:may|can|could|if|option\w*|choose|limits?|balances?|withdrawal|up\s+to|maximum|part|partly|partially|portion|some|share|remaining|rest|cash|giro|cheque|card|not|no|never|cannot|unable|ineligible|excluded|and\s*\/\s*or)\b/i.test(line)) continue;
+      if (/\b(?:may|can|could|if|option\w*|choose|limits?|balances?|withdrawal|up\s+to|maximum|part|partly|partially|portion|some|share|remaining|rest|cash|giro|cheque|card|not|no|never|cannot|unable|ineligible|excluded|declined|refused|rejected|unavailable|disallowed|and\s*\/\s*or)\b/i.test(line)) continue;
       return figures[0].replace(/\s+/g, "");
     }
     return null;

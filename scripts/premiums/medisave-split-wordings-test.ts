@@ -130,7 +130,12 @@ for (const [name, text] of firstNone) assert.equal(printedPremiumTable(text, 612
   assert.equal(paymentSplitNote("Premium S$1,250.00, MediSave not applicable"), null);
   assert.equal(paymentSplitNote("New premium S$1,380.00 per year, MediSave portion applies"), null);
   assert.equal(paymentSplitNote("Premium S$1,380.00 per year; MediSave covers up to S$600.00"), null);
+  // Critic on #1334: a refusal first is no MediSave part; a tied figure keeps its own beside a cash figure.
+  assert.equal(paymentSplitNote("Not payable by MediSave S$600.00"), null);
+  assert.equal(paymentSplitNote("MediSave declined S$600.00"), null);
+  assert.equal(paymentSplitNote("S$600.00 from MediSave and S$780.00 cash"), "As printed: MediSave pays S$600.00");
+  assert.equal(paymentSplitNote("S$1,380.00 by MediSave or cash"), null);
 }
 // Premiums never takes a MediSave part larger than the row's own premium (a renewal's plan figure copied onto a cash-only rider).
 assert.deepEqual(premiumSplit(468, "As printed: MediSave pays S$600.00"), { total: 468, cash: null, medisave: null });
-console.log(`medisave-split-wordings-test: ${29 + split.length + none.length + whole.length + stillNone.length + first.length + firstNone.length} passed`);
+console.log(`medisave-split-wordings-test: ${33 + split.length + none.length + whole.length + stillNone.length + first.length + firstNone.length} passed`);
