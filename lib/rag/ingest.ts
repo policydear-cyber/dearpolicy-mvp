@@ -221,7 +221,9 @@ export function paymentSplitNote(text: string): string | null {
       if ((/\b(?:limits?|withdrawal|up\s+to|maximum)\b/i.test(line) || /\b(?:account|medisave|available|current)\s+balances?\b|\bbalances?\s+(?:in|of|on)\s+(?:your\s+|the\s+)?(?:medisave|account|a\/c)\b/i.test(line))
         && !/\b(?:deduction|deducted|less)\b/i.test(line)) continue;
       // A refusal anywhere on the line ("Not payable by MediSave S$600.00", "MediSave declined S$600.00") is no MediSave part.
-      if (/\b(?:not|no|never|cannot|unable|ineligible|excluded|declined|refused|rejected|unavailable|disallowed)\b/i.test(line)) continue;
+      // Only in MediSave's own clause: "MediSave pays S$600.00; no GST" keeps its figure (Critic LOW on #1334).
+      const clause = line.split(/[;()]|,\s/).find((c) => /\bmedisave\b/i.test(c)) ?? line;
+      if (/\b(?:not|no|never|cannot|unable|ineligible|excluded|declined|refused|rejected|unavailable|disallowed)\b/i.test(clause)) continue;
       const after = line.match(new RegExp(String.raw`\bmedisave\b(?:\s+(?:account|a\/c))?(?:\s+(?:pays|deduction|portion|component|part|amount|payable|paid))?(?:\s*\([^()0-9$]{0,60}\))?\s*[:\-–]?\s*(${MONEY})`, "i"))?.[1];
       // Before "by MediSave", the figure is MediSave's only when nothing says it pays a part of it ("partly paid by
       // MediSave", "paid by MediSave and cash"): then the figure is the whole premium, not MediSave's share.
@@ -246,7 +248,8 @@ export function paymentSplitNote(text: string): string | null {
   };
   const medisave = medisaveAmount();
   const total = amountOn(/\btotal\s+cash\s+payable\b/i);
-  const cash = amountOn(/^(?!.*\btotal\b).*\bcash\s+payable\b/i);
+  // "no cash payable" is no cash figure: the line's figure is MediSave's (Critic LOW on #1334).
+  const cash = amountOn(/^(?!.*\btotal\b)(?!.*\bno\s+cash\b).*\bcash\s+payable\b/i);
   const parts = [medisave ? "MediSave pays " + medisave : null, cash ? "cash payable " + cash : null, total ? "total cash payable " + total : null].filter(Boolean);
   return parts.length ? "As printed: " + parts.join("; ") : null;
 }
