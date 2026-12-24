@@ -821,6 +821,8 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
   .profile-add-grid { grid-template-columns: 1fr 1fr; }
   .profile-add-grid .button { grid-column: 1 / -1; }
   .profile-fields { grid-template-columns: 1fr 1fr; }
+  /* Who can sign in: the email address takes the full row on a phone, so it is not broken across three short lines. */
+  .profile-fields > .field.access-who { grid-column: 1 / -1; }
   .profile-card { grid-template-columns: 44px 1fr; }
   .profile-actions { grid-column: 2; grid-template-columns: 1fr auto; align-items: center; justify-items: start; }
 }
@@ -1127,6 +1129,9 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
   .nav.nav-tabbed { overflow: visible; mask-image: none; -webkit-mask-image: none; position: relative; z-index: 49; background: var(--surface); }
   .nav.nav-tabbed .nav-more-item { display: none; }
   .nav.nav-tabbed .nav-item { flex: 1 1 0; min-width: 0; order: var(--tab, 5); }
+  /* Small phones: equal columns are narrower than "Documents", which then ran into "Ask". Each tab takes its label's
+     width first and they share what is left. */
+  @media (max-width: 380px) { .nav.nav-tabbed .nav-item { flex: 1 1 auto; } }
   .nav-more-toggle { display: grid; background: transparent; font-family: inherit; cursor: pointer; }
   .nav.nav-tabbed .nav-label-full { display: none; }
   .nav.nav-tabbed .nav-label-short { display: inline; }
@@ -1571,6 +1576,13 @@ div.answer-point { display: grid; gap: var(--sp-1); }
 .section + .profile-add-panel { margin-top: var(--sp-4); }
 .profile-add-panel > h3 { margin: 0 0 var(--sp-3); font-size: 1rem; }
 .family-next-step { margin: var(--sp-3) 0 0; display: grid; gap: var(--sp-2); justify-items: start; }
+/* A member's Family page: the "only the owner can" note sat against the last person's card. */
+/* Home while it loads (app/page.tsx): which opening shows is decided before the first paint from <html data-home-seen>. */
+html:not([data-home-seen]) .home-seen-only, html:not([data-home-seen]) .home-seen-wrap, html[data-home-seen] .home-first-only { display: none; }
+.home-seen-wrap { display: contents; }
+.section + .owner-only-note { margin-top: var(--sp-3); }
+/* The next step's button and the heading of the form under it are separate things: room between them. */
+.family-next-step + h3 { margin-top: var(--sp-5); }
 .section-heading .premium-cost-line { margin-top: var(--sp-1); font-size: var(--fs-sm); }
 
 /* --------------------------------------------------------------------------
