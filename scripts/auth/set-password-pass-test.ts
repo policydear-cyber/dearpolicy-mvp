@@ -43,6 +43,7 @@ test("nothing forged, altered or malformed is accepted", () => {
   for (const value of [undefined, null, 1, {}, [pass]]) assert.equal(setPasswordPassIsFor(value, A, NOW, ENV), false);
   // A pass dated further ahead than one lifetime is refused even when correctly signed (a clock set forward).
   assert.equal(setPasswordPassIsFor(issueSetPasswordPass(A, NOW + 60 * 60 * 1000, ENV), A, NOW, ENV), false);
+  assert.equal(SET_PASSWORD_PASS_TTL_MS, 60 * 60 * 1000, "an hour, no longer");
 });
 
 test("production never signs with a made-up key", () => {

@@ -1,5 +1,5 @@
 /**
- * A short-lived pass that lets ONE account set a password without giving its current one, issued only when an emailed
+ * A time-limited pass that lets ONE account set a password without giving its current one, issued only when an emailed
  * link (password reset, or the first proof of an invited address) has just signed this browser in and sent it to the
  * set-password page (app/api/auth/callback, app/api/auth/confirm). Opening that link proves the person reads the
  * account's mailbox, which is what "Forgot your password?" rests on.
@@ -8,14 +8,15 @@
  * unlocked phone cannot lock the owner out (Test engineer, PR 1379: deciding this from what the page sends was not
  * enough, because the route could be called without the field).
  *
- * The pass is an httpOnly cookie: `<userId>.<expiresAtMs>.<mac>`. It is bound to the account, expires in 15 minutes,
+ * The pass is an httpOnly cookie: `<userId>.<expiresAtMs>.<mac>`. It is bound to the account, expires in an hour,
  * is signed with a server secret, and is removed once the password is set. It grants nothing else.
  */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { NextResponse } from "next/server";
 
 export const SET_PASSWORD_PASS_COOKIE = "dp_set_password";
-export const SET_PASSWORD_PASS_TTL_MS = 15 * 60 * 1000;
+// An hour: long enough for someone who opens the link, is interrupted, and comes back to the page (Critic, PR 1379).
+export const SET_PASSWORD_PASS_TTL_MS = 60 * 60 * 1000;
 
 let devKey: Buffer | null = null;
 /** The same server secrets, in the same order, as the upload-intent token (app/api/policies/upload/intent-token.ts). */

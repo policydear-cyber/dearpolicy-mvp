@@ -61,7 +61,9 @@ export default function UpdatePasswordPage() {
         {askCurrent && (
           <>
             <label htmlFor="up-current">Current password</label>
-            <input id="up-current" ref={currentRef} type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} style={{ marginBottom: 12 }} />
+            <input id="up-current" ref={currentRef} type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
+            {/* Someone whose emailed link has gone stale, or who has forgotten it, is not left stuck here. */}
+            <p className="auth-links" style={{ marginBottom: 12 }} data-testid="update-password-forgot"><Link href="/reset-password">Forgot your current password?</Link></p>
           </>
         )}
         <label htmlFor="up-password">New password</label>

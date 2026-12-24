@@ -216,6 +216,7 @@ test.describe("a signed-in person changes their password from Account settings",
     await page.getByRole("button", { name: "Save new password" }).click();
     await expect(page.locator(".alert.error")).toContainText("Enter your current password to change it.");
     await expect(page.locator("#up-current")).toBeFocused();
+    await expect(page.getByTestId("update-password-forgot").getByRole("link")).toHaveAttribute("href", "/reset-password");
     await expect(page.getByRole("button", { name: "Save new password" })).toBeDisabled();
     expect(new URL(page.url()).pathname).toBe("/update-password");
 
