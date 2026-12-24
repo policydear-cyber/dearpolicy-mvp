@@ -8,6 +8,7 @@ import { useCanManageHousehold } from "@/components/household-role";
 import { documentCardTitle } from "@/lib/policies/document-name";
 import { waitsForPassword } from "@/lib/documents/upload-problems";
 import { INCOMPLETE_PDF_MESSAGE } from "@/lib/documents/processing-errors";
+import { failedDocumentAdvice } from "@/lib/documents/failure-advice";
 import { askExamples, askWhose } from "@/lib/home/ask-examples";
 import { documentTodoHere, householdTodosHere } from "@/lib/home/unclaimed-here";
 import { uploadedForSomeoneElse } from "@/lib/policies/uploaded-for";
@@ -16,7 +17,7 @@ import { uploadedForSomeoneElse } from "@/lib/policies/uploaded-for";
 type Policy = {
   id: string; product_name: string | null; original_filename: string | null; insurer?: string | null; document_role?: string | null; policy_number?: string | null; processing_status: string; processing_error?: string | null; created_at?: string | null;
   personal_coverage_confirmed: boolean; detected_people: { name: string; matchedFamilyMemberId: string | null }[];
-  upload_choice?: string | null; linked_people?: { id: string }[];
+  upload_choice?: string | null; linked_people?: { id: string }[]; page_count?: number | null;
 };
 type Claim = { id: string; family_member_id: string; conversation_id?: string | null; event_summary: string | null; updated_at: string;
   display?: { label: string; tone: "info" | "waiting" | "ready"; requestedDocuments: string[] } | null };
@@ -94,6 +95,10 @@ export function HomeAttention({ memberId, family = [] }: { memberId?: string; fa
     // A cut-off download is fixed by downloading it again, never by a clearer copy (TE2 round 61 #6).
     detail: failed.every((p) => p.processing_error === INCOMPLETE_PDF_MESSAGE)
       ? `Answers can’t use ${failed.length === 1 ? "it" : "them"} until ${failed.length === 1 ? "it is" : "they are"} read. ${canManage ? "You can" : "The household owner can"} download ${failed.length === 1 ? "it" : "them"} again from the insurer and upload the new ${failed.length === 1 ? "copy" : "copies"}.`
+      // A damaged file or an unreadable photo: Documents offers no Read again for it, so Home never says "try again" either
+      // (TE2 round 119 #1). The same advice Documents shows decides it.
+      : failed.every((p) => failedDocumentAdvice(p.processing_error, { hasPages: !!p.page_count }).nextStep === "upload_another")
+      ? `Answers can’t use ${failed.length === 1 ? "it" : "them"} until ${failed.length === 1 ? "it is" : "they are"} read. Reading ${failed.length === 1 ? "it" : "them"} again won’t help: ${canManage ? "you can" : "the household owner can"} upload another copy.`
       : failed.length === 1
       ? `Answers can’t use it until it is read. ${canManage ? "You can" : "The household owner can"} try again or upload a clearer copy.`
       : `Answers can’t use them until they are read. ${canManage ? "You can" : "The household owner can"} try again or upload clearer copies.` });

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { failedDocumentAdvice } from "../../lib/documents/failure-advice";
+import { DOCUMENT_READING_FAILED_MESSAGE, READING_LIMIT_REACHED_MESSAGE, UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_DOCUMENT_MESSAGE, UNREADABLE_PHOTO_MESSAGE } from "../../lib/documents/processing-errors";
 
 let passed = 0; const failures: string[] = [];
 const test = (name: string, fn: () => void) => { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${(e as Error).message}`); } };
@@ -39,5 +41,14 @@ test("only the first unfinished folder asks 'Are these all the documents?' (TE2 
   assert.ok(src.includes("asks={f.id === askingId}"));
 });
 
+test("Home never says try again for a file Documents offers no Read again for (TE2 round 119 #1)", () => {
+  const src = readFileSync("components/home-attention.tsx", "utf8");
+  assert.match(src, /: failed\.every\(\(p\) => failedDocumentAdvice\(p\.processing_error, \{ hasPages: !!p\.page_count \}\)\.nextStep === "upload_another"\)\s*\? `Answers can’t use [^`]*Reading [^`]* again won’t help: \$\{canManage \? "you can" : "the household owner can"\} upload another copy\.`/);
+  assert.ok(src.indexOf("INCOMPLETE_PDF_MESSAGE)") < src.indexOf('nextStep === "upload_another"'), "a cut-off download keeps its own download-again step first");
+  // The kinds behind it, as Documents decides them: a damaged file and an unreadable photo take another copy; a file with
+  // no text found, a stopped reading and a reached limit are read again.
+  for (const m of [UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_PHOTO_MESSAGE]) assert.equal(failedDocumentAdvice(m, { hasPages: false }).nextStep, "upload_another", m);
+  for (const m of [UNREADABLE_DOCUMENT_MESSAGE, DOCUMENT_READING_FAILED_MESSAGE, READING_LIMIT_REACHED_MESSAGE]) assert.equal(failedDocumentAdvice(m, { hasPages: false }).nextStep, "read_again", m);
+});
 console.log(`home round 36 lines: ${passed} passed, ${failures.length} failed`);
 if (failures.length) { for (const f of failures) console.error(" - " + f); process.exit(1); }
