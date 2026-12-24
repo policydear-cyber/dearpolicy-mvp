@@ -94,7 +94,7 @@ t("Home and the dashboard: notices of the person, the line above the cards, and 
 t("more reinstatement wordings (TE2 round 135 #1), never a refusal", () => {
   for (const s of ["Reinstatement may be possible within 2 years.", "Reinstatement is possible within 24 months.", "To reinstate, please contact us within 2 years.", "Reinstatement is available within 3 years.", "You may apply to\nreinstate it within 2 years."])
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, true, s);
-  for (const s of ["Reinstatement is not possible for this plan.", "It is not possible to reinstate this plan.", "We are unable to reinstate it.", "No reinstatement is possible for this plan.", "No further reinstatement is possible.", "No  reinstatement is possible.", "Reinstatement is no longer available.", "We cannot accept an application to reinstate this policy."])
+  for (const s of ["Reinstatement is not possible for this plan.", "It is not possible to reinstate this plan.", "We are unable to reinstate it.", "No reinstatement is possible for this plan.", "No further reinstatement is possible.", "No  reinstatement is possible.", "Reinstatement is no longer available.", "We cannot accept an application to reinstate this policy.", "We can’t reinstate it; you can’t apply to reinstate it.", "If you wish, we cannot let you apply to reinstate it."])
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, false, s);
 });
 t("the lapse date in Home's style, never a guess between day and month (TE2 round 135 #2)", () => {
@@ -109,5 +109,12 @@ t("the lapse date in Home's style, never a guess between day and month (TE2 roun
   assert.equal(printedDayShown("1 Marvel 2025"), "1 Marvel 2025", "only a real month word (Critic #1327)");
   assert.equal(printedDayShown("1 Sept 2025"), "1 Sep 2025");
   assert.equal(lapseNoticeLine("Plan X", { printed: "01/03/2025", mayReinstate: false }), "Plan X lapsed on 01/03/2025, as printed in the insurer's notice.");
+});
+
+t("an opening clause's own \"not\" does not hide the offer after its comma (TE2 on #1327)", () => {
+  for (const s of ["If you have not paid yet, you may still apply to reinstate the policy within 2 years.", "Although the premium was not received, you can apply for reinstatement within 3 years."])
+    assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, true, s);
+  for (const s of ["If you have not paid, you cannot apply to reinstate it.", "Unless paid, no one can apply to reinstate it.", "You have not paid, so you may apply to reinstate it."])
+    assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, false, s);
 });
 console.log(`lapse notice: ${passed} passed`);

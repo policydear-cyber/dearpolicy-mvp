@@ -15,7 +15,10 @@ import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
 const MAY_REINSTATE = /\b(?:may|can|could)\s+(?:(?:still\s+)?(?:apply|ask)\s+(?:to|for)\s+)?(?:reinstate\w*|revive|revival)\b|\b(?:may|can|could)\s+be\s+(?:reinstated|revived)\b|\bapply\s+(?:to\s+reinstate|for\s+(?:its\s+|the\s+)?reinstatement)\b|\breinstatement\s+(?:may\s+(?:still\s+)?be|is|will\s+be)\s+(?:possible|available)\b|(?:^|[.!?]\s+)to\s+reinstate\b/i;
 
 /** A word that turns a reinstatement sentence into a refusal. */
-const REFUSAL = /\b(?:no|not|cannot|can't|unable|never|longer)\b/i;
+const REFUSAL = /\b(?:no|not|cannot|can['’]t|unable|never|longer)\b/i;
+/** An opening clause before the main one ("If you have not paid yet, you may still reinstate…"): its own "not" does not
+ * refuse the reinstatement said after its comma (TE2 on #1327). Only a sentence that opens with one of these words. */
+const OPENING_CLAUSE = /^(?:if|when|once|unless|although|though|while|since|even\s+if)\b[^,;:]*[,;:]\s*/i;
 
 /** A printed date: "15 August 2026", "15 Aug 2026", "August 15, 2026", "15/08/2026". */
 const DATE = String.raw`(\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`;
@@ -37,7 +40,9 @@ export function lapseNoticeOf(pages: { page: number; text: string }[]): LapseNot
     const sentence = x.replace(/\s+/g, " ").trim(), m = MAY_REINSTATE.exec(sentence);
     // A refusal earlier in the same sentence ("No further reinstatement is possible", "We cannot accept a request to
     // reinstate"): no way back is said. Fails closed (TE2 and Critic on #1327).
-    return !!m && !REFUSAL.test(sentence.slice(0, m.index + m[0].length));
+    if (!m) return false;
+    const upTo = sentence.slice(0, m.index + m[0].length), opening = OPENING_CLAUSE.exec(upTo);
+    return !REFUSAL.test(opening ? upTo.slice(opening[0].length) : upTo);
   }));
   const lapse = printedPolicyLapse(pages);
   if (lapse?.printed) return { printed: lapse.printed, mayReinstate };
