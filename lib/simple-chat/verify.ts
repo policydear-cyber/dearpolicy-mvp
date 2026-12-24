@@ -358,7 +358,7 @@ const SAID_PLAN_COLUMN = /^(?:[\w-]+\s+)?plan(?:\s+(?!no\b|id\b|ref\b)\w{1,3})?$
 const saidHead = (text: string) => text.split(/[,;:(\[–]|\s-\s|\s(?:of|on|in|at|until|till|for|from|within|if|while|when|after|before|up\s+to|per|each|every)\s/i)[0].trim();
 const saidMoneyHead = (text: string) => SAID_MONEY_HEAD.test(saidHead(text));
 /** The head words that name a cost in money at any size ("Ambulance fees", "Daily cash", "Policy excess"). */
-const SAID_COST_HEAD = /\b(?:fees?|expenses|cash|income|allowance|deductible|excess)$/i;
+const SAID_COST_HEAD = /\b(?:fees?|expenses|cash|income|allowance|deductible|excess|cash\s+benefit|income\s+benefit)$/i;
 /** A word of count, time, share or rate. */
 const SAID_COUNT_WORD = /%|\b(?:rates?|units?|points?|percent(?:age)?|per\s+cent|ages?|years?|yrs?|days?|nights?|months?|weeks?|hours?|hrs?|visits?|sessions?|times?|number|nos?\.?|count|dates?|expir\w*|ends?|start|until|duration|period|quantity|qty|stay|trips|weight|claims|co-?insurance|cooling-off|term(?!\s+(?:life|assurance|insurance|care|rider|benefit)))\b/i;
 /** In a column heading any bracket names a unit too ("Limit (days)", "Benefit (weeks)"); in a row label a bracket is
@@ -373,7 +373,7 @@ const saidLabelBracketsPlain = (label: string) => [...label.matchAll(/\(([^)]*)\
   // Each word is three letters or more, a few joining words aside ("(sq ft)", "(cu m)" are units), and none names a
   // currency ("(pounds)", "(us dollars)") or a multiple.
   return m[0].endsWith(")") && words.every((w) => /^[a-z]+(?:-[a-z]+)*,?$/.test(w) && (w.replace(",", "").length >= 3 || /^(?:a|an|of|in|on|at|to|by|or|as|if|no),?$/.test(w))
-    && !/^(?:multiples?|salary|pct|percent|dollars?|pounds?|sterling|euros?|yen|yuan|renminbi|rupees?|rupiah|ringgit|baht|pesos?|francs?|won|dong|dirhams?|rand|kroner?|krona|cents?|sen)$/.test(w.replace(",", ""))) && (words.length > 1 || inside.length >= 6);
+    && !/^(?:multiples?|salary|pct|percent|dollars?|pounds?|sterling|euros?|yen|yuan|renminbi|rupees?|rupiah|ringgit|baht|pesos?|francs?|won|dong|dirhams?|rand|kroner?|krona|cents?|sen|persons|people|pieces|kilograms|kilometres|metres|litres|hours|minutes)$/.test(w.replace(",", ""))) && (words.length > 1 || inside.length >= 6);
 });
 const SAID_NOT_MONEY_COLUMN = new RegExp(String.raw`\((?!S\$\)|SGD\))[^)]*\)|${SAID_COUNT_WORD.source}`, "i");
 /** How often a sum applies, which is not what the column counts ("Limit per policy year", "Amount per night", "Long-term limit"). */
@@ -394,10 +394,11 @@ function saidLabelPrices(label: string, cells: string[], plans: number): boolean
   const values = cells.flatMap((c) => numbersIn(c).slice(0, 1));
   const small = values.some((v) => v < 1000);
   const year = values.length === 1 && Number.isInteger(values[0]) && values[0] >= 1900 && values[0] <= 2100;
-  // A year-like figure that is not a round sum is a year under any label ("Sum assured	2,049", "Premium	2,027").
-  if (year && values[0] % 100 !== 0) return false;
+  // A bare four-digit figure in the range of years, as printed, is a year under any label ("Sum assured	2049"): an
+  // amount of that size is printed with its thousands comma or its cents ("2,049", "2,049.00").
+  if (cells.some((c) => /^\s*(?:19|20)\d\d\s*$/.test(c))) return false;
   // A year-like figure beside a word of renewal or maturity is a year ("Renewal premium	2,027").
-  if (year && /\b(?:renew\w*|matur\w*|commenc\w*|anniversar\w*)\b/i.test(label)) return false;
+  if (year && /\b(?:renew\w*|matur\w*|commenc\w*|anniversar\w*|vest\w*|first|last|final|survival|endowment)\b/i.test(label)) return false;
   // Under 100, only a label headed by a cost's own name is money ("Ambulance fees	50", "Daily cash	80"): a limit may
   // be a limit of hours or kilograms ("Delay limit	6") and a benefit a count or a scale ("Children benefit	2").
   // Nor is a figure under 100 beside a bracketed label: the bracket may name what is counted ("Cover (persons)	4").
