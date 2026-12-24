@@ -53,6 +53,7 @@ for (const v of ["Insured: Vehicle", "Insured: Motor Vehicle", "Insured: Propert
   "Insured: All Members", "Insured: Employee", "Insured: Family", "Insured: Child", "Insured: Main", "Insured: Principal", "Insured: Nominee",
   "Insured: Beneficiary", "Insured: Trustee", "Insured: Himself", "Insured: Herself", "Insured: Myself", "Insured: Me", "Insured: Own",
   "Insured: Individual Life", "Insured: Company Pte Ltd", "Insured: Please see schedule", "Insured: Persons listed below", "Insured: Details",
+  "Insured Person: The Proposer", "Insured: All Employees", "Insured: Driver And Passengers", "Insured: Any Authorised Driver", "Insured: Named Drivers", "Insured: The Insured Person",
   "Insured - Singapore residents", "Insured - Plan A", "Insured - Gold Plan", "Premium - Insured - Standard Rate"])
   { assert.deepEqual(kept(`POLICY SCHEDULE\nPolicyholder: Hafiz Ismail\n${v}\nSum insured: RM68,000`, [["Hafiz Ismail", true]]), ["Hafiz Ismail"], v); n++; }
 // ...while a real name in any case still is someone else.
