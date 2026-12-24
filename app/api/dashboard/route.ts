@@ -118,14 +118,19 @@ export async function GET(request:NextRequest){
   const sourceDocs=new Map<string,Map<string,Set<string|null>>>();
   const noteSourceDoc=(category:string,key:string|null,documentId:string|null|undefined)=>{if(!key)return;const m=sourceDocs.get(category)??sourceDocs.set(category,new Map()).get(category)!;(m.get(key)??m.set(key,new Set()).get(key)!).add(documentId??null);};
   const docSource=(category:string,documentId:string|null|undefined,...names:(string|null|undefined)[])=>{noteTileDocument(tileDocs,category,documentId);const d=documentId?docNames.get(documentId):undefined;noteSourceDoc(category,addSource(category,d?.key??null,d?.product,...names,d?.insurer),documentId);};
-  for(const x of selected)docSource(x.category,x.policyId,x.productName);
-  // A confirmed, checked cover line of a kind Home has no tile for (a maternity benefit, a retirement annuity) still gets
-  // its card under the kind its document names: hiding a documented benefit is as bad as a wrong amount (TE2 rounds 128 #2
-  // and 129 #1). It goes through the same in-force checks below as every listed kind.
-  const unlistedKinds=unlistedCoverKinds(selected.map(x=>x.category));
+  // A confirmed, checked cover line of a kind Home has no tile for (a maternity plan, a retirement annuity) still gets its
+  // card under the kind its document names: hiding a documented benefit is as bad as a wrong amount (TE2 rounds 128 #2 and
+  // 129 #1). Only a policy's own kind: a benefit line of a policy that already has a listed tile ("Overseas medical" on a
+  // travel plan, "Terminal Illness" beside Death) is part of that tile, never a card of its own (TE2 on #1314). It goes
+  // through the same in-force checks below as every listed kind.
+  const listedKind=new Set<string>(COVERAGE_CATEGORIES);
+  const withListed=new Set(selected.filter(x=>listedKind.has(x.category)).map(x=>x.policyKey));
+  const benefitOnly=new Set(selected.filter(x=>!listedKind.has(x.category)&&withListed.has(x.policyKey)));
+  const unlistedKinds=unlistedCoverKinds(selected.filter(x=>!benefitOnly.has(x)).map(x=>x.category));
+  for(const x of selected)if(!benefitOnly.has(x))docSource(x.category,x.policyId,x.productName);
   const coverageMap=new Map<string,{total:number|null;currency:string|null;count:number;policyNames:string[];displayAmount:string|null;derived:boolean;fromTable?:boolean;parts?:TilePart[];known?:KnownSum|null;planNote?:string|null}>();
   for(const category of new Set(selected.map(x=>x.category))){
-    const rows=selected.filter(x=>x.category===category),priced=rows.filter(x=>x.amount!=null);
+    const rows=selected.filter(x=>x.category===category&&!benefitOnly.has(x)),priced=rows.filter(x=>x.amount!=null);
     const currencies=new Set(priced.map(x=>x.currency));
     const addable=priced.length<=1||(currencies.size===1&&!currencies.has(null));
     // Only lump sums are added up (Critic R246). A figure paid per period, or a limit of a cover that is not a lump sum,
@@ -170,7 +175,7 @@ export async function GET(request:NextRequest){
       const kinds=personKinds(person?.covers??[],person?.rows??[]);
       for(const category of [...COVERAGE_CATEGORIES,...unlistedKinds]){
         const rows=tileRows(categoryRows(category,person?.rows??[],person?.name));
-        const printedLines=selected.filter(x=>x.category===category).map(x=>({name:x.productName??"Policy",benefit:x.benefit,amount:x.amount,currency:x.currency,evidence:x.evidence??null,documentIds:coverageRows.rows.filter(r=>r.policy_key===x.policyKey&&normalizeCoverageCategory(r.category)===category).map(r=>r.policy_id)}));
+        const printedLines=selected.filter(x=>x.category===category&&!benefitOnly.has(x)).map(x=>({name:x.productName??"Policy",benefit:x.benefit,amount:x.amount,currency:x.currency,evidence:x.evidence??null,documentIds:coverageRows.rows.filter(r=>r.policy_key===x.policyKey&&normalizeCoverageCategory(r.category)===category).map(r=>r.policy_id)}));
         const lines=printedLines.filter(l=>!lineNotInForce(category,l.documentIds,person?.rows??[],person?.name,l.amount,l.currency,l.evidence));
         // Every schedule line of this kind is for cover the schedule marks not in force, and no row in force is of this kind:
         // the tile built from those lines above is taken back (TE pr725 F3: the person's only cover of a kind, lapsed, still

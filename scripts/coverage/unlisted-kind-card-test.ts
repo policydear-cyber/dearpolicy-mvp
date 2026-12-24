@@ -89,6 +89,16 @@ async function db() {
       assert.equal(list.find((x) => x.category === "Maternity"), undefined, JSON.stringify(list));
       assert.equal(list.find((x) => x.category === "Other"), undefined, JSON.stringify(list));
     });
+    const ria = await person("Ria Tan", "self");
+    const trip = await doc("TripSafe Single", [ria], "Travel", 200000, "Travel cover: trip 1 to 9 Dec 2026");
+    await query(`INSERT INTO policy_coverages(account_id,policy_id,family_member_id,category,amount,currency,product_name,source_page,evidence_text,confirmed,evidence_verified)
+      VALUES($1,$2,$3,'Medical',200000,'SGD','TripSafe Single',1,'Overseas medical: S$200,000',true,true),($1,$2,$3,'Terminal Illness',50000,'SGD','TripSafe Single',1,'Terminal illness: S$50,000',true,true)`, [ACCOUNT, trip, ria]);
+    await test("D5 CONTROL (TE2): a benefit line of a policy that has a listed tile is part of that tile, never its own card", async () => {
+      const list = await cards(ria);
+      assert.equal(list.find((x) => x.category === "Travel")?.status, "covered", JSON.stringify(list));
+      assert.equal(list.find((x) => x.category === "Medical"), undefined, JSON.stringify(list));
+      assert.equal(list.find((x) => x.category === "Terminal Illness"), undefined, JSON.stringify(list));
+    });
     await test("D4 CONTROL: Home's listed kinds are unchanged and come first", async () => {
       const list = await cards(rachel);
       assert.equal(list[0].category, "Hospitalisation");
