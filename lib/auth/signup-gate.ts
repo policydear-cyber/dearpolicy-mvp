@@ -148,10 +148,24 @@ export async function householdGate(
   client: Pick<ScopedDbClient, "query"> | null,
   env: Record<string, string | undefined> = process.env,
 ): Promise<"ok" | "not_invited" | "unproven"> {
-  if ((await effectiveSignupMode(client, env)).mode === "open") return "ok";
+  return (await householdDecision(email, proven, client, env)).gate;
+}
+
+/**
+ * The gate's answer together with the mode it decided under, so a caller that must do more in invite mode (the
+ * first-proof password reset, secureFirstProof) follows the very same decision, stored switch included.
+ */
+export async function householdDecision(
+  email: string | null | undefined,
+  proven: boolean,
+  client: Pick<ScopedDbClient, "query"> | null,
+  env: Record<string, string | undefined> = process.env,
+): Promise<{ gate: "ok" | "not_invited" | "unproven"; mode: SignupMode }> {
+  const { mode } = await effectiveSignupMode(client, env);
+  if (mode === "open") return { gate: "ok", mode };
   const invited = await isInvited(email, client, env);
-  if (!invited) return "not_invited";
-  return proven === true ? "ok" : "unproven";
+  if (!invited) return { gate: "not_invited", mode };
+  return { gate: proven === true ? "ok" : "unproven", mode };
 }
 
 async function isInvited(email: string | null | undefined, client: Pick<ScopedDbClient, "query"> | null, env: Record<string, string | undefined>): Promise<boolean> {

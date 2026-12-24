@@ -18,12 +18,14 @@ let passed = 0;
 const failed: string[] = [];
 const t = async (name: string, fn: () => Promise<void> | void) => { try { await fn(); passed++; console.log("  ok  " + name); } catch (e) { failed.push(name); console.error("  FAIL " + name + ": " + (e instanceof Error ? e.message.split("\n")[0] : String(e))); } };
 
-type Db = { member?: string; invitation?: boolean; invitationError?: boolean };
+type Db = { member?: string; invitation?: boolean; invitationError?: boolean; stored?: "open" | "invite" };
 function fakePool(db: Db) {
   const log: string[] = [];
   const client = {
     async query(text: string, params: unknown[] = []) {
       log.push(text.trim().split(/\s+/).slice(0, 4).join(" "));
+      if (/to_regclass\('public\.site_settings'\)/.test(text)) return { rows: [{ present: db.stored != null }] };
+      if (/from site_settings/.test(text)) return { rows: db.stored ? [{ value: db.stored }] : [] };
       if (/from household_members/.test(text)) return { rows: db.member ? [{ household_id: db.member }] : [] };
       if (/from household_invitations/.test(text)) {
         if (db.invitationError) throw new Error("relation is not reachable");
@@ -138,6 +140,23 @@ async function main() {
     assert.equal(auth.signIn("victim.tan@family-lim.sg", "squatter-password"), null, "the squatter's password no longer signs in");
     assert.equal(auth.valid(owner), true, "the owner stays signed in, to set their own password");
   });
+  await t("the first-proof reset follows the gate's decision: a switch stored as invite secures the account even with Vercel open", async () => {
+    for (const [env, stored, runs] of [[undefined, "invite", true], ["invite", "open", false], ["invite", undefined, true], [undefined, undefined, false]] as const) {
+      setEnv(env, "victim.tan@family-lim.sg");
+      const auth = fakeAuth();
+      const squatter = auth.signUp("victim.tan@family-lim.sg", "squatter-password");
+      const owner = auth.linkSession("victim.tan@family-lim.sg");
+      const f = fakePool({ stored });
+      let ran = false;
+      await ensureDefaultHousehold(auth.userId("victim.tan@family-lim.sg"), "Tan household", f.pool as never, {
+        email: "victim.tan@family-lim.sg", emailProven: true, beforeInviteOnlyCreate: async () => { ran = true; await secureFirstProof(auth.on(owner)); },
+      });
+      const label = `Vercel ${env ?? "unset"}, stored ${stored ?? "none"}`;
+      assert.ok(f.created(), label + ": household made");
+      assert.equal(ran, runs, label);
+      assert.equal(auth.valid(squatter), !runs, label + (runs ? ": squatter signed out" : ": open mode leaves sessions alone"));
+    }
+  });
   await t("fails closed: if the old password cannot be replaced or other sessions cannot be signed out, no household is made", async () => {
     setEnv("invite", "victim.tan@family-lim.sg");
     for (const broken of ["updateUser", "signOut", "throws"] as const) {
@@ -161,7 +180,8 @@ async function main() {
     // any-browser emailed link (app/api/auth/confirm). Same checks, on the shared file, plus: both routes use it.
     const callback = readFileSync("lib/auth/finish-email-link.ts", "utf8");
     assert.match(callback, /emailProven: true/);
-    assert.match(callback, /beforeCreate: inviteOnly \? async \(\) => \{ await secureFirstProof\(auth\); made = true; \}/);
+    assert.match(callback, /beforeInviteOnlyCreate: async \(\) => \{ proofTried = true; await secureFirstProof\(auth\); made = true; \}/);
+    assert.doesNotMatch(callback, /signupMode\(\)/, "the proof step follows the gate's own decision, not only the Vercel setting");
     assert.match(callback, /if \(made\) return "\/update-password/, "the owner sets their own password next");
     for (const f of ["app/api/auth/callback/route.ts", "app/api/auth/confirm/route.ts"]) {
       assert.match(readFileSync(f, "utf8"), /await finishEmailLink\(supabase\.auth, data\.user, /, f + " proves the address only after the auth service accepted the link");

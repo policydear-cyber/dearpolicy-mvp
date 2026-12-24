@@ -71,6 +71,7 @@ test("the first switch creates the table (as the sql file, service-only); the st
   assert.equal(row.status, "Invite only");
   assert.deepEqual(row.control, { kind: "signup", mode: "invite" });
   assert.doesNotMatch(row.change, /Until you use it/, "once switched here, the page no longer says Vercel decides");
+  assert.match(row.change, /DEARPOLICY_SIGNUP_MODE is ignored/, "and says the Vercel setting no longer counts");
 
   assert.deepEqual(await S.setSignupMode("open", ADMIN), { ok: true, message: "Sign-up is now open to anyone." });
   assert.deepEqual(await effectiveSignupMode(c, INVITE), { mode: "open", source: "admin" }, "stored open wins over an invite Vercel setting");

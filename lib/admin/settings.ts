@@ -76,7 +76,7 @@ export function siteSettings(env: Env = process.env, signup?: { mode: SignupMode
             ? "Only invited email addresses can create an account. People already in a household are not affected."
             : "Anyone with an email address can create an account and upload documents.",
           change: (mode === "invite" ? "Use the switch below. It takes effect at once, with no redeploy." : "Use the switch below. It takes effect at once, with no redeploy. Invite people on the Invites page first.")
-            + (setHere ? "" : " Until you use it, the Vercel setting DEARPOLICY_SIGNUP_MODE decides."),
+            + (setHere ? " The Vercel setting DEARPOLICY_SIGNUP_MODE is ignored now that this switch has been used." : " Until you use it, the Vercel setting DEARPOLICY_SIGNUP_MODE decides."),
           settings: ["DEARPOLICY_SIGNUP_MODE"], control: { kind: "signup", mode },
         },
         {
