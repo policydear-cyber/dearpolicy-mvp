@@ -104,6 +104,26 @@ test("without the table, the gate runs no failing statement inside the household
   assert.equal(seen.some((t) => /from signup_invites/.test(t)), false, "the table is never queried when it isn't there");
 });
 
+test("inviting needs no database step: the first invite creates the table, matching sql/signup-invites.sql", async () => {
+  const db = await database();
+  const I = await import("@/lib/admin/invites");
+  const strip = (sql: string) => sql.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n").replace(/\s+/g, " ").trim();
+  assert.equal(strip(I.SIGNUP_INVITES_DDL), strip(readFileSync("sql/signup-invites.sql", "utf8")), "the code's DDL is the migration file's");
+  await db.exec("DROP TABLE signup_invites");
+  const before = await I.readInvites({});
+  assert.equal(before.stored, false, "a page view doesn't create it");
+  assert.equal((await db.query<{ p: boolean }>("SELECT to_regclass('public.signup_invites') IS NOT NULL AS p")).rows[0].p, false);
+  const many = Array.from({ length: 1500 }, (_, i) => `guest${i}@example.com`).join("\n");
+  assert.deepEqual(await I.addInvites(many, ADMIN), { ok: true, message: "1500 invited." }, "a long pasted list, one per line, all in one go");
+  const after = await I.readInvites({});
+  assert.equal(after.stored, true);
+  assert.equal(after.activeTotal, 1500, "the count is every invite, not just the rows shown");
+  assert.equal(after.invites.length, 1000, "the page shows the newest 1,000");
+  const rls = (await db.query<{ r: boolean }>("SELECT relrowsecurity AS r FROM pg_class WHERE relname = 'signup_invites'")).rows[0];
+  assert.equal(rls.r, true, "created service-only, RLS on");
+  assert.equal((await I.addInvites(Array.from({ length: I.MAX_PER_PASTE + 1 }, (_, i) => `x${i}@example.com`).join(","), ADMIN)).ok, false, "one paste is capped; the list is not");
+});
+
 test("only admins can change the list: the server actions check the allow-list themselves", () => {
   const src = readFileSync("app/admin/invites/actions.ts", "utf8");
   assert.match(src, /^"use server";/);

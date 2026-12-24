@@ -7,11 +7,13 @@
  * only, never the address.
  */
 import { randomUUID } from "node:crypto";
-import { query } from "@/lib/db/client";
+import { pool, query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { invitedEntries, isPublicMailDomain, signupMode, type SignupMode } from "@/lib/auth/signup-gate";
 import { pseudonymizeId, recordEvent } from "@/lib/telemetry";
 import type { AdminUser } from "@/lib/admin/access";
+
+export const MAX_PER_PASTE = 2000;
 
 export type StoredInvite = {
   entry: string;
@@ -28,9 +30,11 @@ export type InvitesView = {
   mode: SignupMode;
   /** Entries in DEARPOLICY_INVITED_EMAILS (Vercel). Shown read-only. */
   vercelEntries: string[];
-  /** False until sql/signup-invites.sql is applied. */
+  /** False until the first invite is added (that creates the table). */
   stored: boolean;
+  /** Newest 1,000 entries for the page; activeTotal counts every current invite. */
   invites: StoredInvite[];
+  activeTotal: number;
 };
 
 /** "Person@Example.com " -> "person@example.com"; "@Example.com" -> "@example.com"; anything else -> null. */
@@ -38,6 +42,41 @@ export function normaliseInviteEntry(raw: unknown): string | null {
   const e = String(raw ?? "").trim().toLowerCase();
   if (e.length > 254) return null;
   return /^([^\s@,;]+)?@[^\s@,;]+\.[^\s@,;]+$/.test(e) ? e : null;
+}
+
+/**
+ * The invite list's table, as sql/signup-invites.sql (scripts/admin/invites-test.ts checks the two match). The first
+ * invite an admin adds creates it, so inviting needs no database step from anyone; a page view never does (it only
+ * reads). Additive and idempotent, under an advisory lock, the way lib/ai/ledger.ts sets up model_usage.
+ */
+export const SIGNUP_INVITES_DDL = `CREATE TABLE IF NOT EXISTS signup_invites (
+  entry text PRIMARY KEY CHECK (entry = lower(entry) AND entry ~ '^([^\\s@,;]+)?@[^\\s@,;]+\\.[^\\s@,;]+$'),
+  added_at timestamptz NOT NULL DEFAULT now(),
+  added_by_ref text,
+  removed_at timestamptz
+);
+ALTER TABLE signup_invites ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS signup_invites_no_client_access ON signup_invites;
+CREATE POLICY signup_invites_no_client_access ON signup_invites FOR ALL TO PUBLIC USING (false) WITH CHECK (false);
+REVOKE ALL ON signup_invites FROM PUBLIC;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN EXECUTE 'REVOKE ALL ON signup_invites FROM anon'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN EXECUTE 'REVOKE ALL ON signup_invites FROM authenticated'; END IF;
+END $$;`;
+
+async function ensureInviteTable(): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(73499407)");
+    await client.query(SIGNUP_INVITES_DDL);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 async function tablePresent(): Promise<boolean> {
@@ -51,9 +90,11 @@ async function authUsersPresent(): Promise<boolean> {
 }
 
 export async function readInvites(env: Record<string, string | undefined> = process.env): Promise<InvitesView> {
-  const view: InvitesView = { mode: signupMode(env), vercelEntries: invitedEntries(env), stored: false, invites: [] };
+  const view: InvitesView = { mode: signupMode(env), vercelEntries: invitedEntries(env), stored: false, invites: [], activeTotal: 0 };
   if (!(await tablePresent())) return view;
   view.stored = true;
+  const total = await query<{ n: string }>(`SELECT count(*)::text AS n FROM signup_invites WHERE removed_at IS NULL`);
+  view.activeTotal = Number(total.rows[0]?.n ?? 0);
   const auth = await authUsersPresent();
   const { rows } = await query<{ entry: string; added_at: string; removed_at: string | null; accounts: string | null; household_id: string | null }>(
     `SELECT i.entry, i.added_at::text AS added_at, i.removed_at::text AS removed_at,
@@ -76,21 +117,20 @@ export type InviteChange = { ok: true; message: string } | { ok: false; reason: 
 export async function addInvites(raw: string, admin: AdminUser): Promise<InviteChange> {
   const parts = String(raw ?? "").split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
   if (!parts.length) return { ok: false, reason: "Type an email address." };
-  if (parts.length > 100) return { ok: false, reason: "Add up to 100 at a time." };
+  // No limit on how many people can be invited; one paste is capped only so a single request stays small.
+  if (parts.length > MAX_PER_PASTE) return { ok: false, reason: `Paste up to ${MAX_PER_PASTE.toLocaleString()} addresses at a time, then add the rest.` };
   const entries = parts.map(normaliseInviteEntry);
   const bad = parts.filter((_, i) => !entries[i]);
   if (bad.length) return { ok: false, reason: `Not an email address: ${bad.slice(0, 3).join(", ")}${bad.length > 3 ? "…" : ""}` };
   const open = (entries as string[]).filter((e) => e.startsWith("@") && isPublicMailDomain(e));
   if (open.length) return { ok: false, reason: `${open[0]} is a public email service, so inviting it would let anyone in. Invite the person’s full address instead.` };
-  if (!(await tablePresent().catch(() => false))) return { ok: false, reason: "The invite list isn’t set up in the database yet." };
   const unique = [...new Set(entries as string[])];
   try {
-    for (const e of unique) {
-      await query(
-        `INSERT INTO signup_invites(entry, added_by_ref) VALUES ($1, $2)
-         ON CONFLICT (entry) DO UPDATE SET removed_at = NULL, added_at = CASE WHEN signup_invites.removed_at IS NULL THEN signup_invites.added_at ELSE now() END, added_by_ref = EXCLUDED.added_by_ref`,
-        [e, pseudonymizeId(admin.id)]);
-    }
+    if (!(await tablePresent())) await ensureInviteTable();
+    await query(
+      `INSERT INTO signup_invites(entry, added_by_ref) SELECT e, $2 FROM unnest($1::text[]) AS e
+       ON CONFLICT (entry) DO UPDATE SET removed_at = NULL, added_at = CASE WHEN signup_invites.removed_at IS NULL THEN signup_invites.added_at ELSE now() END, added_by_ref = EXCLUDED.added_by_ref`,
+      [unique, pseudonymizeId(admin.id)]);
   } catch {
     await audit(admin, "add_invite", "failed", unique.length);
     return { ok: false, reason: "Couldn’t save just now. Try again." };
