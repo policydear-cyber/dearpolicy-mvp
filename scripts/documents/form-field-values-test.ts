@@ -209,7 +209,7 @@ async function main() {
     const own = formFieldItems([under])[0].stored[5];
     assert.equal(formFieldItems([under], [{ x: 100, y: 500, w: 20, text: "L000" }, { x: 100, y: 490, w: 20, text: "L001" }])[0].stored[5], own);
     // Where the page's rows put another row's words on the value's own line, the value starts clear of them.
-    const clear = formFieldItems([under], [{ x: 100, y: own + 1, w: 20, text: "L001" }])[0];
+    const clear = formFieldItems([under], [{ x: 100, y: 490.5, w: 20, text: "L001" }])[0];
     assert.ok(clear.stored[4] >= 100 + 20 + 8, "never read as one token with the words printed there");
     // A line through the box comes before one just under its foot.
     const tight = { subtype: "Widget", fieldType: "Tx", fieldValue: "100000.50", rect: [100, 500, 300, 508] };
