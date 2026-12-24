@@ -750,6 +750,8 @@ jobs:
         run: npm run security:deterministic-model-guard-test
       - name: "Synthetic wordings carry the stand-in's benefit catalogue answer, so browser cards never race a failed benefit read"
         run: npm run ai:synthetic-catalog-test
+      - name: Deterministic stand-in answers the ledger reading prompt only for a synthetic page that carries its answer
+        run: npm run ai:synthetic-ledger-test
 
       - name: Indicative estimate only after reviewer decision; currencies separate; stale answers invalidated
         run: npm run claims:indicative-estimate-test

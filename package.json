@@ -434,6 +434,7 @@
     "security:live-chat-monetary-boundary-test": "node --import tsx scripts/live-chat-monetary-boundary-regressions.ts",
     "security:deterministic-model-guard-test": "node --import tsx scripts/deterministic-model-guard-regressions.ts",
     "ai:synthetic-catalog-test": "node --import tsx scripts/ai/synthetic-catalog-test.ts",
+    "ai:synthetic-ledger-test": "node --import tsx scripts/ai/synthetic-ledger-test.ts",
     "claims:indicative-estimate-test": "node --import tsx scripts/indicative-estimate-regressions.ts",
     "claims:fact-finding-test": "node --import tsx scripts/fact-finding-regressions.ts",
     "claims:injury-facts-test": "node --import tsx scripts/chat-injury-facts-regressions.ts",
