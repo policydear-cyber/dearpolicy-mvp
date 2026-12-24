@@ -63,6 +63,15 @@ async function main() {
     const statedSgd = await household("Test household bare dollar, recorded SGD beside US$", "SGD", "Example Term Life\nPolicy no. EL-5005\nMonthly premium: $85.00\nOverseas emergency treatment: covered up to US$50,000.", 1, "SGD");
     const splitPages = await household("Test household bare dollar, currency on another page", "USD", ["Example Term Life\nPolicy no. EL-5005\nSum insured S$200,000", "Payment schedule\nMonthly premium: $85.00"], 2);
 
+    // TE2 round 120 #3: a sum assured written out in words ("TEN THOUSAND DOLLARS") names no kind of dollar, and the reader
+    // left the premium's currency empty: it is the household's.
+    const words = await household("Test household bare dollar, amount in words", "SGD", "POLICY SCHEDULE\nPOLICY NO. EL-5005\nSUM ASSURED: $10,000 (TEN THOUSAND DOLLARS)\nANNUAL PREMIUM: $85.00", 1, null as unknown as string);
+    await test("W1 an amount in words beside a bare '$', no currency on the record, S$ household: counted in SGD from the settings", async () => {
+      const s = await summarisePremiums(words.id, words.member);
+      assert.equal(s.items[0]?.currency, "SGD", JSON.stringify(s.items[0]));
+      assert.equal(s.items[0]?.detail, "Currency from your account settings");
+      assert.equal(s.note, null, "nothing is listed as not counted: " + s.note);
+    });
     await test("a bare '$' premium in a US$ household is counted in USD, and says the currency is from the settings", async () => {
       const s = await summarisePremiums(us.id, us.member);
       assert.equal(Math.round(s.annual), 85 * 12);

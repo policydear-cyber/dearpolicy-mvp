@@ -5,7 +5,7 @@
  * when two documents on file disagree (a third does not settle it), or when it is a short one-off period, which is not
  * a recurring cost. Pure: no imports, no amounts.
  */
-export type LeftOutWhy = "not_current" | "maybe_counted" | "two_documents" | "unclear" | "unread" | "unread_old" | "employer_paid" | "lapsed" | "paid_up";
+export type LeftOutWhy = "not_current" | "maybe_counted" | "two_documents" | "unclear" | "unread" | "unread_old" | "employer_paid" | "lapsed" | "paid_up" | "premium_age" | "cancelled";
 const UPLOAD_HELPS: ReadonlySet<LeftOutWhy> = new Set(["not_current", "unclear", "unread", "unread_old"]);
 export function uploadCanHelp(missing: number, unclear: number, tableLeftOut: readonly { why: LeftOutWhy }[]): boolean {
   return missing > 0 || unclear > 0 || tableLeftOut.some((x) => UPLOAD_HELPS.has(x.why));

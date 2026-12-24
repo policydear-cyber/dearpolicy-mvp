@@ -27,8 +27,8 @@ t("nothing for no label, an unlabelled mention, two different owners, or not a n
   assert.equal(printedPolicyOwner(["Policy Owner: Sam"]), null, "one word is not a full name");
 });
 t("paid by: only another family member, exactly by name", () => {
-  assert.equal(paidByName("sam reed", family, "k"), "Sam", "preferred name");
-  assert.equal(paidByName("lee reed", family, "k"), "Lee Reed", "empty preferred name: full name");
+  assert.equal(paidByName("sam reed", family, "k"), "Sam Reed", "the full name Premiums uses everywhere else, not the preferred name (TE2 round 127 #4)");
+  assert.equal(paidByName("lee reed", family, "k"), "Lee Reed", "full name");
   assert.equal(paidByName("ava reed", family, "k"), null, "the insured person themselves");
   assert.equal(paidByName("sam reede", family, "k"), null, "not exactly a family name");
   assert.equal(paidByName("acme pte ltd", family, "k"), null, "a company");
@@ -40,6 +40,14 @@ t("an owner is not said to pay: only a Payer or Payor label says \"Paid by\" (La
   assert.deepEqual(printedOwnerOrPayer(["Proposer: Sam Reed"]), { name: "sam reed", payer: false });
   assert.deepEqual(printedOwnerOrPayer(["Payer: Sam Reed (Father)"]), { name: "sam reed", payer: true });
   assert.deepEqual(printedOwnerOrPayer(["Name of Payor: Sam Reed"]), { name: "sam reed", payer: true });
+  // TE2 round 120 #5: a policyholder labelled as the payer in brackets pays it.
+  assert.deepEqual(printedOwnerOrPayer(["Policyholder (payer): Sam Reed"]), { name: "sam reed", payer: true });
+  assert.deepEqual(printedOwnerOrPayer(["Policy Owner (Payor): Sam Reed"]), { name: "sam reed", payer: true });
+  assert.equal(printedOwnerOrPayer(["Policyholder (spouse): Sam Reed"]), null, "only a payer in brackets is read");
+  // TE2 round 122 #2: one label naming the owner and the payer.
+  assert.deepEqual(printedOwnerOrPayer(["Policyowner and payer: Sam Reed"]), { name: "sam reed", payer: true });
+  assert.deepEqual(printedOwnerOrPayer(["Policy Owner & Payor: Sam Reed"]), { name: "sam reed", payer: true });
+  assert.equal(printedOwnerOrPayer(["Policyowner and spouse: Sam Reed"]), null, "only \"and payer\" joins the label");
   assert.deepEqual(printedOwnerOrPayer(["Policy Owner: Sam Reed", "Payer: SAM REED"]), { name: "sam reed", payer: true }, "same person printed as both");
   assert.equal(printedOwnerOrPayer(["Policy Owner: Sam Reed", "Payer: Lee Reed"]), null, "owner and a different payer: no guess");
   assert.equal(ownerLine("Sam", false), "Policy owner: Sam");

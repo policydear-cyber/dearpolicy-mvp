@@ -26,6 +26,25 @@ export function normalizePersonName(value: string) {
     .join(" ");
 }
 
+/** A cover line's category, from the reader's category and the line's own printed words (its evidence and notes, never
+ * the product's name): a benefit the line itself ties to an accident ("Accident medical expenses: up to S$3,000 per
+ * accident", "Outpatient treatment following an accident", "Dental treatment due to accident") is personal accident
+ * cover, never Outpatient, which Home reads as GP and clinic visits for illness (TE2 round 110 #1 and on #1289). Where the
+ * care is given (a clinic, a GP, A&E) does not change that; any word of illness does ("for illness or accident",
+ * "injury or disease"), and a line with no accident tie keeps the reader's category (Critic on #1289: a real outpatient
+ * benefit, or a plan merely named "Accident...", is never moved). "Accident and emergency" names a department, not a tie. */
+const ACCIDENT_TIED = /\bper\s+accident\b|\baccident(?:al)?\s+medical\b|\b(?:resulting\s+from|caused\s+by|arising\s+(?:out\s+)?(?:of|from)|due\s+to|following)\s+(?:an?\s+|the\s+)?(?:accident(?:al)?(?:\s+injur(?:y|ies))?|injur(?:y|ies))\b/i;
+const A_AND_E = /\baccident\s*(?:and|&)\s*emergency\b/gi;
+const ILLNESS = /\b(?:illness(?:es)?|sickness|sick|disease|medical\s+conditions?|ailments?|maternity|pregnan\w*|mental|psychiatr\w*|vaccin\w*|screening|health\s+checks?)\b/i;
+/** The accident joined to another cause ("injury or flu", "an accident or infection", "flu or injury"): the line may pay for
+ * that cause too, so it stays where the reader put it (Critic on #1289; fail-safe: the line is still shown, under Outpatient). */
+const OTHER_CAUSE = /\b(?:accident(?:al)?(?:\s+injur(?:y|ies))?|injur(?:y|ies))\s*(?:or|and|\/|&)\s*(?!(?:an?\s+|the\s+)?(?:accident|injur))\w|\b(?!(?:accident|injur|an?|the)\b)\w+\s*(?:or|\/)\s*(?:an?\s+|the\s+)?(?:accident|injur)/i;
+export function lineCoverageCategory(category: string, ...lineTexts: (string | null | undefined)[]) {
+  const c = normalizeCoverageCategory(category);
+  if (c !== "Outpatient") return c;
+  const t = lineTexts.filter(Boolean).join(" ").replace(A_AND_E, "A&E");
+  return ACCIDENT_TIED.test(t) && !ILLNESS.test(t) && !OTHER_CAUSE.test(t) ? "Personal Accident" : c;
+}
 export function normalizeCoverageCategory(value: string) {
   const v = value.toLowerCase();
   if (/hospital.*cash|daily.*hospital.*cash|cash.*hospital/.test(v)) return "Hospital Cash";

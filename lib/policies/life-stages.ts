@@ -60,7 +60,11 @@ export type LifeStage = {
 export type LifeStages = { age: number | null; policies: LifePolicy[];
   /** Policies printed for one period of a year or less: their end is a renewal, not a stage, so they are not placed in the
    * stages (TE2 round 62 #2: "cover ends", then a stage of "None", for a yearly health plan). Their own card keeps the date. */
-  periodOnly: string[]; /** Policies that print no date, term or value at all: named once, never drawn or repeated in every stage. */ noDates: string[]; stages: LifeStage[]; renewalDue: string[]; notRenewed: string[] };
+  periodOnly: string[]; /** Policies that print no date, term or value at all: named once, never drawn or repeated in every stage. */ noDates: string[]; stages: LifeStage[]; renewalDue: string[]; notRenewed: string[];
+  /** Ended or matured, as the insurer's own page says (printed-ended.ts): not shown, named once. */ ended?: { name: string; matured: boolean }[];
+  /** Of renewalDue and notRenewed, the one-off covers (a single trip) and plans past their printed maturity date: never
+   * asked "Renewed?" (TE2 round 101 #3, round 107 #3). */
+  oneOff: string[] };
 
 const isoOf = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
 /** Whole years from a date of birth to a day, or null with no date of birth. */
@@ -97,7 +101,7 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
   const born = dayOf(input.dateOfBirth);
   const at = (day: number) => ({ on: isoOf(day), onText: dayText(day), age: ageOn(born, day) });
   const docOfCover = new Map(input.covers.map((c) => [c.coverKey, c.documentId]));
-  const shown = input.dates.filter((p) => p.state !== "not_renewed" && p.state !== "renewal_due");
+  const shown = input.dates.filter((p) => p.state !== "not_renewed" && p.state !== "renewal_due" && p.state !== "ended");
   const all: LifePolicy[] = shown.map((p) => {
     const docs = new Set(p.documentIds);
     const covers = input.covers.filter((c) => docs.has(c.documentId));
@@ -159,5 +163,8 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
   });
   return { age: ageOn(born, input.today), policies, periodOnly, noDates, stages,
     renewalDue: input.dates.filter((p) => p.state === "renewal_due").map((p) => p.name),
-    notRenewed: input.dates.filter((p) => p.state === "not_renewed").map((p) => p.name) };
+    notRenewed: input.dates.filter((p) => p.state === "not_renewed").map((p) => p.name),
+    /** Ended or matured, as the insurer's own page says (printed-ended.ts): not shown, and named once. */
+    ended: input.dates.filter((p) => p.state === "ended").map((p) => ({ name: p.name, matured: !!p.endedPrinted?.matured })),
+    oneOff: input.dates.filter((p) => (p.state === "renewal_due" || p.state === "not_renewed") && (p.shortTerm || p.maturesOnEnd)).map((p) => p.name) };
 }

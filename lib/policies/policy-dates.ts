@@ -62,7 +62,9 @@ export type PaymentRecord = { policy_id: string | null; source_document_id: stri
 
 /** not_renewed: the household said it did not renew the policy after its printed end date (lib/policies/not-renewed.ts):
  * their own statement, shown as theirs, and taken back with Undo. */
-export type PolicyDateState = "until" | "ends_soon" | "renewal_due" | "renewed" | "no_date" | "not_renewed";
+/** ended: after its printed end date, the insurer's own page on file says the policy has ended or matured
+ * (printed-ended.ts printedPolicyEnd): quoted as printed, never the household's word, and with nothing to undo. */
+export type PolicyDateState = "until" | "ends_soon" | "renewal_due" | "renewed" | "no_date" | "not_renewed" | "ended";
 export type PolicyDate = {
   key: string; name: string; insurer: string | null; state: PolicyDateState;
   /** The policy's own documents (its schedule, certificate or newer copies). */
@@ -83,6 +85,8 @@ export type PolicyDate = {
   /** A policy printing no end date whose one document is a copy stopping short of its own printed "Page x of N"
    * (premium-page-missing.ts partialCopy): the date may be on a page not on file, so it is never "not printed" (TE2 round 93 #5). */
   pagesOnFile?: { have: number[]; total: number };
+  /** State "ended": the sentences the insurer's page prints, and whether they say it matured (TE2 round 107 #2). */
+  endedPrinted?: { sentences: string[]; matured: boolean; cancelled?: boolean; documentId: string };
   /** Days from today to endsOn (negative once it has passed). */
   daysLeft: number | null;
   startedOn: string | null;
@@ -275,7 +279,7 @@ export function policyDates(contract: DatedContract, covers: DatedCover[], payme
 /** The household's list: policies needing proof of renewal first, then the soonest end, then those printing no date, then
  * those the household said it did not renew. */
 export function householdPolicyDates(contracts: DatedContract[], covers: DatedCover[], payments: PaymentRecord[], today: number, notRenewed?: ReadonlySet<string>): PolicyDate[] {
-  const rank: Record<PolicyDateState, number> = { renewal_due: 0, ends_soon: 1, until: 2, renewed: 2, no_date: 3, not_renewed: 4 };
+  const rank: Record<PolicyDateState, number> = { renewal_due: 0, ends_soon: 1, until: 2, renewed: 2, no_date: 3, not_renewed: 4, ended: 4 };
   return contracts.map((c) => policyDates(c, covers, payments, today, notRenewed))
     .sort((a, b) => rank[a.state] - rank[b.state] || (a.endsOn ?? "9999").localeCompare(b.endsOn ?? "9999") || a.name.localeCompare(b.name));
 }

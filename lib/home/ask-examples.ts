@@ -24,9 +24,13 @@ const BY_KIND: Record<string, Ask> = {
 };
 const ANY_COVER: Ask = ["What does my cover pay for?", (w) => `What does ${w}’s cover pay for?`];
 
-export function askExamples(name: string | null | undefined, viewerIsPerson: boolean, kinds: string[] = []): string[] {
+/** Kinds never offered as an example for someone under 18 by their date of birth: a parent opening a 12-year-old's Home
+ * is not helped by "What does Ethan's cover pay on death?" (TE2 round 132 #2). With no date of birth, nothing is held back. */
+const NOT_FOR_A_CHILD = new Set(["Death", "Total Permanent Disability"]);
+
+export function askExamples(name: string | null | undefined, viewerIsPerson: boolean, kinds: string[] = [], under18 = false): string[] {
   const who = (name ?? "").trim();
-  const held = [...new Map(kinds.map((k) => BY_KIND[k]).filter((a): a is Ask => !!a).map((a) => [a[0], a] as const)).values()];
+  const held = [...new Map(kinds.filter((k) => !(under18 && NOT_FOR_A_CHILD.has(k))).map((k) => BY_KIND[k]).filter((a): a is Ask => !!a).map((a) => [a[0], a] as const)).values()];
   const asks = held.length ? held.slice(0, 3) : [ANY_COVER];
   return asks.map(([me, them]) => (!who || viewerIsPerson ? me : them(who)));
 }

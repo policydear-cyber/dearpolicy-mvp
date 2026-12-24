@@ -5,6 +5,7 @@ import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-
 import { isPolicyProcessingAllowed } from "@/lib/policies/quarantine/store";
 import { createPolicyFileSignedUrl, readPolicyFile } from "@/lib/storage";
 import { sniffFileFormat } from "@/lib/documents/formats";
+import { earlierScheduleSql } from "@/lib/policies/earlier-schedules";
 
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -25,7 +26,8 @@ export const ROUTE_AUTH = "household-member" as const;
  * Responses are private, no-store and never sniffed. As with claim evidence
  * (app/api/claims/evidence/[id]/file), a link already issued stays valid until
  * its own short expiry; a new one is never issued for a deleted, superseded or
- * uncleared document. */
+ * uncleared document. The one superseded kind it opens is last year's schedule of a renewed policy, which Documents lists
+ * apart for reference (lib/policies/earlier-schedules.ts). */
 const PREVIEW_MAX_PX = 2000;
 /** sharp refuses larger images before decoding them (about a 50-megapixel photo). */
 const PREVIEW_MAX_INPUT_PIXELS = 50_000_000;
@@ -54,7 +56,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (!isUuid(id)) return json({ error: "Document not found." }, 404);
     const found = await query<{ original_filename: string; storage_key: string; quarantine_status: string | null }>(
       `SELECT original_filename,storage_key,quarantine_status FROM policies
-        WHERE id=$1 AND account_id=$2 AND superseded_at IS NULL AND ${activePredicate()}`,
+        WHERE id=$1 AND account_id=$2 AND ${activePredicate()} AND (superseded_at IS NULL OR ${earlierScheduleSql("policies")})`,
       [id, ctx.householdId],
     );
     const doc = found.rows[0];

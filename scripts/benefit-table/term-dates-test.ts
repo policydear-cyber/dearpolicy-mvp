@@ -31,6 +31,12 @@ test("a premium end date on a labelled line of the page is kept; on an unlabelle
   assert.deepEqual(termDates({ premiumEndDate: "01/03/2026" }, q, page), {}, "the issue date line names no premium");
   assert.deepEqual(termDates({ maturityDate: "01/03/2036" }, q, page), {}, "the premium line is no maturity line");
 });
+test("a maturity line that says there is none gives no maturity date (Critic on #1260)", () => {
+  const q = "Plan: Harbourline Term 80";
+  for (const line of ["No maturity benefit is payable on 27 Jun 2112", "Maturity value: not applicable. Cover ends 27 Jun 2112", "Maturity benefit: nil on 27 Jun 2112", "There is no maturity; cover expires 27 Jun 2112"])
+    assert.deepEqual(termDates({ maturityDate: "27 Jun 2112" }, q, `${q}\n${line}`), {}, line);
+  assert.deepEqual(termDates({ maturityDate: "27 Jun 2112" }, q, `${q}\nMaturity Date: 27 Jun 2112`), { maturityDate: "27 Jun 2112" });
+});
 test("a premium term only in its own printed words; a made-up term is dropped", () => {
   const page = "Premium Term: To Age 65\nPolicy Term: 30 years";
   assert.deepEqual(termDates({ premiumTerm: "To Age 65" }, "x", page), { premiumTerm: "To Age 65" });

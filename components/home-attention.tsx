@@ -8,15 +8,16 @@ import { useCanManageHousehold } from "@/components/household-role";
 import { documentCardTitle } from "@/lib/policies/document-name";
 import { waitsForPassword } from "@/lib/documents/upload-problems";
 import { INCOMPLETE_PDF_MESSAGE } from "@/lib/documents/processing-errors";
+import { failedDocumentAdvice } from "@/lib/documents/failure-advice";
 import { askExamples, askWhose } from "@/lib/home/ask-examples";
 import { documentTodoHere, householdTodosHere } from "@/lib/home/unclaimed-here";
-import { uploadedForSomeoneElse } from "@/lib/policies/uploaded-for";
+import { uploadedForName } from "@/lib/policies/uploaded-for";
 
 
 type Policy = {
   id: string; product_name: string | null; original_filename: string | null; insurer?: string | null; document_role?: string | null; policy_number?: string | null; processing_status: string; processing_error?: string | null; created_at?: string | null;
   personal_coverage_confirmed: boolean; detected_people: { name: string; matchedFamilyMemberId: string | null }[];
-  upload_choice?: string | null; linked_people?: { id: string }[];
+  upload_choice?: string | null; linked_people?: { id: string }[]; page_count?: number | null;
 };
 type Claim = { id: string; family_member_id: string; conversation_id?: string | null; event_summary: string | null; updated_at: string;
   display?: { label: string; tone: "info" | "waiting" | "ready"; requestedDocuments: string[] } | null };
@@ -30,7 +31,7 @@ function readJson<T>(key: string, fallback: T): T { try { return JSON.parse(loca
 
 /** Home's ask box: Ask DearPolicy is the main feature, so it sits beside the person's cards, never only in the menu (DC
  * 16 Nov). It opens the chat with the question and the person chosen on Home. */
-export function HomeAsk({ memberId, name, viewerIsPerson = false, kinds = [], noDocuments = false }: { memberId?: string; name?: string | null; viewerIsPerson?: boolean; kinds?: string[]; noDocuments?: boolean }) {
+export function HomeAsk({ memberId, name, viewerIsPerson = false, kinds = [], noDocuments = false, under18 = false }: { memberId?: string; name?: string | null; viewerIsPerson?: boolean; kinds?: string[]; noDocuments?: boolean; under18?: boolean }) {
   const router = useRouter();
   const [question, setQuestion] = useState("");
   function go(text: string) {
@@ -44,7 +45,7 @@ export function HomeAsk({ memberId, name, viewerIsPerson = false, kinds = [], no
   // Worded for the person shown: "I" only when that person is the one asking (lib/home/ask-examples.ts, round 20).
   // A person with no document on file gets no examples: any would ask about cover nothing shows they hold (TE2 round 49 #6:
   // "What should Ada do after a car accident?" for an 8-year-old with nothing on file).
-  const examples = noDocuments ? [] : askExamples(name, viewerIsPerson, kinds);
+  const examples = noDocuments ? [] : askExamples(name, viewerIsPerson, kinds, under18);
   return <section className="home-ask-panel" id="ask" data-testid="home-ask" aria-labelledby="home-ask-title">
     <h2 id="home-ask-title"><span className="title-icon"><Icon name="ask" /></span>Ask DearPolicy</h2>
     <p>Ask about {askWhose(name, viewerIsPerson)} cover or a claim.</p>
@@ -84,16 +85,23 @@ export function HomeAttention({ memberId, family = [] }: { memberId?: string; fa
   const failed = all.filter((p) => p.processing_status === "failed" && !waitsForPassword(p));
   // A nameless locked PDF shown on another person's Home (the one the household opens on) says whom it was uploaded for, as
   // chosen at upload, so it is not read as this person's (TE2 round 90 #4). Never a guess: only the upload's own choice.
-  const lockedFor = locked.length === 1 ? uploadedForSomeoneElse(locked[0], family, memberId) : null;
+  const lockedFor = locked.length === 1 ? uploadedForName(locked[0], family) : null;
+  // The same for a nameless document that couldn't be read: whose upload it was, so one person's Home doesn't say "your
+  // documents" for a scan uploaded for someone else (TE2 round 128 #4).
+  const failedFor = failed.length === 1 ? uploadedForName(failed[0], family) : null;
   // A member can do nothing on Documents for these: the line stays, the link does not (TE2 round 60 #5).
   if (locked.length) items.push({ key: "locked", tone: "warn", href: !canManage ? null : locked.length === 1 ? `/policies#doc-${locked[0].id}` : "/policies", action: "Open",
     title: locked.length === 1 ? (!locked[0].product_name?.trim() && !locked[0].insurer?.trim() ? `One PDF${lockedFor ? ` uploaded for ${lockedFor}` : ""} needs its password` : `“${docName(locked[0])}” needs its password`) : `${locked.length} PDFs need their passwords`,
     detail: `Answers can’t use ${locked.length === 1 ? "it" : "them"} until ${canManage ? "you enter" : "the household owner enters"} ${locked.length === 1 ? "it" : "them"} on Documents.` });
   if (failed.length) items.push({ key: "failed", tone: "warn", href: !canManage ? null : failed.length === 1 ? `/policies#doc-${failed[0].id}` : "/policies", action: "Open",
-    title: failed.length === 1 ? (!failed[0].product_name?.trim() && !failed[0].insurer?.trim() ? `One of ${canManage ? "your" : "the household’s"} documents couldn’t be read` : `“${docName(failed[0])}” couldn’t be read`) : `${failed.length} of ${canManage ? "your" : "the household’s"} documents couldn’t be read`,
+    title: failed.length === 1 ? (!failed[0].product_name?.trim() && !failed[0].insurer?.trim() ? (failedFor ? `One document uploaded for ${failedFor} couldn’t be read` : `One of ${canManage ? "your" : "the household’s"} documents couldn’t be read`) : `“${docName(failed[0])}” couldn’t be read`) : `${failed.length} of ${canManage ? "your" : "the household’s"} documents couldn’t be read`,
     // A cut-off download is fixed by downloading it again, never by a clearer copy (TE2 round 61 #6).
     detail: failed.every((p) => p.processing_error === INCOMPLETE_PDF_MESSAGE)
       ? `Answers can’t use ${failed.length === 1 ? "it" : "them"} until ${failed.length === 1 ? "it is" : "they are"} read. ${canManage ? "You can" : "The household owner can"} download ${failed.length === 1 ? "it" : "them"} again from the insurer and upload the new ${failed.length === 1 ? "copy" : "copies"}.`
+      // A damaged file or an unreadable photo: Documents offers no Read again for it, so Home never says "try again" either
+      // (TE2 round 119 #1). The same advice Documents shows decides it.
+      : failed.every((p) => failedDocumentAdvice(p.processing_error, { hasPages: !!p.page_count }).nextStep === "upload_another")
+      ? `Answers can’t use ${failed.length === 1 ? "it" : "them"} until ${failed.length === 1 ? "it is" : "they are"} read. Reading ${failed.length === 1 ? "it" : "them"} again won’t help: ${canManage ? "you can" : "the household owner can"} upload another copy.`
       : failed.length === 1
       ? `Answers can’t use it until it is read. ${canManage ? "You can" : "The household owner can"} try again or upload a clearer copy.`
       : `Answers can’t use them until they are read. ${canManage ? "You can" : "The household owner can"} try again or upload clearer copies.` });

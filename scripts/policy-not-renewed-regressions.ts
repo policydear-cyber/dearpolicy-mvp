@@ -171,6 +171,19 @@ async function main() {
     assert.notEqual(status.get("Travel"), "covered");
     assert.equal(status.get("Death"), "covered");
   });
+  await test("A5b Premiums leave the not-renewed policy's premium out of the totals; the other policy's stays (TE2 round 107 #1)", async () => {
+    const recs = await pool.query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,period_start)
+      VALUES($1,$2,$4,'Bluewater General','Bluewater Single Trip','BW-1001',1200,'SGD','annual','2025-10-05'),($1,$3,$4,'Bluewater General','Bluewater Term Life','BW-2002',980,'SGD','annual','2025-06-30') RETURNING id`, [A, trip, life, jane]);
+    try {
+      const { summarisePremiums } = await import("@/lib/policies/premium-summary");
+      const s = await summarisePremiums(A, { id: jane, display_name: "Jane Doe", preferred_name: null, relationship: "self" });
+      assert.equal(s.annual, 980, JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
+      assert.deepEqual(s.items.map((i) => i.product_name), ["Bluewater Term Life"], "the not-renewed policy is not a counted premium");
+      assert.ok(!s.missing.some((m) => /Single Trip/.test(m)) && !/Single Trip/.test(s.note ?? ""), `an ended policy is never "no premium found": ${JSON.stringify([s.missing, s.note])}`);
+    } finally {
+      await pool.query(`DELETE FROM premium_records WHERE id = ANY($1::uuid[])`, [(recs.rows as { id: string }[]).map((r) => r.id)]);
+    }
+  });
   await test("A6 the library sent to chat marks the policy's document as the household's own statement, and only that one", async () => {
     const h = await loadHousehold(A);
     const said = new Map(h.documents.map((d) => [d.policyId, d.householdSaid ?? null]));
@@ -236,6 +249,99 @@ async function main() {
     assert.deepEqual(reply.statements.map((x) => [x.personName, x.amount ? "amount" : x.kind]), [["Jane Doe", "fact"], ["John Doe", "amount"]]);
     assert.match(reply.statements[0].text, /not renewed after 7 Nov 2026 for Jane Doe, as the household told DearPolicy/);
     assert.equal((await answer(A, { member: jane, key: t.key, endsOn: t.endsOn, notRenewed: false })).status, 200);
+  });
+  await test("E1 the insurer's letter saying the policy has ended: Home shows it ended, as printed, and leaves its cover out (TE2 round 107 #2)", async () => {
+    asUser(ownerA);
+    const letter = id("f9900000", 90);
+    await pool.query(`INSERT INTO policy_coverages(policy_id,account_id,family_member_id,category,amount,currency,evidence_text,source_page,evidence_verified)
+      VALUES($1,$2,$3,'Death',80000,'SGD','Accidental death S$80,000',1,true)`, [johnPa, A, john]);
+    const before = byName((await dates(A, john)).policies, "Bluewater Family PA")!;
+    assert.equal(before.state, "renewal_due");
+    const { GET: dash } = await import("@/app/api/dashboard/route");
+    const tiles = async () => new Map(((await (await dash(req(`/api/dashboard?familyMemberId=${john}&poll=1`, "GET", A))).json()) as { coverages: { category: string; status: string }[] }).coverages.map((c) => [c.category, c.status]));
+    assert.equal((await tiles()).get("Death"), "covered", "before the letter: every policy stays in force (DC, 31 Oct)");
+    // A letter whose role and product were not stored, linked to John, printing the policy's number.
+    await pool.query(`INSERT INTO policies(id,account_id,family_member_id,policy_number,processing_status,original_filename,storage_key,file_hash,quarantine_status)
+      VALUES($1,$2,$3,'BW 3003','ready','Letter.pdf','k',$4,'scan_clean')`, [letter, A, john, "sha256:" + letter]);
+    await pool.query(`INSERT INTO policy_members(policy_id,family_member_id,account_id) VALUES($1,$2,$3)`, [letter, john, A]);
+    await pool.query(`INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)`, [A, letter,
+      "Bluewater General\nPolicy Number: BW-3003\nDear John Doe,\nWe refer to your policy above. The policy has now ended.\nNo further premiums are due and no cover continues."]);
+    try {
+      const after = byName((await dates(A, john)).policies, "Bluewater Family PA") as unknown as { state: string; endedPrinted?: { sentences: string[]; matured: boolean } };
+      assert.equal(after.state, "ended");
+      assert.deepEqual(after.endedPrinted?.sentences, ["The policy has now ended."]);
+      assert.equal(after.endedPrinted?.matured, false);
+      const { notRenewedDocumentIds } = await import("@/lib/policies/policy-dates-load");
+      assert.ok((await notRenewedDocumentIds(A, john)).has(johnPa));
+      assert.notEqual((await tiles()).get("Death"), "covered", "the ended policy's cover is not current cover");
+      // Premiums leave its premium out too, with no "I didn't renew it" answer on file (Critic on #1282/#1284).
+      const rec = await pool.query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,period_start)
+        VALUES($1,$2,$3,'Bluewater General','Bluewater Family PA','BW-3003',240,'SGD','annual','2025-10-01') RETURNING id`, [A, johnPa, john]);
+      try {
+        const { summarisePremiums } = await import("@/lib/policies/premium-summary");
+        const s = await summarisePremiums(A, { id: john, display_name: "John Doe", preferred_name: null, relationship: "spouse" }, undefined, {});
+        assert.equal(s.annual, 0, JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
+      } finally { await pool.query(`DELETE FROM premium_records WHERE id=$1`, [(rec.rows[0] as { id: string }).id]); }
+      // Jane's policies are unchanged by John's letter.
+      assert.equal(byName((await dates(A, jane)).policies, "Bluewater Term Life")?.state, "until");
+      // The household can't answer for it: it is the insurer's word.
+      assert.equal((await answer(A, { member: john, key: before.key, endsOn: before.endsOn, notRenewed: true })).status, 409);
+    } finally {
+      await pool.query(`DELETE FROM policy_pages WHERE policy_id=$1`, [letter]);
+      await pool.query(`DELETE FROM policy_members WHERE policy_id=$1`, [letter]);
+      await pool.query(`DELETE FROM policies WHERE id=$1`, [letter]);
+    }
+  });
+  await test("E2 the insurer's letter saying a policy was cancelled from the start ends it before its printed end date: Home and Premiums leave it out (TE2 round 128)", async () => {
+    asUser(ownerA);
+    const letter = id("f9900000", 91);
+    assert.equal(byName((await dates(A, jane)).policies, "Bluewater Term Life")?.state, "until", "before the letter: in force to 2061");
+    await pool.query(`INSERT INTO policies(id,account_id,family_member_id,policy_number,processing_status,original_filename,storage_key,file_hash,quarantine_status)
+      VALUES($1,$2,$3,'BW-2002','ready','Letter.pdf','k',$4,'scan_clean')`, [letter, A, jane, "sha256:" + letter]);
+    await pool.query(`INSERT INTO policy_members(policy_id,family_member_id,account_id) VALUES($1,$2,$3)`, [letter, jane, A]);
+    await pool.query(`INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)`, [A, letter,
+      "Bluewater General\nPolicy Number: BW-2002\nDear Jane Doe,\nYour policy was cancelled from the start on 05/12/2026 and is not in force. We have refunded the premium."]);
+    const rec = await pool.query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,period_start)
+      VALUES($1,$2,$3,'Bluewater General','Bluewater Term Life','BW-2002',980,'SGD','annual','2025-06-30') RETURNING id`, [A, life, jane]);
+    try {
+      const after = byName((await dates(A, jane)).policies, "Bluewater Term Life") as unknown as { state: string; endedPrinted?: { sentences: string[]; cancelled?: boolean } };
+      assert.equal(after.state, "ended", JSON.stringify(after));
+      assert.equal(after.endedPrinted?.cancelled, true);
+      const { notRenewedDocumentIds } = await import("@/lib/policies/policy-dates-load");
+      assert.ok((await notRenewedDocumentIds(A, jane)).has(life));
+      const { summarisePremiums } = await import("@/lib/policies/premium-summary");
+      const s = await summarisePremiums(A, { id: jane, display_name: "Jane Doe", preferred_name: null, relationship: "self" }, undefined, {});
+      assert.ok(!s.items.some((i) => i.product_name === "Bluewater Term Life"), JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
+      // Named as left out because it was cancelled, with no upload ask (TE2 on PR 1311).
+      assert.match(JSON.stringify(s), /Bluewater Term Life[^"]*the insurer's letter says it was cancelled/, JSON.stringify(s));
+      // A person whose only premium is the cancelled one is not asked to upload a document they already have.
+      const { uploadCanHelp, asksToUpload } = await import("@/lib/policies/left-out-upload");
+      assert.equal(uploadCanHelp(0, 0, [{ why: "cancelled" }]), false);
+      assert.equal(asksToUpload({ items: [], oneOff: [], missing: [], note: "The total leaves out X: the insurer's letter says it was cancelled.", uploadCanHelp: false }), false);
+      // John's policies are unchanged by Jane's letter.
+      assert.notEqual(byName((await dates(A, john)).policies, "Bluewater Family PA")?.state, undefined);
+    } finally {
+      await pool.query(`DELETE FROM premium_records WHERE id=$1`, [(rec.rows[0] as { id: string }).id]);
+      await pool.query(`DELETE FROM policy_pages WHERE policy_id=$1`, [letter]);
+      await pool.query(`DELETE FROM policy_members WHERE policy_id=$1`, [letter]);
+      await pool.query(`DELETE FROM policies WHERE id=$1`, [letter]);
+    }
+  });
+  await test("E3 the same cancelled sentence on a policy wording (not a letter) leaves the in-force policy as it is (Critic, PR 1311)", async () => {
+    asUser(ownerA);
+    const wording = id("f9900000", 92);
+    await pool.query(`INSERT INTO policies(id,account_id,family_member_id,policy_number,document_role,processing_status,original_filename,storage_key,file_hash,quarantine_status)
+      VALUES($1,$2,$3,'BW-2002','policy_wording','ready','Wording.pdf','k',$4,'scan_clean')`, [wording, A, jane, "sha256:" + wording]);
+    await pool.query(`INSERT INTO policy_members(policy_id,family_member_id,account_id) VALUES($1,$2,$3)`, [wording, jane, A]);
+    await pool.query(`INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)`, [A, wording,
+      "Bluewater General Policy Wording\nPolicy Number: BW-2002\nYour policy was cancelled from the start on 05/12/2026 and is not in force."]);
+    try {
+      assert.equal(byName((await dates(A, jane)).policies, "Bluewater Term Life")?.state, "until");
+    } finally {
+      await pool.query(`DELETE FROM policy_pages WHERE policy_id=$1`, [wording]);
+      await pool.query(`DELETE FROM policy_members WHERE policy_id=$1`, [wording]);
+      await pool.query(`DELETE FROM policies WHERE id=$1`, [wording]);
+    }
   });
   if (failures.length) { console.error(failures.join("\n\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
   console.log(`policy-not-renewed: ${passed} passed`);

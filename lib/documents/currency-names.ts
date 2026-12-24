@@ -127,7 +127,10 @@ export function currenciesNamed(text: string): string[] {
   // Any word before "dollar(s)" that is not plain filler names a kind of dollar ("HK Dollar", "Taiwanese dollars", "Kiwi
   // dollars", "Singaporean Dollar"): another currency, never the bare dollar the household's currency may stand for.
   const FILLER = /^(?:in|the|of|and|all|any|amount|amounts|sum|premium|premiums|are|is|paid|payable|a|an|your|our|total|as|per|by|to|for|or|shown|stated|expressed|written|quoted|benefit|benefits|value|values|assured|insured|cover|plan|policy|currency|only|these|those|this|that|figure|figures|charges|cash|face|limit|limits|sums|usd|us|singapore|singaporean|sing|u\.?s\.?|states|american|kong|australian)$/i;
-  for (const m of t.matchAll(/\b([A-Za-z.]+)\s+dollars?\b/gi)) if (!FILLER.test(m[1])) out.push("?");
+  // An amount written out in words ("$10,000 (TEN THOUSAND DOLLARS)", "five hundred dollars") names no kind of dollar: it is
+  // the bare dollar the household's currency stands for (TE2 round 120 #3).
+  const NUMBER_WORD = /^(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion)$/i;
+  for (const m of t.matchAll(/\b([A-Za-z.]+)\s+dollars?\b/gi)) if (!FILLER.test(m[1]) && !NUMBER_WORD.test(m[1])) out.push("?");
   // A country or kind of dollar written out before a bare "$" ("Hong Kong $500", "Singapore $", "United States $", "Kiwi $"):
   // the named one, or another currency. A bounded list on purpose: any word before "$" would hold "Premium $500" or
   // "Accidental Death $100,000", and the household's currency is meant to fill those (DC 22 Nov).

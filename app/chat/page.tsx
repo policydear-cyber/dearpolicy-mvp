@@ -156,7 +156,7 @@ function ChatWelcome({library}:{library:Library|null}){
     </>:<>
       {/* Nothing read and nothing being read: no invitation to ask, which could only be answered from nothing (new-household score, 15 Dec). */}
       {library&&nothingToAnswer(library)?<p data-testid="chat-nothing-readable"><strong>Nothing can be answered yet.</strong>{/* Each failed upload has its own line below with its step; the general step is said only for uploads those lines leave out (held, quarantined): TE2 round 31 #4. */}{library.failed.length<library.total?<> {role==="member"?"The household owner can see what to do for each one on Documents.":"Documents shows what to do for each one."}</>:null}</p>
-      :<p>If something happened, say who and what, for example &ldquo;my daughter was admitted to hospital last night&rdquo;.</p>}
+      :<p>If something happened, say who and what, for example &ldquo;I was admitted to hospital last night&rdquo;.</p>}
       {/* No count of the documents read: it told the household nothing the lines below don't (TE2 rounds 62 and 63; DC 16 Dec:
           only lines of high value). A partly read one still says what it means for answers. */}
       {ready>0&&partly>0?<p className="chat-library-note" data-testid="chat-ready-note">{partly===1?"One document is":`${partly} documents are`} only partly read, so an answer may miss what is printed on the parts not read. <Link className="text-link" href="/policies">See Documents</Link></p>:null}

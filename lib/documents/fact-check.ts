@@ -549,7 +549,7 @@ const ROLE_WORDS: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, 
   // saying the premium was deducted or debited with its amount or date printed after it, records a premium taken, as a
   // receipt does (TE2 round 96 #1: its S$745.20 premium was never stored). A line that only describes how premiums are paid
   // ("deducted via GIRO each year", "if a premium has been deducted in error", "amount deducted depends on") is none (Critic).
-  premium_receipt: /\breceipt\b|\bpayment\s+(?:received|acknowledg\w*)|(?<!\bclaims?\s)\b(?:premium\s+)?payment\s+advice\b|\b(?:giro|debit|deduction|direct\s+debit)\s+advice\b|(?:^|\n)(?![^\n]*\b(?:if|when|in\s+error|twice|will|shall|each|every|depends|monthly|yearly)\b)[^\n]*?(?:\b(?:premium|amount)s?\s+(?:deducted|debited)\b|\bpremiums?\b[^\n]{0,40}?\b(?:was|were|has\s+been|have\s+been)\s+(?:deducted|debited)\b)[^\n]{0,40}?(?:S\$|SGD|\$|\b\d{1,2}[\s/.-](?:\d{1,2}|[A-Za-z]{3,9})[\s/.-]\d{2,4}\b)|\bpremium\s+(?:due\s+|payment\s+)?notice\b|\bnotice\s+of\s+premium(?:\s+due)?\b|\bamount\s+received\b|\btax\s+invoice\b/i,
+  premium_receipt: /\breceipt\b|\bpayment\s+(?:received|acknowledg\w*)|(?<!\bclaims?\s)\b(?:premium\s+)?payment\s+advice\b|\b(?:giro|debit|deduction|direct\s+debit)\s+advice\b|(?:^|\n)(?![^\n]*\b(?:if|when|in\s+error|twice|will|shall|each|every|depends|monthly|yearly)\b)[^\n]*?(?:\b(?:premium|amount)s?\s+(?:deducted|debited)\b|\bpremiums?\b[^\n]{0,40}?\b(?:was|were|has\s+been|have\s+been)\s+(?:deducted|debited|charged\s+to\s+your\s+(?:(?:credit|debit)\s+)?(?:card|account)\b))[^\n]{0,40}?(?:S\$|SGD|\$|\b\d{1,2}[\s/.-](?:\d{1,2}|[A-Za-z]{3,9})[\s/.-]\d{2,4}\b)|\bpremium\s+(?:due\s+|payment\s+)?notice\b|\bnotice\s+of\s+premium(?:\s+due)?\b|\bamount\s+received\b|\btax\s+invoice\b/i,
   // A national scheme's or a Shield plan's "Premium Notice" / "Premium Due Notice" is the bill for the coming year's premium,
   // as a renewal notice is (TE2 round 90 #1: its S$238.50 MediSave premium was left off Premiums when the role was dropped).
   renewal_statement: /\brenewal\s+(?:notice|statement|invitation|premium|advice)\b|\bnotice\s+of\s+renewal\b|\bdue\s+for\s+renewal\b|\bpremium\s+(?:due\s+|payment\s+)?notice\b|\bnotice\s+of\s+premium(?:\s+due)?\b/i,
@@ -586,6 +586,7 @@ export function titleRoles(pages: Page[], productNames: (string | null | undefin
   if (/\b(?:policy\s+)?schedule\b(?!\s+of\s+benefits)|\bpolicy\s+(?:information\s+page|contract)\b/i.test(t.replace(/\bcertificate\s+and\s+schedule\b/gi, "certificate"))) out.add("personal_schedule");
   return out;
 }
+const COVER_CARD_TITLE = /^(?:[\p{Lu}\d][\p{L}\d&'’.-]*\s+){0,4}?(?:medical|dental|health|healthcare|insurance|takaful|outpatient|out-patient|inpatient|in-patient|hospital(?:isation|ization)?|panel|clinic|gp|specialist|optical|vision|maternity|benefits?|membership)\s+(?:panel\s+)?card(?:\s*[-–—:]\s*[^.!?]{0,40})?$/iu;
 const SUMMARY_SHEET = /\b(?:insurance\s+)?product\s+information\s+document\b|\bkey\s+(?:facts|information\s+document)\b|\bproduct\s+disclosure\s+(?:sheet|statement)\b/i;
 const CERTIFICATE_HEADING = /(?<!\b(?:medical|birth|death|marriage|doctor['’]?s?|discharge|vaccination|completion|tax|share|stock|training|attendance|warranty|ownership|registration)[\s-]+)\bcertificate\b(?!\s+(?:of\s+(?:incapacity|attendance|completion|origin|title|registration)))|\bcertificad[oa]\s+(?:de|do)\s+(?:seguro|cobertura)\b|\bcertificat\s+d['’]assurance\b|\bcertificato\s+(?:di\s+)?assicura\w*|\bversicherungs(?:schein|zertifikat)\b|\bsertifikat\s+(?:asuransi|takaful)\b|(?<![\p{L}])(?:s[iİ]gorta\s+sert[iİ]f[iİ]kas[ıi]|s[iİ]gortas[ıi]\s*[-–—:]\s*sert[iİ]f[iİ]ka|sert[iİ]f[iİ]ka\s+s[iİ]gorta|certyfikat\s+ubezpieczenia|gi[ấa]y\s+ch[ứu]ng\s+nh[ậa]n\s+b[ảa]o\s+hi[ểe]m|πιστοποιητικ[όο]\s+ασφ[άα]λισης|страховой\s+сертификат|сертификат\s+страхования)(?![\p{L}])|(?<![\p{L}])gi[ấa]y\s+ch[ứu]ng\s+nh[ậa]n(?![\p{L}])(?!\s+(?:quy[ềe]n|đăng\s+k[ýy]|t[ốo]t\s+nghi[ệe]p|k[ếe]t\s+h[ôo]n|khai\s+sinh|khai\s+t[ửu]|t[ửu]\s+vong|y\s+t[ếe]|th[ươu]ơng\s+t[íi]ch|s[ứu]c\s+kh[ỏo]e\s+(?:đ[ủu]|kh[áa]m)))/iu;
 // Other languages' insurance certificates ("Certificado de Seguro", "Certificat d'assurance", "Versicherungsschein"; TE2
@@ -625,6 +626,19 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   // names it as a payment notice, a guide or wording.
   const docPages = pages ?? [{ pageNumber: 1, text: fullText }];
   const titled = titleRoles(docPages, productNames);
+  // A benefits summary that prints one person's particulars and a policy number ("Flexible Benefits Summary 2026" over
+  // "Employee: <name>", "Policy No. FB-2026-0042", "Personal Accident: S$100,000") is that person's own statement of
+  // cover, not a guide: such a guide is never kept with those particulars (above), so the title's guide reading gives way
+  // and a personal reading stands (TE2 round 121 #1, as r85 #1: the person's accident cover was lost with the role).
+  // Only the benefits-summary kind; a receipt, renewal, endorsement, product summary, brochure or wording title still decides.
+  // Only a summary ("Flexible Benefits Summary", "Summary of Benefits"): a guide, booklet, highlights or table titled so with
+  // a person's particulars stays refused (TE2 round 85 #1 pins "Employee Benefits Guide"), and so do a yearly summary (a
+  // statement) and a group or master policy's summary, whose plan amounts are no one member's (Critic on PR 1302).
+  const summaryTitle = (() => { const head = linesWithoutContents(docPages).slice(0, 6).join("\n");
+    return /\bbenefits?\s+summar(?:y|ies)\b|\bsummary\s+of\s+benefits\b/i.test(head) && !/\b(?:guide|booklet|highlights|brochure|handbook|table|schedule\s+of\s+benefits|annual|yearly|group\s+policy|master\s+policy)\b/i.test(head); })();
+  const personSummary = PERSONAL_ROLES.has(role) && titled.has("benefit_guide") && summaryTitle
+    && (particulars || (coverNumbered && (labelledInsured(fullText, insuredNames) || takafulNamed(fullText, insuredNames, false))));
+  if (personSummary) titled.delete("benefit_guide");
   if (role === "personal_schedule") {
     if ([...titled].some((r) => r === "premium_receipt" || r === "renewal_statement" || r === "certificate" || r === "endorsement" || REFERENCE_ROLE_SET.has(r)) && !titled.has("personal_schedule")) return null;
     return role;
@@ -640,6 +654,13 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
     const otherKind = [...titled].some((r) => r !== "certificate" && r !== "personal_schedule")
       || (["premium_receipt", "renewal_statement", "annual_statement"] as const).some((r) => ROLE_WORDS[r]!.test(heading));
     if (!otherKind && CERTIFICATE_HEADING.test(heading)) return role;
+    // That person's benefits summary is their certificate of cover when no other kind is named (TE2 round 121 #1).
+    if (!otherKind && personSummary) return role;
+    // An employer's or insurer's benefit card ("Group Dental Card", "Medical Card", "Outpatient Panel Card") is the member's
+    // certificate of cover (TE2 round 116 #1: a dental card lost its kind and its Dental tile). Only a short title line that
+    // is the card's name, never a sentence about a card ("Your medical card is enclosed"), and only to keep a certificate
+    // reading: a schedule never loses its kind to it (Critic, PR 1294).
+    if (!otherKind && heading.split("\n").some((l) => COVER_CARD_TITLE.test(l.trim()))) return role;
   }
   const words = ROLE_WORDS[role];
   if (!words) return role;
@@ -685,13 +706,22 @@ export type FactCheckResult = { extraction: PolicyExtraction; dropped: string[] 
  * account anywhere in the text: a paper that is not cover in force keeps no personal kind (Critic, PR 1215). Pure. */
 const SWAP_NEVER = /\b(?:quotations?|quote|proposals?|applications?|declin\w*|cancel\w*|claims?|decisions?|samples?|specimens?|drafts?|illustrations?|statements?\s+of\s+account)\b/i;
 /** A heading naming a retirement, pension or provident-fund statement: not an insurance schedule (Critic LOW, PR 1215).
+ * Nor a request, form, checklist, template, terms, endorsement, replacement, reissue or fee paper, or a "how to" guide,
+ * that names a certificate (Critic LOW, PR 1291).
  * Read on the title line only, so a group life page that mentions a retirement age still swaps (Critic LOW, PR 1227). */
-const SWAP_NEVER_HEADING = /\b(?:retirement|pensions?|provident)\b/i;
+const SWAP_NEVER_HEADING = /\b(?:retirement|pensions?|provident|requests?|forms?|checklists?|templates?|terms|endorsements?|replacements?|reissue[ds]?|fees?|how\s+to)\b/i;
 const SWAP_SENTENCE = String.raw`\b(?:is|are|was|were|has|have|will|enclosed|attached|please|we|you|here)\b`;
 const SENTENCE_WORDS = new RegExp(SWAP_SENTENCE, "i");
 const SWAP_HEADING: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
   personal_schedule: /\b(?:benefits?\s+statement|confirmation\s+of\s+cover(?:age)?|enrol?ment\s+confirmation)\b/i,
-  certificate: /\bcertificate\s+of\s+(?:insurance|cover(?:age)?)\b/i,
+  // "Certificate of Insurance", "Certificate of Travel Insurance", "Travel Insurance Certificate" (TE2 round 112 #1).
+  certificate: /\bcertificate\s+of\s+(?:[a-z-]+\s+){0,2}?(?:insurance|cover(?:age)?|assurance)\b|\b(?:insurance|assurance)\s+certificate\b/i,
+};
+/** "Annual" vetoes a heading only where it names a yearly statement: an annual benefit statement is no schedule of cover
+ * in force, but "Certificate of Insurance - Annual Travel" is an annual multi-trip policy's certificate (TE2 round 112 #1). */
+const SWAP_ANNUAL: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
+  personal_schedule: /\bannual\b/i,
+  certificate: /\bannual\s+(?:benefits?\s+)?(?:statements?|summary|summaries|reports?|reviews?)\b/i,
 };
 export function swapHeadingSays(pages: { text: string }[], to: NonNullable<PolicyExtraction["documentRole"]>): boolean {
   const want = SWAP_HEADING[to];
@@ -699,7 +729,7 @@ export function swapHeadingSays(pages: { text: string }[], to: NonNullable<Polic
   const heading = (pages[0]?.text ?? "").split(/\n+/).map((l) => l.trim()).filter(Boolean).slice(0, 6);
   // A title line, not a sentence about the document: "Your Confirmation of Cover is enclosed" under "Welcome Letter" is a
   // letter (Critic LOW, PR 1215).
-  return heading.some((l) => want.test(l) && !/\bannual\b/i.test(l) && !SWAP_NEVER_HEADING.test(l) && l.split(/\s+/).length <= 12 && !SENTENCE_WORDS.test(l));
+  return heading.some((l) => want.test(l) && !(SWAP_ANNUAL[to]?.test(l) ?? false) && !SWAP_NEVER_HEADING.test(l) && l.split(/\s+/).length <= 12 && !SENTENCE_WORDS.test(l));
 }
 
 export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: { roleFromReader?: boolean; documentTitle?: string | null; householdCurrency?: Map<number, HouseholdPageCurrency> } = {}): FactCheckResult {
@@ -828,7 +858,9 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   // so "claim amount received" on a claim letter is still not a premium.
   const receiptDoc = contentLines(pages).some((l) => RECEIPT_HEADING.test(l)) || (raw.documentRole === "premium_receipt" && /\breceipt\b/i.test(fullText));
   const receiptLine = (line: string) => receiptDoc && RECEIPT_PAYING.test(line) && !NOT_A_PREMIUM_RECEIPT.test(line);
-  const premiumLine = (text: string, amount: number) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && !(totalPrinted && EXCL_TAX.test(line)) && (PAYING_LINE.test(line) || receiptLine(line) || feePremiumLine(line, amount) || underPremiumHeading(lines, i))); };
+  // A payment is never vouched by a line saying it was not paid: a cheque returned, dishonoured or bounced, a payment
+  // reversed, a premium unpaid (TE2 on #1272: "Received S$468.00 cheque returned unpaid" would be stored as paid).
+  const premiumLine = (text: string, amount: number, payment = false) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && !(totalPrinted && EXCL_TAX.test(line)) && !(payment && NOT_PAID.test(line)) && (PAYING_LINE.test(line) || receiptLine(line) || feePremiumLine(line, amount) || underPremiumHeading(lines, i))); };
   let premium = raw.premium;
   if (premium.amount != null && !pages.some((p) => premiumLine(p.text, premium.amount!))) { premium = { amount: null, currency: null, frequency: null }; dropped.push("a premium that is not printed in this document"); }
   if (premium.frequency && frequencyContradicted(fullText, premium.frequency)) premium = { ...premium, frequency: null };
@@ -836,9 +868,9 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   const paymentRecords = raw.paymentRecords.flatMap((p) => {
     const where = p.sourcePage != null ? pageText.get(p.sourcePage) ?? "" : fullText;
     let sourcePage = p.sourcePage;
-    if (p.amount != null && !premiumLine(where, p.amount)) {
+    if (p.amount != null && !premiumLine(where, p.amount, true)) {
       // The page cited does not print it: the page that does, if any, is the source; otherwise it is not kept.
-      const printedOn = pages.find((page) => premiumLine(page.text, p.amount!));
+      const printedOn = pages.find((page) => premiumLine(page.text, p.amount!, true));
       if (!printedOn) { dropped.push("a payment that is not printed in this document"); return []; }
       sourcePage = printedOn.pageNumber;
     }
@@ -929,9 +961,17 @@ const RECEIPT_HEADING_WORDS = /^(?:official\s+|premium\s+|payment\s+|tax\s+|e-?)
 const RECEIPT_HEADING = { test: (l: string) => RECEIPT_HEADING_WORDS.test(l) && l.trim().split(/\s+/).length <= 6 };
 // The line must say what was taken (an amount, a payment, a premium, a total) or thank for it, and never be a fee, a tax, an
 // excess, a bill or a cover (Critic on #1209: "GST charged: S$8.00" and "Excess charged" were vouched as the premium).
-const RECEIPT_PAYING = /^\W*(?:(?:the\s+)?(?:amount|payment|premium|total)\b[^\n]*\b(?:received|collected|charged)\b|(?:received|collected)\s+with\s+thanks\b)|\b(?:received|collected)\s+with\s+thanks\b/i;
-const NOT_A_PREMIUM_RECEIPT = /\b(?:claims?|refund(?:ed)?|payouts?|reimburs\w*|benefits?|settlement|fees?|gst|vat|tax(?:es)?|excess|deductibles?|co-?pay\w*|co-?insurance|bills?|charges|sum|cover(?:age)?|limit)\b/i;
-const PAYING_LINE = /premium|contribution|payable|payment|paid|total|amount\s+due|giro|instal|deducted\s+from\s+(?:your\s+|the\s+employee'?s?\s+)?(?:salary|pay|payroll|wages)|(?:salary|payroll|wage)\s+deductions?|보험료|납입|保険料|保费|保費|pr[êé]mio(?!\s+(?:por|de)\s+sobreviv)|premio(?!\s+(?:por|de)\s+sobreviv)|\bprimas?(?:\s+(?:mensual|anual|neta|total|semestral|trimestral|[úu]nica|a\s+pagar)\b|\s*:)|mensalidade|cotisation|(?:y[ıi]ll[ıi]k|ayl[ıi]k|toplam|net|br[üu]t|[öo]denecek|pe[şs]in|taksit)\s+prim(?:i|ler[ıi]?)?\b(?!\s+(?:iade|muafiyet|indirim))|\bprim(?:i|ler[ıi]?)?\s*(?::|tutar[ıi]|bedel[ıi])|sk[łl]adk|ph[íi]\s+b[ảa]o\s+hi[ểe]m|t[ổo]ng\s+ph[íi]|ph[íi]\s+thanh\s+to[áa]n|s[ốo]\s+ti[ềe]n\s+thanh\s+to[áa]n|ασφ[άα]λιστρ|страхов(?:ая|ой|ую)\s+преми|страховой\s+взнос|(?<!leistungs)pr[äa]mie(?!n?(?:befreiung|r[üu]ckerstattung|frei))|(?<!eigen)beitrag(?!s?befreiung|s?r[üu]ckerstattung|sfrei)/i;
+// A receipt also says it by starting with the taking ("Received S$468.00 on 02/03/2026", "We have received S$468.00",
+// "Received from Marcus Ong the sum of S$468.00", "Sum received: S$468.00") or by the money taken ("S$468.00 received on
+// 02/03/2026"): TE2 round 103, three receipts lost their payment and paid date.
+const RECEIPT_PAYING = /^\W*(?:(?:the\s+)?(?:amount|payment|premium|total)\b[^\n]*\b(?:received|collected|charged)\b|(?:received|collected)\s+with\s+thanks\b|(?:we\s+(?:have\s+)?)?(?:received|collected)\b|sum\s+(?:received|collected)\b|(?:[A-Z]{1,3}\$|\$|[A-Z]{3}\s?)\s*\d[\d,]*(?:\.\d+)?\s+(?:(?:has\s+been|was)\s+)?(?:received|collected)\b)|\b(?:received|collected)\s+with\s+thanks\b/i;
+// "Sum" is a sum insured or assured; "the sum of S$468.00" and "Sum received" are what was taken. A maturity, deposit,
+// top-up or surrender taken is not a premium either (Critic on #1272), nor a cheque returned unpaid, a withdrawal, a loan
+// repayment or interest (TE2 on #1272).
+const NOT_A_PREMIUM_RECEIPT = /\b(?:claims?|refund(?:ed)?|payouts?|reimburs\w*|benefits?|settlement|fees?|gst|vat|tax(?:es)?|excess|deductibles?|co-?pay\w*|co-?insurance|bills?|charges|sum(?!\s+(?:of|received|collected)\b)|cover(?:age)?|limit|maturity|matured|deposits?|top-?ups?|assured|insured|surrender\w*|cash\s+value|returned|unpaid|dishono(?:u)?red|bounced|withdrawals?|loans?|interest)\b/i;
+const NOT_PAID = /\b(?:unpaid|not\s+(?:been\s+)?paid|returned|dishono(?:u)?red|bounced|reversed|rejected|declined)\b/i;
+// "payment"/"paid" as words: "repayment" (a policy loan repaid) and "unpaid" never make a line about paying a premium.
+const PAYING_LINE = /premium|contribution|payable|(?<![a-z])payments?|(?<![a-z])(?:pre)?paid(?![a-z])|total|amount\s+due|giro|instal|deducted\s+from\s+(?:your\s+|the\s+employee'?s?\s+)?(?:salary|pay|payroll|wages)|(?:salary|payroll|wage)\s+deductions?|보험료|납입|保険料|保费|保費|pr[êé]mio(?!\s+(?:por|de)\s+sobreviv)|premio(?!\s+(?:por|de)\s+sobreviv)|\bprimas?(?:\s+(?:mensual|anual|neta|total|semestral|trimestral|[úu]nica|a\s+pagar)\b|\s*:)|mensalidade|cotisation|(?:y[ıi]ll[ıi]k|ayl[ıi]k|toplam|net|br[üu]t|[öo]denecek|pe[şs]in|taksit)\s+prim(?:i|ler[ıi]?)?\b(?!\s+(?:iade|muafiyet|indirim))|\bprim(?:i|ler[ıi]?)?\s*(?::|tutar[ıi]|bedel[ıi])|sk[łl]adk|ph[íi]\s+b[ảa]o\s+hi[ểe]m|t[ổo]ng\s+ph[íi]|ph[íi]\s+thanh\s+to[áa]n|s[ốo]\s+ti[ềe]n\s+thanh\s+to[áa]n|ασφ[άα]λιστρ|страхов(?:ая|ой|ую)\s+преми|страховой\s+взнос|(?<!leistungs)pr[äa]mie(?!n?(?:befreiung|r[üu]ckerstattung|frei))|(?<!eigen)beitrag(?!s?befreiung|s?r[üu]ckerstattung|sfrei)/i;
 /** A line of a premium table whose heading alone says "premium" ("Premium table (annual):" then "Basic plan BasicCare: SGD
  * 310"; TE2 #954). The heading is within the three lines above, prints no figure, ends with a colon or is short (eight words
  * at most), and is not about a waiver, a rate or a benefit ("Premium Waiver Benefit", "Premium rates"); every line between

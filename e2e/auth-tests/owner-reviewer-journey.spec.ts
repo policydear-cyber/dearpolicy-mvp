@@ -213,11 +213,11 @@ test.describe.serial("owner and reviewer journey with real sessions", () => {
     const before = await (await fetch(`${FAKE_SERVICES}/__stats`)).json();
     await owner.goto("/policies");
     const uploads: [string, string, Buffer][] = [
-      [files.clean, `${child} · child`, await syntheticWordingPdf("wording-clean")],
-      [files.flagged, `${self} · self`, await syntheticWordingPdf("wording-flagged", [SYNTHETIC_MALWARE_MARKER])],
-      [files.delayed, `${self} · self`, await syntheticWordingPdf("wording-delayed", [SYNTHETIC_PENDING_MARKER])],
-      [files.failedScan, `${self} · self`, await syntheticWordingPdf("wording-scan-error", [SYNTHETIC_PROVIDER_ERROR_MARKER])],
-      [files.unreadable, `${self} · self`, unreadablePdf("unreadable")],
+      [files.clean, `${child} · Child`, await syntheticWordingPdf("wording-clean")],
+      [files.flagged, `${self} · Me`, await syntheticWordingPdf("wording-flagged", [SYNTHETIC_MALWARE_MARKER])],
+      [files.delayed, `${self} · Me`, await syntheticWordingPdf("wording-delayed", [SYNTHETIC_PENDING_MARKER])],
+      [files.failedScan, `${self} · Me`, await syntheticWordingPdf("wording-scan-error", [SYNTHETIC_PROVIDER_ERROR_MARKER])],
+      [files.unreadable, `${self} · Me`, unreadablePdf("unreadable")],
     ];
     for (const [file, profile, buffer] of uploads) {
       await owner.locator(".upload-form select").selectOption({ label: profile });

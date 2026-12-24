@@ -17,9 +17,12 @@ import { maskIdentityText } from "@/lib/chat/identity-numbers";
 import { readingCacheReady } from "@/lib/policies/read-failures";
 import { CHOSEN_KEY } from "@/lib/policies/upload-owner";
 import { replacedSchedules } from "@/lib/policies/replaced-schedules";
-import { CONTINUED_SQL, PAGE_MARK_SQL, missingLaterPages, partialPage } from "@/lib/documents/partial-upload";
+import { CONTINUED_SQL, PAGE_MARK_SQL, missingLaterPages, pagesOnFileElsewhere, partialPage } from "@/lib/documents/partial-upload";
 import { COPY_OF_SQL } from "@/lib/documents/copy-of";
 import { APPLICATION_PAPER_SQL } from "@/lib/documents/application-paper";
+import { earlierScheduleSql, oneEachPeriod } from "@/lib/policies/earlier-schedules";
+import { documentName } from "@/lib/policies/document-name";
+import { isPolicyProcessingAllowed } from "@/lib/policies/quarantine/store";
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 
@@ -42,6 +45,8 @@ type PolicyRow = {
   upload_choice: string | null;
   /** The first "Page N of M" the document's first stored page prints, as [N, M] (lib/documents/partial-upload.ts). */
   first_page_mark: string[] | null;
+  /** The document's printed start (effective date), only to tell apart uploads of one policy from different years. */
+  doc_start: string | null;
   last_page_mark: string[] | null;
   last_page_continued: boolean | null;
   stored_page_count: number | null;
@@ -99,6 +104,7 @@ export async function GET(request: NextRequest) {
             ORDER BY f.id) x) ELSE '[]'::json END AS named_on_pages,
          -- TE2 round 54 #1: a document that starts on "Page 2 of 4" is part of one (lib/documents/partial-upload.ts).
          (SELECT regexp_match(pg.text,'${PAGE_MARK_SQL}','i') FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id ORDER BY pg.page_number LIMIT 1) AS first_page_mark,
+         p.effective_date::text AS doc_start,
          -- TE2 round 63 #3: the last stored page prints "Page 1 of 2", so later pages were never uploaded.
          (SELECT regexp_match(pg.text,'${PAGE_MARK_SQL}','i') FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id ORDER BY pg.page_number DESC LIMIT 1) AS last_page_mark,
          (SELECT pg.text ~* '${CONTINUED_SQL}' FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id ORDER BY pg.page_number DESC LIMIT 1) AS last_page_continued,
@@ -132,8 +138,19 @@ export async function GET(request: NextRequest) {
         overlays.set(row.policy_id, entry);
       }
       const tableTiers = await loadTableTiers(client, ctx.householdId, result.rows.map((r) => r.id));
-      return result.rows.map(({ insured_hints, first_page_mark, last_page_mark, last_page_continued, stored_page_count, ...rest }) => {
-        const base = { ...rest, partial_page: partialPage(first_page_mark, rest.personal_coverage_confirmed), missing_pages: missingLaterPages(last_page_mark, stored_page_count, last_page_continued === true) };
+      // A document uploaded in parts ("Page 1 of 2" and "Page 2 of 2" as two files of the same policy): together they are the
+      // whole document, so neither is told to upload it (TE2 round 117 #1). Read from the printed marks, as each part's own note.
+      const marks = result.rows.map((r) => {
+        const first = partialPage(r.first_page_mark, false), last = missingLaterPages(r.last_page_mark, r.stored_page_count, r.last_page_continued === true);
+        const lastMark = r.last_page_mark?.length === 2 && Number(r.last_page_mark[0]) >= 1 && Number(r.last_page_mark[1]) >= Number(r.last_page_mark[0]) ? { last: Number(r.last_page_mark[0]), of: Number(r.last_page_mark[1]) } : null;
+        // A last mark the page rule set aside (a re-paginated pack, a "continued" page) says nothing sure: that upload is left out.
+        const sure = !!lastMark && (lastMark.last === lastMark.of || (!!last && !("continued" in last) && last.last === lastMark.last));
+        return { id: r.id, policy_number: sure ? r.policy_number : null, insurer: r.insurer, member: r.family_member_id ?? null, role: r.document_role, start: r.doc_start, first, last: lastMark };
+      });
+      const wholeInParts = pagesOnFileElsewhere(marks);
+      return result.rows.map(({ insured_hints, first_page_mark, last_page_mark, last_page_continued, stored_page_count, doc_start: _docStart, ...rest }) => {
+        const inParts = wholeInParts.has(rest.id);
+        const base = { ...rest, partial_page: inParts ? null : partialPage(first_page_mark, rest.personal_coverage_confirmed), missing_pages: inParts ? null : missingLaterPages(last_page_mark, stored_page_count, last_page_continued === true) };
         const columns = tableTiers.get(base.id) ?? [];
         const tierOptions = tierOptionsForDocument({ hints: (insured_hints ?? []).map((h) => h.hint), groupPolicyNumber: base.group_policy_number, policyType: base.policy_type, tableTiers: columns });
         // Who the document names, and as which tier -- used to pre-select.
@@ -197,9 +214,25 @@ export async function GET(request: NextRequest) {
         replaced = replacedSchedules((await tableFor(appDb, ctx.householdId)).table);
       } catch (error) { console.warn("Replaced schedules unavailable:", error instanceof Error ? error.message : error); }
     }
+    // Last year's schedule after a renewal: listed apart, read-only, with its period (lib/policies/earlier-schedules.ts).
+    const earlier = await createUserSupabaseClient(ctx.userId, async (client) => {
+      const params: unknown[] = [ctx.householdId];
+      let memberClause = "";
+      if (familyMemberId) {
+        params.push(familyMemberId);
+        memberClause = ` AND EXISTS (SELECT 1 FROM policy_members x WHERE x.policy_id=p.id AND x.account_id=p.account_id AND x.family_member_id=$${params.length})`;
+      }
+      const rows = await client.query<{ id: string; product_name: string | null; original_filename: string; insurer: string | null; document_role: string | null; policy_number: string | null; effective_date: string | null; renewal_or_expiry_date: string | null; quarantine_status: string }>(
+        `SELECT p.id::text,p.product_name,p.original_filename,p.insurer,p.document_role,p.policy_number,p.effective_date::text AS effective_date,
+                p.renewal_or_expiry_date::text AS renewal_or_expiry_date,p.quarantine_status
+           FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND ${earlierScheduleSql("p")} ${memberClause}`, params);
+      return oneEachPeriod(rows.rows);
+    }).catch((error) => { console.warn("Earlier schedules unavailable:", error instanceof Error ? error.message : error); return []; });
     return NextResponse.json({
       documentSafetyMode,
       planChoice,
+      earlier: earlier.map((e) => ({ id: e.id, name: maskIdentityText(documentName(e)), from: e.effective_date, to: e.renewal_or_expiry_date,
+        original_filename: maskIdentityText(e.original_filename ?? ""), canOpen: isPolicyProcessingAllowed({ quarantine_status: e.quarantine_status ?? "" }) })),
       policies: policies.map((p) => ({
         ...p,
         // The names and notes a card shows, with ID numbers masked as on every other screen (lib/chat/identity-numbers.ts).

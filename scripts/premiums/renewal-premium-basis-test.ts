@@ -6,8 +6,8 @@
  *   npm run -s premiums:renewal-premium-basis-test */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { RENEWAL_PREMIUM_NOTE, currentPremiumBasis, renewalPremiumStart } from "../../lib/rag/ingest";
-import { startsAfter } from "../../lib/policies/premium-summary";
+import { RENEWAL_PREMIUM_NOTE, currentPremiumBasis, premiumStartOnRecord, renewalPremiumStart } from "../../lib/rag/ingest";
+import { isShortPeriodPremium, startsAfter } from "../../lib/policies/premium-summary";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -29,6 +29,32 @@ test("RB2 never without a policy number, for no one or for two people, or an amo
 });
 test("RB3 a letter (a premium revision) or an annual statement is not a renewal notice", () => {
   for (const role of ["insurer_letter", "annual_statement", "premium_receipt", "policy_wording"]) assert.equal(currentPremiumBasis(notice({ documentRole: role }), PAGE, ["m-ari"]), null, role);
+});
+test("RB4b the printed start is kept on the record whatever the basis (TE2 round 101: a renewal notice read as personal proof)", () => {
+  const ingest = readFileSync("lib/rag/ingest.ts", "utf8");
+  assert.ok(ingest.includes("dedupeKey, premiumStartOnRecord(premiumBasis, renewalPremiumStart(printedText, extraction.premium.amount, extraction.premium.currency), new Date(), printedText)],"));
+  const page = "Kingfisher Life\nCritiCare 70 renewal notice\nPolicy number: KL-70-0042\nCurrent premium: S$540.00 per year\nNew premium from 01/02/2027: S$612.00 per year";
+  const now = new Date("2026-12-23T08:00:00Z");
+  assert.equal(premiumStartOnRecord("personal", "2027-02-01", now, page), "2027-02-01", "a later start on personal proof is kept");
+  assert.equal(premiumStartOnRecord("rider", "2027-02-01", now, page), "2027-02-01");
+  assert.equal(premiumStartOnRecord("renewal", "2026-03-15", now, ""), "2026-03-15", "a renewal notice keeps its start, as before");
+  // Critic on #1262: a schedule's own period start already passed is never written (a short trip's premium stays short-period).
+  assert.equal(premiumStartOnRecord("personal", "2026-09-29", now, page), null);
+  assert.equal(premiumStartOnRecord("personal", "2026-12-23", now, page), null, "today is no later start");
+  assert.equal(premiumStartOnRecord("personal", "2026-12-24", new Date("2026-12-23T17:00:00Z"), page), null, "Singapore's today, not UTC's");
+  assert.equal(premiumStartOnRecord("personal", null, now, page), null);
+  assert.equal(currentPremiumBasis(notice({ personalCoverageConfirmed: true, premium: { amount: 612, currency: "SGD", frequency: "yearly" } }), page, ["m-faizal"]), "personal");
+  assert.equal(renewalPremiumStart(page, 612, "SGD"), "2027-02-01");
+  assert.equal(renewalPremiumStart(page, 540, "SGD"), null, "today's premium has no start");
+  assert.equal(startsAfter({ period_start: "2027-02-01", document_start: null, payment_date: null } as never, "2026-12-23"), true, "Premiums names it, never counts it, until 1 Feb 2027");
+});
+test("RB4c a trip still to come keeps its premium short-period: its period's start is no new premium (Critic on #1262)", () => {
+  const trip = "Kingfisher Travel\nTripEase Single Trip schedule\nPeriod of insurance: 10/01/2027 to 16/01/2027\nTotal premium payable: S$73.17";
+  const start = renewalPremiumStart(trip, 73.17, "SGD");
+  assert.equal(premiumStartOnRecord("personal", start, new Date("2026-12-23T08:00:00Z"), trip), null);
+  assert.equal(isShortPeriodPremium({ frequency: null, period_start: null, period_end: null, document_start: "2027-01-10", document_end: "2027-01-16" }), true);
+  const plan = "Policy schedule\nPolicy effective from 01/02/2027\nAnnual premium from 01/02/2027: S$540.00";
+  assert.equal(premiumStartOnRecord("personal", renewalPremiumStart(plan, 540, "SGD"), new Date("2026-12-23T08:00:00Z"), plan), null, "a new policy's first premium is no new premium");
 });
 test("RB4 the record says where it came from", () => {
   const ingest = readFileSync("lib/rag/ingest.ts", "utf8");
@@ -62,7 +88,8 @@ test("RB6 no printed start beside the premium (or only the first commencement, o
 });
 test("RB7 the record's period start decides: a later start is not today's premium, a start already passed is", () => {
   const ingest = readFileSync("lib/rag/ingest.ts", "utf8");
-  assert.match(ingest, /premiumBasis === "renewal" \? renewalPremiumStart\(printedText/);
+  // The start is written for every basis now (RB4b), the renewal basis included.
+  assert.match(ingest, /dedupeKey, premiumStartOnRecord\(premiumBasis, renewalPremiumStart\(printedText/);
   assert.match(ingest, /notes=EXCLUDED\.notes, period_start=EXCLUDED\.period_start/);
   assert.equal(startsAfter({ period_start: "2027-03-15", document_start: "2019-03-15", payment_date: null }, "2026-12-22"), true);
   assert.equal(startsAfter({ period_start: "2026-03-15", document_start: "2019-03-15", payment_date: null }, "2026-12-22"), false);

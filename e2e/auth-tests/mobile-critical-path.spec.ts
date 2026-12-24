@@ -46,7 +46,7 @@ test.describe.serial("mobile critical path", () => {
     await expect(page.locator(".profile-add-panel [role=status]")).toHaveText("Family member added.");
 
     await page.goto("/policies");
-    await page.locator(".upload-form select").selectOption({ label: `${person} · self` });
+    await page.locator(".upload-form select").selectOption({ label: `${person} · Me` });
     await page.locator(".upload-form input[type=file]").setInputFiles({ name: file, mimeType: "application/pdf", buffer: await syntheticWordingPdf("mobile-wording") });
     await page.getByRole("button", { name: "Upload and read" }).tap();
     await expect(page.locator(".upload-panel .upload-status")).toContainText("DearPolicy is reading it now");

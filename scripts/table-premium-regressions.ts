@@ -259,7 +259,7 @@ test("a premium left out for one plain reason says that reason; anything less pl
   assert.equal(tableLeftOutNote(two.leftOut, two.unsaid, false),
     "The total leaves out " + NAME + ": its document does not say how often the premium is paid. It also leaves out Gull Term Life: its document does not say in what currency the premium is paid.");
   const both = run([cover({ premiumFrequency: null }), cover({ doc: "doc-b", product: "Gull Term Life", premiumFrequency: null })]);
-  assert.equal(tableLeftOutNote(both.leftOut, both.unsaid, false), "The total leaves out " + NAME + ", Gull Term Life: their documents do not say how often the premiums are paid.");
+  assert.equal(tableLeftOutNote(both.leftOut, both.unsaid, false), "The total leaves out " + NAME + " and Gull Term Life: their documents do not say how often the premiums are paid.");
   // One name left out for two different reasons (two of its documents): no single reason, so the wider wording.
   const mixed = run([cover({ premiumFrequency: null }), cover({ doc: "doc-b", premium: 55, premiumCurrency: null, currency: null })]);
   assert.equal(mixed.unsaid.size, 0);
@@ -273,7 +273,8 @@ test("a premium left out for one plain reason says that reason; anything less pl
   // The one list rule every Payments note uses: up to four as they are, beyond that the rest are counted.
   assert.equal(firstFourAndMore([]), "");
   assert.equal(firstFourAndMore(["A"]), "A");
-  assert.equal(firstFourAndMore(["A", "B", "C", "D"]), "A, B, C, D");
+  assert.equal(firstFourAndMore(["A", "B", "C", "D"]), "A, B, C and D");
+  assert.equal(firstFourAndMore(["A", "B"]), "A and B");
   assert.equal(firstFourAndMore(["A", "B", "C", "D", "E"]), "A, B, C, D and 1 more");
   assert.equal(firstFourAndMore(["A", "B", "C", "D", "E", "F", "G"]), "A, B, C, D and 3 more");
   // Other reasons are worded as before.
@@ -563,7 +564,7 @@ test("a page's one first-year premium is counted once, however many plans on it 
   assert.deepEqual(mixed.leftOut, [{ name: "Thames Protect", why: "unclear" }, { name: "Thames Income Rider", why: "unclear" }]);
   // Each prints a frequency ("Monthly", "Yearly"): "does not say how often" would be untrue, so the wider wording stays (TE, #719).
   assert.equal(mixed.unsaid.size, 0);
-  assert.equal(tableLeftOutNote(mixed.leftOut, mixed.unsaid, false), "The total leaves out Thames Protect, Thames Income Rider: their documents do not say plainly how often, or in what currency, the premiums are paid.");
+  assert.equal(tableLeftOutNote(mixed.leftOut, mixed.unsaid, false), "The total leaves out Thames Protect and Thames Income Rider: their documents do not say plainly how often, or in what currency, the premiums are paid.");
   assert.deepEqual(run([gbp("Thames Protect", 40, "Monthly"), gbp("Thames Income Rider", 300, "Yearly")], day("03/11/2027")).items.map((i) => i.annual), [480, 300],
     "after the first year each plan's own premium counts");
   // Two policy numbers on one page carrying one first-year line: whose it is is not known (Critic R299 M2).
@@ -598,16 +599,16 @@ test("the currency-not-stated note names each policy once and counts those beyon
   assert.equal(unstatedCurrencyNote(["A"], false), "The total leaves out A: its record does not say which currency the premium is in.");
   // The same policy twice is one policy: "its record", named once.
   assert.equal(unstatedCurrencyNote(["A", "A"], true), "The total also leaves out A: its record does not say which currency the premium is in.");
-  assert.equal(unstatedCurrencyNote(["A", "B", "C", "D"], false), "The total leaves out A, B, C, D: their records do not say which currency the premium is in.");
+  assert.equal(unstatedCurrencyNote(["A", "B", "C", "D"], false), "The total leaves out A, B, C and D: their records do not say which currency the premium is in.");
   assert.equal(unstatedCurrencyNote(["A", "B", "C", "D", "E"], false), "The total leaves out A, B, C, D and 1 more: their records do not say which currency the premium is in.");
   assert.equal(unstatedCurrencyNote(["A", "B", "C", "D", "E", "F", "A", "G"], false), "The total leaves out A, B, C, D and 3 more: their records do not say which currency the premium is in.");
 });
 
 test("a person whose only premiums the employer pays is told so in one line (TE2 round 40 #5)", () => {
   assert.equal(employerPaidLine(["Group policy no. KG-4410"]), "The employer pays the premium for Group policy no. KG-4410, as its document prints.");
-  assert.equal(employerPaidLine(["A", "B", "A"]), "The employer pays the premiums for A, B, as their documents print.");
+  assert.equal(employerPaidLine(["A", "B", "A"]), "The employer pays the premiums for A and B, as their documents print.");
   const page = readFileSync("app/records/page.tsx", "utf8");
-  assert.ok(page.includes(':p.employerPaidLine?p.employerPaidLine:person.read&&asksToUpload(p)?noPremiumInDocumentsLine(person.display_name,person.read):"No premium found yet."'), "the line stands in for 'no total yet'");
+  assert.ok(page.includes(':p.employerPaidLine?p.employerPaidLine:applicationOnly?applicationPremiumLine(person.display_name,person.applications!):person.read&&asksToUpload(p)&&!p.reading?noPremiumInDocumentsLine(person.display_name,person.read):"No premium found yet."'), "the line stands in for 'no total yet'");
   assert.ok(page.includes("&&!p.oneOff.length&&!p.employerPaidLine;"), "and it is never dropped as a left-out-only line");
   assert.ok(page.includes("const noteShown=!!note&&!(p.employerPaidLine&&!p.totals.length);") && page.includes("{noteShown&&<LeftOutNote note={note} total={p.totals.length>0} elsewhere={p.elsewhereNote}/>}"), "and the folded note does not say it again");
 });
@@ -622,7 +623,7 @@ test("a person whose premium is counted under someone else is told where once, n
   assert.ok(!page.includes("Shared family payment") && !page.includes("Not linked to a person"));
   const summary = readFileSync("lib/policies/premium-summary.ts", "utf8");
   assert.ok(summary.includes("...(elsewhereNote ? { elsewhereNote } : {})"), "the summary sends that sentence");
-  assert.ok(summary.includes('const note = [missingNote, shortNote, unclearNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;'), "and it is the note's own sentence, word for word");
+  assert.ok(summary.includes('const note = [missingNote, shortNote, unclearNote, readingNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;'), "and it is the note's own sentence, word for word");
 });
 
 test("a premium paid once is explained once for the page, not under each person (TE2 round 53 #4)", () => {

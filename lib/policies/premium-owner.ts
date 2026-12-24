@@ -8,7 +8,7 @@ import { activePredicate } from "@/lib/lifecycle/scopes";
  * name that is exactly a family member's name (spacing and case aside), and only one such name on the document: never a
  * guess, never a company, never the insured person themselves. Pure apart from premiumPaidBy's one query.
  */
-const OWNER_LABEL = /^[ \t]*(?:name[ \t]+of[ \t]+)?(?:policy[ \t]*owner|policy[ \t]*holder|policyholder|proposer|payor|payer)(?:['’]s)?(?:[ \t]+name)?[ \t]*[:：][ \t]*([^\n]+)$/gim;
+const OWNER_LABEL = /^[ \t]*(?:name[ \t]+of[ \t]+)?(?:policy[ \t]*owner|policy[ \t]*holder|policyholder|proposer|payor|payer)(?:['’]s)?(?:[ \t]+(?:and|&)[ \t]+(?:payer|payor))?(?:[ \t]+name)?(?:[ \t]*\((?:payer|payor)\))?[ \t]*[:：][ \t]*([^\n]+)$/gim;
 const NAME = /^[A-Za-z][A-Za-z.'’-]*(?: [A-Za-z][A-Za-z.'’-]*){1,5}$/;
 const key = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
 
@@ -38,12 +38,14 @@ export function ownerLine(name: string, payer: boolean): string {
   return payer ? `Paid by ${name}` : `Policy owner: ${name}`;
 }
 
-/** The family member a printed owner is, when it is someone other than `memberId`: their preferred name, else full name. */
+/** The family member a printed owner is, when it is someone other than `memberId`: their name as the rest of Premiums
+ * writes it (display_name), so one page never calls a person "Siti" in one line and "Siti Aminah binte Osman" in the next
+ * (TE2 round 127 #4). */
 export function paidByName(owner: string | null, family: readonly { id: string; display_name: string; preferred_name?: string | null }[], memberId: string): string | null {
   if (!owner) return null;
   const who = family.filter((f) => key(f.display_name) === key(owner));
   if (who.length !== 1 || who[0].id === memberId) return null;
-  return who[0].preferred_name?.trim() || who[0].display_name;
+  return who[0].display_name;
 }
 
 /** "Paid by X" or "Policy owner: X" for each of `documentIds` whose pages print an owner or payer who is another family member: one query for the

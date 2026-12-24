@@ -1,0 +1,38 @@
+/** Premiums' "cover has not started" line counts only a person whose read papers that could print a premium are all
+ * applications (TE2 round 121 #3), never one with a read schedule beside a pending application (Critic on #1301).
+ * Disposable database only:
+ *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgresql://...@127.0.0.1/... node --import tsx scripts/policies/application-premium-db-test.ts */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+
+async function main() {
+  const url = process.env.DATABASE_URL ?? "";
+  if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) { console.log("application premium: skipped (no disposable DB)"); return; }
+  const { query } = await import("@/lib/db/client");
+  const { personApplications } = await import("@/lib/policies/person-documents-read");
+  const { NO_PREMIUM_ROLES } = await import("@/lib/documents/paper-kinds");
+  const acct = randomUUID();
+  try {
+    await query("INSERT INTO accounts(id,name) VALUES($1,'Test household application premium')", [acct]);
+    const add = async (name: string) => (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,'child') RETURNING id", [acct, name])).rows[0].id;
+    const baby = await add("Ava Reed"), sister = await add("Mia Reed");
+    const doc = async (member: string, role: string | null, text: string) => {
+      const id = randomUUID();
+      await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
+        VALUES($1,$2,$3,'Example Shield','Example Life Co',$4,$4,'ready','scan_clean',false,$5,50)`, [id, acct, member, `${id}.pdf`, role]);
+      await query("INSERT INTO policy_members(account_id,policy_id,family_member_id) VALUES($1,$2,$3)", [acct, id, member]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [acct, id, text]);
+    };
+    const ack = "Acknowledgement of Application\nWe have received your application. Your cover has not started.";
+    await doc(baby, "insurer_letter", ack);
+    assert.equal(await personApplications(acct, baby, NO_PREMIUM_ROLES), 1, "an application alone: cover has not started");
+    await doc(sister, "insurer_letter", ack);
+    await doc(sister, "personal_schedule", "Policy Schedule\nLife Assured: Mia Reed\nSum Assured: S$50,000");
+    assert.equal(await personApplications(acct, sister, NO_PREMIUM_ROLES), 0, "a read schedule beside the application keeps its own line");
+    console.log("application premium: 2 passed");
+  } finally {
+    for (const tbl of ["policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${tbl} WHERE account_id=$1`, [acct]).catch(() => undefined);
+    await query("DELETE FROM accounts WHERE id=$1", [acct]).catch(() => undefined);
+  }
+}
+void main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });

@@ -6,9 +6,9 @@ for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$|PROXY/i.te
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { printedMaturityOn } from "@/lib/policies/maturity-date";
+import { coverMaturesOn, printedMaturityOn } from "@/lib/policies/maturity-date";
 import { lifeStages } from "@/lib/policies/life-stages";
-import type { PolicyDate } from "@/lib/policies/policy-dates";
+import { dayOf, type PolicyDate } from "@/lib/policies/policy-dates";
 import { planNotCover } from "@/lib/coverage/plan-not-cover";
 
 let passed = 0; const failures: string[] = [];
@@ -42,6 +42,39 @@ test("Home says the plan matures then, as printed; the page query reads only pag
   assert.ok(home.includes("if (p.maturesOnEnd) return <p>Matures on <b>{p.endsText}</b>, as printed"));
   const load = readFileSync("lib/policies/policy-dates-load.ts", "utf8");
   assert.ok(load.includes("text ~* 'matur'") && load.includes("p.maturesOnEnd = true"));
+});
+// TE2 round 107 #3: an endowment past its printed maturity date was asked "Renewed?" / "I didn't renew it". It is asked
+// whether it matured (Home) and listed with the one-off covers on Life stages ("Ended?"); it stays shown as cover until the
+// household answers (DC 31 Oct), and no "Upload proof of renewal" is offered.
+test("a plan past its printed maturity date is asked whether it matured, never whether it was renewed", () => {
+  const TODAY = Date.parse("2026-12-23T00:00:00Z") / 86_400_000;
+  const base = (key: string, extra: Partial<PolicyDate> = {}): PolicyDate => ({ key, name: key, insurer: "Harbourline Life", state: "renewal_due", documentIds: [key + "-doc"],
+    endsOn: "2016-02-29", endsText: "29 Feb 2016", source: null, daysLeft: -3950, startedOn: null, sooner: [], renewal: null, ...extra });
+  const r = lifeStages({ dates: [base("Endowment 20", { maturesOnEnd: true }), base("Hospital Plan"), base("Old Saver", { state: "not_renewed", maturesOnEnd: true })],
+    covers: [], values: [], dateOfBirth: "1952-03-01", today: TODAY });
+  assert.deepEqual(r.renewalDue, ["Endowment 20", "Hospital Plan"]);
+  assert.deepEqual(r.oneOff, ["Endowment 20", "Old Saver"]);
+  const home = readFileSync("components/home-policy-dates.tsx", "utf8");
+  assert.ok(home.includes('{p.maturesOnEnd ? "Matured?" : p.shortTerm ? "Ended?" : "Renewed?"}'));
+  assert.ok(home.includes('{p.maturesOnEnd ? "Matured" : p.shortTerm ? "Ended" : "Not renewed"}'));
+  assert.ok(home.includes("{p.maturesOnEnd ? <>It has matured</> : p.shortTerm ? <>It has ended</> : <>I didn&rsquo;t renew it</>}"));
+  assert.ok(home.includes("{canUpload && !p.maturesOnEnd && <Link"));
+  assert.ok(home.includes('if (p.state === "renewal_due" && p.maturesOnEnd) return <p>Its maturity date, <b>{p.endsText}</b>, has passed, as printed.</p>;'));
+  const load = readFileSync("lib/policies/policy-dates-load.ts", "utf8");
+  assert.ok(load.includes('p.state === "until" || p.state === "ends_soon" || p.state === "renewal_due" || p.state === "not_renewed"'));
+  assert.ok(load.includes("if (!maturable(p)) continue;") && load.includes("if (p.maturesOnEnd || !maturable(p)) continue;"));
+});
+// Live recheck 23 Dec of #1243: a plan Life stages showed maturing (its cover's checked maturity date) still said "Cover
+// until" on Home, beside another plan saying "Matures on". A cover's maturity date on the policy's last day says it matures.
+test("a cover's checked maturity date on the policy's last day says it matures; another day or another document never", () => {
+  const covers = [{ documentId: "rb-doc", maturityDate: "27 JUN 2112" }, { documentId: "other-doc", maturityDate: "01/07/2034" }];
+  assert.equal(coverMaturesOn(covers, ["rb-doc"], "2112-06-27", dayOf), true);
+  assert.equal(coverMaturesOn(covers, ["rb-doc"], "2112-06-26", dayOf), false, "maturity on another day");
+  assert.equal(coverMaturesOn(covers, ["term-doc"], "2034-07-01", dayOf), false, "another policy's cover");
+  assert.equal(coverMaturesOn([{ documentId: "rb-doc", maturityDate: null }], ["rb-doc"], "2112-06-27", dayOf), false, "no maturity date read");
+  assert.equal(coverMaturesOn(covers, ["rb-doc"], null, dayOf), false, "no end");
+  const load = readFileSync("lib/policies/policy-dates-load.ts", "utf8");
+  assert.ok(load.includes("if (coverMaturesOn(maturing, p.documentIds, p.endsOn, dayOf)) p.maturesOnEnd = true;"));
 });
 // TE2 round 98 #1 and round 95 #4: an endowment or an income annuity (kind Savings or Investment) is no cover against an
 // event: Home and Coverage say it is on file, never "Covered". Every cover kind keeps "Covered".

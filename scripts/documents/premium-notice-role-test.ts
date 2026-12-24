@@ -41,6 +41,19 @@ const ADVICE = (title: string, line = "Annual premium deducted: S$745.20 on 15 A
 const receipt = (text: string) => plausibleRole("premium_receipt" as never, text, [{ pageNumber: 1, text }] as never, ["PureTerm 30", "Pelican Life"], ["Daniel Ong Wei Han"]);
 for (const title of ["Premium Payment Advice", "GIRO Debit Advice", "Deduction Advice", "Payment Advice"]) test(`${title}: the receipt role is kept`, () => assert.equal(receipt(ADVICE(title)), "premium_receipt"));
 test("no title, but the premium was deducted: a receipt", () => assert.equal(receipt(ADVICE("Pelican Life", "Premium of S$745.20 was deducted on 15 August 2026")), "premium_receipt"));
+// TE2 round 106 #1: an e-mailed purchase confirmation says the premium "was charged to your card": a receipt, as a
+// deducted or debited premium is. A premium that will be charged, or is charged each month, is still no receipt.
+test("a premium charged to a card is a receipt; one that will be charged is not", () => {
+  const confirm = (line: string) => `Your policy is confirmed\nPelican Life\nPureTerm 30\nLife Assured: Daniel Ong Wei Han\nPolicy No: PL-TM-880231\n${line}`;
+  assert.equal(receipt(confirm("First month's premium of S$31.20 was charged to your card ending 4417 on 10/09/2025")), "premium_receipt");
+  assert.equal(receipt(confirm("Your premium of S$31.20 has been charged to your credit card on 10/09/2025")), "premium_receipt");
+  // Critic on #1280: a bare "Premium charged:" label is schedule, quotation and brochure wording, never a receipt.
+  for (const [title, line] of [["POLICY SCHEDULE", "Premium charged: S$1,200.00 annually"], ["PRODUCT BROCHURE", "Premium charged: S$25.00 quarterly"],
+    ["QUOTATION", "Premium charged: S$1,200.00 at age 35"], ["POLICY SCHEDULE", "Premium charged: S$1,200.00 on 01/01/2026"]])
+    assert.equal(receipt(`${title}\nPelican Life\nPureTerm 30\nLife Assured: Daniel Ong Wei Han\nPolicy No: PL-TM-880231\n${line}`), null, line);
+  for (const line of ["Your premium of S$31.20 will be charged to your card on the 10th of each month", "Premiums are charged to your card monthly: S$31.20", "If a premium was charged in error, S$31.20 is refunded"])
+    assert.equal(receipt(confirm(line)), null, line);
+});
 test("a schedule saying premiums will be deducted is no receipt", () => {
   const text = "POLICY SCHEDULE\nPelican Life\nPureTerm 30\nLife Assured: Daniel Ong Wei Han\nPolicy No: PL-TM-880231\nAnnual premium: S$745.20\nPremiums will be deducted by GIRO each year.";
   assert.equal(receipt(text), null);

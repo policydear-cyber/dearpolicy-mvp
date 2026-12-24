@@ -225,6 +225,7 @@ test("Benefits and Coverage pages: what documents establish, source collapsed, n
   }
   assert.match(read("app/globals.css"), /\.schedule-more summary,\n\.schedule-held summary \{[^}]*min-height: 44px/);
   assert.match(read("app/globals.css"), /\.schedule-held summary \{[^}]*var\(--brand-ink\)[^}]*min-height: 44px/);
+  assert.match(read("app/policies/page.tsx"), /Enter the PDF’s password and DearPolicy will read it\. The email it came with usually says what it is\./, "Documents: a locked PDF says where its password usually is (round 106)");
   assert.match(read("app/policies/page.tsx"), /same = sameName\(who, p\.name\)[^\n]*same && !p\.byPart \? ""/, "Documents: a name matched to a person of the same name is shown once, never 'Name (Name)' (Live tester 28 Nov)");
   assert.ok(sameName("Tan Yi Chuen, Desmond", "Tan Yi Chuen Desmond") && sameName("ONG PEI LIN CHARMAINE", "Ong Pei Lin Charmaine") && sameName(" José  Garcia ", "jose garcia".replace("jose", "josé")));
   // Different people never collapse: accents, joined words, digits, width forms and an empty name are all different names (TE #650).
@@ -307,7 +308,7 @@ test("Payments summary counts each person at once, in the family's order, sharin
   const route = read("app/api/premiums/summary/route.ts");
   assert.match(route, /await Promise\.all\(family\.rows\.map\(async \(m\) =>/);
   assert.ok(!/for \(const m of family\.rows\)/.test(route), "no one-after-another loop");
-  assert.match(route, /countedPremiums\(accountId, \{ id: m\.id[^\n]*covers \? covers\.get\(m\.id\) \?\? \[\] : null, memo\)/);
+  assert.match(route, /countedPremiums\(accountId, \{ id: m\.id[^\n]*covers \? covers\.get\(m\.id\) \?\? \[\] : null, memo, waiting\)/);
   assert.match(read("lib/policies/premium-summary.ts"), /memo\.filed \?\?= filedPremiums\(accountId\)/, "the shared read is a promise stored before any await");
 });
 
@@ -379,7 +380,8 @@ test("'not found in the uploaded documents' never becomes 'not covered' on house
 
 test("the empty Ask screen shows how to say what happened, and counts only documents already read", () => {
   const page = read("app/chat/page.tsx");
-  assert.match(page, /If something happened, say who and what, for example &ldquo;my daughter was admitted to hospital last night&rdquo;\./);
+  assert.match(page, /If something happened, say who and what, for example &ldquo;I was admitted to hospital last night&rdquo;\./);
+  assert.doesNotMatch(page, /my daughter was admitted/, "the example fits any household, with or without children (TE2 round 114 #3)");
   // Ready means finished reading AND a clean scan result, the same two statuses /api/policies uses for "clean".
   assert.match(page, /const READABLE_SCANS=new Set\(\["scan_clean","not_scanned_prototype"\]\)/);
   assert.match(page, /ready:policies\.filter\(p=>p\.processing_status==="ready"&&READABLE_SCANS\.has\(p\.quarantine_status\?\?""\)\)\.length/);
@@ -619,7 +621,7 @@ test("Documents: a long reading never promises a minute, keeps checking for an h
   assert.match(family, /RELATIONSHIPS\.map\(\(r\) => <option key=\{r\} value=\{r\}>\{relationshipLabel\(r\)\}/);
   assert.match(family, /\["dob", !dob\], \["sex", sexField && !sex\], \["preferred", !preferred\.trim\(\)\]/);
   assert.match(family, /If they have no other name, use their full name again\./);
-  assert.match(family, /r === "spouse" \? "Spouse or partner"/);
+  assert.match(read("lib/family/relationship-label.ts"), /r === "spouse" \? "Spouse or partner"/);
   assert.match(family, /id="fm-new-dob" type="date"[^\n]*? required /);
   assert.match(family, /id="fm-new-preferred"[^\n]*? required /);
   assert.match(family, /\{family\.length \? <h3>Add a family member<\/h3> : loaded && listKnown \? <p className="field-note" data-testid="family-start-note">Start with yourself\. One person is enough to upload your first document, and you can add the rest of your family any time\.<\/p> : null\}/);

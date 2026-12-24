@@ -21,6 +21,8 @@ export type PolicyFolder = {
   /** A document in it that a newer copy replaced, with that copy (not in the folder): offered as "Add it", never added
    * on its own. */
   replacements: { policyId: string; slot: FolderSlot | null; by: string }[];
+  /** Its documents no longer in the library: deleted, or replaced by a newer copy or a later schedule. */
+  gone: number;
   createdAt: string;
 };
 export type FolderDocumentInput = { policyId: string; slot?: FolderSlot | null };
@@ -50,7 +52,7 @@ export async function listFolders(accountId: string): Promise<PolicyFolder[]> {
     "SELECT id, account_id, name, complete, confirmed_documents, created_at FROM policy_folders WHERE account_id=$1 ORDER BY created_at, id", [accountId]);
   if (!folders.rows.length) return [];
   const ids = folders.rows.map((f) => f.id);
-  const [people, documents] = await Promise.all([
+  const [people, documents, all] = await Promise.all([
     query<{ folder_id: string; account_id: string; id: string; name: string }>(
       `SELECT fp.folder_id, fp.account_id, f.id, f.display_name AS name FROM policy_folder_people fp
          JOIN family_members f ON f.id=fp.family_member_id AND f.account_id=fp.account_id AND f.lifecycle_state='active'
@@ -59,6 +61,8 @@ export async function listFolders(accountId: string): Promise<PolicyFolder[]> {
       `SELECT fd.folder_id, fd.account_id, fd.policy_id, fd.slot FROM policy_folder_documents fd
          JOIN policies p ON p.id=fd.policy_id AND p.account_id=fd.account_id AND p.lifecycle_state='active' AND p.superseded_at IS NULL
         WHERE fd.account_id=$1 AND fd.folder_id = ANY($2::uuid[]) ORDER BY fd.created_at, fd.policy_id`, [accountId, ids]),
+    query<{ folder_id: string; account_id: string; n: number }>(
+      "SELECT fd.folder_id, fd.account_id, count(*)::int AS n FROM policy_folder_documents fd WHERE fd.account_id=$1 AND fd.folder_id = ANY($2::uuid[]) GROUP BY fd.folder_id, fd.account_id", [accountId, ids]),
   ]);
   // Documents in a folder that a newer copy has replaced since, with the newest copy in the library: followed through every
   // copy (v1 -> v2 -> v3), so a folder whose v2 was never added still offers v3. A document whose later copy is already in
@@ -78,7 +82,7 @@ export async function listFolders(accountId: string): Promise<PolicyFolder[]> {
         AND NOT EXISTS (SELECT 1 FROM chain y JOIN policy_folder_documents x ON x.folder_id=y.folder_id AND x.policy_id=y.id
                          WHERE y.folder_id=c.folder_id AND y.start_id=c.start_id AND y.depth > 0)
       ORDER BY c.created_at, c.start_id`, [accountId, ids]);
-  for (const row of [...folders.rows, ...people.rows, ...documents.rows, ...replaced.rows])
+  for (const row of [...folders.rows, ...people.rows, ...documents.rows, ...replaced.rows, ...all.rows])
     if (String(row.account_id) !== accountId) throw new Error("A folder row from another household was returned");
   return folders.rows.map((f) => ({
     id: f.id, name: f.name,
@@ -87,6 +91,7 @@ export async function listFolders(accountId: string): Promise<PolicyFolder[]> {
     people: people.rows.filter((p) => p.folder_id === f.id).map((p) => ({ id: p.id, name: p.name })),
     documents: documents.rows.filter((d) => d.folder_id === f.id).map((d) => ({ policyId: d.policy_id, slot: d.slot })),
     replacements: replaced.rows.filter((d) => d.folder_id === f.id).map((d) => ({ policyId: d.policy_id, slot: d.slot, by: d.by })),
+    gone: Math.max(0, (all.rows.find((r) => r.folder_id === f.id)?.n ?? 0) - documents.rows.filter((d) => d.folder_id === f.id).length),
   }));
 }
 

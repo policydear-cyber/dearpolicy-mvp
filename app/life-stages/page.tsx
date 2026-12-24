@@ -9,14 +9,14 @@ import { shownInsurer } from "@/lib/policies/insurer-name";
 import { listOfNames } from "@/lib/format/name-list";
 import { useCanManageHousehold, useHouseholdRole } from "@/components/household-role";
 import { UnreadUploadsLine, useUnreadUploads } from "@/components/unread-uploads";
-import { readButNoDatesLine } from "@/lib/format/read-no-dates";
+import { readButNoDatesLine, readingDatesLine } from "@/lib/format/read-no-dates";
 import { timelineHow, timelineWorthDrawing } from "@/lib/policies/timeline-shown";
 
 /** Life stages: one person's policies from now on, as their documents print them (lib/policies/life-stages.ts). A timeline
  * shows each policy to its printed end, when premiums stop and when it matures; a table shows what stays in place at each
  * stage; and each policy's values printed for an age or policy year are listed as printed, a projection always said to be
  * one. Nothing is added up or worked out. Members may view it. */
-type Payload = LifeStages & { member: { id: string; name: string | null } | null; onFile?: number; error?: string };
+type Payload = LifeStages & { member: { id: string; name: string | null } | null; onFile?: number; reading?: number; error?: string };
 
 const DAY = 86_400_000;
 const dayMs = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
@@ -60,26 +60,33 @@ function LifeStagesContent() {
 function Body({ data }: { data: Payload }) {
   const { policies, stages, renewalDue, notRenewed, noDates } = data;
   const periodOnly = data.periodOnly ?? [];
+  const oneOff = new Set(data.oneOff ?? []);
+  const renewDue = renewalDue.filter((n) => !oneOff.has(n)), endedDue = renewalDue.filter((n) => oneOff.has(n));
+  const notRenewedNames = notRenewed.filter((n) => !oneOff.has(n)), endedNames = notRenewed.filter((n) => oneOff.has(n));
   const home = `/?familyMemberId=${encodeURIComponent(data.member!.id)}`;
   // Whole life, as printed, is a printed term: drawn to the edge, never "None of these policies prints an end" (TE2 on #1198).
   const anyDate = policies.some((p) => p.endsOn || p.premiumsEnd || p.matures || p.lifeTerm);
   const anyPaying = stages.some((s) => s.paying.length > 0);
   // Nothing on file for this person: an owner whose uploads were not read is told so, with the way to Documents,
   // not asked to upload as if nothing was (new-household score round 3, 15 Dec).
-  const nothingOnFile = !policies.length && !noDates.length && !renewalDue.length && !notRenewed.length;
+  const nothingOnFile = !policies.length && !noDates.length && !renewalDue.length && !notRenewed.length && !(data.ended ?? []).length;
   const role = useHouseholdRole();
   const unread = useUnreadUploads(role !== null && nothingOnFile, { noneRead: true });
   return <>
-    {!!renewalDue.length && <div className="life-note warn" role="status">
-      <strong>Renewed?</strong> The printed end date of {listOfNames(renewalDue)} has passed, so {renewalDue.length === 1 ? "it isn't" : "they aren't"} shown here. <Link href={`${home}#policy-dates`}>Answer under Policy dates on Home</Link>
-    </div>}
-    {!!notRenewed.length && <p className="muted">Not shown: {listOfNames(notRenewed)}, which the household said wasn&rsquo;t renewed.</p>}
+    {/* A one-off cover (a single trip) is asked "Ended?", as on Home, never "Renewed?" (TE2 round 101 #3). */}
+    {[renewDue, endedDue].map((names, i) => !!names.length && <div key={i} className="life-note warn" role="status">
+      <strong>{i ? "Ended?" : "Renewed?"}</strong> The printed end date of {listOfNames(names)} has passed, so {names.length === 1 ? "it isn't" : "they aren't"} shown here. <Link href={`${home}#policy-dates`}>Answer under Policy dates on Home</Link>
+    </div>)}
+    {!!notRenewedNames.length && <p className="muted">Not shown: {listOfNames(notRenewedNames)}, which the household said wasn&rsquo;t renewed.</p>}
+    {/* The insurer's own page says it ended or matured (TE2 round 107 #2). */}
+    {(data.ended ?? []).map((e) => <p key={e.name} className="muted" data-testid="life-ended">Not shown: {e.name}, which the insurer&rsquo;s letter says has {e.matured ? "matured" : "ended"}.</p>)}
+    {!!endedNames.length && <p className="muted">Not shown: {listOfNames(endedNames)}, which the household said {endedNames.length === 1 ? "has" : "have"} ended.</p>}
     {data.age == null && !!policies.length && <p className="muted">Add {data.member!.name ? `${data.member!.name}’s` : "a"} date of birth in <Link href="/family">Family</Link> to see ages here.</p>}
     {/* Several fold to one line, their names open on a tap (DC 15 Dec: "UI still looks very cluttered"); one stays a line. */}
     {/* With nothing else to show, the empty card below names them once (TE2 round 61 #5). */}
     {!!policies.length && noDates.length === 1 && <p className="muted">No end, premium or maturity date was found in {listOfNames(noDates)}, so it isn’t shown below.</p>}
     {!!policies.length && noDates.length > 1 && <details className="life-nodates" data-testid="life-nodates"><summary>{noDates.length} policies aren’t shown below</summary><p className="muted">No end, premium or maturity date was found in {listOfNames(noDates)}, so they aren’t shown below.</p></details>}
-    {!policies.length ? <section className="section"><div className="empty-card">{noDates.length ? <>No end, premium or maturity date was found in {listOfNames(noDates)}.</> : renewalDue.length || notRenewed.length ? <>No other policies to show for {data.member!.name ?? "this person"}.</> : data.onFile ? <span data-testid="life-read-no-dates">{readButNoDatesLine(data.member!.name ?? "This person", data.onFile)}</span> : unread ? <UnreadUploadsLine count={unread} member={role === "member"}/> : role === null || unread === undefined ? <>No policies on file for {data.member!.name ?? "this person"} yet.</> : role === "member" ? <>No policies on file for {data.member!.name ?? "this person"} yet. The household owner can upload a policy schedule, and its dates show here.</> : <>No policies on file for {data.member!.name ?? "this person"} yet. <Link href="/policies">Upload a policy schedule</Link> to see its dates here.</>}</div></section> : <>
+    {!policies.length ? <section className="section"><div className="empty-card">{noDates.length ? <>No end, premium or maturity date was found in {listOfNames(noDates)}.</> : renewalDue.length || notRenewed.length ? <>No other policies to show for {data.member!.name ?? "this person"}.</> : data.reading ? <span data-testid="life-still-reading">{readingDatesLine(data.member!.name ?? "This person", data.reading)}</span> : data.onFile ? <span data-testid="life-read-no-dates">{readButNoDatesLine(data.member!.name ?? "This person", data.onFile)}</span> : unread ? <UnreadUploadsLine count={unread} member={role === "member"}/> : role === null || unread === undefined ? <>No policies on file for {data.member!.name ?? "this person"} yet.</> : role === "member" ? <>No policies on file for {data.member!.name ?? "this person"} yet. The household owner can upload a policy schedule, and its dates show here.</> : <>No policies on file for {data.member!.name ?? "this person"} yet. <Link href="/policies">Upload a policy schedule</Link> to see its dates here.</>}</div></section> : <>
       {/* Bars that all end within two years are slivers on a ten-year scale; the cards below give each date (TE2 round 81 #2). */}
       {(!anyDate || timelineWorthDrawing(policies, Date.now())) && <section className="section life-section" aria-labelledby="life-timeline-title">
         <h2 id="life-timeline-title">Timeline</h2>

@@ -1,0 +1,85 @@
+/** Pure cases for printedPolicyEnd (lib/policies/printed-ended.ts): an insurer's page stating, as a fact, that the policy
+ * itself has ended or matured (TE2 round 107 #2), and the wordings that must never be read so.
+ *   npm run -s policies:printed-ended-test */
+import assert from "node:assert/strict";
+import { printedPolicyEnd } from "@/lib/policies/printed-ended";
+
+const one = (text: string) => printedPolicyEnd([{ page: 1, text }]);
+let passed = 0;
+const failures: string[] = [];
+const check = (name: string, fn: () => void) => { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } };
+
+check("maturity letter: payout paid and policy ended", () => {
+  const r = one("Maturity Letter\nPolicy Number: OLA-GE-0412207\nDear Lim Boon Huat,\nThe maturity payout of S$38,450.00 was paid to you on 01/03/2016. The policy has now ended.\nNo further premiums are due and no cover continues.");
+  assert.deepEqual(r, { sentences: ["The maturity payout of S$38,450.00 was paid to you on 01/03/2016.", "The policy has now ended."], matured: true });
+});
+check("plan matured on a date", () => assert.equal(one("We are pleased to confirm that your plan matured on 1 July 2024.")?.matured, true));
+check("payout credited on a date, any currency", () => assert.ok(one("Your maturity benefit of RM 12,000.00 has been credited into your bank account on 3 June 2025.")));
+check("guaranteed maturity value paid on a date", () => assert.ok(one("The guaranteed maturity value of S$30,000 was paid on 01/03/2016.")));
+check("the policy ended on a date", () => assert.ok(one("This policy ended on 31 Dec 2020.")));
+// TE2 round 128: a policy cancelled in its free-look period, from the start, whatever end date its schedule prints.
+check("cancelled from the start, not in force", () => {
+  const r = one("Free-look cancellation\nPolicy No: PT-30-118842\nDear Mr Lim,\nYour policy was cancelled from the start on 05/12/2026 and is not in force. We have refunded the premium of S$1,036.80.");
+  assert.deepEqual(r, { sentences: ["Your policy was cancelled from the start on 05/12/2026 and is not in force."], matured: false, cancelled: true });
+});
+check("cancelled with effect from a date", () => assert.equal(one("The policy has been cancelled with effect from 1 March 2026.")?.cancelled, true));
+check("voided from inception", () => assert.equal(one("This contract was voided from inception.")?.cancelled, true));
+for (const [name, text] of [
+  ["future cancellation", "Your policy will be cancelled on 1 March 2027."],
+  ["conditional cancellation", "If you return it within 14 days, the policy is cancelled from the start."],
+  ["cancelled with a reason after it", "Your policy has been cancelled due to non-payment of premium."],
+  ["rider cancelled", "The Critical Illness Rider has been cancelled. Your basic plan remains in force."],
+  ["cancellation then reinstated", "Your policy was cancelled on 1 May 2026. It was reinstated with effect from 1 June 2026."],
+  ["someone else's", "Your daughter's plan under this policy was cancelled from the start."],
+  ["request only", "We have received your request. The policy is cancelled once we receive the signed form."],
+  // Critic, PR 1311: a terms page's standing rule, a bare present "is cancelled/voided", and a cancel then a restore.
+  ["free-look terms", "Free look period: You may cancel. The policy is cancelled from the start. We will refund premiums less costs."],
+  ["unpaid premiums rule", "Where premiums are unpaid, the policy is cancelled."],
+  ["free-look label", "Free-look: the policy is cancelled"],
+  ["bare voided", "The policy is voided."],
+  ["in case of a rule", "In case of fraud, the policy has been voided from inception."],
+  ["provided rule", "Provided the plan is returned, the policy has been cancelled from the start."],
+  ["cancel then restored", "The policy was cancelled on 05/12/2026 and is not in force.\nCover restored from 1 Jan 2027."],
+  ["no longer cancelled", "Your policy was cancelled on 1 May 2026.\nYour policy is no longer cancelled, and cover is reinstated."],
+  ["reactivated", "Your policy was cancelled on 1 May 2026. It was reactivated on 3 June 2026."],
+  ["revived", "This contract was voided from inception.\nThe contract has since been revived."],
+] as const) check(`CONTROL ${name}`, () => assert.equal(one(text), null, text));
+check("terminated wording without ended/matured is left to the lapse notice", () => assert.equal(one("Your policy was terminated on 1 May 2026."), null));
+for (const [name, text] of [
+  ["future", "The policy will end on 1 March 2036."],
+  ["conditional", "If the policy has matured, the maturity value will be paid to you."],
+  ["upon maturity", "Upon maturity the maturity benefit has been paid in full to the policyholder."],
+  ["projection", "The maturity value may be paid at the end of the term."],
+  ["rider", "The Critical Illness Rider has ended. Your basic plan is unaffected."],
+  ["rider in sentence", "The plan's rider has matured."],
+  ["rider heading", "Supplementary Benefit Notice\nThe policy has now ended."],
+  ["someone else's", "Your son's plan under this policy has ended."],
+  ["still in force", "The policy has now ended its premium term. The policy remains in force until 2040."],
+  ["reinstated", "The policy has ended. It was reinstated with effect from 1 June 2026."],
+  ["schedule term", "Maturity date: 29/02/2016\nSum assured: S$30,000"],
+  ["question", "Has the policy matured? Call us to find out"],
+  ["still active", "Your plan has matured. Your Term Life policy remains active."],
+  ["will renew", "The policy has ended. Your plan will renew automatically."],
+  ["condition with a lead-in", "If you surrender it before 2030, the policy has ended."],
+  // Critic on #1284: something else ending, a value, a rollover, an illustration.
+  ["premium term", "Your policy has ended its premium payment term."],
+  ["premium term, coverage continues", "Your policy has ended its premium payment term; coverage continues for life."],
+  ["lock-in", "This policy has ended its lock-in period of 3 years."],
+  ["first year", "The policy has ended its first policy year; the second year premium is S$1,200."],
+  ["current term", "Your policy has ended its current term. Premium for the next term is S$900."],
+  ["waiting period", "Your policy has ended the waiting period."],
+  ["value", "Your plan matured in value to S$12,000 as at 01/03/2026."],
+  ["ended and reinstated", "Your policy was ended on 5 Jan 2025 and reinstated on 20 Feb 2025."],
+  ["rollover", "The policy has matured. A new policy PL-77 has been issued with effect from 01/03/2026."],
+  ["whole life", "This plan has matured\nCover: Whole life"],
+  ["payout under the old plan", "The maturity benefit was paid to the policyholder in 2016 under the old plan."],
+  ["illustration", "Illustration: The policy matured at age 65 and the maturity value was paid."],
+  ["illustration, dated", "Illustration: the maturity value was paid on 1 March 2040."],
+  ["payout with no date", "The maturity payout of S$38,450.00 was paid to you."],
+  // TE2 on #1284: one person off a family plan.
+  ["for one person", "We confirm that the policy has ended for Imran bin Yusof. Cover for the other insured persons continues."],
+  ["in respect of one person", "The policy has ended in respect of the second life assured."],
+] as const) check(`not an end: ${name}`, () => assert.equal(one(text), null, text));
+
+if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
+console.log(`printed-ended: ${passed} passed`);

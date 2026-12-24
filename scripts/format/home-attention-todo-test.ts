@@ -22,7 +22,7 @@ test("the cards come first and the ask box sits beside them, before anything els
   assert.ok(top > 0, "Home has a top block");
   for (const later of ["unclaimed-panel", "<HomeAttention memberId="]) assert.ok(page.indexOf(later) > top, `${later} comes after the cards`);
   const block = page.slice(top, page.indexOf("unclaimed-panel"));
-  assert.match(block, /<section className="home-cards"/); assert.match(block, /<HomeAsk memberId=\{active\?\.id\} name=\{name\} viewerIsPerson=\{role==="owner"&&active\?\.relationship==="self"\} kinds=\{covered\.map\(c=>c\.category\)\} noDocuments=\{personEmpty\|\|\(!covered\.length&&active\?\.cover_count===0\)\}\/>/);
+  assert.match(block, /<section className="home-cards"/); assert.match(block, /<HomeAsk memberId=\{active\?\.id\} name=\{name\} viewerIsPerson=\{role==="owner"&&active\?\.relationship==="self"\} kinds=\{covered\.map\(c=>c\.category\)\} under18=\{active\?\.under_18===true\} noDocuments=\{personEmpty\|\|\(!covered\.length&&active\?\.cover_count===0\)\}\/>/);
 });
 test("the ask box opens the chat with the question and the person chosen on Home", () => {
   assert.match(component, /export function HomeAsk\(/);
