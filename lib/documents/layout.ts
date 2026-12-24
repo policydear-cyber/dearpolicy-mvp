@@ -462,8 +462,10 @@ const LABEL_HEADING=/^(?:(?:type\s+of\s+)?benefits?(?:\s+(?:type|name|descriptio
  * rows, then "Insured person | Cover | Sum insured" and its rows). Read as rows of the first table, each person's sum
  * insured took a plan name that is printed nowhere near it. The line at `at` heads a new table when it reads as a
  * heading (three or more cells, no value) and either repeats the first heading's label cell, or a column changes kind
- * under it: amounts above and words below, or words above and amounts below. A dash, an empty cell and a row of words
+ * under it (amounts above and words below, or the reverse) and it is worded as a heading. A dash, an empty cell and a row of words
  * alone ("Ward type | Private | Class A") change nothing, so the table goes on. */
+const NEXT_TABLE_LABEL=/^(?:(?:type\s+of\s+)?benefits?(?:\s+(?:type|name|description|details))?|items?|descriptions?|particulars|riders?|(?:names?\s+of\s+)?(?:insured|covered)(?:\s+(?:persons?|members?|lives|life))?|(?:life|lives)\s+(?:assured|insured)|names?|members?|persons?\s+(?:insured|covered))$/i;
+const NEXT_TABLE_VALUE=/^(?:(?:annual|overall|maximum|yearly|lifetime)\s+)?(?:limits?|amounts?|sums?\s+(?:insured|assured)|maximum(?:\s+limit)?|limit\s+of\s+liability|what\s+we\s+pay|premiums?)(?:\s+\([^)]{1,20}\))?$/i;
 function headsNextTable(lines:PageLine[],head:number,at:number,header:string[]){
   const cellsOf=(index:number)=>lines[index].rawCells??lines[index].cells;
   const candidate=cellsOf(at);
@@ -479,6 +481,12 @@ function headsNextTable(lines:PageLine[],head:number,at:number,header:string[]){
   const same=(a:string,b:string)=>a.replace(/\s+/g," ").trim().toLowerCase()===b.replace(/\s+/g," ").trim().toLowerCase();
   const labelCol=header.findIndex(Boolean);
   if(labelCol>=0&&candidate[labelCol]&&same(candidate[labelCol],header[labelCol]))return true;
+  // A column changing kind is not enough by itself: "Ward type | Private | Class A" over "Dental | Not available | S$500"
+  // looks the same and is one table (Critic 2 on #1380). The row must also be worded as a heading: its first cell heads a
+  // column of benefit names or of people, or another cell heads a column of amounts.
+  const clean=(cell:string)=>cell.replace(/\s+/g," ").trim();
+  const first=clean(candidate.find(Boolean)??"");
+  if(!NEXT_TABLE_LABEL.test(first)&&!candidate.slice(1).some(cell=>NEXT_TABLE_VALUE.test(clean(cell))))return false;
   const above=Array.from({length:at-head-1},(_,k)=>cellsOf(head+1+k));
   const kind=(rows:string[][],col:number)=>{
     const filled=rows.map(cells=>(cells[col]??"").trim()).filter(cell=>cell&&!/^[-\u2013\u2014]$/.test(cell));

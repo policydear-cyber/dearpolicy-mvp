@@ -45,6 +45,22 @@ test("S7 one plan with dashes below a worded row is still the same table", () =>
   const got = rows(["Benefit\tPlan A\tPlan B", "Death\tRM100,000\tRM200,000", "Area of cover\tMalaysia\tWorldwide", "Evacuation\t-\tRM50,000", "Repatriation\t-\tRM20,000"]);
   assert.ok(got.includes("Evacuation|RM50,000|Plan B") && got.includes("Repatriation|RM20,000|Plan B"), got.join("\n"));
 });
+test("S9 a row of words, then rows where one plan has words and another an amount, is one table (Critic 2)", () => {
+  for (const none of ["Not available", "Optional"]) {
+    const got = rows(["Benefit\tPlan A\tPlan B", "Death\tS$100,000\tS$200,000", "Medical\tS$2,000\tS$4,000", "Ward type\tPrivate\tClass A", `Dental\t${none}\tS$500`, `Optical\t${none}\tS$300`]);
+    assert.ok(got.includes("Dental|S$500|Plan B") && got.includes("Optical|S$300|Plan B") && got.includes(`Dental|${none}|Plan A`), got.join("\n"));
+    assert.ok(got.every((row) => !/\|(?:Private|Class A)$/.test(row)), got.join("\n"));
+  }
+});
+test("S10 four plans: a worded row never renames a plan (Critic 2)", () => {
+  const got = rows(["Benefit\tBasic\tPlus\tPremier", "Death\tS$50,000\tS$100,000\tS$200,000", "Region\tAsia\tAsia\tWorldwide", "Evacuation\tExcluded\tExcluded\tS$1,000,000"]);
+  assert.ok(got.includes("Evacuation|S$1,000,000|Premier"), got.join("\n"));
+  assert.ok(got.every((row) => !/\|(?:Asia|Worldwide)$/.test(row)), got.join("\n"));
+});
+test("S11 a worded row whose name could head a column is still a row", () => {
+  const got = rows(["Benefit\tPlan A\tPlan B", "Death\t€100,000\t€200,000", "Medical\t€2,000\t€4,000", "Coverage\tEurope\tWorldwide", "Evacuation\tExcluded\t€50,000", "Repatriation\tExcluded\t€20,000"]);
+  assert.ok(got.includes("Evacuation|€50,000|Plan B") && got.includes("Repatriation|€20,000|Plan B"), got.join("\n"));
+});
 test("S8 a single table reads as before", () => assert.deepEqual(rows(PLANS), PLAN_ROWS));
 
 console.log(`stacked tables: ${passed} passed, ${failed} failed`);
