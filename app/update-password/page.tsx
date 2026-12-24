@@ -8,6 +8,7 @@ import { safeInviteNext } from "@/lib/auth/invite-return";
 export default function UpdatePasswordPage() {
   const router = useRouter();
   const [password, setPassword] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   // Opened from Account settings by someone already signed in (not from an emailed link): they go back there afterwards.
@@ -22,7 +23,7 @@ export default function UpdatePasswordPage() {
       const response = await fetch("/api/auth/update-password", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify(fromSettings ? { password, currentPassword } : { password }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -32,7 +33,11 @@ export default function UpdatePasswordPage() {
       // An invited person setting their first password goes on to join (lib/auth/invite-return.ts); anyone else, home.
       let next: string | null = null;
       try { next = safeInviteNext(new URLSearchParams(window.location.search).get("next")); } catch { /* home */ }
-      if (!next && fromSettings) next = "/household?password=changed";
+      if (!next && fromSettings) {
+        // Read once by Account settings to say the password changed (a flag in the address could be opened by anyone).
+        try { window.sessionStorage.setItem("dearpolicy.passwordChanged", "1"); } catch { /* no banner */ }
+        next = "/household";
+      }
       router.push(next ?? "/");
       router.refresh();
     } catch {
@@ -46,12 +51,18 @@ export default function UpdatePasswordPage() {
     <div className="page" style={{ maxWidth: 420, paddingTop: 96 }}>
       <div className="folder-face"><span className="folder-tab" aria-hidden="true">Your family&rsquo;s policies</span><h1>Set a new password</h1></div>
       <form onSubmit={submit} className="field">
+        {fromSettings && (
+          <>
+            <label htmlFor="up-current">Current password</label>
+            <input id="up-current" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} style={{ marginBottom: 12 }} />
+          </>
+        )}
         <label htmlFor="up-password">New password</label>
         <input
           id="up-password"
           type="password"
           autoComplete="new-password"
-          autoFocus
+          autoFocus={!fromSettings}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
@@ -61,7 +72,7 @@ export default function UpdatePasswordPage() {
             {error}
           </div>
         ) : null}
-        <button className="button primary" type="submit" disabled={busy || password.length < 8} style={{ marginTop: 10 }}>
+        <button className="button primary" type="submit" disabled={busy || password.length < 8 || (fromSettings && !currentPassword)} style={{ marginTop: 10 }}>
           {busy ? "Saving…" : "Save new password"}
         </button>
         {fromSettings && <p className="auth-links" data-testid="update-password-back"><Link href="/household">Back to Account settings</Link></p>}

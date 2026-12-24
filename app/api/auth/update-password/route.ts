@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { requireCurrentUser, UnauthenticatedError } from "@/lib/auth/session";
+import { requireCurrentUser, UnauthenticatedError, type SessionUser } from "@/lib/auth/session";
+import { currentPasswordIsRight, CURRENT_PASSWORD_WRONG_MESSAGE } from "@/lib/auth/current-password";
 
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "authenticated" as const;
@@ -11,10 +12,15 @@ export const ROUTE_AUTH = "authenticated" as const;
  * app/api/auth/callback/route.ts exchanged a password-reset link's code.
  * There is no separate "reset token" accepted here: Supabase's own
  * short-lived recovery session IS the authorization, which is why this
- * route is deliberately NOT in middleware.ts's OPEN_PATHS allowlist. */
+ * route is deliberately NOT in middleware.ts's OPEN_PATHS allowlist.
+ *
+ * Account settings sends `currentPassword` as well; it is then checked first
+ * (lib/auth/current-password.ts) and a wrong one changes nothing. A recovery
+ * session has no current password to give, so the field stays optional here. */
 export async function POST(request: Request) {
+  let user: SessionUser;
   try {
-    await requireCurrentUser();
+    user = await requireCurrentUser();
   } catch (error) {
     if (error instanceof UnauthenticatedError) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
@@ -26,6 +32,13 @@ export async function POST(request: Request) {
   const password = typeof body.password === "string" ? body.password : "";
   if (password.length < 8) {
     return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
+  }
+
+  if (body.currentPassword !== undefined) {
+    const current = typeof body.currentPassword === "string" ? body.currentPassword : "";
+    if (!user.email || !(await currentPasswordIsRight(user.email, current))) {
+      return NextResponse.json({ error: CURRENT_PASSWORD_WRONG_MESSAGE }, { status: 400 });
+    }
   }
 
   const supabase = await createSupabaseServerClient();

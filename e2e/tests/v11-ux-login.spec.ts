@@ -175,7 +175,16 @@ test.describe("a signed-in person changes their password from Account settings",
     await page.waitForURL((u) => u.pathname === "/update-password");
     await expect(page.getByTestId("update-password-back")).toBeVisible();
 
+    // Without the current password nothing can be saved; a wrong one changes nothing.
+    await page.locator("#up-password").fill(second);
+    await expect(page.getByRole("button", { name: "Save new password" })).toBeDisabled();
+    await page.locator("#up-current").fill(first + "-wrong");
+    await page.getByRole("button", { name: "Save new password" }).click();
+    await expect(page.locator(".alert.error")).toContainText("Your current password isn't right. Check it and try again.");
+    expect(new URL(page.url()).pathname).toBe("/update-password");
+
     // The same password again is refused in plain words, and the person stays on the form.
+    await page.locator("#up-current").fill(first);
     await page.locator("#up-password").fill(first);
     await page.getByRole("button", { name: "Save new password" }).click();
     await expect(page.locator(".alert.error")).toContainText("New password should be different from the old password.");
@@ -186,6 +195,10 @@ test.describe("a signed-in person changes their password from Account settings",
     await page.waitForURL((u) => u.pathname === "/household");
     await expect(page.getByTestId("password-changed")).toHaveText("Your password has been changed.");
     await shot(page, "password-changed");
+    // Said once: opening settings again does not repeat it.
+    await page.reload();
+    await expect(page.getByTestId("account-sign-in")).toBeVisible();
+    await expect(page.getByTestId("password-changed")).toHaveCount(0);
 
     await context.clearCookies();
     await page.goto("/login");

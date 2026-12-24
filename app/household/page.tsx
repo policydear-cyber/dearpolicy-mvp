@@ -23,7 +23,13 @@ export default function HouseholdPage() {
   const [currencyStatus, setCurrencyStatus] = useState("");
   // Set when the person has just come back from changing their password (app/update-password/page.tsx).
   const [passwordChanged, setPasswordChanged] = useState(false);
-  useEffect(() => { setPasswordChanged(new URLSearchParams(window.location.search).get("password") === "changed"); }, []);
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem("dearpolicy.passwordChanged") !== "1") return;
+      window.sessionStorage.removeItem("dearpolicy.passwordChanged");
+      setPasswordChanged(true);
+    } catch { /* no banner */ }
+  }, []);
 
 
 
