@@ -170,12 +170,13 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
   // matured may be linked to only one of them (the payer), and it ends the policy for the other too (their Home tile and
   // Life stages still showed it in force). Carried only through a document linked to both that prints the policy's own
   // number, a number no other policy of this person prints; the other person's reading applies every guard of its own.
+  // Never through a scheme's document (it prints a group number): one member leaving a scheme ends nothing for another.
   const carryTo = opts.ownOnly ? [] : dated.filter((p) => !p.severalPolicies && p.state !== "ended");
   if (carryTo.length) {
     const shared = (await query<{ id: string; policy_number: string | null; other: string }>(
       `SELECT DISTINCT d.id::text AS id,d.policy_number,pm.family_member_id::text AS other FROM policies d
          JOIN policy_members pm ON pm.policy_id=d.id AND pm.account_id=d.account_id AND pm.family_member_id<>$2 AND pm.source<>'scheme_reference_match'
-        WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.id::text=ANY($3::text[]) AND d.policy_number IS NOT NULL`,
+        WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.id::text=ANY($3::text[]) AND d.policy_number IS NOT NULL AND d.group_policy_number IS NULL`,
       [accountId, member.id, [...new Set(carryTo.flatMap((p) => p.documentIds))]]).catch(() => ({ rows: [] as { id: string; policy_number: string | null; other: string }[] }))).rows
       .filter((x) => { const n = normalizedIdentifier(x.policy_number); return !!n && n.length >= 5 && allNumbers.filter((set) => set.has(n)).length === 1; });
     const maySay = shared.length ? await printedEndMembersOwn(accountId).catch(() => new Set<string>()) : new Set<string>();

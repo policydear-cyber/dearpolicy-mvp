@@ -478,6 +478,11 @@ async function main() {
       assert.ok((await notRenewedDocumentIds(A, john)).has(life), "John's Home cover lines leave it out");
       // John's own policy is untouched.
       assert.notEqual(byName((await dates(A, john)).policies, "Bluewater Family PA")?.state, "ended");
+      // A scheme's document (it prints a group number) carries nothing: one member leaving ends nothing for another.
+      await pool.query(`UPDATE policies SET group_policy_number='GRP-55001' WHERE id=$1`, [life]);
+      assert.notEqual((await johnLife())?.state, "ended", "a scheme document");
+      await pool.query(`UPDATE policies SET group_policy_number=NULL WHERE id=$1`, [life]);
+      assert.equal((await johnLife())?.state, "ended");
       // The notice goes on to say cover continues: nothing is ended for either.
       await pool.query(`UPDATE policy_pages SET text=text || E'\nYour policy has since been reinstated and remains in force.' WHERE policy_id=$1`, [notice]);
       assert.notEqual((await johnLife())?.state, "ended", "the notice says cover goes on");
@@ -487,6 +492,7 @@ async function main() {
       assert.equal(await johnLife(), undefined);
       assert.ok(![...(await notRenewedDocumentIds(A, john))].length, "nothing of John's is ended");
     } finally {
+      await pool.query(`UPDATE policies SET group_policy_number=NULL WHERE id=$1`, [life]);
       await pool.query(`DELETE FROM policy_members WHERE policy_id=$1 AND family_member_id=$2`, [life, john]);
       for (const t of ["policy_pages", "policy_members"]) await pool.query(`DELETE FROM ${t} WHERE policy_id=$1`, [notice]);
       await pool.query(`DELETE FROM policies WHERE id=$1`, [notice]);
