@@ -88,17 +88,16 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
     // on Home or "No end, premium or maturity date was found" on Life stages (TE2 round 109 #1, #3). Documents says it is
     // being read, and Life stages' unread-uploads note takes over when it is all there is.
 ;
-  const policies = dated.filter((p) => !stillBeingRead(p, waiting));
-  // How many are left out for that: Life stages says they are being read, never "No policies on file" (TE2 on #1287).
-  const reading = dated.length - policies.length;
   // After its printed end date, the insurer's own page on file saying the policy has ended or matured ends it (TE2 round
   // 107 #2: a maturity letter, "The policy has now ended.", while Home showed Death "Covered" and asked "Renewed?"). It is
   // quoted as printed and taken off current cover as "I didn't renew it" is. Only the policy's own documents, or a
   // document of this person printing its number and no other policy's; never a policy several documents share.
   // A page saying the policy was cancelled (from the start, or on a date) ends it whatever end date its schedule prints, so
   // every policy is looked at for that; only a passed one ends on "has ended / matured" (TE2 round 128).
-  const passed = policies.filter((p) => !p.severalPolicies && p.state !== "ended");
-  const endPassed = (p: (typeof policies)[number]) => p.state === "renewal_due" || p.state === "not_renewed";
+  // A policy still being read is looked at too: the insurer's letter saying it was surrendered or cancelled is already on
+  // file, and its premium must not count while its schedule is read (TE2 on PR 1351).
+  const passed = dated.filter((p) => !p.severalPolicies && p.state !== "ended");
+  const endPassed = (p: (typeof dated)[number]) => p.state === "renewal_due" || p.state === "not_renewed";
   if (passed.length) {
     const rows = (await query<{ id: string; policy_number: string | null; document_role: string | null; page_number: number; text: string }>(
       `SELECT d.id::text AS id,d.policy_number,d.document_role,pg.page_number,pg.text FROM policies d JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
@@ -127,6 +126,9 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
       }
     }
   }
+  const policies = dated.filter((p) => !stillBeingRead(p, waiting));
+  // How many are left out for that: Life stages says they are being read, never "No policies on file" (TE2 on #1287).
+  const reading = dated.length - policies.length;
   // A policy printing no end date may print its term in words ("Cover: whole life"): said as printed, never "no date found"
   // with an upload ask (TE2 round 74 #3). One query, only when some policy prints no end date.
   const undatedIds = [...new Set(policies.filter((p) => p.state === "no_date").flatMap((p) => p.documentIds))];
