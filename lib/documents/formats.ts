@@ -348,8 +348,9 @@ const marginKey = (line: string) => line.replace(/\s+/g, " ").trim().toLowerCase
  * even-page header usually print the same words, and a document in sections (one per insured person, say) has a header
  * for each: the caller keeps each different line once, all at the top of the first page. Exported for tests. */
 export function docxMarginLines(xml: string): string[] {
-  const counter = /(?:^|[\s,;:(\-\u2013\u2014])(?:page|pg\.?|p\.)\s*\d{0,3}(?:\s*(?:of|\/)\s*\d{0,3})?\)?\s*$/i;
-  const bare = /^\(?\d{1,3}(?:\s*(?:of|\/)\s*\d{1,3})?\)?$/i;
+  const counter = /(?:^|[\s,;:(\-\u2013\u2014])(?:page|pg\.?|p\.)\s*\d{1,3}(?:\s*(?:of|\/)\s*\d{0,3})?\)?\s*$/i;
+  // A counter alone in its cell, its numbers there or not yet filled in ("3", "2 / 9", "Page of"): no words to keep.
+  const bare = /^\(?(?:\d{1,3}(?:\s*(?:of|\/)\s*\d{1,3})?|page(?:\s*(?:of|\/))?)\)?$/i;
   return docxXmlToPageLines(xml).flat()
     .map((line) => line.split(/\t|\s\|\s/)
       .map((part) => part.replace(/[ \u00a0]+/g, " ").trim().replace(counter, "").replace(/[\s,;:(\-\u2013\u2014|]+$/, "").trim())

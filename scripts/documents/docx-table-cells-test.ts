@@ -103,6 +103,7 @@ async function main() {
     assert.deepEqual(docxMarginLines(`<w:ftr>${p("Insurer Ltd | Page 3 of 6")}</w:ftr>`), ["Insurer Ltd"]);
     assert.deepEqual(docxMarginLines(`<w:ftr>${p("Harbourline Insurance plc - Page 2")}${p("Policy No: HL-20931 (Page 1/4)")}${p("Ref 2026/04, 3 of 9")}</w:ftr>`), ["Harbourline Insurance plc", "Policy No: HL-20931", "Ref 2026/04, 3 of 9"]);
     assert.deepEqual(docxMarginLines(`<w:ftr>${p("See page 4 for how to claim")}</w:ftr>`), ["See page 4 for how to claim"]);
+    assert.deepEqual(docxMarginLines(`<w:ftr>${p("Visit our web page")}${p("Claims: see our home page | Page 2 of 2")}</w:ftr>`), ["Visit our web page", "Claims: see our home page"]);
     const { PAGE_MARK_SQL } = await import("@/lib/documents/partial-upload");
     const pageMark = new RegExp(PAGE_MARK_SQL.replace(/\\[mM]/g, "\\b"), "i");
     assert.ok(pageMark.test("Schedule\nInsurer Ltd | Page 1 of 6"), "the stand-in for the stored-page mark finds a counter");
