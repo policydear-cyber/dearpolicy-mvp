@@ -1,0 +1,95 @@
+/**
+ * A dropped connection on a phone: Add person, Save, Create invitation link and Save name did nothing at all (the
+ * request threw and nothing was shown; first-use walk, 24 Dec). Each now says the connection was lost, keeps what was
+ * typed, and works on the next press. An answer that is not JSON (a gateway's error page) is not a silent failure
+ * either. APIs mocked.
+ *
+ *   E2E_R8_BASE_URL=http://localhost:3200 npx playwright test -c e2e/playwright.r8.config.ts r8-no-connection-buttons
+ */
+import { test, expect, type Page, type Route } from "@playwright/test";
+
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+const NO_CONNECTION = "DearPolicy couldn’t be reached. Check your connection and try again.";
+const me = { notes: null, policy_count: 0, id: "m1", display_name: "Alex Tan", relationship: "self", date_of_birth: "1985-03-02", sex: "unspecified", preferred_name: "Alex" };
+
+/** `down` decides, per request, whether the connection is lost ("drop") or a gateway answers with a web page ("page"). */
+async function mock(page: Page, down: (method: string, path: string) => "drop" | "page" | null) {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  let family: unknown[] = [me];
+  await page.route("**/api/**", async (route) => {
+    const req = route.request(), p = new URL(req.url()).pathname, m = req.method();
+    const lost = down(m, p);
+    if (lost === "drop") return route.abort("internetdisconnected");
+    if (lost === "page") return route.fulfill({ status: 502, contentType: "text/html", body: "<html><body>Bad gateway</body></html>" });
+    if (p === "/api/household" && m === "GET") return json(route, { activeHouseholdId: "h1", activeHouseholdName: "The Tan family", activeHouseholdCurrency: "SGD", memberships: [{ householdId: "h1", userId: "u1", role: "owner" }], households: [] });
+    if (p === "/api/household" && m === "PATCH") return json(route, { ok: true });
+    if (p === "/api/household/members") return json(route, { members: [{ userId: "u1", role: "owner", createdAt: "2026-12-01T00:00:00Z", email: "alex@example.test", isSelf: true }] });
+    if (p === "/api/household/invitations" && m === "GET") return json(route, { invitations: [] });
+    if (p === "/api/household/invitations" && m === "POST") return json(route, { token: "t".repeat(43), expiresAt: "2026-12-31T00:00:00Z" }, 201);
+    if (p === "/api/family" && m === "GET") return json(route, { family, profile: { sexField: true } });
+    if (p === "/api/family" && m === "POST") { family = [...family, { ...me, id: "m2", display_name: "Ben Tan", preferred_name: "Ben" }]; return json(route, { member: { id: "m2" } }); }
+    if (p.startsWith("/api/family/") && m === "PATCH") return json(route, { ok: true });
+    return json(route, {});
+  });
+  return errors;
+}
+
+async function fillBen(page: Page) {
+  await page.locator("#fm-new-name").fill("Ben Tan");
+  await page.locator("#fm-new-relationship").selectOption("child");
+  await page.locator("#fm-new-dob").fill("2015-03-02");
+  await page.locator("#fm-new-sex").selectOption("unspecified");
+  await page.locator("#fm-new-preferred").fill("Ben");
+}
+
+test("Family: Add person with no connection says so, keeps the form, and works on the next press", async ({ page }) => {
+  let lost = true;
+  const errors = await mock(page, (m, p) => (lost && m === "POST" && p === "/api/family" ? "drop" : null));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/family");
+  await fillBen(page);
+  await page.getByRole("button", { name: "+ Add person" }).click();
+  const status = page.locator(".profile-add-panel .upload-status");
+  await expect(status).toHaveText(NO_CONNECTION);
+  await expect(page.locator("#fm-new-name")).toHaveValue("Ben Tan");
+  await expect(page.locator("#fm-new-dob")).toHaveValue("2015-03-02");
+  lost = false;
+  await page.getByRole("button", { name: "+ Add person" }).click();
+  await expect(status).toHaveText("Family member added.");
+  expect(errors).toEqual([]);
+});
+
+test("Family: saving a person's details and creating an invitation link with no connection both say so", async ({ page }) => {
+  const errors = await mock(page, (m, p) => ((m === "PATCH" && p.startsWith("/api/family/")) || (m === "POST" && p === "/api/household/invitations") ? "drop" : null));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/family");
+  await page.getByRole("button", { name: "Edit details" }).first().click();
+  await page.locator("#fm-m1-details input").first().fill("Alexander Tan");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".profile-status.error")).toHaveText(NO_CONNECTION);
+  await page.locator("input[type=email]").last().fill("gran@example.test");
+  await page.getByRole("button", { name: "Create invitation link" }).click();
+  await expect(page.locator(".document-warning")).toHaveText(NO_CONNECTION);
+  await expect(page.getByTestId("invite-link")).toHaveCount(0);
+  await expect(page.locator("input[type=email]").last()).toHaveValue("gran@example.test");
+  expect(errors).toEqual([]);
+});
+
+test("Account settings: Save name with no connection says so; a gateway's error page gives the screen's own message", async ({ page }) => {
+  let mode: "drop" | "page" = "drop";
+  const errors = await mock(page, (m, p) => (m === "PATCH" && p === "/api/household" ? mode : null));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/household");
+  const name = page.getByLabel("Name").first();
+  await name.fill("The Tan-Lim family");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByText(NO_CONNECTION)).toBeVisible();
+  await expect(name).toHaveValue("The Tan-Lim family");
+  mode = "page";
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByText("Could not rename the household. Please try again in a moment.")).toBeVisible();
+  await expect(page.getByText(NO_CONNECTION)).toHaveCount(0);
+  await expect(page.getByText("Bad gateway")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

@@ -3,6 +3,7 @@ import { FormEvent, Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import { customerMessage } from "@/components/customer-text";
 import { sgDate } from "@/components/format-date";
+import { send } from "@/components/customer-fetch";
 
 type Member = { householdId: string; userId: string; role: "owner" | "member"; createdAt: string; email?: string | null; isSelf?: boolean };
 type Invitation = { id: string; householdId: string; email: string; role: "owner" | "member"; invitedBy: string; createdAt: string; expiresAt: string };
@@ -62,7 +63,7 @@ export function HouseholdAccess() {
     if (confirmMemberId !== member.userId) { setConfirmMemberId(member.userId); return; }
     setConfirmMemberId(null);
     setStatus("");
-    const response = await fetch(`/api/household/members/${member.userId}`, { method: "DELETE" });
+    const response = await send(`/api/household/members/${member.userId}`, { method: "DELETE" });
     const payload = await response.json().catch(() => ({}));
     const isSelf = member.userId === callerUserId;
     setStatus(response.ok
@@ -78,7 +79,7 @@ export function HouseholdAccess() {
     setConfirmTransferId(null);
     setStatus("");
     setTransferError(null);
-    const response = await fetch(`/api/household/members/${member.userId}`, {
+    const response = await send(`/api/household/members/${member.userId}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ role: "owner" }),
@@ -98,7 +99,7 @@ export function HouseholdAccess() {
     event.preventDefault();
     setInviteError("");
     setInviteLink(null); setInviteFor(null); setCopied("");
-    const response = await fetch("/api/household/invitations", {
+    const response = await send("/api/household/invitations", {
       method: "POST",
       headers: { "content-type": "application/json" },
       // A household has one owner: an invitation always adds a member. Ownership moves with "Make owner".
@@ -128,7 +129,7 @@ export function HouseholdAccess() {
     if (confirmInvitationId !== invitation.id) { setConfirmInvitationId(invitation.id); return; }
     setConfirmInvitationId(null);
     setStatus("");
-    const response = await fetch(`/api/household/invitations/${invitation.id}`, { method: "DELETE" });
+    const response = await send(`/api/household/invitations/${invitation.id}`, { method: "DELETE" });
     const payload = await response.json().catch(() => ({}));
     setStatus(response.ok ? `Invitation to ${invitation.email} revoked.` : (customerMessage(payload.error, "Could not revoke this invitation. Please try again in a moment.")));
     if (response.ok) await refresh();

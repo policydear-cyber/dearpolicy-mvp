@@ -8,6 +8,7 @@ import { Icon } from "@/components/icons";
 import { customerMessage } from "@/components/customer-text";
 import { clearHouseholdDeviceMemory } from "@/components/device-memory";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
+import { send } from "@/components/customer-fetch";
 
 type Household = { householdId: string; name: string; role: "owner" | "member" };
 type Member = { householdId: string; userId: string; role: "owner" | "member"; createdAt: string; email?: string | null; isSelf?: boolean };
@@ -80,7 +81,7 @@ export default function HouseholdPage() {
     setOpening(householdId);
     setOpenError("");
     try {
-      const response = await fetch("/api/household/switch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ householdId }) });
+      const response = await send("/api/household/switch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ householdId }) });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || payload.activeHouseholdId !== householdId) throw new Error("not opened");
       // What this browser remembered belongs to the household just left.
@@ -96,7 +97,7 @@ export default function HouseholdPage() {
   async function saveName(event: FormEvent) {
     event.preventDefault();
     setStatus("");
-    const response = await fetch("/api/household", {
+    const response = await send("/api/household", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name: nameInput }),
@@ -110,7 +111,7 @@ export default function HouseholdPage() {
   async function saveCurrency(event: FormEvent) {
     event.preventDefault();
     setCurrencyStatus("");
-    const response = await fetch("/api/household", {
+    const response = await send("/api/household", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ currency: currencyInput }),
@@ -127,7 +128,7 @@ export default function HouseholdPage() {
     setNeedsReauth(false);
     setDeleting(true);
     try {
-      const response = await fetch("/api/household", {
+      const response = await send("/api/household", {
         method: "DELETE",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ confirmName }),
