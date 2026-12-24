@@ -219,14 +219,20 @@ export async function linkRelatedReferenceDocuments(accountId: string, policyId:
     `INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence)
      SELECT x.policy_id,x.family_member_id,$1,'scheme_reference_match',x.confidence
        FROM unnest($2::uuid[],$3::uuid[],$4::numeric[]) AS x(policy_id,family_member_id,confidence)
-     ON CONFLICT(policy_id,family_member_id) DO UPDATE SET confidence=EXCLUDED.confidence
-       -- A match by plan never replaces a link of another kind: the household's tick, the reading's printed name, or the
-       -- person the paper was uploaded for (TE2 on #1338: a lapse notice uploaded for its person, whose schedule was on
-       -- file, became a plan match, so Home never said it had lapsed). It only refreshes an earlier plan match.
-       WHERE policy_members.source='scheme_reference_match'`,
-    [accountId, keep.map((k) => k.policy_id), keep.map((k) => k.family_member_id), keep.map((k) => Number(k.confidence))],
+     ON CONFLICT(policy_id,family_member_id) DO UPDATE SET source='scheme_reference_match',confidence=EXCLUDED.confidence
+       -- Reference material (a wording, summary, guide, rider paper, brochure or illustration) uploaded for a person, or
+       -- naming them, becomes the wording for their plan, never their own cover; the household's tick stays theirs. Any
+       -- other paper (a notice, letter, receipt) keeps the person it was uploaded for or names (TE2 on #1338: a lapse notice
+       -- became a plan match, so Home never said it had lapsed; Critic on #1340: wording is still never proof of cover).
+       WHERE policy_members.source='scheme_reference_match'
+          OR (policy_members.source<>'user_declared' AND EXISTS(SELECT 1 FROM policies rp WHERE rp.id=policy_members.policy_id
+              AND rp.account_id=policy_members.account_id AND rp.document_role = ANY($5::text[]) AND ${activePredicate("rp")}))`,
+    [accountId, keep.map((k) => k.policy_id), keep.map((k) => k.family_member_id), keep.map((k) => Number(k.confidence)), [...PLAN_MATCH_ROLES]],
   );
 }
+
+/** Reference material: matched to a person by plan, it is the wording for their plan, whatever link it had before. */
+const PLAN_MATCH_ROLES = new Set(["policy_wording", "product_summary", "benefit_guide", "benefit_summary", "rider", "brochure", "policy_illustration"]);
 
 type SchemeLink = { policy_id: string; family_member_id: string; confidence: string | number };
 

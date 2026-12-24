@@ -83,6 +83,21 @@ async function main() {
         await linkRelatedReferenceDocuments(h.account, notice);
         assert.deepEqual(await h.linked(notice), [`Grace Tern:${source}`]);
       });
+    // Critic on #1340: reference material uploaded for Grace, or naming her, still becomes the wording for her plan.
+    for (const [role, text] of [["policy_wording", WORDING], ["brochure", "HERON CARE PLUS - PRODUCT BROCHURE\nCritical Illness Benefit up to S$100,000"]] as const)
+      for (const source of ["upload_hint", "ai_name_match", "legacy_upload"])
+        await test(`S7 a ${role} linked as ${source} becomes a plan match when Grace's schedule is read`, async () => {
+          const h = await household();
+          const ref = await h.doc({ role, confirmed: false, text, member: "Grace Tern", source });
+          await linkRelatedReferenceDocuments(h.account, await h.doc({ role: "personal_schedule", confirmed: true, text: schedule("Grace Tern"), member: "Grace Tern" }));
+          assert.deepEqual(await h.linked(ref), ["Grace Tern:scheme_reference_match"]);
+        });
+    await test("S8 a wording the household ticked for Grace stays ticked", async () => {
+      const h = await household();
+      const ref = await h.doc({ role: "policy_wording", confirmed: false, text: WORDING, member: "Grace Tern", source: "user_declared" });
+      await linkRelatedReferenceDocuments(h.account, await h.doc({ role: "personal_schedule", confirmed: true, text: schedule("Grace Tern"), member: "Grace Tern" }));
+      assert.deepEqual(await h.linked(ref), ["Grace Tern:user_declared"]);
+    });
     // Negative controls: reference material and unnamed personal documents still match.
     await test("C1 control: the plan's wording, naming nobody, is matched to both members' schedules", async () => {
       const h = await household();
