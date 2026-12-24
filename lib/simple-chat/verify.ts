@@ -350,32 +350,37 @@ const SAID_WRAPPED = new RegExp(String.raw`^\s*(?:${SAID_FOR_WHOM}\s*)*\)\s*$`, 
  * "Limit per policy year", "What we pay"), or it is a plan ("Plan B", "Child Plan"); never with a unit, a share or a
  * count in it ("Limit (days)", "Co-pay %"). A heading whose head word is anything else ("Hours", "Shares", "Benefit
  * duration", "Payout frequency", "Plan code") heads no money. */
-const SAID_MONEY_HEAD = /\b(?:amounts?|limits?|sums?|benefits?|cash|income|premiums?|expenses|allowance|assurance|payable|fees?|assured|insured|cover(?:age)?|payout|indemnity|compensation|pays?|paid)$/i;
+const SAID_MONEY_HEAD = /\b(?:amounts?|limits?|sums?|benefits?|cash|income|premiums?|expenses|allowance|assurance|payable|fees?|assured|insured|cover(?:age)?|payout|indemnity|compensation|deductible|excess|pays?|paid)$/i;
 const SAID_PLAN_COLUMN = /^(?:[\w-]+\s+)?plan(?:\s+(?!no\b|id\b|ref\b)\w{1,3})?$/i;
 /** Whether the head of a label or a column heading is a money word: the words before any comma, bracket or "at/until/
  * for/from/within/per/each ..." ("Death benefit, any age", "Lump sum at age 18", "Limit per
  * policy year"; never "Benefit age", "Premium term years", "Sum assured multiplier", "Amount of claims"). */
-const saidMoneyHead = (text: string) => SAID_MONEY_HEAD.test(text.split(/[,;:(\[–]|\s-\s|\s(?:at|until|till|for|from|within|if|while|when|after|before|up\s+to|per|each|every)\s/i)[0].trim());
-const SAID_NOT_MONEY_COLUMN = /%|\((?!S\$\)|SGD\))[^)]*\)|\b(?:rates?|units?|points?|percent(?:age)?|per\s+cent|ages?|years?|yrs?|days?|nights?|months?|weeks?|hours?|visits?|sessions?|times|number|nos?\.?|term|period|count|dates?|expiry|ends?|quantity|qty|stay)\b/i;
+const saidMoneyHead = (text: string) => SAID_MONEY_HEAD.test(text.split(/[,;:(\[–]|\s-\s|\s(?:of|on|in|at|until|till|for|from|within|if|while|when|after|before|up\s+to|per|each|every)\s/i)[0].trim());
+const SAID_NOT_MONEY_COLUMN = /%|\((?!S\$\)|SGD\))[^)]*\)|\b(?:rates?|units?|points?|percent(?:age)?|per\s+cent|ages?|years?|yrs?|days?|nights?|months?|weeks?|hours?|hrs?|visits?|sessions?|times?|number|nos?\.?|count|dates?|expir\w*|ends?|start|until|duration|period|quantity|qty|stay|trips|weight|claims|co-?insurance|cooling-off|term(?!\s+(?:life|assurance|insurance|care|rider)))\b/i;
 /** How often a sum applies, which is not what the column counts ("Limit per policy year", "Amount per night", "Long-term limit"). */
-const SAID_APPLIES = /\b(?:per|each|every|a|any\s+one)\s+(?:\w+\s+){0,2}?(?:year|day|night|week|month|visit|period(?:\s+of\s+insurance)?|annum)\b|\b(?:long|short)-term\b/gi;
+const SAID_APPLIES = /\b(?:per|each|every|a|any\s+one)\s+(?:\w+\s+){0,2}?(?:year|day|night|week|month|visit|period(?:\s+of\s+insurance)?|annum|accident|person|disability|claim|event|admission|illness|injury|life)\b|\b(?:long|short)-term\b/gi;
 /** A row label whose figure is never money, whatever else it names ("Benefit multiple", "Number of claims", "Policy no"). */
-const SAID_NEVER_MONEY_LABEL = /\b(?:number\s+of|no\.?\s+of|multiple\s+of|yield|factor|interest|discount|certificate|policy\s+no\.?|ref(?:erence)?|code|multiplier|ratio|instalments?|frequency|deferment|cycles?|ceases?|members?|mileage|id|shares?|capacity|distance|headcount|clinics?|hotline|account|postal|customer)\b|\bmultiple$|^(?:policy|schedule)$|%|^(?:plan|tier|option|class|level|benefits?|cover|item|description|section|year)$/i;
-/** A row label whose figure is a time or a count unless the label also names money ("Cover ends", "Expiry age", "Maximum
- * nights"; but "Expiry benefit", "Death benefit, any age"). A count noun at the label's end counts only when it is not
- * "per/each ... year" (a limit for each year is money). */
-const SAID_COUNT_LABEL = /\b(?:ends?|expir\w*|ages?|until|dates?|duration|period|percent(?:age)?|cooling-off)\b|(?<!\b(?:per|each|every|a|any\s+one)\s+(?:policy\s+|calendar\s+)?)\b(?:years?|days?|nights?|visits?|months?|weeks?)\s*$/i;
-/** Whether a row of a table whose currency is said in words prices its figure, by its label: never a count or a time;
+const SAID_NEVER_MONEY_LABEL = /\b(?:number\s+of|no\.?\s+of|multiple\s+of|yield|factor|interest|discount|certificate|policy\s+no\.?|ref(?:erence)?|code|multiplier|ratio|instalments?|frequency|deferment|cycles?|ceases?|members?|mileage|id|shares?|capacity|distance|headcount|clinics?|hotline|account|postal|customer|steps|engine|odometer|staff|serial|receipt|agent|minutes|altitude|depth|tel|gst|feet|kilometres|km|holdings?|loading|level|class|type|proportion)\b|\bmultiple$|^(?:policy|schedule)$|%|^(?:plan|tier|option|class|level|benefits?|cover|item|description|section|year)$/i;
+/** Whether a row of a table whose currency is said in words prices its figure, by its label: never a count, a time, a
+ * share or a rate, wherever the word stands in the label;
  * a figure under 1,000 ("10", "365", "3.50") or a year-like one ("2,049") only when the label's head word is money,
  * unless each sits under a plan column. */
 function saidLabelPrices(label: string, cells: string[], plans: number): boolean {
-  if (SAID_NEVER_MONEY_LABEL.test(label)) return false;
-  const money = saidMoneyHead(label);
-  if (SAID_COUNT_LABEL.test(label) && !money) return false;
+  // A word of count, time, share or rate anywhere in the label means its figure is not priced, whatever money word is
+  // beside it ("Benefit days", "Days of benefit", "Benefit (days)", "Time limit", "Lump sum at age 18"); only how often a
+  // sum applies is set aside first ("per policy year", "each accident").
+  if (SAID_NEVER_MONEY_LABEL.test(label) || SAID_NOT_MONEY_COLUMN.test(label.replace(SAID_APPLIES, " "))) return false;
+  // A figure printed with a leading zero is a code ("048,583").
+  if (cells.some((c) => /^\s*0\d/.test(c))) return false;
   const values = cells.flatMap((c) => numbersIn(c).slice(0, 1));
   const small = values.some((v) => v < 1000);
   const year = values.length === 1 && Number.isInteger(values[0]) && values[0] >= 1900 && values[0] <= 2100;
-  return money || (!year && (!small || plans > 1));
+  // A year-like figure beside a word of renewal or maturity is a year ("Renewal premium	2,027").
+  if (year && /\b(?:renew\w*|matur\w*|commenc\w*|anniversar\w*)\b/i.test(label)) return false;
+  // Under 100, only a label headed by a sum's own name is money ("Ambulance fees	50"): a limit may be a limit of
+  // hours, days or kilograms ("Delay limit	6").
+  const tiny = values.some((v) => v < 100);
+  return (saidMoneyHead(label) && (!tiny || !/\b(?:limits?|cover(?:age)?|insured|assured|pays?|paid)$/i.test(label.trim()))) || (!year && (!small || plans > 1));
 }
 function saidCurrencyTable(pageText: string, offset: number): { code: string; plans: number } | null {
   const lines = (pageText ?? "").slice(0, offset).split("\n");

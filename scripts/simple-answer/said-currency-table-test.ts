@@ -153,8 +153,8 @@ for (const [k, heading] of ["SCHEDULE (amounts in S$ for each insured person)", 
   test(`P14.${k + 1} the words may go on to say only whom each amount is for: ${heading}`, () => shown(under(heading, "Benefit\tAmount", "Death benefit\t120,000", "S$120,000"), "S$120,000"));
 for (const [k, head] of ["Limit per policy year", "Per year limit", "Amount per night", "Long-term limit", "Sum insured", "What we pay", "Cover"].entries())
   test(`P15.${k + 1} a column named as money, however often it applies: ${head}`, () => shown(under(H, `Benefit\t${head}`, "Hospital cover\t12,500", "S$12,500"), "S$12,500"));
-for (const [k, label] of ["Term life", "Expiry benefit", "Old age benefit", "Accidental death benefit, any age", "Child education lump sum at age 18", "Premium due date amount", "Mortgage term assurance", "Emergency dental"].entries())
-  test(`P16.${k + 1} a money word in the label wins over a word of time: ${label}`, () => shown(under(H, "Benefit\tAmount", `${label}\t12,500`, "S$12,500"), "S$12,500"));
+for (const [k, label] of ["Term life", "Mortgage term assurance", "Long-term care benefit", "Emergency dental", "Medical expenses for each accident"].entries())
+  test(`P16.${k + 1} a cover's own name, or how often a sum applies, is not a count: ${label}`, () => shown(under(H, "Benefit\tAmount", `${label}\t12,500`, "S$12,500"), "S$12,500"));
 test("P17 a figure under 1,000 is money when the head of its label says so; a plain label needs 1,000 or more", () => {
   shown(under(H, "Benefit\tAmount", "Ambulance fees\t50", "S$50"), "S$50");
   shown(under(H, "Benefit\tAmount", "Death benefit\t2,000", "S$2,000"), "S$2,000");
@@ -182,6 +182,24 @@ for (const [k, head] of ["Benefit duration", "Benefit factor", "Benefit ratio", 
   test(`N53.${k + 1} a column whose head word is not money: ${head}`, () => hidden(under(H, `Benefit\t${head}`, "Hospital cover\t1,365", "S$1,365")));
 test("P19 a page that names an illness with \"multiple\" in it still shows its table", () =>
   shown(ask("Mira Castell", [J, H, "Benefit\tAmount", "Multiple sclerosis benefit\t120,000"], "Multiple sclerosis benefit\t120,000", "S$120,000"), "S$120,000"));
+// The Test engineer's fourth round: a word of count, time, share or rate anywhere in the label, whatever money word is there.
+for (const [k, [row, amount]] of [["Days of benefit\t90", "S$90"], ["Percentage of sum assured\t50", "S$50"], ["Years of premium\t20", "S$20"], ["Term of cover\t25", "S$25"], ["Start of cover\t2,026", "S$2,026"], ["Benefit (days)\t90", "S$90"],
+  ["Benefit, days\t90", "S$90"], ["Benefit for 90 days\t90", "S$90"], ["Benefit at age\t65", "S$65"], ["Benefit per cent\t50", "S$50"], ["Premium (years payable)\t20", "S$20"], ["Time limit\t30", "S$30"], ["Trip limit\t90", "S$90"],
+  ["Weight limit\t20", "S$20"], ["Co-insurance amount\t10", "S$10"], ["Bonus rate benefit\t3.50", "S$3.50"], ["Days of benefit\t12,500", "S$12,500"], ["Old age benefit\t12,500", "S$12,500"], ["Lump sum at age 18\t12,500", "S$12,500"],
+  ["Premium due date amount\t12,500", "S$12,500"], ["Singapore\t048,583", "S$48,583"]].entries())
+  test(`N57.${k + 1} a count, time, share or rate word anywhere in the label: ${row.replace("\t", " | ")}`, () => hidden(under(H, "Benefit\tAmount", row, amount)));
+for (const [k, [row, amount]] of [["Proportion of sum assured\t25", "S$25"], ["Level of cover\t2", "S$2"], ["Type of cover\t3", "S$3"], ["Loading on premium\t50", "S$50"], ["Renewal premium\t2,027", "S$2,027"],
+  ["Maturity benefit\t2,049", "S$2,049"], ["Delay limit\t6", "S$6"], ["Extent of cover\t250", "S$250"], ["Odometer\t45,000", "S$45,000"], ["Fund holdings\t12,500", "S$12,500"]].entries())
+  test(`N58.${k + 1} the money word is not what the figure is: ${row.replace("\t", " | ")}`, () => hidden(under(H, "Benefit\tAmount", row, amount)));
+test("P22 a limit of 100 or more is money; so is a benefit of any size", () => {
+  shown(under(H, "Benefit\tAmount", "Outpatient limit\t300", "S$300"), "S$300");
+  shown(under(H, "Benefit\tAmount", "Daily hospital benefit\t50", "S$50"), "S$50");
+  shown(under(H, "Benefit\tAmount", "Maturity benefit\t12,500", "S$12,500"), "S$12,500");
+});
+test("P21 a deductible or an excess is a sum of money", () => {
+  shown(under(H, "Benefit\tAmount", "Deductible\t500", "S$500"), "S$500");
+  shown(under(H, "Benefit\tAmount", "Policy excess\t250", "S$250"), "S$250");
+});
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`said-currency-table: ${passed} passed, ${failures.length} failed`);
