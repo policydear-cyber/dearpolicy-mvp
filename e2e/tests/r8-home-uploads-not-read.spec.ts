@@ -9,11 +9,11 @@ import { test, expect, type Page, type Route } from "@playwright/test";
 
 const json = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 const me = { id: "m1", display_name: "Wei Ming", relationship: "self", policy_count: 0 };
-async function home(page: Page, uploadsNotRead: number | undefined, policies: unknown[] = []) {
+async function home(page: Page, uploadsNotRead: number | undefined, policies: unknown[] = [], uploadsBroken = false) {
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
-    if (p === "/api/dashboard") return json(route, { family: [me], activeMember: me, coverages: [], premiums: { monthly: null, annual: null, items: [] }, reminders: [], unclaimed: [], quality: { needsReview: 0, referenceDocs: 0, personalDocs: 0 }, ...(uploadsNotRead === undefined ? {} : { uploadsNotRead }) });
+    if (p === "/api/dashboard") return json(route, { family: [me], activeMember: me, coverages: [], premiums: { monthly: null, annual: null, items: [] }, reminders: [], unclaimed: [], quality: { needsReview: 0, referenceDocs: 0, personalDocs: 0 }, ...(uploadsNotRead === undefined ? {} : { uploadsNotRead }), ...(uploadsBroken ? { uploadsBroken } : {}) });
     if (p === "/api/policies") return json(route, { policies });
     return json(route, {});
   });
@@ -52,6 +52,14 @@ test("a locked PDF's known cause is said on the first-run Home (TE2, PR 942)", a
   await page.unroute("**/api/**");
   await home(page, 2, [lockedPdf, { id: "b1", processing_status: "failed", processing_error: null }]);
   await expect(page.getByTestId("home-uploads-not-read")).toHaveText("2 of your uploads haven’t been read yet. One needs its password. Open Documents");
+});
+
+test("uploads that are all files DearPolicy can't read as they are: 'couldn't be read', not 'hasn't been read yet'", async ({ page }) => {
+  await home(page, 1, [{ id: "b1", processing_status: "failed", processing_error: null }], true);
+  await expect(page.getByTestId("home-uploads-not-read")).toHaveText("Your upload couldn’t be read. Open Documents");
+  await page.unroute("**/api/**");
+  await home(page, 2, [{ id: "b1", processing_status: "failed", processing_error: null }, { id: "b2", processing_status: "failed", processing_error: null }], true);
+  await expect(page.getByTestId("home-uploads-not-read")).toHaveText("2 of your uploads couldn’t be read. Open Documents");
 });
 
 test("nothing uploaded, or an older server without the count: no note", async ({ page }) => {

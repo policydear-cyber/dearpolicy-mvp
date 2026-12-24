@@ -369,10 +369,13 @@ export async function GET(request:NextRequest){
   // Nothing usable yet: Home's empty state names every upload of the household that could not be read, whoever it was
   // uploaded for (an upload for a person is in no "Not sure" count; Test engineer, PR 820).
   const empty=Number(q.personal_docs)===0&&!premiumItems.length;
-  const uploadsNotRead=empty?(await householdNotFullyRead(accountId,tableDocuments)).ids.filter((id)=>!claimable.has(id)).length:unowned;
+  const householdUnread=empty?await householdNotFullyRead(accountId,tableDocuments):null,unreadIds=householdUnread?householdUnread.ids.filter((id)=>!claimable.has(id)):[];
+  const uploadsNotRead=householdUnread?unreadIds.length:unowned;
+  // Every one of them is a file that can't be read as it is: Home then says "couldn't be read", not "hasn't been read yet".
+  const uploadsBroken=unreadIds.length>0&&unreadIds.every((id)=>householdUnread!.brokenIds?.includes(id)===true);
 
   // ID numbers in document names and notes are masked as chat masks them; ids are left as stored.
-  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,gapsPending:notRead.coverUnknown>0,lapseNotices,lapseWarnings,unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
+  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,uploadsBroken,gapsPending:notRead.coverUnknown>0,lapseNotices,lapseWarnings,unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
  }catch(error){
   const authResponse=routeErrorResponse(error);
   if(authResponse.status===500)return NextResponse.json({error:"Dashboard error"},{status:500});

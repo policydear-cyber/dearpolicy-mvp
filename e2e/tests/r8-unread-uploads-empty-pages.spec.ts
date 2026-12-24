@@ -6,6 +6,7 @@
  *   E2E_R8_BASE_URL=http://localhost:3200 npx playwright test -c e2e/playwright.r8.config.ts r8-unread-uploads-empty-pages
  */
 import { test, expect, type Page, type Route } from "@playwright/test";
+import { DOCUMENT_READING_SERVICE_MESSAGE, READING_LIMIT_REACHED_MESSAGE } from "../../lib/documents/processing-errors";
 
 const json = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 const failed = (id: string) => ({ id, original_filename: `${id}.pdf`, processing_status: "failed", processing_message: "Analysis stopped", quarantine_status: "scan_clean" });
@@ -113,6 +114,13 @@ test("a PDF waiting for its password keeps 'hasn't been read yet' on the empty p
     await page.goto(path);
     await expect(page.getByTestId("unread-uploads-line"), path).toContainText("Your upload hasn’t been read yet, so nothing shows here. Documents shows what to do for it.");
     await page.unroute("**/api/**");
+    // A reading that stopped on DearPolicy's side (the reading service, the month's reading limit) can still be read too.
+    for (const error of [DOCUMENT_READING_SERVICE_MESSAGE, READING_LIMIT_REACHED_MESSAGE]) {
+      await mock(page, { table: false, policies: [{ ...failed("s"), processing_error: error }] });
+      await page.goto(path);
+      await expect(page.getByTestId("unread-uploads-line"), path).toContainText("Your upload hasn’t been read yet, so nothing shows here.");
+      await page.unroute("**/api/**");
+    }
     // One broken file beside it: still "haven't been read yet", since one of the two can be.
     await mock(page, { table: false, policies: [waiting, failed("a")] });
     await page.goto(path);

@@ -2,7 +2,7 @@ import { query } from "@/lib/db/client";
 import type { ScopedDbClient } from "@/lib/db/authz-client";
 const queryPool: ScopedDbClient["query"] = (text, params) => query(text, params);
 import { activePredicate } from "@/lib/lifecycle/scopes";
-import { lineCoverageCategory, normalizePersonName } from "@/lib/insurance";
+import { lineCoverageCategory, nameAccentsConflict, nameAsWritten, normalizePersonName, samePrintedPerson } from "@/lib/insurance";
 import type { PolicyExtraction } from "@/lib/ai/extract-policy";
 import { normalizeCurrencyCode } from "@/lib/format/currency";
 import { isExcluded, notExcludedClause } from "@/lib/policies/member-exclusions";
@@ -29,7 +29,7 @@ function memberNames(member: FamilyCandidate) {
   return [member.display_name, member.preferred_name].filter((n): n is string => !!n && !!n.trim());
 }
 
-import { nameWords, onlyTheirWords } from "@/lib/family/name-words";
+import { nameWords, onlyTheirWords, sameWhenJoined } from "@/lib/family/name-words";
 export { onlyTheirWords };
 
 /** The family's candidates for a printed name by main's rule (exact on the full or preferred name; else every word of one
@@ -98,10 +98,28 @@ export function swappedPatronymic(a: string, b: string): boolean {
 
 function candidates<T extends FamilyCandidate>(name: string, family0: T[]): { members: T[]; exact: boolean } {
   // A household profile whose patronymic name has another given name than the printed one is never this person.
-  const family = family0.filter((member) => !swappedPatronymic(name, member.display_name));
+  // Nor is one whose name carries other accents on the same word ("Thư" is not "Thu" written with an accent of its own).
+  // The name they go by counts too: someone who goes by "Hành" is not the "Hạnh" a document prints.
+  const family = family0.filter((member) => !swappedPatronymic(name, member.display_name) && !nameAccentsConflict(name, member.display_name)
+    && !(member.preferred_name && nameAccentsConflict(name, member.preferred_name)));
   const normalized = normalizePersonName(name);
   if (!normalized) return { members: [], exact: false };
-  const exact = family.filter((member) => memberNames(member).some((n) => normalizePersonName(n) === normalized));
+  // A profile that also carries the name in another script ("Tan Wei Ling 陳慧玲") is still "TAN WEI LING" on a document
+  // printed in Latin letters only: the words of a script the document does not use at all are set aside (Test engineer).
+  const latin = (w: string) => /^[\p{Script=Latin}\p{M}\p{N}]+$/u.test(w);
+  const printedWords = name.split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean), printedLatin = printedWords.some(latin), printedOther = printedWords.some((w) => !latin(w));
+  const inPrintedScripts = (n: string) => {
+    const words = n.split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean), kept = words.filter((w) => (latin(w) ? printedLatin : printedOther));
+    return kept.length && kept.length < words.length ? kept.join(" ") : n;
+  };
+  let exact = family.filter((member) => memberNames(member).some((n) => normalizePersonName(n) === normalized || normalizePersonName(inPrintedScripts(n)) === normalized));
+  // Two profiles that are the printed name once accents are off ("Thu Nguyen" and "Thư Nguyen"): the one written with the
+  // printed name's own accents is the one printed (Critic). With none or several written so, they stay two.
+  if (exact.length > 1) {
+    const asWritten = nameAsWritten;
+    const own = exact.filter((member) => memberNames(member).some((n) => asWritten(n) === asWritten(name)));
+    if (own.length === 1) exact = own;
+  }
   const printed = new Set(normalized.split(" "));
   const fitsIn = (set: Set<string>) => (n: string | null | undefined) => { const words = normalizePersonName(n ?? "").split(" ").filter((w) => w.length >= 2); return words.length > 0 && words.every((w) => set.has(w)); };
   const fits = fitsIn(printed);
@@ -124,6 +142,15 @@ function candidates<T extends FamilyCandidate>(name: string, family0: T[]): { me
       const one = found.filter((member) => memberNames(member).some(fitsIn(new Set(before.split(" ")))));
       if (one.length === 1) found = one;
     }
+  }
+  // Only when no one fits any other way: the one person whose full name is the printed name with a given name written as
+  // one word or as its syllables ("Tan Weiling" for Tan Wei Ling). A partial match; two who fit are never guessed between.
+  if (!found.length) {
+    // With accents printed on both sides the letters must be the same letters: "Nguyễn Thịlân" is not Nguyễn Thị Lan.
+    const letters = (n: string) => [...n.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "")].sort().join("");
+    const accented = (n: string) => letters(n) !== [...normalizePersonName(n).replace(/\s+/g, "")].sort().join("");
+    const joined = family.filter((member) => sameWhenJoined(name, member.display_name) && !(accented(name) && accented(member.display_name) && letters(name) !== letters(member.display_name)));
+    return { members: joined, exact: false };
   }
   if (found.length !== 1) return { members: found, exact: exact.length > 0 };
   const only = found[0];
@@ -291,10 +318,22 @@ export async function syncInsuredPersonToMember(args: { accountId:string; source
   /** Run inside the caller's transaction (moveDetectedName), so a failed link leaves nothing half-moved. */
   db?: ScopedDbClient; }) {
   const query = args.db ? args.db.query : queryPool;
-  const names = new Set([args.detectedName, ...(args.alsoNames ?? [])].map((n) => normalizePersonName(n)));
+  // The person a printed name is, among those the reading lists: the one written the same, else the one that is the same
+  // name with no accent of its own against it. Two who differ only by an accent ("Thu", "Thư") each keep their own cover;
+  // picked by the accent-free name alone, the second took the first one's amount (Test engineer on #1372).
+  const listed = (name: string) => args.extraction.insuredPeople.find((p) => nameAsWritten(p.name) === nameAsWritten(name)) ?? args.extraction.insuredPeople.find((p) => samePrintedPerson(p.name, name));
+  // Whose payment a payment line is: the listed person written the same; else the ONE listed person it fits. A name
+  // printed without accents that fits two listed people ("NGUYEN THI THU" beside Thu and Thư) is nobody's on its own:
+  // it was written to both (Test engineer on #1372).
+  const paidFor = (name: string) => {
+    const same = args.extraction.insuredPeople.find((p) => nameAsWritten(p.name) === nameAsWritten(name));
+    if (same) return same;
+    const fits = args.extraction.insuredPeople.filter((p) => samePrintedPerson(p.name, name));
+    return fits.length === 1 ? fits[0] : undefined;
+  };
   // One entry per printed name, as before when there is one name (a reading that lists a name twice is read once).
-  const people = [...names].map((n) => args.extraction.insuredPeople.find((p)=>normalizePersonName(p.name)===n)).filter((p): p is NonNullable<typeof p> => !!p);
-  const person = people.find((p)=>normalizePersonName(p.name)===normalizePersonName(args.detectedName)) ?? (args.alsoNames?.length ? people[0] : undefined);
+  const people = [...new Set([args.detectedName, ...(args.alsoNames ?? [])].map(listed))].filter((p): p is NonNullable<typeof p> => !!p);
+  const person = listed(args.detectedName) ?? (args.alsoNames?.length ? people[0] : undefined);
   if (!person) return;
   // The household removed this person from this document: a re-read does not put them back.
   if (!args.householdChoice && args.link?.source !== "user_declared" && await isExcluded(args.accountId, args.sourcePolicyId, args.familyMemberId)) return;
@@ -324,7 +363,7 @@ export async function syncInsuredPersonToMember(args: { accountId:string; source
   }
 
   for (const payment of args.extraction.paymentRecords.filter((p)=>p.amount!=null)) {
-    if (!payment.insuredPersonName || !people.some((p)=>normalizePersonName(payment.insuredPersonName!)===normalizePersonName(p.name))) continue;
+    if (!payment.insuredPersonName || !people.some((p)=>paidFor(payment.insuredPersonName!)===p)) continue;
     const targetPolicyId=await resolveTargetPolicyId(args.accountId,args.sourcePolicyId,payment.policyNumber??args.extraction.policyNumber,query);
     await query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,payment_date,period_start,period_end,source_document_id,source_page,notes)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,[
