@@ -396,6 +396,9 @@ async function main() {
       assert.equal(await state(), "until", "a schedule that starts after the lapse: not ended");
       await pool.query(`UPDATE policies SET effective_date=$2 WHERE id=$1`, [life, was.d]);
       assert.equal(await state(), "ended");
+      // An offer to reinstate is no fact: the commonest lapse notice still ends the policy (TE2 on #1363).
+      await pool.query(`UPDATE policy_pages SET text=text || E'\nNo benefits are payable while the policy is lapsed. The policy may be reinstated within 2 years of the lapse date, subject to evidence of health.' WHERE policy_id=$1`, [notice]);
+      assert.equal(await state(), "ended", "an offer to reinstate ends nothing less");
       // The notice itself saying cover goes on ends nothing.
       await pool.query(`UPDATE policy_pages SET text=text || E'\nWe have since received your payment and your policy is now in force.' WHERE policy_id=$1`, [notice]);
       assert.equal(await state(), "until", "the notice says it is in force again: not ended");

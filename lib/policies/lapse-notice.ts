@@ -105,18 +105,23 @@ export function lapseNoticeSentence(pages: { page: number; text: string }[], pri
 }
 
 /** The notice itself says cover goes on after the lapse it prints: back in force, payment since received, converted to
- * paid-up or extended term cover, premiums resumed, reinstated (with or without a date). Such a notice still shows its
+ * paid-up or extended term cover, premiums resumed, reinstated (with or without a date), each stated as a fact in its own sentence. Such a notice still shows its
  * line on Home, but never ends the policy: the household still has cover, reduced or not (Critic on #1363). An offer
  * ("you may reinstate", "no longer in force", "we have not received your payment") is not that. Pure. */
 const COVER_GOES_ON = [
   /\b(?:now|again|back|still)\s+in\s+force\b|\bin\s+force\s+(?:again|once\s+more)\b|\b(?:remains?|continues?|stays?|kept)\s+in\s+force\b/i,
-  /\bpaid[\s-]*up\b|\bextended\s+term\b|\bconverted\b|(?<!\bno\s(?:further\s)?cover(?:age)?\s)\bcontinues\b|\bresumed?\b|\breinstated\b|\brestored\b|\brevived\b/i,
+  /(?<!\bno\s)(?<!\bwithout\s(?:a\s|any\s)?)\bpaid[\s-]*up\b|\bextended\s+term\b|\bconverted\b|\bcontinues\s+(?:as|in|to\s+(?:be|cover|protect|apply))\b|(?<!\bno\s(?:further\s|more\s)?)\b(?:cover(?:age)?|policy|plan|protection|insurance)\s+(?:of\s+\S+\s+)?(?:still\s+)?continues\b/i,
+  /\b(?:premiums?|payments?|cover(?:age)?|policy|plan)\s+(?:was\s+|were\s+|has\s+been\s+|have\s+been\s+)?resumed\b|\b(?:was|were|been|is\s+now|are\s+now|now)\s+(?:reinstated|restored|revived)\b/i,
   /(?<!\bnot\s)(?<!\bnot\syet\s)(?<!\bnever\s)\breceived\s+(?:your|the|a|full)\s+(?:outstanding\s+|overdue\s+)?(?:payment|premium)\b|\bsince\s+received\b|\b(?:payment|premium)\s+(?:has\s+(?:now\s+|since\s+)?been|was)\s+received\b/i,
+  /\b(?:kept|keeps|remains?|stays?|is\s+still)\s+(?:your\s+|the\s+)?(?:policy\s+|cover(?:age)?\s+|plan\s+)?active\b/i,
 ];
-const KEPT_ON = /\b(?:kept|keeps?|remains?|stays?|is\s+still)\s+(?:your\s+|the\s+)?(?:policy\s+|cover(?:age)?\s+|plan\s+)?active\b|\b(?:to\s+)?keep(?:s|ing)?\s+(?:your|the)\s+(?:cover(?:age)?|policy|plan)\b(?!\s+(?:in\s+force|active)?,?\s*(?:please|you\s+(?:must|need|should)))/i;
+/** A sentence that offers, asks or sets a condition states no fact: "may be reinstated within 2 years", "To have your policy
+ * reinstated, please complete the form", "If payment is received within 30 days, cover will be restored", "Premiums cannot
+ * be resumed without an application" (TE2 on #1363: the commonest lapse notice was read as cover going on). */
+const NOT_A_FACT = /\b(?:if|once|when|unless|provided|may|might|can|cannot|could|would|will|shall|must|should|need(?:s|ed)?\s+to|ha(?:s|ve)\s+to|to\s+(?:have|keep|get|make|reinstate|restore|revive|resume|continue)|in\s+order\s+to|please|apply|application|subject\s+to|without)\b|\bcan['’]t\b|\?\s*$/i;
 export function coverGoesOn(pages: { page: number; text: string }[]): boolean {
-  const text = pages.map((p) => p.text).join("\n").replace(/\s+/g, " ");
-  return COVER_GOES_ON.some((re) => re.test(text)) || KEPT_ON.test(text);
+  const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim());
+  return sentences.some((x) => !NOT_A_FACT.test(x) && COVER_GOES_ON.some((re) => re.test(x)));
 }
 
 import type { LapseNotice, LapseNoticeDoc } from "@/lib/policies/lapse-notice-line";

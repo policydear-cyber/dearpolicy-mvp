@@ -132,10 +132,14 @@ t("an opening clause's own \"not\" does not hide the offer after its comma (TE2 
 t("a notice that says cover goes on never ends the policy; an offer or a missed payment is not that (Critic on #1363)", () => {
   const on = (x: string) => coverGoesOn([{ page: 1, text: "NOTICE\nPolicy Number: GY-118204\nYour policy lapsed on 15 August 2026.\n" + x }]);
   for (const x of ["We have since received your payment and your policy is now in force.", "It was converted to a reduced paid-up policy.", "It continues as extended term insurance until 2030.",
-    "Your paid-up cover of S$10,000 continues.", "Premiums resumed in 2021.", "Your policy has been reinstated.", "Your payment has now been received.", "We received your premium on 20 August 2026.", "The policy is back in force.", "Cover remains in force for the basic plan.", "An automatic premium loan has kept your policy active.", "The cash value will be used to keep your cover."])
+    "Your paid-up cover of S$10,000 continues.", "Premiums resumed in 2021.", "Your policy has been reinstated.", "Your payment has now been received.", "We received your premium on 20 August 2026.", "The policy is back in force.", "Cover remains in force for the basic plan.", "An automatic premium loan has kept your policy active.", "The policy was reinstated.", "Cover has been restored."])
     assert.equal(on(x), true, x);
   for (const x of ["You may apply to reinstate it within 3 years.", "It is no longer in force.", "We have not received your payment.", "The premium was not received by the due date.", "Reinstatement is subject to our approval.",
-    "No benefit is payable from that date.", "We have not yet received your premium.", "Please contact us to apply for reinstatement.", "No cover continues after that date.", "No further cover continues."])
+    "No benefit is payable from that date.", "We have not yet received your premium.", "Please contact us to apply for reinstatement.", "No cover continues after that date.", "No further cover continues.",
+    // TE2 on #1363: offers and conditions are no facts.
+    "The policy may be reinstated within 2 years of the lapse date, subject to evidence of health.", "To have your policy reinstated, please complete the form.", "To keep your cover, you must pay S$212.40 by 31/12/2026.",
+    "If payment is received within 30 days, cover will be restored.", "Premiums cannot be resumed without a reinstatement application.", "Interest continues to accrue on your outstanding policy loan.",
+    "No benefits are payable while the policy is lapsed.", "This policy has no paid-up value.", "The cash value will be used to keep your cover.", "Has your policy been reinstated?"])
     assert.equal(on(x), false, x);
   // A question is never the sentence that ends a policy.
   assert.equal(lapseNoticeSentence([{ page: 1, text: "Has your policy lapsed on 15 August 2026?\nContact us." }], "15 August 2026"), null);
