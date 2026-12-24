@@ -28,6 +28,7 @@ import { ageOn } from "@/lib/policies/life-stages";
 import { dayOf } from "@/lib/policies/policy-dates";
 import { canonicalDeathInsurer } from "@/lib/claims/death-evidence";
 import { formatMoney, normalizeCurrencyCode, statedCurrencyCode } from "@/lib/format/currency";
+import { upcomingFigure } from "@/lib/format/premium-medisave";
 import { loadPolicyInventory, normalizedIdentifier } from "@/lib/policies/inventory";
 import { householdCurrencyOf } from "@/lib/household/currency";
 import { HOUSEHOLD_CURRENCY_NOTE, currenciesNamed, householdCurrencyPages } from "@/lib/documents/household-currency";
@@ -1427,7 +1428,8 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const tableNote = tableLeftOutNote(tableLeftOut.filter((x) => !paidByOthers.includes(x)), unsaid, !!(missingNote || shortNote || unclearNote));
   const upcoming = [...summariseRecords(upcomingRows), ...tableUpcoming];
   const upcomingNote = upcoming.length ? "The total " + (missingNote || shortNote || unclearNote || tableNote ? "also " : "") + "leaves out "
-    + firstFourAndMore(upcoming.map((i) => (i.product_name ?? i.insurer ?? "a policy") + " at " + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + paidEvery(i.frequency) + " from " + longDate(startOfRecord(i)!)))
+    // The MediSave part its notice prints stays beside the figure (TE2 round 143 #5).
+    + firstFourAndMore(upcoming.map((i) => { const f = upcomingFigure(i); return (i.product_name ?? i.insurer ?? "a policy") + " at " + f.figure + paidEvery(i.frequency) + " from " + longDate(startOfRecord(i)!) + f.split; }))
     // Each one the next premium of a policy counted above: said to replace it, never read as an extra cost (TE2 round 129 #2).
     + ": " + (upcoming.every((u) => replacesCounted(u, items)) ? (upcoming.length === 1 ? "it replaces the current premium from then" : "they replace the current premiums from then")
       : (upcoming.length === 1 ? "that premium starts" : "those premiums start") + " after today") + "." : null;

@@ -57,3 +57,19 @@ export function allFromMedisave(p: PersonPremiums): boolean {
   const m = p.medisaveAnnual, t = p.totals.length === 1 ? p.totals[0].annual : undefined;
   return m != null && m > 0 && t != null && Math.abs(m - t) < 0.005;
 }
+
+/** A premium that has not started yet, as Premiums' "Not counted" line says it: its figure, and the MediSave part its notice
+ * prints beside it, so the next year's figure is not read as all cash (TE2 round 143 #5: "S$2,206 a year from 1 March
+ * 2027" lost "of which MediSave pays S$900"). Only a split the server read (premiumSplit), in a stated currency; both
+ * figures in one style. The figure is `amount`: when it is the whole premium the part is "of which"; when it is the cash
+ * after MediSave (total above it) the MediSave part is said as added to it. Pure. */
+export function upcomingFigure(item: { amount: number; medisave?: number | null; total?: number | null; currency: string; currencyStated?: boolean | null }): { figure: string; split: string } {
+  const m = item.medisave;
+  if (item.currencyStated === false) return { figure: formatMoney(item.amount, null), split: "" };
+  if (m == null || !(m > 0)) return { figure: formatMoney(item.amount, item.currency), split: "" };
+  const total = item.total ?? item.amount;
+  const shown = oneStyle([m, item.amount, total], item.currency);
+  const figure = shown(item.amount);
+  if (Math.abs(total - item.amount) < 0.005) return { figure, split: Math.abs(m - item.amount) < 0.005 ? " (all of it from MediSave)" : ` (of which MediSave pays ${shown(m)})` };
+  return { figure: `${figure} in cash`, split: ` (with ${shown(m)} more from MediSave)` };
+}
