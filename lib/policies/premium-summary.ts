@@ -11,6 +11,7 @@
  * and MediSave split shown; and a policy with no premium evidence is named
  * as missing rather than silently counted as zero.
  */
+import { replacesCounted } from "@/lib/policies/upcoming-replaces";
 import { uploadCanHelp } from "./left-out-upload";
 /** Papers whose whole purpose is the premium: one on file means another upload of the same kind adds nothing. */
 const PREMIUM_PAPER_ROLES = new Set(["premium_receipt", "renewal_notice", "renewal_statement"]);
@@ -1381,7 +1382,9 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const upcoming = [...summariseRecords(upcomingRows), ...tableUpcoming];
   const upcomingNote = upcoming.length ? "The total " + (missingNote || shortNote || unclearNote || tableNote ? "also " : "") + "leaves out "
     + firstFourAndMore(upcoming.map((i) => (i.product_name ?? i.insurer ?? "a policy") + " at " + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + paidEvery(i.frequency) + " from " + longDate(startOfRecord(i)!)))
-    + ": " + (upcoming.length === 1 ? "that premium starts" : "those premiums start") + " after today." : null;
+    // Each one the next premium of a policy counted above: said to replace it, never read as an extra cost (TE2 round 129 #2).
+    + ": " + (upcoming.every((u) => replacesCounted(u, items)) ? (upcoming.length === 1 ? "it replaces the current premium from then" : "they replace the current premiums from then")
+      : (upcoming.length === 1 ? "that premium starts" : "those premiums start") + " after today") + "." : null;
   // Beside a counted premium, a policy still being read is named, so "Total so far" says why (Critic on #1288). With nothing
   // counted, the page's own "still being read" row says it instead.
   const readingList = [...new Set(readingNames)];

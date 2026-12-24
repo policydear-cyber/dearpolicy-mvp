@@ -232,6 +232,8 @@ jobs:
         run: npm run documents:premium-heading-test
       - name: A premium paid once says the period it is for
         run: npm run policies:one-off-period-test
+      - name: Upcoming premium replaces a counted one
+        run: npm run policies:upcoming-replaces-test
       - name: A locked or unreadable document with no known name is not listed as "Document."
         run: npm run documents:bare-name-test
       - name: Inflation-linked unit note
@@ -338,6 +340,8 @@ jobs:
         run: npm run documents:benefits-summary-role-test
       - name: Joint policyholders on one label both stay on the policy
         run: npm run documents:joint-policyholders-test
+      - name: A claim decision titled so keeps its kind with no letter salutation or amount
+        run: npm run documents:claim-decision-title-test
       - name: Reading failure reason said once reads plural
         run: npm run format:reason-plural-test
       - name: A document that starts on page 2 of 4 says it is part of one
