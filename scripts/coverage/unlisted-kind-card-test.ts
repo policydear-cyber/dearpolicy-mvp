@@ -19,6 +19,13 @@ async function pure() {
   await test("U1 only kinds off Home's list, written in letters, once each; never Other", () => {
     assert.deepEqual(unlistedCoverKinds(["Death", "Maternity", "Annuity", "Maternity ", "Other", "", "123", "Hospitalisation"]), ["Maternity", "Annuity"]);
   });
+  await test("U1b (Critic) a premium, waiver, share, fee, exclusion, value, total or generic label is never a kind; real kinds are", () => {
+    const refused = ["Premium", "Waiver of Premium", "Premium Waiver", "Premium Payment Term", "Premium Refund", "Return of Premium", "Rider", "Riders", "Rider Benefit",
+      "Deductible", "Excess", "Co-payment", "Policy Fee", "No Claim Discount", "Sum Assured", "Cash Value", "Surrender Value", "Bonus", "Total", "Exclusions",
+      "Not covered", "Waiting Period", "Benefits", "Benefit", "Cover", "Coverage", "Insurance", "Policy", "Plan", "Claim", "N/A", "Unknown", "Other"];
+    for (const k of refused) assert.deepEqual(unlistedCoverKinds([k]), [], k);
+    assert.deepEqual(unlistedCoverKinds(["Maternity", "Annuity", "Dental", "Death of Life Insured's Spouse", "Retirement Income"]), ["Maternity", "Annuity", "Dental", "Death of Life Insured's Spouse", "Retirement Income"]);
+  });
   await test("U2 an annuity, pension or retirement income kind is on file, not Covered; maternity is cover", () => {
     for (const k of ["Annuity", "Retirement Income", "Pension"]) assert.equal(planNotCover(k), true, k);
     for (const k of ["Maternity", "Dental", "Death"]) assert.equal(planNotCover(k), false, k);

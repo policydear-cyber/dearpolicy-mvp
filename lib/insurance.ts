@@ -16,11 +16,26 @@ export const COVERAGE_CATEGORIES = [
   "Investment",
 ] as const;
 
-/** Cover kinds a person's confirmed lines name that Home's list does not ("Maternity", "Annuity"): each gets its own card,
- * in the order first seen. Only a kind written in letters; "Other" (a line with no kind) is never one. */
+/** Words that make a label something other than a kind of benefit: a premium, a waiver, the person's own share, a fee, an
+ * exclusion, a value or a total (Critic on PR 1314: "Waiver of Premium", "Deductible", "Exclusions",
+ * "Cash Value", "Not covered" must never become a Covered card). */
+const NOT_A_BENEFIT_KIND = new Set(["premium", "premiums", "waiver", "waived", "deductible", "deductibles", "excess", "co", "copay", "copayment", "payment",
+  "fee", "fees", "charge", "charges", "exclusion", "exclusions", "excluded", "waiting", "surrender", "refund", "return", "discount", "ncd", "not", "no",
+  "total", "totals", "value", "values", "bonus", "bonuses", "term", "period", "unknown", "na", "n", "a", "other", "others", "none", "nil", "tax", "gst", "loan"]);
+/** Words that name no kind of benefit by themselves ("Benefits", "Cover", "Rider Benefit", "Sum Assured"). */
+const GENERIC_BENEFIT_WORD = new Set(["benefit", "benefits", "cover", "covers", "coverage", "insurance", "insured", "assured", "assurance", "policy", "policies",
+  "plan", "plans", "rider", "riders", "claim", "claims", "sum", "sums", "cash", "amount", "basic", "main", "additional", "optional", "supplementary", "the", "of", "and", "for"]);
+/** Cover kinds a person's confirmed lines name that Home's list does not ("Maternity", "Annuity", "Dental"): each gets its own
+ * card, in the order first seen. Allow-list: a label in letters (an apostrophe, "&", "/" or "-" allowed, up to 60
+ * characters) with no word that makes it a premium, fee, share, exclusion, value or total, and at least one word of four
+ * or more letters that names a kind ("Death of Life Insured's Spouse"); never "Other", "Benefits" or "Sum Assured". */
 export function unlistedCoverKinds(categories: string[]): string[] {
   const listed = new Set<string>(COVERAGE_CATEGORIES);
-  return [...new Set(categories.map((c) => c.trim()))].filter((c) => !listed.has(c) && c !== "Other" && /^[A-Za-z][A-Za-z &'’/-]{1,40}$/.test(c));
+  return [...new Set(categories.map((c) => c.trim()))].filter((c) => {
+    if (listed.has(c) || !/^[A-Za-z][A-Za-z &'’/-]{1,59}$/.test(c)) return false;
+    const words = c.toLowerCase().replace(/['’]s\b/g, "").split(/[^a-z]+/).filter(Boolean);
+    return !words.some((w) => NOT_A_BENEFIT_KIND.has(w)) && words.some((w) => w.length >= 4 && !GENERIC_BENEFIT_WORD.has(w));
+  });
 }
 
 export function normalizePersonName(value: string) {
