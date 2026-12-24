@@ -189,6 +189,28 @@ export function paymentsPerYear(frequency: string | null | undefined): number | 
   return (COUNT_WORDS[count[1]] ?? Number(count[1])) === n ? n : null;
 }
 type FrequencyReading = "recurring" | "one_off" | "unclear" | "none";
+const LENGTH_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fourteen: 14, eighteen: 18, twenty: 20 };
+/** A cover's length printed with its count ("for 26 months", "for the 26-month period", "covering 2 years"). */
+const COVER_LENGTH = new RegExp(String.raw`\b(?:(?:for|covering|covers?|over)\s+(?:the\s+|a\s+|an\s+)?)?(\d{1,3}|${Object.keys(LENGTH_WORDS).join("|")})[- ]?(weeks?|months?|years?)\b(?:\s+(?:period|term|cover(?:age)?|policy|duration|contract))?`, "gi");
+/** Lengths, in weeks, that are themselves one payment period (PAYMENTS_PER_YEAR): a single payment for one of them may be
+ * one instalment of a recurring premium, so it stays unclear ("Single payment, 1 year cover", "Once-off for a 2 week trip"). */
+const PERIOD_LENGTH_WEEKS = new Set([1, 2, 4 * 1, 4 * 2, 4 * 3, 4 * 6, 4 * 12]);
+/** A plain one-off word whose only recurring word is the cover's length, and that length is no payment period: "One-time
+ * premium for the 26-month period", "Single premium for 26 months" (a domestic helper's plan for 14 or 26 months; TE2 round
+ * 133 #1). Paid once. The length must be introduced by for/covering/over or named as a period or term. */
+function oneOffForCoverLength(f: string): boolean {
+  let introduced = true;
+  const lengths: number[] = [];
+  const rest = f.replace(COVER_LENGTH, (whole, n: string, unit: string) => {
+    if (!/^(?:for|covering|covers?|over)\b/i.test(whole) && !/(?:period|term|cover(?:age)?|policy|duration|contract)$/i.test(whole)) introduced = false;
+    const count = /^\d/.test(n) ? Number(n) : LENGTH_WORDS[n.toLowerCase()];
+    lengths.push(/^week/i.test(unit) ? count : /^month/i.test(unit) ? count * 4 : count * 48);
+    return " ";
+  });
+  if (!lengths.length || !introduced) return false;
+  if (lengths.some((w) => w <= 0 || PERIOD_LENGTH_WEEKS.has(w))) return false;
+  return !RECURRING.test(rest) && paymentsPerYear(rest) == null;
+}
 /** A printed frequency read against closed lists, failing closed:
  * - none printed: "none" (yearly, unless its cover period is short: isShortPeriodPremium);
  * - a plain one-off word ("one-time", "lump sum", "per trip"): one-off, or unclear beside a recurring word;
@@ -199,7 +221,7 @@ function readFrequency(frequency: string | null | undefined): FrequencyReading {
   const f = (frequency ?? "").trim();
   if (!f) return "none";
   const recurring = RECURRING.test(f);
-  if (ONE_OFF_STRONG.test(f)) return recurring ? "unclear" : "one_off";
+  if (ONE_OFF_STRONG.test(f)) return !recurring ? "one_off" : oneOffForCoverLength(f) ? "one_off" : "unclear";
   if (paymentsPerYear(f) != null) return "recurring";
   return !recurring && ONE_OFF_WEAK.test(f) ? "one_off" : "unclear";
 }
