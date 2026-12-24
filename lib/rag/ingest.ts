@@ -203,6 +203,7 @@ export function paymentSplitNote(text: string): string | null {
   // The figure tied to the label ("cash payable S$780.00", "Cash payable: S$780.00"), or straight before it ("S$780.00
   // cash payable"), or the line's only figure; never the first of several ("MediSave pays S$600.00 and cash payable S$780.00" read
   // S$600.00; Critic on #1334).
+  let unreadCash = false;
   const amountOn = (pattern: RegExp, label: string) => {
     const lines = text.split(/\n/);
     for (const [i, line] of lines.entries()) {
@@ -216,6 +217,9 @@ export function paymentSplitNote(text: string): string | null {
       const afterLabel = line.slice((line.match(new RegExp(label, "i"))?.index ?? line.length));
       const amount = tied ?? before ?? (figures.length === 1 && new RegExp(MONEY, "i").test(afterLabel) ? figures[0] : next);
       if (amount) return amount.replace(/\s+/g, "");
+      // A cash line whose figure can't be told apart ("… S$780.00 including GST S$51.00"): the split is not said at all,
+      // so a MediSave part alone never turns the row's figure into a made-up cash (Critic on #1334).
+      unreadCash = true;
     }
     return null;
   };
@@ -263,6 +267,7 @@ export function paymentSplitNote(text: string): string | null {
   const total = amountOn(/\btotal\s+cash\s+payable\b/i, String.raw`\btotal\s+cash\s+payable\b`);
   // "no cash payable" is no cash figure: the line's figure is MediSave's (Critic LOW on #1334).
   const cash = amountOn(/^(?!.*\btotal\b)(?!.*\bno\s+cash\b).*\bcash\s+payable\b/i, String.raw`\bcash\s+payable\b`);
+  if (unreadCash) return null;
   const parts = [medisave ? "MediSave pays " + medisave : null, cash ? "cash payable " + cash : null, total ? "total cash payable " + total : null].filter(Boolean);
   return parts.length ? "As printed: " + parts.join("; ") : null;
 }

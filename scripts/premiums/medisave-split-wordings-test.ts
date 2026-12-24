@@ -156,7 +156,12 @@ for (const [name, text] of firstNone) assert.equal(printedPremiumTable(text, 612
   for (const t of ["Cash payable after MediSave S$780.00", "Cash payable upon MediSave deduction S$780.00"]) {
     assert.equal(paymentSplitNote(t), "As printed: cash payable S$780.00", t);
   }
+  // A cash line whose figure can't be told apart says nothing, so MediSave alone never makes up a cash of S$180 (Critic).
+  for (const c of ["Cash payable for the year S$780.00 including GST S$51.00", "Cash payable in 12 instalments of S$65.00 totalling S$780.00",
+    "Cash payable: Premium S$1,380.00 less MediSave S$600.00 = S$780.00", "Cash payable: nil"]) {
+    assert.equal(paymentSplitNote("MediSave pays S$600.00\n" + c), null, c);
+  }
 }
 // Premiums never takes a MediSave part larger than the row's own premium (a renewal's plan figure copied onto a cash-only rider).
 assert.deepEqual(premiumSplit(468, "As printed: MediSave pays S$600.00"), { total: 468, cash: null, medisave: null });
-console.log(`medisave-split-wordings-test: ${55 + split.length + none.length + whole.length + stillNone.length + first.length + firstNone.length} passed`);
+console.log(`medisave-split-wordings-test: ${59 + split.length + none.length + whole.length + stillNone.length + first.length + firstNone.length} passed`);
