@@ -29,6 +29,14 @@ const NOTICES: [string, string, string][] = [
   ["receipt", letter("OFFICIAL RECEIPT\nPolicy Number 77001234\nWe received S$99.00. Please keep this with your policy schedule."), "premium_receipt"],
 ];
 
+test("a letter headed Confirmation of Reinstatement, with the policy's fields, is left to the letter rules (r7 control)", async () => {
+  const { statusNotice } = await import("@/lib/documents/messy");
+  const letterPage = "Example Life\nCONFIRMATION OF REINSTATEMENT\nDate: 8 January 2026\nDear MEMBER A,\nPolicy: Example Whole Life Policy number: EX-WL-33019\n"
+    + "We are pleased to confirm that your policy has been REINSTATED with effect from\n6 January 2026 and is now in force.\nSum assured remains S$100,000.";
+  assert.equal(statusNotice([{ text: letterPage }] as never), false);
+  assert.equal(statusNotice([{ text: letterPage.replace("Dear MEMBER A,\n", "") }] as never), true);
+});
+
 test("a schedule that says its cover is on the terms of the policy schedule stays the schedule (round 139 control)", async () => {
   const { deterministicDocumentRole } = await load();
   const schedule = "POLICY SCHEDULE\nPolicy Number: GY-20871234\nLife Assured: Ravi Kumar\nSum Assured: S$100,000\nPremium: S$96.50 monthly\nCover is provided on the terms of the policy schedule and the policy wording.";
