@@ -14,10 +14,12 @@ export const INVITE_ONLY_NOTE = "DearPolicy is open by invitation only at the mo
  * such as an inline caret-color to inputs before React hydrates, which
  * React otherwise reports as a hydration mismatch on this page. Only these
  * attribute differences are silenced; the markup itself is identical. */
-export default function SignupForm({ inviteOnly = false, footer = null }: { inviteOnly?: boolean; footer?: React.ReactNode }) {
+export default function SignupForm({ inviteOnly = false, footer = null, invitedNext = null }: { inviteOnly?: boolean; footer?: React.ReactNode; invitedNext?: string | null }) {
   // Arrived from an invitation link (?next=/invite?token=..., checked by lib/auth/invite-return.ts): after the account
   // is made, or after the confirmation link, the person goes to the join page instead of the home page.
-  const [inviteNext, setInviteNext] = useState<string | null>(null);
+  // The page passes it in (app/signup/page.tsx), so an invited person's form is right from the first paint: they are
+  // joining someone else's household, so they are not asked to name one or choose its currency.
+  const [inviteNext, setInviteNext] = useState<string | null>(safeInviteNext(invitedNext));
   useEffect(() => {
     try { setInviteNext(safeInviteNext(new URLSearchParams(window.location.search).get("next"))); } catch { /* none */ }
   }, []);
@@ -51,6 +53,7 @@ export default function SignupForm({ inviteOnly = false, footer = null }: { invi
       const response = await fetch("/api/auth/signup", {
         method: "POST",
         headers: { "content-type": "application/json" },
+        // An invited person is shown no household name or currency field, so both go empty; the route checks the invitation.
         body: JSON.stringify({ email, password, householdName, currency, ...(inviteNext ? { next: inviteNext } : {}), ...(turnstileToken ? { turnstileToken } : {}) }),
       });
       const data = await response.json().catch(() => ({}));
@@ -75,12 +78,18 @@ export default function SignupForm({ inviteOnly = false, footer = null }: { invi
     <div className="page" style={{ maxWidth: 420, paddingTop: 96 }}>
       {/* Same policy folder as sign in, so the signed-out pages read as one set. */}
       <div className="folder-face"><span className="folder-tab" aria-hidden="true">Your family&rsquo;s policies</span>
-        <h1>Create your account</h1>
-        <p className="lead">Keep your family&apos;s insurance documents in one place. See who is covered for what, and ask questions in plain English. Each answer shows the page it comes from.</p>
+        <h1>{inviteNext ? "You\u2019re invited" : "Create your account"}</h1>
+        {inviteNext
+          ? <p className="lead" data-testid="signup-invited-lead">Create your account to join the household you were invited to. Use the email address your invitation was sent to.</p>
+          : <p className="lead">Keep your family&apos;s insurance documents in one place. See who is covered for what, and ask questions in plain English. Each answer shows the page it comes from.</p>}
       </div>
-      {/* Said before the form, so an invited person uses the right address and anyone else knows before typing a password. */}
-      {inviteOnly ? <p className="alert" role="note" data-testid="signup-invite-only">{INVITE_ONLY_NOTE}</p> : null}
+      {/* Said before the form, so an invited person uses the right address and anyone else knows before typing a password.
+          Someone who came from an invitation link has just been told which address to use, so it is not said twice. */}
+      {inviteOnly && !inviteNext ? <p className="alert" role="note" data-testid="signup-invite-only">{INVITE_ONLY_NOTE}</p> : null}
       <form onSubmit={submit} className="field">
+        {/* The household's name and currency are its owner's to set. An invited person joins that household, so they are
+            asked for neither; if they later use a household of their own, Account settings asks for its currency. */}
+        {!inviteNext && <>
         <label htmlFor="su-household">Household name (optional)</label>
         <p className="field-hint" style={{ marginTop: 0 }}>For example, &ldquo;The Tan family&rdquo; or your own name. You can change it later.</p>
         <input id="su-household" suppressHydrationWarning type="text" value={householdName} onChange={(e) => setHouseholdName(e.target.value)} />
@@ -90,7 +99,8 @@ export default function SignupForm({ inviteOnly = false, footer = null }: { invi
           <option value="" disabled>Choose a currency…</option>
           {[...HOUSEHOLD_CURRENCIES, NO_HOUSEHOLD_CURRENCY].map((code) => <option value={code} key={code}>{HOUSEHOLD_CURRENCY_LABELS[code]}</option>)}
         </select>
-        <label htmlFor="su-email" style={{ marginTop: 12 }}>
+        </>}
+        <label htmlFor="su-email" style={{ marginTop: inviteNext ? 0 : 12 }}>
           Email
         </label>
         <input id="su-email" suppressHydrationWarning type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => setEmailTouched(true)} aria-invalid={emailLooksWrong || undefined} aria-describedby="su-email-hint" />
@@ -115,16 +125,19 @@ export default function SignupForm({ inviteOnly = false, footer = null }: { invi
             {error}
           </div>
         ) : null}
+        {/* An invitation that has expired, or was sent to another address, can't be used here, and this form asks for no
+            household details: the way to an account of their own is one tap away (Critic 2, PR 1371). */}
+        {error && inviteNext ? <p className="auth-links" data-testid="signup-without-invitation"><a href="/signup">Create an account without this invitation</a></p> : null}
         {notice ? (
           <div className="alert" role="status">
             {notice}
           </div>
         ) : null}
-        <button className="button primary" type="submit" disabled={busy || !email.trim() || password.length < 8 || !currency} style={{ marginTop: 10 }} aria-describedby="su-ready-hint">
+        <button className="button primary" type="submit" disabled={busy || !email.trim() || password.length < 8 || (!inviteNext && !currency)} style={{ marginTop: 10 }} aria-describedby="su-ready-hint">
           {busy ? "Creating…" : "Create account"}
         </button>
         {!busy && !email.trim() ? <p id="su-ready-hint" className={`field-hint${emailTouched ? " invalid" : ""}`}>{emailTouched ? "Enter your email to continue." : "Add your email and a password to create your account."}</p>
-          : !busy && !currency ? <p id="su-ready-hint" className="field-hint">Choose your policy currency to continue.</p>
+          : !busy && !inviteNext && !currency ? <p id="su-ready-hint" className="field-hint">Choose your policy currency to continue.</p>
           : !busy && !notice && !inviteNext && emailOk && password.length >= 8 ? <p id="su-ready-hint" className="field-hint" data-testid="signup-next-step">Next: you may need to open a link we email you. Then add your family and upload your first policy.</p> : null}
       </form>
       <p className="auth-links" style={{ marginTop: 16 }}>

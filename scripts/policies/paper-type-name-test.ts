@@ -48,4 +48,14 @@ t("a certificate with its own product name keeps it", () => {
   const [c] = buildContracts([doc({ id: "c3", product_name: "Group Hospital Plan" }), summary], people, []);
   assert.equal(c.name, "Group Hospital Plan");
 });
+t("a paper-type product with no role stored keeps the kind of paper it names, never 'document'", () => {
+  const f = (product_name: string, document_role: string | null = null) => documentName({ product_name, original_filename: "scan.pdf", insurer: "Example Life Pte Ltd", document_role });
+  assert.equal(f("Certificate"), "Example Life certificate");
+  assert.equal(f("Certificate of Insurance"), "Example Life certificate");
+  assert.equal(f("Policy Schedule"), "Example Life policy schedule");
+  assert.equal(f("Cover Note"), "Example Life cover note");
+  assert.equal(f("Policy Document"), "Example Life policy");
+  assert.equal(f("Certificate of Insurance", "renewal_notice"), "Example Life renewal notice", "a stored role still names the kind");
+  assert.equal(documentName({ product_name: "Certificate", original_filename: "scan.pdf", insurer: null, document_role: null }), "Certificate");
+});
 console.log(`paper-type name: ${passed} passed`);
