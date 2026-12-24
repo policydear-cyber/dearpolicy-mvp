@@ -115,13 +115,18 @@ const COVER_GOES_ON = [
   /(?<!\bnot\s)(?<!\bnot\syet\s)(?<!\bnever\s)\breceived\s+(?:your|the|a|full)\s+(?:outstanding\s+|overdue\s+)?(?:payment|premium)\b|\bsince\s+received\b|\b(?:payment|premium)\s+(?:has\s+(?:now\s+|since\s+)?been|was)\s+received\b/i,
   /\b(?:kept|keeps|remains?|stays?|is\s+still)\s+(?:your\s+|the\s+)?(?:policy\s+|cover(?:age)?\s+|plan\s+)?active\b/i,
 ];
-/** A sentence that offers, asks or sets a condition states no fact: "may be reinstated within 2 years", "To have your policy
- * reinstated, please complete the form", "If payment is received within 30 days, cover will be restored", "Premiums cannot
- * be resumed without an application" (TE2 on #1363: the commonest lapse notice was read as cover going on). */
-const NOT_A_FACT = /\b(?:if|once|when|unless|provided|may|might|can|cannot|could|would|will|shall|must|should|need(?:s|ed)?\s+to|ha(?:s|ve)\s+to|to\s+(?:have|keep|get|make|reinstate|restore|revive|resume|continue)|in\s+order\s+to|please|apply|application|subject\s+to|without)\b|\bcan['’]t\b|\?\s*$/i;
+/** A sentence that sets a condition states no fact anywhere in it ("If payment is received within 30 days, cover will be
+ * restored", "Once the policy has been reinstated, cover continues"). */
+const CONDITION = /\b(?:if|once|when|whenever|unless|provided|upon|after|as\s+soon\s+as|in\s+the\s+event|should\s+(?:you|the|your|we))\b|\?\s*$/i;
+/** A clause that offers, asks, denies or looks ahead states no fact itself: "may be reinstated within 2 years", "To have
+ * your policy reinstated", "has not been restored", "you must repay the loan" (TE2 on #1363, both directions: the offer
+ * must still end the policy; "has since been reinstated and will continue" must not). Judged clause by clause. */
+const NO_FACT_CLAUSE = /\b(?:may|might|can|cannot|could|would|will|shall|must|should|need(?:s|ed)?\s+to|ha(?:s|ve)\s+to|to\s+(?:have|keep|get|make|reinstate|restore|revive|resume|continue)|in\s+order\s+to|please|apply|application|subject\s+to|not|never|no\s+longer|declined|refused|rejected|unable)\b|\bcan['’]t\b|n['’]t\b/i;
+const MORE_FACTS = /\b(?:remains?|is|are|stays?)\s+(?:still\s+|now\s+)?(?:in\s+place|active)\b|\bstill\s+covered\b|\bnow\s+provides\b|\breinstatement\b[^.]{0,40}\b(?:was|has\s+been|is)\s+(?:completed|approved|accepted)\b/i;
 export function coverGoesOn(pages: { page: number; text: string }[]): boolean {
   const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim());
-  return sentences.some((x) => !NOT_A_FACT.test(x) && COVER_GOES_ON.some((re) => re.test(x)));
+  return sentences.some((x) => !CONDITION.test(x) && x.split(/[,;:]|\s(?:and|but|however|although|though|while|so)\s/i)
+    .some((clause) => !NO_FACT_CLAUSE.test(clause) && (COVER_GOES_ON.some((re) => re.test(clause)) || MORE_FACTS.test(clause))));
 }
 
 import type { LapseNotice, LapseNoticeDoc } from "@/lib/policies/lapse-notice-line";
