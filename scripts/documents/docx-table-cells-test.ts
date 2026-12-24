@@ -164,6 +164,18 @@ async function main() {
     assert.ok(text.indexOf("S$100,000") < text.indexOf("Insured: Lim Mei Ling") && text.indexOf("Insured: Lim Mei Ling") < text.indexOf("S$900,000"), text);
     assert.ok(text.indexOf("Insured: Tan Wei Ming") < text.indexOf("S$100,000"), text);
   });
+  await test("H8 a section with no line of its own places nothing: its person's name never stands over the next section's figures (Critic #1360)", async () => {
+    const h = (who: string) => `<w:hdr>${p(`Insured: ${who}`)}</w:hdr>`, f = (who: string) => `<w:ftr>${p(`${who} footer`)}</w:ftr>`;
+    const body = `<w:p><w:pPr>${sect({ header: "rId1", footer: "rId3" })}</w:pPr></w:p>` + tbl(tr("Death benefit", "S$200,000")) + `<w:p><w:r><w:br w:type="page"/></w:r></w:p>` + p("Bob, page two");
+    const pages = await docxToPages(await docxFile({ "word/document.xml": doc(body, sect({ header: "rId2", footer: "rId4" })), [RELS]: rels({ rId1: "header1.xml", rId2: "header2.xml", rId3: "footer1.xml", rId4: "footer2.xml" }),
+      "word/header1.xml": h("Alice Tan Policy A-111"), "word/header2.xml": h("Bob Tan Policy B-222"), "word/footer1.xml": f("Alice"), "word/footer2.xml": f("Bob") }));
+    assert.deepEqual(pages.map((pg) => pg.text.split("\n")), [["Insured: Bob Tan Policy B-222", "Death benefit\tS$200,000", "Bob footer"], ["Bob, page two"]]);
+    // Two sections that start on one page: each header above its own lines, the footers in the sections' order.
+    const two = p("Alice's cover") + `<w:p><w:pPr>${sect({ header: "rId1", footer: "rId3" })}</w:pPr><w:r><w:t>Death benefit S$100,000</w:t></w:r></w:p>` + p("Bob's cover") + p("Death benefit S$200,000");
+    const [one] = await docxToPages(await docxFile({ "word/document.xml": doc(two, sect({ header: "rId2", footer: "rId4" })), [RELS]: rels({ rId1: "header1.xml", rId2: "header2.xml", rId3: "footer1.xml", rId4: "footer2.xml" }),
+      "word/header1.xml": h("Alice Tan"), "word/header2.xml": h("Bob Tan"), "word/footer1.xml": f("Alice"), "word/footer2.xml": f("Bob") }));
+    assert.deepEqual(one.text.split("\n"), ["Insured: Alice Tan", "Alice's cover", "Death benefit S$100,000", "Insured: Bob Tan", "Bob's cover", "Death benefit S$200,000", "Alice footer", "Bob footer"]);
+  });
   await test("H6 a table in a header keeps its empty cells and its numbers (TE on #1360 F4)", () => {
     const table = `<w:hdr>${tbl(tr("Insured", "Spouse", "Child"), tr("Tan Wei Ming", "", "Tan Jun Jie"), tr("S$100,000", "", "S$20,000"))}${tbl(tr("Plan", "Age", "Policy No"), tr("3", "45", "MU-9"))}</w:hdr>`;
     assert.deepEqual(docxMarginLines(table), ["Insured\tSpouse\tChild", "Tan Wei Ming\t\tTan Jun Jie", "S$100,000\t\tS$20,000", "Plan\tAge\tPolicy No", "3\t45\tMU-9"]);

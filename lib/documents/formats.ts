@@ -366,14 +366,15 @@ async function placeMargins(body: DocxBody, read: (name: string) => Promise<stri
     const lines = async (kind: "header" | "footer") => { const out: string[] = []; for (const name of used(kind)) out.push(...docxMarginLines((await read(name)) ?? "")); return fresh(out); };
     // A section that starts at the very end of a page's lines starts on the next page when there is one.
     const at = start.line >= (body.pages[start.page]?.length ?? 0) && start.page + 1 < body.pages.length && start.line > 0 ? { page: start.page + 1, line: 0 } : start;
-    placed.push({ ...at, top: await lines("header"), bottom: await lines("footer") });
+    // A section with no line of its own (an empty paragraph that only ends it: a blank page in Word) places nothing, so
+    // its person's name never stands over the next section's figures (Critic #1360); its words stay unread, and unseen.
+    const empty = section.page === start.page && section.line === start.line;
+    if (!empty) placed.push({ ...at, top: await lines("header"), bottom: await lines("footer") });
     start = { page: section.page, line: section.line };
   }
-  for (const place of placed.reverse()) {
-    const page = body.pages[place.page] ?? (body.pages[place.page] = []);
-    page.push(...place.bottom);
-    page.splice(Math.min(place.line, page.length - place.bottom.length), 0, ...place.top);
-  }
+  // Footers first, in the sections' own order (two sections that start on one page: the earlier one's footer first).
+  for (const place of placed) (body.pages[place.page] ?? (body.pages[place.page] = [])).push(...place.bottom);
+  for (const place of placed.reverse()) body.pages[place.page].splice(place.line, 0, ...place.top);
 }
 
 /** The lines of one Word header or footer file, without its page counter. Word keeps the counter as the page it last
