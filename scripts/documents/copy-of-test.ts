@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { COPY_OF_SQL, copyOfLine } from "../../lib/documents/copy-of";
+import { COPIES_KEPT_SQL, COPY_OF_SQL, copiesKeptLine, copyOfLine } from "../../lib/documents/copy-of";
 
 let passed = 0; const failures: string[] = [];
 const test = async (name: string, fn: () => unknown) => { try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${(e as Error).message}`); } };
@@ -22,6 +22,13 @@ await test("the route sends it and Documents shows it", () => {
   assert.match(readFileSync("app/policies/page.tsx", "utf8"), /data-testid="copy-of"/);
   // The copy line asks the owner to act, so the card is never folded away and counts under "Needs a look" (TE2 round 87 #3).
   assert.match(readFileSync("app/policies/page.tsx", "utf8"), /function foldable\([^)]*\) \{\n(?:  \/\/[^\n]*\n)*  if \(policy\.copy_of && policy\.processing_status === "ready"\) return false;/);
+});
+
+await test("a schedule kept when the same one was uploaded again says so, with no file name (TE2 round 146 #2)", () => {
+  assert.equal(copiesKeptLine(1), "This schedule was uploaded twice; only one is listed.");
+  assert.equal(copiesKeptLine(2), "This schedule was uploaded 3 times; only one is listed.");
+  assert.match(readFileSync("app/api/policies/route.ts", "utf8"), /\$\{COPIES_KEPT_SQL\} AS copies_kept/);
+  assert.match(readFileSync("app/policies/page.tsx", "utf8"), /\{!!policy\.copies_kept && policy\.processing_status === "ready" && !processing && <p className="document-found" data-testid="copies-kept">\{copiesKeptLine\(policy\.copies_kept\)\}<\/p>\}/);
 });
 
 if (process.env.DEARPOLICY_DISPOSABLE_DB === "1" && process.env.DATABASE_URL) {
@@ -82,6 +89,23 @@ if (process.env.DEARPOLICY_DISPOSABLE_DB === "1" && process.env.DATABASE_URL) {
       const old = await doc({ number: "SP-55002" });
       await db.query(`UPDATE policies SET superseded_at=now() WHERE id=$1`, [old]);
       assert.equal(await copyOf(await doc({ number: "SP-55002" })), null, "superseded");
+    });
+    await test("copies kept: counted from the kept schedule's note while each copy is still on file, never once deleted", async () => {
+      const kept = await doc({ number: "CK-66001" }), copyA = await doc({ number: "CK-66001" }), copyB = await doc({ number: "CK-66001" });
+      const keptOf = async (id: string) => (await db.query<{ n: number }>(`SELECT ${COPIES_KEPT_SQL} AS n FROM policies p WHERE p.id=$1`, [id])).rows[0].n;
+      assert.equal(await keptOf(kept), 0, "no note: nothing said");
+      await db.query(`UPDATE policies SET original_filename='term-again.pdf', superseded_at=now() WHERE id=$1`, [copyA]);
+      await db.query(`UPDATE policies SET original_filename='term-third.pdf', superseded_at=now() WHERE id=$1`, [copyB]);
+      await db.query(`UPDATE policies SET extracted_json=jsonb_set(extracted_json,'{documentNotes}',$2::jsonb) WHERE id=$1`,
+        [kept, JSON.stringify(["“term-again.pdf” is a copy of this schedule.", "“term-third.pdf” is a copy of this schedule.", "“old.pdf” is an earlier schedule of this policy."])]);
+      assert.equal(await keptOf(kept), 2);
+      await db.query(`UPDATE policies SET lifecycle_state='soft_deleted' WHERE id=$1`, [copyB]);
+      assert.equal(await keptOf(kept), 1, "a deleted copy is not said");
+      await db.query(`UPDATE policies SET superseded_at=NULL WHERE id=$1`, [copyA]);
+      assert.equal(await keptOf(kept), 0, "a copy that is listed itself is not said");
+      const other = await doc({ number: "CK-66002" });
+      await db.query(`UPDATE policies SET extracted_json='{"documentNotes":"not a list"}'::jsonb WHERE id=$1`, [other]);
+      assert.equal(await keptOf(other), 0, "notes that are not a list");
     });
   } finally {
     await db.query("ROLLBACK").catch(() => undefined);

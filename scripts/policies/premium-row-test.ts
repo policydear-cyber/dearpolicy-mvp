@@ -4,7 +4,7 @@
  *   node --import tsx scripts/policies/premium-row-test.ts */
 import assert from "node:assert/strict";
 import { premiumRowDetail, premiumSourceCaption, premiumSourceKind } from "@/lib/format/premium-source";
-import { allFromMedisave, medisaveLine, oneStyle, personMedisaveLine } from "@/lib/format/premium-medisave";
+import { allFromMedisave, medisaveLine, oneStyle, personMedisaveLine, recordAmountsShown } from "@/lib/format/premium-medisave";
 import { readFileSync } from "node:fs";
 
 let passed = 0; const failures: string[] = [];
@@ -45,6 +45,16 @@ test("a premium read off a renewal notice says so, dated or not (TE2 round 82 #4
   assert.equal(premiumSourceCaption(["policy_schedule", "endorsement"]), "from your policy schedule and endorsement");
   // A receipt and an annual statement with a date stay payment records.
   assert.equal(premiumSourceKind({ source_role: "annual_statement", period_end: "2026-12-31" }), "payment_record");
+  assert.equal(premiumSourceKind({ source_role: "annual_statement", payment_date: "2026-11-30" }), "payment_record");
+  // An annual statement that prints the premium with no payment date (an investment-linked plan's yearly statement) is
+  // named as one, not "From your documents" (TE2 round 146 #5). An undated receipt still has no kind.
+  assert.equal(premiumSourceKind({ source_role: "annual_statement" }), "annual_statement");
+  assert.equal(premiumSourceKind({ source_role: "annual_statement", payment_date: null, period_start: null, period_end: null }), "annual_statement");
+  assert.equal(premiumRowDetail({ source: "annual_statement", insurer: "Plover Life" }), "From the annual statement · Plover Life");
+  assert.equal(premiumSourceCaption(["policy_schedule", "annual_statement"]), "from your policy schedule and annual statement");
+  assert.equal(premiumSourceCaption(["annual_statement", "annual_statement"]), "from your annual statements");
+  assert.equal(premiumSourceKind({ source_role: "premium_receipt" }), null);
+  assert.equal(premiumSourceKind({ source_role: "insurer_letter" }), null);
 });
 test("the part paid from MediSave is said under the row, only when the document's split was read (TE2 round 81 #1)", () => {
   assert.equal(medisaveLine({ medisaveAnnual: 1230, annual: 1646.5, currency: "SGD", currencyStated: true }), "MediSave pays S$1,230.00 of the S$1,646.50 a year.", "beside a cent figure, a whole one over 1,000 shows its cents too");
@@ -115,4 +125,16 @@ test("a row's month and year figures share one money style (TE2 round 132 #3)", 
 });
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
+test("Payment records amounts in one currency share one money style; another currency keeps its own (Critic on #1321)", () => {
+  const shown = recordAmountsShown([
+    { id: "a", amount: "1450", currency: "SGD" }, { id: "b", amount: "120.83", currency: "SGD" },
+    { id: "c", amount: "2000", currency: "USD" }, { id: "d", amount: "600", currency: "USD" },
+  ]);
+  assert.equal(shown.get("a"), "S$1,450.00"); assert.equal(shown.get("b"), "S$120.83");
+  assert.equal(shown.get("c"), "US$2,000"); assert.equal(shown.get("d"), "US$600");
+  const page = readFileSync("app/records/page.tsx", "utf8");
+  assert.match(page, /recordAmountsShown\(\(records \?\? \[\]\)\.map\(\(r\) => \(\{ id: r\.id, amount: r\.amount, currency: shownCurrency\.get\(r\.id\) \?\? r\.currency \}\)\)\)/);
+  assert.match(page, /<div className="payment-amount"><strong>\{recordAmounts\.get\(r\.id\)\}<\/strong>/);
+});
+
 console.log(`premium row: ${passed} passed`);

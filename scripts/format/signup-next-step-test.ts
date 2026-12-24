@@ -28,7 +28,8 @@ test("N4 the check-your-email notice says what follows the link: family and uplo
   assert.match(form, /setNotice\(inviteNext \? "Check your email\. Open the link we sent to finish creating your account\. Then you join the household you were invited to\. Not there\? Check your spam folder, or sign up again with the right address\." : "Check your email\. Open the link we sent to finish creating your account\. Then add your family and upload your first policy\. Not there\? Check your spam folder, or sign up again with the right address\."\)/);
 });
 test("N5 the hint waits for a password the button accepts (8 characters)", () => {
-  assert.match(form, /password\.length < 8 \|\| !currency/);
+  // The currency is waited for too, except from an invitation link, where the form has no such field.
+  assert.match(form, /password\.length < 8 \|\| \(!inviteNext && !currency\)/);
   assert.match(form, /password\.length >= 8 \? <p id="su-ready-hint"/);
 });
 

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { lapseNoticeOf, reinstatedSince } from "@/lib/policies/lapse-notice";
-import { lapseNoticeLine, printedDayShown } from "@/lib/policies/lapse-notice-line";
+import { lapseNoticeLine, lapseWarningLine, printedDayShown } from "@/lib/policies/lapse-notice-line";
 
 let passed = 0;
 function t(name: string, fn: () => void) { fn(); passed++; console.log("  ok  " + name); }
@@ -128,5 +128,14 @@ t("an opening clause's own \"not\" does not hide the offer after its comma (TE2 
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, true, s);
   for (const s of ["If you have not paid, you cannot apply to reinstate it.", "Unless paid, no one can apply to reinstate it.", "You have not paid, so you may apply to reinstate it.", "While reinstatement may be possible for some plans, this policy cannot be reinstated.", "Although reinstatement is possible in some cases, it is not available for this plan.", "If reinstatement is possible, we will write to you.", "As the premium was not paid, you can no longer reinstate it.", "You may still not reinstate it."])
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, false, s);
+});
+t("Home says an insurer's grace-period warning: the date to pay by, as printed, never an amount (TE2 round 146 #1)", () => {
+  assert.equal(lapseWarningLine("Kestrel Term 20", "14/01/2027"), "Kestrel Term 20 lapses on 14 Jan 2027 unless the unpaid premium is paid, as printed in the insurer's notice.");
+  assert.equal(lapseWarningLine(null, "01/02/2027"), "A policy lapses on 01/02/2027 unless the unpaid premium is paid, as printed in the insurer's notice.", "an ambiguous day stays as printed");
+  assert.doesNotMatch(lapseWarningLine("Plan", "31 December 2026"), /[$€£]|\d+\.\d{2}/);
+  const home = readFileSync("app/page.tsx", "utf8");
+  assert.match(home, /\{!loading&&!!data\?\.lapseWarnings\?\.length&&<ul className="summary-sub home-lapse-notes" data-testid="home-lapse-warnings">\{data\.lapseWarnings\.map\(w=><li key=\{w\.documentId\}>\{lapseWarningLine\(w\.productName,w\.lapsesOn\)\}<\/li>\)\}<\/ul>\}/);
+  const route = readFileSync("app/api/dashboard/route.ts", "utf8");
+  assert.match(route, /lapseWarnings,/, "the dashboard sends them");
 });
 console.log(`lapse notice: ${passed} passed`);

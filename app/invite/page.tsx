@@ -15,6 +15,9 @@ function loginBackTo(token: string): string {
 function InviteForm() {
   const router = useRouter();
   const params = useSearchParams();
+  // From the invitation link the code is already here, so the person only presses Join. The box is for someone who
+  // opened this page without the link.
+  const fromLink = !!inviteReturnPath(params.get("token"));
   const [token, setToken] = useState(params.get("token") ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -62,13 +65,15 @@ function InviteForm() {
       <header className="page-header compact">
         <div>
           <div className="eyebrow">Invitation</div>
-          <h1>Join a household</h1>
-          <p className="lead">Press Join household below. If the box is empty, paste the code from the end of your invitation link (the part after &ldquo;token=&rdquo;).</p>
+          <h1>Join the household</h1>
+          <p className="lead" data-testid="invite-lead">{fromLink
+            ? "You\u2019ve been invited to see a household\u2019s insurance policies and ask about them. The household owner adds and changes the documents."
+            : "Open the invitation link you were sent. If you only have the code, paste it below."}</p>
         </div>
       </header>
       <section className="section">
         <form onSubmit={submit} className="profile-add-grid">
-          <div className="field"><label htmlFor="invite-code">Invitation code</label><input id="invite-code" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Paste the code from your invitation link" required /></div>
+          {!fromLink && <div className="field"><label htmlFor="invite-code">Invitation code</label><input id="invite-code" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Paste the code from your invitation link" required /></div>}
           <button className="button primary" type="submit" disabled={!token.trim() || busy}>{busy ? "Joining…" : "Join household"}</button>
         </form>
         {error && <div className="alert error" role="alert" style={{ marginTop: 12 }}>{error}</div>}

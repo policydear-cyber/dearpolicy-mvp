@@ -9,6 +9,13 @@ export function isSalesPaper(doc: { document_role?: string | null }): boolean {
   return !!doc.document_role && SALES_PAPER_ROLES.has(doc.document_role);
 }
 
+/** The unlinked documents Home is sent, at most `limit`: the ones it asks about first, newest first as given, then sales
+ * papers. Home never asks about a sales paper, so a pile of brochures never pushes a real paper off the list
+ * (Critic on #1345). */
+export function unclaimedForHome<D extends { document_role?: string | null }>(docs: D[], limit = 12): D[] {
+  return [...docs.filter((d) => !isSalesPaper(d)), ...docs.filter(isSalesPaper)].slice(0, limit);
+}
+
 /** Which documents nobody is linked to yet are asked about ("Whose document is this?") on the Home of the person shown.
  * Every one is asked on the Home the household opens on (the owner's, or the first person with a document), where the
  * owner lands; one chosen at upload for someone also on that person's Home (Critic #1155). Never the same question on every person's Home (TE2 round 70 #5: an
