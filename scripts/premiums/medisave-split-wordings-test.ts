@@ -6,7 +6,7 @@
  * (printedPremiumTable at ingestion, premiumSplit on the Premiums page); no model.
  */
 import assert from "node:assert/strict";
-import { printedPremiumTable } from "@/lib/rag/ingest";
+import { paymentSplitNote, printedPremiumTable } from "@/lib/rag/ingest";
 import { premiumSplit } from "@/lib/policies/premium-summary";
 
 function premiums(text: string, read: number) {
@@ -131,4 +131,64 @@ const firstNone: [string, string][] = [
   ["a rider's of which, figure first", "Basic plan annual premium S$612.00\nRider premium S$200.00, of which S$50.00 is paid from MediSave"],
 ];
 for (const [name, text] of firstNone) assert.equal(printedPremiumTable(text, 612).split, null, name);
-console.log(`medisave-split-wordings-test: ${split.length + none.length + whole.length + stillNone.length + first.length + firstNone.length} passed`);
+// TE2 round 137: the MediSave figure in the printed note is the one tied to MediSave, never the line's first figure.
+{
+  assert.equal(paymentSplitNote("New premium from 01/07/2027: S$1,380.00 per year, of which MediSave pays S$600.00"), "As printed: MediSave pays S$600.00");
+  assert.equal(paymentSplitNote("Premium: S$1,250.00 per year, of which MediSave pays S$600.00"), "As printed: MediSave pays S$600.00");
+  assert.equal(paymentSplitNote("MediSave: S$600.00"), "As printed: MediSave pays S$600.00");
+  assert.equal(paymentSplitNote("S$600.00 payable from MediSave"), "As printed: MediSave pays S$600.00");
+  assert.equal(paymentSplitNote("MediSave withdrawal limit S$300.00 per policy year"), null);
+  assert.equal(paymentSplitNote("Premium S$1,250.00, may be paid by MediSave"), null, "MediSave named with no figure of its own");
+  // Critic/self-probe on #1334: a figure before "partly paid by MediSave" or "paid by MediSave and cash" is the whole premium.
+  for (const t of ["Premium payable: S$412.00 per year (partly paid by MediSave)", "Premium: S$1,380.00 per year paid by MediSave and cash",
+    "Premium: S$1,380.00 per year paid by MediSave / cash", "Premium: S$1,380.00, part paid by MediSave", "MediSave balance: S$12,000.00",
+    "Balance in your MediSave account: S$12,000.00"]) assert.equal(paymentSplitNote(t), null, t);
+  // "Balance" as the rest of the premium never hides MediSave's own figure.
+  assert.equal(paymentSplitNote("S$600.00 payable from MediSave; balance S$780.00 by cash"), "As printed: MediSave pays S$600.00");
+  assert.equal(paymentSplitNote("Premium S$1,380.00. MediSave pays S$600.00, balance S$780.00 in cash"), "As printed: MediSave pays S$600.00");
+  assert.equal(paymentSplitNote("Premium payable: S$412.00 per year (paid by MediSave)"), "As printed: MediSave pays S$412.00");
+  // Critic on #1334: other genuine wordings keep MediSave's figure when it is the line's only one.
+  for (const t of ["MediSave to pay S$600.00", "MediSave will pay S$600.00", "MediSave payment S$600.00", "MediSave deducts S$600.00",
+    "MediSave covers S$600.00", "MediSave contribution S$600.00", "MediSave Basic S$600.00", "S$600.00 (MediSave)", "S$600.00 MediSave"]) {
+    assert.equal(paymentSplitNote(t + "\nCash payable S$780.00"), "As printed: MediSave pays S$600.00; cash payable S$780.00", t);
+  }
+  // ... but a refusal, or a second figure on the line, never falls back to the first figure.
+  assert.equal(paymentSplitNote("Premium S$1,250.00 is not payable by MediSave"), null);
+  assert.equal(paymentSplitNote("Premium S$1,250.00, MediSave not applicable"), null);
+  assert.equal(paymentSplitNote("New premium S$1,380.00 per year, MediSave portion applies"), null);
+  assert.equal(paymentSplitNote("Premium S$1,380.00 per year; MediSave covers up to S$600.00"), null);
+  // Critic on #1334: a refusal first is no MediSave part; a tied figure keeps its own beside a cash figure.
+  assert.equal(paymentSplitNote("Not payable by MediSave S$600.00"), null);
+  assert.equal(paymentSplitNote("MediSave declined S$600.00"), null);
+  assert.equal(paymentSplitNote("S$600.00 from MediSave and S$780.00 cash"), "As printed: MediSave pays S$600.00");
+  assert.equal(paymentSplitNote("S$1,380.00 by MediSave or cash"), null);
+  // Critic LOWs: a refusal in another clause leaves MediSave's figure; "no cash payable" is no cash figure.
+  assert.equal(paymentSplitNote("MediSave pays S$600.00; no GST"), "As printed: MediSave pays S$600.00");
+  assert.equal(paymentSplitNote("MediSave pays S$600.00 (no cash needed)"), "As printed: MediSave pays S$600.00");
+  assert.equal(paymentSplitNote("MediSave pays S$1,380.00, no cash payable"), "As printed: MediSave pays S$1,380.00");
+  // Critic on #1334 (also on main): the cash figure is the one tied to "cash payable", never the line's first.
+  assert.equal(paymentSplitNote("MediSave pays S$600.00 and cash payable S$780.00"), "As printed: MediSave pays S$600.00; cash payable S$780.00");
+  assert.equal(paymentSplitNote("Premium S$1,380.00: MediSave S$600.00, cash payable S$780.00"), "As printed: MediSave pays S$600.00; cash payable S$780.00");
+  assert.equal(paymentSplitNote("S$780.00 cash payable"), "As printed: cash payable S$780.00");
+  assert.equal(paymentSplitNote("Cash payable (after MediSave): S$780.00"), "As printed: cash payable S$780.00");
+  assert.equal(paymentSplitNote("Premium S$1,380.00, cash payable after MediSave"), null);
+  // ... and a cash line's only figure, or a figure alone on the next line, is still the cash (Critic on #1334).
+  for (const c of ["Cash payable is S$780.00", "Cash payable per year S$780.00", "Cash payable by giro S$780.00", "Cash payable (S$780.00)",
+    "Cash payable on renewal S$780.00", "Cash payable\nS$780.00"]) {
+    const note = paymentSplitNote("MediSave pays S$600.00\n" + c);
+    assert.equal(note, "As printed: MediSave pays S$600.00; cash payable S$780.00", c);
+    assert.deepEqual(premiumSplit(780, note), { total: 1380, cash: 780, medisave: 600 }, c);
+  }
+  // A cash line that names MediSave is the cash, never MediSave's part.
+  for (const t of ["Cash payable after MediSave S$780.00", "Cash payable upon MediSave deduction S$780.00"]) {
+    assert.equal(paymentSplitNote(t), "As printed: cash payable S$780.00", t);
+  }
+  // A cash line whose figure can't be told apart says nothing, so MediSave alone never makes up a cash of S$180 (Critic).
+  for (const c of ["Cash payable for the year S$780.00 including GST S$51.00", "Cash payable in 12 instalments of S$65.00 totalling S$780.00",
+    "Cash payable: Premium S$1,380.00 less MediSave S$600.00 = S$780.00", "Cash payable: nil"]) {
+    assert.equal(paymentSplitNote("MediSave pays S$600.00\n" + c), null, c);
+  }
+}
+// Premiums never takes a MediSave part larger than the row's own premium (a renewal's plan figure copied onto a cash-only rider).
+assert.deepEqual(premiumSplit(468, "As printed: MediSave pays S$600.00"), { total: 468, cash: null, medisave: null });
+console.log(`medisave-split-wordings-test: ${59 + split.length + none.length + whole.length + stillNone.length + first.length + firstNone.length} passed`);

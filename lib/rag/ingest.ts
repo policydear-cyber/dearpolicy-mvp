@@ -242,17 +242,75 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
   return { total: usedOrSummed, split, riders: usedTotal != null || riders.length ? riders : [] };
 }
 export function paymentSplitNote(text: string): string | null {
-  const amountOn = (pattern: RegExp) => {
-    for (const line of text.split(/\n/)) {
+  const MONEY = String.raw`(?:S\$|SGD\s?)\s?\d[\d,]*(?:\.\d{1,2})?`;
+  // The figure tied to the label ("cash payable S$780.00", "Cash payable: S$780.00"), or straight before it ("S$780.00
+  // cash payable"), or the line's only figure; never the first of several ("MediSave pays S$600.00 and cash payable S$780.00" read
+  // S$600.00; Critic on #1334).
+  let unreadCash = false;
+  const amountOn = (pattern: RegExp, label: string) => {
+    const lines = text.split(/\n/);
+    for (const [i, line] of lines.entries()) {
       if (!pattern.test(line)) continue;
-      const amount = line.match(/(?:S\$|SGD\s?)\s?\d[\d,]*(?:\.\d{1,2})?/i)?.[0];
+      const tied = line.match(new RegExp(String.raw`${label}\s*(?:\([^()0-9$]{0,40}\))?\s*[:\-–=]?\s*(${MONEY})`, "i"))?.[1];
+      const before = line.match(new RegExp(String.raw`(${MONEY})\s*(?:is\s+)?${label}`, "i"))?.[1];
+      // Else the line's only figure ("Cash payable per year S$780.00"), or a figure alone on the next line.
+      const figures = line.match(new RegExp(MONEY, "gi")) ?? [];
+      const next = !figures.length ? lines[i + 1]?.trim().match(new RegExp(String.raw`^(${MONEY})\s*$`, "i"))?.[1] : undefined;
+      // The only figure counts when it comes after the label: "Premium S$1,380.00, cash payable after MediSave" names no cash.
+      const afterLabel = line.slice((line.match(new RegExp(label, "i"))?.index ?? line.length));
+      const amount = tied ?? before ?? (figures.length === 1 && new RegExp(MONEY, "i").test(afterLabel) ? figures[0] : next);
       if (amount) return amount.replace(/\s+/g, "");
+      // A cash line whose figure can't be told apart ("… S$780.00 including GST S$51.00"): the split is not said at all,
+      // so a MediSave part alone never turns the row's figure into a made-up cash (Critic on #1334).
+      unreadCash = true;
     }
     return null;
   };
-  const medisave = amountOn(/\bmedisave\b/i);
-  const total = amountOn(/\btotal\s+cash\s+payable\b/i);
-  const cash = amountOn(/^(?!.*\btotal\b).*\bcash\s+payable\b/i);
+  // The MediSave figure is the one tied to MediSave: straight after it ("MediSave pays S$600.00", "MediSave: S$600.00",
+  // "MediSave deduction S$600.00") or straight before "from/by MediSave" ("S$600.00 payable from MediSave"), never the first
+  // figure on a line that mentions it ("New premium: S$1,380.00 per year, of which MediSave pays S$600.00" read S$1,380.00;
+  // TE2 round 137). A withdrawal limit, balance or account figure is no part of a premium.
+  const medisaveAmount = () => {
+    for (const line of text.split(/\n/)) {
+      if (!/\bmedisave\b/i.test(line) || /\b(?:may|can|could|if|option\w*|choose)\b/i.test(line)) continue;
+      // A limit or a balance is no part of a premium, unless the line deducts it ("Less: MediSave deduction (Additional
+      // Withdrawal Limit) S$1,050.00").
+      // "Balance" counts only as an account's balance; "balance S$780.00 by cash" is the rest of the premium.
+      if ((/\b(?:limits?|withdrawal|up\s+to|maximum)\b/i.test(line) || /\b(?:account|medisave|available|current)\s+balances?\b|\bbalances?\s+(?:in|of|on)\s+(?:your\s+|the\s+)?(?:medisave|account|a\/c)\b/i.test(line))
+        && !/\b(?:deduction|deducted|less)\b/i.test(line)) continue;
+      // A refusal anywhere on the line ("Not payable by MediSave S$600.00", "MediSave declined S$600.00") is no MediSave part.
+      // A cash line that names MediSave ("Cash payable after MediSave S$780.00") gives the cash, not MediSave's part.
+      if (/\bcash\s+payable\b.*\bmedisave\b/i.test(line)) continue;
+      // Only in MediSave's own clause: "MediSave pays S$600.00; no GST" keeps its figure (Critic LOW on #1334).
+      const clause = line.split(/[;()]|,\s/).find((c) => /\bmedisave\b/i.test(c)) ?? line;
+      if (/\b(?:not|no|never|cannot|unable|ineligible|excluded|declined|refused|rejected|unavailable|disallowed)\b/i.test(clause)) continue;
+      const after = line.match(new RegExp(String.raw`\bmedisave\b(?:\s+(?:account|a\/c))?(?:\s+(?:pays|deduction|portion|component|part|amount|payable|paid))?(?:\s*\([^()0-9$]{0,60}\))?\s*[:\-–]?\s*(${MONEY})`, "i"))?.[1];
+      // Before "by MediSave", the figure is MediSave's only when nothing says it pays a part of it ("partly paid by
+      // MediSave", "paid by MediSave and cash"): then the figure is the whole premium, not MediSave's share.
+      const beforeMatch = line.match(new RegExp(String.raw`(${MONEY})([^0-9$]{0,30}?)\b(?:from|by|via|using|through)\s+(?:your\s+|the\s+)?medisave\b(?:\s+account)?(.*)$`, "i"));
+      const before = beforeMatch && !/\b(?:part|partly|partially|portion|some|share|balance|remaining|rest|not|no|never|cannot|unable|ineligible|excluded)\b/i.test(beforeMatch[2])
+        && !(/^\s*(?:and|or|\/|&|plus|with)(?:\b|\s)/i.test(beforeMatch[3]) && !new RegExp(MONEY, "i").test(beforeMatch[3])) ? beforeMatch[1] : undefined;
+      const amount = after ?? before;
+      if (amount) return amount.replace(/\s+/g, "");
+    }
+    // No figure tied to MediSave by those words ("MediSave to pay S$600.00", "S$600.00 (MediSave)"): a MediSave line's
+    // figure is still MediSave's when it is the line's only figure and nothing says it is a part, a shared payment, a
+    // choice or a limit (Critic on #1334). A line with two figures ("S$1,380.00 …, of which MediSave pays S$600.00") never
+    // falls back to its first one.
+    for (const line of text.split(/\n/)) {
+      if (!/\bmedisave\b/i.test(line) || /\bcash\s+payable\b.*\bmedisave\b/i.test(line)) continue;
+      const figures = line.match(new RegExp(MONEY, "gi")) ?? [];
+      if (figures.length !== 1) continue;
+      if (/\b(?:may|can|could|if|option\w*|choose|limits?|balances?|withdrawal|up\s+to|maximum|part|partly|partially|portion|some|share|remaining|rest|cash|giro|cheque|card|not|no|never|cannot|unable|ineligible|excluded|declined|refused|rejected|unavailable|disallowed|and\s*\/\s*or)\b/i.test(line)) continue;
+      return figures[0].replace(/\s+/g, "");
+    }
+    return null;
+  };
+  const medisave = medisaveAmount();
+  const total = amountOn(/\btotal\s+cash\s+payable\b/i, String.raw`\btotal\s+cash\s+payable\b`);
+  // "no cash payable" is no cash figure: the line's figure is MediSave's (Critic LOW on #1334).
+  const cash = amountOn(/^(?!.*\btotal\b)(?!.*\bno\s+cash\b).*\bcash\s+payable\b/i, String.raw`\bcash\s+payable\b`);
+  if (unreadCash) return null;
   const parts = [medisave ? "MediSave pays " + medisave : null, cash ? "cash payable " + cash : null, total ? "total cash payable " + total : null].filter(Boolean);
   return parts.length ? "As printed: " + parts.join("; ") : null;
 }
@@ -1302,7 +1360,10 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // The MediSave and cash portions the notice prints, on every premium
     // record read from it (named or not).
     if (isPaymentDocument && paymentSplit) {
-      await query(`UPDATE premium_records SET notes=concat_ws(' · ',nullif(notes,''),$3::text) WHERE account_id=$1 AND source_document_id=$2`,
+      // Never on a rider's own premium row: the page's MediSave figure is the plan's, and a rider row whose figure happens to
+      // be larger would take it as its MediSave part (TE2 on #1334: a "(cash only)" rider).
+      await query(`UPDATE premium_records SET notes=concat_ws(' · ',nullif(notes,''),$3::text) WHERE account_id=$1 AND source_document_id=$2
+        AND coalesce(notes,'') NOT LIKE 'Rider premium printed on the schedule of %'`,
         [args.accountId, args.policyId, paymentSplit]);
     }
     if (extraction.policyNumber) await settleRiderPremiums(args.accountId, extraction.policyNumber);
