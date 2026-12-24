@@ -32,7 +32,7 @@ import { coversPlanPrompt } from "@/lib/policies/plan-choice";
 import { documentCardTitle, sameName, shownMatchedName } from "@/lib/policies/document-name";
 import { PRODUCT_INFO, authorityLabel, coverageSavedNotice, cardKindLabel, documentFilter, documentRoleLabel, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
 import { uploadOverrideLine } from "@/lib/policies/upload-override";
-import { uploadedFor } from "@/lib/policies/uploaded-for";
+import { offersOneTapApply, uploadedFor } from "@/lib/policies/uploaded-for";
 import { namedAsFor } from "@/lib/policies/named-as-for";
 import { PolicyFolders } from "@/components/policy-folders";
 import { cardFolderNames, type FolderView } from "@/lib/policies/folder-view";
@@ -1027,7 +1027,7 @@ function CoversPicker({ policy, family, planChoice, onSave, referenceLinks, read
   // A reference document already used as matching wording for someone's plan says whose; only one linked to nobody at
   // all says "nobody yet" and what choosing does.
   const linked = covered.length > 0 || referenceLinks.length > 0;
-  const chosen = linked ? null : uploadedFor({ uploadChoice: policy.upload_choice, linkedIds: policy.linked_people.map((p) => p.id) }, family);
+  const chosen = linked || !offersOneTapApply(policy.document_role) ? null : uploadedFor({ uploadChoice: policy.upload_choice, linkedIds: policy.linked_people.map((p) => p.id) }, family);
   if (!open) return <div className={`covers-summary${linked ? "" : " empty"}`} data-testid="covers-picker">
     {covered.length
       ? <span><b>Applies to</b> {summary}{planMissing && <small className="covers-plan-missing"> · plan not chosen yet</small>}</span>

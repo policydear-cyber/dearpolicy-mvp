@@ -11,9 +11,9 @@ import { formatMoney } from "@/lib/format/currency";
 import { premiumRowDetail } from "@/lib/format/premium-source";
 import type { CountedPremium, CountedPremiums } from "@/lib/policies/counted-premiums";
 import { asksToUpload, mayBeLockedUnowned, receiptsCanHelp } from "@/lib/policies/left-out-upload";
-import { applicationPremiumLine, noPremiumInDocumentsLine } from "@/lib/format/read-no-dates";
+import { applicationPremiumLine, noPremiumInDocumentsLine, laterPremiumOnlyLine } from "@/lib/format/read-no-dates";
 import { lockedUnownedLine, personNotRead } from "@/lib/format/home-view";
-import { allFromMedisave, medisaveLine, personMedisaveLine } from "@/lib/format/premium-medisave";
+import { allFromMedisave, medisaveLine, personMedisaveLine, oneStyle } from "@/lib/format/premium-medisave";
 import { recordWhen, recordsNeedingStart, singaporeToday } from "@/lib/policies/record-when";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { noteParts, partsWithoutTotal } from "@/lib/format/premium-note";
@@ -25,10 +25,12 @@ type Person = { id: string; display_name: string; relationship: string; premiums
 function money(amount: string, currency: string) { return formatMoney(amount,currency); }
 // A premium is shown in its record's currency only when the record states one; premiums in two currencies are never added.
 const premiumMoney=(i:CountedPremium,v:number)=>formatMoney(v,i.currencyStated===false?null:i.currency);
+// A row's figures in one style: "S$250/mo · S$3,000 / year", never "S$250.00/mo · S$3,000" (TE2 round 132 #3).
+const rowMoney=(i:CountedPremium,a:number,b:number)=>oneStyle([a,b],i.currencyStated===false?null:i.currency);
 
 function PremiumRow({ item, once }: { item: CountedPremium; once?: boolean }) {
   return <div className="premium-breakdown-row"><div className="payment-brand">{(shownInsurer(item.insurer)??"IN").slice(0,2).toUpperCase()}</div><div><strong>{item.product_name??shownInsurer(item.insurer)??"Insurance policy"}</strong><span>{premiumRowDetail(item)}</span>{!once&&medisaveLine(item)&&<span data-testid="premium-medisave">{medisaveLine(item)}</span>}{item.paidBy&&<span data-testid="premium-paid-by">{item.paidBy}</span>}</div>
-    <div className="premium-breakdown-value">{once?<><strong>{premiumMoney(item,item.amount)}</strong><span data-testid="premium-once">{oneOffPeriodWords(item)?`paid once, ${oneOffPeriodWords(item)}`:"paid once"}</span></>:eachPaymentPeriod(item)?<><strong>{premiumMoney(item,item.total)}<small> {eachPaymentPeriod(item)}</small></strong><span>{premiumMoney(item,item.annual)} / year</span></>:<><strong>{premiumMoney(item,item.monthly)}<small>/mo</small></strong><span>{premiumMoney(item,item.annual)} / year</span></>}</div></div>;
+    <div className="premium-breakdown-value">{once?<><strong>{premiumMoney(item,item.amount)}</strong><span data-testid="premium-once">{oneOffPeriodWords(item)?`paid once, ${oneOffPeriodWords(item)}`:"paid once"}</span></>:eachPaymentPeriod(item)?<><strong>{rowMoney(item,item.total,item.annual)(item.total)}<small> {eachPaymentPeriod(item)}</small></strong><span>{rowMoney(item,item.total,item.annual)(item.annual)} / year</span></>:<><strong>{rowMoney(item,item.monthly,item.annual)(item.monthly)}<small>/mo</small></strong><span>{rowMoney(item,item.monthly,item.annual)(item.annual)} / year</span></>}</div></div>;
 }
 
 // A premium paid monthly gives an exact monthly figure; one paid yearly, quarterly or half-yearly gives its year's
@@ -44,8 +46,9 @@ function PersonTotal({ p }: { p: CountedPremiums }) {
   const label=allFromMedisave(p)?(p.complete?"Paid from MediSave":"Paid from MediSave so far"):p.complete?"Total":"Total so far";
   return <div className="premium-person-total">
     <div className="premium-person-figures">
-      <div><small>{label} each month</small>{p.totals.map(t=><strong key={t.currency}>{formatMoney(t.monthly,t.currency)}</strong>)}</div>
-      <div><small>{label} each year</small>{p.totals.map(t=><strong key={t.currency}>{formatMoney(t.annual,t.currency)}</strong>)}</div>
+      {/* Each currency's month and year figures in one style: "S$910" beside "S$10,920", never "S$910.00" (TE2 round 132 #3). */}
+      <div><small>{label} each month</small>{p.totals.map(t=><strong key={t.currency}>{oneStyle([t.monthly,t.annual],t.currency)(t.monthly)}</strong>)}</div>
+      <div><small>{label} each year</small>{p.totals.map(t=><strong key={t.currency}>{oneStyle([t.monthly,t.annual],t.currency)(t.annual)}</strong>)}</div>
     </div>
     {/* No "N premiums from your policy schedules": each card below names its source (TE2 round 30 #11). */}
     {/* How a yearly premium enters the monthly figure is said once for the page, not under each person (round 41 #4). */}
@@ -75,6 +78,8 @@ function PersonPremiums({ person, step, people, unownedLocked }: { person: Perso
   // plan is not told only "Upload a policy schedule" (TE2 round 51 #1).
   const sharedHeadline=!p.totals.length&&!p.items.length&&!!p.countedElsewhere?.length&&(!p.missing.length||(!p.oneOff.length&&!p.employerPaidLine));
   const leftOutOnly=!sharedHeadline&&!!p.note&&!p.items.length&&!(p.countedElsewhere?.length&&!p.missing.length)&&!p.oneOff.length&&!p.employerPaidLine;
+  // No premium for now is on file, only one that starts after today: said, so the folded note's later premium never reads as all there is (TE2 round 138 #1).
+  const laterOnly=leftOutOnly&&p.laterOnly===true;
   const note=sharedHeadline&&p.elsewhereNote&&p.note?p.note.replace(p.elsewhereNote,"").trim()||null:p.note;
   // Every unread document of theirs waits only for its password: that is the step, not another upload (TE2 round 60 #3).
   const waitsForPassword=person.notRead&&person.notRead.locked>=person.notRead.count?personNotRead(person.display_name,person.notRead.count,person.notRead.locked,person.notRead.locked,step==="owner"):null;
@@ -87,6 +92,7 @@ function PersonPremiums({ person, step, people, unownedLocked }: { person: Perso
   return <section className="section premium-breakdown-panel">
     <div className="section-heading"><div><h2>{person.display_name}</h2>
       {/* Premiums left out with a reason get no line here: "Not counted in the total" right below says it (TE2 round 44 #4). */}
+      {laterOnly&&<p className="note premium-cost-line" data-testid="premium-later-only">{laterPremiumOnlyLine(person.display_name)}</p>}
       {!p.totals.length&&!leftOutOnly&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":sharedHeadline?sharedElsewhereHeadline(person.display_name,p.countedElsewhere!,p.missing.length>0||p.oneOff.length>0):p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.employerPaidLine?p.employerPaidLine:applicationOnly?applicationPremiumLine(person.display_name,person.applications!):person.read&&asksToUpload(p)&&!p.reading?noPremiumInDocumentsLine(person.display_name,person.read):"No premium found yet."}</p>}</div></div>
     {p.totals.length>0&&<PersonTotal p={p}/>}
     {shared&&<p className="note" data-testid="premium-shared-with">{shared}</p>}

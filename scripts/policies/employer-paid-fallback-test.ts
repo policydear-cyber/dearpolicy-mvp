@@ -87,6 +87,26 @@ async function main() {
       const s = await summarisePremiums(id, kai);
       assert.equal(s.paidByOthersLine, undefined);
     });
+    // TE2 round 140 #3: an employer-paid plan beside a family plan whose premium is counted in another member's total is
+    // its own plain line too, never "Premiums left out" under "Shares a premium counted in Kai's total".
+    const ana = { ...kai, id: (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Ana Moreno','child') RETURNING id", [id])).rows[0].id, display_name: "Ana Moreno" };
+    const trip = randomUUID(), hosp = randomUUID();
+    await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
+      VALUES($1,$2,$3,'Family Annual Travel','Example Life','FAT-6610','Travel',$4,$4,'ready','scan_clean',true,'personal_schedule',95)`, [trip, id, kai.id, `${trip}.pdf`]);
+    for (const m of [kai.id, ana.id]) await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [trip, m, id]);
+    await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, trip, "FAMILY ANNUAL TRAVEL SCHEDULE\nPolicy no. FAT-6610\nInsured: Kai Moreno, Ana Moreno\nAnnual premium: S$389.00"]);
+    await query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,source_document_id,notes)
+      VALUES($1,$2,$3,'Example Life','Family Annual Travel','FAT-6610',389,'SGD','annual',$2,'Shared/aggregate premium across linked insured people')`, [id, trip, kai.id]);
+    await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
+      VALUES($1,$2,$3,'Group Hospital Plan','Example Life','GHP-4400','Hospitalisation',$4,$4,'ready','scan_clean',true,'certificate',95)`, [hosp, id, ana.id, `${hosp}.pdf`]);
+    await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [hosp, ana.id, id]);
+    await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, hosp, "GROUP HOSPITAL PLAN CERTIFICATE\nPolicy no. GHP-4400\nInsured dependant: Ana Moreno\nPremium: paid in full by the employer."]);
+    await test("beside a family plan counted in another member's total, the employer-paid plan is one plain line", async () => {
+      const s = await summarisePremiums(id, ana);
+      assert.deepEqual((s.countedElsewhere ?? []).map((c) => c.name), ["Family Annual Travel"], JSON.stringify(s.countedElsewhere));
+      assert.equal(s.paidByOthersLine, "The employer pays the premium for Group Hospital Plan, as its document prints.", JSON.stringify(s));
+      assert.doesNotMatch(s.note ?? "", /employer/, s.note ?? "");
+    });
   } finally {
     for (const t of ["premium_records", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);
     await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined);
