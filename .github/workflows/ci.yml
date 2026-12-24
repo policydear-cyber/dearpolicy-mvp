@@ -1,9 +1,17 @@
 name: CI
 
+# Every pull request runs the whole suite once, on its pull_request run (drafts too). A push runs it only on main, so a
+# merge is always tested there; a push to a pull request branch no longer starts a second, identical run.
 on:
   push:
-    branches: ["**"]
+    branches: ["main"]
   pull_request:
+
+# A new push to a branch or pull request replaces the run still going for the older commit, so the queue holds only the
+# newest. Never on main: each commit there keeps its own run (its group is its commit), so nothing on main is cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.sha || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   test:

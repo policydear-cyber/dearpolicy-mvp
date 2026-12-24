@@ -22,9 +22,24 @@ check("cancelled from the start, not in force", () => {
   const r = one("Free-look cancellation\nPolicy No: PT-30-118842\nDear Mr Lim,\nYour policy was cancelled from the start on 05/12/2026 and is not in force. We have refunded the premium of S$1,036.80.");
   assert.deepEqual(r, { sentences: ["Your policy was cancelled from the start on 05/12/2026 and is not in force."], matured: false, cancelled: true });
 });
+// TE2 round 144 A1/A2: a whole life surrendered on a date ends, said as a surrender; its whole-life name keeps nothing on.
+check("surrendered on a date, whole-life name", () => {
+  const r = one("CONFIRMATION OF SURRENDER\nPolicy: Example Whole Life Classic, Policy No: EX-55012345\nDear Member A,\nYour policy was surrendered on 02/11/2026.\nCash value paid: S$7,812.40\nAll cover under this policy has ended. No further premiums are payable.");
+  assert.deepEqual(r, { sentences: ["Your policy was surrendered on 02/11/2026."], matured: false, cancelled: true, surrendered: true });
+});
+check("surrendered and cancelled with effect from a date, then paid", () => assert.equal(one("The plan has been surrendered and cancelled with effect from 1 July 2026, and the cash value was paid to you.")?.surrendered, true));
+// A whole-life name still keeps a maturity or "has ended" sentence from ending it (only a surrender or cancellation).
+check("whole life page, has ended: not an end", () => assert.equal(one("Example Whole Life Plan\nYour policy has ended its premium term.\nThe policy has ended."), null));
 check("cancelled with effect from a date", () => assert.equal(one("The policy has been cancelled with effect from 1 March 2026.")?.cancelled, true));
 check("voided from inception", () => assert.equal(one("This contract was voided from inception.")?.cancelled, true));
 for (const [name, text] of [
+  ["partial surrender", "Your policy was partially surrendered on 02/11/2026."],
+  ["future surrender", "Your policy will be surrendered on 02/11/2026."],
+  ["surrender if", "If your policy was surrendered on 02/11/2026, the cash value is paid within 14 days."],
+  ["rider surrendered", "The rider was surrendered on 02/11/2026."],
+  ["surrender then reinstated", "Your policy was surrendered on 02/11/2026. It was reinstated with effect from 1 Dec 2026."],
+  ["surrender value quoted", "The surrender value of your policy on 02/11/2026 is S$7,812.40."],
+  ["surrender request", "Your policy has been surrendered on request on 02/11/2026 once we receive the signed form."],
   ["future cancellation", "Your policy will be cancelled on 1 March 2027."],
   ["conditional cancellation", "If you return it within 14 days, the policy is cancelled from the start."],
   ["cancelled with a reason after it", "Your policy has been cancelled due to non-payment of premium."],
@@ -44,6 +59,12 @@ for (const [name, text] of [
   ["reactivated", "Your policy was cancelled on 1 May 2026. It was reactivated on 3 June 2026."],
   ["revived", "This contract was voided from inception.\nThe contract has since been revived."],
 ] as const) check(`CONTROL ${name}`, () => assert.equal(one(text), null, text));
+// Critic on PR 1351: a condition, a part or someone else's surrender after the date never ends the policy.
+for (const text of ["Your policy has been surrendered on 02/11/2026 subject to receipt of the original policy document.",
+  "Your policy was surrendered on 02/11/2026 for 3 units.", "Your policy was surrendered on 02/11/2026, pending the return of the policy contract.",
+  "The policy was surrendered on 1 Jan 2020 by the previous owner and later transferred to you."])
+  check(`surrender not whole: ${text}`, () => assert.equal(one(text), null, text));
+check("surrender then the cash value was paid still ends", () => assert.equal(one("Your policy was surrendered on 02/11/2026 and the cash value of S$7,812.40 was paid to you.")?.surrendered, true));
 check("terminated wording without ended/matured is left to the lapse notice", () => assert.equal(one("Your policy was terminated on 1 May 2026."), null));
 for (const [name, text] of [
   ["future", "The policy will end on 1 March 2036."],
