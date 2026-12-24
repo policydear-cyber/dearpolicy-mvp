@@ -452,10 +452,55 @@ async function main() {
     assert.equal(await invitationIsFor(expired, "late@example.com"), false);
     assert.equal(await invitationIsFor(used, "used@example.com"), false);
     assert.equal(await invitationIsFor(revoked, "revoked@example.com"), false);
+    // An invitation to a household that has since been deleted cannot be joined, so it does not skip the currency either.
+    await db.query("UPDATE accounts SET lifecycle_state='soft_deleted' WHERE id=$1", [accountA]);
+    try { assert.equal(await invitationIsFor(live, "newcomer@example.com"), false, "the inviting household is gone"); }
+    finally { await db.query("UPDATE accounts SET lifecycle_state='active' WHERE id=$1", [accountA]); }
+    assert.equal(await invitationIsFor(live, "newcomer@example.com"), true);
     // It only reads: the invitation is still there to be accepted.
     const after = await db.query<{ accepted_at: string | null }>("SELECT accepted_at FROM household_invitations WHERE token_hash=$1", [hash(live)]);
     assert.equal(after.rows[0].accepted_at, null);
     await db.query("DELETE FROM household_invitations WHERE token_hash = ANY($1)", [[live, expired, used, revoked].map(hash)]);
+  });
+
+  scenario("13. pressing Join again after joining lands that same account in the household, and tells nobody else anything", async () => {
+    const { acceptInvitation, householdAlreadyJoined, ForbiddenError: Forbidden } = await import("@/lib/household/repo");
+    const { createHash } = await import("node:crypto");
+    const token = "join-twice-" + "e".repeat(32);
+    const hash = createHash("sha256").update(token).digest("hex");
+    await db.query("INSERT INTO household_invitations(household_id,email,role,token_hash,invited_by,expires_at) VALUES($1,'joiner@example.com','member',$2,$3,now()+interval '7 days')", [accountA, hash, ownerA]);
+    try {
+      assert.equal(await householdAlreadyJoined(token, ownerB), null, "not joined yet: nothing to say");
+      assert.equal(await acceptInvitation(token, ownerB, "joiner@example.com"), accountA);
+      // A second acceptance is still refused by acceptInvitation itself; nothing is granted twice.
+      await assert.rejects(() => acceptInvitation(token, ownerB, "joiner@example.com"), Forbidden);
+      assert.equal(await householdAlreadyJoined(token, ownerB), accountA, "the account that joined is taken to the household");
+      assert.equal(await householdAlreadyJoined(token, ownerA), null, "another account holding the token learns nothing");
+      assert.equal(await householdAlreadyJoined(hash, ownerB), null, "the stored hash is not the token");
+      assert.equal(await householdAlreadyJoined("", ownerB), null);
+      assert.equal(await householdAlreadyJoined(token, "not-a-user-id"), null);
+      const members = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM household_members WHERE household_id=$1 AND user_id=$2", [accountA, ownerB]);
+      assert.equal(members.rows[0].n, 1, "one membership, however many times Join is pressed");
+
+      // The route answers the second press like the first: ok, with the household to open.
+      const { POST: accept } = await import("@/app/api/household/invitations/accept/route");
+      asUser(ownerB);
+      const again = await accept(new Request("http://localhost/api/household/invitations/accept", { method: "POST", headers: { "content-type": "application/json", origin: "http://localhost" }, body: JSON.stringify({ token }) }));
+      assert.equal(again.status, 200);
+      assert.equal((await again.json()).householdId, accountA);
+      // Someone else with the same link still gets the one generic refusal.
+      asUser(ownerA);
+      const other = await accept(new Request("http://localhost/api/household/invitations/accept", { method: "POST", headers: { "content-type": "application/json", origin: "http://localhost" }, body: JSON.stringify({ token }) }));
+      assert.equal(other.status, 400);
+      assert.match((await other.json()).error, /invalid or has expired/);
+
+      // Removed from the household afterwards: the old link no longer takes them anywhere.
+      await db.query("DELETE FROM household_members WHERE household_id=$1 AND user_id=$2", [accountA, ownerB]);
+      assert.equal(await householdAlreadyJoined(token, ownerB), null, "a removed member is not let back in by the old link");
+    } finally {
+      await db.query("DELETE FROM household_members WHERE household_id=$1 AND user_id=$2", [accountA, ownerB]);
+      await db.query("DELETE FROM household_invitations WHERE token_hash=$1", [hash]);
+    }
   });
 
   let failures = 0;

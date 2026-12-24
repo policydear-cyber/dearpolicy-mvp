@@ -472,6 +472,23 @@ export async function acceptInvitation(
   }, poolOverride);
 }
 
+/** The household this account already joined with `token`, or null. Only for the very account that accepted the
+ * invitation and is still a member: pressing Join a second time (another tab, the link opened again) then lands them in
+ * the household instead of telling them the link is invalid (Test engineer, PR 1371). It answers nothing to anyone else
+ * holding the token, changes nothing, and never grants a membership. */
+export async function householdAlreadyJoined(token: string, userId: string, poolOverride?: Pick<Pool, "connect">): Promise<string | null> {
+  if (!token || !userId || !isUuid(userId)) return null;
+  return withServiceTransaction(async (client) => {
+    const { rows } = await client.query<{ household_id: string }>(
+      `select i.household_id from household_invitations i
+         join household_members m on m.household_id = i.household_id and m.user_id = i.accepted_by
+        where i.token_hash = $1 and i.accepted_at is not null and i.accepted_by = $2`,
+      [hashToken(token), userId],
+    );
+    return rows[0]?.household_id ?? null;
+  }, poolOverride);
+}
+
 /** Owner-only: permanently deletes a household and (via ON DELETE CASCADE
  * on every household-owned table's account_id/household_id FK) everything
  * in it. See lib/household/repo.ts callers for the reauthentication

@@ -8,6 +8,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import type { Pool } from "pg";
 import { withServiceTransaction } from "@/lib/db/authz-client";
 import { mayCreateHousehold } from "@/lib/auth/signup-gate";
+import { activePredicate } from "@/lib/lifecycle/scopes";
 
 export async function invitedToSignUp(email: string, poolOverride?: Pick<Pool, "connect">): Promise<boolean> {
   // The mode is read inside the same transaction (householdGate), so a stored switch counts; any error is a no.
@@ -26,7 +27,9 @@ export async function invitationIsFor(token: string, email: string, poolOverride
   if (!token || !normalizedEmail) return false;
   return withServiceTransaction(async (client) => {
     const { rows } = await client.query<{ email: string; expires_at: string; accepted_at: string | null; revoked_at: string | null }>(
-      `select email, expires_at, accepted_at, revoked_at from household_invitations where token_hash = $1`,
+      // The inviting household must still be there: an invitation to a deleted household cannot be joined (Test engineer, PR 1371).
+      `select i.email, i.expires_at, i.accepted_at, i.revoked_at from household_invitations i
+         join accounts a on a.id = i.household_id and ${activePredicate("a")} where i.token_hash = $1`,
       [createHash("sha256").update(token).digest("hex")],
     );
     const invitation = rows[0];
