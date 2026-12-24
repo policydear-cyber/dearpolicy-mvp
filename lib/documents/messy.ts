@@ -114,6 +114,10 @@ export function schedulePage(pages: Pick<PdfPage, "pageNumber" | "text">[]): num
 }
 
 /** Letters, claim decisions, bills, app screenshots and notes, by what the page itself prints; null for anything else. */
+/** A claim decision titled so on its first lines, with no letter salutation or amount (TE2 round 127 #2: "Claim Decision",
+ * "Claim No.", "We regret that this claim is not payable." was filed as a plain letter). Only a title line: "how we make
+ * a claim decision" in a guide is not one. */
+const CLAIM_DECISION_TITLE = /^\s*(?:notice\s+of\s+)?(?:(?:your|the)\s+)?claims?\s+(?:decision|outcome|result|assessment\s+(?:result|outcome)|rejection|repudiation|declinature|settlement|approval)(?:\s+(?:letter|notice|advice))?\s*$|^\s*decision\s+on\s+(?:your\s+)?claim\s*$/im;
 export function correspondenceRole(pages: Pick<PdfPage, "text" | "legibility">[]): CorrespondenceRole | null {
   const first = pages.slice(0, 6).map((p) => printedLines(p.text).join("\n")).join("\n");
   const head = printedLines(pages[0]?.text ?? "").slice(0, 12);
@@ -123,7 +127,7 @@ export function correspondenceRole(pages: Pick<PdfPage, "text" | "legibility">[]
   // A decision on a claim: its claim number and what was decided.
   if (/\bclaim (?:number|no\.?|reference|ref\.?)\b/i.test(first)
     && /\b(?:unable to (?:admit|accept|pay)|regret|not (?:payable|admissible|covered)|declin(?:e|ed|ing)\b|reject(?:ed|ion)?\b|repudiat\w+|amount payable|we are pleased to|has been (?:approved|admitted|settled|paid))/i.test(first)
-    && (letter || /\bamount (?:claimed|payable|approved)\b/i.test(first))) return "claim_decision";
+    && (letter || /\bamount (?:claimed|payable|approved)\b/i.test(first) || CLAIM_DECISION_TITLE.test(headText))) return "claim_decision";
   // A hospital or clinic bill: a bill or invoice number, or its title, and a patient.
   if ((/^(?:final bill|tax invoice|hospital bill|interim bill|final bill\s*\/\s*tax invoice|invoice)\b/im.test(headText) || /\b(?:bill|invoice) (?:number|no\.?)\b/i.test(first) || /\bamount payable by (?:the )?patient\b/i.test(first))
     && /\b(?:patient|admission|admitted|discharge|ward)\b/i.test(first) && !titled) return "medical_bill";
