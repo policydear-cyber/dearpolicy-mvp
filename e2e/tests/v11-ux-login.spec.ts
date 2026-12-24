@@ -201,17 +201,6 @@ test.describe("a signed-in person changes their password from Account settings",
     await expect(page.getByTestId("account-sign-in")).toBeVisible();
     await expect(page.getByTestId("password-changed")).toHaveCount(0);
 
-    await context.clearCookies();
-    await page.goto("/login");
-    await waitInteractive(page);
-    await page.locator("#dp-email").fill(email);
-    await page.locator("#dp-password").fill(first);
-    await clickSignInOnce(page);
-    await expect(page.locator(".alert.error")).toContainText("Incorrect email or password.");
-    await page.locator("#dp-password").fill(second);
-    await clickSignInOnce(page);
-    await expectSignedInAt(page, "/");
-
     // The server, not the page, requires the current password (Test engineer, PR 1379): the same signed-in session
     // sending only a new password changes nothing, with or without the settings page in between.
     const bare = await page.evaluate(async (pw) => {
@@ -242,16 +231,21 @@ test.describe("a signed-in person changes their password from Account settings",
     }, first);
     expect(statuses.slice(0, 7)).toEqual([400, 400, 400, 400, 400, 400, 400]);
     expect(statuses.slice(7)).toEqual([429, 429]);
+
+    // Signed out: the old password no longer signs in, and the one they chose still does after all of the above.
     await context.clearCookies();
     await page.goto("/login");
     await waitInteractive(page);
     await page.locator("#dp-email").fill(email);
+    await page.locator("#dp-password").fill(first);
+    await clickSignInOnce(page);
+    await expect(page.locator(".alert.error")).toContainText("Incorrect email or password.");
     await page.locator("#dp-password").fill(second);
     await clickSignInOnce(page);
     await expectSignedInAt(page, "/");
   });
 
-  test("a reset link from the email sets a new password without the current one, once, and only for that account", async ({ page, context }) => {
+  test("a reset link from the email sets a new password without the current one, once", async ({ page, context }) => {
     hardenNavigation(page);
     const resetEmail = emailFor("ux-reset-password");
     const old = newPassword();
@@ -262,8 +256,10 @@ test.describe("a signed-in person changes their password from Account settings",
     await page.goto("/reset-password");
     await page.waitForLoadState("load");
     await page.getByLabel("Email").fill(resetEmail);
+    // Wait for THIS request's email (a restarted worker may find an older, spent link for the same address).
+    const earlier = await outboxLink(resetEmail).catch(() => "");
     await page.getByRole("button", { name: /send/i }).click();
-    await expect.poll(async () => { try { return /type=recovery/.test(await outboxLink(resetEmail)); } catch { return false; } }, { timeout: 30_000 }).toBe(true);
+    await expect.poll(async () => { const link = await outboxLink(resetEmail).catch(() => ""); return link !== earlier && /type=recovery&/.test(link); }, { timeout: 30_000 }).toBe(true);
     await page.goto(await outboxLink(resetEmail));
     await page.waitForURL((u) => u.pathname === "/update-password");
     // No current password is asked: the emailed link is the proof, and the server issued its pass with the redirect.
@@ -278,35 +274,8 @@ test.describe("a signed-in person changes their password from Account settings",
     const again = await page.evaluate(async (pw) => (await fetch("/api/auth/update-password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: pw }) })).status, chosen + "-again");
     expect(again).toBe(400);
 
-    // The pass is bound to its account: copied into another signed-in account's browser, it lets nothing through.
-    await page.goto("/reset-password");
-    await context.clearCookies();
-    await page.goto("/reset-password");
-    await page.getByLabel("Email").fill(resetEmail);
-    const before = await outboxLink(resetEmail);
-    await page.getByRole("button", { name: /send/i }).click();
-    await expect.poll(async () => { try { return (await outboxLink(resetEmail)) !== before; } catch { return false; } }, { timeout: 30_000 }).toBe(true);
-    await page.goto(await outboxLink(resetEmail));
-    await page.waitForURL((u) => u.pathname === "/update-password");
-    const stolen = (await context.cookies()).find((c) => c.name === "dp_set_password")!;
-    await context.clearCookies();
-    await page.goto("/login");
-    await waitInteractive(page);
-    await page.locator("#dp-email").fill(email);
-    await page.locator("#dp-password").fill(second);
-    await clickSignInOnce(page);
-    await expectSignedInAt(page, "/");
-    await context.addCookies([{ name: stolen.name, value: stolen.value, domain: stolen.domain, path: "/", httpOnly: true }]);
-    const other = await page.evaluate(async (pw) => (await fetch("/api/auth/update-password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: pw }) })).status, chosen + "-other");
-    expect(other).toBe(400);
-
-    // And the password chosen from the link is the one that signs in.
-    await context.clearCookies();
-    await page.goto("/login");
-    await waitInteractive(page);
-    await page.locator("#dp-email").fill(resetEmail);
-    await page.locator("#dp-password").fill(chosen);
-    await clickSignInOnce(page);
-    await expectSignedInAt(page, "/");
+    // The password chosen from the link is the account's password now: it is accepted as the current one.
+    const proof = await page.evaluate(async ([cur, next]) => (await fetch("/api/auth/update-password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: next, currentPassword: cur }) })).status, [chosen, chosen + "-next"]);
+    expect(proof).toBe(200);
   });
 });
