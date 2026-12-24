@@ -103,6 +103,10 @@ export function documentRoleLabel(role: string | null | undefined): string {
   // A household calls the paper that says the next period's premium a renewal notice, never a "statement" (TE2 round 82 #5).
   if (role === "renewal_statement" || role === "renewal_notice") return "Renewal notice";
   if (!role || role === "unknown") return "Document";
+  // "Other" says nothing to a household. Reading files an insurer's lapse, reminder, termination or reinstatement notice as
+  // "other" (statusNoticeRole), and chat already calls it a notice (TE2 round 135 #4: "Other · Linked to your cover").
+  if (role === "other") return "Notice";
+  if (role === "insurer_letter") return "Letter from the insurer";
   const t = role.replaceAll("_", " "); return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
