@@ -425,12 +425,16 @@ jobs:
 
       - name: No-amount reason suite (why a benefit shows no amount, including a yearly rate)
         run: npm run policies:unread-amount-line-test
+      - name: A fillable PDF form's typed values are read beside their labels (hidden, password and tick-box fields are not)
+        run: npm run documents:form-field-values-test
       - name: A name with accents matches its own family member, printed with or without them, and never another person
         run: npm run policies:accented-name-match-test
       - name: Locked PDFs (read with their password; Read again without it is refused before anything changes)
         run: npm run documents:locked-pdf-test
       - name: Word files keep empty table cells in place, and read page headers, footers and text boxes once
         run: npm run documents:docx-table-cells-test
+      - name: Word files leave out deleted, moved-away, hidden and struck-through words (a cancelled amount is never read)
+        run: npm run documents:docx-tracked-changes-test
       - name: A long scan saved as one image file keeps every page; an over-long one is refused whole with its reason
         run: npm run documents:long-scan-pages-test
       - name: A scan made of several pictures, or inside a form, is put together and read (negative controls)
@@ -863,6 +867,9 @@ jobs:
       - name: Invitation link survives sign-in and sign-up; pending invitations show their expiry
         run: npm run auth:invite-return-test
 
+      - name: Changing a password needs the current one unless an emailed link issued the pass
+        run: npm run auth:set-password-pass-test
+
       - name: An invited member with no remembered household opens the one they joined, not their own empty one
         run: npm run household:default-test
 
@@ -1013,6 +1020,8 @@ jobs:
         run: npm run simple:printed-table-test
       - name: A deductible or out-of-pocket maximum in chat is the household's share, never what the plan pays
         run: npm run simple:share-of-bill-test
+      - name: A plan table of plain figures under a heading that says its currency in words is shown in chat, as on Coverage
+        run: npm run simple:said-currency-table-test
 
       - name: "A premium answer to 'how much a year' gets each person's yearly total as Payments counts it (never the model's sum)"
         run: npm run simple:premium-total-test

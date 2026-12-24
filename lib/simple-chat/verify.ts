@@ -322,6 +322,143 @@ function moneyTable(pageText: string, offset: number): { perVisit: boolean; plan
   });
   return table;
 }
+/** The table a row sits in when a line above it says in words which currency its figures are in ("SCHEDULE OF BENEFITS
+ * (amounts in S$, for each insured person)", "Amounts are in Singapore dollars."): the benefit table reads the same words
+ * (check.ts declaredCurrency), so a plan table of plain figures that Coverage shows in that currency is not left out of an
+ * answer as "not printed". Held to the same tests as a declared page (pageCurrency: no other currency anywhere on the
+ * page, no "unless otherwise stated"), and to the table itself, by allow-lists (Test engineer on PR 1370): the words are on a
+ * line above the row, never a cell, and say nothing after the currency but whom each amount is for; only the rest of
+ * their own bracket stands before the first row; the table's heading row names every value column as money or as a plan;
+ * the table ends at any line that is not a row of cells, at a second heading row, and at a row naming a unit; no scale
+ * is printed anywhere on the page. `plans` is how many plan columns the heading row names, when every value column is a
+ * plan ("Plan A	Plan B	Child Plan"); 0 otherwise, so a count beside a limit is never read as money (R72-1). */
+const SAID_CURRENCY = new RegExp(String.raw`\b(?:amounts?|figures?|limits?|sums?)(?:\s+(?:insured|assured|below|above|here|all|are|is|shown|stated|expressed|quoted|given))*\s+in\s+(?:${CURRENCY_NAMES.map(([code, name, sign]) => `(?<${code}>${name}${sign ? `|${sign}` : ""})`).join("|")})(?![A-Za-z])`, "i");
+/** A scale anywhere on a page ("in thousands", "S$'000", "(k)", "x 1,000", "in hundreds", "multiple of salary"): a plain
+ * figure there may not be a whole amount. */
+const SAID_SCALE = /\bthousands?\b|['’‘`]\s?000\b|\b000s\b|\$\s?000\b|\bmillions?\b|\bin\s+k\b|\$\s?k\b|\bmn\b|\bm(?:il)?ns?\b|\bmil\b|\$\s?m\b|\(\s*[km]\s*\)|\bx\s?1,?000\b|\bhundreds?\b|\bmultiples?\s+of\b|\bin\s+multiples\b/i;
+const SAID_VALUE_CELL = /^\s*(?:(?:up\s+to|max(?:imum)?\.?(?:\s+of)?|limited\s+to|not\s+exceeding)\s+)?(?:[A-Z]{0,3}\$|RM|€|£|¥)?\s?\d/i;
+/** Words that stop a line from stating one currency: a denial, a choice of currencies or a hedge ("Not all amounts are
+ * in S$", "unless otherwise stated"). */
+const SAID_UNSETTLED = /\b(?:not|no\s+longer|never|or|equivalent|elected|unless|otherwise|except|save)\b|n't\b/i;
+/** All that may follow the currency in the words: nothing, its own sign again, or whom each amount is for ("in S$)",
+ * "in Singapore dollars (S$).", "in S$, for each insured person", "in S$ per policy year"). Anything else may change what
+ * the words say ("S$ (000)", "S$000", "US$ or RM equivalent", "S$, subject to conversion", "sums in USD policies"). */
+const SAID_FOR_WHOM = String.raw`(?:insured|assured|person|persons|member|members|life|adult|child|policy|year|accident)`;
+const SAID_TAIL = new RegExp(String.raw`^(?:\s*\((?:S\$|SGD)\))?(?:(?:,|\s+[-–])?\s+(?:for\s+each|per|each)(?:\s+${SAID_FOR_WHOM})*){0,2}\s*[).]{0,2}\s*$`, "i");
+const SAID_WRAPPED = new RegExp(String.raw`^\s*(?:${SAID_FOR_WHOM}\s*)*\)\s*$`, "i");
+/** What a column heading must say for its plain figures to be money: its head word is a money word ("Sum insured",
+ * "Limit per policy year", "What we pay"), or it is a plan ("Plan B", "Child Plan"); never with a unit, a share or a
+ * count in it ("Limit (days)", "Co-pay %"). A heading whose head word is anything else ("Hours", "Shares", "Benefit
+ * duration", "Payout frequency", "Plan code") heads no money. */
+const SAID_MONEY_HEAD = /\b(?:amounts?|limits?|sums?|benefits?|cash|income|premiums?|expenses|allowance|assurance|payable|fees?|assured|insured|cover(?:age)?|payout|indemnity|compensation|deductible|excess|pays?|paid)$/i;
+const SAID_PLAN_COLUMN = /^(?:[\w-]+\s+)?plan(?:\s+(?!no\b|id\b|ref\b)\w{1,3})?$/i;
+/** Whether the head of a label or a column heading is a money word: the words before any comma, bracket or "at/until/
+ * for/from/within/per/each ..." ("Death benefit, any age", "Lump sum at age 18", "Limit per
+ * policy year"; never "Benefit age", "Premium term years", "Sum assured multiplier", "Amount of claims"). */
+const saidHead = (text: string) => text.split(/[,;:(\[–]|\s-\s|\s(?:of|on|in|at|until|till|for|from|within|if|while|when|after|before|up\s+to|per|each|every)\s/i)[0].trim();
+const saidMoneyHead = (text: string) => SAID_MONEY_HEAD.test(saidHead(text));
+/** The head words that name a cost in money at any size ("Ambulance fees", "Daily cash", "Policy excess"). */
+const SAID_COST_HEAD = /\b(?:fees?|expenses|cash|income|allowance|deductible|excess|cash\s+benefit|income\s+benefit)$/i;
+/** A word of count, time, share or rate. */
+const SAID_COUNT_WORD = /%|\b(?:rates?|units?|points?|percent(?:age)?|per\s+cent|ages?|years?|yrs?|days?|nights?|months?|weeks?|hours?|hrs?|visits?|sessions?|times?|number|nos?\.?|count|dates?|expir\w*|ends?|start|until|duration|period|quantity|qty|stay|trips|weight|claims|co-?insurance|cooling-off|term(?!\s+(?:life|assurance|insurance|care|rider|benefit)))\b/i;
+/** In a column heading any bracket names a unit too ("Limit (days)", "Benefit (weeks)"); in a row label a bracket is
+ * part of the cover's name ("Death benefit (any cause)"). */
+/** A bracket in a row label that is part of the cover's name: the table's own currency, or plain lower-case words
+ * ("(any cause)", "(public transport)", "(accident)"). A code, a sign, a digit or a short token in a bracket may be
+ * another currency or a unit ("(RM)", "(JPY)", "(mths)", "(kg)", "(x salary)", "(000)"), and the row is not priced. */
+const saidLabelBracketsPlain = (label: string) => [...label.matchAll(/\(([^)]*)\)?/g)].every((m) => {
+  const inside = m[1].trim();
+  if (/^(?:S\$|SGD)$/.test(inside)) return true;
+  const words = inside.split(/\s+/);
+  // Each word is three letters or more, a few joining words aside ("(sq ft)", "(cu m)" are units), and none names a
+  // currency ("(pounds)", "(us dollars)") or a multiple.
+  return m[0].endsWith(")") && words.every((w) => /^[a-z]+(?:-[a-z]+)*,?$/.test(w) && (w.replace(",", "").length >= 3 || /^(?:a|an|of|in|on|at|to|by|or|as|if|no),?$/.test(w))
+    && !/^(?:multiples?|salary|pct|percent|dollars?|pounds?|sterling|euros?|yen|yuan|renminbi|rupees?|rupiah|ringgit|baht|pesos?|francs?|won|dong|dirhams?|rand|kroner?|krona|cents?|sen|persons|people|pieces|kilograms|kilometres|metres|litres|hours|minutes)$/.test(w.replace(",", ""))) && (words.length > 1 || inside.length >= 6);
+});
+const SAID_NOT_MONEY_COLUMN = new RegExp(String.raw`\((?!S\$\)|SGD\))[^)]*\)|${SAID_COUNT_WORD.source}`, "i");
+/** How often a sum applies, which is not what the column counts ("Limit per policy year", "Amount per night", "Long-term limit"). */
+const SAID_APPLIES = /\b(?:per|each|every|a|any\s+one)\s+(?:\w+\s+){0,2}?(?:year|day|night|week|month|visit|period(?:\s+of\s+insurance)?|annum|accident|person|disability|claim|event|admission|illness|injury|life)\b|\b(?:long|short)-term\b/gi;
+/** A row label whose figure is never money, whatever else it names ("Benefit multiple", "Number of claims", "Policy no"). */
+const SAID_NEVER_MONEY_LABEL = /\b(?:number\s+of|no\.?\s+of|multiple\s+of|yield|factor|interest|discount|certificate|policy\s+no\.?|ref(?:erence)?|code|multiplier|ratio|instalments?|frequency|deferment|cycles?|ceases?|members?|mileage|id|shares?|capacity|distance|headcount|clinics?|hotline|account|postal|customer|steps|engine|odometer|staff|serial|receipt|agent|minutes|altitude|depth|tel|gst|feet|kilometres|km|holdings?|loading|proportion|invoice|notice|note|illustration|treatments|consultations|dependants|occasions|index)\b|^(?:policy|claim)\s+benefit$|\b(?:level|class|type)(?:\s+(?:of\b.*|\d+))?$|\bmultiple$|^(?:policy|schedule)$|%|^(?:plan|tier|option|class|level|benefits?|cover|item|description|section|year)$/i;
+/** Whether a row of a table whose currency is said in words prices its figure, by its label: never a count, a time, a
+ * share or a rate, wherever the word stands in the label;
+ * a figure under 1,000 ("10", "365", "3.50") or a year-like one ("2,049") only when the label's head word is money,
+ * unless each sits under a plan column. */
+function saidLabelPrices(label: string, cells: string[], plans: number): boolean {
+  // A word of count, time, share or rate anywhere in the label means its figure is not priced, whatever money word is
+  // beside it ("Benefit days", "Days of benefit", "Benefit (days)", "Time limit", "Lump sum at age 18"); only how often a
+  // sum applies is set aside first ("per policy year", "each accident").
+  if (SAID_NEVER_MONEY_LABEL.test(label) || SAID_COUNT_WORD.test(label.replace(SAID_APPLIES, " ")) || !saidLabelBracketsPlain(label)) return false;
+  // A figure printed with a leading zero is a code ("048,583").
+  if (cells.some((c) => /^\s*0\d/.test(c))) return false;
+  const values = cells.flatMap((c) => numbersIn(c).slice(0, 1));
+  const small = values.some((v) => v < 1000);
+  const year = values.length === 1 && Number.isInteger(values[0]) && values[0] >= 1900 && values[0] <= 2100;
+  // A bare four-digit figure in the range of years, as printed, is a year under any label ("Sum assured	2049"): an
+  // amount of that size is printed with its thousands comma or its cents ("2,049", "2,049.00").
+  if (cells.some((c) => /^\s*(?:19|20)\d\d\s*$/.test(c))) return false;
+  // A year-like figure beside a word of renewal or maturity is a year ("Renewal premium	2,027").
+  if (year && /\b(?:renew\w*|matur\w*|commenc\w*|anniversar\w*|vest\w*|first|last|final|survival|endowment)\b/i.test(label)) return false;
+  // Under 100, only a label headed by a cost's own name is money ("Ambulance fees	50", "Daily cash	80"): a limit may
+  // be a limit of hours or kilograms ("Delay limit	6") and a benefit a count or a scale ("Children benefit	2").
+  // Nor is a figure under 100 beside a bracketed label: the bracket may name what is counted ("Cover (persons)	4").
+  const tiny = values.some((v) => v < 100);
+  if (tiny && /\(/.test(label)) return false;
+  return (saidMoneyHead(label) && (!tiny || SAID_COST_HEAD.test(saidHead(label)))) || (!year && (!small || plans > 1));
+}
+const SAID_OTHER_CODE = /\((?:[^()\n]*[\s,])?(?:RM|Rp|MYR|USD|JPY|THB|IDR|HKD|AUD|EUR|GBP|CNY|RMB|INR|PHP|VND|KRW|TWD|NZD|CAD|CHF)\)/;
+function saidCurrencyTable(pageText: string, offset: number): { code: string; plans: number } | null {
+  const lines = (pageText ?? "").slice(0, offset).split("\n");
+  lines.pop();
+  let table: { code: string; plans: number; headed: boolean; open: boolean } | null = null;
+  for (const l of lines) {
+    const tabbed = l.includes("\t");
+    const m = tabbed ? null : SAID_CURRENCY.exec(l);
+    if (m) {
+      const code = Object.entries(m.groups ?? {}).find(([, v]) => v != null)?.[0];
+      const open = (l.match(/\(/g) ?? []).length > (l.match(/\)/g) ?? []).length;
+      // The words state the currency only when they end there, or go on to say only whom each amount is for.
+      const tail = l.slice(m.index + m[0].length);
+      const plain = (SAID_TAIL.test(tail) || (open && SAID_TAIL.test(`${tail} person)`))) && !SAID_UNSETTLED.test(l);
+      table = code && plain ? { code, plans: 0, headed: false, open } : null;
+      continue;
+    }
+    if (!table) continue;
+    // Between the words and the table's first row of cells, only the rest of the words' own bracket may stand ("(amounts
+    // in S$, for each insured" / "person)"): any other line is another table's title or prose ("FUND HOLDINGS", "Waiting
+    // periods in days"), and the words do not reach past it. Once the table has its first row of cells, any line that is
+    // not a row of cells ends it ("PREMIUM RATES", a blank line).
+    if (!tabbed) {
+      if (!l.trim() && !table.headed) continue;
+      table = !table.headed && table.open && SAID_WRAPPED.test(l) ? { ...table, open: false } : null;
+      continue;
+    }
+    // A row that names a unit ends it wherever it is ("Rate per 1,000", "Units", "Points", "%"): figures past it may not
+    // be whole amounts of money.
+    // So does a cell that is only a scale ("000", "S$000").
+    if (/\bunits?\b|\brates?\b|\bper\s+1,000\b|\bpoints?\b|%/i.test(l) || l.split("\t").some((c) => /^\W*(?:[A-Z]{0,3}\$)?\s?0{3}s?\W*$/.test(c))) { table = null; continue; }
+    const values = l.split("\t").slice(1).map((c) => c.trim()).filter(Boolean);
+    const heading = !values.some((c) => SAID_VALUE_CELL.test(c));
+    // A row of cells with no figure in any value cell is a heading row: past the table's own, it starts another table
+    // ("Age band	Loading", "Fund	Holding"), whatever its columns are called, and the words do not reach it. A value
+    // cell of the table's own rows starts with its figure, after at most a currency sign or a limit word ("up to 1,000",
+    // "S$500", "200 per week"): a cell that starts with words is a heading's, even with a digit in it ("Loading 2026").
+    if (table.headed && heading) { table = null; continue; }
+    if (!table.headed) {
+      // The table's own heading row: every value column must be named as money or as a plan ("Amount", "Sum insured",
+      // "Plan B"). A column named anything else ("Expiry age", "Hours", "Shares", "Class"), or no named column at all
+      // ("FUND VALUE" in a cell of its own), holds figures that may not be money, so the words head nothing.
+      if (heading && !(values.length && values.every((c) => SAID_PLAN_COLUMN.test(c) || (saidMoneyHead(c) && !SAID_NOT_MONEY_COLUMN.test(c.replace(SAID_APPLIES, " ")))))) { table = null; continue; }
+      table = { ...table, headed: true, plans: heading && values.length > 1 && values.every((c) => /\bplan\b/i.test(c) && !/\d{2}/.test(c)) ? values.length : 0 };
+    }
+  }
+  // A bracket the words opened and never closed is not a heading read whole; a scale anywhere on the page (a footnote
+  // under the table, "* Figures are in thousands") means its plain figures may not be whole amounts.
+  // Nor when a bracket anywhere on the page names another currency by its code ("Overseas limit (RM)"), which the page's
+  // own currency test reads only beside a figure.
+  if (!table || table.open || SAID_SCALE.test(pageText) || SAID_OTHER_CODE.test(pageText)) return null;
+  return pageCurrency(`${pageText}\nCurrency\t: ${table.code}`) === table.code ? { code: table.code, plans: table.plans } : null;
+}
 /** A figure printed without a sign but written as an amount: grouped thousands ("300,000.00", "1,000") or two decimals
  * ("470.85"). A count, a code or a percentage never is. */
 const PLAIN_AMOUNT = /(?<![\d.,$\w])(\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d+\.\d{2})(?![\d%]|\.\d|\s?%|\s?per\s?cent)/g;
@@ -1739,9 +1876,13 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
   // that declares one currency for all its figures (a policy schedule) gives that currency to a figure written as an amount.
   if (!moneyFiguresIn(found.excerpt).some((f) => sameValue(f.value, value))) {
     const pageText = doc.pages.find((p) => p.page === found.page)?.text ?? "";
-    const table = tableCurrency(pageText, found.offset);
+    const signTable = tableCurrency(pageText, found.offset);
+    // A page that already declares its currency ("All amounts are in Singapore dollars") is read as before: the words
+    // over a table matter only where nothing else on the page settles the currency.
+    const said = signTable || pageCurrency(pageText) ? null : saidCurrencyTable(pageText, found.offset);
+    const table = signTable ?? said?.code ?? null;
     const declared = pageCurrency(pageText) ?? table;
-    const columns = table ? moneyTable(pageText, found.offset)!.plans : 0;
+    const columns = signTable ? moneyTable(pageText, found.offset)!.plans : said?.plans ?? 0;
     const signed = figures[0]?.currency;
     // Under a table's own currency heading, a whole figure alone in a value cell ("...for Illness	100") is an amount too.
     const rows = pageText.slice(rowLine(pageText, found.offset).start).split("\n").slice(0, found.excerpt.split("\n").length).join("\n");
@@ -1752,6 +1893,17 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
       return own.length === 1 || (columns > 1 && own.length === columns) ? own : [];
     }) : [];
     const inQuote = (v: number) => numbersIn(found.excerpt).some((n) => sameValue(n, v));
+    // Under a currency said in words, the row itself must price its figure: one figure on the row, or one under each plan
+    // column. A second figure under any other heading ("Limit	Points") may be a count, so nothing on that row is money.
+    const saidRowPriced = !said || rows.split("\n").every((line) => {
+      const figures = line.includes("\t") ? line.split("\t").slice(1).filter((c) => /\d/.test(c)).length : numbersIn(line).length;
+      // A run of years across the columns ("2,026	2,027") is a row of years, not of amounts.
+      const values = line.includes("\t") ? line.split("\t").slice(1).flatMap((c) => numbersIn(c).slice(0, 1)) : [];
+      const years = values.length > 1 && values.every((v, i) => Number.isInteger(v) && v >= 1900 && v <= 2100 && (i === 0 || v === values[i - 1] + 1));
+      // A label that names a time or a count ("Cover ends	2,049", "Expiry age	65") holds no money either.
+      const counted = line.includes("\t") && !saidLabelPrices(line.split("\t")[0].trim(), line.split("\t").slice(1), said.plans);
+      return !years && !counted && (figures <= 1 || (said.plans > 1 && figures === said.plans));
+    });
     // A document that prints no currency anywhere (a schedule of plain figures, no sign, code or currency field on any page):
     // a printed amount is still the document's amount, shown as printed with its currency said to be not stated, never
     // given a currency and never dropped as "not printed" (live 13 Nov: a TPD answer left out two printed sums, S$100,000
@@ -1766,7 +1918,7 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
     // blocks it), and only when the amount given is in that currency. Home and Coverage show the same figure in it (live
     // f954eb2: PW9 and EJ7 cards said "Currency not stated" in chat while Home showed S$).
     const ownCurrency = !declared && amountShaped && (!signed || signed === "$" || signed === household.currency) ? householdCurrencyFor(household, doc, found.page, value, st.person ?? null) : null;
-    if (!(declared || ownCurrency || noCurrencyAnywhere) || !(plainAmountsIn(found.excerpt).some((v) => sameValue(v, value)) || cells.some((v) => sameValue(v, value) && inQuote(v))) || (declared && signed && signed !== "$" && signed !== declared)) return { ok: false, why: "the amount is not printed with its currency in the quoted words" };
+    if (!(declared || ownCurrency || noCurrencyAnywhere) || !saidRowPriced || !(plainAmountsIn(found.excerpt).some((v) => sameValue(v, value)) || cells.some((v) => sameValue(v, value) && inQuote(v))) || (declared && signed && signed !== "$" && signed !== declared)) return { ok: false, why: "the amount is not printed with its currency in the quoted words" };
     const at = [...found.excerpt.matchAll(PLAIN_AMOUNT)].find((m) => sameValue(Number(m[1].replace(/,/g, "")), value)) ?? [...found.excerpt.matchAll(/(?<![\d.,])\d[\d,]*(?:\.\d+)?(?![\d.,]*\d)/g)].find((m) => sameValue(Number(m[0].replace(/,/g, "")), value));
     // A figure whose row names a count or a rate is not money, whatever the page's currency (R59-6).
     const label = at ? found.excerpt.slice(Math.max(0, found.excerpt.lastIndexOf("\n", at.index) + 1), at.index) : "";
