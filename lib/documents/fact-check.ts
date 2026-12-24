@@ -838,14 +838,25 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
     // Someone else is printed as the insured ("Life assured: TEO HUI MIN GRACE"): the payer is not.
     // An amount's label ("Sum insured: RM68,000", "Amount insured: SGD 50,000") names no one, nor does a currency code after any label: its currency code is not a
     // person (TE2 round 145 #2: a policyholder-only motor schedule lost its cover and premium to "RM").
-    // Labels in any case, as schedules print them ("Life Assured:", "INSURED PERSON:"; TE2 on PR 1354), the name capitalised;
-    // a title ("Mr", "Encik") is no first name, and a word that points back ("Same as policyholder", "Self", "Yes") is no one.
+    // The lower-case labels as before (a dash also separates)...
+    const LOWER_LABEL = /\b(?<!\b(?:sum|amount)\s)(?:life assured|insured(?: person| child| spouse)?|name of (?:the )?insured)\s*[:\-]\s*([A-Z][A-Za-z'’.-]+(?:\s+[A-Z][A-Za-z'’.-]+){0,4})(?![\w$\u00a3\u20ac\u00a5\u20b9]|\s*[\d$\u00a3\u20ac\u00a5\u20b9])/g;
+    // ...and labels in any case as schedules print them ("Life Assured:", "INSURED PERSON:"; TE2 on PR 1354), colon only,
+    // naming someone only when the value looks like a person: two or more name words, or a title and a word, ending its line
+    // or followed only by a date, an NRIC, a bracket or the next column, with no word that is a thing, a role or a placeholder ("Insured: Motor Vehicle", "Life Assured: Joint Life", "Insured: Policy
+    // Owner"; Critic on PR 1357). Doubt names no one, and the holder keeps the cover.
     const ci = (re: string) => re.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
-    const INSURED_LABEL = new RegExp(String.raw`\b(?<!\b${ci("(?:sum|amount)")}\s)${ci("(?:life assured|insured(?: person| child| spouse)?|name of (?:the )?insured)")}\s*[:\-]\s*(?!${ci("(?:same|as|self|yes|no|nil|none|n/a|na|policyholder|proposer|owner|above|below|see|refer)")}\b)([A-Z][A-Za-z'’.-]+(?:\s+[A-Z][A-Za-z'’.-]+){0,4})(?![\w$\u00a3\u20ac\u00a5\u20b9]|\s*[\d$\u00a3\u20ac\u00a5\u20b9])`, "g");
+    const ANY_CASE_LABEL = new RegExp(String.raw`\b(?<!\b${ci("(?:sum|amount)")}\s)${ci("(?:life assured|insured(?: person| child| spouse)?|name of (?:the )?insured)")}[ \t]*:[ \t]*([A-Z][A-Za-z'’.-]+(?:[ \t]+[A-Z][A-Za-z'’.-]+){0,4})(?=[ \t]*(?:$|[(,;|]|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|[STFGM]\d{7}[A-Z]\b|\t|[ ]{2}))`, "gm");
     const TITLE = /^(?:mr|mrs|ms|mdm|madam|miss|dr|encik|en|puan|pn|cik|tuan|sir|master)\.?$/i;
+    const NOT_A_NAME = /^(?:same|as|self|yes|no|nil|none|n\/?a|n\.a\.?|not|applicable|vehicle|motor|property|building|home|house|contents|flat|hdb|condo|car|private|commercial|plan|standard|rate|details|please|see|refer|persons?|listed|below|above|joint|life|lives|first|second|policy|holder|policyholder|owner|proposer|applicant|primary|spouse|child|children|family|both|all|members?|employees?|main|principal|nominee|beneficiary|trustee|himself|herself|myself|me|own|individual|company|pte|ltd|bhd|sdn|inc|the|of|at|road|street|avenue|unit|block|blk|singapore|malaysia|residents?|gold|silver|platinum|plan)$/i;
+    const personLike = (v: string) => {
+      const words = v.trim().split(/\s+/).map((w) => w.replace(/[.,]+$/, ""));
+      if (words.some((w) => NOT_A_NAME.test(w))) return false;
+      const names = words.filter((w) => !TITLE.test(w));
+      return names.length >= 2 || (names.length === 1 && words.length >= 2 && TITLE.test(words[0]));
+    };
     const firstName = (n: string) => n.trim().split(/\s+/).find((w) => !TITLE.test(w))?.toLowerCase() ?? "";
-    const insuredElsewhere = (name: string) => [...flat.matchAll(INSURED_LABEL)]
-      .some((m) => { const printed = firstName(m[1]); return !!printed && !printed.startsWith(firstName(name)) && !firstName(name).startsWith(printed); });
+    const insuredElsewhere = (name: string) => [...[...flat.matchAll(LOWER_LABEL)].map((m) => m[1]), ...[...fullText.matchAll(ANY_CASE_LABEL)].map((m) => m[1]).filter(personLike)]
+      .some((v) => { const printed = firstName(v); return !!printed && !printed.startsWith(firstName(name)) && !firstName(name).startsWith(printed); });
     // Only when someone else on it is not a payer: joint policyholders of a home, contents or motor policy are its insured.
     const keep = people.filter((p) => !(payerOnly(p.name) && (people.some((o) => o !== p && !payerOnly(o.name)) || insuredElsewhere(p.name))));
     if (keep.length < people.length) { dropped.push("a policyholder named as insured"); people.splice(0, people.length, ...keep); }

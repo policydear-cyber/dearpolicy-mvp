@@ -45,4 +45,17 @@ assert.deepEqual(kept("POLICY SCHEDULE\nPolicyholder: Hafiz Ismail\nLife Assured
 // A label pointing back to the holder, a title before the holder's own name, or a yes/no is no one else.
 for (const label of ["Life Assured: Same as Policyholder", "Insured: Self", "Insured Person: Yes", "Name of Insured: Mr Hafiz Ismail", "LIFE ASSURED: N/A"])
   { assert.deepEqual(kept(`POLICY SCHEDULE\nPolicyholder: Hafiz Ismail\n${label}\nSum insured: RM68,000`, [["Hafiz Ismail", true]]), ["Hafiz Ismail"], label); n++; }
+// Critic on PR 1357: a title-case label naming a thing, a role or a placeholder names no one: the holder keeps the cover.
+for (const v of ["Insured: Vehicle", "Insured: Motor Vehicle", "Insured: Property at 12 Example Road", "Insured: Building", "Insured: Home", "Insured: Contents",
+  "Insured: HDB Flat", "Insured: Private Car", "Insured: Honda Civic SKB1234X", "Insured: Toyota Vios 1.5", "Insured: Bungalow", "Life Assured: Joint",
+  "Insured: Joint Life", "Insured: First Life", "Insured: Second Life", "Insured: Policy Owner", "Insured: Policy Holder", "Insured: The Policyholder",
+  "Insured: Not Applicable", "Insured: N.A.", "Insured: Spouse", "Insured: Applicant", "Insured: Primary Applicant", "Insured: Individual", "Insured: Both",
+  "Insured: All Members", "Insured: Employee", "Insured: Family", "Insured: Child", "Insured: Main", "Insured: Principal", "Insured: Nominee",
+  "Insured: Beneficiary", "Insured: Trustee", "Insured: Himself", "Insured: Herself", "Insured: Myself", "Insured: Me", "Insured: Own",
+  "Insured: Individual Life", "Insured: Company Pte Ltd", "Insured: Please see schedule", "Insured: Persons listed below", "Insured: Details",
+  "Insured - Singapore residents", "Insured - Plan A", "Insured - Gold Plan", "Premium - Insured - Standard Rate"])
+  { assert.deepEqual(kept(`POLICY SCHEDULE\nPolicyholder: Hafiz Ismail\n${v}\nSum insured: RM68,000`, [["Hafiz Ismail", true]]), ["Hafiz Ismail"], v); n++; }
+// ...while a real name in any case still is someone else.
+for (const v of ["Life Assured: Teo Hui Min Grace", "INSURED PERSON: LIM WEI", "Insured: Mr Teo Hui", "Insured:Teo Hui", "Insured: Mdm Teo"])
+  { assert.deepEqual(kept(`POLICY SCHEDULE\nPolicyholder: Hafiz Ismail\n${v}\nSum assured: S$200,000`, [["Hafiz Ismail", true]]), [], v); n++; }
 console.log(`joint-policyholders-test: ${n} passed`);
