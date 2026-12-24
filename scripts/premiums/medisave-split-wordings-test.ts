@@ -61,6 +61,7 @@ const whole: [string, string, number, { total: number; medisave: number; cash: n
   ["your MediSave Account, next line", "Annual premium S$180.00\nPaid from your MediSave Account", 180, { total: 180, medisave: 180, cash: 0 }],
   ["payable by MediSave, next line", "Annual premium S$180.00\nPayable by MediSave", 180, { total: 180, medisave: 180, cash: 0 }],
   ["in full, same line", "Premium: S$180.00 per year, paid in full from MediSave", 180, { total: 180, medisave: 180, cash: 0 }],
+  ["the premium is paid", "Annual premium S$180.00\nThe premium is paid from your MediSave Account", 180, { total: 180, medisave: 180, cash: 0 }],
   ["deducted from MediSave", "Annual premium S$180.00\nDeducted from your MediSave Account on 01/04/2026", 180, { total: 180, medisave: 180, cash: 0 }],
   ["whose account", "Annual Premium: S$2,140.00\nPayable by MediSave (Policy Owner's account): S$1,800.00\nPayable by Cash: S$340.00", 2140, { total: 2140, medisave: 1800, cash: 340 }],
 ];
@@ -92,6 +93,11 @@ const stillNone: [string, string, number][] = [
   ["for the first year", "Annual premium S$180.00\nPaid from MediSave for the first year", 180],
   ["declined", "Annual premium S$180.00\nPayable by MediSave (declined)", 180],
   ["same line, then a time limit", "Premium: S$180.00 per year, paid from MediSave until age 70", 180],
+  // Critic + TE2 LOWs on #1323: a time or request qualifier, or a next line naming another premium.
+  ["on renewal", "Annual premium S$180.00\nPaid from MediSave on renewal", 180],
+  ["in a year", "Annual premium S$180.00\nPaid from MediSave in 2026", 180],
+  ["at a request", "Annual premium S$180.00\nPaid from MediSave at the policyholder's request", 180],
+  ["a component's premium", "Annual premium S$180.00\nPremium for MediShield Life paid by MediSave", 180],
   ["two lines below", "Annual premium S$612.00\nPolicy No: X1\nPaid in full from MediSave", 612],
 ];
 for (const [name, text, read] of stillNone) assert.equal(printedPremiumTable(text, read).split, null, name);
