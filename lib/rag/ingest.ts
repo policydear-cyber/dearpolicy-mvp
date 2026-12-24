@@ -93,7 +93,8 @@ function namedRiders(lines: string[]): string[] {
     const value = m[1].split(/\s+[-–—]\s+|\s*\(|\s+(?:S\$|SGD)|\s{2,}|[:;]/)[0].trim();
     // A rider's name names itself a rider ("Bayleaf Co-pay Rider"): "Not selected", "Waived", "Details below" are no name, and
     // a list ("Hospital Cash Rider, Co-pay Rider") is no one rider (Critic on #1332).
-    if (/\brider\b/i.test(value) && !/,|&|\/|\band\b|\bor\b/i.test(value) && !/^(?:none|nil|n\/a|not|no)\b/i.test(value)) out.push(value);
+    // Its own words come before "rider" ("Co-pay Rider"): a bare "Rider" or "Rider waived" names none (Critic LOW on #1332).
+    if (/^\s*\p{L}[\p{L}\p{N}'’-]*\s+(?:.*\s)?riders?\b/iu.test(value) && !/,|&|\/|\band\b|\bor\b/i.test(value) && !/^(?:none|nil|n\/a|not|no)\b/i.test(value)) out.push(value);
   }
   return out;
 }
