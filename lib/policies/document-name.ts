@@ -59,10 +59,13 @@ export function documentName(doc:{product_name:string|null;original_filename:str
   const product=doc.product_name?.trim();
   // A system's code stored as the product ("SGGRP_COI_APP", from a PDF's own title) is not a name a person reads: one word
   // joined by underscores. The document is then named as if it had none (re-upload check, 10 Nov).
-  if(product&&!isCodeName(product))return product;
+  if(product&&!isCodeName(product)&&!isPaperTypeName(product))return product;
+  // A paper-type product ("Certificate of Insurance") goes straight to the insurer and kind: its file name ("cert.pdf") is
+  // no better a name, and a file name is never shown when the document says what it is (TE2 on #1318).
+  const paperOnly=!!product&&isPaperTypeName(product);
   // An ID number in the file name is masked before the name is made readable: spacing splits it ("S7712345D" ->
   // "S7712345 D") into a shape no mask knows (TE pr181 F2).
-  if(!isMachineFilename(doc.original_filename)&&!upperCode(doc.original_filename.replace(/\.[a-zA-Z0-9]{1,5}$/,""))&&!isCodeName(prettifyFilename(doc.original_filename)))return prettifyFilename(maskIdentityText(doc.original_filename));
+  if(!paperOnly&&!isMachineFilename(doc.original_filename)&&!upperCode(doc.original_filename.replace(/\.[a-zA-Z0-9]{1,5}$/,""))&&!isCodeName(prettifyFilename(doc.original_filename)))return prettifyFilename(maskIdentityText(doc.original_filename));
   const kind=documentKind(doc.document_role),insurer=shownInsurer(doc.insurer)?insurerShortName(shownInsurer(doc.insurer)!):"";
   // Two policies named by insurer and kind alone are told apart by their numbers, whatever other documents are named with
   // them: code groups and matches documents by name (who is covered, which card's policy, a premium notice's plan), and
@@ -100,6 +103,13 @@ function upperCode(base:string):boolean {return isCodeName(base)&&!/\p{Ll}/u.tes
 
 /** A code a system gives a file or template ("SGGRP_COI_APP", "POL_SCHED_V2"), not a name a person reads: no space, and its
  * words joined by underscores. */
+/** A stored product that only names the kind of paper ("Certificate of Insurance", "Policy Schedule"): the reader took the
+ * page's heading for the product. It is no name a household knows the cover by, so the document is named as if it had
+ * none, and a policy takes the scheme's name from its own related papers where one is plain (live check 24 Dec: a group
+ * certificate shown as "Certificate of Insurance" on Documents and in Premiums' "Not counted in the total"). */
+export function isPaperTypeName(name:string|null|undefined):boolean {
+  return /^(?:(?:the|your)\s+)?(?:certificate(?:\s+of\s+(?:insurance|cover(?:age)?))?|insurance\s+certificate|(?:policy\s+)?schedule(?:\s+of\s+(?:insurance|benefits))?|policy\s+(?:document|contract|certificate)|cover\s+note|policy)$/i.test(String(name??"").trim().replace(/\s+/g," "));
+}
 export function isCodeName(name:string):boolean {
   const t=name.trim();
   if(!/\s/.test(t)&&/_/.test(t))return true;

@@ -204,11 +204,13 @@ export async function notRenewedDocumentIds(accountId: string, memberId: string)
 }
 /** notRenewedDocumentIds, and which of those documents belong to a policy the insurer printed was cancelled: Premiums
  * says why its premium is left out, never "no premium could be confirmed" (TE2 on PR 1311). */
-export async function endedDocuments(accountId: string, memberId: string): Promise<{ ids: Set<string>; cancelled: Set<string> }> {
+export async function endedDocuments(accountId: string, memberId: string): Promise<{ ids: Set<string>; cancelled: Set<string>; surrendered?: Set<string> }> {
   if (!(await notRenewedRows(accountId, [memberId])).length && !(await printedEndOnFile(accountId, memberId))) return { ids: new Set(), cancelled: new Set() };
   const { policies } = await loadPolicyDates(accountId, memberId);
   const gone = policies.filter((p) => p.state === "not_renewed" || p.state === "ended");
-  return { ids: new Set(gone.flatMap((p) => p.documentIds)), cancelled: new Set(gone.filter((p) => p.state === "ended" && p.endedPrinted?.cancelled).flatMap((p) => p.documentIds)) };
+  // A surrender is said as one (TE2 round 144), a cancellation as one.
+  const printed = (surrendered: boolean) => new Set(gone.filter((p) => p.state === "ended" && p.endedPrinted?.cancelled && !!p.endedPrinted.surrendered === surrendered).flatMap((p) => p.documentIds));
+  return { ids: new Set(gone.flatMap((p) => p.documentIds)), cancelled: printed(false), surrendered: printed(true) };
 }
 /** The household's people with a document whose page may say a policy ended or matured (printedPolicyEnd decides): one
  * read for the household, so Premiums reads further only for them (r10 query budget). */
