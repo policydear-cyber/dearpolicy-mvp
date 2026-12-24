@@ -18,7 +18,8 @@ for (const text of [BROCHURE, BROCHURE.replace("Product Brochure - Bloom Materni
   BROCHURE.replace("Product Brochure - Bloom Maternity Plan", "BLOOM MATERNITY PLAN | PRODUCT BROCHURE")]) {
   assert.equal(detectHighConfidenceReferenceRole(pages(text)), "brochure", text.split("\n")[1]); n++;
   assert.equal(deterministicDocumentRole(pages(text), null), "brochure", text.split("\n")[1]); n++;
-  assert.equal(printedDocumentRole(pages(text)), "brochure", text.split("\n")[1]); n++;
+  // The printed role overrides the reader's whatever it said, so a brochure title never makes one there (Critic on PR 1343).
+  assert.equal(printedDocumentRole(pages(text)), null, text.split("\n")[1]); n++;
   const raw = buildDeterministicReferenceExtraction(pages(text), "brochure");
   assert.equal(raw.productName?.toLowerCase(), "bloom maternity plan", text.split("\n")[1]); n++;
 }
@@ -55,4 +56,30 @@ assert.equal(kept("brochure", R140_BROCHURE.replace("Policy Number: None\nPolicy
 assert.notEqual(deterministicDocumentRole(pages(R140_BROCHURE.replace("Policy Number: None\nPolicyholder: None", "Policy Number: EX 20261234\nLife assured: Member A")), null), "brochure"); n++;
 // A value that merely starts with an unassigned word is still a value.
 assert.equal(kept("brochure", R140_BROCHURE.replace("Policy Number: None\nPolicyholder: None", "Policy Number: NA-20261234\nPolicyholder: Nil Ahmad")), null); n++;
+
+// Critic on PR 1343: a "brochure" mention is not a title; a title never overrides a personal paper or a wording the
+// reader chose; a page with a number, an insured person, or a wording's definitions is not a brochure.
+const NOT_TITLES = [
+  "Your plan details (see product brochure)\nPolicy Number 77001234\nInsured Name: Member A\nSum Insured S$100,000",
+  "Refer to your product brochure for benefits\nPolicy No 77001234\nInsured: Member A",
+  "Brochure reference BR-22\nCertificate No 5588123\nInsured Person Member A",
+  "Renewal Certificate\nSee brochure\nPolicy Number 7700 1234\nInsured: Member A",
+  "Bloom Maternity Plan\nPolicy Wording\nread with the Product Brochure\nExclusions\n1. Definitions",
+  "Product Brochure and Policy Wording\nDefinitions\nGeneral Exclusions\nWaiting period: 90 days",
+  "Brochure and Terms & Conditions\nExclusions apply\nWaiting period: 90 days",
+  "Employee Benefits Guide\nSee brochure for details\nOutpatient: S$50 a visit",
+  "Claim Form\nPlease attach brochure\nName of claimant: ____",
+];
+for (const text of NOT_TITLES) for (const model of [null, "personal_schedule", "policy_wording", "certificate"] as const) {
+  assert.notEqual(deterministicDocumentRole(pages(text), model as never), "brochure", `${model}: ${text.split("\n")[0]}`); n++;
+}
+for (const text of NOT_TITLES) { assert.notEqual(detectHighConfidenceReferenceRole(pages(text)), "brochure", text.split("\n")[0]); n++; }
+// A real brochure title never overrides a personal paper or a wording the reader chose.
+for (const model of ["personal_schedule", "certificate", "policy_wording"] as const) {
+  assert.notEqual(deterministicDocumentRole(pages(BROCHURE), model), "brochure", model); n++;
+}
+// Titles that name no plan give no name; doubt gives null.
+for (const t of ["Product Brochure", "Brochure - Plan", "Please read this brochure", "Brochure: see the policy wording for full terms",
+  "Brochure | Terms and Conditions of the policy apply", "Product Brochure - Terms and Conditions", "Brochure - Premium Rates",
+  "Brochure - Singapore 2026"]) { assert.equal(brochureProductName(`${t}\nBody text.`), null, t); n++; }
 console.log(`brochure-title-test: ${n} passed`);

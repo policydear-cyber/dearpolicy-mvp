@@ -2,7 +2,7 @@ import { z } from "zod";
 import { structuredCompletion } from "./llm";
 import type { PdfPage } from "@/lib/documents/pdf";
 import { UNTRUSTED_DOCUMENT_NOTICE, cachedReading, delimitDocument, readingModelIdentity } from "@/lib/documents/evidence";
-import { deterministicDocumentRole, personalDocumentTitle } from "@/lib/documents/intelligence";
+import { brochureTitle, brochureTitled, deterministicDocumentRole, personalDocumentTitle } from "@/lib/documents/intelligence";
 import { correspondenceRole } from "@/lib/documents/messy";
 import { letterheadInsurer } from "@/lib/documents/fact-check";
 
@@ -56,10 +56,10 @@ const REFERENCE_ROLE_PATTERNS: Array<{ role: NonNullable<PolicyExtraction["docum
   { role: "benefit_guide", test: (text) => /certificate of insurance\s*part\s*2|part\s*2\s*[:\-]?\s*(?:highlights|benefit)|highlights of cover/i.test(text) },
   { role: "benefit_guide", test: (text) => /benefit summary/i.test(text) && /(?:part\s*1|certificate|specific policy|sum insured)/i.test(text) },
   // A brochure titled as one near its top is a brochure, though it points to "the policy wording for the full terms and
-  // conditions" (TE2 round 140 #1: "Product Brochure - Bloom Maternity Plan" was filed as the wording).
-  { role: "brochure", test: (text) => /\bbrochure\b/i.test(text.split("\n").slice(0, 6).join("\n")) && !/policy schedule|certificate of insurance/i.test(text) },
+  // conditions" (TE2 round 140 #1: "Product Brochure - Bloom Maternity Plan" was filed as the wording). Only a title: the
+  // word anywhere in the text ("see the product brochure") skipped the reader for a person's own schedule (Critic on PR 1343).
+  { role: "brochure", test: (text) => brochureTitled(text) },
   { role: "policy_wording", test: (text) => /policy wording|terms and conditions/i.test(text) && !/particulars of insured|certificate of insurance|policy schedule/i.test(text) },
-  { role: "brochure", test: (text) => /brochure|product brochure/i.test(text) && !/policy schedule|certificate of insurance/i.test(text) },
 ];
 
 function firstPagesText(pages: PdfPage[], count = 8) {
@@ -208,14 +208,7 @@ export function buildCodeOnlyExtraction(pages: PdfPage[]): PolicyExtraction {
 /** The plan a brochure names in its own title line: "Product Brochure - Bloom Maternity Plan", "Bloom Maternity Plan
  * Brochure" or "Bloom Maternity Plan: Product Brochure" (TE2 round 140 #1: the card was titled from the file name). */
 export function brochureProductName(text: string): string | null {
-  for (const raw of text.split("\n").slice(0, 6)) {
-    const line = raw.trim().replace(/\s+/g, " ");
-    if (line.length > 90 || !/\bbrochure\b/i.test(line)) continue;
-    const name = (line.match(/^(?:product\s+|sales\s+)?brochure\s*[-–—:|]\s*(.+)$/i)?.[1]
-      ?? line.match(/^(.+?)\s*(?:[-–—:|]\s*)?(?:product\s+|sales\s+)?brochure$/i)?.[1])?.trim().replace(/[.:;,]+$/, "");
-    if (name && /\p{L}{3}/u.test(name) && !/\bbrochure\b/i.test(name) && name.split(" ").length <= 8) return name;
-  }
-  return null;
+  return brochureTitle(text)?.name ?? null;
 }
 
 export function buildDeterministicReferenceExtraction(pages: PdfPage[], role: NonNullable<PolicyExtraction["documentRole"]>): PolicyExtraction {
