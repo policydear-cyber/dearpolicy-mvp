@@ -1,0 +1,111 @@
+/** TE2 round 126 #1: a critical illness policy lapsed on 1 Jun and was reinstated on 1 Sep; its reinstatement letter prints
+ * "Illnesses first diagnosed between 01/06/2026 and 31/08/2026 are not covered". Home's CI tile said Covered with nothing of
+ * that window. The tile now repeats the window as printed, from any document of the same policy number that says the
+ * policy was reinstated. Real GET /api/dashboard on a disposable PostgreSQL, made-up households; no model call, no paid call.
+ *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run -s coverage:reinstatement-gap-test */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { NextRequest } from "next/server";
+import { gapTileNote, reinstatementGap } from "@/lib/coverage/reinstatement-gap";
+
+let passed = 0; const failures: string[] = [];
+async function test(name: string, fn: () => Promise<void> | void) {
+  try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); }
+}
+
+async function pure() {
+  await test("G1 the window and what it leaves out, as printed", () => {
+    assert.deepEqual(reinstatementGap("Illnesses first diagnosed between 01/06/2026 and 31/08/2026 are not covered"), { what: "illnesses first diagnosed", from: 20605, to: 20696 });
+    assert.equal(reinstatementGap("Please note: any critical illness first diagnosed between 1 June 2026 and\n31 August 2026 will not be covered under this policy")?.what, "critical illness first diagnosed");
+    assert.equal(reinstatementGap("Accidents occurring from 1 Jun 2026 to 31 Aug 2026 are excluded")?.what, "accidents occurring");
+  });
+  await test("G2 CONTROLS: nothing unclear is repeated", () => {
+    for (const s of [
+      "Your policy was reinstated on 1 Sep 2026",
+      "Illnesses first diagnosed between 01/06/2026 and 31/08/2026 are covered",
+      "Between 01/06/2026 and 31/08/2026 nothing is covered",
+      "Illnesses first diagnosed between 01/06/2026 and 31/08/2026 or on 15/09/2026 are not covered",
+      "Illnesses first diagnosed between 31/08/2026 and 01/06/2026 are not covered",
+      "Illnesses first diagnosed on 01/06/2026 are not covered",
+      "The premiums due between 01/06/2026 and 31/08/2026 were not paid",
+      "Not covered: illnesses first diagnosed between 01/06/2026 and 31/08/2026",
+    ]) assert.equal(reinstatementGap(s), null, s);
+  });
+  await test("G3 the tile line: one window, named by the policy only when the tile has two", () => {
+    const docs = [{ policy_number: "CI-2231 8840", gap_sentences: ["Illnesses first diagnosed between 01/06/2026 and 31/08/2026 are not covered"] }];
+    assert.equal(gapTileNote(["CI22318840"], docs, () => null), "Not covered: illnesses first diagnosed 1 Jun 2026 to 31 Aug 2026");
+    assert.equal(gapTileNote(["CI22318840", "LP-55102"], docs, () => "CI Secure 100"), "CI Secure 100: not covered: illnesses first diagnosed 1 Jun 2026 to 31 Aug 2026");
+    assert.equal(gapTileNote(["CI22318840", "LP-55102"], docs, () => null), null, "no name: no line that can't say which");
+    assert.equal(gapTileNote(["LP-55102"], docs, () => "X"), null, "another policy's window is not this tile's");
+    const two = [...docs, { policy_number: "CI22318840", gap_sentences: ["Illnesses first diagnosed between 01/02/2025 and 30/04/2025 are not covered"] }];
+    assert.equal(gapTileNote(["CI22318840"], two, () => null), null, "two different windows: nothing");
+  });
+}
+
+async function db() {
+  const url = process.env.DATABASE_URL ?? "";
+  if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
+    console.log("reinstatement gap: database part skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)"); return;
+  }
+  const ACCOUNT = randomUUID(), USER = randomUUID();
+  Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEV_ACCOUNT_ID: USER });
+  delete process.env.DEARPOLICY_BENEFIT_TABLE;
+  for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC_KEY|OPENAI_KEY/i.test(k)) delete process.env[k];
+  const localFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const u = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (!/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(u)) throw new Error("no network");
+    return localFetch(input, init);
+  }) as typeof fetch;
+  const { query } = await import("@/lib/db/client");
+  const { GET: home } = await import("@/app/api/dashboard/route");
+  await query("INSERT INTO accounts(id,name) VALUES($1,'Reinstatement test household')", [ACCOUNT]);
+  await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [ACCOUNT, USER]);
+  const person = async (name: string) => (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,'self') RETURNING id", [ACCOUNT, name])).rows[0].id;
+  const doc = async (o: { product: string; member: string; number: string; role: string; text: string; cover?: boolean }) => {
+    const id = randomUUID();
+    await query(`INSERT INTO policies(id,account_id,family_member_id,insurer,product_name,policy_number,original_filename,storage_key,processing_status,processing_stage,quarantine_status,personal_coverage_confirmed,document_role)
+      VALUES($1,$2,$3,'Harbourline Assurance',$4,$5,$6,$7,'ready','ready','scan_clean',true,$8)`, [id, ACCOUNT, o.member, o.product, o.number, `${o.product}.pdf`, `test/${id}`, o.role]);
+    await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [ACCOUNT, id, o.text]);
+    await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'user_declared')", [id, o.member, ACCOUNT]);
+    if (o.cover !== false) await query(`INSERT INTO policy_coverages(account_id,policy_id,family_member_id,category,amount,currency,product_name,source_page,evidence_text,confirmed,evidence_verified)
+      VALUES($1,$2,$3,'Critical Illness',100000,'SGD',$4,1,'Sum assured S$100,000',true,true)`, [ACCOUNT, id, o.member, o.product]);
+    return id;
+  };
+  const ciTile = async (member: string) => {
+    const res = await home(new NextRequest(`http://localhost/api/dashboard?poll=1&familyMemberId=${member}`));
+    const body = await res.json() as { coverages: { category: string; status: string; gapNote?: string | null }[] }; assert.equal(res.status, 200, JSON.stringify(body));
+    return body.coverages.find((c) => c.category === "Critical Illness")!;
+  };
+  const SCHED = (n: string) => `POLICY SCHEDULE\nPolicy number ${n}\nLife assured Raymond Teo\nCritical illness sum assured S$100,000`;
+  const LETTER = (n: string, body: string) => `Harbourline Assurance\nPolicy number ${n}\nDear Raymond Teo,\n${body}`;
+  try {
+    const ray = await person("Raymond Teo");
+    await doc({ product: "CI Secure 100", member: ray, number: "CI-22318840", role: "personal_schedule", text: SCHED("CI-22318840") });
+    await doc({ product: "CI Secure 100", member: ray, number: "CI-22318840", role: "other", cover: false, text: LETTER("CI-22318840", "Your policy lapsed on 1 June 2026 and was reinstated on 1 September 2026. Illnesses first diagnosed between 01/06/2026 and\n31/08/2026 are not covered. All other terms are unchanged.") });
+    await test("D1 a reinstatement letter of the same policy number: the CI tile stays Covered and repeats its window", async () => {
+      const t = await ciTile(ray); assert.equal(t.status, "covered", JSON.stringify(t));
+      assert.equal(t.gapNote, "Not covered: illnesses first diagnosed 1 Jun 2026 to 31 Aug 2026", JSON.stringify(t));
+    });
+    const ann = await person("Ann Lim");
+    await doc({ product: "CareFirst CI", member: ann, number: "CF-77120031", role: "personal_schedule", text: SCHED("CF-77120031") });
+    await doc({ product: "CareFirst CI", member: ann, number: "CF-77120031", role: "other", cover: false, text: LETTER("CF-77120031", "Thank you for your payment. Illnesses first diagnosed between 01/06/2026 and 31/08/2026 are not covered.") });
+    await test("D2 CONTROL: a window on a letter that never says the policy was reinstated says nothing", async () => assert.equal((await ciTile(ann)).gapNote ?? null, null));
+    const bo = await person("Bo Tan");
+    await doc({ product: "VitalCI", member: bo, number: "VC-30012", role: "personal_schedule", text: SCHED("VC-30012") });
+    await doc({ product: "VitalCI", member: bo, number: "VC-30012", role: "policy_wording", cover: false, text: "POLICY WORDING\nVC-30012\nIf the policy is reinstated, illnesses first diagnosed between 01/01/2020 and 31/12/2020 are not covered." });
+    await doc({ product: "Other Plan", member: bo, number: "OP-99001", role: "other", cover: false, text: LETTER("OP-99001", "Your policy was reinstated. Illnesses first diagnosed between 01/06/2026 and 31/08/2026 are not covered.") });
+    await test("D3 CONTROL: a general wording, or another policy's letter, says nothing on this tile", async () => assert.equal((await ciTile(bo)).gapNote ?? null, null));
+  } finally {
+    for (const t of ["policy_coverages", "policy_members", "policy_pages", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [ACCOUNT]);
+    await query("DELETE FROM household_members WHERE household_id=$1", [ACCOUNT]);
+    await query("DELETE FROM accounts WHERE id=$1", [ACCOUNT]);
+  }
+}
+
+async function main() {
+  await pure(); await db();
+  if (failures.length) { console.error(failures.join("\n")); console.error(`reinstatement gap: ${passed} passed, ${failures.length} failed`); process.exit(1); }
+  console.log(`reinstatement gap: ${passed} passed, 0 failed`); process.exit(0);
+}
+void main();
