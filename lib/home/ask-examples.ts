@@ -11,7 +11,9 @@
 type Ask = [me: string, them: (who: string) => string];
 const BY_KIND: Record<string, Ask> = {
   "Personal Accident": ["What can I claim for a broken arm?", (w) => `What can ${w} claim for a broken arm?`],
-  Hospitalisation: ["Am I covered if I'm hospitalised overseas?", (w) => `Is ${w} covered if hospitalised overseas?`],
+  // Not "hospitalised overseas": many hospital plans cover only the home country, so a helper's, a baby's or a family
+  // member abroad's example invited a "not found" (TE2 rounds 133-135 #2).
+  Hospitalisation: ["What does my hospital cover pay for?", (w) => `What does ${w}’s hospital cover pay for?`],
   "Critical Illness": ["What do I get if I'm diagnosed with cancer?", (w) => `What does ${w} get if diagnosed with cancer?`],
   "Early Critical Illness": ["What do I get for an early-stage cancer?", (w) => `What does ${w} get for an early-stage cancer?`],
   Outpatient: ["Can I claim for a GP visit?", (w) => `Can ${w} claim for a GP visit?`],
