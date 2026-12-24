@@ -12,13 +12,13 @@ import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
 /** "You may apply to reinstate it", "can be reinstated", "apply for reinstatement", "Reinstatement may be possible within 2
  * years", a sentence opening "To reinstate, …" (TE2 round 135 #1): the notice says a way back exists. Never "Reinstatement
  * is not available". */
-const MAY_REINSTATE = /\b(?:may|can|could)\s+(?:(?:still\s+)?(?:apply|ask)\s+(?:to|for)\s+)?(?:reinstate\w*|revive|revival)\b|\b(?:may|can|could)\s+be\s+(?:reinstated|revived)\b|\bapply\s+(?:to\s+reinstate|for\s+(?:its\s+|the\s+)?reinstatement)\b|\breinstatement\s+(?:may\s+(?:still\s+)?be|is|will\s+be)\s+(?:possible|available)\b|(?:^|[.!?]\s+)to\s+reinstate\b/i;
+const MAY_REINSTATE = /\b(?:may|can|could)\s+(?:still\s+)?(?:(?:apply|ask)\s+(?:to|for)\s+)?(?:reinstate\w*|revive|revival)\b|\b(?:may|can|could)\s+(?:still\s+)?be\s+(?:reinstated|revived)\b|\bapply\s+(?:to\s+reinstate|for\s+(?:its\s+|the\s+)?reinstatement)\b|\breinstatement\s+(?:may\s+(?:still\s+)?be|is|will\s+be)\s+(?:possible|available)\b|(?:^|[.!?]\s+)to\s+reinstate\b/i;
 
 /** A word that turns a reinstatement sentence into a refusal. */
 const REFUSAL = /\b(?:no|not|cannot|can['’]t|unable|never|longer)\b/i;
 /** An opening clause before the main one ("If you have not paid yet, you may still reinstate…"): its own "not" does not
  * refuse the reinstatement said after its comma (TE2 on #1327). Only a sentence that opens with one of these words. */
-const OPENING_CLAUSE = /^(?:if|when|once|unless|although|though|while|since|even\s+if)\b[^,;:]*[,;:]\s*/i;
+const OPENING_CLAUSE = /^(?:if|when|once|unless|although|though|while|since|as|because|after|given\s+that|even\s+(?:if|though))\b[^,;:]*[,;:]\s*/i;
 
 /** A printed date: "15 August 2026", "15 Aug 2026", "August 15, 2026", "15/08/2026". */
 const DATE = String.raw`(\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`;
