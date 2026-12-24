@@ -239,6 +239,50 @@ async function main() {
     assert.ok(!body.family.some((p: any) => p.display_name === "Bob Household-B"));
   });
 
+  scenario("4b. with no remembered household, an invited member opens the household they joined, not their own empty one", async () => {
+    // Every account gets a household of its own at sign-up, BEFORE it accepts an invitation, so the member's own (empty)
+    // household is their oldest membership. On a new device (no cookie) "the oldest" dropped them into it.
+    const ownEmpty = "00000000-0000-0000-0000-0000000000c1";
+    await db.query("INSERT INTO accounts(id,name) VALUES($1,'Member Own Household')", [ownEmpty]);
+    await db.query("INSERT INTO household_members(household_id,user_id,role,created_at) VALUES($1,$2,'owner',now()-interval '30 days')", [ownEmpty, memberA]);
+    try {
+      asUser(memberA);
+      const res = await getLedger(requestFor("http://localhost/api/ledger"));
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.ok(body.family.some((p: any) => p.display_name === "Alice Household-A"), "no cookie: the household with people on file opens");
+
+      // The household they chose is still the one that opens: the rule only fills in when nothing is remembered.
+      const chosen = await getLedger(requestFor("http://localhost/api/ledger", { household: ownEmpty }));
+      assert.equal((await chosen.json()).family.length, 0, "their own household, once chosen, stays chosen");
+
+      // A forged cookie for a household they are not in still falls back to one of their own, never to B.
+      const forged = await getLedger(requestFor("http://localhost/api/ledger", { household: accountB }));
+      const forgedBody = await forged.json();
+      assert.ok(forgedBody.family.some((p: any) => p.display_name === "Alice Household-A"));
+      assert.ok(!forgedBody.family.some((p: any) => p.display_name === "Bob Household-B"));
+
+      // Account settings lists both of their households by name, and no one else's.
+      const list = await (await getHousehold(requestFor("http://localhost/api/household"))).json();
+      assert.deepEqual(list.households.map((h: any) => [h.name, h.role]).sort(), [["Household A", "member"], ["Member Own Household", "owner"]]);
+      assert.equal(list.activeHouseholdId, accountA);
+
+      // Once they add a person to their own household, both hold something: the oldest (their own) opens.
+      await db.query("INSERT INTO family_members(id,account_id,display_name,preferred_name,relationship) VALUES($1,$2,'Carol Own-Household','Carol','self')", ["10000000-0000-4000-8000-00000000c001", ownEmpty]);
+      const both = await (await getLedger(requestFor("http://localhost/api/ledger"))).json();
+      assert.ok(both.family.some((p: any) => p.display_name === "Carol Own-Household"));
+    } finally {
+      await db.query("DELETE FROM family_members WHERE account_id=$1", [ownEmpty]);
+      await db.query("DELETE FROM household_members WHERE household_id=$1", [ownEmpty]);
+      await db.query("DELETE FROM accounts WHERE id=$1", [ownEmpty]);
+    }
+
+    // One household: no list (and no extra read).
+    asUser(ownerB);
+    const single = await (await getHousehold(requestFor("http://localhost/api/household"))).json();
+    assert.deepEqual(single.households, []);
+  });
+
   scenario("5. a revoked member immediately loses access, even with a previously-valid cookie", async () => {
     asUser(memberA);
     const before = await getLedger(requestFor("http://localhost/api/ledger", { household: accountA }));

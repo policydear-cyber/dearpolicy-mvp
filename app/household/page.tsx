@@ -6,8 +6,10 @@ import { HouseholdExportPanel } from "./export-panel";
 import { AccountTabs } from "@/components/account-tabs";
 import { Icon } from "@/components/icons";
 import { customerMessage } from "@/components/customer-text";
+import { clearHouseholdDeviceMemory } from "@/components/device-memory";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
 
+type Household = { householdId: string; name: string; role: "owner" | "member" };
 type Member = { householdId: string; userId: string; role: "owner" | "member"; createdAt: string; email?: string | null; isSelf?: boolean };
 
 export default function HouseholdPage() {
@@ -16,6 +18,11 @@ export default function HouseholdPage() {
   const [callerUserId, setCallerUserId] = useState<string | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [loaded, setLoaded] = useState(false);
+  // Every household this account is in (its own, and any it was invited to), shown only when there is more than one.
+  const [households, setHouseholds] = useState<Household[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [opening, setOpening] = useState("");
+  const [openError, setOpenError] = useState("");
   const [status, setStatus] = useState("");
   // The household's own currency: what is stored ("" = not chosen, shown as the default) and what is picked.
   const [currencySaved, setCurrencySaved] = useState("");
@@ -32,6 +39,8 @@ export default function HouseholdPage() {
   async function refresh() {
     const householdRes = await fetch("/api/household").then((r) => r.json());
     const activeId: string | null = householdRes.activeHouseholdId ?? null;
+    setActiveId(activeId);
+    setHouseholds(Array.isArray(householdRes.households) ? householdRes.households : []);
     setHouseholdName(householdRes.activeHouseholdName ?? null);
     setNameInput(householdRes.activeHouseholdName ?? "");
     setCurrencySaved(householdRes.activeHouseholdCurrency ?? "");
@@ -55,6 +64,24 @@ export default function HouseholdPage() {
   useEffect(() => { void refresh(); }, []);
 
   const isOwner = members.find((m) => m.userId === callerUserId)?.role === "owner";
+
+  // The server checks the account really is in that household before it opens (app/api/household/switch).
+  async function openHousehold(householdId: string) {
+    setOpening(householdId);
+    setOpenError("");
+    try {
+      const response = await fetch("/api/household/switch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ householdId }) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.activeHouseholdId !== householdId) throw new Error("not opened");
+      // What this browser remembered belongs to the household just left.
+      clearHouseholdDeviceMemory();
+      // One full page load, so every page starts from the household just opened.
+      window.location.assign("/");
+    } catch {
+      setOpenError("We couldn\u2019t open that household. Nothing has changed. Please try again in a moment.");
+      setOpening("");
+    }
+  }
 
   async function saveName(event: FormEvent) {
     event.preventDefault();
@@ -128,6 +155,24 @@ export default function HouseholdPage() {
 
       {householdName !== null && (
         <>
+          {households.length > 1 && (
+            <section className="section" data-testid="your-households">
+              <div className="section-heading"><div><h2>Your households</h2></div></div>
+              <p className="lead">Your account is in more than one household. Each keeps its own family, documents and answers.</p>
+              <ul className="household-list">
+                {households.map((h) => (
+                  <li key={h.householdId} data-open={h.householdId === activeId ? "true" : undefined}>
+                    <span><strong>{h.name}</strong><small>{h.role === "owner" ? "You are the owner" : "You are a member"}</small></span>
+                    {h.householdId === activeId
+                      ? <span className="household-open-now">Open now</span>
+                      : <button type="button" className="button secondary" disabled={!!opening} onClick={() => void openHousehold(h.householdId)}>{opening === h.householdId ? "Opening\u2026" : <>Open<span className="sr-only"> {h.name}</span></>}</button>}
+                  </li>
+                ))}
+              </ul>
+              {openError && <div className="alert error" role="alert" style={{ marginTop: 12 }}>{openError}</div>}
+            </section>
+          )}
+
           <section className="section">
             <div className="section-heading"><div><h2>Household name</h2></div></div>
             <form onSubmit={saveName} className="profile-add-grid">
