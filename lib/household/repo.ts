@@ -320,6 +320,15 @@ export async function createInvitation(
   const expiresAt = new Date(Date.now() + INVITATION_TTL_MS).toISOString();
 
   await createUserSupabaseClient(callerUserId, async (client) => {
+    // Inviting an address again replaces its outstanding invitation, expired or not: the owner cannot be shown the
+    // earlier link a second time (only its hash is kept), so someone who lost it needs a new one. Without this the
+    // pending-invitation unique index refused the insert and the owner saw "Database error" (Test engineer, PR 1382).
+    // The earlier link stops working here, in the same transaction; under RLS only the household's owner can do this.
+    await client.query(
+      `update household_invitations set revoked_at = now()
+        where household_id = $1 and lower(email) = $2 and accepted_at is null and revoked_at is null`,
+      [householdId, normalizedEmail],
+    );
     const { rowCount } = await client.query(
       `insert into household_invitations(household_id, email, role, token_hash, invited_by, expires_at)
        values ($1, $2, $3, $4, $5, $6)`,
@@ -327,11 +336,8 @@ export async function createInvitation(
     );
     // household_invitations_insert requires is_household_owner(); a
     // non-owner's INSERT is rejected by RLS (a thrown error, not a filtered
-    // zero rows, since INSERT has no existing row to filter) -- but the
-    // unique partial index on (household_id, lower(email)) WHERE pending
-    // can also legitimately reject a duplicate pending invite, which
-    // surfaces as a distinct Postgres error the route handler should map to
-    // 409, not 403. rowCount here will always be 1 if we got this far.
+    // zero rows, since INSERT has no existing row to filter). rowCount here
+    // will always be 1 if we got this far.
     if (rowCount !== 1) throw new ForbiddenError("Not permitted to invite to this household");
   }, poolOverride);
 
@@ -482,6 +488,7 @@ export async function householdAlreadyJoined(token: string, userId: string, pool
     const { rows } = await client.query<{ household_id: string }>(
       `select i.household_id from household_invitations i
          join household_members m on m.household_id = i.household_id and m.user_id = i.accepted_by
+         join accounts a on a.id = i.household_id and ${activePredicate("a")}
         where i.token_hash = $1 and i.accepted_at is not null and i.accepted_by = $2`,
       [hashToken(token), userId],
     );

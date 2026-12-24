@@ -284,6 +284,10 @@ async function main() {
       await db.query("INSERT INTO family_members(id,account_id,display_name,preferred_name,relationship) VALUES($1,$2,'Carol Own-Household','Carol','self')", ["10000000-0000-4000-8000-00000000c001", ownEmpty]);
       const both = await (await getLedger(requestFor("http://localhost/api/ledger"))).json();
       assert.ok(both.family.some((p: any) => p.display_name === "Carol Own-Household"));
+      // A household that was deleted holds nothing to open, whatever is still stored in it (Test engineer, PR 1382).
+      await db.query("UPDATE accounts SET lifecycle_state='soft_deleted' WHERE id=$1", [ownEmpty]);
+      assert.equal((await (await getHousehold(requestFor("http://localhost/api/household"))).json()).activeHouseholdId, accountA, "a deleted household's people are not something on file");
+      await db.query("UPDATE accounts SET lifecycle_state='active' WHERE id=$1", [ownEmpty]);
     } finally {
       await db.query("DELETE FROM policies WHERE account_id=$1", [ownEmpty]);
       await db.query("DELETE FROM family_members WHERE account_id=$1", [ownEmpty]);
@@ -494,12 +498,63 @@ async function main() {
       assert.equal(other.status, 400);
       assert.match((await other.json()).error, /invalid or has expired/);
 
+      // A household that has been deleted is not opened by the old link either.
+      await db.query("UPDATE accounts SET lifecycle_state='soft_deleted' WHERE id=$1", [accountA]);
+      try { assert.equal(await householdAlreadyJoined(token, ownerB), null, "a deleted household is not opened by pressing Join again"); }
+      finally { await db.query("UPDATE accounts SET lifecycle_state='active' WHERE id=$1", [accountA]); }
+      assert.equal(await householdAlreadyJoined(token, ownerB), accountA);
+
       // Removed from the household afterwards: the old link no longer takes them anywhere.
       await db.query("DELETE FROM household_members WHERE household_id=$1 AND user_id=$2", [accountA, ownerB]);
       assert.equal(await householdAlreadyJoined(token, ownerB), null, "a removed member is not let back in by the old link");
     } finally {
       await db.query("DELETE FROM household_members WHERE household_id=$1 AND user_id=$2", [accountA, ownerB]);
       await db.query("DELETE FROM household_invitations WHERE token_hash=$1", [hash]);
+    }
+  });
+
+  scenario("14. inviting the same address again gives a new link and ends the earlier one, for that household only", async () => {
+    const { POST: invite } = await import("@/app/api/household/invitations/route");
+    const { acceptInvitation, createInvitation, ForbiddenError: Forbidden } = await import("@/lib/household/repo");
+    const post = (email: string) => invite(requestFor("http://localhost/api/household/invitations", { method: "POST", body: { email }, household: accountA }));
+    const pending = async (household: string, email: string) => (await db.query<{ n: number }>("SELECT count(*)::int AS n FROM household_invitations WHERE household_id=$1 AND lower(email)=$2 AND accepted_at IS NULL AND revoked_at IS NULL", [household, email])).rows[0].n;
+    const address = "lost-link@example.com";
+    try {
+      // Household B has its own outstanding invitation for the same address: A's owner must not touch it.
+      const forB = await createInvitation(ownerB, accountB, address);
+      asUser(ownerA);
+      const first = await post(address);
+      assert.equal(first.status, 201);
+      const firstToken = (await first.json()).token as string;
+      // The invitee lost the link; the owner invites the same address again (any letter case). This answered 500.
+      const second = await post("Lost-Link@Example.com");
+      assert.equal(second.status, 201, "inviting again is not an error");
+      const secondToken = (await second.json()).token as string;
+      assert.notEqual(secondToken, firstToken);
+      assert.equal(await pending(accountA, address), 1, "one outstanding invitation for an address, not two");
+      assert.equal(await pending(accountB, address), 1, "another household's invitation to that address is left alone");
+      // An invitation that has run out is replaced the same way.
+      await db.query("UPDATE household_invitations SET expires_at = now() - interval '1 day' WHERE household_id=$1 AND lower(email)=$2 AND revoked_at IS NULL", [accountA, address]);
+      const third = await post(address);
+      assert.equal(third.status, 201, "an expired invitation does not block a new one");
+      const thirdToken = (await third.json()).token as string;
+      assert.equal(await pending(accountA, address), 1);
+      // Only the newest link lets anyone in.
+      await assert.rejects(() => acceptInvitation(firstToken, ownerB, address), Forbidden);
+      await assert.rejects(() => acceptInvitation(secondToken, ownerB, address), Forbidden);
+      assert.equal(await acceptInvitation(thirdToken, ownerB, address), accountA);
+      // B's invitation still works for B.
+      assert.equal((await db.query<{ n: number }>("SELECT count(*)::int AS n FROM household_invitations WHERE household_id=$1 AND lower(email)=$2 AND revoked_at IS NOT NULL", [accountB, address])).rows[0].n, 0);
+      assert.ok(forB.token);
+      // A member cannot invite, and cannot end the owner's outstanding invitation by trying.
+      asUser(ownerA);
+      const kept = await post("kept@example.com");
+      assert.equal(kept.status, 201);
+      await assert.rejects(() => createInvitation(memberA, accountA, "kept@example.com"));
+      assert.equal(await pending(accountA, "kept@example.com"), 1, "a member's attempt ends nothing");
+    } finally {
+      await db.query("DELETE FROM household_members WHERE household_id=$1 AND user_id=$2", [accountA, ownerB]);
+      await db.query("DELETE FROM household_invitations WHERE lower(email) = ANY($1)", [[address, "kept@example.com"]]);
     }
   });
 
