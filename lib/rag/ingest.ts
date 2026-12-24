@@ -171,14 +171,29 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
   const ofWhich = !pair && base != null ? (ownLines.map((l) => l.match(/\bof which\s+(?:S\$|SGD)\s?(\d[\d,]*(?:\.\d{1,2})?)[^0-9$]{0,30}?\b(?:from|by|via|using|through)\s+medisave\b/i) ?? l.match(ofWhichFirst)).find(Boolean)
     ?? (baseLine >= 0 && !cashes.length && medisaves.length === 1 ? lines[baseLine].match(bracketed) : null)) : null;
   const ofWhichM = ofWhich ? Number(ofWhich[1].replace(/,/g, "")) : null;
-  // "Paid in full from your MediSave Account" printed with no figure, within two lines of the premium's own figure: MediSave
-  // pays all of it (TE2 round 90 #1). Only with no other MediSave or cash part printed.
+  // MediSave named as what pays the premium, with no figure of its own, on the premium's own line or the line right after it:
+  // "Paid in full from your MediSave Account" (TE2 round 90 #1), "paid from the policyholder's MediSave", "Payable by
+  // MediSave", "Deducted from your MediSave Account" (TE2 round 132 #1). With nothing else named as paying (no cash, no
+  // part, no limit), MediSave pays all of it. Only with no other MediSave or cash part printed.
   const baseAt = base == null ? -1 : lines.findIndex((l) => figure(l) === base);
-  const inFull = !pair && !ofWhich && base != null && baseAt >= 0 && !medisaves.length && !cashes.length
+  // The premium's own line naming MediSave as its payer reads as one MediSave part of the same figure ("S$180.00 per year, paid
+  // in full from MediSave"): that is this case, not a second part.
+  const inFull = !pair && !ofWhich && base != null && baseAt >= 0 && !cashes.length
+    && (!medisaves.length || (medisaves.length === 1 && medisaves[0].at === baseAt && Math.abs(medisaves[0].v - base) < 0.005))
     // On the premium's own line or the line right after it, naming no rider, other person or other plan, with no other
     // premium figure printed beside it (Critic on PR 1241: "Rider paid in full from MediSave" under the basic premium).
-    && [lines[baseAt], lines[baseAt + 1] ?? ""].some((l) => /\b(?:paid|payable|deducted)\s+(?:in\s+full\s+|fully\s+)(?:from|by|via|using)\s+(?:your\s+|the\s+[\w'’ ]{0,30}?)?medisave\b/i.test(l)
+    && [lines[baseAt], lines[baseAt + 1] ?? ""].some((l, i) => /\b(?:paid|payable|deducted|charged)\s+(?:in\s+full\s+|fully\s+|wholly\s+|entirely\s+)?(?:from|by|via|using|through|to)\s+(?:(?:your|his|her|their|the)\s+)?(?:[\w'’ ]{0,30}?['’]s?\s+)?medisave\b/i.test(l)
       && !/\b(?:may|can|could|if|when|unless|option\w*|choose|elect\w*)\b/i.test(l)
+      // Another payer or only a share: "MediSave and cash", "partly", "up to", "withdrawal limit", "balance".
+      && !/\b(?:cash|cheque|giro|card|and\/or|or|partly|partially|part|portion|balance|up\s+to|limit|limits|withdrawal|excess|top-?up|remaining|rest)\b/i.test(l)
+      // A refusal ("Not payable by MediSave", "is not allowed", "(declined)") is the reverse of MediSave paying it (Critic on #1323).
+      && !/\b(?:not|no|never|cannot|can['’]t|unable|ineligible|disallowed|allowed|declined|rejected|refused|excluded)\b/i.test(l)
+      // A condition or a time limit after the payer words ("to the extent available", "where sufficient", "for the first year")
+      // makes it a share at most. Only the words from the payer on: "S$180.00 per year, paid from MediSave" is still all of it.
+      && !/\b(?:extent|sufficient|insufficient|available|availability|where|wherever|subject|shortfall|until|only|first|years?|thereafter|initially|except|provided|pending|renewals?|this|month|request|upon|(?:in|for|during)\s+20\d\d)\b/i.test(l.slice(Math.max(0, l.search(/\b(?:paid|payable|deducted|charged)\b/i))))
+      // The line after the premium says only who pays, nothing of its own before the payer words: "Premium for MediShield Life
+      // paid by MediSave" names one component's premium, not this one (TE2 LOW on #1323).
+      && (i === 0 || !l.slice(0, Math.max(0, l.search(/\b(?:paid|payable|deducted|charged)\b/i))).replace(/\b(?:the|this|your|annual|yearly|premiums?|is|are|to|be|will)\b|[^\p{L}\p{N}]/giu, "").trim())
       && !/\b(?:riders?|spouse|husband|wife|partner|dependants?|child(?:ren)?|son|daughter|parents?|plan\s+[A-Z0-9]|supplementary|add-?on)\b/i.test(l)
       && (l === lines[baseAt] || figure(l) == null))
     && !lines.slice(Math.max(0, baseAt - 2), baseAt + 3).some((l, k) => k !== Math.min(2, baseAt) && /\bpremium\b/i.test(l) && figure(l) != null && figure(l) !== base);
