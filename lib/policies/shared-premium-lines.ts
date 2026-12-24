@@ -34,3 +34,24 @@ export function sharedWithLine(names: string[]): string | null {
   if (!names.length) return null;
   return "Includes a premium that also covers " + andList(names) + ".";
 }
+
+type OwnerLike = { id: string; display_name: string; premiums: { items: { product_name?: string | null; paidBy?: string | null }[]; oneOff: { product_name?: string | null; paidBy?: string | null }[] } };
+
+/** For a person with no premium of their own on file: the premiums listed under other people whose document prints this
+ * person as the policy owner or payer (the row's own "Policy owner: X" or "Paid by X", premium-owner.ts). Said in their
+ * block, so the one who owns or pays for a parent's policy is never told "No premium found yet. Upload…" (TE2 round 147
+ * #2). Only that printed line, matched whole, and only when one person in the family has that name: never a guess. */
+export function ownedForOthersLines(person: OwnerLike, people: OwnerLike[]): string[] {
+  if (people.filter((p) => p.display_name === person.display_name).length !== 1) return [];
+  const lines: string[] = [];
+  for (const other of people) {
+    if (other.id === person.id) continue;
+    for (const item of [...other.premiums.items, ...other.premiums.oneOff]) {
+      const payer = item.paidBy === `Paid by ${person.display_name}`;
+      if (!payer && item.paidBy !== `Policy owner: ${person.display_name}`) continue;
+      const line = `${item.product_name ?? "A policy"}: ${payer ? "paid by" : "its policy owner is"} ${person.display_name}, and its premium is counted in ${other.display_name}’s total.`;
+      if (!lines.includes(line)) lines.push(line);
+    }
+  }
+  return lines;
+}
