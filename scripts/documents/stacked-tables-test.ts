@@ -83,6 +83,14 @@ test("S15 sentences laid out in columns over one amount are still not a table", 
   const got = rows(["Monthly payouts\tYear that new payouts start\tFixed monthly payout", "Your payouts are worked out each year.\tThe year is the calendar year in which\tThe amount shown is before any bonus.", "They depend on the options you chose.\tyou reach the payout age you selected.\tIt may be lower if you withdraw early.", "Payout\t2026\t$689"]);
   assert.ok(got.every((row) => !/\|(?:Year that new payouts start|Fixed monthly payout)$/.test(row)), got.join("\n"));
 });
+test("S16 a rider sub-heading inside a plan table keeps the plans (Test engineer)", () => {
+  const got = rows(["Benefit\tPlan A\tPlan B", "Death\tS$100,000\tS$200,000", "Rider\tSum insured\tSum insured", "Critical illness\tS$50,000\tS$80,000"]);
+  assert.ok(got.includes("Critical illness|S$50,000|Plan A") && got.includes("Critical illness|S$80,000|Plan B"), got.join("\n"));
+  for (const middle of ["Description\tStandard\tEnhanced", "Item\tCovered\tCovered", "Benefit period\t365 days\t730 days", "Insured person\tAdult\tAdult and child", "Particulars of cover\tAs charged\tAs charged"]) {
+    const one = rows(["Benefit\tPlan A\tPlan B", "Death\tS$100,000\tS$200,000", middle, "Critical illness\tS$50,000\tS$80,000"]);
+    assert.ok(one.includes("Critical illness|S$50,000|Plan A") && one.includes("Critical illness|S$80,000|Plan B"), `${middle}\n${one.join("\n")}`);
+  }
+});
 test("S8 a single table reads as before", () => assert.deepEqual(rows(PLANS), PLAN_ROWS));
 
 console.log(`stacked tables: ${passed} passed, ${failed} failed`);

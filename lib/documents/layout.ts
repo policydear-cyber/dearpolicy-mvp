@@ -493,7 +493,12 @@ function headsNextTable(lines:PageLine[],head:number,at:number,header:string[]){
   const first=clean(candidate.find(Boolean)??"");
   // People or riders beside a column headed as amounts ("Rider | Annual limit | Annual premium") is a heading whatever
   // the columns hold: amounts under amounts would otherwise pass as more rows of the first table.
-  if(NEXT_TABLE_PEOPLE.test(first)&&candidate.slice(1).some(cell=>NEXT_TABLE_VALUE.test(clean(cell))))return true;
+  // Not when every other cell says the same thing across the table's own columns ("Rider | Sum insured | Sum insured"
+  // under Plan A and Plan B): that is a sub-heading inside the plan table, and its rows keep their plans (Test engineer
+  // on #1380: both riders' amounts came out under "Sum insured", with nothing to tell them apart).
+  const others=candidate.slice(1).map(clean).filter(Boolean);
+  const subHeading=candidate.length===header.length&&others.length>=2&&others.every(cell=>cell.toLowerCase()===others[0].toLowerCase());
+  if(NEXT_TABLE_PEOPLE.test(first)&&!subHeading&&candidate.slice(1).some(cell=>NEXT_TABLE_VALUE.test(clean(cell))))return true;
   if(!NEXT_TABLE_NAMES.test(first))return false;
   const above=Array.from({length:at-head-1},(_,k)=>cellsOf(head+1+k));
   const kind=(rows:string[][],col:number)=>{
