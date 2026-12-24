@@ -200,6 +200,13 @@ for (const [k, label] of ["Death benefit (any cause)", "Accidental death (public
   test(`P23.${k + 1} a bracket or a plan word in a cover's name is not a unit: ${label}`, () => shown(under(H, "Benefit\tAmount", `${label}\t120,000`, "S$120,000"), "S$120,000"));
 for (const [k, [row, amount]] of [["Benefit (days)\t1,090", "S$1,090"], ["Benefit (% of sum)\t1,050", "S$1,050"], ["Cover level\t1,200", "S$1,200"], ["Ward class 2\t1,200", "S$1,200"], ["Level of cover\t1,200", "S$1,200"]].entries())
   test(`N59.${k + 1} a unit in a label's bracket, or a level or class at its end: ${row.replace("\t", " | ")}`, () => hidden(under(H, "Benefit\tAmount", row, amount)));
+for (const [k, [row, amount]] of [["Overseas limit (RM)\t5,000", "S$5,000"], ["Overseas limit (Malaysia, RM)\t5,000", "S$5,000"], ["Overseas limit (JPY)\t5,000", "S$5,000"], ["Overseas limit (Rp)\t5,000", "S$5,000"],
+  ["Benefit (x salary)\t3", "S$3"], ["Benefit (multiple)\t3", "S$3"], ["Benefit (mths)\t24", "S$24"], ["Benefit (wks)\t52", "S$52"], ["Benefit (pct)\t50", "S$50"], ["Limit (kg)\t20", "S$20"], ["Limit (000)\t250", "S$250"],
+  ["Benefit (x salary)\t3,000", "S$3,000"], ["Limit (000)\t2,500", "S$2,500"], ["Term benefit\t20", "S$20"], ["Level 3 benefit\t3", "S$3"], ["Option benefit\t3", "S$3"]].entries())
+  test(`N60.${k + 1} a code, a sign or a unit in a label's bracket, or a tiny figure beside a term or a level: ${row.replace("\t", " | ")}`, () => hidden(under(H, "Benefit\tAmount", row, amount)));
+test("N61 another currency's code in a bracket elsewhere on the page", () =>
+  hidden(ask("Mira Castell", [J, H, "Benefit\tAmount", "Overseas limit (RM)\t5,000", "Death benefit\t120,000"], "Death benefit\t120,000", "S$120,000")));
+test("P24 the table's own currency in a label's bracket", () => shown(under(H, "Benefit\tAmount", "Overseas limit (S$)\t5,000", "S$5,000"), "S$5,000"));
 test("P21 a deductible or an excess is a sum of money", () => {
   shown(under(H, "Benefit\tAmount", "Deductible\t500", "S$500"), "S$500");
   shown(under(H, "Benefit\tAmount", "Policy excess\t250", "S$250"), "S$250");

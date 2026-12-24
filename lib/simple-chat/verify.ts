@@ -360,6 +360,15 @@ const saidMoneyHead = (text: string) => SAID_MONEY_HEAD.test(text.split(/[,;:(\[
 const SAID_COUNT_WORD = /%|\b(?:rates?|units?|points?|percent(?:age)?|per\s+cent|ages?|years?|yrs?|days?|nights?|months?|weeks?|hours?|hrs?|visits?|sessions?|times?|number|nos?\.?|count|dates?|expir\w*|ends?|start|until|duration|period|quantity|qty|stay|trips|weight|claims|co-?insurance|cooling-off|term(?!\s+(?:life|assurance|insurance|care|rider|benefit)))\b/i;
 /** In a column heading any bracket names a unit too ("Limit (days)", "Benefit (weeks)"); in a row label a bracket is
  * part of the cover's name ("Death benefit (any cause)"). */
+/** A bracket in a row label that is part of the cover's name: the table's own currency, or plain lower-case words
+ * ("(any cause)", "(public transport)", "(accident)"). A code, a sign, a digit or a short token in a bracket may be
+ * another currency or a unit ("(RM)", "(JPY)", "(mths)", "(kg)", "(x salary)", "(000)"), and the row is not priced. */
+const saidLabelBracketsPlain = (label: string) => [...label.matchAll(/\(([^)]*)\)?/g)].every((m) => {
+  const inside = m[1].trim();
+  if (/^(?:S\$|SGD)$/.test(inside)) return true;
+  const words = inside.split(/\s+/);
+  return m[0].endsWith(")") && words.every((w) => /^[a-z]+(?:-[a-z]+)*,?$/.test(w) && !/^(?:x|multiple|multiples|salary|pct|percent)$/.test(w.replace(",", ""))) && (words.length > 1 || inside.length >= 6);
+});
 const SAID_NOT_MONEY_COLUMN = new RegExp(String.raw`\((?!S\$\)|SGD\))[^)]*\)|${SAID_COUNT_WORD.source}`, "i");
 /** How often a sum applies, which is not what the column counts ("Limit per policy year", "Amount per night", "Long-term limit"). */
 const SAID_APPLIES = /\b(?:per|each|every|a|any\s+one)\s+(?:\w+\s+){0,2}?(?:year|day|night|week|month|visit|period(?:\s+of\s+insurance)?|annum|accident|person|disability|claim|event|admission|illness|injury|life)\b|\b(?:long|short)-term\b/gi;
@@ -373,7 +382,7 @@ function saidLabelPrices(label: string, cells: string[], plans: number): boolean
   // A word of count, time, share or rate anywhere in the label means its figure is not priced, whatever money word is
   // beside it ("Benefit days", "Days of benefit", "Benefit (days)", "Time limit", "Lump sum at age 18"); only how often a
   // sum applies is set aside first ("per policy year", "each accident").
-  if (SAID_NEVER_MONEY_LABEL.test(label) || SAID_COUNT_WORD.test(label.replace(SAID_APPLIES, " "))) return false;
+  if (SAID_NEVER_MONEY_LABEL.test(label) || SAID_COUNT_WORD.test(label.replace(SAID_APPLIES, " ")) || !saidLabelBracketsPlain(label)) return false;
   // A figure printed with a leading zero is a code ("048,583").
   if (cells.some((c) => /^\s*0\d/.test(c))) return false;
   const values = cells.flatMap((c) => numbersIn(c).slice(0, 1));
@@ -384,8 +393,9 @@ function saidLabelPrices(label: string, cells: string[], plans: number): boolean
   // Under 100, only a label headed by a sum's own name is money ("Ambulance fees	50"): a limit may be a limit of
   // hours, days or kilograms ("Delay limit	6").
   const tiny = values.some((v) => v < 100);
-  return (saidMoneyHead(label) && (!tiny || !/\b(?:limits?|cover(?:age)?|insured|assured|pays?|paid)$/i.test(label.trim()))) || (!year && (!small || plans > 1));
+  return (saidMoneyHead(label) && (!tiny || !(/\b(?:limits?|cover(?:age)?|insured|assured|pays?|paid)$/i.test(label.trim()) || /\d|\b(?:term|level|option|inflation)\b/i.test(label)))) || (!year && (!small || plans > 1));
 }
+const SAID_OTHER_CODE = /\((?:[^()\n]*[\s,])?(?:RM|Rp|MYR|USD|JPY|THB|IDR|HKD|AUD|EUR|GBP|CNY|RMB|INR|PHP|VND|KRW|TWD|NZD|CAD|CHF)\)/;
 function saidCurrencyTable(pageText: string, offset: number): { code: string; plans: number } | null {
   const lines = (pageText ?? "").slice(0, offset).split("\n");
   lines.pop();
@@ -433,7 +443,9 @@ function saidCurrencyTable(pageText: string, offset: number): { code: string; pl
   }
   // A bracket the words opened and never closed is not a heading read whole; a scale anywhere on the page (a footnote
   // under the table, "* Figures are in thousands") means its plain figures may not be whole amounts.
-  if (!table || table.open || SAID_SCALE.test(pageText)) return null;
+  // Nor when a bracket anywhere on the page names another currency by its code ("Overseas limit (RM)"), which the page's
+  // own currency test reads only beside a figure.
+  if (!table || table.open || SAID_SCALE.test(pageText) || SAID_OTHER_CODE.test(pageText)) return null;
   return pageCurrency(`${pageText}\nCurrency\t: ${table.code}`) === table.code ? { code: table.code, plans: table.plans } : null;
 }
 /** A figure printed without a sign but written as an amount: grouped thousands ("300,000.00", "1,000") or two decimals
