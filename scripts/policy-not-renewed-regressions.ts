@@ -358,6 +358,42 @@ async function main() {
       await pool.query(`DELETE FROM policies WHERE id=$1`, [letter]);
     }
   });
+  await test("E2c the insurer's separate lapse notice ends the policy: Home and Premiums leave it out, said as lapsed; a later reinstatement letter undoes it (TE2 round 144)", async () => {
+    asUser(ownerA);
+    const notice = id("f9900000", 93), back = id("f9900000", 94);
+    const mk = async (docId: string, role: string, text: string) => {
+      await pool.query(`INSERT INTO policies(id,account_id,family_member_id,policy_number,insurer,processing_status,original_filename,storage_key,file_hash,quarantine_status,document_role)
+        VALUES($1,$2,$3,'BW-2002','Bluewater General','ready','Letter.pdf','k',$4,'scan_clean',$5)`, [docId, A, jane, "sha256:" + docId, role]);
+      await pool.query(`INSERT INTO policy_members(policy_id,family_member_id,account_id) VALUES($1,$2,$3)`, [docId, jane, A]);
+      await pool.query(`INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)`, [A, docId, text]);
+    };
+    const drop = async (docId: string) => { for (const t of ["policy_pages", "policy_members"]) await pool.query(`DELETE FROM ${t} WHERE policy_id=$1`, [docId]); await pool.query(`DELETE FROM policies WHERE id=$1`, [docId]); };
+    assert.equal(byName((await dates(A, jane)).policies, "Bluewater Term Life")?.state, "until", "before the notice: in force to 2061");
+    await mk(notice, "other", "Bluewater General\nNOTICE OF LAPSE\nPolicy Number: BW-2002\nDear Jane Doe,\nYour policy lapsed on 15 August 2026 because the premium was not paid.\nYou may apply to reinstate it within 3 years.");
+    const rec = await pool.query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,period_start)
+      VALUES($1,$2,$3,'Bluewater General','Bluewater Term Life','BW-2002',980,'SGD','annual','2025-06-30') RETURNING id`, [A, life, jane]);
+    try {
+      const after = byName((await dates(A, jane)).policies, "Bluewater Term Life") as unknown as { state: string; endedPrinted?: { sentences: string[]; cancelled?: boolean; lapsed?: boolean } };
+      assert.equal(after.state, "ended", JSON.stringify(after));
+      assert.deepEqual([after.endedPrinted?.lapsed, after.endedPrinted?.sentences], [true, ["Your policy lapsed on 15 August 2026 because the premium was not paid."]]);
+      const { notRenewedDocumentIds } = await import("@/lib/policies/policy-dates-load");
+      assert.ok((await notRenewedDocumentIds(A, jane)).has(life), "Home's cover lines leave it out");
+      const { summarisePremiums } = await import("@/lib/policies/premium-summary");
+      const who = { id: jane, display_name: "Jane Doe", preferred_name: null, relationship: "self" };
+      const s = await summarisePremiums(A, who, undefined, {});
+      assert.ok(!s.items.some((i) => i.product_name === "Bluewater Term Life"), JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
+      assert.match(JSON.stringify(s), /Bluewater Term Life[^"]*the insurer's notice says it lapsed/, JSON.stringify(s));
+      // A later letter saying it was reinstated on or after the lapse undoes the notice: in force and counted again.
+      await mk(back, "insurer_letter", "Bluewater General\nDear Jane Doe,\nPolicy Number: BW-2002\nWe are pleased to confirm that your policy has been reinstated with effect from 1 September 2026.");
+      assert.equal(byName((await dates(A, jane)).policies, "Bluewater Term Life")?.state, "until", "reinstated: in force again");
+      assert.ok(!(await notRenewedDocumentIds(A, jane)).has(life));
+      const s2 = await summarisePremiums(A, who, undefined, {});
+      assert.ok(s2.items.some((i) => i.product_name === "Bluewater Term Life"), "counted again: " + JSON.stringify(s2.items.map((i) => i.product_name)));
+    } finally {
+      await pool.query(`DELETE FROM premium_records WHERE id=$1`, [(rec.rows[0] as { id: string }).id]);
+      await drop(notice); await drop(back);
+    }
+  });
   await test("E3 the same cancelled sentence on a policy wording (not a letter) leaves the in-force policy as it is (Critic, PR 1311)", async () => {
     asUser(ownerA);
     const wording = id("f9900000", 92);

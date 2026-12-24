@@ -7,6 +7,7 @@ import { loadPolicyInventory } from "@/lib/policies/inventory";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
+import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { namesToldApart } from "@/lib/policies/same-name";
 import type { PersonCover, TableRow } from "@/lib/benefit-table/assemble";
 import { printedLifetimeTerm, printedYearlyRenewal } from "@/lib/policies/lifetime-term";
@@ -98,6 +99,8 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
   // file, and its premium must not count while its schedule is read (TE2 on PR 1351).
   const passed = dated.filter((p) => !p.severalPolicies && p.state !== "ended");
   const endPassed = (p: (typeof dated)[number]) => p.state === "renewal_due" || p.state === "not_renewed";
+  const numbersOf = (c: (typeof contracts)[number] | undefined) => new Set((c?.documents ?? []).map((d) => normalizedIdentifier(d.policy_number)).filter((n): n is string => !!n && n.length >= 5));
+  const allNumbers = contracts.map(numbersOf);
   if (passed.length) {
     const rows = (await query<{ id: string; policy_number: string | null; document_role: string | null; page_number: number; text: string }>(
       `SELECT d.id::text AS id,d.policy_number,d.document_role,pg.page_number,pg.text FROM policies d JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
@@ -105,8 +108,6 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
           AND (d.family_member_id=$2 OR EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=d.id AND pm.account_id=d.account_id AND pm.family_member_id=$2))
           AND d.id IN (SELECT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* $3)
         ORDER BY d.id,pg.page_number`, [accountId, member.id, PRINTED_END_SQL]).catch(() => ({ rows: [] as { id: string; policy_number: string | null; document_role: string | null; page_number: number; text: string }[] }))).rows;
-    const numbersOf = (c: (typeof contracts)[number] | undefined) => new Set((c?.documents ?? []).map((d) => normalizedIdentifier(d.policy_number)).filter((n): n is string => !!n && n.length >= 5));
-    const allNumbers = contracts.map(numbersOf);
     for (const p of passed) {
       const own = numbersOf(contracts.find((c) => c.id === contractKeys.get(p.key)));
       const ids = [...new Set(rows.map((r) => r.id))].filter((id) => {
@@ -124,6 +125,23 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
         p.state = "ended"; p.endedPrinted = { ...end, documentId: id };
         break;
       }
+    }
+  }
+  // The insurer's own notice that the policy lapsed or was terminated (a separate letter, standing: no later paper says it
+  // was reinstated) ends it too, whatever end date its schedule prints: a lapsed policy is no current cover and no current
+  // cost (TE2 round 144: the premium kept counting and the tile said "Covered"). Only a notice printing the number of one
+  // policy of this person, and no other's; the notice proves only the lapse it prints.
+  const open = dated.filter((p) => !p.severalPolicies && p.state !== "ended");
+  if (open.length && await lapseNoticeOnFile(accountId, member.id)) {
+    for (const n of await lapseNoticesFor(accountId, member.id).catch(() => [])) {
+      const num = normalizedIdentifier(n.policy_number);
+      // Its own sentence is quoted on Home: with none found, nothing is ended.
+      if (!n.sentence) continue;
+      if (!num || num.length < 5 || allNumbers.filter((set) => set.has(num)).length !== 1) continue;
+      const hit = open.filter((p) => p.state !== "ended" && numbersOf(contracts.find((x) => x.id === contractKeys.get(p.key))).has(num));
+      if (hit.length !== 1) continue;
+      hit[0].state = "ended";
+      hit[0].endedPrinted = { sentences: [n.sentence], matured: false, cancelled: true, ...(n.kind === "surrendered" ? { surrendered: true } : n.kind ? {} : { lapsed: true }), documentId: n.id };
     }
   }
   const policies = dated.filter((p) => !stillBeingRead(p, waiting));
@@ -206,13 +224,14 @@ export async function notRenewedDocumentIds(accountId: string, memberId: string)
 }
 /** notRenewedDocumentIds, and which of those documents belong to a policy the insurer printed was cancelled: Premiums
  * says why its premium is left out, never "no premium could be confirmed" (TE2 on PR 1311). */
-export async function endedDocuments(accountId: string, memberId: string): Promise<{ ids: Set<string>; cancelled: Set<string>; surrendered?: Set<string> }> {
-  if (!(await notRenewedRows(accountId, [memberId])).length && !(await printedEndOnFile(accountId, memberId))) return { ids: new Set(), cancelled: new Set() };
+export async function endedDocuments(accountId: string, memberId: string): Promise<{ ids: Set<string>; cancelled: Set<string>; surrendered?: Set<string>; lapsed?: Set<string> }> {
+  if (!(await notRenewedRows(accountId, [memberId])).length && !(await printedEndOnFile(accountId, memberId)) && !(await lapseNoticeOnFile(accountId, memberId))) return { ids: new Set(), cancelled: new Set() };
   const { policies } = await loadPolicyDates(accountId, memberId);
   const gone = policies.filter((p) => p.state === "not_renewed" || p.state === "ended");
-  // A surrender is said as one (TE2 round 144), a cancellation as one.
-  const printed = (surrendered: boolean) => new Set(gone.filter((p) => p.state === "ended" && p.endedPrinted?.cancelled && !!p.endedPrinted.surrendered === surrendered).flatMap((p) => p.documentIds));
-  return { ids: new Set(gone.flatMap((p) => p.documentIds)), cancelled: printed(false), surrendered: printed(true) };
+  // A surrender is said as one (TE2 round 144), a lapse notice as one, a cancellation as one.
+  const printed = (kind: "cancelled" | "surrendered" | "lapsed") => new Set(gone.filter((p) => p.state === "ended" && p.endedPrinted?.cancelled
+    && (p.endedPrinted.surrendered ? "surrendered" : p.endedPrinted.lapsed ? "lapsed" : "cancelled") === kind).flatMap((p) => p.documentIds));
+  return { ids: new Set(gone.flatMap((p) => p.documentIds)), cancelled: printed("cancelled"), surrendered: printed("surrendered"), lapsed: printed("lapsed") };
 }
 /** The household's people with a document whose page may say a policy ended or matured (printedPolicyEnd decides): one
  * read for the household, so Premiums reads further only for them (r10 query budget). */
@@ -222,8 +241,19 @@ export async function printedEndMembers(accountId: string): Promise<Set<string>>
          UNION SELECT pm.policy_id,pm.family_member_id::text FROM policy_members pm WHERE pm.account_id=$1) x
        JOIN policies d ON d.id=x.id AND d.account_id=$1
       WHERE ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL
-        AND EXISTS (SELECT 1 FROM policy_pages pg WHERE pg.policy_id=d.id AND pg.account_id=d.account_id AND pg.text ~* $2)`, [accountId, PRINTED_END_SQL]);
+        AND EXISTS (SELECT 1 FROM policy_pages pg WHERE pg.policy_id=d.id AND pg.account_id=d.account_id
+              AND (pg.text ~* $2 OR (d.document_role IN ('other','insurer_letter') AND pg.page_number<=3 AND pg.text ~* $3)))`, [accountId, PRINTED_END_SQL, LAPSE_NOTICE_SQL]);
   return new Set(r.rows.map((x) => x.m).filter(Boolean));
+}
+/** For SQL: a notice or letter worth reading with lapseNoticeOf (a cheap first pass; the rule decides). */
+const LAPSE_NOTICE_SQL = "laps|terminated|surrendered|cancell?ed";
+/** Whether the person has a notice or an insurer's letter that may say a policy lapsed or was terminated. */
+async function lapseNoticeOnFile(accountId: string, memberId: string): Promise<boolean> {
+  const r = await query<{ x: number }>(
+    `SELECT 1 AS x FROM policies d WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL AND d.document_role IN ('other','insurer_letter')
+        AND EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=d.id AND pm.account_id=d.account_id AND pm.family_member_id=$2 AND pm.source<>'scheme_reference_match')
+        AND EXISTS (SELECT 1 FROM policy_pages pg WHERE pg.policy_id=d.id AND pg.account_id=d.account_id AND pg.page_number<=3 AND pg.text ~* $3) LIMIT 1`, [accountId, memberId, LAPSE_NOTICE_SQL]).catch(() => ({ rows: [] as { x: number }[] }));
+  return r.rows.length > 0;
 }
 /** Whether any of the person's documents has a page that may say a policy ended or matured (printedPolicyEnd decides). */
 async function printedEndOnFile(accountId: string, memberId: string): Promise<boolean> {

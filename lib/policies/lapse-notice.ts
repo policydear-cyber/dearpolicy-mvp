@@ -96,6 +96,14 @@ export function reinstatedSince(pages: { page: number; text: string }[], lapsed:
   }));
 }
 
+/** The notice's own sentence saying the policy lapsed or ended on the date it prints, to quote on Home's policy row; null
+ * when no one sentence of at most 240 characters holds both. Pure. */
+export function lapseNoticeSentence(pages: { page: number; text: string }[], printed: string): string | null {
+  const on = printed.replace(/\s+/g, " ").trim();
+  const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim());
+  return sentences.find((x) => x.length <= 240 && x.includes(on) && /\b(?:lapsed|terminated|surrendered|cancell?ed)\b/i.test(x) && /\b(?:policy|plan|contract|cover(?:age)?|status)\b/i.test(x)) ?? null;
+}
+
 import type { LapseNotice, LapseNoticeDoc } from "@/lib/policies/lapse-notice-line";
 export type { LapseNotice, LapseNoticeDoc };
 
@@ -113,7 +121,10 @@ export async function lapseNoticesFor(accountId: string, familyMemberId: string)
     [accountId, docs.rows.map((d) => d.id)]);
   const notices = docs.rows.flatMap((d) => {
     const notice = lapseNoticeOf(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text ?? "" })));
-    return notice ? [{ ...d, ...notice }] : [];
+    if (!notice) return [];
+    const mine = pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text ?? "" }));
+    const sentence = lapseNoticeSentence(mine, notice.printed);
+    return [{ ...d, ...notice, ...(sentence ? { sentence } : {}) }];
   });
   // A later paper of theirs for the same policy (its printed number, and its insurer when both print one) that says it was
   // reinstated undoes the notice, whatever role it was read as (TE2 round 139 #2: a "Confirmation of Reinstatement" stored

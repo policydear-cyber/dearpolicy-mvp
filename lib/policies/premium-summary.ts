@@ -551,7 +551,7 @@ function samePolicy(a: PolicyHint, b: PolicyHint): "same" | "maybe" | "different
  * premium is already counted, two documents give it a premium, or how often or in what currency it is paid is not plain. */
 /** What a left-out premium's document does not say, when it is exactly one thing. */
 export type Unsaid = "frequency" | "currency";
-export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" | "two_documents" | "unclear" | "unread" | "unread_old" | "employer_paid" | "lapsed" | "paid_up" | "premium_age" | "cancelled" | "surrendered";
+export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" | "two_documents" | "unclear" | "unread" | "unread_old" | "employer_paid" | "lapsed" | "paid_up" | "premium_age" | "cancelled" | "surrendered" | "lapse_notice";
   /** With employer_paid: who the document prints pays ("school"); "employer" when not given. */
   payer?: string };
 
@@ -565,7 +565,7 @@ export const firstFourAndMore = (parts: string[]) => parts.length > 4
 /** A cover left out of a total that still leaves it whole: a lapsed policy is no longer paid, and one the employer pays is
  * never paid by the household, so neither makes the total "so far" (TE2 #984 LOW). */
 export function leftOutKeepsTotal(why: TableLeftOut["why"]): boolean {
-  return why === "lapsed" || why === "employer_paid" || why === "paid_up" || why === "premium_age" || why === "cancelled" || why === "surrendered";
+  return why === "lapsed" || why === "employer_paid" || why === "paid_up" || why === "premium_age" || why === "cancelled" || why === "surrendered" || why === "lapse_notice";
 }
 
 /** "The employer pays the premium for <name>, as its document prints.": a person whose only premiums are paid by an
@@ -597,6 +597,7 @@ export function tableLeftOutNote(tableLeftOut: TableLeftOut[], unsaid: Map<strin
     premium_age: ["its premiums stopped at the age its document prints", "their premiums stopped at the ages their documents print"],
     cancelled: ["the insurer's letter says it was cancelled", "the insurer's letters say they were cancelled"],
     surrendered: ["the insurer's letter says it was surrendered", "the insurer's letters say they were surrendered"],
+    lapse_notice: ["the insurer's notice says it lapsed", "the insurer's notices say they lapsed"],
     unread_old: ["no premium could be read from its documents, which may not show the policy as it is now", "no premium could be read from their documents, which may not show the policies as they are now"],
   };
   const POINTS_WHY: [string, string] = ["its document prints its cost in points, not money", "their documents print their costs in points, not money"];
@@ -1153,6 +1154,8 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const cancelledNames = endedNames(ended.cancelled);
   // ... and a surrendered one with that reason (TE2 round 144 A2).
   const surrenderedNames = endedNames(("surrendered" in ended ? ended.surrendered : undefined) ?? new Set<string>());
+  // ... and one the insurer's own notice says lapsed (a separate letter; TE2 round 144).
+  const lapseNoticeNames = endedNames(("lapsed" in ended ? ended.lapsed : undefined) ?? new Set<string>());
   if (endedIds.size) r.rows = r.rows.filter((row) => !inDocs(row, endedIds));
   // A premium printed with a bare "$" or no currency is read in the household's own currency, by the same page rule
   // Coverage uses (DC 22 Nov; TE2 round 37 #2: Coverage showed "Premium USD 85 monthly" while Premiums said "currency
@@ -1226,6 +1229,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   for (const name of new Set(lapsedRows.map((row) => row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy")))) if (!tableLeftOut.some((x) => x.name === name)) tableLeftOut.push({ name, why: "lapsed" });
   for (const name of cancelledNames) if (!tableLeftOut.some((x) => x.name === name)) tableLeftOut.push({ name, why: "cancelled" });
   for (const name of surrenderedNames) if (!tableLeftOut.some((x) => x.name === name)) tableLeftOut.push({ name, why: "surrendered" });
+  for (const name of lapseNoticeNames) if (!tableLeftOut.some((x) => x.name === name)) tableLeftOut.push({ name, why: "lapse_notice" });
   // A premium of a policy whose own document prints it paid up ("Policy is now fully paid-up; no further premiums are
   // due") is no current cost: left out and said to be (TE2 round 89 #1), read from the record's document and the policy's.
   const paidUpDocs = await paidUpRecordDocuments(accountId, r.rows.filter((row) => !lapsedRows.includes(row)), memo);

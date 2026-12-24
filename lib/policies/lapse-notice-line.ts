@@ -1,6 +1,7 @@
 /** Home's words for an insurer's lapse notice (lib/policies/lapse-notice.ts). Pure, safe for the browser. */
 /** kind: how the policy ended, as printed; a lapse when absent. */
-export type LapseNotice = { printed: string; mayReinstate: boolean; kind?: "terminated" | "surrendered" | "cancelled" };
+/** sentence: the notice's own sentence saying so, when one is found. */
+export type LapseNotice = { printed: string; mayReinstate: boolean; kind?: "terminated" | "surrendered" | "cancelled"; sentence?: string };
 export type LapseNoticeDoc = { id: string; product_name: string | null; original_filename: string | null; insurer: string | null; document_role: string | null; policy_number: string | null } & LapseNotice;
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
