@@ -9,8 +9,10 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
 
-/** "You may apply to reinstate it", "can be reinstated", "apply for reinstatement": the notice says a way back exists. */
-const MAY_REINSTATE = /\b(?:may|can|could)\s+(?:(?:still\s+)?(?:apply|ask)\s+(?:to|for)\s+)?(?:reinstate\w*|revive|revival)\b|\b(?:may|can|could)\s+be\s+(?:reinstated|revived)\b|\bapply\s+(?:to\s+reinstate|for\s+(?:its\s+|the\s+)?reinstatement)\b/i;
+/** "You may apply to reinstate it", "can be reinstated", "apply for reinstatement", "Reinstatement may be possible within 2
+ * years", a sentence opening "To reinstate, …" (TE2 round 135 #1): the notice says a way back exists. Never "Reinstatement
+ * is not available". */
+const MAY_REINSTATE = /\b(?:may|can|could)\s+(?:(?:still\s+)?(?:apply|ask)\s+(?:to|for)\s+)?(?:reinstate\w*|revive|revival)\b|\b(?:may|can|could)\s+be\s+(?:reinstated|revived)\b|\bapply\s+(?:to\s+reinstate|for\s+(?:its\s+|the\s+)?reinstatement)\b|\breinstatement\s+(?:may\s+(?:still\s+)?be|is|will\s+be)\s+(?:possible|available)\b|(?:^|[.!?]\s+)to\s+reinstate\b/i;
 
 /** A printed date: "15 August 2026", "15 Aug 2026", "August 15, 2026", "15/08/2026". */
 const DATE = String.raw`(\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`;
