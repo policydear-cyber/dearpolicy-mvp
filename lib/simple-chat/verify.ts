@@ -322,6 +322,38 @@ function moneyTable(pageText: string, offset: number): { perVisit: boolean; plan
   });
   return table;
 }
+/** The table a row sits in when a line above it says in words which currency its figures are in ("SCHEDULE OF BENEFITS
+ * (amounts in S$, for each insured person)", "Amounts are in Singapore dollars."): the benefit table reads the same words
+ * (check.ts declaredCurrency), so a plan table of plain figures that Coverage shows in that currency is not left out of an
+ * answer as "not printed". Held to the same tests as a declared page (pageCurrency: no other currency anywhere on the
+ * page, no "unless otherwise stated"), and to the table itself: the words are on a line above the row, never a cell of a
+ * column heading, and nothing between them ends the table (a unit heading such as "(Days)" or "(%)", or a line of prose
+ * that is not a table row). `plans` is how many plan columns the table's heading row names, when every value column is a
+ * plan ("Plan A	Plan B	Child Plan"); 0 otherwise, so a count beside a limit is never read as money (R72-1). */
+const SAID_CURRENCY = new RegExp(String.raw`\b(?:amounts?|figures?|limits?|sums?)\b[^.\n\t]{0,40}?\b(?:are\s+|shown\s+|stated\s+|expressed\s+|quoted\s+)*in\s+(?:${CURRENCY_NAMES.map(([code, name, sign]) => `(?<${code}>${name}${sign ? `|${sign}` : ""})`).join("|")})(?![A-Za-z])`, "i");
+function saidCurrencyTable(pageText: string, offset: number): { code: string; plans: number } | null {
+  const lines = (pageText ?? "").slice(0, offset).split("\n");
+  lines.pop();
+  let table: { code: string; plans: number; headed: boolean } | null = null;
+  for (const l of lines) {
+    const tabbed = l.includes("\t");
+    const m = tabbed ? null : SAID_CURRENCY.exec(l);
+    if (m && !/\b(?:unless|otherwise|except)\b/i.test(l.slice(m.index, m.index + m[0].length + 60))) {
+      const code = Object.entries(m.groups ?? {}).find(([, v]) => v != null)?.[0];
+      table = code ? { code, plans: 0, headed: false } : null;
+      continue;
+    }
+    if (!table) continue;
+    if (/^[ \t]*\([^)]{1,15}\)[ \t]*$/.test(l) || /\((?:days?|%|months?|years?|weeks?|times|visits?|sessions?)\)/i.test(l) || (!tabbed && (l.trim().length > 90 || /[.:]\s*$/.test(l)))) { table = null; continue; }
+    // The first row of cells under the words is the table's heading row.
+    if (tabbed && !table.headed) {
+      const cells = l.split("\t").slice(1).map((c) => c.trim()).filter(Boolean);
+      table = { ...table, headed: true, plans: cells.length > 1 && cells.every((c) => /\bplan\b/i.test(c) && !/\d{2}/.test(c)) ? cells.length : 0 };
+    }
+  }
+  if (!table) return null;
+  return pageCurrency(`${pageText}\nCurrency\t: ${table.code}`) === table.code ? { code: table.code, plans: table.plans } : null;
+}
 /** A figure printed without a sign but written as an amount: grouped thousands ("300,000.00", "1,000") or two decimals
  * ("470.85"). A count, a code or a percentage never is. */
 const PLAIN_AMOUNT = /(?<![\d.,$\w])(\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d+\.\d{2})(?![\d%]|\.\d|\s?%|\s?per\s?cent)/g;
@@ -1739,9 +1771,11 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
   // that declares one currency for all its figures (a policy schedule) gives that currency to a figure written as an amount.
   if (!moneyFiguresIn(found.excerpt).some((f) => sameValue(f.value, value))) {
     const pageText = doc.pages.find((p) => p.page === found.page)?.text ?? "";
-    const table = tableCurrency(pageText, found.offset);
+    const signTable = tableCurrency(pageText, found.offset);
+    const said = signTable ? null : saidCurrencyTable(pageText, found.offset);
+    const table = signTable ?? said?.code ?? null;
     const declared = pageCurrency(pageText) ?? table;
-    const columns = table ? moneyTable(pageText, found.offset)!.plans : 0;
+    const columns = signTable ? moneyTable(pageText, found.offset)!.plans : said?.plans ?? 0;
     const signed = figures[0]?.currency;
     // Under a table's own currency heading, a whole figure alone in a value cell ("...for Illness	100") is an amount too.
     const rows = pageText.slice(rowLine(pageText, found.offset).start).split("\n").slice(0, found.excerpt.split("\n").length).join("\n");
@@ -1752,6 +1786,12 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
       return own.length === 1 || (columns > 1 && own.length === columns) ? own : [];
     }) : [];
     const inQuote = (v: number) => numbersIn(found.excerpt).some((n) => sameValue(n, v));
+    // Under a currency said in words, the row itself must price its figure: one figure on the row, or one under each plan
+    // column. A second figure under any other heading ("Limit	Points") may be a count, so nothing on that row is money.
+    const saidRowPriced = !said || rows.split("\n").every((line) => {
+      const figures = line.includes("\t") ? line.split("\t").slice(1).filter((c) => /\d/.test(c)).length : numbersIn(line).length;
+      return figures <= 1 || (said.plans > 1 && figures === said.plans);
+    });
     // A document that prints no currency anywhere (a schedule of plain figures, no sign, code or currency field on any page):
     // a printed amount is still the document's amount, shown as printed with its currency said to be not stated, never
     // given a currency and never dropped as "not printed" (live 13 Nov: a TPD answer left out two printed sums, S$100,000
@@ -1766,7 +1806,7 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
     // blocks it), and only when the amount given is in that currency. Home and Coverage show the same figure in it (live
     // f954eb2: PW9 and EJ7 cards said "Currency not stated" in chat while Home showed S$).
     const ownCurrency = !declared && amountShaped && (!signed || signed === "$" || signed === household.currency) ? householdCurrencyFor(household, doc, found.page, value, st.person ?? null) : null;
-    if (!(declared || ownCurrency || noCurrencyAnywhere) || !(plainAmountsIn(found.excerpt).some((v) => sameValue(v, value)) || cells.some((v) => sameValue(v, value) && inQuote(v))) || (declared && signed && signed !== "$" && signed !== declared)) return { ok: false, why: "the amount is not printed with its currency in the quoted words" };
+    if (!(declared || ownCurrency || noCurrencyAnywhere) || !saidRowPriced || !(plainAmountsIn(found.excerpt).some((v) => sameValue(v, value)) || cells.some((v) => sameValue(v, value) && inQuote(v))) || (declared && signed && signed !== "$" && signed !== declared)) return { ok: false, why: "the amount is not printed with its currency in the quoted words" };
     const at = [...found.excerpt.matchAll(PLAIN_AMOUNT)].find((m) => sameValue(Number(m[1].replace(/,/g, "")), value)) ?? [...found.excerpt.matchAll(/(?<![\d.,])\d[\d,]*(?:\.\d+)?(?![\d.,]*\d)/g)].find((m) => sameValue(Number(m[0].replace(/,/g, "")), value));
     // A figure whose row names a count or a rate is not money, whatever the page's currency (R59-6).
     const label = at ? found.excerpt.slice(Math.max(0, found.excerpt.lastIndexOf("\n", at.index) + 1), at.index) : "";
