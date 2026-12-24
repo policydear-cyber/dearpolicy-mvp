@@ -29,3 +29,10 @@ export function readingDatesLine(name: string, count: number): string {
   return count === 1 ? `${name}’s policy is still being read. Its dates show here once it is read.`
     : `${name}’s ${count} policies are still being read. Their dates show here once they are read.`;
 }
+
+/** Life stages' line when some of a person's policies are shown or named and others are still being read: the page is not
+ * the whole picture yet (TE2 round 147 #4). Pure. */
+export function moreBeingReadLine(name: string, count: number): string {
+  return count === 1 ? `Another policy of ${name}’s is still being read. Its dates show here once it is read.`
+    : `${count} more of ${name}’s policies are still being read. Their dates show here once they are read.`;
+}
