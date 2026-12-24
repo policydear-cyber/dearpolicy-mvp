@@ -48,5 +48,8 @@ t("Home: a nameless locked PDF on another person's Home says whom it was uploade
   assert.equal(uploadedForName({ upload_choice: "j1", linked_people: [{ id: "m1" }] }, fam), null, "linked: the choice is not used");
   assert.equal(uploadedForName({ upload_choice: "gone" }, fam), null);
   assert.match(att, /`One PDF\$\{lockedFor \? ` uploaded for \$\{lockedFor\}` : ""\} needs its password`/);
+  // TE2 round 128 #4: a nameless document that couldn't be read says whom it was uploaded for too, not "your documents".
+  assert.match(att, /const failedFor = failed\.length === 1 \? uploadedForName\(failed\[0\], family\) : null;/);
+  assert.match(att, /failedFor \? `One document uploaded for \$\{failedFor\} couldn’t be read` : `One of \$\{canManage/);
 });
 console.log(`uploaded for: ${passed} passed`);
