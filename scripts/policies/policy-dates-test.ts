@@ -378,5 +378,20 @@ test("a term of a year or less is one period; a longer term or one with no print
   // A late rider's start is never the policy's (as for a short term).
   assert.equal(policyDates(contract("y5", [doc("y5")]), [cover("y5", "Main plan", "31/12/2040"), cover("y5", "Rider", "31/12/2040", "01/03/2040")], [], TODAY).periodTerm, undefined);
 });
+test("Home's line for a policy the insurer's letter ended: no empty printed end date when the policy prints none (TE2 on #1384)", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { renderToStaticMarkup } = require("react-dom/server") as typeof import("react-dom/server");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const React = require("react") as typeof import("react");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { DateLine } = require("@/components/home-policy-dates") as typeof import("@/components/home-policy-dates");
+  const base = policyDates(contract("z1", [doc("z1")]), [cover("z1", "Savings plan", "01/06/2020")], [], TODAY);
+  const text = (p: unknown) => renderToStaticMarkup(React.createElement(DateLine, { p: p as never, owner: true, role: "owner" })).replace(/<[^>]+>/g, "").replace(/&ldquo;|&rdquo;|&#x201C;|&#x201D;|\u201c|\u201d/g, '"').replace(/&rsquo;|&#x27;|\u2019/g, "'");
+  const matured = { sentences: ["Your policy matured on 01/12/2026."], matured: true, maturedOn: "01/12/2026" };
+  assert.equal(text({ ...base, state: "ended", endsText: null, endsOn: null, endedPrinted: matured }), `The insurer's letter says: "Your policy matured on 01/12/2026." So it isn't shown as current cover.`);
+  // With a printed end date the line still says it.
+  const dated = text({ ...base, state: "ended", endedPrinted: matured });
+  assert.match(dated, /^Cover was until \S[^,]*, as printed\. The insurer's letter says: "Your policy matured on 01\/12\/2026\." So it isn't shown as current cover\.$/);
+});
 if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
 console.log(`policy-dates: ${passed} passed`);

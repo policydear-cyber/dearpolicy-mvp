@@ -437,6 +437,47 @@ async function main() {
       await drop(notice); await drop(back);
     }
   });
+  await test("E2d the insurer's letter saying a policy matured on a past date ends a policy whose schedule prints no end date; never one with a date still to come, a future maturity or no date (TE2 on #1363)", async () => {
+    asUser(ownerA);
+    const letter = id("f9900000", 95);
+    const text = (sentence: string) => `Bluewater General\nPolicy Number: BW-2002\nDear Jane Doe,\n${sentence}`;
+    await pool.query(`INSERT INTO policies(id,account_id,family_member_id,policy_number,insurer,processing_status,original_filename,storage_key,file_hash,quarantine_status,document_role)
+      VALUES($1,$2,$3,'BW-2002','Bluewater General','ready','Letter.pdf','k',$4,'scan_clean','insurer_letter')`, [letter, A, jane, "sha256:" + letter]);
+    await pool.query(`INSERT INTO policy_members(policy_id,family_member_id,account_id) VALUES($1,$2,$3)`, [letter, jane, A]);
+    await pool.query(`INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)`, [A, letter, text("Your policy matured on 01/12/2026.")]);
+    const rec = await pool.query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,period_start)
+      VALUES($1,$2,$3,'Bluewater General','Bluewater Term Life','BW-2002',980,'SGD','annual','2025-06-30') RETURNING id`, [A, life, jane]);
+    const state = async () => byName((await dates(A, jane)).policies, "Bluewater Term Life") as unknown as { state: string; endedPrinted?: { sentences: string[]; matured: boolean; maturedOn?: string } };
+    const say = (sentence: string) => pool.query(`UPDATE policy_pages SET text=$2 WHERE policy_id=$1`, [letter, text(sentence)]);
+    try {
+      // Its schedule prints an end date still to come: the two papers disagree, nothing is ended.
+      assert.equal((await state()).state, "until");
+      await pool.query(`UPDATE policies SET renewal_or_expiry_date=NULL WHERE id=$1`, [life]);
+      const after = await state();
+      assert.equal(after.state, "ended", JSON.stringify(after));
+      assert.deepEqual([after.endedPrinted?.matured, after.endedPrinted?.maturedOn, after.endedPrinted?.sentences], [true, "01/12/2026", ["Your policy matured on 01/12/2026."]]);
+      const { notRenewedDocumentIds } = await import("@/lib/policies/policy-dates-load");
+      assert.ok((await notRenewedDocumentIds(A, jane)).has(life), "Home's cover lines leave it out");
+      const { summarisePremiums } = await import("@/lib/policies/premium-summary");
+      const s = await summarisePremiums(A, { id: jane, display_name: "Jane Doe", preferred_name: null, relationship: "self" }, undefined, {});
+      assert.ok(!s.items.some((i) => i.product_name === "Bluewater Term Life"), JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
+      // A maturity still to come, a maturity with no date, and a date the rule cannot read as one day end nothing.
+      for (const sentence of ["Your policy matured on 01/12/2030.", "Your policy has matured.", "Your policy matured on December 2026."]) {
+        await say(sentence);
+        assert.equal((await state()).state, "no_date", sentence);
+      }
+      // A payment of the policy dated after the printed maturity: the papers disagree, nothing is ended.
+      await say("Your policy matured on 01/12/2024.");
+      assert.equal((await state()).state, "no_date", "a premium period starting after the maturity");
+      await say("The maturity payout of S$38,450.00 was paid to you on 1 December 2026.");
+      assert.equal((await state()).state, "ended", "the payout paid on a past date");
+    } finally {
+      await pool.query(`UPDATE policies SET renewal_or_expiry_date='2061-06-30' WHERE id=$1`, [life]);
+      await pool.query(`DELETE FROM premium_records WHERE id=$1`, [(rec.rows[0] as { id: string }).id]);
+      for (const t of ["policy_pages", "policy_members"]) await pool.query(`DELETE FROM ${t} WHERE policy_id=$1`, [letter]);
+      await pool.query(`DELETE FROM policies WHERE id=$1`, [letter]);
+    }
+  });
   await test("E3 the same cancelled sentence on a policy wording (not a letter) leaves the in-force policy as it is (Critic, PR 1311)", async () => {
     asUser(ownerA);
     const wording = id("f9900000", 92);
