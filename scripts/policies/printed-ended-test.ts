@@ -2,7 +2,7 @@
  * itself has ended or matured (TE2 round 107 #2), and the wordings that must never be read so.
  *   npm run -s policies:printed-ended-test */
 import assert from "node:assert/strict";
-import { printedPolicyEnd } from "@/lib/policies/printed-ended";
+import { maturityDay, maturityDayCame, printedPolicyEnd } from "@/lib/policies/printed-ended";
 
 const one = (text: string) => printedPolicyEnd([{ page: 1, text }]);
 let passed = 0;
@@ -17,6 +17,17 @@ check("maturity letter: payout paid and policy ended", () => {
   assert.equal(one("Dear Member,\nYour policy has matured.")?.maturedOn, undefined);
   assert.equal(one("Dear Member,\nYour policy matured on 01/12/2026.\nThe maturity payout was paid to you on 05/12/2026.")?.maturedOn, undefined);
   assert.equal(one("Dear Member,\nThe policy has ended on 01/12/2026.")?.maturedOn, undefined);
+  // Has the maturity day come? A day/month-ambiguous numeric date needs both readings to have come.
+  const on = (d: string) => maturityDay(d)!;
+  assert.equal(maturityDayCame("01/12/2026", on("24 December 2026")), true);
+  assert.equal(maturityDayCame("1 December 2026", on("24 December 2026")), true);
+  assert.equal(maturityDayCame("05/03/2026", on("1 April 2026")), false, "5 March or 3 May: one reading is still to come");
+  assert.equal(maturityDayCame("05/03/2026", on("4 May 2026")), true);
+  assert.equal(maturityDayCame("25/03/2026", on("1 April 2026")), true, "only one reading");
+  assert.equal(maturityDayCame("05/05/2026", on("6 May 2026")), true);
+  assert.equal(maturityDayCame("01/12/2030", on("24 December 2026")), false);
+  assert.equal(maturityDayCame("December 2026", on("24 December 2026")), false);
+  assert.equal(maturityDayCame(undefined, on("24 December 2026")), false);
 });
 check("plan matured on a date", () => assert.equal(one("We are pleased to confirm that your plan matured on 1 July 2024.")?.matured, true));
 check("payout credited on a date, any currency", () => assert.ok(one("Your maturity benefit of RM 12,000.00 has been credited into your bank account on 3 June 2025.")));
