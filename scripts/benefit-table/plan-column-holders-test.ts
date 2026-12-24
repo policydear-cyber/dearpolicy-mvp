@@ -66,11 +66,6 @@ test("three people on one plan, and a reader that left forWhom out: the same", (
   for (const id of ["p1", "p2", "p3"]) assert.deepEqual(rows(id), ["Accidental death [Plan B] 250000", "Accidental dental treatment [Plan B] 800", "Medical expenses for each accident [Plan B] 5000"], id);
 });
 
-test("an exclusion, a claims line and a particulars line beside the table change nothing; a row whose own condition limits it is the only one held back", () => {
-  const { rows, t } = schedule({ notes: ["Accidental dental treatment is paid only for an insured person in paid work.", "We do not cover injury from professional sport or motor racing.", "Claims: tell us as soon as you can."], condition2: "Accidental dental treatment is paid only for an insured person in paid work." });
-  for (const id of ["p1", "p2"]) assert.deepEqual(rows(id), ["Accidental death [Plan B] 250000", "Medical expenses for each accident [Plan B] 5000"], id);
-  assert.ok((t.notToldRows ?? []).some((x) => x.benefit === "Accidental dental treatment" && x.column === "Plan B"), "the held-back row is kept as not placed");
-});
 /** Anything that may change a figure for some of the lives keeps the two people's column shown for no one. The one person
  * on the third plan is not this rule's subject. */
 const nobody = (name: string, o: Opts) => test(`shown for no one: ${name}`, () => {
@@ -85,7 +80,7 @@ nobody("a note makes a figure one limit for the family", { notes: ["Limits are p
 nobody("an aggregate limit under the policy", { notes: ["The most we will pay in total under this policy is S$500,000."] });
 test("the closed set of other lines changes nothing", () => {
   const { rows } = schedule({ notes: ["Cover is worldwide, 24 hours a day.", "This schedule forms part of your policy.", "Thank you for insuring with us.", "Amounts are in Singapore dollars.", "Please read with the policy wording.",
-    "Issued in Singapore on 1 January 2027", "Page 2 of 2", "E&OE", "Authorised signature", "Hotline 6000 0000", "Claims: tell us within 30 days. Claims hotline 6200 0000.", "We do not cover injury from motor racing.", "Harbour General Insurance Limited"] });
+    "Issued in Singapore on 1 January 2027", "Page 2 of 2", "E&OE", "Authorised signature", "Hotline 6000 0000", "Tel 6000 0000", "For claims call 6000 0000.", "All amounts are in S$.", "Policy currency: SGD", "Stamp duty paid.", "E. & O.E.", "Issued on 01/12/2026 at Singapore.", "Harbour General Insurance Limited"] });
   for (const id of ["p1", "p2"]) assert.equal(rows(id).length, 3, id + ": " + rows(id).join(" | "));
 });
 test("a row that carries any condition of its own is held back; the rows without one stay (TE2: 'Paid to the earner alone')", () => {
@@ -116,8 +111,15 @@ for (const note of ["Accidental death applies to the principal insured only.", "
   // Final round: lines with no listed word at all. Only a closed set of lines is read; these are none of them.
   "Death benefit nil for retirees.", "Retirees get nothing for accidental death.", "Insured persons outside Singapore get nothing for medical expenses.", "Outside Singapore 50,000", "Motorcycling 25,000",
   "Hotline 6000 0000 for homemakers 50,000", "Page 2 of 2 Chidi 50,000", "Life assured: Ana Reyes", "The life insured is the person shown at the top of this schedule.", "We do not cover Chidi Okonkwo for dental treatment.",
-  "Claims: nothing is paid for the second person."])
+  "Claims: nothing is paid for the second person.",
+  // The cut (Critic, final round): an exclusion or a claims sentence is never read, and every closed shape is the whole line.
+  "We do not cover retirees.", "We do not cover housewives for accidental death.", "We do not cover anyone above seventy.", "We do not cover injury from motor racing.", "Claims: tell us within 30 days of the accident.",
+  "Issued in Singapore for the eldest insured.", "Please read with the policy wording for homemakers.", "Hotline 6000 0000 homemakers fifty thousand"])
   nobody(`a line beside the table: ${note}`, { notes: [note] });
+test("a line that makes the currency two currencies: no amount is shown to anyone (the rows keep their names only, as on main)", () => {
+  const { rows } = schedule({ notes: ["Amounts are in Singapore dollars for adults and in ringgit for minors."] });
+  for (const id of ["p1", "p2"]) assert.ok(rows(id).every((x) => / none$/.test(x)), rows(id).join(" | "));
+});
 nobody("two policies printed together", { policyNumbers: ["HF-778812", "HF-990031", "HF-778812"] });
 
 if (failures.length) { console.error(failures.map((f) => `  FAIL ${f}`).join("\n")); console.error(`plan column holders: ${passed} passed, ${failures.length} failed`); process.exit(1); }

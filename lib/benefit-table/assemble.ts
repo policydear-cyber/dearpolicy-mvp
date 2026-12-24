@@ -1700,10 +1700,17 @@ const PLAN_ROW_RISK = /\b(?:only|limited|reduc\w*|appl(?:y|ies|ied|icable)|class
 const PARTICULARS_FIELD = /^(?:(?:policy|certificate|schedule|contract|reference|member(?:ship)?)\s*(?:number|no\.?|#)|policy\s*holder|policy\s*owner|insurer|insured\s+by|period(?:\s+of\s+(?:insurance|cover))?|issue\s+date|date\s+of\s+issue|issued(?:\s+on)?|effective\s+date|start\s+date|commencement\s+date|expiry\s+date|end\s+date|renewal\s+date|currency|area|territory|agent|adviser|intermediary|branch)\s*:\s*\S[^:]*$/i;
 const particularsLine = (line: string) => { const cells = line.split(/\t|\s{3,}/).map((c) => c.trim()).filter(Boolean); return cells.length > 0 && cells.every((c) => PARTICULARS_FIELD.test(c)); };
 /** Whole lines a schedule prints that say nothing about any amount or person. A closed list of shapes. */
-const CLOSED_LINE = /^(?:page\s+\d{1,3}(?:\s+of\s+\d{1,3})?|e\s*&\s*o\s*e\.?|authori[sz]ed\s+signat(?:ure|ory)|(?:[a-z]{1,12}\.\s+)?(?:all\s+)?amounts\s+(?:are\s+)?(?:shown\s+)?in\s+[a-z ]{3,30}(?:\s*\([A-Z]{0,3}\$?\))?\.?|please\s+read\s+(?:this\s+schedule\s+)?(?:together\s+)?with\s+(?:the|your)\s+policy(?:\s+wording)?\.?|this\s+schedule\s+forms\s+part\s+of\s+(?:the|your)\s+policy\.?|thank\s+you\s+for\s+(?:insuring|choosing)\s+(?:with\s+)?us\.?|cover\s+(?:is|applies)\s+worldwide(?:,\s+24\s+hours\s+a\s+day)?\.?|issued\s+(?:in|at|on)\s+[A-Za-z ,]{0,40}?(?:\s*on\s+)?(?:\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4})?\.?|area(?:\s+of\s+cover)?\s*:\s*[A-Za-z ,]{3,40})$/i;
-/** The openings of a general line a schedule prints beside its table that is about every insured person alike: what is
- * not covered, how to claim, who to contact. A closed list. */
-const GENERAL_LINE = /^(?:we\s+(?:do|will)\s+not\s+(?:cover|pay)|this\s+(?:policy|plan|certificate|schedule)\s+does\s+not\s+cover|(?:general\s+)?exclusions?\b|not\s+covered\s*:|claims?\b|to\s+(?:make|file|submit)\s+a\s+claim|how\s+to\s+claim|contact\b|(?:customer|emergency|claims)\s+(?:service|assistance|hotline|helpline)|hotline\b|helpline\b|important\s*:|please\s+(?:read|keep|contact|call|check))/i;
+const CURRENCY_NAME = String.raw`(?:(?:singapore|us|u\.s\.|united\s+states|hong\s+kong|australian|new\s+zealand|canadian)\s+dollars?|dollars|ringgit(?:\s+malaysia)?|pounds?(?:\s+sterling)?|sterling|euros?|rupees|yen|baht|[A-Z]{3}|[A-Z]{0,2}\$|RM)`;
+const PRINTED_DATE = String.raw`(?:\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4})`;
+const CLOSED_LINE = new RegExp("^(?:" + [
+  String.raw`page\s+\d{1,3}(?:\s+of\s+\d{1,3})?`, String.raw`e\.?\s*&\s*o\.?\s*e\.?`, String.raw`authori[sz]ed\s+signat(?:ure|ory)`, String.raw`stamp\s+duty\s+paid\.?`,
+  String.raw`(?:[a-z]{1,12}\.\s+)?(?:all\s+)?(?:amounts|benefits|figures)\s+(?:are\s+)?(?:shown\s+)?in\s+${CURRENCY_NAME}(?:\s*\(${CURRENCY_NAME}\))?\.?`, String.raw`(?:policy\s+)?currency\s*:\s*${CURRENCY_NAME}`,
+  String.raw`please\s+read\s+(?:this\s+schedule\s+)?(?:together\s+)?with\s+(?:the|your)\s+policy(?:\s+wording)?\.?`, String.raw`this\s+schedule\s+forms\s+part\s+of\s+(?:the|your)\s+policy\.?`,
+  String.raw`thank\s+you\s+for\s+(?:insuring|choosing)\s+(?:with\s+)?us\.?`, String.raw`cover\s+(?:is|applies)\s+worldwide(?:,\s+24\s+hours\s+a\s+day)?\.?`,
+  String.raw`issued\s+(?:(?:in|at)\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2}(?:\s+on\s+${PRINTED_DATE})?|on\s+${PRINTED_DATE}(?:\s+(?:in|at)\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})?)\.?`,
+  String.raw`area(?:\s+of\s+cover)?\s*:\s*(?:worldwide|[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})`,
+  String.raw`(?:for\s+claims\s+call|(?:claims\s+|customer\s+service\s+)?(?:hotline|helpline|tel(?:ephone)?|phone|fax|call)\s*:?)\s*\+?[\d ()-]{6,}\.?`,
+].join("|") + ")$", "i");
 /** Why a section's rows are shown for no one when its document prints the cover for two or more people and the rows do
  * not say whose they are (whoseRows). */
 export const NOT_TOLD_WHY = "printed for more than one person on this document, and these rows do not say whose they are: not shown for anyone";
@@ -2175,23 +2182,17 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     // lists hold them: check.ts plainBlockers (lines outside the closed set of structural lines) and adminProse (lines
     // passed as structural only by a word list). Each line must be: the table's own head or title, a line of
     // particulars fields, a row's own condition (its row is held back above), the document's title or insurer line, the
-    // tail of a wrapped line, a closed whole-line shape (CLOSED_LINE), or a general line of a known opening (what is not
-    // covered, how to claim, a contact) that prints no person, no risk word and no figure but a phone number or a
-    // number of days. Any other line may change a figure for some of the lives: no one (an allow-list; Critic and TE2
-    // on #1376: "Death benefit nil for retirees", "Outside Singapore 50,000", "Life assured: Ana Reyes").
+    // tail of a wrapped line, or a closed whole-line shape (CLOSED_LINE). Any other line, an exclusion or a claims
+    // sentence included, may change a figure for some of the lives and no word list can tell: no one (an allow-list;
+    // Critic and TE2 on #1376: "Death benefit nil for retirees", "We do not cover retirees", "Life assured: Ana Reyes").
     const conditionOf = (line: string) => table.some((x) => x.conditions.some((c) => { const a = norm(c), l = norm(line); return !!l && (a.includes(l) || l.includes(a)); }));
     const titleWords = new Set([...norm(r.product ?? "").split(" "), ..."policy schedule certificate of insurance cover note the and limited ltd pte plc berhad bhd company inc co".split(" ")].filter(Boolean));
-    const peopleWords = new Set(people.flatMap((n) => norm(n).split(" ")).filter((w) => w.length > 1));
-    const general = (line: string) => { const t = line.trim();
-      if (!GENERAL_LINE.test(t) || PLAN_ROW_RISK.test(t) || SHARED_LIMIT.test(t) || KIND_OF_LIFE.test(t) || FIGURE_CHANGE.test(t) || /\b(?:nil|nothing|none|zero)\b/i.test(t)) return false;
-      if (norm(t).split(" ").some((w) => peopleWords.has(w) && !titleWords.has(w))) return false;
-      return !/\d|%/.test(t.replace(/\b(?:within|in)\s+\d{1,3}\s+(?:days?|hours?|months?)\b/gi, " ").replace(/\b(?:hotline|helpline|tel(?:ephone)?|call|phone|fax)\s*:?\s*\+?[\d ()-]{6,}/gi, " ")); };
     const tableTitle = (line: string) => (r.tableHeads ?? []).includes(line.trim()) && !/\d/.test(line) && !PLAN_ROW_RISK.test(line.replace(/\bfor\s+each\s+insured(?:\s+person)?\b|\bper\s+insured\s+person\b/gi, " "));
     // The document's title (its product's words and paper words), or a company's name alone on its line.
     const title = (line: string) => !/\d/.test(line) && (norm(line).split(" ").filter(Boolean).every((w) => titleWords.has(w))
       || /^[A-Z][\p{L}&'.-]*(?:\s+[A-Z&][\p{L}&'.-]*){0,5}\s+(?:Limited|Ltd\.?|Berhad|Bhd\.?|Company|Co\.?|Inc\.?|PLC|Insurance|Assurance|Takaful|Mutual|International)$/u.test(line.trim()));
     const tail = (line: string) => (/^[a-z]{1,12}[.)]{1,2}$/.test(line.trim()) && !PLAN_ROW_RISK.test(line)) || /^(?:to|until|from|and)?\s*(?:\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4})\.?$/.test(line.trim());
-    const readable = (line: string) => headLine(line) || tableTitle(line) || particularsLine(line) || conditionOf(line) || title(line) || tail(line) || CLOSED_LINE.test(line.trim()) || general(line);
+    const readable = (line: string) => headLine(line) || tableTitle(line) || particularsLine(line) || conditionOf(line) || title(line) || tail(line) || CLOSED_LINE.test(line.trim());
     if ([...r.plainBlockers, ...r.adminProse].some((line) => !readable(line))) return null;
 
     if (r.lifeNotes.some((line) => !headLine(line)) || r.sharedNotes.some((line) => !PREMIUM.test(line))) return null;
