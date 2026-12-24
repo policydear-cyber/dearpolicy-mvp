@@ -117,7 +117,20 @@ export function schedulePage(pages: Pick<PdfPage, "pageNumber" | "text">[]): num
 /** A claim decision titled so on its first lines, with no letter salutation or amount (TE2 round 127 #2: "Claim Decision",
  * "Claim No.", "We regret that this claim is not payable." was filed as a plain letter). Only a title line: "how we make
  * a claim decision" in a guide is not one. */
-const CLAIM_DECISION_TITLE = /^\s*(?:notice\s+of\s+)?(?:(?:your|the)\s+)?claims?\s+(?:decision|outcome|result|assessment\s+(?:result|outcome)|rejection|repudiation|declinature|settlement|approval)(?:\s+(?:letter|notice|advice))?\s*$|^\s*decision\s+on\s+(?:your\s+)?claim\s*$/im;
+const CLAIM_DECISION_TITLE = /^\s*(?:notice\s+of\s+)?(?:(?:your|the)\s+)?claims?\s+(?:decision|outcome|result|assessment\s+(?:result|outcome)|rejection|repudiation|declinature|settlement|approval)(?:\s+(?:letter|notice|advice))?\s*$|^\s*decision\s+on\s+(?:your\s+)?claim\s*$/i;
+const CLAIM_NUMBER_VALUE = /\bclaim\s+(?:number|no\.?|reference|ref\.?)\s*[:#]?\s*[A-Z0-9][A-Z0-9\/-]{3,}/i;
+const DECISION_PHRASE = /\b(?:unable to (?:admit|accept|pay)|regret|not (?:payable|admissible|covered)|declin(?:e|ed|ing)\b|reject(?:ed|ion)?\b|repudiat\w+|amount payable|we are pleased to|has been (?:approved|admitted|settled|paid))/i;
+const WORDING_MARKER = /^\s*(?:contents|table of contents|definitions|exclusions|general (?:conditions|provisions)|terms and conditions|policy wording)\b|\bpolicy wording\b|\bterms and conditions\b/im;
+/** The title route: "Claim Decision" as the first or second line of page 1, a claim number with its value and a decision
+ * phrase within the next 12 lines, and no wording or brochure markers on the page (Critic, PR 1312: a contents list's
+ * "Claim Settlement" line or a brochure's "Claim Approval" heading is no decision). */
+function titledClaimDecision(page: string): boolean {
+  const lines = printedLines(page);
+  const at = lines.slice(0, 2).findIndex((l) => CLAIM_DECISION_TITLE.test(l));
+  if (at < 0 || WORDING_MARKER.test(lines.join("\n"))) return false;
+  const near = lines.slice(at + 1, at + 13).join("\n");
+  return CLAIM_NUMBER_VALUE.test(near) && DECISION_PHRASE.test(near);
+}
 export function correspondenceRole(pages: Pick<PdfPage, "text" | "legibility">[]): CorrespondenceRole | null {
   const first = pages.slice(0, 6).map((p) => printedLines(p.text).join("\n")).join("\n");
   const head = printedLines(pages[0]?.text ?? "").slice(0, 12);
@@ -127,7 +140,7 @@ export function correspondenceRole(pages: Pick<PdfPage, "text" | "legibility">[]
   // A decision on a claim: its claim number and what was decided.
   if (/\bclaim (?:number|no\.?|reference|ref\.?)\b/i.test(first)
     && /\b(?:unable to (?:admit|accept|pay)|regret|not (?:payable|admissible|covered)|declin(?:e|ed|ing)\b|reject(?:ed|ion)?\b|repudiat\w+|amount payable|we are pleased to|has been (?:approved|admitted|settled|paid))/i.test(first)
-    && (letter || /\bamount (?:claimed|payable|approved)\b/i.test(first) || CLAIM_DECISION_TITLE.test(headText))) return "claim_decision";
+    && (letter || /\bamount (?:claimed|payable|approved)\b/i.test(first) || titledClaimDecision(pages[0]?.text ?? ""))) return "claim_decision";
   // A hospital or clinic bill: a bill or invoice number, or its title, and a patient.
   if ((/^(?:final bill|tax invoice|hospital bill|interim bill|final bill\s*\/\s*tax invoice|invoice)\b/im.test(headText) || /\b(?:bill|invoice) (?:number|no\.?)\b/i.test(first) || /\bamount payable by (?:the )?patient\b/i.test(first))
     && /\b(?:patient|admission|admitted|discharge|ward)\b/i.test(first) && !titled) return "medical_bill";

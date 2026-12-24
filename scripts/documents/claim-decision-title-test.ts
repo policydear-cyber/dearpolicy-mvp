@@ -16,4 +16,10 @@ assert.equal(correspondenceRole(page("Claim Approval\nPolicy Number: HH-1\nClaim
 assert.notEqual(correspondenceRole(page("Claim Decision" + BODY.replace("Claim No.: CL-2026-000123\n", ""))), "claim_decision", "no claim number"); n++;
 assert.notEqual(correspondenceRole(page("Claim Decision\nPolicy Number: HH-1\nClaim No.: CL-1\nWe have received your documents and are reviewing them.")), "claim_decision", "no decision yet"); n++;
 assert.notEqual(correspondenceRole(page("How to make a claim\nThis guide explains how we reach a claim decision.\nClaim No.: quote it when you call.\nClaims are not payable for pre-existing conditions.")), "claim_decision", "a guide's sentence is no title"); n++;
+// Critic, PR 1312: a wording's contents list, a brochure heading, a title further down the page, a claim-number label with
+// no value: none of them is a claim decision.
+assert.equal(correspondenceRole([{ text: "Harbour Shield Policy Wording\nContents\nDefinitions\nWhat is covered\nExclusions\nClaim Settlement\nGeneral Conditions\nPolicy Schedule" }, { text: "Claim No. 1\nLosses from war are not covered." }]), null, "contents list"); n++;
+assert.equal(correspondenceRole(page("Claim Approval\nHow we approve your claim\nClaim Number: ____\nDeclined claims may be appealed within 30 days.")), null, "brochure heading"); n++;
+assert.equal(correspondenceRole(page("Harbourline Health\nYour guide to claims\nOur service promise\nClaim Decision\nClaim No.: CL-2026-000123\nWe regret that some claims are not payable.")), null, "title not at the top"); n++;
+assert.equal(correspondenceRole(page("Claim Outcome\nTerms and Conditions apply\nClaim No.: CL-2026-000123\nWe regret that this claim is not payable.")), null, "terms marker on the page"); n++;
 console.log(`claim-decision-title-test: ${n} passed`);
