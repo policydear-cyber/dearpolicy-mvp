@@ -9,6 +9,39 @@ export const NAME_FILLERS = new Set(["bin", "binte", "bte", "bt", "binti", "mr",
 export const nameWords = (n: string | null | undefined) => normalizePersonName((n ?? "").replace(/(?<![\p{L}])(?:[sd]\s*\/\s*o|a\s*\/\s*[lp])(?![\p{L}])/giu, " "))
   .split(" ").filter((w) => w && !NAME_FILLERS.has(w));
 
+/** The words of a name in the order they are printed (titles and joining words left out). */
+const printedOrderWords = (n: string | null | undefined) => (n ?? "").split(/[^\p{L}\p{M}\p{N}]+/u).map((w) => normalizePersonName(w)).filter((w) => w && !NAME_FILLERS.has(w));
+
+/** The same name with a given name written as one word or as its syllables: "Tan Weiling" is "Tan Wei Ling", and
+ * "Maryann Lee" is "Mary Ann Lee". Every word of the shorter printing is a word of the longer one, or two or more of its
+ * words that stand next to each other, written together; every word of the longer one is used once; and at least one
+ * word is the same on both sides. Names with the same number of words are compared word for word elsewhere. */
+export function sameWhenJoined(a: string | null | undefined, b: string | null | undefined): boolean {
+  let long = printedOrderWords(a), short = printedOrderWords(b);
+  if (long.length < short.length) [long, short] = [short, long];
+  // No person's name runs to more than eight words; past that the search below grows without bound on a repetitive
+  // printing (Test engineer on #1372: a 67-character name took over a minute).
+  if (!short.length || long.length === short.length || long.length > 8 || long.some((w) => w.length < 2)) return false;
+  if (!short.some((w) => long.includes(w))) return false;
+  const used = new Array<boolean>(long.length).fill(false);
+  const place = (at: number): boolean => {
+    if (at === short.length) return used.every(Boolean);
+    for (let from = 0; from < long.length; from++) {
+      let joined = "";
+      for (let to = from; to < long.length && !used[to] && joined.length < short[at].length; to++) {
+        joined += long[to];
+        if (joined === short[at]) {
+          for (let i = from; i <= to; i++) used[i] = true;
+          if (place(at + 1)) return true;
+          for (let i = from; i <= to; i++) used[i] = false;
+        }
+      }
+    }
+    return false;
+  };
+  return place(0);
+}
+
 /** Every word of a printed name is one of this person's own: a word of their full or preferred name, or the initial of a
  * word of their full name the printed name leaves out. "Alex Chen" is not Alex Tan who goes by Alex; "Kevin Tan W J" is
  * Tan Wei Jie who goes by Kevin. */
