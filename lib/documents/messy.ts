@@ -178,6 +178,9 @@ const REFERENCE_PHRASES = [
   new RegExp(String.raw`\bas\s+(?:shown|stated|set\s+out)\s+in\s+(?:your|the)\s+` + DOC_NAME + String.raw`\s*,`, "gi"),
   // "The cover in your policy schedule ended on 1 March 2026."
   new RegExp(String.raw`\b(?:cover|benefits?)\s+(?:in|under)\s+(?:your|the)\s+` + DOC_NAME + REFERENCE_END, "gi"),
+  // "Your cover continues on the terms of your policy schedule." (TE2 round 139 #1: a reinstatement letter was filed as
+  // the schedule it points to.)
+  new RegExp(String.raw`\b(?:on|under|in\s+accordance\s+with|subject\s+to)\s+the\s+(?:same\s+|existing\s+)?terms(?:\s+and\s+conditions)?\s+(?:of|in|set\s+out\s+in|shown\s+in)\s+(?:your|the)\s+(?:existing\s+|current\s+)?` + DOC_NAME + REFERENCE_END, "gi"),
 ];
 const DOCUMENT_ITSELF = /\b(?:policy schedule|schedule of (?:insurance|benefits)|schedule page|certificate of (?:group )?insurance|certificate (?:no\.?|number)|insurance certificate|renewal certificate|certificate of renewal|policy certificate|policy contract|policy wording|policy information page|endorsement|serves as)\b|(?<!\b(?:payment|premium|instalment)\s)\bschedule\b/im;
 const NOTICE_TITLE = String.raw`^(?:(?:final|first|second|overdue)\s+)?(?:notice of (?:policy\s+)?(?:lapse|reinstatement|renewal|termination)|(?:policy\s+)?lapse (?:notice|notification)|premium (?:reminder|notice|due notice)|(?:reminder\s*:\s*)?premium overdue|grace period (?:reminder|notice)|renewal notice|reinstatement(?: notice| of (?:your |the )?policy)?|notis peringatan premium|notis luput(?: polisi)?|official receipt|premium receipt|payment receipt|payment acknowledge?ment)`;
