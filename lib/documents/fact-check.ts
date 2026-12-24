@@ -626,6 +626,19 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   // names it as a payment notice, a guide or wording.
   const docPages = pages ?? [{ pageNumber: 1, text: fullText }];
   const titled = titleRoles(docPages, productNames);
+  // A benefits summary that prints one person's particulars and a policy number ("Flexible Benefits Summary 2026" over
+  // "Employee: <name>", "Policy No. FB-2026-0042", "Personal Accident: S$100,000") is that person's own statement of
+  // cover, not a guide: such a guide is never kept with those particulars (above), so the title's guide reading gives way
+  // and a personal reading stands (TE2 round 121 #1, as r85 #1: the person's accident cover was lost with the role).
+  // Only the benefits-summary kind; a receipt, renewal, endorsement, product summary, brochure or wording title still decides.
+  // Only a summary ("Flexible Benefits Summary", "Summary of Benefits"): a guide, booklet, highlights or table titled so with
+  // a person's particulars stays refused (TE2 round 85 #1 pins "Employee Benefits Guide"), and so do a yearly summary (a
+  // statement) and a group or master policy's summary, whose plan amounts are no one member's (Critic on PR 1302).
+  const summaryTitle = (() => { const head = linesWithoutContents(docPages).slice(0, 6).join("\n");
+    return /\bbenefits?\s+summar(?:y|ies)\b|\bsummary\s+of\s+benefits\b/i.test(head) && !/\b(?:guide|booklet|highlights|brochure|handbook|table|schedule\s+of\s+benefits|annual|yearly|group\s+policy|master\s+policy)\b/i.test(head); })();
+  const personSummary = PERSONAL_ROLES.has(role) && titled.has("benefit_guide") && summaryTitle
+    && (particulars || (coverNumbered && (labelledInsured(fullText, insuredNames) || takafulNamed(fullText, insuredNames, false))));
+  if (personSummary) titled.delete("benefit_guide");
   if (role === "personal_schedule") {
     if ([...titled].some((r) => r === "premium_receipt" || r === "renewal_statement" || r === "certificate" || r === "endorsement" || REFERENCE_ROLE_SET.has(r)) && !titled.has("personal_schedule")) return null;
     return role;
@@ -641,6 +654,8 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
     const otherKind = [...titled].some((r) => r !== "certificate" && r !== "personal_schedule")
       || (["premium_receipt", "renewal_statement", "annual_statement"] as const).some((r) => ROLE_WORDS[r]!.test(heading));
     if (!otherKind && CERTIFICATE_HEADING.test(heading)) return role;
+    // That person's benefits summary is their certificate of cover when no other kind is named (TE2 round 121 #1).
+    if (!otherKind && personSummary) return role;
     // An employer's or insurer's benefit card ("Group Dental Card", "Medical Card", "Outpatient Panel Card") is the member's
     // certificate of cover (TE2 round 116 #1: a dental card lost its kind and its Dental tile). Only a short title line that
     // is the card's name, never a sentence about a card ("Your medical card is enclosed"), and only to keep a certificate

@@ -118,6 +118,8 @@ export default function RecordsPage() {
   // A record whose currency the premiums above resolved (its page's printed currency, or the household's when it prints
   // none) shows that currency here too, never "(currency unknown)" beside the same premium counted above (TE2 #966).
   const shownCurrency = new Map<string, string>((people ?? []).flatMap((person) => [...person.premiums.items, ...person.premiums.oneOff].filter((i) => i.currencyStated !== false).map((i) => [i.id, i.currency] as [string, string])));
+  // Records left out of the total (paid up, lapsed) keep the currency the summary resolved for them too (TE2 on PR 1300).
+  for (const person of people ?? []) for (const [id, c] of Object.entries(person.premiums.recordCurrencies ?? {})) if (!shownCurrency.has(id)) shownCurrency.set(id, c);
   const allEmpty = !!people?.length && people.every((person) => noPremium(person.premiums) && !person.premiums.note && !person.premiums.missing.length);
   // An owner whose uploads were not read is told so, with the way to Documents, not asked to upload as if nothing was (new-household score round 3).
   // Asked once the premiums have loaded, empty or not: a total shown while an upload is unread may leave out a premium in it,

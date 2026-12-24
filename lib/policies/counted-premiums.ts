@@ -26,6 +26,8 @@ export type CountedPremiums = { monthly: number | null; annual: number | null; c
   elsewhereNote?: string;
   /** True when uploading a document could get a left-out premium counted. A record with no currency is not such a case. */
   uploadCanHelp: boolean;
+  /** Each premium record's resolved currency, counted or left out (PremiumSummary.recordCurrencies): Payment records shows it. */
+  recordCurrencies?: Record<string, string>;
   /** Every premium left out is one its document says the employer pays (premium-summary.ts): no upload is asked for. */
   employerPaidOnly?: boolean;
   /** The one line Premiums shows for a person whose only premiums the employer pays (premium-summary.ts employerPaidLine). */
@@ -80,6 +82,7 @@ export async function countedPremiums(accountId: string, member: ClaimPerson, ta
   const unstatedNote = unstatedCurrencyNote(unstated, !!summary.note);
   return { ...(summary.reading ? { reading: summary.reading } : {}), monthly: one?.monthly ?? (none ? 0 : null), annual: one?.annual ?? (none ? 0 : null), currency: one?.currency ?? null, totals: list, items, oneOff: summary.oneOff.map((i) => ({ ...withPayer(i), source: premiumSourceKind(i) })),
     ...(summary.upcoming?.length ? { upcoming: summary.upcoming.map((i) => ({ ...i, source: premiumSourceKind(i) })) } : {}),
+    ...(summary.recordCurrencies ? { recordCurrencies: summary.recordCurrencies } : {}),
     cashAnnual: summary.cashAnnual, medisaveAnnual: summary.medisaveAnnual, missing: summary.missing, countedElsewhere: summary.countedElsewhere ?? [], ...(summary.elsewhereNote ? { elsewhereNote: summary.elsewhereNote } : {}), complete: summary.complete && !unstated.length,
     ...(summary.paidByOthersLine ? { paidByOthersLine: summary.paidByOthersLine } : {}),
     note: [summary.note, unstatedNote].filter(Boolean).join(" ") || null, uploadCanHelp: summary.uploadCanHelp === true,
