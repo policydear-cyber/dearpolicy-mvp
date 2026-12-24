@@ -52,18 +52,25 @@ const withItems = (id: string, display_name: string, items: { product_name?: str
 ok("the printed policy owner of a parent's policy is told whose total counts it", () => {
   const mum = withItems("2", "Lata Rao", [{ product_name: "Whole Life Guardian", paidBy: "Policy owner: Mira Rao" }, { product_name: "Hospital plan", paidBy: null }]);
   const mira = withItems("1", "Mira Rao");
-  assert.deepEqual(ownedForOthersLines(mira, [mira, mum]), ["Whole Life Guardian: its policy owner is Mira Rao, and its premium is counted in Lata Rao’s total."]);
+  assert.deepEqual(ownedForOthersLines(mira, [mira, mum]), ["Whole Life Guardian: its policy owner is Mira Rao, and its premium is listed under Lata Rao."]);
   assert.deepEqual(ownedForOthersLines(mum, [mira, mum]), [], "the insured person gets no such line");
 });
 ok("a printed payer reads 'paid by'; a premium paid once counts too; an unnamed policy is 'A policy'", () => {
   const kid = withItems("2", "Ben Rao", [{ product_name: "Education plan", paidBy: "Paid by Mira Rao" }], [{ product_name: null, paidBy: "Policy owner: Mira Rao" }]);
   const mira = withItems("1", "Mira Rao");
-  assert.deepEqual(ownedForOthersLines(mira, [mira, kid]), ["Education plan: paid by Mira Rao, and its premium is counted in Ben Rao’s total.", "A policy: its policy owner is Mira Rao, and its premium is counted in Ben Rao’s total."]);
+  assert.deepEqual(ownedForOthersLines(mira, [mira, kid]), ["Education plan: paid by Mira Rao, and its premium is listed under Ben Rao.", "A policy: its policy owner is Mira Rao, and its premium is listed under Ben Rao."]);
+});
+ok("never 'counted in a total': a one-off or unstated-currency row is listed, not added up (Critic on #1365)", () => {
+  const mira = withItems("1", "Mira Rao");
+  const mum = withItems("2", "Lata Rao", [{ product_name: "Plan A", paidBy: "Policy owner: Mira Rao" }], [{ product_name: "Trip cover", paidBy: "Paid by Mira Rao" }]);
+  const lines = ownedForOthersLines(mira, [mira, mum]);
+  assert.equal(lines.length, 2);
+  for (const line of lines) { assert.doesNotMatch(line, /counted in|total/); assert.match(line, /its premium is listed under Lata Rao\.$/); }
 });
 ok("never a guess: another name, a longer name, or two people with the same name give no line; a repeat is said once", () => {
   const mira = withItems("1", "Mira Rao"), twin = withItems("3", "Mira Rao");
   const mum = withItems("2", "Lata Rao", [{ product_name: "Plan A", paidBy: "Policy owner: Mira Rao" }, { product_name: "Plan A", paidBy: "Policy owner: Mira Rao" }, { product_name: "Plan B", paidBy: "Policy owner: Mira Rao Kumar" }, { product_name: "Plan C", paidBy: "Policy owner: Dev Rao" }]);
-  assert.deepEqual(ownedForOthersLines(mira, [mira, mum]), ["Plan A: its policy owner is Mira Rao, and its premium is counted in Lata Rao’s total."]);
+  assert.deepEqual(ownedForOthersLines(mira, [mira, mum]), ["Plan A: its policy owner is Mira Rao, and its premium is listed under Lata Rao."]);
   assert.deepEqual(ownedForOthersLines(mira, [mira, twin, mum]), []);
 });
 ok("Premiums says it only for a person with nothing of their own on file, in place of the upload ask", () => {

@@ -40,7 +40,9 @@ type OwnerLike = { id: string; display_name: string; premiums: { items: { produc
 /** For a person with no premium of their own on file: the premiums listed under other people whose document prints this
  * person as the policy owner or payer (the row's own "Policy owner: X" or "Paid by X", premium-owner.ts). Said in their
  * block, so the one who owns or pays for a parent's policy is never told "No premium found yet. Upload…" (TE2 round 147
- * #2). Only that printed line, matched whole, and only when one person in the family has that name: never a guess. */
+ * #2). Only that printed line, matched whole, and only when one person in the family has that name: never a guess.
+ * "Listed under", never "counted in X's total": a premium paid once, or one whose currency is not stated, is listed but
+ * not added up, and the page says so beside it (Critic on #1365). */
 export function ownedForOthersLines(person: OwnerLike, people: OwnerLike[]): string[] {
   if (people.filter((p) => p.display_name === person.display_name).length !== 1) return [];
   const lines: string[] = [];
@@ -49,7 +51,7 @@ export function ownedForOthersLines(person: OwnerLike, people: OwnerLike[]): str
     for (const item of [...other.premiums.items, ...other.premiums.oneOff]) {
       const payer = item.paidBy === `Paid by ${person.display_name}`;
       if (!payer && item.paidBy !== `Policy owner: ${person.display_name}`) continue;
-      const line = `${item.product_name ?? "A policy"}: ${payer ? "paid by" : "its policy owner is"} ${person.display_name}, and its premium is counted in ${other.display_name}’s total.`;
+      const line = `${item.product_name ?? "A policy"}: ${payer ? "paid by" : "its policy owner is"} ${person.display_name}, and its premium is listed under ${other.display_name}.`;
       if (!lines.includes(line)) lines.push(line);
     }
   }
