@@ -351,30 +351,51 @@ async function placeMargins(body: DocxBody, read: (name: string) => Promise<stri
   }
   if (!rels.size) return;
   const oddAndEven = /<w:evenAndOddHeaders(?![^>]*w:val="(?:0|false|off)")[^>]*>/.test((await read("word/settings.xml")) ?? "");
-  const seen = new Set(body.pages.flat().map(marginKey));
-  const fresh = (lines: string[]) => lines.filter((line) => { const key = marginKey(line); if (seen.has(key)) return false; seen.add(key); return true; });
-  // Sections are placed last first, so an earlier section's place is not moved by the lines put in for a later one.
-  const placed: { page: number; line: number; top: string[]; bottom: string[] }[] = [];
-  let start = { page: 0, line: 0 };
-  for (const section of body.sections) {
+  // Where each header and footer goes. A section's header stands where the section starts. Its footer stands where the
+  // section ends when that is on the page it started on (several sections on one page each keep their own footer under
+  // their own lines; Test engineer on #1360), else at the foot of the page it started on.
+  const placed: { page: number; line: number; lines: string[]; top: boolean; order: number }[] = [];
+  let start = { page: 0, line: 0 }, before = { top: new Set<string>(), bottom: new Set<string>() };
+  for (const [order, section] of body.sections.entries()) {
     const differentFirst = /<w:titlePg(?![^>]*w:val="(?:0|false|off)")[^>]*>/.test(section.xml);
     const used = (kind: "header" | "footer") => ["first", "default", "even"].flatMap((type) => {
       if ((type === "first" && !differentFirst) || (type === "even" && !oddAndEven)) return [];
       return [...section.xml.matchAll(new RegExp(`<w:${kind}Reference\\b[^>]*>`, "g"))].filter((m) => new RegExp(`w:type="${type}"`).test(m[0]))
         .map((m) => rels.get(/r:id="([^"]+)"/.exec(m[0])?.[1] ?? "")).filter((name): name is string => !!name);
     });
-    const lines = async (kind: "header" | "footer") => { const out: string[] = []; for (const name of used(kind)) out.push(...docxMarginLines((await read(name)) ?? "")); return fresh(out); };
     // A section that starts at the very end of a page's lines starts on the next page when there is one.
     const at = start.line >= (body.pages[start.page]?.length ?? 0) && start.page + 1 < body.pages.length && start.line > 0 ? { page: start.page + 1, line: 0 } : start;
     // A section with no line of its own (an empty paragraph that only ends it: a blank page in Word) places nothing, so
     // its person's name never stands over the next section's figures (Critic #1360); its words stay unread, and unseen.
     const empty = section.page === start.page && section.line === start.line;
-    if (!empty) placed.push({ ...at, top: await lines("header"), bottom: await lines("footer") });
+    if (!empty) {
+      // A line is left out only when this section's own lines already print it, or the section just before placed the
+      // very same line (one header running on over two sections is read once). Compared with everything read so far,
+      // a third section whose header repeats the first one's got none, and its figures stood under the second
+      // person's name (Test engineer on #1360: sections A, B, A).
+      const own = new Set<string>();
+      for (let page = at.page; page <= section.page; page++) {
+        const lines = body.pages[page] ?? [];
+        for (let line = page === at.page ? at.line : 0; line < (page === section.page ? section.line : lines.length); line++) own.add(marginKey(lines[line]));
+      }
+      const read1 = async (kind: "header" | "footer", last: Set<string>) => {
+        const all: string[] = [];
+        for (const name of used(kind)) all.push(...docxMarginLines((await read(name)) ?? ""));
+        const keys = new Set<string>(), kept = all.filter((line) => { const key = marginKey(line); if (keys.has(key)) return false; keys.add(key); return !own.has(key) && !last.has(key); });
+        return { kept, keys };
+      };
+      const top = await read1("header", before.top), bottom = await read1("footer", before.bottom);
+      before = { top: top.keys, bottom: bottom.keys };
+      placed.push({ ...at, lines: top.kept, top: true, order });
+      placed.push(at.page === section.page ? { page: section.page, line: section.line, lines: bottom.kept, top: false, order }
+        : { page: at.page, line: (body.pages[at.page] ?? []).length, lines: bottom.kept, top: false, order });
+    }
     start = { page: section.page, line: section.line };
   }
-  // Footers first, in the sections' own order (two sections that start on one page: the earlier one's footer first).
-  for (const place of placed) (body.pages[place.page] ?? (body.pages[place.page] = [])).push(...place.bottom);
-  for (const place of placed.reverse()) body.pages[place.page].splice(place.line, 0, ...place.top);
+  // Put in from the end of the document backwards, so no place is moved by the lines put in after it. At one place, a
+  // footer (of the section that ends there) comes before the header (of the section that starts there).
+  placed.sort((a, b) => b.page - a.page || b.line - a.line || Number(b.top) - Number(a.top) || b.order - a.order);
+  for (const place of placed) (body.pages[place.page] ?? (body.pages[place.page] = [])).splice(place.line, 0, ...place.lines);
 }
 
 /** The lines of one Word header or footer file, without its page counter. Word keeps the counter as the page it last

@@ -170,11 +170,29 @@ async function main() {
     const pages = await docxToPages(await docxFile({ "word/document.xml": doc(body, sect({ header: "rId2", footer: "rId4" })), [RELS]: rels({ rId1: "header1.xml", rId2: "header2.xml", rId3: "footer1.xml", rId4: "footer2.xml" }),
       "word/header1.xml": h("Alice Tan Policy A-111"), "word/header2.xml": h("Bob Tan Policy B-222"), "word/footer1.xml": f("Alice"), "word/footer2.xml": f("Bob") }));
     assert.deepEqual(pages.map((pg) => pg.text.split("\n")), [["Insured: Bob Tan Policy B-222", "Death benefit\tS$200,000", "Bob footer"], ["Bob, page two"]]);
-    // Two sections that start on one page: each header above its own lines, the footers in the sections' order.
+    // Two sections on one page: each header above its own lines and each footer under them (TE on #1360 N2: both
+    // footers at the foot of the page put "issued to Alice" after Bob's figures).
     const two = p("Alice's cover") + `<w:p><w:pPr>${sect({ header: "rId1", footer: "rId3" })}</w:pPr><w:r><w:t>Death benefit S$100,000</w:t></w:r></w:p>` + p("Bob's cover") + p("Death benefit S$200,000");
     const [one] = await docxToPages(await docxFile({ "word/document.xml": doc(two, sect({ header: "rId2", footer: "rId4" })), [RELS]: rels({ rId1: "header1.xml", rId2: "header2.xml", rId3: "footer1.xml", rId4: "footer2.xml" }),
       "word/header1.xml": h("Alice Tan"), "word/header2.xml": h("Bob Tan"), "word/footer1.xml": f("Alice"), "word/footer2.xml": f("Bob") }));
-    assert.deepEqual(one.text.split("\n"), ["Insured: Alice Tan", "Alice's cover", "Death benefit S$100,000", "Insured: Bob Tan", "Bob's cover", "Death benefit S$200,000", "Alice footer", "Bob footer"]);
+    assert.deepEqual(one.text.split("\n"), ["Insured: Alice Tan", "Alice's cover", "Death benefit S$100,000", "Alice footer", "Insured: Bob Tan", "Bob's cover", "Death benefit S$200,000", "Bob footer"]);
+  });
+  await test("H9 a section whose header repeats an earlier one still gets it: sections A, B, A (TE on #1360 N1)", async () => {
+    const h = (who: string) => `<w:hdr>${p(`Insured: ${who}`)}</w:hdr>`;
+    const line = (text: string, s = "") => `<w:p><w:pPr>${s}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+    const body = line("Sum assured S$100,000", sect({ header: "rId1" })) + line("Sum assured S$900,000", sect({ header: "rId2" })) + line("Sum assured S$55,000");
+    const [page] = await docxToPages(await docxFile({ "word/document.xml": doc(body, sect({ header: "rId1" })), [RELS]: rels({ rId1: "header1.xml", rId2: "header2.xml" }),
+      "word/header1.xml": h("Tan Wei Ming"), "word/header2.xml": h("Lim Mei Ling") }));
+    assert.deepEqual(page.text.split("\n"), ["Insured: Tan Wei Ming", "Sum assured S$100,000", "Insured: Lim Mei Ling", "Sum assured S$900,000", "Insured: Tan Wei Ming", "Sum assured S$55,000"]);
+    // One header running on over two sections is still read once.
+    const run = line("Sum assured S$100,000", sect({ header: "rId1" })) + line("Sum assured S$55,000");
+    const [same] = await docxToPages(await docxFile({ "word/document.xml": doc(run, sect({ header: "rId1" })), [RELS]: rels({ rId1: "header1.xml" }), "word/header1.xml": h("Tan Wei Ming") }));
+    assert.deepEqual(same.text.split("\n"), ["Insured: Tan Wei Ming", "Sum assured S$100,000", "Sum assured S$55,000"]);
+    // A first section whose own lines print the second person's header line: the second section still gets its header.
+    const list = line("Members covered") + line("Insured: Lim Mei Ling", sect({ header: "rId1" })) + line("Sum assured S$900,000");
+    const [listed] = await docxToPages(await docxFile({ "word/document.xml": doc(list, sect({ header: "rId2" })), [RELS]: rels({ rId1: "header1.xml", rId2: "header2.xml" }),
+      "word/header1.xml": h("Tan Wei Ming"), "word/header2.xml": h("Lim Mei Ling") }));
+    assert.deepEqual(listed.text.split("\n"), ["Insured: Tan Wei Ming", "Members covered", "Insured: Lim Mei Ling", "Insured: Lim Mei Ling", "Sum assured S$900,000"]);
   });
   await test("H6 a table in a header keeps its empty cells and its numbers (TE on #1360 F4)", () => {
     const table = `<w:hdr>${tbl(tr("Insured", "Spouse", "Child"), tr("Tan Wei Ming", "", "Tan Jun Jie"), tr("S$100,000", "", "S$20,000"))}${tbl(tr("Plan", "Age", "Policy No"), tr("3", "45", "MU-9"))}</w:hdr>`;
