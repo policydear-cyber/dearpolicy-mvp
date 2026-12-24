@@ -9,8 +9,8 @@
 import assert from "node:assert/strict";
 
 let passed = 0; const failures: string[] = [];
-function test(name: string, fn: () => unknown) {
-  try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); }
+async function test(name: string, fn: () => unknown) {
+  try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); }
 }
 
 async function main() {
@@ -19,7 +19,7 @@ async function main() {
   const fam = (...names: (string | [string, string])[]) => names.map((n, i) => ({ id: String(i), display_name: typeof n === "string" ? n : n[0], preferred_name: typeof n === "string" ? null : n[1], relationship: "other" }));
   const match = (printed: string, ...names: (string | [string, string])[]) => { const m = findFamilyMatchWithKind(printed, fam(...names)); return m ? `${m.member.display_name} (${m.kind})` : null; };
 
-  test("A1 a name printed without its accents is the accented profile (several languages)", () => {
+  await test("A1 a name printed without its accents is the accented profile (several languages)", () => {
     assert.equal(match("JOSE GARCIA", "José García"), "José García (exact)");
     assert.equal(match("Garcia, Jose", "José García", "Ana García"), "José García (exact)");
     assert.equal(match("Francois Lefevre", "François Lefèvre"), "François Lefèvre (exact)");
@@ -29,12 +29,12 @@ async function main() {
     assert.equal(match("MR JURGEN MULLER", "Jürgen Müller"), "Jürgen Müller (partial)");
     assert.equal(match("Siobhan O'Connor-Muller", "Siobhán O’Connor-Müller"), "Siobhán O’Connor-Müller (exact)");
   });
-  test("A2 and the other way: an accented printing is the profile typed without accents", () => {
+  await test("A2 and the other way: an accented printing is the profile typed without accents", () => {
     assert.equal(match("Zoë O’Brien", "Zoe O'Brien"), "Zoe O'Brien (exact)");
     assert.equal(match("José García", "Jose Garcia"), "Jose Garcia (exact)");
     assert.equal(match("José García", "Jose García"), "Jose García (exact)", "a profile typed with only some of its accents");
   });
-  test("A3 two different names are never one person because their accented letters were dropped", () => {
+  await test("A3 two different names are never one person because their accented letters were dropped", () => {
     assert.equal(match("Trần Thị Hằng", "Trần Thị Hồng"), null);
     assert.equal(match("Nguyễn Văn Đạt", "Nguyễn Văn Đức"), null);
     assert.equal(match("Renée Dubois", "René Dubois"), null);
@@ -42,7 +42,7 @@ async function main() {
     assert.notEqual(normalizePersonName("Trần Thị Hằng"), normalizePersonName("Trần Thị Hồng"));
     assert.equal(match("Trần Thị Hằng", "Trần Thị Hồng", "Trần Thị Hằng"), "Trần Thị Hằng (exact)", "each sister gets her own");
   });
-  test("A4 names that differ only by accent are two people when both are printed with accents; printed plain, both fit and no one is guessed", () => {
+  await test("A4 names that differ only by accent are two people when both are printed with accents; printed plain, both fit and no one is guessed", () => {
     assert.equal(nameAccentsConflict("Nguyễn Thu", "Nguyễn Thư"), false, "accented on one side only");
     assert.equal(nameAccentsConflict("Lê Hạnh", "Lê Hành"), true);
     assert.equal(match("Nguyễn Thư", "Nguyễn Thu"), "Nguyễn Thu (exact)", "the profile was typed plain: the usual unaccented form");
@@ -54,14 +54,29 @@ async function main() {
     assert.equal(nameAccentsConflict("José García", "José Garcia"), false);
     assert.equal(nameAccentsConflict("Tan Wei Ling", "Tan Wei Ling"), false);
   });
-  test("A5 a name in its own script matches its own profile, and only it", () => {
+  await test("A5 a name in its own script matches its own profile, and only it", () => {
     assert.equal(match("Иван Петров", "Иван Петров"), "Иван Петров (exact)");
     assert.equal(match("Иван Петров", "Пётр Иванов"), null);
     assert.equal(match("陳大文", "陳大文", "陳小文"), "陳大文 (exact)");
     assert.equal(match("Γιώργος Παπαδόπουλος", "Γιώργος Παπαδόπουλος"), "Γιώργος Παπαδόπουλος (exact)");
     assert.equal(match("Иван Петров", "Ivan Petrov"), null, "another script is never guessed across");
   });
-  test("A6 plain a-z names normalise exactly as before, and the existing rules are unchanged", () => {
+  await test("A7 the marks of other scripts are part of the name: two names that differ by a vowel sign are two people (Critic)", () => {
+    assert.notEqual(normalizePersonName("राम शर्मा"), normalizePersonName("रमा शर्मा"));
+    assert.equal(match("राम शर्मा", "रमा शर्मा"), null);
+    assert.equal(match("राम शर्मा", "राम शर्मा", "रमा शर्मा"), "राम शर्मा (exact)");
+    assert.equal(match("रमा शर्मा", "राम शर्मा", "रमा शर्मा"), "रमा शर्मा (exact)");
+    assert.equal(match("สมชาย ใจดี", "สมชาย ใจดี"), "สมชาย ใจดี (exact)");
+    assert.notEqual(normalizePersonName("ใจดี"), normalizePersonName("ใจด"));
+    assert.equal(match("김민준", "김민준", "김민지"), "김민준 (exact)");
+    assert.equal(match("محمد علي", "محمد علي"), "محمد علي (exact)");
+  });
+  await test("A8 of two profiles alike once accents are off, the one written as printed is the one; printed plain, no one is guessed", () => {
+    assert.equal(match("Thư Nguyen", "Thu Nguyen", "Thư Nguyen"), "Thư Nguyen (exact)");
+    assert.equal(match("Thu Nguyen", "Thu Nguyen", "Thư Nguyen"), "Thu Nguyen (exact)");
+    assert.equal(match("THU NGUYEN", "Thú Nguyen", "Thư Nguyen"), null);
+  });
+  await test("A6 plain a-z names normalise exactly as before, and the existing rules are unchanged", () => {
     const before = (v: string) => v.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean).sort().join(" ");
     for (const n of ["Tan Wei Ling", "TAN, WEI-LING (S1234567A)", "Mohammed Faizal bin Abdullah", "O'Connor  Mary-Jane", "Ravi s/o Kumar", "Dr. Rajesh Kumar Jr.", "  Lee\tAh Kow 2 ", ""]) assert.equal(normalizePersonName(n), before(n), n);
     assert.equal(match("Mei Ling Tan", "Tan Mei Ling"), "Tan Mei Ling (exact)");
@@ -70,6 +85,30 @@ async function main() {
     assert.equal(match("Tan", "Tan Mei Ling"), null);
     assert.equal(match("Josephine Tan", "Josephine", "Tan"), null);
     assert.equal(match("Juergen Mueller", "Jürgen Müller"), null, "a respelling is not guessed");
+  });
+
+  await test("J1 a given name written as one word or as its syllables is the same person (a partial match)", () => {
+    assert.equal(match("Tan Weiling", "Tan Wei Ling"), "Tan Wei Ling (partial)");
+    assert.equal(match("TAN WEI LING", "Tan Weiling"), "Tan Weiling (partial)");
+    assert.equal(match("Weiling Tan", "Tan Wei Ling"), "Tan Wei Ling (partial)");
+    assert.equal(match("Ms Lim Xiaohui", "Lim Xiao Hui", "Lim Xiao Ming"), "Lim Xiao Hui (partial)");
+    assert.equal(match("Maryann Lee", "Mary Ann Lee"), "Mary Ann Lee (partial)");
+    assert.equal(match("Nguyen Vanduc", "Nguyễn Văn Đức"), "Nguyễn Văn Đức (partial)");
+  });
+  await test("J2 never a match from parts that do not make the whole name, and never a guess between two", async () => {
+    const { sameWhenJoined } = await import("@/lib/family/name-words");
+    assert.equal(match("Tan Weiling", "Tan Wei Ling", "Tan Weiling"), "Tan Weiling (exact)", "the name as printed wins");
+    assert.equal(match("Tan Weiling", "Tan Wei Ling", "Tan Wei-Ling"), null, "two who fit");
+    assert.equal(match("Tan Weiling", "Tan Wei Jie"), null);
+    assert.equal(match("Tan Weiling", "Lim Wei Ling"), null);
+    assert.equal(match("Tanwei Ling", "Tan Wei Ling"), "Tan Wei Ling (partial)");
+    assert.equal(match("Weiling", "Tan Wei Ling"), null, "the family name is not printed");
+    assert.equal(match("Tan Weilingtan", "Tan Wei Ling"), null);
+    assert.equal(match("Tan Lingwei", "Tan Wei Ling"), null, "the syllables in another order are another name");
+    assert.equal(sameWhenJoined("Weiling", "Wei Ling"), false, "no word is the same on both sides");
+    assert.equal(sameWhenJoined("Tan W L", "Tan Wl"), false, "initials are not syllables");
+    assert.equal(sameWhenJoined("Tan Wei Ling", "Tan Wei Ling"), false, "the same number of words is compared elsewhere");
+    assert.equal(sameWhenJoined("Mr Tan Wei Ling", "TAN WEILING"), true);
   });
 
   console.log(`accented name match: ${passed} passed, ${failures.length} failed`);

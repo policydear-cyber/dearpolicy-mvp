@@ -49,10 +49,12 @@ const PLAIN_LETTER: Record<string, string> = { "đ": "d", "ð": "d", "ø": "o", 
 export function normalizePersonName(value: string) {
   return value
     .normalize("NFKD")
-    .replace(/\p{M}+/gu, "")
+    // Only an accent on a Latin, Greek or Cyrillic letter is taken off. The marks of other scripts (the vowel signs of
+    // Devanagari or Thai, Arabic marks) are part of the name: without them "राम" and "रमा" were one name (Critic).
+    .replace(/([\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}])\p{M}+/gu, "$1")
     .toLowerCase()
     .replace(/[đðøłßæœþı]/g, (letter) => PLAIN_LETTER[letter] ?? letter)
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ")
     .split(/\s+/)
     .filter(Boolean)
     .sort()
@@ -67,7 +69,7 @@ export function nameAccentsConflict(a: string, b: string): boolean {
     const words = new Map<string, Set<string>>();
     for (const word of value.normalize("NFC").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean)) {
       const plain = normalizePersonName(word);
-      if (plain === word) continue;
+      if (plain.normalize("NFC") === word) continue;
       words.set(plain, (words.get(plain) ?? new Set()).add(word));
     }
     return words;

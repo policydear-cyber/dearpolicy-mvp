@@ -29,7 +29,7 @@ function memberNames(member: FamilyCandidate) {
   return [member.display_name, member.preferred_name].filter((n): n is string => !!n && !!n.trim());
 }
 
-import { nameWords, onlyTheirWords } from "@/lib/family/name-words";
+import { nameWords, onlyTheirWords, sameWhenJoined } from "@/lib/family/name-words";
 export { onlyTheirWords };
 
 /** The family's candidates for a printed name by main's rule (exact on the full or preferred name; else every word of one
@@ -102,7 +102,14 @@ function candidates<T extends FamilyCandidate>(name: string, family0: T[]): { me
   const family = family0.filter((member) => !swappedPatronymic(name, member.display_name) && !nameAccentsConflict(name, member.display_name));
   const normalized = normalizePersonName(name);
   if (!normalized) return { members: [], exact: false };
-  const exact = family.filter((member) => memberNames(member).some((n) => normalizePersonName(n) === normalized));
+  let exact = family.filter((member) => memberNames(member).some((n) => normalizePersonName(n) === normalized));
+  // Two profiles that are the printed name once accents are off ("Thu Nguyen" and "Thư Nguyen"): the one written with the
+  // printed name's own accents is the one printed (Critic). With none or several written so, they stay two.
+  if (exact.length > 1) {
+    const asWritten = (n: string) => n.normalize("NFC").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean).sort().join(" ");
+    const own = exact.filter((member) => memberNames(member).some((n) => asWritten(n) === asWritten(name)));
+    if (own.length === 1) exact = own;
+  }
   const printed = new Set(normalized.split(" "));
   const fitsIn = (set: Set<string>) => (n: string | null | undefined) => { const words = normalizePersonName(n ?? "").split(" ").filter((w) => w.length >= 2); return words.length > 0 && words.every((w) => set.has(w)); };
   const fits = fitsIn(printed);
@@ -125,6 +132,12 @@ function candidates<T extends FamilyCandidate>(name: string, family0: T[]): { me
       const one = found.filter((member) => memberNames(member).some(fitsIn(new Set(before.split(" ")))));
       if (one.length === 1) found = one;
     }
+  }
+  // Only when no one fits any other way: the one person whose full name is the printed name with a given name written as
+  // one word or as its syllables ("Tan Weiling" for Tan Wei Ling). A partial match; two who fit are never guessed between.
+  if (!found.length) {
+    const joined = family.filter((member) => sameWhenJoined(name, member.display_name));
+    return { members: joined, exact: false };
   }
   if (found.length !== 1) return { members: found, exact: exact.length > 0 };
   const only = found[0];
