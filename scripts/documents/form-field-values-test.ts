@@ -14,7 +14,7 @@ async function test(name: string, fn: () => unknown) {
   try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); }
 }
 
-type Row = { label: string; value?: string; kind?: "text" | "dropdown" | "checkbox" | "hidden" | "password" | "multiline" | "printed"; options?: string[] };
+type Row = { label: string; value?: string; kind?: "text" | "dropdown" | "checkbox" | "hidden" | "password" | "multiline" | "printed"; options?: string[]; /** Page text printed inside the field's box. */ over?: string };
 
 /** A one-page form: each row prints its label as page text at the left and keeps its value in a field at x=280. */
 async function formPdf(title: string, rows: Row[], opts: { flatten?: boolean; rotate?: number } = {}): Promise<Uint8Array> {
@@ -27,6 +27,7 @@ async function formPdf(title: string, rows: Row[], opts: { flatten?: boolean; ro
   rows.forEach((row, i) => {
     page.drawText(`${row.label}:`, { x: 72, y, size: 10, font });
     const box = { x: 280, y: y - 5, width: 230, height: row.kind === "multiline" ? 44 : 18, font };
+    if (row.over) page.drawText(row.over, { x: 284, y, size: 10, font });
     if (row.kind === "printed") page.drawText(row.value ?? "", { x: 280, y, size: 10, font });
     else if (row.kind === "checkbox") { const f = form.createCheckBox(`f${i}`); f.addToPage(page, { x: 280, y: y - 5, width: 12, height: 12 }); if (row.value) f.check(); }
     else if (row.kind === "dropdown") { const f = form.createDropdown(`f${i}`); f.addOptions(row.options ?? []); if (row.value) f.select(row.value); f.addToPage(page, box); }
@@ -91,6 +92,33 @@ async function main() {
   await test("F7 a mixed page: printed values and field values each stay on their own row", async () => {
     const lines = await read(await formPdf("Policy Schedule", [{ label: "Plan", value: "Shield Plus", kind: "printed" }, { label: "Life Assured", value: "Daniel Okonkwo" }, { label: "Death benefit", value: "HK$1,200,000", kind: "printed" }, { label: "Critical illness benefit", value: "HK$400,000" }]));
     assert.deepEqual(lines.slice(1, 5), ["Plan:\tShield Plus", "Life Assured:\tDaniel Okonkwo", "Death benefit:\tHK$1,200,000", "Critical illness benefit:\tHK$400,000"]);
+  });
+  await test("F9 a value printed as page text inside its field is read once, and the printed words win over a stale field (Critic #1361)", async () => {
+    const lines = await read(await formPdf("Certificate of Insurance", [{ label: "Sum Insured", value: "S$150,000", over: "S$150,000" }, { label: "Premium", value: "S$210.00", over: "S$188.40" }, { label: "Insured", value: "Nurul Huda" }]));
+    assert.deepEqual(lines.slice(1, 4), ["Sum Insured:\tS$150,000", "Premium:\tS$188.40", "Insured:\tNurul Huda"]);
+  });
+  await test("F10 a drop-down is read as the words it shows, never its stored value; a value the list does not hold is not read (Critic #1361)", async () => {
+    const pdf = await PDFDocument.load(await formPdf("Benefit Selection", [{ label: "Plan", kind: "dropdown", options: ["x1", "x2"], value: "x2" }, { label: "Member", value: "Tevita Fonua" }]));
+    const { PDFName, PDFString, PDFArray } = await import("pdf-lib");
+    const field = pdf.getForm().getDropdown("f0").acroField;
+    const pair = (a: string, b: string) => { const arr = PDFArray.withContext(pdf.context); arr.push(PDFString.of(a)); arr.push(PDFString.of(b)); return arr; };
+    const opt = PDFArray.withContext(pdf.context); opt.push(pair("x1", "Plan A - S$100,000")); opt.push(pair("x2", "Plan B - S$250,000"));
+    field.dict.set(PDFName.of("Opt"), opt);
+    const lines = await read(await pdf.save({ updateFieldAppearances: false }));
+    assert.deepEqual(lines.slice(1, 3), ["Plan:\tPlan B - S$250,000", "Member:\tTevita Fonua"]);
+    assert.ok(!/\bx[12]\b/.test(lines.join("\n")));
+    const w = { subtype: "Widget", fieldType: "Ch", rect: [100, 500, 300, 518], options: [{ exportValue: "x1", displayValue: "Plan A" }] };
+    assert.deepEqual(formFieldItems([{ ...w, fieldValue: ["x9"] }]), []);
+    assert.deepEqual(formFieldItems([{ ...w, fieldValue: ["x1"] }]).map((i) => i.text), ["Plan A"]);
+  });
+  await test("F11 a field outside the page, or with page text starting inside it, is not read; text just outside leaves it", () => {
+    const w = { subtype: "Widget", fieldType: "Tx", fieldValue: "S$10,000", rect: [100, 500, 300, 518] };
+    const page = [0, 0, 595, 842];
+    assert.equal(formFieldItems([w], [], page).length, 1);
+    assert.deepEqual(formFieldItems([{ ...w, rect: [700, 500, 900, 518] }], [], page), []);
+    assert.deepEqual(formFieldItems([{ ...w, rect: [100, -60, 300, -42] }], [], page), []);
+    assert.deepEqual(formFieldItems([w], [{ x: 104, y: 505 }], page), []);
+    assert.equal(formFieldItems([w], [{ x: 72, y: 505 }, { x: 104, y: 530 }, { x: 310, y: 505 }], page).length, 1, "its label to the left, the row above, the next column");
   });
   await test("F8 the field reader alone: only shown, filled text and drop-down fields; bad shapes are skipped", () => {
     const w = (extra: Record<string, unknown>) => ({ subtype: "Widget", fieldType: "Tx", fieldValue: "S$10,000", rect: [100, 500, 300, 518], ...extra });

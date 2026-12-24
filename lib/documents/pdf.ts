@@ -54,24 +54,38 @@ export type PdfPage = {
   lines?: PageLine[];
 };
 
-type FormFieldAnnotation = { subtype?: string; fieldType?: string; fieldValue?: unknown; rect?: number[]; hidden?: boolean; noView?: boolean; password?: boolean; multiLine?: boolean; defaultAppearanceData?: { fontSize?: number } };
+type FormFieldAnnotation = { subtype?: string; fieldType?: string; fieldValue?: unknown; rect?: number[]; hidden?: boolean; noView?: boolean; password?: boolean; multiLine?: boolean;
+  options?: { exportValue?: unknown; displayValue?: unknown }[]; defaultAppearanceData?: { fontSize?: number } };
 
 /** The filled-in text and drop-down fields of one page, as text placed where each field is printed (stored page
  * coordinates, y up). Only what a person sees typed in the field: a hidden or password field, an empty one, and a
  * tick box or option button (whose stored value is an internal name such as "Yes" or "Off", not printed words) are
- * left out. Exported for tests. */
-export function formFieldItems(annotations: unknown[]): { text: string; stored: number[]; w: number }[] {
+ * left out. A drop-down is read as the words it shows, never the value it stores for them ("x2"). A field with page
+ * text already printed inside it is left out: the printed words are what the person sees, and reading both glued two
+ * amounts into one ("S$210.00S$188.40", Critic #1361). `printed` is where each piece of page text starts; `pageBox` is
+ * the page's own box, and a field outside it is not on the page. Exported for tests. */
+export function formFieldItems(annotations: unknown[], printed: readonly { x: number; y: number }[] = [], pageBox?: readonly number[] | null): { text: string; stored: number[]; w: number }[] {
   const out: { text: string; stored: number[]; w: number }[] = [];
+  const box = pageBox && pageBox.length >= 4 && pageBox.every((n) => Number.isFinite(n))
+    ? [Math.min(pageBox[0], pageBox[2]), Math.min(pageBox[1], pageBox[3]), Math.max(pageBox[0], pageBox[2]), Math.max(pageBox[1], pageBox[3])] : null;
   for (const raw of annotations) {
     const a = raw as FormFieldAnnotation;
     if (a?.subtype !== "Widget" || (a.fieldType !== "Tx" && a.fieldType !== "Ch")) continue;
     if (a.hidden || a.noView || a.password) continue;
     const rect = a.rect;
     if (!Array.isArray(rect) || rect.length < 4 || !rect.every((n) => Number.isFinite(n))) continue;
-    const value = (Array.isArray(a.fieldValue) ? a.fieldValue : [a.fieldValue]).filter((v): v is string => typeof v === "string").join(", ");
-    const lines = value.split(/\r\n?|\n/).map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean);
-    if (!lines.length) continue;
     const [x1, y1, x2, y2] = [Math.min(rect[0], rect[2]), Math.min(rect[1], rect[3]), Math.max(rect[0], rect[2]), Math.max(rect[1], rect[3])];
+    if (box && (x1 >= box[2] || x2 <= box[0] || y1 >= box[3] || y2 <= box[1])) continue;
+    if (printed.some((t) => t.x >= x1 - 2 && t.x <= x2 + 2 && t.y >= y1 - 2 && t.y <= y2 + 2)) continue;
+    let values = (Array.isArray(a.fieldValue) ? a.fieldValue : [a.fieldValue]).filter((v): v is string => typeof v === "string");
+    if (a.fieldType === "Ch" && Array.isArray(a.options) && a.options.length) {
+      // What the list shows for each stored value; a value the list does not hold shows nothing a person chose from it.
+      const shown = values.map((v) => a.options!.find((o) => o?.exportValue === v)?.displayValue);
+      if (shown.some((v) => typeof v !== "string")) continue;
+      values = shown as string[];
+    }
+    const lines = values.join(", ").split(/\r\n?|\n/).map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean);
+    if (!lines.length) continue;
     const height = y2 - y1;
     // A box of several typed lines prints them from its top, one line height apart; a one-line box prints on its middle.
     const size = Math.min(Math.max(a.defaultAppearanceData?.fontSize || (lines.length > 1 ? 10 : height * 0.6), 4), 14);
@@ -130,7 +144,7 @@ export async function extractPdfPages(
       // and keeps every value -- the policy number, the insured person, the sums insured -- in form fields, which are not
       // page text: the page read as a list of labels with nothing beside them. Each filled field is read where it is
       // printed, so its value lands beside its own label.
-      items.push(...formFieldItems(await page.getAnnotations().catch(() => [])));
+      items.push(...formFieldItems(await page.getAnnotations().catch(() => []), items.map((i) => ({ x: Number(i.stored[4] ?? 0), y: Number(i.stored[5] ?? 0) })), page.view));
       const shownOf = (t: number[]) => pdfjs.Util.transform(viewport.transform, t) as number[];
       // Left to right on the shown page: its baseline runs along +x (a > 0) and barely rises or falls (|b| small).
       const readsAcross = (t: number[]) => t[0] > 0 && Math.abs(t[1]) <= Math.abs(t[0]) * 0.1;
