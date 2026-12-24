@@ -32,7 +32,7 @@ test("shared certificate: the other person shares the premium, and the total say
   await expect(bee.locator(".premium-cost-line")).toHaveText("No separate premium. Shares a premium counted in Tan Ah Kow’s total.");
   await expect(page.getByText("another family member’s policy")).toHaveCount(0);
   const ahKow = page.locator("section.premium-breakdown-panel", { has: page.getByRole("heading", { name: "Tan Ah Kow" }) });
-  await expect(ahKow.getByText("S$55.00").first()).toBeVisible();
+  await expect(ahKow.getByText("S$55", { exact: true }).first()).toBeVisible();
   await expect(ahKow.getByTestId("premium-shared-with")).toHaveText("Includes a premium that also covers Ong Bee Lian.");
   await expect(page.getByTestId("premium-shared-with")).toHaveCount(1);
 });
@@ -40,7 +40,9 @@ test("shared certificate: the other person shares the premium, and the total say
 test("nothing shared: no shared line", async ({ page }) => {
   await mock(page, [payer, alone]);
   await page.goto("/records");
-  await expect(page.getByText("S$55.00").first()).toBeVisible();
+  await expect(page.getByText("S$55", { exact: true }).first()).toBeVisible();
+  // One money style per row: two whole figures, neither shows ".00" (TE2 round 132 #3).
+  await expect(page.locator(".premium-breakdown-value").first()).toHaveText("S$55/moS$660 / year");
   await expect(page.getByTestId("premium-shared-with")).toHaveCount(0);
 });
 
@@ -57,6 +59,6 @@ test("a premium partly paid from MediSave says how much under its row; one witho
 test("no MediSave part: no line beside the total", async ({ page }) => {
   await mock(page, [payer]);
   await page.goto("/records");
-  await expect(page.getByText("S$55.00").first()).toBeVisible();
+  await expect(page.getByText("S$55", { exact: true }).first()).toBeVisible();
   await expect(page.getByTestId("premium-total-medisave")).toHaveCount(0);
 });
