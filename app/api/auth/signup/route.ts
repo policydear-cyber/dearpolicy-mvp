@@ -12,6 +12,9 @@ import { CONFIRM_EMAIL_MESSAGE, SIGNUP_CLOSED_MESSAGE, SignupClosedError } from 
 /** Sign-up from an invitation link with an address the invitation was not issued to, or after it expired or was used. */
 const INVITATION_NOT_FOR_EMAIL_MESSAGE = "This invitation was sent to a different email address, or it has expired. Use the address it was sent to, or ask the person who invited you for a new link.";
 
+/** Sign-up with an address that already has an account: what happened, then what to do. */
+const ALREADY_REGISTERED_MESSAGE = "This email already has an account. Sign in instead, or reset your password if you have forgotten it.";
+
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "public" as const;
 
@@ -81,7 +84,9 @@ export async function POST(request: Request) {
     // Supabase's own message here (e.g. "User already registered") describes
     // only THIS attempt's outcome, not a separate lookup -- it doesn't leak
     // anything an attacker couldn't already infer from the attempt itself.
-    return NextResponse.json({ error: error.message }, { status: error.status && error.status < 500 ? error.status : 400 });
+    // Said in the household's words, with the next step (docs/copy.md), instead of the auth service's "User already registered".
+    const message = /already (?:been )?(?:registered|exists)/i.test(error.message) ? ALREADY_REGISTERED_MESSAGE : error.message;
+    return NextResponse.json({ error: message }, { status: error.status && error.status < 500 ? error.status : 400 });
   }
 
   // A household must exist before the person can do anything in the app.
