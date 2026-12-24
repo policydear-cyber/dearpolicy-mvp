@@ -13,6 +13,8 @@ const oneOff = [
   "Lump sum for 2 years",
   "Single premium covering 26 months",
   "One-time premium for a 26 month term",
+  // Round 134 LOW and TE2 on #1325: "paid once" with a cover length, and a length alone in brackets.
+  "S$5.68 for the 5-year period, paid once", "for the 5-year period, paid once", "Paid once for 26 months", "Single premium (14 months)",
 ];
 for (const f of oneOff) {
   assert.equal(isOneOffPremium({ frequency: f }), true, f);
@@ -35,7 +37,8 @@ const unclear = [
   // A length that is one payment period in weeks.
   "Single premium for 52 weeks", "Single premium for 13 weeks", "Single premium for 26 weeks",
   // Weak one-off words stay as they were.
-  "Single, covers 12 months", "Paid once for a 6 month term",
+  "Single, covers 12 months", "Paid once for a 6 month term", "Once, for a 3-week trip", "Paid once at the start of the year",
+  "Paid once for 26 months, then yearly", "Once for 26 months and renewed", "Single life for 26 months", "Paid once (12 months)", "S$5.68 for 5 years, paid once, then S$5.68",
 ];
 for (const f of unclear) {
   assert.equal(isOneOffPremium({ frequency: f }), false, f);

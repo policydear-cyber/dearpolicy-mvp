@@ -200,18 +200,22 @@ const PERIOD_LENGTHS: Record<string, number[]> = { week: [1, 2, 4, 8, 13, 26, 52
 const ONE_OFF_LENGTH_NOISE = /\b(?:premium|paid|payable|payment|for|the|a|an|of|cover|covering|covers|period|term|policy|plan|insurance|gst|incl|inclusive|including|tax|sgd|s)\b/g;
 /** A plain one-off word whose only other words are the cover's length, and that length is no payment period: "One-time
  * premium for the 26-month period", "Single premium for 26 months" (a domestic helper's plan for 14 or 26 months; TE2 round
- * 133 #1). Paid once. The length must be introduced by for/covering/over or named as a period or term. */
-function oneOffForCoverLength(f: string): boolean {
+ * 133 #1), "S$5.68 for the 5-year period, paid once" (round 134). Paid once. The length must be introduced by for/covering/over,
+ * named as a period or term, or stand alone in brackets ("Single premium (14 months)"). */
+function oneOffForCoverLength(f: string, oneOffWord: RegExp = ONE_OFF_STRONG): boolean {
   let introduced = true, periodLength = false, lengths = 0;
-  const rest = f.replace(COVER_LENGTH, (whole, n: string, unit: string) => {
-    if (!/^(?:for|covering|covers?|over)\b/i.test(whole) && !/(?:period|term|cover(?:age)?|policy|duration|contract)$/i.test(whole)) introduced = false;
+  const rest = f.replace(COVER_LENGTH, (whole: string, n: string, unit: string, at: number) => {
+    const bracketed = /\(\s*$/.test(f.slice(0, at)) && /^\s*\)/.test(f.slice(at + whole.length));
+    if (!bracketed && !/^(?:for|covering|covers?|over)\b/i.test(whole) && !/(?:period|term|cover(?:age)?|policy|duration|contract)$/i.test(whole)) introduced = false;
     const count = /^\d/.test(n) ? Number(n) : LENGTH_WORDS[n.toLowerCase()];
     if (!(count > 0) || PERIOD_LENGTHS[unit.toLowerCase().replace(/s$/, "")].includes(count)) periodLength = true;
     lengths++;
     return " ";
   });
   if (lengths !== 1 || !introduced || periodLength) return false;
-  return !rest.replace(ONE_OFF_STRONG, " ").toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(ONE_OFF_LENGTH_NOISE, " ").trim();
+  // The premium's own figure may be printed with it ("S$5.68 for the 5-year period, paid once"): one figure at most.
+  if ((rest.match(/(?:S\$|SGD|US\$|\$)\s?\d/gi) ?? []).length > 1) return false;
+  return !rest.replace(/(?:S\$|SGD|US\$|\$)\s?\d[\d,]*(?:\.\d+)?/i, " ").replace(new RegExp(oneOffWord.source, "gi"), " ").toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(ONE_OFF_LENGTH_NOISE, " ").trim();
 }
 /** A printed frequency read against closed lists, failing closed:
  * - none printed: "none" (yearly, unless its cover period is short: isShortPeriodPremium);
@@ -225,6 +229,8 @@ function readFrequency(frequency: string | null | undefined): FrequencyReading {
   const recurring = RECURRING.test(f);
   if (ONE_OFF_STRONG.test(f)) return !recurring ? "one_off" : oneOffForCoverLength(f) ? "one_off" : "unclear";
   if (paymentsPerYear(f) != null) return "recurring";
+  // "Paid once" beside a cover length that is no payment period, and nothing else.
+  if (recurring && /\bonce\b/i.test(f) && oneOffForCoverLength(f, /\b(?:paid\s+)?once\b/i)) return "one_off";
   return !recurring && ONE_OFF_WEAK.test(f) ? "one_off" : "unclear";
 }
 export function isOneOffPremium(row: Pick<PremiumRecordRow, "frequency">) {
