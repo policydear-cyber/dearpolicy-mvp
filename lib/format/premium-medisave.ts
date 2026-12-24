@@ -8,7 +8,11 @@ export function medisaveLine(item: { medisaveAnnual?: number | null; annual: num
   if (m == null || !(m > 0) || item.currencyStated === false) return null;
   // Names the yearly figure it is part of, so it reads the same wherever the row puts it (TE2 on #1206: "of this" came
   // before the figure it meant).
-  return `MediSave pays ${formatMoney(m, item.currency)} of the ${formatMoney(item.annual, item.currency)} a year.`;
+  // Both figures in one style: two whole amounts drop the cents together, so a sentence never reads "S$600.00 of the
+  // S$1,104" (TE2 round 127 #1). A real cent amount is always kept.
+  const whole = (v: number) => Math.round(v * 100) % 100 === 0;
+  const shown = (v: number) => whole(m) && whole(item.annual) ? formatMoney(v, item.currency).replace(/\.00$/, "") : formatMoney(v, item.currency);
+  return `MediSave pays ${shown(m)} of the ${shown(item.annual)} a year.`;
 }
 
 /** Beside a person's total: how much of it is paid from MediSave, so the total is not read as all cash (TE2 on #1206).

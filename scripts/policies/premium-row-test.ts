@@ -49,6 +49,9 @@ test("a premium read off a renewal notice says so, dated or not (TE2 round 82 #4
 test("the part paid from MediSave is said under the row, only when the document's split was read (TE2 round 81 #1)", () => {
   assert.equal(medisaveLine({ medisaveAnnual: 1230, annual: 1646.5, currency: "SGD", currencyStated: true }), "MediSave pays S$1,230 of the S$1,646.50 a year.");
   assert.equal(medisaveLine({ medisaveAnnual: 1230.5, annual: 1646.5, currency: "SGD", currencyStated: true }), "MediSave pays S$1,230.50 of the S$1,646.50 a year.");
+  assert.equal(medisaveLine({ medisaveAnnual: 600, annual: 1104, currency: "SGD", currencyStated: true }), "MediSave pays S$600 of the S$1,104 a year.", "two whole figures in one style (TE2 round 127 #1)");
+  assert.equal(medisaveLine({ medisaveAnnual: 600, annual: 900, currency: "SGD", currencyStated: true }), "MediSave pays S$600 of the S$900 a year.");
+  assert.equal(medisaveLine({ medisaveAnnual: 600.4, annual: 1104, currency: "SGD", currencyStated: true }), "MediSave pays S$600.40 of the S$1,104 a year.", "real cents kept");
   assert.equal(medisaveLine({ medisaveAnnual: null, annual: 100, currency: "SGD", currencyStated: true }), null);
   assert.equal(medisaveLine({ medisaveAnnual: 0, annual: 100, currency: "SGD", currencyStated: true }), null);
   // A bare "$" is no currency: no figure is said.
