@@ -1,7 +1,7 @@
 /** What the Documents page shows for policy folders (components/policy-folders.tsx), worked out from the folders and the
  * documents the page already has. Client-safe: no server imports. */
 import type { FolderSlot } from "@/lib/policies/folders";
-import { insurerShortName, isCodeName } from "@/lib/policies/document-name";
+import { insurerShortName, isCodeName, isPaperTypeName } from "@/lib/policies/document-name";
 
 export type FolderView = {
   id: string;
@@ -55,7 +55,7 @@ const codeWord = (t: string) => !/\s/.test(t) && (isCodeName(t) || (/\d/.test(t)
 /** A product name a person reads: not a system's code or a file name ("SGGRP_COI_APP", "cert_v2.pdf"). */
 const plainName = (name: string | null | undefined) => {
   const t = name?.trim();
-  return t && !codeWord(t) && !/\.(pdf|jpe?g|png|webp|tiff?|heic|docx?)$/i.test(t) ? t : null;
+  return t && !codeWord(t) && !isPaperTypeName(t) && !/\.(pdf|jpe?g|png|webp|tiff?|heic|docx?)$/i.test(t) ? t : null;
 };
 
 /** An insurer's short name a person reads ("Osprey Life" from "Osprey Life Pte. Ltd."), or null: never a code, a file

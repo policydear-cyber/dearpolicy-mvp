@@ -14,7 +14,9 @@ t("paper-type names", () => {
 });
 
 t("documentName drops a paper-type product", () => {
-  assert.equal(documentName({ product_name: "Certificate of Insurance", original_filename: "scan_0001.pdf", insurer: "Example Life Ltd", document_role: "certificate", policy_number: "G123456" }) === "Certificate of Insurance", false);
+  const n = documentName({ product_name: "Certificate of Insurance", original_filename: "cert.pdf", insurer: "Example Life Ltd", document_role: "certificate", policy_number: "G123456" });
+  assert.notEqual(n, "Certificate of Insurance");
+  assert.ok(!/^cert$/i.test(n) && n.startsWith("Example Life"), "insurer and kind, never the file name (TE2 on #1318): " + n);
   assert.equal(documentName({ product_name: "Harbour Civil Service Group Insurance", original_filename: "scan_0001.pdf", insurer: "Example Life Ltd", document_role: "certificate", policy_number: null }), "Harbour Civil Service Group Insurance");
 });
 
@@ -35,6 +37,12 @@ t("two different scheme names among its papers: no guess", () => {
   assert.notEqual(c.name, "Harbour Civil Service Group Insurance");
   assert.notEqual(c.name, "Another Scheme");
   assert.notEqual(c.name, "Certificate of Insurance");
+  assert.ok(c.name.startsWith("Example Life"), "insurer and kind, never the file name: " + c.name);
+});
+t("a policy with one paper of its own name and one paper-type paper keeps its own name (Critic on #1318)", () => {
+  const cs = buildContracts([doc({ id: "c4", product_name: "Certificate of Insurance", policy_number: "P-778899", document_authority: 90 }), doc({ id: "c5", product_name: "Group Hospital Plan", policy_number: "P-778899" }), summary], people, []);
+  assert.equal(cs.length, 1, "one policy");
+  assert.notEqual(cs[0].name, "Harbour Civil Service Group Insurance");
 });
 t("a certificate with its own product name keeps it", () => {
   const [c] = buildContracts([doc({ id: "c3", product_name: "Group Hospital Plan" }), summary], people, []);

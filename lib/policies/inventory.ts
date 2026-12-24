@@ -136,9 +136,9 @@ export function buildContracts(documents:InventoryDocument[],people:ClaimPerson[
     }
     contract.coverages=[...byProduct.values()];
     contract.references=documents.filter(reference=>!contract.documents.some(d=>d.id===reference.id)&&contract.documents.some(owner=>referenceMatches(owner,reference)));
-    // A policy whose own paper only names its kind ("Certificate of Insurance") takes the one scheme name its related papers
+    // A policy whose own papers only name their kind (none prints a product name of its own) ("Certificate of Insurance") takes the one scheme name its related papers
     // print (the product summary of the same group number), never a guess between two.
-    if(isPaperTypeName(contract.documents.find(d=>d.product_name?.trim())?.product_name??null)){
+    if(contract.documents.some(d=>isPaperTypeName(d.product_name))&&contract.documents.every(d=>!d.product_name?.trim()||isPaperTypeName(d.product_name))){
       const names=[...new Set(contract.references.map(r=>r.product_name?.trim()).filter((n):n is string=>!!n&&!isPaperTypeName(n)&&!isCodeName(n)))];
       if(names.length===1)contract.name=names[0];
     }
