@@ -2766,8 +2766,8 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 }
 
 /* Admin console frame (PR: admin console you can run the site from): its own menu, attention list, invites, settings. */
-.admin-frame { min-width: 0; }
-.admin-topbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); max-width: 1760px; margin: 0 auto; padding: var(--sp-4) clamp(16px, 3vw, 56px) 0; }
+.admin-frame { min-width: 0; width: 100%; }
+.admin-topbar { box-sizing: border-box; width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: 0; padding: var(--sp-4) clamp(24px, 3vw, 56px) 0; }
 .admin-badge { padding: 2px var(--sp-2); border-radius: 999px; background: var(--ink); color: var(--surface); font-size: var(--fs-xs); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .admin-nav { flex: 0 1 auto; }
 .admin-exit { margin-left: auto; font-size: var(--fs-sm); }
@@ -2802,3 +2802,6 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
   .admin-invite-table td.admin-email { grid-column: 1 / -1; }
   .admin-invite-table td.admin-signed::before { content: "Signed up? "; color: var(--muted); }
 }
+.admin-toolbar > .button { max-width: 100%; white-space: normal; }
+.admin-invite-form textarea { width: 100%; min-height: 44px; resize: vertical; background: var(--surface); border: 1px solid var(--input-line); border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-3); color: var(--ink); outline: none; }
+.admin-invite-form textarea:focus { border-color: var(--brand); box-shadow: var(--focus); }
