@@ -247,27 +247,44 @@ export async function probeImageDecodes(bytes: Uint8Array, format: SupportedUplo
 // Normalization for extraction
 // ---------------------------------------------------------------------------
 
-const MAX_IMAGE_PAGES = 20;
+/** How many pages of one scan file (a multi-page TIFF from a scanner or fax) are read. A scan of 25 or 60 pages used to
+ * be cut to its first 20 with no word: the later pages' benefits were simply absent. Every page is read now, up to this
+ * many; a longer scan is refused with the reason and the way round it, never read in part without saying so. */
+export const MAX_IMAGE_PAGES = 100;
+/** The most the pages may weigh together once prepared for reading, so one very long colour scan cannot exhaust memory.
+ * Only a scan longer than ALWAYS_READ_PAGES is weighed: a scan of that many pages or fewer was always read whole,
+ * whatever it weighs, and still is (Critic #1368). */
+const MAX_IMAGE_BYTES = 200 * 1024 * 1024;
+const ALWAYS_READ_PAGES = 20;
 const MAX_IMAGE_DIMENSION = 2600; // px -- plenty for OCR, bounded for memory.
 
 /** Wraps one image upload (possibly multi-frame TIFF) into a PDF, one page
  * per frame, so the ordinary scanned-page pipeline (page store -> OCR ->
- * extraction, with page-numbered citations) applies unchanged. */
-export async function imageToPdf(bytes: Uint8Array, format: SupportedUploadFormat): Promise<Uint8Array> {
+ * extraction, with page-numbered citations) applies unchanged. A scan too long to read whole throws
+ * SCAN_TOO_LONG_MESSAGE (shown to the household as it is). */
+export async function imageToPdf(bytes: Uint8Array, format: SupportedUploadFormat, limits: { maxPages?: number; maxBytes?: number } = {}): Promise<Uint8Array> {
   const sharp = (await import("sharp")).default;
   const buffer = Buffer.from(bytes);
   const metadata = await sharp(buffer).metadata();
-  const frameCount = format === "tiff" ? Math.min(metadata.pages ?? 1, MAX_IMAGE_PAGES) : 1;
+  const frameCount = format === "tiff" ? Math.max(metadata.pages ?? 1, 1) : 1;
+  const tooLong = async () => new (await import("./processing-errors")).UserActionableProcessingError((await import("./processing-errors")).SCAN_TOO_LONG_MESSAGE);
+  if (frameCount > 1 && frameCount > (limits.maxPages ?? MAX_IMAGE_PAGES)) throw await tooLong();
   const pdf = await PDFDocument.create();
+  let prepared = 0;
   for (let frame = 0; frame < frameCount; frame++) {
     const frameSharp = sharp(buffer, { page: frame }).rotate(); // honour EXIF orientation
     const png = await frameSharp
       .resize({ width: MAX_IMAGE_DIMENSION, height: MAX_IMAGE_DIMENSION, fit: "inside", withoutEnlargement: true })
       .png()
       .toBuffer();
+    prepared += png.length;
+    if (frameCount > ALWAYS_READ_PAGES && prepared > (limits.maxBytes ?? MAX_IMAGE_BYTES)) throw await tooLong();
     const embedded = await pdf.embedPng(png);
     const page = pdf.addPage([embedded.width, embedded.height]);
     page.drawImage(embedded, { x: 0, y: 0, width: embedded.width, height: embedded.height });
+    // Written into the PDF now, so this page's decoded pixels are let go before the next page is opened. Held until
+    // save(), a 100-page fax took 1.6 GB (Test engineer on #1368: 247 MB with this line, same output).
+    await embedded.embed();
   }
   return pdf.save();
 }
