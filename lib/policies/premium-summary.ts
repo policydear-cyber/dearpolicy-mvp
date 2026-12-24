@@ -1087,8 +1087,6 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const ownLaterStart = (row: PremiumRecordRow) => !row.payment_date && (!row.period_end || row.source_role === "renewal_statement") && !!row.period_start && row.period_start.slice(0, 10) > todayIso;
   const upcomingRows = later.filter((row) => { const n = normalizedIdentifier(row.policy_number); return (!!n && startedNumbers.has(n)) || ownLaterStart(row); });
   if (upcomingRows.length) r.rows = r.rows.filter((row) => !upcomingRows.includes(row));
-  // The table path sees the later records too: a document whose premium is held back as the next one is never counted
-  // from its printed line instead (its record already says that premium starts later).
   let fromTable: PremiumItem[] = [], tableUpcoming: PremiumItem[] = [], tableLeftOut: TableLeftOut[] = [], unsaid = new Map<string, Unsaid>();
   let documents = new Map<string, TablePremiumDocument>();
   if (table?.covers.length) {
@@ -1101,7 +1099,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
       endedPages: pages.rows.filter((p) => p.policy_id === d.id && ENDED_WORDS.test(p.text)).map((p) => p.page_number),
       ...(printedPaidUp(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text }))) ? { paidUp: true } : {}),
       lapsedOrEnded: ["lapsed"].includes(printedStatus(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text })), d.expiry, todayIso).state) }]));
-    ({ items: fromTable, leftOut: tableLeftOut, unsaid, upcoming: tableUpcoming } = tablePremiumItems(table.covers.filter((c) => documents.has(c.source.documentId)), [...r.rows, ...upcomingRows], member, table.today, documents));
+    ({ items: fromTable, leftOut: tableLeftOut, unsaid, upcoming: tableUpcoming } = tablePremiumItems(table.covers.filter((c) => documents.has(c.source.documentId)), r.rows, member, table.today, documents));
   }
   // A shared premium counted under another member is named as counted there, never added again here.
   // Only a premium the payer's total really counts (a stated currency and a recurring frequency) is said to be counted
