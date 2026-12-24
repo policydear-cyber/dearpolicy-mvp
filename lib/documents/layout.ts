@@ -464,8 +464,13 @@ const LABEL_HEADING=/^(?:(?:type\s+of\s+)?benefits?(?:\s+(?:type|name|descriptio
  * heading (three or more cells, no value) and either repeats the first heading's label cell, or a column changes kind
  * under it (amounts above and words below, or the reverse) and it is worded as a heading. A dash, an empty cell and a row of words
  * alone ("Ward type | Private | Class A") change nothing, so the table goes on. */
-const NEXT_TABLE_LABEL=/^(?:(?:type\s+of\s+)?benefits?(?:\s+(?:type|name|description|details))?|items?|descriptions?|particulars|riders?|(?:names?\s+of\s+)?(?:insured|covered)(?:\s+(?:persons?|members?|lives|life))?|(?:life|lives)\s+(?:assured|insured)|names?|members?|persons?\s+(?:insured|covered))$/i;
-const NEXT_TABLE_VALUE=/^(?:(?:annual|overall|maximum|yearly|lifetime)\s+)?(?:limits?|amounts?|sums?\s+(?:insured|assured)|maximum(?:\s+limit)?|limit\s+of\s+liability|what\s+we\s+pay|premiums?)(?:\s+\([^)]{1,20}\))?$/i;
+/** Headings a second table opens with. A column of benefit names is headed so by itself: no row is called "Benefit". */
+const NEXT_TABLE_NAMES=/^(?:(?:type\s+of\s+)?benefits?(?:\s+(?:type|name|description|details))?|items?|descriptions?|particulars)$/i;
+/** A column of people, or riders: a heading only beside a heading of amounts, since "Member | Employee only | Employee
+ * and family" is a row. */
+const NEXT_TABLE_PEOPLE=/^(?:riders?|(?:names?\s+of\s+)?(?:insured|covered)(?:\s+(?:persons?|members?|lives|life))?|(?:life|lives)\s+(?:assured|insured)|names?|members?|persons?\s+(?:insured|covered))$/i;
+/** A column of amounts. "Premium" alone is a plan or ward name as often as a heading (Standard, Premium, Premier). */
+const NEXT_TABLE_VALUE=/^(?:(?:annual|overall|maximum|yearly|lifetime)\s+)?(?:limits?|amounts?|sums?\s+(?:insured|assured)|maximum(?:\s+limit)?|limit\s+of\s+liability|what\s+we\s+pay)(?:\s+\([^)]{1,20}\))?$|^(?:annual|yearly|monthly|total)\s+premiums?(?:\s+\([^)]{1,20}\))?$|^premiums?\s+\([^)]{1,20}\)$/i;
 function headsNextTable(lines:PageLine[],head:number,at:number,header:string[]){
   const cellsOf=(index:number)=>lines[index].rawCells??lines[index].cells;
   const candidate=cellsOf(at);
@@ -483,10 +488,13 @@ function headsNextTable(lines:PageLine[],head:number,at:number,header:string[]){
   if(labelCol>=0&&candidate[labelCol]&&same(candidate[labelCol],header[labelCol]))return true;
   // A column changing kind is not enough by itself: "Ward type | Private | Class A" over "Dental | Not available | S$500"
   // looks the same and is one table (Critic 2 on #1380). The row must also be worded as a heading: its first cell heads a
-  // column of benefit names or of people, or another cell heads a column of amounts.
+  // column of benefit names, or a column of people beside a column headed as amounts (Critic 2, second pass).
   const clean=(cell:string)=>cell.replace(/\s+/g," ").trim();
   const first=clean(candidate.find(Boolean)??"");
-  if(!NEXT_TABLE_LABEL.test(first)&&!candidate.slice(1).some(cell=>NEXT_TABLE_VALUE.test(clean(cell))))return false;
+  // People or riders beside a column headed as amounts ("Rider | Annual limit | Annual premium") is a heading whatever
+  // the columns hold: amounts under amounts would otherwise pass as more rows of the first table.
+  if(NEXT_TABLE_PEOPLE.test(first)&&candidate.slice(1).some(cell=>NEXT_TABLE_VALUE.test(clean(cell))))return true;
+  if(!NEXT_TABLE_NAMES.test(first))return false;
   const above=Array.from({length:at-head-1},(_,k)=>cellsOf(head+1+k));
   const kind=(rows:string[][],col:number)=>{
     const filled=rows.map(cells=>(cells[col]??"").trim()).filter(cell=>cell&&!/^[-\u2013\u2014]$/.test(cell));
@@ -529,7 +537,12 @@ function findTables(lines:PageLine[]):TableShape[]{
     // payout" over wrapped sentences, then "2026 | $689") is not one: it is
     // left to the line reader, which reads the year/amount rows as printed.
     const valued=body.filter(cells=>cells.slice(1).some(cell=>cell&&valueLike(cell))).length;
-    if(!valued||valued*2<=body.length)continue;
+    // Rows of short words in every column ("Ward type | Private | Class A", "Area of cover | Asia | Worldwide") are rows
+    // of the table, not prose: counted against it, a table that opens with them was thrown out and its next row was
+    // taken for the heading, so "Death | S$100,000" was read under a plan called "Private" (Critic 2 on #1380).
+    const compact=(cells:string[])=>cells.length===head.length&&cells.every(cell=>cell.trim().length>0&&cell.trim().length<=24&&!/[.;:]$/.test(cell.trim()));
+    const worded=body.filter(cells=>!cells.slice(1).some(cell=>cell&&valueLike(cell))&&compact(cells)).length;
+    if(!valued||valued*2<=body.length-worded)continue;
     let rowNumberCol=head.findIndex(cell=>ROW_NUMBER_HEADING.test(cell.replace(/\s+/g,"")));
     // A heading such as "Item" over words ("Death sum assured") heads the
     // label column, not a column of row numbers.

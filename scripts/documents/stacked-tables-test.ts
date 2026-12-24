@@ -61,6 +61,28 @@ test("S11 a worded row whose name could head a column is still a row", () => {
   const got = rows(["Benefit\tPlan A\tPlan B", "Death\t€100,000\t€200,000", "Medical\t€2,000\t€4,000", "Coverage\tEurope\tWorldwide", "Evacuation\tExcluded\t€50,000", "Repatriation\tExcluded\t€20,000"]);
   assert.ok(got.includes("Evacuation|€50,000|Plan B") && got.includes("Repatriation|€20,000|Plan B"), got.join("\n"));
 });
+test("S12 a plan or ward called Premium, and a Member row, never start a table (Critic 2)", () => {
+  for (const middle of ["Ward type\tStandard\tPremium", "Member\tEmployee only\tEmployee and family", "Name of plan\tEssential\tPremier", "Rider\tIncluded\tIncluded", "Entry age\tMaximum 65\tMaximum 70"]) {
+    const got = rows(["Benefit\tPlan A\tPlan B", "Death\tS$100,000\tS$200,000", "Medical\tS$2,000\tS$4,000", middle, "Dental\tNot available\tS$500", "Optical\tNot available\tS$300"]);
+    assert.ok(got.includes("Dental|S$500|Plan B") && got.includes("Optical|S$300|Plan B"), `${middle}\n${got.join("\n")}`);
+  }
+});
+test("S13 a riders table under a plan table keeps its own headings", () => {
+  const got = rows([...PLANS, "Rider\tAnnual limit\tAnnual premium", "Dental care\tS$500\tS$120"]);
+  assert.deepEqual(got.slice(0, 4), PLAN_ROWS);
+  assert.ok(got.includes("Dental care|S$500|Annual limit"), got.join("\n"));
+});
+test("S14 a table that opens with rows of words keeps its plan names", () => {
+  for (const words of [["Ward type\tPrivate\tClass A"], ["Ward type\tPrivate\tClass A", "Area of cover\tAsia\tWorldwide"]]) {
+    const got = rows(["Benefit\tPlan A\tPlan B", ...words, "Death\tS$100,000\tS$200,000"]);
+    assert.ok(got.includes("Death|S$100,000|Plan A") && got.includes("Death|S$200,000|Plan B"), got.join("\n"));
+    assert.ok(got.every((row) => !/\|(?:Private|Class A|Asia|Worldwide)$/.test(row)), got.join("\n"));
+  }
+});
+test("S15 sentences laid out in columns over one amount are still not a table", () => {
+  const got = rows(["Monthly payouts\tYear that new payouts start\tFixed monthly payout", "Your payouts are worked out each year.\tThe year is the calendar year in which\tThe amount shown is before any bonus.", "They depend on the options you chose.\tyou reach the payout age you selected.\tIt may be lower if you withdraw early.", "Payout\t2026\t$689"]);
+  assert.ok(got.every((row) => !/\|(?:Year that new payouts start|Fixed monthly payout)$/.test(row)), got.join("\n"));
+});
 test("S8 a single table reads as before", () => assert.deepEqual(rows(PLANS), PLAN_ROWS));
 
 console.log(`stacked tables: ${passed} passed, ${failed} failed`);
