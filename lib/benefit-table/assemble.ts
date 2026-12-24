@@ -2168,6 +2168,9 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     const wordsOf = (x: CheckedBenefit) => `${x.benefit} ${x.section ?? ""} ${x.conditions.join(" ")}`;
     // Any row of the table, in any column: a table that tells lives apart in one row may do so for the rows around it.
     if (table.some((x) => KIND_OF_LIFE.test(wordsOf(x)) || FIGURE_CHANGE.test(wordsOf(x)) || SHARED_LIMIT.test(wordsOf(x)) || /\b(?:age[ds]?|years?\s+old|under\s+\d|over\s+\d)\b/i.test(wordsOf(x)))) return null;
+    // A line the reading attached to one row as its condition may be the whole table's ("Paid once for the family."
+    // under the last row): a risk word in any row's condition gives no one any row (TE2 on #1376).
+    if (table.some((x) => x.conditions.some((c) => PLAN_ROW_RISK.test(c)))) return null;
     if (column.some((x) => namesALife(x.benefit, people)) || contrastsTiers(column)) return null;
     // One name twice, or one name and the same name with words after it ("Hospital cash", "Hospital cash for a child"),
     // is a column printed per life.

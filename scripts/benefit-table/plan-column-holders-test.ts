@@ -90,12 +90,10 @@ test("a row that carries any condition of its own is held back; the rows without
   assert.ok((t.notToldRows ?? []).some((x) => x.benefit === "Accidental death" && x.column === "Plan B"));
 });
 nobody("a row names a life", { names: ["Accidental death - spouse", "Medical expenses for each accident", "Accidental dental treatment"] });
-test("a condition printed right under the last row is that row's alone when the reader tied it to another row", () => {
-  // The note under the third row is the first row's condition: the third row is not held back for it.
-  const note = "Accidental death is paid only for an insured person in paid work.";
-  const { rows } = schedule({ notes: [note], condition: note });
-  for (const id of ["p1", "p2"]) assert.deepEqual(rows(id), ["Accidental dental treatment [Plan B] 800", "Medical expenses for each accident [Plan B] 5000"], id);
-});
+// A line the reader tied to one row may be the whole table's: a risk word in any row's condition gives no one any row
+// (TE2 on #1376: these three left the other two rows shown to both adults).
+for (const note of ["Paid once for the family.", "Limit applies to the policy as a whole.", "Paid once per accident, however many persons are injured.",
+  "Accidental death is paid only for an insured person in paid work."]) nobody(`a row's condition may be the table's: ${note}`, { notes: [note], condition: note });
 nobody("a row is printed again with words after it", { names: ["Hospital cash", "Hospital cash for a child", "Accidental dental treatment"] });
 nobody("a row's condition changes the figure for some", { condition: "reduced by half for an insured person aged 70 or over", notes: ["Accidental death: reduced by half for an insured person aged 70 or over"] });
 nobody("the people share one line that prints no plan of their own", { insured: (people) => ({ text: `Insured persons: ${people.map(([n]) => n).join(", ")}\nPlans: Plan B, Child Plan`, quoteOf: () => `Insured persons: ${people.map(([n]) => n).join(", ")}` }) });
