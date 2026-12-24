@@ -20,7 +20,16 @@ const p = (x: string) => `<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/><
 const tc = (x: string, props = "") => `<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/>${props}</w:tcPr>${x ? p(x) : "<w:p/>"}</w:tc>`;
 const tr = (...cells: string[]) => `<w:tr><w:trPr/>${cells.map((c) => (c.startsWith("<w:tc>") ? c : tc(c))).join("")}</w:tr>`;
 const tbl = (...rows: string[]) => `<w:tbl><w:tblPr/><w:tblGrid/>${rows.join("")}</w:tbl>`;
-const doc = (body: string) => `<w:document><w:body>${body}<w:sectPr/></w:body></w:document>`;
+const doc = (body: string, lastSection = "<w:sectPr/>") => `<w:document><w:body>${body}${lastSection}</w:body></w:document>`;
+/** A section's settings naming the header and footer files it uses: sect({ header: "rId1", footer: "rId2", firstHeader: "rId3" }, "<w:titlePg/>"). */
+const sect = (use: { header?: string; footer?: string; firstHeader?: string; evenHeader?: string; firstFooter?: string }, extra = "") => `<w:sectPr>`
+  + (use.header ? `<w:headerReference w:type="default" r:id="${use.header}"/>` : "") + (use.firstHeader ? `<w:headerReference w:type="first" r:id="${use.firstHeader}"/>` : "")
+  + (use.evenHeader ? `<w:headerReference w:type="even" r:id="${use.evenHeader}"/>` : "") + (use.footer ? `<w:footerReference w:type="default" r:id="${use.footer}"/>` : "")
+  + (use.firstFooter ? `<w:footerReference w:type="first" r:id="${use.firstFooter}"/>` : "") + `<w:pgSz w:w="11906" w:h="16838"/>${extra}</w:sectPr>`;
+/** The package's list of which file each rId is. */
+const rels = (files: Record<string, string>) => `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`
+  + Object.entries(files).map(([id, target]) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${target.startsWith("header") ? "header" : "footer"}" Target="${target}"/>`).join("") + `</Relationships>`;
+const RELS = "word/_rels/document.xml.rels";
 
 async function docxFile(parts: Record<string, string>): Promise<Uint8Array> {
   const JSZip = (await import("jszip")).default;
@@ -86,16 +95,16 @@ async function main() {
   // ---- 3. Headers and footers ----
   const header = `<w:hdr>${`<w:p><w:r><w:t>Northgate Mutual Assurance</w:t><w:tab/><w:t>Policy No: NM-4471902</w:t></w:r></w:p>`}</w:hdr>`;
   const footer = `<w:ftr>${p("Insured: Priya Raman")}<w:p><w:r><w:t xml:space="preserve">Page </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t xml:space="preserve"> of </w:t></w:r><w:r><w:t>3</w:t></w:r></w:p></w:ftr>`;
+  const twoPages = p("Policy Schedule") + tbl(tr("Benefit", "Sum insured"), tr("Accidental death", "S$100,000")) + `<w:p><w:r><w:br w:type="page"/></w:r></w:p>` + p("General conditions");
   await test("H1 a policy number printed only in the page header, and the insured only in the footer, are read once", async () => {
-    const body = doc(p("Policy Schedule") + tbl(tr("Benefit", "Sum insured"), tr("Accidental death", "S$100,000")) + `<w:p><w:r><w:br w:type="page"/></w:r></w:p>` + p("General conditions"));
-    const pages = await docxToPages(await docxFile({ "word/document.xml": body, "word/header1.xml": header, "word/header2.xml": header, "word/footer1.xml": footer }));
+    const pages = await docxToPages(await docxFile({ "word/document.xml": doc(twoPages, sect({ header: "rId1", footer: "rId2" })), [RELS]: rels({ rId1: "header1.xml", rId2: "footer1.xml" }), "word/header1.xml": header, "word/footer1.xml": footer }));
     assert.equal(pages.length, 2);
     assert.deepEqual(pages[0].text.split("\n"), ["Northgate Mutual Assurance\tPolicy No: NM-4471902", "Policy Schedule", "Benefit\tSum insured", "Accidental death\tS$100,000", "Insured: Priya Raman"]);
     assert.equal(pages[1].text, "General conditions");
   });
   await test("H2 a page counter is not a line; a header line the body already prints is not repeated", async () => {
     assert.deepEqual(docxMarginLines(footer), ["Insured: Priya Raman"]);
-    for (const counter of ["Page 2 of 6", "3", "Page 4", "2 / 9", "Page of"]) assert.deepEqual(docxMarginLines(`<w:ftr>${p(counter)}</w:ftr>`), [], counter);
+    for (const counter of ["Page 2 of 6", "3", "Page 4", "2 / 9", "Page of", "Halaman 1 dari 6", "Seite 2 von 6", "Página 1 de 6", "(Page 1/4)"]) assert.deepEqual(docxMarginLines(`<w:ftr>${p(counter)}</w:ftr>`), [], counter);
     assert.deepEqual(docxMarginLines(`<w:ftr>${p("Policy 2 of 3 held by this member")}</w:ftr>`), ["Policy 2 of 3 held by this member"]);
     // The counter beside other words (Critic #1360 HIGH): the words are kept, the counter is not.
     const tabbed = `<w:ftr><w:p><w:r><w:t>Form ABC-12</w:t><w:tab/><w:t>Page 1 of 6</w:t></w:r></w:p></w:ftr>`;
@@ -104,19 +113,67 @@ async function main() {
     assert.deepEqual(docxMarginLines(`<w:ftr>${p("Harbourline Insurance plc - Page 2")}${p("Policy No: HL-20931 (Page 1/4)")}${p("Ref 2026/04, 3 of 9")}</w:ftr>`), ["Harbourline Insurance plc", "Policy No: HL-20931", "Ref 2026/04, 3 of 9"]);
     assert.deepEqual(docxMarginLines(`<w:ftr>${p("See page 4 for how to claim")}</w:ftr>`), ["See page 4 for how to claim"]);
     assert.deepEqual(docxMarginLines(`<w:ftr>${p("Visit our web page")}${p("Claims: see our home page | Page 2 of 2")}</w:ftr>`), ["Visit our web page", "Claims: see our home page"]);
+    // In another language's page words, and with no space before the counter (TE on #1360 F5).
+    assert.deepEqual(docxMarginLines(`<w:ftr>${p("Made-Up Takaful | Halaman 1 dari 6")}${p("Beispiel Versicherung AG - Seite 1 von 6")}${p("Seguros Ejemplo, Página 1 de 6")}${p("Made-Up Insurance Ltd.Page 1 of 6")}</w:ftr>`),
+      ["Made-Up Takaful", "Beispiel Versicherung AG", "Seguros Ejemplo", "Made-Up Insurance Ltd"]);
     const { PAGE_MARK_SQL } = await import("@/lib/documents/partial-upload");
     const pageMark = new RegExp(PAGE_MARK_SQL.replace(/\\[mM]/g, "\\b"), "i");
     assert.ok(pageMark.test("Schedule\nInsurer Ltd | Page 1 of 6"), "the stand-in for the stored-page mark finds a counter");
-    for (const foot of [tabbed, `<w:ftr>${p("Insurer Ltd | Page 1 of 6")}</w:ftr>`, footer]) {
-      const [only] = await docxToPages(await docxFile({ "word/document.xml": doc(p("Policy Schedule") + tbl(tr("Accidental death", "S$100,000"))), "word/footer1.xml": foot }));
+    assert.ok(pageMark.test("Schedule\nMade-Up Takaful | Halaman 1 dari 6"));
+    for (const foot of [tabbed, `<w:ftr>${p("Insurer Ltd | Page 1 of 6")}</w:ftr>`, footer, `<w:ftr>${p("Made-Up Takaful | Halaman 1 dari 6")}</w:ftr>`, `<w:ftr>${p("Made-Up Insurance Ltd.Page 1 of 6")}</w:ftr>`]) {
+      const [only] = await docxToPages(await docxFile({ "word/document.xml": doc(p("Policy Schedule") + tbl(tr("Accidental death", "S$100,000")), sect({ footer: "rId1" })), [RELS]: rels({ rId1: "footer1.xml" }), "word/footer1.xml": foot }));
+      assert.ok(only.text.split("\n").length >= 3, `the footer's own words are read:\n${only.text}`);
       assert.ok(!pageMark.test(only.text), `no page mark on the stored page:\n${only.text}`);
     }
-    const [page] = await docxToPages(await docxFile({ "word/document.xml": doc(p("Harbourline Insurance plc") + p("Certificate of Insurance")), "word/header1.xml": `<w:hdr>${p("Harbourline  Insurance plc")}</w:hdr>` }));
+    const [page] = await docxToPages(await docxFile({ "word/document.xml": doc(p("Harbourline Insurance plc") + p("Certificate of Insurance"), sect({ header: "rId1" })), [RELS]: rels({ rId1: "header1.xml" }), "word/header1.xml": `<w:hdr>${p("Harbourline  Insurance plc")}</w:hdr>` }));
     assert.equal(page.text, "Harbourline Insurance plc\nCertificate of Insurance");
   });
   await test("H3 a file with no header or footer reads as before", async () => {
     const [page] = await docxToPages(await docxFile({ "word/document.xml": doc(p("Schedule") + tbl(tr("Fracture of arm", "S$1,000"))) }));
     assert.equal(page.text, "Schedule\nFracture of arm\tS$1,000");
+  });
+  await test("H4 a template's leftover header that no page shows is not read (TE on #1360 F2)", async () => {
+    const stale = `<w:hdr>${p("Policy No: OLD-TEMPLATE-999 Insured: Somebody Else")}</w:hdr>`, even = `<w:hdr>${p("Policy No: OLD-EVEN-888")}</w:hdr>`, real = `<w:hdr>${p("Policy No: MU-REAL-001 Insured: Tan Wei Ming")}</w:hdr>`;
+    const files = { [RELS]: rels({ rId1: "header1.xml", rId2: "header2.xml", rId3: "header3.xml" }), "word/header1.xml": real, "word/header2.xml": stale, "word/header3.xml": even, "word/header9.xml": stale.replace("999", "777") };
+    const read = async (lastSection: string, settings = "<w:settings/>") => (await docxToPages(await docxFile({ ...files, "word/document.xml": doc(p("Policy Schedule") + tbl(tr("Death benefit", "S$100,000")), lastSection), "word/settings.xml": settings })))[0].text;
+    // The first-page and even-page headers are in the file and named by the section, but switched off: only the ordinary one shows.
+    const off = await read(sect({ header: "rId1", firstHeader: "rId2", evenHeader: "rId3" }));
+    assert.equal(off, "Policy No: MU-REAL-001 Insured: Tan Wei Ming\nPolicy Schedule\nDeath benefit\tS$100,000");
+    // Switched on, each is on a page and is read; a header file no section names never is.
+    const on = await read(sect({ header: "rId1", firstHeader: "rId2", evenHeader: "rId3" }, "<w:titlePg/>"), "<w:settings><w:evenAndOddHeaders/></w:settings>");
+    assert.ok(on.includes("OLD-TEMPLATE-999") && on.includes("MU-REAL-001") && on.includes("OLD-EVEN-888") && !on.includes("777"), on);
+    assert.ok(!(await read(sect({ header: "rId1", firstHeader: "rId2" }, `<w:titlePg w:val="0"/>`))).includes("OLD-TEMPLATE"));
+    // No section names any header: none is read, whatever files the package holds.
+    assert.equal(await read("<w:sectPr/>"), "Policy Schedule\nDeath benefit\tS$100,000");
+  });
+  await test("H5 a document in sections, one per insured person: each section's header stands where that section starts (TE on #1360 F3)", async () => {
+    const h = (name: string, no: string) => `<w:hdr>${p("Made-Up Life Assurance")}${p(`Insured: ${name} Policy No: ${no}`)}</w:hdr>`;
+    const f = (name: string) => `<w:ftr>${p(`Schedule issued to ${name}`)}</w:ftr>`;
+    const sectionBreak = (settings: string) => `<w:p><w:pPr>${settings}</w:pPr></w:p>`;
+    const body = p("Member 1") + tbl(tr("Death benefit", "S$100,000")) + sectionBreak(sect({ header: "rId1", footer: "rId3" }))
+      + `<w:p><w:r><w:lastRenderedPageBreak/><w:t>Member 2</w:t></w:r></w:p>` + tbl(tr("Death benefit", "S$900,000"));
+    const files = { "word/document.xml": doc(body, sect({ header: "rId2", footer: "rId4" })), [RELS]: rels({ rId1: "header1.xml", rId2: "header2.xml", rId3: "footer1.xml", rId4: "footer2.xml" }),
+      "word/header1.xml": h("Tan Wei Ming", "MU-111"), "word/header2.xml": h("Lim Mei Ling", "MU-222"), "word/footer1.xml": f("Tan Wei Ming"), "word/footer2.xml": f("Lim Mei Ling") };
+    const pages = await docxToPages(await docxFile(files));
+    assert.deepEqual(pages.map((pg) => pg.text.split("\n")), [
+      ["Made-Up Life Assurance", "Insured: Tan Wei Ming Policy No: MU-111", "Member 1", "Death benefit\tS$100,000", "Schedule issued to Tan Wei Ming"],
+      ["Insured: Lim Mei Ling Policy No: MU-222", "Member 2", "Death benefit\tS$900,000", "Schedule issued to Lim Mei Ling"]]);
+    // With no page break recorded between the sections, the second person's header still stands between the two tables.
+    const onePage = await docxToPages(await docxFile({ ...files, "word/document.xml": doc(body.replace("<w:lastRenderedPageBreak/>", ""), sect({ header: "rId2", footer: "rId4" })) }));
+    const text = onePage.map((pg) => pg.text).join("\n");
+    assert.ok(text.indexOf("S$100,000") < text.indexOf("Insured: Lim Mei Ling") && text.indexOf("Insured: Lim Mei Ling") < text.indexOf("S$900,000"), text);
+    assert.ok(text.indexOf("Insured: Tan Wei Ming") < text.indexOf("S$100,000"), text);
+  });
+  await test("H6 a table in a header keeps its empty cells and its numbers (TE on #1360 F4)", () => {
+    const table = `<w:hdr>${tbl(tr("Insured", "Spouse", "Child"), tr("Tan Wei Ming", "", "Tan Jun Jie"), tr("S$100,000", "", "S$20,000"))}${tbl(tr("Plan", "Age", "Policy No"), tr("3", "45", "MU-9"))}</w:hdr>`;
+    assert.deepEqual(docxMarginLines(table), ["Insured\tSpouse\tChild", "Tan Wei Ming\t\tTan Jun Jie", "S$100,000\t\tS$20,000", "Plan\tAge\tPolicy No", "3\t45\tMU-9"]);
+  });
+  await test("H7 a row typed with tabs and indented by a tab keeps its columns (TE on #1360 F1)", async () => {
+    const typed = (...cells: string[]) => `<w:p><w:r>${cells.map((c) => (c ? `<w:t xml:space="preserve">${c}</w:t>` : "")).join("<w:tab/>")}</w:r></w:p>`;
+    const body = doc(typed("Benefit", "Plan A", "Plan B") + typed("", "Death benefit", "S$100,000", "S$200,000") + typed("", "", "Hospital cash", "S$150", "S$300") + `<w:p><w:r><w:t xml:space="preserve">   Indented note</w:t></w:r></w:p>`);
+    assert.deepEqual(docxXmlToPageLines(body).flat(), ["Benefit\tPlan A\tPlan B", "Death benefit\tS$100,000\tS$200,000", "Hospital cash\tS$150\tS$300", "Indented note"]);
+    const [page] = await docxToPages(await docxFile({ "word/document.xml": body }));
+    assert.deepEqual(tiers(page.text), ["Death benefit | S$100,000 | Plan A", "Death benefit | S$200,000 | Plan B", "Hospital cash | S$150 | Plan A", "Hospital cash | S$300 | Plan B"]);
   });
 
   // ---- 4. Text boxes ----

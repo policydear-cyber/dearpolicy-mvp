@@ -29,6 +29,7 @@
  */
 import { PDFDocument } from "pdf-lib";
 import type { PdfPage } from "./pdf";
+import { OF_WORD, PAGE_WORD } from "./page-of";
 
 export type SupportedUploadFormat = "pdf" | "jpeg" | "png" | "webp" | "tiff" | "docx";
 
@@ -292,20 +293,9 @@ export async function docxToPages(bytes: Uint8Array): Promise<PdfPage[]> {
     const zip = await JSZip.loadAsync(Buffer.from(bytes));
     const xml = await zip.file("word/document.xml")?.async("string");
     if (xml) {
-      structured = docxXmlToPageLines(xml);
-      // What Word prints at the top and bottom of every page (often the insurer, the policy number, the insured person)
-      // is kept in files of its own: read once, at the start and the end of the first page.
-      const margins = async (kind: "header" | "footer") => {
-        const names = Object.keys(zip.files).filter((n) => new RegExp(`^word/${kind}\\d*\\.xml$`).test(n)).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
-        const lines: string[] = [];
-        for (const name of names) lines.push(...docxMarginLines((await zip.file(name)?.async("string")) ?? ""));
-        return lines;
-      };
-      const first = structured[0] ?? (structured[0] = []);
-      const seen = new Set(structured.flat().map(marginKey));
-      const fresh = (lines: string[]) => lines.filter((line) => { const key = marginKey(line); if (seen.has(key)) return false; seen.add(key); return true; });
-      first.unshift(...fresh(await margins("header")));
-      first.push(...fresh(await margins("footer")));
+      const body = docxBodyLines(xml);
+      structured = body.pages;
+      await placeMargins(body, async (name) => (await zip.file(name)?.async("string")) ?? null);
     }
   } catch {
     structured = null;
@@ -341,22 +331,70 @@ export async function docxToPages(bytes: Uint8Array): Promise<PdfPage[]> {
 
 const marginKey = (line: string) => line.replace(/\s+/g, " ").trim().toLowerCase();
 
+type DocxSection = { /** Where the section ends: the page, and how many lines that page held then. */ page: number; line: number; /** Its own settings. */ xml: string };
+type DocxBody = { pages: string[][]; sections: DocxSection[] };
+
+/** Puts what Word prints at the top and bottom of each page (often the insurer, the policy number, the insured person)
+ * into the body's pages. Those words are kept in files of their own, and a document in sections (one per insured person,
+ * say) has its own for each section:
+ *  - only a file a section really uses is read: the one for ordinary pages, the first-page one only when the section
+ *    has a different first page, the even-page one only when the document prints odd and even pages differently. A
+ *    template's leftover header that no page shows is never read (another person's name and policy number);
+ *  - a section's header is put where that section starts, and its footer at the end of the page it starts on, so each
+ *    person's name stands above that person's own figures;
+ *  - a line is put once: one the body or an earlier section already prints is not repeated. */
+async function placeMargins(body: DocxBody, read: (name: string) => Promise<string | null>): Promise<void> {
+  const rels = new Map<string, string>();
+  for (const m of ((await read("word/_rels/document.xml.rels")) ?? "").matchAll(/<Relationship\b[^>]*>/g)) {
+    const id = /\bId="([^"]+)"/.exec(m[0])?.[1], target = /\bTarget="([^"]+)"/.exec(m[0])?.[1];
+    if (id && target && !/\bTargetMode="External"/.test(m[0])) rels.set(id, target.startsWith("/") ? target.slice(1) : "word/" + target.replace(/^\.\//, ""));
+  }
+  if (!rels.size) return;
+  const oddAndEven = /<w:evenAndOddHeaders(?![^>]*w:val="(?:0|false|off)")[^>]*>/.test((await read("word/settings.xml")) ?? "");
+  const seen = new Set(body.pages.flat().map(marginKey));
+  const fresh = (lines: string[]) => lines.filter((line) => { const key = marginKey(line); if (seen.has(key)) return false; seen.add(key); return true; });
+  // Sections are placed last first, so an earlier section's place is not moved by the lines put in for a later one.
+  const placed: { page: number; line: number; top: string[]; bottom: string[] }[] = [];
+  let start = { page: 0, line: 0 };
+  for (const section of body.sections) {
+    const differentFirst = /<w:titlePg(?![^>]*w:val="(?:0|false|off)")[^>]*>/.test(section.xml);
+    const used = (kind: "header" | "footer") => ["first", "default", "even"].flatMap((type) => {
+      if ((type === "first" && !differentFirst) || (type === "even" && !oddAndEven)) return [];
+      return [...section.xml.matchAll(new RegExp(`<w:${kind}Reference\\b[^>]*>`, "g"))].filter((m) => new RegExp(`w:type="${type}"`).test(m[0]))
+        .map((m) => rels.get(/r:id="([^"]+)"/.exec(m[0])?.[1] ?? "")).filter((name): name is string => !!name);
+    });
+    const lines = async (kind: "header" | "footer") => { const out: string[] = []; for (const name of used(kind)) out.push(...docxMarginLines((await read(name)) ?? "")); return fresh(out); };
+    // A section that starts at the very end of a page's lines starts on the next page when there is one.
+    const at = start.line >= (body.pages[start.page]?.length ?? 0) && start.page + 1 < body.pages.length && start.line > 0 ? { page: start.page + 1, line: 0 } : start;
+    placed.push({ ...at, top: await lines("header"), bottom: await lines("footer") });
+    start = { page: section.page, line: section.line };
+  }
+  for (const place of placed.reverse()) {
+    const page = body.pages[place.page] ?? (body.pages[place.page] = []);
+    page.push(...place.bottom);
+    page.splice(Math.min(place.line, page.length - place.bottom.length), 0, ...place.top);
+  }
+}
+
 /** The lines of one Word header or footer file, without its page counter. Word keeps the counter as the page it last
- * showed ("Page 3 of 6"), alone on its line or beside other words ("Form ABC-12 <tab> Page 1 of 6"): left on the first
- * page it would read as that page's own mark, and a whole document would be told it "stops at page 1 of 6". The counter
- * is taken off wherever it ends a cell of the line and the other words are kept. A first-page, an odd-page and an
- * even-page header usually print the same words, and a document in sections (one per insured person, say) has a header
- * for each: the caller keeps each different line once, all at the top of the first page. Exported for tests. */
+ * showed ("Page 3 of 6"), alone on its line or beside other words ("Form ABC-12 <tab> Page 1 of 6", "Ltd.Page 1 of 6"),
+ * in the page words of any language the page-mark check knows (lib/documents/page-of.ts): left on the first page it
+ * would read as that page's own mark, and a whole document would be told it "stops at page 1 of 6". The counter is taken
+ * off wherever it ends a cell of the line and the other words are kept. A cell printed empty keeps its place, as in the
+ * body's tables, and a number in a table cell is a value, not a counter: a bare number is a counter only when it is all
+ * the line prints. Exported for tests. */
 export function docxMarginLines(xml: string): string[] {
-  const counter = /(?:^|[\s,;:(\-\u2013\u2014])(?:page|pg\.?|p\.)\s*\d{1,3}(?:\s*(?:of|\/)\s*\d{0,3})?\)?\s*$/i;
-  // A counter alone in its cell, its numbers there or not yet filled in ("3", "2 / 9", "Page of"): no words to keep.
-  const bare = /^\(?(?:\d{1,3}(?:\s*(?:of|\/)\s*\d{1,3})?|page(?:\s*(?:of|\/))?)\)?$/i;
-  return docxXmlToPageLines(xml).flat()
-    .map((line) => line.split(/\t|\s\|\s/)
-      .map((part) => part.replace(/[ \u00a0]+/g, " ").trim().replace(counter, "").replace(/[\s,;:(\-\u2013\u2014|]+$/, "").trim())
-      .filter((part) => part && !bare.test(part))
-      .join("\t"))
-    .filter(Boolean);
+  const of = `(?:${OF_WORD}|/)`;
+  const counter = new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:${PAGE_WORD}|pg\\.?|p\\.)\\s*\\d{1,3}(?:\\s*${of}\\s*\\d{0,3})?\\)?\\s*$`, "iu");
+  // All a line prints is a counter, its numbers there or not yet filled in ("3", "2 / 9", "Page of"): no words to keep.
+  const bare = new RegExp(`^\\(?(?:\\d{1,3}(?:\\s*${of}\\s*\\d{1,3})?|${PAGE_WORD}(?:\\s*${of})?)\\)?$`, "iu");
+  const tidy = (part: string) => part.replace(/[ \u00a0]+/g, " ").trim();
+  return docxXmlToPageLines(xml).flat().map((line) => {
+    if (bare.test(tidy(line.replace(/\t/g, " ")))) return "";
+    return line.split("\t")
+      .map((cell) => cell.split(/\s\|\s/).map((part) => tidy(part).replace(counter, "").replace(/[\s,;:(\-\u2013\u2014|]+$/, "").trim()).filter(Boolean).join(" | "))
+      .join("\t").replace(/\t+$/, "");
+  }).filter((line) => line.trim());
 }
 
 function decodeXmlText(value: string) {
@@ -368,10 +406,21 @@ function decodeXmlText(value: string) {
 
 /** word/document.xml -> pages of lines. Exported for regression tests. */
 export function docxXmlToPageLines(xml: string): string[][] {
+  return docxBodyLines(xml).pages;
+}
+
+/** The pages of lines, and where each section of the document ends (with that section's own settings). */
+function docxBodyLines(xml: string): DocxBody {
   const bodyStart = xml.indexOf("<w:body");
   const body = bodyStart >= 0 ? xml.slice(bodyStart) : xml;
   const pages: string[][] = [[]];
+  const sections: DocxSection[] = [];
+  let sectionXml: string | null = null;
+  const endSection = () => { if (sectionXml !== null) sections.push({ page: pages.length - 1, line: pages[pages.length - 1].length, xml: sectionXml }); sectionXml = null; };
   let breakPending = false;
+  // A paragraph's own line starts at its first word: a tab or space typed before it is an indent, not an empty table
+  // cell (only a table row keeps a leading empty slot; TE on #1360: a tab-indented row lost its plan columns).
+  const emitParagraph = (line: string) => emit(line.replace(/^\s+/, ""));
   const emit = (line: string) => {
     if (!line.trim()) return;
     if (breakPending && pages[pages.length - 1].length) pages.push([]);
@@ -387,7 +436,7 @@ export function docxXmlToPageLines(xml: string): string[][] {
   // the reader is inside.
   let span = 1;
   let fallbackDepth = 0;
-  const token = /<(\/?)(w:tbl|w:tr|w:tc|w:p|w:t|w:tab|w:br|w:cr|w:lastRenderedPageBreak|w:gridSpan|w:txbxContent|mc:Fallback)(?=[\s/>])([^>]*?)(\/?)>|<[^>]*>|([^<]+)/g;
+  const token = /<(\/?)(w:tbl|w:tr|w:tc|w:p|w:t|w:tab|w:br|w:cr|w:lastRenderedPageBreak|w:gridSpan|w:txbxContent|w:sectPr|mc:Fallback)(?=[\s/>])([^>]*?)(\/?)>|<[^>]*>|([^<]+)/g;
   for (let m = token.exec(body); m; m = token.exec(body)) {
     const [, closing, tag, attrs, selfClosing, text] = m;
     if (text !== undefined) { if (inText && !fallbackDepth) paragraph += decodeXmlText(text); continue; }
@@ -398,12 +447,17 @@ export function docxXmlToPageLines(xml: string): string[][] {
     if (tag === "mc:Fallback") { if (!selfClosing) fallbackDepth = Math.max(0, fallbackDepth + (open ? 1 : -1)); continue; }
     if (fallbackDepth) continue;
     switch (tag) {
+      // The end of a section: its settings sit in the section's last paragraph (or, for the last section, after the
+      // last paragraph), so the section ends once that paragraph's line is out.
+      case "w:sectPr":
+        if (open && !fallbackDepth) { const end = selfClosing ? -1 : body.indexOf("</w:sectPr>", m.index); sectionXml = end < 0 ? m[0] : body.slice(m.index, end); }
+        break;
       // A text box sits inside a paragraph and holds paragraphs of its own: what the paragraph printed before the box is
       // kept (it was wiped when the box's first paragraph began), then the box's lines follow.
       case "w:txbxContent":
         if (open && !selfClosing && paragraph.trim()) {
           if (tableDepth) cell += (cell ? " " : "") + paragraph.trim();
-          else emit(paragraph);
+          else emitParagraph(paragraph);
           paragraph = "";
         }
         break;
@@ -417,7 +471,7 @@ export function docxXmlToPageLines(xml: string): string[][] {
       case "w:lastRenderedPageBreak": {
         const isPage = tag === "w:lastRenderedPageBreak" || /w:type="page"/.test(attrs);
         if (!isPage) { if (open) paragraph += " "; break; }
-        if (!tableDepth) { emit(paragraph); paragraph = ""; }
+        if (!tableDepth) { emitParagraph(paragraph); paragraph = ""; }
         breakPending = true;
         break;
       }
@@ -425,7 +479,7 @@ export function docxXmlToPageLines(xml: string): string[][] {
         if (open && !selfClosing) paragraph = "";
         else if (!open) {
           if (tableDepth) cell += (cell && paragraph.trim() ? " " : "") + paragraph.trim();
-          else emit(paragraph);
+          else { emitParagraph(paragraph); endSection(); }
           paragraph = "";
         }
         break;
@@ -443,5 +497,6 @@ export function docxXmlToPageLines(xml: string): string[][] {
       case "w:tbl": tableDepth += open ? 1 : -1; if (tableDepth < 0) tableDepth = 0; break;
     }
   }
-  return pages;
+  endSection();
+  return { pages, sections };
 }
