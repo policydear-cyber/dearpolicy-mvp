@@ -104,7 +104,7 @@ function DateChip({ p }: { p: PolicyDate }) {
   if (p.state === "no_date" && p.pagesOnFile) return <span className="home-date-chip unresolved" data-testid="home-date-pages-on-file">{pagesOnFileChip(p.pagesOnFile)}</span>;
   if (p.state === "no_date") return <span className="home-date-chip unresolved">End date not printed</span>;
   if (p.state === "not_renewed") return <span className="home-date-chip info">{p.maturesOnEnd ? "Matured" : p.shortTerm ? "Ended" : "Not renewed"}</span>;
-  if (p.state === "ended") return <span className="home-date-chip info" data-testid="home-date-ended">{p.endedPrinted?.matured ? "Matured" : "Ended"}</span>;
+  if (p.state === "ended") return <span className="home-date-chip info" data-testid="home-date-ended">{p.endedPrinted?.matured ? "Matured" : p.endedPrinted?.cancelled ? "Cancelled" : "Ended"}</span>;
   return null;
 }
 
@@ -121,6 +121,8 @@ function DateLine({ p, owner, role }: { p: PolicyDate; owner: boolean; role: "ow
   if (p.state === "renewal_due" && p.nextTerm) return <p>Cover was until <b>{p.endsText}</b>, as printed. A renewal for <b>{p.nextTerm.fromText}</b> to <b>{p.nextTerm.untilText}</b> is on file.{role === "owner" ? " If you renewed it, upload the receipt." : role === "member" ? " If it was renewed, the household owner can upload the receipt." : null}</p>;
   if (p.state === "renewal_due") return <p>Cover was until <b>{p.endsText}</b>, as printed.{role === "owner" ? " If you renewed it, upload the receipt, renewal notice or new schedule." : role === "member" ? " If it was renewed, the household owner can upload the receipt, renewal notice or new schedule." : null}</p>;
   // The insurer's own page says it ended or matured: quoted as printed, never the household's word (TE2 round 107 #2).
+  // A cancelled policy's printed end date was never reached: only the letter is quoted (TE2 round 128).
+  if (p.state === "ended" && p.endedPrinted?.cancelled) return <p data-testid="home-date-ended-line">The insurer&rsquo;s letter says: &ldquo;{p.endedPrinted.sentences.join(" ")}&rdquo; So it isn&rsquo;t shown as current cover.</p>;
   if (p.state === "ended") return <p data-testid="home-date-ended-line">Cover was until <b>{p.endsText}</b>, as printed. The insurer&rsquo;s letter says: &ldquo;{p.endedPrinted?.sentences.join(" ")}&rdquo; So it isn&rsquo;t shown as current cover.</p>;
   if (p.state === "not_renewed") return <p>{owner ? <>You said you didn&rsquo;t renew it.</> : <>The household said it wasn&rsquo;t renewed.</>} Cover was until <b>{p.endsText}</b>, as printed, so it isn&rsquo;t shown as current cover.</p>;
   if (p.state === "renewed") return <p>Cover was until {p.endsText}. Renewed{p.renewal?.paidText ? <>: premium paid <b>{p.renewal.paidText}</b></> : null}{p.renewal?.untilText ? <> · cover until <b>{p.renewal.untilText}</b>, from the receipt</> : null}.</p>;
