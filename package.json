@@ -516,6 +516,7 @@
     "documents:personal-role-swap-test": "node --import tsx scripts/documents/personal-role-swap-test.ts",
     "documents:benefit-card-role-test": "node --import tsx scripts/documents/benefit-card-role-test.ts",
     "documents:benefits-summary-role-test": "node --import tsx scripts/documents/benefits-summary-role-test.ts",
+    "documents:certificate-and-schedule-role-test": "node --import tsx scripts/documents/certificate-and-schedule-role-test.ts",
     "documents:premium-notice-role-test": "node --import tsx scripts/documents/premium-notice-role-test.ts",
     "documents:scheme-member-role-test": "node --import tsx scripts/documents/scheme-member-role-test.ts",
     "chat:failed-document-test": "node --import tsx scripts/chat-failed-document-regressions.ts",
