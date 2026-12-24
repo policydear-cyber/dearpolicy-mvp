@@ -101,6 +101,16 @@ export const NOT_A_REAL_PDF_MESSAGE =
  * fresh copy can (TE2 r54 #4). */
 export const DAMAGED_PDF_MESSAGE =
   "This PDF looks damaged or incomplete. Download it again from your insurer or email, then upload it.";
+/** A document of a kind DearPolicy does not read, named for what it is, with the step that gets it in: the household
+ * was told "Archives are not accepted" for a spreadsheet, and "That file format is not supported" for an older Word file. */
+export const OTHER_KIND_MESSAGES = {
+  excel: "This is an Excel spreadsheet, which DearPolicy can't read. Open it and save or print it as a PDF, then upload that.",
+  powerpoint: "This is a PowerPoint file, which DearPolicy can't read. Open it and save it as a PDF, then upload that.",
+  opendocument: "This is an OpenDocument file, which DearPolicy can't read. Open it and save it as a PDF or a Word (.docx) file, then upload that.",
+  oldOffice: "This file is in an older Word, Excel or PowerPoint format (.doc, .xls or .ppt), which DearPolicy can't read. Open it and save it as a PDF, or a Word file as .docx, then upload that.",
+  rtf: "This is a rich text (.rtf) file, which DearPolicy can't read. Open it and save it as a PDF or a Word (.docx) file, then upload that.",
+  webPage: "This is a saved web page, which DearPolicy can't read. Open it in your browser and print it to PDF, then upload that.",
+} as const;
 /** A file named .docx whose zip holds no Word document (TE2 r59 #3: it was called an "archive"). */
 export const DAMAGED_DOCX_MESSAGE =
   "This Word file looks damaged. Open it in Word and save it again, or download it again, then upload it.";
@@ -153,6 +163,11 @@ export function sniffFileFormat(bytes: Uint8Array): FormatSniff {
 
   if (head4.startsWith("PK")) {
     if (zipContains(bytes, "word/document.xml")) return { ok: true, format: "docx" };
+    // A spreadsheet, a slide deck or an OpenDocument file is a zip inside, but the household uploaded a document, not
+    // an archive: "upload the documents inside it" told them nothing they could do.
+    const kind = zipContains(bytes, "xl/workbook.") ? "excel" : zipContains(bytes, "ppt/presentation.xml") ? "powerpoint"
+      : zipContains(bytes, "application/vnd.oasis.opendocument") ? "opendocument" : null;
+    if (kind) return { ok: false, reasonCode: "UNSUPPORTED_FORMAT", message: OTHER_KIND_MESSAGES[kind] };
     return {
       ok: false,
       reasonCode: "ARCHIVE_FILE",
@@ -163,6 +178,14 @@ export function sniffFileFormat(bytes: Uint8Array): FormatSniff {
     return { ok: false, reasonCode: "ARCHIVE_FILE", message: `Archives are not accepted -- upload the documents inside it individually. ${ACCEPTED_FORMATS_MESSAGE}` };
   }
 
+  // Word, Excel and PowerPoint files saved in the format before 2007 (.doc, .xls, .ppt) share one signature.
+  if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) {
+    return { ok: false, reasonCode: "UNSUPPORTED_FORMAT", message: OTHER_KIND_MESSAGES.oldOffice };
+  }
+  if (ascii(bytes, 0, 5) === "{\\rtf") return { ok: false, reasonCode: "UNSUPPORTED_FORMAT", message: OTHER_KIND_MESSAGES.rtf };
+  if (/^\s*(?:<!doctype\s+html|<html[\s>])/i.test(ascii(bytes, bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0, 256))) {
+    return { ok: false, reasonCode: "UNSUPPORTED_FORMAT", message: OTHER_KIND_MESSAGES.webPage };
+  }
   return { ok: false, reasonCode: "UNSUPPORTED_FORMAT", message: `That file format is not supported. ${ACCEPTED_FORMATS_MESSAGE}` };
 }
 
