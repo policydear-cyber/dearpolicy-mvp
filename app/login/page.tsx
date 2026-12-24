@@ -95,9 +95,14 @@ function LoginForm() {
     <div className="page" style={{ maxWidth: 420, paddingTop: 96 }}>
       {/* The sign-in form sits in the household's policy folder: its tab names it, its front carries the greeting. */}
       <div className="folder-face"><span className="folder-tab" aria-hidden="true">Your family&rsquo;s policies</span>
-        <h1>Welcome back</h1>
-        <p className="lead">Sign in to see your family&rsquo;s policies and ask about them.</p>
+        {/* From an invitation link (the middleware sends a signed-out visitor here): most invited people have no account
+            yet, so the page says they are invited and puts creating an account first. */}
+        <h1>{inviteNext ? "You\u2019re invited" : "Welcome back"}</h1>
+        {inviteNext
+          ? <p className="lead" data-testid="login-invited-lead">Sign in or create an account to join the household you were invited to. Use the email address your invitation was sent to.</p>
+          : <p className="lead">Sign in to see your family&rsquo;s policies and ask about them.</p>}
       </div>
+      {inviteNext ? <p className="auth-links invited-new" data-testid="login-invited-new">New to DearPolicy? <Link className="button secondary" href={`/signup?next=${encodeURIComponent(inviteNext)}`}>Create an account</Link></p> : null}
       {linkError && LINK_ERRORS[linkError] ? (
         <div className="alert error" role="alert">
           {LINK_ERRORS[linkError]}
@@ -131,9 +136,9 @@ function LoginForm() {
       <p className="auth-links" style={{ marginTop: 16 }}>
         <Link href="/reset-password">Forgot your password?</Link>
       </p>
-      <p className="auth-links">
-        New here? <Link href={inviteNext ? `/signup?next=${encodeURIComponent(inviteNext)}` : "/signup"}>Create an account</Link>
-      </p>
+      {inviteNext ? null : <p className="auth-links">
+        New here? <Link href="/signup">Create an account</Link>
+      </p>}
       {PRIVACY_NOTICE_FINAL ? (
         <p className="field-hint">
           <Link href="/privacy">How we handle your information</Link> · <Link href="/terms">Terms of use</Link>
