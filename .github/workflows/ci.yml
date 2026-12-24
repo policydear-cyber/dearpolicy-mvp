@@ -234,6 +234,8 @@ jobs:
         run: npm run documents:premium-heading-test
       - name: A premium paid once says the period it is for
         run: npm run policies:one-off-period-test
+      - name: A paper-type product name is not a name
+        run: npm run policies:paper-type-name-test
       - name: A one-off premium for a cover length that is no payment period is paid once
         run: npm run policies:one-off-cover-length-test
       - name: Folder offer names a renewal notice or endorsement by its kind
@@ -327,6 +329,8 @@ jobs:
         run: npm run policies:home-view-test
       - name: Life stages
         run: npm run policies:life-stages-test
+      - name: Life stages, a maturity printed only on the insurer's notice (round 143)
+        run: npm run policies:maturity-notice-test
       - name: Policies named alike
         run: npm run policies:same-name-test
       - name: Policy dates wait for a document still being read (round 109)
