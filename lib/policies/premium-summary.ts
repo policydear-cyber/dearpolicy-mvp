@@ -85,6 +85,9 @@ export type PremiumSummary = { monthly: number; annual: number; cashAnnual: numb
   /** Premiums whose document starts after today (a renewal notice's next premium, a policy not yet started): never in
    * today's totals; the note names each with its start (TE2 round 47 #1). */
   upcoming?: PremiumItem[];
+  /** Every premium of theirs on file starts after today: nothing counted, paid once, missing, short, unclear, lapsed,
+   * counted elsewhere, still reading or left out for another reason. Premiums says no current one was found (TE2 r138 #1). */
+  laterOnly?: true;
   /** Premiums read from a document that prints the policy lapsed (printedPolicyLapse): never in the totals; listed so a
    * premium answer can say why each is left out (TE2 on #1017). */
   lapsed?: PremiumItem[];
@@ -1434,6 +1437,6 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const readingNote = readingList.length && (items.length || oneOff.length) ? "The total " + (missingNote || shortNote || unclearNote ? "also " : "") + "leaves out "
     + firstFourAndMore(readingList) + ": " + (readingList.length === 1 ? "it is" : "they are") + " still being read." : null;
   const note = [missingNote, shortNote, unclearNote, readingNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;
-  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, ...(Object.keys(recordCurrencies).length ? { recordCurrencies } : {}), oneOff, lapsed: summariseRecords(lapsedRows), ...(reading ? { reading } : {}), ...(upcoming.length ? { upcoming } : {}), shortPeriod, unclear, missing, countedElsewhere, ...(elsewhereNote ? { elsewhereNote } : {}), complete: missing.length === 0 && reading === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, ...(paidByOthers.length ? { paidByOthersLine: paidByOthersLine(paidByOthers) } : {}), note, uploadCanHelp: uploadCanHelp(missingOnPremiumPaper ? 0 : missing.length, unclear.length, tableLeftOut),
+  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, ...(Object.keys(recordCurrencies).length ? { recordCurrencies } : {}), oneOff, lapsed: summariseRecords(lapsedRows), ...(reading ? { reading } : {}), ...(upcoming.length ? { upcoming } : {}), ...(upcoming.length && !items.length && !oneOff.length && !missing.length && !shortPeriod.length && !unclear.length && !reading && !lapsedRows.length && !countedElsewhere.length && !tableLeftOut.length ? { laterOnly: true as const } : {}), shortPeriod, unclear, missing, countedElsewhere, ...(elsewhereNote ? { elsewhereNote } : {}), complete: missing.length === 0 && reading === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, ...(paidByOthers.length ? { paidByOthersLine: paidByOthersLine(paidByOthers) } : {}), note, uploadCanHelp: uploadCanHelp(missingOnPremiumPaper ? 0 : missing.length, unclear.length, tableLeftOut),
     ...(tableLeftOut.length && tableLeftOut.every((x) => x.why === "employer_paid") && !missing.length && !unclear.length && !items.length && !oneOff.length ? { employerPaidOnly: true, ...(note === tableNote ? { employerPaidLine: paidByOthersLine(tableLeftOut) } : {}) } : {}) };
 }

@@ -17,6 +17,12 @@ export function noPremiumInDocumentsLine(name: string, count: number): string {
   return count === 1 ? `No premium could be confirmed in ${name}’s document.` : `No premium could be confirmed in ${name}’s ${count} documents.`;
 }
 
+/** Premiums' line for a person whose only premium on file starts after today (a renewal notice's next premium): the folded
+ * note names it with its start, and this says no premium for now was found (TE2 round 138 #1). Pure. */
+export function laterPremiumOnlyLine(name: string): string {
+  return `No current premium could be confirmed in ${name}’s documents.`;
+}
+
 /** Life stages' line for a person whose every policy is still being read (lib/policies/policy-dates-load.ts reading): nothing
  * has been looked for yet, so never "No policies on file" or "no date could be confirmed" (TE2 round 109, on #1287). Pure. */
 export function readingDatesLine(name: string, count: number): string {

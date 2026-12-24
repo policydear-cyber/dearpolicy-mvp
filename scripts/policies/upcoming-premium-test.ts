@@ -129,6 +129,16 @@ async function main() {
         assert.equal(Math.round(s.annual), 0);
         assert.deepEqual((s.upcoming ?? []).map((i) => i.amount), [51]);
         assert.ok(s.note && noteParts(s.note).some((p) => p.names === "Example CI Care at S$51.00 a month from 1 February 2099" && /starts after today/.test(p.rest)), String(s.note));
+        assert.equal(s.laterOnly, true, "Premiums says no current premium was found (TE2 round 138 #1)");
+      });
+      // Beside it, a current premium left out because its frequency is unclear: a current premium is on file, so never
+      // "No current premium could be confirmed" (Critic on #1336).
+      const other = await doc(h, { product: "Example Accident Plan", number: "PA-31002", role: "personal_schedule", start: PAST, amount: 30 });
+      await query("UPDATE premium_records SET frequency='Per instalment' WHERE policy_id=$1", [other]);
+      await test("a later premium beside a current one left out for its unclear frequency: not later-only", async () => {
+        const s = await summarisePremiums(h.id, h.member);
+        assert.deepEqual(s.unclear.map((i) => i.amount), [30], JSON.stringify({ unclear: s.unclear.map((i) => i.amount), items: s.items.map((i) => i.amount) }));
+        assert.equal(s.laterOnly, undefined);
       });
     }
     {
