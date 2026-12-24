@@ -407,6 +407,8 @@ jobs:
 
       - name: No-amount reason suite (why a benefit shows no amount, including a yearly rate)
         run: npm run policies:unread-amount-line-test
+      - name: A name with accents matches its own family member, printed with or without them, and never another person
+        run: npm run policies:accented-name-match-test
       - name: Locked PDFs (read with their password; Read again without it is refused before anything changes)
         run: npm run documents:locked-pdf-test
       - name: A scan made of several pictures, or inside a form, is put together and read (negative controls)

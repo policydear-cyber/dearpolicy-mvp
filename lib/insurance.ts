@@ -38,14 +38,46 @@ export function unlistedCoverKinds(categories: string[]): string[] {
   });
 }
 
+/** Letters that carry no separate accent mark to take off, written as documents print them without accents. */
+const PLAIN_LETTER: Record<string, string> = { "đ": "d", "ð": "d", "ø": "o", "ł": "l", "ß": "ss", "æ": "ae", "œ": "oe", "þ": "th", "ı": "i" };
+
+/** A person's name as its words, lower-cased and sorted, for comparing two printings of it. An accented letter is the
+ * letter under the accent, because insurers print "JOSE GARCIA" for José García. Before, every accented letter became a
+ * space: "José García" was "a garc jos", so it never matched "Jose Garcia", "Trần Thị Hằng" and "Trần Thị Hồng" were both
+ * "h n ng th tr" (two people read as one), and a name in another script was empty and matched no one, itself included.
+ * A plain a-z name comes out exactly as before. */
 export function normalizePersonName(value: string) {
   return value
+    .normalize("NFKD")
+    .replace(/\p{M}+/gu, "")
     .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/[đðøłßæœþı]/g, (letter) => PLAIN_LETTER[letter] ?? letter)
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .split(/\s+/)
     .filter(Boolean)
     .sort()
     .join(" ");
+}
+
+/** Whether two printings of a name carry different accents on the same word: "Thu" and "Thư", "Hạnh" and "Hành" are
+ * different names that print alike once their accents are taken off. A word accented on one side only ("JOSE" for
+ * "José") is the usual unaccented printing and is no conflict. */
+export function nameAccentsConflict(a: string, b: string): boolean {
+  const accented = (value: string) => {
+    const words = new Map<string, Set<string>>();
+    for (const word of value.normalize("NFC").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean)) {
+      const plain = normalizePersonName(word);
+      if (plain === word) continue;
+      words.set(plain, (words.get(plain) ?? new Set()).add(word));
+    }
+    return words;
+  };
+  const wa = accented(a), wb = accented(b);
+  for (const [plain, forms] of wa) {
+    const other = wb.get(plain);
+    if (other && ![...forms].some((form) => other.has(form))) return true;
+  }
+  return false;
 }
 
 /** A cover line's category, from the reader's category and the line's own printed words (its evidence and notes, never

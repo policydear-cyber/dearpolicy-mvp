@@ -2,7 +2,7 @@ import { query } from "@/lib/db/client";
 import type { ScopedDbClient } from "@/lib/db/authz-client";
 const queryPool: ScopedDbClient["query"] = (text, params) => query(text, params);
 import { activePredicate } from "@/lib/lifecycle/scopes";
-import { lineCoverageCategory, normalizePersonName } from "@/lib/insurance";
+import { lineCoverageCategory, nameAccentsConflict, normalizePersonName } from "@/lib/insurance";
 import type { PolicyExtraction } from "@/lib/ai/extract-policy";
 import { normalizeCurrencyCode } from "@/lib/format/currency";
 import { isExcluded, notExcludedClause } from "@/lib/policies/member-exclusions";
@@ -98,7 +98,8 @@ export function swappedPatronymic(a: string, b: string): boolean {
 
 function candidates<T extends FamilyCandidate>(name: string, family0: T[]): { members: T[]; exact: boolean } {
   // A household profile whose patronymic name has another given name than the printed one is never this person.
-  const family = family0.filter((member) => !swappedPatronymic(name, member.display_name));
+  // Nor is one whose name carries other accents on the same word ("Thư" is not "Thu" written with an accent of its own).
+  const family = family0.filter((member) => !swappedPatronymic(name, member.display_name) && !nameAccentsConflict(name, member.display_name));
   const normalized = normalizePersonName(name);
   if (!normalized) return { members: [], exact: false };
   const exact = family.filter((member) => memberNames(member).some((n) => normalizePersonName(n) === normalized));
