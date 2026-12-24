@@ -596,12 +596,16 @@ const CERTIFICATE_HEADING = /(?<!\b(?:medical|birth|death|marriage|doctor['’]?
 /** A form's blank field ("Name of insured person: ________", "Policy number: ..........", "Date of birth: [   ]") prints a
  * label and no value: no one's particulars (TE2 round 55 #2: every blank claim form lost its role). The label and its
  * blank are taken out; a field with a value stays. */
+/** A field printed with no value yet ("Policy Number: None", "Policyholder: N/A", "Policy no.: To be assigned") on an illustration,
+ * brochure or proposal is as blank as "________": no one's number or particulars (TE2 round 140: a brochure and a benefit
+ * illustration printing such fields lost their kind). Only the whole value, ending its line. */
+const UNASSIGNED = String.raw`(?:[Nn]one|NONE|N\/?A|n\/a|[Nn]il|NIL|TBA|TBC|[Tt]o\s+be\s+(?:assigned|advised|confirmed|issued)|[Nn]ot\s+(?:yet\s+)?(?:assigned|applicable|issued))`;
 export function withoutBlankFields(text: string): string {
   // Only a blank that ends its line or is followed by the next label: "Life Assured ........ Mei Tan" is a dot leader
   // before a value, never a blank. A label starts its line or a column (after a tab or two spaces) and never spans a
   // gap, so "Person Covered: Ines Varga   Nominee: ____" keeps its value (TE2 on PR 1072).
   const label = String.raw`[A-Za-z](?:[A-Za-z'’()/.-]| (?=[^ \t])){0,48}?`;
-  const blank = new RegExp(String.raw`(?<=^|\t| {2}|[_.…\]] )` + label + String.raw`:?[ \t]*(?:_{3,}|\.{5,}|…{2,}|\[[ \t]*\])[_. \t…]*(?=$|` + label + ":)", "gm");
+  const blank = new RegExp(String.raw`(?<=^|\t| {2}|[_.…\]] )` + label + String.raw`:?[ \t]*(?:_{3,}|\.{5,}|…{2,}|\[[ \t]*\]|` + UNASSIGNED + String.raw`(?=[ \t]*$))[_. \t…]*(?=$|` + label + ":)", "gm");
   return String(text ?? "").replace(blank, " ");
 }
 

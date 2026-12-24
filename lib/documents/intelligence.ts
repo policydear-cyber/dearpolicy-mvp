@@ -204,10 +204,11 @@ const ENDORSEMENT_TITLE = /\bendorsement\s+(?:no\.?|number)\s*\d|^(?:policy\s+)?
 
 /** A brochure titled as one in its opening lines ("Product Brochure - Bloom Maternity Plan") is a brochure, though it
  * points to "the policy wording for the full terms and conditions" (TE2 round 140 #1: filed as the wording). A page
- * that prints an insured person's particulars, a schedule or a certificate is not one. Lower-cased text. */
+ * that prints an insured person's particulars, a schedule or a certificate is not one; a field printed with no value
+ * ("Policy Number: None", "Life assured: N/A") is no one's particulars. Lower-cased text. */
 function brochureTitled(opening: string, text: string): boolean {
   return /\bbrochure\b/.test(opening.split(/\n/).slice(0, 6).join("\n"))
-    && !/policy schedule|certificate of (?:group )?insurance|particulars of (?:the )?insured|life assured\s*:|insured person\s*:|policy\s+(?:no\.?|number)\s*[:#]/.test(text);
+    && !/policy schedule|certificate of (?:group )?insurance|particulars of (?:the )?insured|(?:life assured|insured person)\s*:[ \t]*(?!none\b|n\/?a\b|nil\b|tba\b|to be\b|[-_.]*$)\S|policy\s+(?:no\.?|number)\s*[:#]?[ \t]*[a-z]{0,6}[-\/ ]?\d/m.test(text);
 }
 
 export function printedDocumentRole(pages: PdfPage[]): PolicyExtraction["documentRole"] | null {

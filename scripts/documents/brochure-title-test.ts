@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { brochureProductName, buildDeterministicReferenceExtraction, detectHighConfidenceReferenceRole } from "@/lib/ai/extract-policy";
 import { deterministicDocumentRole, printedDocumentRole } from "@/lib/documents/intelligence";
+import { plausibleRole } from "@/lib/documents/fact-check";
 
 let n = 0;
 const pages = (text: string) => [{ pageNumber: 1, text, extractionMethod: "text", legibility: "good" }] as never;
@@ -33,4 +34,25 @@ assert.notEqual(deterministicDocumentRole(pages(CERT), null), "brochure"); n++;
 // A wording that names a brochure only in its body (not its opening lines) stays the wording.
 const WORDING = "POLICY WORDING\nDefinitions\nIn this policy, words have these meanings.\n\n\n\n\nThe product brochure does not form part of this contract.\nTerms and conditions apply.";
 assert.equal(deterministicDocumentRole(pages(WORDING), null), "policy_wording"); n++;
+
+// TE2 round 140 (as stored): a brochure and a benefit illustration printing fields with no value ("Policy Number: None",
+// "Policyholder: None") lost their kind in the fact check, which took the empty fields for one person's particulars.
+const R140_BROCHURE = "Product Brochure - Bloom Maternity Plan\nExample Life. Bloom Maternity Plan.\nPolicy Number: None\nPolicyholder: None\n"
+  + "Protect you and your baby from 13 weeks of pregnancy.\nPregnancy complications: up to S$20,000\nPremium from S$350 a year. Terms apply.";
+const R140_ILLUSTRATION = "Benefit Illustration - Little Steps Education Saver\nExample Life. Little Steps Education Saver.\nPolicy Number: None\n"
+  + "Policyholder: Parent A\nProposed life assured: Child A\nThis is an illustration only and does not form a contract.\n"
+  + "Illustrated premium: S$2,400.00 a year for 15 years\nIllustrated maturity value at age 18: S$41,200 (not guaranteed)";
+const kept = (role: string, text: string) => plausibleRole(role as never, text, [{ pageNumber: 1, text }] as never, ["Example Life"], []);
+assert.equal(kept("brochure", R140_BROCHURE), "brochure"); n++;
+assert.equal(deterministicDocumentRole(pages(R140_BROCHURE), null), "brochure"); n++;
+assert.equal(kept("policy_illustration", R140_ILLUSTRATION), "policy_illustration"); n++;
+for (const empty of ["N/A", "To be assigned", "TBA", "Not yet issued"]) {
+  assert.equal(kept("brochure", R140_BROCHURE.replace("Policy Number: None", `Policy Number: ${empty}`)), "brochure", empty); n++;
+}
+// Controls: a real number keeps the reference kinds refused (one person's particulars), and keeps a brochure-headed schedule out.
+assert.equal(kept("policy_illustration", R140_ILLUSTRATION.replace("Policy Number: None", "Policy Number: EX-20261234")), null); n++;
+assert.equal(kept("brochure", R140_BROCHURE.replace("Policy Number: None\nPolicyholder: None", "Policy Number: EX-20261234\nPolicyholder: Member A")), null); n++;
+assert.notEqual(deterministicDocumentRole(pages(R140_BROCHURE.replace("Policy Number: None\nPolicyholder: None", "Policy Number: EX 20261234\nLife assured: Member A")), null), "brochure"); n++;
+// A value that merely starts with an unassigned word is still a value.
+assert.equal(kept("brochure", R140_BROCHURE.replace("Policy Number: None\nPolicyholder: None", "Policy Number: NA-20261234\nPolicyholder: Nil Ahmad")), null); n++;
 console.log(`brochure-title-test: ${n} passed`);
