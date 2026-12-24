@@ -608,7 +608,7 @@ test("a person whose only premiums the employer pays is told so in one line (TE2
   assert.equal(employerPaidLine(["Group policy no. KG-4410"]), "The employer pays the premium for Group policy no. KG-4410, as its document prints.");
   assert.equal(employerPaidLine(["A", "B", "A"]), "The employer pays the premiums for A and B, as their documents print.");
   const page = readFileSync("app/records/page.tsx", "utf8");
-  assert.ok(page.includes(':p.employerPaidLine?p.employerPaidLine:person.read&&asksToUpload(p)&&!p.reading?noPremiumInDocumentsLine(person.display_name,person.read):"No premium found yet."'), "the line stands in for 'no total yet'");
+  assert.ok(page.includes(':p.employerPaidLine?p.employerPaidLine:applicationOnly?applicationPremiumLine(person.display_name,person.applications!):person.read&&asksToUpload(p)&&!p.reading?noPremiumInDocumentsLine(person.display_name,person.read):"No premium found yet."'), "the line stands in for 'no total yet'");
   assert.ok(page.includes("&&!p.oneOff.length&&!p.employerPaidLine;"), "and it is never dropped as a left-out-only line");
   assert.ok(page.includes("const noteShown=!!note&&!(p.employerPaidLine&&!p.totals.length);") && page.includes("{noteShown&&<LeftOutNote note={note} total={p.totals.length>0} elsewhere={p.elsewhereNote}/>}"), "and the folded note does not say it again");
 });

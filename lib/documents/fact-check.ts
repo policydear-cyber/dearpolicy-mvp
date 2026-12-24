@@ -586,6 +586,7 @@ export function titleRoles(pages: Page[], productNames: (string | null | undefin
   if (/\b(?:policy\s+)?schedule\b(?!\s+of\s+benefits)|\bpolicy\s+(?:information\s+page|contract)\b/i.test(t.replace(/\bcertificate\s+and\s+schedule\b/gi, "certificate"))) out.add("personal_schedule");
   return out;
 }
+const COVER_CARD_TITLE = /^(?:[\p{Lu}\d][\p{L}\d&'’.-]*\s+){0,4}?(?:medical|dental|health|healthcare|insurance|takaful|outpatient|out-patient|inpatient|in-patient|hospital(?:isation|ization)?|panel|clinic|gp|specialist|optical|vision|maternity|benefits?|membership)\s+(?:panel\s+)?card(?:\s*[-–—:]\s*[^.!?]{0,40})?$/iu;
 const SUMMARY_SHEET = /\b(?:insurance\s+)?product\s+information\s+document\b|\bkey\s+(?:facts|information\s+document)\b|\bproduct\s+disclosure\s+(?:sheet|statement)\b/i;
 const CERTIFICATE_HEADING = /(?<!\b(?:medical|birth|death|marriage|doctor['’]?s?|discharge|vaccination|completion|tax|share|stock|training|attendance|warranty|ownership|registration)[\s-]+)\bcertificate\b(?!\s+(?:of\s+(?:incapacity|attendance|completion|origin|title|registration)))|\bcertificad[oa]\s+(?:de|do)\s+(?:seguro|cobertura)\b|\bcertificat\s+d['’]assurance\b|\bcertificato\s+(?:di\s+)?assicura\w*|\bversicherungs(?:schein|zertifikat)\b|\bsertifikat\s+(?:asuransi|takaful)\b|(?<![\p{L}])(?:s[iİ]gorta\s+sert[iİ]f[iİ]kas[ıi]|s[iİ]gortas[ıi]\s*[-–—:]\s*sert[iİ]f[iİ]ka|sert[iİ]f[iİ]ka\s+s[iİ]gorta|certyfikat\s+ubezpieczenia|gi[ấa]y\s+ch[ứu]ng\s+nh[ậa]n\s+b[ảa]o\s+hi[ểe]m|πιστοποιητικ[όο]\s+ασφ[άα]λισης|страховой\s+сертификат|сертификат\s+страхования)(?![\p{L}])|(?<![\p{L}])gi[ấa]y\s+ch[ứu]ng\s+nh[ậa]n(?![\p{L}])(?!\s+(?:quy[ềe]n|đăng\s+k[ýy]|t[ốo]t\s+nghi[ệe]p|k[ếe]t\s+h[ôo]n|khai\s+sinh|khai\s+t[ửu]|t[ửu]\s+vong|y\s+t[ếe]|th[ươu]ơng\s+t[íi]ch|s[ứu]c\s+kh[ỏo]e\s+(?:đ[ủu]|kh[áa]m)))/iu;
 // Other languages' insurance certificates ("Certificado de Seguro", "Certificat d'assurance", "Versicherungsschein"; TE2
@@ -640,6 +641,11 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
     const otherKind = [...titled].some((r) => r !== "certificate" && r !== "personal_schedule")
       || (["premium_receipt", "renewal_statement", "annual_statement"] as const).some((r) => ROLE_WORDS[r]!.test(heading));
     if (!otherKind && CERTIFICATE_HEADING.test(heading)) return role;
+    // An employer's or insurer's benefit card ("Group Dental Card", "Medical Card", "Outpatient Panel Card") is the member's
+    // certificate of cover (TE2 round 116 #1: a dental card lost its kind and its Dental tile). Only a short title line that
+    // is the card's name, never a sentence about a card ("Your medical card is enclosed"), and only to keep a certificate
+    // reading: a schedule never loses its kind to it (Critic, PR 1294).
+    if (!otherKind && heading.split("\n").some((l) => COVER_CARD_TITLE.test(l.trim()))) return role;
   }
   const words = ROLE_WORDS[role];
   if (!words) return role;

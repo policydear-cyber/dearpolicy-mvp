@@ -177,9 +177,9 @@ function PersonNothingYet({name,paidFor,waiting,owner,named,canUpload,notRead,lo
     panel sits below the ask box, out of sight (Live sweep, 15 Dec). Never says they are this person's. */
  /* A document of theirs is on file but was not read (blank or locked scan, stalled): say that, never "nothing on file";
     the next step is a clearer copy, or for a locked PDF its password on Documents (TE2 round 49 #3, PR 1036). */
- const unread=personNotRead(name,notRead?.count??0,notRead?.failed??0,notRead?.locked??0,canUpload);
+ const unread=personNotRead(name,notRead?.count??0,notRead?.failed??0,notRead?.locked??0,canUpload,true);
  if(unread)return <div className="empty-card" data-testid="person-nothing-yet" data-not-read="true"><span className="nothing-yet-slot" aria-hidden="true"><Icon name="documents"/></span><strong>{unread.title}</strong>
-  <p>{unread.step}</p>
+  {unread.step&&<p>{unread.step}</p>}
   {canUpload&&(unread.locked?<Link href="/policies" className="button primary"><Icon name="documents"/>Open Documents</Link>:<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>)}</div>;
  /* A household document prints a name that may be this person's and waits for the owner to say who it is (TE2 round 68 #3):
     the owner confirms it there; a member is told it waits on the owner. Never says the document is theirs. Uploads waiting

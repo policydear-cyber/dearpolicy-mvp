@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { uploadedFor, uploadedForSomeoneElse } from "@/lib/policies/uploaded-for";
+import { uploadedFor, uploadedForName, uploadedForSomeoneElse } from "@/lib/policies/uploaded-for";
 
 let passed = 0;
 function t(name: string, fn: () => void) { fn(); passed++; console.log("  ok  " + name); }
@@ -42,7 +42,11 @@ t("Home: a nameless locked PDF on another person's Home says whom it was uploade
   assert.equal(uploadedForSomeoneElse({ upload_choice: "gone" }, fam, "m1"), null, "a choice naming nobody in the household");
   assert.equal(uploadedForSomeoneElse({ upload_choice: null }, fam, "m1"), null);
   const att = readFileSync("components/home-attention.tsx", "utf8");
-  assert.match(att, /const lockedFor = locked\.length === 1 \? uploadedForSomeoneElse\(locked\[0\], family, memberId\) : null;/);
+  assert.match(att, /const lockedFor = locked\.length === 1 \? uploadedForName\(locked\[0\], family\) : null;/);
+  // TE2 round 125 #1: on her own Home too, a nameless locked PDF says whom it was uploaded for.
+  assert.equal(uploadedForName({ upload_choice: "j1" }, fam), "Joanne");
+  assert.equal(uploadedForName({ upload_choice: "j1", linked_people: [{ id: "m1" }] }, fam), null, "linked: the choice is not used");
+  assert.equal(uploadedForName({ upload_choice: "gone" }, fam), null);
   assert.match(att, /`One PDF\$\{lockedFor \? ` uploaded for \$\{lockedFor\}` : ""\} needs its password`/);
 });
 console.log(`uploaded for: ${passed} passed`);
