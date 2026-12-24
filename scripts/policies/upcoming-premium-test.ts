@@ -144,6 +144,17 @@ async function main() {
       });
     }
     {
+      // TE2 on #1306 (the real path): the reader stores only amount, currency and frequency, so the renewal notice's record
+      // has no period; the notice's own document starts after today. Next year's premium, never today's.
+      const h = await household("Jo"); accounts.push(h.id);
+      await doc(h, { product: "Example Shield Plan", number: "SH-70046", role: "renewal_statement", start: FUTURE, amount: 65 });
+      await test("a renewal notice alone whose record prints no period and whose document starts after today: named, never counted", async () => {
+        const s = await summarisePremiums(h.id, h.member);
+        assert.deepEqual(s.items.map((i) => i.amount), [], JSON.stringify(s.items.map((i) => i.amount)));
+        assert.deepEqual((s.upcoming ?? []).map((i) => i.amount), [65]);
+      });
+    }
+    {
       // Critic on #1306: the usual Shield pair, a schedule in force whose premium is only its printed line (no record) and a
       // renewal notice of the same number for the coming period. The schedule's premium is counted; the renewal is named.
       const h = await household("Ida"); accounts.push(h.id);
