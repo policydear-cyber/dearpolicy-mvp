@@ -222,6 +222,8 @@ jobs:
         run: npm run premiums:space-grouped-premium-test
       - name: A printed MediSave and cash split is read in any common wording, whichever part was read, only when it adds up
         run: npm run premiums:medisave-split-wordings-test
+      - name: A rider's premium row is named after the rider, never just "Rider"
+        run: npm run premiums:rider-premium-name-test
       - name: A cost printed only in points is said as printed, with no upload ask
         run: npm run policies:points-cost-test
       - name: A group certificate's employee premium paid by the employer makes the employee printed on it employer-paid, never the spouse

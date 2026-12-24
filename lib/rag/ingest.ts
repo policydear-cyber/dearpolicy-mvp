@@ -84,7 +84,22 @@ export type ProcessPolicyArgs = {
  * S$4,250.00"), the total is the policy's premium; the MediSave and cash parts printed under it are its split; and a
  * rider's own premium line ("... Rider premium (cash only) S$1,968.00") is a premium of its own. Only figures printed on
  * the page are used. */
-export function printedPremiumTable(text: string, amount: number | null): { total: number | null; split: string | null; riders: { name: string; amount: number }[] } {
+/** Riders a page names by label ("Rider: Bayleaf Co-pay Rider", "Rider name - Hospital Cash Rider"): the label's value up to
+ * a figure, a bracket, a dash or a wide gap. A premium line ("Rider premium: S$420.00") names none. */
+function namedRiders(lines: string[]): string[] {
+  const out: string[] = [];
+  for (const l of lines) {
+    const m = l.match(/^\s*(?:attached\s+)?riders?(?:\s+name)?\s*[:\-–]\s*(.+)$/i);
+    if (!m || /\bpremium\b/i.test(l.slice(0, m.index! + m[0].indexOf(m[1])))) continue;
+    const value = m[1].split(/\s+[-–—]\s+|\s*\(|\s+(?:S\$|SGD)|\s{2,}|[:;]/)[0].trim();
+    // A rider's name names itself a rider ("Bayleaf Co-pay Rider"): "Not selected", "Waived", "Details below" are no name, and
+    // a list ("Hospital Cash Rider, Co-pay Rider") is no one rider (Critic on #1332).
+    // Its own words come before "rider" ("Co-pay Rider"): a bare "Rider" or "Rider waived" names none (Critic LOW on #1332).
+    if (/^\s*\p{L}[\p{L}\p{N}'’-]*\s+(?:.*\s)?riders?\b/iu.test(value) && !/,|&|\/|\band\b|\bor\b/i.test(value) && !/^(?:none|nil|n\/a|not|no)\b/i.test(value)) out.push(value);
+  }
+  return out;
+}
+export function printedPremiumTable(text: string, amount: number | null, planName: string | null = null): { total: number | null; split: string | null; riders: { name: string; amount: number }[] } {
   const figure = (line: string) => { const m = line.match(/(?:S\$|SGD\s?)\s?(\d[\d,]*(?:\.\d{1,2})?)/i); return m ? Number(m[1].replace(/,/g, "")) : null; };
   const lines = text.split(/\n/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
   const totalLine = lines.find((l) => /\btotal\b[^$]{0,80}\bpremium\b/i.test(l) && !/\bcash\b|\bmedisave\b|\brider\b|\bdependant/i.test(l) && figure(l) != null);
@@ -205,11 +220,23 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
     : ofWhichM != null && base != null && Math.abs(ofWhichM - base) < 0.005 ? "of which MediSave pays S$" + money(base) + " and cash S$" + money(0) : null;
   const usedOrSummed = usedTotal ?? partOfTotal ?? summed;
   const riders: { name: string; amount: number }[] = [];
-  for (const l of lines) {
-    if (!/\brider\b[^$]{0,80}\bpremium\b/i.test(l) || /\btotal\b/i.test(l)) continue;
+  const riderLines = lines.flatMap((l) => {
+    if (!/\brider\b[^$]{0,80}\bpremium\b/i.test(l) || /\btotal\b/i.test(l)) return [];
     const v = figure(l);
-    if (v == null || v === amount || v === total) continue;
-    const name = l.replace(/\s*\bpremium\b.*$/i, "").replace(/[:\s]+$/, "").trim();
+    if (v == null || v === amount || v === total) return [];
+    const label = l.replace(/\s*\bpremium\b.*$/i, "").replace(/[:\s]+$/, "").trim();
+    return [{ v, label, unnamed: !label.replace(/\b(?:riders?|annual|yearly|monthly|the|total|s\$|sgd)\b|[^\p{L}\p{N}]/giu, "").trim() }];
+  });
+  // A label that names no rider ("Rider premium: S$420.00", "Annual rider premium") takes the one rider the page names
+  // ("Rider: Bayleaf Co-pay Rider") only when it is the page's one such line; else "Rider of <plan>", with its figure when
+  // there are several, so each stays a row of its own (TE2 round 137 #1; Critic on #1332). A row titled "Rider" says nothing.
+  const unnamedCount = riderLines.filter((r) => r.unnamed).length;
+  const named = namedRiders(lines);
+  const oneNamed = [...new Set(named.map((r) => r.toLowerCase()))].length === 1 ? named[0] : null;
+  for (const { v, label, unnamed } of riderLines) {
+    let name = label;
+    if (unnamed) name = unnamedCount === 1 && oneNamed ? oneNamed
+      : planName?.trim() ? "Rider of " + planName.trim() + (unnamedCount > 1 ? " (S$" + v.toFixed(2) + ")" : "") : label;
     if (name.length >= 4 && !riders.some((r) => r.name === name)) riders.push({ name, amount: v });
   }
   return { total: usedOrSummed, split, riders: usedTotal != null || riders.length ? riders : [] };
@@ -1243,7 +1270,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     if (premiumBasis && extraction.premium.amount != null) {
       const target = matchedIds.length === 1 ? matchedIds[0] : petOnly && args.linkUploadMember ? args.familyMemberId : null;
       // Round 15: the printed total, its MediSave / cash split, and each rider's own premium (printedPremiumTable).
-      const table = printedCurrencyCode(extraction.premium.currency) === "SGD" ? printedPremiumTable(printedText, extraction.premium.amount) : { total: null, split: null, riders: [] };
+      const table = printedCurrencyCode(extraction.premium.currency) === "SGD" ? printedPremiumTable(printedText, extraction.premium.amount, extraction.productName) : { total: null, split: null, riders: [] };
       if (table.total != null) extraction.premium.amount = table.total;
       for (const rider of table.riders) {
         await query(
