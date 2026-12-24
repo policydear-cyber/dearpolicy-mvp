@@ -1,21 +1,11 @@
-import Link from "next/link";
-import { PRIVACY_NOTICE_FINAL } from "@/lib/privacy/notice-status";
-import { signupMode } from "@/lib/auth/signup-gate";
-import SignupForm from "./SignupForm";
+import { currentSignupMode } from "@/lib/auth/current-signup-mode";
+import { signupPageView } from "./signup-view";
 
-/** Read on every request: whether sign-up is invite-only is a server setting (DEARPOLICY_SIGNUP_MODE), never baked into
- * the build. The form itself is a client component (./SignupForm.tsx). */
+/** Read on every request: whether sign-up is invite-only is a server setting (the admin console's switch, else
+ * DEARPOLICY_SIGNUP_MODE), never baked into the build. The form itself is a client component (./SignupForm.tsx). */
 export const dynamic = "force-dynamic";
 
-export default function SignupPage() {
-  return (
-    <SignupForm
-      inviteOnly={signupMode() === "invite"}
-      footer={PRIVACY_NOTICE_FINAL ? (
-        <p className="field-hint">
-          By creating an account you agree to our <Link href="/terms">terms of use</Link> and to how we handle your information, as set out in our <Link href="/privacy">privacy notice</Link>.
-        </p>
-      ) : null}
-    />
-  );
+export default async function SignupPage() {
+  const { mode } = await currentSignupMode();
+  return signupPageView(mode);
 }

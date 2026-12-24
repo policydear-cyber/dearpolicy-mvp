@@ -31,7 +31,7 @@ export default async function AdminInvitesPage() {
             <strong>{view.mode === "invite" ? "Sign-up is invite only." : "Sign-up is open to anyone right now."}</strong>{" "}
             {view.mode === "invite"
               ? "Only the addresses below (and any in Vercel) can create an account."
-              : <>This list starts to count once sign-up is invite only. <Link className="admin-row-link" href="/admin/settings">How to switch</Link></>}
+              : <>This list starts to count once sign-up is invite only. <Link className="admin-row-link" href="/admin/settings">Switch it in Site settings</Link></>}
           </div>
 
           <section className="admin-panel admin-invite-panel" aria-labelledby="add-h">
