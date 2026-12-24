@@ -483,6 +483,11 @@ async function main() {
       assert.notEqual((await johnLife())?.state, "ended", "a scheme document");
       await pool.query(`UPDATE policies SET group_policy_number=NULL WHERE id=$1`, [life]);
       assert.equal((await johnLife())?.state, "ended");
+      // A link made by matching a scheme's reference carries nothing (Critic on #1387).
+      await pool.query(`UPDATE policy_members SET source='scheme_reference_match' WHERE policy_id=$1 AND family_member_id=$2`, [life, jane]);
+      assert.notEqual((await johnLife())?.state, "ended", "a scheme reference link");
+      await pool.query(`UPDATE policy_members SET source=DEFAULT WHERE policy_id=$1 AND family_member_id=$2`, [life, jane]);
+      assert.equal((await johnLife())?.state, "ended");
       // The notice goes on to say cover continues: nothing is ended for either.
       await pool.query(`UPDATE policy_pages SET text=text || E'\nYour policy has since been reinstated and remains in force.' WHERE policy_id=$1`, [notice]);
       assert.notEqual((await johnLife())?.state, "ended", "the notice says cover goes on");
