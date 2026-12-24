@@ -14,6 +14,10 @@ function pdfjsDataDir(name: "cmaps" | "standard_fonts"): string | undefined {
   return existsSync(dir) ? dir + path.sep : undefined;
 }
 
+/** The scan bar (lib/documents/ocr.ts OCR_TEXT_BAR; a test holds the two equal): a page with a picture and fewer letters
+ * and digits of its own than this is read from its image. */
+export const SCAN_TEXT_BAR = 24;
+
 export type PdfPage = {
   pageNumber: number;
   text: string;
@@ -53,6 +57,130 @@ export type PdfPage = {
    * table, and this is what makes it readable as one. */
   lines?: PageLine[];
 };
+
+type FormFieldAnnotation = { subtype?: string; fieldType?: string; fieldValue?: unknown; rect?: number[]; hidden?: boolean; noView?: boolean; password?: boolean; multiLine?: boolean;
+  options?: { exportValue?: unknown; displayValue?: unknown }[]; actions?: Record<string, unknown> | null; defaultAppearanceData?: { fontSize?: number }; rotation?: number };
+/** One piece of page text: where it starts (stored page coordinates, y up), how wide it is, and its words. */
+export type PrintedItem = { x: number; y: number; w?: number; text?: string };
+
+/** A line to write on, a row of dots, a dash: printed inside a field's box to show where to type, not words of its own. */
+const FILL_LINE = /^[\s_.\-\u2013\u2014\u2026]*$/;
+
+/** The filled-in text and drop-down fields of one page, as text placed where each field is printed (stored page
+ * coordinates, y up). Only what a person sees typed in the field:
+ *  - a hidden or password field, an empty one, one too small to show anything, one outside the page, and a tick box or
+ *    option button (whose stored value is an internal name such as "Yes" or "Off", not printed words) are left out;
+ *  - a drop-down is read as the words it shows, never the value it stores for them ("x2");
+ *  - a number, date or fixed-shape format is read as the form shows it ("250000" as "S$250,000.00"); a percent format
+ *    or any other script, whose shown form cannot be worked out, is left out (shownFieldText);
+ *  - a field with a figure, or its own words, printed across it is left out: the printed words are what the person
+ *    sees, and reading both glued two amounts into one ("S$210.00S$188.40", Critic #1361). A fill line, dots or a hint
+ *    ("DD/MM/YYYY") there is not the value;
+ *  - a one-line field's text stands on the same line as the page text beside it (its label): its place is taken from
+ *    that text, never guessed, so a value is never read one line above its label (TE on #1361).
+ * `printed` is the page's own text; `pageBox` is the page's box. Exported for tests. */
+/** A field's typed characters as the form shows them, or null when the form shows something this cannot work out.
+ * A number format prints the same figure with separators and a currency sign ("250000" as "S$250,000.00"); a date, time
+ * or fixed-shape format (postal code, phone) prints the characters as typed. Most forms put one of these on every amount
+ * and date, so leaving them out read the names and left every amount blank (Test engineer on #1361). A percent format
+ * shows another figure ("0.05" as "5.00%") and any other script may show anything: those are left out. */
+function shownFieldText(value: string, actions: Record<string, unknown> | null | undefined): string | null {
+  const format = actions?.Format;
+  const script = (Array.isArray(format) ? format : format == null ? [] : [format]).filter((part): part is string => typeof part === "string").join(";").trim();
+  if (!script) return value;
+  const number = /^AFNumber_Format\(\s*(\d+)\s*,\s*(\d+)\s*,\s*\d+\s*,\s*\d+\s*,\s*"((?:[^"\\]|\\.)*)"\s*,\s*(true|false)\s*\)\s*;?$/.exec(script);
+  if (number) {
+    const typed = value.replace(/\s+/g, "");
+    if (!/^-?\d+(?:\.\d+)?$/.test(typed)) return value;
+    const decimals = Math.min(Number(number[1]), 6), style = Number(number[2]);
+    const [whole, fraction = ""] = Math.abs(Number(typed)).toFixed(decimals).split(".");
+    const comma = style === 2 || style === 3, grouped = style === 0 || style === 2 ? whole.replace(/\B(?=(\d{3})+$)/g, comma ? "." : ",") : whole;
+    const figure = (typed.startsWith("-") ? "-" : "") + grouped + (fraction ? (comma ? "," : ".") + fraction : "");
+    const sign = number[3].replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+    if (!sign.trim() || sign.includes("\\")) return figure;
+    return number[4] === "true" ? sign + figure : figure + sign;
+  }
+  if (/^AF(?:Date|Time|Special)_Format(?:Ex)?\([^;]*\)\s*;?$/.test(script)) return value;
+  return null;
+}
+
+export function formFieldItems(annotations: unknown[], printed: readonly PrintedItem[] = [], pageBox?: readonly number[] | null): { text: string; stored: number[]; w: number }[] {
+  const out: { text: string; stored: number[]; w: number }[] = [];
+  const box = pageBox && pageBox.length >= 4 && pageBox.every((n) => Number.isFinite(n))
+    ? [Math.min(pageBox[0], pageBox[2]), Math.min(pageBox[1], pageBox[3]), Math.max(pageBox[0], pageBox[2]), Math.max(pageBox[1], pageBox[3])] : null;
+  const words = printed.filter((t) => !FILL_LINE.test(t.text ?? "x"));
+  for (const raw of annotations) {
+    const a = raw as FormFieldAnnotation;
+    if (a?.subtype !== "Widget" || (a.fieldType !== "Tx" && a.fieldType !== "Ch")) continue;
+    if (a.hidden || a.noView || a.password) continue;
+    const rect = a.rect;
+    if (!Array.isArray(rect) || rect.length < 4 || !rect.every((n) => Number.isFinite(n))) continue;
+    const [x1, y1, x2, y2] = [Math.min(rect[0], rect[2]), Math.min(rect[1], rect[3]), Math.max(rect[0], rect[2]), Math.max(rect[1], rect[3])];
+    if (x2 - x1 < 3 || y2 - y1 < 3) continue;
+    if (box && (x1 >= box[2] || x2 <= box[0] || y1 >= box[3] || y2 <= box[1])) continue;
+    let values = (Array.isArray(a.fieldValue) ? a.fieldValue : [a.fieldValue]).filter((v): v is string => typeof v === "string");
+    if (a.fieldType === "Ch" && Array.isArray(a.options) && a.options.length) {
+      // What the list shows for each stored value; a value the list does not hold shows nothing a person chose from it.
+      const shown = values.map((v) => a.options!.find((o) => o?.exportValue === v)?.displayValue);
+      if (shown.some((v) => typeof v !== "string")) continue;
+      values = shown as string[];
+    } else if (a.fieldType === "Tx") {
+      const shown = values.map((v) => shownFieldText(v, a.actions));
+      if (shown.some((v) => v == null)) continue;
+      values = shown as string[];
+    }
+    const typed = values.join(", ");
+    // Only a box made for several lines prints several: a line break typed into a one-line box shows as one line.
+    const lines = (a.multiLine ? typed.split(/\r\n?|\n/) : [typed]).map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean);
+    if (!lines.length) continue;
+    // Page text across the box: it starts inside it, or starts to its left and runs into it. A run that ends in a line
+    // to write on ("Policy No: ________") is counted only as far as its words go.
+    const plain = (text: string) => text.replace(/\s+/g, "").toLowerCase();
+    const across = words.flatMap((t) => {
+      // Text whose words are not known is taken for a figure: the field is left out, never read over it.
+      const text = t.text ?? "0", core = text.replace(/[\s_.\-\u2013\u2014\u2026]{3,}$/, "");
+      const end = t.x + Math.max(t.w ?? 0, 0) * (text.length ? core.length / text.length : 1);
+      return t.y >= y1 && t.y <= y2 && core.trim() && ((t.x >= x1 && t.x <= x2) || (t.x < x1 && end > x1 + 1)) ? [{ core, end, inside: t.x >= x1 }] : [];
+    });
+    // Printed there and itself the value (a figure, or the very words typed): the printed words are what is read, and
+    // reading both glued two amounts into one. A hint ("DD/MM/YYYY", "S$", "Enter name", a "%" or a "/") is not the
+    // value: the typed words are read after it (Test engineer on #1361: every such field lost what was typed).
+    if (across.some((t) => /\d/.test(t.core) || lines.some((line) => plain(line) === plain(t.core)))) continue;
+    const afterHint = Math.max(x1 + 2, ...across.filter((t) => t.inside).map((t) => t.end + 3));
+    const height = y2 - y1;
+    // A box of several typed lines prints them from its top, one line height apart; a one-line box prints on its middle.
+    const size = Math.min(Math.max(a.defaultAppearanceData?.fontSize || (lines.length > 1 ? 10 : height * 0.6), 4), 14);
+    const guess = y1 + (height - size) / 2 + size * 0.2;
+    // The line the box stands on: page text whose own line runs through the box (its label, the next column), also when
+    // the box starts a little above that line's foot. A box taller than wide runs up the page:
+    // no line of the page is its line, and it keeps its own place (Test engineer: a turned table lost four amounts).
+    // Text beside the box, never over or under it: a line printed across the box's own width is another row's words,
+    // and a value set on it was glued to them (Test engineer 2: "L00100000.50" on a tightly set page).
+    const besideBox = words.filter((t) => t.x + Math.max(t.w ?? 0, 0) <= x1 + 1 || t.x >= x2 - 1);
+    const nearest = (low: number) => besideBox.filter((t) => t.y >= low && t.y <= y2 - size * 0.3).sort((p, q) => Math.abs(p.y - guess) - Math.abs(q.y - guess))[0];
+    // A box taller than wide runs up the page. With one line of the page beside it, that is its line ("Sum Assured:"
+    // beside a turned box); beside several lines (a table on a turned page) no one line is its own and it keeps its place.
+    const tall = height > x2 - x1;
+    const through = tall ? besideBox.filter((t) => t.y >= y1 - 1 && t.y <= y2) : [];
+    const oneLine = through.length > 0 && through.every((t) => Math.abs(t.y - through[0].y) <= 2);
+    // A line that runs through the box comes first; one just under the box's foot only when none does, so on a tightly
+    // set page a value is never moved to the row below.
+    const beside = lines.length !== 1 ? undefined : tall ? (oneLine ? through[0] : undefined) : nearest(y1 - 1) ?? nearest(y1 - size * 0.7);
+    lines.forEach((text, index) => {
+      const y = lines.length > 1 ? y2 - size * 1.2 * (index + 1) : beside ? beside.y : guess;
+      let x = lines.length > 1 ? x1 + 2 : afterHint;
+      // Page text that the page's rows would put on this same line, printed where the value starts (another row's label
+      // on a tightly set page): the value starts clear of it, so the two are never read as one token ("L0010" + "0000.50").
+      const row = (at: number) => Math.round(at / 4) * 4;
+      for (const t of words) {
+        const end = t.x + Math.max(t.w ?? 0, 0);
+        if (row(t.y) === row(y) && t.x <= x + 1 && end > x - 8) x = Math.max(x, end + 8);
+      }
+      out.push({ text, stored: [1, 0, 0, 1, x, y], w: Math.min(x2 - x1, text.length * size * 0.5) });
+    });
+  }
+  return out;
+}
 
 export async function extractPdfPages(
   bytes: Uint8Array,
@@ -97,6 +225,29 @@ export async function extractPdfPages(
       const viewport = page.getViewport({ scale: 1 });
       const items = content.items.flatMap((item) => "str" in item && String(item.str).trim()
         ? [{ text: String(item.str), stored: (item.transform ?? [1, 0, 0, 1, 0, 0]) as number[], w: Number(item.width ?? 0) }] : []);
+      // A page with almost no text but one or more painted images is normally a
+      // scan. Remembering that signal lets the ingestion pipeline OCR only the
+      // affected pages instead of reprocessing an otherwise healthy PDF.
+      const operators = await page.getOperatorList();
+      const imageOperations = new Set([
+        pdfjs.OPS.paintImageXObject,
+        pdfjs.OPS.paintInlineImageXObject,
+        pdfjs.OPS.paintImageMaskXObject,
+      ]);
+      const imageCount = operators.fnArray.reduce(
+        (count, operation) => count + (imageOperations.has(operation) ? 1 : 0),
+        0,
+      );
+      // A fillable form (a certificate the insurer's system filled in and never flattened) prints its labels as page text
+      // and keeps every value -- the policy number, the insured person, the sums insured -- in form fields, which are not
+      // page text: the page read as a list of labels with nothing beside them. Each filled field is read where it is
+      // printed, so its value lands beside its own label. Not on a scanned page (a picture with almost no text of its
+      // own): there the labels are in the picture, the page is read from its image as before, and the fields' text must
+      // not make it look already read (TE on #1361: bare amounts with no labels).
+      const printedCharacters = (items.map((i) => i.text).join("").match(/[\p{L}\p{N}]/gu) ?? []).length;
+      if (!(imageCount > 0 && printedCharacters < SCAN_TEXT_BAR)) {
+        items.push(...formFieldItems(await page.getAnnotations().catch(() => []), items.map((i) => ({ x: Number(i.stored[4] ?? 0), y: Number(i.stored[5] ?? 0), w: i.w, text: i.text })), page.view));
+      }
       const shownOf = (t: number[]) => pdfjs.Util.transform(viewport.transform, t) as number[];
       // Left to right on the shown page: its baseline runs along +x (a > 0) and barely rises or falls (|b| small).
       const readsAcross = (t: number[]) => t[0] > 0 && Math.abs(t[1]) <= Math.abs(t[0]) * 0.1;
@@ -114,19 +265,6 @@ export async function extractPdfPages(
       const extra = apart.length ? renderPageLayout(apart.map(asShown ? stored : shown), viewport.width) : null;
       const layout = extra ? { text: [main.text, extra.text].filter(Boolean).join("\n"), lines: [...main.lines, ...extra.lines] } : main;
       const text = layout.text || content.items.map((item) => ("str" in item ? String(item.str) : "")).join(" ").replace(/\s+/g, " ").trim();
-      // A page with almost no text but one or more painted images is normally a
-      // scan. Remembering that signal lets the ingestion pipeline OCR only the
-      // affected pages instead of reprocessing an otherwise healthy PDF.
-      const operators = await page.getOperatorList();
-      const imageOperations = new Set([
-        pdfjs.OPS.paintImageXObject,
-        pdfjs.OPS.paintInlineImageXObject,
-        pdfjs.OPS.paintImageMaskXObject,
-      ]);
-      const imageCount = operators.fnArray.reduce(
-        (count, operation) => count + (imageOperations.has(operation) ? 1 : 0),
-        0,
-      );
       // A NUL is a glyph the font maps to no character: a digit of an amount may be one ("S$ 15<NUL>,000"). Dropping it
       // would make another amount, and keeping it fails the upload (the database refuses it), so the page's text is not
       // used at all: the page is read from its image, or said to be not read (Critic #400).
