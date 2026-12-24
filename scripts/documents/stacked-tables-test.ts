@@ -129,6 +129,14 @@ test("S23 a worded value is a whole word: 'Name', 'National' and 'Included meals
   const still = rows(["Benefit\tPlan A\tPlan B", "Death\tS$100,000\tS$200,000", "Optical\tN/A\tS$300", "Dental\tNil\tIncluded"]);
   assert.ok(still.includes("Optical|S$300|Plan B") && still.includes("Dental|Included|Plan B"), still.join("\n"));
 });
+test("S24 a row that prints what is paid in words is a row of its own table, not a heading (Critic 2)", () => {
+  const one = rows(["Benefit\tPlan A\tPlan B", "Annual limit\tS$50,000\tS$100,000", "Death benefit\tSum assured\tAccount value", "Dental\tS$500\tS$900"]);
+  assert.ok(one.includes("Dental|S$500|Plan A") && one.includes("Dental|S$900|Plan B") && one.includes("Death benefit|Sum assured|Plan A"), one.join("\n"));
+  const two = rows(["Benefit\tStandard\tPremier", "Death\tS$100,000\tS$200,000", "Basis of payout\tSum insured\tLimit", "Dental\tS$500\tS$900"]);
+  assert.ok(two.includes("Dental|S$500|Standard") && two.includes("Dental|S$900|Premier"), two.join("\n"));
+  const three = rows(["Section\tSum insured\tExcess", "Contents\tS$50,000\tS$250", "Valuables\tSub-limit\tExcess", "Liability\tS$500,000\tS$0"]);
+  assert.ok(three.includes("Liability|S$500,000|Sum insured") && three.includes("Liability|S$0|Excess"), three.join("\n"));
+});
 
 console.log(`stacked tables: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

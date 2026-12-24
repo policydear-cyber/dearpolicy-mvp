@@ -476,6 +476,8 @@ const NEXT_TABLE_VALUE=/^(?:(?:annual|overall|maximum|yearly|lifetime)\s+)?(?:li
  * them a heading of amounts, so a row of plan or ward words ("Benefit level | Standard | Premium") never passes. Bare
  * "Premium", "Maximum" and "Value" are left out: each is a plan's name as often as a heading. */
 const NEXT_TABLE_AMOUNTS=/^(?:(?:annual|overall|yearly|lifetime|policy|per\s+claim)\s+)?(?:limits?|sub-?limits?|amounts?|sums?\s+(?:insured|assured)|limit\s+of\s+liability|what\s+we\s+pay|deductibles?|excess(?:es)?|co-?payments?|co-?insurance)(?:\s+\([^)]{1,20}\))?$|^(?:annual|yearly|monthly|total)\s+premiums?(?:\s+\([^)]{1,20}\))?$|^premiums?\s+(?:paid|payable|due|\([^)]{1,20}\))$|^amounts?\s+(?:paid|payable|due)$|^(?:surrender|cash|account|policy|fund|market)\s+values?$|^balance$/i;
+/** First cells that head a column and are never a benefit's own name. */
+const NEXT_TABLE_FIRST=/^(?:sections?|policy\s+years?|years?|funds?(?:\s+names?)?|no\.?|#)$/i;
 const NEXT_TABLE_BARE=/^(?:values?|premiums?|maximum|due|total)$/i;
 const NEXT_TABLE_OTHER=/^(?:plans?|cover(?:age)?|(?:payment\s+)?(?:method|mode|frequency)|status|relationship|date\s+of\s+birth|(?:(?:due|payment|start|end|expiry|effective)\s+)?dates?|policy\s+(?:number|no\.?)|period|remarks?|notes?|units?|unit\s+price)$/i;
 /** "Premium | Monthly | Annual": a premium table's own heading. Its rows are what the household pays, never a plan's benefit. */
@@ -523,7 +525,11 @@ function headsNextTable(lines:PageLine[],head:number,at:number,header:string[]){
     }
     return false;
   };
-  if(!subHeading&&others.length>=2&&others.every(cell=>NEXT_TABLE_AMOUNTS.test(cell)||NEXT_TABLE_OTHER.test(cell))&&others.some(cell=>NEXT_TABLE_AMOUNTS.test(cell)))return true;
+  // Without a column changing kind, only where the first cell is a heading word too: "Death benefit | Sum assured |
+  // Account value" and "Valuables | Sub-limit | Excess" are rows of the table they sit in, printing what is paid in
+  // words (Critic 2 on #1388: the rows under them took "Sum assured" and "Sub-limit" for their plans).
+  const headsFirst=NEXT_TABLE_NAMES.test(first)||NEXT_TABLE_PEOPLE.test(first)||NEXT_TABLE_OTHER.test(first)||NEXT_TABLE_FIRST.test(first);
+  if(!subHeading&&others.length>=2&&others.every(cell=>NEXT_TABLE_AMOUNTS.test(cell)||NEXT_TABLE_OTHER.test(cell))&&others.some(cell=>NEXT_TABLE_AMOUNTS.test(cell))&&(headsFirst||kindChanges()))return true;
   // The bare words are headings only where a column also changes kind under them ("Fund | Units | Value": amounts
   // above, a count of units below), since "Tier | Premium | Maximum" over more amounts is a row of plan names.
   if(!subHeading&&others.length>=2&&others.every(cell=>NEXT_TABLE_AMOUNTS.test(cell)||NEXT_TABLE_OTHER.test(cell)||NEXT_TABLE_BARE.test(cell))&&kindChanges())return true;
