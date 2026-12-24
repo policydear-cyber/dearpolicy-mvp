@@ -70,9 +70,10 @@ export async function resolveActiveMembership(userId: string, requestedHousehold
 async function householdsWithContent(userId: string, householdIds: string[], poolOverride?: Pick<Pool, "connect">): Promise<Set<string>> {
   return createUserSupabaseClient(userId, async (client) => {
     const { rows } = await client.query<{ id: string }>(
-      `select h.id from unnest($1::uuid[]) as h(id)
-        where exists (select 1 from family_members f where f.account_id = h.id and ${activePredicate("f")})
-           or exists (select 1 from policies p where p.account_id = h.id and ${activePredicate("p")})`,
+      `select a.id from accounts a
+        where a.id = any($1::uuid[]) and ${activePredicate("a")}
+          and (exists (select 1 from family_members f where f.account_id = a.id and ${activePredicate("f")})
+            or exists (select 1 from policies p where p.account_id = a.id and ${activePredicate("p")}))`,
       [householdIds],
     );
     return new Set(rows.map((r) => r.id));
