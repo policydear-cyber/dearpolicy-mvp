@@ -120,7 +120,17 @@ for (const [name, text] of firstNone) assert.equal(printedPremiumTable(text, 612
   assert.equal(paymentSplitNote("S$600.00 payable from MediSave; balance S$780.00 by cash"), "As printed: MediSave pays S$600.00");
   assert.equal(paymentSplitNote("Premium S$1,380.00. MediSave pays S$600.00, balance S$780.00 in cash"), "As printed: MediSave pays S$600.00");
   assert.equal(paymentSplitNote("Premium payable: S$412.00 per year (paid by MediSave)"), "As printed: MediSave pays S$412.00");
+  // Critic on #1334: other genuine wordings keep MediSave's figure when it is the line's only one.
+  for (const t of ["MediSave to pay S$600.00", "MediSave will pay S$600.00", "MediSave payment S$600.00", "MediSave deducts S$600.00",
+    "MediSave covers S$600.00", "MediSave contribution S$600.00", "MediSave Basic S$600.00", "S$600.00 (MediSave)", "S$600.00 MediSave"]) {
+    assert.equal(paymentSplitNote(t + "\nCash payable S$780.00"), "As printed: MediSave pays S$600.00; cash payable S$780.00", t);
+  }
+  // ... but a refusal, or a second figure on the line, never falls back to the first figure.
+  assert.equal(paymentSplitNote("Premium S$1,250.00 is not payable by MediSave"), null);
+  assert.equal(paymentSplitNote("Premium S$1,250.00, MediSave not applicable"), null);
+  assert.equal(paymentSplitNote("New premium S$1,380.00 per year, MediSave portion applies"), null);
+  assert.equal(paymentSplitNote("Premium S$1,380.00 per year; MediSave covers up to S$600.00"), null);
 }
 // Premiums never takes a MediSave part larger than the row's own premium (a renewal's plan figure copied onto a cash-only rider).
 assert.deepEqual(premiumSplit(468, "As printed: MediSave pays S$600.00"), { total: 468, cash: null, medisave: null });
-console.log(`medisave-split-wordings-test: ${16 + split.length + none.length + whole.length + stillNone.length + first.length + firstNone.length} passed`);
+console.log(`medisave-split-wordings-test: ${29 + split.length + none.length + whole.length + stillNone.length + first.length + firstNone.length} passed`);

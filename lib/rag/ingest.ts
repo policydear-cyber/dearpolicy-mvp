@@ -224,10 +224,21 @@ export function paymentSplitNote(text: string): string | null {
       // Before "by MediSave", the figure is MediSave's only when nothing says it pays a part of it ("partly paid by
       // MediSave", "paid by MediSave and cash"): then the figure is the whole premium, not MediSave's share.
       const beforeMatch = line.match(new RegExp(String.raw`(${MONEY})([^0-9$]{0,30}?)\b(?:from|by|via|using|through)\s+(?:your\s+|the\s+)?medisave\b(?:\s+account)?(.*)$`, "i"));
-      const before = beforeMatch && !/\b(?:part|partly|partially|portion|some|share|balance|remaining|rest)\b/i.test(beforeMatch[2])
+      const before = beforeMatch && !/\b(?:part|partly|partially|portion|some|share|balance|remaining|rest|not|no|never|cannot|unable|ineligible|excluded)\b/i.test(beforeMatch[2])
         && !/^\s*(?:and|or|\/|&|plus|with)\b|^\s*(?:and|or|\/|&)\s*(?:\/\s*or\s*)?cash/i.test(beforeMatch[3]) ? beforeMatch[1] : undefined;
       const amount = after ?? before;
       if (amount) return amount.replace(/\s+/g, "");
+    }
+    // No figure tied to MediSave by those words ("MediSave to pay S$600.00", "S$600.00 (MediSave)"): a MediSave line's
+    // figure is still MediSave's when it is the line's only figure and nothing says it is a part, a shared payment, a
+    // choice or a limit (Critic on #1334). A line with two figures ("S$1,380.00 …, of which MediSave pays S$600.00") never
+    // falls back to its first one.
+    for (const line of text.split(/\n/)) {
+      if (!/\bmedisave\b/i.test(line)) continue;
+      const figures = line.match(new RegExp(MONEY, "gi")) ?? [];
+      if (figures.length !== 1) continue;
+      if (/\b(?:may|can|could|if|option\w*|choose|limits?|balances?|withdrawal|up\s+to|maximum|part|partly|partially|portion|some|share|remaining|rest|cash|giro|cheque|card|not|no|never|cannot|unable|ineligible|excluded|and\s*\/\s*or)\b/i.test(line)) continue;
+      return figures[0].replace(/\s+/g, "");
     }
     return null;
   };
@@ -1270,7 +1281,10 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // The MediSave and cash portions the notice prints, on every premium
     // record read from it (named or not).
     if (isPaymentDocument && paymentSplit) {
-      await query(`UPDATE premium_records SET notes=concat_ws(' · ',nullif(notes,''),$3::text) WHERE account_id=$1 AND source_document_id=$2`,
+      // Never on a rider's own premium row: the page's MediSave figure is the plan's, and a rider row whose figure happens to
+      // be larger would take it as its MediSave part (TE2 on #1334: a "(cash only)" rider).
+      await query(`UPDATE premium_records SET notes=concat_ws(' · ',nullif(notes,''),$3::text) WHERE account_id=$1 AND source_document_id=$2
+        AND coalesce(notes,'') NOT LIKE 'Rider premium printed on the schedule of %'`,
         [args.accountId, args.policyId, paymentSplit]);
     }
     if (extraction.policyNumber) await settleRiderPremiums(args.accountId, extraction.policyNumber);
