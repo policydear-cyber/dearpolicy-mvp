@@ -45,7 +45,7 @@ function LifeStagesContent() {
       {/* With nobody shown the title is "Life stages" itself: no eyebrow saying it twice (TE2 round 32 #6). */}
       {name ? <div className="eyebrow">Life stages</div> : null}
       <h1>{name ? `${name}${data?.age != null ? `, age ${data.age}` : ""}` : "Life stages"}</h1>
-      <p className="lead">End dates, when premiums stop and maturity payouts, as printed.</p>
+      <p className="lead">End dates, when premiums stop and maturity payouts, from your documents.</p>
     </div><div className="hero-actions"><Link href={home} className="button secondary">← Home</Link></div></header>
     {failed ? <div className="alert error" role="alert">DearPolicy couldn&rsquo;t load this page just now. Your documents are safe. Please refresh in a moment.</div>
       : !data ? <section className="section"><div className="empty-card" role="status">Loading life stages…</div></section>

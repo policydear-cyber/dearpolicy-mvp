@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdminOrNotFound } from "@/lib/admin/access";
 import {
-  readHouseholdDetail, readHouseholdDocuments, readHouseholdFailures, readHouseholdJobs, readHouseholdMembers, readHouseholdQuestions,
+  readHouseholdDetail, readHouseholdDocuments, readHouseholdSpend, readHouseholdFailures, readHouseholdJobs, readHouseholdMembers, readHouseholdQuestions,
   readHouseholdUsage, type Section,
 } from "@/lib/admin/console";
 import { plural, shortId, usd, when } from "@/lib/admin/format";
@@ -42,8 +42,8 @@ export default async function AdminHouseholdPage({ params }: { params: Promise<{
   const household = found;
   // Every later read uses the id as stored, never the address as typed (an upper-case id would miss the spend lookup).
   const hid = household.id;
-  const [members, documents, failures, jobs, questions, usage] = await Promise.all([
-    readHouseholdMembers(hid), readHouseholdDocuments(hid), readHouseholdFailures(hid), readHouseholdJobs(hid), readHouseholdQuestions(hid), readHouseholdUsage(hid),
+  const [members, documents, failures, jobs, questions, usage, spend] = await Promise.all([
+    readHouseholdMembers(hid), readHouseholdDocuments(hid), readHouseholdFailures(hid), readHouseholdJobs(hid), readHouseholdQuestions(hid), readHouseholdUsage(hid), readHouseholdSpend(hid),
   ]);
   const current = documents.ok ? documents.data.filter((d) => !d.replaced) : [];
   const plan = PLANS[household.plan];
@@ -64,9 +64,9 @@ export default async function AdminHouseholdPage({ params }: { params: Promise<{
           <Kpi label="People on the account" value={household.people.toLocaleString()} />
           <Kpi label="Current documents" value={documents.ok ? current.length.toLocaleString() : "—"} note={`Plan allows ${plan.unlimitedDocuments ? "unlimited" : plan.documents}`} />
           <Kpi label="Couldn’t be read" value={documents.ok ? unreadable.toLocaleString() : "—"} tone={unreadable ? "critical" : undefined} note={unreadable ? "Documents that need a look" : "None"} />
-          <Kpi label="Questions this month" value={questions.ok ? questions.data.questions.toLocaleString() : "—"}
+          <Kpi label={questions.ok && questions.data.source === "messages_on_file" ? "Questions on file this month" : "Questions this month"} value={questions.ok ? questions.data.questions.toLocaleString() : "—"}
             note={`Plan allows ${plan.questionsPerMonth}${questions.ok && questions.data.source === "messages_on_file" ? " · on file" : ""}`} />
-          <Kpi label="Model spend this month" value={usage.ok ? usd(usage.data.costUsd) : "—"} note={usage.ok ? plural(usage.data.calls, "call") : undefined} />
+          <Kpi label="Model spend this month" value={spend.ok ? usd(spend.data.usd) : "—"} note={spend.ok ? plural(spend.data.calls, "model call") : undefined} />
         </div>
       </section>
 
@@ -153,7 +153,7 @@ export default async function AdminHouseholdPage({ params }: { params: Promise<{
       </section>
 
       <section className="section">
-        <div className="section-heading"><div><h2>Model usage this month</h2></div>
+        <div className="section-heading"><div><h2>Recorded model calls this month</h2></div>
           {usage.ok && <small>{plural(usage.data.calls, "call")} · {usage.data.failedCalls} failed</small>}</div>
         <Unavailable s={usage} />
         {usage.ok && (

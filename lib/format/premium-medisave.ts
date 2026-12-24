@@ -1,11 +1,19 @@
 import { formatMoney } from "@/lib/format/currency";
 
 const whole = (v: number) => Math.round(v * 100) % 100 === 0;
-/** Formats figures that are read together in one style: when every one is whole, none shows ".00" (formatMoney keeps
- * cents below 1,000), so "S$600" at a person's total and "S$600" under the row match (TE2 round 127 #1, TE2 on #1309). */
-function oneStyle(figures: number[], currency: string) {
+/** Formats figures that are read together in one style (TE2 round 127 #1, round 132 #3, TE2 on #1321). formatMoney keeps
+ * cents below 1,000 and drops them on a whole amount of 1,000 or more, so figures side by side could read "S$600.00" beside
+ * "S$1,104" or "S$120.83" beside "S$1,450". Here: every figure whole, none shows ".00"; any figure with cents, every
+ * figure shows two decimals ("S$1,450.00"). A currency with no minor unit is left as formatMoney prints it. */
+export function oneStyle(figures: number[], currency: string | null | undefined) {
   const strip = figures.every(whole);
-  return (v: number) => strip ? formatMoney(v, currency).replace(/\.00$/, "") : formatMoney(v, currency);
+  const minorUnit = /\.\d{2}(?!\d)/.test(formatMoney(1.5, currency));
+  return (v: number) => {
+    const text = formatMoney(v, currency);
+    if (!minorUnit) return text;
+    if (strip) return text.replace(/\.00(?=\D*$)/, "");
+    return /\.\d{2}(?=\D*$)/.test(text) ? text : text.replace(/(\d)(?=\D*$)/, "$1.00");
+  };
 }
 
 /** Premiums: the part of a counted premium paid from MediSave, said under its row, so a household budgeting from the page

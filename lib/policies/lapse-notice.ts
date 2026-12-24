@@ -14,10 +14,13 @@ import { normalizedIdentifier } from "@/lib/policies/document-name";
 /** "You may apply to reinstate it", "can be reinstated", "apply for reinstatement", "Reinstatement may be possible within 2
  * years", a sentence opening "To reinstate, …" (TE2 round 135 #1): the notice says a way back exists. Never "Reinstatement
  * is not available". */
-const MAY_REINSTATE = /\b(?:may|can|could)\s+(?:(?:still\s+)?(?:apply|ask)\s+(?:to|for)\s+)?(?:reinstate\w*|revive|revival)\b|\b(?:may|can|could)\s+be\s+(?:reinstated|revived)\b|\bapply\s+(?:to\s+reinstate|for\s+(?:its\s+|the\s+)?reinstatement)\b|\breinstatement\s+(?:may\s+(?:still\s+)?be|is|will\s+be)\s+(?:possible|available)\b|(?:^|[.!?]\s+)to\s+reinstate\b/i;
+const MAY_REINSTATE = /\b(?:may|can|could)\s+(?:still\s+)?(?:(?:apply|ask)\s+(?:to|for)\s+)?(?:reinstate\w*|revive|revival)\b|\b(?:may|can|could)\s+(?:still\s+)?be\s+(?:reinstated|revived)\b|\bapply\s+(?:to\s+reinstate|for\s+(?:its\s+|the\s+)?reinstatement)\b|\breinstatement\s+(?:may\s+(?:still\s+)?be|is|will\s+be)\s+(?:possible|available)\b|(?:^|[.!?]\s+)to\s+reinstate\b/i;
 
 /** A word that turns a reinstatement sentence into a refusal. */
-const REFUSAL = /\b(?:no|not|cannot|can't|unable|never|longer)\b/i;
+const REFUSAL = /\b(?:no|not|cannot|can['’]t|unable|never|longer)\b/i;
+/** An opening clause before the main one ("If you have not paid yet, you may still reinstate…"): its own "not" does not
+ * refuse the reinstatement said after its comma (TE2 on #1327). Only a sentence that opens with one of these words. */
+const OPENING_CLAUSE = /^(?:if|when|once|unless|although|though|while|since|as|because|after|given\s+that|even\s+(?:if|though))\b[^,;:]*[,;:]\s*/i;
 
 /** A printed date: "15 August 2026", "15 Aug 2026", "August 15, 2026", "15/08/2026". */
 const DATE = String.raw`(\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`;
@@ -39,7 +42,13 @@ export function lapseNoticeOf(pages: { page: number; text: string }[]): LapseNot
     const sentence = x.replace(/\s+/g, " ").trim(), m = MAY_REINSTATE.exec(sentence);
     // A refusal earlier in the same sentence ("No further reinstatement is possible", "We cannot accept a request to
     // reinstate"): no way back is said. Fails closed (TE2 and Critic on #1327).
-    return !!m && !REFUSAL.test(sentence.slice(0, m.index + m[0].length));
+    if (!m) return false;
+    const opening = OPENING_CLAUSE.exec(sentence);
+    // Said inside the opening clause itself ("While reinstatement may be possible for some plans, this policy cannot…",
+    // "If reinstatement is possible, we will write to you"): a condition or a contrast, never an offer (Critic on #1333).
+    if (opening && m.index < opening[0].length) return false;
+    const upTo = sentence.slice(opening ? opening[0].length : 0, m.index + m[0].length);
+    return !REFUSAL.test(upTo);
   }));
   const lapse = printedPolicyLapse(pages);
   if (lapse?.printed) return { printed: lapse.printed, mayReinstate };

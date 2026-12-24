@@ -181,6 +181,8 @@ test("a renewal notice on file is named beside the cover's own end, never carrie
   const paid = lifeStages({ dates: [date("g", "Garuda Sehat", ["g1"], { state: "renewed", endsOn: "2027-02-28", nextTerm: next, renewal: { paidOn: "2027-02-20", paidText: "20 Feb 2027", until: "2028-02-29", untilText: "29 Feb 2028", documentId: "r1" } })], covers: [], values: [], dateOfBirth: null, today: TODAY });
   assert.equal(paid.policies[0].renewalOnFile, undefined); assert.equal(paid.policies[0].endsOn, "2028-02-29");
   assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /p\.renewalOnFile \? `, renewal on file to \$\{p\.renewalOnFile\.untilText\}` : ""/);
+  // Today's end worked out as the day before a renewal on file is not printed: the lead never says "as printed" (TE2 round 138 #2).
+  assert.ok(readFileSync("app/life-stages/page.tsx", "utf8").includes('<p className="lead">End dates, when premiums stop and maturity payouts, from your documents.</p>'));
 });
 
 test("a plan printed for a year or less is not placed in a stage: no 'cover ends' event and no stage after it (TE2 round 62 #2)", () => {

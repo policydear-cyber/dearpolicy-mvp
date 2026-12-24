@@ -14,7 +14,6 @@
  */
 import { isUuid, query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
-import { pseudonymizeId } from "@/lib/telemetry/pseudonymize";
 import { effectivePlanId, planLimitsEnforced } from "@/lib/billing/household-plan";
 import { startOfMonth, usageByOperationAndModel, type UsageReport } from "@/lib/ai/usage";
 import type { PlanId } from "@/lib/plans/catalogue";
@@ -132,8 +131,9 @@ export async function readTrends(): Promise<Section<Trends>> {
     const questions = await byDay(`SELECT (m.created_at AT TIME ZONE $1)::date::text AS day, count(*)::text AS v
                       FROM chat_messages m JOIN accounts a ON a.id = m.account_id AND ${activePredicate("a")}
                      WHERE m.role = 'user' AND (m.created_at AT TIME ZONE $1)::date >= $2::date GROUP BY 1`);
-    const spendUsd = await byDay(`SELECT (created_at AT TIME ZONE $1)::date::text AS day, coalesce(sum(cost_usd), 0)::text AS v FROM model_executions
-                      WHERE (created_at AT TIME ZONE $1)::date >= $2::date GROUP BY 1`);
+    // Money from the cost ledger (model_usage), as the households table and the spend tile (see spendByHousehold).
+    const spendUsd = await byDay(`SELECT (at AT TIME ZONE $1)::date::text AS day, coalesce(sum(cost_usd), 0)::text AS v FROM model_usage
+                      WHERE (at AT TIME ZONE $1)::date >= $2::date GROUP BY 1`);
     return { days, accounts, households, questions, spendUsd };
   });
 }
@@ -249,13 +249,12 @@ export async function readHouseholds(): Promise<Section<HouseholdList>> {
       }
     }
 
-    // Model spend this month: model_executions keeps a keyed pseudonym of the household, never its id.
-    const spend = await spendByHouseholdRef(startOfMonth());
-    const byRef = new Map(spend.rows.map((r) => [r.ref, r]));
+    // Model spend this month, from the cost ledger (model_usage): every priced model call writes one row there.
+    const spend = await spendByHousehold(startOfMonth());
+    const byId = new Map(spend.rows.map((r) => [r.accountId, r]));
     let attributed = 0;
     const out: HouseholdRow[] = list.map((r) => {
-      const ref = pseudonymizeId(r.id);
-      const s = ref ? byRef.get(ref) : undefined;
+      const s = byId.get(r.id);
       if (s) attributed += s.usd;
       const p = plans.get(r.id);
       return {
@@ -275,12 +274,15 @@ export async function readHouseholds(): Promise<Section<HouseholdList>> {
 
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
-async function spendByHouseholdRef(since: Date): Promise<{ rows: { ref: string | null; usd: number; calls: number }[]; totalUsd: number; available: boolean }> {
+/** Spend per household from the cost ledger (model_usage, lib/ai/ledger.ts recordUsage), which every priced model call
+ * writes, chat and reading alike. model_executions (call provenance) is not used for money: on production it holds only
+ * a few calls (23 Dec: US$0.005 there against US$55 in the ledger for the same month). */
+async function spendByHousehold(since: Date): Promise<{ rows: { accountId: string; usd: number; calls: number }[]; totalUsd: number; available: boolean }> {
   try {
-    const { rows } = await query<{ ref: string | null; usd: string; calls: number }>(
-      `SELECT household_ref AS ref, coalesce(sum(cost_usd), 0)::text AS usd, count(*)::int AS calls
-         FROM model_executions WHERE created_at >= $1 GROUP BY household_ref`, [since.toISOString()]);
-    const out = rows.map((r) => ({ ref: r.ref, usd: Number(r.usd) || 0, calls: num(r.calls) }));
+    const { rows } = await query<{ account_id: string; usd: string; calls: number }>(
+      `SELECT account_id::text AS account_id, coalesce(sum(cost_usd), 0)::text AS usd, count(*)::int AS calls
+         FROM model_usage WHERE at >= $1 GROUP BY account_id`, [since.toISOString()]);
+    const out = rows.map((r) => ({ accountId: r.account_id, usd: Number(r.usd) || 0, calls: num(r.calls) }));
     return { rows: out, totalUsd: out.reduce((n, r) => n + r.usd, 0), available: true };
   } catch (e) {
     if (isMissingRelation(e)) return { rows: [], totalUsd: 0, available: false };
@@ -386,6 +388,16 @@ export async function readHouseholdQuestions(id: string): Promise<Section<{ ques
       `SELECT count(*)::int AS n FROM chat_messages m JOIN chat_conversations c ON c.id = m.conversation_id
         WHERE c.account_id = $1 AND m.role = 'user' AND m.created_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')`, [id])).rows[0];
     return { questions: num(row?.n), source: "messages_on_file" as const };
+  });
+}
+
+/** One household's model spend this month from the cost ledger (model_usage), the same source as the overview. */
+export async function readHouseholdSpend(id: string): Promise<Section<{ usd: number; calls: number }>> {
+  return section(async () => {
+    const row = (await query<{ usd: string; calls: number }>(
+      `SELECT coalesce(sum(cost_usd), 0)::text AS usd, count(*)::int AS calls FROM model_usage WHERE account_id = $1 AND at >= $2`,
+      [id, startOfMonth().toISOString()])).rows[0];
+    return { usd: Number(row?.usd) || 0, calls: num(row?.calls) };
   });
 }
 

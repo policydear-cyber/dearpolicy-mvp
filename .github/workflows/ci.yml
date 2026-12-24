@@ -222,6 +222,8 @@ jobs:
         run: npm run premiums:space-grouped-premium-test
       - name: A printed MediSave and cash split is read in any common wording, whichever part was read, only when it adds up
         run: npm run premiums:medisave-split-wordings-test
+      - name: A rider's premium row is named after the rider, never just "Rider"
+        run: npm run premiums:rider-premium-name-test
       - name: A cost printed only in points is said as printed, with no upload ask
         run: npm run policies:points-cost-test
       - name: A group certificate's employee premium paid by the employer makes the employee printed on it employer-paid, never the spouse
@@ -232,6 +234,8 @@ jobs:
         run: npm run documents:premium-heading-test
       - name: A premium paid once says the period it is for
         run: npm run policies:one-off-period-test
+      - name: A one-off premium for a cover length that is no payment period is paid once
+        run: npm run policies:one-off-cover-length-test
       - name: Folder offer names a renewal notice or endorsement by its kind
         run: npm run policies:folder-offer-test
       - name: Upcoming premium replaces a counted one
@@ -344,6 +348,8 @@ jobs:
         run: npm run documents:benefit-card-role-test
       - name: A benefits summary with a person's particulars keeps its personal kind
         run: npm run documents:benefits-summary-role-test
+      - name: A combined certificate and schedule keeps either personal kind
+        run: npm run documents:certificate-and-schedule-role-test
       - name: Joint policyholders on one label both stay on the policy
         run: npm run documents:joint-policyholders-test
       - name: A claim decision titled so keeps its kind with no letter salutation or amount

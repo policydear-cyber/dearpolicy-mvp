@@ -109,14 +109,14 @@ export default async function AdminOverviewPage() {
         <div className="admin-kpis">
           <Kpi testId="kpi-signups" label="New accounts, last 7 days" value={count(t?.signups7d)} note={weekChange(t?.signups7d ?? null, t?.signupsPrev7d ?? null) || (t?.accounts != null ? `${count(t.accounts)} accounts in all` : undefined)} />
           <Kpi testId="kpi-households" label="Households" value={count(t?.households)} note={t?.activeHouseholds30d != null ? `${count(t.activeHouseholds30d)} signed in during the last 30 days` : undefined} />
-          <Kpi testId="kpi-documents" label="Documents kept" value={count(t?.documents)}
-            note={t ? <>{readPct != null ? `${readPct}% read` : "None yet"}{t.documentsInProgress ? ` · ${count(t.documentsInProgress)} still being read` : ""}</> : undefined} />
+          <Kpi testId="kpi-documents" label="Documents, all households" value={count(t?.documents)}
+            note={t ? <>{readPct != null ? `${count(t.documentsRead)} finished reading` : "None yet"}{t.documentsInProgress ? ` · ${count(t.documentsInProgress)} still being read` : ""}</> : undefined} />
           <Kpi testId="kpi-unreadable" label="Couldn’t be read" value={count(t?.documentsUnreadable)} tone={t?.documentsUnreadable ? "critical" : undefined}
             note={t?.documentsUnreadable ? "Documents that need a look" : "None"} />
-          <Kpi testId="kpi-questions" label={`Questions asked in ${month}`} value={count(questionsThisMonth)}
-            note={askingHouseholds != null ? `from ${plural(askingHouseholds, "household")}` : "The table they come from isn’t set up yet"} />
+          <Kpi testId="kpi-questions" label={h?.questionsSource === "kept_count" ? `Questions asked in ${month}` : `Questions on file, ${month}`} value={count(questionsThisMonth)}
+            note={askingHouseholds == null ? "The table they come from isn’t set up yet" : h?.questionsSource === "kept_count" ? `from ${plural(askingHouseholds, "household")}` : `from ${plural(askingHouseholds, "household")} · deleted chats drop out`} />
           <Kpi testId="kpi-spend" label={`Model spend in ${month}`} value={h?.spendAvailable ? usd(h.spendTotalUsd) : "—"}
-            note={!h ? undefined : !h.spendAvailable ? "The model-usage table isn’t set up yet" : t?.households ? `about ${usd(h.spendTotalUsd / Math.max(1, t.households))} per household, all calls` : undefined} />
+            note={!h ? undefined : !h.spendAvailable ? "The model-usage table isn’t set up yet" : t?.households ? `about ${usd(h.spendTotalUsd / Math.max(1, t.households))} per household, chat and reading` : undefined} />
           <Kpi testId="kpi-errors" label={`Errors, ${ERROR_WINDOW_LABEL}`} value={errorsKnown ? `${errorCount.toLocaleString()}${failuresCapped ? "+" : ""}` : "—"} tone={errorsKnown && errorCount ? "warn" : undefined}
             note={!errorsKnown ? <a className="text-link" href="#errors">Some error lists aren’t available</a> : errorCount ? <a className="text-link" href="#errors">See what failed</a> : "Nothing failed"} />
         </div>
@@ -129,27 +129,27 @@ export default async function AdminOverviewPage() {
           <div className="admin-charts">
             <TrendChart testId="chart-accounts" title="New accounts per day" summary={accounts30 == null ? "—" : `${accounts30.toLocaleString()} in ${TREND_DAYS} days`} days={tr.days} values={tr.accounts}
               unavailable="Sign-ups come from Supabase Auth, which can’t be read from this database." />
-            <TrendChart testId="chart-questions" title="Questions per day" summary={questions30 == null ? "—" : `${questions30.toLocaleString()} in ${TREND_DAYS} days`} days={tr.days} values={tr.questions}
-              note="Questions still on file, by the day they were asked."
+            <TrendChart testId="chart-questions" title="Questions on file per day" summary={questions30 == null ? "—" : `${questions30.toLocaleString()} in ${TREND_DAYS} days`} days={tr.days} values={tr.questions}
+              note="Questions in chats still on file, by the day they were asked. Deleted chats drop out."
               unavailable="Questions come from the chat tables, which aren’t set up yet." />
             <TrendChart testId="chart-spend" title="Model spend per day" summary={spend30 == null ? "—" : `${usd(spend30)} in ${TREND_DAYS} days`} days={tr.days} values={tr.spendUsd} format={usd}
-              note="Every model call, including sign-in, background and test calls."
-              unavailable="Spend comes from the model-usage table, which isn’t set up yet." />
+              note="Every priced model call, chat and document reading, from the cost ledger."
+              unavailable="Spend comes from the cost ledger (model_usage), which isn’t set up yet." />
           </div>
         )}
         <div className="admin-split">
           {t && (
             <section className="admin-panel" data-testid="admin-doc-status">
-              <header className="admin-panel-head"><h3>Document reading</h3><strong className="admin-chart-summary">{count(t.documents)} kept</strong></header>
+              <header className="admin-panel-head"><h3>Document reading, all households</h3><strong className="admin-chart-summary">{count(t.documents)} documents</strong></header>
               {t.documents ? (
                 <>
-                  <div className="admin-stack" role="img" aria-label={`${t.documentsRead} read, ${t.documentsInProgress} still being read, ${t.documentsUnreadable} couldn't be read`}>
+                  <div className="admin-stack" role="img" aria-label={`${t.documentsRead} finished reading, ${t.documentsInProgress} still being read, ${t.documentsUnreadable} couldn't be read`}>
                     {t.documentsRead > 0 && <span className="admin-stack-seg good" style={{ flexGrow: t.documentsRead }} />}
                     {t.documentsInProgress > 0 && <span className="admin-stack-seg info" style={{ flexGrow: t.documentsInProgress }} />}
                     {t.documentsUnreadable > 0 && <span className="admin-stack-seg critical" style={{ flexGrow: t.documentsUnreadable }} />}
                   </div>
                   <ul className="admin-legend">
-                    <li><span className="admin-dot good" aria-hidden="true" />Read <b>{count(t.documentsRead)}</b></li>
+                    <li><span className="admin-dot good" aria-hidden="true" />Finished reading, some only in part <b>{count(t.documentsRead)}</b></li>
                     <li><span className="admin-dot info" aria-hidden="true" />Still being read or on hold <b>{count(t.documentsInProgress)}</b></li>
                     <li><span className="admin-dot critical" aria-hidden="true" />Couldn&rsquo;t be read <b>{count(t.documentsUnreadable)}</b></li>
                   </ul>
@@ -185,7 +185,7 @@ export default async function AdminOverviewPage() {
               Questions and spend are for {month}.{" "}
               {!h.questionsAvailable ? "Questions aren’t available: the table they come from isn’t set up yet." : h.questionsSource === "kept_count" ? "Questions are the counted questions plan limits use." : "Questions are the ones still on file (plan limits are off, so nothing is counted yet)."}
               {h.truncated ? " Only the newest 500 households are listed." : ""}
-              {h.spendAvailable && h.spendUnattributedUsd > 0 ? ` ${usd(h.spendUnattributedUsd)} of this month’s spend isn’t tied to a listed household (sign-in, background or test calls${h.truncated ? ", or households beyond the list" : ""}).` : ""}
+              {h.spendAvailable && h.spendUnattributedUsd > 0 ? ` ${usd(h.spendUnattributedUsd)} of this month’s spend isn’t tied to a current household (deleted households, test accounts or background calls${h.truncated ? ", or households beyond the list" : ""}).` : ""}
             </p>
           </>
         )}
