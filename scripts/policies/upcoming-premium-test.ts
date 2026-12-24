@@ -132,6 +132,18 @@ async function main() {
       });
     }
     {
+      // TE2 round 124 #4: a renewal notice alone that prints its coming period's end too ("1 Jan to 31 Dec") is still next
+      // year's premium, never today's.
+      const h = await household("Hal"); accounts.push(h.id);
+      const pid = await doc(h, { product: "Example Shield Plan", number: "SH-70044", role: "renewal_statement", start: PAST, amount: 60 });
+      await query("UPDATE premium_records SET period_start=$2, period_end=$3, payment_date=NULL WHERE policy_id=$1", [pid, FUTURE, "2100-01-31"]);
+      await test("a renewal notice alone printing its coming period's start and end: named with its start, never counted today", async () => {
+        const s = await summarisePremiums(h.id, h.member);
+        assert.deepEqual(s.items.map((i) => i.amount), [], JSON.stringify(s.items.map((i) => i.amount)));
+        assert.deepEqual((s.upcoming ?? []).map((i) => i.amount), [60]);
+      });
+    }
+    {
       // A payment record for a coming period (start and end printed) that is the policy's only premium is still counted.
       const h = await household("Gus"); accounts.push(h.id);
       const pid = await doc(h, { product: "Example Home Plan", number: "HM-70043", role: "premium_receipt", start: PAST, amount: 20 });
