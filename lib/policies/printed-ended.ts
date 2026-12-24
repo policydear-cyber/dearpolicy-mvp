@@ -16,7 +16,10 @@
 export type PrintedEnd = { sentences: string[]; matured: boolean; /** The insurer printed it cancelled (from the start, or
  * on a date) or surrendered on a date: it ends the policy whatever end date its schedule prints (TE2 round 128: a term
  * life cancelled in its free-look period still showed Covered until 2056 and counted in Premiums). */ cancelled?: boolean;
-  /** The end was a surrender (TE2 round 144 A1/A2): said as one, never as "cancelled". */ surrendered?: boolean };
+  /** The end was a surrender (TE2 round 144 A1/A2): said as one, never as "cancelled". */ surrendered?: boolean;
+  /** The date a maturity sentence prints for itself ("Your policy matured on 01/12/2026.", "The maturity payout was paid to
+   * you on 01/03/2016."), as printed: a maturity on a day that has come ends a policy whose schedule prints no end date. */
+  maturedOn?: string };
 
 /** A printed date: "1 March 2016", "1 Mar 2016", "March 1, 2016", "01/03/2016". */
 const DATE = String.raw`(?:\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`;
@@ -67,6 +70,7 @@ export function printedPolicyEnd(pages: { page: number; text: string }[]): Print
   const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
   const found: string[] = [];
   let matured = false, cancelled = false, surrendered = false;
+  const maturedOn: string[] = [];
   for (const sentence of sentences) {
     const c = CANCELLED.exec(sentence), sur = SURRENDERED.exec(sentence);
     // On a page whose only "still on" words are a whole-life name, only a cancellation or surrender ends it.
@@ -81,11 +85,17 @@ export function printedPolicyEnd(pages: { page: number; text: string }[]): Print
     if (m === c && CANCEL_RULE.test(sentence)) continue;
     if (m === sur && SURRENDER_NOT_WHOLE.test(sentence.slice(m.index))) continue;
     found.push(sentence);
-    if (/matur/i.test(m[0])) matured = true;
+    if (/matur/i.test(m[0])) {
+      matured = true;
+      const on = new RegExp(String.raw`\b(?:on|as\s+at|with\s+effect\s+from|w\.?e\.?f\.?|since)\s+(${DATE})\s*[.!]?\s*$`, "i").exec(m[0]);
+      if (on) maturedOn.push(on[1]);
+    }
     if (m === c) cancelled = true;
     if (m === sur) { cancelled = true; surrendered = true; }
   }
-  return found.length ? { sentences: [...new Set(found)], matured, ...(cancelled ? { cancelled: true } : {}), ...(surrendered ? { surrendered: true } : {}) } : null;
+  return found.length ? { sentences: [...new Set(found)], matured, ...(cancelled ? { cancelled: true } : {}), ...(surrendered ? { surrendered: true } : {}),
+    // One date only: two maturity sentences with different dates say nothing sure.
+    ...(new Set(maturedOn.map((d) => d.replace(/\s+/g, " "))).size === 1 ? { maturedOn: maturedOn[0].replace(/\s+/g, " ") } : {}) } : null;
 }
 
 /** For SQL: pages worth reading with printedPolicyEnd (a cheap first pass; the rule above decides). */

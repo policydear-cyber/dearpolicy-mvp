@@ -11,7 +11,12 @@ const check = (name: string, fn: () => void) => { try { fn(); passed++; } catch 
 
 check("maturity letter: payout paid and policy ended", () => {
   const r = one("Maturity Letter\nPolicy Number: OLA-GE-0412207\nDear Lim Boon Huat,\nThe maturity payout of S$38,450.00 was paid to you on 01/03/2016. The policy has now ended.\nNo further premiums are due and no cover continues.");
-  assert.deepEqual(r, { sentences: ["The maturity payout of S$38,450.00 was paid to you on 01/03/2016.", "The policy has now ended."], matured: true });
+  assert.deepEqual(r, { sentences: ["The maturity payout of S$38,450.00 was paid to you on 01/03/2016.", "The policy has now ended."], matured: true, maturedOn: "01/03/2016" });
+  // The maturity's own date is carried only when one date is printed for it (two different dates say nothing sure).
+  assert.equal(one("Dear Member,\nYour policy matured on 1 December 2026.")?.maturedOn, "1 December 2026");
+  assert.equal(one("Dear Member,\nYour policy has matured.")?.maturedOn, undefined);
+  assert.equal(one("Dear Member,\nYour policy matured on 01/12/2026.\nThe maturity payout was paid to you on 05/12/2026.")?.maturedOn, undefined);
+  assert.equal(one("Dear Member,\nThe policy has ended on 01/12/2026.")?.maturedOn, undefined);
 });
 check("plan matured on a date", () => assert.equal(one("We are pleased to confirm that your plan matured on 1 July 2024.")?.matured, true));
 check("payout credited on a date, any currency", () => assert.ok(one("Your maturity benefit of RM 12,000.00 has been credited into your bank account on 3 June 2025.")));
