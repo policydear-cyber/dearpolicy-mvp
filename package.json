@@ -522,6 +522,7 @@
     "documents:personal-role-swap-test": "node --import tsx scripts/documents/personal-role-swap-test.ts",
     "documents:benefit-card-role-test": "node --import tsx scripts/documents/benefit-card-role-test.ts",
     "documents:benefits-summary-role-test": "node --import tsx scripts/documents/benefits-summary-role-test.ts",
+    "documents:joint-policyholders-test": "node --import tsx scripts/documents/joint-policyholders-test.ts",
     "documents:claim-decision-title-test": "node --import tsx scripts/documents/claim-decision-title-test.ts",
     "documents:premium-notice-role-test": "node --import tsx scripts/documents/premium-notice-role-test.ts",
     "documents:scheme-member-role-test": "node --import tsx scripts/documents/scheme-member-role-test.ts",
