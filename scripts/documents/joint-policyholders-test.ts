@@ -35,4 +35,6 @@ for (const sum of ["Sum insured: RM68,000", "Sum insured: SGD 68,000", "Sum Insu
   { assert.deepEqual(kept(`Motor Policy Schedule\nPolicy Number: MG-MC-77100453\nPolicyholder: Hafiz Ismail\nVehicle: WXX 0000\n${sum}\nCover: comprehensive`, [["Hafiz Ismail", true]]), ["Hafiz Ismail"], sum); n++; }
 // ...while a currency-looking word that is a name still counts: "Insured: Ramli Yusof" beside the policyholder.
 assert.deepEqual(kept("POLICY SCHEDULE\nPolicyholder: Hafiz Ismail\nInsured: Ramli Yusof\nSum insured: RM68,000", [["Hafiz Ismail", false], ["Ramli Yusof", true]]), ["Ramli Yusof"]); n++;
+// A real label printed after another word still names the insured (Critic on PR 1354).
+assert.deepEqual(kept("POLICY SCHEDULE\nPolicyholder: Goh Boon Hock\nAgreed value insured: Teo Hui Min Grace\nSum assured: S$200,000", [["Goh Boon Hock", false], ["Teo Hui Min Grace", true]]), ["Teo Hui Min Grace"]); n++;
 console.log(`joint-policyholders-test: ${n} passed`);
