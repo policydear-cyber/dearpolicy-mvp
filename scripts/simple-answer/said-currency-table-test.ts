@@ -64,6 +64,14 @@ test("N7 a unit heading between ends the table", () =>
   hidden(ask("Mira Castell", ["Juniper Mutual Assurance", "BENEFITS (amounts in S$)", "Benefit\tAmount", "Death benefit\t120,000", "Stay limits (Days)", "Benefit\tMost", "Hospital stay\t1,000"], "Hospital stay\t1,000", "S$1,000")));
 test("N8 a row whose label names a count is not money", () =>
   hidden(ask("Mira Castell", ["Juniper Mutual Assurance", "BENEFITS (amounts in S$)", "Benefit\tAmount", "Number of visits\t1,000"], "Number of visits\t1,000", "S$1,000")));
+// A heading's words never reach the table after theirs, or figures on another scale (Critic 2 on PR 1370).
+const J = "Juniper Mutual Assurance";
+test("N11 a rate table after the money table", () => hidden(ask("Mira Castell", [J, "Amounts are in Singapore dollars.", "Benefit\tAmount", "Death benefit\t120,000", "PREMIUM RATES", "Age band\tRate per 1,000", "30 to 39\t1.25"], "30 to 39\t1.25", "S$1.25")));
+test("N12 a units table after the money table", () => hidden(ask("Mira Castell", [J, "BENEFITS (amounts in S$)", "Benefit\tAmount", "Death benefit\t120,000", "UNIT HOLDINGS", "Fund\tUnits", "Global Equity Fund\t4,250.00"], "Global Equity Fund\t4,250.00", "S$4,250")));
+test("N13 a table in thousands after a premium table", () => hidden(ask("Mira Castell", [J, "Premiums: amounts in S$", "Yearly premium\t640.00", "Benefits (in thousands)", "Death benefit\t120"], "Death benefit\t120", "S$120")));
+test("N14 a premium table's words do not price the next table", () => hidden(ask("Mira Castell", [J, "Premium amounts are in S$", "Yearly premium\t640.00", "SCHEDULE", "Benefit\tSum insured", "Death benefit\t120,000"], "Death benefit\t120,000", "S$120,000")));
+test("N15 a second heading row of cells naming a rate, with no title between", () => hidden(ask("Mira Castell", [J, "Amounts are in Singapore dollars.", "Benefit\tAmount", "Death benefit\t120,000", "Age band\tRate per 1,000", "30 to 39\t1.25"], "30 to 39\t1.25", "S$1.25")));
+test("P8 the rows of the words' own table are still shown past its first row", () => shown(ask("Mira Castell", [J, "Amounts are in Singapore dollars.", "Benefit\tAmount", "Death benefit\t120,000", "Funeral expenses\t3,500", "PREMIUM RATES", "Age band\tRate per 1,000"], "Funeral expenses\t3,500", "S$3,500"), "S$3,500"));
 test("N9 no words about the currency anywhere: the figure is shown as printed, with no currency added (as before)", () => {
   const r = ask("Mira Castell", one("Insured: Mira Castell."), "Death benefit\t120,000", "S$120,000");
   assert.deepEqual(r.cards, ["120,000"], JSON.stringify(r));

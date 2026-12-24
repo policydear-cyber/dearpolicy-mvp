@@ -327,8 +327,8 @@ function moneyTable(pageText: string, offset: number): { perVisit: boolean; plan
  * (check.ts declaredCurrency), so a plan table of plain figures that Coverage shows in that currency is not left out of an
  * answer as "not printed". Held to the same tests as a declared page (pageCurrency: no other currency anywhere on the
  * page, no "unless otherwise stated"), and to the table itself: the words are on a line above the row, never a cell of a
- * column heading, and nothing between them ends the table (a unit heading such as "(Days)" or "(%)", or a line of prose
- * that is not a table row). `plans` is how many plan columns the table's heading row names, when every value column is a
+ * column heading, and nothing between them ends the table (a unit heading such as "(Days)" or "(%)", a line of prose,
+ * any line that is not a row of cells once the table's rows have begun, or a line naming a scale or unit). `plans` is how many plan columns the table's heading row names, when every value column is a
  * plan ("Plan A	Plan B	Child Plan"); 0 otherwise, so a count beside a limit is never read as money (R72-1). */
 const SAID_CURRENCY = new RegExp(String.raw`\b(?:amounts?|figures?|limits?|sums?)\b[^.\n\t]{0,40}?\b(?:are\s+|shown\s+|stated\s+|expressed\s+|quoted\s+)*in\s+(?:${CURRENCY_NAMES.map(([code, name, sign]) => `(?<${code}>${name}${sign ? `|${sign}` : ""})`).join("|")})(?![A-Za-z])`, "i");
 function saidCurrencyTable(pageText: string, offset: number): { code: string; plans: number } | null {
@@ -344,7 +344,12 @@ function saidCurrencyTable(pageText: string, offset: number): { code: string; pl
       continue;
     }
     if (!table) continue;
-    if (/^[ \t]*\([^)]{1,15}\)[ \t]*$/.test(l) || /\((?:days?|%|months?|years?|weeks?|times|visits?|sessions?)\)/i.test(l) || (!tabbed && (l.trim().length > 90 || /[.:]\s*$/.test(l)))) { table = null; continue; }
+    // Once the table has its first row of cells, any line that is not a row of cells ends it ("PREMIUM RATES", "UNIT
+    // HOLDINGS", "SCHEDULE": the next table's title), so the words never reach the table after theirs; before it, only a
+    // short line may stand between (a heading wrapped onto "person)"). A line that names a scale or a unit ("in thousands",
+    // "Rate per 1,000", "Units", "Points", "%") ends it wherever it is: figures past it may not be whole amounts of money.
+    if (/^[ \t]*\([^)]{1,15}\)[ \t]*$/.test(l) || /\((?:days?|%|months?|years?|weeks?|times|visits?|sessions?)\)/i.test(l) || (!tabbed && (table.headed || l.trim().length > 90 || /[.:]\s*$/.test(l)))
+      || /\bthousands?\b|['’]000\b|\bmillions?\b|\bunits?\b|\brates?\b|\bper\s+1,000\b|\bpoints?\b|%/i.test(l)) { table = null; continue; }
     // The first row of cells under the words is the table's heading row.
     if (tabbed && !table.headed) {
       const cells = l.split("\t").slice(1).map((c) => c.trim()).filter(Boolean);
