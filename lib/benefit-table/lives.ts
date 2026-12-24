@@ -1,13 +1,22 @@
 /** Who a page is about: whether it prints a person's name, and whether it may name a life other than theirs. Shared by
  * the benefit table's checks (a premium is used only on a page about one life) and the simple chat's checks (a sum insured
  * is read as a person's own only on such a page). Pure. */
-import { normalizePersonName } from "@/lib/insurance";
+import { nameAccentsConflict, normalizePersonName } from "@/lib/insurance";
 import { MONEY_SIGN } from "@/lib/format/currency";
 
 export function nameOnPage(person: string, pageText: string) {
   const words = normalizePersonName(person).split(" ").filter((w) => w.length > 1);
   const page = ` ${normalizePersonName(pageText.replace(/,/g, " "))} `;
-  return words.length > 0 && words.every((w) => page.includes(` ${w} `));
+  if (!words.length || !words.every((w) => page.includes(` ${w} `))) return false;
+  // Accents the page prints on this name are part of it: a page printing "Nguyễn Thị Thư" is not about "Nguyễn Thị Thu"
+  // (Test engineer on #1372: the sister's sum and premium were kept for her). A page or a profile printed without any
+  // accent on these words says nothing, and matches as before.
+  const written = (text: string) => text.normalize("NFC").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w.length > 1);
+  const mine = written(person);
+  if (mine.every((w) => normalizePersonName(w) === w)) return true;
+  const plain = new Set(words), onPage = new Set(written(pageText).filter((w) => plain.has(normalizePersonName(w))));
+  if ([...onPage].every((w) => normalizePersonName(w) === w)) return true;
+  return mine.every((w) => onPage.has(w));
 }
 
 /** Whether a page may name a life other than this person: another household member's name anywhere on it, a word for
@@ -22,7 +31,7 @@ const FIGURE_AFTER_LABEL = new RegExp(String.raw`${MONEY_SIGN}\s?\d[\d,]*(?:\.\d
 export function otherLife(pageText: string, person: string, people: string[]): boolean {
   if (OTHER_INSURED.test(pageText)) return true;
   const own = normalizePersonName(person).split(" ").filter((w) => w.length > 1);
-  const same = (name: string) => { const n = normalizePersonName(name.replace(/,/g, " ")).split(" ").filter((w) => w.length > 1); return n.every((w) => own.includes(w)) || own.every((w) => n.includes(w)); };
+  const same = (name: string) => { const n = normalizePersonName(name.replace(/,/g, " ")).split(" ").filter((w) => w.length > 1); return !nameAccentsConflict(name, person) && (n.every((w) => own.includes(w)) || own.every((w) => n.includes(w))); };
   if (people.some((name) => !same(name) && nameOnPage(name, pageText))) return true;
   return [...pageText.matchAll(LIFE_LINE)].some((m) => {
     // A figure is not a name: "Sum Insured\tRM 250,000" names no one, as "Sum Insured\tS$250,000" does not (parity test, 25 Oct).

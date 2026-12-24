@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { sameSitePath } from "@/lib/auth/same-site-path";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { finishEmailLink } from "@/lib/auth/finish-email-link";
+import { withSetPasswordPass } from "@/lib/auth/set-password-pass";
 import { isMissingCodeVerifier, otherBrowserDestination } from "@/lib/auth/email-link";
 import { currentSignupMode } from "@/lib/auth/current-signup-mode";
 
@@ -46,5 +47,6 @@ export async function GET(request: Request) {
 
   // The household, the invite-only proof and where to go next: shared with app/api/auth/confirm (lib/auth/finish-email-link.ts).
   const destination = await finishEmailLink(supabase.auth, data.user, next, url.searchParams.get("next"));
-  return NextResponse.redirect(new URL(destination, url.origin));
+  // A link that goes on to choosing a password carries the pass that lets it be set without the current one.
+  return withSetPasswordPass(NextResponse.redirect(new URL(destination, url.origin)), destination, data.user.id);
 }

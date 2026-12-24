@@ -38,14 +38,65 @@ export function unlistedCoverKinds(categories: string[]): string[] {
   });
 }
 
+/** Letters that carry no separate accent mark to take off, written as documents print them without accents. */
+const PLAIN_LETTER: Record<string, string> = { "đ": "d", "ð": "d", "ø": "o", "ł": "l", "ß": "ss", "æ": "ae", "œ": "oe", "þ": "th", "ı": "i" };
+
+/** A person's name as its words, lower-cased and sorted, for comparing two printings of it. An accented letter is the
+ * letter under the accent, because insurers print "JOSE GARCIA" for José García. Before, every accented letter became a
+ * space: "José García" was "a garc jos", so it never matched "Jose Garcia", "Trần Thị Hằng" and "Trần Thị Hồng" were both
+ * "h n ng th tr" (two people read as one), and a name in another script was empty and matched no one, itself included.
+ * A plain a-z name comes out exactly as before. */
 export function normalizePersonName(value: string) {
   return value
+    .normalize("NFKD")
+    // Only an accent on a Latin, Greek or Cyrillic letter is taken off. The marks of other scripts (the vowel signs of
+    // Devanagari or Thai, Arabic marks) are part of the name: without them "राम" and "रमा" were one name (Critic).
+    .replace(/([\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}])\p{M}+/gu, "$1")
     .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/[đðøłßæœþı]/g, (letter) => PLAIN_LETTER[letter] ?? letter)
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ")
     .split(/\s+/)
     .filter(Boolean)
     .sort()
     .join(" ");
+}
+
+/** Whether two printings of a name carry different accents on the same word: "Thu" and "Thư", "Hạnh" and "Hành" are
+ * different names that print alike once their accents are taken off. A word accented on one side only is the usual
+ * unaccented printing ("JOSE GARCIA" for "José García") only when that whole side is printed without any accent. Beside
+ * accented words of its own, a plain word is plain on purpose: in "Nguyễn Thị Lan" the "Lan" is not "Lân" (Test engineer
+ * on #1372: such a name was linked, as an exact match, to the profile of someone else). */
+export function nameAccentsConflict(a: string, b: string): boolean {
+  const read = (value: string) => {
+    const words = new Map<string, Set<string>>();
+    let accents = false;
+    for (const word of value.normalize("NFC").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean)) {
+      const plain = normalizePersonName(word);
+      if (!plain) continue;
+      if (plain.normalize("NFC") !== word) accents = true;
+      words.set(plain, (words.get(plain) ?? new Set()).add(word));
+    }
+    return { words, accents };
+  };
+  const ra = read(a), rb = read(b);
+  // A side with no accent anywhere says nothing about accents.
+  if (!ra.accents || !rb.accents) return false;
+  for (const [plain, forms] of ra.words) {
+    const other = rb.words.get(plain);
+    if (other && ![...forms].some((form) => other.has(form))) return true;
+  }
+  return false;
+}
+
+/** Two printed names that are one person's: written the same once case and spacing are set aside, or the same name once
+ * accents are off with no accent of one contradicting the other. Used to pick a person among those one document names:
+ * "Nguyễn Thị Thu" and "Nguyễn Thị Thư" on one schedule are two people, each with her own cover (Test engineer on #1372). */
+export function samePrintedPerson(a: string, b: string): boolean {
+  return normalizePersonName(a) === normalizePersonName(b) && !nameAccentsConflict(a, b);
+}
+/** A printed name as it is written: case, spacing and word order set aside, accents kept. */
+export function nameAsWritten(value: string): string {
+  return value.normalize("NFC").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean).sort().join(" ");
 }
 
 /** A cover line's category, from the reader's category and the line's own printed words (its evidence and notes, never
