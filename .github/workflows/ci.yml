@@ -452,6 +452,8 @@ jobs:
         run: npm run policies:uploaded-for-test
       - name: An insurer's lapse notice is shown on Home as printed
         run: npm run policies:lapse-notice-test
+      - name: A later reinstatement letter undoes a lapse notice on Home
+        run: npm run policies:lapse-reinstated-db-test
       - name: Documents card says what was flagged
         run: npm run documents:review-note-test
       - name: Printed insurer (no fixed list)
