@@ -82,7 +82,9 @@ test("the part paid from MediSave is said under the row, only when the document'
   const page = readFileSync("app/records/page.tsx", "utf8");
   assert.ok(page.includes('{personMedisaveLine(p)&&<p data-testid="premium-total-medisave">{personMedisaveLine(p)}</p>}'));
   assert.ok(page.includes('const label=allFromMedisave(p)?(p.complete?"Paid from MediSave":"Paid from MediSave so far"):p.complete?"Total":"Total so far";'));
-  assert.ok(page.includes('{!once&&medisaveLine(item)&&<span data-testid="premium-medisave">{medisaveLine(item)}</span>}'));
+  assert.ok(page.includes('{!once&&!saidAbove&&medisaveLine(item)&&<span data-testid="premium-medisave">{medisaveLine(item)}</span>}'));
+  // When the person's line says MediSave pays all of it, no row says it again (TE2 round 141 #1).
+  assert.ok(page.includes('{p.items.map(i=><PremiumRow item={i} saidAbove={allFromMedisave(p)&&p.complete===true} key={i.id}/>)}'));
 });
 test("the table's premiums carry their document's role", () => {
   const src = readFileSync("lib/policies/premium-summary.ts", "utf8");
