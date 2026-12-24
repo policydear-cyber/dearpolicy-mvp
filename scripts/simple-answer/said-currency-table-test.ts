@@ -191,9 +191,13 @@ for (const [k, [row, amount]] of [["Days of benefit\t90", "S$90"], ["Percentage 
 for (const [k, [row, amount]] of [["Proportion of sum assured\t25", "S$25"], ["Level of cover\t2", "S$2"], ["Type of cover\t3", "S$3"], ["Loading on premium\t50", "S$50"], ["Renewal premium\t2,027", "S$2,027"],
   ["Maturity benefit\t2,049", "S$2,049"], ["Delay limit\t6", "S$6"], ["Extent of cover\t250", "S$250"], ["Odometer\t45,000", "S$45,000"], ["Fund holdings\t12,500", "S$12,500"]].entries())
   test(`N58.${k + 1} the money word is not what the figure is: ${row.replace("\t", " | ")}`, () => hidden(under(H, "Benefit\tAmount", row, amount)));
-test("P22 a limit of 100 or more is money; so is a benefit of any size", () => {
+for (const [k, [row, amount]] of [["Children benefit\t2", "S$2"], ["Plan benefit\t2", "S$2"], ["Bonus benefit\t3.50", "S$3.50"], ["Sum assured\t2,049", "S$2,049"], ["Premium\t2,027", "S$2,027"], ["Premium invoice\t448,201", "S$448,201"]].entries())
+  test(`N63.${k + 1} a tiny benefit, a year-like figure or a paper's number: ${row.replace("\t", " | ")}`, () => hidden(under(H, "Benefit\tAmount", row, amount)));
+test("P22 a limit or a benefit of 100 or more is money; under 100 a cost's own name is", () => {
   shown(under(H, "Benefit\tAmount", "Outpatient limit\t300", "S$300"), "S$300");
-  shown(under(H, "Benefit\tAmount", "Daily hospital benefit\t50", "S$50"), "S$50");
+  shown(under(H, "Benefit\tAmount", "Daily hospital benefit\t150", "S$150"), "S$150");
+  shown(under(H, "Benefit\tAmount", "Daily hospital cash\t50", "S$50"), "S$50");
+  shown(under(H, "Benefit\tAmount", "Medical expenses\t2,000", "S$2,000"), "S$2,000");
   shown(under(H, "Benefit\tAmount", "Maturity benefit\t12,500", "S$12,500"), "S$12,500");
 });
 for (const [k, label] of ["Death benefit (any cause)", "Accidental death (public transport)", "Medical expenses (accident)", "Level term benefit", "Surgical benefit, class A ward"].entries())
@@ -206,6 +210,12 @@ for (const [k, [row, amount]] of [["Overseas limit (RM)\t5,000", "S$5,000"], ["O
   test(`N60.${k + 1} a code, a sign or a unit in a label's bracket, or a tiny figure beside a term or a level: ${row.replace("\t", " | ")}`, () => hidden(under(H, "Benefit\tAmount", row, amount)));
 test("N61 another currency's code in a bracket elsewhere on the page", () =>
   hidden(ask("Mira Castell", [J, H, "Benefit\tAmount", "Overseas limit (RM)\t5,000", "Death benefit\t120,000"], "Death benefit\t120,000", "S$120,000")));
+for (const [k, [row, amount]] of [["Benefit (pounds)\t5,000", "S$5,000"], ["Cover (sq ft)\t1,200", "S$1,200"], ["Cover (persons)\t4", "S$4"], ["Limit (people)\t4", "S$4"], ["Limit (pieces)\t3", "S$3"], ["Benefit (us dollars)\t5,000", "S$5,000"],
+  ["Cover (cu m)\t1,200", "S$1,200"], ["Death benefit (any cause)\t65", "S$65"]].entries())
+  test(`N62.${k + 1} a currency word, a short unit or a tiny figure with a bracketed label: ${row.replace("\t", " | ")}`, () => hidden(under(H, "Benefit\tAmount", row, amount)));
+for (const [k, label] of ["Death benefit (any cause)", "Accidental death (public transport)", "Medical expenses (accident)", "Daily income (in hospital)"].entries())
+  test(`P25.${k + 1} plain words in a bracket: ${label}`, () => shown(under(H, "Benefit\tAmount", `${label}\t1,500`, "S$1,500"), "S$1,500"));
+test("P26 plain words in a bracket with a sum of 100 or more under a money label", () => shown(under(H, "Benefit\tAmount", "Death benefit (any cause)\t150", "S$150"), "S$150"));
 test("P24 the table's own currency in a label's bracket", () => shown(under(H, "Benefit\tAmount", "Overseas limit (S$)\t5,000", "S$5,000"), "S$5,000"));
 test("P21 a deductible or an excess is a sum of money", () => {
   shown(under(H, "Benefit\tAmount", "Deductible\t500", "S$500"), "S$500");
