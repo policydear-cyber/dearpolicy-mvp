@@ -186,6 +186,11 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
       && !/\b(?:may|can|could|if|when|unless|option\w*|choose|elect\w*)\b/i.test(l)
       // Another payer or only a share: "MediSave and cash", "partly", "up to", "withdrawal limit", "balance".
       && !/\b(?:cash|cheque|giro|card|and\/or|or|partly|partially|part|portion|balance|up\s+to|limit|limits|withdrawal|excess|top-?up|remaining|rest)\b/i.test(l)
+      // A refusal ("Not payable by MediSave", "is not allowed", "(declined)") is the reverse of MediSave paying it (Critic on #1323).
+      && !/\b(?:not|no|never|cannot|can['’]t|unable|ineligible|disallowed|allowed|declined|rejected|refused|excluded)\b/i.test(l)
+      // A condition or a time limit after the payer words ("to the extent available", "where sufficient", "for the first year")
+      // makes it a share at most. Only the words from the payer on: "S$180.00 per year, paid from MediSave" is still all of it.
+      && !/\b(?:extent|sufficient|insufficient|available|availability|where|wherever|subject|shortfall|until|only|first|years?|thereafter|initially|except|provided|pending)\b/i.test(l.slice(Math.max(0, l.search(/\b(?:paid|payable|deducted|charged)\b/i))))
       && !/\b(?:riders?|spouse|husband|wife|partner|dependants?|child(?:ren)?|son|daughter|parents?|plan\s+[A-Z0-9]|supplementary|add-?on)\b/i.test(l)
       && (l === lines[baseAt] || figure(l) == null))
     && !lines.slice(Math.max(0, baseAt - 2), baseAt + 3).some((l, k) => k !== Math.min(2, baseAt) && /\bpremium\b/i.test(l) && figure(l) != null && figure(l) !== base);

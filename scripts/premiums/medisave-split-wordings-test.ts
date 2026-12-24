@@ -84,6 +84,14 @@ const stillNone: [string, string, number][] = [
   ["up to a limit", "Annual premium S$612.00\nPayable by MediSave up to the withdrawal limit", 612],
   ["the rest from MediSave", "Annual premium S$612.00\nCash top-up required; remaining paid from MediSave", 612],
   ["a child's MediSave line about another plan", "Annual premium S$612.00\nChild's premium paid from MediSave", 612],
+  // Critic on #1323: refused, conditional and time-limited MediSave lines are never all of it.
+  ["not payable by MediSave", "Annual premium S$180.00\nNot payable by MediSave", 180],
+  ["MediSave not allowed", "Annual premium S$180.00\nPremium payable by MediSave is not allowed for this plan", 180],
+  ["to the extent available", "Annual premium S$180.00\nPaid from MediSave Account to the extent available", 180],
+  ["where sufficient", "Annual premium S$180.00\nDeducted from your MediSave Account where sufficient", 180],
+  ["for the first year", "Annual premium S$180.00\nPaid from MediSave for the first year", 180],
+  ["declined", "Annual premium S$180.00\nPayable by MediSave (declined)", 180],
+  ["same line, then a time limit", "Premium: S$180.00 per year, paid from MediSave until age 70", 180],
   ["two lines below", "Annual premium S$612.00\nPolicy No: X1\nPaid in full from MediSave", 612],
 ];
 for (const [name, text, read] of stillNone) assert.equal(printedPremiumTable(text, read).split, null, name);
