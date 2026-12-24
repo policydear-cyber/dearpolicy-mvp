@@ -58,14 +58,37 @@ export function lapseWarningOf(pages: { page: number; text: string }[]): LapseWa
   return dated.length && days.size === 1 ? dated[0] : null;
 }
 
-export type LapseWarningDoc = LapseWarning & { id: string; product_name: string | null; insurer: string | null; policy_number: string | null; original_filename: string | null };
+export type LapseWarningDoc = LapseWarning & { id: string; product_name: string | null; insurer: string | null; policy_number: string | null; original_filename: string | null;
+  /** The name the person's own policy of that number is on file under (its schedule or certificate), when there is one. */
+  policy_name?: string | null };
+
+/** A notice's stored product that is only the letter's heading ("Premium Reminder", "Final Notice", "Lapse Warning
+ * Letter"): no name of a policy, so Home never says "Premium Reminder lapses on …". Pure. */
+export function isNoticeHeading(name: string | null | undefined): boolean {
+  return /\b(?:reminder|notice|letter|warning)\b/i.test(String(name ?? ""));
+}
+/** The policy a lapse warning names on Home: the person's own policy of that number as it is on file, else the notice's
+ * own product unless that is only the letter's heading; null then, and Home says "A policy". Pure. */
+export function lapseWarningTitle(w: Pick<LapseWarningDoc, "product_name" | "policy_name">): string | null {
+  const own = w.policy_name?.trim(), printed = w.product_name?.trim();
+  return own && !isNoticeHeading(own) ? own : printed && !isNoticeHeading(printed) ? printed : null;
+}
 
 /** The person's own notices (a notice or an insurer's letter, linked to them, current) that warn a premium is unpaid and
  * the policy lapses on a date not yet passed. A warning whose policy has a premium paid on or after 92 days before that
  * date (the grace period it is about) is settled and left out. Notices are short: only the first three pages are read. */
 export async function lapseWarningsFor(accountId: string, familyMemberId: string, today: number): Promise<LapseWarningDoc[]> {
   const docs = await query<Omit<LapseWarningDoc, keyof LapseWarning>>(
-    `SELECT p.id::text AS id,p.product_name,p.original_filename,p.insurer,p.policy_number FROM policies p
+    `SELECT p.id::text AS id,p.product_name,p.original_filename,p.insurer,p.policy_number,
+            -- The policy itself, as the person's own schedule or certificate of that number names it (not another letter).
+            (SELECT named.product_name FROM policies named JOIN policy_members npm ON npm.policy_id=named.id AND npm.account_id=named.account_id
+              WHERE named.account_id=p.account_id AND named.id<>p.id AND ${activePredicate("named")} AND named.superseded_at IS NULL AND named.processing_status='ready'
+                AND npm.family_member_id=$2 AND npm.source<>'scheme_reference_match' AND coalesce(named.document_role,'') NOT IN ('other','insurer_letter')
+                AND nullif(btrim(coalesce(named.product_name,'')),'') IS NOT NULL
+                AND length(regexp_replace(lower(coalesce(p.policy_number,'')),'[^a-z0-9]','','g'))>=5
+                AND regexp_replace(lower(coalesce(named.policy_number,'')),'[^a-z0-9]','','g')=regexp_replace(lower(coalesce(p.policy_number,'')),'[^a-z0-9]','','g')
+              ORDER BY named.created_at DESC LIMIT 1) AS policy_name
+       FROM policies p
       WHERE p.account_id=$1 AND p.document_role IN ('other','insurer_letter') AND p.processing_status='ready' AND p.superseded_at IS NULL AND ${activePredicate("p")}
         AND (EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.family_member_id=$2 AND pm.source<>'scheme_reference_match')
           -- A reminder is often linked only by its printed policy number (TE2 on #1317): it counts when that number is the
