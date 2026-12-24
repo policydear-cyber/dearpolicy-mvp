@@ -132,6 +132,46 @@ async function main() {
       });
     }
     {
+      // TE2 round 124 #4: a renewal notice alone that prints its coming period's end too ("1 Jan to 31 Dec") is still next
+      // year's premium, never today's.
+      const h = await household("Hal"); accounts.push(h.id);
+      const pid = await doc(h, { product: "Example Shield Plan", number: "SH-70044", role: "renewal_statement", start: PAST, amount: 60 });
+      await query("UPDATE premium_records SET period_start=$2, period_end=$3, payment_date=NULL WHERE policy_id=$1", [pid, FUTURE, "2100-01-31"]);
+      await test("a renewal notice alone printing its coming period's start and end: named with its start, never counted today", async () => {
+        const s = await summarisePremiums(h.id, h.member);
+        assert.deepEqual(s.items.map((i) => i.amount), [], JSON.stringify(s.items.map((i) => i.amount)));
+        assert.deepEqual((s.upcoming ?? []).map((i) => i.amount), [60]);
+      });
+    }
+    {
+      // TE2 on #1306 (the real path): the reader stores only amount, currency and frequency, so the renewal notice's record
+      // has no period; the notice's own document starts after today. Next year's premium, never today's.
+      const h = await household("Jo"); accounts.push(h.id);
+      await doc(h, { product: "Example Shield Plan", number: "SH-70046", role: "renewal_statement", start: FUTURE, amount: 65 });
+      await test("a renewal notice alone whose record prints no period and whose document starts after today: named, never counted", async () => {
+        const s = await summarisePremiums(h.id, h.member);
+        assert.deepEqual(s.items.map((i) => i.amount), [], JSON.stringify(s.items.map((i) => i.amount)));
+        assert.deepEqual((s.upcoming ?? []).map((i) => i.amount), [65]);
+      });
+    }
+    {
+      // Critic on #1306: the usual Shield pair, a schedule in force whose premium is only its printed line (no record) and a
+      // renewal notice of the same number for the coming period. The schedule's premium is counted; the renewal is named.
+      const h = await household("Ida"); accounts.push(h.id);
+      const sid = await doc(h, { product: "Example Shield Plan", number: "SH-70045", role: "personal_schedule", start: PAST, amount: 70 });
+      await query("DELETE FROM premium_records WHERE policy_id=$1", [sid]);
+      const rid = await doc(h, { product: "Example Shield Plan", number: "SH-70045", role: "renewal_statement", start: PAST, amount: 75 });
+      await query("UPDATE premium_records SET period_start=$2, period_end=$3 WHERE policy_id=$1", [rid, FUTURE, "2100-01-31"]);
+      const cover = { product: "Example Shield Plan", cover: "Example Shield Plan", plan: null, policyNumber: "SH-70045", premium: 70, premiumFrequency: "Monthly", currency: "SGD", premiumCurrency: "SGD",
+        premiumNote: null, firstYearPremium: null, firstYearFrom: null, startDate: PAST, endDate: null, documentPeriodFrom: PAST, documentPeriodTo: null, documentKind: "personal_proof",
+        source: { documentId: sid, page: 1 }, premiumSource: null, ended: false };
+      await test("a schedule in force (printed line only) beside a renewal notice of the same number: the schedule counts, the renewal is named", async () => {
+        const s = await summarisePremiums(h.id, h.member, { covers: [cover as never], today: Math.floor(Date.now() / 86_400_000) });
+        assert.deepEqual(s.items.map((i) => i.amount), [70], JSON.stringify(s.items.map((i) => i.amount)));
+        assert.deepEqual((s.upcoming ?? []).map((i) => i.amount), [75]);
+      });
+    }
+    {
       // A payment record for a coming period (start and end printed) that is the policy's only premium is still counted.
       const h = await household("Gus"); accounts.push(h.id);
       const pid = await doc(h, { product: "Example Home Plan", number: "HM-70043", role: "premium_receipt", start: PAST, amount: 20 });
