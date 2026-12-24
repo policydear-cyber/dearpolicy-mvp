@@ -92,9 +92,9 @@ t("Home and the dashboard: notices of the person, the line above the cards, and 
   assert.match(load, /pm\.family_member_id=\$2 AND pm\.source<>'scheme_reference_match'/);
 });
 t("more reinstatement wordings (TE2 round 135 #1), never a refusal", () => {
-  for (const s of ["Reinstatement may be possible within 2 years.", "Reinstatement is possible within 24 months.", "To reinstate, please contact us within 2 years.", "Reinstatement is available within 3 years."])
+  for (const s of ["Reinstatement may be possible within 2 years.", "Reinstatement is possible within 24 months.", "To reinstate, please contact us within 2 years.", "Reinstatement is available within 3 years.", "You may apply to\nreinstate it within 2 years."])
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, true, s);
-  for (const s of ["Reinstatement is not possible for this plan.", "It is not possible to reinstate this plan.", "We are unable to reinstate it.", "No reinstatement is possible for this plan.", "Not reinstatement is available."])
+  for (const s of ["Reinstatement is not possible for this plan.", "It is not possible to reinstate this plan.", "We are unable to reinstate it.", "No reinstatement is possible for this plan.", "No further reinstatement is possible.", "No  reinstatement is possible.", "Reinstatement is no longer available.", "We cannot accept an application to reinstate this policy."])
     assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, false, s);
 });
 t("the lapse date in Home's style, never a guess between day and month (TE2 round 135 #2)", () => {

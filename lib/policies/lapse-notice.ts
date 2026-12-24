@@ -12,7 +12,10 @@ import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
 /** "You may apply to reinstate it", "can be reinstated", "apply for reinstatement", "Reinstatement may be possible within 2
  * years", a sentence opening "To reinstate, …" (TE2 round 135 #1): the notice says a way back exists. Never "Reinstatement
  * is not available". */
-const MAY_REINSTATE = /\b(?:may|can|could)\s+(?:(?:still\s+)?(?:apply|ask)\s+(?:to|for)\s+)?(?:reinstate\w*|revive|revival)\b|\b(?:may|can|could)\s+be\s+(?:reinstated|revived)\b|\bapply\s+(?:to\s+reinstate|for\s+(?:its\s+|the\s+)?reinstatement)\b|(?<!\bno\s)(?<!\bnot\s)\breinstatement\s+(?:may\s+(?:still\s+)?be|is|will\s+be)\s+(?:possible|available)\b|(?:^|[.!?]\s+)to\s+reinstate\b/i;
+const MAY_REINSTATE = /\b(?:may|can|could)\s+(?:(?:still\s+)?(?:apply|ask)\s+(?:to|for)\s+)?(?:reinstate\w*|revive|revival)\b|\b(?:may|can|could)\s+be\s+(?:reinstated|revived)\b|\bapply\s+(?:to\s+reinstate|for\s+(?:its\s+|the\s+)?reinstatement)\b|\breinstatement\s+(?:may\s+(?:still\s+)?be|is|will\s+be)\s+(?:possible|available)\b|(?:^|[.!?]\s+)to\s+reinstate\b/i;
+
+/** A word that turns a reinstatement sentence into a refusal. */
+const REFUSAL = /\b(?:no|not|cannot|can't|unable|never|longer)\b/i;
 
 /** A printed date: "15 August 2026", "15 Aug 2026", "August 15, 2026", "15/08/2026". */
 const DATE = String.raw`(\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`;
@@ -30,7 +33,12 @@ const REINSTATED = /\b(?:was|has\s+been|is\s+now)\s+reinstated\b|\breinstated\s+
  * surrender or cancellation as above. Pure. */
 export function lapseNoticeOf(pages: { page: number; text: string }[]): LapseNotice | null {
   const flat = pages.map((p) => p.text.replace(/\s+/g, " "));
-  const mayReinstate = flat.some((t) => MAY_REINSTATE.test(t));
+  const mayReinstate = pages.some((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/).some((x) => {
+    const sentence = x.replace(/\s+/g, " ").trim(), m = MAY_REINSTATE.exec(sentence);
+    // A refusal earlier in the same sentence ("No further reinstatement is possible", "We cannot accept a request to
+    // reinstate"): no way back is said. Fails closed (TE2 and Critic on #1327).
+    return !!m && !REFUSAL.test(sentence.slice(0, m.index + m[0].length));
+  }));
   const lapse = printedPolicyLapse(pages);
   if (lapse?.printed) return { printed: lapse.printed, mayReinstate };
   if (flat.some((t) => STILL_IN_FORCE.test(t) || REINSTATED.test(t))) return null;
