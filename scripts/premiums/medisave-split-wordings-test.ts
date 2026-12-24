@@ -6,7 +6,7 @@
  * (printedPremiumTable at ingestion, premiumSplit on the Premiums page); no model.
  */
 import assert from "node:assert/strict";
-import { printedPremiumTable } from "@/lib/rag/ingest";
+import { paymentSplitNote, printedPremiumTable } from "@/lib/rag/ingest";
 import { premiumSplit } from "@/lib/policies/premium-summary";
 
 function premiums(text: string, read: number) {
@@ -104,4 +104,15 @@ const firstNone: [string, string][] = [
   ["a rider's of which, figure first", "Basic plan annual premium S$612.00\nRider premium S$200.00, of which S$50.00 is paid from MediSave"],
 ];
 for (const [name, text] of firstNone) assert.equal(printedPremiumTable(text, 612).split, null, name);
-console.log(`medisave-split-wordings-test: ${split.length + none.length + whole.length + stillNone.length + first.length + firstNone.length} passed`);
+// TE2 round 137: the MediSave figure in the printed note is the one tied to MediSave, never the line's first figure.
+{
+  assert.equal(paymentSplitNote("New premium from 01/07/2027: S$1,380.00 per year, of which MediSave pays S$600.00"), "As printed: MediSave pays S$600.00");
+  assert.equal(paymentSplitNote("Premium: S$1,250.00 per year, of which MediSave pays S$600.00"), "As printed: MediSave pays S$600.00");
+  assert.equal(paymentSplitNote("MediSave: S$600.00"), "As printed: MediSave pays S$600.00");
+  assert.equal(paymentSplitNote("S$600.00 payable from MediSave"), "As printed: MediSave pays S$600.00");
+  assert.equal(paymentSplitNote("MediSave withdrawal limit S$300.00 per policy year"), null);
+  assert.equal(paymentSplitNote("Premium S$1,250.00, may be paid by MediSave"), null, "MediSave named with no figure of its own");
+}
+// Premiums never takes a MediSave part larger than the row's own premium (a renewal's plan figure copied onto a cash-only rider).
+assert.deepEqual(premiumSplit(468, "As printed: MediSave pays S$600.00"), { total: 468, cash: null, medisave: null });
+console.log(`medisave-split-wordings-test: ${7 + split.length + none.length + whole.length + stillNone.length + first.length + firstNone.length} passed`);

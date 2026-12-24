@@ -199,15 +199,33 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
   return { total: usedOrSummed, split, riders: usedTotal != null || riders.length ? riders : [] };
 }
 export function paymentSplitNote(text: string): string | null {
+  const MONEY = String.raw`(?:S\$|SGD\s?)\s?\d[\d,]*(?:\.\d{1,2})?`;
   const amountOn = (pattern: RegExp) => {
     for (const line of text.split(/\n/)) {
       if (!pattern.test(line)) continue;
-      const amount = line.match(/(?:S\$|SGD\s?)\s?\d[\d,]*(?:\.\d{1,2})?/i)?.[0];
+      const amount = line.match(new RegExp(MONEY, "i"))?.[0];
       if (amount) return amount.replace(/\s+/g, "");
     }
     return null;
   };
-  const medisave = amountOn(/\bmedisave\b/i);
+  // The MediSave figure is the one tied to MediSave: straight after it ("MediSave pays S$600.00", "MediSave: S$600.00",
+  // "MediSave deduction S$600.00") or straight before "from/by MediSave" ("S$600.00 payable from MediSave"), never the first
+  // figure on a line that mentions it ("New premium: S$1,380.00 per year, of which MediSave pays S$600.00" read S$1,380.00;
+  // TE2 round 137). A withdrawal limit, balance or account figure is no part of a premium.
+  const medisaveAmount = () => {
+    for (const line of text.split(/\n/)) {
+      if (!/\bmedisave\b/i.test(line) || /\b(?:may|can|could|if|option\w*|choose)\b/i.test(line)) continue;
+      // A limit or a balance is no part of a premium, unless the line deducts it ("Less: MediSave deduction (Additional
+      // Withdrawal Limit) S$1,050.00").
+      if (/\b(?:limits?|balances?|withdrawal|up\s+to|maximum)\b/i.test(line) && !/\b(?:deduction|deducted|less)\b/i.test(line)) continue;
+      const after = line.match(new RegExp(String.raw`\bmedisave\b(?:\s+(?:account|a\/c))?(?:\s+(?:pays|deduction|portion|component|part|amount|payable|paid))?(?:\s*\([^()0-9$]{0,60}\))?\s*[:\-–]?\s*(${MONEY})`, "i"))?.[1];
+      const before = line.match(new RegExp(String.raw`(${MONEY})[^0-9$]{0,30}?\b(?:from|by|via|using|through)\s+(?:your\s+|the\s+)?medisave\b`, "i"))?.[1];
+      const amount = after ?? before;
+      if (amount) return amount.replace(/\s+/g, "");
+    }
+    return null;
+  };
+  const medisave = medisaveAmount();
   const total = amountOn(/\btotal\s+cash\s+payable\b/i);
   const cash = amountOn(/^(?!.*\btotal\b).*\bcash\s+payable\b/i);
   const parts = [medisave ? "MediSave pays " + medisave : null, cash ? "cash payable " + cash : null, total ? "total cash payable " + total : null].filter(Boolean);
