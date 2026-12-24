@@ -14,6 +14,8 @@ import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
 import { OF_SEP, PAGE_END, PAGE_WORD } from "@/lib/documents/page-of";
 import { partialCopy } from "@/lib/policies/premium-page-missing";
 import { printedPolicyEnd, PRINTED_END_SQL } from "@/lib/policies/printed-ended";
+import { REFERENCE_ROLES } from "@/lib/documents/intelligence";
+import { referenceRoles } from "@/lib/policies/inventory";
 import { notRenewedKey, notRenewedReady, notRenewedRows } from "@/lib/policies/not-renewed";
 import { inForceDocumentIds, inForceForDates, withoutEarlierSchedules } from "@/lib/policies/renewed-earlier";
 
@@ -98,12 +100,12 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
   const passed = policies.filter((p) => !p.severalPolicies && p.state !== "ended");
   const endPassed = (p: (typeof policies)[number]) => p.state === "renewal_due" || p.state === "not_renewed";
   if (passed.length) {
-    const rows = (await query<{ id: string; policy_number: string | null; page_number: number; text: string }>(
-      `SELECT d.id::text AS id,d.policy_number,pg.page_number,pg.text FROM policies d JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
+    const rows = (await query<{ id: string; policy_number: string | null; document_role: string | null; page_number: number; text: string }>(
+      `SELECT d.id::text AS id,d.policy_number,d.document_role,pg.page_number,pg.text FROM policies d JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
         WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL
           AND (d.family_member_id=$2 OR EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=d.id AND pm.account_id=d.account_id AND pm.family_member_id=$2))
           AND d.id IN (SELECT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* $3)
-        ORDER BY d.id,pg.page_number`, [accountId, member.id, PRINTED_END_SQL]).catch(() => ({ rows: [] as { id: string; policy_number: string | null; page_number: number; text: string }[] }))).rows;
+        ORDER BY d.id,pg.page_number`, [accountId, member.id, PRINTED_END_SQL]).catch(() => ({ rows: [] as { id: string; policy_number: string | null; document_role: string | null; page_number: number; text: string }[] }))).rows;
     const numbersOf = (c: (typeof contracts)[number] | undefined) => new Set((c?.documents ?? []).map((d) => normalizedIdentifier(d.policy_number)).filter((n): n is string => !!n && n.length >= 5));
     const allNumbers = contracts.map(numbersOf);
     for (const p of passed) {
@@ -116,6 +118,10 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
       for (const id of ids) {
         const end = printedPolicyEnd(rows.filter((r) => r.id === id).map((r) => ({ page: r.page_number, text: r.text ?? "" })));
         if (!end || (!endPassed(p) && !end.cancelled)) continue;
+        // Only a letter or notice cancels an in-force policy: a wording, summary, guide, brochure, illustration or form
+        // states rules, not what happened to this policy (Critic, PR 1311).
+        const role = rows.find((r) => r.id === id)?.document_role ?? "";
+        if (!endPassed(p) && (REFERENCE_ROLES.has(role) || referenceRoles.has(role))) continue;
         p.state = "ended"; p.endedPrinted = { ...end, documentId: id };
         break;
       }

@@ -31,12 +31,15 @@ const PAID = new RegExp(String.raw`\b(?:the|your)\s+(?:guaranteed\s+|total\s+)?m
  * effect from 1 March 2026." Only cancelled, voided or rescinded as a fact (a termination is a lapse notice's, printed-lapse.ts); only "from the start / inception",
  * a date, and "and is not / no longer in force" may follow (an allow-list: "cancelled due to non-payment", "cancelled at
  * your request if…" and "terminated for the rider" never end it here). */
-const CANCELLED = new RegExp(String.raw`\b(?:this|the|your)\s+(?:policy|plan|contract)\s+(?:was|has\s+(?:now\s+)?been|had\s+been|is\s+now|is)\s+(?:cancell?ed|voided|rescinded)(?:\s+(?:from\s+(?:the\s+start|inception|(?:its|the)\s+(?:start|commencement|issue)(?:\s+date)?)|ab\s+initio))?(?:\s+(?:on|as\s+at|with\s+effect\s+from|w\.?e\.?f\.?|since|effective)\s+${DATE})?(?:\s*,?\s+and\s+(?:is|was)\s+(?:not|no\s+longer)\s+in\s+force)?\s*[.!]?\s*$`, "i");
+const CANCELLED = new RegExp(String.raw`\b(?:this|the|your)\s+(?:policy|plan|contract)\s+(?:was|has\s+(?:now\s+)?been|had\s+been|is\s+now)\s+(?:cancell?ed|voided|rescinded)(?:\s+(?:from\s+(?:the\s+start|inception|(?:its|the)\s+(?:start|commencement|issue)(?:\s+date)?)|ab\s+initio))?(?:\s+(?:on|as\s+at|with\s+effect\s+from|w\.?e\.?f\.?|since|effective)\s+${DATE})?(?:\s*,?\s+and\s+(?:is|was)\s+(?:not|no\s+longer)\s+in\s+force)?\s*[.!]?\s*$`, "i");
 const CONDITIONAL = /\b(?:if|when|whenever|once|should|unless|upon|until|in\s+the\s+event|will|would|shall|may|might|can|could|expected)\b/i;
+/** A terms page's standing rule ("Where premiums are unpaid, the policy is cancelled", "in case of fraud the policy may be
+ * voided") is not a letter saying this policy was cancelled (Critic, PR 1311). */
+const CANCEL_RULE = /\b(?:where|wherever|in\s+case|provided|event|whether|upon|may\s+be)\b/i;
 const NOT_A_FACT = /\b(?:illustrat\w*|example|projected|projection|assum\w*|hypothetical|e\.g\.)/i;
 const PART = /\b(?:riders?|supplementary|add-?on|optional\s+benefits?|additional\s+benefits?)\b/i;
 /** The page says cover goes on, or the policy came back or rolled into another: never an end. */
-const STILL_ON = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b|\bcover(?:age)?\b[^.]{0,80}?\b(?:continues?|remains?|stays?)\b|\breinstat\w*|\bnew\s+(?:policy|plan|contract)\b|\brolled?\s+over\b|\b(?:has\s+been|was|is)\s+renewed\b|\bwhole[\s-]+(?:of[\s-]+)?life\b|\blifetime\s+cover|\b(?:remains?|is\s+still|stays?)\s+active\b|\bwill\s+(?:be\s+)?renew/i;
+const STILL_ON = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b|\bcover(?:age)?\b[^.]{0,80}?\b(?:continues?|remains?|stays?)\b|\breinstat\w*|\bnew\s+(?:policy|plan|contract)\b|\brolled?\s+over\b|\b(?:has\s+been|was|is)\s+renewed\b|\bwhole[\s-]+(?:of[\s-]+)?life\b|\blifetime\s+cover|\b(?:remains?|is\s+still|stays?)\s+active\b|\bwill\s+(?:be\s+)?renew|\b(?:restored|reactivated|revived|resumed|reissued)\b|\bno\s+longer\s+(?:cancell?ed|void(?:ed)?|rescinded)\b/i;
 /** "no cover continues", "no further coverage continues": the policy ended, said the other way round. */
 const NO_COVER_ON = /\bno\s+(?:further\s+)?cover(?:age)?\s+continues\b/gi;
 
@@ -60,6 +63,7 @@ export function printedPolicyEnd(pages: { page: number; text: string }[]): Print
     if (before && !/(?:\bthat|[,:])$/i.test(before)) continue;
     if (CONDITIONAL.test(sentence) || NOT_A_FACT.test(sentence) || PART.test(sentence)) continue;
     if (sentence.length > 240) continue;
+    if (m === c && CANCEL_RULE.test(sentence)) continue;
     found.push(sentence);
     if (/matur/i.test(m[0])) matured = true;
     if (m === c) cancelled = true;

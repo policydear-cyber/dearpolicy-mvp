@@ -321,6 +321,22 @@ async function main() {
       await pool.query(`DELETE FROM policies WHERE id=$1`, [letter]);
     }
   });
+  await test("E3 the same cancelled sentence on a policy wording (not a letter) leaves the in-force policy as it is (Critic, PR 1311)", async () => {
+    asUser(ownerA);
+    const wording = id("f9900000", 92);
+    await pool.query(`INSERT INTO policies(id,account_id,family_member_id,policy_number,document_role,processing_status,original_filename,storage_key,file_hash,quarantine_status)
+      VALUES($1,$2,$3,'BW-2002','policy_wording','ready','Wording.pdf','k',$4,'scan_clean')`, [wording, A, jane, "sha256:" + wording]);
+    await pool.query(`INSERT INTO policy_members(policy_id,family_member_id,account_id) VALUES($1,$2,$3)`, [wording, jane, A]);
+    await pool.query(`INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)`, [A, wording,
+      "Bluewater General Policy Wording\nPolicy Number: BW-2002\nYour policy was cancelled from the start on 05/12/2026 and is not in force."]);
+    try {
+      assert.equal(byName((await dates(A, jane)).policies, "Bluewater Term Life")?.state, "until");
+    } finally {
+      await pool.query(`DELETE FROM policy_pages WHERE policy_id=$1`, [wording]);
+      await pool.query(`DELETE FROM policy_members WHERE policy_id=$1`, [wording]);
+      await pool.query(`DELETE FROM policies WHERE id=$1`, [wording]);
+    }
+  });
   if (failures.length) { console.error(failures.join("\n\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
   console.log(`policy-not-renewed: ${passed} passed`);
   process.exit(0);

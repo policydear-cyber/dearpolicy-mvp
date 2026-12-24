@@ -32,6 +32,17 @@ for (const [name, text] of [
   ["cancellation then reinstated", "Your policy was cancelled on 1 May 2026. It was reinstated with effect from 1 June 2026."],
   ["someone else's", "Your daughter's plan under this policy was cancelled from the start."],
   ["request only", "We have received your request. The policy is cancelled once we receive the signed form."],
+  // Critic, PR 1311: a terms page's standing rule, a bare present "is cancelled/voided", and a cancel then a restore.
+  ["free-look terms", "Free look period: You may cancel. The policy is cancelled from the start. We will refund premiums less costs."],
+  ["unpaid premiums rule", "Where premiums are unpaid, the policy is cancelled."],
+  ["free-look label", "Free-look: the policy is cancelled"],
+  ["bare voided", "The policy is voided."],
+  ["in case of a rule", "In case of fraud, the policy has been voided from inception."],
+  ["provided rule", "Provided the plan is returned, the policy has been cancelled from the start."],
+  ["cancel then restored", "The policy was cancelled on 05/12/2026 and is not in force.\nCover restored from 1 Jan 2027."],
+  ["no longer cancelled", "Your policy was cancelled on 1 May 2026.\nYour policy is no longer cancelled, and cover is reinstated."],
+  ["reactivated", "Your policy was cancelled on 1 May 2026. It was reactivated on 3 June 2026."],
+  ["revived", "This contract was voided from inception.\nThe contract has since been revived."],
 ] as const) check(`CONTROL ${name}`, () => assert.equal(one(text), null, text));
 check("terminated wording without ended/matured is left to the lapse notice", () => assert.equal(one("Your policy was terminated on 1 May 2026."), null));
 for (const [name, text] of [
