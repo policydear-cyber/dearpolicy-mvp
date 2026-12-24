@@ -101,7 +101,7 @@ for (const [k, head] of ["Benefit\tAmount (k)", "Benefit\tLimit (mil)", "Benefit
 for (const [k, [head, row, amount]] of [["Benefit\tExpiry age", "Death cover\t65", "S$65"], ["Benefit\tYears", "Death cover\t20", "S$20"], ["Benefit\tDays", "Hospital stay\t1,000", "S$1,000"], ["Benefit\tMaximum nights", "Hospital stay\t1,000", "S$1,000"], ["Benefit\tPremium term years", "Death cover\t1,000", "S$1,000"]].entries())
   test(`N24.${k + 1} a column of counts or times is not money: ${head.replace("\t", " | ")}`, () => hidden(under(H, head, row, amount)));
 for (const [k, title] of ["Waiting periods in days", "Number of visits allowed", "FUND HOLDINGS"].entries())
-  test(`N25.${k + 1} a title between the words and the first row is another table's: ${title}`, () => hidden(under([H, title], "Item\tValue", "Equity cover\t4,000", "S$4,000")));
+  test(`N25.${k + 1} a title between the words and the first row is another table's: ${title}`, () => hidden(under([H, title], "Item\tAmount", "Equity cover\t4,000", "S$4,000")));
 for (const [k, heading] of ["Amounts are not in S$", "Amounts in US$ or RM equivalent", "Amounts in S$ or Thai Baht as elected", "Surcharge applies to sums in USD policies", "Amounts are no longer in S$"].entries())
   test(`N26.${k + 1} words that do not state the currency: ${heading}`, () => hidden(under(heading, "Benefit\tAmount", "Death benefit\t120,000", /US/.test(heading) ? "US$120,000" : "S$120,000")));
 for (const [k, [head, row, amount]] of [["Benefit\tPlan A\tPlan B\tPlan C", "Cover ends\t2,026\t2,028\t2,030", "S$2,028"], ["Benefit\tPlan A\tPlan B", "Cover ends\t2,049\t2,049", "S$2,049"], ["Benefit\tAmount", "Cover ends\t2,049", "S$2,049"], ["Benefit\tAmount", "Expiry age\t1,000", "S$1,000"], ["Benefit\tAmount", "Maximum nights\t1,000", "S$1,000"]].entries())
@@ -109,10 +109,8 @@ for (const [k, [head, row, amount]] of [["Benefit\tPlan A\tPlan B\tPlan C", "Cov
 test("P10 a limit for each policy year is still money", () => shown(under(H, "Benefit\tAmount", "Outpatient limit per policy year\t2,000", "S$2,000"), "S$2,000"));
 test("P11 a page that declares its currency is read as before: a sum assured beside its premium", () =>
   shown(ask("Mira Castell", [J, "All amounts are in Singapore dollars", "Cover\tSum assured\tYearly premium", "Term life\t300,000.00\t1,012.00"], "Term life\t300,000.00\t1,012.00", "S$300,000"), "S$300,000"));
-test("P12 column headings that carry a figure but name no count are still shown (Tier 250, 2026 limit)", () => {
-  shown(under(H, "Benefit\tTier 250", "Death\t100,000", "S$100,000"), "S$100,000");
-  shown(under(H, "Benefit\t2026 limit", "Death benefit\t120,000", "S$120,000"), "S$120,000");
-});
+test("P12 a column heading that starts with a year but names a limit is still shown (2026 limit)", () =>
+  shown(under(H, "Benefit\t2026 limit", "Death benefit\t120,000", "S$120,000"), "S$120,000"));
 // Each rule on its own (the Test engineer's surviving mutants).
 test("N28 the words on an earlier page do not head a table on the next page", () =>
   hidden(ask("Mira Castell", [J, "Benefit\tAmount", "Death benefit\t120,000"], "Death benefit\t120,000", "S$120,000", null, { before: [J, H, "Benefit\tAmount", "Funeral expenses\t3,500"] })));
@@ -125,9 +123,9 @@ test("N31 the words in a cell of the heading row, one value column", () =>
 test("N32 \"Plan 250 | Plan 500\" may be figures, not plan names: a row under them is not priced by column", () =>
   hidden(under(H, "Benefit\tPlan 250\tPlan 500", "Death\t100,000\t250,000", "S$250,000")));
 test("N33 a title after the table's rows ends it, with nothing else on the next table to stop it", () =>
-  hidden(ask("Mira Castell", [J, H, "Benefit\tAmount", "Death benefit\t120,000", "OTHER DETAILS", "Reference value\t4,000"], "Reference value\t4,000", "S$4,000")));
+  hidden(ask("Mira Castell", [J, H, "Benefit\tAmount", "Death benefit\t120,000", "OTHER DETAILS", "Paid-up sum\t4,000"], "Paid-up sum\t4,000", "S$4,000")));
 test("N34 a unit row inside the table ends it for the rows below", () =>
-  hidden(ask("Mira Castell", [J, H, "Benefit\tAmount", "Death benefit\t120,000", "Bonus units\t250", "Reference value\t4,000"], "Reference value\t4,000", "S$4,000")));
+  hidden(ask("Mira Castell", [J, H, "Benefit\tAmount", "Death benefit\t120,000", "Bonus units\t250", "Paid-up sum\t4,000"], "Paid-up sum\t4,000", "S$4,000")));
 test("N35 a scale row inside the table ends it for the rows below", () =>
   hidden(ask("Mira Castell", [J, H, "Benefit\tAmount", "Death benefit\t120,000", "Figures below in thousands\t1", "Reference value\t4,000"], "Reference value\t4,000", "S$4,000")));
 test("N36 a wrapped heading that never closes its bracket heads nothing", () =>
@@ -138,6 +136,35 @@ test("N39 a scale on the heading's wrapped line", () => hidden(under(["SCHEDULE 
 test("N40 a run of years under plan columns, whatever the row is called", () => hidden(under(H, "Benefit\tPlan 1\tPlan 2", "Bonus payable\t2,026\t2,027", "S$2,027")));
 test("P13 a table with no heading row: its first row is shown too", () => shown(ask("Mira Castell", [J, H, "Death benefit\t120,000"], "Death benefit\t120,000", "S$120,000"), "S$120,000"));
 test("N41 an unclosed bracket straight above the row", () => hidden(ask("Mira Castell", [J, "SCHEDULE (amounts in S$, for each insured", "Death benefit\t120,000"], "Death benefit\t120,000", "S$120,000")));
+// The Test engineer's second round: allow-lists in place of deny-lists.
+test("N42 a scale anywhere on the page, as a footnote under the table", () => hidden(ask("Mira Castell", [J, H, "Benefit\tAmount", "Death benefit\t1,250", "* Figures are in thousands."], "Death benefit\t1,250", "S$1,250")));
+for (const [k, head] of ["Benefit\tS$000", "Benefit\t000", "Benefit\tAmount (x1000)", "Benefit\tAmount (hundreds)", "Benefit\tMultiple of salary"].entries())
+  test(`N43.${k + 1} a scale as the column heading: ${head.replace("\t", " | ")}`, () => hidden(under(H, head, "Death benefit\t1,250", "S$1,250")));
+for (const [k, [head, v]] of [["Hours", "1,000"], ["Shares", "1,000"], ["Ward class", "1,000"], ["Code", "1,250"], ["Frequency", "1,000"], ["Members", "1,000"], ["Standard", "1,000"]].entries())
+  test(`N44.${k + 1} a column not named as money or as a plan heads no money: ${head}`, () => hidden(under(H, `Benefit\t${head}`, `Hospital cover\t${v}`, `S$${v}`)));
+test("N45 a title in a cell of its own is not a heading row of money columns", () => hidden(ask("Mira Castell", [J, H, "FUND VALUE\t", "Equity fund\t4,000"], "Equity fund\t4,000", "S$4,000")));
+for (const [k, [row, amount]] of [["Physiotherapy\t10", "S$10"], ["Room and board\t90", "S$90"], ["Interest\t3.50", "S$3.50"], ["Loss of one limb\t50.00", "S$50"], ["Maturity\t2,049", "S$2,049"], ["Commencement\t2,026", "S$2,026"],
+  ["Benefit year\t2,026", "S$2,026"], ["Certificate\t123,456", "S$123,456"], ["Benefit multiple\t3.00", "S$3"], ["Policy no\t88,412", "S$88,412"], ["Number of claims benefit\t1,000", "S$1,000"]].entries())
+  test(`N46.${k + 1} a small or year-like figure, or a label that is never money: ${row.replace("\t", " | ")}`, () => hidden(under(H, "Benefit\tAmount", row, amount)));
+for (const [k, heading] of ["Amounts are never in S$", "Amounts aren't in S$", "Amounts are approximately in S$", "Amounts may be in S$", "Amounts previously in S$", "SCHEDULE (amounts in S$, subject to conversion)", "Not all amounts are in S$"].entries())
+  test(`N47.${k + 1} hedged or denied words: ${heading}`, () => hidden(under(heading, "Benefit\tAmount", "Death benefit\t120,000", "S$120,000")));
+test("N48 a heading row quoted as if it were a row of the table", () => hidden(ask("Mira Castell", [J, H, "Benefit\t250", "Death\t100,000"], "Benefit\t250", "S$250")));
+for (const [k, heading] of ["SCHEDULE (amounts in S$ for each insured person)", "Amounts are in Singapore dollars (S$).", "SCHEDULE (amounts in SGD.)", "All amounts in S$ for each life assured", "Figures in S$ - each insured", "Amounts in S$ per person per accident"].entries())
+  test(`P14.${k + 1} the words may go on to say only whom each amount is for: ${heading}`, () => shown(under(heading, "Benefit\tAmount", "Death benefit\t120,000", "S$120,000"), "S$120,000"));
+for (const [k, head] of ["Limit per policy year", "Per year limit", "Per day", "Amount per night", "Long-term limit", "Sum insured", "What we pay", "Cover"].entries())
+  test(`P15.${k + 1} a column named as money, however often it applies: ${head}`, () => shown(under(H, `Benefit\t${head}`, "Hospital cover\t12,500", "S$12,500"), "S$12,500"));
+for (const [k, label] of ["Term life", "Expiry benefit", "Old age benefit", "Accidental death benefit, any age", "Child education lump sum at age 18", "Premium due date amount", "Mortgage term assurance", "Emergency dental"].entries())
+  test(`P16.${k + 1} a money word in the label wins over a word of time: ${label}`, () => shown(under(H, "Benefit\tAmount", `${label}\t12,500`, "S$12,500"), "S$12,500"));
+test("P17 a small figure is money when its label says so, or when it stands at 100 or more", () => {
+  shown(under(H, "Benefit\tAmount", "Ambulance fees\t50", "S$50"), "S$50");
+  shown(under(H, "Benefit\tAmount", "Accidental dental treatment\t500", "S$500"), "S$500");
+  shown(under(H, "Benefit\tAmount", "Death benefit\t2,000", "S$2,000"), "S$2,000");
+});
+test("N49 the words name one currency and a sign after them another", () => hidden(under("All figures are shown in US dollars (S$)", "Benefit\tAmount", "Death benefit\t120,000", "US$120,000")));
+test("N50 the wrapped line says more than whom each amount is for", () => hidden(under(["SCHEDULE (amounts in S$, for each", "bond held)"], "Benefit\tAmount", "Death benefit\t120,000", "S$120,000")));
+test("N51 a year-like figure with no money word in its label", () => hidden(under(H, "Benefit\tAmount", "Special bonus\t2,026", "S$2,026")));
+test("P18 a small figure under each plan column is that plan's amount", () =>
+  shown(ask("Leo Okonkwo", [J, "SCHEDULE OF BENEFITS (amounts in S$)", "Benefit\tPlan A\tPlan B\tChild Plan", "Accidental dental treatment\t50\t80\t50"], "Accidental dental treatment\t50\t80\t50", "S$80"), "S$80"));
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`said-currency-table: ${passed} passed, ${failures.length} failed`);
