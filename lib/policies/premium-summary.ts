@@ -124,7 +124,9 @@ export function premiumSplit(amount: number, notes: string | null | undefined): 
   const printedCash = printed.match(/cash payable (?:S\$|SGD)\s?(\d[\d,]*(?:\.\d+)?)/i)?.[1];
   if (printedCash != null && Math.abs(Number(printedCash.replace(/,/g, "")) - amount) > 0.005) text = text.replace(/As printed:[^·]*/i, "");
   const m = text.match(MEDISAVE_BEFORE) ?? text.match(MEDISAVE);
-  const medisave = m ? Number(m[1].replace(/,/g, "")) : null;
+  let medisave = m ? Number(m[1].replace(/,/g, "")) : null;
+  // A MediSave part larger than this premium is another premium's (a renewal's plan figure copied onto a rider): no split.
+  if (medisave != null && medisave > amount + 0.005 && !/\bcash\b|after medisave|less[: ]+medisave/i.test(text)) medisave = null;
   if (medisave == null) return { total: amount, cash: /\bcash\b/i.test(text) ? amount : null, medisave: null };
   // "cash portion after MediSave S$1,050": the recorded amount is the cash.
   if (/\bcash\b|after medisave|less[: ]+medisave/i.test(text) && !/of which/i.test(text)) return { total: amount + medisave, cash: amount, medisave };

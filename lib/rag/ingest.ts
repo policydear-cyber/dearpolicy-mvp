@@ -25,6 +25,7 @@ import { deletePolicyPassages, indexPolicyPassages, pineconeEnabled } from "@/li
 import { buildCodeOnlyExtraction, extractPolicyStructure, detectHighConfidenceReferenceRole, type PolicyExtraction } from "@/lib/ai/extract-policy";
 import { REFERENCE_ROLES, deterministicDocumentRole, formNameExact, documentAuthority, looksLikeActualPersonName, printedDocumentRole, roleOnReread, sanitizePolicyExtraction } from "@/lib/documents/intelligence";
 import { factCheckExtraction, personPrinted } from "@/lib/documents/fact-check";
+import { nonPersonInsured } from "@/lib/documents/non-person-insured";
 import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { familyMembersForAccount, findFamilyMatchWithKind, householdNameMatches, onlyTheirWords, linkRelatedReferenceDocuments, preferHouseholdMatch, printedCurrencyCode, syncInsuredPersonToMember } from "@/lib/policies/linking";
@@ -83,7 +84,22 @@ export type ProcessPolicyArgs = {
  * S$4,250.00"), the total is the policy's premium; the MediSave and cash parts printed under it are its split; and a
  * rider's own premium line ("... Rider premium (cash only) S$1,968.00") is a premium of its own. Only figures printed on
  * the page are used. */
-export function printedPremiumTable(text: string, amount: number | null): { total: number | null; split: string | null; riders: { name: string; amount: number }[] } {
+/** Riders a page names by label ("Rider: Bayleaf Co-pay Rider", "Rider name - Hospital Cash Rider"): the label's value up to
+ * a figure, a bracket, a dash or a wide gap. A premium line ("Rider premium: S$420.00") names none. */
+function namedRiders(lines: string[]): string[] {
+  const out: string[] = [];
+  for (const l of lines) {
+    const m = l.match(/^\s*(?:attached\s+)?riders?(?:\s+name)?\s*[:\-–]\s*(.+)$/i);
+    if (!m || /\bpremium\b/i.test(l.slice(0, m.index! + m[0].indexOf(m[1])))) continue;
+    const value = m[1].split(/\s+[-–—]\s+|\s*\(|\s+(?:S\$|SGD)|\s{2,}|[:;]/)[0].trim();
+    // A rider's name names itself a rider ("Bayleaf Co-pay Rider"): "Not selected", "Waived", "Details below" are no name, and
+    // a list ("Hospital Cash Rider, Co-pay Rider") is no one rider (Critic on #1332).
+    // Its own words come before "rider" ("Co-pay Rider"): a bare "Rider" or "Rider waived" names none (Critic LOW on #1332).
+    if (/^\s*\p{L}[\p{L}\p{N}'’-]*\s+(?:.*\s)?riders?\b/iu.test(value) && !/,|&|\/|\band\b|\bor\b/i.test(value) && !/^(?:none|nil|n\/a|not|no)\b/i.test(value)) out.push(value);
+  }
+  return out;
+}
+export function printedPremiumTable(text: string, amount: number | null, planName: string | null = null): { total: number | null; split: string | null; riders: { name: string; amount: number }[] } {
   const figure = (line: string) => { const m = line.match(/(?:S\$|SGD\s?)\s?(\d[\d,]*(?:\.\d{1,2})?)/i); return m ? Number(m[1].replace(/,/g, "")) : null; };
   const lines = text.split(/\n/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
   const totalLine = lines.find((l) => /\btotal\b[^$]{0,80}\bpremium\b/i.test(l) && !/\bcash\b|\bmedisave\b|\brider\b|\bdependant/i.test(l) && figure(l) != null);
@@ -171,14 +187,29 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
   const ofWhich = !pair && base != null ? (ownLines.map((l) => l.match(/\bof which\s+(?:S\$|SGD)\s?(\d[\d,]*(?:\.\d{1,2})?)[^0-9$]{0,30}?\b(?:from|by|via|using|through)\s+medisave\b/i) ?? l.match(ofWhichFirst)).find(Boolean)
     ?? (baseLine >= 0 && !cashes.length && medisaves.length === 1 ? lines[baseLine].match(bracketed) : null)) : null;
   const ofWhichM = ofWhich ? Number(ofWhich[1].replace(/,/g, "")) : null;
-  // "Paid in full from your MediSave Account" printed with no figure, within two lines of the premium's own figure: MediSave
-  // pays all of it (TE2 round 90 #1). Only with no other MediSave or cash part printed.
+  // MediSave named as what pays the premium, with no figure of its own, on the premium's own line or the line right after it:
+  // "Paid in full from your MediSave Account" (TE2 round 90 #1), "paid from the policyholder's MediSave", "Payable by
+  // MediSave", "Deducted from your MediSave Account" (TE2 round 132 #1). With nothing else named as paying (no cash, no
+  // part, no limit), MediSave pays all of it. Only with no other MediSave or cash part printed.
   const baseAt = base == null ? -1 : lines.findIndex((l) => figure(l) === base);
-  const inFull = !pair && !ofWhich && base != null && baseAt >= 0 && !medisaves.length && !cashes.length
+  // The premium's own line naming MediSave as its payer reads as one MediSave part of the same figure ("S$180.00 per year, paid
+  // in full from MediSave"): that is this case, not a second part.
+  const inFull = !pair && !ofWhich && base != null && baseAt >= 0 && !cashes.length
+    && (!medisaves.length || (medisaves.length === 1 && medisaves[0].at === baseAt && Math.abs(medisaves[0].v - base) < 0.005))
     // On the premium's own line or the line right after it, naming no rider, other person or other plan, with no other
     // premium figure printed beside it (Critic on PR 1241: "Rider paid in full from MediSave" under the basic premium).
-    && [lines[baseAt], lines[baseAt + 1] ?? ""].some((l) => /\b(?:paid|payable|deducted)\s+(?:in\s+full\s+|fully\s+)(?:from|by|via|using)\s+(?:your\s+|the\s+[\w'’ ]{0,30}?)?medisave\b/i.test(l)
+    && [lines[baseAt], lines[baseAt + 1] ?? ""].some((l, i) => /\b(?:paid|payable|deducted|charged)\s+(?:in\s+full\s+|fully\s+|wholly\s+|entirely\s+)?(?:from|by|via|using|through|to)\s+(?:(?:your|his|her|their|the)\s+)?(?:[\w'’ ]{0,30}?['’]s?\s+)?medisave\b/i.test(l)
       && !/\b(?:may|can|could|if|when|unless|option\w*|choose|elect\w*)\b/i.test(l)
+      // Another payer or only a share: "MediSave and cash", "partly", "up to", "withdrawal limit", "balance".
+      && !/\b(?:cash|cheque|giro|card|and\/or|or|partly|partially|part|portion|balance|up\s+to|limit|limits|withdrawal|excess|top-?up|remaining|rest)\b/i.test(l)
+      // A refusal ("Not payable by MediSave", "is not allowed", "(declined)") is the reverse of MediSave paying it (Critic on #1323).
+      && !/\b(?:not|no|never|cannot|can['’]t|unable|ineligible|disallowed|allowed|declined|rejected|refused|excluded)\b/i.test(l)
+      // A condition or a time limit after the payer words ("to the extent available", "where sufficient", "for the first year")
+      // makes it a share at most. Only the words from the payer on: "S$180.00 per year, paid from MediSave" is still all of it.
+      && !/\b(?:extent|sufficient|insufficient|available|availability|where|wherever|subject|shortfall|until|only|first|years?|thereafter|initially|except|provided|pending|renewals?|this|month|request|upon|(?:in|for|during)\s+20\d\d)\b/i.test(l.slice(Math.max(0, l.search(/\b(?:paid|payable|deducted|charged)\b/i))))
+      // The line after the premium says only who pays, nothing of its own before the payer words: "Premium for MediShield Life
+      // paid by MediSave" names one component's premium, not this one (TE2 LOW on #1323).
+      && (i === 0 || !l.slice(0, Math.max(0, l.search(/\b(?:paid|payable|deducted|charged)\b/i))).replace(/\b(?:the|this|your|annual|yearly|premiums?|is|are|to|be|will)\b|[^\p{L}\p{N}]/giu, "").trim())
       && !/\b(?:riders?|spouse|husband|wife|partner|dependants?|child(?:ren)?|son|daughter|parents?|plan\s+[A-Z0-9]|supplementary|add-?on)\b/i.test(l)
       && (l === lines[baseAt] || figure(l) == null))
     && !lines.slice(Math.max(0, baseAt - 2), baseAt + 3).some((l, k) => k !== Math.min(2, baseAt) && /\bpremium\b/i.test(l) && figure(l) != null && figure(l) !== base);
@@ -189,27 +220,97 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
     : ofWhichM != null && base != null && Math.abs(ofWhichM - base) < 0.005 ? "of which MediSave pays S$" + money(base) + " and cash S$" + money(0) : null;
   const usedOrSummed = usedTotal ?? partOfTotal ?? summed;
   const riders: { name: string; amount: number }[] = [];
-  for (const l of lines) {
-    if (!/\brider\b[^$]{0,80}\bpremium\b/i.test(l) || /\btotal\b/i.test(l)) continue;
+  const riderLines = lines.flatMap((l) => {
+    if (!/\brider\b[^$]{0,80}\bpremium\b/i.test(l) || /\btotal\b/i.test(l)) return [];
     const v = figure(l);
-    if (v == null || v === amount || v === total) continue;
-    const name = l.replace(/\s*\bpremium\b.*$/i, "").replace(/[:\s]+$/, "").trim();
+    if (v == null || v === amount || v === total) return [];
+    const label = l.replace(/\s*\bpremium\b.*$/i, "").replace(/[:\s]+$/, "").trim();
+    return [{ v, label, unnamed: !label.replace(/\b(?:riders?|annual|yearly|monthly|the|total|s\$|sgd)\b|[^\p{L}\p{N}]/giu, "").trim() }];
+  });
+  // A label that names no rider ("Rider premium: S$420.00", "Annual rider premium") takes the one rider the page names
+  // ("Rider: Bayleaf Co-pay Rider") only when it is the page's one such line; else "Rider of <plan>", with its figure when
+  // there are several, so each stays a row of its own (TE2 round 137 #1; Critic on #1332). A row titled "Rider" says nothing.
+  const unnamedCount = riderLines.filter((r) => r.unnamed).length;
+  const named = namedRiders(lines);
+  const oneNamed = [...new Set(named.map((r) => r.toLowerCase()))].length === 1 ? named[0] : null;
+  for (const { v, label, unnamed } of riderLines) {
+    let name = label;
+    if (unnamed) name = unnamedCount === 1 && oneNamed ? oneNamed
+      : planName?.trim() ? "Rider of " + planName.trim() + (unnamedCount > 1 ? " (S$" + v.toFixed(2) + ")" : "") : label;
     if (name.length >= 4 && !riders.some((r) => r.name === name)) riders.push({ name, amount: v });
   }
   return { total: usedOrSummed, split, riders: usedTotal != null || riders.length ? riders : [] };
 }
 export function paymentSplitNote(text: string): string | null {
-  const amountOn = (pattern: RegExp) => {
-    for (const line of text.split(/\n/)) {
+  const MONEY = String.raw`(?:S\$|SGD\s?)\s?\d[\d,]*(?:\.\d{1,2})?`;
+  // The figure tied to the label ("cash payable S$780.00", "Cash payable: S$780.00"), or straight before it ("S$780.00
+  // cash payable"), or the line's only figure; never the first of several ("MediSave pays S$600.00 and cash payable S$780.00" read
+  // S$600.00; Critic on #1334).
+  let unreadCash = false;
+  const amountOn = (pattern: RegExp, label: string) => {
+    const lines = text.split(/\n/);
+    for (const [i, line] of lines.entries()) {
       if (!pattern.test(line)) continue;
-      const amount = line.match(/(?:S\$|SGD\s?)\s?\d[\d,]*(?:\.\d{1,2})?/i)?.[0];
+      const tied = line.match(new RegExp(String.raw`${label}\s*(?:\([^()0-9$]{0,40}\))?\s*[:\-–=]?\s*(${MONEY})`, "i"))?.[1];
+      const before = line.match(new RegExp(String.raw`(${MONEY})\s*(?:is\s+)?${label}`, "i"))?.[1];
+      // Else the line's only figure ("Cash payable per year S$780.00"), or a figure alone on the next line.
+      const figures = line.match(new RegExp(MONEY, "gi")) ?? [];
+      const next = !figures.length ? lines[i + 1]?.trim().match(new RegExp(String.raw`^(${MONEY})\s*$`, "i"))?.[1] : undefined;
+      // The only figure counts when it comes after the label: "Premium S$1,380.00, cash payable after MediSave" names no cash.
+      const afterLabel = line.slice((line.match(new RegExp(label, "i"))?.index ?? line.length));
+      const amount = tied ?? before ?? (figures.length === 1 && new RegExp(MONEY, "i").test(afterLabel) ? figures[0] : next);
       if (amount) return amount.replace(/\s+/g, "");
+      // A cash line whose figure can't be told apart ("… S$780.00 including GST S$51.00"): the split is not said at all,
+      // so a MediSave part alone never turns the row's figure into a made-up cash (Critic on #1334).
+      unreadCash = true;
     }
     return null;
   };
-  const medisave = amountOn(/\bmedisave\b/i);
-  const total = amountOn(/\btotal\s+cash\s+payable\b/i);
-  const cash = amountOn(/^(?!.*\btotal\b).*\bcash\s+payable\b/i);
+  // The MediSave figure is the one tied to MediSave: straight after it ("MediSave pays S$600.00", "MediSave: S$600.00",
+  // "MediSave deduction S$600.00") or straight before "from/by MediSave" ("S$600.00 payable from MediSave"), never the first
+  // figure on a line that mentions it ("New premium: S$1,380.00 per year, of which MediSave pays S$600.00" read S$1,380.00;
+  // TE2 round 137). A withdrawal limit, balance or account figure is no part of a premium.
+  const medisaveAmount = () => {
+    for (const line of text.split(/\n/)) {
+      if (!/\bmedisave\b/i.test(line) || /\b(?:may|can|could|if|option\w*|choose)\b/i.test(line)) continue;
+      // A limit or a balance is no part of a premium, unless the line deducts it ("Less: MediSave deduction (Additional
+      // Withdrawal Limit) S$1,050.00").
+      // "Balance" counts only as an account's balance; "balance S$780.00 by cash" is the rest of the premium.
+      if ((/\b(?:limits?|withdrawal|up\s+to|maximum)\b/i.test(line) || /\b(?:account|medisave|available|current)\s+balances?\b|\bbalances?\s+(?:in|of|on)\s+(?:your\s+|the\s+)?(?:medisave|account|a\/c)\b/i.test(line))
+        && !/\b(?:deduction|deducted|less)\b/i.test(line)) continue;
+      // A refusal anywhere on the line ("Not payable by MediSave S$600.00", "MediSave declined S$600.00") is no MediSave part.
+      // A cash line that names MediSave ("Cash payable after MediSave S$780.00") gives the cash, not MediSave's part.
+      if (/\bcash\s+payable\b.*\bmedisave\b/i.test(line)) continue;
+      // Only in MediSave's own clause: "MediSave pays S$600.00; no GST" keeps its figure (Critic LOW on #1334).
+      const clause = line.split(/[;()]|,\s/).find((c) => /\bmedisave\b/i.test(c)) ?? line;
+      if (/\b(?:not|no|never|cannot|unable|ineligible|excluded|declined|refused|rejected|unavailable|disallowed)\b/i.test(clause)) continue;
+      const after = line.match(new RegExp(String.raw`\bmedisave\b(?:\s+(?:account|a\/c))?(?:\s+(?:pays|deduction|portion|component|part|amount|payable|paid))?(?:\s*\([^()0-9$]{0,60}\))?\s*[:\-–]?\s*(${MONEY})`, "i"))?.[1];
+      // Before "by MediSave", the figure is MediSave's only when nothing says it pays a part of it ("partly paid by
+      // MediSave", "paid by MediSave and cash"): then the figure is the whole premium, not MediSave's share.
+      const beforeMatch = line.match(new RegExp(String.raw`(${MONEY})([^0-9$]{0,30}?)\b(?:from|by|via|using|through)\s+(?:your\s+|the\s+)?medisave\b(?:\s+account)?(.*)$`, "i"));
+      const before = beforeMatch && !/\b(?:part|partly|partially|portion|some|share|balance|remaining|rest|not|no|never|cannot|unable|ineligible|excluded)\b/i.test(beforeMatch[2])
+        && !(/^\s*(?:and|or|\/|&|plus|with)(?:\b|\s)/i.test(beforeMatch[3]) && !new RegExp(MONEY, "i").test(beforeMatch[3])) ? beforeMatch[1] : undefined;
+      const amount = after ?? before;
+      if (amount) return amount.replace(/\s+/g, "");
+    }
+    // No figure tied to MediSave by those words ("MediSave to pay S$600.00", "S$600.00 (MediSave)"): a MediSave line's
+    // figure is still MediSave's when it is the line's only figure and nothing says it is a part, a shared payment, a
+    // choice or a limit (Critic on #1334). A line with two figures ("S$1,380.00 …, of which MediSave pays S$600.00") never
+    // falls back to its first one.
+    for (const line of text.split(/\n/)) {
+      if (!/\bmedisave\b/i.test(line) || /\bcash\s+payable\b.*\bmedisave\b/i.test(line)) continue;
+      const figures = line.match(new RegExp(MONEY, "gi")) ?? [];
+      if (figures.length !== 1) continue;
+      if (/\b(?:may|can|could|if|option\w*|choose|limits?|balances?|withdrawal|up\s+to|maximum|part|partly|partially|portion|some|share|remaining|rest|cash|giro|cheque|card|not|no|never|cannot|unable|ineligible|excluded|declined|refused|rejected|unavailable|disallowed|and\s*\/\s*or)\b/i.test(line)) continue;
+      return figures[0].replace(/\s+/g, "");
+    }
+    return null;
+  };
+  const medisave = medisaveAmount();
+  const total = amountOn(/\btotal\s+cash\s+payable\b/i, String.raw`\btotal\s+cash\s+payable\b`);
+  // "no cash payable" is no cash figure: the line's figure is MediSave's (Critic LOW on #1334).
+  const cash = amountOn(/^(?!.*\btotal\b)(?!.*\bno\s+cash\b).*\bcash\s+payable\b/i, String.raw`\bcash\s+payable\b`);
+  if (unreadCash) return null;
   const parts = [medisave ? "MediSave pays " + medisave : null, cash ? "cash payable " + cash : null, total ? "total cash payable " + total : null].filter(Boolean);
   return parts.length ? "As printed: " + parts.join("; ") : null;
 }
@@ -324,6 +425,14 @@ export function currentPremiumBasis(extraction: Pick<PolicyExtraction, "document
   return null;
 }
 const RENEWAL_ROLES = new Set(["renewal_statement"]);
+/** The household's own pet policy (every insured an animal): its premium is read as a personal policy's, but only from the
+ * household's own kinds of paper with a policy number printed. A pet plan's brochure, illustration, wording or quote
+ * ("Estimated premium S$396.00") never sets a premium (Critic on #1331). */
+const OWN_PET_PAPER_ROLES = new Set(["personal_schedule", "certificate", "endorsement"]);
+export function premiumBasisFor(extraction: Parameters<typeof currentPremiumBasis>[0], printedText: string, matchedMembers: string[], petOnly: boolean) {
+  const ownPet = petOnly && OWN_PET_PAPER_ROLES.has(extraction.documentRole ?? "") && !!extraction.policyNumber?.trim();
+  return currentPremiumBasis(ownPet ? { ...extraction, personalCoverageConfirmed: true } : extraction, printedText, matchedMembers);
+}
 /** The start written on a current-premium record. A renewal notice's premium always carries its printed start. Any other
  * basis carries it only while it is still to come (Singapore's today): a renewal notice read as personal proof prints next
  * year's premium, which must never count as today's (TE2 round 101: "New premium from 01/02/2027: S$612.00" counted now,
@@ -1027,7 +1136,11 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // The reading named people, and none of them is printed in the document:
     // nobody is linked by name. Like a reading that could not finish, the
     // document stays with the profile it was uploaded to, for review.
-    const namedNobodyPrinted = raw.insuredPeople.some((p) => looksLikeActualPersonName(p.name)) && extraction.insuredPeople.length === 0
+    // Every insured the reading named is an animal (a pet policy): no person is insured, so no one's cover is written, but the
+    // document stays with the person it was uploaded for and its premium is theirs to pay (TE2 round 136 #1, TE2 on #1331).
+    const petText = pages.map((p) => p.text).join("\n");
+    const petOnly = raw.insuredPeople.length > 0 && extraction.insuredPeople.length === 0 && raw.insuredPeople.every((p) => nonPersonInsured(p.name, petText));
+    const namedNobodyPrinted = !petOnly && raw.insuredPeople.some((p) => looksLikeActualPersonName(p.name)) && extraction.insuredPeople.length === 0
       && !REFERENCE_ROLES.has(extraction.documentRole ?? "");
     // Deterministic cross-check of names against the household: when exactly
     // one family member's full name is printed in the document, that is who
@@ -1077,7 +1190,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // Terms only: a wording, summary, guide or rider paper (the roles chat reads as terms, inventory.ts referenceRoles). A
     // brochure, illustration, claim form or welcome letter is no terms paper and is not kept with the person this way (Critic LOW).
     const termsNamingNobody = referenceRoles.has(extraction.documentRole ?? "") && extraction.insuredPeople.length === 0;
-    if (args.linkUploadMember && (isPaymentDocument || noCover || readInPart || termsNamingNobody || (namedNobodyPrinted && !linkedByPrintedName)) && !extraction.personalCoverageConfirmed) {
+    if (args.linkUploadMember && (isPaymentDocument || noCover || readInPart || termsNamingNobody || petOnly || (namedNobodyPrinted && !linkedByPrintedName)) && !extraction.personalCoverageConfirmed) {
       const { notExcludedClause } = await import("@/lib/policies/member-exclusions");
       await query(
         `INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence)
@@ -1210,11 +1323,12 @@ export async function processPolicy(args: ProcessPolicyArgs) {
         );
       }
     }
-    const premiumBasis = currentPremiumBasis(extraction, printedText, matchedIds);
+    // A pet policy's premium is read as a personal policy's, for the person it was uploaded for.
+    const premiumBasis = premiumBasisFor(extraction, printedText, matchedIds, petOnly);
     if (premiumBasis && extraction.premium.amount != null) {
-      const target = matchedIds.length === 1 ? matchedIds[0] : null;
+      const target = matchedIds.length === 1 ? matchedIds[0] : petOnly && args.linkUploadMember ? args.familyMemberId : null;
       // Round 15: the printed total, its MediSave / cash split, and each rider's own premium (printedPremiumTable).
-      const table = printedCurrencyCode(extraction.premium.currency) === "SGD" ? printedPremiumTable(printedText, extraction.premium.amount) : { total: null, split: null, riders: [] };
+      const table = printedCurrencyCode(extraction.premium.currency) === "SGD" ? printedPremiumTable(printedText, extraction.premium.amount, extraction.productName) : { total: null, split: null, riders: [] };
       if (table.total != null) extraction.premium.amount = table.total;
       for (const rider of table.riders) {
         await query(
@@ -1246,7 +1360,10 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // The MediSave and cash portions the notice prints, on every premium
     // record read from it (named or not).
     if (isPaymentDocument && paymentSplit) {
-      await query(`UPDATE premium_records SET notes=concat_ws(' · ',nullif(notes,''),$3::text) WHERE account_id=$1 AND source_document_id=$2`,
+      // Never on a rider's own premium row: the page's MediSave figure is the plan's, and a rider row whose figure happens to
+      // be larger would take it as its MediSave part (TE2 on #1334: a "(cash only)" rider).
+      await query(`UPDATE premium_records SET notes=concat_ws(' · ',nullif(notes,''),$3::text) WHERE account_id=$1 AND source_document_id=$2
+        AND coalesce(notes,'') NOT LIKE 'Rider premium printed on the schedule of %'`,
         [args.accountId, args.policyId, paymentSplit]);
     }
     if (extraction.policyNumber) await settleRiderPremiums(args.accountId, extraction.policyNumber);
@@ -1263,7 +1380,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     const uncheckable = Math.max(0, unverifiedPrinted - indexUnits.length);
     const unmatched = detected.filter((d) => !d.matchedMemberId && !dismissed.has(nameKey(d.name))).length;
     const unchecked = pages.filter((p) => p.unchecked).map((p) => p.pageNumber), partChecked = pages.filter((p) => p.partChecked).map((p) => p.pageNumber);
-    const needsReview = Boolean((extraction.personalCoverageConfirmed && (unmatched > 0 || unverifiedPrinted > 0 || uploadProfileLinks.length > 0)) || namedNobodyPrinted || unchecked.length || partChecked.length);
+    const needsReview = Boolean((extraction.personalCoverageConfirmed && (unmatched > 0 || unverifiedPrinted > 0 || uploadProfileLinks.length > 0)) || namedNobodyPrinted || petOnly || unchecked.length || partChecked.length);
     const reasons = [
       unmatched ? `${unmatched} named insured ${unmatched === 1 ? "person is" : "people are"} not linked to a family profile` : null,
       uploadProfileLinks.length ? `The name on this document does not match a family profile, so it was linked to the profile it was uploaded to: ${uploadProfileLinks.join("; ")}. Check this is the right person` : null,
@@ -1272,6 +1389,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       partChecked.length ? `Some amounts on ${partChecked.length === 1 ? "page" : "pages"} ${partChecked.join(", ")} could not be checked against the page image` : null,
       namedNobodyPrinted ? (linkedByPrintedName ? "The people this document was read as covering are not named in it; it was linked to the one family member whose name it prints. Check this is the right person"
         : "The people this document was read as covering are not named in it, so it was kept with the profile it was uploaded to. Check this is the right person") : null,
+      petOnly ? "This document insures an animal, not a person, so its cover is not shown as anyone's own. It was kept with the profile it was uploaded to" : null,
     ].filter(Boolean).join("; ");
     await query(`UPDATE policies SET needs_review=$1,review_reason=$2 WHERE id=$3 AND account_id=$4`, [needsReview, reasons || null, args.policyId, args.accountId]);
 

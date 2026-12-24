@@ -11,11 +11,11 @@ export function AddInviteForm({ disabled }: { disabled: boolean }) {
     <form action={action} className="admin-invite-form" data-testid="admin-invite-add">
       <div className="field">
         <label htmlFor="entries">Email addresses to invite</label>
-        <input id="entries" name="entries" type="text" inputMode="email" autoComplete="off" placeholder="name@example.com" required disabled={disabled}
+        <textarea id="entries" name="entries" inputMode="email" autoComplete="off" placeholder="name@example.com" required disabled={disabled} rows={2}
           aria-describedby="entries-hint" key={r?.ok ? r.message : "entries"} />
       </div>
       <button type="submit" className="button primary" disabled={pending || disabled}>{pending ? "Inviting…" : "Invite"}</button>
-      <p id="entries-hint" className="admin-note">Separate several with commas. Use @company.com to invite everyone at a company (not @gmail.com and other public email).</p>
+      <p id="entries-hint" className="admin-note">Paste as many as you like, one per line or separated by commas. Use @company.com to invite everyone at a company (not @gmail.com and other public email).</p>
       {r && <p className={r.ok ? "alert success" : "alert error"} role={r.ok ? "status" : "alert"}>{r.ok ? r.message : r.reason}</p>}
     </form>
   );

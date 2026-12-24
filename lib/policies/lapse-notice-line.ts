@@ -3,8 +3,36 @@
 export type LapseNotice = { printed: string; mayReinstate: boolean; kind?: "terminated" | "surrendered" | "cancelled" };
 export type LapseNoticeDoc = { id: string; product_name: string | null; original_filename: string | null; insurer: string | null; document_role: string | null; policy_number: string | null } & LapseNotice;
 
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const FULL = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** The printed date in Home's style, "1 Mar 2025", so it reads like "Cover until 28 Feb 2045" beside it (TE2 round 135 #2).
+ * A written month is always safe to restyle; a date in figures only when it can be read one way ("15/08/2026": no
+ * month 15). "01/03/2025" could be 1 March or 3 January, so it stays exactly as printed. Pure. */
+export function printedDayShown(printed: string): string {
+  const t = printed.trim();
+  // A full month name or its usual short form ("Sept" too), never any word that starts like one ("Marvel": Critic #1327).
+  const month = (w: string) => { const l = w.toLowerCase(), i = MONTHS.indexOf(l.slice(0, 3)); return i >= 0 && (l.length === 3 || l === "sept" || FULL[i] === l) ? i : -1; };
+  const y = /(\d{4})$/.exec(t)?.[1] ?? /^(\d{4})-/.exec(t)?.[1];
+  // A real calendar day: never "31 Feb".
+  const ok = (d: number, m: number) => m >= 0 && m < 12 && d >= 1 && !!y && d <= new Date(Date.UTC(+y, m + 1, 0)).getUTCDate();
+  let m = /^(\d{1,2})\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})$/.exec(t);
+  if (m && ok(+m[1], month(m[2]))) return `${+m[1]} ${SHORT[month(m[2])]} ${m[3]}`;
+  m = /^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/.exec(t);
+  if (m && ok(+m[2], month(m[1]))) return `${+m[2]} ${SHORT[month(m[1])]} ${m[3]}`;
+  m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  if (m && ok(+m[3], +m[2] - 1)) return `${+m[3]} ${SHORT[+m[2] - 1]} ${m[1]}`;
+  m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(t);
+  if (m) {
+    const a = +m[1], b = +m[2];
+    if (a > 12 && ok(a, b - 1)) return `${a} ${SHORT[b - 1]} ${m[3]}`;
+    if (b > 12 && ok(b, a - 1)) return `${b} ${SHORT[a - 1]} ${m[3]}`;
+  }
+  return t;
+}
+
 /** What lapsed and when, as printed, and whether the notice offers reinstatement. Never more than the notice prints. */
 export function lapseNoticeLine(title: string, notice: LapseNotice): string {
   const ended = notice.kind ? `was ${notice.kind} on` : "lapsed on";
-  return `${title} ${ended} ${notice.printed}, as printed in the insurer's notice.${notice.mayReinstate ? " The notice says it may be reinstated." : ""}`;
+  return `${title} ${ended} ${printedDayShown(notice.printed)}, as printed in the insurer's notice.${notice.mayReinstate ? " The notice says it may be reinstated." : ""}`;
 }

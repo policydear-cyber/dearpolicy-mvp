@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { lapseNoticeOf } from "@/lib/policies/lapse-notice";
-import { lapseNoticeLine } from "@/lib/policies/lapse-notice-line";
+import { lapseNoticeLine, printedDayShown } from "@/lib/policies/lapse-notice-line";
 
 let passed = 0;
 function t(name: string, fn: () => void) { fn(); passed++; console.log("  ok  " + name); }
@@ -24,12 +24,12 @@ You may apply to reinstate it within 3 years from the date of lapse, subject to 
 t("a notice of lapse gives the printed date and says reinstatement is offered", () => {
   const n = lapseNoticeOf(page(NOTICE));
   assert.deepEqual(n, { printed: "15 August 2026", mayReinstate: true });
-  assert.equal(lapseNoticeLine("Golden Years Life Plan", n!), "Golden Years Life Plan lapsed on 15 August 2026, as printed in the insurer's notice. The notice says it may be reinstated.");
+  assert.equal(lapseNoticeLine("Golden Years Life Plan", n!), "Golden Years Life Plan lapsed on 15 Aug 2026, as printed in the insurer's notice. The notice says it may be reinstated.");
 });
 t("no reinstatement words: the line says only that it lapsed", () => {
   const n = lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, "All benefits have ceased.")));
   assert.equal(n?.mayReinstate, false);
-  assert.equal(lapseNoticeLine("Plan X", n!), "Plan X lapsed on 15 August 2026, as printed in the insurer's notice.");
+  assert.equal(lapseNoticeLine("Plan X", n!), "Plan X lapsed on 15 Aug 2026, as printed in the insurer's notice.");
 });
 t("not a lapse: a reminder, a rider's lapse, a condition, a later reinstatement or 'remains in force'", () => {
   assert.equal(lapseNoticeOf(page("PREMIUM REMINDER\nYour premium of P2,400 was due on 15 July 2026. Please pay within the grace period.")), null);
@@ -48,7 +48,7 @@ t("a termination, surrender or cancellation of the policy itself, as printed (TE
   assert.deepEqual(notice("As requested, your policy has been surrendered and cancelled with effect from 1 July 2026. The surrender value has been paid."), { printed: "1 July 2026", mayReinstate: false, kind: "surrendered" });
   assert.equal(notice("This plan was cancelled effective August 15, 2026.")?.kind, "cancelled");
   assert.equal(notice("Your policy was terminated on 15/08/2026. You may apply for reinstatement within 2 years.")?.mayReinstate, true);
-  assert.equal(lapseNoticeLine("Golden Years Life Plan", notice("Your policy was terminated on 15 August 2026.")!), "Golden Years Life Plan was terminated on 15 August 2026, as printed in the insurer's notice.");
+  assert.equal(lapseNoticeLine("Golden Years Life Plan", notice("Your policy was terminated on 15 August 2026.")!), "Golden Years Life Plan was terminated on 15 Aug 2026, as printed in the insurer's notice.");
   for (const s of [
     "Your policy will be terminated on 15 August 2026 unless the premium is paid.",
     "If the policy is terminated on 15 August 2026 no benefit is payable.",
@@ -90,5 +90,24 @@ t("Home and the dashboard: notices of the person, the line above the cards, and 
   const load = readFileSync("lib/policies/lapse-notice.ts", "utf8");
   assert.match(load, /p\.document_role IN \('other','insurer_letter'\)[^`]*p\.superseded_at IS NULL AND \$\{activePredicate\("p"\)\}/);
   assert.match(load, /pm\.family_member_id=\$2 AND pm\.source<>'scheme_reference_match'/);
+});
+t("more reinstatement wordings (TE2 round 135 #1), never a refusal", () => {
+  for (const s of ["Reinstatement may be possible within 2 years.", "Reinstatement is possible within 24 months.", "To reinstate, please contact us within 2 years.", "Reinstatement is available within 3 years.", "You may apply to\nreinstate it within 2 years."])
+    assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, true, s);
+  for (const s of ["Reinstatement is not possible for this plan.", "It is not possible to reinstate this plan.", "We are unable to reinstate it.", "No reinstatement is possible for this plan.", "No further reinstatement is possible.", "No  reinstatement is possible.", "Reinstatement is no longer available.", "We cannot accept an application to reinstate this policy."])
+    assert.equal(lapseNoticeOf(page(NOTICE.replace(/You may apply[^\n]*/, s)))?.mayReinstate, false, s);
+});
+t("the lapse date in Home's style, never a guess between day and month (TE2 round 135 #2)", () => {
+  assert.equal(printedDayShown("15 August 2026"), "15 Aug 2026");
+  assert.equal(printedDayShown("August 15, 2026"), "15 Aug 2026");
+  assert.equal(printedDayShown("1 Sept. 2025"), "1 Sep 2025");
+  assert.equal(printedDayShown("15/08/2026"), "15 Aug 2026");
+  assert.equal(printedDayShown("08/15/2026"), "15 Aug 2026");
+  assert.equal(printedDayShown("01/03/2025"), "01/03/2025", "1 March or 3 January: kept as printed");
+  assert.equal(printedDayShown("31/02/2026"), "31/02/2026");
+  assert.equal(printedDayShown("2025-03-01"), "1 Mar 2025");
+  assert.equal(printedDayShown("1 Marvel 2025"), "1 Marvel 2025", "only a real month word (Critic #1327)");
+  assert.equal(printedDayShown("1 Sept 2025"), "1 Sep 2025");
+  assert.equal(lapseNoticeLine("Plan X", { printed: "01/03/2025", mayReinstate: false }), "Plan X lapsed on 01/03/2025, as printed in the insurer's notice.");
 });
 console.log(`lapse notice: ${passed} passed`);
