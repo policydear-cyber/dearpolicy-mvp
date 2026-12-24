@@ -67,7 +67,7 @@ test("three people on one plan, and a reader that left forWhom out: the same", (
 });
 
 test("an exclusion, a claims line and a particulars line beside the table change nothing; a row whose own condition limits it is the only one held back", () => {
-  const { rows, t } = schedule({ notes: ["We do not cover injury from professional sport or motor racing.", "Claims: tell us as soon as you can.", "Accidental dental treatment is paid only for an insured person in paid work."], condition2: "Accidental dental treatment is paid only for an insured person in paid work." });
+  const { rows, t } = schedule({ notes: ["Accidental dental treatment is paid only for an insured person in paid work.", "We do not cover injury from professional sport or motor racing.", "Claims: tell us as soon as you can."], condition2: "Accidental dental treatment is paid only for an insured person in paid work." });
   for (const id of ["p1", "p2"]) assert.deepEqual(rows(id), ["Accidental death [Plan B] 250000", "Medical expenses for each accident [Plan B] 5000"], id);
   assert.ok((t.notToldRows ?? []).some((x) => x.benefit === "Accidental dental treatment" && x.column === "Plan B"), "the held-back row is kept as not placed");
 });
@@ -84,6 +84,12 @@ nobody("a note gives a spouse another figure", { notes: ["For the spouse, all be
 nobody("a note makes a figure one limit for the family", { notes: ["Limits are per family and shared by all insured persons."] });
 nobody("an aggregate limit under the policy", { notes: ["The most we will pay in total under this policy is S$500,000."] });
 nobody("a row names a life", { names: ["Accidental death - spouse", "Medical expenses for each accident", "Accidental dental treatment"] });
+test("a condition printed right under the last row is that row's alone when the reader tied it to another row", () => {
+  // The note under the third row is the first row's condition: the third row is not held back for it.
+  const note = "Accidental death is paid only for an insured person in paid work.";
+  const { rows } = schedule({ notes: [note], condition: note });
+  for (const id of ["p1", "p2"]) assert.deepEqual(rows(id), ["Accidental dental treatment [Plan B] 800", "Medical expenses for each accident [Plan B] 5000"], id);
+});
 nobody("a row is printed again with words after it", { names: ["Hospital cash", "Hospital cash for a child", "Accidental dental treatment"] });
 nobody("a row's condition changes the figure for some", { condition: "reduced by half for an insured person aged 70 or over", notes: ["Accidental death: reduced by half for an insured person aged 70 or over"] });
 nobody("the people share one line that prints no plan of their own", { insured: (people) => ({ text: `Insured persons: ${people.map(([n]) => n).join(", ")}\nPlans: Plan B, Child Plan`, quoteOf: () => `Insured persons: ${people.map(([n]) => n).join(", ")}` }) });

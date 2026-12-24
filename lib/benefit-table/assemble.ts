@@ -2167,7 +2167,10 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     const headLine = (line: string) => { const cells = line.split("\t").map((c) => pw(c)).filter(Boolean); return cells.length > columns.length && columns.every((c) => cells.includes(c)) && cells.filter((c) => !columns.includes(c)).length === 1; };
     if (r.lifeNotes == null || r.sharedNotes == null || r.plainBlockers == null) return null;
     // The row's own words and conditions print nothing that may make its figure some people's only (PLAN_ROW_RISK).
-    if (PLAN_ROW_RISK.test(`${wordsOf(b)} ${b.nextLine && !table.some((x) => x !== b && norm((x.rowText ?? x.source.excerpt).split("\n")[0]) === norm(b.nextLine!)) ? b.nextLine : ""}`)) return null;
+    // The line under it counts as its words too, unless that line is another row or another row's own condition.
+    const under = b.nextLine && !table.some((x) => x !== b && (norm((x.rowText ?? x.source.excerpt).split("\n")[0]) === norm(b.nextLine!)
+      || x.conditions.some((c) => norm(c).includes(norm(b.nextLine!))))) ? b.nextLine : "";
+    if (PLAN_ROW_RISK.test(`${wordsOf(b)} ${under}`)) return null;
     // Every other line the document prints outside its rows, cover lines and structural lines (check.ts plainBlockers) is
     // one this rule can read: the table's own head line, a line of particulars fields, a row's own condition (held to the
     // test above with its row), or a general line of a known opening (an exclusion, how to claim, a contact) that prints
