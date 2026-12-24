@@ -1,3 +1,5 @@
+import { endedOnDocuments } from "@/lib/policies/ended-on-documents";
+import type { EndedKind } from "@/lib/policies/ended-card-line";
 import { NextResponse, type NextRequest } from "next/server";
 import { isUuid,query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
@@ -217,6 +219,13 @@ export async function GET(request: NextRequest) {
         replaced = replacedSchedules((await tableFor(appDb, ctx.householdId)).table);
       } catch (error) { console.warn("Replaced schedules unavailable:", error instanceof Error ? error.message : error); }
     }
+    // A policy its insurer's page says was surrendered, cancelled, matured or ended: its documents' cards say so (TE2 round
+    // 144 #2). Not while a document is being read, as above; nothing when unknown.
+    let ended = new Map<string, EndedKind>();
+    if (policies.length > 1 && !inFlightIds.length) {
+      try { ended = await endedOnDocuments(ctx.householdId); }
+      catch (error) { console.warn("Ended policies unavailable:", error instanceof Error ? error.message : error); }
+    }
     // Last year's schedule after a renewal: listed apart, read-only, with its period (lib/policies/earlier-schedules.ts).
     const earlier = await createUserSupabaseClient(ctx.userId, async (client) => {
       const params: unknown[] = [ctx.householdId];
@@ -245,6 +254,7 @@ export async function GET(request: NextRequest) {
         scan_result_detail: userFacingScanResultDetail(p),
         processing_stalled: stalledIds.has(p.id),
         ...(replaced.has(p.id) ? { replaced_by_later: true } : {}),
+        ...(ended.has(p.id) ? { ended: ended.get(p.id) } : {}),
         processing_error: p.processing_error ? (USER_ACTIONABLE_PROCESSING_ERRORS.has(p.processing_error) ? p.processing_error : POLICY_PROCESSING_STOPPED_MESSAGE) : null,
       })),
     });
