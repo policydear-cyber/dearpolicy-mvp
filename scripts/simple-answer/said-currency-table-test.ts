@@ -196,6 +196,10 @@ test("P22 a limit of 100 or more is money; so is a benefit of any size", () => {
   shown(under(H, "Benefit\tAmount", "Daily hospital benefit\t50", "S$50"), "S$50");
   shown(under(H, "Benefit\tAmount", "Maturity benefit\t12,500", "S$12,500"), "S$12,500");
 });
+for (const [k, label] of ["Death benefit (any cause)", "Accidental death (public transport)", "Medical expenses (accident)", "Level term benefit", "Surgical benefit, class A ward"].entries())
+  test(`P23.${k + 1} a bracket or a plan word in a cover's name is not a unit: ${label}`, () => shown(under(H, "Benefit\tAmount", `${label}\t120,000`, "S$120,000"), "S$120,000"));
+for (const [k, [row, amount]] of [["Benefit (days)\t1,090", "S$1,090"], ["Benefit (% of sum)\t1,050", "S$1,050"], ["Cover level\t1,200", "S$1,200"], ["Ward class 2\t1,200", "S$1,200"], ["Level of cover\t1,200", "S$1,200"]].entries())
+  test(`N59.${k + 1} a unit in a label's bracket, or a level or class at its end: ${row.replace("\t", " | ")}`, () => hidden(under(H, "Benefit\tAmount", row, amount)));
 test("P21 a deductible or an excess is a sum of money", () => {
   shown(under(H, "Benefit\tAmount", "Deductible\t500", "S$500"), "S$500");
   shown(under(H, "Benefit\tAmount", "Policy excess\t250", "S$250"), "S$250");

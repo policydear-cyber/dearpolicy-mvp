@@ -356,11 +356,15 @@ const SAID_PLAN_COLUMN = /^(?:[\w-]+\s+)?plan(?:\s+(?!no\b|id\b|ref\b)\w{1,3})?$
  * for/from/within/per/each ..." ("Death benefit, any age", "Lump sum at age 18", "Limit per
  * policy year"; never "Benefit age", "Premium term years", "Sum assured multiplier", "Amount of claims"). */
 const saidMoneyHead = (text: string) => SAID_MONEY_HEAD.test(text.split(/[,;:(\[–]|\s-\s|\s(?:of|on|in|at|until|till|for|from|within|if|while|when|after|before|up\s+to|per|each|every)\s/i)[0].trim());
-const SAID_NOT_MONEY_COLUMN = /%|\((?!S\$\)|SGD\))[^)]*\)|\b(?:rates?|units?|points?|percent(?:age)?|per\s+cent|ages?|years?|yrs?|days?|nights?|months?|weeks?|hours?|hrs?|visits?|sessions?|times?|number|nos?\.?|count|dates?|expir\w*|ends?|start|until|duration|period|quantity|qty|stay|trips|weight|claims|co-?insurance|cooling-off|term(?!\s+(?:life|assurance|insurance|care|rider)))\b/i;
+/** A word of count, time, share or rate. */
+const SAID_COUNT_WORD = /%|\b(?:rates?|units?|points?|percent(?:age)?|per\s+cent|ages?|years?|yrs?|days?|nights?|months?|weeks?|hours?|hrs?|visits?|sessions?|times?|number|nos?\.?|count|dates?|expir\w*|ends?|start|until|duration|period|quantity|qty|stay|trips|weight|claims|co-?insurance|cooling-off|term(?!\s+(?:life|assurance|insurance|care|rider|benefit)))\b/i;
+/** In a column heading any bracket names a unit too ("Limit (days)", "Benefit (weeks)"); in a row label a bracket is
+ * part of the cover's name ("Death benefit (any cause)"). */
+const SAID_NOT_MONEY_COLUMN = new RegExp(String.raw`\((?!S\$\)|SGD\))[^)]*\)|${SAID_COUNT_WORD.source}`, "i");
 /** How often a sum applies, which is not what the column counts ("Limit per policy year", "Amount per night", "Long-term limit"). */
 const SAID_APPLIES = /\b(?:per|each|every|a|any\s+one)\s+(?:\w+\s+){0,2}?(?:year|day|night|week|month|visit|period(?:\s+of\s+insurance)?|annum|accident|person|disability|claim|event|admission|illness|injury|life)\b|\b(?:long|short)-term\b/gi;
 /** A row label whose figure is never money, whatever else it names ("Benefit multiple", "Number of claims", "Policy no"). */
-const SAID_NEVER_MONEY_LABEL = /\b(?:number\s+of|no\.?\s+of|multiple\s+of|yield|factor|interest|discount|certificate|policy\s+no\.?|ref(?:erence)?|code|multiplier|ratio|instalments?|frequency|deferment|cycles?|ceases?|members?|mileage|id|shares?|capacity|distance|headcount|clinics?|hotline|account|postal|customer|steps|engine|odometer|staff|serial|receipt|agent|minutes|altitude|depth|tel|gst|feet|kilometres|km|holdings?|loading|level|class|type|proportion)\b|\bmultiple$|^(?:policy|schedule)$|%|^(?:plan|tier|option|class|level|benefits?|cover|item|description|section|year)$/i;
+const SAID_NEVER_MONEY_LABEL = /\b(?:number\s+of|no\.?\s+of|multiple\s+of|yield|factor|interest|discount|certificate|policy\s+no\.?|ref(?:erence)?|code|multiplier|ratio|instalments?|frequency|deferment|cycles?|ceases?|members?|mileage|id|shares?|capacity|distance|headcount|clinics?|hotline|account|postal|customer|steps|engine|odometer|staff|serial|receipt|agent|minutes|altitude|depth|tel|gst|feet|kilometres|km|holdings?|loading|proportion)\b|\b(?:level|class|type)(?:\s+(?:of\b.*|\d+))?$|\bmultiple$|^(?:policy|schedule)$|%|^(?:plan|tier|option|class|level|benefits?|cover|item|description|section|year)$/i;
 /** Whether a row of a table whose currency is said in words prices its figure, by its label: never a count, a time, a
  * share or a rate, wherever the word stands in the label;
  * a figure under 1,000 ("10", "365", "3.50") or a year-like one ("2,049") only when the label's head word is money,
@@ -369,7 +373,7 @@ function saidLabelPrices(label: string, cells: string[], plans: number): boolean
   // A word of count, time, share or rate anywhere in the label means its figure is not priced, whatever money word is
   // beside it ("Benefit days", "Days of benefit", "Benefit (days)", "Time limit", "Lump sum at age 18"); only how often a
   // sum applies is set aside first ("per policy year", "each accident").
-  if (SAID_NEVER_MONEY_LABEL.test(label) || SAID_NOT_MONEY_COLUMN.test(label.replace(SAID_APPLIES, " "))) return false;
+  if (SAID_NEVER_MONEY_LABEL.test(label) || SAID_COUNT_WORD.test(label.replace(SAID_APPLIES, " "))) return false;
   // A figure printed with a leading zero is a code ("048,583").
   if (cells.some((c) => /^\s*0\d/.test(c))) return false;
   const values = cells.flatMap((c) => numbersIn(c).slice(0, 1));
