@@ -21,7 +21,9 @@ const MONEY = /(?:S\$|SGD|US\$|USD|RM|MYR|HK\$|HKD|A\$|AUD|£|€|\$)\s?\d[\d,]*
 /** A line about the maturity payout: its total, its guaranteed part, a bonus paid with it. */
 const PAYOUT_LINE = /\bmaturity\s+(?:value|benefit|amount|payout|proceeds|sum)\b|\b(?:amount|sum|total)\s+payable\s+(?:at|on|upon)\s+maturity\b|\b(?:guaranteed|non-guaranteed|terminal|reversionary)\s+(?:maturity\s+)?(?:bonus(?:es)?|value|benefit|amount)\b/i;
 /** A payout line that is a rule or an example, not this notice's figure. */
-const NOT_A_FIGURE = /\b(?:if|unless|example|e\.g\.|illustrat\w*|sample|hypothetical|would|could|may|surrender\w*)\b/i;
+// A projected, estimated or rate-based value, or one as at another date, is not what the notice says will be paid: never
+// quoted under "Matures on" (Critic on PR 1349: "Projected maturity value S$80,000 at 4.75% p.a.").
+const NOT_A_FIGURE = /\b(?:if|unless|example|e\.g\.|illustrat\w*|sample|hypothetical|would|could|may|surrender\w*|project\w*|estimat\w*|indicative|current(?:ly)?|assum\w*|based\s+on|lower|higher|rates?|p\.\s?a\.?|per\s+annum|investment\s+returns?|as\s+at|as\s+of)\b|\d\s*%/i;
 
 /** What a notice prints about the policy's coming maturity, or null. One date only: two different maturity dates on one
  * notice leave which one stands unknown, so none is said. Pure. */
@@ -39,7 +41,9 @@ export function maturityNoticeOf(pages: { page: number; text: string }[]): Matur
   const payout = lines.filter((l) => PAYOUT_LINE.test(l) && MONEY.test(l) && !NOT_A_FIGURE.test(l) && l.length <= 200);
   // A line that says part of the payout is not guaranteed is kept with it, wherever it stands (a qualifier is never dropped).
   const qualifiers = lines.filter((l) => /\bnot\s+guaranteed\b|\bnon-guaranteed\b/i.test(l) && !payout.includes(l) && l.length <= 200 && !NOT_A_FIGURE.test(l.replace(/\bnot\s+guaranteed\b/gi, "")));
-  return { ...found[0], payout: [...new Set([...payout, ...qualifiers])].slice(0, 5) };
+  // Every line or none: a cap that keeps some lines could cut the one that says a figure is not guaranteed (Critic on PR 1349).
+  const all = [...new Set([...payout, ...qualifiers])];
+  return { ...found[0], payout: all.length <= 8 ? all : [] };
 }
 
 export type MaturityNoticeDoc = MaturityNotice & { id: string; product_name: string | null; insurer: string | null; policy_number: string | null };

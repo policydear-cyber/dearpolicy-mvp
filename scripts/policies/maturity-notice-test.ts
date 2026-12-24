@@ -42,6 +42,21 @@ const b = of("Your policy will mature on 15 January 2027.\nIf you surrender earl
 assert.deepEqual(b?.payout, ["Maturity value: S$58,420.00"]); n++;
 // No payout printed: the date alone.
 assert.deepEqual(of("Your policy will mature on 15 January 2027.")?.payout, []); n++;
+// Projected, estimated, rate-based, current or as-at values are never quoted as the payout (Critic on PR 1349).
+for (const line of ["Projected maturity value S$80,000 at 4.75% p.a.", "Maturity value at 4.25% investment return: S$70,000",
+  "Maturity value: S$52,000 (lower rate) / S$61,000 (higher rate)", "Estimated maturity value S$52,000", "Maturity value as at 1 Jan 2026: S$50,000",
+  "Current maturity value S$52,000 based on declared bonuses to date"]) {
+  assert.deepEqual(of(`Your policy will mature on 15 January 2027.\n${line}`)?.payout, [], line); n++;
+}
+// The notice's own guaranteed / non-guaranteed split is kept.
+assert.deepEqual(of("Your policy will mature on 15 January 2027.\nGuaranteed maturity value: S$48,550.00\nNon-guaranteed terminal bonus: S$9,870.00")?.payout,
+  ["Guaranteed maturity value: S$48,550.00", "Non-guaranteed terminal bonus: S$9,870.00"]); n++;
+// More lines than fit: none rather than a cut that loses the "not guaranteed" line.
+const many = ["Maturity value: S$1,000.00", "Maturity benefit: S$1,000.00", "Guaranteed maturity value: S$1,000.00", "Reversionary bonus: S$1,000.00",
+  "Terminal bonus: S$1,000.00", "Maturity proceeds: S$2,000.00", "Maturity amount: S$2,000.00", "Total amount payable at maturity: S$6,000.00"];
+assert.deepEqual(of(`Your policy will mature on 15 January 2027.\n${many.join("\n")}\nBonuses are not guaranteed.`)?.payout, []); n++;
+const six = many.slice(0, 6);
+assert.deepEqual(of(`Your policy will mature on 15 January 2027.\n${six.join("\n")}\nBonuses are not guaranteed.`)?.payout, [...six, "Bonuses are not guaranteed."]); n++;
 // A notice whose maturity date has passed ("matures on" a past date) is a maturity already paid: never listed as coming.
 const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000;
 const pastNotice = of("Your policy matures on 15 June 2025.");
