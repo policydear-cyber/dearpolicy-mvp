@@ -301,6 +301,25 @@ export function pageCurrency(pageText: string): string | null {
 /** The currency a table's own heading prints on a line of its own ("(S$)", "(SGD$)", "(SGD)") above the quoted figure, on
  * a page that otherwise passes the same tests as a declared page (Outpatient Medicare's "Local Emergency Outpatient
  * Treatment for Illness	100" under "Benefits Limits Per Visit ... (S$)"). Null when there is none above the figure. */
+/** Whether a row itself names a currency other than the one its page or table declares: "Overseas limit (RM)	5,000",
+ * "Overseas limit	5,000 baht", "Limit CAD	5,000", "Limit (local currency)	5,000" under "(S$)" or "Currency : SGD" (TE
+ * pr1370 P2: each was shown as S$5,000). Such a row's plain figure never takes the declared currency: what the row names
+ * wins, and where the figure does not carry it as a sign the chat can read, the amount is left out, not converted.
+ * The declared currency's own names and signs are set aside first ("Limit (S$)", "in Singapore dollars"). A code counts in
+ * capitals only, from the currency list; a name from the closed lists, or any currency's name straight after a figure
+ * ("5,000 dong"); "pounds" only as a unit (in brackets, after "in" or after a figure), so a street in a cover's name is
+ * not a currency. A letter sign ("NT$") is read by OTHER_WORDS. */
+const ROW_CURRENCY_SIGN = /(?<![A-Za-z])(?:RM|Rp)(?![A-Za-z-])/;
+const ROW_CURRENCY_WORD = /\b(?:sterling|rupiah|baht|ringgit|renminbi|yuan|yen|rupees?|pesos?|euros?|francs?|dirhams?|riyals?)\b|\((?:[^()]*\s)?pounds?\)|\bin\s+pounds?\b|(?:\bin\s+(?:the\s+|a\s+|an\s+)?|\(\s*)(?:local|foreign|other|another|different|home|original|respective|overseas)\s+currenc|\bcurrenc(?:y|ies)\s+of\b/i;
+function rowNamesOtherCurrency(row: string, declared: string | null): boolean {
+  const own = CURRENCY_NAMES.find(([code]) => code === declared);
+  const named = own ? row.replace(new RegExp(`${own[1]}${own[2] ? `|${own[2]}` : ""}`, "gi"), " ") : row;
+  // "Loss of money (including foreign currency)" names what is lost, not what the limit is printed in: a foreign
+  // currency counts only as the row's unit ("in foreign currency", "(local currency)"), which ROW_CURRENCY_WORD reads.
+  const t = named.replace(/\bforeign\s+currenc(?:y|ies)\b/gi, (m, at: number, all: string) => (/(?:\bin\s+(?:the\s+|a\s+|an\s+)?|\(\s*)$/i.test(all.slice(0, at)) ? m : " "));
+  return OTHER_CODE.test(t) || OTHER_WORDS.test(withoutPlainDollarWording(t)) || ROW_CURRENCY_SIGN.test(t) || ROW_CURRENCY_WORD.test(t)
+    || [...t.matchAll(WHOLE), ...t.matchAll(AMOUNT_SHAPED)].some((m) => CURRENCY_NAME_AFTER.test(t.slice(m.index! + m[0].length)));
+}
 function tableCurrency(pageText: string, offset: number): string | null {
   return moneyTable(pageText, offset) ? pageCurrency(`${pageText}\nCurrency\t: SGD`) : null;
 }
@@ -1887,11 +1906,14 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
     // over a table matter only where nothing else on the page settles the currency.
     const said = signTable || pageCurrency(pageText) ? null : saidCurrencyTable(pageText, found.offset);
     const table = signTable ?? said?.code ?? null;
-    const declared = pageCurrency(pageText) ?? table;
+    const pageDeclared = pageCurrency(pageText) ?? table;
     const columns = signTable ? moneyTable(pageText, found.offset)!.plans : said?.plans ?? 0;
     const signed = figures[0]?.currency;
     // Under a table's own currency heading, a whole figure alone in a value cell ("...for Illness	100") is an amount too.
     const rows = pageText.slice(rowLine(pageText, found.offset).start).split("\n").slice(0, found.excerpt.split("\n").length).join("\n");
+    // A row that names another currency itself never takes the page's or the table's: with no currency of its own that
+    // the chat can read, its figure is left out, never shown in the declared one.
+    const declared = pageDeclared && rowNamesOtherCurrency(rows, pageDeclared) ? null : pageDeclared;
     // A row prices its figure only when it prints one, or one under each plan column: "Physiotherapy	80	12" under "Limit
     // Per Visit / Max visits" holds a count beside the limit, and no cell of it is read as money (R72-1).
     // A plan column may print that the plan has no such cover ("Not applicable", "Nil", "-"): the row still holds one cell

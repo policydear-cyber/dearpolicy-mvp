@@ -162,6 +162,7 @@
     "simple:said-currency-table-test": "node --import tsx scripts/simple-answer/said-currency-table-test.ts",
     "simple:stay-nights-test": "node --import tsx scripts/simple-answer/stay-nights-test.ts",
     "simple:paid-by-time-cell-test": "node --import tsx scripts/simple-answer/paid-by-time-cell-test.ts",
+    "simple:row-other-currency-test": "node --import tsx scripts/simple-answer/row-other-currency-test.ts",
     "simple:other-person-document-test": "node --import tsx scripts/simple-answer/other-person-document-test.ts",
     "simple:linked-count-person-first-test": "tsx scripts/simple-answer/linked-count-person-first-test.ts",
     "simple:person-corrections-test": "node --import tsx scripts/simple-answer/person-corrections-test.ts",

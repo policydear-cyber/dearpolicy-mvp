@@ -1033,6 +1033,9 @@ jobs:
       - name: An amount printed with its period ("500 per week, up to 52 weeks") is shown in chat; the count after it never is
         run: npm run simple:paid-by-time-cell-test
 
+      - name: A row that names another currency ("5,000 baht", "(RM)") is never shown in the currency its page declares
+        run: npm run simple:row-other-currency-test
+
       - name: "A premium answer to 'how much a year' gets each person's yearly total as Payments counts it (never the model's sum)"
         run: npm run simple:premium-total-test
       - name: Simple chat premium card uses a started renewal premium

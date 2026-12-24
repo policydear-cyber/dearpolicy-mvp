@@ -1,0 +1,70 @@
+/** Scripted tests: a row that names another currency itself never takes the currency its page or table declares. Under
+ * "(S$)", "Currency : SGD", "All amounts are in Singapore dollars" or a heading that says "amounts in S$", the rows
+ * "Overseas limit (RM)	5,000", "Overseas limit	5,000 baht" and "Limit CAD	5,000" were shown as S$5,000 (Test engineer,
+ * PR 1370 P2). The amount is left out, not converted; rows that name no other currency are shown as before, and so is a
+ * row that names the declared currency itself. Made-up insurers, people and documents. No model, database or network.
+ *   npm run -s simple:row-other-currency-test */
+import assert from "node:assert/strict";
+import type { Household } from "@/lib/simple-chat/library";
+import { LEFT_OUT_AMOUNT, readModelAnswer, verifyAnswer } from "@/lib/simple-chat/verify";
+
+for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|PINECONE/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
+
+let passed = 0;
+const failures: string[] = [];
+function test(name: string, fn: () => void) {
+  try { fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
+}
+type Card = { text: string; amount?: { text: string } | null };
+function ask(lines: string[], quote: string, amount: string, currency: string | null = null) {
+  const doc = { policyId: "p", name: "p.pdf", insurer: "Made-up Insurer", productName: "Made-up Plan", policyNumber: null, documentType: null, documentRole: "personal_schedule",
+    effectiveDate: null, expiryDate: null, uploadedAt: "2026-12-01", uploadedFor: "Chidi Okonkwo", linkedPeople: ["Chidi Okonkwo"], supersededAt: null, processingStatus: "ready", pages: [{ page: 1, text: lines.join("\n") }] };
+  const house = { accountId: "61616161-6161-4616-8616-616161616161", currency, members: [{ name: "Chidi Okonkwo", relationship: "self" }], documents: [doc] } as unknown as Household;
+  const raw = { bottomLine: "Here is what it prints.", nextSteps: [], question: null, statements: [{ kind: "amount", text: "What the schedule prints.", person: "Chidi Okonkwo", document: "D1", quote, amount, percentOf: null, conditions: [], alternativeGroup: null }] };
+  const { answer } = verifyAnswer(house, readModelAnswer(raw)!, ["How much is the cover?"]);
+  const statements = (answer.statements ?? []) as Card[];
+  return { cards: statements.filter((s) => s.amount).map((s) => s.amount!.text), leftOut: statements.some((s) => s.text === LEFT_OUT_AMOUNT) };
+}
+const shown = (r: ReturnType<typeof ask>, text: string) => { assert.deepEqual(r.cards, [text], JSON.stringify(r)); assert.equal(r.leftOut, false); };
+const hidden = (r: ReturnType<typeof ask>) => { assert.deepEqual(r.cards, [], JSON.stringify(r)); assert.equal(r.leftOut, true); };
+const J = "Juniper Mutual Assurance";
+const HEADS: [string, string[]][] = [
+  ["a (S$) line", [J, "BENEFITS", "(S$)", "Benefit\tAmount"]],
+  ["a currency field", [J, "Currency\t: SGD", "BENEFITS", "Benefit\tAmount"]],
+  ["all amounts are in", [J, "All amounts are in Singapore dollars", "BENEFITS", "Benefit\tAmount"]],
+  ["amounts in S$", [J, "SCHEDULE OF BENEFITS (amounts in S$)", "Benefit\tAmount"]],
+];
+const OTHER: [string, string][] = [
+  ["Overseas limit (RM)\t5,000", "S$5,000"], ["Overseas limit\t5,000 RM", "S$5,000"], ["Overseas limit\t5,000 baht", "S$5,000"], ["Overseas limit\tRp 5,000,000", "S$5,000,000"],
+  ["Overseas limit\tRMB 5,000", "S$5,000"], ["Limit baht\t5,000", "S$5,000"], ["Limit in Thai baht\t5,000", "S$5,000"], ["Limit CAD\t5,000", "S$5,000"], ["Limit yen\t500,000", "S$500,000"],
+  ["Limit (local currency)\t5,000", "S$5,000"], ["Limit in foreign currency\t5,000", "S$5,000"], ["Limit (pounds)\t5,000", "S$5,000"], ["Limit in pounds\t5,000", "S$5,000"], ["Limit (sterling)\t5,000", "S$5,000"],
+  ["Limit in New Zealand dollars\t5,000", "S$5,000"], ["Limit NT$\t5,000", "S$5,000"], ["Overseas limit\t5,000 dong", "S$5,000"], ["Overseas limit\t5,000 pounds", "S$5,000"], ["Overseas limit\t250,000.00 kyat", "S$250,000"], ["Limit Rs\t5,000", "S$5,000"], ["Limit in the currency of the country visited\t5,000", "S$5,000"],
+];
+const SAME: [string, string][] = [
+  ["Death benefit\t100,000", "S$100,000"], ["Overseas medical expenses\t50,000", "S$50,000"], ["Loss of money (including foreign currency)\t1,000", "S$1,000"], ["Limit (S$)\t5,000", "S$5,000"],
+  ["Limit in Singapore dollars\t5,000", "S$5,000"], ["Wong family benefit\t5,000", "S$5,000"], ["Emergency evacuation limit\t500,000", "S$500,000"],
+];
+for (const [name, head] of HEADS) {
+  for (const [row, amount] of OTHER) test(`under ${name}, "${row.replace("\t", " | ")}" is left out`, () => hidden(ask([...head, "Accidental death\t80,000", row], row, amount)));
+  for (const [row, amount] of SAME) test(`under ${name}, "${row.replace("\t", " | ")}" is shown`, () => shown(ask([...head, "Accidental death\t80,000", row], row, amount), amount));
+  test(`under ${name}, a quote cut before the row's currency is still left out`, () => hidden(ask([...head, "Overseas limit\t5,000 RM"], "Overseas limit\t5,000", "S$5,000")));
+  test(`under ${name}, the household's own currency is not given to it either`, () => hidden(ask([...head, "Overseas limit (RM)\t5,000.00"], "Overseas limit (RM)\t5,000.00", "S$5,000", "SGD")));
+  test(`under ${name}, the other currency given as the amount is left out too`, () => hidden(ask([...head, "Overseas limit\t5,000 baht"], "Overseas limit\t5,000 baht", "THB 5,000")));
+}
+test("under a (S$) line, a street called Pound in the cover's name is not a currency", () => shown(ask([...HEADS[0][1], "Pound Road clinic limit\t5,000"], "Pound Road clinic limit\t5,000", "S$5,000"), "S$5,000"));
+test("under a (S$) line, another row's currency does not hide this row", () => shown(ask([...HEADS[0][1], "Overseas limit (RM)\t5,000", "Death benefit\t100,000"], "Death benefit\t100,000", "S$100,000"), "S$100,000"));
+const RM = ["Tanjung Life Berhad", "TABLE OF COVER (Limits in Ringgit Malaysia)", "Benefit\tAmount"];
+test("under a ringgit heading, a row that names ringgit is shown in ringgit", () => shown(ask([...RM, "Death benefit in ringgit\t100,000"], "Death benefit in ringgit\t100,000", "RM100,000"), "RM100,000"));
+test("under a ringgit heading, a plain row is shown in ringgit", () => shown(ask([...RM, "Death benefit\t100,000"], "Death benefit\t100,000", "RM100,000"), "RM100,000"));
+test("under a ringgit heading, a row in baht is left out", () => hidden(ask([...RM, "Death benefit\t100,000", "Limit baht\t5,000"], "Limit baht\t5,000", "RM5,000")));
+test("under a ringgit currency field, a row with its own S$ code keeps its own currency", () => shown(ask(["Tanjung Life Berhad", "Currency\t: MYR", "BENEFITS", "Benefit\tAmount", "Death benefit\t100,000", "Limit SGD\t5,000"], "Limit SGD\t5,000", "RM5,000"), "S$5,000"));
+test("under a ringgit currency field, a row in Singapore dollars by name is left out", () => hidden(ask(["Tanjung Life Berhad", "Currency\t: MYR", "BENEFITS", "Benefit\tAmount", "Death benefit\t100,000", "Limit in Singapore dollars\t5,000"], "Limit in Singapore dollars\t5,000", "RM5,000")));
+test("with no currency declared, a row that names another currency is not given the household's", () => {
+  const r = ask(["Juniper Mutual Assurance", "POLICY SCHEDULE", "Sum assured\t100,000.00", "Overseas limit (RM)\t5,000.00"], "Overseas limit (RM)\t5,000.00", "S$5,000", "SGD");
+  assert.ok(!r.cards.some((c) => /S\$|RM/.test(c)), JSON.stringify(r));
+});
+
+for (const f of failures) console.error(`FAIL ${f}`);
+console.log(`row-other-currency: ${passed} passed, ${failures.length} failed`);
+if (failures.length) process.exit(1);
