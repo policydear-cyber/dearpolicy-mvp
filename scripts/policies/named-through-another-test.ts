@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { nameOnPage } from "@/lib/benefit-table/lives";
 import { ownNamePart } from "@/lib/family/name-words";
-import { familyNameCandidates, findFamilyMatchWithKind } from "@/lib/policies/linking";
+import { familyNameCandidates, findFamilyMatchWithKind, namedOnlyThrough } from "@/lib/policies/linking";
 
 let pass = 0, fail = 0;
 const check = (label: string, fn: () => void) => { try { fn(); pass++; console.log(`PASS ${label}`); } catch (e) { fail++; console.log(`FAIL ${label}: ${(e as Error).message}`); } };
@@ -62,6 +62,16 @@ check("N6 the son's mark counts wherever it stands, and as a number in words", (
 });
 check("N7 ordinary names are left whole", () => {
   for (const n of ["John Smith", "Sean O'Brien", "Maya D'Souza", "Tan Wei Ming", "SMITH, JOHN", "Ravi s/o Muthu", "Babyface Lee", "Boo Tan", "Partner Lim", "Vincent Lim"]) assert.equal(ownNamePart(n), n, n);
+});
+check("N8 the person chosen at upload is not linked when the document only mentions them", () => {
+  const through = (printed: string, [display_name, preferred_name]: P) => namedOnlyThrough(printed, { id: "a", display_name, preferred_name });
+  for (const printed of ["B/O Tan Mei Ling", "Child of Tan Mei Ling", "Baby Girl Tan Mei Ling", "Tan Mei Ling's helper", "Tan Mei Ling Pte Ltd"]) assert.equal(through(printed, MEI), true, printed);
+  assert.equal(through("Aiman bin Ahmad Faizal", ["Ahmad Faizal", "Ahmad"]), true);
+  assert.equal(through("Tom Smith Jr, son of John Smith", JOHN), true);
+  // A nickname, a married name, a child whose profile it is, or a "Jr" the household left out: the choice stands.
+  for (const [printed, own] of [["Robert Smith", ["Bob Smith", "Bob"]], ["Mary Jones", MARY], ["John Smith Jr", JOHN], ["John Smith", ["John Smith Jr", "John"]], ["John Smith Jr", ["John Smith Sr", "John"]], ["Child of Tan Mei Ling", ["Tan Xiao Ming", "Xiao Ming"]], ["Aiman bin Ahmad Faizal", ["Aiman Faizal", "Aiman"]], ["B/O Tan Mei Ling", ["Baby Tan", "Baby"]]] as [string, P][])
+    assert.equal(through(printed, own), false, printed);
+  assert.equal(namedOnlyThrough("B/O Tan Mei Ling", undefined), false);
 });
 console.log(`named through another: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

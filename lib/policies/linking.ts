@@ -216,6 +216,17 @@ export function findFamilyMatch<T extends FamilyCandidate>(name: string, family:
   return findFamilyMatchWithKind(name, family)?.member ?? null;
 }
 
+/** Whether a printed name holds this member's whole name and yet is somebody else's: their child, spouse, helper or company
+ * ("B/O Mei Tan"), or a son printed with his father's name ("Aiman bin Ahmad Faizal"). The person chosen at upload is then
+ * the one mentioned, not the insured, so the choice does not link them. A "Jr" alone says nothing here: a household may
+ * keep John Smith Jr as "John Smith". */
+export function namedOnlyThrough(printedName: string, member: FamilyCandidate | undefined): boolean {
+  if (!member) return false;
+  const plain = (n: string) => generationOf(n)?.without ?? n, words = (n: string) => normalizePersonName(n).split(" ").filter(Boolean);
+  const name = plain(printedName), own = plain(member.display_name), printed = words(name), whole = words(own);
+  return whole.length > 0 && whole.every((w) => printed.includes(w)) && !candidates(name, [{ ...member, display_name: own, preferred_name: null }]).members.length;
+}
+
 async function resolveTargetPolicyId(accountId: string, sourcePolicyId: string, policyNumber?: string | null, query: ScopedDbClient["query"] = queryPool) {
   if (!policyNumber) return sourcePolicyId;
   const result = await query<{ id: string }>(
