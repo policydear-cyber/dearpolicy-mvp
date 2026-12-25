@@ -128,6 +128,31 @@ for (const cookiesArrive of [false, true]) test(`The password was saved but its 
   expect(await household(page)).toMatchObject({ activeHouseholdName: "The Rivera home", activeHouseholdCurrency: "SGD" });
 });
 
+test("The password was saved but its answer was lost, then another password is typed: that one is saved, with no false reason", async ({ page }) => {
+  await openTheLink(page);
+  let lose = true;
+  await page.route("**/api/auth/update-password", async (route) => {
+    if (!lose) return route.continue();
+    lose = false;
+    expect((await route.fetch()).status()).toBe(200);
+    await route.abort();
+  });
+  await page.locator("#up-password").fill("Orchard-Gate-7731");
+  await page.locator("#up-currency").selectOption("SGD");
+  const go = page.getByRole("button", { name: "Save and continue" });
+  await go.click();
+  await expect(page.locator("form .alert.error")).toBeVisible();
+  await page.locator("#up-password").fill("Meadow-Bridge-5520");
+  await go.click();
+  await page.waitForURL((u) => u.pathname === "/");
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.locator("#dp-email").fill(email);
+  await page.locator("#dp-password").fill("Meadow-Bridge-5520");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.waitForURL((u) => u.pathname === "/");
+});
+
 // Test engineer, PR 1492: the page went Home as if the changed currency had been saved.
 for (const changed of [true, false]) test(`The details were saved but the answer was lost, then sent again ${changed ? "with another currency: says what was kept" : "unchanged: goes on"}`, async ({ page }) => {
   await openTheLink(page);
@@ -148,6 +173,7 @@ for (const changed of [true, false]) test(`The details were saved but the answer
   await go.click();
   if (changed) {
     await expect(page.getByTestId("setup-kept")).toContainText("already saved as “The Rivera home”, with this policy currency: Singapore dollar (S$)");
+    await expect(page.getByRole("heading", { name: "You’re set up" })).toBeFocused();
     await expect(page.getByRole("link", { name: "Open Account settings" })).toHaveAttribute("href", "/household");
   } else await page.waitForURL((u) => u.pathname === "/");
   expect(await household(page)).toMatchObject({ activeHouseholdName: "The Rivera home", activeHouseholdCurrency: "SGD" });
@@ -182,6 +208,32 @@ test("The password never arrived and the link's time has run out: offers a new l
   await go.click();
   await expect(page.locator("form .alert.error")).toContainText("the link you opened has run out");
   await expect(page.getByRole("link", { name: "Send a new link" })).toHaveAttribute("href", "/reset-password");
+});
+
+test("The link's time ran out before the first press: offers a new link, and never asks for a current password nobody has", async ({ page }) => {
+  await openTheLink(page);
+  await page.context().clearCookies({ name: "dp_set_password" });
+  await page.locator("#up-password").fill("Orchard-Gate-7731");
+  await page.locator("#up-currency").selectOption("SGD");
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await expect(page.locator("form .alert.error")).toContainText("the link you opened has run out");
+  await expect(page.getByRole("link", { name: "Send a new link" })).toBeVisible();
+  await expect(page.locator("#up-current")).toHaveCount(0);
+});
+
+test("A refusal for another reason after a lost press gives that reason, not a run-out link", async ({ page }) => {
+  await openTheLink(page);
+  let presses = 0;
+  await page.route("**/api/auth/update-password", (route) => ++presses === 1 ? route.abort()
+    : route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "Password is too easy to guess." }) }));
+  await page.locator("#up-password").fill("Orchard-Gate-7731");
+  await page.locator("#up-currency").selectOption("SGD");
+  const go = page.getByRole("button", { name: "Save and continue" });
+  await go.click();
+  await expect(page.locator("form .alert.error")).toBeVisible();
+  await go.click();
+  await expect(page.locator("form .alert.error")).toContainText("Password is too easy to guess.");
+  await expect(page.getByText("has run out")).toHaveCount(0);
 });
 
 test("With sign-up open to anyone, a missing currency is still refused and makes no account", async ({ page, request }) => {

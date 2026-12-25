@@ -6,6 +6,7 @@
  * its page. A currency is only one the quote (or the base, or a currency the page declares for its table) prints; a
  * bare "$" stays unresolved. A condition is kept only when its words are printed in this document. Everything dropped
  * is listed with the reason, so a reading can be audited. */
+import { inThousands } from "@/lib/benefit-table/in-thousands";
 import { setsSumInsured } from "@/lib/benefit-table/sum-amendment";
 import { normalizePersonName } from "@/lib/insurance";
 import { DOT_MARKET, SCALE_WORD, printedNumber as scaledFigure, scaleOf } from "@/lib/format/printed-number";
@@ -131,6 +132,8 @@ export type CheckedCover = ReadCover & { source: Source; currency: string | null
   /** A claim has paid part of its sum, and the insurer's letter prints what is left (lib/documents/paid-part). notionalSum
    * then holds the schedule's sum: never today's amount, so sumInsured is null. */
   paidPart?: PaidPart | null;
+  /** Its sum is printed in thousands or millions, so no amount is shown (lib/benefit-table/in-thousands.ts). */
+  inThousands?: true;
   /** The premium's parts as the cover's own schedule line prints them: the benefit's own premium on its line, then each
    * extra charged on it on the lines below ("- Health Extra --- 201.80"). Set only when the parts add up exactly to the
    * premium (premiumPartsOf). */
@@ -293,6 +296,8 @@ export type CheckedBenefit = ReadBenefit & { source: Source; currency: string | 
   /** Its printed figure is the starting sum of a cover that falls over time (lib/documents/falling-sum): said as that, not
    * as "no figure printed" beside the figure itself (TE2 on #1469). */
   startingSum?: true;
+  /** Its figure is printed in thousands or millions (lib/benefit-table/in-thousands.ts): said as that. */
+  inThousands?: true;
   /** From an age its document prints, every benefit pays a share of the amount shown (lib/documents/age-step). */
   ageStep?: AgeStep;
   /** The currency the row's cap itself prints ("up to S$15,000"), when it prints one: a cap in another currency than the
@@ -2273,6 +2278,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   // to the waiver's, Critic #460) keeps its own amount.
   const waiverLines = new Map<string, number[]>();
   const lineAt = (at: Source) => `${at.page}\u0000${at.excerpt.toLowerCase().replace(/\s+/g, " ").trim()}`;
+  const scaled = (at: Source, value: number) => inThousands(doc.pages, at.page, at.excerpt, value);
   for (const c of readCovers) {
     const label = `cover "${c?.cover}" for ${c?.person}`;
     const person = str(c?.person), product = str(c?.product), cover = str(c?.cover), quote = str(c?.quote);
@@ -2316,8 +2322,12 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
       if (sumLine) source = sumLine;
       else { out.dropped.push({ what: label, why: `sum insured ${sumInsured} not printed in the quote or on the page's one sum insured line for this life only; kept the cover without it` }); sumInsured = null; }
     }
+    // "Figures in S$'000": the bare figure is not the sum (lib/benefit-table/in-thousands.ts).
+    const sumScaled = sumInsured != null && scaled(source, sumInsured);
+    if (sumScaled) { out.dropped.push({ what: label, why: `sum insured ${sumInsured} is printed in thousands or millions; kept the cover without it` }); sumInsured = null; }
     let premium = num(c.premium);
     // A premium printed on its own line counts only on the cover's own page, on a line that says it is a premium.
+    if (premium != null && (scaled(source, premium) || scaled(quoted, premium))) { out.dropped.push({ what: label, why: `premium ${premium} is printed in thousands or millions; kept the cover without it` }); premium = null; }
     let premiumSource: Source | null = null, premiumLabel: string | null = null;
     // A premium equal to the cover's sum insured is not proved by the quote that prints the sum insured: it needs its own
     // premium line (TE pr161 R1), and a stacked figure equal to the sum insured is not one (TE pr162 S1).
@@ -2339,7 +2349,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     const notional = sumInsured != null && printsNotionalSum(page) && !str(c.riderOf) && !RIDER_NAME.test(`${cover ?? ""} ${product ?? ""} ${quote}`);
     // A decreasing cover's printed sum is what it started at, not what it pays now (TE2 round 157).
     const falling = sumInsured != null && !notional && !str(c.asOf) ? fallingSum({ names: [cover, str(c.plan), str(c.riderOf) ? null : product], line: source.excerpt, rider: !!str(c.riderOf) || RIDER_NAME.test(`${cover ?? ""} ${quote}`) }, page) : null;
-    out.covers.push({ person, product, cover, plan: str(c.plan), riderOf: str(c.riderOf), policyNumber, sumInsured: notional || falling ? null : sumInsured, ...(notional || falling ? { notionalSum: sumInsured } : {}), ...(falling ? { fallingWords: falling } : {}), ...(sumInsured != null && !notional && !falling && stepFor(source.page) ? { ageStep: stepFor(source.page) } : {}), premium,
+    out.covers.push({ person, product, cover, plan: str(c.plan), riderOf: str(c.riderOf), policyNumber, sumInsured: notional || falling ? null : sumInsured, ...(notional || falling ? { notionalSum: sumInsured } : {}), ...(falling ? { fallingWords: falling } : {}), ...(sumScaled ? { inThousands: true as const } : {}), ...(sumInsured != null && !notional && !falling && stepFor(source.page) ? { ageStep: stepFor(source.page) } : {}), premium,
       premiumFrequency: premium == null || !str(c.premiumFrequency) || !squashed(page).includes(squashed(str(c.premiumFrequency)!)) ? null : str(c.premiumFrequency), asOf: dateOnPage(str(c.asOf), page),
       startDate: dateOnPage(str(c.startDate), page), endDate: dateOnPage(str(c.endDate), page), page: source.page, quote, source, currency, premiumSource, premiumLabel,
       // A status the page prints on this cover's own row ("Manual Lapse"): read from the page's words, never the model's.
@@ -2373,7 +2383,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     if (!Number.isFinite(premium) || premium <= 0 || (stacked.length && (c.sumInsured ?? c.notionalSum) != null && Math.abs(premium - (c.sumInsured ?? c.notionalSum)!) < 0.005)) continue;
     const at = find(line.trim(), c.page);
     const said = !at || at.page !== c.page || at.excerpt.includes("\n") ? null : stacked.length ? stacked[0].label : premiumLineLabel(at.excerpt, premium);
-    if (!at || !said || !isPlainPremium(said, takaful)) continue;
+    if (!at || !said || !isPlainPremium(said, takaful) || scaled(at, premium)) continue;
     const currency = statedCurrencyCode(at.excerpt) ?? declaredCurrency(text);
     if (c.currency && currency && c.currency !== currency) continue;
     const frequencies = premiumFrequencies(text, takaful);
@@ -2460,6 +2470,9 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     if (!source) { out.dropped.push({ what: label, why: "quote not found in this document" }); continue; }
     if (fromCoverLine.has(b) && out.benefits.some((x) => x.source.page === source.page && flatLine(x.source.excerpt).includes(flatLine(source.excerpt)))) continue;
     let value = num(b.value), falls: string | null = null;
+    // A figure printed in thousands or millions, read bare or multiplied out: the row stays, with no amount.
+    const valueScaled = value != null && pays !== "percent" && scaled(source, value);
+    if (valueScaled) { out.dropped.push({ what: label, why: `figure ${value} is printed in thousands or millions; kept the row without it` }); pays = "words"; value = null; }
     if (value != null && !printedIn(source, value)) { out.dropped.push({ what: label, why: `figure ${value} not printed in the quote` }); continue; }
     // A quote that runs over two rows prints the other row's figure too: a figure printed only on another row's line is
     // never this row's. The row stays, paid as its words say, with no figure (wrapped-quote gate P1).
@@ -2586,7 +2599,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     if (percentOf === "fixed_amount") {
       baseAmount = num(b.baseAmount);
       baseSource = find(str(b.baseQuote), source.page);
-      if (baseAmount == null || !baseSource || baseSource.page !== source.page || !printedIn(baseSource, baseAmount)) {
+      if (baseAmount == null || !baseSource || baseSource.page !== source.page || !printedIn(baseSource, baseAmount) || scaled(baseSource, baseAmount)) {
         // The row stays with its share as printed and no amount: what it is a share of is not settled on its page.
         out.dropped.push({ what: label, why: "fixed base not printed on the row's page; kept the row with no amount" });
         percentOf = null; baseAmount = null; baseSource = null;
@@ -2596,7 +2609,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     if (pays === "percent" && value != null && (percentOf === "other" || percentOf == null) && placed.has(source)) {
       const t = tableBase(pageText(source.page), placed.get(source)!.start, [str(b.section) ?? "", benefit].join(" "));
       const at = t ? find(t.line, source.page) : null;
-      if (t && at && at.page === source.page && printedIn(at, t.amount)) { percentOf = "fixed_amount"; baseAmount = t.amount; baseSource = at; }
+      if (t && at && at.page === source.page && printedIn(at, t.amount) && !scaled(at, t.amount)) { percentOf = "fixed_amount"; baseAmount = t.amount; baseSource = at; }
     }
     const currency = pays === "percent"
       ? (baseSource ? statedCurrencyCode(baseSource.excerpt) ?? declaredCurrency(pageText(source.page)) : null)
@@ -2747,6 +2760,10 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
         && !conditions.some((c) => flat(c).includes(flat(capWords)) || printsNumber(c, claimed)))
         conditions.push(capWords.trim());
     }
+    if (cap != null && capSource && scaled(capSource, cap)) {
+      out.dropped.push({ what: label, why: `cap ${cap} is printed in thousands or millions; no amount is worked out for it` });
+      cap = null; capSource = null; capUnread = true;
+    }
     const capCurrency = cap != null && capSource ? capFigureCurrency(capSource.excerpt, cap, bareOf(capSource.page)) : null;
     // Day counts are figures too: one the quote does not print is not kept.
     const day = (v: unknown) => { const n = int(v); return n != null && printedIn(source, n) && printedOnOwnRow(ownRow, n) ? n : null; };
@@ -2773,7 +2790,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
       fromDay, maxDays, conditions: kind === "benefit_cap" && !conditions.includes(source.excerpt) ? [...conditions, source.excerpt] : conditions,
       page: source.page, quote, source, currency, baseSource, capSource, capUnread, droppedConditions, combinedLimit: kind === "combined",
       limitsHeading: LIMITS_HEADING.test(str(b.section) ?? ""), ...(capCurrency ? { capCurrency } : {}), ...(columnMarks.length ? { columnMarks } : {}),
-      ...(ownShareNamed ? { ownShareNamed } : {}), ...(baseFromWords && percentOf === "sum_insured" ? { baseFromWords, ...(shareSentence ? { shareSentence } : {}) } : {}), ...(falls ? { startingSum: true as const } : {}), ...(stepFor(source.page) ? { ageStep: stepFor(source.page)! } : {}), ...(paymentSchedule && pays === "words" ? { paymentSchedule } : {}), ...(lines ?? {}), ...(childLimit ? { childLimit } : {}), ...(childNote ? { childNote } : {}),
+      ...(ownShareNamed ? { ownShareNamed } : {}), ...(baseFromWords && percentOf === "sum_insured" ? { baseFromWords, ...(shareSentence ? { shareSentence } : {}) } : {}), ...(falls ? { startingSum: true as const } : {}), ...(valueScaled ? { inThousands: true as const } : {}), ...(stepFor(source.page) ? { ageStep: stepFor(source.page)! } : {}), ...(paymentSchedule && pays === "words" ? { paymentSchedule } : {}), ...(lines ?? {}), ...(childLimit ? { childLimit } : {}), ...(childNote ? { childNote } : {}),
       ...(b.forWhom === "each_named_insured" || b.forWhom === "some_insured" ? { forWhom: b.forWhom } : {}),
       // Only a value row (a table of values by year) keeps its age or year: an age limit on an ordinary benefit ("Death or
       // TPD before age 70") is never a year the row is printed for (Critic MED-8).
