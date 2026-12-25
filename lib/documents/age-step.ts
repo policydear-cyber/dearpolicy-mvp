@@ -14,18 +14,31 @@ const ALL = String.raw`(?:(?:all|every|each)\s+(?:of\s+(?:the|your)\s+)?benefits
 const OF = String.raw`(?:\s+of\s+(?:the\s+)?(?:amounts?|sums?(?:\s+insured|\s+assured)?|benefits?|limits?|figures?)(?:\s+(?:shown|stated|listed|printed|set\s+out))?(?:\s+(?:above|below|here|in\s+(?:this|the)\s+(?:schedule|table)))?)`;
 const SHARE = String.raw`(?:(?:is|are|will\s+be|(?:is|are|(?:will|shall)\s+be)\s+(?:reduced|cut)\s+to|(?:(?:will|shall)\s+)?(?:reduces?|falls?|drops?)\s+to|(?:is|are)\s+limited\s+to)\s+(\d{1,2})\s?(?:%|per\s?cent)${OF}?|(?:(?:is|are|(?:will|shall)\s+be)\s+(?:reduced|cut)|(?:(?:will|shall)\s+)?(?:reduces?|falls?|drops?))\s+by\s+(\d{1,2})\s?(?:%|per\s?cent)|(?:(?:is|are|(?:will|shall)\s+be)\s+)?(halved?|(?:reduced|cut)\s+(?:by|to)\s+half)(?:s)?)`;
 /** "From age 70", "from the 70th birthday"; or the policy anniversary after it, which is surely past a year later. */
-const AGE = String.raw`(?:(?:from|after|at|for\s+(?:all\s+|any\s+)?(?:insured\s+persons?|persons?(?:\s+insured)?|lives\s+insured)(?:\s+who\s+(?:is|are))?|(?:up)?on\s+(?:reaching|attaining|turning)|(?:once|when)\s+(?:you|the\s+(?:insured(?:\s+person)?|life\s+(?:insured|assured)))\s+(?:reach(?:es)?|turns?|attains?))\s+(?:the\s+)?(?:(?:aged?\s+(?:of\s+)?)?(\d{2})(?!\d|\s*(?:%|days?|months?|years?|th|st|nd|rd))(?:\s+(?:onwards|(?:and|or)\s+(?:above|over|older)))?|(\d{2})(?:th|st|nd|rd)\s+birthday)|(?:from|on|after)\s+the\s+policy\s+(?:anniversary|renewal)\s+(?:(?:on\s+or\s+)?(?:after|following)\s+)(?:(?:the\s+)?(?:insured(?:\s+person)?['’]s\s+)?(?:age\s+(?:of\s+)?(\d{2})|(\d{2})(?:th|st|nd|rd)\s+birthday)))`;
+const AGE = String.raw`(?:(?:from|after|at|for\s+(?:all\s+|any\s+)?(?:insured\s+persons?|persons?(?:\s+insured)?|lives\s+insured)(?:\s+who\s+(?:is|are))?|(?:up)?on\s+(?:reaching|attaining|turning)|(?:once|when)\s+(?:you|the\s+(?:insured(?:\s+person)?|life\s+(?:insured|assured)))\s+(?:reach(?:es)?|turns?|attains?))\s+(?:the\s+)?(?:(?:aged?\s+(?:of\s+)?)?(\d{2})(?!\d|\s*(?:%|days?|months?|years?|(?:th|st|nd|rd)\b))(?:\s+(?:onwards|(?:and|or)\s+(?:above|over|older)))?|(\d{2})(?:th|st|nd|rd)\s+birthday)|(?:from|on|after)\s+the\s+policy\s+(?:anniversary|renewal)\s+(?:(?:on\s+or\s+)?(?:after|following)\s+)(?:(?:the\s+)?(?:insured(?:\s+person)?['’]s\s+)?(?:age\s+(?:of\s+)?(\d{2})|(\d{2})(?:th|st|nd|rd)\s+birthday)))`;
 const FORMS = [{ re: new RegExp(String.raw`^${AGE},?\s+${ALL}\s+${SHARE}$`, "i"), age: 1, share: 5 }, { re: new RegExp(String.raw`^${ALL}\s+${SHARE},?\s+${AGE}$`, "i"), age: 4, share: 1 }];
+/** The same said of the reader or as a label: "If you are aged 70 or over, we pay 50% of the benefits shown", "Age 70 and
+ * above: 50% of all benefits" (TE2 on #1480). */
+const WHOLE = String.raw`(?:(?:all|every|each)\s+(?:of\s+the\s+)?|the\s+|your\s+)(?:benefits?|sums?\s+(?:insured|assured)|amounts?|limits?)(?:\s+(?:shown|stated|listed|printed|payable))?(?:\s+(?:above|below|here|in\s+(?:this|the)\s+(?:schedule|table)))?`;
+const OTHER_FORMS = [
+  new RegExp(String.raw`^if\s+(?:you|the\s+(?:insured(?:\s+person)?|life\s+(?:insured|assured)))\s+(?:are|is)\s+(?:aged?\s+)?(?<age>\d{2})\s+(?:or|and)\s+(?:over|above|older),?\s+we\s+(?:will\s+)?(?:only\s+)?pay\s+(?<share>\d{1,2})\s?(?:%|per\s?cent)\s+of\s+${WHOLE}$`, "i"),
+  new RegExp(String.raw`^(?:from\s+)?age[sd]?\s+(?<age>\d{2})\s+(?:or|and)\s+(?:over|above|older)\s*[:\u2013-]\s*(?<share>\d{1,2})\s?(?:%|per\s?cent)\s+of\s+${WHOLE}$`, "i"),
+];
 
 /** A heading that makes what stands under it one part's or one life's. */
 const PART_HEAD = /\b(?:riders?|optional|supplementary|add-?ons?|additional\s+benefits?|spouse|child(?:ren)?|dependa?nts?|employees?|plan\s+[a-z\d]\b|option\s+[a-z\d]\b|section\s+[a-z\d]+)\b/i;
 const HAS_MONEY = /(?:\p{Sc}|\b[A-Z]{3}\s?)\s?\d/u;
 /** Any other line that speaks of a reduction, or of what applies, may change the step. */
-const CHANGES_IT = /\breduc\w*|\bhalv\w*|\balready\b|\b(?:not|never|no\s+longer|only)\s+appl\w*|\bappl(?:y|ies)\s+(?:only|to)\b|\bin\s+full\b|\bunreduced\b/i;
+const CHANGES_IT = /\breduc\w*|\bhalv\w*|\balready\b|\b(?:not|never|no\s+longer|only)\s+appl\w*|\bappl(?:y|ies)\s+(?:only|to)\b|\bin\s+full\b|\bunreduced\b|\b(?:stays?|remains?)\s+(?:at|the\s+same|unchanged)\b/i;
+/** A line on another page that takes the step back, or part of it: "The age reduction does not apply to accidental death." Its
+ * premium or a claim's own reduction is not that. */
+const TAKES_BACK = (l: string) => /\breduc(?:ed|es?|tion)\b|\bhalv\w*/i.test(l) && /\b(?:not|never|no\s+longer|only|except\w*|unless|waived?|removed)\b/i.test(l) && /\bage\b|\bbenefits?\b|\bsums?\b|\bdeath\b|\bthis\s+reduction\b/i.test(l) && !/\bpremiums?\b|\bclaims?\b/i.test(l);
+export const takesStepBack = (page: string | null | undefined): boolean => linesOf(page).some(TAKES_BACK);
 const linesOf = (page: string | null | undefined) => String(page ?? "").normalize("NFKC").replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.;])\s+/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
 /** Whether a page with no step of its own says something that may change one printed elsewhere in the document. */
 export const mayChangeStep = (page: string | null | undefined): boolean => linesOf(page).some((l) => CHANGES_IT.test(l));
 
+/** Under a rider's, a section's or one life's heading it is that part's; what starts with "This" below it speaks of it. */
+const alone = (lines: readonly string[], i: number) => !lines.slice(0, i).some((l) => PART_HEAD.test(l) && !HAS_MONEY.test(l)) && !/^(?:this|these|those|that|it|they|\()/i.test(lines[i + 1] ?? "");
 /** The one step the page prints, or null: with two ("50% from age 70", "25% from age 80") nothing is said. */
 export function ageStep(page: string | null | undefined): AgeStep | null {
   const found = new Map<string, AgeStep>();
@@ -34,15 +47,15 @@ export function ageStep(page: string | null | undefined): AgeStep | null {
   for (const [i, words] of lines.entries()) {
     const s = words.replace(/[.;]+$/, "");
     let hit = false;
+    const other = OTHER_FORMS.map((re) => re.exec(s)?.groups).find(Boolean);
+    if (other && Number(other.share) > 0) { if (!alone(lines, i)) return null; found.set(`${Number(other.age)}|${Number(other.share)}`, { age: Number(other.age), percent: Number(other.share), words: s + "." }); continue; }
     for (const f of FORMS) {
       const m = f.re.exec(s);
       if (!m) continue;
       const on = m[f.age] ? (/\bafter\s+(?:the\s+)?age\b/i.test(s) ? String(Number(m[f.age]) + 1) : m[f.age]) : m[f.age + 1], later = m[f.age + 2] ?? m[f.age + 3];
       const age = on ? Number(on) : Number(later) + 1, percent = m[f.share] ? Number(m[f.share]) : m[f.share + 1] ? 100 - Number(m[f.share + 1]) : 50;
       if (percent > 0 && percent < 100) {
-        // Under a rider's, a section's or one life's heading it is that part's; what starts with "This" below it speaks of it.
-        if (lines.slice(0, i).some((l) => PART_HEAD.test(l) && !HAS_MONEY.test(l))) return null;
-        if (/^(?:this|these|those|that|it|they|\()/i.test(lines[i + 1] ?? "")) return null;
+        if (!alone(lines, i)) return null;
         found.set(`${age}|${percent}`, { age, percent, words: s + "." }); hit = true;
       }
       break;
