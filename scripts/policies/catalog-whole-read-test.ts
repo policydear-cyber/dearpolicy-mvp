@@ -154,6 +154,10 @@ async function main() {
     assert.equal(coerceExtraction({ benefits }).benefits.length, 24);
     const conditions = Array.from({ length: 24 }, (_, i) => ({ kind: "exclusion", quote: `We do not pay for cause ${i}`, appliesToEvents: ["any"] }));
     assert.equal(coerceConditions({ conditions }).conditions.length, 24);
+    // A runaway reply that repeats itself counts once, and one reading never gives more than its bound.
+    assert.equal(coerceConditions({ conditions: Array(200).fill(conditions[0]) }).conditions.length, 1);
+    assert.equal(coerceExtraction({ benefits: Array(200).fill(benefits[0]) }).benefits.length, 1);
+    assert.equal(coerceConditions({ conditions: Array.from({ length: 200 }, (_, i) => ({ ...conditions[0], quote: `Cause ${i}` })) }).conditions.length, 60);
   });
   await test("P8 a benefit is not lost for a field left out, a fourth condition or a long one", async () => {
     const { coerceExtraction } = await import("@/lib/policies/catalog-builder");

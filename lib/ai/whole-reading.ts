@@ -57,3 +57,8 @@ export function pageParts(pageText:string,most=PAGE_PART_CHARS,overlap=PAGE_PART
 /** The most benefits, or conditions, kept from one reading of a page. They were 8 and 10: a full page of benefits or a list of
  * exclusions prints more, and the rest of the reply was dropped without a word. */
 export const PAGE_ITEMS=60;
+/** The items kept from one reading: each once (a runaway reply repeats itself), and no more than PAGE_ITEMS. */
+export function pageItems<T>(items:T[]):T[]{
+  const seen=new Set<string>();
+  return items.filter(item=>{const key=JSON.stringify(item);return !seen.has(key)&&!!seen.add(key);}).slice(0,PAGE_ITEMS);
+}

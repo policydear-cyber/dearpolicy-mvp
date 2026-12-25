@@ -10,7 +10,7 @@ import { FIGURE_END, NO_SCALE_AFTER, PRINTED_FIGURE, SCALE_WORD, groupsInLakhs, 
 import { CURRENCY_MARKER,benefitRowsFromText,costSharingRowsFromText } from "@/lib/documents/layout";
 import { deterministicConditions } from "@/lib/policies/condition-catalog";
 import { quotedOnlyInExamples } from "@/lib/documents/in-example";
-import { PAGE_ITEMS,pageParts } from "@/lib/ai/whole-reading";
+import { PAGE_ITEMS,pageItems,pageParts } from "@/lib/ai/whole-reading";
 import { modelRowWithoutRule } from "./model-row-shape";
 import { basisForRow,dailyLimitsFrom,expenseFactKey,parseBenefitValue,percentageBases,statedCurrencyCode,treatmentSubLimit } from "./benefit-rows";
 import { pageProductScopes } from "./inventory";
@@ -96,14 +96,14 @@ const CatalogExtractionSchema=z.object({
 export function coerceExtraction(raw:unknown){
   const source=(raw&&typeof raw==="object"&&!Array.isArray(raw)?raw:{}) as Record<string,unknown>;
   const list=Array.isArray(source.benefits)?source.benefits:source.benefits?[source.benefits]:[];
-  return {benefits:list.map(entry=>{
+  return {benefits:pageItems(list.map(entry=>{
     const benefit=(entry&&typeof entry==="object"?entry:{}) as Record<string,unknown>;
     // A field the reply left out is one the page does not state: the benefit is kept, never dropped for it.
     return {currency:null,factKey:null,formulaValue:null,offsetDays:null,maximumDays:null,...benefit,
       conditions:Array.isArray(benefit.conditions)?benefit.conditions.map(String)
         :typeof benefit.conditions==="string"&&benefit.conditions.trim()?[benefit.conditions]:[],
       formulaKind:typeof benefit.formulaKind==="string"?benefit.formulaKind:"none"};
-  }).filter(benefit=>CatalogExtractionSchema.shape.benefits.element.safeParse(benefit).success).slice(0,PAGE_ITEMS)};
+  }).filter(benefit=>CatalogExtractionSchema.shape.benefits.element.safeParse(benefit).success))};
 }
 /** Exported for the prompt-safety regressions. */
 export const CATALOG_SYSTEM_PROMPT_FOR_TESTS=()=>SYSTEM;
