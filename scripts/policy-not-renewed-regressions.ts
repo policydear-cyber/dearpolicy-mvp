@@ -301,6 +301,14 @@ async function main() {
               assert.match(note, /leaves out Bluewater Family PA, policy BW[- ]3003: the insurer's letter says it has ended/i, `${name} ${number}: ${note}`);
             } finally { await pool.query(`DELETE FROM premium_records WHERE id=$1`, [(again.rows[0] as { id: string }).id]); }
           }
+          // Another product in the same ended file, with no number read, never takes this policy's number (Critic).
+          const trip = await pool.query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,period_start)
+            VALUES($1,$2,$3,'Bluewater General','Bluewater Travel',NULL,60,'SGD','annual','2025-10-01'),($1,NULL,$3,'Bluewater General','Bluewater Travel','BT-9999',70,'SGD','annual','2025-11-01') RETURNING id`, [A, johnPa, john]);
+          try {
+            const note = (await summarisePremiums(A, { id: john, display_name: "John Doe", preferred_name: null, relationship: "spouse" }, undefined, {})).note ?? "";
+            assert.match(note, /Bluewater Family PA, policy BW-3003/, note);
+            assert.doesNotMatch(note, /Bluewater Travel, policy/, note);
+          } finally { await pool.query(`DELETE FROM premium_records WHERE id=ANY($1::uuid[])`, [(trip.rows as { id: string }[]).map((x) => x.id)]); }
           // His ended policy whose premium is filed under Jane, the payer, goes by the same rule.
           await pool.query(`UPDATE premium_records SET family_member_id=$2 WHERE id=$1`, [(rec.rows[0] as { id: string }).id, jane]);
           const shared = (await summarisePremiums(A, { id: john, display_name: "John Doe", preferred_name: null, relationship: "spouse" }, undefined, {})).note ?? "";

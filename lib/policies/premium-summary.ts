@@ -1186,7 +1186,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   ].filter((e) => e.name);
   const endedOnes = endedRead.map((e) => {
     if (normalizedIdentifier(e.number)) return { ...e, id: normalizedIdentifier(e.number) };
-    const rest = endedRead.filter((o) => normalizedIdentifier(o.number) && o.docs.some((d) => !!d && e.docs.includes(d)));
+    const rest = endedRead.filter((o) => normalizedIdentifier(o.number) && nameKey(o.name) === nameKey(e.name) && o.docs.some((d) => !!d && e.docs.includes(d)));
     const one = new Set(rest.map((o) => normalizedIdentifier(o.number))).size === 1 ? rest[0].number : null;
     return { ...e, number: one, id: normalizedIdentifier(one) };
     // One of a file of several numbered policies that gives no number itself says nothing more than they do.
