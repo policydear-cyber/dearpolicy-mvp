@@ -48,7 +48,8 @@ export function maturityNoticeOf(pages: { page: number; text: string }[]): Matur
   return { ...found[0], payout: all.length <= 8 ? all : [] };
 }
 
-export type MaturityNoticeDoc = MaturityNotice & { id: string; product_name: string | null; insurer: string | null; policy_number: string | null };
+export type MaturityNoticeDoc = MaturityNotice & { id: string; product_name: string | null; insurer: string | null; policy_number: string | null;
+  /** The day the notice prints as its own, when it prints one. */ day?: number | null };
 
 /** A notice's maturity date (ISO) is today or later (`today` in whole days since 1970): a date that has passed is a
  * maturity already paid, and Life stages never lists it as coming (TE2 on PR 1349). */
@@ -66,7 +67,7 @@ export async function maturityNoticesFor(accountId: string, familyMemberId: stri
     // The same number on another insurer's policy is another policy.
     if (!maybeSameInsurer(d.insurer, d.policy_name_insurer)) return [];
     const n = maturityNoticeOf(d.pages);
-    return n && stillComing(n.on, today) ? [{ id: d.id, product_name: d.product_name, insurer: d.insurer, policy_number: d.policy_number, ...n }] : [];
+    return n && stillComing(n.on, today) ? [{ id: d.id, product_name: d.product_name, insurer: d.insurer, policy_number: d.policy_number, day: d.day, ...n }] : [];
   });
 }
 
@@ -74,16 +75,25 @@ type Maturing = { key: string; insurer: string | null; on: string; numbers: read
 /** Where each notice is said: with the policy it is about, when that policy is listed and matures on the same day (its own
  * payout lines were dropped there, so only the schedule's older figure was left), else on its own. A notice for a day some
  * listed policy matures on, with no number on one side to tell them apart, is not said a second time. Pure. */
-export function placeMaturityNotices<N extends Pick<MaturityNoticeDoc, "on" | "payout" | "policy_number" | "insurer">>(notices: readonly N[], policies: readonly Maturing[]): { withPolicy: Map<string, string[]>; alone: N[] } {
-  const withPolicy = new Map<string, string[]>(), alone: N[] = [];
+export function placeMaturityNotices<N extends Pick<MaturityNoticeDoc, "on" | "payout" | "policy_number" | "insurer" | "day">>(notices: readonly N[], policies: readonly Maturing[]): { withPolicy: Map<string, string[]>; alone: N[] } {
+  const alone: N[] = [], about = new Map<string, N[]>();
   const key = (x: string | null | undefined) => { const n = normalizedIdentifier(x); return n && n.length >= 5 ? n : null; };
   for (const n of notices) {
     const day = policies.filter((p) => p.on === n.on), number = key(n.policy_number);
     const own = number ? day.filter((p) => maybeSameInsurer(p.insurer, n.insurer) && p.numbers.some((x) => key(x) === number)) : [];
     if (own.length === 1) {
-      // Newest first: an older notice of the same policy never adds a second figure.
-      if (n.payout.length && !withPolicy.has(own[0].key)) withPolicy.set(own[0].key, n.payout);
+      about.set(own[0].key, [...(about.get(own[0].key) ?? []), n]);
     } else if (!day.length || (number && day.every((p) => p.numbers.some((x) => key(x))))) alone.push(n);
+  }
+  const withPolicy = new Map<string, string[]>();
+  for (const [policy, said] of about) {
+    // Two notices with other figures: the one printed last counts, never the one uploaded last. With a day missing, or both of
+    // one day, which stands is not known and neither figure is said.
+    const latest = Math.max(...said.map((n) => n.day ?? Infinity));
+    const last = said.filter((n) => (n.day ?? Infinity) === latest), dated = said.every((n) => n.day != null);
+    const same = (list: N[]) => new Set(list.map((n) => n.payout.join("\n"))).size === 1;
+    const payout = same(said) || (dated && same(last)) ? last[0].payout : [];
+    if (payout.length) withPolicy.set(policy, payout);
   }
   return { withPolicy, alone };
 }
