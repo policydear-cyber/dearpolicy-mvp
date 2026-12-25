@@ -69,3 +69,10 @@ export function withSetPasswordPass<T extends NextResponse>(response: T, destina
   });
   return response;
 }
+
+/** The pass ends with the sign-in it was issued in: signing out, or signing in with a password, removes one that was
+ * never used (Test engineer, PR 1379: an unused pass outlived a sign-out and a normal sign-in for up to an hour). */
+export function withoutSetPasswordPass<T extends NextResponse>(response: T): T {
+  response.cookies.delete(SET_PASSWORD_PASS_COOKIE);
+  return response;
+}
