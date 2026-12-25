@@ -5,6 +5,7 @@ import { ageWords } from "@/lib/family/age-words";
 import { removeLinkedWarning, type LinkedDocument } from "@/lib/family/remove-linked";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useTypedEarly } from "@/components/use-typed-early";
 import { customerMessage } from "@/components/customer-text";
 import { AccountTabs } from "@/components/account-tabs";
 import { Icon } from "@/components/icons";
@@ -70,6 +71,7 @@ export default function FamilyPage() {
   const [dob, setDob] = useState("");
   const [preferred, setPreferred] = useState("");
   const [sex, setSex] = useState("");
+  useTypedEarly({ "fm-new-name": setName, "fm-new-relationship": setRelationship, "fm-new-dob": setDob, "fm-new-preferred": setPreferred });
   /** Add was pressed with a field empty: each empty field now says "Required" (until it is filled). */
   const [newTried, setNewTried] = useState(false);
   /** Save was pressed on these people with a detail empty: each empty field now says "Required". */
