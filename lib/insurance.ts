@@ -49,6 +49,21 @@ export function isPolicyOwnKind(category: string, policyType: string | null | un
   return !!policyType && UNLISTED_PLAN_KINDS.some((kind) => kind.test(category) && kind.test(policyType));
 }
 
+/** Home's tile for a whole policy of one kind, by the type its document gives it: "Travel", "Annual travel insurance",
+ * "Private motor car", "Home contents". A travel or car policy whose lines are named only by its benefits ("Overseas medical
+ * expenses", "Own damage") was carded under one of them while Travel stood under the gaps (TE2 rounds 163 and 164 #2). Only
+ * a type that is nothing but that kind: "Travel and Personal Accident" or "Travel agent liability" gives none. */
+const PLAN_WORD = String.raw`(?:insurance|assurance|policy|plan|cover(?:age)?|protection)`;
+const PLAN_TILES: [RegExp, string][] = [
+  [new RegExp(String.raw`^(?:(?:annual|single[- ]trip|multi[- ]trip|family|individual|personal|group|overseas|international)\s+)*travel(?:\s+(?:annual|single[- ]trip|multi[- ]trip|${PLAN_WORD}))*$`, "i"), "Travel"],
+  [new RegExp(String.raw`^(?:(?:private|personal|comprehensive)\s+)*(?:motor|car|motor\s?cycle|automobile)(?:\s+(?:car|vehicle|cycle|${PLAN_WORD}))*$`, "i"), "Motor"],
+  [new RegExp(String.raw`^(?:home|household|homeowners?)(?:\s+(?:and\s+)?(?:contents?|${PLAN_WORD}))*$`, "i"), "Home"],
+];
+export function planTileOf(policyType: string | null | undefined): string | null {
+  const type = (policyType ?? "").replace(/\s+/g, " ").trim();
+  return PLAN_TILES.find(([re]) => re.test(type))?.[1] ?? null;
+}
+
 /** Letters that carry no separate accent mark to take off, written as documents print them without accents. */
 const PLAIN_LETTER: Record<string, string> = { "đ": "d", "ð": "d", "ø": "o", "ł": "l", "ß": "ss", "æ": "ae", "œ": "oe", "þ": "th", "ı": "i" };
 
