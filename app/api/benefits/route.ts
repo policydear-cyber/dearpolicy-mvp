@@ -252,7 +252,7 @@ export async function GET(request:NextRequest){
     const fallsRow=(row:Row,value:number|null)=>{const x=saysStartingSum(row.quote)?falls.find(f=>f.documentId===row.policy_id&&value!=null&&Math.abs(f.sum-value)<0.005&&normalizeCoverageCategory(row.benefit_name)===f.kind):null;return x?fallingRowWords(x.words):null;};
     // A benefit the document says starts later than the policy says so beside its amount (lib/policies/row-wait).
     const tableRowsAll=(await tableOnce.catch(()=>null))?.table.people.flatMap(p=>p.rows)??[];
-    const waits=(row:Row,conditions:string[],value:number|null)=>startsLaterWords(startsLater([...conditions,...tableConditions({documentId:row.policy_id,benefit:row.benefit_name,amount:value},tableRowsAll)]));
+    const waits=(row:Row,conditions:string[],value:number|null)=>startsLaterWords(startsLater([...conditions,...tableConditions({documentId:row.policy_id,benefit:row.benefit_name,amount:value,page:row.source_page,quote:row.quote},tableRowsAll)]));
     const partPaidRow=(row:Row,value:number|null)=>partPaid.find(x=>x.documentId===row.policy_id&&value!=null&&Math.abs(x.sum-value)<0.005&&normalizeCoverageCategory(row.benefit_name)===x.kind)??null;
     // An amount printed with no currency, said in the household's own as Coverage and Premiums say it. Shown only: the
     // stored rule still has none. A failed read leaves "currency not stated".

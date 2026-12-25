@@ -48,20 +48,39 @@ export function limitLeftOf(pages: { text: string }[]): { words: string[]; until
 /** An income claim paid at less than the policy's own benefit: "We will pay you S$3,200.00 a month ... This is 80% of your monthly
  * income benefit because you still earn part of your income." Coverage gave the schedule's S$4,000 a month and nothing else
  * (TE2 round 184). The schedule's sum stays; the letter is quoted whole. It says what is paid, as a fact, and that it is less. */
-const EACH = String.raw`(?:a|per|each|every)\s+(?:month|week)`, TO = DATE.replace("until", "to");
+const EACH = String.raw`(?:a|per|each|every)\s+(?:month|week)`;
 const INCOME = String.raw`(?:(?:full|usual|maximum)\s+)?(?:(?:monthly|weekly)\s+)?(?:(?:disability|income|disability\s+income|income\s+protection)\s+)?benefit`;
-const PAYS = new RegExp(String.raw`^(?:from\s+${PRINTED_DATE},?\s+)?we\s+(?:will\s+(?:now\s+)?(?:pay|continue\s+(?:to\s+pay|paying))|are\s+(?:now\s+)?paying|have\s+started\s+(?:to\s+pay|paying))\s+you\s+${MONEY}\s+${EACH}\b(?:[^.]|\.(?=\d))*?(?:\s(?:until|to)\s+${TO})?\s*[.]?$`, "iu");
+const PAYS = new RegExp(String.raw`^(?:from\s+${PRINTED_DATE},?\s+)?we\s+(?:will\s+(?:now\s+)?(?:pay|continue\s+(?:to\s+pay|paying))|are\s+(?:now\s+)?paying|have\s+started\s+(?:to\s+pay|paying))\s+you\s+${MONEY}\s+${EACH}\b(?:[^.]|\.(?=\d))*?\s*[.]?$`, "iu");
 const LESS = [
   String.raw`(?:this|it|that)\s+is\s+(?<share>\d{1,2}(?:\.\d+)?)\s?%\s+of\s+your\s+${INCOME}(?:\s+(?:because|as|since)\b[^.]*)?`,
   String.raw`(?:this|it|that)\s+is\s+(?:less|lower)\s+than\s+your\s+${INCOME}(?:\s+(?:because|as|since)\b[^.]*)?`,
   String.raw`(?:your|the)\s+${INCOME}\s+(?:is|has\s+been)\s+(?:now\s+)?reduced\s+(?:from\s+${MONEY}(?:\s+${EACH})?\s+)?to\s+${MONEY}(?:\s+${EACH})?(?:\s+(?:because|as|since)\b[^.]*)?`,
 ].map((s) => new RegExp(`^${s}[.]?$`, "iu"));
-const TAKEN_BACK = /\b(?:estimat\w*|pending|proposed|for\s+example|illustrat\w*|in\s+error|by\s+mistake|disregard|ignore|appeal\w*|riders?|declin\w*|no\s+longer|(?:have|has)\s+(?:stopped|ended))\b/iu;
+const TAKEN_BACK = /\b(?:estimat\w*|pending|proposed|for\s+example|illustrat\w*|in\s+error|by\s+mistake|disregard|ignore|appeal\w*|riders?|declin\w*|no\s+longer|once|subject\s+to|provided|(?:have|has)\s+(?:stopped|ended))\b|\byour\s+(?:wife|husband|spouse|partner|son|daughter|child|mother|father|parent)\b/iu;
+/** Payments made only if something is done first are not yet paid. */
+const ONLY_IF = /\b(?:if|unless|when|after\s+(?:you|we))\b/iu;
+/** The payments' own end. Said with a day, that day settles whether the letter still holds; said without one ("until you return to
+ * work", "for three months"), whether it does is not known. "or your payments will stop" is only what happens otherwise. */
+const ENDS = String.raw`(?:until|till|ends?|ending|ended|stop(?:s|ping|ped)?|last|final|ceases?|finish\w*|expires?|up\s+to|through)`;
+const ENDS_AT = new RegExp(String.raw`\b${ENDS}\b`, "iu"), ENDS_ON = new RegExp(String.raw`\b${ENDS}\b[^.]*?${PRINTED_DATE}`, "giu");
+const FOR_A_TIME = /\bfor\s+(?:(?:a|the)\s+)?(?:(?:maximum|period|total|next|first|further|another|up\s+to|of)\s+)*(?:an?|\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|eighteen|twenty[\s-]four)\s+(?:more\s+)?(?:days?|weeks?|months?|years?)\b/iu;
+const OTHERWISE = /,?\s+or\s+(?:we|your|the|these)\b[^.]*\bstop\b[^.]*[.]?$/iu;
+const PAYS_LESS = new RegExp(String.raw`\bwhich\s+is\s+\d{1,2}(?:\.\d+)?\s?%\s+of\s+your\s+${INCOME}(?=\s*(?:[.,]|$|\b(?:because|as|since|until|from)\b))`, "iu");
 export function incomePaidLessOf(pages: { text: string }[]): { words: string[]; until: number | null } | null {
   const body = letterBody(pages, 7);
-  if (!body || body.some((s) => TAKEN_BACK.test(s))) return null;
-  const pays = body.map((s) => PAYS.exec(s)).filter((m) => m != null);
-  return pays.length === 1 && body.some((s) => LESS.some((re) => re.test(s))) ? { words: body, until: dayOf(pays[0].groups?.to) } : null;
+  // The whole letter is looked at for words that take it back, also under the sign-off ("PS: Please disregard this letter.").
+  if (!body || body.some((s) => TAKEN_BACK.test(s)) || pages.some((p) => /\b(?:disregard|ignore|in\s+error|by\s+mistake)\b/iu.test(p.text))) return null;
+  const pays = body.filter((s) => PAYS.test(s));
+  if (pays.length !== 1 || ONLY_IF.test(pays[0]) || !(PAYS_LESS.test(pays[0]) || body.some((s) => LESS.some((re) => re.test(s))))) return null;
+  const ends: number[] = [];
+  for (const s of body.map((x) => x.replace(OTHERWISE, ""))) {
+    if (FOR_A_TIME.test(s)) return null;
+    if (!ENDS_AT.test(s)) continue;
+    const days = [...s.matchAll(ENDS_ON)].map((m) => dayOf(m[1]));
+    if (!days.length || days.some((d) => d == null)) return null;
+    ends.push(...days as number[]);
+  }
+  return { words: body, until: ends.length ? Math.min(...ends) : null };
 }
 
 type Cover = { coverKey: string; policyNumber: string | null; riderOf?: string | null; notInForce?: string | null; startDate: string | null; endDate: string | null; source: { documentId: string } };
