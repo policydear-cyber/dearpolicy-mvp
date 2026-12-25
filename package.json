@@ -739,6 +739,7 @@
     "benefit-table:document-lapse-test": "node --import tsx scripts/benefit-table/document-lapse-test.ts",
     "policies:printed-lapse-test": "tsx --test scripts/policies/printed-lapse-test.ts",
     "policies:patronymic-name-test": "node --import tsx scripts/policies/patronymic-name-test.ts",
+    "policies:generation-name-test": "node --import tsx scripts/policies/generation-name-test.ts",
     "family:initial-suggestion-test": "node --import tsx scripts/family/initial-suggestion-test.ts",
     "family:initial-suggestion-route-test": "node --import tsx scripts/family/initial-suggestion-route-test.ts",
     "policies:member-empty-documents-test": "tsx --test scripts/policies/member-empty-documents-test.ts",

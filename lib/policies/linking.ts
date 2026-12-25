@@ -96,7 +96,32 @@ export function swappedPatronymic(a: string, b: string): boolean {
   return crossed || swapped(pa, pb) || swapped(pb, pa);
 }
 
+/** The mark that tells a parent and child of one name apart ("John Smith Jr", "Smith Sr, John", "John Smith III"), and the
+ * name without it; null when there is none. Only after a name word and at the end of the name, before a comma or before
+ * something in brackets: "Junior Tan" and "Tan Junior Wei" are given names. */
+const GENERATION = /(?<=\p{L}[\p{M}.'\u2019]*[\s,(]+)(?:(jr|jnr|junior)|(sr|snr|senior)|(iii|ii|iv))(?![\p{L}\p{M}\p{N}'\u2019])\.?(?=\s*(?:$|[,();/]|\d))/iu;
+export function generationOf(name: string | null | undefined): { mark: string; without: string } | null {
+  const m = GENERATION.exec(name ?? "");
+  if (!m) return null;
+  return { mark: m[1] ? "jr" : m[2] ? "sr" : m[3].toLowerCase(), without: (name ?? "").replace(GENERATION, " ") };
+}
+/** "O'Brien" and "OBrien", "D'Souza" and "DSouza": the short word before an apostrophe written onto the one after it. */
+const apostropheClosed = (n: string) => n.replace(/(?<![\p{L}\p{M}])([odln])['\u2018\u2019`\u00b4]\s?(?=\p{L})/giu, "$1");
+
 function candidates<T extends FamilyCandidate>(name: string, family0: T[]): { members: T[]; exact: boolean } {
+  // "John Smith Jr" is not the profile "John Smith", who may be the father: it was linked to him as a partial match, and
+  // the son's cover showed under him. Unless a profile carries the printed name itself, only one with the same mark can
+  // be this person ("Jnr" and "Junior" are "Jr"); with none, the household is asked.
+  const generation = generationOf(name);
+  if (generation && !family0.some((member) => memberNames(member).some((n) => normalizePersonName(n) === normalizePersonName(name)))) {
+    const same = family0.flatMap((member) => {
+      const full = generationOf(member.display_name), short = generationOf(member.preferred_name) ?? generationOf(`${member.display_name} ${member.preferred_name ?? ""}`);
+      if (full?.mark !== generation.mark && short?.mark !== generation.mark) return [];
+      return [{ member, id: member.id, display_name: full?.without ?? member.display_name, preferred_name: null }];
+    });
+    const found = candidates(generation.without, same);
+    return { members: found.members.map((one) => one.member), exact: found.exact };
+  }
   // A household profile whose patronymic name has another given name than the printed one is never this person.
   // Nor is one whose name carries other accents on the same word ("Thư" is not "Thu" written with an accent of its own).
   // The name they go by counts too: someone who goes by "Hành" is not the "Hạnh" a document prints.
@@ -150,7 +175,10 @@ function candidates<T extends FamilyCandidate>(name: string, family0: T[]): { me
     const letters = (n: string) => [...n.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "")].sort().join("");
     const accented = (n: string) => letters(n) !== [...normalizePersonName(n).replace(/\s+/g, "")].sort().join("");
     const joined = family.filter((member) => sameWhenJoined(name, member.display_name) && !(accented(name) && accented(member.display_name) && letters(name) !== letters(member.display_name)));
-    return { members: joined, exact: false };
+    if (joined.length) return { members: joined, exact: false };
+    // Or the same name with and without its apostrophe ("O'Brien, Sean" for Sean OBrien).
+    const closed = apostropheClosed(name), closedFits = fitsIn(new Set(normalizePersonName(closed).split(" ")));
+    return { members: family.filter((member) => { const own = apostropheClosed(member.display_name); return (closed !== name) !== (own !== member.display_name) && closedFits(own); }), exact: false };
   }
   if (found.length !== 1) return { members: found, exact: exact.length > 0 };
   const only = found[0];

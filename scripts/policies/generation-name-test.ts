@@ -1,0 +1,54 @@
+/** A parent and child of one name, told apart only by "Jr", "Sr" or a numeral, are two people: "John Smith Jr" was linked to
+ * the household's "John Smith" and the son's cover showed under his father. And "O'Brien" is "OBrien". Made-up names; pure.
+ *   node --import tsx scripts/policies/generation-name-test.ts */
+import assert from "node:assert/strict";
+import { familyNameCandidates, findFamilyMatchWithKind, generationOf } from "@/lib/policies/linking";
+
+let pass = 0, fail = 0;
+const check = (label: string, fn: () => void) => { try { fn(); pass++; console.log(`PASS ${label}`); } catch (e) { fail++; console.log(`FAIL ${label}: ${(e as Error).message}`); } };
+type P = string | [string, string];
+const who = (name: string, ...family: P[]) => {
+  const m = findFamilyMatchWithKind(name, family.map((f, i) => ({ id: String(i), display_name: Array.isArray(f) ? f[0] : f, preferred_name: Array.isArray(f) ? f[1] : null })));
+  return m ? `${m.member.display_name}:${m.kind}` : null;
+};
+
+check("G1 a marked name is never the profile without the mark", () => {
+  for (const printed of ["John Smith Jr", "JOHN SMITH JR.", "John Smith, Jr.", "Smith Jr, John", "Mr John Smith Jnr", "John Smith Junior", "John Smith (Junior)", "John Smith Sr", "John Smith Senior", "John Smith II",
+    "John Smith III", "John Smith IV", "John Smith Jr (S****567A)", "Luis Garc\u00eda Jr", "John Smith Jr 12/03/1990"]) {
+    assert.equal(who(printed, "John Smith", "Ann Smith", "Luis Garc\u00eda"), null, printed);
+    assert.equal(familyNameCandidates(printed, [{ id: "a", display_name: "John Smith" }]).members.length, 0, printed);
+  }
+});
+check("G2 it is the profile with the same mark, however either is written", () => {
+  for (const printed of ["John Smith Jr", "JOHN SMITH JUNIOR", "Smith Jnr, John", "John Smith, Jr."]) for (const own of ["John Smith Jr", "John Smith Junior", "Smith Jr, John"])
+    assert.match(who(printed, "John Smith", own) ?? "", new RegExp(`^${own}:`), `${printed} for ${own}`);
+  assert.equal(who("John Smith Snr", "John Smith Senior", "John Smith Junior"), "John Smith Senior:exact");
+  assert.equal(who("John Michael Smith Jr", "John Smith", "John Smith Junior"), "John Smith Junior:partial");
+  assert.equal(who("John Smith Jr", ["John Smith", "Junior"]), "John Smith:exact", "the name they go by says it");
+  assert.equal(who("John Smith Jr", ["John Smith", "John Jr"]), "John Smith:exact");
+});
+check("G3 another mark is another person", () => {
+  assert.equal(who("John Smith Jr", "John Smith Sr"), null);
+  assert.equal(who("John Smith III", "John Smith Jr", "John Smith"), null);
+  assert.equal(who("Peter Smith Jr", "John Smith Jr"), null);
+});
+check("G4 a name with no mark is matched as before", () => {
+  assert.equal(who("John Smith", "John Smith", "John Smith Jr"), "John Smith:exact");
+  assert.equal(who("John Smith", "John Smith Jr"), null);
+  assert.equal(who("Mr John Michael Smith", "John Smith"), "John Smith:partial");
+});
+check("G5 a given name is no mark", () => {
+  assert.equal(who("Tan Junior", "Junior Tan"), "Junior Tan:exact");
+  assert.equal(who("Junior Tan Wei", "Junior Tan"), "Junior Tan:partial");
+  assert.equal(who("Tan Junior Wei", "Tan Wei"), "Tan Wei:partial");
+  assert.equal(who("Wei Tan Jr", "Junior Tan"), null);
+  for (const n of ["Junior", "Junior Tan", "Seniora Lopez", "Ivy Tan", "Tan Iv\u00e1n", "John Smith (Senior Engineer)", "", null]) assert.equal(generationOf(n), null, String(n));
+});
+check("A1 an apostrophe left out is the same name", () => {
+  for (const [printed, own] of [["O'Brien, Sean", "Sean OBrien"], ["SEAN O\u2019BRIEN", "Sean OBrien"], ["Sean OBrien", "Sean O'Brien"], ["O'BRIEN SEAN PATRICK", "Sean OBrien"], ["Ana Dsouza", "Ana D'Souza"]]) assert.equal(who(printed, own, "Mary Lim"), `${own}:partial`, printed);
+  assert.equal(who("Sean O'Brien", "Sean O'Brien", "Sean OBrien"), "Sean O'Brien:exact");
+  assert.equal(who("Sean O'Brien", "Mary OBrien"), null);
+  assert.equal(who("Sean O'Brien Jr", "Sean OBrien"), null);
+});
+console.log(`generation names: ${pass} passed, ${fail} failed`);
+if (fail) process.exit(1);
