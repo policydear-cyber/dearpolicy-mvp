@@ -49,5 +49,17 @@ test("withoutBlankFields takes out only blanks", () => {
 test("a schedule with one blank field beside a named person stays a schedule (TE2 on PR 1072)", () => {
   assert.equal(plausibleRole("personal_schedule", "Policy Schedule\nCertificate number: TK-55812\nPerson Covered: Ines Varga  Nominee: ________"), "personal_schedule");
 });
+test("a quotation or an insurance proposal keeps its kind (TE2 round 160)", () => {
+  const kind = (text: string, role = "policy_illustration" as Parameters<typeof plausibleRole>[0], products: string[] = []) => plausibleRole(role, text, [{ pageNumber: 1, text }], products);
+  const rest = "\nTern General (fictitious)\nTern Hospital Select\nPrepared for: Priscilla Ng\nHospital room and board: S$300 a day";
+  for (const title of ["Quotation", "QUOTE", "Your personalised quote", "Insurance Proposal", "Quote and Summary of Cover", "Travel insurance quotation", "Motor Insurance Quote Summary", "Benefit Illustration"]) assert.equal(kind(title + rest), "policy_illustration", title);
+  for (const said of ["This is a quotation, not a policy. No cover is in force.", "This quote is not a contract of insurance.", "This is only a proposal and not an insurance policy."]) assert.equal(kind("Tern Hospital Select" + rest + "\n" + said), "policy_illustration", said);
+  // Never from a field or a sentence that only mentions one, a title of another kind, or a person's policy with its number.
+  for (const other of ["Tern Hospital Select\nQuotation no.: Q-1234", "Thank you for asking us for a quote", "Marriage Proposal", "Quote your membership number when you call"]) assert.equal(kind(other + rest), null, other);
+  assert.equal(kind("Policy Schedule\nQuotation" + rest), null, "the title names a schedule");
+  assert.equal(kind("Quotation\nPolicyholder: Priscilla Ng\nPolicy number: TG-5512\nPremium S$40 monthly"), null, "a person's own numbered policy");
+  const schedule = "Policy Schedule\nPolicyholder: Priscilla Ng\nPolicy number: TG-5512\nThis replaces your quotation Q-12.\nSum assured S$100,000";
+  assert.equal(kind(schedule, "personal_schedule"), "personal_schedule");
+});
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`reference roles kept: ${passed} passed`);
