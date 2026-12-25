@@ -55,8 +55,15 @@ export function reinstatementGap(sentence: string): ReinstatementGap | null {
   return { what: /^[A-Z][a-z]/.test(what) ? what[0].toLowerCase() + what.slice(1) : what, from, to };
 }
 
-export type GapDocument = { policy_number: string | null; gap_sentences?: string[] | null };
+export type GapDocument = { policy_number: string | null; gap_sentences?: string[] | null; document_role?: string | null; /** The people the document is linked to. */ linked?: string[] | null };
 export const numberKey = (n: string | null | undefined) => (n ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** The papers that speak to this person: linked to them, or linked to no one with a number no one else's paper carries. A
+ * group's number is shared, and one member's reinstatement letter says nothing of another's cover (Critic on #1478). */
+export function gapDocumentsFor<T extends GapDocument>(documents: readonly T[], memberId: string): T[] {
+  const others = new Set(documents.filter((d) => (d.linked ?? []).some((m) => m !== memberId)).map((d) => numberKey(d.policy_number)));
+  return documents.filter((d) => (d.linked ?? []).includes(memberId) || (!(d.linked ?? []).length && !others.has(numberKey(d.policy_number))));
+}
 
 /** The tile's line: the window one of its policies' reinstatement prints as not covered. Named by the policy when the tile
  * holds more than one policy number and the name is known; null when the windows differ or nothing is printed. */
@@ -87,7 +94,7 @@ export function gapTileNote(tileNumbers: readonly (string | null | undefined)[],
  * about a policy the same document says was reinstated; a day it names as "that date" is the one printed reinstatement
  * date. A cover it names must be the tile's own. Anything else says nothing. Pure. */
 const PRINTED_DATE = String.raw`(?:\d{1,2}(?:st|nd|rd|th)?[ /.-](?:\d{1,2}|[A-Za-z]{3,9}\.?)[ /.-]\d{4}|\d{4}-\d{2}-\d{2})`;
-const BACK_ON = new RegExp(String.raw`\b(?:your|the|this)\s+(?:policy|plan|cover(?:age)?)\b[^.;]{0,60}?\b(?:has\s+been|was|is)\s+(?:now\s+)?reinstated\s+(?:on|from|with\s+effect\s+from|effective(?:\s+from)?)\s+(${PRINTED_DATE})\s*$`, "i");
+const BACK_ON = new RegExp(String.raw`\b(?:your|the|this)\s+(?:policy|plan|cover(?:age)?)(?:\s+(?:number\s+|no\.?\s*)?(?=[\w/-]*\d)[\w/-]+)?\s+(?:lapsed\s+on\s+${PRINTED_DATE}\s+and\s+)?(?:has\s+been|was|is)\s+(?:now\s+)?reinstated\s+(?:on|from|with\s+effect\s+from|effective(?:\s+from)?)\s+(${PRINTED_DATE})\s*$`, "i");
 const NOT_A_FACT = /\b(?:if|when|once|unless|until|should|would|may|might|can|will\s+be\s+reinstated|not|your\s+other|another|riders?)\b/i;
 const LENGTH = String.raw`(\d{1,3})[\s-](days?|months?)`;
 const FROM = String.raw`(?:\s+(?:from|after|on)\s+(?:(that\s+date|the\s+(?:date\s+of\s+reinstatement|reinstatement\s+date))|(${PRINTED_DATE})))`;
@@ -98,13 +105,23 @@ const WAITS: { re: RegExp; length: number; cover: number; that: number; date: nu
   { re: new RegExp(String.raw`^a\s+new\s+${LENGTH}\s+waiting\s+period\s+(?:applies|will\s+apply|starts|begins|will\s+start)${FOR}${FROM}$`, "i"), length: 1, cover: 3, that: 4, date: 5 },
   { re: new RegExp(String.raw`^(?:the|your)\s+waiting\s+period\s+of\s+${LENGTH}${FOR}\s+(?:will\s+)?(?:starts?|begins?|appl(?:y|ies))\s+again${FROM}$`, "i"), length: 1, cover: 3, that: 4, date: 5 },
 ];
+/** Any other word of a waiting period or the reinstatement ("We have waived this waiting period.", "The reinstatement was
+ * cancelled.") may change what the note says, so with one, nothing is said (Critic on #1478). A lapse letter's offer to
+ * apply for reinstatement, a title and a thank-you change nothing. */
+const SPEAKS = /\bwaiting\s+period|\bre-?instat/i;
+const NO_CHANGE = /^(?:(?:you|the\s+policyholder)\s+(?:may|can)\s+(?:apply|ask|request)\s+(?:to\s+(?:have\s+)?|for\s+)?(?:reinstate(?:ment)?|it\s+reinstated|your\s+policy\s+reinstated)(?:\s+(?:it|of\s+(?:it|your\s+policy)|(?:this|the|your)\s+policy))?(?:\s+(?:within|before|by)\s+[\w\s/-]{2,40})?|(?:notice\s+of\s+|confirmation\s+of\s+)?reinstatement(?:\s+(?:of\s+(?:your\s+)?policy|notice|letter|confirmation))?|(?:thank\s+you\s+for|we\s+have\s+(?:received|accepted|approved))\s+your\s+(?:reinstatement\s+(?:application|request|payment)|(?:application|request)\s+(?:for\s+reinstatement|to\s+reinstate\s+(?:it|your\s+policy))))$/i;
+const plain = (sentences: readonly string[]) => sentences.map((s) => String(s ?? "").replace(/\s+/g, " ").trim().replace(/[.!]+$/, "")).filter(Boolean);
+const factOf = (s: string) => { const m = BACK_ON.exec(s); return m && !NOT_A_FACT.test(m[0]) && !NOT_A_FACT.test(s.slice(Math.max(0, m.index - 40), m.index)) ? m : null; };
+/** A document says something of a waiting period or the reinstatement that isn't one of the shapes read here. */
+export const saysMore = (sentences: readonly string[]): boolean => plain(sentences).some((s) => SPEAKS.test(s) && !factOf(s) && !WAITS.some((w) => w.re.test(s)) && !NO_CHANGE.test(s.replace(/^.*\bdear\b[^,]{0,60},\s*/i, "")));
 const cleanDate = (d: string) => dayOf(d.replace(/(\d)(?:st|nd|rd|th)/, "$1"));
 
 /** The waiting period one document of a reinstated policy starts again, or null. */
 export function reinstatementWait(sentences: readonly string[]): { days: string; from: number; until: number; cover: string | null } | null {
-  const flat = sentences.map((s) => String(s ?? "").replace(/\s+/g, " ").trim().replace(/[.!]+$/, "")).filter(Boolean);
+  const flat = plain(sentences);
+  if (saysMore(sentences)) return null;
   // A page's first sentence carries the letterhead before it; the reinstatement stands at its end.
-  const back = new Set(flat.flatMap((s) => { const m = BACK_ON.exec(s); return m && !NOT_A_FACT.test(m[0]) && !NOT_A_FACT.test(s.slice(Math.max(0, m.index - 40), m.index)) ? [cleanDate(m[1])] : []; }));
+  const back = new Set(flat.flatMap((s) => { const m = factOf(s); return m ? [cleanDate(m[1])] : []; }));
   if (back.size !== 1 || [...back][0] == null) return null;
   const found = new Map<string, { days: string; from: number; until: number; cover: string | null }>();
   for (const s of flat) for (const w of WAITS) {
@@ -120,6 +137,7 @@ export function reinstatementWait(sentences: readonly string[]): { days: string;
   return found.size === 1 ? [...found.values()][0] : null;
 }
 
+const LETTERS = new Set(["other", "insurer_letter", "endorsement"]);
 /** The tile's line: "New waiting period of 90 days from 15 Oct 2026", while it runs. */
 export function waitTileNote(category: string, tileNumbers: readonly (string | null | undefined)[], documents: readonly GapDocument[], today: number, nameOf: (number: string) => string | null | undefined): string | null {
   const keys = [...new Set(tileNumbers.map(numberKey).filter((k) => k.length >= 4))];
@@ -128,7 +146,8 @@ export function waitTileNote(category: string, tileNumbers: readonly (string | n
     const k = numberKey(d.policy_number);
     if (!keys.includes(k)) continue;
     const w = reinstatementWait(d.gap_sentences ?? []);
-    if (!w || w.until < today || (w.cover && normalizeCoverageCategory(w.cover) !== category)) continue;
+    if (!w || documents.some((o) => o !== d && numberKey(o.policy_number) === k && LETTERS.has(o.document_role ?? "") && saysMore(o.gap_sentences ?? []))) continue;
+    if (w.until < today || (w.cover && normalizeCoverageCategory(w.cover) !== category)) continue;
     const line = `New waiting period of ${w.days} from ${dayText(w.from)}`;
     if (hits.has(k) && hits.get(k) !== line) return null;
     hits.set(k, line);
