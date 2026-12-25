@@ -2607,7 +2607,7 @@ function unsaidTerms(pageText: string, found: Found, value: number, said: string
     const isSum = (i: number) => i > 0 && !TERM_COLUMN.test(heads[i] ?? "") && (moneyFiguresIn(cells[i]).length > 0 || /^\W*\d[\d,]*(?:\.\d+)?\W*$/.test(cells[i].trim()));
     const several = cells.some((_, i) => i !== own && isSum(i));
     for (const [i, cell] of cells.entries()) {
-      if (i === own) { terms.push(CHANGED_BEFORE.test(cell.slice(0, at - starts[i])) || /^\s*(?:to|-|\u2013|\u2014)\s*(?:[A-Z]{0,3}\$|RM|[A-Z]{3})\s?\d/.test(cell.slice(end - starts[i])) ? tidy(cell) : cell.slice(end - starts[i]).replace(/^\s*\/\s?(?=[a-z])/i, "per ").replace(/^[\s,;:.\u2013\u2014-]+|[\s,;:\u2013\u2014-]+$/g, "").replace(/^\((.*)\)$/, "$1").replace(/\s+/g, " ").trim()); continue; }
+      if (i === own) { terms.push(CHANGED_BEFORE.test(cell.slice(0, at - starts[i])) || /^\s*(?:to|-|\u2013|\u2014)\s*(?:[A-Z]{0,3}\$|RM|[A-Z]{3})\s?\d/.test(cell.slice(end - starts[i])) ? tidy(cell) : cell.slice(end - starts[i]).replace(/^\s*\/\s?(?=[a-z])/i, "per ").replace(/^[\s,;:.\u2013\u2014-]+|[\s,;:\u2013\u2014-]+$/g, "").replace(/^\((.*)\)$/, "$1").replace(/^([^(]*)\)$/, "$1").replace(/\s+/g, " ").trim()); continue; }
       // "Dental rider (declined)", "Surgery (per year)": what its own label puts in brackets.
       if (i === 0) terms.push(...[...cell.matchAll(/\(([^()]*)\)/g)].map((m) => tidy(m[1])));
       const head = heads[i] ?? "", termColumn = TERM_COLUMN.test(head);
