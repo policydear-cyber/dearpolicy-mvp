@@ -121,7 +121,7 @@ export type NoticeAbout = Omit<LapseWarningDoc, keyof LapseWarning> & { pages: {
 
 /** The person's own notices of these roles (linked to them, or carrying the number of a current document of theirs), with
  * their first three pages: notices are short. `pattern` keeps only those whose pages print it. */
-export async function noticesAbout(accountId: string, familyMemberId: string, roles: string[], pattern: string | null): Promise<NoticeAbout[]> {
+export async function noticesAbout(accountId: string, familyMemberId: string, roles: string[], pattern: string | null, most = 12): Promise<NoticeAbout[]> {
   const docs = await query<Omit<LapseWarningDoc, keyof LapseWarning | "policy_name" | "policy_name_insurer"> & { named_paper: { name: string | null; insurer: string | null } | null }>(
     `SELECT p.id::text AS id,p.product_name,p.original_filename,p.insurer,p.policy_number,
             -- The policy itself, as the person's own schedule or certificate of that number names it (not another letter).
@@ -142,7 +142,7 @@ export async function noticesAbout(accountId: string, familyMemberId: string, ro
                 WHERE own.account_id=p.account_id AND own.id<>p.id AND ${activePredicate("own")} AND own.superseded_at IS NULL AND opm.family_member_id=$2 AND opm.source<>'scheme_reference_match'
                   AND regexp_replace(lower(coalesce(own.policy_number,'')),'[^a-z0-9]','','g')=regexp_replace(lower(coalesce(p.policy_number,'')),'[^a-z0-9]','','g'))))
         AND EXISTS(SELECT 1 FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id AND pg.page_number<=3 AND ($4::text IS NULL OR pg.text ~* $4))
-      ORDER BY p.created_at DESC LIMIT 12`, [accountId, familyMemberId, roles, pattern]);
+      ORDER BY p.created_at DESC LIMIT $5`, [accountId, familyMemberId, roles, pattern, most]);
   if (!docs.rows.length) return [];
   const pages = await query<{ policy_id: string; page_number: number; text: string }>(
     `SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) AND page_number<=3 ORDER BY page_number`,

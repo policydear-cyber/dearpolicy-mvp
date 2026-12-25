@@ -381,6 +381,7 @@
     "policies:lifetime-term-test": "node --import tsx scripts/policies/lifetime-term-test.ts",
     "coverage:not-started-test": "node --import tsx scripts/coverage/not-started-test.ts",
     "coverage:payout-day-pages-test": "node --import tsx scripts/coverage/payout-day-pages-test.ts",
+    "coverage:unread-pages-test": "node --import tsx scripts/coverage/unread-pages-test.ts",
     "policies:not-renewed-test": "node --import tsx scripts/policy-not-renewed-regressions.ts",
     "policies:printed-ended-test": "node --import tsx scripts/policies/printed-ended-test.ts",
     "policies:renewal-pay-by-test": "node --import tsx scripts/policies/renewal-pay-by-test.ts",
