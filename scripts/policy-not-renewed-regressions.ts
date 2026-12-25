@@ -283,6 +283,16 @@ async function main() {
         assert.equal(s.annual, 0, JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
         // ... and say why, as they do for a surrendered policy (TE2 round 151).
         assert.match(s.note ?? "", /Bluewater Family PA[^.]*the insurer's letter says it has ended/, JSON.stringify(s.note));
+        assert.doesNotMatch(s.note ?? "", /BW-3003/, "no number while the name is on one policy only");
+        // Another policy of his with the same name still counted: the ended one is said with its number (TE2 round 153 #1).
+        const twin = async (number: string) => pool.query(`INSERT INTO premium_records(account_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,period_start)
+          VALUES($1,$2,'Bluewater General','Bluewater family PA',$3,168,'SGD','annual','2025-11-01') RETURNING id`, [A, john, number]);
+        const other = await twin("BW-7777");
+        try {
+          const two = await summarisePremiums(A, { id: john, display_name: "John Doe", preferred_name: null, relationship: "spouse" }, undefined, {});
+          assert.equal(two.annual, 168);
+          assert.match(two.note ?? "", /leaves out Bluewater Family PA, policy BW-3003: the insurer's letter says it has ended/, JSON.stringify(two.note));
+        } finally { await pool.query(`DELETE FROM premium_records WHERE id=$1`, [(other.rows[0] as { id: string }).id]); }
       } finally { await pool.query(`DELETE FROM premium_records WHERE id=$1`, [(rec.rows[0] as { id: string }).id]); }
       // Jane's policies are unchanged by John's letter.
       assert.equal(byName((await dates(A, jane)).policies, "Bluewater Term Life")?.state, "until");
