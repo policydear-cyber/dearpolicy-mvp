@@ -58,6 +58,9 @@ test("a quotation or an insurance proposal keeps its kind (TE2 round 160)", () =
   for (const other of ["Tern Hospital Select\nQuotation no.: Q-1234", "Thank you for asking us for a quote", "Marriage Proposal", "Quote your membership number when you call"]) assert.equal(kind(other + rest), null, other);
   assert.equal(kind("Policy Schedule\nQuotation" + rest), null, "the title names a schedule");
   assert.equal(kind("Quotation\nPolicyholder: Priscilla Ng\nPolicy number: TG-5512\nPremium S$40 monthly"), null, "a person's own numbered policy");
+  for (const title of ["Renewal Quotation", "Your quote at a glance", "Personalised Quote for Priscilla Ng", "QUOTATION FOR HOSPITAL CASH", "Travel Insurance Quotation for Mr. Ben O'Hara"]) assert.equal(kind(title + rest), "policy_illustration", title);
+  for (const other of ["Quote for your policy is ready", "Quotation for Priscilla is attached", "Thank you for your quote for Hospital Cash", "Price per Quote for Members"]) assert.equal(kind(other + rest), null, other);
+  assert.equal(kind("Renewal Quotation\nPolicyholder: Priscilla Ng\nPolicy number: TG-5512\nPremium S$40 monthly"), null, "a renewal of her own numbered policy");
   const schedule = "Policy Schedule\nPolicyholder: Priscilla Ng\nPolicy number: TG-5512\nThis replaces your quotation Q-12.\nSum assured S$100,000";
   assert.equal(kind(schedule, "personal_schedule"), "personal_schedule");
 });
