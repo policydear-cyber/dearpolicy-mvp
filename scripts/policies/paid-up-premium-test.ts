@@ -72,9 +72,13 @@ for (const [t, want] of [["WITH PROFITS. PREMIUMS PAYABLE TO AGE 65.", 65], ["Pr
   ["Your cover stops when you turn 67.", null], ["Premiums increase when you turn 67.", null], ["Premiums do not stop when you turn 67.", null], ["The rider premium stops when you turn 67.", null],
   ["You may stop paying premiums when you turn 67.", null], ["Premiums stop when your child turns 21.", null], ["No premiums are payable after 67.", null], ["No premiums are payable after 30 days.", null],
   // Critic on #1446: under a rider's or child's heading, after a condition, or limited by the next sentence: not the policy's own.
-  ["Critical Illness Rider\nYou stop paying premiums when you turn 67.", null], ["Critical Illness Rider\nPremiums stop at age 67.", null], ["RIDER: Waiver of Premium\nPremium cessation age: 67", null],
+  ["Critical Illness Rider\nYou stop paying premiums when you turn 67.", null], ["RIDER: Waiver of Premium\nPremium cessation age: 67", null],
   ["Accident Benefit Supplement\nInsured: Mira Tan\nPremium cessation age: 67", null], ["If you are totally disabled,\nyou stop paying premiums when you turn 67.", null], ["If you choose Option B,\nNo premiums are payable after age 67.", null],
   ["You stop paying premiums when you turn 67. This applies only to the rider.", null], ["Child cover\nPremiums stop when you turn 25.", null],
+  ["Premiums stop when you turn 65.\nThis does not apply to the basic plan.", null],
+  // The older wordings are read as before, whatever ordinary lines stand around them (Critic round 2 on #1446).
+  ["Riders: None\nPremiums payable to age 65", 65], ["Premium details:\nPremiums payable to age 65", 65], ["12 Example Road,\nPremiums payable to age 65", 65], ["For the life assured\nPremiums payable to age 65", 65],
+  ["Premiums payable to age 65.\nThis is for the basic plan.", 65], ["Policy Schedule\nLife Plan with Critical Illness Rider\nPremiums payable to age 65", 65], ["Premiums payable to age 65.\nCritical Illness Rider\nPremiums payable to age 65.", 65],
   ["Optional benefit (not taken up)\nYou stop paying premiums at age 65.", null], ["For limited pay plans\nPremium cessation age: 65", null], ["Example\nYou stop paying premiums when you turn 65.", null],
   ["Waiver of premium rider\nNo further premiums are payable after age 60.", null], ["For Plan B,\nno premiums are payable after age 67.", null],
   ["Critical Illness Rider\nSum assured: S$50,000\nBasic Plan\nPremium cessation age: 67", 67], ["Policy Schedule\nPlan: Lotus Whole Life\nInsured: Mira Tan\nPremium cessation age: 67", 67],

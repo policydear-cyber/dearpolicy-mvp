@@ -300,22 +300,23 @@ function partHeadingAbove(above: string[]): boolean {
   return !!heading && PART_HEADING.test(heading);
 }
 const CONDITION_ABOVE = /^\s*(?:for|if|when|once|unless|where|should|provided)\b[^.!?]*$|[,:]\s*$/i; // "For Plan B," opens the sentence below it too
-const LIMITED_AFTER = /^(?:this|these|it)\s+(?:only\s+)?(?:appl(?:y|ies)|(?:is|are))\s+(?:only\s+)?(?:to|for)\b/i;
-const plainAgeEnds = (text: string) => text.split("\n").map((line) => line.split(/(?<=[.!?;])\s+/)
-  .map((x) => x.trim().replace(PLAIN_AGE_END, "Premiums stop at age $1.")).join(" ")).join("\n");
+const SAID_OF_IT = /^(?:this|these|it)\b/i;
+// Under a rider's or a child's heading, finishing a condition on the line above, or with a next sentence about it ("This
+// applies only to the rider."), the age may not be the policy's own: left unread, as before (Critic on #1446). The older
+// wordings below are read as they were.
+const plainAgeEnds = (text: string) => { const lines = text.split("\n"); return lines.map((line, at) => {
+  const parts = line.split(/(?<=[.!?;])\s+/).map((x) => x.trim()), above = lines.slice(0, at);
+  if (partHeadingAbove(above) || CONDITION_ABOVE.test(above.filter((l) => l.trim()).at(-1) ?? "")) return line;
+  return parts.map((x, i) => SAID_OF_IT.test(parts[i + 1] ?? (lines[at + 1] ?? "").trim()) ? x : x.replace(PLAIN_AGE_END, "Premiums stop at age $1.")).join(" ");
+}).join("\n"); };
 export function premiumAgeEnd(printed: { page: number; text: string }[]): number | null {
   const pages = printed.map((p) => ({ page: p.page, text: plainAgeEnds(p.text) }));
   if (pages.some((p) => STILL_DUE.test(p.text))) return null;
   const ages = new Set<number>();
   for (const p of pages) {
-    const lines = p.text.replace(/[^\S\n]+/g, " ").split("\n");
-    for (const [at, line] of lines.entries()) for (const sentence of line.split(/(?<=[.!?;])\s+/)) {
+    for (const line of p.text.replace(/[^\S\n]+/g, " ").split("\n")) for (const sentence of line.split(/(?<=[.!?;])\s+/)) {
       const m = PREMIUM_AGE_END.exec(sentence);
       if (!m) continue;
-      // Under a rider's or a child's heading, finishing a condition on the line above, or limited by what follows it, the age
-      // is not the policy's own (Critic on #1446).
-      if (partHeadingAbove(lines.slice(0, at)) || CONDITION_ABOVE.test(lines.slice(0, at).filter((l) => l.trim()).at(-1) ?? "")
-        || LIMITED_AFTER.test((line.slice(line.indexOf(sentence) + sentence.length) + " " + (lines[at + 1] ?? "")).trim())) return null;
       // With the premium's figure in between, only the explicit "payable/paid/due until age N" is an end: a bare "S$X per
       // month until age 40" is a rate band of a premium that goes on ("then S$60.00", "to age 55", "(age band 26-30)").
       // Nothing may follow on its line that continues it: another figure or age, "then", "thereafter", "and", a band, a
