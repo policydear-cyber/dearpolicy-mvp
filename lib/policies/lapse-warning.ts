@@ -34,11 +34,12 @@ const PAY_BY = String.raw`(?:please\s+|you\s+must\s+|you\s+need\s+to\s+)?(?:pay|
 const ENDS_UNPAID = [String.raw`${NOT_PAID},?\s+(?:then\s+)?${POLICY_ENDS}`, String.raw`${POLICY_ENDS},?\s+${NOT_PAID}`, String.raw`${POLICY_ENDS}\s+(?:because|as)\s+(?:the|your)\s+(?:premium|payment)\s+(?:was|is|has)\s+(?:not\s+(?:been\s+)?(?:paid|received)|unpaid|overdue)`,
   String.raw`${PAY_BY}(?:,|\.)?\s+(?:or(?:\s+else)?|otherwise),?\s+${POLICY_ENDS}`].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
 /** "Your premium of S$155.00 due on 01/12/2026 has not arrived.", the whole sentence (TE2 on #1522). */
-const NOT_ARRIVED = new RegExp(String.raw`^(?:your|the)\s+(?:(?:monthly|quarterly|half-yearly|yearly|annual|latest|last|renewal)\s+)?(?:premium|contribution|payment)(?:\s+of\s+${SUM})?(?:,?\s+(?:which\s+was\s+)?due\s+on\s+${DAY},?)?\s+(?:has\s+(?:still\s+)?not\s+(?:yet\s+)?(?:arrived|reached\s+us|come\s+in)|did\s+not\s+(?:arrive|reach\s+us|come\s+in))[.!]?$`, "iu");
+const NOT_ARRIVED = new RegExp(String.raw`^(?:your|the)\s+(?:(?:monthly|quarterly|half-yearly|yearly|annual|latest|last|renewal)\s+)?(?:premium|contribution|payment)(?:\s+of\s+${SUM})?(?:,?\s+(?:which\s+was\s+)?due\s+on\s+${DAY},?)?\s+(?:(?:has\s+(?:still\s+)?not|hasn[’']t)\s+(?:yet\s+|actually\s+)?(?:arrived|reached\s+us|come\s+in)|did(?:\s+not|n[’']t)\s+(?:arrive|reach\s+us|come\s+in))[.!]?$`, "iu");
 /** The page says, as a fact, that the money came: "We received it on 05/12/2026.", "We have since taken it from your card." */
-const CAME_IN = /\b(?:we|you)\s+(?:have\s+)?(?:now\s+|since\s+|already\s+)*(?:received|paid|taken|collected|got)\b(?!\s+(?:no|nothing)\b)|\b(?:premium|payment)s?\b[^.;]{0,30}?\b(?<!\b(?:not|never|n[’']t)\s+(?:yet\s+)?)(?:reached\s+us|came\s+in|cleared|arrived|went\s+through)\b/iu;
-/** The letter itself is taken back. */
-const WRONG_LETTER = /\b(?:sent|issued)\s+(?:to\s+you\s+)?(?:in\s+error|by\s+mistake)\b|\b(?:disregard|ignore)\s+(?:this|our)\b/iu;
+const CAME_IN = /\b(?:we|you)\s+(?:have\s+)?(?:now\s+|since\s+|already\s+)*(?:received|paid|taken|collected|got)\b(?!\s+(?:no|nothing)\b)|(?<!\bno\s)\b(?:premium|payment)s?\b[^.;]{0,30}?\b(?<!(?:\b(?:not|never)|n[’']t)\s+(?:yet\s+|actually\s+|even\s+)?)(?:reached\s+us|came\s+in|cleared|arrived|went\s+through)\b/iu;
+/** The letter itself is taken back, in a whole sentence about this letter only: never "Do not ignore this letter." or
+ * "The receipt was sent to you in error." (Critic on #1522). */
+const WRONG_LETTER = /^(?:sorry,\s+)?(?:(?:this|our|your)\s+(?:letter|notice|reminder)\s+(?:was|has\s+been)\s+(?:sent|issued)(?:\s+to\s+you)?\s+(?:in\s+error|by\s+mistake)|(?:please\s+)?(?:disregard|ignore)\s+this\s+(?:letter|notice|reminder))[.!]?$/iu;
 /** The date a sentence of that shape gives: the end's own, else the one day to pay by. */
 function endsUnpaidOn(sentence: string): string | null {
   const m = ENDS_UNPAID.map((re) => re.exec(sentence)).find(Boolean);
