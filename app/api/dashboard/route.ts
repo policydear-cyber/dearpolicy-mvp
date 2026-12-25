@@ -6,7 +6,7 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { FAMILY_WITH_COUNTS_SQL, openingPerson } from "@/lib/family/opening-person";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
-import { COVERAGE_CATEGORIES,normalizeCoverageCategory,lineCoverageCategory,shownCategory,isPolicyOwnKind,planTileOf,unlistedCoverKinds } from "@/lib/insurance";
+import { COVERAGE_CATEGORIES,normalizeCoverageCategory,lineCoverageCategory,shownCategory,TREATMENT_KINDS,isPolicyOwnKind,planTileOf,unlistedCoverKinds } from "@/lib/insurance";
 import { formatMoney, statedCurrencyCode } from "@/lib/format/currency";
 import { PERIODIC_CATEGORIES, lineFigure, linePeriodWords, type LinePeriod } from "@/lib/coverage/line-period";
 /** The period each chosen schedule line prints for its figure (lib/coverage/line-period.ts), by line. */
@@ -143,7 +143,8 @@ export async function GET(request:NextRequest){
   const withListed=new Set(selected.filter(x=>listedKind.has(x.category)).map(x=>x.policyKey));
   // The policy's own kind keeps its card beside a listed tile ("Pregnancy Complications" on a maternity plan that also pays
   // hospital cash; TE2 round 150 #2).
-  const benefitOnly=new Set(selected.filter(x=>!listedKind.has(x.category)&&withListed.has(x.policyKey)&&!isPolicyOwnKind(x.category,x.policyType)));
+  // Dialysis or cancer treatment that main carded as Outpatient keeps a card of its own: the usual hospital plan has both (Critic on #1545).
+  const benefitOnly=new Set(selected.filter(x=>!listedKind.has(x.category)&&withListed.has(x.policyKey)&&!isPolicyOwnKind(x.category,x.policyType)&&!TREATMENT_KINDS.includes(x.category)));
   const unlistedKinds=unlistedCoverKinds(selected.filter(x=>!benefitOnly.has(x)).map(x=>x.category));
   for(const x of selected)if(!benefitOnly.has(x))docSource(x.category,x.policyId,x.productName);
   const coverageMap=new Map<string,{total:number|null;currency:string|null;count:number;policyNames:string[];displayAmount:string|null;derived:boolean;fromTable?:boolean;parts?:TilePart[];known?:KnownSum|null;planNote?:string|null}>();

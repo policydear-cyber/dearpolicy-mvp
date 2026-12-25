@@ -48,7 +48,7 @@ async function main() {
   // A line below about something else limits nothing (TE2 on #1541).
   for (const below of ["If you miss a payment, call us.", "If you move house, please tell us within 30 days."])
     await test(`still falls: ${below}`, () => { const line = "Death benefit in year 1: S$400,000, falling each year"; assert.equal(fallingSum({ ...plan, line }, `Schedule\n${line}\n${below}\nPremium: S$44.00`), `${line}.`); assert.ok(fallingSum(plan, `Schedule\nThe death benefit falls each year\n${below}`)); });
-  for (const below of ["If you miss a payment, the benefit stays S$400,000.", "If you call us, the fall starts later."])
+  for (const below of ["If you miss a payment, the benefit stays S$400,000.", "If you call us, the fall starts later.", "If you withdraw money, let the sum fall."])
     await test(`the line below limits the fall: ${below}`, () => { const line = "Death benefit in year 1: S$400,000, falling each year"; assert.equal(fallingSum({ ...plan, line }, `Schedule\n${line}\n${below}\nPremium: S$44.00`), null); });
   await test("only a line that says its figure is the start is withheld: a schedule issued each year prints this year's sum (Critic on #1469)", () => {
     const page = "The sum insured reduces each year.";

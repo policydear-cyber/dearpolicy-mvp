@@ -149,7 +149,7 @@ const PROVIDER_FEES = /^(?:in-?hospital\s+|daily\s+|pre-?\s?hospital\s+|post-?\s
 /** A bill already made out, not a benefit: "Hospital charges: S$8,200 billed on 04/10/2026". */
 const THEIR_BILL = /\b(?:your|share|billed|invoice\w*|due|outstanding|owed?|balance|total|on\s+\d)\b/iu;
 const MARKED_AMOUNT = /(?:\p{Sc}|\b[A-Z]{1,3}\p{Sc}|\b(?:SGD|USD|MYR|RM|GBP|EUR|HKD|AUD|NZD|CAD|JPY|CNY|IDR|THB|INR|PHP|BND|TWD)\b)\s?\p{Nd}[\p{Nd},.]*\p{Nd}|(?:\p{Sc}|\bRM)\s?\p{Nd}\b/gu;
-const EACH_ITS_OWN = /\b(?:plans?|options?|tiers?|class(?:es)?|levels?|silver|gold|platinum|basic|standard|premier|adults?|child(?:ren)?|spouse|dependants?|employees?|aged?|death|tpd|disab\w*|illness)\b/iu;
+const EACH_ITS_OWN = /\b(?:less|own\s+share|individuals?|couples?|family|essential|deluxe|under\s+\d|over\s+\d|plans?|options?|tiers?|class(?:es)?|levels?|silver|gold|platinum|basic|standard|premier|adults?|child(?:ren)?|spouse|dependants?|employees?|aged?|death|tpd|disab\w*|illness)\b/iu;
 export function printedAmountLine(sourcePage: number | null, quote: string | null | undefined, benefitName: string | null | undefined): string | null {
   const passage = (quote ?? "").trim();
   if (!passage || passage.length >= 200 || /[\n\t|]/.test(passage)) return null;
@@ -164,7 +164,7 @@ export function printedAmountLine(sourcePage: number | null, quote: string | nul
   const printed = at[2].trim().replace(/[.;,]+$/, "");
   if (/:/.test(printed) || /[.;]\s/.test(printed)) return null;
   // Two amounts of the one benefit ("up to US$1,500, and US$300 for any one item") are quoted together, with its name. Never
-  // bare columns ("S$10,000 S$20,000") or one amount for each plan, age or person (TE2 round 183).
+  // bare columns ("S$10,000 S$20,000") or one amount for each plan, age or person, or less the person's own share (TE2 round 183).
   const amounts = [...printed.matchAll(MARKED_AMOUNT)];
   if (!amounts.length || amounts.length > 2) return null;
   if (amounts.length === 2 && (EACH_ITS_OWN.test(passage) || !/\p{L}{2,}|^\s*\($/u.test(printed.slice(amounts[0].index + amounts[0][0].length, amounts[1].index).trimEnd()))) return null;

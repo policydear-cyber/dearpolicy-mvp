@@ -21,12 +21,13 @@ async function test(name: string, fn: () => void | Promise<void>) {
 async function main() {
   await test("a line that names one treatment only is that treatment's", () => {
     for (const [line, kind] of [["Outpatient kidney dialysis: up to S$4,000 a month", "Kidney dialysis"], ["Outpatient Renal Dialysis\tS$30,000", "Kidney dialysis"], ["Dialysis (outpatient): S$2,000", "Kidney dialysis"], ["Outpatient cancer treatment: as charged", "Cancer treatment"],
-      ["Outpatient chemotherapy and radiotherapy: up to S$20,000", "Cancer treatment"], ["Outpatient cancer drug treatment - S$3,000 per month", "Cancer treatment"], ["Outpatient treatment for cancer and kidney dialysis: S$10,000", "Kidney dialysis and cancer treatment"]]) {
-      assert.equal(shownCategory("Outpatient", line), kind, line); assert.notEqual(categoryOfRow({ benefit: line.split(/[:\t]| - /)[0] }), "Outpatient", line);
+      ["Outpatient chemotherapy and radiotherapy: up to S$20,000", "Cancer treatment"], ["Outpatient cancer drug treatment - S$3,000 per month", "Cancer treatment"], ["Outpatient treatment for cancer and kidney dialysis: S$10,000", "Kidney dialysis and cancer treatment"],
+      ["Outpatient kidney dialysis (as charged)", "Kidney dialysis"], ["Up to S$3,000 a month for outpatient cancer treatment", "Cancer treatment"], ["Each month's outpatient cancer treatment: up to S$3,000", "Cancer treatment"]]) {
+      assert.equal(shownCategory("Outpatient", line), kind, line); if (!/^Up to/.test(line)) assert.notEqual(categoryOfRow({ benefit: line.split(/[:\t]| - /)[0] }), "Outpatient", line);
     }
   });
   await test("visits, and any line that says more, stay Outpatient", () => {
-    for (const line of ["Outpatient", "Outpatient GP visits: S$50", "Outpatient specialist visits: S$1,000", "Outpatient benefits including cancer treatment: S$5,000", "Outpatient consultations and chemotherapy: S$5,000", "Outpatient treatment: S$2,000", "Outpatient: S$2,000, also kidney dialysis", "Clinic visits, dialysis: S$80", "Outpatient cancer screening: S$200"]) {
+    for (const line of ["Outpatient", "Outpatient GP visits: S$50", "Outpatient specialist visits: S$1,000", "Outpatient benefits including cancer treatment: S$5,000", "Outpatient consultations and chemotherapy: S$5,000", "Outpatient treatment: S$2,000", "Outpatient: S$2,000, also kidney dialysis", "Clinic visits, dialysis: S$80", "Outpatient cancer screening: S$200", "Outpatient S$2,000, kidney dialysis S$3,000", "Outpatient, kidney dialysis: S$3,000", "Up to S$50 a visit for outpatient care and kidney dialysis"]) {
       assert.equal(outpatientTreatment(line), null, line); assert.equal(shownCategory("Outpatient", line), "Outpatient", line);
     }
     assert.equal(categoryOfRow({ benefit: "Outpatient GP visits" }), "Outpatient");
@@ -42,7 +43,7 @@ async function main() {
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
     console.log("outpatient treatment: route part skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)");
   } else {
-    const ids = [randomUUID(), randomUUID(), randomUUID()];
+    const ids = Array.from({ length: 5 }, () => randomUUID());
     Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
     const { query } = await import("@/lib/db/client");
     const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -61,7 +62,7 @@ async function main() {
       process.env.DEV_ACCOUNT_ID = user;
       const home = await (await dashboard(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${member}`))).json() as { coverages: { category: string; status: string }[] };
       const page = async (k: string) => await (await coverage(new NextRequest(`http://localhost/api/coverage?familyMemberId=${member}&category=${encodeURIComponent(k)}`))).json() as { confirmed: Record<string, unknown>[]; verdict: string };
-      return { tile: (k: string) => home.coverages.find((c) => c.category === k)?.status ?? null, page };
+      return { card: (k: string) => JSON.stringify(home.coverages.find((c) => c.category === k) ?? null), tile: (k: string) => home.coverages.find((c) => c.category === k)?.status ?? null, page };
     }
     try {
       const WARD: [string, string, number] = ["Hospitalisation", "Hospital ward: up to S$500,000 each policy year", 500000], KIDNEY: [string, string, number] = ["Outpatient", "Outpatient kidney dialysis: up to S$4,000 a month", 4000];
@@ -71,6 +72,13 @@ async function main() {
         assert.equal((await h.page("Outpatient")).verdict === "covered", false); assert.equal((await h.page("Outpatient")).confirmed.length, 0);
         const own = await h.page("Kidney dialysis"); assert.equal(own.verdict, "covered"); assert.equal(own.confirmed.length, 1); assert.ok(!("stored_category" in own.confirmed[0]));
         assert.equal((await h.page("Hospitalisation")).confirmed.length, 1);
+      });
+      await test("dialysis or cancer cover beside a listed kind has its own card with its limit, on Home too (Critic on #1545)", async () => {
+        const CANCER: [string, string, number] = ["Outpatient", "Outpatient cancer treatment: up to S$20,000", 20000];
+        const all = await household(ids[3], [WARD, KIDNEY, CANCER]);
+        assert.equal(all.tile("Kidney dialysis"), "covered"); assert.match(all.card("Kidney dialysis"), /4,000/); assert.equal(all.tile("Cancer treatment"), "covered"); assert.match(all.card("Cancer treatment"), /20,?000/); assert.equal(all.tile("Hospitalisation"), "covered"); assert.notEqual(all.tile("Outpatient"), "covered");
+        const ci = await household(ids[4], [["Critical Illness", "Critical illness: S$100,000", 100000], CANCER]);
+        assert.equal(ci.tile("Cancer treatment"), "covered"); assert.equal(ci.tile("Critical Illness"), "covered");
       });
       await test("dialysis cover alone has its own card: nothing documented is hidden", async () => {
         const h = await household(ids[1], [KIDNEY]);
