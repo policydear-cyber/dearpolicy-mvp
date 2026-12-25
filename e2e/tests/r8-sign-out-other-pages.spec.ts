@@ -132,3 +132,19 @@ for (const [name, url, press] of [["Join household", "/invite?token=made-up-invi
     await expect(button).toBeFocused({ timeout: 5_000 });
   });
 }
+
+for (const [name, url, press] of [["Sign out on the household-deleted page", "/household/deleted", "Sign out"], ["Sign in with another email", "/invite?token=made-up-invitation-code-000", "Sign in with another email"]] as const) {
+  test(`${name}: keyboard focus comes back to the button when the person is still signed in`, async ({ page }) => {
+    await page.route("**/api/**", (route) => route.abort("internetdisconnected"));
+    await page.goto(url);
+    await page.waitForLoadState("networkidle");
+    // The way to switch account is offered once Join has not worked.
+    if (press !== "Sign out") await page.getByRole("button", { name: "Join household" }).click();
+    const button = page.locator("main, .page").getByRole("button", { name: press, exact: true }).last();
+    await expect(button).toBeEnabled();
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(alert(page).filter({ hasText: "You’re still signed in." }).first()).toBeVisible();
+    await expect(button).toBeFocused({ timeout: 5_000 });
+  });
+}
