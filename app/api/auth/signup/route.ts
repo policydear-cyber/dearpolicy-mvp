@@ -124,8 +124,11 @@ export async function POST(request: Request) {
       // Invited, but the address is not proven yet. If the auth service signed them straight in (its "Confirm email" is
       // off), leave no session and email a sign-in link: opening it proves the address (app/api/auth/callback).
       if (data.session) {
-        await supabase.auth.signOut().catch(() => {});
-        const sent = await sendConfirmLink(() => supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${origin}/api/auth/callback${carry}`, shouldCreateUser: false } }));
+        // Signing out drops this browser's half of an earlier link, so it happens inside: a refused email puts it back.
+        const sent = await sendConfirmLink(async () => {
+          await supabase.auth.signOut().catch(() => {});
+          return supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${origin}/api/auth/callback${carry}`, shouldCreateUser: false } });
+        });
         if (sent === "failed") return NextResponse.json({ error: LINK_NOT_SENT_AFTER_SIGNUP_MESSAGE }, { status: 503 });
       }
       return NextResponse.json({ ok: true, needsEmailConfirmation: true, message: CONFIRM_EMAIL_MESSAGE });

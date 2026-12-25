@@ -206,7 +206,7 @@ async function main() {
     for (const f of ["app/api/auth/signup/route.ts", "app/api/auth/signin/route.ts", "app/api/household/start/route.ts"]) {
       const src = readFileSync(f, "utf8");
       assert.match(src, /await sendConfirmLink\((?:\(\) =>|async \(\) => \{\s*await supabase\.auth\.signOut\(\)\.catch\(\(\) => \{\}\);\s*return) supabase\.auth\.signInWithOtp\(/, f);
-      if (f.includes("signin")) assert.doesNotMatch(src, /signOut\(\)\.catch\(\(\) => \{\}\);\s*if \(e\.reason === "unproven"\)/, "signing out first would drop the half of a link sent moments ago");
+      assert.doesNotMatch(src, /signOut\(\)\.catch\(\(\) => \{\}\);\s*(?:if \(e\.reason === "unproven"\)|const sent)/, `${f}: signing out first would drop the half of a link sent moments ago`);
       assert.match(src, /if \(sent === "failed"\)[\s\S]{0,120}?LINK_NOT_SENT(?:_AFTER_SIGNUP)?_MESSAGE/, f + " says so when it was not sent");
     }
     assert.ok(readFileSync("app/login/page.tsx", "utf8").includes(`confirm_email_failed: "${LINK_NOT_SENT_MESSAGE}"`), "the form without scripts says the same");
