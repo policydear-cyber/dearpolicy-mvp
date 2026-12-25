@@ -22,17 +22,34 @@ const LIMIT = new RegExp(String.raw`^(?:${COVER}\s+(?:will\s+)?(?:automatically\
 /** Said of one part of the cover, or of other people on it. */
 const OTHER = /\b(?:premiums?|riders?|benefits?|waiver|sum\s+(?:assured|insured)|dental|maternity|optional|spouse|child(?:ren)?|dependants?|dependents?|helpers?|maids?|except)\b/i;
 
+/** A sentence after it that changes it ("However, you may keep it by paying the premium yourself."): one can't be quoted without
+ * the other, so neither is. */
+const CHANGES_IT = /^(?:however|but|unless|except\w*|otherwise|this\s+(?:does|do|will|is|rule|clause|condition)\b|if\s+(?:you|the\s+(?:employee|member))\b|you\s+(?:may|can|will)\b|we\s+(?:may|can|will)\b|(?:your\s+|the\s+)?cover(?:age)?\s+(?:may|can|will|does|continues?)\b)/i;
+/** "Section 4: Hospital cash", "Part B: Dental": a numbered title, not a "Label: value" line. */
+const NUMBERED_TITLE = /^(?:section|part|benefit|chapter|item)\s+(?:\d+(?:\.\d+)*|[A-Z]|[IVX]+)\s*:\s*(\S.*)$/i;
+/** A title on when cover ends says nothing about whose section it stands in, so the title above it counts too. */
+const END_TITLE = /^(?:\d+(?:\.\d+)*\.?\s*)?(?:when\b.*|(?:end|ending|termination)\b.*)$/i;
+const BENEFIT_TITLE = /\b(?:accident|dental|maternity|hospital\s+cash|outpatient|critical\s+illness|disability|optical|travel|personal\s+(?:liability|belongings)|rider|optional|death)\b/i;
+
 /** The sentences a document's pages print. `names` are its own stored names (product, insurer), which say nothing about the
  * section a line stands in. Pure. */
 export function printedJobEnds(pages: readonly string[], names: readonly (string | null)[] = []): string[] {
   const own = new Set(names.map((n) => plain(n ?? "")).filter((n) => n.length >= 5));
   const out = new Map<string, string>();
+  // The last title of the page before: a section may run on ("Dental plan", then its end at the top of the next page).
+  let before: string | undefined;
+  const isTitle = (t: string) => NUMBERED_TITLE.test(t) || (!/[.;]$/.test(t) && !/:\s*\S/.test(t) && !/\t/.test(t) && !own.has(plain(t)));
   for (const page of pages) {
-    const all = sentencesOf(page);
+    const all = sentencesOf(page), titles = all.map((t, i) => ({ t: NUMBERED_TITLE.exec(t)?.[1] ?? t, i, is: isTitle(t) })).filter((x) => x.is);
+    const ranOn = before;
+    before = titles.at(-1)?.t ?? before;
     for (const [at, s] of all.entries()) {
       if (s.length > 220 || !LIMIT.test(s) || OTHER.test(s)) continue;
-      const title = all.slice(0, at).reverse().find((t) => !/[.;]$/.test(t) && !/:\s*\S/.test(t) && !/\t/.test(t) && !own.has(plain(t)));
-      if (title && !WHOLE_TITLE.test(title)) continue;
+      const above = titles.filter((x) => x.i < at).map((x) => x.t).reverse(), title = above[0];
+      if (title ? !WHOLE_TITLE.test(title) : ranOn && BENEFIT_TITLE.test(ranOn)) continue;
+      const over = title && END_TITLE.test(title) ? above[1] ?? ranOn : undefined;
+      if (over && BENEFIT_TITLE.test(over)) continue;
+      if (CHANGES_IT.test(all[at + 1] ?? "")) continue;
       if (!out.has(plain(s))) out.set(plain(s), s);
     }
   }

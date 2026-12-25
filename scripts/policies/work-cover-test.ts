@@ -31,6 +31,12 @@ async function main() {
       "Cover ends on your last day of work"]) assert.deepEqual(ends(s), [], s);
     assert.deepEqual(ends("Dental treatment", SAID), [], "under a benefit's title");
   });
+  await test("a benefit's section or a sentence that changes it is not lost (Critic)", () => {
+    for (const lines of [["Section 4: Hospital cash", SAID], ["Personal accident", "When cover ends", SAID], [SAID, "However, you may keep it by paying the premium yourself."], [SAID, "This does not apply if you retire."], [SAID, "If you retire, cover continues to age 70."]]) assert.deepEqual(ends(...lines), [], lines.join(" / "));
+    assert.deepEqual(printedJobEnds(["Dental plan\nWe pay for scaling.", SAID]), [], "a section that runs on");
+    assert.deepEqual(printedJobEnds(["Personal accident\nWe pay S$500.", "When cover ends\n" + SAID]), []);
+    for (const lines of [["Hospital bills: up to S$60,000 each year", SAID, "Claims: call us."], ["Section 5: When cover ends", SAID], ["Your plan", "When cover ends", SAID, "Keep this certificate safe."]]) assert.deepEqual(ends(...lines), [SAID], lines.join(" / "));
+  });
   await test("two papers that differ say nothing; two that agree say it once", () => {
     const other = "Your cover ends when you leave the company.";
     assert.equal(jobEndOf([[SAID], [other]]), null); assert.equal(jobEndOf([[SAID], []]), SAID); assert.equal(jobEndOf([[SAID, other], [other]]), other); assert.equal(jobEndOf([]), null);
