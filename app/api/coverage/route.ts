@@ -17,6 +17,7 @@ import { formatMoney } from "@/lib/format/currency";
 import { coverVerdict, provenLine } from "@/lib/coverage/cover-verdict";
 import { heldLines } from "@/lib/coverage/held-line";
 import { ageStepNote } from "@/lib/documents/age-step";
+import { paidPartNote } from "@/lib/documents/paid-part";
 import { FALLING_SUM_NOTE, saysStartingSum } from "@/lib/documents/falling-sum";
 import { withoutDocuments } from "@/lib/coverage/ended-cover";
 import { notRenewedDocumentIds } from "@/lib/policies/policy-dates-load";
@@ -39,8 +40,10 @@ async function tableRows(accountId:string,member:string,category:string,gone:Rea
     const falling=(person?.covers??[]).filter(c=>c.fallingWords&&c.notionalSum!=null);
     // Or the person has reached the age from which every benefit pays a share of its printed sum (lib/documents/age-step).
     const aged=(person?.covers??[]).filter(c=>c.agedWords&&c.notionalSum!=null);
+    // Or a claim has paid part of it, and the insurer's letter says what is left (lib/documents/paid-part): that cover's own kind only.
+    const paid=(person?.covers??[]).filter(c=>c.paidPart&&c.notionalSum!=null&&normalizeCoverageCategory(c.cover)===category);
     const on=(covers:typeof falling,documentId:string,amount:number)=>covers.find(c=>c.source.documentId===documentId&&Math.abs(c.notionalSum!-amount)<0.005);
-    seen.falls=(documentId,amount,evidence)=>{if(saysStartingSum(evidence)&&on(falling,documentId,amount))return FALLING_SUM_NOTE;const a=on(aged,documentId,amount);return a?ageStepNote(a.agedWords!):null;};
+    seen.falls=(documentId,amount,evidence)=>{if(saysStartingSum(evidence)&&on(falling,documentId,amount))return FALLING_SUM_NOTE;const a=on(aged,documentId,amount);if(a)return ageStepNote(a.agedWords!);const p=on(paid,documentId,amount);return p?paidPartNote(p.paidPart!):null;};
     // The source document is named as its Documents card names it, never by a machine-made file name (TE P179 F1).
     const name=(id:string,fallback:string)=>documentCardTitle(documents.find(d=>d.id===id)?.file??{product_name:null,original_filename:fallback});
     // A document that also covers other people in the household (a group certificate, a family plan): who else, and this
