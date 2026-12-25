@@ -34,7 +34,7 @@ async function pure() {
   });
   await test("P6 the line names the date and says the premium is counted, never that the policy has ended", () => {
     const line = endPassedLine("19 Nov 2026");
-    assert.match(line, /19 Nov 2026/); assert.match(line, /Counted until/); assert.doesNotMatch(line, /policy (?:has )?ended|not covered/i);
+    assert.match(line, /19 Nov 2026/); assert.match(line, /Still counted/); assert.doesNotMatch(line, /policy (?:has )?ended|not covered/i);
   });
 }
 

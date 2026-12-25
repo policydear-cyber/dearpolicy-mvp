@@ -71,7 +71,7 @@ test("a counted premium whose policy's printed end has passed says so under its 
   const car = { ...item, id: "p3", product_name: "Example Car", amount: 1340, total: 1340, annual: 1340, monthly: 111.67, frequency: "yearly", shared: false, endPassed: "19 Nov 2026" };
   await mock(page, [{ ...payer, premiums: { ...payer.premiums, items: [item, car], monthly: 166.67, annual: 2000, totals: [{ currency: "SGD", monthly: 166.67, annual: 2000 }] } }]);
   await page.goto("/records");
-  await expect(page.getByTestId("premium-end-passed")).toHaveText(["Its printed end date, 19 Nov 2026, has passed. Counted until “Renewed?” on Home is answered."]);
+  await expect(page.getByTestId("premium-end-passed")).toHaveText(["Its printed end date, 19 Nov 2026, has passed. Still counted, as “Renewed?” on Home isn’t answered yet."]);
   await expect(page.locator(".premium-breakdown-row", { hasText: "Example Car" }).getByTestId("premium-end-passed")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
