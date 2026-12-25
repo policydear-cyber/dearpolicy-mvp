@@ -1007,6 +1007,35 @@ function withRowCurrency(lines:PageLine[]):PageLine[]{
 const CONTACT_LABEL=/^(?:(?:office|home|emergency|24-?hour|customer\s+service|contact|claims?)\s+)*(?:tele)?(?:phone|fax|facsimile|mobile|contact|whatsapp|hotline)(?:\s+(?:no|number|line))?\.?\s*:?$/i;
 /** A small bare figure beside what the household bears may be a percentage ("Co-payment per visit | 10"). */
 const COPAY_LABEL=/\bco-?\s?pay(?:ment)?s?\b/i;
+/** The whole label is a cover's own name ("Death", "Critical illness benefit"): a closed list, because a list with no
+ * heading row says nothing else about what its figures are ("Annual income | 80,000", "Loan | 5,000"). */
+const COVER_NAMED=/^(?:(?:basic|additional|accidental|group|early|advanced?|enhanced)\s+)*(?:death|(?:term|whole)\s+life|life\s+(?:cover|insurance|assurance)|terminal\s+illness|critical\s+illness(?:es)?|dread\s+disease|major\s+illness|cancer|total\s*(?:and|&|\/)\s*permanent\s+disab(?:ility|lement)|permanent\s+(?:total\s+)?disab(?:ility|lement)|tpd|personal\s+accident|dismemberment|hospitali[sz]ation|funeral\s+expenses|repatriation|medical\s+(?:evacuation|expenses))(?:\s+(?:benefit|cover|sum\s+(?:insured|assured)))?\s*:?$/i;
+/** A title that says the list under it is the cover: every word of it is one of these ("Your cover", "Schedule of
+ * benefits", "Policy schedule", "Section 2 Life cover"). A closed list, because a title can call the same rows a price in
+ * too many ways ("Price of each cover", "Annual amount for each cover", "Deductions"; TE2 on #1452). */
+const COVER_TITLE=/^(?:(?:your|the|this|these|summary|schedule|table|list|of|and|what|is|are|we|you|cover|covers|covered|coverage|benefits?|policy|plan|insurance|assurance|certificate|insured|assured|sums?|basic|main|current|riders?|details|life|term|whole|group|personal|accident|health|medical|included|provided|section|part|[a-h]|\d{1,2})\b[\s:&.\u2013-]*)+$/i;
+/** The words by which the page states its currency, on a line of their own between a title and its list. */
+const CURRENCY_NOTE=/^\W*(?:(?:all|benefit|monetary)\s+)*(?:amounts?|figures?|limits?|sums?|benefits?|values?)\b.{0,60}\bin\b.{0,40}$|^\W*(?:(?:policy|contract|plan|benefit)\s+)?currency\b/i;
+/** A particular of the policy that may stand above its covers with a worded value ("Life assured | Ada Cole"). */
+const DETAIL_FIELD=/^(?:(?:name\s+of\s+)?(?:the\s+)?(?:policy\s*(?:holder|owner)|life\s+(?:assured|insured)|insured(?:\s+person)?|assured|insurer|proposer)|(?:policy|plan|product|contract)\s*(?:name|type|status|currency|no\.?|number)?|currency|gender|sex|occupation|smoker(?:\s+status)?|date\s+of\s+(?:birth|issue)|(?:policy\s+)?(?:issue|start|commencement|effective|end|expiry|maturity)\s+date|name)\s*:?$/i;
+/** "Death | 100,000" in a list printed with no heading row, on a page that states its one currency in words. */
+function unheadedAmount(lines:PageLine[],at:number,sign:string|null):PageLine|null{
+  const cells=lines[at].rawCells??lines[at].cells;
+  if(!sign||cells.length!==2||!COVER_NAMED.test(cells[0].replace(/\s+/g," ").trim())||!/^\s*\d{1,3}(?:,\d{3})+(?:\.\d\d)?\s*$/.test(cells[1]))return null;
+  // Up through the list and any note of the currency to the title that opens it, or the top of the page. A row of words
+  // over figures is a heading the reader has already declined to take for money ("Benefit | Premium"): not unheaded.
+  for(let from=at-1;from>=0;from--){
+    const above=lines[from].rawCells??lines[from].cells,words=lines[from].text.replace(/\s+/g," ").trim();
+    if(!words||(above.length<2&&CURRENCY_NOTE.test(words)))continue;
+    if(above.length<2){if(COVER_TITLE.test(words))break;return null;}
+    if(above.length>2||(!/\d/.test(above[1])&&!DETAIL_FIELD.test(above[0].replace(/\s+/g," ").trim())&&!COVER_NAMED.test(above[0].replace(/\s+/g," ").trim())))return null;
+  }
+  // Nor when the sentence under the list says so ("These are the yearly premiums.", "This cover was declined.").
+  let end=at+1;while(end<lines.length&&((lines[end].rawCells??lines[end].cells).length>=2||!lines[end].text.trim()))end++;
+  if(/^\W*(?:these|this|the\s+(?:above|figures?|amounts?|covers?))\b.*\b(?:premiums?|contributions?|costs?|prices?|charges?|fees|declined|refused|cancelled|ended|lapsed|not\s+(?:in\s+force|included|covered)|no\s+longer)\b/i.test(lines[end]?.text??""))return null;
+  const read=[cells[0],sign+cells[1].trim()];
+  return {...lines[at],cells:read,rawCells:read};
+}
 function withColumnCurrency(printed:PageLine[]):PageLine[]{
   const lines=markSections(withRowCurrency(markSections(printed)));
   const out=lines.slice();
@@ -1015,6 +1044,8 @@ function withColumnCurrency(printed:PageLine[]):PageLine[]{
   for(let i=0;i<lines.length;i++){
     const head=lines[i].rawCells??lines[i].cells;
     if(head.length<2||head.slice(1).some(cell=>cell&&valueLike(cell)))continue;
+    const unheaded=unheadedAmount(lines,i,said(i));
+    if(unheaded){out[i]=unheaded;continue;}
     const cost=(cell:string)=>PREMIUM_COLUMN.test(cell);
     let marks=head.map((cell,col)=>col&&!cost(cell)?HEADING_CURRENCY.exec(clean(cell))?.[1]??null:null);
     // The signs on a line of their own under the headings ("Benefit | Classic | Deluxe" / " | S$ | S$"): the two lines are
