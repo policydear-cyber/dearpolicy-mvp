@@ -494,7 +494,7 @@ type Base = { found: Found; cover: string; asOf: string | null };
 type Stay = { value: number; text: string; currencyResolved: boolean; stay: number; payable: number; rule: string; working: string; yearly: boolean };
 type Bill = { text: string; currencyResolved: boolean; bill: string; within: boolean };
 type Count = { value: number; text: string; currencyResolved: boolean; count: number; payable: number; most: number | null; unit: string; rule: string };
-type Checked = { s: ModelStatement; found: Found | null; amount: { value: number; text: string; currencyResolved: boolean; illustration: boolean; fromSettings?: boolean } | null; person: string | null; note: string | null; base?: Base | null; conditions?: string[]; stay?: Stay | null; /** The stay was given in nights, and this daily card could be worked out for a stay given in days. */ nights?: number | null; count?: Count | null; bill?: Bill | null; billed?: Billed | null; uncovered?: string | null; whole?: string | null;
+type Checked = { s: ModelStatement; found: Found | null; amount: { value: number; text: string; currencyResolved: boolean; illustration: boolean; fromSettings?: boolean } | null; person: string | null; note: string | null; base?: Base | null; conditions?: string[]; stay?: Stay | null; /** The stay was given in nights, and this daily card could be worked out for a stay given in days. */ nights?: number | null; weeks?: number | null; count?: Count | null; bill?: Bill | null; billed?: Billed | null; uncovered?: string | null; whole?: string | null;
   /** A point about one file, or one person's files, stated from the library's record (libraryFact, libraryList). */
   libraryDoc?: number; libraryPerson?: string;
   /** The library's count of files (libraryCount). */
@@ -2089,7 +2089,11 @@ const STAY_WORDS = String.raw`(?:in\s+(?:the\s+)?hospital|hospitali[sz]ed|admitt
 const NOT_LENGTH = String.raw`(?!\s+(?:ago|after|before|later|earlier|prior|since|from|into|of)\b)`;
 const FILLER = String.raw`(?:\s+(?!(?:for|about|around|within|after|before|by|until|of|ago|since)\b)[a-z]+){0,3}?`;
 const stayPatterns = (n: string) => [new RegExp(String.raw`\b${STAY_WORDS}\b${FILLER}(?:\s+(?:for|about|around)\s+${n}\s*days?\b(?!\s+ago\b)|\s+${n}\s*days?\b${NOT_LENGTH})`, "gi"),
-  new RegExp(String.raw`\b${n}[\s-]*days?\s+(?:in\s+(?:the\s+)?hospital|hospital\s+stay|stay)\b`, "gi"), new RegExp(String.raw`\b${n}-day\s+(?:hospital\s+)?stay\b`, "gi"),
+  new RegExp(String.raw`\b${n}[\s-]*days?\s+(?:in\s+(?:the\s+)?hospital|hospital\s+stay|stay|in\s+(?:the\s+|a\s+)?(?:hospital\s+)?ward|as\s+an?\s+in-?patient|warded|hospitali[sz]ed)\b`, "gi"), new RegExp(String.raw`\b${n}-day\s+(?:hospital\s+)?stay\b`, "gi"),
+  // "My stay was 5 days", "my hospitalisation lasted 5 days", "a hospital stay of 5 days", "discharged after 5 days"
+  // (chat loop probe, 24 Dec: each gave the rate alone).
+  new RegExp(String.raw`\b(?:(?:hospital|in-?patient)\s+)?(?:stay|hospitali[sz]ation|admission|confinement)\s+(?:was|is|lasted|took|will\s+be|would\s+be|of)\s+(?:for\s+)?(?:about\s+|around\s+)?${n}[\s-]*days?\b(?!\s+ago\b)`, "gi"),
+  new RegExp(String.raw`\bdischarged\s+after\s+${n}[\s-]*days?\b`, "gi"),
   new RegExp(String.raw`\bhospital\s+cash\b[^.?!]{0,40}?\bfor\s+(?:a\s+)?${n}[\s-]*days?\b`, "gi")];
 /** Whether a length of stay the patterns found is a stay in hospital. "In hospital for 5 days", "admitted for 5 days" and
  * "a 5-day hospital stay" say so themselves (a plan's name, "hospital cash", is not the stay's own word). A bare "stayed 5
@@ -2097,7 +2101,7 @@ const stayPatterns = (n: string) => [new RegExp(String.raw`\b${STAY_WORDS}\b${FI
  * conversation names a hospital: "My trip was
  * a 5-day stay in Bali. What does my hospital cash pay per day?", "I stayed home for 5 days with flu" and "My mother
  * stayed 5 days with us" were each worked out as a 5-day hospital stay (chat loop probe, 24 Dec). */
-const HOSPITAL_SAID = /\b(?:hospitals?|hospitali[sz]\w*|warded|wards?|admitted|in-?patient)\b/i;
+const HOSPITAL_SAID = /\b(?:hospitals?|hospitali[sz]\w*|warded|wards?|admitted|admission|confinement|discharged|in-?patient)\b/i;
 const HOSPITAL_PRODUCT = /\bhospital(?:i[sz]ation)?\s+(?:cash|income|allowance|benefits?|plans?|cover|insurance|polic(?:y|ies)|riders?)\b/gi;
 const STAY_ELSEWHERE = /\bstay(?:ed|ing|s)?\s+(?:(?:for\s+)?(?:about\s+|around\s+)?[\w-]+\s+days?\s+)?(?:home\b|(?:at|with|in|on|near|over)\s+(?!(?:the\s+|a\s+)?(?:hospital|ward)\b))/i;
 const elsewhere = (q: string, at: number) => { const sentence = sentenceAt(q, at).text; return STAY_ELSEWHERE.test(sentence) || TRIP_SAID.test(sentence); };
@@ -2110,7 +2114,8 @@ function sentenceAt(q: string, at: number): { text: string; before: string } {
 }
 function hospitalStay(q: string, m: RegExpMatchArray, conversation: string[]): boolean {
   if (HOSPITAL_SAID.test(m[0].replace(HOSPITAL_PRODUCT, " "))) return true;
-  if (elsewhere(q, m.index!)) return false;
+  // "My stay was 5 days in Bali": a place said straight after the length is where the stay was.
+  if (elsewhere(q, m.index!) || /^\s+(?:at|with|in|on|near|over)\s+(?!(?:the\s+|a\s+)?(?:hospital|ward|total|all)\b)/i.test(q.slice(m.index! + m[0].length))) return false;
   // "Hospital cash for 25 days" asks what the benefit pays for that long a stay. "What about a 4-day stay?" after "I was
   // in hospital for 5 days": the conversation has named the hospital.
   return HOSPITAL_SAID.test(q) || conversation.some((c) => HOSPITAL_SAID.test(c));
@@ -2169,6 +2174,15 @@ export function stayNightsSaid(asked: string[]): number | null {
   if (!/\bnights?\b/i.test(q) || stayDaysSaid([q], asked) != null) return null;
   return stayDaysSaid([nightsAsDays(q)], asked.map(nightsAsDays));
 }
+/** The same for a stay given in weeks ("hospitalised for a week", "two weeks in hospital"): a week in hospital may be six
+ * days or eight as the hospital counts them, so the days are asked for and nothing is worked out from the weeks. */
+const weeksAsDays = (q: string) => q.replace(/\b(?:a|one)\s+week\b/gi, "1 day").replace(/\bweek(s?)\b/gi, (_m, s: string) => `day${s}`);
+export function stayWeeksSaid(asked: string[]): number | null {
+  const q = asked[0] ?? "";
+  if (!/\bweeks?\b/i.test(q) || stayDaysSaid([q], asked) != null) return null;
+  return stayDaysSaid([weeksAsDays(q)], asked.map(weeksAsDays));
+}
+export const WEEKS_QUESTION = "How many days was the stay, as the hospital counts them? This benefit is paid by the day, and you gave weeks.";
 export const NIGHTS_QUESTION = "How many days was the stay, as the hospital counts them? This benefit is paid by the day, and you gave nights.";
 function stayDaysWritten(asked: string[], days: number): boolean {
   const n = String.raw`(\d{1,3}|${Object.keys(NUMBER_WORDS).join("|")})`;
@@ -2180,6 +2194,10 @@ function stayDaysWritten(asked: string[], days: number): boolean {
     ? new RegExp(String.raw`\b${n}[\s-]*days?\b(?!\s*(?:'s\s+)?(?:waiting|period|ago|since|notice|of\s+(?:cover|the\s+policy)|to\s+(?:claim|notify|tell|inform)))`, "gi") : null;
   const ruleTurn = /\b(?:within|claim\w*|notif\w*|waiting|period|deadline|submit\w*)\b/i;
   const said = (q: string, re: RegExp, stay: boolean) => [...q.matchAll(re)].some((m) => { const v = m[1] ?? m[2]; return (stay ? hospitalStay(q, m, asked) : !elsewhere(q, m.index!)) && (/^\d+$/.test(v) ? Number(v) : NUMBER_WORDS[v.toLowerCase()]) === days; });
+  // A bare number in reply to the days question ("6", "six", "about 6"), which is asked only after a message that gave
+  // the stay in nights or weeks: with the model's own length it is the stay's days.
+  const reply = new RegExp(String.raw`^\s*(?:about\s+|around\s+)?${n}\s*[.!]?\s*$`, "i").exec(asked[0] ?? "");
+  if (reply && (/^\d+$/.test(reply[1]) ? Number(reply[1]) : NUMBER_WORDS[reply[1].toLowerCase()]) === days && asked.length > 1 && (stayNightsSaid(asked.slice(1)) != null || stayWeeksSaid(asked.slice(1)) != null)) return true;
   return asked.some((q) => res.some((re) => said(q, re, true)) || (bare != null && !ruleTurn.test(q) && said(q, bare, false)));
 }
 /** "An 8-day", "an 11-day", "an 18-day", otherwise "A 12-day" (TE T4). */
@@ -3964,7 +3982,9 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
       // be (its row prints every term a stay needs) is the household asked for the days.
       const nightsGiven = !stay && !r.amount.illustration ? stayNightsSaid(written) : null;
       const nights = nightsGiven && stayPays({ ...st, perDay: { stayDays: nightsGiven } }, at, household, r.amount, [nightsAsDays(written[0]), ...written.slice(1)]) ? nightsGiven : null;
-      checked.push({ s: st, found: at, amount: r.amount, person, note: null, base: r.base ?? null, whole, stay, nights, count: st.perDay || st.ofBill ? null : countPays(at, household, r.amount, written, st.conditions, st.rowConditions), bill: st.ofBill && !r.amount.illustration ? billAgainst(st, at, household, r.amount, written) : null });
+      const weeksGiven = !stay && !nights && !r.amount.illustration ? stayWeeksSaid(written) : null;
+      const weeks = weeksGiven && stayPays({ ...st, perDay: { stayDays: weeksGiven } }, at, household, r.amount, [weeksAsDays(written[0]), ...written.slice(1)]) ? weeksGiven : null;
+      checked.push({ s: st, found: at, amount: r.amount, person, note: null, base: r.base ?? null, whole, stay, nights, weeks, count: st.perDay || st.ofBill ? null : countPays(at, household, r.amount, written, st.conditions, st.rowConditions), bill: st.ofBill && !r.amount.illustration ? billAgainst(st, at, household, r.amount, written) : null });
     } else if (st.kind === "fact") {
       // A point that also says something about cover, pay, claims or terms ("… under the Shield policy, with a 30-day
       // waiting period") keeps its own words (Critic #936 LOW): a condition is never folded into a list.
@@ -4270,9 +4290,10 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
   report.questionsLeftOut.push(...asked.slice(1));
   // The days of a stay given in nights are the one fact that changes the amount: that question is asked, and the model's
   // own is left out (one question back at most).
-  const askDays = checked.some((c) => c.nights);
+  const askWeeks = !checked.some((c) => c.nights) && checked.some((c) => c.weeks);
+  const askDays = askWeeks || checked.some((c) => c.nights);
   if (askDays) report.questionsLeftOut.push(...asked.slice(0, 1));
-  const question = askDays ? NIGHTS_QUESTION : asked.length ? withoutMoney(asked[0], report.sentencesLeftOut, read) : "";
+  const question = askWeeks ? WEEKS_QUESTION : askDays ? NIGHTS_QUESTION : asked.length ? withoutMoney(asked[0], report.sentencesLeftOut, read) : "";
   // Only the question that is shown counts: a model question with no "?" is not shown, so its tell-me step stays
   // (Critic #933 MED).
   const qWords = new Set(askWords(question));
