@@ -77,7 +77,7 @@ for (const [t, want] of [["WITH PROFITS. PREMIUMS PAYABLE TO AGE 65.", 65], ["Pr
   ["You stop paying premiums when you turn 67. This applies only to the rider.", null], ["Child cover\nPremiums stop when you turn 25.", null],
   ["Premiums stop when you turn 65.\nThis does not apply to the basic plan.", null],
   // A rider's own section, or a condition opened on the line above, on every wording (TE2 and Critic on #1446).
-  ["Critical Illness Rider\nPremiums stop at age 55.", null], ["Critical Illness Rider\nSum assured: S$50,000\nPremiums payable to age 55", null], ["Premium S$300.00 a year\nTERM RIDER:\nPremiums payable to age 60", null],
+  ["Critical Illness Rider\nPremiums stop at age 55.", null], ["Critical Illness Rider\nSum assured: S$50,000\nPremiums payable to age 55", null], ["Premium S$300.00 a year\n\nTERM RIDER:\nPremiums payable to age 60", null],
   ["If you become totally disabled,\npremiums stop at age 60.", null], ["Premiums payable to age 65.\n\nCritical Illness Rider\nPremiums payable to age 65.", 65],
   ["Basic plan: Lotus Whole Life\nPremiums payable to age 65\n\nWaiver of Premium Rider\nPremiums payable to age 60", null],
   ["Lotus Whole Life\nCritical Illness Rider\nPremiums payable to age 65", 65], ["Riders\n- Critical Illness Rider\nPremiums payable to age 65", 65], ["Rider: Waiver of Premium Rider\nPremiums payable to age 65", 65],
@@ -86,6 +86,9 @@ for (const [t, want] of [["WITH PROFITS. PREMIUMS PAYABLE TO AGE 65.", 65], ["Pr
     .map((x): [string, number] => ["Critical Illness Rider\nSum assured: S$50,000\n" + x + "Premiums payable to age 65", 65]),
   ["Benefits\nDeath S$100,000\nCritical Illness Rider\nTotal: S$150,000\nPremiums payable to age 65", 65], ["Basic sum assured S$100,000\nWaiver of Premium Rider\n\nPremium S$900.00 a year\nPremiums payable to age 65", 65],
   ["Lotus Life S$100,000\nAccident Rider\nLife assured: Tan Mei\nPremiums payable to age 65", 65], ["When you signed on 1 May 2020,\nPremiums payable to age 65", 65], ["If the life assured is living,\nPremiums payable to age 65", 65],
+  ["Riders:\nCritical Illness Rider:\nS$50,000\nPremiums payable to age 65", 65], ["Critical Illness Rider\nSum assured: S$50,000\nBase premium: S$900.00\nPremiums payable to age 65", 65],
+  ["Whole Life Assurance including Accident Rider\nPremiums payable to age 65", 65], ["If your policy is in force,\nPremiums payable to age 65", 65], ["Unless we tell you otherwise,\nPremiums payable to age 65", 65],
+  ["Critical Illness Rider\nThe policy's premiums stop at age 65.", 65], ["Critical Illness Rider\nAll premiums stop at age 65.", 65],
   ["No Rider\nPremiums payable to age 65", 65], ["If you have a question, call us.\nPremiums payable to age 65", 65],
   // The older wordings are read as before, whatever ordinary lines stand around them (Critic round 2 on #1446).
   ["Riders: None\nPremiums payable to age 65", 65], ["Premium details:\nPremiums payable to age 65", 65], ["12 Example Road,\nPremiums payable to age 65", 65], ["For the life assured\nPremiums payable to age 65", 65],

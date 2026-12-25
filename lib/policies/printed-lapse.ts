@@ -305,17 +305,17 @@ const SAID_OF_IT = /^(?:this|these|it)\b/i;
 // opened on the line above ("If you become totally disabled,") say whose or when; that age is passed over, and the policy's
 // own line elsewhere still counts (TE2 and Critic on #1446: a premium still due left the total). Only what is unmistakable:
 // "Riders: None", a rider named in a list under the plan, or a plan "with Critical Illness Rider" is no such heading.
-const RIDER_HEADING = /^(?!.*\b(?:plan|policy|with|and|no|nil|none|without|excluding)\b)[A-Za-z][A-Za-z\s'\u2019()/&-]{0,50}\b(?:rider|supplement)\s*:?$/i;
-const CONDITION_OPENED = /^\s*(?:if|once|unless)\b(?![^.!?]*\b(?:living|alive)\b)[^.!?]*,\s*$/i;
+const RIDER_HEADING = /^(?!.*\b(?:plan|policy|with|including|and|no|nil|none|without|excluding)\b)[A-Za-z][A-Za-z\s'\u2019()/&-]{0,50}\b(?:rider|supplement)\s*:?$/i;
+const CONDITION_OPENED = /^\s*if\s+you\s+(?:become|choose|elect|opt|select|are\s+(?:totally|permanently|disabled))\b[^.!?]*,\s*$/i;
 /** A blank line, or a row naming the plan, the policy, its main benefit or a total, closes the rider's section. */
-const CLOSES_SECTION = /^$|\b(?:plan|policy|product|contract|basic|main\s+benefit|total|life\s+assured|policyholder)\b/i;
+const CLOSES_SECTION = /^$|\b(?:plan|policy|product|contract|basic|base|all|main\s+benefit|total|life\s+(?:assured|insured)|policyholder)\b/i;
 function underRiderHeading(above: string[]): boolean {
   for (let i = above.length - 1; i >= 0; i--) {
     const line = above[i].trim();
     if (CLOSES_SECTION.test(line)) return false;
     if (/\d/.test(line) || /:\s*\S/.test(line)) continue; // the section's own rows ("Sum assured: S$50,000")
-    // It opens a section only at the top of the page, after a blank line, or with a colon: else it may be named in a list.
-    return RIDER_HEADING.test(line) && (!(above[i - 1] ?? "").trim() || line.endsWith(":"));
+    // It opens a section only at the top of the page or after a blank line: else it may be named in a list.
+    return RIDER_HEADING.test(line) && !(above[i - 1] ?? "").trim();
   }
   return false;
 }
@@ -336,7 +336,7 @@ export function premiumAgeEnd(printed: { page: number; text: string }[]): number
     for (const [at, line] of lines.entries()) for (const sentence of line.split(/(?<=[.!?;])\s+/)) {
       const m = PREMIUM_AGE_END.exec(sentence);
       if (!m) continue;
-      if (underRiderHeading(lines.slice(0, at)) || CONDITION_OPENED.test(lines.slice(0, at).filter((l) => l.trim()).at(-1) ?? "")) continue;
+      if ((underRiderHeading(lines.slice(0, at)) && !/\b(?:policy|plan|all)\b/i.test(sentence)) || CONDITION_OPENED.test(lines.slice(0, at).filter((l) => l.trim()).at(-1) ?? "")) continue;
       // With the premium's figure in between, only the explicit "payable/paid/due until age N" is an end: a bare "S$X per
       // month until age 40" is a rate band of a premium that goes on ("then S$60.00", "to age 55", "(age band 26-30)").
       // Nothing may follow on its line that continues it: another figure or age, "then", "thereafter", "and", a band, a
