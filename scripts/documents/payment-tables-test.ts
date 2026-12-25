@@ -63,5 +63,39 @@ test("P8 what the insurer pays, printed by date or as 'amount paid', is still re
   assert.ok(coupon.some((row) => row.includes("|€2,000|Guaranteed cash coupon")), coupon.join("\n"));
 });
 
+test("P9 a short list of payments that is not found as a table gives no benefit", () => {
+  for (const list of [
+    ["Month\tAmount deducted", "January 2027\tS$140.00", "February 2027\tS$140.00"],
+    ["Paid on\tRefund of premium", "03/02/2027\tRM88.00", "03/03/2027\tRM88.00"],
+    ["Month\tPremium", "Jan 2027\t£45.00", "Feb 2027\t£45.00"],
+    ["Year\tAnnual premium (US$)", "2027\tUS$1,200", "2028\tUS$1,260"],
+    ["Instalment\tDue date\tAmount", "1\t01/01/2027\tHK$700", "2\t01/04/2027\tHK$700"],
+    ["Period\tContributions deducted", "Jan to Mar 2027\tNZ$210.00", "Apr to Jun 2027\tNZ$210.00"],
+  ]) assert.deepEqual(rows(list), [], list[0]);
+});
+test("P10 under a heading for the household's own payments, a dated list gives no benefit, table or not", () => {
+  for (const list of [
+    ["Premium payment history", "Date\tAmount\tStatus", "01/01/2027\tA$90.00\tPaid", "01/02/2027\tA$90.00\tPaid"],
+    ["Record of contributions", "Date\tAmount", "05/01/2027\tKSh 4,500", "05/02/2027\tKSh 4,500"],
+    ["Premiums paid to date:", "Year\tAmount", "2026\t€1,020", "2027\t€1,020"],
+  ]) assert.deepEqual(rows(list), [], list[0]);
+});
+test("P11 what the insurer pays by date or by year keeps every row", () => {
+  const income = rows(["Year\tGuaranteed income", "2040\tS$6,000", "2041\tS$6,000"]);
+  assert.equal(income.filter((row) => /S\$6,000/.test(row)).length, 2, income.join("\n"));
+  const claims = rows(["Claims payment history", "Date\tAmount\tStatus", "01/03/2027\tS$2,400\tPaid", "09/05/2027\tS$310\tPaid"]);
+  assert.equal(claims.filter((row) => /S\$2,400|S\$310/.test(row)).length, 2, claims.join("\n"));
+  const payouts = rows(["Benefit payment history", "Date\tAmount", "01/03/2027\t£2,400", "09/05/2027\t£310"]);
+  assert.equal(payouts.length, 2, payouts.join("\n"));
+  const bare = rows(["Date\tAmount", "01/01/2027\tS$140.00", "01/02/2027\tS$140.00"]);
+  assert.equal(bare.length, 2, "a dated list that says nothing about who pays is left as it was\n" + bare.join("\n"));
+});
+test("P12 the payments list ends at the first named row: the benefit printed under it is read", () => {
+  const got = rows(["Month\tPremium", "Jan 2027\t£45.00", "Feb 2027\t£45.00", "Death benefit\t£100,000", "2028\t£99"]);
+  assert.deepEqual(got, ["Death benefit|£100,000|", "2028|£99|"]);
+  const after = rows(["Month\tAmount deducted", "January 2027\tS$140.00", "Schedule of benefits", "Hospital cash\tS$200 per day"]);
+  assert.deepEqual(after, ["Hospital cash|S$200 per day|"]);
+});
+
 console.log(`payment tables: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

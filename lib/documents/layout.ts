@@ -681,10 +681,26 @@ const NAMES_A_BENEFIT=/\b(?:benefits?|cover(?:age|ed)?|sums?\s+(?:assured|insure
 /** The first column counts time, not benefits. A benefit table that also prints each benefit's premium ("Benefit | Sum
  * assured | Premium payable") is a benefit table. */
 const TIME_HEADING=/^(?:dates?|(?:end\s+of\s+)?(?:policy\s+)?years?|months?|periods?|instal?ments?(?:\s+no\.?)?|no\.?)$/i;
-function paymentsTable(header:string[]){
+/** Beside a first column that counts time, a column headed by the premium alone is what the household pays
+ * ("Month | Premium", "Year | Annual premium"), and a second column of payment dates is a list of instalments
+ * ("Instalment | Due date | Amount"). */
+const BARE_PREMIUM_HEADING=/^(?:(?:annual|yearly|monthly|quarterly|half[- ]yearly|modal|regular|total)\s+)?(?:premiums?|contributions?)(?:\s+\([^)]{1,20}\))?$/i;
+/** The heading printed over a list of the household's own payments ("Premium payment history", "Record of
+ * contributions"). A heading that names a claim or a benefit is the insurer's payments, and is left alone. */
+const PAYMENTS_HEADING=/^(?:(?:your\s+)?(?:premiums?|contributions?|deductions?|billing|transactions?)(?:\s+(?:payments?|deductions?))?\s+(?:history|records?|statement|summary|details|schedule)|(?:history|records?|statement|summary|schedule)\s+of\s+(?:premiums?|contributions?|deductions?)(?:\s+(?:paid|payments?|deducted))?|(?:premiums?|contributions?)\s+(?:paid|received|deducted)(?:\s+to\s+date)?)\s*:?$/i;
+function paymentsTable(header:string[],headingAbove=""){
   const cells=header.map(cell=>cell.replace(/\s+/g," ").trim()).filter(Boolean);
   if(cells.some(cell=>NAMES_A_BENEFIT.test(cell)))return false;
-  return PAYMENT_DATE_HEADING.test(cells[0]??"")||(TIME_HEADING.test(cells[0]??"")&&cells.slice(1).some(cell=>PAYMENT_COLUMN_HEADING.test(cell)));
+  if(PAYMENT_DATE_HEADING.test(cells[0]??""))return true;
+  if(!TIME_HEADING.test(cells[0]??""))return false;
+  if(cells.slice(1).some(cell=>PAYMENT_COLUMN_HEADING.test(cell)||BARE_PREMIUM_HEADING.test(cell)||PAYMENT_DATE_HEADING.test(cell)))return true;
+  const above=headingAbove.replace(/\s+/g," ").trim();
+  return PAYMENTS_HEADING.test(above)&&!NAMES_A_BENEFIT.test(above)&&!/\bclaims?\b/i.test(above);
+}
+/** A row named by nothing but time ("01/01/2027", "January 2027", "Jan to Mar 2027", "2027", "Year 5", "2 01/04/2027"). */
+function namedByTime(label:string){
+  const rest=label.toLowerCase().replace(/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|to|until|year|month|quarter|instal?ment|no|q[1-4]|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+(?:st|nd|rd|th)?)\b/g,"");
+  return /\d|[a-z]/i.test(label)&&rest.replace(/[\s\/.,\-\u2013#:]/g,"")==="";
 }
 export function benefitRows(lines:PageLine[]):BenefitRow[]{
   const rows:BenefitRow[]=[];
@@ -707,7 +723,7 @@ export function benefitRows(lines:PageLine[]):BenefitRow[]{
     // Round 7 (port): in a two-column schedule a row that says the cover is not there ("Outpatient: Not included
     // in this plan") is a line about what is excluded, not a benefit.
     const twoColumn=table.header.length===2;
-    if(!underExcludedHeading(table.from)&&!paymentsTable(table.header))rows.push(...tableRows(lines,table).filter(row=>!(twoColumn&&/^(?:not (?:included|covered|applicable|available)|excluded|nil|none)\b/i.test(row.value.trim()))));
+    if(!underExcludedHeading(table.from)&&!paymentsTable(table.header,lines[table.from-1]?.text??""))rows.push(...tableRows(lines,table).filter(row=>!(twoColumn&&/^(?:not (?:included|covered|applicable|available)|excluded|nil|none)\b/i.test(row.value.trim()))));
   }
   let stem:string|null=null,suppressed=false;
   // A two-column table states "Head" once and leaves the rows beneath it to
@@ -717,8 +733,13 @@ export function benefitRows(lines:PageLine[]):BenefitRow[]{
   let area:string|null=null,section:string|null=null;
   // A line that finished the amount of the row above it is part of that row, never a row of its own.
   const consumedLines=new Set<number>();
+  // A short list of payments is often not found as a table (two columns, or a first column of bare numbers). Its heading
+  // row is read the same way: under one that heads the household's payments, the rows named by nothing but time are not
+  // benefits ("Month | Amount deducted" over "January 2027 | S$140.00"). The list ends at the first row that is named.
+  let underPayments=false;
   for(const [index,line] of lines.entries()){
-    if(inTable.has(index)||consumedLines.has(index))continue;
+    if(inTable.has(index)){underPayments=false;continue;}
+    if(consumedLines.has(index))continue;
     const whole=line.text.replace(/\s+/g," ").trim();
     if(NOT_A_BENEFIT_TABLE.test(whole))suppressed=true;
     // A premium table ends where the next table or the next bulleted section starts ("• Disability Benefit Schedule"):
@@ -726,6 +747,11 @@ export function benefitRows(lines:PageLine[]):BenefitRow[]{
     else if(suppressed&&(NEW_TABLE.test(whole)||(startsBenefitSchedule(line)&&!firstValueRowIsBand(lines,index))))suppressed=false;
     if(suppressed)continue;
     const valueIndex=line.cells.findIndex(isValueCell);
+    if(valueIndex<0)underPayments=line.cells.length>=2&&paymentsTable(line.cells,lines[index-1]?.text??"");
+    else if(underPayments){
+      if(namedByTime(line.cells.slice(0,valueIndex).join(" ").replace(/\s+/g," ").trim()))continue;
+      underPayments=false;
+    }
     if(valueIndex<0||line.cells.length<2){
       // "2. Permanent Total Loss of" carries no amount of its own but names the
       // rows under it, which would otherwise read as "(b) Whole eye".
