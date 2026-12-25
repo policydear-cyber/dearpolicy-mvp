@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
+import { placeLapses } from "@/lib/policies/premium-lapse";
 import { isNoticeHeading, lapseWarningOf, lapseWarningTitle } from "@/lib/policies/lapse-warning";
 
 let passed = 0; const failures: string[] = [];
@@ -72,6 +73,17 @@ async function pure() {
   ] as const) await test(`CONTROL ${name}`, () => assert.equal(one(text), null, text));
 }
 
+async function onPremiums() {
+  await test("P1 (TE2 round 174 #2) Premiums says a warning once, with the person whose premium it is", () => {
+    const w = (id: string, policy_number: string | null) => ({ id, policy_number, insurer: "Kestrel Assurance", product_name: "Kestrel Whole Life", original_filename: null, lapsesOn: "31/12/2026", sentence: "" });
+    const who = (id: string, ...numbers: string[]) => ({ id, premiums: { items: numbers.map((policy_number) => ({ policy_number, insurer: "Kestrel Assurance" })) } });
+    const line = "Kestrel Whole Life lapses on 31 Dec 2026 unless the unpaid premium is paid, as printed in the insurer's notice.";
+    assert.deepEqual(placeLapses([who("a"), who("b", "KA-WL 8901")], [[w("1", "KA-WL-8901")], [w("1", "KA-WL-8901")]]), [[], [line]], "the one who pays it");
+    assert.deepEqual(placeLapses([who("a"), who("b")], [[w("1", null)], [w("1", null)]]), [[line], []], "no premium counted: still said, once");
+    assert.deepEqual(placeLapses([who("a", "KA-WL-8901")], [[w("1", "KA-WL-8901"), w("2", "KA-WL-8901")]]), [[line]], "uploaded twice");
+    assert.deepEqual(placeLapses([who("a", "KA-WL-8901"), who("b")], [[], [w("1", "KA-WL-8901")]]), [[], [line]], "never with someone it did not reach");
+  });
+}
 async function titles() {
   await test("T1 a letter's heading is no policy name; a plan name is", () => {
     for (const h of ["Premium Reminder", "Final Notice", "Lapse Warning Letter", "NOTICE OF PREMIUM DUE", "Reminder Letter", "Premium Receipt", "Annual Statement"]) assert.equal(isNoticeHeading(h), true, h);
@@ -188,6 +200,14 @@ async function db() {
     await notice(cal, "HL-HS-777", text(future(20)).replace("HL-DI-55210", "HL-HS-777"));
     await query(`INSERT INTO premium_records(account_id,family_member_id,insurer,policy_number,amount,currency,frequency,payment_date) VALUES($1,$2,'Harbourline Assurance','HL-HS-777',120,'SGD','annual',$3::date)`, [ACCOUNT, cal, new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10)]);
     await test("D3 CONTROL a premium paid since settles the warning", async () => assert.deepEqual(await page(cal), []));
+    await test("D4 Premiums says the same warnings as Home, and none for a passed or settled one", async () => {
+      const { GET: premiums } = await import("@/app/api/premiums/summary/route");
+      const res = await premiums(new NextRequest("http://localhost/api/premiums/summary")), body = await res.json() as { people: { id: string; lapses?: string[] }[] };
+      assert.equal(res.status, 200); const of = (id: string) => body.people.find((p) => p.id === id)!.lapses;
+      // Both hold a schedule of the second reminder's number and neither counts its premium: said once, with the first.
+      assert.equal(of(arj)?.length, 2); assert.equal(of(dan), undefined); assert.match(of(arj)!.join("|"), /Harbourline CI Plan lapses on /); assert.match(of(arj)!.find((l) => l.startsWith("A policy"))!, /^A policy lapses on .+ unless the unpaid premium is paid, as printed in the insurer's notice\.$/);
+      for (const id of [eve, bea, cal]) assert.equal(of(id), undefined);
+    });
   } finally {
     for (const t of ["premium_records", "policy_members", "policy_pages", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [ACCOUNT]);
     await query("DELETE FROM household_members WHERE household_id=$1", [ACCOUNT]);
@@ -196,7 +216,7 @@ async function db() {
 }
 
 async function main() {
-  await pure(); await titles(); await db();
+  await pure(); await titles(); await onPremiums(); await db();
   if (failures.length) { console.error(failures.join("\n")); console.error(`lapse warning: ${passed} passed, ${failures.length} failed`); process.exit(1); }
   console.log(`lapse warning: ${passed} passed, 0 failed`); process.exit(0);
 }
