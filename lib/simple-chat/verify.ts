@@ -2103,7 +2103,7 @@ const stayPatterns = (n: string) => [new RegExp(String.raw`\b${STAY_WORDS}\b${FI
  * stayed 5 days with us" were each worked out as a 5-day hospital stay (chat loop probe, 24 Dec). */
 const HOSPITAL_SAID = /\b(?:hospitals?|hospitali[sz]\w*|warded|wards?|admitted|admission|confinement|discharged|in-?patient)\b/i;
 const HOSPITAL_PRODUCT = /\bhospital(?:i[sz]ation)?\s+(?:cash|income|allowance|benefits?|plans?|cover|insurance|polic(?:y|ies)|riders?)\b/gi;
-const STAY_ELSEWHERE = /\bstay(?:ed|ing|s)?\s+(?:(?:for\s+)?(?:about\s+|around\s+)?[\w-]+\s+days?\s+)?(?:home\b|(?:at|with|in|on|near|over)\s+(?!(?:the\s+|a\s+)?(?:hospital|ward)\b))/i;
+const STAY_ELSEWHERE = /\bstay(?:ed|ing|s)?\s+(?:home\b|(?:at|with|in|on|near|over)\s+(?!(?:the\s+|a\s+)?(?:hospital|ward)\b))/i;
 const elsewhere = (q: string, at: number) => { const sentence = sentenceAt(q, at).text; return STAY_ELSEWHERE.test(sentence) || TRIP_SAID.test(sentence); };
 const TRIP_SAID = /\b(?:trips?|holidays?|vacations?|hotels?|resorts?|cruises?|tours?|visit(?:s|ed|ing)?|quarantine|chalets?|villas?|airbnb)\b/i;
 /** The sentence of a message that holds a position, and the part of it before that position. */
@@ -2112,7 +2112,11 @@ function sentenceAt(q: string, at: number): { text: string; before: string } {
   const end = q.slice(at).search(/[.?!](?:\s|$)|\n/);
   return { text: q.slice(from, end < 0 ? q.length : at + end), before: q.slice(from, at) };
 }
+/** "It was not 5 days in hospital, it was 5 nights", "5 nights, not 5 days": a length said after "not" is the one the
+ * household takes back, never the stay's (Test engineer, PR 1391 nights MED). */
+const negated = (q: string, at: number) => /(?:\bnot|n['’]t)\s+(?:for\s+)?(?:about\s+|around\s+)?$/i.test(q.slice(0, at));
 function hospitalStay(q: string, m: RegExpMatchArray, conversation: string[]): boolean {
+  if (negated(q, m.index!)) return false;
   if (HOSPITAL_SAID.test(m[0].replace(HOSPITAL_PRODUCT, " "))) return true;
   // "My stay was 5 days in Bali": a place said straight after the length is where the stay was.
   if (elsewhere(q, m.index!) || /^\s+(?:at|with|in|on|near|over)\s+(?!(?:the\s+|a\s+)?(?:hospital|ward|total|all)\b)/i.test(q.slice(m.index! + m[0].length))) return false;
@@ -2133,18 +2137,20 @@ function stayOfAnother(asked: string[], days: number, person: string | null, hou
   const n = String.raw`(\d{1,3}|${Object.keys(NUMBER_WORDS).join("|")})`;
   const value = (m: RegExpMatchArray) => { const v = m[1] ?? m[2]; return /^\d+$/.test(v) ? Number(v) : NUMBER_WORDS[v.toLowerCase()]; };
   const first = (name: string) => name.trim().split(/\s+/)[0] ?? "";
-  const named = (text: string, name: string) => !!first(name) && new RegExp(String.raw`\b${first(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\b`, "i").test(text);
   const own = household.members.find((m) => m.name === person);
   for (const q of asked) {
     const said = stayPatterns(n).flatMap((re) => [...q.matchAll(re)]).filter((m) => hospitalStay(q, m, asked) && value(m) === days);
     if (!said.length) continue;
     return said.every((m) => {
       const { before } = sentenceAt(q, m.index!);
-      if (own && named(before, own.name)) return false;
-      const relatives = [...before.matchAll(RELATIVE_SAID)].map((r) => r[1]);
-      const others = household.members.filter((o) => o.name !== person && named(before, o.name));
-      if (!relatives.length && !others.length) return false;
-      return !relatives.some((r) => RELATIVE_FITS[(own?.relationship ?? "").toLowerCase()]?.test(r));
+      // The person named nearest before the stay is the one whose stay it is ("Mira was in hospital for 5 nights and Otto
+      // was in hospital for 5 days" gives Otto the days).
+      const last = (name: string) => Math.max(-1, ...[...before.matchAll(new RegExp(String.raw`\b${first(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\b`, "gi"))].map((x) => x.index!));
+      const relatives = [...before.matchAll(RELATIVE_SAID)];
+      const fits = (r: string) => !!RELATIVE_FITS[(own?.relationship ?? "").toLowerCase()]?.test(r);
+      const mine = Math.max(own && first(own.name) ? last(own.name) : -1, ...relatives.filter((r) => fits(r[1])).map((r) => r.index!));
+      const theirs = Math.max(-1, ...household.members.filter((o) => o.name !== person && first(o.name)).map((o) => last(o.name)), ...relatives.filter((r) => !fits(r[1])).map((r) => r.index!));
+      return theirs > mine;
     });
   }
   return false;
@@ -2159,7 +2165,7 @@ export function stayDaysSaid(asked: string[], conversation: string[] = asked): n
     // "In ICU for 3 days and then in the general ward for 7 days", "2 days in ICU and 5 days in the ward": another length makes
     // the stay unclear (TE pr113 S3, R5). A claim window ("within 30 days") or a day said by when ("3 days ago") is not one.
     // Nor is "30 days to claim" or "a 90 days waiting period" (TE pr113 H1).
-    const other = [...q.matchAll(new RegExp(String.raw`(?<!\b(?:within|in)\s)\b${n}[\s-]*days?\b${NOT_LENGTH}(?!\s*(?:'s\s+)?(?:waiting|period|notice|to\s+(?:claim|notify|tell|inform)))`, "gi"))].map(value);
+    const other = [...q.matchAll(new RegExp(String.raw`(?<!\b(?:within|in)\s)\b${n}[\s-]*days?\b${NOT_LENGTH}(?!\s*(?:'s\s+)?(?:waiting|period|notice|to\s+(?:claim|notify|tell|inform)))`, "gi"))].filter((m) => !negated(q, m.index!)).map(value);
     if (found.size) return found.size === 1 && other.every((v) => found.has(v)) ? [...found][0] : null;
   }
   return null;
@@ -2184,6 +2190,10 @@ export function stayWeeksSaid(asked: string[]): number | null {
 }
 export const WEEKS_QUESTION = "How many days was the stay, as the hospital counts them? This benefit is paid by the day, and you gave weeks.";
 export const NIGHTS_QUESTION = "How many days was the stay, as the hospital counts them? This benefit is paid by the day, and you gave nights.";
+/** What may follow a bare count of days for it to be the stay's length ("6 days", "and if it was 50 days?", "3 days so
+ * far", "6 days in total", "6 days, not 4"): the end of its clause or a word about the stay. "5 days of leave" and "3 days
+ * MC" are days of something else (Test engineer, PR 1391 nights MED: each was worked out as a hospital stay). */
+const BARE_DAYS_END = String.raw`(?=\s*(?:$|[.,;:?!)]|(?:so\s+far|instead|in\s+total|total|altogether|in\s+all|this\s+time|then|now|only|or|and|not|rather|actually|though|in\s+(?:the\s+|a\s+)?(?:hospital|ward)|stay|hospital|warded|admitted|hospitali[sz]ed|as\s+an?\s+in-?patient)\b))`;
 function stayDaysWritten(asked: string[], days: number): boolean {
   const n = String.raw`(\d{1,3}|${Object.keys(NUMBER_WORDS).join("|")})`;
   const res = stayPatterns(n);
@@ -2191,14 +2201,20 @@ function stayDaysWritten(asked: string[], days: number): boolean {
   // (stress run 23 Oct, S050, S088).
   // A turn that names a day rule ("claim within 30 days", "a 90 days waiting period") gives no bare count (TE T2).
   const bare = asked.some((q) => [...q.matchAll(new RegExp(String.raw`\b${STAY_WORDS}\b`, "gi"))].some((m) => hospitalStay(q, m, asked)))
-    ? new RegExp(String.raw`\b${n}[\s-]*days?\b(?!\s*(?:'s\s+)?(?:waiting|period|ago|since|notice|of\s+(?:cover|the\s+policy)|to\s+(?:claim|notify|tell|inform)))`, "gi") : null;
+    ? new RegExp(String.raw`\b${n}[\s-]*days?\b(?!\s*(?:'s\s+)?(?:waiting|period|ago|since|notice|of\s+(?:cover|the\s+policy)|to\s+(?:claim|notify|tell|inform)))${BARE_DAYS_END}`, "gi") : null;
   const ruleTurn = /\b(?:within|claim\w*|notif\w*|waiting|period|deadline|submit\w*)\b/i;
-  const said = (q: string, re: RegExp, stay: boolean) => [...q.matchAll(re)].some((m) => { const v = m[1] ?? m[2]; return (stay ? hospitalStay(q, m, asked) : !elsewhere(q, m.index!)) && (/^\d+$/.test(v) ? Number(v) : NUMBER_WORDS[v.toLowerCase()]) === days; });
+  const lengths = (q: string, re: RegExp, stay: boolean) => [...q.matchAll(re)].filter((m) => (stay ? hospitalStay(q, m, asked) : !elsewhere(q, m.index!) && !negated(q, m.index!))).map((m) => { const v = m[1] ?? m[2]; return /^\d+$/.test(v) ? Number(v) : NUMBER_WORDS[v.toLowerCase()]; });
   // A bare number in reply to the days question ("6", "six", "about 6"), which is asked only after a message that gave
   // the stay in nights or weeks: with the model's own length it is the stay's days.
   const reply = new RegExp(String.raw`^\s*(?:about\s+|around\s+)?${n}\s*[.!]?\s*$`, "i").exec(asked[0] ?? "");
   if (reply && (/^\d+$/.test(reply[1]) ? Number(reply[1]) : NUMBER_WORDS[reply[1].toLowerCase()]) === days && asked.length > 1 && (stayNightsSaid(asked.slice(1)) != null || stayWeeksSaid(asked.slice(1)) != null)) return true;
-  return asked.some((q) => res.some((re) => said(q, re, true)) || (bare != null && !ruleTurn.test(q) && said(q, bare, false)));
+  // The latest message that gives a length of stay is the one that counts: after "It was 6 days, not 4", the 4 days of
+  // an earlier message are no longer the stay, whatever length the model gives.
+  for (const q of asked) {
+    const given = [...res.flatMap((re) => lengths(q, re, true)), ...(bare != null && !ruleTurn.test(q) ? lengths(q, bare, false) : [])];
+    if (given.length) return given.includes(days);
+  }
+  return false;
 }
 /** "An 8-day", "an 11-day", "an 18-day", otherwise "A 12-day" (TE T4). */
 const aDay = (n: number) => `${n === 11 || n === 18 || String(n).startsWith("8") ? "An" : "A"} ${n}`;

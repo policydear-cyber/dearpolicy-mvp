@@ -82,6 +82,21 @@ test("read alone: a stay on a trip gives no length", () => assert.equal(stayDays
 test("read alone: a bare stay with no hospital in the conversation gives no length", () => assert.equal(stayDaysSaid(["What about a 6-day stay?"]), null));
 test("read alone: the same once the conversation named the hospital", () => assert.equal(stayDaysSaid(["What about a 6-day stay?"], ["What about a 6-day stay?", "I was in hospital for 4 days."]), 6));
 
+// Days of something else, a length taken back, and the nearest person (Test engineer, PR 1391 nights MED).
+const FIVE_NIGHTS = "I was in hospital for 5 nights after a fall. How much do I get?";
+for (const [q, days] of [["I also took 5 days of leave. What do I get?", 5], ["I have 3 days of MC after that", 3], ["I took 5 days leave after that. How much?", 5], ["My boss gave me 5 days off", 5]] as [string, number][])
+  test(`days of something else after a stay are not its length: ${q}`, () => rateOnly(ask([q, FIVE_NIGHTS], { stayDays: days })));
+for (const stayDays of [5, null]) test(`a length taken back is not the stay (model length ${stayDays}): not 5 days in hospital`, () => rateOnly(ask(["It was not 5 days in hospital, it was 5 nights"], { stayDays })));
+test("a length taken back after the nights is not the stay", () => rateOnly(ask(["I was in hospital 5 nights, not 5 days"], { stayDays: 5 })));
+test("a correction keeps the length it gives and drops the one it takes back", () => worked(ask(["It was 6 days, not 4 days", "I was in hospital for 4 days. How much do I get?"], { stayDays: 6 }), "S$900", 6));
+test("read alone: the length kept in a correction", () => assert.equal(stayDaysSaid(["I was in hospital for 6 days, not 4 days"]), 6));
+test("the length taken back is not confirmed either", () => rateOnly(ask(["It was 6 days, not 4 days", "I was in hospital for 4 days. How much do I get?"], { stayDays: 4 })));
+const BOTH = "Mira was in hospital for 5 nights and Otto was in hospital for 5 days";
+test("two people in one message: the days belong to the person named nearest before them", () => rateOnly(ask([BOTH], { stayDays: 5, members: [MIRA, OTTO] })));
+test("and they are worked out on that person's card", () => worked(ask([BOTH], { stayDays: 5, person: OTTO, members: [MIRA, OTTO] }), "S$750", 5));
+test("a family word that fits the card's person, nearest before the stay, keeps it", () => worked(ask(["Mira was away when my son was in hospital for 5 days"], { stayDays: 5, person: LEO, members: [MIRA, LEO] }), "S$750", 5));
+test("a family word nearest before the stay wins over the card's own name before it", () => rateOnly(ask(["Mira was at work when my son was in hospital for 5 days"], { stayDays: 5, members: [MIRA] })));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`stay-is-hospital: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
