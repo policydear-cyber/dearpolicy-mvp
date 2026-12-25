@@ -141,6 +141,8 @@ test("uploads still being read are said, not asked for again", () => {
   assert.ok(page.includes("const readingDocs = (counts?.reading ?? 0) || heldReading;"));
   assert.ok(page.indexOf(":readingDocs?<span") > page.indexOf(":unread?<UnreadUploadsLine") && page.indexOf(":readingDocs?<span") < page.indexOf(':role==="owner"?<>Upload a policy schedule, renewal notice or receipt'), "after unread uploads, before the upload ask");
   assert.ok(home.includes(':(active?.policy_count??0)>0&&data?.reading?<>No cover card for {name??"this person"} yet.</>:(active?.policy_count??0)>0?<>No cover card'));
+  // Everything is read and nothing gave a card: "yet" would promise one (TE2 on #1464: the only cover had ended).
+  assert.ok(home.includes('<>No cover card for {name??"this person"}. {documentsOnFile('));
 });
 
 // A policy whose every document is still being read (the benefit table's "waiting") is held back on the server and said

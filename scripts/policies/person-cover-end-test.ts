@@ -1,0 +1,158 @@
+/** A letter that ends one insured person's cover on a shared policy takes it off that person's cover on Home and Coverage,
+ * and nobody else's (TE2 round 156). Pure cases, then the real routes against a disposable PostgreSQL; no model call.
+ *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run policies:person-cover-end-test */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { NextRequest } from "next/server";
+import { printedDay } from "@/lib/benefit-table/dates";
+import { personCoverEnds, printedPersonCoverEnds, saysPersonBack, type CoverEndPerson } from "@/lib/policies/person-cover-end";
+
+let passed = 0;
+const failures: string[] = [];
+async function test(name: string, fn: () => void | Promise<void>) {
+  try { await fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
+}
+const TODAY = printedDay("25/12/2026")!;
+const SON: CoverEndPerson = { id: "son", names: ["Imran Aziz"], relationship: "child", only: true };
+const FAMILY: CoverEndPerson[] = [{ id: "self", names: ["Noor Aziz"], relationship: "self" }, SON, { id: "girl", names: ["Hana Aziz"], relationship: "child" }];
+const read = (text: string, people = FAMILY) => printedPersonCoverEnds([{ page: 1, text: `Example Mutual\nPolicy Number: GH-70881\nInsured dependant: Imran Aziz\nDear Noor Aziz,\n${text}` }], people, TODAY, { number: "GH-70881" }).map((e) => [e.memberId, e.on, e.passed, e.convertBy]);
+
+async function main() {
+  for (const text of ["Cover for Imran Aziz under this policy ended on 30/11/2026.", "Imran Aziz's cover ended on 30 November 2026.", "Cover for Imran Aziz ended on 30/11/2026.\nCover for your other dependants continues.",
+    "Cover for Imran Aziz under this policy was cancelled on 30/11/2026. Cover for your other dependants continues.", "Imran Aziz is no longer covered under this policy from 30/11/2026.",
+    "We have removed Imran Aziz from this policy with effect from 30/11/2026.", "Your child's cover was cancelled on 30/11/2026.", "Cover for Imran Aziz ended on 30/11/2026.\nClaims for treatment before that date can still be made.\nIf you have any questions, please call us on 6123 4567.\nThank you for insuring with us.",
+    "Imran Aziz’s cover under your policy was terminated on 30/11/2026 as the age limit was reached.", "We write to confirm that cover for your son, Imran Aziz, under policy ended on 30/11/2026.".replace("under policy ", ""),
+    "Mr Imran Aziz has been removed from your group policy GH-70881 with effect from 30 Nov 2026.", "Please note that cover for\nImran Aziz under this policy ended on 30/11/2026.", "Imran Aziz's last day of cover was 30/11/2026."])
+    await test(`ended for him only: ${text.slice(0, 90)}`, () => assert.deepEqual(read(text), [["son", "2026-11-30", true, null]]));
+  await test("an ordinary letter around it still reads, and one letter can end two people's cover", () => {
+    assert.deepEqual(read("Date: 02/12/2026\nThe cover for Imran Aziz ended on 30/11/2026.\nA refund of premium of S$120.00 will be paid to you.\nHana Aziz is not affected.\nThis is a computer-generated letter. No signature is required.\nYours sincerely,\nTan Mei Ling\nCustomer Care\nPage 1 of 1"), [["son", "2026-11-30", true, null]]);
+    assert.deepEqual(read("Cover for Imran Aziz ended on 30/11/2026.\nCover for Hana Aziz ended on 15/12/2026."), [["son", "2026-11-30", true, null], ["girl", "2026-12-15", true, null]]);
+    assert.deepEqual(printedPersonCoverEnds([{ page: 1, text: "Example Mutual\nPolicy No: GH-70881\nDate: 02/12/2026\nCover for Imran Aziz ended on 30/11/2026." }], FAMILY, TODAY, { number: "GH-70881" }).length, 1);
+    assert.deepEqual(printedPersonCoverEnds([{ page: 1, text: "Example Mutual\nPolicy No. GH-70881\nDear Mr. Aziz,\nCover for Mr. Imran Aziz ended on 30/11/2026." }], FAMILY, TODAY, { number: "GH-70881" }).length, 1, "a full stop after No. or Mr. ends no sentence");
+    for (const head of ["DRAFT\nDear Noor Aziz,", "Proposed change\nDear Noor Aziz,", "Policy No: GH-70881\nVision Care"]) assert.deepEqual(printedPersonCoverEnds([{ page: 1, text: `Example Mutual\n${head}\nCover for Imran Aziz ended on 30/11/2026.` }], FAMILY, TODAY, { number: "GH-70881" }), [], head);
+  });
+  // TE2 on #1461: what these letters ordinarily add never makes the letter unreadable.
+  for (const x of ["Please return the medical card for Imran Aziz.", "Please destroy the medical card.", "Please return his membership card to your HR department.", "For enquiries, call 6555 0100.", "For any queries, please contact us at help@example.com.", "We are sorry to see you go.",
+    "No claims will be paid for treatment after this date.", "Treatment after that date will not be covered.", "Your new premium is S$310.00 a year.", "Your new annual premium will be SGD 1,310.00 from 01/12/2026.", "Cover for Imran Aziz has not been reinstated.", "His cover has not been reinstated.",
+    "You may apply to have cover reinstated.", "You may apply to have his cover reinstated within 30 days of that date.", "Cover for Hana Aziz has been reinstated from 01/12/2026."])
+    await test(`still ended beside: ${x}`, () => assert.deepEqual(read(`Cover for Imran Aziz ended on 30/11/2026.\n${x}`), [["son", "2026-11-30", true, null]]));
+  await test("a request the letter answers", () => { for (const x of ["We refer to your request dated 15/11/2026.", "Thank you for your letter of 15 November 2026.", "We refer to your request dated 15/11/2026 to remove Imran Aziz from this policy."]) assert.deepEqual(read(`${x}\nCover for Imran Aziz ended on 30/11/2026.`).length, 1, x); });
+  for (const x of ["Cover for Imran Aziz has been reinstated.", "His cover has been reinstated.", "Please return the form to keep the medical card for Imran Aziz.", "Please return the medical card for Hana Aziz.", "For enquiries about his other cover, call 6555 0100.", "No claims will be paid for dental treatment after this date.",
+    "Your new premium is S$310.00 a year for Imran Aziz.", "You may apply to have his dental cover reinstated.", "We refer to your request dated 15/11/2026 to keep Imran Aziz on this policy.", "Cover has been reinstated.", "Cover for Hana Aziz and Imran Aziz has been reinstated."])
+    await test(`still nothing ended beside: ${x}`, () => assert.deepEqual(read(`Cover for Imran Aziz ended on 30/11/2026.\n${x}`), []));
+  await test("another letter brings the person back only by saying so", () => {
+    const back = (text: string) => saysPersonBack([{ text }], { ...FAMILY.find((p) => p.id === "son")!, only: false }, FAMILY);
+    for (const t of ["Cover for Imran Aziz has been reinstated.", "Imran Aziz\nHis cover has been reinstated.", "Cover for Hana Aziz and Imran Aziz has been reinstated.", "Cover for Imran Aziz has not been reinstated.\nWe will continue his cover.", "Imran Aziz\nCover for Hana Aziz has been reinstated.\nImran is also back.", "We wrote that:\nCover for Imran Aziz has not been reinstated.\nThat was wrong."]) assert.equal(back(t), true, t);
+    for (const t of ["Cover for Imran Aziz has not been reinstated.", "Imran Aziz\nYou may apply to have cover reinstated.", "Imran Aziz's cover ended on 30/11/2026.\nCover for Hana Aziz has been reinstated."]) assert.equal(back(t), false, t);
+  });
+  await test("a day still to come is not passed, and the day to convert by is read", () => {
+    assert.deepEqual(read("Imran Aziz turns 25 on 14/01/2027.\nCover for Imran Aziz under this policy ends on 31/03/2027.\nImran Aziz may convert to a personal plan within 30 days of that date.\nCover for your other dependants continues."), [["son", "2027-03-31", false, "2027-04-30"]]);
+    assert.deepEqual(read("Imran Aziz's cover will end on 31 March 2027. You can convert it to a personal plan by 15 April 2027."), [["son", "2027-03-31", false, "2027-04-15"]]);
+    assert.deepEqual(read("Cover for Imran Aziz ends on 25/12/2026."), [["son", "2026-12-25", false, null]]);
+    assert.deepEqual(read("Imran Aziz is no longer covered from 25/12/2026."), [["son", "2026-12-25", true, null]]);
+  });
+  for (const text of ["Your policy ended on 30/11/2026.", "The dependant's cover has ended.", "Imran Aziz's dental cover ended on 30/11/2026.", "Cover for Imran Aziz ended on 30/11/2026 for dental treatment only.",
+    "Cover for Imran Aziz ended on 30/11/2026 unless you pay the premium.", "If you do not reply, cover for Imran Aziz ends on 31/03/2027.", "Cover for Imran Aziz ended on 30/11/2026. We have since reinstated it.",
+    "Cover for Imran Aziz ended on 30/11/2026.\nOur earlier letter was sent in error.", "Cover for Imran Aziz ends on 31/03/2027.\nPlease send proof of full-time study to keep his cover.", "Cover for Imran Aziz Khan ended on 30/11/2026.",
+    "Cover for Imran Aziz ended on 30/11/2026.\nImran Aziz's cover was cancelled on 15/12/2026.", "Cover for Imran Aziz ended on 30/11/2026.\nHis cover continues under your spouse's plan and this one.", "Cover for a child ends on the policy anniversary after age 25.",
+    "Imran Aziz's cover ended when he turned 25.",
+    // Critic on #1461: another policy, a part of the cover, a line that sets the sentence up, a warning whose day has passed.
+    "Cover for Imran Aziz under your policy ZZ-99999 ended on 30/11/2026.", ...["This applies to his dental cover only.", "His hospital cover is not affected.", "His hospital cover is unchanged.", "He was covered again from 01/12/2026.",
+      "His cover restarted on 05/12/2026.", "We have renewed his cover from 01/12/2026.", "He is now covered under this policy until 30/11/2027.", "Imran remains insured."].map((x) => `Cover for Imran Aziz ended on 30/11/2026.\n${x}`),
+    "Cover for Imran Aziz ended on 30/11/2026 as regards outpatient treatment.", "Cover for Imran Aziz ended on 30/11/2026 because dental cover was dropped, but his hospital cover is unchanged.", "Benefit: Dental\nCover for Imran Aziz ended on 30/11/2026.",
+    "If we do not hear from you by 1 November,\nImran Aziz's cover ends on 30/11/2026.", "We cannot confirm that\nCover for Imran Aziz ended on 30/11/2026.", "It is not correct that\nImran Aziz's cover ended on 30/11/2026.", "You asked whether\nCover for Imran Aziz ended on 30/11/2026.",
+    ...["To avoid this, please pay the premium before that date.", "Please pay the outstanding premium by 15/11/2026.", "If he is a student, please tell us and we will continue his cover."].map((x) => `Imran Aziz's cover will end on 30/11/2026.\n${x}`),
+    ...["Kindly settle the arrears by 15/11/2026.", "Return the enclosed form by 15/11/2026.", "Reply by 15/11/2026 to stop the above.", "The above is subject to your confirmation."].map((x) => `Imran Aziz's cover will end on 30/11/2026.\n${x}`),
+    ...["Subject to your confirmation.", "The above is under review.", "The above was reversed on 05/12/2026.", "The above relates to vision care."].map((x) => `Cover for Imran Aziz ended on 30/11/2026.\n${x}`),
+    ...["Vision Care", "Personal Accident", "Section: Life", "Proposed change:", "DRAFT", "Sample letter"].map((x) => `${x}\nCover for Imran Aziz ended on 30/11/2026.`),
+    "Statement date: 11/20/2026\nCover for Imran Aziz ended on 03/04/2026."])
+    await test(`nothing ended: ${text.slice(0, 90)}`, () => assert.deepEqual(read(text), []));
+  await test("\"your son\" needs a letter linked to that one child, saved as a son or the only child", () => {
+    const t = "Your son's cover was cancelled on 30/11/2026.", as = (relationship: string, only = "son") => FAMILY.map((p) => ({ ...p, only: p.id === only, relationship: p.id === "self" ? "self" : p.id === "son" ? relationship : "child" }));
+    assert.deepEqual(read(t, as("son")).length, 1);
+    assert.deepEqual(read(t, FAMILY.slice(0, 2)).length, 1);
+    for (const people of [as("child"), as("daughter"), as("son", "none"), as("son", "self"), as("son", "girl")]) assert.deepEqual(read(t, people), []);
+  });
+  await test("a letter titled for a rider ends nobody's cover", () => assert.deepEqual(printedPersonCoverEnds([{ page: 1, text: "Dental Rider notice\nCover for Imran Aziz ended on 30/11/2026." }], FAMILY, TODAY), []));
+
+  const url = process.env.DATABASE_URL ?? "";
+  if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
+    console.log("person cover end: route part skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)");
+  } else {
+    for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
+    globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
+    const accounts: string[] = [], tabled = Array.from({ length: 8 }, () => randomUUID());
+    Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: tabled.join(",") });
+    const { query } = await import("@/lib/db/client");
+    const { GET: dashboard } = await import("@/app/api/dashboard/route");
+    const { GET: coverage } = await import("@/app/api/coverage/route");
+    const { GET: table } = await import("@/app/api/benefit-table/route");
+    const DAY = 86_400_000, printed = (days: number) => new Date(Date.now() + 8 * 3_600_000 + days * DAY).toISOString().slice(0, 10).split("-").reverse().join("/"), iso = (days: number) => new Date(Date.now() + days * DAY).toISOString().slice(0, 10);
+    async function household(id: string, o: { letter?: string; number?: string; later?: boolean; second?: string; product?: string; back?: string }) {
+      accounts.push(id);
+      const user = randomUUID();
+      await query("INSERT INTO accounts(id,name) VALUES($1,'Test household person cover end')", [id]);
+      await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
+      const ids: string[] = [];
+      for (const [name, rel] of [["Noor Aziz", "self"], ["Imran Aziz", "child"], ["Hana Aziz", "child"]]) ids.push((await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,$3) RETURNING id", [id, name, rel])).rows[0].id);
+      const add = async (role: string, product: string, number: string, people: string[], text: string, start: string | null) => {
+        const pid = randomUUID(), own = role === "certificate";
+        await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority,effective_date)
+          VALUES($1,$2,$3,$4,'Example Mutual',$5,'Hospitalisation',$6,$6,'ready','scan_clean',$7,$8,$9,$10)`, [pid, id, people[0], product, number, `${pid}.pdf`, own, role, own ? 95 : 40, start]);
+        for (const m of people) await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, m, id]);
+        await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, text]);
+        if (own) for (const m of people) await query(`INSERT INTO policy_coverages(account_id,policy_id,family_member_id,category,amount,currency,product_name,source_page,evidence_text,confirmed,evidence_verified)
+          VALUES($1,$2,$3,'Hospitalisation',50000,'SGD',$4,1,'Annual limit S$50,000',true,true)`, [id, pid, m, product]);
+        return pid;
+      };
+      const page = "Certificate of Insurance\nPolicy no. GH-70881\nInsured: Noor Aziz, Imran Aziz, Hana Aziz\nAnnual limit S$50,000";
+      const certificate = await add("certificate", "Example Group Hospital Plan", "GH-70881", ids, page, iso(-250));
+      if (o.later) await add("certificate", "Example Group Hospital Plan", "GH-70881", ids, page, iso(-5));
+      if (o.second) await add("certificate", o.second, "GH-70881", ids, page, iso(-250));
+      if (o.letter) await add("insurer_letter", o.product ?? "Group Hospital Plan", o.number ?? "GH-70881", [ids[1]], `Example Mutual\nInsured dependant: Imran Aziz\nDear Noor Aziz,\n${o.letter}\nCover for your other dependants continues.`, null);
+      if (o.back) await add("insurer_letter", "Group Hospital Plan", "GH-70881", [ids[1]], `Example Mutual\nDear Noor Aziz,\n${o.back}`, null);
+      process.env.DEV_ACCOUNT_ID = user;
+      const status: string[] = [], listed: number[] = [];
+      for (const m of ids) {
+        const home = await (await dashboard(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${m}`))).json() as { coverages: { category: string; status: string }[] };
+        status.push(home.coverages.find((c) => c.category === "Hospitalisation")?.status ?? "none");
+        const cov = await (await coverage(new NextRequest(`http://localhost/api/coverage?familyMemberId=${m}&category=Hospitalisation`))).json() as { confirmed: unknown[] };
+        listed.push(cov.confirmed.length);
+      }
+      const ends = await personCoverEnds(id, printedDay(printed(0))!);
+      const list = await (await table(new NextRequest("http://localhost/api/benefit-table"))).json() as { people?: { id: string; ended?: string[]; endedForThem?: string[] }[] };
+      return { ids, certificate, status, listed, ends, list };
+    }
+    try {
+      for (const table of [false, true]) {
+        const which = table ? "with the table" : "without the table";
+        let n = 0;
+        const next = () => table ? tabled[n++] : randomUUID();
+        await test(`${which}: the son's cover ended; the others stay covered`, async () => {
+          const h = await household(next(), { letter: `Cover for Imran Aziz under this policy ended on ${printed(-20)}.` });
+          assert.deepEqual(h.status, ["covered", "not_covered", "covered"]); assert.deepEqual(h.listed, [1, 0, 1]);
+          // The full coverage list is told of it for him alone, and never that the policy is over.
+          if (table) assert.deepEqual(h.ids.map((m) => { const p = h.list.people!.find((x) => x.id === m)!; return [p.ended ?? [], p.endedForThem ?? []]; }), [[[], []], [[], [h.certificate]], [[], []]]);
+          assert.deepEqual([...h.ends].map(([id, e]) => [id, e.map((x) => [x.memberId, x.passed])]), [[h.certificate, [[h.ids[1], true]]]]);
+        });
+        for (const [what, o, ends] of [["the day is still to come", { letter: `Cover for Imran Aziz under this policy ends on ${printed(60)}.` }, 1], ["the letter prints another policy's number", { letter: `Cover for Imran Aziz ended on ${printed(-20)}.`, number: "GH-99999" }, 0],
+          ["a newer certificate names him again", { letter: `Cover for Imran Aziz ended on ${printed(-20)}.`, later: true }, 0], ["two products fit the letter's name", { letter: `Cover for Imran Aziz ended on ${printed(-20)}.`, second: "Example Group Hospital Plan Extra", product: "Hospital Plan" }, 0],
+          ["the letter names another product", { letter: `Cover for Imran Aziz ended on ${printed(-20)}.`, product: "Example Group Dental Plan" }, 0],
+          ["a second letter puts him back", { letter: `Cover for Imran Aziz ended on ${printed(-20)}.`, back: `We have added Imran Aziz back to this policy from ${printed(-10)}.` }, 0]] as const)
+          await test(`${which}: he stays covered when ${what}`, async () => {
+            const h = await household(next(), o);
+            assert.deepEqual(h.status, ["covered", "covered", "covered"]); assert.ok(h.listed.every((x) => x > 0)); assert.equal(h.ends.size, ends);
+          });
+      }
+    } finally {
+      for (const a of accounts) {
+        await query("DELETE FROM household_members WHERE household_id=$1", [a]).catch(() => undefined);
+        await query("DELETE FROM accounts WHERE id=$1", [a]).catch(() => undefined);
+      }
+    }
+  }
+  console.log(`person cover end: ${passed} passed, ${failures.length} failed`);
+  for (const f of failures) console.error(" - " + f);
+  process.exit(failures.length ? 1 : 0);
+}
+void main();

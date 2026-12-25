@@ -93,3 +93,17 @@ test("whole life only: a bar to the edge, never \"None of these policies prints 
   await expect(page.locator("main")).not.toContainText("prints an end, premium end or maturity date");
   await expect(page.locator("main")).not.toContainText("dashed");
 });
+
+test("the only cover has ended: named once, never followed by 'no end date could be confirmed' (TE2 on #1464)", async ({ page }) => {
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
+    if (p === "/api/policies/life-stages") return json(route, { member: { id: "m1", name: "Wei Ming" }, age: 40, policies: [], stages: [], renewalDue: [], notRenewed: [], noDates: [],
+      ended: [{ name: "Example Hospital Plan", matured: false }], onFile: 1 });
+    return json(route, {});
+  });
+  await page.goto("/life-stages?member=m1");
+  await expect(page.getByTestId("life-ended")).toContainText("Not shown: Example Hospital Plan");
+  await expect(page.locator("main")).toContainText("No other policies to show for Wei Ming.");
+  await expect(page.getByTestId("life-read-no-dates")).toHaveCount(0);
+});

@@ -178,3 +178,25 @@ test("a yearly rate with nothing else is said as a rate, not as an amount that c
   assert.ok(cut.trim().length >= 255);
   assert.doesNotMatch(unreadAmountLine(14, cut), /yearly rate/);
 });
+
+test("a benefit's own line with one amount is quoted as printed, never called unreadable (TE2 round 157)", async () => {
+  const { printedAmountLine: line } = await import("@/lib/policies/unread-amount-line");
+  for (const [name, quote, says] of [["Accidental death", "Accidental death: S$100,000", "S$100,000"], ["Fractures", "Fractures: S$4,000", "S$4,000"], ["Surgery", "Surgery: up to S$20,000 each policy year", "up to S$20,000 each policy year"],
+    ["Hospital cash", "Hospital cash: S$150 a day, up to 60 days each policy year", "S$150 a day, up to 60 days each policy year"], ["Room and board", "Room and board - up to £500 a day.", "up to £500 a day"],
+    ["Accidental death, Farah Osman", "Accidental death, Farah Osman: RM 50,000", "RM 50,000"], ["Accident medical expenses", "Accident medical expenses, each insured person: up to USD 2,000 per accident", "Accident medical expenses, each insured person: up to USD 2,000 per accident"],
+    // A label that says more than the benefit's name is quoted with it (Critic on #1463).
+    ["Death", "Death of a child: S$5,000", "Death of a child: S$5,000"], ["Accidental death", "Accidental death outside Singapore: S$5,000.", "Accidental death outside Singapore: S$5,000"]])
+    assert.equal(line(1, quote, name), `Page 1 prints “${says}”.`);
+  assert.equal(line(null, "Death: S$200,000", "Death"), "The page prints “S$200,000”.");
+  for (const [name, quote] of [["Death", "Accidental death: S$100,000"], ["Surgery", "Surgery: Plan A S$20,000, Plan B S$40,000"], ["Death", "Death\tS$200,000"], ["Death", "Death: S$200,000\nTPD: S$100,000"], ["Death", "Death: 200,000"],
+    // The label leaves out part of the name, or the line is a cost or cover the person doesn't have (Critic on #1463).
+    ["Accidental death, spouse", "Accidental death: S$100,000"], ["Surgery (Plan B)", "Surgery: S$100,000"], ["Surgery", "Surgery deductible: S$500"], ["Surgery", "Surgery excess: S$500"], ["Surgery", "Surgery premium: S$12.50"],
+    ["Surgery", "Surgery: you pay the first S$500"], ["Death", "Death: annual premium S$120"], ["Dental", "Dental: not covered, optional at S$200 a year"], ["Death", "Death: S$100,000 (lapsed)"], ["Death", "Death: S$100,000 (example only)"], ["Surgery", "Surgery: S$500 co-payment"],
+    ["Death", "Death: see the schedule"], ["Death", "Death: 100% of the sum insured"], ["Death", "We pay S$200,000 on death"], ["Death", "Death: S$200,000. From age 70 we pay half."], ["", "Death: S$200,000"], ["Death", ""], ["Death", "Death: S$200,000 TPD: S$100,000"]])
+    assert.equal(line(1, quote, name), null, quote);
+});
+
+test("the Benefits page quotes that line and does not fold it under benefits with no amount", () => {
+  const page = readFileSync("app/schedule/page.tsx", "utf8");
+  assert.match(page, /const printed=b\.attention==="unreadable"&&b\.formulaKind==="none"\?printedAmountLine\(b\.sourcePage,b\.quote,b\.benefitName\):null;\n  if\(printed\)return \{text:printed,established:true\};/);
+});

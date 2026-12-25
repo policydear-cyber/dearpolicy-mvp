@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
-import { gapTileNote, reinstatementGap } from "@/lib/coverage/reinstatement-gap";
+import { gapDocumentsFor, gapTileNote, reinstatementGap, reinstatementWait, waitTileNote } from "@/lib/coverage/reinstatement-gap";
 
 let passed = 0; const failures: string[] = [];
 async function test(name: string, fn: () => Promise<void> | void) {
@@ -62,6 +62,51 @@ async function pure() {
     const two = [...docs, { policy_number: "CI22318840", gap_sentences: ["Illnesses first diagnosed between 01/02/2025 and 30/04/2025 are not covered"] }];
     assert.equal(gapTileNote(["CI22318840"], two, () => null), null, "two different windows: nothing");
   });
+  // TE2 round 158 #2: a reinstated critical illness policy said Covered with no word of its new waiting period.
+  const BACK = "Example Life\nDear Helen Tay,\nYour policy has been reinstated with effect from 15/10/2026", at = (iso: string) => Math.floor(Date.parse(iso) / 86_400_000);
+  await test("W1 a waiting period that starts again, and from which day", () => {
+    for (const s of ["Cover for critical illness starts again after a new waiting period of 90 days from that date", "A new waiting period of 90 days applies from 15 October 2026", "A new 90-day waiting period applies from the date of reinstatement.",
+      "The waiting period of 90 days for critical illness starts again from that date", "Your cover will begin again after a new waiting period of 90 days"]) {
+      const w = reinstatementWait([BACK, s]); assert.deepEqual([w?.days.replace(/s$/, ""), w?.from, w?.until], ["90 day", at("2026-10-15"), at("2027-01-13")], s);
+    }
+    assert.equal(reinstatementWait([BACK, "A new waiting period of 3 months applies from that date"])?.until, at("2027-01-15"));
+  });
+  await test("W2 anything else says nothing", () => {
+    const W = "A new waiting period of 90 days applies from that date";
+    for (const s of ["The waiting period of 90 days does not start again from that date", "A new waiting period of 90 days may apply from that date", "If you claim, a new waiting period of 90 days applies from that date", "No new waiting period applies", "The waiting period is 90 days", "A new waiting period of 90 days applies from that date for overseas treatment"])
+      assert.equal(reinstatementWait([BACK, s]), null, s);
+    for (const b of ["Your policy will be reinstated from 15/10/2026", "If your policy is reinstated on 15/10/2026", "Your policy was not reinstated on 15/10/2026", "Your other policy was reinstated on 15/10/2026", "Your cover for hospital stays was reinstated on 15/10/2026", "Your policy cover for Omar has been reinstated on 15/10/2026", "Your policy was reinstated"]) assert.equal(reinstatementWait([b, W]), null, b);
+    assert.equal(reinstatementWait([BACK, W, "A new waiting period of 30 days applies from that date"]), null, "two lengths");
+    assert.equal(reinstatementWait([BACK, "Your policy was reinstated on 01/02/2020", W]), null, "two reinstatements");
+  });
+  // Critic on #1478.
+  await test("W2b any other word of the waiting period or the reinstatement, in this letter or another, says nothing", () => {
+    const W = "A new waiting period of 90 days applies from that date", at0 = at("2026-12-25");
+    const more = ["We have waived this waiting period for you.", "You have already served this waiting period.", "The waiting period is for critical illness only.", "This waiting period does not apply to accidents.", "The reinstatement was cancelled on 01/11/2026.", "We have waived the new waiting period on your reinstated policy."];
+    for (const s of more) {
+      assert.equal(reinstatementWait([BACK, W, s]), null, s);
+      assert.equal(waitTileNote("Critical Illness", ["KL-1200"], [{ policy_number: "KL-1200", gap_sentences: [BACK, W] }, { policy_number: "KL-1200", document_role: "insurer_letter", gap_sentences: [s] }], at0, () => null), null, `another letter: ${s}`);
+    }
+    for (const s of ["You may apply to reinstate it within 3 years of that date.", "Reinstatement of your policy", "Thank you for your reinstatement application."]) {
+      assert.ok(reinstatementWait([BACK, W, s]), s);
+      assert.ok(waitTileNote("Critical Illness", ["KL-1200"], [{ policy_number: "KL-1200", gap_sentences: [BACK, W] }, { policy_number: "KL-1200", document_role: "insurer_letter", gap_sentences: [s] }], at0, () => null), `the lapse letter: ${s}`);
+    }
+    assert.ok(reinstatementWait(["Your policy KL-CC-2207741 lapsed on 1 June 2026 and was reinstated on 1 September 2026", W]));
+  });
+  await test("W2c a group number's letter speaks only to the person it is linked to", () => {
+    const d = (linked: string[], n = "GP-700811") => ({ policy_number: n, linked });
+    assert.deepEqual(gapDocumentsFor([d(["a"]), d(["b"])], "b").length, 1);
+    assert.deepEqual(gapDocumentsFor([d([]), d(["a"]), d(["b"])], "b").length, 1, "linked to no one, a shared number");
+    assert.deepEqual(gapDocumentsFor([d([]), d(["b"]), d(["a"], "ZZ-1000")], "b").length, 2, "linked to no one, this person's number only");
+  });
+  await test("W3 on the cover it names, and only while it runs", () => {
+    const docs = [{ policy_number: "KL-CC-2207741", gap_sentences: [BACK, "Cover for critical illness starts again after a new waiting period of 90 days from that date"] }], n = ["KL-CC-2207741"];
+    assert.equal(waitTileNote("Critical Illness", n, docs, at("2026-12-25"), () => null), "New waiting period of 90 days from 15 Oct 2026");
+    assert.equal(waitTileNote("Critical Illness", n, docs, at("2027-01-14"), () => null), null, "over");
+    assert.equal(waitTileNote("Death", n, docs, at("2026-12-25"), () => null), null, "another cover");
+    assert.equal(waitTileNote("Critical Illness", [...n, "XX-90001"], docs, at("2026-12-25"), () => "Kestrel Critical Care"), "Kestrel Critical Care: new waiting period of 90 days from 15 Oct 2026");
+    assert.equal(waitTileNote("Critical Illness", ["XX-90001"], docs, at("2026-12-25"), () => null), null, "another policy");
+  });
 }
 
 async function db() {
@@ -113,6 +158,16 @@ async function db() {
     await doc({ product: "CareFirst CI", member: ann, number: "CF-77120031", role: "personal_schedule", text: SCHED("CF-77120031") });
     await doc({ product: "CareFirst CI", member: ann, number: "CF-77120031", role: "other", cover: false, text: LETTER("CF-77120031", "Thank you for your payment. Illnesses first diagnosed between 01/06/2026 and 31/08/2026 are not covered.") });
     await test("D2 CONTROL: a window on a letter that never says the policy was reinstated says nothing", async () => assert.equal((await ciTile(ann)).gapNote ?? null, null));
+    const kim = await person("Kim Ong"), from = new Date(Date.now() - 20 * 86_400_000).toISOString().slice(0, 10).split("-").reverse().join("/");
+    await doc({ product: "SureCI", member: kim, number: "SC-4410027", role: "personal_schedule", text: SCHED("SC-4410027") });
+    await doc({ product: "SureCI", member: kim, number: "SC-4410027", role: "insurer_letter", cover: false, text: LETTER("SC-4410027", `Your policy has been reinstated with effect from ${from}.\nCover for critical illness starts again after a new waiting period of 90 days from that date.`) });
+    await test("D4 the CI tile stays Covered and says the new waiting period", async () => { const t = await ciTile(kim); assert.equal(t.status, "covered"); assert.match(t.gapNote ?? "", /^New waiting period of 90 days from \d{1,2} \w{3} \d{4}$/); });
+    const lee = await person("Lee Ong");
+    await doc({ product: "SureCI", member: lee, number: "SC-4410027", role: "personal_schedule", text: SCHED("SC-4410027") });
+    await doc({ product: "SureCI", member: kim, number: "SC-4410027", role: "insurer_letter", cover: false, text: LETTER("SC-4410027", "Your policy lapsed. Illnesses first diagnosed between 01/06/2026 and 31/08/2026 are not covered. You may apply to reinstate it within 3 years of that date.") });
+    await test("D5 another person under the same number: neither the window nor the waiting period of the first", async () => {
+      assert.equal((await ciTile(lee)).gapNote ?? null, null); assert.match((await ciTile(kim)).gapNote ?? "", /^Not covered: illnesses .+\. New waiting period of 90 days from /);
+    });
     const bo = await person("Bo Tan");
     await doc({ product: "VitalCI", member: bo, number: "VC-30012", role: "personal_schedule", text: SCHED("VC-30012") });
     await doc({ product: "VitalCI", member: bo, number: "VC-30012", role: "policy_wording", cover: false, text: "POLICY WORDING\nVC-30012\nIf the policy is reinstated, illnesses first diagnosed between 01/01/2020 and 31/12/2020 are not covered." });

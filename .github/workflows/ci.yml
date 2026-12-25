@@ -74,6 +74,8 @@ jobs:
 
       - name: Patronymic name suite (a name with or without bin/binti/a/l is the same person)
         run: npm run policies:patronymic-name-test
+      - name: Generation name suite (John Smith Jr is never linked to John Smith)
+        run: npm run policies:generation-name-test
       - name: A printed name with an initial is offered as the one person it fits, never linked on its own
         run: npm run family:initial-suggestion-test
 
@@ -429,6 +431,8 @@ jobs:
 
       - name: No-amount reason suite (why a benefit shows no amount, including a yearly rate)
         run: npm run policies:unread-amount-line-test
+      - name: Benefits says when a listed policy has ended or has yet to start
+        run: npm run schedule:term-note-test
       - name: A fillable PDF form's typed values are read beside their labels (hidden, password and tick-box fields are not)
         run: npm run documents:form-field-values-test
       - name: A name with accents matches its own family member, printed with or without them, and never another person
@@ -576,6 +580,8 @@ jobs:
         run: npm run benefit-table:coverage-premium-test
       - name: Coverage - a limit keeps the unit printed after it ("per disability", "per accident")
         run: npm run benefit-table:per-unit-test
+      - name: Coverage - a daily limit keeps "up to"
+        run: npm run benefit-table:most-a-day-test
 
       - name: Benefit group headings and document names
         run: npm run policies:benefits-document-name-test

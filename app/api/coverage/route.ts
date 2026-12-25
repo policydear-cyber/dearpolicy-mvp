@@ -16,6 +16,7 @@ import { notFullyRead, notFullyReadNote } from "@/lib/policies/not-fully-read";
 import { formatMoney } from "@/lib/format/currency";
 import { coverVerdict, provenLine } from "@/lib/coverage/cover-verdict";
 import { heldLines } from "@/lib/coverage/held-line";
+import { FALLING_SUM_NOTE, saysStartingSum } from "@/lib/documents/falling-sum";
 import { withoutDocuments } from "@/lib/coverage/ended-cover";
 import { notRenewedDocumentIds } from "@/lib/policies/policy-dates-load";
 
@@ -23,7 +24,7 @@ export const runtime="nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 /** The person's benefit-table rows for this category, each with the figure and page its document prints: the same rows
  * the Family page and the chat use. Empty where the benefit table is off or names nothing for the category. */
-async function tableRows(accountId:string,member:string,category:string,gone:ReadonlySet<string>,seen:{documents:{id:string;state:string}[];kind?:KindEntry|null;lineGone?:(documentId:string,amount:number|null,currency:string|null,evidence?:string|null)=>boolean}={documents:[]}){
+async function tableRows(accountId:string,member:string,category:string,gone:ReadonlySet<string>,seen:{documents:{id:string;state:string}[];kind?:KindEntry|null;lineGone?:(documentId:string,amount:number|null,currency:string|null,evidence?:string|null)=>boolean;falls?:(documentId:string,amount:number,evidence:string|null)=>boolean}={documents:[]}){
   try{
     const { benefitTableLive,appDb }=await import("@/lib/benefit-table/app");
     if(!(await benefitTableLive(accountId)))return [];
@@ -33,6 +34,9 @@ async function tableRows(accountId:string,member:string,category:string,gone:Rea
     seen.kind=personKinds(person?.covers??[],person?.rows??[]).get(category)??null;
     // Home's rule for a schedule line of cover its table marks not in force (lineNotInForce), so this page lists the same.
     seen.lineGone=(documentId,amount,currency,evidence)=>lineNotInForce(category,[documentId],person?.rows??[],person?.name,amount,currency,evidence);
+    // A cover whose sum falls over time (lib/documents/falling-sum): a stored schedule line of its starting sum is no amount here, as on Home.
+    const falling=(person?.covers??[]).filter(c=>c.fallingWords&&c.notionalSum!=null);
+    seen.falls=(documentId,amount,evidence)=>saysStartingSum(evidence)&&falling.some(c=>c.source.documentId===documentId&&Math.abs(c.notionalSum!-amount)<0.005);
     // The source document is named as its Documents card names it, never by a machine-made file name (TE P179 F1).
     const name=(id:string,fallback:string)=>documentCardTitle(documents.find(d=>d.id===id)?.file??{product_name:null,original_filename:fallback});
     // A document that also covers other people in the household (a group certificate, a family plan): who else, and this
@@ -52,7 +56,7 @@ export async function GET(request:NextRequest){
   const ctx = await requireHouseholdContext(request);
   const url=new URL(request.url);const member=url.searchParams.get("familyMemberId");const category=normalizeCoverageCategory(url.searchParams.get("category")??"");if(!member||!category)return NextResponse.json({error:"familyMemberId and category are required"},{status:400});if(!isUuid(member))return NextResponse.json({error:"Family member not found"},{status:404});
   const accountId = ctx.householdId;
-  const seen:{documents:{id:string;state:string}[];kind?:KindEntry|null;lineGone?:(documentId:string,amount:number|null,currency:string|null,evidence?:string|null)=>boolean}={documents:[]};
+  const seen:{documents:{id:string;state:string}[];kind?:KindEntry|null;lineGone?:(documentId:string,amount:number|null,currency:string|null,evidence?:string|null)=>boolean;falls?:(documentId:string,amount:number,evidence:string|null)=>boolean}={documents:[]};
   // Read before the transaction below: it uses the pool, and a request must never hold one connection while it waits for
   // another (five at once froze the server; TE2, 25 Dec).
   // A policy the household did not renew, or the insurer's own page says was surrendered, cancelled, lapsed or ended, is no
@@ -87,7 +91,7 @@ export async function GET(request:NextRequest){
   const notRead=notFullyReadNote(await notFullyRead(accountId,member,seen.documents),payload.member.name);
   // ID numbers in quotes, excerpts and evidence are masked as chat masks them; ids are left as stored.
   // A figure paid per period carries its printed period; a periodic cover's figure with none is not shown (lib/coverage/line-period.ts).
-  const confirmedShown=(payload.confirmed as {amount:string|null;evidence_text:string|null}[]).map(r=>{const f=lineFigure(category,r.amount==null?null:Number(r.amount),r.evidence_text);return{...r,amount:f.amount==null?null:r.amount,period:f.period};});
+  const confirmedShown=(payload.confirmed as {amount:string|null;evidence_text:string|null;policy_id:string;notes?:string|null}[]).map(r=>{if(r.amount!=null&&seen.falls?.(r.policy_id,Number(r.amount),r.evidence_text))return{...r,amount:null,period:null,notes:[r.notes,FALLING_SUM_NOTE].filter(Boolean).join(" · ")};const f=lineFigure(category,r.amount==null?null:Number(r.amount),r.evidence_text);return{...r,amount:f.amount==null?null:r.amount,period:f.period};});
   // The same verdict Home's tile gives (lib/coverage/cover-verdict.ts). A line not yet matched to its page, or wording with no
   // plan of the person's that it describes, is "on file, please confirm": listed without its amount, never "Covered".
   const proven=(payload.confirmed as {confirmed?:boolean|null;evidence_verified?:boolean|null}[]).filter(provenLine).length;
