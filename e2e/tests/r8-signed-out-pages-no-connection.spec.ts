@@ -48,18 +48,23 @@ for (const { name, url, path, fill, done } of PAGES) {
       await page.waitForFunction(() => Object.keys(document.querySelector("form") ?? {}).some((k) => k.startsWith("__react")));
       await fill(page);
       const submit = page.locator('form button[type="submit"]');
-      await submit.click();
+      await submit.focus();
+      await page.keyboard.press("Enter");
       await expect.poll(sent).toBe(1);
+      if (name === "Reset password") await expect(page.getByTestId("still-working")).toBeEmpty();
       if (how === "never" && name === "Reset password") {
         // Its answer can carry the cookie the emailed link needs, so it is not given up at 30 s like the others.
         await page.clock.fastForward(31_000);
         await expect(submit).toHaveText("Sending…");
+        await expect(page.getByTestId("still-working")).toContainText("Still working.");
         await expect(page.locator(".alert.error")).toHaveCount(0);
         await page.clock.fastForward(90_000);
       } else if (how === "never") await page.clock.fastForward(31_000);
       await expect(page.locator(".alert.error")).toHaveText(how !== "never" || name === "Sign in" ? NOT_REACHED : name === "Change password" ? MAY_HAVE_CHANGED : CHECK_EMAIL);
       await expect(page).toHaveURL(new RegExp(url));
       await expect(submit).toBeEnabled();
+      // The button was off while it worked, which drops keyboard focus to the page: it comes back.
+      await expect(submit).toBeFocused();
       state.how = "ok";
       await submit.click();
       await done(page);
