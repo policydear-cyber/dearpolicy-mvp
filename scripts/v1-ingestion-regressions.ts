@@ -325,6 +325,12 @@ async function partB() {
       assert.equal(p.needs_review, true); assert.match(p.review_reason, /not linked to a family profile/);
     });
     await t("D1 CONTROL: the same paper without that line keeps the upload choice", async () => assert.deepEqual(await rows(`SELECT family_member_id,source FROM policy_members WHERE policy_id=$1`, [nickname]), [{ family_member_id: sarah, source: "upload_hint" }]));
+    // Named only through the one it was uploaded for: a baby's certificate made out to "Baby of" the mother.
+    const mother = await member(a, "Mei Tan"), baby = await ingest("baby-of", a, mother, true, { name: `${PREFIX}-baby.pdf`, buffer: await certificatePdf({ label: "BabyOf", policyNumber: `${PREFIX}-BO-1`, insuredNames: ["Baby of Mei Tan"], amounts: [50000], exclusions: [] }) });
+    await t("D2: \"Baby of Mei Tan\" uploaded for Mei Tan is not her cover", async () => {
+      assert.deepEqual(await rows(`SELECT detected_name,matched_family_member_id FROM policy_detected_people WHERE policy_id=$1`, [baby]), [{ detected_name: "Baby of Mei Tan", matched_family_member_id: null }]);
+      assert.deepEqual(await rows(`SELECT family_member_id FROM policy_members WHERE policy_id=$1`, [baby]), []);
+    });
     const isolated = await ingest("isolation-b-pdf", b, josephineB, true);
     await t("isolation: household B's Josephine policy links only inside household B", async () => {
       const links = await rows(`SELECT family_member_id,account_id FROM policy_members WHERE policy_id=$1`, [isolated]);

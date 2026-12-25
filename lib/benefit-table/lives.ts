@@ -8,7 +8,7 @@ import { MONEY_SIGN } from "@/lib/format/currency";
 /** The page without another generation's name, and whether it had one: "John Smith Jr" is not John Smith, nor "John Smith
  * Sr" John Smith Jr, so neither says the page is about him. This person's own name is left as they write it. Written in the name's own order or family name first ("Smith, John Jr", "Smith Jr, John"). */
 function withoutOtherGeneration(person: string, pageText: string): { text: string; other: boolean } {
-  if (!/(?<![\p{L}])(?:jr|jnr|junior|sr|snr|senior|ii|iii|iv)(?![\p{L}])/iu.test(pageText)) return { text: pageText, other: false };
+  if (!/(?<![\p{L}])(?:jr|jnr|junior|sr|snr|senior|ii|iii|iv|second|2nd|third|3rd)(?![\p{L}])/iu.test(pageText)) return { text: pageText, other: false };
   const own = generationOf(person), words = (own?.without ?? person).split(/[^\p{L}\p{M}\p{N}'\u2019-]+/u).filter(Boolean);
   if (words.length < 2) return { text: pageText, other: false };
   const mark = GENERATION_MARK + "(?![\\p{L}\\p{M}\\p{N}])\\.?", ends = "(?=[ \\t]*(?:$|[,();/|&]|\\d)|\\t|[ ]+[-\\u2013\\u2014][ ])";

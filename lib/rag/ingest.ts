@@ -30,7 +30,7 @@ import { nonPersonInsured } from "@/lib/documents/non-person-insured";
 import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { insuredIsAnother } from "@/lib/policies/insured-is-another";
-import { familyMembersForAccount, findFamilyMatchWithKind, householdNameMatches, onlyTheirWords, linkRelatedReferenceDocuments, preferHouseholdMatch, printedCurrencyCode, syncInsuredPersonToMember } from "@/lib/policies/linking";
+import { familyMembersForAccount, findFamilyMatchWithKind, householdNameMatches, namedOnlyThrough, onlyTheirWords, linkRelatedReferenceDocuments, preferHouseholdMatch, printedCurrencyCode, syncInsuredPersonToMember } from "@/lib/policies/linking";
 import { runPolicyQuarantineGate } from "@/lib/policies/quarantine/store";
 import { recordErrorEvent, recordEvent } from "@/lib/telemetry";
 import { resolveCorrelationId } from "@/lib/telemetry/correlation";
@@ -1296,6 +1296,8 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       // own (a given name alone, uploaded to one member's profile, when another member carries that given name; TE #561).
       if (!match && args.linkUploadMember && extraction.personalCoverageConfirmed && extraction.insuredPeople.length === 1 && !dismissed.has(nameKey(person.name))
         && !family.some((member) => member.id !== args.familyMemberId && onlyTheirWords(person.name, member))
+        // Nor when the insured's name only mentions them ("B/O Mei Tan", "Aiman bin Ahmad Faizal").
+        && !namedOnlyThrough(person.name, family.find((member) => member.id === args.familyMemberId))
         // Nor when the document prints that chosen person as its employer, policyholder or payer: the insured is someone else.
         && !insuredIsAnother(evidencePages.map((p) => p.text).join("\n"), person.name, family.find((member) => member.id === args.familyMemberId))) {
         match = family.find((member) => member.id === args.familyMemberId) ?? null;
