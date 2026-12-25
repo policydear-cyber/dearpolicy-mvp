@@ -2,7 +2,7 @@
  * the benefit table's checks (a premium is used only on a page about one life) and the simple chat's checks (a sum insured
  * is read as a person's own only on such a page). Pure. */
 import { nameAccentsConflict, normalizePersonName } from "@/lib/insurance";
-import { generationOf } from "@/lib/family/name-words";
+import { generationOf, GENERATION_MARK } from "@/lib/family/name-words";
 import { MONEY_SIGN } from "@/lib/format/currency";
 
 /** The page without another generation's name, and whether it had one: "John Smith Jr" is not John Smith, nor "John Smith
@@ -11,13 +11,13 @@ function withoutOtherGeneration(person: string, pageText: string): { text: strin
   if (!/(?<![\p{L}])(?:jr|jnr|junior|sr|snr|senior|ii|iii|iv)(?![\p{L}])/iu.test(pageText)) return { text: pageText, other: false };
   const own = generationOf(person), words = (own?.without ?? person).split(/[^\p{L}\p{M}\p{N}'\u2019-]+/u).filter(Boolean);
   if (words.length < 2) return { text: pageText, other: false };
-  const mark = "(?:jr|jnr|junior|sr|snr|senior|iii|ii|iv)(?![\\p{L}\\p{M}\\p{N}])\\.?", ends = "(?=[ \\t]*(?:$|[,();/|&]|\\d)|\\t|[ ]+[-\\u2013\\u2014][ ])";
+  const mark = GENERATION_MARK + "(?![\\p{L}\\p{M}\\p{N}])\\.?", ends = "(?=[ \\t]*(?:$|[,();/|&]|\\d)|\\t|[ ]+[-\\u2013\\u2014][ ])";
   const gap = "[ .,(]+", escaped = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const orders = escaped.map((_, i) => [...escaped.slice(i), ...escaped.slice(0, i)]);
   const names = [...orders.map((o) => o.join(gap) + gap + mark + ends), ...orders.slice(1).map((o) => o.slice(0, -1).join(gap) + gap + mark + "[ ]*,[ ]*" + o[o.length - 1])];
   let other = false;
   const text = pageText.replace(new RegExp(`(?<![\\p{L}\\p{M}])(?:${names.join("|")})`, "gimu"), (found) => {
-    const theirs = generationOf(found)?.mark;
+    const theirs = generationOf(found.replace(/\s+/g, " "))?.mark;
     // His own mark, however the page writes it ("Junior" for a "Jr"), reads as he writes it.
     if (!theirs || theirs === own?.mark) return theirs ? person : found;
     other = true;
