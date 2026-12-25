@@ -144,6 +144,14 @@ for (const line of ["Section B\tAmounts in RM", "Unit value\tS$10"]) {
 }
 test("a rider's row in cells changes nothing", () => shown(ask(page("Section B\tPersonal accident", "Benefit\tAmount", SUM_ROW), SUM_ROW, "S$5,000"), "S$5,000"));
 
+// A note that explains the figures counts in a row of cells as well as on a line (Test engineer, PR 1479).
+for (const [row, amount] of [[SUM_ROW, "S$5,000"], ["Deductible\t20", "S$20"]] as const) for (const note of ["*\tDeductible is 20% of each claim", "Note\tAll benefits are a percentage of the sum insured", "Basis\t% of sum insured", "One unit\tS$1,000",
+  "Basis\tUnits of S$1,000", "Figures\tin days", "Deductible type\tDays", "Sums insured are times annual salary.", "The excess is the first 14 days of each claim."]) {
+  test(`${row.replace("\t", " | ")}, not above "${note.replace("\t", " | ")}"`, () => hidden(ask(page("Benefit\tAmount", row, note), row, amount)));
+  test(`${row.replace("\t", " | ")}, nor below it: "${note.replace("\t", " | ")}"`, () => hidden(ask(page(note, "Benefit\tAmount", row), row, amount)));
+}
+test("a deductible beside plain rows is still a sum", () => shown(ask(page("Section B\tPersonal accident", "Benefit\tAmount", "Deductible\t20"), "Deductible\t20", "S$20"), "S$20"));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`label-head-count: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);

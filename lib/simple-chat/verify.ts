@@ -392,7 +392,7 @@ const BARE_IN_AMOUNT = /^(?:benefit\s+amount|daily\s+(?:hospital(?:isation)?\s+|
 const AMOUNT_COLUMN = /^(?:benefit\s+)?amounts?(?:\s+(?:payable|insured))?$/i;
 /** Words on a line of the page that say its plain figures may be something else ("one unit is S$1,000", "expressed in days",
  * "Amounts are per S$1,000 sum insured", "shown as a percentage"). */
-const FIGURES_ELSE = /%|\b(?:units?|percent(?:ages?)?|per\s+cent|expressed|numbers?\s+of|(?:in\s+|no\.?\s+of\s+)?(?:days|weeks|months|years|hours|visits)\s*\)|(?:in|no\.?\s+of)\s+(?:days|weeks|months|years|hours|visits)|multiples?|per\s+(?:S?\$|SGD)\s*[\d,]+)/i;
+const FIGURES_ELSE = /%|\b(?:units?|percent(?:ages?)?|per\s+cent|expressed|numbers?\s+of|(?:in\s+|no\.?\s+of\s+)?(?:days|weeks|months|years|hours|visits)\s*\)|(?:in|no\.?\s+of)\s+(?:days|weeks|months|years|hours|visits)|multiples?|times|first\s+\d+\s+(?:days|weeks|months|years|hours|visits)|per\s+(?:S?\$|SGD)\s*[\d,]+)|(?:^|\t)\s*(?:days|weeks|months|years|hours|visits)\s*(?=\t|$)/i;
 /** Whether a row of a page that declares its currency ("Currency: SGD", "All amounts are in Singapore dollars") prices a bare
  * whole figure: "Hospital cash per day	90" and "Sum insured	5000" were left out as "not printed". Only a row of a label and
  * that one figure, under a column headed by a money word, whose whole label is on the lists above, on a page that prints no
@@ -403,8 +403,8 @@ function bareRowPrices(pageText: string, row: string, value: number, declared: s
   if (cells.length !== 2 || !/^[1-9]\d{0,6}$/.test(cells[1]) || /^(?:19|20)\d\d$/.test(cells[1]) || Number(cells[1]) !== value || SAID_SCALE.test(pageText)) return false;
   const lines = pageText.split("\n"), at = lines.findIndex((l) => l.trim() === row.trim());
   if (at < 0 || lines.filter((l) => l.trim() === row.trim()).length > 1) return false;
-  // Another currency or a unit in a row of cells says it too ("Section B	Amounts in RM", "Unit value	S$10").
-  if (lines.some((l) => rowNamesOtherCurrency(l, declared) || (/^\s*units?\b/i.test(l) || !l.includes("\t")) && FIGURES_ELSE.test(l))) return false;
+  // A row of cells says it as well as a line does ("Section B	Amounts in RM", "One unit	S$1,000", "Deductible type	Days").
+  if (lines.some((l) => rowNamesOtherCurrency(l, declared) || FIGURES_ELSE.test(l))) return false;
   // The column's heading: the nearest row of cells above that holds no figure, with only plain rows of the same table between.
   for (let i = at - 1; i >= 0; i--) {
     const above = lines[i].split("\t").map((c) => c.trim());
