@@ -653,7 +653,7 @@ function tableRows(lines:PageLine[],table:TableShape):BenefitRow[]{
     if(PAYMENT_LABEL.test(label)||(PREMIUM_LABEL.test(label)&&!PREMIUM_BENEFIT.test(label)))continue;
     if(NOT_A_BENEFIT_LABEL.some(pattern=>pattern.test(label)))continue;
     for(const col of moved?[table.labelCol,...table.valueCols]:table.valueCols){
-      if(col===labelCol)continue;
+      if(col===labelCol||premiumChargedColumn(table.header,col))continue;
       const value=(cells[col]??"").replace(/\s+/g," ").trim();
       // The cell the name moved from is kept only as a value it really is (a shared "S$5,000 overall"), never as a
       // group name read as a value.
@@ -697,6 +697,19 @@ function paymentsTable(header:string[],headingAbove=""){
   const above=headingAbove.replace(/\s+/g," ").trim();
   return PAYMENTS_HEADING.test(above)&&!NAMES_A_BENEFIT.test(above)&&!/\bclaims?\b/i.test(above);
 }
+/** A column of what each benefit or rider costs, known by its own heading ("Annual premium", "Premium payable",
+ * "Monthly contribution (incl. GST)", "Premium (S$)"). Its figures are what the household pays, never what the policy
+ * pays: "Benefit | Annual premium" over "Death | S$420.00" was stored as a death benefit of S$420. The bare word
+ * "Premium" is also a plan's name ("Basic | Premium"), so alone it counts only beside a column that states the cover's
+ * own amount ("Coverage | Premium | Sum insured"). A premium the policy waives or pays back is named in the row, not here. */
+const PREMIUM_CHARGED_HEADING=/^(?:(?:(?:annual|yearly|monthly|quarterly|half[- ]yearly|modal|regular|total|gross|net|instal?ment|renewal)\s+)+(?:premiums?|contributions?)(?:\s+(?:payable|paid|due|amount))?|(?:premiums?|contributions?)\s+(?:payable|paid|due|amount|per\s+(?:month|year|annum|quarter)|(?:each|a)\s+(?:month|year|quarter)))(?:\s+\([^)]{1,25}\))?$|^(?:premiums?|contributions?)\s+\((?:[A-Z]{0,3}[$\u00a3\u20ac\u00a5]|[A-Z]{2,3}\)|incl|excl|with\b|before\b|after\b|per\b|annual|monthly|yearly)[^)]{0,25}\)?$/i;
+const PREMIUM_WORD_ALONE=/^(?:premiums?|contributions?)$/i;
+const STATES_COVER_AMOUNT=/\b(?:sums?\s+(?:assured|insured)|(?:benefit|cover(?:age)?|insured)\s+amounts?|amounts?\s+(?:of\s+cover|insured|assured)|limits?(?:\s+of\s+(?:cover|liability|indemnity))?)\b/i;
+function premiumChargedColumn(header:string[],col:number){
+  const cell=(header[col]??"").replace(/\s+/g," ").trim();
+  if(PREMIUM_CHARGED_HEADING.test(cell))return true;
+  return PREMIUM_WORD_ALONE.test(cell)&&header.some((other,at)=>at!==col&&STATES_COVER_AMOUNT.test(other));
+}
 /** A row named by nothing but time ("01/01/2027", "January 2027", "Jan to Mar 2027", "2027", "Year 5", "2 01/04/2027"). */
 function namedByTime(label:string){
   const rest=label.toLowerCase().replace(/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|to|until|year|month|quarter|instal?ment|no|q[1-4]|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+(?:st|nd|rd|th)?)\b/g,"");
@@ -736,9 +749,11 @@ export function benefitRows(lines:PageLine[]):BenefitRow[]{
   // A short list of payments is often not found as a table (two columns, or a first column of bare numbers). Its heading
   // row is read the same way: under one that heads the household's payments, the rows named by nothing but time are not
   // benefits ("Month | Amount deducted" over "January 2027 | S$140.00"). The list ends at the first row that is named.
-  let underPayments=false;
+  // The same for a two-column list of what each benefit costs ("Benefit | Annual premium"): every row under it is a
+  // premium, until the next heading. A line that only finishes a wrapped name ("(per policy year)") ends nothing.
+  let underPayments=false,underPremiums=false;
   for(const [index,line] of lines.entries()){
-    if(inTable.has(index)){underPayments=false;continue;}
+    if(inTable.has(index)){underPayments=false;underPremiums=false;continue;}
     if(consumedLines.has(index))continue;
     const whole=line.text.replace(/\s+/g," ").trim();
     if(NOT_A_BENEFIT_TABLE.test(whole))suppressed=true;
@@ -747,7 +762,12 @@ export function benefitRows(lines:PageLine[]):BenefitRow[]{
     else if(suppressed&&(NEW_TABLE.test(whole)||(startsBenefitSchedule(line)&&!firstValueRowIsBand(lines,index))))suppressed=false;
     if(suppressed)continue;
     const valueIndex=line.cells.findIndex(isValueCell);
-    if(valueIndex<0)underPayments=line.cells.length>=2&&paymentsTable(line.cells,lines[index-1]?.text??"");
+    if(valueIndex<0){
+      underPayments=line.cells.length>=2&&paymentsTable(line.cells,lines[index-1]?.text??"");
+      if(line.cells.length>=2)underPremiums=line.cells.length===2&&premiumChargedColumn(line.cells,1);
+      else if(!/^[\p{Ll}(]/u.test(whole))underPremiums=false;
+    }
+    else if(underPremiums&&line.cells.length===2)continue;
     else if(underPayments){
       if(namedByTime(line.cells.slice(0,valueIndex).join(" ").replace(/\s+/g," ").trim()))continue;
       underPayments=false;

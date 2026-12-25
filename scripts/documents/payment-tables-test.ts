@@ -97,5 +97,29 @@ test("P12 the payments list ends at the first named row: the benefit printed und
   assert.deepEqual(after, ["Hospital cash|S$200 per day|"]);
 });
 
+test("P13 a column of what each benefit costs is never a benefit amount", () => {
+  for (const list of [
+    ["Benefit\tAnnual premium", "Death\tS$420.00", "Critical illness\tS$310.00"],
+    ["Cover\tMonthly premium", "Life cover\t£12.40", "Income protection\t£21.75"],
+    ["Plan\tPremium (incl. GST)", "Basic plan\tS$300.00", "Rider\tS$152.40"],
+    ["Benefit\tContribution payable", "Death\tRM420.00", "Total and permanent disability\tRM96.00"],
+  ]) assert.deepEqual(rows(list), [], list[0]);
+});
+test("P14 beside the premium column, each benefit keeps its own amount and loses only the premium", () => {
+  assert.deepEqual(rows(["Benefit\tSum assured\tAnnual premium", "Death\tS$100,000\tS$420.00", "Critical illness\tS$50,000\tS$310.00"]),
+    ["Death|S$100,000|Sum assured", "Critical illness|S$50,000|Sum assured"]);
+  assert.deepEqual(rows(["Coverage\tPremium\tSum insured", "Fire\tA$210\tA$400,000", "Theft\tA$90\tA$20,000"]),
+    ["Fire|A$400,000|Sum insured", "Theft|A$20,000|Sum insured"]);
+});
+test("P15 a plan that is called Premium is a plan: its column keeps every amount", () => {
+  assert.deepEqual(rows(["Benefit\tBasic\tPremium", "Dental\tS$300\tS$900", "Optical\tS$100\tS$250"]),
+    ["Dental|S$300|Basic", "Dental|S$900|Premium", "Optical|S$100|Basic", "Optical|S$250|Premium"]);
+});
+test("P16 the premium list ends at the next heading, not at a wrapped name; a premium the policy waives stays a benefit", () => {
+  const got = rows(["Benefit\tPremium payable", "Death\tUS$420.00", "(basic plan)", "Accidental death\tUS$60.00", "Schedule of benefits", "Hospital cash\tUS$200 per day"]);
+  assert.deepEqual(got, ["Hospital cash|US$200 per day|"]);
+  assert.deepEqual(rows(["Benefit\tAmount", "Death\tS$100,000", "Waiver of premium\tS$1,450 per year"]), ["Death|S$100,000|", "Waiver of premium|S$1,450 per year|"]);
+});
+
 console.log(`payment tables: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
