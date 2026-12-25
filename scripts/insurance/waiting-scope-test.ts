@@ -21,6 +21,17 @@ for (const line of ["Waiting period: 30 days", "Waiting period: 30 days from the
   test(`everything, when nothing narrower is printed: ${line}`, () => assert.equal(say(line), FIRST));
 for (const line of ["Waiting period: 30 days, except for accidents", "Waiting period: 30 days for illness only if you are not switching plans", "Waiting period: 30 days (not applied to accidental injury)", "There is a waiting period of 30 days for illness but none for accidents"])
   test(`its own sentence, when it says more: ${line}`, () => { const s = say(line); assert.ok(s.startsWith("Sable Shield Gold: ") && s.includes(line), s); assert.doesNotMatch(s, /pays nothing/); });
+test("an exception is never lost: the stored one, or the end of a long sentence", () => {
+  assert.equal(say("Waiting period: 30 days applies per policy", { carveOut: "after an accident" }), "Sable Shield Gold: Waiting period: 30 days applies per policy \u2014 except: after an accident");
+  assert.equal(say("Waiting period: 30 days, except after an accident", { carveOut: "except after an accident" }), "Sable Shield Gold: Waiting period: 30 days, except after an accident");
+  const long = "We will not pay any claim for hospital treatment, surgery, day surgery, cancer treatment, dialysis, tests, scans or medicine within the first 30 days waiting period from the start date of the policy, except where the treatment is needed because of an accident.";
+  const c = { kind: "waiting_period", productName: "Sable", conditionNames: [], days: 30, quote: long, carveOut: null } as unknown as CoverCondition;
+  assert.ok(describeCondition(c).includes("except where the treatment is needed because of an accident."));
+  const longer = `${"We will not pay for any treatment. ".repeat(12)}${long}`;
+  assert.equal(describeCondition({ ...c, quote: longer, carveOut: "because of an accident" }), "Sable: pays nothing in the first 30 days of the cover \u2014 except: because of an accident");
+});
+for (const line of ["Waiting period: 7 days for each claim", "Waiting period: 7 days for each disability", "Waiting period: 90 days for critical illness, waived for accidents"]) test(`its own sentence: ${line}`, () => assert.equal(say(line), `Sable Shield Gold: ${line}`));
+test("another number of days stored than printed: the sentence", () => assert.equal(say("Waiting period: 30 days for any illness", { days: 90 }), "Sable Shield Gold: Waiting period: 30 days for any illness"));
 test("illnesses the reader named are said as before", () => assert.equal(say("Waiting period: 30 days for any illness", { conditionNames: ["Cataract"] }), `${FIRST}, for Cataract`));
 test("no sentence stored: as before", () => assert.deepEqual(waitingScope(null), { all: true }));
 test("a passage that is no waiting-period sentence: as before", () => assert.deepEqual(waitingScope("Hospital and surgical"), { all: true }));

@@ -1070,7 +1070,7 @@ const WAIT_FROM=String.raw`(?:,?\s+(?:from|after|starting\s+(?:on|from))\s+(?:th
 const WAIT_HEAD=String.raw`(?:(?:the|a|there\s+is\s+a)\s+)?(?:(?:general|initial)\s+)?(?:waiting\s+period(?:\s+(?:of|is))?\s*:?\s*\d{1,4}[\s-]*days?|\d{1,4}[\s-]*days?\s+waiting\s+period)(?:\s+applies)?`;
 const WAIT_SCOPE=String.raw`,?\s+(?:applies\s+)?(?:for|to)\s+((?:any\s+|all\s+)?[\p{L}][\p{L} ,/&-]{2,70}?)`;
 const WAIT_ALL=new RegExp(`^${WAIT_HEAD}${WAIT_FROM}$`,"iu"),WAIT_FOR=new RegExp(`^${WAIT_HEAD}(?:${WAIT_SCOPE}${WAIT_FROM.slice(0,-1)}|${WAIT_FROM}${WAIT_SCOPE})$`,"iu");
-const WAIT_MORE=/\b(?:except|unless|excluding|other\s+than|not|but|if|when|only|after|from|before|within|until|days?|insured|persons?|members?)\b/iu;
+const WAIT_MORE=/\b(?:except|unless|excluding|other\s+than|not|but|if|when|only|after|from|before|within|until|days?|insured|persons?|members?|each|every|per|waived?|covered|payable)\b/iu;
 export function waitingScope(quote:string|null|undefined):{all:true}|{for:string}|{words:string}{
   const said=(quote??"").normalize("NFKC").replace(/\s+/g," ").trim().replace(/[.;,]+$/,"");
   // A stored passage that is no waiting-period sentence says nothing here.
@@ -1092,9 +1092,13 @@ export function describeCondition(condition:CoverCondition){
     }
     case "waiting_period":{
       const scope=condition.conditionNames.length?null:waitingScope(condition.quote);
-      if(scope&&"words" in scope)return cover+(scope.words.length>200?scope.words.slice(0,200).replace(/\s+\S*$/,"")+"\u2026":scope.words);
+      const said=(condition.quote??"").normalize("NFKC").replace(/\s+/g," ").trim(),printed=/(\d{1,4})[\s-]*days?\b/iu.exec(said);
+      // The document's own sentence, whole or not at all: a cut could take its exception off. So too when it prints another
+      // number of days than the one stored (Critic on #1482).
+      const own=scope&&("words" in scope||(printed!=null&&usableDays(condition.days)!=null&&Number(printed[1])!==condition.days))?said:null;
+      if(own&&own.length<=400)return cover+own+(condition.carveOut&&own.toLowerCase().includes(condition.carveOut.trim().toLowerCase())?"":carve);
       return cover+"pays nothing in the first "+(usableDays(condition.days)??"(unstated number of)")+" days of the cover"
-        +(condition.conditionNames.length?", for "+condition.conditionNames.slice(0,4).join(", "):scope&&"for" in scope?", for "+scope.for:"")+carve;
+        +(condition.conditionNames.length?", for "+condition.conditionNames.slice(0,4).join(", "):scope&&"for" in scope&&!own?", for "+scope.for:"")+carve;
     }
     case "survival_period":
       return cover+"the insured must survive "+(usableDays(condition.days)??"(unstated number of)")+" days from diagnosis"+carve;
