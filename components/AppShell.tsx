@@ -2,6 +2,7 @@
 
 import { SignedOutNotice } from "@/components/signed-out-notice";
 import { signOutHere } from "@/components/sign-out";
+import { useFocusBack } from "@/components/use-focus-back";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -62,17 +63,13 @@ const NO_NAV_PATHS = new Set(["/household/deleted", "/privacy", "/terms"]);
 function SignOutButton({ onResult }: { onResult: (problem: string) => void }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  // The button is off while it works, which drops keyboard focus to the page. It is given back only once the button is
-  // on again: a button that is off can't take focus, and a slow phone could still be showing it off at the next frame.
-  const refocus = useRef(false);
-  useEffect(() => { if (!busy && refocus.current) { refocus.current = false; button.current?.focus(); } }, [busy]);
+  const holdFocus = useFocusBack(busy);
   const signOut = async () => {
+    holdFocus();
     setBusy(true);
     onResult("");
     const problem = await signOutHere();
     if (problem) {
-      refocus.current = true;
       setBusy(false);
       onResult(problem);
       return;
@@ -81,7 +78,7 @@ function SignOutButton({ onResult }: { onResult: (problem: string) => void }) {
     router.refresh();
   };
   return (
-    <button ref={button} type="button" className="theme-toggle sign-out icon-only" onClick={signOut} disabled={busy} aria-busy={busy} aria-label={busy ? "Signing out" : "Sign out"} data-tip={busy ? "Signing out…" : "Sign out"}>
+    <button type="button" className="theme-toggle sign-out icon-only" onClick={signOut} disabled={busy} aria-busy={busy} aria-label={busy ? "Signing out" : "Sign out"} data-tip={busy ? "Signing out…" : "Sign out"}>
       <Icon name="signOut" />
     </button>
   );

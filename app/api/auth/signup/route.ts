@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { LINK_NOT_SENT_AFTER_SIGNUP_MESSAGE, confirmLinkSent } from "@/lib/auth/confirm-link";
 import { ensureDefaultHousehold } from "@/lib/household/repo";
 import { invitedToSignUp, invitationIsFor } from "@/lib/auth/signup-invited";
 import { clientKey } from "@/lib/http/rate-limit";
@@ -112,7 +113,8 @@ export async function POST(request: Request) {
       // off), leave no session and email a sign-in link: opening it proves the address (app/api/auth/callback).
       if (data.session) {
         await supabase.auth.signOut().catch(() => {});
-        await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${origin}/api/auth/callback${carry}`, shouldCreateUser: false } }).catch(() => {});
+        const sent = await confirmLinkSent(supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${origin}/api/auth/callback${carry}`, shouldCreateUser: false } }));
+        if (!sent) return NextResponse.json({ error: LINK_NOT_SENT_AFTER_SIGNUP_MESSAGE }, { status: 503 });
       }
       return NextResponse.json({ ok: true, needsEmailConfirmation: true, message: CONFIRM_EMAIL_MESSAGE });
     }
