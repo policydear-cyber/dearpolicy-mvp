@@ -26,12 +26,18 @@ const reading = (product: string, number: string, sum: number, quote: string, sa
   benefits: [{ section: null, column: null, benefit: "Accidental death", pays: "amount", value: sum, percentOf: null, baseAmount: null, baseQuote: null, fromDay: null, maxDays: null, conditions: say ? [say] : [], page: 1, quote }] });
 
 async function main() {
-  for (const [say, age, percent] of [[STEP, 70, 50], ["All benefits reduce to 50% from age 70.", 70, 50], ["All benefits are reduced by 30% from age 65 onwards.", 65, 70], ["Benefits are halved from age 70.", 70, 50], ["From the 70th birthday, all benefits are 50% of the sums shown.", 70, 50],
+  for (const [say, age, percent] of [["Benefits reduce by 40% at age 70.", 70, 60], ["The sum insured reduces to 50% from age 70.", 70, 50], ["For insured persons aged 70 and above, all benefits are 50% of the amounts shown.", 70, 50], ["For insured persons aged 70 and above, benefits are 50% of the amounts shown.", 70, 50], ["Upon attaining age 70, all benefits shall be reduced to 50%.", 70, 50], ["All benefits reduce by 50% once the insured person reaches age 70.", 70, 50], ["The sum insured is reduced by half when the insured person turns 70.", 70, 50],
+    ["After age 70, every benefit is 50% of the amount shown above.", 71, 50],
+    [STEP, 70, 50], ["All benefits reduce to 50% from age 70.", 70, 50], ["All benefits are reduced by 30% from age 65 onwards.", 65, 70], ["Benefits are halved from age 70.", 70, 50], ["From the 70th birthday, all benefits are 50% of the sums shown.", 70, 50],
     ["Every benefit is reduced to 25 per cent on the policy anniversary after the insured's 75th birthday.", 76, 25], ["From age 70,\nevery benefit is 50% of the amount shown above.", 70, 50]] as const)
     await test(`a step: ${say}`, () => { const s = ageStep(PAGE(say)); assert.deepEqual([s?.age, s?.percent], [age, percent]); });
   for (const say of ["From age 70, every benefit is 50% of the amount shown above if you still work.", "From age 70, the hospital benefit is 50% of the amount shown above.", "From age 70, rider benefits are 50% of the amount shown above.", "From age 70, every benefit may be reduced to 50%.", "All benefits increase to 150% from age 70.",
     "All benefits end at age 70.", "From age 70, the premium is 50% of the amount shown above.", `${STEP}\nFrom age 80, every benefit is 25% of the amount shown above.`, `${STEP}\nThe fracture benefit is 80% from age 75.`, "From age 70, every benefit is 100% of the amount shown above."])
     await test(`no step: ${say}`, () => assert.equal(ageStep(PAGE(say)), null));
+  // Critic on #1480: what stands beside it may narrow or undo it.
+  for (const below of ["This does not apply to accidental death.", "Accidental death is not reduced.", "This applies to the hospital rider only.", "(Hospital rider only)", "The amounts shown above already reflect this.", "This reduction was removed on 01/03/2026.", "The fracture benefit is paid in full at any age."]) await test(`no step with, below it: ${below}`, () => assert.equal(ageStep(PAGE(`${STEP}\n${below}`)), null));
+  for (const above of ["Hospital Cash Rider", "Rider: Hospital Cash", "Spouse", "Section 2", "Optional benefits", "Plan B"]) await test(`no step under: ${above}`, () => assert.equal(ageStep(PAGE(`${above}\nHospital cash: S$100 a day\n${STEP}`)), null));
+  await test("a rider's own amount row above it changes nothing", () => assert.equal(ageStep(PAGE(`Hospital cash rider: S$100 a day\n${STEP}`))?.age, 70));
   const { checkReading } = await import("@/lib/benefit-table/check");
   const { coversOf } = await import("@/lib/benefit-table/assemble");
   const { noSumText } = await import("@/lib/benefit-table/headline");
@@ -41,6 +47,25 @@ async function main() {
     for (const dob of ["1953-03-02", "1956-12-25"]) { const c = at(dob); assert.equal(c.sumInsured, null, dob); assert.equal(c.notionalSum, 100000); assert.equal(noSumText(c), "S$100,000 printed, but it pays 50% from age 70"); }
     for (const dob of ["1956-12-26", "1981-01-01", null]) { const c = at(dob); assert.equal(c.sumInsured, 100000, String(dob)); assert.equal(c.agedWords, undefined); }
   });
+
+  const { assembleTable, coverKeyOf, figureText, sectionKeyOf } = await import("@/lib/benefit-table/assemble");
+  /** The rows as the full list and Ask read them: a reader that gave no conditions at all. */
+  const rowsAt = (dob: string | null, pages: string[]) => {
+    const row = (benefit: string, value: number, quote: string, pays = "amount") => ({ section: null, column: null, benefit, pays, value, percentOf: null, baseAmount: null, baseQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote });
+    const raw = { ...reading("Tern Senior Accident", "TG-618044", 100000, SUM), benefits: [row("Accidental death", 100000, SUM), row("Fractures", 4000, "Fractures: S$4,000", "up_to")] };
+    const r = checkReading({ id: "doc-a", name: "Schedule.pdf", readable: true, pages: pages.map((text, i) => ({ page: i + 1, text })) } as never, raw as never);
+    const t = assembleTable([r], [{ id: "m", display_name: "Noor Aziz", relationship: "self", date_of_birth: dob, documents: ["doc-a"] }] as never, [{ section: sectionKeyOf("doc-a", { section: null, column: null }), cover: coverKeyOf({ product: "Tern Senior Accident", cover: "Accidental death", plan: null }), why: "x" }], [], new Date("2026-12-25T00:00:00Z"));
+    return t.people[0].rows.map((x) => ({ benefit: x.benefit, figure: figureText(x.figure), conditions: x.conditions }));
+  };
+  const other = PAGE("Thank you.");
+  for (const [what, pages] of [["on the same page", [PAGE(STEP)]], ["on page 2 of a one-product document", [other, `General notes\n${STEP}`]]] as const)
+    await test(`every money row of someone past the age says the step, never its amount as theirs: ${what}`, () => {
+      const aged = rowsAt("1953-03-02", [...pages]);
+      assert.deepEqual(aged.map((x) => x.benefit).sort(), ["Accidental death", "Fractures"]);
+      for (const x of aged) { assert.match(x.figure, /printed, but it pays 50% from age 70/); assert.ok(x.conditions.includes(STEP), JSON.stringify(x)); }
+      for (const dob of ["1981-01-01", null]) for (const x of rowsAt(dob, [...pages])) { assert.doesNotMatch(x.figure, /from age/); assert.deepEqual(x.conditions, dob ? [] : [STEP], "no date of birth: the amount, with the printed sentence"); }
+    });
+  await test("a step on page 2 that page 1 may change is left alone", () => { for (const x of rowsAt("1953-03-02", [PAGE("Accidental death is not reduced."), `General notes\n${STEP}`])) assert.doesNotMatch(x.figure, /from age/); });
 
   const url = process.env.DATABASE_URL ?? "";
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
@@ -83,7 +108,7 @@ async function main() {
         assert.doesNotMatch(h.tile, /[^\d](?:100000|130000)[^\d]/); assert.match(h.tile, /"covered"/);
         const tern = h.page.confirmed.find((c) => c.product_name === "Tern Senior Accident")!, other = h.page.confirmed.find((c) => c.product_name === "Heron Accident")!;
         assert.equal(tern.amount, null); assert.ok(tern.notes?.includes(STEP), String(tern.notes)); assert.equal(Number(other.amount), 30000); assert.equal(other.notes, null);
-        assert.equal(h.page.verdict, "covered"); assert.match(h.list, /S\$100,000 printed, but it pays 50% from age 70/); assert.match(h.list, /From age 70, every benefit is 50%/);
+        assert.equal(h.page.verdict, "covered"); assert.match(h.list, /S\$100,000 printed, but it pays 50% from age 70/); assert.match(h.list, /From age 70, every benefit is 50%/); assert.doesNotMatch(h.list, /S\$100,000(?! printed, but it pays)/);
       });
       await test("aged 45: the printed sums stay", async () => {
         const h = await household(ids[1], born(45));

@@ -2374,10 +2374,16 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       const at = { ...(b.atAge != null ? { age: b.atAge } : {}), ...(b.atPolicyYear != null ? { policyYear: b.atPolicyYear } : {}), ...(b.rate ? { rate: b.rate } : {}) };
       // A figure printed for an age or a policy year (a table of values by year) is never a current amount (Critic MED-5):
       // it is a value as of that year whatever the reader called it, so no card, headline or answer takes it as cover now.
-      const figure: Figure = atYearFigure(printedFigure, at);
+      const dated: Figure = atYearFigure(printedFigure, at);
+      // Every benefit of the page pays a share of its printed amount from an age this person has reached: the amount is
+      // printed, never theirs (Critic on #1480: the row still gave S$100,000 beside a cover that did not).
+      // With no date of birth on file the amount stands, with the document's sentence beside it.
+      const stepped = b.ageStep && !PREMIUM.test(b.benefit) && (dated.kind === "printed" || dated.kind === "worked_out") ? b.ageStep : null, age = stepped ? ageOn(family.find((m) => m.id === p.id)?.date_of_birth, singaporeDay(now)) : null;
+      const step = stepped && (age ?? 0) >= stepped.age ? stepped : null, says = step ?? (age == null ? stepped : null);
+      const figure: Figure = step ? { kind: "none", why: `${dated.kind === "printed" ? `${money(dated.amount, dated.currency)} printed, but it` : "its printed amount"} pays ${step.percent}% from age ${step.age}` } : dated;
       p.rows.push({ ...(Object.keys(at).length ? { valueAt: at } : {}), personId: p.id, person: p.name, coverKey: c.coverKey, coverSource: c.source, product: c.product, cover: c.cover, plan: c.plan, benefit: b.benefit,
         section: b.section, column: b.column, pays: b.pays, figure, fromDay: b.fromDay, maxDays: b.maxDays,
-        conditions: [...(kindColumn(b.column) && !b.conditions.some((x) => norm(x).includes(norm(b.column))) ? [b.column!.trim()] : []), ...(b.limitsHeading && belowSumInsured(figure, c) && !b.conditions.includes(b.source.excerpt) ? [...b.conditions, b.source.excerpt] : b.conditions), ...capNotes], source: b.source, baseSource: named ? named.cover.source : b.percentOf === "sum_insured" ? c.source : b.baseSource, linkWhy: l.why, qualifier: qualifierOf(b.column), ...(b.fromSettings ? { fromSettings: true as const } : {}),
+        conditions: [...(kindColumn(b.column) && !b.conditions.some((x) => norm(x).includes(norm(b.column))) ? [b.column!.trim()] : []), ...(b.limitsHeading && belowSumInsured(figure, c) && !b.conditions.includes(b.source.excerpt) ? [...b.conditions, b.source.excerpt] : b.conditions), ...capNotes, ...(says && !b.conditions.some((x) => norm(x) === norm(says.words)) ? [says.words] : [])], source: b.source, baseSource: named ? named.cover.source : b.percentOf === "sum_insured" ? c.source : b.baseSource, linkWhy: l.why, qualifier: qualifierOf(b.column), ...(b.fromSettings ? { fromSettings: true as const } : {}),
         ...perUnitOf(b.rowText ?? b.source.excerpt, figure, b.conditions, b.benefit),
         percent: b.pays !== "percent" ? null : b.childLimit && figure.kind === "worked_out" && childStatusOf(b, named ? named.cover : c, singaporeDay(now)) === "child" ? b.childLimit.percent : b.value,
         ...(b.childLimit && b.pays === "percent" ? { childLimit: { ...b.childLimit, own: b.value!, status: childStatusOf(b, named ? named.cover : c, singaporeDay(now)),
