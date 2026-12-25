@@ -168,5 +168,27 @@ test("P24 a premium heading wrapped over two lines is read whole", () => {
   assert.deepEqual(rows(["Benefit\tMaximum", "per year", "Hospital cash\tRM 4,500", "Surgery\tRM 12,000"]), ["Hospital cash|RM 4,500|", "Surgery|RM 12,000|"]);
 });
 
+test("P25 a list under a one-line premium heading gives no benefit, and ends at the next heading", () => {
+  const got = rows(["Premium payable", "Basic plan\tS$420.00", "Critical illness rider\tS$152.40", "Total\tS$572.40", "Schedule of benefits", "Death\tS$100,000"]);
+  assert.deepEqual(got, ["Death|S$100,000|"]);
+  for (const heading of ["Premium details", "Your premium", "Annual contribution", "Total premium payable:"])
+    assert.deepEqual(rows([heading, "Death benefit\t£18.40", "Terminal illness\t£2.10"]), [], heading);
+});
+test("P26 a section headed by a plan called Premium keeps its benefits", () => {
+  assert.deepEqual(rows(["Premium", "Dental\tS$600", "Optical\tS$250"]), ["Dental|S$600|", "Optical|S$250|"]);
+  assert.deepEqual(rows(["Premium Plan", "Dental\tS$600", "Optical\tS$250"]), ["Dental|S$600|", "Optical|S$250|"]);
+  assert.deepEqual(rows(["Premium waiver benefit", "Waiver on disability\tS$1,450 per year"]), ["Waiver on disability|S$1,450 per year|"]);
+});
+test("P27 a motor or home schedule's premium column is the cost; its excess column is not a plan", () => {
+  const got = rows(["Section\tSum insured\tPremium\tExcess", "Buildings\tA$400,000\tA$210\tA$500", "Contents\tA$60,000\tA$90\tA$250"]);
+  assert.ok(got.includes("Buildings|A$400,000|Sum insured") && got.includes("Contents|A$60,000|Sum insured") && !got.some((row) => /\|A\$(?:210|90)\|/.test(row)), got.join("\n"));
+  const tier = rows(["Benefit\tStandard\tPremium\tExcess", "Outpatient\tS$500\tS$1,000\tS$50"]);
+  assert.ok(tier.includes("Outpatient|S$1,000|Premium"), tier.join("\n"));
+});
+test("P28 a column headed as the cost of the insurance is the cost", () => {
+  assert.deepEqual(rows(["Benefit\tCost of insurance", "Death\tUS$42.00", "TPD\tUS$8.00"]), []);
+  assert.deepEqual(rows(["Benefit\tSum assured\tMonthly cost of cover", "Death\tUS$100,000\tUS$42.00"]), ["Death|US$100,000|Sum assured"]);
+});
+
 console.log(`payment tables: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
