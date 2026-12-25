@@ -35,6 +35,16 @@ async function main() {
       "Please ensure your account has enough money by 14/01/2027. The premium will be deducted by GIRO.", "If you pay by 14/01/2027 your cover continues.", "Please pay the optional rider premium by 14/01/2027.", "Please pay by 14/01/2027.\nPremium due date: 20/01/2027",
       "Payment due date: 14/01/2027\nThank you for your payment.", "Your premium was due on 14/01/2027.", "Please send us the claim form by 14/01/2027.", "No payment is needed by 14/01/2027."]) assert.equal(by(s), null, s);
   });
+  await test("taken for them, or not this renewal's payment (Critic)", () => {
+    for (const s of ["Premium due date: 14/01/2027\nMode of payment: GIRO", "Premium due date: 14/01/2027\nPayment method: recurring credit card", "Premium due date: 14/01/2027\nThe premium will be paid from your MediSave.",
+      "Please pay attention to the changes by 14/01/2027.", "Please pay the late fee by 14/01/2027.", "Please send your bank details for premium payment by 14/01/2027.", "Please arrange a premium review by 14/01/2027.",
+      "Please renew your driving licence by 14/01/2027.", "Please pay the outstanding premium for your motor policy by 14/01/2027."]) assert.equal(by(s), null, s);
+  });
+  await test("common ways a notice asks (Critic)", () => {
+    for (const s of ["Please pay S$236.00 by 14/01/2027.\nYou can pay by GIRO, PayNow or card.", "Please pay S$236.00 by 14/01/2027.\nIf payment has been received, thank you for your payment.", "To avoid a break in cover, please pay by 14/01/2027.",
+      "Dear Wren, please pay S$236.00 by 14/01/2027.", "Your payment of S$236.00 must be received by 14/01/2027.", "We must receive your payment by 14/01/2027.", "Premium due: S$236.00 by 14/01/2027", "Please pay by Friday, 14 January 2027.",
+      "Last day to pay: 14/01/2027", "Amount due: S$236.00\nDue date: 14/01/2027"]) assert.equal(by(s), "14 Jan 2027", s);
+  });
   await test("Home names the day, and never reads as already renewed", () => {
     assert.equal(line({ ...policy, nextTerm: { ...policy.nextTerm!, payByText: "14 Jan 2027" } }), "Cover until 14 Jan 2027 · in 20 days. The renewal notice asks for payment by 14 Jan 2027, for cover to 14 Jan 2028.");
     assert.equal(line(policy), "Cover until 14 Jan 2027 · in 20 days · renewal on file to 14 Jan 2028", "no day printed: as before");
