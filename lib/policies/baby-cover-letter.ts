@@ -23,12 +23,18 @@ export function babyCoverOf(pages: readonly { text: string }[], today: number): 
   return found.length && new Set(found.map((f) => f.day)).size === 1 && found[0].day >= today ? found[0] : null;
 }
 
-/** A later letter that turns the baby's cover down or ends it takes the earlier line back (Critic). Pure. */
-const BABY = /\b(?:baby|babies|newborn|new\s?born|child|son|daughter)\b/i;
+/** A later letter that turns the baby's cover down or ends it takes the earlier line back (Critic). It is said as a fact, of
+ * the baby and of being covered: never "If you do not add your baby by ...", an older child, or a claim. Pure. */
+const BABY = /\b(?:baby|babies|newborn|new\s?-?born|new\s+(?:child|son|daughter))\b/i;
+const OF_COVER = /\b(?:cover\w*|insur\w*|polic(?:y|ies)|plan|add(?:ed|ing)?|includ\w*|enrol\w*|applications?)\b/i;
+const NOT_A_FACT = /\b(?:if|unless|until|once|should|need\s+not|claims?)\b/i;
 const NO_COVER = /\b(?:not|never|cannot|can\s?not|unable|no\s+longer|declin\w*|reject\w*|refus\w*|turned\s+down|ended|ends|ceased|cancel\w*|withdrawn|instead)\b/i;
 export function babyCoverTakenBack(pages: readonly { text: string }[]): boolean {
-  return pages.some((p) => p.text.replace(/\n(?=[ \t]*[a-z(])/g, " ").split(/\n|(?<=[.!?])\s+/).some((s) => BABY.test(s) && NO_COVER.test(s)));
+  return pages.some((p) => p.text.replace(/\n(?=[ \t]*[a-z(])/g, " ").split(/\n|(?<=[.!?])\s+/).some((s) => BABY.test(s) && NO_COVER.test(s) && OF_COVER.test(s) && !NOT_A_FACT.test(s)));
 }
+
+/** Letters that name a baby or a new child: noticesAbout reads the newest dozen, which other letters would fill. */
+const BABY_PATTERN = String.raw`\m(baby|babies|newborn|new[ -]?born|new\s+(child|son|daughter))\M`;
 
 export type BabyCoverDoc = { documentId: string; title: string | null; sentence: string; byText: string; /** Whose letter it is: "your policy" is theirs. */ to: string };
 
@@ -45,7 +51,7 @@ export async function babyCoverLettersFor(accountId: string, familyMemberId: str
   const born = bornOf(babies[0])!, out = new Map<string, BabyCoverDoc>();
   for (const parent of people) {
     if (parent.id === familyMemberId) continue;
-    const letters = await noticesAbout(accountId, parent.id, ["insurer_letter", "claim_decision", "other"], null);
+    const letters = await noticesAbout(accountId, parent.id, ["insurer_letter", "claim_decision", "other"], BABY_PATTERN);
     for (const d of letters) {
       const found = babyCoverOf(d.pages, today), number = normalizedIdentifier(d.policy_number);
       if (!found || (d.day != null && d.day < born) || found.day < born || found.day - born > 183) continue;

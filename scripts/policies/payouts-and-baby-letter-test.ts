@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { printedPayouts, loadPrintedPayouts } from "@/lib/policies/printed-payouts";
-import { babyCoverOf, babyCoverLettersFor } from "@/lib/policies/baby-cover-letter";
+import { babyCoverOf, babyCoverLettersFor, babyCoverTakenBack } from "@/lib/policies/baby-cover-letter";
 import { letterAskLine } from "@/lib/policies/lapse-notice-line";
 import { lifeStages } from "@/lib/policies/life-stages";
 import { dayOf, type PolicyDate } from "@/lib/policies/policy-dates";
@@ -57,6 +57,11 @@ async function main() {
     assert.match(readFileSync("app/api/dashboard/route.ts", "utf8"), /letterAsks:\[\.\.\.babyLetters,\.\.\.letterAsks\]/);
   });
 
+  await test("what takes a baby's cover back", () => {
+    for (const s of ["We are unable to cover your baby.", "Your newborn is no longer covered under your policy.", "We have declined your application to add your baby.", "Your baby's cover has ended."]) assert.equal(babyCoverTakenBack([{ text: s }]), true, s);
+    for (const s of ["If you do not add your baby by 08/01/2027, their cover ends.", "Your baby will not be covered unless you add them.", "Your son's claim was declined.", "Your daughter is not covered for dental care.", "We cannot pay the claim for your baby's cot.", "You do not need to do anything for your baby.", "Congratulations on your new baby."]) assert.equal(babyCoverTakenBack([{ text: s }]), false, s);
+  });
+
   const url = process.env.DATABASE_URL ?? "", db = process.env.DEARPOLICY_DISPOSABLE_DB === "1" && /@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url);
   if (db) {
     const { query } = await import("@/lib/db/client");
@@ -87,6 +92,10 @@ async function main() {
         assert.deepEqual(await babyCoverLettersFor(a, lina, TODAY), [], "a later letter turned it down");
         await query("UPDATE policy_pages SET text=$2 WHERE policy_id=$1", [later, "Date: 20/12/2026\nYour annual statement is enclosed."]);
         assert.equal((await babyCoverLettersFor(a, lina, TODAY)).length, 1);
+        await query("UPDATE policy_pages SET text=$2 WHERE policy_id=$1", [later, "Date: 20/12/2026\nIf you do not add your baby by 08/01/2027, their cover ends."]);
+        assert.equal((await babyCoverLettersFor(a, lina, TODAY)).length, 1, "a reminder takes nothing back");
+        for (let i = 0; i < 13; i++) await doc(a, "insurer_letter", "Harbour Family", `Date: 21/12/2026\nYour annual statement ${i} is enclosed.`, nadia);
+        assert.equal((await babyCoverLettersFor(a, lina, TODAY)).length, 1, "a dozen newer letters don't hide it");
         await person(a, "Omar Haddad", "child", "2026-12-09");
         assert.deepEqual(await babyCoverLettersFor(a, lina, TODAY), [], "twins: which baby is not known");
       });
