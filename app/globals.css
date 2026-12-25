@@ -2265,6 +2265,23 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .premium-person-figures strong { font-size: var(--fs-2xl); font-weight: 650; letter-spacing: -.02em; color: var(--money); font-variant-numeric: tabular-nums; line-height: 1.15; overflow-wrap: anywhere; }
 .premium-person-total p { margin: 0; font-size: var(--fs-xs); color: var(--ink-2); line-height: 1.45; }
 
+/* Moving to the next box or link, by Tab or a phone keyboard's arrows, never leaves it behind a bar that stays on screen.
+   --bar-top and --bar-bottom are how much of the screen the bars of this part of the page cover. */
+:where(a, button, input, select, textarea, summary, [tabindex]) { scroll-margin-block: calc(var(--bar-top, 0px) + var(--sp-2)) calc(var(--bar-bottom, 0px) + var(--sp-2)); }
+@media (max-width: 900px) {
+  .app-shell { --bar-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px)); }
+  .cov-person { --bar-top: 60px; }
+  .dashboard-page { --bar-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 76px); } /* the round Ask button too */
+  .message { --bar-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 90px); }
+}
+@media (min-width: 901px) {
+  .app-shell { --bar-top: 78px; }
+  .cov-person { --bar-top: 138px; }
+  .message { --bar-bottom: 98px; }
+}
+/* What sits in a bar, or in a sheet over the page, is already in view. */
+.sidebar, .public-header, .chat-composer, .cov-people, .home-ask-fab, .signed-out-notice, [role="dialog"], dialog { --bar-top: 0px; --bar-bottom: 0px; }
+
 /* Quiet motion: CSS only, opacity and transform only (so nothing moves the layout), and switched off for anyone who asks
    for reduced motion. Content is fully visible without it; nothing starts hidden unless the animation is supported. */
 @keyframes dp-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
