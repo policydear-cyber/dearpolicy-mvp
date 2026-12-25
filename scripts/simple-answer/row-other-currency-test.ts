@@ -52,6 +52,7 @@ for (const [name, head] of HEADS) {
   test(`under ${name}, the household's own currency is not given to it either`, () => hidden(ask([...head, "Overseas limit (RM)\t5,000.00"], "Overseas limit (RM)\t5,000.00", "S$5,000", "SGD")));
   test(`under ${name}, the other currency given as the amount is left out too`, () => hidden(ask([...head, "Overseas limit\t5,000 baht"], "Overseas limit\t5,000 baht", "THB 5,000")));
 }
+for (const [name, head] of HEADS) test(`under ${name}, "the currency of the policy" is the declared currency`, () => shown(ask([...head, "Benefit payable in the currency of the policy\t5,000"], "Benefit payable in the currency of the policy\t5,000", "S$5,000"), "S$5,000"));
 test("under a (S$) line, a street called Pound in the cover's name is not a currency", () => shown(ask([...HEADS[0][1], "Pound Road clinic limit\t5,000"], "Pound Road clinic limit\t5,000", "S$5,000"), "S$5,000"));
 test("under a (S$) line, another row's currency does not hide this row", () => shown(ask([...HEADS[0][1], "Overseas limit (RM)\t5,000", "Death benefit\t100,000"], "Death benefit\t100,000", "S$100,000"), "S$100,000"));
 const RM = ["Tanjung Life Berhad", "TABLE OF COVER (Limits in Ringgit Malaysia)", "Benefit\tAmount"];

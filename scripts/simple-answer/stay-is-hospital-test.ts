@@ -96,6 +96,14 @@ test("and they are worked out on that person's card", () => worked(ask([BOTH], {
 test("a family word that fits the card's person, nearest before the stay, keeps it", () => worked(ask(["Mira was away when my son was in hospital for 5 days"], { stayDays: 5, person: LEO, members: [MIRA, LEO] }), "S$750", 5));
 test("a family word nearest before the stay wins over the card's own name before it", () => rateOnly(ask(["Mira was at work when my son was in hospital for 5 days"], { stayDays: 5, members: [MIRA] })));
 
+// Critic, PR 1406: a stay said by its place in the hospital, a hospital's name after "at", and "I" nearer than a relative.
+for (const q of ["I stayed in ICU for 5 days", "I stayed in a private room for 5 days after surgery", "I stayed at Mount Alvernia for 5 days. How much do I get?", "I stayed at the medical centre for 5 days", "My stay was 5 days at Gleneagles."])
+  test(`in hospital: ${q}`, () => worked(ask([q], { stayDays: 5 }), "S$750", 5));
+test("a name after \"at\" with a trip word in the sentence is still another place", () => rateOnly(ask(["On holiday I stayed at Marina Sands for 5 days. What is my hospital cash?"], { stayDays: 5 })));
+for (const q of ["My husband drove me to hospital and I stayed 5 days", "My wife thinks I was in hospital for 5 days"]) test(`"I" nearer the length than a relative keeps the stay: ${q}`, () => worked(ask([q], { stayDays: 5 }), "S$750", 5));
+test("a relative nearer the length than \"I\" takes it", () => rateOnly(ask(["I think my son was in hospital for 5 days"], { stayDays: 5 })));
+test("a length taken back and the right one given", () => worked(ask(["I was not in hospital for 5 days, it was 7 days"], { stayDays: 7 }), "S$1,050", 7));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`stay-is-hospital: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);

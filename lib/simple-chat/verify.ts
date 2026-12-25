@@ -310,7 +310,7 @@ export function pageCurrency(pageText: string): string | null {
  * ("5,000 dong"); "pounds" only as a unit (in brackets, after "in" or after a figure), so a street in a cover's name is
  * not a currency. A letter sign ("NT$") is read by OTHER_WORDS. */
 const ROW_CURRENCY_SIGN = /(?<![A-Za-z])(?:RM|Rp)(?![A-Za-z-])/;
-const ROW_CURRENCY_WORD = /\b(?:sterling|rupiah|baht|ringgit|renminbi|yuan|yen|rupees?|pesos?|euros?|francs?|dirhams?|riyals?)\b|\((?:[^()]*\s)?pounds?\)|\bin\s+pounds?\b|(?:\bin\s+(?:the\s+|a\s+|an\s+)?|\(\s*)(?:local|foreign|other|another|different|home|original|respective|overseas)\s+currenc|\bcurrenc(?:y|ies)\s+of\b/i;
+const ROW_CURRENCY_WORD = /\b(?:sterling|rupiah|baht|ringgit|renminbi|yuan|yen|rupees?|pesos?|euros?|francs?|dirhams?|riyals?)\b|\((?:[^()]*\s)?pounds?\)|\bin\s+pounds?\b|(?:\bin\s+(?:the\s+|a\s+|an\s+)?|\(\s*)(?:local|foreign|other|another|different|home|original|respective|overseas)\s+currenc|\bcurrenc(?:y|ies)\s+of\b(?!\s+(?:the|this|your)\s+(?:policy|plan|contract|certificate|schedule)\b)/i;
 function rowNamesOtherCurrency(row: string, declared: string | null): boolean {
   const own = CURRENCY_NAMES.find(([code]) => code === declared);
   const named = own ? row.replace(new RegExp(`${own[1]}${own[2] ? `|${own[2]}` : ""}`, "gi"), " ") : row;
@@ -2101,7 +2101,7 @@ const STAY_WORDS = String.raw`(?:in\s+(?:the\s+)?hospital|hospitali[sz]ed|admitt
 // "Hospitalised for 12 days after the fall" is a length: "for" says so (TE pr113 S10). "Admitted within 30 days of the trip"
 // is not: the few words between never hold a word that says when (TE pr113 S5).
 const NOT_LENGTH = String.raw`(?!\s+(?:ago|after|before|later|earlier|prior|since|from|into|of)\b)`;
-const FILLER = String.raw`(?:\s+(?!(?:for|about|around|within|after|before|by|until|of|ago|since)\b)[a-z]+){0,3}?`;
+const FILLER = String.raw`(?:\s+(?!(?:for|about|around|within|after|before|by|until|of|ago|since)\b)[a-z]+){0,5}?`;
 const stayPatterns = (n: string) => [new RegExp(String.raw`\b${STAY_WORDS}\b${FILLER}(?:\s+(?:for|about|around)\s+${n}\s*days?\b(?!\s+ago\b)|\s+${n}\s*days?\b${NOT_LENGTH})`, "gi"),
   new RegExp(String.raw`\b${n}[\s-]*days?\s+(?:in\s+(?:the\s+)?hospital|hospital\s+stay|stay|in\s+(?:the\s+|a\s+)?(?:hospital\s+)?ward|as\s+an?\s+in-?patient|warded|hospitali[sz]ed)\b`, "gi"), new RegExp(String.raw`\b${n}-day\s+(?:hospital\s+)?stay\b`, "gi"),
   // "My stay was 5 days", "my hospitalisation lasted 5 days", "a hospital stay of 5 days", "discharged after 5 days"
@@ -2116,8 +2116,14 @@ const stayPatterns = (n: string) => [new RegExp(String.raw`\b${STAY_WORDS}\b${FI
  * stayed 5 days with us" were each worked out as a 5-day hospital stay (chat loop probe, 24 Dec). */
 const HOSPITAL_SAID = /\b(?:hospitals?|hospitali[sz]\w*|warded|wards?|admitted|admission|confinement|discharged|in-?patient)\b/i;
 const HOSPITAL_PRODUCT = /\bhospital(?:i[sz]ation)?\s+(?:cash|income|allowance|benefits?|plans?|cover|insurance|polic(?:y|ies)|riders?)\b/gi;
-const STAY_ELSEWHERE = /\bstay(?:ed|ing|s)?\s+(?:home\b|(?:at|with|in|on|near|over)\s+(?!(?:the\s+|a\s+)?(?:hospital|ward)\b))/i;
-const elsewhere = (q: string, at: number) => { const sentence = sentenceAt(q, at).text; return STAY_ELSEWHERE.test(sentence) || TRIP_SAID.test(sentence); };
+// Where a stay in hospital may be said to be: "stayed in ICU", "in a private room", "at the medical centre" (Critic, PR 1406).
+const CARE_PLACE = String.raw`(?:the\s+|a\s+|an\s+)?(?:(?:private|general|single|shared|isolation|normal)\s+)?(?:hospital|wards?|ICU|HDU|rooms?|beds?|A&E|medical\s+cent(?:re|er)|clinic|intensive\s+care|high\s+dependency)\b`;
+const STAY_ELSEWHERE = new RegExp(String.raw`\bstay(?:ed|ing|s)?\s+(?:home\b|(?:at|with|in|on|near|over)\s+(?!${CARE_PLACE}))`, "i");
+const PLACE_AFTER = new RegExp(String.raw`^\s+(?:at|with|in|on|near|over)\s+(?!${CARE_PLACE}|total\b|all\b)`, "i");
+/** "Stayed at Mount Alvernia for 5 days", "5 days at Gleneagles": a name after "at" may be the hospital's, so it is another
+ * place only with a trip word in the sentence; "in Bali" and "with us" are places as they stand. */
+const namedAfterAt = (text: string, m: RegExpExecArray) => /\bat\s+$/i.test(m[0]) && /^[A-Z]/.test(text.slice(m.index + m[0].length));
+const elsewhere = (q: string, at: number) => { const sentence = sentenceAt(q, at).text; const m = STAY_ELSEWHERE.exec(sentence); return TRIP_SAID.test(sentence) || (!!m && !namedAfterAt(sentence, m)); };
 const TRIP_SAID = /\b(?:trips?|holidays?|vacations?|hotels?|resorts?|cruises?|tours?|visit(?:s|ed|ing)?|quarantine|chalets?|villas?|airbnb)\b/i;
 /** The sentence of a message that holds a position, and the part of it before that position. */
 function sentenceAt(q: string, at: number): { text: string; before: string } {
@@ -2132,7 +2138,8 @@ function hospitalStay(q: string, m: RegExpMatchArray): boolean {
   if (negated(q, m.index!)) return false;
   if (HOSPITAL_SAID.test(m[0].replace(HOSPITAL_PRODUCT, " "))) return true;
   // "My stay was 5 days in Bali": a place said straight after the length is where the stay was.
-  return !elsewhere(q, m.index!) && !/^\s+(?:at|with|in|on|near|over)\s+(?!(?:the\s+|a\s+)?(?:hospital|ward|total|all)\b)/i.test(q.slice(m.index! + m[0].length));
+  const rest = q.slice(m.index! + m[0].length), after = PLACE_AFTER.exec(rest);
+  return !elsewhere(q, m.index!) && !(after && !namedAfterAt(rest, after));
 }
 /** Whether every place the conversation's latest stay of this length is said gives it as another person's than the
  * card's: "My son was in hospital for 5 days. What is my hospital cash?" is the son's stay, never worked out on the
@@ -2158,7 +2165,9 @@ function stayOfAnother(asked: string[], days: number, person: string | null, hou
       const last = (name: string) => Math.max(-1, ...[...before.matchAll(new RegExp(String.raw`\b${first(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\b`, "gi"))].map((x) => x.index!));
       const relatives = [...before.matchAll(RELATIVE_SAID)];
       const fits = (r: string) => !!RELATIVE_FITS[(own?.relationship ?? "").toLowerCase()]?.test(r);
-      const mine = Math.max(own && first(own.name) ? last(own.name) : -1, ...relatives.filter((r) => fits(r[1])).map((r) => r.index!));
+      // "My husband drove me to hospital and I stayed 5 days", "My wife thinks I was in hospital for 5 days": "I" nearer
+      // the length than the relative keeps the stay.
+      const mine = Math.max(own && first(own.name) ? last(own.name) : -1, ...[...before.matchAll(/\bI\b/g)].map((x) => x.index!), ...relatives.filter((r) => fits(r[1])).map((r) => r.index!));
       const theirs = Math.max(-1, ...household.members.filter((o) => o.name !== person && first(o.name)).map((o) => last(o.name)), ...relatives.filter((r) => !fits(r[1])).map((r) => r.index!));
       return theirs > mine;
     });
@@ -2210,7 +2219,7 @@ function stayDaysWritten(asked: string[], days: number): boolean {
   // Once the conversation is about a hospital stay, a later "and if it was 50 days?" or "3 days so far" gives its length
   // (stress run 23 Oct, S050, S088).
   // A turn that names a day rule ("claim within 30 days", "a 90 days waiting period") gives no bare count (TE T2).
-  const bare = asked.some((q) => [...q.matchAll(new RegExp(String.raw`\b${STAY_WORDS}\b`, "gi"))].some((m) => hospitalStay(q, m)))
+  const bare = asked.some((q) => [...q.matchAll(new RegExp(String.raw`\b${STAY_WORDS}\b`, "gi"))].some((m) => HOSPITAL_SAID.test(m[0]) || !elsewhere(q, m.index!)))
     ? new RegExp(String.raw`\b${n}[\s-]*days?\b(?!\s*(?:'s\s+)?(?:waiting|period|ago|since|notice|of\s+(?:cover|the\s+policy)|to\s+(?:claim|notify|tell|inform)))${BARE_DAYS_END}`, "gi") : null;
   const ruleTurn = /\b(?:within|claim\w*|notif\w*|waiting|period|deadline|submit\w*)\b/i;
   const lengths = (q: string, re: RegExp, stay: boolean) => [...q.matchAll(re)].filter((m) => (stay ? hospitalStay(q, m) : !elsewhere(q, m.index!) && !negated(q, m.index!))).map((m) => { const v = m[1] ?? m[2]; return /^\d+$/.test(v) ? Number(v) : NUMBER_WORDS[v.toLowerCase()]; });
