@@ -439,6 +439,8 @@ jobs:
         run: npm run documents:long-scan-pages-test
       - name: A table of payments (due dates, amounts paid, receipts) is never read as benefits; a benefit table with a premium column is kept
         run: npm run documents:payment-tables-test
+      - name: A bare figure under a column heading that prints its currency is read in that currency; a heading that scales its figures is not read
+        run: npm run documents:column-currency-test
       - name: A spreadsheet, slides, an older Office file, rich text or a saved web page is named for what it is at upload
         run: npm run documents:other-kind-upload-test
       - name: Two tables set one under the other in a PDF keep every row (a wrapped row is still joined)
@@ -1034,6 +1036,18 @@ jobs:
         run: npm run simple:stay-nights-test
       - name: An amount printed with its period ("500 per week, up to 52 weeks") is shown in chat; the count after it never is
         run: npm run simple:paid-by-time-cell-test
+
+      - name: A row that names another currency ("5,000 baht", "(RM)") is never shown in the currency its page declares
+        run: npm run simple:row-other-currency-test
+
+      - name: Only a stay in hospital, and the card's own person's, is worked out on a daily hospital benefit
+        run: npm run simple:stay-is-hospital-test
+
+      - name: A hospital stay said in ordinary ways is read; a stay given in weeks asks for the days
+        run: npm run simple:stay-said-ways-test
+
+      - name: A count or a rate is not money because its label also has a money word ("Benefit days 90")
+        run: npm run simple:label-head-count-test
 
       - name: "A premium answer to 'how much a year' gets each person's yearly total as Payments counts it (never the model's sum)"
         run: npm run simple:premium-total-test

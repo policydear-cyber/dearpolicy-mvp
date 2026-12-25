@@ -1,0 +1,68 @@
+/** Scripted tests: a money word in a row's label makes its figure money only where the label's own head ends at it.
+ * On a page that states its currency ("(S$)" over a table, "Currency: SGD"), "Hospital benefit days 90", "Benefit rate
+ * 3.50", "Income benefit period (months) 24" and "Daily hospital income - days payable 60" were shown as S$90, S$3.50,
+ * S$24 and S$60 (Test engineer, PR 1391 parity note). Sums whose labels also name a time or an age ("First year
+ * premium", "Death benefit up to age 75", "Premium for the period ...") are shown as before. Made-up insurers, people and
+ * documents. No model, database or network.
+ *   npm run -s simple:label-head-count-test */
+import assert from "node:assert/strict";
+import type { Household } from "@/lib/simple-chat/library";
+import { LEFT_OUT_AMOUNT, readModelAnswer, verifyAnswer } from "@/lib/simple-chat/verify";
+
+for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|PINECONE/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
+
+let passed = 0;
+const failures: string[] = [];
+function test(name: string, fn: () => void) {
+  try { fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
+}
+type Card = { text: string; amount?: { text: string } | null };
+function ask(lines: string[], quote: string, amount: string) {
+  const doc = { policyId: "p", name: "p.pdf", insurer: "Made-up Insurer", productName: "Made-up Plan", policyNumber: null, documentType: null, documentRole: "personal_schedule",
+    effectiveDate: null, expiryDate: null, uploadedAt: "2026-12-01", uploadedFor: "Chidi Okonkwo", linkedPeople: ["Chidi Okonkwo"], supersededAt: null, processingStatus: "ready", pages: [{ page: 1, text: lines.join("\n") }] };
+  const house = { accountId: "61616161-6161-4616-8616-616161616161", currency: null, members: [{ name: "Chidi Okonkwo", relationship: "self" }], documents: [doc] } as unknown as Household;
+  const raw = { bottomLine: "Here is what it prints.", nextSteps: [], question: null, statements: [{ kind: "amount", text: "What the schedule prints.", person: "Chidi Okonkwo", document: "D1", quote, amount, percentOf: null, conditions: [], alternativeGroup: null }] };
+  const { answer } = verifyAnswer(house, readModelAnswer(raw)!, ["How much is the cover?"]);
+  const statements = (answer.statements ?? []) as Card[];
+  return { cards: statements.filter((s) => s.amount).map((s) => s.amount!.text), leftOut: statements.some((s) => s.text === LEFT_OUT_AMOUNT) };
+}
+const shown = (r: ReturnType<typeof ask>, text: string) => { assert.deepEqual(r.cards, [text], JSON.stringify(r)); assert.equal(r.leftOut, false); };
+const hidden = (r: ReturnType<typeof ask>) => { assert.deepEqual(r.cards, [], JSON.stringify(r)); assert.equal(r.leftOut, true); };
+const PAGES: [string, (row: string) => string[]][] = [["a (S$) line", (row) => ["Cedar Mutual", "Benefit\tAmount", "(S$)", row]], ["a currency field", (row) => ["Cedar Mutual", "Currency: SGD", "Benefit\tAmount", row]]];
+const COUNTS = ["Hospital benefit days\t90", "Benefit rate\t3.50", "Income benefit period (months)\t24", "Daily hospital income - days payable\t60", "Benefit (years)\t10", "Benefit age\t99", "Benefit units\t1,250.00",
+  "Premium payment period\t10", "Benefit waiting days\t30", "Sum assured multiplier factor\t3", "Benefit no. of visits\t12", "Premium years\t20", "Benefit (%)\t50", "Sum assured (units)\t2,000", "Weeks payable\t52"];
+const SUMS: [string, string][] = [["First year premium\t1,200.00", "S$1,200"], ["Premium for the period 01/01/2026 to 31/12/2026\t1,200.00", "S$1,200"], ["Death benefit up to age 75\t100,000", "S$100,000"], ["Sum assured at age 65\t100,000", "S$100,000"],
+  ["Annual premium (20 years)\t1,200.00", "S$1,200"], ["Benefit per policy year\t50,000", "S$50,000"], ["Monthly benefit\t2,000", "S$2,000"], ["Policy year 3 benefit\t5,000", "S$5,000"], ["Total premium payable\t1,200.00", "S$1,200"],
+  ["Term Life sum assured\t250,000", "S$250,000"], ["Survival benefit\t10,000", "S$10,000"], ["Maturity benefit (end of term)\t50,000", "S$50,000"], ["Yearly renewable term premium\t480.00", "S$480"], ["Waiting period benefit\t1,000", "S$1,000"],
+  ["Premium (yearly)\t1,200.00", "S$1,200"], ["Benefit payable for 12 months\t1,000", "S$1,000"], ["Age 65 benefit\t100,000", "S$100,000"], ["Death benefit - before age 70\t100,000", "S$100,000"],
+  ["Critical illness benefit (waiting period 90 days)\t50,000", "S$50,000"], ["Premium payable (months 1-12)\t100.00", "S$100"]];
+for (const [name, page] of PAGES) {
+  for (const row of COUNTS) test(`under ${name}, a count or a rate is left out: ${row.replace("\t", " | ")}`, () => hidden(ask(page(row), row, `S$${row.match(/\t([\d,.]+)/)![1]}`)));
+  for (const [row, amount] of SUMS) test(`under ${name}, a sum is shown: ${row.replace("\t", " | ")}`, () => shown(ask(page(row), row, amount), amount));
+}
+test("under plan columns, the row's own label decides for every column", () => {
+  const row = "Hospital benefit days\t90\t120";
+  hidden(ask(["Cedar Mutual", "Benefit\tPlan A\tPlan B", "(S$)", row], row, "S$120"));
+});
+for (const [row, amount] of [["Family Income Benefit Plan\t100,000", "S$100,000"], ["Premium Waiver Benefit Term Rider\t250.00", "S$250"]])
+  test(`a cover's own name with "plan" or "term" after its money word is a sum: ${row.replace("\t", " | ")}`, () => shown(ask(["Cedar Mutual", "Currency: SGD", "Benefit\tAmount", row], row, amount), amount));
+for (const row of ["Cash benefit (nights)\t60 per year", "Income benefit (months)\t24 per year"])
+  test(`a unit in the label's bracket stops a figure printed with its period: ${row.replace("\t", " | ")}`, () => hidden(ask(["Cedar Mutual", "Benefit\tAmount", "(S$)", row], row, `S$${row.match(/\t(\d+)/)![1]}`)));
+test("a plain bracket does not", () => { const row = "Weekly income (temporary total disablement)\t500 per week, up to 52 weeks"; shown(ask(["Cedar Mutual", "Benefit\tAmount", "(S$)", row], row, "S$500"), "S$500"); });
+test("a schedule line of fields: the figure's own field decides, not the fields before it", () => {
+  const line = "Plan Type: Harbour Flexi Plan  Benefit Term: 20  Sum Assured: 100,000.00";
+  shown(ask(["Cedar Mutual", "Currency: SGD", "POLICY SCHEDULE", line], line, "S$100,000"), "S$100,000");
+});
+test("the same line's count field is left out", () => { const line = "Sum Assured: 100,000.00  Benefit Days: 90.00"; hidden(ask(["Cedar Mutual", "Currency: SGD", "POLICY SCHEDULE", line], line, "S$90")); });
+
+// Words that say when or for whom a sum applies are not its unit (Test engineer, PR 1406: each was newly hidden).
+for (const [row, amount] of [["Total premium this year\t1,200.00", "S$1,200"], ["Premium due this year\t1,200.00", "S$1,200"], ["Premium year 1\t1,200.00", "S$1,200"], ["Benefit during waiting period\t1,000", "S$1,000"],
+  ["Juvenile benefit below age 5\t20,000", "S$20,000"]])
+  for (const head of [["(S$)"], ["Currency: SGD"]]) test(`a sum with a time or age after its money word is shown under ${head[0]}: ${row.replace("\t", " | ")}`, () => shown(ask(["Cedar Mutual", ...head, "Benefit\tAmount", row], row, amount), amount));
+for (const row of ["Benefit payout years\t10", "Premium term years\t20", "Benefit period\t24", "Benefit age\t85"])
+  test(`a count after the money word is still left out: ${row.replace("\t", " | ")}`, () => hidden(ask(["Cedar Mutual", "(S$)", "Benefit\tAmount", row], row, `S$${row.match(/\t(\d+)/)![1]}`)));
+
+for (const f of failures) console.error(`FAIL ${f}`);
+console.log(`label-head-count: ${passed} passed, ${failures.length} failed`);
+if (failures.length) process.exit(1);

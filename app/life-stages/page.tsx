@@ -1,6 +1,7 @@
 "use client";
 import { rememberedPerson } from "@/components/device-memory";
 import Link from "next/link";
+import { headingAge } from "@/lib/family/age-words";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { formatMoney } from "@/lib/format/currency";
@@ -18,7 +19,7 @@ import { datedCoverWords, timelineHow, timelineWorthDrawing } from "@/lib/polici
  * one. Nothing is added up or worked out. Members may view it. */
 /** A coming maturity printed only on the insurer's notice (lib/policies/maturity-notice.ts): its date and its own payout lines. */
 type Maturing = { name: string | null; insurer: string | null; on: string; onText: string; payout: string[] };
-type Payload = LifeStages & { member: { id: string; name: string | null } | null; maturing?: Maturing[]; onFile?: number; reading?: number; error?: string };
+type Payload = LifeStages & { member: { id: string; name: string | null } | null; maturing?: Maturing[]; babyAge?: string; onFile?: number; reading?: number; error?: string };
 
 const DAY = 86_400_000;
 const dayMs = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
@@ -46,7 +47,7 @@ function LifeStagesContent() {
     <header className="page-header compact"><div>
       {/* With nobody shown the title is "Life stages" itself: no eyebrow saying it twice (TE2 round 32 #6). */}
       {name ? <div className="eyebrow">Life stages</div> : null}
-      <h1>{name ? `${name}${data?.age != null ? `, age ${data.age}` : ""}` : "Life stages"}</h1>
+      <h1>{name ? `${name}${headingAge(data?.age, data?.babyAge)}` : "Life stages"}</h1>
       <p className="lead">End dates, when premiums stop and maturity payouts, from your documents.</p>
     </div><div className="hero-actions"><Link href={home} className="button secondary">← Home</Link></div></header>
     {failed ? <div className="alert error" role="alert">DearPolicy couldn&rsquo;t load this page just now. Your documents are safe. Please refresh in a moment.</div>
@@ -183,8 +184,8 @@ function PolicyCard({ p }: { p: LifePolicy }) {
       <div><dt>Cover</dt><dd>{endWords(p)}</dd></div>
       {/* With the cover's end printed and no premium end, premiums can't run past it: "End not printed" adds nothing there
           (TE2 round 48 #7: one-year and employer-paid policies). Without a cover end it stays. */}
-      {(p.premiumsEnd || p.premiumTerm || (!p.endsOn && !p.lapsed)) && <div><dt>Premiums</dt><dd>{p.premiumsEnd ? `Stop ${p.premiumsEnd.onText}${p.premiumsEnd.age != null ? ` (age ${p.premiumsEnd.age})` : ""}` : p.premiumTerm ? termWords(p.premiumTerm) : "End not printed"}</dd></div>}
-      {p.matures && <div><dt>Matures</dt><dd>{p.matures.onText}{p.matures.age != null ? ` (age ${p.matures.age})` : ""}</dd></div>}
+      {(p.premiumsEnd || p.premiumTerm || (!p.endsOn && !p.lapsed)) && <div><dt>Premiums</dt><dd>{p.premiumsEnd ? `Stop ${p.premiumsEnd.onText}${p.premiumsEnd.age ? ` (age ${p.premiumsEnd.age})` : ""}` : p.premiumTerm ? termWords(p.premiumTerm) : "End not printed"}</dd></div>}
+      {p.matures && <div><dt>Matures</dt><dd>{p.matures.onText}{p.matures.age ? ` (age ${p.matures.age})` : ""}</dd></div>}
     </dl>
     {!!p.values.length && <details className="life-values"><summary>Values the documents print ({p.values.length})</summary><div className="life-table-wrap"><table className="life-table values">
       <thead><tr><th scope="col">At</th><th scope="col">What</th><th scope="col">Amount</th><th scope="col">Source</th></tr></thead>
@@ -207,7 +208,8 @@ function endWords(p: LifePolicy): string {
   return datedCoverWords(p);
 }
 function stageLabel(s: LifeStage, i: number): string {
-  const at = (x: { onText: string; age: number | null }) => (x.age != null ? `${x.onText} (age ${x.age})` : x.onText);
+  // A baby's own age is in the heading, in words: no "(age 0)" beside a date (TE2 round 150 #3).
+  const at = (x: { onText: string; age: number | null }) => (x.age ? `${x.onText} (age ${x.age})` : x.onText);
   const from = i === 0 ? "Now" : `From ${at(s.from)}`;
   return s.to ? `${from} to ${at(s.to)}` : i === 0 ? "From now" : from;
 }
