@@ -145,7 +145,8 @@ export async function GET(request:NextRequest){
   // hospital cash; TE2 round 150 #2).
   // Dialysis or cancer treatment that main carded as Outpatient keeps a card of its own: the usual hospital plan has both (Critic on #1545).
   const benefitOnly=new Set(selected.filter(x=>!listedKind.has(x.category)&&withListed.has(x.policyKey)&&!isPolicyOwnKind(x.category,x.policyType)&&!TREATMENT_KINDS.includes(x.category)));
-  const unlistedKinds=unlistedCoverKinds(selected.filter(x=>!benefitOnly.has(x)).map(x=>x.category));
+  // A treatment's own kind may be known only from the benefit table (TE2 on #1545); it shows only where something names it.
+  const unlistedKinds=[...new Set([...unlistedCoverKinds(selected.filter(x=>!benefitOnly.has(x)).map(x=>x.category)),...TREATMENT_KINDS])];
   for(const x of selected)if(!benefitOnly.has(x))docSource(x.category,x.policyId,x.productName);
   const coverageMap=new Map<string,{total:number|null;currency:string|null;count:number;policyNames:string[];displayAmount:string|null;derived:boolean;fromTable?:boolean;parts?:TilePart[];known?:KnownSum|null;planNote?:string|null}>();
   for(const category of new Set(selected.map(x=>x.category))){

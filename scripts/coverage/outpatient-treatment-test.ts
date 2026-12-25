@@ -23,7 +23,7 @@ async function main() {
     for (const [line, kind] of [["Outpatient kidney dialysis: up to S$4,000 a month", "Kidney dialysis"], ["Outpatient Renal Dialysis\tS$30,000", "Kidney dialysis"], ["Dialysis (outpatient): S$2,000", "Kidney dialysis"], ["Outpatient cancer treatment: as charged", "Cancer treatment"],
       ["Outpatient chemotherapy and radiotherapy: up to S$20,000", "Cancer treatment"], ["Outpatient cancer drug treatment - S$3,000 per month", "Cancer treatment"], ["Outpatient treatment for cancer and kidney dialysis: S$10,000", "Kidney dialysis and cancer treatment"],
       ["Outpatient kidney dialysis (as charged)", "Kidney dialysis"], ["Up to S$3,000 a month for outpatient cancer treatment", "Cancer treatment"], ["Each month's outpatient cancer treatment: up to S$3,000", "Cancer treatment"]]) {
-      assert.equal(shownCategory("Outpatient", line), kind, line); if (!/^Up to/.test(line)) assert.notEqual(categoryOfRow({ benefit: line.split(/[:\t]| - /)[0] }), "Outpatient", line);
+      assert.equal(shownCategory("Outpatient", line), kind, line); if (/^(?:Out|Dial|Each)/.test(line)) assert.equal(categoryOfRow({ benefit: line.split(/[:\t]| - /)[0] }), kind, line);
     }
   });
   await test("visits, and any line that says more, stay Outpatient", () => {
@@ -43,12 +43,14 @@ async function main() {
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
     console.log("outpatient treatment: route part skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)");
   } else {
-    const ids = Array.from({ length: 5 }, () => randomUUID());
+    const ids = Array.from({ length: 7 }, () => randomUUID());
     Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
     const { query } = await import("@/lib/db/client");
     const { GET: dashboard } = await import("@/app/api/dashboard/route");
     const { GET: coverage } = await import("@/app/api/coverage/route");
-    async function household(id: string, lines: [string, string, number | null][]) {
+    const { PROMPT_VERSION } = await import("@/lib/benefit-table/service");
+    /** `listOnly`: printed in the schedule and read into the benefit table, with no stored cover line. */
+    async function household(id: string, lines: [string, string, number | null][], listOnly: [string, string, number][] = []) {
       const user = randomUUID(), pid = randomUUID();
       await query("INSERT INTO accounts(id,name) VALUES($1,'Test household outpatient treatment')", [id]);
       await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
@@ -56,9 +58,13 @@ async function main() {
       await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
         VALUES($1,$2,$3,'Heron Care Plan','Example Life Co','HC-20931','Health',$4,$4,'ready','scan_clean',true,'personal_schedule',95)`, [pid, id, member, `${pid}.pdf`]);
       await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, member, id]);
-      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, ["Policy Schedule", "Heron Care Plan", "Policy no. HC-20931", "Insured person: Noor Aziz", ...lines.map((l) => l[1])].join("\n")]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, ["Policy Schedule", "Heron Care Plan", "Policy no. HC-20931", "Insured person: Noor Aziz", ...lines.map((l) => l[1]), ...listOnly.map((l) => l[1])].join("\n")]);
       for (const [category, evidence, amount] of lines) await query(`INSERT INTO policy_coverages(account_id,policy_id,family_member_id,category,amount,currency,product_name,source_page,evidence_text,confirmed,evidence_verified)
         VALUES($1,$2,$3,$4,$5,'SGD','Heron Care Plan',1,$6,true,true)`, [id, pid, member, category, amount, evidence]);
+      if (listOnly.length) await query("INSERT INTO benefit_links(account_id,section_key,cover_key,why,chosen_by) VALUES($1,$2,'heron care plan|hospitalisation|','made up','household')", [id, `${pid}||`]);
+      if (listOnly.length) await query("INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())", [pid, id, JSON.stringify({ pages: [], document: { document: { kind: "personal_proof", product: "Heron Care Plan", insurer: "Example Life Co", namedPeople: ["Noor Aziz"], plan: null, periodFrom: null, periodTo: null },
+        covers: [{ person: "Noor Aziz", product: "Heron Care Plan", cover: "Hospitalisation", plan: null, riderOf: null, policyNumber: "HC-20931", sumInsured: null, asOf: null, premium: null, premiumFrequency: null, startDate: null, endDate: null, page: 1, quote: "Hospital ward: up to S$500,000 each policy year" }],
+        benefits: listOnly.map(([benefit, quote, value]) => ({ section: null, column: null, benefit, pays: "amount", value, percentOf: null, baseAmount: null, baseQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote })) } }), PROMPT_VERSION]);
       process.env.DEV_ACCOUNT_ID = user;
       const home = await (await dashboard(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${member}`))).json() as { coverages: { category: string; status: string }[] };
       const page = async (k: string) => await (await coverage(new NextRequest(`http://localhost/api/coverage?familyMemberId=${member}&category=${encodeURIComponent(k)}`))).json() as { confirmed: Record<string, unknown>[]; verdict: string };
@@ -79,6 +85,12 @@ async function main() {
         assert.equal(all.tile("Kidney dialysis"), "covered"); assert.match(all.card("Kidney dialysis"), /4,000/); assert.equal(all.tile("Cancer treatment"), "covered"); assert.match(all.card("Cancer treatment"), /20,?000/); assert.equal(all.tile("Hospitalisation"), "covered"); assert.notEqual(all.tile("Outpatient"), "covered");
         const ci = await household(ids[4], [["Critical Illness", "Critical illness: S$100,000", 100000], CANCER]);
         assert.equal(ci.tile("Cancer treatment"), "covered"); assert.equal(ci.tile("Critical Illness"), "covered");
+      });
+      await test("a treatment only the benefit table holds has its card and page too, and a plan without one has none (TE2 on #1545)", async () => {
+        const h = await household(ids[5], [WARD], [["Outpatient kidney dialysis", "Outpatient kidney dialysis: up to S$4,000 a month", 4000]]);
+        assert.equal(h.tile("Kidney dialysis"), "covered", h.card("Kidney dialysis")); assert.notEqual(h.tile("Outpatient"), "covered"); assert.equal((await h.page("Kidney dialysis")).verdict, "covered"); assert.equal(h.tile("Cancer treatment"), null);
+        const gp = await household(ids[6], [WARD], [["Outpatient GP visits", "Outpatient GP visits: up to S$50 a visit", 50]]);
+        assert.equal(gp.tile("Outpatient"), "covered"); assert.equal(gp.tile("Kidney dialysis"), null);
       });
       await test("dialysis cover alone has its own card: nothing documented is hidden", async () => {
         const h = await household(ids[1], [KIDNEY]);
