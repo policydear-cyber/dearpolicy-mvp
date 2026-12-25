@@ -457,6 +457,8 @@ const NO_COVER_CELL = /^(?:not\s+applicable|not\s+covered|not\s+available|n\/?a|
 /** A cell that prints an amount with the period it is paid for after it ("500 per week, up to 52 weeks"). */
 const PERIOD_CELL = /^(?:up\s+to\s+)?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)\s+(?:per|a|each)\s+(?:day|week|month|year)\b/i;
 /** A row label that names money paid by time, never a count of visits or days. */
+/** A cell that is only a length of time. */
+const TIME_COUNT_CELL = /^(?:up\s+to\s+|max(?:imum)?\.?\s+(?:of\s+)?)?\d{1,3}\s+(?:days?|weeks?|months?|years?)$/i;
 const PAID_BY_TIME = /\b(?:income|allowance|cash|pension|annuity)(?:\s+benefit)?(?=\s*$|\s*[(,:-]|\s+(?:while|whilst|during|for|if|when|per|in|on|after)\b)/i;
 function saidCurrencyTable(pageText: string, offset: number): { code: string; plans: number } | null {
   const lines = (pageText ?? "").slice(0, offset).split("\n");
@@ -1953,7 +1955,10 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
       const own = parts.flatMap((c) => (/^\d{1,3}(?:,\d{3})*(?:\.\d{2})?$/.test(c) ? [Number(c.replace(/,/g, ""))] : []));
       const timed = !own.length && PAID_BY_TIME.test(label ?? "") && parts.every((c) => !c || NO_COVER_CELL.test(c) || /\d/.test(c)) ? parts.flatMap((c) => { const m = PERIOD_CELL.exec(c); return m ? [Number(m[1].replace(/,/g, ""))] : []; }) : [];
       const priced = own.length ? own : timed;
-      const figured = parts.filter((c) => /\d/.test(c)).length;
+      // Beside a figure printed with its own period, a cell that is only a length of time ("52 weeks", "Up to 365 days")
+      // says how long it is paid, in a column of its own: "Weekly income	52 weeks	500 per week" prices the 500 (Test
+      // engineer, PR 1391 confirm LOW). The length is never the amount.
+      const figured = parts.filter((c) => /\d/.test(c) && !(timed.length && TIME_COUNT_CELL.test(c))).length;
       return (priced.length === 1 && (own.length === 1 || figured === 1)) || (columns > 1 && priced.length + none === columns && priced.length === figured) ? priced : [];
     }) : [];
     const inQuote = (v: number) => numbersIn(found.excerpt).some((n) => sameValue(n, v));
