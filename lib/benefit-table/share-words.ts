@@ -9,15 +9,20 @@ export function shareBeforeCap(text: string | null | undefined, amount: number |
   if (!text || amount == null) return null;
   const hits = anyMoneyFigures(text).filter((f) => f.value === amount);
   if (hits.length !== 1) return null;
-  const at = hits[0].index, from = Math.max(...["\n", "\t", "|"].map((c) => text.lastIndexOf(c, at - 1))) + 1, ends = ["\n", "\t", "|"].map((c) => text.indexOf(c, at)).filter((i) => i >= 0);
-  const cell = text.slice(from, ends.length ? Math.min(...ends) : undefined).replace(/\s+/g, " ").trim(), before = text.slice(from, at).replace(/\s+/g, " ");
+  // The figure's own printed line, its cells, and what is printed below it (in the quote, or on the page).
+  const at = hits[0].index, top = text.lastIndexOf("\n", at) + 1, bottom = text.indexOf("\n", at), line = text.slice(top, bottom < 0 ? undefined : bottom);
+  const from = Math.max(line.lastIndexOf("\t", at - top - 1), line.lastIndexOf("|", at - top - 1)) + 1, [own, ...cells] = line.slice(from).split(/[\t|]/).map((c) => c.replace(/\s+/g, " ").trim());
+  const before = line.slice(from, at - top).replace(/\s+/g, " "), after = cells.filter(Boolean), below = (bottom < 0 ? next ?? "" : text.slice(bottom + 1)).trim();
   const shares = before.match(/\d{1,3}(?:\.\d+)?\s?%/g) ?? [];
   // One share, and this figure its cap: a second amount or share on the way would leave which is capped unknown.
   if (shares.length !== 1 || !CAP.test(before) || anyMoneyFigures(before).length) return null;
   const share = shares[0].replace(/\s/g, "");
   if (said.some((s) => s.replace(/\s/g, "").includes(share))) return null;
-  // The line runs on below: it is quoted to its end or not cut short.
-  const more = ends.length ? "" : (next ?? "").trim();
-  const whole = /^[a-z(,;]/.test(more) ? `${cell} ${more.replace(/\s+/g, " ")}` : cell;
+  // The cells after it may say who or what it is for ("Panel only"); one with a figure is another column's.
+  if (after.some((c) => /\d/.test(c))) return null;
+  const words = [[own, ...after].join(" · ")];
+  // Lines that carry the sentence on; the next row starts with a capital or a figure.
+  for (const l of below.split("\n")) { if (!/^\s*[a-z(,;]/.test(l)) break; words.push(l.trim()); }
+  const whole = words.join(" ").replace(/\s+/g, " ");
   return whole.length > 260 ? null : whole;
 }
