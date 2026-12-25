@@ -370,7 +370,11 @@ const COUNTED_THING = /\b(?:hours?|hrs?|minutes?|mins?|times|tablets?|doses?|mea
  * "covered" and there are fewer than 100 of them ("Children	500" and "Children covered	5,000" are sums). */
 const TIMES_COUNTED = "(?:days|nights|weeks|months|years|hours|minutes|visits|sessions|consultations|treatments|admissions|stays|claims|times|tablets|doses|age|number|no\\.?)";
 const THINGS_COUNTED = "(?:persons|people|adults|children|dependants|dependents|members|trips|units|items|vehicles|pets|beds)";
+/** Whole labels that count people or cars, measure a place or number a policy, whatever the size of the figure and with or
+ * without a comma: "Workers insured	3,000", "Floor area	1,200" and "Group policy	7,001" were shown as S$ (Test engineer, PR 1479). */
+const NEVER_A_SUM = /^(?:total\s+)?(?:lives|persons|people|members|employees|workers|staff|students|pupils|passengers|drivers|vehicles|rooms|seats|cardholders)\s+(?:insured|covered|assured|enrolled)$|^(?:total\s+)?(?:lives|headcount)$|^(?:(?:land|floor|property|building|built-?up|insured|gross\s+floor|unit|house)\s+)?(?:area|size)(?:\s+insured)?(?:\s*\((?:sq\.?\s*(?:ft|feet|m|metres?)|sqft|sqm|m2|m²)\.?\))?$|^(?:group|master)\s+policy$/i;
 function headedByCount(label: string, value: number, printed: string): boolean {
+  if (NEVER_A_SUM.test(label.trim()) && /^[\d,]+$/.test(printed)) return true;
   if (value >= 1000 || !/^\d+$/.test(printed)) return false;
   if (value <= 100 && /%/.test(label)) return true;
   const head = saidHead(label).replace(/\s+(?:payable|covered|insured|allowed|included|claimable)$/i, ""), said = head !== saidHead(label);
@@ -382,17 +386,26 @@ const UNIT_BRACKET = /\(\s*(?:in\s+|no\.?\s+of\s+|number\s+of\s+)?(?:days?|weeks
  * "Group policy	7001", "Land size	5000" and "Vehicles insured	150" each came out as S$ (Test engineer, PR 1479).
  * At any size: a cost, what the household pays, or cash by the day or the week. */
 const EVERY = String.raw`(?:\s+(?:per|each|a)\s+(?:day|night|week|month|quarter|year|visit|trip|claim|accident|event|consultation|session|person))?`;
-const BARE_COST = new RegExp(String.raw`^(?:(?:(?:ambulance|consultation|specialist|doctor(?:['\u2019]s)?|gp|surgeon(?:['\u2019]s)?|anaesthetist(?:['\u2019]s)?|registration|admission|admin(?:istration)?|policy|service|theatre|room|ward|outpatient|emergency|dental|physiotherapy|medical\s+report)\s+)?(?:fees?|charges?)|(?:medical|dental|funeral|burial|repatriation|evacuation|travel|legal|hospital|surgical|outpatient|overseas\s+medical|emergency\s+medical)\s+expenses|(?:(?:policy|annual|overseas|claims?|compulsory|voluntary|own\s+damage|windscreen)\s+)?(?:excess|deductible)|(?:daily|weekly)\s+(?:(?:hospital(?:isation)?|accident|recovery|convalescence|icu)\s+)?(?:cash|income|allowance)|(?:(?:hospital(?:isation)?|recovery|convalescence|icu)\s+)?(?:cash|income|allowance)(?:\s+benefit)?(?=\s+(?:per|each|a)\s+(?:day|night|week)$))${EVERY}$`, "i");
+const BARE_COST = new RegExp(String.raw`^(?:(?:(?:ambulance|consultation|specialist|doctor(?:['\u2019]s)?|gp|surgeon(?:['\u2019]s)?|anaesthetist(?:['\u2019]s)?|registration|admission|admin(?:istration)?|policy|service|surgical|theatre|room|ward|outpatient|emergency|dental|physiotherapy|medical\s+report)\s+)?(?:fees?|charges?)|(?:medical|dental|funeral|burial|repatriation|evacuation|travel|legal|hospital|surgical|outpatient|overseas\s+medical|emergency\s+medical)\s+expenses|(?:(?:policy|annual|overseas|claims?|compulsory|voluntary|own\s+damage|windscreen)\s+)?(?:excess|deductible)|(?:daily|weekly)\s+(?:(?:hospital(?:isation)?|accident|recovery|convalescence|icu)\s+)?(?:cash|income|allowance)|(?:(?:hospital(?:isation)?|recovery|convalescence|icu)\s+)?(?:cash|income|allowance)(?:\s+benefit)?(?=\s+(?:per|each|a)\s+(?:day|night|week)$))${EVERY}$`, "i");
 /** Above 100, the sum insured itself; from 1,000, a cover by its own name or the limit for the year or the policy. */
 const BARE_SUM_INSURED = /^(?:(?:basic|total|personal\s+accident)\s+)?(?:sum\s+(?:insured|assured)|lump\s+sum(?:\s+benefit)?)$/i;
-const BARE_COVER = /^(?:(?:accidental\s+)?death|(?:total\s+(?:and|&)\s+permanent\s+|total\s+|permanent\s+)?disab(?:ility|lement)|tpd|terminal\s+illness|critical\s+illness|cancer|personal\s+accident|personal\s+liability|surgical|surgery|medical|hospital(?:isation)?|dental|maternity|funeral|fracture|burns?|outpatient|maturity)(?:\s+benefit)?(?:\s+per\s+(?:adult|child|person))?$|^(?:annual|yearly|overall|lifetime|policy)\s+(?:benefit\s+)?limit(?:\s+per\s+(?:policy\s+)?year)?$/i;
+const BARE_COVER = /^(?:(?:accidental\s+)?death|(?:total\s+(?:and|&)\s+permanent\s+|total\s+|permanent\s+)?disab(?:ility|lement)|tpd|terminal\s+illness|critical\s+illness|cancer|personal\s+accident|personal\s+liability|surgical|surgery|medical|hospital(?:isation)?|dental|maternity|funeral|fracture|burns?|outpatient|maturity|monthly(?=\s+benefit$)|baggage|luggage|(?:emergency\s+)?(?:medical\s+)?evacuation|repatriation|trip\s+(?:cancellation|curtailment|interruption))(?:\s+benefit)?(?:\s+per\s+(?:adult|child|person))?$|^(?:annual|yearly|overall|lifetime|policy)\s+(?:benefit\s+)?limit(?:\s+per\s+(?:policy\s+)?year)?$/i;
 /** Under a column that says "Amount" ("Daily benefit	60" under "Limit" may be days), and a premium under "Premium" too. */
 const BARE_PREMIUM = /^(?:(?:annual|yearly|monthly|quarterly|basic|total|rider|hospital|gross|net)\s+)?premium(?:\s+per\s+(?:month|quarter|year))?$/i;
 const BARE_IN_AMOUNT = /^(?:benefit\s+amount|daily\s+(?:hospital(?:isation)?\s+|cash\s+)?benefit|(?:taxi|ambulance|transport)\s+fares?(?:\s+per\s+trip)?|(?:medicine|medication|doctor|gp|specialist|dental|dentist|clinic|physiotherapy|outpatient)\s+(?:per\s+visit\s+limit|limit\s+per\s+visit))$/i;
 const AMOUNT_COLUMN = /^(?:benefit\s+)?amounts?(?:\s+(?:payable|insured))?$/i;
 /** Words on a line of the page that say its plain figures may be something else ("one unit is S$1,000", "expressed in days",
  * "Amounts are per S$1,000 sum insured", "shown as a percentage"). */
-const FIGURES_ELSE = /%|\b(?:units?|percent(?:ages?)?|per\s+cent|expressed|numbers?\s+of|(?:in\s+|no\.?\s+of\s+)?(?:days|weeks|months|years|hours|visits)\s*\)|(?:in|no\.?\s+of)\s+(?:days|weeks|months|years|hours|visits)|multiples?|times|first\s+\d+\s+(?:days|weeks|months|years|hours|visits)|per\s+(?:S?\$|SGD)\s*[\d,]+)|(?:^|\t)\s*(?:days|weeks|months|years|hours|visits)\s*(?=\t|$)/i;
+const FIGURES_ELSE = /%|\b(?:units?|percent(?:ages?)?|per\s+cent|expressed|numbers?\s+of|(?:in\s+|no\.?\s+of\s+)?(?:days|weeks|months|years|hours|visits)\s*\)|(?:in|no\.?\s+of)\s+(?:days|weeks|months|years|hours|visits)|multiples?|fractions?\s+of|(?<!\ball\s+)times(?!\s+(?:a|per|each|every|in)\b)|(?:x|×)\s+(?:(?:basic|last|drawn|monthly|annual|yearly|gross)\s+)*(?:salary|salaries|earnings|pay|wages?|income)|shares?\s+of|time\s+(?:excess|deductible)|max(?:imum|\.)?\s+(?:no\.?\s+of\s+)?(?:days|weeks|months|years|hours|visits)|first\s+\d+\s+(?:days|weeks|months|years|hours|visits)|per\s+(?:(?:S?\$|SGD)\s*[\d,]+|1,?000\b|thousand|mille))|(?:^|\t)\s*(?:(?:days|weeks|months|years|hours|visits|points|time|1\s*:\s*1,?000)\s*(?=\t|$)|of\s+(?:the\s+)?sum\s+(?:insured|assured)\b)/i;
+/** The same said of the figures themselves in a sentence on another page of the document ("Sum insured is shown as a multiple
+ * of monthly salary."). Only a sentence about the figures: a "%" or a number of days elsewhere in a policy is ordinary. */
+const FIGURES_NOTE = /\b(?:benefits?|sums?\s+(?:insured|assured)|amounts?|limits?|figures?|deductibles?|excess(?:es)?|values?)\s+(?:\w+\s+){0,3}?(?:is|are)\s+(?:(?:shown|expressed|stated|given|quoted|printed|listed)\s+)?(?:as\s+|in\s+|by\s+|per\s+)?(?:an?\s+|the\s+)?(?:\d+\s*(?=x\b|×|times\b))?(?:percent(?:ages?)?|per\s+cent|multiples?|shares?|x|×|1,?000|units?|times|thousands|hundreds|number\s+of|days|weeks|months|years|hours|visits)\b/i;
+/** A share by its own name says nothing about the other figures of the page: "Co-payment	10%", "GST of 9%", "a 10% co-insurance". */
+const SHARE_NAME = String.raw`(?:co-?\s?pay(?:ment)?|co-?\s?insurance|gst|no[\s-]claims?\s+(?:discount|bonus))`;
+const SHARE_SAID = new RegExp(String.raw`\b${SHARE_NAME}\s*(?:\t|:|of|at|is|\()?\s*\d{1,3}(?:\.\d+)?\s*%(?!\s+of\b)|(?<![\d.])\d{1,3}(?:\.\d+)?\s*%\s+${SHARE_NAME}\b`, "gi");
+/** Whether the document gives this same number a unit that is not money: "Deductible	20" beside "The deductible is 20% of each
+ * claim", "Excess	14" beside "the first 14 days". The bare figure may then be that, so it is not shown as a sum. */
+const givenAUnit = (text: string, value: number) => new RegExp(String.raw`(?<![\d.,$])${value}(?:\s*%|(?:\s+|-)(?:(?:consecutive|calendar|working)\s+)?(?:days?|nights?|weeks?|months?|years?|hours?|visits?|times|per\s*cent|units?)\b)`, "i").test(text);
 /** Whether a row of a page that declares its currency ("Currency: SGD", "All amounts are in Singapore dollars") prices a bare
  * whole figure: "Hospital cash per day	90" and "Sum insured	5000" were left out as "not printed". Only a row of a label and
  * that one figure, under a column headed by a money word, whose whole label is on the lists above, on a page that prints no
@@ -404,7 +417,7 @@ function bareRowPrices(pageText: string, row: string, value: number, declared: s
   const lines = pageText.split("\n"), at = lines.findIndex((l) => l.trim() === row.trim());
   if (at < 0 || lines.filter((l) => l.trim() === row.trim()).length > 1) return false;
   // A row of cells says it as well as a line does ("Section B	Amounts in RM", "One unit	S$1,000", "Deductible type	Days").
-  if (lines.some((l) => rowNamesOtherCurrency(l, declared) || FIGURES_ELSE.test(l))) return false;
+  if (lines.some((l) => rowNamesOtherCurrency(l, declared) || FIGURES_ELSE.test(l.replace(SHARE_SAID, " ")))) return false;
   // The column's heading: the nearest row of cells above that holds no figure, with only plain rows of the same table between.
   for (let i = at - 1; i >= 0; i--) {
     const above = lines[i].split("\t").map((c) => c.trim());
@@ -414,6 +427,7 @@ function bareRowPrices(pageText: string, row: string, value: number, declared: s
     // Under "Limit" or "Cover" a deductible of 3 or a daily cash of 365 may be days; under "Amount" or "Sum insured" it is a sum.
     const sums = /^(?:(?:benefit\s+)?amounts?(?:\s+(?:payable|insured|assured))?|sums?\s+(?:insured|assured)|fees?|charges?)$/i.test(above[1]);
     return (BARE_COST.test(cells[0]) && (sums || (value >= 20 && ![180, 365, 366, 730].includes(value)))) || (value > 100 && BARE_SUM_INSURED.test(cells[0])) || (value >= 1000 && BARE_COVER.test(cells[0])) || (AMOUNT_COLUMN.test(above[1]) && BARE_IN_AMOUNT.test(cells[0]))
+      || (AMOUNT_COLUMN.test(above[1]) && value > 180 && value !== 365 && /^(?:daily\s+)?room\s+(?:and|&)\s+board(?:\s+per\s+day)?$/i.test(cells[0]))
       || (/^(?:amounts?|premiums?)$/i.test(above[1]) && BARE_PREMIUM.test(cells[0]));
   }
   return false;
@@ -2003,7 +2017,7 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
     // blocks it), and only when the amount given is in that currency. Home and Coverage show the same figure in it (live
     // f954eb2: PW9 and EJ7 cards said "Currency not stated" in chat while Home showed S$).
     const ownCurrency = !declared && amountShaped && (!signed || signed === "$" || signed === household.currency) ? householdCurrencyFor(household, doc, found.page, value, st.person ?? null) : null;
-    if (!(declared || ownCurrency || noCurrencyAnywhere) || !saidRowPriced || !(plainAmountsIn(found.excerpt).some((v) => sameValue(v, value)) || cells.some((v) => sameValue(v, value) && inQuote(v)) || (declared && inQuote(value) && rows.split("\n").length === 1 && bareRowPrices(pageText, rows, value, declared))) || (declared && signed && signed !== "$" && signed !== declared)) return { ok: false, why: "the amount is not printed with its currency in the quoted words" };
+    if (!(declared || ownCurrency || noCurrencyAnywhere) || !saidRowPriced || !(plainAmountsIn(found.excerpt).some((v) => sameValue(v, value)) || cells.some((v) => sameValue(v, value) && inQuote(v)) || (declared && inQuote(value) && rows.split("\n").length === 1 && bareRowPrices(pageText, rows, value, declared) && !doc.pages.some((p) => (p.page !== found.page && FIGURES_NOTE.test(p.text)) || givenAUnit(p.text, value)))) || (declared && signed && signed !== "$" && signed !== declared)) return { ok: false, why: "the amount is not printed with its currency in the quoted words" };
     const at = [...found.excerpt.matchAll(PLAIN_AMOUNT)].find((m) => sameValue(Number(m[1].replace(/,/g, "")), value)) ?? [...found.excerpt.matchAll(/(?<![\d.,])\d[\d,]*(?:\.\d+)?(?![\d.,]*\d)/g)].find((m) => sameValue(Number(m[0].replace(/,/g, "")), value));
     // A figure whose row names a count or a rate is not money, whatever the page's currency (R59-6).
     const label = at ? found.excerpt.slice(Math.max(0, found.excerpt.lastIndexOf("\n", at.index) + 1), at.index) : "";
@@ -3265,6 +3279,17 @@ function billGiven(bill: number, written: string[], rowLabel: string, person: st
   const said = latestBill(written, rowLabel, person, household);
   return said && sameValue(said.value, bill) ? said : null;
 }
+/** What is said around a bill that changes nothing about it: where ("at Gleneagles", "at Mount Elizabeth Hospital"), how it was
+ * paid ("cash", "by credit card") and a plain day ("last Tuesday", "on 3 December", never with a year). A place counts only
+ * beside a word for care, so "$800 at Harvey Norman" stays out; "from" a name may be an insurer paying back, so it does too.
+ * With a bare "$" the place must be a Singapore hospital and the household's currency S$: "$800 at Johns Hopkins" is US$. */
+const CARE_BILL = /\b(?:a\s*&\s*e|emergency|hospital|clinic|polyclinic|doctor(?:['\u2019]s)?|gp|specialist|dental|dentist|physio(?:therapy)?|x-?ray|surgery)\b/i;
+const MONTH_SAID = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+const PLACE_SAID = /\bat\s+(?:the\s+)?(?!(?:Leisure|Shop|Mall|Home|Work|School)\b)[A-Z][\w'\u2019-]*(?:\s+[A-Z][\w'\u2019-]*){0,3}(?=\s*(?:$|[,.;!?]|(?:was|is|came|cost|for|and|on|last|yesterday|today)\b))/g;
+const HOME_HOSPITAL = /\bat\s+(?:the\s+)?(?:(?:Gleneagles|Mount\s+Elizabeth|Mt\.?\s+Elizabeth|Raffles|Mount\s+Alvernia|Farrer\s+Park|Parkway\s+East|Singapore\s+General|National\s+University|Tan\s+Tock\s+Seng|Changi\s+General|Khoo\s+Teck\s+Puat|Ng\s+Teng\s+Fong(?:\s+General)?|Sengkang(?:\s+General)?|Alexandra)(?:\s+(?:Hospital|Novena|Orchard))?|Thomson\s+Medical(?:\s+Centre)?|Woodlands\s+Health|SGH|NUH|TTSH|CGH|KTPH|NTFGH|SKH|KKH?)(?=\s*(?:$|[.,;!?]|(?:was|is|came|cost|for|and|on|last|yesterday|today)\b))/g;
+const PAID_BY = /\b(?:in\s+cash|cash|(?:by|with|on|using)\s+(?:my\s+)?(?:(?:credit|debit)\s+)?(?:card|nets|paynow))\b/gi;
+const DAY_SAID = new RegExp(String.raw`\blast\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bon\s+(?:the\s+)?(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?${MONTH_SAID}|${MONTH_SAID}\s+\d{1,2}(?:st|nd|rd|th)?)\b`, "gi");
+const withoutAsides = (own: string, part: string, lettered: boolean, home: boolean) => (!CARE_BILL.test(part) ? own : lettered ? own.replace(PLACE_SAID, " ") : home ? own.replace(HOME_HOSPITAL, " ") : own).replace(PAID_BY, " ").replace(DAY_SAID, " ");
 function latestBill(written: string[], rowLabel: string, person: string | null, household: Household): BillSaid | null {
   // Where a figure stands in its message: "$80" is never found inside "$800".
   const where = (q: string, raw: string) => q.search(new RegExp(String.raw`${raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\d]|[.,]\d)`));
@@ -3360,7 +3385,9 @@ function latestBill(written: string[], rowLabel: string, person: string | null, 
       // "I paid $800 at A&E because Kofi fell": the reason says whose bill it is, and is no word about the sum.
       const reason = own.search(/\b(?:because|after|when|since)\b/i), why = reason < 0 ? "" : part.slice(part.search(/\b(?:because|after|when|since)\b/i));
       const said = (reason >= 0 && (asker ? selfPatient(why, anyOther) : hurtBecause(why, theirs) && !new RegExp(String.raw`\b(?:${anyOther}|and)\b`, "i").test(q.slice(start + part.search(/\b(?:because|after|when|since)\b/i)).split(/[.!?;\n]/)[0].replace(new RegExp(String.raw`\b(?:he|she)\b|${theirs}`, "gi"), " "))) ? own.slice(0, reason) : own).replace(MY_COMPLAINT, " ");
-      if (/\bUS\b/.test(own) || !(BILL_WORDS_ONLY.test(said.trim()) || (BILL_AROUND(q.slice(0, at), q.slice(at + f.raw.length)) && !TAKES_BACK.test(part))) || (figures.length > 1 && /\b(?:after|before|less|minus)\s+(?:\w+\s+)?(?:subsid|discount|rebate|deduct)/i.test(q))) { unclear = true; continue; }
+      // Where, when and how it was paid are set aside only in a message that names nobody else ("... and Kofi was the patient").
+      const asidesFit = asker ? !namesSomeone(q, anyOther) : !household.members.some((m) => m.name !== person && namePattern(m.name) && new RegExp(String.raw`\b${namePattern(m.name)}\b`, "i").test(q));
+      if (/\bUS\b/.test(own) || !(BILL_WORDS_ONLY.test((asidesFit ? withoutAsides(said, part, f.currency === "SGD" || /^S\$/i.test(f.raw), household.currency === "SGD") : said).trim()) || (BILL_AROUND(q.slice(0, at), q.slice(at + f.raw.length)) && !TAKES_BACK.test(part))) || (figures.length > 1 && /\b(?:after|before|less|minus)\s+(?:\w+\s+)?(?:subsid|discount|rebate|deduct)/i.test(q))) { unclear = true; continue; }
       billSentences.add(sentence.text);
       bills.push({ q, ...f });
     }

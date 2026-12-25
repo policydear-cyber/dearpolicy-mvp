@@ -418,7 +418,17 @@ for (const who of ["youngest", "other half", "two kids", "elderly mother", "boyf
 for (const who of ["5 year old", "3-year-old", "fiancé", "MIL", "ex", "godson", "client", "gf", "poor sick mum", "Leo", "best mate"]) test(`taking my ${who} is taking someone`, () => limitOnly(ask([`I took my ${who} to the clinic. I paid $800.`], "800")));
 for (const q of ["I went to A&E for my son's friend and paid $800.", "I went to A&E for my son's wife and paid $800.", "I went to A&E for my son's teacher and paid $800.", "I went to hospital for my son's birth and paid $800.", "I went to A&E for my son's friend's cough and paid $800.", "I went to A&E for my son's peace of mind and paid $800."]) test(`one sentence, not the son's: ${q}`, () => limitOnly(ask([q], "800", "ae", "Kofi Osei")));
 
+// Where the bill was run up, how it was paid and a plain day change nothing about it.
+for (const q of ["My A&E bill at Gleneagles was $800.", "My A&E bill at Mount Elizabeth Hospital was $800.", "I paid $800 at A&E at Raffles Hospital.", "My A&E bill last Tuesday was $800.", "My A&E bill on 3 December was $800.", "My A&E bill on Dec 3rd was $800.", "I paid $800 cash at A&E.", "I paid $800 by credit card at A&E.", "I paid $800 at A&E with my card.", "My A&E bill at Tan Tock Seng on 3 December was $800."]) test(`still the bill: ${q}`, () => billed(ask([q], "800"), "$800", "above"));
+test("a place anywhere, where the figure says S$", () => billed(ask(["My A&E bill at the Royal Infirmary was S$800."], "800"), "S$800", "above"));
+// Another country's hospital with a bare "$", another currency's household, another sum, or no word for care: not the bill.
+for (const q of ["My A&E bill at Johns Hopkins was $800.", "My A&E bill at Gleneagles Penang was $800.", "My A&E bill at Raffles Hospital Bangkok was $800.", "My A&E deposit at Gleneagles was $800.", "My A&E bill at Gleneagles was $800 less than last time.", "My A&E bill at Gleneagles was $800 in 2019.", "My A&E bill on 3 December 2019 was $800.", "My friend's A&E bill at Gleneagles was $800.", "My A&E bill at Gleneagles was $800 US.", "I paid S$800 at Harvey Norman.", "I got S$800 from Great Eastern for A&E.", "I got $800 cashback at A&E.", "I paid $800 at Kofi's clinic.", "My clinic bill at Gleneagles was $800.", "My A&E bill at Gleneagles was $800 before subsidy.", "I paid $800 cash to Kofi at A&E.", "I paid an $800 cash deposit at A&E.", "I paid S$800 at Prudential for my A&E cover."]) test(`not the bill: ${q}`, () => limitOnly(ask([q], "800")));
+for (const currency of ["AUD", null]) test(`a household whose currency is ${currency ?? "not set"}`, () => limitOnly(ask(["My A&E bill at Gleneagles was $800."], "800", "ae", "Mira Osei", { ...house, currency } as unknown as Household)));
 test("a sentence that starts another way is not that shape", () => limitOnly(ask(["I did not say I went to A&E for my son's cough and paid $800."], "800", "ae", "Kofi Osei")));
+
+// Where, when and how it was paid are set aside only where the message names nobody else.
+for (const q of ["My A&E bill at Gleneagles was $800 and Kofi was the patient.", "My A&E bill at Gleneagles was $800 but my company paid it for Kofi.", "My A&E bill last Tuesday was $800 and my friend was the patient.", "I paid $800 cash at A&E and Kofi was the patient."])
+  test(`an aside does not hide the patient: ${q}`, () => limitOnly(ask([q], "800")));
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);
