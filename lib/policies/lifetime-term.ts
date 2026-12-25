@@ -20,7 +20,7 @@ const NOT_ITS_NAME = /\b(?:not|no|riders?|convert\w*|conversion|attach\w*|exchan
 /** A document that names itself whole life, pays on death and has its premium payable for life: an old policy with no "term"
  * line of its own was told "End date not printed", with advice to find a paper that prints one (TE2 round 163 #4). All three
  * in one page: a term or a savings plan never has the last. */
-function wholeLifeByPremium(text: string): boolean {
+export function wholeLifeByPremium(text: string): boolean {
   if (OTHER_PLAN.test(text)) return false;
   return text.split("\n").some((l) => l.trim().length <= 80 && /\bwhole[\s-]+(?:of[\s-]+)?life\b/i.test(l) && !NOT_ITS_NAME.test(l)) && /\bpayable\s+(?:on|upon)\s+(?:your\s+)?death\b|(?<!\bno\s+)\bdeath\s+benefit\b/i.test(text)
     && text.split(/\n|(?<=[.!?;])\s+/).some((s) => PREMIUM_FOR_LIFE.test(s) && !NOT_ITS_PREMIUM.test(s));

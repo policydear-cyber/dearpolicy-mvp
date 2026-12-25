@@ -51,6 +51,7 @@ export type LifePolicy = {
   lapsed?: string;
   /** When premiums stop, as printed (the latest of its covers), and the premium term in its own words when no date is. */
   premiumsEnd: { on: string; onText: string; age: number | null } | null; premiumTerm: string | null;
+  /** Its own premium is printed as payable for life. */ premiumsForLife?: true;
   /** Its document prints it paid up, with no premium end date read (premium-summary.ts paidUpDocumentIds). */ paidUp?: true;
   /** Every premium its documents print is paid once (paid-once.ts), and no end or term of premiums is printed. */ paidOnce?: true;
   matures: { on: string; onText: string; age: number | null } | null;
@@ -147,7 +148,7 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
       ...(p.personEnd ? { personEnd: p.personEnd } : {}),
       ...(limitOf(p, end) ? { ageLimit: limitOf(p, end)! } : {}),
       premiumsEnd: premiumDay != null ? at(premiumDay) : null, premiumTerm: premiumDay == null && terms.length === 1 ? terms[0] : null, ...(premiumDay == null && !terms.length && !p.severalPolicies && once(p.documentIds) ? { paidOnce: true as const } : {}),
-      ...(premiumDay == null && !p.severalPolicies && p.documentIds.some((id) => input.paidUp?.has(id)) ? { paidUp: true as const } : {}),
+      ...(premiumDay == null && !p.severalPolicies && p.documentIds.some((id) => input.paidUp?.has(id)) ? { paidUp: true as const } : p.premiumsForLife ? { premiumsForLife: true as const } : {}),
       // Else its last printed date, when the page prints it as the maturity date (TE2 round 98 #2: no "Matures" row).
       matures: maturityDay != null ? at(maturityDay) : p.maturesOnEnd && end != null && p.state !== "renewed" ? at(end) : null, values };
   });

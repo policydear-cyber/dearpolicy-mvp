@@ -15,7 +15,7 @@ import { personCoverEnds, personEndedDocumentIds, type PersonCoverEnd } from "@/
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { namesToldApart } from "@/lib/policies/same-name";
 import type { PersonCover, TableRow } from "@/lib/benefit-table/assemble";
-import { printedLifetimeTerm, printedYearlyRenewal } from "@/lib/policies/lifetime-term";
+import { printedLifetimeTerm, wholeLifeByPremium, printedYearlyRenewal } from "@/lib/policies/lifetime-term";
 import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
 import { OF_SEP, PAGE_END, PAGE_WORD } from "@/lib/documents/page-of";
 import { partialCopy } from "@/lib/policies/premium-page-missing";
@@ -251,6 +251,7 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
       if (p.state !== "no_date") continue;
       const term = printedLifetimeTerm(pages.filter((r) => p.documentIds.includes(r.policy_id)).map((r) => r.text));
       if (term) p.lifeTerm = term;
+      if (term === "Whole life" && !p.severalPolicies && pages.some((r) => p.documentIds.includes(r.policy_id) && wholeLifeByPremium(r.text))) p.premiumsForLife = true;
       // Or a yearly renewal day with no year ("renews yearly on 1 August"; TE2 round 84 #2), said as printed.
       const yearly = term ? null : printedYearlyRenewal(pages.filter((r) => p.documentIds.includes(r.policy_id)).map((r) => r.text));
       if (yearly) p.renewsYearly = yearly;

@@ -37,6 +37,10 @@ assert.deepEqual(old(new Set(["b"])).noDates, ["Limited Pay Life"], "another pol
 assert.deepEqual(old(new Set(["a"])).noDates, []); assert.equal(old(new Set(["a"])).policies[0]!.paidUp, true);
 assert.deepEqual(old(new Set(["a"]), { severalPolicies: true }).noDates, ["Limited Pay Life"], "a file of several policies: which is paid up isn't known");
 assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /p\.paidUp \? "Paid up, as printed"/);
+// "Yearly premium ... payable for life" is no "End not printed" (TE2 on #1497).
+assert.equal(old(undefined, { lifeTerm: "Whole life", premiumsForLife: true }).policies[0]!.premiumsForLife, true);
+assert.equal(old(new Set(["a"]), { lifeTerm: "Whole life", premiumsForLife: true }).policies[0]!.premiumsForLife, undefined, "paid up wins");
+assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /p\.premiumsForLife \? "Payable for life, as printed"/);
 
 async function database() {
   const url = process.env.DATABASE_URL ?? "";
