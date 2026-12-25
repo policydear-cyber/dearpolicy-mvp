@@ -8,7 +8,6 @@ import { useEffect,useMemo,useRef,useState } from "react";
 import { customerError } from "@/components/customer-text";
 import { useCanManageHousehold, useHouseholdRole, useIsHouseholdOwner } from "@/components/household-role";
 import { documentCardTitle } from "@/lib/policies/document-name";
-import { kindsStillAsked } from "@/lib/home/ask-examples";
 import { HomeAsk, HomeAttention } from "@/components/home-attention";
 import { HomeNotFound, homeGaps } from "@/components/home-not-found";
 import { HomePolicyDates } from "@/components/home-policy-dates";
@@ -153,11 +152,11 @@ export default function DashboardPage(){
      :<div className="empty-card" data-testid="home-no-cards">{(active?.policy_count??0)>0&&(active?.cover_count??0)>0&&(data?.lapseNotices?.filter(n=>n.document_role==="other").length??0)>=(active?.cover_count??0)?<>No cover card for {name??"this person"}: the only policy paper on file is the insurer’s notice above.{canManage&&<> <Link href="/policies" className="text-link">If it was reinstated, upload the insurer's letter</Link></>}</>:(active?.policy_count??0)>0&&active?.cover_count===0&&(active?.application_count??0)>0?<>{applicationLine(name??"This person",active.application_count??0,role==="owner"&&active.relationship==="self")}</>:(active?.policy_count??0)>0&&active?.cover_count===0?(()=>{const l=notAPolicyLine(name??"This person",active.policy_count,role==="owner"&&active.relationship==="self",canManage);return <>{l.text}{l.upload&&<Link href="/policies" className="text-link">{l.upload}</Link>}</>;})():(active?.policy_count??0)>0&&data?.reading?<>No cover card for {name??"this person"} yet.</>:(active?.policy_count??0)>0?<>No cover card for {name??"this person"}. {documentsOnFile(active!.policy_count??0,role==="owner"&&active?.relationship==="self")} on file: <Link href={`/chat?member=${encodeURIComponent(active!.id)}`} className="text-link">ask DearPolicy what {active!.policy_count===1?"it covers":"they cover"}</Link> or <Link href="/policies" className="text-link">open Documents</Link>.</>:<>No document for {name??"this person"} is on file yet. <Link href="/policies" className="text-link">Upload a policy</Link></>}</div>}
     {/* Gaps (DC 17 Nov): the main kinds of cover with no card, once the person has a card and nothing is still being read,
         so a gap is never shown for a document DearPolicy has not finished. Never "not covered". */}
-    {!loading&&!personEmpty&&covered.length>0&&!data?.reading&&!data?.saidDied&&<HomeNotFound {...homeGaps(data?.coverages??[],active?.relationship)} memberId={active?.id??""} name={name} note={data?.notFullyRead} pending={data?.gapsPending===true}/>}
+    {!loading&&!personEmpty&&covered.length>0&&!data?.reading&&<HomeNotFound {...homeGaps(data?.coverages??[],active?.relationship)} memberId={active?.id??""} name={name} note={data?.notFullyRead} pending={data?.gapsPending===true} saidDied={data?.saidDied===true}/>}
     {/* When each policy ends, as printed; a passed date asks for proof of renewal (DC 19 Nov). */}
     {!loading&&!personEmpty&&returning&&<HomePolicyDates memberId={active?.id} onChanged={()=>void load(want.current,true)}/>}
    </section>
-   {!data?.error&&<HomeAsk memberId={active?.id} name={name} viewerIsPerson={role==="owner"&&active?.relationship==="self"} kinds={kindsStillAsked(covered.map(c=>c.category),data?.saidDied===true)} under18={active?.under_18===true} noDocuments={personEmpty||(!covered.length&&active?.cover_count===0)}/>}
+   {!data?.error&&<HomeAsk memberId={active?.id} name={name} viewerIsPerson={role==="owner"&&active?.relationship==="self"} kinds={covered.map(c=>c.category)} under18={active?.under_18===true} noDocuments={personEmpty||(!covered.length&&active?.cover_count===0)} saidDied={data?.saidDied===true}/>}
   </div>
   {/* Not for a member: choosing whose a document is is the owner's task, and a card they cannot act on is noise (TE2 round 42 #5). */}
   {!!data&&!!unclaimedHere.length&&role!=="member"&&<section className="section unclaimed-panel" id="whose-documents"><div className="section-heading"><div><Titled icon="person"><h2>Whose {unclaimedHere.length===1?"document is this":"documents are these"}?</h2></Titled></div></div>

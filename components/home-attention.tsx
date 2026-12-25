@@ -9,7 +9,7 @@ import { documentCardTitle } from "@/lib/policies/document-name";
 import { waitsForPassword } from "@/lib/documents/upload-problems";
 import { INCOMPLETE_PDF_MESSAGE } from "@/lib/documents/processing-errors";
 import { failedDocumentAdvice } from "@/lib/documents/failure-advice";
-import { askExamples, askWhose } from "@/lib/home/ask-examples";
+import { askExamples, kindsStillAsked, askWhose } from "@/lib/home/ask-examples";
 import { documentTodoHere, householdTodosHere } from "@/lib/home/unclaimed-here";
 import { uploadedForName } from "@/lib/policies/uploaded-for";
 
@@ -31,8 +31,9 @@ function readJson<T>(key: string, fallback: T): T { try { return JSON.parse(loca
 
 /** Home's ask box: Ask DearPolicy is the main feature, so it sits beside the person's cards, never only in the menu (DC
  * 16 Nov). It opens the chat with the question and the person chosen on Home. */
-export function HomeAsk({ memberId, name, viewerIsPerson = false, kinds = [], noDocuments = false, under18 = false }: { memberId?: string; name?: string | null; viewerIsPerson?: boolean; kinds?: string[]; noDocuments?: boolean; under18?: boolean }) {
+export function HomeAsk({ memberId, name, viewerIsPerson = false, kinds: held = [], noDocuments = false, under18 = false, saidDied = false }: { memberId?: string; name?: string | null; viewerIsPerson?: boolean; kinds?: string[]; noDocuments?: boolean; under18?: boolean; saidDied?: boolean }) {
   const router = useRouter();
+  const kinds = kindsStillAsked(held, saidDied);
   const [question, setQuestion] = useState("");
   function go(text: string) {
     const params = new URLSearchParams();

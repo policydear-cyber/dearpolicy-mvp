@@ -29,9 +29,10 @@ async function main() {
   });
   await test("the pages: no gaps, no ages or stages, and only questions a family still asks", () => {
     const home = readFileSync("app/page.tsx", "utf8"), life = readFileSync("app/life-stages/page.tsx", "utf8"), route = readFileSync("app/api/policies/life-stages/route.ts", "utf8");
-    assert.match(home, /!data\?\.saidDied&&<HomeNotFound/);
+    assert.equal((home.match(/saidDied=\{data\?\.saidDied===true\}/g) ?? []).length, 2, "the gaps and the ask box");
+    assert.match(readFileSync("components/home-not-found.tsx", "utf8"), /if\(saidDied\|\|/);
     assert.match(route, /dateOfBirth: saidDied \? null : loaded\.dateOfBirth/);
-    assert.match(life, /\{!data\.saidDied && \(!anyDate \|\| timelineWorthDrawing/);
+    assert.match(life, /\{data\.saidDied \? null : <>/);
     assert.match(life, /data\.age == null && !data\.saidDied/);
     const kinds = ["Hospitalisation", "Critical Illness", "Death", "Travel"];
     assert.deepEqual(askExamples("Omar", false, kindsStillAsked(kinds, true)), ["What does Omar’s hospital cover pay for?", "What does Omar’s cover pay on death?"]);

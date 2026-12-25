@@ -30,10 +30,11 @@ export function homeGaps(coverages: { category: string; status: string }[], rela
  * anything on file for it. A kind found only in wording says what that means in plain words (Live tester 12 Dec: a new
  * household could not tell whether it was a real gap) and what would show it as cover, without telling anyone to buy.
  * No product or insurer is suggested; the Learn guide explains what each kind is for. */
-export function HomeNotFound({missing,onFile=[],memberId,name,note,pending=false}:{missing:string[];onFile?:string[];memberId:string;name?:string|null;note?:string|null;pending?:boolean}){
+export function HomeNotFound({missing,onFile=[],memberId,name,note,pending=false,saidDied=false}:{missing:string[];onFile?:string[];memberId:string;name?:string|null;note?:string|null;pending?:boolean;saidDied?:boolean}){
   // Uploading is the household owner's (components/household-role): a member is told who can add it.
   const canManage=useCanManageHousehold();
-  if(!missing.length&&!onFile.length)return null;
+  // A letter on file says this person has died (lib/family/said-died.ts): no gaps for them (TE2 round 158 #4).
+  if(saidDied||(!missing.length&&!onFile.length))return null;
   const whose=name?`${name}\u2019s documents`:"your documents";
   const own=name?`${name}\u2019s own policy`:"your own policy";
   const who=name?`${name} has`:"you have";
