@@ -20,16 +20,21 @@ const A_PART = String.raw`(?:(?:your|the)\s+${ORDER}\s+(?:monthly\s+)?${PART}(?:
 const PAYABLE = String.raw`(?:${A_PART}|${SUM}|(?:your|the)\s+(?:(?:overdue|unpaid|outstanding|missed|late|full|monthly|annual|yearly|quarterly)\s+)*(?:premium|payment|instal?ment)(?:\s+of\s+${SUM})?|(?:your|the)\s+(?:outstanding|overdue|unpaid)\s+(?:amount|balance|sum)(?:\s+of\s+${SUM})?)`;
 const BY = String.raw`(?:by|before|on\s+or\s+before|no\s+later\s+than)\s+(?:the\s+)?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+)?`;
 const KEEP = String.raw`to\s+(?:keep|continue|maintain)\s+(?:your|the|this)\s+(?:policy|plan|cover(?:age)?)(?:\s+(?:in\s+force|going|active))?`;
+/** "... or your policy will be cancelled." */
+const ELSE = String.raw`(?:,?\s+(?:or(?:\s+else)?|otherwise),?\s+(?:(?:your|the|this)\s+(?:policy|plan|cover(?:age)?)\s+(?:will|may)\s+(?:be\s+(?:cancelled|canceled|terminated|ended|stopped)|end|stop|lapse)|we\s+(?:will|may)\s+(?:cancel|end)\s+(?:your|the|this)\s+(?:policy|plan|cover(?:age)?)))`;
 const ASKS = [
-  String.raw`(?:${KEEP},?\s+)?(?:please|kindly|you\s+(?:must|need\s+to|should))\s+(?:pay|make)\s+${PAYABLE}(?:\s+(?:to\s+us|in\s+full))?\s+(?<before>${BY})${PRINTED_DATE}(?:,?\s+${KEEP})?`,
+  String.raw`(?:${KEEP},?\s+)?(?:please|kindly|you\s+(?:must|need\s+to|should))\s+(?:pay|make)\s+${PAYABLE}(?:\s+(?:to\s+us|in\s+full))?\s+(?<before>${BY})${PRINTED_DATE}(?:,?\s+${KEEP})?${ELSE}?`,
   String.raw`${A_PART}\s+(?:is|will\s+be|falls)\s+(?:due|payable)\s+(?<before>on\s+(?:the\s+)?|${BY})${PRINTED_DATE}`,
   String.raw`${A_PART}\s+(?:must|should|needs?\s+to)\s+(?:be\s+(?:paid|made|received)|reach\s+us)\s+(?<before>${BY})${PRINTED_DATE}`,
-  String.raw`(?:we\s+(?:must|need\s+to)\s+receive|we\s+need)\s+(?:your|the)\s+(?:(?:overdue|unpaid|outstanding|full)\s+)*(?:premium|payment)(?:\s+of\s+${SUM})?\s+(?<before>${BY})${PRINTED_DATE}(?:,?\s+${KEEP})?`,
+  String.raw`(?:we\s+(?:must|need\s+to)\s+receive|we\s+need)\s+(?:your|the)\s+(?:(?:overdue|unpaid|outstanding|full)\s+)*(?:premium|payment)(?:\s+of\s+${SUM})?\s+(?<before>${BY})${PRINTED_DATE}(?:,?\s+${KEEP})?${ELSE}?`,
 ].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
 /** What happens if they do not pay: "If you do not pay, we will cancel your policy.", "You cannot make a claim until we receive
  * it." Its "cancel" and "claim" are no other subject: that letter has the most at stake (TE2). */
 const OR_ELSE = /^(?:(?:if|unless)\s+(?:you\s+(?:do\s+not\s+|don['\u2019]t\s+)?pay|we\s+(?:do\s+not\s+|don['\u2019]t\s+)?receive)\b|otherwise\b|you\s+(?:cannot|can['\u2019]t|will\s+not\s+be\s+able\s+to)\s+(?:make\s+a\s+)?claim\s+(?:until|unless)\s+(?:we\s+receive|you\s+pay)\b)/iu;
-const besides = (s: string) => (OR_ELSE.test(s) ? s.replace(/\b(?:cancel\w*|claims?)\b/giu, " ") : s);
+/** The same turned round: "We will cancel your policy if you do not pay.", "We cannot pay claims until you have paid." */
+const ELSE_LAST = /^(?:we\s+(?:will|may)\s+(?:have\s+to\s+)?cancel\s+(?:your|the|this)\s+(?:policy|plan|cover(?:age)?)|(?:your|the|this)\s+(?:policy|plan|cover(?:age)?)\s+(?:will|may)\s+be\s+cancell?ed|we\s+(?:cannot|can['\u2019]t|will\s+not)\s+pay\s+(?:any\s+|your\s+)?claims?)\s+(?:if|unless|until)\s+(?:you\s+(?:do\s+not\s+|don['\u2019]t\s+|have\s+(?:not\s+)?)?pa(?:y|id)|we\s+(?:do\s+not\s+|don['\u2019]t\s+|have\s+(?:not\s+)?)?receive[d]?)\b/iu;
+const ELSE_TAIL = new RegExp(`${ELSE}[.!]?$`, "iu");
+const besides = (s: string) => (/\byou\s+(?:may|can)\s+cancel\b/iu.test(s) ? s : OR_ELSE.test(s) || ELSE_LAST.test(s) || ELSE_TAIL.test(s) ? s.replace(/\b(?:cancel\w*|claims?)\b/giu, " ") : s);
 /** Taken for them, their own choice, or not a letter about this. */
 const NOT_THIS = /\b(?:giro|deduct\w*|debit\w*|auto[\s-]?pay|automatic\w*|charged?\s+to|collect\w*|optional|top[\s-]?ups?|riders?|add-?ons?|loan|claims?|excess|quot(?:e|ation)|offer\w*|propos\w*|illustrat\w*|example|specimen|if\s+you\s+(?:wish|want|would\s+like|choose|decide|agree|accept)|need\s+not|(?:do\s+not|don['’]t)\s+need\s+to|cancel\w*|surrender\w*|has\s+(?:lapsed|ended)|waive\w*)\b/iu;
 
@@ -38,7 +43,7 @@ const NO_PAPER = String.raw`(?!\s+(?:you\s+)?(?:an?|the|your|another)\s+(?:[\p{L
 /** The money goes the other way ("Your annuity has started. The first payment is due on ..."), somebody or something else
  * pays it, nothing has to be done, or it is a bill for treatment or for more cover (Critic). */
 const NOT_THEIRS = new RegExp([
-  String.raw`\bannuit(?:y|ies)\b|\bpay-?outs?\b|\bincome\b|\brefund\w*|\breimburs\w*|\bcash\s?back\b|\bcoupons?\b|\b(?:survival|cash|maturity|death|living|monthly)\s+(?:benefits?|money|proceeds|bonus)\b|\bpayable\s+to\s+you\b`,
+  String.raw`\bannuit(?:y|ies)\b|\bbonus(?:es)?\b|\bpay-?outs?\b|\bincome\b|\brefund\w*|\breimburs\w*|\bcash\s?back\b|\bcoupons?\b|\b(?:survival|cash|maturity|death|living|monthly)\s+(?:benefits?|money|proceeds|bonus)\b|\bpayable\s+to\s+you\b`,
   String.raw`\bwe\s+(?:(?:will|shall|can|have|are|now|must)\s+){0,2}(?:pay(?:ing)?|send(?:ing)?|transfer(?:ring)?|credit(?:ing)?|tak(?:e|ing))\b${NO_PAPER}|\byou\s+(?:(?:will|shall|can|now)\s+){0,2}(?:receive|get)\b${NO_PAPER}|\b(?:paid|sent|transferred|credited)\s+(?:in)?to\s+you\b`,
   String.raw`\bmedisave\b|\bcpf\b|\bstanding\s+order\b|\bemployers?\b|\b(?:your|the)\s+company\s+(?:will\s+)?pays?\b|\bfrom\s+your\s+(?:[\p{L}-]+\s+){0,2}(?:account|card)\b|\b(?:on\s+your\s+behalf|for\s+you)\b`,
   String.raw`\b(?:do\s+not|don['\u2019]t|will\s+not|won['\u2019]t)\s+(?:need|have\s+to)\b|\bno\s+need\s+to\b|\bnothing\s+(?:(?:more|further|else)\s+)?(?:to|is)\b|\bno\s+(?:(?:further|other)\s+)?(?:action|payment)\b`,
@@ -57,7 +62,7 @@ const DUE_ONLY = /\b(?:part|payment)\b[^.]*\b(?:due|payable)\b/iu, THEY_PAY = /\
  * only where nothing in it speaks of another way it is paid, of a choice, or of the money having come. Pure. */
 export function payAskOf(pages: { page: number; text: string }[], today: number): { day: number; before: boolean } | null {
   const body = letterBody(pages, 10);
-  if (!body?.length || body.some((s) => NOT_THIS.test(besides(s)) || NOT_THEIRS.test(s) || DAY_MOVED.test(s) || WRONG_LETTER.test(s)) || moneyCame(pages)) return null;
+  if (!body?.length || body.some((s) => NOT_THIS.test(besides(s)) || NOT_THEIRS.test(besides(s)) || DAY_MOVED.test(s) || WRONG_LETTER.test(s)) || moneyCame(pages)) return null;
   const theyPay = body.some((s) => THEY_PAY.test(s));
   const days = body.flatMap((s) => {
     if (DUE_ONLY.test(s) && !theyPay) return [];
@@ -66,7 +71,7 @@ export function payAskOf(pages: { page: number; text: string }[], today: number)
   });
   return days.sort((a, b) => a.day - b.day)[0] ?? null;
 }
-const moneyCame = (pages: { text: string }[]) => settled(pages.map((p) => p.text.replace(/\s+/g, " ")).join(" ")) || letterSentences(pages.map((p) => p.text).join("\n\n")).some((s) => CAME_IN.test(s) && !/^(?:if|once|when|unless)\b/iu.test(s));
+const moneyCame = (pages: { text: string }[]) => settled(pages.map((p) => p.text.replace(/\s+/g, " ")).join(" ")) || letterSentences(pages.map((p) => p.text).join("\n\n")).some((s) => CAME_IN.test(s.replace(/\b(?:if|once|when|unless|until)\b.*$/iu, "")));
 
 /** A later letter that may take the ask back or move its day. */
 const mayEndIt = (pages: { text: string }[]) => letterSentences(pages.map((p) => p.text).join("\n\n")).some((s) => ENDS_IT.test(s) || DAY_MOVED.test(s));
