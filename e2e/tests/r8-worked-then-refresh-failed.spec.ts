@@ -120,7 +120,7 @@ test("Someone who left the household no longer sees its family or people, and is
   const me = { ...MEMBER, isSelf: true }, own = { ...me, householdId: "h2", role: "owner" };
   await page.route("**/api/household", (route) => json(route, left ? { activeHouseholdId: "h2", memberships: [own] } : { activeHouseholdId: "h1", memberships: [me] }));
   await page.route("**/api/household/members", (route) => json(route, { members: left ? [own] : [{ ...OWNER, isSelf: false }, me] }));
-  await page.route("**/api/household/members/u2", (route) => { left = true; return json(route, { ok: true }); });
+  await page.route(/\/api\/household\/members\/u2\?household=h1$/, (route) => { left = true; return json(route, { ok: true }); });
   await page.route("**/api/family", (route) => left ? json(route, { family: [], profile: { sexField: true } }) : route.fallback());
   await page.goto("/family");
   await expect(page.getByText("Alex Rivera").first()).toBeVisible();
