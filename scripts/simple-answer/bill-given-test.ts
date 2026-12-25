@@ -29,10 +29,10 @@ const ROWS = { ae: ["A&E visit\tUp to S$100 per visit", "S$100"], specialist: ["
   other: ["Other treatment\tUp to S$200 per claim", "S$200"], surgery: ["Day surgery\tUp to S$500 per claim", "S$500"], gp: ["GP consultation\tUp to S$50 per visit", "S$50"] } as const;
 
 /** The cards of an answer whose model statement sets `bill` against a row's limit. `written` is newest first. */
-function ask(written: string[], bill: string, row: keyof typeof ROWS = "ae", person = "Mira Osei") {
+function ask(written: string[], bill: string, row: keyof typeof ROWS = "ae", person = "Mira Osei", home = house) {
   const [quote, amount] = ROWS[row];
   const raw = { bottomLine: "Here is what it prints.", nextSteps: [], question: null, statements: [{ kind: "amount", text: "The limit for this visit.", person, document: "D1", quote, amount, percentOf: null, conditions: [], alternativeGroup: null, ofBill: { bill } }] };
-  const { answer } = verifyAnswer(house, readModelAnswer(raw)!, written);
+  const { answer } = verifyAnswer(home, readModelAnswer(raw)!, written);
   const cards = ((answer.statements ?? []) as { text: string; amount?: { text: string } | null }[]).filter((s) => s.amount);
   return { cards, text: cards.map((c) => c.text).join(" | "), limit: cards.some((c) => c.amount!.text === `Up to ${amount}`) };
 }
@@ -189,6 +189,18 @@ test("a GP bill is", () => billed(ask(["The doctor charged me $80."], "80", "gp"
 test("the asker's own bill is not the son's", () => limitOnly(ask(["My A&E bill was $800.", "My son's A&E bill was $60."], "800", "ae", "Kofi Osei")));
 test("the son's own bill on his card", () => billed(ask(["My son's A&E bill was $800."], "800", "ae", "Kofi Osei"), "$800", "above"));
 test("\"my\" bill after a sentence about the son", () => billed(ask(["My son is five. My A&E bill was $800."], "800"), "$800", "above"));
+
+// ---- Test engineer, PR 1434 retest
+for (const q of ["The bill was $800, Kofi's.", "The bill was $800. It was Kofi's.", "The A&E bill was $800. It was for my son.", "The A&E bill was $800 (Kofi)."]) test(`whose bill it was, said after: ${q}`, () => limitOnly(ask([q], "800")));
+test("whose bill it was, said in the next message", () => limitOnly(ask(["It was Kofi's.", "My A&E bill was $800."], "800")));
+test("a bill said to be the son's is on his card", () => billed(ask(["The bill was $800. It was Kofi's."], "800", "ae", "Kofi Osei"), "$800", "above"));
+test("a bill after a dental message is the dentist's", () => { limitOnly(ask(["The bill was $250.", "My dental bill is coming.", "My A&E bill was $800."], "250")); billed(ask(["The bill was $250.", "My dental bill is coming."], "250", "dental"), "$250", "within"); });
+for (const q of ["I received an A&E bill of $800.", "The final A&E bill was $800.", "My ER bill was $800.", "Can I claim my A&E bill of $800?", "I spent $800 at A&E on Sunday.", "A&E bill is $800 including GST."]) test(`plain wordings: ${q}`, () => billed(ask([q], "800"), "$800", "above"));
+for (const q of ["No, it was 3 March.", "No, I am 45."]) test(`about something else, the bill stands: ${q}`, () => billed(ask([q, "My A&E bill was $800."], "800"), "$800", "above"));
+test("a member's own login, which sees no relationships", () => {
+  const seen = { ...house, members: house.members.map((m) => ({ ...m, relationship: "" })) } as Household;
+  billed(ask(["My A&E bill was $800."], "800", "ae", "Mira Osei", seen), "$800", "above");
+});
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);

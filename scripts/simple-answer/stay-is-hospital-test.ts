@@ -85,6 +85,7 @@ for (const q of [
   "I was in hospital for 5 days and my sister had to look after my son.",
   "I was in hospital for 5 days when my son was born.",
   "I was in hospital for 5 days while my wife was overseas.",
+  "I was warded for 5 days together with my wife after the accident.",
   "Doctor Lim said I was in hospital for 5 days.",
   "Assume I was hospitalised for 5 days.",
   "Unfortunately was in hospital for 5 days.",
