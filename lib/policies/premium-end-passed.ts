@@ -1,5 +1,6 @@
 import { query } from "@/lib/db/client";
 import { singaporeDay } from "@/lib/benefit-table/dates";
+import { activePredicate } from "@/lib/lifecycle/scopes";
 import { dayOf, type PolicyDate } from "@/lib/policies/policy-dates";
 import { loadPolicyDates } from "@/lib/policies/policy-dates-load";
 
@@ -30,7 +31,7 @@ export async function premiumEndsPassed(accountId: string, memberId: string, ite
   const today = singaporeDay(new Date());
   const inTable = (covers ?? []).some((c) => { const d = dayOf(c.endDate ?? null); return d != null && d < today && ids.includes(c.source.documentId); });
   if (!inTable) {
-    const { rows } = await query<{ id: string }>(`SELECT id::text AS id FROM policies WHERE account_id=$1 AND id=ANY($2::uuid[]) AND renewal_or_expiry_date < $3::date LIMIT 1`,
+    const { rows } = await query<{ id: string }>(`SELECT id::text AS id FROM policies WHERE account_id=$1 AND ${activePredicate()} AND id=ANY($2::uuid[]) AND renewal_or_expiry_date < $3::date LIMIT 1`,
       [accountId, ids, new Date(today * 86_400_000).toISOString().slice(0, 10)]);
     if (!rows.length) return new Map();
   }
