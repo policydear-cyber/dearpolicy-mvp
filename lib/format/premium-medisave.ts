@@ -20,10 +20,13 @@ export function oneStyle(figures: number[], currency: string | null | undefined)
 /** One person's Premiums block in one money style (TE2 round 149 #2: "S$62/mo" and "S$744 / year" beside "S$123.33/mo" and
  * "S$1,480.00 / year", and "MediSave pays S$900 of the S$1,480 a year" under them). Every figure the block shows in one
  * currency is read together: the person's totals, each row's shown payment (its own period's figure when it has one, else
- * the monthly one) and yearly figure, a one-off premium, and each MediSave part. Returns the formatter for a currency
+ * the monthly one) and yearly figure, a one-off premium, each MediSave part, and the premiums its note leaves out with their
+ * figure (TE2 round 152 #2: "S$905.00 a year from 1 February 2027" under "S$780 / year"). Returns the formatter for a currency
  * (null: no stated currency, which keeps its own style). Formatting only: no figure is changed, added or dropped. */
 type BlockPremiums = { totals: readonly { currency: string; monthly?: number; annual?: number }[]; medisaveAnnual?: number | null;
-  items: readonly BlockItem[]; oneOff?: readonly { amount?: number | null; currency: string; currencyStated?: boolean | null }[] };
+  items: readonly BlockItem[]; oneOff?: readonly { amount?: number | null; currency: string; currencyStated?: boolean | null }[];
+  upcoming?: readonly NotedItem[]; shortPeriod?: readonly NotedItem[]; unclear?: readonly NotedItem[] };
+type NotedItem = { amount: number; medisave?: number | null; total?: number | null; currency: string; currencyStated?: boolean | null };
 type BlockItem = { monthly?: number; total?: number; annual?: number; medisaveAnnual?: number | null; currency: string; currencyStated?: boolean | null };
 export type BlockMoney = (currency: string | null | undefined) => (v: number) => string;
 export function blockMoney(p: BlockPremiums): BlockMoney {
@@ -36,6 +39,10 @@ export function blockMoney(p: BlockPremiums): BlockMoney {
     add(i.currencyStated === false ? null : i.currency, each, i.annual, (i.medisaveAnnual ?? 0) > 0 ? i.medisaveAnnual : null);
   }
   for (const o of p.oneOff ?? []) add(o.currencyStated === false ? null : o.currency, o.amount);
+  for (const n of [...(p.upcoming ?? []), ...(p.shortPeriod ?? []), ...(p.unclear ?? [])]) {
+    const split = (n.medisave ?? 0) > 0;
+    add(n.currencyStated === false ? null : n.currency, n.amount, split ? n.medisave : null, split ? n.total : null);
+  }
   if (p.totals.length === 1 && (p.medisaveAnnual ?? 0) > 0) add(p.totals[0].currency, p.medisaveAnnual);
   return (currency) => oneStyle(figures.get(currency ?? "") ?? [], currency);
 }
@@ -98,12 +105,12 @@ export function allFromMedisave(p: PersonPremiums): boolean {
  * 2027" lost "of which MediSave pays S$900"). Only a split the server read (premiumSplit), in a stated currency; both
  * figures in one style. The figure is `amount`: when it is the whole premium the part is "of which"; when it is the cash
  * after MediSave (total above it) the MediSave part is said as added to it. Pure. */
-export function upcomingFigure(item: { amount: number; medisave?: number | null; total?: number | null; currency: string; currencyStated?: boolean | null }): { figure: string; split: string } {
+export function upcomingFigure(item: { amount: number; medisave?: number | null; total?: number | null; currency: string; currencyStated?: boolean | null }, block?: BlockMoney): { figure: string; split: string } {
   const m = item.medisave;
-  if (item.currencyStated === false) return { figure: formatMoney(item.amount, null), split: "" };
-  if (m == null || !(m > 0)) return { figure: formatMoney(item.amount, item.currency), split: "" };
+  if (item.currencyStated === false) return { figure: (block?.(null) ?? ((v: number) => formatMoney(v, null)))(item.amount), split: "" };
+  if (m == null || !(m > 0)) return { figure: (block?.(item.currency) ?? ((v: number) => formatMoney(v, item.currency)))(item.amount), split: "" };
   const total = item.total ?? item.amount;
-  const shown = oneStyle([m, item.amount, total], item.currency);
+  const shown = block?.(item.currency) ?? oneStyle([m, item.amount, total], item.currency);
   const figure = shown(item.amount);
   if (Math.abs(total - item.amount) < 0.005) return { figure, split: Math.abs(m - item.amount) < 0.005 ? " (all of it from MediSave)" : ` (of which MediSave pays ${shown(m)})` };
   return { figure: `${figure} in cash`, split: ` (with ${shown(m)} more from MediSave)` };
