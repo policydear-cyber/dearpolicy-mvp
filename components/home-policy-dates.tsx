@@ -88,10 +88,10 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
   </section>;
 }
 
-/** "End date not on page 1 of 3", "End date not on pages 1 and 2 of 4". */
+/** "Only page 1 of 3 on file", "Only pages 1 and 2 of 4 on file": what is missing is the pages, not only a date (TE2 round 154 #2). */
 export function pagesOnFileChip(part: { have: number[]; total: number }): string {
   const list = part.have.length === 1 ? String(part.have[0]) : `${part.have.slice(0, -1).join(", ")} and ${part.have[part.have.length - 1]}`;
-  return `End date not on ${part.have.length === 1 ? "page" : "pages"} ${list} of ${part.total}`;
+  return `Only ${part.have.length === 1 ? "page" : "pages"} ${list} of ${part.total} on file`;
 }
 
 function DateChip({ p }: { p: PolicyDate }) {

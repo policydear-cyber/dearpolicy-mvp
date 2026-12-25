@@ -4,7 +4,7 @@
  *   node --import tsx scripts/documents/partial-upload-test.ts */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CONTINUED_SQL, PAGE_MARK_SQL, missingLaterPages, missingLaterPagesLine, pagesOnFileElsewhere, partialPage, partialPageLine } from "../../lib/documents/partial-upload";
+import { CONTINUED_SQL, PAGE_MARK_SQL, lastPageMark, missingLaterPages, missingLaterPagesLine, pagesOnFileElsewhere, partialPage, partialPageLine } from "../../lib/documents/partial-upload";
 
 let passed = 0; const failures: string[] = [];
 const test = async (name: string, fn: () => void | Promise<void>) => { try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${(e as Error).message}`); } };
@@ -73,6 +73,17 @@ async function main() {
     assert.equal(missingLaterPages(["1", "1"], 1), null, "a one-page document");
     assert.equal(missingLaterPages(["2", "2"], 5), null, "a pack's last page printing its own last page");
     assert.equal(missingLaterPages(null, 1), null);
+    // A last page that prints no count (TE2 round 154 #1: "Page 1 of 4", then a page with none).
+    assert.deepEqual(lastPageMark(["1", "4"], null, 2, 2), ["2", "4"]);
+    assert.deepEqual(missingLaterPages(lastPageMark(["1", "4"], null, 2, 2), 2), { last: 2, of: 4 });
+    assert.deepEqual(lastPageMark(["1", "4"], null, 2, null), ["2", "4"], "no page count stored");
+    assert.deepEqual(lastPageMark(["1", "4"], ["3", "4"], 3, 3), ["3", "4"], "the last page's own mark wins");
+    assert.equal(lastPageMark(["1", "4"], null, 4, 4), null, "every page is there");
+    assert.equal(lastPageMark(["1", "2"], null, 5, 5), null, "a pack that opens with a two-page letter");
+    assert.equal(missingLaterPages(lastPageMark(["1", "4"], null, 2, 3), 2), null, "a page of the file gave no text: not said to be missing");
+    assert.equal(lastPageMark(["2", "4"], null, 2, 2), null, "a part that starts at page 2 has its own note");
+    assert.equal(lastPageMark(null, null, 2, 2), null);
+    assert.ok(readFileSync("app/api/policies/route.ts", "utf8").includes("r.last_page_mark = lastPageMark(r.first_page_mark, r.last_page_mark, r.stored_page_count, r.page_count)"));
     assert.deepEqual(missingLaterPages(null, 1, true), { continued: true }, "'Continued on page 2' on the last page");
     assert.equal(missingLaterPagesLine({ last: 1, of: 2 }, true), "This copy stops at page 1 of 2; later pages may list more cover. Upload the whole document.");
     assert.match(missingLaterPagesLine({ continued: true }, false), /^This copy stops before the document ends; .* The household owner can upload the whole document\.$/);

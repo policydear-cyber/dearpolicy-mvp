@@ -64,7 +64,7 @@ export type LifeStage = {
 export type LifeStages = { age: number | null; policies: LifePolicy[];
   /** Policies printed for one period of a year or less: their end is a renewal, not a stage, so they are not placed in the
    * stages (TE2 round 62 #2: "cover ends", then a stage of "None", for a yearly health plan). Their own card keeps the date. */
-  periodOnly: string[]; /** Policies that print no date, term or value at all: named once, never drawn or repeated in every stage. */ noDates: string[]; stages: LifeStage[]; renewalDue: string[]; notRenewed: string[];
+  periodOnly: string[]; /** Policies that print no date, term or value at all: named once, never drawn or repeated in every stage. */ noDates: string[]; /** Of noDates, those with only some of their own pages on file. */ noDatesPart: ({ name: string } & NonNullable<PolicyDate["pagesOnFile"]>)[]; stages: LifeStage[]; renewalDue: string[]; notRenewed: string[];
   /** Ended or matured, as the insurer's own page says (printed-ended.ts): not shown, named once. */ ended?: { name: string; matured: boolean }[];
   /** Of renewalDue and notRenewed, the one-off covers (a single trip) and plans past their printed maturity date: never
    * asked "Renewed?" (TE2 round 101 #3, round 107 #3). */
@@ -134,6 +134,9 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
   const undated = (p: LifePolicy) => !p.endsOn && !p.lifeTerm && !p.renewsYearly && !p.lapsed && !p.premiumsEnd && !p.matures && !p.premiumTerm && !p.values.length && p.state !== "renewed";
   const policies = all.filter((p) => !undated(p));
   const noDates = all.filter(undated).map((p) => p.name);
+  // The date may be on a page not on file, as Home says of the same policy (TE2 round 154 #3).
+  const undatedKeys = new Set(all.filter(undated).map((p) => p.key));
+  const noDatesPart = shown.flatMap((p) => (undatedKeys.has(p.key) && p.pagesOnFile ? [{ name: p.name, ...p.pagesOnFile }] : []));
 
   // A policy printed for one period of a year or less is renewed period by period: its end is not a stage boundary.
   // Only a plan that prints nothing beyond that period: one that also prints when premiums stop, when it matures, a premium
@@ -165,7 +168,7 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
     return { from: at(from), to: to != null ? at(to) : null, inPlace, renewedNoEnd, endNotPrinted, paying,
       events: i === 0 ? [] : events.filter((e) => e.day === from).map(({ day: _day, ...e }) => e) };
   });
-  return { age: ageOn(born, input.today), policies, periodOnly, noDates, stages,
+  return { age: ageOn(born, input.today), policies, periodOnly, noDates, noDatesPart, stages,
     renewalDue: input.dates.filter((p) => p.state === "renewal_due").map((p) => p.name),
     notRenewed: input.dates.filter((p) => p.state === "not_renewed").map((p) => p.name),
     /** Ended or matured, as the insurer's own page says (printed-ended.ts): not shown, and named once. */

@@ -4,6 +4,7 @@
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$|PROXY/i.test(k)) delete process.env[k];
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
 import assert from "node:assert/strict";
+import { onlyPagesOnFile } from "../../lib/policies/premium-page-missing";
 import { readFileSync } from "node:fs";
 import { datedCoverWords, timelineHow, timelineWorthDrawing } from "@/lib/policies/timeline-shown";
 import { ageOn, currencyOfValue, lifeStages, type LifeCover, type LifeValueRow } from "@/lib/policies/life-stages";
@@ -138,6 +139,12 @@ test("repeatedAt keeps only later whole years, once each and in order, and names
 test("a policy that prints no date, term or value is named once and not drawn", () => {
   const r = lifeStages({ dates: [date("w", "Policy wording", ["w1"], { state: "no_date" }), ...DATES.slice(0, 1)], covers: COVERS, values: [], dateOfBirth: null, today: TODAY });
   assert.deepEqual(r.noDates, ["Policy wording"]);
+  assert.deepEqual(r.noDatesPart, [], "every page on file, or none counted");
+  // Only some of its pages are on file: said beside its name (TE2 round 154 #3); one that prints a value is shown, so not said.
+  const part = lifeStages({ dates: [date("c", "Critical Care", ["c9"], { state: "no_date", pagesOnFile: { have: [1, 2], total: 4 } }), date("t", "Termed", ["t1"], { state: "no_date", pagesOnFile: { have: [1], total: 2 } })], covers: [cover("t1", "t", { premiumTerm: "72" })], values: [], dateOfBirth: null, today: TODAY });
+  assert.deepEqual(part.noDatesPart, [{ name: "Critical Care", have: [1, 2], total: 4 }]);
+  assert.equal(onlyPagesOnFile(part.noDatesPart[0]!), "only pages 1 and 2 of 4 are on file");
+  assert.equal(onlyPagesOnFile({ have: [1], total: 3 }, "Critical Care"), "only page 1 of 3 of Critical Care is on file");
   assert.deepEqual(r.policies.map((p) => p.name), ["Term Protector"]);
   assert.ok(r.stages.every((s) => !s.endNotPrinted.includes("Policy wording")));
 });
