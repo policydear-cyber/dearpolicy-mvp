@@ -280,4 +280,39 @@ test.describe("a signed-in person changes their password from Account settings",
     const proof = await page.evaluate(async ([cur, next]) => (await fetch("/api/auth/update-password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: next, currentPassword: cur }) })).status, [chosen, chosen + "-next"]);
     expect(proof).toBe(200);
   });
+
+  for (const cookiesArrive of [false, true]) test(`a reset that was saved but whose answer was lost${cookiesArrive ? " after its cookies" : ""} finishes on the next press`, async ({ page, context }) => {
+    hardenNavigation(page);
+    const resetEmail = emailFor(`ux-reset-lost-${cookiesArrive ? "b" : "a"}`), chosen = newPassword();
+    try { await adminCreateUser(resetEmail, newPassword()); }
+    catch (error) { if (!/already|exists|registered/i.test(String(error))) throw error; }
+    await context.clearCookies();
+    await page.goto("/reset-password");
+    await page.waitForLoadState("load");
+    await page.getByLabel("Email").fill(resetEmail);
+    const earlier = await outboxLink(resetEmail).catch(() => "");
+    await page.getByRole("button", { name: /send/i }).click();
+    await expect.poll(async () => { const link = await outboxLink(resetEmail).catch(() => ""); return link !== earlier && /type=recovery&/.test(link); }, { timeout: 30_000 }).toBe(true);
+    await page.goto(await outboxLink(resetEmail));
+    await page.waitForURL((u) => u.pathname === "/update-password");
+    let lose = true;
+    await page.route("**/api/auth/update-password", async (route) => {
+      if (!lose) return route.continue();
+      lose = false;
+      const before = await context.cookies();
+      expect((await route.fetch()).status()).toBe(200); // it reaches the server and is saved
+      if (!cookiesArrive) { await context.clearCookies(); await context.addCookies(before); }
+      await route.abort();
+    });
+    await page.locator("#up-password").fill(chosen);
+    const save = page.getByRole("button", { name: "Save new password" });
+    await save.click();
+    await expect(page.locator("form .alert.error")).toBeVisible();
+    await save.click();
+    await page.waitForURL((u) => u.pathname === "/");
+    expect((await context.cookies()).find((c) => c.name === "dp_set_password"), "the link's permission is used up").toBeUndefined();
+    // It is the account's password: accepted as the current one.
+    const proof = await page.evaluate(async ([cur, next]) => (await fetch("/api/auth/update-password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: next, currentPassword: cur }) })).status, [chosen, chosen + "-next"]);
+    expect(proof).toBe(200);
+  });
 });

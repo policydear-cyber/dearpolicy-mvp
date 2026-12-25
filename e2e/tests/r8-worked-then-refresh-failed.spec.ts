@@ -113,3 +113,24 @@ test("Documents stops waiting for a server that never answers", async ({ page })
   await expect(page.getByTestId("documents-load-failed")).toContainText("Your documents couldn\u2019t be loaded.");
   await expect(page.getByText("Loading your documents…")).toHaveCount(0);
 });
+
+test("Someone who left the household no longer sees its family or people, and is told they left", async ({ page }) => {
+  await mock(page, { how: null });
+  let left = false;
+  const me = { ...MEMBER, isSelf: true }, own = { ...me, householdId: "h2", role: "owner" };
+  await page.route("**/api/household", (route) => json(route, left ? { activeHouseholdId: "h2", memberships: [own] } : { activeHouseholdId: "h1", memberships: [me] }));
+  await page.route("**/api/household/members", (route) => json(route, { members: left ? [own] : [{ ...OWNER, isSelf: false }, me] }));
+  await page.route("**/api/household/members/u2", (route) => { left = true; return json(route, { ok: true }); });
+  await page.route("**/api/family", (route) => left ? json(route, { family: [], profile: { sexField: true } }) : route.fallback());
+  await page.goto("/family");
+  await expect(page.getByText("Alex Rivera").first()).toBeVisible();
+  await page.getByRole("button", { name: "Leave" }).click();
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByTestId("left-household")).toHaveText("You left the household.");
+  await expect(page.locator("#fm-new-name")).toBeVisible();
+  await expect(page.getByText("Alex Rivera")).toHaveCount(0);
+  await expect(page.getByText("alex@example.test")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("#fm-new-name")).toBeVisible();
+  await expect(page.getByTestId("left-household")).toHaveCount(0);
+});

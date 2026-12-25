@@ -17,6 +17,9 @@ function breakableEmail(email: string) {
   return email.split(/(?=@)|(?<=\.)/).map((part, index) => <Fragment key={index}>{index > 0 && <wbr />}{part}</Fragment>);
 }
 
+/** Read once by the Family page, to say it after the page has been loaded afresh. */
+export const LEFT_HOUSEHOLD = "dearpolicy.leftHousehold";
+
 export function HouseholdAccess() {
   const [callerUserId, setCallerUserId] = useState<string | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
@@ -78,14 +81,19 @@ export function HouseholdAccess() {
     setStatus("");
     const response = await send(`/api/household/members/${member.userId}`, { method: "DELETE" });
     const payload = await response.json().catch(() => ({}));
-    const isSelf = member.userId === callerUserId;
+    // Everything on screen is the household just left, its family included, so the page is loaded afresh and says so.
+    if (response.ok && member.userId === callerUserId) {
+      try { window.sessionStorage.setItem(LEFT_HOUSEHOLD, "1"); } catch { /* no message */ }
+      window.location.reload();
+      return;
+    }
     setStatusBad(!response.ok);
     setStatus(response.ok
-      ? (isSelf ? "You left the household." : "Member removed.")
+      ? "Member removed."
       : (customerMessage(payload.error, "Could not complete this action. Please try again in a moment.")));
     if (response.ok) {
       // Taken off the list here too, so they are gone even if the list can't be read again just now.
-      if (!isSelf) setMembers((list) => list.filter((m) => m.userId !== member.userId));
+      setMembers((list) => list.filter((m) => m.userId !== member.userId));
       await refresh();
     }
   }
