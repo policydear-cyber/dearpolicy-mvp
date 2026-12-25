@@ -282,7 +282,11 @@ export function policyDates(contract: DatedContract, covers: DatedCover[], payme
 /** The household's list: policies needing proof of renewal first, then the soonest end, then those printing no date, then
  * those the household said it did not renew. */
 export function householdPolicyDates(contracts: DatedContract[], covers: DatedCover[], payments: PaymentRecord[], today: number, notRenewed?: ReadonlySet<string>): PolicyDate[] {
-  const rank: Record<PolicyDateState, number> = { renewal_due: 0, ends_soon: 1, until: 2, renewed: 2, no_date: 3, not_renewed: 4, ended: 4 };
   return contracts.map((c) => policyDates(c, covers, payments, today, notRenewed))
-    .sort((a, b) => rank[a.state] - rank[b.state] || (a.endsOn ?? "9999").localeCompare(b.endsOn ?? "9999") || a.name.localeCompare(b.name));
+    .sort(inDateOrder);
+}
+const STATE_RANK: Record<PolicyDateState, number> = { renewal_due: 0, ends_soon: 1, until: 2, renewed: 2, no_date: 3, not_renewed: 4, ended: 4 };
+/** What needs an answer first, then by end date; what is over, last. */
+export function inDateOrder(a: PolicyDate, b: PolicyDate): number {
+  return STATE_RANK[a.state] - STATE_RANK[b.state] || (a.endsOn ?? "9999").localeCompare(b.endsOn ?? "9999") || a.name.localeCompare(b.name);
 }

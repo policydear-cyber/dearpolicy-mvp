@@ -7,9 +7,10 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { loadPolicyInventory } from "@/lib/policies/inventory";
 import { singaporeDay } from "@/lib/benefit-table/dates";
-import { dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
+import { inDateOrder, dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
-import { personEndedDocumentIds } from "@/lib/policies/person-cover-end";
+import { applyPersonEnds } from "@/lib/policies/person-end-dates";
+import { personCoverEnds, personEndedDocumentIds } from "@/lib/policies/person-cover-end";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { namesToldApart } from "@/lib/policies/same-name";
 import type { PersonCover, TableRow } from "@/lib/benefit-table/assemble";
@@ -259,8 +260,13 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
     if (p.maturesOnEnd || !maturable(p)) continue;
     if (coverMaturesOn(maturing, p.documentIds, p.endsOn, dayOf)) p.maturesOnEnd = true;
   }
-  return { memberId: member.id, policies, reading, answersReady: await notRenewedReady(), contractKeys, table, inForceDoc: inForceDocumentIds(table?.covers, datedCovers),
-    name: member.preferred_name?.trim() || member.display_name, displayName: member.display_name, dateOfBirth: member.date_of_birth ?? null };
+  // Last, once the policy's own dates are settled: a letter that ends only this person's cover, while the policy goes on for
+  // the others (TE2 round 156 #1, #2). Never while reading another person's list for the carry above.
+  const name = member.preferred_name?.trim() || member.display_name;
+  const ends = opts.ownOnly || !policies.length ? new Map() : await personCoverEnds(accountId, today).catch(() => new Map());
+  const listed = ends.size ? applyPersonEnds(policies, ends, { id: member.id, name }, today).sort(inDateOrder) : policies;
+  return { memberId: member.id, policies: listed, reading, answersReady: await notRenewedReady(), contractKeys, table, inForceDoc: inForceDocumentIds(table?.covers, datedCovers),
+    name, displayName: member.display_name, dateOfBirth: member.date_of_birth ?? null };
 }
 
 /** The documents of a person's policies the household said it did not renew (still with no renewal evidence after that

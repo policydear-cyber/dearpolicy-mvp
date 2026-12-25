@@ -24,14 +24,15 @@ export function applyPersonEnds(dates: PolicyDate[], ends: ReadonlyMap<string, r
     if (p.severalPolicies || p.state === "ended" || p.state === "not_renewed") return p;
     const mine = [...new Map(p.documentIds.flatMap((id) => ends.get(id) ?? []).filter((e) => e.memberId === person.id).map((e) => [e.on, e])).values()];
     const day = mine.length === 1 ? dayOf(mine[0].on) : null;
-    if (day == null) return p;
+    // A letter from before this cover began says nothing about it: the person is back on (Critic).
+    if (day == null || (dayOf(p.startedOn) ?? day) > day) return p;
     const by = dayOf(mine[0].convertBy);
-    // The letter's day is the last day of cover, so it has passed only once the next day comes.
-    const passed = mine[0].passed && day < today;
+    // "ended on" a day is cover through it; "from" a day is not, and the reader says which. A day gone by has always passed.
+    const passed = mine[0].passed || day < today;
     const personEnd: PersonEnd = { name: person.name, on: mine[0].on, onText: dayText(day), passed, ...(by != null && by >= today ? { convertByText: dayText(by) } : {}) };
     const { nextTerm: _next, lifeTerm: _life, renewsYearly: _yearly, lapsed: _lapsed, pagesOnFile: _pages, maturesOnEnd: _matures, ...own } = p;
     if (passed) return { ...own, state: "ended", personEnd, renewal: null, sooner: [] };
-    const printed = p.state === "renewed" ? dayOf(p.renewal?.until ?? null) : p.state === "renewal_due" ? null : dayOf(p.endsOn);
+    const printed = p.state === "renewed" ? dayOf(p.renewal?.until ?? null) : p.state === "renewal_due" ? null : dayOf(p.nextTerm?.until ?? p.endsOn);
     if (printed != null && printed < day) return { ...p, personEnd };
     const daysLeft = day - today;
     return { ...own, state: daysLeft <= ENDS_SOON_DAYS ? "ends_soon" : "until", endsOn: mine[0].on, endsText: dayText(day), daysLeft, renewal: null,

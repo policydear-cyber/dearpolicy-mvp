@@ -1,6 +1,9 @@
 /** One person's cover ends by the insurer's letter while the policy goes on for others (TE2 round 156 #1, #2): Home's policy
- * dates and Life stages say so for that person only. Invented people and policies. */
+ * dates and Life stages say so for that person only. Invented people and policies. With a disposable local database, the
+ * stored letter too:
+ *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run -s policies:person-end-dates-test */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
@@ -54,8 +57,16 @@ test("a policy that prints no end takes the letter's day", () => {
 });
 test("the letter's day itself is still cover; the next day it has passed", () => {
   assert.equal(run(base, [end("2026-12-25", false)]).state, "ends_soon");
-  assert.equal(run(base, [end("2026-12-25", true)]).state, "ends_soon", "never ended on its last day");
+  assert.equal(run(base, [end("2026-12-25", true)]).state, "ended", "\"from\" that day: the reader says it has passed");
+  assert.equal(run(base, [end("2026-11-30", false)]).state, "ended", "a day gone by has passed, whatever the flag says");
   assert.equal(run(base, [end("2026-12-24", true)]).state, "ended");
+});
+test("a letter from before this cover began says nothing about it", () => assert.deepEqual(run(base, [end("2025-11-30", true)]), base));
+test("a renewal on file past the letter's day never stands beside it", () => {
+  const renewal = { ...base, nextTerm: { from: "2027-04-01", fromText: "1 Apr 2027", until: "2028-03-31", untilText: "31 Mar 2028", documentId: "r" } };
+  const p = run(renewal, [end("2027-06-30", false)]);
+  assert.deepEqual([p.endsOn, p.nextTerm], ["2027-06-30", undefined]);
+  assert.equal(run(renewal, [end("2028-06-30", false)]).endsOn, "2027-03-31", "a letter after the renewal: the dates stay");
 });
 test("a deadline that has passed is not said", () => {
   assert.equal(run(base, [end("2026-10-31", true, { convertBy: "2026-11-30" })]).personEnd!.convertByText, undefined);
@@ -84,5 +95,51 @@ test("Life stages: left out with the person's own line, or the line on its card"
 test("Premiums and the Documents card never take it for the policy's own end", () =>
   assert.match(readFileSync("lib/policies/policy-dates-load.ts", "utf8"), /p\.state === "ended"\) && !p\.personEnd\)/));
 
-console.log(`one person's cover ends: ${passed} passed, ${failures.length} failed`);
-if (failures.length) { for (const f of failures) console.error(" - " + f); process.exit(1); }
+async function database(): Promise<string> {
+  const url = process.env.DATABASE_URL ?? "";
+  if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) return "database part skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL to run)";
+  const { query } = await import("@/lib/db/client");
+  const { loadPolicyDates, endedDocuments } = await import("@/lib/policies/policy-dates-load");
+  const { endedOnDocuments } = await import("@/lib/policies/ended-on-documents");
+  const DAY = 86_400_000, iso = (days: number) => new Date(Date.now() + 8 * 3_600_000 + days * DAY).toISOString().slice(0, 10), printed = (days: number) => iso(days).split("-").reverse().join("/");
+  const account = randomUUID();
+  const clear = async (id: string) => { for (const t of ["policy_pages", "policy_members", "policies"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined); };
+  try {
+    await query("INSERT INTO accounts(id,name) VALUES($1,'Test household one person cover ends')", [account]);
+    const ids: string[] = [];
+    for (const [name, rel] of [["Efua Mensah", "self"], ["Kofi Mensah", "child"], ["Ama Mensah", "child"]]) ids.push((await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,$3) RETURNING id", [account, name, rel])).rows[0].id);
+    const add = async (role: string, people: string[], text: string, start: string | null, to: string | null) => {
+      const pid = randomUUID();
+      await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority,effective_date,renewal_or_expiry_date)
+        VALUES($1,$2,$3,'Fennel Group Care','Fennel Assurance','FG-70881','Hospitalisation',$4,$4,'ready','scan_clean',$5,$6,95,$7,$8)`, [pid, account, people[0], `${pid}.pdf`, role === "certificate", role, start, to]);
+      for (const m of people) await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, m, account]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [account, pid, text]);
+      return pid;
+    };
+    const household = async (letter: string | null) => {
+      await clear(account);
+      await add("certificate", ids, "Certificate\nPolicy no. FG-70881\nInsured: Efua Mensah, Kofi Mensah, Ama Mensah", iso(-250), iso(115));
+      if (letter) await add("insurer_letter", [ids[1]], `Fennel Assurance\nPolicy Number: FG-70881\nInsured dependant: Kofi Mensah\nDear Efua Mensah,\n${letter}\nCover for your other dependants continues.`, null, null);
+      const lists = await Promise.all(ids.map(async (m) => (await loadPolicyDates(account, m)).policies.filter((p) => p.endsOn)));
+      return lists.map((l) => l.map((p) => [p.state, p.endsOn, p.personEnd?.on ?? null]));
+    };
+    const plain = await household(null);
+    const gone = await household(`Cover for Kofi Mensah under this policy was cancelled on ${printed(-25)}.`);
+    const dropped = await endedDocuments(account, ids[1]), cards = await endedOnDocuments(account);
+    const coming = await household(`Cover for Kofi Mensah under this policy ends on ${printed(40)}.`);
+    test("stored: with no letter, all three run to the certificate's end", () => assert.deepEqual(plain, ids.map(() => [["until", iso(115), null]])));
+    test("stored: the letter ends Kofi's cover only", () => assert.deepEqual(gone, [plain[0], [["ended", iso(115), iso(-25)]], plain[2]]));
+    test("stored: the policy's premium and card are untouched", () => { assert.equal(dropped.ids.size, 0); assert.equal(cards.size, 0); });
+    test("stored: an end to come is his last day, and no one else's", () => assert.deepEqual(coming, [plain[0], [["ends_soon", iso(40), iso(40)]], plain[2]]));
+  } finally {
+    await clear(account);
+    await query("DELETE FROM family_members WHERE account_id=$1", [account]).catch(() => undefined);
+    await query("DELETE FROM accounts WHERE id=$1", [account]).catch(() => undefined);
+  }
+  return "database part ran";
+}
+void database().catch((e) => { failures.push(String(e)); return "database part failed"; }).then((said) => {
+  console.log(`one person's cover ends: ${passed} passed, ${failures.length} failed; ${said}`);
+  if (failures.length) for (const f of failures) console.error(" - " + f);
+  process.exit(failures.length ? 1 : 0);
+});
