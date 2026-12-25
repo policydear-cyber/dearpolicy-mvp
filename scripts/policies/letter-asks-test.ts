@@ -35,6 +35,15 @@ async function main() {
     for (const s of ["We require all insurers to submit reports by 31/01/2027.", "We need to update our records by 31/01/2027.", "Please return the form by 31/01/2027 to switch to our new plan.",
       "Please send us receipts for treatment received before 31 January 2027.", "Please send the outstanding amount with this statement by 31/01/2027."]) assert.deepEqual(asks(s), [], s);
   });
+  await test("the day first, a deadline line, a list of papers (TE2 on #1476)", () => {
+    for (const s of ["You have until 31/01/2027 to send us the medical report.", "Deadline to submit your claim documents: 31/01/2027", "All claim documents should be submitted by 31/01/2027.", "Please reply with your NRIC copy by 31/01/2027."]) assert.deepEqual(asks(s), [s], s);
+    for (const list of ["We need the following by 31/01/2027:\n- Death certificate\n- Bank details\nYours sincerely,", "We need the following by 31/01/2027:\n\n1. Death certificate;\n2. Bank details.\n\nWe will write again."]) assert.deepEqual(asks(list), ["We need the following by 31/01/2027: Death certificate; Bank details"], list);
+    for (const s of ["You have until 31/01/2027 to pay your premium.", "You have until 24/12/2026 to send us the medical report.", "All claims must be submitted by 31/01/2027.", "Deadline to opt out of marketing forms: 31/01/2027", "We offer the following by 31/01/2027:\n- Free information pack"]) assert.deepEqual(asks(s), [], s);
+    assert.equal(letterDateText("Harbour Life\nSeptember 2, 2026\nDear Nadia,"), "2 Sep 2026");
+    assert.equal(letterDateText("Date: September 2, 2026"), "2 Sep 2026");
+    assert.equal(letterDateText("Harbour Life\nSingapore, 2 September 2026"), "2 Sep 2026");
+    for (const s of ["Born, 2 September 1980", "Expires, 2 September 2030"]) assert.equal(letterDateText(s), null, s);
+  });
   await test("the soonest comes first, and the same sentence is said once", () => {
     const text = "Please send us the police report by 28/02/2027.\nPlease send us the claim form by 31/01/2027.\nPlease send us the claim form by 31/01/2027.";
     assert.deepEqual(asks(text), ["Please send us the claim form by 31/01/2027.", "Please send us the police report by 28/02/2027."]);
