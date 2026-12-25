@@ -206,7 +206,7 @@ async function db() {
       const res = await premiums(new NextRequest("http://localhost/api/premiums/summary")), body = await res.json() as { people: { id: string; lapses?: string[] }[] };
       assert.equal(res.status, 200); const of = (id: string) => body.people.find((p) => p.id === id)!.lapses;
       // Both hold a schedule of the second reminder's number and neither counts its premium: said once, with the first.
-      assert.equal(of(arj)?.length, 2); assert.equal(of(dan), undefined); assert.match(of(arj)!.join("|"), /Harbourline CI Plan lapses on /); assert.match(of(arj)!.find((l) => l.startsWith("A policy"))!, /^A policy lapses on .+ unless the unpaid premium is paid, as printed in the insurer's notice\.$/);
+      assert.equal(of(arj)?.length, 2); assert.equal(of(dan), undefined); assert.match(of(arj)!.join("|"), /Someone Else Plan lapses on /, "named as that person's own schedule names it"); assert.match(of(arj)!.find((l) => l.startsWith("A policy"))!, /^A policy lapses on .+ unless the unpaid premium is paid, as printed in the insurer's notice\.$/);
       for (const id of [eve, bea, cal]) assert.equal(of(id), undefined);
     });
   } finally {
