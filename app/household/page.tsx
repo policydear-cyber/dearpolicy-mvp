@@ -196,7 +196,7 @@ export default function HouseholdPage() {
           {households.length > 1 && (
             <section className="section" data-testid="your-households">
               <div className="section-heading"><div><h2>Your households</h2></div></div>
-              <p className="lead">Your account is in more than one household. Each keeps its own family, documents and answers.{households.some((h) => h.role === "owner" && h.empty) && households.some((h) => h.role === "member") && " The empty one came with your account."}</p>
+              <p className="lead">Your account is in more than one household. Each keeps its own family, documents and answers.{households.filter((h) => h.role === "owner").length === 1 && households.some((h) => h.role === "owner" && h.empty) && households.some((h) => h.role === "member") && " The one you own came with your account."}</p>
               <ul className="household-list">
                 {households.map((h) => (
                   <li key={h.householdId} data-open={h.householdId === activeId ? "true" : undefined}>

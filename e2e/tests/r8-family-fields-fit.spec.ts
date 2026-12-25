@@ -38,3 +38,22 @@ for (const width of [320, 360, 390, 430, 768]) {
     await context.close();
   });
 }
+
+/** The width each choice in a select needs, with the box's own font and padding, against the width it has. */
+const cut = (page: Page, box: string) => page.locator(box).evaluate((el: HTMLSelectElement) => [...el.options].filter((o) => !o.disabled).flatMap((o) => {
+  const alone = el.cloneNode(false) as HTMLSelectElement;
+  alone.append(new Option(o.text)); alone.style.width = "max-content"; alone.style.maxWidth = "none"; alone.style.position = "absolute";
+  el.after(alone); const needs = alone.getBoundingClientRect().width; alone.remove();
+  return needs > el.getBoundingClientRect().width + 0.5 ? [`${o.text}: needs ${Math.round(needs)}, has ${Math.round(el.getBoundingClientRect().width)}`] : [];
+}));
+
+for (const width of [320, 360, 390, 430, 520, 521, 768, 1280]) {
+  test(`At ${width} px every choice in Edit details fits its box`, async ({ browser }) => {
+    const context = await browser.newContext({ ...devices["Pixel 5"], viewport: { width, height: 800 } });
+    const page = await context.newPage();
+    await open(page);
+    expect(await cut(page, "#fm-m1-relationship")).toEqual([]);
+    expect(await cut(page, "#fm-m1-sex")).toEqual([]);
+    await context.close();
+  });
+}
