@@ -43,6 +43,8 @@ type Benefit={
   formulaKind:"none"|"sum_insured"|"fixed"|"expense_cap"|"daily";formulaValue:number|null;
   currency:string|null;factKey:string|null;offsetDays:number|null;maximumDays:number|null;
   pays:string;sourcePage:number|null;quote:string;conditions:string[];
+  /** What the insurer's letter says is left of this sum after a paid claim, in its own words: said beside the amount. */
+  paidClaim?:string|null;
   /** The amount prints no currency and is said in the household's own (Account settings). */
   currencyFromSettings?:true;
   needsConfirmation:boolean;attention:"confirm"|"unreadable"|null;
@@ -265,6 +267,7 @@ export default function BenefitsPage(){
               <div className="benefit-head"><strong>{benefit.benefitName}{benefit.nameSuffix}</strong>{!shared(rows)&&rowNamesOwners(benefit.owners,rows[0].documentOwners??rows[0].owners)&&<small>{benefit.owners.join(", ")}</small>}</div>
               {line.established&&hasAlternatives(benefit.alternatives)?<AlternativeAmountsBlock alternatives={benefit.alternatives} rowId={benefit.id}/>:<>
                 <p className={line.established?"pays-cell":"muted-cell"}>{line.text}</p>
+                {benefit.paidClaim&&<small className="pays-basis" data-testid="schedule-paid-claim">{benefit.paidClaim}</small>}
                 {pointsToScheduleSum(benefit,line.text)&&<small className="pays-basis" data-testid="schedule-sum-pointer">{SCHEDULE_SUM_POINTER} <Link className="text-link" href="/ledger">See Coverage →</Link></small>}
                 {!basis&&!plans&&basisOf(benefit).map((c,i)=><small key={i} className="pays-basis">{c.owner}: {c.amount}{c.plan?` (${c.plan})`:""}</small>)}
                 {plans&&planOf(basisOf(benefit))&&<small className="pays-basis" data-testid="schedule-row-plan">Sum insured used: {planOf(basisOf(benefit))}</small>}
@@ -275,7 +278,7 @@ export default function BenefitsPage(){
               <details className="source-details">
                 <summary>Source{benefit.sourcePage?` · page ${benefit.sourcePage}`:""} · {benefit.documentName}</summary>
                 {benefit.quote?<blockquote>{benefit.quote}</blockquote>:<p className="muted">No quote from the document was saved for this benefit.</p>}
-                {benefit.conditions.length>0&&<ul>{benefit.conditions.map((c,i)=><li key={i}>{c}</li>)}</ul>}
+                {benefit.conditions.some(c=>c!==benefit.paidClaim)&&<ul>{benefit.conditions.filter(c=>c!==benefit.paidClaim).map((c,i)=><li key={i}>{c}</li>)}</ul>}
               </details>
             </li>;};
             // A row with no amount used and nothing the household can answer (a plan not known, a page not matched, a clause in words) sits

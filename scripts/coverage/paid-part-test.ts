@@ -4,11 +4,13 @@
  *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run coverage:paid-part-test */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
 import { BenefitTableCoverage, type BenefitTableData } from "@/components/benefit-table-coverage";
-import { paidPartOf, printedPaidPart } from "@/lib/documents/paid-part";
+import { paidPartOf, paidPartWords, printedPaidPart } from "@/lib/documents/paid-part";
+import { noSumText } from "@/lib/benefit-table/headline";
 import { printedDay } from "@/lib/benefit-table/dates";
 
 for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
@@ -32,8 +34,27 @@ async function pure() {
     await test(`read: ${body.split("\n")[1]}`, () => assert.equal(read(body)?.remaining, left));
   for (const [why, body, date] of [["no claim was paid", LEFT], ["no figure is left printed", PAID], ["the claim is only accepted", `We have accepted your critical illness claim.\n${LEFT}`], ["a condition", `${PAID}\nYour remaining sum assured is S$70,000 if the claim is accepted.`],
     ["it would be", `${PAID}\nYour remaining sum assured would be S$70,000.`], ["it comes back", `${BOTH}\nYour full sum assured will be restored after 12 months.`], ["a rider's letter", `Critical Illness Rider\n${BOTH}`], ["two sums left", `${BOTH}\nYour remaining critical illness cover is S$50,000.`],
+    ["it would be, if they claim again", `${PAID}\nYour critical illness benefit would be S$70,000 if you claim again.`], ["another benefit stays", `${PAID}\nYour death benefit stays S$70,000.`], ["a bill for an illness", `We have paid your illness claim of S$300.\n${LEFT}`],
     ["the letter has no date", BOTH, "Your claim"], ["a past letter was wrong", `${BOTH}\nThis replaces our last letter, which was sent in error.`], ["the premium left", `${PAID}\nYour remaining premium is S$70.00.`]] as const)
     await test(`nothing when ${why}`, () => assert.equal(read(body, date), null));
+  // TE2 round 179: the illness named, not the cover, and the balance said other ways.
+  for (const claim of ["We have paid S$30,000.00 for your early stage illness claim on 07/12/2026.", "We paid S$30,000.00 for your early stage cancer claim.", "We have paid your heart attack claim of S$30,000.00.", "Your claim for early stage cancer has been paid.", "Your stroke claim of S$30,000 was paid on 07/12/2026."])
+    await test(`claim read: ${claim}`, () => { const r = read(`${claim}\n${LEFT}`); assert.equal(r?.remaining, 70000); assert.equal(r?.kind, "Critical Illness"); });
+  for (const left of ["Your critical illness benefit is now S$70,000.", "Your critical illness cover is now S$70,000 after this payment.", "Your sum assured is now S$70,000.", "The balance of your critical illness benefit is S$70,000.", "You now have S$70,000 of critical illness cover left."])
+    await test(`balance read: ${left}`, () => assert.equal(read(`${PAID}\n${left}`)?.remaining, 70000));
+  const CLAIMED = "We have paid your early stage cancer claim of S$30,000.", NOW = "Your critical illness benefit is now S$70,000.";
+  // The paid claim always stands: the schedule's sum is never given back as the plain amount, and the letter is quoted whole.
+  // Where it prints another amount for the cover, our own words give no figure (Critic on #1535, both ways).
+  const BALANCES = [NOW, "Your remaining sum assured is S$70,000."];
+  for (const [other, lines] of [[true, ["This is for early stage illnesses only. Your cover for advanced stages stays S$100,000.", "We still pay S$100,000 for a severe stage illness.", "Other illnesses are still covered for S$100,000.", "If this is your first claim it stays S$100,000.", "It goes back to S$100,000 on 01/01/2028."]],
+    [undefined, ["Your full cover returns after 12 months.", "This is for this policy year only.", "We are still checking these figures.", "Your sum assured was S$100,000 before this claim.", "Your new premium is S$60.00 per month.",
+      "Your cover continues from 11/12/2026.", "Please call 1800 123 4567 for help with this.", "Your policy ends after 20 years.", "We paid it within 14 days.", "Your next review is in March 2027.",
+      "Your sum assured of S$100,000 has been reduced by S$30,000.", "We took S$30,000 from your S$100,000 sum assured.", "This is 30% of your S$100,000 sum assured.", "Sum assured: S$100,000", "Your schedule shows S$100,000.", "You had S$100,000 of cover.",
+      "Your excess is S$500.", "You can buy extra cover of up to S$50,000.", "Our hotline costs S$0.10 a minute.", "If you have another policy with us, please send us its number.", "Your child can still be added to this policy.", "We paid it to your parent's bank account."]]] as const)
+    for (const more of lines) for (const balance of BALANCES) await test(`the paid claim stands: ${more} (${balance})`, () => { const r = read(`${CLAIMED}\n${balance}\n${more}`); assert.equal(r?.remaining, 70000); assert.ok(r!.words.includes(more) && r!.words.includes(CLAIMED), r!.words); assert.equal(r!.cut, undefined); assert.equal(r!.other, other); });
+  for (const more of ["This was paid from your other policy.", "The claim was for your husband.", "This claim was made under another policy."]) for (const balance of BALANCES) await test(`another's claim: ${more}`, () => assert.equal(read(`${CLAIMED}\n${balance}\n${more}`), null));
+  await test("with another amount for the cover the card gives no figure of its own", () => { const c = { cover: "Critical Illness", notionalSum: 100000, currency: "SGD" }; assert.equal(noSumText({ ...c, paidPart: { remaining: 70000, currency: "SGD", other: true } }), "S$100,000 printed, but part of it has been paid on a claim"); assert.match(noSumText({ ...c, paidPart: { remaining: 70000, currency: "SGD" } }), /S\$70,000 is left/); });
+  await test("a letter too long to quote is said to be read in part", () => { const r = read([CLAIMED, NOW, ...Array.from({ length: 9 }, (_, i) => `This is note ${"abcdefghi"[i]} about your plan.`)].join("\n")); assert.equal(r?.words, NOW); assert.equal(r?.cut, true); assert.match(paidPartWords(r!), /Read the whole letter/); });
   const on = (covers: ReturnType<typeof cover>[], letters = [letter(BOTH)], from: number | null = null, o: Parameters<typeof paidPartOf>[3] = {}) => paidPartOf(covers, from, letters, o);
   await test("the critical illness cover, never an equal death sum", () => assert.equal(on([cover("Death", 100000), cover("Critical Illness", 100000)])?.covers.map((c) => c.cover).join(), "Critical Illness"));
   await test("a death sum the illness cover is paid out of is reduced with it", () => assert.deepEqual(on([cover("Death", 100000), cover("Critical Illness", 100000)], undefined, null, { paysFrom: (c) => c.cover === "Critical Illness" })?.covers.map((c) => c.cover), ["Critical Illness", "Death"]));
@@ -43,7 +64,7 @@ async function pure() {
     assert.equal(on([cover("Critical Illness", 100000)], undefined, null, { shared: true }), null);
   });
   const PA = [cover("Personal Accident", 100000)], CI = [cover("Critical Illness", 100000)], DEATH = [cover("Death", 100000)];
-  for (const [why, covers, body] of [["a bill's balance", PA, "We have paid your accident claim of S$500.\nYour remaining benefit is S$1,500."], ["an accident benefit's balance", PA, "We have paid your accident claim of S$500.\nYour remaining accident benefit is S$1,500."], ["a cover's balance with no kind", DEATH, "We have paid your claim of S$500.\nYour remaining cover is S$1,500."],
+  for (const [why, covers, body] of [["a bill's balance", PA, "We have paid your accident claim of S$500.\nYour remaining benefit is S$1,500."], ["an accident benefit's balance", PA, "We have paid your accident claim of S$500.\nYour remaining accident benefit is S$1,500."], ["an illness claim, a death cover alone", DEATH, `We have paid your heart attack claim of S$30,000.\n${LEFT}`], ["a cover's balance with no kind", DEATH, "We have paid your claim of S$500.\nYour remaining cover is S$1,500."],
     ["the early benefit's balance", CI, `${PAID}\nYour remaining early critical illness benefit is S$20,000.`], ["an accident claim, a critical illness cover", CI, `We have paid your accident claim of S$500.\n${LEFT}`], ["a disability claim, an accident cover", PA, `We have paid your disability claim of S$500.\n${LEFT}`], ["another person's claim", CI, `We have paid your claim for Kiran Aziz.\n${LEFT}`],
     ["a claim that takes nothing off", CI, `${BOTH}\nThis does not reduce your sum assured.`], ["only if they accept", CI, `${BOTH}\nThis is only if you accept this payment.`], ["another kind's sum", [...DEATH], `We have paid your claim of S$500.\nYour remaining critical illness sum assured is S$70,000.`]] as const)
     await test(`nothing on ${why}`, () => assert.equal(on([...covers], [letter(body)]), null));
@@ -102,7 +123,7 @@ async function main() {
       const home = await (await dashboard(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${member}`))).json() as { coverages: { category: string }[] };
       const page = async (k: string) => (await (await coverage(new NextRequest(`http://localhost/api/coverage?familyMemberId=${member}&category=${encodeURIComponent(k)}`))).json()) as { confirmed: { amount: string | null; notes: string | null }[]; verdict: string };
       const data = await (await list(new NextRequest("http://localhost/api/benefit-table"))).json() as BenefitTableData;
-      const printed = (await (await benefits(new NextRequest(`http://localhost/api/benefits?familyMemberId=${member}`))).json() as { benefits: { benefitName: string; pays: string; conditions: string[]; calculatedAgainst: { amount: string | null }[] }[] }).benefits;
+      const printed = (await (await benefits(new NextRequest(`http://localhost/api/benefits?familyMemberId=${member}`))).json() as { benefits: { benefitName: string; pays: string; conditions: string[]; paidClaim: string | null; calculatedAgainst: { amount: string | null }[] }[] }).benefits;
       return { printed, tile: (k: string) => JSON.stringify(home.coverages.find((c) => c.category === k)), ci: await page("Critical Illness"), death: await page("Death"), list: renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
     }
     try {
@@ -111,9 +132,12 @@ async function main() {
         assert.doesNotMatch(h.tile("Critical Illness"), /100000/); assert.match(h.tile("Critical Illness"), /"covered"/); assert.match(h.tile("Death"), /100000/);
         assert.equal(h.ci.confirmed[0].amount, null); assert.ok(h.ci.confirmed[0].notes?.includes(LEFT), String(h.ci.confirmed[0].notes)); assert.equal(h.ci.verdict, "covered");
         assert.equal(Number(h.death.confirmed[0].amount), 100000); assert.equal(h.death.confirmed[0].notes, null);
-        assert.match(h.list, /S\$100,000 printed, but S\$70,000 is left after a paid claim/);
+        assert.match(h.list, /S\$100,000 printed, but S\$70,000 is left after a paid claim/); assert.ok(h.list.includes(PAID) && h.list.includes(LEFT), h.list);
         const row = (n: string) => h.printed.find((b) => b.benefitName === n)!;
         assert.ok(row("Critical illness benefit").conditions.at(-1)?.includes(LEFT), JSON.stringify(h.printed)); assert.deepEqual(row("Death benefit").conditions, []);
+        // Beside the amount on the Schedule page, not only inside the closed "Source" part (TE2 round 179).
+        assert.ok(row("Critical illness benefit").paidClaim?.includes(LEFT)); assert.equal(row("Death benefit").paidClaim, null);
+        assert.match(readFileSync("app/schedule/page.tsx", "utf8"), /data-testid="schedule-paid-claim">\{benefit\.paidClaim\}/);
         assert.doesNotMatch(JSON.stringify(row("Heart attack").calculatedAgainst), /100,000/);
       });
       await test("paid out of the death sum, as the schedule prints: neither full sum is shown", async () => {
