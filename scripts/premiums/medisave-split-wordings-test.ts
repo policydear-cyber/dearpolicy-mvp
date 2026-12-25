@@ -80,6 +80,10 @@ const whole: [string, string, number, { total: number; medisave: number; cash: n
   ["Deducted from your MediSave Account as at 1 April 2026", "Annual premium S$180.00\nDeducted from your MediSave Account as at 1 April 2026", 180, { total: 180, medisave: 180, cash: 0 }],
   ["Deducted from your MediSave Account automatically", "Annual premium S$180.00\nDeducted from your MediSave Account automatically", 180, { total: 180, medisave: 180, cash: 0 }],
   ["Paid from your MediSave Account\nWith effect from 1 April 2026", "Annual premium S$180.00\nPaid from your MediSave Account\nWith effect from 1 April 2026", 180, { total: 180, medisave: 180, cash: 0 }],
+  ["Paid from your MediSave Account by automatic deduction", "Annual premium S$180.00\nPaid from your MediSave Account by automatic deduction", 180, { total: 180, medisave: 180, cash: 0 }],
+  ["Paid from your MediSave Account ending 4417", "Annual premium S$180.00\nPaid from your MediSave Account ending 4417", 180, { total: 180, medisave: 180, cash: 0 }],
+  ["Paid from your MediSave Account annually on 1 Jan", "Annual premium S$180.00\nPaid from your MediSave Account annually on 1 Jan", 180, { total: 180, medisave: 180, cash: 0 }],
+  ["Paid via MediSave deduction", "Annual premium S$180.00\nPaid via MediSave deduction", 180, { total: 180, medisave: 180, cash: 0 }],
   // The closed tail after the payer words: a printed date, how often, the same figure.
   ["a written date", "Annual premium S$180.00\nDeducted from your MediSave Account on 1 April 2026.", 180, { total: 180, medisave: 180, cash: 0 }],
   ["yearly", "Annual premium S$180.00\nPaid from your MediSave Account yearly", 180, { total: 180, medisave: 180, cash: 0 }],
