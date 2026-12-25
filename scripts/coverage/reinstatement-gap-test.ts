@@ -107,6 +107,13 @@ async function pure() {
     assert.deepEqual(gapDocumentsFor([d([]), d(["a"]), d(["b"])], "b").length, 1, "linked to no one, a shared number");
     assert.deepEqual(gapDocumentsFor([d([]), d(["b"]), d(["a"], "ZZ-1000")], "b").length, 2, "linked to no one, this person's number only");
   });
+  // Critic on #1484: a cover's name inside a phrase that says something else names no cover.
+  await test("W2d a phrase that only holds a cover's name says nothing", () => {
+    const note = (s: string) => waitTileNote("Critical Illness", ["KL-1200"], [{ policy_number: "KL-1200", gap_sentences: [BACK, s] }], at("2026-12-25"), () => null);
+    for (const w of ["Any critical illness except cancer", "Any non critical illness", "Any child critical illness", "Your spouse critical illness", "Any pre-existing critical illness", "No critical illness", "Previously the critical illness"]) assert.equal(note(`${w} diagnosed within 90 days of reinstatement is not covered`), null, w);
+    for (const w of ["your spouse critical illness", "optional critical illness cover", "any increase in cover"]) assert.equal(note(`A new waiting period of 90 days applies to ${w} from that date`), null, w);
+    for (const s of ["Any critical illness diagnosed within 90 days of reinstatement is not covered", "Critical illnesses diagnosed within 90 days of reinstatement are not covered", "A new waiting period of 90 days applies to your critical illness cover from that date"]) assert.equal(note(s), "New waiting period of 90 days from 15 Oct 2026", s);
+  });
   await test("W3 on the cover it names, and only while it runs", () => {
     const docs = [{ policy_number: "KL-CC-2207741", gap_sentences: [BACK, "Cover for critical illness starts again after a new waiting period of 90 days from that date"] }], n = ["KL-CC-2207741"];
     assert.equal(waitTileNote("Critical Illness", n, docs, at("2026-12-25"), () => null), "New waiting period of 90 days from 15 Oct 2026");

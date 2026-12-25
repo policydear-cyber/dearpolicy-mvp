@@ -1,4 +1,4 @@
-import { normalizeCoverageCategory } from "@/lib/insurance";
+import { namedCover } from "@/lib/coverage/named-cover";
 import { dayOf, dayText } from "@/lib/policies/policy-dates";
 
 /** A lapsed policy that was reinstated often leaves a window its letter prints as not covered ("Illnesses first diagnosed
@@ -160,7 +160,7 @@ export function waitTileNote(category: string, tileNumbers: readonly (string | n
     if (!keys.includes(k)) continue;
     const w = reinstatementWait(d.gap_sentences ?? []);
     if (!w || documents.some((o) => o !== d && numberKey(o.policy_number) === k && LETTERS.has(o.document_role ?? "") && saysMore(o.gap_sentences ?? []))) continue;
-    if (w.until < today || (w.cover && normalizeCoverageCategory(w.cover) !== category)) continue;
+    if (w.until < today || (w.cover && namedCover(w.cover) !== category)) continue;
     const line = `New waiting period of ${w.days} from ${dayText(w.from)}`;
     if (hits.has(k) && hits.get(k) !== line) return null;
     hits.set(k, line);
