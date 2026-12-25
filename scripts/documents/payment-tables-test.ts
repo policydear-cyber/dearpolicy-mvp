@@ -44,6 +44,16 @@ test("P6 a premium waiver in a benefit table is still a benefit", () => {
   const got = rows(["Benefit\tPlan A\tPlan B", "Waiver of premium on disability\tS$1,200\tS$2,400", "Death\tS$100,000\tS$200,000"]);
   assert.ok(got.includes("Waiver of premium on disability|S$1,200|Plan A"), got.join("\n"));
 });
+test("P7 benefit tables laid out by number, period or year keep every row (Critic 2)", () => {
+  const kept: [string[], string][] = [
+    [["No.\tBenefit\tAmount payable", "1\tDeath\tS$100,000", "2\tTPD\tS$100,000"], "S$100,000"],
+    [["Period\tAmount payable\tConditions", "First 12 months\tS$2,000 per month\tWhile totally disabled", "After 12 months\tS$1,000 per month\tWhile totally disabled"], "S$2,000 per month"],
+    [["Period\tBenefit\tAmount due", "Hospital stay\tDaily cash\tS$150", "Recovery at home\tDaily cash\tS$50"], "S$150"],
+    [["Months\tDeath benefit\tTotal premiums paid", "First 24 months\tS$50,000\tS$4,800", "After 24 months\tS$100,000\tS$9,600"], "S$50,000"],
+    [["Year\tAmount payable\tPaid by", "From age 65\tS$1,200 per month\tBank transfer", "From age 75\tS$1,500 per month\tBank transfer"], "S$1,200 per month"],
+  ];
+  for (const [table, amount] of kept) assert.ok(rows(table).some((row) => row.includes(`|${amount}|`)), `${table[0]}\n${rows(table).join("\n")}`);
+});
 
 console.log(`payment tables: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
