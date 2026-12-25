@@ -1,4 +1,4 @@
-import { normalizeCoverageCategory } from "@/lib/insurance";
+import { namedCover } from "@/lib/coverage/named-cover";
 import { dayOf } from "@/lib/policies/policy-dates";
 
 /** A policy that has just started often prints a waiting period that runs from its start: "Waiting period: 30 days from the
@@ -73,6 +73,6 @@ export function newPolicyWaitNote(category: string, tileDocs: readonly WaitDocum
   const wait = doc.wait_text ? newPolicyWait(doc.wait_text, start) : null;
   if (!wait || wait.from > today || wait.until < today) return null;
   if (key && sameNumber.some((o) => o.id !== doc.id && numberKey(o.policy_number) === key && (dayOf(o.effective_date) ?? wait.from) < wait.from)) return null;
-  if (ILLNESS.test(wait.scope) ? !ILLNESS_TILES.has(category) : normalizeCoverageCategory(wait.scope.replace(/^(?:any|all) /, "")) !== category) return null;
+  if (ILLNESS.test(wait.scope) ? !ILLNESS_TILES.has(category) : namedCover(wait.scope) !== category) return null;
   return `Waiting period printed on this policy: ${wait.said}`;
 }

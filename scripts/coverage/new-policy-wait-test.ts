@@ -36,6 +36,7 @@ async function pure() {
   const d = (o: Record<string, unknown> = {}) => ({ id: "a", document_role: "personal_schedule", effective_date: "2026-12-01", policy_number: "SH-SG-90127", wait_text: page(L), ...o }) as Parameters<typeof newPolicyWaitNote>[1][number];
   const NOTE = "Waiting period printed on this policy: 30 days from the start date for any illness";
   await test("only tiles the wait is about", () => { assert.equal(newPolicyWaitNote("Hospitalisation", [d()], [d()], START + 20), NOTE); for (const c of ["Personal Accident", "Death", "Travel"]) assert.equal(newPolicyWaitNote(c, [d()], [d()], START + 20), null); });
+  for (const [scope, on] of [["critical illness", true], ["any critical illness", true], ["non critical illness", false], ["your spouse critical illness", false], ["pre-existing critical illness", false]] as const) await test(`the cover it names: ${scope}`, () => assert.equal(!!newPolicyWaitNote("Critical Illness", [d({ wait_text: page(`Waiting period: 90 days from the start date for ${scope}`) })], [], START + 20), on));
   await test("only while it runs", () => { assert.equal(newPolicyWaitNote("Hospitalisation", [d()], [], START + 31), null); assert.equal(newPolicyWaitNote("Hospitalisation", [d()], [], START - 1), null); });
   await test("a wording never says it", () => assert.equal(newPolicyWaitNote("Hospitalisation", [d({ document_role: "policy_wording" })], [], START + 20), null));
 }
