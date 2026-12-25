@@ -46,7 +46,7 @@ export function documentFilter(p: Parameters<typeof isOwnDocument>[0] & { proces
  * jargon to a new household (Live tester everyday score, 15 Dec). */
 export const PRODUCT_INFO = "Product info";
 const GENERAL_LABELS = new Set(["Reference", "Contract wording", "Reference information", "Supporting document"]);
-export function authorityLabel(policy: Parameters<typeof isOwnDocument>[0] & { document_authority_label: string | null; reading_policy?: boolean | null; linked_people: { source: string }[]; application_paper?: boolean | null }, member = false): string {
+export function authorityLabel(policy: Parameters<typeof isOwnDocument>[0] & { document_authority_label: string | null; reading_policy?: boolean | null; linked_people: { source: string }[]; application_paper?: boolean | null; employer_plan?: boolean | null }, member = false): string {
   const label = ownerAuthorityLabel(policy);
   return member ? forMember(label) : label;
 }
@@ -55,7 +55,7 @@ function ownerAuthorityLabel(policy: Parameters<typeof authorityLabel>[0]): stri
   // Never "Linked to your cover" for an application: its cover has not started (TE2 round 91 #2).
   if (policy.application_paper) return COVER_NOT_STARTED;
   const label = readAsPolicyDocument(policy) ? null : policy.document_authority_label ?? (policy.personal_coverage_confirmed ? "Personal proof" : null);
-  if (label === "Personal proof") return PERSONAL_POLICY;
+  if (label === "Personal proof") return policy.employer_plan ? COVER_THROUGH_WORK : PERSONAL_POLICY;
   if (label && !GENERAL_LABELS.has(label)) return plainAuthority(label) ?? label;
   return policy.linked_people.some((l) => l.source !== "scheme_reference_match") ? "Linked to your cover" : "Your document";
 }
@@ -63,6 +63,9 @@ function ownerAuthorityLabel(policy: Parameters<typeof authorityLabel>[0]): stri
 /** A household's own policy, as against product info. Not "Your own policy": the owner's card for a spouse's or a
  * parent's certificate read as the owner's own (new-household score round 13), and a member read it as theirs (round 9). */
 export const PERSONAL_POLICY = "Personal policy";
+/** An employer's scheme, as its own page prints it (lib/policies/employer-plan.ts): it stops with the job, so it is never
+ * called a personal policy (TE2 round 156 #3). */
+export const COVER_THROUGH_WORK = "Cover through work";
 export const COVER_NOT_STARTED = "Cover not started";
 /** The Details panel shows the stored reading label; the household sees these words, not the internal ones (Live tester, 27 Nov). */
 const PLAIN_AUTHORITY: Record<string, string> = {

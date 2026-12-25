@@ -21,6 +21,7 @@ import { CHOSEN_KEY } from "@/lib/policies/upload-owner";
 import { replacedSchedules } from "@/lib/policies/replaced-schedules";
 import { CONTINUED_SQL, PAGE_MARK_SQL, missingLaterPages, pagesOnFileElsewhere, partialPage } from "@/lib/documents/partial-upload";
 import { COPIES_KEPT_SQL, COPY_OF_SQL } from "@/lib/documents/copy-of";
+import { EMPLOYER_PLAN_SQL } from "@/lib/policies/employer-plan";
 import { APPLICATION_PAPER_SQL } from "@/lib/documents/application-paper";
 import { earlierScheduleSql, oneEachPeriod } from "@/lib/policies/earlier-schedules";
 import { documentName } from "@/lib/policies/document-name";
@@ -119,6 +120,8 @@ export async function GET(request: NextRequest) {
          ${COPIES_KEPT_SQL} AS copies_kept,
          -- TE2 round 91 #2: an acknowledgement of application whose cover has not started (lib/documents/application-paper.ts).
          ${APPLICATION_PAPER_SQL("p")} AS application_paper,
+         -- TE2 round 156 #3: an employer's scheme is not a "Personal policy" (lib/policies/employer-plan.ts).
+         ${EMPLOYER_PLAN_SQL("p")} AS employer_plan,
          -- Round 5: the people the document names and the tier each is covered
          -- as (employee / spouse / child), for the "who does this cover" picker.
          CASE WHEN jsonb_typeof(p.extracted_json->'insuredPeople')='array' THEN
