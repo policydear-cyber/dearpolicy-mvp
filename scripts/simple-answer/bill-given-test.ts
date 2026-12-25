@@ -199,8 +199,19 @@ for (const q of ["I received an A&E bill of $800.", "The final A&E bill was $800
 for (const q of ["No, it was 3 March.", "No, I am 45."]) test(`about something else, the bill stands: ${q}`, () => billed(ask([q, "My A&E bill was $800."], "800"), "$800", "above"));
 test("a member's own login, which sees no relationships", () => {
   const seen = { ...house, members: house.members.map((m) => ({ ...m, relationship: "" })) } as Household;
-  billed(ask(["My A&E bill was $800."], "800", "ae", "Mira Osei", seen), "$800", "above");
+  // Two members and no word on which of them asks: "my" is nobody's in particular.
+  for (const who of ["Mira Osei", "Kofi Osei"]) limitOnly(ask(["My A&E bill was $800."], "800", "ae", who, seen));
+  const one = { ...house, members: [{ ...house.members[0], relationship: "household owner" }, { ...house.members[1], relationship: "" }] } as Household;
+  billed(ask(["My A&E bill was $800."], "800", "ae", "Kofi Osei", one), "$800", "above");
+  limitOnly(ask(["My A&E bill was $800."], "800", "ae", "Mira Osei", one));
 });
+test("what the asker paid is not on the son's card unless he was spoken of", () => {
+  limitOnly(ask(["I paid $800 at A&E."], "800", "ae", "Kofi Osei"));
+  limitOnly(ask(["I paid $800 at A&E. What about Kofi?"], "800", "ae", "Kofi Osei"));
+  billed(ask(["I paid $800.", "My son went to A&E."], "800", "ae", "Kofi Osei"), "$800", "above");
+  billed(ask(["I paid $800 for Kofi at A&E."], "800", "ae", "Kofi Osei"), "$800", "above");
+});
+test("a relative spoken to is not whose bill it is", () => billed(ask(["Mum, my A&E bill was $800."], "800"), "$800", "above"));
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);

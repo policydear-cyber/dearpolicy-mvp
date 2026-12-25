@@ -3156,11 +3156,18 @@ function saysAnothers(q: string, person: string | null, household: Household): b
   const own = (person ?? "").toLowerCase().split(/\s+/), fits = RELATIVE_FITS[(household.members.find((m) => m.name === person)?.relationship ?? "").toLowerCase()];
   const others = household.members.filter((m) => m.name !== person).map((m) => (m.name.trim().split(/\s+/)[0] ?? "").toLowerCase());
   return [...q.matchAll(WHOSE_BILL)].some((m) => {
+    // "Mum, my A&E bill was $800" speaks to Mum.
+    if (m.index === 0 && !m[2] && /^\s*\S+\s*$/.test(m[0]) && q[m[0].length] === ",") return false;
     const w = m[1].toLowerCase();
-    if (!w || own.includes(w) || fits?.test(w) || /^(?:it|that|this|what|let|here|there|he|she|who)$/.test(w)) return false;
+    if (!w || own.includes(w) || fits?.test(w) || /^(?:it|that|this|what|let|here|there|he|she|who|(?:mon|tues|wednes|thurs|fri|satur|sun)day|yesterday|today)$/.test(w)) return false;
     // A name or a word for a relative; with "'s", any name written as one.
     return others.includes(w) || new RegExp(String.raw`^${KIN}$`, "i").test(w) || (!!m[2] && /^[A-Z]/.test(m[1]));
   });
+}
+/** Whether a message names a person, by first name or by a word for a relative that fits them. */
+function speaksOf(text: string, person: string | null, rel: string | undefined): boolean {
+  const first = ((person ?? "").trim().split(/\s+/)[0] ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), fits = RELATIVE_FITS[(rel ?? "").toLowerCase()];
+  return (!!first && new RegExp(String.raw`\b${first}\b`, "i").test(text)) || [...text.matchAll(RELATIVE_SAID)].some((r) => fits?.test(r[1]));
 }
 type BillSaid = { q: string; value: number; currency: string; raw: string };
 function billGiven(bill: number, written: string[], rowLabel: string, person: string | null, household: Household): BillSaid | null {
@@ -3227,7 +3234,12 @@ function latestBill(written: string[], rowLabel: string, person: string | null, 
       // "My son went to A&E. The bill was $800." is the son's, unless the asker says "my bill"; and so is "The bill was
       // $800." when the message before it was about him.
       const mineSaid = MY_BILL.test(part);
-      if (!self && mineSaid) continue;
+      // "My A&E bill" and "I paid $800" are the asker's. A member's own login sees no relationships and does not say which
+      // member asks, so only a household with one such member says who "my" is. On anyone else's card the bill counts only
+      // where that person was spoken of ("My son went to A&E", then "I paid $800").
+      const asker = rel === "self" || (!rel && household.members.filter((m) => !m.relationship).length === 1);
+      if (!asker && mineSaid) continue;
+      if (!asker && /\b(?:I|me|we|us)\b/.test(part) && ![q.slice(0, end), ...written.slice(turn + 1)].some((t) => speaksOf(t, person, rel))) continue;
       if (!mineSaid && anotherBefore(sentence.before && q.slice(0, from).trim() ? `${q.slice(0, from)} ${sentence.before.replace(/\bI\b/g, " ")}` : q.slice(0, at), person, household)) continue;
       if (!/\b(?:I|me|my|we|our)\b/i.test(q.slice(0, at))) {
         const about = written.slice(turn + 1).find((o) => /\b(?:I|me)\b/.test(o) || anotherBefore(o, person, household));
