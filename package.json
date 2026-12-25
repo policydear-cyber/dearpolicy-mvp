@@ -193,6 +193,7 @@
     "chat:no-expiry-wording-test": "node --import tsx scripts/chat/no-expiry-wording-test.ts",
     "db:start": "docker compose up -d db",
     "db:status": "docker compose ps",
+    "ci:db-suites": "node --import tsx scripts/ci/run-db-suites.ts",
     "db:setup": "node --import tsx scripts/setup-db.ts",
     "db:check": "node --import tsx scripts/check-database.ts",
     "db:seed": "node --import tsx scripts/seed.ts",

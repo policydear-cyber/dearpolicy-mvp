@@ -2,6 +2,7 @@ import { EMPTY_CLAIM_FACTS,type ClaimAssessmentItem,type ClaimDecisionPacket,typ
 import { createClaimSession,getClaimSession,saveClaimSession } from "./session";
 import { documentsToAttach } from "./claim-pack";
 import { looksLikeInterviewReply } from "./event-name";
+import { runAdditive } from "@/lib/db/additive-schema";
 import { query } from "@/lib/db/client";
 import { knownValue } from "@/lib/chat/facts";
 import type { SubjectFacts } from "@/lib/chat/types";
@@ -55,8 +56,8 @@ function assessmentFromItem(item:ClaimItem,index:number,citations:ChatCitation[]
  * status and requested documents follow what happened). */
 let claimRecordSchemaReady:Promise<void>|null=null;
 export function ensureClaimRecordSchema(){
-  claimRecordSchemaReady??=query("ALTER TABLE claim_sessions ADD COLUMN IF NOT EXISTS conversation_id uuid; ALTER TABLE claim_sessions ADD COLUMN IF NOT EXISTS claim_category text")
-    .then(()=>undefined).catch(error=>{claimRecordSchemaReady=null;throw error;});
+  claimRecordSchemaReady??=runAdditive({query},["ALTER TABLE claim_sessions ADD COLUMN IF NOT EXISTS conversation_id uuid","ALTER TABLE claim_sessions ADD COLUMN IF NOT EXISTS claim_category text"])
+    .catch(error=>{claimRecordSchemaReady=null;throw error;});
   return claimRecordSchemaReady;
 }
 async function findClaimFor(args:{accountId:string;familyMemberId:string;existingId?:string|null;conversationId?:string|null}){
