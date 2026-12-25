@@ -119,6 +119,22 @@ test("T21 a header or footer in a struck style follows the same rule, and withou
   assert.deepEqual(docxMarginLines(header), ["Policy No: OLD-1 NEW-2"]);
 });
 
+// A text box sits inside a run of a paragraph, with paragraphs and runs of its own.
+const box = (...paragraphs: string[]) => `<w:r><w:drawing><wps:txbx><w:txbxContent>${paragraphs.join("")}</w:txbxContent></wps:txbx></w:drawing></w:r>`;
+test("T23 a struck paragraph inside a text box hides its own words only: the words after the box are read", () => {
+  assert.deepEqual(styled(p(r("Insured: Kofi Mensah "), box(ps("WithdrawnClause", r("Old plan: Silver"))), r("Sum assured: GH₵9,000"))), ["Insured: Kofi Mensah", "Sum assured: GH₵9,000"]);
+  assert.deepEqual(styled(p(r("Insured: Kofi Mensah "), box(p(r("Plan: Gold"))), r("Sum assured: GH₵9,000"))), ["Insured: Kofi Mensah", "Plan: Gold", "Sum assured: GH₵9,000"]);
+});
+test("T24 in a struck paragraph, a plain text box is read and the words after the box stay struck", () => {
+  assert.deepEqual(styled(ps("WithdrawnClause", r("Withdrawn: "), box(p(r("Notice: cover continues"))), r("Maternity: R25,000"))), ["Notice: cover continues"]);
+});
+test("T25 a run keeps its own settings after a text box inside it, and a struck paragraph mark in the box is no run's", () => {
+  const boxInRun = (settings: string, inner: string) => `<w:r><w:rPr>${settings}</w:rPr><w:drawing><wps:txbx><w:txbxContent>${inner}</w:txbxContent></wps:txbx></w:drawing><w:t xml:space="preserve">Excess: CHF 500</w:t></w:r>`;
+  assert.deepEqual(styled(p(boxInRun("<w:strike/>", p(r("Excess: CHF 300"))))), ["Excess: CHF 300"]);
+  assert.deepEqual(styled(p(boxInRun('<w:rStyle w:val="Superseded"/>', p(r("Excess: CHF 300"))))), ["Excess: CHF 300"]);
+  assert.deepEqual(styled(p(boxInRun("", `<w:p><w:pPr><w:rPr><w:strike/><w:rStyle w:val="OfficeNote"/></w:rPr></w:pPr>${r("Excess applies per claim")}</w:p>`))), ["Excess applies per claim", "Excess: CHF 500"]);
+});
+
 async function wholeFile(body: string, styles: string | null) {
   const JSZip = (await import("jszip")).default;
   const zip = new JSZip();

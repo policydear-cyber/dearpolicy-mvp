@@ -553,17 +553,22 @@ function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
   // The setting can also come from a named style (a "Deleted" or "Superseded" character style, a struck paragraph
   // style): the run's own setting wins, on or off; otherwise the run's style and the paragraph's style decide. Word
   // treats these as switches: struck in both the paragraph's style and the run's style prints unstruck.
-  let inRun = false, movedAway = 0, formerSettings = 0;
-  let runSays: Unstated = {}, runStyle: string | null = null, paragraphStyle: string | null = null;
+  // A text box sits inside a run of a paragraph and holds paragraphs and runs of its own: each paragraph and each run
+  // keeps its own settings, and the words after the box take the outer paragraph's and the outer run's again (Critic 2
+  // on #1407: a struck paragraph inside a box hid the words printed after the box). A paragraph's own settings block
+  // (<w:pPr>) holds the paragraph mark's run settings, which are never a run's.
+  let movedAway = 0, formerSettings = 0, paragraphSettings = 0;
+  const runs: { says: Unstated; style: string | null }[] = [], paragraphStyles: (string | null)[] = [];
   const unstated = () => UNSTATED_SETTINGS.some((name) => {
-    if (runSays[name] !== undefined) return runSays[name];
+    const run = runs[runs.length - 1];
+    if (run?.says[name] !== undefined) return run.says[name];
     if (!styles) return false;
-    const fromParagraph = styles.byId.get(paragraphStyle ?? styles.defaultParagraph ?? "")?.[name] === true;
-    const fromRun = styles.byId.get(runStyle ?? "")?.[name] === true;
+    const fromParagraph = styles.byId.get(paragraphStyles[paragraphStyles.length - 1] ?? styles.defaultParagraph ?? "")?.[name] === true;
+    const fromRun = styles.byId.get(run?.style ?? "")?.[name] === true;
     return fromParagraph !== fromRun;
   });
   let runUnstated = false;
-  const token = /<(\/?)(w:tbl|w:tr|w:tc|w:p|w:r|w:t|w:tab|w:br|w:cr|w:lastRenderedPageBreak|w:gridSpan|w:txbxContent|w:sectPr|mc:Fallback|w:moveFrom|w:rPrChange|w:pPrChange|w:pStyle|w:rStyle|w:vanish|w:strike|w:dstrike)(?=[\s/>])([^>]*?)(\/?)>|<[^>]*>|([^<]+)/g;
+  const token = /<(\/?)(w:tbl|w:tr|w:tc|w:p|w:r|w:t|w:tab|w:br|w:cr|w:lastRenderedPageBreak|w:gridSpan|w:txbxContent|w:sectPr|mc:Fallback|w:moveFrom|w:rPrChange|w:pPrChange|w:pPr|w:pStyle|w:rStyle|w:vanish|w:strike|w:dstrike)(?=[\s/>])([^>]*?)(\/?)>|<[^>]*>|([^<]+)/g;
   for (let m = token.exec(body); m; m = token.exec(body)) {
     const [, closing, tag, attrs, selfClosing, text] = m;
     if (text !== undefined) { if (inText && !fallbackDepth && !runUnstated && !movedAway) paragraph += decodeXmlText(text); continue; }
@@ -589,12 +594,13 @@ function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
         }
         break;
       case "w:gridSpan": { const n = /w:val="(\d+)"/.exec(attrs); if (open && tableDepth === 1 && n) span = Math.min(Math.max(Number(n[1]), 1), 60); break; }
-      case "w:r": if (!selfClosing) { inRun = open; runSays = {}; runStyle = null; runUnstated = false; } break;
+      case "w:r": if (!selfClosing) { if (open) runs.push({ says: {}, style: null }); else runs.pop(); runUnstated = false; } break;
+      case "w:pPr": if (!selfClosing) paragraphSettings = Math.max(0, paragraphSettings + (open ? 1 : -1)); break;
       case "w:moveFrom": if (!selfClosing) movedAway = Math.max(0, movedAway + (open ? 1 : -1)); break;
       case "w:rPrChange": case "w:pPrChange": if (!selfClosing) formerSettings = Math.max(0, formerSettings + (open ? 1 : -1)); break;
-      case "w:vanish": case "w:strike": case "w:dstrike": if (open && inRun && !formerSettings) runSays[tag.slice(2) as keyof Unstated] = settingOn(attrs); break;
-      case "w:rStyle": { const id = /w:val="([^"]+)"/.exec(attrs)?.[1]; if (open && inRun && !formerSettings && id) runStyle = id; break; }
-      case "w:pStyle": { const id = /w:val="([^"]+)"/.exec(attrs)?.[1]; if (open && !formerSettings && id) paragraphStyle = id; break; }
+      case "w:vanish": case "w:strike": case "w:dstrike": if (open && runs.length && !paragraphSettings && !formerSettings) runs[runs.length - 1].says[tag.slice(2) as keyof Unstated] = settingOn(attrs); break;
+      case "w:rStyle": { const id = /w:val="([^"]+)"/.exec(attrs)?.[1]; if (open && runs.length && !paragraphSettings && !formerSettings && id) runs[runs.length - 1].style = id; break; }
+      case "w:pStyle": { const id = /w:val="([^"]+)"/.exec(attrs)?.[1]; if (open && paragraphStyles.length && !formerSettings && id) paragraphStyles[paragraphStyles.length - 1] = id; break; }
       case "w:t": inText = open && !selfClosing; if (inText) runUnstated = unstated(); break;
       // A run's <w:tab/> is a printed tab; a <w:tab w:val=… w:pos=…/> inside
       // paragraph properties is only a tab-stop definition.
@@ -609,8 +615,9 @@ function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
         break;
       }
       case "w:p":
-        if (open && !selfClosing) { paragraph = ""; paragraphStyle = null; }
+        if (open && !selfClosing) { paragraph = ""; paragraphStyles.push(null); }
         else if (!open) {
+          paragraphStyles.pop();
           if (tableDepth) cell += (cell && paragraph.trim() ? " " : "") + paragraph.trim();
           else { emitParagraph(paragraph); endSection(); }
           paragraph = "";
