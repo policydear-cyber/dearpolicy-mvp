@@ -17,8 +17,9 @@ import { OWN_FIGURE_CHECKS, amountOnlyInContext, figureContextWords, personOnlyI
 import { statedCurrencyCode } from "@/lib/policies/benefit-rows";
 import { ANY_MONEY_FIGURE, ISO_CODES, MONEY_SIGN, anyMoneyFigures } from "@/lib/format/currency";
 import { printedDay } from "./dates";
+import { eachPersonLine, noOneLeftOut } from "./each-person-line";
 import { childColumn, childLimitIn, printedLife, withoutChildLimit, type ChildLimit, type PrintedLife, childLimitNotes, childShareAllowed } from "./child-limit";
-import { ageStep, mayChangeStep, type AgeStep } from "@/lib/documents/age-step";
+import { ageStep, mayChangeStep, takesStepBack, type AgeStep } from "@/lib/documents/age-step";
 import { fallingSum, saysStartingSum } from "@/lib/documents/falling-sum";
 import { RIDER_NAME, printsNotionalSum } from "@/lib/documents/notional-sum";
 import { namesWaiverRider } from "@/lib/documents/waiver-rider";
@@ -297,6 +298,9 @@ export type CheckedBenefit = ReadBenefit & { source: Source; currency: string | 
    * perPersonRow: a row whose own line or the next prints another figure, such as an age or a child's rate, is not every
    * named insured's). Unset when the quote was not placed on its page. */
   rowText?: string; nextLine?: string; prevLine?: string;
+  /** Its own whole line says the figure is each insured person's, and no other line of the document may leave one of them out
+   * (each-person-line.ts). */
+  eachPersonOwnLine?: true;
   /** A child's share printed in the row's own amount cell ("100% of the Sum Insured. For an insured child under 18,
    * limited to 25% of the Sum Insured.", lib/benefit-table/child-limit.ts): the row's own share is for everyone else, and
    * this one only for a person the schedule's own line proves is that child (assemble.ts baseFigure). Set only when the
@@ -2063,7 +2067,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   const household = asHousehold(doc);
   const pageText = (n: number) => doc.pages.find((p) => p.page === n)?.text ?? "";
   // The page's own step, or the only one a one-product document prints on another page.
-  const steps = doc.pages.map((p) => ({ page: p.page, step: ageStep(p.text) })).filter((x) => x.step);
+  const steps = doc.pages.map((p) => ({ page: p.page, step: ageStep(p.text) })).filter((x) => x.step && !doc.pages.some((o) => o.page !== x.page && takesStepBack(o.text)));
   const oneProduct = new Set(((raw as { covers?: { product?: unknown }[] } | null)?.covers ?? []).map((c) => squashed(str(c?.product) ?? ""))).size === 1;
   const stepFor = (n: number): AgeStep | null => steps.find((x) => x.page === n)?.step ?? (steps.length === 1 && oneProduct && !mayChangeStep(pageText(n)) ? steps[0].step : null);
   const documentLapse = printedPolicyLapse(doc.pages.map((p) => ({ page: p.page, text: p.text ?? "" })));
@@ -2775,6 +2779,8 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   out.benefits = byYearOnly(out.benefits);
   out.benefits = foldChildColumns(out.benefits, out.dropped);
   Object.assign(out, lifeNotesOf(doc.pages, { ...out, kind: o.notesKind ?? out.kind, insurer: str(d.insurer) }));
+  for (const b of out.benefits) if (b.forWhom === "each_named_insured" && eachPersonLine(b.rowText ?? b.source.excerpt, b.benefit)
+    && noOneLeftOut(doc.pages, b.rowText ?? b.source.excerpt, [...out.namedPeople, ...out.covers.map((c) => c.person)])) b.eachPersonOwnLine = true;
   return out;
 }
 
