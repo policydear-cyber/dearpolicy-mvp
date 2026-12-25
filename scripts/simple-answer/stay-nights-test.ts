@@ -71,7 +71,7 @@ test("N3 a benefit printed by the night is not asked about in days, and not work
 test("N4 a lump sum is not a stay benefit: no question", () => assert.deepEqual(ask("Accidental death\tS$100,000", [NIGHTS]).questions, []));
 test("N5 the model's own question is kept when no nights were given", () =>
   assert.deepEqual(ask(DAILY, ["How much is my hospital cash?"], { question: "How many days was the stay?" }).questions.length, 1));
-for (const [k, [q, want]] of ([["I was in hospital for 5 nights after a fall.", 5], ["What about a 4-night stay?", 4], ["I stayed 4 nights in hospital", 4], ["hospitalised two nights", 2],
+for (const [k, [q, want]] of ([["I was in hospital for 5 nights after a fall.", 5], ["What about a 4-night hospital stay?", 4], ["I stayed 4 nights in hospital", 4], ["hospitalised two nights", 2],
   ["admitted last night for 3 days", null], ["3 nights ago I was admitted", null], ["in hospital for 2 nights, 3 days in all", null], ["I was in hospital for 5 days", null], ["We booked a hotel for 5 nights", null], ["", null]] as [string, number | null][]).entries())
   test(`S${k + 1} nights read from "${q}"`, () => assert.equal(stayNightsSaid([q]), want));
 

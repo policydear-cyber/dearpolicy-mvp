@@ -2091,13 +2091,66 @@ const FILLER = String.raw`(?:\s+(?!(?:for|about|around|within|after|before|by|un
 const stayPatterns = (n: string) => [new RegExp(String.raw`\b${STAY_WORDS}\b${FILLER}(?:\s+(?:for|about|around)\s+${n}\s*days?\b(?!\s+ago\b)|\s+${n}\s*days?\b${NOT_LENGTH})`, "gi"),
   new RegExp(String.raw`\b${n}[\s-]*days?\s+(?:in\s+(?:the\s+)?hospital|hospital\s+stay|stay)\b`, "gi"), new RegExp(String.raw`\b${n}-day\s+(?:hospital\s+)?stay\b`, "gi"),
   new RegExp(String.raw`\bhospital\s+cash\b[^.?!]{0,40}?\bfor\s+(?:a\s+)?${n}[\s-]*days?\b`, "gi")];
+/** Whether a length of stay the patterns found is a stay in hospital. "In hospital for 5 days", "admitted for 5 days" and
+ * "a 5-day hospital stay" say so themselves (a plan's name, "hospital cash", is not the stay's own word). A bare "stayed 5
+ * days" or "a 5-day stay" is a hospital stay only when its sentence says no other place and no trip for the stay, and the
+ * conversation names a hospital: "My trip was
+ * a 5-day stay in Bali. What does my hospital cash pay per day?", "I stayed home for 5 days with flu" and "My mother
+ * stayed 5 days with us" were each worked out as a 5-day hospital stay (chat loop probe, 24 Dec). */
+const HOSPITAL_SAID = /\b(?:hospitals?|hospitali[sz]\w*|warded|wards?|admitted|in-?patient)\b/i;
+const HOSPITAL_PRODUCT = /\bhospital(?:i[sz]ation)?\s+(?:cash|income|allowance|benefits?|plans?|cover|insurance|polic(?:y|ies)|riders?)\b/gi;
+const STAY_ELSEWHERE = /\bstay(?:ed|ing|s)?\s+(?:(?:for\s+)?(?:about\s+|around\s+)?[\w-]+\s+days?\s+)?(?:home\b|(?:at|with|in|on|near|over)\s+(?!(?:the\s+|a\s+)?(?:hospital|ward)\b))/i;
+const elsewhere = (q: string, at: number) => { const sentence = sentenceAt(q, at).text; return STAY_ELSEWHERE.test(sentence) || TRIP_SAID.test(sentence); };
+const TRIP_SAID = /\b(?:trips?|holidays?|vacations?|hotels?|resorts?|cruises?|tours?|visit(?:s|ed|ing)?|quarantine|chalets?|villas?|airbnb)\b/i;
+/** The sentence of a message that holds a position, and the part of it before that position. */
+function sentenceAt(q: string, at: number): { text: string; before: string } {
+  const from = Math.max(0, ...[...q.slice(0, at).matchAll(/[.?!]\s+|\n/g)].map((m) => m.index! + m[0].length));
+  const end = q.slice(at).search(/[.?!](?:\s|$)|\n/);
+  return { text: q.slice(from, end < 0 ? q.length : at + end), before: q.slice(from, at) };
+}
+function hospitalStay(q: string, m: RegExpMatchArray, conversation: string[]): boolean {
+  if (HOSPITAL_SAID.test(m[0].replace(HOSPITAL_PRODUCT, " "))) return true;
+  if (elsewhere(q, m.index!)) return false;
+  // "Hospital cash for 25 days" asks what the benefit pays for that long a stay. "What about a 4-day stay?" after "I was
+  // in hospital for 5 days": the conversation has named the hospital.
+  return HOSPITAL_SAID.test(q) || conversation.some((c) => HOSPITAL_SAID.test(c));
+}
+/** Whether every place the conversation's latest stay of this length is said gives it as another person's than the
+ * card's: "My son was in hospital for 5 days. What is my hospital cash?" is the son's stay, never worked out on the
+ * asker's own card. The person is the one named before the stay in its sentence, by a family word ("my son", "our
+ * helper") or by another member's name; the card's own name there, or a family word that fits the card's person as the
+ * household set them, keeps the stay. A stay with no person before it is the asker's or the turn's, as before. */
+const RELATIVE_SAID = /\b(?:my|our)\s+(?:(?:elder|younger|eldest|youngest|older|oldest|little|late|domestic|dear|first|second|third)\s+)?(son|daughter|child|kid|baby|boy|girl|wife|husband|spouse|partner|mother|mum|mom|mummy|father|dad|daddy|parent|brother|sister|sibling|helper|maid|friend|grand(?:mother|father|ma|pa|son|daughter|child)|aunt|uncle|cousin|niece|nephew|(?:mother|father|son|daughter|brother|sister)-in-law|boss|colleague|tenant)\b/gi;
+const RELATIVE_FITS: Record<string, RegExp> = { child: /^(?:son|daughter|child|kid|baby|boy|girl)$/i, son: /^(?:son|child|kid|baby|boy)$/i, daughter: /^(?:daughter|child|kid|baby|girl)$/i, spouse: /^(?:wife|husband|spouse|partner)$/i,
+  wife: /^(?:wife|spouse|partner)$/i, husband: /^(?:husband|spouse|partner)$/i, parent: /^(?:mother|mum|mom|mummy|father|dad|daddy|parent)$/i, mother: /^(?:mother|mum|mom|mummy|parent)$/i, father: /^(?:father|dad|daddy|parent)$/i,
+  sibling: /^(?:brother|sister|sibling)$/i, helper: /^(?:helper|maid)$/i };
+function stayOfAnother(asked: string[], days: number, person: string | null, household: Household): boolean {
+  const n = String.raw`(\d{1,3}|${Object.keys(NUMBER_WORDS).join("|")})`;
+  const value = (m: RegExpMatchArray) => { const v = m[1] ?? m[2]; return /^\d+$/.test(v) ? Number(v) : NUMBER_WORDS[v.toLowerCase()]; };
+  const first = (name: string) => name.trim().split(/\s+/)[0] ?? "";
+  const named = (text: string, name: string) => !!first(name) && new RegExp(String.raw`\b${first(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\b`, "i").test(text);
+  const own = household.members.find((m) => m.name === person);
+  for (const q of asked) {
+    const said = stayPatterns(n).flatMap((re) => [...q.matchAll(re)]).filter((m) => hospitalStay(q, m, asked) && value(m) === days);
+    if (!said.length) continue;
+    return said.every((m) => {
+      const { before } = sentenceAt(q, m.index!);
+      if (own && named(before, own.name)) return false;
+      const relatives = [...before.matchAll(RELATIVE_SAID)].map((r) => r[1]);
+      const others = household.members.filter((o) => o.name !== person && named(before, o.name));
+      if (!relatives.length && !others.length) return false;
+      return !relatives.some((r) => RELATIVE_FITS[(own?.relationship ?? "").toLowerCase()]?.test(r));
+    });
+  }
+  return false;
+}
 /** The one length of stay the household's latest message describing a stay gives, or null: what a daily card is worked out
  * for when the model gave none (overnight run 23 Oct, N145). */
-export function stayDaysSaid(asked: string[]): number | null {
+export function stayDaysSaid(asked: string[], conversation: string[] = asked): number | null {
   const n = String.raw`(\d{1,3}|${Object.keys(NUMBER_WORDS).join("|")})`;
   for (const q of asked) {
     const value = (m: RegExpMatchArray) => { const v = m[1] ?? m[2]; return /^\d+$/.test(v) ? Number(v) : NUMBER_WORDS[v.toLowerCase()]; };
-    const found = new Set(stayPatterns(n).flatMap((re) => [...q.matchAll(re)].map(value)));
+    const found = new Set(stayPatterns(n).flatMap((re) => [...q.matchAll(re)].filter((m) => hospitalStay(q, m, conversation)).map(value)));
     // "In ICU for 3 days and then in the general ward for 7 days", "2 days in ICU and 5 days in the ward": another length makes
     // the stay unclear (TE pr113 S3, R5). A claim window ("within 30 days") or a day said by when ("3 days ago") is not one.
     // Nor is "30 days to claim" or "a 90 days waiting period" (TE pr113 H1).
@@ -2113,8 +2166,8 @@ const nightsAsDays = (q: string) => q.replace(/\bnight(s?)\b/gi, (_m, s: string)
  * (chat loop probe, 24 Dec), so the household is asked for the days instead (NIGHTS_QUESTION). */
 export function stayNightsSaid(asked: string[]): number | null {
   const q = asked[0] ?? "";
-  if (!/\bnights?\b/i.test(q) || stayDaysSaid([q]) != null) return null;
-  return stayDaysSaid([nightsAsDays(q)]);
+  if (!/\bnights?\b/i.test(q) || stayDaysSaid([q], asked) != null) return null;
+  return stayDaysSaid([nightsAsDays(q)], asked.map(nightsAsDays));
 }
 export const NIGHTS_QUESTION = "How many days was the stay, as the hospital counts them? This benefit is paid by the day, and you gave nights.";
 function stayDaysWritten(asked: string[], days: number): boolean {
@@ -2123,11 +2176,11 @@ function stayDaysWritten(asked: string[], days: number): boolean {
   // Once the conversation is about a hospital stay, a later "and if it was 50 days?" or "3 days so far" gives its length
   // (stress run 23 Oct, S050, S088).
   // A turn that names a day rule ("claim within 30 days", "a 90 days waiting period") gives no bare count (TE T2).
-  const bare = asked.some((q) => new RegExp(String.raw`\b${STAY_WORDS}\b`, "i").test(q))
+  const bare = asked.some((q) => [...q.matchAll(new RegExp(String.raw`\b${STAY_WORDS}\b`, "gi"))].some((m) => hospitalStay(q, m, asked)))
     ? new RegExp(String.raw`\b${n}[\s-]*days?\b(?!\s*(?:'s\s+)?(?:waiting|period|ago|since|notice|of\s+(?:cover|the\s+policy)|to\s+(?:claim|notify|tell|inform)))`, "gi") : null;
   const ruleTurn = /\b(?:within|claim\w*|notif\w*|waiting|period|deadline|submit\w*)\b/i;
-  const said = (q: string, re: RegExp) => [...q.matchAll(re)].some((m) => { const v = m[1] ?? m[2]; return (/^\d+$/.test(v) ? Number(v) : NUMBER_WORDS[v.toLowerCase()]) === days; });
-  return asked.some((q) => res.some((re) => said(q, re)) || (bare != null && !ruleTurn.test(q) && said(q, bare)));
+  const said = (q: string, re: RegExp, stay: boolean) => [...q.matchAll(re)].some((m) => { const v = m[1] ?? m[2]; return (stay ? hospitalStay(q, m, asked) : !elsewhere(q, m.index!)) && (/^\d+$/.test(v) ? Number(v) : NUMBER_WORDS[v.toLowerCase()]) === days; });
+  return asked.some((q) => res.some((re) => said(q, re, true)) || (bare != null && !ruleTurn.test(q) && said(q, bare, false)));
 }
 /** "An 8-day", "an 11-day", "an 18-day", otherwise "A 12-day" (TE T4). */
 const aDay = (n: number) => `${n === 11 || n === 18 || String(n).startsWith("8") ? "An" : "A"} ${n}`;
@@ -2662,8 +2715,8 @@ export function readStayRule(pageText: string, offset: number, excerpt: string, 
 function stayPays(st: ModelStatement, found: Found, household: Household, amount: NonNullable<Checked["amount"]>, asked: string[]): Stay | null {
   // With none given, only the stay the latest message describes: never one from an earlier turn ("what's the daily amount
   // again" after "hospitalised for 15 days").
-  const stay = st.perDay?.stayDays ?? stayDaysSaid(asked.slice(0, 1));
-  if (!stay || !Number.isInteger(stay) || stay < 1 || stay > 366 || !stayDaysWritten(asked, stay)) return null;
+  const stay = st.perDay?.stayDays ?? stayDaysSaid(asked.slice(0, 1), asked);
+  if (!stay || !Number.isInteger(stay) || stay < 1 || stay > 366 || !stayDaysWritten(asked, stay) || stayOfAnother(asked, stay, st.person ?? null, household)) return null;
   const page = household.documents[found.docIndex].pages.find((p) => p.page === found.page)!;
   const r = readStayRule(page.text, found.offset, found.excerpt, amount.value, household.members.map((m) => m.name), documentOwnWords(household.documents[found.docIndex]));
   if (!r) return null;

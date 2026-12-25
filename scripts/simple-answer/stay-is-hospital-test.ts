@@ -1,0 +1,87 @@
+/** Scripted tests: a length of stay is worked out on a daily hospital benefit only when it is a stay in hospital, and
+ * the stay of the card's own person. "My trip was a 5-day stay in Bali. What does my hospital cash pay per day?", "I stayed
+ * home for 5 days with flu" and "My mother stayed 5 days with us" were each worked out as five days in hospital (S$750),
+ * and "My son was in hospital for 5 days. What is my hospital cash?" put the son's stay on the asker's own card (chat loop
+ * probe, 24 Dec). Stays said in the usual ways are worked out as before. Made-up insurers, people and documents. No
+ * model, database or network.
+ *   npm run -s simple:stay-is-hospital-test */
+import assert from "node:assert/strict";
+import type { Household } from "@/lib/simple-chat/library";
+import { NIGHTS_QUESTION, readModelAnswer, stayDaysSaid, verifyAnswer } from "@/lib/simple-chat/verify";
+
+for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|PINECONE/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
+
+let passed = 0;
+const failures: string[] = [];
+function test(name: string, fn: () => void) {
+  try { fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
+}
+type Card = { text: string; amount?: { text: string } | null };
+type Member = { name: string; relationship: string };
+const MIRA: Member = { name: "Mira Castell", relationship: "self" }, LEO: Member = { name: "Leo Castell", relationship: "child" }, OTTO: Member = { name: "Otto Castell", relationship: "spouse" };
+function ask(written: string[], o: { stayDays?: number | null; person?: Member; members?: Member[] } = {}) {
+  const person = o.person ?? MIRA, members = o.members ?? [MIRA];
+  const row = "Hospital cash\tS$150 per day in hospital, from the first day, up to 30 days per accident";
+  const doc = { policyId: "p", name: "p.pdf", insurer: "Juniper Mutual Assurance", productName: "Hospital Cash Plan", policyNumber: null, documentType: null, documentRole: "personal_schedule",
+    effectiveDate: null, expiryDate: null, uploadedAt: "2026-12-01", uploadedFor: person.name, linkedPeople: [person.name], supersededAt: null, processingStatus: "ready",
+    pages: [{ page: 1, text: ["Juniper Mutual Assurance", "HOSPITAL CASH PLAN - SCHEDULE", `Insured: ${person.name}`, "Benefit\tWhat we pay", row].join("\n") }] };
+  const house = { accountId: "61616161-6161-4616-8616-616161616161", currency: "SGD", members, documents: [doc] } as unknown as Household;
+  const raw = { bottomLine: "Here is what the schedule prints.", nextSteps: [], question: null, statements: [{ kind: "amount", text: "Daily cash.", person: person.name, document: "D1", quote: row, amount: "S$150",
+    percentOf: null, conditions: [], alternativeGroup: null, perDay: o.stayDays ? { stayDays: o.stayDays } : null, ofBill: null }] };
+  const { answer } = verifyAnswer(house, readModelAnswer(raw)!, written);
+  return { cards: ((answer.statements ?? []) as Card[]).filter((s) => s.amount).map((s) => s.amount!.text), questions: ((answer as { questions?: { text: string }[] }).questions ?? []).map((q) => q.text), all: JSON.stringify(answer) };
+}
+const rateOnly = (r: ReturnType<typeof ask>) => { assert.deepEqual(r.cards, ["S$150"], r.all); assert.ok(!/-day stay/.test(r.all), r.all); };
+const worked = (r: ReturnType<typeof ask>, total: string, days: number) => { assert.deepEqual(r.cards, ["S$150", total], r.all); assert.ok(new RegExp(`${days}-day stay`).test(r.all), r.all); };
+
+// Not a stay in hospital: the rate is shown and nothing is worked out, whether or not the model gave a length.
+const ELSEWHERE = [
+  "My trip was a 5-day stay in Bali. What does my hospital cash pay per day?",
+  "We had a 5-day stay in Bali. What does my hospital cash pay per day?",
+  "I had 5 days stay at a resort, then fell ill. What is my hospital cash?",
+  "My mother stayed 5 days with us. What is my hospital cash per day?",
+  "I stayed home for 5 days with flu. What is my hospital cash?",
+  "I stayed 5 days at the hotel during quarantine. What is my hospital cash?",
+  "I stayed home for 5 days after I left the hospital. What is my hospital cash?",
+  "Our holiday was a 5-day stay and I saw a hospital doctor once. What is my hospital cash?",
+  "What does my hospital cash pay for a 5-day stay in Phuket?",
+];
+for (const q of ELSEWHERE) for (const stayDays of [5, null]) test(`not in hospital (${stayDays ? "length given by the model" : "no length given"}): ${q}`, () => rateOnly(ask([q], { stayDays })));
+test("a stay elsewhere stays out when the conversation named the hospital earlier", () => rateOnly(ask(["Then I stayed 5 days at my sister's home.", "I was in hospital last month."], { stayDays: 5 })));
+
+// Another person's stay is never worked out on this person's card.
+test("a son's stay is not worked out on the asker's own card", () => rateOnly(ask(["My son was in hospital for 5 days. What is my hospital cash?"], { stayDays: 5 })));
+test("the same with no length from the model", () => rateOnly(ask(["My son was admitted for 5 days. What is my hospital cash?"])));
+test("another member's stay, by name, is not worked out on this card", () => rateOnly(ask(["Leo was in hospital for 5 days. How much do I get?"], { stayDays: 5, members: [MIRA, LEO] })));
+test("a relative who is not in the household: not worked out on a child's card either", () => rateOnly(ask(["My mother was in hospital for 5 days."], { stayDays: 5, person: LEO, members: [MIRA, LEO] })));
+test("the son's stay is worked out on the son's own card", () => worked(ask(["My son was in hospital for 5 days. How much does his plan pay?"], { stayDays: 5, person: LEO, members: [MIRA, LEO] }), "S$750", 5));
+test("a member's stay, by name, is worked out on that member's card", () => worked(ask(["Leo was in hospital for 5 days. How much does his plan pay?"], { stayDays: 5, person: LEO, members: [MIRA, LEO] }), "S$750", 5));
+test("a husband's stay is worked out on the spouse's card", () => worked(ask(["My husband was admitted for 6 days."], { stayDays: 6, person: OTTO, members: [MIRA, OTTO] }), "S$900", 6));
+test("the asker named with the stay keeps it", () => worked(ask(["My son visited while Mira was in hospital for 5 days."], { stayDays: 5, members: [MIRA, LEO] }), "S$750", 5));
+test("a relative named after the stay does not take it", () => worked(ask(["I was in hospital for 5 days and my wife looked after me."], { stayDays: 5 }), "S$750", 5));
+
+// Stays in hospital, said the usual ways: worked out as before.
+const USUAL: [string[], number, string][] = [
+  [["I was in hospital for 5 days. How much do I get?"], 5, "S$750"], [["I was warded for 10 days in total"], 10, "S$1,500"], [["Admitted for 5 days at Mount Hope"], 5, "S$750"],
+  [["5 days hospital stay, how much can I claim?"], 5, "S$750"], [["What if I stay 5 days in hospital?"], 5, "S$750"], [["If I'm hospitalised for 5 days how much?"], 5, "S$750"], [["5-day stay in hospital"], 5, "S$750"],
+  [["I stayed in the hospital for 5 days"], 5, "S$750"], [["I stayed 5 days when I was warded in March."], 5, "S$750"], [["I had a 5-day stay at the hospital."], 5, "S$750"],
+  [["What about a 6-day stay?", "I was in hospital for 4 days. How much do I get?"], 6, "S$900"], [["And if I stayed 6 days?", "I was in hospital for 4 days. How much do I get?"], 6, "S$900"],
+  [["Sorry, it was 6 days, not 4", "I was in hospital for 4 days. How much do I get?"], 6, "S$900"], [["6 days", "I was hospitalised. How much is my hospital cash?"], 6, "S$900"],
+  [["What does my hospital cash pay for a 5-day stay?", "I was in hospital last month."], 5, "S$750"],
+];
+for (const [written, days, total] of USUAL) test(`in hospital: ${written[0]}`, () => worked(ask(written, { stayDays: days }), total, days));
+test("with no length from the model, the latest message's hospital stay is used", () => worked(ask(["I was in hospital for 5 days. How much do I get?"]), "S$750", 5));
+test("with no length from the model, a stay elsewhere in the latest message is not", () => rateOnly(ask(["We had a 5-day stay in Bali. What is my hospital cash?", "I was in hospital last month."])));
+
+test("a stay in hospital during a trip is still a hospital stay", () => worked(ask(["I was hospitalised for 5 days during my holiday in Bali. How much do I get?"], { stayDays: 5 }), "S$750", 5));
+test("with no length from the model, a follow-up about another length of stay is worked out", () => worked(ask(["What about a 6-day stay?", "I was in hospital for 4 days. How much do I get?"]), "S$900", 6));
+test("a bare count of days after a stay elsewhere is not a hospital stay", () => rateOnly(ask(["5 days", "I stayed at a hotel in Bali. What does it pay per day?"], { stayDays: 5 })));
+test("a follow-up in nights about a stay asks for the days", () => assert.deepEqual(ask(["What about a 4-night stay?", "I was in hospital for 5 days. How much do I get?"]).questions, [NIGHTS_QUESTION]));
+test("read alone: a stay on a trip gives no length", () => assert.equal(stayDaysSaid(["My trip was a 5-day stay in Bali."]), null));
+test("read alone: a bare stay with no hospital in the conversation gives no length", () => assert.equal(stayDaysSaid(["What about a 6-day stay?"]), null));
+test("read alone: the same once the conversation named the hospital", () => assert.equal(stayDaysSaid(["What about a 6-day stay?"], ["What about a 6-day stay?", "I was in hospital for 4 days."]), 6));
+
+for (const f of failures) console.error(`FAIL ${f}`);
+console.log(`stay-is-hospital: ${passed} passed, ${failures.length} failed`);
+if (failures.length) process.exit(1);
