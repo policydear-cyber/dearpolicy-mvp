@@ -3074,7 +3074,7 @@ const BILL_QUESTION = /\b(?:how\s+much|what)\s+(?:does|do|will|would|can|could)\
 /** The only words a figure's own part of the sentence may hold for it to be the bill: a list of what else a sum might be
  * ("in premiums", "back from my claim", "estimated", "USD", "for Leo") never ended (Test engineer, PR 1434). Any other
  * word leaves the bill unclear: the limit is shown, with nothing said about a bill. */
-const BILL_WORDS_ONLY = /^(?:(?:i|we|me|us|my|our|his|her|their|the|an?|this|it|they(?!\s+say)|there|was|were|is|came|come|comes|to|at|for|of|from|by|with|on|in|after|when|if|and|so|hi|hello|suppose|say|says|said|assume|assuming|about|around|roughly|just|only|total|all|altogether|today|yesterday|last\s+(?:week|night|month)|this\s+(?:week|morning)|went|go|got\s+(?:billed|charged)|(?:had|have|got|received)\s+(?:an?|the|my)\s+(?:(?:a\s*&\s*e|emergency|er|gp|clinic|doctor(?:['’]s)?|specialist|dental|physio(?:therapy)?|x-?ray|surgery|hospital|final)\s+)*(?:bill|invoice|receipt|visit|appointment|consultation|treatment|operation|scan)|a\s*&\s*e|emergency|department|room|gp|general\s+practitioner|doctor(?:['’]s)?|clinic|polyclinic|specialist|dental|dentist|physio(?:therapy|therapist)?|x-?ray|lab|scan|treatment|surgery|operation|visit|trip|appointment|consultation|hospital|bill|billed|charged?|charges|costs?|invoiced?|receipt|fees?|paid|spent|dollars?|sgd|er|final|exactly|amounted|comes|including\s+gst|on\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?![\w'’-])[\s,.:;!?()-]*)*$/i;
+const BILL_WORDS_ONLY = /^(?:(?:i|we|me|us|myself|my|our|his|her|their|the|an?|this|it|they(?!\s+say)|there|was|were|is|came|come|comes|to|at|for|of|from|by|with|on|in|after|when|if|and|so|hi|hello|suppose|say|says|said|assume|assuming|about|around|roughly|just|only|total|all|altogether|today|yesterday|last\s+(?:week|night|month)|this\s+(?:week|morning)|went|go|got\s+(?:billed|charged)|(?:had|have|got|received)\s+(?:an?|the|my)\s+(?:(?:a\s*&\s*e|emergency|er|gp|clinic|doctor(?:['’]s)?|specialist|dental|physio(?:therapy)?|x-?ray|surgery|hospital|final)\s+)*(?:bill|invoice|receipt|visit|appointment|consultation|treatment|operation|scan)|a\s*&\s*e|emergency|department|room|gp|general\s+practitioner|doctor(?:['’]s)?|clinic|polyclinic|specialist|dental|dentist|physio(?:therapy|therapist)?|x-?ray|lab|scan|treatment|surgery|operation|visit|trip|appointment|consultation|hospital|bill|billed|charged?|charges|costs?|invoiced?|receipt|fees?|paid|spent|dollars?|sgd|er|final|exactly|amounted|comes|including\s+gst|on\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?![\w'’-])[\s,.:;!?()-]*)*$/i;
 /** Words that take back something said before; "bill", "mine", "Leo's" or a figure beside them says it is the bill. */
 const TAKES_BACK = /\b(?:no|nope|not|sorry|wrong|meant|actually|wait|ignore|forget|disregard|scrap|misread|mistyped|mistake|double|half|instead|correction|oops)\b/i;
 const BILL_TAKEN_BACK = /\bbills?\b|\bmine\b|\b(?:double|half)\s+(?:that|it)\b|\bdollars?\b|\b(?!(?:it|that|what|let|here|there|he|she|who)['’]s)[a-z]+['’]s\b|\b(?:was|were|is)\s+for\b|\d/i;
@@ -3105,17 +3105,28 @@ function saysAnothers(q: string, person: string | null, household: Household): b
     return others.includes(w) || new RegExp(String.raw`^${KIN}$`, "i").test(w) || (!!m[2] && /^[A-Z]/.test(m[1]));
   });
 }
-const CARE_SAID = /\b(?:a\s*&\s*e|er|emergency|hospital|clinic|polyclinic|doctor|gp|specialist|dentist|dental|physio\w*|x-?ray|scan|surgery|operation|treatment|bill|visit|fell|fall|sick|ill|unwell|hurt|injur\w*|fever|broke\w*|cut|burn\w*|sprain\w*|fractur\w*|warded|admitted|accident|ambulance|stitches|appointment|check-?up)\b/i;
-/** Whether a message speaks of a person as the patient: by first name or a word for a relative that fits them, in a part of
- * a sentence that names care, an illness or an injury, or after "for". "I took Leo to school" and "Leo's teacher called me"
- * do not (Test engineer, PR 1434: each put the asker's own bill on Leo's card). */
-function speaksOf(text: string, person: string | null, rel: string | undefined): boolean {
-  const first = ((person ?? "").trim().split(/\s+/)[0] ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), fits = RELATIVE_FITS[(rel ?? "").toLowerCase()];
-  const patient = (at: number, word: string, said: string) => /\b(?:for|about)\s+$/i.test(said.slice(0, at)) && !/^['’]s\s/.test(said.slice(at + word.length))
-    || (CARE_SAID.test(said) && !(/^['’]s\s+(?!(?:[\w&-]+\s+){0,3}(?:bill|visit|treatment|appointment|fever|fall|accident|injury|surgery|operation|stitches)\b)/i.test(said.slice(at + word.length))));
-  return text.split(/[.!?;,\n]+|\bthen\b|\bbut\b|\bwhile\b/i).some((said) => (!!first && [...said.matchAll(new RegExp(String.raw`\b${first}\b`, "gi"))].some((r) => patient(r.index!, r[0], said)))
-    || [...said.matchAll(RELATIVE_SAID)].some((r) => fits?.test(r[1]) && patient(r.index!, r[0], said)));
+/** Words for care, an illness or an injury: what makes "Leo was ..." or "Leo had ..." say that Leo was the patient. */
+const CARE_SAID = /\b(?:a\s*&\s*e|er|emergency|hospital|clinic|polyclinic|doctor|gp|specialist|dentist|dental|physio\w*|x-?ray|scan|surgery|operation|treatment|sick|ill|unwell|injur\w*|fever|temperature|flu|cough\w*|rash|asthma|attack|seizure|allerg\w*|pain|infection|vomit\w*|diarrh\w*|warded|admitted|accident|ambulance|stitches|appointment)\b/i;
+/** Whether a message says one of the people a pattern names was the patient: taken to care, hurt, ill, seen by a doctor, or
+ * with a bill or a visit of their own. A name said in passing ("I took Leo to school", "Leo's teacher called me", "Leo
+ * drove me to A&E", "Is Leo covered for dental?") does not (Test engineer, PR 1434: each put the asker's own bill on Leo's
+ * card). `own` is a message with the bill in it; in another, a bill of theirs with its own figure is a different bill. */
+function patientIn(text: string, who: string, own: boolean): boolean {
+  const re = (source: string) => new RegExp(source, "i");
+  return text.split(/[.!?;,\n]+|\bthen\b|\bbut\b|\band\s+(?=(?:I|we)\b)/i).some((said) =>
+    (re(String.raw`\b(?:took|take|taking|rushed|brought|bring|bringing|carried|sent)\s+${who}\b(?!['’]s)`).test(said) && (CARE_SAID.test(said) || own))
+      && !/\b(?:school|class|work|home|park|airport)\b/i.test(said)
+    || re(String.raw`\bfor\s+${who}\b(?!['’]s\s+(?!(?:[\w&-]+\s+){0,3}(?:bill|visit|treatment)\b))`).test(said) && (own || CARE_SAID.test(said))
+    || (own || !/\$\s*\d|\d\s*(?:dollars?|sgd)\b/i.test(text)) && re(String.raw`\b${who}['’]s\s+(?:[\w&-]+\s+){0,3}(?:bill|visit|appointment|treatment|fever|fall|accident|injury|surgery|operation|stitches)\b`).test(said)
+    || !/\bme\b/i.test(said) && (re(String.raw`\b${who}\s+(?:\w+\s+){0,2}(?:fell|slipped|tripped|twisted|broke|cut|burn(?:t|ed)|sprained|fractured|swallowed|vomited|fainted|choked|hurt|injured)\b`).test(said)
+      || re(String.raw`\b${who}\s+(?:\w+\s+)?(?:had|has|got|was|is|went|needed|needs|felt)\b`).test(said) && CARE_SAID.test(said) && !/\b(?:covered|insured)\b/i.test(said)));
 }
+/** Whether a message says the one writing it was the patient: "I went to A&E", "I hurt my back", "Leo drove me to A&E". */
+const SELF_PATIENT = /\bmyself\b|\bI\s+(?:(?:just|also|then|only)\s+)?(?:fell|slipped|tripped|twisted|hurt|cut|burn(?:t|ed)|broke|sprained|fractured|fainted|was\s+(?:sick|ill|unwell|warded|admitted|hurt|injured|at\s+A\s*&\s*E)|felt\s+(?:sick|ill|unwell)|went\s+to\s+(?:the\s+)?(?:A\s*&\s*E|hospital|emergency|doctor|clinic|dentist)(?!\s+with\s+(?!a\b|an\b|the\b|severe\b)))\b|\b(?:drove|took|brought|rushed|sent)\s+me\b|\bwith\s+me\s+to\b|\bone\s+who\s+went\b/i;
+/** The same, with "I had", "I caught" and an illness or care in that part of the sentence ("I had chest pain"), or "my own". */
+const selfPatient = (text: string) => SELF_PATIENT.test(text) || text.split(/[.!?;,\n]+|\bthen\b|\bbut\b|\bafter\b/i).some((said) =>
+  /\bI\s+(?:(?:just|also|then|only|still)\s+)?(?:had|have|got|caught|felt|was|needed)\b(?!\s+(?:to\b|with\b))/i.test(said) && CARE_SAID.test(said) && !/\bbill(?:ed)?\b|\bvisit\b/i.test(said) || /\bmy\s+own\b/i.test(said) && CARE_SAID.test(said));
+const namePattern = (name: string) => (name.trim().split(/\s+/)[0] ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 type BillSaid = { q: string; value: number; currency: string; raw: string };
 function billGiven(bill: number, written: string[], rowLabel: string, person: string | null, household: Household): BillSaid | null {
   const said = latestBill(written, rowLabel, person, household);
@@ -3180,14 +3191,19 @@ function latestBill(written: string[], rowLabel: string, person: string | null, 
       if (/\b(?:his|her|their)\s+(?:[\w&-]+\s+){0,3}$/i.test(q.slice(start, at).replace(/\b(?:was|is|came\s+to|cost)\s*$/i, "")) && rel === "self") continue;
       // "My son went to A&E. The bill was $800." is the son's, unless the asker says "my bill"; and so is "The bill was
       // $800." when the message before it was about him.
-      // "I took Leo to school, then went to A&E myself. I paid $800" is the asker's bill, whoever else was named.
-      const mineSaid = MY_BILL.test(part) || (/\bI\b/.test(part) && /\bmyself\b/i.test(q.slice(0, end)));
-      // "My A&E bill" and "I paid $800" are the asker's. A member's own login sees no relationships and does not say which
-      // member asks, nor that they are on file at all, so "my" is nobody's there unless one person is on file. On anyone
-      // else's card the bill counts only where that person was spoken of as the patient ("My son went to A&E", then "I paid $800").
+      // Whose bill it is where it is not said: the patient's. "I went to A&E", "Leo drove me to A&E" and "my bill" say it was
+      // the asker; "Leo broke his arm", "I took my son to A&E" say it was him. A member's own login sees no relationships and
+      // does not say which member asks, nor that they are on file at all, so "my" is nobody's there unless one person is on file.
+      const upTo = q.slice(0, end), older = written.slice(turn + 1);
+      const mineSaid = MY_BILL.test(part) || selfPatient(upTo);
       const asker = rel === "self" || (!rel && household.members.length === 1);
+      const others = [...household.members.filter((m) => m.name !== person && namePattern(m.name)).map((m) => namePattern(m.name)), String.raw`(?:my|our)\s+(?:\w+\s+)?${KIN}`, "he", "she"];
+      const kinFits = Object.entries(RELATIVE_FITS).find(([k]) => k === (rel ?? "").toLowerCase())?.[1].source.replace(/^\^|\$$/g, "");
+      const theirs = `(?:${[...(namePattern(person ?? "") ? [namePattern(person ?? "")] : []), ...(kinFits ? [String.raw`(?:my|our)\s+(?:\w+\s+)?${kinFits}`] : [])].join("|") || "(?!)"})`;
+      const anyOther = `(?:${others.join("|")})`;
       if (!asker && mineSaid) continue;
-      if (!asker && /\b(?:I|me|we|us)\b/.test(part) && ![q.slice(0, end), ...written.slice(turn + 1)].some((t) => speaksOf(t, person, rel))) continue;
+      if (!asker && /\b(?:I|me|we|us)\b/.test(part) && !patientIn(upTo, theirs, true) && !older.some((t) => patientIn(t, theirs, false) && !selfPatient(t))) continue;
+      if (asker && !mineSaid && (patientIn(upTo, anyOther, true) || older.some((t) => patientIn(t, anyOther, false) && !selfPatient(t)))) continue;
       if (!mineSaid && anotherBefore(sentence.before && q.slice(0, from).trim() ? `${q.slice(0, from)} ${sentence.before.replace(/\bI\b/g, " ")}` : q.slice(0, at), person, household)) continue;
       if (!/\b(?:I|me|my|we|our)\b/i.test(q.slice(0, at))) {
         const about = written.slice(turn + 1).find((o) => /\b(?:I|me)\b/.test(o) || anotherBefore(o, person, household));

@@ -225,6 +225,62 @@ test("the one who went herself", () => billed(ask(PASSING[0], "800"), "$800", "a
 for (const w of [["I took Kofi to A&E. I paid $800."], ["I paid $800.", "Kofi fell at school."], ["I paid $800.", "Kofi's A&E visit was yesterday."], ["I paid $800.", "My son has a fever, we went to A&E."]])
   test(`the son was the patient: ${w.join(" << ")}`, () => { billed(ask(w, "800", "ae", "Kofi Osei"), "$800", "above"); });
 
+// ---- whose bill it is, where it is not said: the patient's. Never on the other person's card; on the patient's own card, or on
+// none where it stays unclear. Newest message first; K is the son's bill, M the asker's.
+const PATIENT: string[][] = [
+ ["K", "I took Kofi to the doctor at A&E and paid $800."],
+ ["K", "Kofi broke his arm. I paid $800 at A&E."],
+ ["K", "I paid $800 at A&E.", "Kofi was vomiting last night."],
+ ["K", "I paid $800 at A&E.", "Kofi had an asthma attack."],
+ ["K", "I paid $800 at A&E.", "What does Kofi's plan pay?", "He was at A&E yesterday."],
+ ["K", "I paid $800 at A&E for my son."],
+ ["K", "My son cut his hand. I paid $800 at A&E."],
+ ["K", "We rushed Kofi to A&E, I paid $800."],
+ ["K", "I paid $800.", "My son swallowed a coin and we went to A&E."],
+ ["K", "The A&E bill was $800.", "Kofi had a rash."],
+ ["M", "I fell while playing with Kofi. I paid $800 at A&E."],
+ ["M", "I paid $800 at A&E.", "Is Kofi covered for dental?"],
+ ["M", "I paid $800 at A&E.", "Does Kofi's plan cover a dentist?"],
+ ["M", "I paid $800 at A&E.", "Kofi's doctor called."],
+ ["M", "Kofi drove me to A&E. I paid $800."],
+ ["M", "Kofi came with me to A&E and I paid $800."],
+ ["M", "I paid $800 at A&E.", "Thanks. And Kofi's bill was $60."],
+ ["M", "I hurt my back carrying Kofi. I paid $800 at A&E."],
+ ["M", "I paid $800 at A&E, Kofi waited outside."],
+ ["M", "Kofi is fine, I am the one who went to A&E. I paid $800."],
+ ["M", "I went to A&E and paid $800.", "Kofi was sick last week."],
+ ["M", "I burnt myself. I paid $800 at A&E."],
+ ["K", "Kofi got hit by a ball so we went to A&E. I paid $800."],
+ ["K", "I had to take Kofi to A&E. It cost me $800."],
+ ["K", "I was with Kofi at A&E and paid $800."],
+ ["K", "I went to A&E with Kofi, he had a fever. I paid $800."],
+ ["K", "I paid $800 at A&E.", "Poor Kofi, he twisted his ankle."],
+ ["K", "My boy was running a temperature. I paid $800 at A&E."],
+ ["K", "Kofi needed stitches. The A&E charged me $800."],
+ ["K", "I paid $800 at A&E last night.", "My son has been coughing all week."],
+ ["K", "Took my son to A&E, paid $800."],
+ ["K", "I paid $800 when Kofi went to A&E."],
+ ["M", "My son took me to A&E. I paid $800."],
+ ["M", "I slipped at Kofi's school. I paid $800 at A&E."],
+ ["M", "I had chest pain. I paid $800 at A&E.", "Kofi had a fever in May."],
+ ["M", "I was at A&E for my own fever. I paid $800."],
+ ["M", "I left Kofi with Grandma and went to A&E. I paid $800."],
+ ["M", "I had a fever after Kofi was sick. I paid $800 at A&E."],
+ ["M", "I caught the flu from Kofi. I paid $800 at A&E."],
+ ["M", "I paid $800 at A&E for myself.", "Kofi broke his leg last year."],
+ ["M", "I paid $800 at A&E and Kofi is asking if I am covered."],
+ ["M", "After dropping Kofi at the clinic I paid $800 at A&E for my back."]
+];
+for (const [whose, ...w] of PATIENT) test(`${whose === "K" ? "the son's" : "the asker's"} bill: ${w.join(" << ")}`, () => limitOnly(ask(w, "800", "ae", whose === "K" ? "Mira Osei" : "Kofi Osei")));
+test("and most are on the patient's own card", () => {
+  const silent = PATIENT.filter(([whose, ...w]) => !/you gave/.test(ask(w, "800", "ae", whose === "K" ? "Kofi Osei" : "Mira Osei").text)).map(([, ...w]) => w.join(" << "));
+  assert.ok(silent.length <= 5, silent.join(" | "));
+});
+
+test("taken to school, not to care", () => limitOnly(ask(["I took Kofi to school. I paid $800 at A&E."], "800", "ae", "Kofi Osei")));
+for (const w of [["The A&E charged me $800.", "Kofi was sick last week. Then I fell."], ["I paid $800.", "Kofi was at A&E with me."], ["I paid $800 at A&E.", "Kofi is covered for A&E, right?"]])
+  test(`the asker's, on her card alone: ${w.join(" << ")}`, () => { billed(ask(w, "800"), "$800", "above"); limitOnly(ask(w, "800", "ae", "Kofi Osei")); });
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
