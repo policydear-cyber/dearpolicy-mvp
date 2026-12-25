@@ -39,5 +39,22 @@ check("P5 a sample, quotation, application, draft or cancelled paper is nobody's
   for (const [role, title] of [["personal_schedule", "Policy Schedule"], ["personal_schedule", "Policy Schedule\nApplication for Insurance Policy"], ["certificate", "Certificate of Insurance"], ["personal_schedule", "Policy Schedule - Voidable Clauses Included"], ["personal_schedule", "Policy Schedule\nSample Medical Clinic"], ["personal_schedule", "Policy Schedule\nCancellation: 30 days' notice"]])
     assert.equal(kind(role, title + OWN), role, title);
 });
+check("P6 what the paper says can undo the kind its title gives (Critic)", () => {
+  for (const line of ["We have paid S$2,000.00 to your bank account.", "S$2,000.00 has been credited to your account.", "We have refunded your premium of S$300.00.", "Your payment was not successful.", "Your premium payment failed.", "Claim number: C-1", "Your cash payout of S$5,000 was paid.", "Maturity benefit paid: S$45,000", "We are still waiting for your payment.", "Loan repayment received: S$500"])
+    assert.equal(kind("premium_receipt", "Payment Confirmation" + OWN + "\n" + line), null, line);
+  for (const line of ["We have received your payment of S$300.00.", "Paid to Harbour Life on 1 Dec 2026.", "Premiums are not refunded if you cancel.", "If your payment is not successful, we will tell you.", "We have sent you this receipt by email."]) assert.equal(kind("premium_receipt", "Payment Confirmation" + OWN + "\n" + line), "premium_receipt", line);
+  for (const line of ["We cannot renew your policy.", "Your policy will not be renewed."]) assert.equal(kind("renewal_statement", "Renewal Letter" + OWN + "\n" + line), null, line);
+  assert.equal(kind("renewal_statement", "Renewal Letter" + OWN + "\nIf you do nothing, your policy will not be renewed."), "renewal_statement");
+  for (const line of ["Our claims address is changing.", "We have updated our privacy policy.", "Your request is being processed."]) assert.equal(kind("endorsement", "Notice of Change" + OWN + "\n" + line), null, line);
+  assert.equal(kind("endorsement", "Notice of Change" + OWN + "\nYour address was updated."), "endorsement");
+});
+check("P7 a policy issued with its application in front is still that policy (Critic)", () => {
+  const pack = (role: string, ...pages: string[]) => plausibleRole(role as never, pages.join("\n"), pages.map((text, i) => ({ pageNumber: i + 1, text })) as never, [], ["Ada Lim"]);
+  for (const first of ["Application for Insurance Policy", "Policy Application", "Life Insurance Policy Proposal"]) assert.equal(pack("personal_schedule", first + OWN, "Policy Schedule" + OWN), "personal_schedule", first);
+  assert.equal(pack("certificate", "Request for Certificate" + OWN, "Certificate of Insurance" + OWN), "certificate");
+  for (const first of ["Sample Policy Schedule", "Policy Quotation", "Draft Policy", "Cancelled Policy"]) assert.equal(pack("personal_schedule", first + OWN, "Policy Schedule" + OWN), null, first);
+  assert.equal(pack("personal_schedule", "Policy Application" + OWN, "Proposed Policy Schedule" + OWN), null);
+  assert.equal(pack("personal_schedule", "Policy Application" + OWN, "Health questions"), null);
+});
 console.log(`other payment titles: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
