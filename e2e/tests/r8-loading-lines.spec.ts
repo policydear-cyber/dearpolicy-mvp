@@ -11,12 +11,17 @@ import { test, expect, type Page, type Route } from "@playwright/test";
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 const me = { notes: null, policy_count: 0, id: "m1", display_name: "Alex Tan", relationship: "self", date_of_birth: "1985-03-02", sex: "unspecified", preferred_name: "Alex" };
 
-async function mock(page: Page, slow: string, how: "slow" | "drop") {
+async function mock(page: Page, slow: string, how: "slow" | "drop" | 500 | 401) {
   let release: () => void = () => {};
   const held = new Promise<void>((r) => { release = r; });
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
-    if (p === slow) { if (how === "drop") return route.abort("internetdisconnected"); await held; }
+    if (p === slow) {
+      if (how === "drop") return route.abort("internetdisconnected");
+      if (how === 500) return json(route, { error: "Something went wrong" }, 500);
+      if (how === 401) return json(route, { error: "Not authenticated" }, 401);
+      await held;
+    }
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", userId: "u1", role: "owner" }] });
     if (p === "/api/family") return json(route, { family: [me], profile: { sexField: true } });
     if (p === "/api/usage") return json(route, { subscription: null, error: "not used here" }, 500);
@@ -60,3 +65,18 @@ test("Plan usage says it is loading, and the line goes once the answer is in", a
   await expect(loading).toHaveCount(0);
   await expect(page.getByText("Your plan couldn’t be loaded.")).toBeVisible();
 });
+
+for (const status of [500, 401] as const) {
+  test(`Family: a ${status} answer in place of the list is a failed load, never an empty family with a live Add form`, async ({ page }) => {
+    // Read as an empty list, a household with people on file saw nobody and was invited to add them all again (Critic, PR 1420).
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await mock(page, "/api/family", status);
+    await page.goto("/family");
+    await expect(page.getByTestId("family-load-failed")).toHaveText("Your family couldn’t be loaded. Refresh the page in a moment.");
+    await expect(page.getByTestId("family-loading")).toHaveCount(0);
+    await expect(page.getByTestId("family-start-note")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "+ Add person" })).toBeDisabled();
+    expect(errors).toEqual([]);
+  });
+}

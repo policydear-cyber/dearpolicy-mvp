@@ -89,8 +89,12 @@ export default function FamilyPage() {
   const [editing, setEditing] = useState<string | null>(null);
 
   async function refresh() {
-    const data = await fetch("/api/family").then((r) => r.json());
-    const members: Member[] = data.family ?? [];
+    const response = await fetch("/api/family");
+    const data = await response.json();
+    // An answer that is not the list (a server error, a sign-in that ended) is not an empty family: read as one, a
+    // household with people on file saw none and a live Add form, which invites adding everyone again (Critic, PR 1420).
+    if (!response.ok || !Array.isArray(data.family)) throw new Error("family list not loaded");
+    const members: Member[] = data.family;
     setFamily(members);
     setSexField(data.profile?.sexField === true);
     setListKnown(Array.isArray(data.family));
@@ -112,7 +116,7 @@ export default function FamilyPage() {
     const payload = await response.json();
     if (!response.ok) return setStatus(customerMessage(payload.error, "This family member couldn't be added. Try again in a moment."));
     const wasFirst = listKnown && family.length === 0;
-    setName(""); setDob(""); setPreferred(""); setSex(""); setRelationship(""); setNewTried(false); setStatusIsError(false); setStatus("Family member added."); setFirstAdded(wasFirst); await refresh();
+    setName(""); setDob(""); setPreferred(""); setSex(""); setRelationship(""); setNewTried(false); setStatusIsError(false); setStatus("Family member added."); setFirstAdded(wasFirst); await refresh().catch(() => {});
   }
 
   async function save(member: Member) {
@@ -130,7 +134,7 @@ export default function FamilyPage() {
     setStatusIsError(!response.ok);
     if (response.ok) { setEditing(null); setEditTried((t) => ({ ...t, [member.id]: false })); }
     setStatus(response.ok ? `Saved ${member.display_name}.` : (customerMessage(payload.error, "Your changes couldn't be saved. Try again in a moment.")));
-    if (response.ok) await refresh();
+    if (response.ok) await refresh().catch(() => {});
   }
 
   // A freshly-added or untouched profile has nothing to save -- showing an
@@ -156,7 +160,7 @@ export default function FamilyPage() {
     const payload = await response.json().catch(() => ({}));
     setStatusIsError(!response.ok);
     setStatus(response.ok ? `Removed ${member.display_name}.` : (customerMessage(payload.error, "This family member couldn't be removed. Try again in a moment.")));
-    if (response.ok) await refresh();
+    if (response.ok) await refresh().catch(() => {});
   }
 
   /** Which add-form fields are empty, by field id, in screen order. */
