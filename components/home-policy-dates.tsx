@@ -126,7 +126,7 @@ export function DateLine({ p, owner, role }: { p: PolicyDate; owner: boolean; ro
   // The insurer's own page says it ended or matured: quoted as printed, never the household's word (TE2 round 107 #2).
   // A cancelled policy's printed end date was never reached: only the letter is quoted (TE2 round 128).
   // So is a policy that prints no end date of its own (a maturity letter for it: TE2 on #1384 saw "Cover was until , as printed").
-  if (p.state === "ended" && (p.endedPrinted?.cancelled || !p.endsText)) return <p data-testid="home-date-ended-line">The insurer&rsquo;s letter says: &ldquo;{p.endedPrinted?.sentences.join(" ")}&rdquo; So it isn&rsquo;t shown as current cover.</p>;
+  if (p.state === "ended" && (p.endedPrinted?.cancelled || p.endedPrinted?.early || !p.endsText)) return <p data-testid="home-date-ended-line">The insurer&rsquo;s letter says: &ldquo;{p.endedPrinted?.sentences.join(" ")}&rdquo; So it isn&rsquo;t shown as current cover.</p>;
   if (p.state === "ended") return <p data-testid="home-date-ended-line">Cover was until <b>{p.endsText}</b>, as printed. The insurer&rsquo;s letter says: &ldquo;{p.endedPrinted?.sentences.join(" ")}&rdquo; So it isn&rsquo;t shown as current cover.</p>;
   if (p.state === "not_renewed") return <p>{owner ? <>You said you didn&rsquo;t renew it.</> : <>The household said it wasn&rsquo;t renewed.</>} Cover was until <b>{p.endsText}</b>, as printed, so it isn&rsquo;t shown as current cover.</p>;
   if (p.state === "renewed") return <p>Cover was until {p.endsText}. Renewed{p.renewal?.paidText ? <>: premium paid <b>{p.renewal.paidText}</b></> : null}{p.renewal?.untilText ? <> · cover until <b>{p.renewal.untilText}</b>, from the receipt</> : null}.</p>;

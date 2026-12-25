@@ -86,7 +86,7 @@ export type PolicyDate = {
    * (premium-page-missing.ts partialCopy): the date may be on a page not on file, so it is never "not printed" (TE2 round 93 #5). */
   pagesOnFile?: { have: number[]; total: number };
   /** State "ended": the sentences the insurer's page prints, and whether they say it matured (TE2 round 107 #2). */
-  endedPrinted?: { sentences: string[]; matured: boolean; cancelled?: boolean; surrendered?: boolean; lapsed?: boolean; documentId: string };
+  endedPrinted?: { sentences: string[]; matured: boolean; cancelled?: boolean; surrendered?: boolean; lapsed?: boolean; /** The insurer ended it before the end date its schedule prints: only the letter is quoted. */ early?: boolean; documentId: string };
   /** This person's cover ends or has ended by the insurer's letter while the policy goes on for others
    * (person-end-dates.ts). With state "ended" it is never `endedPrinted`: the policy itself has not ended. */
   personEnd?: import("@/lib/policies/person-end-words").PersonEnd;
@@ -109,6 +109,12 @@ export type PolicyDate = {
   shortTerm?: true; startedText?: string | null;
   /** Set when the start of what runs to the last end is printed and is after today: the cover has yet to start (TE2 round 67 #2). */
   startsText?: string;
+  /** With startsText: every cover and paper of the policy starts after today, so none of it is in force yet. Without it,
+   * startsText is one later cover's start beside others that run now (Critic on #1477). */
+  noneStarted?: true;
+  /** Some cover of the policy prints no end, nor does its document: its last printed date is another cover's (a rider's on a
+   * whole life plan), not the policy's own. */
+  openEnded?: true;
   /** Set when its printed term, from its first start to its last end, is a year or less (a yearly plan, a trip): its end
    * is the end of one period, which is renewed or not, never the end of a stage of life (TE2 round 62 #2). */
   periodTerm?: true;
@@ -257,6 +263,9 @@ export function policyDates(contract: DatedContract, covers: DatedCover[], payme
   const short = first != null && last.day >= first && last.day - first <= SHORT_TERM_DAYS ? { shortTerm: true as const, startedText: dayText(first) } : {};
   const period = first != null && last.day >= first && last.day - first <= PERIOD_TERM_DAYS ? { periodTerm: true as const } : {};
   const daysLeft = last.day - today;
+  const paper = (id: string) => contract.documents.find((d) => d.id === id);
+  const noneStarted = starts.every((d) => d > today) && own.every((c) => dayOf(c.startDate) != null || dayOf(paper(c.documentId)?.effective_date ?? null) != null);
+  const openEnded = own.some((c) => dayOf(c.endDate) == null && dayOf(paper(c.documentId)?.renewal_or_expiry_date ?? null) == null);
   // The next period a renewal paper of the same policy prints: it starts within a week of the day after the last end and
   // ends after it. Never a paper whose dates are the current period's, or one that starts months later.
   const next = papers.flatMap((d) => {
@@ -265,7 +274,7 @@ export function policyDates(contract: DatedContract, covers: DatedCover[], payme
   }).reduce<{ from: number; until: number; documentId: string } | null>((a, b) => (!a || b.until > a.until ? b : a), null);
   const nextTerm = next ? { nextTerm: { from: isoOf(next.from), fromText: dayText(next.from), until: isoOf(next.until), untilText: dayText(next.until), documentId: next.documentId } } : {};
   const dated = { endsOn: isoOf(last.day), endsText: dayText(last.day), source: { documentId: last.documentId, page: last.page }, daysLeft, sooner, ...short, ...period,
-    ...(first != null && first > today ? { startsText: dayText(first) } : {}) };
+    ...(first != null && first > today ? { startsText: dayText(first) } : {}), ...(first != null && first > today && noneStarted ? { noneStarted } : {}), ...(openEnded ? { openEnded } : {}) };
   if (daysLeft >= 0) return { ...base, ...dated, ...nextTerm, state: daysLeft <= ENDS_SOON_DAYS ? "ends_soon" : "until", renewal: null };
   const proof = renewalAfter(payments.filter((row) => sameContract(contract, row)), last.day);
   // Past the end with no payment: a renewal notice is an invitation and proves nothing was renewed, so the household is
