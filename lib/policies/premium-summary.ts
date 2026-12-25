@@ -1160,7 +1160,14 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
       ORDER BY COALESCE(pr.payment_date,pr.period_start,pr.created_at::date) DESC,pr.created_at DESC`, [accountId, member.id]);
   // A premium of a policy the insurer printed was cancelled is named under "not counted", with that reason (TE2 on PR 1311).
   const inDocs = (row: PremiumRecordRow, ids: Set<string>) => ids.has(row.record_doc_id ?? "") || (!!row.policy_id && ids.has(row.policy_id));
+  // An ended policy shared with another person may have its premium filed under them (the payer): it is still named
+  // here with the insurer's reason, never silently gone from this person's page (#1387). Read only when something ended.
+  const filedElsewhere = !endedIds.size ? [] : (await query<{ policy_id: string | null; record_doc_id: string | null; product_name: string | null; insurer: string | null }>(
+    `SELECT pr.policy_id::text AS policy_id,coalesce(pr.source_document_id,pr.policy_id)::text AS record_doc_id,pr.product_name,pr.insurer FROM premium_records pr
+      WHERE pr.account_id=$1 AND pr.family_member_id IS NOT NULL AND pr.family_member_id<>$2 AND (pr.policy_id::text=ANY($3::text[]) OR pr.source_document_id::text=ANY($3::text[]))`,
+    [accountId, member.id, [...endedIds]]).catch(() => ({ rows: [] as { policy_id: string | null; record_doc_id: string | null; product_name: string | null; insurer: string | null }[] }))).rows;
   const endedNames = (ids: Set<string>) => [...new Set([
+    ...filedElsewhere.filter((row) => ids.has(row.record_doc_id ?? "") || (!!row.policy_id && ids.has(row.policy_id))).map((row) => row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy")),
     ...r.rows.filter((row) => inDocs(row, ids)).map((row) => row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy")),
     ...(tableIn?.covers ?? []).filter((c) => ids.has(c.source.documentId) && c.premium != null && c.premium > 0).map((c) => (c.product || c.cover || "").trim()).filter(Boolean),
   ])];

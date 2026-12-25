@@ -96,6 +96,8 @@ function slotted(cells:string[]):PageLine{
   const kept=rawCells.filter(Boolean);
   return {cells:kept,rawCells,text:rawCells.join("\t").replace(/\t+$/,""),y:0};
 }
+/** A cell that stops mid-phrase: the line under it finishes it. */
+const UNFINISHED_END=/(?:\b(?:for|of|in|any|per|to|and|or|the|a|an|at|by|with|up to|each|every)|,)\s*$/i;
 export function assembleTables(lines:PageLine[]):PageLine[]{
   const out:PageLine[]=[];
   let i=0;
@@ -115,7 +117,33 @@ export function assembleTables(lines:PageLine[]):PageLine[]{
     for(const line of block){
       const cells=new Array(cols.length).fill("");
       line.cells.forEach((cell,index)=>{const col=columnOf(line.xs![index],cols);cells[col]=joinWrapped(cells[col],cell);});
-      if(current&&wraps&&lastY-line.y<=smallest*1.15){
+      // A wrapped line carries on a row: it fills only some of the columns, or the row so far does. A line that fills
+      // every column under a row that already does is the next row, however close it sits: two tables set one under
+      // the other have the same two spacings (between rows, between tables) as a table of wrapped rows, and each
+      // table was read as one row ("Benefit Death Total and permanent disability | Plan A S$100,000 S$100,000").
+      // Unless every cell after the first plainly runs on from the one above: it starts with a connecting word, a
+      // lower-case word or an opening bracket ("up to 30 days", "per policy year", "(Class B1 ward)"), or the cell above
+      // it stops unfinished ("S$100 a day for", "S$500 in any", a trailing comma). Then the whole row wrapped, and its
+      // limit stays with its amount (Critic 2 on #1396).
+      // A line that names a row and brings an amount of its own, under a row that fills every column, is the next row
+      // too, with a cell left empty or not ("TPD | S$100,000 | ").
+      const full=(row:string[])=>row.every(cell=>cell);
+      const runsOn=(row:string[],above:string[])=>row.slice(1).every((cell,k)=>!cell||CONNECTOR_START.test(cell)||/^[\p{Ll}(\[]/u.test(cell.trim())||UNFINISHED_END.test(above[k+1]??""));
+      // A line that fills every column is the next row when the row above does too, or when the row above already has
+      // an amount and this line brings one for every plan ("Dental | | S$900" then "Optical | S$100 | S$300": joined,
+      // Optical's S$100 stood under a name starting with Dental). A line that leaves a plan empty is the next row only
+      // when its first cell starts a name of its own: not lower-case, and not under a name that stops unfinished
+      // ("Accidental death, or" over "disablement | S$5,000 funeral") (Critic 2, second pass).
+      const amount=(cell:string)=>!!cell&&isValueCell(cell);
+      const ownName=!!cells[0]&&!/^\p{Ll}/u.test(cells[0].trim())&&!UNFINISHED_END.test(current?.[0]??"");
+      // Blocks set side by side, each label printed above its value ("Insured name | Insured name | Insured name" over
+      // "Aaron Lim | Bella Koh | Chandra Raj"): the line above says the same thing in every column, so the line under
+      // it holds its values and stays in its cells (Test engineer on #1396).
+      const labelsAbove=!!current&&current.length>=2&&current.every(cell=>cell&&cell.trim().toLowerCase()===current![0].trim().toLowerCase());
+      const nextRow=!!current&&!!cells[0]&&!labelsAbove&&!runsOn(cells,current)&&(full(cells)
+        ?full(current)||(current.slice(1).some(amount)&&cells.slice(1).every(amount))
+        :full(current)&&ownName&&cells.slice(1).some(amount));
+      if(current&&wraps&&lastY-line.y<=smallest*1.15&&!nextRow){
         cells.forEach((cell,col)=>{if(cell)current![col]=joinWrapped(current![col],cell);});
       }else{flush();current=cells;currentY=line.y;}
       lastY=line.y;
