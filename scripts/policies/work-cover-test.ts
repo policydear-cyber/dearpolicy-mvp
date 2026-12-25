@@ -21,13 +21,13 @@ async function main() {
   await test("cover that stops with the job is quoted whole", () => {
     for (const s of [SAID, "Your cover under this policy ends when you leave the company.", "Cover will cease on the employee's last day of service.", "Coverage terminates on termination of employment.", "This cover ends 30 days after your last day of work.",
       "Your cover stops when your employment ends or when the policy ends, whichever is earlier.", "You are covered until your last day of employment.", "You are covered only while you are employed by the company.", "Insurance cover ends if you resign.",
-      "Cover ends at the end of the month in which you leave your employer.", "Your cover ends on the date you cease to be employed.", "All cover under this plan will automatically end once you are no longer employed by the employer."]) assert.deepEqual(ends("Death while employed: S$100,000", s), [s], s);
+      "Cover ends at the end of the month in which you leave your employer.", "Your cover ends on the date you cease to be employed.", "Your insurance ends when your employment ends.", "Your cover under this plan ends on the last day of your employment.", "If you leave the company, your cover ends on the same day.", "Once you stop working for the company, you are no longer covered.", "Cover ends at the earlier of 31/12/2026 or your last day of work.", "All cover under this plan will automatically end once you are no longer employed by the employer."]) assert.deepEqual(ends("Death while employed: S$100,000", s), [s], s);
     assert.deepEqual(ends("Cover ends on your last\nday of work."), [SAID], "a wrapped line");
     assert.deepEqual(ends("When cover ends", SAID), [SAID], "under a title about the whole policy");
   });
   await test("anything about one part, another person or no job says nothing", () => {
     for (const s of ["Dental cover ends on your last day of work.", "Cover for your spouse ends on your last day of work.", "Cover ends on 31/12/2026.", "Cover does not end on your last day of work.", "Cover ends when your helper leaves your employment.",
-      "Cover ends on the last day of the policy year.", "Your premium cover ends when you leave the company.", "Cover ends when you leave Singapore.", "Your cover continues when you leave the company.", "Cover ends on your last day of work except for claims already made.",
+      "Cover ends on the last day of the policy year.", "Your premium cover ends when you leave the company.", "Cover ends when you leave Singapore.", "If you leave Singapore, your cover ends on the same day.", "If you leave the company, your dental cover ends on the same day.", "If you leave the company, your cover ends on the same day only for dental care.", "If your spouse leaves the company, your cover ends on the same day.", "If you leave the company, your cover does not end.", "Your travel insurance ends when your employment ends.", "Cover ends on the last day of your holiday.", "Your cover continues when you leave the company.", "Cover ends on your last day of work except for claims already made.",
       "Cover ends on your last day of work"]) assert.deepEqual(ends(s), [], s);
     assert.deepEqual(ends("Dental treatment", SAID), [], "under a benefit's title");
   });
@@ -36,6 +36,9 @@ async function main() {
     assert.deepEqual(printedJobEnds(["Dental plan\nWe pay for scaling.", SAID]), [], "a section that runs on");
     assert.deepEqual(printedJobEnds(["Personal accident\nWe pay S$500.", "When cover ends\n" + SAID]), []);
     for (const lines of [["Hospital bills: up to S$60,000 each year", SAID, "Claims: call us."], ["Section 5: When cover ends", SAID], ["Your plan", "When cover ends", SAID, "Keep this certificate safe."]]) assert.deepEqual(ends(...lines), [SAID], lines.join(" / "));
+  });
+  await test("a second sentence that also ends it is no change to the first", () => {
+    assert.deepEqual(ends(SAID, "If you leave the company, your cover ends on the same day."), [SAID, "If you leave the company, your cover ends on the same day."]);
   });
   await test("two papers that differ say nothing; two that agree say it once", () => {
     const other = "Your cover ends when you leave the company.";
