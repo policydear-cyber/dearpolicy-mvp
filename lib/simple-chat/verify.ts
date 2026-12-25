@@ -3125,6 +3125,11 @@ const CARE_SAID = /\b(?:a\s*&\s*e|er|emergency|hospital|clinic|polyclinic|doctor
  * admitted to hospital", "Has Leo got hospital cover?", "Leo has a hospital plan"; review of PR 1449). */
 const toldParts = (text: string) => text.split(/[.!?;,:\n]+|\b(?:then|but|because|since|that|after|before|while|so)\b|\band\s+(?=(?:I|we)\b)/i)
   .filter((said) => !/^\s*(?:(?:and|or|ok|okay|thanks)\s+)*(?:if|what|how|who|which|why|has|have|is|are|does|do|did|would|will|can|could|should|suppose|imagine|say)\b|\b(?:if|whether|plans?|cover(?:s|ed|age)?|polic(?:y|ies)|limits?|benefits?|insur\w+)\b/i.test(said));
+/** "I went to A&E for my son's cough. I paid $800." is the son's bill only where that is the one visit told: "Yesterday I went
+ * to A&E myself", "but this time for mine" and "Later I went to A&E" are another (Test engineer, PR 1462). What someone is
+ * taken in for is a closed list: "my husband's peace of mind", "my son's memo" and "Otto's visiting hours" are no complaint. */
+const oneVisit = (text: string) => !/\b(?:myself|mine|my\s+own|alone|last|ago|once|earlier|later|again|another|other|also|too|next|before|after|time|back\s+(?:to|at))\b/i.test(text)
+  && [...text.matchAll(/\b(?:A\s*&\s*E|hospital|emergency|doctor|clinic|dentist)\b/gi)].filter((m) => !/\bpaid\b[^.!?;]*$/i.test(text.slice(0, m.index))).length === 1;
 function patientIn(text: string, who: string, own: boolean): boolean {
   const re = (source: string) => new RegExp(source, "i");
   // "My son was at school when I went to A&E" puts him at school.
@@ -3134,9 +3139,7 @@ function patientIn(text: string, who: string, own: boolean): boolean {
       && !/\b(?:school|class|work|home|park|airport)\b/i.test(said)
     || re(String.raw`\bfor\s+${who}\b(?!['’]s\s+(?!(?:[\w&-]+\s+){0,3}(?:bill|visit|treatment)\b))`).test(said) && (own || CARE_SAID.test(said))
     || (own || !/\$\s*\d|\d\s*(?:dollars?|sgd)\b/i.test(text)) && re(String.raw`\b${who}['’]s\s+(?:[\w&-]+\s+){0,3}(?:bill|visit|appointment|treatment|fever|fall|accident|injury|surgery|operation|stitches)\b`).test(said)
-    // "I went to A&E for my son's cough": anything of theirs one goes to care for, but for a plan, a school or an outing.
-    || /\b(?:went\s+to|was\s+at|were\s+at)\s+(?:the\s+)?(?:A\s*&\s*E|hospital|emergency|doctor|clinic|dentist)\b/i.test(said)
-      && re(String.raw`(?:A\s*&\s*E|hospital|emergency|doctor|clinic|dentist)\s+for\s+${who}['\u2019]s\s+(?!(?:[\w&-]+\s+){0,2}(?:sake|school|class|plan|policy|claim|birthday|party|wedding|job|work|interview|friend|teacher|brother|sister|wife|husband|son|daughter|mother|father|baby|child|kids?|letter|report|receipt|results?|medicine|car|bag|phone|things)\b)\w`).test(said)
+    || oneVisit(text) && re(String.raw`\b(?:went\s+to|was\s+at|were\s+at)\s+(?:the\s+)?(?:A\s*&\s*E|hospital|emergency|doctor|clinic|dentist)\s+for\s+${who}['\u2019]s\s+${COMPLAINT_SAID}(?:\s+(?:today|yesterday|this\s+(?:morning|afternoon|evening|week)))?(?:\s+and\s+paid\b.*)?\s*$`).test(said)
     || re(String.raw`\b${who}\s+was\s+the\s+(?:patient|one\s+(?:hurt|injured|treated))\b`).test(said)
     || !/\bme\b/i.test(said) && (re(String.raw`\b${who}\s+(?:\w+\s+){0,2}(?:fell|slipped|tripped|twisted|(?:broke|cut)(?!\s+(?:his|her|their|the|a|some)\s+(?!(?:\w+\s+){0,2}${HURT_PART}\b))|burn(?:t|ed)|sprained|fractured|swallowed|vomited|fainted|collapsed|choked|choking|bleeding|hurt|injured|(?:got|was)\s+(?:hit|knocked|bitten|stung|scalded))\b`).test(said)
       || re(String.raw`\b${who}\s+(?:\w+\s+)?(?:had|has|got|was|is|went|needed|needs|felt)\b`).test(said) && CARE_SAID.test(said)));
@@ -3174,6 +3177,7 @@ const SELF_AFTER = /\bI\s+went\s+(?:in\s+|there\s+)?alone\b|\bthis\s+time\s+it\s
 const aboutVisit = (rest: string) => rest.split(/(?<=[.!?;\n])/).filter((said) => !NOT_THIS_VISIT.test(said) || /\bbut\b/i.test(said) && !SELF_AFTER.test(said)).join("");
 const HURT_PART = "(?:arm|leg|wrist|ankle|knee|elbow|shoulder|foot|feet|toe|finger|thumb|hand|head|forehead|face|eye|eyebrow|ear|chin|cheek|jaw|lip|tongue|nose|tooth|teeth|neck|skull|rib|collarbone|hip|back|heel|shin|calf|thigh|skin|nail|bone)s?";
 const COMPLAINT = "(?:pains?|fever|cough|flu|rash|asthma|injur(?:y|ies)|infection|stitches|surgery|operation|vomiting|diarrh\\w*|allergy|burns?|cuts?|sprain|fracture)";
+const COMPLAINT_SAID = String.raw`(?:(?:bad|high|broken|sore|swollen|cut|fractured|sprained|twisted|burnt|bleeding|chest|ear|eye|throat|skin|stomach|back|head|food|viral)\s+){0,2}(?:${COMPLAINT}|(?:stomach|head|ear|tooth|back|tummy)\s?-?aches?|throat|migraine|poisoning|bleeding|seizures?|dengue|eczema|bronchitis|pneumonia|tonsillitis|${HURT_PART})`;
 /** "I went to A&E with a fever", "for my back", "My husband and I went for my chest pain"; never "for my son's fever". */
 const MY_COMPLAINT = new RegExp(String.raw`\bfor\s+my\s+(?:own\s+)?(?:(?!${KIN}\b)\w+\s+){0,2}(?:${COMPLAINT}|${HURT_PART})\b(?!['\u2019]s|\s+and\s+(?!I\b|paid\b))|\bI\s+(?:(?:just|also|then|only)\s+)?(?:went\s+to|was\s+(?:at|in))\s+(?:the\s+)?[\w&]+(?:\s+(?:last\s+night|yesterday|today|alone|on\s+my\s+own|by\s+myself))?\s+(?:with|for)\s+(?:an?\s+|some\s+|my\s+)?(?:(?!${KIN}\b|the\b|his\b|her\b|their\b)\w+\s+)?${COMPLAINT}\b(?!['\u2019]s|\s+(?:patient|check|form)\b)`, "i");
 /** Whether a message that says "I went to A&E" names anyone else, on file or not, or anything of theirs. Then being there does
@@ -3186,7 +3190,7 @@ function namesSomeone(text: string, other: string): boolean {
   return new RegExp(String.raw`\b${other}\b`, "i").test(left) || /\w['\u2019]s\b|s['\u2019]\s|\b(?:patient|friend|colleague|boss|neighbou?r|helper|maid|nanny|tenant|classmate|roommate|cousin|nephew|niece|someone|somebody|they|them|their|him|her|his|baby|child|kids?)\b/i.test(left);
 }
 /** "I took him to A&E myself", "the kids", "my toddler": someone was taken to care, whoever they are. */
-const TOOK_SOMEONE = /\b(?:took|taken|brought|drove|rushed|carried|sent|accompanied)\s+(?:him|her|them|(?:my|our)\s+(?!(?:own|taxi|cab|grab|car|bus|train|mrt|bike|bicycle|motorbike|motorcycle|scooter|van|ambulance|lift|ride|bags?|things|stuff|documents?|papers?|letters?|forms?|laptop|phone|passport|wallet|ic|(?:\w+\s+)?cards?|medicines?|medication|pills|records|reports?|results|referral|x-?rays?|jacket|book|insurance|policy|receipts?)\b)\w+|(?:the|a)\s+(?:(?:little|poor|two|three|other|younger|older|elder|eldest|youngest)\s+)*(?:kids?|child(?:ren)?|bab(?:y|ies)|toddler|boys?|girls?|twins|family|friend|colleague|neighbou?r|helper|maid|nanny|patient|man|woman|lady|couple|teenager|student|stranger))\s+(?:\w+\s+)?to\s+(?:the\s+)?(?:A\s*&\s*E|hospital|emergency|doctor|clinic|dentist)\b/i;
+const TOOK_SOMEONE = /\b(?:took|taken|brought|drove|rushed|carried|sent|accompanied)\s+(?:him|her|them|(?:my|our)\s+(?!(?:own|taxi|cab|grab|car|bus|train|mrt|bike|bicycle|motorbike|motorcycle|scooter|van|ambulance|lift|ride|bags?|things|stuff|documents?|papers?|letters?|forms?|laptop|phone|passport|wallet|ic|(?:\w+\s+)?cards?|medicines?|medication|pills|records|reports?|results|referral|x-?rays?|(?:old\s+)?scans?|nric|crutches|inhaler|jacket|book|insurance|policy|receipts?)\b)\w+|(?:the|a)\s+(?:(?:little|poor|two|three|other|younger|older|elder|eldest|youngest)\s+)*(?:kids?|child(?:ren)?|bab(?:y|ies)|toddler|boys?|girls?|twins|family|friend|colleague|neighbou?r|helper|maid|nanny|patient|man|woman|lady|couple|teenager|student|stranger))\s+(?:\w+\s+)?to\s+(?:the\s+)?(?:A\s*&\s*E|hospital|emergency|doctor|clinic|dentist)\b/i;
 function selfPatient(text: string, other: string): boolean {
   const named = new RegExp(String.raw`\b${other}\b`, "i");
   const told = toldParts(text);

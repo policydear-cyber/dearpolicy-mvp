@@ -389,6 +389,15 @@ for (const after of ["My son has gone pale.", "Kofi has turned blue.", "My son h
 for (const after of ["My son has gone home.", "My son has started school.", "Kofi has turned five."]) test(`a plain thing: I paid $800 at A&E. ${after}`, () => billed(ask([`I paid $800 at A&E. ${after}`], "800"), "$800", "above"));
 for (const q of ["I paid $800 at A&E because Kofi fell and Otto broke his arm.", "I paid $800 at A&E because Kofi fell on Otto.", "I paid $800 at A&E because Kofi fell and a friend broke an arm."]) test(`a reason that names two is unclear: ${q}`, () => { for (const who of ["Mira Osei", "Kofi Osei", "Otto Osei"]) limitOnly(ask([q], "800", "ae", who, four)); });
 
+// One visit for someone else's complaint is theirs; with a second visit, or no complaint named, it is not (Test engineer, PR 1462).
+for (const q of ["I went to A&E for my son's cough last week. Yesterday I went to A&E myself and paid $800.", "I went to the doctor for my son's cough. That was free. Later I went to A&E myself and paid $800."]) {
+  test(`the second visit is the asker's: ${q}`, () => billed(ask([q], "800"), "$800", "above"));
+  test(`and not the son's: ${q}`, () => limitOnly(ask([q], "800", "ae", "Kofi Osei")));
+}
+for (const q of ["I went to the doctor for my son's peace of mind. I paid $800.", "I went to the clinic for my son's memo. I paid $800 for my consultation.", "I went to the hospital for Kofi's visiting hours. I went to A&E and paid $800.", "I went to the clinic for my son's flu jab and mine. I paid $800.", "I went to A&E for my son's cough once, but this time for mine. I paid $800.", "I went to hospital for my son's birth. I paid $800.", "I went to the clinic for Kofi's sick note. I paid $800.", "I went to the clinic for my son's cough syrup. I paid $800.", "I went to the clinic for my son's back pain insurance form. I paid $800.", "I went to A&E for my son's cough. I paid $800 for my own.", "I went to A&E for my son's cough. Last night it was my turn. I paid $800.", "I went to A&E for my son's cough. I paid $800 when I had to go back again.", "I went to the doctor for my son's cough. I went to A&E and paid $800.", "I went to the doctor for my son's cough. Today it was my turn for another visit. I paid $800."]) test(`not said to be the son's: ${q}`, () => limitOnly(ask([q], "800", "ae", "Kofi Osei")));
+for (const what of ["cough", "high fever", "sore throat", "ear infection", "swollen ankle", "tummy ache", "dengue", "food poisoning"]) test(`one visit for the son's ${what}`, () => billed(ask([`I went to A&E for my son's ${what} today. I paid $800.`], "800", "ae", "Kofi Osei"), "$800", "above"));
+for (const what of ["NRIC", "old scans", "crutches", "inhaler"]) test(`taking my ${what} is taking no one`, () => billed(ask([`I took my ${what} to the clinic. I paid $800.`], "800"), "$800", "above"));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
