@@ -195,7 +195,17 @@ for (const line of ["FUND HOLDINGS", "Policy details", "Insured persons"]) test(
 test("\"Currency : SGD\" is no column's heading", () => hidden(ask([J, "Currency\t: SGD", "Surgery\t500"], "Surgery\t500", "S$500")));
 test("two sentences in two currencies", () => hidden(ask([J, "All amounts are in S$.", "All limits are in RM.", "Benefit\tSum insured", ROW], ROW, "S$5,000")));
 test("a title of something else in S$", () => hidden(ask([J, "Fund holdings (S$)", "Benefit\tSum insured", ROW], ROW, "S$5,000")));
+for (const note of ["All figures are in S$ thousands unless stated", "Amounts are in thousands of Singapore dollars, unless stated otherwise."]) test(`a column under "${note}"`, () => hidden(ask([J, note, "Benefit\tLimit (S$)", ROW], ROW, "S$5,000")));
 test("a title over a table in thousands", () => hidden(ask([J, "Schedule of benefits (S$)", "Benefit\tSum insured", ROW, "Figures in thousands"], ROW, "S$5,000")));
+
+// Words beside a figure don't make it a sum, a stay's days and a share of 100 aren't sums, and "Death or ..." is one cover (Critic, PR 1506).
+for (const [row, amount] of [["Mileage\t15,000 per year", "S$15,000"], ["Mileage\tUp to 15,000", "S$15,000"], ["Employees\tup to 1,200", "S$1,200"], ["Members\tup to 1,200", "S$1,200"], ["Policy\t7,001 per year", "S$7,001"], ["Insured persons\t1,250", "S$1,250"], ["Drivers\t1,250", "S$1,250"],
+  ["Hospitalisation\t365", "S$365"], ["ICU\t180", "S$180"], ["Loss of hearing\t100", "S$100"], ["Total permanent disability\t100", "S$100"]] as const) {
+  test(`under a S$ column, no sum: ${row.replace("\t", " | ")}`, () => hidden(column("Benefit\tLimit (S$)", row, amount)));
+  test(`under a title in S$, no sum: ${row.replace("\t", " | ")}`, () => hidden(ask([J, "Schedule of benefits (S$)", "Benefit\tAmount", "Accidental death\t100,000", row], row, amount)));
+}
+for (const [row, amount, card] of [["Death or permanent disablement\t100,000", "S$100,000", "S$100,000"], ["Outpatient\tUp to 5,000", "S$5,000", "Up to S$5,000"], ["Jewellery\tUp to 1,000", "S$1,000", "Up to S$1,000"], ["Hospitalisation\t500", "S$500", "S$500"], ["Loss of hearing\t50,000", "S$50,000", "S$50,000"]] as const)
+  test(`under a S$ column, still a sum: ${row.replace("\t", " | ")}`, () => shown(column("Benefit\tLimit (S$)", row, amount), card));
 
 // The currency in the table's title, or in one sentence about all the page's amounts, by its sign or its code.
 const TABLE = ["Benefit\tSum insured", "Funeral expenses\t8,000", ROW];

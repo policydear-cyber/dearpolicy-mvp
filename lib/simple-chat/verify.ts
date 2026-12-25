@@ -680,31 +680,38 @@ const SMALL_SUM_HEAD = /\b(?:benefit|(?:sub-?)?limit|amount(?:\s+payable)?|premi
 /** Words of a count, a time, a share or a multiple anywhere in the label, which no word after them turns into a sum. */
 const NO_SUM = /\b(?:time|hours?|months?|years?|yrs?|multiples?|salar(?:y|ies)|x(?!-?\s?rays?\b)|number|no|pages?|count|qty|quantity|index|score|class|type|band|group|option|clause|loading|discount|percent(?:age)?|ratio|share|ceases?|expir(?:y|es)|ends?|starts?|from\s+age|cc|km|kg|cm|sqm|sqft)\b|%/i;
 const PEOPLE_OR_THINGS = /\b(?:children|dependants?|dependents?|persons?|people|members?|lives|adults?|employees?|workers?|staff|drivers?|passengers?|travellers?|vehicles?|rooms?(?!\s+(?:and|&)\s+board)|beds?|seats?|pets?|trips|claims|visits|sessions)$/i;
-const PEOPLE = /^(?:(?:insured|covered|each|per)\s+)*(?:children|child|adults?|spouse|passengers?|drivers?|persons?|dependants?)(?:\s+(?:insured|covered))?$/i;
+const PEOPLE = /^(?:(?:insured|covered|each|per)\s+)*(?:children|child|adults?|spouse|passengers?|person|dependants?)(?:\s+(?:insured|covered))?$/i;
+/** A row that counts, measures or identifies, whatever words stand beside its figure ("Mileage	15,000 per year", "Members	up to
+ * 1,200", "Policy	7,001 per year"). A sum with such words needs no name from the list, but never beside these. */
+const NEVER_PRICED = /\b(?:mileage|odometer|distance|capacity|weight|height|size|area|headcount|policy|account|telephone|phone|quantity|occupants?|units?|duration|term|period|frequency|age|date|birth)\s*$/i;
+const neverPriced = (label: string) => NEVER_PRICED.test(label) || (PEOPLE_OR_THINGS.test(label.trim()) && !PEOPLE.test(label.trim()));
 /** Whether a label under a column headed in a currency names a sum. */
 function labelsSum(label: string, printed: string, value: number): boolean {
   const bare = /^[1-9]\d*$/.test(printed);
   // A year, though its row names a sum ("Sum insured	2024"); a round one ("Sum insured	2000") is a sum.
   if (bare && value >= 1900 && value <= 2100 && value % 100 !== 0) return false;
   const words = label.replace(/^\s*(?:\(?[a-z\d]{1,3}[.)]|[-\u2022*])\s+/i, "").replace(/\s*[*\u2020\u2021^#]+\s*$/, "").replace(SAID_APPLIES, " ").replace(/\bper\s+(?:policy\s+)?(?:day|night|week|month|quarter|stay|admission|item|article|tooth|eye|limb)\b/gi, " ").replace(/\b(?:up\s+to|until|before|after|below|from)\s+age\s+\d+\b/gi, " ").replace(/\s+/g, " ").trim();
-  if (BARE_COST.test(label.trim()) || (value >= 100 && (BARE_SUM_INSURED.test(label.trim()) || BARE_COVER.test(label.trim())))) return true;
+  // Beside a stay, 180, 365, 366 or 730 may be its days, as for a bare figure on a page that declares its currency.
+  if (bare && [180, 365, 366, 730].includes(value) && /\b(?:hospital\w*|confinement|ward|icu|intensive\s+care|care|room\s+(?:and|&)\s+board|(?:in|out)-?patient|treatment|rehabilitation)$/i.test(words)) return false;
+  if (BARE_COST.test(label.trim()) || (value > 100 && (BARE_SUM_INSURED.test(label.trim()) || BARE_COVER.test(label.trim())))) return true;
   if (bare && value < 20) return false;
   // A bare figure up to 100 beside a share of the bill may be a percentage.
   if (bare && value <= 100 && /\b(?:reimbursement|co-?\s?pay(?:ment)?|bonus)\b/i.test(label)) return false;
   if (PEOPLE.test(words)) return value >= 1000;
-  if (NO_SUM.test(words) || NOT_THE_SUM.test(words)) return false;
+  // "Death or permanent disablement" is one cover; "or" is no sum only in a heading.
+  if (NO_SUM.test(words) || NOT_THE_SUM.test(words.replace(/\b(?:and\/or|or)\b/gi, "and"))) return false;
   // The name ends at its first bracket, dash or comma, or at the words that say how it comes about ("Death due to accident",
   // "Loss of sight", "Damage to contents").
   const name = words.split(/\s*[(\[,:;\u2013\u2014]|\s+-\s+|\s*\/\s*/)[0].trim();
   const first = name.split(/\s+(?:of|to|due|by|for|in|at|on|upon|from|while|during|following|arising|caused|resulting|with|under|outside)\s+/i)[0].trim();
 // "Length of cover" and "Notice of loss" end at their first words, which name no sum.
   if (!SUM_HEAD.test(first) || PEOPLE_OR_THINGS.test(name) || /\b(?:at|to|of)$/i.test(name)) return false;
-  // Under 100 a bare figure beside a thing that is counted, aged or numbered ("Operations	25", "Whole life	99", "Ward	45")
-  // may be no sum: only a cost, a limit or a benefit is.
-  return !bare || value >= 100 || SMALL_SUM_HEAD.test(first);
+  // Up to 100 a bare figure beside a thing that is counted, aged or numbered ("Operations	25", "Whole life	99", "Ward	45")
+  // or paid as a share ("Loss of hearing	100") may be no sum: only a cost, a limit or a benefit is.
+  return !bare || value > 100 || SMALL_SUM_HEAD.test(first);
 }
 /** A line that says only what scale the figures are in: "Figures in S$'000", "(in thousands)", "S$ million". */
-const SCALE_LINE = /^\W*(?:notes?\W+)?(?:(?:all\s+)?(?:the\s+)?(?:figures?|amounts?|sums?(?:\s+(?:insured|assured))?|limits?|benefits?|values?)\s+(?:(?:are|is|shown|stated|expressed|quoted|given)\s+)*)?(?:in\s+)?(?:(?:S\$|US\$|RM|SGD|USD|MYR|\$|dollars?)\s*)?(?:in\s+)?(?:thousands?|millions?|hundreds?|['\u2018\u2019`]?000s?)(?:\s+(?:of\s+)?(?:singapore\s+|us\s+)?dollars?)?\W*$/i;
+const SCALE_LINE = /^\W*(?:notes?\W+)?(?:(?:all\s+)?(?:the\s+)?(?:figures?|amounts?|sums?(?:\s+(?:insured|assured))?|limits?|benefits?|values?)\s+(?:(?:are|is|shown|stated|expressed|quoted|given)\s+)*)?(?:in\s+)?(?:(?:S\$|US\$|RM|SGD|USD|MYR|\$|dollars?)\s*)?(?:in\s+)?(?:thousands?|millions?|hundreds?|['\u2018\u2019`]?000s?)(?:\s+(?:of\s+)?(?:singapore\s+|us\s+)?dollars?)?(?:\W+(?:unless|except)\b.*)?\W*$/i;
 /** The currency of the column a figure stands in, where the table's own heading names it: "Benefit	Sum insured (S$)" over
  * "Accidental death	200,000". Such a table's amounts were left out unless the page said its currency once more (chat loop
  * probe, 25 Dec). The figure is a cell of its own; the row has as many cells as the heading; the heading names no rate, unit
@@ -714,7 +721,7 @@ function headedColumnCurrency(pageText: string, start: number, row: string, valu
   if (row.includes("\n") || SAID_SCALE.test(pageText)) return null;
   const cells = row.split("\t").map((c) => c.trim());
   const at = cells.findIndex((c, i) => i > 0 && ((/^(?:\d{1,3}(?:,\d{3})+|[1-9]\d*|0)(?:\.\d{2})?$/.test(c) && sameValue(Number(c.replace(/,/g, "")), value)) || (SUM_CELL.test(c) && plainAmountsIn(c).some((n) => sameValue(n, value)))));
-  if (at < 0 || IDENTIFIES.test(cells[0]) || (!SUM_CELL_WITH_WORDS.test(cells[at]) && !labelsSum(cells[0], cells[at], value))) return null;
+  if (at < 0 || IDENTIFIES.test(cells[0]) || (SUM_CELL_WITH_WORDS.test(cells[at]) ? neverPriced(cells[0]) : !labelsSum(cells[0], cells[at], value))) return null;
   const lines = pageText.slice(0, start).split("\n").slice(0, -1);
   // "All overseas benefits are in RM.": which rows a sentence means isn't settled here, so the column doesn't answer for them.
   const saidIn = (code: string) => pageText.split("\n").some((l) => !l.includes("\t") && /\b(?:benefits?|limits?|amounts?|figures?|sums?|covers?|payable|paid)\b.*\bin\s/i.test(l) && rowNamesOtherCurrency(l, code));
@@ -2222,7 +2229,7 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
     // A title or a sentence prices only a row whose label names a sum, as a column's heading does.
     const printing = rows.split("\n").map((line) => line.split(/\t|:/).map((c) => c.trim())).find((line) => line.slice(1).some((c) => numbersIn(c).some((n) => sameValue(n, value)))) ?? [];
     const printedIn = printing.slice(1).find((c) => numbersIn(c).some((n) => sameValue(n, value))) ?? "";
-    const namedSum = printing.length > 1 && !PEOPLE.test(printing[0]) && (SUM_CELL_WITH_WORDS.test(printedIn) || labelsSum(printing[0], printedIn, value));
+    const namedSum = printing.length > 1 && !PEOPLE.test(printing[0]) && (SUM_CELL_WITH_WORDS.test(printedIn) ? !neverPriced(printing[0]) : labelsSum(printing[0], printedIn, value));
     const pageDeclared = pageCurrency(pageText) ?? table ?? (headed || scaled || !namedSum ? null : notedCurrency(pageText, rowAt));
     const columns = signTable ? moneyTable(pageText, found.offset)!.plans : said?.plans ?? 0;
     const signed = figures[0]?.currency;
