@@ -2512,6 +2512,50 @@ function figurePlace(pageText: string, found: Found, value: number): { start: nu
   }
   return null;
 }
+/** The heading of the table a row stands in. A title, a blank line or a sentence ends that table, and so does a heading with
+ * other columns: "Waiting period" over one table says nothing of the premiums printed under the next title (Test engineer,
+ * PR 1540). */
+function ownHeads(above: string[], width: number): string[] {
+  for (const l of above.reverse()) {
+    if (!l.includes("\t")) return [];
+    const h = l.split("\t").map((c) => c.trim()), named = h.slice(1).every((c) => !SAID_VALUE_CELL.test(c));
+    if (named && h.length === width && width > 2) return h;
+    if (named && h.slice(1).some(Boolean) && !h.slice(1).some((c) => WORDS_VALUE.test(c) || NO_COVER_CELL.test(c))) return [];
+  }
+  return [];
+}
+/** Whether a cell is what its heading names: a length under "Waiting period", a share or a sum under "Co-pay", a count under
+ * "Maximum days". "12 instalments" or "5% discount" there belongs to a row of something else. */
+function fitsTerm(head: string, cell: string): boolean {
+  const more = String.raw`(?:\s*[(,;+/].*|\s+(?:of|per|each|every|an?|or|and|plus|for|from|after|up|min|max|minimum|maximum|subject|on|in|if|with|whichever)\b.*)?$`;
+  if (/\b(?:waiting|deferred|deferment|survival)\b/i.test(head)) return /\d\s*\)?\s*-?\s*(?:hours?|hrs?|days?|weeks?|months?|mths?|years?|yrs?)\b/i.test(cell) || (/\b(?:days|weeks|months|years)\b/i.test(head) && /^\d+$/.test(cell));
+  if (/^\W*(?:max|number|no)/i.test(head)) return new RegExp(String.raw`^(?:up\s+to\s+)?\d[\d,]*(?:\s+(?:days?|nights?|weeks?|months?|visits?|claims?))?` + more, "i").test(cell);
+  return new RegExp(String.raw`^(?:(?:up\s+to|first|minimum|maximum|min\.?|max\.?)\s+)?(?:[A-Z]{0,3}\$|RM|[A-Z]{3}|\u00a3|\u20ac)?\s?\d[\d,]*(?:\.\d+)?\s*%?` + more, "i").test(cell);
+}
+/** A line that opens a note: "* Panel clinics only", "(1) Per policy year". */
+const NOTE_LINE = /^(?:\*+|[\u2020\u2021\u00b9\u00b2\u00b3]|\(\d\))\s*\S/;
+/** The note a row's mark points to: among the notes straight after its own table, never a bullet under another title
+ * ("Exclusions", "Your duties") (Test engineer, PR 1540). Null where none, or two, carry the mark. */
+function ownNote(after: string[], mark: string): string | null {
+  const notes: string[] = [];
+  let open = false;
+  for (const [i, l] of after.entries()) {
+    if (l.includes("\t")) {
+      // Another heading starts another table.
+      if (notes.length || l.split("\t").slice(1).every((c) => !SAID_VALUE_CELL.test(c.trim()) && !WORDS_VALUE.test(c.trim()) && !NO_COVER_CELL.test(c.trim()))) break;
+      continue;
+    }
+    if (!l.trim()) { open = false; continue; }
+    if (NOTE_LINE.test(l)) { notes.push(l); open = true; continue; }
+    if (open && runsOn(after[i - 1], l)) { notes[notes.length - 1] += " " + l.trim(); continue; }
+    if (/^\W*(?:foot)?notes?\W*$/i.test(l) || (!notes.length && PART_TITLE.test(l.trim()))) continue;
+    break;
+  }
+  const own = notes.filter((l) => l.startsWith(mark) && !l.startsWith(mark + "*"));
+  return own.length === 1 ? own[0].slice(mark.length) : null;
+}
+/** The full stops that end a sentence, not the one of "Dr.", "e.g." or "no. 4". */
+const SENTENCE_STOP = String.raw`(?:[;!?]|(?<!\b(?:Drs?|Mrs?|Ms|Mdm|Prof|St|e\.g|i\.e|approx|incl|excl|max|min|vs|Pte|Ltd|nos?(?=\.\s*\d)|para(?=\.\s*\d)|cl(?=\.\s*\d)|p(?=\.\s*\d)))\.)`;
 /** The terms printed with a sum that its card does not say ("S$100 per day, from the 4th day" shown as S$100): from its own
  * cell, a cell of words beside it, its own sentence, or the footnote its row points to, word for word (chat loop probe, 25
  * Dec). A quote cut short hid them. */
@@ -2525,7 +2569,7 @@ function unsaidTerms(pageText: string, found: Found, value: number, said: string
     terms.push(tidy(line.slice(end).split(/[.;]\s|,\s+(?=[A-Z][^:,]{1,40}:)/)[0]), ...[...field[1].matchAll(/\(([^()]*)\)/g)].map((m) => tidy(m[1])));
   } else if (line.includes("\t")) {
     // Words under another plan's heading are that plan's; a length under "Waiting period" is this row's.
-    const cells = line.split("\t"), heads = pageText.slice(0, place.start).split("\n").slice(0, -1).reverse().map((l) => l.split("\t").map((c) => c.trim())).find((h) => h.length === cells.length && h.length > 2 && h.slice(1).every((c) => !SAID_VALUE_CELL.test(c))) ?? [];
+    const cells = line.split("\t"), heads = ownHeads(pageText.slice(0, place.start).split("\n").slice(0, -1), cells.length);
     const starts = cells.map((_, i) => cells.slice(0, i).reduce((n, c) => n + c.length + 1, 0)), own = cells.findIndex((c, i) => at >= starts[i] && at < starts[i] + c.length);
     const isSum = (i: number) => i > 0 && !TERM_COLUMN.test(heads[i] ?? "") && (moneyFiguresIn(cells[i]).length > 0 || /^\W*\d[\d,]*(?:\.\d+)?\W*$/.test(cells[i].trim()));
     const several = cells.some((_, i) => i !== own && isSum(i));
@@ -2536,31 +2580,32 @@ function unsaidTerms(pageText: string, found: Found, value: number, said: string
       // Beside several sums, words under a heading of their own hold for the row ("Plan A | Plan B | Waiting period"); under a
       // heading printed twice, or none, they are the sum's just before them ("Plan A | Co-pay | Plan B | Co-pay").
       if (several && (!head || heads.filter((h) => h === head).length > 1) && (i < own || cells.some((_, k) => k > own && k < i && isSum(k)))) continue;
-      if (termColumn && /\d/.test(cell)) terms.push(`${head}: ${tidy(cell)}`);
+      if (termColumn && /\d/.test(cell) && fitsTerm(head, cell.trim())) terms.push(`${head}: ${tidy(cell)}`);
       else if (!/^\W*(?:[A-Z]{0,3}\$|RM|[A-Z]{3})?\s?\d/.test(cell.trim()) && !WORDS_VALUE.test(cell.trim()) && !moneyFiguresIn(cell).length) terms.push(tidy(cell));
     }
   } else {
     // The sentence, over the lines it wraps on. A list of "Premium: S$50" lines is not one sentence.
     const lines = pageText.split("\n"), n = pageText.slice(0, place.start).split("\n").length - 1;
     let first = n, last = n;
-    while (first > 0 && n - first < 5 && lines[first - 1].trim() && !lines[first - 1].includes("\t") && runsOn(lines[first - 1], lines[first])) first--;
-    while (last + 1 < lines.length && last - n < 5 && lines[last + 1].trim() && !lines[last + 1].includes("\t") && runsOn(lines[last], lines[last + 1])) last++;
+    while (first > 0 && n - first < 10 && lines[first - 1].trim() && !lines[first - 1].includes("\t") && runsOn(lines[first - 1], lines[first])) first--;
+    while (last + 1 < lines.length && last - n < 10 && lines[last + 1].trim() && !lines[last + 1].includes("\t") && runsOn(lines[last], lines[last + 1])) last++;
     const before = [...lines.slice(first, n), line.slice(0, at)].join("\n"), after = [line.slice(end), ...lines.slice(n + 1, last + 1)].join("\n");
-    const head = before.slice(Math.max(0, ...[...before.matchAll(/[.;!?](?=\s)/g)].map((m) => m.index! + 1))).replace(/^\s*(?:[-\u2022\u2013*]|\([a-z\d]{1,3}\)|\d{1,2}[.)])\s/, "");
-    const stop = after.search(/[.;!?](?:\s|$)|\s[A-Z][a-z]+(?:\s[a-z]+){0,3}:\s/);
+    const head = before.slice(Math.max(0, ...[...before.matchAll(new RegExp(SENTENCE_STOP + String.raw`(?=\s)`, "gi"))].map((m) => m.index! + 1))).replace(/^\s*(?:[-\u2022\u2013*]|\([a-z\d]{1,3}\)|\d{1,2}[.)])\s/, "");
+    const stop = after.search(new RegExp(SENTENCE_STOP + String.raw`(?:\s|$)|\s[A-Z][a-z]+(?:\s[a-z]+){0,3}:\s`));
     const sentence = tidy(head + line.slice(at, end) + (stop < 0 ? after : after.slice(0, stop)));
     if (sentence.length <= 320) terms.push(sentence);
   }
   const MARK = /(?:\*+|[\u2020\u2021\u00b9\u00b2\u00b3]|\(\d\))(?=\s*(?:\t|$))/;
   const mark = (MARK.exec(line.split("\t")[0]) ?? MARK.exec(line.slice(end).split("\t")[0]))?.[0];
   if (mark && line.includes("\t")) {
-    const notes = pageText.slice(place.start + line.length).split("\n").filter((l) => l.startsWith(mark) && !l.startsWith(mark + "*") && !l.includes("\t"));
-    if (notes.length === 1) terms.push(tidy(notes[0].slice(mark.length)));
+    const note = ownNote(pageText.slice(place.start + line.length + 1).split("\n"), mark);
+    if (note) terms.push(tidy(note));
   }
   // "Up to S$2,000" is said by the amount itself.
   return terms.filter((t) => t && TERM_WORD.test(t.replace(/\b(?:up\s+to|(?:a\s+)?max(?:imum)?(?:\s+of)?|not\s+(?:exceeding|more\s+than)|limited\s+to)\s+(?=(?:[A-Z]{0,3}\$|RM|[A-Z]{3})\s?\d|\d{1,3},\d{3})/gi, " ")) && !saysTerm(said, t));
 }
-/** "We do not pay S$5,000 for surgery overseas": a sum said not to be paid is no benefit. "Not more than" is a limit. */
+/** "We do not pay S$5,000 for surgery overseas": a sum said not to be paid is no benefit. "Not more than" is a limit. Read on
+ * the sum's own line: "Cosmetic surgery is not covered" on the line above says nothing of it. */
 const NOT_PAID_BEFORE = /(?:\bnot|\bnever|n['\u2019]t)\s+(?:be\s+)?(?:pay|paid|cover(?:ed)?|payable|reimburse[d]?)\s+(?:(?:you|for|the|a|sum|of|benefit|insured)\s+)*(?:[A-Z]{0,3}\$|RM|[A-Z]{3})?\s*$/i;
 function plainAmount(st: ModelStatement, found: Found, household: Household): AmountCheck {
   const doc = household.documents[found.docIndex];
@@ -2591,7 +2636,7 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
   }
   {
     const pageText = doc.pages.find((p) => p.page === found.page)?.text ?? "", place = figurePlace(pageText, found, value);
-    if (place && NOT_PAID_BEFORE.test(pageText.slice(Math.max(0, place.start + place.at - 80), place.start + place.at).split("\t").at(-1)!.replace(/\s+/g, " ")) && !/^[^.;]{0,200}\b(?:unless|until|except|more\s+than\s+once)\b/i.test(pageText.slice(place.start + place.end))) return { ok: false, why: "the page says the figure is not paid" };
+    if (place && NOT_PAID_BEFORE.test(place.line.slice(0, place.at).split("\t").at(-1)!.replace(/\s+/g, " ")) && !/^[^.;]{0,200}\b(?:unless|until|except|more\s+than\s+once)\b/i.test(pageText.slice(place.start + place.end))) return { ok: false, why: "the page says the figure is not paid" };
   }
   // Only a figure printed with its currency sign counts: a percentage, a count, a plan number or a code never does. A page
   // that declares one currency for all its figures (a policy schedule) gives that currency to a figure written as an amount.

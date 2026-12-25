@@ -86,6 +86,32 @@ carries("not paid unless", ["We will not pay the S$5,000 surgery benefit unless 
 carries("not more than is a limit", ["We will not pay more than S$5,000 for surgery."], "S$5,000 for surgery", "S$5,000", "We will not pay more than S$5,000 for surgery");
 carries("another column's word", ["Benefit\tSGD\tUSD", "Surgery\tNot covered\tUS$5,000"], "Surgery\tNot covered\tUS$5,000", "US$5,000");
 
+// Only the heading of its own table: a title, a blank line, a sentence or another heading ends it (Test engineer, PR 1540).
+for (const column of ["Waiting period", "Co-pay", "Deductible", "Maximum days"]) for (const [what, between] of [["a title", ["Premiums"]], ["a blank line", [""]], ["a sentence", ["Premiums are due every year."]], ["another heading", ["Item\tAmount"]]] as [string, string[]][])
+  carries(`${column} past ${what}`, [`Benefit\tLimit\t${column}`, "Surgery\tS$5,000\t30 days", ...between, "Annual premium\tS$850\t30 days"], "Annual premium\tS$850", "S$850");
+carries("its own table's waiting period, rows down", ["Benefit\tLimit\tWaiting period", "Surgery\tS$5,000\t30 days", "Dental\tAs charged\t60 days", "Scans\tS$850\t90 days"], "Scans\tS$850", "S$850", "Waiting period: 90 days");
+// A cell that is not what its heading names says nothing of the sum.
+for (const [column, wrong, right] of [["Waiting period", "12 instalments", "3 months"], ["Co-pay", "5% discount", "10% of each bill"], ["Deductible", "2 claims", "S$500 per year"], ["Maximum days", "due 1 March 2027", "60 days per year"]]) {
+  carries(`${column} over ${wrong}`, [`Benefit\tLimit\t${column}`, `Surgery\tS$5,000\t${wrong}`], "Surgery\tS$5,000", "S$5,000");
+  carries(`${column} over ${right}`, [`Benefit\tLimit\t${column}`, `Surgery\tS$5,000\t${right}`], "Surgery\tS$5,000", "S$5,000", `${column}: ${right}`);
+}
+// "Not covered" on the line above is another benefit's.
+for (const above of [["Cosmetic surgery is not covered"], ["Cosmetic surgery\tNot covered"], ["War and riot are not covered", ""], ["If you were drunk we will not pay"], ["Loss of cash is never paid"]])
+  carries(`below: ${above[0]}`, [...above, "S$5,000 for other surgery"], "S$5,000 for other surgery", "S$5,000");
+// A mark is answered only by the notes of its own table, and only by one.
+const MARKED = ["Benefit\tLimit", "Surgery*\tS$5,000", "Dental\tS$300"];
+carries("its own note", [...MARKED, "", "Notes", "* Only at panel hospitals", "** Per visit"], "Surgery*\tS$5,000", "S$5,000", "Only at panel hospitals");
+carries("its own note, over two lines", [...MARKED, "* Only at panel hospitals that you", "ask us about first"], "Surgery*\tS$5,000", "S$5,000", "Only at panel hospitals that you ask us about first");
+carries("an exclusion's bullet", [...MARKED, "Exclusions", "* We do not pay if you were drunk"], "Surgery*\tS$5,000", "S$5,000");
+carries("a duty's number", ["Benefit\tLimit", "Surgery (1)\tS$5,000", "Your duties", "(1) You must tell us within 30 days of any claim."], "Surgery (1)\tS$5,000", "S$5,000");
+carries("the next table's note", [...MARKED, "Premiums", "Annual premium*\tS$850", "* Not guaranteed after the first year"], "Surgery*\tS$5,000", "S$5,000");
+carries("the next table's note, with a heading", [...MARKED, "Item\tPremium", "Annual premium*\tS$850", "* Not guaranteed after the first year"], "Surgery*\tS$5,000", "S$5,000");
+carries("two notes with one mark", [...MARKED, "* Only at panel hospitals", "* Only once a year"], "Surgery*\tS$5,000", "S$5,000");
+// A sentence is not cut at "Dr." or "e.g.".
+carries("Dr.", ["We pay S$5,000 for surgery if Dr. Tan or another panel surgeon operates, but not overseas. Call us first."], "S$5,000 for surgery", "S$5,000", "We pay S$5,000 for surgery if Dr. Tan or another panel surgeon operates, but not overseas");
+carries("e.g.", ["We pay S$5,000 for surgery, e.g. on a knee, only at panel hospitals. Call us first."], "S$5,000 for surgery", "S$5,000", "We pay S$5,000 for surgery, e.g. on a knee, only at panel hospitals");
+carries("a sentence that ends in no", ["Is dental paid? The answer is no. We pay S$5,000 for surgery only at panel hospitals."], "S$5,000 for surgery", "S$5,000", "We pay S$5,000 for surgery only at panel hospitals");
+
 for (const f of failures) console.error("FAIL", f);
 console.log(`unsaid terms: ${passed} checks passed${failures.length ? `, ${failures.length} failed` : ""}`);
 if (failures.length) process.exit(1);
