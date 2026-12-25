@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
+import { send } from "@/components/customer-fetch";
 import { customerMessage } from "@/components/customer-text";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
 
-type HouseholdState = { activeHouseholdId: string | null; activeHouseholdCurrency: string | null; currencySettingAvailable?: boolean; memberships?: Array<{ householdId: string; role: string }> };
+type HouseholdState = { activeHouseholdId: string | null; activeHouseholdName?: string | null; activeHouseholdCurrency: string | null; lastOpenGone?: boolean; currencySettingAvailable?: boolean; memberships?: Array<{ householdId: string; role: string }> };
 
 /**
  * The policy currency is compulsory (DC 18 Nov 2026). New households choose it at sign-up (app/signup/SignupForm.tsx).
@@ -14,6 +15,8 @@ type HouseholdState = { activeHouseholdId: string | null; activeHouseholdCurrenc
  */
 export function HouseholdCurrencyPrompt() {
   const [needed, setNeeded] = useState(false);
+  // The household last open here is no longer theirs, and this one opened instead.
+  const [openedInstead, setOpenedInstead] = useState<{ id: string; name: string } | null>(null);
   const [choice, setChoice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,6 +30,7 @@ export function HouseholdCurrencyPrompt() {
         if (!response.ok) return;
         const data = (await response.json()) as HouseholdState;
         const owner = data.memberships?.some((m) => m.householdId === data.activeHouseholdId && m.role === "owner");
+        if (!cancelled && data.lastOpenGone && data.activeHouseholdId) setOpenedInstead({ id: data.activeHouseholdId, name: data.activeHouseholdName ?? "" });
         // Nobody is asked before the setting can be stored (Critic #534 M1).
         if (!cancelled && data.currencySettingAvailable && data.activeHouseholdId && owner && !data.activeHouseholdCurrency) setNeeded(true);
       } catch { /* nothing shown when it can't be read */ }
@@ -35,8 +39,9 @@ export function HouseholdCurrencyPrompt() {
   }, []);
 
   // Documents already uploaded were read before the choice (Test engineer #534 L1): said once, in place of the box.
-  if (saved) return <p className="alert currency-prompt saved" role="status" data-testid="household-currency-saved">Saved. For documents you uploaded before, choose Read again on each one to use this currency.</p>;
-  if (!needed) return null;
+  const gone = openedInstead && <LastHouseholdGone opened={openedInstead} onDone={() => setOpenedInstead(null)} />;
+  if (saved) return <>{gone}<p className="alert currency-prompt saved" role="status" data-testid="household-currency-saved">Saved. For documents you uploaded before, choose Read again on each one to use this currency.</p></>;
+  if (!needed) return gone;
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -58,7 +63,8 @@ export function HouseholdCurrencyPrompt() {
     }
   };
 
-  return (
+  return (<>
+    {gone}
     <section className="alert currency-prompt" aria-labelledby="currency-prompt-title" data-testid="household-currency-prompt">
       <div className="currency-prompt-text">
         <p><strong id="currency-prompt-title">Choose your policy currency</strong></p>
@@ -73,5 +79,24 @@ export function HouseholdCurrencyPrompt() {
       </form>
       {error ? <p role="alert" className="currency-prompt-error">{error}</p> : null}
     </section>
+  </>);
+}
+
+/** Someone removed from a household met an empty app that asked for a currency, with no word about the family that had been
+ * there a moment ago. Why it happened is not known here (removed, deleted, or left on another device), so it isn't said. */
+function LastHouseholdGone({ opened, onDone }: { opened: { id: string; name: string }; onDone: () => void }) {
+  const close = () => {
+    onDone();
+    // Remembers the household open now, so this is said once. If that is lost, it is said again on the next page.
+    void send("/api/household/switch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ householdId: opened.id }) });
+  };
+  return (
+    <div className="alert currency-prompt" role="status" data-testid="last-household-gone">
+      <div className="currency-prompt-text">
+        <p><strong>You&rsquo;re no longer in the household you had open here</strong></p>
+        <p>Its family and documents can&rsquo;t be shown to you now. If you should still be in it, ask its owner to invite you again.{opened.name ? <> The household open now is &ldquo;{opened.name}&rdquo;.</> : null}</p>
+      </div>
+      <button type="button" className="button secondary" onClick={close}>OK</button>
+    </div>
   );
 }

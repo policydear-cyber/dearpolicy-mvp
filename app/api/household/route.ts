@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireHouseholdContext, requireHouseholdOwnerContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { requireCurrentUser, UnauthenticatedError, requireRecentAuthentication } from "@/lib/auth/session";
 import { householdsWithContent, listMemberships, renameHousehold } from "@/lib/household/repo";
+import { forgetOpenHousehold, lastOpenHouseholdIsGone } from "@/lib/household/open-household-cookie";
 import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { requestHouseholdDeletion } from "@/lib/lifecycle/coordinator";
 import { activePredicate } from "@/lib/lifecycle/scopes";
@@ -65,7 +66,7 @@ export async function GET(request: NextRequest) {
         // The page still works without the list.
       }
     }
-    return NextResponse.json({ memberships, activeHouseholdId, activeHouseholdName, activeHouseholdCurrency, currencySettingAvailable, households });
+    return NextResponse.json({ memberships, activeHouseholdId, activeHouseholdName, activeHouseholdCurrency, currencySettingAvailable, households, lastOpenGone: lastOpenHouseholdIsGone(request.cookies, user.id, memberships) });
   } catch (error) {
     if (error instanceof UnauthenticatedError) return routeErrorResponse(error);
     return NextResponse.json({ error: "Database error" }, { status: 500 });
@@ -152,7 +153,9 @@ export async function DELETE(request: NextRequest) {
     }
     const idempotencyKey = request.headers.get("idempotency-key") || `delete:${ctx.householdId}`;
     const outcome = await requestHouseholdDeletion({ actorUserId: ctx.userId, householdId: ctx.householdId, idempotencyKey });
-    return NextResponse.json({ ok: true, deletionRequestId: outcome.deletionRequestId, status: outcome.status });
+    const response = NextResponse.json({ ok: true, deletionRequestId: outcome.deletionRequestId, status: outcome.status });
+    forgetOpenHousehold(response);
+    return response;
   } catch (error) {
     return routeErrorResponse(error);
   }

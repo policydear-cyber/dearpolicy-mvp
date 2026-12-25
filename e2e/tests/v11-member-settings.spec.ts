@@ -140,3 +140,50 @@ test("Leave, on a page left open while another household was joined, never leave
   expect(await homes()).toEqual(expect.arrayContaining(["The Rivera home", "The Tan home"]));
   await page.context().close();
 });
+
+test("Someone the owner removed is told so once, and the next person on that browser is not", async ({ page: owner, browser }) => {
+  const run = Date.now(), email = `removed-${run}@example.test`;
+  await owner.goto("/signup");
+  await owner.locator("#su-household").fill("The Rivera home");
+  await owner.locator("#su-currency").selectOption("SGD");
+  await signUp(owner, `remover-${run}@example.test`);
+  await owner.waitForURL((u) => u.pathname === "/");
+  const invited = await post(owner, "/api/household/invitations", { email });
+  const token = /"token":"([\w-]{43})"|token=([\w-]{43})/.exec(invited.text)!.slice(1).find(Boolean);
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, extraHTTPHeaders: { "x-forwarded-for": `198.51.100.${randomInt(1, 250)}` } });
+  const member = await context.newPage();
+  await member.goto(`/signup?next=${encodeURIComponent(`/invite?token=${token}`)}`);
+  await signUp(member, email);
+  await member.getByRole("button", { name: /join/i }).click();
+  await member.waitForURL((u) => u.pathname === "/");
+  await member.waitForLoadState("networkidle");
+  const told = member.getByTestId("last-household-gone");
+  await expect(told).toHaveCount(0);
+
+  await owner.goto("/family");
+  await owner.getByRole("button", { name: "Remove", exact: true }).click();
+  await owner.getByRole("button", { name: "Confirm" }).click();
+  await expect(owner.getByTestId("access-status")).toHaveText("Member removed.");
+
+  await member.goto("/policies");
+  await expect(told).toContainText("You’re no longer in the household you had open here");
+  // Another person signing in on this browser was never in it.
+  const cookies = await context.cookies(), mark = cookies.find((c) => c.name === "dp_household_for")!;
+  expect(mark.httpOnly).toBe(true);
+  await context.addCookies([{ ...mark, value: "00000000-0000-4000-8000-000000000003" }]);
+  await member.reload();
+  await expect(member.getByTestId("household-currency-prompt")).toBeVisible();
+  await expect(told).toHaveCount(0);
+  await context.addCookies([mark]);
+  await member.reload();
+  const kept = member.waitForResponse((r) => r.url().endsWith("/api/household/switch"));
+  await expect(told).toBeVisible();
+  if (process.env.SHOT) await member.screenshot({ path: process.env.SHOT });
+  await told.getByRole("button", { name: "OK" }).click();
+  await expect(told).toHaveCount(0);
+  await kept;
+  await member.reload();
+  await expect(member.getByTestId("household-currency-prompt")).toBeVisible();
+  await expect(told).toHaveCount(0);
+  await context.close();
+});
