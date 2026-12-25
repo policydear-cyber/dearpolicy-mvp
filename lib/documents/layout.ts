@@ -715,7 +715,35 @@ function namedByTime(label:string){
   const rest=label.toLowerCase().replace(/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|to|until|year|month|quarter|instal?ment|no|q[1-4]|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+(?:st|nd|rd|th)?)\b/g,"");
   return /\d|[a-z]/i.test(label)&&rest.replace(/[\s\/.,\-\u2013#:]/g,"")==="";
 }
-export function benefitRows(lines:PageLine[]):BenefitRow[]{
+/** A column whose heading prints its currency ("Sum assured (S$)", "Plan A (US$)", "Limit (in RM)") states that
+ * currency for every bare figure under it: "Death | 100,000" under "Benefit | Sum assured (S$)" is S$100,000. Such a
+ * table gave no benefit at all, because a figure with no currency of its own is not read as an amount. Only a heading
+ * that ends in the bracketed currency and nothing else counts: "(S$'000)" and "(S$ million)" scale the figure and are
+ * left unread. The printed line is kept as printed; only the value read from it carries the heading's currency. */
+const HEADING_CURRENCY=new RegExp(String.raw`\(\s*(?:in\s+)?(${CURRENCY_MARKER})\s*\)$`);
+const BARE_FIGURE=/^(?:\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.\d{1,2})?$/;
+function withColumnCurrency(lines:PageLine[]):PageLine[]{
+  const out=lines.slice();
+  for(let i=0;i<lines.length;i++){
+    const head=lines[i].rawCells??lines[i].cells;
+    if(head.length<2||head.slice(1).some(cell=>cell&&valueLike(cell)))continue;
+    const marks=head.map((cell,col)=>col?HEADING_CURRENCY.exec(cell.replace(/\s+/g," ").trim())?.[1]??null:null);
+    if(!marks.some(Boolean))continue;
+    let j=i+1;
+    for(;j<lines.length;j++){
+      const cells=lines[j].rawCells??lines[j].cells;
+      if(cells.length!==head.length)break;
+      // The next heading row: no figure at all, and a bracketed currency of its own.
+      if(cells.slice(1).some(cell=>HEADING_CURRENCY.test(cell.replace(/\s+/g," ").trim())))break;
+      const read=cells.map((cell,col)=>marks[col]&&BARE_FIGURE.test(cell.trim())?marks[col]+cell.trim():cell);
+      if(read.some((cell,col)=>cell!==cells[col]))out[j]={...lines[j],cells:read.filter(cell=>cell.trim()),rawCells:read};
+    }
+    i=j-1;
+  }
+  return out;
+}
+export function benefitRows(printed:PageLine[]):BenefitRow[]{
+  const lines=withColumnCurrency(printed);
   const rows:BenefitRow[]=[];
   // Tables with a heading row are read by column, so each value keeps the
   // column it was printed under; their lines are not read again below.
