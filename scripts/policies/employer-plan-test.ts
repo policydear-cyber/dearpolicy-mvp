@@ -24,6 +24,13 @@ const CASES: [string, boolean][] = [
   ["POLICY SCHEDULE\nLife assured: Lina Haddad\nPremiums are paid by the policyholder.", false],
   ["Employee ID: 7731\nInsured: Lina Haddad", false],
   ["Employee:\n\nEmployer:", false],
+  // Critic: a definition, a tick box, a wrapped condition, or an employer who pays only some of the time.
+  ["Definitions\nEmployee: any person under a contract of service", false],
+  ["Employee: No\nInsured: Lina Haddad", false], ["Employee: N/A", false], ["Employee: Not applicable", false], ["Employee: Yes", false],
+  ["Tax relief is not given if the\npremiums are paid by the employer.", false],
+  ["Premiums are paid by the employer or by you.", false], ["Premiums are paid by the employer until 31 Mar 2026, then by you.", false],
+  ["Premium: paid by the employer (tick if this applies)", false],
+  ["Employee: Haddad, Omar", true], ["Employee: An Nguyen", true],
   // A school's or a union's group cover is not through work.
   ["Group policy: GP-20\nInsured student: Lina Haddad\nPremium: paid by the school", false],
   // Someone the household or a business employs.
