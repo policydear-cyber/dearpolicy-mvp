@@ -481,6 +481,37 @@ async function main() {
       await pool.query(`DELETE FROM policies WHERE id=$1`, [letter]);
     }
   });
+  await test("E2f the insurer's letter saying a policy was not renewed ends it once its printed end has passed, and its premium leaves the total; never before that end (TE2 round 151)", async () => {
+    asUser(ownerA);
+    const letter = id("f9900000", 97);
+    const text = (sentence: string) => `Bluewater General\nNo-Claim Discount Letter\nPolicy Number: BW-2002\nDear Jane Doe,\n${sentence}`;
+    const was = (await pool.query(`SELECT effective_date::text AS d,renewal_or_expiry_date::text AS e FROM policies WHERE id=$1`, [life])).rows[0] as { d: string | null; e: string | null };
+    await pool.query(`INSERT INTO policies(id,account_id,family_member_id,policy_number,insurer,processing_status,original_filename,storage_key,file_hash,quarantine_status,document_role)
+      VALUES($1,$2,$3,'BW-2002','Bluewater General','ready','Letter.pdf','k',$4,'scan_clean','insurer_letter')`, [letter, A, jane, "sha256:" + letter]);
+    await pool.query(`INSERT INTO policy_members(policy_id,family_member_id,account_id) VALUES($1,$2,$3)`, [letter, jane, A]);
+    await pool.query(`INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)`, [A, letter, text("We confirm your no-claim discount was 30% when your policy ended on 19/11/2024.\nYour policy was not renewed.")]);
+    const rec = await pool.query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency)
+      VALUES($1,$2,$3,'Bluewater General','Bluewater Term Life','BW-2002',1340,'SGD','annual') RETURNING id`, [A, life, jane]);
+    const state = async () => byName((await dates(A, jane)).policies, "Bluewater Term Life") as unknown as { state: string; endedPrinted?: { sentences: string[]; cancelled?: boolean } };
+    const { summarisePremiums } = await import("@/lib/policies/premium-summary");
+    const counted = async () => (await summarisePremiums(A, { id: jane, display_name: "Jane Doe", preferred_name: null, relationship: "self" }, undefined, {})).items.some((i) => i.product_name === "Bluewater Term Life");
+    try {
+      assert.equal((await state()).state, "until", "its printed end is still to come: the papers disagree, nothing is ended");
+      assert.ok(await counted(), "and its premium counts");
+      await pool.query(`UPDATE policies SET effective_date='2023-11-20',renewal_or_expiry_date='2024-11-19' WHERE id=$1`, [life]);
+      const after = await state();
+      assert.equal(after.state, "ended", JSON.stringify(after));
+      assert.deepEqual(after.endedPrinted?.sentences, ["Your policy was not renewed."]);
+      assert.equal(await counted(), false, "its premium is no longer counted");
+      await pool.query(`UPDATE policy_pages SET text=$2 WHERE policy_id=$1`, [letter, text("If your policy was not renewed, please ignore this letter.")]);
+      assert.equal((await state()).state, "renewal_due", "a condition ends nothing");
+    } finally {
+      await pool.query(`UPDATE policies SET effective_date=$2,renewal_or_expiry_date=$3 WHERE id=$1`, [life, was.d, was.e]);
+      await pool.query(`DELETE FROM premium_records WHERE id=$1`, [(rec.rows[0] as { id: string }).id]);
+      for (const t of ["policy_pages", "policy_members"]) await pool.query(`DELETE FROM ${t} WHERE policy_id=$1`, [letter]);
+      await pool.query(`DELETE FROM policies WHERE id=$1`, [letter]);
+    }
+  });
   await test("E2e a notice linked only to the payer ends the policy for a second person on the same schedule too; never through a paper of another number (layman loop on #1385)", async () => {
     asUser(ownerA);
     const notice = id("f9900000", 96);

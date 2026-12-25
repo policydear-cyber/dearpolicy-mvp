@@ -242,6 +242,12 @@ async function main() {
       assert.equal(isShortPeriodPremium({ frequency: null, period_start: null, period_end: "2026-10-04" }), false, "an end date alone proves no short period");
       for (const f of ["Monthly", "per annum", "p.a.", "Fortnightly", "Tahunan", "Bulanan", "Yearly"]) assert.equal(isShortPeriodPremium({ frequency: f, ...trip }), false, f);
       assert.equal(isShortPeriodPremium({ frequency: null, period_start: null, period_end: null }), false, "unchanged: no frequency and no period");
+      // Cover printed for well over a year, up to six, with no frequency: most often one payment for all of it.
+      for (const [start, end] of [["2026-03-15", "2028-05-14"], ["2026-01-01", "2030-12-31"], ["2025-07-01", "2027-06-30"], ["2026-01-01", "2031-12-31"]]) {
+        assert.equal(isShortPeriodPremium({ frequency: null, period_start: start, period_end: end }), true, `${start} to ${end}`);
+        assert.equal(isShortPeriodPremium({ frequency: "Yearly", period_start: start, period_end: end }), false, `a stated yearly premium stays yearly: ${start} to ${end}`);
+      }
+      for (const [start, end] of [["2026-01-01", "2027-01-31"], ["2026-01-01", "2051-01-01"], ["2026-01-01", "2033-01-01"]]) assert.equal(isShortPeriodPremium({ frequency: null, period_start: start, period_end: end }), false, `as before: ${start} to ${end}`);
       const tripRow = await db.query<{ id: string }>(`INSERT INTO premium_records(account_id,policy_id,source_document_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,payment_date,period_start,period_end,source_page,notes)
         VALUES($1,NULL,NULL,$2,'Harbour Travel Insurance','Travel Insurance','HTI-TRIP-5521',73.17,'SGD',NULL,'2026-09-28','2026-09-29','2026-10-04',1,'Total premium') RETURNING id`, [H, mei.id]);
       try {
@@ -258,6 +264,13 @@ async function main() {
         assert.equal(Math.round(data.premiums.annual), 2170, "Home annual " + data.premiums.annual);
         assert.ok(!data.premiums.items.some((i: { amount: number }) => i.amount === 73.17), "the trip is not a current premium line on Home");
       } finally { await db.query("DELETE FROM premium_records WHERE id=$1", [tripRow.rows[0].id]); }
+      const helperRow = await db.query<{ id: string }>(`INSERT INTO premium_records(account_id,policy_id,source_document_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,payment_date,period_start,period_end,source_page,notes)
+        VALUES($1,NULL,NULL,$2,'Harbour Travel Insurance','Helper Cover','HTI-HELP-7781',286,'SGD',NULL,'2026-03-01','2026-03-15','2028-05-14',1,'Total premium') RETURNING id`, [H, mei.id]);
+      try {
+        const s = await summarisePremiums(H, mei);
+        assert.equal(Math.round(s.annual * 100) / 100, 2170, "one premium printed for 26 months is not a yearly cost: " + s.annual);
+        assert.match(s.note ?? "", /Helper Cover \(S\$286\.00 for 15 March 2026 to 14 May 2028\)[^.]*no payment frequency/);
+      } finally { await db.query("DELETE FROM premium_records WHERE id=$1", [helperRow.rows[0].id]); }
     });
 
     await check("P4b a one-time or short-cover premium is never a recurring cost, whatever the record calls it (5 Nov: a trip schedule's 'one-time' S$73.17 shown as S$6.10/month)", async () => {

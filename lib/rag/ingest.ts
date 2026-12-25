@@ -194,11 +194,19 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
   const baseAt = base == null ? -1 : lines.findIndex((l) => figure(l) === base);
   // The premium's own line naming MediSave as its payer reads as one MediSave part of the same figure ("S$180.00 per year, paid
   // in full from MediSave"): that is this case, not a second part.
+  // After the payer words nothing but the account, the figure, how often, and a date: "Paid from your MediSave and your bank
+  // account", "... mother's MediSave and yours", "... and by credit deduction" each name a second payer, and MediSave does
+  // not pay it all (Critic, 25 Dec). A closed list, so a tail it does not know leaves the premium unsplit.
+  const PAYER_TAIL = /^(?:\s+(?:savings\s+)?accounts?)?(?:\s*:?\s*(?:S\$|SGD)\s?\d[\d,]*(?:\.\d{1,2})?)?(?:\s+(?:yearly|annually|monthly|quarterly))?(?:\s+on\s+(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}\s+[a-z]{3,9}\.?,?\s+\d{4}|[a-z]{3,9}\s+\d{1,2},?\s+\d{4}))?\s*[.;)]*\s*$/i;
+  const payerTailOnly = (l: string, next: string) => {
+    const m = l.match(/\b(?:paid|payable|deducted|charged)\s+(?:in\s+full\s+|fully\s+|wholly\s+|entirely\s+)?(?:from|by|via|using|through|to)\s+([\w'’ ]*?)\bmedisave\b(.*)$/i);
+    return !!m && !/\b(?:and|plus|with|or)\b/i.test(m[1]) && PAYER_TAIL.test(m[2]) && !/^\s*(?:and|plus|with|or|&|\+)(?:\s|$)/i.test(next);
+  };
   const inFull = !pair && !ofWhich && base != null && baseAt >= 0 && !cashes.length
     && (!medisaves.length || (medisaves.length === 1 && medisaves[0].at === baseAt && Math.abs(medisaves[0].v - base) < 0.005))
     // On the premium's own line or the line right after it, naming no rider, other person or other plan, with no other
     // premium figure printed beside it (Critic on PR 1241: "Rider paid in full from MediSave" under the basic premium).
-    && [lines[baseAt], lines[baseAt + 1] ?? ""].some((l, i) => /\b(?:paid|payable|deducted|charged)\s+(?:in\s+full\s+|fully\s+|wholly\s+|entirely\s+)?(?:from|by|via|using|through|to)\s+(?:(?:your|his|her|their|the)\s+)?(?:[\w'’ ]{0,30}?['’]s?\s+)?medisave\b/i.test(l)
+    && [lines[baseAt], lines[baseAt + 1] ?? ""].some((l, i) => payerTailOnly(l, lines[baseAt + i + 1] ?? "") && /\b(?:paid|payable|deducted|charged)\s+(?:in\s+full\s+|fully\s+|wholly\s+|entirely\s+)?(?:from|by|via|using|through|to)\s+(?:(?:your|his|her|their|the)\s+)?(?:[\w'’ ]{0,30}?['’]s?\s+)?medisave\b/i.test(l)
       && !/\b(?:may|can|could|if|when|unless|option\w*|choose|elect\w*)\b/i.test(l)
       // Another payer or only a share: "MediSave and cash", "partly", "up to", "withdrawal limit", "balance".
       && !/\b(?:cash|cheque|giro|card|and\/or|or|partly|partially|part|portion|balance|up\s+to|limit|limits|withdrawal|excess|top-?up|remaining|rest)\b/i.test(l)
@@ -210,7 +218,9 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
       // The line after the premium says only who pays, nothing of its own before the payer words: "Premium for MediShield Life
       // paid by MediSave" names one component's premium, not this one (TE2 LOW on #1323).
       && (i === 0 || !l.slice(0, Math.max(0, l.search(/\b(?:paid|payable|deducted|charged)\b/i))).replace(/\b(?:the|this|your|annual|yearly|premiums?|is|are|to|be|will)\b|[^\p{L}\p{N}]/giu, "").trim())
-      && !/\b(?:riders?|spouse|husband|wife|partner|dependants?|child(?:ren)?|son|daughter|parents?|plan\s+[A-Z0-9]|supplementary|add-?on)\b/i.test(l)
+      // Whose MediSave pays ("from the parent's MediSave", a baby's plan: TE2 round 150 #1) names the payer, not another
+      // person's premium, so only that possessive, right before "MediSave", is set aside here.
+      && !/\b(?:riders?|spouse|husband|wife|partner|dependants?|child(?:ren)?|son|daughter|parents?|plan\s+[A-Z0-9]|supplementary|add-?on)\b/i.test(l.replace(/\b(from|by|via|using|through|to)\s+(?:(?:your|his|her|their|the|a)\s+)?(?:spouse|husband|wife|partner|son|daughter|child|children|parent)(?:['’]s|s['’])\s+(?=medisave\b)/gi, "$1 "))
       && (l === lines[baseAt] || figure(l) == null))
     && !lines.slice(Math.max(0, baseAt - 2), baseAt + 3).some((l, k) => k !== Math.min(2, baseAt) && /\bpremium\b/i.test(l) && figure(l) != null && figure(l) !== base);
   const split = pair ? "of which MediSave pays S$" + money(pair.m) + " and cash S$" + money(pair.c)

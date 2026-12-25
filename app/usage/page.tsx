@@ -76,6 +76,7 @@ export default function PlanUsagePage(){
     <header className="page-header compact"><div><h1><span className="title-icon"><Icon name="family"/></span>Account settings</h1></div></header>
     <AccountTabs />
     <div className="section-heading"><div><h2>Your plan</h2><p>What your household&rsquo;s plan includes and how much of it is used. Answers you already have stay here on every plan.</p></div></div>
+    {!sub&&!error&&<div className="empty-card" role="status" data-testid="plan-loading">Loading your plan…</div>}
     {error&&<div className="alert error" role="alert"><strong>Your plan couldn&rsquo;t be loaded.</strong><span> Refresh the page in a moment.</span></div>}
     {upgraded&&<div className="alert" role="status" data-testid="plan-upgraded"><strong>Thank you.</strong><span> Your new plan shows here within a minute. Refresh the page if it hasn&rsquo;t changed yet.</span></div>}
     {sub&&plan&&<section className="section plan-current" data-testid="plan-current">

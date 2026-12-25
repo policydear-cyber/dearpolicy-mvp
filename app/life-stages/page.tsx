@@ -1,6 +1,7 @@
 "use client";
 import { rememberedPerson } from "@/components/device-memory";
 import Link from "next/link";
+import { headingAge } from "@/lib/family/age-words";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { formatMoney } from "@/lib/format/currency";
@@ -18,7 +19,7 @@ import { datedCoverWords, timelineHow, timelineWorthDrawing } from "@/lib/polici
  * one. Nothing is added up or worked out. Members may view it. */
 /** A coming maturity printed only on the insurer's notice (lib/policies/maturity-notice.ts): its date and its own payout lines. */
 type Maturing = { name: string | null; insurer: string | null; on: string; onText: string; payout: string[] };
-type Payload = LifeStages & { member: { id: string; name: string | null } | null; maturing?: Maturing[]; onFile?: number; reading?: number; error?: string };
+type Payload = LifeStages & { member: { id: string; name: string | null } | null; maturing?: Maturing[]; babyAge?: string; onFile?: number; reading?: number; error?: string };
 
 const DAY = 86_400_000;
 const dayMs = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
@@ -46,7 +47,7 @@ function LifeStagesContent() {
     <header className="page-header compact"><div>
       {/* With nobody shown the title is "Life stages" itself: no eyebrow saying it twice (TE2 round 32 #6). */}
       {name ? <div className="eyebrow">Life stages</div> : null}
-      <h1>{name ? `${name}${data?.age != null ? `, age ${data.age}` : ""}` : "Life stages"}</h1>
+      <h1>{name ? `${name}${headingAge(data?.age, data?.babyAge)}` : "Life stages"}</h1>
       <p className="lead">End dates, when premiums stop and maturity payouts, from your documents.</p>
     </div><div className="hero-actions"><Link href={home} className="button secondary">← Home</Link></div></header>
     {failed ? <div className="alert error" role="alert">DearPolicy couldn&rsquo;t load this page just now. Your documents are safe. Please refresh in a moment.</div>
@@ -207,7 +208,8 @@ function endWords(p: LifePolicy): string {
   return datedCoverWords(p);
 }
 function stageLabel(s: LifeStage, i: number): string {
-  const at = (x: { onText: string; age: number | null }) => (x.age != null ? `${x.onText} (age ${x.age})` : x.onText);
+  // A baby's own age is in the heading, in words: no "(age 0)" beside a date (TE2 round 150 #3).
+  const at = (x: { onText: string; age: number | null }) => (x.age ? `${x.onText} (age ${x.age})` : x.onText);
   const from = i === 0 ? "Now" : `From ${at(s.from)}`;
   return s.to ? `${from} to ${at(s.to)}` : i === 0 ? "From now" : from;
 }

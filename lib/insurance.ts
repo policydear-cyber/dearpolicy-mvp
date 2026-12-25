@@ -38,6 +38,17 @@ export function unlistedCoverKinds(categories: string[]): string[] {
   });
 }
 
+/** The kinds of plan Home has no tile for, by the words documents print for each. */
+const UNLISTED_PLAN_KINDS = [/\b(?:maternity|pregnan\w*|childbirth)\b/i, /\bdental\b/i, /\b(?:vision|optical)\b/i, /\b(?:annuit(?:y|ies)|pension|retirement)\b/i];
+/** Whether an unlisted cover kind is the policy's own kind, as its document types the policy: "Pregnancy Complications" on
+ * a policy typed "Maternity". Such a line keeps its own card even when the policy also has a listed tile, or Home would name
+ * a maternity plan only by its hospital cash (TE2 round 150 #2). Only these kinds of plan: the type is free text, so any
+ * other shared word ("Trip" Cancellation on a "Single Trip Travel" plan, "Life" Event Option on "Term Life") would stand a
+ * part of a listed tile as a cover of its own (Critic on #1431). */
+export function isPolicyOwnKind(category: string, policyType: string | null | undefined): boolean {
+  return !!policyType && UNLISTED_PLAN_KINDS.some((kind) => kind.test(category) && kind.test(policyType));
+}
+
 /** Letters that carry no separate accent mark to take off, written as documents print them without accents. */
 const PLAIN_LETTER: Record<string, string> = { "đ": "d", "ð": "d", "ø": "o", "ł": "l", "ß": "ss", "æ": "ae", "œ": "oe", "þ": "th", "ı": "i" };
 
