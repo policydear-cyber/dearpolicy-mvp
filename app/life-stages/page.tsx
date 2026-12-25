@@ -6,6 +6,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { formatMoney } from "@/lib/format/currency";
 import type { LifeStages, LifePolicy, LifeStage, LifeValue } from "@/lib/policies/life-stages";
+import { endedWords } from "@/lib/policies/ended-card-line";
 import { onlyPagesOnFile } from "@/lib/policies/premium-page-missing";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { listOfNames } from "@/lib/format/name-list";
@@ -86,7 +87,7 @@ function Body({ data }: { data: Payload }) {
     </div>)}
     {!!notRenewedNames.length && <p className="muted">Not shown: {listOfNames(notRenewedNames)}, which the household said wasn&rsquo;t renewed.</p>}
     {/* The insurer's own page says it ended or matured (TE2 round 107 #2). */}
-    {(data.ended ?? []).map((e) => <p key={e.name} className="muted" data-testid="life-ended">Not shown: {e.name}, which the insurer&rsquo;s letter says has {e.matured ? "matured" : "ended"}.</p>)}
+    {(data.ended ?? []).map((e) => <p key={e.name} className="muted" data-testid="life-ended">Not shown: {e.name}, which the insurer&rsquo;s letter says {endedWords(e.kind ?? (e.matured ? "matured" : "ended"))}.</p>)}
     {!!endedNames.length && <p className="muted">Not shown: {listOfNames(endedNames)}, which the household said {endedNames.length === 1 ? "has" : "have"} ended.</p>}
     {data.age == null && !!policies.length && <p className="muted">Add {data.member!.name ? `${data.member!.name}’s` : "a"} date of birth in <Link href="/family">Family</Link> to see ages here.</p>}
     {/* Several fold to one line, their names open on a tap (DC 15 Dec: "UI still looks very cluttered"); one stays a line. */}
@@ -187,7 +188,7 @@ function PolicyCard({ p }: { p: LifePolicy }) {
       <div><dt>Cover</dt><dd>{endWords(p)}</dd></div>
       {/* With the cover's end printed and no premium end, premiums can't run past it: "End not printed" adds nothing there
           (TE2 round 48 #7: one-year and employer-paid policies). Without a cover end it stays. */}
-      {(p.premiumsEnd || p.premiumTerm || (!p.endsOn && !p.lapsed)) && <div><dt>Premiums</dt><dd>{p.premiumsEnd ? `Stop ${p.premiumsEnd.onText}${p.premiumsEnd.age != null ? ` (age ${p.premiumsEnd.age})` : ""}` : p.premiumTerm ? termWords(p.premiumTerm) : "End not printed"}</dd></div>}
+      {(p.premiumsEnd || p.premiumTerm || (!p.endsOn && !p.lapsed)) && <div><dt>Premiums</dt><dd>{p.premiumsEnd ? `Stop ${p.premiumsEnd.onText}${p.premiumsEnd.age != null ? ` (age ${p.premiumsEnd.age})` : ""}` : p.premiumTerm ? termWords(p.premiumTerm) : p.paidOnce ? "Paid once" : "End not printed"}</dd></div>}
       {p.matures && <div><dt>Matures</dt><dd>{p.matures.onText}{p.matures.age != null ? ` (age ${p.matures.age})` : ""}</dd></div>}
     </dl>
     {!!p.values.length && <details className="life-values"><summary>Values the documents print ({p.values.length})</summary><div className="life-table-wrap"><table className="life-table values">

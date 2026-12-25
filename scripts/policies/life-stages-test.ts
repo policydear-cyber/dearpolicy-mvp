@@ -4,6 +4,7 @@
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$|PROXY/i.test(k)) delete process.env[k];
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
 import assert from "node:assert/strict";
+import { endedWords } from "../../lib/policies/ended-card-line";
 import { onlyPagesOnFile } from "../../lib/policies/premium-page-missing";
 import { readFileSync } from "node:fs";
 import { datedCoverWords, timelineHow, timelineWorthDrawing } from "@/lib/policies/timeline-shown";
@@ -135,6 +136,11 @@ test("repeatedAt keeps only later whole years, once each and in order, and names
   assert.deepEqual(vs.find((x) => x.policyYear === 10)!.repeatedAt, [15, 20]);
   assert.equal(vs.find((x) => x.policyYear === 10)!.repeatedAxis, "policy year");
   assert.equal(vs.find((x) => x.age === 45)!.repeatedAxis, "age");
+});
+test("a policy the insurer's letter ended is named with how, as Documents says it", () => {
+  const how = (o: object) => lifeStages({ dates: [date("k", "Term Classic", ["k1"], { state: "ended", endedPrinted: { sentences: [], matured: false, documentId: "l", ...o } })], covers: [], values: [], dateOfBirth: null, today: TODAY }).ended![0]!.kind!;
+  assert.deepEqual([how({ cancelled: true, lapsed: true }), how({ cancelled: true, surrendered: true }), how({ cancelled: true }), how({ matured: true }), how({})].map(endedWords),
+    ["has lapsed", "was surrendered", "was cancelled", "has matured", "has ended"]);
 });
 test("a policy that prints no date, term or value is named once and not drawn", () => {
   const r = lifeStages({ dates: [date("w", "Policy wording", ["w1"], { state: "no_date" }), ...DATES.slice(0, 1)], covers: COVERS, values: [], dateOfBirth: null, today: TODAY });
