@@ -56,6 +56,15 @@ const PART = /\b(?:riders?|supplementary|add-?on|optional\s+benefits?|additional
 const STILL_ON = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b|\bcover(?:age)?\b[^.]{0,80}?\b(?:continues?|remains?|stays?)\b|\breinstat\w*|\bnew\s+(?:policy|plan|contract)\b|\brolled?\s+over\b|\b(?:has\s+been|was|is)\s+renewed\b|\bwhole[\s-]+(?:of[\s-]+)?life\b|\blifetime\s+cover|\b(?:remains?|is\s+still|stays?)\s+active\b|\bwill\s+(?:be\s+)?renew|\b(?:restored|reactivated|revived|resumed|reissued)\b|\bno\s+longer\s+(?:cancell?ed|void(?:ed)?|rescinded)\b/i;
 /** "no cover continues", "no further coverage continues": the policy ended, said the other way round. */
 const WHOLE_LIFE = /\bwhole[\s-]+(?:of[\s-]+)?life\b|\blifetime\s+cover/gi;
+/** The letter says this same policy carries on (TE2 on #1384: "…matured on 01/12/2026. The proceeds were reinvested in
+ * the same policy, which continues."). Closed shapes (Critic on #1399): reinvested in this policy itself, never in
+ * something else; "this/the/your policy continues" as a plain fact, never another policy's, a negation or a condition. */
+const CARRY_TAIL = String.raw`(?:\s+(?:on\s+the\s+same\s+terms|unchanged|as\s+before|in\s+force|with\s+the\s+same\s+cover|for\s+a\s+further\s+\d{1,2}\s+years?))?`;
+/** Whole sentences only, stated as a fact: the proceeds were reinvested in this policy itself (and nothing after it but
+ * ", which continues"), or this policy continues (and nothing after it but a closed tail). */
+const REINVESTED_HERE = new RegExp(String.raw`^(?:the|your)\s+(?:maturity\s+)?(?:proceeds|payout|benefit|value|amount|sum)\s+(?:was|were|has\s+been|have\s+been)\s+reinvested\s+in(?:to)?\s+(?:the\s+same|this|your)\s+(?:policy|plan|contract)(?:,\s+which\s+continues${CARRY_TAIL})?$`, "i");
+const POLICY_CONTINUES = new RegExp(String.raw`^(?:this|the|your)\s+(?:policy|plan|contract)\s+continues${CARRY_TAIL}$`, "i");
+const policyCarriesOn = (t: string) => t.split(/(?<=[.!?])\s+/).map((x) => x.trim().replace(/[.!]+$/, "")).some((x) => REINVESTED_HERE.test(x) || POLICY_CONTINUES.test(x));
 const NO_COVER_ON = /\bno\s+(?:further\s+)?cover(?:age)?\s+continues\b/gi;
 
 export function printedPolicyEnd(pages: { page: number; text: string }[]): PrintedEnd | null {
@@ -63,6 +72,7 @@ export function printedPolicyEnd(pages: { page: number; text: string }[]): Print
   // A whole-life plan's name ("Kestrel Whole Life Classic") says nothing against its surrender or cancellation: there the
   // whole-life words alone do not keep it on (TE2 round 144); every other "still on" word still does.
   if (flat.some((t) => STILL_ON.test(t.replace(NO_COVER_ON, " ").replace(WHOLE_LIFE, " ")))) return null;
+  if (flat.some(policyCarriesOn)) return null;
   const wholeLifeOnly = flat.some((t) => STILL_ON.test(t.replace(NO_COVER_ON, " ")));
   // A page headed for a rider or an add-on is about that part, whatever its sentence calls it.
   const heading = (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
