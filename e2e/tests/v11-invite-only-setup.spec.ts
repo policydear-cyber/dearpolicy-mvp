@@ -7,8 +7,8 @@ import { test, expect, type Page } from "@playwright/test";
 import { Pool } from "pg";
 import { outboxLink } from "../support/journey";
 
-// These sign-ups count against an address of their own (10 per window), not the one the other specs share.
-test.use({ extraHTTPHeaders: { "x-forwarded-for": `203.0.113.${1 + Math.floor(Math.random() * 250)}` } });
+// Each test signs up from an address of its own (10 sign-ups per window per address).
+test.use({ extraHTTPHeaders: async ({}, use) => use({ "x-forwarded-for": `203.0.${Math.floor(Math.random() * 250)}.${1 + Math.floor(Math.random() * 250)}` }) });
 let db: Pool, email: string;
 
 test.beforeEach(async () => {
@@ -74,6 +74,7 @@ test("The details can't be saved at first: it says the password is saved, and th
   await page.locator("#up-currency").selectOption("SGD");
   await page.getByRole("button", { name: "Save and continue" }).click();
   await expect(page.locator("form .alert.error")).toHaveText("Your password is saved, but we couldn’t save your household’s details. Please try again.");
+  await expect(page.locator("#up-password")).toHaveAccessibleDescription("Saved.");
   await expect(page.locator("#up-password")).not.toBeEditable(); // already saved, so there is nothing to change here
   await page.locator("#up-currency").selectOption("USD"); // changed in between: the new choice is the one saved
   refuse = false;
@@ -127,6 +128,62 @@ for (const cookiesArrive of [false, true]) test(`The password was saved but its 
   expect(await household(page)).toMatchObject({ activeHouseholdName: "The Rivera home", activeHouseholdCurrency: "SGD" });
 });
 
+// Test engineer, PR 1492: the page went Home as if the changed currency had been saved.
+for (const changed of [true, false]) test(`The details were saved but the answer was lost, then sent again ${changed ? "with another currency: says what was kept" : "unchanged: goes on"}`, async ({ page }) => {
+  await openTheLink(page);
+  let lose = true;
+  await page.route("**/api/household", async (route) => {
+    if (!lose || route.request().method() !== "PATCH") return route.continue();
+    lose = false;
+    expect((await route.fetch()).status()).toBe(200);
+    await route.abort();
+  });
+  await page.locator("#up-password").fill("Orchard-Gate-7731");
+  await page.locator("#up-household").fill("The Rivera home");
+  await page.locator("#up-currency").selectOption("SGD");
+  const go = page.getByRole("button", { name: "Save and continue" });
+  await go.click();
+  await expect(page.locator("form .alert.error")).toContainText("so they may be saved too");
+  if (changed) await page.locator("#up-currency").selectOption("USD");
+  await go.click();
+  if (changed) {
+    await expect(page.getByTestId("setup-kept")).toContainText("already saved as “The Rivera home”, with this policy currency: Singapore dollar (S$)");
+    await expect(page.getByRole("link", { name: "Open Account settings" })).toHaveAttribute("href", "/household");
+  } else await page.waitForURL((u) => u.pathname === "/");
+  expect(await household(page)).toMatchObject({ activeHouseholdName: "The Rivera home", activeHouseholdCurrency: "SGD" });
+});
+
+test("A blank name keeps the name the household has", async ({ page }) => {
+  await openTheLink(page);
+  const before = (await household(page)).activeHouseholdName;
+  expect(before).toBeTruthy();
+  await page.locator("#up-password").fill("Orchard-Gate-7731");
+  await page.locator("#up-household").fill("   ");
+  await page.locator("#up-currency").selectOption("NONE");
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await page.waitForURL((u) => u.pathname === "/");
+  expect(await household(page)).toMatchObject({ activeHouseholdName: before, activeHouseholdCurrency: "NONE" });
+});
+
+test("The password never arrived and the link's time has run out: offers a new link, not a dead end", async ({ page }) => {
+  await openTheLink(page);
+  let lose = true;
+  await page.route("**/api/auth/update-password", async (route) => {
+    if (!lose) return route.continue();
+    lose = false;
+    await page.context().clearCookies({ name: "dp_set_password" });
+    await route.abort();
+  });
+  await page.locator("#up-password").fill("Orchard-Gate-7731");
+  await page.locator("#up-currency").selectOption("SGD");
+  const go = page.getByRole("button", { name: "Save and continue" });
+  await go.click();
+  await expect(page.locator("form .alert.error")).toBeVisible();
+  await go.click();
+  await expect(page.locator("form .alert.error")).toContainText("the link you opened has run out");
+  await expect(page.getByRole("link", { name: "Send a new link" })).toHaveAttribute("href", "/reset-password");
+});
+
 test("With sign-up open to anyone, a missing currency is still refused and makes no account", async ({ page, request }) => {
   await db.query("delete from site_settings where key = 'signup_mode'");
   await page.goto("/login");
@@ -146,6 +203,8 @@ test("Sign-up opened to anyone while the invite-only form is on screen: the curr
   await page.locator("#su-email").fill(email);
   await page.locator("#su-password").fill("Harbour-Lane-2041");
   await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.locator("#su-currency")).toBeFocused();
+  await expect(page.locator("#su-email")).toHaveValue(email);
   await page.locator("#su-currency").selectOption("SGD");
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.locator("form .alert[role=status]")).toContainText("Check your email.");

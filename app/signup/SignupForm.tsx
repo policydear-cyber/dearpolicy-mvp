@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { customerMessage } from "@/components/customer-text";
 import { getTurnstileToken } from "@/lib/security/turnstile-client";
@@ -46,6 +46,8 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const holdFocus = useFocusBack(busy);
+  const currencyRef = useRef<HTMLSelectElement>(null);
+  useEffect(() => { if (currencyAsked && !busy && !currencyRef.current?.value) currencyRef.current?.focus(); }, [currencyAsked, busy]);
   // The button stays disabled until the form can be sent; these lines say
   // why, instead of leaving a greyed-out button with no reason.
   const [emailTouched, setEmailTouched] = useState(false);
@@ -115,7 +117,7 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
         <input id="su-household" suppressHydrationWarning type="text" value={householdName} onChange={(e) => setHouseholdName(e.target.value)} />
         <label htmlFor="su-currency" style={{ marginTop: 12 }}>Policy currency</label>
         <p id="su-currency-hint" className="field-hint" style={{ marginTop: 0 }}>Used only for amounts a document prints without a currency. A currency the document prints always comes first. You can change it later in Account settings.</p>
-        <select id="su-currency" suppressHydrationWarning required value={currency} onChange={(e) => setCurrency(e.target.value)} aria-describedby="su-currency-hint">
+        <select id="su-currency" ref={currencyRef} suppressHydrationWarning required value={currency} onChange={(e) => setCurrency(e.target.value)} aria-describedby="su-currency-hint">
           <option value="" disabled>Choose a currency…</option>
           {[...HOUSEHOLD_CURRENCIES, NO_HOUSEHOLD_CURRENCY].map((code) => <option value={code} key={code}>{HOUSEHOLD_CURRENCY_LABELS[code]}</option>)}
         </select>

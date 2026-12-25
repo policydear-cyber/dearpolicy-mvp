@@ -44,6 +44,9 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
   const askHousehold = first && !safeInviteNext(typeof params.next === "string" ? params.next : null);
   // Saved by an earlier press whose other half failed: the next press sends only the rest.
   const [passwordSaved, setPasswordSaved] = useState(false);
+  // The household kept other details than the ones on the page: said before going on, never passed over.
+  const [kept, setKept] = useState<{ name: string; currency: string } | null>(null);
+  const [timedOut, setTimedOut] = useState(false);
   // The server decides who must give their current password (app/api/auth/update-password): anyone not arriving from
   // an emailed link. From settings the field is there from the start; otherwise it appears when the server asks.
   const [serverAsksCurrent, setServerAsksCurrent] = useState(false);
@@ -58,6 +61,7 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
     holdFocus();
     setBusy(true);
     setError("");
+    setTimedOut(false);
     try {
       if (!passwordSaved && !(await savePassword())) return;
       if (askHousehold) {
@@ -65,8 +69,25 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
         const response = await send("/api/household", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ firstSetUp: true, currency, name: householdName }) });
         // 403: this household belongs to someone else, who sets both.
         if (!response.ok && response.status !== 403) {
-          setError("Your password is saved, but we couldn\u2019t save your household\u2019s details. Please try again.");
+          const { noConnection } = await response.json().catch(() => ({ noConnection: false }));
+          setError(noConnection === true
+            ? "Your password is saved. We didn\u2019t hear back about your household\u2019s details, so they may be saved too. Please try again."
+            : "Your password is saved, but we couldn\u2019t save your household\u2019s details. Please try again.");
           return;
+        }
+        // Already set up, for example by an earlier press whose answer was lost. Different choices made since are not
+        // saved here, so the person is told what their household has (Test engineer, PR 1492).
+        if (response.ok && (await response.json().catch(() => ({}))).applied !== true) {
+          const now = await send("/api/household", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+          if (!now?.activeHouseholdCurrency) {
+            setError("Your password is saved, but we couldn\u2019t check your household\u2019s details. Please try again.");
+            return;
+          }
+          const name = householdName.trim();
+          if (now.activeHouseholdCurrency !== currency || (name && name !== now.activeHouseholdName)) {
+            setKept({ name: now.activeHouseholdName ?? "", currency: now.activeHouseholdCurrency });
+            return;
+          }
         }
       }
       goOn();
@@ -90,6 +111,12 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
     if (retried && data.reasonCode === "CURRENT_PASSWORD_REQUIRED") ({ response, data } = await attempt({ password, currentPassword: password }));
     if (!response.ok) {
       if (retried && data.reasonCode === "SAME_PASSWORD") return true;
+      // The earlier press never saved it and the link's time to set one has passed: only a new link helps now.
+      if (retried && response.status === 400 && data.noConnection !== true) {
+        setTimedOut(true);
+        setError("We couldn\u2019t save your password, and the link you opened has run out. Send yourself a new one to set it.");
+        return false;
+      }
       if (data.reasonCode === "CURRENT_PASSWORD_REQUIRED") setServerAsksCurrent(true);
       // The answer can be lost after the password was changed. The next press then meets a refusal that makes no
       // sense on its own (the current password "isn't right", or the new one "should be different"), so that press
@@ -122,6 +149,17 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
     router.refresh();
   };
 
+  if (kept) return (
+    <div className="page" style={{ maxWidth: 420, paddingTop: 96 }}>
+      <div className="folder-face"><span className="folder-tab" aria-hidden="true">Your family&rsquo;s policies</span><h1>You&rsquo;re set up</h1></div>
+      <div className="field">
+        <p className="alert" role="status" data-testid="setup-kept">Your household was already saved as &ldquo;{kept.name}&rdquo;, with this policy currency: {(HOUSEHOLD_CURRENCY_LABELS as Record<string, string>)[kept.currency] ?? kept.currency}. Your latest changes weren&rsquo;t saved. You can change both in Account settings.</p>
+        <Link className="button primary" href="/household">Open Account settings</Link>
+        <p className="auth-links"><Link href="/">Go to Home</Link></p>
+      </div>
+    </div>
+  );
+
   return (
     <div className="page" style={{ maxWidth: 420, paddingTop: 96 }}>
       <div className="folder-face"><span className="folder-tab" aria-hidden="true">Your family&rsquo;s policies</span><h1>{first ? "Finish setting up" : fromSettings ? "Change your password" : "Set a new password"}</h1>
@@ -144,9 +182,10 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
           autoFocus={!fromSettings}
           value={password}
           readOnly={passwordSaved}
+          aria-describedby="up-password-hint"
           onChange={(e) => setPassword(e.target.value)}
         />
-        <p style={{ fontSize: 13, opacity: 0.75, marginTop: 4 }}>{passwordSaved ? "Saved." : "At least 8 characters."}</p>
+        <p id="up-password-hint" style={{ fontSize: 13, opacity: 0.75, marginTop: 4 }}>{passwordSaved ? "Saved." : "At least 8 characters."}</p>
         {askHousehold && <>
           <label htmlFor="up-household" style={{ marginTop: 12 }}>Household name (optional)</label>
           <p className="field-hint" style={{ marginTop: 0 }}>For example, &ldquo;The Tan family&rdquo; or your own name. You can change it later.</p>
@@ -163,6 +202,7 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
             {error}
           </div>
         ) : null}
+        {timedOut && <p className="auth-links"><Link href="/reset-password">Send a new link</Link></p>}
         <button className="button primary" type="submit" aria-busy={busy} disabled={busy || password.length < 8 || (askCurrent && !currentPassword) || (askHousehold && !currency)} style={{ marginTop: 10 }}>
           {busy ? "Saving…" : first ? "Save and continue" : "Save new password"}
         </button>
