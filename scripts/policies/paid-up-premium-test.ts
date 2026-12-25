@@ -60,6 +60,10 @@ for (const [t, want] of [["WITH PROFITS. PREMIUMS PAYABLE TO AGE 65.", 65], ["Pr
   ["Premiums are payable until age 67, then S$20.00 a month.", null], ["Premiums are payable until age 67 and reduce to S$20.00 a month thereafter.", null],
   ["Premiums are payable until age 67. From then the premium is S$20.00 a month.", null], ["Premiums are payable until the policy anniversary after age 67.\nThereafter the premium is S$20.00 a month.", null],
   ["Premiums are payable until age 67.\nCover continues for life after premiums stop.", 67],
+  // Critic round 3 on #1419: more words after a semicolon or dash, and a guaranteed or level premium on the plain wording.
+  ["Premiums cease when the life assured reaches age 67; a renewal premium then applies.", null], ["Premiums are payable until age 67; a renewal premium then applies.", null],
+  ["Premiums are payable until age 67 - a higher premium applies later.", null], ["Level premiums are payable until age 67.", null], ["Guaranteed premiums are payable until the policy anniversary after age 67.", null],
+  ["Premiums are payable until age 67. Thereafter no premium is payable.", 67],
   ["Cover ends when the life assured reaches age 67.", null], ["Premiums are waived when the life assured reaches age 67 for the rider.", null],
   ["Rider premiums payable to age 60", null], ["Premiums payable to age 65\nRider: premiums payable to age 60", null], ["If you elect, premiums payable to age 65", null],
   ["Premiums payable until age 65. Next premium due 1 Mar 2027", null], ["Premium payable to age 65\nPremium due: S$300 on 01/05/2026", null],
