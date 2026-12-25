@@ -4,6 +4,8 @@ import { isUuid } from "@/lib/db/client";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { requireHouseholdOwner, NotHouseholdOwnerError } from "@/lib/household/repo";
 import { loadPolicyDates } from "@/lib/policies/policy-dates-load";
+import { withRenewalPayBy } from "@/lib/policies/renewal-pay-by";
+import { singaporeDay } from "@/lib/benefit-table/dates";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 
 /** When each of a person's policies ends (lib/policies/policy-dates.ts), for Home's "Policy dates" list. Read from stored
@@ -19,7 +21,9 @@ export async function GET(request: NextRequest) {
     const requested = new URL(request.url).searchParams.get("member") ?? "";
     const loaded = await loadPolicyDates(ctx.householdId, isUuid(requested) ? requested : null);
     const owner = await requireHouseholdOwner(ctx.userId, ctx.householdId).then(() => true, (e) => { if (e instanceof NotHouseholdOwnerError) return false; throw e; });
-    return NextResponse.json(maskShownText({ memberId: loaded.memberId, policies: loaded.policies, canAnswer: owner && loaded.answersReady }));
+    // The day a renewal notice asks to be paid by (TE2 round 159 #1). The list still loads if this cannot be read.
+    const policies = await withRenewalPayBy(ctx.householdId, loaded.policies, singaporeDay(new Date())).catch(() => loaded.policies);
+    return NextResponse.json(maskShownText({ memberId: loaded.memberId, policies, canAnswer: owner && loaded.answersReady }));
   } catch (error) {
     const response = routeErrorResponse(error);
     if (response.status === 500) return NextResponse.json({ error: "Policy dates are unavailable" }, { status: 500 });
