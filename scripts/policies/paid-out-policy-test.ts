@@ -33,6 +33,12 @@ async function main() {
   });
   const E = "Your policy ended on 10/12/2026.";
   for (const row of ["Plan: Osprey Family Term", "Plan: Osprey Family Term (Level)", "Product: Family Term Plan", "Plan: OL-88203"]) await test(`a row naming this policy: ${row}`, () => assert.ok(end(`${row}\n${E}`)));
+  // Critic on #1489: only an address stands below the sign-off, and only a name after "Payee:".
+  const C = "Your policy was cancelled on 30/11/2026 at your request.";
+  for (const x of ["Reinstatement took place on 15/12/2026.", "Omar Aziz stays insured until 31/12/2027 in Singapore", "Still in force until 31/12/2027, Singapore", "Reversed on 15/12/2026, see level 2", "Cover Continues Until 2027, Singapore 049315", "12 Policies Remain In Force Way"]) await test(`not an address: ${x}`, () => assert.equal(end(`${C}\nYours sincerely,\nJane Tan\n${x}`), null));
+  for (const x of ["12 Example Road", "12 Example Road, Singapore 049315", "Blk 210 Bishan Street 23 #04-112", "#08-01 Harbour Tower", "8 Marina View, #15-02 Asia Tower, Singapore 018960", "Singapore 049315", "PO Box 1204"]) await test(`an address: ${x}`, () => assert.ok(end(`${C}\nYours sincerely,\nJane Tan\n${x}`)));
+  for (const x of ["Payee: Omar Aziz still covered", "Death claim - Hana Aziz still covered"]) await test(`more than a name: ${x}`, () => assert.equal(end(`${x}\n${E}`), null));
+  for (const x of ["Please destroy your medical card.", "You are no longer covered from that date.", "The refund will be paid by 15/12/2026.", "We have processed your request to cancel your policy."]) await test(`beside a cancellation: ${x}`, () => assert.ok(end(`${C}\n${x}`)));
   for (const x of ["Hospital Income", "Hospital part", "This is wrong"]) await test(`not a signature: ${x}`, () => assert.equal(end(`${E}\nYours sincerely,\nTan Mei Ling\n${x}`), null));
   for (const text of [PAID, "The policy has now ended.", "We paid S$250.00 to your bank account on 10/12/2026.\nThe policy has now ended.", `${PAID}\nThe rider has now ended.`, `${PAID}\nThe policy will end on 10/12/2026.`, `${PAID}\nCover for the surviving life continues.`, "The policy ends when we have paid the claim.", "Your policy ended on 10/12/2026 for Omar Aziz.", "If your policy ended on 10/12/2026, please ignore this letter.",
     `${E}\nYour policy ended on 01/12/2026.`, "Your policy ended on 01/12/2026 when we paid the claim on 10/12/2026.", `${E}\nYours sincerely,\nTan Mei Ling\n12 Example Road\nThis is wrong`, `${E}\nWe enclose a new policy statement.`, `${E}\nYour GIRO deduction will restart.`,

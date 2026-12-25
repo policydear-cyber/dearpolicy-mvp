@@ -39,6 +39,8 @@ const CANCELS = [
   String.raw`${CANCEL_LEAD}(?:this|the|your)\s+${POLICY}(?<num>${NUMBER})\s+(?:was|has\s+(?:now\s+)?been|is\s+now)\s+(?:cancell?ed|terminated)${FROM_DAY("a")}(?:,?\s+${ASKED})?${FROM_DAY("b")}`,
   String.raw`(?:we\s+(?:(?:write|are\s+writing)\s+to\s+)?confirm|this\s+(?:letter\s+)?(?:confirms|is\s+to\s+confirm))\s+the\s+(?:cancellation|termination)\s+of\s+(?:this|the|your)\s+${POLICY}(?<num>${NUMBER})${FROM_DAY("a")}(?:,?\s+${ASKED})?${FROM_DAY("b")}`,
 ].map((b) => new RegExp(`^(?:${b})\\s*[.!]?$`, "iu"));
+/** Words no person's name holds: "Payee: Omar Aziz still covered" is more than a name. */
+const NAME_ONLY = String.raw`\b(?:still|cover\w*|insured|assured|until|till|from|is|are|was|were|remains?|stays?|not|only|and|continu\w*|in\s+force|active|reinstat\w*|revers\w*)\b`;
 /** Beside a cancellation or an end, what a letter of one says and nothing more. */
 const AFTER_CANCEL = [
   String.raw`we\s+(?:refer\s+to|(?:have\s+)?received|thank\s+you\s+for)\s+your\s+(?:recent\s+)?(?:request|instructions?|letter|email)(?:\s+(?:dated|of|on)\s+${DATE})?(?:\s+to\s+(?:cancel|terminate|end)\s+(?:this|the|your)\s+${POLICY})?(?:\s+(?:dated|of|on)\s+${DATE})?`,
@@ -48,6 +50,8 @@ const AFTER_CANCEL = [
   String.raw`(?:your\s+cover|cover\s+under\s+(?:this|the|your)\s+${POLICY})\s+(?:ended|stopped|ceased)\s+on\s+(?:that|the\s+same)\s+date`,
   String.raw`(?:any\s+)?claims?\s+for\s+(?:treatment|events?)\s+(?:received\s+|happening\s+)?(?:after|on\s+or\s+after)\s+(?:that|this)\s+date\s+(?:will|can)\s*not\s+be\s+(?:paid|accepted|covered|made)`,
   String.raw`(?:you\s+(?:can|may)\s+still\s+(?:claim|send\s+(?:us\s+)?claims)|claims?\s+(?:can|may)\s+still\s+be\s+(?:made|sent|submitted))\s+for\s+(?:treatment|events?)\s+(?:received\s+|that\s+happened\s+)?before\s+(?:that|this)\s+date`,
+  String.raw`please\s+(?:destroy|return|cut\s+up)\s+your\s+(?:medical|insurance|membership|health|policy)\s+cards?`, String.raw`you\s+are\s+no\s+longer\s+(?:covered|insured)(?:\s+(?:from|after)\s+(?:that|this)\s+date)?`,
+  String.raw`(?:the|your)\s+refund\s+will\s+be\s+(?:paid|credited|made)(?:\s+(?:in)?to\s+(?:you|your\s+(?:\w+\s+){0,2}account))?\s+(?:by|on|before)\s+${DATE}`, String.raw`we\s+have\s+(?:now\s+)?processed\s+your\s+request\s+to\s+(?:cancel|terminate|end)\s+(?:this|the|your)\s+${POLICY}`,
   String.raw`we\s+are\s+sorry\s+to\s+see\s+you\s+(?:go|leave)`, String.raw`we\s+hope\s+to\s+(?:serve|insure|welcome)\s+you\s+(?:again|back)(?:\s+(?:soon|in\s+(?:the\s+)?future))?`,
   String.raw`(?:(?:re|subject)\s*:\s*)?(?:(?:notice|confirmation|letter)\s+of\s+)?(?:${POLICY}\s+cancellation|cancellation(?:\s+of\s+(?:your\s+|the\s+)?${POLICY})?)(?:\s+(?:notice|letter|confirmation))?`,
 ].map((b) => new RegExp(`^(?:${b})\\s*[.!]?$`, "iu"));
@@ -69,13 +73,13 @@ const FINE = [
   String.raw`this\s+is\s+a\s+computer[\s-]generated\s+(?:letter|notice|document)(?:[.,;]?\s+(?:and\s+)?no\s+signature\s+is\s+(?:required|needed))?`, String.raw`no\s+signature\s+is\s+(?:required|needed)`,
   String.raw`(?:(?:if\s+you\s+have\s+(?:any\s+)?(?:questions?|queries)|for\s+(?:any\s+)?(?:enquir(?:y|ies)|quer(?:y|ies)|questions?|help)),?\s+)?(?:please\s+)?(?:call|contact|speak\s+to|email|write\s+to)\s+(?:(?:us|your\s+(?:\w+\s+)?(?:adviser|advisor|agent))(?:\s+(?:on|at)\s+[\w\s+@.-]{3,60})?|(?:us\s+)?(?:(?:on|at)\s+)?\+?\d[\d\s-]{5,16}\d)(?:\s+if\s+you\s+have\s+(?:any\s+)?(?:questions?|queries))?`,
   String.raw`private\s+(?:and|&)\s+confidential|letter|by\s+(?:post|email|registered\s+(?:post|mail))`,
-  String.raw`(?:amount|sum|total)\s+paid\s*:\s*${MONEY}|(?:sum\s+(?:assured|insured)|${KIND}\s+(?:benefit|claim))\s*:\s*${MONEY}|payee\s*:\s*[\p{L}][\p{L}.'’ -]{1,60}|(?:payment|paid|settlement)\s+(?:date|on)\s*:\s*${DATE}`,
+  String.raw`(?:amount|sum|total)\s+paid\s*:\s*${MONEY}|(?:sum\s+(?:assured|insured)|${KIND}\s+(?:benefit|claim))\s*:\s*${MONEY}|payee\s*:\s*(?![^\n]*${NAME_ONLY})[\p{L}][\p{L}.'’ -]{1,60}|(?:payment|paid|settlement)\s+(?:date|on)\s*:\s*${DATE}`,
   String.raw`(?:we\s+enclose|please\s+find\s+enclosed|enclosed\s+is)\s+(?:a|the|your)\s+(?:claim\s+|settlement\s+|payment\s+)+(?:statement|advice|voucher|letter)(?:\s+for\s+your\s+(?:records?|reference))?`,
   String.raw`(?:the|this)\s+payment\s+(?:will\s+be|should\s+be|was|has\s+been)\s+credited(?:\s+to\s+your\s+(?:\w+\s+){0,2}account)?(?:\s+(?:within|in)\s+\d{1,2}\s+(?:working\s+|business\s+)?days)?`,
   String.raw`please\s+allow\s+(?:up\s+to\s+)?\d{1,2}\s+(?:working\s+|business\s+)?days\s+for\s+(?:the\s+)?(?:payment|money|funds)\s+to\s+(?:reach|arrive|be\s+credited)(?:\s+(?:in|to)?\s*your\s+(?:\w+\s+){0,2}account)?`,
   String.raw`your\s+(?:giro|direct\s+debit|standing\s+order)(?:\s+(?:deductions?|payments?|arrangement))?\s+(?:for\s+(?:this|the)\s+${POLICY}\s+)?(?:will\s+stop|has\s+stopped|will\s+be\s+(?:stopped|cancell?ed)|has\s+been\s+(?:stopped|cancell?ed))(?:\s+(?:on|from)\s+${DATE})?`,
   // The letter's own title.
-  String.raw`(?:(?:re|subject)\s*:\s*)?(?:(?:notice|confirmation|letter)\s+of\s+)?(?:(?:(?:payment|settlement)\s+of\s+)?(?:your\s+|the\s+)?${KIND}\s+claim(?:\s+(?:payment|settlement|paid))?(?:\s*[-–:]\s*[\p{L}][\p{L}.'’ -]{1,60})?|(?:your\s+)?claim\s+(?:payment|settlement|paid)|end\s+of\s+(?:your\s+|the\s+)?${POLICY}|your\s+${POLICY}\s+has\s+ended)`,
+  String.raw`(?:(?:re|subject)\s*:\s*)?(?:(?:notice|confirmation|letter)\s+of\s+)?(?:(?:(?:payment|settlement)\s+of\s+)?(?:your\s+|the\s+)?${KIND}\s+claim(?:\s+(?:payment|settlement|paid))?(?:\s*[-–:]\s*(?![^\n]*${NAME_ONLY})[\p{L}][\p{L}.'’ -]{1,60})?|(?:your\s+)?claim\s+(?:payment|settlement|paid)|end\s+of\s+(?:your\s+|the\s+)?${POLICY}|your\s+${POLICY}\s+has\s+ended)`,
   String.raw`claim\s+(?:number|no\.?|reference|ref\.?)\s*:\s*\S+`,
   String.raw`(?:life|person|name)\s+(?:assured|insured)\s*:\s*[\p{L}][\p{L}.'’ -]{1,60}`,
 ].map((b) => new RegExp(`^(?:${b})\\s*[.!]?$`, "iu"));
@@ -86,6 +90,13 @@ const NOT_A_NAME = /\b(?:polic(?:y|ies)|plans?|contracts?|premiums?|instal?ments
 const PART = /\b(?:riders?|supplementary|add-?ons?|optional|additional\s+benefits?)\b/iu;
 /** After the sign-off stand a name and a title, never a cover or a remark. */
 const NOT_A_SIGNATURE = /\b(?:hospital|income|accident|medical|dental|critical|illness|disability|death|part|only|is|are|was|were|not|wrong|this|that|if|you|we)\b/iu;
+/** An address below the sign-off, in a closed shape: a house or block number and a street, a unit, a building, the city and its
+ * postcode. "Still in force until 31/12/2027, Singapore" and "Reversed on 15/12/2026, see level 2" are not one (Critic on
+ * #1489). */
+const PLACE = String.raw`(?:\p{Lu}[\p{L}'’.-]*|of)(?:\s+(?:\p{Lu}[\p{L}'’.-]*|of|the|\d{1,3}))` + "{0,4}", UNIT = String.raw`(?:#\d{1,3}-\d{1,5}[A-Za-z]?|(?:Level|Floor|Unit)\s+\d{1,3}[A-Za-z]?)`;
+const STREET = String.raw`(?:Road|Rd|Street|St|Avenue|Ave|Lane|Drive|Crescent|Close|Way|Place|Walk|Boulevard|Quay|Square|Terrace|Rise|Link|Grove|Park|Hill|View|Central|Tower|Building|House|Centre|Center|Plaza)\.?`;
+const MORE_THAN_A_NAME = new RegExp(String.raw`(?!\band\b)${NAME_ONLY}`, "iu");
+const ADDRESS_BELOW = new RegExp(String.raw`^(?:(?:(?:Blk|Block)\s+)?\d{1,5}[A-Za-z]?,?\s+(?:${PLACE}\s+)?${STREET}(?:\s+\d{1,3})?|${UNIT}|P\.?O\.?\s+Box\s+\d{1,6}|${PLACE}\s+(?:Tower|Building|House|Centre|Center|Plaza)|Singapore)(?:,?\s+(?:${UNIT}|${PLACE}\s+(?:Tower|Building|House|Centre|Center|Plaza)|Singapore))*(?:,?\s+\(?\d{5,6}\)?)?[,.]?$`, "u");
 const ADDRESS = /\b(?:road|rd|street|st|avenue|ave|lane|drive|crescent|close|way|place|walk|boulevard|quay|block|blk|tower|building|floor|level|centre|center|po\s+box|singapore)\b|#\d/iu;
 const wordsOf = (n: string) => new Set(n.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !/^(?:the|pte|ltd|limited|plc|inc|co|company|singapore|of|and)$/.test(w)));
 /** One name written longer or shorter: "Osprey Life" and "Osprey Life Assurance Pte Ltd". */
@@ -129,9 +140,9 @@ export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): E
     if (SIGN_OFF.test(l)) { signed = i; continue; }
     if (/^dear\s+[^:;]{2,60}[,:]?$/iu.test(l) || (ROW.test(l) && rowHolds(l)) || alone.some((re) => re.test(l))) continue;
     // A name and a title after the sign-off.
-    if (ends.length && signed >= 0 && i - signed <= 3 && !/[.!?]$/.test(l) && !NOT_A_NAME.test(l) && !NOT_A_SIGNATURE.test(l)) continue;
+    if (ends.length && signed >= 0 && i - signed <= 3 && !/[.!?]$/.test(l) && !NOT_A_NAME.test(l) && !NOT_A_SIGNATURE.test(l) && !/\d/.test(l) && !MORE_THAN_A_NAME.test(l)) continue;
     // The insurer's address below the sign-off.
-    if (signed >= 0 && i > signed && !NOT_A_LETTERHEAD.test(l) && !NOT_A_NAME.test(l) && !NOT_A_SIGNATURE.test(l) && ADDRESS.test(l) && /\d/.test(l)) continue;
+    if (signed >= 0 && i > signed && !NOT_A_LETTERHEAD.test(l) && !NOT_A_NAME.test(l) && !NOT_A_SIGNATURE.test(l) && ADDRESS_BELOW.test(l)) continue;
     // The letterhead above the greeting: the insurer's name on the first line, and an address.
     if (!/[.!?:]$/.test(l) && !NOT_A_LETTERHEAD.test(l) && !NOT_A_NAME.test(l) && (i === 0 ? !!insurer && sameName(insurer, l) : i < greeting && (ADDRESS.test(l) || /^\d{5,6}$/.test(l)))) continue;
     return null;
