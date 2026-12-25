@@ -53,6 +53,10 @@ test("a stay elsewhere stays out when the conversation named the hospital earlie
 // Another person's stay is never worked out on this person's card.
 test("a son's stay is not worked out on the asker's own card", () => rateOnly(ask(["My son was in hospital for 5 days. What is my hospital cash?"], { stayDays: 5 })));
 test("the same with no length from the model", () => rateOnly(ask(["My son was admitted for 5 days. What is my hospital cash?"])));
+for (const q of ["I was in hospital for 5 days with Leo.", "I was in hospital for 5 days to be with Leo.", "I spent 5 days in hospital with him.", "I was a carer in hospital for 5 days."])
+  test(`beside another member: ${q}`, () => rateOnly(ask([q], { stayDays: 5, members: [MIRA, LEO] })));
+test("a stay with my son is his on his own card", () => assert.ok(ask(["I was in hospital for 5 days with my son."], { stayDays: 5, person: LEO, members: [MIRA, LEO] }).cards.length > 1));
+test("Leo by the bed is not Leo in it", () => assert.ok(ask(["I was in hospital for 5 days with Leo by my side."], { stayDays: 5, members: [MIRA, LEO] }).cards.length > 1));
 // A carer's stay, or that of someone outside the household, was worked out on the asker's own card.
 for (const q of [
   "My mother was warded and I stayed in the ward for 5 days to look after her.",
@@ -61,6 +65,8 @@ for (const q of [
   "I stayed in hospital 5 days while my daughter had surgery.",
   "I stayed 5 days in hospital for my daughter's operation.",
   "Dana was in hospital for 5 days.",
+  "I was in hospital for 5 days while my wife was ill.",
+  "I stayed in the ward for 5 days because my mum was warded.",
   "Mr Tan was in hospital for 5 days.",
   "Uncle Bob was in hospital for 5 days.",
   "Kofi has been in hospital for 5 days.",
@@ -77,6 +83,8 @@ for (const q of [
   "I was in hospital for 5 days and my wife took care of the kids.",
   "My wife looked after me while I was in hospital for 5 days.",
   "I was in hospital for 5 days and my sister had to look after my son.",
+  "I was in hospital for 5 days when my son was born.",
+  "I was in hospital for 5 days while my wife was overseas.",
   "Doctor Lim said I was in hospital for 5 days.",
   "Assume I was hospitalised for 5 days.",
   "Unfortunately was in hospital for 5 days.",

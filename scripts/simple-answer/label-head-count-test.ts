@@ -72,6 +72,9 @@ const SMALL = (row: string) => ["Cedar Mutual", "Benefit\tAmount", "(S$)", row];
 for (const [row, amount] of [["Room and board per day\t80", "S$80"], ["Ward charges per day\t90", "S$90"], ["Limit per day\t80", "S$80"], ["Companion bed per night\t60", "S$60"], ["Home nursing per day\t8.00", "S$8"], ["Physiotherapy fees per week\t20", "S$20"], ["Payout per month\t80", "S$80"], ["Travel delay per day\t20", "S$20"], ["Cover per day\t50", "S$50"]]) test(`a small sum per day is shown: ${row.replace("\t", " | ")}`, () => shown(ask(SMALL(row), row, amount), amount));
 for (const row of ["Therapy hours per week\t40", "Meals per day\t3", "Counselling per month\t4", "Companion bed per night\t1", "Psychiatric treatment per stay\t30"]) test(`a count per day is left out: ${row.replace("\t", " | ")}`, () => hidden(ask(SMALL(row), row, `S$${row.split("\t")[1]}`)));
 
+// A class, a type or a number of payments is no sum (review of PR 1434).
+for (const row of ["Ward class per day\t1", "Room type per day\t2", "Room sharing per night\t2", "Ward beds per night\t4", "Minimum hours in ward per day\t6", "Payments per month\t12", "Instalments per month\t1", "Persons per night\t30"]) test(`a count beside a place or payment word is left out: ${row.replace("\t", " | ")}`, () => hidden(ask(SMALL(row), row, `S$${row.split("\t")[1]}`)));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`label-head-count: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);

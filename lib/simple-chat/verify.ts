@@ -345,8 +345,9 @@ function rowNamesOtherCurrency(row: string, declared: string | null): boolean {
 /** The count and money words of the count-label rule (R59-6), and a bracket that holds only a unit. */
 const COUNT_LABEL_WORD = /\b(?:units?|rates?|age|ages|years?|points?|factors?|percent(?:age)?|days?|months?|weeks?|times|ratio|count|number|no\.?|plans?|co-?insurance|sessions?|visits?|claims|stays?|admissions?|nights?|period|term|survival|waiting)\b/gi;
 const MONEY_LABEL_WORD = /\b(?:premium|instalment|benefit|sum|amount|fee|cost|charge|payable|assured|insured|co-?payment|deductible|excess)\b/gi;
-/** Words that make a small figure on a "per day" row money. */
-const SMALL_MONEY_WORD = /\b(?:premiums?|instalments?|benefits?|sum|amounts?|fees?|costs?|charges?|payable|payouts?|payments?|compensation|assured|insured|co-?payments?|deductibles?|excess|income|allowances?|cash|pension|annuity|room|board|ward|transport|delay)\b/i;
+/** Words that make a small figure on a "per day" row money. "Ward", "room", "payments" and "instalments" are not among them:
+ * "Ward class per day 1" and "Payments per month 12" count (review of PR 1434). */
+const SMALL_MONEY_WORD = /\b(?:premiums?|benefits?|sum|amounts?|fees?|costs?|charges?|payable|payouts?|compensation|assured|insured|co-?payments?|deductibles?|excess|income|allowances?|cash|pension|annuity|board|transport|delay)\b/i;
 const UNIT_BRACKET = /\(\s*(?:in\s+|no\.?\s+of\s+|number\s+of\s+)?(?:days?|weeks?|months?|mths?|years?|yrs?|nights?|visits?|units?|%|percent(?:age)?|times|sessions?|points?)\s*\)/i;
 function tableCurrency(pageText: string, offset: number): string | null {
   return moneyTable(pageText, offset) ? pageCurrency(`${pageText}\nCurrency\t: SGD`) : null;
@@ -2018,7 +2019,7 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
     // A figure with cents, one no count of sessions or hours reaches ("Room and board per day 80"), or one whose label
     // names a charge or a payment in the plural or by its place is money (Test engineer, PR 1434: 34 real rows hidden).
     const perStay = /\bper\s+stay\b/i.test(ownLabel);
-    if ((perStay ? value < 100 : /\bper\s+(?:day|night|week|month)\b/i.test(ownLabel) && (value < 25 || /\b(?:hours?|hrs?|minutes?|mins?|times|tablets?|doses?|meals?|km|kilomet(?:re|er)s?|miles?)\b/i.test(counted))) && !/\.\d{2}$/.test(printedFigure)
+    if ((perStay ? value < 100 : /\bper\s+(?:day|night|week|month)\b/i.test(ownLabel) && (value < 25 || /\b(?:hours?|hrs?|minutes?|mins?|times|tablets?|doses?|meals?|km|kilomet(?:re|er)s?|miles?|class|type|beds|sharing|persons?|people|consultations?|grams?)\b/i.test(counted))) && !/\.\d{2}$/.test(printedFigure)
       && !SMALL_MONEY_WORD.test(counted)) return { ok: false, why: "the figure's row names a count or a rate, not money" };
     if (TERM_OR_PLAN_CELL.test(ownCell) || (TERM_OR_PLAN_BEFORE.test(label) && /^\d{1,4}(?:\.0+)?$/.test(at?.[1] ?? at?.[0] ?? ""))) return { ok: false, why: "the figure's row names a count or a rate, not money" };
     // A money word in a label makes its figure money only where the label's own head ends at it: "Hospital benefit days
@@ -2247,7 +2248,7 @@ function stayOfAnother(asked: string[], days: number, person: string | null, hou
  * the sentence (up to a comma, "and" or "but") is read for a carer's words, and only closed lists of people count: "with
  * my broken arm", "because my appendix was infected" and "Unfortunately was in hospital" stay the asker's own. */
 const KIN = String.raw`(?:son|daughter|child|children|kids?|boy|girl|wife|husband|spouse|partner|mother|mum|mom|mummy|father|dad|daddy|parents?|brother|sister|grand(?:mother|father|ma|pa|son|daughter|child)|aunt|auntie|uncle|cousin|niece|nephew|(?:mother|father|son|daughter|brother|sister)-in-law|friend|helper|maid|neighbou?r)`;
-const CARER_SAID = new RegExp(String.raw`\b(?:(?:look(?:ed|ing)?\s+after|car(?:e|ed|ing)\s+for|tak(?:e|ing)\s+care\s+of|accompan(?:y|ied|ying)|(?:be|being)\s+with)\s+(?:him|her|them|(?:(?:my|our|the)\s+)?(?:\w+\s+)?${KIN}\b)|as\s+(?:an?|the|his|her|their|my\s+[\w'’]+)\s+(?:care-?(?:giver|r)|companion)\b|(?:by|at)\s+(?:his|her|their|(?:my|our)\s+${KIN}['’]s)\s+(?:side|bedside)\b|(?:while|when|because|as)\s+(?:he|she|(?:my|our)\s+(?:\w+\s+)?${KIN})\s+(?:was|were|had|is|has)\b|for\s+(?:my|our)\s+(?:\w+\s+)?${KIN}['’]s\s+(?:operation|surgery|treatment|admission|illness)\b)`, "i");
+const CARER_SAID = new RegExp(String.raw`\b(?:(?:look(?:ed|ing)?\s+after|car(?:e|ed|ing)\s+for|tak(?:e|ing)\s+care\s+of|accompan(?:y|ied|ying)|(?:be|being)\s+with)\s+(?:him|her|them|(?:(?:my|our|the)\s+)?(?:\w+\s+)?${KIN}\b)|as\s+(?:an?|the|his|her|their|my\s+[\w'’]+)\s+(?:care-?(?:giver|r)|companion)\b|(?:by|at)\s+(?:his|her|their|(?:my|our)\s+${KIN}['’]s)\s+(?:side|bedside)\b|(?:while|when|because|as)\s+(?:he|she|(?:my|our)\s+(?:\w+\s+)?${KIN})\s+(?:was|were|had|is|has)\s+(?:very\s+|so\s+|also\s+|being\s+)*(?:ill|sick|unwell|warded|admitted|hospitali[sz]ed|in\s+(?:the\s+)?(?:hospital|ward|icu)|operated|(?:having|recovering|treated)\b|(?:an?\s+|her\s+|his\s+)?(?:surgery|operation))\b|for\s+(?:my|our)\s+(?:\w+\s+)?${KIN}['’]s\s+(?:operation|surgery|treatment|admission|illness)\b)`, "i");
 /** "with my son" beside the stay: his stay or hers, unless he only visited or helped. */
 const STAY_WITH_KIN = new RegExp(String.raw`\bwith\s+(?:my|our)\s+(?!(?:new\s?born|new|baby)\b)(?:\w+\s+)?${KIN}\b(?!\s+(?:by|at|beside|visiting|looking|helping|caring|taking|around|there)\b|['’]s)`, "i");
 const NOT_FAMILY = /^(?:(?:my|our|the|an?|his|her|their)\s+)?(?:\S+\s+)?(?:neighbou?r|dog|cat|puppy|kitten|pet|teacher|classmate|flatmate|housemate|roommate|fianc[eé]e?|girlfriend|boyfriend|relative|in-?laws?|godson|goddaughter|godmother|godfather|employee|driver|nanny|landlord|landlady|client|customer|student|friend|colleague)$/i;
@@ -2256,7 +2257,14 @@ function othersStay(q: string, m: RegExpMatchArray, person: string | null, house
   const { text, before } = sentenceAt(q, m.index!);
   const rest = text.slice(before.length), end = rest.search(/[,;]|\s(?:and|but)\s/);
   const own = end < 0 ? rest : rest.slice(0, end);
-  if (/\bI\b[^,;]*$/.test(before + rest.slice(0, m[0].length)) && (CARER_SAID.test(own) || STAY_WITH_KIN.test(own))) return true;
+  // "with him", "with Leo", "to be with Otto": someone else of the household was the one in hospital.
+  const others = household.members.filter((o) => o.name !== person).map((o) => (o.name.trim().split(/\s+/)[0] ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).filter(Boolean);
+  const withAnother = (t: string) => new RegExp(String.raw`\bwith\s+(?:him|her|them${others.map((o) => `|${o}`).join("")})\b(?!\s+(?:by|at|beside|visiting|looking|helping|caring|taking|around|there)\b|['’]s)`, "i").test(t);
+  if (/\bI\b[^,;]*$/.test(before + rest.slice(0, m[0].length)) && (CARER_SAID.test(own) || STAY_WITH_KIN.test(own) || withAnother(own) || /\bwas\s+(?:an?|the|his|her|their)\s+care-?(?:giver|r)\b/i.test(before + rest.slice(0, m[0].length)))) {
+    // "I was in hospital for 5 days with my son", on the son's own card, is his stay.
+    const kin = [...own.matchAll(RELATIVE_SAID)].map((r) => r[1]), fits = RELATIVE_FITS[(household.members.find((o) => o.name === person)?.relationship ?? "").toLowerCase()];
+    return !kin.some((k) => fits?.test(k));
+  }
   // "My mum was in hospital. She stayed for 5 days": the person named nearest before "she" in the message.
   const pronoun = [...(before + rest.slice(0, m[0].length)).matchAll(/\b(?:he|she|I)\b/gi)].at(-1);
   if (pronoun && pronoun[0] !== "I" && /^(?:he|she)$/i.test(pronoun[0])) return anotherBefore(q.slice(0, m.index!), person, household);
