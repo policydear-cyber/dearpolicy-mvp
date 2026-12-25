@@ -3093,10 +3093,17 @@ const BILL_WORD = /\b(?:bills?|billed|charged?|charges|costs?|invoiced?|receipt|
 const NOT_BILL_BEFORE = /(?:\b(?:it|they|you|plan|polic(?:y|ies)|insurance|insurer|rider|cover|company|employer)\s+(?:(?:will|would|can|only|also|has|have|already)\s+)*(?:pays?|paid|covers?|covered|gives?|gave|reimburses?|reimbursed)|\b(?:plan|polic(?:y|ies)|insurance|insurer|rider|cover)\s+(?:costs?|charges?|charged|(?:fees?|costs?|charges?|price|bill)\s+(?:is|was|are|were|of))|\bcovered\s+(?:for|up\s+to))\s+(?:me\s+|out\s+)?(?:about\s+|around\s+|only\s+|up\s+to\s+)?$|\b(?:(?:less|more)\s+than|under|over|up\s+to|at\s+least|at\s+most|between)\s+$/i;
 /** What stands straight after one: a sum paid again and again, or a range. */
 const NOT_BILL_AFTER = /^\s*(?:(?:a|an|per|each|every)\s+(?:year|month|week|quarter|annum)\b|yearly\b|monthly\b|weekly\b|annually\b|(?:-|–|to|or)\s*\$?\d)/i;
+/** What the figure's own part says after it, or before it, that makes it the price of the plan ("I paid $800 for this plan",
+ * "charged $800 by the insurer", "my renewal cost $800"). */
+const PLAN_PRICE = /\b(?:for|on)\s+(?:(?:this|that|the|my|our|a|an|his|her|their)\s+)?(?:\w+\s+){0,2}(?:plan|policy|policies|insurance|rider|coverage)\b|\bby\s+(?:the|my|our)\s+(?:insurer|insurance|plan)\b|\brenew(?:al|ed|ing)?\b/i;
+/** Whose bill it is, said after the figure: "I paid $800 for my son". */
+const FOR_KIN = new RegExp(String.raw`\bfor\s+(?:him|her|them|(?:my|our)\s+(?:\w+\s+)?${KIN}\b)`, "i");
+/** Care that is neither a visit nor a kind the limits are read by: never set against a limit for another kind of care. */
+const OTHER_CARE = /\b(?:surger(?:y|ies)|operations?|mri|ct|scans?|hospital\s+(?:bill|stay|charges)|ward|warded|admission|admitted|maternity|delivery|chemotherapy|dialysis)\b/i;
 const HOUSEHOLD_BILL = /\b(?:phone|mobile|rent|rental|electricity|water|utilit(?:y|ies)|internet|car|hotel|grocer(?:y|ies)|restaurant|tax|taxi|school)\b/i;
 /** "No, it was $80", "$80 actually", "I meant $80": a message of these words and one figure, which takes the place of the
  * bill given before it. */
-const FIGURE_CORRECTED = /^[\s,.:;!-]*(?:(?:no|sorry|oops|wait|actually|correction|it|it['’]s|was|is|should|be|i|meant?|only|just|about|the|total|instead|rather|not)\b[\s,.:;!-]*)*$/i;
+const FIGURE_CORRECTED = /^[\s,.:;!-]*(?:(?:no|sorry|oops|wait|actually|correction|it|it['’]s|was|is|should|be|i|meant?|only|just|about|the|total|instead|rather|not|make|that|that['’]s|misread|mistyped|typo|mistake|my|a|wrong|read|it)\b[\s,.:;!-]*)*$/i;
 const OTHER_SUM_WORD = /\b(?:premiums?|instalments?|sum\s+(?:insured|assured)|savings?|salary|wages?|earn(?:s|ed|ing)?|income|deposit|deductible|excess|co-?\s?pay(?:ment)?s?|co-?insurance|refund(?:ed)?|reimburse[sd]?|got\s+back|claimed|limits?|subsid(?:y|ies|ised|ized)|medisave|quoted?|estimate[sd]?)\b/gi;
 type BillSaid = { q: string; value: number; currency: string; raw: string };
 function billGiven(bill: number, written: string[], rowLabel: string, person: string | null, household: Household): BillSaid | null {
@@ -3133,7 +3140,8 @@ function latestBill(written: string[], rowLabel: string, person: string | null, 
       const billWordAt = nearest(BILL_WORD), otherAt = nearest(OTHER_SUM_WORD);
       const billAt = billWordAt < Infinity || !saidIn(part).some((k) => rowKinds.includes(k)) ? billWordAt : part.length;
       if (otherAt <= billAt && otherAt < Infinity) continue;
-      if (NOT_BILL_BEFORE.test(q.slice(from, at)) || NOT_BILL_AFTER.test(q.slice(at + f.raw.length)) || HOUSEHOLD_BILL.test(part)) continue;
+      if (NOT_BILL_BEFORE.test(q.slice(from, at)) || NOT_BILL_AFTER.test(q.slice(at + f.raw.length)) || HOUSEHOLD_BILL.test(part) || PLAN_PRICE.test(part)) continue;
+      if (OTHER_CARE.test(part) && !OTHER_CARE.test(rowLabel) && !saidIn(part).some((k) => rowKinds.includes(k))) continue;
       // "Not $800, it was $80", "$800, not $80": the figure the household takes back, and the one that takes its place
       // (or the one it would have replaced) is the bill though the bill word is said once.
       if (/(?:\bnot|n['\u2019]t)\s+(?:about\s+|around\s+)?$/i.test(q.slice(0, at))) { if (billAt < Infinity || bills.length) corrected = true; continue; }
@@ -3146,6 +3154,9 @@ function latestBill(written: string[], rowLabel: string, person: string | null, 
       // "My son's A&E bill was $800" is the son's bill, never set against the limit on the asker's own card.
       // So is "his A&E bill", on the card of the one who asks.
       if (anotherBefore(sentence.before, person, household)) continue;
+      const after = q.slice(at + f.raw.length, end), self = household.members.find((m) => m.name === person)?.relationship === "self";
+      if (self && FOR_KIN.test(after)) continue;
+      if (household.members.some((m) => m.name !== person && new RegExp(String.raw`\bfor\s+${(m.name.trim().split(/\s+/)[0] ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\b`, "i").test(after))) continue;
       if (/\b(?:his|her|their)\s+(?:[\w&-]+\s+){0,3}$/i.test(q.slice(start, at).replace(/\b(?:was|is|came\s+to|cost)\s*$/i, "")) && household.members.find((m) => m.name === person)?.relationship === "self") continue;
       bills.push({ q, ...f });
     }

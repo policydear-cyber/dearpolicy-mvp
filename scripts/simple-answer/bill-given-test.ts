@@ -107,6 +107,29 @@ test("a figure the household never wrote", () => limitOnly(ask(["My A&E bill was
 test("a bill in another currency", () => limitOnly(ask(["My A&E bill was US$800."], "800")));
 test("a bill for several visits", () => limitOnly(ask(["My A&E bill was $800 for 2 visits."], "800")));
 
+// The words after the figure say what was paid for, or for whom (review of PR 1434).
+for (const q of [
+  "I paid $800 for this plan.",
+  "Last year I paid $800 for my policy.",
+  "The bill for my policy was $800.",
+  "I was charged $800 by the insurer.",
+  "My renewal cost $800.",
+  "I paid $800 for my son at A&E.",
+  "A&E charged me $800 for Kofi.",
+  "The bill was $800 for my daughter.",
+  "My surgery cost $800.",
+  "My MRI cost $800.",
+  "My hospital bill was $800.",
+  "I was charged $800 by the clinic."
+]) test(`not their A&E bill: ${q}`, () => limitOnly(ask([q], "$800")));
+for (const q of [
+  "I paid $800 for my A&E visit.",
+  "The A&E bill was $800 for the scan and the doctor.",
+  "I was charged $800 by the hospital for A&E.",
+  "I paid $800 for Mira at A&E."
+]) test(`still their A&E bill: ${q}`, () => billed(ask([q], "$800"), "$800", "above"));
+for (const q of ["Make that $80.", "It was actually about $80, I misread."]) test(`a correction replaces the bill: ${q}`, () => { limitOnly(ask([q, "My A&E bill was $800."], "$800")); billed(ask([q, "My A&E bill was $800."], "$80"), "$80", "within"); });
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
