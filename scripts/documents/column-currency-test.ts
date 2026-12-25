@@ -56,5 +56,27 @@ test("H9 words and percentages under a currency heading stay as printed", () => 
   assert.ok(!got.some((row) => /NZ\$As|NZ\$10%/.test(row)), got.join("\n"));
 });
 
+test("H10 a row that is not money gets no currency, and the money row beside it still does", () => {
+  const notMoney = ["Hospital benefit days\t90", "Waiting period (days)\t30", "Entry age\t65", "Cover to age\t99", "Policy term (years)\t20", "Number of units\t3",
+    "Maximum number of claims\t3", "Benefit multiple\t5", "Plan code\t2041", "Policy year\t2027", "Children benefit\t2"];
+  const got = rows(["Benefit\tSum assured (S$)", "Death\t100,000", ...notMoney, "Accidental death\t50,000", "Daily cash\t80"]);
+  assert.deepEqual(got, ["Death|S$100,000|", "Accidental death|S$50,000|", "Daily cash|S$80|"]);
+});
+test("H11 the heading's currency does not reach the next table's rows", () => {
+  assert.deepEqual(rows(["Benefit\tSum assured (S$)", "Death\t100,000", "Rider\tUnits", "CI rider\t2", "Accident rider\t1,500"]), ["Death|S$100,000|"]);
+  const worded = rows(["Benefit\tAmount (NZ$)", "Hospital stay\tAs charged", "Ambulance\t300"]);
+  assert.ok(worded.includes("Ambulance|NZ$300|"), "a worded value is a row of the same table\n" + worded.join("\n"));
+});
+test("H12 a table that says its figures are scaled, in its heading or just above it, is left unread", () => {
+  for (const above of ["All amounts in thousands", "Figures in S$'000", "Amounts shown in millions", "Sums assured are in units of S$1,000"])
+    assert.deepEqual(rows([above, "Benefit\tSum assured (S$)", "Death\t100", "Total and permanent disability\t250"]), [], above);
+  assert.deepEqual(rows(["Benefit\tSum assured in thousands (S$)", "Death\t100,000"]), []);
+  assert.deepEqual(rows(["Schedule of benefits", "Benefit\tSum assured (S$)", "Death\t100,000"]), ["Death|S$100,000|"]);
+});
+test("H13 a premium or contribution column gets no currency, alone or beside the sum assured", () => {
+  assert.deepEqual(rows(["Benefit\tPremium (S$)", "Death\t420.00", "Critical illness\t310.00"]), []);
+  assert.deepEqual(rows(["Benefit\tContribution (RM)\tSum covered (RM)", "Death\t420.00\t100,000"]), ["Death|RM100,000|Sum covered (RM)"]);
+});
+
 console.log(`column currency: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
