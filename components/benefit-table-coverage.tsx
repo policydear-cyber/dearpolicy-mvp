@@ -142,7 +142,7 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
   const perUnit=restated?rows[0].perUnit:undefined;
   // An income ("Annuity income: S$850.00 per month for life") is never said as one sum: the period its own line prints
   // beside the figure goes with it (TE2 round 163 #1). A cover paid as one sum has none.
-  const sumUnit=perUnit??(upToPeriod?null:incomePeriod(cover));
+  const sumUnit=perUnit??(upToPeriod?null:incomePeriod(cover,rows));
   const list=<>
       {restated?null:<ul className="cov-key" data-testid="table-key">{key.map((r,i)=>{const b=benefitParts(r,name);
         return <li key={i} data-testid="table-row"><div className="b">{b.name}</div><span className="v">{b.pays}</span><PageLink source={r.source}/></li>;})}</ul>}
