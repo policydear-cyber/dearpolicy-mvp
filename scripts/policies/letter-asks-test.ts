@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { approvalUntil, letterChangesApproval, letterAnswersAsk, letterEndsReview, letterAsksOf, letterAsksFor } from "@/lib/policies/letter-asks";
+import { approvalUntil, letterChangesApproval, letterAnswersAsk, letterEndsReview, letterAsksOf, letterAsksFor, letterGreets } from "@/lib/policies/letter-asks";
 import { maturityNoticesFor, numbersOfDocuments } from "@/lib/policies/maturity-notice";
 import { approvalUntilLine, letterAskLine } from "@/lib/policies/lapse-notice-line";
 import { letterDateText } from "@/lib/documents/letter-date";
@@ -28,8 +28,9 @@ async function main() {
   await test("a bill to send, and a day given in the next sentence (TE2 round 174 #1)", () => {
     for (const s of ["Please send us the final hospital bill by 10/01/2027.", "We need the itemised bill by 10/01/2027.", "We need your medical report by 10/01/2027 so that we can pay your claim."]) assert.deepEqual(asks(s), [s], s);
     for (const [a, b] of [["We need the final hospital bill before we can assess it.", "Please send it by 10/01/2027."], ["We need your discharge summary before we can pay your claim.", "Please send it to us by 10/01/2027."], ["We are still waiting for your medical report.", "It must reach us by 10/01/2027."],
-      ["We have not received your claim form.", "We must receive it by 10/01/2027."], ["Please send us the original receipts.", "You must send them by 10/01/2027."]]) assert.deepEqual(asks(`We have received your claim.\n${a}\n${b}`), [`${a} ${b}`], a);
-    for (const l of [["We need the final hospital bill before we can assess it.", "Please send it by 10/12/2026."], ["We need your premium payment receipt.", "Please send it by 10/01/2027."], ["We do not need your receipts.", "Please send them by 10/01/2027."], ["We need your report before we can assess it.", "Please pay it by 10/01/2027."],
+      ["We have not received your claim form.", "We must receive it by 10/01/2027."], ["Please send us the original receipts.", "You must send them by 10/01/2027."],
+      ["We need the final bill from the hospital before we can assess it.", "Please send it by 10/01/2027."], ["We need two documents: the hospital bill and the referral letter.", "Please send them by 10/01/2027."], ["We need further information about your claim.", "Please send it by 10/01/2027."]]) assert.deepEqual(asks(`We have received your claim.\n${a}\n${b}`), [`${a} ${b}`], a);
+    for (const l of [["We need the final hospital bill before we can assess it.", "Please send it by 10/12/2026."], ["We need your premium payment receipt.", "Please send it by 10/01/2027."], ["We need two weeks to review your documents.", "Please send them by 10/01/2027 to pay less."], ["We need some time to read your documents."], ["We do not need your receipts.", "Please send them by 10/01/2027."], ["We need your report before we can assess it.", "Please pay it by 10/01/2027."],
       ["If you wish to claim, we need your medical report.", "Please send it by 10/01/2027."], ["We need your medical report.", "Our office is closed.", "Please send it by 10/01/2027."], ["We have sent the hospital bill to your bank.", "Please pay it by 10/01/2027."], ["Please pay your hospital bill by 10/01/2027."], ["We need your medical report.", "Please send it to your doctor by 10/01/2027."],
       ["We will pay the hospital bill by 10/01/2027."]]) assert.deepEqual(asks(l.join("\n")), [], l.join(" / "));
     const bill = "We need the final hospital bill before we can assess it. Please send it by 10/01/2027.", came = (text: string, ask?: string) => letterAnswersAsk([{ page: 1, text }], ask);
@@ -39,6 +40,13 @@ async function main() {
     for (const [text, ask] of [["We have received your medical report.", bill], ["We have received your police report.", "We need your medical report by 10/01/2027."], ["We have received your medical report.", "Please send us the hospital bill and medical report by 10/01/2027."], ["We have received your hospital bill.", undefined]] as const) assert.equal(came(text, ask), false, text);
     for (const s of ["We need the receipts so we can pay you by 10/01/2027.", "We need the hospital bill before we can pay your claim of S$500.00 by 10/01/2027."]) assert.deepEqual(asks(s), [], s);
     assert.equal(letterAnswersAsk([{ page: 1, text: "We have received your claim." }]), false);
+  });
+  await test("thanks for a paper is word that it came", () => {
+    const came = (text: string) => letterAnswersAsk([{ page: 1, text }], "Please send us the final hospital bill by 10/01/2027.");
+    for (const t of ["Thank you for your hospital bill, which we received on 20/12/2026.", "Thank you for sending us the hospital bill."]) assert.equal(came(t), true, t);
+    assert.equal(came("Thank you for your claim and hospital bill."), true);
+    for (const t of ["Thank you for your claim for hospital bills.", "Thank you for your query about hospital bills.", "Thank you for your patience regarding hospital bills.", "Thank you for the hospital bill enquiry.", "Thank you for your interim hospital bill.", "We have received your interim hospital bill."]) assert.equal(came(t), false, t);
+    for (const t of ["Thank you for your dental bill.", "Thank you for your claim.", "Thank you for your hospital bill. We still need your discharge summary."]) assert.equal(came(t), false, t);
   });
   await test("nothing is said for a day that has passed, a premium, an offer, a rule or two different days", () => {
     for (const s of ["Please send us the documents by 24/12/2026.", "Please pay your premium of S$120.00 by 31/01/2027.", "Please send proof of your premium payment by 31/01/2027.",
@@ -159,6 +167,12 @@ async function main() {
 
   const url = process.env.DATABASE_URL ?? "";
   const db = process.env.DEARPOLICY_DISPOSABLE_DB === "1" && /@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url);
+  await test("whose letter it is, when it greets another family member (TE2 round 178 #2)", () => {
+    const family = [{ id: "a", display_name: "Nadia Haddad" }, { id: "b", display_name: "Omar Haddad" }, { id: "c", display_name: "Lina Haddad" }];
+    const to = (text: string, who = "a") => letterGreets([{ text }], who, family);
+    for (const g of ["Dear Omar Haddad,", "Harbour Life\nDear Mr Omar Haddad", "Dear HADDAD OMAR,"]) { assert.equal(to(g), "Omar Haddad", g); assert.equal(to(g, "b"), null, g); }
+    for (const g of ["Dear Nadia and Omar Haddad,", "Dear Nadia Haddad and Omar Haddad,", "Dear Customer,", "Dear Mr Haddad,", "Dear Omar,", "Dear Sam Haddad,", "Omar Haddad", ""]) assert.equal(to(g), null, g);
+  });
   if (db) {
     const { query } = await import("@/lib/db/client");
     const account = randomUUID();
@@ -177,7 +191,8 @@ async function main() {
       await doc("personal_schedule", "Harbour Joint Life", "HL-5501278", "Policy Schedule", [nadia, omar]);
       const letter = await doc("insurer_letter", "Harbour Joint Life", "HL-5501278", CLAIM, [omar]);
       await test("shown for the person the letter is linked to and for the other person on that policy, never for others", async () => {
-        for (const who of [omar, nadia]) assert.deepEqual(await letterAsksFor(account, who, TODAY), [{ documentId: letter, title: "Harbour Joint Life", byText: "31/01/2027", sentence: "Please send us the death certificate and your bank details by 31/01/2027." }]);
+        // It greets Nadia: on Omar's page it is said to be hers (TE2 round 178 #2).
+        for (const who of [omar, nadia]) assert.deepEqual(await letterAsksFor(account, who, TODAY), [{ documentId: letter, title: "Harbour Joint Life", byText: "31/01/2027", sentence: "Please send us the death certificate and your bank details by 31/01/2027.", ...(who === omar ? { to: "Nadia Haddad" } : {}) }]);
         assert.deepEqual(await letterAsksFor(account, lina, TODAY), []);
       });
       await test("an ordinary later letter leaves it; a later one that says the papers came ends it", async () => {
