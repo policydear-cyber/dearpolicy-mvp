@@ -28,6 +28,7 @@ async function main() {
     assert.deepEqual(read("Date: 02/12/2026\nThe cover for Imran Aziz ended on 30/11/2026.\nA refund of premium of S$120.00 will be paid to you.\nHana Aziz is not affected.\nThis is a computer-generated letter. No signature is required.\nYours sincerely,\nTan Mei Ling\nCustomer Care\nPage 1 of 1"), [["son", "2026-11-30", true, null]]);
     assert.deepEqual(read("Cover for Imran Aziz ended on 30/11/2026.\nCover for Hana Aziz ended on 15/12/2026."), [["son", "2026-11-30", true, null], ["girl", "2026-12-15", true, null]]);
     assert.deepEqual(printedPersonCoverEnds([{ page: 1, text: "Example Mutual\nPolicy No: GH-70881\nDate: 02/12/2026\nCover for Imran Aziz ended on 30/11/2026." }], FAMILY, TODAY, { number: "GH-70881" }).length, 1);
+    assert.deepEqual(printedPersonCoverEnds([{ page: 1, text: "Example Mutual\nPolicy No. GH-70881\nDear Mr. Aziz,\nCover for Mr. Imran Aziz ended on 30/11/2026." }], FAMILY, TODAY, { number: "GH-70881" }).length, 1, "a full stop after No. or Mr. ends no sentence");
     for (const head of ["DRAFT\nDear Noor Aziz,", "Proposed change\nDear Noor Aziz,", "Policy No: GH-70881\nVision Care"]) assert.deepEqual(printedPersonCoverEnds([{ page: 1, text: `Example Mutual\n${head}\nCover for Imran Aziz ended on 30/11/2026.` }], FAMILY, TODAY, { number: "GH-70881" }), [], head);
   });
   // TE2 on #1461: what these letters ordinarily add never makes the letter unreadable.

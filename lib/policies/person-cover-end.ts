@@ -112,7 +112,7 @@ const dayFrom = (printed: string) => maturityDay(printed.replace(/^([A-Za-z]{3,9
 const MONTH_FIRST = (text: string) => [...text.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-]\d{4}\b/g)].some((m) => +m[1] <= 12 && +m[2] > 12);
 const EITHER_WAY = (printed: string) => { const m = /^(\d{1,2})[/.-](\d{1,2})[/.-]\d{4}$/.exec(printed); return !!m && +m[1] <= 12 && +m[2] <= 12 && m[1] !== m[2]; };
 /** The letter in sentences, in order; a line ending mid-sentence is kept apart (`open`), so the next can be read with it. */
-const sentencesOf = (pages: { text: string }[]) => pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split("\n").flatMap((l) => l.replace(/\s+/g, " ").trim().split(/(?<=[.!?])\s+/)).filter(Boolean));
+export const sentencesOf = (pages: { text: string }[]) => pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split("\n").flatMap((l) => l.replace(/\s+/g, " ").trim().split(/(?<=[.!?])(?<!\b(?:no|ref|mr|mrs|ms|mdm|dr)\.)\s+/i)).filter(Boolean));
 const isOpen = (s: string) => !/[.!?]$/.test(s);
 
 /** Pure. `today` is a day count (singaporeDay); `number` is the letter's own policy number. */
