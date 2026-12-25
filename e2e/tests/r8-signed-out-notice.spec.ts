@@ -10,14 +10,19 @@ import { test, expect, type Route } from "@playwright/test";
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 const EMPTY_HOME = { family: [], activeMember: null, coverages: [], premiums: { monthly: null, annual: null, items: [] }, documents: [], reading: 0 };
 
+let releaseSlow: () => void = () => {};
+
 async function home(page: import("@playwright/test").Page) {
   // As on the real site: once the sign-in has ended, EVERY household request is refused (the page's own background
   // requests too), until the person is signed in again.
   let ended = false;
+  releaseSlow = () => {};
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
     if (p === "/api/test/ended") { ended = true; return json(route, { error: "Not authenticated" }, 401); }
     if (p === "/api/test/signed-in-again") { ended = false; return json(route, { ok: true }); }
+    // Sent while signed in, answered late: held until the test lets it go.
+    if (p === "/api/test/slow") { await new Promise<void>((r) => { releaseSlow = r; }); return json(route, { ok: true }); }
     if (ended && !p.startsWith("/api/test/") && !p.startsWith("/api/auth/")) return json(route, { error: "Not authenticated" }, 401);
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
     if (p === "/api/dashboard") return json(route, EMPTY_HOME);
@@ -63,8 +68,10 @@ test("It is not shown for anything else: confirming it's you, a wrong password, 
   expect(await ask(page, "/api/auth/signin")).toBe(401);
   expect(await ask(page, "/api/auth/update-password")).toBe(401);
   expect(await ask(page, "/api/test/refused")).toBe(403);
-  expect(await ask(page, "/api/dashboard")).toBe(200);
+  // Checked before any good answer, which would take a wrongly shown notice away again.
   await page.waitForTimeout(500);
+  await expect(page.getByTestId("signed-out-notice")).toHaveCount(0);
+  expect(await ask(page, "/api/dashboard")).toBe(200);
   await expect(page.getByTestId("signed-out-notice")).toHaveCount(0);
 });
 
@@ -80,6 +87,24 @@ test("Once the server answers this page as signed in again, the notice goes", as
   // Signed out, the page's other requests are refused too, and the notice stays.
   expect(await ask(page, "/api/dashboard")).toBe(401);
   await expect(notice).toBeVisible();
+  expect(await ask(page, "/api/test/signed-in-again")).toBe(200);
+  await expect(notice).toHaveCount(0);
+});
+
+test("A request sent before the sign-in ended and answered late does not take the notice away", async ({ page }) => {
+  await home(page);
+  // Sent while signed in; no answer yet.
+  await page.evaluate(() => { (window as unknown as { __slow: Promise<number> }).__slow = fetch("/api/test/slow", { method: "POST" }).then((r) => r.status); });
+  await page.waitForTimeout(200);
+  expect(await ask(page, "/api/test/ended")).toBe(401);
+  const notice = page.getByTestId("signed-out-notice");
+  await expect(notice).toBeVisible();
+  // The old request is answered 200 now. The person is still signed out, so the notice stays.
+  releaseSlow();
+  expect(await page.evaluate(() => (window as unknown as { __slow: Promise<number> }).__slow)).toBe(200);
+  await page.waitForTimeout(400);
+  await expect(notice).toBeVisible();
+  // A request made after it, answered as signed in, does clear it.
   expect(await ask(page, "/api/test/signed-in-again")).toBe(200);
   await expect(notice).toHaveCount(0);
 });

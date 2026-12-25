@@ -17,13 +17,22 @@ export function SignedOutNotice({ path }: { path: string }) {
   useEffect(() => {
     const original = window.fetch;
     let live = true;
+    // When the server last said "not signed in". Only an answer to a request SENT after that can say the person is
+    // signed in again: one sent before the sign-in ended and answered late (a slow upload, a slow poll) says nothing
+    // about now, and must not take the notice away (Test engineer, PR 1400).
+    let lastRefused = -1;
     window.fetch = async (...args: Parameters<typeof fetch>) => {
+      const sent = performance.now();
       const response = await original(...args);
       if (response.status === 401 && watched(args[0])) {
-        void response.clone().json().then((body) => { if (live && isSignedOutAnswer(body?.error)) setSignedOut(true); }).catch(() => {});
-      } else if (response.ok && live && watched(args[0])) {
-        // The server answered a request of this page as signed in (the person signed in again in another tab): the
-        // notice is no longer true, so it goes (Test engineer, PR 1390).
+        void response.clone().json().then((body) => {
+          if (!isSignedOutAnswer(body?.error)) return;
+          lastRefused = Math.max(lastRefused, performance.now());
+          if (live) setSignedOut(true);
+        }).catch(() => {});
+      } else if (response.ok && live && watched(args[0]) && sent > lastRefused) {
+        // The server answered a request made since then as signed in (the person signed in again in another tab):
+        // the notice is no longer true, so it goes.
         setSignedOut(false);
       }
       return response;
