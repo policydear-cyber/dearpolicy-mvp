@@ -163,7 +163,9 @@ export function createServiceSupabaseClient(): ScopedDbClient {
  * statement (e.g. household provisioning: the accounts row and the owner's
  * household_members row must either both exist or neither does). Still
  * bypasses RLS -- same auditing rule applies: every call site is a
- * deliberate, narrow exception. */
+ * deliberate, narrow exception. Not counted by takeTurn() above, so `fn`
+ * must use only the client it is given: a pool query inside it would hold
+ * one connection while waiting for another. */
 export async function withServiceTransaction<T>(
   fn: (client: ScopedDbClient) => Promise<T>,
   poolOverride: Pick<Pool, "connect"> = pool,
