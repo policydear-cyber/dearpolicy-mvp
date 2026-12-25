@@ -66,5 +66,13 @@ check("T8 a paper that says the cover ended, was refused or is only enclosed is 
     "Proof of Previous Insurance", "Statement of Insurance Premiums", "Letter of Offer of Insurance", "Statement of Coverage Options", "Motor Accident Report\nCover Note", "Documents Enclosed\nCover Note\nPolicy Booklet", "Enclosures\nCover Note", "See cover note"]) for (const title of both(t)) assert.equal(kind("certificate", title + OWN, ["Ada Lim"]), null, title);
   for (const t of ["Provisional Cover Note", "Cover Note\nPremium    S$450.00", "Cover Note\nTermination date    30 June 2027"]) assert.equal(kind("certificate", t + OWN, ["Ada Lim"]), "certificate", t);
 });
+check("T9 a letter telling the person they have no cover is no certificate, whatever its title (Test engineer)", () => {
+  for (const line of ["We are unable to offer you cover.", "We cannot offer you cover.", "We regret that we are unable to provide you with cover.", "We have declined your application.", "Your application has been declined.", "Your cover has ended.", "Your cover ended on 30/11/2026.",
+    "Your travel insurance\nexpired on 30 November 2026.", "This policy was cancelled on 1 May 2026.", "The policy has lapsed.", "Ada Lim is no longer insured.", "Your cover will start once we receive your premium."])
+    for (const title of ["Letter of Cover", "Cover Note", "Evidence of Cover"]) assert.equal(kind("certificate", title + OWN + "\n" + line, ["Ada Lim"]), null, line);
+  assert.equal(kind("personal_schedule", "Schedule of Benefits" + OWN + "\nYour cover ended on 30/11/2026.", ["Ada Lim"]), null);
+  for (const line of ["Your cover ends if you stop paying.", "We cannot pay claims caused by war.", "We are unable to provide cover where sanctions apply.", "If your policy has lapsed, call us.", "This cover note replaces any earlier note.", "Your cover ends on 31/12/2026.", "Cover stops once the policy has expired.", "We will tell you when your cover has ended.", "Cover starts on 1 Jan 2026."])
+    assert.equal(kind("certificate", "Cover Note" + OWN + "\n" + line, ["Ada Lim"]), "certificate", line);
+});
 console.log(`other titles: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

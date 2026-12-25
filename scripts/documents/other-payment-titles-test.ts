@@ -25,6 +25,7 @@ check("P2 a paper that is not that payment, renewal or change is not", () => {
 check("P3 the number, the person and the premium are still needed", () => {
   assert.equal(kind("renewal_statement", "Renewal Offer\nHarbour Life Insurance\nPremium: S$300.00"), null, "no policy number");
   assert.equal(kind("endorsement", "Notice of Change\nHarbour Life Insurance\nWe changed our address."), null);
+  assert.equal(kind("endorsement", "Notice of Change" + OWN + "\nWe have declined your request."), null, "a change not made");
   assert.equal(kind("premium_receipt", "Payment Confirmation\nPolicy number: HL-20418\nAmount paid: S$300.00"), null, "a payment for what");
 });
 check("P4 a title naming another kind decides, and a sentence is no title", () => {
