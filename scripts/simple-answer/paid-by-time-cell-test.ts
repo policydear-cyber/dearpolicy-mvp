@@ -103,6 +103,9 @@ for (const row of ["Hospital cash\tDays\t90 per year", "Weekly income\tMaximum w
   test(`C1 a label cell of its own between the row's label and the figure leaves it out (${head.at(-1) === "(S$)" ? "(S$) line" : "words"}): ${row.replace(/\t/g, " | ")}`, () => hidden(ask([...head, row], row, `S$${row.match(/\t(\d+) per/)![1]}`)));
 test("B1 a plan cell that is a share of salary leaves the whole row out", () => hidden(ask(["Cedar Mutual", "Benefit\tPlan A\tPlan B", "(S$)", "Weekly income\t200 per week\t75% of salary\tNil"], "Weekly income\t200 per week\t75% of salary\tNil", "S$200")));
 
+// Beside a length, "90 per year" and "3 per day" may count days, and two lengths leave the row unclear (Test engineer, PR 1434).
+for (const [row, amount] of [["Hospital cash\tMax 30 days\t90 per year", "S$90"], ["Hospital cash\t30 days\t3 per day", "S$3"], ["Weekly income\t52 weeks\t104 weeks\t500 per week", "S$500"]]) test(`a figure that may be a count beside a length is left out: ${row.replace(/\t/g, " | ")}`, () => hidden(ask([...THREE, row], row, amount)));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`paid-by-time-cell: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
