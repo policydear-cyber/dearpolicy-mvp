@@ -398,6 +398,8 @@ jobs:
         run: npm run policies:one-payment-row-test
       - name: Summary sheets and blank claim forms keep their kind
         run: npm run documents:reference-roles-kept-test
+      - name: A document type read right is kept when its title says it another way
+        run: npm run documents:other-titles-test
       - name: A figure printed the European way is printed
         run: npm run documents:comma-decimal-test
       - name: A re-scan of a document already on file says it looks like a copy
