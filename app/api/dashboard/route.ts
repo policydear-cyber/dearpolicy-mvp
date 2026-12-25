@@ -6,7 +6,7 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { FAMILY_WITH_COUNTS_SQL, openingPerson } from "@/lib/family/opening-person";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
-import { COVERAGE_CATEGORIES,normalizeCoverageCategory,lineCoverageCategory,isPolicyOwnKind,unlistedCoverKinds } from "@/lib/insurance";
+import { COVERAGE_CATEGORIES,normalizeCoverageCategory,lineCoverageCategory,isPolicyOwnKind,planTileOf,unlistedCoverKinds } from "@/lib/insurance";
 import { formatMoney, statedCurrencyCode } from "@/lib/format/currency";
 import { PERIODIC_CATEGORIES, lineFigure, linePeriodWords, type LinePeriod } from "@/lib/coverage/line-period";
 /** The period each chosen schedule line prints for its figure (lib/coverage/line-period.ts), by line. */
@@ -131,6 +131,9 @@ export async function GET(request:NextRequest){
   // travel plan, "Terminal Illness" beside Death) is part of that tile, never a card of its own (TE2 on #1314). It goes
   // through the same in-force checks below as every listed kind.
   const listedKind=new Set<string>(COVERAGE_CATEGORIES);
+  // A policy whose document types it as travel, motor or home cover has that tile, with no figure, when no line of it names
+  // the kind itself: its benefits are part of it (TE2 rounds 163 and 164 #2).
+  for(const x of [...selected]){const tile=planTileOf(x.policyType);if(tile&&!selected.some(y=>y.policyKey===x.policyKey&&y.category===tile))selected.push({...x,category:tile,amount:null,currency:null,evidence:null,benefit:null});}
   const withListed=new Set(selected.filter(x=>listedKind.has(x.category)).map(x=>x.policyKey));
   // The policy's own kind keeps its card beside a listed tile ("Pregnancy Complications" on a maternity plan that also pays
   // hospital cash; TE2 round 150 #2).

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { ownerLine, paidByName, printedCompanyOwner, printedOwnerOrPayer, printedPolicyOwner } from "@/lib/policies/premium-owner";
+import { ownerLine, paidByName, printedCompanyOwner, printedOutsideOwner, printedOwnerOrPayer, printedPolicyOwner } from "@/lib/policies/premium-owner";
 
 let passed = 0;
 const t = (name: string, fn: () => void) => { fn(); passed++; };
@@ -66,6 +66,16 @@ t("only one company standing alone, and never the document's own insurer (Critic
   assert.equal(printedCompanyOwner(["Policyholder: Wren Singapore Private Limited"], "WREN"), null);
   for (const name of ["Finch (Singapore) Pte Ltd", "Finch and Sons Ltd", "Finch Trading Co., Ltd", "Finch (Pte) Ltd", "FINCH BAKERY PRIVATE LIMITED", "Finch Bakery, Inc."]) assert.equal(printedCompanyOwner([`Policyholder: ${name}`], "Example Life")?.name, name, name);
 });
+t("an owner who is nobody in the family is said as printed (TE2 round 167 #3)", () => {
+  const line = (text: string) => printedOutsideOwner([text], family);
+  assert.deepEqual(line("Policyholder: Daniel Frost"), { name: "Daniel Frost", payer: false });
+  assert.deepEqual(line("Payer: Mr Daniel Frost (father)"), { name: "Daniel Frost", payer: true });
+  assert.deepEqual(line("POLICY OWNER: DANIEL FROST   Policy No: EX-1"), { name: "DANIEL FROST", payer: false });
+  for (const text of ["Policyholder: Same As Insured", "Policy Owner: See Schedule", "Policy owner: Life Assured", "Policyholder: Not Applicable", "Policyholder: to be advised", "Payer: Monthly Giro",
+    // Someone in the family written another way is never called someone else.
+    "Policyholder: Sam Reed", "Policyholder: Reed Sam", "Policyholder: S. Reed", "Policyholder: Samuel Sam Reed", "Policyholder: Lee Ann Reed"]) assert.equal(line(text), null, text);
+  assert.equal(printedOutsideOwner(["Policyholder: Daniel Frost", "Payer: Sam Reed"], family), null, "two names");
+});
 t("Premiums shows it under the row", () => {
   const page = readFileSync("app/records/page.tsx", "utf8");
   assert.match(page, /\{item\.paidBy&&<span data-testid="premium-paid-by">\{item\.paidBy\}<\/span>\}/);
@@ -95,8 +105,9 @@ async function db() {
     const self = await doc("Policy Schedule\nPolicy Owner: Ava Reed\nPremium: S$50.00 monthly");
     const none = await doc("Policy Schedule\nLife Assured: Ava Reed");
     const firm = await doc("Policy Schedule\nPolicyholder: Finch Bakery Pte Ltd\nPremium: S$75.00 monthly");
-    const m = await premiumPaidBy(acct, [owned, self, none, firm], kid);
-    assert.deepEqual([...m].sort(), [[owned, "Policy owner: Sam Reed"], [firm, "Policy owner: Finch Bakery Pte Ltd"]].sort());
+    const outside = await doc("Policy Schedule\nPolicyholder: Daniel Frost\nLife Assured: Ava Reed\nPremium: S$28.00 monthly");
+    const m = await premiumPaidBy(acct, [owned, self, none, firm, outside], kid);
+    assert.deepEqual([...m].sort(), [[owned, "Policy owner: Sam Reed"], [firm, "Policy owner: Finch Bakery Pte Ltd"], [outside, "Policy owner: Daniel Frost"]].sort());
     assert.equal((await premiumPaidBy(acct, [owned], dad)).size, 0, "on the owner's own section nothing is said");
     passed++;
   } finally {

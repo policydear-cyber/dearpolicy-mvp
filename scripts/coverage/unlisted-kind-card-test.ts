@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
-import { isPolicyOwnKind, unlistedCoverKinds } from "@/lib/insurance";
+import { isPolicyOwnKind, planTileOf, unlistedCoverKinds } from "@/lib/insurance";
 import { planNotCover } from "@/lib/coverage/plan-not-cover";
 
 let passed = 0; const failures: string[] = [];
@@ -34,6 +34,10 @@ async function pure() {
       ["Trip Cancellation", "Single Trip Travel"], ["Purchase Protection", "Travel Protection"], ["Income Protection", "Personal Accident Protection"], ["Vehicle Towing", "Motor Vehicle"],
       ["Surgical Implants", "Hospital & Surgical"], ["Surgical Benefit", "Hospital & Surgical"], ["Multi Claim", "Critical Illness Multi-pay"], ["Life Event Option", "Term Life"],
       ["Family Life Event", "Whole Life"], ["Life Stage Benefit", "Life Insurance"], ["International Evacuation", "International Health"]] as [string, string | null][]) assert.equal(isPolicyOwnKind(c, t), false, `${c} / ${t}`);
+  });
+  await test("U4 a policy typed as nothing but travel, motor or home cover has that tile (TE2 rounds 163 and 164 #2)", () => {
+    for (const [t, tile] of [["Travel", "Travel"], ["Annual Travel Insurance", "Travel"], ["Travel (annual)", null], ["Single Trip Travel", "Travel"], ["Motor", "Motor"], ["Private Motor Car", "Motor"], ["Car insurance", "Motor"], ["Home contents", "Home"], ["Homeowner insurance", "Home"],
+      ["Travel and Personal Accident", null], ["Travel agent liability", null], ["Home care", null], ["Careshield", null], ["Personal Accident", null], ["Mortgage", null], ["", null], [null, null]] as [string | null, string | null][]) assert.equal(planTileOf(t), tile, String(t));
   });
   await test("U2 an annuity, pension or retirement income kind is on file, not Covered; maternity is cover", () => {
     for (const k of ["Annuity", "Retirement Income", "Pension", "Maturity"]) assert.equal(planNotCover(k), true, k);
@@ -107,6 +111,16 @@ async function db() {
       assert.equal(list.find((x) => x.category === "Travel")?.status, "covered", JSON.stringify(list));
       assert.equal(list.find((x) => x.category === "Medical"), undefined, JSON.stringify(list));
       assert.equal(list.find((x) => x.category === "Terminal Illness"), undefined, JSON.stringify(list));
+    });
+    const eli = await person("Eli Tan", "self");
+    const yearly = await doc("Tern Annual", [eli], "Overseas medical expenses", 500000, "Overseas medical expenses: up to S$500,000 each trip");
+    await query("UPDATE policies SET policy_type='Travel' WHERE id=$1", [yearly]);
+    const car = await doc("Tern Drive", [eli], "Own damage", null, "Own damage: market value");
+    await query("UPDATE policies SET policy_type='Motor' WHERE id=$1", [car]);
+    await test("D7 a travel or car policy named only by its benefits is one Travel and one Motor card, no figure (TE2 rounds 163 and 164 #2)", async () => {
+      const list = (await cards(eli)) as { category: string; status: string; amount?: number | null; displayAmount?: string | null }[];
+      for (const c of ["Travel", "Motor"]) { const card = list.find((x) => x.category === c); assert.equal(card?.status, "covered", JSON.stringify(list)); assert.ok(!card?.amount && !/\d/.test(card?.displayAmount ?? ""), JSON.stringify(card)); }
+      for (const c of ["Overseas medical expenses", "Own damage"]) assert.equal(list.find((x) => x.category === c), undefined, JSON.stringify(list));
     });
     const sue = await person("Sue Goh", "self");
     const mum = await doc("Mum and Baby", [sue], "Hospital Cash", 100, "Hospital cash: S$100 a day");
