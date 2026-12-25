@@ -50,6 +50,10 @@ for (const [row, amount] of [["Family Income Benefit Plan\t100,000", "S$100,000"
 for (const row of ["Cash benefit (nights)\t60 per year", "Income benefit (months)\t24 per year"])
   test(`a unit in the label's bracket stops a figure printed with its period: ${row.replace("\t", " | ")}`, () => hidden(ask(["Cedar Mutual", "Benefit\tAmount", "(S$)", row], row, `S$${row.match(/\t(\d+)/)![1]}`)));
 test("a plain bracket does not", () => { const row = "Weekly income (temporary total disablement)\t500 per week, up to 52 weeks"; shown(ask(["Cedar Mutual", "Benefit\tAmount", "(S$)", row], row, "S$500"), "S$500"); });
+for (const row of ["Physiotherapy per week\t3", "Home nursing per day\t8", "TCM per month\t4", "Dialysis per week\t3", "Limit per day\t6", "Maximum per stay\t30"])
+  test(`a small figure for a period with no money word in its label is a count: ${row.replace("\t", " | ")}`, () => hidden(ask(["Cedar Mutual", "Benefit\tAmount", "(S$)", row], row, `S$${row.match(/\t(\d+)/)![1]}`)));
+for (const [row, amount] of [["Hospital cash per day\t80", "S$80"], ["Daily allowance per day\t50", "S$50"], ["Room and board per day\t350", "S$350"], ["Benefit per day\t60", "S$60"], ["Recuperation allowance per stay\t300", "S$300"]])
+  test(`a sum for a period is shown: ${row.replace("\t", " | ")}`, () => shown(ask(["Cedar Mutual", "Benefit\tAmount", "(S$)", row], row, amount), amount));
 test("a schedule line of fields: the figure's own field decides, not the fields before it", () => {
   const line = "Plan Type: Harbour Flexi Plan  Benefit Term: 20  Sum Assured: 100,000.00";
   shown(ask(["Cedar Mutual", "Currency: SGD", "POLICY SCHEDULE", line], line, "S$100,000"), "S$100,000");

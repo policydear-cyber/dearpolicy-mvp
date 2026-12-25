@@ -124,6 +124,9 @@ for (const q of ["I was in hospital almost 5 days.", "I stayed nearly 5 days in 
   test(`no clear length of a hospital stay: ${q}`, () => rateOnly(ask([q], { stayDays: 5 })));
 test("two lengths in one message leave the stay unclear", () => { for (const stayDays of [3, 5]) rateOnly(ask(["I was hospitalised for 3 days then 5 days in a community hospital. How much?"], { stayDays })); });
 test("\"not 5 days, only 3 days\" gives 3", () => worked(ask(["I was not in hospital for 5 days, only 3 days. How much?"], { stayDays: 3 }), "S$450", 3));
+for (const q of ["I stayed at Grandma's for 5 days. What does my hospital cash pay?", "I stayed at Tom's for 5 days. What does my hospital cash pay?", "My stay was 5 days at Aunt May's."])
+  test(`someone's home after "at" is another place: ${q}`, () => rateOnly(ask([q], { stayDays: 5 })));
+test("a hospital's name ending in s is still the hospital", () => worked(ask(["I stayed at Gleneagles for 5 days. How much do I get?"], { stayDays: 5 }), "S$750", 5));
 
 // ---- Test engineer, PR 1406 retest: with no length from the model, a name after "at" or a room is in hospital only
 // where the message says a hospital itself; a date gap is not a length.

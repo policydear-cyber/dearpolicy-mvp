@@ -2008,6 +2008,9 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
     const figureCell = rowText.includes("\t") ? rowText.split("\t").slice(1).find((c) => figureAt.test(c)) : undefined;
     const ownLabel = figureCell && PERIOD_CELL.test(figureCell.trim()) ? rowText.split("\t")[0] : label;
     const counted = ownLabel.replace(/\bper\s+(?:policy\s+)?(?:year|visit|annum|day|night|week|month|stay)\b/gi, " ").replace(/\b(?:term|plans?)\b/gi, " ");
+    // "Per day", "per week", "per month" or "per stay" set aside, a small figure is money only where its label names money:
+    // "Physiotherapy per week 3" and "Home nursing per day 8" count sessions and hours (Test engineer, PR 1391 retest).
+    if (/\bper\s+(?:day|night|week|month|stay)\b/i.test(ownLabel) && value < 100 && !new RegExp(MONEY_LABEL_WORD.source, "i").test(counted) && !/\b(?:income|allowance|cash|pension|annuity)\b/i.test(counted)) return { ok: false, why: "the figure's row names a count or a rate, not money" };
     if (TERM_OR_PLAN_CELL.test(ownCell) || (TERM_OR_PLAN_BEFORE.test(label) && /^\d{1,4}(?:\.0+)?$/.test(at?.[1] ?? at?.[0] ?? ""))) return { ok: false, why: "the figure's row names a count or a rate, not money" };
     // A money word in a label makes its figure money only where the label's own head ends at it: "Hospital benefit days
     // 90", "Benefit rate 3.50", "Income benefit period (months) 24" and "Daily hospital income - days payable 60" name a
@@ -2159,7 +2162,9 @@ const STAY_ELSEWHERE = new RegExp(String.raw`\bstay(?:ed|ing|s)?\s+(?:home\b|(?:
 const PLACE_AFTER = new RegExp(String.raw`^\s+(?!${WITH_ILLNESS})(?:at|with|in|on|near|over)\s+(?!${CARE_PLACE}|total\b|all\b)`, "i");
 /** "Stayed at Mount Alvernia for 5 days", "5 days at Gleneagles": a name after "at" may be the hospital's, so it is another
  * place only with a trip word in the sentence; "in Bali" and "with us" are places as they stand. */
-const namedAfterAt = (text: string, m: RegExpExecArray) => /\bat\s+$/i.test(m[0]) && /^[A-Z]/.test(text.slice(m.index + m[0].length));
+/** "At Grandma's", "at Tom's": a name with a possessive after "at" is someone's home (Critic, PR 1406 LOW). */
+const SOMEONES_HOME = /^(?:[A-Z][\w-]*\s*)+['’]s?(?![\w])/;
+const namedAfterAt = (text: string, m: RegExpExecArray) => /\bat\s+$/i.test(m[0]) && /^[A-Z]/.test(text.slice(m.index + m[0].length)) && !SOMEONES_HOME.test(text.slice(m.index + m[0].length));
 /** Whether a message says a hospital in its own words (a plan's name, "hospital cash", is not one). */
 /** Whether the stay's own part of its sentence (up to a comma) says a hospital in its own words (a plan's name, "hospital
  * cash", is not one), and not as the place left behind: "I was discharged and then stayed at Shangri-La for 5 days", "I
