@@ -37,6 +37,7 @@ import { letterAsksFor } from "@/lib/policies/letter-asks";
 import { personSaidDied } from "@/lib/family/said-died";
 import { namedWaitingFor } from "@/lib/home/named-waiting";
 import { familyMembersForAccount } from "@/lib/policies/linking";
+import { DATING_ROLES as WAIT_ROLES, WAIT_SQL, newPolicyWaitNote, type WaitDocument } from "@/lib/coverage/new-policy-wait";
 import { GAP_SENTENCE_SQL, GAP_SPLIT_SQL, REINSTATED_SQL, gapTileNote, gapDocumentsFor, waitTileNote, type GapDocument } from "@/lib/coverage/reinstatement-gap";
 import { DEATH_BENEFIT_SQL, FIRST_DEATH_SQL, OTHER_BENEFIT_SQL, SECOND_DEATH_SQL, SENTENCE_SPLIT_SQL, firstDeathDocuments, jointTileNote, type JointDocument } from "@/lib/coverage/joint-cover";
 import { datedStarts, namesWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
@@ -285,11 +286,14 @@ export async function GET(request:NextRequest){
   const tileDocIds=[...new Set([...tileDocs.docs.values()].flatMap(s=>[...s]))];
   const today=singaporeDay(new Date());
   // Same read: whether a document pays once on the first death of the people linked to it (lib/coverage/joint-cover.ts).
-  const startRows=tileDocIds.length?await query<StartDocument&JointDocument>(`SELECT p.id::text,p.document_role,p.effective_date::text,p.policy_number,
+  // And, for a schedule that started within a year and prints a waiting period, its text (lib/coverage/new-policy-wait.ts).
+  const startRows=tileDocIds.length?await query<StartDocument&JointDocument&WaitDocument>(`SELECT p.id::text,p.document_role,p.effective_date::text,p.policy_number,
+      CASE WHEN p.document_role=ANY($8::text[]) AND p.effective_date>current_date-400 AND EXISTS(SELECT 1 FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id AND w.text ~* $9)
+        THEN (SELECT string_agg(w.text,E'\n' ORDER BY w.page_number) FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id) END wait_text,
       EXISTS(SELECT 1 FROM policy_pages pp, regexp_split_to_table(pp.text,$7) l(s) WHERE pp.policy_id=p.id AND pp.account_id=p.account_id AND l.s ~* $3 AND l.s ~* $5 AND l.s !~* $6)
         AND NOT EXISTS(SELECT 1 FROM policy_pages pp WHERE pp.policy_id=p.id AND pp.account_id=p.account_id AND pp.text ~* $4) joint_first_death,
       (SELECT count(*) FROM (SELECT pm.family_member_id m FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id UNION SELECT p.family_member_id) x WHERE x.m IS NOT NULL) people
-    FROM policies p WHERE p.account_id=$1 AND p.id=ANY($2::uuid[]) AND ${activePredicate("p")}`,[accountId,tileDocIds,FIRST_DEATH_SQL,SECOND_DEATH_SQL,DEATH_BENEFIT_SQL,OTHER_BENEFIT_SQL,SENTENCE_SPLIT_SQL]):{rows:[] as (StartDocument&JointDocument)[]};
+    FROM policies p WHERE p.account_id=$1 AND p.id=ANY($2::uuid[]) AND ${activePredicate("p")}`,[accountId,tileDocIds,FIRST_DEATH_SQL,SECOND_DEATH_SQL,DEATH_BENEFIT_SQL,OTHER_BENEFIT_SQL,SENTENCE_SPLIT_SQL,WAIT_ROLES,WAIT_SQL]):{rows:[] as (StartDocument&JointDocument&WaitDocument)[]};
   const jointDocs=firstDeathDocuments(startRows.rows);
   // Every document of the same printed numbers, superseded ones too: today's schedule superseded by an early renewal still started.
   const numberKeys=[...new Set(startRows.rows.map(r=>(r.policy_number??"").toLowerCase().replace(/[^a-z0-9]/g,"")).filter(Boolean))];
@@ -305,7 +309,7 @@ export async function GET(request:NextRequest){
   const notStarted=notStartedCategories(tileDocs,starts,today);
   // What a reinstated policy's papers print as not covered, and a waiting period they start again.
   const gapDocs=gapDocumentsFor(siblingRows.rows,active.id);
-  const reinstatedNote=(category:string)=>[gapTileNote(tileNumbers(category),gapDocs,gapNameOf(category)),waitTileNote(category,tileNumbers(category),gapDocs,today,gapNameOf(category))].filter(Boolean).join(". ")||null;
+  const reinstatedNote=(category:string)=>[gapTileNote(tileNumbers(category),gapDocs,gapNameOf(category)),waitTileNote(category,tileNumbers(category),gapDocs,today,gapNameOf(category)),newPolicyWaitNote(category,[...(tileDocs.docs.get(category)??[])].map(id=>startRows.rows.find(r=>r.id===id)).filter((r):r is NonNullable<typeof r>=>!!r),siblingRows.rows,today)].filter(Boolean).join(". ")||null;
   const categories=[...COVERAGE_CATEGORIES,...unlistedKinds.filter(c=>coverageMap.has(c))].map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,...(statusOf(category)==="covered"&&category==="Death"&&jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)?{jointNote:jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)}:{}),...(statusOf(category)==="covered"&&reinstatedNote(category)?{gapNote:reinstatedNote(category)}:{}),sources:statusOf(category)==="covered"?namesWithStarts(sources.get(category),sourceDocs.get(category),starts,today,notStarted.has(category)):[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
 
   // The premiums Home counts, from the same computation Payments shows (lib/policies/counted-premiums.ts).
