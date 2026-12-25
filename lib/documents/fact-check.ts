@@ -384,8 +384,9 @@ const NOT_THE_POLICYS_END = new RegExp(String.raw`(?:\b(?:previous|prior|old|for
   + String.raw`|\b(?:next\s+)?(?:policy\s+)?review\s+date|\bnext\s+(?:premium|payment|bill|deduction|giro)(?:\s+(?:payment|deduction|payable|due|date|is|will\s+be|on|by|for))*`
   + String.raw`|\bpremiums?\s+(?:are\s+|is\s+|to\s+be\s+)?(?:due|(?:payable|paid|pay(?:ment)?)(?=\s+(?:until|till|to|up\s+to|date|on|by|ends?)\b))(?:\s+(?:until|till|to|up\s+to|date|on|by|end\s+date|ends?))*)\s*[:=\-–|]?\s*(?:the\s+)?$`, "i");
 function labelKind(rawLabel: string): PrintedDateKind {
-  // One label for both ("Expiry date / premium due date: 28 Feb 2027") is still the end.
-  if (NOT_THE_POLICYS_END.test(rawLabel) && !/\b(?:expiry|end)\s+date\s*(?:\/|&|and)\s*[^/&]{0,30}$/i.test(rawLabel) && !/(?<!\b(?:previous|prior|old|former)\s+(?:policy\s+|cover\s+)?)\brenew/i.test(rawLabel.slice(-40))) return "other";
+  // One label for both ("Expiry date / premium due date: 28 Feb 2027") is still the end, unless what ends is one of those too
+  // ("Waiting period end date / review date", Critic).
+  if (NOT_THE_POLICYS_END.test(rawLabel) && !/(?<!\b(?:previous|prior|old|former|offer|quote|quotation|promotion|voucher|proposal|application|discount|price|premiums?|payments?|(?:waiting|look|off|survival|elimination|deferment|probation(?:ary)?|exclusion|moratorium|contestab(?:le|ility)|promotion(?:al)?|guarantee)\s+period)\s+(?:(?:policy|cover|term)\s+)?)\b(?:expiry|end)\s+date\s*(?:\/|&|and)\s*[^/&]{0,30}$/i.test(rawLabel) && !/(?<!\b(?:previous|prior|old|former)\s+(?:policy\s+|cover\s+)?)\brenew/i.test(rawLabel.slice(-40))) return "other";
   const label = premiumTerm(rawLabel) ? rawLabel : rawLabel.replace(AGE_AT_END, "$1");
   let best: { kind: PrintedDateKind; end: number } | null = null;
   for (const [kind, re] of DATE_LABELS) for (const m of label.matchAll(re)) {

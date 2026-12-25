@@ -37,5 +37,9 @@ T("E6 the day a member joined never displaces the printed start (Critic)", () =>
   assert.equal(fits("Date joined scheme: 1 March 2015\nStart date: 1 June 2025", "2015-03-01", "start"), false);
   assert.equal(fits("Date joined company: 1 March 2015", "2015-03-01", "start"), false);
 });
+T("one label for two dates is the end only when what ends is the policy (Critic)", () => {
+  for (const t of ["Waiting period end date / review date", "Free-look period end date / premium due date", "Previous policy end date / next review date", "Previous expiry date / premium due date", "Offer expiry date / review date"]) assert.equal(fits(`${t}: 30 May 2026`, "2026-05-30", "end"), false, t);
+  for (const t of ["Policy end date / review date", "Policy period end date / review date", "Expiry date / premium due date"]) assert.equal(fits(`${t}: 30 May 2026`, "2026-05-30", "end"), true, t);
+});
 console.log(`not the policy's end: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
