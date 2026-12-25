@@ -41,6 +41,10 @@ test("a premium stored as a plain value with no period is still the premium, nev
   // A running total, a value as at a date, a tier and a payout stay as they were.
   for (const name of ["Total Basic Premiums Paid To-Date", "Total premiums paid", "Premiums paid to date", "Premium Ward", "Return of Premium", "Cash value", "Surrender value"]) assert.equal(isPremiumRow(v(name, value(47909))), false, name);
   assert.equal(isPremiumRow(v("Basic Premium", value(399.24, "31 December 2026"))), false);
+  // A total so far, a balance, a part of the premium or one not charged yet is not the premium charged (Critic LOW on #1415).
+  for (const name of ["Accumulated premium", "Cumulative premium", "YTD premium", "Lifetime premium", "Overpaid premium", "Excess premium", "Advance premium", "Unpaid premium",
+    "Outstanding premium", "Loan against premium", "Projected premium", "Future premium", "Discount on premium", "GST on premium", "Tax on premium", "Value of premiums", "Allocated premium", "Invested premium", "No-claim discount on premium", "Premium due date"]) assert.equal(isPremiumRow(v(name)), false, name);
+  for (const name of ["Basic Premium", "Total Premium", "Rider Premium", "Annual Premium"]) assert.equal(isPremiumRow(v(name)), true, name);
   // The card's own premium from the same page is not said twice.
   const cover = { premium: 399.24, premiumSource: null, source: { documentId: "d", page: 2 } };
   assert.equal(premiumOnCard({ ...v("Basic Premium"), source: { documentId: "d", page: 2 } }, cover, null), true);
