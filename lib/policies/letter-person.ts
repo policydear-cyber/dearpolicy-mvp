@@ -3,13 +3,22 @@
  * found by a policy number two people share, is then not about this one's cover or premium (Critic on #1499). "Dear X" is
  * no such line: it is often the policy's owner. Pure.
  */
-const INSURED_ROW = /^(?:(?:policyholder|policy\s+owner|proposer)\s*(?:\/|&|and)\s*)?(?:insured(?:\s+person)?|person\s+insured|life\s+(?:assured|insured)|name\s+of\s+(?:insured|life\s+(?:assured|insured)))(?:\s*(?:\/|&|and)\s*(?:policyholder|policy\s+owner|proposer))?\s*[:\t]\s*(.+?)\.?$/iu;
-const nameWords = (n: string) => n.replace(/[([][^)\]]*[\d*][^)\]]*[)\]]?\s*$/u, "").toLowerCase().split(/[^\p{L}]+/u).filter((w) => w && !/^(?:mr|mrs|ms|miss|mdm|madam|dr)$/.test(w));
+const LABEL = String.raw`(?:(?:policyholder|policy\s+owner|proposer)\s*(?:\/|&|and)\s*)?(?:(?:name\s+of\s+(?:the\s+)?)?(?:insured(?:\s+(?:person|member))?|person\s+insured|life\s+(?:assured|insured))(?:['’]s)?(?:\s+name)?)(?:\s*(?:\/|&|and)\s*(?:policyholder|policy\s+owner|proposer))?`;
+const INSURED_ROW = new RegExp(String.raw`^${LABEL}\s*[:\t]\s*(.+?)\.?$`, "iu"), LABEL_ALONE = new RegExp(String.raw`^${LABEL}\s*:?$`, "iu");
+/** A printed name's words, without a title or an ID after it ("Noor Aziz (S****567A)"). A figure is no name ("Insured: S$100,000"). */
+const nameWords = (n: string) => {
+  const bare = n.replace(/\s*[([][^)\]]*[\d*][^)\]]*[)\]]?\s*$/u, "").replace(/\s+[^\s]*[\d*][^\s]*$/u, "");
+  return /\d/.test(bare) ? [] : bare.toLowerCase().split(/[^\p{L}]+/u).filter((w) => w && !/^(?:mr|mrs|ms|miss|mdm|madam|dr)$/.test(w));
+};
+/** The same person: the same words in any order, a shorter form of either, or more names after this one's. More names before
+ * it are another person's, who carries this one's name ("Omar Noor Aziz" is not "Noor Aziz"). */
+const samePerson = (mine: string[], printed: string[]) => printed.every((w) => mine.includes(w)) || (mine.length === 1 ? printed.includes(mine[0]) : mine.every((w, i) => printed[i] === w));
 
 export function printsAnotherInsured(pages: { text: string }[], name: string): boolean {
   const mine = nameWords(name);
-  const printed = pages.flatMap((p) => p.text.split("\n").flatMap((l) => INSURED_ROW.exec(l.trim())?.[1] ?? [])).map(nameWords).filter((w) => w.length);
-  // A household may know a person by part of the printed name ("Noor" for "Noor Aziz").
-  const same = (w: string[]) => mine.every((x) => w.includes(x)) || w.every((x) => mine.includes(x));
-  return mine.length > 0 && printed.length > 0 && !printed.some(same);
+  const printed = pages.flatMap((p) => {
+    const lines = p.text.split("\n").map((l) => l.trim()).filter(Boolean);
+    return lines.flatMap((l, i) => INSURED_ROW.exec(l)?.[1] ?? (LABEL_ALONE.test(l) && lines[i + 1] && !lines[i + 1].includes(":") ? [lines[i + 1]] : []));
+  }).map(nameWords).filter((w) => w.length);
+  return mine.length > 0 && printed.length > 0 && !printed.some((w) => samePerson(mine, w));
 }
