@@ -132,18 +132,20 @@ export function formNames(text: string): string[] {
   return out;
 }
 
+const OTHER_PERSON_HEADING = /\b(?:emergency|contact|next of kin|kin|advis[eo]r|agent|broker|intermediary|consultant|representative|beneficiar(?:y|ies)|nominees?|trustees?|payers?|payors?|witness|doctor|physician|referrer|introducer|employer|guardian|driver)\b/;
+const INSURED_HEADING = /\b(?:insured|assured|travell?ers?|applicants?|proposers?|policy ?holders?|members?|about you|your details|personal (?:details|particulars|information)|person \d)\b/;
 /** A family name and a given name printed as two fields one under the other ("Surname: Lim" over "Given name: Ada", either way
- * round, a title or middle name between them): the person, and their cover, was dropped as "not printed". The fields must be
+ * round, a title, a middle name, a birth date or an ID between them): the person, and their cover, was dropped as "not printed". The fields must be
  * whole lines and stand together. A run of them counts only when it splits evenly into pairs, each a family and a given name
  * in the same order, so one person's given name is never joined to the next one's surname. It says who a paper names, and nothing more: a type or a
  * figure still needs the name on one line (TE #561). Lower-case. */
 export function stackedNames(text: string): string[] {
   const lines = text.toLowerCase().split("\n").map((l) => l.trim()).filter(Boolean), out: string[] = [];
-  const kindOf = (label: string) => { const l = label.replace(/\s*\([^)]*\)$/, "").trim(); return FAMILY_LABEL.test(l) ? "family" : GIVEN_LABEL.test(l) ? "given" : /^middle names?$/.test(l) ? "middle" : /^(?:title|salutation)$/.test(l) ? "title" : null; };
-  let run: { kind: string; value: string }[] = [];
+  const kindOf = (label: string) => { const l = label.replace(/\s*\([^)]*\)$/, "").trim(); return FAMILY_LABEL.test(l) ? "family" : GIVEN_LABEL.test(l) ? "given" : /^middle names?$/.test(l) ? "middle" : /^(?:title|salutation|date of birth|birth date|d\.?o\.?b\.?|gender|sex|nationality|(?:nric|fin|passport|id|identity card|ic)(?:[ /]+(?:nric|fin|passport|id))*(?: (?:no\.?|number))?)$/.test(l) ? "between" : null; };
+  let run: { kind: string; value: string }[] = [], someoneElse = false;
   const close = () => {
-    const parts = run.filter((f) => f.kind !== "title" && f.kind !== "middle");
-    if (parts.length >= 2 && parts.length % 2 === 0 && parts.every((f, i) => f.kind === parts[i % 2].kind && !!f.value) && parts[0].kind !== parts[1].kind) {
+    const parts = run.filter((f) => f.kind !== "between" && f.kind !== "middle");
+    if (!someoneElse && parts.length >= 2 && parts.length % 2 === 0 && parts.every((f, i) => f.kind === parts[i % 2].kind && !!f.value) && parts[0].kind !== parts[1].kind) {
       for (let i = 0; i < parts.length; i += 2) {
         const [a, b] = [parts[i], parts[i + 1]], given = a.kind === "given" ? a : b, family = a.kind === "given" ? b : a;
         const middle = (parts.length === 2 ? run : run.slice(run.indexOf(a), run.indexOf(b))).find((f) => f.kind === "middle")?.value;
@@ -157,7 +159,12 @@ export function stackedNames(text: string): string[] {
     const m = cells.length <= 2 ? /^([^:]*?)\s*:\s*([^:]*)$/.exec(cells.join(" ")) : null;
     // "Surname<tab>Lim", and a label alone on its line over its value.
     const label = m ? m[1] : cells[0], kind = kindOf(label);
-    if (!kind) { close(); continue; }
+    if (!kind) {
+      close();
+      // Under "Emergency contact" or "Your adviser" the fields name someone the paper does not insure (Test engineer).
+      if (lines[i].split(" ").length <= 8 && !/:\s*\S/.test(lines[i])) someoneElse = OTHER_PERSON_HEADING.test(lines[i]) || (someoneElse && !INSURED_HEADING.test(lines[i]));
+      continue;
+    }
     let value = m ? m[2] : cells[1] ?? "";
     if (!value && lines[i + 1] && !lines[i + 1].includes(":") && !/\t| {2,}/.test(lines[i + 1]) && !kindOf(lines[i + 1])) value = lines[++i];
     // A heading row ("Surname | Given name") names no one.
