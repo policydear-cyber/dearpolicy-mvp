@@ -480,7 +480,7 @@ const WORDED_VALUE=/^(?:as\s+charged|not\s+covered|not\s+applicable|unlimited|co
 function valueLike(cell:string){return isValueCell(cell)||WORDED_VALUE.test(cell.trim())||/^(?:up to|you pay|co-?payment|reimbursed|per scale)\b/i.test(cell.trim())||AMOUNT.test(cell);}
 /** Payments the household makes, printed in schedules and notices. Never a
  * benefit, in a table or out of one. */
-const PAYMENT_LABEL=/\b(?:medisave|cash\s+payable|payable\s+(?:in|by|from|with)\s+(?:cash|medisave|cpf|giro|card)|amount\s+(?:due|payable)|total\s+(?:cash\s+)?(?:payable|due)|payment\s+(?:due|mode|date)|giro|premium\s+payable)\b|^\s*less\s*:/i;
+const PAYMENT_LABEL=/\b(?:medisave|cash\s+payable|payable\s+(?:in|by|from|with)\s+(?:cash|medisave|cpf|giro|card)|amount\s+(?:due|payable)|total\s+(?:cash\s+)?(?:payable|due)|payment\s+(?:due|mode|date)|giro|premium\s+payable|(?:policy|premium)\s+loans?(?!\s+(?:cover|protection|benefit|waiver)))\b|^\s*less\s*:/i;
 const REPLACED_COLUMN=/^(?:before|old|previous|original|existing|current|from)(?:\s+(?:amount|value|sum assured|cover|premium))?$/i;
 const AMENDED_COLUMN=/^(?:after|new|revised|amended|altered|updated|to)(?:\s+(?:amount|value|sum assured|cover|premium))?$/i;
 const COST_SHARING_LABEL=/\b(?:deductibles?|co-?insurance|co-?pay(?:ment)?(?:\s+cap)?|pro-?ration(?: factor)?)\b/i;
@@ -527,7 +527,10 @@ function headsNextTable(lines:PageLine[],head:number,at:number,header:string[]){
   if(header.filter(Boolean).length===2&&candidate.length===2&&candidate.every(Boolean)&&!candidate.some(cell=>valueLike(cell))&&plain(candidate[0])===plain(header[0])&&plain(candidate[1])!==plain(header[1]))return true;
   const pair=candidate.filter(Boolean).map(cell=>cell.replace(/\s+/g," ").trim());
   if(pair.length===2&&!candidate.some(cell=>/\d/.test(cell)||valueLike(cell))&&at+1<lines.length&&cellsOf(at+1).slice(1).some(cell=>/\d/.test(cell))
-    &&((NEXT_LIST_FIRST.test(pair[0])&&NEXT_LIST_AMOUNTS.test(pair[1]))||(header.filter(Boolean).length>2&&TWO_COLUMN_LABEL.test(pair[0])&&TWO_COLUMN_VALUE.test(pair[1])&&!TWO_COLUMN_LABEL.test(plain(header.find(Boolean)??"")))))return true;
+    &&((NEXT_LIST_FIRST.test(pair[0])&&NEXT_LIST_AMOUNTS.test(pair[1]))||(header.filter(Boolean).length>2&&TWO_COLUMN_LABEL.test(pair[0])&&TWO_COLUMN_VALUE.test(pair[1])
+      // Under "Benefit | Plan A | Plan B" it heads a list of its own when its rows fill two cells, not one for each plan.
+      &&(!TWO_COLUMN_LABEL.test(plain(header.find(Boolean)??""))||cellsOf(at+1).filter(cell=>cell.trim()).length===2))))return true;
+  if(!candidate.some(cell=>/\d/.test(cell)||valueLike(cell))&&at+1<lines.length&&cellsOf(at+1).some(cell=>/\d/.test(cell))&&movedMoney(candidate))return true;
   if(candidate.filter(Boolean).length<3||candidate.some(cell=>cell&&valueLike(cell)))return false;
   const below:string[][]=[];
   for(let k=at+1;k<lines.length;k++){
@@ -692,6 +695,7 @@ function tableRows(lines:PageLine[],table:TableShape):BenefitRow[]{
     if(PAYMENT_LABEL.test(label)||(PREMIUM_LABEL.test(label)&&!PREMIUM_BENEFIT.test(label)))continue;
     if(NOT_A_BENEFIT_LABEL.some(pattern=>pattern.test(label)))continue;
     for(const col of moved?[table.labelCol,...table.valueCols]:table.valueCols){
+      if(MOVED_COLUMN.test((table.header[col]??"").replace(/\s+/g," ").trim()))continue;
       if(col===labelCol)continue;
       const value=(cells[col]??"").replace(/\s+/g," ").trim();
       if(premiumChargedColumn(table.header,col)&&PREMIUM_FIGURE.test(value))continue;
@@ -711,7 +715,7 @@ function tableRows(lines:PageLine[],table:TableShape):BenefitRow[]{
  * column of what was paid, how, or under which receipt ("Due date | Amount | Method", "Payment date | Amount paid |
  * Receipt no.", "Year | Premium paid | Cash value"). Its rows are never benefits: "01/01/2027: S$140.00" was read as
  * one, and so was "2027: US$1,200" under "Premium paid". A table of benefits keeps every row, a premium waiver included. */
-const PAYMENT_DATE_HEADING=/^(?:(?:due|payment|transaction|billing|debit|deduction|collection)\s+dates?|dates?\s+(?:paid|due|of\s+payment|of\s+deduction)|paid\s+on|next\s+(?:payment|premium)\s+(?:date|due))$/i;
+const PAYMENT_DATE_HEADING=/^(?:due(?:\s+on)?|(?:due|payment|transaction|billing|debit|deduction|collection)\s+dates?|dates?\s+(?:paid|due|of\s+payment|of\s+deduction)|paid\s+on|next\s+(?:payment|premium)\s+(?:date|due))$/i;
 // Only words that can only be the household's own payment: "amount payable", "amount due" and "paid by" are what an
 // insurer pays as often, and so is "amount paid" ("No. | Item | Amount paid" over "1 | Death | S$100,000", Test engineer;
 // Critic 2 on #1402: a numbered schedule headed "No. | Benefit | Amount payable" lost every row).
@@ -728,6 +732,21 @@ const BARE_PREMIUM_HEADING=/^(?:(?:annual|yearly|monthly|quarterly|half[- ]yearl
 /** The heading printed over a list of the household's own payments ("Premium payment history", "Record of
  * contributions"). A heading that names a claim or a benefit is the insurer's payments, and is left alone. */
 const PAYMENTS_HEADING=/^(?:(?:your\s+)?(?:premiums?|contributions?|deductions?|billing|transactions?)(?:\s+(?:payments?|deductions?))?\s+(?:history|records?|statement|summary|details|schedule)|(?:history|records?|statement|summary|schedule)\s+of\s+(?:premiums?|contributions?|deductions?)(?:\s+(?:paid|payments?|deducted))?|(?:premiums?|contributions?)\s+(?:paid|received|deducted)(?:\s+to\s+date)?)\s*:?$/i;
+/** Money that has already moved is never what a policy pays: claims settled, loans, withdrawals, receipts, dated sums
+ * ("Claim date | Claim paid", "Loan date | Loan amount", "Date received | Receipt no | Amount"; Test engineer on #1436).
+ * Known by the headings alone; a heading row that also prints the cover's own amount ("Benefit | Annual limit | Amount
+ * claimed | Balance") stays a benefit table, without the columns of what was claimed. */
+const MOVED_COLUMN=/^(?:(?:total\s+)?(?:amounts?|sums?)\s+(?:claimed|reimbursed|settled|withdrawn|borrowed|repaid|received|used|utili[sz]ed)|claims?\s+(?:paid|settled|claimed)(?:\s+to\s+date)?|(?:paid|claimed|used)\s+to\s+date|(?:policy\s+)?loans?\s+(?:amounts?|balances?|outstanding)|outstanding\s+(?:loans?|balances?)(?:\s+balances?)?|repayments?|withdrawals?(?:\s+amounts?)?)(?:\s+\([^)]{1,20}\))?$/i;
+const MOVED_FIRST=/^(?:(?:claims?|(?:policy\s+)?loans?|withdrawals?|repayments?|receipts?|refunds?)\s+(?:dates?|no\.?|numbers?|ref(?:erence)?(?:\s+no\.?)?|id)|dates?\s+(?:of\s+(?:the\s+)?(?:claim|loan|withdrawal|repayment|receipt|refund|treatment|visit|admission)|received|claimed|settled|withdrawn|borrowed|repaid)|(?:treatment|visit|admission|settlement|repayment)\s+dates?|(?:policy\s+)?loans?(?:\s+types?)?|types?\s+of\s+loan|withdrawals?|benefits?\s+claimed)$/i;
+const MOVED_AMOUNT=/^(?:(?:total|net|gross)\s+)?(?:amounts?|sums?)(?:\s+(?:paid|received))?(?:\s+\([^)]{1,20}\))?$/i;
+function movedMoney(header:string[],headingAbove=""){
+  const cells=header.map(cell=>cell.replace(/\s+/g," ").trim()).filter(Boolean),first=cells[0]??"",others=cells.slice(1);
+  if(!others.length||others.some(cell=>NAMES_A_BENEFIT.test(cell)||SAID_PLAN_COLUMN.test(cell)))return false;
+  if(MOVED_FIRST.test(first)||others.some(cell=>MOVED_COLUMN.test(cell)))return true;
+  if(/^claims?(?:\s+types?)?$/i.test(first)&&others.some(cell=>/\bpaid\b/i.test(cell)))return true;
+  // "Date | Amount" alone may list payouts to come, which the line above it then says.
+  return /^dates?$/i.test(first)&&others.some(cell=>MOVED_AMOUNT.test(cell))&&!NAMES_A_BENEFIT.test(headingAbove);
+}
 /** Rows named by a receipt or an invoice are money already paid or billed, whoever paid it. */
 const RECEIPT_HEADING=/^(?:official\s+)?(?:receipts?|invoices?)(?:\s+(?:no\.?|numbers?|ref(?:erence)?))?$/i;
 function paymentsTable(header:string[],headingAbove=""){
@@ -986,7 +1005,7 @@ export function benefitRows(printed:PageLine[]):BenefitRow[]{
     // Round 7 (port): in a two-column schedule a row that says the cover is not there ("Outpatient: Not included
     // in this plan") is a line about what is excluded, not a benefit.
     const twoColumn=table.header.length===2;
-    if(!underExcludedHeading(table.from)&&!paymentsTable(table.header,lines[table.from-1]?.text??""))rows.push(...tableRows(lines,table).filter(row=>!(twoColumn&&/^(?:not (?:included|covered|applicable|available)|excluded|nil|none)\b/i.test(row.value.trim()))));
+    if(!underExcludedHeading(table.from)&&!paymentsTable(table.header,lines[table.from-1]?.text??"")&&!movedMoney(table.header,lines[table.from-1]?.text??""))rows.push(...tableRows(lines,table).filter(row=>!(twoColumn&&/^(?:not (?:included|covered|applicable|available)|excluded|nil|none)\b/i.test(row.value.trim()))));
   }
   let stem:string|null=null,suppressed=false;
   // A two-column table states "Head" once and leaves the rows beneath it to
@@ -1001,9 +1020,10 @@ export function benefitRows(printed:PageLine[]):BenefitRow[]{
   // benefits ("Month | Amount deducted" over "January 2027 | S$140.00"). The list ends at the first row that is named.
   // The same for a two-column list of what each benefit costs ("Benefit | Annual premium"): every row under it is a
   // premium, until the next heading. A line that only finishes a wrapped name ("(per policy year)") ends nothing.
-  let underPayments=false,underPremiums=false;
+  // Under a heading of money that has moved every row is one, whatever names it, until the next heading.
+  let underPayments=false,underPremiums=false,underMoved=false;
   for(const [index,line] of lines.entries()){
-    if(inTable.has(index)){underPayments=false;underPremiums=false;continue;}
+    if(inTable.has(index)){underPayments=false;underPremiums=false;underMoved=false;continue;}
     if(consumedLines.has(index))continue;
     const whole=line.text.replace(/\s+/g," ").trim();
     if(NOT_A_BENEFIT_TABLE.test(whole))suppressed=true;
@@ -1012,6 +1032,10 @@ export function benefitRows(printed:PageLine[]):BenefitRow[]{
     else if(suppressed&&(NEW_TABLE.test(whole)||(startsBenefitSchedule(line)&&!firstValueRowIsBand(lines,index))))suppressed=false;
     if(suppressed)continue;
     const valueIndex=line.cells.findIndex(isValueCell);
+    if(line.cells.length<2){if(!/^[\p{Ll}(]/u.test(whole))underMoved=false;}
+    else if(movedMoney(line.cells,lines[index-1]?.text??""))underMoved=true;
+    else if(underMoved&&(LABEL_HEADING.test(line.cells[0].replace(/\s+/g," ").trim())||SAID_PLAN_COLUMN.test(line.cells[1].replace(/\s+/g," ").trim())))underMoved=false;
+    if(underMoved&&valueIndex>=0)continue;
     if(valueIndex<0){
       underPayments=line.cells.length>=2&&paymentsTable(line.cells,lines[index-1]?.text??"");
       // Inside the list, a row whose cell is not read as an amount ("Rider D | 35.00", "Maturity | Refund of all
