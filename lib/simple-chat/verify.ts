@@ -3130,7 +3130,7 @@ function patientIn(text: string, who: string, own: boolean): boolean {
 }
 /** Whether a message says the one writing it was the patient: hurt, ill or taken to care ("I hurt my back", "I had chest pain",
  * "my own fever", "Leo drove me to A&E"). `other` is a pattern for anyone else: "I felt terrible, Leo was ill" is not it. */
-const SELF_HURT = /\bmyself\b|\bI\s+(?:(?:just|also|then|only)\s+)?(?:fell|slipped|tripped|twisted|hurt|cut|burn(?:t|ed)|broke|sprained|fractured|fainted|(?:was|felt)\s+(?:sick|ill|unwell)(?!\s+(?:about|with\s+worry))|was\s+(?:warded|admitted|hurt|injured))\b|\b(?:drove|took|brought|rushed|sent)\s+me\b|\bwith\s+me\s+to\b|\bone\s+who\s+went\b/i;
+const SELF_HURT = /\bmyself\b(?!\s+with\b)|\bI\s+(?:(?:just|also|then|only)\s+)?(?:fell|slipped|tripped|twisted|hurt|cut|burn(?:t|ed)|broke|sprained|fractured|fainted|(?:was|felt)\s+(?:sick|ill|unwell)(?!\s+(?:about|with\s+worry))|was\s+(?:warded|admitted|hurt|injured))\b|\b(?:drove|took|brought|rushed|sent)\s+me\b|\bwith\s+me\s+to\b|\bone\s+who\s+went\b/i;
 const ILLNESS_SAID = /\b(?:sick(?!\s+(?:about|with\s+worry))|ill|unwell|injur\w*|fever|temperature|flu|cough\w*|rash|asthma|attack|seizure|allerg\w*|pain|infection|vomit\w*|diarrh\w*|warded|admitted|accident|surgery|operation|stitches)\b/i;
 /** Being at A&E or a hospital, which a parent is with a child: it says who the patient was only where nobody else is. */
 const SELF_AT_CARE = /\bI\s+(?:(?:just|also|then|only)\s+)?(?:went\s+to|was\s+(?:at|in))\s+(?:the\s+)?(?:A\s*&\s*E|hospital|emergency|doctor|clinic|dentist)/i;
@@ -3155,13 +3155,13 @@ const HURT_PART = "(?:arm|leg|wrist|ankle|knee|elbow|shoulder|foot|feet|toe|fing
 const COMPLAINT = "(?:pains?|fever|cough|flu|rash|asthma|injur(?:y|ies)|infection|stitches|surgery|operation|vomiting|diarrh\\w*|allergy|burns?|cuts?|sprain|fracture)";
 /** "I went to A&E with a fever", "for my back", "My husband and I went for my chest pain"; never "for my son's fever". */
 const MY_COMPLAINT = new RegExp(String.raw`\bfor\s+my\s+(?:own\s+)?(?:(?!${KIN}\b)\w+\s+){0,2}(?:${COMPLAINT}|${HURT_PART})\b(?!['\u2019]s|\s+and\s+(?!I\b|paid\b))|\bI\s+(?:(?:just|also|then|only)\s+)?(?:went\s+to|was\s+(?:at|in))\s+(?:the\s+)?[\w&]+(?:\s+(?:last\s+night|yesterday|today))?\s+(?:with|for)\s+(?:an?\s+|some\s+|my\s+)?(?:(?!${KIN}\b|the\b|his\b|her\b|their\b)\w+\s+)?${COMPLAINT}\b(?!['\u2019]s|\s+(?:patient|check|form)\b)`, "i");
-const WENT_ALONE = /\bI\s+went\s+(?:to\s+(?:the\s+)?[\w&]+\s+|there\s+|in\s+)?(?:alone|on\s+my\s+own|by\s+myself)\b/i;
+const WENT_ALONE = /\bI\s+went\s+(?:to\s+(?:the\s+)?[\w&]+\s+|there\s+|in\s+)?(?:alone|on\s+my\s+own|by\s+myself)\b(?!\s+with\b)/i;
 /** Whether a message that says "I went to A&E" names anyone else, on file or not, or anything of theirs. Then being there does
  * not say who the patient was: "because of my son's cough", "with a crying Kofi", "Leo's cough was bad", "for my boss's cough"
  * (review and test of PR 1449). Only a mention that puts the other person elsewhere does not count. */
 function namesSomeone(text: string, other: string): boolean {
   const who = String.raw`(?:${other}|the\s+(?:kids|children))`;
-  const elsewhere = new RegExp(String.raw`\bwithout\s+${who}\b|\b${who}\s+(?:(?:was|is|were)\s+(?:away|asleep|busy|overseas|at\s+(?:school|work|home))|(?:had|has)\s+(?:a\s+meeting|exams?|work|school|the\s+car|my\s+phone)|(?:stayed|waited)\s+(?:at\s+)?home)\b(?!\s+(?:with|and\s+(?:he|she|they|then|fell|was|had|got))\b)|\bafter\s+${who}['\u2019]s\s+(?:party|class|wedding|birthday)\b|\b(?:took|dropped|dropping)\s+${who}\s+(?:off\s+)?(?:to|at)\s+(?:school|work|class)\b`, "gi");
+  const elsewhere = new RegExp(String.raw`\bwithout\s+${who}\b(?!['\u2019]s)|\bwhile\s+${who}\s+(?:was|were)\s+asleep(?=\s*(?:[.,;!?\n]|$))|\b${who}\s+(?:(?:was|is|were)\s+(?:away|overseas|at\s+(?:school|work|home)|(?:asleep|busy)(?:\s+at\s+(?:home|work|school)|(?=,?\s+(?:when|while|so|and)\s+I\b)))|(?:had|has)\s+(?:a\s+meeting|exams?|work|school|the\s+car|my\s+phone)|(?:stayed|waited)\s+(?:at\s+)?home)(?=\s*(?:[.,;!?\n]|$|(?:when|while|so|because|as|and)\s+I\b))|\bafter\s+${who}['\u2019]s\s+(?:party|class|wedding|birthday)\b|\b(?:took|dropped|dropping)\s+${who}\s+(?:off\s+)?(?:to|at)\s+(?:school|work|class)\b`, "gi");
   const left = text.replace(elsewhere, " ").replace(/\b(?:it|that|there|here|what|let|doctor|dentist|today|yesterday)['\u2019]s\b/gi, " ");
   return new RegExp(String.raw`\b${other}\b`, "i").test(left) || /\w['\u2019]s\b|s['\u2019]\s|\b(?:patient|friend|colleague|boss|neighbou?r|helper|maid|nanny|tenant|classmate|roommate|cousin|nephew|niece|someone|somebody|they|them|their|him|her|his|baby|child|kids?)\b/i.test(left);
 }

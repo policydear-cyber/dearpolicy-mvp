@@ -343,6 +343,9 @@ for (const q of ["I paid $800 at A&E for my cough and Kofi's fever.", "My son ca
 
 for (const q of ["Kofi was tired, so I went to A&E alone. I paid $800.", "The clinic's queue was long. I paid $800 at A&E.", "A friend told me about this app. I paid $800 at A&E."]) test(`still the asker's: ${q}`, () => { billed(ask([q], "800"), "$800", "above"); limitOnly(ask([q], "800", "ae", "Kofi Osei")); });
 
+for (const visit of ["I went to A&E. Kofi was asleep the whole time.", "I went to A&E, Kofi was asleep and burning hot.", "I went to A&E. Kofi was away from school, coughing.", "I went to A&E by myself with Kofi.", "I went to A&E alone with Kofi.", "I went to A&E alone with a very tired Kofi.", "I went to A&E without Kofi's card.", "I went to A&E, Kofi was at home crying."]) test(`he may be the patient, so not the asker's: ${visit} I paid $800.`, () => limitOnly(ask([`${visit} I paid $800.`], "800")));
+for (const visit of ["I went to A&E while Kofi was asleep.", "Kofi was busy at work, so I went to A&E."]) test(`plainly elsewhere, so the asker's: ${visit} I paid $800.`, () => billed(ask([`${visit} I paid $800.`], "800"), "$800", "above"));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
