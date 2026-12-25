@@ -300,3 +300,8 @@ export function premiumAgeEnd(pages: { page: number; text: string }[]): number |
   return age!;
 }
 
+/** A whole sentence that says only that another policy is in force ("Your other policies remain in force."). */
+export function onlyOtherPolicyOn(sentence: string): boolean {
+  const m = sentence.trim().match(OTHER_POLICY_ON);
+  return !!m && !OTHER_ON_MORE.test(m[1]);
+}
