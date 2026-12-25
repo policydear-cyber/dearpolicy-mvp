@@ -6,6 +6,11 @@ const LABEL = String.raw`(?:cover(?:age)?|policy|insurance)\s*(?:term|period|dur
 const LIFE = String.raw`whole[\s-]+(?:of[\s-]+)?life|lifetime|for\s+life`;
 const TERM_LINE = new RegExp(String.raw`^\s*(?:${LABEL})\s*[:\-–]\s*(?:${LIFE})\s*\.?\s*$`, "im");
 
+/** The same said as a whole sentence of its own: "Cover is for life", "Your cover is for life.", "This policy covers you for
+ * life." (TE2 round 165 #4). Never one with more to it ("for life or until age 85", "for life insurance claims"). */
+const FOR_LIFE_SENTENCE = /^\s*(?:(?:your|the|this)\s+)?(?:(?:policy|plan|insurance)\s+)?(?:(?:cover(?:age)?|policy|plan|insurance)\s+(?:is|lasts|continues|runs)|(?:policy|plan|insurance)\s+(?:covers|protects|insures)\s+(?:you|the\s+(?:life\s+)?(?:insured|assured)))\s+(?:for\s+(?:the\s+(?:whole|rest)\s+of\s+(?:your\s+|the\s+(?:insured|assured)['\u2019]s\s+)?)?life(?:time)?|throughout\s+(?:your|the)\s+life(?:time)?)\s*\.?\s*$/i;
+const saysForLife = (text: string) => !OTHER_PLAN.test(text) && text.split(/\n|(?<=[.!?;])\s+/).some((s) => FOR_LIFE_SENTENCE.test(s));
+
 /** Its own type, labelled on its own line ("Policy type: Whole life", "Plan type: Whole Life Insurance"). */
 const TYPE_LINE = /^\s*(?:type\s+of\s+(?:policy|plan|insurance|cover)|(?:basic\s+)?(?:policy|plan|product|insurance|cover)\s+type)\s*[:\-–]\s*whole[\s-]+(?:of[\s-]+)?life(?:\s+(?:insurance|assurance|policy|plan|cover))?\s*\.?\s*$/im;
 /** Pages that name another kind of plan (a guide to several, a term plan's own schedule) or print an end to the cover: which
@@ -57,7 +62,7 @@ function paysForLife(text: string): boolean {
  * benefit paid for life (paysForLife); else null. */
 export function printedLifetimeTerm(texts: string[]): LifetimeTerm | null {
   const pages = texts.map((t) => String(t ?? ""));
-  if (pages.some((t) => TERM_LINE.test(t)) || (!pages.some((t) => OTHER_TYPE.test(t)) && pages.some((t) => TYPE_LINE.test(t) || wholeLifeByPremium(t)))) return "Whole life";
+  if (pages.some((t) => TERM_LINE.test(t)) || (!pages.some((t) => OTHER_TYPE.test(t)) && pages.some((t) => TYPE_LINE.test(t) || saysForLife(t) || wholeLifeByPremium(t)))) return "Whole life";
   return texts.some(paysForLife) ? "Pays for life" : null;
 }
 export type LifetimeTerm = "Whole life" | "Pays for life";

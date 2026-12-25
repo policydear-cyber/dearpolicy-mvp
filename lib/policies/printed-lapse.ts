@@ -196,7 +196,7 @@ function bareStatusLine(pages: { page: number; text: string }[], bare: RegExp): 
 const NOT_PAID_UP_TAIL = String.raw`(?!\s*(?:(?:to|until|till|for|by|in|at|on|with|within|as|from|under)(?![\w-])|[$\d]|S\$))`;
 // Each form, and whether the policy must be its subject: "is paid up" of a payment, an account or an instalment is that
 // payment made ("Thank you. Your premium is paid up.", "Instalment 3 of 12 is now fully paid up"; Critic, PR 1230).
-const PAID_UP_FORMS: { re: RegExp; policySubject?: boolean }[] = [
+const PAID_UP_FORMS: { re: RegExp; policySubject?: boolean; noAmount?: boolean }[] = [
   { re: new RegExp(String.raw`\b(?:is|now|has\s+become|became)\s+(?:now\s+)?(?:a\s+)?(?:fully\s+)?paid[- ]up` + NOT_PAID_UP_TAIL, "i"), policySubject: true },
   { re: new RegExp(String.raw`\bstatus\s*:?\s*(?:fully\s+paid(?:[- ]up)?|paid[- ]up)` + NOT_PAID_UP_TAIL, "i") },
   { re: new RegExp(String.raw`\bpremiums?\s+(?:have\s+been|were|has\s+been|was)\s+(?:fully\s+)?paid[- ]up` + NOT_PAID_UP_TAIL, "i") },
@@ -204,8 +204,12 @@ const PAID_UP_FORMS: { re: RegExp; policySubject?: boolean }[] = [
   { re: /\bno\s+(?:further\s+)?premiums?\s+(?:is|are)\s+(?:now\s+)?(?:due|payable|required)\b/i },
   { re: /\bpremiums?\s*:\s*nil\b/i },
   { re: /\bpremium[- ](?:paying\s+)?(?:term|period)\s+(?:has\s+)?ended\b/i },
+  // A whole line or sentence, of all its premiums: "Premiums: fully paid", "All premiums are fully paid." (TE2 round 165 #5).
+  // Beside a premium's amount it may be only this year's that is paid, so the amount stays counted.
+  { re: /^\s*(?:all\s+)?(?:(?:the|your)\s+)?premiums\s*(?::|are|have\s+(?:now\s+)?(?:all\s+)?been|were)?\s*(?:now\s+|all\s+)?(?:fully\s+paid(?:[- ]up)?|paid[- ]up|paid\s+in\s+full)\s*\.?\s*$/i, noAmount: true },
   { re: /\bpremium(?:s|\s+payments)\s+(?:were\s+|have\s+)?(?:ceased|ended|stopped)\b/i },
 ];
+const PREMIUM_AMOUNT = /\bpremiums?\b[^\n]{0,60}(?:[$\u20ac\u00a3\u00a5]|\b[A-Z]{3}\s?)\s?\d|\bpremiums?\b[^\n]{0,60}\b\d[\d,]*\.\d{2}\b|\d[\d,.]*\s*(?:per|a|each)\s+(?:year|month|quarter|annum)\b[^\n]{0,30}\bpremiums?\b/i;
 const POLICY_SUBJECT = /\b(?:policy|plan|contract|cover(?:age)?|assurance|insurance|it|this)\b/i;
 const PAYMENT_SUBJECT = /\b(?:payments?|accounts?|instal(?:l)?ments?|amounts?|bills?|fees?|invoices?|balances?|receipts?|loans?|arrears)\b/i;
 const NOT_A_FACT = /\b(?:if|when|whenever|once|after|upon|until|unless|provided|will|would|may|can|could|should|option|request|elect\w*|during|while|whilst)\b/i;
@@ -250,7 +254,7 @@ export function printedPaidUp(pages: { page: number; text: string }[], today: nu
         return { date: null, printed: null, page: p.page, pageText: p.text };
       for (const form of PAID_UP_FORMS) {
         const m = form.re.exec(sentence);
-        if (!m) continue;
+        if (!m || (form.noAmount && pages.some((x) => PREMIUM_AMOUNT.test(x.text)))) continue;
         const before = sentence.slice(0, m.index), near = before.trim().split(/\s+/).slice(-4).join(" ");
         if (NOT_A_FACT.test(words) || PART_OF_POLICY.test(before) || PART_AFTER.test(sentence.slice(m.index + m[0].length))) continue;
         if (PAYMENT_SUBJECT.test(near) || (form.policySubject && !POLICY_SUBJECT.test(near))) continue;

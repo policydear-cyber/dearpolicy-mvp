@@ -15,6 +15,8 @@ const paid = (text: string) => !!printedPaidUp([{ page: 1, text }]);
 for (const t of ["Endorsement: The premium-paying term ended 3rd March 2014. Policy is now fully paid-up; no further premiums are due.", "Policy status: Paid-up", "Premium Status: Fully Paid", "Premiums ceased on 3 March 2014.", "Paid-up since 2014.", "Premiums: Nil (policy fully paid)",
   "No premium is payable.", "This is a fully paid-up policy.", "Policy is now fully paid-up.\nAmount due: S$0.00",
   "This policy has become paid-up.", "No further premiums are payable."]) assert.equal(paid(t), true, t);
+for (const t of ["Premiums: fully paid", "Wren Lifelong Care\nAll premiums are fully paid.\nBenefit S$600 a month", "Premiums fully paid up", "Your premiums have now been paid in full."]) assert.equal(paid(t), true, t);
+for (const t of ["Premiums: fully paid\nAnnual premium: S$420.00", "Premiums: fully paid for 2026", "Rider premiums: fully paid", "Premium: fully paid", "Premiums must be fully paid.", "All premiums due to date have been fully paid.", "Premiums: fully paid\nNext premium due: 1 May 2027", "If all premiums are fully paid"]) assert.equal(paid(t), false, t);
 for (const t of ["Once premiums are completed, no further premiums are payable.", "If the policy becomes paid-up, the sum assured is reduced.", "The rider is now fully paid-up.",
   "Policy is now fully paid-up.\nNext premium due: 1 May 2027", "Premium: S$186.50 yearly", "You may request that the policy be made paid-up.", "Premium term: 20 years",
   "Treatment by a non-panel specialist is paid up to the MOH fee benchmark.", "Premiums are paid up to 1 May 2027.", "Each claim is paid up S$500 a day.",
