@@ -667,6 +667,25 @@ function tableRows(lines:PageLine[],table:TableShape):BenefitRow[]{
   return rows;
 }
 
+/** A table of payments the household makes or has made, known by its own headings: a column of payment dates, or a
+ * column of what was paid, how, or under which receipt ("Due date | Amount | Method", "Payment date | Amount paid |
+ * Receipt no.", "Year | Premium paid | Cash value"). Its rows are never benefits: "01/01/2027: S$140.00" was read as
+ * one, and so was "2027: US$1,200" under "Premium paid". A table of benefits keeps every row, a premium waiver included. */
+const PAYMENT_DATE_HEADING=/^(?:(?:due|payment|transaction|billing|debit|deduction|collection)\s+dates?|dates?\s+(?:paid|due|of\s+payment|of\s+deduction)|paid\s+on|next\s+(?:payment|premium)\s+(?:date|due))$/i;
+// Only words that can only be the household's own payment: "amount payable", "amount due" and "paid by" are what an
+// insurer pays as often, and so is "amount paid" ("No. | Item | Amount paid" over "1 | Death | S$100,000", Test engineer;
+// Critic 2 on #1402: a numbered schedule headed "No. | Benefit | Amount payable" lost every row).
+const PAYMENT_COLUMN_HEADING=/^(?:(?:total\s+)?(?:premiums?|contributions?)\s+(?:paid|due|payable|deducted)(?:\s+to\s+date)?|amounts?\s+deducted|(?:payment|collection)\s+(?:method|mode)|receipt\s+(?:no\.?|number|ref(?:erence)?))(?:\s+\([^)]{1,20}\))?$/i;
+/** A heading row that names a benefit anywhere is a table of benefits, whatever else it prints. */
+const NAMES_A_BENEFIT=/\b(?:benefits?|cover(?:age|ed)?|sums?\s+(?:assured|insured)|limits?|payouts?|incomes?|coupons?|annuit(?:y|ies)|maturity|bonus(?:es)?|survival)\b/i;
+/** The first column counts time, not benefits. A benefit table that also prints each benefit's premium ("Benefit | Sum
+ * assured | Premium payable") is a benefit table. */
+const TIME_HEADING=/^(?:dates?|(?:end\s+of\s+)?(?:policy\s+)?years?|months?|periods?|instal?ments?(?:\s+no\.?)?|no\.?)$/i;
+function paymentsTable(header:string[]){
+  const cells=header.map(cell=>cell.replace(/\s+/g," ").trim()).filter(Boolean);
+  if(cells.some(cell=>NAMES_A_BENEFIT.test(cell)))return false;
+  return PAYMENT_DATE_HEADING.test(cells[0]??"")||(TIME_HEADING.test(cells[0]??"")&&cells.slice(1).some(cell=>PAYMENT_COLUMN_HEADING.test(cell)));
+}
 export function benefitRows(lines:PageLine[]):BenefitRow[]{
   const rows:BenefitRow[]=[];
   // Tables with a heading row are read by column, so each value keeps the
@@ -688,7 +707,7 @@ export function benefitRows(lines:PageLine[]):BenefitRow[]{
     // Round 7 (port): in a two-column schedule a row that says the cover is not there ("Outpatient: Not included
     // in this plan") is a line about what is excluded, not a benefit.
     const twoColumn=table.header.length===2;
-    if(!underExcludedHeading(table.from))rows.push(...tableRows(lines,table).filter(row=>!(twoColumn&&/^(?:not (?:included|covered|applicable|available)|excluded|nil|none)\b/i.test(row.value.trim()))));
+    if(!underExcludedHeading(table.from)&&!paymentsTable(table.header))rows.push(...tableRows(lines,table).filter(row=>!(twoColumn&&/^(?:not (?:included|covered|applicable|available)|excluded|nil|none)\b/i.test(row.value.trim()))));
   }
   let stem:string|null=null,suppressed=false;
   // A two-column table states "Head" once and leaves the rows beneath it to

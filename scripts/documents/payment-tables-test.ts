@@ -1,0 +1,67 @@
+/** A table of payments is not a table of benefits. "Due date | Amount | Method" rows were read as benefits named by a
+ * date ("01/01/2027: S$140.00"), and "Year | Premium paid | Cash value" rows as benefits named by a year.
+ * Made-up documents, any insurer and currency. [scripted] */
+import assert from "node:assert/strict";
+import { benefitRowsFromText } from "../../lib/documents/layout";
+
+let passed = 0, failed = 0;
+function test(name: string, run: () => void) {
+  try { run(); passed++; console.log(`  ok  ${name}`); } catch (error) { failed++; console.log(`  FAIL ${name}\n${(error as Error).message}`); }
+}
+const rows = (lines: string[]) => benefitRowsFromText(lines.join("\n")).map((r) => `${r.label}|${r.value}|${r.tier ?? ""}`);
+
+test("P1 a table headed by a payment date gives no benefit", () => {
+  for (const table of [
+    ["Due date\tAmount\tMethod", "01/01/2027\tS$140.00\tGIRO", "1 Feb 2027\tS$140.00\tGIRO"],
+    ["Payment date\tAmount paid\tReceipt no.", "12 January 2027\t£45.00\tR-10021", "2027-02-12\t£45.00\tR-10388"],
+    ["Date of deduction\tSource\tAmount", "05/03/2027\tMediSave\tS$300.00", "05/03/2027\tCash\tS$52.40"],
+    ["Transaction date\tDescription\tDebit\tBalance", "03/01/2027\tPremium\tRM120.00\tRM0.00"],
+  ]) assert.deepEqual(rows(table), [], table[0]);
+});
+test("P2 a table that counts years beside what was paid gives no benefit", () => {
+  for (const table of [
+    ["Year\tPremium paid\tCash value", "2027\tUS$1,200\tUS$0", "2028\tUS$2,400\tUS$900"],
+    ["Policy year\tTotal premiums paid\tSurrender value", "Year 5\tS$6,000\tS$3,100", "Year 10\tS$12,000\tS$9,800"],
+    ["Instalment\tAmount due\tPayment method", "First\tA$90.00\tDirect debit", "Second\tA$90.00\tDirect debit"],
+  ]) assert.deepEqual(rows(table), [], table[0]);
+});
+test("P3 a benefit table that also prints each benefit's premium keeps every benefit", () => {
+  const got = rows(["Benefit\tSum assured\tPremium payable", "Death\tS$100,000\tS$420.00", "Critical illness\tS$50,000\tS$310.00"]);
+  assert.ok(got.includes("Death|S$100,000|Sum assured") && got.includes("Critical illness|S$50,000|Sum assured"), got.join("\n"));
+  const riders = rows(["Rider\tSum insured\tAmount payable", "Hospital cash\tHK$500\tHK$120.00"]);
+  assert.ok(riders.includes("Hospital cash|HK$500|Sum insured"), riders.join("\n"));
+});
+test("P4 a benefit paid by year is still read: years beside payouts, with no payment column", () => {
+  const got = rows(["Policy year\tGuaranteed payout\tBonus payout", "Year 10\tS$5,000\tS$1,000", "Year 15\tS$8,000\tS$2,500"]);
+  assert.ok(got.includes("Year 10|S$5,000|Guaranteed payout") && got.includes("Year 15|S$2,500|Bonus payout"), got.join("\n"));
+});
+test("P5 a payments table under a plan table: the plan rows stay, the payments give nothing", () => {
+  const got = rows(["Benefit\tPlan A\tPlan B", "Death\tS$100,000\tS$200,000", "Dental\tS$500\tS$900", "Due date\tAmount\tMethod", "01/01/2027\tS$140.00\tGIRO"]);
+  assert.ok(got.includes("Death|S$100,000|Plan A") && got.includes("Dental|S$900|Plan B"), got.join("\n"));
+  assert.ok(got.every((row) => !/2027|GIRO|140/.test(row)), got.join("\n"));
+});
+test("P6 a premium waiver in a benefit table is still a benefit", () => {
+  const got = rows(["Benefit\tPlan A\tPlan B", "Waiver of premium on disability\tS$1,200\tS$2,400", "Death\tS$100,000\tS$200,000"]);
+  assert.ok(got.includes("Waiver of premium on disability|S$1,200|Plan A"), got.join("\n"));
+});
+test("P7 benefit tables laid out by number, period or year keep every row (Critic 2)", () => {
+  const kept: [string[], string][] = [
+    [["No.\tBenefit\tAmount payable", "1\tDeath\tS$100,000", "2\tTPD\tS$100,000"], "S$100,000"],
+    [["Period\tAmount payable\tConditions", "First 12 months\tS$2,000 per month\tWhile totally disabled", "After 12 months\tS$1,000 per month\tWhile totally disabled"], "S$2,000 per month"],
+    [["Period\tBenefit\tAmount due", "Hospital stay\tDaily cash\tS$150", "Recovery at home\tDaily cash\tS$50"], "S$150"],
+    [["Months\tDeath benefit\tTotal premiums paid", "First 24 months\tS$50,000\tS$4,800", "After 24 months\tS$100,000\tS$9,600"], "S$50,000"],
+    [["Year\tAmount payable\tPaid by", "From age 65\tS$1,200 per month\tBank transfer", "From age 75\tS$1,500 per month\tBank transfer"], "S$1,200 per month"],
+  ];
+  for (const [table, amount] of kept) assert.ok(rows(table).some((row) => row.includes(`|${amount}|`)), `${table[0]}\n${rows(table).join("\n")}`);
+});
+test("P8 what the insurer pays, printed by date or as 'amount paid', is still read (Test engineer)", () => {
+  const income = rows(["Payment date\tMonthly income\tPaid to", "01/01/2027\tS$1,200.00\tBank account", "01/02/2027\tS$1,200.00\tBank account"]);
+  assert.ok(income.some((row) => row.includes("|S$1,200.00|Monthly income")), income.join("\n"));
+  const paid = rows(["No.\tItem\tAmount paid", "1\tDeath\tS$100,000", "2\tTotal and permanent disability\tS$100,000"]);
+  assert.ok(paid.some((row) => row.startsWith("Death|S$100,000|")) && paid.length === 2, paid.join("\n"));
+  const coupon = rows(["Paid on\tGuaranteed cash coupon\tBonus", "01/06/2030\t€2,000\t€150"]);
+  assert.ok(coupon.some((row) => row.includes("|€2,000|Guaranteed cash coupon")), coupon.join("\n"));
+});
+
+console.log(`payment tables: ${passed} passed, ${failed} failed`);
+if (failed) process.exit(1);
