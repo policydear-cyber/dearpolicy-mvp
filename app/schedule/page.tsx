@@ -12,7 +12,7 @@ import { namesInWords } from "@/lib/policies/benefits-not-listed";
 import { useEffect,useMemo,useState } from "react";
 import { StuckDocuments,stuckDocuments,stuckTitle,type ReadingDocument } from "@/components/reading-status";
 import { customerError } from "@/components/customer-text";
-import { unreadAmountLine } from "@/lib/policies/unread-amount-line";
+import { printedAmountLine,unreadAmountLine } from "@/lib/policies/unread-amount-line";
 import { sharedPolicyNote,sharedPolicyText } from "@/lib/policies/shared-policy";
 import { pointsToScheduleSum,SCHEDULE_SUM_POINTER } from "@/lib/policies/no-amount-pointer";
 import { AlternativeAmountsBlock,hasAlternatives,type AlternativeAmounts } from "@/components/alternative-amounts";
@@ -64,6 +64,8 @@ function paysLine(b:Benefit):{text:string;established:boolean}{
   if(b.planColumns&&b.planFigure)return {text:`For your ${b.planFigure.plan} plan: ${b.planFigure.figureText}. The document prints a different amount for each plan.`,established:true};
   if(b.planColumns)return {text:"The document prints a different amount for each plan. Your documents don't show which plan is yours, so no amount is used.",established:false};
   if(b.attention==="unreadable"&&b.wholeSum?.length)return {text:"Pays the whole sum insured, as each person's own policy document gives it:",established:true};
+  const printed=b.attention==="unreadable"&&b.formulaKind==="none"?printedAmountLine(b.sourcePage,b.quote,b.benefitName):null;
+  if(printed)return {text:printed,established:true};
   if(b.attention==="unreadable")return {text:unreadAmountLine(b.sourcePage,b.quote,b.benefitName),established:false};
   if(b.attention==="confirm"||b.needsConfirmation)return {text:"Described in the document. Its amount isn't matched to its page yet, so it isn't used in answers.",established:false};
   if(b.formulaKind==="none")return {text:b.pays||"As stated in the document.",established:true};
