@@ -160,3 +160,37 @@ test("Reset password asked for twice within a minute: the first link still works
   await page.goto((await outbox(email)).latest!.link);
   await page.waitForURL((u) => u.pathname === "/update-password");
 });
+
+// Invite only: an invited person with no household yet is emailed a link that proves the address. Signing out before
+// asking for it threw away this browser's half of the link sent a moment earlier (Critic, PR 1455).
+test("Invite only: an invited person presses Sign in twice within a minute, and the first link still works", async ({ page }) => {
+  const email = address("strict-invited");
+  await signUp(page, email);
+  await page.goto((await outbox(email)).latest!.link);
+  await opened(page);
+  await page.context().clearCookies();
+  await fetch(`${AUTH}/__test/age-mail?email=${encodeURIComponent(email)}`, { method: "POST" });
+  const { id } = await (await fetch(`${AUTH}/__test/users?email=${encodeURIComponent(email)}`)).json();
+  const db = new Pool({ connectionString: process.env.DATABASE_URL });
+  try {
+    await db.query("delete from household_members where user_id = $1", [id]);
+    await db.query("insert into signup_invites (entry) values ($1)", [email]);
+    await db.query("insert into site_settings (key, value) values ('signup_mode', 'invite') on conflict (key) do update set value = 'invite'");
+    await page.goto("/login");
+    await page.waitForLoadState("networkidle");
+    for (const time of [1, 2]) {
+      const answer = page.waitForResponse((r) => r.url().endsWith("/api/auth/signin"));
+      await signIn(page, email, PASSWORD);
+      expect((await answer).status(), `press ${time}`).toBe(403);
+      await expect(page.locator("form .alert[role=status]")).toHaveText("Check your email. We sent you a link to confirm your address. Opening it signs you in.");
+      expect((await outbox(email)).count, `press ${time}`).toBe(2);
+      expect((await page.request.get("/api/household")).status(), "no session before the link is opened").toBe(401);
+    }
+    await page.goto((await outbox(email)).latest!.link);
+    await page.waitForURL((u) => u.pathname === "/update-password");
+  } finally {
+    await db.query("delete from site_settings where key = 'signup_mode'");
+    await db.query("delete from signup_invites where entry = $1", [email]);
+    await db.end();
+  }
+});

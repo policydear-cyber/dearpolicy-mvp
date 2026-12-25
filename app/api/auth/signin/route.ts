@@ -94,13 +94,16 @@ export async function POST(request: Request) {
       await supabase.auth.signOut({ scope: "local" }).catch(() => {});
       return backToLogin("try_again");
     }
-    await supabase.auth.signOut().catch(() => {});
     if (e.reason === "unproven") {
       const origin = new URL(request.url).origin;
       // Signing in from an invitation link: the emailed link comes back to its join page (lib/auth/invite-return.ts).
       const inviteNext = safeInviteNext(next);
       const carry = inviteNext ? `?next=${encodeURIComponent(inviteNext)}` : "";
-      const sent = await sendConfirmLink(() => supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${origin}/api/auth/callback${carry}`, shouldCreateUser: false } }));
+      // Signing out also drops this browser's half of a link sent moments ago, so it happens inside: a refused email puts it back.
+      const sent = await sendConfirmLink(async () => {
+        await supabase.auth.signOut().catch(() => {});
+        return supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${origin}/api/auth/callback${carry}`, shouldCreateUser: false } });
+      });
       if (sent === "failed") {
         if (nativeForm) return backToLogin("confirm_email_failed");
         return NextResponse.json({ error: LINK_NOT_SENT_MESSAGE }, { status: 503 });
@@ -108,6 +111,7 @@ export async function POST(request: Request) {
       if (nativeForm) return backToLogin("confirm_email");
       return NextResponse.json({ error: CONFIRM_EMAIL_MESSAGE, reasonCode: "CONFIRM_EMAIL_SENT" }, { status: 403 });
     }
+    await supabase.auth.signOut().catch(() => {});
     if (nativeForm) return backToLogin("invite_only");
     return NextResponse.json({ error: SIGNUP_CLOSED_MESSAGE }, { status: 403 });
   }

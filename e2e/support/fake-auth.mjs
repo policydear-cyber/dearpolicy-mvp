@@ -25,7 +25,7 @@
  * Endpoints (GoTrue-compatible subset under /auth/v1):
  *   PUT /user (change own password),
  *   POST /signup, GET /verify, POST /token?grant_type=password|pkce|refresh_token,
- *   GET /user, POST /logout, POST /recover,
+ *   GET /user, POST /logout, POST /recover, POST /resend, POST /otp,
  *   POST|GET /admin/users, GET|DELETE /admin/users/:id   (service key only)
  * Test controls (never part of GoTrue):
  *   GET /__health, GET /__test/outbox?email=, GET /__test/users?email=,
@@ -249,6 +249,20 @@ const server = http.createServer((req, res) => {
         outbox.push({ email, type: "signup", at: new Date().toISOString(),
           link: `${PUBLIC_URL}/auth/v1/verify?token=${encodeURIComponent(token)}&type=signup&redirect_to=${encodeURIComponent(redirectTo)}` });
       }
+      return send(res, 200, {});
+    }
+
+    // supabase.auth.signInWithOtp({ email }): a sign-in link for an account that exists.
+    if (route === "/otp" && req.method === "POST") {
+      const email = String(body.email ?? "").trim().toLowerCase();
+      const u = findByEmail(email);
+      if (!u) return authError(res, 422, "otp_disabled", "Signups not allowed for otp");
+      if (tooSoon(email)) return refuseTooSoon(res);
+      const token = b64url(randomBytes(18));
+      const redirectTo = url.searchParams.get("redirect_to") ?? "";
+      confirmTokens.set(token, { userId: u.id, challenge: body.code_challenge ?? null, method: body.code_challenge_method ?? null, redirectTo, used: false });
+      outbox.push({ email, type: "magiclink", at: new Date().toISOString(),
+        link: `${PUBLIC_URL}/auth/v1/verify?token=${encodeURIComponent(token)}&type=magiclink&redirect_to=${encodeURIComponent(redirectTo)}` });
       return send(res, 200, {});
     }
 
