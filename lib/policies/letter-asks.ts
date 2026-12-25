@@ -62,6 +62,11 @@ const LOST_IF = [new RegExp(String.raw`^${NOT_SENT}\s+(?<ask>[^,;:]{3,140}),\s+(
 const lostIf = (s: string): string | null => LOST_IF.map((re) => re.exec(s)?.groups?.ask).find((x) => x != null) ?? null;
 /** A tax paper asked for to work out an income benefit. "Submit your tax return by ..." is to the tax office, not this. */
 const TAX_PAPER = /\b(?:tax\s+(?:statements?|assessments?|records?|documents?|certificates?)|notices?\s+of\s+(?:tax\s+)?assessment|cop(?:y|ies)\s+of\s+your\s+(?:(?:latest|last|most\s+recent|income|signed)\s+)*tax\s+returns?)\b(?!\s+(?:to|with|for)\s+(?!us\b))/gi;
+/** Asked for by the insurer: sent to "us", needed by "we", or simply sent. "Please submit your tax documents by ..." and "submit
+ * this tax certificate by ..." (the insurer's own paper) are to the tax office (Critic). */
+const TAX_TO_US = /\bus\b|\bwe\s+(?:(?:will|still|also)\s+)*(?:need|require)\b|^(?:please|kindly)\s+(?:also\s+)?(?:send|provide|upload|forward)\b/i;
+const NOT_THEIR_OWN = /\b(?:this|these|enclosed|attached)\s+(?:\w+\s+){0,2}(?:tax\b|notices?\s+of\b)/i;
+const taxPaperAsPaper = (s: string, toUs = TAX_TO_US.test(s)) => toUs && !NOT_THEIR_OWN.test(s) ? s.replace(TAX_PAPER, " statement ") : s;
 
 /** "We need the final hospital bill before we can assess it. Please send it by 10/01/2027.": the paper is in one sentence and
  * the day in the next (TE2 round 174 #1). The first says it is needed and gives no day; the second only sends "it". */
@@ -76,7 +81,7 @@ const TO_KEEP_PAYING = /\b(?:to\s+(?:keep|continue)\s+(?:receiving\s+)?(?:the|yo
 /** What the insurer does with it, not a payment the household owes: "before we can pay your claim". A day right after it is the
  * insurer's to pay by, not the household's to send by (Critic). */
 const TO_PAY_CLAIM = new RegExp(String.raw`\b(?:before|so(?:\s+that)?)\s+we\s+(?:can|are\s+able\s+to)\s+pay\s+(?:you|(?:your|the|this)\s+(?:\w+\s+)?claim)\b(?:\s+of\s+(?:[A-Z]{0,3}\$|[A-Z]{2,3}\s?)?\d[\d,.]*\d)?(?:\s+(?:by|before|on)\s+(?:the\s+)?${PRINTED_DATE})?`, "i");
-const requestOf = (s: string) => s.replace(OR_LOSE, " ").replace(TO_KEEP_PAYING, " ").replace(TO_PAY_CLAIM, " ").replace(TAX_PAPER, " statement ");
+const requestOf = (s: string, toUs?: boolean) => taxPaperAsPaper(s.replace(OR_LOSE, " ").replace(TO_KEEP_PAYING, " ").replace(TO_PAY_CLAIM, " "), toUs);
 /** "Receipts for treatment before 31/01/2027": that day is the treatment's, not the day to send them by. */
 const DAY_OF_CARE = /\b(?:treatments?|stay|admission|visits?|incurred|dated|issued|made|received|arising|expenses?|services?|care)\s+(?:on\s+or\s+)?before\b/i;
 const BY = new RegExp(String.raw`\b(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}`, "gi");
@@ -247,9 +252,9 @@ export function letterAsksOf(pages: { page: number; text: string }[], today: num
       continue;
     }
     // What rules a request out is looked for in the request, not in the papers listed ("Premium receipts").
-    const sentence = said.replace(LISTED, ""), lost = said.includes(LISTED) ? null : lostIf(said), request = requestOf(lost ?? said.split(LISTED)[0]);
+    const sentence = said.replace(LISTED, ""), lost = said.includes(LISTED) ? null : lostIf(said), request = requestOf(lost ?? said.split(LISTED)[0], lost ? true : undefined);
     const first = UNTIL.exec(sentence) ?? DEADLINE.exec(sentence), allPapers = ALL_PAPERS.test(sentence);
-    if (sentence.length > 220 || !(first || allPapers || lost || ASK.test(sentence)) || !PAPER.test(lost ? request : sentence.replace(TAX_PAPER, " statement ")) || NOT_THIS.test(allPapers ? request.replace(/^all\s+(?:your\s+)?claim\s/i, "") : request) || DAY_OF_CARE.test(request)) continue;
+    if (sentence.length > 220 || !(first || allPapers || lost || ASK.test(sentence)) || !PAPER.test(lost ? request : taxPaperAsPaper(sentence)) || NOT_THIS.test(allPapers ? request.replace(/^all\s+(?:your\s+)?claim\s/i, "") : request) || DAY_OF_CARE.test(request)) continue;
     const dates = (first ? [first] : [...request.matchAll(BY)]).flatMap((m) => { const day = dayOf(m[1]); return day == null ? [] : [{ day, byText: m[1] }]; });
     // Two different dates in one sentence: which one to act by is not known.
     if (!dates.length || new Set(dates.map((d) => d.day)).size > 1 || dates[0].day < today) continue;
