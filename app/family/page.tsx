@@ -49,6 +49,13 @@ function todayIso() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/** The details a card can change. */
+const EDITED = ["display_name", "relationship", "date_of_birth", "preferred_name", "sex"] as const;
+
+/** The server's words for a person it has no record of (app/api/family/[id]/route.ts). Other 404s, such as a sign-in that has
+ * lost its household or a page that is not ours, say nothing about the person. */
+const NOT_FOUND = "Family member not found";
+
 export default function FamilyPage() {
   // Only the household owner adds, edits or removes family members (components/household-role).
   const canManage = useCanManageHousehold();
@@ -92,6 +99,10 @@ export default function FamilyPage() {
   // An Add that got no answer: who it was for, and who was on the list then.
   const unanswered = useRef<{ name: string; dob: string; ids: string[] } | null>(null);
 
+  /** The list as it stands when an answer arrives, not as it was when the question was asked. */
+  const latest = useRef({ family, baseline });
+  useEffect(() => { latest.current = { family, baseline }; });
+
   async function refresh() {
     // Through send(): a read that never answers ends after its time limit instead of saying "Loading" for good.
     const response = await send("/api/family");
@@ -100,7 +111,15 @@ export default function FamilyPage() {
     // household with people on file saw none and a live Add form, which invites adding everyone again (Critic, PR 1420).
     if (!response.ok || !Array.isArray(data.family)) throw new Error("family list not loaded");
     const members: Member[] = data.family;
-    setFamily(members);
+    // What is typed on a card but not saved yet stays: saving or removing one person re-reads the list, and that used to
+    // throw away an edit under way on another (Critic, PR 1440).
+    const { family: shown, baseline: read } = latest.current;
+    setFamily(members.map((m) => {
+      const mine = shown.find((s) => s.id === m.id), was = read[m.id];
+      if (!mine || !was) return m;
+      const typed = EDITED.filter((f) => (mine[f] ?? null) !== (was[f] ?? null));
+      return typed.length ? { ...m, ...Object.fromEntries(typed.map((f) => [f, mine[f]])) } : m;
+    }));
     setSexField(data.profile?.sexField === true);
     setListKnown(Array.isArray(data.family));
     setLoaded(true);
@@ -174,7 +193,7 @@ export default function FamilyPage() {
     const payload = await response.json().catch(() => ({}));
     setStatusFor(member.id);
     setStatusIsError(!response.ok);
-    if (response.status === 404) return gone(member);
+    if (payload.error === NOT_FOUND) return gone(member);
     if (response.ok) { keep(member); setEditing(null); setEditTried((t) => ({ ...t, [member.id]: false })); }
     setStatus(response.ok ? `Saved ${member.display_name}.` : (customerMessage(payload.error, "Your changes couldn't be saved. Try again in a moment.")));
     if (response.ok) await refresh().catch(() => {});
@@ -187,9 +206,7 @@ export default function FamilyPage() {
   function isDirty(member: Member) {
     const original = baseline[member.id];
     if (!original) return false;
-    return original.display_name !== member.display_name || original.relationship !== member.relationship ||
-      (original.date_of_birth ?? null) !== (member.date_of_birth ?? null) || (original.preferred_name ?? null) !== (member.preferred_name ?? null) ||
-      (original.sex ?? null) !== (member.sex ?? null);
+    return EDITED.some((f) => (original[f] ?? null) !== (member[f] ?? null));
   }
 
   async function remove(member: Member) {
@@ -202,7 +219,7 @@ export default function FamilyPage() {
     const response = await send(`/api/family/${member.id}`, { method: "DELETE" });
     const payload = await response.json().catch(() => ({}));
     setStatusIsError(!response.ok);
-    if (response.status === 404) return gone(member);
+    if (payload.error === NOT_FOUND) return gone(member);
     if (response.ok) drop(member.id);
     setStatus(response.ok ? `Removed ${member.display_name}.` : (customerMessage(payload.error, "This family member couldn't be removed. Try again in a moment.")));
     if (response.ok) await refresh().catch(() => {});

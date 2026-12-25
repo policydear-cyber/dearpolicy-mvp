@@ -73,6 +73,39 @@ for (const how of ["save", "delete"] as const) {
   });
 }
 
+for (const [name, status, body] of [["a page that is not ours", 404, ""], ["a sign-in with no household", 404, JSON.stringify({ error: "No household" })]] as const) {
+  test(`a 404 from ${name} never says the person is gone`, async ({ page }) => {
+    await open(page, (route) => route.fulfill({ status, contentType: "application/json", body }));
+    await page.getByRole("button", { name: "Delete Mei Tan" }).click();
+    await page.getByRole("button", { name: "Confirm delete Mei Tan" }).click();
+    await expect(mei(page).getByRole("alert")).toBeVisible();
+    await expect(page.getByText("no longer in your family list")).toHaveCount(0);
+    await expect(page.getByTestId("profile-card")).toHaveCount(2);
+  });
+}
+
+test("an edit under way on one person survives saving another", async ({ page }) => {
+  let alex = "Alex Tan";
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname, method = route.request().method();
+    if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", userId: "u1", role: "owner" }] });
+    if (p === "/api/family") return json(route, { family: [person("m1", alex, "self"), person("m2", "Mei Tan", "spouse")].map((m) => ({ ...m, preferred_name: "P" })), profile: { sexField: true } });
+    if (method === "PATCH") { alex = route.request().postDataJSON().displayName; return json(route, { member: {} }); }
+    return json(route, {});
+  });
+  await page.goto("/family");
+  await mei(page).getByRole("button", { name: "Edit details" }).click();
+  await page.locator("#fm-m2-name").fill("Mei Ling Tan");
+  await page.getByTestId("profile-card").first().getByRole("button", { name: "Edit details" }).click();
+  await page.locator("#fm-m1-name").fill("Alexander Tan");
+  const reread = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/family");
+  await page.getByTestId("profile-card").first().getByRole("button", { name: "Save", exact: true }).click();
+  await reread;
+  await expect(page.getByRole("link", { name: "See cover for Alexander Tan" })).toBeVisible();
+  await expect(page.locator("#fm-m2-name")).toHaveValue("Mei Ling Tan");
+  await expect(mei(page).getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+});
+
 for (const [path, loading, failed] of [["/family", "family-loading", "Your family couldn’t be loaded."], ["/usage", "plan-loading", "Your plan couldn’t be loaded."]] as const) {
   test(`${path}: a read that never answers ends as "couldn't be loaded", not "Loading" for good`, async ({ page }) => {
     await page.clock.install();
