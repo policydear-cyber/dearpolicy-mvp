@@ -24,6 +24,12 @@ async function main() {
     "Imran Aziz’s cover under your policy was terminated on 30/11/2026 as the age limit was reached.", "We write to confirm that cover for your son, Imran Aziz, under policy ended on 30/11/2026.".replace("under policy ", ""),
     "Mr Imran Aziz has been removed from your group policy GH-70881 with effect from 30 Nov 2026.", "Please note that cover for\nImran Aziz under this policy ended on 30/11/2026.", "Imran Aziz's last day of cover was 30/11/2026."])
     await test(`ended for him only: ${text.slice(0, 90)}`, () => assert.deepEqual(read(text), [["son", "2026-11-30", true, null]]));
+  await test("an ordinary letter around it still reads, and one letter can end two people's cover", () => {
+    assert.deepEqual(read("Date: 02/12/2026\nThe cover for Imran Aziz ended on 30/11/2026.\nA refund of premium of S$120.00 will be paid to you.\nHana Aziz is not affected.\nThis is a computer-generated letter. No signature is required.\nYours sincerely,\nTan Mei Ling\nCustomer Care\nPage 1 of 1"), [["son", "2026-11-30", true, null]]);
+    assert.deepEqual(read("Cover for Imran Aziz ended on 30/11/2026.\nCover for Hana Aziz ended on 15/12/2026."), [["son", "2026-11-30", true, null], ["girl", "2026-12-15", true, null]]);
+    assert.deepEqual(printedPersonCoverEnds([{ page: 1, text: "Example Mutual\nPolicy No: GH-70881\nDate: 02/12/2026\nCover for Imran Aziz ended on 30/11/2026." }], FAMILY, TODAY, { number: "GH-70881" }).length, 1);
+    for (const head of ["DRAFT\nDear Noor Aziz,", "Proposed change\nDear Noor Aziz,", "Policy No: GH-70881\nVision Care"]) assert.deepEqual(printedPersonCoverEnds([{ page: 1, text: `Example Mutual\n${head}\nCover for Imran Aziz ended on 30/11/2026.` }], FAMILY, TODAY, { number: "GH-70881" }), [], head);
+  });
   await test("a day still to come is not passed, and the day to convert by is read", () => {
     assert.deepEqual(read("Imran Aziz turns 25 on 14/01/2027.\nCover for Imran Aziz under this policy ends on 31/03/2027.\nImran Aziz may convert to a personal plan within 30 days of that date.\nCover for your other dependants continues."), [["son", "2027-03-31", false, "2027-04-30"]]);
     assert.deepEqual(read("Imran Aziz's cover will end on 31 March 2027. You can convert it to a personal plan by 15 April 2027."), [["son", "2027-03-31", false, "2027-04-15"]]);
@@ -41,6 +47,9 @@ async function main() {
     "Cover for Imran Aziz ended on 30/11/2026 as regards outpatient treatment.", "Cover for Imran Aziz ended on 30/11/2026 because dental cover was dropped, but his hospital cover is unchanged.", "Benefit: Dental\nCover for Imran Aziz ended on 30/11/2026.",
     "If we do not hear from you by 1 November,\nImran Aziz's cover ends on 30/11/2026.", "We cannot confirm that\nCover for Imran Aziz ended on 30/11/2026.", "It is not correct that\nImran Aziz's cover ended on 30/11/2026.", "You asked whether\nCover for Imran Aziz ended on 30/11/2026.",
     ...["To avoid this, please pay the premium before that date.", "Please pay the outstanding premium by 15/11/2026.", "If he is a student, please tell us and we will continue his cover."].map((x) => `Imran Aziz's cover will end on 30/11/2026.\n${x}`),
+    ...["Kindly settle the arrears by 15/11/2026.", "Return the enclosed form by 15/11/2026.", "Reply by 15/11/2026 to stop the above.", "The above is subject to your confirmation."].map((x) => `Imran Aziz's cover will end on 30/11/2026.\n${x}`),
+    ...["Subject to your confirmation.", "The above is under review.", "The above was reversed on 05/12/2026.", "The above relates to vision care."].map((x) => `Cover for Imran Aziz ended on 30/11/2026.\n${x}`),
+    ...["Vision Care", "Personal Accident", "Section: Life", "Proposed change:", "DRAFT", "Sample letter"].map((x) => `${x}\nCover for Imran Aziz ended on 30/11/2026.`),
     "Statement date: 11/20/2026\nCover for Imran Aziz ended on 03/04/2026."])
     await test(`nothing ended: ${text.slice(0, 90)}`, () => assert.deepEqual(read(text), []));
   await test("\"your son\" needs a letter linked to that one child, saved as a son or the only child", () => {

@@ -12,8 +12,8 @@ import { maturityDay, maturityDayCame } from "@/lib/policies/printed-ended";
  *
  * It only ever takes cover away, so it is strict both ways (Critic on #1461). The end is a whole sentence in a closed shape:
  * the person named in full, or "your son" on a letter linked to that one child; a printed date; the policy's own number if
- * one is printed; a listed reason. And every other sentence that names the person, says he, she, this or it, or speaks of
- * cover, benefits, premiums, payment or a condition must be one of a few ordinary ones (HARMLESS), else nothing is ended.
+ * one is printed; a listed reason. And every other line of the letter must be understood: a letterhead row, one of a few
+ * ordinary sentences (harmless), another person's own end, or a sign-off. Anything else and nothing is ended.
  */
 export type PersonCoverEnd = { memberId: string; /** The printed day, ISO. */ on: string; /** That day has come: the cover is no longer current. */ passed: boolean;
   /** The last day the letter prints for converting to a personal plan, ISO. */ convertBy: string | null; /** The insurer's own sentence. */ sentence: string; /** The letter. */ documentId: string };
@@ -53,7 +53,7 @@ function shapes(person: CoverEndPerson, onlyChild: boolean): { subject: string; 
   const named = names.map((n) => String.raw`(?:your\s+${ANY_RELATION},?\s+)?${n}(?:,(?=\s))?`);
   if (!named.length && !alone.length) return null;
   const who = `(?:${[...named, ...alone].join("|")})`;
-  const both = (verb: string) => [String.raw`(?:your\s+)?${COVER}\s+(?:for|of)\s+${who}${UNDER}\s+${verb}${ON}${UNDER}`, String.raw`${who}['’]s?\s+${COVER}${UNDER}\s+${verb}${ON}${UNDER}`];
+  const both = (verb: string) => [String.raw`(?:(?:your|the)\s+)?${COVER}\s+(?:for|of)\s+${who}${UNDER}\s+${verb}${ON}${UNDER}`, String.raw`${who}['’]s?\s+${COVER}${UNDER}\s+${verb}${ON}${UNDER}`];
   const full = (body: string) => new RegExp(LEAD + body + REASON + END, "i");
   return { subject: who,
     past: [...both(PAST), String.raw`${who}\s+(?:was|has\s+been)\s+removed\s+from\s+${POLICY}${ON}`, String.raw`we\s+(?:have\s+)?removed\s+${who}\s+from\s+${POLICY}${ON}`].map(full),
@@ -65,13 +65,19 @@ const TAKEN_BACK = /\b(?:in\s+error|by\s+mistake|disregard|ignore\s+(?:this|our|
 const PART_LETTER = /\b(?:riders?|supplementary|add-?on|optional\s+benefits?)\b/i;
 /** A line that sets up the next one ("We cannot confirm that", "If we do not hear from you by 1 November,"). */
 const SETS_UP = /,$|\b(?:that|whether|if|when|unless|once|until|cannot|not|asked|you|we|by|before|after|or|and|but)\b/i;
-/** A sentence that may bear on this person's cover: it must then be a harmless one. */
-const BEARS_ON = /\b(?:he|him|his|she|her|hers|they|them|their)\b|^(?:this|that|these|those|it)\b|\b(?:cover\w*|insured|benefits?|premiums?|pay\w*|paid|please|if|unless|student|study|proof|evidence|extend\w*|extension|renew\w*|reinstat\w*|restor\w*|error|only|dental|outpatient|inpatient|hospital(?:i[sz]ation)?|maternity|optical|treatment|claims?)\b/i;
+/** A letterhead row that says something about the letter itself or one part of the cover. */
+const NOT_A_LETTERHEAD = /\b(?:draft|sample|specimen|proposed|proposal|example\s+letter|section|benefits?|dental|vision|optical|outpatient|only|if|please|riders?)\b/i;
+const ROW = new RegExp(String.raw`^(?:(?:group\s+)?policy(?:\s+(?:number|no\.?|holder|owner))?|policyholder|plan|scheme|product|insurer|employer|employee|company|certificate(?:\s+(?:number|no\.?))?|member(?:ship)?(?:\s+(?:number|no\.?|id))?|(?:our\s+|your\s+)?ref(?:erence)?(?:\s+no\.?)?|(?:letter\s+|statement\s+)?date(?:\s+of\s+letter)?|address|tel(?:ephone)?|phone|email|website)\s*[:.]\s*\S.*$|^${DATE}$|^page\s+\d+(?:\s+of\s+\d+)?$`, "i");
+const SIGN_OFF = /^(?:yours\s+(?:sincerely|faithfully|truly)|(?:kind|best|warm)\s+regards|regards|sincerely)\s*,?$/i;
 const OTHERS = String.raw`(?:your\s+own|your\s+other\s+(?:dependants?|dependents?|children|child|family\s+members)|(?:all\s+|the\s+)?other\s+(?:insured\s+)?(?:persons?|people|members|dependants?|dependents?|children)|everyone\s+else)`;
 const GOES_ON = String.raw`(?:continues?|(?:is|are)\s+(?:not\s+affected|unaffected|unchanged)|remains?\s+(?:in\s+force|unchanged|covered)|(?:is|are)\s+still\s+covered|does\s+not\s+change)`;
 const PERSONAL_PLAN = String.raw`(?:a|an)\s+(?:new\s+)?(?:personal|individual)\s+(?:\w+\s+)?(?:plan|policy)`;
 const CONVERT_WHEN = String.raw`(?:\s+(?:within\s+\d{1,3}\s+days\s+(?:of|after|from)\s+(?:that|this)\s+date|(?:by|before|no\s+later\s+than)\s+${DATE}))?`;
-const harmless = (who: string): RegExp[] => [
+const harmless = (who: string, family: string): RegExp[] => [
+  String.raw`(?:${COVER}\s+for\s+)?(?:${family})(?:['’]s?\s+${COVER})?\s+${GOES_ON}`,
+  String.raw`(?:a|any)\s+refund\s+of\s+(?:the\s+)?premiums?(?:\s+of\s+[\p{L}$£€]{0,4}\s?[\d,.]*\d)?\s+(?:will\s+be|has\s+been)\s+(?:paid|credited|made)(?:\s+to\s+(?:you|your\s+(?:bank\s+)?account))?`,
+  String.raw`thank\s+you(?:\s+for\s+(?:insuring|being)\s+with\s+us|\s+for\s+(?:your\s+(?:support|business)|choosing\s+[\w\s]{2,40}))?`,
+  String.raw`this\s+is\s+a\s+computer[\s-]generated\s+(?:letter|notice|document)(?:[.,;]?\s+(?:and\s+)?no\s+signature\s+is\s+(?:required|needed))?`, String.raw`no\s+signature\s+is\s+(?:required|needed)`,
   String.raw`(?:${who}|he|she)\s+(?:turns|turned|reaches|reached|has\s+(?:turned|reached)|will\s+(?:turn|reach))\s+(?:the\s+)?(?:age\s+(?:of\s+)?)?(?:\d{1,3}|(?:maximum\s+)?age\s+limit)(?:\s+on\s+${DATE})?`,
   String.raw`(?:${who}|he|she|you)\s+(?:may|can)\s+convert\s+(?:(?:it|this\s+cover|his\s+cover|her\s+cover|the\s+cover)\s+)?(?:in)?to\s+${PERSONAL_PLAN}${CONVERT_WHEN}`,
   String.raw`(?:${COVER}\s+for\s+)?${OTHERS}(?:\s+${COVER})?\s+${GOES_ON}`,
@@ -81,7 +87,7 @@ const harmless = (who: string): RegExp[] => [
   String.raw`(?:insured\s+)?(?:person|dependant|dependent|member|child|spouse|name)\s*:\s*${who}`,
   String.raw`(?:(?:re|subject)\s*:\s*)?(?:notice\s+of\s+)?(?:end|termination|cancellation)\s+of\s+(?:dependant['’]?s?\s+|dependent['’]?s?\s+)?${COVER}(?:\s*(?:for|of|:|-|–)\s*${who})?`,
   String.raw`(?:${who})`,
-].map((b) => new RegExp(`^(?:${b})\\s*[.!]?$`, "i"));
+].map((b) => new RegExp(`^(?:${b})\\s*[.!]?$`, "iu"));
 const CONVERT_WITHIN = /\bconvert\b[^.;]{0,80}?\bwithin\s+(\d{1,3})\s+days\s+(?:of|after|from)\s+(?:that|this)\s+date\b/i;
 const CONVERT_BY = new RegExp(String.raw`\bconvert\b[^.;]{0,80}?\b(?:by|before|no\s+later\s+than)\s+(${DATE})`, "i");
 const isoOf = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
@@ -97,14 +103,16 @@ const isOpen = (s: string) => !/[.!?]$/.test(s);
 export function printedPersonCoverEnds(pages: { page: number; text: string }[], people: readonly CoverEndPerson[], today: number, letter: { documentId?: string; number?: string | null } = {}): PersonCoverEnd[] {
   const heading = (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
   if (heading.some((l) => PART_LETTER.test(l))) return [];
-  const lines = sentencesOf(pages), monthFirst = MONTH_FIRST(pages.map((p) => p.text).join("\n"));
+  const lines = sentencesOf(pages), greeting = lines.findIndex((l) => /^dear\b/i.test(l)), monthFirst = MONTH_FIRST(pages.map((p) => p.text).join("\n"));
   const onlyChild = people.filter((p) => CHILD.test(p.relationship ?? "")).length === 1;
   const own = normalizedIdentifier(letter.number ?? null);
   const out: PersonCoverEnd[] = [];
   for (const person of people) {
     const shape = shapes(person, onlyChild);
     if (!shape) continue;
-    const fine = harmless(shape.subject), named = new RegExp(`${shape.subject}|\\b(?:${person.names.flatMap((n) => n.trim().split(/\s+/)).filter((w) => w.length > 2).map(escaped).join("|") || "(?!)"})\\b`, "i");
+    // Another family member's own end, or cover said to go on, is no word about this person.
+    const rest = people.filter((p) => p !== person), restShapes = rest.map((p) => shapes({ ...p, only: false }, false)).filter((x) => x != null);
+    const fine = [...harmless(shape.subject, restShapes.map((x) => x.subject).join("|") || "(?!)"), ...restShapes.flatMap((x) => [...x.past, ...x.coming])];
     const endIn = (sentence: string) => {
       for (const [coming, list] of [[false, shape.past], [true, shape.coming]] as const) for (const re of list) {
         const m = re.exec(sentence);
@@ -129,12 +137,14 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
         if (!isOpen(lines[i + k - 1])) break;
       }
       if (used) { i += used - 1; continue; }
-      if (/^dear\b/i.test(lines[i])) continue;
-      if (BEARS_ON.test(lines[i]) || named.test(lines[i])) {
-        // A line of the letterhead: a product's or company's name, or a labelled number, before the greeting.
-        if (!hits.length && isOpen(lines[i]) && !named.test(lines[i]) && lines.slice(i + 1).some((l) => /^dear\b/i.test(l)) && !/\b(?:benefits?|dental|outpatient|only|if|please|riders?)\b/i.test(lines[i])) continue;
-        clear = false;
-      }
+      if (/^dear\b/i.test(lines[i]) || ROW.test(lines[i])) continue;
+      // After the sign-off comes a name and a title, on up to three lines.
+      if (hits.length && lines.slice(Math.max(0, i - 3), i).some((l) => SIGN_OFF.test(l)) && isOpen(lines[i]) || SIGN_OFF.test(lines[i])) continue;
+      // The letterhead: what stands above the greeting, or with no greeting the first line alone (the insurer's name).
+      const above = greeting >= 0 ? i < greeting : i === 0;
+      if (above && isOpen(lines[i]) && !/:$/.test(lines[i]) && !NOT_A_LETTERHEAD.test(lines[i])) continue;
+      // Every other line must have been understood (Critic on #1461).
+      clear = false;
     }
     if (!clear || !hits.length || new Set(hits.map((h) => h.day)).size !== 1 || hits[0].day == null) continue;
     const { day, printed, first } = hits[0];
