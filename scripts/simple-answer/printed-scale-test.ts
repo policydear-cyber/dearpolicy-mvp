@@ -1,0 +1,119 @@
+/** Ask never shows a figure printed in thousands or millions as the plain sum: "5,000" under "Figures in S$'000" was shown as
+ * S$5,000 on a page that declares its currency (chat loop probe, 25 Dec). The figure is left out. Scripted: made-up documents
+ * and a fixed model statement, no real model. */
+import assert from "node:assert/strict";
+import type { Household } from "@/lib/simple-chat/library";
+import { readModelAnswer, verifyAnswer } from "@/lib/simple-chat/verify";
+
+for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|PINECONE/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network in this test"); }) as typeof fetch;
+
+function amounts(pages: string[][], quote: string, amount: string, currency: string | null): string[] {
+  const doc = { policyId: "p1", name: "p1.pdf", insurer: "Cedar Mutual", productName: "Cedar Plan", policyNumber: null, documentType: null, documentRole: "personal_schedule", effectiveDate: null, expiryDate: null, uploadedAt: "2026-12-01", uploadedFor: "Ama Mensah", linkedPeople: ["Ama Mensah"], supersededAt: null, processingStatus: "ready", pages: pages.map((lines, i) => ({ page: i + 1, text: ["Cedar Mutual", ...lines].join("\n") })) };
+  const house = { accountId: "65656565-6565-4656-8656-656565656565", currency, members: [{ name: "Ama Mensah", relationship: "self" }], documents: [doc] } as unknown as Household;
+  const raw = { bottomLine: "Here it is.", nextSteps: [], question: null, statements: [{ kind: "amount", person: "Ama Mensah", document: "D1", quote, text: "Surgery.", amount, percentOf: null, conditions: [], alternativeGroup: null }] };
+  return (verifyAnswer(house, readModelAnswer(raw)!, ["What is my surgery limit?"]).answer.statements ?? []).flatMap((s) => (s.amount ? [s.amount.text] : []));
+}
+let passed = 0;
+const failures: string[] = [];
+function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message.split("\n").slice(0, 6).join(" ") : e}`); } }
+const ROW = "Surgery\t5,000", TABLE = ["Benefit\tLimit", "Medical expenses\t800", ROW], DECLARED = "All amounts are in Singapore dollars.";
+type Case = [name: string, pages: string[][], quote?: string, currency?: string];
+const HIDDEN: Case[] = [
+  ["a note over the table", [[DECLARED, "(in thousands)", ...TABLE]]],
+  ["a note over a page with a currency field", [["Currency: SGD", "Figures in S$'000", ...TABLE]]],
+  ["a note in millions", [["Currency: SGD", "S$ million", ...TABLE]]],
+  ["a unit printed as a figure", [["Currency: SGD", "Figures in units of S$1,000", ...TABLE]]],
+  ["a note in words", [["Currency: SGD", "Figures in one thousand dollars", ...TABLE]]],
+  ["a note under the table", [[DECLARED, ...TABLE, "Figures in thousands"]]],
+  ["a note on a page of notes", [[DECLARED, ...TABLE], ["Notes", "All figures in thousands"]]],
+  ["a title in thousands", [[DECLARED, "Schedule of benefits (S$'000)", ...TABLE]]],
+  ["a sentence in thousands", [[DECLARED, "All limits below are in thousands of Singapore dollars.", ...TABLE]]],
+  ["a long sentence in thousands", [[DECLARED, "The figures in this table are in thousands of Singapore dollars and are shown per policy year for each insured person.", ...TABLE]]],
+  ["a table that runs on to the next page", [[DECLARED, "Figures in S$'000", "Benefit\tLimit", "Medical expenses\t800"], [DECLARED, ROW]]],
+  ["the same heading printed again on the next page", [["Currency: SGD", "Figures in S$'000", "Benefit\tLimit", "Medical expenses\t800"], ["Currency: SGD", "Benefit\tLimit", ROW]]],
+  ["a scale in a cell of its own", [[DECLARED, "Benefit\tLimit\t(in thousands)", "Medical expenses\t800", ROW]]],
+  ["a row of scales under the heading", [[DECLARED, "Benefit\tLimit", "\t('000)", "Medical expenses\t800", ROW]]],
+  ["a heading in thousands over the plans", [[DECLARED, "\tLimit (S$'000)", "Benefit\tPlan A\tPlan B", "Surgery\t5,000\t6,000"]], "Surgery\t5,000\t6,000"],
+  ["a label in thousands before a colon", [["Surgery limit (in thousands): S$5,000"]], "Surgery limit (in thousands): S$5,000"],
+  ["a note on the cover page", [["Figures in S$'000"], ["Currency: SGD", ...TABLE]]],
+  ["a page read in the household's currency", [["(in thousands)", ...TABLE]], ROW, "SGD"],
+  ["a column in thousands", [["Currency: SGD", "Benefit\tLimit ('000)", "Medical expenses\t800", ROW]]],
+  ["a column in S$'000", [[DECLARED, "Benefit\tLimit (S$'000)", "Medical expenses\t800", ROW]]],
+  ["a column in millions", [["Currency: SGD", "Benefit\tLimit (S$ mil)", ROW]]],
+  ["a column in k", [["Currency: SGD", "Benefit\tLimit (k)", ROW]]],
+  ["a row in thousands", [["Currency: SGD", "Benefit\tLimit", "Surgery (in thousands)\t5,000"]], "Surgery (in thousands)\t5,000"],
+  ["a signed figure under a note", [["Figures in S$'000", "Benefit\tLimit", "Surgery\tS$5,000"]], "Surgery\tS$5,000"],
+  ["a signed figure in a column in thousands", [["Benefit\tLimit ('000)", "Surgery\tS$5,000"]], "Surgery\tS$5,000"],
+  ["the heading quoted with the row", [["Currency: SGD", "Benefit\tLimit ('000)", ROW]], "Benefit\tLimit ('000)\n" + ROW],
+  // Other words for the same note (Critic, PR 1521).
+  ...["Benefit limits are in thousands", "Sum insured in S$'000", "Coverage limits in thousands", "Schedule of benefits in S$'000", "Table 1: Benefits (S$'000)", "2. Schedule of benefits (S$'000)", "Please note that all figures are in thousands.", "All limits are per year and in thousands of Singapore dollars.", "All amounts are in Singapore dollars, in thousands", "Currency: SGD (thousands)", "Units: thousands of dollars", "Multiply all figures by 1,000"].map((note): Case => [note, [[DECLARED, note, ...TABLE]]]),
+  ["a title inside the table", [[DECLARED, "Figures in S$'000", "Benefit\tLimit", "Medical expenses\t800", "Section B", ROW]]],
+  ["the whole schedule's title in thousands, then a title inside it (Critic)", [[DECLARED, "Schedule of benefits (S$'000)", "Benefit\tLimit", "Medical expenses\t800", "Hospital benefits", "Benefit\tLimit", ROW]]],
+  ["the same headings under a title", [[DECLARED, "Figures in S$'000", "Benefit\tLimit", "Medical expenses\t800", "Hospital benefits", "Benefit\tLimit", ROW]]],
+  ["a note on a page of notes with a small table of its own", [[DECLARED, ...TABLE], ["Notes to the schedule", "Figures in S$'000", "Item\tReference", "Clause\t12"]]],
+  ["colon rows past a blank line (Critic)", [["Figures in S$'000", "", "Medical expenses: S$800", "Surgery: S$5,000"]], "Surgery: S$5,000"],
+  ...["Plan\tLimit", "Event\tLimit", "Name of benefit\tSum insured", "\tLimit"].flatMap((head) => ["Section B", "Hospital benefits", "For your family"].map((title): Case => [`"${title}" inside "${head}" (Critic)`, [[DECLARED, "Figures in S$'000", head, "Medical expenses\t800", title, ROW]]])),
+  ["a column in thousands past a title inside its table (Critic)", [[DECLARED, "Event\tLimit (S$'000)", "Medical expenses\t800", "Overseas treatment", ROW]]],
+  ["rows printed with colons", [["Figures in S$'000", "Medical expenses: S$800", "Surgery: S$5,000"]], "Surgery: S$5,000"],
+];
+const SHOWN: Case[] = [
+  ["a colon row with no note", [["Figures in S$'000", "Fund\tSize", "Growth\t9,000", "Surgery: S$5,000"]], "Surgery: S$5,000"],
+  ...["Benefits are available in thousands of clinics", "Limits apply in millions of cases worldwide", "Without cover, amounts in thousands add up", "The amounts below are not in S$'000", "Amounts are rounded to the nearest S$'000.", "Sums insured are stated in thousands in the annual report only.", "Amount in S$ 1,000"].map((line): Case => [line, [[DECLARED, line, "Benefit\tLimit", "Medical expenses\t800", ROW]]]),
+  ["the next schedule, the note in the title of the one before", [["Currency: SGD", "Schedule A: figures in S$'000", "Benefit\tLimit", "Death\t800", "Schedule B: Hospital benefits", "Benefit\tLimit", ROW]]],
+  ["the next table, titled in dollars", [["Currency: SGD", "Figures in S$'000", "Benefit\tLimit", "Death\t800", "Hospital benefits, amounts in S$", "Benefit\tLimit", ROW]]],
+  // A schedule of its own after an illustration in thousands, with no heading row (Test engineer, PR 1521).
+  ...["Figures in S$'000", "Illustration (S$'000)", "Table 1: Benefits (S$'000)"].flatMap((note) => ["Policy schedule", "Schedule of benefits", "Section B", "Your cover"].map((title): Case => [`"${title}" after "${note}"`, [["Currency: SGD", note, "Year\tCash value", "5\t20", "10\t45", title, "Funeral grant\t3,500", ROW]]])),
+  ["a schedule after a column in thousands", [["Currency: SGD", "Year\tCash value (S$'000)", "5\t20", "Policy schedule", "Funeral grant\t3,500", ROW]]],
+  ["signed rows after an illustration", [["Illustration (S$'000)", "Year\tCash value", "5\t20", "10\t45", "Policy schedule", "Surgery\tS$5,000"]], "Surgery\tS$5,000"],
+  ["colon rows past a blank line, the note closing a table", [["Year\tCash value", "5\t20", "Figures in S$'000", "", "Medical expenses: S$800", "Surgery: S$5,000"]], "Surgery: S$5,000"],
+  ["claims in thousands", [[DECLARED, "Claims for these benefits can run in thousands of dollars.", ...TABLE]]],
+  ["no scale", [[DECLARED, ...TABLE]]],
+  ["a rate per thousand", [[DECLARED, "Premium rate per thousand sum insured: 1.20", ...TABLE]]],
+  ["a column that is a rate per thousand", [["Currency: SGD", "Benefit\tLimit\tRate per thousand", "Surgery\t5,000\t1.2"]], "Surgery\t5,000\t1.2"],
+  ["prose about millions", [[DECLARED, "We look after two million members.", ...TABLE]]],
+  ["a sum in words", [[DECLARED, "The limit is S$1 million", ...TABLE]]],
+  ["a benefit of one thousand", [[DECLARED, "Benefit of one thousand", ...TABLE]]],
+  ["units held", [[DECLARED, "Units: 1,000", ...TABLE]]],
+  ["a unit's price", [[DECLARED, "Benefit unit: 1,000", ...TABLE]]],
+  ["a sum on a line of its own", [[DECLARED, "Limit in S$ 1,000", ...TABLE]]],
+  ["another column in thousands", [[DECLARED, "Benefit\tLimit\tFund size ('000)", "Surgery\t5,000\t90"]], "Surgery\t5,000\t90"],
+  ["another page's own table in thousands", [[DECLARED, ...TABLE], ["Company accounts", "Figures in S$'000", "Revenue\t9,000"]]],
+  ["a later table in thousands", [[DECLARED, ...TABLE, "Figures in S$'000", "Fund\tSize", "Growth\t9,000"]]],
+  ["a table that names its currency after one in thousands", [[DECLARED, "Figures in S$'000", "Fund\tSize", "Growth\t9,000", "Benefit\tLimit (S$)", ROW]]],
+  ["the next page's own table", [[DECLARED, "Figures in S$'000", "Fund\tSize", "Growth\t9,000"], [DECLARED, ...TABLE]]],
+  // Lines with a scale word that are no note on this table (Test engineer, rounds 18-22).
+  ...[["Without cover, a hospital stay can cost", "thousands of dollars."], ["Medical bills overseas can run into the", "hundreds of thousands."], ["We insure more than", "one million"], ["Emergency evacuation alone can cost", "S$ thousands."], ["One million"], ["Limits in S$ 10,000"], ["Benefits are expressed in multiples of the sum insured."], ["Total claims paid in 2025 (S$'000): 412,000"], ["Number of policies ('000): 120"]].flatMap((lines): Case[] => [
+    [`${lines.join(" / ")}, above`, [[...lines, DECLARED, ...TABLE]]], [`${lines.join(" / ")}, below`, [[DECLARED, ...TABLE, ...lines]]], [`${lines.join(" / ")}, on another page`, [[DECLARED, ...TABLE], ["Why it matters", ...lines]]]]),
+  ["benefits in the hundreds, on another page", [[DECLARED, ...TABLE], ["Why it matters", "Benefits in the hundreds of dollars"]]],
+  ["the schedule after an illustration in thousands", [["Currency: SGD", "Illustration (S$'000)", "Year\tCash value", "5\t20", "10\t45", "Schedule of benefits", ...TABLE]]],
+  ["a sentence on the page after a table in thousands", [["Figures in S$'000", "Year\tCash value", "5\t20"], ["We pay up to S$5,000 for surgery."]], "We pay up to S$5,000 for surgery."],
+  ["a row for men (M)", [["Currency: SGD", "Benefit\tLimit", "Surgery - Male (M)\t5,000"]], "Surgery - Male (M)\t5,000"],
+  ["a column for men (M)", [["Currency: SGD", "Benefit\tMale (M)\tFemale (F)", "Surgery\t5,000\t6,000"]], "Surgery\t5,000\t6,000"],
+  ["a loss in hundreds of cases", [["Currency: SGD", "Benefit\tLimit", "Loss in hundreds of cases\t5,000"]], "Loss in hundreds of cases\t5,000"],
+  ["how sums are rounded", [[DECLARED, "Benefits are rounded to the nearest S$1,000.", ...TABLE]]],
+  ["a rate in a sentence", [[DECLARED, "Premium rates are per S$'000 of benefits.", ...TABLE]]],
+  ["a company in millions", [[DECLARED, "Our benefits paid are over S$2 million.", ...TABLE]]],
+  ["a row of Class K", [["Currency: SGD", "Benefit\tLimit", "Surgery (Class K)\t5,000"]], "Surgery (Class K)\t5,000"],
+];
+for (const [name, pages, quote = ROW, currency = null] of HIDDEN) {
+  test(`left out: ${name}`, () => assert.deepEqual(amounts(pages, quote, "S$5,000", currency), []));
+  test(`left out, also when scaled up: ${name}`, () => assert.deepEqual(amounts(pages, quote, "S$5,000,000", currency), []));
+}
+for (const [name, pages, quote = ROW, currency = null] of SHOWN) test(`shown: ${name}`, () => assert.deepEqual(amounts(pages, quote, "S$5,000", currency).map((x) => x.replace(/^Up to /, "")), ["S$5,000"]));
+
+// Past a blank line, a sum no page prints in thousands stays (Test engineer).
+for (const [row, sum] of [["Death: S$500,000", "S$500,000"], ["Funeral: S$3,500.00", "S$3,500"]]) test(`shown past a blank line: ${row}`, () => assert.deepEqual(amounts([["Figures in S$'000", "", "Medical expenses: S$800", row]], row, sum, null), [sum]));
+
+// A title that is no part of the scaled table ends its scale; a part of it does not (Test engineer, PR 1521).
+const SCALED = ["Benefit\tSum insured (S$'000)", "Death\t200", "Critical illness\t250"];
+for (const title of ["Premiums", "Policy no. P-22871", "For Odell Castell", "Insured: Odell Castell", "Juniper Accident Plan", "Optional riders", "Rider benefits", "Motor insurance", "Fees and charges", "Section C Premiums", "Dependant: Odell Castell", "Spouse: Odell Castell", "Child: Ama Castell", "Second policy: Harbour Hospital Plan"])
+  test(`shown under a title of its own: ${title}`, () => assert.deepEqual(amounts([["Currency: SGD", ...SCALED, title, "Annual premium\t1,200"]], "Annual premium\t1,200", "S$1,200", null), ["S$1,200"]));
+for (const title of ["Section B", "Part 2: Outpatient", "Hospital benefits", "For your family", "2. Accident benefits", "Benefits: Outpatient"])
+  test(`left out under a part of the same table: ${title}`, () => assert.deepEqual(amounts([["Currency: SGD", ...SCALED, title, "Surgery\t5,000"]], "Surgery\t5,000", "S$5,000", null), []));
+for (const between of [["Section B"], []]) test(`a signed sum with cents is never in thousands${between.length ? ", in a later part" : ""}`, () => assert.deepEqual(amounts([[...SCALED, ...between, "Annual premium\tS$1,234.50"]], "Annual premium\tS$1,234.50", "S$1,234.50", null), ["S$1,234.50"]));
+test("a sum in thousands with cents and no sign stays left out", () => assert.deepEqual(amounts([["Currency: SGD", ...SCALED, "Surgery\t1,234.50"]], "Surgery\t1,234.50", "S$1,234.50", null), []));
+
+for (const f of failures) console.error("FAIL", f);
+console.log(`printed scale: ${passed} checks passed${failures.length ? `, ${failures.length} failed` : ""}`);
+if (failures.length) process.exit(1);

@@ -15,7 +15,7 @@ function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) 
 
 const H = { accountId: "51515151-5151-4515-8515-515151515151", members: [{ name: "Grace Tern", relationship: "self" }], documents: [{ policyId: "a", name: "Heron Care.pdf", insurer: "Heron Assurance",
   productName: "Heron Care", policyNumber: null, documentType: null, documentRole: "personal_schedule", effectiveDate: null, expiryDate: null, uploadedAt: "2026-11-01", uploadedFor: "Grace Tern",
-  linkedPeople: ["Grace Tern"], supersededAt: null, processingStatus: "ready", pages: [{ page: 1, text: "HERON CARE - POLICY SCHEDULE" }] }] } as unknown as Household;
+  linkedPeople: ["Grace Tern"], supersededAt: null, processingStatus: "ready", pages: [{ page: 1, text: "HERON CARE - POLICY SCHEDULE\nGive written notice of a claim within 30 days." }] }] } as unknown as Household;
 const steps = (nextSteps: string[], question: string | null) =>
   verifyAnswer(H, readModelAnswer({ bottomLine: "Heron Care pays a daily hospital benefit.", nextSteps, question, statements: [] })!, ["What am I covered for if I'm hospitalised?"]).answer.nextSteps;
 const Q = "Who is the hospital stay for, and was it caused by an accident or an illness?";
