@@ -5,17 +5,19 @@
  * elsewhere. Returns the printed words ("per disability"), or null. Pure; any insurer. */
 import { anyMoneyFigures } from "@/lib/format/currency";
 
-const UNIT = String.raw`(?:per|each|any\s+one|for\s+each)\s+(?:disability|accident|injury|illness|sickness|disease|claim|event|occurrence|incident|admission|hospitali[sz]ation|confinement|visit|consultation|trip|journey|fracture|surgery|operation|lifetime|condition|article|item|(?:pair|set)(?:\s+or\s+(?:pair|set))?|tooth|vehicle|pregnancy|baby|eye|bag|bill)s?\b`;
+const UNIT = String.raw`(?:per|each|any\s+one|for\s+each)\s+(?:disability|accident|injury|illness|sickness|disease|claim|event|occurrence|incident|admission|hospitali[sz]ation|confinement|visit|consultation|trip|journey|fracture|surgery|operation|lifetime|condition)s?\b`;
 // Not when the unit runs on ("per event of terrorism", "per accident or illness"): the words after it are part of it.
 const AFTER = new RegExp(String.raw`^\s*(?:\(\s*)?(${UNIT})(?!\s+(?:of|or|and)\b)`, "i");
 
 // Any other short phrase, in plain small words up to the end of its cell or clause. Never a time (the figure's period), nor a
 // phrase that joins, limits or points elsewhere ("each with an excess", "per policy terms").
 const PHRASE = /^\s*\(?\s*((?:[Pp]er|[Ee]ach|[Ee]very|[Aa]ny\s+one|[Ff]or\s+(?:each|every|any\s+one))(?:\s+[a-z][a-z'\u2019-]*){1,3})\s*(?=$|[\n\t|.,;)])/;
-const NOT_A_UNIT = /\b(?:hours?|days?|nights?|weeks?|months?|quarters?|years?|annum|and|or|of|the|with|without|if|when|where|that|which|to|for|from|in|on|at|by|as|up|under|after|before|than|subject|not|no|except|exclud\w*|only|terms?|policy|plan|schedule|certificate|premiums?|cent|child(?:ren)?|persons?|insureds?|adults?|members?|employees?|dependants?|dependents?|spouse|life|lives|family)\b/i;
-/** Who the limit is for ("each person", "per child"): said only where the row's own qualifier does not say it already. */
-const PEOPLE = /^\s*(?:\(\s*)?((?:per|each|for\s+each|any\s+one)\s+(?:insured\s+|eligible\s+|covered\s+|named\s+)?(?:person|child|adult|member|employee|dependant|dependent|passenger|guest|family\s+member|traveller)s?\b)(?!\s+(?:of|or|and)\b)/i;
-export const isPeopleUnit = (unit: string) => PEOPLE.test(unit);
+const NOT_A_UNIT = /\b(?:hours?|days?|nights?|weeks?|months?|quarters?|years?|annum|and|or|of|the|with|without|if|when|where|that|which|to|for|from|in|on|at|by|as|up|under|after|before|than|subject|not|no|except|exclud\w*|only|terms?|policy|plan|schedule|certificate|list|clause|endorsement|section|table|page|note|agreed|agreement|approval|attached|our|your|time|premiums?|cent|child(?:ren)?|persons?|insureds?|adults?|members?|employees?|dependants?|dependents?|spouse|life|lives|family)\b/i;
+/** Who the limit is for ("each person", "per person per trip"): said only where the row's own qualifier does not say it. */
+const PEOPLE_UNIT = String.raw`(?:per|each|for\s+each|any\s+one)\s+(?:insured\s+|eligible\s+|covered\s+|named\s+)?(?:person|child|adult|member|employee|dependant|dependent|passenger|guest|family\s+member|traveller)`;
+// To the end of its cell or clause: "per person aged 70+" is another limit than "per person" (Critic on #1529).
+const PEOPLE = new RegExp(String.raw`^\s*(?:\(\s*)?(${PEOPLE_UNIT}(?:,?\s+${UNIT})?)\s*(?=$|[\n\t|.,;)])`, "i"), SET = /^\s*(?:\(\s*)?((?:per|each|any\s+one)\s+(?:pair|set)(?:\s+or\s+(?:pair|set))?)\s*(?=$|[\n\t|.,;)])/i;
+export const isPeopleUnit = (unit: string) => new RegExp(`^${PEOPLE_UNIT}`, "i").test(unit);
 
 export function printedPerUnit(text: string | null | undefined, amount: number | null | undefined): string | null {
   if (!text || amount == null) return null;
@@ -23,11 +25,18 @@ export function printedPerUnit(text: string | null | undefined, amount: number |
   // One printing of the figure only: two (another column, another row on the same line) could each carry a different unit.
   if (hits.length !== 1) return null;
   const rest = text.slice(hits[0].index + hits[0].length);
-  const m = AFTER.exec(rest) ?? PHRASE.exec(rest);
-  return m && (AFTER.test(rest) || !NOT_A_UNIT.test(m[1].replace(/^for\s+/i, ""))) ? m[1].replace(/\s+/g, " ") : null;
+  const m = AFTER.exec(rest);
+  // "S$1,500 | each claim S$300": the next cell's own words about its own figure.
+  if (m) return /^\s*[\t|]/.test(rest) && moneyLeft(rest.replace(/^\s*[\t|]\s*/, "")) ? null : m[1].replace(/\s+/g, " ");
+  const p = SET.exec(rest) ?? PHRASE.exec(rest);
+  return p && !moneyLeft(rest) && (SET.test(rest) || !NOT_A_UNIT.test(p[1].replace(/^for\s+/i, ""))) ? p[1].replace(/\s+/g, " ") : null;
 }
+/** The rest of the cell prints another amount ("each article, S$5,000 in all"): the unit alone would hide the total. */
+const moneyLeft = (rest: string) => anyMoneyFigures(rest.split(/[\n\t|]/)[0]).length > 0;
 export function printedPerPerson(text: string | null | undefined, amount: number | null | undefined): string | null {
   if (!text || amount == null) return null;
   const hits = anyMoneyFigures(text).filter((f) => f.value === amount);
-  return hits.length === 1 ? PEOPLE.exec(text.slice(hits[0].index + hits[0].length))?.[1].replace(/\s+/g, " ") ?? null : null;
+  if (hits.length !== 1) return null;
+  const rest = text.slice(hits[0].index + hits[0].length);
+  return moneyLeft(rest) ? null : PEOPLE.exec(rest)?.[1].replace(/\s+/g, " ") ?? null;
 }

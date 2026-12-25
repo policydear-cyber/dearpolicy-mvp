@@ -145,6 +145,8 @@ const COST_OR_NO_COVER = /\b(?:deductibles?|excess|co-?(?:pay(?:ment)?s?|insuran
 /** Whose fees a policy pays back, as the benefit's whole name: "Surgical fees", "Doctor's consultation charges", "Legal
  * fees". "Policy fee" and "Admin charge" are the household's own cost (TE2 round 176). */
 const PROVIDER_FEES = /^(?:in-?hospital\s+|daily\s+|pre-?\s?hospital\s+|post-?\s?hospital\s+|specialist\s+)*(?:surgical|surgery|surgeons?(?:['’]s?)?|doctors?(?:['’]s?)?|physicians?(?:['’]s?)?|specialists?(?:['’]s?)?|an(?:a)?esthetists?(?:['’]s?)?|dentists?(?:['’]s?)?|hospital|ward|room(?:\s+(?:and|&)\s+board)?|operating\s+theatre|intensive\s+care|consultation|medical|treatment|laboratory|x-?ray|ambulance|nursing|physiotherapy|legal|funeral|vet(?:erinary)?)(?:\s+(?:consultation|visit|treatment|professional))?\s+(?:fees?|charges?)$/iu;
+/** A bill already made out, not a benefit: "Hospital charges: S$8,200 billed on 04/10/2026". */
+const THEIR_BILL = /\b(?:your|share|billed|invoice\w*|due|outstanding|owed?|balance|total|on\s+\d)\b/iu;
 const MARKED_AMOUNT = /(?:\p{Sc}|\b[A-Z]{1,3}\p{Sc}|\b(?:SGD|USD|MYR|RM|GBP|EUR|HKD|AUD|NZD|CAD|JPY|CNY|IDR|THB|INR|PHP|BND|TWD)\b)\s?\p{Nd}[\p{Nd},.]*\p{Nd}|(?:\p{Sc}|\bRM)\s?\p{Nd}\b/gu;
 export function printedAmountLine(sourcePage: number | null, quote: string | null | undefined, benefitName: string | null | undefined): string | null {
   const passage = (quote ?? "").trim();
@@ -153,7 +155,7 @@ export function printedAmountLine(sourcePage: number | null, quote: string | nul
   if (!at) return null;
   const words = (x: string) => x.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const label = words(at[1]), name = words(benefitName ?? "");
-  if (!name || !(label === name || label.startsWith(name + " ")) || COST_OR_NO_COVER.test(label === name && PROVIDER_FEES.test(at[1].trim()) ? at[2] : passage)) return null;
+  if (!name || !(label === name || label.startsWith(name + " ")) || (label === name && PROVIDER_FEES.test(at[1].trim()) ? COST_OR_NO_COVER.test(at[2]) || THEIR_BILL.test(at[2]) : COST_OR_NO_COVER.test(passage))) return null;
   const printed = at[2].trim().replace(/[.;,]+$/, "");
   if (/:/.test(printed) || (printed.match(MARKED_AMOUNT) ?? []).length !== 1 || /[.;]\s/.test(printed)) return null;
   return `${sourcePage ? `Page ${sourcePage}` : "The page"} prints “${label === name ? printed : passage.replace(/[.;,]+$/, "")}”.`;
