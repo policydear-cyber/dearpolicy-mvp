@@ -9,14 +9,17 @@ function test(name: string, run: () => void) {
   try { run(); passed++; console.log(`  ok  ${name}`); } catch (error) { failed++; console.log(`  FAIL ${name}\n${(error as Error).message}`); }
 }
 const bytesOf = (...parts: (string | number[])[]) => new Uint8Array(Buffer.concat(parts.map((p) => typeof p === "string" ? Buffer.from(p, "latin1") : Buffer.from(p))));
-/** The start of a zip, then the names of the files inside it, as a zip stores them. */
-const zip = (...names: string[]) => bytesOf("PK\x03\x04", [0x14, 0, 0, 0, 8, 0], ...names.map((n) => `\0\0${n}\0\0`), "PK\x05\x06", new Array(18).fill(0));
+/** A zip as it is stored: each file's local header with its name, then its bytes; `inside` is bytes kept uncompressed. */
+const zip = (...names: string[]) => zipOf(names.map((name) => ({ name })));
+const zipOf = (files: { name: string; inside?: Uint8Array }[]) => bytesOf(...files.flatMap(({ name, inside }) => [
+  "PK\x03\x04", [0x14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, name.length & 255, name.length >> 8, 0, 0], name, [...(inside ?? [1, 2, 3])],
+]), "PK\x05\x06", new Array(18).fill(0));
 const check = (filename: string, bytes: Uint8Array, mimeType = "application/octet-stream") => validateDocumentUpload({ filename, mimeType, byteSize: bytes.length, bytes, maxBytes: 50 << 20 });
 const refused = (filename: string, bytes: Uint8Array, mimeType?: string) => { const v = check(filename, bytes, mimeType); assert.equal(v.valid, false, filename); return v as { reasonCode: string; message: string }; };
 
 const XLSX = zip("[Content_Types].xml", "xl/workbook.xml", "xl/worksheets/sheet1.xml");
 const PPTX = zip("[Content_Types].xml", "ppt/presentation.xml", "ppt/slides/slide1.xml");
-const ODT = zip("mimetypeapplication/vnd.oasis.opendocument.text", "content.xml");
+const ODT = zipOf([{ name: "mimetype", inside: new TextEncoder().encode("application/vnd.oasis.opendocument.text") }, { name: "content.xml" }]);
 const OLD = bytesOf([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1], new Array(64).fill(0));
 const RTF = bytesOf("{\\rtf1\\ansi Policy Schedule\\par Sum assured: 100,000}");
 const HTML = bytesOf("<!DOCTYPE html><html><head><title>My policies</title></head><body>Sum assured</body></html>");
@@ -64,6 +67,17 @@ test("K6 plain text and unknown bytes keep the general message", () => {
 });
 test("K7 no message names a supplier, a code or a field", () => {
   for (const message of Object.values(OTHER_KIND_MESSAGES)) assert.doesNotMatch(message, /[A-Z_]{6,}|error|code|\bOCR\b|extraction/);
+});
+test("K8 an archive that holds a spreadsheet, slides or an OpenDocument file among other files is still an archive (Critic 2)", () => {
+  for (const inner of [XLSX, PPTX, ODT]) {
+    const v = refused("All documents.zip", zipOf([{ name: "policy.pdf" }, { name: "inner-file", inside: inner }]), "application/zip");
+    assert.equal(v.reasonCode, "ARCHIVE_FILE");
+    assert.match(v.message, /Archives are not accepted/);
+  }
+});
+test("K9 a spreadsheet whose first stored part is not the content list is still named (saved by another program)", () => {
+  for (const first of ["xl/_rels/workbook.xml.rels", "_rels/.rels", "docProps/app.xml"])
+    assert.equal(refused("Statement.xlsx", zip(first, "xl/workbook.xml", "[Content_Types].xml")).message, OTHER_KIND_MESSAGES.excel, first);
 });
 
 console.log(`other-kind upload: ${passed} passed, ${failed} failed`);

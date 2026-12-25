@@ -92,6 +92,13 @@ function zipContains(bytes: Uint8Array, marker: string): boolean {
   return tailWindow.includes(needle);
 }
 
+/** The name of the first file stored in a zip (its first local header: name length at byte 26, name from byte 30). */
+function zipFirstEntryName(bytes: Uint8Array): string {
+  if (bytes.length < 30 || ascii(bytes, 0, 4) !== "PK\x03\x04") return "";
+  const length = bytes[26] | (bytes[27] << 8);
+  return ascii(bytes, 30, Math.min(length, 256, Math.max(0, bytes.length - 30)));
+}
+
 /** Classifies the ACTUAL uploaded bytes by their real file signature.
  * Fails closed: anything unrecognised is rejected, never defaulted through. */
 /** A file named .pdf whose contents are not a PDF. */
@@ -165,8 +172,12 @@ export function sniffFileFormat(bytes: Uint8Array): FormatSniff {
     if (zipContains(bytes, "word/document.xml")) return { ok: true, format: "docx" };
     // A spreadsheet, a slide deck or an OpenDocument file is a zip inside, but the household uploaded a document, not
     // an archive: "upload the documents inside it" told them nothing they could do.
-    const kind = zipContains(bytes, "xl/workbook.") ? "excel" : zipContains(bytes, "ppt/presentation.xml") ? "powerpoint"
-      : zipContains(bytes, "application/vnd.oasis.opendocument") ? "opendocument" : null;
+    // Only when the zip's own first entry is one of that kind's parts: a "download all" archive that holds a
+    // spreadsheet among other files shows the spreadsheet's inner names too, and is still an archive (Critic 2).
+    const first = zipFirstEntryName(bytes);
+    const office = /^(?:\[Content_Types\]\.xml$|_rels\/|docProps\/|customXml\/|xl\/|ppt\/)/.test(first);
+    const kind = office && zipContains(bytes, "xl/workbook.") ? "excel" : office && zipContains(bytes, "ppt/presentation.xml") ? "powerpoint"
+      : first === "mimetype" && zipContains(bytes, "application/vnd.oasis.opendocument") ? "opendocument" : null;
     if (kind) return { ok: false, reasonCode: "UNSUPPORTED_FORMAT", message: OTHER_KIND_MESSAGES[kind] };
     return {
       ok: false,
