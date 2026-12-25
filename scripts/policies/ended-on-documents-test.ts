@@ -11,7 +11,7 @@ let passed = 0; const failures: string[] = [];
 async function test(name: string, fn: () => void | Promise<void>) {
   try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); }
 }
-const printed = (o: Partial<{ matured: boolean; cancelled: boolean; surrendered: boolean }>, documentId = "letter") => ({ sentences: [], matured: false, ...o, documentId });
+const printed = (o: Partial<{ matured: boolean; cancelled: boolean; surrendered: boolean; lapsed: boolean }>, documentId = "letter") => ({ sentences: [], matured: false, ...o, documentId });
 
 async function main() {
   await test("each kind is named as printed; a surrender is never 'cancelled'", () => {
@@ -20,8 +20,10 @@ async function main() {
       { state: "ended", documentIds: ["s2"], endedPrinted: printed({ cancelled: true }, "l2") },
       { state: "ended", documentIds: ["s3"], endedPrinted: printed({ matured: true }, "l3") },
       { state: "ended", documentIds: ["s4"], endedPrinted: printed({}, "l4") },
+      // A lapse is stored as a cancellation too: it said "was cancelled" of a policy that may be reinstated (TE2 round 155 #1).
+      { state: "ended", documentIds: ["s5"], endedPrinted: printed({ cancelled: true, lapsed: true }, "l5") },
     ]);
-    assert.deepEqual([...kinds], [["s1", "surrendered"], ["s2", "cancelled"], ["s3", "matured"], ["s4", "ended"]]);
+    assert.deepEqual([...kinds], [["s1", "surrendered"], ["s2", "cancelled"], ["s3", "matured"], ["s4", "ended"], ["s5", "lapsed"]]);
   });
   await test("the page that says it is not marked; a policy the household said was not renewed, or one in force, is not marked", () => {
     assert.equal(endedDocumentKinds([{ state: "ended", documentIds: ["letter"], endedPrinted: printed({ cancelled: true }) }]).size, 0);
@@ -30,6 +32,7 @@ async function main() {
   await test("the card's words", () => {
     assert.equal(endedCardLine("surrendered"), "The insurer’s letter says this policy was surrendered.");
     assert.equal(endedCardLine("cancelled"), "The insurer’s letter says this policy was cancelled.");
+    assert.equal(endedCardLine("lapsed"), "The insurer’s letter says this policy has lapsed.");
     assert.equal(endedCardLine("matured"), "The insurer’s letter says this policy has matured.");
     assert.equal(endedCardLine("ended"), "The insurer’s letter says this policy has ended.");
   });

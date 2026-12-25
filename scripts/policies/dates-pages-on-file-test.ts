@@ -1,5 +1,5 @@
 /** Home's Policy dates: a policy printing no end date whose one document stops short of its own printed "Page x of N" says
- * which pages are on file ("End date not on page 1 of 3"), never "End date not printed" (TE2 round 93 #5).
+ * which pages are on file ("Only page 1 of 3 on file"), never "End date not printed" (TE2 round 93 #5).
  * Runs the real loadPolicyDates against a real, disposable PostgreSQL for a made-up household:
  *   - page 1 of 3 on file -> pagesOnFile { have [1], total 3 };
  *   - all pages of 2 on file, or no page count printed -> no pagesOnFile ("End date not printed" as before);
@@ -11,9 +11,9 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pagesOnFileChip } from "@/components/home-policy-dates";
 
-assert.equal(pagesOnFileChip({ have: [1], total: 3 }), "End date not on page 1 of 3");
-assert.equal(pagesOnFileChip({ have: [1, 2], total: 4 }), "End date not on pages 1 and 2 of 4");
-assert.equal(pagesOnFileChip({ have: [1, 2, 4], total: 5 }), "End date not on pages 1, 2 and 4 of 5");
+assert.equal(pagesOnFileChip({ have: [1], total: 3 }), "Only page 1 of 3 on file");
+assert.equal(pagesOnFileChip({ have: [1, 2], total: 4 }), "Only pages 1 and 2 of 4 on file");
+assert.equal(pagesOnFileChip({ have: [1, 2, 4], total: 5 }), "Only pages 1, 2 and 4 of 5 on file");
 const component = readFileSync("components/home-policy-dates.tsx", "utf8");
 assert.match(component, /const noDate = \(p: PolicyDate\) => p\.state === "no_date" && !p\.lifeTerm && !p\.renewsYearly && !p\.lapsed && !p\.pagesOnFile;/);
 assert.match(component, /if \(p\.state === "no_date" && p\.pagesOnFile\) return <span className="home-date-chip unresolved" data-testid="home-date-pages-on-file">\{pagesOnFileChip\(p\.pagesOnFile\)\}<\/span>;/);
