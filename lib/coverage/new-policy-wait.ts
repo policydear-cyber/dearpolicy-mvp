@@ -11,7 +11,7 @@ import { dayOf } from "@/lib/policies/policy-dates";
  * whole one in a closed shape, name what the wait is for, and be the only thing the document says about a waiting period. */
 
 /** PostgreSQL patterns (~*) on policy_pages.text. */
-export const WAIT_SQL = String.raw`\mwaiting[[:space:]-]+period|\mwaived\M|\mfirst[[:space:]]+[0-9]{1,3}[[:space:]]+(days|months)\M|\m(not?|only)\M[^.]{0,100}\m(before|until)[[:space:]]+[0-9]`;
+export const WAIT_SQL = String.raw`\mwaiting[[:space:]-]+period|\mwaived\M|\mfirst[[:space:]]+[0-9]{1,3}[[:space:]]+(days|months)\M|\m(not?|only)\M[^.]{0,100}\m(before|until)[[:space:]]+[0-9]|\mwithin[[:space:]]+[0-9]{1,3}[[:space:]]+(days|months)[[:space:]]+(of|from|after)|\mcover(age)?[[:space:]]+for[^.]{0,60}\m(start|begin)`;
 export const DATING_ROLES = ["personal_schedule", "schedule", "certificate"];
 
 const DATE = String.raw`(?:\d{1,2}(?:st|nd|rd|th)?[ /.-](?:\d{1,2}|[A-Za-z]{3,9}\.?)[ /.-]\d{4}|\d{4}-\d{2}-\d{2})`;
@@ -85,12 +85,16 @@ export function newPolicyWait(text: string, start: number | null): NewPolicyWait
  * days run from the policy's start only when it is plainly not a stay's or a claim's first days, so a fortnight at least. */
 const WHAT = String.raw`(?:an?\s+|any\s+|all\s+)?([a-z][a-z ,/&-]{2,60}?)`;
 const FOUND = String.raw`(?:\s+(?:that\s+(?:is|are)\s+|which\s+(?:is|are)\s+)?(?:found|diagnosed|first\s+diagnosed|that\s+(?:starts?|begins?)))?`;
-const NONE = String.raw`(?:no\s+(?:benefits?|claims?)\s+(?:is|are|will\s+be)\s+(?:paid|payable)|we\s+(?:do|will)\s+not\s+(?:pay|cover)|you\s+are\s+not\s+covered|there\s+is\s+no\s+cover)`;
+const NONE = String.raw`(?:no\s+(?:benefits?|claims?)\s+(?:is|are|will\s+be)\s+(?:paid|payable)|we\s+(?:do|will)\s+not\s+(?:pay(?:\s+(?:an?|any)\s+(?:claims?|benefits?))?|cover)|you\s+are\s+not\s+covered|there\s+is\s+no\s+cover)`;
 const FIRST = String.raw`(?:in|during|within|for)\s+the\s+first\s+${LENGTH}(?:\s+(?:${START}|of\s+(?:the|this|your)\s+(?:policy|cover|plan)))?`;
+/** "diagnosed within 90 days of the start date": the start is named, so any length is the policy's first days. */
+const WITHIN_START = String.raw`(?:in|during|within)\s+${LENGTH}\s+${START}`;
 const SAID_AS_SENTENCE: { re: RegExp; dated: boolean; scope: number }[] = [
   { re: new RegExp(String.raw`^${NONE}\s+for\s+${WHAT}${FOUND}\s+(before|until)\s+(${DATE})$`, "i"), dated: true, scope: 1 },
   { re: new RegExp(String.raw`^${WHAT}\s+(?:is|are)\s+not\s+covered\s+(before|until)\s+(${DATE})$`, "i"), dated: true, scope: 1 },
   { re: new RegExp(String.raw`^${NONE}\s+for\s+${WHAT}${FOUND}\s+${FIRST}$`, "i"), dated: false, scope: 1 },
+  { re: new RegExp(String.raw`^${NONE}\s+for\s+${WHAT}${FOUND}\s+${WITHIN_START}$`, "i"), dated: false, scope: 1 },
+  { re: new RegExp(String.raw`^cover(?:age)?\s+for\s+${WHAT}\s+(starts|begins|will\s+start|will\s+begin)\s+on\s+(${DATE})$`, "i"), dated: true, scope: 1 },
   { re: new RegExp(String.raw`^we\s+(?:do|will)\s+not\s+cover\s+${WHAT}${FOUND}\s+${FIRST}$`, "i"), dated: false, scope: 1 },
   { re: new RegExp(String.raw`^${WHAT}\s+(?:is|are)\s+not\s+covered\s+${FIRST}$`, "i"), dated: false, scope: 1 },
 ];
@@ -119,7 +123,7 @@ export function printedWaits(text: string, start: number | null): PrintedWait[] 
       if (!m) continue;
       const scope = m[s.scope].trim();
       if (SCOPE_VETO.test(scope)) break;
-      if (s.dated) { const day = cleanDate(m[3]); if (day != null) found = { said: flat, until: /^before$/i.test(m[2]) ? day - 1 : day, scope, sentence: true }; }
+      if (s.dated) { const day = cleanDate(m[3]); if (day != null) found = { said: flat, until: /^until$/i.test(m[2]) ? day : day - 1, scope, sentence: true }; }
       else if (Number(m[2]) >= (/^d/i.test(m[3]) ? 14 : 1)) found = { said: flat, until: after(Number(m[2]), m[3]), scope, sentence: true };
       break;
     }
