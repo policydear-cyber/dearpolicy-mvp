@@ -301,6 +301,51 @@ export function pageCurrency(pageText: string): string | null {
 /** The currency a table's own heading prints on a line of its own ("(S$)", "(SGD$)", "(SGD)") above the quoted figure, on
  * a page that otherwise passes the same tests as a declared page (Outpatient Medicare's "Local Emergency Outpatient
  * Treatment for Illness	100" under "Benefits Limits Per Visit ... (S$)"). Null when there is none above the figure. */
+/** Whether a row itself names a currency other than the one its page or table declares: "Overseas limit (RM)	5,000",
+ * "Overseas limit	5,000 baht", "Limit CAD	5,000", "Limit (local currency)	5,000" under "(S$)" or "Currency : SGD" (TE
+ * pr1370 P2: each was shown as S$5,000). Such a row's plain figure never takes the declared currency: what the row names
+ * wins, and where the figure does not carry it as a sign the chat can read, the amount is left out, not converted.
+ * The declared currency's own names and signs are set aside first ("Limit (S$)", "in Singapore dollars"). A code counts in
+ * capitals only, from the currency list; a name from the closed lists, or any currency's name straight after a figure
+ * ("5,000 dong"); "pounds" only as a unit (in brackets, after "in" or after a figure), so a street in a cover's name is
+ * not a currency. A letter sign ("NT$") is read by OTHER_WORDS. */
+const ROW_CURRENCY_SIGN = /(?<![A-Za-z])(?:RM|Rp)(?![A-Za-z-])/;
+const ROW_CURRENCY_WORD = /\b(?:sterling|rupiah|baht|ringgit|renminbi|yuan|yen|rupees?|pesos?|euros?|francs?|dirhams?|riyals?)\b|\((?:[^()]*\s)?pounds?\)|\bin\s+pounds?\b|(?:\bin\s+(?:the\s+|a\s+|an\s+)?|\(\s*)(?:local|foreign|other|another|different|home|original|respective|overseas)\s+currenc|\bcurrenc(?:y|ies)\s+of\b(?!\s+(?:the|this|your)\s+(?:policy|plan|contract|certificate|schedule)\b)/i;
+/** A currency code, or a currency's name that is also a word or a family name, counts only where it stands as the row's
+ * unit: in the amount's cell or beside the figure, after "in", or alone in a bracket that does not abbreviate the words
+ * before it. "Coronary artery disease (CAD)", "Congestive heart failure (CHF) benefit", "CAD benefit", "Room (RM) and
+ * board", "Yen Ling Clinic" and "Top dollar plan" are names of covers: 27 of 60 plain S$ rows were left out (Test
+ * engineer, PR 1406). */
+const UNIT_ONLY = new RegExp(String.raw`(?<![A-Za-z])(?:${OTHER_CODES}|RM|Rp)(?![A-Za-z-])|\b(?:[Ww]on|[Yy]en|[Yy]uan|[Ff]rancs?|[Ss]terling|[Dd]ollar)\b`, "g");
+function unitPlaced(t: string, at: number, token: string): boolean {
+  const before = t.slice(0, at), after = t.slice(at + token.length);
+  // Past the label's own cell, or after a figure, it is with the amount ("500 per week, RM"); so is one straight before a figure.
+  if (before.includes("\t") || /\d/.test(before) || /^[ \t\u00a0]*\(?\d/.test(after)) return true;
+  if (/\bin[ \u00a0]+(?:[A-Za-z]+[ \u00a0]+){0,2}$/i.test(before)) return true;
+  const open = /\([ \u00a0]*(?:in[ \u00a0]+)?(?:[A-Za-z]+[ \u00a0]+){0,2}$/i.exec(before);
+  if (!open || !/^[ \u00a0]*\)/.test(after)) return false;
+  // "(CAD)" after "Coronary artery disease" and "(RM)" after "Room" abbreviate the words before them.
+  const words = before.slice(0, open.index).split(/[^A-Za-z]+/).filter(Boolean), letters = token.toUpperCase();
+  const initials = words.slice(-letters.length).map((w) => w[0].toUpperCase()).join("");
+  const last = (words[words.length - 1] ?? "").toUpperCase();
+  let i = 0;
+  for (const ch of last) if (ch === letters[i]) i++;
+  return !(open[0].trim() === "(" && (initials === letters || (last[0] === letters[0] && i === letters.length)));
+}
+function rowNamesOtherCurrency(row: string, declared: string | null): boolean {
+  const own = CURRENCY_NAMES.find(([code]) => code === declared);
+  const named = own ? row.replace(new RegExp(`${own[1]}${own[2] ? `|${own[2]}` : ""}`, "gi"), " ") : row;
+  // "Loss of money (including foreign currency)" names what is lost, not what the limit is printed in: a foreign
+  // currency counts only as the row's unit ("in foreign currency", "(local currency)"), which ROW_CURRENCY_WORD reads.
+  const t = named.replace(/\bforeign\s+currenc(?:y|ies)\b/gi, (m, at: number, all: string) => (/(?:\bin\s+(?:the\s+|a\s+|an\s+)?|\(\s*)$/i.test(all.slice(0, at)) ? m : " "))
+    .replace(UNIT_ONLY, (m, at: number, all: string) => (unitPlaced(all, at, m) ? m : " ".repeat(m.length)));
+  return OTHER_CODE.test(t) || OTHER_WORDS.test(withoutPlainDollarWording(t)) || ROW_CURRENCY_SIGN.test(t) || ROW_CURRENCY_WORD.test(t)
+    || [...t.matchAll(WHOLE), ...t.matchAll(AMOUNT_SHAPED)].some((m) => CURRENCY_NAME_AFTER.test(t.slice(m.index! + m[0].length)));
+}
+/** The count and money words of the count-label rule (R59-6), and a bracket that holds only a unit. */
+const COUNT_LABEL_WORD = /\b(?:units?|rates?|age|ages|years?|points?|factors?|percent(?:age)?|days?|months?|weeks?|times|ratio|count|number|no\.?|plans?|co-?insurance|sessions?|visits?|claims|stays?|admissions?|nights?|period|term|survival|waiting)\b/gi;
+const MONEY_LABEL_WORD = /\b(?:premium|instalment|benefit|sum|amount|fee|cost|charge|payable|assured|insured|co-?payment|deductible|excess)\b/gi;
+const UNIT_BRACKET = /\(\s*(?:in\s+|no\.?\s+of\s+|number\s+of\s+)?(?:days?|weeks?|months?|mths?|years?|yrs?|nights?|visits?|units?|%|percent(?:age)?|times|sessions?|points?)\s*\)/i;
 function tableCurrency(pageText: string, offset: number): string | null {
   return moneyTable(pageText, offset) ? pageCurrency(`${pageText}\nCurrency\t: SGD`) : null;
 }
@@ -475,7 +520,7 @@ type Base = { found: Found; cover: string; asOf: string | null };
 type Stay = { value: number; text: string; currencyResolved: boolean; stay: number; payable: number; rule: string; working: string; yearly: boolean };
 type Bill = { text: string; currencyResolved: boolean; bill: string; within: boolean };
 type Count = { value: number; text: string; currencyResolved: boolean; count: number; payable: number; most: number | null; unit: string; rule: string };
-type Checked = { s: ModelStatement; found: Found | null; amount: { value: number; text: string; currencyResolved: boolean; illustration: boolean; fromSettings?: boolean } | null; person: string | null; note: string | null; base?: Base | null; conditions?: string[]; stay?: Stay | null; /** The stay was given in nights, and this daily card could be worked out for a stay given in days. */ nights?: number | null; count?: Count | null; bill?: Bill | null; billed?: Billed | null; uncovered?: string | null; whole?: string | null;
+type Checked = { s: ModelStatement; found: Found | null; amount: { value: number; text: string; currencyResolved: boolean; illustration: boolean; fromSettings?: boolean } | null; person: string | null; note: string | null; base?: Base | null; conditions?: string[]; stay?: Stay | null; /** The stay was given in nights, and this daily card could be worked out for a stay given in days. */ nights?: number | null; weeks?: number | null; count?: Count | null; bill?: Bill | null; billed?: Billed | null; uncovered?: string | null; whole?: string | null;
   /** A point about one file, or one person's files, stated from the library's record (libraryFact, libraryList). */
   libraryDoc?: number; libraryPerson?: string;
   /** The library's count of files (libraryCount). */
@@ -1887,11 +1932,14 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
     // over a table matter only where nothing else on the page settles the currency.
     const said = signTable || pageCurrency(pageText) ? null : saidCurrencyTable(pageText, found.offset);
     const table = signTable ?? said?.code ?? null;
-    const declared = pageCurrency(pageText) ?? table;
+    const pageDeclared = pageCurrency(pageText) ?? table;
     const columns = signTable ? moneyTable(pageText, found.offset)!.plans : said?.plans ?? 0;
     const signed = figures[0]?.currency;
     // Under a table's own currency heading, a whole figure alone in a value cell ("...for Illness	100") is an amount too.
     const rows = pageText.slice(rowLine(pageText, found.offset).start).split("\n").slice(0, found.excerpt.split("\n").length).join("\n");
+    // A row that names another currency itself never takes the page's or the table's: with no currency of its own that
+    // the chat can read, its figure is left out, never shown in the declared one.
+    const declared = pageDeclared && rowNamesOtherCurrency(rows, pageDeclared) ? null : pageDeclared;
     // A row prices its figure only when it prints one, or one under each plan column: "Physiotherapy	80	12" under "Limit
     // Per Visit / Max visits" holds a count beside the limit, and no cell of it is read as money (R72-1).
     // A plan column may print that the plan has no such cover ("Not applicable", "Nil", "-"): the row still holds one cell
@@ -1956,7 +2004,20 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
     const ownLabel = figureCell && PERIOD_CELL.test(figureCell.trim()) ? rowText.split("\t")[0] : label;
     const counted = ownLabel.replace(/\bper\s+(?:policy\s+)?(?:year|visit|annum|day|night|week|month|stay)\b/gi, " ").replace(/\b(?:term|plans?)\b/gi, " ");
     if (TERM_OR_PLAN_CELL.test(ownCell) || (TERM_OR_PLAN_BEFORE.test(label) && /^\d{1,4}(?:\.0+)?$/.test(at?.[1] ?? at?.[0] ?? ""))) return { ok: false, why: "the figure's row names a count or a rate, not money" };
-    if (/\b(?:units?|rates?|age|ages|years?|points?|factors?|percent(?:age)?|days?|months?|weeks?|times|ratio|count|number|no\.?|plans?|co-?insurance|sessions?|visits?|claims|stays?|admissions?|nights?|period|term|survival|waiting)\b/i.test(counted) && !/\b(?:premium|instalment|benefit|sum|amount|fee|cost|charge|payable|assured|insured|co-?payment|deductible|excess)\b/i.test(counted)) return { ok: false, why: "the figure's row names a count or a rate, not money" };
+    // A money word in a label makes its figure money only where the label's own head ends at it: "Hospital benefit days
+    // 90", "Benefit rate 3.50", "Income benefit period (months) 24" and "Daily hospital income - days payable 60" name a
+    // count or a rate, and each was shown as S$ under a table's own "(S$)" line (Test engineer, PR 1391 B1 parity note).
+    // The head is the label before any comma, bracket, dash or "at/until/for/per ..." ("Death benefit up to age 75" and
+    // "Premium for the period ..." are sums); a bracket that holds only a unit ("(months)") and "days payable" are counts.
+    const labelCell = rowText.includes("\t") ? rowText.split("\t")[0] : ownCell;
+    // "Total premium this year", "Premium year 1", "Benefit during waiting period" and "Juvenile benefit below age 5" say
+    // when or for whom a sum applies: those words are set aside (Test engineer, PR 1406: each was newly hidden).
+    const head = saidHead(labelCell).replace(/\b(?:term|plans?)\b/gi, " ")
+      .replace(/\b(?:this|each|every|policy|first|last|current|next)\s+year\b|\byear\s+\d+\b|\bduring\s+(?:the\s+)?(?:[a-z]+\s+)?period\b|\b(?:below|above|under|over|from|to|after|before)\s+age\s+\d+\b/gi, " ");
+    const lastAt = (re: RegExp, text: string) => Math.max(-1, ...[...text.matchAll(re)].map((m) => m.index!));
+    const headCount = lastAt(COUNT_LABEL_WORD, head), headMoney = lastAt(MONEY_LABEL_WORD, head);
+    if ((headCount >= 0 && headMoney >= 0 && headCount > headMoney) || UNIT_BRACKET.test(labelCell) || /\b(?:days?|weeks?|months?|years?|nights?|visits?)\s+payable\b/i.test(labelCell)) return { ok: false, why: "the figure's row names a count or a rate, not money" };
+    if (new RegExp(COUNT_LABEL_WORD.source, "i").test(counted) && !new RegExp(MONEY_LABEL_WORD.source, "i").test(counted)) return { ok: false, why: "the figure's row names a count or a rate, not money" };
     // With no currency anywhere, nothing else says the figure is money: a row that names a count, a rate, an age or a term
     // gives no amount, whatever else it names ("Benefit Age  99", "Premium Term (Years)  20"), Critic #460.
     if (!declared && /\b(?:units?|rates?|ages?|years?|yrs?|points?|factors?|percent(?:age)?|days?|months?|weeks?|times|ratio|count|number|sessions?|visits?|claims|stays?|admissions?|nights?|co-?insurance|(?:premium|policy|benefit|cover(?:age)?|payment)\s+(?:term|period))\b|\bno\.(?!\w)/i.test(label)) return { ok: false, why: "the figure's row names a count or a rate, not money" };
@@ -2058,28 +2119,134 @@ export function capIntroduces(excerpt: string, at: number, benefit: string | nul
  * other day rule ("less than", "minimum", "at least", "per admission", intensive care), R59-2. The stay must be one the household described as a stay ("in hospital 12 days",
  * "a 12-day stay"), R59-3. Anything less shows the daily benefit as printed. */
 const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fourteen: 14, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60 };
-const STAY_WORDS = String.raw`(?:in\s+(?:the\s+)?hospital|hospitali[sz]ed|admitted|warded|stayed|stay(?:ing)?\s+in\s+(?:the\s+)?hospital)`;
+const WARD_CLASS = String.raw`(?:[A-C][12]?\+?|class\s+[A-C][12]?|\d-bedded)`;
+const STAY_WORDS = String.raw`(?:in\s+(?:the\s+)?hospital|hospitali[sz]ed|admitted|warded|stayed|in-?patient|stay(?:ing)?\s+in\s+(?:the\s+)?hospital)`;
 // "Stayed in hospital there 4 days", "hospital cash ... for 25 days" (overnight run 23 Oct, N258, N145): a few words may
 // stand between the stay and its length.
 // "Admitted 10 days after the accident", "hospitalised 3 days ago" say when, not how long (Critic R169-4).
 // "Hospitalised for 12 days after the fall" is a length: "for" says so (TE pr113 S10). "Admitted within 30 days of the trip"
 // is not: the few words between never hold a word that says when (TE pr113 S5).
 const NOT_LENGTH = String.raw`(?!\s+(?:ago|after|before|later|earlier|prior|since|from|into|of)\b)`;
-const FILLER = String.raw`(?:\s+(?!(?:for|about|around|within|after|before|by|until|of|ago|since)\b)[a-z]+){0,3}?`;
-const stayPatterns = (n: string) => [new RegExp(String.raw`\b${STAY_WORDS}\b${FILLER}(?:\s+(?:for|about|around)\s+${n}\s*days?\b(?!\s+ago\b)|\s+${n}\s*days?\b${NOT_LENGTH})`, "gi"),
-  new RegExp(String.raw`\b${n}[\s-]*days?\s+(?:in\s+(?:the\s+)?hospital|hospital\s+stay|stay)\b`, "gi"), new RegExp(String.raw`\b${n}-day\s+(?:hospital\s+)?stay\b`, "gi"),
+// The words between never start a second clause ("warded and took leave for 5 days", "admitted then rested at home for
+// 5 days": Test engineer, PR 1406 B2), so no "and", "then", "but" or a new subject.
+const FILLER = String.raw`(?:\s+for\s+(?:observation|monitoring|tests|treatment|surgery|an?\s+operation))?(?:\s+(?!(?:for|about|around|within|after|before|by|until|of|ago|since|and|then|but|or|while|when|so|because|he|she|they|we|i|home)\b)[a-z][a-z0-9+&-]*){0,4}?`;
+const stayPatterns = (n: string) => [new RegExp(String.raw`\b${STAY_WORDS}\b${FILLER}(?:(?:\s+for|(?<!\bin)\s+(?:about|around))\s+${n}\s*days?\b(?!\s+(?:ago|later|time)\b|['’]\s*time\b)|(?<!\bin)\s+${n}\s*days?\b${NOT_LENGTH})`, "gi"),
+  new RegExp(String.raw`\b${n}[\s-]*days?\s+(?:in\s+(?:the\s+)?hospital|hospital\s+stay|stay|in\s+(?:the\s+|a\s+|an\s+)?(?:(?:hospital|private|general|${WARD_CLASS})\s+)?ward|as\s+an?\s+in-?patient|warded|hospitali[sz]ed)\b`, "gi"), new RegExp(String.raw`\b${n}-day\s+(?:hospital\s+)?stay\b`, "gi"),
+  // "My stay was 5 days", "my hospitalisation lasted 5 days", "a hospital stay of 5 days", "discharged after 5 days"
+  // (chat loop probe, 24 Dec: each gave the rate alone).
+  // "Confinement" alone is the weeks at home after a birth, and "our stay", "his stay" are not the asker's own (Test
+  // engineer, PR 1406 B3).
+  new RegExp(String.raw`(?<!\b(?:our|his|her|their|your)\s+(?:(?:hospital|in-?patient)\s+)?)\b(?:(?:(?:hospital|in-?patient)\s+)?(?:stay|hospitali[sz]ation|admission)|(?:hospital|in-?patient)\s+confinement)\s+(?:was|is|lasted|took|will\s+be|would\s+be|of)\s+(?:for\s+)?(?:about\s+|around\s+)?${n}[\s-]*days?\b(?!\s+ago\b)`, "gi"),
+  new RegExp(String.raw`\bdischarged\s+after\s+${n}[\s-]*days?\b`, "gi"),
   new RegExp(String.raw`\bhospital\s+cash\b[^.?!]{0,40}?\bfor\s+(?:a\s+)?${n}[\s-]*days?\b`, "gi")];
+/** Whether a length of stay the patterns found is a stay in hospital. "In hospital for 5 days", "admitted for 5 days" and
+ * "a 5-day hospital stay" say so themselves (a plan's name, "hospital cash", is not the stay's own word). A bare "stayed 5
+ * days" or "a 5-day stay" is a hospital stay unless its sentence says another place or a trip for the stay: "My trip was
+ * a 5-day stay in Bali. What does my hospital cash pay per day?", "I stayed home for 5 days with flu" and "My mother
+ * stayed 5 days with us" were each worked out as a 5-day hospital stay (chat loop probe, 24 Dec). */
+const HOSPITAL_SAID = /\b(?:hospitals?|hospitali[sz]\w*|warded|wards?|admitted|admission|discharged|in-?patient)\b/i;
+const HOSPITAL_PRODUCT = /\bhospital(?:i[sz]ation)?\s+(?:cash|income|allowance|benefits?|plans?|cover|insurance|polic(?:y|ies)|riders?)\b/gi;
+// Where a stay in hospital may be said to be: "stayed in ICU", "in a private room", "at the medical centre" (Critic, PR 1406).
+const CARE_PLACE = String.raw`(?:the\s+|a\s+|an\s+)?(?:(?:private|general|single|shared|isolation|normal|${WARD_CLASS})\s+)?(?:hospital|wards?|ICU|HDU|rooms?|A&E|medical\s+cent(?:re|er)|clinic|intensive\s+care|high\s+dependency)\b`;
+// "Stayed 5 days with pneumonia" says why, not where: "with" is a place only before people ("with us", "with my sister").
+const WITH_ILLNESS = String.raw`with\s+(?:a\s+|an\s+|the\s+|bad\s+|severe\s+|high\s+|acute\s+)*(?:pneumonia|dengue|fever|flu|influenza|covid|infections?|chest|stomach|abdominal|pains?|complications?|food\s+poisoning|asthma|bronchitis|appendicitis|gastro\w*|kidney|heart|stroke|cancer|injur\w+|fractures?|burns?|sepsis|diarrh\w+|vomiting|bleeding|concussion)\b`;
+const STAY_ELSEWHERE = new RegExp(String.raw`\bstay(?:ed|ing|s)?\s+(?:home\b|(?:at|with|in|on|near|over)\s+(?!${CARE_PLACE}))`, "i");
+const PLACE_AFTER = new RegExp(String.raw`^\s+(?!${WITH_ILLNESS})(?:at|with|in|on|near|over)\s+(?!${CARE_PLACE}|total\b|all\b)`, "i");
+/** "Stayed at Mount Alvernia for 5 days", "5 days at Gleneagles": a name after "at" may be the hospital's, so it is another
+ * place only with a trip word in the sentence; "in Bali" and "with us" are places as they stand. */
+const namedAfterAt = (text: string, m: RegExpExecArray) => /\bat\s+$/i.test(m[0]) && /^[A-Z]/.test(text.slice(m.index + m[0].length));
+/** Whether a message says a hospital in its own words (a plan's name, "hospital cash", is not one). */
+/** Whether the stay's own part of its sentence (up to a comma) says a hospital in its own words (a plan's name, "hospital
+ * cash", is not one), and not as the place left behind: "I was discharged and then stayed at Shangri-La for 5 days", "I
+ * left hospital and stayed at Marina Bay Sands", "ICU nurse here, stayed in a shared room 5 days" say none (Test engineer,
+ * PR 1406 retest 2). */
+const hospitalWordIn = (q: string, at: number) => {
+  const sentence = sentenceAt(q, at), from = Math.max(0, sentence.before.lastIndexOf(",") + 1), rest = sentence.text.slice(sentence.before.length), end = rest.indexOf(",");
+  const part = (sentence.before.slice(from) + (end < 0 ? rest : rest.slice(0, end))).replace(HOSPITAL_PRODUCT, " ");
+  // The words must say the asker was in it ("I was warded", "I got admitted", "I am in hospital"), or the name be a
+  // hospital's own ("at Raffles Medical Centre"). "I work at the hospital and stayed at Sentosa", "The hospital was full so
+  // I stayed at Raffles", "My wife was admitted so I stayed at Marina Bay Sands" (a carer's stay) and "I was not admitted
+  // but stayed at ..." say neither (Test engineer, PR 1406 retest 3).
+  const mine = /\bI\s+(?:was|am|got|have\s+been|had\s+been|had\s+to\s+be|will\s+be|would\s+be)\s+(?:hospitali[sz]ed|warded|admitted|an?\s+in-?patient|in\s+(?:the\s+|a\s+)?(?:hospital|ICU|HDU|ward))\b/i.test(part);
+  return (mine || /\bat\s+(?:[A-Z][\w'’-]*\s+){1,4}(?:Hospital|Medical\s+Cent(?:re|er))\b/.test(part)) && !/\b(?:left|leaving|leave|discharged?|out\s+of|after|then|before)\b/i.test(part);
+};
+const ROOM_SAID = /\b(?:in|at)\s+(?:the\s+|a\s+|an\s+)?(?:[a-z0-9+-]+\s+)?rooms?\b/i;
+/** `strict` is for a length the model did not give: with nothing but the household's words to go by, a name after "at"
+ * ("I stayed at Marina Bay Sands for 5 days") or a room is in hospital only where the message says a hospital itself
+ * (Test engineer, PR 1406 retest). */
+const elsewhere = (q: string, at: number, strict = false) => {
+  const sentence = sentenceAt(q, at).text, m = STAY_ELSEWHERE.exec(sentence), said = !strict || hospitalWordIn(q, at);
+  return TRIP_SAID.test(sentence) || (!!m && !(said && namedAfterAt(sentence, m))) || (!said && ROOM_SAID.test(sentence));
+};
+const TRIP_SAID = /\b(?:trips?|holidays?|vacations?|hotels?|resorts?|cruises?|tours?|(?<!(?:doctor(?:['’]s)?|GP|clinic|hospital|specialist|follow-?up)\s)visit(?:s|ed|ing)?(?!\s+(?:to\s+)?(?:the\s+|a\s+|my\s+)?(?:doctor|GP|clinic|hospital|A&E|specialist|polyclinic))|quarantine|chalets?|villas?|airbnb)\b/i;
+/** The sentence of a message that holds a position, and the part of it before that position. */
+function sentenceAt(q: string, at: number): { text: string; before: string } {
+  const from = Math.max(0, ...[...q.slice(0, at).matchAll(/[.?!]\s+|\n/g)].map((m) => m.index! + m[0].length));
+  const end = q.slice(at).search(/[.?!](?:\s|$)|\n/);
+  return { text: q.slice(from, end < 0 ? q.length : at + end), before: q.slice(from, at) };
+}
+/** "It was not 5 days in hospital, it was 5 nights", "5 nights, not 5 days": a length said after "not" is the one the
+ * household takes back, never the stay's (Test engineer, PR 1391 nights MED). */
+const negated = (q: string, at: number) => /(?:\bnot|n['’]t|\bnever)(?:\s+(?:in|at|for|about|around|even|quite|really|actually|the|a|hospital|ward|admitted|warded|hospitali[sz]ed|been|there))*\s+$/i.test(q.slice(0, at));
+/** "Less than 5 days", "almost 5 days", "not more than 5 days": no length is given (Test engineer, PR 1406). */
+const hedged = (q: string, m: RegExpMatchArray) => {
+  const v = m[1] ?? m[2] ?? "";
+  const at = m.index! + Math.max(0, m[0].search(new RegExp(String.raw`\b${v}(?![a-z\d])`, "i")));
+  return /\b(?:(?:less|more|fewer)\s+than|almost|nearly|under|over|at\s+least|at\s+most|up\s+to|max(?:imum)?(?:\s+of)?)\s+$/i.test(q.slice(0, at)) || negated(q, at);
+};
+function hospitalStay(q: string, m: RegExpMatchArray, strict = false): boolean {
+  if (negated(q, m.index!) || hedged(q, m)) return false;
+  if (HOSPITAL_SAID.test(m[0].replace(HOSPITAL_PRODUCT, " "))) return true;
+  // "My stay was 5 days in Bali": a place said straight after the length is where the stay was.
+  const rest = q.slice(m.index! + m[0].length), after = PLACE_AFTER.exec(rest);
+  return !elsewhere(q, m.index!, strict) && !(after && !((!strict || hospitalWordIn(q, m.index!)) && namedAfterAt(rest, after)));
+}
+/** Whether every place the conversation's latest stay of this length is said gives it as another person's than the
+ * card's: "My son was in hospital for 5 days. What is my hospital cash?" is the son's stay, never worked out on the
+ * asker's own card. The person is the one named before the stay in its sentence, by a family word ("my son", "our
+ * helper") or by another member's name; the card's own name there, or a family word that fits the card's person as the
+ * household set them, keeps the stay. A stay with no person before it is the asker's or the turn's, as before. */
+const RELATIVE_SAID = /\b(?:my|our)\s+(?:(?:elder|younger|eldest|youngest|older|oldest|little|late|domestic|dear|first|second|third)\s+)?(son|daughter|child|kid|baby|boy|girl|wife|husband|spouse|partner|mother|mum|mom|mummy|father|dad|daddy|parent|brother|sister|sibling|helper|maid|friend|grand(?:mother|father|ma|pa|son|daughter|child)|aunt|uncle|cousin|niece|nephew|(?:mother|father|son|daughter|brother|sister)-in-law|boss|colleague|tenant)\b/gi;
+const RELATIVE_FITS: Record<string, RegExp> = { child: /^(?:son|daughter|child|kid|baby|boy|girl)$/i, son: /^(?:son|child|kid|baby|boy)$/i, daughter: /^(?:daughter|child|kid|baby|girl)$/i, spouse: /^(?:wife|husband|spouse|partner)$/i,
+  wife: /^(?:wife|spouse|partner)$/i, husband: /^(?:husband|spouse|partner)$/i, parent: /^(?:mother|mum|mom|mummy|father|dad|daddy|parent)$/i, mother: /^(?:mother|mum|mom|mummy|parent)$/i, father: /^(?:father|dad|daddy|parent)$/i,
+  sibling: /^(?:brother|sister|sibling)$/i, helper: /^(?:helper|maid)$/i };
+function stayOfAnother(asked: string[], days: number, person: string | null, household: Household): boolean {
+  const n = String.raw`(\d{1,3}|${Object.keys(NUMBER_WORDS).join("|")})`;
+  const value = (m: RegExpMatchArray) => { const v = m[1] ?? m[2]; return /^\d+$/.test(v) ? Number(v) : NUMBER_WORDS[v.toLowerCase()]; };
+  const first = (name: string) => name.trim().split(/\s+/)[0] ?? "";
+  const own = household.members.find((m) => m.name === person);
+  for (const q of asked) {
+    const said = stayPatterns(n).flatMap((re) => [...q.matchAll(re)]).filter((m) => hospitalStay(q, m) && value(m) === days);
+    if (!said.length) continue;
+    return said.every((m) => {
+      const { before } = sentenceAt(q, m.index!);
+      // The person named nearest before the stay is the one whose stay it is ("Mira was in hospital for 5 nights and Otto
+      // was in hospital for 5 days" gives Otto the days).
+      const last = (name: string) => Math.max(-1, ...[...before.matchAll(new RegExp(String.raw`\b${first(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\b`, "gi"))].map((x) => x.index!));
+      // "I gave birth to my daughter and stayed in hospital for 5 days", "in hospital with my newborn son": the relative is
+      // not the one who stayed.
+      const relatives = [...before.matchAll(RELATIVE_SAID)].filter((r) => !/\b(?:birth\s+to|delivered|with)\s+$/i.test(before.slice(0, r.index!)));
+      const fits = (r: string) => !!RELATIVE_FITS[(own?.relationship ?? "").toLowerCase()]?.test(r);
+      // "My husband drove me to hospital and I stayed 5 days", "My wife thinks I was in hospital for 5 days": "I" nearer
+      // the length than the relative keeps the stay.
+      const mine = Math.max(own && first(own.name) ? last(own.name) : -1, ...[...before.matchAll(/\bI\b/g)].map((x) => x.index!), ...relatives.filter((r) => fits(r[1])).map((r) => r.index!));
+      const theirs = Math.max(-1, ...household.members.filter((o) => o.name !== person && first(o.name)).map((o) => last(o.name)), ...relatives.filter((r) => !fits(r[1])).map((r) => r.index!));
+      return theirs > mine;
+    });
+  }
+  return false;
+}
 /** The one length of stay the household's latest message describing a stay gives, or null: what a daily card is worked out
  * for when the model gave none (overnight run 23 Oct, N145). */
 export function stayDaysSaid(asked: string[]): number | null {
   const n = String.raw`(\d{1,3}|${Object.keys(NUMBER_WORDS).join("|")})`;
   for (const q of asked) {
     const value = (m: RegExpMatchArray) => { const v = m[1] ?? m[2]; return /^\d+$/.test(v) ? Number(v) : NUMBER_WORDS[v.toLowerCase()]; };
-    const found = new Set(stayPatterns(n).flatMap((re) => [...q.matchAll(re)].map(value)));
+    const found = new Set(stayPatterns(n).flatMap((re) => [...q.matchAll(re)].filter((m) => hospitalStay(q, m, true)).map(value)));
     // "In ICU for 3 days and then in the general ward for 7 days", "2 days in ICU and 5 days in the ward": another length makes
     // the stay unclear (TE pr113 S3, R5). A claim window ("within 30 days") or a day said by when ("3 days ago") is not one.
     // Nor is "30 days to claim" or "a 90 days waiting period" (TE pr113 H1).
-    const other = [...q.matchAll(new RegExp(String.raw`(?<!\b(?:within|in)\s)\b${n}[\s-]*days?\b${NOT_LENGTH}(?!\s*(?:'s\s+)?(?:waiting|period|notice|to\s+(?:claim|notify|tell|inform)))`, "gi"))].map(value);
+    const other = [...q.matchAll(new RegExp(String.raw`(?<!\b(?:within|in)\s)\b${n}[\s-]*days?\b${NOT_LENGTH}(?!\s*(?:'s\s+)?(?:waiting|period|notice|to\s+(?:claim|notify|tell|inform)))`, "gi"))].filter((m) => !negated(q, m.index!)).map(value);
     if (found.size) return found.size === 1 && other.every((v) => found.has(v)) ? [...found][0] : null;
   }
   return null;
@@ -2094,18 +2261,55 @@ export function stayNightsSaid(asked: string[]): number | null {
   if (!/\bnights?\b/i.test(q) || stayDaysSaid([q]) != null) return null;
   return stayDaysSaid([nightsAsDays(q)]);
 }
+/** The same for a stay given in weeks ("hospitalised for a week", "two weeks in hospital"): a week in hospital may be six
+ * days or eight as the hospital counts them, so the days are asked for and nothing is worked out from the weeks. */
+const weeksAsDays = (q: string) => q.replace(/\b(?:a|one)\s+week\b/gi, "1 day").replace(/\bweek(s?)\b/gi, (_m, s: string) => `day${s}`);
+export function stayWeeksSaid(asked: string[]): number | null {
+  const q = asked[0] ?? "";
+  if (!/\bweeks?\b/i.test(q) || stayDaysSaid([q]) != null) return null;
+  return stayDaysSaid([weeksAsDays(q)]);
+}
+export const WEEKS_QUESTION = "How many days was the stay, as the hospital counts them? This benefit is paid by the day, and you gave weeks.";
 export const NIGHTS_QUESTION = "How many days was the stay, as the hospital counts them? This benefit is paid by the day, and you gave nights.";
+/** What may follow a bare count of days for it to be the stay's length ("6 days", "and if it was 50 days?", "3 days so
+ * far", "6 days in total", "6 days, not 4"): the end of its clause or a word about the stay. "5 days of leave" and "3 days
+ * MC" are days of something else (Test engineer, PR 1391 nights MED: each was worked out as a hospital stay). */
+const BARE_DAYS_END = String.raw`(?=\s*(?:$|[.,;:?!)]|(?:so\s+far|instead|in\s+total|total|altogether|in\s+all|this\s+time|then|now|only|or|and|not|rather|actually|though|in\s+(?:the\s+|a\s+|an\s+)?(?:[a-z0-9+]+\s+){0,2}(?:hospital|ward)|at\s+|after\s+(?:my|the|a|an)|stay|hospital|warded|admitted|hospitali[sz]ed|as\s+an?\s+in-?patient)\b))`;
+/** A bare count of days is the stay's length only where its clause says nothing else: "It was 6 days", "and if it was 50
+ * days?", "5 days at Gleneagles". "I was on MC for 5 days", "I rested 5 days" and "my flight was delayed 2 days" are days
+ * of something else, each worked out as the hospital stay once an earlier message spoke of one (Test engineer, PR 1406). */
+const BARE_CLAUSE_WORD = /^(?:it|was|is|were|be|been|would|will|if|and|what|about|for|only|just|actually|sorry|no|yes|oh|ok|okay|wait|make|that|the|stay|stayed|hospital|in|total|so|far|instead|then|now|or|not|rather|though|how|much|do|does|did|i|get|around|altogether|all|this|time|my|me|admitted|warded|hospitali[sz]ed|ward|a|an|as|in-?patient|ended|up|being|there|days?|but|to|extended|discharged|after|turned|out|more|another|pay|paid|plan|cash|claim|can|could|we|still|already|when|became|came|say|suppose|let['’]?s|lasted|took|longer|shorter|end|by|counted|counts|said|says|recorded|meant|mean|like|ago|last|weeks?|months?|yesterday|today|recently|earlier|nights?)$/i;
+function bareClause(q: string, m: RegExpMatchArray): boolean {
+  const at = m.index!;
+  const from = Math.max(0, ...[...q.slice(0, at).matchAll(/[.?!;,:\n]/g)].map((x) => x.index! + 1));
+  const end = q.slice(at).search(/[.?!;,:\n]/);
+  const clause = q.slice(from, end < 0 ? q.length : at + end)
+    .replace(/\b(?:in|at)\s+(?:the\s+|a\s+|an\s+)?(?:[A-Za-z0-9+]+\s+){0,2}(?:[Hh]ospital|ward|ICU|HDU)\b(?:\s+in\s+[A-Z][\w.]*)?/g, " ").replace(/\bat\s+(?:[A-Z][\w'’&-]*\s*){1,4}/g, " ")
+    .replace(/\bafter\s+(?:my|the|a|an)\s+(?:[a-z'’]+\s+){0,2}(?:visit|surgery|operation|fall|accident|procedure|delivery|birth|check-?up|appointment|consultation)\b/gi, " ");
+  return (clause.match(/[A-Za-z][A-Za-z'’-]*/g) ?? []).every((w) => BARE_CLAUSE_WORD.test(w) || NUMBER_WORDS[w.toLowerCase()] != null);
+}
 function stayDaysWritten(asked: string[], days: number): boolean {
   const n = String.raw`(\d{1,3}|${Object.keys(NUMBER_WORDS).join("|")})`;
   const res = stayPatterns(n);
   // Once the conversation is about a hospital stay, a later "and if it was 50 days?" or "3 days so far" gives its length
   // (stress run 23 Oct, S050, S088).
   // A turn that names a day rule ("claim within 30 days", "a 90 days waiting period") gives no bare count (TE T2).
-  const bare = asked.some((q) => new RegExp(String.raw`\b${STAY_WORDS}\b`, "i").test(q))
-    ? new RegExp(String.raw`\b${n}[\s-]*days?\b(?!\s*(?:'s\s+)?(?:waiting|period|ago|since|notice|of\s+(?:cover|the\s+policy)|to\s+(?:claim|notify|tell|inform)))`, "gi") : null;
+  const bare = asked.some((q) => [...q.matchAll(new RegExp(String.raw`\b${STAY_WORDS}\b`, "gi"))].some((m) => HOSPITAL_SAID.test(m[0]) || !elsewhere(q, m.index!)))
+    ? new RegExp(String.raw`\b${n}[\s-]*days?\b(?!\s*(?:'s\s+)?(?:waiting|period|ago|since|notice|of\s+(?:cover|the\s+policy)|to\s+(?:claim|notify|tell|inform)))${BARE_DAYS_END}`, "gi") : null;
   const ruleTurn = /\b(?:within|claim\w*|notif\w*|waiting|period|deadline|submit\w*)\b/i;
-  const said = (q: string, re: RegExp) => [...q.matchAll(re)].some((m) => { const v = m[1] ?? m[2]; return (/^\d+$/.test(v) ? Number(v) : NUMBER_WORDS[v.toLowerCase()]) === days; });
-  return asked.some((q) => res.some((re) => said(q, re)) || (bare != null && !ruleTurn.test(q) && said(q, bare)));
+  const lengths = (q: string, re: RegExp, stay: boolean) => [...q.matchAll(re)].filter((m) => (stay ? hospitalStay(q, m) : !elsewhere(q, m.index!) && !negated(q, m.index!) && !hedged(q, m) && bareClause(q, m))).map((m) => { const v = m[1] ?? m[2]; return /^\d+$/.test(v) ? Number(v) : NUMBER_WORDS[v.toLowerCase()]; });
+  // A bare number in reply to the days question ("6", "six", "about 6"), which is asked only after a message that gave
+  // the stay in nights or weeks: with the model's own length it is the stay's days.
+  const reply = new RegExp(String.raw`^\s*(?:about\s+|around\s+)?${n}\s*[.!]?\s*$`, "i").exec(asked[0] ?? "");
+  if (reply && (/^\d+$/.test(reply[1]) ? Number(reply[1]) : NUMBER_WORDS[reply[1].toLowerCase()]) === days && asked.length > 1 && (stayNightsSaid(asked.slice(1)) != null || stayWeeksSaid(asked.slice(1)) != null)) return true;
+  // The latest message that gives a length of stay is the one that counts: after "It was 6 days, not 4", the 4 days of
+  // an earlier message are no longer the stay, whatever length the model gives.
+  for (const q of asked) {
+    const given = [...res.flatMap((re) => lengths(q, re, true)), ...(bare != null && !ruleTurn.test(q) ? lengths(q, bare, false) : [])];
+    // Two lengths in one message ("hospitalised for 3 days then 5 days in a community hospital") leave the stay unclear.
+    if (given.length) return new Set(given).size === 1 && given.includes(days);
+  }
+  return false;
 }
 /** "An 8-day", "an 11-day", "an 18-day", otherwise "A 12-day" (TE T4). */
 const aDay = (n: number) => `${n === 11 || n === 18 || String(n).startsWith("8") ? "An" : "A"} ${n}`;
@@ -2641,7 +2845,7 @@ function stayPays(st: ModelStatement, found: Found, household: Household, amount
   // With none given, only the stay the latest message describes: never one from an earlier turn ("what's the daily amount
   // again" after "hospitalised for 15 days").
   const stay = st.perDay?.stayDays ?? stayDaysSaid(asked.slice(0, 1));
-  if (!stay || !Number.isInteger(stay) || stay < 1 || stay > 366 || !stayDaysWritten(asked, stay)) return null;
+  if (!stay || !Number.isInteger(stay) || stay < 1 || stay > 366 || !stayDaysWritten(asked, stay) || stayOfAnother(asked, stay, st.person ?? null, household)) return null;
   const page = household.documents[found.docIndex].pages.find((p) => p.page === found.page)!;
   const r = readStayRule(page.text, found.offset, found.excerpt, amount.value, household.members.map((m) => m.name), documentOwnWords(household.documents[found.docIndex]));
   if (!r) return null;
@@ -3889,7 +4093,9 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
       // be (its row prints every term a stay needs) is the household asked for the days.
       const nightsGiven = !stay && !r.amount.illustration ? stayNightsSaid(written) : null;
       const nights = nightsGiven && stayPays({ ...st, perDay: { stayDays: nightsGiven } }, at, household, r.amount, [nightsAsDays(written[0]), ...written.slice(1)]) ? nightsGiven : null;
-      checked.push({ s: st, found: at, amount: r.amount, person, note: null, base: r.base ?? null, whole, stay, nights, count: st.perDay || st.ofBill ? null : countPays(at, household, r.amount, written, st.conditions, st.rowConditions), bill: st.ofBill && !r.amount.illustration ? billAgainst(st, at, household, r.amount, written) : null });
+      const weeksGiven = !stay && !nights && !r.amount.illustration ? stayWeeksSaid(written) : null;
+      const weeks = weeksGiven && stayPays({ ...st, perDay: { stayDays: weeksGiven } }, at, household, r.amount, [weeksAsDays(written[0]), ...written.slice(1)]) ? weeksGiven : null;
+      checked.push({ s: st, found: at, amount: r.amount, person, note: null, base: r.base ?? null, whole, stay, nights, weeks, count: st.perDay || st.ofBill ? null : countPays(at, household, r.amount, written, st.conditions, st.rowConditions), bill: st.ofBill && !r.amount.illustration ? billAgainst(st, at, household, r.amount, written) : null });
     } else if (st.kind === "fact") {
       // A point that also says something about cover, pay, claims or terms ("… under the Shield policy, with a 30-day
       // waiting period") keeps its own words (Critic #936 LOW): a condition is never folded into a list.
@@ -4195,9 +4401,10 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
   report.questionsLeftOut.push(...asked.slice(1));
   // The days of a stay given in nights are the one fact that changes the amount: that question is asked, and the model's
   // own is left out (one question back at most).
-  const askDays = checked.some((c) => c.nights);
+  const askWeeks = !checked.some((c) => c.nights) && checked.some((c) => c.weeks);
+  const askDays = askWeeks || checked.some((c) => c.nights);
   if (askDays) report.questionsLeftOut.push(...asked.slice(0, 1));
-  const question = askDays ? NIGHTS_QUESTION : asked.length ? withoutMoney(asked[0], report.sentencesLeftOut, read) : "";
+  const question = askWeeks ? WEEKS_QUESTION : askDays ? NIGHTS_QUESTION : asked.length ? withoutMoney(asked[0], report.sentencesLeftOut, read) : "";
   // Only the question that is shown counts: a model question with no "?" is not shown, so its tell-me step stays
   // (Critic #933 MED).
   const qWords = new Set(askWords(question));
