@@ -188,7 +188,7 @@ export async function lapseWarningsFor(accountId: string, familyMemberId: string
     return w && day != null && day >= today ? [{ doc: { ...doc, ...w } as LapseWarningDoc, pages, dated }] : [];
   });
   if (!found.length) return [];
-  const letters = await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter", "premium_receipt"], "received");
+  const letters = await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter", "premium_receipt"], "received|been[[:space:]]+(now[[:space:]]+)?paid|for[[:space:]]+your[[:space:]]+(premium|payment)");
   const paid = await query<{ policy_number: string | null; payment_date: string }>(
     `SELECT policy_number,payment_date::text AS payment_date FROM premium_records WHERE account_id=$1 AND payment_date IS NOT NULL AND policy_number IS NOT NULL`, [accountId]);
   return found.filter(({ doc: w, pages, dated }) => {
