@@ -33,10 +33,14 @@ test("another policy still in force never takes this policy's lapse back (TE2 on
 
 test("the policy said to be in force again takes its lapse back (TE2 on #1416)", () => {
   const L = "This policy lapsed on 1 March 2026. ";
-  for (const t of ["This policy is in force again.", "Your policy is back in force.", "The policy is now in force.", "Your policy is once again in force.", "The policy has been put back in force.", "Your policy is now\nback in force."]) assert.equal(one(L + t), null, t);
+  for (const t of ["This policy is in force again.", "Your policy is back in force.", "The policy is now in force.", "Your policy is once again in force.", "The policy has been put back in force.", "Your policy is now\nback in force.", "Your policy EX-1301 is back in force with effect from 1 April 2026.", "This policy is in force again and your cover continues."]) assert.equal(one(L + t), null, t);
   // A condition, a refusal or what would happen is no such fact: the lapse stands.
   for (const t of ["Once we receive your payment the policy is back in force.", "If you pay by 1 April 2026 your policy is in force again.", "The policy is not now in force.", "Your policy is no longer in force.",
-    "Your policy will be back in force after payment.", "The policy is back in force upon receipt of the premium.", "Your other policy is now in force."]) assert.equal(one(L + t)?.date, "2026-03-01", t);
+    "Your policy will be back in force after payment.", "The policy is back in force upon receipt of the premium.", "Your other policy is now in force.",
+    // Critic on #1426: a negative subject, another person's policy, a limit or an old fact.
+    "No cover is now in force.", "None of your policies is now in force.", "Your spouse's policy is in force again.", "Your policy is now in force until 1 March 2026.",
+    "The policy is now in force for the grace period only.", "The policy is now in force only as a paid-up policy of nil value.", "The policy was put back in force in 2024 and lapsed again.",
+    "Please disregard any statement that the policy is now in force.", "The rider is in force again.", "Is your policy back in force?"]) assert.equal(one(L + t)?.date, "2026-03-01", t);
 });
 
 test("not the policy lapsing", () => {
