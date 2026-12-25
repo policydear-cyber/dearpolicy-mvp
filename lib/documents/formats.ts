@@ -341,9 +341,10 @@ export async function docxToPages(bytes: Uint8Array): Promise<PdfPage[]> {
     const zip = await JSZip.loadAsync(Buffer.from(bytes));
     const xml = await zip.file("word/document.xml")?.async("string");
     if (xml) {
-      const body = docxBodyLines(xml);
+      const styles = docxUnstatedStyles((await zip.file("word/styles.xml")?.async("string")) ?? "");
+      const body = docxBodyLines(xml, styles);
       structured = body.pages;
-      await placeMargins(body, async (name) => (await zip.file(name)?.async("string")) ?? null);
+      await placeMargins(body, async (name) => (await zip.file(name)?.async("string")) ?? null, styles);
     }
   } catch {
     structured = null;
@@ -391,7 +392,7 @@ type DocxBody = { pages: string[][]; sections: DocxSection[] };
  *  - a section's header is put where that section starts, and its footer at the end of the page it starts on, so each
  *    person's name stands above that person's own figures;
  *  - a line is put once: one the body or an earlier section already prints is not repeated. */
-async function placeMargins(body: DocxBody, read: (name: string) => Promise<string | null>): Promise<void> {
+async function placeMargins(body: DocxBody, read: (name: string) => Promise<string | null>, styles?: DocxStyles): Promise<void> {
   const rels = new Map<string, string>();
   for (const m of ((await read("word/_rels/document.xml.rels")) ?? "").matchAll(/<Relationship\b[^>]*>/g)) {
     const id = /\bId="([^"]+)"/.exec(m[0])?.[1], target = /\bTarget="([^"]+)"/.exec(m[0])?.[1];
@@ -428,7 +429,7 @@ async function placeMargins(body: DocxBody, read: (name: string) => Promise<stri
       }
       const read1 = async (kind: "header" | "footer", last: Set<string>) => {
         const all: string[] = [];
-        for (const name of used(kind)) all.push(...docxMarginLines((await read(name)) ?? ""));
+        for (const name of used(kind)) all.push(...docxMarginLines((await read(name)) ?? "", styles));
         const keys = new Set<string>(), kept = all.filter((line) => { const key = marginKey(line); if (keys.has(key)) return false; keys.add(key); return !own.has(key) && !last.has(key); });
         return { kept, keys };
       };
@@ -453,13 +454,13 @@ async function placeMargins(body: DocxBody, read: (name: string) => Promise<stri
  * off wherever it ends a cell of the line and the other words are kept. A cell printed empty keeps its place, as in the
  * body's tables, and a number in a table cell is a value, not a counter: a bare number is a counter only when it is all
  * the line prints. Exported for tests. */
-export function docxMarginLines(xml: string): string[] {
+export function docxMarginLines(xml: string, styles?: DocxStyles): string[] {
   const of = `(?:${OF_WORD}|/)`;
   const counter = new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:${PAGE_WORD}|pg\\.?|p\\.)\\s*\\d{1,3}(?:\\s*${of}\\s*\\d{0,3})?\\)?\\s*$`, "iu");
   // All a line prints is a counter, its numbers there or not yet filled in ("3", "2 / 9", "Page of"): no words to keep.
   const bare = new RegExp(`^\\(?(?:\\d{1,3}(?:\\s*${of}\\s*\\d{1,3})?|${PAGE_WORD}(?:\\s*${of})?)\\)?$`, "iu");
   const tidy = (part: string) => part.replace(/[ \u00a0]+/g, " ").trim();
-  return docxXmlToPageLines(xml).flat().map((line) => {
+  return docxXmlToPageLines(xml, styles).flat().map((line) => {
     if (bare.test(tidy(line.replace(/\t/g, " ")))) return "";
     return line.split("\t")
       .map((cell) => cell.split(/\s\|\s/).map((part) => tidy(part).replace(counter, "").replace(/[\s,;:(\-\u2013\u2014|]+$/, "").trim()).filter(Boolean).join(" | "))
@@ -475,12 +476,50 @@ function decodeXmlText(value: string) {
 }
 
 /** word/document.xml -> pages of lines. Exported for regression tests. */
-export function docxXmlToPageLines(xml: string): string[][] {
-  return docxBodyLines(xml).pages;
+export function docxXmlToPageLines(xml: string, styles?: DocxStyles): string[][] {
+  return docxBodyLines(xml, styles).pages;
+}
+
+/** What a Word file's named styles say about words the page does not state: hidden, or struck through. */
+type Unstated = { vanish?: boolean; strike?: boolean; dstrike?: boolean };
+export type DocxStyles = { byId: Map<string, Unstated>; defaultParagraph: string | null };
+const UNSTATED_SETTINGS = ["vanish", "strike", "dstrike"] as const;
+const settingOn = (attrs: string) => !/w:val="(?:0|false|off)"/.test(attrs);
+
+/** Reads word/styles.xml. A style says a setting itself or takes it from the style it is based on; a setting a style
+ * switches off stays off for the styles built on it. Only the style's own run settings count: a table style's settings
+ * for its header row or banded rows are about some cells only, and are not read. */
+export function docxUnstatedStyles(xml: string): DocxStyles {
+  const own = new Map<string, { basedOn: string | null; says: Unstated }>();
+  let defaultParagraph: string | null = null;
+  for (const m of xml.matchAll(/<w:style\b([^>]*)>([\s\S]*?)<\/w:style>/g)) {
+    const id = /w:styleId="([^"]+)"/.exec(m[1])?.[1];
+    if (!id) continue;
+    if (/w:type="paragraph"/.test(m[1]) && /w:default="(?:1|true|on)"/.test(m[1])) defaultParagraph = id;
+    const inner = m[2].replace(/<w:tblStylePr\b[\s\S]*?<\/w:tblStylePr>/g, "");
+    const settings = /<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(inner)?.[1] ?? "";
+    const says: Unstated = {};
+    for (const name of UNSTATED_SETTINGS) {
+      const tag = new RegExp(`<w:${name}(?=[\\s/>])([^>]*)>`).exec(settings);
+      if (tag) says[name] = settingOn(tag[1]);
+    }
+    own.set(id, { basedOn: /<w:basedOn\b[^>]*w:val="([^"]+)"/.exec(inner)?.[1] ?? null, says });
+  }
+  const byId = new Map<string, Unstated>();
+  for (const id of own.keys()) {
+    const says: Unstated = {};
+    const seen = new Set<string>();
+    for (let at: string | null = id; at && own.has(at) && !seen.has(at); at = own.get(at)!.basedOn) {
+      seen.add(at);
+      for (const name of UNSTATED_SETTINGS) if (says[name] === undefined && own.get(at)!.says[name] !== undefined) says[name] = own.get(at)!.says[name];
+    }
+    if (UNSTATED_SETTINGS.some((name) => says[name] !== undefined)) byId.set(id, says);
+  }
+  return { byId, defaultParagraph };
 }
 
 /** The pages of lines, and where each section of the document ends (with that section's own settings). */
-function docxBodyLines(xml: string): DocxBody {
+function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
   const bodyStart = xml.indexOf("<w:body");
   const body = bodyStart >= 0 ? xml.slice(bodyStart) : xml;
   const pages: string[][] = [[]];
@@ -511,9 +550,20 @@ function docxBodyLines(xml: string): DocxBody {
   // the amount in force, and a hidden draft figure was read as the document's own. A deleted run is saved as
   // <w:delText>, which was never read. The setting counts only on the run itself: a paragraph mark's own, and the
   // former settings a tracked change keeps (<w:rPrChange>), say nothing about the words.
-  let inRun = false, runUnstated = false, movedAway = 0, formerSettings = 0;
-  const on = (attrs: string) => !/w:val="(?:0|false|off)"/.test(attrs);
-  const token = /<(\/?)(w:tbl|w:tr|w:tc|w:p|w:r|w:t|w:tab|w:br|w:cr|w:lastRenderedPageBreak|w:gridSpan|w:txbxContent|w:sectPr|mc:Fallback|w:moveFrom|w:rPrChange|w:vanish|w:strike|w:dstrike)(?=[\s/>])([^>]*?)(\/?)>|<[^>]*>|([^<]+)/g;
+  // The setting can also come from a named style (a "Deleted" or "Superseded" character style, a struck paragraph
+  // style): the run's own setting wins, on or off; otherwise the run's style and the paragraph's style decide. Word
+  // treats these as switches: struck in both the paragraph's style and the run's style prints unstruck.
+  let inRun = false, movedAway = 0, formerSettings = 0;
+  let runSays: Unstated = {}, runStyle: string | null = null, paragraphStyle: string | null = null;
+  const unstated = () => UNSTATED_SETTINGS.some((name) => {
+    if (runSays[name] !== undefined) return runSays[name];
+    if (!styles) return false;
+    const fromParagraph = styles.byId.get(paragraphStyle ?? styles.defaultParagraph ?? "")?.[name] === true;
+    const fromRun = styles.byId.get(runStyle ?? "")?.[name] === true;
+    return fromParagraph !== fromRun;
+  });
+  let runUnstated = false;
+  const token = /<(\/?)(w:tbl|w:tr|w:tc|w:p|w:r|w:t|w:tab|w:br|w:cr|w:lastRenderedPageBreak|w:gridSpan|w:txbxContent|w:sectPr|mc:Fallback|w:moveFrom|w:rPrChange|w:pPrChange|w:pStyle|w:rStyle|w:vanish|w:strike|w:dstrike)(?=[\s/>])([^>]*?)(\/?)>|<[^>]*>|([^<]+)/g;
   for (let m = token.exec(body); m; m = token.exec(body)) {
     const [, closing, tag, attrs, selfClosing, text] = m;
     if (text !== undefined) { if (inText && !fallbackDepth && !runUnstated && !movedAway) paragraph += decodeXmlText(text); continue; }
@@ -539,11 +589,13 @@ function docxBodyLines(xml: string): DocxBody {
         }
         break;
       case "w:gridSpan": { const n = /w:val="(\d+)"/.exec(attrs); if (open && tableDepth === 1 && n) span = Math.min(Math.max(Number(n[1]), 1), 60); break; }
-      case "w:r": if (!selfClosing) { inRun = open; runUnstated = false; } break;
+      case "w:r": if (!selfClosing) { inRun = open; runSays = {}; runStyle = null; runUnstated = false; } break;
       case "w:moveFrom": if (!selfClosing) movedAway = Math.max(0, movedAway + (open ? 1 : -1)); break;
-      case "w:rPrChange": if (!selfClosing) formerSettings = Math.max(0, formerSettings + (open ? 1 : -1)); break;
-      case "w:vanish": case "w:strike": case "w:dstrike": if (open && inRun && !formerSettings && on(attrs)) runUnstated = true; break;
-      case "w:t": inText = open && !selfClosing; break;
+      case "w:rPrChange": case "w:pPrChange": if (!selfClosing) formerSettings = Math.max(0, formerSettings + (open ? 1 : -1)); break;
+      case "w:vanish": case "w:strike": case "w:dstrike": if (open && inRun && !formerSettings) runSays[tag.slice(2) as keyof Unstated] = settingOn(attrs); break;
+      case "w:rStyle": { const id = /w:val="([^"]+)"/.exec(attrs)?.[1]; if (open && inRun && !formerSettings && id) runStyle = id; break; }
+      case "w:pStyle": { const id = /w:val="([^"]+)"/.exec(attrs)?.[1]; if (open && !formerSettings && id) paragraphStyle = id; break; }
+      case "w:t": inText = open && !selfClosing; if (inText) runUnstated = unstated(); break;
       // A run's <w:tab/> is a printed tab; a <w:tab w:val=… w:pos=…/> inside
       // paragraph properties is only a tab-stop definition.
       case "w:tab": if (open && !/w:val=/.test(attrs)) paragraph += tableDepth ? " " : "\t"; break;
@@ -557,7 +609,7 @@ function docxBodyLines(xml: string): DocxBody {
         break;
       }
       case "w:p":
-        if (open && !selfClosing) paragraph = "";
+        if (open && !selfClosing) { paragraph = ""; paragraphStyle = null; }
         else if (!open) {
           if (tableDepth) cell += (cell && paragraph.trim() ? " " : "") + paragraph.trim();
           else { emitParagraph(paragraph); endSection(); }
