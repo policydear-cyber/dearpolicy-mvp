@@ -31,6 +31,22 @@ t("CONTROL counted under two other people: whose it replaces is not known", () =
 t("CONTROL another product counted elsewhere, or no name, is only a premium that starts later", () => {
   assert.deepEqual(upcomingKinds([term, { product_name: null, policy_number: null, currency: "SGD" }], [], [{ name: "Heron Home Contents", owner: "Marcel Devlin" }]).forOthers, []);
 });
+// Critic on #1405: two people each holding the same product is ordinary; the number decides.
+t("another policy of the same product (another number) counted under someone else: only a premium that starts later", () => {
+  const mira = { name: "CareFirst Shield", owner: "Mira Vance", numbers: ["CF-111110"], currency: "SGD" };
+  const own = { product_name: "CareFirst Shield", policy_number: "CF-222220", currency: "SGD" };
+  assert.deepEqual(upcomingKinds([own], [], [mira]), { replacing: [], forOthers: [], starting: [own] });
+  const renewal = { ...own, policy_number: "cf 111110" };
+  assert.deepEqual(upcomingKinds([renewal], [], [mira]).forOthers, [{ item: renewal, owner: "Mira Vance" }]);
+  const bare = { ...own, policy_number: null };
+  assert.deepEqual(upcomingKinds([bare], [], [mira]).forOthers, [{ item: bare, owner: "Mira Vance" }], "the notice prints no number: the product name decides");
+});
+t("CONTROL another currency, or two policies of that product under one person with no number to tell them apart", () => {
+  const usd = { product_name: "CareFirst Shield", policy_number: null, currency: "USD" };
+  assert.deepEqual(upcomingKinds([usd], [], [{ name: "CareFirst Shield", owner: "Mira Vance", numbers: ["CF-111110"], currency: "SGD" }]).starting, [usd]);
+  const bare = { product_name: "CareFirst Shield", policy_number: null, currency: "SGD" };
+  assert.deepEqual(upcomingKinds([bare], [], [{ name: "CareFirst Shield", owner: "Mira Vance", numbers: ["CF-111110"] }, { name: "CareFirst Shield", owner: "Mira Vance", numbers: ["CF-333330"] }]).starting, [bare]);
+});
 t("the note says each kind in its own sentence (source pin)", () => {
   const src = readFileSync("lib/policies/premium-summary.ts", "utf8");
   assert.ok(src.includes(`"The premium for " + w.name + " is " + w.at + ": it replaces the one counted in " + owner + "\\u2019s total."`));

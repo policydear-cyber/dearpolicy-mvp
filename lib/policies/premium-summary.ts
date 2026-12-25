@@ -1292,9 +1292,13 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   // Never by a reference paper (a product wording two policies share): only the filed premium's own documents and the
   // policy's own, so another policy of the payer's that ended does not end this one (Critic on PR 1385).
   const elsewhereRefs: { entry: { name: string; owner: string }; memberId: string; ids: string[] }[] = [];
-  const elsewhere = (name: string, owner: string, memberId: string | null | undefined, ids: (string | null | undefined)[]) => {
+  // The policy numbers and currency each entry stands for, kept beside it (never sent to the page): a premium that starts
+  // later is said to replace it only when it is plainly the same policy (Critic on #1405).
+  const elsewhereAbout = new Map<{ name: string; owner: string }, { numbers: string[]; currency: string | null }>();
+  const elsewhere = (name: string, owner: string, memberId: string | null | undefined, ids: (string | null | undefined)[], numbers: (string | null | undefined)[] = [], currency: string | null = null) => {
     const entry = { name, owner };
     countedElsewhere.push(entry);
+    elsewhereAbout.set(entry, { numbers: numbers.filter((x): x is string => !!x), currency });
     if (memberId) elsewhereRefs.push({ entry, memberId, ids: ids.filter((x): x is string => !!x) });
   };
   let missingOnPremiumPaper = false;
@@ -1380,7 +1384,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
         || ((normalizedIdentifier(e.policy_number) ?? "").length >= 5 && numbers.has(normalizedIdentifier(e.policy_number)) && !!insurerKey(e.insurer) && insurers.has(insurerKey(e.insurer)))) ?? null;
     };
     const ownerOf = (c: (typeof unpaid)[number]) => filedFor(c)?.owner ?? null;
-    for (const c of unpaid) { const e = filedFor(c); if (e?.owner) elsewhere(c.name, e.owner, e.member_id, [e.doc_id, e.policy_id_text, e.source_id, ...c.documents.map((d) => d.id)]); }
+    for (const c of unpaid) { const e = filedFor(c); if (e?.owner) elsewhere(c.name, e.owner, e.member_id, [e.doc_id, e.policy_id_text, e.source_id, ...c.documents.map((d) => d.id)], [e.policy_number, ...c.documents.map((d) => d.policy_number)]); }
     const paidElsewhere = new Set(unpaid.filter((c) => ownerOf(c)));
     missing = unpaid.filter((c) => !paidElsewhere.has(c)).map((c) => c.name);
     // A policy whose premium receipt or renewal notice is already on file: those papers exist to print the premium, so
@@ -1418,7 +1422,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     }
     missingPolicies = unpaid.filter((c) => !paidElsewhere.has(c)).flatMap((c) => c.documents.map((d) => ({ policy_number: d.policy_number, product_name: d.product_name ?? c.name, insurer: d.insurer })));
   } catch { missing = []; }
-  for (const row of sharedElsewhere) elsewhere(row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "a shared policy"), row.payer_name ?? "another family member", row.payer_id, [row.record_doc_id, row.policy_id]);
+  for (const row of sharedElsewhere) elsewhere(row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "a shared policy"), row.payer_name ?? "another family member", row.payer_id, [row.record_doc_id, row.policy_id], [row.policy_number], row.currency ?? null);
   missing = [...new Set(missing)];
   // A table policy the inventory does not list (an unconfirmed schedule) with no premium read is named too, never silent;
   // when the inventory could not be read, every such policy is named rather than none (Critic R300 L2).
@@ -1430,7 +1434,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     const filedHere = unread.length ? (await (memo ? (memo.filed ??= filedPremiums(accountId)) : filedPremiums(accountId))).filter((e) => e.member_id !== member.id) : [];
     const filedOn = (documentId: string) => filedHere.find((e) => e.doc_id === documentId || e.policy_id_text === documentId) ?? null;
     const heldElsewhere = new Set<TablePremiumCover>();
-    for (const c of unread) { const e = filedOn(c.source.documentId); if (e?.owner) { heldElsewhere.add(c); elsewhere(c.product?.trim() || c.cover?.trim() || "a shared policy", e.owner, e.member_id, [e.doc_id, e.policy_id_text, e.source_id, c.source.documentId]); } }
+    for (const c of unread) { const e = filedOn(c.source.documentId); if (e?.owner) { heldElsewhere.add(c); elsewhere(c.product?.trim() || c.cover?.trim() || "a shared policy", e.owner, e.member_id, [e.doc_id, e.policy_id_text, e.source_id, c.source.documentId], [e.policy_number, c.policyNumber]); } }
     tableLeftOut.push(...unreadPremiumCovers(table.covers.filter((c) => !heldElsewhere.has(c)), all, documents, new Set([...inventoryDocumentIds].filter((id) => !employerPaidIds.has(id))), table.today, missingPolicies));
   }
   // The insurer said that person's policy was cancelled, surrendered or lapsed, so their total leaves it out: said here
@@ -1491,7 +1495,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   //   it is not said to be left out of it (TE2 round 148 #2);
   // - any other starts after today.
   const upcomingWords = (i: (typeof upcoming)[number]) => { const f = upcomingFigure(i); return { name: i.product_name ?? i.insurer ?? "a policy", at: f.figure + paidEvery(i.frequency) + " from " + longDate(startOfRecord(i)!) + f.split }; };
-  const { replacing, forOthers, starting } = upcomingKinds(upcoming, items, countedElsewhere);
+  const { replacing, forOthers, starting } = upcomingKinds(upcoming, items, countedElsewhere.map((c) => ({ ...c, ...elsewhereAbout.get(c) })));
   // The MediSave part its notice prints stays beside the figure (TE2 round 143 #5).
   const leftOutUpcoming = [
     replacing.length ? firstFourAndMore(replacing.map((i) => { const w = upcomingWords(i); return w.name + " at " + w.at; })) + ": " + (replacing.length === 1 ? "it replaces the current premium from then" : "they replace the current premiums from then") + "." : null,

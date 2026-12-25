@@ -17,14 +17,27 @@ export function replacesCounted(next: Premium, counted: readonly Premium[]): boo
   return a && b ? a.length >= 5 && a === b : true;
 }
 
+/** A premium counted in another person's total, with the policy numbers and the currency it stands for when known. */
+type Elsewhere = { name: string; owner: string; numbers?: readonly string[]; currency?: string | null };
+
 /** Premiums that start after today, each by what it is (TE2 round 148 #1 and #2): the next premium of a policy counted in
  * this person's total (`replacing`); the next premium of a policy whose premium is counted in one other person's total
- * (`forOthers`, with that person: it was never in this total); any other (`starting`). Order kept. Pure. */
-export function upcomingKinds<T extends Premium>(upcoming: readonly T[], counted: readonly Premium[], countedElsewhere: readonly { name: string; owner: string }[]): { replacing: T[]; forOthers: { item: T; owner: string }[]; starting: T[] } {
+ * (`forOthers`, with that person: it was never in this total); any other (`starting`). The other person's policy is held
+ * to the same rule as this person's own: the same product name, the same currency when both state one, and the same
+ * policy number when both print one; two such policies, or two people, and whose it replaces is not known, so it only
+ * "starts after today" (Critic on #1405: two people each holding the same product is ordinary). Order kept. Pure. */
+export function upcomingKinds<T extends Premium>(upcoming: readonly T[], counted: readonly Premium[], countedElsewhere: readonly Elsewhere[]): { replacing: T[]; forOthers: { item: T; owner: string }[]; starting: T[] } {
   const replacing = upcoming.filter((u) => replacesCounted(u, counted));
+  const numbers = (c: Elsewhere) => [...new Set((c.numbers ?? []).map((n) => number({ policy_number: n })).filter((n) => n.length >= 5))];
   const ownerOf = (u: T) => {
-    const hits = name(u) ? countedElsewhere.filter((c) => c.name.trim().toLowerCase().replace(/\s+/g, " ") === name(u)) : [];
-    return new Set(hits.map((c) => c.owner)).size === 1 ? hits[0].owner : null;
+    if (!name(u)) return null;
+    const same = countedElsewhere.filter((c) => c.name.trim().toLowerCase().replace(/\s+/g, " ") === name(u) && (!c.currency || !u.currency || c.currency === u.currency));
+    const a = number(u);
+    // Both print a number: it must be this policy's. One prints none: the product name decides, when it names one policy.
+    const hits = same.filter((c) => !a || !numbers(c).length || (a.length >= 5 && numbers(c).includes(a)));
+    if (!hits.length || new Set(hits.map((c) => c.owner)).size !== 1) return null;
+    if (new Set(hits.map((c) => numbers(c).sort().join("|")).filter(Boolean)).size > 1) return null;
+    return hits[0].owner;
   };
   const rest = upcoming.filter((u) => !replacing.includes(u));
   const forOthers = rest.flatMap((item) => { const owner = ownerOf(item); return owner ? [{ item, owner }] : []; });
