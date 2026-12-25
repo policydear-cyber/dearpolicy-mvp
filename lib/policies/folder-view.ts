@@ -88,8 +88,9 @@ export function folderTitle(folder: FolderView, docs: Map<string, FolderDoc>): s
 const insurerKey = (n: string | null) => (n?.trim() ? insurerShortName(n) : "").replace(/[^a-z0-9]/gi, "").toLowerCase();
 const numberKey = (n: string | null) => (n ?? "").replace(/[^a-z0-9]/gi, "").toLowerCase();
 
-/** A receipt or a statement: a paper that comes every year or with every payment, never the policy itself. */
-const YEARLY_PAPER_ROLES = new Set(["premium_receipt", "annual_statement", "claim_receipt"]);
+/** A paper about a policy that is never the policy itself: a receipt or statement (one comes every year or with every
+ * payment), or a letter, claim paper or bill sent about it (TE2 round 151 #3: an insurer's no-claim letter). */
+const ABOUT_POLICY_ROLES = new Set(["premium_receipt", "annual_statement", "claim_receipt", "insurer_letter", "welcome_letter", "claim_decision", "claim_form", "medical_bill"]);
 
 export type FolderSuggestion = { policyNumber: string; policyIds: string[]; personIds: string[] };
 /** Documents that print the same policy number and are linked to the same person, not yet together in one folder: offered
@@ -119,10 +120,10 @@ export function folderSuggestions(docs: FolderDoc[], folders: FolderView[], hand
       const outside = ids.filter((id) => !f.documents.some((d) => d.policyId === id));
       if (outside.length === ids.length) return false;
       const offered = new Set(sameNumberSchedules(f, docs, folders, handled).map((d) => d.id));
-      // A receipt or statement of that policy is never offered into its folder (one a year would be), so it is no reason
+      // A receipt, statement or letter about that policy is never offered into its folder, so it is no reason
       // to ask "Make them one policy?" above a folder that already is that policy (TE2 round 148 #3).
-      const yearly = (id: string) => YEARLY_PAPER_ROLES.has(group.find((d) => d.id === id)?.document_role ?? "");
-      return outside.every((id) => offered.has(id) || yearly(id));
+      const aboutIt = (id: string) => ABOUT_POLICY_ROLES.has(group.find((d) => d.id === id)?.document_role ?? "");
+      return outside.every((id) => offered.has(id) || aboutIt(id));
     })) continue;
     out.push({ policyNumber: group[0].policy_number!.trim(), policyIds: ids, personIds: shared });
   }

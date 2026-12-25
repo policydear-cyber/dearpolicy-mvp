@@ -87,7 +87,8 @@ test("S6 already together in one folder: not suggested again; in two folders: st
 test("S6b a receipt or statement of a policy that already has its folder: no 'Make them one policy?' (TE2 round 148 #3)", () => {
   const schedule = d("s", { policy_number: "CL-IS-70033418", insurer: "Curlew Life", document_role: "personal_schedule" });
   const folder = f({ documents: [{ policyId: "s", slot: "schedule" }] });
-  for (const role of ["premium_receipt", "annual_statement", "claim_receipt"]) {
+  // A letter, claim paper or bill about the policy is the same (TE2 round 151 #3).
+  for (const role of ["premium_receipt", "annual_statement", "claim_receipt", "insurer_letter", "welcome_letter", "claim_decision", "claim_form", "medical_bill"]) {
     const paper = d("r", { policy_number: "CL IS 70033418", insurer: "Curlew Life", document_role: role });
     assert.deepEqual(folderSuggestions([schedule, paper], [folder]), [], role);
     assert.deepEqual(sameNumberSchedules(folder, [schedule, paper], [folder]), [], role + ": nor offered into the folder (one a year would be)");
