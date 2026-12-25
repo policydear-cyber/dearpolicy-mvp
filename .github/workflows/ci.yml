@@ -435,6 +435,8 @@ jobs:
         run: npm run policies:accented-name-match-test
       - name: Locked PDFs (read with their password; Read again without it is refused before anything changes)
         run: npm run documents:locked-pdf-test
+      - name: PDF shell suite (a portfolio or an Adobe-only form is explained)
+        run: npm run documents:pdf-shell-test
       - name: Word files keep empty table cells in place, and read page headers, footers and text boxes once
         run: npm run documents:docx-table-cells-test
       - name: Word pictures suite (a scanned page pasted into a Word file is read)
