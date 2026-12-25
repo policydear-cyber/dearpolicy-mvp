@@ -72,11 +72,11 @@ async function main() {
     assert.equal((src.match(/maxOutputTokens:budget/g) ?? []).length, 2);
   });
   await test("S2 both caches name the whole-reading rule", () => {
-    assert.match(src, /"catalog_page",\{modelPayload,prompt:SYSTEM,whole:true\}/);
+    assert.match(src, /"catalog_page",\{modelPayload,prompt:SYSTEM,whole:true,most:PAGE_ITEMS\}/);
     assert.match(src, /"catalog_categorise",\{payload,prompt:CATEGORISE_SYSTEM,whole:true\}/);
   });
   await test("S3 a page still cut keeps its partial benefits and is treated as not fully read", () => {
-    assert.match(src, /error instanceof CutReading\)\{extraction=error\.partial[^}]*failedPages\.add\(page\.page_number\)/);
+    assert.match(src, /error instanceof CutReading\)\{extraction\.benefits\.push\(\.\.\.\(error\.partial[^}]*failedPages\.add\(page\.page_number\)/);
   });
   await test("S4 the cut is read from the call's own finish reason", () => {
     assert.match(readFileSync("lib/ai/whole-reading.ts", "utf8"), /OUTPUT_CUT=\/\^\(\?:max_tokens\|length\|MAX_TOKENS\)\$\//);
@@ -90,8 +90,97 @@ async function main() {
     assert.ok(!/maxOutputTokens:\s*900\b/.test(cond));
     assert.match(cond, /readWhole\(\(budget\)=>boundedCall\(\(onReply\)=>structuredCompletion\(\{onReply,/);
     assert.match(cond, /maxOutputTokens:budget/);
-    assert.match(cond, /"condition_page",\{payload,prompt:SYSTEM,whole:true\}/);
+    assert.match(cond, /"condition_page",\{payload,prompt:SYSTEM,whole:true,most:PAGE_ITEMS\}/);
     assert.match(cond, /error instanceof CutReading\)extraction=error\.partial/);
+  });
+  // The whole page is read. The benefit reading was given 3,200 characters of a page and the condition reading 3,600.
+  const { pageParts, PAGE_PART_CHARS, PAGE_PART_OVERLAP } = await import("@/lib/ai/whole-reading");
+  const clause = (i: number) => `${i}. The Company shall not be bound by any notice of assignment until it has been received at the head office in writing.`;
+  const smallPrint = (n: number) => Array.from({ length: n }, (_, i) => clause(i + 1)).join("\n");
+  const LAST = "We do not cover any treatment for varicose veins until this policy has run for a full year.";
+  await test("P1 a printed page is one part, unchanged", () => {
+    for (const t of ["", "Benefit\tS$1,000", smallPrint(60)]) { assert.ok(t.length < PAGE_PART_CHARS); assert.deepEqual(pageParts(t), [t]); }
+  });
+  await test("P2 a longer page is cut at line ends into bounded parts that together hold every line", () => {
+    const t = smallPrint(400) + "\n" + LAST, parts = pageParts(t), lines = new Set(t.split("\n"));
+    assert.ok(parts.length > 1); assert.ok(parts.every((x) => x.length <= PAGE_PART_CHARS));
+    const held = new Set(parts.flatMap((x) => x.split("\n")));
+    for (const l of lines) assert.ok(held.has(l), l);
+    for (const l of held) assert.ok(lines.has(l), "cut inside a line: " + l);
+  });
+  await test("P3 a sentence over a cut is whole in one part, wherever the cut falls", () => {
+    const wrapped = "We will pay a cash benefit for each day\nthat the insured person is confined\nin a hospital for treatment of an injury.";
+    for (let before = 94; before <= 106; before++) {
+      const t = smallPrint(before) + "\n" + wrapped + "\n" + smallPrint(80);
+      assert.ok(pageParts(t).some((x) => x.includes(wrapped)), `${before} clauses above`);
+    }
+  });
+  await test("P4 a page with no line ends or no spaces is still read to its end", () => {
+    for (const t of [smallPrint(400).replace(/\n/g, " "), Array.from({ length: 6000 }, (_, i) => i).join("-")]) {
+      const parts = pageParts(t); assert.ok(parts.every((x) => x.length <= PAGE_PART_CHARS)); assert.ok(t.endsWith(parts.at(-1)!));
+      let end = 0; for (const x of parts) { const at = t.indexOf(x, Math.max(0, end - PAGE_PART_OVERLAP - 1)); assert.ok(at >= 0 && at <= end); end = at + x.length; }
+      assert.equal(end, t.length);
+    }
+  });
+  await test("P5 a condition at the foot of a full page reaches the reader and is kept, once", async () => {
+    const { readPageConditions } = await import("@/lib/policies/condition-catalog");
+    const env = { READING_MODEL_PROVIDER: "groq", GROQ_API_KEY: "test-token-NOT-REAL", GROQ_BASE_URL: "http://reader.test" };
+    const before = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]])), noNetwork = globalThis.fetch;
+    let asked: string[] = [];
+    // A stand-in reader that reports the clause only when the text it was given prints it.
+    globalThis.fetch = (async (_: unknown, init?: RequestInit) => {
+      const messages = JSON.parse(String(init?.body)).messages as { role: string; content: string }[];
+      const text = (JSON.parse(messages.at(-1)!.content) as { text: string }).text; asked.push(text);
+      const conditions = text.includes(LAST) ? [{ kind: "exclusion", quote: LAST, appliesToEvents: ["any"] }] : [];
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ conditions }) }, finish_reason: "stop" }], usage: {} }), { status: 200, headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    Object.assign(process.env, env);
+    try {
+      for (const [n, calls] of [[45, 1], [400, 5]] as const) {
+        asked = [];
+        const found = await readPageConditions({ page_number: 7, text: smallPrint(n) + "\n" + LAST }, "Harbour Care");
+        assert.equal(found.filter((c) => c.quote === LAST).length, 1, `${n} clauses above it`);
+        assert.ok(asked.length <= calls, `${asked.length} readings`);
+      }
+    } finally {
+      globalThis.fetch = noNetwork;
+      for (const [k, v] of Object.entries(before)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+  });
+  await test("P7 every benefit and condition of a reply is kept, not the first 8 or 10", async () => {
+    const { coerceExtraction } = await import("@/lib/policies/catalog-builder");
+    const { coerceConditions } = await import("@/lib/policies/condition-catalog");
+    const benefits = Array.from({ length: 24 }, (_, i) => ({ name: `Benefit ${i}`, quote: `Benefit ${i} pays S$${i + 1}00`, formulaKind: "fixed", formulaValue: (i + 1) * 100, currency: "SGD", factKey: null, offsetDays: null, maximumDays: null, conditions: [] }));
+    assert.equal(coerceExtraction({ benefits }).benefits.length, 24);
+    const conditions = Array.from({ length: 24 }, (_, i) => ({ kind: "exclusion", quote: `We do not pay for cause ${i}`, appliesToEvents: ["any"] }));
+    assert.equal(coerceConditions({ conditions }).conditions.length, 24);
+  });
+  await test("P8 a benefit is not lost for a field left out, a fourth condition or a long one", async () => {
+    const { coerceExtraction } = await import("@/lib/policies/catalog-builder");
+    const kept = coerceExtraction({ benefits: [{ name: "Cash benefit", quote: "We pay S$100", formulaKind: "fixed", formulaValue: 100, conditions: ["a", "b", "c", "d".repeat(300)] }] }).benefits;
+    assert.equal(kept.length, 1); assert.equal(kept[0].conditions.length, 4); assert.equal((kept[0] as { factKey?: unknown }).factKey, null);
+    assert.equal(coerceExtraction({ benefits: [{ name: "Cash benefit", formulaKind: "fixed", formulaValue: 100 }] }).benefits.length, 0, "no quote, no benefit");
+  });
+  const { quotedOnlyInExamples } = await import("@/lib/documents/in-example");
+  await test("P9 a payout told in an example is not a benefit", () => {
+    for (const [page, quote] of [
+      ["Disability Benefit\nWe will pay 50% of the sum insured.\nExample: Mr Tan is insured for S$100,000 and we will pay him S$50,000.", "we will pay him S$50,000."],
+      ["Example 1\nMdm Lee is insured for S$200,000.\nShe loses one eye.\nWe will pay S$100,000.", "We will pay S$100,000."],
+      ["For instance, if you are in hospital for three days\nwe will pay S$600 in total.", "we will pay S$600 in total."],
+      ["Worked example:\nWe will pay S$900.", "We will pay S$900."],
+    ]) assert.equal(quotedOnlyInExamples(page, quote), true, page);
+  });
+  await test("P10 a benefit beside, after or also outside an example is kept", () => {
+    const rule = "We will pay S$5,000 for a broken bone.";
+    for (const page of [
+      rule + "\nExample: Mr Tan breaks his arm.", "Example: Mr Tan breaks his arm.\n" + rule, "Example\n4.2 " + rule, "Example\nMr Tan breaks his arm.\n(b) " + rule,
+      "Example\nMr Tan breaks his arm.\nHe is in hospital.\nHe goes home.\n" + rule, rule + "\nExample: " + rule, "We cover accidents, for example a fall.\n" + rule,
+    ]) assert.equal(quotedOnlyInExamples(page, rule), false, page);
+    assert.match(src, /if\(quotedOnlyInExamples\(page\.text,found\.quote\)\)continue;/);
+  });
+  await test("P6 the benefit reading is given every part of the page, and no page reading keeps a cut of its own", () => {
+    assert.match(src, /for\(const part of pageParts\(page\.text\)\)\{/); assert.match(src, /\btext:part\}/);
+    for (const s of [src, cond]) assert.ok(!/page\.text\.slice\(0,/.test(s));
   });
   if (failures.length) { console.error(failures.join("\n")); console.error(`${passed} passed, ${failures.length} failed`); process.exit(1); }
   console.log(`catalog-whole-read: ${passed} passed, 0 failed`);

@@ -34,3 +34,26 @@ export async function boundedCall<T>(call:(onReply:(reply:{truncated:boolean;fin
   }
 }
 
+/** The most text of a page one reading is given, and how much of the part before it the next part repeats. */
+export const PAGE_PART_CHARS=12_000,PAGE_PART_OVERLAP=600;
+/** The parts a page is read in, together the whole page. The benefit reading was given the first 3,200 characters of a page
+ * and the condition reading the first 3,600, so on a full page of small print the benefits, waiting periods and exclusions
+ * lower down were never read, and nothing said so. A printed page is one part. A longer one (a Word file with few page
+ * breaks) is cut at line ends, and each part repeats the last lines of the one before, so a sentence over the cut is whole
+ * in one of them. */
+export function pageParts(pageText:string,most=PAGE_PART_CHARS,overlap=PAGE_PART_OVERLAP):string[]{
+  const text=String(pageText??"");
+  if(text.length<=most)return [text];
+  const parts:string[]=[];
+  for(let from=0;;){
+    if(text.length-from<=most){parts.push(text.slice(from));return parts;}
+    const lineEnd=text.lastIndexOf("\n",from+most),space=text.lastIndexOf(" ",from+most);
+    const half=from+most/2,end=lineEnd>half?lineEnd:space>half?space:from+most;
+    parts.push(text.slice(from,end));
+    const back=text.indexOf("\n",end-overlap);
+    from=back>=0&&back<end?back+1:end-overlap;
+  }
+}
+/** The most benefits, or conditions, kept from one reading of a page. They were 8 and 10: a full page of benefits or a list of
+ * exclusions prints more, and the rest of the reply was dropped without a word. */
+export const PAGE_ITEMS=60;
