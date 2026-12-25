@@ -1,5 +1,6 @@
 "use client";
 
+import { SignedOutNotice } from "@/components/signed-out-notice";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -240,6 +241,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
         {/* Household pages only; Account settings has its own currency section. */}
         {/* Not on the join page: an invited person is about to join a household whose owner chose its currency. */}
         {householdPage && pathname !== "/household" && pathname !== "/invite" && <HouseholdCurrencyPrompt key={pathname} />}
+        {!signedOutPage && <SignedOutNotice path={pathname} />}
         {children}
         {!noNav && !adminArea && <p className="trust-line mobile-privacy" data-testid="mobile-privacy"><Icon name="lock" />{hosted ? "Private to your household." : "Stays on this computer."}</p>}
       </main>

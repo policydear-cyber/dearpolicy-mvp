@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { signOutThisDevice } from "@/lib/auth/sign-out";
+import { withoutSetPasswordPass } from "@/lib/auth/set-password-pass";
 
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "authenticated" as const;
@@ -9,5 +10,5 @@ export const ROUTE_AUTH = "authenticated" as const;
 export async function POST() {
   const supabase = await createSupabaseServerClient();
   await signOutThisDevice(supabase.auth);
-  return NextResponse.json({ ok: true });
+  return withoutSetPasswordPass(NextResponse.json({ ok: true }));
 }

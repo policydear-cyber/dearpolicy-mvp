@@ -238,7 +238,24 @@ export async function removeMember(callerUserId: string, householdId: string, ta
       if (now.rows[0]?.role === "owner") throw new ConflictError("Cannot remove the owner of a household. Transfer ownership first.");
       throw new ForbiddenError("Not permitted to remove this member");
     }
+    // Removed by the owner: any invitation still outstanding for the address this person joined with ends with the
+    // membership, in the same transaction. A link issued while they were a member (the owner invited the address
+    // again) otherwise let the removed person straight back in (Test engineer, PR 1386).
+    if (callerUserId !== targetUserId) await endInvitationsForFormerMember(client, householdId, targetUserId);
   }, poolOverride);
+  // Leaving on their own: the same, but a member cannot change invitations under their own access, so it is done
+  // for them after they have left. Nothing here can add access: it only ends invitations.
+  if (callerUserId === targetUserId) await withServiceTransaction((client) => endInvitationsForFormerMember(client, householdId, targetUserId), poolOverride);
+}
+
+/** Ends this household's outstanding invitations to the address(es) `userId` joined it with. */
+async function endInvitationsForFormerMember(client: ScopedDbClient, householdId: string, userId: string): Promise<void> {
+  await client.query(
+    `update household_invitations set revoked_at = now()
+      where household_id = $1 and accepted_at is null and revoked_at is null
+        and lower(email) in (select lower(j.email) from household_invitations j where j.household_id = $1 and j.accepted_by = $2)`,
+    [householdId, userId],
+  );
 }
 
 /** A household has exactly one owner (DC, 18 Nov 2026). The owner alone
@@ -465,6 +482,15 @@ export async function acceptInvitation(
       invitedEmail.length === givenEmail.length && timingSafeEqual(invitedEmail, givenEmail);
     if (!emailMatches) {
       throw new ForbiddenError("This invitation was issued to a different email address");
+    }
+
+    // Already in this household (the owner invited the address of someone who is in it, themselves included): the
+    // link is used up and the household opens. Nothing is added and no role changes. This used to fail on the
+    // one-membership rule and answer "Database error" (Test engineer, PR 1386).
+    const already = await client.query(`select 1 from household_members where household_id = $1 and user_id = $2`, [invitation.household_id, acceptingUserId]);
+    if (already.rows.length > 0) {
+      await client.query(`update household_invitations set accepted_at = now(), accepted_by = $1 where id = $2`, [acceptingUserId, invitation.id]);
+      return invitation.household_id;
     }
 
     // Always a member: a household has exactly one owner, and an older

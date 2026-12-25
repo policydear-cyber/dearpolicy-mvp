@@ -1,4 +1,5 @@
 import { printedDay } from "@/lib/benefit-table/dates";
+import { maturityDay, maturityDayCame } from "@/lib/policies/printed-ended";
 import { coverMaturesOn, printedMaturityOn } from "@/lib/policies/maturity-date";
 import { STILL_READING } from "@/lib/benefit-table/person-reading";
 import { createHash } from "node:crypto";
@@ -27,7 +28,7 @@ import { inForceDocumentIds, inForceForDates, withoutEarlierSchedules } from "@/
  * mask can never change it). `contractKeys` maps it back on the server. */
 export const pageKey = (contractKey: string) => createHash("sha256").update(contractKey).digest("hex").slice(0, 24);
 type TablePerson = { covers: PersonCover[]; rows: TableRow[] };
-export async function loadPolicyDates(accountId: string, memberId: string | null): Promise<{ memberId: string | null; policies: PolicyDate[]; /** Policies left out because every document is still being read. */ reading?: number; answersReady: boolean; contractKeys: Map<string, string>;
+export async function loadPolicyDates(accountId: string, memberId: string | null, opts: { /** Only this person's own papers: no end carried from a co-insured person (the carry itself reads the other person this way). */ ownOnly?: boolean } = {}): Promise<{ memberId: string | null; policies: PolicyDate[]; /** Policies left out because every document is still being read. */ reading?: number; answersReady: boolean; contractKeys: Map<string, string>;
   /** The person's own benefit-table covers and rows, when the table is live (the Life stages page reads these too). */
   table: TablePerson | null; /** A not-yet-started renewal's document -> the schedule in force (inForceForDates). */ inForceDoc?: Map<string, string>; name: string | null; displayName: string | null; dateOfBirth: string | null }> {
   const people = (await query<{ id: string; display_name: string; preferred_name: string | null; relationship: string; date_of_birth: string | null }>(
@@ -118,7 +119,16 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
       });
       for (const id of ids) {
         const end = printedPolicyEnd(rows.filter((r) => r.id === id).map((r) => ({ page: r.page_number, text: r.text ?? "" })));
-        if (!end || (!endPassed(p) && !end.cancelled)) continue;
+        // A maturity the insurer prints with its date, on a day that has come, ends a policy whose own papers print no
+        // end date (an endowment whose schedule shows no term: TE2 on #1363, its premium kept counting). Never a policy
+        // that prints an end date still to come: there the two papers disagree, and nothing is ended.
+        const maturedDay = end?.matured && !end.cancelled ? maturityDay(end.maturedOn) : null;
+        // Nothing of the policy may be dated after that maturity (a later schedule or payment: the papers disagree).
+        const laterThan = (iso: string | null | undefined) => { const d = iso ? printedDay(iso.slice(0, 10)) : null; return d != null && maturedDay != null && d > maturedDay; };
+        const laterPaper = maturedDay != null && (inventory.documents.some((d) => d.id !== id && p.documentIds.includes(d.id) && laterThan(d.effective_date))
+          || payments.some((r) => ((r.policy_id && p.documentIds.includes(r.policy_id)) || (r.source_document_id && p.documentIds.includes(r.source_document_id))) && (laterThan(r.payment_date) || laterThan(r.period_start))));
+        const maturedNoDate = p.state === "no_date" && maturedDay != null && maturityDayCame(end?.maturedOn, today) && !laterPaper;
+        if (!end || (!endPassed(p) && !end.cancelled && !maturedNoDate)) continue;
         // Only a letter or notice cancels an in-force policy: a wording, summary, guide, brochure, illustration or form
         // states rules, not what happened to this policy (Critic, PR 1311).
         const role = rows.find((r) => r.id === id)?.document_role ?? "";
@@ -154,6 +164,30 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
         && (after(r.payment_date) || after(r.period_start)))) continue;
       hit[0].state = "ended";
       hit[0].endedPrinted = { sentences: [n.sentence], matured: false, cancelled: true, ...(n.kind === "surrendered" ? { surrendered: true } : n.kind ? {} : { lapsed: true }), documentId: n.id };
+    }
+  }
+  // One schedule linked to two people is one policy: the insurer's notice that it lapsed, was cancelled, surrendered or
+  // matured may be linked to only one of them (the payer), and it ends the policy for the other too (their Home tile and
+  // Life stages still showed it in force). Carried only through a document linked to both that prints the policy's own
+  // number, a number no other policy of this person prints; the other person's reading applies every guard of its own.
+  // Never through a scheme's document (it prints a group number): one member leaving a scheme ends nothing for another.
+  const carryTo = opts.ownOnly ? [] : dated.filter((p) => !p.severalPolicies && p.state !== "ended");
+  if (carryTo.length) {
+    const shared = (await query<{ id: string; policy_number: string | null; other: string }>(
+      `SELECT DISTINCT d.id::text AS id,d.policy_number,pm.family_member_id::text AS other FROM policies d
+         JOIN policy_members pm ON pm.policy_id=d.id AND pm.account_id=d.account_id AND pm.family_member_id<>$2 AND pm.source<>'scheme_reference_match'
+        WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.id::text=ANY($3::text[]) AND d.policy_number IS NOT NULL AND d.group_policy_number IS NULL`,
+      [accountId, member.id, [...new Set(carryTo.flatMap((p) => p.documentIds))]]).catch(() => ({ rows: [] as { id: string; policy_number: string | null; other: string }[] }))).rows
+      .filter((x) => { const n = normalizedIdentifier(x.policy_number); return !!n && n.length >= 5 && allNumbers.filter((set) => set.has(n)).length === 1; });
+    const maySay = shared.length ? await printedEndMembersOwn(accountId).catch(() => new Set<string>()) : new Set<string>();
+    for (const other of [...new Set(shared.map((x) => x.other))].filter((o) => maySay.has(o) && people.some((x) => x.id === o))) {
+      const theirs = (await loadPolicyDates(accountId, other, { ownOnly: true }).catch(() => null))?.policies ?? [];
+      for (const q of theirs.filter((x) => x.state === "ended" && x.endedPrinted && !x.severalPolicies)) {
+        const through = new Set(shared.filter((x) => x.other === other && q.documentIds.includes(x.id)).map((x) => x.id));
+        const hit = carryTo.filter((p) => p.state !== "ended" && p.documentIds.some((id) => through.has(id)));
+        if (hit.length !== 1) continue;
+        hit[0].state = "ended"; hit[0].endedPrinted = q.endedPrinted;
+      }
     }
   }
   const policies = dated.filter((p) => !stillBeingRead(p, waiting));
@@ -237,7 +271,7 @@ export async function notRenewedDocumentIds(accountId: string, memberId: string)
 /** notRenewedDocumentIds, and which of those documents belong to a policy the insurer printed was cancelled: Premiums
  * says why its premium is left out, never "no premium could be confirmed" (TE2 on PR 1311). */
 export async function endedDocuments(accountId: string, memberId: string): Promise<{ ids: Set<string>; cancelled: Set<string>; surrendered?: Set<string>; lapsed?: Set<string> }> {
-  if (!(await notRenewedRows(accountId, [memberId])).length && !(await printedEndOnFile(accountId, memberId)) && !(await lapseNoticeOnFile(accountId, memberId))) return { ids: new Set(), cancelled: new Set() };
+  if (!(await notRenewedRows(accountId, [memberId])).length && !(await printedEndMembers(accountId)).has(memberId)) return { ids: new Set(), cancelled: new Set() };
   const { policies } = await loadPolicyDates(accountId, memberId);
   const gone = policies.filter((p) => p.state === "not_renewed" || p.state === "ended");
   // A surrender is said as one (TE2 round 144), a lapse notice as one, a cancellation as one.
@@ -248,6 +282,17 @@ export async function endedDocuments(accountId: string, memberId: string): Promi
 /** The household's people with a document whose page may say a policy ended or matured (printedPolicyEnd decides): one
  * read for the household, so Premiums reads further only for them (r10 query budget). */
 export async function printedEndMembers(accountId: string): Promise<Set<string>> {
+  const own = await printedEndMembersOwn(accountId);
+  if (!own.size) return own;
+  // And the people who share a document with one of them: a notice linked only to the payer ends the policy for a
+  // co-insured person too (loadPolicyDates carries it).
+  const co = await query<{ m: string }>(
+    `SELECT DISTINCT b.family_member_id::text AS m FROM policy_members a JOIN policy_members b ON b.policy_id=a.policy_id AND b.account_id=a.account_id AND b.family_member_id<>a.family_member_id
+      WHERE a.account_id=$1 AND a.family_member_id::text=ANY($2::text[]) AND a.source<>'scheme_reference_match' AND b.source<>'scheme_reference_match'`, [accountId, [...own]]).catch(() => ({ rows: [] as { m: string }[] }));
+  return new Set([...own, ...co.rows.map((x) => x.m).filter(Boolean)]);
+}
+/** printedEndMembers, without the people who only share a document with one of them. */
+async function printedEndMembersOwn(accountId: string): Promise<Set<string>> {
   const r = await query<{ m: string }>(
     `SELECT m FROM (SELECT d.id,d.family_member_id::text AS m FROM policies d WHERE d.account_id=$1 AND d.family_member_id IS NOT NULL
          UNION SELECT pm.policy_id,pm.family_member_id::text FROM policy_members pm WHERE pm.account_id=$1) x
@@ -267,15 +312,6 @@ async function lapseNoticeOnFile(accountId: string, memberId: string): Promise<b
         AND EXISTS (SELECT 1 FROM policy_pages pg WHERE pg.policy_id=d.id AND pg.account_id=d.account_id AND pg.page_number<=3 AND pg.text ~* $3) LIMIT 1`, [accountId, memberId, LAPSE_NOTICE_SQL]).catch(() => ({ rows: [] as { x: number }[] }));
   return r.rows.length > 0;
 }
-/** Whether any of the person's documents has a page that may say a policy ended or matured (printedPolicyEnd decides). */
-async function printedEndOnFile(accountId: string, memberId: string): Promise<boolean> {
-  const r = await query<{ x: number }>(
-    `SELECT 1 AS x FROM policies d WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL
-        AND (d.family_member_id=$2 OR EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=d.id AND pm.account_id=d.account_id AND pm.family_member_id=$2))
-        AND EXISTS (SELECT 1 FROM policy_pages pg WHERE pg.policy_id=d.id AND pg.account_id=d.account_id AND pg.text ~* $3) LIMIT 1`, [accountId, memberId, PRINTED_END_SQL]);
-  return r.rows.length > 0;
-}
-
 /** A policy printing no date whose every document is still being read: nothing has been looked for in it yet. Pure. */
 export function stillBeingRead(p: Pick<PolicyDate, "state" | "documentIds">, waiting: ReadonlySet<string>): boolean {
   return p.state === "no_date" && p.documentIds.length > 0 && p.documentIds.every((id) => waiting.has(id));

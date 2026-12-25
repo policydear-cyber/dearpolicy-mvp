@@ -101,13 +101,15 @@ export default function FamilyPage() {
     event.preventDefault(); setStatus(""); setStatusFor(null); setStatusIsError(false); setFirstAdded(false);
     const empty = newEmpty.find(([, isEmpty]) => isEmpty);
     if (empty) { setNewTried(true); focusAfterRender(`fm-new-${empty[0]}`); return; }
+    // Everything from here to the saved line is a problem, so it is shown as one (it used to show in the "saved" green).
+    setStatusIsError(true);
     if (dob > todayIso()) return setStatus("A date of birth can't be in the future.");
     if (dob < "1900-01-01") return setStatus("Check the year of that date of birth.");
     const response = await fetch("/api/family", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ displayName: name, relationship, dateOfBirth: dob, preferredName: preferred.trim(), ...(sexField ? { sex } : {}) }) });
     const payload = await response.json();
     if (!response.ok) return setStatus(customerMessage(payload.error, "This family member couldn't be added. Try again in a moment."));
     const wasFirst = listKnown && family.length === 0;
-    setName(""); setDob(""); setPreferred(""); setSex(""); setRelationship(""); setNewTried(false); setStatus("Family member added."); setFirstAdded(wasFirst); await refresh();
+    setName(""); setDob(""); setPreferred(""); setSex(""); setRelationship(""); setNewTried(false); setStatusIsError(false); setStatus("Family member added."); setFirstAdded(wasFirst); await refresh();
   }
 
   async function save(member: Member) {
@@ -237,7 +239,7 @@ export default function FamilyPage() {
           {/* Never disabled once loaded: pressing Add with a field empty marks each empty field "Required". */}
           <button className="button primary" type="submit" disabled={!loaded}>+ Add person</button>
         </form>
-        {status && !showNextStep && <div className="upload-status" role="status">{status}</div>}
+        {status && !showNextStep && <div className={`upload-status${statusIsError && !statusFor ? " error" : ""}`} role={statusIsError && !statusFor ? "alert" : "status"}>{status}</div>}
       </section>}
 
       <HouseholdAccess />

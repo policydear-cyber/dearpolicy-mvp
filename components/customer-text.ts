@@ -23,10 +23,19 @@ export const INTERNAL_DETAIL =
  * a person wrote for another person. */
 const MAX_LENGTH = 220;
 
+/** What a person reads when a button is pressed after their sign-in has ended. */
+export const SIGNED_OUT_MESSAGE = "You\u2019ve been signed out. Sign in again to carry on.";
+
+/** The server's answer to a request with no sign-in ("Not authenticated"): written for a developer, not a household. */
+export function isSignedOutAnswer(message: unknown): boolean {
+  return typeof message === "string" && /^not authenticated\.?$/i.test(message.trim());
+}
+
 /** A server-provided message, if it is fit for a household; otherwise the
  * caller's plain fallback. */
 export function customerMessage(message: unknown, fallback: string): string {
   if (typeof message !== "string") return fallback;
+  if (isSignedOutAnswer(message)) return SIGNED_OUT_MESSAGE;
   const text = message.trim();
   if (!text || text.length > MAX_LENGTH || INTERNAL_DETAIL.test(text)) return fallback;
   return text;
