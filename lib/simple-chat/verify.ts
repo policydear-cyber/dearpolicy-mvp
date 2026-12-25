@@ -360,8 +360,9 @@ function namesCurrency(line: string, declared: string): boolean {
   const own = CURRENCY_NAMES.find(([code]) => code === declared);
   return Boolean(own) && new RegExp(`${own![1]}${own![2] ? `|${own![2]}` : ""}`, "i").test(line);
 }
-/** A sentence that gives figures of the page their currency: "All overseas benefits are in THB", "Amounts shown are in RM". */
-const FIGURES_IN = /^\W*(?:notes?\W+)?(?:\d+[.)]\s*)?(?:all\s+|the\s+)*((?:[a-z]+\s+){0,3}?)(?:benefits?|amounts?|limits?|figures?|sums?\s+(?:insured|assured)|covers?)\b[^.]*\bin\s/i;
+/** A sentence that gives figures of the page their currency: "All overseas benefits are in THB", "Amounts shown are in RM".
+ * The currency comes straight after "in", so "Benefits are payable in Thailand, where baht is used" is none. */
+const FIGURES_IN = /^\W*(?:notes?\W+)?(?:\d+[.)]\s*)?(?:all\s+|the\s+)*((?:[a-z]+\s+){0,3}?)(?:benefits?|amounts?|limits?|figures?|sums?\s+(?:insured|assured)|covers?)\s+(?:(?:above|below|here|shown|stated|given|in\s+this\s+[a-z]+)\s+)*(?:(?:are|is)\s+)?(?:all\s+)?(?:(?:shown|stated|expressed|quoted|given|listed|printed|payable|paid)\s+)?(in\s+[^.,;]*)/i;
 /** "Limit for Mr Won", "Cover for Baht": a heading that says whose the figures are, not what they are in. */
 const PERSON_FOR = /\bfor\s+(?:(?:[Mm][Rr][Ss]?|[Mm][Ss]|[Mm][Dd][Mm]|[Mm]iss|MISS|[Dd][Rr])\.?\s+[A-Za-z]+|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)/g;
 /** Whether the table a row sits in is headed in another currency than the page's own: its column ("Amount (THB)"), the title
@@ -377,11 +378,12 @@ function tableNamesOtherCurrency(pageText: string, start: number, rows: string, 
     const line = lines[i], cells = line.split("\t").map((c) => c.trim());
     if (!line.trim()) continue;
     if (cells.length > 1) {
-      if (header) break;
+      // A row of units alone ("	THB") belongs to the heading under it.
+      if (header && !cells.every((c) => !c || other(`(${c})`))) break;
       // A row of figures is a neighbour, not a heading.
       if (/\d/.test(cells.slice(1).join(" "))) continue;
       const cell = cells.length === row.length && column > 0 ? cells[column] : line;
-      if (other(cell) && !(cell === line && own(line))) above = true;
+      if ((other(cell) || other(`(${cell})`)) && !(cell === line && own(line))) above = true;
       else if (own(cell)) above = false;
       else if (saidMoneyHead(cells[cells.length - 1]) || cells.length > 2) header = true;
       else continue;
@@ -396,12 +398,12 @@ function tableNamesOtherCurrency(pageText: string, start: number, rows: string, 
     else if (other(line)) above = true;
   }
   if (above) return true;
-  const mark = /([*\u2020\u2021^#]+)\s*$/.exec(label)?.[1];
+  const mark = /([*\u2020\u2021^#]+|\[[a-z\d]\]|\([a-z\d]\)|(?<=\s)\d)\s*$/i.exec(label)?.[1];
   return lines.some((line) => {
     if (line.includes("\t") && !mark || !other(line) || own(line)) return false;
-    if (mark && line.trim().startsWith(mark) && !line.trim().slice(mark.length).startsWith(mark[0])) return true;
+    if (mark && line.trim().startsWith(mark) && !/^[\w*\u2020\u2021^#]/.test(line.trim().slice(mark.length))) return true;
     const about = FIGURES_IN.exec(line);
-    if (!about) return false;
+    if (!about || !other(about[2])) return false;
     const kinds = about[1].toLowerCase().split(/\s+/).filter((w) => w && !/^(?:these|such|other|and|of|shown|printed|stated|benefit|cover|policy|plan)$/.test(w));
     return !kinds.length || kinds.some((w) => `${label} ${titles}`.toLowerCase().includes(w));
   });

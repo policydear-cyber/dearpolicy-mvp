@@ -117,6 +117,17 @@ keeps("another row's mark", ["Benefit\tAmount", ROW, "Room*\t800", "* in THB"]);
 keeps("a mark that names no currency", ["Benefit\tAmount", "Emergency care*\t5,000", "* once a year", "** in THB"], "Emergency care*\t5,000");
 keeps("a column that names both, S$ first in its own cell", ["Benefit\tAmount (S$)", ROW]);
 
+keeps("a sentence about where cover is paid", ["Benefit\tAmount", ROW, "Benefits are payable in Thailand, where baht is used."]);
+keeps("a sentence about a country, with its code", ["Benefit\tAmount", ROW, "Cover for expenses in Thailand (THB) is optional."]);
+keeps("a sentence about claims made abroad", ["Benefit\tAmount", ROW, "All claims made in Thai baht are converted to Singapore dollars."]);
+hides("a row of units above the heading", ["\tTHB", "Benefit\tAmount", ROW]);
+hides("a row of units under the heading", ["Benefit\tLimit\tPeriod", "\tTHB\t", "Emergency care\t5,000\tper year"], "Emergency care\t5,000\tper year");
+hides("a sentence about this section", ["Section B - Thailand", "All figures in this section are in baht.", "Benefit\tAmount", ROW]);
+hides("figures quoted in it", ["Benefit\tAmount", ROW, "Figures are quoted in Thai Baht"]);
+hides("a numbered note", ["Benefit\tAmount", "Emergency care 1\t5,000", "1 in THB"], "Emergency care 1\t5,000");
+hides("a lettered note", ["Benefit\tAmount", "Emergency care [a]\t5,000", "[a] in THB"], "Emergency care [a]\t5,000");
+keeps("another number's note", ["Benefit\tAmount", "Emergency care 1\t5,000", "12 in THB"], "Emergency care 1\t5,000");
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`row-other-currency: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
