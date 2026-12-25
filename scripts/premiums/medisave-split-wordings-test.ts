@@ -67,11 +67,7 @@ const whole: [string, string, number, { total: number; medisave: number; cash: n
   ["below, nothing about paying: Next premium due 1 July 2027", "Annual premium S$612.00\nPaid from your MediSave Account\nNext premium due 1 July 2027", 612, { total: 612, medisave: 612, cash: 0 }],
   ["below, nothing about paying: Annual limit S$1,000,000.00", "Annual premium S$612.00\nPaid from your MediSave Account\nAnnual limit S$1,000,000.00", 612, { total: 612, medisave: 612, cash: 0 }],
   ["below, nothing about paying: Sum assured S$50,000.00", "Annual premium S$612.00\nPaid from your MediSave Account\nSum assured S$50,000.00", 612, { total: 612, medisave: 612, cash: 0 }],
-  // Test engineer, 25 Dec: a benefit list right under the payer line, and nothing due.
-  ["below, nothing about paying: Excess S$3,500.00", "Annual premium S$612.00\nPaid from your MediSave Account\nExcess S$3,500.00", 612, { total: 612, medisave: 612, cash: 0 }],
-  ["below, nothing about paying: Critical illness S$50,000.00", "Annual premium S$612.00\nPaid from your MediSave Account\nCritical illness S$50,000.00", 612, { total: 612, medisave: 612, cash: 0 }],
-  ["below, nothing about paying: Room and board S$1,200.00 a day", "Annual premium S$612.00\nPaid from your MediSave Account\nRoom and board S$1,200.00 a day", 612, { total: 612, medisave: 612, cash: 0 }],
-  ["below, nothing about paying: Limit per year S$1,000,000.00", "Annual premium S$612.00\nPaid from your MediSave Account\nLimit per year S$1,000,000.00", 612, { total: 612, medisave: 612, cash: 0 }],
+  // Test engineer, 25 Dec: nothing due, in other words.
   ["below, nothing about paying: No cash outlay is required", "Annual premium S$612.00\nPaid from your MediSave Account\nNo cash outlay is required", 612, { total: 612, medisave: 612, cash: 0 }],
   ["below, nothing about paying: You do not need to pay any cash", "Annual premium S$612.00\nPaid from your MediSave Account\nYou do not need to pay any cash", 612, { total: 612, medisave: 612, cash: 0 }],
   ["below, nothing about paying: Deductible S$3,500.00", "Annual premium S$612.00\nPaid from your MediSave Account\nDeductible S$3,500.00", 612, { total: 612, medisave: 612, cash: 0 }],
@@ -176,7 +172,16 @@ const stillNone: [string, string, number][] = [
   ["below: Payer: Mei Lim", "Annual premium S$612.00\nPaid from your MediSave Account\nPayer: Mei Lim", 612],
   ["below: Excess payable in cash S$3,500.00", "Annual premium S$612.00\nPaid from your MediSave Account\nExcess payable in cash S$3,500.00", 612],
   ["below: You pay S$1,212.00", "Annual premium S$612.00\nPaid from your MediSave Account\nYou pay S$1,212.00", 612],
-  // The premium read may be one component: a larger sum below can still be the rest of it (Critic, 25 Dec).
+  // The premium read may be one component, and a benefit's name may open another plan's price: a sum below, however large,
+  // leaves the split unsaid (Critic and test engineer, 25 Dec).
+  ["below: Accident and health plan S$812.00", "Annual premium S$612.00\nPaid from your MediSave Account\nAccident and health plan S$812.00", 612],
+  ["below: Ward upgrade S$1,300.00 yearly", "Annual premium S$612.00\nPaid from your MediSave Account\nWard upgrade S$1,300.00 yearly", 612],
+  ["below: Sum owed S$1,212.00", "Annual premium S$612.00\nPaid from your MediSave Account\nSum owed S$1,212.00", 612],
+  ["below: Surgery S$5,000.00\nYou will pay the rest yourself", "Annual premium S$612.00\nPaid from your MediSave Account\nSurgery S$5,000.00\nYou will pay the rest yourself", 612],
+  ["below: Sum assured S$50,000.00\nYou will pay the rest yourself", "Annual premium S$612.00\nPaid from your MediSave Account\nSum assured S$50,000.00\nYou will pay the rest yourself", 612],
+  ["below: Annual limit S$1,000,000.00\nTopped up by your parents", "Annual premium S$612.00\nPaid from your MediSave Account\nAnnual limit S$1,000,000.00\nTopped up by your parents", 612],
+  ["below: Critical illness cover S$900.00 annually", "Annual premium S$612.00\nPaid from your MediSave Account\nCritical illness cover S$900.00 annually", 612],
+  ["below: Inpatient cover, your cost S$900.00", "Annual premium S$612.00\nPaid from your MediSave Account\nInpatient cover, your cost S$900.00", 612],
   ["below: Private insurance component S$800.00", "Annual premium S$612.00\nPaid from your MediSave Account\nPrivate insurance component S$800.00", 612],
   ["below: Amount due S$812.00", "Annual premium S$612.00\nPaid from your MediSave Account\nAmount due S$812.00", 612],
   ["below: Total due S$812.00", "Annual premium S$612.00\nPaid from your MediSave Account\nTotal due S$812.00", 612],

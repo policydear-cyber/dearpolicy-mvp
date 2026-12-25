@@ -204,39 +204,32 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
   // The line below also makes MediSave a share when it names another way to pay, a limit, an excess or a part ("up to the
   // Additional Withdrawal Limit", "Any excess is payable in cash", "GIRO S$212.00", "Paid by your spouse"), or prints money or
   // a percentage that is not the premium and not a benefit's own ("You pay S$212.00") (Critic, 25 Dec).
+  // Another payer in other words ("You will pay the rest yourself", "Topped up by your parents", "Payer: Mei Lim"; TE2, 25 Dec).
+  const PAID_BY_ANOTHER = /\btop(?:ped)?[\s-]?up\b|\bthe\s+(?:rest|other\s+(?:part|share|portion))\b|\bpayer\b|\bmedisave\s+(?:does|do|will|can)\s*(?:not|n['’]t)\b/i;
   const SHARE_BELOW = new RegExp([
     // Another way to pay.
     String.raw`\b(?:cash|giro|(?:credit|debit|bank)\s+cards?|cards?\s+ending|visa|mastercard|amex|paynow|nets|axs|srs|cheques?|direct\s+debit|(?:internet|online|mobile)\s+banking|ordinary\s+account|cpf\s+oa|subsid\w+)\b`,
     String.raw`['’]s?\s+medisave\b|\b(?:another|other|joint)\s+medisave\b`,
     // Someone who pays, or a share.
     String.raw`\b(?:paid|payable|billed|charged|borne)\s+(?:separately\s+)?(?:by|to)\b|\b(?:half|jointly|difference|shortfall|outstanding|excess|part(?:ly|ially)|in\s+part|capped|insufficient|not\s+enough|standing\s+instruction)\b`,
-    String.raw`\btop(?:ped)?[\s-]?up\b|\bthe\s+(?:rest|other\s+(?:part|share|portion))\b|\bpayer\b|\bmedisave\s+(?:does|do|will|can)\s*(?:not|n['’]t)\b`,
+    PAID_BY_ANOTHER.source,
     // A limit or a condition on what MediSave pays.
     String.raw`^\W*subject\s+to\b|\bup\s+to\b|(?<!(?:annual|lifetime|policy|year|benefit|claim)\s)\blimits?\b`,
   ].join("|"), "i");
   const OWN_FIGURE = /\b(?:sums?\s+(?:assured|insured)|benefits?|cover(?:age)?|(?:annual|lifetime|policy|year|claim)\s+limits?|deductibles?|co-?insurance|co-?payments?|accidental|death|gst)\b/i;
   // "No cash payment is needed", "Nothing to pay in cash", "You pay S$0.00": nobody else pays anything.
   const NOTHING_MORE = /^\W*(?:no\s+(?:cash|further|other|additional)\b(?:\s+(?:cash|payments?|outlay|amount|is|are|needed|required|payable|due))*|you\s+(?:do\s+not|don['’]t)\s+(?:need|have)\s+to\s+pay\s+any(?:thing(?:\s+(?:in|by)\s+cash)?|\s+cash)|(?:there\s+is\s+)?nothing\s+(?:more\s+)?(?:to\s+pay|payable|due)(?:\s+(?:in|by)\s+cash)?)\W*$/i;
-  const WHO_PAYS = /\b(?:you|your|pay\w*|paid|bill\w*|charg\w*|cash|giro|bank|cards?|medisave|cpf|withdraw\w*|employers?|spouse|top\w*|balance|remain\w*|rest|by|from|up\s+to|subject|only)\b/i;
-  const BENEFIT_NAMED = /^\W*(?:excess|(?:critical|terminal)\s+illness|room\s+and\s+board|ward|(?:personal\s+)?accident|outpatient|inpatient|hospitali[sz]ation|surg\w+|limit|sum)\b/i;
-  const NOT_A_BENEFIT = /\b(?:riders?|premiums?|total|due|outstanding|instal?lments?|invoice|share|component|portion)\b/i;
   const REST_PAID = /\b(?:excess|remainder|remaining|balance|rest|shortfall|difference|amounts?\s+(?:above|over|beyond))\b.*\b(?:paid|payable|pay|due|cash|giro|cards?|bank)\b/i;
   const shareLine = (l: string) => {
     if (NOTHING_MORE.test(l)) return false;
     const v = figure(l), zero = v === 0 && !/[1-9]/.test(l);
     if (zero) return false;
-    // A benefit list printed under the payer line ("Critical illness S$50,000.00", "Excess S$3,500.00", "Room and board
-    // S$1,200.00 a day") leaves MediSave paying it all (TE2, 25 Dec). Only a line that opens with a benefit's own name and
-    // whose every figure is above the premium: the premium read may be one component, and the other can cost more
-    // ("Private insurance component S$800.00", "Amount due S$812.00"; Critic on this rule).
-    if (base != null && v != null && BENEFIT_NAMED.test(l) && !NOT_A_BENEFIT.test(l) && !WHO_PAYS.test(l)
-      && [...l.matchAll(/(?:(?:S\$|SGD)\s*(\d[\d,]*(?:\.\d{1,2})?)|(\d[\d,]*\.\d{2}))/gi)].every((m) => Number((m[1] ?? m[2]).replace(/,/g, "")) > base)) return false;
-    return SECOND_PAYER_BELOW.test(l) || SHARE_BELOW.test(l) || ((!OWN_FIGURE.test(l) || /\b(?:you|pay\w*|paid|bill\w*)\b/i.test(l)) && ((v != null && v !== base) || /\d\s?%/.test(l)));
+    return SECOND_PAYER_BELOW.test(l) || SHARE_BELOW.test(l) || ((!OWN_FIGURE.test(l) || /\b(?:your?|pay\w*|paid|bill\w*|(?:a|per)\s+(?:year|annum|month)|annually|yearly|monthly)\b/i.test(l)) && ((v != null && v !== base) || /\d\s?%/.test(l)));
   };
   // The second line below may be about anything, so only one that says who pays the rest, or another way to pay with its sum.
   const shareBelow = (k: number) => {
     const second = lines[k + 2] ?? "", v = figure(second);
-    return shareLine(lines[k + 1] ?? "") || REST_PAID.test(second) || (v != null && v !== 0 && v !== base && /\b(?:cash|giro|paynow|cards?|bank|nets|axs)\b/i.test(second));
+    return shareLine(lines[k + 1] ?? "") || REST_PAID.test(second) || PAID_BY_ANOTHER.test(second) || (v != null && v !== 0 && v !== base && /\b(?:cash|giro|paynow|cards?|bank|nets|axs)\b/i.test(second));
   };
   const payerTailOnly = (l: string, k: number) => {
     const m = l.match(/\b(?:paid|payable|deducted|charged)\s+(?:in\s+full\s+|fully\s+|wholly\s+|entirely\s+)?(?:from|by|via|using|through|to)\s+([\w'’ ]*?)\bmedisave\b(.*)$/i);
