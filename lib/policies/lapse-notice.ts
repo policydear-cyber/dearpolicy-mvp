@@ -116,7 +116,12 @@ const COVER_GOES_ON = [
 ];
 /** Facts that keep the policy from being ended but are not the notice saying cover goes on: premiums resumed, a payment
  * received. Home says only what was printed (Critic on #1403). */
-const PREMIUMS_RESUMED = /\b(?:premiums?|payments?)\s+(?:was\s+|were\s+|has\s+been\s+|have\s+been\s+)?resumed\b/i;
+const PREMIUMS_RESUMED = /\b(?:premiums?|payments?)\s+(?:was\s+|were\s+|has\s+(?:been\s+)?|have\s+(?:been\s+)?)?resumed\b/i;
+/** A clause about something else going on: a rider or benefit as its subject ("Your Accident Rider continues in force"),
+ * or another policy ("Cover under your other policy HM-9900001 continues", "your premium for another policy"). It says
+ * nothing about this policy (TE2 on #1403), so the notice still ends it. Never "the policy continues with reduced
+ * benefits": there the policy is the subject. */
+const ABOUT_SOMETHING_ELSE = /^\W*(?:(?:your|the|this|its|his|her|their)\s+)?(?:[\w'’-]+\s+){0,3}(?:riders?|benefits?|add-?ons?)\s+(?:still\s+|now\s+|also\s+)?(?:continues?|remains?|stays?|is|are|was|were|has|have)\b|\b(?:other|another|separate)\s+(?:policy|policies|plan|plans|contract)\b/i;
 const PAYMENT_RECEIVED = /(?<!\bnot\s)(?<!\bnot\syet\s)(?<!\bnever\s)\breceived\s+(?:your|the|a|full)\s+(?:outstanding\s+|overdue\s+)?(?:payment|premium)\b|\bsince\s+received\b|\b(?:payment|premium)\s+(?:has\s+(?:now\s+|since\s+)?been|was)\s+received\b/i;
 /** A sentence that sets a condition states no fact anywhere in it ("If payment is received within 30 days, cover will be
  * restored", "Once the policy has been reinstated, cover continues"). */
@@ -134,7 +139,7 @@ export function coverGoesOn(pages: { page: number; text: string }[]): boolean {
  * our reason not to end the policy, never the insurer's word on cover. Null when it prints none of them. Pure. */
 export function coverGoesOnSaid(pages: { page: number; text: string }[]): "cover" | "resumed" | "received" | null {
   const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim());
-  const clauses = sentences.filter((x) => !CONDITION.test(x)).flatMap((x) => x.split(/[,;:]|\s(?:and|but|however|although|though|while|so)\s/i)).filter((clause) => !NO_FACT_CLAUSE.test(clause));
+  const clauses = sentences.filter((x) => !CONDITION.test(x)).flatMap((x) => x.split(/[,;:]|\s(?:and|but|however|although|though|while|so)\s/i)).filter((clause) => !NO_FACT_CLAUSE.test(clause) && !ABOUT_SOMETHING_ELSE.test(clause));
   if (clauses.some((clause) => COVER_GOES_ON.some((re) => re.test(clause)) || MORE_FACTS.test(clause))) return "cover";
   return clauses.some((clause) => PREMIUMS_RESUMED.test(clause)) ? "resumed" : clauses.some((clause) => PAYMENT_RECEIVED.test(clause)) ? "received" : null;
 }

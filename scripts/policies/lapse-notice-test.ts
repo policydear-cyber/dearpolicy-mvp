@@ -122,6 +122,13 @@ t("the lapse date in Home's style, never a guess between day and month (TE2 roun
   assert.equal(said("It was converted to a paid-up policy."), "cover");
   assert.equal(said("You may apply to reinstate it within 2 years."), null);
   assert.equal(said("We have not received your payment."), null);
+  // TE2 on #1403: "have resumed" is read; a rider, a benefit or another policy going on says nothing about this policy.
+  assert.equal(said("Premiums have resumed from 01/12/2026."), "resumed");
+  assert.equal(said("Premium payments resumed on 01/12/2026."), "resumed");
+  for (const x of ["Your rider continues in force.", "The Accident Benefit Rider remains in force.", "Cover under your other policy HM-T9-9900001 continues in force.", "We received your premium for another policy.", "Your Hospital Cash benefit is still in force."])
+    assert.equal(said(x), null, x);
+  for (const x of ["The policy continues with reduced benefits.", "Your policy remains in force without the rider.", "Your policy, including its riders, is back in force."])
+    assert.equal(said(x), "cover", x);
   // A surrendered policy's Home chip says so, as the sentence under it does.
   assert.match(readFileSync("components/home-policy-dates.tsx", "utf8"), /endedPrinted\?\.surrendered \? "Surrendered" : p\.endedPrinted\?\.cancelled \? "Cancelled"/);
 });
