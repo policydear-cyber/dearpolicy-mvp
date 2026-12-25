@@ -371,7 +371,10 @@ const PERSON_FOR = /\bfor\s+(?:(?:[Mm][Rr][Ss]?|[Mm][Ss]|[Mm][Dd][Mm]|[Mm]iss|MI
 function tableNamesOtherCurrency(pageText: string, start: number, rows: string, value: number, declared: string): boolean {
   const lines = pageText.split("\n"), at = pageText.slice(0, start).split("\n").length - 1;
   const row = (rows.split("\n").find((l) => numbersIn(l).some((n) => sameValue(n, value))) ?? rows).split("\t").map((c) => c.trim());
-  const label = row[0] ?? "", other = (l: string) => rowNamesOtherCurrency(l.replace(PERSON_FOR, " "), declared), own = (l: string) => namesCurrency(l, declared);
+  const label = row[0] ?? "", own = (l: string) => namesCurrency(l, declared);
+  // A line that holds only a code ("Currency: THB", "* RM") says it as "(in RM)" does.
+  const alone = (l: string) => /^(?:[*\u2020\u2021^#]+|\[[a-z\d]\]|\([a-z\d]\))?\s*(?:currency\b\s*[:\t-]?\s*)?\(?\s*([A-Z]{2,3}|Rp|Rs)\s*\)?$/i.exec(l.trim())?.[1];
+  const other = (l: string) => rowNamesOtherCurrency(l.replace(PERSON_FOR, " "), declared) || (alone(l) ? rowNamesOtherCurrency(`(in ${alone(l)})`, declared) : false);
   const column = row.findIndex((c, i) => i > 0 && numbersIn(c).some((n) => sameValue(n, value)));
   let titles = "", above: boolean | null = null, header = false, plain = 0;
   for (let i = at - 1; i >= 0 && above === null; i--) {
@@ -379,7 +382,11 @@ function tableNamesOtherCurrency(pageText: string, start: number, rows: string, 
     if (!line.trim()) continue;
     if (cells.length > 1) {
       // A row of units alone ("	THB") belongs to the heading under it.
-      if (header && !cells.every((c) => !c || other(`(${c})`))) break;
+      if (header && !cells.every((c) => !c || other(`(${c})`))) {
+        // So does one that also names the first column ("Benefits | (RM) | (RM)" over "Plan A | Plan B").
+        if (cells.length === row.length && column > 0 && !/\d/.test(cells.slice(1).join(" ")) && other(cells[column])) above = true;
+        break;
+      }
       // A row of figures is a neighbour, not a heading.
       if (/\d/.test(cells.slice(1).join(" "))) continue;
       const cell = cells.length === row.length && column > 0 ? cells[column] : line;
@@ -398,7 +405,7 @@ function tableNamesOtherCurrency(pageText: string, start: number, rows: string, 
     else if (other(line)) above = true;
   }
   if (above) return true;
-  const mark = /([*\u2020\u2021^#]+|\[[a-z\d]\]|\([a-z\d]\)|(?<=\s)\d)\s*$/i.exec(label)?.[1];
+  const mark = /([*\u2020\u2021^#]+|\[[a-z\d]\]|\([a-z\d]\)|(?<=\s)\d)\s*$/i.exec(label)?.[1] ?? /([*\u2020\u2021^#]+|\[[a-z\d]\]|\([a-z\d]\))\s*$/i.exec(row[column] ?? "")?.[1];
   return lines.some((line) => {
     if (line.includes("\t") && !mark || !other(line) || own(line)) return false;
     if (mark && line.trim().startsWith(mark) && !/^[\w*\u2020\u2021^#]/.test(line.trim().slice(mark.length))) return true;

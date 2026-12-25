@@ -128,6 +128,19 @@ hides("a numbered note", ["Benefit\tAmount", "Emergency care 1\t5,000", "1 in TH
 hides("a lettered note", ["Benefit\tAmount", "Emergency care [a]\t5,000", "[a] in THB"], "Emergency care [a]\t5,000");
 keeps("another number's note", ["Benefit\tAmount", "Emergency care 1\t5,000", "12 in THB"], "Emergency care 1\t5,000");
 
+// The currency on a line of its own, over the plans' names, or marked on the figure.
+for (const c of ["THB", "RM"]) {
+  hides(`a section's own currency field (${c})`, ["Section B: Overseas", `Currency: ${c}`, "Benefit\tAmount", ROW]);
+  hides(`a section's own currency field in two cells (${c})`, ["Section B: Overseas", `Currency\t${c}`, "Benefit\tAmount", ROW]);
+  const two = "Emergency care\t5,000\t9,000";
+  hides(`${c} under each plan's name`, ["Benefit\tPlan A\tPlan B", `\t${c}\t${c}`, two], two);
+  hides(`(${c}) over each plan's name`, [`Benefits\t(${c})\t(${c})`, "\tPlan A\tPlan B", two], two);
+  hides(`a figure marked for ${c}`, ["Benefit\tAmount", "Emergency care\t5,000*", `* ${c}`], "Emergency care\t5,000*");
+  hides(`a numbered note for ${c}`, ["Benefit\tAmount", "Emergency care (1)\t5,000", `(1) in ${c}`], "Emergency care (1)\t5,000");
+}
+keeps("each plan's column in S$", ["Benefit\tPlan A\tPlan B", "\tS$\tS$", "Emergency care\t5,000\t9,000"], "Emergency care\t5,000\t9,000");
+keeps("another numbered note", ["Benefit\tAmount", "Emergency care (1)\t5,000", "(1) once a year", "(2) in THB"], "Emergency care (1)\t5,000");
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`row-other-currency: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
