@@ -70,11 +70,11 @@ function SignOutButton({ onResult }: { onResult: (stillSignedIn: StillSignedIn) 
     const response = await send("/api/auth/signout", { method: "POST" });
     // The session cookie is the server's to clear, so the person is signed out only when the server did it. They are
     // still signed in when the answer never came from the server (a lost connection, a page that is not ours), and
-    // when the server itself failed or was too busy (5xx, 429): going on to the sign-in page then told someone on a
-    // shared computer they had signed out when they had not (Test engineer, PR 1412). A refusal (the sign-in had
-    // already ended) goes on to the sign-in page as before.
+    // when the server answered anything but "done" or "you were not signed in" (an error, too many requests, a
+    // blocked request): going on to the sign-in page then told someone on a shared computer they had signed out when
+    // they had not (Test engineer, PR 1412). Only ok and 401 (the sign-in had already ended) go on to the sign-in page.
     const body = response.ok ? null : await response.json().catch(() => null);
-    const still: StillSignedIn = body?.noConnection === true ? "unreached" : response.status >= 500 || response.status === 429 ? "failed" : "";
+    const still: StillSignedIn = body?.noConnection === true ? "unreached" : response.ok || response.status === 401 ? "" : "failed";
     if (still) {
       setBusy(false);
       onResult(still);

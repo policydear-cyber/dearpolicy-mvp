@@ -10,7 +10,7 @@ import { test, expect, type Page, type Route } from "@playwright/test";
 
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
-async function open(page: Page, signOut: () => "drop" | "wifi" | "ok" | 401 | 500 | 429) {
+async function open(page: Page, signOut: () => "drop" | "wifi" | "ok" | 401 | 500 | 429 | 403) {
   const errors: string[] = [];
   let sent = 0;
   page.on("pageerror", (e) => errors.push(e.message));
@@ -24,6 +24,7 @@ async function open(page: Page, signOut: () => "drop" | "wifi" | "ok" | 401 | 50
       if (how === 401) return json(route, { error: "Not authenticated" }, 401);
       if (how === 500) return json(route, { error: "Something went wrong" }, 500);
       if (how === 429) return json(route, { error: "Too many requests" }, 429);
+      if (how === 403) return json(route, { error: "Cross-origin request blocked" }, 403);
       return json(route, { ok: true });
     }
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
@@ -82,7 +83,7 @@ test("Sign out refused by the server (the sign-in had already ended) leaves for 
   expect(errors).toEqual([]);
 });
 
-for (const status of [500, 429] as const) {
+for (const status of [500, 429, 403] as const) {
   test(`Sign out answered ${status}: the server did not sign the person out, so they are told they are still signed in`, async ({ page }) => {
     // The session cookie is still there after a server error. Going on to the sign-in page told someone on a shared
     // computer they had signed out when they had not (Test engineer, PR 1412). This replaces the earlier expectation
@@ -96,6 +97,7 @@ for (const status of [500, 429] as const) {
     await expect(page).toHaveURL(/\/family$/);
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
     await expect(page.getByText("Too many requests")).toHaveCount(0);
+    await expect(page.getByText("Cross-origin request blocked")).toHaveCount(0);
     failing = false;
     await button(page).click();
     await expect(page).toHaveURL(/\/login/);
