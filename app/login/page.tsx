@@ -9,7 +9,7 @@ import { safeInviteNext } from "@/lib/auth/invite-return";
 import { sameSitePath } from "@/lib/auth/same-site-path";
 import { send } from "@/components/customer-fetch";
 import { useFocusBack } from "@/components/use-focus-back";
-import { NEW_LINK_SENT_MESSAGE } from "@/lib/auth/confirm-link";
+import { LINK_SENT_EARLIER_MESSAGE, NEW_LINK_SENT_MESSAGE } from "@/lib/auth/confirm-link";
 
 const LINK_ERRORS: Record<string, string> = {
   missing_code: "That link is incomplete. Sign in below with your email and password. If your email still needs confirming, we’ll send you a new link.",
@@ -28,8 +28,12 @@ const LINK_ERRORS: Record<string, string> = {
 const LINK_NOTICES: Record<string, string> = {
   confirm_email: "Check your email. We sent you a link to confirm your address. Opening it signs you in.",
   new_link_sent: NEW_LINK_SENT_MESSAGE,
+  link_sent_earlier: LINK_SENT_EARLIER_MESSAGE,
   email_confirmed: "If you just confirmed your email address, you can now sign in with your email and password.",
 };
+
+/** The sentence for a name in the address, only if it is one of ours: "constructor" or "__proto__" is on every object. */
+const known = (sentences: Record<string, string>, name: string | null) => (name && Object.hasOwn(sentences, name) ? sentences[name] : null);
 
 /**
  * Sign-in.
@@ -65,9 +69,9 @@ function LoginForm() {
   const [busy, setBusy] = useState(false);
   const holdFocus = useFocusBack(busy);
   const [showPassword, setShowPassword] = useState(false);
-  const linkError = params.get("error");
+  const linkError = known(LINK_ERRORS, params.get("error"));
   // The form's own post (before scripts load) comes back with ?error=, whichever of the two it is.
-  const linkNotice = params.get("notice") ?? (linkError && LINK_NOTICES[linkError] ? linkError : null);
+  const linkNotice = known(LINK_NOTICES, params.get("notice")) ?? known(LINK_NOTICES, params.get("error"));
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -119,14 +123,14 @@ function LoginForm() {
       </div>
       {inviteNext ? <p className="auth-links invited-new" data-testid="login-invited-new">New to DearPolicy? <Link className="button secondary" href={`/signup?next=${encodeURIComponent(inviteNext)}`}>Create an account</Link></p> : null}
       {/* An old link's message goes once a new link is on its way: the two together read as if the new one failed. */}
-      {!newLinkSent && linkError && LINK_ERRORS[linkError] ? (
+      {!newLinkSent && linkError ? (
         <div className="alert error" role="alert">
-          {LINK_ERRORS[linkError]}
+          {linkError}
         </div>
       ) : null}
-      {!newLinkSent && !(linkError && LINK_ERRORS[linkError]) && linkNotice && LINK_NOTICES[linkNotice] ? (
+      {!newLinkSent && !linkError && linkNotice ? (
         <div className="alert" role="status">
-          {LINK_NOTICES[linkNotice]}
+          {linkNotice}
         </div>
       ) : null}
       <form onSubmit={submit} className="field" method="post" action="/api/auth/signin" noValidate>

@@ -90,3 +90,73 @@ test("Signing up again with an address that has an account: no stray household, 
     expect(await households()).toBe(1);
   } finally { await db.end(); }
 });
+
+const SENT_EARLIER = "Your email isn’t confirmed yet. We sent you a link less than a minute ago. Open it to finish and sign in.";
+const opened = (page: Page) => page.waitForURL((u) => u.port !== "4020" && !u.pathname.startsWith("/api/"));
+
+// The auth service sends one email a minute; the stand-in does so for addresses starting "strict-". Asking again too soon
+// said "we just sent you a new link" and broke the first one (Test engineer, PR 1455).
+test("Signing in within a minute of signing up: says a link was just sent, and that link still works", async ({ page }) => {
+  const email = address("strict");
+  await signUp(page, email);
+  await page.goto("/login");
+  await page.waitForLoadState("networkidle");
+  await signIn(page, email, PASSWORD);
+  await expect(page.locator("form .alert[role=status]")).toHaveText(SENT_EARLIER);
+  const mail = await outbox(email);
+  expect(mail.count).toBe(1);
+  await page.goto(mail.latest!.link);
+  await opened(page);
+  expect(new URL(page.url()).pathname).not.toBe("/login");
+  expect((await page.request.get("/api/household")).status()).toBe(200);
+});
+
+test("Create account pressed again within a minute: the first link still works", async ({ page }) => {
+  const email = address("strict-twice");
+  await signUp(page, email);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.locator("form .alert.error")).toContainText("just sent an email to this address");
+  await page.goto((await outbox(email)).latest!.link);
+  await opened(page);
+  expect((await page.request.get("/api/household")).status()).toBe(200);
+});
+
+test("Signing in from an invitation: the new link comes back to the invitation", async ({ page }) => {
+  const email = address("invited"), invite = `/invite?token=${"a".repeat(43)}`;
+  await signUp(page, email);
+  await page.goto(`/login?next=${encodeURIComponent(invite)}`);
+  await page.waitForLoadState("networkidle");
+  await signIn(page, email, PASSWORD);
+  await expect(page.locator("form .alert[role=status]")).toHaveText(SENT);
+  await page.goto((await outbox(email)).latest!.link);
+  await page.waitForURL((u) => u.pathname === "/invite");
+  expect(new URL(page.url()).searchParams.get("token")).toBe("a".repeat(43));
+});
+
+test("A made-up name in the address shows no message and no broken page", async ({ page }) => {
+  for (const name of ["__proto__", "constructor", "toString", "made_up"]) {
+    await page.goto(`/login?error=${name}&notice=${name}`);
+    await expect(page.locator("#dp-email")).toBeVisible();
+    await expect(page.locator(".page .alert")).toHaveCount(0);
+  }
+});
+
+test("Reset password asked for twice within a minute: the first link still works", async ({ page }) => {
+  const email = address("strict-reset");
+  await signUp(page, email);
+  // An hour-old sign-up as far as the one-a-minute rule goes, with its address confirmed.
+  await page.goto((await outbox(email)).latest!.link);
+  await opened(page);
+  await page.context().clearCookies();
+  await fetch(`${AUTH}/__test/age-mail?email=${encodeURIComponent(email)}`, { method: "POST" });
+  for (const time of [1, 2]) {
+    await page.goto("/reset-password");
+    await page.waitForLoadState("networkidle");
+    await page.locator("#rp-email").fill(email);
+    await page.locator("form button[type=submit]").click();
+    await expect(page.locator("#rp-email")).toHaveCount(0);
+    expect((await outbox(email)).count, `press ${time}`).toBe(2);
+  }
+  await page.goto((await outbox(email)).latest!.link);
+  await page.waitForURL((u) => u.pathname === "/update-password");
+});
