@@ -1,5 +1,6 @@
 "use client";
 import { AccountTabs } from "@/components/account-tabs";
+import { send } from "@/components/customer-fetch";
 import { customerError } from "@/components/customer-text";
 import { Icon } from "@/components/icons";
 import { PlanCards } from "@/components/plan-cards";
@@ -43,7 +44,7 @@ export default function PlanUsagePage(){
   const [upgraded,setUpgraded]=useState(false);
   useEffect(()=>{
     setUpgraded(new URLSearchParams(window.location.search).get("upgraded")==="1");
-    void fetch("/api/usage",{cache:"no-store"}).then(async r=>{const p=await r.json().catch(()=>({}));if(!r.ok||p.error||!p.subscription)throw new Error("load");setSub(p.subscription);}).catch(()=>setError(true));
+    void send("/api/usage",{cache:"no-store"}).then(async r=>{const p=await r.json().catch(()=>({}));if(!r.ok||p.error||!p.subscription)throw new Error("load");setSub(p.subscription);}).catch(()=>setError(true));
   },[]);
 
   async function open(address:()=>Promise<string>,key:string){
