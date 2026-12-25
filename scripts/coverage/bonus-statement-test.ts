@@ -30,10 +30,13 @@ async function main() {
     "Death benefit including bonuses: S$83,250.00\nDeath benefit including bonuses: S$91,000.00", "If you keep the policy until 2040:\nDeath benefit including bonuses: S$183,250.00", "Cash value including bonuses: S$61,480.00"])
     await test("says nothing: " + line, () => assert.equal(of(line), null));
 
+  for (const more of ["These figures are projected at 4.25% a year and are not guaranteed.", "This is an illustration only.", "This amount is payable only if you keep the policy until 2040.", "Less policy loan: S$20,000.00", "A policy loan of S$20,000.00 will be taken from this."])
+    await test("a line after it that limits it: " + more, () => assert.equal(of(`${BODY}\n${more}`), null));
+  await test("other bonuses that are not guaranteed leave it", () => assert.equal(of(`${BODY}\nFuture bonuses are not guaranteed.`)?.amount, 83250));
   const paid = (text: string) => paidToOther([{ text }], ["Noor Aziz", "Omar Aziz"]).map((x) => x.sentence.replace(/\.$/, ""));
   for (const line of ["Any claim will be paid to Example Bank first, up to the loan still owed", "Your policy has been assigned to Example Bank from 15/02/2021", "All policy proceeds are payable to Hill Finance Ltd", "The death benefit is payable to the mortgagee", "This policy is assigned to Example Bank as security for your home loan"])
     await test(`pays another: ${line}`, () => { assert.deepEqual(paid(line + "."), [line]); assert.deepEqual(paid(line + "\nPremium: S$75.00 per month"), [line]); });
-  for (const line of ["Any claim will be paid to your bank account.", "The death benefit is payable to the insured's estate.", "Any claim may be paid to Example Bank.", "If you assign the policy, any claim will be paid to Example Bank.", "The death benefit is payable to your nominee.", "Hospital claims are paid to the hospital.", "Premiums are payable to Example Bank.", "Any claim will be paid to Omar Aziz.", "The policy may be assigned to a bank."])
+  for (const line of ["Any claim will be paid to your bank account.", "The death benefit is payable to the insured's estate.", "Any claim may be paid to Example Bank.", "If you assign the policy, any claim will be paid to Example Bank.", "The death benefit is payable to your nominee.", "Hospital claims are paid to the hospital.", "Premiums are payable to Example Bank.", "Any claim will be paid to Omar Aziz.", "The policy may be assigned to a bank.", "Claims will be paid to the credit card on file.", "Claims under this policy are payable to the assignee."])
     await test(`says nothing of who is paid: ${line}`, () => assert.deepEqual(paid(line), []));
   await test("the policy owner: only one outside the household", () => {
     const page = (owner: string) => paidToOther([{ text: `Life assured: Noor Aziz\n${owner}\nDeath benefit: S$500,000\nThe death benefit is payable to the policy owner\nPremium: S$75.00` }], ["Noor Aziz", "Omar Aziz"]);
@@ -43,7 +46,7 @@ async function main() {
 
   const LOAN = "You have a policy loan of S$3,000.00 on this policy.", LESS = "Any payout will be reduced by the loan and the interest.", loan = (text: string) => policyLoanOf([{ text }]);
   for (const line of [LOAN, "Your policy loan is S$3,000.00 as at 01/12/2026.", "Outstanding policy loan: S$3,000.00", "There is a loan of S$3,000.00 against your policy."])
-    await test(`a loan: ${line}`, () => { assert.deepEqual(loan(`${line}\nInterest of S$120.00 is owed as at 01/12/2026. ${LESS}`), [line, LESS]); assert.deepEqual(loan(line), [line]); });
+    await test(`a loan: ${line}`, () => { assert.deepEqual(loan(`${line}\nInterest of S$120.00 is owed as at 01/12/2026. ${LESS}`), [line, "Interest of S$120.00 is owed as at 01/12/2026.", LESS]); assert.deepEqual(loan(line), [line]); });
   for (const line of ["You can borrow up to S$3,000.00 on this policy.", "You may apply for a policy loan of S$3,000.00.", "Policy loan: S$0.00", LOAN + " It has been repaid.", LOAN + "\nYour policy loan is S$2,000.00.", "You have a home loan of S$3,000.00.", "Maximum policy loan: S$3,000.00"])
     await test(`no loan owed: ${line}`, () => assert.equal(loan(line), null));
 
@@ -54,26 +57,30 @@ async function main() {
     const { query } = await import("@/lib/db/client");
     const { GET } = await import("@/app/api/benefit-table/route");
     const { PROMPT_VERSION } = await import("@/lib/benefit-table/service");
-    const coverage = async (letters: { text: string; insurer?: string; number?: string }[], covers: [string, number][] = [["Whole Life", 50000]], printed = "") => {
+    const coverage = async (letters: { text: string; insurer?: string; number?: string }[], covers: [string, number][] = [["Whole Life", 50000]], printed = "", also = "") => {
       const id = randomUUID(), user = randomUUID();
       Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: id, DEV_ACCOUNT_ID: user });
       await query("INSERT INTO accounts(id,name) VALUES($1,'Test household bonus statement')", [id]);
       await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
       try {
         const member = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Noor Aziz','self') RETURNING id", [id])).rows[0].id;
-        const doc = async (role: string, number: string, text: string, insurer: string) => {
+        // A second family member whose own schedule prints the same policy number.
+        const second = also ? (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,'spouse') RETURNING id", [id, also])).rows[0].id : null;
+        const doc = async (role: string, number: string, text: string, insurer: string, of = member) => {
           const pid = randomUUID();
           await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
-            VALUES($1,$2,$3,'Kite Whole Life With Profits',$4,$5,$6,$6,'ready','scan_clean',true,$7,95)`, [pid, id, member, insurer, number, `${pid}.pdf`, role]);
-          await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, member, id]);
+            VALUES($1,$2,$3,'Kite Whole Life With Profits',$4,$5,$6,$6,'ready','scan_clean',true,$7,95)`, [pid, id, of, insurer, number, `${pid}.pdf`, role]);
+          await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, of, id]);
           await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, text]);
           return pid;
         };
         const quotes = covers.map(([cover, sum]) => `${cover}: S$${sum.toLocaleString("en-SG")}`);
-        const pid = await doc("personal_schedule", "KW-40-19944", `Policy Schedule\nKite Whole Life With Profits\nPolicy Number: KW-40-19944\nInsured person: Noor Aziz\n${printed}${quotes.join("\n")}`, "Example Life Co");
-        const reading = { document: { kind: "personal_proof", product: "Kite Whole Life With Profits", insurer: "Example Life Co", namedPeople: ["Noor Aziz"], plan: null, periodFrom: null, periodTo: null },
-          covers: covers.map(([cover, sum], i) => ({ person: "Noor Aziz", product: "Kite Whole Life With Profits", cover, plan: null, riderOf: null, policyNumber: "KW-40-19944", sumInsured: sum, asOf: null, premium: null, premiumFrequency: null, startDate: null, endDate: null, page: 1, quote: quotes[i] })), benefits: [] };
+        for (const [name, of] of [["Noor Aziz", member], ...(second ? [[also, second] as const] : [])] as const) {
+        const pid = await doc("personal_schedule", "KW-40-19944", `Policy Schedule\nKite Whole Life With Profits\nPolicy Number: KW-40-19944\nInsured person: ${name}\n${printed}${quotes.join("\n")}`, "Example Life Co", of);
+        const reading = { document: { kind: "personal_proof", product: "Kite Whole Life With Profits", insurer: "Example Life Co", namedPeople: [name], plan: null, periodFrom: null, periodTo: null },
+          covers: covers.map(([cover, sum], i) => ({ person: name, product: "Kite Whole Life With Profits", cover, plan: null, riderOf: null, policyNumber: "KW-40-19944", sumInsured: sum, asOf: null, premium: null, premiumFrequency: null, startDate: null, endDate: null, page: 1, quote: quotes[i] })), benefits: [] };
         await query(`INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())`, [pid, id, JSON.stringify({ document: reading, pages: [] }), PROMPT_VERSION]);
+        }
         for (const l of letters) await doc("insurer_letter", l.number ?? "KW-40-19944", l.text, l.insurer ?? "Example Life Co");
         const data = await (await GET(new NextRequest("http://localhost/api/benefit-table"))).json() as BenefitTableData;
         return renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -94,6 +101,14 @@ async function main() {
       const release = { text: HEAD.replace("20/05/2026", "20/06/2026") + "Example Bank has released its assignment of your policy." };
       for (const l of [[assigned, release], [release, assigned]]) assert.doesNotMatch(await coverage(l, two), /Example Bank/);
       assert.doesNotMatch(await coverage([{ ...assigned, number: "ZZ-10-55555" }], two), /Example Bank/);
+      const later = (body: string) => ({ text: HEAD.replace("20/05/2026", "20/06/2026") + body }), own = "Your policy has been assigned to Example Bank from 15/02/2021.\n";
+      assert.match(await coverage([], two, own), /The policy says: “Your policy has been assigned to Example Bank/);
+      for (const gone of ["The assignment to Example Bank has ended.", "The assignment has been lifted.", "Example Bank has no further interest in your policy.", "Your loan with Example Bank has been fully repaid and the policy is yours again."]) {
+        assert.doesNotMatch(await coverage([assigned, later(gone)], two), /Example Bank/, gone); assert.doesNotMatch(await coverage([later(gone)], two, own), /Example Bank/, gone);
+      }
+      assert.doesNotMatch(await coverage([{ text: assigned.text + "\nThe assignment ended on 01/03/2025." }], two), /Example Bank/);
+      assert.doesNotMatch(await coverage([{ text: assigned.text + "\nThis applies only to the loan cover rider." }], two), /Example Bank/);
+      for (const other of ["Your refund of S$20.00 will be paid to your bank account.", "You have a policy loan of S$3,000.00 on this policy."]) assert.ok((await coverage([assigned, later(other)], two)).includes(SAYS), other);
     });
     await test("a loan on the policy is quoted until a later letter says it is repaid", async () => {
       const owed = { text: HEAD + `${LOAN} ${LESS}` }, shown = await coverage([owed]);
@@ -101,6 +116,13 @@ async function main() {
       for (const later of ["Your policy loan has been repaid.", "Your policy loan has changed."]) assert.doesNotMatch(await coverage([owed, { text: HEAD.replace("20/05/2026", "20/06/2026") + later }]), /3,000/, later);
       assert.doesNotMatch(await coverage([{ ...owed, number: "ZZ-10-55555" }]), /3,000/);
       assert.doesNotMatch(await coverage([{ text: owed.text.replace("Dear", "Insured person: Omar Aziz\nDear") }]), /3,000/);
+    });
+    await test("a number on two people's papers: only the person the letter prints as insured", async () => {
+      const lines = [BODY, `${LOAN} ${LESS}`, "Any claim will be paid to Example Bank first, up to the loan still owed."];
+      for (const body of lines) {
+        const times = async (row: string) => (await coverage([{ text: HEAD + row + body }], undefined, "", "Omar Aziz")).split("The insurer’s ").length - 1;
+        assert.equal(await times(""), 0, body); assert.equal(await times("Life assured: Noor Aziz\n"), 1, body);
+      }
     });
     await test("only on the death cover", async () => { const shown = await coverage([{ text: HEAD + BODY }], [["Death benefit", 50000], ["Critical illness benefit", 50000]]); assert.equal(shown.split(SAID).length, 2, shown); });
     await test("a statement that prints another insured says nothing; a name with an ID after it is the same person", async () => {

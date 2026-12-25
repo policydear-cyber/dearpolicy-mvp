@@ -11,7 +11,7 @@ import { query } from "@/lib/db/client";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
 import { maybeSameInsurer, noticesAbout } from "@/lib/policies/lapse-warning";
-import { printsAnotherInsured } from "@/lib/policies/letter-person";
+import { letterIsFor, printsAnotherInsured } from "@/lib/policies/letter-person";
 import { PRINTED_DATE } from "@/lib/documents/letter-date";
 import { dayText } from "@/lib/policies/policy-dates";
 
@@ -22,12 +22,12 @@ const UP_TO = String.raw`(?:,?\s+(?:first|in\s+priority))?(?:,?\s+up\s+to\s+(?:t
 const PAYS = new RegExp(String.raw`^${WHAT}\s+${PAID}\s+(?<payee>[^.;,]{2,60}?)${UP_TO}[.]?$`, "iu");
 const ASSIGNED = new RegExp(String.raw`^(?:your|this|the)\s+(?:policy|plan)\s+(?:has\s+been|is|was)\s+(?:absolutely\s+)?assigned\s+to\s+(?<payee>[^.;,]{2,60}?)(?:\s+(?:from|on|since|with\s+effect\s+from)\s+${DAY})?(?:\s+as\s+(?:security|collateral)\s+for\s+(?:your|the|a)\s+(?:\w+\s+){0,2}(?:loan|mortgage))?[.]?$`, "iu");
 /** Who lends: a bank or finance company by name, or the word itself. */
-const LENDER = /\b(?:bank|banking|finance|financial|financing|credit|lender|mortgagee|financier|building\s+society|assignee|leasing|hdb|housing\s+(?:&|and)?\s*development\s+board)\b/iu;
+const LENDER = /\b(?:bank|banking|finance|financial|financing|credit\s+(?:union|company|corporation)|lender|mortgagee|financier|building\s+society|leasing|hdb|housing\s+(?:&|and)?\s*development\s+board)\b/iu;
 const OWNER = /^(?:the\s+)?(?:policy\s*(?:owner|holder)|owner\s+of\s+(?:the|this)\s+policy|employer|company|proposer)$/iu;
 /** The household's own people and accounts, the person's estate, and a hospital's bill are no one else's money. */
-const FAMILY = /\b(?:you|your|insured|life\s+assured|estate|beneficiar\w*|nominees?|family|spouse|wife|husband|child\w*|trustees?|account|hospital|clinic)\b/iu;
-/** The page or letter ends the assignment, or was wrong. */
-const RELEASED = /\b(?:releas\w*|discharg\w*|re-?assign\w*|cancel\w*|remov\w*|revok\w*|no\s+longer|fully\s+(?:paid|repaid)|in\s+error|by\s+mistake|disregard|ignore|draft|proposed|for\s+example|not\s+(?:been\s+)?assigned)\b/iu;
+const FAMILY = /\b(?:you|your|insured|life\s+assured|estate|beneficiar\w*|nominees?|family|spouse|wife|husband|child\w*|trustees?|accounts?|cards?|giro|cheques?|on\s+file|hospital|clinic)\b/iu;
+/** The page or letter is wrong or no more than an example. */
+const WRONG = /\b(?:in\s+error|by\s+mistake|disregard|ignore|draft|proposed|for\s+example|no\s+longer|not\s+(?:been\s+)?assigned)\b/iu;
 const CONDITION = /\b(?:if|unless|should|when|where|until|once|provided|subject\s+to|may|option\w*|request\w*)\b/iu;
 const OWNER_ROW = /^(?:policy\s*(?:owner|holder)|owner|proposer)(?:\s+name)?\s*:\s*(.+)$/iu;
 
@@ -51,27 +51,40 @@ export function paidToOther(pages: { text: string }[], household: readonly strin
   return [...out.values()];
 }
 
+const TOPIC = /\bassign|\bmortgagee\b|(?<!\bpolicy\s)\bloans?\b|\binterest\s+in\s+(?:your|this|the)\s+policy\b|\byours\s+again\b/iu;
+const LENDER_NAME = /\b(?:\p{Lu}[\p{L}&'’-]*\s+)+(?:Bank|Finance|Leasing|Credit\s+Union|Building\s+Society)\b/u;
+const speaks = (s: string, loan: boolean) => (loan ? TOPIC : /\bassign/iu).test(s) || LENDER_NAME.test(s) && !/\b(?:giro|account|premiums?|pay(?:able)?\s+by)\b/iu.test(s);
+const speaksOfIt = (pages: { text: string }[]) => pages.some((p) => sentencesOf(p.text).some((s) => speaks(s, true) || PAYS.test(s) && !FAMILY.test(s)));
+/** Whether every sentence on these pages about the assignment is one that was read. `loan`: a letter's word of a loan counts
+ * too; a mortgage policy's own pages speak of the loan all through. */
+const stillStands = (pages: { text: string }[], read: PaidToOther[], loan: boolean) => pages.every((p) => sentencesOf(p.text).every((s) => !(WRONG.test(s) && (loan || speaks(s, loan))) && (!speaks(s, loan) || read.some((r) => r.sentence === s) || A_ROW.test(s))));
+/** A lender printed in a row of its own: "Assignee: Example Bank". */
+const A_ROW = /^(?:assignee|mortgagee|lender|bank)(?:\s+name)?\s*:/iu;
+
 type Cover = { coverKey: string; cover: string; policyNumber: string | null; sumInsured: number | null; notionalSum?: number | null; notInForce?: string | null; source: { documentId: string } };
 const closed = (s: string) => `“${s.replace(/[.]$/, "")}.”`;
 
 /** What each of one person's covers says of who is paid, by cover key: from the cover's own document, and from the latest
  * letter about that policy that speaks of an assignment. */
-export async function paidToOtherNotes(accountId: string, person: { id: string; name: string; covers: Cover[] }, household: readonly string[], insurerOf: ReadonlyMap<string, string | null>): Promise<Map<string, string>> {
+export async function paidToOtherNotes(accountId: string, person: { id: string; name: string; covers: Cover[] }, household: readonly string[], insurerOf: ReadonlyMap<string, string | null>, shared: ReadonlySet<string> = new Set()): Promise<Map<string, string>> {
   const out = new Map<string, string>(), covers = person.covers.filter((c) => !c.notInForce);
   if (!covers.length) return out;
   const pages = (await query<{ id: string; text: string }>("SELECT policy_id::text AS id,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) AND page_number<=6 AND policy_id IN (SELECT policy_id FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) AND text ~* '(payable|paid|assigned)[[:space:]]+(first[[:space:]]+)?to[[:space:]]') ORDER BY policy_id,page_number",
     [accountId, [...new Set(covers.map((c) => c.source.documentId))]])).rows;
-  const letters = (await noticesAbout(accountId, person.id, ["insurer_letter", "other", "endorsement"], "assign|mortgagee|payable to|paid to"))
-    .filter((d) => !printsAnotherInsured(d.pages, person.name)).sort((a, b) => (b.day ?? -1) - (a.day ?? -1));
+  const letters = (await noticesAbout(accountId, person.id, ["insurer_letter", "other", "endorsement"], "assign|mortgagee|loan|payable to|paid to|interest in (your|this|the) policy|yours again"))
+    .filter((d) => !printsAnotherInsured(d.pages, person.name))
+    // A letter with no printed day may be the latest, so it is read as such.
+    .sort((a, b) => ((b.day ?? Infinity) === (a.day ?? Infinity) ? 0 : (b.day ?? Infinity) - (a.day ?? Infinity)));
   for (const c of covers) {
     const number = normalizedIdentifier(c.policyNumber), kind = normalizeCoverageCategory(c.cover), about = (s: PaidToOther) => !s.death || kind === "Death";
-    const own = pages.filter((p) => p.id === c.source.documentId);
-    const printed = own.some((p) => sentencesOf(p.text).some((s) => RELEASED.test(s) && /\bassign/i.test(s))) ? [] : paidToOther(own, household).filter(about);
-    const letter = !number || number.length < 5 ? undefined : letters.find((d) => normalizedIdentifier(d.policy_number) === number && maybeSameInsurer(insurerOf.get(c.source.documentId), d.insurer) && d.pages.some((p) => /\bassign|\bmortgagee|\bpa(?:id|yable)\s+(?:first\s+)?to\b/i.test(p.text)));
-    const released = !!letter && letter.pages.some((p) => sentencesOf(p.text).some((s) => RELEASED.test(s)));
-    const told = letter && !released ? paidToOther(letter.pages, household).filter(about) : [];
+    const own = pages.filter((p) => p.id === c.source.documentId), inPolicy = paidToOther(own, household), printed = stillStands(own, inPolicy, false) ? inPolicy.filter(about) : [];
+    const letter = !number || number.length < 5 ? undefined : letters.find((d) => normalizedIdentifier(d.policy_number) === number && maybeSameInsurer(insurerOf.get(c.source.documentId), d.insurer) && speaksOfIt(d.pages));
+    // The latest letter that speaks of the assignment, the lender or the loan decides: one that is not itself read as an
+    // assignment ("The assignment has been lifted.") stops every quote, also the policy's own (Critic on #1503).
+    const inLetter = letter ? paidToOther(letter.pages, household) : [], over = !!letter && (!inLetter.length || !stillStands(letter.pages, inLetter, true));
+    const told = over || !letterIsFor(letter?.pages ?? [], person.name, shared.has(number ?? "")) ? [] : inLetter.filter(about);
     const lines = [
-      ...(released ? [] : printed.map((s) => `The policy says: ${closed(s.sentence)}${s.owner ? ` It names ${s.owner} as the policy owner.` : ""}`)),
+      ...(over ? [] : printed.map((s) => `The policy says: ${closed(s.sentence)}${s.owner ? ` It names ${s.owner} as the policy owner.` : ""}`)),
       ...(told.length ? [`The insurer’s letter${letter!.day == null ? "" : ` of ${dayText(letter!.day)}`} says: ${told.map((s) => closed(s.sentence)).join(" ")}`] : []),
     ];
     if (lines.length) out.set(c.coverKey, lines.join(" "));
