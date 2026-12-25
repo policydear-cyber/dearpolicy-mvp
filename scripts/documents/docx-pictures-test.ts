@@ -5,11 +5,13 @@
 import assert from "node:assert/strict";
 import JSZip from "jszip";
 import sharp from "sharp";
-import { readDocx, docxShownPictures } from "@/lib/documents/docx-pictures";
+import { readDocx, docxPicturePages, docxShownPictures } from "@/lib/documents/docx-pictures";
 import { extractPdfPages } from "@/lib/documents/pdf";
 import { mergeOcrPages, pagesNeedingOcr } from "@/lib/documents/ocr";
+import { SCAN_TOO_LONG_MESSAGE } from "@/lib/documents/processing-errors";
 import { OTHER_KIND_MESSAGES } from "@/lib/documents/other-kind";
 import { sniffFileFormat } from "@/lib/documents/formats";
+import { realPageFileTools } from "@/lib/benefit-table/page-source";
 
 let passed = 0; const failures: string[] = [];
 const test = async (name: string, run: () => Promise<void> | void) => { try { await run(); passed++; console.log("  ok  " + name); } catch (e) { failures.push(name); console.log(`  FAIL ${name}: ${(e as Error).message.slice(0, 300)}`); } };
@@ -87,6 +89,22 @@ async function main() {
     const file = await docx(t(SAID) + p(drawing("r1")), media, base);
     const one = await readDocx(file); await new Promise((r) => setTimeout(r, 1100)); const two = await readDocx(file);
     assert.ok(Buffer.from(one.ocrBytes!).equals(Buffer.from(two.ocrBytes!)));
+  });
+  await test("W9 the check of an amount against its page is given the picture it was read from; a file of text alone gives none", async () => {
+    const pdf = await realPageFileTools.asPdf(await docx(t(SAID) + p(drawing("r1")) + p(drawing("r2")), media, base));
+    const one = await extractPdfPages(await realPageFileTools.onePage(pdf!, 3));
+    assert.deepEqual(one.map((x) => (x.imageCount ?? 0) > 0), [true]);
+    assert.equal(await realPageFileTools.asPdf(await docx(t(SAID), {}, "")), null);
+  });
+  await test("W10 many heavy pictures are refused with the reason, as a long scan is; twenty or fewer are always read; a file with text keeps its text", async () => {
+    const many = async (n: number, text = "") => docx(text + Array.from({ length: n }, (_, i) => p(drawing("r1", 6, 8, `<a:srcRect b="${i * 1000}"/>`))).join(""), media, base);
+    await assert.rejects(docxPicturePages(await many(21), 0, 2000), (e: Error) => e.message === SCAN_TOO_LONG_MESSAGE);
+    assert.equal((await docxPicturePages(await many(20), 0, 2000))?.pages.length, 20);
+    const heavy = (await docxPicturePages(await many(21, t(SAID)), 1, 20_000))!.pages;
+    assert.equal(heavy.length, 21);
+    assert.ok(!heavy[0].unreadable && heavy[20].unreadable, "the pictures past the limit are named as not read");
+    const long = await readDocx(await docx(t(SAID) + Array.from({ length: 101 }, (_, i) => p(drawing("r1", 6, 8, `<a:srcRect b="${i * 100}"/>`))).join(""), { "a.png": await image(320, 100).png().toBuffer() }, base));
+    assert.deepEqual([long.pages[0].text, long.pages.length, pagesNeedingOcr(long.pages).length, !!long.pages[101].unreadable], [SAID, 102, 100, true]);
   });
   await test("L1 a locked Office file is said to be locked; an older one keeps its own words", () => {
     const ole = (name: string) => new Uint8Array(Buffer.concat([Buffer.from("d0cf11e0a1b11ae1", "hex"), Buffer.alloc(600), Buffer.from(name, "utf16le"), Buffer.alloc(400)]));

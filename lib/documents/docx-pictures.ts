@@ -1,5 +1,5 @@
 import { PDFDocument } from "pdf-lib";
-import { docxToPages } from "@/lib/documents/formats";
+import { ALWAYS_READ_PAGES, MAX_IMAGE_BYTES, docxToPages } from "@/lib/documents/formats";
 import type { PdfPage } from "@/lib/documents/pdf";
 
 /** The pictures in a Word file that are big enough to be a page or a table someone pasted in. A schedule scanned or
@@ -69,23 +69,24 @@ const canOpen = (b: Buffer) => (b[0] === 0xff && b[1] === 0xd8) || b.toString("l
 /** The picture pages that follow a Word file's `textPages` pages of text, and the PDF their numbers point into for the
  * scanned-page reader (a blank page stands for each page of text). A picture that cannot be opened is a page that could
  * not be read, so the household is told of it. Null when the file has no such picture. */
-export async function docxPicturePages(bytes: Uint8Array, textPages: number): Promise<{ pdf: Uint8Array; pages: PdfPage[]; photos: Set<number> } | null> {
+export async function docxPicturePages(bytes: Uint8Array, textPages: number, maxBytes = MAX_IMAGE_BYTES): Promise<{ pdf: Uint8Array; pages: PdfPage[]; photos: Set<number> } | null> {
   const zip = await (await import("jszip")).default.loadAsync(Buffer.from(bytes));
   const read = async (name: string) => (await zip.file(name)?.async("string")) ?? "";
   const shown = docxShownPictures(await read("word/document.xml"), await read("word/_rels/document.xml.rels"));
   if (!shown.length) return null;
-  if (shown.length > MAX_PICTURES) {
-    const { UserActionableProcessingError, SCAN_TOO_LONG_MESSAGE } = await import("./processing-errors");
-    throw new UserActionableProcessingError(SCAN_TOO_LONG_MESSAGE);
-  }
+  const { UserActionableProcessingError, SCAN_TOO_LONG_MESSAGE } = await import("./processing-errors");
+  if (shown.length > MAX_PICTURES && !textPages) throw new UserActionableProcessingError(SCAN_TOO_LONG_MESSAGE);
   const sharp = (await import("sharp")).default;
   const pdf = await PDFDocument.create();
   // The same file always gives the same bytes: a reading that waits for the scanned-page reader is picked up by them.
   pdf.setCreationDate(new Date(0)); pdf.setModificationDate(new Date(0));
   for (let i = 0; i < textPages; i++) pdf.addPage([100, 100]);
   const pages: PdfPage[] = [], photos = new Set<number>();
+  let prepared = 0, full = false;
   for (const { target, crop } of shown) {
-    const image = target ? await zip.file(target)?.async("nodebuffer") : undefined;
+    // A file with text of its own is still read; its pictures past the limit are named as pages not read.
+    if (pages.length >= MAX_PICTURES) full = true;
+    const image = target && !full ? await zip.file(target)?.async("nodebuffer") : undefined;
     let png: Buffer | null = null, small = false;
     if (image && canOpen(image)) {
       try {
@@ -99,7 +100,13 @@ export async function docxPicturePages(bytes: Uint8Array, textPages: number): Pr
     }
     if (small) continue;
     const pageNumber = textPages + pages.length + 1;
+    // As for a long scan (imageToPdf): many photographs cannot exhaust memory once opened.
+    if (png && shown.length > ALWAYS_READ_PAGES && prepared + png.length > maxBytes) {
+      if (!textPages) throw new UserActionableProcessingError(SCAN_TOO_LONG_MESSAGE);
+      full = true; png = null;
+    }
     if (!png) { pdf.addPage([100, 100]); pages.push({ pageNumber, text: "", imageCount: 0, extractionMethod: "native", unreadable: true }); continue; }
+    prepared += png.length;
     const embedded = await pdf.embedPng(png);
     pdf.addPage([embedded.width, embedded.height]).drawImage(embedded, { x: 0, y: 0, width: embedded.width, height: embedded.height });
     await embedded.embed(); // written now, so its pixels are let go before the next one

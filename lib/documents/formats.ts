@@ -289,8 +289,8 @@ export const MAX_IMAGE_PAGES = 100;
 /** The most the pages may weigh together once prepared for reading, so one very long colour scan cannot exhaust memory.
  * Only a scan longer than ALWAYS_READ_PAGES is weighed: a scan of that many pages or fewer was always read whole,
  * whatever it weighs, and still is (Critic #1368). */
-const MAX_IMAGE_BYTES = 200 * 1024 * 1024;
-const ALWAYS_READ_PAGES = 20;
+export const MAX_IMAGE_BYTES = 200 * 1024 * 1024;
+export const ALWAYS_READ_PAGES = 20;
 const MAX_IMAGE_DIMENSION = 2600; // px -- plenty for OCR, bounded for memory.
 
 /** Wraps one image upload (possibly multi-frame TIFF) into a PDF, one page
