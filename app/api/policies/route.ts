@@ -162,9 +162,9 @@ export async function GET(request: NextRequest) {
         return { id: r.id, policy_number: sure ? r.policy_number : null, insurer: r.insurer, member: r.family_member_id ?? null, role: r.document_role, start: r.doc_start, first, last: lastMark };
       });
       const wholeInParts = pagesOnFileElsewhere(marks);
-      return result.rows.map(({ insured_hints, first_page_mark, last_page_mark, last_page_continued, stored_page_count, doc_start: _docStart, letter_page, ...rest }) => {
+      return result.rows.map(({ insured_hints, first_page_mark, last_page_mark, last_page_continued, stored_page_count, letter_page, doc_start: _docStart, ...rest }) => {
         const inParts = wholeInParts.has(rest.id);
-        const base = { ...rest, letter_date: letterDateText(letter_page), partial_page: inParts ? null : partialPage(first_page_mark, rest.personal_coverage_confirmed), missing_pages: inParts ? null : missingLaterPages(last_page_mark, stored_page_count, last_page_continued === true) };
+        const base = { ...rest, partial_page: inParts ? null : partialPage(first_page_mark, rest.personal_coverage_confirmed), missing_pages: inParts ? null : missingLaterPages(last_page_mark, stored_page_count, last_page_continued === true), letter_date: letterDateText(letter_page) };
         const columns = tableTiers.get(base.id) ?? [];
         const tierOptions = tierOptionsForDocument({ hints: (insured_hints ?? []).map((h) => h.hint), groupPolicyNumber: base.group_policy_number, policyType: base.policy_type, tableTiers: columns });
         // Who the document names, and as which tier -- used to pre-select.
