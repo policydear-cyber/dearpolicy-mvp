@@ -140,9 +140,16 @@ export function assembleTables(lines:PageLine[]):PageLine[]{
       // "Aaron Lim | Bella Koh | Chandra Raj"): the line above says the same thing in every column, so the line under
       // it holds its values and stays in its cells (Test engineer on #1396).
       const labelsAbove=!!current&&current.length>=2&&current.every(cell=>cell&&cell.trim().toLowerCase()===current![0].trim().toLowerCase());
-      const nextRow=!!current&&!!cells[0]&&!labelsAbove&&!runsOn(cells,current)&&(full(cells)
+      // Two lines that fill the same columns, the lower with a name of its own and a figure in every other cell, are two
+      // rows, whether or not they fill the block: a table set close under a wider grid of details is narrower than it,
+      // and all its lines were read as one row ("Benefit Dental Surgery | Plan A S$500 S$60,000"; Test engineer 2).
+      const figure=(cell:string)=>amount(cell)||/^(?:\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.\d{1,2})?$/.test(cell.trim())||WORDED_VALUE.test(cell.trim());
+      const sameShape=!!current&&ownName&&cells.filter(Boolean).length>=2&&cells.every((cell,col)=>!!cell===!!current![col])&&cells.slice(1).every(cell=>!cell||figure(cell))&&cells.slice(1).some(cell=>/\d/.test(cell))
+        // A currency left at the end of the line above belongs to the figure under it ("SGD" over "100,000").
+        &&!current!.slice(1).some(cell=>new RegExp(String.raw`(?:^|\s)${CURRENCY_MARKER}$`).test(cell.trim()));
+      const nextRow=!!current&&!!cells[0]&&!labelsAbove&&!runsOn(cells,current)&&(sameShape||(full(cells)
         ?full(current)||(current.slice(1).some(amount)&&cells.slice(1).every(amount))
-        :full(current)&&ownName&&cells.slice(1).some(amount));
+        :full(current)&&ownName&&cells.slice(1).some(amount)));
       if(current&&wraps&&lastY-line.y<=smallest*1.15&&!nextRow){
         cells.forEach((cell,col)=>{if(cell)current![col]=joinWrapped(current![col],cell);});
       }else{flush();current=cells;currentY=line.y;}
