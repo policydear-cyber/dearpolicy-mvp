@@ -106,6 +106,10 @@ const SOMEONE_ELSE = new RegExp(String.raw`(?<![\p{L}\p{M}])(?:(?:the\s+)?${RELA
 const THEIRS = new RegExp(String.raw`^.*\p{L}['\u2019]s?\s+${RELATION}(?![\p{L}\p{M}])`, "iu");
 /** A hospital's name for a child not named yet, "Baby Girl Mei Tan" after the mother; with a colon it is a label. */
 const UNNAMED_CHILD = /^\s*(?:new[-\s]?born|infant|baby)(?:\s+(?:girl|boy|son|daughter))?\s+(?=\p{L})/iu;
+/** "B.O. Mei Tan" is "B/O", before a name of two words or more. Never "BO" alone, which is also a given name.
+ * "Mei Tan Baby Boy" is the same child with the mark after the mother's name. */
+const BABY_OF = /^\s*B\.\s?O\.\s*(?=\p{L}[\p{L}\p{M}'\u2019-]+\s+\p{L})/u, BABY_AFTER = /\p{L}[\s,(-]+(?:new[-\s]?born\s+)?baby\s+(?:boy|girl)\s*\)?\s*$/iu;
+
 /** A company or a trust carrying a person's name: a legal form, "Trading" or "Trust" at the end of the one name printed,
  * none of it set off. */
 const COMPANY = /^(?:[^,(/\u2013\u2014-]|(?<=\p{L})-(?=\p{L}))*\s(?:pte\.?\s*ltd|pty\.?\s*ltd|ltd|limited|llp|llc|inc|incorporated|plc|sdn\.?\s*bhd|bhd|corp|corporation|trading|enterprises?|holdings|trust)\.?\s*$/iu;
@@ -118,7 +122,7 @@ const LABELLED = new RegExp(String.raw`^\s*(?:the\s+)?${RELATION}\s+of\s[^:\u201
 export function ownNamePart(printed: string): string {
   const labelled = printed.replace(LABELLED, "");
   if (labelled !== printed) return ownNamePart(labelled);
-  if (COMPANY.test(printed)) return "";
+  if (COMPANY.test(printed) || BABY_OF.test(printed) || BABY_AFTER.test(printed)) return "";
   const else_ = SOMEONE_ELSE.exec(printed);
   const own = (else_ ? printed.slice(0, else_.index) : printed).replace(THEIRS, " ");
   return UNNAMED_CHILD.test(own) || !nameWords(own).length ? "" : own;

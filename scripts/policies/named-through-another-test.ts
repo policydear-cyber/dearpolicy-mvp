@@ -14,7 +14,7 @@ const who = (name: string, ...family: P[]) => { const m = findFamilyMatchWithKin
 const MEI: P = ["Tan Mei Ling", "Mei Ling"], JOHN: P = ["John Smith", "John"], MARY: P = ["Mary Smith", "Mary"];
 
 check("N1 somebody's child, spouse or helper is not that somebody", () => {
-  for (const printed of ["Child of Tan Mei Ling", "B/O TAN MEI LING", "B / O Tan Mei Ling", "Baby of Tan Mei Ling", "Baby Boy of Tan Mei Ling", "Newborn of Tan Mei Ling", "New-born son of Tan Mei Ling",
+  for (const printed of ["Child of Tan Mei Ling", "B/O TAN MEI LING", "B / O Tan Mei Ling", "B.O. Tan Mei Ling", "Tan Mei Ling Baby Boy", "Tan Mei Ling (Baby Girl)", "Baby of Tan Mei Ling", "Baby Boy of Tan Mei Ling", "Newborn of Tan Mei Ling", "New-born son of Tan Mei Ling",
     "Baby Girl Tan Mei Ling", "Infant Tan Mei Ling", "Tan Mei Ling's child", "Tan Mei Ling\u2019s newborn son", "Spouse of Tan Mei Ling", "Dependants of Tan Mei Ling", "Helper of Tan Mei Ling", "The domestic helper of Tan Mei Ling",
     "Employees of Tan Mei Ling", "Estate of Tan Mei Ling", "Beneficiary of Tan Mei Ling", "Nominee of Tan Mei Ling", "Legal guardian of Tan Mei Ling", "Fianc\u00e9e of Tan Mei Ling", "Daughter-in-law of Tan Mei Ling", "Nephew of Tan Mei Ling", "Maid employed by Tan Mei Ling"]) {
     assert.equal(who(printed, MEI), null, printed);
@@ -43,6 +43,9 @@ check("N4 the person whose own name it is still matches", () => {
   assert.equal(who("TAN BIN WEI", ["Tan Bin Wei", "Bin Wei"]), "Tan Bin Wei:exact");
   for (const printed of ["John Smith (Self)", "John Smith (Husband)", "John Smith, Spouse", "Spouse: John Smith", "Child: John Smith", "John Smith & family", "Mr John Smith (Employee)", "John Smith (Employee of Acme Pte Ltd)", "John Smith, Acme Pte Ltd", "John Smith - Acme Limited"])
     assert.equal(who(printed, JOHN), "John Smith:partial", printed);
+  assert.equal(who("BO TAN", ["Bo Tan", "Bo"]), "Bo Tan:exact");
+  assert.equal(who("Bo Wen Tan", ["Tan Bo Wen", "Bo Wen"]), "Tan Bo Wen:exact");
+  assert.equal(who("BO WEN TAN MR", ["Tan Bo Wen", "Bo Wen"]), "Tan Bo Wen:partial");
   assert.equal(who("Baby Tan", ["Baby Tan", "Baby"]), "Baby Tan:exact", "a profile that carries the printing itself");
   assert.equal(who("Baby: Tan Mei Ling", MEI), "Tan Mei Ling:partial", "a label, not a name");
 });
