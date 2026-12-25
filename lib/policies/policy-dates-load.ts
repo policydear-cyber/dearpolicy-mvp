@@ -9,7 +9,7 @@ import { loadPolicyInventory } from "@/lib/policies/inventory";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
-import { letterDay, printedEarlyEnd, saysPolicyOn } from "@/lib/policies/early-policy-end";
+import { letterDay, printedEarlyEnd } from "@/lib/policies/early-policy-end";
 import { personEndedDocumentIds } from "@/lib/policies/person-cover-end";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { namesToldApart } from "@/lib/policies/same-name";
@@ -151,10 +151,12 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
   for (const p of dated.filter((x) => !x.severalPolicies && x.state !== "ended")) {
     const started = printedDay((p.startedOn ?? "").slice(0, 10)), own = numbersOf(contracts.find((c) => c.id === contractKeys.get(p.key)));
     if (started == null) continue;
+    // The policy's own names, from its schedule or certificate: a rider's letter carries the same number.
+    const products = [...new Set([p.name, ...inventory.documents.filter((d) => p.documentIds.includes(d.id) && !EARLY_END_ROLES.includes(d.document_role ?? "") && d.document_role !== "endorsement").map((d) => d.product_name ?? "")])].filter((n) => n.trim());
     for (const id of new Set(endRows.map((r) => r.id))) {
       const mine = endRows.filter((r) => r.id === id), number = normalizedIdentifier(mine[0].policy_number);
       if (!EARLY_END_ROLES.includes(mine[0].document_role ?? "") || !number || number.length < 5 || !own.has(number) || allNumbers.filter((set) => set.has(number)).length !== 1) continue;
-      const end = printedEarlyEnd(mine.map((r) => ({ text: r.text ?? "" })), { number: mine[0].policy_number, insurer: mine[0].insurer, product: mine[0].product_name, people: mine[0].family });
+      const end = printedEarlyEnd(mine.map((r) => ({ text: r.text ?? "" })), { number: mine[0].policy_number, insurer: mine[0].insurer, products, people: mine[0].family });
       if (!end || end.day < started || !maturityDayCame(end.on, today)) continue;
       const after = (iso: string | null | undefined) => { const d = iso ? printedDay(iso.slice(0, 10)) : null; return d != null && d > end.day; };
       const same = (n: string | null | undefined) => normalizedIdentifier(n ?? null) === number;
@@ -168,7 +170,10 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
         if (after(pages[0].effective_date)) return true;
         if (![...EARLY_END_ROLES, "endorsement"].includes(pages[0].document_role ?? "")) return false;
         const sent = letterDay(text);
-        return !(sent != null && sent < end.day) && saysPolicyOn(text);
+        if (sent != null && sent < end.day) return false;
+        // Any other letter of this policy, unless it is older or says the same, keeps it on: it may say the end was wrong
+        // in words no list holds ("Your policy has not ended.", "That letter was wrong."; Critic on #1474).
+        return !printedEarlyEnd(text, { number: pages[0].policy_number, insurer: mine[0].insurer, products, people: mine[0].family });
       })) continue;
       p.state = "ended"; p.endedPrinted = { sentences: [end.sentence], matured: false, early: true, documentId: id };
       break;

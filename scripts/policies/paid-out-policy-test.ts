@@ -18,7 +18,7 @@ const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().s
 const printed = (iso: string) => { const [y, m, d] = iso.split("-"); return `${Number(d)} ${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][Number(m) - 1]} ${y}`; };
 
 async function main() {
-  const LETTER = { number: "OL-88203", insurer: "Osprey Life", product: "Osprey Family Term", people: ["Hana Aziz", "Omar Aziz"] };
+  const LETTER = { number: "OL-88203", insurer: "Osprey Life", products: ["Osprey Family Term"], people: ["Hana Aziz", "Omar Aziz"] };
   const end = (text: string, head = "Osprey Life\nOsprey Family Term\nPolicy number: OL-88203\nLetter date: 12/12/2026\nDear Hana Aziz,") => printedEarlyEnd([{ text: `${head}\n${text}` }], LETTER);
   for (const [text, on] of [[`${PAID}\nThe policy has now ended and no more premiums are due.`, "10/12/2026"], ["Your policy ended on 10/12/2026.", "10/12/2026"], ["The policy ended on 10/12/2026 when we paid the claim.", "10/12/2026"], ["This plan ended on 10 December 2026 following payment of the death claim.", "10 December 2026"],
     ["Your death claim has been approved.\nThe claim of S$250,000 was paid on 10/12/2026.\nYour policy has now ended.", "10/12/2026"], ["We paid the critical illness benefit of S$120,000 on 10/12/2026.\nThe policy has ended.", "10/12/2026"],
@@ -36,9 +36,11 @@ async function main() {
     ...["It is not correct that", "We have no record that", "Our records do not show that", "You told us that", "You asked us to confirm that", "We are sorry we said that", "If you do not pay,"].flatMap((x) => [`${x} your policy ended on 10/12/2026.`, `${x}\n${E}`]),
     ...["This applies to the hospital part only.", "(Omar Aziz only)", "This is for Omar Aziz only. Hana Aziz is still covered.", "The rest of your cover is unchanged.", "Your life cover is not affected.", "This does not affect your cover.", "This letter was sent in error.", "The end was reversed on 15/12/2026.", "We have since put it back in force.",
       "Please pay S$80.00 by 05/01/2027 to restart it.", "Your policy no. ZZ-99999 has started."].map((x) => `${E}\n${x}`), `${PAID}\nThe policy has now ended.\nYour death benefit is reduced to S$100,000.`,
-    ...["Premium instalment plan", "GIRO payment plan", "Premium holiday", "Vision plan", "Hospital cash benefit", "About your other policy KT-104455", "Your travel policy TR-5521 with us", "Draft", "Sample letter", "Travel cover"].map((x) => `${x}\n${E}`), "Your policy KT-104455 ended on 10/12/2026."])
+    ...["Premium instalment plan", "GIRO payment plan", "Premium holiday", "Vision plan", "Hospital cash benefit", "About your other policy KT-104455", "Your travel policy TR-5521 with us", "Draft", "Sample letter", "Travel cover"].map((x) => `${x}\n${E}`), "Your policy KT-104455 ended on 10/12/2026.",
+    // Critic, round 2: a rider's or another product's letter under the base policy's number.
+    ...["Plan: Critical Illness Rider", "Product: Hospital Cash Rider", "Plan: Early Critical Care", "Insurer: Other Mutual", "Ref: draft 2"].map((x) => `${x}\nWe paid the critical illness benefit of S$50,000 on 10/12/2026.\nYour plan has now ended.`), `${E}\nYour rider has ended too.`])
     await test(`not an end: ${text}`, () => assert.equal(end(text), null));
-  for (const x of ["Premium instalment plan", "GIRO payment plan", "Premium holiday", "Vision plan", "Hospital cash benefit", "Your travel policy TR-5521 with us", "Draft", "Sample letter", "Policy number: KT-104455"])
+  for (const x of ["We cannot confirm that", "You told us that", "Personal Accident", "Hospital Income", "Hospital Income 200", "Plan: Early Critical Care", "Premium instalment plan", "GIRO payment plan", "Premium holiday", "Vision plan", "Hospital cash benefit", "Your travel policy TR-5521 with us", "Draft", "Sample letter", "Policy number: KT-104455"])
     await test(`not an end, above the greeting or on the first line: ${x}`, () => { assert.equal(end(E, `Osprey Life\n${x}\nDear Hana Aziz,`), null); assert.equal(end(E, `${x}\nPolicy number: OL-88203\nDear Hana Aziz,`), null); });
   await test("a letter on file without a number ends nothing", () => assert.equal(printedEarlyEnd([{ text: E }], { number: null }), null));
 
@@ -48,7 +50,7 @@ async function main() {
   } else {
     for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
     globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-    const ids = Array.from({ length: 20 }, () => randomUUID());
+    const ids = Array.from({ length: 30 }, () => randomUUID());
     let used = 0;
     Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
     const { query } = await import("@/lib/db/client");
@@ -93,14 +95,15 @@ async function main() {
     const over = { home: 50000, page: [50000], state: "ended", early: true }, on_ = { home: 300000, page: [50000, 250000] };
     const seen = (h: Awaited<ReturnType<typeof household>>) => ({ home: h.home, page: h.page });
     try {
-      for (const letter of [`${CLAIM}\nThe policy has now ended and no more premiums are due.`, `Your policy ended on ${on}.`])
+      for (const letter of [`${CLAIM}\nThe policy has now ended and no more premiums are due.`, `Your policy ended on ${on}.`, `Your policy has therefore come to an end on ${on}.`, `Plan: Heron Family Term\nYour policy came to an end on ${on}.`])
         await test(`off Home, Coverage and Premiums: ${letter.split("\n").at(-1)}`, async () => { const h = await household({ letter }); assert.deepEqual({ ...seen(h), state: h.state, early: h.early }, over); assert.ok(h.ended > 0); });
       for (const [what, o] of [["the letter gives no day and no claim", { letter: "The policy has now ended." }], ["the day is still to come", { letter: `Your policy ended on ${printed(day(20))}.` }], ["the letter is about another policy number", { letter: `Your policy ended on ${on}.`, number: "HF-999999" }],
         ["the words are in a wording", { letter: `Your policy ended on ${on}.`, role: "policy_wording" }], ["the schedule started after that day", { letter: `Your policy ended on ${on}.`, start: day(-5) }]] as const)
         await test(`stays when ${what}`, async () => assert.deepEqual(seen(await household(o)), on_));
-      for (const second of [`Your policy has been reinstated from ${printed(day(-5))}.`, `Our letter saying your policy ended on ${on} was sent in error. Your policy remains in force.`, `${printed(day(-3))}\nWe received your premium of S$80.00 on ${printed(day(-4))}. Your policy is in force.`])
+      for (const second of [`Your policy has been reinstated from ${printed(day(-5))}.`, "Your policy has not ended.", "That letter was wrong. Your policy is active.", "Please ignore that letter.", `Our letter saying your policy ended on ${on} was sent in error. Your policy remains in force.`, `${printed(day(-3))}\nWe received your premium of S$80.00 on ${printed(day(-4))}. Your policy is in force.`])
         await test(`stays when another letter says: ${second}`, async () => assert.deepEqual(seen(await household({ letter: `Your policy ended on ${on}.`, second })), on_));
       await test("an older letter saying it is in force changes nothing", async () => assert.deepEqual(seen(await household({ letter: `Your policy ended on ${on}.`, second: `${printed(day(-400))}\nYour policy is in force.` })), { home: 50000, page: [50000] }));
+      await test("stays on a rider's letter under the same number", async () => assert.deepEqual(seen(await household({ letter: `Plan: Critical Illness Rider\nWe paid the critical illness benefit of S$50,000 on ${on}.\nYour plan has now ended.` })), on_));
       await test("stays when a later schedule of the policy is on file", async () => assert.notEqual((await household({ letter: `Your policy ended on ${on}.`, renewed: day(-10) })).state, "ended"));
     } finally {
       for (const a of ids) { await query("DELETE FROM household_members WHERE household_id=$1", [a]).catch(() => undefined); await query("DELETE FROM accounts WHERE id=$1", [a]).catch(() => undefined); }

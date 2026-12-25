@@ -1,6 +1,6 @@
 import { printedDay } from "@/lib/benefit-table/dates";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
-import { DATE, escaped, NOT_A_LETTERHEAD, ROW, sentencesOf, SIGN_OFF, TAKEN_BACK } from "@/lib/policies/person-cover-end";
+import { DATE, escaped, NOT_A_LETTERHEAD, ROW, sentencesOf, SIGN_OFF } from "@/lib/policies/person-cover-end";
 import { maturityDay } from "@/lib/policies/printed-ended";
 
 /**
@@ -16,7 +16,7 @@ import { maturityDay } from "@/lib/policies/printed-ended";
  */
 export type EarlyPolicyEnd = { /** The insurer's own sentence. */ sentence: string; /** The day, as printed. */ on: string; /** That day (a day count). */ day: number };
 /** What the letter is on file as: its policy number, and names that may stand alone on a line. */
-export type EndLetter = { number: string | null; insurer?: string | null; product?: string | null; people?: readonly string[] };
+export type EndLetter = { number: string | null; insurer?: string | null; /** The policy's own names, never the letter's: a rider's letter carries its base policy's number. */ products?: readonly string[]; people?: readonly string[] };
 
 const NUMBER = String.raw`(?:,?\s+(?:number\s+|no\.?\s*)?(?=[\w/-]*\d)[\w/-]+,?)?`;
 const POLICY = String.raw`(?:policy|plan|contract)`;
@@ -52,6 +52,12 @@ const FINE = [
 const TITLE = String.raw`(?:(?:mr|mrs|ms|miss|mdm|madam|master|dr)\.?\s+)?`;
 /** A name of something that is not the policy itself, standing where an insurer's name or address would. */
 const NOT_A_NAME = /\b(?:polic(?:y|ies)|plans?|contracts?|premiums?|instal?ments?|giro|payments?|holiday|cash|other|loan|account|vision|travel|cover(?:age)?|notice|letter|copy|void)\b/iu;
+/** A rider's or an add-on's letter: that part ended, not the policy (Critic on #1474). */
+const PART = /\b(?:riders?|supplementary|add-?ons?|optional|additional\s+benefits?)\b/iu;
+const ADDRESS = /\b(?:road|rd|street|st|avenue|ave|lane|drive|crescent|close|way|place|walk|boulevard|quay|block|blk|tower|building|floor|level|centre|center|po\s+box|singapore)\b|#\d/iu;
+const wordsOf = (n: string) => new Set(n.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !/^(?:the|pte|ltd|limited|plc|inc|co|company|singapore|of|and)$/.test(w)));
+/** One name written longer or shorter: "Osprey Life" and "Osprey Life Assurance Pte Ltd". */
+const sameName = (a: string, b: string) => { const x = wordsOf(a), y = wordsOf(b); return x.size > 0 && y.size > 0 && ([...x].every((w) => y.has(w)) || [...y].every((w) => x.has(w))); };
 /** Any policy number the letter prints: it must be the policy's own. */
 const NUMBERS = /\b(?:policy|plan|contract|certificate)\s*(?:(?:number|no\.?|#)\s*)?[:.]?\s*((?=[\w/-]*\d)[A-Z\d][\w/-]{3,})/giu;
 
@@ -60,8 +66,15 @@ export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): E
   const own = normalizedIdentifier(letter.number ?? null), lines = sentencesOf(pages);
   if (!own) return null;
   if (lines.some((l) => [...l.matchAll(NUMBERS)].some((m) => printedDay(m[1]) == null && normalizedIdentifier(m[1]) !== own))) return null;
+  if (lines.some((l) => PART.test(l))) return null;
+  const products = letter.products ?? [], insurer = letter.insurer?.trim() ?? "";
+  // A row may name this policy, its insurer and the letter's own reference, never another plan or a draft.
+  const rowHolds = (l: string) => { const m = /^([^:.]{2,40}?)\s*(?:no\s*)?[:.]\s*(\S.*)$/iu.exec(l); if (!m) return true;
+    if (/^(?:plan|scheme|product|policy|policy\s+name)$/iu.test(m[1]) && !/^[\w/-]*\d[\w/-]*$/.test(m[2])) return products.some((p) => sameName(p, m[2]));
+    if (/^(?:insurer|company)$/iu.test(m[1])) return !insurer || sameName(insurer, m[2]);
+    return !NOT_A_LETTERHEAD.test(m[2]); };
   const greeting = lines.findIndex((l) => /^dear\b/i.test(l));
-  const alone = [letter.insurer, letter.product, ...(letter.people ?? [])].filter((n): n is string => !!n?.trim()).map((n) => new RegExp(`^${TITLE}${escaped(n)}$`, "iu"));
+  const alone = [letter.insurer, ...products, ...(letter.people ?? [])].filter((n): n is string => !!n?.trim()).map((n) => new RegExp(`^${TITLE}${escaped(n)}$`, "iu"));
   const ends: string[] = [], dated: string[] = [], paid: string[] = [];
   let claim = false, signed = -1;
   for (let i = 0; i < lines.length; i++) {
@@ -78,11 +91,11 @@ export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): E
     if (used) { i += used - 1; continue; }
     const l = lines[i];
     if (SIGN_OFF.test(l)) { signed = i; continue; }
-    if (/^dear\s+[^:;]{2,60}[,:]?$/iu.test(l) || ROW.test(l) || alone.some((re) => re.test(l))) continue;
+    if (/^dear\s+[^:;]{2,60}[,:]?$/iu.test(l) || (ROW.test(l) && rowHolds(l)) || alone.some((re) => re.test(l))) continue;
     // A name and a title after the sign-off.
     if (ends.length && signed >= 0 && i - signed <= 3 && !/[.!?]$/.test(l) && !NOT_A_NAME.test(l)) continue;
-    // The letterhead: the insurer's name on the first line, and an address above the greeting.
-    if (!/[.!?:]$/.test(l) && !NOT_A_LETTERHEAD.test(l) && !NOT_A_NAME.test(l) && (i === 0 || (i < greeting && /\d/.test(l)))) continue;
+    // The letterhead above the greeting: the insurer's name on the first line, and an address.
+    if (!/[.!?:]$/.test(l) && !NOT_A_LETTERHEAD.test(l) && !NOT_A_NAME.test(l) && (i === 0 ? !!insurer && sameName(insurer, l) : i < greeting && (ADDRESS.test(l) || /^\d{5,6}$/.test(l)))) continue;
     return null;
   }
   const day = (s: string) => maturityDay(s.replace(/(\d)(?:st|nd|rd|th)\b/i, "$1").replace(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/, "$2 $1 $3"));
@@ -99,5 +112,3 @@ export function letterDay(pages: { text: string }[]): number | null {
   }
   return null;
 }
-/** Another letter of the same policy that may say it runs on, came back, or never ended, or that takes a premium. */
-export const saysPolicyOn = (pages: { text: string }[]): boolean => { const t = pages.map((p) => p.text).join(" ").replace(/\s+/g, " "); return TAKEN_BACK.test(t) || /\bin\s+force\b|\berror\b|\bmistake|\brevers\w*|\bpremiums?\b[^.]{0,60}\b(?:received|due|payable|paid)\b|\breceived\b[^.]{0,40}\bpremiums?\b/i.test(t); };
