@@ -55,9 +55,10 @@ export async function POST(request: NextRequest) {
         `SELECT family_member_id,storage_key,processing_status,updated_at FROM policies WHERE id=$1 AND account_id=$2 AND ${activePredicate()}`,
         [body.policyId, ctx.householdId],
       );
-      const row = result.rows[0];
-      if (!row) return null;
+      return result.rows[0] ?? null;
+    });
 
+    if (policy) {
       // Re-check the PERSISTED quarantine/scan state here, on every
       // reprocess request -- never assume a document that was clean once
       // is still clear to process. A document that has not (yet, or ever)
@@ -66,9 +67,7 @@ export async function POST(request: NextRequest) {
       // feedback to the person who asked for it.
       const quarantine = await getPolicyQuarantineRow(ctx.householdId, body.policyId);
       if (!quarantine || (quarantine.quarantine_status !== "scan_clean" && quarantine.quarantine_status !== "not_scanned_prototype")) throw new NotClearedForProcessing();
-
-      return row;
-    });
+    }
 
     if (!policy) return NextResponse.json({ error: "Document not found" }, { status: 404 });
 

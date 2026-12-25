@@ -21,5 +21,5 @@ export function timelineHow(openBarDrawn: boolean, agesShown: boolean): string {
  * running today (TE2 round 149 #3). */
 export function datedCoverWords(p: LifePolicy): string {
   const span = p.startsText ? `From ${p.startsText} until ${p.endsText}` : `Until ${p.endsText}`;
-  return `${span}${p.endAge != null ? ` (age ${p.endAge})` : ""}${p.state === "renewed" ? ", from the renewal receipt" : p.renewalOnFile ? `, renewal on file to ${p.renewalOnFile.untilText}` : ""}`;
+  return `${span}${p.endAge ? ` (age ${p.endAge})` : ""}${p.state === "renewed" ? ", from the renewal receipt" : p.renewalOnFile ? `, renewal on file to ${p.renewalOnFile.untilText}` : ""}`;
 }

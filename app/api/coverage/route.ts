@@ -51,6 +51,9 @@ export async function GET(request:NextRequest){
   const url=new URL(request.url);const member=url.searchParams.get("familyMemberId");const category=normalizeCoverageCategory(url.searchParams.get("category")??"");if(!member||!category)return NextResponse.json({error:"familyMemberId and category are required"},{status:400});if(!isUuid(member))return NextResponse.json({error:"Family member not found"},{status:404});
   const accountId = ctx.householdId;
   const seen:{documents:{id:string;state:string}[];kind?:KindEntry|null;lineGone?:(documentId:string,amount:number|null,currency:string|null,evidence?:string|null)=>boolean}={documents:[]};
+  // Read before the transaction below: it uses the pool, and a request must never hold one connection while it waits for
+  // another (five at once froze the server; TE2, 25 Dec).
+  const table=await tableRows(accountId,member,category,seen);
   const payload = await createUserSupabaseClient(ctx.userId, async (client) => {
     const memberRow=await client.query<{display_name:string}>(`SELECT display_name FROM family_members WHERE id=$1 AND account_id=$2 AND ${activePredicate()}`,[member,accountId]);if(!memberRow.rows[0])return null;
     const confirmed=await client.query(`SELECT pc.id,pc.amount::text,pc.currency,pc.product_name AS coverage_product_name,pc.notes,pc.source_page,pc.evidence_text,pc.evidence_verified,pc.confirmed,p.id AS policy_id,p.insurer,p.product_name,p.policy_number,p.group_policy_number,p.document_role,p.document_authority_label,p.effective_date::text,p.original_filename FROM policy_coverages pc JOIN policies p ON p.id=pc.policy_id AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} WHERE pc.account_id=$1 AND pc.family_member_id=$2 AND pc.category=$3 ORDER BY pc.confirmed DESC,pc.evidence_verified DESC,p.document_authority DESC,p.effective_date DESC NULLS LAST,p.created_at DESC`,[accountId,member,category]);
@@ -60,7 +63,6 @@ export async function GET(request:NextRequest){
     // (lib/coverage/benefit-sum-line.ts): it is not this cover's amount, nor the owner a wording is read for. A cover whose
     // figure may be a waived premium or a value stays, with no figure.
     const benefitLines=<T extends {evidence_text:string|null;amount:string|null;policy_id?:string|null;category?:string|null}>(rows:T[])=>asBenefitLines(rows,r=>r.evidence_text);
-    const table=await tableRows(accountId,member,category,seen);
     // A line of cover its schedule marks not in force is not listed among what pays, as Home leaves it out (live check 23 Dec).
     const confirmedRows=benefitLines(confirmed.rows as {evidence_text:string|null;amount:string|null;currency:string|null;policy_id:string}[]).filter(r=>!seen.lineGone?.(r.policy_id,r.amount==null?null:Number(r.amount),r.currency,r.evidence_text)),ownedRows=benefitLines(owned.rows);
     const derived:any[]=[];
