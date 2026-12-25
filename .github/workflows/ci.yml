@@ -1028,6 +1028,10 @@ jobs:
         run: npm run simple:share-of-bill-test
       - name: A plan table of plain figures under a heading that says its currency in words is shown in chat, as on Coverage
         run: npm run simple:said-currency-table-test
+      - name: A hospital stay given in nights is never worked out as days; the days are asked for
+        run: npm run simple:stay-nights-test
+      - name: An amount printed with its period ("500 per week, up to 52 weeks") is shown in chat; the count after it never is
+        run: npm run simple:paid-by-time-cell-test
 
       - name: "A premium answer to 'how much a year' gets each person's yearly total as Payments counts it (never the model's sum)"
         run: npm run simple:premium-total-test
