@@ -233,6 +233,56 @@ test("withheld rows are said, never dropped silently", () => {
   assert.equal(t.unlinkedSections[0]?.why, NOT_TOLD_WHY);
 });
 
+// ---------------------------------------------------------------- a row whose own line says "each insured person" (TE2 round 157 #4)
+type Own = { line: string; benefit?: string; value?: number; pays?: string; period?: string; conditions?: string[]; forWhom?: string | null };
+/** A certificate printed as lines, with each person's own accident sum on its own line. */
+function lines(rows: Own[], o: { extra?: string[]; before?: string[]; lives?: [string, number][] } = {}) {
+  const lives = o.lives ?? [["Asha Rao", 100000], ["Ben Rao", 50000], ["Kiran Rao", 10000]];
+  const sums = lives.map(([w, a]) => ({ w, a, line: `Accidental death, ${w}: S$${a.toLocaleString("en-SG")}` }));
+  const text = ["Certificate of Insurance", "Copper Group Accident", `Insured persons: ${lives.map(([w]) => w).join(", ")}`, ...(o.before ?? []), ...sums.map((x) => x.line), ...rows.map((x) => x.line), ...(o.extra ?? ["Premiums are paid by the employer."])].join("\n");
+  const product = "Copper Group Accident";
+  const r = checkReading(page(text), { document: { kind: "personal_proof", product, insurer: null, namedPeople: lives.map(([w]) => w), plan: null, periodFrom: null, periodTo: null },
+    covers: sums.map((x) => cover({ person: x.w, product, cover: "Accidental death", sumInsured: x.a, quote: x.line })),
+    benefits: [...sums.map((x) => row({ benefit: `Accidental death, ${x.w}`, pays: "amount", value: x.a, quote: x.line })),
+      ...rows.map((x) => row({ benefit: x.benefit ?? "Accident medical expenses", pays: x.pays ?? "up_to", value: x.value ?? 2000, period: x.period ?? null, conditions: x.conditions ?? [], quote: x.line, forWhom: x.forWhom === undefined ? "each_named_insured" : x.forWhom }))] });
+  assert.equal(r.benefits.length, sums.length + rows.length, JSON.stringify(r.dropped));
+  const t = assembleTable([r], FAMILY, [{ section: sectionKeyOf(DOC, { section: null, column: null }), cover: coverKeyOf({ product, cover: "Accidental death", plan: null }), why: "x" }], [], NOW);
+  return (id: string) => shownFor(t, id).filter((x) => !x.startsWith("Accidental death"));
+}
+const EACH = "Accident medical expenses, each insured person: up to S$2,000 per accident";
+for (const line of [EACH, "Accident medical expenses (per insured person): S$2,000", "Accident medical expenses: up to S$2,000 per insured person", "Accident medical expenses: S$2,000 for each insured person per accident", "Accident medical expenses for each person insured: up to S$2,000 each policy year."])
+  test(`the row's own line, for everyone the certificate names and no one else: ${line}`, () => {
+    const of = lines([{ line }]);
+    for (const id of ["a", "b", "k"]) { assert.equal(of(id).length, 1, id); assert.match(of(id)[0], /S\$2,000/); }
+    assert.deepEqual(of("c"), [], "not named on it");
+  });
+test("ordinary certificate lines change nothing", () => {
+  const of = lines([{ line: EACH }], { before: ["Employer: Copper Logistics Pte Ltd", "Employee: Asha Rao", "Policy no. C-7", "Period of insurance: 01/04/2026 to 31/03/2027"], extra: ["Premiums are paid by the employer.", "If you have any questions, please call 6123 4567.", "This is a computer-generated certificate. No signature is required."] });
+  for (const id of ["a", "b", "k"]) assert.equal(of(id).length, 1, id);
+});
+test("a person whose own sum is the same figure doesn't make the row theirs alone", () => {
+  const of = lines([{ line: EACH }], { lives: [["Asha Rao", 100000], ["Ben Rao", 50000], ["Kiran Rao", 2000]] });
+  for (const id of ["a", "b", "k"]) assert.equal(of(id).length, 1, id);
+});
+for (const [why, rows, o] of [
+  ["the reader does not say so", [{ line: EACH, forWhom: null }]], ["the reader says some of them", [{ line: EACH, forWhom: "some_insured" }]],
+  ["the line doesn't say so", [{ line: "Accident medical expenses: up to S$2,000 per accident" }]],
+  ["another figure on the line", [{ line: "Accident medical expenses, each insured person: up to S$2,000 (S$1,000 under 18)" }]],
+  ["a condition on the line", [{ line: "Accident medical expenses, each insured person: up to S$2,000 while employed" }]],
+  ["adults only", [{ line: "Accident medical expenses, each insured adult: up to S$2,000" }]],
+  ["a family limit beside it", [{ line: EACH }], { extra: ["Accident medical expenses are limited to S$4,000 per family."] }],
+  ["a shared limit", [{ line: EACH }], { extra: ["Accident medical expenses are shared by the family."] }],
+  ["a child's rate below it", [{ line: EACH }], { extra: ["Children: S$1,000"] }],
+  ["a note on children anywhere", [{ line: EACH }], { extra: ["Premiums are paid by the employer.", "Note: for insured children the limits are 50% of those shown."] }],
+  // Critic on #1481: another line leaves someone out, or shares or removes the benefit.
+  ...["Family limit: S$4,000 per accident", "Maximum for the family: S$4,000 per accident", "Household maximum S$4,000", "Managers and directors", "Previous benefits, until 31/12/2025", "Kiran Rao is covered for accidental death only.", "Accident medical expenses apply to the main insured only.", "This benefit is for employees only.", "S$4,000 in all for the whole policy.", "The limit above is an aggregate limit.", "Accident medical expenses were removed on 01/03/2026.", "Accident medical expenses: only if selected.", "Kiran's cover starts on 1 Jan 2027."]
+    .map((x): [string, Own[], Parameters<typeof lines>[1]?] => [`a line after it: ${x}`, [{ line: EACH }], { extra: ["Premiums are paid by the employer.", x] }]),
+  ...["Accident medical rider (Asha Rao)", "Plan B (Ben Rao)", "Cover for Ben Rao only", "Employees only", "Additional benefits for the policyholder", "Plan B"]
+    .map((x): [string, Own[], Parameters<typeof lines>[1]?] => [`under the heading ${x}`, [{ line: EACH }], { extra: [], before: [x] }]),
+  ["the same benefit printed again", [{ line: EACH }, { line: "Accident medical expenses: up to S$500 per visit", value: 500, forWhom: null }]],
+] as [string, Own[], Parameters<typeof lines>[1]?][])
+  test(`no one: ${why}`, () => { const of = lines(rows, o); for (const id of ["a", "b", "k", "c"]) assert.deepEqual(of(id), [], id); });
+
 console.log(`benefit-table per-person certificate: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);
 process.exit(failures.length ? 1 : 0);

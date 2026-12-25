@@ -69,6 +69,8 @@ export type Figure =
   | { kind: "none"; why: string; share?: { percent: number; of: string; capWords: string | null; capPage: number | null; capMissing: boolean; held?: Held } };
 export type Held = { what: "sum_insured" | "cap"; status: "checking" | "confirm" };
 export type TableRow = {
+  /** Its own line gives the figure to each insured person (each-person-line.ts). */
+  eachPerson?: true;
   personId: string; person: string; coverKey: string; product: string; cover: string; plan: string | null;
   benefit: string; section: string | null; column: string | null; pays: CheckedBenefit["pays"]; figure: Figure;
   fromDay: number | null; maxDays: number | null; conditions: string[]; source: Source; baseSource: Source | null; linkWhy: string;
@@ -1612,7 +1614,7 @@ function plainHeads(r: CheckedReading, b: CheckedBenefit, householdNames: string
 function perPersonRows(readings: CheckedReading[], columnsOn: Map<string, Set<string>>, ownProof: (documentId: string, coverKey: string) => boolean, householdNames: string[] = []) {
   const figure = (x: CheckedBenefit) => `${x.pays}|${x.value}|${x.currency ?? ""}|${x.period ?? ""}`;
   const firstLine = (t: string) => norm(t.split("\n")[0]);
-  return (r: CheckedReading, b: CheckedBenefit, coverKey: string): false | "column" | "plain" => {
+  return (r: CheckedReading, b: CheckedBenefit, coverKey: string): false | "column" | "plain" | "line" => {
     /** With no forWhom from the reader, what the document prints must show its one plain table is read for each insured
      * person, beyond plainTable's closed set of lines (TE-ACC-20261115-R4 H1-C). All must hold:
      * - one policy: one policy number on every life's cover line, or none printed (no two policies printed together);
@@ -1642,6 +1644,14 @@ function perPersonRows(readings: CheckedReading[], columnsOn: Map<string, Set<st
     if (b.forWhom != null && b.forWhom !== "each_named_insured") return false;
     const marked = b.forWhom === "each_named_insured";
     if (b.value == null || b.pays === "percent" || b.pays === "not_covered") return false;
+    // Its own whole line says "each insured person": what the other rows say of one person ("Accidental death, Ann Lee: ...")
+    // doesn't change it, and no other line of the document leaves anyone out (each-person-line.ts). A row for some lives, a note about a kind of life or a shared limit still does, and so does the
+    // same benefit printed again.
+    if (marked && !(b.column ?? "").trim() && b.eachPersonOwnLine && (b.pays === "amount" || b.pays === "up_to" || b.pays === "per_day"))
+      return ownProof(r.documentId, coverKey) && !(r.lifeNotes ?? []).length && !contrastsTiers(r.benefits)
+        && !KIND_OF_LIFE.test([b.benefit, b.section ?? "", b.rowText ?? b.source.excerpt, b.nextLine ?? "", ...b.conditions].join(" "))
+        && !r.benefits.some((x) => x !== b && (norm(x.benefit) === norm(b.benefit) || (x.value != null && figure(x) !== figure(b) && sameBenefitPerLife(x.benefit, b.benefit))))
+        && perPersonColumnRow(r, b, "") ? "line" : false;
     // A column that says "per (insured) person", or a family schedule's one plain table (plainTable).
     const plain = !PER_PERSON_HEADING.test(b.column ?? "") && plainTable(r, b, coverKey);
     if (!plain && (!marked || !PER_PERSON_HEADING.test(b.column ?? ""))) return false;
@@ -1735,7 +1745,7 @@ export const NOT_TOLD_WHY = "printed for more than one person on this document, 
  * only the one whose life the row's column or section heading is (headingIsLife; never its own line, which may name a payee);
  * when no one life is the heading, those whose own sum printed on that document is the row's figure; otherwise no one (an empty set). Never by page or position. A row that prints
  * no figure of its own, or one worked out on each person's own sum insured, is every holder's. */
-function whoseRows(documentId: string, b: CheckedBenefit, coverKey: string, covers: PersonCover[], family: FamilyMember[], perPerson: false | "column" | "plain" = false, roleHolders: Set<string> | null = null, sectionColumns: (string | null)[] = []): Set<string> | undefined {
+function whoseRows(documentId: string, b: CheckedBenefit, coverKey: string, covers: PersonCover[], family: FamilyMember[], perPerson: false | "column" | "plain" | "line" = false, roleHolders: Set<string> | null = null, sectionColumns: (string | null)[] = []): Set<string> | undefined {
   // A block or column heading that is a holder's life (Critic #406 X1, J1): only that holder, wherever the document prints
   // covers or none (a benefit summary with one column per person).
   const holders = [...new Set(covers.filter((c) => c.coverKey === coverKey).map((c) => c.personId))];
@@ -1772,7 +1782,7 @@ function whoseRows(documentId: string, b: CheckedBenefit, coverKey: string, cove
     && (!c.currency || !b.currency || c.currency === b.currency))));
   // A certificate's one column of per-person limits (perPersonRow): every insured person it names, unless the row's
   // label names one of them. Each is still checked against the row's kind of life (tierProblem in assembleTable).
-  if (!bySum.size && perPerson) {
+  if ((!bySum.size && perPerson) || perPerson === "line") {
     const label = `${b.benefit} ${b.section ?? ""}`;
     const names = [...covers.filter(onDoc).map((c) => c.person), ...family.flatMap((m) => [m.display_name, m.preferred_name ?? ""])];
     if (!names.some((n) => norm(n).split(" ").some((w) => w && ` ${norm(label)} `.includes(` ${w} `)))) {
@@ -2380,7 +2390,10 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       // With no date of birth on file the amount stands, with the document's sentence beside it.
       const stepped = b.ageStep && !PREMIUM.test(b.benefit) && (dated.kind === "printed" || dated.kind === "worked_out") ? b.ageStep : null, age = stepped ? ageOn(family.find((m) => m.id === p.id)?.date_of_birth, singaporeDay(now)) : null;
       const step = stepped && (age ?? 0) >= stepped.age ? stepped : null, says = step ?? (age == null ? stepped : null);
-      const figure: Figure = step ? { kind: "none", why: `${dated.kind === "printed" ? `${money(dated.amount, dated.currency)} printed, but it` : "its printed amount"} pays ${step.percent}% from age ${step.age}` } : dated;
+      const figure: Figure = step ? { kind: "none", why: `${dated.kind === "printed" ? `${money(dated.amount, dated.currency)} printed, but it` : "its printed amount"} pays ${step.percent}% from age ${step.age}` }
+        // The schedule's whole sum, of which a claim has already paid part (lib/documents/paid-part).
+        : c.paidPart && dated.kind === "printed" && r.documentId === c.source.documentId && Math.abs(dated.amount - (c.notionalSum ?? NaN)) < 0.005
+          ? { kind: "none", why: `${money(dated.amount, dated.currency)} printed, but ${money(c.paidPart.remaining, c.paidPart.currency)} is left after a paid claim, as the insurer's letter of ${c.paidPart.on} says` } : dated;
       p.rows.push({ ...(Object.keys(at).length ? { valueAt: at } : {}), personId: p.id, person: p.name, coverKey: c.coverKey, coverSource: c.source, product: c.product, cover: c.cover, plan: c.plan, benefit: b.benefit,
         section: b.section, column: b.column, pays: b.pays, figure, fromDay: b.fromDay, maxDays: b.maxDays,
         conditions: [...(kindColumn(b.column) && !b.conditions.some((x) => norm(x).includes(norm(b.column))) ? [b.column!.trim()] : []), ...(b.limitsHeading && belowSumInsured(figure, c) && !b.conditions.includes(b.source.excerpt) ? [...b.conditions, b.source.excerpt] : b.conditions), ...capNotes, ...(says && !b.conditions.some((x) => norm(x) === norm(says.words)) ? [says.words] : [])], source: b.source, baseSource: named ? named.cover.source : b.percentOf === "sum_insured" ? c.source : b.baseSource, linkWhy: l.why, qualifier: qualifierOf(b.column), ...(b.fromSettings ? { fromSettings: true as const } : {}),
@@ -2394,7 +2407,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
           days: statusDays(singaporeDay(now), (named ? named.cover : c).documentPeriodFrom, (named ? named.cover : c).documentPeriodTo) } } : {}), percentOf: named ? "sum_insured" : b.pays === "percent" ? b.percentOf : null,
         base: named ? named.cover.sumInsured : b.pays !== "percent" ? null : b.percentOf === "sum_insured" ? c.sumInsured : b.percentOf === "fixed_amount" ? b.baseAmount : null,
         baseCorrected: named ? named.cover.confirmation?.status === "corrected" : b.pays === "percent" && b.percentOf === "sum_insured" && c.confirmation?.status === "corrected", capSource: b.capSource ?? null,
-        combinedLimit: (b.combinedLimit ?? false) || (!!b.limitsHeading && limitUnderHeading(figure, c)), ...(c.holding ? { holding: c.holding } : {}), coverEnded: c.ended ?? null, ...(c.notInForce || b.notInForce ? { notInForce: (c.notInForce || b.notInForce)! } : {}), ...(b.coverLine ? { coverLine: true } : {}) });
+        combinedLimit: (b.combinedLimit ?? false) || (!!b.limitsHeading && limitUnderHeading(figure, c)), ...(c.holding ? { holding: c.holding } : {}), coverEnded: c.ended ?? null, ...(c.notInForce || b.notInForce ? { notInForce: (c.notInForce || b.notInForce)! } : {}), ...(b.coverLine ? { coverLine: true } : {}), ...(everyNamed && b.eachPersonOwnLine ? { eachPerson: true as const } : {}) });
     }
   }
   // A cover's own schedule line is its row only while nothing else says what that very cover pays for the person: a wording

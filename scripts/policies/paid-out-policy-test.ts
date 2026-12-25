@@ -23,6 +23,8 @@ async function main() {
   for (const [text, on] of [[`${PAID}\nThe policy has now ended and no more premiums are due.`, "10/12/2026"], ["Your policy ended on 10/12/2026.", "10/12/2026"], ["The policy ended on 10/12/2026 when we paid the claim.", "10/12/2026"], ["This plan ended on 10 December 2026 following payment of the death claim.", "10 December 2026"],
     ["Your death claim has been approved.\nThe claim of S$250,000 was paid on 10/12/2026.\nYour policy has now ended.", "10/12/2026"], ["We paid the critical illness benefit of S$120,000 on 10/12/2026.\nThe policy has ended.", "10/12/2026"],
     ["We are writing to confirm that your policy OL-88203 came to an end on 10/12/2026.", "10/12/2026"], ["We are sorry for the loss of Omar Aziz, who died on 12/11/2026.\nPlease accept our sincere condolences.\nWe paid your death claim of S$250,000 to your bank account on 10/12/2026.\nAs a result, the policy has therefore ended and you do not need to pay any more premiums.\nPlease cancel your GIRO for this policy.\nIf you have any questions, please call us on 6123 4567.\nYours sincerely,\nTan Mei Ling\nClaims Manager", "10/12/2026"],
+    ["The policy terminated following payment of the death claim on 10/12/2026.", "10/12/2026"], ["Your policy ended when we paid the claim on 10/12/2026.", "10/12/2026"], ["The policy ceased on 10/12/2026.", "10/12/2026"], ["Your policy terminated on 10/12/2026.", "10/12/2026"],
+    ["Private and Confidential\nRE: DEATH CLAIM - OMAR AZIZ\nAmount paid: S$250,000\nPayee: Hana Aziz\nSum assured: S$250,000\nPayment date: 10/12/2026\nYour policy ended on 10/12/2026.\nWe enclose a settlement statement for your records.\nThe payment will be credited within 7 days.\nPlease allow 3 working days for the payment to reach your account.\nYour GIRO deduction will stop.\nYours sincerely,\nTan Mei Ling\nClaims Manager\n12 Example Road #04-05\nSingapore 123456", "10/12/2026"],
     ["Please note that your\npolicy ended on 10/12/2026.\nPlease keep this letter for your records.\nThis is a computer-generated letter. No signature is required.", "10/12/2026"]])
     await test(`the day it ended: ${text}`, () => assert.equal(end(text)?.on, on));
   await test("a letterhead with an address, or no greeting", () => {
@@ -31,9 +33,15 @@ async function main() {
   });
   const E = "Your policy ended on 10/12/2026.";
   for (const row of ["Plan: Osprey Family Term", "Plan: Osprey Family Term (Level)", "Product: Family Term Plan", "Plan: OL-88203"]) await test(`a row naming this policy: ${row}`, () => assert.ok(end(`${row}\n${E}`)));
+  // Critic on #1489: only an address stands below the sign-off, and only a name after "Payee:".
+  const C = "Your policy was cancelled on 30/11/2026 at your request.";
+  for (const x of ["Reinstatement took place on 15/12/2026.", "Omar Aziz stays insured until 31/12/2027 in Singapore", "Still in force until 31/12/2027, Singapore", "Reversed on 15/12/2026, see level 2", "Cover Continues Until 2027, Singapore 049315", "12 Policies Remain In Force Way"]) await test(`not an address: ${x}`, () => assert.equal(end(`${C}\nYours sincerely,\nJane Tan\n${x}`), null));
+  for (const x of ["12 Example Road", "12 Example Road, Singapore 049315", "Blk 210 Bishan Street 23 #04-112", "#08-01 Harbour Tower", "8 Marina View, #15-02 Asia Tower, Singapore 018960", "Singapore 049315", "PO Box 1204"]) await test(`an address: ${x}`, () => assert.ok(end(`${C}\nYours sincerely,\nJane Tan\n${x}`)));
+  for (const x of ["Payee: Omar Aziz still covered", "Death claim - Hana Aziz still covered"]) await test(`more than a name: ${x}`, () => assert.equal(end(`${x}\n${E}`), null));
+  for (const x of ["Please destroy your medical card.", "You are no longer covered from that date.", "The refund will be paid by 15/12/2026.", "We have processed your request to cancel your policy."]) await test(`beside a cancellation: ${x}`, () => assert.ok(end(`${C}\n${x}`)));
   for (const x of ["Hospital Income", "Hospital part", "This is wrong"]) await test(`not a signature: ${x}`, () => assert.equal(end(`${E}\nYours sincerely,\nTan Mei Ling\n${x}`), null));
   for (const text of [PAID, "The policy has now ended.", "We paid S$250.00 to your bank account on 10/12/2026.\nThe policy has now ended.", `${PAID}\nThe rider has now ended.`, `${PAID}\nThe policy will end on 10/12/2026.`, `${PAID}\nCover for the surviving life continues.`, "The policy ends when we have paid the claim.", "Your policy ended on 10/12/2026 for Omar Aziz.", "If your policy ended on 10/12/2026, please ignore this letter.",
-    `${E}\nYour policy ended on 01/12/2026.`,
+    `${E}\nYour policy ended on 01/12/2026.`, "Your policy ended on 01/12/2026 when we paid the claim on 10/12/2026.", `${E}\nYours sincerely,\nTan Mei Ling\n12 Example Road\nThis is wrong`, `${E}\nWe enclose a new policy statement.`, `${E}\nYour GIRO deduction will restart.`,
     // Critic on #1474: words before the sentence, the rest of the letter, and what it is that ended.
     ...["It is not correct that", "We have no record that", "Our records do not show that", "You told us that", "You asked us to confirm that", "We are sorry we said that", "If you do not pay,"].flatMap((x) => [`${x} your policy ended on 10/12/2026.`, `${x}\n${E}`]),
     ...["This applies to the hospital part only.", "(Omar Aziz only)", "This is for Omar Aziz only. Hana Aziz is still covered.", "The rest of your cover is unchanged.", "Your life cover is not affected.", "This does not affect your cover.", "This letter was sent in error.", "The end was reversed on 15/12/2026.", "We have since put it back in force.",
@@ -46,13 +54,24 @@ async function main() {
     await test(`not an end, above the greeting or on the first line: ${x}`, () => { assert.equal(end(E, `Osprey Life\n${x}\nDear Hana Aziz,`), null); assert.equal(end(E, `${x}\nPolicy number: OL-88203\nDear Hana Aziz,`), null); });
   await test("a letter on file without a number ends nothing", () => assert.equal(printedEarlyEnd([{ text: E }], { number: null }), null));
 
+  // TE2 round 159 #1: a policy the household cancelled itself.
+  const REFUND = "A refund of S$213.00 will be credited to your account.";
+  for (const text of [`We have cancelled your policy at your request.\nYour policy ended on 30/11/2026.\n${REFUND}`, "Your policy was cancelled on 30/11/2026 at your request.", "As you asked, we cancelled your policy from 30/11/2026.", "Your policy was terminated on 30/11/2026 as you requested.", "We confirm the cancellation of your policy with effect from 30/11/2026.",
+    "We confirm the cancellation of your policy OL-88203 at your request with effect from 30/11/2026.", "At your request, your policy OL-88203 has been cancelled with effect from 30/11/2026.", "Cancellation of your policy\nThank you.\nWe received your request dated 25/11/2026 to cancel your policy.\nWe have cancelled your policy from 30/11/2026.\nClaims can still be made for treatment before that date.\nWe are sorry to see you go."])
+    await test(`cancelled: ${text}`, () => { const e = end(text); assert.equal(e?.on, "30/11/2026"); assert.equal(e?.cancelled, true); assert.match(e!.sentence, /30\/11\/2026/); });
+  await test("an end that isn't a cancellation is not called one", () => assert.equal(end(`Your policy ended on 10/12/2026.\n${REFUND}`)?.cancelled, undefined));
+  for (const text of ["We have cancelled your policy at your request.", "We have received your request dated 25/11/2026 to cancel your policy.", "Your policy will be cancelled on 30/11/2026 at your request.", "We have not cancelled your policy.", "If you ask, we cancel your policy from 30/11/2026.", "You asked us to cancel your policy from 30/11/2026.", "We cancelled your rider from 30/11/2026.", "We have cancelled your GIRO for your policy from 30/11/2026.",
+    "We have cancelled your policy ZZ-99999 from 30/11/2026.", "We have cancelled your policy from 30/11/2026 for Omar Aziz only.", "We have cancelled your policy from 30/11/2026 and issued a new one.", "Your policy was cancelled on 30/11/2026 at your request.\nYour policy ended on 31/12/2026.", "Your policy was cancelled on 30/11/2026 at your request.\nWe have since put it back in force.", "We confirm the cancellation of your request to end your policy from 30/11/2026.", "Your policy was cancelled on 30/11/2026 in error.",
+    "We confirm the cancellation of your policy loan with effect from 30/11/2026.", "Your policy was cancelled on 30/11/2026 at your request.\nYour new policy starts on 01/12/2026."])
+    await test(`not cancelled: ${text}`, () => assert.equal(end(text), null));
+
   const url = process.env.DATABASE_URL ?? "";
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
     console.log("paid-out policy: database part skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)");
   } else {
     for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
     globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-    const ids = Array.from({ length: 30 }, () => randomUUID());
+    const ids = Array.from({ length: 40 }, () => randomUUID());
     let used = 0;
     Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
     const { query } = await import("@/lib/db/client");
@@ -91,15 +110,16 @@ async function main() {
       const home = await (await dashboard(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${member}`))).json() as { coverages: { category: string; amount: number | null }[] };
       const page = await (await coverage(new NextRequest(`http://localhost/api/coverage?familyMemberId=${member}&category=Death`))).json() as { confirmed: { amount: string | null }[] };
       const dates = (await loadPolicyDates(id, member)).policies.find((p) => p.name.includes("Heron"));
-      return { home: home.coverages.find((c) => c.category === "Death")?.amount ?? null, page: page.confirmed.map((c) => Number(c.amount)).sort((a, b) => a - b), state: dates?.state, early: dates?.endedPrinted?.early, ended: (await endedDocuments(id, member)).ended?.size ?? 0 };
+      return { home: home.coverages.find((c) => c.category === "Death")?.amount ?? null, page: page.confirmed.map((c) => Number(c.amount)).sort((a, b) => a - b), state: dates?.state, early: dates?.endedPrinted?.early, ended: await endedDocuments(id, member).then((e) => (dates?.endedPrinted?.cancelled ? e.cancelled : e.ended)?.size ?? 0) };
     }
     const on = printed(day(-15)), CLAIM = `We have accepted your claim for the death of Omar Aziz.\nWe paid S$250,000 to your bank account on ${on}.`;
     const over = { home: 50000, page: [50000], state: "ended", early: true }, on_ = { home: 300000, page: [50000, 250000] };
     const seen = (h: Awaited<ReturnType<typeof household>>) => ({ home: h.home, page: h.page });
     try {
-      for (const letter of [`${CLAIM}\nThe policy has now ended and no more premiums are due.`, `Your policy ended on ${on}.`, `Your policy has therefore come to an end on ${on}.`, `Plan: Heron Family Term\nYour policy came to an end on ${on}.`])
+      for (const letter of [`${CLAIM}\nThe policy has now ended and no more premiums are due.`, `Your policy ended on ${on}.`, `Your policy has therefore come to an end on ${on}.`, `Plan: Heron Family Term\nYour policy came to an end on ${on}.`,
+        `We have cancelled your policy at your request.\nA refund of S$213.00 will be credited to your account.\nYour policy ended on ${on}.`, `As you asked, we cancelled your policy from ${on}.`, `We confirm the cancellation of your policy with effect from ${on}.`])
         await test(`off Home, Coverage and Premiums: ${letter.split("\n").at(-1)}`, async () => { const h = await household({ letter }); assert.deepEqual({ ...seen(h), state: h.state, early: h.early }, over); assert.ok(h.ended > 0); });
-      for (const [what, o] of [["the letter gives no day and no claim", { letter: "The policy has now ended." }], ["the day is still to come", { letter: `Your policy ended on ${printed(day(20))}.` }], ["the letter is about another policy number", { letter: `Your policy ended on ${on}.`, number: "HF-999999" }],
+      for (const [what, o] of [["the letter gives no day and no claim", { letter: "The policy has now ended." }], ["they only asked to cancel", { letter: `We have received your request dated ${on} to cancel your policy.` }], ["the day is still to come", { letter: `Your policy ended on ${printed(day(20))}.` }], ["the letter is about another policy number", { letter: `Your policy ended on ${on}.`, number: "HF-999999" }],
         ["the words are in a wording", { letter: `Your policy ended on ${on}.`, role: "policy_wording" }], ["the schedule started after that day", { letter: `Your policy ended on ${on}.`, start: day(-5) }]] as const)
         await test(`stays when ${what}`, async () => assert.deepEqual(seen(await household(o)), on_));
       for (const second of [`Your policy has been reinstated from ${printed(day(-5))}.`, "Your policy has not ended.", "That letter was wrong. Your policy is active.", "Please ignore that letter.", `Our letter saying your policy ended on ${on} was sent in error. Your policy remains in force.`, `${printed(day(-3))}\nWe received your premium of S$80.00 on ${printed(day(-4))}. Your policy is in force.`])

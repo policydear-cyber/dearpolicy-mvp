@@ -82,6 +82,12 @@ const notBack = (who: string, family: string): string[] => [
   String.raw`(?:${who}|he|she|you)\s+(?:may|can)\s+apply\s+(?:to\s+have\s+(?:${COVER}|(?:his|her|this|the)\s+${COVER}|${COVER}\s+for\s+${who})\s+reinstated|to\s+reinstate\s+(?:${COVER}|(?:his|her|this|the)\s+${COVER}|${COVER}\s+for\s+${who})|for\s+reinstatement)(?:\s+(?:within\s+\d{1,3}\s+days(?:\s+(?:of|after|from)\s+(?:that|this)\s+date)?|(?:by|before)\s+${DATE}))?`,
   String.raw`(?:${COVER}\s+for\s+(?:${family})|(?:${family})['’]s?\s+${COVER})${UNDER}\s+(?:has\s+(?:now\s+)?been|was|is)\s+(?:reinstated|restored|renewed)(?:\s+(?:on|from|with\s+effect\s+from)\s+${DATE})?`,
 ];
+/** Beside an end that names them in full, their first name alone is still them, when no one else in the family has it. */
+const alsoFirst = (person: CoverEndPerson, rest: readonly CoverEndPerson[], subject: string): string => {
+  const first = (p: CoverEndPerson) => p.names.map((n) => n.trim().split(/\s+/)[0].toLowerCase());
+  const mine = [...new Set(first(person))].filter((n) => n.length > 1 && !rest.some((p) => p.names.some((o) => o.toLowerCase().split(/\s+/).includes(n))));
+  return mine.length ? `(?:${subject}|${mine.map(escaped).join("|")})` : subject;
+};
 const harmless = (who: string, family: string): RegExp[] => [
   String.raw`(?:${COVER}\s+for\s+)?(?:${family})(?:['’]s?\s+${COVER})?\s+${GOES_ON}`,
   String.raw`(?:a|any)\s+refund\s+of\s+(?:the\s+)?premiums?(?:\s+of\s+[\p{L}$£€]{0,4}\s?[\d,.]*\d)?\s+(?:will\s+be|has\s+been)\s+(?:paid|credited|made)(?:\s+to\s+(?:you|your\s+(?:bank\s+)?account))?`,
@@ -102,6 +108,11 @@ const harmless = (who: string, family: string): RegExp[] => [
   String.raw`treatment\s+(?:received\s+)?(?:after|on\s+or\s+after|from)\s+(?:that|this)\s+date\s+(?:is|will)\s+not\s+(?:be\s+)?(?:covered|paid)`,
   String.raw`(?:we\s+refer\s+to|thank\s+you\s+for)\s+your\s+(?:request|letter|e-?mail|instructions?)\s+(?:dated|of)\s+${DATE}(?:\s+to\s+remove\s+${who}\s+from\s+${POLICY})?`,
   String.raw`(?:your|the)\s+new\s+(?:(?:total|yearly|annual|monthly)\s+)?premium\s+(?:is|will\s+be)\s+[\p{L}$£€]{0,4}\s?\d[\d,.]*(?:\s*(?:a|an|per|each|every)\s+(?:year|annum|month|quarter)|\s+(?:yearly|annually|monthly))?(?:\s+(?:from|with\s+effect\s+from)\s+${DATE})?`,
+  String.raw`any\s+claims?\s+for\s+treatment\s+(?:received\s+)?(?:after|on\s+or\s+after|from)\s+(?:that|this)\s+date\s+will\s+not\s+be\s+(?:paid|accepted|covered)`,
+  String.raw`a\s+refund\s+of\s+[\p{L}$£€]{0,4}\s?\d[\d,.]*\s+(?:will\s+be|has\s+been)\s+(?:paid|credited|made)(?:\s+to\s+(?:you|your\s+(?:bank\s+)?account))?`,
+  String.raw`(?:${who}|he|she|you)\s+(?:may|can)\s+apply\s+for\s+${PERSONAL_PLAN}${CONVERT_WHEN}`, String.raw`(?:${who}|he|she|you)\s+(?:may|can)\s+apply\s+for\s+${PERSONAL_PLAN}\s+within\s+\d{1,3}\s+days`,
+  String.raw`this\s+is\s+because\s+(?:${who}|he|she)\s+(?:has\s+)?(?:reached|turned|passed)\s+(?:the\s+)?(?:(?:maximum\s+)?age(?:\s+limit)?(?:\s+of)?\s+)?\d{1,3}(?:\s+on\s+${DATE})?`,
+  String.raw`claims?\s+for\s+treatment\s+(?:received\s+)?(?:before|up\s+to)\s+(?:that|this)\s+date\s+(?:can|may|will)\s+still\s+be\s+(?:made|paid|submitted|claimed)(?:\s+(?:by|until)\s+${DATE}|\s+within\s+\d{1,3}\s+days)?`,
   // Not back, only able to ask, or someone else back.
   ...notBack(who, family),
   String.raw`(?:insured\s+)?(?:person|dependant|dependent|member|child|spouse|name)\s*:\s*${who}`,
@@ -157,7 +168,7 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
     if (!shape) continue;
     // Another family member's own end, or cover said to go on, is no word about this person.
     const rest = people.filter((p) => p !== person), restShapes = rest.map((p) => shapes({ ...p, only: false }, false)).filter((x) => x != null);
-    const fine = [...harmless(shape.subject, restShapes.map((x) => x.subject).join("|") || "(?!)"), ...restShapes.flatMap((x) => [...x.past, ...x.coming])];
+    const fine = [...harmless(alsoFirst(person, rest, shape.subject), restShapes.map((x) => x.subject).join("|") || "(?!)"), ...restShapes.flatMap((x) => [...x.past, ...x.coming])];
     const endIn = (sentence: string) => {
       for (const [coming, list] of [[false, shape.past], [true, shape.coming]] as const) for (const re of list) {
         const m = re.exec(sentence);

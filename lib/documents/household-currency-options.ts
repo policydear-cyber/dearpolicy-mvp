@@ -18,3 +18,6 @@ export function parseHouseholdCurrencySetting(value: unknown): HouseholdCurrency
   const v = typeof value === "string" ? value.trim().toUpperCase() : "";
   return v === NO_HOUSEHOLD_CURRENCY || (HOUSEHOLD_CURRENCIES as readonly string[]).includes(v) ? (v as HouseholdCurrencySetting) : null;
 }
+
+/** Said once on a page that shows some bare amounts in the household's currency (Coverage, Benefits). */
+export const SOME_AMOUNTS_USE_SETTINGS = "Some amounts here use the currency from your account settings, where the document prints none.";

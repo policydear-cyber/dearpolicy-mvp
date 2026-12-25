@@ -1068,6 +1068,11 @@ async function premiumAgePassed(accountId: string, ages: Map<string, number>): P
   }
   return out;
 }
+/** Every document of the household that prints its premiums as ended (paid up, or a last day or age that has passed): the rule
+ * Premiums leaves them out by, for a page that shows the printed premium. */
+export async function premiumsEndedDocuments(accountId: string): Promise<Set<string>> {
+  return new Set((await paidUpDocuments(accountId, null)).keys());
+}
 async function paidUpDocuments(accountId: string, ids: string[] | null): Promise<Map<string, DocumentLapse>> {
   const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND ($2::text[] IS NULL OR policy_id::text=ANY($2::text[])) AND text ~* $3) ORDER BY policy_id,page_number`, [accountId, ids, PAID_UP_PAGE]).catch(() => ({ rows: [] as { policy_id: string; page_number: number; text: string }[] }));
   const found = new Map<string, PrintedLapse>();
