@@ -51,7 +51,7 @@
  * identical either way).
  */
 import type { Pool, PoolClient, QueryResultRow } from "pg";
-import { pool, isUuid } from "./client";
+import { pool, isUuid, POOL_WAIT_MS } from "./client";
 
 export class AuthorizationContextError extends Error {}
 
@@ -78,6 +78,25 @@ export type UserSupabaseClientOptions = {
   isolationLevel?: "REPEATABLE READ" | "SERIALIZABLE";
 };
 
+/** User transactions open at one time on this instance: always one fewer than the pool holds. What runs inside one may
+ * itself ask the pool for a second connection (a deletion's audit row is written outside the user's transaction on
+ * purpose), and when every connection is held by a transaction doing that, none can finish (25 Dec: five Coverage loads
+ * at once froze the server). The one kept back lets each finish in turn; a caller over the limit waits its turn here,
+ * holding nothing. */
+let open = 0;
+const waiting: (() => void)[] = [];
+const mostOpen = () => Math.max(1, (pool.options?.max ?? 5) - 1);
+async function takeTurn(): Promise<() => void> {
+  if (open < mostOpen()) open++;
+  // The turn is handed over by the one that finishes, so `open` stays as it is. Waiting has the pool's own time limit.
+  else await new Promise<void>((resolve, reject) => {
+    const mine = () => { clearTimeout(timer); resolve(); };
+    const timer = setTimeout(() => { waiting.splice(waiting.indexOf(mine), 1); reject(new Error("timed out waiting for a database transaction")); }, POOL_WAIT_MS);
+    waiting.push(mine);
+  });
+  return () => { const next = waiting.shift(); if (next) next(); else open--; };
+}
+
 export async function createUserSupabaseClient<T>(
   userId: string,
   fn: (client: ScopedDbClient) => Promise<T>,
@@ -102,7 +121,9 @@ export async function createUserSupabaseClient<T>(
         "unscoped database transaction.",
     );
   }
-  const client = (await poolOverride.connect()) as PoolClient;
+  const done = poolOverride === pool ? await takeTurn() : () => {};
+  let client: PoolClient;
+  try { client = (await poolOverride.connect()) as PoolClient; } catch (error) { done(); throw error; }
   try {
     await client.query(options?.isolationLevel ? `BEGIN ISOLATION LEVEL ${options.isolationLevel}` : "BEGIN");
     await client.query("SET LOCAL ROLE authenticated");
@@ -118,6 +139,7 @@ export async function createUserSupabaseClient<T>(
     throw error;
   } finally {
     client.release();
+    done();
   }
 }
 
@@ -141,7 +163,9 @@ export function createServiceSupabaseClient(): ScopedDbClient {
  * statement (e.g. household provisioning: the accounts row and the owner's
  * household_members row must either both exist or neither does). Still
  * bypasses RLS -- same auditing rule applies: every call site is a
- * deliberate, narrow exception. */
+ * deliberate, narrow exception. Not counted by takeTurn() above, so `fn`
+ * must use only the client it is given: a pool query inside it would hold
+ * one connection while waiting for another. */
 export async function withServiceTransaction<T>(
   fn: (client: ScopedDbClient) => Promise<T>,
   poolOverride: Pick<Pool, "connect"> = pool,

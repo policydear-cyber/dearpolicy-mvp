@@ -203,6 +203,8 @@ test("a renewal notice on file is named beside the cover's own end, never carrie
   assert.equal(paid.policies[0].renewalOnFile, undefined); assert.equal(paid.policies[0].endsOn, "2028-02-29");
   // The words themselves (they moved from the page to datedCoverWords, which both places on the page call).
   assert.equal(datedCoverWords(g), "Until 28 Feb 2027 (age 41), renewal on file to 29 Feb 2028");
+  // Under one year old, no "(age 0)" beside the date: the heading says the age in words (Critic on #1427).
+  assert.equal(datedCoverWords({ ...g, endAge: 0 }), "Until 28 Feb 2027, renewal on file to 29 Feb 2028");
   assert.equal(datedCoverWords(plain), "Until 28 Feb 2027 (age 41)");
   assert.equal(datedCoverWords(paid.policies[0]), "Until 29 Feb 2028, from the renewal receipt");
   // Today's end worked out as the day before a renewal on file is not printed: the lead never says "as printed" (TE2 round 138 #2).

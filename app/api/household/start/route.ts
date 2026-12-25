@@ -4,6 +4,7 @@ import { requireCurrentUser } from "@/lib/auth/session";
 import { routeErrorResponse } from "@/lib/auth/request-context";
 import { ensureDefaultHousehold } from "@/lib/household/repo";
 import { CONFIRM_EMAIL_MESSAGE, SIGNUP_CLOSED_MESSAGE, SignupClosedError } from "@/lib/auth/signup-gate";
+import { LINK_NOT_SENT_MESSAGE, confirmLinkSent } from "@/lib/auth/confirm-link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -29,11 +30,14 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     if (error instanceof SignupClosedError && error.reason === "unproven") {
       const user = await requireCurrentUser().catch(() => null);
+      let sent = false;
       if (user?.email) {
         const supabase = await createSupabaseServerClient();
-        await supabase.auth.signInWithOtp({ email: user.email, options: { emailRedirectTo: `${new URL(request.url).origin}/api/auth/callback`, shouldCreateUser: false } }).catch(() => {});
+        sent = await confirmLinkSent(supabase.auth.signInWithOtp({ email: user.email, options: { emailRedirectTo: `${new URL(request.url).origin}/api/auth/callback`, shouldCreateUser: false } }));
       }
-      return NextResponse.json({ error: CONFIRM_EMAIL_MESSAGE }, { status: 403 });
+      if (!sent) return NextResponse.json({ error: LINK_NOT_SENT_MESSAGE }, { status: 503 });
+      // The page shows this as a next step, not as something that went wrong.
+      return NextResponse.json({ error: CONFIRM_EMAIL_MESSAGE, reasonCode: "CONFIRM_EMAIL_SENT" }, { status: 403 });
     }
     if (error instanceof SignupClosedError) return NextResponse.json({ error: SIGNUP_CLOSED_MESSAGE }, { status: 403 });
     if (error instanceof z.ZodError) return NextResponse.json({ error: "That household name is too long." }, { status: 400 });
