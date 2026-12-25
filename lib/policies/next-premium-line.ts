@@ -1,4 +1,3 @@
-import { longDate } from "@/lib/chat/policy-status";
 import { eachPaymentPeriod } from "@/lib/format/premium-each-payment";
 import { blockMoney, upcomingFigure, type BlockMoney } from "@/lib/format/premium-medisave";
 import { noteWithoutNext } from "@/lib/format/premium-note";
@@ -8,6 +7,8 @@ type Next = { product_name?: string | null; policy_number?: string | null; curre
   frequency?: string | null; period_start?: string | null; document_start?: string | null };
 type Counted = { product_name?: string | null; policy_number?: string | null; currency: string };
 
+/** "15 January 2027". Its own copy: lib/chat/policy-status.ts reaches the database, and Premiums is a client page. */
+const longDate = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const every = (i: Next) => { const n = i.total > 0 ? i.annual / i.total : 0, each = eachPaymentPeriod(i);
   return each ? ` ${each}` : Math.abs(n - 12) < 0.01 ? " a month" : Math.abs(n - 1) < 0.01 ? " a year" : i.frequency?.trim() ? ` ${i.frequency.trim().toLowerCase()}` : ""; };
 
@@ -36,7 +37,7 @@ export function nextPremiumLines(items: readonly Counted[], upcoming: readonly N
 }
 /** One person's premiums with each next premium on the row it is for, and the note's sentence for them left out once every
  * one has its row. No figure is changed. Pure. */
-export function nextOnRows<I extends Counted, P extends Omit<Parameters<typeof blockMoney>[0], "items" | "upcoming"> & { items: I[]; upcoming?: Next[]; note: string | null; elsewhereNote?: string }>(p: P): Omit<P, "items"> & { items: (I & { next?: string[] })[] } {
+export function nextOnRows<P extends Omit<Parameters<typeof blockMoney>[0], "items" | "upcoming"> & { items: Counted[]; upcoming?: Next[]; note: string | null; elsewhereNote?: string }>(p: P): Omit<P, "items"> & { items: (P["items"][number] & { next?: string[] })[] } {
   const { lines, allSaid } = nextPremiumLines(p.items, p.upcoming ?? [], blockMoney(p));
   if (!lines.size) return p;
   return { ...p, items: p.items.map((i, at) => lines.has(at) ? { ...i, next: lines.get(at) } : i), note: allSaid ? noteWithoutNext(p.note, p.elsewhereNote) : p.note };
