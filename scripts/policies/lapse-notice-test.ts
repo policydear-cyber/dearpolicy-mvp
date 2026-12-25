@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { lapseNoticeOf, reinstatedSince, coverGoesOn, lapseNoticeSentence } from "@/lib/policies/lapse-notice";
+import { lapseNoticeOf, reinstatedSince, coverGoesOn, coverGoesOnSaid, lapseNoticeSentence } from "@/lib/policies/lapse-notice";
 import { lapseNoticeLine, lapseWarningLine, printedDayShown } from "@/lib/policies/lapse-notice-line";
 
 let passed = 0;
@@ -110,7 +110,18 @@ t("the lapse date in Home's style, never a guess between day and month (TE2 roun
   assert.equal(printedDayShown("1 Sept 2025"), "1 Sep 2025");
   assert.equal(lapseNoticeLine("Plan X", { printed: "01/03/2025", mayReinstate: false }), "Plan X lapsed on 01/03/2025, as printed in the insurer's notice.");
   // The same notice says cover goes on: said beside the lapse, and no offer of reinstatement then (TE2 on #1387).
-  assert.equal(lapseNoticeLine("Plan X", { printed: "15 August 2026", mayReinstate: true, coverContinues: true }), "Plan X lapsed on 15 Aug 2026, as printed in the insurer's notice. The same notice says cover continues.");
+  assert.equal(lapseNoticeLine("Plan X", { printed: "15 August 2026", mayReinstate: true, goesOn: "cover" }), "Plan X lapsed on 15 Aug 2026, as printed in the insurer's notice. The same notice says cover continues.");
+  // (Critic) a payment received or premiums resumed is said as that, never as the insurer saying cover continues.
+  assert.equal(lapseNoticeLine("Plan X", { printed: "15 August 2026", mayReinstate: true, goesOn: "received" }), "Plan X lapsed on 15 Aug 2026, as printed in the insurer's notice. The same notice says a payment was since received.");
+  assert.equal(lapseNoticeLine("Plan X", { printed: "15 August 2026", mayReinstate: false, goesOn: "resumed" }), "Plan X lapsed on 15 Aug 2026, as printed in the insurer's notice. The same notice says premiums have resumed.");
+  const said = (x: string) => coverGoesOnSaid([{ page: 1, text: "NOTICE\nPolicy Number: GY-118204\nYour policy lapsed on 15 August 2026.\n" + x }]);
+  assert.equal(said("We have since received your premium."), "received");
+  assert.equal(said("Premiums have been resumed."), "resumed");
+  assert.equal(said("Your policy has since been reinstated."), "cover");
+  assert.equal(said("We have since received your premium and the policy is back in force."), "cover");
+  assert.equal(said("It was converted to a paid-up policy."), "cover");
+  assert.equal(said("You may apply to reinstate it within 2 years."), null);
+  assert.equal(said("We have not received your payment."), null);
   // A surrendered policy's Home chip says so, as the sentence under it does.
   assert.match(readFileSync("components/home-policy-dates.tsx", "utf8"), /endedPrinted\?\.surrendered \? "Surrendered" : p\.endedPrinted\?\.cancelled \? "Cancelled"/);
 });
