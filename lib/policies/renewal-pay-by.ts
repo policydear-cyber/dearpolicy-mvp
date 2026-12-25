@@ -23,9 +23,10 @@ const OPENING = String.raw`(?:(?:dear\b[^,.]{1,40}|to\s+(?:renew|keep|continue|a
  * "Payment must reach us by ...", or a label of its own: "Payment due date: ...". */
 const ASKS = [
   new RegExp(String.raw`^${OPENING}(?:please|kindly|you\s+(?:must|need\s+to|should))\s+(?:${PAID})${HOW}\s+${BY}${PRINTED_DATE}`, "i"),
+  new RegExp(String.raw`^${OPENING}(?:pay|remit|settle)(?:\s+${MONEY})?${HOW}\s+${BY}${PRINTED_DATE}`, "i"),
   new RegExp(String.raw`^${OPENING}${MONEY}\s+(?:is|will\s+be|falls)\s+(?:due|payable)\s+(?:on\s+(?:the\s+)?|${BY})${PRINTED_DATE}`, "i"),
   new RegExp(String.raw`^${OPENING}${MONEY}\s+(?:must|should|needs?\s+to)\s+(?:be\s+(?:paid|made|received)|reach\s+us)\s+(?:by\s+us\s+)?${BY}${PRINTED_DATE}`, "i"),
-  new RegExp(String.raw`^${OPENING}we\s+(?:must|need\s+to|should)\s+receive\s+${MONEY}\s+${BY}${PRINTED_DATE}`, "i"),
+  new RegExp(String.raw`^${OPENING}we\s+(?:(?:must|need\s+to|should)\s+receive|need|require)\s+${MONEY}\s+${BY}${PRINTED_DATE}`, "i"),
   new RegExp(String.raw`^(?:(?:renewal\s+)?(?:premium|payment)\s+(?:due|payable)(?:\s+(?:date|by|on))?|(?:please\s+)?pay(?:able)?\s+by|(?:last|final)\s+(?:day|date)\s+(?:to\s+pay|for\s+payment)|due\s+date\s+(?:for|of)\s+(?:payment|(?:the\s+|your\s+)?(?:renewal\s+)?premium))\s*[:.]?\s*${PRINTED_DATE}\.?$`, "i"),
   new RegExp(String.raw`^(?:total\s+)?(?:premium|amount|payment)(?:\s+(?:due|payable))?\s*:?\s*(?:${SUM}\s+)?by\s+${PRINTED_DATE}(?:\s*:?\s*${SUM})?\.?$`, "i"),
   new RegExp(String.raw`^total\s+payable\s*:?\s*${SUM}\s+by\s+${PRINTED_DATE}\.?$`, "i"),
