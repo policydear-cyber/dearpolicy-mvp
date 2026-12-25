@@ -54,10 +54,16 @@ const TITLE = String.raw`(?:(?:mr|mrs|ms|miss|mdm|madam|master|dr)\.?\s+)?`;
 const NOT_A_NAME = /\b(?:polic(?:y|ies)|plans?|contracts?|premiums?|instal?ments?|giro|payments?|holiday|cash|other|loan|account|vision|travel|cover(?:age)?|notice|letter|copy|void)\b/iu;
 /** A rider's or an add-on's letter: that part ended, not the policy (Critic on #1474). */
 const PART = /\b(?:riders?|supplementary|add-?ons?|optional|additional\s+benefits?)\b/iu;
+/** After the sign-off stand a name and a title, never a cover or a remark. */
+const NOT_A_SIGNATURE = /\b(?:hospital|income|accident|medical|dental|critical|illness|disability|death|part|only|is|are|was|were|not|wrong|this|that|if|you|we)\b/iu;
 const ADDRESS = /\b(?:road|rd|street|st|avenue|ave|lane|drive|crescent|close|way|place|walk|boulevard|quay|block|blk|tower|building|floor|level|centre|center|po\s+box|singapore)\b|#\d/iu;
 const wordsOf = (n: string) => new Set(n.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !/^(?:the|pte|ltd|limited|plc|inc|co|company|singapore|of|and)$/.test(w)));
 /** One name written longer or shorter: "Osprey Life" and "Osprey Life Assurance Pte Ltd". */
 const sameName = (a: string, b: string) => { const x = wordsOf(a), y = wordsOf(b); return x.size > 0 && y.size > 0 && ([...x].every((w) => y.has(w)) || [...y].every((w) => x.has(w))); };
+/** A row naming this policy: every word of it is in the policy's own name, "plan" or "(Level)" aside, and it is two words of
+ * that name or the whole of it. "Heron Family Term Accident" is an add-on named after its base (Critic on #1474). */
+const PLAIN = /^(?:plan|policy|level|insurance|assurance)$/;
+const namesPolicy = (row: string, own: string) => { const x = [...wordsOf(row)].filter((w) => !PLAIN.test(w)), y = wordsOf(own), core = [...y].filter((w) => !PLAIN.test(w)); return x.length > 0 && x.every((w) => y.has(w)) && (x.length > 1 || core.length === 1); };
 /** Any policy number the letter prints: it must be the policy's own. */
 const NUMBERS = /\b(?:policy|plan|contract|certificate)\s*(?:(?:number|no\.?|#)\s*)?[:.]?\s*((?=[\w/-]*\d)[A-Z\d][\w/-]{3,})/giu;
 
@@ -70,7 +76,7 @@ export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): E
   const products = letter.products ?? [], insurer = letter.insurer?.trim() ?? "";
   // A row may name this policy, its insurer and the letter's own reference, never another plan or a draft.
   const rowHolds = (l: string) => { const m = /^([^:.]{2,40}?)\s*(?:no\s*)?[:.]\s*(\S.*)$/iu.exec(l); if (!m) return true;
-    if (/^(?:plan|scheme|product|policy|policy\s+name)$/iu.test(m[1]) && !/^[\w/-]*\d[\w/-]*$/.test(m[2])) return products.some((p) => sameName(p, m[2]));
+    if (/^(?:plan|scheme|product|policy|policy\s+name)$/iu.test(m[1]) && normalizedIdentifier(m[2]) !== own) return products.some((p) => namesPolicy(m[2], p));
     if (/^(?:insurer|company)$/iu.test(m[1])) return !insurer || sameName(insurer, m[2]);
     return !NOT_A_LETTERHEAD.test(m[2]); };
   const greeting = lines.findIndex((l) => /^dear\b/i.test(l));
@@ -93,7 +99,7 @@ export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): E
     if (SIGN_OFF.test(l)) { signed = i; continue; }
     if (/^dear\s+[^:;]{2,60}[,:]?$/iu.test(l) || (ROW.test(l) && rowHolds(l)) || alone.some((re) => re.test(l))) continue;
     // A name and a title after the sign-off.
-    if (ends.length && signed >= 0 && i - signed <= 3 && !/[.!?]$/.test(l) && !NOT_A_NAME.test(l)) continue;
+    if (ends.length && signed >= 0 && i - signed <= 3 && !/[.!?]$/.test(l) && !NOT_A_NAME.test(l) && !NOT_A_SIGNATURE.test(l)) continue;
     // The letterhead above the greeting: the insurer's name on the first line, and an address.
     if (!/[.!?:]$/.test(l) && !NOT_A_LETTERHEAD.test(l) && !NOT_A_NAME.test(l) && (i === 0 ? !!insurer && sameName(insurer, l) : i < greeting && (ADDRESS.test(l) || /^\d{5,6}$/.test(l)))) continue;
     return null;

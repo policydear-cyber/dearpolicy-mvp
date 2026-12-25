@@ -30,6 +30,8 @@ async function main() {
     assert.ok(end("Your policy ended on 10/12/2026.", "Osprey Life\nPolicy number: OL-88203"));
   });
   const E = "Your policy ended on 10/12/2026.";
+  for (const row of ["Plan: Osprey Family Term", "Plan: Osprey Family Term (Level)", "Product: Family Term Plan", "Plan: OL-88203"]) await test(`a row naming this policy: ${row}`, () => assert.ok(end(`${row}\n${E}`)));
+  for (const x of ["Hospital Income", "Hospital part", "This is wrong"]) await test(`not a signature: ${x}`, () => assert.equal(end(`${E}\nYours sincerely,\nTan Mei Ling\n${x}`), null));
   for (const text of [PAID, "The policy has now ended.", "We paid S$250.00 to your bank account on 10/12/2026.\nThe policy has now ended.", `${PAID}\nThe rider has now ended.`, `${PAID}\nThe policy will end on 10/12/2026.`, `${PAID}\nCover for the surviving life continues.`, "The policy ends when we have paid the claim.", "Your policy ended on 10/12/2026 for Omar Aziz.", "If your policy ended on 10/12/2026, please ignore this letter.",
     `${E}\nYour policy ended on 01/12/2026.`,
     // Critic on #1474: words before the sentence, the rest of the letter, and what it is that ended.
@@ -38,7 +40,7 @@ async function main() {
       "Please pay S$80.00 by 05/01/2027 to restart it.", "Your policy no. ZZ-99999 has started."].map((x) => `${E}\n${x}`), `${PAID}\nThe policy has now ended.\nYour death benefit is reduced to S$100,000.`,
     ...["Premium instalment plan", "GIRO payment plan", "Premium holiday", "Vision plan", "Hospital cash benefit", "About your other policy KT-104455", "Your travel policy TR-5521 with us", "Draft", "Sample letter", "Travel cover"].map((x) => `${x}\n${E}`), "Your policy KT-104455 ended on 10/12/2026.",
     // Critic, round 2: a rider's or another product's letter under the base policy's number.
-    ...["Plan: Critical Illness Rider", "Product: Hospital Cash Rider", "Plan: Early Critical Care", "Insurer: Other Mutual", "Ref: draft 2"].map((x) => `${x}\nWe paid the critical illness benefit of S$50,000 on 10/12/2026.\nYour plan has now ended.`), `${E}\nYour rider has ended too.`])
+    ...["Plan: Critical Illness Rider", "Product: Hospital Cash Rider", "Plan: Early Critical Care", "Plan: Osprey Family Term Critical Illness", "Plan: Osprey Family Term Accident", "Plan: Term", "Product: H100", "Plan: 2", "Insurer: Other Mutual", "Ref: draft 2"].map((x) => `${x}\nWe paid the critical illness benefit of S$50,000 on 10/12/2026.\nYour plan has now ended.`), `${E}\nYour rider has ended too.`])
     await test(`not an end: ${text}`, () => assert.equal(end(text), null));
   for (const x of ["We cannot confirm that", "You told us that", "Personal Accident", "Hospital Income", "Hospital Income 200", "Plan: Early Critical Care", "Premium instalment plan", "GIRO payment plan", "Premium holiday", "Vision plan", "Hospital cash benefit", "Your travel policy TR-5521 with us", "Draft", "Sample letter", "Policy number: KT-104455"])
     await test(`not an end, above the greeting or on the first line: ${x}`, () => { assert.equal(end(E, `Osprey Life\n${x}\nDear Hana Aziz,`), null); assert.equal(end(E, `${x}\nPolicy number: OL-88203\nDear Hana Aziz,`), null); });
