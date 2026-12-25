@@ -78,6 +78,34 @@ for (const row of ["Ward class per day\t1", "Room type per day\t2", "Room sharin
 // A sum of S$15 to S$24 a day under a limit's or a cover's own name (Test engineer, PR 1434 retest).
 for (const row of ["Limit per day\t20", "Sublimit per day\t20", "Companion bed per night\t20", "Subsidy per day\t20", "Car rental per day\t20", "Medicine per month\t20", "ICU per day\t20", "Outpatient per month\t20", "Overseas hospital per day\t20", "Quarantine per day\t20", "Cover per day\t20"]) test(`a sum under S$25 a day is shown: ${row.replace("\t", " | ")}`, () => shown(ask(SMALL(row), row, "S$20"), "S$20"));
 
+// A label headed by a thing one counts gives no sum, whatever money word follows it (chat loop probe, 25 Dec: each was shown as S$).
+for (const row of ["Benefit: days\t90", "Days of benefit\t90", "Number of claims payable\t2", "Sessions payable per year\t20", "Hours of nursing benefit\t8", "Treatments covered\t6", "Trips insured\t4", "Persons insured\t3", "Adults insured\t2", "Children covered\t2",
+  "Maximum age insured\t75", "Co-payment %\t10", "Units insured\t5", "Tablets per claim\t30", "Consultations payable\t5", "Weeks of income benefit\t104", "Discount % on premium\t5", "Hospital nights insured\t30"]) test(`a counted thing is left out: ${row.replace("\t", " | ")}`, () => hidden(ask(SMALL(row), row, `S$${row.split("\t")[1]}`)));
+for (const row of ["Children\t500", "Children\t50", "Children covered\t500", "Children covered\t5,000", "Accidents insured\t500", "Outpatient visits benefit\t500", "Cash benefit payable\t90", "Medical expenses covered\t900", "Old age benefit\t500", "Claims excess\t50", "Benefits payable\t90", "Ambulance trips cost\t90", "Persons insured\t20.00", "Dental: children\t500"])
+  test(`a sum is shown: ${row.replace("\t", " | ")}`, () => { const n = row.split("\t")[1].replace(".00", ""); shown(ask(SMALL(row), row, `S$${n}`), `S$${n}`); });
+
+// A bare whole figure on a page that declares its currency ("Currency: SGD") was always left out as "not printed": it is
+// shown where its row names money and its column is headed by a money word, and nowhere else (chat loop probe, 25 Dec).
+const FIELD = (row: string, head = "Benefit\tAmount", extra: string[] = []) => ["Cedar Mutual", "Currency: SGD", ...extra, head, "Accidental death\t80,000", row];
+for (const [row, n] of [["Hospital cash per day\t90", "90"], ["Daily hospital income\t100", "100"], ["Sum insured\t5000", "5,000"], ["Deductible\t500", "500"], ["Ambulance fee\t80", "80"], ["Death benefit per child\t500", "500"]]) test(`a bare sum is shown: ${row.replace("\t", " | ")}`, () => shown(ask(FIELD(row), row, `S$${n}`), `S$${n}`));
+for (const row of ["Hospital cash days\t90", "Persons insured\t3", "Number of claims\t2", "Policy no\t48213", "Renewal premium\t2027", "Sum insured\t2030", "Benefit percentage\t80", "Postal code\t48583", "Overseas hospital cash (RM)\t500"]) test(`not a sum: ${row.replace("\t", " | ")}`, () => hidden(ask(FIELD(row), row, `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`)));
+for (const head of ["Benefit\tDays", "Benefit\tLimit (days)", "Benefit\tUnits", "Benefit\tCo-pay %", "Benefit\tPoints", "Benefit\tClass", "Benefit\tPriority"]) test(`under "${head.replace("\t", " | ")}" a bare figure is no sum`, () => hidden(ask(FIELD("Hospital cash\t90", head), "Hospital cash\t90", "S$90")));
+test("nor on a page that prints a scale", () => hidden(ask(FIELD("Sum insured\t500", "Benefit\tAmount", ["Figures in thousands"]), "Sum insured\t500", "S$500")));
+test("nor with a second figure on its row", () => hidden(ask(FIELD("Hospital cash\t90\t365", "Benefit\tAmount\tDays"), "Hospital cash\t90\t365", "S$365")));
+test("nor with its unit in the next cell", () => hidden(ask(FIELD("Hospital cash\t90\tdays"), "Hospital cash\t90\tdays", "S$90")));
+test("nor with no heading above it", () => hidden(ask(["Cedar Mutual", "Currency: SGD", "Hospital cash\t90"], "Hospital cash\t90", "S$90")));
+test("nor past a line that ends the table", () => hidden(ask(FIELD("Hospital cash\t90", "Benefit\tAmount\nAccidental death\t80,000\nHOW MANY DAYS ARE COVERED"), "Hospital cash\t90", "S$90")));
+
+// Under an "Amount" column a few whole labels are sums at any size; under any other column, or with a count in the label, not.
+const SMALL_SUMS = ["Daily benefit\t60", "Daily hospital benefit\t80", "Benefit amount\t90", "Premium per month\t45", "Taxi fare per trip\t30", "Medicine per visit limit\t30", "Physiotherapy limit per visit\t60"];
+for (const row of SMALL_SUMS) {
+  const sum = `S$${row.split("\t")[1]}`;
+  test(`a small sum is shown: ${row.replace("\t", " | ")}`, () => shown(ask(FIELD(row), row, sum), sum));
+  for (const head of ["Benefit\tLimit", "Benefit\tCover", "Benefit\tAmount of days", "Benefit\tVisits"]) test(`but not under "${head.replace("\t", " | ")}": ${row.replace("\t", " | ")}`, () => hidden(ask(FIELD(row, head), row, sum)));
+  test(`nor where the page prints a scale: ${row.replace("\t", " | ")}`, () => hidden(ask(FIELD(row, "Benefit\tAmount", ["Figures in thousands"]), row, sum)));
+}
+for (const row of ["Limit per day\t10", "Co-payment\t10", "Daily benefit days\t60", "Daily benefit (days)\t60", "Daily benefit period\t60", "Premium term\t20", "Premium per month (RM)\t45", "Doctor visits\t12", "Doctor visit limit\t50", "Doctor visit limit per year\t12", "Physiotherapy limit\t10", "Medicine per month\t30", "Benefit amount multiple\t24", "Premium payable until age\t65"]) test(`still no sum: ${row.replace("\t", " | ")}`, () => hidden(ask(FIELD(row), row, `S$${row.split("\t")[1]}`)));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`label-head-count: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
