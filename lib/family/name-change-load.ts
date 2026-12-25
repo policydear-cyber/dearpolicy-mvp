@@ -20,7 +20,7 @@ export async function nameChangeNotes(accountId: string, docs: readonly { id: st
     query<Paper>(`SELECT p.id,p.policy_number,p.insurer,p.document_role,(SELECT json_agg(json_build_object('page',pg.page_number,'text',pg.text) ORDER BY pg.page_number) FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id) AS pages
       FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND p.superseded_at IS NULL AND p.processing_status='ready' AND p.document_role IN ('insurer_letter','endorsement')
         AND regexp_replace(upper(coalesce(p.policy_number,'')),'[^A-Z0-9]','','g')=ANY($2::text[])
-        AND EXISTS(SELECT 1 FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id AND w.text ~* '\\mname' AND w.text ~* '\\mfrom\\M')
+        AND EXISTS(SELECT 1 FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id AND ((w.text ~* '\\mname' AND w.text ~* '\\m(from|to)\\M') OR w.text ~* 'known[[:space:]]+as'))
       ORDER BY p.created_at DESC LIMIT 20`, [accountId, [...new Set(asked.map((d) => normalizedIdentifier(d.policy_number)))]]).then((r) => r.rows),
   ]);
   for (const d of asked) for (const name of d.names) for (const paper of papers) {
