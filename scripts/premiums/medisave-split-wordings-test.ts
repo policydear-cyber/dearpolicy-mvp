@@ -188,6 +188,8 @@ const stillNone: [string, string, number][] = [
   ["below: Rider S$1,212.00 yearly", "Annual premium S$612.00\nPaid from your MediSave Account\nRider S$1,212.00 yearly", 612],
   ["below: Critical illness rider S$50,000.00 S$212.00 a year", "Annual premium S$612.00\nPaid from your MediSave Account\nCritical illness rider S$50,000.00 S$212.00 a year", 612],
   ["below: Critical illness S$50,000.00 S$212.00", "Annual premium S$612.00\nPaid from your MediSave Account\nCritical illness S$50,000.00 S$212.00", 612],
+  ["below: Hospitalisation riders S$800.00", "Annual premium S$612.00\nPaid from your MediSave Account\nHospitalisation riders S$800.00", 612],
+  ["below: Critical illness S$50,000.00 212.00", "Annual premium S$612.00\nPaid from your MediSave Account\nCritical illness S$50,000.00 212.00", 612],
   ["below: Paid by your spouse", "Annual premium S$612.00\nPaid from your MediSave Account\nPaid by your spouse", 612],
   ["below: Jointly with your spouse", "Annual premium S$612.00\nPaid from your MediSave Account\nJointly with your spouse", 612],
   ["below: subject to sufficient funds", "Annual premium S$612.00\nPaid from your MediSave Account\nsubject to sufficient funds", 612],

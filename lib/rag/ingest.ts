@@ -219,7 +219,7 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
   const NOTHING_MORE = /^\W*(?:no\s+(?:cash|further|other|additional)\b(?:\s+(?:cash|payments?|outlay|amount|is|are|needed|required|payable|due))*|you\s+(?:do\s+not|don['’]t)\s+(?:need|have)\s+to\s+pay\s+any(?:thing(?:\s+(?:in|by)\s+cash)?|\s+cash)|(?:there\s+is\s+)?nothing\s+(?:more\s+)?(?:to\s+pay|payable|due)(?:\s+(?:in|by)\s+cash)?)\W*$/i;
   const WHO_PAYS = /\b(?:you|your|pay\w*|paid|bill\w*|charg\w*|cash|giro|bank|cards?|medisave|cpf|withdraw\w*|employers?|spouse|top\w*|balance|remain\w*|rest|by|from|up\s+to|subject|only)\b/i;
   const BENEFIT_NAMED = /^\W*(?:excess|(?:critical|terminal)\s+illness|room\s+and\s+board|ward|(?:personal\s+)?accident|outpatient|inpatient|hospitali[sz]ation|surg\w+|limit|sum)\b/i;
-  const NOT_A_BENEFIT = /\b(?:rider|premiums?|total|due|outstanding|instal?lments?|invoice|share|component|portion)\b/i;
+  const NOT_A_BENEFIT = /\b(?:riders?|premiums?|total|due|outstanding|instal?lments?|invoice|share|component|portion)\b/i;
   const REST_PAID = /\b(?:excess|remainder|remaining|balance|rest|shortfall|difference|amounts?\s+(?:above|over|beyond))\b.*\b(?:paid|payable|pay|due|cash|giro|cards?|bank)\b/i;
   const shareLine = (l: string) => {
     if (NOTHING_MORE.test(l)) return false;
@@ -230,7 +230,7 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
     // whose every figure is above the premium: the premium read may be one component, and the other can cost more
     // ("Private insurance component S$800.00", "Amount due S$812.00"; Critic on this rule).
     if (base != null && v != null && BENEFIT_NAMED.test(l) && !NOT_A_BENEFIT.test(l) && !WHO_PAYS.test(l)
-      && [...l.matchAll(/(?:S\$|SGD\s?)\s?(\d[\d,]*(?:\.\d{1,2})?)/gi)].every((m) => Number(m[1].replace(/,/g, "")) > base)) return false;
+      && [...l.matchAll(/(?:(?:S\$|SGD)\s*(\d[\d,]*(?:\.\d{1,2})?)|(\d[\d,]*\.\d{2}))/gi)].every((m) => Number((m[1] ?? m[2]).replace(/,/g, "")) > base)) return false;
     return SECOND_PAYER_BELOW.test(l) || SHARE_BELOW.test(l) || ((!OWN_FIGURE.test(l) || /\b(?:you|pay\w*|paid|bill\w*)\b/i.test(l)) && ((v != null && v !== base) || /\d\s?%/.test(l)));
   };
   // The second line below may be about anything, so only one that says who pays the rest, or another way to pay with its sum.
