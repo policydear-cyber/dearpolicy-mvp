@@ -43,3 +43,14 @@ for (const [how, viewport, phone] of [
     await context.close();
   });
 }
+
+test("Moving to a link in the top bar, part-way down a page, doesn't move the page", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await mock(page);
+  await page.goto("/learn");
+  await expect(page.locator(".learn-shelf").first()).toBeVisible();
+  await page.evaluate(() => scrollTo(0, 700));
+  await page.locator(".sidebar a").nth(2).focus();
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await page.evaluate(() => scrollY)).toBe(700);
+});

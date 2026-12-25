@@ -1,6 +1,9 @@
 /* Public pages (landing page and signed-out Learn). Uses the brand tokens defined in app/globals.css only: no colour
    values of its own, so the brand pass's palette applies here unchanged. Kept out of globals.css on purpose. */
-.public-shell { --bar-top: 76px; min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); }
+/* The top bar stays on screen: a jump, or the next box, stops below it. */
+html:has(.public-shell) { scroll-padding-top: 84px; }
+html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px; } /* a link in the bar itself never moves the page */
+.public-shell { min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); }
 .public-skip { position: absolute; left: -9999px; top: 8px; z-index: 100; display: inline-flex; align-items: center; min-height: 44px; background: var(--surface); color: var(--ink); padding: 0 var(--sp-3); border-radius: var(--r-sm); }
 .public-skip:focus { left: 16px; box-shadow: var(--focus); }
 .public-header { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);

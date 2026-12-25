@@ -245,7 +245,8 @@ test("Life stages' Renewed? link lands on Home's Policy dates, which scrolls int
   // The scroll waits for the list: hooks run before the early return, so the section exists when it fires.
   assert.ok(ui.indexOf("if (!shown || window.location.hash") < ui.indexOf("if (!list?.length) return null;"));
   // The sticky desktop header never covers the heading it scrolled to.
-  assert.match(readFileSync("app/globals.css", "utf8"), /\.home-dates \{ scroll-margin-top: 96px;/);
+  assert.match(readFileSync("app/globals.css", "utf8"), /\.home-dates \{ scroll-margin-top: 10px;/);
+  assert.match(readFileSync("app/globals.css", "utf8"), /@media \(min-width: 901px\) \{ html:has\(\.app-shell\) \{ scroll-padding-block: 86px 8px; \} \}/, "96px in all");
 });
 test("no benefit table: a renewal statement starting after today doesn't set Cover until while the schedule has started (TE2 round 52 #1)", () => {
   const c = contract("k1", [doc("sched", { effective_date: "2026-03-01", renewal_or_expiry_date: "2027-02-28" }), doc("renew", { effective_date: "2027-03-01", renewal_or_expiry_date: "2028-02-29" })]);
