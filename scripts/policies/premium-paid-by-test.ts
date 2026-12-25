@@ -60,6 +60,12 @@ t("a company printed as the owner is said as printed (TE2 round 166 #2)", () => 
   assert.deepEqual(printedCompanyOwner(["Policyholder: Finch Bakery Pte Ltd", "Policy owner: FINCH BAKERY PTE. LTD."]), { name: "Finch Bakery Pte Ltd", payer: false });
   for (const pages of [["Policyholder: Sam Reed"], ["Policyholder: Finch Bakery"], ["Policyholder: Finch Bakery Pte Ltd", "Payer: Sam Reed"], ["Policyholder: Finch Bakery Pte Ltd", "Policyholder: Wren Cafe Pte Ltd"], ["Policyholder: Example Life Assurance Ltd"], ["The policyholder is Finch Bakery Pte Ltd"], ["Policyholder: see schedule issued to Finch Bakery Pte Ltd, or any person it names, Limited."]]) assert.equal(printedCompanyOwner(pages), null, pages.join(" / "));
 });
+t("only one company standing alone, and never the document's own insurer (Critic)", () => {
+  for (const name of ["Sam Reed, Finch Bakery Pte Ltd", "Sam Reed / Finch Bakery Pte Ltd", "Sam Reed c/o Finch Bakery Pte Ltd", "Sam Reed (Finch Bakery Pte Ltd)", "Sam Reed of Finch Bakery Pte Ltd", "Finch Pte Ltd and Wren Pte Ltd", "Finch Pte Ltd, Wren Pte Ltd", "Employees of Finch Pte Ltd",
+    "Name of Company Pte Ltd", "12 Example Road, Finch Pte Ltd", "S1234567A Finch Pte Ltd", "Not limited", "Our liability is limited", "Your cover is limited", "Wren Life Ltd", "Example Bank Ltd"]) assert.equal(printedCompanyOwner([`Policyholder: ${name}`]), null, name);
+  assert.equal(printedCompanyOwner(["Policyholder: Wren Singapore Private Limited"], "WREN"), null);
+  for (const name of ["Finch (Singapore) Pte Ltd", "Finch and Sons Ltd", "Finch Trading Co., Ltd", "Finch (Pte) Ltd", "FINCH BAKERY PRIVATE LIMITED", "Finch Bakery, Inc."]) assert.equal(printedCompanyOwner([`Policyholder: ${name}`], "Example Life")?.name, name, name);
+});
 t("Premiums shows it under the row", () => {
   const page = readFileSync("app/records/page.tsx", "utf8");
   assert.match(page, /\{item\.paidBy&&<span data-testid="premium-paid-by">\{item\.paidBy\}<\/span>\}/);
