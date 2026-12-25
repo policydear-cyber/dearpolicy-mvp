@@ -654,6 +654,8 @@ jobs:
         run: npm run benefit-table:field-line-sum-test
       - name: On a schedule with one column per person, no person is shown a row from another named person's column
         run: npm run benefit-table:life-column-test
+      - name: Benefit table plan column holders test
+        run: npm run benefit-table:plan-column-holders-test
       - name: A row only for adults is not shown as a child's amount (by date of birth)
         run: npm run benefit-table:adult-row-child-test
       - name: Room, ward and network columns are kinds of stay under one plan, never other plans

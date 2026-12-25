@@ -1,4 +1,5 @@
 import { printedDay } from "@/lib/benefit-table/dates";
+import { maturityDay, maturityDayCame } from "@/lib/policies/printed-ended";
 import { coverMaturesOn, printedMaturityOn } from "@/lib/policies/maturity-date";
 import { STILL_READING } from "@/lib/benefit-table/person-reading";
 import { createHash } from "node:crypto";
@@ -118,7 +119,16 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
       });
       for (const id of ids) {
         const end = printedPolicyEnd(rows.filter((r) => r.id === id).map((r) => ({ page: r.page_number, text: r.text ?? "" })));
-        if (!end || (!endPassed(p) && !end.cancelled)) continue;
+        // A maturity the insurer prints with its date, on a day that has come, ends a policy whose own papers print no
+        // end date (an endowment whose schedule shows no term: TE2 on #1363, its premium kept counting). Never a policy
+        // that prints an end date still to come: there the two papers disagree, and nothing is ended.
+        const maturedDay = end?.matured && !end.cancelled ? maturityDay(end.maturedOn) : null;
+        // Nothing of the policy may be dated after that maturity (a later schedule or payment: the papers disagree).
+        const laterThan = (iso: string | null | undefined) => { const d = iso ? printedDay(iso.slice(0, 10)) : null; return d != null && maturedDay != null && d > maturedDay; };
+        const laterPaper = maturedDay != null && (inventory.documents.some((d) => d.id !== id && p.documentIds.includes(d.id) && laterThan(d.effective_date))
+          || payments.some((r) => ((r.policy_id && p.documentIds.includes(r.policy_id)) || (r.source_document_id && p.documentIds.includes(r.source_document_id))) && (laterThan(r.payment_date) || laterThan(r.period_start))));
+        const maturedNoDate = p.state === "no_date" && maturedDay != null && maturityDayCame(end?.maturedOn, today) && !laterPaper;
+        if (!end || (!endPassed(p) && !end.cancelled && !maturedNoDate)) continue;
         // Only a letter or notice cancels an in-force policy: a wording, summary, guide, brochure, illustration or form
         // states rules, not what happened to this policy (Critic, PR 1311).
         const role = rows.find((r) => r.id === id)?.document_role ?? "";

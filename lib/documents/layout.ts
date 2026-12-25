@@ -474,7 +474,7 @@ const ROW_NUMBER_HEADING=/^(?:section|item|no\.?|s\/?n|#|clause|ref\.?)$/i;
 /** A column of footnote references, never a value. */
 const NOTES_HEADING=/^(?:notes?|remarks?|footnotes?)$/i;
 /** Cells a benefit table prints instead of an amount. */
-const WORDED_VALUE=/^(?:as\s+charged|not\s+covered|not\s+applicable|unlimited|covered\s+in\s+full|no\s+cap|nil|n\/?a|included|extended\b)/i;
+const WORDED_VALUE=/^(?:as\s+charged|not\s+covered|not\s+applicable|unlimited|covered\s+in\s+full|no\s+cap|nil|n\/?a|included|extended)(?![\p{L}\p{N}])/iu;
 function valueLike(cell:string){return isValueCell(cell)||WORDED_VALUE.test(cell.trim())||/^(?:up to|you pay|co-?payment|reimbursed|per scale)\b/i.test(cell.trim())||AMOUNT.test(cell);}
 /** Payments the household makes, printed in schedules and notices. Never a
  * benefit, in a table or out of one. */
@@ -499,6 +499,18 @@ const NEXT_TABLE_NAMES=/^(?:(?:type\s+of\s+)?benefits?(?:\s+(?:type|name|descrip
 const NEXT_TABLE_PEOPLE=/^(?:riders?|(?:names?\s+of\s+)?(?:insured|covered)(?:\s+(?:persons?|members?|lives|life))?|(?:life|lives)\s+(?:assured|insured)|names?|members?|persons?\s+(?:insured|covered))$/i;
 /** A column of amounts. "Premium" alone is a plan or ward name as often as a heading (Standard, Premium, Premier). */
 const NEXT_TABLE_VALUE=/^(?:(?:annual|overall|maximum|yearly|lifetime)\s+)?(?:limits?|amounts?|sums?\s+(?:insured|assured)|maximum(?:\s+limit)?|limit\s+of\s+liability|what\s+we\s+pay)(?:\s+\([^)]{1,20}\))?$|^(?:annual|yearly|monthly|total)\s+premiums?(?:\s+\([^)]{1,20}\))?$|^premiums?\s+\([^)]{1,20}\)$/i;
+/** Column headings a second table is headed with, whatever its first column holds ("Coverage | Limit | Deductible",
+ * "Due date | Amount | Method", "Section | Sum insured | Excess"). Every cell after the first must be one, and one of
+ * them a heading of amounts, so a row of plan or ward words ("Benefit level | Standard | Premium") never passes. Bare
+ * "Premium", "Maximum" and "Value" are left out: each is a plan's name as often as a heading. */
+const NEXT_TABLE_AMOUNTS=/^(?:(?:annual|overall|yearly|lifetime|policy|per\s+claim)\s+)?(?:limits?|sub-?limits?|amounts?|sums?\s+(?:insured|assured)|limit\s+of\s+liability|what\s+we\s+pay|deductibles?|excess(?:es)?|co-?payments?|co-?insurance)(?:\s+\([^)]{1,20}\))?$|^(?:annual|yearly|monthly|total)\s+premiums?(?:\s+\([^)]{1,20}\))?$|^premiums?\s+(?:paid|payable|due|\([^)]{1,20}\))$|^amounts?\s+(?:paid|payable|due)$|^(?:surrender|cash|account|policy|fund|market)\s+values?$|^balance$/i;
+/** First cells that head a column and are never a benefit's own name. */
+const NEXT_TABLE_FIRST=/^(?:sections?|policy\s+years?|years?|funds?(?:\s+names?)?|no\.?|#)$/i;
+const NEXT_TABLE_BARE=/^(?:values?|premiums?|maximum|due|total)$/i;
+const NEXT_TABLE_OTHER=/^(?:plans?|cover(?:age)?|(?:payment\s+)?(?:method|mode|frequency)|status|relationship|date\s+of\s+birth|(?:(?:due|payment|start|end|expiry|effective)\s+)?dates?|policy\s+(?:number|no\.?)|period|remarks?|notes?|units?|unit\s+price)$/i;
+/** "Premium | Monthly | Annual": a premium table's own heading. Its rows are what the household pays, never a plan's benefit. */
+const PREMIUM_HEADING=/^(?:premiums?|contributions?)(?:\s+\([^)]{1,20}\))?$/i;
+const PERIOD_HEADING=/^(?:monthly|quarterly|half-?yearly|semi-?annual(?:ly)?|annual(?:ly)?|yearly|per\s+(?:month|quarter|year))$/i;
 function headsNextTable(lines:PageLine[],head:number,at:number,header:string[]){
   const cellsOf=(index:number)=>lines[index].rawCells??lines[index].cells;
   const candidate=cellsOf(at);
@@ -527,7 +539,6 @@ function headsNextTable(lines:PageLine[],head:number,at:number,header:string[]){
   const others=candidate.slice(1).map(clean).filter(Boolean);
   const subHeading=candidate.length===header.length&&others.length>=2&&others.every(cell=>cell.toLowerCase()===others[0].toLowerCase());
   if(NEXT_TABLE_PEOPLE.test(first)&&!subHeading&&candidate.slice(1).some(cell=>NEXT_TABLE_VALUE.test(clean(cell))))return true;
-  if(!NEXT_TABLE_NAMES.test(first))return false;
   const above=Array.from({length:at-head-1},(_,k)=>cellsOf(head+1+k));
   const kind=(rows:string[][],col:number)=>{
     const filled=rows.map(cells=>(cells[col]??"").trim()).filter(cell=>cell&&!/^[-\u2013\u2014]$/.test(cell));
@@ -535,11 +546,26 @@ function headsNextTable(lines:PageLine[],head:number,at:number,header:string[]){
     if(!filled.length)return null;
     return valued*2>filled.length?"amounts":valued===0?"words":null;
   };
-  for(let col=1;col<Math.max(header.length,candidate.length);col++){
-    const before=kind(above,col),after=kind(below,col);
-    if(before&&after&&before!==after)return true;
-  }
-  return false;
+  const kindChanges=()=>{
+    for(let col=1;col<Math.max(header.length,candidate.length);col++){
+      const before=kind(above,col),after=kind(below,col);
+      if(before&&after&&before!==after)return true;
+    }
+    return false;
+  };
+  // Without a column changing kind, only where the first cell is a heading word too: "Death benefit | Sum assured |
+  // Account value" and "Valuables | Sub-limit | Excess" are rows of the table they sit in, printing what is paid in
+  // words (Critic 2 on #1388: the rows under them took "Sum assured" and "Sub-limit" for their plans).
+  const headsFirst=NEXT_TABLE_NAMES.test(first)||NEXT_TABLE_PEOPLE.test(first)||NEXT_TABLE_OTHER.test(first)||NEXT_TABLE_FIRST.test(first);
+  if(!subHeading&&others.length>=2&&others.every(cell=>NEXT_TABLE_AMOUNTS.test(cell)||NEXT_TABLE_OTHER.test(cell))&&others.some(cell=>NEXT_TABLE_AMOUNTS.test(cell))&&(headsFirst||kindChanges()))return true;
+  // The bare words are headings only where a column also changes kind under them ("Fund | Units | Value": amounts
+  // above, a count of units below), since "Tier | Premium | Maximum" over more amounts is a row of plan names.
+  if(!subHeading&&others.length>=2&&others.every(cell=>NEXT_TABLE_AMOUNTS.test(cell)||NEXT_TABLE_OTHER.test(cell)||NEXT_TABLE_BARE.test(cell))&&kindChanges())return true;
+  // Not one period repeated across the plans ("Premium | Monthly | Monthly"): that row says how each plan is paid for
+  // (Test engineer on #1388: "Hospital cash per day" under it came out as S$100 Monthly, S$200 Monthly).
+  if(PREMIUM_HEADING.test(first)&&!subHeading&&others.length>=2&&others.every(cell=>PERIOD_HEADING.test(cell)))return true;
+  if(!NEXT_TABLE_NAMES.test(first))return false;
+  return kindChanges();
 }
 type TableShape={header:string[];labelCol:number;rowNumberCol:number;valueCols:number[];from:number;to:number};
 /** Finds tables: a heading line of three or more cells with no amount in it,
@@ -598,6 +624,7 @@ const CONNECTORS="per|each|for each|up to|max|maximum|subject to|including|exclu
 const CONNECTOR_START=new RegExp(`^\\s*(?:${CONNECTORS})(?=[\\s:.,;]|$)`);
 const MARKED_CONNECTOR_START=new RegExp(`^\\s*\\*\\s*(?:${CONNECTORS})(?=[\\s:.,;]|$)`,"i");
 export const continuesRowAbove=(cell:string)=>CONNECTOR_START.test(cell)||/^\s*\*\s+[a-z]/.test(cell)||MARKED_CONNECTOR_START.test(cell);
+const BARE_AMOUNT_LABEL=new RegExp(String.raw`^${CURRENCY_MARKER}\s?[\d,]+(?:\.\d{1,2})?$`);
 function tableRows(lines:PageLine[],table:TableShape):BenefitRow[]{
   const rows:BenefitRow[]=[];
   for(let index=table.from+1;index<table.to;index++){
@@ -621,6 +648,8 @@ function tableRows(lines:PageLine[],table:TableShape):BenefitRow[]{
     }
     const label=(cells[labelCol]??"").replace(/\s+/g," ").trim();
     if(label.length<2||label.length>160)continue;
+    // A benefit is never named by a bare amount ("1 | S$1,200 | S$0" under "Policy year | Premium paid | Surrender value").
+    if(BARE_AMOUNT_LABEL.test(label))continue;
     if(PAYMENT_LABEL.test(label)||(PREMIUM_LABEL.test(label)&&!PREMIUM_BENEFIT.test(label)))continue;
     if(NOT_A_BENEFIT_LABEL.some(pattern=>pattern.test(label)))continue;
     for(const col of moved?[table.labelCol,...table.valueCols]:table.valueCols){
