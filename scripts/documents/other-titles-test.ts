@@ -68,10 +68,12 @@ check("T8 a paper that says the cover ended, was refused or is only enclosed is 
 });
 check("T9 a letter telling the person they have no cover is no certificate, whatever its title (Test engineer)", () => {
   for (const line of ["We are unable to offer you cover.", "We cannot offer you cover.", "We regret that we are unable to provide you with cover.", "We have declined your application.", "Your application has been declined.", "Your cover has ended.", "Your cover ended on 30/11/2026.",
-    "Your travel insurance\nexpired on 30 November 2026.", "This policy was cancelled on 1 May 2026.", "The policy has lapsed.", "Ada Lim is no longer insured.", "Your cover will start once we receive your premium."])
+    "Your travel insurance\nexpired on 30 November 2026.", "This policy was cancelled on 1 May 2026.", "The policy has lapsed.", "Ada Lim is no longer insured.", "Your cover will start once we receive your premium.", "Your cover will only start when your application is approved.", "We are sorry, we cannot insure you.", "We cannot provide you with travel insurance.", "We cannot offer cover to you.", "Your policy HL-20418 was cancelled on 1 May 2026.", "Your policy is cancelled."])
     for (const title of ["Letter of Cover", "Cover Note", "Evidence of Cover"]) assert.equal(kind("certificate", title + OWN + "\n" + line, ["Ada Lim"]), null, line);
   assert.equal(kind("personal_schedule", "Schedule of Benefits" + OWN + "\nYour cover ended on 30/11/2026.", ["Ada Lim"]), null);
-  for (const line of ["Your cover ends if you stop paying.", "We cannot pay claims caused by war.", "We are unable to provide cover where sanctions apply.", "If your policy has lapsed, call us.", "This cover note replaces any earlier note.", "Your cover ends on 31/12/2026.", "Cover stops once the policy has expired.", "We will tell you when your cover has ended.", "Cover starts on 1 Jan 2026."])
+  for (const line of ["Your cover ends if you stop paying.", "We cannot pay claims caused by war.", "We are unable to provide cover where sanctions apply.", "If your policy has lapsed, call us.", "This cover note replaces any earlier note.", "Your cover ends on 31/12/2026.", "Cover stops once the policy has expired.", "We will tell you when your cover has ended.", "Cover starts on 1 Jan 2026.",
+    "Your previous policy expired on 30/11/2026.", "This replaces the policy cancelled on 30/11/2026.", "Your old travel insurance ended on 30/11/2026.", "Your cover will start when you leave Singapore.", "Your maternity cover will start after a 10-month waiting period.",
+    "We cannot give you financial advice.", "We cannot cover you for dental care.", "We are sorry we cannot provide you with a refund.", "You are not yet covered for maternity care."])
     assert.equal(kind("certificate", "Cover Note" + OWN + "\n" + line, ["Ada Lim"]), "certificate", line);
 });
 console.log(`other titles: ${pass} passed, ${fail} failed`);

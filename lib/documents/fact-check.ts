@@ -696,12 +696,16 @@ const COVER_NOT_GIVEN = /\b(?:expired|void(?:ed)?|lapsed?|den(?:ial|ied)|refus(?
  * engineer, PR 1511). A whole sentence about this person; one with a condition is a general term ("Your cover ends if you
  * stop paying", "We will tell you when your cover has ended"). */
 const TOLD_NO_COVER = [
-  /\b(?:unable|cannot|can\s?not|can['\u2019]t|not\s+able|regret|sorry)\b.*\b(?:offer|provide|give|insure|cover)\s+(?:you|to\s+you)\b/i,
+  // Cover, and all of it: never "We cannot give you advice" or "We cannot cover you for dental care".
+  /\b(?:unable|cannot|can\s?not|can['\u2019]t|not\s+able|regret|sorry)\b.*\b(?:(?:offer|provide|give)\s+(?:to\s+)?you\s+(?:with\s+)?(?:any\s+|this\s+|the\s+)?(?:[\p{L}-]+\s+)?(?:cover(?:age)?|insurance|(?:a\s+)?policy)|(?:insure|cover)\s+you|offer\s+(?:any\s+)?(?:cover(?:age)?|insurance)\s+to\s+you)\b(?!\s+(?:for|against|outside|in|while|during|on|abroad|over)\b)/iu,
   /\b(?:declined|rejected|refused|turned\s+down)\s+your\s+(?:application|proposal|request)\b|\byour\s+(?:application|proposal)\b.*\b(?:declined|rejected|refused|unsuccessful|not\s+(?:been\s+)?accepted)\b/i,
-  /\b(?:your|this|the)\s+(?:[\p{L}-]+\s+){0,2}?(?:cover(?:age)?|policy|insurance|membership)\s+(?:has\s+(?:now\s+)?|had\s+)?(?:(?:was|been|is\s+now)\s+)?(?:ended|lapsed|expired|ceased|cancelled|canceled|terminated)\b/iu,
-  /\b(?:is|are|was|were)\s+(?:no\s+longer|not\s+(?:currently|yet))\s+(?:covered|insured)\b/i,
+  // Never the one before it ("Your previous policy expired on 30/11/2026", "Replaces the policy expired on ...").
+  /(?<!\b(?:replac\w*|supersed\w*|renew\w*|than|of|from)\s)\b(?:your|this|the)\s+(?!(?:[\p{L}-]+\s+)?(?:previous|prior|old|earlier|last|former|expiring|other|existing)\s)(?:(?!replac|supersed|renew)[\p{L}-]+\s+){0,2}?(?:cover(?:age)?|policy|insurance|membership)\s+(?:(?:(?:number|no\.?)\s*)?(?=[\w/-]*\d)[\w/-]+\s+)?(?:has\s+(?:now\s+)?|had\s+)?(?:(?:was|been|is\s+now)\s+)?(?:ended|lapsed|expired|ceased|cancelled|canceled|terminated)\b/iu,
+  /\byour\s+(?:cover(?:age)?|policy|insurance)\s+(?:(?=[\w/-]*\d)[\w/-]+\s+)?is\s+(?:cancell?ed|terminated)(?=\s*(?:[.!]|$)|\s+(?:from|on|with\s+effect)\b)/i,
+  /\b(?:is|are|was|were)\s+(?:no\s+longer|not\s+(?:currently|yet))\s+(?:covered|insured)\b(?!\s+(?:for|against|under\s+(?:your|the)\s+(?:previous|old|former))\b)/i,
 ];
-const WAITS_FOR = /\byour\s+(?:[\p{L}-]+\s+){0,2}?(?:cover(?:age)?|policy|insurance)\s+will\s+(?:only\s+)?(?:start|begin|commence)\s+(?:only\s+)?(?:once|when|after|on\s+receipt|upon)\b/iu;
+/** Waiting for the household's money or the insurer's yes: never for a trip ("when you leave Singapore") or a waiting period. */
+const WAITS_FOR = /\byour\s+(?:[\p{L}-]+\s+){0,2}?(?:cover(?:age)?|policy|insurance)\s+will\s+(?:only\s+)?(?:start|begin|commence)\s+(?:only\s+)?(?:once|when|after|on\s+receipt|upon)\b[^.]*\b(?:premiums?|pay(?:ment|s)?|paid|receiv\w*|receipt|approv\w*|accept\w*|underwrit\w*|sign(?:ed)?|application|proposal)\b/iu;
 const CONDITIONAL = /\b(?:if|when|whenever|where|unless|until|once|should|(?<!\d[ \t]*)may(?![ \t]*\d)|might|would|will|shall|can\s+be|before|after|any|claims?)\b/i;
 const toldNoCover = (text: string) => text.replace(/[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/)
   .some((line) => WAITS_FOR.test(line) || (!CONDITIONAL.test(line) && TOLD_NO_COVER.some((said) => said.test(line))));
