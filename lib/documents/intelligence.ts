@@ -132,14 +132,55 @@ export function formNames(text: string): string[] {
   return out;
 }
 
+/** A family name and a given name printed as two fields one under the other ("Surname: Lim" over "Given name: Ada", either way
+ * round, a title or middle name between them): the person, and their cover, was dropped as "not printed". The fields must be
+ * whole lines and stand together. A run of them counts only when it splits evenly into pairs, each a family and a given name
+ * in the same order, so one person's given name is never joined to the next one's surname. It says who a paper names, and nothing more: a type or a
+ * figure still needs the name on one line (TE #561). Lower-case. */
+export function stackedNames(text: string): string[] {
+  const lines = text.toLowerCase().split("\n").map((l) => l.trim()).filter(Boolean), out: string[] = [];
+  const kindOf = (label: string) => { const l = label.replace(/\s*\([^)]*\)$/, "").trim(); return FAMILY_LABEL.test(l) ? "family" : GIVEN_LABEL.test(l) ? "given" : /^middle names?$/.test(l) ? "middle" : /^(?:title|salutation)$/.test(l) ? "title" : null; };
+  let run: { kind: string; value: string }[] = [];
+  const close = () => {
+    const parts = run.filter((f) => f.kind !== "title" && f.kind !== "middle");
+    if (parts.length >= 2 && parts.length % 2 === 0 && parts.every((f, i) => f.kind === parts[i % 2].kind && !!f.value) && parts[0].kind !== parts[1].kind) {
+      for (let i = 0; i < parts.length; i += 2) {
+        const [a, b] = [parts[i], parts[i + 1]], given = a.kind === "given" ? a : b, family = a.kind === "given" ? b : a;
+        const middle = (parts.length === 2 ? run : run.slice(run.indexOf(a), run.indexOf(b))).find((f) => f.kind === "middle")?.value;
+        out.push([given.value, middle, family.value].filter(Boolean).join(" "));
+      }
+    }
+    run = [];
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const cells = lines[i].split(/\t+| {2,}/).map((c) => c.trim()).filter(Boolean);
+    const m = cells.length <= 2 ? /^([^:]*?)\s*:\s*([^:]*)$/.exec(cells.join(" ")) : null;
+    // "Surname<tab>Lim", and a label alone on its line over its value.
+    const label = m ? m[1] : cells[0], kind = kindOf(label);
+    if (!kind) { close(); continue; }
+    let value = m ? m[2] : cells[1] ?? "";
+    if (!value && lines[i + 1] && !lines[i + 1].includes(":") && !/\t| {2,}/.test(lines[i + 1]) && !kindOf(lines[i + 1])) value = lines[++i];
+    // A heading row ("Surname | Given name") names no one.
+    if (kindOf(value)) { close(); continue; }
+    run.push({ kind, value: FORM_NAME_VALUE.test(value) && !STAND_IN.test(value) ? value : "" });
+  }
+  close();
+  return out;
+}
+
 /** Is this person's name printed in ONE of the form's names (formNames): every word of it in that one name, in any order.
  * A household often keeps a shorter name than the form prints (the given name and surname only, for "Family Name:
  * <surname>  Given Name: <given names>"), so a part of one printed name counts, as it does on main; words gathered from other fields or other people on
  * the line never do (a surname field, a given-name field and another person's field never make a name from words of each; TE #561).
  * Who the person is stays the household matcher's decision (lib/policies/linking). */
 export function formNamePrinted(text: string, name: string): boolean {
+  return namesHold(formNames(text), name);
+}
+/** The same for a name printed as two fields one under the other (stackedNames). */
+export const stackedNamePrinted = (text: string, name: string) => namesHold(stackedNames(text), name);
+function namesHold(names: string[], name: string): boolean {
   const wanted = formWords(name);
-  return wanted.length > 0 && formNames(text).some((n) => { const w = formWords(n); return wanted.every((x) => w.includes(x)); });
+  return wanted.length > 0 && names.some((n) => { const w = formWords(n); return wanted.every((x) => w.includes(x)); });
 }
 /** Is this person's name EXACTLY one of the form's names (formNames): the same words, in any order (surname and given
  * names from one line's two fields). What verifies a figure for a person: a part of a longer printed name never
@@ -153,8 +194,10 @@ const formWords = (n: string) => n.normalize("NFKC").toLowerCase().replace(/(?<!
   .split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w && !["bin", "binte", "binti", "bte", "bt"].includes(w));
 
 const WHOLE_NAME_LABEL = /^(?:full name|life assured|insured person|policy ?holder|policy owner|(?:insured|traveller|traveler|applicant|proposer|policy ?holder)(?:'s)? (?:full )?name|name of (?:the )?(?:insured|policy ?holder|policy owner|proposer|applicant|traveller|traveler|life assured))$/;
-const FAMILY_LABEL = /^(?:family name|surname|last name)$/;
-const GIVEN_LABEL = /^(?:given names?|first names?)$/;
+const NAME_OF = String.raw`(?:(?:insured|insured person|life assured|traveller|traveler|applicant|proposer|policy ?holder|member|your)(?:['\u2019]s)? )?`;
+const FAMILY_WORD = String.raw`(?:family name|surname|last name)`, GIVEN_WORD = String.raw`(?:given names?|first names?|forenames?|first (?:and|&) middle names?)`;
+const FAMILY_LABEL = new RegExp(`^${NAME_OF}${FAMILY_WORD}(?: ?/ ?${FAMILY_WORD})?$`);
+const GIVEN_LABEL = new RegExp(`^${NAME_OF}${GIVEN_WORD}(?: ?/ ?${GIVEN_WORD})?$`);
 const FORM_NAME_VALUE = /^(?!(?:any|the|a|an|all|each|every|eligible|means|refers|see|as|please|must|should|enter|write|print|block|same|refer|to|in|on|your|n\/?a|nil)\b)[a-z][a-z.'/-]*(?:[ ,]+[a-z][a-z.'/-]*)*$/;
 const STAND_IN = /\b(?:john doe|jane doe|joe bloggs|name here|sample|specimen|example|test|dummy|xxx+|not applicable|insured|traveller|traveler|applicant|policy ?holder|proposer)\b/;
 
