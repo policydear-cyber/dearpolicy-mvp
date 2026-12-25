@@ -7,6 +7,7 @@ import { customerMessage } from "@/components/customer-text";
 import { safeInviteNext } from "@/lib/auth/invite-return";
 // Only ever navigate within this app after sign-in: `next` comes from the query string and could point anywhere.
 import { sameSitePath } from "@/lib/auth/same-site-path";
+import { send } from "@/components/customer-fetch";
 
 const LINK_ERRORS: Record<string, string> = {
   missing_code: "That link is incomplete. Please ask for a new one.",
@@ -14,6 +15,7 @@ const LINK_ERRORS: Record<string, string> = {
   invalid_credentials: "Incorrect email or password.",
   missing_credentials: "Enter your email and password.",
   confirm_email: "Check your email. We sent you a link to confirm your address. Opening it signs you in.",
+  confirm_email_failed: "We couldn’t email your confirmation link just now. Please try again in a few minutes.",
   other_browser: "That link opened in a different browser from the one you used here, so it could not sign you in. Sign in again in the browser you signed up in, and open the new link we email you there.",
   different_account: "That link was for a different account, so we signed you out. Sign in to the account you want to use.",
   invite_only: "DearPolicy is open by invitation only at the moment. If you were invited, use the email address the invitation was sent to.",
@@ -70,7 +72,7 @@ function LoginForm() {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/auth/signin", {
+      const response = await send("/api/auth/signin", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email, password, ...(inviteNext ? { next: inviteNext } : {}) }),

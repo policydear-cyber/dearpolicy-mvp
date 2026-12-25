@@ -76,3 +76,11 @@ export async function additiveSchemaInPlace(client: Client, sql: string): Promis
   if (!objects) return false;
   try { return await schemaPresent(client, objects); } catch { return false; }
 }
+
+/** Runs statements that only add columns or tables, unless everything they add is there already: then nothing takes a
+ * table lock. A second server starting while a transaction is open on the table would otherwise queue its ALTER behind it
+ * and hold up every reader after it, that transaction's own process included (database suites on #1441 hung this way). */
+export async function runAdditive(client: Client, statements: readonly string[]): Promise<void> {
+  if (await additiveSchemaInPlace(client, statements.join(";\n"))) return;
+  for (const statement of statements) await client.query(statement);
+}

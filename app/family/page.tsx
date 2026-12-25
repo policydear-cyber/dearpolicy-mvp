@@ -49,6 +49,13 @@ function todayIso() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/** The details a card can change. */
+const EDITED = ["display_name", "relationship", "date_of_birth", "preferred_name", "sex"] as const;
+
+/** The server's words for a person it has no record of (app/api/family/[id]/route.ts). Other 404s, such as a sign-in that has
+ * lost its household or a page that is not ours, say nothing about the person. */
+const NOT_FOUND = "Family member not found";
+
 export default function FamilyPage() {
   // Only the household owner adds, edits or removes family members (components/household-role).
   const canManage = useCanManageHousehold();
@@ -84,6 +91,10 @@ export default function FamilyPage() {
   // The first person's next step sits above the add form (the form is for someone else) and is brought into view once,
   // since Add was pressed below it (new-household score round 11).
   const nextStep = useRef<HTMLParagraphElement>(null);
+  /** The message is about a person who is no longer listed (removed), so there is no card to show it on. */
+  const offList = !!statusFor && !family.some((m) => m.id === statusFor);
+  const offListLine = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (offList && status) offListLine.current?.scrollIntoView({ block: "center" }); }, [offList, status]);
   const showNextStep = firstAdded && !statusFor && status === "Family member added.";
   useEffect(() => { if (showNextStep) nextStep.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); }, [showNextStep]);
   /** Whose details are open for editing: the card shows who they are first, and the form only when asked for. */
@@ -92,14 +103,36 @@ export default function FamilyPage() {
   // An Add that got no answer: who it was for, and who was on the list then.
   const unanswered = useRef<{ name: string; dob: string; ids: string[] } | null>(null);
 
+  /** The list as it stands when an answer arrives, not as it was when the question was asked. */
+  const latest = useRef({ family, baseline });
+  useEffect(() => { latest.current = { family, baseline }; });
+
+  /** Reads of the list and confirmed changes, numbered in order, and the last one the page shows. An answer to a read
+   * asked before that one is out of date and not used: a slow one put a person who had just been removed back on the
+   * page (Test engineer, PR 1440). */
+  const asked = useRef(0), shows = useRef(0);
+  const changed = () => { shows.current = ++asked.current; };
+
   async function refresh() {
-    const response = await fetch("/api/family");
-    const data = await response.json();
+    const read = ++asked.current;
+    // Through send(): a read that never answers ends after its time limit instead of saying "Loading" for good.
+    const response = await send("/api/family");
+    const data = await response.json().catch(() => ({}));
     // An answer that is not the list (a server error, a sign-in that ended) is not an empty family: read as one, a
     // household with people on file saw none and a live Add form, which invites adding everyone again (Critic, PR 1420).
     if (!response.ok || !Array.isArray(data.family)) throw new Error("family list not loaded");
+    if (read < shows.current) return;
+    shows.current = read;
     const members: Member[] = data.family;
-    setFamily(members);
+    // What is typed on a card but not saved yet stays: saving or removing one person re-reads the list, and that used to
+    // throw away an edit under way on another (Critic, PR 1440).
+    const { family: shown, baseline: last } = latest.current;
+    setFamily(members.map((m) => {
+      const mine = shown.find((s) => s.id === m.id), was = last[m.id];
+      if (!mine || !was) return m;
+      const typed = EDITED.filter((f) => (mine[f] ?? null) !== (was[f] ?? null));
+      return typed.length ? { ...m, ...Object.fromEntries(typed.map((f) => [f, mine[f]])) } : m;
+    }));
     setSexField(data.profile?.sexField === true);
     setListKnown(Array.isArray(data.family));
     setLoaded(true);
@@ -107,6 +140,15 @@ export default function FamilyPage() {
   }
   // The first read can fail (no connection): the page said nothing and the Add button stayed off for good.
   useEffect(() => { void refresh().catch(() => setLoadFailed(true)); }, []);
+
+  /** A change the server has confirmed shows at once, not only when the list is read again: that read can fail, and the
+   * page then said "added" with nobody new, or kept a removed person who could be edited (Test engineer, PR 1420). */
+  function keep(member: Member) {
+    changed();
+    setFamily((items) => items.some((m) => m.id === member.id) ? items : [...items, member]);
+    setBaseline((all) => ({ ...all, [member.id]: member }));
+  }
+  function drop(id: string) { changed(); setFamily((items) => items.filter((m) => m.id !== id)); setEditing((e) => e === id ? null : e); }
 
   async function add(event: FormEvent) {
     event.preventDefault();
@@ -122,7 +164,7 @@ export default function FamilyPage() {
     if (dob > todayIso()) return setStatus("A date of birth can't be in the future.");
     if (dob < "1900-01-01") return setStatus("Check the year of that date of birth.");
     const wasFirst = listKnown && family.length === 0;
-    const added = async () => { unanswered.current = null; setName(""); setDob(""); setPreferred(""); setSex(""); setRelationship(""); setNewTried(false); setStatusIsError(false); setStatus("Family member added."); setFirstAdded(wasFirst); await refresh().catch(() => {}); };
+    const added = async (person?: Member) => { if (person?.id && person.display_name) keep(person); unanswered.current = null; setName(""); setDob(""); setPreferred(""); setSex(""); setRelationship(""); setNewTried(false); setStatusIsError(false); setStatus("Family member added."); setFirstAdded(wasFirst); await refresh().catch(() => {}); };
     // The last Add got no answer. It may still have reached the server (only the answer was lost), and sending it again
     // would add the same person twice, with documents then linked to one or the other. So the list is read first: if
     // the person is there, they were added; if the list cannot be read either, nothing is sent (Test engineer, PR 1409).
@@ -131,12 +173,13 @@ export default function FamilyPage() {
       const list = await send("/api/family");
       const data = await list.json().catch(() => ({}));
       if (!list.ok || !Array.isArray(data.family)) return setStatus(customerMessage(data.error, NO_CONNECTION_MESSAGE));
-      if ((data.family as Member[]).some((m) => !before.ids.includes(m.id) && m.display_name === before.name && (m.date_of_birth ?? "").slice(0, 10) === before.dob)) {
+      const arrived = (data.family as Member[]).find((m) => !before.ids.includes(m.id) && m.display_name === before.name && (m.date_of_birth ?? "").slice(0, 10) === before.dob);
+      if (arrived) {
         // That person was added. If the form still holds them, this press is done. If the form now holds someone else
         // (or a corrected name), the list is brought up to date so the first person shows, and what is typed now is
         // sent: saying "added" for someone who was never sent would be untrue (Critic, PR 1409).
-        if (before.name === name.trim() && before.dob === dob) return added();
-        unanswered.current = null;
+        if (before.name === name.trim() && before.dob === dob) return added(arrived);
+        unanswered.current = null; keep(arrived);
         await refresh().catch(() => {});
       }
     }
@@ -144,7 +187,7 @@ export default function FamilyPage() {
     const payload = await response.json().catch(() => ({}));
     unanswered.current = payload.noConnection === true ? { name: name.trim(), dob, ids: family.map((m) => m.id) } : null;
     if (!response.ok) return setStatus(customerMessage(payload.error, "This family member couldn't be added. Try again in a moment."));
-    await added();
+    await added(payload.member);
   }
 
   async function save(member: Member) {
@@ -158,13 +201,14 @@ export default function FamilyPage() {
       if (statusFor === member.id) { setStatus(""); setStatusFor(null); setStatusIsError(false); }
       setEditTried((t) => ({ ...t, [member.id]: true })); focusAfterRender(`fm-${member.id}-${empty[0]}`); return;
     }
-    if (member.date_of_birth && member.date_of_birth > todayIso()) return setStatus("A date of birth can't be in the future.");
-    if (member.date_of_birth && member.date_of_birth < "1900-01-01") return setStatus("Check the year of that date of birth.");
+    const wrongDate = !member.date_of_birth ? "" : member.date_of_birth > todayIso() ? "A date of birth can't be in the future." : member.date_of_birth < "1900-01-01" ? "Check the year of that date of birth." : "";
+    if (wrongDate) { setStatusFor(member.id); setStatusIsError(true); return setStatus(wrongDate); }
     const response = await send(`/api/family/${member.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ displayName: member.display_name, relationship: member.relationship, dateOfBirth: member.date_of_birth, preferredName: member.preferred_name, notes: member.notes, ...(sexField ? { sex: member.sex ?? null } : {}) }) });
     const payload = await response.json().catch(() => ({}));
     setStatusFor(member.id);
     setStatusIsError(!response.ok);
-    if (response.ok) { setEditing(null); setEditTried((t) => ({ ...t, [member.id]: false })); }
+    if (payload.error === NOT_FOUND) return gone(member);
+    if (response.ok) { keep(member); setEditing(null); setEditTried((t) => ({ ...t, [member.id]: false })); }
     setStatus(response.ok ? `Saved ${member.display_name}.` : (customerMessage(payload.error, "Your changes couldn't be saved. Try again in a moment.")));
     if (response.ok) await refresh().catch(() => {});
   }
@@ -176,9 +220,7 @@ export default function FamilyPage() {
   function isDirty(member: Member) {
     const original = baseline[member.id];
     if (!original) return false;
-    return original.display_name !== member.display_name || original.relationship !== member.relationship ||
-      (original.date_of_birth ?? null) !== (member.date_of_birth ?? null) || (original.preferred_name ?? null) !== (member.preferred_name ?? null) ||
-      (original.sex ?? null) !== (member.sex ?? null);
+    return EDITED.some((f) => (original[f] ?? null) !== (member[f] ?? null));
   }
 
   async function remove(member: Member) {
@@ -187,12 +229,22 @@ export default function FamilyPage() {
     // popup) while still requiring a deliberate second click before anything
     // irreversible happens.
     if (confirmId !== member.id) { setConfirmId(member.id); return; }
-    setConfirmId(null); setStatusFor(member.id);
+    // The line about the last person would otherwise show on this one while the request is under way.
+    setConfirmId(null); setStatus(""); setStatusIsError(false); setStatusFor(member.id);
     const response = await send(`/api/family/${member.id}`, { method: "DELETE" });
     const payload = await response.json().catch(() => ({}));
     setStatusIsError(!response.ok);
-    setStatus(response.ok ? `Removed ${member.display_name}.` : (customerMessage(payload.error, "This family member couldn't be removed. Try again in a moment.")));
+    if (payload.error === NOT_FOUND) return gone(member);
+    if (response.ok) drop(member.id);
+    setStatus(response.ok ? `Removed ${baseline[member.id]?.display_name ?? member.display_name}.` : (customerMessage(payload.error, "This family member couldn't be removed. Try again in a moment.")));
     if (response.ok) await refresh().catch(() => {});
+  }
+
+  /** The server has no such person: they were removed already, in another tab or by a press whose answer was lost. */
+  async function gone(member: Member) {
+    drop(member.id); setStatusFor(member.id); setStatusIsError(true);
+    setStatus(`${baseline[member.id]?.display_name ?? member.display_name} is no longer in your family list.`);
+    await refresh().catch(() => {});
   }
 
   /** Which add-form fields are empty, by field id, in screen order. */
@@ -219,6 +271,8 @@ export default function FamilyPage() {
             said why (slow-connection walk, 25 Dec). */}
         {!loaded && !loadFailed && <div className="empty-card" role="status" data-testid="family-loading">Loading your family…</div>}
         {!loaded && loadFailed && <div className="alert error" role="alert" data-testid="family-load-failed"><strong>Your family couldn&rsquo;t be loaded.</strong><span> Refresh the page in a moment.</span></div>}
+        {/* About someone whose card has gone: said where the cards are. Under the Add form it was off a phone's screen. */}
+        {status && offList && <div ref={offListLine} className={`upload-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : "status"} style={{ marginBottom: "var(--sp-3)" }} data-testid="family-list-status">{status}</div>}
         <div className="profile-list">
           {family.map((member, i) => (
             <div className="profile-card" key={member.id} data-testid="profile-card" data-person={i % 4}>
@@ -248,7 +302,7 @@ export default function FamilyPage() {
               {confirmId === member.id && <div className="profile-remove-warning" role="alert">{member.policy_count
                 ? (() => { const w = removeLinkedWarning(baseline[member.id]?.display_name ?? member.display_name, member.policy_count, member.documents ?? []); return <><strong>{w.lead}</strong> {w.step}</>; })()
                 : <><strong>Remove {baseline[member.id]?.display_name ?? member.display_name} from your household?</strong> This can&rsquo;t be undone. Saved answers that used their cover are marked out of date when reopened. If DearPolicy still has chats or claims about them, it keeps them and says so.</>}</div>}
-              {statusFor === member.id && status && confirmId !== member.id ? <p className={`profile-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : undefined}>{status}</p> : null}
+              {statusFor === member.id && status && confirmId !== member.id ? <p className={`profile-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : "status"}>{status}</p> : null}
               {canManage && <div className="profile-actions">
                 {editing === member.id || isDirty(member) ? <>
                   <button className="button secondary" disabled={!isDirty(member)} aria-busy={sending.has(`save-${member.id}`) || undefined} onClick={() => save(member)}>{sending.has(`save-${member.id}`) ? "Saving\u2026" : isDirty(member) ? "Save" : "Saved"}</button>
@@ -280,9 +334,10 @@ export default function FamilyPage() {
           {sexField ? <div className="field"><label htmlFor="fm-new-sex">Sex <Req /></label><select id="fm-new-sex" value={sex} onChange={(e) => setSex(e.target.value)} required {...invalid("fm-new-sex", newShows("sex"))} aria-describedby={newShows("sex") ? "fm-new-sex-error fm-new-sex-note" : "fm-new-sex-note"}><option value="" disabled>Choose…</option>{SEXES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><small id="fm-new-sex-note" className="field-note">Helps DearPolicy read &ldquo;she&rdquo; or &ldquo;he&rdquo; in your questions. &ldquo;Prefer not to say&rdquo; is fine.</small><Missing id="fm-new-sex" show={newShows("sex")} /></div> : null}
           <div className="field"><label htmlFor="fm-new-preferred">Preferred name <Req /></label><input id="fm-new-preferred" value={preferred} onChange={(e) => setPreferred(e.target.value)} placeholder="For example, Alex" autoComplete="off" required {...invalid("fm-new-preferred", newShows("preferred"))} aria-describedby={newShows("preferred") ? "fm-new-preferred-error fm-new-preferred-note" : "fm-new-preferred-note"} /><small id="fm-new-preferred-note" className="field-note">If they have no other name, use their full name again.</small><Missing id="fm-new-preferred" show={newShows("preferred")} /></div>
           {/* Never disabled once loaded: pressing Add with a field empty marks each empty field "Required". */}
-          <button className="button primary" type="submit" disabled={!loaded} aria-busy={sending.has("add") || undefined}>{sending.has("add") ? "Adding\u2026" : "+ Add person"}</button>
+          <button className="button primary" type="submit" disabled={!loaded} aria-describedby={!loaded && loadFailed ? "fm-new-off" : undefined} aria-busy={sending.has("add") || undefined}>{sending.has("add") ? "Adding\u2026" : "+ Add person"}</button>
+          {!loaded && loadFailed && <p className="field-note" id="fm-new-off" data-testid="family-add-off">You can add someone once your family has loaded. Refresh the page in a moment.</p>}
         </form>
-        {status && !showNextStep && <div className={`upload-status${statusIsError && !statusFor ? " error" : ""}`} role={statusIsError && !statusFor ? "alert" : "status"}>{status}</div>}
+        {status && !statusFor && !showNextStep && <div className={`upload-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : "status"}>{status}</div>}
       </section>}
 
       <HouseholdAccess />

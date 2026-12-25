@@ -281,6 +281,47 @@ async function main() {
         const { summarisePremiums } = await import("@/lib/policies/premium-summary");
         const s = await summarisePremiums(A, { id: john, display_name: "John Doe", preferred_name: null, relationship: "spouse" }, undefined, {});
         assert.equal(s.annual, 0, JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
+        // ... and say why, as they do for a surrendered policy (TE2 round 151).
+        assert.match(s.note ?? "", /Bluewater Family PA[^.]*the insurer's letter says it has ended/, JSON.stringify(s.note));
+        assert.doesNotMatch(s.note ?? "", /BW-3003/, "no number while the name is on one policy only");
+        // Another policy of his with the same name still counted: the ended one is said with its number (TE2 round 153 #1).
+        const twin = async (number: string) => pool.query(`INSERT INTO premium_records(account_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,period_start)
+          VALUES($1,$2,'Bluewater General','Bluewater family PA',$3,168,'SGD','annual','2025-11-01') RETURNING id`, [A, john, number]);
+        const other = await twin("BW-7777");
+        try {
+          const two = await summarisePremiums(A, { id: john, display_name: "John Doe", preferred_name: null, relationship: "spouse" }, undefined, {});
+          assert.equal(two.annual, 168);
+          assert.match(two.note ?? "", /leaves out Bluewater Family PA, policy BW-3003: the insurer's letter says it has ended/, JSON.stringify(two.note));
+          // The same ended policy read a second time, with no number, another spelling of it, or another case: said once (Critic).
+          for (const [name, number] of [["Bluewater Family PA", null], ["Bluewater Family PA", "BW 3003"], ["BLUEWATER FAMILY PA", "BW-3003"]] as const) {
+            const again = await pool.query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,period_start)
+              VALUES($1,$2,$3,'Bluewater General',$4,$5,240,'SGD','annual','2024-10-01') RETURNING id`, [A, johnPa, john, name, number]);
+            try {
+              const note = (await summarisePremiums(A, { id: john, display_name: "John Doe", preferred_name: null, relationship: "spouse" }, undefined, {})).note ?? "";
+              assert.match(note, /leaves out Bluewater Family PA, policy BW[- ]3003: the insurer's letter says it has ended/i, `${name} ${number}: ${note}`);
+            } finally { await pool.query(`DELETE FROM premium_records WHERE id=$1`, [(again.rows[0] as { id: string }).id]); }
+          }
+          // Another product in the same ended file, with no number read, never takes this policy's number (Critic).
+          const trip = await pool.query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,period_start)
+            VALUES($1,$2,$3,'Bluewater General','Bluewater Travel',NULL,60,'SGD','annual','2025-10-01'),($1,NULL,$3,'Bluewater General','Bluewater Travel','BT-9999',70,'SGD','annual','2025-11-01') RETURNING id`, [A, johnPa, john]);
+          try {
+            const note = (await summarisePremiums(A, { id: john, display_name: "John Doe", preferred_name: null, relationship: "spouse" }, undefined, {})).note ?? "";
+            assert.match(note, /Bluewater Family PA, policy BW-3003/, note);
+            assert.doesNotMatch(note, /Bluewater Travel, policy/, note);
+          } finally { await pool.query(`DELETE FROM premium_records WHERE id=ANY($1::uuid[])`, [(trip.rows as { id: string }[]).map((x) => x.id)]); }
+          // His ended policy whose premium is filed under Jane, the payer, goes by the same rule.
+          await pool.query(`UPDATE premium_records SET family_member_id=$2 WHERE id=$1`, [(rec.rows[0] as { id: string }).id, jane]);
+          const shared = (await summarisePremiums(A, { id: john, display_name: "John Doe", preferred_name: null, relationship: "spouse" }, undefined, {})).note ?? "";
+          assert.match(shared, /Bluewater Family PA, policy BW-3003: the insurer's letter says it has ended/, shared);
+          await pool.query(`UPDATE premium_records SET family_member_id=$2 WHERE id=$1`, [(rec.rows[0] as { id: string }).id, john]);
+          // Two really ended with one name (one file of two policies): both are said, each with its number.
+          const second = await pool.query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,period_start)
+            VALUES($1,$2,$3,'Bluewater General','Bluewater Family PA','BW-3004',90,'SGD','annual','2025-10-01') RETURNING id`, [A, johnPa, john]);
+          try {
+            const both = (await summarisePremiums(A, { id: john, display_name: "John Doe", preferred_name: null, relationship: "spouse" }, undefined, {})).note ?? "";
+            assert.match(both, /Bluewater Family PA, policy BW-300[34] and Bluewater Family PA, policy BW-300[34]: the insurer's letters say they have ended/, both);
+          } finally { await pool.query(`DELETE FROM premium_records WHERE id=$1`, [(second.rows[0] as { id: string }).id]); }
+        } finally { await pool.query(`DELETE FROM premium_records WHERE id=$1`, [(other.rows[0] as { id: string }).id]); }
       } finally { await pool.query(`DELETE FROM premium_records WHERE id=$1`, [(rec.rows[0] as { id: string }).id]); }
       // Jane's policies are unchanged by John's letter.
       assert.equal(byName((await dates(A, jane)).policies, "Bluewater Term Life")?.state, "until");
@@ -461,6 +502,7 @@ async function main() {
       const { summarisePremiums } = await import("@/lib/policies/premium-summary");
       const s = await summarisePremiums(A, { id: jane, display_name: "Jane Doe", preferred_name: null, relationship: "self" }, undefined, {});
       assert.ok(!s.items.some((i) => i.product_name === "Bluewater Term Life"), JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
+      assert.match(s.note ?? "", /Bluewater Term Life[^.]*the insurer's letter says it has matured/, JSON.stringify(s.note));
       // A maturity still to come, a maturity with no date, and a date the rule cannot read as one day end nothing.
       for (const sentence of ["Your policy matured on 01/12/2030.", "Your policy has matured.", "Your policy matured on December 2026."]) {
         await say(sentence);

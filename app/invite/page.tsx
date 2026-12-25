@@ -3,7 +3,9 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { customerMessage } from "@/components/customer-text";
-import { clearHouseholdDeviceMemory } from "@/components/device-memory";
+import { send } from "@/components/customer-fetch";
+import { signOutHere } from "@/components/sign-out";
+import { useFocusBack } from "@/components/use-focus-back";
 import { inviteReturnPath } from "@/lib/auth/invite-return";
 
 /** Sign-in that comes back to this invitation; a malformed code gets plain sign-in rather than a mangled return. */
@@ -21,22 +23,26 @@ function InviteForm() {
   const [token, setToken] = useState(params.get("token") ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const holdFocus = useFocusBack(busy);
 
   // The invitation only works for the address it was sent to: let them switch account and come back to this link.
   async function signInAsSomeoneElse() {
+    holdFocus();
     setBusy(true);
-    clearHouseholdDeviceMemory();
-    try { await fetch("/api/auth/signout", { method: "POST" }); } catch { /* go to sign-in anyway */ }
+    // Not signed out: the sign-in page would only send them back here as the same person, so say so instead.
+    const problem = await signOutHere();
+    if (problem) { setError(`You\u2019re still signed in. ${problem}`); setBusy(false); return; }
     router.push(loginBackTo(token));
     router.refresh();
   }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    holdFocus();
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/household/invitations/accept", {
+      const response = await send("/api/household/invitations/accept", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ token: token.trim() }),

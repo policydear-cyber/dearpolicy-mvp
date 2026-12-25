@@ -23,6 +23,11 @@ function noConnection(status: number): Response {
 /** How long a button's request may go unanswered before the person is told it was not reached. */
 export const SEND_TIMEOUT_MS = 30_000;
 
+/** For a request that emails a link (sign-up, reset password). Its answer can carry the cookie that lets the link open
+ * in this browser, and giving up throws that away: the email arrives, but its link says "different browser" (Test
+ * engineer, PR 1437). So it waits as long as a slow answer could reasonably take. */
+export const EMAILED_LINK_TIMEOUT_MS = 120_000;
+
 export async function send(input: string, init?: RequestInit & { timeoutMs?: number }): Promise<Response> {
   const { timeoutMs = SEND_TIMEOUT_MS, signal: callerSignal, ...rest } = init ?? {};
   const limit = new AbortController();

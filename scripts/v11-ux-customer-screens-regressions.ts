@@ -465,7 +465,7 @@ test("customerMessage/customerAnswerText: the endowment defect fixture never rea
   assert.equal(customerAnswerText(raw), ANSWER_UNAVAILABLE);
   assert.equal(customerAnswerText("Your endowment plan matures on 1 March 2031 (page 2)."), "Your endowment plan matures on 1 March 2031 (page 2).");
   assert.equal(customerAnswerText("The fracture benefit is S$400 per fracture (page 4)."), "The fracture benefit is S$400 per fracture (page 4).");
-  for (const leak of ["connect ECONNREFUSED 127.0.0.1:5432", "relation \"policy_benefits\" does not exist", "Gemini API error: RESOURCE_EXHAUSTED", "Request failed with status code 500", "TypeError: Cannot read properties of undefined (reading 'id')"]) {
+  for (const leak of ["connect ECONNREFUSED 127.0.0.1:5432", "relation \"policy_benefits\" does not exist", "Gemini API error: RESOURCE_EXHAUSTED", "Request failed with status code 500", "TypeError: Cannot read properties of undefined (reading 'id')", "Database error"]) {
     assert.equal(customerMessage(leak, "fallback"), "fallback", leak);
     assert.equal(customerError(new Error(leak), "fallback"), "fallback", leak);
   }

@@ -3,6 +3,7 @@ import { withoutSetPasswordPass } from "@/lib/auth/set-password-pass";
 import { safeInviteNext } from "@/lib/auth/invite-return";
 import { sameSitePath } from "@/lib/auth/same-site-path";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { LINK_NOT_SENT_MESSAGE, confirmLinkSent } from "@/lib/auth/confirm-link";
 import { ensureDefaultHousehold } from "@/lib/household/repo";
 import { CONFIRM_EMAIL_MESSAGE, SIGNUP_CLOSED_MESSAGE, SignupClosedError } from "@/lib/auth/signup-gate";
 import { clientKey } from "@/lib/http/rate-limit";
@@ -81,7 +82,11 @@ export async function POST(request: Request) {
       // Signing in from an invitation link: the emailed link comes back to its join page (lib/auth/invite-return.ts).
       const inviteNext = safeInviteNext(next);
       const carry = inviteNext ? `?next=${encodeURIComponent(inviteNext)}` : "";
-      await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${origin}/api/auth/callback${carry}`, shouldCreateUser: false } }).catch(() => {});
+      const sent = await confirmLinkSent(supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${origin}/api/auth/callback${carry}`, shouldCreateUser: false } }));
+      if (!sent) {
+        if (nativeForm) return backToLogin("confirm_email_failed");
+        return NextResponse.json({ error: LINK_NOT_SENT_MESSAGE }, { status: 503 });
+      }
       if (nativeForm) return backToLogin("confirm_email");
       return NextResponse.json({ error: CONFIRM_EMAIL_MESSAGE }, { status: 403 });
     }

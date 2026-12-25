@@ -16,6 +16,7 @@ import { lockedUnownedLine, personNotRead } from "@/lib/format/home-view";
 import { allFromMedisave, blockMoney, medisaveLine, personMedisaveLine, recordAmountsShown, type BlockMoney } from "@/lib/format/premium-medisave";
 import { recordWhen, recordsNeedingStart, singaporeToday } from "@/lib/policies/record-when";
 import { shownInsurer } from "@/lib/policies/insurer-name";
+import { endPassedLine } from "@/lib/policies/premium-end-words";
 import { noteParts, partsWithoutTotal } from "@/lib/format/premium-note";
 import { ownedForOthersLines, sharedElsewhereHeadline, sharedWith, sharedWithLine } from "@/lib/policies/shared-premium-lines";
 
@@ -30,7 +31,7 @@ const rowMoney=(i:CountedPremium,money:BlockMoney)=>money(i.currencyStated===fal
 // saidAbove: the person's line already says MediSave pays all of it, so no row repeats "All of the S$X a year is paid from
 // MediSave" (TE2 round 141 #1).
 function PremiumRow({ item, once, saidAbove, money }: { item: CountedPremium; once?: boolean; saidAbove?: boolean; money: BlockMoney }) {
-  return <div className="premium-breakdown-row"><div className="payment-brand">{(shownInsurer(item.insurer)??"IN").slice(0,2).toUpperCase()}</div><div><strong>{item.product_name??shownInsurer(item.insurer)??"Insurance policy"}</strong><span>{premiumRowDetail(item)}</span>{!once&&!saidAbove&&medisaveLine(item,money)&&<span data-testid="premium-medisave">{medisaveLine(item,money)}</span>}{item.paidBy&&<span data-testid="premium-paid-by">{item.paidBy}</span>}{item.salaryShare&&<span data-testid="premium-salary-share">{item.salaryShare}</span>}</div>
+  return <div className="premium-breakdown-row"><div className="payment-brand">{(shownInsurer(item.insurer)??"IN").slice(0,2).toUpperCase()}</div><div><strong>{item.product_name??shownInsurer(item.insurer)??"Insurance policy"}</strong><span>{premiumRowDetail(item)}</span>{!once&&!saidAbove&&medisaveLine(item,money)&&<span data-testid="premium-medisave">{medisaveLine(item,money)}</span>}{item.paidBy&&<span data-testid="premium-paid-by">{item.paidBy}</span>}{item.salaryShare&&<span data-testid="premium-salary-share">{item.salaryShare}</span>}{!once&&item.endPassed&&<span data-testid="premium-end-passed">{endPassedLine(item.endPassed)}</span>}</div>
     <div className="premium-breakdown-value">{once?<><strong>{rowMoney(item,money)(item.amount)}</strong><span data-testid="premium-once">{oneOffPeriodWords(item)?`paid once, ${oneOffPeriodWords(item)}`:"paid once"}</span></>:eachPaymentPeriod(item)?<><strong>{rowMoney(item,money)(item.total)}<small> {eachPaymentPeriod(item)}</small></strong><span>{rowMoney(item,money)(item.annual)} / year</span></>:<><strong>{rowMoney(item,money)(item.monthly)}<small>/mo</small></strong><span>{rowMoney(item,money)(item.annual)} / year</span></>}</div></div>;
 }
 

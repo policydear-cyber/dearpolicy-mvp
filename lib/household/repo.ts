@@ -128,11 +128,18 @@ export async function ensureDefaultHousehold(
   options: { email?: string | null; emailProven?: boolean; beforeCreate?: () => Promise<void>; beforeInviteOnlyCreate?: () => Promise<void>; currency?: HouseholdCurrencySetting | null } = {},
 ): Promise<string> {
   return withServiceTransaction(async (client) => {
-    const existing = await client.query<{ household_id: string }>(
+    const current = async () => (await client.query<{ household_id: string }>(
       `select household_id from household_members where user_id = $1 order by created_at asc limit 1`,
       [userId],
-    );
-    if (existing.rows.length > 0) return existing.rows[0].household_id;
+    )).rows[0]?.household_id;
+    const existing = await current();
+    if (existing) return existing;
+    // Two requests at the same moment (two tabs, a double sign-in) both found no household and each made one, so the
+    // person had two (Test engineer, PR 1433: 5 of 6 tries). They now take turns, per person: the lock is held until
+    // this transaction ends, and the second one looks again and finds the first one's household.
+    await client.query(`select pg_advisory_xact_lock(hashtextextended('ensure-default-household:' || $1::text, 0))`, [userId]);
+    const madeMeanwhile = await current();
+    if (madeMeanwhile) return madeMeanwhile;
 
     // Invite-only sign-up (lib/auth/signup-gate.ts: the admin console's switch, else DEARPOLICY_SIGNUP_MODE): a new
     // household only for an invited email that is proven to be theirs. A person already in a household returned above,

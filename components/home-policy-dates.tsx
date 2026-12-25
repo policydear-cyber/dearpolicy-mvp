@@ -130,5 +130,5 @@ export function DateLine({ p, owner, role }: { p: PolicyDate; owner: boolean; ro
   const days = p.daysLeft ?? 0;
   // An endowment or savings plan whose last date is printed as its maturity date matures then (TE2 round 98 #2).
   if (p.maturesOnEnd) return <p>Matures on <b>{p.endsText}</b>, as printed{p.state === "ends_soon" ? (days === 0 ? " · today" : days === 1 ? " · tomorrow" : ` · in ${days} days`) : null}.</p>;
-  return <p>{p.startsText ? <>Cover from <b>{p.startsText}</b> until <b>{p.endsText}</b></> : <>Cover until <b>{p.endsText}</b></>}{p.state === "ends_soon" ? (days === 0 ? " · ends today" : days === 1 ? " · tomorrow" : ` · in ${days} days`) : null}{p.nextTerm ? <> · renewal on file to <b>{p.nextTerm.untilText}</b></> : null}</p>;
+  return <p>{p.startsText ? <>Cover from <b>{p.startsText}</b> until <b>{p.endsText}</b></> : <>Cover until <b>{p.endsText}</b></>}{/* Cover still to start: a count of days to its end reads as days to its start (TE2 round 153 #2). */}{p.state === "ends_soon" && !p.startsText ? (days === 0 ? " · ends today" : days === 1 ? " · tomorrow" : ` · in ${days} days`) : null}{p.nextTerm ? <> · renewal on file to <b>{p.nextTerm.untilText}</b></> : null}</p>;
 }

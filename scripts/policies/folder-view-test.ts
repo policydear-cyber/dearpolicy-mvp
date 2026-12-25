@@ -5,7 +5,7 @@
  *   npm run -s policies:folder-view-test */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cardFolderNames, folderShown, folderSuggestions, folderTitle, policyStarters, sameNumberSchedules, slotForRole, type FolderDoc, type FolderView } from "@/lib/policies/folder-view";
+import { cardFolderNames, folderShown, folderSuggestions, folderTitle, folderTitles, policyStarters, sameNumberSchedules, slotForRole, type FolderDoc, type FolderView } from "@/lib/policies/folder-view";
 
 let passed = 0;
 const failures: string[] = [];
@@ -87,7 +87,8 @@ test("S6 already together in one folder: not suggested again; in two folders: st
 test("S6b a receipt or statement of a policy that already has its folder: no 'Make them one policy?' (TE2 round 148 #3)", () => {
   const schedule = d("s", { policy_number: "CL-IS-70033418", insurer: "Curlew Life", document_role: "personal_schedule" });
   const folder = f({ documents: [{ policyId: "s", slot: "schedule" }] });
-  for (const role of ["premium_receipt", "annual_statement", "claim_receipt"]) {
+  // A letter, claim paper or bill about the policy is the same (TE2 round 151 #3).
+  for (const role of ["premium_receipt", "annual_statement", "claim_receipt", "insurer_letter", "welcome_letter", "claim_decision", "claim_form", "medical_bill"]) {
     const paper = d("r", { policy_number: "CL IS 70033418", insurer: "Curlew Life", document_role: role });
     assert.deepEqual(folderSuggestions([schedule, paper], [folder]), [], role);
     assert.deepEqual(sameNumberSchedules(folder, [schedule, paper], [folder]), [], role + ": nor offered into the folder (one a year would be)");
@@ -279,6 +280,16 @@ test("T-gone a folder emptied by deletions or a later schedule, never named, off
   assert.equal(folderShown(f({ gone: 1, replacements: [{ policyId: "old", slot: "schedule", by: "new" }] })), true, "it offers the newer copy to add");
   assert.equal(folderShown(f({ gone: 3, documents: [{ policyId: "s", slot: "schedule" }] })), true, "it still holds a document");
   assert.match(readFileSync("components/policy-folders.tsx", "utf8"), /setFolders\(\(r\?\.folders \?\? \[\]\)\.filter\(folderShown\)\)/);
+});
+test("two of one person's folders with the same title carry their own policy numbers; a named one and another person's do not (TE2 round 153 #3)", () => {
+  const docs = map([d("a", { product_name: "Osprey Accident Plan", policy_number: "OA-1001" }), d("b", { product_name: "Osprey Accident Plan", policy_number: "OA-2002" }), d("c", { product_name: "Osprey Accident Plan", policy_number: "OA-3003" }), d("e", { product_name: "Osprey Accident Plan" })]);
+  const one = (id: string, doc: string, over: Partial<FolderView> = {}) => f({ id, documents: [{ policyId: doc, slot: "schedule" }], ...over });
+  const titles = (fs: FolderView[]) => [...folderTitles(fs, docs).values()];
+  assert.deepEqual(titles([one("1", "a"), one("2", "b")]), ["Osprey Accident Plan, policy OA-1001", "Osprey Accident Plan, policy OA-2002"]);
+  assert.deepEqual(titles([one("1", "a"), one("2", "b", { people: [{ id: "tom", name: "Tom Doe" }] })]), ["Osprey Accident Plan", "Osprey Accident Plan"], "the cards already say who each is for");
+  assert.deepEqual(titles([one("1", "a"), one("2", "b", { name: "Osprey Accident Plan" })]), ["Osprey Accident Plan", "Osprey Accident Plan"], "the household's own name is kept");
+  assert.deepEqual(titles([one("1", "a"), one("2", "e")]), ["Osprey Accident Plan", "Osprey Accident Plan"], "no number on one: not told apart by a guess");
+  assert.deepEqual(titles([one("1", "a")]), ["Osprey Accident Plan"]);
 });
 if (failures.length) { console.error(failures.join("\n")); console.error(`${passed} passed, ${failures.length} failed`); process.exit(1); }
 console.log(`folder-view: ${passed} passed, 0 failed`);

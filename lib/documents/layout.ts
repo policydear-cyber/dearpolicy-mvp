@@ -14,7 +14,9 @@ export type PageLine = { cells:string[]; text:string; y:number;
   xs?:number[]; xe?:number[];
   /** The cells of a table row placed in their columns, empty ones kept, so a
    * value always sits under its own column heading. */
-  rawCells?:string[] };
+  rawCells?:string[];
+  /** A line that groups rows inside a table (markSections); the table goes on past it. */
+  section?:boolean };
 export type PageLayout = { text:string; lines:PageLine[] };
 
 /** A column break is a vertical strip of the page with no text in it at all. */
@@ -140,9 +142,20 @@ export function assembleTables(lines:PageLine[]):PageLine[]{
       // "Aaron Lim | Bella Koh | Chandra Raj"): the line above says the same thing in every column, so the line under
       // it holds its values and stays in its cells (Test engineer on #1396).
       const labelsAbove=!!current&&current.length>=2&&current.every(cell=>cell&&cell.trim().toLowerCase()===current![0].trim().toLowerCase());
-      const nextRow=!!current&&!!cells[0]&&!labelsAbove&&!runsOn(cells,current)&&(full(cells)
+      // Two lines that fill the same columns, the lower with a name of its own and a figure in every other cell, are two
+      // rows, whether or not they fill the block: a table set close under a wider grid of details is narrower than it,
+      // and all its lines were read as one row ("Benefit Dental Surgery | Plan A S$500 S$60,000"; Test engineer 2).
+      const figure=(cell:string)=>amount(cell)||/^(?:\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.\d{1,2})?$/.test(cell.trim())||WORDED_VALUE.test(cell.trim());
+      const sameShape=!!current&&ownName&&cells.filter(Boolean).length>=2&&cells.every((cell,col)=>!!cell===!!current![col])&&cells.slice(1).every(cell=>!cell||figure(cell))&&cells.slice(1).some(cell=>/\d/.test(cell));
+      // Only under a line that is complete: a heading, or a row whose every value is whole. "Accidental death | Not
+      // exceeding", "| SGD", "| S$100,000 /" or "| S$300 per day, maximum" goes on in the line under it (Critic 2).
+      const whole=(cell:string)=>figure(cell)&&!/(?:[\/\-\u2013\u2014:,;+&(]|\b(?:x|or|and|to|of|max(?:imum)?|min(?:imum)?|up|plus|per|a|the|for|in))\s*$/i.test(cell);
+      const headingLine=(row:string[])=>(LABEL_HEADING.test(row[0].trim())||TIME_HEADING.test(row[0].trim())||PAYMENT_DATE_HEADING.test(row[0].trim()))
+        &&row.slice(1).every(cell=>!cell||(!/\d{2}/.test(cell)&&!/[:,]\s*$/.test(cell)));
+      const closed=sameShape&&(headingLine(current!)||current!.slice(1).every(cell=>!cell||whole(cell)));
+      const nextRow=!!current&&!!cells[0]&&!labelsAbove&&!runsOn(cells,current)&&(closed||(full(cells)
         ?full(current)||(current.slice(1).some(amount)&&cells.slice(1).every(amount))
-        :full(current)&&ownName&&cells.slice(1).some(amount));
+        :full(current)&&ownName&&cells.slice(1).some(amount)));
       if(current&&wraps&&lastY-line.y<=smallest*1.15&&!nextRow){
         cells.forEach((cell,col)=>{if(cell)current![col]=joinWrapped(current![col],cell);});
       }else{flush();current=cells;currentY=line.y;}
@@ -264,7 +277,8 @@ export function renderPageLayout(items:TextItem[],pageWidth:number):PageLayout{
   return {text:lines.map(line=>line.text).join("\n"),lines};
 }
 import { WORDED_SHARE_CELL } from "@/lib/policies/word-fractions";
-import { SAID_COST_HEAD, saidHead, saidLabelPrices } from "@/lib/documents/priced-label";
+import { SAID_APPLIES, SAID_COST_HEAD, SAID_NOT_MONEY_COLUMN, SAID_PLAN_COLUMN, saidHead, saidLabelPrices, saidMoneyHead } from "@/lib/documents/priced-label";
+import { saidCurrencyOf } from "@/lib/documents/said-currency";
 /** A printed currency marker in front of an amount: a dollar sign with its
  * country prefix (S$, US$, HK$, A$ …), an ISO code (SGD, USD, EUR …), RM, € or
  * £. Only "S$"-style cells used to count, so a travel schedule printing
@@ -479,7 +493,7 @@ const WORDED_VALUE=/^(?:as\s+charged|not\s+covered|not\s+applicable|unlimited|co
 function valueLike(cell:string){return isValueCell(cell)||WORDED_VALUE.test(cell.trim())||/^(?:up to|you pay|co-?payment|reimbursed|per scale)\b/i.test(cell.trim())||AMOUNT.test(cell);}
 /** Payments the household makes, printed in schedules and notices. Never a
  * benefit, in a table or out of one. */
-const PAYMENT_LABEL=/\b(?:medisave|cash\s+payable|payable\s+(?:in|by|from|with)\s+(?:cash|medisave|cpf|giro|card)|amount\s+(?:due|payable)|total\s+(?:cash\s+)?(?:payable|due)|payment\s+(?:due|mode|date)|giro|premium\s+payable)\b|^\s*less\s*:/i;
+const PAYMENT_LABEL=/\b(?:medisave|cash\s+payable|payable\s+(?:in|by|from|with)\s+(?:cash|medisave|cpf|giro|card)|amount\s+(?:due|payable)|total\s+(?:cash\s+)?(?:payable|due)|payment\s+(?:due|mode|date)|giro|premium\s+payable|(?:policy|premium)\s+loans?(?!\s+(?:cover|protection|benefit|waiver)))\b|^\s*less\s*:/i;
 const REPLACED_COLUMN=/^(?:before|old|previous|original|existing|current|from)(?:\s+(?:amount|value|sum assured|cover|premium))?$/i;
 const AMENDED_COLUMN=/^(?:after|new|revised|amended|altered|updated|to)(?:\s+(?:amount|value|sum assured|cover|premium))?$/i;
 const COST_SHARING_LABEL=/\b(?:deductibles?|co-?insurance|co-?pay(?:ment)?(?:\s+cap)?|pro-?ration(?: factor)?)\b/i;
@@ -512,6 +526,10 @@ const NEXT_TABLE_OTHER=/^(?:plans?|cover(?:age)?|(?:payment\s+)?(?:method|mode|f
 /** "Premium | Monthly | Annual": a premium table's own heading. Its rows are what the household pays, never a plan's benefit. */
 const PREMIUM_HEADING=/^(?:premiums?|contributions?)(?:\s+\([^)]{1,20}\))?$/i;
 const PERIOD_HEADING=/^(?:monthly|quarterly|half-?yearly|semi-?annual(?:ly)?|annual(?:ly)?|yearly|per\s+(?:month|quarter|year))$/i;
+/** Two cells that head a list of their own: dates, receipts, funds or years beside a heading of amounts ("Due date |
+ * Amount paid", "Policy year | Surrender value"), or a schedule's own two ("Benefit | Sum assured") under a wider table. */
+const NEXT_LIST_FIRST=/^(?:(?:(?:due|payment|paid|transaction|invoice|billing|receipt|deduction|instalment|posting|statement|policy|claim|premium)\s+)?(?:dates?|months?|periods?|years?|no\.?|numbers?)|(?:date|month)\s+(?:of\s+)?(?:payment|paid|due|receipt)|instal?lments?|receipts?|invoices?|payments?|funds?(?:\s+names?)?|end\s+of\s+(?:policy\s+)?year)$/i;
+const NEXT_LIST_AMOUNTS=/^(?:(?:total|net|gross|instalment|premium|payment|surrender|cash|fund|account|guaranteed|maturity)\s+)*(?:amounts?|premiums?|payments?|values?|balance|sum)(?:\s+(?:paid|due|payable|deducted|received|billed|charged|collected|outstanding))?(?:\s+\([^)]{1,20}\))?$/i;
 function headsNextTable(lines:PageLine[],head:number,at:number,header:string[]){
   const cellsOf=(index:number)=>lines[index].rawCells??lines[index].cells;
   const candidate=cellsOf(at);
@@ -520,6 +538,12 @@ function headsNextTable(lines:PageLine[],head:number,at:number,header:string[]){
   // read as one table, "Death | £18.40" stood as a benefit beside "Death | £150,000").
   const plain=(cell:string)=>cell.replace(/\s+/g," ").trim().toLowerCase();
   if(header.filter(Boolean).length===2&&candidate.length===2&&candidate.every(Boolean)&&!candidate.some(cell=>valueLike(cell))&&plain(candidate[0])===plain(header[0])&&plain(candidate[1])!==plain(header[1]))return true;
+  const pair=candidate.filter(Boolean).map(cell=>cell.replace(/\s+/g," ").trim());
+  if(pair.length===2&&!candidate.some(cell=>/\d/.test(cell)||valueLike(cell))&&at+1<lines.length&&cellsOf(at+1).slice(1).some(cell=>/\d/.test(cell))
+    &&((NEXT_LIST_FIRST.test(pair[0])&&NEXT_LIST_AMOUNTS.test(pair[1]))||(header.filter(Boolean).length>2&&TWO_COLUMN_LABEL.test(pair[0])&&TWO_COLUMN_VALUE.test(pair[1])
+      // Under "Benefit | Plan A | Plan B" it heads a list of its own when its rows fill two cells, not one for each plan.
+      &&(!TWO_COLUMN_LABEL.test(plain(header.find(Boolean)??""))||cellsOf(at+1).filter(cell=>cell.trim()).length===2))))return true;
+  if(!candidate.some(cell=>/\d/.test(cell)||valueLike(cell))&&at+1<lines.length&&cellsOf(at+1).some(cell=>/\d/.test(cell))&&movedMoney(candidate))return true;
   if(candidate.filter(Boolean).length<3||candidate.some(cell=>cell&&valueLike(cell)))return false;
   const below:string[][]=[];
   for(let k=at+1;k<lines.length;k++){
@@ -573,6 +597,70 @@ function headsNextTable(lines:PageLine[],head:number,at:number,header:string[]){
   if(!NEXT_TABLE_NAMES.test(first))return false;
   return kindChanges();
 }
+/** The name of a detail a schedule prints in a grid above its table ("Policy No | A123 | Plan | Gold"). */
+const DETAIL_NAME=/^(?:(?:the|your)\s+)?(?:(?:policy|certificate|contract|cover|plan|product|member(?:ship)?|proposal|application|client|customer|group|scheme|agent|adviser|premium|payment|basic|main|master)\s+)?(?:(?:no|nos|num|number|id|ref|reference|name|type|status|currency|date|term|holder|owner|frequency|mode|method|period|year|plan|product|occupation|gender|sex|age|nationality|address|email|phone|telephone|mobile|smoker(?:\s+status)?|smoking\s+status|commencement|inception|effective|issue|expiry|maturity|renewal|start|end|birth|policyholder|policyowner|insured|assured)|(?:life|lives|person|persons|name\s+of|date\s+of|period\s+of|issue|expiry|maturity|renewal|start|end|effective|commencement|inception)\s+(?:the\s+)?(?:life\s+)?(?:insured|assured|covered|birth|issue|commencement|expiry|maturity|insurance|policyholder|date))\.?\s*:?$/i;
+/** Whether a line is a row of such details and not the heading of the table under it: names and their values in turn, and
+ * the table's own heading row ("Benefit | Plan A | Plan B") follows before any amount. Taken for the heading, it gave
+ * every amount a "plan" called by the policy number, and the real plan's name was lost. */
+function detailRow(lines:PageLine[],at:number,head:string[]):boolean{
+  const cells=head.map(cell=>cell.replace(/\s+/g," ").trim());
+  if(cells.length<4||cells.length%2||!cells.every((cell,col)=>!!cell&&DETAIL_NAME.test(cell)===(col%2===0)))return false;
+  // The same name twice is two people or two plans side by side ("Name | Mei | Name | Jon"), which head the table.
+  const names=cells.filter((_,col)=>col%2===0).map(cell=>cell.toLowerCase().replace(/[\s:]+$/,""));
+  if(new Set(names).size<names.length)return false;
+  for(let next=at+1;next<Math.min(lines.length,at+9);next++){
+    const row=(lines[next].rawCells??lines[next].cells).map(cell=>cell.replace(/\s+/g," ").trim());
+    if(row.length>1&&LABEL_HEADING.test(row[0])&&row.slice(1).some(Boolean)&&!row.slice(1).some(cell=>cell&&valueLike(cell)))return true;
+    if(row.some(cell=>BARE_AMOUNT_LABEL.test(cell)&&!/^[\d,.]+$/.test(cell)))return false;
+  }
+  return false;
+}
+/** A line of one cell between a table's rows that groups them ("Section A", "Outpatient benefits"): the table goes on
+ * under its own heading. The table used to end there, so the rows under it lost their plans, and every plan's amount but
+ * the first. A closed list for the whole line: "Section X", then only kinds of care or cover and the words that join
+ * them. A bracket, a currency, a unit, a name or any other word may head another table ("Overseas medical expenses
+ * (US$)", "Hospital benefit (days)", "Section E - What you pay", "Medical cover for Jon Okafor"), so the table ends
+ * there (Critic 2 on this change). */
+const SECTION_PREFIX=/^(?:section|part|category|group|module|division)\s+(?:\d{1,2}|[A-Z]|[IVX]{1,4})(?:\s*[-\u2013\u2014:.])?(?:\s+|$)/i;
+const SECTION_WORDS=new Set(("benefit benefits cover covers coverage expense expenses treatment treatments service services care protection hospital hospitalisation hospitalization medical surgical surgery "
+  +"outpatient inpatient out-patient in-patient day-patient daycare dental optical vision maternity accident accidents accidental personal illness illnesses sickness critical disability disablement death life health travel baggage luggage "
+  +"trip delay cancellation inconvenience assistance emergency evacuation repatriation liability legal home contents building motor wellness screening preventive rehabilitation specialist consultation consultations diagnostic "
+  +"cancer mental physiotherapy pregnancy childbirth newborn transplant organ kidney dialysis "
+  +"and or of the to main basic core optional additional supplementary extra major minor general special overseas worldwide local other rider riders family").split(" "));
+const CARE_WORDS=/^(?:and|or|of|the|to|main|basic|core|optional|additional|supplementary|extra|major|minor|general|special|overseas|worldwide|local|other|family)$/;
+function isSectionLine(text:string){
+  text=text.replace(/\s*\(?\bcont(?:inued|'d|d)\.?\)?$/i,"");
+  const prefix=SECTION_PREFIX.exec(text)?.[0]??"",rest=text.slice(prefix.length).trim();
+  if(!rest)return !!prefix;
+  const words=rest.toLowerCase().replace(/[,&\/]/g," ").split(/\s+/).filter(Boolean);
+  return words.every(word=>SECTION_WORDS.has(word))&&words.some(word=>!CARE_WORDS.test(word));
+}
+function markSections(lines:PageLine[]):PageLine[]{
+  const rawOf=(at:number)=>lines[at]?.rawCells??lines[at]?.cells??[];
+  const worth=(cell:string)=>/\d/.test(cell)||valueLike(cell);
+  const out=lines.slice();
+  for(let i=0;i<lines.length;i++){
+    const width=rawOf(i).length;
+    if(width<2||rawOf(i).filter(Boolean).length<2||rawOf(i).slice(1).some(worth))continue;
+    // As wide as the heading, or wider only by the signs printed apart from their figures.
+    const names=rawOf(i).filter(cell=>cell.trim()).length;
+    const fits=(row:string[])=>row.length===width||(row.length>width&&row.filter(cell=>cell.trim()&&!CURRENCY_ALONE.test(cell.trim())).length===names);
+    let j=i+1;
+    const found:number[]=[];
+    for(;j<lines.length;j++){
+      const cells=rawOf(j);
+      if(cells.length>=2){if(cells.slice(1).some(worth))continue;break;}
+      const text=lines[j].text.replace(/\s+/g," ").trim(),next=rawOf(j+1);
+      if(text.length>60||!isSectionLine(text)||!fits(next)||!next.slice(1).some(worth))break;
+      // Two cells a row is any list: there only a line that calls itself a section, or one straight under the heading.
+      if(width===2&&j!==i+1&&!SECTION_PREFIX.test(text))break;
+      found.push(j);
+    }
+    for(const at of found)out[at]={...lines[at],section:true};
+    i=j-1;
+  }
+  return out;
+}
 type TableShape={header:string[];labelCol:number;rowNumberCol:number;valueCols:number[];from:number;to:number};
 /** Finds tables: a heading line of three or more cells with no amount in it,
  * followed by rows with the same number of column slots, at least one of
@@ -587,8 +675,13 @@ function findTables(lines:PageLine[]):TableShape[]{
     const twoColumn=head.length===2&&TWO_COLUMN_LABEL.test(head[0]??"")&&TWO_COLUMN_VALUE.test(head[1]??"");
     if(!twoColumn&&(head.length<3||head.filter(Boolean).length<3))continue;
     if(head.slice(1).some(cell=>cell&&valueLike(cell)))continue;
+    if(detailRow(lines,i,head))continue;
+    // A row of bare figures under a line as wide ("2 | 2,400 | 900" in a table of years) is a row, never a heading.
+    const wide=(at:number)=>(lines[at]?.rawCells??lines[at]?.cells??[]).length;
+    if(wide(i-1)===head.length&&head.slice(1).filter(Boolean).every(cell=>/^[\d,.\s-]+$/.test(cell))&&head.slice(1).some(cell=>/\d,\d{3}|\.\d/.test(cell)))continue;
     let j=i+1;
     while(j<lines.length){
+      if(lines[j].section){j++;continue;}
       const cells=lines[j].rawCells??lines[j].cells;
       if(cells.length<2||cells.length>head.length)break;
       if(cells.filter(Boolean).length<2)break;
@@ -596,7 +689,7 @@ function findTables(lines:PageLine[]):TableShape[]{
       j++;
     }
     if(j-i<2)continue;
-    const body=lines.slice(i+1,j).map(line=>line.rawCells??line.cells);
+    const body=lines.slice(i+1,j).filter(line=>!line.section).map(line=>line.rawCells??line.cells);
     // A table prints a value on most (over half) of its rows. Prose laid out in columns
     // beside a small table ("Monthly payouts | Year that new | Fixed monthly
     // payout" over wrapped sentences, then "2026 | $689") is not one: it is
@@ -634,7 +727,11 @@ const BARE_AMOUNT_LABEL=new RegExp(String.raw`^${CURRENCY_MARKER}\s?[\d,]+(?:\.\
 function tableRows(lines:PageLine[],table:TableShape):BenefitRow[]{
   const rows:BenefitRow[]=[];
   for(let index=table.from+1;index<table.to;index++){
+    if(lines[index].section)continue;
     const cells=lines[index].rawCells??lines[index].cells;
+    // The heading printed again after a page break is not a row ("Benefit: Sum assured").
+    const plain=(row:string[])=>row.map(cell=>cell.replace(/\(?\bcont(?:inued|'d|d)?\b\.?\)?/i,"").replace(/\s+/g," ").trim().toLowerCase()).join("|");
+    if(plain(cells)===plain(table.header))continue;
     let labelCol=table.labelCol;
     const namesColumn=(col:number)=>LABEL_HEADING.test((table.header[col]??"").replace(/\s+/g," ").trim());
     // The row's own name, when the label column does not hold it: its first worded cell after the label cell (or, with
@@ -659,6 +756,7 @@ function tableRows(lines:PageLine[],table:TableShape):BenefitRow[]{
     if(PAYMENT_LABEL.test(label)||(PREMIUM_LABEL.test(label)&&!PREMIUM_BENEFIT.test(label)))continue;
     if(NOT_A_BENEFIT_LABEL.some(pattern=>pattern.test(label)))continue;
     for(const col of moved?[table.labelCol,...table.valueCols]:table.valueCols){
+      if(MOVED_COLUMN.test((table.header[col]??"").replace(/\s+/g," ").trim()))continue;
       if(col===labelCol)continue;
       const value=(cells[col]??"").replace(/\s+/g," ").trim();
       if(premiumChargedColumn(table.header,col)&&PREMIUM_FIGURE.test(value))continue;
@@ -678,7 +776,7 @@ function tableRows(lines:PageLine[],table:TableShape):BenefitRow[]{
  * column of what was paid, how, or under which receipt ("Due date | Amount | Method", "Payment date | Amount paid |
  * Receipt no.", "Year | Premium paid | Cash value"). Its rows are never benefits: "01/01/2027: S$140.00" was read as
  * one, and so was "2027: US$1,200" under "Premium paid". A table of benefits keeps every row, a premium waiver included. */
-const PAYMENT_DATE_HEADING=/^(?:(?:due|payment|transaction|billing|debit|deduction|collection)\s+dates?|dates?\s+(?:paid|due|of\s+payment|of\s+deduction)|paid\s+on|next\s+(?:payment|premium)\s+(?:date|due))$/i;
+const PAYMENT_DATE_HEADING=/^(?:due(?:\s+on)?|(?:due|payment|transaction|billing|debit|deduction|collection)\s+dates?|dates?\s+(?:paid|due|of\s+payment|of\s+deduction)|paid\s+on|next\s+(?:payment|premium)\s+(?:date|due))$/i;
 // Only words that can only be the household's own payment: "amount payable", "amount due" and "paid by" are what an
 // insurer pays as often, and so is "amount paid" ("No. | Item | Amount paid" over "1 | Death | S$100,000", Test engineer;
 // Critic 2 on #1402: a numbered schedule headed "No. | Benefit | Amount payable" lost every row).
@@ -695,10 +793,41 @@ const BARE_PREMIUM_HEADING=/^(?:(?:annual|yearly|monthly|quarterly|half[- ]yearl
 /** The heading printed over a list of the household's own payments ("Premium payment history", "Record of
  * contributions"). A heading that names a claim or a benefit is the insurer's payments, and is left alone. */
 const PAYMENTS_HEADING=/^(?:(?:your\s+)?(?:premiums?|contributions?|deductions?|billing|transactions?)(?:\s+(?:payments?|deductions?))?\s+(?:history|records?|statement|summary|details|schedule)|(?:history|records?|statement|summary|schedule)\s+of\s+(?:premiums?|contributions?|deductions?)(?:\s+(?:paid|payments?|deducted))?|(?:premiums?|contributions?)\s+(?:paid|received|deducted)(?:\s+to\s+date)?)\s*:?$/i;
+/** Money that has already moved is never what a policy pays: claims settled, loans, withdrawals, receipts, dated sums
+ * ("Claim date | Claim paid", "Loan date | Loan amount", "Date received | Receipt no | Amount"; Test engineer on #1436).
+ * Known by the headings alone; a heading row that also prints the cover's own amount ("Benefit | Annual limit | Amount
+ * claimed | Balance") stays a benefit table, without the columns of what was claimed. */
+const MOVED_COLUMN=/^(?:(?:total\s+)?(?:amounts?|sums?)\s+(?:claimed|reimbursed|settled|withdrawn|borrowed|repaid|received|used|utili[sz]ed)|claims?\s+(?:paid|settled|claimed)(?:\s+to\s+date)?|(?:paid|claimed|used)\s+to\s+date|(?:policy\s+)?loans?\s+(?:amounts?|balances?|outstanding)|outstanding\s+(?:loans?|balances?)(?:\s+balances?)?|claimed|used|utili[sz]ed|repayments?|withdrawals?(?:\s+amounts?)?)(?:\s+\([^)]{1,20}\))?$/i;
+const MOVED_FIRST=/^(?:(?:claims?|(?:policy\s+)?loans?|withdrawals?|repayments?|receipts?|refunds?)\s+(?:dates?|no\.?|numbers?|ref(?:erence)?(?:\s+no\.?)?|id)|dates?\s+(?:of\s+(?:the\s+)?(?:claim|loan|withdrawal|repayment|receipt|refund|treatment|visit|admission)|received|claimed|settled|withdrawn|borrowed|repaid)|(?:treatment|visit|admission|settlement|repayment)\s+dates?|(?:policy\s+)?loans?(?:\s+types?)?|types?\s+of\s+loan|withdrawals?|benefits?\s+claimed)$/i;
+const MOVED_AMOUNT=/^(?:(?:total|net|gross)\s+)?(?:amounts?|sums?)(?:\s+(?:paid|received))?(?:\s+\([^)]{1,20}\))?$/i;
+/** Columns that stand beside moved money and say nothing of a cover: when, which, how it was paid, what it cost. */
+const MOVED_DETAIL=/^(?:.*\bdates?|dates?\b.*|due(?:\s+on)?|(?:receipt|claim|loan|cheque|transaction|reference|ref)?\s*(?:no\.?|numbers?|ref(?:erence)?|id)|status|(?:payment\s+)?(?:method|mode)|paid\s+(?:to|by|on)|payee|remarks?|notes?|descriptions?|interest(?:\s+(?:rate|charged|accrued))?|balance|purpose|clinic|hospital|provider|claims?(?:\s+types?)?|treatments?|type)$/i;
+/** What a payment will be, not what one was ("Maximum amount paid", "What is paid", "Amount paid per day"). */
+const PROMISED=/\b(?:max(?:imum)?|limits?|up\s+to|we\s+(?:will\s+)?pay|(?:is|are|will\s+be)\s+paid|per\s+(?:day|visit|claim|night|week|month|year|event|accident)|payable|entitlement|insured|assured)\b/i;
+/** A line that names what the insurer pays out by date ("Cash back schedule", "Lump sums we pay"). */
+const NAMES_A_PAYOUT=/\b(?:cash\s*-?\s*backs?|guaranteed\s+(?:cash|payments?)|endowments?|lump\s+sums?|we\s+(?:will\s+)?pay|payments?\s+to\s+you|dividends?|allowances?|pensions?)\b/i;
+function movedMoney(header:string[],above:string[]=[]){
+  const cells=header.map(cell=>cell.replace(/\s+/g," ").trim()).filter(Boolean),first=cells[0]??"",others=cells.slice(1);
+  if(!others.length||header.some(cell=>/\d/.test(cell)||valueLike(cell))||PROMISED.test(first))return false;
+  // Every other column must be moved money or a detail of it, one of them money. Any column that may state the cover
+  // ("Benefit | Amount | Amount claimed", "Item | Entitlement | Amount used") keeps the table: the moved column alone is
+  // left out of its rows (Critic 2 on #1436).
+  const moved=(cell:string)=>MOVED_COLUMN.test(cell)&&!PROMISED.test(cell),amount=(cell:string)=>MOVED_AMOUNT.test(cell);
+  const firstMoved=MOVED_FIRST.test(first)||(/^claims?(?:\s+types?)?$/i.test(first)&&others.some(cell=>/\bpaid\b/i.test(cell)));
+  if(!others.every(cell=>moved(cell)||amount(cell)||MOVED_DETAIL.test(cell))||!others.some(cell=>moved(cell)||amount(cell)))return false;
+  // A bare "Amount" beside what was claimed may be the cover's own; "Amount paid" there is what was paid.
+  if(firstMoved)return true;
+  if(others.some(moved))return !others.some(cell=>amount(cell)&&!/\b(?:paid|received)\b/i.test(cell));
+  // "Date | Amount" alone may list payouts to come, which a line above it then says.
+  return /^dates?$/i.test(first)&&!above.some(line=>NAMES_A_BENEFIT.test(line)||NAMES_A_PAYOUT.test(line));
+}
+const linesAbove=(lines:PageLine[],at:number)=>[lines[at-1],lines[at-2]].map(line=>line&&line.cells.length<2?line.text:"");
+/** Rows named by a receipt or an invoice are money already paid or billed, whoever paid it. */
+const RECEIPT_HEADING=/^(?:official\s+)?(?:receipts?|invoices?)(?:\s+(?:no\.?|numbers?|ref(?:erence)?))?$/i;
 function paymentsTable(header:string[],headingAbove=""){
   const cells=header.map(cell=>cell.replace(/\s+/g," ").trim()).filter(Boolean);
   if(cells.some(cell=>NAMES_A_BENEFIT.test(cell)))return false;
-  if(PAYMENT_DATE_HEADING.test(cells[0]??""))return true;
+  if(PAYMENT_DATE_HEADING.test(cells[0]??"")||RECEIPT_HEADING.test(cells[0]??""))return true;
   if(!TIME_HEADING.test(cells[0]??""))return false;
   if(cells.slice(1).some(cell=>PAYMENT_COLUMN_HEADING.test(cell)||BARE_PREMIUM_HEADING.test(cell)||PAYMENT_DATE_HEADING.test(cell)))return true;
   const above=headingAbove.replace(/\s+/g," ").trim();
@@ -737,6 +866,7 @@ function premiumBreakdown(lines:PageLine[],heading:number):number[]{
   }
   return [];
 }
+const COVER_TERM_HEADING=/^(?:(?:cover(?:age)?|policy|benefit|premium|payment|entry|expiry|maturity|maximum|max\.?|start|end|commencement|effective|issue|renewal|insured)\s+)*(?:age|term|date|period|duration|expiry|maturity|expires|ceases|ends)(?:\s+(?:at|on)(?:\s+age)?)?(?:\s*\((?:years?|yrs?)\))?$/i;
 function premiumChargedColumn(header:string[],col:number){
   const clean=(cell:string)=>cell.replace(/\s+/g," ").trim();
   const cell=clean(header[col]??"");
@@ -746,7 +876,8 @@ function premiumChargedColumn(header:string[],col:number){
   const others=header.map(clean).filter((other,at)=>at!==col&&at!==0&&other&&!ROW_NUMBER_HEADING.test(other.replace(/\s+/g,""))&&!NOTES_HEADING.test(other)&&!LABEL_HEADING.test(other));
   // A column of what the household bears on a claim ("Excess", "Deductible") is no plan either: a motor or home schedule
   // prints "Section | Sum insured | Premium | Excess" (Test engineer on #1411).
-  return others.some(other=>STATES_COVER_AMOUNT.test(other))&&others.every(other=>STATES_COVER_AMOUNT.test(other)||PREMIUM_CHARGED_HEADING.test(other)||BEARS_ON_CLAIM.test(other));
+  // Nor is a column that says how long the cover lasts ("Benefit | Expiry age | Sum assured | Premium").
+  return others.some(other=>STATES_COVER_AMOUNT.test(other))&&others.every(other=>STATES_COVER_AMOUNT.test(other)||PREMIUM_CHARGED_HEADING.test(other)||BEARS_ON_CLAIM.test(other)||COVER_TERM_HEADING.test(other));
 }
 /** Under a premium heading a cell is the premium whenever it starts with an amount, whatever follows it ("S$420.00*",
  * "S$80.00 (incl. GST)", "$12.00 + GST", "35.00"; Critic 2 on #1411). It is the row's benefit only when it does not: a
@@ -769,22 +900,141 @@ function namedByTime(label:string){
  *  - a row is priced by its own label, by the same rule the chat's answer check uses (lib/documents/priced-label.ts):
  *    never a count, an age, a time, a rate or a code ("Hospital benefit days | 90", "Entry age | 65", "Plan code | 2041");
  *  - the heading's currency ends with its table: at a row of another width, and at a row with no figure that is not a
- *    worded value ("As charged"), which is the next table's heading ("Rider | Units"). */
+ *    worded value ("As charged"), which is the next table's heading ("Rider | Units").
+ * A page or a table's title may state the currency instead ("All amounts are in S$", lib/documents/said-currency.ts). Then
+ * no column says it is money, so a column is priced only when its heading does ("Sum assured", "Limit", "Plan A"). */
 const HEADING_CURRENCY=new RegExp(String.raw`\(\s*(?:in\s+)?(${CURRENCY_MARKER})\s*\)$`);
 const BARE_FIGURE=/^(?:\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.\d{1,2})?$/;
 const SCALES_FIGURES=/\b(?:thousands?|millions?|billions?|in\s+units\s+of|multiples\s+of)\b|['\u2019]\s?000|\b000s\b|\(\s*000\s*\)/i;
-function withColumnCurrency(lines:PageLine[]):PageLine[]{
+const COVER_CONDITION=/\s*\(?\b(?:(?:up\s+)?(?:to|until|till|before|after|from|below|under)\s+age\s+\d+|(?:up\s+to|max(?:imum)?(?:\s+of)?|for|within|after|first)\s+(?:the\s+first\s+)?\d+\s+(?:consecutive\s+)?(?:days?|nights?|weeks?|months?|years?|visits?)(?:\s+(?:of|from)\s+(?:the\s+)?(?:accident|injury|diagnosis|admission|discharge))?)\b\)?/gi;
+/** A sum paid each time ("Dental per visit | 50"). Below 10 it may be a count, and so may any small figure beside things
+ * that are counted ("Meals per day | 12", "Persons per night | 10"): a plural that is not a cost's own name. */
+const PAID_EACH=/\bper\s+(?:visit|consultation|day|night)\b/i;
+const COUNTED_EACH=/\b(?!(?:fees|expenses|charges|costs|bills|benefits|allowances)\b)(?:[a-z]+[^\Ws]s|people|children|men|women)\s+per\s/i;
+const CURRENCY_ALONE=new RegExp(String.raw`^\(?\s*(${CURRENCY_MARKER})\s*\)?$`);
+const FIGURE_THEN_CURRENCY=new RegExp(String.raw`^((?:\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.\d{1,2})?)\s?((?!\$)${CURRENCY_MARKER})(?=$|\s|[*,;(])`);
+/** Plan names that do not say "plan" ("Classic | Deluxe | Premier"), a closed list. */
+const TIER_NAME=/^(?:(?:basic|classic|standard|deluxe|premier|gold|silver|bronze|platinum|diamond|titanium|ruby|sapphire|emerald|pearl|plus|elite|essential|superior|executive|prestige|enhanced|lite|select|supreme|economy|advance|advantage|comprehensive|ultimate|value)(?:\s+plus)?(?:\s+plan)?)$/i;
+const pricedColumn=(cell:string)=>SAID_PLAN_COLUMN.test(cell)||TIER_NAME.test(cell)||(saidMoneyHead(cell)&&!SAID_NOT_MONEY_COLUMN.test(cell.replace(SAID_APPLIES," ")));
+const PREMIUM_COLUMN=/\b(?:premiums?|contributions?)\b/i;
+const isScaled=(lines:PageLine[],heading:number)=>[lines[heading].text,lines[heading-1]?.text??"",lines[heading-2]?.text??""].some(text=>SCALES_FIGURES.test(text.replace(/\d[\d,.]*\s*(?:thousand|million|billion)\b/gi," ")));
+/** A figure whole in its cell, with at most how often it is paid after it ("300 per day"). */
+const FIGURE_CELL=new RegExp(`${BARE_FIGURE.source.slice(0,-1)}(?:\\s*\\*+|\\s+per\\s[^\\d]*)?$`);
+/** Rows that print their currency apart from the figure, put together so each is read as if the two stood side by side:
+ *  - a code after the figure in its own cell ("100,000 SGD");
+ *  - a column of signs, known by its cells and not by its heading ("Currency", "Unit", none): every filled cell is one.
+ *    One headed column prices every money or plan column of its row; columns of signs with no heading, or several, each
+ *    belong to the figure beside them, before or after, whichever side fits every one of them, also in rows wider than
+ *    a heading that leaves no room for them.
+ * A sign put on the wrong figure is a wrong amount (Critic 2 on this change: an age, and a premium shown as the sum
+ * assured), so where the sides are not settled, or a sign's figure stands under a heading that is neither money, a plan
+ * nor a premium beside one, the table is left as printed. */
+function withRowCurrency(lines:PageLine[]):PageLine[]{
+  const out=lines.slice();
+  const clean=(cell:string|undefined)=>(cell??"").replace(/\s+/g," ").trim();
+  const rawOf=(at:number)=>lines[at].rawCells??lines[at].cells;
+  const signOf=(cell:string|undefined)=>CURRENCY_ALONE.exec(clean(cell))?.[1]??null;
+  const join=(sign:string,figure:string)=>(/[A-Za-z.]$/.test(sign)&&sign!=="RM"?`${sign} `:sign)+figure;
+  const put=(at:number,raw:string[])=>{out[at]={...lines[at],cells:raw.filter(cell=>cell.trim()),rawCells:raw};};
+  const prices=(label:string,figure:string)=>saidLabelPrices(clean(clean(label).replace(COVER_CONDITION," ")),[figure],2);
+  // Which way signs at these places read: +1 before their figures, -1 after, 0 when that is not settled.
+  const side=(signs:number[],fits:(at:number)=>boolean)=>{const before=signs.every(at=>fits(at+1)),after=signs.every(at=>at>1&&fits(at-1));return before===after?0:before?1:-1;};
+  for(let i=0;i<lines.length;i++){
+    const head=rawOf(i).map(clean);
+    if(head.length<2||head.slice(1).some(cell=>cell&&(valueLike(cell)||signOf(cell)))||!head.slice(1).some(Boolean))continue;
+    const body:number[]=[];
+    for(let j=i+1;j<lines.length;j++){
+      if(lines[j].section)continue;
+      const cells=rawOf(j);
+      if(cells.length<2||!cells.slice(1).some(cell=>/\d/.test(cell)||signOf(cell)||WORDED_VALUE.test(clean(cell))))break;
+      body.push(j);
+    }
+    if(!body.length)continue;
+    // Rows of one width are read together, so a row with an empty plan keeps the signs' places its neighbours show.
+    const named=head.filter(Boolean);
+    let heading:string[]|null=null;
+    if(!isScaled(lines,i))for(const width of new Set(body.map(at=>rawOf(at).length))){
+      if(width<head.length)continue;
+      const rows=body.filter(at=>rawOf(at).length===width);
+      const signs=Array.from({length:width},(_,col)=>col).filter(col=>{const filled=rows.map(at=>clean(rawOf(at)[col])).filter(Boolean);return col>0&&filled.length>0&&filled.every(cell=>signOf(cell));});
+      if(!signs.length)continue;
+      const kept=<T,>(raw:T[])=>raw.filter((_,col)=>!signs.includes(col));
+      // The headings of the columns that are left: as many as the headings printed, in their order (a page prints "Plan
+      // A" over the sign, over the figure or over both), or else the headings in the same places.
+      const names=width-signs.length===named.length?named:width===head.length?kept(head):null;
+      if(!names)continue;
+      const nameAt=(col:number)=>names[col-signs.filter(place=>place<col).length]??"";
+      const money=(col:number)=>!PREMIUM_COLUMN.test(nameAt(col))&&pricedColumn(nameAt(col));
+      const figures=Array.from({length:width},(_,col)=>col).filter(col=>col>0&&!signs.includes(col));
+      const anyMoney=figures.some(money);
+      // A premium's sign is put back beside it, so the premium is known for one, only where a sum assured stands with it.
+      const takes=(col:number)=>figures.includes(col)&&(money(col)||(anyMoney&&PREMIUM_COLUMN.test(nameAt(col))));
+      const headed=signs.length===1&&names!==named&&!!head[signs[0]];
+      const way=headed?0:side(signs,takes);
+      if(!anyMoney||!(headed||way))continue;
+      for(const at of rows){
+        const raw=rawOf(at).slice();
+        const mark=(sign:string|null,col:number)=>{const figure=clean(raw[col]);if(sign&&FIGURE_CELL.test(figure)&&(PREMIUM_COLUMN.test(nameAt(col))||prices(raw[0],figure)))raw[col]=join(sign,figure);};
+        if(headed){for(const col of figures)if(money(col))mark(signOf(raw[signs[0]]),col);}
+        else for(const col of signs)mark(signOf(raw[col]),col+way);
+        put(at,kept(raw));
+      }
+      heading??=names;
+    }
+    if(heading)out[i]={...lines[i],cells:heading.filter(Boolean),rawCells:heading};
+    i=body[body.length-1];
+  }
+  // A code after its figure, in the same cell. Under "Benefit | Premium" every figure is what the household pays: it is
+  // not made an amount here. "4 RM" may be four rooms.
+  let premiums=false;
+  for(let i=0;i<lines.length;i++){
+    const raw=(out[i].rawCells??out[i].cells).slice();
+    if(raw.length<2)continue;
+    if(!raw.some(cell=>/\d/.test(cell)))premiums=raw.length===2&&PREMIUM_COLUMN.test(raw[1]);
+    if(premiums)continue;
+    let changed=false;
+    for(let col=1;col<raw.length;col++){
+      const cell=clean(raw[col]),after=FIGURE_THEN_CURRENCY.exec(cell);
+      if(!after||(after[2]==="RM"&&/^\d{1,2}$/.test(after[1])))continue;
+      raw[col]=join(after[2],after[1])+cell.slice(after[0].length);changed=true;
+    }
+    if(changed)out[i]={...out[i],cells:raw.filter(cell=>cell.trim()),rawCells:raw};
+  }
+  return out;
+}
+/** A number to call is no amount ("Telephone | 62221234": seven digits or more, no thousands comma); a cover for the
+ * device keeps its own ("Mobile | 800"). */
+const CONTACT_LABEL=/^(?:(?:office|home|emergency|24-?hour|customer\s+service|contact|claims?)\s+)*(?:tele)?(?:phone|fax|facsimile|mobile|contact|whatsapp|hotline)(?:\s+(?:no|number|line))?\.?\s*:?$/i;
+/** A small bare figure beside what the household bears may be a percentage ("Co-payment per visit | 10"). */
+const COPAY_LABEL=/\bco-?\s?pay(?:ment)?s?\b/i;
+function withColumnCurrency(printed:PageLine[]):PageLine[]{
+  const lines=markSections(withRowCurrency(markSections(printed)));
   const out=lines.slice();
   const clean=(cell:string)=>cell.replace(/\s+/g," ").trim();
+  const said=saidCurrencyOf(printed);
   for(let i=0;i<lines.length;i++){
     const head=lines[i].rawCells??lines[i].cells;
     if(head.length<2||head.slice(1).some(cell=>cell&&valueLike(cell)))continue;
-    const marks=head.map((cell,col)=>col&&!/\b(?:premiums?|contributions?)\b/i.test(cell)?HEADING_CURRENCY.exec(clean(cell))?.[1]??null:null);
+    const cost=(cell:string)=>PREMIUM_COLUMN.test(cell);
+    let marks=head.map((cell,col)=>col&&!cost(cell)?HEADING_CURRENCY.exec(clean(cell))?.[1]??null:null);
+    // The signs on a line of their own under the headings ("Benefit | Classic | Deluxe" / " | S$ | S$"): the two lines are
+    // one heading, so it is moved down over them.
+    const under=lines[i+1]?.rawCells??lines[i+1]?.cells??[];
+    if(!marks.some(Boolean)&&under.length===head.length&&under.some(cell=>cell.trim())&&!clean(under[0])&&under.every(cell=>!cell.trim()||CURRENCY_ALONE.test(clean(cell)))){
+      marks=head.map((cell,col)=>col&&!cost(cell)?CURRENCY_ALONE.exec(clean(under[col]))?.[1]??null:null);
+      if(marks.some(Boolean)){out[i]={...lines[i],cells:[],rawCells:[]};out[i+1]={...lines[i],cells:head.filter(cell=>cell.trim()),rawCells:head};i++;}
+    }
+    if(!marks.some(Boolean)){
+      // The first column's heading may state it for the table ("Benefits (S$) | Classic | Deluxe").
+      const sign=(/\b(?:premiums?|contributions?|fees?|charges?)\b/i.test(head[0])?null:HEADING_CURRENCY.exec(clean(head[0]))?.[1])??said(i);
+      if(sign)marks=head.map((cell,col)=>col&&!cost(cell)&&pricedColumn(clean(cell))?sign:null);
+    }
     if(!marks.some(Boolean))continue;
-    const scaled=[lines[i].text,lines[i-1]?.text??"",lines[i-2]?.text??""].some(text=>SCALES_FIGURES.test(text));
+    const scaled=isScaled(lines,i);
     const plans=marks.filter(Boolean).length;
     let j=i+1;
     for(;j<lines.length;j++){
+      if(lines[j].section)continue;
       const cells=lines[j].rawCells??lines[j].cells;
       if(cells.length!==head.length)break;
       const values=cells.slice(1).map(clean);
@@ -794,9 +1044,15 @@ function withColumnCurrency(lines:PageLine[]):PageLine[]{
       // The label rule as the chat applies it under plan columns (a column that prints its currency is as plain as a
       // plan), and a figure under 100 only beside a label headed by a cost's own name ("Daily cash | 80"): a small bare
       // figure is as often a count or a scale ("Children benefit | 2").
-      const label=clean(cells[0]);
-      if(!bare.length||!saidLabelPrices(label,bare,Math.max(plans,2)))continue;
-      if(bare.some(cell=>Number(cell.replace(/,/g,""))<100)&&!SAID_COST_HEAD.test(saidHead(label)))continue;
+      // A condition on the cover that prints its own number says nothing about what the figure counts ("TPD to age 65",
+      // "Hospital cash (max 90 days)"), so the label is judged without it: "Entry age" and "Cover to age" keep theirs.
+      // A figure that repeats the condition's number is the condition, not an amount ("Daily cash up to 90 days | 90").
+      const conditions=clean(cells[0]).match(COVER_CONDITION)?.flatMap(said=>said.match(/\d+/g)??[]).map(Number)??[];
+      if(bare.some(cell=>conditions.includes(Number(cell.replace(/,/g,"")))))continue;
+      const label=clean(cells[0]).replace(COVER_CONDITION," ").replace(/\s+/g," ").trim();
+      if(!bare.length||!/\p{L}{2}/u.test(label)||(CONTACT_LABEL.test(label)&&bare.some(cell=>/^\s*\d{7,}\s*$/.test(cell)))||!saidLabelPrices(label,bare,Math.max(plans,2)))continue;
+      const least=Math.min(...bare.map(cell=>Number(cell.replace(/,/g,""))));
+      if(least<100&&!SAID_COST_HEAD.test(saidHead(label))&&!(least>=10&&PAID_EACH.test(label)&&!COUNTED_EACH.test(label)&&!COPAY_LABEL.test(label)))continue;
       const read=cells.map((cell,col)=>marks[col]&&BARE_FIGURE.test(cell.trim())?marks[col]+cell.trim():cell);
       out[j]={...lines[j],cells:read.filter(cell=>cell.trim()),rawCells:read};
     }
@@ -826,7 +1082,7 @@ export function benefitRows(printed:PageLine[]):BenefitRow[]{
     // Round 7 (port): in a two-column schedule a row that says the cover is not there ("Outpatient: Not included
     // in this plan") is a line about what is excluded, not a benefit.
     const twoColumn=table.header.length===2;
-    if(!underExcludedHeading(table.from)&&!paymentsTable(table.header,lines[table.from-1]?.text??""))rows.push(...tableRows(lines,table).filter(row=>!(twoColumn&&/^(?:not (?:included|covered|applicable|available)|excluded|nil|none)\b/i.test(row.value.trim()))));
+    if(!underExcludedHeading(table.from)&&!paymentsTable(table.header,lines[table.from-1]?.text??"")&&!movedMoney(table.header,linesAbove(lines,table.from)))rows.push(...tableRows(lines,table).filter(row=>!(twoColumn&&/^(?:not (?:included|covered|applicable|available)|excluded|nil|none)\b/i.test(row.value.trim()))));
   }
   let stem:string|null=null,suppressed=false;
   // A two-column table states "Head" once and leaves the rows beneath it to
@@ -841,9 +1097,10 @@ export function benefitRows(printed:PageLine[]):BenefitRow[]{
   // benefits ("Month | Amount deducted" over "January 2027 | S$140.00"). The list ends at the first row that is named.
   // The same for a two-column list of what each benefit costs ("Benefit | Annual premium"): every row under it is a
   // premium, until the next heading. A line that only finishes a wrapped name ("(per policy year)") ends nothing.
-  let underPayments=false,underPremiums=false;
+  // Under a heading of money that has moved every row is one, whatever names it, until the next heading.
+  let underPayments=false,underPremiums=false,underMoved=false;
   for(const [index,line] of lines.entries()){
-    if(inTable.has(index)){underPayments=false;underPremiums=false;continue;}
+    if(inTable.has(index)){underPayments=false;underPremiums=false;underMoved=false;continue;}
     if(consumedLines.has(index))continue;
     const whole=line.text.replace(/\s+/g," ").trim();
     if(NOT_A_BENEFIT_TABLE.test(whole))suppressed=true;
@@ -852,6 +1109,11 @@ export function benefitRows(printed:PageLine[]):BenefitRow[]{
     else if(suppressed&&(NEW_TABLE.test(whole)||(startsBenefitSchedule(line)&&!firstValueRowIsBand(lines,index))))suppressed=false;
     if(suppressed)continue;
     const valueIndex=line.cells.findIndex(isValueCell);
+    if(line.cells.length<2){if(!/^[\p{Ll}(]/u.test(whole))underMoved=false;}
+    else if(movedMoney(line.cells,linesAbove(lines,index)))underMoved=true;
+    // Any other row with no figure and no worded value heads something new.
+    else if(underMoved&&!line.cells.some(cell=>/\d/.test(cell)||valueLike(cell)))underMoved=false;
+    if(underMoved&&valueIndex>=0)continue;
     if(valueIndex<0){
       underPayments=line.cells.length>=2&&paymentsTable(line.cells,lines[index-1]?.text??"");
       // Inside the list, a row whose cell is not read as an amount ("Rider D | 35.00", "Maturity | Refund of all
@@ -920,7 +1182,7 @@ export function benefitRows(printed:PageLine[]):BenefitRow[]{
  * terms they are, typed by their label, so "what is dad's deductible?" can
  * be answered from the page that prints it. */
 export function costSharingRowsFromText(text:string):BenefitRow[]{
-  const lines=linesFromStoredText(text);
+  const lines=withColumnCurrency(linesFromStoredText(text));
   const inTable=new Set<number>();
   for(const table of findTables(lines))for(let i=table.from;i<table.to;i++)inTable.add(i);
   const rows:BenefitRow[]=[];

@@ -2,7 +2,7 @@
  * over "Death | 100,000" gave no benefit at all: a figure with no currency of its own was never read as an amount.
  * Made-up documents, any insurer and currency. [scripted] */
 import assert from "node:assert/strict";
-import { benefitRowsFromText } from "../../lib/documents/layout";
+import { benefitRowsFromText, costSharingRowsFromText } from "../../lib/documents/layout";
 
 let passed = 0, failed = 0;
 function test(name: string, run: () => void) {
@@ -76,6 +76,34 @@ test("H12 a table that says its figures are scaled, in its heading or just above
 test("H13 a premium or contribution column gets no currency, alone or beside the sum assured", () => {
   assert.deepEqual(rows(["Benefit\tPremium (S$)", "Death\t420.00", "Critical illness\t310.00"]), []);
   assert.deepEqual(rows(["Benefit\tContribution (RM)\tSum covered (RM)", "Death\t420.00\t100,000"]), ["Death|RM100,000|Sum covered (RM)"]);
+});
+
+test("H14 a condition with its own number in the row's name does not hide the row's amount", () => {
+  assert.deepEqual(rows(["Benefit\tSum assured (S$)", "TPD to age 65\t100,000", "Hospital cash (max 90 days)\t150", "Room and board (up to 120 days)\t300", "Death within 30 days of accident\t20,000", "Weekly income for 104 weeks\t1,000"]),
+    ["TPD to age 65|S$100,000|", "Hospital cash (max 90 days)|S$150|", "Room and board (up to 120 days)|S$300|", "Death within 30 days of accident|S$20,000|", "Weekly income for 104 weeks|S$1,000|"]);
+});
+test("H15 a sum paid each visit is read; a figure that counts something is not, however large", () => {
+  assert.deepEqual(rows(["Benefit\tLimit (£)", "Dental per visit\t50", "Outpatient per visit\t35", "Meals per day\t3", "Visits per year\t20", "Hours per day\t12"]), ["Dental per visit|£50|", "Outpatient per visit|£35|"]);
+  assert.deepEqual(rows(["Benefit\tSum assured (RM)", "Number of units\t1,000", "Maximum mileage\t12,000", "Policy number\t70,033", "Reward points\t5,000", "Days covered\t1,095", "Cover to age\t99", "Entry age\t65",
+    "Waiting period after 30 days\t120", "Stay up to 90 days\t120", "Cover for 12 months\t365"]), []);
+});
+test("H16 a deductible under a currency heading is kept as the schedule's term, in that currency", () => {
+  const terms = costSharingRowsFromText(["Benefit\tAmount (S$)", "Surgery\t20,000", "Annual deductible\t3,500", "Deductible (days)\t90"].join("\n")).map((r) => `${r.label}|${r.value}|${r.line.replace("\t", " ")}`);
+  assert.deepEqual(terms, ["Annual deductible|S$3,500|Annual deductible 3,500"]);
+});
+test("H17 a figure that repeats the condition's own number is not an amount, beside rows that are", () => {
+  assert.deepEqual(rows(["Benefit\tSum assured (S$)", "Income benefit to age 65\t65", "Daily cash up to 90 days\t90", "Hospital cash (max 365 days)\t365", "Disability benefit after 180 days\t180",
+    "Outpatient cover up to 104 weeks\t104", "Renewable to age 100\t100", "Hospital cash (max 90 days)\t150", "Dental per visit\t50"]), ["Hospital cash (max 90 days)|S$150|", "Dental per visit|S$50|"]);
+});
+test("H18 things counted per day or per visit are not amounts; a cost charged each time is", () => {
+  assert.deepEqual(rows(["Benefit\tLimit (S$)", "Meals per day\t12", "Persons per night\t10", "People per night\t10", "Beds per night\t20", "Guests per night\t10", "Patients per day\t40", "Calls per day\t24",
+    "Dental per visit\t50", "Physiotherapy per visit\t60", "Consultation fees per visit\t45", "Dental expenses per visit\t70"]),
+    ["Dental per visit|S$50|", "Physiotherapy per visit|S$60|", "Consultation fees per visit|S$45|", "Dental expenses per visit|S$70|"]);
+});
+test("H19 a contact number, and a small co-payment that may be a percentage, get no currency", () => {
+  assert.deepEqual(rows(["Benefit\tAmount (S$)", "Telephone\t62221234", "Fax No.\t62221235", "Emergency hotline\t62221236", "Mobile phone loss\t500", "Phone replacement\t1,000", "Mobile\t800", "Phone\t1,000", "Dental per visit\t50"]),
+    ["Mobile phone loss|S$500|", "Phone replacement|S$1,000|", "Mobile|S$800|", "Phone|S$1,000|", "Dental per visit|S$50|"]);
+  assert.deepEqual(costSharingRowsFromText(["Benefit\tAmount (S$)", "Surgery\t20,000", "Co-payment per visit\t10"].join("\n")), []);
 });
 
 console.log(`column currency: ${passed} passed, ${failed} failed`);

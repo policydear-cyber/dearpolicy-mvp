@@ -68,6 +68,7 @@ export async function GET(request: NextRequest) {
     await ensurePolicyMemberTierSchema();
     // A name the household said is not in its family stays hidden while nobody is linked to it.
     const notDismissed = await notDismissedCondition("pd");
+    const hasReadingCache = await readingCacheReady(); // before the transaction: it asks the pool
     const policies = await createUserSupabaseClient(ctx.userId, async (client) => {
       const params: unknown[] = [ctx.householdId];
       let memberClause = "";
@@ -79,7 +80,7 @@ export async function GET(request: NextRequest) {
       // false where this database has no benefit readings.
       const readings = await client.query<{ ok: boolean }>("SELECT to_regclass('public.benefit_readings') IS NOT NULL AS ok");
       const readingPolicy = readings.rows[0]?.ok ? READING_POLICY_SQL : "false";
-      const uploadChoice = await readingCacheReady() ? `p.reading_cache->'${CHOSEN_KEY}'->>'member'` : "NULL";
+      const uploadChoice = hasReadingCache ? `p.reading_cache->'${CHOSEN_KEY}'->>'member'` : "NULL";
       const result = await client.query<PolicyRow>(
         `SELECT p.id,p.family_member_id,p.insurer,p.product_name,p.policy_number,p.group_policy_number,p.policy_type,p.document_role,
          p.personal_coverage_confirmed,p.document_authority,p.document_authority_label,p.needs_review,
