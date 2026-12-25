@@ -62,13 +62,29 @@ export function premiumLetterOf(pages: { page: number; text: string }[]): Premiu
   return found.size === 1 ? [...found.values()][0] : null;
 }
 
+const D1 = DATE.replace("<date>", "<from>"), D2 = DATE.replace("<date>", "<until>");
+const ASKED = String.raw`(?:(?:as\s+you\s+(?:asked|requested)|at\s+your\s+request|as\s+agreed|as\s+requested),?\s+)?`;
+/** The household need not pay for a stated time, as a fact: "As you asked, your premiums are paused from 01/11/2026 to 30/04/2027." */
+const PAUSED = [
+  String.raw`${ASKED}(?:your|the)\s+premiums?(?:\s+payments?)?(?:\s+(?:for|of|on)\s+(?:this|your|the)\s+(?:policy|plan))?\s+(?:is|are|will\s+be|has\s+been|have\s+been)\s+(?:paused|suspended|on\s+hold)\s+from\s+${D1}\s+(?:to|until|till)\s+${D2}`,
+  String.raw`${ASKED}(?:we\s+have\s+(?:approved|granted|agreed\s+to)\s+(?:your|a)|your)\s+premium\s+holiday\s+(?:is\s+|runs\s+|will\s+run\s+)?from\s+${D1}\s+(?:to|until|till)\s+${D2}`,
+].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
+
+/** The one pause in premiums a letter states, with its two days, or null. Pure. */
+export function premiumPauseOf(pages: { page: number; text: string }[]): { sentence: string; until: number } | null {
+  const said = sentencesOf(pages.map((p) => p.text).join("\n\n")).filter((s) => !isCourtesy(s));
+  if (said.some((s) => A_CHOICE.test(s) || LIMITS_IT.test(s)) || (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 5).some((l) => PART_HEADING.test(l))) return null;
+  const found = said.flatMap((sentence) => PAUSED.flatMap((re) => { const g = re.exec(sentence)?.groups, from = dayOf(g?.from), until = dayOf(g?.until); return from != null && until != null && until > from ? [{ sentence, until }] : []; }));
+  return new Set(found.map((f) => f.sentence.toLowerCase())).size === 1 ? found[0] : null;
+}
+
 type Item = { id: string; product_name?: string | null; policy_number?: string | null; insurer?: string | null; currency: string; amount: number; total: number; document_start?: string | null; period_start?: string | null; premiumLetter?: string };
 type Holder = { id: string; display_name: string; premiums: { items: Item[]; upcoming?: Pick<Item, "policy_number" | "product_name" | "total" | "period_start" | "document_start">[] } };
 
 /** Each counted premium with what a letter about that policy says of its new premium. Of several letters the latest printed
  * stands, and one that takes it back or ends the policy clears it. Not said where the row already has that figure or comes from a paper starting on or after that day, or where two
  * people each count a premium of that number: whose it is is not known. */
-export async function withPremiumLetters<P extends Holder>(accountId: string, people: P[]): Promise<P[]> {
+export async function withPremiumLetters<P extends Holder>(accountId: string, people: P[], today: number): Promise<P[]> {
   const holds = (i: Item, d: { policy_number: string | null; product_name: string | null; insurer: string | null }, all: Item[]) => {
     const number = normalizedIdentifier(d.policy_number), own = normalizedIdentifier(i.policy_number);
     if (!maybeSameInsurer(i.insurer, d.insurer)) return false;
@@ -76,24 +92,27 @@ export async function withPremiumLetters<P extends Holder>(accountId: string, pe
   };
   return Promise.all(people.map(async (person) => {
     if (!person.premiums.items.length) return person;
-    const items = person.premiums.items, said = new Map<string, string>();
+    const items = person.premiums.items, said = new Map<string, { line: string; pause: string }>();
     const letters = (await noticesAbout(accountId, person.id, ["insurer_letter", "other"], "premium|increase|cancel|terminat|surrender|laps|matur|withdraw"))
-      .filter((d) => !printsAnotherInsured(d.pages, person.display_name)).map((d) => ({ d, change: premiumLetterOf(d.pages) })).filter((x) => x.change || doubtsEarlier(x.d.pages));
+      .filter((d) => !printsAnotherInsured(d.pages, person.display_name)).map((d) => ({ d, change: premiumLetterOf(d.pages), pause: premiumPauseOf(d.pages) })).filter((x) => x.change || x.pause || doubtsEarlier(x.d.pages));
     // Oldest first, so the latest one's words are left. One with no day counts as the oldest where it gives a new premium,
     // and as the latest where it puts one in doubt.
-    const order = (x: (typeof letters)[number]) => x.d.day ?? (x.change ? -1 : Infinity);
-    for (const { d, change } of letters.sort((a, b) => (order(a) === order(b) ? 0 : order(a) - order(b)))) {
+    const order = (x: (typeof letters)[number]) => x.d.day ?? (x.change || x.pause ? -1 : Infinity);
+    for (const { d, change, pause } of letters.sort((a, b) => (order(a) === order(b) ? 0 : order(a) - order(b)))) {
       // A later letter about this policy that speaks of its premium or its end, and gives no new premium that can be read,
       // leaves the earlier letter's words out of date (Critic on #1499).
       const own = items.filter((i) => holds(i, d, items));
       // The plan and its rider under one number: which one the letter means is not known.
       if (own.length !== 1 || people.some((o) => o.id !== person.id && o.premiums.items.some((i) => holds(i, d, o.premiums.items)))) continue;
-      const item = own[0];
+      const item = own[0], before = said.get(item.id);
       const start = Math.max(...[item.document_start, item.period_start].map((x) => dayOf(x?.slice(0, 10)) ?? -1));
       const known = !change || start >= change.from || Math.abs(item.total - change.amount) < 0.005 || person.premiums.upcoming?.some((u) => replacesCounted({ ...u, currency: item.currency }, [item]) && Math.abs(u.total - change.amount) < 0.005);
-      said.set(item.id, known ? "" : `The insurer’s letter${d.day == null ? "" : ` of ${dayText(d.day)}`} says: “${change.sentence}”`);
+      const says = (sentence: string) => `The insurer’s letter${d.day == null ? "" : ` of ${dayText(d.day)}`} says: “${sentence}”`;
+      // A pause that has ended is over; a pause and a new premium each leave the other's words standing.
+      const line = change ? (known ? "" : says(change.sentence)) : pause ? before?.line ?? "" : "", paused = pause ? (pause.until < today ? "" : says(pause.sentence)) : change ? before?.pause ?? "" : "";
+      said.set(item.id, { line, pause: paused });
     }
-    const line = (i: Item) => said.get(i.id);
+    const line = (i: Item) => [said.get(i.id)?.pause, said.get(i.id)?.line].filter(Boolean).join(" ");
     return items.some(line) ? { ...person, premiums: { ...person.premiums, items: items.map((i) => (line(i) ? { ...i, premiumLetter: line(i) } : i)) } } : person;
   }));
 }

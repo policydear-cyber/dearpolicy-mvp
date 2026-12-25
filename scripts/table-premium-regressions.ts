@@ -677,6 +677,8 @@ test("a certificate that plainly prints the employer pays the premium: said so, 
   // Whose limit it is never counts as a payer (TE2 #1006 round 2).
   assert.equal(employerPaysPremium("Group Hospital and Surgical\nHospital: up to S$20,000 a year for Ana Reed (employee).\nHospital: up to S$20,000 a year for Ben Reed (spouse).\nHospital: up to S$20,000 a year for Cal Reed (child).\nOutpatient: limit S$500 a year for each insured member.\nDental: maximum S$300 per year per family member.\nThe premium is paid by the employer."), true);
   // A line with no limit word may be a price (Critic #1006): it keeps the upload ask.
+  for (const line of ["Group hospital plan: up to S$80,000 each year", "Hospital and surgical plan: limit S$20,000 a year", "Group dental plan: up to £500 per year"]) assert.equal(employerPaysPremium(`Group term life: S$150,000\n${line}\nPremium: paid by your employer`), true, line);
+  for (const line of ["Hospital top-up plan: up to S$80,000 each year", "Hospital plan B: up to S$80,000 each year", "Group hospital plan: S$20 a month", "Dental plan: up to S$500 a year at S$8 a month"]) assert.equal(employerPaysPremium(`Group term life: S$150,000\n${line}\nPremium: paid by your employer`), false, line);
   for (const no of ["Premium is paid by the employer.\nHospital: up to S$20,000 a year\nPremium: S$45 a month deducted from salary",
     "Premium is paid by the employer.\nHospital: up to S$20,000 a year\nSpouse cover: S$20 a month", "Premium is paid by the employer.\nBenefit plan B: S$30 per month",
     "Premium is paid by the employer.\nS$30 a month", "Premium is paid by the employer.\nOutpatient: S$500 per year",
