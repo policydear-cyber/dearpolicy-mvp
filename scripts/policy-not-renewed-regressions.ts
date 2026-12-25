@@ -383,6 +383,28 @@ async function main() {
       const s = await summarisePremiums(A, who, undefined, {});
       assert.ok(!s.items.some((i) => i.product_name === "Bluewater Term Life"), JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
       assert.match(JSON.stringify(s), /Bluewater Term Life[^"]*the insurer's notice says it lapsed/, JSON.stringify(s));
+      // John is insured on the same policy; its premium is filed under Jane. Before the notice his note said it is counted
+      // in Jane's total; now her total leaves it out, so his says why, never "counted in Jane Doe's total" (TE2 on #1363).
+      await pool.query(`INSERT INTO policy_members(policy_id,family_member_id,account_id) VALUES($1,$2,$3)`, [life, john, A]);
+      try {
+        const him = { id: john, display_name: "John Doe", preferred_name: null, relationship: "spouse" };
+        for (const memo of [undefined, {}]) {
+          const js = await summarisePremiums(A, him, undefined, memo);
+          assert.ok(!(js.countedElsewhere ?? []).some((c) => c.name === "Bluewater Term Life"), JSON.stringify(js.countedElsewhere));
+          assert.doesNotMatch(JSON.stringify(js), /counted in Jane Doe/, JSON.stringify(js));
+          assert.match(JSON.stringify(js), /Bluewater Term Life[^"]*the insurer's notice says it lapsed/, JSON.stringify(js));
+          assert.ok(!js.missing.includes("Bluewater Term Life"), "not asked for as a missing premium either");
+        }
+        // The match is by the filed premium's own documents and the policy's own, never by a reference paper two
+        // policies may share: another policy of Jane's that ended must not end this one (Critic on PR 1385).
+        const source = (await import("node:fs")).readFileSync("lib/policies/premium-summary.ts", "utf8");
+        assert.ok(source.includes("elsewhere(c.name, e.owner, e.member_id, [e.doc_id, e.policy_id_text, e.source_id, ...c.documents.map((d) => d.id)]); }"));
+        // Control: with the notice set aside, his note says where it is counted, as before.
+        await pool.query(`UPDATE policy_pages SET text=replace(text,'Your policy lapsed on 15 August 2026 because the premium was not paid.','Thank you for your payment.') WHERE policy_id=$1`, [notice]);
+        const before = await summarisePremiums(A, him, undefined, {});
+        assert.ok((before.countedElsewhere ?? []).some((c) => c.name === "Bluewater Term Life" && c.owner === "Jane Doe"), JSON.stringify(before));
+        await pool.query(`UPDATE policy_pages SET text=replace(text,'Thank you for your payment.','Your policy lapsed on 15 August 2026 because the premium was not paid.') WHERE policy_id=$1`, [notice]);
+      } finally { await pool.query(`DELETE FROM policy_members WHERE policy_id=$1 AND family_member_id=$2`, [life, john]); }
       // Anything of the policy dated after the lapse keeps it in force, however the way back was worded: a payment made
       // after it, or a schedule that starts after it (Critic on #1363). The notice's Home line is not this test's subject.
       const state = async () => byName((await dates(A, jane)).policies, "Bluewater Term Life")?.state;
@@ -413,6 +435,47 @@ async function main() {
     } finally {
       await pool.query(`DELETE FROM premium_records WHERE id=$1`, [(rec.rows[0] as { id: string }).id]);
       await drop(notice); await drop(back);
+    }
+  });
+  await test("E2d the insurer's letter saying a policy matured on a past date ends a policy whose schedule prints no end date; never one with a date still to come, a future maturity or no date (TE2 on #1363)", async () => {
+    asUser(ownerA);
+    const letter = id("f9900000", 95);
+    const text = (sentence: string) => `Bluewater General\nPolicy Number: BW-2002\nDear Jane Doe,\n${sentence}`;
+    await pool.query(`INSERT INTO policies(id,account_id,family_member_id,policy_number,insurer,processing_status,original_filename,storage_key,file_hash,quarantine_status,document_role)
+      VALUES($1,$2,$3,'BW-2002','Bluewater General','ready','Letter.pdf','k',$4,'scan_clean','insurer_letter')`, [letter, A, jane, "sha256:" + letter]);
+    await pool.query(`INSERT INTO policy_members(policy_id,family_member_id,account_id) VALUES($1,$2,$3)`, [letter, jane, A]);
+    await pool.query(`INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)`, [A, letter, text("Your policy matured on 01/12/2026.")]);
+    const rec = await pool.query(`INSERT INTO premium_records(account_id,policy_id,family_member_id,insurer,product_name,policy_number,amount,currency,frequency,period_start)
+      VALUES($1,$2,$3,'Bluewater General','Bluewater Term Life','BW-2002',980,'SGD','annual','2025-06-30') RETURNING id`, [A, life, jane]);
+    const state = async () => byName((await dates(A, jane)).policies, "Bluewater Term Life") as unknown as { state: string; endedPrinted?: { sentences: string[]; matured: boolean; maturedOn?: string } };
+    const say = (sentence: string) => pool.query(`UPDATE policy_pages SET text=$2 WHERE policy_id=$1`, [letter, text(sentence)]);
+    try {
+      // Its schedule prints an end date still to come: the two papers disagree, nothing is ended.
+      assert.equal((await state()).state, "until");
+      await pool.query(`UPDATE policies SET renewal_or_expiry_date=NULL WHERE id=$1`, [life]);
+      const after = await state();
+      assert.equal(after.state, "ended", JSON.stringify(after));
+      assert.deepEqual([after.endedPrinted?.matured, after.endedPrinted?.maturedOn, after.endedPrinted?.sentences], [true, "01/12/2026", ["Your policy matured on 01/12/2026."]]);
+      const { notRenewedDocumentIds } = await import("@/lib/policies/policy-dates-load");
+      assert.ok((await notRenewedDocumentIds(A, jane)).has(life), "Home's cover lines leave it out");
+      const { summarisePremiums } = await import("@/lib/policies/premium-summary");
+      const s = await summarisePremiums(A, { id: jane, display_name: "Jane Doe", preferred_name: null, relationship: "self" }, undefined, {});
+      assert.ok(!s.items.some((i) => i.product_name === "Bluewater Term Life"), JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
+      // A maturity still to come, a maturity with no date, and a date the rule cannot read as one day end nothing.
+      for (const sentence of ["Your policy matured on 01/12/2030.", "Your policy has matured.", "Your policy matured on December 2026."]) {
+        await say(sentence);
+        assert.equal((await state()).state, "no_date", sentence);
+      }
+      // A payment of the policy dated after the printed maturity: the papers disagree, nothing is ended.
+      await say("Your policy matured on 01/12/2024.");
+      assert.equal((await state()).state, "no_date", "a premium period starting after the maturity");
+      await say("The maturity payout of S$38,450.00 was paid to you on 1 December 2026.");
+      assert.equal((await state()).state, "ended", "the payout paid on a past date");
+    } finally {
+      await pool.query(`UPDATE policies SET renewal_or_expiry_date='2061-06-30' WHERE id=$1`, [life]);
+      await pool.query(`DELETE FROM premium_records WHERE id=$1`, [(rec.rows[0] as { id: string }).id]);
+      for (const t of ["policy_pages", "policy_members"]) await pool.query(`DELETE FROM ${t} WHERE policy_id=$1`, [letter]);
+      await pool.query(`DELETE FROM policies WHERE id=$1`, [letter]);
     }
   });
   await test("E3 the same cancelled sentence on a policy wording (not a letter) leaves the in-force policy as it is (Critic, PR 1311)", async () => {

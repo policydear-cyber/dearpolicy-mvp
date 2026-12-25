@@ -1,3 +1,4 @@
+import { printedDay } from "@/lib/benefit-table/dates";
 /**
  * Whether an insurer's page states, as a fact, that the policy itself has ended or matured: "The policy has now ended.",
  * "Your plan matured on 1 March 2016.", "The maturity payout of S$38,450.00 was paid to you on 01/03/2016." (TE2 round 107
@@ -16,7 +17,10 @@
 export type PrintedEnd = { sentences: string[]; matured: boolean; /** The insurer printed it cancelled (from the start, or
  * on a date) or surrendered on a date: it ends the policy whatever end date its schedule prints (TE2 round 128: a term
  * life cancelled in its free-look period still showed Covered until 2056 and counted in Premiums). */ cancelled?: boolean;
-  /** The end was a surrender (TE2 round 144 A1/A2): said as one, never as "cancelled". */ surrendered?: boolean };
+  /** The end was a surrender (TE2 round 144 A1/A2): said as one, never as "cancelled". */ surrendered?: boolean;
+  /** The date a maturity sentence prints for itself ("Your policy matured on 01/12/2026.", "The maturity payout was paid to
+   * you on 01/03/2016."), as printed: a maturity on a day that has come ends a policy whose schedule prints no end date. */
+  maturedOn?: string };
 
 /** A printed date: "1 March 2016", "1 Mar 2016", "March 1, 2016", "01/03/2016". */
 const DATE = String.raw`(?:\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`;
@@ -67,6 +71,7 @@ export function printedPolicyEnd(pages: { page: number; text: string }[]): Print
   const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
   const found: string[] = [];
   let matured = false, cancelled = false, surrendered = false;
+  const maturedOn: string[] = [];
   for (const sentence of sentences) {
     const c = CANCELLED.exec(sentence), sur = SURRENDERED.exec(sentence);
     // On a page whose only "still on" words are a whole-life name, only a cancellation or surrender ends it.
@@ -81,12 +86,34 @@ export function printedPolicyEnd(pages: { page: number; text: string }[]): Print
     if (m === c && CANCEL_RULE.test(sentence)) continue;
     if (m === sur && SURRENDER_NOT_WHOLE.test(sentence.slice(m.index))) continue;
     found.push(sentence);
-    if (/matur/i.test(m[0])) matured = true;
+    if (/matur/i.test(m[0])) {
+      matured = true;
+      const on = new RegExp(String.raw`\b(?:on|as\s+at|with\s+effect\s+from|w\.?e\.?f\.?|since)\s+(${DATE})\s*[.!]?\s*$`, "i").exec(m[0]);
+      if (on) maturedOn.push(on[1]);
+    }
     if (m === c) cancelled = true;
     if (m === sur) { cancelled = true; surrendered = true; }
   }
-  return found.length ? { sentences: [...new Set(found)], matured, ...(cancelled ? { cancelled: true } : {}), ...(surrendered ? { surrendered: true } : {}) } : null;
+  return found.length ? { sentences: [...new Set(found)], matured, ...(cancelled ? { cancelled: true } : {}), ...(surrendered ? { surrendered: true } : {}),
+    // One date only: two maturity sentences with different dates say nothing sure.
+    ...(new Set(maturedOn.map((d) => d.replace(/\s+/g, " "))).size === 1 ? { maturedOn: maturedOn[0].replace(/\s+/g, " ") } : {}) } : null;
 }
 
 /** For SQL: pages worth reading with printedPolicyEnd (a cheap first pass; the rule above decides). */
 export const PRINTED_END_SQL = "(policy|plan|contract)[[:space:]]+(has[[:space:]]+|had[[:space:]]+|was[[:space:]]+|is[[:space:]]+now[[:space:]]+)?(now[[:space:]]+)?(been[[:space:]]+)?(fully[[:space:]]+)?(ended|matured)|maturity[[:space:]]+(payout|pay-?out|benefit|value|proceeds|amount|sum|claim)|(policy|plan|contract)[[:space:]]+(was|has[[:space:]]+(now[[:space:]]+)?been|had[[:space:]]+been|is[[:space:]]+now|is)[[:space:]]+(cancell?ed|voided|rescinded)|(policy|plan|contract)[[:space:]]+(was|has[[:space:]]+(now[[:space:]]+)?been|had[[:space:]]+been)[[:space:]]+(fully[[:space:]]+)?surrendered";
+
+/** The day a printed maturity date reads as, or null. */
+export function maturityDay(maturedOn: string | null | undefined): number | null {
+  return maturedOn ? printedDay(maturedOn.replace(/,/g, "").replace(/\s+/g, " ").trim()) : null;
+}
+/** Has the printed maturity day come? "12/01/2026" may be 12 January or 1 December: with both parts 12 or less and
+ * different, both readings must have come (Critic on #1384), so a date printed the other way round never ends a policy
+ * early. */
+export function maturityDayCame(maturedOn: string | null | undefined, today: number): boolean {
+  const day = maturityDay(maturedOn);
+  if (day == null || day > today) return false;
+  const m = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{4})$/.exec((maturedOn ?? "").trim());
+  if (!m || +m[1] > 12 || +m[3] > 12 || +m[1] === +m[3]) return true;
+  const other = printedDay(`${m[3]}${m[2]}${m[1]}${m[2]}${m[4]}`);
+  return other != null && other <= today;
+}
