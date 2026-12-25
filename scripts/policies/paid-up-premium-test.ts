@@ -76,6 +76,12 @@ for (const [t, want] of [["WITH PROFITS. PREMIUMS PAYABLE TO AGE 65.", 65], ["Pr
   ["Accident Benefit Supplement\nInsured: Mira Tan\nPremium cessation age: 67", null], ["If you are totally disabled,\nyou stop paying premiums when you turn 67.", null], ["If you choose Option B,\nNo premiums are payable after age 67.", null],
   ["You stop paying premiums when you turn 67. This applies only to the rider.", null], ["Child cover\nPremiums stop when you turn 25.", null],
   ["Premiums stop when you turn 65.\nThis does not apply to the basic plan.", null],
+  // A rider's own section, or a condition opened on the line above, on every wording (TE2 and Critic on #1446).
+  ["Critical Illness Rider\nPremiums stop at age 55.", null], ["Critical Illness Rider\nSum assured: S$50,000\nPremiums payable to age 55", null], ["Premium S$300.00 a year\nTERM RIDER:\nPremiums payable to age 60", null],
+  ["If you become totally disabled,\npremiums stop at age 60.", null], ["Premiums payable to age 65.\n\nCritical Illness Rider\nPremiums payable to age 65.", 65],
+  ["Basic plan: Lotus Whole Life\nPremiums payable to age 65\n\nWaiver of Premium Rider\nPremiums payable to age 60", null],
+  ["Lotus Whole Life\nCritical Illness Rider\nPremiums payable to age 65", 65], ["Riders\n- Critical Illness Rider\nPremiums payable to age 65", 65], ["Rider: Waiver of Premium Rider\nPremiums payable to age 65", 65],
+  ["No Rider\nPremiums payable to age 65", 65], ["If you have a question, call us.\nPremiums payable to age 65", 65],
   // The older wordings are read as before, whatever ordinary lines stand around them (Critic round 2 on #1446).
   ["Riders: None\nPremiums payable to age 65", 65], ["Premium details:\nPremiums payable to age 65", 65], ["12 Example Road,\nPremiums payable to age 65", 65], ["For the life assured\nPremiums payable to age 65", 65],
   ["Premiums payable to age 65.\nThis is for the basic plan.", 65], ["Policy Schedule\nLife Plan with Critical Illness Rider\nPremiums payable to age 65", 65], ["Premiums payable to age 65.\nCritical Illness Rider\nPremiums payable to age 65.", 65],

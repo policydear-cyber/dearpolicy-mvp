@@ -301,6 +301,22 @@ function partHeadingAbove(above: string[]): boolean {
 }
 const CONDITION_ABOVE = /^\s*(?:for|if|when|once|unless|where|should|provided)\b[^.!?]*$|[,:]\s*$/i; // "For Plan B," opens the sentence below it too
 const SAID_OF_IT = /^(?:this|these|it)\b/i;
+// For every wording: a rider's own section ("Critical Illness Rider" alone on a line that opens a section) and a condition
+// opened on the line above ("If you become totally disabled,") say whose or when; that age is passed over, and the policy's
+// own line elsewhere still counts (TE2 and Critic on #1446: a premium still due left the total). Only what is unmistakable:
+// "Riders: None", a rider named in a list under the plan, or a plan "with Critical Illness Rider" is no such heading.
+const RIDER_HEADING = /^(?!.*\b(?:plan|policy|with|and|no|nil|none|without|excluding)\b)[A-Za-z][A-Za-z\s'\u2019()/&-]{0,50}\b(?:rider|supplement)\s*:?$/i;
+const CONDITION_OPENED = /^\s*(?:if|when|once|unless)\b[^.!?]*,\s*$/i;
+function underRiderHeading(above: string[]): boolean {
+  for (let i = above.length - 1; i >= 0; i--) {
+    const line = above[i].trim();
+    if (!line || /\d/.test(line) || /:\s*\S/.test(line)) continue; // the section's own rows ("Sum assured: S$50,000")
+    if (!RIDER_HEADING.test(line)) return false;
+    const before = (above[i - 1] ?? "").trim();
+    return !before || /\d/.test(before) || /[.!?]$/.test(before);
+  }
+  return false;
+}
 // Under a rider's or a child's heading, finishing a condition on the line above, or with a next sentence about it ("This
 // applies only to the rider."), the age may not be the policy's own: left unread, as before (Critic on #1446). The older
 // wordings below are read as they were.
@@ -314,9 +330,11 @@ export function premiumAgeEnd(printed: { page: number; text: string }[]): number
   if (pages.some((p) => STILL_DUE.test(p.text))) return null;
   const ages = new Set<number>();
   for (const p of pages) {
-    for (const line of p.text.replace(/[^\S\n]+/g, " ").split("\n")) for (const sentence of line.split(/(?<=[.!?;])\s+/)) {
+    const lines = p.text.replace(/[^\S\n]+/g, " ").split("\n");
+    for (const [at, line] of lines.entries()) for (const sentence of line.split(/(?<=[.!?;])\s+/)) {
       const m = PREMIUM_AGE_END.exec(sentence);
       if (!m) continue;
+      if (underRiderHeading(lines.slice(0, at)) || CONDITION_OPENED.test(lines.slice(0, at).filter((l) => l.trim()).at(-1) ?? "")) continue;
       // With the premium's figure in between, only the explicit "payable/paid/due until age N" is an end: a bare "S$X per
       // month until age 40" is a rate band of a premium that goes on ("then S$60.00", "to age 55", "(age band 26-30)").
       // Nothing may follow on its line that continues it: another figure or age, "then", "thereafter", "and", a band, a
