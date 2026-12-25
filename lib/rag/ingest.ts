@@ -210,17 +210,22 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
     String.raw`['’]s?\s+medisave\b|\b(?:another|other|joint)\s+medisave\b`,
     // Someone who pays, or a share.
     String.raw`\b(?:paid|payable|billed|charged|borne)\s+(?:separately\s+)?(?:by|to)\b|\b(?:half|jointly|difference|shortfall|outstanding|excess|part(?:ly|ially)|in\s+part|capped|insufficient|not\s+enough|standing\s+instruction)\b`,
+    String.raw`\btop(?:ped)?[\s-]?up\b|\bthe\s+(?:rest|other\s+(?:part|share|portion))\b|\bpayer\b|\bmedisave\s+(?:does|do|will|can)\s*(?:not|n['’]t)\b`,
     // A limit or a condition on what MediSave pays.
     String.raw`^\W*subject\s+to\b|\bup\s+to\b|(?<!(?:annual|lifetime|policy|year|benefit|claim)\s)\blimits?\b`,
   ].join("|"), "i");
   const OWN_FIGURE = /\b(?:sums?\s+(?:assured|insured)|benefits?|cover(?:age)?|(?:annual|lifetime|policy|year|claim)\s+limits?|deductibles?|co-?insurance|co-?payments?|accidental|death|gst)\b/i;
   // "No cash payment is needed", "Nothing to pay in cash", "You pay S$0.00": nobody else pays anything.
-  const NOTHING_MORE = /^\W*(?:no\s+(?:cash|further|other|additional)\b(?:\s+(?:cash|payments?|amount|is|are|needed|required|payable|due))*|(?:there\s+is\s+)?nothing\s+(?:more\s+)?(?:to\s+pay|payable|due)(?:\s+(?:in|by)\s+cash)?)\W*$/i;
+  const NOTHING_MORE = /^\W*(?:no\s+(?:cash|further|other|additional)\b(?:\s+(?:cash|payments?|outlay|amount|is|are|needed|required|payable|due))*|you\s+(?:do\s+not|don['’]t)\s+(?:need|have)\s+to\s+pay\s+any(?:thing(?:\s+(?:in|by)\s+cash)?|\s+cash)|(?:there\s+is\s+)?nothing\s+(?:more\s+)?(?:to\s+pay|payable|due)(?:\s+(?:in|by)\s+cash)?)\W*$/i;
+  const WHO_PAYS = /\b(?:you|your|pay\w*|paid|bill\w*|charg\w*|cash|giro|bank|cards?|medisave|cpf|withdraw\w*|employers?|spouse|top\w*|balance|remain\w*|rest|by|from|up\s+to|subject|only)\b/i;
   const REST_PAID = /\b(?:excess|remainder|remaining|balance|rest|shortfall|difference|amounts?\s+(?:above|over|beyond))\b.*\b(?:paid|payable|pay|due|cash|giro|cards?|bank)\b/i;
   const shareLine = (l: string) => {
     if (NOTHING_MORE.test(l)) return false;
     const v = figure(l), zero = v === 0 && !/[1-9]/.test(l);
     if (zero) return false;
+    // Money larger than the premium is no part of it: a benefit list printed under the payer line ("Critical illness
+    // S$50,000.00", "Excess S$3,500.00", "Room and board S$1,200.00 a day") leaves MediSave paying it all (TE2, 25 Dec).
+    if (v != null && base != null && v > base && !WHO_PAYS.test(l)) return false;
     return SECOND_PAYER_BELOW.test(l) || SHARE_BELOW.test(l) || ((!OWN_FIGURE.test(l) || /\b(?:you|pay\w*|paid|bill\w*)\b/i.test(l)) && ((v != null && v !== base) || /\d\s?%/.test(l)));
   };
   // The second line below may be about anything, so only one that says who pays the rest, or another way to pay with its sum.
