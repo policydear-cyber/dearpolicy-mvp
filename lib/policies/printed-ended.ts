@@ -53,7 +53,7 @@ const CANCEL_RULE = /\b(?:where|wherever|in\s+case|provided|event|whether|upon|m
 const NOT_A_FACT = /\b(?:illustrat\w*|example|projected|projection|assum\w*|hypothetical|e\.g\.)/i;
 const PART = /\b(?:riders?|supplementary|add-?on|optional\s+benefits?|additional\s+benefits?)\b/i;
 /** The page says cover goes on, or the policy came back or rolled into another: never an end. */
-const STILL_ON = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b|\bcover(?:age)?\b[^.]{0,80}?\b(?:continues?|remains?|stays?)\b|\breinstat\w*|\bnew\s+(?:policy|plan|contract)\b|\brolled?\s+over\b|\b(?:has\s+been|was|is)\s+renewed\b|\bwhole[\s-]+(?:of[\s-]+)?life\b|\blifetime\s+cover|\b(?:remains?|is\s+still|stays?)\s+active\b|\bwill\s+(?:be\s+)?renew|\b(?:restored|reactivated|revived|resumed|reissued)\b|\bno\s+longer\s+(?:cancell?ed|void(?:ed)?|rescinded)\b/i;
+const STILL_ON = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b|\bcover(?:age)?\b[^.]{0,80}?\b(?:continues?|remains?|stays?)\b|\breinstat\w*|\bnew\s+(?:policy|plan|contract)\b|\brolled?\s+over\b|\b(?:has\s+been|was|is)\s+renewed\b|\bwhole[\s-]+(?:of[\s-]+)?life\b|\blifetime\s+cover|\b(?:remains?|is\s+still|stays?)\s+active\b|\bwill\s+(?:be\s+)?renew|\b(?:restored|reactivated|revived|resumed|reissued)\b|\bno\s+longer\s+(?:cancell?ed|void(?:ed)?|rescinded)\b|\breinvested\b|\b(?:policy|plan|contract)\b[^.]{0,40}?\bcontinues\b(?!\s+to\s+be\b)/i;
 /** "no cover continues", "no further coverage continues": the policy ended, said the other way round. */
 const WHOLE_LIFE = /\bwhole[\s-]+(?:of[\s-]+)?life\b|\blifetime\s+cover/gi;
 const NO_COVER_ON = /\bno\s+(?:further\s+)?cover(?:age)?\s+continues\b/gi;

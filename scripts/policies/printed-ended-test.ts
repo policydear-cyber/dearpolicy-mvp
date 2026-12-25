@@ -83,6 +83,10 @@ for (const text of ["Your policy has been surrendered on 02/11/2026 subject to r
 check("surrender then the cash value was paid still ends", () => assert.equal(one("Your policy was surrendered on 02/11/2026 and the cash value of S$7,812.40 was paid to you.")?.surrendered, true));
 check("terminated wording without ended/matured is left to the lapse notice", () => assert.equal(one("Your policy was terminated on 1 May 2026."), null));
 for (const [name, text] of [
+  // TE2 on #1384: the letter goes on to say the policy carries on.
+  ["reinvested, continues", "Your policy matured on 01/12/2026. The proceeds were reinvested in the same policy, which continues."],
+  ["policy continues", "Your policy matured on 01/12/2026. Your policy continues for a further 10 years."],
+  ["plan continues", "The policy has now ended its first term. The plan continues until 2040."],
   ["future", "The policy will end on 1 March 2036."],
   ["conditional", "If the policy has matured, the maturity value will be paid to you."],
   ["upon maturity", "Upon maturity the maturity benefit has been paid in full to the policyholder."],
@@ -118,5 +122,8 @@ for (const [name, text] of [
   ["in respect of one person", "The policy has ended in respect of the second life assured."],
 ] as const) check(`not an end: ${name}`, () => assert.equal(one(text), null, text));
 
+// Still an end: "continues" that is not the policy carrying on.
+for (const text of ["Your policy matured on 01/12/2026. No further premiums are due and no cover continues.", "The policy has been cancelled with effect from 1 March 2026. The policy continues to be void."])
+  check(`still an end: ${text}`, () => assert.ok(one(text), text));
 if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
 console.log(`printed-ended: ${passed} passed`);
