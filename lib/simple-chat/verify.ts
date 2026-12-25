@@ -31,7 +31,7 @@ import { childCase, childLimitIn, childLimitNotes, childShareAllowed, householdL
 import { documentId, failureAdvice, offersTryAgain, onHold, onHoldWords, pageList, readInPart, sentence, stillReading, unreadable, type Household, type HouseholdDocument } from "./library";
 import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
 import type { ModelAnswer, ModelStatement } from "./prompt";
-import { nameOnPage, otherLife } from "@/lib/benefit-table/lives";
+import { nameOnPage, otherLife, printedAs } from "@/lib/benefit-table/lives";
 import { PERSONAL_AUTHORITY_ROLES } from "@/lib/documents/intelligence";
 import { HOUSEHOLD_CURRENCY_NOTE, householdCurrencyPages } from "@/lib/documents/household-currency";
 import { documentCardTitle } from "@/lib/policies/document-name";
@@ -951,6 +951,9 @@ const WHOLE_FALLBACK = new Set([NOT_ROW_FIGURE, NO_PRINTED_BASE]);
  * - the statement names a household member, the document is linked to them, and the page names no other life.
  * The cap is then checked as a plain amount (plainAmount) on that row. Fail-safe: anything else gives null and the
  * percentage stays a fact with no amount. */
+/** The person's name as this document prints it, once the document is linked to them (lib/benefit-table/lives.ts). */
+const printedIn = (doc: Household["documents"][number], person: string, people: string[]) =>
+  doc.linkedPeople.some((p) => baseName(p) === person) ? printedAs(person, doc.pages.map((p) => p.text).join("\n"), people) : person;
 /** What a cap's percentage may be of: the benefit's own sum (closed list, in the languages households' documents use). */
 const PCT_BASE = /^(?:(?:basic\s+|plan\s+|policy\s+|benefit\s+)?(?:sum\s+(?:assured|insured|covered)|amount\s+of\s+cover|cover\s+amount|coverage\s+amount|benefit\s+amount|face\s+amount|insured\s+amount)|(?:the\s+)?capital\s+assur[ée])\b/i;
 /** A row that is a share the household pays or a charge, never a cap on what the policy pays (closed list). */
@@ -965,7 +968,7 @@ function rowCap(st: ModelStatement, at: Found, household: Household, person: str
   const page = doc.pages.find((p) => p.page === at.page);
   if (!page || !doc.linkedPeople.some((p) => baseName(p) === person)) return null;
   const people = household.members.map((m) => m.name.replace(/\s*\(.*\)\s*$/, ""));
-  if (otherLife(page.text, person, people)) return null;
+  if (otherLife(page.text, printedIn(doc, person, people), people)) return null;
   const row = rowLine(page.text, at.offset);
   // The row's own line, with the lines that continue its sentence ("... 15% of Sum Insured" / "or up to S$50,000, whichever
   // is lesser"); a line that starts a new label ("Overall limit for all early stage claims: RM 100,000") is another row.
@@ -1019,7 +1022,7 @@ function capBase(st: ModelStatement, row: Found, household: Household, person: s
   const sums: { value: number; raw: string; found: Found }[] = [];
   const rowCover = coverOfPercent(rowWithContinuation(doc.pages.find((p) => p.page === row.page)?.text ?? "", row.offset));
   for (const page of doc.pages) {
-    if (otherLife(page.text, person, people)) return null;
+    if (otherLife(page.text, printedIn(doc, person, people), people)) return null;
     let offset = 0;
     for (const line of page.text.split("\n")) {
       const figures = moneyFiguresIn(line);
@@ -1645,7 +1648,8 @@ function planSumAssured(household: Household, docs: number[], wording: Found, pe
   const people = household.members.map((m) => m.name.replace(/\s*\(.*\)\s*$/, ""));
   const hits: { found: Found; value: number }[] = [];
   for (const di of docs) for (const page of household.documents[di].pages) {
-    if (!nameOnPage(person, page.text) || otherLife(page.text, person, people)) continue;
+    const printed = printedIn(household.documents[di], person, people);
+    if (!nameOnPage(printed, page.text) || otherLife(page.text, printed, people)) continue;
     const lines = page.text.split("\n");
     let at = 0;
     lines.forEach((l, i) => {
@@ -1668,11 +1672,12 @@ function quotedLineIsWhole(bf: Found, wording: Found, household: Household, pers
   const page = bdoc.pages.find((p) => p.page === bf.page);
   if (!page) return false;
   const people = household.members.map((m) => m.name.replace(/\s*\(.*\)\s*$/, ""));
-  if (otherLife(page.text, person, people)) return false;
+  const printed = printedIn(bdoc, person, people);
+  if (otherLife(page.text, printed, people)) return false;
   // The base line names the person, or names nobody on a page about them alone (a one-life schedule's "Life Assured : ...").
   const lines = page.text.split("\n");
   const line = lines[page.text.slice(0, bf.offset).split("\n").length - 1] ?? "";
-  if (!nameOnPage(person, line) && !(nameOnPage(person, page.text) && !people.some((n) => nameOnPage(n, line)))) return false;
+  if (!nameOnPage(printed, line) && !(nameOnPage(printed, page.text) && !people.some((n) => nameOnPage(n, line)))) return false;
   // Exactly one benefit-amount line on the page, of any size ("Death Benefit 5,000.00" counts as much as "300,000.00"); a
   // premium, total, discount or tax line is not a benefit amount. Two lines cannot say which one the 100% is of (Critic R127-1).
   const amountLines = lines.filter((l) => AMOUNT.test(l) && !NOT_BENEFIT_AMOUNT.test(l));

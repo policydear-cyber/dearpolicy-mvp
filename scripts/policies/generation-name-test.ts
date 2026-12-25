@@ -2,7 +2,7 @@
  * the household's "John Smith" and the son's cover showed under his father. And "O'Brien" is "OBrien". Made-up names; pure.
  *   node --import tsx scripts/policies/generation-name-test.ts */
 import assert from "node:assert/strict";
-import { nameOnPage, otherLife } from "@/lib/benefit-table/lives";
+import { nameOnPage, otherLife, printedAs } from "@/lib/benefit-table/lives";
 import { familyNameCandidates, findFamilyMatchWithKind, generationOf } from "@/lib/policies/linking";
 
 let pass = 0, fail = 0;
@@ -76,6 +76,13 @@ check("L2 a page that prints the plain name too is still his, unless the son is 
   assert.equal(otherLife(page, "John Smith", ["John Smith"]), false);
   assert.equal(otherLife(page, "John Smith", ["John Smith", "John Smith Jr"]), true, "as for any other member named on the page");
   for (const plain of ["Life assured: Ann Lee\nSenior plan", "Insured: Ann Lee, Senior Clerk", "Life assured: Ann Lee\nPlan II"]) { assert.equal(nameOnPage("Ann Lee", plain), true, plain); assert.equal(otherLife(plain, "Ann Lee", ["Ann Lee"]), false, plain); }
+});
+check("L3 a document linked to him that names only \"John Smith Jr\" is his, however his profile is written", () => {
+  const his = "Policy Schedule\nLife assured: John Smith Junior\nSum assured S$100,000";
+  assert.equal(printedAs("John Smith", his, ["John Smith", "Mary Smith"]), "John Smith Jr");
+  assert.equal(otherLife(his, printedAs("John Smith", his, ["John Smith"]), ["John Smith"]), false);
+  for (const [text, people] of [["Policyholder: John Smith\n" + his, ["John Smith"]], [his, ["John Smith", "John Smith Jr"]], [his + "\nPayer: John Smith Sr", ["John Smith"]]] as [string, string[]][])
+    assert.equal(otherLife(his, printedAs("John Smith", text, people), people), true, text);
 });
 console.log(`generation names: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

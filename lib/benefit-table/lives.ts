@@ -51,6 +51,15 @@ const LIFE_LINE = /\b(?:(?:joint\s+)?life\s+(?:assured|insured)|assured|insured(
 const HEADER_WORD = /^(?:premiums?|sum|benefits?|cessation|commencement|date|term|plan|amount|policy|basic|rider|insured|assured)$/;
 const OTHER_INSURED = /\b(?:spouses?|wife|husband|child(?:ren)?|sons?|daughters?|dependa?ents?|covered\s+(?:members?|persons?)|insured\s+members?|family\s+members?)\b|\b(?:life\s+(?:assured|insured)|insured(?:\s+person)?|assured)\s*(?:\(?\s*(?:2|3|ii|iii|two)\s*\)?)(?![\d.])|\bsecond\s+(?:life|insured)\b|\bjoint\s+life\b/i;
 const FIGURE_AFTER_LABEL = new RegExp(String.raw`${MONEY_SIGN}\s?\d[\d,]*(?:\.\d+)?`, "gi");
+/** The person's name as a document linked to them prints it: a household's "John Smith" whose own document names only "John
+ * Smith Jr" is that John Smith, since the household linked it to him. Never when the document prints the plain name too
+ * (father and son), more than one mark, or when another member's name carries a mark. */
+export function printedAs(person: string, documentText: string, people: string[]): string {
+  if (generationOf(person) || people.some((name) => generationOf(name)) || nameOnPage(person, documentText)) return person;
+  const marked = ["Jr", "Sr", "II", "III", "IV"].map((mark) => `${person} ${mark}`).filter((name) => nameOnPage(name, documentText));
+  return marked.length === 1 ? marked[0] : person;
+}
+
 export function otherLife(pageText: string, person: string, people: string[]): boolean {
   if (OTHER_INSURED.test(pageText)) return true;
   const own = normalizePersonName(person).split(" ").filter((w) => w.length > 1);
