@@ -5,11 +5,13 @@
  * Both names must be known already: the first is the printed name being asked about, the second one family member's whole
  * name. A change of who holds, pays for or is paid by the policy names two people, so it says nothing. */
 import { nameWords } from "@/lib/family/name-words";
+import { PRINTED_DATE } from "@/lib/documents/letter-date";
 import { letterSentences } from "@/lib/policies/letter-body";
 
 export type NameChange = { name: string; memberId: string; memberName: string; sentence: string };
 
-const FROM_TO = /\bnames?\b.*?\bfrom\s+(.{2,80}?)\s+to\s+(.{2,80}?)\s*[.,;]?$/iu;
+/** The day it counts from may follow: "... to Clara Nair with effect from 01/12/2026." */
+const FROM_TO = new RegExp(String.raw`\bnames?\b.*?\bfrom\s+(.{2,80}?)\s+to\s+(.{2,80}?)(?:,?\s+(?:(?:with\s+effect|effective)(?:\s+(?:from|on))?|from|as\s+(?:from|of)|on)\s+(?:the\s+)?${PRINTED_DATE})?\s*[.,;]?$`, "iu");
 const CHANGED = /\b(?:changed|updated|amended|corrected)\b/iu;
 const NOT_THIS = /\b(?:not|cannot|can['’]t|if|unless|until|once|request\w*|ask(?:ed)?|proposed|beneficiar\w*|nominees?|(?:policy\s?)?(?:owner|holder)\w*|trustees?|payers?|payors?|assign\w*|transfer\w*|error|mistake|child|spouse|employer|company|plan\s+name|name\s+of\s+(?:your|the|this)\s+(?:plan|policy))\b/iu;
 /** Whose name it is: only words that say it is the name of the person the policy is on. A driver's, a payee's, an adviser's, a

@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
       const premiums = await countedPremiums(accountId, { id: m.id, display_name: m.display_name, preferred_name: null, relationship: m.relationship }, covers ? covers.get(m.id) ?? [] : null, memo, waiting);
       // A person whose only unread documents wait for their password is told that, not "Upload a policy schedule…" (TE2 r60 #3).
       // Asked only where that upload row would show, so a person with premiums costs no extra query (Critic, PR 1096).
-      const notRead = asksToUpload(premiums) ? await notFullyRead(accountId, m.id).then((r) => ({ count: r.count, locked: r.locked ?? 0 })).catch(() => ({ count: 0, locked: 0 })) : { count: 0, locked: 0 };
+      const notRead = asksToUpload(premiums) ? await notFullyRead(accountId, m.id).then((r) => ({ count: r.count, locked: r.locked ?? 0, failed: r.neverRead ?? 0 })).catch(() => ({ count: 0, locked: 0, failed: 0 })) : { count: 0, locked: 0, failed: 0 };
       // Their read documents that could print a premium, where that row would show: the page says none of them confirmed
       // one, instead of "No premium found yet" beside documents on file (TE2 round 79 #5).
       const read = asksToUpload(premiums) ? await personDocumentsRead(accountId, m.id, NO_PREMIUM_ROLES).catch(() => 0) : 0;

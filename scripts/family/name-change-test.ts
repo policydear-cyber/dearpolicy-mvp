@@ -31,6 +31,7 @@ async function pure() {
       "We have changed the name of the joint insured", "We have changed the name of the second life insured", "We have changed the name of your dependant", "The name of the insured employee was changed", "We have changed the name of the patient", "We have changed the name of the person who pays"]) assert.equal(read(`${w} from Mira Vale to Mira Stone.`), null, w);
     for (const w of ["As you asked, we have changed the name on your policy", "Following your marriage, we have changed your name", "We have corrected the spelling of your name", "The insured person\u2019s name has been changed", "We have changed your name on policy EX-10203"]) assert.equal(read(`${w} from Mira Vale to Mira Stone.`)?.memberId, "m", w);
     assert.equal(read("We have changed the name on your policy from Ana Vale to Mira Stone.", "Ana Vale"), null);
+    for (const day of [" with effect from 01/12/2026", ", effective 1 December 2026", " from 01/12/2026", " on 1 Dec 2026"]) assert.equal(read(`We have changed the name on your policy from Mira Vale to Mira Stone${day}.`)?.memberId, "m", day);
   });
   await test("NC3 pages: Home asks about the document once, with every answer; Documents offers the person, never links", () => {
     const home = readFileSync("app/page.tsx", "utf8"), attention = readFileSync("components/home-attention.tsx", "utf8"), docs = readFileSync("app/policies/page.tsx", "utf8");

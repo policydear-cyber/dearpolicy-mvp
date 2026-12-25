@@ -24,7 +24,7 @@ import { readingCacheReady } from "@/lib/policies/read-failures";
 import { CHOSEN_KEY } from "@/lib/policies/upload-owner";
 import { coverVerdict } from "@/lib/coverage/cover-verdict";
 import { heldLines } from "@/lib/coverage/held-line";
-import { documentName, isMachineFilename, prettifyFilename } from "@/lib/policies/document-name";
+import { documentCardTitle, documentName, isMachineFilename, normalizedIdentifier, prettifyFilename } from "@/lib/policies/document-name";
 import { onFileDocumentName } from "@/lib/coverage/on-file-note";
 import { lineBenefit } from "@/lib/coverage/line-benefit";
 import { homeCardShowsAmount, pickCoverByName, readablePolicyName } from "@/lib/coverage/home-card";
@@ -34,6 +34,8 @@ import { unclaimedForHome } from "@/lib/home/unclaimed-here";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { lapseWarningTitle, lapseWarningsFor } from "@/lib/policies/lapse-warning";
 import { letterAsksFor } from "@/lib/policies/letter-asks";
+import { numbersOnOtherPapers } from "@/lib/policies/letter-person";
+import { exclusionLines } from "@/lib/policies/terms-letter";
 import { babyCoverLettersFor } from "@/lib/policies/baby-cover-letter";
 import { personSaidDied } from "@/lib/family/said-died";
 import { namedWaitingFor } from "@/lib/home/named-waiting";
@@ -170,6 +172,7 @@ export async function GET(request:NextRequest){
   // tied to one scheme, product or insurer. Read from stored readings only: no model call.
   let tableCovers:TablePremiumCover[]|null=null;
   let tableDocuments:{id:string;state:string}[]=[];
+  let exclusions:string[]=[];
   try{
     const { benefitTableLive,appDb }=await import("@/lib/benefit-table/app");
     if(await benefitTableLive(accountId)){
@@ -183,6 +186,8 @@ export async function GET(request:NextRequest){
       // Covers of a policy the household said it did not renew, and the rows read for those covers alone, are left out.
       const person=tablePerson&&withoutDocuments(tablePerson,notRenewed);
       tableCovers=person?.covers??[];
+      // A letter that adds an exclusion, which Coverage quotes: the tile alone says "Covered" (TE2 round 171). Optional.
+      if(person)exclusions=await exclusionLines(accountId,person,new Map(loaded.documents.map(d=>[d.id,d.file?.insurer??null])),numbersOnOtherPapers(loaded.table.people,person.id,normalizedIdentifier),id=>{const f=loaded.documents.find(d=>d.id===id)?.file;return f?documentCardTitle(f):null;}).catch(()=>[]);
       // A page about the product (its wording, summary or guide) is never a second policy (lib/coverage/table-figures twinDocument).
       const referenceDocs=new Set(loaded.documents.filter(d=>REFERENCE_DOCUMENT_ROLES.has(d.file?.document_role??"")).map(d=>d.id));
       const held=(person?.covers??[]).filter(c=>!c.notInForce).map(c=>({coverKey:c.coverKey,...(c.holding?{holding:c.holding}:{}),name:c.cover||c.product,documentId:c.source?.documentId??null,sumInsured:c.confirmation?.status==="corrected"?c.confirmation.sumInsured:c.sumInsured,currency:c.currency,notionalSum:c.notionalSum??null,...(c.fallingWords?{falls:true}:{}),policyNumber:c.policyNumber??null,...(c.copyNumbers?{copyNumbers:c.copyNumbers}:{}),...(c.copyDocuments?{copyDocumentIds:c.copyDocuments.map(x=>x.documentId)}:{}),...(referenceCover(c,referenceDocs)?{reference:true}:{}),...(c.riderOf?{words:coverWords(person?.rows??[],c.coverKey)}:{})}));
@@ -408,7 +413,7 @@ export async function GET(request:NextRequest){
   const uploadsBroken=unreadIds.length>0&&unreadIds.every((id)=>householdUnread!.brokenIds?.includes(id)===true);
 
   // ID numbers in document names and notes are masked as chat masks them; ids are left as stored.
-  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,uploadsBroken,gapsPending:notRead.coverUnknown>0,lapseNotices,lapseWarnings,letterAsks:[...babyLetters,...letterAsks],...(saidDied?{saidDied}:{}),unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
+  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,uploadsBroken,gapsPending:notRead.coverUnknown>0,lapseNotices,lapseWarnings,letterAsks:[...babyLetters,...letterAsks],...(saidDied?{saidDied}:{}),...(exclusions.length?{exclusions}:{}),unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
  }catch(error){
   const authResponse=routeErrorResponse(error);
   if(authResponse.status===500)return NextResponse.json({error:"Dashboard error"},{status:500});
