@@ -1,5 +1,10 @@
 "use client";
 import { useState } from "react";
+import { send } from "@/components/customer-fetch";
+import { signOutHere } from "@/components/sign-out";
+import { customerMessage } from "@/components/customer-text";
+
+const FALLBACK = "A new household could not be started just now. Please try again in a moment.";
 
 /** Round 5 (item 2): where "Permanently delete household" lands. The
  * household and everything in it is gone, so every household page would
@@ -10,17 +15,25 @@ export default function HouseholdDeletedPage() {
   async function startNew() {
     setBusy("start"); setError("");
     try {
-      const response = await fetch("/api/household/start", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-      if (!response.ok) throw new Error();
+      const response = await send("/api/household/start", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      if (!response.ok) {
+        // The server's own sentence matters here: with invite-only sign-up it has just emailed a link, or sign-up is
+        // closed, and "try again in a moment" sent the person round in circles.
+        const payload = await response.json().catch(() => ({}));
+        setError(customerMessage(payload.error, FALLBACK));
+        setBusy("");
+        return;
+      }
       window.location.assign("/family");
     } catch {
-      setError("A new household could not be started just now. Please try again in a moment.");
+      setError(FALLBACK);
       setBusy("");
     }
   }
   async function signOut() {
-    setBusy("signout");
-    try { await fetch("/api/auth/signout", { method: "POST" }); } catch { /* leave anyway */ }
+    setBusy("signout"); setError("");
+    const problem = await signOutHere();
+    if (problem) { setError(`You\u2019re still signed in. ${problem}`); setBusy(""); return; }
     window.location.assign("/login");
   }
   return (
